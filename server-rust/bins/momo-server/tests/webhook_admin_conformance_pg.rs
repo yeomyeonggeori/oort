@@ -1790,7 +1790,8 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
     assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 0);
     assert_eq!(notice_count(f.channel).await, 0);
 
-    // Hosted agent positive after channel approval (AC-3 pos) + default stage = open_work (AC-5) + 1 audit & 1 notice (AC-9).
+    // Hosted agent positive after channel approval (AC-3 pos) + #7987 refuses implicit open_work,
+    // while explicit notify_only saves agent/settings + 1 audit & 1 notice (AC-9).
     sqlx::query(
         "UPDATE hosted_agent_connection SET approved_channel_ids = ARRAY[$2]::uuid[] WHERE id = $1",
     )
@@ -1799,8 +1800,24 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
     .execute(&su)
     .await
     .unwrap();
-    let r: Value = http.patch(format!("{coll}/{pub_id}")).bearer_auth(&admin)
+    let implicit_open = http
+        .patch(format!("{coll}/{pub_id}"))
+        .bearer_auth(&admin)
         .json(&json!({"assignedAgentId": hosted_agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(implicit_open.status(), 400);
+    assert_eq!(
+        implicit_open.json::<Value>().await.unwrap()["error"]["code"],
+        "webhook_automation_unavailable"
+    );
+    assert_eq!(db_settings(&pub_id).await, baseline);
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 0);
+    assert_eq!(notice_count(f.channel).await, 0);
+
+    let r: Value = http.patch(format!("{coll}/{pub_id}")).bearer_auth(&admin)
+        .json(&json!({"assignedAgentId": hosted_agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"], "automationStage": "notify_only"}))
         .send().await.unwrap().json().await.unwrap();
     assert_eq!(
         r["installation"]["assignedAgentId"],
@@ -1809,19 +1826,42 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
     assert_eq!(r["installation"]["signalType"], "feedback");
     assert_eq!(r["installation"]["signalSeverity"], "urgent");
     assert_eq!(r["installation"]["groupKeyPath"], json!(["ticket", "id"]));
-    assert_eq!(r["installation"]["automationStage"], "open_work");
+    assert_eq!(r["installation"]["automationStage"], "notify_only");
     assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 1);
     assert_eq!(notice_count(f.channel).await, 1);
 
     // Re-saving same values -> 0 new audits, 0 new notices (AC-9).
     let same = http.patch(format!("{coll}/{pub_id}")).bearer_auth(&admin)
-        .json(&json!({"assignedAgentId": hosted_agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"], "automationStage": "open_work"}))
+        .json(&json!({"assignedAgentId": hosted_agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"], "automationStage": "notify_only"}))
         .send().await.unwrap();
     assert_eq!(same.status(), 200);
     assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 1);
     assert_eq!(notice_count(f.channel).await, 1);
 
-    // Lowering stage -> +1 audit, +0 notice; raising stage -> +1 audit, +1 notice (AC-9).
+    // Raising stage to open_work -> 400 webhook_automation_unavailable, +0 audit, +0 notice (#7987).
+    let raise = http
+        .patch(format!("{coll}/{pub_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"automationStage": "open_work"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(raise.status(), 400);
+    assert_eq!(
+        raise.json::<Value>().await.unwrap()["error"]["code"],
+        "webhook_automation_unavailable"
+    );
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 1);
+    assert_eq!(notice_count(f.channel).await, 1);
+
+    // Pre-existing open_work row can still be lowered to notify_only -> +1 audit, +0 notice (AC-9).
+    sqlx::query(
+        "UPDATE webhook_installation SET automation_stage = 'open_work' WHERE id = $1::uuid",
+    )
+    .bind(&pub_id)
+    .execute(&su)
+    .await
+    .unwrap();
     assert_eq!(
         http.patch(format!("{coll}/{pub_id}"))
             .bearer_auth(&owner)
@@ -1834,20 +1874,8 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
     );
     assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 2);
     assert_eq!(notice_count(f.channel).await, 1);
-    assert_eq!(
-        http.patch(format!("{coll}/{pub_id}"))
-            .bearer_auth(&owner)
-            .json(&json!({"automationStage": "open_work"}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
-    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 3);
-    assert_eq!(notice_count(f.channel).await, 2);
 
-    // Clearing agent without stage -> defaults back to notify_only + 1 audit + 1 notice (AC-5, AC-9).
+    // Clearing agent without stage -> stays notify_only + 1 audit + 1 notice (AC-5, AC-9).
     let cleared: Value = http
         .patch(format!("{coll}/{pub_id}"))
         .bearer_auth(&owner)
@@ -1861,8 +1889,8 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
     assert!(cleared["installation"].get("assignedAgentId").is_none());
     assert!(cleared["installation"].get("groupKeyPath").is_none());
     assert_eq!(cleared["installation"]["automationStage"], "notify_only");
-    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 4);
-    assert_eq!(notice_count(f.channel).await, 3);
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 3);
+    assert_eq!(notice_count(f.channel).await, 2);
 
     // Forged server-only notice kind over REST is stripped (0 forged notices, AC-9).
     let forge: Value = http.post(format!("{base}/v1/workspaces/{}/channels/{}/messages", f.workspace, f.channel))
@@ -1875,7 +1903,7 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
     );
     assert_eq!(
         notice_count(f.channel).await,
-        3,
+        2,
         "client cannot forge server notice kind"
     );
 
@@ -1917,4 +1945,684 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
     .await
     .unwrap();
     assert_eq!(foreign_rows, 0);
+}
+
+/// #7762 (ADR-0235 D2 · D8 · S7 · ADR-0229 R79 · R80): per-address PR deny paths preserve
+/// server-fixed `.github/**`, stay isolated between addresses, accept only human owner/admin
+/// (private outside admin -> 404), resist signal-body & agent tampering, and enforce CHECK + FORCE RLS.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_pr_deny_paths_enforce_isolation_roles_signal_immutability_and_rls() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-deny").await;
+    let stranger = seed(&su, "wh-deny-other").await;
+
+    let ch_admin_id = Uuid::new_v4();
+    let ch_admin_email = format!("{ch_admin_id}@webhook.test");
+    sqlx::query("INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ($1,$2,'human',$3,$3)")
+        .bind(ch_admin_id).bind(f.workspace).bind(ch_admin_id.to_string()).execute(&su).await.unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1,$2,'member')",
+    )
+    .bind(f.workspace)
+    .bind(ch_admin_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) VALUES ($1,$2,$3,true,momo_password_hash($4))")
+        .bind(ch_admin_id).bind(f.workspace).bind(&ch_admin_email).bind(TEST_PASSWORD).execute(&su).await.unwrap();
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1,$2,$3,'admin')")
+        .bind(f.workspace).bind(f.channel).bind(ch_admin_id).execute(&su).await.unwrap();
+
+    let agent_id = Uuid::new_v4();
+    let agent_handle = format!("ag-{}", agent_id.simple());
+    sqlx::query("INSERT INTO member (id, workspace_id, kind, status, display_name, handle) VALUES ($1,$2,'agent','active',$3,$3)")
+        .bind(agent_id).bind(f.workspace).bind(&agent_handle).execute(&su).await.unwrap();
+    let agent_bearer = format!(
+        "momo_agent_v1.{}.{}{}",
+        f.workspace,
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    sqlx::query("INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) VALUES ($1,'agent_bearer',$2,digest($3::text,'sha256'),ARRAY['messages:write']::text[],'ag')")
+        .bind(f.workspace).bind(agent_id).bind(&agent_bearer).execute(&su).await.unwrap();
+
+    let private = seed_channel(&su, &f, "private", None).await;
+    seat(&su, &f, private, f.owner, false).await;
+
+    let app = momo_app_pool().await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, f.workspace, &f.owner_email).await;
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let member = login(&http, &base, f.workspace, &f.member_email).await;
+    let ch_admin = login(&http, &base, f.workspace, &ch_admin_email).await;
+    let other_owner = login(&http, &base, stranger.workspace, &stranger.owner_email).await;
+
+    let coll = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+    let create = |ch: Uuid, label: &str| {
+        let (http, coll, owner) = (http.clone(), coll.clone(), owner.clone());
+        let label = label.to_string();
+        async move {
+            let v: Value = http
+                .post(&coll)
+                .bearer_auth(&owner)
+                .json(&json!({"channelId": ch, "mode": "raw_json", "label": label}))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            (
+                v["installation"]["id"].as_str().unwrap().to_string(),
+                v["url"].as_str().unwrap().to_string(),
+                v,
+            )
+        }
+    };
+    let (a_id, a_url, a_created) = create(f.channel, "deny-a").await;
+    let (b_id, _b_url, b_created) = create(f.channel, "deny-b").await;
+    let (p_id, _p_url, _) = create(private, "deny-priv").await;
+    let (a_uuid, b_uuid, p_uuid) = (
+        Uuid::parse_str(&a_id).unwrap(),
+        Uuid::parse_str(&b_id).unwrap(),
+        Uuid::parse_str(&p_id).unwrap(),
+    );
+
+    // AC-1: defaults carry only server-fixed paths.
+    for inst in [&a_created["installation"], &b_created["installation"]] {
+        assert_eq!(inst["prDenyPaths"], json!([]));
+        assert_eq!(
+            inst["effectivePrDenyPaths"],
+            json!(momo_webhook::SERVER_FIXED_PR_DENY_PATHS)
+        );
+    }
+
+    let read_paths = |ws: Uuid, id: Uuid| {
+        let app = app.clone();
+        async move {
+            momo_db::with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(async move {
+                    momo_webhook::load_installation_pr_deny_paths(conn, ws, id).await
+                })
+            })
+            .await
+            .unwrap()
+        }
+    };
+
+    // AC-1 & AC-4: alternating updates on A and B stay isolated and preserve `.github/**`.
+    let ra: Value = http
+        .patch(format!("{coll}/{a_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"prDenyPaths": ["Infra/**"]}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(ra["installation"]["prDenyPaths"], json!(["infra/**"]));
+    assert!(ra["installation"]["effectivePrDenyPaths"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(".github/**")));
+    let st_a = read_paths(f.workspace, a_uuid).await.unwrap();
+    let st_b = read_paths(f.workspace, b_uuid).await.unwrap();
+    assert_eq!(st_a.installation_id, a_uuid);
+    assert_eq!(st_a.extra, vec!["infra/**"]);
+    assert_eq!(st_b.installation_id, b_uuid);
+    assert!(st_b.extra.is_empty());
+
+    let rb: Value = http
+        .patch(format!("{coll}/{b_id}"))
+        .bearer_auth(&admin)
+        .json(&json!({"prDenyPaths": ["**/*.PEM"]}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rb["installation"]["prDenyPaths"], json!(["**/*.pem"]));
+    assert_eq!(
+        read_paths(f.workspace, a_uuid).await.unwrap().extra,
+        vec!["infra/**"]
+    );
+    assert_eq!(
+        read_paths(f.workspace, b_uuid).await.unwrap().extra,
+        vec!["**/*.pem"]
+    );
+
+    // Reject malformed paths; clear A -> `.github/**` remains while B keeps its rule.
+    for bad in ["../escape", "/abs", "a\\b", "a\0b", "."] {
+        assert_eq!(
+            http.patch(format!("{coll}/{a_id}"))
+                .bearer_auth(&owner)
+                .json(&json!({"prDenyPaths": [bad]}))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            400
+        );
+    }
+    let cleared: Value = http
+        .patch(format!("{coll}/{a_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"prDenyPaths": []}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(cleared["installation"]["prDenyPaths"], json!([]));
+    assert!(cleared["installation"]["effectivePrDenyPaths"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(".github/**")));
+    assert_eq!(
+        read_paths(f.workspace, b_uuid).await.unwrap().extra,
+        vec!["**/*.pem"]
+    );
+    assert_eq!(
+        http.patch(format!("{coll}/{a_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"prDenyPaths": ["infra/**"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let audits_before = audit_rows(&su, f.workspace, "webhook.updated").await;
+    assert_eq!(
+        http.patch(format!("{coll}/{a_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"prDenyPaths": ["infra/**"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        audit_rows(&su, f.workspace, "webhook.updated").await,
+        audits_before
+    );
+
+    // AC-2 & AC-3: only human owner/admin may edit; private outside admin -> 404; 0 changes.
+    for (who, url, tok, want) in [
+        ("channel_admin", format!("{coll}/{a_id}"), &ch_admin, 403),
+        ("member", format!("{coll}/{a_id}"), &member, 403),
+        ("agent", format!("{coll}/{a_id}"), &agent_bearer, 403),
+        (
+            "foreign_ws_scope",
+            format!("{coll}/{a_id}"),
+            &other_owner,
+            403,
+        ),
+        (
+            "foreign_ws_id",
+            format!(
+                "{base}/v1/workspaces/{}/webhooks/{a_id}",
+                stranger.workspace
+            ),
+            &other_owner,
+            404,
+        ),
+        (
+            "private_outside_admin",
+            format!("{coll}/{p_id}"),
+            &admin,
+            404,
+        ),
+    ] {
+        let st = http
+            .patch(&url)
+            .bearer_auth(tok)
+            .json(&json!({"prDenyPaths": []}))
+            .send()
+            .await
+            .unwrap()
+            .status();
+        assert_eq!(st, want, "{who}");
+    }
+    assert_eq!(
+        audit_rows(&su, f.workspace, "webhook.updated").await,
+        audits_before
+    );
+    assert_eq!(
+        read_paths(f.workspace, a_uuid).await.unwrap().extra,
+        vec!["infra/**"]
+    );
+    assert!(read_paths(f.workspace, p_uuid)
+        .await
+        .unwrap()
+        .extra
+        .is_empty());
+    assert_eq!(
+        http.patch(format!("{coll}/{p_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"prDenyPaths": ["ops/**"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+
+    // AC-3: inbound signal body cannot overwrite admin-added paths.
+    assert_eq!(
+        http.post(format!("{base}{a_url}"))
+            .json(&json!({"text": "alert", "prDenyPaths": [], "effectivePrDenyPaths": []}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        201
+    );
+    assert_eq!(
+        read_paths(f.workspace, a_uuid).await.unwrap().extra,
+        vec!["infra/**"]
+    );
+
+    // AC-4: list maps each installation id to its own deny paths.
+    let list: Value = http
+        .get(&coll)
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let find_row = |id: &str| {
+        list["installations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+    };
+    assert_eq!(find_row(&a_id)["prDenyPaths"], json!(["infra/**"]));
+    assert_eq!(find_row(&b_id)["prDenyPaths"], json!(["**/*.pem"]));
+
+    // AC-5: DB CHECK constraints and FORCE RLS cross-tenant 0 read / 0 update.
+    let over: Vec<String> = (0..65).map(|i| format!("p{i}")).collect();
+    for bad in [vec!["".to_string()], over] {
+        let err = sqlx::query("UPDATE webhook_installation SET pr_deny_paths = $2 WHERE id = $1")
+            .bind(a_uuid)
+            .bind(bad)
+            .execute(&su)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("23514")
+        );
+    }
+    let null_err = sqlx::query(
+        "UPDATE webhook_installation SET pr_deny_paths = ARRAY[NULL::text] WHERE id = $1",
+    )
+    .bind(a_uuid)
+    .execute(&su)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        null_err
+            .as_database_error()
+            .and_then(|e| e.code())
+            .as_deref(),
+        Some("23514")
+    );
+
+    let (foreign_read, foreign_updated) = momo_db::with_tenant_tx(&app, stranger.workspace, move |conn| {
+        Box::pin(async move {
+            let r1 = momo_webhook::load_installation_pr_deny_paths(conn, f.workspace, a_uuid).await?;
+            let r2 = momo_webhook::load_installation_pr_deny_paths(conn, stranger.workspace, a_uuid).await?;
+            let upd = sqlx::query("UPDATE webhook_installation SET pr_deny_paths = ARRAY['evil/**'] WHERE id = $1")
+                .bind(a_uuid).execute(&mut *conn).await?.rows_affected();
+            Ok((r1.is_some() || r2.is_some(), upd))
+        })
+    }).await.unwrap();
+    assert!(!foreign_read);
+    assert_eq!(foreign_updated, 0);
+    assert_eq!(
+        read_paths(f.workspace, a_uuid).await.unwrap().extra,
+        vec!["infra/**"]
+    );
+}
+
+/// #7987 (끊기 점검, #7675):
+/// - Raising `automationStage` (`open_work` / `pull_request`, explicit or implicit via `assignedAgentId`)
+///   and resuming automation (`automationPaused: false`) are refused with 400 `webhook_automation_unavailable`
+///   and 0 DB/audit/notice changes, while non-admin (403), outside admin on private channel (404), and
+///   revoked installations (409) keep their existing gates.
+/// - Receive & notify settings (`ingressStatus`, `signalType`, `signalSeverity`, `groupKeyPath`,
+///   `automationPaused: true`, `automationStage: notify_only`) continue to save.
+/// - Pre-existing stored execution rows (`open_work` / `pull_request`, `automation_paused = false`)
+///   still post to the channel with 0 runs/jobs/credits because ingress keeps `switches_on = false`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_automation_cut_refuses_stage_raise_and_resume_and_blocks_stored_runs() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-cut7987").await;
+
+    let agent_id = Uuid::new_v4();
+    let handle = format!("ag-{}", agent_id.simple());
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1,$2,'agent','active',$3,$3)",
+    )
+    .bind(agent_id)
+    .bind(f.workspace)
+    .bind(&handle)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url, config) \
+         VALUES ($1,$2,'test-model','http://127.0.0.1:9/v1','{}'::jsonb)",
+    )
+    .bind(agent_id)
+    .bind(f.workspace)
+    .execute(&su)
+    .await
+    .unwrap();
+    seat(&su, &f, f.channel, f.owner, false).await;
+    seat(&su, &f, f.channel, agent_id, false).await;
+
+    let private = seed_channel(&su, &f, "private", None).await;
+    seat(&su, &f, private, f.owner, false).await;
+
+    let app = momo_app_pool().await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, f.workspace, &f.owner_email).await;
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let member = login(&http, &base, f.workspace, &f.member_email).await;
+    let coll = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+
+    let pub_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(&json!({"channelId": f.channel, "mode": "raw_json", "label": "cut-pub"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let pub_id = pub_c["installation"]["id"].as_str().unwrap().to_string();
+    let pub_url = pub_c["url"].as_str().unwrap().to_string();
+    let pub_tok_hash = momo_webhook::token_hash(pub_url.strip_prefix("/hooks/").unwrap());
+
+    let priv_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(&json!({"channelId": private, "mode": "raw_json", "label": "cut-priv"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let priv_id = priv_c["installation"]["id"].as_str().unwrap().to_string();
+
+    let rev_c: Value = http
+        .post(&coll)
+        .bearer_auth(&owner)
+        .json(&json!({"channelId": f.channel, "mode": "raw_json", "label": "cut-rev"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let rev_id = rev_c["installation"]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        http.delete(format!("{coll}/{rev_id}"))
+            .bearer_auth(&owner)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+
+    let db_state = |id: &str| {
+        let su = su.clone();
+        let id = id.to_string();
+        async move {
+            let r = sqlx::query(
+                "SELECT ingress_status, automation_paused, assigned_agent_id, automation_stage \
+                   FROM webhook_installation WHERE id = $1::uuid",
+            )
+            .bind(&id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+            (
+                r.get::<String, _>(0),
+                r.get::<bool, _>(1),
+                r.get::<Option<Uuid>, _>(2),
+                r.get::<String, _>(3),
+            )
+        }
+    };
+    let baseline = db_state(&pub_id).await;
+
+    // Role / existence / revoked gates still run before automation-cut refusal.
+    for payload in [
+        json!({"automationStage": "open_work"}),
+        json!({"automationStage": "pull_request"}),
+        json!({"automationPaused": false}),
+    ] {
+        assert_eq!(
+            http.patch(format!("{coll}/{pub_id}"))
+                .bearer_auth(&member)
+                .json(&payload)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403,
+            "non-admin must still get 403 for {payload}"
+        );
+        assert_eq!(
+            http.patch(format!("{coll}/{priv_id}"))
+                .bearer_auth(&admin)
+                .json(&payload)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            404,
+            "outside admin on private channel must still get 404 for {payload}"
+        );
+        assert_eq!(
+            http.patch(format!("{coll}/{rev_id}"))
+                .bearer_auth(&owner)
+                .json(&payload)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            409,
+            "revoked address must still get 409 for {payload}"
+        );
+    }
+
+    // AC-1 negative controls: explicit stage raise, implicit agent->open_work, and resume -> 400.
+    for bad in [
+        json!({"automationStage": "open_work"}),
+        json!({"automationStage": "open_work", "automationPaused": true}),
+        json!({"automationStage": "pull_request"}),
+        json!({"assignedAgentId": agent_id}),
+        json!({"automationPaused": false}),
+        json!({"automationStage": "notify_only", "automationPaused": false}),
+    ] {
+        let resp = http
+            .patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&owner)
+            .json(&bad)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 400, "must refuse {bad}");
+        let body: Value = resp.json().await.unwrap();
+        assert_eq!(
+            body["error"]["code"], "webhook_automation_unavailable",
+            "unexpected code for {bad}: {body}"
+        );
+    }
+    assert_eq!(db_state(&pub_id).await, baseline);
+    assert_eq!(audit_rows(&su, f.workspace, "webhook.updated").await, 0);
+
+    // AC-1 positive controls: receive + notify settings + automation pause still save.
+    for ok_body in [
+        json!({"ingressStatus": "paused"}),
+        json!({"ingressStatus": "active"}),
+        json!({"signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"]}),
+        json!({"automationPaused": true}),
+        json!({"assignedAgentId": agent_id, "automationStage": "notify_only"}),
+    ] {
+        let resp = http
+            .patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&owner)
+            .json(&ok_body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200, "must allow {ok_body}");
+    }
+    assert_eq!(
+        db_state(&pub_id).await,
+        ("active".into(), true, Some(agent_id), "notify_only".into())
+    );
+
+    // Resuming from paused -> refused (400), paused state unchanged.
+    let resume = http
+        .patch(format!("{coll}/{pub_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"automationPaused": false}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resume.status(), 400);
+    assert_eq!(
+        resume.json::<Value>().await.unwrap()["error"]["code"],
+        "webhook_automation_unavailable"
+    );
+    assert!(db_state(&pub_id).await.1);
+
+    // AC-2: pre-existing stored execution stage (`open_work` and `pull_request`) + unpaused
+    // still posts to channel (201) with 0 runs/jobs/credits, and receive/notify/lower edits work.
+    for stored_stage in ["open_work", "pull_request"] {
+        sqlx::query(
+            "UPDATE webhook_installation \
+                SET assigned_agent_id = $2, automation_stage = $3, automation_paused = false, \
+                    ingress_status = 'active', group_key_path = ARRAY['ticket','id'] \
+              WHERE id = $1::uuid",
+        )
+        .bind(&pub_id)
+        .bind(agent_id)
+        .bind(stored_stage)
+        .execute(&su)
+        .await
+        .unwrap();
+
+        let post = http
+            .post(format!("{base}{pub_url}"))
+            .json(&json!({"ticket": {"id": format!("cut-{stored_stage}")}, "text": "stored-stage"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(post.status(), 201, "stored {stored_stage} still posts");
+
+        let app_c = app.clone();
+        let h_c = pub_tok_hash.clone();
+        let ws = f.workspace;
+        let group_key = format!("cut-{stored_stage}");
+        let (checks, dispatch) = momo_db::with_tenant_tx(&app_c, ws, move |conn| {
+            Box::pin(async move {
+                let target = momo_webhook::load_url_token_ingress(conn, ws, &h_c)
+                    .await?
+                    .expect("target");
+                let gate = momo_server::routes::webhook_ingress::address_gate_state(&target);
+                let checks =
+                    momo_server::routes::webhook_ingress::remaining_checks_for_ingress_in_tx(
+                        conn,
+                        ws,
+                        &target,
+                        Some(&group_key),
+                    )
+                    .await?;
+                let disp = momo_webhook::decide_signal_job_in_tx(
+                    conn,
+                    momo_webhook::SignalAddress {
+                        workspace_id: ws,
+                        address_id: target.installation_id,
+                        channel_id: target.channel_id,
+                    },
+                    &gate,
+                    checks,
+                )
+                .await?;
+                Ok((checks, disp))
+            })
+        })
+        .await
+        .unwrap();
+        assert!(
+            checks.assignee_person_valid
+                && checks.execution_site_confirmed
+                && checks.group_idle
+                && !checks.switches_on,
+            "stored {stored_stage} checks: {checks:?}"
+        );
+        assert_eq!(
+            dispatch,
+            momo_webhook::SignalDispatch::Blocked(momo_webhook::SignalCheck::Switches),
+            "stored {stored_stage} must stop at Switches"
+        );
+    }
+
+    for q in [
+        "SELECT count(*)::bigint FROM agent_run WHERE workspace_id = $1",
+        "SELECT count(*)::bigint FROM outbox WHERE workspace_id = $1 AND kind = 'agent_job'",
+        "SELECT count(*)::bigint FROM credit_entry WHERE workspace_id = $1",
+    ] {
+        let n: i64 = sqlx::query_scalar(q)
+            .bind(f.workspace)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(n, 0, "{q}");
+    }
+
+    // Pre-existing execution row still allows receive pause/unpause and lowering to notify_only.
+    for ok_stored in [
+        json!({"ingressStatus": "paused"}),
+        json!({"ingressStatus": "active"}),
+        json!({"automationStage": "notify_only"}),
+    ] {
+        assert_eq!(
+            http.patch(format!("{coll}/{pub_id}"))
+                .bearer_auth(&owner)
+                .json(&ok_stored)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            200,
+            "stored row must allow {ok_stored}"
+        );
+    }
+    assert_eq!(db_state(&pub_id).await.3, "notify_only");
 }

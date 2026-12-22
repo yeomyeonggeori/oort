@@ -63,12 +63,19 @@ pub const AUDIT_AGENT_TEAM_MEMORY_REVOKED: &str = "memory.agent_grant.revoked";
 pub const AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT: &str = "memory.agent_grant.owner_opted_out";
 /// Audit action when the agent's owner resumes team memory reading under a live admin grant (R56).
 pub const AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED: &str = "memory.agent_grant.owner_resumed";
+/// Audit action when a workspace admin toggles teammate-invoked team-memory delivery to an owner's device (#7788).
+pub const AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY: &str =
+    "memory.agent_grant.teammate_device_delivery_updated";
 /// Versioned audit `detail.schema` for all four grant/opt-out events (no memory content).
 pub const AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT: &str = "momo.memory.agent_grant.v1";
 
 /// Closed 409 error code when an agent owner attempts to resume team memory
 /// reading without a currently live workspace administrator grant (ADR-0229 R56).
 pub const CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED: &str = "team_memory_admin_grant_required";
+/// Closed 409 error code when separate teammate device delivery is requested on an agent that does
+/// not run on the owner's device (`local_machine`, ADR-0228 로5 · #7788).
+pub const CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE: &str =
+    "team_memory_device_delivery_not_local_machine";
 
 /// Admin notification kind: first-time rollout notice per workspace when
 /// per-agent team memory gating is active (#7381, ADR-0196 증보 「배포 날의 자동 싣기」).
@@ -465,6 +472,19 @@ pub fn resolve_callable_by(
     }
 }
 
+/// Live execution-site / connection / device / model fingerprint of an agent (#7788 · R57).
+///
+/// Mirrors the exact SQL predicate in `agent_team_memory_grant_guard`,
+/// `mem_run_team_memory_ok`, `mem_run_read_tools_gate`, and `mem_agent_port_gate`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveExecutionSiteBinding {
+    pub execution_place: String,
+    pub connection_id: Option<Uuid>,
+    pub device_id: Option<String>,
+    pub model_fingerprint: String,
+    pub is_local_personal: bool,
+}
+
 /// One stored row from `agent_team_memory_grant` keyed by `(workspace_id, agent_member_id)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentTeamMemoryGrant {
@@ -477,6 +497,16 @@ pub struct AgentTeamMemoryGrant {
     pub owner_opted_out: bool,
     pub owner_opted_out_by: Option<Uuid>,
     pub owner_opted_out_at: Option<DateTime<Utc>>,
+    pub approved_execution_place: Option<String>,
+    pub approved_connection_id: Option<Uuid>,
+    pub approved_device_id: Option<String>,
+    pub approved_model_fingerprint: Option<String>,
+    pub teammate_device_delivery_allowed: bool,
+    pub teammate_device_delivery_by: Option<Uuid>,
+    pub teammate_device_delivery_at: Option<DateTime<Utc>>,
+    pub teammate_device_delivery_device_id: Option<String>,
+    pub teammate_device_delivery_model: Option<String>,
+    pub teammate_device_delivery_connection_id: Option<Uuid>,
 }
 
 impl AgentTeamMemoryGrant {
@@ -486,6 +516,31 @@ impl AgentTeamMemoryGrant {
         self.granted_at.is_some()
             && self.granted_by_member_id.is_some()
             && self.revoked_at.is_none()
+    }
+
+    /// Returns `true` when the stored off-server site / connection / device / model binding still
+    /// matches `live` (ADR-0196:262 · R57). Server-side execution keeps its existing grant.
+    pub fn off_server_binding_matches(&self, live: &LiveExecutionSiteBinding) -> bool {
+        if live.execution_place == "server" {
+            return true;
+        }
+        self.approved_execution_place.as_deref() == Some(live.execution_place.as_str())
+            && self.approved_connection_id == live.connection_id
+            && self.approved_device_id == live.device_id
+            && self.approved_model_fingerprint.as_deref() == Some(live.model_fingerprint.as_str())
+    }
+
+    /// Returns `true` when separate teammate device delivery is enabled AND still bound to the
+    /// live device, harness/model, and hosted connection (ADR-0196:263 · R57).
+    pub fn teammate_device_delivery_matches(&self, live: &LiveExecutionSiteBinding) -> bool {
+        self.is_admin_grant_live()
+            && !self.owner_opted_out
+            && self.teammate_device_delivery_allowed
+            && self.off_server_binding_matches(live)
+            && self.teammate_device_delivery_device_id == live.device_id
+            && self.teammate_device_delivery_model.as_deref()
+                == Some(live.model_fingerprint.as_str())
+            && self.teammate_device_delivery_connection_id == live.connection_id
     }
 }
 
@@ -579,6 +634,8 @@ pub enum TeamMemoryGrantRefusal {
     StatusReadNotAllowed,
     /// R56 resume (`opted_out = false`) requires a currently live admin grant.
     AdminGrantRequiredForOwnerResume,
+    /// Separate teammate device delivery applies only to a confirmed personal `local_machine` agent.
+    DeviceDeliveryRequiresLocalPersonalAgent,
     /// The target agent does not exist (or is deleted) in this workspace.
     AgentNotFound,
 }
@@ -731,6 +788,28 @@ pub fn decide_admin_grant_change(
     }
 }
 
+/// Decide the R55/R57 admin transition against the agent's live execution site, connection,
+/// device, and model binding (#7788 · ADR-0196:262). Re-approves (`Grant`) if an off-server
+/// agent moved to a new site, connection, device, or model after the previous grant.
+pub fn decide_admin_grant_change_for_site(
+    current: Option<&AgentTeamMemoryGrant>,
+    live: &LiveExecutionSiteBinding,
+    allow: bool,
+) -> AdminGrantTransition {
+    let currently_live = current.is_some_and(AgentTeamMemoryGrant::is_admin_grant_live);
+    if allow {
+        if currently_live && current.is_some_and(|g| g.off_server_binding_matches(live)) {
+            AdminGrantTransition::NoOp
+        } else {
+            AdminGrantTransition::Grant
+        }
+    } else if currently_live {
+        AdminGrantTransition::Revoke
+    } else {
+        AdminGrantTransition::NoOp
+    }
+}
+
 /// Pure transition for R56 owner opt-out/resume writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerOptOutTransition {
@@ -771,6 +850,78 @@ pub fn decide_owner_opt_out_change(
     Ok(OwnerOptOutTransition::ClearOptedOut)
 }
 
+/// Pure transition for separate teammate-invoked team-memory delivery to an owner's device (#7788).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeammateDeviceDeliveryTransition {
+    NoOp,
+    Allow,
+    Revoke,
+}
+
+/// Decide the R55/R57 teammate-device-delivery transition from current grant state.
+///
+/// Enabling requires a confirmed personal `local_machine` agent AND a currently live workspace
+/// admin grant. Disabling (`requested_allowed = false`) is idempotent and clears any live flag.
+pub fn decide_teammate_device_delivery_change(
+    is_local_personal: bool,
+    current: Option<&AgentTeamMemoryGrant>,
+    requested_allowed: bool,
+) -> Result<TeammateDeviceDeliveryTransition, TeamMemoryGrantRefusal> {
+    if !is_local_personal {
+        return Err(TeamMemoryGrantRefusal::DeviceDeliveryRequiresLocalPersonalAgent);
+    }
+    let currently_allowed = current.is_some_and(|g| g.teammate_device_delivery_allowed);
+    if !requested_allowed {
+        return Ok(if currently_allowed {
+            TeammateDeviceDeliveryTransition::Revoke
+        } else {
+            TeammateDeviceDeliveryTransition::NoOp
+        });
+    }
+    if !current.is_some_and(AgentTeamMemoryGrant::is_admin_grant_live) {
+        return Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume);
+    }
+    Ok(if currently_allowed {
+        TeammateDeviceDeliveryTransition::NoOp
+    } else {
+        TeammateDeviceDeliveryTransition::Allow
+    })
+}
+
+/// Decide the R55/R57 teammate-device-delivery transition against the live device, model/harness,
+/// and hosted connection binding (#7788 · ADR-0196:262-263). When the device, model/harness, or
+/// connection changed after a prior approval, `requested_allowed = true` yields `Allow` so the
+/// administrator explicitly re-approves the new target.
+pub fn decide_teammate_device_delivery_change_for_site(
+    live: &LiveExecutionSiteBinding,
+    current: Option<&AgentTeamMemoryGrant>,
+    requested_allowed: bool,
+) -> Result<TeammateDeviceDeliveryTransition, TeamMemoryGrantRefusal> {
+    if !live.is_local_personal {
+        return Err(TeamMemoryGrantRefusal::DeviceDeliveryRequiresLocalPersonalAgent);
+    }
+    let currently_allowed = current.is_some_and(|g| g.teammate_device_delivery_allowed);
+    if !requested_allowed {
+        return Ok(if currently_allowed {
+            TeammateDeviceDeliveryTransition::Revoke
+        } else {
+            TeammateDeviceDeliveryTransition::NoOp
+        });
+    }
+    let Some(grant) = current.filter(|g| g.is_admin_grant_live()) else {
+        return Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume);
+    };
+    let binding_matches = grant.teammate_device_delivery_allowed
+        && grant.teammate_device_delivery_device_id == live.device_id
+        && grant.teammate_device_delivery_model.as_deref() == Some(live.model_fingerprint.as_str())
+        && grant.teammate_device_delivery_connection_id == live.connection_id;
+    Ok(if binding_matches {
+        TeammateDeviceDeliveryTransition::NoOp
+    } else {
+        TeammateDeviceDeliveryTransition::Allow
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Read/write views and tenant-transaction DB operations (runtime sqlx)
 // ---------------------------------------------------------------------------
@@ -797,6 +948,7 @@ pub struct AgentTeamMemoryGrantView {
     pub model: TeamMemoryGrantModel,
     pub grant_state: TeamMemoryGrantState,
     pub grant: Option<AgentTeamMemoryGrant>,
+    pub teammate_device_delivery_effective: bool,
     pub can_read_team_memory: bool,
 }
 
@@ -807,6 +959,7 @@ pub enum TeamMemoryGrantAuditKind {
     Revoked,
     OwnerOptedOut,
     OwnerResumed,
+    TeammateDeviceDeliveryUpdated,
 }
 
 impl TeamMemoryGrantAuditKind {
@@ -816,6 +969,7 @@ impl TeamMemoryGrantAuditKind {
             Self::Revoked => AUDIT_AGENT_TEAM_MEMORY_REVOKED,
             Self::OwnerOptedOut => AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT,
             Self::OwnerResumed => AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED,
+            Self::TeammateDeviceDeliveryUpdated => AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY,
         }
     }
 
@@ -825,6 +979,7 @@ impl TeamMemoryGrantAuditKind {
             Self::Revoked => "revoked",
             Self::OwnerOptedOut => "owner_opted_out",
             Self::OwnerResumed => "owner_resumed",
+            Self::TeammateDeviceDeliveryUpdated => "teammate_device_delivery_updated",
         }
     }
 }
@@ -866,6 +1021,47 @@ fn grant_from_joined_row(
             .unwrap_or(false),
         owner_opted_out_by: row.try_get("g_owner_opted_out_by")?,
         owner_opted_out_at: row.try_get("g_owner_opted_out_at")?,
+        approved_execution_place: row
+            .try_get::<Option<String>, _>("g_approved_execution_place")
+            .ok()
+            .flatten(),
+        approved_connection_id: row
+            .try_get::<Option<Uuid>, _>("g_approved_connection_id")
+            .ok()
+            .flatten(),
+        approved_device_id: row
+            .try_get::<Option<String>, _>("g_approved_device_id")
+            .ok()
+            .flatten(),
+        approved_model_fingerprint: row
+            .try_get::<Option<String>, _>("g_approved_model_fingerprint")
+            .ok()
+            .flatten(),
+        teammate_device_delivery_allowed: row
+            .try_get::<Option<bool>, _>("g_teammate_device_delivery_allowed")
+            .ok()
+            .flatten()
+            .unwrap_or(false),
+        teammate_device_delivery_by: row
+            .try_get::<Option<Uuid>, _>("g_teammate_device_delivery_by")
+            .ok()
+            .flatten(),
+        teammate_device_delivery_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("g_teammate_device_delivery_at")
+            .ok()
+            .flatten(),
+        teammate_device_delivery_device_id: row
+            .try_get::<Option<String>, _>("g_teammate_device_delivery_device_id")
+            .ok()
+            .flatten(),
+        teammate_device_delivery_model: row
+            .try_get::<Option<String>, _>("g_teammate_device_delivery_model")
+            .ok()
+            .flatten(),
+        teammate_device_delivery_connection_id: row
+            .try_get::<Option<Uuid>, _>("g_teammate_device_delivery_connection_id")
+            .ok()
+            .flatten(),
     }))
 }
 
@@ -880,7 +1076,90 @@ fn grant_from_table_row(row: &sqlx::postgres::PgRow) -> Result<AgentTeamMemoryGr
         owner_opted_out: row.try_get("owner_opted_out")?,
         owner_opted_out_by: row.try_get("owner_opted_out_by")?,
         owner_opted_out_at: row.try_get("owner_opted_out_at")?,
+        approved_execution_place: row.try_get("approved_execution_place")?,
+        approved_connection_id: row.try_get("approved_connection_id")?,
+        approved_device_id: row.try_get("approved_device_id")?,
+        approved_model_fingerprint: row.try_get("approved_model_fingerprint")?,
+        teammate_device_delivery_allowed: row.try_get("teammate_device_delivery_allowed")?,
+        teammate_device_delivery_by: row.try_get("teammate_device_delivery_by")?,
+        teammate_device_delivery_at: row.try_get("teammate_device_delivery_at")?,
+        teammate_device_delivery_device_id: row.try_get("teammate_device_delivery_device_id")?,
+        teammate_device_delivery_model: row.try_get("teammate_device_delivery_model")?,
+        teammate_device_delivery_connection_id: row
+            .try_get("teammate_device_delivery_connection_id")?,
     })
+}
+
+/// Load the live execution-site / connection / device / model binding for an agent inside a
+/// tenant transaction (#7788 · R57).
+pub async fn load_live_execution_site_binding_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<LiveExecutionSiteBinding>, DbError> {
+    let row = sqlx::query(
+        "SELECT (COALESCE(a.personal_agent, false) \
+                 OR a.subscription_device_id IS NOT NULL \
+                 OR COALESCE(a.config ->> 'execution_mode', '') = 'member_host') AS is_local_machine, \
+                (a.classification_status = 'classified' AND a.classification = 'personal') \
+                  AS is_personal_classified, \
+                CASE \
+                  WHEN COALESCE(a.personal_agent, false) \
+                       OR a.subscription_device_id IS NOT NULL \
+                       OR COALESCE(a.config ->> 'execution_mode', '') = 'member_host' \
+                  THEN COALESCE(NULLIF(pg_catalog.btrim(a.subscription_device_id), ''), 'member_host') \
+                  ELSE NULL \
+                END AS live_device_id, \
+                COALESCE( \
+                  NULLIF( \
+                    pg_catalog.concat_ws( \
+                      ':', \
+                      NULLIF(pg_catalog.btrim(a.subscription_harness), ''), \
+                      NULLIF(pg_catalog.btrim(a.model), '') \
+                    ), \
+                    '' \
+                  ), \
+                  'unknown' \
+                ) AS live_model_fp, \
+                (SELECT hc.id \
+                   FROM hosted_agent_connection hc \
+                  WHERE hc.workspace_id = a.workspace_id \
+                    AND hc.agent_member_id = a.member_id \
+                    AND hc.status <> 'disconnected' \
+                  ORDER BY CASE WHEN hc.status = 'active' THEN 0 ELSE 1 END, \
+                           hc.proved_at DESC NULLS LAST, \
+                           hc.id DESC \
+                  LIMIT 1) AS live_conn_id \
+           FROM agent a \
+          WHERE a.workspace_id = $1 AND a.member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let is_local_machine: bool = row.try_get("is_local_machine")?;
+    let is_personal_classified: bool = row.try_get("is_personal_classified")?;
+    let connection_id: Option<Uuid> = row.try_get("live_conn_id")?;
+    let device_id: Option<String> = row.try_get("live_device_id")?;
+    let model_fingerprint: String = row.try_get("live_model_fp")?;
+    let execution_place = if is_local_machine {
+        "local_machine"
+    } else if connection_id.is_some() {
+        "external_connection"
+    } else {
+        "server"
+    }
+    .to_string();
+    Ok(Some(LiveExecutionSiteBinding {
+        execution_place,
+        connection_id,
+        device_id,
+        model_fingerprint,
+        is_local_personal: is_local_machine && is_personal_classified,
+    }))
 }
 
 /// Lock the target agent row (`FOR UPDATE OF a`) inside a tenant transaction
@@ -962,7 +1241,12 @@ pub async fn load_team_memory_grant_in_tx(
     let row = sqlx::query(
         "SELECT workspace_id, agent_member_id, granted_by_member_id, granted_at, \
                 revoked_by_member_id, revoked_at, owner_opted_out, \
-                owner_opted_out_by, owner_opted_out_at \
+                owner_opted_out_by, owner_opted_out_at, \
+                approved_execution_place, approved_connection_id, \
+                approved_device_id, approved_model_fingerprint, \
+                teammate_device_delivery_allowed, teammate_device_delivery_by, \
+                teammate_device_delivery_at, teammate_device_delivery_device_id, \
+                teammate_device_delivery_model, teammate_device_delivery_connection_id \
            FROM agent_team_memory_grant \
           WHERE workspace_id = $1 AND agent_member_id = $2",
     )
@@ -1073,7 +1357,8 @@ async fn load_views_with_policy_in_tx(
 ) -> Result<Vec<AgentTeamMemoryGrantView>, DbError> {
     let rows = sqlx::query(
         "SELECT m.id AS agent_id, m.handle, m.display_name, m.status::text AS member_status, \
-                a.invocation_scope, a.subscription_harness, a.owner_human_id, \
+                a.invocation_scope, a.subscription_harness, a.subscription_device_id, \
+                a.owner_human_id, \
                 a.uses_owner_key, a.personal_agent, \
                 a.model AS base_model, a.model_source, \
                 ap.model_pref, w.settings AS workspace_settings, \
@@ -1143,6 +1428,14 @@ async fn load_views_with_policy_in_tx(
                 (SELECT co.display_name FROM member co \
                   WHERE co.workspace_id = m.workspace_id AND co.id = a.co_managing_owner_id) \
                   AS co_owner_display_name, \
+                (SELECT hc.id FROM hosted_agent_connection hc \
+                  WHERE hc.workspace_id = m.workspace_id \
+                    AND hc.agent_member_id = m.id \
+                    AND hc.status <> 'disconnected' \
+                  ORDER BY CASE WHEN hc.status = 'active' THEN 0 ELSE 1 END, \
+                           hc.proved_at DESC NULLS LAST, \
+                           hc.id DESC \
+                  LIMIT 1) AS live_conn_id, \
                 g.workspace_id AS g_workspace_id, \
                 g.granted_by_member_id AS g_granted_by_member_id, \
                 g.granted_at AS g_granted_at, \
@@ -1150,7 +1443,17 @@ async fn load_views_with_policy_in_tx(
                 g.revoked_at AS g_revoked_at, \
                 g.owner_opted_out AS g_owner_opted_out, \
                 g.owner_opted_out_by AS g_owner_opted_out_by, \
-                g.owner_opted_out_at AS g_owner_opted_out_at \
+                g.owner_opted_out_at AS g_owner_opted_out_at, \
+                g.approved_execution_place AS g_approved_execution_place, \
+                g.approved_connection_id AS g_approved_connection_id, \
+                g.approved_device_id AS g_approved_device_id, \
+                g.approved_model_fingerprint AS g_approved_model_fingerprint, \
+                g.teammate_device_delivery_allowed AS g_teammate_device_delivery_allowed, \
+                g.teammate_device_delivery_by AS g_teammate_device_delivery_by, \
+                g.teammate_device_delivery_at AS g_teammate_device_delivery_at, \
+                g.teammate_device_delivery_device_id AS g_teammate_device_delivery_device_id, \
+                g.teammate_device_delivery_model AS g_teammate_device_delivery_model, \
+                g.teammate_device_delivery_connection_id AS g_teammate_device_delivery_connection_id \
            FROM member m \
            JOIN agent a \
              ON a.workspace_id = m.workspace_id \
@@ -1186,10 +1489,10 @@ async fn load_views_with_policy_in_tx(
         let display_name: String = row.try_get("display_name")?;
         let status: String = row.try_get("member_status")?;
         let invocation_scope: String = row.try_get("invocation_scope")?;
-        let harness = row
-            .try_get::<Option<String>, _>("subscription_harness")?
-            .as_deref()
-            .and_then(SubscriptionHarness::parse);
+        let raw_harness: Option<String> = row.try_get("subscription_harness")?;
+        let harness = raw_harness.as_deref().and_then(SubscriptionHarness::parse);
+        let subscription_device_id: Option<String> = row.try_get("subscription_device_id")?;
+        let live_conn_id: Option<Uuid> = row.try_get("live_conn_id")?;
         let personal_agent: bool = row.try_get("personal_agent")?;
         let uses_owner_key: bool = row.try_get("uses_owner_key")?;
         let base_model: String = row.try_get("base_model")?;
@@ -1325,12 +1628,67 @@ async fn load_views_with_policy_in_tx(
                 personal_external_teammates_open,
             )
         };
-        let can_read_team_memory = can_agent_read_team_memory(
+        let is_local_machine =
+            personal_agent || subscription_device_id.is_some() || execution_mode == "member_host";
+        let live_device_id = if is_local_machine {
+            Some(
+                subscription_device_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("member_host")
+                    .to_string(),
+            )
+        } else {
+            None
+        };
+        let live_model_fp = {
+            let parts: Vec<&str> = [
+                raw_harness
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
+                Some(base_model.trim()).filter(|s| !s.is_empty()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            if parts.is_empty() {
+                "unknown".to_string()
+            } else {
+                parts.join(":")
+            }
+        };
+        let live_site = LiveExecutionSiteBinding {
+            execution_place: if is_local_machine {
+                "local_machine"
+            } else if live_conn_id.is_some() {
+                "external_connection"
+            } else {
+                "server"
+            }
+            .to_string(),
+            connection_id: live_conn_id,
+            device_id: live_device_id,
+            model_fingerprint: live_model_fp,
+            is_local_personal: is_local_machine
+                && axes.classification_status == AgentClassificationStatus::Classified
+                && axes.classification == Some(AgentClassification::Personal),
+        };
+        let base_can_read = can_agent_read_team_memory(
             workspace_id,
             agent_member_id,
             status == "active",
             grant.as_ref(),
         );
+        let can_read_team_memory = base_can_read
+            && grant
+                .as_ref()
+                .is_some_and(|g| g.off_server_binding_matches(&live_site));
+        let teammate_device_delivery_effective = status == "active"
+            && grant
+                .as_ref()
+                .is_some_and(|g| g.teammate_device_delivery_matches(&live_site));
 
         views.push(AgentTeamMemoryGrantView {
             agent_member_id,
@@ -1348,6 +1706,7 @@ async fn load_views_with_policy_in_tx(
             model,
             grant_state,
             grant,
+            teammate_device_delivery_effective,
             can_read_team_memory,
         });
     }
@@ -1445,8 +1804,14 @@ pub async fn apply_admin_team_memory_grant_in_tx(
         return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
     };
 
+    let Some(live_site) =
+        load_live_execution_site_binding_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
+    };
+
     let current = load_team_memory_grant_in_tx(conn, workspace_id, agent_member_id).await?;
-    let transition = decide_admin_grant_change(current.as_ref(), allow);
+    let transition = decide_admin_grant_change_for_site(current.as_ref(), &live_site, allow);
     let audit_kind = match transition {
         AdminGrantTransition::NoOp => None,
         AdminGrantTransition::Grant => {
@@ -1454,18 +1819,29 @@ pub async fn apply_admin_team_memory_grant_in_tx(
                 "INSERT INTO agent_team_memory_grant \
                    (workspace_id, agent_member_id, granted_by_member_id, granted_at, \
                     revoked_by_member_id, revoked_at, owner_opted_out, \
-                    owner_opted_out_by, owner_opted_out_at, updated_at) \
-                 VALUES ($1, $2, $3, clock_timestamp(), NULL, NULL, false, NULL, NULL, clock_timestamp()) \
+                    owner_opted_out_by, owner_opted_out_at, \
+                    approved_execution_place, approved_connection_id, \
+                    approved_device_id, approved_model_fingerprint, updated_at) \
+                 VALUES ($1, $2, $3, clock_timestamp(), NULL, NULL, false, NULL, NULL, \
+                         $4, $5, $6, $7, clock_timestamp()) \
                  ON CONFLICT (workspace_id, agent_member_id) DO UPDATE \
                     SET granted_by_member_id = EXCLUDED.granted_by_member_id, \
                         granted_at = clock_timestamp(), \
                         revoked_by_member_id = NULL, \
                         revoked_at = NULL, \
+                        approved_execution_place = EXCLUDED.approved_execution_place, \
+                        approved_connection_id = EXCLUDED.approved_connection_id, \
+                        approved_device_id = EXCLUDED.approved_device_id, \
+                        approved_model_fingerprint = EXCLUDED.approved_model_fingerprint, \
                         updated_at = clock_timestamp()",
             )
             .bind(workspace_id)
             .bind(agent_member_id)
             .bind(admin_member_id)
+            .bind(&live_site.execution_place)
+            .bind(live_site.connection_id)
+            .bind(live_site.device_id.as_deref())
+            .bind(&live_site.model_fingerprint)
             .execute(&mut *conn)
             .await?;
             Some(TeamMemoryGrantAuditKind::Granted)
@@ -1487,6 +1863,103 @@ pub async fn apply_admin_team_memory_grant_in_tx(
             .execute(&mut *conn)
             .await?;
             Some(TeamMemoryGrantAuditKind::Revoked)
+        }
+    };
+
+    let Some(view) = get_agent_team_memory_grant_view_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        admin_member_id,
+        true,
+    )
+    .await?
+    else {
+        return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
+    };
+
+    Ok(Ok(TeamMemoryGrantMutationOutcome { view, audit_kind }))
+}
+
+/// Apply an already-authorized R55/R57 workspace-admin update to separate teammate-invoked
+/// team-memory delivery for a confirmed personal `local_machine` agent (#7788).
+///
+/// Locks the target `agent` row first (`FOR UPDATE OF a`) so concurrent calls serialize cleanly
+/// and duplicate requests are idempotent no-ops (`audit_kind = None`).
+pub async fn apply_admin_teammate_device_delivery_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    admin_member_id: Uuid,
+    allowed: bool,
+) -> Result<Result<TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal>, DbError> {
+    let Some(_locked) = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
+    };
+
+    let Some(live_site) =
+        load_live_execution_site_binding_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
+    };
+
+    let current = load_team_memory_grant_in_tx(conn, workspace_id, agent_member_id).await?;
+    let transition = match decide_teammate_device_delivery_change_for_site(
+        &live_site,
+        current.as_ref(),
+        allowed,
+    ) {
+        Ok(transition) => transition,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+
+    let audit_kind = match transition {
+        TeammateDeviceDeliveryTransition::NoOp => None,
+        TeammateDeviceDeliveryTransition::Allow => {
+            sqlx::query(
+                "UPDATE agent_team_memory_grant \
+                    SET teammate_device_delivery_allowed = true, \
+                        teammate_device_delivery_by = $3, \
+                        teammate_device_delivery_at = clock_timestamp(), \
+                        teammate_device_delivery_device_id = $4, \
+                        teammate_device_delivery_model = $5, \
+                        teammate_device_delivery_connection_id = $6, \
+                        updated_at = clock_timestamp() \
+                  WHERE workspace_id = $1 \
+                    AND agent_member_id = $2 \
+                    AND granted_at IS NOT NULL \
+                    AND revoked_at IS NULL",
+            )
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .bind(admin_member_id)
+            .bind(live_site.device_id.as_deref())
+            .bind(&live_site.model_fingerprint)
+            .bind(live_site.connection_id)
+            .execute(&mut *conn)
+            .await?;
+            Some(TeamMemoryGrantAuditKind::TeammateDeviceDeliveryUpdated)
+        }
+        TeammateDeviceDeliveryTransition::Revoke => {
+            sqlx::query(
+                "UPDATE agent_team_memory_grant \
+                    SET teammate_device_delivery_allowed = false, \
+                        teammate_device_delivery_by = NULL, \
+                        teammate_device_delivery_at = NULL, \
+                        teammate_device_delivery_device_id = NULL, \
+                        teammate_device_delivery_model = NULL, \
+                        teammate_device_delivery_connection_id = NULL, \
+                        updated_at = clock_timestamp() \
+                  WHERE workspace_id = $1 \
+                    AND agent_member_id = $2 \
+                    AND teammate_device_delivery_allowed = true",
+            )
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .execute(&mut *conn)
+            .await?;
+            Some(TeamMemoryGrantAuditKind::TeammateDeviceDeliveryUpdated)
         }
     };
 
@@ -2078,6 +2551,16 @@ mod tests {
             owner_opted_out: false,
             owner_opted_out_by: None,
             owner_opted_out_at: None,
+            approved_execution_place: Some("server".to_string()),
+            approved_connection_id: None,
+            approved_device_id: None,
+            approved_model_fingerprint: Some("gpt-5".to_string()),
+            teammate_device_delivery_allowed: false,
+            teammate_device_delivery_by: None,
+            teammate_device_delivery_at: None,
+            teammate_device_delivery_device_id: None,
+            teammate_device_delivery_model: None,
+            teammate_device_delivery_connection_id: None,
         }
     }
 
@@ -2157,6 +2640,16 @@ mod tests {
             owner_opted_out: true,
             owner_opted_out_by: Some(OWNER),
             owner_opted_out_at: Some(Utc::now()),
+            approved_execution_place: None,
+            approved_connection_id: None,
+            approved_device_id: None,
+            approved_model_fingerprint: None,
+            teammate_device_delivery_allowed: false,
+            teammate_device_delivery_by: None,
+            teammate_device_delivery_at: None,
+            teammate_device_delivery_device_id: None,
+            teammate_device_delivery_model: None,
+            teammate_device_delivery_connection_id: None,
         };
         assert_eq!(
             evaluate_team_memory_read(WS_A, AGENT_1, true, Some(&opted_out_only)),
@@ -2347,6 +2840,107 @@ mod tests {
             decide_owner_opt_out_change(Some(&revoked_not_opted_out), false),
             Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume),
             "owner resume after revoke must fail even when owner_opted_out was false"
+        );
+    }
+
+    #[test]
+    fn r57_teammate_device_delivery_requires_local_personal_agent_and_live_grant() {
+        let mut live = live_grant(WS_A, AGENT_1);
+        assert_eq!(
+            decide_teammate_device_delivery_change(false, Some(&live), true),
+            Err(TeamMemoryGrantRefusal::DeviceDeliveryRequiresLocalPersonalAgent)
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, None, true),
+            Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume)
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, Some(&live), true),
+            Ok(TeammateDeviceDeliveryTransition::Allow)
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, Some(&live), false),
+            Ok(TeammateDeviceDeliveryTransition::NoOp)
+        );
+        live.teammate_device_delivery_allowed = true;
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, Some(&live), true),
+            Ok(TeammateDeviceDeliveryTransition::NoOp)
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, Some(&live), false),
+            Ok(TeammateDeviceDeliveryTransition::Revoke)
+        );
+    }
+
+    #[test]
+    fn r57_site_device_model_and_connection_drift_requires_reapproval() {
+        let conn_a = Uuid::from_u128(0x7788_0001);
+        let conn_b = Uuid::from_u128(0x7788_0002);
+        let site_a = LiveExecutionSiteBinding {
+            execution_place: "local_machine".to_string(),
+            connection_id: Some(conn_a),
+            device_id: Some("dev-a".to_string()),
+            model_fingerprint: "claude_code:hosted-agent".to_string(),
+            is_local_personal: true,
+        };
+        let mut grant = live_grant(WS_A, AGENT_1);
+        grant.approved_execution_place = Some("local_machine".to_string());
+        grant.approved_connection_id = Some(conn_a);
+        grant.approved_device_id = Some("dev-a".to_string());
+        grant.approved_model_fingerprint = Some("claude_code:hosted-agent".to_string());
+        grant.teammate_device_delivery_allowed = true;
+        grant.teammate_device_delivery_device_id = Some("dev-a".to_string());
+        grant.teammate_device_delivery_model = Some("claude_code:hosted-agent".to_string());
+        grant.teammate_device_delivery_connection_id = Some(conn_a);
+
+        // Matching device + model + connection -> active & NoOp.
+        assert!(grant.off_server_binding_matches(&site_a));
+        assert!(grant.teammate_device_delivery_matches(&site_a));
+        assert_eq!(
+            decide_admin_grant_change_for_site(Some(&grant), &site_a, true),
+            AdminGrantTransition::NoOp
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change_for_site(&site_a, Some(&grant), true),
+            Ok(TeammateDeviceDeliveryTransition::NoOp)
+        );
+
+        // Device changed, model/harness changed, or hosted connection replaced -> binding invalid
+        // and admin PUT allow=true transitions to Grant / Allow (re-approval).
+        let mut site_new_device = site_a.clone();
+        site_new_device.device_id = Some("dev-b".to_string());
+        let mut site_new_model = site_a.clone();
+        site_new_model.model_fingerprint = "codex:hosted-agent".to_string();
+        let mut site_new_conn = site_a.clone();
+        site_new_conn.connection_id = Some(conn_b);
+
+        for drifted in [&site_new_device, &site_new_model, &site_new_conn] {
+            assert!(!grant.off_server_binding_matches(drifted));
+            assert!(!grant.teammate_device_delivery_matches(drifted));
+            assert_eq!(
+                decide_admin_grant_change_for_site(Some(&grant), drifted, true),
+                AdminGrantTransition::Grant
+            );
+            assert_eq!(
+                decide_teammate_device_delivery_change_for_site(drifted, Some(&grant), true),
+                Ok(TeammateDeviceDeliveryTransition::Allow)
+            );
+        }
+
+        // Server-approved agent moving to external connection requires main re-approval.
+        let srv_grant = live_grant(WS_A, AGENT_1);
+        let ext_site = LiveExecutionSiteBinding {
+            execution_place: "external_connection".to_string(),
+            connection_id: Some(conn_a),
+            device_id: None,
+            model_fingerprint: "hosted-agent".to_string(),
+            is_local_personal: false,
+        };
+        assert!(!srv_grant.off_server_binding_matches(&ext_site));
+        assert_eq!(
+            decide_admin_grant_change_for_site(Some(&srv_grant), &ext_site, true),
+            AdminGrantTransition::Grant
         );
     }
 
@@ -2584,6 +3178,16 @@ mod tests {
             owner_opted_out: true,
             owner_opted_out_by: Some(OWNER),
             owner_opted_out_at: Some(Utc::now()),
+            approved_execution_place: None,
+            approved_connection_id: None,
+            approved_device_id: None,
+            approved_model_fingerprint: None,
+            teammate_device_delivery_allowed: false,
+            teammate_device_delivery_by: None,
+            teammate_device_delivery_at: None,
+            teammate_device_delivery_device_id: None,
+            teammate_device_delivery_model: None,
+            teammate_device_delivery_connection_id: None,
         };
         assert_eq!(
             resolve_grant_state(Some(&preemptive_off)),

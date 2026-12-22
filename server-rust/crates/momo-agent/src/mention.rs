@@ -189,6 +189,12 @@ pub struct MentionCandidate {
     /// by the teammates the owner let in ([`crate::teammate_call::teammate_route`]).
     /// `None` for every other agent (a team connection's path is unchanged).
     pub personal_external: Option<crate::teammate_call::PersonalExternal>,
+    /// #7791 (ADR-0228 D2 · 로8): `true` when this agent has a `shared_runner_profile`
+    /// row. Shared-runner personal profiles enforce `shared_runner_allowed_models`
+    /// (intersection of runner-offered models and workspace allow-list) on save,
+    /// list, mention/invocation, and queued-job execution — never widening via
+    /// `base_model` or the unconfigured provider catalog.
+    pub is_shared_runner_profile: bool,
 }
 
 /// Read every active agent of the workspace, with its channel membership and
@@ -312,7 +318,10 @@ pub async fn load_mention_candidates_in_tx(
                                                 AND o.id <> al.member_id \
                                                 AND o.deleted_at IS NULL \
                                                 AND lower(o.handle) = al.alias_norm)), \
-                         '{}'::text[]) AS aliases \
+                         '{}'::text[]) AS aliases, \
+                EXISTS (SELECT 1 FROM shared_runner_profile srp \
+                         WHERE srp.workspace_id = m.workspace_id \
+                           AND srp.agent_member_id = m.id) AS is_shared_runner_profile \
            FROM member m \
            JOIN agent a ON a.member_id = m.id AND a.workspace_id = m.workspace_id \
            JOIN workspace w ON w.id = m.workspace_id \
@@ -415,6 +424,9 @@ pub async fn load_mention_candidates_in_tx(
             classification,
             classification_status,
             personal_external: personal_external(row)?,
+            is_shared_runner_profile: row
+                .try_get("is_shared_runner_profile")
+                .map_err(DbError::from)?,
         });
     }
     Ok(candidates)
@@ -783,6 +795,71 @@ pub fn resolve_agent_model(
     })
 }
 
+/// Resolve a shared-runner personal profile's model using the exact same
+/// runner × workspace intersection ([`crate::shared_runner::shared_runner_allowed_models`])
+/// enforced on profile save/list (#7791 · ADR-0228 D2 · 로8).
+///
+/// Unlike [`resolve_agent_model`], this never unions `base_model` into the allow-list
+/// and never widens to the unconfigured provider catalog behind the runner's
+/// `MOMO_SHARED_RUNNER_ALLOWED_MODELS` restriction. If the effective model is not in
+/// the intersection (whether explicitly requested or stored on the profile before the
+/// runner/workspace narrowed), it returns `Err(RoutingInvalid::ModelNotAllowed)`.
+pub fn resolve_shared_runner_agent_model(
+    base_model: &str,
+    base_model_source: ModelSource,
+    model_pref: Option<&str>,
+    workspace_settings: &Value,
+    configured_runner_models: &[String],
+    requested_model: Option<&str>,
+) -> Result<ResolvedAgentModel, RoutingInvalid> {
+    let allowed = crate::shared_runner::shared_runner_allowed_models(
+        configured_runner_models,
+        workspace_settings,
+    );
+
+    let (model, model_source, ignored_model_pref) = match requested_model {
+        Some(explicit) => {
+            let explicit = explicit.trim();
+            if explicit.is_empty() || !allowed.iter().any(|entry| entry == explicit) {
+                return Err(RoutingInvalid::ModelNotAllowed);
+            }
+            (explicit.to_string(), ModelSource::Agent, None)
+        }
+        None => {
+            let preference = model_pref.map(str::trim).filter(|value| !value.is_empty());
+            match preference {
+                Some(preference) if allowed.iter().any(|entry| entry == preference) => {
+                    (preference.to_string(), ModelSource::Agent, None)
+                }
+                Some(preference) => {
+                    let base = base_model.trim();
+                    if base.is_empty() || !allowed.iter().any(|entry| entry == base) {
+                        return Err(RoutingInvalid::ModelNotAllowed);
+                    }
+                    (
+                        base.to_string(),
+                        base_model_source,
+                        Some(preference.to_string()),
+                    )
+                }
+                None => {
+                    let base = base_model.trim();
+                    if base.is_empty() || !allowed.iter().any(|entry| entry == base) {
+                        return Err(RoutingInvalid::ModelNotAllowed);
+                    }
+                    (base.to_string(), base_model_source, None)
+                }
+            }
+        }
+    };
+
+    Ok(ResolvedAgentModel {
+        model,
+        model_source,
+        ignored_model_pref,
+    })
+}
+
 /// The resolved inheritance chain for one mention — Swift
 /// `RunRoutingResolution.resolve` (`RunRouting.swift:112-176`).
 ///
@@ -824,17 +901,39 @@ pub fn resolve_mention_routing(
     candidate: &MentionCandidate,
     requested: Option<&RequestedRouting>,
 ) -> Result<MentionRouting, RoutingInvalid> {
+    resolve_mention_routing_with_shared_runner(candidate, requested, &[])
+}
+
+/// Same as [`resolve_mention_routing`], additionally supplying the server/worker's
+/// `MOMO_SHARED_RUNNER_ALLOWED_MODELS` list so shared-runner personal profiles apply
+/// the exact runner × workspace intersection enforced at profile save/list (#7791).
+pub fn resolve_mention_routing_with_shared_runner(
+    candidate: &MentionCandidate,
+    requested: Option<&RequestedRouting>,
+    shared_runner_models: &[String],
+) -> Result<MentionRouting, RoutingInvalid> {
     let ResolvedAgentModel {
         model,
         model_source,
         ignored_model_pref,
-    } = resolve_agent_model(
-        &candidate.base_model,
-        candidate.base_model_source,
-        candidate.model_pref.as_deref(),
-        &candidate.workspace_settings,
-        requested.and_then(|routing| routing.model.as_deref()),
-    )?;
+    } = if candidate.is_shared_runner_profile {
+        resolve_shared_runner_agent_model(
+            &candidate.base_model,
+            candidate.base_model_source,
+            candidate.model_pref.as_deref(),
+            &candidate.workspace_settings,
+            shared_runner_models,
+            requested.and_then(|routing| routing.model.as_deref()),
+        )?
+    } else {
+        resolve_agent_model(
+            &candidate.base_model,
+            candidate.base_model_source,
+            candidate.model_pref.as_deref(),
+            &candidate.workspace_settings,
+            requested.and_then(|routing| routing.model.as_deref()),
+        )?
+    };
 
     let (effort, ignored_effort_pref) = match requested
         .and_then(|routing| routing.effort.as_deref())
@@ -1240,6 +1339,7 @@ mod tests {
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
             personal_external: None,
+            is_shared_runner_profile: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
             classification: Some(crate::classification::AgentClassification::Team),
@@ -2037,5 +2137,67 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn shared_runner_mention_routing_enforces_runner_and_workspace_intersection() {
+        let runner_models = vec!["gpt-5.6-luna".to_string()];
+        let mut srp = MentionCandidate {
+            base_model: "gpt-5.6-luna".into(),
+            base_model_source: ModelSource::Agent,
+            model_pref: Some("gpt-5.6-luna".into()),
+            workspace_settings: json!({
+                "allowed_agent_models": ["gpt-5.6-luna", "gpt-5.4", "gpt-5.6-sol"]
+            }),
+            is_shared_runner_profile: true,
+            ..candidate()
+        };
+
+        // Allowed model (in runner ∩ workspace) resolves cleanly.
+        let ok = resolve_mention_routing_with_shared_runner(
+            &srp,
+            Some(&RequestedRouting {
+                model: Some("gpt-5.6-luna".into()),
+                effort: None,
+            }),
+            &runner_models,
+        )
+        .expect("allowed model resolves");
+        assert_eq!(ok.model, "gpt-5.6-luna");
+        assert_eq!(ok.model_source, ModelSource::Agent);
+
+        // Model listed in workspace settings or provider catalog, but NOT in runner list, is refused.
+        for disallowed in ["gpt-5.4", "gpt-5.6-sol", "hermes-agent", "unlisted-model"] {
+            let err = resolve_mention_routing_with_shared_runner(
+                &srp,
+                Some(&RequestedRouting {
+                    model: Some(disallowed.into()),
+                    effort: None,
+                }),
+                &runner_models,
+            )
+            .expect_err("disallowed model must be refused");
+            assert_eq!(err, RoutingInvalid::ModelNotAllowed, "model={disallowed}");
+        }
+
+        // Stored model_pref outside runner list falls back ONLY when base_model is allowed.
+        srp.model_pref = Some("gpt-5.4".into());
+        let fallback = resolve_mention_routing_with_shared_runner(&srp, None, &runner_models)
+            .expect("allowed base_model fallback");
+        assert_eq!(fallback.model, "gpt-5.6-luna");
+        assert_eq!(fallback.ignored_model_pref.as_deref(), Some("gpt-5.4"));
+
+        // When workspace narrows out base_model too, even implicit mention fails closed
+        // (never falls back to disallowed base_model).
+        srp.workspace_settings = json!({"allowed_agent_models": ["gpt-5.6-sol"]});
+        let narrowed = resolve_mention_routing_with_shared_runner(&srp, None, &runner_models)
+            .expect_err("narrowed intersection must refuse stored model");
+        assert_eq!(narrowed, RoutingInvalid::ModelNotAllowed);
+
+        // Malformed workspace settings fail closed for shared runner profiles.
+        srp.workspace_settings = json!({"allowed_agent_models": "not-an-array"});
+        let malformed = resolve_mention_routing_with_shared_runner(&srp, None, &runner_models)
+            .expect_err("malformed workspace allow-list must fail closed");
+        assert_eq!(malformed, RoutingInvalid::ModelNotAllowed);
     }
 }

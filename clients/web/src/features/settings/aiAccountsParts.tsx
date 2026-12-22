@@ -1,5 +1,6 @@
 import { forwardRef, type ReactNode } from "react";
-import { Loader2, Lock, MoreHorizontal, WifiOff, X } from "lucide-react";
+import { KeyRound, Loader2, Lock, MoreHorizontal, WifiOff, X } from "lucide-react";
+import { teamKeyLogoTool } from "@momo/core/features/ai/aiHubModel";
 import type { AiPillTone } from "@momo/core/features/settings/aiLinkPill";
 import { literalSegments } from "@momo/core/features/settings/teamKeyForm";
 import { cn } from "@/design/lib/cn";
@@ -65,7 +66,7 @@ export function AiLogo({
 }: {
   /** 공용 코딩 도구 식별자(`LOCAL_TOOL_IDS`). 표식이 있으면 공식 표식, 없으면 `mark` 글자. */
   tool?: string;
-  mark: string;
+  mark: ReactNode;
   large?: boolean;
   /** 채팅 연결 카드의 줄(시안 `.lg` 30, #2944). */
   small?: boolean;
@@ -86,6 +87,38 @@ export function AiLogo({
       )}
     >
       {logo && tool ? <ToolMarkGraphic tool={tool} logo={logo} /> : mark}
+    </span>
+  );
+}
+
+/**
+ * 팀 AI 키 줄의 회사 표식(#8030). 받아 둔 공식 표식이 있는 회사만 표식을, 없는 회사와 모르는 주소는 같은 칸에 열쇠를 싣는다.
+ * 회사 이름 글이 늘 옆에 있어서 낭독에는 서지 않는다.
+ */
+export function TeamKeyLogo({ baseUrl }: { baseUrl: string }) {
+  return (
+    <AiLogo
+      tool={teamKeyLogoTool(baseUrl) ?? undefined}
+      mark={<KeyRound className="size-4 text-ink-muted" aria-hidden="true" />}
+      small
+    />
+  );
+}
+
+/**
+ * 키 넣기 창의 회사 칩 안 표식(#8030). 고른 칩은 잉크로 채워지므로 표식은 늘 면(`surface`) 위에 선다: 밝게 · 어둡게 판이
+ * 그 바탕에 맞춰 만들어져 있다. 표식이 없는 회사의 칩은 열쇠를 싣는다.
+ */
+export function TeamKeyChipLogo({ baseUrl }: { baseUrl: string }) {
+  const tool = teamKeyLogoTool(baseUrl);
+  const logo = resolveToolLogo(tool ?? undefined);
+  return (
+    <span
+      aria-hidden="true"
+      data-tool-mark={tool ?? undefined}
+      className="grid size-6 shrink-0 place-items-center rounded-full bg-surface text-ink-muted"
+    >
+      {logo && tool ? <ToolMarkGraphic tool={tool} logo={logo} /> : <KeyRound className="size-3" />}
     </span>
   );
 }

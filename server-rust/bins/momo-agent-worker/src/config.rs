@@ -75,6 +75,12 @@ pub struct WorkerConfig {
     /// ADR-0228 D4 금1 ②-1 (#6665): private internal-only HTTP door that seals
     /// model keys on behalf of `momo-server`.
     pub model_vault_seal: ModelVaultSealServerConfig,
+    /// ADR-0228 D4 금2 (#7793): `MODEL_VAULT_LEGACY_READ_ENABLED` (default `true`;
+    /// `"false"` closes legacy format-1 reads and format-1 downgrade bypasses).
+    pub model_vault_legacy_read_enabled: bool,
+    /// ADR-0228 D4 금2 (#7793): optional `MODEL_VAULT_EPOCH_LEDGER_PATH` pointing
+    /// to the DB-external monotonic change epoch & revocation ledger file.
+    pub model_vault_epoch_ledger_path: Option<std::path::PathBuf>,
     pub request_timeout: Duration,
     /// `AGENT_MODEL` — used only when the job payload carries no model.
     pub default_model: String,
@@ -219,6 +225,15 @@ pub struct WorkerConfig {
     /// `"true"` opens it. While off, the worker's outbound transport path stays identical to
     /// pre-#7443 behaviour with 0 ledger reservations.
     pub live_key_failover_enabled: bool,
+    /// Team key limit mode (`Free` by default, ADR-0228 D3; `PerMember` blocks human team-credit
+    /// sends until a caller-share reservation is confirmed — #7790).
+    pub team_limit_mode: momo_settings::TeamLimitMode,
+    /// `OORT_MODEL_KEY_ISSUANCE_ENABLED` (ADR-0228 「상한과 끄는 값」 · 발1 #7794) —
+    /// whether workspace-scoped team key outbound execution is enabled. **Default off** (`false`);
+    /// opens only on exact `"true"`. While off, workspaces with registered workspace team keys
+    /// produce 0 transmissions (never falling back to installation keys), while workspaces with
+    /// no workspace team keys continue using installation team keys unchanged.
+    pub model_key_issuance_enabled: bool,
     /// Non-secret per-key failover metadata keyed by `key_ref_id: Uuid`
     /// (`provider_link.credential_id` or `provider_link_chain.id`).
     ///
@@ -238,6 +253,11 @@ pub struct WorkerConfig {
     /// across model calls inside one built-in agent's private-tool loop.
     /// Zero or negative values refuse worker boot.
     pub private_tool_loop_max_tokens: usize,
+    /// `MOMO_SHARED_RUNNER_ALLOWED_MODELS` (#7791 · ADR-0228 D2 · 로8) — optional
+    /// comma-separated model allow-list offered by the shared runner. Empty/unset
+    /// defaults to the measured provider catalog, intersected with
+    /// `workspace.settings.allowed_agent_models` when configured.
+    pub shared_runner_allowed_models: Vec<String>,
 }
 
 /// Non-secret per-key policy metadata for live-reply failover (아17 #7443).
@@ -1147,6 +1167,12 @@ impl WorkerConfig {
         );
         let model_vault = model_vault_from_env()?;
         let model_vault_seal = model_vault_seal_from_env(provider_link_master_key.as_deref())?;
+        let model_vault_legacy_read_enabled = momo_settings::parse_legacy_read_enabled(
+            env(momo_settings::MODEL_VAULT_LEGACY_READ_ENV).as_deref(),
+        );
+        let model_vault_epoch_ledger_path = momo_settings::parse_epoch_ledger_path(
+            env(momo_settings::MODEL_VAULT_EPOCH_LEDGER_PATH_ENV).as_deref(),
+        );
 
         Ok(WorkerConfig {
             database_url,
@@ -1162,6 +1188,8 @@ impl WorkerConfig {
             provider_link_master_key,
             model_vault,
             model_vault_seal,
+            model_vault_legacy_read_enabled,
+            model_vault_epoch_ledger_path,
             request_timeout: Duration::from_millis(timeout_ms.max(1)),
             default_model: env("AGENT_MODEL").unwrap_or_else(|| "hermes-agent".to_string()),
             max_output_tokens: env_number("AGENT_MAX_OUTPUT_TOKENS", 1024i32)?.max(1),
@@ -1216,6 +1244,10 @@ impl WorkerConfig {
             live_key_failover_enabled: momo_settings::live_key_failover_switch_on(
                 env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
             ),
+            team_limit_mode: momo_settings::TeamLimitMode::Free,
+            model_key_issuance_enabled: momo_settings::model_key_issuance_switch_on(
+                env(momo_settings::MODEL_KEY_ISSUANCE_ENV).as_deref(),
+            ),
             live_key_failover_meta: std::collections::HashMap::new(),
             tool_call_args_max_chars: env_positive_usize(
                 AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
@@ -1229,6 +1261,9 @@ impl WorkerConfig {
                 AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
                 momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
             )?,
+            shared_runner_allowed_models: momo_agent::parse_shared_runner_allowed_models(
+                env(momo_agent::SHARED_RUNNER_ALLOWED_MODELS_ENV).as_deref(),
+            ),
         })
     }
 
@@ -1245,6 +1280,8 @@ impl WorkerConfig {
             provider_link_master_key: None,
             model_vault: momo_settings::ModelVaultConfig::default(),
             model_vault_seal: ModelVaultSealServerConfig::default(),
+            model_vault_legacy_read_enabled: true,
+            model_vault_epoch_ledger_path: None,
             request_timeout: Duration::from_millis(120_000),
             default_model: "hermes-agent".to_string(),
             max_output_tokens: 1024,
@@ -1278,11 +1315,21 @@ impl WorkerConfig {
             hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
             hermes_deadlines: HermesDeadlines::default(),
             live_key_failover_enabled: false,
+            team_limit_mode: momo_settings::TeamLimitMode::Free,
+            model_key_issuance_enabled: false,
             live_key_failover_meta: std::collections::HashMap::new(),
             tool_call_args_max_chars: momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
             tool_result_max_chars: momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
             private_tool_loop_max_tokens: momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            shared_runner_allowed_models: Vec::new(),
         }
+    }
+
+    /// Override the model allow-list offered by the shared runner
+    /// (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`, #7791) for tests.
+    pub fn with_shared_runner_allowed_models(mut self, models: Vec<String>) -> WorkerConfig {
+        self.shared_runner_allowed_models = models;
+        self
     }
 
     /// The same config with the operator's declarations about Hermes (ADR-0201 증보 v4 G4), for tests that
@@ -1310,6 +1357,18 @@ impl WorkerConfig {
         model_vault_seal: ModelVaultSealServerConfig,
     ) -> WorkerConfig {
         self.model_vault_seal = model_vault_seal;
+        self
+    }
+
+    /// Close or open legacy format-1 envelope reads (ADR-0228 D4 금2, #7793).
+    pub fn with_model_vault_legacy_read_enabled(mut self, enabled: bool) -> WorkerConfig {
+        self.model_vault_legacy_read_enabled = enabled;
+        self
+    }
+
+    /// Attach the DB-external change epoch & revocation ledger path (ADR-0228 D4 금2, #7793).
+    pub fn with_model_vault_epoch_ledger_path(mut self, path: std::path::PathBuf) -> WorkerConfig {
+        self.model_vault_epoch_ledger_path = Some(path);
         self
     }
 

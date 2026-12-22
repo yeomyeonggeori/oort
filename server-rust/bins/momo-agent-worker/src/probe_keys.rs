@@ -17,13 +17,13 @@ use momo_provider_probe::{
     ProbeTarget, ProviderProbe,
 };
 use momo_settings::{
-    cascade_plan, check_absent_master_key, classify_probe_reason, decrypt_chain_entry_for_vault,
-    decrypt_link_for_vault, redacted_endpoint_label, resolve_link, CascadeHop,
-    DecryptedProviderLink, EgressPolicy, LinkCredential, ModelOpenError, ModelVaultConfig,
-    ModelVaultProbeResponse, ProbeDoorAccountCredit, ProbeDoorDetail, ProbeDoorEntry,
-    ProbeDoorHeadMeta, ProbeDoorKeyCredit, ProbeDoorMethod, ProbeDoorOutcome, ProbeDoorRateLimit,
-    ProbeDoorRateLimitSource, ProviderConfig, ProviderMode, ProviderSource, ResolvedProvider,
-    StoredChainEntry, StoredProviderLink,
+    cascade_plan, check_absent_master_key_with_policy, classify_probe_reason,
+    decrypt_chain_entry_for_vault, decrypt_link_for_vault, redacted_endpoint_label, resolve_link,
+    CascadeHop, DecryptedProviderLink, EgressPolicy, LinkCredential, ModelOpenError,
+    ModelVaultConfig, ModelVaultProbeResponse, ProbeDoorAccountCredit, ProbeDoorDetail,
+    ProbeDoorEntry, ProbeDoorHeadMeta, ProbeDoorKeyCredit, ProbeDoorMethod, ProbeDoorOutcome,
+    ProbeDoorRateLimit, ProbeDoorRateLimitSource, ProviderConfig, ProviderMode, ProviderSource,
+    ResolvedProvider, StoredChainEntry, StoredProviderLink,
 };
 
 /// Per-hop request timeout for live connection checks (matches `provider_link::PROBE_TIMEOUT`).
@@ -94,6 +94,7 @@ pub(crate) struct ResolvedCascade {
 
 /// Open the stored primary link and chain entries under dual-format fail-closed rules
 /// (ADR-0228 D4 / #6456 / #7436).
+#[cfg(test)]
 pub(crate) fn resolve_cascade_with_vault(
     env_provider: &ProviderConfig,
     vault_cfg: &ModelVaultConfig,
@@ -101,11 +102,40 @@ pub(crate) fn resolve_cascade_with_vault(
     stored_link: Option<&StoredProviderLink>,
     stored_chain: &[StoredChainEntry],
 ) -> Result<ResolvedCascade, ProbeCascadeError> {
+    resolve_cascade_with_vault_policy(
+        env_provider,
+        vault_cfg,
+        master_key,
+        stored_link,
+        stored_chain,
+        true,
+    )
+}
+
+pub(crate) fn resolve_cascade_with_vault_policy(
+    env_provider: &ProviderConfig,
+    vault_cfg: &ModelVaultConfig,
+    master_key: Option<&str>,
+    stored_link: Option<&StoredProviderLink>,
+    stored_chain: &[StoredChainEntry],
+    legacy_read_enabled: bool,
+) -> Result<ResolvedCascade, ProbeCascadeError> {
     let Some(master_key) = master_key else {
         if stored_link.is_some_and(|row| {
-            check_absent_master_key(&row.envelope, &row.bearer_ciphertext).is_err()
+            check_absent_master_key_with_policy(
+                &row.envelope,
+                &row.bearer_ciphertext,
+                legacy_read_enabled,
+            )
+            .is_err()
         }) || stored_chain.iter().any(|row| {
-            row.enabled && check_absent_master_key(&row.envelope, &row.bearer_ciphertext).is_err()
+            row.enabled
+                && check_absent_master_key_with_policy(
+                    &row.envelope,
+                    &row.bearer_ciphertext,
+                    legacy_read_enabled,
+                )
+                .is_err()
         }) {
             return Err(ProbeCascadeError::VaultClosed);
         }
@@ -123,7 +153,9 @@ pub(crate) fn resolve_cascade_with_vault(
         });
     };
 
-    let reader = vault_cfg.reader(master_key);
+    let reader = vault_cfg
+        .reader(master_key)
+        .map(|r| r.with_legacy_read_enabled(legacy_read_enabled));
     let mut head_vault_closed = false;
     let head_decrypted = stored_link.and_then(|row| match &reader {
         Ok(reader) => match decrypt_link_for_vault(row, reader) {
@@ -362,6 +394,7 @@ async fn probe_through_cache(
 
 /// Open the stored cascade, fail closed on any vault error, and dial only the requested live
 /// positions concurrently through `deps.probe` + `deps.cache`.
+#[cfg(test)]
 pub(crate) async fn execute_probe_cascade(
     deps: &ProbeDoorDeps,
     vault_cfg: &ModelVaultConfig,
@@ -370,12 +403,34 @@ pub(crate) async fn execute_probe_cascade(
     stored_chain: &[StoredChainEntry],
     requested_positions: &[i32],
 ) -> Result<ModelVaultProbeResponse, ProbeCascadeError> {
-    let resolved = resolve_cascade_with_vault(
+    execute_probe_cascade_with_policy(
+        deps,
+        vault_cfg,
+        master_key,
+        stored_link,
+        stored_chain,
+        requested_positions,
+        true,
+    )
+    .await
+}
+
+pub(crate) async fn execute_probe_cascade_with_policy(
+    deps: &ProbeDoorDeps,
+    vault_cfg: &ModelVaultConfig,
+    master_key: Option<&str>,
+    stored_link: Option<&StoredProviderLink>,
+    stored_chain: &[StoredChainEntry],
+    requested_positions: &[i32],
+    legacy_read_enabled: bool,
+) -> Result<ModelVaultProbeResponse, ProbeCascadeError> {
+    let resolved = resolve_cascade_with_vault_policy(
         &deps.env_provider,
         vault_cfg,
         master_key,
         stored_link,
         stored_chain,
+        legacy_read_enabled,
     )?;
     if resolved.head_vault_closed || resolved.enabled_chain_vault_closed {
         return Err(ProbeCascadeError::VaultClosed);

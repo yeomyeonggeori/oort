@@ -339,6 +339,7 @@ mod tests {
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
             personal_external: None,
+            is_shared_runner_profile: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
             classification: Some(momo_agent::AgentClassification::Team),

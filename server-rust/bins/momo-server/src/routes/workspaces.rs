@@ -423,6 +423,16 @@ pub async fn leave(
                 )
                 .await?;
                 terminate_workspace_membership_in_tx(conn, workspace_id, member_id).await?;
+                super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                    conn,
+                    workspace_id,
+                    None,
+                    member_id,
+                    momo_webhook::AssigneePauseReason::WorkspaceLeft,
+                    member_id,
+                    via_token_id,
+                )
+                .await?;
                 let departure_id = write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, "workspace.left")
@@ -438,6 +448,13 @@ pub async fn leave(
                                 "agent_credentials_revoked": revoked.agent_bearers.to_string(),
                             }),
                         ),
+                )
+                .await?;
+                momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    None,
                 )
                 .await?;
                 // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per open

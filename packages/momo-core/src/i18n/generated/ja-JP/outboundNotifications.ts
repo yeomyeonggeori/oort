@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.disabledRedeliverNote": [
     {
       "type": 0,
-      "value": "一時停止中は再送できません。先に購読を再度オンにしてください。"
+      "value": "一時停止中は再送できません。先に Webhook を再度オンにしてください。"
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -241,13 +241,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.create": [
     {
       "type": 0,
-      "value": "通知を作成できませんでした。"
+      "value": "Webhook を作成できませんでした。"
     }
   ],
   "outboundNotifications.error.delete": [
     {
       "type": 0,
-      "value": "通知を削除できませんでした。"
+      "value": "Webhook を削除できませんでした。"
     }
   ],
   "outboundNotifications.error.deliveries": [
@@ -265,7 +265,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailForbidden": [
     {
       "type": 0,
-      "value": "外部通知はワークスペースのオーナー・管理者のみ管理できます。"
+      "value": "送信 Webhook を管理できるのはオーナーと管理者だけです。"
     }
   ],
   "outboundNotifications.error.detailGeneric": [
@@ -277,13 +277,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailNotFound": [
     {
       "type": 0,
-      "value": "対象の通知または履歴が見つかりません。一覧を再読み込みしてください。"
+      "value": "対象の Webhook または履歴が見つかりません。一覧を再読み込みしてください。"
     }
   ],
   "outboundNotifications.error.detailRedeliverDisabled": [
     {
       "type": 0,
-      "value": "購読が一時停止中のため再送できません。先に購読を再度オンにしてください。"
+      "value": "Webhook が一時停止中のため再送できません。先に再度オンにしてください。"
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -313,19 +313,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.disable": [
     {
       "type": 0,
-      "value": "通知を停止できませんでした。"
+      "value": "Webhook を停止できませんでした。"
     }
   ],
   "outboundNotifications.error.enable": [
     {
       "type": 0,
-      "value": "通知を再度オンにできませんでした。"
+      "value": "Webhook を再度オンにできませんでした。"
     }
   ],
   "outboundNotifications.error.load": [
     {
       "type": 0,
-      "value": "一覧を読み込めませんでした。"
+      "value": "送信 Webhook を読み込めませんでした。"
     }
   ],
   "outboundNotifications.error.redeliver": [
@@ -349,7 +349,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.discordDetail": [
     {
       "type": 0,
-      "value": "discord.com/api/webhooks/ のみ許可されます。URLは暗号化保存され、ホストと末尾4文字のみ表示されます。"
+      "value": "Discord チャンネルに投稿します。メンションの通知は届きません。"
     }
   ],
   "outboundNotifications.format.discordHint": [
@@ -401,7 +401,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.slackDetail": [
     {
       "type": 0,
-      "value": "hooks.slack.com/services/ のみ許可されます。URLは暗号化保存され、ホストと末尾4文字のみ表示されます。"
+      "value": "Slack チャンネルに投稿します。メンションの通知は届きません。"
     }
   ],
   "outboundNotifications.format.slackHint": [
@@ -429,13 +429,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 通知を作成しました。URLは保護され、ホストと末尾4文字のみ表示されます。"
+      "value": " の Webhook を作成しました。URLはホストと末尾4文字のみ表示されます。"
     }
   ],
   "outboundNotifications.intro.scope": [
     {
       "type": 0,
-      "value": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。"
+      "value": "DM・グループDM・機密チャンネルは送信されません。"
     }
   ],
   "outboundNotifications.kind.adapterApprovalRequestContent": [
@@ -621,19 +621,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.kind.subscriptionDisabledContent": [
     {
       "type": 0,
-      "value": "別の通知が自動停止した理由が送信されます。本文は含まれません。"
+      "value": "別の Webhook が自動停止した理由が送信されます。本文は含まれません。"
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
     {
       "type": 0,
-      "value": "通知IDが含まれます。"
+      "value": "Webhook ID が含まれます。"
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledLabel": [
     {
       "type": 0,
-      "value": "他通知の自動停止"
+      "value": "他の Webhook の自動停止"
     }
   ],
   "outboundNotifications.kind.systemSignalPausedContent": [
@@ -805,7 +805,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.channelsLoadError": [
     {
       "type": 0,
-      "value": "アクセス可能なチャンネルを確認できなかったため、チャンネル指定の購読を非表示にしています。"
+      "value": "アクセス可能なチャンネルを確認できなかったため、チャンネル指定の Webhook を非表示にしています。"
     }
   ],
   "outboundNotifications.scope.channelUnavailableError": [

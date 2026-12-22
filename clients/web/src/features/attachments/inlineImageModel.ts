@@ -54,7 +54,8 @@ export const INLINE_IMAGE = {
   wideEnlargeLimit: 0.5,
   /**
    * 이 높이 아래의 그림은 호버 행동 줄(`--spacing-control` 32 한 줄)을 위에서 8 띄워 얹으면 아래
-   * 8 여유가 없어 그림 밖으로 삐져나온다. 그런 그림은 줄을 세로 가운데에 놓는다(`isCompactImage`).
+   * 8 여유가 없어 그림 밖으로 삐져나온다. 세로 자리는 렌더된 높이를 따라 CSS(`image-actions-top`)가
+   * 정하고, 이 값은 규칙 상자부터 낮은 그림의 오른쪽 여백과 내려받는 동안의 모양을 가른다(`isCompactImage`).
    */
   compactBelow: 48,
   /** `--spacing-inline-image-tile`: 2열 격자 타일 한 변. */

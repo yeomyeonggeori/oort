@@ -7,6 +7,8 @@
 use std::collections::HashSet;
 use std::fmt;
 
+use momo_settings::github_gate_job::ref_is_plain;
+use momo_settings::github_signal_pr::compute_request_digest;
 use uuid::Uuid;
 
 use super::GateRefusal;
@@ -26,7 +28,10 @@ const MAX_WRITE_PATH_BYTES: usize = 1024;
 const MAX_SINGLE_LINE_CHARS: usize = 120;
 const MAX_SIGNAL_URL_BYTES: usize = 2048;
 const MAX_PR_DESCRIPTION_BYTES: usize = 32 * 1024;
+const MAX_IDEMPOTENCY_KEY_BYTES: usize = 128;
 const SHORT_ID_HEX_LEN: usize = 8;
+const OPEN_DIGEST_DOMAIN: &str = "oort.github_gate.open_branch_pr.v1";
+const COMMIT_DIGEST_DOMAIN: &str = "oort.github_gate.append_branch_commit.v1";
 
 /// One text-file create, modify or delete change for [`OpenBranchPrInput`].
 /// `Debug` prints only mode and byte length — never path or content.
@@ -56,6 +61,11 @@ impl fmt::Debug for FileChange {
 pub struct OpenBranchPrInput {
     /// `owner/name`.
     pub repository: String,
+    /// Inbound webhook address that produced the signal (for daily PR ceiling).
+    pub address_id: Uuid,
+    /// Caller-supplied idempotency key (like `client_msg_id`): same key + same payload returns
+    /// the single opened PR; same key + different payload is refused.
+    pub idempotency_key: String,
     pub signal_number: u64,
     pub signal_id: Uuid,
     pub signal_url: String,
@@ -72,8 +82,39 @@ impl fmt::Debug for OpenBranchPrInput {
         formatter
             .debug_struct("OpenBranchPrInput")
             .field("repository", &self.repository)
+            .field("address_id", &self.address_id)
+            .field("idempotency_key_len", &self.idempotency_key.len())
             .field("signal_number", &self.signal_number)
             .field("signal_id", &self.signal_id)
+            .field("file_count", &self.changes.len())
+            .field("extra_deny_count", &self.extra_deny_paths.len())
+            .finish()
+    }
+}
+
+/// Whole input to [`super::GateJob::AppendBranchCommit`]: a follow-up commit on a recorded
+/// `oort/signal/…` branch owned by the same `(workspace_id, signal_id, repo_id)` with an open PR.
+#[derive(Clone)]
+pub struct AppendBranchCommitInput {
+    /// `owner/name`.
+    pub repository: String,
+    pub signal_id: Uuid,
+    /// Target `oort/signal/…` branch; must match the recorded row for `(workspace, signal, repo)`.
+    pub branch: String,
+    pub idempotency_key: String,
+    pub commit_message: String,
+    pub extra_deny_paths: Vec<String>,
+    pub changes: Vec<FileChange>,
+}
+
+impl fmt::Debug for AppendBranchCommitInput {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AppendBranchCommitInput")
+            .field("repository", &self.repository)
+            .field("signal_id", &self.signal_id)
+            .field("branch", &self.branch)
+            .field("idempotency_key_len", &self.idempotency_key.len())
             .field("file_count", &self.changes.len())
             .field("extra_deny_count", &self.extra_deny_paths.len())
             .finish()
@@ -87,6 +128,18 @@ pub struct OpenedBranchPr {
     pub branch: String,
     pub pr_number: u64,
     pub file_count: usize,
+}
+
+/// Closed answer returned when the gate appends a follow-up commit to a recorded signal branch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppendedBranchCommit {
+    pub repository: String,
+    pub branch: String,
+    pub pr_number: u64,
+    pub commit_sha: String,
+    pub file_count: usize,
+    pub cumulative_files: usize,
+    pub cumulative_bytes: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +158,39 @@ pub(crate) struct PreparedBranchPr {
     pub commit_message: String,
     pub changes: Vec<PreparedFileChange>,
     pub total_bytes: usize,
+    pub request_digest: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PreparedBranchCommit {
+    pub branch: String,
+    pub branch_suffix: String,
+    pub commit_message: String,
+    pub changes: Vec<PreparedFileChange>,
+    pub total_bytes: usize,
+    pub request_digest: String,
+}
+
+pub(crate) fn validate_idempotency_key(raw: &str) -> Result<&str, GateRefusal> {
+    if raw.is_empty()
+        || raw.len() > MAX_IDEMPOTENCY_KEY_BYTES
+        || !raw.bytes().all(|byte| byte.is_ascii_graphic())
+    {
+        return Err(GateRefusal::InvalidInput);
+    }
+    Ok(raw)
+}
+
+/// Extract the single segment after `oort/signal/`. Refuses default branches, extra slashes or
+/// non-plain refs before any DB or GitHub call.
+pub(crate) fn signal_branch_suffix(branch: &str) -> Result<&str, GateRefusal> {
+    let Some(suffix) = branch.strip_prefix(SIGNAL_BRANCH_PREFIX) else {
+        return Err(GateRefusal::InvalidInput);
+    };
+    if suffix.is_empty() || suffix.contains('/') || !ref_is_plain(branch) {
+        return Err(GateRefusal::InvalidInput);
+    }
+    Ok(suffix)
 }
 
 /// Server-generated branch name `oort/signal/<signal_number>-<short_id>` (ADR-0235 D8).
@@ -122,38 +208,28 @@ pub(crate) fn server_branch_name(
     ))
 }
 
-/// Validate and normalise the entire branch · PR request before any DB or GitHub call.
-/// Any single invalid or denied file refuses the whole request (all-or-nothing).
-pub(crate) fn prepare_branch_pr(
-    input: &OpenBranchPrInput,
-) -> Result<PreparedBranchPr, GateRefusal> {
-    let branch = server_branch_name(input.signal_number, input.signal_id)?;
-    let signal_url = validate_signal_url(&input.signal_url)?;
-    let responsible = validate_single_line(&input.responsible_person)?;
-    let agent_name = validate_single_line(&input.agent_name)?;
-    let clean_title = validate_single_line(&input.title)?;
-    let pr_title = format!("[oort/signal #{}] {clean_title}", input.signal_number);
-    let pr_body = build_pr_body(&signal_url, &responsible, &agent_name, &input.description)?;
-
-    if input.changes.is_empty() {
+fn prepare_changes(
+    changes: &[FileChange],
+    extra_deny_paths: &[String],
+) -> Result<(Vec<PreparedFileChange>, usize), GateRefusal> {
+    if changes.is_empty() {
         return Err(GateRefusal::InvalidInput);
     }
-    if input.changes.len() > MAX_BRANCH_PR_FILES {
+    if changes.len() > MAX_BRANCH_PR_FILES {
         return Err(GateRefusal::TooLarge);
     }
 
-    let extra_rules: Vec<Vec<String>> = input
-        .extra_deny_paths
+    let extra_rules: Vec<Vec<String>> = extra_deny_paths
         .iter()
         .map(|raw| parse_deny_rule(raw))
         .collect::<Result<_, _>>()?;
 
-    let mut seen_paths = HashSet::with_capacity(input.changes.len());
+    let mut seen_paths = HashSet::with_capacity(changes.len());
     let mut seen_ancestors = HashSet::new();
-    let mut prepared = Vec::with_capacity(input.changes.len());
+    let mut prepared = Vec::with_capacity(changes.len());
     let mut total_bytes: usize = 0;
 
-    for change in &input.changes {
+    for change in changes {
         let segments = normalize_write_path(&change.path)?;
         let lower_segments: Vec<String> = segments.iter().map(|s| s.to_lowercase()).collect();
         if is_server_denied(&lower_segments)
@@ -205,13 +281,109 @@ pub(crate) fn prepare_branch_pr(
         });
     }
 
+    Ok((prepared, total_bytes))
+}
+
+fn digest_with_changes(
+    domain: &str,
+    header_parts: &[&[u8]],
+    changes: &[PreparedFileChange],
+) -> String {
+    let mut parts: Vec<&[u8]> = Vec::with_capacity(header_parts.len() + changes.len() * 4);
+    parts.extend_from_slice(header_parts);
+    for change in changes {
+        parts.push(change.path.as_bytes());
+        parts.push(change.mode.as_bytes());
+        match &change.content {
+            Some(text) => {
+                parts.push(b"U");
+                parts.push(text.as_bytes());
+            }
+            None => {
+                parts.push(b"D");
+                parts.push(b"");
+            }
+        }
+    }
+    compute_request_digest(domain, &parts)
+}
+
+/// Validate and normalise the entire branch · PR request before any DB or GitHub call.
+/// Any single invalid or denied file refuses the whole request (all-or-nothing).
+pub(crate) fn prepare_branch_pr(
+    input: &OpenBranchPrInput,
+) -> Result<PreparedBranchPr, GateRefusal> {
+    if input.address_id.is_nil() {
+        return Err(GateRefusal::InvalidInput);
+    }
+    validate_idempotency_key(&input.idempotency_key)?;
+    let branch = server_branch_name(input.signal_number, input.signal_id)?;
+    let signal_url = validate_signal_url(&input.signal_url)?;
+    let responsible = validate_single_line(&input.responsible_person)?;
+    let agent_name = validate_single_line(&input.agent_name)?;
+    let clean_title = validate_single_line(&input.title)?;
+    let pr_title = format!("[oort/signal #{}] {clean_title}", input.signal_number);
+    let pr_body = build_pr_body(&signal_url, &responsible, &agent_name, &input.description)?;
+    let (changes, total_bytes) = prepare_changes(&input.changes, &input.extra_deny_paths)?;
+
+    let repo_lower = input.repository.to_ascii_lowercase();
+    let sig_num_bytes = input.signal_number.to_be_bytes();
+    let request_digest = digest_with_changes(
+        OPEN_DIGEST_DOMAIN,
+        &[
+            repo_lower.as_bytes(),
+            input.address_id.as_bytes(),
+            &sig_num_bytes,
+            input.signal_id.as_bytes(),
+            branch.as_bytes(),
+            pr_title.as_bytes(),
+            pr_body.as_bytes(),
+        ],
+        &changes,
+    );
+
     Ok(PreparedBranchPr {
         branch,
         commit_message: pr_title.clone(),
         pr_title,
         pr_body,
-        changes: prepared,
+        changes,
         total_bytes,
+        request_digest,
+    })
+}
+
+/// Validate and normalise a follow-up commit request before any DB or GitHub call.
+pub(crate) fn prepare_branch_commit(
+    input: &AppendBranchCommitInput,
+) -> Result<PreparedBranchCommit, GateRefusal> {
+    if input.signal_id.is_nil() {
+        return Err(GateRefusal::InvalidInput);
+    }
+    validate_idempotency_key(&input.idempotency_key)?;
+    let branch_suffix = signal_branch_suffix(&input.branch)?.to_string();
+    let commit_message = validate_single_line(&input.commit_message)?;
+    let (changes, total_bytes) = prepare_changes(&input.changes, &input.extra_deny_paths)?;
+
+    let repo_lower = input.repository.to_ascii_lowercase();
+    let request_digest = digest_with_changes(
+        COMMIT_DIGEST_DOMAIN,
+        &[
+            repo_lower.as_bytes(),
+            input.signal_id.as_bytes(),
+            input.branch.as_bytes(),
+            commit_message.as_bytes(),
+        ],
+        &changes,
+    );
+
+    Ok(PreparedBranchCommit {
+        branch: input.branch.clone(),
+        branch_suffix,
+        commit_message,
+        changes,
+        total_bytes,
+        request_digest,
     })
 }
 
@@ -451,6 +623,8 @@ mod tests {
     fn sample_input(changes: Vec<FileChange>) -> OpenBranchPrInput {
         OpenBranchPrInput {
             repository: "acme/widgets".into(),
+            address_id: Uuid::parse_str("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee").unwrap(),
+            idempotency_key: "req-42-open-1".into(),
             signal_number: 42,
             signal_id: Uuid::parse_str("01234567-89ab-cdef-0123-456789abcdef").unwrap(),
             signal_url: "https://oort.example/w/acme/c/qa/m/sig-42".into(),
@@ -771,5 +945,72 @@ mod tests {
                 "allowed rule={rule} path={allowed_path}"
             );
         }
+    }
+
+    #[test]
+    fn follow_up_commit_validation_rejects_non_signal_branches_and_bad_keys() {
+        let sig = Uuid::parse_str("01234567-89ab-cdef-0123-456789abcdef").unwrap();
+        let make = |branch: &str, key: &str, changes: Vec<FileChange>| AppendBranchCommitInput {
+            repository: "acme/widgets".into(),
+            signal_id: sig,
+            branch: branch.into(),
+            idempotency_key: key.into(),
+            commit_message: "후속 보완".into(),
+            extra_deny_paths: vec![],
+            changes,
+        };
+        let ok = prepare_branch_commit(&make(
+            "oort/signal/42-01234567",
+            "req-42-commit-1",
+            vec![text_file("src/a.rs", "fn a() {}")],
+        ))
+        .expect("valid follow-up commit");
+        assert_eq!(ok.branch_suffix, "42-01234567");
+        assert_eq!(ok.request_digest.len(), 64);
+
+        for bad_branch in [
+            "main",
+            "master",
+            "oort/signal/",
+            "oort/signal/a/b",
+            "oort/signal/../main",
+            "refs/heads/oort/signal/42-01234567",
+        ] {
+            assert_eq!(
+                prepare_branch_commit(&make(bad_branch, "req-1", vec![text_file("src/a.rs", "x")])),
+                Err(GateRefusal::InvalidInput),
+                "{bad_branch}"
+            );
+        }
+        for bad_key in ["", "has space", "bad\nkey", &"k".repeat(129)] {
+            assert_eq!(
+                prepare_branch_commit(&make(
+                    "oort/signal/42-01234567",
+                    bad_key,
+                    vec![text_file("src/a.rs", "x")]
+                )),
+                Err(GateRefusal::InvalidInput)
+            );
+        }
+        // Denied path in follow-up commit refuses the whole batch.
+        assert_eq!(
+            prepare_branch_commit(&make(
+                "oort/signal/42-01234567",
+                "req-2",
+                vec![
+                    text_file("src/ok.rs", "ok"),
+                    text_file(".github/workflows/ci.yml", "bad"),
+                ]
+            )),
+            Err(GateRefusal::DeniedPath)
+        );
+        // Same payload yields identical digest; changing file content changes digest.
+        let other = prepare_branch_commit(&make(
+            "oort/signal/42-01234567",
+            "req-42-commit-1",
+            vec![text_file("src/a.rs", "fn b() {}")],
+        ))
+        .unwrap();
+        assert_ne!(ok.request_digest, other.request_digest);
     }
 }

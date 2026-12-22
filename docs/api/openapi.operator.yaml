@@ -1162,6 +1162,14 @@ components:
           type: string
           enum: [local-mock, internal-host-mock, external-hermes]
           default: external-hermes
+        expectedUpdatedAtMs:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Optional optimistic-concurrency revision guard (`updatedAtMs` of the
+            row being replaced). Verified under a row lock inside the worker
+            seal door (`409 credential_revoked` / `credential_revision_mismatch`).
 
     # ---- MOMO-623 / ADR-0135 D2 -------------------------------------------
     ProviderQuotaSnapshotIngestRequest:

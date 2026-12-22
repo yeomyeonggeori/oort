@@ -65,6 +65,7 @@ pub fn thread_open_bearer_call_count() -> u64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnvelopeFormatKind {
     LegacyV1,
+    EnvelopeV2,
     Unknown,
 }
 

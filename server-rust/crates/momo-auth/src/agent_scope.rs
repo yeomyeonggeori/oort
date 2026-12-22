@@ -965,6 +965,10 @@ mod tests {
                 "GET",
                 format!("/v1/workspaces/{WS}/channel-access-notifications"),
             ),
+            (
+                "DELETE",
+                format!("/v1/workspaces/{WS}/channels/{RUN}/agents/{AGENT}/read-grant"),
+            ),
         ] {
             assert_eq!(
                 required_agent_scope(method, &path),
