@@ -206,6 +206,11 @@ export function useProjectsRail(workspaceId: string, views: readonly ProjectView
       }
       touched.clear();
     };
+    const reread = (refetchType: "active" | "none") => {
+      for (const queryKey of [projectQueryKeys.all(workspaceId), projectQueryKeys.works(workspaceId), projectQueryKeys.dones(workspaceId), projectQueryKeys.items(workspaceId)]) {
+        void client.invalidateQueries({ queryKey, refetchType });
+      }
+    };
     const stop = realtime.subscribePersonal(memberId, {
       onFrame: (frame) => {
         const id = projectOfWorkFrame(frame);
@@ -215,13 +220,12 @@ export function useProjectsRail(workspaceId: string, views: readonly ProjectView
         if (number !== null) numbers.add(number);
         timer ??= setTimeout(flush, FRAME_WINDOW_MS);
       },
-      onResync: () => {
-        void client.invalidateQueries({ queryKey: projectQueryKeys.all(workspaceId) });
-        for (const queryKey of [projectQueryKeys.works(workspaceId), projectQueryKeys.dones(workspaceId), projectQueryKeys.items(workspaceId)]) void client.invalidateQueries({ queryKey });
-      },
+      onResync: () => reread("active"),
     });
     return () => {
       stop();
+      // 다른 화면에 있는 동안의 프레임은 듣지 못한다. 받아 둔 것을 낡은 것으로 적어 두어, 돌아오면 바로 다시 읽는다.
+      reread("none");
       if (timer !== null) clearTimeout(timer);
     };
   }, [realtime, memberId, workspaceId, client]);

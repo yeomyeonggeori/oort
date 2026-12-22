@@ -167,8 +167,8 @@ vi.mock("@/features/workConsole/WorkConsoleRoute", () => ({ WorkConsoleRoute: ()
 const { WorkRoute } = await import("@/features/workTab/WorkRoute");
 
 let client: QueryClient;
-function open(entry = "/work") {
-  client = new QueryClient();
+function open(entry = "/work", kept = new QueryClient()) {
+  client = kept;
   return render(createElement(QueryClientProvider, { client },
     createElement(MemoryRouter, { initialEntries: [entry] },
       createElement(Routes, null, createElement(Route, { path: "/work", element: createElement(WorkRoute) })))));
@@ -360,6 +360,17 @@ describe("프로젝트 화면 (#8202)", () => {
     expect(personal.member).toBe(ME);
     server.items[P1]!.push(work(4, P1, "부분 환불"));
     act(() => personal.onFrame({ type: "work_item.changed", v: 1, payload: { project_id: P1.toUpperCase(), work_item_id: "x", work_item_number: 4 } }));
+    await screen.findByText("부분 환불");
+  });
+
+  it("다른 화면에 있는 동안 바뀐 업무는, 받아 둔 답이 아직 새것이어도 돌아오면 바로 선다", async () => {
+    // 앱과 같은 30초. 프레임은 이 화면이 서 있을 때만 듣는다.
+    const kept = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+    open(`/work?project=${P1}`, kept);
+    await screen.findByText("카드 등록 화면");
+    cleanup();
+    server.items[P1]!.push(work(4, P1, "부분 환불"));
+    open(`/work?project=${P1}`, kept);
     await screen.findByText("부분 환불");
   });
 
