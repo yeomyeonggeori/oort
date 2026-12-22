@@ -13087,7 +13087,7 @@ async function captureShellScenes(_sharedBrowser, scheme) {
       await page.goto(`${ORIGIN}/?agentwork=live`, { waitUntil: "networkidle" });
       await signIn(page);
       await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
-      await page.getByTestId("sidebar-now-card").waitFor({ state: "visible" });
+      await page.getByTestId("agent-turn-badge").first().waitFor({ state: "visible" });
       // 선택 행이 보이도록 채널 주소로 연다(기본 경로는 첫 채널을 열지만 행의
       // NavLink는 주소가 /c/<id>일 때만 선택이다).
       await page.evaluate(`location.hash = "/c/${GENERAL_ID}"`);

@@ -6,6 +6,7 @@ import {
   fetchApprovals,
   fetchMessages,
   uuidEq,
+  type Approval,
   type ApprovalStatus,
   type Channel,
   type Message,
@@ -267,6 +268,13 @@ export function useApprovalWaits(): ApprovalWait[] {
     [query.data]
   );
 }
+
+/** 대기 중인 승인 원장 그대로(#8066: 입력창 위 줄과 채널 줄의 점). 같은 쿼리 키라 두 번 가져오지 않는다. */
+export function usePendingApprovals(): readonly Approval[] {
+  return useApprovalPage("pending", isSurfaceProvided("approvals")).data ?? NO_APPROVALS;
+}
+
+const NO_APPROVALS: readonly Approval[] = [];
 
 /**
  * Re-read the ledger after a decision was recorded (goal B5.3b D-5).

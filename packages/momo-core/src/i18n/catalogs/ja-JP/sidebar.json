@@ -22,5 +22,6 @@
   "sidebar.turn.staleAccessible": "{label} {stale}",
   "sidebar.turn.activityApprovalSuffix": "が承認を待っています{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": "が返信中{josa, select, final {} other {}}",
-  "sidebar.turn.activityQueuedSuffix": "が待機中{josa, select, final {} other {}}"
+  "sidebar.turn.activityQueuedSuffix": "が待機中{josa, select, final {} other {}}",
+  "sidebar.now.stepWaiting": "決定待ち"
 }

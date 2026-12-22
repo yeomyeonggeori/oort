@@ -22,5 +22,6 @@
   "sidebar.turn.staleAccessible": "{label} {stale}",
   "sidebar.turn.activityApprovalSuffix": " está esperando aprobación{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " está respondiendo{josa, select, final {} other {}}",
-  "sidebar.turn.activityQueuedSuffix": " está en cola{josa, select, final {} other {}}"
+  "sidebar.turn.activityQueuedSuffix": " está en cola{josa, select, final {} other {}}",
+  "sidebar.now.stepWaiting": "Esperando una decisión"
 }

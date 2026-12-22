@@ -59,6 +59,12 @@ export const catalog: MessageCatalog = {
       "value": "連線已中斷，更新已暫停。目前顯示的是最後確認的狀態。"
     }
   ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "等待決定"
+    }
+  ],
   "sidebar.now.uncollected": [
     {
       "type": 0,

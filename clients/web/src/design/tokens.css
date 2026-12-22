@@ -2493,44 +2493,6 @@
   }
 }
 
-/* 작업 중 카드 (시안 `.a-side .a-now`): 유리 + rest · 반경 16 · 안 여백 11.
- * 반경 16은 사다리 밖이다(시안 값). 에이전트 칸 26 · 반경 8. */
-@utility sidebar-now {
-  display: block;
-  margin-block: 6px var(--spacing-1);
-  padding: 11px;
-  border-radius: 16px;
-  box-shadow: var(--elevation-rest);
-  color: var(--ink);
-}
-@utility sidebar-now-name {
-  font-size: var(--text-label);
-  line-height: var(--text-label--line-height);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-@utility sidebar-now-state {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
-  font-size: var(--text-meta);
-  line-height: 1rem;
-  font-weight: 600;
-}
-@utility sidebar-now-dot {
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: 9999px;
-  background-color: currentColor;
-}
-@utility sidebar-now-line {
-  margin-block-start: 6px;
-  font-size: var(--text-meta);
-  line-height: var(--text-meta--line-height);
-  color: var(--ink-muted);
-}
-
 /* 본문 머리 (시안 `.a-mhd`): 높이 60 · 좌 24 우 18 · 제목 17/800 · 토픽 13.5.
  * 폰 폭에서는 헤더가 서랍 토글과 제목 한 줄이라 예전 기하(좌우 16)다.
  *
@@ -2821,6 +2783,51 @@
 
     & > form > [data-composer-popover="menu"] {
       right: var(--spacing-6);
+    }
+  }
+}
+/* 입력창 위에서 답하는 줄의 결정 단추 (#8066). 결정 부품(`ApprovalActions`)을 고치지 않고 이 칸에 맞춘다: 단추는 줄의 오른쪽 끝,
+ * 실패 문장은 그 왼쪽(넓은 창 두 줄, 폰 폭 세 줄까지). 단추 뒤의 판 색은 「보내는 중」으로 넓어진 단추가 물음 글자와 겹치지 않게 한다. */
+@utility rail-ask-actions {
+  & > div {
+    flex-flow: row-reverse nowrap;
+  }
+  & > div > span {
+    background-color: var(--pane);
+    padding-inline-start: var(--spacing-2);
+  }
+  & [data-tone] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--text-timestamp);
+    line-height: var(--text-timestamp--line-height);
+    white-space: normal;
+    word-break: keep-all;
+
+    /* 폰 폭의 칸(44)은 촘촘한 세 줄까지 담는다: 손가락으로는 잘린 뒤를 볼 길(`title`)이 없다. */
+    @media (width < 600px) {
+      -webkit-line-clamp: 3;
+      line-height: 1.25;
+    }
+  }
+  & [data-decision] {
+    @apply rail-ask-target;
+  }
+}
+/* 그 줄의 단추 하나: 폰 폭에서도 그림은 28 그대로 두고, 누르는 면만 칸 높이(44)로 넓힌다. 44로 키운 그림은 동그라미가 되어 위아래로
+ * 대화와 입력창 카드에 붙는다. `!important`는 폰 폭의 1급 액션 규칙(`[data-testid$="-approve"]` 최소 44)이 레이어 밖에 있어서다: 그 규칙이
+ * 지키는 44는 여기서 `::after`가 진다. */
+@utility rail-ask-target {
+  @media (width < 600px) {
+    position: relative;
+    min-block-size: var(--spacing-control-sm) !important;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      inset-block: calc((var(--spacing-control-sm) - var(--tap-target)) / 2);
     }
   }
 }

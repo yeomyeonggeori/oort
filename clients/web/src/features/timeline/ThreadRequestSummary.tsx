@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { requestWord } from "@momo/core/features/agents/runPhase";
+import { decidesInLine } from "@momo/core/features/approvals/channelAsks";
 import { requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { ApprovalActions, APPROVAL_VERB_KEYS } from "./ApprovalActions";
 import { rememberSettledApproval, useSettledApproval } from "./settledApprovals";
@@ -40,9 +41,8 @@ export function ThreadRequestSummary({ runs, onOpen }: {
   }, [question]);
   // 줄 자리는 run이 생긴 뒤 끝까지 남아요. 버튼이 서고 져도 다음 행을 밀지 않아요.
   const active = pending.length > 0 && receipt === null;
-  const questionSentence = question !== undefined && /[?？](?:\s*·|\s*$)/.test(question);
   const human = session.member.kind === "human" && !runs.some((run) => run.agentMemberId.toLowerCase() === session.member.id.toLowerCase());
-  const inline = active && human && proposal?.decisionMode === "inline" && proposal.canDecide === true && proposal.approvalId !== undefined && questionSentence;
+  const inline = active && human && proposal !== undefined && decidesInLine(proposal);
   return (
     <div className="flex h-control-sm min-w-0 items-center gap-2 text-meta text-ink-muted" data-testid="thread-request-summary">
       {active && <>

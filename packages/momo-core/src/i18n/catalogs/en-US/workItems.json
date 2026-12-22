@@ -91,7 +91,7 @@
   "workItems.log.leaveNote": "Leave a note on this work item",
   "workItems.card.approvalAsk": "{agent} is asking for approval{josa, select, final {} other {}}",
   "workItems.card.approve": "Approve",
-  "workItems.card.reject": "Decline",
+  "workItems.card.reject": "Reject",
   "workItems.card.until": "Until {date}",
   "workItems.claim.title": "{agent} is asking{josa, select, final {} other {}}",
   "workItems.claim.question": "This work item has no assignee. May I take it on?",

@@ -57,6 +57,7 @@ import { Button } from "@/design/ui/button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
+import { ARRIVAL_GUARD_MS, DECISION_CONTROL } from "@/features/common/arrivalGuard";
 import { decisionNote } from "@/features/inbox/approvalsPanel";
 import { useInvalidateApprovals } from "@/features/inbox/useInbox";
 import { useWorkDecisions, type DecidableApproval } from "@/features/inbox/useNeedsMe";
@@ -122,12 +123,8 @@ import { currentWorkFilter, currentWorkView, rememberWorkFilter, rememberWorkVie
 
 const MINUTE_MS = 60_000;
 
-/** 목록 상자가 옮겨지거나 크기가 바뀐 뒤 결정 단추가 포인터 누름을 받지 않는 시간(앞 판 R3의 값 그대로). 바뀔 때마다 다시 잰다. */
-const ARRIVAL_GUARD_MS = 1000;
 /** 「상자가 바뀌었다」의 문턱(px): 반올림 차이는 움직임이 아니다. */
 const BOX_MOVE_PX = 1;
-/** 결정 단추(승인·거부)의 표지(`ApprovalActions`의 `data-decision`). */
-const DECISION_CONTROL = "[data-decision]";
 
 /**
  * 「응답 필요」 칸이 그리는 사실(#5738): run 줄은 묻는 승인과 서버가 쓴 카드 문장, 내 맥 세션의 권한 요청은 없음. 칸이 처음 선 때의 것을

@@ -13,11 +13,12 @@ import {
   it,
   vi,
 } from "vitest";
-import type { Approval, Channel, RosterMember } from "@momo/core/lib/api";
+import type { AgentRunProgress, Approval, Channel, RosterMember } from "@momo/core/lib/api";
 import { emptySidebarPrefs } from "@momo/core/features/sidebar/sidebarSections";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { ShellNavProvider } from "@/app/shellNav";
+import { resetRunProgress, startRunProgress } from "@/features/agents/agentRunProgressStore";
 import {
   markAgentWorking,
   resetAgentWorking,
@@ -29,12 +30,9 @@ import { koreanLocale } from "@/testing/koLocale";
 import { Sidebar } from "./Sidebar";
 
 // =============================================================================
-// 사이드바 「작업 중」 카드도 승인 원장 덮어쓰기를 지난다 (#5125, #3738 후속).
-//
-// 서버는 승인에 걸린 run 을 레일 프레임으로 알리지 않는다(중간 프레임은 늘 `running`). 같은 사이드바의 채널 행 알약은 승인 원장으로 그것을
-// 「승인 필요」로 덮지만(#3738), 맨 위 카드는 스토어의 원본 신호를 읽어서 사람의 결정을 기다리는 에이전트를 「작업 중」이라고 말했다 —
-// 한 사이드바 안에서 같은 에이전트를 두 낱말로 말했다. 이 시험은 진짜 `Sidebar` 를 그리고 **카드에 그려진 낱말**을 잰다. 원장은 진짜 쿼리
-// 경로(`useApprovalWaits` → `fetchApprovals`)로 들어온다.
+// 채널 줄의 점 (#8066, 시안 W1). 내가 답할 물음이 있는 대화의 줄에는 낱말 대신 점 하나가 서고, 남의 결정을 기다리는 대화에는 아무것도
+// 서지 않으며, 도는 일은 예전대로 「작업 중」이다. 진짜 `Sidebar`를 그리고 원장은 진짜 쿼리 경로(`fetchApprovals`), 자격은 진짜 진행
+// 저장소(`startRunProgress`)로 들어온다.
 // =============================================================================
 
 const api = vi.hoisted(() => ({ fetchApprovals: vi.fn() }));
@@ -196,7 +194,7 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 };
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
-// 카드의 낱말은 화면 언어 사전에서 와요. 이 시험은 한국어 낱말을 단정하므로 한국어 언어 객체로 감싸요.
+// 낱말은 화면 언어 사전에서 와요. 이 시험은 한국어 낱말을 단정하므로 한국어 언어 객체로 감싸요.
 let ko: AppLocale;
 
 function sessionValue(): SessionContextValue {
@@ -314,15 +312,30 @@ const eventually = (check: () => void) =>
     check();
   });
 
-const card = (host: HTMLElement) =>
-  host.querySelector<HTMLElement>('[data-testid="sidebar-now-card"]');
-const word = (host: HTMLElement) =>
-  host
-    .querySelector<HTMLElement>('[data-testid="sidebar-now-state"]')
-    ?.textContent?.trim();
-const placeLine = (host: HTMLElement) =>
-  host.querySelector<HTMLElement>('[data-testid="sidebar-now-line"]')
-    ?.textContent ?? "";
+const dot = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="channel-ask-dot"]');
+const badge = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="agent-turn-badge"]');
+
+/** 서버의 run 진행: 이 승인을 보는 사람이 결정할 수 있는가. */
+let stopProgress: (() => void) | null = null;
+async function progressSays(canDecide: boolean) {
+  const run: AgentRunProgress = {
+    id: "run-301",
+    channelId: CH_ENGINE,
+    agentMemberId: AGENT,
+    status: "awaiting_approval",
+    phase: "awaiting_approval",
+    leaseState: "live",
+    stepCount: 1,
+    ahead: [],
+    createdAtMs: Date.now(),
+    updatedAtMs: Date.now(),
+    bundle: { approvalId: "ap-301", status: "pending", decisionMode: "inline", canDecide, actionType: "tool_call", intent: "스테이징에 배포해서 확인할까요?" },
+  };
+  await act(async () => {
+    stopProgress = startRunProgress({ workspaceId: WS, channelIds: [CH_ENGINE], realtime: null, fetchProgress: async () => [run] });
+    await Promise.resolve();
+  });
+}
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -350,40 +363,46 @@ afterEach(() => {
   }
   mountedHost?.remove();
   mountedHost = null;
+  stopProgress?.();
+  stopProgress = null;
+  resetRunProgress();
   resetAgentWorking();
   vi.unstubAllGlobals();
 });
 
-describe("사이드바 작업 중 카드가 승인 원장을 따른다 (#5125)", () => {
-  it("레일은 일하는 중이라는데 이 에이전트가 올린 승인이 사람을 기다리면 카드는 「승인 필요」를 말하고 쓰던 한 줄은 버린다", async () => {
+describe("채널 줄의 점 (#8066)", () => {
+  it("내가 답할 물음이 있으면 점 하나가 서고 낱말은 없다: 레일이 「작업 중」이라고 해도 승인 원장이 이긴다", async () => {
     markAgentWorking(railTurn());
+    await progressSays(true);
     const host = await mountSidebar([waitingApproval()]);
-
-    // 원장이 읽혀 덮어쓰기가 서기를 기다린다. 덮이지 않으면 카드는 레일이 말하는 「작업 중」이다.
-    await eventually(() => {
-      expect(word(host)).toBe("승인 필요");
-    });
-    expect(card(host)?.getAttribute("data-state")).toBe("awaiting_approval");
-    expect(placeLine(host)).toContain("#엔진");
-    expect(placeLine(host)).not.toContain("설계 문서 읽는 중");
+    await eventually(() => expect(dot(host)).not.toBeNull());
+    expect(badge(host)).toBeNull();
+    expect(host.textContent).not.toContain("승인 필요");
+    // 무엇인지는 줄의 접근성 이름이 말한다.
+    expect(host.querySelector('[data-testid="channel-ask"]')?.textContent).toContain("달무리봇");
+    // 사이드바 카드는 없다.
+    expect(host.querySelector('[data-testid="sidebar-now-card"]')).toBeNull();
   });
 
-  it("레일이 아무 턴도 모르는데 사람을 기다리는 승인이 있으면 승인이 카드를 세운다 — 기한이 지난 승인은 세우지 않는다", async () => {
-    // 승인 하나는 기다리는 중이고, 하나는 기한이 지났다(서버가 정리하기 전의 몇 초: 서버는 아직 `pending` 이라고 답한다).
-    const host = await mountSidebar([
-      waitingApproval(),
-      waitingApproval({
-        id: "ap-302",
-        requestedBy: MEMBER_ID,
-        expiresAtMs: Date.now() - 60_000,
-      }),
-    ]);
+  it("서버가 「못 한다」고 한 물음(남이 결정할 것)에는 점도 낱말도 없다", async () => {
+    markAgentWorking(railTurn());
+    await progressSays(false);
+    const host = await mountSidebar([waitingApproval()]);
+    await eventually(() => expect(badge(host)).toBeNull());
+    expect(dot(host)).toBeNull();
+    expect(host.textContent).not.toContain("승인 필요");
+  });
 
-    await eventually(() => {
-      expect(card(host)).not.toBeNull();
-    });
-    expect(word(host)).toBe("승인 필요");
-    expect(card(host)?.getAttribute("data-state")).toBe("awaiting_approval");
-    expect(placeLine(host)).toBe("#엔진");
+  it("기한이 지난 물음에는 점이 없다", async () => {
+    const host = await mountSidebar([waitingApproval({ expiresAtMs: Date.now() - 60_000 })]);
+    await eventually(() => expect(api.fetchApprovals).toHaveBeenCalled());
+    expect(dot(host)).toBeNull();
+  });
+
+  it("물음이 없으면 도는 일은 예전대로 「작업 중」이다", async () => {
+    markAgentWorking(railTurn());
+    const host = await mountSidebar([]);
+    await eventually(() => expect(badge(host)?.textContent).toContain("작업 중"));
+    expect(dot(host)).toBeNull();
   });
 });

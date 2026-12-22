@@ -20,7 +20,7 @@ import { ActivityRailView, RAIL_SHELL_CLASS } from "./ActivityRail";
 // 마크업**을 `tokens.css`를 Tailwind로 컴파일한 CSS와 함께 실제 엔진(Chromium·WebKit 중 설치된 것 전부)에
 // 올려, 채팅 열(바닥에 붙은 목록 + 레일 칸 + 입력창 카드)의 바닥 행 위치를 잰다.
 //
-// 이 시험이 지키는 것은 칸의 높이 클래스(`RAIL_SHELL_CLASS`의 `h-6`)다. 그 클래스를 빼면 칸이 비어 있을 때와
+// 이 시험이 지키는 것은 칸의 높이 클래스(`RAIL_SHELL_CLASS`의 `h-composer-banner`, 폰 폭 `tap-target`)다. 그 클래스를 빼면 칸이 비어 있을 때와
 // 줄이 있을 때 높이가 달라져 바닥 행이 밀리고, 이 시험이 붉어진다(사보타주로 확인). 마크업은 컴포넌트가 낸
 // 것이고 시험이 따로 적은 사본이 아니다.
 // =============================================================================
@@ -33,6 +33,9 @@ const C = "00000000-0000-7000-8000-000000000303";
 const D = "00000000-0000-7000-8000-000000000304";
 const T = 1_800_000_000_000;
 const MIN = 60_000;
+/** 칸 높이(#8066): 승인 · 거부 단추가 들어가는 한 값. 폰 폭은 손가락 표적 44다. */
+const RAIL = 36;
+const RAIL_PHONE = 44;
 
 function agent(id: string, name: string, handle: string): RosterMember {
   return {
@@ -210,8 +213,8 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
               await p.setContent(page(css, markups[0]!.html));
               const base = await measure(p);
               const at = `${engine} ${colorScheme}`;
-              if (!(Math.abs(base.shellHeight - 24) < 0.51)) {
-                problems.push(`${at} 비어 있는 칸의 높이 ${base.shellHeight}, 기대 24`);
+              if (!(Math.abs(base.shellHeight - RAIL) < 0.51)) {
+                problems.push(`${at} 비어 있는 칸의 높이 ${base.shellHeight}, 기대 ${RAIL}`);
               }
               for (const { s, html } of markups) {
                 await p.evaluate((next) => {
@@ -233,9 +236,9 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
                   problems.push(`${at} 「${s.name}」: 줄(${g.lineHeight}px)이 칸(${g.shellHeight}px)을 넘친다`);
                 }
               }
-              // 칸 높이 24는 줄(글 18 + 얼굴 16)보다 크다: 넘치지 않는다는 위 단정이 의미를 가진다.
+              // 칸 높이는 줄(글 18 + 얼굴 16)보다 크다: 넘치지 않는다는 위 단정이 의미를 가진다.
               const withLine = await measure(p);
-              if (withLine.lineHeight === null || !(withLine.lineHeight <= 24)) {
+              if (withLine.lineHeight === null || !(withLine.lineHeight <= RAIL)) {
                 problems.push(`${at} 줄 높이 ${withLine.lineHeight}`);
               }
             } finally {
@@ -252,7 +255,7 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
   );
 
   it.skipIf(ENGINES.length === 0)(
-    "좁은 창(400)에서도 긴 단계는 줄 안에서 잘리고 칸 높이는 같고, 줄의 누르는 면은 칸을 가득 채운다(24, 넘치지 않는다)",
+    "좁은 창(400)에서도 긴 단계는 줄 안에서 잘리고 칸 높이는 같고, 줄의 누르는 면은 칸을 가득 채운다(폰 폭 44, 넘치지 않는다)",
     async () => {
       const long = SCENARIOS.find((s) => s.name.startsWith("1명 작업 중, 아주 긴"))!;
       const html = markupOf(long);
@@ -278,7 +281,7 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
                 shellWidth: sh.width,
                 lineRight: b.right,
                 shellRight: sh.right,
-                // 누르는 면은 칸을 가득 채운다(24): 글자 높이(18)가 아니라 칸 높이다. 칸 밖으로 넘치지 않는다(넘친 면은 타임라인·입력창
+                // 누르는 면은 칸을 가득 채운다: 글자 높이(18)가 아니라 칸 높이다. 칸 밖으로 넘치지 않는다(넘친 면은 타임라인·입력창
                 // 카드가 가로채서 실제 표적이 되지 못한다, design-review r1 H3).
                 lineHeight: b.height,
                 lineTop: b.top - sh.top,
@@ -288,8 +291,8 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
                 hitBottom: document.elementFromPoint(b.left + 4, sh.bottom - 1)?.closest("button") === button,
               };
             });
-            if (Math.abs(g.shellHeight - 24) > 0.51) problems.push(`${engine} 칸 높이 ${g.shellHeight}`);
-            if (Math.abs(g.lineHeight - 24) > 0.51) problems.push(`${engine} 줄의 누르는 면이 칸 높이(24)가 아니다(${g.lineHeight})`);
+            if (Math.abs(g.shellHeight - RAIL_PHONE) > 0.51) problems.push(`${engine} 칸 높이 ${g.shellHeight}`);
+            if (Math.abs(g.lineHeight - RAIL_PHONE) > 0.51) problems.push(`${engine} 줄의 누르는 면이 칸 높이(${RAIL_PHONE})가 아니다(${g.lineHeight})`);
             if (g.lineTop < -0.01 || g.lineBottom < -0.01) problems.push(`${engine} 줄이 칸 밖으로 넘친다(위 ${g.lineTop}, 아래 ${g.lineBottom})`);
             if (!g.hitTop || !g.hitBottom) problems.push(`${engine} 칸의 위·아래 가장자리를 눌러도 단추가 맞지 않는다(위 ${g.hitTop}, 아래 ${g.hitBottom})`);
             if (!g.textTruncated) problems.push(`${engine} 긴 단계가 잘리지 않았다(한 줄을 넘는 글이 칸을 넘는다)`);
@@ -360,7 +363,7 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
               if (g.staleClipped) problems.push(`${at}: 한정 문장이 잘렸다(${g.staleWidth} < ${g.staleNatural})`);
               if (g.textRight > g.staleLeft + 0.5) problems.push(`${at}: 에이전트 글이 한정 문장과 겹친다`);
               if (g.buttonRight > g.shellRight + 0.5) problems.push(`${at}: 줄이 칸 오른쪽을 넘친다`);
-              if (Math.abs(g.shellHeight - 24) > 0.51) problems.push(`${at}: 칸 높이 ${g.shellHeight}`);
+              if (Math.abs(g.shellHeight - RAIL) > 0.51) problems.push(`${at}: 칸 높이 ${g.shellHeight}`);
               // 에이전트 글은 양보한 쪽이다: 칸이 좁은 동안(안쪽 32rem 아래) 한정 문장보다 좁다.
               if (g.inner < 32 * g.rem && !(g.textWidth < g.staleNatural)) problems.push(`${at}: 에이전트 글(${g.textWidth})이 양보하지 않았다`);
               // 부스러기 금지: 서 있는 글은 이름이 읽힐 만큼(≥ 40)이다. 한 글자만 남아 선 줄임표는 안 된다(320에서 10px였다).
@@ -438,7 +441,7 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
               if (g.staleClipped) problems.push(`${at}: 한정 문장이 잘렸다(${g.staleWidth} < ${g.staleNatural})`);
               if (g.textRight > g.staleLeft + 0.5) problems.push(`${at}: 에이전트 글이 한정 문장과 겹친다`);
               if (g.buttonRight > g.shellRight + 0.5) problems.push(`${at}: 줄이 칸 오른쪽을 넘친다`);
-              if (Math.abs(g.shellHeight - 24) > 0.51) problems.push(`${at}: 칸 높이 ${g.shellHeight}`);
+              if (Math.abs(g.shellHeight - RAIL) > 0.51) problems.push(`${at}: 칸 높이 ${g.shellHeight}`);
               // 양보: 칸이 좁은 동안(안쪽 32rem 아래) 에이전트 글이 한정 문장보다 좁다(이름이 줄어든다).
               if (g.inner < 32 * g.rem && !(g.textWidth < g.staleNatural)) problems.push(`${at}: 에이전트 글(${g.textWidth})이 양보하지 않았다`);
             }
@@ -499,7 +502,7 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
   );
 
   it.skipIf(ENGINES.length === 0)(
-    "폼의 윗 여백은 레일 칸이 설 때만 0이다(칸 24 + 여백 12가 겹쳐 쌓이지 않는다)",
+    "폼의 윗 여백은 레일 칸이 설 때만 0이다(칸과 여백 12가 겹쳐 쌓이지 않는다)",
     async () => {
       // 클래스는 컴포저의 JSX 문자열 그대로다(소스에서 꺼내 엔진에 먹인다): `data-rail:pt-0`이 실제로 컴파일되어
       // 속성이 있을 때만 윗 여백을 0으로 만드는지 엔진이 계산한 값으로 잰다.

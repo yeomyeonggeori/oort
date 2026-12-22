@@ -90,8 +90,6 @@
   "sidebar.dms.emptyHint": "No conversations yet. Press ⌘⇧K to start one.",
   "sidebar.agentCoverage.hiddenTitle": "Agent activity not shown: {names}",
   "sidebar.agentCoverage.hiddenDetail": "The agent activity display reached its limit. Some channels near the bottom of the list may not show active work.",
-  "sidebar.now.more": "{count, plural, one {# more} other {# more}}",
-  "sidebar.now.moreInline": " · {count, plural, one {# more} other {# more}}",
   "sidebar.hiddenDms.closeSheet": "Close hidden conversations",
   "sidebar.newDm.title": "New DM",
   "sidebar.newDm.close": "Close new DM",
