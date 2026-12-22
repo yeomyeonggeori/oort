@@ -186,7 +186,7 @@ async function buildHarnessJs(): Promise<string> {
     platform: "browser",
     target: "es2022",
     tsconfig: join(WEB_ROOT, "tsconfig.app.json"),
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".webp": "dataurl" },
     define: {
       "process.env.NODE_ENV": '"test"',
       "import.meta.env": "{}",
