@@ -837,7 +837,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "Detectada"
+      "value": "Requiere aprobación"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [

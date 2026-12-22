@@ -430,9 +430,9 @@ describe("the input frames, against the contract that declares them", () => {
   it("says the keyboard left without claiming control ended", () => {
     // design-review H-2. The window is still open; only the caret moved. The
     // sentence has to carry both, plus the way back.
-    expect(CONTROL_KEYBOARD_LOST_COPY).toContain("호스트로 가지 않습니다");
+    expect(CONTROL_KEYBOARD_LOST_COPY).toContain("호스트로 가지 않아요");
     expect(CONTROL_KEYBOARD_LOST_COPY).toContain("Tab");
-    expect(CONTROL_KEYBOARD_LOST_COPY).toContain("조작 창은 그대로 열려 있습니다");
+    expect(CONTROL_KEYBOARD_LOST_COPY).toContain("조작 창은 그대로 열려 있어요");
     expect(CONTROL_KEYBOARD_LOST_LABEL).not.toContain("인수");
   });
 
@@ -456,7 +456,7 @@ describe("the input frames, against the contract that declares them", () => {
     // chrome takes them first. The surface says so in words instead.
     expect(controlSwallowsKey(key("Tab", { metaKey: true }))).toBe(false);
     expect(controlSwallowsKey(key("Backspace", { ctrlKey: true }))).toBe(false);
-    expect(CONTROL_CAPTURE_LIMIT_COPY).toContain("전달되지 않습니다");
+    expect(CONTROL_CAPTURE_LIMIT_COPY).toContain("전달되지 않아요");
   });
 });
 

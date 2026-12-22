@@ -24,7 +24,7 @@ describe("이웃 글자 재기 (#5179)", () => {
       '<span>거터 시각</span><div data-row-body><div><span>이름</span><time>오후 3:00</time></div><p>본문입니다</p></div>';
     const line = document.createElement("div");
     line.setAttribute("data-testid", "system-line");
-    line.innerHTML = "<p>줄입니다</p>";
+    line.innerHTML = "<p>줄이에요</p>";
     const original = Range.prototype.getClientRects;
     // 글 노드마다 한 조각(여러 줄이면 줄마다 한 조각)을 돌려주는 엔진을 흉내 낸다. 거터 시각은 data-row-body 밖이라 안 나와야 한다.
     Range.prototype.getClientRects = function fake(this: Range) {
@@ -44,7 +44,7 @@ describe("이웃 글자 재기 (#5179)", () => {
   it("레이아웃을 못 재는 환경(Range.getClientRects 가 없는 jsdom)에서는 빈 목록이다", () => {
     const line = document.createElement("div");
     line.setAttribute("data-testid", "system-line");
-    line.innerHTML = "<p>줄입니다</p>";
+    line.innerHTML = "<p>줄이에요</p>";
     expect(typeof Range.prototype.getClientRects).not.toBe("function");
     expect(neighborTextRects(line)).toEqual([]);
   });

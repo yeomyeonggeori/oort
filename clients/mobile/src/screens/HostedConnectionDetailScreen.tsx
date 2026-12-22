@@ -121,7 +121,7 @@ export function HostedConnectionDetailView({
     <Screen>
       <ScreenHeader
         title={title}
-        subtitle="호스티드 연결"
+        subtitle="외부 연결"
         onBack={onBack}
         backLabel="연결 목록으로"
         titleTestID="hosted-detail-title"

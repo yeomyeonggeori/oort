@@ -360,7 +360,7 @@ describe("위저드 4단계 이름 보간 (#2327)", () => {
     const name = row?.querySelector(".text-body");
     expect(name?.textContent).toBe(HOSTED_AGENT_MISSING_NAME);
     expect(name?.textContent).not.toBe("");
-    expect(row?.textContent).toContain("감지됨");
+    expect(row?.textContent).toContain("승인 필요");
   });
 });
 

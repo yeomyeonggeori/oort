@@ -891,7 +891,7 @@ export const catalog: MessageCatalog = {
   "channels.memberAdd.rosterFailed": [
     {
       "type": 0,
-      "value": "Couldn't load the member roster."
+      "value": "Couldn't load the member list."
     }
   ],
   "channels.memberAdd.searchLabel": [

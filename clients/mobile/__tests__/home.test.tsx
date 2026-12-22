@@ -1196,7 +1196,7 @@ describe('고지는 목록 상태와 무관하게 선다', () => {
             openChannelId={null}
             onOpenConversation={() => {}}
             onOpenSearch={() => {}}
-            notificationNotice="그 대화를 열지 못했습니다."
+            notificationNotice="그 대화를 열지 못했어요."
           />
         </SessionProvider>
       </QueryClientProvider>,
@@ -1520,8 +1520,8 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     renderShell();
     await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
     const notice = await screen.findByTestId('read-state-error');
-    expect(notice).toHaveTextContent(/안 읽음 표시를 불러오지 못했습니다\./);
-    expect(notice).toHaveTextContent(/목록은 그대로이고, 안 읽은 개수만 지금 알 수 없습니다\./);
+    expect(notice).toHaveTextContent(/안 읽음 표시를 불러오지 못했어요\./);
+    expect(notice).toHaveTextContent(/목록은 그대로이고, 안 읽은 개수만 지금 알 수 없어요\./);
     expect(notice).not.toHaveTextContent(/접지 못했어요/);
   });
 

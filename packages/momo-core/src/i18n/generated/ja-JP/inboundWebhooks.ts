@@ -1239,7 +1239,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "24時間併用"
+      "value": "24時間後に停止"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [

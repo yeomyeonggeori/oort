@@ -282,7 +282,7 @@ describe("화면이 내놓는 것 = kill 라우트가 받는 것 (#5595, work_ki
     act(() => byTestId(el, "work-end-session")?.click());
     const warning = byTestId(el, "work-end-warning")?.textContent ?? "";
     expect(warning).toBe("세션 기록만 닫아요. 호스트에서 돌던 작업은 그대로 남을 수 있어요.");
-    expect(warning).not.toMatch(/정리됩니다|끝냅니다/);
+    expect(warning).not.toMatch(/정리돼요|끝냅니다/);
   });
 
   it("맥에서 직접 연 창(local_pty)도 원장 종료다", async () => {

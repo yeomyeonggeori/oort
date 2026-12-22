@@ -123,7 +123,7 @@
   "outboundNotifications.action.redelivering": "다시 보내는 중",
   "outboundNotifications.secret.rotatedLead": "새 서명 비밀을 만들었어요. 이 화면에서만 1회 표시되니 지금 옮겨두세요.",
   "outboundNotifications.secret.overlapNote": "24시간 동안 새 서명과 이전 서명이 함께 실려요(비밀 자체는 보내지 않아요). 받는 쪽을 바꾼 뒤 이 카드를 닫으세요.",
-  "outboundNotifications.secret.overlapUntil": "이전 서명 겹침 만료",
+  "outboundNotifications.secret.overlapUntil": "이전 서명 만료",
   "outboundNotifications.test.result": "시험 결과: {outcome} · {status} · {duration}",
   "outboundNotifications.test.pending": "시험 요청을 보냈어요. 응답이 늦어 전달 기록에서 상태를 확인하세요.",
   "outboundNotifications.test.httpStatus": "HTTP {code}",

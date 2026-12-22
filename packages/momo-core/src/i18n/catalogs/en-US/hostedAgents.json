@@ -76,7 +76,7 @@
   "hostedAgents.listChip.methodAddress": "Address connection",
   "hostedAgents.listChip.methodCredential": "Connection value",
   "hostedAgents.listChip.statusActive": "Active",
-  "hostedAgents.listChip.statusDetected": "Detected",
+  "hostedAgents.listChip.statusDetected": "Approval needed",
   "hostedAgents.listChip.statusPending": "Waiting to connect",
   "hostedAgents.listChip.statusExpired": "Expired",
   "hostedAgents.listChip.methodUnknown": "Unknown",

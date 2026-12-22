@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
+  "revision": "782532c6439748e983c6fb414c5b625d7daa92f752468fd022628c4886a7a48b",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
+    "revision": "782532c6439748e983c6fb414c5b625d7daa92f752468fd022628c4886a7a48b",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "77ca145bab63c1cd09aa6d8e05c97f66bb84899e7740c98086727230fcd709c3",
+    "revision": "782532c6439748e983c6fb414c5b625d7daa92f752468fd022628c4886a7a48b",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -775,7 +775,7 @@
       {
         "path": "commands/client/nav.ai.accounts",
         "category": "commands",
-        "title": "내 AI 계정",
+        "title": "내 도구",
         "summary": "/ai/accounts",
         "status": "live",
         "available": true,
@@ -789,7 +789,7 @@
           "nav.ai.accounts",
           "navigate",
           "구독",
-          "내 AI 계정",
+          "내 도구",
           "로그인"
         ]
       },
@@ -836,7 +836,7 @@
       {
         "path": "commands/client/nav.ai.teamKeys",
         "category": "commands",
-        "title": "팀 API 키",
+        "title": "모델과 키",
         "summary": "/ai/team-keys",
         "status": "live",
         "available": true,
@@ -848,9 +848,9 @@
           "nav.ai.teamKeys",
           "navigate",
           "기본 ai",
+          "모델과 키",
           "운영자",
-          "팀",
-          "팀 API 키"
+          "팀"
         ]
       },
       {
@@ -1161,7 +1161,6 @@
           "agents",
           "externalAgents",
           "screens",
-          "에이전트 자격",
           "외부 에이전트 연결"
         ]
       },
@@ -3262,7 +3261,7 @@
       "path": "commands/client/nav.ai.accounts",
       "category": "commands",
       "id": "nav.ai.accounts",
-      "title": "내 AI 계정",
+      "title": "내 도구",
       "summary": "/ai/accounts",
       "status": "live",
       "available": true,
@@ -3368,7 +3367,7 @@
       "path": "commands/client/nav.ai.teamKeys",
       "category": "commands",
       "id": "nav.ai.teamKeys",
-      "title": "팀 API 키",
+      "title": "모델과 키",
       "summary": "/ai/team-keys",
       "status": "live",
       "available": true,

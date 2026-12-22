@@ -1,4 +1,8 @@
 {
+  "inbox.toolAction.sessionResume": "Reprendre la session de travail",
+  "inbox.toolAction.loginHandoff": "Demander à une personne de se connecter",
+  "inbox.toolAction.agentPause": "Mettre l’agent en pause",
+  "inbox.toolAction.messagePost": "Envoyer un message",
   "inbox.source.requested": "{source} · Demandé par {name}",
   "inbox.source.requestedSelf": "{source} · Votre demande",
   "inbox.source.requestedGone": "{source} · Demandé par un ancien membre",

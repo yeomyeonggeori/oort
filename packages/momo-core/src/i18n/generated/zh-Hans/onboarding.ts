@@ -487,7 +487,7 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.statusNotFound": [
     {
       "type": 0,
-      "value": "未找到"
+      "value": "未安装"
     }
   ],
   "onboarding.localAgent.statusStepsRemaining": [

@@ -69,7 +69,8 @@ const SCENES: ReadonlyArray<readonly [scene: string, key: MessageKey, ko: string
   ['X-6a · X-7a', 'hostedAgents.listChip.methodAddress', '주소 연결'],
   ['X-6a · X-7a', 'hostedAgents.listChip.methodCredential', '연결 값'],
   ['X-6a · X-7a', 'hostedAgents.listChip.statusActive', '활성'],
-  ['X-6a · X-7a', 'hostedAgents.listChip.statusDetected', '감지됨'],
+  // 「감지됨」은 안에서 쓰는 말이라 카드와 같은 「승인 필요」로 바꿨다(#8058).
+  ['X-6a · X-7a', 'hostedAgents.listChip.statusDetected', '승인 필요'],
   ['X-6a · X-7a', 'hostedAgents.listChip.statusPending', '연결 대기'],
   ['X-6a', 'hostedAgents.listChip.statusExpired', '만료됨'],
   ['X-6a · X-7a', 'hostedAgents.listChip.methodUnknown', '모름'],

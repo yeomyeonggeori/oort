@@ -51,7 +51,7 @@ describe("verdictFromBody", () => {
   it("200이지만 모르는 모양이면 absent가 아니라 unknown", () => {
     const { verdict, table } = verdictFromBody({ schema: "something.else" });
     expect(verdict.support).toBe("unknown");
-    expect(verdict.reason).toContain("읽지 못했습니다");
+    expect(verdict.reason).toContain("읽지 못했어요");
     expect(table).toBeNull();
   });
 });
@@ -90,7 +90,7 @@ describe("verdictFromError", () => {
     // 한국어 갈래로 접어서 말한다.
     const verdict = verdictFromError(ko, new ApiError(500, "internal error"));
     expect(verdict.reason).not.toContain("internal error");
-    expect(verdict.reason).toBe("지원 여부를 확인하지 못했습니다. 서버가 오류로 답했습니다.");
+    expect(verdict.reason).toBe("지원 여부를 확인하지 못했어요. 서버가 오류로 답했어요.");
     expect(verdictFromError(ko, new ApiError(429, "slow down")).reason).toContain(
       "요청이 잦아"
     );
@@ -136,7 +136,7 @@ describe("verdictFromSendProbe", () => {
   it("확정하지 못한 답에 서버 원문을 싣지 않는다", () => {
     const verdict = verdictFromSendProbe(ko, new ApiError(500, "internal error"));
     expect(verdict.reason).not.toContain("internal error");
-    expect(verdict.reason).toContain("서버가 오류로 답했습니다");
+    expect(verdict.reason).toContain("서버가 오류로 답했어요");
   });
 });
 

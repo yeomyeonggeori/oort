@@ -14,7 +14,6 @@ import {
   ERROR_MESSAGE_FALLBACK,
   ERROR_MESSAGE_UNREACHABLE,
   errorMessage,
-  serverWireMessage,
   formatDay,
   GUEST_INVITES_PAUSED_CODE,
   INVITE_ROLES,
@@ -165,7 +164,7 @@ describe("provider link presentation (ADR-0004 write-only bearer)", () => {
 
   it("names where the effective config came from", () => {
     expect(providerSourceLabel("database")).toBe("이 서버에 저장됨");
-    expect(providerSourceLabel("environment")).toBe("서버 환경값 사용 중");
+    expect(providerSourceLabel("environment")).toBe("서버 설정값 사용 중");
   });
 
   it("turns each probe reason into a next step", () => {
@@ -187,7 +186,7 @@ describe("provider link presentation (ADR-0004 write-only bearer)", () => {
         reason: "not_external_provider",
         endpointLabel: "http://mock-hermes:8088/v1",
       })
-    ).toContain("목 모드");
+    ).toContain("예시 답변");
 
     expect(
       providerTestMessage({
@@ -201,22 +200,22 @@ describe("provider link presentation (ADR-0004 write-only bearer)", () => {
     expect(
       providerTestMessage({ ok: false, reason: "provider_auth_failed", endpointLabel: "x" })
     ).toBe(
-      "provider가 저장된 키를 받아들이지 않았어요. 키가 맞는지, 만료되지 않았는지 확인한 뒤 새 키를 저장하세요."
+      "AI 서비스가 저장된 키를 받아들이지 않았어요. 키가 맞는지, 만료되지 않았는지 확인한 뒤 새 키를 저장하세요."
     );
     expect(
       providerTestMessage({ ok: false, reason: "provider_rate_limited", endpointLabel: "x" })
-    ).toBe("provider의 요청 한도에 걸렸어요. 잠시 뒤 다시 확인하세요.");
+    ).toBe("AI 서비스의 요청 한도에 걸렸어요. 잠시 뒤 다시 확인하세요.");
     expect(
       providerTestMessage({ ok: false, reason: "provider_egress_denied", endpointLabel: "x" })
-    ).toContain("AGENT_PROVIDER_LOCAL_HOSTS");
+    ).toContain("서버 운영자가");
     expect(
       providerTestMessage({ ok: false, reason: "provider_invalid_response", endpointLabel: "x" })
-    ).toBe("x 의 응답이 provider API 모양이 아니에요. API 주소(예: …/v1)인지 확인하세요.");
+    ).toBe("x: AI 서비스의 API 주소가 아닌 것 같아요. 주소(예: …/v1)를 확인하세요.");
 
-    // An unknown reason is reported, not swallowed and not apologised for.
+    // An unknown reason is not swallowed, and its machine name is not printed (#8058).
     expect(
       providerTestMessage({ ok: false, reason: "brand_new", endpointLabel: "x" })
-    ).toContain("brand_new");
+    ).toBe("연결을 확인하지 못했어요. 주소와 키를 확인한 뒤 다시 확인하세요.");
   });
 });
 
@@ -554,7 +553,7 @@ describe("work host row (WorkHostRoutes projection)", () => {
   it("labels every type and scope the server validates", () => {
     expect(["app", "workd", "cloud"].map(workHostTypeLabel)).toEqual([
       "데스크탑 앱",
-      "workd 데몬",
+      "리눅스 서버",
       "oort Cloud",
     ]);
     expect(["member", "workspace"].map(workHostScopeLabel)).toEqual([
@@ -650,7 +649,7 @@ describe("error mapping", () => {
   });
 
   // #5221: 서버 원문·오류 객체의 문장은 어떤 경우에도 화면에 나가지 않는다(감사 문서 §3: Buzz는 응답 코드·원문을 붉은 글로 그대로
-  // 냈다). 닫힌 분류로만 말한다. 서버 문장을 일부러 같이 보여 주는 자리는 `serverWireMessage` 를 명시해서 부른다.
+  // 냈다). 닫힌 분류로만 말한다.
   it("never returns the server's or the error object's own sentence, only a closed classification", () => {
     const wire = "engine must be one of opencode, goose, codex-local";
     expect(errorMessage(new ApiError(400, wire))).toBe(ERROR_MESSAGE_FALLBACK);
@@ -673,12 +672,6 @@ describe("error mapping", () => {
   it("keeps the two classified sentences equal to the dictionary's ko sentences (one source of words)", () => {
     expect(ERROR_MESSAGE_UNREACHABLE).toBe(koConnection["connection.load.reasonServer"]);
     expect(ERROR_MESSAGE_EXPIRED).toBe(koConnection["connection.session.expired"]);
-  });
-
-  it("serverWireMessage is the explicit opt-in that still returns the server's sentence", () => {
-    expect(serverWireMessage(new ApiError(400, "engine must be one of opencode"))).toBe("engine must be one of opencode");
-    expect(serverWireMessage(new Error("boom"))).toBe("boom");
-    expect(serverWireMessage("string throw")).toBe(ERROR_MESSAGE_FALLBACK);
   });
 
   it("폴백은 해요체다 — 카드의 해요체 앞말 뒤에 붙는다 (#2988)", () => {

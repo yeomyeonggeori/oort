@@ -1247,7 +1247,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "Superposicion de 24 horas"
+      "value": "Cortar después de 24 horas"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [

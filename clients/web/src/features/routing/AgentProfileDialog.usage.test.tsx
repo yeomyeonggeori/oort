@@ -12,7 +12,7 @@ import { AgentProfileDialog } from "./AgentProfileDialog";
 
 // =============================================================================
 // #4912 2차 · #7491 (D6): 프로필 대화의 「이번 달 사용량」 사실 타일(DialogFacts)과
-// 라우팅 선택(모델 · 추론 강도 · 상속 · 취소 0회 · 저장 1회)을 잰다.
+// 모델 설정 선택(모델 · 추론 강도 · 상속 · 취소 0회 · 저장 1회)을 잰다.
 // =============================================================================
 
 vi.mock("@momo/core/features/settings/agentUsage", async importOriginal => ({
@@ -239,7 +239,7 @@ describe("라우팅 선택 · 상속 · 취소 0회 · 저장 1회 (#7491 D6)", 
     rosterState.displayName = "아주긴이름의에이전트설정테스트용긴이름알파베타감마델타";
     handle.current = { ...base, missing: true };
     open();
-    const heading = await screen.findByText(`${rosterState.displayName} 라우팅`);
+    const heading = await screen.findByText(`${rosterState.displayName} 모델 설정`);
     expect(heading.className).toContain("min-w-0");
     expect(heading.className).toContain("[overflow-wrap:anywhere]");
   });

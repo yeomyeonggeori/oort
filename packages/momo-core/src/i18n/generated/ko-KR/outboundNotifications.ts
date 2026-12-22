@@ -899,7 +899,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.secret.overlapUntil": [
     {
       "type": 0,
-      "value": "이전 서명 겹침 만료"
+      "value": "이전 서명 만료"
     }
   ],
   "outboundNotifications.secret.rotatedLead": [

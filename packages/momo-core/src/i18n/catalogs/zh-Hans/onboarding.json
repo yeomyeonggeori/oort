@@ -6,7 +6,7 @@
   "onboarding.localAgent.toolsHeading": "本机上的工具",
   "onboarding.localAgent.statusNeedsLogin": "已找到 · 需要登录",
   "onboarding.localAgent.statusLoggedIn": "已找到 · 已登录",
-  "onboarding.localAgent.statusNotFound": "未找到",
+  "onboarding.localAgent.statusNotFound": "未安装",
   "onboarding.localAgent.statusConnected": "已连接 · @{handle}",
   "onboarding.localAgent.actionConnect": "连接",
   "onboarding.localAgent.actionInstallGuide": "安装指南",

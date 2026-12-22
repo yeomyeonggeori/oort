@@ -443,5 +443,29 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": " · 自分の依頼"
     }
+  ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "エージェントを一時停止"
+    }
+  ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "人にログインを任せる"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "メッセージを送信"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "作業セッションを再開"
+    }
   ]
 };

@@ -5,115 +5,115 @@ export const catalog: MessageCatalog = {
   "timeline.actionFailure.deleteFailed": [
     {
       "type": 0,
-      "value": "메시지를 지우지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "메시지를 지우지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "timeline.actionFailure.deleteNotAuthor": [
     {
       "type": 0,
-      "value": "내가 보낸 메시지만 지울 수 있습니다."
+      "value": "내가 보낸 메시지만 지울 수 있어요."
     }
   ],
   "timeline.actionFailure.editDeleted": [
     {
       "type": 0,
-      "value": "이미 삭제된 메시지는 고칠 수 없습니다."
+      "value": "이미 삭제된 메시지는 고칠 수 없어요."
     }
   ],
   "timeline.actionFailure.editFailed": [
     {
       "type": 0,
-      "value": "메시지를 고치지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "메시지를 고치지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "timeline.actionFailure.editNotAuthor": [
     {
       "type": 0,
-      "value": "내가 보낸 메시지만 고칠 수 있습니다."
+      "value": "내가 보낸 메시지만 고칠 수 있어요."
     }
   ],
   "timeline.actionFailure.generic": [
     {
       "type": 0,
-      "value": "요청을 끝내지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "timeline.actionFailure.messageNotFound": [
     {
       "type": 0,
-      "value": "메시지를 찾지 못했습니다. 이미 지워졌을 수 있습니다."
+      "value": "메시지를 찾지 못했어요. 이미 지워졌을 수 있어요."
     }
   ],
   "timeline.actionFailure.pinDeleted": [
     {
       "type": 0,
-      "value": "삭제된 메시지는 고정할 수 없습니다."
+      "value": "삭제된 메시지는 고정할 수 없어요."
     }
   ],
   "timeline.actionFailure.pinFailed": [
     {
       "type": 0,
-      "value": "메시지를 고정하지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "메시지를 고정하지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "timeline.actionFailure.pinLimit": [
     {
       "type": 0,
-      "value": "이 채널에 고정된 메시지가 100개를 넘었습니다. 고정 목록에서 하나를 해제한 뒤 다시 눌러 보세요."
+      "value": "이 채널에 고정된 메시지가 100개를 넘었어요. 고정 목록에서 하나를 해제한 뒤 다시 눌러 보세요."
     }
   ],
   "timeline.actionFailure.pinNotMember": [
     {
       "type": 0,
-      "value": "이 채널의 멤버만 메시지를 고정할 수 있습니다."
+      "value": "이 채널의 멤버만 메시지를 고정할 수 있어요."
     }
   ],
   "timeline.actionFailure.reactDeleted": [
     {
       "type": 0,
-      "value": "삭제된 메시지에는 반응을 남길 수 없습니다."
+      "value": "삭제된 메시지에는 반응을 남길 수 없어요."
     }
   ],
   "timeline.actionFailure.reactFailed": [
     {
       "type": 0,
-      "value": "반응을 남기지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "반응을 남기지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "timeline.actionFailure.reactLimit": [
     {
       "type": 0,
-      "value": "이 메시지에 달린 반응이 200개를 넘었습니다. 기존 반응을 하나 지운 뒤 다시 눌러 보세요."
+      "value": "이 메시지에 달린 반응이 200개를 넘었어요. 기존 반응을 하나 지운 뒤 다시 눌러 보세요."
     }
   ],
   "timeline.actionFailure.reactNotMember": [
     {
       "type": 0,
-      "value": "이 채널의 멤버만 반응할 수 있습니다."
+      "value": "이 채널의 멤버만 반응할 수 있어요."
     }
   ],
   "timeline.actionFailure.replyFailed": [
     {
       "type": 0,
-      "value": "답글을 보내지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "답글을 보내지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "timeline.actionFailure.replyNotAllowed": [
     {
       "type": 0,
-      "value": "이 메시지에는 답글을 달 수 없습니다. 원본이 삭제됐거나 이미 답글입니다."
+      "value": "이 메시지에는 답글을 달 수 없어요. 원본이 삭제됐거나 이미 답글이에요."
     }
   ],
   "timeline.actionFailure.replyNotMember": [
     {
       "type": 0,
-      "value": "이 채널의 멤버만 답글을 달 수 있습니다."
+      "value": "이 채널의 멤버만 답글을 달 수 있어요."
     }
   ],
   "timeline.actionFailure.replyOriginalNotFound": [
     {
       "type": 0,
-      "value": "원본 메시지를 찾지 못했습니다. 이미 지워졌을 수 있습니다."
+      "value": "원본 메시지를 찾지 못했어요. 이미 지워졌을 수 있어요."
     }
   ],
   "timeline.actionResult.avatarExpired": [
@@ -379,25 +379,25 @@ export const catalog: MessageCatalog = {
   "timeline.agentCard.providerAuthDetail": [
     {
       "type": 0,
-      "value": "AI 화면에서 계정을 다시 등록하면 이어서 실행할 수 있어요. AI 제공자가 보낸 원문은 이 실행 기록에만 남습니다."
+      "value": "AI 화면에서 계정을 다시 등록하면 이어서 실행할 수 있어요. AI 서비스가 보낸 원문은 이 실행 기록에만 남아요."
     }
   ],
   "timeline.agentCard.providerAuthFailure": [
     {
       "type": 0,
-      "value": "연결된 계정 인증이 만료되었습니다."
+      "value": "연결된 계정 인증이 만료되었어요."
     }
   ],
   "timeline.agentCard.providerFailure": [
     {
       "type": 0,
-      "value": "AI 제공자가 응답하지 못했습니다."
+      "value": "AI 서비스가 응답하지 못했어요."
     }
   ],
   "timeline.agentCard.providerFailureDetail": [
     {
       "type": 0,
-      "value": "같은 실패가 이어지면 AI 화면에서 연결 상태를 확인하세요. AI 제공자가 보낸 원문은 이 실행 기록에만 남습니다."
+      "value": "같은 실패가 이어지면 AI 화면에서 연결 상태를 확인하세요. AI 서비스가 보낸 원문은 이 실행 기록에만 남아요."
     }
   ],
   "timeline.agentCard.readOnly": [
@@ -469,13 +469,13 @@ export const catalog: MessageCatalog = {
   "timeline.agentCard.unknownFailure": [
     {
       "type": 0,
-      "value": "실행을 끝내지 못했습니다."
+      "value": "실행을 끝내지 못했어요."
     }
   ],
   "timeline.agentCard.unknownFailureDetail": [
     {
       "type": 0,
-      "value": "원문은 이 실행 기록에만 남습니다."
+      "value": "원문은 이 실행 기록에만 남아요."
     }
   ],
   "timeline.agentCard.workspaceWrite": [
@@ -1092,25 +1092,25 @@ export const catalog: MessageCatalog = {
   "timeline.approvalDecision.failedLoginExpired": [
     {
       "type": 0,
-      "value": "결정을 처리하지 못했습니다. 로그인이 만료됐어요. 다시 로그인하면 결정할 수 있어요."
+      "value": "결정을 처리하지 못했어요. 로그인이 만료됐어요. 다시 로그인하면 결정할 수 있어요."
     }
   ],
   "timeline.approvalDecision.failedNotAccepted": [
     {
       "type": 0,
-      "value": "결정을 처리하지 못했습니다. 서버가 이 결정을 받지 않았어요. 다시 눌러 주세요."
+      "value": "결정을 처리하지 못했어요. 서버가 이 결정을 받지 않았어요. 다시 눌러 주세요."
     }
   ],
   "timeline.approvalDecision.failedRateLimited": [
     {
       "type": 0,
-      "value": "결정을 처리하지 못했습니다. 요청이 잦아 서버가 이번 결정을 받지 않았어요."
+      "value": "결정을 처리하지 못했어요. 요청이 잦아 서버가 이번 결정을 받지 않았어요."
     }
   ],
   "timeline.approvalDecision.failedServerError": [
     {
       "type": 0,
-      "value": "결정을 처리하지 못했습니다. 서버가 오류로 답했어요. 잠시 뒤에 다시 눌러 주세요."
+      "value": "결정을 처리하지 못했어요. 서버가 오류로 답했어요. 잠시 뒤에 다시 눌러 주세요."
     }
   ],
   "timeline.approvalDecision.forbidden": [
@@ -1380,7 +1380,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "줄까지만 폈습니다. 나머지 "
+      "value": "줄까지만 폈어요. 나머지 "
     },
     {
       "type": 1,
@@ -1388,19 +1388,19 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "줄은 아래 원본 diff에 있습니다."
+      "value": "줄은 아래 원본 diff에 있어요."
     }
   ],
   "timeline.artifact.hostPrefix": [
     {
       "type": 0,
-      "value": "주소의 호스트는"
+      "value": "주소:"
     }
   ],
   "timeline.artifact.hostSuffix": [
     {
       "type": 0,
-      "value": "입니다."
+      "value": "."
     }
   ],
   "timeline.artifact.openBrowser": [
@@ -1412,13 +1412,13 @@ export const catalog: MessageCatalog = {
   "timeline.artifact.openFailed": [
     {
       "type": 0,
-      "value": "브라우저를 열지 못했습니다. 이 주소를 복사해 브라우저에 붙여넣으세요."
+      "value": "브라우저를 열지 못했어요. 이 주소를 복사해 브라우저에 붙여넣으세요."
     }
   ],
   "timeline.artifact.oversized": [
     {
       "type": 0,
-      "value": "변경이 커서 파일별로 나누지 않았습니다. 패치 "
+      "value": "변경이 커서 파일별로 나누지 않았어요. 패치 "
     },
     {
       "type": 1,
@@ -1462,7 +1462,7 @@ export const catalog: MessageCatalog = {
   "timeline.artifact.rawAvailable": [
     {
       "type": 0,
-      "value": "아래에서 원문을 그대로 볼 수 있습니다."
+      "value": "아래에서 원문을 그대로 볼 수 있어요."
     }
   ],
   "timeline.artifact.rawLabel": [
@@ -1486,7 +1486,7 @@ export const catalog: MessageCatalog = {
   "timeline.artifact.rejected": [
     {
       "type": 0,
-      "value": "링크를 열지 않습니다. https 주소가 아니거나 자격증명이 담긴 주소입니다."
+      "value": "링크를 열지 않아요. https 주소가 아니거나 로그인 정보가 담긴 주소예요."
     }
   ],
   "timeline.artifact.repository": [
@@ -1538,7 +1538,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "줄을 폈습니다."
+      "value": "줄을 폈어요."
     }
   ],
   "timeline.artifact.truncatedWithFiles": [
@@ -1560,7 +1560,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "줄을 폈습니다, 파일 "
+      "value": "줄을 폈어요, 파일 "
     },
     {
       "type": 1,
@@ -1568,37 +1568,37 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "개는 경로만 남겼습니다."
+      "value": "개는 경로만 남겼어요."
     }
   ],
   "timeline.artifactNote.awaitingApproval": [
     {
       "type": 0,
-      "value": "승인을 기다리는 중이라 아래 내용은 아직 확정이 아닙니다."
+      "value": "승인을 기다리는 중이라 아래 내용은 아직 확정이 아니에요."
     }
   ],
   "timeline.artifactNote.cancelled": [
     {
       "type": 0,
-      "value": "실행이 중단되어 여기까지만 도착했습니다."
+      "value": "실행이 중단되어 여기까지만 도착했어요."
     }
   ],
   "timeline.artifactNote.done": [
     {
       "type": 0,
-      "value": "실행이 끝났습니다. 아래 내용이 전부입니다."
+      "value": "실행이 끝났어요. 아래 내용이 전부예요."
     }
   ],
   "timeline.artifactNote.error": [
     {
       "type": 0,
-      "value": "이 변경을 끝내지 못했습니다. 아래 내용은 실패한 시점까지입니다."
+      "value": "이 변경을 끝내지 못했어요. 아래 내용은 실패한 시점까지예요."
     }
   ],
   "timeline.artifactNote.inFlight": [
     {
       "type": 0,
-      "value": "아직 받는 중입니다. 아래 내용과 숫자는 지금까지 도착한 부분입니다."
+      "value": "아직 받는 중이에요. 아래 내용과 숫자는 지금까지 도착한 부분이에요."
     }
   ],
   "timeline.artifactNote.leadNote": [
@@ -1616,13 +1616,13 @@ export const catalog: MessageCatalog = {
   "timeline.artifactNote.queued": [
     {
       "type": 0,
-      "value": "아직 시작하지 않았습니다. 아래 내용과 숫자는 확정이 아닙니다."
+      "value": "아직 시작하지 않았어요. 아래 내용과 숫자는 확정이 아니에요."
     }
   ],
   "timeline.artifactNote.stalled": [
     {
       "type": 0,
-      "value": "아직 응답이 없습니다. 실패로 확정되지 않았습니다."
+      "value": "아직 응답이 없어요. 실패로 확정되지 않았어요."
     }
   ],
   "timeline.artifactNote.withNote": [
@@ -1818,7 +1818,7 @@ export const catalog: MessageCatalog = {
   "timeline.card.ledger": [
     {
       "type": 0,
-      "value": "원장 #"
+      "value": "기록 #"
     },
     {
       "type": 1,
@@ -1848,7 +1848,7 @@ export const catalog: MessageCatalog = {
   "timeline.card.moreGates": [
     {
       "type": 0,
-      "value": "게이트 "
+      "value": "검사 "
     },
     {
       "type": 1,
@@ -1862,7 +1862,7 @@ export const catalog: MessageCatalog = {
   "timeline.card.moreSurfaces": [
     {
       "type": 0,
-      "value": "표면 "
+      "value": "대상 "
     },
     {
       "type": 1,
@@ -1916,7 +1916,7 @@ export const catalog: MessageCatalog = {
   "timeline.card.receiving": [
     {
       "type": 0,
-      "value": "응답을 받는 중입니다."
+      "value": "응답을 받는 중이에요."
     }
   ],
   "timeline.card.reproposeSeeded": [
@@ -1954,7 +1954,7 @@ export const catalog: MessageCatalog = {
   "timeline.card.resumeOffer": [
     {
       "type": 0,
-      "value": "git 계보만 새 호스트로 이어집니다. 이전 호스트의 터미널 상태와 커밋하지 않은 변경은 옮겨지지 않습니다. 작업 세션 패널의 내 세션에서 온라인 호스트를 선택하세요."
+      "value": "코드 기록(git)만 새 호스트로 이어져요. 이전 호스트의 터미널 상태와 커밋하지 않은 변경은 옮겨지지 않아요. 작업 세션 패널의 내 세션에서 온라인 호스트를 선택하세요."
     }
   ],
   "timeline.card.reversible": [
@@ -1966,13 +1966,13 @@ export const catalog: MessageCatalog = {
   "timeline.card.running": [
     {
       "type": 0,
-      "value": "실행 중입니다."
+      "value": "실행 중이에요."
     }
   ],
   "timeline.card.stalled": [
     {
       "type": 0,
-      "value": "아직 응답이 없습니다. 실패로 확정되지 않았습니다."
+      "value": "아직 응답이 없어요. 실패로 확정되지 않았어요."
     }
   ],
   "timeline.card.status": [
@@ -2022,7 +2022,7 @@ export const catalog: MessageCatalog = {
   "timeline.card.withheldExplanation": [
     {
       "type": 0,
-      "value": "도구 인자, 실행 경로, 자격증명은 서버가 공개하지 않으므로 표시하지 않습니다."
+      "value": "도구에 넘긴 값, 실행 경로, 로그인 정보는 서버가 공개하지 않아 표시하지 않아요."
     }
   ],
   "timeline.cascade.noticeMulti": [
@@ -2089,11 +2089,7 @@ export const catalog: MessageCatalog = {
   "timeline.cascade.reasonUnknown": [
     {
       "type": 0,
-      "value": "서버가 보고한 사유: "
-    },
-    {
-      "type": 1,
-      "value": "reason"
+      "value": "알 수 없는 이유"
     }
   ],
   "timeline.cascade.reasonUnreachable": [
@@ -2109,13 +2105,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에서 넘어왔습니다"
+      "value": "에서 넘어왔어요"
     }
   ],
   "timeline.cascade.servedFallback": [
     {
       "type": 0,
-      "value": "예비 프로바이더"
+      "value": "예비 AI 서비스"
     }
   ],
   "timeline.cascade.servedLabeled": [
@@ -2125,25 +2121,25 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 프로바이더"
+      "value": " AI 서비스"
     }
   ],
   "timeline.channelIntro.channelStarted": [
     {
       "type": 0,
-      "value": "이 채널의 시작입니다."
+      "value": "이 채널의 시작이에요."
     }
   ],
   "timeline.channelIntro.dmStarted": [
     {
       "type": 0,
-      "value": "이 대화의 시작입니다."
+      "value": "이 대화의 시작이에요."
     }
   ],
   "timeline.channelIntro.dmStartedWithDetail": [
     {
       "type": 0,
-      "value": "이 대화의 시작입니다.\n\n"
+      "value": "이 대화의 시작이에요.\n\n"
     },
     {
       "type": 1,
@@ -2636,7 +2632,7 @@ export const catalog: MessageCatalog = {
   "timeline.completion.surface": [
     {
       "type": 0,
-      "value": "표면"
+      "value": "대상"
     }
   ],
   "timeline.completion.tallyItem": [
@@ -2943,7 +2939,7 @@ export const catalog: MessageCatalog = {
   "timeline.delete.description": [
     {
       "type": 0,
-      "value": "지운 메시지는 되돌릴 수 없습니다. 자리에는 「삭제된 메시지」가 남고, 달려 있던 반응도 함께 지워집니다."
+      "value": "지운 메시지는 되돌릴 수 없어요. 자리에는 「삭제된 메시지」가 남고, 달려 있던 반응도 함께 지워져요."
     }
   ],
   "timeline.delete.pending": [
@@ -3051,13 +3047,13 @@ export const catalog: MessageCatalog = {
   "timeline.divider.recoveryLabel": [
     {
       "type": 0,
-      "value": "연결이 다시 이어졌습니다. 이 줄 위까지 복구했습니다."
+      "value": "연결이 다시 이어졌어요. 이 줄 위까지 복구했어요."
     }
   ],
   "timeline.divider.recoveryLabelReread": [
     {
       "type": 0,
-      "value": "연결이 다시 이어졌습니다. 이 줄 위까지 복구했습니다. 이미 본 메시지가 다시 올 수 있습니다."
+      "value": "연결이 다시 이어졌어요. 이 줄 위까지 복구했어요. 이미 본 메시지가 다시 올 수 있어요."
     }
   ],
   "timeline.divider.recoveryReread": [
@@ -3195,7 +3191,7 @@ export const catalog: MessageCatalog = {
   "timeline.emptyChannel.channelDetail": [
     {
       "type": 0,
-      "value": "지금 쓴 메시지는 나중에 들어올 사람과 에이전트도 같은 자격으로 읽습니다."
+      "value": "나중에 들어온 사람과 에이전트도 지금 쓴 글을 볼 수 있어요."
     }
   ],
   "timeline.emptyChannel.channelHeadline": [
@@ -3223,7 +3219,7 @@ export const catalog: MessageCatalog = {
   "timeline.emptyChannel.dmDetailGroup": [
     {
       "type": 0,
-      "value": "여기 쓴 메시지는 이 대화에 있는 "
+      "value": "이 대화에 있는 "
     },
     {
       "type": 1,
@@ -3231,13 +3227,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명이 함께 봅니다."
+      "value": "명이 함께 봐요."
     }
   ],
   "timeline.emptyChannel.dmDetailGroupAgents": [
     {
       "type": 0,
-      "value": "여기 쓴 메시지는 이 대화에 있는 "
+      "value": "이 대화에 있는 "
     },
     {
       "type": 1,
@@ -3245,13 +3241,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명이 함께 봅니다. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봅니다."
+      "value": "명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
     }
   ],
   "timeline.emptyChannel.dmDetailPair": [
     {
       "type": 0,
-      "value": "여기 쓴 메시지는 둘만 봅니다. 참여자는 이 둘로 고정됩니다."
+      "value": "둘만 보는 대화예요."
     }
   ],
   "timeline.emptyChannel.dmHeadline": [
@@ -3321,7 +3317,7 @@ export const catalog: MessageCatalog = {
   "timeline.loginHandoff.decisionLead": [
     {
       "type": 0,
-      "value": "에이전트가 사람의 개입을 기다립니다."
+      "value": "에이전트가 사람의 개입을 기다려요."
     }
   ],
   "timeline.loginHandoff.decisionResume": [
@@ -3339,55 +3335,55 @@ export const catalog: MessageCatalog = {
   "timeline.loginHandoff.deploymentNotice": [
     {
       "type": 0,
-      "value": "이 배포에서는 아직 화면 전송이 준비되지 않아, 채팅에서 화면을 여는 동선이 없습니다. 세션 화면을 연 뒤 개입을 마쳤다면 여기서 재개를 누르세요."
+      "value": "이 서버는 아직 화면 전송이 준비되지 않아 채팅에서 화면을 열 수 없어요. 세션 화면을 열어 할 일을 마쳤다면 여기서 재개를 누르세요."
     }
   ],
   "timeline.loginHandoff.detailExpired": [
     {
       "type": 0,
-      "value": "개입이 끝났다는 신호 없이 연결이 끊겼습니다. 에이전트는 완료를 가정하지 않고, 자기 화면에서 상태를 확인한 뒤 진행합니다."
+      "value": "개입이 끝났다는 신호 없이 연결이 끊겼어요. 에이전트는 완료를 가정하지 않고, 자기 화면에서 상태를 확인한 뒤 진행해요."
     }
   ],
   "timeline.loginHandoff.detailReturned": [
     {
       "type": 0,
-      "value": "사람이 개입을 마치고 화면을 돌려주었습니다. 에이전트는 로그인이 끝났다고 보고 이어서 진행합니다."
+      "value": "사람이 개입을 마치고 화면을 돌려주었어요. 에이전트는 로그인이 끝났다고 보고 이어서 진행해요."
     }
   ],
   "timeline.loginHandoff.detailReturnedWithoutWindow": [
     {
       "type": 0,
-      "value": "사람이 개입을 마쳤다고 알렸습니다. 이 배포에서는 조작 창이 열리지 않았으므로, 에이전트가 세션 화면에서 상태를 확인한 뒤 이어서 진행합니다."
+      "value": "사람이 할 일을 마쳤다고 알렸어요. 이 서버에서는 조작 창이 열리지 않았으므로, 에이전트가 세션 화면에서 상태를 확인한 뒤 이어서 진행해요."
     }
   ],
   "timeline.loginHandoff.detailSessionEnded": [
     {
       "type": 0,
-      "value": "작업 세션이 끝나면서 조작 창도 닫혔습니다."
+      "value": "작업 세션이 끝나면서 조작 창도 닫혔어요."
     }
   ],
   "timeline.loginHandoff.elsewhere": [
     {
       "type": 0,
-      "value": "직접 조작은 데스크탑이나 웹에서 할 수 있습니다. 이 화면에서는 진행 상황만 보여 줍니다."
+      "value": "직접 조작은 데스크탑이나 웹에서 할 수 있어요. 이 화면에서는 진행 상황만 보여 줘요."
     }
   ],
   "timeline.loginHandoff.inControl": [
     {
       "type": 0,
-      "value": "지금 이 세션 화면을 직접 조작하는 사람이 있습니다. 조작이 끝나면 여기서 재개하거나 중단할 수 있습니다."
+      "value": "지금 이 세션 화면을 직접 조작하는 사람이 있어요. 조작이 끝나면 여기서 재개하거나 중단할 수 있어요."
     }
   ],
   "timeline.loginHandoff.inControlLead": [
     {
       "type": 0,
-      "value": "지금 이 세션 화면을 직접 조작하는 사람이 있습니다."
+      "value": "지금 이 세션 화면을 직접 조작하는 사람이 있어요."
     }
   ],
   "timeline.loginHandoff.offline": [
     {
       "type": 0,
-      "value": "연결이 끊겨 지금은 결정할 수 없습니다. 다시 연결되면 여기서 재개하거나 중단할 수 있습니다."
+      "value": "연결이 끊겨 지금은 결정할 수 없어요. 다시 연결되면 여기서 재개하거나 중단할 수 있어요."
     }
   ],
   "timeline.loginHandoff.outcomeExpired": [
@@ -3423,13 +3419,13 @@ export const catalog: MessageCatalog = {
   "timeline.loginHandoff.stoppedCancelled": [
     {
       "type": 0,
-      "value": "대기 중이던 실행이 취소됐습니다."
+      "value": "대기 중이던 실행이 취소됐어요."
     }
   ],
   "timeline.loginHandoff.stoppedNeverStarted": [
     {
       "type": 0,
-      "value": "대기 중이던 실행이 취소됐습니다. 개입은 시작되지 않았습니다."
+      "value": "대기 중이던 실행이 취소됐어요. 개입은 시작되지 않았어요."
     }
   ],
   "timeline.loginHandoff.title": [
@@ -3441,25 +3437,25 @@ export const catalog: MessageCatalog = {
   "timeline.loginHandoff.waiting": [
     {
       "type": 0,
-      "value": "에이전트가 멈춰서 사람을 기다립니다. 비밀번호는 에이전트에게 전달되지 않고, 사람이 세션 화면에 직접 넣습니다."
+      "value": "에이전트가 멈춰서 사람을 기다려요. 비밀번호는 에이전트에게 전달되지 않고, 사람이 세션 화면에 직접 넣어요."
     }
   ],
   "timeline.loginHandoff.waitingClosedExpired": [
     {
       "type": 0,
-      "value": "에이전트가 멈춰서 사람을 기다립니다. 비밀번호는 에이전트에게 전달되지 않고, 사람이 세션 화면에 직접 넣습니다. 직접 조작 창은 연결이 끊겨 닫혔습니다. 필요하면 다시 열 수 있습니다."
+      "value": "에이전트가 멈춰서 사람을 기다려요. 비밀번호는 에이전트에게 전달되지 않고, 사람이 세션 화면에 직접 넣어요. 직접 조작 창은 연결이 끊겨 닫혔어요. 필요하면 다시 열 수 있어요."
     }
   ],
   "timeline.loginHandoff.waitingClosedReturned": [
     {
       "type": 0,
-      "value": "에이전트가 멈춰서 사람을 기다립니다. 비밀번호는 에이전트에게 전달되지 않고, 사람이 세션 화면에 직접 넣습니다. 직접 조작 창은 닫혔습니다. 필요하면 다시 열 수 있습니다."
+      "value": "에이전트가 멈춰서 사람을 기다려요. 비밀번호는 에이전트에게 전달되지 않고, 사람이 세션 화면에 직접 넣어요. 직접 조작 창은 닫혔어요. 필요하면 다시 열 수 있어요."
     }
   ],
   "timeline.loginHandoff.waitingClosedSessionEnded": [
     {
       "type": 0,
-      "value": "에이전트가 멈춰서 사람을 기다립니다. 비밀번호는 에이전트에게 전달되지 않고, 사람이 세션 화면에 직접 넣습니다. 작업 세션이 끝나면서 직접 조작 창도 닫혔습니다."
+      "value": "에이전트가 멈춰서 사람을 기다려요. 비밀번호는 에이전트에게 전달되지 않고, 사람이 세션 화면에 직접 넣어요. 작업 세션이 끝나면서 직접 조작 창도 닫혔어요."
     }
   ],
   "timeline.longPress.dismiss": [
@@ -3806,19 +3802,19 @@ export const catalog: MessageCatalog = {
   "timeline.message.copyFailed": [
     {
       "type": 0,
-      "value": "메시지를 복사하지 못했습니다. 텍스트를 선택해 복사하세요."
+      "value": "메시지를 복사하지 못했어요. 텍스트를 선택해 복사하세요."
     }
   ],
   "timeline.message.copyLinkFailed": [
     {
       "type": 0,
-      "value": "링크를 복사하지 못했습니다. 같은 항목을 다시 눌러 보세요."
+      "value": "링크를 복사하지 못했어요. 같은 항목을 다시 눌러 보세요."
     }
   ],
   "timeline.message.copyLinkUnavailable": [
     {
       "type": 0,
-      "value": "링크를 복사하지 못했습니다. 이 브라우저에서는 클립보드를 쓸 수 없습니다."
+      "value": "링크를 복사하지 못했어요. 이 브라우저에서는 클립보드를 쓸 수 없어요."
     }
   ],
   "timeline.message.dismiss": [
@@ -4193,19 +4189,19 @@ export const catalog: MessageCatalog = {
   "timeline.pins.listEmptyDetail": [
     {
       "type": 0,
-      "value": "메시지 액션에서 고정하면 여기 모입니다."
+      "value": "메시지 메뉴에서 고정하면 여기 모여요."
     }
   ],
   "timeline.pins.listEmptyHeadline": [
     {
       "type": 0,
-      "value": "고정한 메시지가 없습니다."
+      "value": "고정한 메시지가 없어요."
     }
   ],
   "timeline.pins.listEmptySentence": [
     {
       "type": 0,
-      "value": "고정한 메시지가 없습니다. 메시지 액션에서 고정하면 여기 모입니다."
+      "value": "고정한 메시지가 없어요. 메시지 메뉴에서 고정하면 여기 모여요."
     }
   ],
   "timeline.pins.listFailedDetail": [
@@ -4217,13 +4213,13 @@ export const catalog: MessageCatalog = {
   "timeline.pins.listFailedHeadline": [
     {
       "type": 0,
-      "value": "고정 목록을 불러오지 못했습니다."
+      "value": "고정 목록을 불러오지 못했어요."
     }
   ],
   "timeline.pins.listFailedSentence": [
     {
       "type": 0,
-      "value": "고정 목록을 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."
+      "value": "고정 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도하세요."
     }
   ],
   "timeline.pins.listNone": [
@@ -4361,7 +4357,7 @@ export const catalog: MessageCatalog = {
   "timeline.quote.unresolved": [
     {
       "type": 0,
-      "value": "인용한 메시지가 이 화면에 없습니다"
+      "value": "인용한 메시지가 이 화면에 없어요"
     }
   ],
   "timeline.reaction.chipMine": [
@@ -5615,7 +5611,7 @@ export const catalog: MessageCatalog = {
   "timeline.spawnHost.noEligibleHost": [
     {
       "type": 0,
-      "value": "지금 이 작업을 실행할 수 있는 호스트가 없습니다. 호스트 앱이 켜져 있는지 확인한 뒤 다시 시도하세요."
+      "value": "지금 이 작업을 실행할 수 있는 호스트가 없어요. 호스트 앱이 켜져 있는지 확인한 뒤 다시 시도하세요."
     }
   ],
   "timeline.spawnHost.notReady": [
@@ -6495,7 +6491,7 @@ export const catalog: MessageCatalog = {
   "timeline.unfurl.openFailed": [
     {
       "type": 0,
-      "value": "브라우저를 열지 못했습니다. 이 주소를 복사해 브라우저에 붙여넣으세요."
+      "value": "브라우저를 열지 못했어요. 이 주소를 복사해 브라우저에 붙여넣으세요."
     }
   ],
   "timeline.unfurl.previewDismiss": [
@@ -6531,13 +6527,13 @@ export const catalog: MessageCatalog = {
   "timeline.unfurl.removeDescription": [
     {
       "type": 0,
-      "value": "제거하면 이 메시지의 링크 미리보기는 다시 만들어지지 않습니다. 메시지와 링크 본문은 그대로 남습니다."
+      "value": "제거하면 이 메시지의 링크 미리보기는 다시 만들어지지 않아요. 메시지와 링크 본문은 그대로 남아요."
     }
   ],
   "timeline.unfurl.removeFailed": [
     {
       "type": 0,
-      "value": "링크 미리보기를 제거하지 못했습니다. 연결을 확인하고 다시 시도하세요."
+      "value": "링크 미리보기를 제거하지 못했어요. 연결을 확인하고 다시 시도하세요."
     }
   ],
   "timeline.unfurl.removeTitle": [

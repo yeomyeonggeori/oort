@@ -174,7 +174,7 @@ const proveRedZigzag = process.env.ADE_GATE_PROVE_RED_ZIGZAG === "1";
 const proveRedDeep = process.env.ADE_GATE_PROVE_RED_DEEP === "1";
 const proveRedAddress = process.env.ADE_GATE_PROVE_RED_ADDRESS === "1";
 
-const PERSISTENT_BADGE = "기기를 꺼도 계속됩니다";
+const PERSISTENT_BADGE = "기기를 꺼도 계속돼요";
 const DEVICE_BADGE = "이 기기에서만";
 
 const session = {
@@ -947,9 +947,9 @@ async function exerciseControl(browser) {
     );
   }
   // 유휴는 카드로는 서지만 줄을 켜지 않는다.
-  if (numbers.text.includes("유휴")) {
+  if (numbers.text.includes("쉬는 중")) {
     throw new Error(
-      `the summary count disagreed with the ledger: 유휴가 요약 줄에 실렸다 (${numbers.text})`
+      `the summary count disagreed with the ledger: 쉬는 세션이 요약 줄에 실렸다 (${numbers.text})`
     );
   }
 

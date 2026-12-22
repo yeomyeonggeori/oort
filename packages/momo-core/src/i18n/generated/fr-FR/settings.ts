@@ -2379,7 +2379,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "Un volet local attend une saisie."
+      "value": "Une session sur cet appareil attend une saisie."
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -4088,13 +4088,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "Il est inclus dans les versions distribuées d'oort. Pour une compilation de développement, compilez aussi le programme d'hôte de travail puis rouvrez l'application."
+      "value": "Utilisez la version distribuée d'oort."
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "Cette compilation n'inclut pas le programme d'hôte de travail."
+      "value": "Cette application n'inclut pas le programme d'hôte de travail."
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5213,7 +5213,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "Environnement du serveur"
+      "value": "Réglage du serveur"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -6507,7 +6507,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T fonctionne uniquement lorsque le focus est dans le panneau du terminal."
+      "value": "⌘T fonctionne uniquement lorsque le focus est dans le terminal."
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6531,7 +6531,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "Ouvrir ou fermer le panneau du terminal"
+      "value": "Afficher ou masquer le terminal"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6549,7 +6549,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "Étend le panneau sur toute la zone principale."
+      "value": "Étend le terminal sur toute la zone principale."
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6579,7 +6579,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "Le terminal local ouvre des shells et des harnais sur cet appareil. La sortie reste locale et n'est pas enregistrée sur le serveur. Lorsque le focus est dans le terminal, seules les touches ci-dessous vont à l'application ; toutes les autres, y compris Échap, vont au terminal."
+      "value": "Le terminal local ouvre des shells et des outils de programmation sur cet appareil. La sortie reste locale et n'est pas enregistrée sur le serveur. Lorsque le focus est dans le terminal, seules les touches ci-dessous vont à l'application ; toutes les autres, y compris Échap, vont au terminal."
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6847,7 +6847,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "Cette version n'inclut pas le programme d'hôte de travail."
+      "value": "Cette application n'inclut pas le programme d'hôte de travail."
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7137,13 +7137,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "Endroit où les agents exécutent réellement les commandes. Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau ; les serveurs Linux s'enregistrent automatiquement au démarrage du démon workd. Le serveur détermine l'état en ligne et l'actualise toutes les 30 secondes. Les clés d'hôte ne quittent jamais leur hôte."
+      "value": "Les ordinateurs où les agents exécutent réellement les commandes. Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau ; les serveurs Linux s'enregistrent automatiquement. Les clés d'hôte ne quittent jamais leur hôte."
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau oort pour le voir apparaître ici. Les serveurs Linux s'enregistrent automatiquement au démarrage du démon workd."
+      "value": "Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau oort pour le voir apparaître ici. Les serveurs Linux s'enregistrent automatiquement."
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7359,7 +7359,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "Hérite des valeurs par défaut de l'espace de travail. Choisissez une autre option et enregistrez pour définir votre propre politique."
+      "value": "La valeur par défaut de l'espace de travail est utilisée. Choisissez une autre option et enregistrez pour l'appliquer à vous seul."
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7419,7 +7419,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "Reprise en cas de perte d'hôte"
+      "value": "Quand un hôte se déconnecte"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7529,7 +7529,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "Politique de reprise par défaut de l'espace de travail"
+      "value": "Valeur par défaut de l'espace de travail"
     }
   ]
 };

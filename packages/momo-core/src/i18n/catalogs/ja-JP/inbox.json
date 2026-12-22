@@ -1,4 +1,8 @@
 {
+  "inbox.toolAction.sessionResume": "作業セッションを再開",
+  "inbox.toolAction.loginHandoff": "人にログインを任せる",
+  "inbox.toolAction.agentPause": "エージェントを一時停止",
+  "inbox.toolAction.messagePost": "メッセージを送信",
   "inbox.source.requested": "{source} · {name}さんの依頼",
   "inbox.source.requestedSelf": "{source} · 自分の依頼",
   "inbox.source.requestedGone": "{source} · 元メンバーの依頼",

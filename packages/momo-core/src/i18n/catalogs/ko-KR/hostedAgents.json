@@ -76,7 +76,7 @@
   "hostedAgents.listChip.methodAddress": "주소 연결",
   "hostedAgents.listChip.methodCredential": "연결 값",
   "hostedAgents.listChip.statusActive": "활성",
-  "hostedAgents.listChip.statusDetected": "감지됨",
+  "hostedAgents.listChip.statusDetected": "승인 필요",
   "hostedAgents.listChip.statusPending": "연결 대기",
   "hostedAgents.listChip.statusExpired": "만료됨",
   "hostedAgents.listChip.methodUnknown": "모름",

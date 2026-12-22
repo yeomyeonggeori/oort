@@ -326,7 +326,7 @@ export function HostedConnectionSection({
       ref={sectionRef}
       className="flex min-w-0 flex-col gap-4 p-4"
       aria-labelledby={title ? headingId : undefined}
-      aria-label={title ? undefined : `${agentLabel} 호스티드 연결`}
+      aria-label={title ? undefined : `${agentLabel} 외부 연결`}
       data-testid="hosted-connection-section"
       data-connection-id={found?.id}
       data-landing-target={landOn}
@@ -338,7 +338,7 @@ export function HostedConnectionSection({
           data-landing="heading"
           className="text-title font-semibold text-ink outline-none focus-visible:focus-ring"
         >
-          {title ?? "호스티드 연결"}
+          {title ?? "외부 연결"}
         </h3>
         <p className="break-keep text-body text-ink-muted">
           {DISCONNECT_SECTION_LEAD}
@@ -351,7 +351,7 @@ export function HostedConnectionSection({
 
       {list.isPending && (
         <div role="status">
-          <span className="sr-only">호스티드 연결을 불러오는 중이에요.</span>
+          <span className="sr-only">외부 연결을 불러오는 중이에요.</span>
           <Skeleton ready={false} rows={3} className="p-0" />
         </div>
       )}
@@ -361,7 +361,7 @@ export function HostedConnectionSection({
       {!list.isPending && !list.isError && found === null && (
         <EmptyInvite
           className="px-0"
-          headline="이 에이전트는 호스티드 연결로 들어오지 않았어요."
+          headline="이 에이전트는 외부 연결로 들어오지 않았어요."
           detail="이 워크스페이스가 직접 실행하는 에이전트이므로 AI 회사에 정리할 설정이 없어요."
           testId="hosted-disconnect-absent"
         />
@@ -506,7 +506,7 @@ function ListFailure({ error, onRetry }: { error: unknown; onRetry: () => void }
     return (
       <EmptyInvite
         className="px-0"
-        headline="호스티드 봇 초대는 소유자나 관리자만 다뤄요."
+        headline="외부 에이전트 연결은 소유자나 관리자만 다뤄요."
         detail="이 연결을 해제하려면 이 워크스페이스의 관리자에게 요청하세요."
         testId="hosted-disconnect-denied"
       />

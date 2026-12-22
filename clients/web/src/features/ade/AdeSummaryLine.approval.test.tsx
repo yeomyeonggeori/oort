@@ -162,7 +162,7 @@ const eventually = (check: () => void) =>
   });
 
 describe("ADE 요약 줄이 승인 원장을 따른다 (#5125)", () => {
-  it("사람의 결정을 기다리는 에이전트는 「실행 중」이 아니라 「대기」로 센다 — 승인이 없는 에이전트는 그대로 센다", async () => {
+  it("사람의 결정을 기다리는 에이전트는 「실행 중」이 아니라 「승인 필요」로 센다 — 승인이 없는 에이전트는 그대로 센다", async () => {
     // 레일은 두 에이전트 모두 일하는 중이라고 말한다. 원장에는 달무리봇의 대기 승인 하나뿐이다.
     markAgentWorking(railTurn(AGENT));
     markAgentWorking(railTurn(OTHER_AGENT));
@@ -174,7 +174,7 @@ describe("ADE 요약 줄이 승인 원장을 따른다 (#5125)", () => {
     });
     expect(line(h)?.getAttribute("data-working")).toBe("1");
     expect(h.querySelector('[data-testid="ade-summary-label"]')?.textContent).toBe(
-      "실행 중인 작업 1개 · 대기 1. 작업 목록 열기"
+      "실행 중인 작업 1개 · 승인 필요 1건. 작업 목록 열기"
     );
   });
 
@@ -190,7 +190,7 @@ describe("ADE 요약 줄이 승인 원장을 따른다 (#5125)", () => {
     });
     expect(line(h)?.getAttribute("data-working")).toBe("0");
     expect(h.querySelector('[data-testid="ade-summary-label"]')?.textContent).toBe(
-      "대기 중인 작업 1개. 작업 목록 열기"
+      "승인 필요 1건. 작업 목록 열기"
     );
   });
 });

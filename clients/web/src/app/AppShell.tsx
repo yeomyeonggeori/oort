@@ -559,8 +559,8 @@ export function AppShell({
                 >
                   <RenderErrorBoundary
                     resetKey={routePath}
-                    title="이 화면을 열지 못했습니다"
-                    message="서버에서 받은 내용을 읽지 못했습니다. 다른 화면은 그대로 쓸 수 있습니다."
+                    title="이 화면을 열지 못했어요"
+                    message="서버에서 받은 내용을 읽지 못했어요. 다른 화면은 그대로 쓸 수 있어요."
                     retryLabel="다시 시도"
                     onRetry={() => resetRouteQueries(currentQueryClient())}
                   >

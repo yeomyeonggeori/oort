@@ -240,8 +240,8 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   {
     id: "externalAgents",
     titleKey: "aiHub.externalRow.externalAgentsTitle",
-    legacyKey: "aiHub.externalRow.externalAgentsLegacy",
-    detailLegacyKey: "aiHub.externalRow.externalAgentsDetailLegacy",
+    legacyKey: null,
+    detailLegacyKey: null,
     summaryKey: "aiHub.externalRow.externalAgentsSummary",
     detailKeys: ["aiHub.externalRow.externalAgentsDetail1", "aiHub.externalRow.externalAgentsDetail2"],
     countKey: "aiHub.externalRow.externalAgentsCount",
@@ -405,6 +405,8 @@ export const AI_TEAM_KEYS_KEYS = {
   },
   keyNone: "aiHub.teamKeys.keyNone",
   emptyLine: "aiHub.teamKeys.emptyLine",
+  /** 맨 위 키는 없는데 예비 키는 있을 때. 「키가 없어요」라고 말하지 않는다(#8058). */
+  emptyTopLine: "aiHub.teamKeys.emptyTopLine",
   mockLine: "aiHub.teamKeys.mockLine",
   noAnswerLine: "aiHub.teamKeys.noAnswerLine",
   fallbackBadge: "aiHub.teamKeys.fallbackBadge",
@@ -1069,8 +1071,10 @@ export const LEGACY_TERM_MAP: readonly LegacyTermEntry[] = [
   { old: "웹훅", next: "채널로 들어오는 주소", grepGate: false, note: "상세 화면 괄호 안은 허용" },
   { old: "이벤트 구독", next: "밖으로 보내는 알림", grepGate: false, note: "상세 화면 괄호 안은 허용" },
   { old: "에이전트 자격", next: "외부 에이전트 연결", grepGate: false, note: "상세 화면 괄호 안은 허용" },
-  { old: "MCP", next: "외부 에이전트 연결", grepGate: false, note: "외부 에이전트 연결 상세 괄호 안에서만" },
-  { old: "Agent Port", next: "외부 에이전트 연결", grepGate: false, note: "외부 에이전트 연결 상세 괄호 안에서만" },
+  { old: "MCP", next: "외부 에이전트 연결", grepGate: false },
+  { old: "Agent Port", next: "외부 에이전트 연결", grepGate: false },
+  // 안에서 쓰는 말의 나머지는 i18n/koreanTone.test.ts 가 사전에서 막아요(#8058).
+  { old: "프로바이더", next: "AI 서비스", grepGate: true },
 ];
 
 /**

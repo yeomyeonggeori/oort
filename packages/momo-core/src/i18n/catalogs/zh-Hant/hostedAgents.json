@@ -76,7 +76,7 @@
   "hostedAgents.listChip.methodAddress": "網址連線",
   "hostedAgents.listChip.methodCredential": "連線值",
   "hostedAgents.listChip.statusActive": "啟用中",
-  "hostedAgents.listChip.statusDetected": "已偵測",
+  "hostedAgents.listChip.statusDetected": "需要核准",
   "hostedAgents.listChip.statusPending": "等待連線",
   "hostedAgents.listChip.statusExpired": "已過期",
   "hostedAgents.listChip.methodUnknown": "未知",

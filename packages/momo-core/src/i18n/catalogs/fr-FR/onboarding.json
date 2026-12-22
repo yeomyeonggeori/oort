@@ -6,7 +6,7 @@
   "onboarding.localAgent.toolsHeading": "Outils sur cet ordinateur",
   "onboarding.localAgent.statusNeedsLogin": "Trouvé · Connexion requise",
   "onboarding.localAgent.statusLoggedIn": "Trouvé · Connecté",
-  "onboarding.localAgent.statusNotFound": "Introuvable",
+  "onboarding.localAgent.statusNotFound": "Non installé",
   "onboarding.localAgent.statusConnected": "Connecté · @{handle}",
   "onboarding.localAgent.actionConnect": "Connecter",
   "onboarding.localAgent.actionInstallGuide": "Guide d’installation",

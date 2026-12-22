@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "Exécuteur partagé"
+      "value": "Serveur"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -191,7 +191,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Aller aux clés API d’équipe"
+      "value": "Aller à Modèles et clés"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -671,7 +671,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "La connexion IA externe pointe vers le serveur de réponses simulées."
+      "value": "La connexion IA externe pointe vers un serveur de test."
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -1690,6 +1690,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucune clé API d’équipe pour le moment. Les agents d’équipe en ont besoin pour répondre."
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "Il n’y a pas de clé principale. Les clés de secours ne suffisent pas pour répondre."
     }
   ],
   "aiHub.teamKeys.hopOff": [

@@ -180,7 +180,7 @@
   "inboundWebhooks.row.pauseReasonSwitch": "L'interrupteur global d'automatisation est desactive.",
   "inboundWebhooks.row.recreateAction": "Recreer l'adresse",
   "inboundWebhooks.row.recreateConfirmLabel": "Recreer",
-  "inboundWebhooks.row.recreateOverlap24h": "Chevauchement de 24 heures",
+  "inboundWebhooks.row.recreateOverlap24h": "Couper après 24 heures",
   "inboundWebhooks.row.recreateOverlap24hDetail": "L'ancienne adresse et l'ancien secret restent valides 24 heures.",
   "inboundWebhooks.row.recreateOverlapImmediate": "Coupure immediate",
   "inboundWebhooks.row.recreateOverlapImmediateDetail": "Desactive immediatement l'ancienne adresse et l'ancien secret.",

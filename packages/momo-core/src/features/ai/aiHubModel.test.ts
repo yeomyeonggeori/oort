@@ -809,7 +809,7 @@ describe("외부 연결 줄 (AIH-8)", () => {
       ["incoming", "채널로 들어오는 주소"],
       ["outgoing", "외부로 보내는 알림"],
       ["externalAgents", "외부 에이전트 연결"],
-      ["hostedBotInvite", "호스티드 봇 초대"],
+      ["hostedBotInvite", "에이전트 연결하기"],
     ]);
   });
 
@@ -822,14 +822,12 @@ describe("외부 연결 줄 (AIH-8)", () => {
     expect(aiExternalRowFromSettings("ai")).toBeNull();
   });
 
-  it("영어 약자는 상세 머리 괄호에만 있고 목차 줄에는 없다", () => {
+  it("외부 연결 줄과 상세 머리에 영어 약자가 없다", () => {
     for (const row of AI_EXTERNAL_ROWS) {
-      for (const text of [ko(row.titleKey), row.legacyKey ? ko(row.legacyKey) : "", ko(row.summaryKey)]) {
+      for (const text of [ko(row.titleKey), row.legacyKey ? ko(row.legacyKey) : "", row.detailLegacyKey ? ko(row.detailLegacyKey) : "", ko(row.summaryKey)]) {
         expect(text).not.toMatch(/MCP|Agent Port/);
       }
     }
-    const ext = AI_EXTERNAL_ROWS.find((row) => row.id === "externalAgents");
-    expect(ext?.detailLegacyKey ? ko(ext.detailLegacyKey) : "").toContain("MCP");
   });
 });
 
@@ -937,8 +935,8 @@ describe("외부 연결 줄: 화면 · 추출기가 읽는 사전 키 (#6831 · 
       { id: "github", title: "GitHub 알림", legacy: null, count: null },
       { id: "incoming", title: "채널로 들어오는 주소", legacy: "웹훅", count: "주소 3" },
       { id: "outgoing", title: "외부로 보내는 알림", legacy: "이벤트 구독", count: "구독 3" },
-      { id: "externalAgents", title: "외부 에이전트 연결", legacy: "에이전트 자격", count: "연결 3" },
-      { id: "hostedBotInvite", title: "호스티드 봇 초대", legacy: null, count: "봇 3" },
+      { id: "externalAgents", title: "외부 에이전트 연결", legacy: null, count: "연결 3" },
+      { id: "hostedBotInvite", title: "에이전트 연결하기", legacy: null, count: "3개" },
     ]);
   });
 });

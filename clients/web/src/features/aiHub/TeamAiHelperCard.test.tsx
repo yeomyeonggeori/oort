@@ -138,8 +138,8 @@ describe("카드는 확인된 뒤에만 선다", () => {
       expect(q(`team-ai-helper-role-${id}`)?.getAttribute("aria-checked"), id).toBe("true");
     }
     expect((q("team-ai-helper-role-chat_read") as HTMLButtonElement).disabled).toBe(true);
-    expect(q("team-ai-helper-role-notice-files")?.textContent).toContain("첨부 파일의 내용이 팀 AI 공급자");
-    expect(q("team-ai-helper-role-notice-memory")?.textContent).toContain("팀 기억의 내용이 팀 AI 공급자");
+    expect(q("team-ai-helper-role-notice-files")?.textContent).toContain("첨부 파일의 내용이 팀 키를 발급한 AI 회사");
+    expect(q("team-ai-helper-role-notice-memory")?.textContent).toContain("팀 기억의 내용이 팀 키를 발급한 AI 회사");
     expect(q("team-ai-helper-role-notice-code")).toBeNull();
     expect(q("team-ai-helper-aliases")?.textContent).toBe("부르는 이름: @oort · @오르트 · @claude");
   });

@@ -76,7 +76,7 @@
   "hostedAgents.listChip.methodAddress": "Conexión por dirección",
   "hostedAgents.listChip.methodCredential": "Valor de conexión",
   "hostedAgents.listChip.statusActive": "Activa",
-  "hostedAgents.listChip.statusDetected": "Detectada",
+  "hostedAgents.listChip.statusDetected": "Requiere aprobación",
   "hostedAgents.listChip.statusPending": "Esperando conexión",
   "hostedAgents.listChip.statusExpired": "Vencida",
   "hostedAgents.listChip.methodUnknown": "Desconocido",

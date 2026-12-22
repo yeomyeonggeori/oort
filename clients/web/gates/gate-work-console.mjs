@@ -1035,7 +1035,7 @@ async function assertConsole(context, state) {
   const noScreen = (
     await page.getByTestId("work-display-blocked").textContent()
   )?.trim();
-  if (!noScreen?.includes("호스트 화면을 열어 두지 않았습니다")) {
+  if (!noScreen?.includes("호스트 화면을 열어 두지 않았어요")) {
     throw new Error(`a session with no screen did not say so: ${noScreen}`);
   }
   if (await page.getByTestId("work-display-error").count()) {
@@ -1443,7 +1443,7 @@ async function assertDisplayFailed(browser) {
     const message = (await banner.textContent()) ?? "";
     if (
       !message.includes(
-        "이 세션에는 지금 볼 수 있는 화면이 없습니다. 화면을 띄운 호스트에서 실행 중인 세션만 볼 수 있습니다."
+        "이 세션에는 지금 볼 수 있는 화면이 없어요. 화면을 띄운 호스트에서 실행 중인 세션만 볼 수 있어요."
       )
     ) {
       throw new Error(`409 did not render its own sentence: ${message}`);

@@ -1,4 +1,8 @@
 {
+  "inbox.toolAction.sessionResume": "繼續工作階段",
+  "inbox.toolAction.loginHandoff": "請人登入",
+  "inbox.toolAction.agentPause": "暫停代理",
+  "inbox.toolAction.messagePost": "傳送訊息",
   "inbox.source.requested": "{source} · {name} 的請求",
   "inbox.source.requestedSelf": "{source} · 我的請求",
   "inbox.source.requestedGone": "{source} · 前成員的請求",

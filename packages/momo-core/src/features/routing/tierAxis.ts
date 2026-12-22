@@ -68,7 +68,7 @@ export const EXECUTION_TIER_LABEL = "실행 위치";
  * 서버를 새로 올리면 풀린다고 읽히는 문장을 여기 두면 그것은 거짓말이다.
  */
 export const TIER_OVERRIDE_UNSUPPORTED_REASON =
-  "메시지 한 건에만 적용되는 실행 위치는 아직 보낼 수 없습니다. 이 목록은 지금 무엇이 적용되는지만 보여 줍니다.";
+  "메시지 한 건에만 적용되는 실행 위치는 아직 보낼 수 없어요. 이 목록은 지금 무엇이 적용되는지만 보여 줘요.";
 
 /** 등록기 한 행에서 이 축이 읽는 것 전부. */
 export interface TierHostRow {
@@ -139,9 +139,9 @@ export interface ExecutionTierAxis {
 // 문장을 그대로 두는 쪽이 번역 가능하고 읽힌다.
 
 const NO_HOST_REASON: Readonly<Record<ExecutionTierKey, string>> = {
-  t1: "이 워크스페이스에 등록된 데스크탑 앱 호스트가 없습니다.",
-  t2: "이 워크스페이스에 등록된 셀프호스트 데몬이 없습니다.",
-  t3: "이 워크스페이스에 등록된 클라우드 호스트가 없습니다.",
+  t1: "이 워크스페이스에 등록된 데스크탑 앱 호스트가 없어요.",
+  t2: "이 워크스페이스에 등록된 셀프호스트 서버가 없어요.",
+  t3: "이 워크스페이스에 등록된 클라우드 호스트가 없어요.",
 };
 
 // 정책이 관리형 클라우드(oort Cloud)에서 자동 재개하는데 등록기에 직접 올린
@@ -151,29 +151,29 @@ const NO_HOST_REASON: Readonly<Record<ExecutionTierKey, string>> = {
 // 「자동 재개: T3 · 클라우드」와 정면으로 어긋나 보인다(design-review M2). 그래서
 // 빈 등록기를 인정하되 정책이 겨냥한 관리형 클라우드를 그 자리에서 이어 준다.
 const RESERVED_CLOUD_T3_REASON =
-  "등록된 클라우드 호스트는 없지만, 정책이 관리형 oort Cloud에서 자동 재개합니다.";
+  "등록된 클라우드 호스트는 없지만, 정책이 관리형 oort Cloud에서 자동 재개해요.";
 
 const ALL_OFFLINE_REASON: Readonly<Record<ExecutionTierKey, string>> = {
-  t1: "등록된 데스크탑 앱 호스트가 모두 오프라인입니다.",
-  t2: "등록된 셀프호스트 데몬이 모두 오프라인입니다.",
-  t3: "등록된 클라우드 호스트가 모두 오프라인입니다.",
+  t1: "등록된 데스크탑 앱 호스트가 모두 오프라인이에요.",
+  t2: "등록된 셀프호스트 서버가 모두 오프라인이에요.",
+  t3: "등록된 클라우드 호스트가 모두 오프라인이에요.",
 };
 
-const REGISTRY_PENDING_REASON = "등록된 호스트를 확인하는 중입니다.";
+const REGISTRY_PENDING_REASON = "등록된 호스트를 확인하는 중이에요.";
 
 const REGISTRY_UNREADABLE_REASON =
-  "등록된 호스트 목록을 불러오지 못해 여기서 돌 수 있는지 확인하지 못했습니다.";
+  "등록된 호스트 목록을 불러오지 못해 여기서 돌 수 있는지 확인하지 못했어요.";
 
 // ---- 상속 --------------------------------------------------------------------
 
 const POLICY_PENDING_SENTENCE =
-  "이 워크스페이스의 실행 위치 정책을 확인하는 중입니다.";
+  "이 워크스페이스의 실행 위치 정책을 확인하는 중이에요.";
 
 const POLICY_UNREADABLE_SENTENCE =
-  "이 워크스페이스의 실행 위치 정책을 불러오지 못해 어디서 돌지 확인하지 못했습니다.";
+  "이 워크스페이스의 실행 위치 정책을 불러오지 못해 어디서 돌지 확인하지 못했어요.";
 
 const POLICY_UNKNOWN_MODE_SENTENCE =
-  "이 빌드가 모르는 실행 위치 정책이 걸려 있습니다. 워크스페이스 설정에서 확인하세요.";
+  "이 앱이 모르는 실행 위치 정책이 걸려 있어요. 워크스페이스 설정에서 확인하세요.";
 
 /**
  * 정책 mode의 사람 말. 설정 화면과 **같은 목록**에서 가져온다(WORK_TIER_MODES).
@@ -195,10 +195,10 @@ export function tierPolicyModeLabel(mode: string): string | null {
  */
 function nonAutoPolicySentence(mode: string): string {
   if (mode === "t1_only") {
-    return "이 메시지가 작업을 일으키면 그 작업을 처음 시작한 호스트에서만 돌고, 그 호스트를 잃으면 돌아오기를 기다립니다.";
+    return "이 메시지가 작업을 일으키면 그 작업을 처음 시작한 호스트에서만 돌고, 그 호스트를 잃으면 돌아오기를 기다려요.";
   }
   if (mode === "ask") {
-    return "이 메시지가 작업을 일으키면 호스트를 잃었을 때 어디서 이어갈지 물어봅니다.";
+    return "이 메시지가 작업을 일으키면 호스트를 잃었을 때 어디서 이어갈지 물어봐요.";
   }
   return POLICY_UNKNOWN_MODE_SENTENCE;
 }
@@ -207,17 +207,17 @@ function nonAutoPolicySentence(mode: string): string {
 function autoPinnedSentence(pinned: ExecutionTierKey): string {
   return `이 메시지가 작업을 일으키면 호스트를 잃었을 때 ${workExecutionLocationLabel(
     pinned
-  )}에서 마지막 push 커밋으로 새로 시작합니다.`;
+  )}에서 마지막으로 올린(push) 코드로 새로 시작해요.`;
 }
 
 const AUTO_TARGET_PENDING_SENTENCE =
-  "이 메시지가 작업을 일으키면 호스트를 잃었을 때 정책이 정한 호스트에서 새로 시작합니다. 그 호스트가 어느 실행 위치인지는 아직 확인하는 중입니다.";
+  "이 메시지가 작업을 일으키면 호스트를 잃었을 때 정책이 정한 호스트에서 새로 시작해요. 그 호스트가 어느 실행 위치인지는 아직 확인하는 중이에요.";
 
 const AUTO_TARGET_MISSING_SENTENCE =
-  "정책이 자동 재개 대상으로 정해 둔 호스트를 등록기에서 찾지 못해 어디서 이어갈지 확인하지 못했습니다.";
+  "정책이 자동 재개 대상으로 정해 둔 호스트를 등록된 목록에서 찾지 못해 어디서 이어갈지 확인하지 못했어요.";
 
 const AUTO_TARGET_UNKNOWN_TYPE_SENTENCE =
-  "정책이 자동 재개 대상으로 정해 둔 호스트가 이 빌드가 모르는 종류라 실행 위치를 말할 수 없습니다.";
+  "정책이 자동 재개 대상으로 정해 둔 호스트가 이 앱이 모르는 종류라 실행 위치를 말할 수 없어요.";
 
 // 요약 줄에 들어갈 짧은 값.
 //

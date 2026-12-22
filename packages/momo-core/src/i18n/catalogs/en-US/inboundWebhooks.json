@@ -180,7 +180,7 @@
   "inboundWebhooks.row.pauseReasonSwitch": "Workspace automation kill switch is turned off.",
   "inboundWebhooks.row.recreateAction": "Recreate address",
   "inboundWebhooks.row.recreateConfirmLabel": "Recreate",
-  "inboundWebhooks.row.recreateOverlap24h": "24-hour overlap",
+  "inboundWebhooks.row.recreateOverlap24h": "Cut off after 24 hours",
   "inboundWebhooks.row.recreateOverlap24hDetail": "The previous address and secret stay valid for 24 hours.",
   "inboundWebhooks.row.recreateOverlapImmediate": "Cut off immediately",
   "inboundWebhooks.row.recreateOverlapImmediateDetail": "Stops the previous address and secret right away.",

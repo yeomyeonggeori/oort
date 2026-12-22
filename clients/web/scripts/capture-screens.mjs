@@ -901,7 +901,7 @@ const BODIES = [
     "배포 전 확인할 것은 **롤백 경로**입니다.\n" +
       "- `make deploy` 는 이전 태그를 남깁니다\n" +
       "- 실패하면 *즉시* 이전 태그로 되돌립니다\n" +
-      "자세한 절차는 [배포 문서](https://momo.example/docs/deploy)에 있습니다.\n" +
+      "자세한 절차는 [배포 문서](https://momo.example/docs/deploy)에 있어요.\n" +
       "```sh\nmake deploy TAG=v0.4.2\n```",
   ],
   // design-review 1R B1. Two things a picture has to show, not just a unit test:
@@ -1367,7 +1367,7 @@ function makeDmMessages() {
   const base = FIXTURE_NOW - 12 * 60_000;
   const spoken = [
     [ME, "어제 올린 relay 패치, DM으로 짧게만 확인할게요. 롤백 절차는 그대로죠?"],
-    [HERMES, "그대로입니다. outbox 재처리 스크립트만 먼저 돌리면 됩니다."],
+    [HERMES, "그대로예요. outbox 재처리 스크립트만 먼저 돌리면 됩니다."],
     [ME, "좋아요. 배포 끝나면 여기로 결과만 남겨주세요."],
   ].map(([author, body], i) => ({
     id: `capture-dm-${i + 1}`,
@@ -1475,21 +1475,21 @@ const AGENT_TOOL_CATALOG = {
       description: "멈춘 작업 세션을 이어서 시작합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
     {
       name: "agent.pause",
       description: "에이전트를 일시정지합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
     {
       name: "message.post",
       description: "채널에 메시지를 올립니다. 에이전트는 이미 자기 답변 경로로 말합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
   ],
 };
@@ -4787,7 +4787,7 @@ async function captureComposerCatalogFailure(page, context, scheme, shots) {
   })()`);
   if (
     proof.status !== "error" ||
-    !proof.text.includes("이모티콘 목록을 불러오지 못했습니다.") ||
+    !proof.text.includes("이모티콘 목록을 불러오지 못했어요.") ||
     !proof.text.includes("다시 시도") ||
     proof.buttonType !== "button" ||
     !proof.inForm ||
@@ -6410,7 +6410,7 @@ async function assertColdAnchorMissBanners(
     const banner = unknownPage.getByTestId("chat-anchor-missed");
     await banner.waitFor({ state: "visible", timeout: 8_000 });
     const text = (await banner.innerText()).trim();
-    if (!text.includes("찾지 못했습니다")) {
+    if (!text.includes("찾지 못했어요")) {
       throw new Error(
         `[${where}] 없는 msg(unknown) 배너가 이유를 말하지 않는다: ${text}`
       );
@@ -8740,7 +8740,7 @@ async function captureScheme(browser, scheme) {
     // 찍지 못하던 이유가 정확히 그것(라우트 부재 → 404 → 경계)이었으므로, 픽스처가
     // 다시 새면 캡처가 조용히 빨간 판을 남기는 대신 여기서 죽어야 한다.
     const boundary = await settingsSweep
-      .getByText("이 설정을 열지 못했습니다")
+      .getByText("이 설정을 열지 못했어요")
       .count();
     if (boundary > 0) {
       throw new Error(`[설정 ${heading} ${scheme}] 에러 경계가 그려졌다 — 픽스처 누락`);
@@ -9949,7 +9949,7 @@ async function captureSearchScopeScenes(browser, scheme) {
     () =>
       (
         document.querySelector('[data-testid="search-empty"]')?.textContent ?? ""
-      ).includes("에는 없습니다") === false
+      ).includes("에는 없어요") === false
   );
   const escalated = await page.getByTestId("search-empty-escalate").count();
   if (escalated !== 0) {
@@ -12266,7 +12266,7 @@ async function captureHostedDisconnectScenes(browser, scheme) {
       await plugin.getByTestId("cleanup-disposition").getByRole("radio").first().check();
       await plugin
         .getByTestId("cleanup-evidence")
-        .fill("플러그인 관리 화면에서 등록을 삭제했습니다");
+        .fill("플러그인 관리 화면에서 등록을 삭제했어요");
       await sceneClick(plugin, plugin.getByTestId("cleanup-save"));
       await sceneClick(plugin, plugin.getByTestId("cleanup-save-confirm"));
       await page.getByTestId("hosted-disconnect-failure").waitFor({ state: "visible" });

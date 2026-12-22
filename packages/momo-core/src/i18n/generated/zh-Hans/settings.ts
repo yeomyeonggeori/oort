@@ -2371,7 +2371,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "本地窗格正在等待输入。"
+      "value": "此设备上的会话正在等待输入。"
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -4084,13 +4084,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "正式发布的 oort 应用已包含此程序。若是开发构建，请一并构建工作主机程序后重新打开应用。"
+      "value": "请使用正式发布的 oort 应用。"
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "此构建未包含工作主机程序。"
+      "value": "此应用未包含工作主机程序。"
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5183,7 +5183,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "服务器环境变量"
+      "value": "服务器设置值"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -6489,7 +6489,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T 仅在焦点位于终端面板时生效。"
+      "value": "⌘T 仅在焦点位于终端时生效。"
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6513,7 +6513,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "打开或关闭终端面板"
+      "value": "打开或关闭终端"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6531,7 +6531,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "将终端面板扩展到整个主区域。"
+      "value": "将终端扩展到整个主区域。"
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6561,7 +6561,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "本地终端在此设备上打开 Shell 和运行环境。输出仅保存在本地，不会上传到服务器。焦点在终端内时，只有下表按键会交由应用处理，包括 Esc 在内的其余按键都会发送给终端。"
+      "value": "本地终端在此设备上打开 Shell 和编程工具。输出仅保存在本地，不会上传到服务器。焦点在终端内时，只有下表按键会交由应用处理，包括 Esc 在内的其余按键都会发送给终端。"
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6829,7 +6829,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "此版本不包含工作主机程序。"
+      "value": "此应用不包含工作主机程序。"
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7119,13 +7119,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "代理实际执行命令的位置。桌面应用请在“设置 › 设备”中注册此 Mac，Linux 服务器的 workd 守护进程会自动注册。在线状态由服务器判定并每 30 秒刷新一次。主机密钥不会离开所在主机。"
+      "value": "代理实际执行命令的计算机。请在桌面应用的“设置 › 设备”中注册此 Mac；Linux 服务器会自动注册。主机密钥不会离开所在主机。"
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "在 oort 桌面应用的“设置 › 设备”中注册此 Mac 后会显示在这里；Linux 服务器会在 workd 守护进程启动时自动注册。"
+      "value": "在 oort 桌面应用的“设置 › 设备”中注册此 Mac 后会显示在这里。Linux 服务器会自动注册。"
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7341,7 +7341,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "正在继承工作区默认值。选择其他选项并保存即可设为我的策略。"
+      "value": "正在使用工作区默认值。选择其他选项并保存后仅对您生效。"
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7401,7 +7401,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "主机失联时恢复"
+      "value": "主机断开连接时"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7511,7 +7511,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "工作区默认恢复策略"
+      "value": "工作区默认值"
     }
   ]
 };

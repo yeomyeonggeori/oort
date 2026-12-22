@@ -295,19 +295,19 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "Shared runner"
+      "value": "Server"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
     {
       "type": 0,
-      "value": "Your current account permissions don’t allow viewing this workspace’s agent roster."
+      "value": "Your current account permissions don’t allow viewing this workspace’s agent list."
     }
   ],
   "aiHub.agents.rosterForbiddenTitle": [
     {
       "type": 0,
-      "value": "You don’t have permission to view the agent roster."
+      "value": "You don’t have permission to view the agent list."
     }
   ],
   "aiHub.agents.sectionAll": [
@@ -425,7 +425,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.accountsStatus": [
     {
       "type": 0,
-      "value": "Open My AI accounts"
+      "value": "Go to My tools"
     }
   ],
   "aiHub.command.agentsStatus": [
@@ -449,7 +449,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Go to team API keys"
+      "value": "Go to Models and keys"
     }
   ],
   "aiHub.create.audienceOperators": [
@@ -485,7 +485,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.externalOff": [
     {
       "type": 0,
-      "value": "You can't invite external agents in this build."
+      "value": "You can't invite external agents in this app."
     }
   ],
   "aiHub.create.externalTitle": [
@@ -521,7 +521,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.unavailable": [
     {
       "type": 0,
-      "value": "This isn't available in this build."
+      "value": "This isn't available in this app."
     }
   ],
   "aiHub.create.webReason": [
@@ -852,22 +852,10 @@ export const catalog: MessageCatalog = {
       "value": "Connection details appear only once, right after issue. Disconnection is complete only when the server confirms it."
     }
   ],
-  "aiHub.externalRow.externalAgentsDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Agent credentials · MCP · Agent Port"
-    }
-  ],
-  "aiHub.externalRow.externalAgentsLegacy": [
-    {
-      "type": 0,
-      "value": "Agent credentials"
-    }
-  ],
   "aiHub.externalRow.externalAgentsSettingsLine": [
     {
       "type": 0,
-      "value": "Agent credentials moved to AI › External connections › External agent links."
+      "value": "Agent connections moved to AI › External connections › External agent links."
     }
   ],
   "aiHub.externalRow.externalAgentsSummary": [
@@ -918,7 +906,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " bot"
+              "value": " agent"
             }
           ]
         },
@@ -929,7 +917,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " bots"
+              "value": " agents"
             }
           ]
         }
@@ -941,13 +929,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.hostedBotInviteSummary": [
     {
       "type": 0,
-      "value": "Invite a bot the server runs for you. It also opens from the Create agent list."
+      "value": "Bring in an agent you use elsewhere. It also opens from the Create agent list."
     }
   ],
   "aiHub.externalRow.hostedBotInviteTitle": [
     {
       "type": 0,
-      "value": "Invite hosted bot"
+      "value": "Connect an agent"
     }
   ],
   "aiHub.externalRow.incomingCount": [
@@ -1655,7 +1643,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "The external AI connection points at the mock reply server."
+      "value": "The external AI connection points at a test server."
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -2445,7 +2433,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.agentsForbidden": [
     {
       "type": 0,
-      "value": "You don’t have permission to view this workspace’s agent roster."
+      "value": "You don’t have permission to view this workspace’s agent list."
     }
   ],
   "aiHub.overview.agentsPreviewLabel": [
@@ -3100,6 +3088,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No team API key yet. Team agents need one to reply."
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "There's no top key. Backup keys alone can't answer."
     }
   ],
   "aiHub.teamKeys.fallbackBadge": [

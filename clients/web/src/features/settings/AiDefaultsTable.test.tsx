@@ -156,7 +156,7 @@ describe("기본 AI 표 화면", () => {
 
   it("모의 응답뿐이면 팀 AI 키 절과 같은 말(모의 응답)", () => {
     render(AiDefaultsTable, { teamKey: { status: "mock" }, operator: true, browserTab: false });
-    expect(q("ai-default-teamAgent-fallback")?.textContent).toContain("모의 응답으로만 대답해요");
+    expect(q("ai-default-teamAgent-fallback")?.textContent).toContain("예시 답변만 보내요");
     expect(q("ai-default-teamAgent")?.textContent).not.toContain("대답할 수 없어요");
   });
 

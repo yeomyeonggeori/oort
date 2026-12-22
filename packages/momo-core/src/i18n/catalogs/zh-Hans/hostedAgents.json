@@ -76,7 +76,7 @@
   "hostedAgents.listChip.methodAddress": "地址连接",
   "hostedAgents.listChip.methodCredential": "连接值",
   "hostedAgents.listChip.statusActive": "活跃",
-  "hostedAgents.listChip.statusDetected": "已检测到",
+  "hostedAgents.listChip.statusDetected": "需要批准",
   "hostedAgents.listChip.statusPending": "等待连接",
   "hostedAgents.listChip.statusExpired": "已过期",
   "hostedAgents.listChip.methodUnknown": "未知",

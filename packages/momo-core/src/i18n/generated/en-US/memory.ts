@@ -1035,7 +1035,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.defaultModel": [
     {
       "type": 0,
-      "value": "Provider’s default model"
+      "value": "The AI service’s default model"
     }
   ],
   "memory.notice.deletedMessages": [
@@ -1115,7 +1115,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.on": [
     {
       "type": 0,
-      "value": "Team memory is on. The content below is sent to the summary AI provider."
+      "value": "Team memory is on. The content below is sent to the AI service that writes summaries."
     }
   ],
   "memory.notice.otherSent": [
@@ -1145,7 +1145,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.provider": [
     {
       "type": 0,
-      "value": "Summary AI provider"
+      "value": "AI service that writes summaries"
     }
   ],
   "memory.notice.sends": [
@@ -1829,7 +1829,7 @@ export const catalog: MessageCatalog = {
   "memory.settings.review": [
     {
       "type": 0,
-      "value": "Please review before turning this on. Channel conversations will be sent to the provider below even without a mention."
+      "value": "Please review before turning this on. Channel conversations will be sent to the AI service below even without a mention."
     }
   ],
   "memory.settings.saveError": [

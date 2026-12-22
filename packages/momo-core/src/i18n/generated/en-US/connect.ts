@@ -235,7 +235,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.entryClaimUnsupported": [
     {
       "type": 0,
-      "value": "Open claim links in the web or Mac app. Enter a workspace address or invite link here."
+      "value": "Open setup links in the web or Mac app. Enter a workspace address or invite link here."
     }
   ],
   "connect.phoneWelcome.entryDetail": [

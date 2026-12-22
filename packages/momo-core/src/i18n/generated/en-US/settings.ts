@@ -167,7 +167,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.costUnreported": [
     {
       "type": 0,
-      "value": "Cost: unreported"
+      "value": "Cost unknown"
     }
   ],
   "settings.agentUsage.empty": [
@@ -186,12 +186,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Estimated"
-    }
-  ],
-  "settings.agentUsage.exact": [
-    {
-      "type": 0,
-      "value": "Exact"
     }
   ],
   "settings.agentUsage.hiddenPersonalAgents": [
@@ -279,7 +273,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.reportNote": [
     {
       "type": 0,
-      "value": "UTC monthly report. Costs are based on token counts and listed prices. They exclude flat subscription fees and may differ from your provider’s bill."
+      "value": "UTC monthly report. Costs are based on token counts and listed prices. They exclude flat subscription fees and may differ from your AI service’s bill."
     }
   ],
   "settings.agentUsage.runs": [
@@ -381,7 +375,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.tokensUnreported": [
     {
       "type": 0,
-      "value": "Tokens unreported"
+      "value": "Tokens unknown"
     }
   ],
   "settings.agentUsage.unavailable": [
@@ -930,7 +924,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.pricingNote": [
     {
       "type": 0,
-      "value": "Calculated from public prices. It can differ from your provider's invoice."
+      "value": "Calculated from public prices. It can differ from your AI service's invoice."
     }
   ],
   "settings.aiLimits.resetsDate": [
@@ -3704,7 +3698,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "A local pane is waiting for input."
+      "value": "A session on this device is waiting for input."
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -4926,7 +4920,7 @@ export const catalog: MessageCatalog = {
   "settings.deviceLink.idle": [
     {
       "type": 0,
-      "value": "To use this account on your phone too, create a QR code."
+      "value": "Create a QR code."
     }
   ],
   "settings.deviceLink.pending": [
@@ -5096,7 +5090,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.errorForbidden": [
     {
       "type": 0,
-      "value": "Only workspace owners or admins can manage hosted agent connections."
+      "value": "Only workspace owners or admins can manage external agent connections."
     }
   ],
   "settings.doorbell.errorNotRegistered": [
@@ -6261,7 +6255,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.description": [
     {
       "type": 0,
-      "value": "Create an invite link to bring people into this workspace. The code is shown only once, right after it is created. The server keeps only a hash."
+      "value": "Create an invite link to bring people into this workspace. The code is shown only once, right after it is created."
     }
   ],
   "settings.invite.emptyDetail": [
@@ -6767,13 +6761,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "It is included in released oort builds. If this is a dev build, build the work host program together and reopen the app."
+      "value": "Use the released oort app."
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "This build doesn't include the work host program."
+      "value": "This app doesn't include the work host program."
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -8012,7 +8006,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "Server environment"
+      "value": "Server setting"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -9514,7 +9508,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T works only when focus is in the dock."
+      "value": "⌘T works only when focus is in the terminal."
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -9538,7 +9532,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "Toggle terminal dock"
+      "value": "Show or hide the terminal"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -9556,7 +9550,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "Expands the dock to fill the main pane."
+      "value": "Expands the terminal to fill the main pane."
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -9586,7 +9580,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "Local terminal opens shells and harnesses on this device. Output stays local and is not sent to the server. When focus is in a terminal, only the keys below go to the app; all other keys including Esc go to the terminal."
+      "value": "Local terminal opens shells and coding tools on this device. Output stays local and is not sent to the server. When focus is in a terminal, only the keys below go to the app; all other keys including Esc go to the terminal."
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -9860,7 +9854,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "This build does not include the work host helper."
+      "value": "This app does not include the work host helper."
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -11291,7 +11285,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.visibleScopeNote": [
     {
       "type": 0,
-      "value": "Existing usage covers only what you can see. The costs below are the amounts recorded in the ledger and may differ from the registered-price equivalents in the monthly report."
+      "value": "Usage covers only what you can see. The costs below are the recorded amounts and may differ from the calculated values in the monthly report."
     }
   ],
   "settings.usage.widen": [
@@ -11545,13 +11539,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "Where agents actually run commands. Register this Mac in Settings › Devices on the desktop app, while Linux servers register themselves when the workd daemon starts. Online status is determined by the server and refreshed every 30 seconds. Host keys never leave their host."
+      "value": "The computers where agents actually run commands. Register this Mac in Settings › Devices on the desktop app; Linux servers register themselves. Host keys never leave their host."
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "Register this Mac in Settings › Devices on the oort desktop app to see it here. Linux servers register themselves when the workd daemon starts."
+      "value": "Register this Mac in Settings › Devices on the oort desktop app to see it here. Linux servers register themselves."
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -11653,7 +11647,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.avatarHint": [
     {
       "type": 0,
-      "value": "PNG, JPG, WebP. Up to 5 MB. Owners and admins can change it."
+      "value": "PNG, JPG, WebP. Up to 5 MB."
     }
   ],
   "settings.workspace.avatarImageOnly": [
@@ -11919,13 +11913,13 @@ export const catalog: MessageCatalog = {
   "settings.workspace.slugLabel": [
     {
       "type": 0,
-      "value": "Slug"
+      "value": "Address name"
     }
   ],
   "settings.workspace.slugTaken": [
     {
       "type": 0,
-      "value": "That slug is already taken. Choose another."
+      "value": "That address name is already taken. Choose another."
     }
   ],
   "settings.workspace.unfurlDescription": [
@@ -11937,7 +11931,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.unfurlHint": [
     {
       "type": 0,
-      "value": "When off, the server doesn't fetch new links. Existing cards stay. If the instance operator turned the feature off, no cards appear even with this on."
+      "value": "When off, no previews are made for new links. Existing cards stay. If the server operator turned the feature off, no cards appear even with this on."
     }
   ],
   "settings.workspace.unfurlLabel": [
@@ -11979,7 +11973,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.welcomeAgent": [
     {
       "type": 0,
-      "value": "Welcome agent"
+      "value": "Greeting agent"
     }
   ],
   "settings.workspace.welcomeAgentDefault": [
@@ -11991,37 +11985,37 @@ export const catalog: MessageCatalog = {
   "settings.workspace.welcomeAgentHint": [
     {
       "type": 0,
-      "value": "Leave empty and the first active agent sends the welcome."
+      "value": "Leave empty and the first active agent sends the greeting."
     }
   ],
   "settings.workspace.welcomeDescription": [
     {
       "type": 0,
-      "value": "The agent and prompt that send the first message to someone new. Leave them empty to use the first active agent and the server's default prompt."
+      "value": "An agent sends the first message to someone new. Leave the instructions empty to use the default ones."
     }
   ],
   "settings.workspace.welcomeOperatorOnly": [
     {
       "type": 0,
-      "value": "Only workspace owners and admins can change the welcome kickoff."
+      "value": "Only workspace owners and admins can change the first greeting."
     }
   ],
   "settings.workspace.welcomePrompt": [
     {
       "type": 0,
-      "value": "Welcome prompt"
+      "value": "Greeting instructions"
     }
   ],
   "settings.workspace.welcomeSave": [
     {
       "type": 0,
-      "value": "Save welcome"
+      "value": "Save greeting"
     }
   ],
   "settings.workspace.welcomeTitle": [
     {
       "type": 0,
-      "value": "Welcome kickoff"
+      "value": "First greeting"
     }
   ],
   "settings.workspace.workspaceNameLabel": [
@@ -12051,7 +12045,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "Inheriting workspace default. Pick another option and save to set your own policy."
+      "value": "Using the workspace default. Pick another option and save to apply it only to you."
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -12111,7 +12105,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "Resume on host loss"
+      "value": "When a host disconnects"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -12221,7 +12215,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "Workspace default resume policy"
+      "value": "Workspace default"
     }
   ]
 };

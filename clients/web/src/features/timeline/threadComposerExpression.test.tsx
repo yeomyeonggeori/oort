@@ -439,7 +439,7 @@ describe("실패: 첫째가 실패하면 둘째는 나가지 않고, 둘째만 �
     expect(q(PREVIEW)).not.toBeNull();
     expect(textarea().value).toBe("글은 남아야 해요");
     expect(textarea().disabled).toBe(false);
-    expect(q("thread-composer-error")?.textContent).toContain("이 채널의 멤버만 답글을 달 수 있습니다.");
+    expect(q("thread-composer-error")?.textContent).toContain("이 채널의 멤버만 답글을 달 수 있어요.");
     expect(onSent).not.toHaveBeenCalled();
     // 다시 보내면 처음부터(그림 → 글)다. #6804: 글 · 그림을 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(서버가 받고 답만 잃었던 답글이 두 번 서지 않게).
     await click(sendButton());
@@ -459,7 +459,7 @@ describe("실패: 첫째가 실패하면 둘째는 나가지 않고, 둘째만 �
     await refuse(1, new ApiError(422, "unprocessable"));
     expect(q(PREVIEW)).toBeNull();
     expect(textarea().value).toBe("글만 실패해요");
-    expect(q("thread-composer-error")?.textContent).toContain("답글을 보내지 못했습니다.");
+    expect(q("thread-composer-error")?.textContent).toContain("답글을 보내지 못했어요.");
     await click(sendButton());
     expect(calls).toHaveLength(3);
     expect(calls[2]?.body).toBe("글만 실패해요");

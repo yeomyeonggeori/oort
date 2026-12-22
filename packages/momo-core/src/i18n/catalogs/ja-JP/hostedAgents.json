@@ -76,7 +76,7 @@
   "hostedAgents.listChip.methodAddress": "アドレス接続",
   "hostedAgents.listChip.methodCredential": "接続値",
   "hostedAgents.listChip.statusActive": "有効",
-  "hostedAgents.listChip.statusDetected": "検出済み",
+  "hostedAgents.listChip.statusDetected": "承認が必要",
   "hostedAgents.listChip.statusPending": "接続待ち",
   "hostedAgents.listChip.statusExpired": "期限切れ",
   "hostedAgents.listChip.methodUnknown": "不明",

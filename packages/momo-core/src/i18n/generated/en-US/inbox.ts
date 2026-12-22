@@ -1073,7 +1073,7 @@ export const catalog: MessageCatalog = {
   "inbox.reason.approvalSettled": [
     {
       "type": 0,
-      "value": "A decision recorded in the approval ledger."
+      "value": "A decision kept in the approval history."
     }
   ],
   "inbox.reason.dm": [
@@ -1813,16 +1813,40 @@ export const catalog: MessageCatalog = {
       "value": " min ago"
     }
   ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "Pause agent"
+    }
+  ],
   "inbox.toolAction.fallback": [
     {
       "type": 0,
       "value": "Run agent tool"
     }
   ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "Ask a person to log in"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "Send message"
+    }
+  ],
   "inbox.toolAction.sessionEnd": [
     {
       "type": 0,
       "value": "End work session"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "Resume work session"
     }
   ],
   "inbox.toolAction.sessionStart": [
@@ -1912,7 +1936,7 @@ export const catalog: MessageCatalog = {
   "inbox.workspaceAction.workTierUpdate": [
     {
       "type": 0,
-      "value": "Change workspace default resume policy"
+      "value": "Change the workspace default for when a host disconnects"
     }
   ]
 };

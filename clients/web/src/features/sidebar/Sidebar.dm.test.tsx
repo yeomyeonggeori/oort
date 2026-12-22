@@ -963,8 +963,8 @@ describe("DM 닫기: 사라지고, 돌아온다 (#3963)", () => {
     const empty = host.querySelector('[data-testid="dm-section-empty"]');
     if (empty === null) console.log("DBG", host.querySelector('[data-testid="sidebar-section-dms"]')?.outerHTML.slice(0, 1500));
     expect(empty).not.toBeNull();
-    expect(empty!.textContent).toContain("숨긴 대화는 새 메시지가 오면 다시 나타납니다");
-    expect(empty!.textContent).not.toContain("아직 대화가 없습니다");
+    expect(empty!.textContent).toContain("숨긴 대화는 새 메시지가 오면 다시 나타나요");
+    expect(empty!.textContent).not.toContain("아직 대화가 없어요");
     // 빈 상태는 한 줄 카피와 액션 하나다: 옛 문장의 행동(⌘⇧K로 시작하세요)이 남아 있다.
     expect(empty!.textContent).toContain("⌘⇧K로 시작하세요");
   });
@@ -974,7 +974,7 @@ describe("DM 닫기: 사라지고, 돌아온다 (#3963)", () => {
     channelsQuery.data = [general];
     const host = await mount();
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "아직 대화가 없습니다"
+      "아직 대화가 없어요"
     );
   });
 
@@ -1055,7 +1055,7 @@ describe("채널이 없는 멤버의 첫 DM (design-review R1 H1)", () => {
     act(() => closeButton(host)!.click());
     expect(rowIds(host)).toEqual([]);
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "숨긴 대화는 새 메시지가 오면 다시 나타납니다"
+      "숨긴 대화는 새 메시지가 오면 다시 나타나요"
     );
   });
 });
@@ -1489,9 +1489,9 @@ describe("나간 멤버와의 대화 (#4252)", () => {
     channelsQuery.data = [dms[5]];
     const host = await mount("/c/none");
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "숨긴 대화는 새 메시지가 오면 다시 나타납니다"
+      "숨긴 대화는 새 메시지가 오면 다시 나타나요"
     );
-    expect(host.textContent).not.toContain("아직 대화가 없습니다");
+    expect(host.textContent).not.toContain("아직 대화가 없어요");
     expect(closedCount(host)).toBe(1);
   });
 
@@ -1500,7 +1500,7 @@ describe("나간 멤버와의 대화 (#4252)", () => {
     channelsQuery.data = [];
     const host = await mount("/c/none");
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "아직 대화가 없습니다"
+      "아직 대화가 없어요"
     );
     expect(closedCount(host)).toBe(0);
   });
@@ -1512,7 +1512,7 @@ describe("나간 멤버와의 대화 (#4252)", () => {
     setReadStates([readState(DM_ID(1), 3)]);
     const host = await mount("/c/none");
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "숨긴 대화는 새 메시지가 오면 다시 나타납니다"
+      "숨긴 대화는 새 메시지가 오면 다시 나타나요"
     );
     expect(closedCount(host)).toBe(2);
   });

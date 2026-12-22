@@ -528,7 +528,7 @@ describe("목록 네 상태", () => {
     expect(host.textContent).toContain("마지막 활동");
     expect(host.textContent).not.toContain("마지막 상태 변화");
     expect(host.textContent).not.toContain(
-      "자격증명 증명이 성공했고 승인한 채널에서 이 에이전트가 일할 수 있어요."
+      "승인한 채널에서 이 에이전트가 일할 수 있어요."
     );
     expect(
       host.querySelector('[data-testid="agent-credentials-doorbell"]')
@@ -1197,7 +1197,7 @@ describe("사보타주 ② 해제는 서버가 정한다 — HostedConnectionSec
       "aria-labelledby={title ? headingId : undefined}"
     );
     expect(source).toContain(
-      "aria-label={title ? undefined : `${agentLabel} 호스티드 연결`}"
+      "aria-label={title ? undefined : `${agentLabel} 외부 연결`}"
     );
   });
 });

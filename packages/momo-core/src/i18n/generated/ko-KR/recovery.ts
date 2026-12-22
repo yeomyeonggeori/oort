@@ -41,13 +41,13 @@ export const catalog: MessageCatalog = {
   "recovery.claim.invalidChar": [
     {
       "type": 0,
-      "value": "비밀번호에 사용할 수 없는 문자가 들어 있습니다."
+      "value": "비밀번호에 사용할 수 없는 문자가 들어 있어요."
     }
   ],
   "recovery.claim.invalidLink": [
     {
       "type": 0,
-      "value": "이 링크는 유효하지 않습니다. 받은 주소를 그대로 여세요."
+      "value": "쓸 수 없는 링크예요. 받은 주소를 그대로 여세요."
     }
   ],
   "recovery.claim.newPassword": [
@@ -94,19 +94,19 @@ export const catalog: MessageCatalog = {
   "recovery.claim.passwordMismatch": [
     {
       "type": 0,
-      "value": "두 칸의 비밀번호가 같지 않습니다."
+      "value": "두 칸의 비밀번호가 같지 않아요."
     }
   ],
   "recovery.claim.resetExpired": [
     {
       "type": 0,
-      "value": "이 링크는 24시간이 지나 만료되었습니다. 관리자에게 새 링크를 요청하세요."
+      "value": "이 링크는 24시간이 지나 만료되었어요. 관리자에게 새 링크를 요청하세요."
     }
   ],
   "recovery.claim.resetUsed": [
     {
       "type": 0,
-      "value": "이 링크는 이미 사용되었거나 새 링크로 바뀌었습니다. 비밀번호를 이미 정했다면 로그인하세요. 아니라면 관리자에게 새 링크를 요청하세요."
+      "value": "이 링크는 이미 사용되었거나 새 링크로 바뀌었어요. 비밀번호를 이미 정했다면 로그인하세요. 아니라면 관리자에게 새 링크를 요청하세요."
     }
   ],
   "recovery.claim.setPassword": [
@@ -184,7 +184,7 @@ export const catalog: MessageCatalog = {
   "recovery.help.receivedInvalid": [
     {
       "type": 0,
-      "value": "재설정 링크로 읽을 수 없습니다. 관리자가 보낸 링크를 그대로 붙여 넣으세요."
+      "value": "재설정 링크로 읽을 수 없어요. 관리자가 보낸 링크를 그대로 붙여 넣으세요."
     }
   ],
   "recovery.help.receivedLabel": [
@@ -324,7 +324,7 @@ export const catalog: MessageCatalog = {
   "recovery.issue.errorNotFound": [
     {
       "type": 0,
-      "value": "이 멤버를 명부에서 찾지 못했어요. 명부를 새로 고친 뒤 다시 시도하세요."
+      "value": "이 멤버를 찾지 못했어요. 목록을 새로 고친 뒤 다시 시도하세요."
     }
   ],
   "recovery.issue.errorRateLimited": [

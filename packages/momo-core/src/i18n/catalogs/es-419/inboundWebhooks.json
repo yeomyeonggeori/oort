@@ -180,7 +180,7 @@
   "inboundWebhooks.row.pauseReasonSwitch": "El interruptor global de automatizacion esta apagado.",
   "inboundWebhooks.row.recreateAction": "Recrear direccion",
   "inboundWebhooks.row.recreateConfirmLabel": "Recrear",
-  "inboundWebhooks.row.recreateOverlap24h": "Superposicion de 24 horas",
+  "inboundWebhooks.row.recreateOverlap24h": "Cortar después de 24 horas",
   "inboundWebhooks.row.recreateOverlap24hDetail": "La direccion y secreto anteriores siguen activos durante 24 horas.",
   "inboundWebhooks.row.recreateOverlapImmediate": "Corte inmediato",
   "inboundWebhooks.row.recreateOverlapImmediateDetail": "Detiene la direccion y secreto anteriores al instante.",

@@ -130,7 +130,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
       "주소 1",
       "구독 2",
       "연결 1",
-      "봇 1",
+      "1개",
     ]);
     // 개인 비서는 한 줄로 접혀 있고, 열면 지금 목록과 호스티드 봇 초대가 선다(#3773).
     expect(el.querySelector('[data-testid="body-assistants"]')).toBeNull();
@@ -171,7 +171,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     expect(chip("incoming")).toBe("소유자·관리자만 볼 수 있어요");
     expect(chip("outgoing")).toBe("읽지 못했어요");
     expect(chip("externalAgents")).toBeNull();
-    expect(chip("hostedBotInvite")).toBe("봇 1");
+    expect(chip("hostedBotInvite")).toBe("1개");
     reads.bots = { state: "denied" };
     act(() => root?.unmount());
     host?.remove();
@@ -255,10 +255,9 @@ describe("외부 연결 상세 (AIH-8)", () => {
     expect(el.querySelector('[data-testid="ai-external-open-incoming"]')?.getAttribute("aria-labelledby")).toContain("ai-external-row-title-incoming");
   });
 
-  it("외부 에이전트 연결의 머리 괄호에서만 영어 약자가 선다", async () => {
+  it("외부 에이전트 연결의 머리에 영어 약자가 서지 않는다(#8058)", async () => {
     const el = await mountAt("/agents");
-    expect(el.querySelector("h2")?.textContent).toContain("MCP");
-    expect(el.querySelector("h2")?.textContent).toContain("Agent Port");
+    expect(el.querySelector("h2")?.textContent).toBe("외부 에이전트 연결");
   });
 
   it("모르는 하위 주소는 목차로 돌아온다", async () => {

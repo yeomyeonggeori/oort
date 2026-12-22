@@ -443,5 +443,29 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": " · 我的請求"
     }
+  ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "暫停代理"
+    }
+  ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "請人登入"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "傳送訊息"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "繼續工作階段"
+    }
   ]
 };

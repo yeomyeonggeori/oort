@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "共有ランナー"
+      "value": "サーバー"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -191,7 +191,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "チームAPIキーへ移動"
+      "value": "モデルとキーへ移動"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -671,7 +671,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "外部 AI 接続がモック応答サーバーを指しています。"
+      "value": "外部 AI 接続がテスト用サーバーを指しています。"
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -1628,6 +1628,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "まだチームAPIキーがありません。チームエージェントが回答するにはAPIキーが必要です。"
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "一番上のキーがありません。予備キーだけでは回答できません。"
     }
   ],
   "aiHub.teamKeys.hopOff": [
