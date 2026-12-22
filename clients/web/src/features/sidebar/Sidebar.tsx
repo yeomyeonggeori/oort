@@ -1147,7 +1147,7 @@ export function Sidebar({
             <div
               ref={setSidebarBodySlot}
               hidden={!listInRoute}
-              className="sidebar-list-body flex min-h-0 flex-1 flex-col"
+              className="sidebar-list-body flex flex-col"
               data-testid="sidebar-body-slot"
             />
             <div
@@ -1155,7 +1155,8 @@ export function Sidebar({
               // `overscroll-contain` (goal B9): 채널 목록 끝에서 계속 미는 손가락이
               // 서랍 바깥으로 넘어가지 않는다 — 덮인 표면이 함께 움직이면 서랍이 종이
               // 한 장이 아니라 창처럼 느껴진다. 타임라인이 같은 이유로 같은 것을 쓴다.
-              className="sidebar-list-body overscroll-contain min-h-0 flex-1 overflow-y-auto"
+              // 낮은 창(높이 780 이하)에서는 스스로 밀리지 않는다: 바깥 열 하나만 민다(#8119).
+              className="sidebar-list-body overscroll-contain overflow-y-auto [@media(height<=780px)]:overflow-y-visible"
               data-testid="channel-list"
             >
             <nav aria-label={formatMessage("sidebar.navigation.channelsAndMessages")}>

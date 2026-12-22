@@ -294,7 +294,7 @@ export function ScheduledEditDialog({
           </p>
         </DialogHeader>
 
-        <DialogBody scrollClassName="scrollbar-visible" data-testid="scheduled-edit-scroll">
+        <DialogBody data-testid="scheduled-edit-scroll">
           <form id={formId} className="flex min-w-0 flex-col gap-3" onSubmit={commit} noValidate>
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={bodyId} className="sr-only">
@@ -315,7 +315,7 @@ export function ScheduledEditDialog({
                 onCompositionEnd={() => {
                   composing.current = false;
                 }}
-                className="scrollbar-visible tap-target w-full resize-y rounded-lg border border-line-strong bg-transparent px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+                className="tap-target w-full resize-y rounded-lg border border-line-strong bg-transparent px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="scheduled-edit-body"
               />
               {/* 보이는 한 줄이 곧 이 대화상자의 설명이다: 숨은 설명과 같은 문장을 두 번 두면 낭독이 두 번 읽는다. */}
@@ -638,7 +638,7 @@ export function ScheduledReviewDialog({
                 // 넘치는 상자가 열리는 순간에는 맨 아래 줄이 곧 글의 끝으로 읽힌다(design-review #4215 H1: 본문 65줄 중
                 // 13줄만 보이는 상자가 막대도 페이드도 없이 끝났다). 이 대화상자는 「본문 전체를 보기 전에는 나가지
                 // 않는다」(ADR-0208 D14)의 문이라 사람이 일부만 보고 「지금 보내기」를 누르는 길이 바로 이 결함이다.
-                // 막대가 자리를 차지해 항상 보인다(`tokens.css`의 `scrollbar-visible`, 컨텍스트 메뉴·`ArtifactCard`와 같은 처방).
+                // 막대가 자리를 차지해 항상 보인다(`tokens.css`의 `scrollbar-visible`, 이 상자만 쓴다 — #8119).
                 tabIndex={0}
                 role="region"
                 aria-label={formatMessage(SCHEDULED_COPY.review.bodyLabel)}
