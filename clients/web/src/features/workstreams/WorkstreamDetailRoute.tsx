@@ -155,7 +155,7 @@ function RunRow({
           hover·focus 계약으로 간다. */}
       <Link
         to={workSessionPath(channelId, run.id)}
-        className="flex flex-col px-4 py-2 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+        className="flex flex-col px-4 py-2 row-wash focus-visible:focus-ring"
         data-testid="workstream-run-link"
       >
         <span className="flex min-w-0 items-baseline gap-2">

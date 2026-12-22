@@ -308,7 +308,7 @@ describe("EnabledToolsSection", () => {
     );
     expect(row?.className).toMatch(/has-\[:focus-visible\]:focus-ring/);
     expect(row?.className).not.toContain("focus-ring-on-fill");
-    expect(row?.className).toContain("bg-accent-soft");
+    expect(row?.className).toContain("row-wash-selected");
   });
 
   it("H-4: 이름 클릭이 토글하고, 잠긴 행은 hover 틴트가 없다", () => {
@@ -322,7 +322,7 @@ describe("EnabledToolsSection", () => {
     const locked = host.querySelector(
       '[data-testid="agent-hub-tool-row-work.session.resume"]'
     );
-    expect(locked?.className).not.toMatch(/hover:bg-surface-hover/);
+    expect(locked?.className).not.toMatch(/hover:bg-surface-hover|row-wash/);
     expect(locked?.className).toMatch(/cursor-not-allowed/);
   });
 

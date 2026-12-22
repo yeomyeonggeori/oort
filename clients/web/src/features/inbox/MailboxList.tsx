@@ -124,7 +124,8 @@ export function MailboxList({
               onClick={() => onSelect(entry)}
               className={cn(
                 "flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:focus-ring",
-                selected ? "bg-accent-soft active:bg-surface-pressed" : "hover:bg-surface-hover active:bg-surface-pressed"
+                "row-wash",
+                selected && "row-wash-selected"
               )}
             >
               <span className="shrink-0 pt-px">

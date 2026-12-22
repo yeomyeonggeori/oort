@@ -199,6 +199,8 @@ describe("알약 금지 · 단추/칩 클래스 미사용 · 키보드 링크", 
       expect(tokens).not.toContain("bg-surface-muted");
       expect(tokens).not.toContain("bg-accent-soft");
       expect(tokens).not.toContain("h-pill");
+      // 가리켜도 눌러도 배경을 깔지 않는다(#8127).
+      expect(tokens.filter((token) => /(^|:)bg-/.test(token))).toEqual([]);
       expect(tokens).toContain("focus-visible:focus-ring");
       // 링크는 Tab으로 차례대로 닿아야 하므로 tabIndex=-1을 달지 않는다.
       expect(link.getAttribute("href")).toBeTruthy();
@@ -962,9 +964,11 @@ describe("컴파일된 CSS 값과 밝게 · 어둡게 초점 대비", () => {
       "font-semibold",
       "text-label",
       "size-tab-dot",
-      "hover:bg-surface-hover",
+      "underline-tab-hint",
       "focus-visible:focus-ring",
     ]);
+    // 가리킴은 배경이 아니라 고르지 않은 탭의 옅은 밑줄이다(#8127).
+    expect(css).toMatch(/\.underline-tab-hint[\s\S]*&:not\(\[aria-current\]\):hover::after \{[\s\S]*?opacity:\s*1/);
 
     expect(TOKENS_CSS).toMatch(/--spacing-tab:\s*36px;/);
     expect(TOKENS_CSS).toMatch(/--spacing-tab-dot:\s*6px;/);

@@ -442,7 +442,7 @@ describe.skipIf(!chromiumAvailable)(
             // 아니라 움직임을 재므로 data URL로 싣는다(Vite의 에셋 경로와 같은 역할).
             // 사이드바가 「나에게 필요한 일」 수(#3337)로 로컬 칸 모듈을 끌어오고, 그 모듈의
             // 동적 import가 xterm.css를 가리킨다. 하네스는 터미널을 그리지 않으므로 비운다.
-            loader: { ".png": "dataurl", ".webp": "dataurl", ".css": "empty" },
+            loader: { ".png": "dataurl", ".webp": "dataurl", ".css": "empty", ".svg": "dataurl" },
             alias: { "@": SRC, "@momo/core": CORE_SRC },
             define: {
               "import.meta.env": JSON.stringify({
