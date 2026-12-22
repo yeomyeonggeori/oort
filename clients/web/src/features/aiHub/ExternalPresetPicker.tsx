@@ -41,7 +41,7 @@ function PresetRow({
         data-recommended={card.recommended || undefined}
         className={cn(
           "tap-target flex w-full min-w-0 flex-col gap-1 px-1 py-3 text-left focus-visible:focus-ring",
-          soon ? "cursor-not-allowed" : "hover:bg-surface-hover active:bg-surface-pressed"
+          soon ? "cursor-not-allowed" : "row-wash row-wash-bleed"
         )}
       >
         <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -49,11 +49,12 @@ function PresetRow({
             {card.title}
           </span>
           {soon && <Lock aria-hidden="true" className="size-3 shrink-0 text-ink-muted" />}
-          {card.badge && (
+          {/* 지원 전 줄은 자물쇠와 아래 까닭이 말한다. 회색 표지를 겹치지 않는다(#8108). */}
+          {card.badge && card.recommended && (
             <span
               className={cn(
                 "rounded-sm px-1 py-px text-timestamp font-semibold",
-                card.recommended ? "bg-accent-soft text-signal-text" : "bg-muted-soft text-ink-muted"
+                card.recommended ? "bg-accent-soft text-ink" : "bg-muted-soft text-ink-muted"
               )}
               data-testid={`external-preset-${card.id}-badge`}
             >

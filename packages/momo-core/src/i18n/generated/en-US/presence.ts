@@ -68,6 +68,12 @@ export const catalog: MessageCatalog = {
       "value": "Set status message"
     }
   ],
+  "presence.menu.statusDisconnected": [
+    {
+      "type": 0,
+      "value": "Disconnected"
+    }
+  ],
   "presence.menu.statusLine": [
     {
       "type": 0,

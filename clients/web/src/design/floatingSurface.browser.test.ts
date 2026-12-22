@@ -17,7 +17,7 @@ import {
 // 떠 있는 것 한 벌 ① 실제 엔진 계산값 시험 (#6505, 시안 7 D1 · D2 · D9).
 //
 // 컴포넌트가 실제로 쓰는 클래스 상수를 Tailwind v4 컴파일러에 먹여 Chromium · WebKit에서
-// 밝게/어둡게 계산된 값(알약 높이 32 · 터치 44 · 완전 알약 · 테두리 --line 70% · shadow-sm ·
+// 밝게/어둡게 계산된 값(알약 높이 32 · 터치 44 · 완전 알약 · 테는 shadow-sm이 그린다 ·
 // 글자 12 굵기 600 · 잉크 수 배지 · 180ms 6px 오름 / 120ms 사라짐 / 동작 줄이기 0 · 서식 막대
 // 완전 알약 · 안쪽 4 · 사이 2 · 단추 32 원 · 구분선 1×16 · 툴팁 자판 칩)을 잰다.
 // =============================================================================
@@ -104,7 +104,6 @@ function html(css: string): string {
   return `<!doctype html><html lang="ko"><head><style>${css}
 body { margin: 0; padding: 80px 40px; }
 </style></head><body>
-<div id="line-ref" class="bg-line"></div>
 <div id="line-strong-ref" class="bg-line-strong"></div>
 <div id="surface-ref" class="bg-surface"></div>
 <div id="muted-soft-ref" class="bg-muted-soft"></div>
@@ -142,6 +141,7 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
     const twSmRaw = css.match(/\.shadow-sm\s*\{[\s\S]*?--tw-shadow:\s*([\s\S]*?);/)?.[1] ?? "";
     const resolveScheme = (value: string, scheme: "light" | "dark") =>
       value
+        .replace(/var\(--tw-shadow-color,\s*(var\(--hairline\))\)/g, "$1")
         .replace(/var\(--tw-shadow-color,\s*(light-dark\([^)]+\([^)]+\)[^)]+\([^)]+\)\))\)/g, "$1")
         .replace(/light-dark\(\s*([^)]+\))\s*,\s*([^)]+\))\s*\)/g, (_, light: string, dark: string) =>
           scheme === "light" ? light : dark
@@ -162,7 +162,7 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
   });
 
   it.skipIf(ENGINES.length === 0)(
-    "알약 32(터치 44) · 알약 테두리 --line 70% · shadow-sm · 12 굵기 600 · 모션 180/120/0 · 서식 막대 4/2/32/구분선 · 툴팁 칩",
+    "알약 32(터치 44) · 알약 자기 테두리 없음 · shadow-sm · 12 굵기 600 · 모션 180/120/0 · 서식 막대 4/2/32/구분선 · 툴팁 칩",
     async () => {
       const css = await compileTokensCss(CANDIDATES);
       const playwright = await import("playwright");
@@ -188,7 +188,6 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
                 const g = (id: string) => getComputedStyle(document.getElementById(id)!);
                 const r = (id: string) => document.getElementById(id)!.getBoundingClientRect();
                 return {
-                  lineRef: g("line-ref").backgroundColor,
                   lineStrongRef: g("line-strong-ref").backgroundColor,
                   surfaceRef: g("surface-ref").backgroundColor,
                   mutedSoftRef: g("muted-soft-ref").backgroundColor,
@@ -260,7 +259,6 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
               });
 
               const at = `${engine} ${colorScheme}`;
-              const line = parseColor(m.lineRef);
               const pillBorder = parseColor(m.pill.borderColor);
               const barBorder = parseColor(m.bar.borderColor);
               const shadowSmVisible = visibleShadowLayers(m.shadowSmRef);
@@ -278,7 +276,7 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
                 problems.push(`${at} 알약이 완전 알약 아님: 잰 값 "${m.pill.radius}", 기대 ≥ ${m.pill.h / 2}px`);
               }
               eq(`${at} 알약 테두리 두께`, px(m.pill.borderWidth), 1);
-              eq(`${at} 알약 테두리 알파(--line 70%)`, pillBorder[3], 0.7 * line[3], 0.02);
+              eq(`${at} 알약 테두리 알파`, pillBorder[3], 0, 0.02);
               if (m.pill.borderColor === m.lineStrongRef) {
                 problems.push(`${at} 알약에 --line-strong 사용: 잰 값 "${m.pill.borderColor}", 금지 "${m.lineStrongRef}"`);
               }
@@ -327,7 +325,7 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
               eq(`${at} 서식 막대 안쪽 왼쪽`, px(m.bar.padLeft), 4);
               eq(`${at} 서식 막대 단추 사이`, px(m.bar.gap), 2);
               eq(`${at} 서식 막대 테두리 두께`, px(m.bar.borderWidth), 1);
-              eq(`${at} 서식 막대 테두리 알파(--line 70%)`, barBorder[3], 0.7 * line[3], 0.02);
+              eq(`${at} 서식 막대 테두리 알파`, barBorder[3], 0, 0.02);
               if (barShadowVisible !== shadowSmVisible) {
                 problems.push(
                   `${at} 서식 막대 그림자가 shadow-sm 아님: 잰 값 "${barShadowVisible}" (원본 "${m.bar.boxShadow}"), 기대 "${shadowSmVisible}" (shadow-sm 원본 "${m.shadowSmRef}")`

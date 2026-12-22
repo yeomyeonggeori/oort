@@ -399,6 +399,7 @@ describe("로컬 CSS @import 펼침과 누락·순환 검출 (#7581)", () => {
       "./appearance/glass.css",
       "./appearance/wallpaper.css",
       "./appearance/theme-gallery.css",
+      "./styles/cometto.css",
       "./styles/bubbles.css",
       "./styles/reaction-pills.css",
       "./styles/onboarding-flow.css",

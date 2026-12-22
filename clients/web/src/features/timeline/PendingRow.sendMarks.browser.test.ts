@@ -68,7 +68,7 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
     format: "iife",
     platform: "browser",
     jsx: "automatic",
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".webp": "dataurl", ".svg": "dataurl" },
     alias: { "@": SRC, "@momo/core": CORE_SRC },
     define: {
       "import.meta.env": JSON.stringify({ DEV: false, PROD: true, MODE: "test", SSR: false }),

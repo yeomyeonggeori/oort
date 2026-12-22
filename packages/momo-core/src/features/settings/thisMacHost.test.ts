@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import enSettings from "../../i18n/catalogs/en-US/settings.json";
+import koSettings from "../../i18n/catalogs/ko-KR/settings.json";
 import type { WorkHost } from "./api";
 import {
   asWorkHostNotice,
@@ -171,10 +172,11 @@ describe("owner notices (ADR-0188 D2)", () => {
       "owner_record_failed",
       "unsupported_platform",
     ];
-    const fallback = thisMacErrorMessage("something_else");
-    const sentences = new Set(codes.map(code => thisMacErrorMessage(code)));
+    const koFormat = (key: ReturnType<typeof thisMacErrorKey>) => koSettings[key];
+    const fallback = thisMacErrorMessage("something_else", koFormat);
+    const sentences = new Set(codes.map(code => thisMacErrorMessage(code, koFormat)));
     expect(sentences.size).toBe(codes.length);
-    for (const code of codes) expect(thisMacErrorMessage(code)).not.toBe(fallback);
+    for (const code of codes) expect(thisMacErrorMessage(code, koFormat)).not.toBe(fallback);
     for (const s of sentences) expect(s).not.toMatch(/[—–]/);
 
     // Medium 3: 영문 사전 formatter를 넘기면 모든 오류 코드에서 한국어 0글자.

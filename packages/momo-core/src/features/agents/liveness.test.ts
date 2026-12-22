@@ -95,7 +95,7 @@ describe("생존 라벨 (ADR-0200 D4): 「연결됨」이 아니라 「지금 �
   });
 
   it("관리자 상세의 닫힌 거절 코드만 문장이 된다", () => {
-    expect(toolErrorText("unavailable")).toContain("일시적으로");
+    expect(toolErrorText("unavailable")).toContain("지금은 쓸 수 없다");
     expect(toolErrorText("not_authorized")).toContain("권한이 없다고");
     expect(toolErrorText("brand_new")).toBeUndefined();
     expect(toolErrorText(undefined)).toBeUndefined();

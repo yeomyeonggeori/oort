@@ -18,7 +18,7 @@ const EMPTY_WRITE_ACTION_LABEL = ko(EMPTY_WRITE_ACTION_KEY);
 const CHANNEL_INTRO_STARTED = ko("timeline.channelIntro.channelStarted");
 const DM_INTRO_STARTED = ko("timeline.channelIntro.dmStarted");
 
-const DM_DETAIL = "여기 쓴 메시지는 둘만 봅니다. 참여자는 이 둘로 고정됩니다.";
+const DM_DETAIL = "둘만 보는 대화예요.";
 
 describe("shouldShowChannelIntro", () => {
   it("hides while the channel is still loading", () => {
@@ -91,7 +91,7 @@ describe("buildChannelIntro", () => {
       empty: true,
     });
     expect(intro.icon).toBe("lock");
-    expect(intro.body).toContain("나중에 들어올");
+    expect(intro.body).toContain("나중에 들어온");
     expect(intro.body).not.toMatch(/[—–]/);
   });
 
@@ -212,8 +212,8 @@ describe("buildChannelIntro", () => {
       expect(intro.title).toBe("정하윤, 코메토 · 3명");
       expect(intro.body).not.toContain("둘만 봅니다");
       expect(intro.body).not.toContain("이 둘로 고정");
-      expect(intro.body).toContain("여기 쓴 메시지는 이 대화에 있는 3명이 함께 봅니다.");
-      expect(intro.body).toContain("에이전트는 이 대화에 들어온 뒤에 쓴 글만 봅니다.");
+      expect(intro.body).toContain("이 대화에 있는 3명이 함께 봐요.");
+      expect(intro.body).toContain("에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.");
       expect(intro.body).toContain(empty ? "다이렉트 메시지를 시작하세요." : DM_INTRO_STARTED);
       expect(intro.actions.map((a) => a.kind)).toEqual(empty ? ["write"] : []);
     }

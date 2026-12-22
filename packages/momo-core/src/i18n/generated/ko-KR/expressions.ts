@@ -2484,10 +2484,24 @@ export const catalog: MessageCatalog = {
       "value": "이모티콘 추천"
     }
   ],
-  "expressions.suggest.mute": [
+  "expressions.suggest.muted": [
     {
       "type": 0,
-      "value": "이 낱말 추천 끄기"
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "’ 추천을 껐어요"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "이런 말 추천 끄기"
     }
   ],
   "expressions.suggest.pick": [
@@ -2517,13 +2531,19 @@ export const catalog: MessageCatalog = {
   "expressions.suggest.settingHint": [
     {
       "type": 0,
-      "value": "글을 쓰다 멈추면 맞는 이모티콘을 입력창 위에 보여 줘요."
+      "value": "글을 쓰는 동안 맞는 이모티콘을 입력창 위에 보여 줘요."
     }
   ],
   "expressions.suggest.settingLabel": [
     {
       "type": 0,
       "value": "이모티콘 추천"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "되돌리기"
     }
   ]
 };

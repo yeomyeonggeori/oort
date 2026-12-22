@@ -157,7 +157,7 @@ describe("사용 한도: 기본은 제한 없음", () => {
     expect(view.textContent).not.toContain("% 사용");
     expect(view.textContent).not.toContain("새로 시작해요");
     // 금액 행은 늘 공개 단가 안내를 든다.
-    expect(view.textContent).toContain("공개 단가로 계산한 금액이에요. 공급사 청구서와 다를 수 있어요.");
+    expect(view.textContent).toContain("공개 가격으로 계산한 금액이에요. AI 서비스 청구서와 다를 수 있어요.");
   });
 
   it("켠 한도: 값·실효 한도 기준의 사용 비율·초기화 시각을 보인다", async () => {

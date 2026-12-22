@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "inbox.approval.alreadyApproved": [
+    {
+      "type": 0,
+      "value": "Esta solicitud ya estaba registrada como aprobada."
+    }
+  ],
+  "inbox.approval.alreadyRejected": [
+    {
+      "type": 0,
+      "value": "Esta solicitud ya estaba registrada como rechazada."
+    }
+  ],
   "inbox.approval.phoneConfirmApprove": [
     {
       "type": 0,
@@ -30,6 +42,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Puedes aprobar o rechazar solicitudes en la pestaña Por hacer."
+    }
+  ],
+  "inbox.approval.receiptApproved": [
+    {
+      "type": 0,
+      "value": "Aprobación registrada."
+    }
+  ],
+  "inbox.approval.receiptCancelled": [
+    {
+      "type": 0,
+      "value": "Esta solicitud ya estaba cancelada."
+    }
+  ],
+  "inbox.approval.receiptExpired": [
+    {
+      "type": 0,
+      "value": "La solicitud venció antes de una decisión y se registró como vencida."
+    }
+  ],
+  "inbox.approval.receiptRejected": [
+    {
+      "type": 0,
+      "value": "Rechazo registrado."
     }
   ],
   "inbox.renotify.metaLine": [
@@ -455,6 +491,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " · Tu solicitud"
+    }
+  ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "Pausar agente"
+    }
+  ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "Pedir a una persona que inicie sesión"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "Enviar mensaje"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "Reanudar sesión de trabajo"
     }
   ]
 };

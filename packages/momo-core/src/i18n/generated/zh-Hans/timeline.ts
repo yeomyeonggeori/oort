@@ -191,6 +191,12 @@ export const catalog: MessageCatalog = {
       "value": "更改背景"
     }
   ],
+  "timeline.approval.approve": [
+    {
+      "type": 0,
+      "value": "批准"
+    }
+  ],
   "timeline.approval.channelAgentIn": [
     {
       "type": 0,
@@ -215,10 +221,28 @@ export const catalog: MessageCatalog = {
       "value": "所选频道中有当前无法连接的频道。请重新检查列表。"
     }
   ],
+  "timeline.approval.reject": [
+    {
+      "type": 0,
+      "value": "拒绝"
+    }
+  ],
   "timeline.approval.rosterUnread": [
     {
       "type": 0,
       "value": "无法确认频道成员。"
+    }
+  ],
+  "timeline.approval.sending": [
+    {
+      "type": 0,
+      "value": "正在发送"
+    }
+  ],
+  "timeline.approvalNote.offline": [
+    {
+      "type": 0,
+      "value": "连接已断开，现在无法决定。重新连接后可在此批准或拒绝。"
     }
   ],
   "timeline.approvalRole.agentEditor": [
@@ -299,6 +323,41 @@ export const catalog: MessageCatalog = {
       "value": "工作区运营者（管理员）"
     }
   ],
+  "timeline.ask.lineLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，需要回应："
+    },
+    {
+      "type": 1,
+      "value": "question"
+    }
+  ],
+  "timeline.ask.more": [
+    {
+      "type": 0,
+      "value": "另有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "timeline.ask.needsReply": [
+    {
+      "type": 0,
+      "value": "需要回应"
+    }
+  ],
   "timeline.channelLeave.bodyPublicBrowse": [
     {
       "type": 1,
@@ -313,6 +372,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "工作区的任何正式成员都可以在浏览频道中找到并加入。"
+    }
+  ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "只有我可以调用。"
     }
   ],
   "timeline.memberPanel.headingAgents": [
@@ -837,6 +902,179 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此服务器暂不支持再次提醒"
+    }
+  ],
+  "timeline.requestBundle.approvalRequest": [
+    {
+      "type": 0,
+      "value": "批准请求"
+    }
+  ],
+  "timeline.requestBundle.openDecision": [
+    {
+      "type": 0,
+      "value": "打开后决定"
+    }
+  ],
+  "timeline.requestBundle.waitingAdmin": [
+    {
+      "type": 0,
+      "value": "正在等待管理员批准"
+    }
+  ],
+  "timeline.requestBundle.waitingNamed": [
+    {
+      "type": 0,
+      "value": "正在等待 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 批准"
+    }
+  ],
+  "timeline.requestCard.agentSettings": [
+    {
+      "type": 0,
+      "value": "打开智能体设置"
+    }
+  ],
+  "timeline.requestCard.assignee": [
+    {
+      "type": 0,
+      "value": "负责人 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.requestCard.lastStage": [
+    {
+      "type": 0,
+      "value": "最后一步："
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "timeline.requestCard.plan": [
+    {
+      "type": 0,
+      "value": "计划 "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步，已完成 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
+    }
+  ],
+  "timeline.requestCard.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "timeline.requestCard.stopAsk": [
+    {
+      "type": 0,
+      "value": "停止，需要确认"
+    }
+  ],
+  "timeline.requestCard.stopBusy": [
+    {
+      "type": 0,
+      "value": "正在停止"
+    }
+  ],
+  "timeline.requestCard.stopConfirm": [
+    {
+      "type": 0,
+      "value": "停止后，这项工作到此结束。之后可以再次交办。"
+    }
+  ],
+  "timeline.requestCard.stopFailed": [
+    {
+      "type": 0,
+      "value": "未能停止。请稍后再试。"
+    }
+  ],
+  "timeline.requestCard.stopForbidden": [
+    {
+      "type": 0,
+      "value": "只有此对话的成员可以停止。"
+    }
+  ],
+  "timeline.requestCard.stopKeep": [
+    {
+      "type": 0,
+      "value": "保持不变"
+    }
+  ],
+  "timeline.requestCard.stopOver": [
+    {
+      "type": 0,
+      "value": "这项工作已经结束。"
+    }
+  ],
+  "timeline.requestCard.stopped": [
+    {
+      "type": 0,
+      "value": "已停止"
+    }
+  ],
+  "timeline.requestCard.stopReceipt": [
+    {
+      "type": 0,
+      "value": "已停止 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的工作。"
+    }
+  ],
+  "timeline.requestCard.stopReceiptLinked": [
+    {
+      "type": 0,
+      "value": "已停止 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的工作。"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个关联的工作会话会继续运行。"
     }
   ],
   "timeline.requestWord.cancelled": [
@@ -1574,6 +1812,61 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "读取"
+    }
+  ],
+  "timeline.workSummary.agentReported": [
+    {
+      "type": 0,
+      "value": "智能体报告"
+    }
+  ],
+  "timeline.workSummary.duration": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 分钟"
+    }
+  ],
+  "timeline.workSummary.durationHours": [
+    {
+      "type": 2,
+      "value": "hours",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 小时 "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 分钟"
+    }
+  ],
+  "timeline.workSummary.openPanel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": "。打开工作面板"
     }
   ]
 };

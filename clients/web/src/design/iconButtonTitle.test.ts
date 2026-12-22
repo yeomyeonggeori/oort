@@ -129,7 +129,7 @@ describe("아이콘 단추에는 기본 툴팁(title=)을 쓰지 않는다 (#577
   });
 
   it("허용 표의 모든 줄이 소스에 아직 있다(낡은 허용을 남기지 않는다)", () => {
-    expect(koreanFormatMessage("auth.connection.offlineDisabled")).toBe("오프라인 상태에서는 연결할 수 없습니다.");
+    expect(koreanFormatMessage("auth.connection.offlineDisabled")).toBe("오프라인 상태에서는 연결할 수 없어요.");
     const live = new Set(hits.map(key));
     expect(ALLOWED.map(key).filter((k) => !live.has(k))).toEqual([]);
   });

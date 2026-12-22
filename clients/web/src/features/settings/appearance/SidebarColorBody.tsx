@@ -138,7 +138,7 @@ export default function SidebarColorBody() {
             spellCheck={false}
             autoComplete="off"
             maxLength={7}
-            className="w-28 font-mono aria-invalid:border-danger"
+            className="w-hex-field font-mono aria-invalid:border-danger"
             data-testid="sidebar-color-input"
           />
         </div>

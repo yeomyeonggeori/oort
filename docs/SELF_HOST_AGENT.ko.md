@@ -1072,7 +1072,7 @@ curl -sS -X POST "$EP" \
 ```
 
 **게이트:** handshake가 성공하면 위저드가 감지 상태로 넘어간다. 실패
-(401): 같은 값을 다시 묻지 말고 **연결 값 다시 발급**을 안내한다.
+(401): 같은 값을 다시 묻지 말고 **새 값 받기**를 안내한다.
 잘못된 era/body는 값을 소비하지 않는다.
 
 6. 사용자가 채널·권한을 확인한다. 한 번만 보이는 **active credential**을
@@ -1088,7 +1088,7 @@ curl -sS -X POST "$EP" \
 완료. 첫 멘션 왕복은 T-6, 감지 원클릭은 T-5 — 이 플레이북은 curl
 왕복까지다.
 
-Update/Reset 뒤 재합류: 위저드 **연결 값 다시 발급**
+Update/Reset 뒤 재합류: 위저드 **새 값 받기**
 (`POST …/pairing-challenge/regenerate`)은 `pairing_pending` ·
 `detected` · `expired` 에서만 된다 — `pairing_pending` 으로 되돌리고
 같은 pairing curl. `active` 에서는 regenerate가 409. active credential

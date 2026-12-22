@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type Rollup } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { createHash } from "node:crypto";
@@ -41,11 +41,14 @@ const cspGateHeader = process.env.MOMO_CSP_GATE_HEADER;
  *                          바뀌면 바뀌고, 안 바뀌면 그대로다. 그래서 빌드는
  *                          재현 가능한 채로 남고, 같은 소스를 두 번 빌드해도
  *                          쓸데없는 워커 업데이트가 생기지 않는다.
- *   __MOMO_SHELL_ASSETS__  설치 때 미리 받아 둘 셸. 문서와 진입 청크, 그 청크가
+ *   __MOMO_SHELL_ASSETS__  설치 때 미리 받아 둘 셸. 문서와 진입 청크, 로그인한
+ *                          사람의 첫 화면(셸 · 채널, #8029), 그 청크들이
  *                          정적으로 부르는 청크, 그리고 CSS. 지연 로드되는
- *                          청크(xterm, LiveKit)는 일부러 뺀다: 쓰지도 않을 수
- *                          있는 수백 KB를 설치 순간에 내려받게 하는 것은 콜드
- *                          스타트를 줄이는 것이 아니라 늘리는 일이다.
+ *                          나머지(설정 · AI 화면, xterm, LiveKit)는 일부러 뺀다:
+ *                          쓰지도 않을 수 있는 수백 KB를 설치 순간에 내려받게
+ *                          하는 것은 콜드 스타트를 줄이는 것이 아니라 늘리는 일이다.
+ *   __MOMO_LOCALE_ASSETS__ 언어마다 사전 청크 하나. 사전이 없으면 첫 화면이 서지
+ *                          않으므로 워커가 이 기기의 언어 것 하나를 함께 받는다.
  */
 function momoServiceWorker(): Plugin {
   const source = path.resolve(__dirname, "src/features/pwa/sw.js");
@@ -55,22 +58,30 @@ function momoServiceWorker(): Plugin {
     enforce: "post",
     generateBundle(_options, bundle) {
       const template = readFileSync(source, "utf8");
-      const entry = Object.values(bundle).find(
-        (file) => file.type === "chunk" && file.isEntry
-      );
+      const chunks = Object.values(bundle).filter((file) => file.type === "chunk");
+      const holding = (module: string) => chunks.find((chunk) => chunk.moduleIds.some((id) => id.endsWith(module)));
+      const roots = [
+        chunks.find((chunk) => chunk.isEntry),
+        holding("/src/app/AppShell.tsx"),
+        holding("/src/features/channels/ChannelRoute.tsx"),
+      ];
       // `/theme-boot.js`는 번들 그래프에 없다: public/의 정적 파일이라 진입 청크가
       // import하지 않는다. 그래도 셸에 속한다. 그 파일이 오지 못하면 저장된 테마가
       // 첫 페인트에 적용되지 않고, 홈 화면 앱의 콜드 스타트는 정확히 네트워크가
       // 없을 수 있는 그 순간이다. 이름에 내용 해시가 없지만 캐시가 빌드마다 통째로
       // 갈리므로(CACHE = oort-shell-${BUILD_ID}) 낡을 창은 생기지 않는다.
-      const shell = ["/index.html", "/theme-boot.js"];
-      if (entry && entry.type === "chunk") {
-        shell.push(`/${entry.fileName}`);
-        for (const imported of entry.imports) shell.push(`/${imported}`);
-        for (const css of entry.viteMetadata?.importedCss ?? []) {
-          shell.push(`/${css}`);
-        }
-      }
+      const shell = new Set(["/index.html", "/theme-boot.js"]);
+      const add = (chunk: Rollup.OutputChunk | undefined) => {
+        if (!chunk || shell.has(`/${chunk.fileName}`)) return;
+        shell.add(`/${chunk.fileName}`);
+        for (const css of chunk.viteMetadata?.importedCss ?? []) shell.add(`/${css}`);
+        for (const name of chunk.imports) add(chunks.find((other) => other.fileName === name));
+      };
+      roots.forEach(add);
+      const locales = Object.fromEntries(["ko-KR", "en-US"].flatMap((locale) => {
+        const chunk = holding(`/i18n/generated/${locale}.ts`);
+        return chunk ? [[locale, `/${chunk.fileName}`]] : [];
+      }));
 
       // 빌드 아이덴티티는 산출물 이름 전체 + 워커 템플릿 자신이다. 파일 이름에
       // 내용 해시가 들어 있으므로 앱 코드가 바뀌면 여기가 바뀌고, 워커 자체를
@@ -86,7 +97,8 @@ function momoServiceWorker(): Plugin {
         fileName: "sw.js",
         source: template
           .replace("__MOMO_BUILD_ID__", buildId)
-          .replace("__MOMO_SHELL_ASSETS__", JSON.stringify(shell)),
+          .replace("__MOMO_SHELL_ASSETS__", JSON.stringify([...shell]))
+          .replace("__MOMO_LOCALE_ASSETS__", JSON.stringify(locales)),
       });
     },
   };
@@ -130,8 +142,94 @@ function momoBuildStamp(): Plugin {
   };
 }
 
+/**
+ * 셸과 첫 채널이 쓰는 모듈을 한 묶음으로 모은다 (#8029).
+ *
+ * 가른 화면이 스물이 넘으면 Rollup은 「누가 함께 쓰나」의 조합마다 작은 묶음을 하나씩 만든다. 재 보니 채널 하나를 여는 데
+ * 128개였다: 요청이 줄을 서고, 잘게 나뉜 만큼 압축도 나빠진다. 로그인한 사람은 셸과 채널을 언제나 함께 쓰므로 한 덩어리로
+ * 둔다. 첫 묶음(로그인)에 이미 있는 것과, 셸 없이 혼자 서는 화면도 쓰는 것은 여기 넣지 않는다: 뒤의 것을 넣으면 브라우저에서 한 번
+ * 여는 동의 페이지가 셸 전체를 받는다.
+ */
+function shellChunk(): (id: string, api: Rollup.ManualChunkMeta) => string | undefined {
+  const SHELL = ["/src/app/AppShell.tsx", "/src/features/channels/ChannelRoute.tsx"];
+  const ALONE = [
+    "/src/main.tsx",
+    "/src/i18n/boot.ts",
+    "/src/app/FirstRunScreens.tsx",
+    "/src/features/onboarding/OwnerOnboarding.tsx",
+    "/src/features/auth/ClaimPage.tsx",
+    "/src/features/hostedAgents/OAuthConsentRoute.tsx",
+    "/src/features/cliLogin/CliConsentRoute.tsx",
+    "/src/features/github/GithubHandoffPage.tsx",
+  ];
+  let members: Set<string> | undefined;
+  return (id, { getModuleIds, getModuleInfo }) => {
+    if (!members) {
+      const reach = (roots: string[]) => {
+        const seen = new Set<string>();
+        const queue = [...getModuleIds()].filter((module) => roots.some((root) => module.endsWith(`clients/web${root}`)));
+        for (let module = queue.pop(); module !== undefined; module = queue.pop()) {
+          if (seen.has(module)) continue;
+          seen.add(module);
+          queue.push(...(getModuleInfo(module)?.importedIds ?? []));
+        }
+        return seen;
+      };
+      const alone = reach(ALONE);
+      members = new Set([...reach(SHELL)].filter((module) => !alone.has(module)));
+    }
+    return members.has(id) ? "shell" : undefined;
+  };
+}
+
+/**
+ * 묶음끼리 서로를 정적으로 부르면 빌드를 멈춘다 (#8207).
+ *
+ * 도는 묶음은 한쪽이 아직 비어 있는 채로 다른 쪽을 돌린다: `Cannot read properties of undefined (reading 'createContext')` 한 줄과
+ * 하얀 화면이고, 개발 서버 · 단위 시험 · 타입 검사는 묶음이 없어서 모두 초록이다. Rollup은 경고만 하고 지나간다.
+ */
+function refuseCircularChunks(): Plugin {
+  return {
+    name: "momo-refuse-circular-chunks",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const chunks = new Map(Object.values(bundle).flatMap((file) => (file.type === "chunk" ? [[file.fileName, file] as const] : [])));
+      const reaches = (from: string, target: string) => {
+        const seen = new Set<string>();
+        const queue = [...(chunks.get(from)?.imports ?? [])];
+        for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
+          if (name === target) return true;
+          if (seen.has(name)) continue;
+          seen.add(name);
+          queue.push(...(chunks.get(name)?.imports ?? []));
+        }
+        return false;
+      };
+      const circular = new Set([...chunks.keys()].filter((name) => reaches(name, name)));
+      if (circular.size === 0) return;
+      const home = new Map([...chunks].flatMap(([name, chunk]) => chunk.moduleIds.map((module) => [module, name] as const)));
+      const short = (module: string) => path.relative(path.resolve(__dirname, "../.."), module);
+      const lines = [...circular].flatMap((name) =>
+        (chunks.get(name)?.imports ?? [])
+          .filter((other) => circular.has(other) && reaches(other, name))
+          .map((other) => {
+            const edge = (chunks.get(name)?.moduleIds ?? [])
+              .flatMap((module) => (this.getModuleInfo(module)?.importedIds ?? []).map((dep) => [module, dep] as const))
+              .find(([, dep]) => home.get(dep) === other);
+            return `  ${name} → ${other}${edge ? `  (${short(edge[0])} → ${short(edge[1])})` : ""}`;
+          })
+      );
+      this.error(
+        "묶음이 서로를 정적으로 불러요. 배포하면 하얀 화면이 될 수 있어요(#8207).\n" +
+          `${lines.join("\n")}\n` +
+          "먼저 받는 쪽이 나중에 받는 화면의 것을 가져왔는지 봐요: 여러 화면이 쓰는 부품은 src/design/ui에 둬요. 셸 묶음은 vite.config.ts의 shellChunk가 정하고, 작은 조각 합치기(experimentalMinChunkSize)는 꺼 둬요."
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwind(), momoServiceWorker(), momoBuildStamp()],
+  plugins: [react(), tailwind(), momoServiceWorker(), momoBuildStamp(), refuseCircularChunks()],
   resolve: {
     // `@momo/core` is the shared, platform-free domain layer (ADR-0137 D3). It
     // is an npm workspace at packages/momo-core, but the web client resolves it
@@ -157,6 +255,22 @@ export default defineConfig({
     dedupe: ["@formatjs/icu-messageformat-parser", "@formatjs/intl"],
   },
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      treeshake: {
+        // 코어 i18n 모듈은 부르기 전에는 아무 일도 하지 않는다 (#8029). 이 사실을 알려 주지 않으면 색인(`@momo/core/i18n`)이
+        // 다시 내보내는 `service.ts` 하나 때문에 영어 사전 전체가 첫 묶음에 남는다(쓰지 않아도 정적 가져오기라서).
+        moduleSideEffects: (id) => !/\/momo-core\/src\/i18n\//.test(id),
+      },
+      output: {
+        manualChunks: shellChunk(),
+        onlyExplicitManualChunks: true,
+        // 작은 조각을 합치지 않는다(`experimentalMinChunkSize` 없음, #8207). Rollup은 합칠 때 이름 붙은 묶음(셸)으로 가는 의존을 세지
+        // 않아서, 셸이 기대는 조각과 셸에 기대는 조각을 한데 합쳐 둘이 돌게 만든다. 그 조각이 첫 묶음에 붙은 날 배포 빌드가
+        // 하얀 화면이 됐다. 합치지 않아도 채널까지 받는 묶음은 열 개 안팎이고 크기는 오히려 줄었다.
+      },
+    },
+  },
   server: {
     port: 5173,
     strictPort: true,

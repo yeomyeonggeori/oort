@@ -120,9 +120,12 @@ export function WorkItemStatusSheet({
             testID="work-item-status-cancel"
           />
         </GroupCard>
-        <Sentence style={styles.note} testID="work-item-status-rule">
-          {formatMessage('workItems.status.closeRule')}
-        </Sentence>
+        {/* 안내가 「홈 채널 안의 관리자」를 말한다 — 채널 없는 업무(#8084)에는 틀린 말이라 세우지 않는다. */}
+        {item.homeChannelId !== null ? (
+          <Sentence style={styles.note} testID="work-item-status-rule">
+            {formatMessage('workItems.status.closeRule')}
+          </Sentence>
+        ) : null}
         {failure !== null ? (
           <Sentence style={styles.failure} testID="work-item-change-failed">
             {failure}

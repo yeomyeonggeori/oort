@@ -17,6 +17,7 @@ import { reachableSettingsSections, resolveSettingsSection } from "@/features/se
 import type { CommandCardProps, CommandSuggestSlotProps } from "@/features/timeline/commandSuggestSlot";
 import { AiConnectSuggestion } from "./AiConnectCard";
 import { AppearanceSuggestCard } from "./AppearanceSuggestCard";
+import { SuggestingAgentFace } from "./SuggestingAgentFace";
 import { WorkRequestOpenSuggestion } from "./WorkRequestOpenCard";
 
 // =============================================================================
@@ -44,7 +45,7 @@ import { WorkRequestOpenSuggestion } from "./WorkRequestOpenCard";
 // =============================================================================
 
 export function CommandSuggestion(props: CommandSuggestSlotProps) {
-  if (props.card.kind === "appearance_suggest") return <AppearanceSuggestCard envelope={props.card} viewerMemberId={props.viewerMemberId} />;
+  if (props.card.kind === "appearance_suggest") return <AppearanceSuggestCard envelope={props.card} viewerMemberId={props.viewerMemberId} directory={props.directory} authorMemberId={props.authorMemberId} />;
   if (props.card.commandId === "settings.open") return <SettingsOpenSuggestion {...props} card={props.card} />;
   // #4972: 「작업 요청 열기」 — 입력창을 미리 채우는 카드(`WorkRequestOpenCard.tsx`).
   if (props.card.commandId === "work.request.open") return <WorkRequestOpenSuggestion {...props} card={props.card} />;
@@ -67,7 +68,7 @@ function useSectionReachable(section: string | null): boolean {
   return reachableSettingsSections(provided).some((item) => item.id === resolved.id);
 }
 
-export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandCardProps) {
+export function SettingsOpenSuggestion({ card, viewerMemberId, directory, authorMemberId }: CommandCardProps) {
   const navigate = useNavigate();
   const headingId = useId();
   const formatMessage = useFormatMessage();
@@ -100,18 +101,13 @@ export function SettingsOpenSuggestion({ card, viewerMemberId }: CommandCardProp
   return (
     <section
       aria-labelledby={headingId}
-      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl card-edge bg-surface shadow-sm"
       data-testid="settings-suggest"
       data-viewer="target"
       data-section={section}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2">
-        <span
-          aria-hidden="true"
-          className="grid size-6 shrink-0 place-items-center rounded-sm bg-agent-soft text-timestamp font-bold text-agent"
-        >
-          {initial}
-        </span>
+        <SuggestingAgentFace memberId={authorMemberId} directory={directory} initial={initial} />
         <h3 id={headingId} className="min-w-0 break-keep text-meta font-semibold text-agent">
           {commandSuggestHead(formatMessage, card)}
         </h3>

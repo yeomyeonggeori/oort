@@ -8,7 +8,7 @@ import { act, createElement, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { compile } from "tailwindcss";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLocaleService, resolveLocaleContext, supportedLocales } from "@momo/core/i18n";
+import { createLocaleService, loadMessageCatalog, resolveLocaleContext, supportedLocales } from "@momo/core/i18n";
 import { formatCalendarTimeSlot, parseCalendarDayKey } from "@momo/core/lib/calendar";
 import { SCHEDULED_MAX_LEAD_MS, SCHEDULED_MIN_LEAD_MS } from "@momo/core/features/scheduled/types";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
@@ -90,7 +90,7 @@ async function makeLocale(locale: "en-US" | "fr-FR"): Promise<AppLocale> {
       writePreference: () => undefined,
       readDevice: () => ({ languages: [locale], timeZone: "Asia/Seoul" }),
     },
-    { loadCatalog: async () => ({}), applyLang: () => undefined }
+    { loadCatalog: loadMessageCatalog, applyLang: () => undefined }
   );
 }
 

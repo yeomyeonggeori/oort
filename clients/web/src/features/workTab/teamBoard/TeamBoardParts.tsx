@@ -37,9 +37,9 @@ const STATE_ICON: Readonly<Record<SharedSessionState, LucideIcon>> = {
   stopped: SquareDot,
 };
 
-// 칩 그릇은 vessel 넷뿐이다(chipVessel.test.ts): muted·ok·warn·danger. 대비는 tokens.contrast.test.ts가 잰 쌍.
+// 응답 필요는 신호의 옅은 면이고(#8107), 나머지 칩 그릇은 넷이다(chipVessel.test.ts): muted·ok·warn·danger. 대비는 tokens.contrast.test.ts가 잰 쌍.
 const STATE_TONE: Readonly<Record<SharedSessionState, string>> = {
-  waiting: "bg-warn-soft text-warn",
+  waiting: "bg-signal-soft text-signal-text",
   running: "bg-muted-soft text-ink",
   review: "bg-muted-soft text-ink",
   idle: "bg-muted-soft text-ink-muted",

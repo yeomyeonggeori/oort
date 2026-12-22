@@ -108,6 +108,9 @@ beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   // 첫 마운트가 `./App` 모듈 그래프 전체를 읽는다(콜드 임포트, App.aiHub.test 와 같은 까닭).
   await import("./App");
+  // 화면은 따로 받는 묶음이다(#8029). 같은 까닭으로 여기서 먼저 받는다.
+  const { AppShell, GithubHandoffPage, AiHubRoute } = await import("./screens");
+  await Promise.all([AppShell.preload(), GithubHandoffPage.preload(), AiHubRoute.preload()]);
 }, 60_000);
 
 beforeEach(() => {

@@ -321,7 +321,7 @@ describe("「다시 켜기」와 「풀기」 — 쓰기 모양", () => {
     setPresenceStatus.mockRejectedValue(new Error("500"));
     await mount(rosterMember({ presenceStatus: "dnd", dndUntilMs: at(17, 9) }));
     await press(button());
-    expect(failure()?.textContent).toContain("상태를 바꾸지 못했습니다. 다시 시도하세요.");
+    expect(failure()?.textContent).toContain("상태를 바꾸지 못했어요. 다시 시도하세요.");
     expect(button().textContent).toBe("풀기");
   });
 
@@ -349,7 +349,7 @@ describe("「다시 켜기」와 「풀기」 — 쓰기 모양", () => {
     await press(button());
     expect(banner()).toBeNull();
     await flush(300);
-    expect(failure()?.textContent).toBe("상태를 바꾸지 못했습니다. 다시 시도하세요.");
+    expect(failure()?.textContent).toBe("상태를 바꾸지 못했어요. 다시 시도하세요.");
     expect(button().textContent).toBe("풀기");
   });
 

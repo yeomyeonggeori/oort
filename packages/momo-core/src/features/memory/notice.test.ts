@@ -79,7 +79,7 @@ describe("팀 고지 문구 (#3212)", () => {
       notice({ summary: { configured: true, provider: { name: "사용자 지정" } } })
     );
     expect(guest.provider).toBe("사용자 지정");
-    expect(guest.model).toBe("제공자의 기본 모델");
+    expect(guest.model).toBe("AI 서비스의 기본 모델");
   });
 
   it("임베딩은 서버 안에서만 만든다고 말한다", () => {

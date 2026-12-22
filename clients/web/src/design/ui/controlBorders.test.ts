@@ -75,6 +75,7 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   // 관리 화면 권한 표시(#6625, 시안 10 H9). 자물쇠 12 + 흐린 글 12의 정적 표식이고 경계가 없다.
   "permission-indicator.tsx": "container",
   // 관리 화면 상태 칩(#6625, 시안 10 H9). 테두리 없는 옅은 면 채움 칩이고 눌리는 컨트롤이 아니다.
+  "state-word.tsx": "container",
   "status-chip.tsx": "container",
   // 담는 것. 다이얼로그를 앞으로 세우는 것은 경계가 아니라 스크림과 고도다.
   "dialog.tsx": "container",

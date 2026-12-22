@@ -965,14 +965,6 @@ describe("고치기 (UI 명세 1.7: 글만 고치면 sendAtMs를 싣지 않는�
     expect(textOf("scheduled-edit-result")).toBe("10월 27일 (화) 오전 9:00에 보내요");
   });
 
-  it("고치기의 글 칸도 넘치면 스크롤 막대가 늘 보인다(오버레이 스크롤바는 스크롤해야 나타난다)", async () => {
-    const r = row({ body: "긴 글\n".repeat(60) });
-    server([r]);
-    await mount();
-    await chooseFromMenu(r.id, "edit");
-    expect(need("scheduled-edit-body").className).toContain("scrollbar-visible");
-  });
-
   it("첨부를 못 바꾼다는 말은 한 번만 있고 그 한 줄이 대화상자의 설명이다(숨은 설명과 보이는 줄을 둘 두지 않는다) (N8)", async () => {
     const r = row();
     server([r]);

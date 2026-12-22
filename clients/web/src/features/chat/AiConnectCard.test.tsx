@@ -539,21 +539,21 @@ describe("같은 폼 · 같은 결과 문장: 설정 × 카드 (#2880)", () => {
       "거절(401)",
       probe(false, "provider_auth_failed"),
       "bad",
-      "provider가 키를 거절했어요. 키가 맞는지, 만료되지 않았는지 확인하고 새 키를 넣어 주세요.",
+      "AI 서비스가 키를 거절했어요. 키가 맞는지, 만료되지 않았는지 확인하고 새 키를 넣어 주세요.",
       "확인 실패",
     ],
     [
       "egress 거부(#2960)",
       probe(false, "provider_egress_denied"),
       "bad",
-      "사설·루프백·메타데이터 주소라 서버가 부르지 않았어요. 같은 망의 provider를 쓰려면 서버 운영자가 AGENT_PROVIDER_ALLOW_LOCAL_LOOPBACK=1을 켜고 그 호스트를 AGENT_PROVIDER_LOCAL_HOSTS에 넣어야 해요.",
+      "사내망이나 같은 컴퓨터의 주소라 서버가 부르지 않았어요. 이 주소를 쓰려면 서버 운영자가 서버 설정에서 허용해야 해요.",
       "확인 실패",
     ],
     [
       "API가 아닌 응답(#2960)",
       probe(false, "provider_invalid_response"),
       "bad",
-      "주소가 provider API가 아닌 것 같아요. API 주소(예: …/v1)가 맞는지 확인해 주세요.",
+      "AI 서비스의 API 주소가 아닌 것 같아요. API 주소(예: …/v1)가 맞는지 확인해 주세요.",
       "확인 실패",
     ],
     ["한도(429)", probe(false, "provider_rate_limited"), "bad", "요청 한도에 걸렸어요. 잠시 뒤에 다시 확인해 주세요.", "확인 실패"],
@@ -644,7 +644,8 @@ describe("흐름 ① 구독 로그인 (#2816 모달)", () => {
     const host = mountCard();
     const login = await until(host, "ai-connect-card-claude-login");
     act(() => login.click());
-    expect(q(host, "login-dialog")?.getAttribute("data-harness")).toBe("claude");
+    // 로그인 창은 처음 열 때 받는 묶음이다(#8029).
+    expect((await until(host, "login-dialog")).getAttribute("data-harness")).toBe("claude");
     vi.mocked(detectLocalHarnesses).mockResolvedValue(READY);
     act(() => q(host, "login-ok")?.click());
     await waitFor(() => expect(pillOf(q(host, "ai-connect-card-claude")).text).toBe("준비됨"));
@@ -962,7 +963,7 @@ describe("흐름 ③ 연결 확인 · ④ 실패 제자리", () => {
     await waitFor(() => expect(pillOf(q(host, "ai-connect-card-team"))).toEqual({ tone: "bad", text: "확인 실패" }));
     const result = q(host, "ai-connect-card-team-result") as HTMLElement;
     expect(result.getAttribute("data-tone")).toBe("bad");
-    expect(result.textContent).toBe("provider가 키를 거절했어요. 키가 맞는지, 만료되지 않았는지 확인하고 새 키를 넣어 주세요.");
+    expect(result.textContent).toBe("AI 서비스가 키를 거절했어요. 키가 맞는지, 만료되지 않았는지 확인하고 새 키를 넣어 주세요.");
     expect(q(host, "ai-connect-card-team-key")?.textContent).toContain("키 바꾸기");
     expect(q(host, "ai-connect-card-team-check")).toBeNull();
     expect(q(host, "ai-connect-card")).not.toBeNull();

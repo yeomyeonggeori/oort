@@ -237,7 +237,7 @@ export const catalog: MessageCatalog = {
   "attachments.issue.blocked": [
     {
       "type": 0,
-      "value": "This deployment's security policy blocked the storage address"
+      "value": "This server's security settings blocked the file storage address"
     }
   ],
   "attachments.issue.cameraPermissionDenied": [

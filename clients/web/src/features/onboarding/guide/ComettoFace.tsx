@@ -1,15 +1,39 @@
-import { useState, type AnimationEvent } from "react";
+import { useRef, useState } from "react";
 import type { ComettoExpression } from "@momo/core/features/onboarding/guide";
+import {
+  COMETTO_BASE,
+  COMETTO_DUST,
+  COMETTO_DUST_STILL,
+  COMETTO_EYES,
+  COMETTO_GLOW,
+  comettoCut,
+} from "@/design/brand/comettoArt";
+import { useComettoMotion } from "@/design/brand/useComettoMotion";
+import { useComettoScheme } from "@/design/brand/comettoScheme";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
-import { COMETTO_EXPRESSION_ASSETS } from "./comettoExpressions";
 
 export type ComettoGuideSize = "head" | "hero";
 
 /**
- * 머리·히어로 말고 채널 띠(#2817·#2818)의 52px 자리, 그리고 폰 카드 접힌 줄의
- * 32px(코메토 최소 크기). 말풍선과 짝이 아니라 face만 쓴다.
+ * 머리 · 히어로 말고도 코메토가 칸 없이 혼자 서는 자리들. 그림(온몸 · 가슴 위)은 이름이 아니라 이 크기가 정한다.
+ * 실제 치수는 `cometto.css` · `tokens.css`에 있고, 둘이 갈라지면 `cometto.test.tsx`가 붉다.
  */
-export type ComettoFaceSize = ComettoGuideSize | "band" | "band-small";
+export const COMETTO_FACE_PX = {
+  /** 첫 화면 · 완료. 좁은 창에서는 200이다. */
+  hero: 280,
+  /** 코메토와의 빈 대화. */
+  empty: 130,
+  /** 들어온 뒤 온보딩의 환영 장. */
+  step: 96,
+  /** 말풍선 곁의 머리. */
+  head: 72,
+  /** 첫 대화 띠. */
+  band: 52,
+  /** 폰 연결 카드의 접힌 줄. */
+  "band-small": 32,
+} as const;
+
+export type ComettoFaceSize = keyof typeof COMETTO_FACE_PX;
 
 type FaceState = {
   shown: ComettoExpression;
@@ -17,21 +41,18 @@ type FaceState = {
   leaving: ComettoExpression | null;
   /** 이 마운트에서 표정이 한 번이라도 바뀌었나(첫 그림은 페이드하지 않는다). */
   changed: boolean;
-  /** 기쁨으로 들어선 직후 한 번 흔든다. */
-  wag: boolean;
 };
 
 /**
- * 코메토 얼굴 (ADR-0193 D11). 상자는 크기가 고정이고 두 겹이 같은 자리에 겹친다.
+ * 살아 있는 코메토 (ADR-0193 D11, 새 그림과 움직임 #8179). 상태가 있는 자리에 선다.
  *
- * - 표정이 바뀌면 앞 표정은 사라지고 새 표정이 나타난다(제자리 120ms 크로스페이드).
- * - 기쁨으로 **바뀔 때** 꼬리를 한 번 흔든다(360ms). 처음부터 기쁨으로 마운트된
- *   화면은 흔들지 않는다: 흔들기는 「감지 성공」의 반응이지 화면의 인사가 아니다.
- * - reduced-motion이면 앞 표정 겹을 아예 만들지 않고 흔들기도 켜지 않는다. 겹을
- *   남겨 두고 animationend를 기다리면, 애니메이션이 없는 환경에서 그 이벤트가
- *   오지 않아 두 얼굴이 겹친 채 남는다.
+ * - 몸은 한 장이고 표정은 그 위의 눈 층이다. 표정이 바뀌면 눈만 제자리에서 120ms로 바뀐다.
+ * - 발은 움직이지 않는다. 온몸은 숨 · 꼬리 빛 · 알갱이가 돌고 30초 뒤에는 눈만 움직인다. 그보다 작은 자리는
+ *   처음부터 눈만 움직인다. 화면 밖과 다른 탭에서는 멈춘다(`useComettoMotion`).
+ * - 움직임 줄이기에서는 도는 층을 아예 그리지 않고 멈춘 알갱이 한 장을 얹는다. 앞 표정 겹도 만들지 않는다: 겹을
+ *   남겨 두고 animationend를 기다리면, 애니메이션이 없는 환경에서 두 눈이 겹친 채 남는다.
  *
- * 그림은 장식이다(`alt=""`, 상자 `aria-hidden`). 상태는 말풍선 문장이 말한다.
+ * 그림은 장식이다(`alt=""`, 상자 `aria-hidden`). 상태는 곁의 문장이 말한다.
  */
 export function ComettoFace({
   expression,
@@ -41,62 +62,74 @@ export function ComettoFace({
   size?: ComettoFaceSize;
 }) {
   const reduced = usePrefersReducedMotion();
-  const [face, setFace] = useState<FaceState>({
-    shown: expression,
-    leaving: null,
-    changed: false,
-    wag: false,
-  });
+  const scheme = useComettoScheme();
+  const box = useRef<HTMLSpanElement>(null);
+  const gaze = useRef<HTMLSpanElement>(null);
+  const [face, setFace] = useState<FaceState>({ shown: expression, leaving: null, changed: false });
 
   if (face.shown !== expression) {
-    setFace({
-      shown: expression,
-      leaving: reduced ? null : face.shown,
-      changed: !reduced,
-      wag: !reduced && expression === "happy",
-    });
+    setFace({ shown: expression, leaving: reduced ? null : face.shown, changed: !reduced });
   }
 
-  const onBoxAnimationEnd = (event: AnimationEvent<HTMLSpanElement>) => {
-    if (event.target !== event.currentTarget) return;
-    setFace((prev) => (prev.wag ? { ...prev, wag: false } : prev));
-  };
+  const cut = comettoCut(COMETTO_FACE_PX[size], false);
+  // 칸 없이 서는 자리에 25보다 작은 것은 없다. 생기면 얼굴이 아니라 알갱이 없는 가슴 위다.
+  const figure = cut === "face" ? "bust-plain" : cut;
+  const full = figure === "full";
+  const { stillReady } = useComettoMotion({ box, gaze, full, reduced, expression: face.shown });
 
   return (
     <span
+      ref={box}
       className="cometto-face"
       data-size={size}
+      data-cut={figure}
       data-expression={face.shown}
-      data-wag={face.wag ? "true" : undefined}
       data-testid="cometto-face"
       aria-hidden="true"
-      onAnimationEnd={onBoxAnimationEnd}
+      // 눈이 바뀌는 끝 신호는 이 상자의 것이다. 접히는 띠 같은 바깥이 제 것으로 읽지 않게 막는다.
+      onAnimationEnd={(event) => event.stopPropagation()}
     >
-      {face.leaving !== null && (
-        <img
-          key={`leaving-${face.leaving}`}
-          className="cometto-face-layer"
-          data-phase="leaving"
-          data-testid="cometto-face-leaving"
-          src={COMETTO_EXPRESSION_ASSETS[face.leaving]}
-          alt=""
-          draggable={false}
-          onAnimationEnd={(event) => {
-            event.stopPropagation();
-            setFace((prev) => ({ ...prev, leaving: null }));
-          }}
-        />
-      )}
-      <img
-        key={face.shown}
-        className="cometto-face-layer"
-        data-phase={face.changed ? "entering" : "rest"}
-        data-testid="cometto-face-current"
-        src={COMETTO_EXPRESSION_ASSETS[face.shown]}
-        alt=""
-        draggable={false}
-        onAnimationEnd={(event) => event.stopPropagation()}
-      />
+      <span className="cometto-body">
+        <img className="cometto-base" src={COMETTO_BASE[scheme][figure]} alt="" draggable={false} data-testid="cometto-face-body" />
+        {full && !reduced && (
+          <span className="cometto-live" data-testid="cometto-face-live">
+            {COMETTO_GLOW.map((src, index) => (
+              <img key={src} className="cometto-glow" data-layer={index + 1} src={src} alt="" draggable={false} />
+            ))}
+            {COMETTO_DUST.map((src, index) => (
+              <img key={src} className="cometto-dust" data-layer={index + 1} src={src} alt="" draggable={false} />
+            ))}
+          </span>
+        )}
+        {full && (reduced || stillReady) && (
+          <img className="cometto-dust-still" src={COMETTO_DUST_STILL} alt="" draggable={false} data-testid="cometto-face-still" />
+        )}
+        <span ref={gaze} className="cometto-gaze">
+          {face.leaving !== null && (
+            <img
+              key={`leaving-${face.leaving}`}
+              className="cometto-face-layer"
+              data-eyes={face.leaving}
+              data-phase="leaving"
+              data-testid="cometto-face-leaving"
+              src={COMETTO_EYES[face.leaving]}
+              alt=""
+              draggable={false}
+              onAnimationEnd={() => setFace((prev) => ({ ...prev, leaving: null }))}
+            />
+          )}
+          <img
+            key={face.shown}
+            className="cometto-face-layer"
+            data-eyes={face.shown}
+            data-phase={face.changed ? "entering" : "rest"}
+            data-testid="cometto-face-current"
+            src={COMETTO_EYES[face.shown]}
+            alt=""
+            draggable={false}
+          />
+        </span>
+      </span>
     </span>
   );
 }

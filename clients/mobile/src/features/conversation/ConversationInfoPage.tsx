@@ -94,6 +94,8 @@ export interface ConversationInfoPageProps {
   onClose: () => void;
   /** DM 상대. 얼굴·핸들·상태 칩이 이 사람의 것이다. 모르면(명부가 아직 안 왔다) 얼굴이 비어 있다. */
   peer?: RosterMember | null;
+  /** 상대가 내 개인 에이전트다(#8124). 관리하는 사람 대신 「나만 부를 수 있어요」를 말한다. */
+  peerOnlyMine?: boolean;
   /** DM 상대의 상태 점(머리의 점과 같은 코어 판정 — 화면이 한 번 하고 둘이 나눠 쓴다). */
   status?: PeerStatus | null;
   /** 한 줄 상태의 만료를 가르는 시각. */
@@ -162,6 +164,7 @@ function InfoBody({
   onCancelDmLeave,
   onClose,
   peer = null,
+  peerOnlyMine = false,
   status = null,
   nowMs,
   roleLabels,
@@ -370,7 +373,9 @@ function InfoBody({
               {isAgent ? (
                 <GroupCard testID="conversation-info-agent">
                   <ListRow
-                    title={owner ? formatMessage('chat.info.owner', {
+                    title={peerOnlyMine
+                      ? formatMessage('timeline.emptyChannel.dmDetailOnlyMe')
+                      : owner ? formatMessage('chat.info.owner', {
                             name:owner.displayName}) : formatMessage('chat.info.ownerUnknown')}
                     testID="conversation-info-owner"
                   />

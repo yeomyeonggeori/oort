@@ -1,4 +1,8 @@
 {
+  "inbox.toolAction.sessionResume": "Reanudar sesión de trabajo",
+  "inbox.toolAction.loginHandoff": "Pedir a una persona que inicie sesión",
+  "inbox.toolAction.agentPause": "Pausar agente",
+  "inbox.toolAction.messagePost": "Enviar mensaje",
   "inbox.source.requested": "{source} · Solicitud de {name}",
   "inbox.source.requestedSelf": "{source} · Tu solicitud",
   "inbox.source.requestedGone": "{source} · Solicitud de un exmiembro",
@@ -48,5 +52,11 @@
   "inbox.renotify.sourceMention": "Mención · {channel}",
   "inbox.renotify.metaLine": "{name} te avisó una vez más · {time}",
   "inbox.renotify.previewFallback": "Ir al mensaje donde te mencionaron",
-  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}",
+  "inbox.approval.receiptApproved": "Aprobación registrada.",
+  "inbox.approval.receiptRejected": "Rechazo registrado.",
+  "inbox.approval.receiptExpired": "La solicitud venció antes de una decisión y se registró como vencida.",
+  "inbox.approval.receiptCancelled": "Esta solicitud ya estaba cancelada.",
+  "inbox.approval.alreadyApproved": "Esta solicitud ya estaba registrada como aprobada.",
+  "inbox.approval.alreadyRejected": "Esta solicitud ya estaba registrada como rechazada."
 }

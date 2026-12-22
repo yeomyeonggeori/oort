@@ -225,9 +225,9 @@ export function cascadeServedSubject(
  * The worker's machine reason in plain Korean.
  *
  * `provider_status_<code>` is generated (`ProviderCascadeClassifier.decide`), so
- * it is matched by shape rather than enumerated. Anything unmapped is named as
- * the server's own report instead of being printed bare, which is the same rule
- * `providerTestMessage` already follows in settings.
+ * it is matched by shape rather than enumerated. Anything unmapped says
+ * 「알 수 없는 이유」 and never prints the machine word, the same rule
+ * `providerTestMessage` follows in settings.
  */
 export function cascadeReasonLabel(
   formatMessage: LocaleService["formatMessage"],
@@ -237,7 +237,7 @@ export function cascadeReasonLabel(
   if (reason === "provider_rate_limited") return formatMessage("timeline.cascade.reasonRateLimited");
   const status = /^provider_status_(\d{3})$/.exec(reason);
   if (status) return formatMessage("timeline.cascade.reasonStatus", { status: status[1] as string });
-  return formatMessage("timeline.cascade.reasonUnknown", { reason });
+  return formatMessage("timeline.cascade.reasonUnknown");
 }
 
 /**

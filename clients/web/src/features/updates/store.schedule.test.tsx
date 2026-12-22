@@ -129,7 +129,7 @@ describe("업데이트 확인 일정 — 저장소 (#5661, #6014)", () => {
     expect(view.querySelector('[data-testid="probe"]')?.textContent).toBe("available");
   });
 
-  it("서버에 다시 연결되면 확인을 부르고, 마지막 확인 뒤 30분 안의 재연결은 부르지 않는다 (#6014)", async () => {
+  it("서버에 다시 연결되면 확인을 부르고, 마지막 확인 뒤 10분 안의 재연결은 부르지 않는다 (#6014)", async () => {
     tauri.check.mockResolvedValue(null);
     const withStatus = (connStatus: RealtimeStatus) =>
       createElement(
@@ -147,8 +147,8 @@ describe("업데이트 확인 일정 — 저장소 (#5661, #6014)", () => {
     await flush();
     expect(tauri.check).toHaveBeenCalledTimes(1);
 
-    // 20분 뒤(30분 바닥 안) 끊겼다가 다시 붙어도 묻지 않는다.
-    await advance(20 * MINUTE);
+    // 5분 뒤(10분 바닥 안) 끊겼다가 다시 붙어도 묻지 않는다.
+    await advance(5 * MINUTE);
     act(() => root?.render(withStatus("disconnected")));
     await flush();
     tauri.check.mockResolvedValue(UPDATE);
@@ -157,8 +157,8 @@ describe("업데이트 확인 일정 — 저장소 (#5661, #6014)", () => {
     expect(tauri.check).toHaveBeenCalledTimes(1);
     expect(view.querySelector('[data-testid="probe"]')?.textContent).toBe("current");
 
-    // 마지막 확인 뒤 30분이 지난 시점(총 35분)에 끊겼다가 다시 붙으면 곧바로 묻는다.
-    await advance(15 * MINUTE);
+    // 마지막 확인 뒤 10분이 지난 시점(총 12분)에 끊겼다가 다시 붙으면 곧바로 묻는다.
+    await advance(7 * MINUTE);
     act(() => root?.render(withStatus("disconnected")));
     await flush();
     act(() => root?.render(withStatus("connected")));
@@ -167,7 +167,7 @@ describe("업데이트 확인 일정 — 저장소 (#5661, #6014)", () => {
     expect(view.querySelector('[data-testid="probe"]')?.textContent).toBe("available");
   });
 
-  it("창이 다시 보이면(30분이 지났을 때) 곧바로 묻는다", async () => {
+  it("창이 다시 보이면(10분이 지났을 때) 곧바로 묻는다", async () => {
     tauri.check.mockResolvedValue(null);
     stop = startUpdateWatch();
     await flush();
@@ -200,7 +200,7 @@ describe("업데이트 확인 일정 — 저장소 (#5661, #6014)", () => {
     expect(status?.getAttribute("data-update-state")).toBe("off");
     expect(status?.textContent).not.toContain("최신");
     expect(view.textContent).not.toContain("가장 최신");
-    expect(view.textContent).not.toContain("앱이 스스로 새 버전으로 바꿔요");
+    expect(view.textContent).not.toContain("새 버전이 나오면 알려 드려요");
     // 묻지 않는 판에 「업데이트 확인」 단추는 거짓 약속이다.
     expect(view.querySelector('[data-testid="update-check"]')).toBeNull();
     expect(view.querySelector('[data-testid="update-last-checked"]')).toBeNull();

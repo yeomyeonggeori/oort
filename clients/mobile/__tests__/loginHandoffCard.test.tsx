@@ -45,13 +45,13 @@ const LOGIN_HANDOFF_ELSEWHERE_COPY = koPlain(LOGIN_HANDOFF_ELSEWHERE_KEY);
 const LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL = koPlain(LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL_KEY);
 // 대기 문장 뒤에 이어지는 「창이 닫혔다」 꼬리. 사전은 대기 문장과 꼬리를 한 문장으로 든다.
 const LOGIN_HANDOFF_WAITING_WINDOW_CLOSED = {
-  returned: '직접 조작 창은 닫혔습니다. 필요하면 다시 열 수 있습니다.',
-  expired: '직접 조작 창은 연결이 끊겨 닫혔습니다. 필요하면 다시 열 수 있습니다.',
-  session_ended: '작업 세션이 끝나면서 직접 조작 창도 닫혔습니다.',
+  returned: '직접 조작 창은 닫혔어요. 필요하면 다시 열 수 있어요.',
+  expired: '직접 조작 창은 연결이 끊겨 닫혔어요. 필요하면 다시 열 수 있어요.',
+  session_ended: '작업 세션이 끝나면서 직접 조작 창도 닫혔어요.',
 };
 const LOGIN_HANDOFF_STOPPED_COPY = {
   cancelled: koPlain(LOGIN_HANDOFF_STOPPED_KEY.cancelled),
-  neverStarted: '개입은 시작되지 않았습니다.',
+  neverStarted: '개입은 시작되지 않았어요.',
 };
 const loginHandoffStatusLabel = (card: Parameters<typeof loginHandoffStatusKey>[0]) =>
   koPlain(loginHandoffStatusKey(card));

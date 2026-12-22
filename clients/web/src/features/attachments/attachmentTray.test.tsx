@@ -250,7 +250,7 @@ describe("올리는 중·실패", () => {
     renderTray(failed);
     expect(cards()[0]?.getAttribute("data-card-shape")).toBe("failed");
     expect(screen.getByTestId("attachment-chip-remove").hasAttribute("data-always-visible")).toBe(true);
-    expect(screen.getByTestId("attachment-chip-status").textContent).toContain("올라간 파일이 고른 파일과 다릅니다");
+    expect(screen.getByTestId("attachment-chip-status").textContent).toContain("올라간 파일이 고른 파일과 달라요");
   });
 
   it("실패한 카드에 되돌릴 값이 있으면 아이콘 다시 시도가 서고 이름이 낭독된다", () => {
@@ -391,7 +391,7 @@ describe("알림과 모두 지우기", () => {
   it("20개를 넘긴 수는 짧은 한 문장으로 말하고, 확인으로 끈다", () => {
     const handlers = renderTray(five(), { rejected: 13 });
     const notice = screen.getByTestId("attachment-rejected");
-    expect(notice.textContent).toContain("13개는 한 메시지의 상한(20개)을 넘어 넣지 못했습니다.");
+    expect(notice.textContent).toContain("한 메시지에는 20개까지예요. 13개는 넣지 못했어요.");
     fireEvent.click(within(notice).getByRole("button", { name: "확인" }));
     expect(handlers.onAcknowledgeNotices).toHaveBeenCalledOnce();
   });

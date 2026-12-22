@@ -1399,7 +1399,7 @@ describe("복사 실패는 누른 줄이 말한다 (#5777 M1)", () => {
     ).toContain("sr-only");
     expect(Array.from(menu()?.children ?? []).length).toBe(before + 1);
     expect(item("copy-id")?.hasAttribute("data-copy-failed")).toBe(true);
-    expect(item("copy-id")?.textContent?.trim()).toBe("복사하지 못했습니다");
+    expect(item("copy-id")?.textContent?.trim()).toBe("복사하지 못했어요");
     expect(item("copy-id")?.getAttribute("title")).toBe(koCopy(CHANNEL_COPY_FAILURE_KEY));
     // 같은 줄을 다시 누르면 다시 복사한다(다른 줄이 아니다).
     clickItem("copy-id");

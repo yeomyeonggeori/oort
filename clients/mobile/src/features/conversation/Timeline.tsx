@@ -46,6 +46,7 @@ import {useTapDismiss} from './tapDismiss';
 import {JumpPill, JumpPillDock} from './JumpPill';
 import {LANDED_HOLD_MS, landedApprovalOf} from './landedHighlight';
 import {ReduceMotionRefContext} from './LandedTintFade';
+import {ListScrollingRefContext} from './reactionChipMotion';
 import {
   createRowViewability,
   RowViewabilityContext,
@@ -978,6 +979,7 @@ function TimelineInner({
   channelArchived,
   viewingThreadId,
   peer,
+  peerOnlyMine = false,
   dmGroup,
   lastReadSeq,
   unreadCount,
@@ -1078,6 +1080,8 @@ function TimelineInner({
    */
   viewingThreadId?: string | null;
   peer?: RosterMember | null;
+  /** 상대가 내 개인 에이전트다(#8124). 빈 대화가 「나만 부를 수 있어요」를 말한다. */
+  peerOnlyMine?: boolean;
   /** 셋 이상 DM 의 참여자 사실(ADR-0217). 빈 그룹이 「둘만 봅니다」라 말하지 않게 한다 — 웹 `Timeline` 과 같은 코어 문구. 1:1 이면 비운다. */
   dmGroup?: DmGroupFacts | null;
   lastReadSeq?: number | null;
@@ -4018,7 +4022,7 @@ function TimelineInner({
   }
 
   if (status === 'ready' && empty) {
-    const copy = emptyOverride ?? emptyChannelCopy(formatMessage, channelKind, peer ?? null, dmGroup);
+    const copy = emptyOverride ?? emptyChannelCopy(formatMessage, channelKind, peer ?? null, dmGroup, peerOnlyMine);
     // 고지(머리 내용)가 있으면 바깥 스크롤이 당김을 받는다 — 안쪽 빈 상태의 스크롤은 내용 높이로 늘어나 당김을 못 받는다.
     const emptyState = (
       <EmptyState
@@ -4159,8 +4163,11 @@ function TimelineInner({
       {/* 보이는 줄을 아는 표면(필이 있는 대화)만 줄이 제공자를 만난다. 스레드 패널·하네스는 `null` 이라 카드의 아이콘이
           마운트 때 켜진다 — 짧은 목록이라 마운트됨이 곧 보임에 가깝다(`rowViewability.ts`). */}
       <RowViewabilityContext.Provider value={jumpPills ? rowViewability : null}>
-        {notice}
-        {list}
+        {/* 실시간으로 온 반응은 손가락이 끈 스크롤 중에 움직이지 않는다(#8030). ref 라 스크롤이 줄을 다시 그리지 않는다. */}
+        <ListScrollingRefContext.Provider value={dragOwnsScrollRef}>
+          {notice}
+          {list}
+        </ListScrollingRefContext.Provider>
       </RowViewabilityContext.Provider>
     </ReduceMotionRefContext.Provider>
   );

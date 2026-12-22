@@ -22,7 +22,7 @@ export function OnboardingWelcomeStep({ headingId }: { headingId: string }) {
   return (
     <section className="onboarding-flow-step" data-testid="onboarding-welcome" aria-labelledby={headingId}>
       <div className="onboarding-flow-art" data-testid="onboarding-flow-art">
-        <ComettoFace expression="idle" size="hero" />
+        <ComettoFace expression="idle" size="step" />
       </div>
       <h1 id={headingId} tabIndex={-1} className="onboarding-flow-title focus-visible:focus-ring">
         {formatMessage("onboarding.flow.welcomeTitle")}

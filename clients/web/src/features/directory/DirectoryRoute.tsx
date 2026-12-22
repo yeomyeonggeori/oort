@@ -17,6 +17,7 @@ import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { causeOfFailure } from "@momo/core/features/connection/failure";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
+import { AddMemberButton } from "./AddMemberDialog";
 import { MemberRow } from "./MemberRow";
 import { hasOtherMembers } from "@momo/core/features/directory/model";
 import { canSearchByEmail, groupMemberList } from "./memberListModel";
@@ -182,7 +183,10 @@ export function DirectoryRoute() {
             <SidebarDrawerToggle />
             <h1 className="text-body font-semibold">{t("memberList.page.title")}</h1>
           </div>
-          <TryOnHeadSlot className="ms-auto" />
+          <div className="ms-auto flex shrink-0 items-center gap-2">
+            <TryOnHeadSlot />
+            <AddMemberButton role={viewerRole} members={rosterQuery.directory.members} />
+          </div>
         </div>
       </header>
 

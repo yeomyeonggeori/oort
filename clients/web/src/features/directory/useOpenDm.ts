@@ -29,7 +29,7 @@ export interface OpenDmHandle {
   pendingMemberId: string | null;
   error: OpenDmFailure | null;
   /** Resolves true when the DM was opened and the route changed. */
-  openDm: (member: RosterMember) => Promise<boolean>;
+  openDm: (member: RosterMember, onOpened?: (channel: Channel) => void) => Promise<boolean>;
   /**
    * Drop the banner because the surface that was showing it is going away.
    * For a route that is the surface, unmounting does this for free; for the ⌘K
@@ -47,7 +47,7 @@ export function useOpenDm(): OpenDmHandle {
   const [error, setError] = useState<OpenDmFailure | null>(null);
 
   const openDm = useCallback(
-    async (member: RosterMember): Promise<boolean> => {
+    async (member: RosterMember, onOpened?: (channel: Channel) => void): Promise<boolean> => {
       setPendingMemberId(member.id);
       setError(null);
       try {
@@ -59,6 +59,7 @@ export function useOpenDm(): OpenDmHandle {
         // created while this tab was open changes read-state and ordering too.
         void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
         navigate(`/c/${opened.channel.id}`);
+        onOpened?.(opened.channel);
         return true;
       } catch (failure) {
         setError({

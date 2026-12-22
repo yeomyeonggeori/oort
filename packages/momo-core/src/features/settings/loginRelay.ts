@@ -284,27 +284,8 @@ export function appShellCommand(app: string): string {
 
 // ---- 문장 -------------------------------------------------------------------
 
+/** 진행 중 로그인 화면(`LoginRelaySession`)의 문장. 구독 줄의 문장은 사전(`aiHub.hermes.*`)에 있다. */
 export const MODEL_LOGIN_COPY = {
-  title: "모델 인증",
-  lead: "Hermes가 쓸 AI를 고르고 로그인해요. 로그인 정보는 Hermes에만 남고 oort에는 저장되지 않아요.",
-  teamNote: "이 Hermes는 팀 전체가 함께 써요. 사용량은 로그인한 구독에서 나가요.",
-  codexTitle: "Codex 로그인",
-  codexDetail: "주소를 열고 화면의 기기 코드를 입력해요.",
-  claudeTitle: "Claude 로그인",
-  claudeDetail: "주소를 열고 돌아온 코드를 붙여넣어요.",
-  keyTitle: "API 키",
-  keyDetail: "API 키는 설정의 AI 화면에서 팀 키로 넣어요. 키는 이 서버에 저장되고 여기에는 나타나지 않아요.",
-  relogin: "다시 로그인",
-  connectedPill: "로그인됨",
-  /** 모든 제공자가 로그인돼 블록이 접힌 한 줄(#4145). */
-  allLoggedIn: "모두 로그인됨",
-  someLoggedIn: "일부 로그인됨",
-  notConnectedPill: "로그인 안 됨",
-  start: "로그인 시작",
-  starting: "시작하는 중이에요",
-  /** Claude 시작 전 한 줄(ADR-0203 증보 Q2). */
-  claudeTerms: "이 로그인은 운영자 본인 구독이며 약관 책임은 운영자에게 있어요.",
-  claudeTermsAction: "확인하고 시작",
   openUrl: "주소 열기",
   copyUrl: "주소 복사",
   copied: "복사했어요",
@@ -322,16 +303,7 @@ export const MODEL_LOGIN_COPY = {
   submitted: "확인하고 있어요.",
   cancel: "취소",
   done: "로그인됐어요.",
-  doneNext: "Hermes가 이 로그인으로 답하도록 모델이 이 서비스로 설정돼 있는지 확인해 주세요. 새 로그인이 바로 안 잡히면 Hermes를 다시 시작해 주세요.",
-  again: "다시 시도",
-  loading: "로그인 상태를 불러오고 있어요.",
-  loadError: "로그인 상태를 불러오지 못했어요.",
-  retry: "다시 불러오기",
-  offline: "연결이 끊긴 동안에는 로그인할 수 없어요.",
   notCohosted: "같은 서버에 연결한 Hermes 에이전트에서만 로그인할 수 있어요.",
-  shellLead: "이 서버에서는 화면 로그인이 꺼져 있어요. Railway 터미널에서 이 명령으로 로그인해 주세요.",
-  shellCopy: "명령 복사",
-  shellAfter: "명령이 안내하는 주소를 열고 코드를 입력하면 끝나요. 로그인 값은 oort를 지나지 않아요.",
 } as const;
 
 export const APP_LOGIN_COPY = {
