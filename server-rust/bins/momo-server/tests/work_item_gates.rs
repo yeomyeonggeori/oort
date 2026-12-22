@@ -45,7 +45,11 @@ fn openapi_keeps_the_request_key_optional_and_both_origins_response_only() {
             .join("\n")
     };
     let create = block("CreateWorkItemRequest");
-    assert!(create.contains("required: [title, homeChannelId]"));
+    // Exactly one owner (ADR-0236 D1): the handler asks for it, the schema names both.
+    assert!(create.contains("required: [title]"));
+    for owner in ["homeChannelId", "projectId"] {
+        assert!(create.contains(&format!("        {owner}:\n          type: string")));
+    }
     assert!(create.contains("        clientRequestId:\n          type: string"));
     let close = block("CloseWorkItemRequest");
     let item = block("WorkItem");

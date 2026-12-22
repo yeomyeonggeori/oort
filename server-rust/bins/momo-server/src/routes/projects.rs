@@ -76,7 +76,7 @@ const STAGE_NAME_MAX_CHARS: usize = 40;
 const DEFAULT_PAGE: i64 = 50;
 const MAX_PAGE: i64 = 100;
 
-const NOT_FOUND: &str = "project not found";
+pub(crate) const NOT_FOUND: &str = "project not found";
 const MEMBER_NOT_FOUND: &str = "member not found";
 const STAGE_NOT_FOUND: &str = "stage not found";
 const MILESTONE_NOT_FOUND: &str = "milestone not found";
@@ -110,7 +110,10 @@ const STANDING: &str = "(m.status = 'active' AND m.deleted_at IS NULL \
 
 /// The visibility predicate every project read and write starts from (ADR-0236 D2). `$1` is the
 /// workspace, `$2` the viewer, `p` the project, `pm` the viewer's own current seat.
-fn visible_project_sql() -> String {
+///
+/// The work-item reads ask it too, whole, inside their own predicate (`work_items::visible_item_sql`):
+/// who sees a project's work is who sees the project, with no second copy of the rule.
+pub(crate) fn visible_project_sql() -> String {
     format!(
         "FROM project p \
          JOIN project_member pm \
@@ -817,6 +820,78 @@ async fn locked_project_in_tx(
     Ok(judge(
         visible_project_in_tx(conn, ws, me, project_id).await?,
     ))
+}
+
+// ---------------------------------------------------------------------------
+// What a work item asks its project (WV-2b)
+// ---------------------------------------------------------------------------
+
+/// The project of a work item about to be written: judged, held `FOR SHARE`, judged again. Archiving,
+/// a seat closing and a lead changing all update this row first, so none of them lands between this
+/// answer and the commit; two writers of work do not wait for each other here. Taken after `member`
+/// and before `work_item` (ADR-0236 「잠금 순서」).
+pub(crate) async fn hold_project_for_work_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<()> {
+    if let Err(refusal) =
+        judge_open(visible_project_in_tx(conn, workspace_id, caller, project_id).await?)
+    {
+        return Ok(Err(refusal));
+    }
+    sqlx::query("SELECT 1 FROM project WHERE workspace_id = $1 AND id = $2 FOR SHARE")
+        .bind(workspace_id)
+        .bind(project_id)
+        .execute(&mut *conn)
+        .await?;
+    // Load-bearing: the seat or the state may have changed while this transaction waited.
+    Ok(
+        judge_open(visible_project_in_tx(conn, workspace_id, caller, project_id).await?)
+            .map(|_| ()),
+    )
+}
+
+/// The role `member` holds now as a person who sees the project; `None` for everyone else — an agent
+/// with a seat, a guest, a suspended person, someone who left.
+pub(crate) async fn project_role_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project_id: Uuid,
+    member: Uuid,
+) -> Result<Option<ProjectRole>, DbError> {
+    Ok(
+        visible_project_in_tx(conn, workspace_id, member, project_id)
+            .await?
+            .map(|row| {
+                if row.is_lead() {
+                    ProjectRole::Lead
+                } else {
+                    ProjectRole::Member
+                }
+            }),
+    )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProjectRole {
+    Lead,
+    Member,
+}
+
+/// Everyone who sees the project now: the audience of its realtime frames (ADR-0236 D10).
+pub(crate) async fn project_people_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<Uuid>, DbError> {
+    Ok(seats_of_in_tx(conn, workspace_id, project_id)
+        .await?
+        .iter()
+        .filter(|seat| seat.is_person() && seat.available)
+        .map(|seat| seat.member_id)
+        .collect())
 }
 
 async fn audit_in_tx(

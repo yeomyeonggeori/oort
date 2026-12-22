@@ -5351,9 +5351,14 @@ paths:
       operationId: createWorkItem
       summary: Create a work item (a person only).
       description: >
-        ADR-0222 G5. Send `title`, `homeChannelId` and optionally `clientRequestId`.
+        ADR-0222 G5. Send `title`, exactly one owner — `homeChannelId` or `projectId` — and
+        optionally `clientRequestId`. Naming both owners, neither, or null is a 400.
+        A project's item (ADR-0236 WV-2b): the caller is a person of the project now, in the app;
+        a project they are not in, an unknown one, any developer connection and a server whose
+        operator has not turned projects on are the same 404. It starts with no priority, and
+        the caller is its assignee. An archived project is a 409 (`project_archived`).
         Reusing a key as the same person in this workspace returns the same item for the
-        original trimmed title and channel. A different input returns 409. Both the
+        original trimmed title and owner. A different input returns 409. Both the
         requested and original home must still be visible and within the connection's
         channels, otherwise the request returns 404 before revealing any match.
         A body that names the origin, a requester, an on-behalf-of, an assignee or an
@@ -5406,13 +5411,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: The requested or original home channel is missing, archived or outside the caller’s current visibility.
+          description: The requested or original home channel or project is missing or outside the caller’s current visibility, or the channel is archived.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The request key already names a different creation request.
+          description: The request key already names a different creation request, or the project is archived.
           content:
             application/json:
               schema:
@@ -5427,7 +5432,8 @@ paths:
         A connection with `dev:work:read` accepts only `limit` and `cursor`.
         Its channel restriction applies before paging, activity and counts.
         Handoff details are available only in the app.
-        Only items whose home channel the caller is an active member of. No total;
+        Only items whose home channel the caller is an active member of and, in the app, items
+        of a project the caller is a person of now (ADR-0236). No total;
         `nextCursor` appears only when more rows follow. An unknown query parameter
         or an unknown value is a 400 (#7266, ADR-0222 증보 2026-12-14 H6 · H9). Every
         filter is applied inside the visibility predicate, so the page size, the
@@ -5439,7 +5445,8 @@ paths:
         another person's assignee the done count is left out and `group=done` is
         a 400. On a list row the caller is neither assigned to nor registered,
         `closedAtMs` and `closedByMemberId` are left out unless the caller is a
-        workspace admin.
+        workspace admin; on a project's item being an admin does not change that.
+        A `proposal` row is listed and is in neither count.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5463,6 +5470,15 @@ paths:
           in: query
           required: false
           description: A home channel id.
+          schema:
+            type: string
+            format: uuid
+        - name: project
+          in: query
+          required: false
+          description: >
+            A project id. One the caller is not in reads like one that does not exist: no row and
+            zero counts. App sessions only.
           schema:
             type: string
             format: uuid
@@ -5532,6 +5548,9 @@ paths:
         handoff details, and a home outside its channel selection is invisible.
         A number the caller cannot see, a number that does not exist and a number
         that exists only in another workspace are the same 404 with the same body.
+        An item of a project is there for the project's people in the app only: a workspace
+        admin who is not one of them, every developer connection and every agent get that 404
+        (ADR-0236 D2 · D4 · D9).
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5574,7 +5593,7 @@ paths:
     patch:
       tags: [work-item]
       operationId: updateWorkItem
-      summary: Edit a work item's title, description, open status or due date.
+      summary: Edit a work item's title, description, open status, due date or priority.
       description: >
         ADR-0222 amendment H5 · H7 (#7264). Visibility first (the same 404 as
         `getWorkItem`), then authority: moving between planned and in_progress is open to
@@ -5584,6 +5603,11 @@ paths:
         `…/assignee`). Each changed field leaves one server action line in the
         progress log naming the field (not its text), and the home channel gets one
         thin `work_item.changed` frame (id and number only). Audit `work_item.updated`.
+        On a project's item (ADR-0236 D6 · D13) the priority and the due date are any person's
+        of the project, the title and the description the assignee's, the creator's or a
+        project lead's, and `openStatus` is a 409 (`work_item_state_from_stages`). Its frame goes
+        to each of the project's people on their personal channel, with ids and the number and
+        no time. `priority` on a channel's item is a 400.
       security:
         - bearerAuth: []
       parameters:
@@ -5617,7 +5641,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a person's app session, a workspace guest, or a text edit by someone other than the assignee, the creator or a workspace owner/admin.
+          description: Not a person's app session, a workspace guest, or a text edit by someone other than the assignee, the creator or a workspace owner/admin (on a project's item, a project lead).
           content:
             application/json:
               schema:
@@ -5629,7 +5653,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The item is closed, or its progress log is full.
+          description: The item is closed, its progress log is full, its project is archived (`project_archived`), or `openStatus` was sent for a project's item (`work_item_state_from_stages`).
           content:
             application/json:
               schema:
@@ -5647,6 +5671,9 @@ paths:
         workspace owner/admin (ADR-0222 amendment F1.1); any other person who can
         see the item — an assignee since demoted to guest too — gets 403 and
         nothing changes. There is no reopen. Audit `work_item.closed`.
+        A project's item is cancelled by its assignee or a project lead, in the app; `done` is a
+        409 (`work_item_state_from_stages`) for everyone, because it is done by passing its last
+        stage (ADR-0236 D6).
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5693,7 +5720,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The item is already closed.
+          description: The item is already closed, it is a project's item asked to be `done` (`work_item_state_from_stages`), or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -5718,7 +5745,8 @@ paths:
         pending departure handoff is closed by reassignment, any held E6 question cards are
         dispatched once to the new assignee with their response deadlines counted from send time
         (ADR-0222 F1.5). Audit `work_item.assignee_changed` (and `work_item.handoff_reassigned`
-        when a pending handoff closes).
+        when a pending handoff closes). A project's item is handed on by its assignee or a project
+        lead, to a person who is in the project now (ADR-0236 D13).
       security:
         - bearerAuth: []
       parameters:
@@ -5764,7 +5792,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is already closed.
+          description: The work item is already closed, or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -5780,7 +5808,8 @@ paths:
         `subworkPlans` with `origin: agent`) on read without copying, projected through the
         ADR-0222 D3 table in strict chronological order `(created_at, source, id, seq)`.
         Visibility is identical to `getWorkItem`: a hidden item, unknown number, archived or
-        left home channel, and another workspace's number all answer the same 404 body.
+        left home channel, and another workspace's number all answer the same 404 body. So does an
+        item of a project the caller is not a person of (ADR-0236).
         Approvals raised in a channel the viewer is not an active member of are redacted
         (#5007). Run references (`runId`, and on retry rows `retry.previousRunId`,
         `retry.transientReason`, `retry.counted`, `retry.changed`, `retry.attempt`, and
@@ -5871,6 +5900,9 @@ paths:
         (such as R1 retry lines) and signed webhook ingress. Emits one thin `work_item.event`
         realtime frame on the home channel in the same transaction (intermediate frames
         rate-limited to 1 per 2 s per work item).
+        On a project's item (ADR-0236) any person of the project writes, an agent gets the 404 of
+        an unknown number whatever it does or leases, `refMessageId` is always a 400 (there is no
+        home channel), and no frame is sent.
       security:
         - bearerAuth: []
       parameters:
@@ -5927,8 +5959,8 @@ paths:
             the write transaction exceeded `lock_timeout` or the write transaction was chosen as a
             deadlock victim, or `work_item_event_statement_timeout` when a statement inside the
             write transaction exceeded `statement_timeout` or was canceled; both carry `Retry-After`
-            and are safe to retry, #6463 · #6482). Nothing is written and 0 realtime frames are
-            emitted.
+            and are safe to retry, #6463 · #6482), or an archived project (`project_archived`).
+            Nothing is written and 0 realtime frames are emitted.
           headers:
             Retry-After:
               description: >
@@ -6002,6 +6034,8 @@ paths:
         `state`, which is stored with origin `agent` (the only way `deployed` enters); a
         person sending `state` is 400. `external` is written only by the signed GitHub receiver,
         never by this route. Writes one progress row and one thin `work_item.changed` frame.
+        On a project's item (ADR-0236) any person of the project attaches, detaches and confirms, and
+        an agent gets the 404 of an unknown number even as its doer.
       security:
         - bearerAuth: []
       parameters:
@@ -6047,7 +6081,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The item already holds this link (`work_item_link_exists`), or its progress-log cap for this origin is reached.
+          description: The item already holds this link (`work_item_link_exists`), its progress-log cap for this origin is reached, or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6103,7 +6137,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The progress-log cap for this origin is reached.
+          description: The progress-log cap for this origin is reached, or the project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6164,7 +6198,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The progress-log cap for this origin is reached.
+          description: The progress-log cap for this origin is reached, or the project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6226,7 +6260,9 @@ paths:
         answers the same 404. Adding an agent makes the server post one fixed call in the caller's
         name in the home channel (`Message.sentVia: server_template`, `props.serverTemplate:
         work_item_participant_call`); the root run that call wakes carries the item
-        (`runId`), and its requester is none. Adding a member who is already a participant
+        (`runId`), and its requester is none. On a project's item (ADR-0236 D1) the caller is any
+        person of the project and the target must be one too; an agent is never added to it and
+        answers that 404. Its people get `work_item.changed` on their personal channels. Adding a member who is already a participant
         writes and sends nothing and answers 200 with `created: false`. Each add writes one
         `origin: server` progress-log line (`code: participant_added`).
       security:
@@ -6284,7 +6320,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is closed.
+          description: The work item is closed, or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6331,7 +6367,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is closed.
+          description: The work item is closed, or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
