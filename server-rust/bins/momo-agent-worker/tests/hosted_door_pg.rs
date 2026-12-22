@@ -39,6 +39,8 @@
 //! | `an_ordinary_answer_with_a_picture_address_commits_a_sentence_in_its_place_and_no_base64` | #4908: commit the raw answer / drop the cut / one sentence for all instead of one for each / break one rule of the cut the door shares |
 //! | `an_ordinary_answer_without_a_picture_address_is_committed_byte_for_byte` | #4908: tidy, trim or re-line an answer that has no address / cut a `MEDIA:` line, a request block or a `data:` address that is not an image |
 //! | `a_picture_address_inside_a_completion_report_does_not_ride_the_card` | #4908: cut after the report is read (the address rides `props`) |
+//! | `a_persons_words_only_make_request_opens_the_door_without_a_photo` | #8136: ask for the photo only / hand the photo's instruction to a words turn / judge the ceiling after the model |
+//! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
 mod expression_children;
@@ -3070,4 +3072,228 @@ async fn a_picture_address_inside_a_completion_report_does_not_ride_the_card() {
     );
     assert_eq!(run_status(&su, run).await, "succeeded");
     assert_no_data_picture_anywhere(&su, &t, &[&head]).await;
+}
+
+// --- #8136 (ADR-0218 §21): a words-only 「만들기」 request ------------------------------
+
+/// The body the 「만들기」 form writes, with a tag of the test's own.
+fn make_body(tag: &str) -> String {
+    format!("움직이는 팀 이모티콘을 만들어 주세요.\n- 움직임: 없음(정지)\n- 크기: 360\n- 요청: 배고파 ({tag})")
+}
+
+/// Turn the seeded channel into the 1:1 DM the form opens.
+async fn make_it_a_dm(su: &PgPool, t: &Tenant) {
+    sqlx::query("UPDATE channel SET kind = 'dm', name = NULL, dm_key = $2 WHERE id = $1")
+        .bind(t.channel_id)
+        .bind(format!("dm-{}", t.channel_id.simple()))
+        .execute(su)
+        .await
+        .expect("a DM");
+}
+
+/// What the send route stamps on the trigger (or a forgery of it).
+async fn mark(su: &PgPool, message: Uuid, value: Value) {
+    sqlx::query("UPDATE message SET props = COALESCE(props, '{}'::jsonb) || $2 WHERE id = $1")
+        .bind(message)
+        .bind(json!({ "expressionMake": value }))
+        .execute(su)
+        .await
+        .expect("mark the trigger");
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_persons_words_only_make_request_opens_the_door_without_a_photo() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    make_it_a_dm(&su, &t).await;
+    pin_env(&su, &t).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let w = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            ..Opts::default()
+        },
+    )
+    .await;
+    // The same words without the marker are an ordinary, streamed turn: the text opens nothing.
+    enqueue_mention(&su, &worker_pool, &t, &make_body("unmarked-8136"), None).await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), (0, 1));
+    assert!(drafts_of(&app, &t).await.is_empty());
+
+    provider.say(answer(
+        "그렸어요!\nMEDIA:/opt/data/cache/images/abc.png",
+        Some(&picture(300, 200)),
+        Some(&still_request()),
+    ));
+    // Marked: one plain call, one pending card, one candidate made of words (no source photo).
+    let (run, message, _) =
+        enqueue_mention(&su, &worker_pool, &t, &make_body("marked-8136"), None).await;
+    mark(&su, message, json!(true)).await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), (1, 1));
+    let approvals = approvals_of(&app, &t, run).await;
+    assert_eq!(approvals.len(), 1);
+    assert_eq!(approvals[0].status, "pending");
+    let drafts = drafts_of(&app, &t).await;
+    assert_eq!(drafts.len(), 1, "one request, one picture: {drafts:?}");
+    assert_eq!(drafts[0].state, "ready");
+    assert_eq!(drafts[0].pointer, None, "no photo was given");
+    let messages = agent_messages(&app, &t).await;
+    let card = messages.last().expect("the card");
+    assert!(is_card(card), "{messages:?}");
+    assert_eq!(
+        card.props["action"]["expression"]["candidates"][0]["origin"]["kind"],
+        "generated"
+    );
+    assert_eq!(run_status(&su, run).await, "awaiting_approval");
+    assert_no_picture_anywhere(&su, &t).await;
+    // The words instruction rode the turn, and nothing about a photo did.
+    let requests = provider.requests();
+    let request = requests.last().expect("the door call");
+    let directive = momo_workspace_actions::hosted_expression::DIRECTIVE_WORDS;
+    assert_eq!(
+        request.iter().filter(|m| m.content == directive).count(),
+        1,
+        "exactly one instruction block"
+    );
+    assert!(request
+        .iter()
+        .all(|m| !m.content.contains("/v1/self-media/")
+            && m.content != momo_workspace_actions::hosted_expression::DIRECTIVE));
+
+    // The ceiling of waiting cards holds here too, before the model.
+    for n in 0..2 {
+        add_waiting_card(&worker_pool, &t, &format!("앞선 요청 {n}")).await;
+    }
+    let before = provider.calls();
+    let (capped, message, _) =
+        enqueue_mention(&su, &worker_pool, &t, &make_body("capped-8136"), None).await;
+    mark(&su, message, json!(true)).await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), before, "the model was never called");
+    assert!(approvals_of(&app, &t, capped).await.is_empty());
+    assert_eq!(
+        agent_messages(&app, &t)
+            .await
+            .last()
+            .and_then(|m| m.body.clone()),
+        Some("승인을 기다리는 카드가 이미 많아요. 먼저 처리해 주세요.".to_string())
+    );
+}
+
+/// Every row here carries a marker and differs from the request that opens the door in one fact.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    provider.say(answer(
+        "그렸어요!",
+        Some(&picture(32, 32)),
+        Some(&still_request()),
+    ));
+    let opts = |strict| Opts {
+        origin: Some(ORIGIN),
+        strict,
+        ..Opts::default()
+    };
+    let open = worker(&provider, &opts(true)).await;
+    let shut = worker(&provider, &opts(false)).await;
+
+    for case in [
+        "control",
+        "switch off",
+        "a string marker",
+        "a public channel",
+        "an admitted DM",
+        "a third member",
+        "an agent wrote it",
+        "the request was deleted",
+        "a child run",
+    ] {
+        let t = seed(&su).await;
+        if case != "a public channel" {
+            make_it_a_dm(&su, &t).await;
+        }
+        pin_env(&su, &t).await;
+        let (run, message, _) =
+            enqueue_mention(&su, &worker_pool, &t, &make_body(case), None).await;
+        let marker = if case == "a string marker" {
+            json!("true")
+        } else {
+            json!(true)
+        };
+        mark(&su, message, marker).await;
+        let twist = match case {
+            "an admitted DM" => Some(format!(
+                "UPDATE channel SET dm_key = 'admitted:' || id::text WHERE id = '{}'",
+                t.channel_id
+            )),
+            "a third member" => {
+                let third = Uuid::new_v4();
+                sqlx::query(
+                    "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+                     VALUES ($1, $2, 'human', 'active', '멤버 B', $3)",
+                )
+                .bind(third)
+                .bind(t.workspace_id)
+                .bind(third.to_string())
+                .execute(&su)
+                .await
+                .expect("third member");
+                Some(format!(
+                    "INSERT INTO membership (workspace_id, channel_id, member_id) \
+                     VALUES ('{}', '{}', '{third}')",
+                    t.workspace_id, t.channel_id
+                ))
+            }
+            "an agent wrote it" => Some(format!(
+                "UPDATE message SET author_member_id = '{}' WHERE id = '{message}'",
+                t.agent_id
+            )),
+            "the request was deleted" => Some(format!(
+                "UPDATE message SET state = 'deleted', deleted_at = now() WHERE id = '{message}'"
+            )),
+            "a child run" => {
+                let (parent, _, _) =
+                    enqueue_mention(&su, &worker_pool, &t, &make_body("parent-8136"), None).await;
+                Some(format!(
+                    "UPDATE agent_run SET parent_run_id = '{parent}' WHERE id = '{run}'"
+                ))
+            }
+            _ => None,
+        };
+        if let Some(sql) = twist {
+            sqlx::query(&sql).execute(&su).await.expect(case);
+        }
+        let before = provider.calls();
+        drain(if case == "switch off" { &shut } else { &open }).await;
+        let after = provider.calls();
+        let doors = after.0 - before.0;
+        let cards = agent_messages(&app, &t)
+            .await
+            .iter()
+            .filter(|m| is_card(m))
+            .count();
+        if case == "control" {
+            assert_eq!((doors, cards), (1, 1), "the control opens the door");
+        } else {
+            assert_eq!((doors, cards), (0, 0), "{case}: the door stays shut");
+            assert!(drafts_of(&app, &t).await.is_empty(), "{case}");
+            // Not a vacuous zero: the turn ran, as an ordinary streamed one.
+            assert!(after.1 > before.1, "{case}: an ordinary turn answered");
+        }
+    }
 }

@@ -146,6 +146,8 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/channel_preview.rs", "preview_channel_in_tx", "attachment", 1, Floor, "the same statement joins message"),
     ("crates/momo-messaging/src/channel_preview.rs", "preview_channel_in_tx", "message", 1, Floor, "channel preview route (human only, open public channels)"),
     ("crates/momo-messaging/src/dm.rs", "LIST_DIRECT_MESSAGES_SQL", "message", 1, Floor, "DM list orders by latest readable message timestamp (ADR-0221 #5390); requester floor hides below-floor timestamps"),
+    ("crates/momo-messaging/src/expression_make.rs", "message_is_make_request_in_tx", "message", 1, Write, "agent mention routing at send: whether the message just written carries the make marker, never content (#8136)"),
+    ("crates/momo-messaging/src/expression_make.rs", "trigger_make_request_in_tx", "message", 1, Machine, "hosted expression door: the run's own trigger marker, never content (#8136)"),
     ("crates/momo-messaging/src/file_collection.rs", "CHANNEL_FILE_SOURCE", "attachment", 1, Floor, "channel file list joins live message and active membership with history_from_seq (ADR-0231 D7)"),
     ("crates/momo-messaging/src/file_collection.rs", "CHANNEL_FILE_SOURCE", "message", 1, Floor, "channel file list and its readable total; message policy and explicit history_from_seq drop below-floor lines"),
     ("crates/momo-messaging/src/file_collection.rs", "COLLECTION_ITEM_AUTHORIZED_FROM", "attachment", 1, Floor, "collection item read joins live message (or active messageless vault original) and active channel membership with history_from_seq (ADR-0231 D7 · #6702)"),

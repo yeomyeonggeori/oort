@@ -449,6 +449,18 @@ pub struct SendMessageRequest {
     /// may not send it (R12's allow-list names five keys and this is not one).
     #[serde(default)]
     pub suppress_unfurl: Option<bool>,
+    /// ADR-0218 §21 (#8136) — this message is the 「만들기」 form's request, made of **words alone**.
+    ///
+    /// Optional and additive: absent and `false` are the same request, and a client sends the key only
+    /// when it is `true` (closed-world: an older server refuses the unknown key with a code-less 422).
+    /// Accepted from a person's full app session on a text message with no attachment, run binding,
+    /// stream or refinement; anything else is a coded 400 `expression_make_not_allowed`
+    /// (`routes::expression_make`). Stored as the server-owned `props.expressionMake`. It lets the
+    /// co-hosted Hermes' picture door open on a turn that carries no photo, and only in a 1:1 DM with that
+    /// agent; it changes nothing about delivery. A request with a photo does not send it. A developer token
+    /// may not send it (R12's allow-list).
+    #[serde(default)]
+    pub expression_make: Option<bool>,
 }
 
 /// The `harnessRefine` block on [`SendMessageRequest`] (ADR-0158 D1~D4).

@@ -179,6 +179,9 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
         // server's. A person's, an agent token's or a webhook's props cannot carry it; a
         // webhook's `metadata.signal` stays the sender's own data under its prefixed key.
         || key == SIGNAL_PROPS_KEY
+        // ADR-0218 §21 (#8136): `expressionMake` says a person sent the 「만들기」 form, and the hosted
+        // picture door opens on it. Only `routes::expression_make` writes it, from the validated field.
+        || key == momo_messaging::PROP_EXPRESSION_MAKE
 }
 
 /// ADR-0235 D1 — the server-owned signal block's top-level props key.
@@ -941,6 +944,9 @@ pub async fn send(
     // lets the send do anything a person's own session could not. Its body was already
     // held to the allow-list by [`dev_send_body_gate`] before this handler ran.
     dev_credential: Option<Extension<DevCredential>>,
+    // ADR-0218 §21 (#8136): present only for a person's plain app session. Read by the
+    // `expressionMake` judgement alone; every other send is the same with and without it.
+    full_person_session: Option<Extension<FullPersonSession>>,
     Json(request): Json<SendMessageRequest>,
     // `Result<(StatusCode, Json<MessageDto>), _>` rather than `impl IntoResponse`: the human MCP's
     // `post` tool (ADR-0216 D5, #4661) calls this very function and reads the echoed message.
@@ -967,6 +973,9 @@ pub async fn send(
     // ADR-0158 D1~D4 — shape and vocabulary, on the same "before any connection"
     // rule. The run binding below cannot join it there: it is a tenant read.
     let refine = harness_refine(&request, message_type)?;
+    // ADR-0218 §21 (#8136) — who may mark a words-only 「만들기」 request, and on what shape of send.
+    let expression_make =
+        crate::routes::expression_make::judge(&request, &principal, full_person_session.is_some())?;
 
     let client_msg_id = request.client_msg_id;
     let root_id = request.root_id;
@@ -1030,6 +1039,9 @@ pub async fn send(
         .map_err(crate::routes::requested_apps::refusal_error)?;
     let requested_apps = crate::routes::requested_apps::normalize(raw_apps);
     crate::routes::requested_apps::stamp_props(&mut props, &requested_apps);
+    if expression_make {
+        crate::routes::expression_make::stamp_props(&mut props);
+    }
     let requested_run_id = request.run_id;
     let new_message = NewMessage {
         channel_id,
@@ -3245,6 +3257,18 @@ mod tests {
         assert_eq!(stored["note"], "kept");
     }
 
+    /// #8136 (ADR-0218 §21): the 「만들기」 marker is the server's — a REST send and a webhook have it dropped.
+    #[test]
+    fn a_props_map_cannot_forge_the_make_marker() {
+        assert!(is_server_owned_props_key("expressionMake"));
+        let mut client = BTreeMap::new();
+        client.insert("expressionMake".to_string(), "true".to_string());
+        client.insert("note".to_string(), "kept".to_string());
+        let stored = props_value(Some(&client));
+        assert!(stored.get("expressionMake").is_none(), "{stored}");
+        assert_eq!(stored["note"], "kept");
+    }
+
     /// #7080 (ADR-0235 D1 · D7): the top-level `signal` block is the server's — a REST send has
     /// it dropped like every other server-owned key, while an ordinary prop and a prefixed key
     /// that merely contains the word pass. The key is spelled literally, not through the const.
@@ -3521,6 +3545,7 @@ mod tests {
             harness_refine: None,
             apps: None,
             suppress_unfurl: None,
+            expression_make: None,
         }
     }
 
@@ -4428,6 +4453,7 @@ mod tests {
             // the composer, where a preview was shown; a terminal tool has none.
             "suppressUnfurl",
             "sentVia",
+            "expressionMake",
             "sent_via",
             "Body",
             "client_msg_id",

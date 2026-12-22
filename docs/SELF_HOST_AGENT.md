@@ -2638,7 +2638,8 @@ generator now do for you; you still read the lock, and the model key stays yours
   mode, not only with its picture tool (and refuses the name in the volume's `.env`). Worker side:
   `OORT_HOSTED_MEDIA_STRICT=1` on agent-worker, your statement that the Hermes it dials
   is that strict one. The template and compose ship it **empty**, so by default the door
-  is shut and a photo message is an ordinary conversation turn (no error card). Set it
+  is shut and a photo message is an ordinary conversation turn (no error card). A request
+  sent from the 「만들기」 form without a photo (#8136) uses the same door. Set it
   only after the Hermes service runs the new gate, and update an existing Railway project
   in this order: (1) add `HERMES_MEDIA_DELIVERY_STRICT=1` to hermes; (2) redeploy
   `HERMES_LOCKGATE_B64` (with its parts `_2`…`_5`: Railway refuses a value over 32,768 characters, and each line of

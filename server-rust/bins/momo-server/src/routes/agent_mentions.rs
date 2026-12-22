@@ -714,12 +714,14 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // block is a choice a queued turn did not make, and a thread reply would
         // be answered under the first message's thread. The folded turn keeps the
         // first message as its trigger (the answer quotes it); the later one is
-        // read from the refreshed `recent_messages`.
+        // read from the refreshed `recent_messages`. A words-only 「만들기」 request (#8136, ADR-0218 §21)
+        // is such a choice too: folded into a queued ordinary turn it would be answered in words and its
+        // picture would never be made, so it gets a turn of its own.
         if *addressing == Addressing::DirectMessage
             && send.routing.is_none()
             && send.root_id.is_none()
         {
-            if let Some(pending) = find_unclaimed_dm_run_in_tx(
+            let pending = match find_unclaimed_dm_run_in_tx(
                 &mut *conn,
                 send.workspace_id,
                 agent.member_id,
@@ -727,6 +729,19 @@ pub(crate) async fn route_agent_mentions_in_tx(
             )
             .await?
             {
+                Some(pending)
+                    if !momo_messaging::message_is_make_request_in_tx(
+                        &mut *conn,
+                        send.workspace_id,
+                        send.message_id,
+                    )
+                    .await? =>
+                {
+                    Some(pending)
+                }
+                _ => None,
+            };
+            if let Some(pending) = pending {
                 if context_window.is_none() {
                     context_window = Some(
                         agent_context_window_for_member_in_tx(

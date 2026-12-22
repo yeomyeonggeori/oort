@@ -2121,12 +2121,12 @@ impl AgentWorker {
             }
         }
 
-        // #4820 C2b 2부 — the hosted expression door. A photo turn of the co-hosted Hermes (not a welcome,
-        // not a resume) is decided here, **before** anything costs: first the operator's strict-media
-        // attestation (3부: absent, the door is shut and this is an ordinary turn — the `NotAPhotoTurn` arm,
-        // not even a photo lookup), then the run's state, the requester and the agent's ceiling of waiting
+        // #4820 C2b 2부 — the hosted expression door. A photo turn of the co-hosted Hermes, or a person's
+        // words-only 「만들기」 request to it (#8136, ADR-0218 §21) — not a welcome, not a resume — is decided
+        // here, **before** anything costs: first the operator's strict-media attestation (3부: absent, the door is shut and this is an ordinary turn — the `Ordinary` arm,
+        // not even a photo or marker lookup), then the run's state, the requester and the agent's ceiling of waiting
         // cards (#4829's cheap refusals), and a refusal ends the turn without a model call.
-        // Every other turn takes the `NotAPhotoTurn` arm and is untouched.
+        // Every other turn takes the `Ordinary` arm and is untouched.
         let door_turn = if cohosted_pin
             && !payload.is_welcome()
             && !payload.is_resume()
@@ -2136,7 +2136,7 @@ impl AgentWorker {
                 .hosted_door_open(&job, &payload, run_id, &transport.endpoint)
                 .await
             {
-                hosted_door::DoorOpen::NotAPhotoTurn => None,
+                hosted_door::DoorOpen::Ordinary => None,
                 hosted_door::DoorOpen::Turn(turn) => Some(turn),
                 hosted_door::DoorOpen::Settled(settlement) => return settlement,
             }
@@ -2249,8 +2249,7 @@ impl AgentWorker {
                 cite_seq: momo_agent::memory_suggest::is_offered(&momo_tools),
                 self_media: self_media_line.as_deref(),
                 // #4820 C2b 2부 (G6): the door's instruction rides a door turn and no other.
-                hosted_expression: door_turn
-                    .map(|_| momo_workspace_actions::hosted_expression::DIRECTIVE),
+                hosted_expression: door_turn.map(hosted_door::DoorTurn::directive),
                 memory: served_memory.block.as_deref(),
             },
             self.config.max_context_chars,
@@ -3573,8 +3572,9 @@ impl AgentWorker {
         // `RESPONSE_BODY_MAX_BYTES` (12 MiB) to get here, so that limit always comes first and this cut
         // cannot be ordered before it; the message write (`insert_message_in_tx`, `message.body`) has no
         // limit of its own — so the cut is before the only write that could carry the picture.
-        let answer_text = if door_turn.is_some() {
+        let answer_text = if let Some(door_turn) = door_turn {
             match Box::pin(self.hosted_door_land(
+                door_turn,
                 &job,
                 &payload,
                 run_id,

@@ -159,7 +159,8 @@ pub struct SystemBlocks<'a> {
     /// a turn of an agent pinned to that Hermes whose trigger message carries a picture. A fact plus
     /// the one use it is for, so it sits with the rules and before the memory *data* block.
     pub self_media: Option<&'a str>,
-    /// #4820 C2b 2부 (ADR-0218 증보 G6) — the instruction a **photo turn of the co-hosted Hermes** carries:
+    /// #4820 C2b 2부 (ADR-0218 증보 G6) — the instruction a **door turn of the co-hosted Hermes** carries
+    /// (a photo turn's, or `DIRECTIVE_WORDS` on a words-only 「만들기」 request, #8136):
     /// how to make the picture (the photo address into `image_url` only), how to show it (a `MEDIA:` line),
     /// the one `oort-expression` request block, the face rule and the failure rule
     /// ([`momo_workspace_actions::hosted_expression::DIRECTIVE`]). Present only on a turn that opens the
