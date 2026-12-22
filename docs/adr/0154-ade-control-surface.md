@@ -3,6 +3,7 @@
 - Status: **Accepted** (2026-08-06 성재 — D2 수정 승인: "대화 공간에는 '실행 중인 작업 1개…' 같은 summary로 보이고 클릭하면 drawer 형태. 나머진 좋아 보여." 발제 같은 날)
 - Date: 2026-08-06
 - 근거: `research/2026-08-06-prime-agent-ade-herdr.md`(업계 수렴 3원칙·함정) · 기존 부품: ADR-0125(host fabric)·0136(T3)·0139/0140/0142(수명주기·연속성)·0143(workstream)·작업 패널(랜딩)·#1114(스폰 폐곡선 — 이 방향의 1단계)
+- 증보 포인터: 2026-12-22 [#8066](https://github.com/yeomyeonggeori/oort/issues/8066)이 D2의 요약 한 줄에서 **에이전트 몫**을 걷는다(owner 시안 확정). 에이전트의 물음은 그 대화의 입력창 위에서 답하고, 요약 줄은 터미널 세션만 센다. 서랍은 그대로다. 본문은 바꾸지 않았다.
 - 증보 포인터: 2026-11-09 [ADR-0223](0223-orbit-pane-holder-and-core.md) D6(#5592)이 D5-⑵를 갱신한다. herdr-core는 쓰지 않고 oort 칸 코어(궤도: crate `momo-orbit`와 칸 지기)로 간다. herdr-core가 칸별 인증을 넣으면 다시 본다. 본문은 바꾸지 않았다.
 
 ## Context

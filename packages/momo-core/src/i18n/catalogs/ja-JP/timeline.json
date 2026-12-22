@@ -193,5 +193,16 @@
   "timeline.renotify.ineligible": "このメッセージは再通知できません",
   "timeline.renotify.dayTime": "{day} {time}",
   "timeline.renotify.dateTime": "{date} {time}",
-  "timeline.renotify.missingMessage": "このメッセージはこのチャンネルにもうありません。最近の会話を開きました。"
+  "timeline.renotify.missingMessage": "このメッセージはこのチャンネルにもうありません。最近の会話を開きました。",
+  "timeline.ask.needsReply": "応答が必要",
+  "timeline.ask.lineLabel": "{name}、応答が必要: {question}",
+  "timeline.ask.more": "ほか{count, number}件",
+  "timeline.approval.approve": "承認",
+  "timeline.approval.reject": "拒否",
+  "timeline.approval.sending": "送信中",
+  "timeline.requestBundle.openDecision": "開いて決定",
+  "timeline.requestBundle.waitingNamed": "{name}さんの承認を待っています",
+  "timeline.requestBundle.waitingAdmin": "管理者の承認を待っています",
+  "timeline.requestBundle.approvalRequest": "承認リクエスト",
+  "timeline.approvalNote.offline": "接続が切れているため今は決定できません。再接続後、ここで承認または拒否できます。"
 }

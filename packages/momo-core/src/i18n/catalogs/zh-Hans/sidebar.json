@@ -22,5 +22,6 @@
   "sidebar.turn.staleAccessible": "{label} {stale}",
   "sidebar.turn.activityApprovalSuffix": " 正在等待批准{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " 正在回复{josa, select, final {} other {}}",
-  "sidebar.turn.activityQueuedSuffix": " 正在排队{josa, select, final {} other {}}"
+  "sidebar.turn.activityQueuedSuffix": " 正在排队{josa, select, final {} other {}}",
+  "sidebar.now.stepWaiting": "等待决定"
 }

@@ -55,6 +55,12 @@ export const catalog: MessageCatalog = {
       "value": "Déconnecté, les mises à jour sont en pause. Dernier état connu affiché."
     }
   ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "En attente d’une décision"
+    }
+  ],
   "sidebar.now.uncollected": [
     {
       "type": 0,

@@ -32,13 +32,10 @@ import {
   agentTurnsInChannel,
   applyApprovalWaits,
   useAgentWorkingSignals,
-  withApprovalWaits,
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
-import {
-  agentTurnBadgeCopy,
-} from "@/features/agents/turnCopy";
+import { agentTurnBadgeCopy, turnSummary } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
 import {
@@ -88,9 +85,8 @@ import { SidebarRowContextMenu } from "./SidebarRowContextMenu";
 import { openChannelId } from "./openChannel";
 import { roveSidebarRows } from "./sidebarRoving";
 import { WorkspaceRail, type RailDestination } from "./WorkspaceRail";
-import { SidebarNowCard } from "./SidebarNowCard";
-import { nowCardWaitingAgentId } from "./nowCardLiveness";
-import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
+import { AttentionDot } from "./AttentionBadge";
+import { useAskingChannels } from "@/features/agents/useChannelAsks";
 import { SidebarDestinations } from "./SidebarDestinations";
 import { destinationMarks } from "./sidebarBadge";
 import { isFailedMark } from "@momo/core/features/workbench/paneStatus";
@@ -193,28 +189,38 @@ import { Tooltip } from "@/design/ui/tooltip";
  * anyone reading quickly. Who and how many is in the accessible name; the
  * per-turn clocks are in the composer, which has the width for them.
  *
- * Two live states, two token colors (SKILL §9). 작업 중 is the agent acting and
- * wears the agent token; 승인 대기 is the run stopped on a decision only the
- * reader can make, which is a status, not an identity, so it wears --warn and
- * an outline instead of a fill. The word carried both states at 240px, and one
- * word is a thin difference between "nothing for you to do" and "this is
- * blocked on you".
+ * 내가 답할 물음이 있으면 낱말 대신 점 하나가 선다(#8066, 시안 W1): 이 줄에서는 답할 수 없으므로 「승인 필요」라고 말하지 않는다.
+ * 무엇인지는 접근성 이름과 툴팁이 말한다. 남의 결정을 기다리는 것은 이 줄에 서지 않는다.
  */
 function AgentTurnBadge({
   turns,
+  asking,
   directory,
   live,
 }: {
   turns: AgentWorkingSignal[];
+  /** 내가 답할 물음이 있다(#8066). */
+  asking: boolean;
   directory: Directory;
   /** The realtime rail is connected, so this state is confirmed, not remembered. */
   live: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const fallbackName = formatMessage("directory.profile.kindAgent");
+  const nameFor = (memberId: string) => memberNameParts(directory, memberId, fallbackName);
+  if (asking) {
+    const label = turnSummary(turns, nameFor, formatMessage);
+    return (
+      <span className="flex shrink-0 items-center" title={label} data-testid="channel-ask">
+        <span className="sr-only">{label}</span>
+        <AttentionDot tone="amber" testId="channel-ask-dot" />
+      </span>
+    );
+  }
+  // 남의 결정을 기다리는 턴은 이 줄에서 내가 할 일이 아니다: 도는 일만 말한다.
   const copy = agentTurnBadgeCopy(
-    turns,
-    (memberId) => memberNameParts(directory, memberId, fallbackName),
+    turns.filter((turn) => turn.state !== "awaiting_approval"),
+    nameFor,
     formatMessage
   );
   if (!copy) return null;
@@ -362,18 +368,12 @@ export function Sidebar({
   // Staleness is still checked, from the render's own clock, and the rail's 15s
   // sweep re-publishes the store, which is what re-renders this list.
   const turnSignals = useAgentWorkingSignals();
-  // 승인 원장이 레일보다 이긴다(#3738): 사람을 기다리는 카드가 있으면 「작업 중」이 아니라 「승인 대기」.
+  // 승인 원장이 레일보다 이긴다(#3738): 사람을 기다리는 카드가 있으면 그 턴은 「작업 중」이 아니다.
   const approvalWaits = useApprovalWaits();
   const railLive = connStatus === "connected";
   const nowMs = Date.now();
-  // 작업 중 카드(채널 너머를 읽는다)도 채널 행 알약과 **같은** 승인 원장 덮어쓰기를 지난다(#5125): 서버는 승인에 걸린
-  // run 을 레일 프레임으로 알리지 않아서(중간 프레임은 늘 `running`) 원본 신호만 읽으면 사람을 기다리는 에이전트도
-  // 「작업 중」이다. 아래 두 곳이 **같은** 덮은 목록을 읽어야 한다 — 서버 생존 판정을 카드와 다른 에이전트에게서 읽지 않게.
-  const nowCardSignals = withApprovalWaits(turnSignals, approvalWaits, nowMs);
-  // 작업 중 카드가 아무도 가져가지 않은 사람 요청을 말하면 그 에이전트의 서버 생존 판정(D4)을 읽어
-  // 카드에 싣는다(#4285). 다른 상태의 카드는 쿼리를 세우지 않는다.
-  const nowCardAgentId = nowCardWaitingAgentId(nowCardSignals, nowMs);
-  const nowCardLiveness = useAgentLiveness(nowCardAgentId);
+  // 내가 답할 물음이 있는 대화(#8066): 줄에는 말 대신 점만 선다. 답은 그 대화의 입력창 위에서 하고, 수는 인박스 하나가 센다.
+  const askingChannels = useAskingChannels();
 
   // What the subscription cap left out (agentRail MAX_AGENT_SUBSCRIPTIONS).
   // Same pure function and the same inputs the rail subscribes with, so the two
@@ -913,6 +913,7 @@ export function Sidebar({
             ) : null}
             <AgentTurnBadge
               turns={rowTurns}
+              asking={askingChannels.has(channel.id.toLowerCase())}
               directory={directoryQuery.directory}
               live={railLive}
             />
@@ -1137,21 +1138,6 @@ export function Sidebar({
                 active={destActive}
                 needsMe={needsMeState}
                 unreadChannels={unreadChannels.length}
-                nowCard={
-                  /* 작업 중 카드 (DS2-6, 시안 A `.a-side .a-now`). 열린 턴이 없으면 아무것도
-                     그리지 않는다 — 빈 카드는 「조용하다」를 말하는 대신 자리만 차지한다. 채널
-                     행의 알약과 같은 가게(`turnSignals`)에 같은 승인 원장 덮어쓰기(#5125)를 얹어
-                     읽으므로 둘이 다르게 말할 수 없다. */
-                  <SidebarNowCard
-                    signals={nowCardSignals}
-                    nowMs={nowMs}
-                    live={railLive}
-                    directory={directoryQuery.directory}
-                    channels={[...channels, ...dms]}
-                    selfMemberId={session.member.id}
-                    liveness={nowCardAgentId === null ? undefined : nowCardLiveness.liveness}
-                  />
-                }
               />
             </div>
 

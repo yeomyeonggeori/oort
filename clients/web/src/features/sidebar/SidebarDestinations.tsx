@@ -1,5 +1,4 @@
 import { Bot, Clock, Inbox, ListChecks, Sparkles, Users } from "lucide-react";
-import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { NeedsMe } from "@momo/core/features/inbox/needsMe";
 import {
@@ -48,7 +47,6 @@ import {
 export function SidebarDestinations({
   active,
   needsMe,
-  nowCard,
   unreadChannels = 0,
 }: {
   active: SidebarDestinationActive;
@@ -58,8 +56,6 @@ export function SidebarDestinations({
    * 같은 입력이라 여기서도 같은 `destinationMarks`로 한 번에 푼다.
    */
   unreadChannels?: number;
-  /** 지금 도는 에이전트 턴 카드(`SidebarNowCard`). 열린 턴이 없으면 아무것도 그리지 않는다. */
-  nowCard?: ReactNode;
 }) {
   const collapsedSections = useSidebarSectionsCollapsed();
   const paneEntries = useLocalPaneAttention();
@@ -160,7 +156,6 @@ export function SidebarDestinations({
           </li>
         ))}
       </SidebarSection>
-      {nowCard ? <div>{nowCard}</div> : null}
     </div>
   );
 }

@@ -141,6 +141,11 @@ export interface ActivityRailOptions {
   routineFor?: (memberId: string) => RoutineHint | undefined;
   /** run별 깨우는 신호 사실(원장). 모르면 undefined: 그 run은 「받음」으로 말한다. */
   doorbellFor?: (runId: string) => DoorbellFact | null | undefined;
+  /**
+   * 승인을 기다리는 에이전트의 낱말을 표면이 정한다(웹 #8066: 답하는 자리가 따로 있어 「승인 필요」 대신 누구를 기다리는지 말한다).
+   * 생략하면 공용 낱말이다(폰).
+   */
+  approvalWordFor?: (memberId: string) => string;
   /** 레일 낱말·접근성 이름 문장을 사전으로 말한다. */
   formatMessage: MessageService["formatMessage"];
 }
@@ -222,7 +227,10 @@ function railAgentOf(
     name,
     state: turn.state,
     phase,
-    word: railWord(phase, options.formatMessage),
+    word:
+      phase === "approval" && options.approvalWordFor !== undefined
+        ? options.approvalWordFor(turn.memberId)
+        : railWord(phase, options.formatMessage),
     ...(phase === "working" && headline !== "" ? { stage: headline } : {}),
     active: phase === "working" || (phase === "claimed" && !stale),
     needsHuman: phase === "approval",

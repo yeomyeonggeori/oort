@@ -150,13 +150,13 @@ describe("사이드바 (시안 `.a-side`)", () => {
     expect(active).not.toMatch(/\b(?:bg-accent|bg-signal)[\w-]*/);
   });
 
-  it("작업 중 카드와 워크스페이스 머리가 목록 위에 선다", () => {
-    expect(SIDEBAR).toMatch(/<SidebarNowCard\b/);
+  it("워크스페이스 머리가 목록 위에 서고, 에이전트 카드는 없다(#8066)", () => {
     expect(SIDEBAR).toMatch(/className="sidebar-ws"/);
     expect(SIDEBAR).toMatch(/<ComettoMark\b/);
-    expect(SIDEBAR.indexOf("<SidebarNowCard")).toBeLessThan(
+    expect(SIDEBAR.indexOf('className="sidebar-ws"')).toBeLessThan(
       SIDEBAR.indexOf("baseChannelSection.title")
     );
+    expect(SIDEBAR).not.toMatch(/NowCard/);
   });
 });
 
