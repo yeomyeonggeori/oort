@@ -21,7 +21,7 @@ import {
 import { cn } from "@/design/lib/cn";
 import { useSession } from "@/app/session";
 import { InlineBanner, Skeleton } from "@/features/common/States";
-import { AI_PILL_CHIP_TONE } from "./tools/toolCardTone";
+import { StateWord } from "./StateWord";
 import { rosterQueryKey, useDirectory } from "@/features/workspace/useWorkspace";
 import {
   createPersonalKeyAgent,
@@ -166,12 +166,9 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-body font-semibold text-ink">{companyOfKey(key)}</span>
-                  <StatusChip
-                    tone={AI_PILL_CHIP_TONE[key.status === "active" ? "ok" : "mute"]}
-                    data-tone={key.status === "active" ? "ok" : "mute"}
-                  >
+                  <StateWord tone={key.status === "active" ? "ok" : "mute"}>
                     {formatMessage(PERSONAL_KEY_STATUS_KEYS[key.status])}
-                  </StatusChip>
+                  </StateWord>
                   <span className="text-meta text-ink-muted">
                     {formatMessage(dateRef.key, dateRef.values)}
                   </span>
@@ -328,13 +325,9 @@ function AgentForm({
       value: company,
       chip:
         keyStatus !== null ? (
-          <StatusChip
-            tone={AI_PILL_CHIP_TONE[keyStatus === "active" ? "ok" : "mute"]}
-            data-tone={keyStatus === "active" ? "ok" : "mute"}
-            testId="ai-my-personal-agent-key-status"
-          >
+          <StateWord tone={keyStatus === "active" ? "ok" : "mute"} testId="ai-my-personal-agent-key-status">
             {formatMessage(PERSONAL_KEY_STATUS_KEYS[keyStatus])}
-          </StatusChip>
+          </StateWord>
         ) : undefined,
     },
     ...(keyRow.label

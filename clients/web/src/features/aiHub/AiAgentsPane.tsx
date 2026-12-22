@@ -34,10 +34,10 @@ import { CreateAgentFlow } from "./CreateAgentFlow";
 // 관리 화면 줄(시안 10 H6 · H9): 줄 높이 바닥 52(얼굴 32 + 위아래 8 · 두 층 글 22 + 18), 좌우 14(`px-card`),
 // 이름 14 / 600 · 보조 12 흐림. 줄 사이는 카드 안의 옅은 선 하나다.
 const TH = "whitespace-nowrap px-card py-2 text-left text-meta font-normal text-ink-muted";
-const TD = "px-0 py-1 align-middle text-body text-ink group-data-wide:px-card group-data-wide:py-2";
+const TD = "break-keep px-0 py-1 align-middle text-body text-ink group-data-wide:px-card group-data-wide:py-2";
 
-/** 표의 세 톤 → 공용 상태 칩의 뜻. 회색(`mute`)은 「보통」이다. */
-const CHIP_TONE: Record<AgentStatusTone, StatusChipTone> = { ok: "ok", warn: "warn", mute: "neutral" };
+/** 표의 세 톤 가운데 뜻이 있는 둘만 칩이다. 보통(`mute`)은 그릇 없는 글자로 열에 선다(#8108). */
+const CHIP_TONE: Record<Exclude<AgentStatusTone, "mute">, StatusChipTone> = { ok: "ok", warn: "warn" };
 
 /** 좁은 폭에서 표가 카드로 접힐 때만 보이는 칸 이름. 넓은 폭에서는 표 머리가 말한다. */
 function CellLabel({ children }: { children: string }) {
@@ -54,9 +54,13 @@ function StatusCell({ status }: { status: AgentStatusView | null }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
       {/* `data-tone` 은 표의 세 톤(ok · warn · mute)을 그대로 남긴다: 칩의 뜻(`data-status-chip`)과 따로 읽는 시험이 있다. */}
-      <StatusChip tone={CHIP_TONE[status.tone]} data-tone={status.tone}>
-        {status.label}
-      </StatusChip>
+      {status.tone === "mute" ? (
+        <span className="text-body text-ink-muted" data-tone="mute">{status.label}</span>
+      ) : (
+        <StatusChip tone={CHIP_TONE[status.tone]} data-tone={status.tone}>
+          {status.label}
+        </StatusChip>
+      )}
       {status.detail && <span className="max-w-pane-md break-keep text-meta text-ink-muted">{status.detail}</span>}
     </div>
   );
@@ -67,16 +71,21 @@ function CallableCell({ row }: { row: AgentTableRow }) {
   const { callable, lockedForViewer } = row.labels;
   if (callable === null) return <span className="text-meta text-ink-muted">{formatMessage(KEYS.unknownBrain)}</span>;
   // 한 사람만 부를 수 있으면 자물쇠(시안 10 H6). 호박색은 「내가」 부를 수 없을 때만이다.
-  const onePerson = row.classification.callableBy === "owner" || lockedForViewer;
+  if (lockedForViewer) {
+    return (
+      <StatusChip tone="warn" data-tone="warn" icon={<Lock aria-hidden="true" />}>
+        {callable}
+        <span className="sr-only"> · {formatMessage(KEYS.locked)}</span>
+      </StatusChip>
+    );
+  }
   return (
-    <StatusChip
-      tone={lockedForViewer ? "warn" : "neutral"}
-      data-tone={lockedForViewer ? "warn" : "mute"}
-      icon={onePerson ? <Lock aria-hidden="true" /> : undefined}
-    >
+    <span className="inline-flex items-center gap-1 text-body text-ink" data-tone="mute">
+      {row.classification.callableBy === "owner" && (
+        <Lock aria-hidden="true" className="size-3 shrink-0 text-ink-muted" />
+      )}
       {callable}
-      {lockedForViewer && <span className="sr-only"> · {formatMessage(KEYS.locked)}</span>}
-    </StatusChip>
+    </span>
   );
 }
 
@@ -339,13 +348,8 @@ export function AiAgentsPane() {
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="ai-hub-pane-agents">
       <HiddenAgentUsage workspaceId={workspaceId} suppressHiddenCount />
-      {/* 탭 머리 설명(시안 10 H6). 주 단추 「에이전트 만들기」는 화면 머리 하나뿐이다(같은 `?create=1` 로 이 창을 연다). */}
-      <div className="flex min-w-0 flex-col gap-1">
-        <h2 className="sr-only">{formatMessage(entry.termKey)}</h2>
-        <p className="max-w-2xl break-keep text-label text-ink-muted" data-testid="ai-agents-tagline">
-          {formatMessage("aiHub.agents.tagline")}
-        </p>
-      </div>
+      {/* 주 단추 「에이전트 만들기」는 화면 머리 하나뿐이다(같은 `?create=1` 로 이 창을 연다). */}
+      <h2 className="sr-only">{formatMessage(entry.termKey)}</h2>
 
       {offline && <InlineBanner tone="neutral" message={formatMessage(KEYS.offline)} testId="ai-agents-offline" />}
 
@@ -518,6 +522,19 @@ export function AiAgentsPane() {
                 data-section-status={section.status}
                 className="block divide-y divide-line group-data-wide:table-row-group"
               >
+                {/* 여러 묶음이 함께 설 때만 이름이 선다. 한 묶음만 고르면 위의 고른 단추가 이미 말한다(#8108). */}
+                {activeSection === null && visibleSections.length > 1 && (
+                  <tr role="row" className="block group-data-wide:table-row" data-section-head={section.section}>
+                    <th
+                      scope="rowgroup"
+                      role="rowheader"
+                      colSpan={5}
+                      className="block px-card pb-1 pt-3 text-left text-body font-bold text-ink group-data-wide:table-cell"
+                    >
+                      {section.label}
+                    </th>
+                  </tr>
+                )}
                 {section.rows.map((row) => (
                   <AgentRow
                     key={row.id}

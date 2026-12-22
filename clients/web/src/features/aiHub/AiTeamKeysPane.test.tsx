@@ -419,7 +419,9 @@ describe("운영자 화면", () => {
     expect(row.textContent).toContain("7c1e");
     await rtlWaitFor(() => expect(q("ai-link-row-uses")?.textContent).toContain("@김인턴"));
     expect(q("ai-link-row-uses")?.textContent).toContain("말로 앱 설정 바꾸기 · 팀 에이전트의 답 · 첫 인사");
-    expect(q("ai-team-keys-checked")?.textContent).toContain("아직 확인하지 않았어요");
+    // 확인 전에는 「연결 확인」 단추만 선다. 「아직 확인하지 않았어요」를 겹치지 않는다(#8108).
+    expect(q("ai-team-keys-checked")).toBeNull();
+    expect(row.querySelector(".bg-muted-soft")).toBeNull();
     for (const id of ["ai-link-check", "ai-link-row-more", "ai-team-chain-toggle"]) {
       expect(q(id), id).not.toBeNull();
     }

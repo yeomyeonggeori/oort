@@ -20,7 +20,8 @@ import { CHIP_CLASS } from "@/features/common/chip";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useMemoryNotice } from "@/features/memory/useMemory";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { HUB_CHIP_TONE } from "./AiHubOverview";
+
+const CHIP_TONE = { ok: "bg-ok-soft text-ok", warn: "bg-warn-soft text-warn" } as const;
 
 // Reading this as: AI hub memory tab (status and entry doors) for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
@@ -179,7 +180,10 @@ export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
                   <li
                     key={chip.kind}
                     data-memory-chip={chip.kind}
-                    className={cn(CHIP_CLASS, HUB_CHIP_TONE[chip.tone])}
+                    className={
+                      // 「꺼짐」은 그릇 없는 글자다(#8108). 뜻이 있는 색에만 그릇이 선다.
+                      chip.tone === "neutral" ? "text-meta text-ink-muted" : cn(CHIP_CLASS, CHIP_TONE[chip.tone])
+                    }
                   >
                     {formatMessage(chip.labelKey)}
                   </li>

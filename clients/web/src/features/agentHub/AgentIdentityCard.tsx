@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { renameAgent, type RosterMember } from "@momo/core/lib/api";
 import { visibleCustomStatus } from "@momo/core/features/presence/customStatus";
+import { AI_AGENTS_PANE_KEYS } from "@momo/core/features/ai/aiHubModel";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { useSession } from "@/app/session";
@@ -38,11 +39,14 @@ export function AgentIdentityCard({
   agent,
   canEdit,
   offline,
+  brainLabel,
   profileChangeNotice,
 }: {
   agent: RosterMember;
   canEdit: boolean;
   offline: boolean;
+  /** 「쓰는 AI」: 팀 API 키 · 개인 구독 · 외부 서비스. 아직 모르면(읽는 중) 줄이 서지 않는다. */
+  brainLabel?: string | null;
   profileChangeNotice?: TeamProfileChangeNoticeView;
 }) {
   const { workspaceId } = useSession();
@@ -209,6 +213,14 @@ export function AgentIdentityCard({
         </div>
       )}
       <dl className="flex flex-col gap-2 text-body">
+        {brainLabel !== undefined && (
+          <div className="grid grid-cols-3 gap-2">
+            <dt className="min-w-0 text-ink-muted">{formatMessage(AI_AGENTS_PANE_KEYS.columns.brain)}</dt>
+            <dd className="col-span-2 min-w-0 break-words text-ink" data-testid="agent-identity-brain">
+              {brainLabel ?? formatMessage(AI_AGENTS_PANE_KEYS.unknownBrain)}
+            </dd>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2">
           <dt className="min-w-0 text-ink-muted">소개</dt>
           <dd
