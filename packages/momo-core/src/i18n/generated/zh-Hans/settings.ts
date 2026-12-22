@@ -2756,6 +2756,12 @@ export const catalog: MessageCatalog = {
       "value": "正在加载连接权限。"
     }
   ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "可以查看此项目的工作项、提出建议，并推进、交接阶段。无法使用消息。"
+    }
+  ],
   "settings.devAccess.projectHint": [
     {
       "type": 0,
@@ -2784,6 +2790,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "只能查看此项目的工作项。无法使用消息。"
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "可以查看此项目的工作项，并推进、交接阶段。无法使用消息。"
     }
   ],
   "settings.devAccess.projectsFailed": [

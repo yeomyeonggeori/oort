@@ -574,11 +574,13 @@ export const messageKeys = [
   "settings.devAccess.passwordHint",
   "settings.devAccess.pickTool",
   "settings.devAccess.policyLoading",
+  "settings.devAccess.projectAllHint",
   "settings.devAccess.projectHint",
   "settings.devAccess.projectLost",
   "settings.devAccess.projectNone",
   "settings.devAccess.projectNoneHint",
   "settings.devAccess.projectReadHint",
+  "settings.devAccess.projectReportHint",
   "settings.devAccess.projectsFailed",
   "settings.devAccess.removedNotice",
   "settings.devAccess.retry",
@@ -2470,11 +2472,13 @@ export const argumentSpecs = {
   "settings.devAccess.passwordHint": {},
   "settings.devAccess.pickTool": {},
   "settings.devAccess.policyLoading": {},
+  "settings.devAccess.projectAllHint": {},
   "settings.devAccess.projectHint": {},
   "settings.devAccess.projectLost": {},
   "settings.devAccess.projectNone": {},
   "settings.devAccess.projectNoneHint": {},
   "settings.devAccess.projectReadHint": {},
+  "settings.devAccess.projectReportHint": {},
   "settings.devAccess.projectsFailed": {},
   "settings.devAccess.removedNotice": {
     "name": "string"
@@ -4509,11 +4513,13 @@ export interface MessageArgs {
   "settings.devAccess.passwordHint": Record<string, never>;
   "settings.devAccess.pickTool": Record<string, never>;
   "settings.devAccess.policyLoading": Record<string, never>;
+  "settings.devAccess.projectAllHint": Record<string, never>;
   "settings.devAccess.projectHint": Record<string, never>;
   "settings.devAccess.projectLost": Record<string, never>;
   "settings.devAccess.projectNone": Record<string, never>;
   "settings.devAccess.projectNoneHint": Record<string, never>;
   "settings.devAccess.projectReadHint": Record<string, never>;
+  "settings.devAccess.projectReportHint": Record<string, never>;
   "settings.devAccess.projectsFailed": Record<string, never>;
   "settings.devAccess.removedNotice": { name: string };
   "settings.devAccess.retry": Record<string, never>;

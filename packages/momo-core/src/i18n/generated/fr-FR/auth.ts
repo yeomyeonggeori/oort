@@ -496,6 +496,12 @@ export const catalog: MessageCatalog = {
       "value": "Voir les tâches"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Avancer et transmettre des tâches"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
@@ -512,6 +518,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Voir les tâches · un seul projet"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "Avancer et transmettre des tâches · un seul projet"
     }
   ],
   "auth.devAccessTool.antigravity": [

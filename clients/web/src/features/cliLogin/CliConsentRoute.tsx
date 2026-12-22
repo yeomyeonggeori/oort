@@ -601,7 +601,7 @@ function ConsentBody({
       </div>
 
       {project.offered && (
-        <ProjectScopeField id={PROJECT_FIELD_ID} choice={project} writes={data.workScopes.includes("dev:work:write")} busy={busy} />
+        <ProjectScopeField id={PROJECT_FIELD_ID} choice={project} scopes={data.workScopes} busy={busy} />
       )}
       {narrowed && (
         <SelectField

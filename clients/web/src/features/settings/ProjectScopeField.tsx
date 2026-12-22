@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { listProjects, projectQueryKeys } from "@momo/core/features/projects/api";
 import type { Project } from "@momo/core/features/projects/model";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { ApiError, uuidEq } from "@momo/core/lib/api";
 import { retriesAfter } from "@/app/queryClient";
 import { InlineBanner } from "@/features/common/States";
@@ -17,6 +18,8 @@ import { SelectField } from "./SettingsFields";
 // 멈춘다(`lost`). 부르는 쪽은 그동안 보내지 않고, 사람이 다시 골라야 풀린다.
 
 const NONE = "none";
+/** 보기만 · 보기와 제안 · 보기와 진행 · 셋 모두. */
+const HINTS = ["settings.devAccess.projectReadHint", "settings.devAccess.projectHint", "settings.devAccess.projectReportHint", "settings.devAccess.projectAllHint"] as const satisfies readonly PlainMessageKey[];
 const isDenied = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 403);
 
 /** 내가 든 프로젝트. 404는 이 서버에 기능이 없는 것이라 묻지 않는다. 승인 화면에는 세션 공급자가 없어서 공간을 받아 쓴다. */
@@ -62,7 +65,7 @@ export function useProjectChoice(workspaceId: string, enabled: boolean) {
 }
 export type ProjectChoice = ReturnType<typeof useProjectChoice>;
 
-export function ProjectScopeField({ id, choice, writes, busy }: { id: string; choice: ProjectChoice; /** 새 업무를 제안하는 범위도 연다. */ writes: boolean; busy?: boolean }) {
+export function ProjectScopeField({ id, choice, scopes, busy }: { id: string; choice: ProjectChoice; /** 고르면 열리는 업무 범위. */ scopes: readonly string[]; busy?: boolean }) {
   const formatMessage = useFormatMessage();
   if (choice.failed && choice.projectId === null) {
     return (
@@ -72,7 +75,7 @@ export function ProjectScopeField({ id, choice, writes, busy }: { id: string; ch
   }
   const hint = choice.lost ? "settings.devAccess.projectLost"
     : choice.projectId === null ? "settings.devAccess.projectNoneHint"
-      : writes ? "settings.devAccess.projectHint" : "settings.devAccess.projectReadHint";
+      : HINTS[(scopes.includes("dev:work:write") ? 1 : 0) + (scopes.includes("dev:work:report") ? 2 : 0)]!;
   return (
     <SelectField
       id={id}

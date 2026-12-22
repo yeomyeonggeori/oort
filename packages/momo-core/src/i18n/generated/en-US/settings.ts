@@ -4079,6 +4079,12 @@ export const catalog: MessageCatalog = {
       "value": "Loading connection permissions."
     }
   ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "It can view this project's work, suggest new work and carry stages through. It can't use messages."
+    }
+  ],
   "settings.devAccess.projectHint": [
     {
       "type": 0,
@@ -4107,6 +4113,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "It can only view this project's work. It can't use messages."
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "It can view this project's work and carry its stages through. It can't use messages."
     }
   ],
   "settings.devAccess.projectsFailed": [

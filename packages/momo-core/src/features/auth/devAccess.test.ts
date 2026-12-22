@@ -959,10 +959,10 @@ describe("custom dev scopes validation and OpenAPI policy contrast (#7874)", () 
     expect(buildCreateDevCredentialBody({ ...BASE_INPUT, preset: "read_write" }).scopes).toEqual(DEV_READ_WRITE_SCOPES);
   });
 
-  it("separates base seven and work-enabled nine groups, rejects work:write alone, and deduplicates repeated scopes", () => {
+  it("separates base seven and work-enabled ten groups, rejects work:write or work:report alone, and deduplicates repeated scopes", () => {
     expect(DEV_SCOPES).toHaveLength(5);
     expect(DEV_BASE_SCOPES).toHaveLength(10);
-    expect(DEV_WORK_SCOPES).toEqual(["dev:work:read", "dev:work:write"]);
+    expect(DEV_WORK_SCOPES).toEqual(["dev:work:read", "dev:work:write", "dev:work:report"]);
     for (const s of DEV_WORK_SCOPES) expect(isDevScope(s)).toBe(false);
     expect(allowedDevScopesForPolicy(OPEN_POLICY)).toEqual([...DEV_BASE_SCOPES]);
     expect(allowedDevScopesForPolicy(OPEN_POLICY, { includeWorkScopes: true })).toEqual([...DEV_ALL_KNOWN_SCOPES]);
@@ -970,6 +970,10 @@ describe("custom dev scopes validation and OpenAPI policy contrast (#7874)", () 
     expect(validateDevCustomScopes(["dev:work:write"], { includeWorkScopes: true, policy: OPEN_POLICY })).toEqual({ ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] });
     expect(validateDevCustomScopes([...DEV_REQUIRED_READ_SCOPES, "dev:work:write"], { includeWorkScopes: true, policy: OPEN_POLICY })).toEqual({ ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] });
     expect(validateDevCustomScopes(["dev:work:read", "dev:work:write"], { includeWorkScopes: true, channelRestricted: true, policy: OPEN_POLICY })).toEqual({ ok: true, scopes: ["dev:work:read", "dev:work:write"] });
+    expect(validateDevCustomScopes(["dev:work:report"], { includeWorkScopes: true, policy: OPEN_POLICY })).toEqual({ ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] });
+    expect(validateDevCustomScopes(["dev:work:read", "dev:work:report"], { includeWorkScopes: true, channelRestricted: true, policy: OPEN_POLICY })).toEqual({ ok: true, scopes: ["dev:work:read", "dev:work:report"] });
+    // 상한에 「업무 보기」가 없으면 거기 기대는 둘도 고를 수 없다.
+    expect(allowedDevScopesForPolicy({ ...OPEN_POLICY, allowedScopes: ["dev:identity", "dev:work:write", "dev:work:report"] }, { includeWorkScopes: true })).toEqual(["dev:identity"]);
     expect(buildCreateDevCredentialBody({
       ...CUSTOM_BASE,
       scopes: ["dev:search", "dev:inbox:read", "dev:channels:read", "dev:messages:read", "dev:search", "DEV:SEARCH"],

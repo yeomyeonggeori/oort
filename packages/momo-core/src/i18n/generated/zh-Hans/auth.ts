@@ -500,6 +500,12 @@ export const catalog: MessageCatalog = {
       "value": "查看任务"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "推进并交接任务"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
@@ -516,6 +522,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "查看工作项 · 仅限一个项目"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "推进并交接任务 · 仅限一个项目"
     }
   ],
   "auth.devAccessTool.antigravity": [

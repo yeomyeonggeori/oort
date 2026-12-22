@@ -163,6 +163,7 @@ export const messageKeys = [
   "auth.devAccessScope.search",
   "auth.devAccessScope.unknown",
   "auth.devAccessScope.workRead",
+  "auth.devAccessScope.workReport",
   "auth.devAccessScope.workWrite",
   "auth.devAccessScopeLabel.custom",
   "auth.devAccessScopeLabel.customChannelOnly",
@@ -172,6 +173,7 @@ export const messageKeys = [
   "auth.devAccessScopeLabel.readWriteChannelOnly",
   "auth.devAccessScopeLabel.workProjectOnly",
   "auth.devAccessScopeLabel.workReadProjectOnly",
+  "auth.devAccessScopeLabel.workReportProjectOnly",
   "auth.devAccessTool.antigravity",
   "auth.devAccessTool.claudeCode",
   "auth.devAccessTool.cli",
@@ -661,6 +663,7 @@ export const argumentSpecs = {
   "auth.devAccessScope.search": {},
   "auth.devAccessScope.unknown": {},
   "auth.devAccessScope.workRead": {},
+  "auth.devAccessScope.workReport": {},
   "auth.devAccessScope.workWrite": {},
   "auth.devAccessScopeLabel.custom": {},
   "auth.devAccessScopeLabel.customChannelOnly": {},
@@ -670,6 +673,7 @@ export const argumentSpecs = {
   "auth.devAccessScopeLabel.readWriteChannelOnly": {},
   "auth.devAccessScopeLabel.workProjectOnly": {},
   "auth.devAccessScopeLabel.workReadProjectOnly": {},
+  "auth.devAccessScopeLabel.workReportProjectOnly": {},
   "auth.devAccessTool.antigravity": {},
   "auth.devAccessTool.claudeCode": {},
   "auth.devAccessTool.cli": {},
@@ -1138,6 +1142,7 @@ export interface MessageArgs {
   "auth.devAccessScope.search": Record<string, never>;
   "auth.devAccessScope.unknown": Record<string, never>;
   "auth.devAccessScope.workRead": Record<string, never>;
+  "auth.devAccessScope.workReport": Record<string, never>;
   "auth.devAccessScope.workWrite": Record<string, never>;
   "auth.devAccessScopeLabel.custom": Record<string, never>;
   "auth.devAccessScopeLabel.customChannelOnly": Record<string, never>;
@@ -1147,6 +1152,7 @@ export interface MessageArgs {
   "auth.devAccessScopeLabel.readWriteChannelOnly": Record<string, never>;
   "auth.devAccessScopeLabel.workProjectOnly": Record<string, never>;
   "auth.devAccessScopeLabel.workReadProjectOnly": Record<string, never>;
+  "auth.devAccessScopeLabel.workReportProjectOnly": Record<string, never>;
   "auth.devAccessTool.antigravity": Record<string, never>;
   "auth.devAccessTool.claudeCode": Record<string, never>;
   "auth.devAccessTool.cli": Record<string, never>;

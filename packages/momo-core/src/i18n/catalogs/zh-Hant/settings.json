@@ -1142,5 +1142,7 @@
   "settings.devAccess.projectReadHint": "只能檢視此專案的工作項。無法使用訊息。",
   "settings.devAccess.projectLost": "此專案已無法使用。請重新選擇。",
   "settings.devAccess.projectsFailed": "無法載入專案。",
-  "settings.devAccess.pickTool": "請選擇用於哪個工具。"
+  "settings.devAccess.pickTool": "請選擇用於哪個工具。",
+  "settings.devAccess.projectReportHint": "可以檢視此專案的工作項，並推進、交接階段。無法使用訊息。",
+  "settings.devAccess.projectAllHint": "可以檢視此專案的工作項、提出建議，並推進、交接階段。無法使用訊息。"
 }

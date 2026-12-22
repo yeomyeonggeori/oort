@@ -3939,6 +3939,12 @@ export const catalog: MessageCatalog = {
       "value": "연결 권한을 불러오고 있어요."
     }
   ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 진행해 넘겨요. 메시지는 쓰지 못해요."
+    }
+  ],
   "settings.devAccess.projectHint": [
     {
       "type": 0,
@@ -3967,6 +3973,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 프로젝트의 업무를 보기만 해요. 메시지는 쓰지 못해요."
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 보고, 맡은 단계를 진행해 넘겨요. 메시지는 쓰지 못해요."
     }
   ],
   "settings.devAccess.projectsFailed": [

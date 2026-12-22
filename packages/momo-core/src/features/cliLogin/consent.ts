@@ -79,7 +79,7 @@ export type CliScope = (typeof CLI_SCOPES)[number];
  * 프로젝트를 골랐을 때만 여는 범위(ADR-0236 D9). 고르지 않은 연결은 어느 프로젝트의 업무에도 닿지 않아서, `CLI_SCOPES`에 넣지 않고
  * 프리셋 · 직접 고르기 · 고르지 않은 전송 본문 어디에도 싣지 않는다. 미리 보기는 따로 든 칸(`workScopes`)으로만 말한다.
  */
-export const CLI_WORK_SCOPES = ["dev:work:read", "dev:work:write"] as const;
+export const CLI_WORK_SCOPES = ["dev:work:read", "dev:work:write", "dev:work:report"] as const;
 export type CliWorkScope = (typeof CLI_WORK_SCOPES)[number];
 
 /** 「읽기」 3범위: 읽기에 딸린 범위들이 모두 함께 필요로 하는 선행 범위(ADR-0216 D15). */
@@ -214,7 +214,7 @@ function approvableWorkScopes(row: {
 }): CliWorkScope[] {
   if (row.closed) return [];
   const open = CLI_WORK_SCOPES.filter((s) => row.requested.includes(s) && row.approvable.includes(s) && !row.blocked.includes(s));
-  // 만들기는 보기 없이 서지 않는다(서버도 그 조합을 거절한다).
+  // 만들기와 진행하기는 보기 없이 서지 않는다(서버도 그 조합을 거절한다).
   return open.includes("dev:work:read") ? open : [];
 }
 
@@ -586,7 +586,7 @@ export function initialCliCustomGroups(
  * 직접 고르기 체크박스 토글 규칙(ADR-0216 D15):
  * - 읽기에 딸린 범위(보내기 · 검색 · 반응 · 새 DM · 읽음 처리)를 켜면 읽기도 함께 켜진다.
  * - 읽기를 끄면 읽기에 딸린 범위도 함께 꺼져 의존이 깨진 조합을 만들지 않는다.
- * - 잠긴 항목(요청 밖 · 상한 밖 · 역할 밖 · 채널 한정 · 업무 둘)은 선택에 들어갈 수 없다. 업무 둘은 프로젝트를 골라야 열린다.
+ * - 잠긴 항목(요청 밖 · 상한 밖 · 역할 밖 · 채널 한정 · 업무)은 선택에 들어갈 수 없다. 업무는 프로젝트를 골라야 열린다.
  */
 export function nextCliCustomGroups(
   preview: CliScopePreviewLike,

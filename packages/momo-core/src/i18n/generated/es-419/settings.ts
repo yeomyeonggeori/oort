@@ -2760,6 +2760,12 @@ export const catalog: MessageCatalog = {
       "value": "Cargando permisos de conexión."
     }
   ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "Puede ver las tareas de este proyecto, sugerir otras nuevas y avanzar sus etapas. No puede usar mensajes."
+    }
+  ],
   "settings.devAccess.projectHint": [
     {
       "type": 0,
@@ -2788,6 +2794,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Solo puede ver las tareas de este proyecto. No puede usar mensajes."
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "Puede ver las tareas de este proyecto y avanzar sus etapas. No puede usar mensajes."
     }
   ],
   "settings.devAccess.projectsFailed": [

@@ -1550,6 +1550,12 @@ export const catalog: MessageCatalog = {
       "value": "View work"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Work on tasks & hand off"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
@@ -1602,6 +1608,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "View work · one project only"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "Work on tasks & hand off · one project only"
     }
   ],
   "auth.devAccessTool.antigravity": [

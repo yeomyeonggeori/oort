@@ -496,6 +496,12 @@ export const catalog: MessageCatalog = {
       "value": "Ver tareas"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Avanzar y pasar tareas"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
@@ -512,6 +518,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ver tareas · solo un proyecto"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "Avanzar y pasar tareas · solo un proyecto"
     }
   ],
   "auth.devAccessTool.antigravity": [

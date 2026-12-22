@@ -2736,6 +2736,12 @@ export const catalog: MessageCatalog = {
       "value": "接続権限を読み込んでいます。"
     }
   ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。メッセージは使えません。"
+    }
+  ],
   "settings.devAccess.projectHint": [
     {
       "type": 0,
@@ -2764,6 +2770,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このプロジェクトの業務を見るだけです。メッセージは使えません。"
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見て、担当の段階を進めて引き継ぎます。メッセージは使えません。"
     }
   ],
   "settings.devAccess.projectsFailed": [

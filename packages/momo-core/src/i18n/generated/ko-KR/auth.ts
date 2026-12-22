@@ -1338,6 +1338,12 @@ export const catalog: MessageCatalog = {
       "value": "업무 보기"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "업무 진행하고 넘기기"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
@@ -1390,6 +1396,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "업무 보기 · 한 프로젝트만"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "업무 진행하고 넘기기 · 한 프로젝트만"
     }
   ],
   "auth.devAccessTool.antigravity": [

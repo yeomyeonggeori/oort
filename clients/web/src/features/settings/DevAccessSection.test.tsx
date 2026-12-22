@@ -1665,6 +1665,17 @@ describe("명령줄·AI 도구: 프로젝트 하나로 좁히기 (ADR-0236 D9)",
     expect(within(reveal).getByTestId("dev-access-reveal-facts").textContent).toContain("결제 새로 짓기");
   });
 
+  it("진행하고 넘기는 범위를 아는 서버에는 그 범위까지 싣고, 이름도 그렇게 선다", async () => {
+    const all = [...WORK, "dev:work:report"];
+    withProjects([...DEV_READ_WRITE_SCOPES, ...all.slice(1)]);
+    routes[`POST ${CREDENTIALS}`] = () => json(created({ scopes: all, projectId: PAY }), 201);
+    await mountReady();
+    chooseListbox(await screen.findByTestId("dev-access-project"), PAY);
+    await submitWith();
+    expect((await screen.findByTestId("dev-access-reveal-facts")).textContent).toContain("업무 진행하고 넘기기");
+    expect(createCalls()[0].body?.scopes).toEqual(all);
+  });
+
   it("고른 프로젝트를 잃으면 다시 고를 때까지 아무것도 보내지 않는다", async () => {
     withProjects();
     routes[`POST ${CREDENTIALS}`] = () => errorBody(null, 404);

@@ -349,7 +349,7 @@ export function DevAccessCreateForm({
 
           {project.offered && (
             <div className="px-4 py-3">
-              <ProjectScopeField id={PROJECT_FIELD_ID} choice={project} writes={projectScopes.includes("dev:work:write")} busy={create.isPending} />
+              <ProjectScopeField id={PROJECT_FIELD_ID} choice={project} scopes={projectScopes} busy={create.isPending} />
             </div>
           )}
 
