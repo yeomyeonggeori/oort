@@ -647,7 +647,7 @@ describe("work 표면 진입점 (#2166)", () => {
     expect(countWorkEntries()).toBe(0);
   });
 
-  it("provided:true 이면 같은 네 진입점이 복귀한다(사이드바 줄은 「작업」 한 줄로 합쳐져 없다)", async () => {
+  it("provided:true 이면 같은 네 진입점이 복귀한다(사이드바 줄은 「업무」 한 줄로 합쳐져 없다)", async () => {
     workFlag.provided = true;
     const host = await mount();
     expect(host.querySelector('[data-testid="settings-route"]')).not.toBeNull();
@@ -884,7 +884,7 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
   }
   const labelsIn = (host: HTMLElement, selector: string) =>
     [...host.querySelectorAll(`${selector} a`)].map((a) => a.textContent?.replace(/\d+$/, "").trim());
-  const RAIL_DEST_IDS = ["rail-chat", "rail-inbox", "rail-agents", "rail-work"];
+  const RAIL_DEST_IDS = ["rail-chat", "rail-inbox", "rail-work", "rail-directory", "rail-ai"];
 
   it("레일에는 워크스페이스 타일·「+」만 있고 목적지·구분선·프로필은 없다 (프로필은 목록 끝 줄, #3574)", async () => {
     shell.desktop = true;
@@ -901,7 +901,7 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
     }
   });
 
-  it("목록 열 머리 구획 A·B가 「검색과 이동」 바로 아래, 채널 목록 위에 선다", async () => {
+  it("목록 열 머리의 목적지가 「검색과 이동」 바로 아래, 채널 목록 위에 선다", async () => {
     shell.desktop = true;
     workFlag.provided = false;
     hostList.hosts = [];
@@ -913,26 +913,22 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
     // 문서 순서: 검색 → 머리 → 채널 목록.
     expect(search.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(head.compareDocumentPosition(channels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // #3662: 「대화」 줄은 없다 — 구획 A는 인박스부터 시작한다.
+    // #3662: 「대화」 줄은 없다. 메뉴는 넷이고 차례가 정해져 있다(#8081, owner 2026-12-22). 구획 머리는 없다.
     expect(host.querySelector('[data-testid="nav-chat"]')).toBeNull();
     expect(labelsIn(head as HTMLElement, '[data-testid="sidebar-destinations"] nav')).toEqual([
       "인박스",
+      "업무",
       "멤버",
+      "AI",
     ]);
-    expect(
-      [...head.querySelectorAll('[data-testid="sidebar-section-agent-work"] a')].map((a) =>
-        a.textContent?.replace(/\d+$/, "").trim()
-      )
-    ).toEqual(["AI", "에이전트", "작업"]);
-    // ADR-0202 D6: 다섯 줄(내 작업·팀 작업·활동·작업 콘솔·작업 흐름)이 「작업」 한 줄이다.
+    expect(head.querySelector('[data-testid^="sidebar-section-"]')).toBeNull();
+    expect(host.querySelector('[data-testid="nav-agents"]')).toBeNull();
+    // ADR-0202 D6: 다섯 줄(내 작업·팀 작업·활동·작업 콘솔·작업 흐름)이 「업무」 한 줄이다.
     expect(head.querySelector('[data-testid="nav-work"]')?.getAttribute("href")).toBe("/work");
     for (const id of HIDDEN_SIDEBAR_IDS) expect(head.querySelector(`[data-testid="${id}"]`), id).toBeNull();
-    expect(
-      head.querySelector('[data-testid="sidebar-section-agent-work-header"]')?.textContent
-    ).toContain("에이전트·작업");
   });
 
-  it("웹에서도 「작업」 줄이 선다", async () => {
+  it("웹에서도 「업무」 줄이 선다", async () => {
     shell.desktop = false;
     const host = await mount({ switcherOpen: false });
     expect(rowCount(host, "nav-work")).toBe(1);
@@ -965,7 +961,9 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
 
   it.each([
     ["/inbox", "nav-inbox"],
-    ["/agents", "nav-agents"],
+    // 「에이전트」 줄은 없다(#8081): 옛 주소는 열리고, 명부가 있는 「AI」가 선택이다.
+    ["/agents", "nav-ai"],
+    [`/agents?agent=${MEMBER_ID}`, "nav-ai"],
     ["/ai", "nav-ai"],
     ["/ai/team-keys", "nav-ai"],
     ["/directory", "nav-directory"],
@@ -994,17 +992,18 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
     }
   );
 
-  it("「AI」 행은 「에이전트·작업」 맨 위에 서고 /ai 로 간다. 「에이전트」 행도 그대로다 (AIH-3)", async () => {
+  it("위아래 화살표로 인박스 · 업무 · 멤버 · AI · 첫 채널을 차례로 걷는다 (#8081)", async () => {
     const host = await mount({ switcherOpen: false });
-    const ai = host.querySelector<HTMLAnchorElement>('[data-testid="nav-ai"]');
-    const agents = host.querySelector<HTMLAnchorElement>('[data-testid="nav-agents"]');
-    expect(ai?.getAttribute("href")).toBe("/ai");
-    expect(ai?.textContent).toContain("AI");
-    expect(agents?.getAttribute("href")).toBe("/agents");
-    expect(ai!.compareDocumentPosition(agents!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const section = ai!.closest("section, [data-testid^='sidebar-section']") ?? ai!.parentElement!.parentElement!;
-    const first = section.querySelector("a");
-    expect(first).toBe(ai);
+    const at = () => document.activeElement?.getAttribute("data-testid");
+    act(() => host.querySelector<HTMLElement>('[data-testid="nav-inbox"]')!.focus());
+    const walked = [at()];
+    for (let i = 0; i < 4; i += 1) {
+      act(() => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      });
+      walked.push(at());
+    }
+    expect(walked).toEqual(["nav-inbox", "nav-work", "nav-directory", "nav-ai", "channel-item"]);
   });
 
   it("안 읽은 멘션 수는 인박스 줄의 잉크 알약으로 서고 이름에 뜻이 붙는다", async () => {
@@ -1021,15 +1020,15 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
   });
 });
 
-describe("접힘(⌘B): 레일이 목적지 아이콘 넷을 이어 붙인다 (#3334, ADR-0202 D6)", () => {
-  const RAIL_DEST_IDS = ["rail-chat", "rail-inbox", "rail-agents", "rail-work"];
+describe("접힘(⌘B): 레일이 대화와 메뉴 넷을 같은 차례로 이어 붙인다 (#3334, #8081)", () => {
+  const RAIL_DEST_IDS = ["rail-chat", "rail-inbox", "rail-work", "rail-directory", "rail-ai"];
   const railIcons = (host: HTMLElement) =>
     [...host.querySelectorAll('[data-testid="workspace-rail"] nav[aria-label="앱 탐색"] a')].map((a) =>
       a.getAttribute("data-testid")
     );
 
-  it.each([true, false])("접히면 구분선 아래 네 목적지가 모두 선다 (desktop=%s)", async (desktop) => {
-    // 「작업」은 웹에서도 선다: 하나라도 빠지면 접힌 동안 그 목적지로 갈 길이 사라진다.
+  it.each([true, false])("접히면 구분선 아래 다섯 목적지가 모두 선다 (desktop=%s)", async (desktop) => {
+    // 「업무」는 웹에서도 선다: 하나라도 빠지면 접힌 동안 그 목적지로 갈 길이 사라진다.
     shell.desktop = desktop;
     const host = await mount({ collapsed: true, switcherOpen: false });
     expect(railIcons(host)).toEqual(RAIL_DEST_IDS);
@@ -1042,7 +1041,7 @@ describe("접힘(⌘B): 레일이 목적지 아이콘 넷을 이어 붙인다 (#
     // 아이콘마다 이름(글자)이 있다: 이름 없는 아이콘이 「내 작업」이 어디 갔는지 모르게 했다.
     expect(
       [...rail.querySelectorAll('nav[aria-label="앱 탐색"] a')].map((a) => a.textContent)
-    ).toEqual(["대화", "인박스", "에이전트", "작업"]);
+    ).toEqual(["대화", "인박스", "업무", "멤버", "AI"]);
   });
 
   it("접힌 인박스 아이콘의 배지가 나에게 필요한 일 수다", async () => {
@@ -1054,13 +1053,18 @@ describe("접힘(⌘B): 레일이 목적지 아이콘 넷을 이어 붙인다 (#
     expect(tile.getAttribute("aria-label")).toBe("인박스, 나에게 필요한 일 3개");
   });
 
-  it("접힘에서 지금 있는 목적지 하나만 aria-current다", async () => {
+  it.each([
+    ["/work?view=team", "rail-work"],
+    ["/directory", "rail-directory"],
+    ["/ai/agents", "rail-ai"],
+    ["/agents", "rail-ai"],
+  ])("접힘에서 %s 는 %s 하나만 aria-current다", async (entry, testId) => {
     shell.desktop = true;
-    const host = await mount({ collapsed: true, entry: "/work?view=team", switcherOpen: false });
+    const host = await mount({ collapsed: true, entry, switcherOpen: false });
     const current = [
       ...host.querySelectorAll('[data-testid="workspace-rail"] [aria-current="page"]'),
     ].map((a) => a.getAttribute("data-testid"));
-    expect(current).toEqual(["rail-work"]);
+    expect(current).toEqual([testId]);
   });
 });
 
@@ -1093,8 +1097,13 @@ describe("나에게 필요한 일 = 인박스 알약 단일 출처 (#3337, #3334
     try {
       const host = await mount({ mentions: 2, switcherOpen: false });
       await vi.waitFor(() => expect(badge(host)).toBe("5"));
+      // 수는 인박스 하나가 센다: 「업무」에는 점만 선다(#8081).
+      expect(host.querySelector('[data-testid="nav-work"] [data-testid="row-dot"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="nav-work"]')?.textContent).toBe("업무");
       const folded = await mount({ mentions: 2, collapsed: true, switcherOpen: false });
       await vi.waitFor(() => expect(railBadge(folded)).toBe("5"));
+      expect(folded.querySelector('[data-testid="rail-work-dot"]')).not.toBeNull();
+      expect(folded.querySelector('[data-testid="rail-work-badge"]')).toBeNull();
     } finally {
       act(() => store.observe([], null));
     }
@@ -1141,7 +1150,7 @@ describe("레일과 목록 열 머리는 탭마다 바뀌지 않는다 (#3280, #
     shell.desktop = true;
     const host = await mount({ switcherOpen: false });
     const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-    const ROWS = ["nav-inbox", "nav-directory", "nav-ai", "nav-agents", "nav-work"];
+    const ROWS = ["nav-inbox", "nav-work", "nav-directory", "nav-ai"];
     const head = q("sidebar-list-head")!;
     const destinations = q("sidebar-destinations")!;
     const rows = ROWS.map((id) => q(id)!);
@@ -1150,7 +1159,7 @@ describe("레일과 목록 열 머리는 탭마다 바뀌지 않는다 (#3280, #
     const bodySlot = q("sidebar-body-slot")!;
     const expectSame = (step: string) => {
       expect(q("sidebar-list-head"), `${step}: 머리`).toBe(head);
-      expect(q("sidebar-destinations"), `${step}: 구획 A·B`).toBe(destinations);
+      expect(q("sidebar-destinations"), `${step}: 목적지`).toBe(destinations);
       ROWS.forEach((id, i) => expect(q(id), `${step}: ${id}`).toBe(rows[i]));
       expect(q("workspace-rail"), `${step}: 레일`).toBe(rail);
       expect(q("open-quick-switcher"), `${step}: 검색`).toBe(search);

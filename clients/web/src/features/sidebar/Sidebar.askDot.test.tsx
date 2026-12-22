@@ -312,6 +312,8 @@ const eventually = (check: () => void) =>
     check();
   });
 
+/** 「업무」 줄의 점(#8081): 채널 점과 같은 물음에서 나온다. */
+const workDot = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="nav-work"] [data-testid="row-dot"]');
 const dot = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="channel-ask-dot"]');
 const badge = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="agent-turn-badge"]');
 
@@ -378,6 +380,11 @@ describe("채널 줄의 점 (#8066)", () => {
     await eventually(() => expect(dot(host)).not.toBeNull());
     expect(badge(host)).toBeNull();
     expect(host.textContent).not.toContain("승인 필요");
+    // 「업무」에도 점이 서고 수는 없다(수는 인박스). 점의 뜻은 줄의 접근성 이름이 말한다.
+    expect(workDot(host)?.dataset.tone).toBe("amber");
+    const work = host.querySelector('[data-testid="nav-work"]');
+    expect(work?.textContent).toBe("업무");
+    expect(work?.getAttribute("aria-label")).toBe("업무, 답할 것이 있어요");
     // 무엇인지는 줄의 접근성 이름이 말한다.
     expect(host.querySelector('[data-testid="channel-ask"]')?.textContent).toContain("달무리봇");
     // 사이드바 카드는 없다.
@@ -390,6 +397,8 @@ describe("채널 줄의 점 (#8066)", () => {
     const host = await mountSidebar([waitingApproval()]);
     await eventually(() => expect(badge(host)).toBeNull());
     expect(dot(host)).toBeNull();
+    expect(workDot(host)).toBeNull();
+    expect(host.querySelector('[data-testid="nav-work"]')?.getAttribute("aria-label")).toBeNull();
     expect(host.textContent).not.toContain("승인 필요");
   });
 
@@ -397,6 +406,7 @@ describe("채널 줄의 점 (#8066)", () => {
     const host = await mountSidebar([waitingApproval({ expiresAtMs: Date.now() - 60_000 })]);
     await eventually(() => expect(api.fetchApprovals).toHaveBeenCalled());
     expect(dot(host)).toBeNull();
+    expect(workDot(host)).toBeNull();
   });
 
   it("물음이 없으면 도는 일은 예전대로 「작업 중」이다", async () => {

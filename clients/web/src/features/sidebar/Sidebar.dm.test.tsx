@@ -530,7 +530,7 @@ const foldLine = (host: HTMLElement) =>
   host.querySelector('[data-testid="gone-dm-toggle"]') ?? (host.textContent?.includes("나간 멤버와의 대화") ? host : null);
 
 describe("사이드바 DM 구획 (#3662)", () => {
-  it("「대화」 줄(nav-chat)은 없다 — 구획 A는 인박스·멤버부터다", async () => {
+  it("「대화」 줄(nav-chat)은 없다 — 메뉴는 인박스부터다", async () => {
     const host = await mount();
     expect(host.querySelector('[data-testid="nav-chat"]')).toBeNull();
     expect(host.querySelector('[data-testid="nav-inbox"]')).not.toBeNull();

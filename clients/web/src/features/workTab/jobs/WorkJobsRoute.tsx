@@ -590,7 +590,7 @@ export function WorkJobsRoute() {
         <SidebarDrawerToggle />
         <h1 className="flex min-w-0 items-center gap-2 text-title font-bold text-ink">
           <ListChecks aria-hidden className="size-4 shrink-0 text-icon" />
-          <span className="truncate">{WORK_JOBS_COPY.title}</span>
+          <span className="truncate">{formatMessage("workItems.nav.title")}</span>
         </h1>
         {hasData && (
           <span
