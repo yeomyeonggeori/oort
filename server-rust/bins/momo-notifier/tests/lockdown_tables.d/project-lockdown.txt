@@ -1,0 +1,12 @@
+# project-lockdown (#8123; ADR-0236 데이터 계약): momo_app alone holds SELECT/INSERT/UPDATE on the five
+# project tables (no DELETE: projects are archived, seats are marked left).
+project
+project_member
+project_stage
+project_milestone
+project_channel
+allow project momo_app SELECT,INSERT,UPDATE
+allow project_member momo_app SELECT,INSERT,UPDATE
+allow project_stage momo_app SELECT,INSERT,UPDATE
+allow project_milestone momo_app SELECT,INSERT,UPDATE
+allow project_channel momo_app SELECT,INSERT,UPDATE

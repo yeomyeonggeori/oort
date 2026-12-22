@@ -24,12 +24,10 @@
 //!
 //! What the grant does introduce is a *staleness window*: a member evicted from
 //! a channel can still signal 「작성 중」 there until their grant expires. That
-//! window is [`EPHEMERAL_GRANT_TTL_SECONDS`] = 60s, and it is **strictly
-//! shorter than the eviction lag that already exists on the read side** — an
-//! evicted member's Centrifugo subscription is only re-authorized when they
-//! resubscribe (this server has no unsubscribe call), so they keep *receiving*
-//! that channel's messages for longer than they can announce that they are
-//! typing in it. The new window is therefore covered by the old one.
+//! window is [`EPHEMERAL_GRANT_TTL_SECONDS`] = 60s. It is a write of one
+//! ephemeral 「typing」 signal and nothing else: the read side closes with the
+//! eviction itself (#5393 — the relay ends the member's open subscriptions, and
+//! the subscribe proxy refuses new ones), so the grant shows them nothing.
 //!
 //! ## Why the signing key is derived rather than reused
 //!

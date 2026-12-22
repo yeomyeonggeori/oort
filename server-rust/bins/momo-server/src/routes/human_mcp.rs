@@ -550,6 +550,8 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 Extension(principal.clone()),
                 Path((workspace, channel.to_string())),
                 marker(),
+                // A connection is never a full app session (ADR-0226 I3 · ADR-0222 증보 K1).
+                None,
                 Json(request),
             )
             .await?;

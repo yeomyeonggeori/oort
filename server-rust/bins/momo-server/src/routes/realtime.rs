@@ -20,7 +20,9 @@
 //! bearer valid for its whole TTL, so channels baked into one would keep an
 //! evicted member subscribed until it expired. Asking per subscribe means
 //! **eviction takes effect immediately** (L4 §C4), which is the only version of
-//! "removed from the channel" that is true.
+//! "removed from the channel" that is true. A subscription that is already open is
+//! not asked about again; the transaction that ends the membership queues its
+//! release and `momo-relay` closes it (`momo_outbox::release`, #5393).
 //!
 //! ## The three checks a subscribe passes, in order
 //!

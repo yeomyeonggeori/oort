@@ -39,7 +39,8 @@ use crate::routes::work_item_handoffs::{
     load_pending_handoffs_for_items_in_tx, settle_work_item_db,
 };
 use crate::routes::work_items::{
-    dto, parse_number, work_session, ItemRow, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE, VISIBLE_ITEM,
+    dto, parse_number, withhold_message_title, work_session, ItemRow, DEFAULT_PAGE, ITEM_COLUMNS,
+    MAX_PAGE, VISIBLE_ITEM,
 };
 use crate::AppState;
 
@@ -306,6 +307,7 @@ pub async fn list(
             .ok_or_else(|| ApiError::bad_request("limit must be 1...100"))?,
     };
     let task_filter = filter.clone();
+    let connection = dev.clone();
     let (rows, counts, mut pending) = settle_work_item_db(
         "work_items.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -342,7 +344,10 @@ pub async fn list(
         .map(|(row, activity)| {
             let handoff = pending.remove(&row.0);
             WorkItemListRowDto {
-                item: dto(row, handoff),
+                item: dto(
+                    withhold_message_title(row, &principal, connection.as_ref()),
+                    handoff,
+                ),
                 activity,
             }
         })
@@ -442,6 +447,7 @@ mod tests {
         let item = WorkItemDto {
             created_via: Some("dev".into()),
             closed_via: None,
+            title_source: Some("message".into()),
             id: id.clone(),
             number: 1,
             title: "t".into(),
@@ -491,6 +497,7 @@ mod tests {
                 "createdAtMs",
                 "createdVia",
                 "closedVia",
+                "titleSource",
                 "closedAtMs",
                 "closedByMemberId",
                 "openStatus",

@@ -1,0 +1,7 @@
+# work-item-follow-lockdown (#8071; ADR-0222 증보 K7): every role that writes agent_run, agent_run_event or approval
+# signals adds a row through the triggers (INSERT only); momo_app alone reads, backs off and empties the list.
+work_item_follow_signal
+allow work_item_follow_signal momo_app SELECT,INSERT,UPDATE,DELETE
+allow work_item_follow_signal momo_relay INSERT
+allow work_item_follow_signal momo_worker INSERT
+allow work_item_follow_signal momo_notifier INSERT

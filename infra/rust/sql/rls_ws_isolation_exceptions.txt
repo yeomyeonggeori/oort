@@ -42,3 +42,4 @@ public.message dm_agent_read_boundary,dm_leave_history_floor,message_mem_no_writ
 public.message_reminder reminder_owner 0070813513b3b2c7e37f32886df4704f # workspace plus owner-member reminder policy (migration 082)
 public.scheduled_message scheduled_message_author,scheduled_message_sched_definer 8d1254c5ac00afacd5dfae94a9c28a7c # author-scoped workspace policy plus momo_sched_definer read policy (ADR-0208)
 public.scheduled_message_attachment scheduled_message_attachment_author 965648eb3fe26337d29d5b5f53e7dfd4 # author-scoped workspace policy (ADR-0208)
+public.work_item_follow_signal work_item_follow_signal_definer,ws_isolation 8a7ec76bc561c6d52efdb21b9c960d95 # ws_isolation plus momo_work_follow_definer read policy over due rows, ids and times only (ADR-0222 K7, migration 308)
