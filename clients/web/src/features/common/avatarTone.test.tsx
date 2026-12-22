@@ -4,9 +4,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RosterMember } from "@momo/core/lib/api";
+import { agentFaceTone } from "@momo/core/features/workspace/agentFace";
 import { DmAvatar } from "@/features/sidebar/DmAvatar";
 import { MemberAvatar } from "./MemberAvatar";
-import { HUMAN_TONE_CLASSES, avatarSurfaceClass, avatarToneIndex } from "./avatarTone";
+import { AGENT_TONE_CLASSES, HUMAN_TONE_CLASSES, avatarSurfaceClass, avatarToneIndex } from "./avatarTone";
 
 // 사이드바 DM 기본 아바타 (#4148): 원형이 바탕에서 또렷이 읽히고, 사람은 멤버 id 로 서로 구분된다.
 
@@ -78,8 +79,10 @@ describe("avatarSurfaceClass: kind 별 채움·테두리", () => {
     expect(cls).toContain(HUMAN_TONE_CLASSES[avatarToneIndex("u1")]);
     expect(cls).not.toContain("bg-surface-hover");
   });
-  it("agent: 테두리 + agent 토큰", () => {
-    expect(avatarSurfaceClass("agent", "a")).toBe("border border-line bg-agent-soft text-agent");
+  it("agent: id 가 고른 단이고, 사진 · 기본 신원 그림의 바탕은 옅은 에이전트 면이다 (#8107)", () => {
+    expect(avatarSurfaceClass("agent", "a")).toBe(AGENT_TONE_CLASSES[agentFaceTone("a") - 1]);
+    expect(avatarSurfaceClass("agent", "a", true)).toBe("border border-avatar-edge bg-agent-soft text-agent");
+    expect(avatarSurfaceClass("agent", "a", false, true)).toBe("border border-line bg-agent-soft text-agent");
   });
   it("unknown: 점선 테두리, 채움 없음, 흐린 글자", () => {
     const cls = avatarSurfaceClass("unknown", null);
@@ -123,12 +126,11 @@ describe("DmAvatar 렌더", () => {
     expect(new Set(tones).size).toBeGreaterThanOrEqual(3);
   });
 
-  it("에이전트: 둥근 사각 + agent 토큰 + 테두리", () => {
+  it("에이전트: 둥근 사각 + id 가 고른 단", () => {
     const el = box(mount(dm(member("ag", { kind: "agent", displayName: "김인턴" }))));
-    expect(el.className).toContain("rounded-sm");
+    expect(el.className).toContain("rounded-agent-face");
     expect(el.className).not.toContain("rounded-full");
-    expect(el.className).toContain("bg-agent-soft");
-    expect(el.className).toContain("border border-line");
+    expect(el.className).toContain(AGENT_TONE_CLASSES[agentFaceTone("ag") - 1]);
   });
 
   it("나간 멤버(unknown): 점선 테두리 원 + 사람 아이콘, 이니셜 없음", () => {

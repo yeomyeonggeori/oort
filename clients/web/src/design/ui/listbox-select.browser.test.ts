@@ -427,7 +427,7 @@ async function buildLongListAssets(): Promise<LongListAssets> {
       "import.meta.env": JSON.stringify({ DEV: false, PROD: true, MODE: "test", SSR: false }),
       "import.meta.url": JSON.stringify("https://example.test/listbox-select-harness.js"),
     },
-    loader: { ".png": "dataurl", ".svg": "dataurl" },
+    loader: { ".png": "dataurl", ".webp": "dataurl", ".svg": "dataurl" },
     logLevel: "silent",
   });
   const js = bundled.outputFiles.find((file) => file.path.endsWith(".js"))?.text;

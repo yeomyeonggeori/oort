@@ -2179,13 +2179,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "タブが前面にあり対象が画面に見えている場合は通知しません。同じ種類が続くとまとめて送ります。このタブが開いている間だけ届きます。タブタイトルの（数字）は通知設定に関係なく常に表示されます。種類別の OS 通知オフはこのデバイスにのみ保存されます。"
+      "value": "このタブが開いている間だけ届きます。種類別のオフはこのデバイスにのみ保存されます。"
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "ウィンドウが前面にあり対象が画面に見えている場合は通知しません。同じ種類が続くとまとめて送ります。リマインダーは期限になるとアプリが前面にあっても通知します。種類別の OS 通知オフはこのデバイスにのみ保存されます。"
+      "value": "リマインダーは期限になるとアプリが前面にあっても通知します。種類別のオフはこのデバイスにのみ保存されます。"
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -2355,7 +2355,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "ローカルペインが入力を待っています。"
+      "value": "このデバイスのセッションが入力を待っています。"
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -3319,7 +3319,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "サブスクリプションを作成"
+      "value": "Webhook を作成"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3335,13 +3335,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "新しいサブスクリプションを作成"
+      "value": "Webhook を作成"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "サブスクリプションを削除"
+      "value": "Webhook を削除"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3363,7 +3363,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " のサブスクリプションを削除しました。"
+      "value": " の Webhook を削除しました。"
     }
   ],
   "settings.eventSub.deleting": [
@@ -3375,7 +3375,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "本番サーバーは公開 HTTPS アドレスのみ受け付けます。保存前にサーバーがアドレスを確認し、社内ネットワークやローカルアドレスは拒否されます。"
+      "value": "本番サーバーは公開 HTTPS アドレスのみ受け付けます。"
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3399,13 +3399,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "下で送信先 URL とイベントを選ぶと、その時点から送信が始まります。"
+      "value": "下で送信先とイベントを選んで作成します。"
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "送信中のサブスクリプションはまだありません。"
+      "value": "送信 Webhook はまだありません。"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3429,25 +3429,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "ワークスペースで起きた出来事を外部の HTTPS アドレスへ送信します。Slack 通知、社内ダッシュボード、自動化スクリプトの連携に使います。"
+      "value": "ワークスペースの出来事を外部サービスへ送ります。"
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。"
+      "value": "DM・グループDM・機密チャンネルは送信されません。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "外部へのイベント送信が必要な場合は、オーナーまたは管理者に依頼してください。"
+      "value": "必要な場合はオーナーまたは管理者に依頼してください。"
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "外部への通知はオーナーまたは管理者のみが作成・削除できます。"
+      "value": "送信 Webhook を管理できるのはオーナーと管理者だけです。"
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3497,13 +3497,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "サブスクリプションを作成しました。署名シークレットはこの画面でのみ表示されるため、今すぐ控えてください。"
+      "value": "Webhook を作成しました。署名シークレットはこの画面でのみ表示されるため、今すぐ控えてください。"
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "受信側はこのシークレットでリクエスト署名を検証します。シークレット管理ツールに保存してからこのブロックを閉じてください。再表示はできず、紛失した場合はサブスクリプションを削除して作り直す必要があります。一覧にはアドレスと状態のみが残ります。"
+      "value": "受信側はこのシークレットで署名を検証します。紛失した場合は Webhook を削除して作り直してください。"
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3547,7 +3547,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "イベントサブスクリプション"
+      "value": "送信 Webhook"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -4060,13 +4060,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "配布版の oort アプリには含まれています。開発ビルドの場合は作業ホストプログラムを一緒にビルドしてからアプリを開き直してください。"
+      "value": "配布版の oort アプリで行ってください。"
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "このビルドには作業ホストプログラムが含まれていません。"
+      "value": "このアプリには作業ホストプログラムが含まれていません。"
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5151,7 +5151,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "サーバー環境値"
+      "value": "サーバー設定値"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -5229,7 +5229,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "このサーバーに接続されたAIサブスクリプションの残り利用量を割合で表示します。費用は下に別に表示します。"
+      "value": "このサーバーに接続したAIサブスクリプションの残量です。"
     }
   ],
   "settings.quota.emptyDetail": [
@@ -5253,31 +5253,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "請求主体"
+      "value": "費用を払うアカウント"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "広い権限"
+      "value": "権限の広い接続"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "キー世代"
+      "value": "保管庫の暗号キーの交換"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "失効待ち等の失敗"
+      "value": "失効が終わっていないキー"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "古い資格情報"
+      "value": "古いキー"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -5289,105 +5289,133 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "所有者不在"
+      "value": "所有者のいないキー"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "別名 "
+      "value": "所有者なし"
+    }
+  ],
+  "settings.security.chipOld": [
+    {
+      "type": 0,
+      "value": "90日超過"
+    }
+  ],
+  "settings.security.flagCheck": [
+    {
+      "type": 0,
+      "value": "設定で確認してください"
+    }
+  ],
+  "settings.security.flagCount": [
+    {
+      "type": 0,
+      "value": "確認が必要なものが"
     },
     {
-      "type": 1,
-      "value": "alias"
-    }
-  ],
-  "settings.security.auditAdminHeading": [
-    {
-      "type": 0,
-      "value": "セキュリティ点検 · 管理者点検"
-    }
-  ],
-  "settings.security.auditPersonalHeading": [
-    {
-      "type": 0,
-      "value": "セキュリティ点検 · 個人点検"
-    }
-  ],
-  "settings.security.auditReadOnlyNote": [
-    {
-      "type": 0,
-      "value": "読み取り専用の点検です。ここでは直接設定を変更せず、必要な設定画面へ移動します。"
-    }
-  ],
-  "settings.security.auditTitle": [
-    {
-      "type": 0,
-      "value": "セキュリティ点検"
-    }
-  ],
-  "settings.security.checkedAt": [
-    {
-      "type": 0,
-      "value": "確認 "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
-  "settings.security.detailActionRequired": [
-    {
-      "type": 0,
-      "value": "キー世代の確認が必要です"
-    }
-  ],
-  "settings.security.detailCount": [
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": "件確認済み"
+      "value": "件あります"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagExpiredApps": [
     {
       "type": 0,
-      "value": "確認できる資料なし"
-    }
-  ],
-  "settings.security.detailRotationRecommended": [
-    {
-      "type": 0,
-      "value": "キー世代の更新を推奨します"
-    }
-  ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 0,
-      "value": "サーバー設定由来のチームキー "
+      "value": "再接続が必要なアプリ "
     },
     {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": "件確認済み"
+      "value": "件"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "確認済み"
+      "value": "チームで使うキーがありません"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "0件確認済み"
+      "value": "チームAIの費用を払うアカウントがまだありません"
+    }
+  ],
+  "settings.security.flagStale": [
+    {
+      "type": 0,
+      "value": "作成から90日を超えたキー "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "settings.security.flagStaleDetail": [
+    {
+      "type": 0,
+      "value": "新しいキーに替えると安全です"
+    }
+  ],
+  "settings.security.flagUnowned": [
+    {
+      "type": 0,
+      "value": "所有者のいないキー "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "settings.security.flagUnownedDetail": [
+    {
+      "type": 0,
+      "value": "上の一覧から失効できます"
+    }
+  ],
+  "settings.security.flagUnusedKey": [
+    {
+      "type": 0,
+      "value": "自分のキーを90日以上使っていません"
+    }
+  ],
+  "settings.security.flagVaultKeyDetail": [
+    {
+      "type": 0,
+      "value": "サーバー運営者に知らせてください"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "保管庫の暗号キーの点検が必要です"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "保管庫の暗号キーを替える時期です"
     }
   ],
   "settings.security.forbidden": [
@@ -5402,10 +5430,32 @@ export const catalog: MessageCatalog = {
       "value": "設定へ移動"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、設定へ移動"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "不明なメンバー"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "個人APIキー"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
     }
   ],
   "settings.security.lastChecked": [
@@ -5428,52 +5478,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "最終使用: 確認できる資料なし"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "セキュリティ状態を読み込めませんでした。"
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "自分の接続と最終使用・確認時刻を確認します。別名と請求情報は本人にのみ表示されます。"
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "確認された個人接続はありません。"
+      "value": "まだ預けたものはありません。"
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "確認できる資料なし"
+      "value": "現在は確認できません。"
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "マイ保管庫"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "別名なし"
+      "value": "自分が預けたもの"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "セキュリティ保管庫を開く"
+      "value": "保管庫を開く"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -5485,31 +5517,59 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "アプリ権限"
+      "value": "自分のアプリ権限"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "デバイス"
+      "value": "自分のデバイス"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "利用権"
+      "value": "自分のAPIキー"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "ツール"
+      "value": "自分のツール"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "最近の資格情報利用"
+      "value": "自分のキーを最後に使った時"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人が預けています。内容は本人だけに表示されます。"
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人は現在ここでは使えません。"
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "メンバーが各自預けたもの"
     }
   ],
   "settings.security.retry": [
@@ -5518,40 +5578,49 @@ export const catalog: MessageCatalog = {
       "value": "再試行"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件は問題ありません"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "確認すること "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "確認すること"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件はまだ確認できません"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "失効"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "要対応"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "確認できる資料なし"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "正常"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "要確認"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "有効"
     }
   ],
   "settings.security.statusRevoked": [
@@ -5560,82 +5629,111 @@ export const catalog: MessageCatalog = {
       "value": "失効済み"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "割り当て済み個人キー"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "サーバー設定由来のチームキー"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "ワークスペースチームキー"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "バックアップ"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "プライマリ"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "個人接続あり"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "個人接続なし"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "ワークスペース利用停止中"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "個人接続の有無"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "ワークスペースのオーナー・管理者がチームキーの出所、割り当て状況、個人接続の有無を確認します。他人の別名や原文は表示されません。"
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "確認されたチーム項目はありません。"
+      "value": "チームで使うキーはまだありません。"
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "オーナーと管理者だけに表示されます。"
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "チーム保管庫"
+      "value": "チームで使うもの"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "このサーバーはセキュリティ保管庫の読み取りにまだ対応していません。"
+      "value": "このサーバーではまだ保管庫を表示できません。"
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "先頭のキーが使えないときに使います"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんだけが呼べるエージェントが使います"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "現在このキーを使う人はいません"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "自分だけが呼べるエージェントが使います"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "ほかを選ばなければこのキーを使います"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "自分 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "自分 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · チーム "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "APIキーを預けておく場所です。預けた値は二度と表示されません。"
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "保管庫"
     }
   ],
   "settings.shellD.backToApp": [
@@ -5845,13 +5943,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "メッセンジャーとデスクトップ作業空間で使うショートカットです。変更したキーはこのデバイスにのみ保存されます。ターミナルにフォーカスがあるときはターミナルが優先されます。下のキーを変更してもターミナルからアプリへ渡るキーは増えません。"
+      "value": "ターミナルにフォーカスがあるときはターミナルが優先されます。"
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "メッセンジャー内で使うショートカットです。変更したキーはこのブラウザーにのみ保存されます。ブラウザーが優先するキー（新しいタブ、再読み込みなど）や入力欄の書式キー（太字、斜体）は割り当てられません。「デスクトップ専用」のキーはデスクトップアプリでのみ動作します。"
+      "value": "ブラウザーが優先するキー（新しいタブ、再読み込みなど）や入力欄の書式キー（太字、斜体）は割り当てられません。"
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -6445,7 +6543,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T はドックにフォーカスがあるときのみ動作します。"
+      "value": "⌘T はターミナルにフォーカスがあるときのみ動作します。"
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6469,7 +6567,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "ターミナルドックを開閉"
+      "value": "ターミナルを開閉"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6487,7 +6585,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "ドックをメイン領域全体に広げます。"
+      "value": "ターミナルをメイン領域全体に広げます。"
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6517,7 +6615,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "ローカルターミナルはこのデバイスでシェルとハーネスを開きます。出力はこのデバイス内に留まり、サーバーには保存されません。ターミナルにフォーカスがあるときは下の表のキーのみアプリが受け取り、Esc を含む残りのキーはすべてターミナルへ渡されます。"
+      "value": "ローカルターミナルはこのデバイスでシェルとコーディングツールを開きます。出力はこのデバイス内に留まり、サーバーには保存されません。ターミナルにフォーカスがあるときは下の表のキーのみアプリが受け取り、Esc を含む残りのキーはすべてターミナルへ渡されます。"
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6635,7 +6733,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "ライトとダークの両方を持つテーマのみ表示しています。片方のみのテーマはライトまたはダークから選んでください。"
+      "value": "片方のみのテーマはライトまたはダークから選んでください。"
     }
   ],
   "settings.themeCard.modeDark": [
@@ -6701,7 +6799,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "アプリ全体で使う配色です。ライトとダークの両方を持つテーマはカラーモードに合わせて切り替わります。"
+      "value": "ライトとダークの両方を持つテーマはカラーモードに合わせて切り替わります。"
     }
   ],
   "settings.themeCard.styleLabel": [
@@ -6785,7 +6883,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "このビルドには作業ホストプログラムが含まれていません。"
+      "value": "このアプリには作業ホストプログラムが含まれていません。"
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -6961,7 +7059,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "チャンネルへの受信 URL はオーナーまたは管理者のみが作成・失効できます。"
+      "value": "受信 Webhook を作成・失効できるのはオーナーと管理者だけです。"
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -7075,13 +7173,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "エージェントが実際にコマンドを実行する場所です。デスクトップアプリは設定の「デバイス」からこの Mac を登録し、Linux サーバーの workd デーモンは自動で登録します。オンライン状態はサーバーが判定し、30秒ごとに再読み込みします。ホストキーはそのホストの外には出ません。"
+      "value": "エージェントが実際にコマンドを実行するコンピューターです。この Mac はデスクトップアプリの設定「デバイス」で登録し、Linux サーバーは自動で登録されます。ホストキーはそのホストの外には出ません。"
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "oort デスクトップアプリの設定「デバイス」でこの Mac を登録するとここに表示されます。Linux サーバーは workd デーモンの起動時に自動で登録されます。"
+      "value": "oort デスクトップアプリの設定「デバイス」でこの Mac を登録するとここに表示されます。Linux サーバーは自動で登録されます。"
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7297,7 +7395,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "ワークスペース既定値を継承しています。別の値を選んで保存すると自分のポリシーになります。"
+      "value": "ワークスペースの既定値を使っています。別の値を選んで保存すると自分だけに適用されます。"
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7357,7 +7455,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "ホスト喪失時の再開"
+      "value": "ホストの接続が切れたら"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7467,7 +7565,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "ワークスペース既定の再開ポリシー"
+      "value": "ワークスペースの既定値"
     }
   ]
 };

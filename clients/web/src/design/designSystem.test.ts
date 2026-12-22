@@ -251,11 +251,10 @@ describe("타이포 축", () => {
 
 /** 근거 없이 늘리지 않는다. 키는 선언을 잡는 정규식 조각(선택자 아닌 값 전체). */
 const FONT_SIZE_ALLOW: Array<{ decl: RegExp; why: string }> = [
-  { decl: /^font-size:\s*40px;/, why: "S0 환영 화면 워드마크(스케일 밖 의도된 예외, ADR-0193)" },
   { decl: /^font-size:\s*calc\(var\(--spacing-avatar-hero\)/, why: "히어로 아바타 이니셜은 아바타 크기의 비율" },
   { decl: /^font-size:\s*calc\(var\(--text-title\) \* 20 \/ 17\);/, why: "줄 도구 막대의 빠른 반응 이모지 20px(#4324): 역할을 늘리지 않고 --text-title의 20/17배" },
   { decl: /^font-size:\s*calc\(var\(--text-body\) \* 2\);/, why: "큰 이모지(R-9, #6768): 이모지만 보낸 글 줄, 역할을 늘리지 않고 --text-body의 두 배(기본 30px)" },
-  { decl: /^font-size:\s*clamp\(/, why: "S0 워드마크 유동 크기(--font-onboarding-wordmark)" },
+  { decl: /^font-size:\s*clamp\(/, why: "로그인 전 화면의 유동 제목(#8155)과 S0 워드마크(--font-onboarding-wordmark)" },
   { decl: /^font-size:\s*var\(--field-text-floor\);/, why: "입력 칸 16px 바닥(플랫폼 문턱, 롤 아님)" },
   { decl: /^font-size:\s*var\(--session-text-/, why: "세션 목록 지역 별칭, 값은 --text-*에 묶인다(아래 별도 시험)" },
 ];
@@ -304,9 +303,9 @@ describe("토큰 밖 글자 크기 금지", () => {
     }
   });
 
-  it("굵기 800은 CSS에 남지 않는다(S0 워드마크 한 곳만)", () => {
+  it("굵기 800은 CSS에 남지 않는다(첫 화면의 큰 글자는 글꼴이 아니라 윤곽이다, #8155)", () => {
     const heavy = [...codeOnly(CSS).matchAll(/font-weight:\s*(800|900);/g)];
-    expect(heavy).toHaveLength(1);
+    expect(heavy).toHaveLength(0);
   });
 });
 
@@ -425,6 +424,7 @@ const CONTAINER_PRIMITIVES = [
   "list-row.tsx",
   "permission-indicator.tsx",
   "popover.tsx",
+  "state-word.tsx",
   "status-chip.tsx",
   "tooltip.tsx",
 ] as const;
@@ -554,6 +554,9 @@ describe("컴포넌트는 스타일을 짓지 않는다 — 런타임 몫", () =
     // #6082 수리 1: 상태 쓰기 실패 한 줄은 트리거 바로 앞(탭 차례)에 서지만 `position: fixed`로 떠서, 자리를 기대는 상자(프로필 줄 ·
     // 접힘에서는 입력창 카드)의 잰 사각형에서 left · top 을 정한다. 지어낸 값이 없다(틈 8 · 가장자리 8은 메뉴 · 팝오버의 그 값).
     "features/sidebar/PresenceFailedLine.tsx",
+    // #8109: 추천 줄은 뜬 뒤 폭이 줄지 않게 지금까지 선 폭을 재어 바닥으로 두고, 크게 미리 보기는 가리킨 칸의 잰 사각형 위에 선다.
+    // 폭 · 자리가 모두 잰 값이고 지어낸 값이 없다.
+    "features/expressions/ComposerExpressionSuggest.tsx",
   ];
 
   it("런타임 스타일 작성자가 잔량 목록보다 늘지 않는다", () => {

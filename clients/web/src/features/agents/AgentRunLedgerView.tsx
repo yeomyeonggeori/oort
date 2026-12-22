@@ -99,10 +99,10 @@ export function RunListView({
                         // 전폭 행은 눌림을 채움으로 말하고 크기는 바꾸지 않는다(B4-3).
                         // 선택은 채움이 아니라 왼쪽 막대로 말한다: 채움은 hover도 쓰므로
                         // 포인터가 올라온 행과 고른 행이 같아 보인다.
-                        "flex w-full min-w-0 flex-col gap-1 border-l-2 py-2 pl-4 pr-4 text-left active:bg-surface-pressed focus-visible:focus-ring",
+                        "flex w-full min-w-0 flex-col gap-1 border-l-2 py-2 pl-4 pr-4 text-left row-wash focus-visible:focus-ring",
                         selected
-                          ? "border-ink bg-surface-hover"
-                          : "border-transparent hover:bg-surface-hover"
+                          ? "border-ink row-wash-open"
+                          : "border-transparent"
                       )}
                     >
                       <span className="flex min-w-0 items-baseline gap-2">

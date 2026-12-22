@@ -130,7 +130,8 @@ export default function WorkItemDetailScreen({
 }
 
 function homeChannelName(channels: readonly {id: string; name?: string | null}[], item: WorkItem): string {
-  return channels.find(c => idKey(c.id) === idKey(item.homeChannelId))?.name ?? '';
+  const home = item.homeChannelId;
+  return home === null ? '' : channels.find(c => idKey(c.id) === idKey(home))?.name ?? '';
 }
 
 type Format = ReturnType<typeof useFormatMessage>;
@@ -203,6 +204,8 @@ export function WorkItemDetailBody({
       {extras.description ? <Sentence style={styles.description}>{extras.description}</Sentence> : null}
       <GroupCard testID="work-item-fields">
         {DETAIL_FIELD_ORDER.map(key => {
+          // 채널 없는 업무(#8084)는 채널 줄을 세우지 않는다. 이름을 아직 모르는 채널은 줄이 그대로 선다.
+          if (key === 'channel' && item.homeChannelId === null) return null;
           const mode = fieldMode(key, item, online, rights);
           return (
             <ListRow

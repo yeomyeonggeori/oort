@@ -240,6 +240,12 @@ export const catalog: MessageCatalog = {
       "value": "Avec quel accès l’IA est-elle utilisée ?"
     }
   ],
+  "memoryGrantsAdmin.field.modelName": [
+    {
+      "type": 0,
+      "value": "Modèle"
+    }
+  ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
@@ -490,6 +496,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Uniquement "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.value.modelNamed": [
+    {
+      "type": 0,
+      "value": "Modèle "
     },
     {
       "type": 1,

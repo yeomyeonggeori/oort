@@ -387,7 +387,7 @@ describe("failure copy", () => {
   });
 
   it("keeps the generic join line for a 400 that names no password rule", () => {
-    const generic = "요청을 처리하지 못했습니다";
+    const generic = "요청을 처리하지 못했어요";
     // No code (an empty password, or any 400 older than the named rules).
     expect(
       msg(joinFailureCopy(new ApiError(400, "password is required")))
@@ -409,7 +409,7 @@ describe("failure copy", () => {
     const gateway = joinFailureCopy(
       new ApiError(404, "invite not found", "password_too_long")
     );
-    expect(msg(gateway)).toContain("유효하지 않은 초대 코드");
+    expect(msg(gateway)).toContain("쓸 수 없는 초대 코드");
     expect(gateway.onGateway).toBe(true);
   });
 
@@ -421,7 +421,7 @@ describe("failure copy", () => {
     );
     // A body that is not JSON is a client-side fault, not a verdict either.
     expect(msg(signInFailureCopy(new SyntaxError("bad json")))).toContain(
-      "서버 응답을 읽지 못했습니다"
+      "서버 응답을 읽지 못했어요"
     );
   });
 

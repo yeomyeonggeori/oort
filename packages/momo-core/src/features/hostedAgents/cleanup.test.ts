@@ -127,8 +127,8 @@ describe("RED PROOF ② 봇 삭제는 대화 기록을 파괴한다는 사실이
   });
 
   it("종류 안내가 함정을 감추지 않는다", () => {
-    expect(cleanupKindCopy("connector").caution).toContain("로컬");
-    expect(cleanupKindCopy("routine").caution).toContain("Active");
+    expect(cleanupKindCopy("connector").caution).toContain("이 기기");
+    expect(cleanupKindCopy("routine").caution).toContain("끄는 것만으로는");
     expect(cleanupKindCopy("local_plugin_files").caution).toContain("oort");
     expect(cleanupKindCopy("bot").caution).toContain("대화 기록");
   });

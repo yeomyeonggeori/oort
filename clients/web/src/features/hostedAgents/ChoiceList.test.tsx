@@ -58,7 +58,7 @@ describe("ChoiceList 그룹 잠금", () => {
     const row = host.querySelector("[data-choice-id='b']");
     expect(fieldset?.disabled).toBe(true);
     expect(fieldset?.hasAttribute("aria-disabled")).toBe(false);
-    expect(row?.className).toMatch(/hover:bg-surface-hover/);
+    expect(row?.className).toMatch(/(^| )row-wash( |$)/);
     expect(row?.className).not.toMatch(/opacity-50/);
   });
 

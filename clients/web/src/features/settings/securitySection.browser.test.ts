@@ -11,7 +11,7 @@ import { browserLaunchBlocked } from "@/testing/agentSandbox";
  * 설정 › 보안 (L5 금고 + L6 읽기 전용 보안 점검, #7475) 실제 Chromium 시험.
  *
  * 검증 항목:
- * 1. 밝게(1280) · 어둡게(1280) · 좁은 폭(400px)에서 내 금고 · 팀 금고 · 관리자 7종 · 개인 5종이 그려진다.
+ * 1. 밝게(1280) · 어둡게(1280) · 좁은 폭(400px)에서 내가 맡긴 것 · 팀이 함께 쓰는 것 · 살펴볼 것 12종이 그려진다.
  * 2. 400px에서도 가로 넘침 0 · 잘린 조작(clipped button) 0개다.
  * 3. 키보드 Tab으로 회수/이동 단추 사이를 이동한다.
  * 4. `MOMO_CAPTURE_DIR`이 설정되면 세 장면(light · dark · narrow-400) 캡처를 저장한다.
@@ -106,8 +106,11 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
               source: "provider_link",
               checkedAtMs: NOW,
               value: {
-                totalCount: 1,
-                items: [{ keyRef: "srv-primary", origin: "server_config", role: "primary", endpointLabel: "api.openai.com" }],
+                totalCount: 2,
+                items: [
+                  { keyRef: "srv-primary", origin: "server_config", role: "primary", endpointLabel: "https://api.anthropic.com/v1" },
+                  { keyRef: "srv-backup-1", origin: "server_config", role: "backup", endpointLabel: "https://api.openai.com/v1" },
+                ],
               },
             },
             {
@@ -123,7 +126,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
                   keyRef: "00000000-0000-7000-8000-0000000004a1",
                   ownerMemberId: MEMBER_ID,
                   format: "openai",
-                  endpointLabel: "api.openai.com",
+                  endpointLabel: "https://api.x.ai/v1",
                   assignmentStatus: "active",
                   issuedAtMs: NOW - STALE_CREDENTIAL_WARN_MS - 10_000,
                   revokedAtMs: null,
@@ -159,8 +162,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
                 items: [{
                   keyRef: "00000000-0000-7000-8000-0000000005a1",
                   origin: "legacy_assigned",
-                  format: "openai",
-                  endpointLabel: "api.openai.com",
+                  format: "anthropic",
+                  endpointLabel: "https://api.anthropic.com/v1",
                   alias: "내 업무 키",
                   billingAccount: "org-self",
                   status: "active",
@@ -251,7 +254,7 @@ async function buildAssets(): Promise<Assets> {
       "import.meta.url": JSON.stringify("https://example.test/security-section-harness.js"),
       "import.meta.glob": "__viteGlob",
     },
-    loader: { ".png": "dataurl", ".svg": "dataurl" },
+    loader: { ".png": "dataurl", ".webp": "dataurl", ".svg": "dataurl" },
     logLevel: "silent",
   });
   const js = bundled.outputFiles.find((file) => file.path.endsWith(".js"))?.text;
@@ -263,6 +266,8 @@ async function buildAssets(): Promise<Assets> {
 
   const sources = [
     join(SRC, "features/settings/SecuritySection.tsx"),
+    join(SRC, "features/settings/aiAccountsParts.tsx"),
+    join(SRC, "features/aiHub/tools/toolCardParts.tsx"),
     ...collectSourceFiles(join(SRC, "features/settings/shell")),
     ...collectSourceFiles(join(SRC, "design")),
   ];
@@ -273,6 +278,8 @@ async function buildAssets(): Promise<Assets> {
     "text-ink",
     "settings-card",
     "settings-row",
+    "group-open:hidden",
+    "group-open:rotate-180",
     ...sources.flatMap((file) => quotedClassTokens(readFileSync(file, "utf8"))),
   ];
   const css = `${await compileTokensCss(candidates)}\n${extraCss}`;
@@ -303,7 +310,7 @@ async function openScene(opts: {
     `<!doctype html><html data-theme="${opts.theme}"><head><meta charset="utf-8"><style>${assets!.css}</style></head><body><div id="root"></div></body></html>`
   );
   await page.addScriptTag({ content: assets!.js });
-  await page.waitForSelector('[data-testid="security-audit-admin"]', { timeout: 15_000 });
+  await page.waitForSelector('[data-testid="security-audit"]', { timeout: 15_000 });
   return { page, errors, close: () => context.close() };
 }
 
@@ -326,6 +333,22 @@ describe.skipIf(missing !== null)("설정 › 보안 실제 브라우저 (밝게
       const { page, errors, close } = await openScene(scene);
       try {
         expect(errors).toEqual([]);
+        // 회사 표식: 이 스킴의 한 장만 보인다(밝게 · 어둡게 두 파일이 겹쳐 서지 않는다).
+        const marks = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLImageElement>("img[data-tool-logo]")]
+            .filter((img) => img.getBoundingClientRect().width > 0)
+            .map((img) => img.dataset.toolLogo)
+        );
+        expect(marks).toEqual(["claude", "claude", "grok"]);
+        if (captureDir) {
+          await page.screenshot({ path: join(captureDir, scene.name.replace(".png", "-folded.png")), fullPage: true });
+        }
+        await page.focus('[data-testid="security-audit-ok-toggle"]');
+        await page.keyboard.press("Enter");
+        await page.click('[data-testid="security-audit-unknown-toggle"]');
+        expect(await page.locator('[data-testid^="security-audit-item-"]:visible').count()).toBe(12);
+        // 펼치면 아래 줄이 이름을 말하므로 접힌 줄의 이름 나열은 사라진다.
+        expect(await page.locator('[data-testid="security-audit-ok-toggle"]').innerText()).toBe("2가지는 괜찮아요");
         const metrics = await page.evaluate(() => {
           const docOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
           const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("button"));

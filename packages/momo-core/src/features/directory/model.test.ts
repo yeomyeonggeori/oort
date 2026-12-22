@@ -888,13 +888,13 @@ describe("upsertChannel", () => {
 describe("openDmErrorMessage", () => {
   it("says who is missing and what to do about it", () => {
     expect(openDmErrorMessage(ko, new ApiError(404, "not found"), "구민수")).toBe(
-      "구민수님은 이 워크스페이스의 활성 멤버가 아닙니다. 명부를 새로 고친 뒤 다시 시도하세요."
+      "구민수님은 이 워크스페이스의 활성 멤버가 아니에요. 목록을 새로 고친 뒤 다시 시도하세요."
     );
   });
 
   it("separates a refusal from a rate limit", () => {
     expect(openDmErrorMessage(ko, new ApiError(403, "no"), "구민수")).toContain(
-      "권한이 없습니다"
+      "권한이 없어요"
     );
     expect(openDmErrorMessage(ko, new ApiError(429, "slow"), "구민수")).toContain(
       "잠시 뒤에 다시 시도"
@@ -909,14 +909,14 @@ describe("openDmErrorMessage", () => {
       new NetworkError("timeout", 15_000),
       "Hermes"
     );
-    expect(message).toContain("Hermes님과의 대화를 열지 못했습니다");
+    expect(message).toContain("Hermes님과의 대화를 열지 못했어요");
     // The transport's own measured copy, deadline included, not a second one.
     expect(message).toContain("15초 안에 응답하지 않았어요");
   });
 
   it("still says what failed and what to do for an unknown error", () => {
     expect(openDmErrorMessage(ko, new Error("boom"), "Hermes")).toBe(
-      "Hermes님과의 다이렉트 메시지를 열지 못했습니다. 다시 시도하세요."
+      "Hermes님과의 다이렉트 메시지를 열지 못했어요. 다시 시도하세요."
     );
   });
 
@@ -940,7 +940,7 @@ describe("changeWorkspaceRoleErrorMessage", () => {
         new ApiError(409, "workspace must retain at least one owner")
       )
     ).toBe(
-      "마지막 소유자의 역할은 내릴 수 없습니다. 다른 멤버를 소유자로 지정한 뒤 다시 시도하세요."
+      "마지막 소유자의 역할은 내릴 수 없어요. 다른 멤버를 소유자로 지정한 뒤 다시 시도하세요."
     );
   });
 
@@ -949,21 +949,21 @@ describe("changeWorkspaceRoleErrorMessage", () => {
       changeWorkspaceRoleErrorMessage(ko, 
         new ApiError(403, "cannot manage an equal or higher role")
       )
-    ).toBe("같거나 높은 역할의 멤버는 바꿀 수 없습니다.");
+    ).toBe("같거나 높은 역할의 멤버는 바꿀 수 없어요.");
     expect(
       changeWorkspaceRoleErrorMessage(ko, 
         new ApiError(403, "admins cannot grant admin or owner")
       )
-    ).toBe("관리자는 관리자나 소유자 역할을 부여할 수 없습니다.");
+    ).toBe("관리자는 관리자나 소유자 역할을 부여할 수 없어요.");
     expect(
       changeWorkspaceRoleErrorMessage(ko, new ApiError(403, "workspace admin required"))
-    ).toBe("이 워크스페이스에서 역할을 바꿀 권한이 없습니다.");
+    ).toBe("이 워크스페이스에서 역할을 바꿀 권한이 없어요.");
   });
 
   it("keeps 400 as a retryable form refusal", () => {
     expect(
       changeWorkspaceRoleErrorMessage(ko, new ApiError(400, "role must be owner, admin, member, or guest"))
-    ).toBe("역할을 바꿀 수 없습니다. 다른 역할을 고른 뒤 다시 시도하세요.");
+    ).toBe("역할을 바꿀 수 없어요. 다른 역할을 고른 뒤 다시 시도하세요.");
   });
 
   it("never apologises and never says 알 수 없는", () => {

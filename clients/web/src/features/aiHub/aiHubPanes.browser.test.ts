@@ -450,7 +450,7 @@ const CSS_FILES = [
   "src/features/aiHub/MyPersonalKeysSection.tsx",
   "src/features/aiHub/tools/PersonalAgentRow.tsx",
   "src/features/aiHub/tools/toolCardParts.tsx",
-  "src/features/aiHub/tools/toolCardTone.ts",
+  "src/design/ui/state-word.tsx",
   "src/features/hostedAgents/PersonalAssistantsList.tsx",
   "src/design/ui/switch.tsx",
   "src/design/ui/dialog.tsx",
@@ -546,8 +546,10 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 화면 세 탭 실제 브라우
                 const { ctx, page } = await open(scheme, role, "/ai/agents", width, "ai-agents-table");
                 const snap = await page.evaluate(() => {
                   const pane = document.querySelector('[data-testid="ai-hub-pane-agents"]') as HTMLElement;
-                  const rows = [...pane.querySelectorAll<HTMLElement>("tbody tr")];
+                  const rows = [...pane.querySelectorAll<HTMLElement>("tbody tr[data-agent-id]")];
                   const rowFacts = rows.map((row) => {
+                    // 묶음 이름이 서면서(#8108) 좁은 폭의 끝 줄은 창 아래에 있다: 보이는 자리에서 누른다.
+                    row.scrollIntoView({ block: "center" });
                     const r = row.getBoundingClientRect();
                     const links = row.querySelectorAll("a");
                     const status = row.querySelector('[data-testid^="ai-agent-status-"]') as HTMLElement;
@@ -598,7 +600,8 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 화면 세 탭 실제 브라우
                   expect(chip.h, `${tag} chip height ${JSON.stringify(chip)}`).toBe(20);
                   expect(chip.radius, tag).toBe("10px");
                 }
-                expect(snap.chips.length, tag).toBeGreaterThanOrEqual(6);
+                // 뜻이 있는 상태만 칩이다(#8108): 부를 수 있는 사람은 글자로 열에 선다.
+                expect(snap.chips.length, tag).toBeGreaterThanOrEqual(2);
                 expect(snap.cardRadius, tag).toBe("20px");
                 expect(snap.tableInCard, tag).toBe(true);
                 expect(snap.heads, tag).toBe(5);
@@ -657,8 +660,8 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 화면 세 탭 실제 브라우
                 expect(snap.rows.length, tag).toBe(3);
                 for (const h of snap.rows) expect(h, `${tag} row`).toBeGreaterThanOrEqual(52);
                 expect(snap.underlined, tag).toBe(0);
-                // 수 칩: 가짜 답의 수(운영자: 앱 0 · 주소 0 · 구독 0 · 연결 0 · 봇 0) 또는 403 안내.
-                for (const chip of snap.chips) expect(chip.h, tag).toBe(20);
+                // 개수 칩은 없다(#8108): 못 읽은 갈래만 칩이 서고, 가짜 답은 모두 읽히거나 403이다.
+                expect(snap.chips, tag).toEqual([]);
                 await shot(page, `external-${tag}`);
                 await ctx.close();
               }

@@ -225,7 +225,7 @@ async function click(host: HTMLElement, testId: string): Promise<void> {
   const element = host.querySelector(
     `[data-testid="${testId}"]`
   ) as HTMLElement | null;
-  expect(element, `${testId} 를 찾지 못했습니다.`).not.toBeNull();
+  expect(element, `${testId} 를 찾지 못했어요.`).not.toBeNull();
   await act(async () => {
     element!.click();
   });
@@ -357,15 +357,15 @@ describe("빈 결과는 범위에 따라 다른 말을 한다", () => {
     // 그리고 화면은 이제 전체 범위의 문장으로 갈아입는다.
     expect(
       host.querySelector('[data-testid="search-empty"]')?.textContent
-    ).toContain("찾지 못했습니다");
+    ).toContain("찾지 못했어요");
   });
 
   it("전체에서 빈손이면 지금까지의 그 문장 그대로다", async () => {
     searchMessages.mockResolvedValue({ hits: [] });
     const host = await mountAt("/search?q=배포");
     const empty = host.querySelector('[data-testid="search-empty"]');
-    expect(empty?.textContent).toContain("찾지 못했습니다");
-    expect(empty?.textContent).not.toContain("에는 없습니다");
+    expect(empty?.textContent).toContain("찾지 못했어요");
+    expect(empty?.textContent).not.toContain("에는 없어요");
     // 승격할 곳이 없으므로 승격 버튼도 없다.
     expect(host.querySelector('[data-testid="search-empty-escalate"]')).toBeNull();
   });
@@ -383,8 +383,8 @@ describe("볼 수 없는 채널의 404는 「기능 미제공」이 아니다", 
     expect(host.querySelector('[data-testid="search-unavailable"]')).toBeNull();
     const refused = host.querySelector('[data-testid="search-scope-refused"]');
     expect(refused).not.toBeNull();
-    expect(refused!.textContent).toContain("이 채널의 메시지는 찾을 수 없습니다");
-    expect(refused!.textContent).not.toContain("제공하지 않습니다");
+    expect(refused!.textContent).toContain("이 채널의 메시지는 찾을 수 없어요");
+    expect(refused!.textContent).not.toContain("제공하지 않아요");
     expect(refused!.textContent).not.toContain("채널을 열어");
   });
 

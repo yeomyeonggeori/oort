@@ -564,6 +564,12 @@ export const space = {
  * 봤다. 이제 정의는 여기 하나이고, 옛 `ds2Radius` 는 이 표의 같은 이름을 가리키는 얇은
  * 별칭이다. ADR-0189 D6: 폰·웹 반경은 값을 대조하지 않고 이름만 공유한다.
  */
+/**
+ * Hermes 공식 그림 뒤의 판(#8170, 웹 `--agent-brand-plate`와 같은 값). 흰 판 위의 검은 그림이고 네 모서리만 투명해서,
+ * 테마를 따라가면 어두운 화면에서 모서리가 어둡게 비친다. 그래서 `Palette` 밖의 값이고 다른 자리에는 쓰지 않는다.
+ */
+export const AGENT_BRAND_PLATE = '#FFFFFF';
+
 export const radius = {
   sm: 6,
   md: 8,

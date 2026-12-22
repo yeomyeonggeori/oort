@@ -69,7 +69,7 @@ import {
   resetPhoneOnboardingMarksForTest,
 } from '../src/features/onboarding/phoneOnboardingMarks';
 import {MacAgentHomeCard} from '../src/features/home/myAgentSpot';
-import {PHONE_HOME_AGENT_ANSWERS_KEY, PHONE_MAC_AGENT_TITLE_KEY} from '../src/features/onboarding/phoneFlow';
+import {PHONE_MAC_AGENT_TITLE_KEY} from '../src/features/onboarding/phoneFlow';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 
@@ -1196,7 +1196,7 @@ describe('고지는 목록 상태와 무관하게 선다', () => {
             openChannelId={null}
             onOpenConversation={() => {}}
             onOpenSearch={() => {}}
-            notificationNotice="그 대화를 열지 못했습니다."
+            notificationNotice="그 대화를 열지 못했어요."
           />
         </SessionProvider>
       </QueryClientProvider>,
@@ -1520,8 +1520,8 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     renderShell();
     await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
     const notice = await screen.findByTestId('read-state-error');
-    expect(notice).toHaveTextContent(/안 읽음 표시를 불러오지 못했습니다\./);
-    expect(notice).toHaveTextContent(/목록은 그대로이고, 안 읽은 개수만 지금 알 수 없습니다\./);
+    expect(notice).toHaveTextContent(/안 읽음 표시를 불러오지 못했어요\./);
+    expect(notice).toHaveTextContent(/목록은 그대로이고, 안 읽은 개수만 지금 알 수 없어요\./);
     expect(notice).not.toHaveTextContent(/접지 못했어요/);
   });
 
@@ -2044,11 +2044,10 @@ describe('#5170 M1 — 홈 카드의 「승인 필요」는 경고색이다', ()
 
 // ---- #6785 P4 — 첫 화면의 「내 에이전트 자리」 (ADR-0193 증보 2026-12-10 D27) ---------------------------
 //
-// 내 개인 에이전트가 있으면 그 줄(에이전트 자리) 아래 「맥이 켜져 있을 때 답해요」, 없으면 목록 끝에 「에이전트 연결은 맥 앱에서」
-// 카드. 명부를 읽는 중 · 못 읽음에는 둘 다 서지 않는다. 판정은 AI 시트와 같은 게이트(내 맥으로 보내는 길)가 열렸을 때만이다.
+// 내 개인 에이전트가 없으면 목록 끝에 「에이전트 연결은 맥 앱에서」
+// 카드. 명부를 읽는 중 · 못 읽음에는 서지 않는다. 판정은 AI 시트와 같은 게이트(내 맥으로 보내는 길)가 열렸을 때만이다.
 
 describe('홈 — 내 에이전트 자리 (#6785 P4)', () => {
-  const ANSWERS = koFormat(PHONE_HOME_AGENT_ANSWERS_KEY);
   const MAC_TITLE = koFormat(PHONE_MAC_AGENT_TITLE_KEY);
   const personal = {label: '내 Claude Code', ownerId: SELF_ID, harness: 'claude_code', enabled: true};
 
@@ -2063,31 +2062,16 @@ describe('홈 — 내 에이전트 자리 (#6785 P4)', () => {
     __resetSpawnPort();
   });
 
-  it('내 개인 에이전트가 있으면 그 줄에만 「맥이 켜져 있을 때 답해요」가 서고, 카드는 없다', async () => {
+  it('내 개인 에이전트는 DM 목록의 보통 줄이고 이름 아래 설명이 없다(#8124)', async () => {
     await mountHome({
       roster: ROSTER.map(m =>
         (m as {id?: string}).id === HERMES_ID ? {...m, personalAgent: personal} : m,
       ),
     });
     const mine = screen.getByTestId(`sidebar-row-agent:${HERMES_ID}`);
-    await waitFor(() => expect(within(mine).getByTestId('home-row-note')).toHaveTextContent(ANSWERS));
-    expect(ANSWERS).toBe('맥이 켜져 있을 때 답해요');
-    // 낭독 이름에도 있다.
-    expect(mine.props.accessibilityLabel).toContain(ANSWERS);
-    // 남의 · 팀 에이전트 줄(김인턴 DM)에는 없다.
-    expect(within(screen.getByTestId('sidebar-row-dm:ch-dm-agent')).queryByTestId('home-row-note')).toBeNull();
-    expect(screen.getAllByTestId('home-row-note')).toHaveLength(1);
+    expect(within(mine).queryByText(/맥이 켜져/)).toBeNull();
+    expect(mine.props.accessibilityLabel).not.toMatch(/맥이 켜져|나만/);
     expect(screen.queryByTestId('home-mac-agent-card')).toBeNull();
-  });
-
-  it('내 개인 에이전트와 DM 이 있으면 그 DM 줄이 자리다', async () => {
-    await mountHome({
-      roster: ROSTER.map(m =>
-        (m as {id?: string}).id === AGENT_ID ? {...m, personalAgent: personal} : m,
-      ),
-    });
-    const dm = screen.getByTestId('sidebar-row-dm:ch-dm-agent');
-    await waitFor(() => expect(within(dm).getByTestId('home-row-note')).toHaveTextContent(ANSWERS));
   });
 
   it('남의 개인 에이전트만 있으면(내 것 0개) 목록 끝에 카드 — 닫으면 걷히고 다시 열어도 서지 않는다, 폰에서 연결하는 단추는 없다', async () => {
@@ -2100,7 +2084,6 @@ describe('홈 — 내 에이전트 자리 (#6785 P4)', () => {
     });
     const homeCard = await waitFor(() => screen.getByTestId('home-mac-agent-card'));
     expect(within(homeCard).getByTestId('home-mac-agent-title')).toHaveTextContent(MAC_TITLE);
-    expect(screen.queryByTestId('home-row-note')).toBeNull();
     // 카드의 단추는 닫기 하나다(연결 · 로그인 단추 없음).
     const buttons = within(homeCard).getAllByRole('button');
     expect(buttons.map(b => b.props.testID)).toEqual(['home-mac-agent-close']);
@@ -2113,7 +2096,7 @@ describe('홈 — 내 에이전트 자리 (#6785 P4)', () => {
   it.each([
     ['읽는 중', 'pending'],
     ['못 읽음', 'fail'],
-  ] as const)('명부를 %s이면 카드도 줄도 세우지 않는다', async (_name, rosterState) => {
+  ] as const)('명부를 %s이면 카드를 세우지 않는다', async (_name, rosterState) => {
     installFetch({rosterState});
     renderShell();
     // 채널은 왔다: 화면은 서 있다(목록이든 읽는 중 · 실패 상자든).
@@ -2126,7 +2109,6 @@ describe('홈 — 내 에이전트 자리 (#6785 P4)', () => {
     );
     await act(async () => {});
     expect(screen.queryByTestId('home-mac-agent-card')).toBeNull();
-    expect(screen.queryByTestId('home-row-note')).toBeNull();
   });
 
   it('카드는 목록 끝(바닥 묶음)에 서서 위의 줄을 밀지 않는다', async () => {

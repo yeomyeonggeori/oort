@@ -2,7 +2,7 @@ import {uuidEq} from '@momo/core/lib/api';
 import {
   ADE_DRAWER_EMPTY_DETAIL,
   ADE_DRAWER_EMPTY_HEADLINE,
-  ADE_STATE_LABEL,
+  adeStateLabel,
   adeDiffLabel,
   durabilityTone,
   itemDurabilityBadge,
@@ -192,9 +192,9 @@ function AdeCard({
       // 이 라벨로 병합되고, 순서는 화면과 같다: 무엇이 · 어떤 상태로 · 어디서 ·
       // 얼마나 · 살아남는지.
       accessibilityLabel={[
-        `${item.title}, ${ADE_STATE_LABEL[item.state]}`,
+        `${item.title}, ${adeStateLabel(item)}`,
         channelName,
-        item.detail,
+        item.detail === adeStateLabel(item) ? null : item.detail,
         elapsed === null ? null : `${elapsed} 경과`,
         durability,
       ]
@@ -215,7 +215,7 @@ function AdeCard({
           <Text
             style={[styles.chipText, stateChipText[item.state]]}
             testID={`ade-card-state-${item.key}`}>
-            {ADE_STATE_LABEL[item.state]}
+            {adeStateLabel(item)}
           </Text>
         </View>
         {/* 경과. 끝난 세션은 자기 종료 시각에서 멈춘다. 시작을 못 본 턴은 숫자를
@@ -235,7 +235,9 @@ function AdeCard({
         numberOfLines={1}
         ellipsizeMode="tail"
         testID={`ade-card-meta-${item.key}`}>
-        {`${channelName} · ${item.detail}`}
+        {item.detail === adeStateLabel(item)
+          ? channelName
+          : `${channelName} · ${item.detail}`}
       </Text>
       {/* 생존성은 **자기 줄**을 갖는다. 웹은 메타 줄의 첫 조각으로 두지만, 358pt
           안에서 세 조각이 한 줄에 서면 잘리는 것은 꼬리이고 — 이 문장이 잘리면
@@ -402,7 +404,7 @@ export function AdeControlPanel({
               {sessionsFailed ? (
                 <View style={styles.bannerWrap}>
                   <FailureBanner
-                    message="작업 세션 목록을 불러오지 못했습니다. 아래에는 에이전트 턴만 있습니다."
+                    message="작업 세션 목록을 불러오지 못했어요. 아래에는 에이전트 작업만 있어요."
                     onRetry={retrySessions}
                     testID="ade-sessions-error"
                   />

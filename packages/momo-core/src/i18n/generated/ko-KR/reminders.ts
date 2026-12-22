@@ -47,7 +47,7 @@ export const catalog: MessageCatalog = {
   "reminders.confirm.detail": [
     {
       "type": 0,
-      "value": "완료한 알림은 목록에서 사라지고 되돌릴 수 없습니다."
+      "value": "완료한 알림은 목록에서 사라지고 되돌릴 수 없어요."
     }
   ],
   "reminders.confirm.title": [
@@ -59,7 +59,7 @@ export const catalog: MessageCatalog = {
   "reminders.delete.detail": [
     {
       "type": 0,
-      "value": "지운 알림은 되돌릴 수 없습니다. 원문 메시지는 그대로 있습니다."
+      "value": "지운 알림은 되돌릴 수 없어요. 원문 메시지는 그대로 있어요."
     }
   ],
   "reminders.delete.pending": [
@@ -83,7 +83,7 @@ export const catalog: MessageCatalog = {
   "reminders.dialog.createDescription": [
     {
       "type": 0,
-      "value": "이 메시지를 다시 볼 시각을 고릅니다."
+      "value": "이 메시지를 다시 볼 시각을 골라요."
     }
   ],
   "reminders.dialog.dateLabel": [
@@ -122,7 +122,7 @@ export const catalog: MessageCatalog = {
   "reminders.dialog.snoozeDescription": [
     {
       "type": 0,
-      "value": "이 알림을 다시 볼 시각을 고릅니다."
+      "value": "이 알림을 다시 볼 시각을 골라요."
     }
   ],
   "reminders.dialog.snoozing": [
@@ -191,37 +191,37 @@ export const catalog: MessageCatalog = {
   "reminders.empty.detail": [
     {
       "type": 0,
-      "value": "메시지 메뉴에서 나중에 알림을 누르면 여기 모입니다."
+      "value": "메시지 메뉴에서 나중에 알림을 누르면 여기 모여요."
     }
   ],
   "reminders.empty.headline": [
     {
       "type": 0,
-      "value": "아직 나중에 볼 메시지가 없습니다."
+      "value": "아직 나중에 볼 메시지가 없어요."
     }
   ],
   "reminders.error.completeFailed": [
     {
       "type": 0,
-      "value": "알림을 완료하지 못했습니다. 다시 시도하세요."
+      "value": "알림을 완료하지 못했어요. 다시 시도하세요."
     }
   ],
   "reminders.error.deleteFailed": [
     {
       "type": 0,
-      "value": "알림을 지우지 못했습니다. 다시 시도하세요."
+      "value": "알림을 지우지 못했어요. 다시 시도하세요."
     }
   ],
   "reminders.error.forbiddenChange": [
     {
       "type": 0,
-      "value": "이 계정으로는 그 알림을 바꿀 수 없습니다."
+      "value": "이 계정으로는 그 알림을 바꿀 수 없어요."
     }
   ],
   "reminders.error.forbiddenCreate": [
     {
       "type": 0,
-      "value": "이 계정으로는 알림을 만들 수 없습니다."
+      "value": "이 계정으로는 알림을 만들 수 없어요."
     }
   ],
   "reminders.error.invalidDateTime": [
@@ -233,31 +233,31 @@ export const catalog: MessageCatalog = {
   "reminders.error.loadFailed": [
     {
       "type": 0,
-      "value": "나중에 볼 메시지를 불러오지 못했습니다."
+      "value": "나중에 볼 메시지를 불러오지 못했어요."
     }
   ],
   "reminders.error.notFound": [
     {
       "type": 0,
-      "value": "그 알림을 찾지 못했습니다. 목록을 다시 불러 보세요."
+      "value": "그 알림을 찾지 못했어요. 목록을 다시 불러 보세요."
     }
   ],
   "reminders.error.pastTime": [
     {
       "type": 0,
-      "value": "지난 시각은 고를 수 없습니다. 다른 시각을 고르세요."
+      "value": "지난 시각은 고를 수 없어요. 다른 시각을 고르세요."
     }
   ],
   "reminders.error.saveFailed": [
     {
       "type": 0,
-      "value": "알림을 저장하지 못했습니다. 다시 시도하세요."
+      "value": "알림을 저장하지 못했어요. 다시 시도하세요."
     }
   ],
   "reminders.error.snoozeFailed": [
     {
       "type": 0,
-      "value": "알림을 미루지 못했습니다. 다시 시도하세요."
+      "value": "알림을 미루지 못했어요. 다시 시도하세요."
     }
   ],
   "reminders.item.fallbackPreview": [

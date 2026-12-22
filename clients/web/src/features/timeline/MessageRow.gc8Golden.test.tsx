@@ -404,7 +404,8 @@ describe("GC-8: 서버가 게시한 골든 props → 보는 사람별 렌더", (
     const login = await until(card, "ai-connect-card-claude-login");
     expect(pillText(q(card, "ai-connect-card-claude"))).toBe("로그인 필요");
     act(() => login.click());
-    expect(q(host, "login-dialog")?.getAttribute("data-harness")).toBe(
+    // 로그인 창은 처음 열 때 받는 묶음이다(#8029).
+    expect((await until(host, "login-dialog")).getAttribute("data-harness")).toBe(
       "claude",
     );
     vi.mocked(detectLocalHarnesses).mockResolvedValue(READY);

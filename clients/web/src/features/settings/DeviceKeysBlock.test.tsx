@@ -296,7 +296,7 @@ describe("설정 › 기기 › 지시 서명 (#3025)", () => {
     );
     const host = mount();
     await waitFor(() => q(host, "device-key-root-unsupported") !== null, "unsupported");
-    expect(host.textContent).toContain("서명되지 않아서 Secure Enclave 키를 쓸 수 없어요");
+    expect(host.textContent).toContain("서명되지 않아 지시 키를 쓸 수 없어요");
     expect(q(host, "device-key-root-start")).toBeNull();
     expect(q(host, "device-keys")?.dataset.deviceKeyBound).toBe("false");
     expect(q(host, "device-key-endorse-start")?.getAttribute("aria-disabled")).toBe("true");

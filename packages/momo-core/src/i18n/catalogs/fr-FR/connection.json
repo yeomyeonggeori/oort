@@ -1,1 +1,4 @@
-{}
+{
+  "connection.approval.offline": "Hors ligne : décision impossible pour l’instant. Une fois reconnecté, vous pourrez approuver ou refuser ici.",
+  "connection.approval.serverUnreachable": "Serveur injoignable : décision impossible pour l’instant. Une fois reconnecté, vous pourrez approuver ou refuser ici."
+}

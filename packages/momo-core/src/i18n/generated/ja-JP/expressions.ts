@@ -65,5 +65,43 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
     }
+  ],
+  "expressions.suggest.muted": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」の候補をオフにしました"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "このような言葉の候補をオフにする"
+    }
+  ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "入力中に、合うスタンプを入力欄の上に表示します。"
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "スタンプの候補"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
   ]
 };

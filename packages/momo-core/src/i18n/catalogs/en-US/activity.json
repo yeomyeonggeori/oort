@@ -8,6 +8,5 @@
   "activity.empty.doneHeadline": "No completed work yet.",
   "activity.empty.doneDetail": "Completed agent work appears here.",
   "activity.header.title": "Activity",
-  "activity.header.description": "Agent requests and their outcomes",
   "activity.action.openInbox": "Handle in inbox"
 }

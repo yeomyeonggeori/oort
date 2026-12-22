@@ -231,7 +231,7 @@ describe("갤러리: 색 모드가 목록을 정한다 (탭이 모드를 따른�
   it("시스템에서는 짝이 있는 테마만 (한 장이 분할), 탭마다 안 보이는 테마가 어디서 보이는지 안내 한 줄이 선다", async () => {
     const host = await mountSection();
     expect(q(host, "theme-style-hint")?.textContent).toBe(
-      "라이트와 다크를 모두 가진 테마만 보여요. 한쪽만 있는 테마는 라이트나 다크에서 골라요."
+      "한쪽만 있는 테마는 라이트나 다크에서 골라요."
     );
     expect(tileRefs(host)).not.toContain("catalog:nord");
     expect(tileRefs(host)).not.toContain("catalog:snazzy-light");

@@ -33,6 +33,7 @@ import { channelPath } from "@/features/inbox/anchor";
 import { teamAiSettingKey } from "@/features/settings/TeamAiSetting";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { SetupStep } from "./SetupStep";
 
 // =============================================================================
 // 「팀 AI 키」 구획의 다음 단계 카드 (ADR-0201 증보 v2 H8, #3893).
@@ -282,7 +283,8 @@ export function TeamAiNextStepCard({
       </div>
 
       <ol className="flex min-w-0 flex-col gap-3">
-        <Step
+        <SetupStep
+          doneLabel={COPY.stepDone}
           index={1}
           done={view.defaultReady}
           title={COPY.step1Title}
@@ -309,7 +311,8 @@ export function TeamAiNextStepCard({
             )
           }
         />
-        <Step
+        <SetupStep
+          doneLabel={COPY.stepDone}
           index={2}
           done={false}
           title={COPY.step2Title(helperName)}
@@ -357,50 +360,5 @@ export function TeamAiNextStepCard({
       </div>
     </section>
     </Card>
-  );
-}
-
-function Step({
-  index,
-  done,
-  title,
-  detail,
-  action,
-  testId,
-}: {
-  index: number;
-  done: boolean;
-  title: string;
-  detail: React.ReactNode;
-  action: React.ReactNode;
-  testId: string;
-}) {
-  return (
-    <li
-      className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
-      data-testid={testId}
-      data-done={done ? "yes" : "no"}
-    >
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span
-          className={cn(
-            "mt-px flex size-6 shrink-0 items-center justify-center rounded-full text-timestamp font-semibold",
-            done ? "bg-ok-soft text-ok" : "bg-muted-soft text-ink-muted"
-          )}
-          aria-hidden="true"
-          data-numeric
-        >
-          {done ? <Check className="size-3" /> : index}
-        </span>
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-body font-semibold text-ink">
-            {title}
-            {done && <span className="sr-only">, {COPY.stepDone}</span>}
-          </span>
-          {detail && <span className="break-keep text-meta text-ink-muted">{detail}</span>}
-        </div>
-      </div>
-      {action && <div className="flex shrink-0 pl-8 sm:pl-0">{action}</div>}
-    </li>
   );
 }

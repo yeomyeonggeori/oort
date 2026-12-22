@@ -53,14 +53,14 @@ export function SentPlacesCards({
   const more = Math.max(0, entry.more) + Math.max(0, entry.places.length - 3);
   if (visible.length === 0 && more === 0) return null;
   return (
-    <div className="mt-1.5 flex w-full max-w-sent-place-card flex-col gap-1.5 px-4 pb-2" role="region" aria-label={formatMessage("timeline.sentPlaces.listLabel")} data-testid="sent-places">
+    <div className="mt-1 flex w-full max-w-sent-place-card flex-col gap-1 px-4 pb-2" role="region" aria-label={formatMessage("timeline.sentPlaces.listLabel")} data-testid="sent-places">
       {visible.map((place, index) => {
         const channel = place.state !== "hidden" && place.channelId ? channels.find((c) => uuidEq(c.id, place.channelId)) : undefined;
         // 내가 누군지 모르면 DM의 상대를 가릴 수 없다 — 엉뚱한 이름을 그리지 않고 가린 카드로 둔다(idKey(undefined) 던짐 방지).
         if (place.state === "hidden" || channel === undefined || (channel.kind === "dm" && selfMemberId === undefined)) {
           return (
             <div key={`hidden-${index}`} className="flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-meta text-ink-muted select-text" data-testid="sent-place-card" data-state="hidden">
-              <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+              <Lock className="size-3 shrink-0" aria-hidden="true" />
               <span className="min-w-0 truncate">{formatMessage("timeline.sentPlaces.hidden")}</span>
             </div>
           );
@@ -71,12 +71,12 @@ export function SentPlacesCards({
         return (
           <div key={place.messageId ?? `${place.channelId}-${index}`} className="flex items-center justify-between gap-2 rounded-md border border-line bg-surface-raised px-3 py-2 select-text" data-testid="sent-place-card" data-state={place.state}>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-meta font-medium text-ink">
-                <Send className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+              <div className="flex items-center gap-1 text-meta font-medium text-ink">
+                <Send className="size-3 shrink-0 text-ink-muted" aria-hidden="true" />
                 <span className="min-w-0 truncate">{formatMessage("timeline.sentPlaces.sentTo", { channel: channel.kind === "dm" ? name : `#${name}` })}</span>
                 {clock !== null && <span className="shrink-0 text-meta font-normal text-ink-muted">{clock}</span>}
               </div>
-              <p className="mt-0.5 truncate text-meta text-ink-muted">{excerptOf(place, formatMessage)}</p>
+              <p className="mt-px truncate text-meta text-ink-muted">{excerptOf(place, formatMessage)}</p>
             </div>
             {href !== null && (
               <a href={`#${href}`} className="press inline-flex h-control-sm shrink-0 items-center rounded-sm border border-line bg-surface px-2 text-meta font-medium text-ink hover:bg-surface-hover focus-visible:focus-ring" data-testid="sent-place-open">

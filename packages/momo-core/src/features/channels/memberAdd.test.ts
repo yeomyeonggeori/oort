@@ -170,7 +170,7 @@ describe("withChannelMemberAdded (optimistic)", () => {
 
 describe("addChannelMemberFailure", () => {
   it("403 asks the reader to reach an admin", () => {
-    expect(refText(addChannelMemberFailure(new ApiError(403, "forbidden")))).toContain("권한이 없습니다");
+    expect(refText(addChannelMemberFailure(new ApiError(403, "forbidden")))).toContain("권한이 없어요");
   });
 
   it("404 names an archived or vanished channel", () => {
@@ -178,17 +178,17 @@ describe("addChannelMemberFailure", () => {
   });
 
   it("429 asks to slow down", () => {
-    expect(refText(addChannelMemberFailure(new ApiError(429, "rate")))).toContain("잦습니다");
+    expect(refText(addChannelMemberFailure(new ApiError(429, "rate")))).toContain("잦아요");
   });
 
   it("a network failure reuses the transport's own measured sentence", () => {
     const message = refText(addChannelMemberFailure(new NetworkError("timeout", 15_000)));
-    expect(message).toContain("멤버를 추가하지 못했습니다");
+    expect(message).toContain("멤버를 추가하지 못했어요");
   });
 
   it("an unknown error gets a plain retry line, never a stack", () => {
     expect(refText(addChannelMemberFailure(new Error("boom")))).toBe(
-      "멤버를 추가하지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "멤버를 추가하지 못했어요. 잠시 뒤에 다시 시도하세요."
     );
   });
 });

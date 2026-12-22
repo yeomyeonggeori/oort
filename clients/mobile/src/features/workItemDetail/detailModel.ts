@@ -100,10 +100,17 @@ export type FieldMode = 'open' | 'locked' | 'plain';
 
 /**
  * 칸 하나의 모양. 계약이 있는 쓰기만 시트를 연다: 상태(닫기) · 담당(바꾸기), 둘 다 열린 업무 · 연결 있음에서.
- * 그 자리에 권한이 없으면 흐리게 · 눌리지 않게 둔다. 함께(맡기기) · 기한 · 예정 ↔ 진행 중은 서버 칸이 서기 전이라 그냥 값이다.
+ * 채널 없는 업무(#8084)는 고를 담당 후보가 없어 담당도 그냥 값이다. 그 자리에 권한이 없으면 흐리게 · 눌리지 않게 둔다.
+ * 함께(맡기기) · 기한 · 예정 ↔ 진행 중은 서버 칸이 서기 전이라 그냥 값이다.
  */
-export function fieldMode(key: DetailFieldKey, item: Pick<WorkItem, 'status'>, online: boolean, rights: WorkItemRights): FieldMode {
+export function fieldMode(
+  key: DetailFieldKey,
+  item: Pick<WorkItem, 'status' | 'homeChannelId'>,
+  online: boolean,
+  rights: WorkItemRights,
+): FieldMode {
   if (!online || !isOpen(item.status) || !EDITABLE_FIELDS.includes(key)) return 'plain';
+  if (key === 'assignee' && item.homeChannelId === null) return 'plain';
   const allowed = key === 'status' ? rights.close || rights.cancel : rights.assign;
   return allowed ? 'open' : 'locked';
 }
@@ -115,8 +122,9 @@ export function writeFailureKey(error: unknown): PlainMessageKey {
   return 'workItems.detail.saveFailed';
 }
 
-/** 담당 시트의 사람: 집 채널의 활성 사람 멤버(게스트 · 에이전트 제외). 서버가 다시 판정하고 화면은 거든다(F1.1). */
-export function assigneeCandidates(roster: readonly RosterMember[], homeChannelId: string): RosterMember[] {
+/** 담당 시트의 사람: 집 채널의 활성 사람 멤버(게스트 · 에이전트 제외). 채널이 없으면 아무도 없다. 서버가 다시 판정하고 화면은 거든다(F1.1). */
+export function assigneeCandidates(roster: readonly RosterMember[], homeChannelId: string | null): RosterMember[] {
+  if (homeChannelId === null) return [];
   return roster
     .filter(m => m.kind === 'human' && m.status === 'active' && m.role !== 'guest' && isChannelMember(m, homeChannelId))
     .sort((a, b) => a.displayName.localeCompare(b.displayName));

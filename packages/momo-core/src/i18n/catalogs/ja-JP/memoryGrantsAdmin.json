@@ -30,6 +30,7 @@
   "memoryGrantsAdmin.field.executionPlace": "実行場所",
   "memoryGrantsAdmin.field.managedBy": "管理者",
   "memoryGrantsAdmin.field.model": "誰の権限でAIを使いますか？",
+  "memoryGrantsAdmin.field.modelName": "モデル",
   "memoryGrantsAdmin.field.owner": "エージェントの所有者",
   "memoryGrantsAdmin.notice.openListAction": "許可一覧を開く",
   "memoryGrantsAdmin.notice.revokeButton": "許可を取り消す",
@@ -62,6 +63,7 @@
   "memoryGrantsAdmin.switch.ariaLabel": "{name}のチーム記憶を許可",
   "memoryGrantsAdmin.value.callableAnyone": "チームメンバーなら誰でも",
   "memoryGrantsAdmin.value.callableOnlyPerson": "{name}さんのみ",
+  "memoryGrantsAdmin.value.modelNamed": "モデル {name}",
   "memoryGrantsAdmin.value.noOwner": "未設定",
   "memoryGrantsAdmin.value.ownerComputer": "{name}さんのコンピューター",
   "memoryGrantsAdmin.value.personName": "{name}さん"

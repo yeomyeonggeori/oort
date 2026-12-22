@@ -101,13 +101,13 @@ describe("CSS 크기 표 = 코어 statusBadgeGeometry", () => {
     expect(cut(css.slice(start, css.indexOf("}", start)), 8)).toBe(statusBadgeMoonCut(8));
   });
 
-  it("큰 얼굴의 넓힘은 rest 그림자가 번지는 폭(밝게 0 8px 24px -10px · 어둡게 0 10px 28px -12px)보다 넓다", () => {
+  it("큰 얼굴의 넓힘은 rest 그림자가 번지는 폭(테 1px · 0 1px 2px, #8107)보다 넓다", () => {
     const bleedVar = faceRule(112).bleed;
     expect(bleedVar).toBe("var(--spacing-8)");
     const spacing8 = /--spacing-8:\s*(\d+)px;/.exec(css);
     expect(spacing8).not.toBeNull();
     // 그림자의 아래쪽 끝 = y + blur + spread.
-    const reach = Math.max(8 + 24 - 10, 10 + 28 - 12, 1 + 2);
+    const reach = Math.max(1, 1 + 2);
     expect(Number(spacing8![1])).toBeGreaterThan(reach);
   });
 

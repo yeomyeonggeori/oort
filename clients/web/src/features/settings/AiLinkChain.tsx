@@ -38,7 +38,7 @@ import {
   type ChainDraftRow,
   type DraftRowError,
 } from "@momo/core/features/settings/chainModel";
-import { choiceLabel, errorMessage, isOperatorDenied, PROVIDER_MODES } from "@momo/core/features/settings/model";
+import { errorMessage, isOperatorDenied, PROVIDER_MODES } from "@momo/core/features/settings/model";
 import {
   ConfirmButton,
   Field,
@@ -139,7 +139,6 @@ function HeadRow({ chain }: { chain: ProviderChain }) {
         {!head.enabled && (
           <StatusChip tone="muted">{formatMessage("settings.aiLink.chainDisabled")}</StatusChip>
         )}
-        <StatusChip tone="muted">{choiceLabel(PROVIDER_MODES, head.mode)}</StatusChip>
       </div>
       {/* Never an unconditional "가장 먼저 시도합니다.": the server's
           `attemptable` is `enabled && isUsable`, so a head with a 키 없음 chip
@@ -242,7 +241,7 @@ function HopRow({
             disabled={locked}
             aria-label={formatMessage("settings.aiLink.hopEnabledLabel", { ordinal })}
             onChange={(event) => onPatch({ enabled: event.target.checked })}
-            className="accent-accent focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className="accent-ink focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
           />
           {formatMessage("settings.aiLink.hopEnabled")}
         </label>

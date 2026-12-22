@@ -49,13 +49,12 @@ export const messageKeys = [
   "sidebar.channel.unstar",
   "sidebar.channels.empty",
   "sidebar.destinations.agents",
-  "sidebar.destinations.agentsAndWork",
   "sidebar.destinations.inbox",
   "sidebar.destinations.localSession",
   "sidebar.destinations.members",
   "sidebar.destinations.navigationLabel",
   "sidebar.destinations.needsMeCount",
-  "sidebar.destinations.sessionsNeedResponse",
+  "sidebar.destinations.workAsk",
   "sidebar.dms.allClosedHint",
   "sidebar.dms.closedListEmpty",
   "sidebar.dms.closedListHint",
@@ -67,6 +66,7 @@ export const messageKeys = [
   "sidebar.dms.newAction",
   "sidebar.dms.newShortcut",
   "sidebar.dms.open",
+  "sidebar.dms.openFailed",
   "sidebar.dms.reasonClosed",
   "sidebar.dms.reasonGone",
   "sidebar.dms.reopen",
@@ -94,8 +94,6 @@ export const messageKeys = [
   "sidebar.now.awaitingApproval",
   "sidebar.now.claimed",
   "sidebar.now.connectionMaybeOff",
-  "sidebar.now.more",
-  "sidebar.now.moreInline",
   "sidebar.now.otherWorkAccessible",
   "sidebar.now.phoneOpenConversationHint",
   "sidebar.now.phoneOtherWork",
@@ -135,7 +133,6 @@ export const messageKeys = [
   "sidebar.rail.navigationLabel",
   "sidebar.rail.needsMe",
   "sidebar.rail.pillLabel",
-  "sidebar.rail.sessionsNeedResponse",
   "sidebar.rail.unreadChannels",
   "sidebar.readState.phoneCountsUnknown",
   "sidebar.readState.phoneDmVisibility",
@@ -267,7 +264,6 @@ export const argumentSpecs = {
   "sidebar.channel.unstar": {},
   "sidebar.channels.empty": {},
   "sidebar.destinations.agents": {},
-  "sidebar.destinations.agentsAndWork": {},
   "sidebar.destinations.inbox": {},
   "sidebar.destinations.localSession": {
     "name": "string"
@@ -277,9 +273,7 @@ export const argumentSpecs = {
   "sidebar.destinations.needsMeCount": {
     "count": "number"
   },
-  "sidebar.destinations.sessionsNeedResponse": {
-    "count": "number"
-  },
+  "sidebar.destinations.workAsk": {},
   "sidebar.dms.allClosedHint": {},
   "sidebar.dms.closedListEmpty": {},
   "sidebar.dms.closedListHint": {},
@@ -293,6 +287,7 @@ export const argumentSpecs = {
   "sidebar.dms.newAction": {},
   "sidebar.dms.newShortcut": {},
   "sidebar.dms.open": {},
+  "sidebar.dms.openFailed": {},
   "sidebar.dms.reasonClosed": {},
   "sidebar.dms.reasonGone": {},
   "sidebar.dms.reopen": {},
@@ -328,12 +323,6 @@ export const argumentSpecs = {
   "sidebar.now.awaitingApproval": {},
   "sidebar.now.claimed": {},
   "sidebar.now.connectionMaybeOff": {},
-  "sidebar.now.more": {
-    "count": "number"
-  },
-  "sidebar.now.moreInline": {
-    "count": "number"
-  },
   "sidebar.now.otherWorkAccessible": {
     "count": "string"
   },
@@ -398,7 +387,6 @@ export const argumentSpecs = {
     "label": "string",
     "meaning": "string"
   },
-  "sidebar.rail.sessionsNeedResponse": {},
   "sidebar.rail.unreadChannels": {},
   "sidebar.readState.phoneCountsUnknown": {},
   "sidebar.readState.phoneDmVisibility": {},
@@ -582,13 +570,12 @@ export interface MessageArgs {
   "sidebar.channel.unstar": Record<string, never>;
   "sidebar.channels.empty": Record<string, never>;
   "sidebar.destinations.agents": Record<string, never>;
-  "sidebar.destinations.agentsAndWork": Record<string, never>;
   "sidebar.destinations.inbox": Record<string, never>;
   "sidebar.destinations.localSession": { name: string };
   "sidebar.destinations.members": Record<string, never>;
   "sidebar.destinations.navigationLabel": Record<string, never>;
   "sidebar.destinations.needsMeCount": { count: number };
-  "sidebar.destinations.sessionsNeedResponse": { count: number };
+  "sidebar.destinations.workAsk": Record<string, never>;
   "sidebar.dms.allClosedHint": Record<string, never>;
   "sidebar.dms.closedListEmpty": Record<string, never>;
   "sidebar.dms.closedListHint": Record<string, never>;
@@ -600,6 +587,7 @@ export interface MessageArgs {
   "sidebar.dms.newAction": Record<string, never>;
   "sidebar.dms.newShortcut": Record<string, never>;
   "sidebar.dms.open": Record<string, never>;
+  "sidebar.dms.openFailed": Record<string, never>;
   "sidebar.dms.reasonClosed": Record<string, never>;
   "sidebar.dms.reasonGone": Record<string, never>;
   "sidebar.dms.reopen": Record<string, never>;
@@ -627,8 +615,6 @@ export interface MessageArgs {
   "sidebar.now.awaitingApproval": Record<string, never>;
   "sidebar.now.claimed": Record<string, never>;
   "sidebar.now.connectionMaybeOff": Record<string, never>;
-  "sidebar.now.more": { count: number };
-  "sidebar.now.moreInline": { count: number };
   "sidebar.now.otherWorkAccessible": { count: string };
   "sidebar.now.phoneOpenConversationHint": Record<string, never>;
   "sidebar.now.phoneOtherWork": { count: string };
@@ -668,7 +654,6 @@ export interface MessageArgs {
   "sidebar.rail.navigationLabel": Record<string, never>;
   "sidebar.rail.needsMe": Record<string, never>;
   "sidebar.rail.pillLabel": { count: number; label: string; meaning: string };
-  "sidebar.rail.sessionsNeedResponse": Record<string, never>;
   "sidebar.rail.unreadChannels": Record<string, never>;
   "sidebar.readState.phoneCountsUnknown": Record<string, never>;
   "sidebar.readState.phoneDmVisibility": Record<string, never>;

@@ -537,7 +537,7 @@ describe("foldSessionEvents", () => {
       events(
         reply("agent.partial", { text_delta: "확인해 보겠습니다" }),
         reply("agent.status", { tool_call_name: "read_file", detail: "api.ts" }),
-        reply("agent.partial", { text_delta: "다시 시작합니다" })
+        reply("agent.partial", { text_delta: "다시 시작해요" })
       ),
       session()
     );
@@ -770,12 +770,12 @@ describe("list surfaces", () => {
   it("flattens a streamed answer into the one line a row can hold", () => {
     const folded = foldSessionEvents(
       events(
-        reply("agent.partial", { text_delta: "정리했습니다.\n\n" }),
+        reply("agent.partial", { text_delta: "정리했어요.\n\n" }),
         reply("agent.partial", { text_delta: "  다음은 게이트입니다." })
       ),
       session({ status: "ended" })
     );
-    expect(lastLine(folded.rows)).toBe("정리했습니다. 다음은 게이트입니다.");
+    expect(lastLine(folded.rows)).toBe("정리했어요. 다음은 게이트입니다.");
   });
 
   it("states the measured silence, never the threshold that triggered it", () => {

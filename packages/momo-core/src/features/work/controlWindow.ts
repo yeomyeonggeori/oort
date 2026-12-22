@@ -52,7 +52,7 @@ export interface ControlWindowNotice {
 }
 
 export const CONTROL_OPEN_HEADLINE = "사람이 직접 조작 중";
-export const CONTROL_CLOSED_HEADLINE = "직접 조작이 끝났습니다";
+export const CONTROL_CLOSED_HEADLINE = "직접 조작이 끝났어요";
 
 /**
  * 창이 열려 있는 동안 세션 표면이 말할 것.
@@ -63,7 +63,7 @@ export const CONTROL_CLOSED_HEADLINE = "직접 조작이 끝났습니다";
  * 그 사실을 말하지 않으면 「멈췄다」가 「꺼졌다」로 읽힌다.
  */
 export const CONTROL_OPEN_DETAIL =
-  "이 동안 에이전트는 이 세션의 화면을 보지 못하고 입력도 하지 못합니다. 호스트는 계속 실행 중이고 사용 시간도 계속 쌓입니다.";
+  "이 동안 에이전트는 이 세션의 화면을 보지 못하고 입력도 하지 못해요. 호스트는 계속 실행 중이고 사용 시간도 계속 쌓여요.";
 
 /** 경계 이벤트만으로 그려진 표시라는 사실. 카피가 아니라 플래그다. */
 export interface ControlWindowView {
@@ -116,7 +116,7 @@ export function controlWindowNotice(
     // 전부이고, 그 이상을 말하면 다음 배포의 새 사유를 오늘의 낱말로 오역한다.
     detail:
       outcome === null
-        ? "에이전트가 이 세션에서 다시 실행됩니다."
+        ? "에이전트가 이 세션에서 다시 실행돼요."
         : formatMessage(LOGIN_HANDOFF_OUTCOME_DETAIL_KEY[outcome]),
   };
 }

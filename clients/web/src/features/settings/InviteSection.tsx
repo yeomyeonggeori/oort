@@ -22,7 +22,7 @@ import { inviteIssueErrorCopy } from "./inviteIssueError";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY } from "./inviteLabels";
 import { IssuedInviteCard } from "./IssuedInviteCard";
-import { ChoiceRadios, Field, OperatorNotice, StatusChip } from "./SettingsFields";
+import { ChoiceRadios, Field, OperatorNotice } from "./SettingsFields";
 import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
 import { useIssueInvite } from "./useIssueInvite";
@@ -44,6 +44,9 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 // =============================================================================
 
 const DAY_MS = 86_400_000;
+
+/** 상태는 그릇 없는 글자다(#8108). 색은 낱말을 거들 뿐이다. */
+const INVITE_STATUS_TEXT = { ok: "text-ok", warn: "text-warn", muted: "text-ink-muted" } as const;
 
 /**
  * 잠긴 발급이 가리키는 사유 (#1559, #1542 동형).
@@ -169,25 +172,29 @@ export function InviteSection({
             testId="invite-empty"
           />
         ) : (
-          <ul className="flex flex-col divide-y divide-line" data-testid="invite-list">
+          // 줄마다 값이 같은 열에 선다(#8108). 열 폭은 목록이 한 번만 정하고 줄은 그대로 물려받는다. 좁은 폭에서는 두 줄로 접힌다.
+          <ul
+            className="flex flex-col divide-y divide-line sm:grid sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] sm:gap-x-6"
+            data-testid="invite-list"
+          >
             {rows.map((invite) => {
               const status = inviteStatus(invite);
               return (
                 <li
                   key={invite.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3"
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 sm:col-span-full sm:grid sm:grid-cols-subgrid sm:gap-x-6"
                 >
                   <span className="font-mono text-body text-ink" data-numeric>
                     {invite.codePreview}
                   </span>
-                  <StatusChip tone={status.tone}>{status.label}</StatusChip>
+                  <span className={cn("text-meta", INVITE_STATUS_TEXT[status.tone])}>{status.label}</span>
                   <span className="text-meta text-ink-muted">
                     {inviteRoleName(invite.role, workspace.data?.roleLabels, formatMessage)}
                   </span>
-                  <span className="text-meta text-ink-muted" data-numeric>
+                  <span className="text-meta text-ink-muted sm:text-right" data-numeric>
                     {formatMessage("settings.invite.usedCount", { used: invite.usedCount, max: invite.maxUses })}
                   </span>
-                  <span className="text-meta text-ink-muted" data-numeric>
+                  <span className="text-meta text-ink-muted sm:text-right" data-numeric>
                     {formatMessage("settings.invite.until", { date: formatDay(invite.expiresAtMs) })}
                   </span>
                 </li>

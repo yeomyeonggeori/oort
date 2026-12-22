@@ -17,13 +17,13 @@ export const catalog: MessageCatalog = {
   "drafts.route.emptyDetail": [
     {
       "type": 0,
-      "value": "쓰다 만 글은 자동으로 저장됩니다."
+      "value": "쓰다 만 글은 자동으로 저장돼요."
     }
   ],
   "drafts.route.emptyTitle": [
     {
       "type": 0,
-      "value": "아직 초안이 없습니다."
+      "value": "아직 초안이 없어요."
     }
   ],
   "drafts.route.subtitle": [

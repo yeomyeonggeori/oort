@@ -200,6 +200,16 @@
   padding: 0 0 var(--spacing-1);
   font-size: var(--session-text-row);
 }
+/* 낮은 창의 사이드바에서는 열 하나만 민다(#8119, `sidebar-list-root`). 목록은 제 높이대로 선다. */
+@media (height <= 780px) {
+  .sidebar-list-root .sl,
+  .sidebar-list-root .sl-tree {
+    flex: 1 0 auto;
+  }
+  .sidebar-list-root .sl-tree {
+    overflow-y: visible;
+  }
+}
 
 /* 시안 `.repo`: 묶음 머리(저장소·상태). */
 .sl-group {

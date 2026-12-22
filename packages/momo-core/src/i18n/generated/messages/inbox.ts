@@ -209,8 +209,12 @@ export const messageKeys = [
   "inbox.time.hoursAgo",
   "inbox.time.justNow",
   "inbox.time.minutesAgo",
+  "inbox.toolAction.agentPause",
   "inbox.toolAction.fallback",
+  "inbox.toolAction.loginHandoff",
+  "inbox.toolAction.messagePost",
   "inbox.toolAction.sessionEnd",
+  "inbox.toolAction.sessionResume",
   "inbox.toolAction.sessionStart",
   "inbox.workspaceAction.agentRename",
   "inbox.workspaceAction.channelCreate",
@@ -555,8 +559,12 @@ export const argumentSpecs = {
   "inbox.time.minutesAgo": {
     "count": "number"
   },
+  "inbox.toolAction.agentPause": {},
   "inbox.toolAction.fallback": {},
+  "inbox.toolAction.loginHandoff": {},
+  "inbox.toolAction.messagePost": {},
   "inbox.toolAction.sessionEnd": {},
+  "inbox.toolAction.sessionResume": {},
   "inbox.toolAction.sessionStart": {},
   "inbox.workspaceAction.agentRename": {},
   "inbox.workspaceAction.channelCreate": {},
@@ -784,8 +792,12 @@ export interface MessageArgs {
   "inbox.time.hoursAgo": { count: number };
   "inbox.time.justNow": Record<string, never>;
   "inbox.time.minutesAgo": { count: number };
+  "inbox.toolAction.agentPause": Record<string, never>;
   "inbox.toolAction.fallback": Record<string, never>;
+  "inbox.toolAction.loginHandoff": Record<string, never>;
+  "inbox.toolAction.messagePost": Record<string, never>;
   "inbox.toolAction.sessionEnd": Record<string, never>;
+  "inbox.toolAction.sessionResume": Record<string, never>;
   "inbox.toolAction.sessionStart": Record<string, never>;
   "inbox.workspaceAction.agentRename": Record<string, never>;
   "inbox.workspaceAction.channelCreate": Record<string, never>;

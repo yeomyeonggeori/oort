@@ -336,7 +336,7 @@ describe("decisionNote", () => {
     // `approve_run`은 실행이 hold를 떠났으면 재개 job 없이 200으로 끝나고,
     // 정상 경로에서도 재개는 outbox를 거치는 비동기다. "바로 실행"은 어느 쪽으로도
     // 참이 아니다.
-    expect(APPROVED_RECEIPT).not.toMatch(/바로|즉시|실행합니다/);
+    expect(APPROVED_RECEIPT).not.toMatch(/바로|즉시|실행해요/);
     // 거부는 같은 트랜잭션에서 실행을 취소하지만, 그 UPDATE는
     // `WHERE status='awaiting_approval'` 가드에 걸리면 조용히 빠진다. 그래서
     // 영수증은 취소를 주장하지 않는다(무슨 말을 대신 하는지는 아래 M2 단언).
@@ -364,7 +364,7 @@ describe("decisionNote", () => {
   it("진짜 실패만 오류 색을 받는다", () => {
     const note = decisionNote({
       kind: "error",
-      errorCopy: "결정이 서버에 닿지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+      errorCopy: "결정이 서버에 닿지 못했어요. 연결을 확인하고 다시 시도하세요.",
     });
     expect(note.tone).toBe("error");
     expect(note.text).toContain("다시 시도");
@@ -460,7 +460,7 @@ describe("영수증 문장", () => {
     expect(REJECTED_RECEIPT).toBe("거부를 기록했어요.");
     expect(APPROVED_RECEIPT).toBe("승인을 기록했어요.");
     for (const copy of [APPROVED_RECEIPT, REJECTED_RECEIPT]) {
-      expect(copy).not.toMatch(/이어지지|취소되었습니다|실행합니다/);
+      expect(copy).not.toMatch(/이어지지|취소되었습니다|실행해요/);
     }
   });
 });

@@ -116,13 +116,13 @@ export function useAllowedAgentModels(agentMemberId: string | null): readonly st
 
 /** 편집 표면이 없는 서버의 표준 문장. */
 export const AGENT_EDIT_UNSUPPORTED_REASON =
-  "이 서버는 아직 에이전트 프로필 편집과 일시정지를 지원하지 않습니다.";
+  "이 서버는 아직 에이전트 프로필 편집과 일시정지를 지원하지 않아요.";
 
 const AGENT_EDIT_UNKNOWN_REASON =
-  "이 서버가 에이전트 프로필 편집을 받는지 확인하지 못했습니다.";
+  "이 서버가 에이전트 프로필 편집을 받는지 확인하지 못했어요.";
 
 const AGENT_EDIT_FORBIDDEN_REASON =
-  "이 계정으로는 이 에이전트의 설정을 읽을 수 없어 편집 가능 여부를 확인하지 못했습니다.";
+  "이 계정으로는 이 에이전트의 설정을 읽을 수 없어 편집 가능 여부를 확인하지 못했어요.";
 
 export interface AgentEditingCapability {
   support: RoutingSupport;
@@ -186,20 +186,20 @@ export interface CapabilityVerdict {
 
 /** effort 축 absent 판정의 표준 문장. 표면마다 뒤에 자기 결과를 한 문장 덧붙인다. */
 export const UNSUPPORTED_REASON =
-  "이 서버는 아직 추론 강도 축을 지원하지 않습니다.";
+  "이 서버에서는 아직 추론 강도를 정할 수 없어요.";
 
 /** 메시지 한 건 오버라이드가 없는 서버의 표준 문장. */
 export const SEND_UNSUPPORTED_REASON =
-  "이 서버는 메시지 한 건에만 적용되는 모델·추론 강도를 아직 받지 않습니다.";
+  "이 서버는 메시지 한 건에만 적용되는 모델·추론 강도를 아직 받지 않아요.";
 
 const UNREADABLE_REASON =
-  "서버가 보낸 모델·추론 강도 표를 읽지 못했습니다. 서버 버전을 확인하세요.";
+  "서버가 보낸 모델·추론 강도 표를 읽지 못했어요. 서버 버전을 확인하세요.";
 
 const FORBIDDEN_REASON =
-  "이 계정으로는 모델·추론 강도 표를 읽을 수 없어 지원 여부를 확인하지 못했습니다.";
+  "이 계정으로는 모델·추론 강도 표를 읽을 수 없어 지원 여부를 확인하지 못했어요.";
 
 const SEND_UNKNOWN_REASON =
-  "메시지 한 건 오버라이드를 이 서버가 받는지 확인하지 못했습니다.";
+  "이 서버가 메시지 한 건만 바꾸기를 받는지 확인하지 못했어요.";
 
 /**
  * 서버가 답은 했지만 그 답이 기능 유무에 대한 진술이 아닐 때, 사람에게 할 말.
@@ -211,9 +211,9 @@ const SEND_UNKNOWN_REASON =
  * 대신 상태 코드를 사람이 판단할 수 있는 세 갈래로 접어서 말한다.
  */
 function unsettledAnswerClause(status: number): string {
-  if (status === 429) return "요청이 잦아 서버가 이번 물음을 받지 않았습니다.";
-  if (status >= 500) return "서버가 오류로 답했습니다.";
-  return "서버가 이 물음을 받지 않았습니다.";
+  if (status === 429) return "요청이 잦아 서버가 이번 물음을 받지 않았어요.";
+  if (status >= 500) return "서버가 오류로 답했어요.";
+  return "서버가 이 물음을 받지 않았어요.";
 }
 
 /** 200 본문을 판정으로. 모르는 모양은 absent가 아니라 unknown이다. */
@@ -251,13 +251,13 @@ export function verdictFromError(
     }
     return {
       support: "unknown",
-      reason: `지원 여부를 확인하지 못했습니다. ${unsettledAnswerClause(error.status)}`,
+      reason: `지원 여부를 확인하지 못했어요. ${unsettledAnswerClause(error.status)}`,
     };
   }
   if (error instanceof NetworkError) {
     return { support: "unknown", reason: networkErrorMessage(formatMessage, error) };
   }
-  return { support: "unknown", reason: "지원 여부를 확인하지 못했습니다." };
+  return { support: "unknown", reason: "지원 여부를 확인하지 못했어요." };
 }
 
 /**

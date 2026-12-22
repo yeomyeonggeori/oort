@@ -298,6 +298,8 @@ describe("밀도 변수를 읽는 곳은 닫힌 목록이다", () => {
       "features/channels/ChannelPreviewScreen.tsx",
       "features/chat/ChatShell.tsx",
       "features/chat/ComposerAutocompleteList.tsx",
+      // #8109: 입력창 위 이모티콘 추천 줄의 안쪽 여백. 명령 목록과 같은 자리라 밀도를 따르지 않는다.
+      "features/expressions/ComposerExpressionSuggest.tsx",
     ]);
   });
 });

@@ -97,6 +97,9 @@ beforeAll(async () => {
   // 그 값을 지는데, 여기서 읽으면 시험은 마운트 이후의 동작만 잰다. 훅 한도 60s 는 성능 예산이
   // 아니라 멈춤 감지용(유휴 실측의 ~35배)이다.
   await import("./App");
+  // 화면은 따로 받는 묶음이다(#8029). 같은 까닭으로 여기서 먼저 받는다.
+  const { FirstRunScreens } = await import("./screens");
+  await Promise.all([FirstRunScreens.preload()]);
 }, 60_000);
 
 beforeEach(() => {
@@ -161,7 +164,7 @@ describe("App post-login first-agent (#2216) · 폰은 채널 카드 (#2818)", (
     markFirstAgentPending(session.member.workspaceId);
     markPhoneLinkCardPending(session.member.workspaceId);
     const host = await mountApp();
-    const appSrc = readFileSync(resolve(process.cwd(), "src/app/App.tsx"), "utf8");
+    const appSrc = readFileSync(resolve(process.cwd(), "src/app/FirstRunScreens.tsx"), "utf8");
     expect(appSrc).toContain("createRealtime(");
     expect(appSrc).toContain("resolveSpikeRealtimeUrl");
     expect(appSrc).not.toMatch(/connStatus:\s*"connected"/);

@@ -30,6 +30,7 @@
   "memoryGrantsAdmin.field.executionPlace": "Runs on",
   "memoryGrantsAdmin.field.managedBy": "Managed by",
   "memoryGrantsAdmin.field.model": "Whose AI access is used?",
+  "memoryGrantsAdmin.field.modelName": "Model",
   "memoryGrantsAdmin.field.owner": "Agent owner",
   "memoryGrantsAdmin.notice.openListAction": "Open allowlist",
   "memoryGrantsAdmin.notice.revokeButton": "Revoke access",
@@ -62,6 +63,7 @@
   "memoryGrantsAdmin.switch.ariaLabel": "Allow team memory for {name}",
   "memoryGrantsAdmin.value.callableAnyone": "Any teammate",
   "memoryGrantsAdmin.value.callableOnlyPerson": "Only {name}",
+  "memoryGrantsAdmin.value.modelNamed": "Model {name}",
   "memoryGrantsAdmin.value.noOwner": "Not assigned",
   "memoryGrantsAdmin.value.ownerComputer": "{name}’s computer",
   "memoryGrantsAdmin.value.personName": "{name}"

@@ -117,6 +117,15 @@ describe("실패 · 받은 것", () => {
     expect($("prop-channel")?.textContent).toContain("채널-하나");
     expect(api.getWorkItem).toHaveBeenCalledWith("w", 7);
   });
+  it("채널 칸이 없는 응답도 상세로 열리고 채널 줄만 없다 (#8084)", async () => {
+    api.getWorkItem.mockResolvedValue(workItemFromWire({
+      id: "wi-1", number: 7, title: "업무 제목 하나", state: "open", assigneeMemberId: ME,
+      requestedByMemberId: ME, onBehalfOfMemberId: ME, createdAtMs: Date.UTC(2026, 11, 11),
+    }));
+    const $ = await mount("/work/7");
+    expect($("work-item-detail")?.querySelector("h1")?.textContent).toBe("업무 제목 하나");
+    expect($("prop-channel")).toBeNull();
+  });
   it("createdVia 응답은 새로 열고 다시 읽어도 dev만 1개, 앱·누락·닫은 길만 dev는 0개 (#7458)", async () => {
     const wire = (extra: Record<string, unknown> = {}) => workItemFromWire({
       id: "wi-1", number: 7, title: "업무 제목 하나", homeChannelId: "ch-1", state: "open",

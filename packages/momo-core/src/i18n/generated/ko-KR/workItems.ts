@@ -120,7 +120,7 @@ export const catalog: MessageCatalog = {
   "workItems.card.reject": [
     {
       "type": 0,
-      "value": "거절"
+      "value": "거부"
     }
   ],
   "workItems.card.until": [
@@ -904,7 +904,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에 부르는 글이 서요."
+      "value": "에 부르는 글이 올라가요."
     }
   ],
   "workItems.participants.ownedBy": [

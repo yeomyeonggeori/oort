@@ -502,7 +502,7 @@ describe('「다시 켜기」와 「풀기」 — 쓰기 모양', () => {
       timeout: 10_000,
     });
     expect(screen.getByTestId('pause-banner-failure')).toHaveTextContent(
-      '상태를 바꾸지 못했습니다. 다시 시도하세요.',
+      '상태를 바꾸지 못했어요. 다시 시도하세요.',
     );
     expect(action()).toHaveTextContent('풀기');
   });
@@ -539,7 +539,7 @@ describe('「다시 켜기」와 「풀기」 — 쓰기 모양', () => {
     await waitFor(() => expect(screen.queryByTestId('pause-banner')).toBeNull());
     await waitFor(() => expect(screen.getByTestId('pause-banner-failure')).toBeTruthy());
     expect(screen.getByTestId('pause-banner-failure')).toHaveTextContent(
-      '상태를 바꾸지 못했습니다. 다시 시도하세요.',
+      '상태를 바꾸지 못했어요. 다시 시도하세요.',
     );
     expect(action()).toHaveTextContent('풀기');
   });

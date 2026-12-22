@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalWorkHostStatus } from "@momo/core/features/settings/thisMacHost";
 import type { WorkSession } from "@momo/core/lib/api";
 
-// 다시 시작이 기다릴 사실을 모으는 곳(#5661): 이 맥 호스트의 세션만 세고, 다른 워크스페이스에 등록된 데몬·오래된 원장은 모름이다.
+// 다시 시작할지 물을 때 끊길 것을 모으는 곳(#5661): 이 맥 호스트의 세션만 세고, 다른 워크스페이스에 등록된 데몬·오래된 원장은 모름이다.
 
 const bridge = vi.hoisted(() => ({ status: vi.fn() }));
-const ledger = vi.hoisted(() => ({ sessions: [] as unknown[] }));
+const ledger = vi.hoisted(() => ({ sessions: [] as unknown[], reads: 0, polling: false }));
 
 vi.mock("@/lib/tauri", () => ({
   isDesktop: () => true,
@@ -29,8 +29,17 @@ vi.mock("@/app/session", () => ({ useSession: () => ({ workspaceId: WS }) }));
 vi.mock("@/features/work/useWorkSessions", async () => {
   const { useQuery } = await import("@tanstack/react-query");
   return {
-    useWorkSessions: (workspaceId: string, _ms: number, enabled: boolean) =>
-      useQuery({ queryKey: ["ws", workspaceId], queryFn: async () => ledger.sessions, enabled }),
+    useWorkSessions: (workspaceId: string, _ms: number, enabled: boolean) => {
+      ledger.polling = enabled;
+      return useQuery({
+        queryKey: ["ws", workspaceId],
+        queryFn: async () => {
+          ledger.reads += 1;
+          return ledger.sessions;
+        },
+        enabled,
+      });
+    },
   };
 });
 
@@ -101,7 +110,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("다시 시작이 기다릴 이 맥의 작업", () => {
+describe("다시 시작하면 끊길 이 맥의 작업", () => {
   it("이 맥 호스트에서 도는 세션만 센다(대소문자 무관). 다른 맥의 세션·일시 중지한 세션은 끊기지 않는다", async () => {
     ledger.sessions = [session(MINE, "running"), session(MINE, "idle"), session(OTHER, "running")];
     bridge.status.mockResolvedValue(status());
@@ -138,6 +147,22 @@ describe("다시 시작이 기다릴 이 맥의 작업", () => {
     expect(localWorkVerdict(localWorkSource.read())).toEqual({ kind: "clear" });
     later(LEDGER_FRESH_MS + 1);
     expect(localWorkVerdict(localWorkSource.read())).toEqual({ kind: "busy", panes: 0, sessions: 0, unknown: true });
+  });
+
+  it("설치를 마친 뒤에는 원장을 주기로 읽지 않고, 묻는 화면이 다시 읽기를 부를 때만 읽는다 (#8115)", async () => {
+    bridge.status.mockResolvedValue(status());
+    await watchLedger();
+    expect(ledger.polling).toBe(true);
+    act(() => seedUpdateStateForTest({ kind: "installed", update: { version: "0.1.46", currentVersion: "0.1.45", notes: null, publishedAt: null } }));
+    expect(ledger.polling).toBe(false);
+    const before = ledger.reads;
+    ledger.sessions = [session(MINE, "running")];
+    later(60 * 60 * 1000);
+    await act(async () => {
+      await localWorkSource.refresh();
+    });
+    expect(ledger.reads).toBe(before + 1);
+    expect(localWorkVerdict(localWorkSource.read())).toEqual({ kind: "busy", panes: 0, sessions: 1, unknown: false });
   });
 
   it("창이 숨어 질의의 주기 읽기가 멈춰도, 다시 읽기가 낡은 원장을 직접 다시 읽는다(세션이 끝나면 맑아진다)", async () => {

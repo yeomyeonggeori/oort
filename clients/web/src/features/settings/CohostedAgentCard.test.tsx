@@ -7,6 +7,7 @@ import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { chooseListbox } from "@/design/ui/listboxTestKit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
@@ -193,7 +194,7 @@ describe("CohostedAgentCard", () => {
     });
     mount();
     const found = await until("ai-cohosted-found");
-    expect(found.textContent).toContain("같은 서버의 Hermes를 찾았어요.");
+    expect(found.textContent).toContain("찾았어요. 연결하면 Hermes 에이전트가 생겨요.");
     expect(q("ai-cohosted-attest-note")?.textContent).toContain("운영자님이 서버에 직접 선언한 값");
     expect(q("ai-cohosted-attest-note")?.textContent).toContain("확인한 것이 아니에요");
     const probeBody = api.request.mock.calls.find((call) => String(call[0]).endsWith("/probe"))?.[1] as RequestInit;
@@ -218,9 +219,10 @@ describe("CohostedAgentCard", () => {
         ? Promise.resolve({ ...PROBE, toolsets: { signal: "dangerous_listed", listed: ["terminal"], proof: false } })
         : Promise.resolve({ ...STATUS, toolsLockAttested: true, connectable: true })
     );
-    mount();
+    mount(false, true);
     const warn = await until("ai-cohosted-toolsets-warn");
-    expect(warn.textContent).toContain("terminal");
+    // 목록에 있다는 사실만 말한다. 켜져 있다고 말하지 않는다(#8153): 꺼진 도구도 이 신호에 든다.
+    expect(warn.textContent).toBe("Hermes의 도구 목록에 있어요: 터미널. 꺼져 있는지 확인해 주세요.");
     expect(q("ai-cohosted-connect")?.hasAttribute("disabled")).toBe(false);
   });
 
@@ -416,12 +418,14 @@ describe("CohostedAgentCard", () => {
       expect(q("ai-cohosted-model")).toBeNull();
     });
 
-    it("모델 목록이 말한 로그인된 제공자는 모델 인증 블록에서 명령 없이 접힌다", async () => {
-      api.request.mockImplementation((path: string, init?: RequestInit) =>
-        path.includes("/model-login")
-          ? Promise.reject(new ApiError(409, "off", "login_relay_off"))
-          : serve(true)(path, init)
-      );
+    it("모델 목록이 말한 로그인된 구독은 로그인 구획에서 명령 없이 접힌다", async () => {
+      api.request.mockImplementation(async (path: string, init?: RequestInit) => {
+        if (path.includes("/model-login")) throw new ApiError(409, "off", "login_relay_off");
+        const answer = await serve(true)(path, init);
+        return path.endsWith("/cohosted-agent")
+          ? { ...(answer as object), environment: { platform: "railway", loginRelay: "off" } }
+          : answer;
+      });
       mount();
       await until("model-login-shell");
       await until("ai-cohosted-model-select");
@@ -429,6 +433,146 @@ describe("CohostedAgentCard", () => {
       const shell = q("model-login-shell");
       expect(shell?.textContent).not.toContain("hermes auth add anthropic");
       expect(shell?.textContent).toContain("hermes auth add openai-codex");
+    });
+  });
+
+  describe("개요의 첫 걸음 (#8153)", () => {
+    const CODEX = [{ provider: "openai-codex", models: [{ id: "gpt-5.5", featured: true, current: false }] }];
+    const CLAUDE = [{ provider: "anthropic", models: [{ id: "claude-sonnet-5-5", featured: true, current: true }] }];
+    /** 상태가 있는 가짜 서버: 로그인 → 목록 → 모델 고르기. 실제 로그인은 하지 않는다. */
+    function server(state: {
+      providers: unknown[];
+      current: { provider: string; model: string } | null;
+      connected?: string[];
+      /** 로그인이 끝나도 Hermes가 새 로그인을 아직 읽지 않은 서버. */
+      lag?: boolean;
+      platform?: string;
+    }) {
+      return (path: string, init?: RequestInit): Promise<unknown> => {
+        const method = init?.method ?? "GET";
+        if (path.endsWith("/model") && method === "PUT") {
+          state.current = JSON.parse(String(init?.body));
+          return Promise.resolve({ schema: "momo.cohosted_agent.model.v0", current: state.current });
+        }
+        if (path.endsWith("/models")) {
+          return Promise.resolve({
+            schema: "momo.cohosted_agent.models.v0",
+            agentId: "a1",
+            pinned: false,
+            current: state.current,
+            providers: state.providers,
+          });
+        }
+        if (path.endsWith("/model-login") && method === "POST") {
+          return Promise.resolve({
+            schema: "momo.login_relay.start.v0",
+            loginId: "login_steps_0123456789",
+            mode: "device",
+            url: "https://auth.openai.com/codex/device",
+            userCode: "ABCD-1234",
+            expiresAt: Math.floor(Date.now() / 1000) + 900,
+          });
+        }
+        if (path.endsWith("/login_steps_0123456789")) {
+          state.connected = ["openai-codex"];
+          if (!state.lag) state.providers = CODEX;
+          return Promise.resolve({ schema: "momo.login_relay.status.v0", status: "done" });
+        }
+        if (path.endsWith("/model-login")) {
+          return Promise.resolve({
+            schema: "momo.login_relay.targets.v0",
+            targets: ["openai-codex", "anthropic"].map((target) => ({
+              target,
+              connected: state.connected?.includes(target) ?? false,
+            })),
+          });
+        }
+        return Promise.resolve({
+          ...STATUS,
+          toolsLockAttested: true,
+          connectedAgentId: "a1",
+          environment: { platform: state.platform ?? "compose", loginRelay: "on" },
+        });
+      };
+    }
+    const step = (name: string) => q(`ai-cohosted-step-${name}`);
+    const steps = () =>
+      ["login", "model", "talk"].map((name) => step(name)?.getAttribute("data-done") === "yes" ? "done" : step(name)?.getAttribute("data-state"));
+
+    it("로그인 전: 걸음이 한눈에 서고 로그인 단추가 그 자리에 있다", async () => {
+      api.request.mockImplementation(server({ providers: [], current: { provider: "anthropic", model: "claude-sonnet-5-5" } }));
+      mount(false, true, "overview");
+      await until("model-login-start-openai-codex");
+      expect(steps()).toEqual(["now", "later", "later"]);
+      expect(step("login")?.getAttribute("aria-current")).toBe("step");
+      expect(q("ai-cohosted-status-chip")?.textContent).toBe("로그인 필요");
+      expect(q("ai-cohosted-steps")?.textContent).not.toMatch(/모델 인증|아래에서 로그인|API 키|oort에는/);
+      // 아직 할 수 없는 걸음은 단추가 없다.
+      expect(q("ai-cohosted-open-dm")).toBeNull();
+    });
+
+    it("로그인이 끝나 모델 목록이 다시 와도 걸음이 남고 초점이 사라지지 않는다. 모델을 고르면 말 걸기가 열린다", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      try {
+        // Hermes의 처음 모델은 로그인하지 않은 서비스다: 목록이 와도 고르기 전에는 답할 수 없다(ADR-0203 L5).
+        api.request.mockImplementation(server({ providers: [], current: { provider: "anthropic", model: "claude-sonnet-5-5" } }));
+        mount(false, true, "overview");
+        const start = await until("model-login-start-openai-codex");
+        await act(async () => start.click());
+        await until("login-device-code");
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(4100);
+        });
+        await until("ai-cohosted-model-select");
+        expect(steps()).toEqual(["done", "now", "later"]);
+        expect(q("login-device-code")).toBeNull();
+        expect(q("model-login-result")?.textContent).toBe("로그인됨");
+        expect(document.activeElement).toBe(q("model-login-result"));
+        expect(q("ai-cohosted-model-select")?.textContent).toBe("모델 고르기");
+        chooseListbox(q("ai-cohosted-model-select"), "openai-codex\u0000gpt-5.5");
+        await until("ai-cohosted-open-dm");
+        expect(steps()).toEqual(["done", "done", "now"]);
+        await act(async () => q("ai-cohosted-open-dm")?.click());
+        await waitFor(() => expect(q("probe-path")?.textContent).toBe("/c/dm-1"));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("로그인은 됐는데 Hermes가 아직 읽지 않았으면 다시 시작하라고 말하고 다시 불러온다", async () => {
+      const state = { providers: [] as unknown[], current: null, connected: ["openai-codex"], lag: true };
+      api.request.mockImplementation(server(state));
+      mount(false, true, "overview");
+      const reload = await until("ai-cohosted-step-model-reload");
+      expect(steps()).toEqual(["done", "now", "later"]);
+      expect(step("model")?.textContent).toContain("Hermes를 다시 시작한 뒤");
+      expect(q("ai-cohosted-status-chip")?.textContent).toBe("연결됨");
+      state.providers = CODEX;
+      await act(async () => reload.click());
+      await until("ai-cohosted-model-select");
+    });
+
+    it("이미 다 된 Hermes를 열면 걸음 없이 모델과 「대화 열기」가 선다", async () => {
+      api.request.mockImplementation(server({ providers: CLAUDE, current: { provider: "anthropic", model: "claude-sonnet-5-5" } }));
+      mount(false, true, "overview");
+      await until("ai-cohosted-model-select");
+      expect(q("ai-cohosted-steps")).toBeNull();
+      expect(q("ai-cohosted-open-dm")).not.toBeNull();
+      // 이모티콘 보관함이 없는 화면이고 그림을 못 만드는 구독이다: 막다른 단추를 세우지 않는다.
+      expect(q("ai-cohosted-make")).toBeNull();
+    });
+
+    it("대화 기록을 지우는 곳은 서버가 말한 배포 자리로만 말한다", async () => {
+      for (const [platform, railway] of [["compose", false], ["railway", true]] as const) {
+        api.request.mockImplementation(server({ providers: CLAUDE, current: { provider: "anthropic", model: "claude-sonnet-5-5" }, platform }));
+        mount(false, true);
+        const row = await until("ai-cohosted-connected");
+        expect(row.textContent).toContain("Hermes의 대화 기록은 Hermes 쪽에 남아요.");
+        expect(/railway/i.test(row.textContent ?? "")).toBe(railway);
+        act(() => root?.unmount());
+        host?.remove();
+        root = null;
+      }
     });
   });
 
@@ -528,7 +672,7 @@ describe("CohostedAgentCard", () => {
 
     it("keeps the caution line to a real dangerous signal and folds the explanatory sentences under 자세히", async () => {
       api.request.mockImplementation((path: string) => attested(path));
-      mount();
+      mount(false, true);
       await until("ai-cohosted-found");
       expect(q("ai-cohosted-toolsets-warn")).toBeNull();
       const more = q("ai-cohosted-more") as HTMLDetailsElement;

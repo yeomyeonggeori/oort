@@ -21,5 +21,7 @@
   "app.shortcutHelp.reopenHint": "Presiona {key} para volver a abrir esto",
   "app.shortcutGroup.navigation": "Navegación",
   "app.shortcutGroup.actions": "Redacción y acciones",
-  "app.shortcutGroup.rows": "Filas de mensajes"
+  "app.shortcutGroup.rows": "Filas de mensajes",
+  "app.load.failed": "No se pudo cargar esta pantalla",
+  "app.load.retry": "Intentar de nuevo"
 }

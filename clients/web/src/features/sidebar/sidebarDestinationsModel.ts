@@ -1,15 +1,12 @@
 import type { WorkView } from "@momo/core/features/workbench/workTab";
 
-/** 구획 B의 접힘 열쇠(기기별, `sidebarSectionPreference`). */
-export const AGENT_WORK_SECTION_ID = "agent-work";
-
 export interface SidebarDestinationActive {
   chat: boolean;
   inbox: boolean;
   directory: boolean;
+  /** 「AI」와 에이전트 상세(`/agents`). 명부가 AI 안에 있어 그 상세에서도 「AI」가 선택이다(#8081). */
   ai: boolean;
-  agents: boolean;
-  /** 「작업」 한 줄(ADR-0202 D6): `/work`의 어느 보기든(「작업」 화면·터미널 격자·콘솔). */
+  /** 「업무」 한 줄(ADR-0202 D6, #8081): `/work`의 어느 보기든(맡긴 일 목록·터미널 격자·콘솔). */
   work: boolean;
 }
 
@@ -27,10 +24,9 @@ export function destinationActive(
     chat: pathname === "/" || startsWith("/c"),
     inbox: startsWith("/inbox"),
     directory: startsWith("/directory"),
-    ai: startsWith("/ai"),
-    agents: startsWith("/agents"),
-    // 숨긴 진입점(활동·작업 흐름)의 주소는 어느 줄도 고르지 않는다. 콘솔·터미널 격자는 「작업」
-    // 묶음 안의 보기라 「작업」 줄이 선택이다.
+    ai: startsWith("/ai") || startsWith("/agents"),
+    // 숨긴 진입점(활동·작업 흐름)의 주소는 어느 줄도 고르지 않는다. 콘솔·터미널 격자는 「업무」
+    // 안의 보기라 「업무」 줄이 선택이다.
     work: workView !== null,
   };
 }

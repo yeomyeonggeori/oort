@@ -14,6 +14,7 @@ import { OpenMemberProfileContext } from "@/features/directory/memberProfileCont
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
+import type { BubbleView } from "./bubbleRows";
 import { MessageRow } from "./MessageRow";
 import { PendingRow } from "./PendingRow";
 
@@ -135,6 +136,10 @@ interface Variant {
   /** 머리 줄에서 시각이 이름 옆에 설 수 있는가를 시험하려고 이름을 길게 한 변형. */
   name?: string;
   attachments?: MessageAttachment[];
+  /** 말풍선 꼴의 자리(목록이 두 행에 같은 값을 넣는다). 없으면 줄 꼴이다. */
+  bubble?: BubbleView;
+  /** 인용한 답장인가. */
+  quoted?: boolean;
 }
 
 const VARIANTS: Variant[] = [
@@ -146,6 +151,25 @@ const VARIANTS: Variant[] = [
   // 스레드 패널이 가장 좁을 때(`thread-pane`의 바닥 `--spacing-pane-sm` 192, #6910 W-10): 같은 부품이라 같은 규칙이고, 넘침은 0이다.
   { key: "스레드 패널 가장 좁은 폭", startsGroup: true, body: WRAPPING, columnWidth: 192 },
 ];
+const STRIP: MessageAttachment = {
+  id: "0199cccc-0000-7000-8000-0000000000a1", name: "strip.png", mime: "image/png", sizeBytes: 9_000,
+  media: { kind: "image", width: 2072, height: 110 },
+};
+const PHOTO: MessageAttachment = { ...STRIP, id: "0199cccc-0000-7000-8000-0000000000a2", name: "photo.png", media: { kind: "image", width: 1600, height: 1200 } };
+const MINE: BubbleView = { side: "mine", shape: "single", joins: [], showTime: true, showName: false, avatarSize: 0, flush: true };
+/** 첨부가 달린 글 (#8054), 말풍선 꼴과 줄 보기. 말풍선 꼴에서 메아리만 줄 꼴로 그리면 교체되는 순간 그림이 열 폭에서 말풍선 폭으로 줄어든다. */
+const ATTACHMENTS: Variant[] = [
+  { key: "가로로 긴 사진만", body: "", attachments: [STRIP] },
+  { key: "글 + 사진", body: SHORT, attachments: [PHOTO] },
+  { key: "여러 장", body: "", attachments: [STRIP, PHOTO, { ...PHOTO, id: "0199cccc-0000-7000-8000-0000000000a3" }] },
+  { key: "파일만", body: "", attachments: [PDF] },
+  { key: "글 + 사진 + 파일", body: SHORT, attachments: [PHOTO, PDF] },
+  { key: "인용 + 사진", body: "", attachments: [PHOTO], quoted: true },
+  { key: "인용 + 글 + 사진", body: SHORT, attachments: [PHOTO], quoted: true },
+].flatMap((variant) => [
+  { ...variant, startsGroup: true, columnWidth: 720, bubble: MINE },
+  { ...variant, key: `줄 보기: ${variant.key}`, startsGroup: true, columnWidth: 720 },
+]);
 const THREAD_NARROW = "스레드 패널 가장 좁은 폭";
 
 type Kind = "echo" | "slow" | "failed" | "confirmed";
@@ -159,6 +183,7 @@ function pendingOf(variant: Variant, kind: Exclude<Kind, "confirmed">): PendingM
     createdAtMs: kind === "slow" ? T0 - SLOW_AGE_MS : T0,
     sinceSeq: 10,
     status: kind === "failed" ? "failed" : "sending",
+    ...(variant.quoted === true ? { replyToId: QUOTED.id } : {}),
     ...(variant.attachments !== undefined ? { attachments: variant.attachments } : {}),
   };
 }
@@ -175,9 +200,16 @@ function confirmedOf(variant: Variant): Message {
     body: variant.body,
     state: "sent",
     createdAtMs: T0,
+    ...(variant.quoted === true ? { replyToId: QUOTED.id } : {}),
     ...(variant.attachments !== undefined ? { attachments: variant.attachments } : {}),
   };
 }
+
+const QUOTED: Message = {
+  id: "0199eeee-0000-7000-8000-000000000400", channelId: CH, seq: 3, hlcTs: 1, hlcCount: 0, authorMemberId: ME,
+  type: "text", body: "어제 올린 캡처 다시 볼 수 있을까요?", state: "sent", createdAtMs: T0 - 600_000,
+};
+const quoteLookup = (id: string) => (id === QUOTED.id ? QUOTED : undefined);
 
 /** 진짜 행을 한 번 그려 마크업을 얻는다. */
 function rowHtml(variant: Variant, kind: Kind): string {
@@ -185,11 +217,19 @@ function rowHtml(variant: Variant, kind: Kind): string {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const row =
     kind === "confirmed"
-      ? createElement(MessageRow, { message: confirmedOf(variant), directory, startsGroup: variant.startsGroup })
+      ? createElement(MessageRow, {
+          message: confirmedOf(variant),
+          directory,
+          startsGroup: variant.startsGroup,
+          quoteLookup,
+          bubble: variant.bubble,
+        })
       : createElement(PendingRow, {
           pending: pendingOf(variant, kind),
           directory,
           startsGroup: variant.startsGroup,
+          quoteLookup,
+          bubble: variant.bubble,
           ...(kind === "failed" ? { onResend: () => undefined, onDiscard: () => undefined } : {}),
         });
   const node: ReactElement = createElement(LocaleProvider, {
@@ -420,6 +460,55 @@ describe("보낼 때 행이 튀지 않는다 (#4468)", () => {
         await browser.close();
       }
       expect(problems).toEqual([]);
+    },
+    120_000
+  );
+
+  it.skipIf(!ENGINES.includes("chromium"))(
+    "첨부가 달린 글도 메아리와 서버 사본이 같은 자리 · 같은 크기 · 같은 모서리로 선다 (#8054, 실제 Chromium)",
+    async () => {
+      const markup = ATTACHMENTS.map((variant) => ({
+        variant,
+        echo: rowHtml(variant, "echo"),
+        confirmed: rowHtml(variant, "confirmed"),
+      }));
+      const css = await compileTokensCss(markup.flatMap(({ echo, confirmed }) => [echo, confirmed]).flatMap(classesOf));
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const p = await browser.newPage({ viewport: { width: 800, height: 700 }, deviceScaleFactor: 2 });
+        const boxes = async (columnWidth: number, html: string) => {
+          await p.setContent(page(css, columnWidth, html));
+          return p.evaluate(async () => {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+            for (const animation of document.getAnimations()) animation.finish(); // 내 글 등장(#7006)이 끝난 자리를 잰다
+            const box = (el: Element) => {
+              const { left, top, width, height } = el.getBoundingClientRect();
+              return [left, top, width, height].map((value) => Math.round(value * 2) / 2).join(" ");
+            };
+            const row = document.querySelector("#col > article")!;
+            const all = (selector: string) => [...row.querySelectorAll<HTMLElement>(selector)];
+            return {
+              rowHeight: row.getBoundingClientRect().height,
+              bubbles: all('[data-testid="bubble-shape"]').map((el) => `${box(el)} ${getComputedStyle(el).borderRadius}`),
+              pictures: all('[data-testid="attachment-image"]').map(
+                (el) => `${box(el)} ${getComputedStyle(el.querySelector("button")!).borderRadius}`
+              ),
+              files: all('[data-testid="attachment-card"]').map((el) => `${box(el)} ${getComputedStyle(el).borderRadius}`),
+              times: all("time")
+                .filter((el) => Number(getComputedStyle(el).opacity) > 0)
+                .map((el) => `${el.textContent} ${box(el)}`),
+            };
+          });
+        };
+        for (const { variant, echo, confirmed } of markup) {
+          const server = await boxes(variant.columnWidth, confirmed);
+          expect(server.pictures.length + server.files.length, variant.key).toBe(variant.attachments!.length);
+          expect(await boxes(variant.columnWidth, echo), variant.key).toEqual(server);
+        }
+      } finally {
+        await browser.close();
+      }
     },
     120_000
   );

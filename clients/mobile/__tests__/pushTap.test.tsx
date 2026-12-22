@@ -38,11 +38,11 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
 // 목록 자리 상자의 제목이자 알림 탭이 막혔을 때의 낭독 문장(#5285): 손으로 적은 합쇼체 상수 대신 사전의 해요체 문장이다. 상자와 낭독이 **같은 키**를 읽는다.
 const NOTIFICATION_TAP_COPY = {
-  unreadable: '이 알림이 가리키는 곳을 읽지 못해 앱만 열었습니다.',
-  otherWorkspace: '이 알림은 다른 워크스페이스의 것이라 여기서 열 수 없습니다.',
-  channelGone: '이 알림의 대화가 없어졌거나 볼 권한이 없습니다.',
-  messageDeleted: '이 알림의 메시지는 삭제됐습니다.',
-  threadRootNotLoaded: '스레드 첫 메시지를 이 화면에서 찾지 못해 채널에서 답글 위치로 이동했습니다.',
+  unreadable: '이 알림이 가리키는 곳을 읽지 못해 앱만 열었어요.',
+  otherWorkspace: '이 알림은 다른 워크스페이스의 것이라 여기서 열 수 없어요.',
+  channelGone: '이 알림의 대화가 없어졌거나 볼 권한이 없어요.',
+  messageDeleted: '이 알림의 메시지는 삭제됐어요.',
+  threadRootNotLoaded: '스레드 첫 메시지를 이 화면에서 찾지 못해 채널에서 답글 위치로 이동했어요.',
 };
 
 const CHANNEL_LIST_FAILED = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage(
