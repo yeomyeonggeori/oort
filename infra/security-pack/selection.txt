@@ -28,6 +28,7 @@ tenant-isolation momo-agent-worker memory_run_read_scope_pg
 tenant-isolation momo-agent-worker memory_read_tools_gate_pg
 tenant-isolation momo-agent-worker memory_run_stats_pg
 tenant-isolation momo-server agent_port_memory_gate_pg
+tenant-isolation momo-server workspace_agent_memory_default_pg
 tenant-isolation momo-server memory_operator_switches_pg
 tenant-isolation momo-agent-worker memory_operator_switches_pg
 tenant-isolation momo-server mem_proposal_evidence_shared_pg
