@@ -66,10 +66,8 @@ import {
   type CommandSuggestCard,
 } from "@momo/core/features/timeline/commandSuggest";
 import { useLocalHarnessWatch } from "@/features/welcome/useLocalHarnessWatch";
-import {
-  HarnessLoginDialog,
-  type HarnessLoginFixture,
-} from "@/features/welcome/harnessLogin/HarnessLoginDialog";
+import { lazyDialog } from "@/features/common/lazyDialog";
+import type { HarnessLoginFixture } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import { useRegisterContext } from "@/features/welcome/harnessLogin/useRegisterContext";
 import {
   isRegisterPose,
@@ -78,6 +76,11 @@ import {
 } from "@/features/welcome/harnessLogin/registerFixtures";
 import { START_CREATE_KEY } from "@momo/core/features/onboarding/subscriptionRegister";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
+
+const HarnessLoginDialog = lazyDialog(
+  () => import("@/features/welcome/harnessLogin/HarnessLoginDialog").then((m) => m.HarnessLoginDialog),
+  { isOpen: (props) => props.harness !== null, close: (props) => props.onClose() }
+);
 
 // Reading this as: agent card family (local tool card at the timeline tail) for
 // internal team users on web+Tauri, density 6/10, motion 2/10.

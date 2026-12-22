@@ -133,8 +133,7 @@ import {
   useRowRovingFocus,
 } from "./rowFocus";
 import { useRowClockPlacement } from "./rowClockPlacement";
-import type { BubbleView } from "./bubbleRows";
-import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
+import { attachmentBlock, type BubbleView } from "./bubbleRows";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
 import { SentViaMark } from "./SentViaMark";
@@ -357,9 +356,6 @@ function AvatarProfileButton({ testId, agent, profile, children }: { testId: str
     </button>
   );
 }
-
-/** 보낸 쪽 위 · 아래가 맞닿았는지로 모서리 묶음 안의 자리를 되찾는다(코어 `bubbleLayout`의 `cornerPosition`과 같은 규칙). */
-const bubblePositionOf = (top: boolean, bottom: boolean): BubblePosition => (top ? (bottom ? "middle" : "last") : bottom ? "first" : "single");
 
 /** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
 export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, openProfile, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number | null; aside?: ReactNode; bar?: ReactNode; rx?: ReactNode; bare?: boolean; openProfile?: AuthorProfile; children: ReactNode }) {
@@ -1109,13 +1105,9 @@ export function MessageRow({
   // 반응 알약 · 시각 · 사진은 글에 한 번, 맨 아래 덩어리에 선다.
   const attBlock = bubble !== undefined && bubble.content !== "fullCard" && !deleted && attachments.length > 0 && (bubbleBare || bubbleShaped);
   const pillRow = bubbleShaped || attBlock;
-  const [senderTop, senderBottom] = bubble?.side === "mine" ? (["tr", "br"] as const) : (["tl", "bl"] as const);
-  const textView = bubble && attBlock && bubbleShaped ? { ...bubble, avatarSize: 0, joins: [...bubble.joins.filter((c) => c !== senderBottom), senderBottom] } : bubble;
-  const attBubble = bubble && attBlock ? {
-    mine: bubble.side === "mine",
-    position: bubblePositionOf(bubble.joins.includes(senderTop), bubble.joins.includes(senderBottom)),
-    hasText: bubbleShaped,
-  } : undefined;
+  const blocks = bubble && attBlock ? attachmentBlock(bubble, bubbleShaped) : undefined;
+  const textView = blocks && bubbleShaped ? blocks.textView : bubble;
+  const attBubble = blocks?.attachment;
   // 반응 칩: 말풍선이 서는 행이면 닻 안의 알약(R-1), 그 밖(줄 꼴 · 본문 없는 글 · 넓은 카드)은 꼬리 아래 칩 줄(R-4).
   const reactionChips = (inBubble: boolean) => actions && (
     <ReactionChips

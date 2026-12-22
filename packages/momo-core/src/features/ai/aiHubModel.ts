@@ -1,7 +1,7 @@
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { LocaleService } from "../../i18n/context";
 import { takesFinalForm } from "../../lib/koreanParticle";
-import { LOCAL_TOOL_NAME } from "../hostedAgents/detect";
+import { LOCAL_TOOL_NAME, type LocalToolId } from "../hostedAgents/detect";
 import type { AiDefaultRowId, AiDefaultsTeamKey } from "../settings/aiDefaults";
 import { teamKeyHost } from "../settings/aiDefaults";
 
@@ -216,10 +216,10 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   {
     id: "incoming",
     titleKey: "aiHub.externalRow.incomingTitle",
-    legacyKey: "aiHub.externalRow.incomingLegacy",
-    detailLegacyKey: "aiHub.externalRow.incomingDetailLegacy",
+    legacyKey: null,
+    detailLegacyKey: null,
     summaryKey: "aiHub.externalRow.incomingSummary",
-    detailKeys: ["aiHub.externalRow.incomingDetail1", "aiHub.externalRow.incomingDetail2"],
+    detailKeys: ["aiHub.externalRow.incomingSummary"],
     countKey: "aiHub.externalRow.incomingCount",
     settingsLineKey: "aiHub.externalRow.incomingSettingsLine",
     path: `${AI_EXTERNAL_BASE_PATH}/incoming`,
@@ -228,10 +228,10 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   {
     id: "outgoing",
     titleKey: "aiHub.externalRow.outgoingTitle",
-    legacyKey: "aiHub.externalRow.outgoingLegacy",
-    detailLegacyKey: "aiHub.externalRow.outgoingDetailLegacy",
+    legacyKey: null,
+    detailLegacyKey: null,
     summaryKey: "aiHub.externalRow.outgoingSummary",
-    detailKeys: ["aiHub.externalRow.outgoingDetail1", "aiHub.externalRow.outgoingDetail2"],
+    detailKeys: ["aiHub.externalRow.outgoingSummary", "aiHub.externalRow.outgoingDetail2"],
     countKey: "aiHub.externalRow.outgoingCount",
     settingsLineKey: "aiHub.externalRow.outgoingSettingsLine",
     path: `${AI_EXTERNAL_BASE_PATH}/outgoing`,
@@ -458,6 +458,21 @@ export function teamKeyCompany(
     return { name: AI_HUB_OVERVIEW_COPY.providerLabel.openai, models: formatMessage("aiHub.teamKeys.modelsGpt") };
   }
   return { name: host === "" ? formatMessage("aiHub.teamKeys.unknownAddress") : host, models: null };
+}
+
+/**
+ * 키 주소의 AI 회사를 가리키는 공식 표식의 이름(`toolLogoCatalog`의 코딩 도구 id). 회사마다 정해진 주소의 호스트로만
+ * 고르고 이름 글자로는 고르지 않는다. 받아 둔 공식 표식이 없는 회사(OpenAI · OpenRouter)와 모르는 주소는 null 이다(#8030).
+ */
+export function teamKeyLogoTool(baseUrl: string): Extract<LocalToolId, "claude" | "grok"> | null {
+  switch (teamKeyHost(baseUrl)) {
+    case "api.anthropic.com":
+      return "claude";
+    case "api.x.ai":
+      return "grok";
+    default:
+      return null;
+  }
 }
 
 export type AiTeamFeatureId = "appCommand" | "teamAgent" | "greeting" | "channelSummary";
@@ -1066,8 +1081,8 @@ export const LEGACY_TERM_MAP: readonly LegacyTermEntry[] = [
   { old: "팀 키", next: "팀 API 키", grepGate: false, note: "멘션 칩 「팀 키」는 새 문구예요" },
   { old: "로그인", next: "내 AI 계정 (Claude Code로 로그인)", grepGate: false, note: "단독 사용만 바꿔요" },
   { old: "봇", next: "에이전트", grepGate: false, note: "「호스티드 봇 초대」 이름은 유지해요" },
-  { old: "웹훅", next: "채널로 들어오는 주소", grepGate: false, note: "상세 화면 괄호 안은 허용" },
-  { old: "이벤트 구독", next: "밖으로 보내는 알림", grepGate: false, note: "상세 화면 괄호 안은 허용" },
+  { old: "채널로 들어오는 주소", next: "들어오는 웹훅", grepGate: false, note: "주소 자체를 가리키는 「주소」는 그대로 써요(#8030)" },
+  { old: "이벤트 구독", next: "나가는 웹훅", grepGate: false, note: "설정의 옮김 안내에서만 옛 이름을 써요(#8030)" },
   { old: "에이전트 자격", next: "외부 에이전트 연결", grepGate: false, note: "상세 화면 괄호 안은 허용" },
   { old: "MCP", next: "외부 에이전트 연결", grepGate: false, note: "외부 에이전트 연결 상세 괄호 안에서만" },
   { old: "Agent Port", next: "외부 에이전트 연결", grepGate: false, note: "외부 에이전트 연결 상세 괄호 안에서만" },

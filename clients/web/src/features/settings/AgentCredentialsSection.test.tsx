@@ -21,6 +21,7 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import enHosted from "../../../../../packages/momo-core/src/i18n/catalogs/en-US/hostedAgents.json";
 import { SETTINGS_SECTIONS, resolveSettingsSection } from "./settingsNav";
 import {
   AgentCredentialsSection,
@@ -722,7 +723,7 @@ describe("재발급", () => {
     expect(
       document.querySelector('[data-testid="hosted-preset-unverified"]')
         ?.textContent
-    ).toContain("아직 확인되지 않았어요");
+    ).toBe(enHosted["hostedAgents.wizard.grokNote"]);
   });
 });
 

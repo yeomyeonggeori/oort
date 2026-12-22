@@ -233,6 +233,26 @@ describe("픽스처 1: 상속", () => {
   });
 });
 
+describe("기본 모델이 정해지지 않은 에이전트 (#8054)", () => {
+  // 로스터가 모델을 비워 보내는 에이전트다. 값이 들어갈 자리를 비운 채 문장에 끼우면 「에이전트 기본: )」 같은 빈 괄호가 남는다.
+  it.each(["", "  "])("모델 상속 라벨은 빈 값의 조각을 뺀다 (%j)", (model) => {
+    expect(inheritedModelLabel(resolveInheritance(table, model, null))).toBe("상속 (에이전트 기본)");
+    expect(agentModelInheritLabel(model)).toBe("상속 (에이전트 기본)");
+  });
+
+  it("안내 문장도 빈 이름을 끼우지 않는다", () => {
+    expect(clearedEffortNotice("", "max")).toBe(
+      "기본 모델은 추론 강도 최대를 지원하지 않아 상속으로 되돌렸습니다."
+    );
+    expect(ignoredModelNotice("external-premium", "")).toBe(
+      "프로필에 저장된 모델 external-premium은 현재 워크스페이스에서 허용되지 않아 기본 모델로 적용됩니다."
+    );
+    expect(ignoredEffortNotice("", "max")).toBe(
+      "프로필에 저장된 추론 강도 최대는 기본 모델에서 쓸 수 없어 적용되지 않습니다."
+    );
+  });
+});
+
 describe("픽스처 2: 오버라이드", () => {
   const scenario = fixtures.override;
   const profile = scenario.profile as RoutingProfile;

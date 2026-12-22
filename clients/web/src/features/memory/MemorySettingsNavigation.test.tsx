@@ -271,7 +271,7 @@ beforeAll(async () => {
       writePreference: () => undefined,
       readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
     },
-    { loadCatalog: async () => ({}), applyLang: () => undefined }
+    { loadCatalog: loadMessageCatalog, applyLang: () => undefined }
   );
 });
 

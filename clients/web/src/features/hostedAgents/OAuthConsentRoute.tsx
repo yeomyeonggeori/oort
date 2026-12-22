@@ -486,10 +486,8 @@ function ConsentBody({
   const scopeItems: ChoiceListItem[] = oauthScopeChoices(data.requestedScopes).map(
     (choice) => ({
       id: choice.id,
-      label: choice.label,
-      detail: choice.required
-        ? `${choice.detail} ${choice.requiredReason ?? ""}`.trim()
-        : choice.detail,
+      label: formatMessage(choice.labelKey),
+      detail: formatMessage(choice.detailKey),
       ...(choice.required ? { locked: true } : {}),
     })
   );
@@ -497,7 +495,7 @@ function ConsentBody({
     (choice) => ({
       id: choice.id,
       label: choice.label,
-      detail: choice.detailKey ? formatMessage(choice.detailKey) : choice.detail,
+      detail: formatMessage(choice.detailKey),
       ...(choice.disabled ? { disabled: true } : {}),
     })
   );

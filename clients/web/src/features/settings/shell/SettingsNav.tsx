@@ -81,6 +81,8 @@ export function SettingsNav({
       onKeyDown={onKeyDown}
       className="settings-nav p-2"
       data-testid="settings-nav"
+      // 폰 폭에서 이 목차는 본문 위의 한 줄이고 가로로 미는 것이 제 일이다(#3064). 캡처의 가로 넘침 단정이 읽는 표지다.
+      data-scroll-x=""
     >
       {/* 폰 폭에서 나가는 단추는 미는 줄 밖에 선다(#8057): 줄 안에 있으면 뒤쪽 섹션을 고른 순간 화면 밖으로 밀려났다. 그 폭에서는
           화살표만 보이고 이름은 접근 이름으로 남는다. */}
