@@ -18,7 +18,10 @@ const STARS: readonly (readonly [number, number, number, number])[] = [
   [396, 452, 0.9, 0.4], [30, 508, 1, 0.5], [482, 540, 1.2, 0.5], [612, 28, 1, 0.6], [655, 190, 0.9, 0.5], [138, 150, 0.8, 0.4],
 ];
 
-/** 장면: 하늘 · 궤도 · 큰 oort 글자 · 걸터앉은 코메토 · 입력이 놓이는 둥근 면. 뜻이 있는 글은 여기에 없다. */
+/**
+ * 장면: 하늘 · 궤도 · 큰 oort 글자 · 걸터앉은 코메토 · 입력이 놓이는 둥근 면. 뜻이 있는 글은 여기에 없다.
+ * icon-system-exception(ADR-0172): 하늘의 별 · 궤도 · 달은 아이콘이 아니라 바탕 그림이라 로컬 SVG로 그린다.
+ */
 function EntryArt({ expression }: { expression: ComettoExpression }) {
   return (
     <div className="entry-art" aria-hidden="true">

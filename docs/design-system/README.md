@@ -300,6 +300,8 @@ float은 DS2-1(#2713)의 시안 A `--sh2` 그대로다. 다크는 그림자 대�
 | `--layer-overlay-scrim` | `layer-overlay-scrim` | 다이얼로그·시트·⌘K 팔레트·드로어의 스크림, 그리고 900/1200px 아래에서 드로어가 되는 판(스레드·작업) |
 | `--layer-overlay-surface` | `layer-overlay-surface` | 그 위의 판 (다이얼로그·시트·팝오버·드롭다운·컨텍스트 메뉴·팔레트·드로어·body로 포털되는 컴포저 서식 트레이) |
 
+글자 뒤에 서는 자리는 하나다: `--layer-row-underlay`(-1, #8127). `row-wash`의 안쪽 면만 쓰고, `isolation: isolate`인 자기 줄 안에서만 뜻이 있어 위 세 층과 겨루지 않는다.
+
 순서: 떠 있는 본문 < 오버레이 스크림 < 오버레이 표면. **떠 있는 표면 위에 허용되는 층은 없다** — ADR-0182 일시 확인의 세 형(컨트롤 자리 라벨 교체 · 명령 표면 안 `role="status"` 한 줄 · 사이드바 카드)은 전부 표면 **안**이거나 in-flow 라서 네 번째 이름을 부르지 않는다(#2485 R1 H-1).
 
 값은 100 단위로 벌린다(100 / 200 / 300). 작은 숫자(1/2/3)는 남은 `z-10` 잔량보다 **아래**라서, 이름을 쓰지 않은 잔량 하나가 앱의 모든 오버레이 위에 칠해졌다(#2485 R1 B-2 실측: 아티팩트 sticky 파일명이 ⌘K 판과 390 사이드바 서랍을 덮었다). 100이 충분한 천장이라는 보장은 없다 — Tailwind v4는 맨숫자 유틸리티라 `z-999`도 컴파일된다. 그래서 순서를 지키는 일은 숫자가 아니라 단정이 한다: `overlayLayers.test.ts`가 트리에 남은 `z-<number>`를 전부 읽어 그 최댓값보다 낮은 층을 거절하고 이름 밖의 새 `z-<number>`를 허용목록 밖에서 거절하며, #2485 시점 브라우저 루트 스윕(문서 스태킹 루트에서 수치 z를 해석하는 요소 중 이름 밖의 것 = 0)과 `appPaneIsolation.browser.test.ts`로 겹침 순서를 확인했다.
@@ -403,12 +405,14 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
   배치 57곳, 그중 인접 레이블조차 없는 36곳**(QuickSwitcher 12곳 포함). 이 축을 재는
   기계는 없다(§5.3).
 
-**로컬 SVG 예외 목록은 아래 아홉 파일로 닫혀 있다.** 브랜드 글리프 셋(인라인 하나 · 정적 둘), 오브제 그림 부품 하나, 데이터가 행렬로 그려진 QR 하나, 그리고 외부 코딩 도구 공식 표식 원본 네 파일(받은 그대로 `<img>`로 렌더, 인라인 `<svg>` 없음). QR은 아이콘이 아니다: 글리프가 아니라 스캔용 페이로드를
+**로컬 SVG 예외 목록은 아래 열한 파일로 닫혀 있다.** 브랜드 글리프 셋(인라인 하나 · 정적 둘), 브랜드 글자 하나, 첫 화면 장면 하나, 오브제 그림 부품 하나, 데이터가 행렬로 그려진 QR 하나, 그리고 외부 코딩 도구 공식 표식 원본 네 파일(받은 그대로 `<img>`로 렌더, 인라인 `<svg>` 없음). QR은 아이콘이 아니다: 글리프가 아니라 스캔용 페이로드를
 모듈 격자로 렌더한 것이다. 기능 아이콘이 아니다.
 
 | 파일 | 존치 사유 |
 |---|---|
 | `clients/web/src/design/brand/OortMark.tsx` | Lucide에 없는 제품 브랜드 마크(C2-04 Bubble). 앱 안에서 `currentColor`를 상속한다. 기하 정본과 치수는 [`docs/brand/mark`](../brand/mark/README.md)다. |
+| `clients/web/src/design/brand/OortWord.tsx` | Lucide에 없는 제품 브랜드 글자(#8155). 코메토가 그 위에 앉으므로 기기 글꼴과 무관하게 윤곽이 같아야 한다. `currentColor`를 상속하고 늘 장식이다. |
+| `clients/web/src/features/auth/scene/EntryScene.tsx` | 로그인 전 화면의 하늘(별 · 궤도 · 달) 바탕 그림(#8155). 아이콘이 아니고 보조기술에서 숨긴다. 색은 `--entry-*` 토큰이다. |
 | `clients/web/src/design/objet/ObjetDrawing.tsx` | Lucide에 없는 oort 오브제(온보딩 · 권한 안내의 큰 그림) 스무 개를 그리는 부품 하나(#6727). 모양은 원본 [`docs/brand/objets`](../brand/objets/catalog.json)에서 만든 도형 목록이고, 색은 `--objet-*` 토큰 역할로만 칠한다. 기능 아이콘 자리에는 쓰지 않는다. |
 | `clients/web/src/features/settings/DeviceLinkCard.tsx` | 기기 연결 딥링크를 담는 스캔용 QR 행렬. Lucide `QrCode`는 16px 아이콘이라 페이로드를 인코드하지 못한다 (#1989). |
 | `clients/web/public/oort-mark.svg` | CSS가 닿지 않는 문서·배포·링크 미리보기용 정적 브랜드 자산. |
