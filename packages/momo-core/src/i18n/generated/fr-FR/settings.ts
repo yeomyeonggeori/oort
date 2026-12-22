@@ -2203,13 +2203,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "Aucune alerte n'est envoyée si l'onglet est actif et l'élément visible à l'écran. Les alertes consécutives du même type sont regroupées. Elles n'arrivent que tant que cet onglet est ouvert. Le compteur dans le titre de l'onglet reste toujours actif. Les réglages de notifications système par type sont enregistrés uniquement sur cet appareil."
+      "value": "Elles n'arrivent que tant que cet onglet est ouvert. Les réglages par type sont enregistrés uniquement sur cet appareil."
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "Aucune alerte n'est envoyée si la fenêtre est active et l'élément visible à l'écran. Les alertes consécutives du même type sont regroupées. Les rappels s'affichent à l'échéance même si l'application est au premier plan. Les réglages de notifications système par type sont enregistrés uniquement sur cet appareil."
+      "value": "Les rappels s'affichent à l'échéance même si l'application est au premier plan. Les réglages par type sont enregistrés uniquement sur cet appareil."
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -5291,7 +5291,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "Consultez le pourcentage restant sur les abonnements IA connectés à ce serveur. Les coûts sont affichés séparément ci-dessous."
+      "value": "Ce qu’il reste sur les abonnements IA connectés à ce serveur."
     }
   ],
   "settings.quota.emptyDetail": [
@@ -6161,13 +6161,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "Raccourcis clavier utilisés dans la messagerie et l'espace de travail de bureau. Les raccourcis personnalisés sont enregistrés uniquement sur cet appareil. Lorsque le focus est dans le terminal, le terminal reçoit les touches en priorité. Modifier les raccourcis ci-dessous n'ajoute pas de touches interceptées depuis le terminal."
+      "value": "Lorsque le focus est dans le terminal, le terminal reçoit les touches en priorité."
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "Raccourcis clavier utilisés dans la messagerie. Les raccourcis personnalisés sont enregistrés uniquement dans ce navigateur. Les touches interceptées par le navigateur (nouvel onglet, rechargement, etc.) et les touches de mise en forme (gras, italique) ne peuvent pas être attribuées. Les raccourcis marqués Bureau uniquement ne fonctionnent que dans l'application de bureau."
+      "value": "Les touches interceptées par le navigateur (nouvel onglet, rechargement, etc.) et les touches de mise en forme (gras, italique) ne peuvent pas être attribuées."
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -6963,7 +6963,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "Seuls les thèmes disposant des variantes claire et sombre sont affichés. Choisissez les thèmes à mode unique dans Clair ou Sombre."
+      "value": "Choisissez les thèmes à mode unique dans Clair ou Sombre."
     }
   ],
   "settings.themeCard.modeDark": [
@@ -7029,7 +7029,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "Palette de couleurs utilisée dans toute l'application. Les thèmes disposant des variantes claire et sombre s'adaptent au mode de couleur."
+      "value": "Les thèmes disposant des variantes claire et sombre s'adaptent au mode de couleur."
     }
   ],
   "settings.themeCard.styleLabel": [

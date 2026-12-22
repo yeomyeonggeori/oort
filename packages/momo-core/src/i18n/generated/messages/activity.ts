@@ -9,7 +9,6 @@ export const messageKeys = [
   "activity.empty.doneHeadline",
   "activity.empty.mineDetail",
   "activity.empty.mineHeadline",
-  "activity.header.description",
   "activity.header.title"
 ] as const;
 
@@ -23,7 +22,6 @@ export const argumentSpecs = {
   "activity.empty.doneHeadline": {},
   "activity.empty.mineDetail": {},
   "activity.empty.mineHeadline": {},
-  "activity.header.description": {},
   "activity.header.title": {}
 } as const;
 
@@ -37,6 +35,5 @@ export interface MessageArgs {
   "activity.empty.doneHeadline": Record<string, never>;
   "activity.empty.mineDetail": Record<string, never>;
   "activity.empty.mineHeadline": Record<string, never>;
-  "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
 }

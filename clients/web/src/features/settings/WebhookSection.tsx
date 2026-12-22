@@ -81,6 +81,7 @@ import {
   SETTINGS_COLLAPSIBLE_CARD_CLASS,
   SETTINGS_COLLAPSIBLE_SUMMARY_CLASS,
   StatusChip,
+  StatusWord,
   Subsection,
 } from "./SettingsFields";
 import {
@@ -1871,7 +1872,7 @@ function WebhookRow({
         <span className="min-w-0 break-keep text-body font-medium text-ink">
           {installation.label}
         </span>
-        <StatusChip tone={status.tone}>{status.label}</StatusChip>
+        <StatusWord tone={status.tone}>{status.label}</StatusWord>
         {installation.status !== "revoked" && installation.automationPaused && (
           <span data-testid={`webhook-automation-paused-chip-${installation.id}`}>
             <StatusChip tone="warn">
@@ -1880,9 +1881,9 @@ function WebhookRow({
           </span>
         )}
         {!installation.assignedAgentId && installation.status !== "revoked" && (
-          <StatusChip tone="muted">
+          <StatusWord tone="muted">
             {formatMessage("inboundWebhooks.row.manualChip")}
-          </StatusChip>
+          </StatusWord>
         )}
         <span className="text-meta text-ink-muted">
           {formatWebhookModeName(formatMessage, installation.mode)}

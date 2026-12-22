@@ -104,9 +104,6 @@ export function ActivityRoute() {
           </h1>
         </div>
         <TryOnHeadSlot className="ms-auto" />
-        <span className="text-meta text-ink-muted">
-          {formatMessage("activity.header.description")}
-        </span>
       </header>
 
       {/* 필터 칩은 보는 범위만 좁힌다. 활동에는 읽음도 수도 없어 칩에 개수를 달지
