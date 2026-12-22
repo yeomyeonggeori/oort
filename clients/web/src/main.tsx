@@ -23,6 +23,7 @@ import { initClassicScrollbars } from "@/design/classicScrollbars";
 import { initFocusModality } from "@/design/focusModality";
 import { initTheme } from "@/design/theme";
 import { initButtonShape } from "@/design/buttonShape";
+import { initComettoScheme } from "@/design/brand/initComettoScheme";
 import { startDerivedTheme } from "@/design/themes/applyDerived";
 import { installDesktopDropGuard } from "@/lib/desktopDropGuard";
 import { installDesktopFullscreenMark } from "@/lib/desktopFullscreen";
@@ -42,6 +43,8 @@ trackViewportHeight();
 // 없다. 이 줄이 지키는 것은 그 스크립트가 오지 못한 경우(오프라인 콜드 스타트)와
 // 모듈이 가진 선택이 문서와 어긋나지 않는다는 사실이다.
 initTheme();
+// 코메토 그림의 밝은 판 · 어두운 판을 지금 테마에 잇는다(#8179).
+initComettoScheme();
 // 이 기기의 단추 모양(C10-16). 외양 레코드와 따로 저장되고, 고르지 않았으면 아무것도 찍지 않는다.
 initButtonShape();
 // 카탈로그·사용자 테마는 정적 CSS가 없어 변수를 루트에 꽂아야 서고, 그 길은 저장소 구독이다(AP-1b #4188).

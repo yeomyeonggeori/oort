@@ -475,7 +475,7 @@ function UsageBody({
       {summary.buckets.length > 0 && (
         <SettingsSection>
           <details data-testid="usage-buckets">
-            <summary className="cursor-pointer px-4 py-3 text-body font-semibold text-ink hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
+            <summary className="cursor-pointer px-4 py-3 text-body font-semibold text-ink row-wash focus-visible:focus-ring">
               <SlotText
                 sentence={formatMessage("settings.usage.bucketsSummary", { count: SLOT_MARKS[0] })}
                 slots={[

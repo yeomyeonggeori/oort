@@ -374,6 +374,12 @@ export const catalog: MessageCatalog = {
       "value": "工作區的任何正式成員都可以在瀏覽頻道中找到並加入。"
     }
   ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "只有我可以呼叫。"
+    }
+  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,

@@ -12,6 +12,7 @@ import { readProjectionPhase } from "@momo/core/features/sidebar/goneDm";
 import { requestDmLeave, setOpenTimeline, useDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -163,7 +164,9 @@ import { WelcomeKickoffStage } from "@/features/welcome/WelcomeKickoffStage";
 import { StartCards } from "@/features/welcome/StartCards";
 import { shouldMountStartCards } from "@/features/welcome/startCardsModel";
 import { myPersonalAgent } from "@/features/work/personalAgentCalling";
-import type { AiConnectLine } from "@momo/core/features/commands/registry";
+import { AI_CONNECT_HUB_PATH, type AiConnectLine } from "@momo/core/features/commands/registry";
+import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
+import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { AiConnectCard } from "./AiConnectCard";
 import { CommandSuggestion } from "./SettingsOpenCard";
 import { ExternalConnectSuggestion } from "./ExternalConnectCard";
@@ -266,6 +269,7 @@ export function ChatShell() {
   const isOffline = useOffline();
   const params = useParams();
   const navigate = useNavigate();
+  const openAgentProfile = useContext(OpenAgentProfileContext);
   const openMemberProfile = useOpenMemberProfile();
 
   // ── 1k-scroll gate: ?stress=N renders synthetic rows, no network ───────────
@@ -356,6 +360,26 @@ export function ChatShell() {
     ? channelLabel(formatMessage, channel, directory, session.member.id, labelOptions)
     : formatMessage("chat.shell.channelFallback");
   const peer = channel ? dmPeer(channel, directory, session.member.id) : null;
+  // 상대가 내 개인 에이전트인가(#8124). 목록은 말하지 않고, 연 대화의 소개와 설정 문이 읽는다.
+  const peerOnlyMine = peer !== null && myPersonalAgent(peer, session.member.id) !== null;
+  // 머리 ⋮ 의 「에이전트 설정 열기」. 내 개인 에이전트는 내 도구 화면, 그 밖에는 그 에이전트의 설정 창이다.
+  // 남의 개인 에이전트처럼 볼 수 없는 설정이면 문이 없다(프로필 창과 같은 판정).
+  const openAgentSettings =
+    peer?.kind !== "agent"
+      ? undefined
+      : peerOnlyMine
+        ? () => navigate(AI_CONNECT_HUB_PATH)
+        : openAgentProfile !== null &&
+            canReadAgentPrivateSettings(
+              {
+                id: session.member.id,
+                kind: session.member.kind,
+                role: memberFor(directory, session.member.id)?.role,
+              },
+              peer
+            )
+          ? () => openAgentProfile(peer.id)
+          : undefined;
   // 셋 이상 DM의 참여자 사실(ADR-0217). `peer`가 null인 까닭이 「그룹」이라는 것을 소개 문구에 알린다.
   const dmGroup = channel ? dmGroupFacts(channel, directory) : null;
   // goal B13 (QA H7): 이 채널이 멘션 없이도 답하는 방인가. `peer`와 따로 묻는다
@@ -1529,6 +1553,7 @@ export function ChatShell() {
           selfMemberId={session.member.id}
           selfRole={memberFor(directory, session.member.id)?.role}
           triggerRef={headerMenuTriggerRef}
+          onAgentSettings={openAgentSettings}
           onLeaveDm={
             leaveOffered
               ? (opener) =>
@@ -2034,6 +2059,7 @@ export function ChatShell() {
               isChannelActiveMember={viewerIsActiveChannelMember}
               canResolveOriginRefs={viewerCanResolveOriginRefs}
               peer={peer}
+              peerOnlyMine={peerOnlyMine}
               dmGroup={dmGroup}
               reachedStart={timeline.reachedStart}
               canAddMember={canAddChannelMemberNow(

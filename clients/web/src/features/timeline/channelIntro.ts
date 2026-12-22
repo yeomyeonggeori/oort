@@ -84,6 +84,8 @@ export function buildChannelIntro(input: {
    * 생략하거나 null이면 두 사람 DM(또는 명부 대기)의 문장이다.
    */
   dmGroup?: DmGroupFacts | null;
+  /** 상대가 내 개인 에이전트인가. 이 DM에서만 「나만 부를 수 있어요」가 선다(#8124). */
+  peerOnlyMine?: boolean;
   canAddMember: boolean;
   /**
    * 에이전트가 한 명도 없는 워크스페이스의 관리자(#3697). 빈 채널에 「에이전트 연결」을
@@ -94,7 +96,7 @@ export function buildChannelIntro(input: {
   empty: boolean;
 }): ChannelIntroView {
   const { formatMessage } = input;
-  const copy = emptyChannelCopy(formatMessage, input.kind, input.peer, input.dmGroup);
+  const copy = emptyChannelCopy(formatMessage, input.kind, input.peer, input.dmGroup, input.peerOnlyMine);
   const write: ChannelIntroActionView = {
     kind: "write",
     label: formatMessage(EMPTY_WRITE_ACTION_KEY),

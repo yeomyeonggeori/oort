@@ -979,6 +979,7 @@ function TimelineInner({
   channelArchived,
   viewingThreadId,
   peer,
+  peerOnlyMine = false,
   dmGroup,
   lastReadSeq,
   unreadCount,
@@ -1079,6 +1080,8 @@ function TimelineInner({
    */
   viewingThreadId?: string | null;
   peer?: RosterMember | null;
+  /** 상대가 내 개인 에이전트다(#8124). 빈 대화가 「나만 부를 수 있어요」를 말한다. */
+  peerOnlyMine?: boolean;
   /** 셋 이상 DM 의 참여자 사실(ADR-0217). 빈 그룹이 「둘만 봅니다」라 말하지 않게 한다 — 웹 `Timeline` 과 같은 코어 문구. 1:1 이면 비운다. */
   dmGroup?: DmGroupFacts | null;
   lastReadSeq?: number | null;
@@ -4019,7 +4022,7 @@ function TimelineInner({
   }
 
   if (status === 'ready' && empty) {
-    const copy = emptyOverride ?? emptyChannelCopy(formatMessage, channelKind, peer ?? null, dmGroup);
+    const copy = emptyOverride ?? emptyChannelCopy(formatMessage, channelKind, peer ?? null, dmGroup, peerOnlyMine);
     // 고지(머리 내용)가 있으면 바깥 스크롤이 당김을 받는다 — 안쪽 빈 상태의 스크롤은 내용 높이로 늘어나 당김을 못 받는다.
     const emptyState = (
       <EmptyState

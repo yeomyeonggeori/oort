@@ -187,15 +187,15 @@ export function ChoiceList({
               className={cn(
                 card
                   ? "flex min-w-0 items-start gap-3 rounded-lg p-3"
-                  : "flex min-w-0 items-start gap-2 border-b border-line p-2 last:border-b-0",
+                  : "flex min-w-0 items-start gap-2 border-b border-line px-3 py-2 last:border-b-0",
                 card && (checked ? "bg-surface outline-2 -outline-offset-2 outline-ink" : "bg-sheet"),
                 ariaLock
                   ? "cursor-default"
                   : item.disabled
-                    ? "cursor-not-allowed bg-surface-hover"
+                    ? cn("cursor-not-allowed", card ? "bg-surface-hover" : "row-wash row-wash-open")
                     : checked
-                      ? cn("cursor-pointer active:bg-surface-pressed", !card && "bg-accent-soft")
-                      : "cursor-pointer hover:bg-surface-hover active:bg-surface-pressed"
+                      ? cn("cursor-pointer", card ? "active:bg-surface-pressed" : "row-wash row-wash-selected")
+                      : cn("cursor-pointer", card ? "hover:bg-surface-hover active:bg-surface-pressed" : "row-wash")
               )}
               data-testid={`${name}-row`}
               data-choice-id={item.id}

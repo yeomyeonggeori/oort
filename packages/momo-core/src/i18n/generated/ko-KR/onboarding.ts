@@ -2032,12 +2032,6 @@ export const catalog: MessageCatalog = {
       "value": "준비됐어요"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "맥이 켜져 있을 때 답해요"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -2581,24 +2575,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀원 초대"
-    }
-  ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "에이전트"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "에이전트 연결"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "나만"
     }
   ],
   "onboarding.subscriptionRegisterCalm.badgeDisabled": [

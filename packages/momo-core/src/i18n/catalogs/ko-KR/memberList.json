@@ -28,5 +28,6 @@
   "memberList.newDm.emptyHeadline": "대화할 다른 멤버가 없어요.",
   "memberList.newDm.emptyDetail": "워크스페이스에 멤버를 초대하면 여기서 바로 대화를 시작할 수 있어요.",
   "memberList.newDm.noMatchDetail": "검색어 \"{query}\"에 해당하는 이름이나 핸들이 없어요.",
-  "memberList.newDm.close": "닫기"
+  "memberList.newDm.close": "닫기",
+  "memberList.add.inviteScope": "7일 동안 열 명까지 쓸 수 있어요."
 }

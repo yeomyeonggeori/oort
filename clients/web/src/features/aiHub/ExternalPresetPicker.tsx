@@ -41,7 +41,7 @@ function PresetRow({
         data-recommended={card.recommended || undefined}
         className={cn(
           "tap-target flex w-full min-w-0 flex-col gap-1 px-1 py-3 text-left focus-visible:focus-ring",
-          soon ? "cursor-not-allowed" : "hover:bg-surface-hover active:bg-surface-pressed"
+          soon ? "cursor-not-allowed" : "row-wash row-wash-bleed"
         )}
       >
         <span className="flex min-w-0 flex-wrap items-center gap-2">

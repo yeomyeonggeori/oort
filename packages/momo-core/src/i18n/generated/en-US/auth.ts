@@ -151,7 +151,7 @@ export const catalog: MessageCatalog = {
   "auth.connectGuide.signIn": [
     {
       "type": 0,
-      "value": "Welcome back. Sign in with your email."
+      "value": "Sign in with your email."
     }
   ],
   "auth.connectGuide.signInChecking": [
@@ -169,7 +169,7 @@ export const catalog: MessageCatalog = {
   "auth.connectGuide.welcome": [
     {
       "type": 0,
-      "value": "Hi, I’m Cometto. Where are we headed?"
+      "value": "Where to?"
     }
   ],
   "auth.connectGuide.welcomeTrouble": [
@@ -2035,7 +2035,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.addressHint": [
     {
       "type": 0,
-      "value": "Paste an invite link and you’ll only be asked for your email. You can also paste a claim link here."
+      "value": "Paste an invite link and you’ll only be asked for your email. You can also paste a setup link here."
     }
   ],
   "auth.entry.addressLabel": [
@@ -2047,7 +2047,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.addressPlaceholder": [
     {
       "type": 0,
-      "value": "https://team.example.com or invite link"
+      "value": "Team address or invite link"
     }
   ],
   "auth.entry.addressRequired": [
@@ -2065,7 +2065,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.claimDocsHint": [
     {
       "type": 0,
-      "value": "Paste the claim link (…/claim/…) shown after installation into the field above. If you lost the link, see the "
+      "value": "Paste the link shown after installation into the field above. If you lost it, see the "
     },
     {
       "type": 1,
@@ -2079,7 +2079,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.claimDocsLink": [
     {
       "type": 0,
-      "value": "Password claim section of the self-hosting quickstart"
+      "value": "setup guide"
     }
   ],
   "auth.entry.deviceLink": [
@@ -2097,7 +2097,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.firstInstall": [
     {
       "type": 0,
-      "value": "I just installed oort (self-hosted)"
+      "value": "I just installed oort"
     }
   ],
   "auth.entry.incompleteClaim": [
@@ -2118,10 +2118,10 @@ export const catalog: MessageCatalog = {
       "value": "The address must start with http:// or https://."
     }
   ],
-  "auth.entry.noServersFound": [
+  "auth.entry.more": [
     {
       "type": 0,
-      "value": "No servers were found on this network. If you received a team address, paste it above."
+      "value": "More"
     }
   ],
   "auth.entry.recentServers": [
@@ -2134,12 +2134,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Paste an invite link and you’ll only be asked for your email. Leave this blank to join the server hosting this page."
-    }
-  ],
-  "auth.entry.searchingServers": [
-    {
-      "type": 0,
-      "value": "Looking for team servers on this network."
     }
   ],
   "auth.entry.tagline": [

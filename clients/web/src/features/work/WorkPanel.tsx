@@ -216,8 +216,8 @@ function SessionRow({
       className={cn(
         "flex w-full min-w-0 flex-col gap-px px-4 py-2 text-left focus-visible:focus-ring",
         peeked
-          ? "bg-surface-hover active:bg-surface-pressed"
-          : "hover:bg-surface-hover active:bg-surface-pressed"
+          ? "row-wash row-wash-open"
+          : "row-wash"
       )}
     >
       <span className="flex min-w-0 items-center gap-2">

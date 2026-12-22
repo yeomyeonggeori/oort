@@ -263,6 +263,14 @@ function guideExpression(): string | null {
   );
 }
 
+/** ⋯ 메뉴를 키보드로 연다(Radix 메뉴는 jsdom에서 누름 이벤트로 열리지 않는다). */
+function openMore() {
+  act(() => {
+    q("connect-more")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  expect(q("connect-more-menu")).not.toBeNull();
+}
+
 function submitEntry(value: string) {
   fill("connect-entry", value);
   click("connect-entry-submit");
@@ -294,20 +302,25 @@ function watchInputScreens(): { seen: string[]; stop: () => void } {
 }
 
 describe("D0 환영 (#2808 OB2-2)", () => {
-  it("asks one question over the hero, with no dots and no 뒤로", () => {
+  it("asks one question beside the scene, with no dots and no 뒤로", () => {
     mount();
     expect(q("onboarding-welcome")).not.toBeNull();
     expect(q("onboarding-frame")).not.toBeNull();
     expect(q("onboarding-dots")).toBeNull();
     expect(q("onboarding-back")).toBeNull();
-    expect(q("cometto-face")?.getAttribute("data-size")).toBe("hero");
+    // 얼굴은 장면에 하나뿐이고 표정은 문장과 같은 상태다(#8155).
+    expect(document.querySelectorAll('[data-testid="cometto-face"]')).toHaveLength(1);
+    expect(q("cometto-face")?.getAttribute("data-expression")).toBe("idle");
     const line = q("cometto-guide-line");
     expect(line?.tagName).toBe("H1");
-    expect(line?.textContent).toBe("안녕하세요, 저는 코메토예요. 어디로 갈까요?");
+    expect(line?.textContent).toBe("어디로 들어갈까요?");
     expect(guideExpression()).toBe("idle");
-    expect((q("connect-entry") as HTMLInputElement).placeholder).toBe(
-      "https://team.example.com 또는 초대 링크"
-    );
+    expect((q("connect-entry") as HTMLInputElement).placeholder).toBe("팀 주소나 초대 링크");
+    // 보이는 글은 제목 · 칸 · 단추뿐이다: 이름표와 힌트는 읽는 도구에만 남고, 설치 안내와 판 번호는 ⋯ 안에 있다.
+    expect(document.querySelector('label[for="connect-entry"]')?.className).toBe("sr-only");
+    expect(document.getElementById("connect-entry-hint")?.className).toBe("sr-only");
+    expect(q("connect-self-host")).toBeNull();
+    expect(q("runtime-badge")).toBeNull();
     expect(focused()).toBe("connect-entry");
     // 옛 S0 두 갈래는 사라졌다.
     expect(q("onboarding-choose-server")).toBeNull();
@@ -359,6 +372,7 @@ describe("D0 환영 (#2808 OB2-2)", () => {
     submitEntry("hello");
     expect(q("onboarding-welcome")).not.toBeNull();
     expect(guideExpression()).toBe("flustered");
+    expect(q("cometto-face")?.getAttribute("data-expression")).toBe("flustered");
     expect(guideLine()).toBe("그 주소로는 길을 못 찾았어요.");
     const error = q("connect-entry-error");
     expect(error?.getAttribute("role")).toBe("alert");
@@ -368,7 +382,7 @@ describe("D0 환영 (#2808 OB2-2)", () => {
     fill("connect-entry", "team.example.com");
     expect(q("connect-entry-error")).toBeNull();
     expect(guideExpression()).toBe("idle");
-    expect(guideLine()).toBe("안녕하세요, 저는 코메토예요. 어디로 갈까요?");
+    expect(guideLine()).toBe("어디로 들어갈까요?");
   });
 
   it("reads an empty box as this page's server on the web (old S1 same-origin rule)", () => {
@@ -452,19 +466,16 @@ describe("D0 환영 (#2808 OB2-2)", () => {
     expect(q("connect-server-chip-host")?.textContent).toBe("192.168.0.7:28000");
   });
 
-  it("says what to do when discovery found nothing, and says nothing before it has looked", () => {
-    discoveryMock.mockReturnValue({ servers: [], available: true, searching: true });
-    mount();
-    expect(q("connect-discovery-empty")?.textContent).toBe(
-      "이 네트워크에서 팀 서버를 찾고 있어요."
-    );
-    act(() => mountedRoot?.unmount());
-    mountedRoot = null;
-    discoveryMock.mockReturnValue({ servers: [], available: true, searching: false });
-    mount();
-    expect(q("connect-discovery-empty")?.textContent).toBe(
-      "이 네트워크에서는 찾은 서버가 없어요. 팀 주소를 받았다면 위 칸에 붙여 넣어요."
-    );
+  it("draws nothing about the network while it looks and when it found nothing (#8155)", () => {
+    for (const searching of [true, false]) {
+      discoveryMock.mockReturnValue({ servers: [], available: true, searching });
+      mount();
+      expect(q("connect-discovery")).toBeNull();
+      expect(q("onboarding-welcome")?.textContent).not.toContain("네트워크");
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      mountedHost?.remove();
+    }
   });
 
   it("does not claim to have searched in a browser tab", () => {
@@ -483,15 +494,27 @@ describe("D0 환영 (#2808 OB2-2)", () => {
     expect(q("connect-server-chip-host")?.textContent).toBe("team.example.com");
   });
 
-  it("shows the self-host note with the claim section of the first-day doc", () => {
+  it("shows the self-host note from ⋯, takes focus to it, and keeps installer words out of it", async () => {
     mount();
     expect(q("connect-self-host")).toBeNull();
-    click("connect-self-host-toggle");
-    expect(q("connect-self-host-toggle")?.getAttribute("aria-expanded")).toBe("true");
-    expect(q("connect-self-host")?.textContent).toContain("claim 링크");
+    openMore();
+    await act(async () => q("connect-self-host-toggle")!.click());
+    expect(q("connect-more-menu")).toBeNull();
+    await vi.waitFor(() => expect(focused()).toBe("connect-self-host"));
+    expect(q("connect-self-host")?.textContent).toContain("설치가 끝날 때 나온 링크");
+    expect(q("connect-self-host")?.textContent).not.toMatch(/claim|클레임/i);
     expect(q("connect-self-host-doc")?.getAttribute("href")).toContain(
       "docs/SELF_HOST_FIRST_DAY.ko.md#"
     );
+  });
+
+  it("opens the self-host note on the first screen when ⋯ is used at sign-in", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    openMore();
+    await act(async () => q("connect-self-host-toggle")!.click());
+    expect(q("onboarding-welcome")).not.toBeNull();
+    await vi.waitFor(() => expect(focused()).toBe("connect-self-host"));
   });
 
   it("goes back from D1 to D0 with the server in the box", () => {
@@ -573,12 +596,11 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     expect(watch.seen).toHaveLength(1);
   });
 
-  it("asks with 코메토 72 and the server chip, then signs in", async () => {
+  it("asks with one line and the server chip, then signs in", async () => {
     setServerBase("https://team.example.com");
     const onLoggedIn = vi.fn();
     mount(onLoggedIn);
-    expect(q("cometto-guide")?.getAttribute("data-size")).toBe("head");
-    expect(guideLine()).toBe("다시 왔군요. 이메일로 들어가요.");
+    expect(guideLine()).toBe("이메일로 들어가요.");
     expect(guideExpression()).toBe("idle");
     expect(q("login-submit")?.textContent).toBe("들어가기");
     fill("login-email", "jihu@dawn.example");
@@ -799,7 +821,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
       window.dispatchEvent(new Event("online"));
     });
     expect(guideExpression()).toBe("idle");
-    expect(guideLine()).toBe("다시 왔군요. 이메일로 들어가요.");
+    expect(guideLine()).toBe("이메일로 들어가요.");
   });
 
   it("keeps the workspace-ID escape hatch", () => {
@@ -1066,6 +1088,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
       { applyLang: () => undefined }
     );
     mount(vi.fn(), enLocale);
+    openMore();
     const badgeTitle = q("runtime-badge")?.getAttribute("title") ?? "";
     expect(badgeTitle).toBe("Running in a browser tab");
     expect(badgeTitle).not.toMatch(/\p{Script=Hangul}/u);
@@ -1380,7 +1403,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     await joinFromLink();
     await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
     act(() => (q("login-error")?.querySelector("button") as HTMLButtonElement).click());
-    expect(guideLine()).toBe("안녕하세요, 저는 코메토예요. 어디로 갈까요?");
+    expect(guideLine()).toBe("어디로 들어갈까요?");
     click("connect-entry-submit");
     expect(q("onboarding-sign-in")).not.toBeNull();
   });
