@@ -18,6 +18,11 @@
 //!   an active member of, whichever channel the run itself is in. The run's event ledger
 //!   holds the same ids — and who asked or decided them and how they ended — and follows the
 //!   same rule ([`approval_is_named_to_viewer`], [`redact_unseen_approvals_in_tx`]).
+//! * It never carries a plan's text (ADR-0222 증보 2026-12-22 K6): two counts of the newest
+//!   plan are computed in SQL and the plan itself is not selected. The steps are read only
+//!   from the ledger, behind `include=activity`.
+//! * It says **that** a run has a work item (`work_item_id`), never which: the route asks the
+//!   work item's own visibility predicate before a number is named.
 //!
 //! ## Why the delivery job is an input, not a query
 //!
@@ -94,6 +99,25 @@ pub struct AheadRun {
     pub channel_id: Uuid,
 }
 
+/// The newest plan as two numbers (ADR-0222 증보 2026-12-22 K6). No plan, or one the agent
+/// cleared (`[]`), has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlanCounts {
+    pub done: i32,
+    pub total: i32,
+}
+
+/// What an ended run left behind (ADR-0222 증보 2026-12-22 K6).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RunResultFacts {
+    /// `output.artifacts` as stored. The route reduces it to the closed result fields (the
+    /// team board's own reducer); nothing else of it leaves the server.
+    pub agent_report: Option<Value>,
+    /// The agent's newest live text message of this run: the row the team board calls
+    /// `resultMessageId`.
+    pub message_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone)]
 pub struct RunProgressRow {
     pub summary: AgentRunSummaryRow,
@@ -121,6 +145,15 @@ pub struct RunProgressRow {
     /// a person — [`crate::team_ai_task::RunSpent`]). The pure assembly leaves it `None`; the route
     /// fills it from the ledger in the same transaction as the read.
     pub spent: Option<crate::team_ai_task::RunSpent>,
+    pub plan: Option<PlanCounts>,
+    /// `Some` exactly when the run has ended, even if it left nothing behind.
+    pub result: Option<RunResultFacts>,
+    /// The work item this run belongs to. Whether there is one may be told to whoever sees the
+    /// run; which one only through [`RunProgressRow::work_item_number`].
+    pub work_item_id: Option<Uuid>,
+    /// Its number, only for a viewer who can see the item. The pure assembly leaves it `None`;
+    /// the route fills it (this crate reads no `work_item` row).
+    pub work_item_number: Option<i64>,
 }
 
 /// The run-side half of a progress row: everything that lives in `agent_run`,
@@ -140,6 +173,10 @@ pub struct RunProgressBase {
     /// ([`assemble_run_progress`]).
     pub approval_channel_id: Option<Uuid>,
     pub approval_expires_at: Option<DateTime<Utc>>,
+    pub plan: Option<PlanCounts>,
+    /// Empty while the run has not ended.
+    pub result: RunResultFacts,
+    pub work_item_id: Option<Uuid>,
 }
 
 /// The delivery job behind a run, as plain facts (read from `momo-outbox`).
@@ -181,11 +218,16 @@ impl QueueEntry {
 /// The columns every progress read selects: the run summary, the agent, the
 /// counters and the ledger-derived facts. Shared by the channel read and the
 /// workspace "running now" read (R1) so the two cannot disagree about what a
-/// row means. Expects `agent_run r` and is followed by [`PROGRESS_APPROVAL_JOIN`].
+/// row means. Expects `agent_run r` and is followed by [`PROGRESS_APPROVAL_JOIN`] and
+/// [`PROGRESS_PLAN_JOIN`].
+///
+/// The result message follows the team board's predicate (`momo_t3::work_board`), so the two
+/// screens point at one message. `message`'s own policy hides a row below the viewer's history
+/// floor, and then there is no id.
 fn progress_select_sql() -> String {
     format!(
         "SELECT {SUMMARY_COLS}, r.agent_member_id, r.step_count, \
-                CASE WHEN r.status IN ('succeeded','failed','timed_out','cancelled') \
+                CASE WHEN {RUN_ENDED} \
                       AND jsonb_typeof(r.error -> 'code') = 'string' \
                       AND (r.error ->> 'code') ~ '^[a-z0-9_]{{1,64}}$' \
                      THEN r.error ->> 'code' END AS end_reason, \
@@ -199,9 +241,33 @@ fn progress_select_sql() -> String {
                   WHERE e.workspace_id = r.workspace_id AND e.run_id = r.id \
                     AND e.kind <> 'doorbell_rung') AS last_event_at, \
                 ap.id AS approval_id, ap.channel_id AS approval_channel_id, \
-                ap.expires_at AS approval_expires_at "
+                ap.expires_at AS approval_expires_at, \
+                pl.plan_done, pl.plan_total, r.work_item_id, \
+                CASE WHEN {RUN_ENDED} \
+                      AND jsonb_typeof(r.output -> 'artifacts') = 'object' \
+                     THEN r.output -> 'artifacts' END AS agent_report, \
+                CASE WHEN {RUN_ENDED} THEN \
+                  (SELECT m.id FROM message m \
+                    WHERE m.workspace_id = r.workspace_id AND m.run_id = r.id \
+                      AND m.channel_id = r.channel_id AND m.author_member_id = r.agent_member_id \
+                      AND m.type = 'text' AND m.deleted_at IS NULL \
+                    ORDER BY m.seq DESC LIMIT 1) END AS result_message_id "
     )
 }
+
+/// A run that is over.
+const RUN_ENDED: &str = "r.status IN ('succeeded','failed','timed_out','cancelled')";
+
+/// The newest `plan` row of the run as two numbers. The newest one whatever it holds: a plan
+/// cleared with `[]` counts nothing, it does not bring the one before it back.
+const PROGRESS_PLAN_JOIN: &str = "LEFT JOIN LATERAL ( \
+                SELECT jsonb_array_length(newest.plan) AS plan_total, \
+                       (SELECT count(*)::int FROM jsonb_array_elements(newest.plan) AS s(step) \
+                         WHERE step ->> 'status' = 'completed') AS plan_done \
+                  FROM (SELECT e.plan FROM agent_run_event e \
+                         WHERE e.workspace_id = r.workspace_id AND e.run_id = r.id \
+                           AND e.kind = 'plan' ORDER BY e.seq DESC LIMIT 1) newest \
+           ) pl ON true ";
 
 /// The pending approval of an `awaiting_approval` run (at most one row), with the channel
 /// it was raised in. The row is not filtered by who is asking: **the assembly drops it for a
@@ -215,6 +281,8 @@ const PROGRESS_APPROVAL_JOIN: &str = "LEFT JOIN LATERAL ( \
            ) ap ON true ";
 
 fn decode_progress_base(row: &sqlx::postgres::PgRow) -> Result<RunProgressBase, DbError> {
+    let plan_total: Option<i32> = row.try_get("plan_total")?;
+    let plan_done: Option<i32> = row.try_get("plan_done")?;
     Ok(RunProgressBase {
         summary: decode_run_summary(row).map_err(DbError::from)?,
         agent_member_id: row.try_get("agent_member_id")?,
@@ -226,6 +294,15 @@ fn decode_progress_base(row: &sqlx::postgres::PgRow) -> Result<RunProgressBase, 
         approval_id: row.try_get("approval_id")?,
         approval_channel_id: row.try_get("approval_channel_id")?,
         approval_expires_at: row.try_get("approval_expires_at")?,
+        plan: plan_total
+            .filter(|total| *total > 0)
+            .zip(plan_done)
+            .map(|(total, done)| PlanCounts { done, total }),
+        result: RunResultFacts {
+            agent_report: row.try_get("agent_report")?,
+            message_id: row.try_get("result_message_id")?,
+        },
+        work_item_id: row.try_get("work_item_id")?,
     })
 }
 
@@ -249,6 +326,7 @@ pub async fn list_channel_run_progress_base_in_tx(
         "{select} \
            FROM agent_run r \
            {PROGRESS_APPROVAL_JOIN} \
+           {PROGRESS_PLAN_JOIN} \
           WHERE r.workspace_id = $1 AND r.channel_id = $2 \
             AND (agent_run_event_is_hosted(r.workspace_id, r.agent_member_id) \
                  OR EXISTS (SELECT 1 FROM team_ai_task t \
@@ -374,6 +452,7 @@ pub async fn list_active_run_progress_base_in_tx(
         "{select} \
            {ACTIVE_VISIBLE_FROM} \
            {PROGRESS_APPROVAL_JOIN} \
+           {PROGRESS_PLAN_JOIN} \
            {ACTIVE_VISIBLE_WHERE} \
             AND ($4::timestamptz IS NULL OR (r.created_at, r.id) < ($4, $5)) \
           ORDER BY r.created_at DESC, r.id DESC \
@@ -596,6 +675,10 @@ pub fn assemble_run_progress(
                 agent_member_id: run.agent_member_id,
                 summary: run.summary,
                 spent: None,
+                plan: run.plan,
+                result: status.is_terminal().then_some(run.result),
+                work_item_id: run.work_item_id,
+                work_item_number: None,
             }
         })
         .collect()
@@ -1130,6 +1213,9 @@ mod tests {
             approval_id: approval.map(|(id, _)| id),
             approval_channel_id: approval.map(|(_, channel)| channel),
             approval_expires_at: approval.map(|_| at(3_600)),
+            plan: None,
+            result: RunResultFacts::default(),
+            work_item_id: None,
         }
     }
 
