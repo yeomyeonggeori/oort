@@ -82,8 +82,8 @@ use momo_agent::{
     lock_run_for_cancel_in_tx, redact_unseen_approvals_in_tx, validated_active_run_limit,
     validated_run_limit, visible_active_run_counts_in_tx, visible_channels_in_tx,
     workspace_active_run_totals_in_tx, ActiveRunScope, AgentRunSummaryRow, JobFacts, NewAgentRun,
-    QueueEntry, RequestedRouting, RunEventInclude, RunProgressBase, RunProgressRow, RunStatus,
-    RunTrigger,
+    QueueEntry, RequestedRouting, RunEventInclude, RunProgressBase, RunProgressRow, RunResultFacts,
+    RunStatus, RunTrigger,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -99,16 +99,18 @@ use crate::dto::{
     AgentRunActivityTallyDto, AgentRunBundleDto, AgentRunCancelResponse, AgentRunEventDto,
     AgentRunEventsQuery, AgentRunEventsResponse, AgentRunHistoryQuery, AgentRunListQuery,
     AgentRunPageResponse, AgentRunPlanStepDto, AgentRunProgressDto, AgentRunProgressPageResponse,
-    AgentRunProgressQuery, AgentRunResponse, AgentRunSpentDto, AgentRunSummaryDto,
-    AgentRunSummaryPageResponse, AgentRunToolTallyDto, AgentRunVisibleCountsDto, AheadRunDto,
-    CreateAgentRunRequest,
+    AgentRunProgressQuery, AgentRunResponse, AgentRunResultDto, AgentRunSpentDto,
+    AgentRunSummaryDto, AgentRunSummaryPageResponse, AgentRunToolTallyDto,
+    AgentRunVisibleCountsDto, AheadRunDto, CreateAgentRunRequest,
 };
 use crate::error::ApiError;
 use crate::routes::run_bundle::run_bundles_in_tx;
+use crate::routes::run_work_item::visible_item_numbers_in_tx;
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, emit_rail_frame, emit_terminal_agent_status, epoch_ms,
     path_uuid, require_human, run_response, settle_db, workspace_scope, DbRejectable,
 };
+use crate::routes::work_board::{agent_reported, reported_pr_and_branch};
 use crate::AppState;
 
 /// How many claimable jobs of one agent the queue read looks at. A run whose job is
@@ -1094,10 +1096,21 @@ async fn assemble_progress_in_tx(
     let mut invokers =
         momo_agent::teammate_call::run_invokers_in_tx(conn, workspace_id, member_id, &run_ids)
             .await?;
+    // ADR-0222 증보 2026-12-22 K6: the viewer sees every run here, not every run's work item.
+    let item_numbers = visible_item_numbers_in_tx(
+        conn,
+        workspace_id,
+        member_id,
+        rows.iter().filter_map(|row| row.work_item_id),
+    )
+    .await?;
     Ok(rows
         .into_iter()
         .map(|mut row| {
             row.spent = spent.remove(&row.summary.id);
+            row.work_item_number = row
+                .work_item_id
+                .and_then(|item| item_numbers.get(&item).copied());
             let bundle = bundles.remove(&row.summary.id);
             let invoker = invokers.remove(&row.summary.id);
             (row, bundle, invoker)
@@ -1170,10 +1183,28 @@ fn progress_dto(
                 channel_id: ahead.channel_id.to_string(),
             })
             .collect(),
+        plan_done: row.plan.map(|plan| plan.done),
+        plan_total: row.plan.map(|plan| plan.total),
+        result: row.result.as_ref().map(result_dto),
+        has_work_item: row.work_item_id.is_some(),
+        work_item_number: row.work_item_number,
         started_at_ms: row.summary.started_at.map(epoch_ms),
         finished_at_ms: row.summary.finished_at.map(epoch_ms),
         created_at_ms: epoch_ms(row.summary.created_at),
         updated_at_ms: epoch_ms(row.summary.updated_at),
+    }
+}
+
+/// ADR-0222 증보 2026-12-22 K6: the team board's reducers over the same stored report, so the
+/// card under the message and the board never tell two results of one run.
+fn result_dto(result: &RunResultFacts) -> AgentRunResultDto {
+    let report = result.agent_report.as_ref();
+    let (pr_url, branch) = reported_pr_and_branch(report);
+    AgentRunResultDto {
+        agent_reported: agent_reported(report),
+        pr_url,
+        branch,
+        message_id: result.message_id.map(|id| id.to_string()),
     }
 }
 

@@ -9,6 +9,7 @@
 //! |---|---|---|
 //! | 1 | member boundary — the other participant's reads are unchanged; another tenant's rows are untouched | `the_policy_hides_only_the_requesters_rows_below_their_floor` |
 //! | 2 | read paths — history, thread replies, search, inbox, push fetch and the developer door return nothing below the floor | `the_leaver_reads_nothing_below_the_floor_through_any_door` |
+//! | 2 | read paths — the run progress read and the work screen name no answer of a run below the floor (#8072) | `an_ended_runs_answer_below_the_floor_is_not_named` |
 //! | 3 | pass — an empty requester and a channel without the requester's membership row are not filtered; every non-bypass reader still reads | `the_policy_hides_only_the_requesters_rows_below_their_floor`, `every_non_bypass_reader_still_reads_message` |
 //! | 4 | watermark — a message after the client's `seenSeq` stays; a repeat is the same; a late retransmit lowers nothing | `the_floor_is_the_clients_seen_seq_and_only_moves_up` |
 //! | 5 | resumes — a new message from the other side is the whole conversation; opening the DM again is the same room | `the_conversation_resumes_in_the_same_room` |
@@ -768,6 +769,133 @@ async fn the_leaver_reads_nothing_below_the_floor_through_any_door() {
     let (status, text) = w.get_text(&b.token, replies).await;
     assert_eq!(status, 200, "{text}");
     assert_eq!(ids_in(&text, &[reply_id]), 1, "{text}");
+}
+
+/// The channel's run progress read (`result.messageId`) and the work screen (`resultMessageId`) point
+/// at the newest answer of an ended run. For the person who left the 1:1 that answer is gone from both;
+/// the other participant keeps it, and an answer written after the leave is named to both.
+///
+/// No agent sits in a 1:1 that can be left (D20), so the run here is one whose agent has no seat: the
+/// floor must hold by the read policy, not because such a run is rare.
+///
+/// Revert that makes it red: run either read where the requester is not bound, or drop the policy.
+#[tokio::test]
+#[ignore = "needs a dedicated real Postgres"]
+async fn an_ended_runs_answer_below_the_floor_is_not_named() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let ws = w.workspace("run-answer").await;
+    let a = w.human(ws, "kim").await;
+    let b = w.human(ws, "lee").await;
+    let dm = w.dm(ws, &a, &b).await;
+    let agent = w.member_row(ws, "agent", "hermes").await;
+    // The channel read lists a hosted agent's runs only; a hosted connection needs this shape.
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url, max_concurrent_runs, \
+                            max_run_steps, owner_human_id, config) \
+         VALUES ($1, $2, 'hosted-agent', 'https://hosted-agent.invalid/disabled', 4, 50, $3, \
+                 jsonb_build_object('execution_mode', 'hosted_dial_in'))",
+    )
+    .bind(agent)
+    .bind(ws)
+    .bind(b.id)
+    .execute(&w.su)
+    .await
+    .expect("seed agent");
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection (workspace_id, agent_member_id, status, created_by) \
+         VALUES ($1, $2, 'expired', $3)",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(b.id)
+    .execute(&w.su)
+    .await
+    .expect("seed hosted connection");
+    let run = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run (id, workspace_id, agent_member_id, channel_id, status, input, \
+                                idempotency_key, started_at, finished_at) \
+         VALUES ($1, $2, $3, $4, 'succeeded', $5, $6, now(), now())",
+    )
+    .bind(run)
+    .bind(ws)
+    .bind(agent)
+    .bind(dm)
+    .bind(json!({"type": "work", "title": "t", "brief": "b"}))
+    .bind(run.to_string())
+    .execute(&w.su)
+    .await
+    .expect("seed ended run");
+    let answer = |text: &'static str| {
+        let su = w.su.clone();
+        async move {
+            sqlx::query_as::<_, (Uuid, i64)>(
+                "WITH s AS (UPDATE channel_seq SET last_seq = last_seq + 1 \
+                             WHERE channel_id = $2 RETURNING last_seq) \
+                 INSERT INTO message (workspace_id, channel_id, seq, hlc_ts, hlc_count, \
+                                      author_member_id, type, body, run_id) \
+                 SELECT $1, $2, s.last_seq, 0, 0, $3, 'text', $4, $5 FROM s RETURNING id, seq",
+            )
+            .bind(ws)
+            .bind(dm)
+            .bind(agent)
+            .bind(text)
+            .bind(run)
+            .fetch_one(&su)
+            .await
+            .expect("seed the run's answer")
+        }
+    };
+    // What each of the two reads names as the run's answer.
+    let named = |who: Person| {
+        let w = &w;
+        async move {
+            let mut out = Vec::new();
+            for (path, list, id, answer) in [
+                (
+                    format!("/v1/workspaces/{ws}/channels/{dm}/agent-runs/progress"),
+                    "runs",
+                    "id",
+                    "/result/messageId",
+                ),
+                (
+                    format!("/v1/workspaces/{ws}/work-sessions/shared?include=jobs"),
+                    "sessions",
+                    "runId",
+                    "/resultMessageId",
+                ),
+            ] {
+                let (status, text) = w.get_text(&who.token, path.clone()).await;
+                assert_eq!(status, 200, "{path}: {text}");
+                let page: Value = serde_json::from_str(&text).expect("json");
+                let row = page[list]
+                    .as_array()
+                    .expect("a list of runs")
+                    .iter()
+                    .find(|row| row[id] == json!(run.to_string()))
+                    .unwrap_or_else(|| panic!("{path} lists the run: {text}"));
+                out.push(
+                    row.pointer(answer)
+                        .and_then(Value::as_str)
+                        .map(String::from),
+                );
+            }
+            out
+        }
+    };
+    let both = |id: Uuid| vec![Some(id.to_string()); 2];
+
+    let (old, head) = answer("옛 답").await;
+    assert_eq!(named(a.clone()).await, both(old), "before leaving");
+    let (status, body) = w.leave(&a, ws, dm, json!(head)).await;
+    assert_eq!(status, 204, "{body}");
+    assert_eq!(named(a.clone()).await, vec![None, None], "the leaver");
+    assert_eq!(named(b.clone()).await, both(old), "the other participant");
+
+    let (new, _) = answer("새 답").await;
+    assert_eq!(named(a.clone()).await, both(new), "above the floor");
+    assert_eq!(named(b.clone()).await, both(new));
 }
 
 // ---------------------------------------------------------------------------

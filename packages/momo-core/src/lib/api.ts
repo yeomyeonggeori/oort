@@ -5951,6 +5951,13 @@ export interface SharedWorkSession {
    * 서버는 사실인지 검증하지 않는다. 화면은 항상 「에이전트 보고」 꼬리표와 함께 그린다.
    */
   agentReported?: AgentReportedResult | null;
+  /**
+   * `include=jobs` 응답의 run 줄에만: 이 실행에 업무가 있는가(ADR-0222 증보 2026-12-22 K6).
+   * 「업무 없는 작업」은 `false`로만 가른다. 옛 서버는 null(모름)이다.
+   */
+  hasWorkItem?: boolean | null;
+  /** 그 업무의 번호. 내가 볼 수 없는 업무면 `hasWorkItem`이 참이어도 null이다. */
+  workItemNumber?: number | null;
 }
 
 export type SharedBoardSource = "session" | "run";
@@ -6046,6 +6053,7 @@ export function sharedWorkSessionFromWire(value: unknown): SharedWorkSession | n
   const stages = Array.isArray(raw.stages)
     ? raw.stages.filter((stage): stage is string => typeof stage === "string")
     : [];
+  const workItem = isRun ? runWorkItemFromWire(raw) : {};
   return {
     sessionId: id,
     source: isRun ? "run" : "session",
@@ -6081,7 +6089,24 @@ export function sharedWorkSessionFromWire(value: unknown): SharedWorkSession | n
     trigger: isRun ? workJobTriggerOf(raw.trigger) : null,
     phase: isRun ? sharedText(raw, "phase") : null,
     agentReported: isRun ? agentReportedFromWire(raw.agentReported) : null,
+    hasWorkItem: workItem.hasWorkItem ?? null,
+    workItemNumber: workItem.workItemNumber ?? null,
   };
+}
+
+/**
+ * 실행의 업무 두 칸(`hasWorkItem`·`workItemNumber`). 진행 읽기와 작업 화면이 같은 키로 싣는다.
+ * 절대 던지지 않는다. 번호는 업무가 있다고 한 줄에서만 읽는다.
+ */
+function runWorkItemFromWire(
+  source: Record<string, unknown>
+): Pick<AgentRunProgress, "hasWorkItem" | "workItemNumber"> {
+  const has = source.hasWorkItem;
+  if (typeof has !== "boolean") return {};
+  const number = source.workItemNumber;
+  return has && typeof number === "number" && Number.isSafeInteger(number) && number > 0
+    ? { hasWorkItem: has, workItemNumber: number }
+    : { hasWorkItem: has };
 }
 
 const WORK_JOB_TRIGGERS: ReadonlySet<string> = new Set<WorkJobTrigger>([
@@ -7766,6 +7791,21 @@ export interface AgentRunBundle {
   intent?: string;
 }
 
+/**
+ * 끝난 실행이 남긴 것(ADR-0222 증보 2026-12-22 K6, #8072). `messageId` 말고는 모두 **에이전트가
+ * 스스로 보고한 값**이고 서버는 사실인지 확인하지 않는다: 화면은 「에이전트 보고」 꼬리표와 함께 그린다.
+ * 작업 화면의 같은 실행(`SharedWorkSession`)과 값이 같다.
+ */
+export interface AgentRunResult {
+  agentReported?: AgentReportedResult;
+  /** `https://` 주소만. 링크로 그리기 전에 화면이 모양을 한 번 더 확인한다(`prFacts`). */
+  prUrl?: string;
+  /** 일반 텍스트로만 그린다. */
+  branch?: string;
+  /** 이 실행의 마지막 답 글. 내가 읽을 수 있는 글일 때만 온다. */
+  messageId?: string;
+}
+
 export interface AgentRunProgress {
   id: string;
   channelId: string;
@@ -7793,6 +7833,18 @@ export interface AgentRunProgress {
   aheadTotal?: number;
   /** 그중 내가 멤버인 채널의 것. 다른 채널의 것은 숫자로만 센다. */
   ahead: { runId: string; channelId: string }[];
+  /**
+   * 가장 최근 계획의 끝난 걸음 수와 전체 걸음 수. 늘 둘이 함께 있거나 함께 없다(계획이 없거나 비운
+   * 실행 · 옛 서버). 걸음의 글은 여기 없고 원장(`include=activity`)에서만 읽는다.
+   */
+  planDone?: number;
+  planTotal?: number;
+  /** 끝난 실행에만 있다. 남긴 것이 없으면 빈 객체다. 옛 서버는 칸이 없다. */
+  result?: AgentRunResult;
+  /** 이 실행에 업무가 있는가. 옛 서버는 칸이 없다(모름). */
+  hasWorkItem?: boolean;
+  /** 그 업무의 번호. 내가 볼 수 없는 업무면 `hasWorkItem`만 참이고 번호가 없다. */
+  workItemNumber?: number;
   startedAtMs?: number;
   finishedAtMs?: number;
   createdAtMs: number;
@@ -7879,6 +7931,41 @@ function agentRunBundleFromWire(value: unknown): AgentRunBundle | undefined {
   };
 }
 
+/**
+ * 계획 수 두 칸. **절대 던지지 않는다**(`agentRunBundleFromWire`와 같은 까닭). 둘 가운데 하나가
+ * 없거나 어긋나면 둘 다 없다: 「3/?」는 그릴 수 없다.
+ */
+function planCountsFromWire(
+  source: Record<string, unknown>
+): Pick<AgentRunProgress, "planDone" | "planTotal"> {
+  const { planDone, planTotal } = source;
+  return typeof planDone === "number" &&
+    typeof planTotal === "number" &&
+    Number.isInteger(planDone) &&
+    Number.isInteger(planTotal) &&
+    planDone >= 0 &&
+    planTotal >= 1 &&
+    planDone <= planTotal
+    ? { planDone, planTotal }
+    : {};
+}
+
+/** 끝난 실행의 결과. 던지지 않는다: 어긋난 칸은 그 칸만 비운다. */
+function agentRunResultFromWire(value: unknown): AgentRunResult | undefined {
+  const source = record(value);
+  if (source === null) return undefined;
+  const agentReported = agentReportedFromWire(source.agentReported);
+  const prUrl = str(source, "prUrl");
+  const branch = str(source, "branch");
+  const messageId = str(source, "messageId");
+  return {
+    ...(agentReported === null ? {} : { agentReported }),
+    ...(prUrl?.startsWith("https://") ? { prUrl } : {}),
+    ...(branch ? { branch } : {}),
+    ...(messageId ? { messageId: messageId.toLowerCase() } : {}),
+  };
+}
+
 export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
   const source = record(value);
   if (source === null) throw new WireShapeError();
@@ -7929,6 +8016,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
   const approvalExpiresAtMs = optionalFiniteNumber(source, "approvalExpiresAtMs");
   const bundle = agentRunBundleFromWire(source.bundle);
   const spent = agentRunSpentFromWire(source.spent);
+  const result = agentRunResultFromWire(source.result);
   const endReason = optionalString(source, "endReason");
   const queuePosition = optionalPositiveInt(source, "queuePosition");
   const aheadTotal = optionalPositiveInt(source, "aheadTotal");
@@ -7968,6 +8056,9 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(endReason === undefined ? {} : { endReason }),
     ...(queuePosition === undefined ? {} : { queuePosition }),
     ...(aheadTotal === undefined ? {} : { aheadTotal }),
+    ...planCountsFromWire(source),
+    ...(result === undefined ? {} : { result }),
+    ...runWorkItemFromWire(source),
     ...(startedAtMs === undefined ? {} : { startedAtMs }),
     ...(finishedAtMs === undefined ? {} : { finishedAtMs }),
   };
