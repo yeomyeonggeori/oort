@@ -55,7 +55,6 @@ export const messageKeys = [
   "aiHub.agents.sectionTeammateAgents",
   "aiHub.agents.statusUnknown",
   "aiHub.agents.tableLabel",
-  "aiHub.agents.tagline",
   "aiHub.attention.summaryUnsetDetail",
   "aiHub.attention.summaryUnsetTitle",
   "aiHub.attention.title",
@@ -89,7 +88,6 @@ export const messageKeys = [
   "aiHub.defaults.featureRemoteWork",
   "aiHub.defaults.featureSummary",
   "aiHub.defaults.featureTeamAgent",
-  "aiHub.defaults.footPersonal",
   "aiHub.defaults.footTeam",
   "aiHub.defaults.hintAppCommand",
   "aiHub.defaults.hintGuardrail",
@@ -162,18 +160,51 @@ export const messageKeys = [
   "aiHub.glossary.personalKeyTerm",
   "aiHub.glossary.teamAiKeyMeaning",
   "aiHub.glossary.teamAiKeyTerm",
-  "aiHub.hero.agentBrainPair",
+  "aiHub.hermes.allLoggedIn",
+  "aiHub.hermes.brain",
+  "aiHub.hermes.checkAgain",
+  "aiHub.hermes.claudeConfirm",
+  "aiHub.hermes.claudeTerms",
+  "aiHub.hermes.historyOther",
+  "aiHub.hermes.historyRailway",
+  "aiHub.hermes.loggedIn",
+  "aiHub.hermes.login",
+  "aiHub.hermes.loginDoneNext",
+  "aiHub.hermes.loginLoadError",
+  "aiHub.hermes.loginLoading",
+  "aiHub.hermes.loginNeeded",
+  "aiHub.hermes.loginNotCohosted",
+  "aiHub.hermes.loginOffline",
+  "aiHub.hermes.loginTitle",
+  "aiHub.hermes.loginWith",
+  "aiHub.hermes.make",
+  "aiHub.hermes.makeNeedsChatgpt",
+  "aiHub.hermes.modelAfterLogin",
+  "aiHub.hermes.modelsMissing",
+  "aiHub.hermes.planChatgpt",
+  "aiHub.hermes.planClaude",
+  "aiHub.hermes.reload",
+  "aiHub.hermes.relogin",
+  "aiHub.hermes.reloginWith",
+  "aiHub.hermes.shellCopied",
+  "aiHub.hermes.shellCopy",
+  "aiHub.hermes.shellOther",
+  "aiHub.hermes.shellRailway",
+  "aiHub.hermes.stepDone",
+  "aiHub.hermes.stepLogin",
+  "aiHub.hermes.stepMake",
+  "aiHub.hermes.stepModel",
+  "aiHub.hermes.stepsLabel",
+  "aiHub.hermes.stepTalk",
+  "aiHub.hermes.toolBrowser",
+  "aiHub.hermes.toolCodeExecution",
+  "aiHub.hermes.toolsListed",
+  "aiHub.hermes.toolTerminal",
   "aiHub.hero.answeringTitle",
-  "aiHub.hero.brainExternal",
-  "aiHub.hero.brainPersonalKey",
-  "aiHub.hero.brainSubscription",
-  "aiHub.hero.brainTeamKey",
   "aiHub.hero.cohostedSubtitle",
-  "aiHub.hero.modelHelp",
   "aiHub.hero.modelSelectLabel",
   "aiHub.hero.noAgents",
   "aiHub.hero.openDm",
-  "aiHub.hero.operatorDecides",
   "aiHub.hero.otherAgents",
   "aiHub.hero.viewAgent",
   "aiHub.hub.agentsPageTagline",
@@ -231,7 +262,6 @@ export const messageKeys = [
   "aiHub.memory.bannerSummaryUnset",
   "aiHub.memory.cardMeaning",
   "aiHub.memory.cardOpen",
-  "aiHub.memory.chipChecking",
   "aiHub.memory.chipOff",
   "aiHub.memory.chipOn",
   "aiHub.memory.chipPaused",
@@ -260,7 +290,6 @@ export const messageKeys = [
   "aiHub.modelsKeys.keyMore",
   "aiHub.modelsKeys.readOnlyFoot",
   "aiHub.modelsKeys.summaryRestingReason",
-  "aiHub.modelsKeys.tableDescription",
   "aiHub.modelsKeys.tableTitle",
   "aiHub.nav.agentsPageLine",
   "aiHub.nav.movedToHub",
@@ -280,25 +309,19 @@ export const messageKeys = [
   "aiHub.overview.agentsDescription",
   "aiHub.overview.agentsForbidden",
   "aiHub.overview.agentsPreviewLabel",
-  "aiHub.overview.callableEveryone",
-  "aiHub.overview.callableOnePerson",
   "aiHub.overview.chipChecking",
   "aiHub.overview.chipDesktopOnly",
   "aiHub.overview.chipEveryone",
   "aiHub.overview.chipKindNotKnown",
-  "aiHub.overview.chipKindUnknown",
   "aiHub.overview.chipLoginNeeded",
   "aiHub.overview.chipNotConnected",
   "aiHub.overview.chipOnlyMe",
   "aiHub.overview.chipOperatorOnly",
   "aiHub.overview.chipReadFailed",
   "aiHub.overview.chipReady",
-  "aiHub.overview.countItems",
-  "aiHub.overview.countPeople",
   "aiHub.overview.createAgent",
   "aiHub.overview.externalAgents",
   "aiHub.overview.externalApps",
-  "aiHub.overview.externalChipCount",
   "aiHub.overview.externalChipStatus",
   "aiHub.overview.externalDescription",
   "aiHub.overview.externalIncoming",
@@ -378,13 +401,11 @@ export const messageKeys = [
   "aiHub.teamKeys.featureChannelSummary",
   "aiHub.teamKeys.featureGreeting",
   "aiHub.teamKeys.featureTeamAgent",
-  "aiHub.teamKeys.firstKeyBadge",
   "aiHub.teamKeys.firstKeyNote",
   "aiHub.teamKeys.hopOff",
   "aiHub.teamKeys.hopOn",
   "aiHub.teamKeys.keyNone",
   "aiHub.teamKeys.keysHeading",
-  "aiHub.teamKeys.lastCheckUnknown",
   "aiHub.teamKeys.legacyKey",
   "aiHub.teamKeys.mockLine",
   "aiHub.teamKeys.modelsClaude",
@@ -480,7 +501,6 @@ export const argumentSpecs = {
   "aiHub.agents.sectionTeammateAgents": {},
   "aiHub.agents.statusUnknown": {},
   "aiHub.agents.tableLabel": {},
-  "aiHub.agents.tagline": {},
   "aiHub.attention.summaryUnsetDetail": {},
   "aiHub.attention.summaryUnsetTitle": {},
   "aiHub.attention.title": {},
@@ -516,7 +536,6 @@ export const argumentSpecs = {
   "aiHub.defaults.featureRemoteWork": {},
   "aiHub.defaults.featureSummary": {},
   "aiHub.defaults.featureTeamAgent": {},
-  "aiHub.defaults.footPersonal": {},
   "aiHub.defaults.footTeam": {},
   "aiHub.defaults.hintAppCommand": {},
   "aiHub.defaults.hintGuardrail": {},
@@ -599,21 +618,57 @@ export const argumentSpecs = {
   "aiHub.glossary.personalKeyTerm": {},
   "aiHub.glossary.teamAiKeyMeaning": {},
   "aiHub.glossary.teamAiKeyTerm": {},
-  "aiHub.hero.agentBrainPair": {
-    "brain": "string",
-    "name": "string"
+  "aiHub.hermes.allLoggedIn": {},
+  "aiHub.hermes.brain": {},
+  "aiHub.hermes.checkAgain": {},
+  "aiHub.hermes.claudeConfirm": {},
+  "aiHub.hermes.claudeTerms": {},
+  "aiHub.hermes.historyOther": {},
+  "aiHub.hermes.historyRailway": {},
+  "aiHub.hermes.loggedIn": {},
+  "aiHub.hermes.login": {},
+  "aiHub.hermes.loginDoneNext": {},
+  "aiHub.hermes.loginLoadError": {},
+  "aiHub.hermes.loginLoading": {},
+  "aiHub.hermes.loginNeeded": {},
+  "aiHub.hermes.loginNotCohosted": {},
+  "aiHub.hermes.loginOffline": {},
+  "aiHub.hermes.loginTitle": {},
+  "aiHub.hermes.loginWith": {
+    "plan": "string"
   },
+  "aiHub.hermes.make": {},
+  "aiHub.hermes.makeNeedsChatgpt": {},
+  "aiHub.hermes.modelAfterLogin": {},
+  "aiHub.hermes.modelsMissing": {},
+  "aiHub.hermes.planChatgpt": {},
+  "aiHub.hermes.planClaude": {},
+  "aiHub.hermes.reload": {},
+  "aiHub.hermes.relogin": {},
+  "aiHub.hermes.reloginWith": {
+    "plan": "string"
+  },
+  "aiHub.hermes.shellCopied": {},
+  "aiHub.hermes.shellCopy": {},
+  "aiHub.hermes.shellOther": {},
+  "aiHub.hermes.shellRailway": {},
+  "aiHub.hermes.stepDone": {},
+  "aiHub.hermes.stepLogin": {},
+  "aiHub.hermes.stepMake": {},
+  "aiHub.hermes.stepModel": {},
+  "aiHub.hermes.stepsLabel": {},
+  "aiHub.hermes.stepTalk": {},
+  "aiHub.hermes.toolBrowser": {},
+  "aiHub.hermes.toolCodeExecution": {},
+  "aiHub.hermes.toolsListed": {
+    "tools": "string"
+  },
+  "aiHub.hermes.toolTerminal": {},
   "aiHub.hero.answeringTitle": {},
-  "aiHub.hero.brainExternal": {},
-  "aiHub.hero.brainPersonalKey": {},
-  "aiHub.hero.brainSubscription": {},
-  "aiHub.hero.brainTeamKey": {},
   "aiHub.hero.cohostedSubtitle": {},
-  "aiHub.hero.modelHelp": {},
   "aiHub.hero.modelSelectLabel": {},
   "aiHub.hero.noAgents": {},
   "aiHub.hero.openDm": {},
-  "aiHub.hero.operatorDecides": {},
   "aiHub.hero.otherAgents": {},
   "aiHub.hero.viewAgent": {},
   "aiHub.hub.agentsPageTagline": {},
@@ -696,7 +751,6 @@ export const argumentSpecs = {
   "aiHub.memory.bannerSummaryUnset": {},
   "aiHub.memory.cardMeaning": {},
   "aiHub.memory.cardOpen": {},
-  "aiHub.memory.chipChecking": {},
   "aiHub.memory.chipOff": {},
   "aiHub.memory.chipOn": {},
   "aiHub.memory.chipPaused": {},
@@ -733,7 +787,6 @@ export const argumentSpecs = {
   "aiHub.modelsKeys.keyMore": {},
   "aiHub.modelsKeys.readOnlyFoot": {},
   "aiHub.modelsKeys.summaryRestingReason": {},
-  "aiHub.modelsKeys.tableDescription": {},
   "aiHub.modelsKeys.tableTitle": {},
   "aiHub.nav.agentsPageLine": {},
   "aiHub.nav.movedToHub": {},
@@ -788,38 +841,19 @@ export const argumentSpecs = {
   "aiHub.overview.agentsDescription": {},
   "aiHub.overview.agentsForbidden": {},
   "aiHub.overview.agentsPreviewLabel": {},
-  "aiHub.overview.callableEveryone": {
-    "count": "number"
-  },
-  "aiHub.overview.callableOnePerson": {
-    "count": "number"
-  },
   "aiHub.overview.chipChecking": {},
   "aiHub.overview.chipDesktopOnly": {},
   "aiHub.overview.chipEveryone": {},
   "aiHub.overview.chipKindNotKnown": {},
-  "aiHub.overview.chipKindUnknown": {
-    "count": "number"
-  },
   "aiHub.overview.chipLoginNeeded": {},
   "aiHub.overview.chipNotConnected": {},
   "aiHub.overview.chipOnlyMe": {},
   "aiHub.overview.chipOperatorOnly": {},
   "aiHub.overview.chipReadFailed": {},
   "aiHub.overview.chipReady": {},
-  "aiHub.overview.countItems": {
-    "count": "number"
-  },
-  "aiHub.overview.countPeople": {
-    "count": "number"
-  },
   "aiHub.overview.createAgent": {},
   "aiHub.overview.externalAgents": {},
   "aiHub.overview.externalApps": {},
-  "aiHub.overview.externalChipCount": {
-    "count": "number",
-    "name": "string"
-  },
   "aiHub.overview.externalChipStatus": {
     "name": "string",
     "status": "string"
@@ -908,13 +942,11 @@ export const argumentSpecs = {
   "aiHub.teamKeys.featureChannelSummary": {},
   "aiHub.teamKeys.featureGreeting": {},
   "aiHub.teamKeys.featureTeamAgent": {},
-  "aiHub.teamKeys.firstKeyBadge": {},
   "aiHub.teamKeys.firstKeyNote": {},
   "aiHub.teamKeys.hopOff": {},
   "aiHub.teamKeys.hopOn": {},
   "aiHub.teamKeys.keyNone": {},
   "aiHub.teamKeys.keysHeading": {},
-  "aiHub.teamKeys.lastCheckUnknown": {},
   "aiHub.teamKeys.legacyKey": {},
   "aiHub.teamKeys.mockLine": {},
   "aiHub.teamKeys.modelsClaude": {},
@@ -1012,7 +1044,6 @@ export interface MessageArgs {
   "aiHub.agents.sectionTeammateAgents": Record<string, never>;
   "aiHub.agents.statusUnknown": Record<string, never>;
   "aiHub.agents.tableLabel": Record<string, never>;
-  "aiHub.agents.tagline": Record<string, never>;
   "aiHub.attention.summaryUnsetDetail": Record<string, never>;
   "aiHub.attention.summaryUnsetTitle": Record<string, never>;
   "aiHub.attention.title": Record<string, never>;
@@ -1046,7 +1077,6 @@ export interface MessageArgs {
   "aiHub.defaults.featureRemoteWork": Record<string, never>;
   "aiHub.defaults.featureSummary": Record<string, never>;
   "aiHub.defaults.featureTeamAgent": Record<string, never>;
-  "aiHub.defaults.footPersonal": Record<string, never>;
   "aiHub.defaults.footTeam": Record<string, never>;
   "aiHub.defaults.hintAppCommand": Record<string, never>;
   "aiHub.defaults.hintGuardrail": Record<string, never>;
@@ -1119,18 +1149,51 @@ export interface MessageArgs {
   "aiHub.glossary.personalKeyTerm": Record<string, never>;
   "aiHub.glossary.teamAiKeyMeaning": Record<string, never>;
   "aiHub.glossary.teamAiKeyTerm": Record<string, never>;
-  "aiHub.hero.agentBrainPair": { brain: string; name: string };
+  "aiHub.hermes.allLoggedIn": Record<string, never>;
+  "aiHub.hermes.brain": Record<string, never>;
+  "aiHub.hermes.checkAgain": Record<string, never>;
+  "aiHub.hermes.claudeConfirm": Record<string, never>;
+  "aiHub.hermes.claudeTerms": Record<string, never>;
+  "aiHub.hermes.historyOther": Record<string, never>;
+  "aiHub.hermes.historyRailway": Record<string, never>;
+  "aiHub.hermes.loggedIn": Record<string, never>;
+  "aiHub.hermes.login": Record<string, never>;
+  "aiHub.hermes.loginDoneNext": Record<string, never>;
+  "aiHub.hermes.loginLoadError": Record<string, never>;
+  "aiHub.hermes.loginLoading": Record<string, never>;
+  "aiHub.hermes.loginNeeded": Record<string, never>;
+  "aiHub.hermes.loginNotCohosted": Record<string, never>;
+  "aiHub.hermes.loginOffline": Record<string, never>;
+  "aiHub.hermes.loginTitle": Record<string, never>;
+  "aiHub.hermes.loginWith": { plan: string };
+  "aiHub.hermes.make": Record<string, never>;
+  "aiHub.hermes.makeNeedsChatgpt": Record<string, never>;
+  "aiHub.hermes.modelAfterLogin": Record<string, never>;
+  "aiHub.hermes.modelsMissing": Record<string, never>;
+  "aiHub.hermes.planChatgpt": Record<string, never>;
+  "aiHub.hermes.planClaude": Record<string, never>;
+  "aiHub.hermes.reload": Record<string, never>;
+  "aiHub.hermes.relogin": Record<string, never>;
+  "aiHub.hermes.reloginWith": { plan: string };
+  "aiHub.hermes.shellCopied": Record<string, never>;
+  "aiHub.hermes.shellCopy": Record<string, never>;
+  "aiHub.hermes.shellOther": Record<string, never>;
+  "aiHub.hermes.shellRailway": Record<string, never>;
+  "aiHub.hermes.stepDone": Record<string, never>;
+  "aiHub.hermes.stepLogin": Record<string, never>;
+  "aiHub.hermes.stepMake": Record<string, never>;
+  "aiHub.hermes.stepModel": Record<string, never>;
+  "aiHub.hermes.stepsLabel": Record<string, never>;
+  "aiHub.hermes.stepTalk": Record<string, never>;
+  "aiHub.hermes.toolBrowser": Record<string, never>;
+  "aiHub.hermes.toolCodeExecution": Record<string, never>;
+  "aiHub.hermes.toolsListed": { tools: string };
+  "aiHub.hermes.toolTerminal": Record<string, never>;
   "aiHub.hero.answeringTitle": Record<string, never>;
-  "aiHub.hero.brainExternal": Record<string, never>;
-  "aiHub.hero.brainPersonalKey": Record<string, never>;
-  "aiHub.hero.brainSubscription": Record<string, never>;
-  "aiHub.hero.brainTeamKey": Record<string, never>;
   "aiHub.hero.cohostedSubtitle": Record<string, never>;
-  "aiHub.hero.modelHelp": Record<string, never>;
   "aiHub.hero.modelSelectLabel": Record<string, never>;
   "aiHub.hero.noAgents": Record<string, never>;
   "aiHub.hero.openDm": Record<string, never>;
-  "aiHub.hero.operatorDecides": Record<string, never>;
   "aiHub.hero.otherAgents": Record<string, never>;
   "aiHub.hero.viewAgent": Record<string, never>;
   "aiHub.hub.agentsPageTagline": Record<string, never>;
@@ -1188,7 +1251,6 @@ export interface MessageArgs {
   "aiHub.memory.bannerSummaryUnset": Record<string, never>;
   "aiHub.memory.cardMeaning": Record<string, never>;
   "aiHub.memory.cardOpen": Record<string, never>;
-  "aiHub.memory.chipChecking": Record<string, never>;
   "aiHub.memory.chipOff": Record<string, never>;
   "aiHub.memory.chipOn": Record<string, never>;
   "aiHub.memory.chipPaused": Record<string, never>;
@@ -1217,7 +1279,6 @@ export interface MessageArgs {
   "aiHub.modelsKeys.keyMore": Record<string, never>;
   "aiHub.modelsKeys.readOnlyFoot": Record<string, never>;
   "aiHub.modelsKeys.summaryRestingReason": Record<string, never>;
-  "aiHub.modelsKeys.tableDescription": Record<string, never>;
   "aiHub.modelsKeys.tableTitle": Record<string, never>;
   "aiHub.nav.agentsPageLine": Record<string, never>;
   "aiHub.nav.movedToHub": Record<string, never>;
@@ -1237,25 +1298,19 @@ export interface MessageArgs {
   "aiHub.overview.agentsDescription": Record<string, never>;
   "aiHub.overview.agentsForbidden": Record<string, never>;
   "aiHub.overview.agentsPreviewLabel": Record<string, never>;
-  "aiHub.overview.callableEveryone": { count: number };
-  "aiHub.overview.callableOnePerson": { count: number };
   "aiHub.overview.chipChecking": Record<string, never>;
   "aiHub.overview.chipDesktopOnly": Record<string, never>;
   "aiHub.overview.chipEveryone": Record<string, never>;
   "aiHub.overview.chipKindNotKnown": Record<string, never>;
-  "aiHub.overview.chipKindUnknown": { count: number };
   "aiHub.overview.chipLoginNeeded": Record<string, never>;
   "aiHub.overview.chipNotConnected": Record<string, never>;
   "aiHub.overview.chipOnlyMe": Record<string, never>;
   "aiHub.overview.chipOperatorOnly": Record<string, never>;
   "aiHub.overview.chipReadFailed": Record<string, never>;
   "aiHub.overview.chipReady": Record<string, never>;
-  "aiHub.overview.countItems": { count: number };
-  "aiHub.overview.countPeople": { count: number };
   "aiHub.overview.createAgent": Record<string, never>;
   "aiHub.overview.externalAgents": Record<string, never>;
   "aiHub.overview.externalApps": Record<string, never>;
-  "aiHub.overview.externalChipCount": { count: number; name: string };
   "aiHub.overview.externalChipStatus": { name: string; status: string };
   "aiHub.overview.externalDescription": Record<string, never>;
   "aiHub.overview.externalIncoming": Record<string, never>;
@@ -1335,13 +1390,11 @@ export interface MessageArgs {
   "aiHub.teamKeys.featureChannelSummary": Record<string, never>;
   "aiHub.teamKeys.featureGreeting": Record<string, never>;
   "aiHub.teamKeys.featureTeamAgent": Record<string, never>;
-  "aiHub.teamKeys.firstKeyBadge": Record<string, never>;
   "aiHub.teamKeys.firstKeyNote": Record<string, never>;
   "aiHub.teamKeys.hopOff": Record<string, never>;
   "aiHub.teamKeys.hopOn": Record<string, never>;
   "aiHub.teamKeys.keyNone": Record<string, never>;
   "aiHub.teamKeys.keysHeading": Record<string, never>;
-  "aiHub.teamKeys.lastCheckUnknown": Record<string, never>;
   "aiHub.teamKeys.legacyKey": Record<string, never>;
   "aiHub.teamKeys.mockLine": Record<string, never>;
   "aiHub.teamKeys.modelsClaude": Record<string, never>;

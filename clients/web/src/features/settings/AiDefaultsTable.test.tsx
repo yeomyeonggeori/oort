@@ -451,9 +451,9 @@ describe("허브 표: 묶음 둘 · 읽기 전용 값 · 비어 있는 요약 �
     const groups = hubGroups();
     expect(groups.map((g) => g.dataset.testid)).toEqual(["ai-defaults-group-team", "ai-defaults-group-me"]);
     expect(groups.map((g) => g.querySelector("h3")?.textContent)).toEqual(["팀 모두", "나만"]);
-    // 묶음 머리 글자 12 / 600 흐림.
+    // 묶음 이름은 줄 이름보다 작거나 흐리지 않다: 15 / 700 먹색(#8108).
     for (const g of groups) expect(g.querySelector("h3")?.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(["text-meta", "font-semibold", "text-ink-muted"])
+      expect.arrayContaining(["text-body", "font-bold", "text-ink"])
     );
     // 「팀 모두」 머리에는 서버 운영자 권한 표시, 「나만」 머리에는 이 기기 저장.
     expect(q("ai-defaults-group-team-permission")?.dataset.permissionScope).toBe("operator");

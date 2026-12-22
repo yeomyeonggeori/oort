@@ -119,13 +119,6 @@ export function providerLabel(provider: string): string {
   return PROVIDER_LABELS[provider] ?? provider;
 }
 
-/** 로그인 줄에 쓰는 이름(「Claude」·「Codex」). 모르는 슬러그는 제공자 이름. */
-export function providerLoginName(provider: string): string {
-  if (provider === "anthropic") return "Claude";
-  if (provider === "openai-codex") return "Codex";
-  return providerLabel(provider);
-}
-
 /** `claude-sonnet-5-5`·`claude-opus-4-1-20250805` -> 「Claude Sonnet 5.5」·「Claude Opus 4.1」. 모르는 id는 그대로. */
 export function modelLabel(id: string): string {
   const match = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
@@ -136,6 +129,12 @@ export function modelLabel(id: string): string {
 
 export function loggedInProviders(models: CohostedModels | null): ReadonlySet<string> {
   return new Set((models?.providers ?? []).map((entry) => entry.provider));
+}
+
+/** 지금 정해진 모델로 답할 수 있는가: 정한 모델이 있고 그 서비스에 로그인돼 있다(ADR-0203 L5, #8153). */
+export function cohostedModelReady(models: CohostedModels): boolean {
+  const current = models.current;
+  return current !== null && models.providers.some((entry) => entry.provider === current.provider);
 }
 
 export interface ModelOption {
@@ -190,11 +189,9 @@ export const COHOSTED_MODEL_COPY = {
   loading: "모델 목록을 불러오고 있어요.",
   loadError: "모델 목록을 불러오지 못했어요.",
   retry: "다시 불러오기",
-  noneLoggedIn: "아직 로그인한 AI 서비스가 없어요. 아래에서 로그인하면 고를 수 있는 모델이 여기에 나타나요.",
   followingHermes: "Hermes가 정한 모델을 그대로 써요.",
   offline: "연결이 끊긴 동안에는 모델을 바꿀 수 없어요.",
   loggedInLine: "로그인됨",
-  teamNote: "이 Hermes는 팀 전체가 함께 써요. 바꾸면 다음 답부터 새 모델로 나가요.",
 } as const;
 
 /** 목록을 못 읽은 이유(닫힌 낱말). */

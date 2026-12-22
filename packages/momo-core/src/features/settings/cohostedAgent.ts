@@ -222,8 +222,9 @@ export const COHOSTED_COPY = {
   checklistAfterHead: "체크리스트를 따랐다면 서버에 ",
   checklistEnv: "OORT_COHOSTED_AGENT_TOOLS_LOCKED=1",
   checklistAfterTail: "을 넣어 선언해 주세요.",
-  found: "같은 서버의 Hermes를 찾았어요.",
-  /** 카드의 한 줄. 나머지 안내는 「자세히」 안에 접는다. */
+  /** 카드의 한 줄. 어디의 Hermes인지는 카드 제목이 말하고, 나머지 안내는 「자세히」 안에 접는다. */
+  found: "찾았어요. 연결하면 Hermes 에이전트가 생겨요.",
+  /** 처음 한 번 창의 한 줄. 찾았다는 말은 창 제목이 한다. */
   foundDetail: "연결하면 Hermes 에이전트가 생겨요.",
   foundMore: "채널에는 넣지 않고 도구 권한도 주지 않아요. 평소처럼 채널에 초대해 쓰세요.",
   moreSummary: "자세히",
@@ -235,7 +236,6 @@ export const COHOSTED_COPY = {
   connecting: "연결 중",
   attestNote:
     "도구 잠금은 운영자님이 서버에 직접 선언한 값이에요. oort가 Hermes의 도구를 확인한 것이 아니에요.",
-  volumeNote: "Hermes의 대화 기록은 Hermes 쪽 볼륨에 남아요. 지우려면 Railway에서 Hermes 서비스를 삭제해 주세요.",
   finding: "같은 서버의 Hermes를 찾는 중이에요.",
   retry: "다시 찾기",
   connected: "Hermes 연결됨",
@@ -244,14 +244,34 @@ export const COHOSTED_COPY = {
   openAgent: "에이전트 보기",
   /** 운영자와 Hermes의 DM을 열거나(없으면 만들어) 그리로 간다(#4141). */
   openDm: "대화 열기",
-  toolsetsWarn:
-    "Hermes가 터미널·코드 실행·브라우저 중 켜진 도구가 있다고 답했어요. 참고용 신호예요. 체크리스트대로 꺼졌는지 다시 확인해 주세요.",
   toolsetsNone: "Hermes가 위 세 도구를 목록에 올리지 않았어요. 참고용이에요. 꺼졌다는 증명은 아니에요.",
   offline: "연결이 끊긴 동안에는 찾거나 연결할 수 없어요.",
 } as const;
 
 /** 처음 한 번 창에서 「나중에」 안내로 카드 자리를 말하는 사전 키(ADR-0203 증보 2026-12-05, #6554). */
 export const COHOSTED_PROMPT_LATER_NOTE_KEY: PlainMessageKey = "aiHub.cohosted.promptLaterNote";
+
+/**
+ * Hermes에 남는 대화 기록 안내(ADR-0203 D7). 지우는 곳은 서버가 말한 배포 자리로 고른다(F7): Railway라고 답한 서버에서만
+ * Railway를 말한다(#8153).
+ */
+export function cohostedHistoryNoteKey(platform: HostPlatform): PlainMessageKey {
+  return platform === "railway" ? "aiHub.hermes.historyRailway" : "aiHub.hermes.historyOther";
+}
+
+const TOOLSET_NAME_KEYS: Readonly<Record<string, PlainMessageKey>> = {
+  terminal: "aiHub.hermes.toolTerminal",
+  code_execution: "aiHub.hermes.toolCodeExecution",
+  browser: "aiHub.hermes.toolBrowser",
+};
+
+/**
+ * 프로브가 도구 목록에서 본 이름을 사람 말로. 목록에 있다는 뜻일 뿐 켜져 있다는 뜻이 아니다(`proof:false`, D6-5): 화면은 켜졌다고
+ * 말하지 않는다(#8153). 모르는 이름은 버린다.
+ */
+export function cohostedToolsetNameKeys(listed: readonly string[]): readonly PlainMessageKey[] {
+  return listed.flatMap((name) => (Object.hasOwn(TOOLSET_NAME_KEYS, name) ? [TOOLSET_NAME_KEYS[name]!] : []));
+}
 
 export function probeLine(state: ProbeState, status: CohostedStatus | null): string | null {
   switch (state) {

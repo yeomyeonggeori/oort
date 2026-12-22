@@ -124,15 +124,8 @@ describe("외부 연결 목차 (AIH-8)", () => {
     expect(el.querySelector('[data-testid="ai-external-legacy-externalAgents"]')).toBeNull();
     expect(el.querySelector('[data-testid="ai-external-legacy-incoming"]')).toBeNull();
     expect(el.querySelector('[data-testid="ai-external-legacy-outgoing"]')).toBeNull();
-    // 수 칩의 수가 가짜 답의 수와 같다.
-    const chip = (id: string) => el.querySelector(`[data-testid="ai-external-chip-${id}"]`)?.textContent ?? null;
-    expect([chip("apps"), chip("incoming"), chip("outgoing"), chip("externalAgents"), chip("hostedBotInvite")]).toEqual([
-      "설치 2",
-      "1개",
-      "2개",
-      "연결 1",
-      "1개",
-    ]);
+    // 개수 칩은 없다(#8108): 몇 개인지는 열어 보면 안다.
+    expect(el.querySelectorAll("[data-status-chip]")).toHaveLength(0);
     // 개인 비서는 한 줄로 접혀 있고, 열면 지금 목록과 호스티드 봇 초대가 선다(#3773).
     expect(el.querySelector('[data-testid="body-assistants"]')).toBeNull();
     const toggle = el.querySelector('[data-testid="ai-external-assistants-toggle"]') as HTMLElement;
@@ -159,7 +152,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     for (const a of el.querySelectorAll("a")) expect(a.className).toContain("rounded-button");
   });
 
-  it("개수 칩: 읽은 값만 센다. 권한이 없으면 숫자 대신 안내, 읽는 중에는 칩이 없다", async () => {
+  it("못 읽은 갈래만 말한다: 읽은 값 · 권한 없음 · 읽는 중에는 칩이 없다", async () => {
     reads.input = {
       apps: OK(0),
       incoming: { state: "denied" },
@@ -168,17 +161,11 @@ describe("외부 연결 목차 (AIH-8)", () => {
     };
     const el = await mountAt("/");
     const chip = (id: string) => el.querySelector(`[data-testid="ai-external-chip-${id}"]`)?.textContent ?? null;
-    expect(chip("apps")).toBe("설치 0");
-    expect(chip("incoming")).toBe("소유자·관리자만 볼 수 있어요");
+    expect(chip("apps")).toBeNull();
+    expect(chip("incoming")).toBeNull();
     expect(chip("outgoing")).toBe("읽지 못했어요");
     expect(chip("externalAgents")).toBeNull();
-    expect(chip("hostedBotInvite")).toBe("1개");
-    reads.bots = { state: "denied" };
-    act(() => root?.unmount());
-    host?.remove();
-    const again = await mountAt("/");
-    expect(again.querySelector('[data-testid="ai-external-chip-hostedBotInvite"]')?.textContent).toBe("소유자·관리자만 볼 수 있어요");
-    reads.bots = { state: "ok", value: 1 };
+    expect(chip("hostedBotInvite")).toBeNull();
   });
 
   it("서버가 앱 목록을 싣지 않으면 「앱」 카드가 접힌다: 카드 셋만 서고 칩도 없다 (#3860)", async () => {

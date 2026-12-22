@@ -179,7 +179,7 @@ it('limits raw queries to existing callers', () => {
     'features/settings/AiLinkChain.tsx AiLinkChain.useQuery',
     'features/settings/AiLinkSection.tsx TeamBoard.useQuery TeamBoard.useQuery',
     'features/settings/AiMyAccountsSection.tsx MyAccountRows.useQuery',
-    'features/settings/CohostedAgentCard.tsx CohostedAgentCard.useQuery CardBody.useQuery OverviewHeroBody.useQuery OverviewHeroBody.useQuery',
+    'features/settings/CohostedAgentCard.tsx CohostedAgentCard.useQuery CardBody.useQuery OverviewHeroBody.useQuery',
     'features/settings/CohostedModelSection.tsx useCohostedModels.useQuery',
     'features/settings/DevAccessList.tsx DevAccessList.useQuery',
     'features/settings/DevAccessSection.tsx DevAccessSection.useQuery',
