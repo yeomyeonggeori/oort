@@ -9,7 +9,13 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packList, parseShard, shardProblems } from "./shard.mjs";
 
-const ROOT = resolve(process.env.WEB_TEST_SHARD_ROOT || join(dirname(fileURLToPath(import.meta.url)), ".."));
+// 둘째 인자(시험 폴더)는 이 스크립트 자신의 시험만 쓴다. 환경 변수로 받지 않는 까닭: 잡에 `env` 한 줄만 끼우면 두 조각이 같은 작은
+// 목록을 보고해 합집합 대조가 초록이 된다. 인자는 `pr-ci.yml` 의 실행 줄에 드러나고 가드가 그 줄을 글자 그대로 본다.
+const ROOT = resolve(process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
+if (process.env.WEB_TEST_SHARD_ROOT !== undefined) {
+  console.error("WEB_TEST_SHARD_ROOT 는 받지 않아요");
+  process.exit(2);
+}
 const VITEST = join(dirname(fileURLToPath(import.meta.url)), "../node_modules/vitest/vitest.mjs");
 
 function vitest(args) {

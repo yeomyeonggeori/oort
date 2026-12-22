@@ -61,8 +61,14 @@ entries() { grep -Ev '^[[:space:]]*(#|$)' "$SELECTION"; }
 # 넷 이상으로 나눌 때는 패키지를 본다(#8031). `cargo test -p <패키지>` 는 패키지마다 의존 기능 조합이 달라서 우리 상자들을 다시
 # 컴파일한다(실측: 모두 함께면 37개 단위, 따로면 123개). 줄 순서로만 나누면 조각마다 모든 패키지의 조합을 되풀이해 짓는다. 그래서
 # 기능 조합이 같은 큰 묶음(SHARD_MAIN_PACKAGES)의 대상은 앞쪽 조각들이 줄 순서로 번갈아 맡고, 그 밖의 패키지는 뒤쪽 두 조각이
-# 패키지째(목록에 처음 나온 차례로 번갈아) 맡는다. 새 패키지는 저절로 뒤쪽에 들어간다. 빠짐·겹침은 `PR CI gate` 가 대조한다.
+# 패키지째(목록에 처음 나온 차례로 번갈아, 아래 고정한 둘은 빼고) 맡는다. 새 패키지는 저절로 뒤쪽에 들어간다. 빠짐·겹침은 `PR CI gate` 가 대조한다.
 SHARD_MAIN_PACKAGES="momo-server momo-agent-worker"
+# DB 서버는 조각마다 하나고 역할은 서버 전체 것이다 — 대상마다 DB 를 복제해도 역할은 서로 보인다. 그래서 역할을 잠깐 만드는 대상과
+# 서버의 역할을 전부 훑는 대상은 다른 조각에 둔다(#8031 검수). momo-relay 의 room_floor_routing_pg 가 BYPASSRLS 역할을 만드는 동안
+# momo-db 의 tenant_catalog_pg 가 「그런 역할은 넷뿐」을 보면 까닭 없이 빨갛다. 앞의 것은 맨 뒤 조각, 뒤의 것은 그 앞 조각에 고정한다.
+# 이 짝이 갈라져 있는지, 새로 생긴 짝은 없는지는 scripts/tests/test_security_pack.sh 가 시험 소스에서 찾아 확인한다.
+SHARD_ROLE_SCAN_PACKAGE="momo-db"
+SHARD_ROLE_MAKER_PACKAGE="momo-relay"
 SHARD_INDEX=""
 SHARD_TOTAL=""
 parse_shard() {
@@ -83,10 +89,12 @@ shard_entries() {
   elif [ "$SHARD_TOTAL" -lt 4 ]; then
     entries | awk -v idx="$SHARD_INDEX" -v total="$SHARD_TOTAL" '((NR - 1) % total) + 1 == idx'
   else
-    entries | awk -v idx="$SHARD_INDEX" -v total="$SHARD_TOTAL" -v main="$SHARD_MAIN_PACKAGES" '
+    entries | awk -v idx="$SHARD_INDEX" -v total="$SHARD_TOTAL" -v main="$SHARD_MAIN_PACKAGES" \
+      -v scan="$SHARD_ROLE_SCAN_PACKAGE" -v maker="$SHARD_ROLE_MAKER_PACKAGE" '
       BEGIN { n = split(main, m, " "); for (i = 1; i <= n; i++) big[m[i]] = 1 }
       $2 in big { if ((b++ % (total - 2)) + 1 == idx) print; next }
-      { if (!($2 in seen)) seen[$2] = k++; if (total - 1 + seen[$2] % 2 == idx) print }'
+      !($2 in seen) { seen[$2] = k++ }
+      { at = total - 1 + seen[$2] % 2; if ($2 == scan) at = total - 1; if ($2 == maker) at = total; if (at == idx) print }'
   fi
 }
 

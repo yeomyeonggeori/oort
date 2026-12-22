@@ -408,6 +408,34 @@ security_pack_isolated_db_compliant() {
   ruby -ryaml -e "$SECURITY_PACK_ISOLATED_DB_RB" -- "$workflow"
 }
 
+# #8031 review: the two web shards report their own "undivided" list, so anything that changes what both
+# of them see (an `env` on the job or the workflow, `defaults`, a write to GITHUB_ENV, an extra step)
+# shrinks both lists together and the union still matches. Their shape is therefore fixed: these job
+# keys, these commands in this order, and one env entry on the install step.
+read -r -d '' WEB_SHARD_SHAPE_RB <<'RUBY' || true
+require 'yaml'
+wf = YAML.load_file(ARGV[0])
+exit 1 if wf.key?('env') || wf.key?('defaults')
+[1, 2].each do |i|
+  job = wf.dig('jobs', "node_web_test_#{i}")
+  exit 1 unless job.is_a?(Hash)
+  exit 1 unless job.keys.sort == %w[if name needs outputs runs-on steps timeout-minutes]
+  exit 1 unless job['runs-on'] == 'ubuntu-latest'
+  steps = job['steps']
+  exit 1 unless steps.map { |s| s['run'] }.compact == [
+    'npm ci', 'npm ci --prefix clients/web', "npm --prefix clients/web run test:shard -- #{i}/2"
+  ]
+  exit 1 unless steps.map { |s| s['uses'].to_s.split('@').first }.compact.reject(&:empty?) ==
+                %w[actions/checkout actions/setup-node actions/cache/restore]
+  steps.each do |s|
+    exit 1 if (s.keys - %w[name id uses with run env]).any?
+    next unless s.key?('env')
+    exit 1 unless s['run'] == 'npm ci --prefix clients/web' && s['env'] == { 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD' => '1' }
+  end
+end
+RUBY
+web_shard_shape_compliant() { ruby -e "$WEB_SHARD_SHAPE_RB" -- "$1"; }
+
 node_jobs_compliant() {
   local node_core="$1" node_web="$2" node_mobile="$3" node_web_test_1="$4" node_web_test_2="$5" node_job shard=0
   for node_job in "$node_core" "$node_web" "$node_mobile" "$node_web_test_1" "$node_web_test_2"; do
@@ -724,6 +752,7 @@ workflow_compliant() {
     return 1
   fi
   security_pack_isolated_db_compliant "$workflow" || return 1
+  web_shard_shape_compliant "$workflow" || return 1
 }
 
 for required in \
@@ -1229,6 +1258,15 @@ fi
 mutate_in_job security-pack-1-drops-save-if-false security_pack_1 '          save-if: false'
 mutate_in_job security-pack-2-drops-save-if-false security_pack_2 '          save-if: false'
 insert_after_in_job node-web-soft node_web '    name: TS web — 타입체크 + lint + 디자인 사전 검사' '    continue-on-error: true'
+# #8031 review: ways to shrink both web lists together without touching the two run lines.
+insert_after_in_job node-web-test-1-job-env node_web_test_1 '    runs-on: ubuntu-latest' '    env:\n      WEB_TEST_SHARD_ROOT: /tmp/small'
+insert_after_in_job node-web-test-2-defaults node_web_test_2 '    runs-on: ubuntu-latest' '    defaults:\n      run:\n        working-directory: /tmp/small'
+insert_after_in_job node-web-test-2-container node_web_test_2 '    runs-on: ubuntu-latest' '    container: node:24'
+insert_after_in_job node-web-test-1-step-env node_web_test_1 '        id: run_tests' '        env:\n          NODE_OPTIONS: --require=/tmp/x.js'
+insert_after_in_job node-web-test-1-step-if node_web_test_1 '        id: run_tests' '        if: false'
+insert_after_in_job node-web-test-2-github-env node_web_test_2 '        run: npm ci --prefix clients/web' '      - run: echo VITEST_X=1 >> "$GITHUB_ENV"'
+mutate_sed node-web-test-second-argument 's#test:shard -- 1/2$#test:shard -- 1/2 /tmp/small#'
+mutate_sed workflow-env-web-shards $'s/^jobs:$/env:\\\n  WEB_TEST_SHARD_ROOT: \\/tmp\\/small\\\n\\\njobs:/'
 insert_after_in_job node-web-test-2-soft node_web_test_2 '    name: TS web — 단위 시험 (2/2)' '    continue-on-error: true'
 insert_after_in_job rust-check-soft rust_check '    name: cargo check + 계약 가드' '    continue-on-error: true'
 insert_after_in_job node-mobile-readds-maestro node_mobile '        run: npm --prefix clients/mobile run test' '      - run: bash clients/mobile/scripts/check-maestro-syntax.sh'
@@ -1622,6 +1660,10 @@ assert_lane_matrix scripts/tests/test_unsafe_policy_gate.sh false false true fal
 # Security claims evidence bundle (#6339): proof scripts, Rust integration/unit evidence, and TS test evidence.
 assert_lane_matrix scripts/check_cargo_licenses.sh true false true false false false false true false
 assert_lane_matrix scripts/rust_pr_test_targets.py true false true false
+# #8031 review: every security pack shard prepares its database through these three.
+assert_lane_matrix scripts/migrate.sh true false true false
+assert_lane_matrix scripts/check_migration_numbers.sh true false true false
+assert_lane_matrix scripts/migration_number.sh true false true false
 assert_lane_matrix server-rust/crates/momo-db/tests/tenant_catalog_pg.rs true false false false false false false true false
 assert_lane_matrix server-rust/bins/momo-server/src/config.rs true false false false false false false true false
 assert_lane_matrix packages/momo-core/src/features/timeline/markdown.test.ts true true false false false false false true false

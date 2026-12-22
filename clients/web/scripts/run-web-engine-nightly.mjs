@@ -30,7 +30,7 @@ const NPX_BIN = process.platform === "win32" ? "npx.cmd" : "npx";
 const require_ = createRequire(import.meta.url);
 
 /**
- * PR CI(`node_web`)에서 이미 도는 jsdom 전용 `.browser.test.tsx` (브라우저 탭 분기 시험)와
+ * PR CI(`node_web_test_1`·`_2`)에서 이미 도는 jsdom 전용 `.browser.test.tsx` (브라우저 탭 분기 시험)와
  * macOS 전용(AppKit/WKWebView `xcrun swiftc`) 시험은 (가) 묶음에서 뺀다.
  */
 const EXCLUDED_BROWSER_TESTS = new Set([
@@ -163,7 +163,7 @@ function buildGateCatalog(engines) {
 
 /**
  * `WEB_NIGHTLY_BROWSER_KIND=browser`면 브라우저 시험을 `src` 아래의 `*.browser.test.ts` 파일로만 좁힌다
- * (`.chromium.test.`·섞인 파일은 뺀다). PR CI의 `web_browser` 잡이 이 값으로 돈다(#7015).
+ * (`.chromium.test.`·섞인 파일은 뺀다). PR CI의 `web_browser_1`·`_2` 잡이 이 값으로 돈다(#7015).
  * 비어 있으면 야간 묶음 그대로다.
  */
 function parseBrowserKindEnv() {

@@ -1872,7 +1872,7 @@ add_static_commands() {
   add_cmd_once "track alignment isolated regression" 'scripts/tests/test_track_alignment_guard.sh'
   # #7148: tool tests that no gate called. No DB; the merge-tree lanes test needs
   # cargo and node and fails (never skips) without them. The PG-only
-  # verify_rls.sh catalog proof runs in PR CI security_pack_2 instead.
+  # verify_rls.sh catalog proof runs in PR CI security_pack_3 instead.
   add_cmd_once "migration number --base/--contiguous red proofs (#6810 · #6835)" 'bash scripts/tests/test_check_migration_numbers.sh'
   add_cmd_once "migration number allocator next/check/move regression (#6827)" 'bash scripts/tests/test_migration_number.sh'
   add_cmd_once "merge-tree light lanes red/green (#6808)" 'bash scripts/tests/test_verify_merge_tree_lanes.sh'

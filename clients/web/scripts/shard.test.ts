@@ -35,8 +35,8 @@ describe("웹 시험 조각 (#8031)", () => {
     for (const name of ["a", "b", "c"]) writeFileSync(join(root, `${name}.test.ts`), `it("${name}", () => {});\n`);
     const run = (shard: string) => {
       const output = join(root, `out-${shard.replace("/", "-")}`);
-      execFileSync(process.execPath, ["scripts/run-test-shard.mjs", shard], {
-        env: { ...process.env, WEB_TEST_SHARD_ROOT: root, GITHUB_OUTPUT: output },
+      execFileSync(process.execPath, ["scripts/run-test-shard.mjs", shard, root], {
+        env: { ...process.env, GITHUB_OUTPUT: output },
         stdio: "pipe",
       });
       return Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").map((line) => {
@@ -53,11 +53,18 @@ describe("웹 시험 조각 (#8031)", () => {
 
   it("시험이 빨가면 조각도 빨갛다", () => {
     writeFileSync(join(root, "a.test.ts"), 'it("a", () => { throw new Error("x"); });\n');
-    const status = ["1/2", "2/2"].map((shard) => spawnSync(process.execPath, ["scripts/run-test-shard.mjs", shard], {
-      env: { ...process.env, WEB_TEST_SHARD_ROOT: root, GITHUB_OUTPUT: "" }, stdio: "pipe",
+    const status = ["1/2", "2/2"].map((shard) => spawnSync(process.execPath, ["scripts/run-test-shard.mjs", shard, root], {
+      env: { ...process.env, GITHUB_OUTPUT: "" }, stdio: "pipe",
     }).status);
     expect(status.filter((code) => code !== 0)).toHaveLength(1);
   }, 60_000);
+
+  it("환경 변수로 시험 폴더를 바꾸려 하면 거절한다", () => {
+    const run = spawnSync(process.execPath, ["scripts/run-test-shard.mjs", "1/2"], {
+      encoding: "utf8", env: { ...process.env, WEB_TEST_SHARD_ROOT: root },
+    });
+    expect([run.status, run.stderr]).toEqual([2, expect.stringContaining("받지 않아요")]);
+  });
 
   it("브라우저 러너: 빈 조각만 초록이고, 다른 묶음에는 조각을 못 쓴다", () => {
     const run = (env: Record<string, string>) => spawnSync(process.execPath, ["scripts/run-web-engine-nightly.mjs"], {

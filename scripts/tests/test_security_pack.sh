@@ -1007,9 +1007,65 @@ for i in 1 2 3 4; do
 done
 grep -Fxq 'momo-db tenant_catalog_pg' <<<"$(SECURITY_PACK_SHARD=3/4 "$PACK" list)" || fail "조각 묶음: 음성 대조를 도는 3/4 에 momo-db/tenant_catalog_pg 가 없어요(다시 빌드하게 돼요)"
 mg="$TMP/mut-group"; mkdir -p "$mg/scripts"
-sed 's/if (total - 1 + seen\[\$2\] % 2 == idx) print/if (total - 1 + seen[$2] % 3 == idx) print/' "$PACK" >"$mg/scripts/security_pack.sh"; chmod +x "$mg/scripts/security_pack.sh"
+sed 's/at = total - 1 + seen\[\$2\] % 2;/at = total - 1 + seen[$2] % 3;/' "$PACK" >"$mg/scripts/security_pack.sh"; chmod +x "$mg/scripts/security_pack.sh"
 cmp -s "$PACK" "$mg/scripts/security_pack.sh" && fail "조각 묶음 사보타주: 변이가 적용되지 않았어요"
 SECURITY_PACK_ROOT="$REPO_ROOT" check_group_partition "$REPO_ROOT/infra/security-pack/selection.txt" 4 "$mg/scripts/security_pack.sh" && fail "조각 묶음 사보타주: 패키지 하나가 빠진 분할을 못 잡아요"
+# 2-1-1) 역할은 DB 서버(조각마다 하나) 전체 것이라, 역할을 만드는 대상과 서버의 역할을 전부 훑는 대상은 같은 조각이면 안 된다(#8031 검수:
+# room_floor_routing_pg 가 만든 BYPASSRLS 역할을 tenant_catalog_pg 가 보고 빨개졌다). 두 묶음은 손으로 적지 않고 선택 대상의 시험
+# 소스(주석 제외)에서 찾는다: 만드는 쪽 = `CREATE ROLE`/`CREATE USER`, 훑는 쪽 = 이름으로 좁히지 않은 `FROM pg_roles`. 한 대상이
+# 스스로 만들고 훑는 것은 그 시험의 자기 잠금이 차례를 세운다. 이름을 `NOT IN` · `<>` 로 빼기만 한 것은 훑는 쪽이다.
+read -r -d '' ROLE_PAIRS_PY <<'PY' || true
+import glob, os, re, sys
+root, selection = sys.argv[1:3]
+crates = {}
+for toml in glob.glob(root + '/server-rust/*/*/Cargo.toml'):
+    name = re.search(r'^name\s*=\s*"([^"]+)"', open(toml, encoding='utf-8').read(), re.M)
+    if name:
+        crates[name[1]] = os.path.dirname(toml)
+narrow = re.compile(r"rolname\s*(=\s|IN\s*\(|LIKE\s)")
+for line in open(selection, encoding='utf-8'):
+    if not line.strip() or line.lstrip().startswith('#'):
+        continue
+    _, package, target = line.split()
+    path = f'{crates[package]}/tests/{target}.rs'
+    if not os.path.isfile(path):
+        continue
+    text = '\n'.join(l for l in open(path, encoding='utf-8').read().split('\n') if not re.match(r'\s*//', l))
+    if re.search(r'\bCREATE\s+(ROLE|USER)\b', text, re.I):
+        print('maker', package, target)
+    for query in re.finditer(r'FROM\s+(?:pg_catalog\.)?(?:pg_roles|pg_authid)\b[^"]*', text):
+        where = re.sub(r'NOT\s+IN\s*\(', '', query[0])
+        if not narrow.search(where):
+            print('scan', package, target)
+            break
+PY
+role_pairs() { python3 -c "$ROLE_PAIRS_PY" "$REPO_ROOT" "$REPO_ROOT/infra/security-pack/selection.txt"; }
+role_clash() { # <전체> <패커> <role_pairs 출력> — 같은 조각에 든 (만드는 대상, 훑는 다른 대상) 짝을 낸다
+  local i makers scans m s
+  for ((i = 1; i <= $1; i++)); do
+    SECURITY_PACK_ROOT="$REPO_ROOT" SECURITY_PACK_SHARD="$i/$1" "$2" list | LC_ALL=C sort >"$TMP/role-shard"
+    makers="$(awk '$1 == "maker" { print $2, $3 }' <<<"$3" | LC_ALL=C sort | LC_ALL=C comm -12 - "$TMP/role-shard")"
+    scans="$(awk '$1 == "scan" { print $2, $3 }' <<<"$3" | LC_ALL=C sort | LC_ALL=C comm -12 - "$TMP/role-shard")"
+    while read -r m; do
+      while read -r s; do
+        if [ -n "$m" ] && [ -n "$s" ] && [ "$m" != "$s" ]; then echo "$i/$1: $m ↔ $s"; fi
+      done <<<"$scans"
+    done <<<"$makers"
+  done
+}
+pairs="$(role_pairs)" || fail "역할 짝: 시험 소스를 읽지 못했어요"
+# 찾기가 헛돌지 않는지: 실제로 부딪힌 둘은 반드시 잡혀야 한다.
+grep -Fxq 'maker momo-relay room_floor_routing_pg' <<<"$pairs" || fail "역할 짝: 역할을 만드는 room_floor_routing_pg 를 못 찾았어요 — $pairs"
+grep -Fxq 'scan momo-db tenant_catalog_pg' <<<"$pairs" || fail "역할 짝: 역할을 훑는 tenant_catalog_pg 를 못 찾았어요 — $pairs"
+for n in 4 5 6 7; do
+  clash="$(role_clash "$n" "$PACK" "$pairs")"
+  [ -z "$clash" ] || fail "역할 짝: 역할을 만드는 대상과 서버 역할을 훑는 대상이 같은 조각이에요 — $clash"
+done
+mrp="$TMP/mut-role-pair"; mkdir -p "$mrp/scripts"
+sed 's/ if (\$2 == maker) at = total;//' "$PACK" >"$mrp/scripts/security_pack.sh"; chmod +x "$mrp/scripts/security_pack.sh"
+cmp -s "$PACK" "$mrp/scripts/security_pack.sh" && fail "역할 짝 사보타주: 변이가 적용되지 않았어요"
+grep -Fq 'momo-relay room_floor_routing_pg ↔ momo-db tenant_catalog_pg' <<<"$(role_clash 4 "$mrp/scripts/security_pack.sh" "$pairs")" \
+  || fail "역할 짝 사보타주: 두 대상이 다시 같은 조각에 들어갔는데 못 잡아요"
 # 2-2) 선빌드(#8031): 패키지마다 cargo 한 번 · --no-run · 제 조각의 대상만. 컴파일이 깨지면 빨강이고 DB 를 만지지 않는다.
 rpb="$TMP/prebuild"; mk_quar_tree "$rpb"; mk_run_bin "$rpb/bin" "$rpb/st"
 printf '#!/usr/bin/env bash\necho "$*" >>"%s"\n[ -z "${FAKE_BUILD_RED:-}" ] || { echo "error: could not compile"; exit 101; }\n' "$rpb/st/args.log" >"$rpb/bin/cargo"
