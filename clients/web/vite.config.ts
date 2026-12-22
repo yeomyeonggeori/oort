@@ -148,11 +148,7 @@ function momoBuildStamp(): Plugin {
  * 가른 화면이 스물이 넘으면 Rollup은 「누가 함께 쓰나」의 조합마다 작은 묶음을 하나씩 만든다. 재 보니 채널 하나를 여는 데
  * 128개였다: 요청이 줄을 서고, 잘게 나뉜 만큼 압축도 나빠진다. 로그인한 사람은 셸과 채널을 언제나 함께 쓰므로 한 덩어리로
  * 둔다. 첫 묶음(로그인)에 이미 있는 것과, 셸 없이 혼자 서는 화면도 쓰는 것은 여기 넣지 않는다: 뒤의 것을 넣으면 브라우저에서 한 번
- * 여는 동의 페이지가 셸 전체를 받는다. 그 「셸과 혼자 서는 화면이 함께 쓰는 것」은 `shared` 한 묶음이다(#8182).
- *
- * 그래서 방향은 하나다: 셸 → shared → 첫 묶음. 작은 조각을 합치는 `experimentalMinChunkSize`는 켜지 않는다: Rollup은 합칠 때 여기서
- * 정한 묶음을 보지 않아서, 셸을 가져오는 조각을 첫 묶음에 합치고 둘이 서로를 부르게 만든다. 그러면 React보다 셸이 먼저 돌아 앱이
- * 빈 화면으로 뜬다(#8182에서 모듈 하나를 더했을 뿐인데 그렇게 됐다).
+ * 여는 동의 페이지가 셸 전체를 받는다.
  */
 function shellChunk(): (id: string, api: Rollup.ManualChunkMeta) => string | undefined {
   const SHELL = ["/src/app/AppShell.tsx", "/src/features/channels/ChannelRoute.tsx"];
@@ -166,33 +162,74 @@ function shellChunk(): (id: string, api: Rollup.ManualChunkMeta) => string | und
     "/src/features/cliLogin/CliConsentRoute.tsx",
     "/src/features/github/GithubHandoffPage.tsx",
   ];
-  let groups: Map<string, "shared" | "shell"> | undefined;
+  let members: Set<string> | undefined;
   return (id, { getModuleIds, getModuleInfo }) => {
-    if (!groups) {
+    if (!members) {
       const reach = (roots: string[]) => {
         const seen = new Set<string>();
         const queue = [...getModuleIds()].filter((module) => roots.some((root) => module.endsWith(`clients/web${root}`)));
         for (let module = queue.pop(); module !== undefined; module = queue.pop()) {
           if (seen.has(module)) continue;
           seen.add(module);
-          // 사전과 인자 명세는 이름만 정적으로 이어져 있고 실제로는 따로 받는다(`treeshake` 아래 설명).
-          queue.push(...(getModuleInfo(module)?.importedIds ?? []).filter((next) => !/\/momo-core\/src\/i18n\/generated\/[^/]+\.ts$/.test(next)));
+          queue.push(...(getModuleInfo(module)?.importedIds ?? []));
         }
         return seen;
       };
-      const boot = reach([ALONE[0]!]);
       const alone = reach(ALONE);
-      groups = new Map();
-      for (const module of reach(SHELL)) {
-        if (!boot.has(module)) groups.set(module, alone.has(module) ? "shared" : "shell");
-      }
+      members = new Set([...reach(SHELL)].filter((module) => !alone.has(module)));
     }
-    return groups.get(id);
+    return members.has(id) ? "shell" : undefined;
+  };
+}
+
+/**
+ * 묶음끼리 서로를 정적으로 부르면 빌드를 멈춘다 (#8207).
+ *
+ * 도는 묶음은 한쪽이 아직 비어 있는 채로 다른 쪽을 돌린다: `Cannot read properties of undefined (reading 'createContext')` 한 줄과
+ * 하얀 화면이고, 개발 서버 · 단위 시험 · 타입 검사는 묶음이 없어서 모두 초록이다. Rollup은 경고만 하고 지나간다.
+ */
+function refuseCircularChunks(): Plugin {
+  return {
+    name: "momo-refuse-circular-chunks",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const chunks = new Map(Object.values(bundle).flatMap((file) => (file.type === "chunk" ? [[file.fileName, file] as const] : [])));
+      const reaches = (from: string, target: string) => {
+        const seen = new Set<string>();
+        const queue = [...(chunks.get(from)?.imports ?? [])];
+        for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
+          if (name === target) return true;
+          if (seen.has(name)) continue;
+          seen.add(name);
+          queue.push(...(chunks.get(name)?.imports ?? []));
+        }
+        return false;
+      };
+      const circular = new Set([...chunks.keys()].filter((name) => reaches(name, name)));
+      if (circular.size === 0) return;
+      const home = new Map([...chunks].flatMap(([name, chunk]) => chunk.moduleIds.map((module) => [module, name] as const)));
+      const short = (module: string) => path.relative(path.resolve(__dirname, "../.."), module);
+      const lines = [...circular].flatMap((name) =>
+        (chunks.get(name)?.imports ?? [])
+          .filter((other) => circular.has(other) && reaches(other, name))
+          .map((other) => {
+            const edge = (chunks.get(name)?.moduleIds ?? [])
+              .flatMap((module) => (this.getModuleInfo(module)?.importedIds ?? []).map((dep) => [module, dep] as const))
+              .find(([, dep]) => home.get(dep) === other);
+            return `  ${name} → ${other}${edge ? `  (${short(edge[0])} → ${short(edge[1])})` : ""}`;
+          })
+      );
+      this.error(
+        "묶음이 서로를 정적으로 불러요. 배포하면 하얀 화면이 될 수 있어요(#8207).\n" +
+          `${lines.join("\n")}\n` +
+          "먼저 받는 쪽이 나중에 받는 화면의 것을 가져왔는지 봐요: 여러 화면이 쓰는 부품은 src/design/ui에 둬요. 셸 묶음은 vite.config.ts의 shellChunk가 정하고, 작은 조각 합치기(experimentalMinChunkSize)는 꺼 둬요."
+      );
+    },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), tailwind(), momoServiceWorker(), momoBuildStamp()],
+  plugins: [react(), tailwind(), momoServiceWorker(), momoBuildStamp(), refuseCircularChunks()],
   resolve: {
     // `@momo/core` is the shared, platform-free domain layer (ADR-0137 D3). It
     // is an npm workspace at packages/momo-core, but the web client resolves it
@@ -228,6 +265,9 @@ export default defineConfig({
       output: {
         manualChunks: shellChunk(),
         onlyExplicitManualChunks: true,
+        // 작은 조각을 합치지 않는다(`experimentalMinChunkSize` 없음, #8207). Rollup은 합칠 때 이름 붙은 묶음(셸)으로 가는 의존을 세지
+        // 않아서, 셸이 기대는 조각과 셸에 기대는 조각을 한데 합쳐 둘이 돌게 만든다. 그 조각이 첫 묶음에 붙은 날 배포 빌드가
+        // 하얀 화면이 됐다. 합치지 않아도 채널까지 받는 묶음은 열 개 안팎이고 크기는 오히려 줄었다.
       },
     },
   },

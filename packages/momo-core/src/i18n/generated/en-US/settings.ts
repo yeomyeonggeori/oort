@@ -3522,13 +3522,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "You won't be notified while this tab is active and the item is visible on screen. Consecutive alerts of the same type are grouped. Alerts arrive only while this tab is open. The count in the tab title is always on regardless of notification settings. Per-type OS notification toggles are saved only on this device."
+      "value": "Alerts arrive only while this tab is open. Per-type toggles are saved only on this device."
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "You won't be notified while the window is active and the item is visible on screen. Consecutive alerts of the same type are grouped. Reminders still alert when due even if the app is in front. Per-type OS notification toggles are saved only on this device."
+      "value": "Reminders alert when due even if the app is in front. Per-type toggles are saved only on this device."
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -6255,7 +6255,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.description": [
     {
       "type": 0,
-      "value": "Create an invite link to bring people into this workspace. The code is shown only once, right after it is created."
+      "value": "The code is shown only once, right after it is created."
     }
   ],
   "settings.invite.emptyDetail": [
@@ -6407,7 +6407,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.listDescription": [
     {
       "type": 0,
-      "value": "Links created for this workspace. Only the start of each code is shown."
+      "value": "Only the start of each code is shown."
     }
   ],
   "settings.invite.listTitle": [
@@ -8096,7 +8096,7 @@ export const catalog: MessageCatalog = {
   "settings.profile.description": [
     {
       "type": 0,
-      "value": "The name, handle, and profile photo other members see in this workspace."
+      "value": "Shown to other members of this workspace."
     }
   ],
   "settings.profile.displayNameLabel": [
@@ -8248,7 +8248,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "See the percentage left on AI subscriptions connected to this server. Costs are shown separately below."
+      "value": "What is left on the AI subscriptions connected to this server."
     }
   ],
   "settings.quota.emptyDetail": [
@@ -9158,13 +9158,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "Keyboard shortcuts used in the messenger and desktop workspace. Custom shortcuts are saved only on this device. When focus is inside a terminal, the terminal receives keys first. Changing shortcuts below does not add more keys that pass through the terminal."
+      "value": "When focus is inside a terminal, the terminal receives keys first."
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "Keyboard shortcuts used in the messenger. Custom shortcuts are saved only in this browser. Keys handled by the browser (such as new tab or reload) and composer formatting keys (bold, italic) cannot be assigned. Shortcuts marked Desktop only work only in the desktop app."
+      "value": "Keys handled by the browser (such as new tab or reload) and composer formatting keys (bold, italic) cannot be assigned."
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -9964,7 +9964,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "Showing only themes that include both light and dark variants. Pick single-mode themes under Light or Dark."
+      "value": "Pick single-mode themes under Light or Dark."
     }
   ],
   "settings.themeCard.modeDark": [
@@ -10030,7 +10030,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "Color palette used across the app. Themes with both light and dark variants switch with your color mode."
+      "value": "Themes with both light and dark variants switch with your color mode."
     }
   ],
   "settings.themeCard.styleLabel": [
@@ -12058,7 +12058,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.generalDescription": [
     {
       "type": 0,
-      "value": "The workspace that is open now. Owners and admins can change its name and avatar."
+      "value": "Owners and admins can change the name and avatar."
     }
   ],
   "settings.workspace.generalTitle": [
@@ -12142,7 +12142,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.unfurlDescription": [
     {
       "type": 0,
-      "value": "Choose whether the server checks new links and builds previews across the whole workspace. Each person's “Collapse link previews” only changes how they look and is separate from this server setting."
+      "value": "Separate from each person’s “Collapse link previews”."
     }
   ],
   "settings.workspace.unfurlHint": [

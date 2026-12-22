@@ -9,6 +9,7 @@ import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { searchEntryLabel } from "@momo/core/features/search/searchModel";
 import { serverSurface } from "@momo/core/features/capabilities/serverSurfaces";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createMessageCopy } from "@momo/core/testkit";
@@ -215,6 +216,7 @@ function isVisible(element: HTMLElement | null): boolean {
 }
 
 beforeAll(async () => {
+  await quickSwitcherPart.preload();
   koLocale = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;

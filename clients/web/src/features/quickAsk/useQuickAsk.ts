@@ -15,7 +15,7 @@ import { useReadStates } from "@/features/workspace/useWorkspace";
 // 새 길은 없다: 메인 에이전트와의 1:1을 열고(있으면 그 대화) 보통 메시지를 세션의 보내기 줄에 세운다. 그래서 다시 보내기 ·
 // 오프라인 · 같은 열쇠의 멱등성이 대화와 같고, 칸을 닫아도 줄은 셸이 쥐고 있어 글이 사라지지 않는다.
 //
-// 이 훅은 칸이 아니라 늘 떠 있는 팔레트가 쥔다. 대화를 여는 요청이 날아가는 사이 칸이 닫혀도 글은 그대로 나간다.
+// 시키기 하나는 칸보다 오래 산다: 대화를 여는 요청이 날아가는 사이 칸이 닫혀도 글은 그대로 나간다.
 // =============================================================================
 
 export interface AskSession {
@@ -40,8 +40,6 @@ export interface QuickAsk {
   ask: (agent: RosterMember, text: string) => Promise<boolean>;
   /** 칸이 지금까지 본 가장 새 글. 다음 글의 메아리를 옛 같은 말과 가른다. */
   noteNewest: (seq: number) => void;
-  /** 처음으로. 보낸 글과 답은 대화에 남는다. */
-  reset: () => void;
 }
 
 export function useQuickAsk(): QuickAsk {
@@ -56,7 +54,6 @@ export function useQuickAsk(): QuickAsk {
   const currentRef = useRef<AskSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const newestRef = useRef(0);
-  const visitRef = useRef(0);
 
   const put = useCallback((next: AskSession | null) => {
     currentRef.current = next;
@@ -97,7 +94,6 @@ export function useQuickAsk(): QuickAsk {
         post(sendId, open.channelId, body, newestRef.current);
         return true;
       }
-      const visit = ++visitRef.current;
       const first: AskSession = { agent, channelId: null, floorSeq: 0, hadUnread: false, asks: [body], sendIds: [sendId] };
       put(first);
       try {
@@ -113,18 +109,14 @@ export function useQuickAsk(): QuickAsk {
         );
         const floorSeq = Math.max(newest, read?.latestSeq ?? 0);
         post(sendId, channel.id, body, floorSeq);
-        if (visit === visitRef.current) {
-          newestRef.current = floorSeq;
-          // 읽음 기록이 없거나 방금 읽은 글보다 뒤처졌으면 모르는 것이다: 안 읽은 글이 있었다고 본다.
-          const hadUnread = (read?.unreadCount ?? 0) > 0 || newest > (read?.latestSeq ?? 0);
-          put({ ...first, channelId: channel.id, floorSeq, hadUnread });
-        }
+        newestRef.current = floorSeq;
+        // 읽음 기록이 없거나 방금 읽은 글보다 뒤처졌으면 모르는 것이다: 안 읽은 글이 있었다고 본다.
+        const hadUnread = (read?.unreadCount ?? 0) > 0 || newest > (read?.latestSeq ?? 0);
+        put({ ...first, channelId: channel.id, floorSeq, hadUnread });
         return true;
       } catch (failure) {
-        if (visit === visitRef.current) {
-          put(null);
-          setError(openDmErrorMessage(formatMessage, failure, agent.displayName));
-        }
+        put(null);
+        setError(openDmErrorMessage(formatMessage, failure, agent.displayName));
         return false;
       }
     },
@@ -135,11 +127,5 @@ export function useQuickAsk(): QuickAsk {
     newestRef.current = Math.max(newestRef.current, seq);
   }, []);
 
-  const reset = useCallback(() => {
-    visitRef.current += 1;
-    put(null);
-    setError(null);
-  }, [put]);
-
-  return { session: current, error, ask, noteNewest, reset };
+  return { session: current, error, ask, noteNewest };
 }

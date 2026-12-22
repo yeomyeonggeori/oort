@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   canCallDefaultIdentity,
@@ -50,11 +50,8 @@ const DONE_KEY = {
 } as const;
 
 export function useCallCometto({
-  active = true,
   onAttach,
 }: {
-  /** 이 자리가 보이는가. 닫히면 처음으로 돌아간다. */
-  active?: boolean;
   /** 「AI 붙이기」: 팀 AI 키를 넣는 곳으로 간다. */
   onAttach: () => void;
 }): CallCometto | null | undefined {
@@ -67,14 +64,11 @@ export function useCallCometto({
   const probe = useGuardedCachedQuery({
     queryKey: probeKey,
     queryFn: ({ signal }) => probeDefaultIdentitySeat(workspaceId, signal),
-    enabled: active && wanted,
+    enabled: wanted,
     retry: false,
     staleTime: PROBE_STALE_MS,
   });
   const [phase, setPhase] = useState<Phase>(OFFER);
-  useEffect(() => {
-    if (!active) setPhase(OFFER);
-  }, [active]);
   const dismiss = useCallback(() => setPhase(OFFER), []);
 
   const call = async (confirm: boolean) => {
@@ -97,7 +91,7 @@ export function useCallCometto({
   };
 
   if (phase.kind !== "done" && phase.kind !== "calling") {
-    if (!active || !wanted || probe.isError) return null;
+    if (!wanted || probe.isError) return null;
     if (probe.isPending) return undefined;
     if (probe.data !== true) return null;
   }

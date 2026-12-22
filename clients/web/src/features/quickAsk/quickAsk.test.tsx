@@ -7,6 +7,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, Message, RosterMember } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { QuickSwitcher } from "@/app/QuickSwitcher";
 import type { RealtimeHandle } from "@/lib/realtime";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -189,6 +190,7 @@ const enter = (view: ReturnType<typeof open>, init: Record<string, unknown> = {}
 const picked = () => document.querySelector<HTMLElement>('[cmdk-item][aria-selected="true"]');
 
 beforeAll(async () => {
+  await quickSwitcherPart.preload();
   ko = await koreanLocale();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;
@@ -381,7 +383,7 @@ describe("시킬 상대가 없을 때", () => {
     cleanup();
     const admin = open([me("owner"), cometto({ asleep: true })]);
     fireEvent.click(admin.getByTestId("switcher-ask-resting"));
-    expect(path).toBe("/ai/accounts");
+    expect(path).toBe("/ai/team-keys");
   });
 
   it("다른 팀 에이전트를 고르면 그 이름으로 바뀌고 기억한다", () => {

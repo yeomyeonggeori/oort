@@ -52,6 +52,9 @@ const MIXED_PLAYWRIGHT_TESTS = [
   "src/features/welcome/WelcomeKickoff.product.test.tsx",
 ];
 
+/** 배포 빌드를 실제로 열어 보는 짧은 확인(#8207). 웹 PR의 `test:browser`에도 늘 함께 돈다. */
+const APP_OPENS_GATE = "gate:app-opens";
+
 function engineEnv(engineVar, engines, { single = false } = {}) {
   if (!engines) return {};
   if (single) return { [engineVar]: engines[0] };
@@ -89,6 +92,7 @@ function buildGateCatalog(engines) {
       script: "gates/gate-answer-in-place.mjs",
       env: engineEnv("ANSWER_GATE_ENGINES", engines),
     },
+    { name: APP_OPENS_GATE, phase: "prod-dist", script: "gates/gate-app-opens.mjs" },
     { name: "gate:approvals", phase: "prod-dist", script: "gates/gate-approvals.mjs" },
     { name: "gate:attachment", phase: "prod-dist", script: "gates/gate-attachment.mjs" },
     {
@@ -465,6 +469,9 @@ async function main() {
     }
   }
 
+  // 웹 PR 레인(`web_browser`)과 검증 줄이 부르는 `test:browser`는 시험을 고르더라도 이 확인은 빼지 않는다.
+  if (only?.has("browser-tests") && browserKind === "browser") only.add(APP_OPENS_GATE);
+
   const selectedGates = allGates.filter((g) => !only || only.has(g.name));
   let selectedBrowserTests = skipBrowserTests
     ? []
@@ -557,8 +564,12 @@ async function main() {
   if (prodGates.length > 0) {
     let buildOk = prodDistReady;
     if (activeProdGates.length > 0 && !buildOk) {
-      console.log("\n=== [BUILD] npm run build (표준 dist/) ===");
-      const buildRes = await runCommand(NPM_BIN, ["run", "build"]);
+      // PR 레인은 타입 검사를 `node_web` 잡이 이미 하므로 `tsc -b` 없이 묶기만 한다.
+      const bundleOnly = browserKind === "browser";
+      console.log(`\n=== [BUILD] ${bundleOnly ? "npx vite build" : "npm run build"} (표준 dist/) ===`);
+      const buildRes = bundleOnly
+        ? await runCommand(NPX_BIN, ["vite", "build"])
+        : await runCommand(NPM_BIN, ["run", "build"]);
       buildOk = buildRes.code === 0 && existsSync(resolve(WEB_ROOT, "dist/index.html"));
       if (!buildOk) {
         for (const gate of prodGates) {

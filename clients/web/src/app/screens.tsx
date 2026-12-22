@@ -1,6 +1,8 @@
 import { createPortal } from "react-dom";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { RestoringScreen } from "@/app/RestoringScreen";
 import { lazyScreen } from "@/features/common/lazyScreen";
+import { QuickAskConversation } from "@/features/quickAsk/LazyQuickAskConversation";
 import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressionsPanel";
 
 // 로그인 화면을 뺀 모든 화면 (#8029). 여기 있는 것은 첫 묶음에 실리지 않는다: 다른 파일이 이 화면들을 정적으로 가져오면
@@ -48,5 +50,5 @@ export const GithubHandoffPage = lazyScreen(() => import("@/features/github/Gith
 /** 로그인 화면이 떠 있는 동안 받아 둘 것: 들어온 다음 화면. */
 export const AFTER_SIGN_IN = [AppShell, FirstRunScreens];
 
-/** 채널이 선 뒤 한가할 때 받아 둘 것: 하루에 여러 번 여는 화면. 가끔 여는 큰 화면(AI · 기억 · 내 작업)은 열 때 받는다. */
-export const OFTEN_OPENED = [InboxRoute, SearchRoute, ActivityRoute, DirectoryRoute, TeamExpressionsPanel, SettingsRoute];
+/** 채널이 선 뒤 한가할 때 차례로 받아 둘 것: 하루에 여러 번 여는 화면. ⌘K는 누르자마자 글자를 치는 자리라 맨 먼저다. 가끔 여는 큰 화면(AI · 기억 · 내 작업)은 열 때 받는다. */
+export const OFTEN_OPENED = [quickSwitcherPart, QuickAskConversation, InboxRoute, SearchRoute, ActivityRoute, DirectoryRoute, TeamExpressionsPanel, SettingsRoute];
