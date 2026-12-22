@@ -2401,7 +2401,7 @@ async fn eight_agent_identity_doors_agree_on_same_sample() {
 
     // ---- Door 8: Helper response (momo_workspace_actions::team_ai_tools under momo_helper_read)
     use momo_workspace_actions::team_ai_tools::{
-        enter_helper_read_role, execute_read_tool_in_tx, load_scope_in_tx, ToolOutcome,
+        enter_helper_read_role, execute_read_tool_in_tx, load_scope_in_tx, Audience, ToolOutcome,
     };
     // The workspace's designated team AI is the only identity `load_scope_in_tx` gives a channel
     // scope (#7788: an ordinary agent, like `shared`, gets an empty audience). Seed it last so the
@@ -2460,6 +2460,42 @@ async fn eight_agent_identity_doors_agree_on_same_sample() {
             );
         }
         other => panic!("expected Data from guest list_members, got {other:?}"),
+    }
+    // A guest room lists its own members, so the list above holds no hidden name to drop. In the
+    // helper's 1:1 DM the same call reads the workspace's names: the teammate's list has the hidden
+    // agent and the owner, the guest's does not (#8022).
+    for (viewer, sees_hidden) in [(mate.id, true), (guest.id, false)] {
+        let dm = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+             VALUES ($1, $2, 'dm', $3, $4)",
+        )
+        .bind(dm)
+        .bind(ws)
+        .bind(format!("{viewer}:{helper}"))
+        .bind(viewer)
+        .execute(&su)
+        .await
+        .expect("helper dm");
+        for member in [viewer, helper] {
+            seed_channel_member(&su, ws, dm, member, "member", false).await;
+        }
+        let list = momo_db::with_tenant_tx(&su, ws, move |conn| {
+            Box::pin(async move {
+                enter_helper_read_role(conn).await?;
+                let scope = load_scope_in_tx(conn, ws, helper, viewer, dm).await?;
+                assert_eq!(scope.audience, Audience::RequesterView);
+                execute_read_tool_in_tx(conn, &scope, "list_members", &json!({})).await
+            })
+        })
+        .await
+        .expect("helper dm list_members");
+        let ToolOutcome::Data(text) = list else {
+            panic!("expected Data from the helper DM, got {list:?}");
+        };
+        assert!(text.contains("shared7424"), "visible agent listed: {text}");
+        assert_eq!(text.contains("hidden7424"), sees_hidden, "{text}");
+        assert_eq!(text.contains(&owner.display), sees_hidden, "{text}");
     }
     assert!(
         matches!(guest_runs_pos, ToolOutcome::Data(_)),

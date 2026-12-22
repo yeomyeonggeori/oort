@@ -667,6 +667,52 @@ async fn the_floor_itself_is_visible_and_one_below_is_not() {
 /// Room types that are not about one message stay on the room; an unclassified type, and a
 /// target that cannot be read, reach only the members without a floor; the session-card and
 /// approval-card targets are read from their rows.
+/// #8071 (ADR-0222 증보 2026-12-22 K2-4): a work item whose title came from a message is that message's
+/// text. Its two frames carry the message's seq (the api's half: `work_item_from_run_pg`
+/// `item_frames_follow_the_history_floor`), and a member whose history starts later hears neither —
+/// after the message is deleted too, because the seq is in the frame and nothing is looked up. An item
+/// with a person's own title carries no seq and goes to the room.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_work_items_frames_follow_the_message_its_title_came_from() {
+    let _guard = relay_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_broadcasts(&su).await;
+    let dm = dm_fixture(&su).await;
+    let (mock, api) = start_mock().await;
+    let relay = relay_for(momo_relay_pool().await, &api);
+    let (_, seq) = say(&dm, dm.stayer, "온보딩 문구 정리해 줘").await;
+    drain(&relay).await;
+    leave(&dm, seq + 1).await;
+
+    for kind in ["work_item.changed", "work_item.event"] {
+        for (title_seq, room) in [(Some(seq), false), (Some(seq + 1), true), (None, true)] {
+            mock.clear();
+            let mut payload = json!({"work_item_id": Uuid::new_v4(), "work_item_number": 1});
+            if let Some(title_seq) = title_seq {
+                payload["title_message_seq"] = json!(title_seq);
+            }
+            emit_frame(
+                &dm,
+                json!({"type": kind, "v": 1, "ts": 1, "payload": payload}),
+            )
+            .await;
+            drain(&relay).await;
+            let heard = |channel: String| mock.on(&channel).len();
+            assert_eq!(
+                (
+                    heard(dm.room()),
+                    heard(personal_channel(dm.stayer)),
+                    heard(personal_channel(dm.leaver)),
+                ),
+                if room { (1, 0, 0) } else { (0, 1, 0) },
+                "{kind} {title_seq:?}"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn targets_are_read_per_type_and_an_unknown_one_is_closed() {

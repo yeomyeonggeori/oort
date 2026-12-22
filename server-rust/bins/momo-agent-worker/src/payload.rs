@@ -130,6 +130,10 @@ pub struct AgentJobPayload {
     /// none (read as step 1).
     #[serde(default)]
     pub team_ai_task_step: Option<i32>,
+    /// #8022: an earlier step of this task read the workspace's member names. The plan and note the
+    /// step goes on from may hold them, so what it publishes is judged by the same recheck.
+    #[serde(default)]
+    pub team_ai_roster_read: Option<momo_workspace_actions::team_ai_tools::RosterRead>,
     /// Server-owned wake reason (`"signal"` for inbound signal runs, ADR-0235 D4 · #7742).
     #[serde(default)]
     pub wake_reason: Option<String>,

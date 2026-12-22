@@ -8,6 +8,5 @@
   "activity.empty.doneHeadline": "끝난 작업이 아직 없어요.",
   "activity.empty.doneDetail": "에이전트의 작업 실행이 끝나면 한 줄씩 남아요.",
   "activity.header.title": "활동",
-  "activity.header.description": "에이전트가 요청한 것과 그 결과",
   "activity.action.openInbox": "인박스에서 처리"
 }

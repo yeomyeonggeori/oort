@@ -34,6 +34,7 @@
   "common.permission.operatorOnly": "Seul l'opérateur peut modifier cela",
   "common.permission.workspaceAdminOnly": "Seuls les propriétaires et administrateurs peuvent modifier cela",
   "common.galleryAdmin.heading": "Composants d'administration",
+  "common.galleryAdmin.newPartsHeading": "Nouveaux éléments",
   "common.galleryAdmin.cardHeadLabel": "En-tête de carte",
   "common.galleryAdmin.cardHeadSampleTitle": "Section d'équipe",
   "common.galleryAdmin.cardHeadCount": "3 éléments",

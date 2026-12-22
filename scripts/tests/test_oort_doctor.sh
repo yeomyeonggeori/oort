@@ -209,7 +209,7 @@ has_check "$OUT" env.role_passwords || fail "missing env.role_passwords"
 [ "$(check_field "$OUT" env.role_passwords status)" = "pass" ] || \
   fail "valid role passwords should pass"
 
-for id in stack.compose_ps stack.healthz stack.agent_port stack.outbox stack.scheduler stack.migrate_idempotency roles.momo_notifier; do
+for id in stack.compose_ps stack.healthz stack.agent_port stack.outbox stack.scheduler stack.work_item_follow stack.migrate_idempotency roles.momo_notifier; do
   has_check "$OUT" "$id" || fail "missing $id"
   [ "$(check_field "$OUT" "$id" status)" = "skip" ] || \
     fail "$id should skip when stack is down: $(check_field "$OUT" "$id" status)"
@@ -324,6 +324,8 @@ pass "--strict promotes major to exit 2"
   fail "hosted_delivery True should fail"
 [ "$(check_field "$OUT" env.bool.work_item_handoff status)" = "fail" ] || \
   fail "work_item_handoff True should fail"
+[ "$(check_field "$OUT" env.bool.work_item_from_run status)" = "fail" ] || \
+  fail "work_item_from_run True should fail"
 [ "$(check_field "$OUT" env.bool.unfurl status)" = "fail" ] || \
   fail "unfurl=yes should fail"
 pass "hosted_delivery True, work_item_handoff True, and unfurl=yes also fail"
@@ -589,12 +591,12 @@ validate_schema "$OUT" || fail "unknown platform JSON schema: $(head -c 400 "$OU
 [ "$(check_field "$OUT" env.platform status)" = "fail" ] || \
   fail "unknown platform env.platform status=$(check_field "$OUT" env.platform status) detail=$(check_field "$OUT" env.platform detail)"
 UNK_COUNT="$(jq -r '.checks[].id' "$OUT" | wc -l | tr -d '[:space:]')"
-[ "$UNK_COUNT" = "39" ] || \
-  fail "unknown platform check id count ${UNK_COUNT} != 39 (env.platform extra on the normal 38)"
+[ "$UNK_COUNT" = "41" ] || \
+  fail "unknown platform check id count ${UNK_COUNT} != 41 (env.platform extra on the normal 40)"
 if grep -F -- "$TOKEN_PG" "$OUT" "$ERR" >/dev/null; then
   fail "unknown platform leaked password"
 fi
-pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 38 ids"
+pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 40 ids"
 
 # -----------------------------------------------------------------------------
 # 5. outbox oracle: push_candidate|pending is non-failing without a push relay
@@ -714,12 +716,12 @@ printf '%s' "$SQL_FN" | grep -Eq '^SELECT 1;?$' && \
 T1_IDS="$SANDBOX/t1.ids"
 jq -r '.checks[].id' "$SANDBOX/status.out" | sort >"$T1_IDS"
 # status --json includes the same checks as doctor plus image; ids come from doctor.
-# Normal case is 38 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler, #6564 env.bool.work_item_handoff, #7223 env.model_vault_internal_auth_key). 39 is not the happy path:
+# Normal case is 38 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler, #6564 env.bool.work_item_handoff, #7223 env.model_vault_internal_auth_key, #8071 env.bool.work_item_from_run + stack.work_item_follow brought it to 40). 41 is not the happy path:
 #   - stack.migrate_files (info) when server/Migrations and /opt/momo/migrations
 #     are both missing (see the missing-dir probe above)
 #   - env.platform (fail) when MOMO_SELF_HOST_PLATFORM is not a platform_profiles row
 T1_COUNT="$(wc -l <"$T1_IDS" | tr -d '[:space:]')"
-[ "$T1_COUNT" = "38" ] || fail "T1 check id count ${T1_COUNT} != 38 (normal case)"
+[ "$T1_COUNT" = "40" ] || fail "T1 check id count ${T1_COUNT} != 40 (normal case)"
 
 # #5623: Docker assigns the postgres host port at `docker run` and the mock
 # binds port 0 below. Both used to be picked here by probing, seconds before the
@@ -765,6 +767,11 @@ CREATE TABLE scheduled_message (
   failure_reason text,
   send_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- the table stack.work_item_follow reads (only the columns its query names)
+CREATE TABLE work_item_follow_signal (
+  seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  attempts integer NOT NULL DEFAULT 0
 );
 CREATE TABLE schema_migrations (
   version text PRIMARY KEY,
@@ -987,7 +994,7 @@ validate_schema "$OUT" || fail "T2 doctor JSON schema: $(head -c 400 "$OUT")"
 T2_IDS="$SANDBOX/t2.ids"
 jq -r '.checks[].id' "$OUT" | sort >"$T2_IDS"
 T2_COUNT="$(wc -l <"$T2_IDS" | tr -d '[:space:]')"
-[ "$T2_COUNT" = "38" ] || fail "T2 check id count ${T2_COUNT} != 38 (normal case)"
+[ "$T2_COUNT" = "40" ] || fail "T2 check id count ${T2_COUNT} != 40 (normal case)"
 [ "$T1_COUNT" = "$T2_COUNT" ] || \
   fail "T2 check id count ${T2_COUNT} != T1 ${T1_COUNT}"
 cmp -s "$T1_IDS" "$T2_IDS" || \
@@ -997,7 +1004,7 @@ cmp -s "$T1_IDS" "$T2_IDS" || \
 detail="$(check_field "$OUT" stack.compose_ps detail)"
 printf '%s' "$detail" | grep -Fq 'T2: compose 없음, 플랫폼 서비스 상태는 레시피 CLI 소관' || \
   fail "compose_ps skip wording: $detail"
-for id in stack.healthz stack.agent_port stack.outbox stack.scheduler stack.migrate_idempotency roles.momo_notifier; do
+for id in stack.healthz stack.agent_port stack.outbox stack.scheduler stack.work_item_follow stack.migrate_idempotency roles.momo_notifier; do
   st="$(check_field "$OUT" "$id" status)"
   [ "$st" = "pass" ] || [ "$st" = "fail" ] || \
     fail "$id T2 status was $st (pass/fail only)"
@@ -1168,6 +1175,22 @@ docker exec -i "$PG_CID" psql -U momo -d momo -v ON_ERROR_STOP=1 -c \
   "REVOKE ALL ON scheduled_message, workspace FROM sched_plain; DROP ROLE sched_plain; DELETE FROM scheduled_message;" >/dev/null
 sched_status clean
 [ "$(check_field "$OUT" stack.scheduler status)" = "pass" ] || fail "clean again must pass"
+# #8071 (ADR-0222 증보 K7) — a row that stopped after five tries is reported as a number and fails nothing;
+# a row that is still being tried is not counted.
+docker exec -i "$PG_CID" psql -U momo -d momo -v ON_ERROR_STOP=1 -c \
+  "INSERT INTO work_item_follow_signal (attempts) VALUES (4);" >/dev/null
+sched_status follow-trying
+[ "$(check_field "$OUT" stack.work_item_follow status)" = "pass" ] || \
+  fail "a row still being tried must pass: $(check_field "$OUT" stack.work_item_follow detail)"
+docker exec -i "$PG_CID" psql -U momo -d momo -v ON_ERROR_STOP=1 -c \
+  "INSERT INTO work_item_follow_signal (attempts) VALUES (5), (5);" >/dev/null
+sched_status follow-stopped
+[ "$(check_field "$OUT" stack.work_item_follow status)" = "info" ] || \
+  fail "stopped rows are info: $(check_field "$OUT" stack.work_item_follow status) $(check_field "$OUT" stack.work_item_follow detail)"
+printf '%s' "$(check_field "$OUT" stack.work_item_follow detail)" | grep -Fq '줄 2건' || \
+  fail "stopped detail must carry the count: $(check_field "$OUT" stack.work_item_follow detail)"
+docker exec -i "$PG_CID" psql -U momo -d momo -v ON_ERROR_STOP=1 -c "DELETE FROM work_item_follow_signal;" >/dev/null
+pass "stack.work_item_follow: pass · still tried pass · stopped rows info with the count"
 pass "stack.scheduler: pass · overdue fail · past-grace fail (operator grace honoured) · deleted workspace ignored · missed info · non-RLS-skipping role unknown"
 
 # Incomplete ledger (one migration missing) → migrate_idempotency fail.

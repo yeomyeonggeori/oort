@@ -3390,13 +3390,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "탭이 앞에 있고 그 대상이 화면에 보이면 알리지 않아요. 같은 종류가 연달아 오면 한 묶음으로 보내요. 이 탭이 열려 있을 때만 와요. 탭 제목의 (숫자)는 알림 설정과 상관없이 항상 켜 있어요. OS 알림을 종류별로 끄는 선택은 이 기기에만 저장돼요."
+      "value": "이 탭이 열려 있을 때만 와요. 종류별로 끄는 선택은 이 기기에만 저장돼요."
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "창이 앞에 있고 그 대상이 화면에 보이면 알리지 않아요. 같은 종류가 연달아 오면 한 묶음으로 보내요. 나중에 알림은 기한이 되면 앱이 앞에 있어도 알려요. OS 알림을 종류별로 끄는 선택은 이 기기에만 저장돼요."
+      "value": "나중에 알림은 기한이 되면 앱이 앞에 있어도 알려요. 종류별로 끄는 선택은 이 기기에만 저장돼요."
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -6019,7 +6019,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.description": [
     {
       "type": 0,
-      "value": "초대 링크로 사람을 이 워크스페이스에 불러요. 코드는 만든 직후 한 번만 보여요."
+      "value": "코드는 만든 직후 한 번만 보여요."
     }
   ],
   "settings.invite.emptyDetail": [
@@ -6123,7 +6123,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.listDescription": [
     {
       "type": 0,
-      "value": "이 워크스페이스에 만든 링크예요. 코드는 앞부분만 보여요."
+      "value": "코드는 앞부분만 보여요."
     }
   ],
   "settings.invite.listTitle": [
@@ -7768,7 +7768,7 @@ export const catalog: MessageCatalog = {
   "settings.profile.description": [
     {
       "type": 0,
-      "value": "이 워크스페이스에서 다른 멤버에게 보이는 이름, 핸들, 프로필 사진이에요."
+      "value": "이 워크스페이스의 다른 멤버에게 보여요."
     }
   ],
   "settings.profile.displayNameLabel": [
@@ -7916,7 +7916,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "이 서버에 연결한 AI 구독의 남은 사용량을 비율로 보여 드려요. 아래에는 비용을 따로 표시해요."
+      "value": "이 서버에 연결한 AI 구독에서 남은 양이에요."
     }
   ],
   "settings.quota.emptyDetail": [
@@ -8670,13 +8670,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "메신저 안에서 쓰는 단축키와 데스크탑의 작업 공간 키예요. 바꾼 키는 이 기기에만 저장돼요. 터미널에 포커스가 있으면 터미널이 키를 먼저 가져요. 아래 키를 바꿔도 터미널로 넘어가는 키가 늘지 않아요."
+      "value": "터미널에 포커스가 있으면 터미널이 키를 먼저 가져요."
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "메신저 안에서 쓰는 단축키예요. 바꾼 키는 이 브라우저에만 저장돼요. 브라우저가 먼저 받는 키(새 탭, 새로고침 등)와 입력 칸의 서식 키(굵게, 기울임)는 지정할 수 없어요. 「데스크탑 전용」 표시가 있는 키는 데스크탑 앱에서만 동작해요."
+      "value": "브라우저가 먼저 받는 키(새 탭, 새로고침 등)와 입력 칸의 서식 키(굵게, 기울임)는 지정할 수 없어요."
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -9468,7 +9468,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "라이트와 다크를 모두 가진 테마만 보여요. 한쪽만 있는 테마는 라이트나 다크에서 골라요."
+      "value": "한쪽만 있는 테마는 라이트나 다크에서 골라요."
     }
   ],
   "settings.themeCard.modeDark": [
@@ -9534,7 +9534,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "앱 전체에 쓰는 색 조합이에요. 라이트와 다크를 모두 가진 테마는 색 모드에 맞춰 바뀌어요."
+      "value": "라이트와 다크를 모두 가진 테마는 색 모드에 맞춰 바뀌어요."
     }
   ],
   "settings.themeCard.styleLabel": [
@@ -11428,7 +11428,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.generalDescription": [
     {
       "type": 0,
-      "value": "지금 열려 있는 워크스페이스예요. 이름과 아바타는 소유자와 관리자가 바꿀 수 있어요."
+      "value": "이름과 아바타는 소유자와 관리자가 바꿀 수 있어요."
     }
   ],
   "settings.workspace.generalTitle": [
@@ -11512,7 +11512,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.unfurlDescription": [
     {
       "type": 0,
-      "value": "워크스페이스 전체에서 서버가 새 링크를 확인하고 미리보기를 만들지 정해요. 개인의 「링크 미리보기 접기」는 보이는 방식만 바꾸고 이 서버 설정과는 별개예요."
+      "value": "개인의 「링크 미리보기 접기」와는 별개예요."
     }
   ],
   "settings.workspace.unfurlHint": [

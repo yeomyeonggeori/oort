@@ -29,6 +29,7 @@
 //! | `group_dm_permissions_non_participant_admin_404_and_workspace_removal_excludes_everywhere` | D10 non-participant admin 404 (rename/leave/agent-remove), `terminate_workspace_membership_in_tx` exclusion from `dm_active_member_count` / push / inbox |
 //! | `group_dm_concurrent_last_two_humans_leave_archives_once_and_ends_agent_seat` | `channel_seq FOR UPDATE` serialization of last-human check in `leave_group_dm_in_tx` |
 //! | `group_dm_concurrent_send_and_leave_repeated_zero_deadlocks_and_lock_order_proof` | `channel_seq` locked BEFORE `membership` and `channel` in `leave_group_dm_in_tx` (deterministic `FOR UPDATE NOWAIT` barrier proof + repeated hosted-agent send/leave stress) |
+//! | `every_way_out_queues_the_release_of_the_open_subscriptions` | `emit_room_release_in_tx` in `leave_group_dm_in_tx` · `remove_seated_agent_under_room_lock_in_tx` · `leave_channel_in_tx` · `remove_channel_member_in_tx`, `emit_workspace_release_in_tx` in `terminate_workspace_membership_in_tx` (#5393; the relay half is `momo-relay/tests/release_conformance_pg.rs`) |
 //! | `group_dm_concurrent_leave_vs_last_consent_vote_never_returns_500` | `lock_pending_admission_cards_in_tx` before `channel_seq` in `leave_group_dm_in_tx` (deterministic `FOR UPDATE NOWAIT` barrier proof + repeated concurrent leave-vs-vote stress) |
 
 mod common;
@@ -2083,4 +2084,147 @@ async fn group_dm_concurrent_leave_vs_last_consent_vote_never_returns_500() {
             "round {round}: seat matches admission state"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// 9. 서버-4 (#5393) — the leave queues the release of the open subscriptions
+// ---------------------------------------------------------------------------
+
+/// The release rows of one room, oldest first: (member, ends the connections, frames that go first).
+async fn releases(w: &World, ws: Uuid, ch: Uuid) -> Vec<(Uuid, bool, usize)> {
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 AND partition_key = $2 \
+            AND kind = 'broadcast' AND method = 'unsubscribe' AND status = 'pending' \
+          ORDER BY id",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_all(&w.su)
+    .await
+    .expect("release rows");
+    rows.iter()
+        .map(|payload| {
+            (
+                Uuid::parse_str(payload["member_id"].as_str().expect("member")).expect("uuid"),
+                payload["disconnect"].as_bool().expect("disconnect"),
+                payload["before"].as_array().expect("before").len(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0221 D9 서버-4)"]
+async fn every_way_out_queues_the_release_of_the_open_subscriptions() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace("release").await;
+    let owner = w.human(ws, "owner", "오너").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let (bot, _) = w.seed_managed_agent(ws, owner.id, "팀봇").await;
+
+    // A refused leave queues nothing.
+    let (st, dm) = w
+        .req(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/dms"),
+            &owner.token,
+            Some(json!({ "memberId": bob.id.to_string() })),
+        )
+        .await;
+    assert!(st == 200 || st == 201, "open 1:1: {dm}");
+    let one_to_one = Uuid::parse_str(dm["channel"]["id"].as_str().expect("id")).unwrap();
+    assert_eq!(w.leave_channel(ws, one_to_one, &bob).await.0, 403);
+    assert_eq!(releases(&w, ws, one_to_one).await, []);
+
+    // Group DM: the leaver, then the last human with the agent seated beside them.
+    let (st, group) = w
+        .create_group_dm(ws, &owner, &[bob.id, carol.id], None, "release-1")
+        .await;
+    assert!(st == 200 || st == 201, "create group: {group}");
+    let group = Uuid::parse_str(group["channel"]["id"].as_str().expect("id")).unwrap();
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(ws)
+        .bind(group)
+        .bind(bot)
+        .execute(&w.su)
+        .await
+        .expect("seat the agent");
+    // The two frames the relay has not taken yet: the `group_created` line and this message.
+    w.send_text(ws, group, &owner, "나가기 전").await;
+    assert_eq!(w.leave_channel(ws, group, &carol).await.0, 200);
+    assert_eq!(releases(&w, ws, group).await, [(carol.id, false, 2)]);
+    w.send_text(ws, group, &owner, "나간 뒤").await;
+    assert_eq!(
+        releases(&w, ws, group).await,
+        [(carol.id, false, 2)],
+        "a later message is not on the list"
+    );
+    assert_eq!(w.leave_channel(ws, group, &bob).await.0, 200);
+    assert_eq!(w.leave_channel(ws, group, &owner).await.0, 200);
+    let who: Vec<(Uuid, bool)> = releases(&w, ws, group)
+        .await
+        .into_iter()
+        .map(|(member, disconnect, _)| (member, disconnect))
+        .collect();
+    assert_eq!(
+        who,
+        [
+            (carol.id, false),
+            (bob.id, false),
+            (owner.id, false),
+            (bot, false)
+        ],
+        "the archived room releases its agent too"
+    );
+
+    // A private channel: one leaves, one is removed; then one is removed from the workspace.
+    let (st, room) = w
+        .req(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/channels"),
+            &owner.token,
+            Some(json!({ "name": "release", "kind": "private" })),
+        )
+        .await;
+    assert!(st == 200 || st == 201, "create channel: {room}");
+    let room = Uuid::parse_str(room["channel"]["id"].as_str().expect("id")).unwrap();
+    for member in [bob.id, carol.id, bot] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(ws)
+        .bind(room)
+        .bind(member)
+        .execute(&w.su)
+        .await
+        .expect("seat");
+    }
+    assert_eq!(w.leave_channel(ws, room, &bob).await.0, 200);
+    let (st, body) = w
+        .req(
+            Method::DELETE,
+            &format!("/v1/workspaces/{ws}/channels/{room}/members/{bot}"),
+            &owner.token,
+            None,
+        )
+        .await;
+    assert_eq!(st, 200, "remove from the channel: {body}");
+    let (st, body) = w
+        .req(
+            Method::DELETE,
+            &format!("/v1/workspaces/{ws}/members/{}", carol.id),
+            &owner.token,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(st, 200, "remove from the workspace: {body}");
+    let who: Vec<(Uuid, bool)> = releases(&w, ws, room)
+        .await
+        .into_iter()
+        .map(|(member, disconnect, _)| (member, disconnect))
+        .collect();
+    assert_eq!(who, [(bob.id, false), (bot, false), (carol.id, true)]);
 }

@@ -2702,7 +2702,7 @@ export const catalog: MessageCatalog = {
   "expressions.suggest.settingHint": [
     {
       "type": 0,
-      "value": "Shows matching emoticons above the message box when you pause while typing."
+      "value": "Shows matching emoticons above the message box while you type."
     }
   ],
   "expressions.suggest.settingLabel": [

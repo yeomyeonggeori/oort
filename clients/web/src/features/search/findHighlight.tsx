@@ -30,7 +30,8 @@ export function HighlightedText({ text }: { text: string }) {
             className={
               leaf.active
                 ? "rounded-sm bg-signal text-on-signal"
-                : "rounded-sm bg-signal-soft text-ink"
+                : // 옅은 주황만으로는 받은 말풍선에 묻힌다(#8219). 내 말풍선처럼 테두리로 짚는다.
+                  "rounded-sm bg-signal-soft text-ink ring-1 ring-inset ring-signal-text"
             }
             data-testid="find-match"
           >

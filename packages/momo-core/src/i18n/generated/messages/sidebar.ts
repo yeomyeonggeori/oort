@@ -66,6 +66,7 @@ export const messageKeys = [
   "sidebar.dms.newAction",
   "sidebar.dms.newShortcut",
   "sidebar.dms.open",
+  "sidebar.dms.openFailed",
   "sidebar.dms.reasonClosed",
   "sidebar.dms.reasonGone",
   "sidebar.dms.reopen",
@@ -286,6 +287,7 @@ export const argumentSpecs = {
   "sidebar.dms.newAction": {},
   "sidebar.dms.newShortcut": {},
   "sidebar.dms.open": {},
+  "sidebar.dms.openFailed": {},
   "sidebar.dms.reasonClosed": {},
   "sidebar.dms.reasonGone": {},
   "sidebar.dms.reopen": {},
@@ -585,6 +587,7 @@ export interface MessageArgs {
   "sidebar.dms.newAction": Record<string, never>;
   "sidebar.dms.newShortcut": Record<string, never>;
   "sidebar.dms.open": Record<string, never>;
+  "sidebar.dms.openFailed": Record<string, never>;
   "sidebar.dms.reasonClosed": Record<string, never>;
   "sidebar.dms.reasonGone": Record<string, never>;
   "sidebar.dms.reopen": Record<string, never>;

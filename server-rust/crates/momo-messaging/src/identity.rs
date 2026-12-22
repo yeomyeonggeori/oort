@@ -738,8 +738,9 @@ pub async fn members_visible_to_viewer_in_tx(
 /// is not a thing a human can be.
 ///
 /// Active members only. Every reader but the owner/admin view of the HTTP roster
-/// calls this — the team AI's member list, the usage page's guest narrowing —
-/// so none of them can start listing a suspended person (#5814).
+/// calls this — the usage page's guest narrowing — so none of them can start
+/// listing a suspended person (#5814). The team AI's member list reads names only
+/// (`team_ai_tools::list_members`, #8022) and a test holds it to this list.
 pub async fn list_workspace_roster(
     conn: &mut PgConnection,
     workspace_id: Uuid,
