@@ -47,5 +47,7 @@
   "expressions.remake.photo": "請求已放入輸入框。請附上照片後傳送。",
   "expressions.card.more": "詳細資訊",
   "expressions.card.lapsed": "已過期限",
-  "expressions.ask.dismiss": "關閉"
+  "expressions.ask.dismiss": "關閉",
+  "expressions.suggest.settingLabel": "表情貼圖推薦",
+  "expressions.suggest.settingHint": "輸入時在訊息框上方顯示合適的表情貼圖。"
 }

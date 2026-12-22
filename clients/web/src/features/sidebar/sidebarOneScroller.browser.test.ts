@@ -65,9 +65,14 @@ afterAll(async () => {
 const json = (route: Route, body: unknown) =>
   route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
-async function openApp(browser: Browser): Promise<Page> {
+const SELF = { id: ME, workspaceId: WORKSPACE, kind: "human", displayName: "지후", handle: "jihu", status: "active", role: "owner", channelCount: 1, channelIds: [CHANNELS[0]!.id], capabilities: [], createdAtMs: 0, updatedAtMs: 0 };
+
+async function openApp(
+  browser: Browser,
+  { channels = CHANNELS, members = [SELF], viewport = { width: 1100, height: 900 } }: { channels?: { id: string }[]; members?: object[]; viewport?: { width: number; height: number } } = {}
+): Promise<Page> {
   const context = await browser.newContext({
-    viewport: { width: 1100, height: 900 },
+    viewport,
     locale: "ko-KR",
     serviceWorkers: "block",
   });
@@ -81,9 +86,10 @@ async function openApp(browser: Browser): Promise<Page> {
     if (path === base) {
       return json(route, { workspace: { id: WORKSPACE, slug: "dawn", name: "새벽팀", updatedAtMs: 1, roleLabels: {}, welcomeAgentMemberId: null, welcomePrompt: "", subscriptionAgentsEnabled: false } });
     }
-    if (path === `${base}/channels`) return json(route, { channels: CHANNELS });
-    if (path === `${base}/roster`) {
-      return json(route, { members: [{ id: ME, workspaceId: WORKSPACE, kind: "human", displayName: "지후", handle: "jihu", status: "active", role: "owner", channelCount: 1, channelIds: [CHANNELS[0]!.id], capabilities: [], createdAtMs: 0, updatedAtMs: 0 }] });
+    if (path === `${base}/channels`) return json(route, { channels });
+    if (path === `${base}/roster`) return json(route, { members });
+    if (path === `${base}/dms` && route.request().method() === "POST") {
+      return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal", message: "fixture" } }) });
     }
     if (path.endsWith("/messages")) return json(route, { messages: [], hasMore: false });
     if (path.endsWith("/pins")) return json(route, { pins: [] });
@@ -111,7 +117,7 @@ async function openApp(browser: Browser): Promise<Page> {
     { server: origin, workspaceId: WORKSPACE, memberId: ME }
   );
   await page.goto(origin, { waitUntil: "domcontentloaded" });
-  await page.locator('[data-testid="channel-list"] a').nth(CHANNELS.length - 1).waitFor({ state: "attached", timeout: 120_000 });
+  await page.locator('[data-testid="channel-list"] a').nth(channels.length - 1).waitFor({ state: "attached", timeout: 120_000 });
   return page;
 }
 
@@ -134,6 +140,74 @@ const lastIsReachable = (page: Page, selector: string) =>
     // 높은 창에서는 끝 줄이 상자 바닥에 딱 붙는다. 소수점 자리의 차이만 봐준다.
     return last.top >= box.top - 1 && last.bottom <= box.bottom + 1;
   }, selector);
+
+describe("개인 에이전트와의 대화를 못 열었을 때 (#8219)", () => {
+  it("채널 11 · 대화 10이 1280×800을 채워도 까닭과 「다시 시도」가 누른 줄과 함께 보인다", async () => {
+    const people = Array.from({ length: 10 }, (_, i) => ({
+      ...SELF, id: `00000000-0000-7000-8000-0000000003${String(i).padStart(2, "0")}`, displayName: `동료 ${i + 1}`, handle: `mate-${i + 1}`, role: "member",
+    }));
+    const agent = {
+      ...SELF, id: "00000000-0000-7000-8000-000000000400", kind: "agent", displayName: "지후의 개인 에이전트", handle: "jihu-claude", role: undefined,
+      personalAgent: { label: "지후의 개인 에이전트", ownerId: ME, ownerDisplayName: "지후", harness: "claude_code", enabled: true, mentionable: true },
+    };
+    const channels = [
+      ...CHANNELS.slice(0, 11),
+      ...people.map((peer, i) => ({ id: `00000000-0000-7000-8000-0000000005${String(i).padStart(2, "0")}`, workspaceId: WORKSPACE, kind: "dm", muted: false, memberIds: [ME, peer.id] })),
+    ];
+    for (const { engine, browser } of rigs) {
+      const page = await openApp(browser, { channels, members: [SELF, ...people, agent], viewport: { width: 1280, height: 800 } });
+      try {
+        const list = page.getByTestId("channel-list");
+        const top = () => list.evaluate((el) => el.scrollTop);
+        // 칠해지는 모든 프레임을 2초 동안 센다. 새 ResizeObserver의 첫 알림은 그 프레임의 배치가 끝나고 칠하기 직전에 온다.
+        await page.evaluate(() => {
+          const seen: string[] = [];
+          Object.assign(window, { seen });
+          let since = 0;
+          const frame = () => {
+            const error = document.querySelector('[data-testid="agent-dm-error"]');
+            if (error === null) return void requestAnimationFrame(frame);
+            since ||= performance.now();
+            const paint = new ResizeObserver(() => {
+              paint.disconnect();
+              const view = document.querySelector('[data-testid="channel-list"]')!.getBoundingClientRect();
+              const row = document.querySelector('[data-testid="agent-dm-row"]')!.getBoundingClientRect();
+              const box = error.getBoundingClientRect();
+              seen.push(row.top >= view.top - 1 && box.bottom <= view.bottom + 1 ? "보임" : `숨음 ${Math.round(performance.now() - since)}ms`);
+              if (performance.now() - since < 2_000) requestAnimationFrame(frame);
+              else seen.push("끝");
+            });
+            paint.observe(error);
+          };
+          requestAnimationFrame(frame);
+        });
+        await page.getByTestId("agent-dm-row").click();
+        await page.getByTestId("agent-dm-error").waitFor();
+        // 끊긴 소켓의 연결 카드가 바닥에 서며 목록이 낮아진다(#8225). 카드가 먼저 서 있던 느린 실행도 재도록 창도 조금 낮춘다.
+        await page.getByTestId("connection-card").waitFor();
+        await page.waitForTimeout(500);
+        await page.setViewportSize({ width: 1280, height: 785 });
+        await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.at(-1) === "끝");
+        const frames = (await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).slice(0, -1);
+        expect(frames.length, engine).toBeGreaterThan(10);
+        expect(frames.filter((frame) => frame !== "보임"), `${engine}: ${frames.length}프레임`).toEqual([]);
+        const shots = process.env.SIDEBAR_SHOTS_DIR;
+        if (shots) await page.screenshot({ path: join(shots, `agent-dm-failed-${engine}.png`) });
+        // 사람이 스스로 민 자리는 그 뒤에 목록이 낮아져도 빼앗지 않는다.
+        await list.hover();
+        await page.mouse.wheel(0, -200);
+        await expect.poll(top).toBeLessThan((await list.evaluate((el) => el.scrollHeight - el.clientHeight)) - 100);
+        await page.waitForTimeout(200);
+        const left = await top();
+        await page.setViewportSize({ width: 1280, height: 782 });
+        await page.waitForTimeout(200);
+        expect(await top(), engine).toBe(left);
+      } finally {
+        await page.context().close();
+      }
+    }
+  }, 240_000);
+});
 
 describe("사이드바에서 미는 면은 하나다 (#8119)", () => {
   it("창 높이 420~900에서 채널 목록이 넘쳐도 밀리는 상자는 하나이고 끝 줄까지 닿는다", async () => {

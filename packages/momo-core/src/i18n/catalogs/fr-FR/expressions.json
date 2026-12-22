@@ -47,5 +47,7 @@
   "expressions.remake.photo": "Votre demande est dans la zone de message. Joignez la photo et envoyez-la.",
   "expressions.card.more": "Détails",
   "expressions.card.lapsed": "Le délai est dépassé",
-  "expressions.ask.dismiss": "Fermer"
+  "expressions.ask.dismiss": "Fermer",
+  "expressions.suggest.settingLabel": "Suggestions d’émoticônes",
+  "expressions.suggest.settingHint": "Affiche les émoticônes correspondantes au-dessus du champ de message pendant la saisie."
 }

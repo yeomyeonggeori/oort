@@ -7,7 +7,7 @@
 //! | `search_messages` | `momo_messaging::search_messages` (the `GET …/search/messages` function: membership JOIN) |
 //! | `read_channel` | `momo_messaging::list_channel_page` (the `GET …/channels/{ch}/messages` page) |
 //! | `read_thread` | `validate_replies_root_in_tx` + `list_thread_replies` (`…/replies`) |
-//! | `list_members` | `list_workspace_roster` (guest narrowing included) or the channel's members |
+//! | `list_members` | the workspace's (or the channel's) member names, through the shared reader verdict `members_visible_to_viewer_in_tx` |
 //! | `list_agent_runs` | `list_agent_run_summaries_in_tx` (viewer-joined) or the channel's runs |
 //! | `get_agent_run` | `load_agent_run_with_visibility_in_tx` + `list_run_ledger_in_tx` (stage names only) |
 //! | `list_plugins` | the official plugin rows + this workspace's install state |
@@ -46,10 +46,11 @@ use momo_agent::tools::ToolDefinition;
 use momo_agent::{inert_display_name, RunEventInclude, RunStatus};
 use momo_db::{DbError, PgConnection};
 use momo_messaging::{
-    fold_channel_name, is_channel_member, list_channel_page, list_thread_replies,
-    list_workspace_roster, normalize_query, search_messages, validate_replies_root_in_tx,
-    HistoryCursor, MemberKind, SearchScope, CHANNEL_NAME_MAX_CHARS, SEARCH_LIMIT_MAX,
+    fold_channel_name, is_channel_member, list_channel_page, list_thread_replies, normalize_query,
+    search_messages, validate_replies_root_in_tx, HistoryCursor, SearchScope,
+    CHANNEL_NAME_MAX_CHARS, SEARCH_LIMIT_MAX,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::Row;
 use uuid::Uuid;
@@ -267,6 +268,18 @@ impl Audience {
 /// Most channel ids one `team_ai.turn` audit row names (#5873). Past it `truncated` is set.
 pub const AUDIT_READ_CHANNELS_MAX: usize = 32;
 
+/// Who could hear the workspace's member names when `list_members` read them (#8022). The names are
+/// of no one channel, so the read channels say nothing about them: this mark is what
+/// [`verify_roster_read_still_allowed_in_tx`] judges again right before anything is published.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RosterRead {
+    /// The helper's 1:1 DM with the requester.
+    Dm,
+    /// A room without a guest in it.
+    Room,
+}
+
 /// What a turn's reads did, for the audit row: the channels whose content was read (ids only) and,
 /// for the refused reads, **how many of each kind and nothing else** — a channel the requester may
 /// not see must never leave its id in the row. No text, no query, no argument, no channel name.
@@ -281,9 +294,20 @@ pub struct ReadAudit {
     truncated: bool,
     not_found: u32,
     not_visible_here: u32,
+    /// The workspace's member names were read, by this turn or by an earlier step of its task.
+    roster: Option<RosterRead>,
 }
 
 impl ReadAudit {
+    /// The first mark stays: a room that changed between two reads is judged by the earlier one.
+    pub fn record_roster(&mut self, read: Option<RosterRead>) {
+        self.roster = self.roster.or(read);
+    }
+
+    pub fn roster(&self) -> Option<RosterRead> {
+        self.roster
+    }
+
     /// One finished call of a tool: `channels` is what [`execute_read_tool_traced_in_tx`] returned
     /// (empty for a tool that read no channel).
     pub fn record(&mut self, outcome: &ToolOutcome, channels: &[Uuid]) {
@@ -317,14 +341,18 @@ impl ReadAudit {
 
     /// The audit row's `reads` value.
     pub fn to_json(&self) -> Value {
-        serde_json::json!({
+        let mut reads = serde_json::json!({
             "channels": self.channels,
             "truncated": self.truncated,
             "denied": {
                 "not_found": self.not_found,
                 "not_visible_here": self.not_visible_here,
             },
-        })
+        });
+        if let Some(read) = self.roster {
+            reads["workspace_roster"] = json!(read);
+        }
+        reads
     }
 }
 
@@ -508,6 +536,43 @@ pub async fn room_has_guest_in_tx(
     .bind(channel)
     .fetch_one(&mut *conn)
     .await?)
+}
+
+/// Pre-publish recheck of a read of the workspace's member names (#8022): the requester is still in
+/// the workspace and in a live reply channel, and the reply channel is still what it was — the
+/// helper's 1:1 DM, or a room without a guest in it.
+pub async fn verify_roster_read_still_allowed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    helper_member_id: Uuid,
+    requester: Uuid,
+    reply_channel: Uuid,
+    read: RosterRead,
+) -> Result<bool, DbError> {
+    if momo_messaging::channel_archived_in_tx(conn, reply_channel).await?
+        || !is_channel_member(conn, reply_channel, requester).await?
+        || momo_auth::active_workspace_role(conn, workspace_id, requester)
+            .await
+            .map_err(DbError::from)?
+            .is_none()
+    {
+        return Ok(false);
+    }
+    let scope = load_scope_in_tx(
+        conn,
+        workspace_id,
+        helper_member_id,
+        requester,
+        reply_channel,
+    )
+    .await?;
+    Ok(match (read, &scope.audience) {
+        (RosterRead::Dm, Audience::RequesterView) => true,
+        (RosterRead::Room, Audience::Channels(allowed)) => {
+            !allowed.is_empty() && !room_has_guest_in_tx(conn, workspace_id, reply_channel).await?
+        }
+        _ => false,
+    })
 }
 
 /// What a read produced. [`ToolOutcome::Data`] and [`ToolOutcome::Document`] carry workspace
@@ -814,19 +879,23 @@ pub async fn execute_read_tool_in_tx(
 
 /// [`execute_read_tool_in_tx`] plus the channels whose content this read actually returned
 /// (ADR-0201 증보 2026-11-14, #5873): ids only, in the order they were read, possibly with repeats;
-/// empty for every refusal. A search names only the channels of the hits it kept.
+/// empty for every refusal. A search names only the channels of the hits it kept. The last value says
+/// the workspace's member names were returned, which belong to no channel ([`RosterRead`]).
 pub async fn execute_read_tool_traced_in_tx(
     conn: &mut PgConnection,
     scope: &ReadScope,
     tool: &str,
     raw_args: &Value,
-) -> Result<(ToolOutcome, Vec<Uuid>), DbError> {
+) -> Result<(ToolOutcome, Vec<Uuid>, Option<RosterRead>), DbError> {
     let mut seen: Vec<Uuid> = Vec::new();
-    let outcome = execute_read_tool_inner(conn, scope, tool, raw_args, &mut seen).await?;
+    let mut roster = None;
+    let outcome =
+        execute_read_tool_inner(conn, scope, tool, raw_args, &mut seen, &mut roster).await?;
     if !matches!(outcome, ToolOutcome::Data(_) | ToolOutcome::Document { .. }) {
         seen.clear();
+        roster = None;
     }
-    Ok((outcome, seen))
+    Ok((outcome, seen, roster))
 }
 
 async fn execute_read_tool_inner(
@@ -835,6 +904,7 @@ async fn execute_read_tool_inner(
     tool: &str,
     raw_args: &Value,
     seen: &mut Vec<Uuid>,
+    roster: &mut Option<RosterRead>,
 ) -> Result<ToolOutcome, DbError> {
     let name = momo_agent::tools::normalize(tool);
     let outcome = if name == TOOL_SEARCH_MESSAGES {
@@ -844,7 +914,7 @@ async fn execute_read_tool_inner(
     } else if name == TOOL_READ_THREAD {
         read_thread(conn, scope, raw_args, seen).await?
     } else if name == TOOL_LIST_MEMBERS {
-        list_members(conn, scope, raw_args, seen).await?
+        list_members(conn, scope, raw_args, seen, roster).await?
     } else if name == TOOL_LIST_AGENT_RUNS {
         list_agent_runs(conn, scope, raw_args, seen).await?
     } else if name == TOOL_GET_AGENT_RUN {
@@ -1101,8 +1171,14 @@ async fn list_members(
     scope: &ReadScope,
     raw: &Value,
     seen: &mut Vec<Uuid>,
+    roster: &mut Option<RosterRead>,
 ) -> Result<ToolOutcome, DbError> {
     let args = try_outcome!(args_object(raw, &["channel"]));
+    // An empty audience (an agent that is not the team AI, or one with an outside connection,
+    // [`load_scope_in_tx`]) hears no names at all (#8022).
+    if matches!(&scope.audience, Audience::Channels(allowed) if allowed.is_empty()) {
+        return Ok(ToolOutcome::NotVisibleHere);
+    }
     let channel = match try_outcome!(opt_str(args, "channel")) {
         Some(channel) => Some(try_outcome!(resolve_channel(conn, scope, channel).await?)),
         // A room with a guest hears about its own members only.
@@ -1111,9 +1187,9 @@ async fn list_members(
         }
         None => None,
     };
-    let members: Vec<(String, String, bool)> = match channel {
+    let rows = match channel {
         Some(channel_id) => {
-            let candidates: Vec<(Uuid, String, String, bool)> = sqlx::query(
+            sqlx::query(
                 "SELECT m.id, m.handle, m.display_name, (m.kind = 'agent') AS is_agent \
                    FROM membership ms \
                    JOIN member m ON m.id = ms.member_id AND m.workspace_id = ms.workspace_id \
@@ -1125,60 +1201,69 @@ async fn list_members(
             .bind(channel_id)
             .fetch_all(&mut *conn)
             .await?
-            .iter()
-            .filter_map(|row| {
-                Some((
-                    row.try_get::<Uuid, _>("id").ok()?,
-                    row.try_get::<String, _>("handle").ok()?,
-                    row.try_get::<String, _>("display_name").ok()?,
-                    row.try_get::<bool, _>("is_agent").ok()?,
-                ))
-            })
-            .collect();
-            // ADR-0229 D1-6 · R12 (#7424): apply the shared reader verdict BEFORE truncating.
-            let ids: Vec<Uuid> = candidates.iter().map(|(id, _, _, _)| *id).collect();
-            let visible = momo_messaging::members_visible_to_viewer_in_tx(
-                conn,
-                scope.workspace_id,
-                scope.requester,
-                &ids,
-            )
-            .await?;
-            candidates
-                .into_iter()
-                .filter(|(id, _, _, _)| visible.contains(id))
-                .take(MEMBERS_MAX as usize)
-                .map(|(_, handle, display, is_agent)| (handle, display, is_agent))
-                .collect()
         }
         None => {
-            let role = momo_auth::active_workspace_role(conn, scope.workspace_id, scope.requester)
+            if momo_auth::active_workspace_role(conn, scope.workspace_id, scope.requester)
                 .await
-                .map_err(DbError::from)?;
-            let Some(role) = role else {
+                .map_err(DbError::from)?
+                .is_none()
+            {
                 return Ok(ToolOutcome::NotFound);
-            };
-            list_workspace_roster(
-                conn,
-                scope.workspace_id,
-                scope.requester,
-                role == momo_auth::WorkspaceRole::Guest,
-                None,
-                MEMBERS_MAX,
+            }
+            // Names only (#8022). The roster query (`list_workspace_roster`) also reads `human`
+            // (e-mail), which [`HELPER_READ_ROLE`] must never hold: calling it here failed the
+            // whole run with 42501. Same people, same order.
+            sqlx::query(
+                "SELECT m.id, m.handle, m.display_name, (m.kind = 'agent') AS is_agent \
+                   FROM member m \
+                   JOIN workspace_membership wm \
+                     ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+                  WHERE m.workspace_id = $1 AND m.status = 'active' AND m.deleted_at IS NULL \
+                    AND (m.kind <> 'agent' OR NOT EXISTS ( \
+                      SELECT 1 FROM team_agent_lifecycle tal \
+                       WHERE tal.workspace_id = m.workspace_id \
+                         AND tal.agent_member_id = m.id \
+                         AND tal.archived_at IS NOT NULL)) \
+                  ORDER BY m.kind::text, m.handle, m.id",
             )
+            .bind(scope.workspace_id)
+            .fetch_all(&mut *conn)
             .await?
-            .into_iter()
-            .map(|member| {
-                (
-                    member.handle,
-                    member.display_name,
-                    member.kind == MemberKind::Agent,
-                )
-            })
-            .collect()
         }
     };
+    let candidates: Vec<(Uuid, String, String, bool)> = rows
+        .iter()
+        .filter_map(|row| {
+            Some((
+                row.try_get::<Uuid, _>("id").ok()?,
+                row.try_get::<String, _>("handle").ok()?,
+                row.try_get::<String, _>("display_name").ok()?,
+                row.try_get::<bool, _>("is_agent").ok()?,
+            ))
+        })
+        .collect();
+    // ADR-0229 D1-6 · R12 (#7424): apply the shared reader verdict BEFORE truncating.
+    let ids: Vec<Uuid> = candidates.iter().map(|(id, _, _, _)| *id).collect();
+    let visible = momo_messaging::members_visible_to_viewer_in_tx(
+        conn,
+        scope.workspace_id,
+        scope.requester,
+        &ids,
+    )
+    .await?;
+    let members: Vec<(String, String, bool)> = candidates
+        .into_iter()
+        .filter(|(id, _, _, _)| visible.contains(id))
+        .take(MEMBERS_MAX as usize)
+        .map(|(_, handle, display, is_agent)| (handle, display, is_agent))
+        .collect();
     seen.extend(channel);
+    if channel.is_none() {
+        *roster = Some(match scope.audience {
+            Audience::RequesterView => RosterRead::Dm,
+            Audience::Channels(_) => RosterRead::Room,
+        });
+    }
     if members.is_empty() {
         return Ok(ToolOutcome::Data("멤버 없음".into()));
     }
@@ -1785,7 +1870,9 @@ mod read_audit_tests {
             .collect();
         audit.record(&data(), &many);
         audit.record(&ToolOutcome::NotFound, &[]);
+        audit.record_roster(Some(RosterRead::Room));
         let json = audit.to_json();
+        assert_eq!(json["workspace_roster"], "room");
         assert_eq!(
             json["channels"].as_array().unwrap().len(),
             AUDIT_READ_CHANNELS_MAX

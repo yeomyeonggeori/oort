@@ -47,5 +47,7 @@
   "expressions.remake.photo": "Tu pedido está en el cuadro de mensaje. Adjunta la foto y envíalo.",
   "expressions.card.more": "Detalles",
   "expressions.card.lapsed": "Se pasó el plazo",
-  "expressions.ask.dismiss": "Cerrar"
+  "expressions.ask.dismiss": "Cerrar",
+  "expressions.suggest.settingLabel": "Sugerencias de emoticonos",
+  "expressions.suggest.settingHint": "Muestra emoticonos que coinciden sobre el cuadro de mensaje mientras escribes."
 }

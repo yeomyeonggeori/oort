@@ -566,21 +566,22 @@ title and the action row stay put, and the document still does not scroll
 
 `progress-bar` styles a native `<progress>` (CSP `style-src 'self'` rules out a
 div with a computed width, so the length has to come from `value`/`max`). Its
-fill defaults to `--accent`, and `data-tone` on the element selects a different
+fill defaults to `--ink` (#8126: amber means "someone is waiting on you", #8107,
+and a bar never says that), and `data-tone` on the element selects a different
 one, because a bar carries two unrelated meanings in this client:
 
 | `data-tone` | fill | used for |
 |---|---|---|
-| (absent) | `--accent` | determinate progress (설정 > 업데이트) |
-| `accent` | `--accent` | 구독 잔여량 게이지, 평시 (사용량 > 구독 잔여량) |
+| (absent) | `--ink` | determinate progress (설정 > 업데이트, uploads and downloads via `data-upload-progress`) |
+| `ink` | `--ink` | 구독 잔여량 게이지, 평시 (사용량 > 구독 잔여량) |
 | `neutral` | `--line-strong` | a share of the largest row (사용량 > 모델별/에이전트별), and a 잔여량 게이지 too old to be a live measure |
 | `ok` | `--ok` | 예산 한도 안 |
 | `warn` | `--warn` | 예산 소프트 한도, 잔여량 주의 |
 | `danger` | `--danger` | 예산 하드 한도, 잔여량 임박 |
 
 A state bar takes the same token as the status chip next to it, **in every
-state**. A full bar in the accent colour beside a red "한도 도달" chip reads as
-a finished download, which is the opposite of what it means; an amber bar beside
+state**. A full bar in the default ink beside a red "한도 도달" chip reads as
+a finished download, which is the opposite of what it means; an ink bar beside
 a green "한도 안" chip is the same mistake in the state that is on screen most
 of the time, so `ok` is a listed tone rather than a fall-through to the default.
 
@@ -588,13 +589,13 @@ of the time, so `ok` is a listed tone rather than a fall-through to the default.
 (사용량 > 구독 잔여량, MOMO-628). The rule above was written for 예산, which is
 one bar; this block draws up to two per provider, and a column of 여유 chips over
 green bars is a status board reporting that nothing is happening. So the calm
-gauge gets no chip, and its bar takes `accent` rather than a status colour. The
+gauge gets no chip, and its bar takes `ink` rather than a status colour. The
 invariant §5a protects is intact, because the chip and the bar are still driven
 by one value and status colour still only ever means "look at this one".
 
-`accent` is written down rather than left to fall through, for the reason the
+`ink` is written down rather than left to fall through, for the reason the
 `ok` row exists: the fall-through is invisible until it is wrong. It also has to
-be `accent` and not `neutral`. `neutral` is what the share bars in the same panel
+be `ink` and not `neutral`. `neutral` is what the share bars in the same panel
 draw, and the two fill in **opposite directions**: a full share bar is the
 largest spender, a full remaining bar is a subscription barely touched. Two bars
 that mean opposite things must not be the same pixels (MOMO-628 R1 M10). What

@@ -2090,6 +2090,234 @@ export const catalog: MessageCatalog = {
       "value": "웹이나 데스크탑 왼쪽의 +에서 「이미 계정이 있어요」로 다른 워크스페이스에 로그인해 보세요."
     }
   ],
+  "releaseNotes.v0149.agentDmChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 내 개인 에이전트가 사람들과 함께 「다이렉트 메시지」에 보이고, 누르면 1:1 대화가 열려요. 따로 있던 「에이전트」 묶음은 없어졌어요."
+    }
+  ],
+  "releaseNotes.v0149.agentDmTitle": [
+    {
+      "type": 0,
+      "value": "내 에이전트와 바로 이야기해요"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTryIt": [
+    {
+      "type": 0,
+      "value": "「다이렉트 메시지」에서 내 에이전트를 눌러 말을 걸어 보세요. 아직 없으면 멤버 화면의 「멤버 추가」에서 연결할 수 있어요."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Claude Code로 도는 개인 에이전트와 같은 서버의 Hermes에 공식 표시가 붙어요. 올린 사진이 있으면 사진이 보여요."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 AI 「개요」에서 활동 중인 에이전트의 이름을 누르면 어떤 AI를 쓰는지 볼 수 있어요."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 부른 글이 화면 밖에 있으면, 에이전트가 묻는 것이 입력창 바로 위 한 줄에 보여요."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 내 말풍선 아래의 답글 수가 잘려 보이던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "폰에서 이모지 반응을 달거나 뺄 때 반응이 움직이며 나타나고 사라져요."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowChanged": [
+    {
+      "type": 0,
+      "value": "빨리 쳐도 이모티콘 줄이 제때 뜨고, 말끝이 달라도 뜻이 맞는 그림을 찾아요. 웹과 데스크탑은 그림에 마우스를 올리면, 폰은 꾹 누르면 크게 보여요."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTitle": [
+    {
+      "type": 0,
+      "value": "치는 동안 어울리는 이모티콘이 떠요"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTryIt": [
+    {
+      "type": 0,
+      "value": "입력창에 「아 진짜 웃겨」라고 쳐 보세요. 웹과 데스크탑에서는 ↑를 눌러 키보드로도 골라요."
+    }
+  ],
+  "releaseNotes.v0149.findInChatChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 ⌘F(윈도우는 Ctrl+F)로 지금 보는 대화에서 글을 찾고 결과 사이를 옮겨 가요. ⌘K에서도 이름 아래에 메시지 결과가 함께 나와요."
+    }
+  ],
+  "releaseNotes.v0149.findInChatTitle": [
+    {
+      "type": 0,
+      "value": "대화 안에서 바로 찾아요"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTryIt": [
+    {
+      "type": 0,
+      "value": "대화를 열고 위쪽의 돋보기를 누른 뒤 두 글자 이상 쳐 보세요."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 첫 화면에서 코메토가 큰 oort 글자에 걸터앉아 맞이해요. 팀 주소나 초대 링크를 넣는 칸 하나로 시작하고, 로그인과 비밀번호 찾기도 같은 장면에서 이어져요."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTitle": [
+    {
+      "type": 0,
+      "value": "첫 화면이 새로워졌어요"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTryIt": [
+    {
+      "type": 0,
+      "value": "다음에 로그인할 때 「팀 주소나 초대 링크」 칸에 받은 링크를 붙여 넣어 보세요."
+    }
+  ],
+  "releaseNotes.v0149.lookLine1": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 받은 말풍선은 더 옅어지고, 사진이 없는 에이전트의 얼굴은 일곱 가지 색으로 나뉘어요."
+    }
+  ],
+  "releaseNotes.v0149.lookLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 창이 작을 때 굵은 스크롤바가 두 줄로 보이던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0149.lookLine3": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑 설정의 상태 표시를 한 모양으로 맞추고, 사용량과 업데이트 막대의 주황색을 뺐어요."
+    }
+  ],
+  "releaseNotes.v0149.lookTopic": [
+    {
+      "type": 0,
+      "value": "화면 모양"
+    }
+  ],
+  "releaseNotes.v0149.newComettoChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 코메토가 새 그림으로 바뀌었어요. 안내 화면의 큰 코메토는 눈을 깜박이고, 목록과 대화의 얼굴은 가만히 있어요."
+    }
+  ],
+  "releaseNotes.v0149.newComettoTitle": [
+    {
+      "type": 0,
+      "value": "코메토가 새 모습이 되었어요"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTryIt": [
+    {
+      "type": 0,
+      "value": "코메토와의 대화를 열어 새 얼굴을 만나 보세요."
+    }
+  ],
+  "releaseNotes.v0149.requestCardChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 에이전트가 여러 단계로 일하거나 물어볼 것이 있으면, 부른 글 아래에 지금 하는 일이 보여요. 내가 정할 것은 그 자리에서 「승인」이나 「거부」를 누르고, 길면 「열어서 결정」으로 봐요."
+    }
+  ],
+  "releaseNotes.v0149.requestCardTitle": [
+    {
+      "type": 0,
+      "value": "맡긴 일을 부른 글 바로 아래에서 봐요"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTryIt": [
+    {
+      "type": 0,
+      "value": "채널에서 에이전트를 멘션해 여러 단계가 필요한 일을 맡겨 보세요. 그만두게 하려면 「멈추기」를 눌러요."
+    }
+  ],
+  "releaseNotes.v0149.summary": [
+    {
+      "type": 0,
+      "value": "글을 치는 동안 어울리는 이모티콘이 떠요. 웹과 데스크탑은 맡긴 일을 부른 글 바로 아래에서 보고, 대화 안에서 글을 찾아요."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 왼쪽 메뉴가 인박스, 업무, 멤버, AI 넷이 되었어요. 에이전트 목록은 AI 안에 있고, 내가 답할 것이 있으면 「업무」에 점이 보여요."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTitle": [
+    {
+      "type": 0,
+      "value": "메뉴가 「업무」와 「AI」로 나뉘었어요"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTryIt": [
+    {
+      "type": 0,
+      "value": "왼쪽에서 「업무」를 열어 에이전트에게 맡긴 일을 살펴보세요."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine1": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱은 새 버전을 다 받아도 저절로 다시 시작하지 않고 「다시 시작할까요?」라고 물어요."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine2": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱은 한 시간마다 새 버전을 확인하고, 창으로 돌아올 때도 전보다 자주 확인해요."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine3": [
+    {
+      "type": 0,
+      "value": "웹의 로그인 화면이 전보다 빨리 떠요."
+    }
+  ],
+  "releaseNotes.v0149.updatesTopic": [
+    {
+      "type": 0,
+      "value": "업데이트와 로그인"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 금고에서 「내가 맡긴 것」의 줄마다 어느 회사의 키인지와 누가 쓰는지가 보여요. 소유자와 관리자에게는 「팀이 함께 쓰는 것」도 보여요."
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTitle": [
+    {
+      "type": 0,
+      "value": "금고를 알아보기 쉽게 바꿨어요"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTryIt": [
+    {
+      "type": 0,
+      "value": "설정 › 보안을 열어 맨 아래 「살펴볼 것」을 확인해 보세요."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

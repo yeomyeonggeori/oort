@@ -228,11 +228,15 @@ fn failure_of_refusal(refusal: &DeliverRefusal) -> ScheduleFailure {
 /// A refusal leaves a healthy transaction (`ROLLBACK TO SAVEPOINT`), so the caller can write the
 /// `failed` row under the lock it still holds. A database error is returned as an error and the
 /// caller's transaction rolls back whole.
+///
+/// `called_from_app` is the caller's: 「지금 보내기」 is a person pressing it now, the tick is not
+/// (ADR-0222 증보 K1). Both go through this one function, so neither may be assumed here.
 pub(crate) async fn deliver_schedule_in_tx(
     conn: &mut PgConnection,
     gates: &DeliverGates,
     row: &ScheduledMessage,
     via_token_id: Option<Uuid>,
+    called_from_app: bool,
 ) -> Result<Delivery, DbError> {
     let author = match get_member(conn, row.author_member_id).await? {
         Some(member) if member.status == "active" => member,
@@ -286,6 +290,7 @@ pub(crate) async fn deliver_schedule_in_tx(
         // ADR-0170 증보 2026-11-01 (#4884): the schedule row has no 「미리보기 없이 보내기」 column
         // either — a timed message gets its cards as before.
         suppress_unfurl: false,
+        called_from_app,
         gates: gates.clone(),
     };
     let outcome = deliver_message_in_tx(conn, request).await?;
@@ -585,7 +590,7 @@ async fn send(
                     // Cancelled, sent now, re-armed or edited in between: not ours any more.
                     return Ok(SendOutcome::Skipped);
                 };
-                match deliver_schedule_in_tx(conn, &gates, &row, None).await? {
+                match deliver_schedule_in_tx(conn, &gates, &row, None, false).await? {
                     Delivery::Sent(sent) => {
                         // `mark_sent_in_tx` binds the author again before its own statement, and a
                         // miss (zero rows) is an error, not a quiet `pending` left behind a

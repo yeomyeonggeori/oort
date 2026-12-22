@@ -47,5 +47,7 @@
   "expressions.remake.photo": "入力欄に依頼を入れました。写真を付けて送ってください。",
   "expressions.card.more": "詳細",
   "expressions.card.lapsed": "期限が過ぎました",
-  "expressions.ask.dismiss": "閉じる"
+  "expressions.ask.dismiss": "閉じる",
+  "expressions.suggest.settingLabel": "スタンプの候補",
+  "expressions.suggest.settingHint": "入力中に、合うスタンプを入力欄の上に表示します。"
 }

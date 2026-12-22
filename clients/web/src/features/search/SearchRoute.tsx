@@ -133,7 +133,7 @@ function HitRow({
             // 강조는 배경 톤 하나로 끝낸다. 굵게까지 겹치면 한국어 본문에서
             // 글자가 번져 보이고, 이 행에서 무거워야 할 것은 본문이 아니라
             // 채널 이름이다.
-            <mark className="bg-accent-soft text-ink" data-testid="search-match">
+            <mark className="rounded-sm bg-signal-soft text-ink" data-testid="search-match">
               {segments.match}
             </mark>
           )}

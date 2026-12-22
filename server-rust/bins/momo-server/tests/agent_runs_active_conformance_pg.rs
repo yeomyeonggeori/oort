@@ -33,6 +33,17 @@
 //! | `active_9_a_viewer_outside_the_approvals_room_is_told_nothing_of_it` | stop treating a room the viewer left (or never joined) as out of sight (the bundle, `approvalId` or its deadline still reach them), or judge the two fields by the run's room instead of the approval's |
 //! | `active_10_a_deleted_card_or_a_card_of_another_room_gives_no_sentence` | quote a card its author deleted, or a card that is not in the approval's own room |
 //! | `active_11_the_runs_ledger_names_an_approval_by_the_rule_the_progress_read_follows` | leave the ledger's `approvalId` unfiltered, judge it by the run's room or one approval for the whole ledger, treat a room the viewer left as theirs, name an approval of no known room, leave the asker, the decider or the outcome on a row whose approval is withheld (or take them off a row that is told, or that names no approval), drop rows instead of fields — or make the two reads follow different rules |
+//!
+//! The run's plan counts, result and work item (ADR-0222 증보 2026-12-22 K6, DW-3a, #8072). The names
+//! are the ADR's.
+//!
+//! | test | revert that makes it red |
+//! |---|---|
+//! | `progress_carries_plan_counts_and_never_plan_text` | put the plan itself (or a step's text) on the progress row, or count anything but completed steps |
+//! | `a_cleared_plan_has_no_counts` | read any plan but the newest, skip an empty newest plan, or send `0/0` |
+//! | `progress_result_equals_the_boards_agent_reported` | reduce the report by another function than the board's, keep a non-https address, point at a deleted, non-text or someone else's message, or send a result while the run is open |
+//! | `a_run_names_its_item_only_to_someone_who_sees_the_item` | name the number without the work item's own visibility predicate, or say `hasWorkItem = false` to hide it |
+//! | `progress_new_fields_cost_no_query_per_run` | read a plan, a result or a work item once per run |
 
 mod common;
 
@@ -2273,4 +2284,626 @@ async fn active_11_the_runs_ledger_names_an_approval_by_the_rule_the_progress_re
         "the first tenant's token is no key to the second tenant's workspace"
     );
     assert!(!response.text().await.expect("body").contains(&id_b));
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0222 증보 2026-12-22 K6 (DW-3a, #8072) — plan counts, result, work item
+// ---------------------------------------------------------------------------
+
+/// The keys K6 adds to a progress row.
+const K6_KEYS: [&str; 5] = [
+    "planDone",
+    "planTotal",
+    "result",
+    "hasWorkItem",
+    "workItemNumber",
+];
+
+/// The plan as the agent reports it, through the only writer of `plan` rows.
+async fn report_plan(su: &PgPool, ws: Uuid, run: Uuid, agent: Uuid, steps: &[(&str, &str)]) {
+    let plan: Vec<Value> = steps
+        .iter()
+        .map(|(text, status)| json!({"text": text, "status": status}))
+        .collect();
+    let written: i32 = sqlx::query_scalar("SELECT agent_run_activity_record($1, $2, $3, NULL, $4)")
+        .bind(ws)
+        .bind(run)
+        .bind(agent)
+        .bind(json!(plan))
+        .fetch_one(su)
+        .await
+        .expect("report a plan");
+    assert_eq!(written, 1, "the plan is one new ledger row");
+}
+
+async fn report_artifacts(su: &PgPool, run: Uuid, artifacts: Value) {
+    sqlx::query("UPDATE agent_run SET output = $2 WHERE id = $1")
+        .bind(run)
+        .bind(json!({"artifacts": artifacts, "body": "SECRET-BODY"}))
+        .execute(su)
+        .await
+        .expect("report artifacts");
+}
+
+/// A message of `run` at the head of the room; `kind` is a `message_type`.
+async fn seed_run_message(
+    su: &PgPool,
+    ws: Uuid,
+    room: Uuid,
+    author: Uuid,
+    run: Uuid,
+    kind: &str,
+) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO message (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, \
+                              type, body, run_id) \
+         VALUES ($1, $2, (SELECT COALESCE(max(seq), 0) + 1 FROM message WHERE channel_id = $2), \
+                 0, 0, $3, $4::message_type, 'SECRET-REPLY', $5) \
+         RETURNING id",
+    )
+    .bind(ws)
+    .bind(room)
+    .bind(author)
+    .bind(kind)
+    .bind(run)
+    .fetch_one(su)
+    .await
+    .expect("seed a run's message")
+}
+
+const ITEM_TITLE: &str = "SECRET-ITEM-TITLE";
+
+/// A work item whose home channel is `home`, with `run` under it: `(id, number)`.
+async fn seed_item_of(su: &PgPool, ws: Uuid, home: Uuid, person: Uuid, run: Uuid) -> (Uuid, i64) {
+    let item: (Uuid, i64) = sqlx::query_as(
+        "INSERT INTO work_item (workspace_id, number, home_channel_id, title, assignee_member_id, \
+                                requested_by_member_id, on_behalf_of_member_id, created_by_member_id) \
+         VALUES ($1, 0, $2, $3, $4, $4, $4, $4) RETURNING id, number",
+    )
+    .bind(ws)
+    .bind(home)
+    .bind(ITEM_TITLE)
+    .bind(person)
+    .fetch_one(su)
+    .await
+    .expect("seed work item");
+    sqlx::query("UPDATE agent_run SET work_item_id = $2 WHERE id = $1")
+        .bind(run)
+        .bind(item.0)
+        .execute(su)
+        .await
+        .expect("put the run under the item");
+    item
+}
+
+async fn progress_page(s: &Setup, token: &str, ws: Uuid, room: Uuid) -> Value {
+    let path =
+        format!("/v1/workspaces/{ws}/channels/{room}/agent-runs/progress?state=all&limit=100");
+    let response = get(&s.http, &s.base, token, &path).await;
+    assert_eq!(response.status(), 200, "the channel's progress read");
+    json_body(response).await
+}
+
+/// The work screen's read. `query` is `include=jobs` for the screen, `include=runs` for a client
+/// shipped before it.
+async fn board_page(s: &Setup, token: &str, ws: Uuid, query: &str) -> Value {
+    let path = format!("/v1/workspaces/{ws}/work-sessions/shared?{query}&limit=100");
+    let response = get(&s.http, &s.base, token, &path).await;
+    assert_eq!(response.status(), 200, "the work screen's read");
+    json_body(response).await
+}
+
+fn board_row(page: &Value, run: Uuid) -> &Value {
+    page["sessions"]
+        .as_array()
+        .unwrap_or_else(|| panic!("sessions is an array in {page}"))
+        .iter()
+        .find(|row| row["runId"] == json!(run.to_string()))
+        .unwrap_or_else(|| panic!("run {run} is on the work screen: {page}"))
+}
+
+/// Five steps of which three are done read `3` of `5`, on both progress reads, and not one letter of
+/// any step is in either answer. The steps are still read from the ledger by whoever asks for them
+/// (`include=activity`), so the plan is really there to leak.
+///
+/// Revert that makes it red: put the plan itself, or a step's text, on the row.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn progress_carries_plan_counts_and_never_plan_text() {
+    let s = setup().await;
+    let ws = seed_workspace(&s.su).await;
+    let (owner, email) = seed_human(&s.su, ws, "owner", "이도현").await;
+    let room = seed_channel(&s.su, &s.app, ws, owner).await;
+    let agent = seed_agent(&s.su, ws, owner, "hermes").await;
+    make_hosted(&s.su, ws, agent, owner).await;
+    let token = login(&s.http, &s.base, ws, &email).await;
+
+    let steps = [
+        ("PLAN-TEXT 재시작 로그 읽기", "completed"),
+        ("PLAN-TEXT 겹친 재시작 찾기", "completed"),
+        ("PLAN-TEXT 간격 고치기", "completed"),
+        ("PLAN-TEXT 시험 돌리기", "in_progress"),
+        ("PLAN-TEXT PR 올리기", "pending"),
+    ];
+    let planned = seed_run(&s.su, ws, agent, room, "running", 60).await;
+    report_plan(&s.su, ws, planned, agent, &steps).await;
+    let untouched = seed_run(&s.su, ws, agent, room, "running", 50).await;
+    report_plan(&s.su, ws, untouched, agent, &steps[3..]).await;
+    let none = seed_run(&s.su, ws, agent, room, "running", 40).await;
+
+    let channel = progress_page(&s, &token, ws, room).await;
+    let running = active(&s.http, &s.base, &token, ws, "?state=active").await;
+    for (read, page) in [("channel", &channel), ("running now", &running)] {
+        let row = run_row(page, planned);
+        assert_eq!(
+            (&row["planDone"], &row["planTotal"]),
+            (&json!(3), &json!(5)),
+            "{read}: {row}"
+        );
+        let row = run_row(page, untouched);
+        assert_eq!(
+            (&row["planDone"], &row["planTotal"]),
+            (&json!(0), &json!(2)),
+            "{read}: a plan nobody started is 0 of 2, not no plan: {row}"
+        );
+        let row = run_row(page, none);
+        assert!(
+            row.get("planDone").is_none() && row.get("planTotal").is_none(),
+            "{read}: a run without a plan has no counts: {row}"
+        );
+        assert!(
+            !page.to_string().contains("PLAN-TEXT"),
+            "{read}: a step's text is on the progress read: {page}"
+        );
+    }
+    let told = ledger(&s.http, &s.base, &token, ws, planned, "?include=activity").await;
+    for (text, _) in steps {
+        assert!(told.to_string().contains(text), "the ledger has {text}");
+    }
+}
+
+/// The newest plan decides, whatever it holds: a later plan replaces the counts, and a plan cleared
+/// with `[]` leaves none — it neither says `0/0` nor brings the plan before it back.
+///
+/// Revert that makes it red: read any plan but the newest, or pass over an empty one.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn a_cleared_plan_has_no_counts() {
+    let s = setup().await;
+    let ws = seed_workspace(&s.su).await;
+    let (owner, email) = seed_human(&s.su, ws, "owner", "이도현").await;
+    let room = seed_channel(&s.su, &s.app, ws, owner).await;
+    let agent = seed_agent(&s.su, ws, owner, "hermes").await;
+    make_hosted(&s.su, ws, agent, owner).await;
+    let token = login(&s.http, &s.base, ws, &email).await;
+    let run = seed_run(&s.su, ws, agent, room, "running", 60).await;
+    let beside = seed_run(&s.su, ws, agent, room, "running", 50).await;
+    report_plan(
+        &s.su,
+        ws,
+        beside,
+        agent,
+        &[("가", "completed"), ("나", "pending")],
+    )
+    .await;
+
+    let counts = |page: &Value, run: Uuid| {
+        let row = run_row(page, run);
+        (row.get("planDone").cloned(), row.get("planTotal").cloned())
+    };
+    let of = |done: i64, total: i64| (Some(json!(done)), Some(json!(total)));
+
+    report_plan(
+        &s.su,
+        ws,
+        run,
+        agent,
+        &[
+            ("가", "completed"),
+            ("나", "in_progress"),
+            ("다", "pending"),
+        ],
+    )
+    .await;
+    assert_eq!(
+        counts(&progress_page(&s, &token, ws, room).await, run),
+        of(1, 3)
+    );
+
+    report_plan(
+        &s.su,
+        ws,
+        run,
+        agent,
+        &[("라", "completed"), ("마", "completed")],
+    )
+    .await;
+    assert_eq!(
+        counts(&progress_page(&s, &token, ws, room).await, run),
+        of(2, 2),
+        "the newer plan took the old one's place"
+    );
+
+    report_plan(&s.su, ws, run, agent, &[]).await;
+    let page = progress_page(&s, &token, ws, room).await;
+    assert_eq!(counts(&page, run), (None, None), "a cleared plan: {page}");
+    assert_eq!(
+        counts(&page, beside),
+        of(1, 2),
+        "the run beside keeps its own"
+    );
+}
+
+/// An ended run's `result` is what the work screen says of the same run, value by value: the report
+/// reduced to the closed fields, the address, the branch, and the last answer. The seeds are the ones
+/// two separate readers would disagree on: an `http://` address, words outside the closed lists, a
+/// number out of range, a deleted answer, a tool card, and a person's own message of the run.
+///
+/// A run that ended and left nothing has an empty result; a run still open has none, even when it has
+/// reported already.
+///
+/// Revert that makes it red: reduce the report by another function, or loosen any one of those rules on
+/// one side only.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn progress_result_equals_the_boards_agent_reported() {
+    let s = setup().await;
+    let ws = seed_workspace(&s.su).await;
+    let (owner, email) = seed_human(&s.su, ws, "owner", "이도현").await;
+    let room = seed_channel(&s.su, &s.app, ws, owner).await;
+    let (late, late_email) = seed_human(&s.su, ws, "member", "박서연").await;
+    join_channel(&s.su, ws, room, late).await;
+    let agent = seed_agent(&s.su, ws, owner, "hermes").await;
+    make_hosted(&s.su, ws, agent, owner).await;
+    let token = login(&s.http, &s.base, ws, &email).await;
+
+    let whole = seed_run(&s.su, ws, agent, room, "succeeded", 90).await;
+    report_artifacts(
+        &s.su,
+        whole,
+        json!({
+            "prUrl": "https://github.com/acme/app/pull/418",
+            "branch": "fix/restart",
+            "resultKind": "pr_opened",
+            "tests": {"passed": 24, "failed": 0, "notRun": 0},
+            "nextAction": "merge_ok",
+            "commitSha": "ABCDEF0123",
+            "toolCounts": {"run": 4, "edit": 2, "teleport": 9},
+            "note": "SECRET-NOTE",
+        }),
+    )
+    .await;
+    seed_run_message(&s.su, ws, room, agent, whole, "text").await;
+    let answer = seed_run_message(&s.su, ws, room, agent, whole, "text").await;
+    // Newer rows of the same run, none of them its answer.
+    seed_run_message(&s.su, ws, room, agent, whole, "tool_call").await;
+    seed_run_message(&s.su, ws, room, owner, whole, "text").await;
+    let deleted = seed_run_message(&s.su, ws, room, agent, whole, "text").await;
+    sqlx::query("UPDATE message SET deleted_at = now() WHERE id = $1")
+        .bind(deleted)
+        .execute(&s.su)
+        .await
+        .expect("delete the newest answer");
+
+    let odd = seed_run(&s.su, ws, agent, room, "failed", 80).await;
+    report_artifacts(
+        &s.su,
+        odd,
+        json!({
+            "prUrl": "http://github.com/acme/app/pull/7",
+            "branch": 7,
+            "resultKind": "shipped_to_moon",
+            "tests": {"passed": 1, "failed": -1, "notRun": 0},
+            "nextAction": "blocked",
+            "commitSha": "xyz",
+            "toolCounts": {"run": 100_001},
+        }),
+    )
+    .await;
+    let silent = seed_run(&s.su, ws, agent, room, "succeeded", 70).await;
+    let stopped = seed_run(&s.su, ws, agent, room, "cancelled", 60).await;
+    let overdue = seed_run(&s.su, ws, agent, room, "timed_out", 50).await;
+    let open = seed_run(&s.su, ws, agent, room, "running", 40).await;
+    report_artifacts(
+        &s.su,
+        open,
+        json!({"resultKind": "branch_only", "branch": "wip"}),
+    )
+    .await;
+    seed_run_message(&s.su, ws, room, agent, open, "text").await;
+
+    let page = progress_page(&s, &token, ws, room).await;
+    let board = board_page(&s, &token, ws, "include=jobs").await;
+    assert_eq!(
+        run_row(&page, whole)["result"],
+        json!({
+            "agentReported": {
+                "resultKind": "pr_opened",
+                "tests": {"passed": 24, "failed": 0, "notRun": 0},
+                "nextAction": "merge_ok",
+                "commitSha": "abcdef0123",
+                "toolCounts": {"run": 4, "edit": 2},
+            },
+            "prUrl": "https://github.com/acme/app/pull/418",
+            "branch": "fix/restart",
+            "messageId": answer.to_string(),
+        })
+    );
+    assert_eq!(
+        run_row(&page, odd)["result"],
+        json!({"agentReported": {
+            "resultKind": null, "tests": null, "nextAction": "blocked",
+            "commitSha": null, "toolCounts": null,
+        }}),
+        "only the values of the closed shape"
+    );
+    let same_as_the_board = |page: &Value, board: &Value| {
+        for run in [whole, odd, silent, stopped, overdue] {
+            let result = &run_row(page, run)["result"];
+            assert!(result.is_object(), "an ended run has a result: {page}");
+            let row = board_row(board, run);
+            for (ours, theirs) in [
+                ("agentReported", "agentReported"),
+                ("prUrl", "prUrl"),
+                ("branch", "branch"),
+                ("messageId", "resultMessageId"),
+            ] {
+                assert_eq!(
+                    result[ours], row[theirs],
+                    "{ours} of {run}: {result} / {row}"
+                );
+            }
+        }
+    };
+    same_as_the_board(&page, &board);
+    for run in [silent, stopped, overdue] {
+        assert_eq!(run_row(&page, run)["result"], json!({}), "left nothing");
+    }
+    assert_eq!(
+        board_row(&board, open)["agentReported"]["resultKind"],
+        json!("branch_only"),
+        "the open run did report"
+    );
+    for page in [
+        &page,
+        &active(&s.http, &s.base, &token, ws, "?state=active").await,
+    ] {
+        let row = run_row(page, open);
+        assert!(
+            row.get("result").is_none(),
+            "an open run has no result: {row}"
+        );
+        for secret in ["SECRET-NOTE", "SECRET-BODY", "SECRET-REPLY"] {
+            assert!(!page.to_string().contains(secret), "{secret}: {page}");
+        }
+    }
+
+    // A member whose history of the room starts after the answer cannot read it: no id, on either
+    // screen, and the rest of the result stands.
+    sqlx::query(
+        "UPDATE membership SET history_from_seq = \
+                (SELECT max(seq) + 1 FROM message WHERE channel_id = $1) \
+          WHERE channel_id = $1 AND member_id = $2",
+    )
+    .bind(room)
+    .bind(late)
+    .execute(&s.su)
+    .await
+    .expect("raise the member's floor");
+    let late_token = login(&s.http, &s.base, ws, &late_email).await;
+    let page = progress_page(&s, &late_token, ws, room).await;
+    same_as_the_board(
+        &page,
+        &board_page(&s, &late_token, ws, "include=jobs").await,
+    );
+    let result = &run_row(&page, whole)["result"];
+    assert!(result.get("messageId").is_none(), "{result}");
+    assert_eq!(result["branch"], json!("fix/restart"), "{result}");
+}
+
+/// A run and its work item need not share a room. Whoever sees the run is told that it has an item;
+/// the number is told only to someone the work item reads would show the item to. Asked of all three
+/// reads that carry the two fields, for a room the member is not in, one they left, an archived one and
+/// their own — and nothing else of a hidden item (its id, its title) is anywhere in the answer.
+///
+/// Revert that makes it red: take the number from the item without `VISIBLE_ITEM`, or hide the item by
+/// saying `false`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn a_run_names_its_item_only_to_someone_who_sees_the_item() {
+    let s = setup().await;
+    let ws = seed_workspace(&s.su).await;
+    let (admin, admin_email) = seed_human(&s.su, ws, "owner", "이도현").await;
+    let (member, member_email) = seed_human(&s.su, ws, "member", "박서연").await;
+    let (_, outsider_email) = seed_human(&s.su, ws, "member", "한지후").await;
+    let room = seed_channel(&s.su, &s.app, ws, admin).await;
+    let never_in = seed_channel(&s.su, &s.app, ws, admin).await;
+    let left = seed_channel(&s.su, &s.app, ws, admin).await;
+    let archived = seed_channel(&s.su, &s.app, ws, admin).await;
+    for channel in [room, left, archived] {
+        join_channel(&s.su, ws, channel, member).await;
+    }
+    let agent = seed_agent(&s.su, ws, admin, "hermes").await;
+    make_hosted(&s.su, ws, agent, admin).await;
+
+    let mut homes = Vec::new();
+    for home in [room, never_in, left, archived] {
+        let run = seed_run(&s.su, ws, agent, room, "running", 60).await;
+        let (item, number) = seed_item_of(&s.su, ws, home, admin, run).await;
+        homes.push((run, item, number));
+    }
+    let none = seed_run(&s.su, ws, agent, room, "running", 30).await;
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(left)
+        .bind(member)
+        .execute(&s.su)
+        .await
+        .expect("leave a room");
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(archived)
+        .execute(&s.su)
+        .await
+        .expect("archive a room");
+
+    for (who, email, sees) in [
+        // Of the four homes: the run's own room, never in, left, archived.
+        ("admin", admin_email, [true, true, true, false]),
+        ("member", member_email, [true, false, false, false]),
+    ] {
+        let token = login(&s.http, &s.base, ws, &email).await;
+        let board = board_page(&s, &token, ws, "include=jobs").await;
+        let channel = progress_page(&s, &token, ws, room).await;
+        let running = active(&s.http, &s.base, &token, ws, "?state=active").await;
+        let row_in = |read: &str, run: Uuid| match read {
+            "work screen" => board_row(&board, run),
+            "channel" => run_row(&channel, run),
+            _ => run_row(&running, run),
+        };
+        for (read, page) in [
+            ("work screen", &board),
+            ("channel", &channel),
+            ("running now", &running),
+        ] {
+            for ((run, item, number), sees) in homes.iter().zip(sees) {
+                let row = row_in(read, *run);
+                assert_eq!(row["hasWorkItem"], json!(true), "{who}, {read}: {row}");
+                assert_eq!(
+                    row.get("workItemNumber").and_then(Value::as_i64),
+                    sees.then_some(*number),
+                    "{who}, {read}, item {number}: {row}"
+                );
+                assert!(
+                    !page.to_string().contains(&item.to_string()),
+                    "{who}, {read}: the item's id"
+                );
+            }
+            let row = row_in(read, none);
+            assert_eq!(row["hasWorkItem"], json!(false), "{who}, {read}: {row}");
+            assert!(row.get("workItemNumber").is_none(), "{who}, {read}: {row}");
+            assert!(!page.to_string().contains(ITEM_TITLE), "{who}, {read}");
+        }
+        // The read shipped before `include=jobs` keeps its shape.
+        let shipped = board_page(&s, &token, ws, "include=runs").await;
+        let row = board_row(&shipped, homes[0].0);
+        for key in K6_KEYS {
+            assert!(row.get(key).is_none(), "include=runs has no {key}: {row}");
+        }
+    }
+
+    // Outside the run's room there is no row to say anything on.
+    let token = login(&s.http, &s.base, ws, &outsider_email).await;
+    let path = format!("/v1/workspaces/{ws}/channels/{room}/agent-runs/progress");
+    assert_eq!(get(&s.http, &s.base, &token, &path).await.status(), 403);
+    let running = active(&s.http, &s.base, &token, ws, "?state=active").await;
+    assert!(run_ids(&running).is_empty(), "{running}");
+    let board = board_page(&s, &token, ws, "include=jobs").await;
+    assert_eq!(board["sessions"], json!([]));
+}
+
+/// Counts the statements sqlx runs on this thread (it logs each one under `sqlx::query`). The server
+/// under test runs on the test's own current-thread runtime, so that is every statement it makes.
+#[derive(Clone, Default)]
+struct SqlCount(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl SqlCount {
+    fn take(&self) -> usize {
+        self.0.swap(0, std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for SqlCount {
+    fn on_event(
+        &self,
+        event: &tracing::Event<'_>,
+        _context: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if event.metadata().target() == "sqlx::query" {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+}
+
+/// A room with twenty runs, each with a plan, a result and a work item, is read with as many statements
+/// as a room with one. And whoever is not in the room still gets the same refusal.
+///
+/// Revert that makes it red: read any of the new fields once per run.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn progress_new_fields_cost_no_query_per_run() {
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+
+    let s = setup().await;
+    let ws = seed_workspace(&s.su).await;
+    let (owner, _) = seed_human(&s.su, ws, "owner", "이도현").await;
+    let agent = seed_agent(&s.su, ws, owner, "hermes").await;
+    make_hosted(&s.su, ws, agent, owner).await;
+
+    // Each reader is in one of the two rooms, so the reads that span rooms see that room only.
+    let mut rooms = Vec::new();
+    for runs in [1usize, 20] {
+        let room = seed_channel(&s.su, &s.app, ws, owner).await;
+        let (reader, email) = seed_human(&s.su, ws, "member", "박서연").await;
+        join_channel(&s.su, ws, room, reader).await;
+        for age in 0..runs as i64 {
+            for status in ["running", "succeeded"] {
+                let run = seed_run(&s.su, ws, agent, room, status, 60 + age).await;
+                report_plan(
+                    &s.su,
+                    ws,
+                    run,
+                    agent,
+                    &[("가", "completed"), ("나", "pending")],
+                )
+                .await;
+                report_artifacts(&s.su, run, json!({"resultKind": "no_change"})).await;
+                seed_run_message(&s.su, ws, room, agent, run, "text").await;
+                seed_item_of(&s.su, ws, room, reader, run).await;
+            }
+        }
+        let token = login(&s.http, &s.base, ws, &email).await;
+        rooms.push((runs, room, token));
+    }
+
+    let count = SqlCount::default();
+    let _capture = tracing_subscriber::registry()
+        .with(count.clone())
+        .set_default();
+    let mut costs = Vec::new();
+    for (runs, room, token) in &rooms {
+        count.take();
+        let channel = progress_page(&s, token, ws, *room).await;
+        let channel_cost = count.take();
+        let running = active(&s.http, &s.base, token, ws, "?state=active&limit=100").await;
+        let running_cost = count.take();
+        let board = board_page(&s, token, ws, "include=jobs").await;
+        let board_cost = count.take();
+
+        let rows = channel["runs"].as_array().expect("runs");
+        assert_eq!(rows.len(), runs * 2);
+        for row in rows {
+            for key in K6_KEYS {
+                let open = key == "result" && row["status"] == json!("running");
+                assert_eq!(row.get(key).is_none(), open, "{key}: {row}");
+            }
+        }
+        assert_eq!(running["runs"].as_array().expect("runs").len(), *runs);
+        let sessions = board["sessions"].as_array().expect("sessions");
+        assert_eq!(sessions.len(), runs * 2);
+        assert!(sessions.iter().all(|row| row["workItemNumber"].is_i64()));
+        costs.push([channel_cost, running_cost, board_cost]);
+    }
+    assert!(
+        costs[0].iter().all(|cost| *cost > 0),
+        "the count sees the server's statements: {costs:?}"
+    );
+    assert_eq!(costs[0], costs[1], "one run a status, then twenty");
+
+    let (_, _, other_token) = &rooms[1];
+    let path = format!(
+        "/v1/workspaces/{ws}/channels/{}/agent-runs/progress",
+        rooms[0].1
+    );
+    let refused = get(&s.http, &s.base, other_token, &path).await;
+    assert_eq!(refused.status(), 403, "not in that room");
 }

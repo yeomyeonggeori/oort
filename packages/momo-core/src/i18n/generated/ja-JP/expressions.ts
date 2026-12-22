@@ -370,6 +370,18 @@ export const catalog: MessageCatalog = {
       "value": "このような言葉の候補をオフにする"
     }
   ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "入力中に、合うスタンプを入力欄の上に表示します。"
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "スタンプの候補"
+    }
+  ],
   "expressions.suggest.unmute": [
     {
       "type": 0,

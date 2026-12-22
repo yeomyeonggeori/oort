@@ -1057,6 +1057,7 @@ export function ConnectPage({
     // 진행 점(#2807) · 언어 칩(#4670) · ⋯(#8155). D0은 점이 없다: 끝 칸은 점이 없어도 셋째 칸에 선다(tokens.css, #5101).
     <EntryScene
       expression={recoveryOpen ? PASSWORD_HELP_EXPRESSION : guide.expression}
+      screen={recoveryOpen ? "recovery" : joined !== null ? "joined" : step}
       top={
         <header
           className="onboarding-step-chrome"

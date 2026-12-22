@@ -47,5 +47,7 @@
   "expressions.remake.photo": "请求已放入输入框。请附上照片后发送。",
   "expressions.card.more": "详情",
   "expressions.card.lapsed": "已过期限",
-  "expressions.ask.dismiss": "关闭"
+  "expressions.ask.dismiss": "关闭",
+  "expressions.suggest.settingLabel": "表情包推荐",
+  "expressions.suggest.settingHint": "输入时在消息框上方显示合适的表情包。"
 }
