@@ -1145,16 +1145,134 @@ export const catalog: MessageCatalog = {
       "value": " · 작업 계획 초안"
     }
   ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "넣고 맡기기"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "사람 더하기"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "지금은 쓸 수 없어요"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "비는 쪽"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "보관하기"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "모두 읽기만 할 수 있고, 되돌릴 수 없어요."
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 0,
+      "value": "보관한 프로젝트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "보관한 프로젝트예요"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "보관됨"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "이 프로젝트를 보관할까요?"
+    }
+  ],
   "workItems.project.back": [
     {
       "type": 0,
       "value": "업무로 돌아가기"
     }
   ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "지금은 넣을 수 없어요"
+    }
+  ],
   "workItems.project.channelWork": [
     {
       "type": 0,
       "value": "채널 업무"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "날짜 지우기"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "새 프로젝트"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "프로젝트를 만들지 못했어요"
     }
   ],
   "workItems.project.daysLeft": [
@@ -1194,10 +1312,46 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "개발"
+    }
+  ],
   "workItems.project.empty": [
     {
       "type": 0,
       "value": "아직 업무가 없어요"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "에이전트 모두 보기"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "사람 모두 보기"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "자리가 다 찼어요"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "목표"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "한 줄로"
     }
   ],
   "workItems.project.groupByProject": [
@@ -1206,10 +1360,128 @@ export const catalog: MessageCatalog = {
       "value": "프로젝트마다"
     }
   ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "비어 있어요"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "업무의 담당"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "종류"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "이끄는 사람이 한 명은 있어야 해요"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "이끄는 사람"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "이끄는 사람만 바꿀 수 있어요"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "나가기"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 더는 볼 수 없어요."
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "보관한 프로젝트라 다시 들어올 수 없어요."
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "이 프로젝트에서 나갈까요?"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "이끄는 사람으로"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "멤버로 바꾸기"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "덩어리 더하기"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "덩어리 이름"
+    }
+  ],
   "workItems.project.mixed": [
     {
       "type": 0,
       "value": "섞어서"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "더 보기"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 더 보기"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "아래로"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "위로"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "이름"
     }
   ],
   "workItems.project.newName": [
@@ -1224,10 +1496,46 @@ export const catalog: MessageCatalog = {
       "value": "다음 날짜"
     }
   ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "확인할 사람이 없어요"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "맡을 쪽이 없어요"
+    }
+  ],
   "workItems.project.noMatch": [
     {
       "type": 0,
       "value": "맞는 업무가 없어요"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "지금은 없어요"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "예정이 없어요"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "아직 프로젝트가 없어요"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "보관한 프로젝트라 다시 넣을 수 없어요."
     }
   ],
   "workItems.project.notFound": [
@@ -1240,6 +1548,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "하고 있는 업무가 없어요"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "이 프로젝트에 없어요"
     }
   ],
   "workItems.project.now": [
@@ -1272,6 +1586,18 @@ export const catalog: MessageCatalog = {
       "value": "모두 멈춰 두었어요"
     }
   ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "사람만"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "지금은 이 프로젝트를 볼 수 없어요"
+    }
+  ],
   "workItems.project.proposals": [
     {
       "type": 0,
@@ -1287,6 +1613,100 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "빼기"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 더는 볼 수 없어요."
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님을 뺄까요?"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "저장 중"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "프로젝트 설정"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "만들기"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "고르기"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "확인"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "정하기"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "다듬기"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "내보내기"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "살펴보기"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "단계마다 맡는 쪽"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "보내기"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "쓰기"
+    }
+  ],
   "workItems.project.tabActive": [
     {
       "type": 0,
@@ -1299,10 +1719,52 @@ export const catalog: MessageCatalog = {
       "value": "한눈에"
     }
   ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "사람"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "사람과 에이전트"
+    }
+  ],
   "workItems.project.title": [
     {
       "type": 0,
       "value": "프로젝트"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 쓰기"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "글"
     }
   ],
   "workItems.property.agent": [

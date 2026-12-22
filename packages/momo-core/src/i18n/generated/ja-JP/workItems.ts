@@ -1085,16 +1085,134 @@ export const catalog: MessageCatalog = {
       "value": " · 作業計画の下書き"
     }
   ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "追加して任せる"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "人を追加"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "今は使えません"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "空いている側"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "アーカイブ"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "全員が閲覧のみになり、元に戻せません。"
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 0,
+      "value": "アーカイブしたプロジェクト"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みのプロジェクトです"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "アーカイブ済み"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "このプロジェクトをアーカイブしますか？"
+    }
+  ],
   "workItems.project.back": [
     {
       "type": 0,
       "value": "業務に戻る"
     }
   ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "今は追加できません"
+    }
+  ],
   "workItems.project.channelWork": [
     {
       "type": 0,
       "value": "チャンネルの業務"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "日付を消す"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "新しいプロジェクト"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "プロジェクトを作成できませんでした"
     }
   ],
   "workItems.project.daysLeft": [
@@ -1138,10 +1256,46 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "開発"
+    }
+  ],
   "workItems.project.empty": [
     {
       "type": 0,
       "value": "まだ業務がありません"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "すべてのエージェントを表示"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "全員を表示"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "定員に達しました"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "目標"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "一行で"
     }
   ],
   "workItems.project.groupByProject": [
@@ -1150,10 +1304,128 @@ export const catalog: MessageCatalog = {
       "value": "プロジェクト別"
     }
   ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "空いています"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "業務の担当"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "種類"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "リーダーが1人は必要です"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "リーダー"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "リーダーだけが変更できます"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "退出"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見られなくなります。"
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みのため、再び参加できません。"
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "このプロジェクトから退出しますか？"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "リーダーにする"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "メンバーに変更"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "まとまりを追加"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "まとまりの名前"
+    }
+  ],
   "workItems.project.mixed": [
     {
       "type": 0,
       "value": "まとめて"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "もっと見る"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のその他"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "下へ"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "上へ"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "名前"
     }
   ],
   "workItems.project.newName": [
@@ -1168,10 +1440,46 @@ export const catalog: MessageCatalog = {
       "value": "次の日付"
     }
   ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "確認できる人がいません"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "担当できる側がいません"
+    }
+  ],
   "workItems.project.noMatch": [
     {
       "type": 0,
       "value": "当てはまる業務がありません"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "今はありません"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "予定はありません"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "まだプロジェクトがありません"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みのため、再び追加できません。"
     }
   ],
   "workItems.project.notFound": [
@@ -1184,6 +1492,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "作業中の業務はありません"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "このプロジェクトにいません"
     }
   ],
   "workItems.project.now": [
@@ -1216,6 +1530,18 @@ export const catalog: MessageCatalog = {
       "value": "すべて止めています"
     }
   ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "人のみ"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "今はこのプロジェクトを見られません"
+    }
+  ],
   "workItems.project.proposals": [
     {
       "type": 0,
@@ -1231,6 +1557,100 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "外す"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見られなくなります。"
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんを外しますか？"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "保存中"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "プロジェクト設定"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "作る"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "選ぶ"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "確認"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "決める"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "整える"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "公開する"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "見直す"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "段階ごとの担当"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "送る"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "書く"
+    }
+  ],
   "workItems.project.tabActive": [
     {
       "type": 0,
@@ -1243,10 +1663,52 @@ export const catalog: MessageCatalog = {
       "value": "一覧"
     }
   ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "人とエージェント"
+    }
+  ],
   "workItems.project.title": [
     {
       "type": 0,
       "value": "プロジェクト"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの"
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を使う"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "文章"
     }
   ],
   "workItems.property.agent": [

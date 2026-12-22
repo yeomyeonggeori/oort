@@ -89,7 +89,10 @@ export function useWorkEdits(workspaceId: string, me: string) {
       if (item === null) void client.invalidateQueries({ queryKey: projectQueryKeys.work(workspaceId, draft.projectId) });
       else await put(draft.projectId, item);
     } catch {
-      return mark(true);
+      mark(true);
+      // 업무 목록은 못 보는 프로젝트에도 빈 목록으로 답한다. 이제 볼 수 없는지는 프로젝트를 다시 읽어야 안다.
+      void client.invalidateQueries({ queryKey: projectQueryKeys.one(workspaceId, draft.projectId) });
+      return;
     }
     setDrafts((prev) => prev.filter((d) => d.key !== draft.key));
     // 만들기에는 우선순위와 다른 담당을 실을 수 없다. 만든 뒤 고치고, 그것이 실패하면 그 줄에서 고치기만 다시 한다(업무를 또 만들지 않는다).

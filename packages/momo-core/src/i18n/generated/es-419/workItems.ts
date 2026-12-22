@@ -1077,16 +1077,162 @@ export const catalog: MessageCatalog = {
       "value": " · Borrador del plan"
     }
   ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "Agregar y asignar"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "Agregar persona"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "Agentes"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "No se puede usar ahora"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "Quien esté libre"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "Archivar"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "Todas las personas solo podrán leerlo. No se puede deshacer."
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " proyecto archivado"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " proyectos archivados"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " proyectos archivados"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "Este proyecto está archivado"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "Archivado"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "¿Archivar este proyecto?"
+    }
+  ],
   "workItems.project.back": [
     {
       "type": 0,
       "value": "Volver al trabajo"
     }
   ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " más"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "No se puede agregar ahora"
+    }
+  ],
   "workItems.project.channelWork": [
     {
       "type": 0,
       "value": "Trabajo de canales"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "Quitar fecha"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "Nuevo proyecto"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo crear el proyecto"
     }
   ],
   "workItems.project.daysLeft": [
@@ -1130,10 +1276,46 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "Desarrollo"
+    }
+  ],
   "workItems.project.empty": [
     {
       "type": 0,
       "value": "Aún no hay trabajo"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "Ver todos los agentes"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "Ver a todas las personas"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "El proyecto está completo"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "Objetivo"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "En una línea"
     }
   ],
   "workItems.project.groupByProject": [
@@ -1142,10 +1324,128 @@ export const catalog: MessageCatalog = {
       "value": "Por proyecto"
     }
   ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "Libre"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "Responsable del trabajo"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "Tipo"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "Hace falta al menos una persona que lidere"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "Lidera"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "Solo quien lidera puede cambiarlo"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "Salir"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "Ya no podrás ver el trabajo de este proyecto."
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "El proyecto está archivado y no podrás volver."
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "¿Salir de este proyecto?"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "Hacer líder"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "Cambiar a miembro"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "Agregar hito"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "Nombre del hito"
+    }
+  ],
   "workItems.project.mixed": [
     {
       "type": 0,
       "value": "Todo junto"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "Ver más"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 0,
+      "value": "Más de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "Bajar"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "Subir"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "Nombre"
     }
   ],
   "workItems.project.newName": [
@@ -1160,10 +1460,46 @@ export const catalog: MessageCatalog = {
       "value": "Próxima fecha"
     }
   ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "Nadie puede confirmar ahora"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "Nadie puede encargarse ahora"
+    }
+  ],
   "workItems.project.noMatch": [
     {
       "type": 0,
       "value": "No hay coincidencias"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "Nada por ahora"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "Nada previsto"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "Aún no hay proyectos"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "El proyecto está archivado y no se podrá volver a agregar."
     }
   ],
   "workItems.project.notFound": [
@@ -1176,6 +1512,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No hay nada en curso"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "No está en este proyecto"
     }
   ],
   "workItems.project.now": [
@@ -1206,6 +1548,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Todo está en pausa"
+    }
+  ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "Solo personas"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "No puede ver este proyecto ahora"
     }
   ],
   "workItems.project.proposals": [
@@ -1251,6 +1605,104 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "Quitar"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "Ya no podrá ver el trabajo de este proyecto."
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 0,
+      "value": "¿Quitar a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "Guardando"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "Configuración del proyecto"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "Crear"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "Elegir"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "Confirmar"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "Decidir"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "Pulir"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "Publicar"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "Revisar"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "Quién se encarga de cada etapa"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "Enviar"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "Escribir"
+    }
+  ],
   "workItems.project.tabActive": [
     {
       "type": 0,
@@ -1263,10 +1715,52 @@ export const catalog: MessageCatalog = {
       "value": "Resumen"
     }
   ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "Personas"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "Personas y agentes"
+    }
+  ],
   "workItems.project.title": [
     {
       "type": 0,
       "value": "Proyectos"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 0,
+      "value": "Usar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "Escritura"
     }
   ],
   "workItems.property.agent": [

@@ -136,26 +136,96 @@ export const messageKeys = [
   "workItems.plan.steps",
   "workItems.plan.stop",
   "workItems.plan.title",
+  "workItems.project.addAndAssign",
+  "workItems.project.addPerson",
+  "workItems.project.agents",
+  "workItems.project.agentUnavailable",
+  "workItems.project.anySide",
+  "workItems.project.archive",
+  "workItems.project.archiveBody",
+  "workItems.project.archivedCount",
+  "workItems.project.archivedNow",
+  "workItems.project.archivedTag",
+  "workItems.project.archiveTitle",
   "workItems.project.back",
+  "workItems.project.busyWith",
+  "workItems.project.cannotAdd",
   "workItems.project.channelWork",
+  "workItems.project.clearDate",
+  "workItems.project.create",
+  "workItems.project.createFailed",
   "workItems.project.daysLeft",
+  "workItems.project.development",
   "workItems.project.empty",
+  "workItems.project.everyAgent",
+  "workItems.project.everyone",
+  "workItems.project.full",
+  "workItems.project.goal",
+  "workItems.project.goalHint",
   "workItems.project.groupByProject",
+  "workItems.project.idle",
+  "workItems.project.itsAssignee",
+  "workItems.project.kind",
+  "workItems.project.lastLead",
+  "workItems.project.lead",
+  "workItems.project.leadOnly",
+  "workItems.project.leave",
+  "workItems.project.leaveBody",
+  "workItems.project.leaveForGood",
+  "workItems.project.leaveTitle",
+  "workItems.project.makeLead",
+  "workItems.project.makeMember",
+  "workItems.project.milestoneAdd",
+  "workItems.project.milestoneName",
   "workItems.project.mixed",
+  "workItems.project.more",
+  "workItems.project.moreOf",
+  "workItems.project.moveDown",
+  "workItems.project.moveUp",
+  "workItems.project.name",
   "workItems.project.newName",
   "workItems.project.nextDate",
+  "workItems.project.nobodyConfirms",
+  "workItems.project.nobodyTakes",
   "workItems.project.noMatch",
+  "workItems.project.noneNow",
+  "workItems.project.nonePlanned",
+  "workItems.project.noProjects",
+  "workItems.project.noReturn",
   "workItems.project.notFound",
   "workItems.project.nothingActive",
+  "workItems.project.notInProject",
   "workItems.project.now",
   "workItems.project.nowDoing",
   "workItems.project.nowReady",
   "workItems.project.partial",
   "workItems.project.paused",
+  "workItems.project.peopleOnly",
+  "workItems.project.personUnavailable",
   "workItems.project.proposals",
+  "workItems.project.remove",
+  "workItems.project.removeBody",
+  "workItems.project.removeTitle",
+  "workItems.project.saving",
+  "workItems.project.settings",
+  "workItems.project.stageBuild",
+  "workItems.project.stageChoose",
+  "workItems.project.stageConfirm",
+  "workItems.project.stageDecide",
+  "workItems.project.stagePolish",
+  "workItems.project.stageRelease",
+  "workItems.project.stageReview",
+  "workItems.project.stages",
+  "workItems.project.stageSend",
+  "workItems.project.stageWrite",
   "workItems.project.tabActive",
   "workItems.project.tabOverview",
+  "workItems.project.tabPeople",
+  "workItems.project.tabTeam",
   "workItems.project.title",
+  "workItems.project.toolOf",
+  "workItems.project.useAgent",
+  "workItems.project.writing",
   "workItems.property.agent",
   "workItems.property.choose",
   "workItems.property.date",
@@ -422,30 +492,114 @@ export const argumentSpecs = {
   "workItems.plan.title": {
     "agent": "string"
   },
+  "workItems.project.addAndAssign": {},
+  "workItems.project.addPerson": {},
+  "workItems.project.agents": {},
+  "workItems.project.agentUnavailable": {},
+  "workItems.project.anySide": {},
+  "workItems.project.archive": {},
+  "workItems.project.archiveBody": {},
+  "workItems.project.archivedCount": {
+    "count": "number"
+  },
+  "workItems.project.archivedNow": {},
+  "workItems.project.archivedTag": {},
+  "workItems.project.archiveTitle": {},
   "workItems.project.back": {},
+  "workItems.project.busyWith": {
+    "count": "number",
+    "title": "string"
+  },
+  "workItems.project.cannotAdd": {},
   "workItems.project.channelWork": {},
+  "workItems.project.clearDate": {},
+  "workItems.project.create": {},
+  "workItems.project.createFailed": {},
   "workItems.project.daysLeft": {
     "days": "number"
   },
+  "workItems.project.development": {},
   "workItems.project.empty": {},
+  "workItems.project.everyAgent": {},
+  "workItems.project.everyone": {},
+  "workItems.project.full": {},
+  "workItems.project.goal": {},
+  "workItems.project.goalHint": {},
   "workItems.project.groupByProject": {},
+  "workItems.project.idle": {},
+  "workItems.project.itsAssignee": {},
+  "workItems.project.kind": {},
+  "workItems.project.lastLead": {},
+  "workItems.project.lead": {},
+  "workItems.project.leadOnly": {},
+  "workItems.project.leave": {},
+  "workItems.project.leaveBody": {},
+  "workItems.project.leaveForGood": {},
+  "workItems.project.leaveTitle": {},
+  "workItems.project.makeLead": {},
+  "workItems.project.makeMember": {},
+  "workItems.project.milestoneAdd": {},
+  "workItems.project.milestoneName": {},
   "workItems.project.mixed": {},
+  "workItems.project.more": {},
+  "workItems.project.moreOf": {
+    "name": "string"
+  },
+  "workItems.project.moveDown": {},
+  "workItems.project.moveUp": {},
+  "workItems.project.name": {},
   "workItems.project.newName": {},
   "workItems.project.nextDate": {},
+  "workItems.project.nobodyConfirms": {},
+  "workItems.project.nobodyTakes": {},
   "workItems.project.noMatch": {},
+  "workItems.project.noneNow": {},
+  "workItems.project.nonePlanned": {},
+  "workItems.project.noProjects": {},
+  "workItems.project.noReturn": {},
   "workItems.project.notFound": {},
   "workItems.project.nothingActive": {},
+  "workItems.project.notInProject": {},
   "workItems.project.now": {},
   "workItems.project.nowDoing": {},
   "workItems.project.nowReady": {},
   "workItems.project.partial": {},
   "workItems.project.paused": {},
+  "workItems.project.peopleOnly": {},
+  "workItems.project.personUnavailable": {},
   "workItems.project.proposals": {
     "count": "number"
   },
+  "workItems.project.remove": {},
+  "workItems.project.removeBody": {},
+  "workItems.project.removeTitle": {
+    "name": "string"
+  },
+  "workItems.project.saving": {},
+  "workItems.project.settings": {},
+  "workItems.project.stageBuild": {},
+  "workItems.project.stageChoose": {},
+  "workItems.project.stageConfirm": {},
+  "workItems.project.stageDecide": {},
+  "workItems.project.stagePolish": {},
+  "workItems.project.stageRelease": {},
+  "workItems.project.stageReview": {},
+  "workItems.project.stages": {},
+  "workItems.project.stageSend": {},
+  "workItems.project.stageWrite": {},
   "workItems.project.tabActive": {},
   "workItems.project.tabOverview": {},
+  "workItems.project.tabPeople": {},
+  "workItems.project.tabTeam": {},
   "workItems.project.title": {},
+  "workItems.project.toolOf": {
+    "name": "string",
+    "tool": "string"
+  },
+  "workItems.project.useAgent": {
+    "name": "string"
+  },
+  "workItems.project.writing": {},
   "workItems.property.agent": {},
   "workItems.property.choose": {},
   "workItems.property.date": {},
@@ -651,26 +805,96 @@ export interface MessageArgs {
   "workItems.plan.steps": Record<string, never>;
   "workItems.plan.stop": Record<string, never>;
   "workItems.plan.title": { agent: string };
+  "workItems.project.addAndAssign": Record<string, never>;
+  "workItems.project.addPerson": Record<string, never>;
+  "workItems.project.agents": Record<string, never>;
+  "workItems.project.agentUnavailable": Record<string, never>;
+  "workItems.project.anySide": Record<string, never>;
+  "workItems.project.archive": Record<string, never>;
+  "workItems.project.archiveBody": Record<string, never>;
+  "workItems.project.archivedCount": { count: number };
+  "workItems.project.archivedNow": Record<string, never>;
+  "workItems.project.archivedTag": Record<string, never>;
+  "workItems.project.archiveTitle": Record<string, never>;
   "workItems.project.back": Record<string, never>;
+  "workItems.project.busyWith": { count: number; title: string };
+  "workItems.project.cannotAdd": Record<string, never>;
   "workItems.project.channelWork": Record<string, never>;
+  "workItems.project.clearDate": Record<string, never>;
+  "workItems.project.create": Record<string, never>;
+  "workItems.project.createFailed": Record<string, never>;
   "workItems.project.daysLeft": { days: number };
+  "workItems.project.development": Record<string, never>;
   "workItems.project.empty": Record<string, never>;
+  "workItems.project.everyAgent": Record<string, never>;
+  "workItems.project.everyone": Record<string, never>;
+  "workItems.project.full": Record<string, never>;
+  "workItems.project.goal": Record<string, never>;
+  "workItems.project.goalHint": Record<string, never>;
   "workItems.project.groupByProject": Record<string, never>;
+  "workItems.project.idle": Record<string, never>;
+  "workItems.project.itsAssignee": Record<string, never>;
+  "workItems.project.kind": Record<string, never>;
+  "workItems.project.lastLead": Record<string, never>;
+  "workItems.project.lead": Record<string, never>;
+  "workItems.project.leadOnly": Record<string, never>;
+  "workItems.project.leave": Record<string, never>;
+  "workItems.project.leaveBody": Record<string, never>;
+  "workItems.project.leaveForGood": Record<string, never>;
+  "workItems.project.leaveTitle": Record<string, never>;
+  "workItems.project.makeLead": Record<string, never>;
+  "workItems.project.makeMember": Record<string, never>;
+  "workItems.project.milestoneAdd": Record<string, never>;
+  "workItems.project.milestoneName": Record<string, never>;
   "workItems.project.mixed": Record<string, never>;
+  "workItems.project.more": Record<string, never>;
+  "workItems.project.moreOf": { name: string };
+  "workItems.project.moveDown": Record<string, never>;
+  "workItems.project.moveUp": Record<string, never>;
+  "workItems.project.name": Record<string, never>;
   "workItems.project.newName": Record<string, never>;
   "workItems.project.nextDate": Record<string, never>;
+  "workItems.project.nobodyConfirms": Record<string, never>;
+  "workItems.project.nobodyTakes": Record<string, never>;
   "workItems.project.noMatch": Record<string, never>;
+  "workItems.project.noneNow": Record<string, never>;
+  "workItems.project.nonePlanned": Record<string, never>;
+  "workItems.project.noProjects": Record<string, never>;
+  "workItems.project.noReturn": Record<string, never>;
   "workItems.project.notFound": Record<string, never>;
   "workItems.project.nothingActive": Record<string, never>;
+  "workItems.project.notInProject": Record<string, never>;
   "workItems.project.now": Record<string, never>;
   "workItems.project.nowDoing": Record<string, never>;
   "workItems.project.nowReady": Record<string, never>;
   "workItems.project.partial": Record<string, never>;
   "workItems.project.paused": Record<string, never>;
+  "workItems.project.peopleOnly": Record<string, never>;
+  "workItems.project.personUnavailable": Record<string, never>;
   "workItems.project.proposals": { count: number };
+  "workItems.project.remove": Record<string, never>;
+  "workItems.project.removeBody": Record<string, never>;
+  "workItems.project.removeTitle": { name: string };
+  "workItems.project.saving": Record<string, never>;
+  "workItems.project.settings": Record<string, never>;
+  "workItems.project.stageBuild": Record<string, never>;
+  "workItems.project.stageChoose": Record<string, never>;
+  "workItems.project.stageConfirm": Record<string, never>;
+  "workItems.project.stageDecide": Record<string, never>;
+  "workItems.project.stagePolish": Record<string, never>;
+  "workItems.project.stageRelease": Record<string, never>;
+  "workItems.project.stageReview": Record<string, never>;
+  "workItems.project.stages": Record<string, never>;
+  "workItems.project.stageSend": Record<string, never>;
+  "workItems.project.stageWrite": Record<string, never>;
   "workItems.project.tabActive": Record<string, never>;
   "workItems.project.tabOverview": Record<string, never>;
+  "workItems.project.tabPeople": Record<string, never>;
+  "workItems.project.tabTeam": Record<string, never>;
   "workItems.project.title": Record<string, never>;
+  "workItems.project.toolOf": { name: string; tool: string };
+  "workItems.project.useAgent": { name: string };
+  "workItems.project.writing": Record<string, never>;
   "workItems.property.agent": Record<string, never>;
   "workItems.property.choose": Record<string, never>;
   "workItems.property.date": Record<string, never>;

@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ChevronDown, Plus } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, ChevronDown, Ellipsis, Plus } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { archiveProject, removeProjectMember } from "@momo/core/features/projects/api";
+import { isLastLead } from "@momo/core/features/projects/model";
 import { countWork, filterWork, pickOf, splitProposals, WORK_GROUPINGS, type WorkGrouping, type WorkLook } from "@momo/core/features/projects/work";
 import { WORK_PRIORITIES, WORK_PRIORITY_KEY, WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import type { RosterMember } from "@momo/core/lib/api";
+import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { Button } from "@/design/ui/button";
+import { ConfirmDialog } from "@/design/ui/confirm-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
 import { IconButton } from "@/design/ui/icon-button";
 import { Picker } from "@/design/ui/picker";
+import { UnderlineTabs } from "@/design/ui/underline-tabs";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { MemberFaces } from "@/features/common/MemberFaces";
 import { Skeleton } from "@/features/common/States";
@@ -17,8 +23,11 @@ import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { PriorityMark } from "@/features/workItems/WorkMarks";
 import { WorkViewBar, type WorkFilterItem } from "@/features/workItems/WorkViewBar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { projectPath } from "./paths";
+import { projectPath, projectTeamPath } from "./paths";
+import { ProjectSettings } from "./ProjectSettings";
+import { ProjectTeam, RemoveConfirm, useLeave } from "./ProjectTeam";
 import type { ProjectView } from "./useProjects";
+import { useProjectWrite } from "./useProjectWrite";
 import { ProjectWorkList, type WorkListContext } from "./WorkList";
 
 // Reading this as: one project's open work, grouped and filtered in place, for internal team users on web + Tauri, density 8/10,
@@ -51,8 +60,9 @@ function readLook(id: string): Look {
   }
 }
 
-export function ProjectPage({ view, views, ctx, notices, newSignal }: {
+export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   view: ProjectView;
+  tab: "list" | "team";
   views: readonly ProjectView[];
   ctx: WorkListContext;
   notices: ReactNode;
@@ -78,16 +88,19 @@ export function ProjectPage({ view, views, ctx, notices, newSignal }: {
   }, [project.id, look.quick, look.group, look.picked]);
 
   // 새 업무 줄은 「맡길 수 있음」 묶음 끝에 선다. 친 업무가 거르기에 가려지지 않게 거르기를 풀고 상태로 묶는다.
+  const archived = project.archived;
   const compose = useCallback(() => {
+    if (archived) return;
     change({ ...ALL });
     setComposing(true);
-  }, [change]);
+  }, [archived, change]);
   const seen = useRef(newSignal);
   useEffect(() => {
     if (newSignal === seen.current) return;
     seen.current = newSignal;
     compose();
-  }, [newSignal, compose]);
+    if (tab !== "list") navigate(projectPath(project.id));
+  }, [newSignal, compose, tab, navigate, project.id]);
   useEffect(() => {
     if (!asked) return;
     compose();
@@ -105,6 +118,7 @@ export function ProjectPage({ view, views, ctx, notices, newSignal }: {
   const people = membersOf("human");
   const agents = membersOf("agent");
   const replyWord = formatMessage(WORK_STATE_KEY.needsReply);
+  const teamWord = formatMessage("workItems.project.tabTeam");
   const names = (members: readonly RosterMember[]) => members.map((m) => m.displayName).join(", ");
 
   const work = view.work === undefined ? undefined : ctx.edits.shown(splitProposals(view.work).work);
@@ -145,14 +159,32 @@ export function ProjectPage({ view, views, ctx, notices, newSignal }: {
               }
             />
           </h1>
+          {archived ? <span className="work-tag">{formatMessage("workItems.project.archivedTag")}</span> : null}
           <span className="work-goal">{project.goal}</span>
           <TryOnHeadSlot />
-          {people.length > 0 ? <MemberFaces members={people} max={3} label={names(people)} /> : null}
-          {agents.length > 0 ? <MemberFaces members={agents} max={4} label={names(agents)} /> : null}
+          {people.length > 0 || agents.length > 0 ? (
+            <Link to={projectTeamPath(project.id)} aria-label={[teamWord, names([...people, ...agents])].join(", ")} className="project-faces hover:bg-surface-hover focus-visible:focus-ring">
+              <MemberFaces members={people} max={3} />
+              <MemberFaces members={agents} max={4} />
+            </Link>
+          ) : null}
+          {detail === undefined ? null : <ProjectMenu view={{ ...view, detail }} me={ctx.me} />}
+        </div>
+        <div className="work-head-tabs">
+          <UnderlineTabs
+            label={project.name}
+            activeId={tab}
+            items={[
+              { id: "list", label: formatMessage("workItems.nav.title"), to: projectPath(project.id) },
+              { id: "team", label: teamWord, to: projectTeamPath(project.id) },
+            ]}
+          />
         </div>
       </header>
       {notices}
-      <div className="work-ground">
+      {tab === "team" ? (
+        <div className="work-ground">{detail === undefined ? <Skeleton ready={false} rows={6} className="p-2" /> : <ProjectTeam view={{ ...view, detail }} views={views} ctx={ctx} />}</div>
+      ) : <div className="work-ground">
         <div className="work-stack">
           <div className="work-list">
             <WorkViewBar
@@ -168,7 +200,7 @@ export function ProjectPage({ view, views, ctx, notices, newSignal }: {
               groups={WORK_GROUPINGS.map((g) => ({ id: g, label: formatMessage(GROUPING_KEY[g]) }))}
               group={look.group}
               onGroup={(group) => { setComposing(false); change({ group: group as WorkGrouping }); }}
-              onNew={compose}
+              onNew={archived ? undefined : compose}
             />
           </div>
           {work === undefined ? <Skeleton ready={false} rows={6} className="p-2" /> : (
@@ -186,7 +218,7 @@ export function ProjectPage({ view, views, ctx, notices, newSignal }: {
             <div className="work-list">
               <div className="work-card work-state-card">
                 {formatMessage(work.length === 0 ? "workItems.project.empty" : "workItems.project.noMatch")}
-                {work.length === 0 ? (
+                {work.length === 0 ? archived ? null : (
                   <Button size="sm" className="tap-target" onClick={compose} data-new-work=""><Plus aria-hidden="true" />{formatMessage("workItems.list.new")}</Button>
                 ) : (
                   <Button size="sm" variant="secondary" className="tap-target" onClick={() => change({ quick: null, query: "", picked: [] })}>{formatMessage("workItems.viewBar.clear")}</Button>
@@ -195,7 +227,64 @@ export function ProjectPage({ view, views, ctx, notices, newSignal }: {
             </div>
           ) : null}
         </div>
-      </div>
+      </div>}
     </div>
+  );
+}
+
+/** 프로젝트의 일. 이끄는 사람에게는 설정과 보관이, 누구에게나 나가기가 선다. 보관한 뒤에는 나가기만 남는다. */
+function ProjectMenu({ view, me }: { view: ProjectView & { detail: NonNullable<ProjectView["detail"]> }; me: string }) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const { project, detail } = view;
+  const write = useProjectWrite(workspaceId, project.id);
+  const leave = useLeave(project.id);
+  const [asking, setAsking] = useState<"settings" | "archive" | "leave" | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const canEdit = project.myRole === "lead" && !project.archived;
+  const close = () => { setAsking(null); write.clear(); };
+  const archiveError = write.failure("archive");
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton ref={opener} size="sm" tooltip={false} label={formatMessage("workItems.project.moreOf", { name: project.name })} className="tap-target ms-auto text-ink-muted">
+            <Ellipsis aria-hidden="true" />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {canEdit ? <DropdownMenuItem onSelect={() => setAsking("settings")}>{formatMessage("workItems.project.settings")}</DropdownMenuItem> : null}
+          {canEdit ? <DropdownMenuItem onSelect={() => setAsking("archive")}>{formatMessage("workItems.project.archive")}</DropdownMenuItem> : null}
+          {isLastLead(detail, me)
+            ? canEdit ? null : <DropdownMenuItem disabled>{formatMessage("workItems.project.lastLead")}</DropdownMenuItem>
+            : <DropdownMenuItem onSelect={() => setAsking("leave")}>{formatMessage("workItems.project.leave")}</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ProjectSettings detail={detail} opener={opener.current} open={asking === "settings"} onOpenChange={(open) => { if (!open) close(); }} />
+      <ConfirmDialog
+        open={asking === "archive"}
+        onOpenChange={(open) => { if (!open) close(); }}
+        opener={opener.current}
+        tone="destructive"
+        title={formatMessage("workItems.project.archiveTitle")}
+        description={formatMessage("workItems.project.archiveBody")}
+        confirmLabel={formatMessage("workItems.project.archive")}
+        busyLabel={formatMessage("workItems.project.saving")}
+        cancelLabel={formatMessage("workItems.create.cancel")}
+        busy={write.busy("archive")}
+        error={archiveError === null ? null : formatMessage(archiveError)}
+        onConfirm={async () => { if (await write.run("archive", () => archiveProject(workspaceId, project.id))) close(); }}
+        testId="project-archive"
+      />
+      <RemoveConfirm
+        asking={asking === "leave" ? { name: "", me: true } : null}
+        archived={project.archived}
+        busy={write.busy("leave")}
+        opener={opener.current}
+        error={write.failure("leave")}
+        onClose={close}
+        onConfirm={async () => { if (await write.run("leave", () => removeProjectMember(workspaceId, project.id, me))) leave(); }}
+      />
+    </>
   );
 }

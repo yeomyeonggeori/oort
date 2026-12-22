@@ -2,7 +2,7 @@ import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wi
 
 // =============================================================================
 // 프로젝트 모형 (#8202, ADR-0236). 화면 문구는 여기 없다.
-// 단계의 맡는 쪽(`handler`)과 연결 막기는 설정 화면(다음 PR)이 읽을 때 더한다 — 읽지 않는 칸을 옮겨 두지 않는다.
+// 한 번에 도는 수 · 멈춤 켜기 · 끝나면(`onDone`) · 연결 막기는 아직 화면이 다루지 않아 옮기지 않는다.
 // =============================================================================
 
 export type ProjectRole = "lead" | "member";
@@ -12,13 +12,27 @@ export interface Project {
   name: string;
   goal: string | null;
   paused: boolean;
+  /** 보관한 프로젝트. 되돌리지 못하고 읽기만 한다. 빼기와 나가기만 남는다(ADR-0236 D1 · D3). */
+  archived: boolean;
   myRole: ProjectRole;
 }
 
-export interface ProjectMember { memberId: string; kind: "human" | "agent"; role: ProjectRole }
+/** `available`이 거짓이면 자리는 있지만 지금은 움직이지 못한다(정지 · 게스트 · 꺼진 에이전트). */
+export interface ProjectMember { memberId: string; kind: "human" | "agent"; role: ProjectRole; available: boolean }
+/**
+ * 단계를 맡는 쪽. 서버는 한 단계에 하나만 받는다. `person`의 null은 「그 업무의 담당」이다.
+ * `connection`은 받아서 보여 주기만 한다: 프로젝트로 좁힌 연결을 만드는 길이 아직 없다(WV-2c).
+ */
+export type StageHandler =
+  | { kind: "any" }
+  | { kind: "agent"; memberId: string }
+  | { kind: "person"; memberId: string | null }
+  | { kind: "connection"; ownerMemberId: string; tool: string };
+/** `available`이 거짓이면 정한 쪽이 지금 맡지 못한다. 서버는 다른 쪽을 대신 세우지 않는다. */
+export interface ProjectStage { id: string; name: string; handler: StageHandler; available: boolean }
 /** 덩어리. 날짜는 날짜만(`YYYY-MM-DD`)이고 시각이 없다. */
 export interface ProjectMilestone { id: string; name: string; dueDate: string | null }
-export interface ProjectDetail { project: Project; members: ProjectMember[]; milestones: ProjectMilestone[] }
+export interface ProjectDetail { project: Project; members: ProjectMember[]; stages: ProjectStage[]; milestones: ProjectMilestone[] }
 
 const role = (value: string | undefined): ProjectRole => (value === "lead" ? "lead" : "member");
 
@@ -26,7 +40,7 @@ function projectFromWire(value: unknown): Project | null {
   const id = str(value, "id");
   const name = str(value, "name");
   if (id === undefined || name === undefined) return null;
-  return { id, name, goal: str(value, "goal") || null, paused: bool(value, "paused") === true, myRole: role(str(value, "myRole")) };
+  return { id, name, goal: str(value, "goal") || null, paused: bool(value, "paused") === true, archived: str(value, "state") === "archived", myRole: role(str(value, "myRole")) };
 }
 
 export function projectsPageFromWire(value: unknown): { projects: Project[]; nextCursor: string | null } {
@@ -38,19 +52,37 @@ export function projectsPageFromWire(value: unknown): { projects: Project[]; nex
   };
 }
 
+function handlerFromWire(value: unknown): StageHandler | null {
+  const kind = str(value, "kind");
+  const memberId = str(value, "memberId");
+  if (kind === "any") return { kind };
+  if (kind === "person") return { kind, memberId: memberId ?? null };
+  if (kind === "agent") return memberId === undefined ? null : { kind, memberId };
+  const ownerMemberId = str(value, "ownerMemberId");
+  return kind === "connection" && ownerMemberId !== undefined ? { kind, ownerMemberId, tool: str(value, "tool") ?? "" } : null;
+}
+
 const byPosition = (a: unknown, b: unknown) => (num(a, "position") ?? 0) - (num(b, "position") ?? 0);
 
 export function projectDetailFromWire(value: unknown): ProjectDetail {
   const project = projectFromWire(record(value)?.project);
   const members = arrayField(value, "members");
+  const stages = arrayField(value, "stages");
   const milestones = arrayField(value, "milestones");
-  if (project === null || members === null || milestones === null) throw new WireShapeError();
+  if (project === null || members === null || stages === null || milestones === null) throw new WireShapeError();
   return {
     project,
     members: members.flatMap((row) => {
       const memberId = str(row, "memberId");
       const kind = str(row, "kind");
-      return memberId === undefined || (kind !== "human" && kind !== "agent") ? [] : [{ memberId, kind, role: role(str(row, "role")) }];
+      return memberId === undefined || (kind !== "human" && kind !== "agent") ? [] : [{ memberId, kind, role: role(str(row, "role")), available: bool(row, "available") !== false }];
+    }),
+    stages: [...stages].sort(byPosition).flatMap((row) => {
+      const id = str(row, "id");
+      const name = str(row, "name");
+      const handler = handlerFromWire(record(row)?.handler);
+      return id === undefined || name === undefined || handler === null ? []
+        : [{ id, name, handler, available: bool(record(row)?.handler, "available") !== false }];
     }),
     milestones: [...milestones].sort(byPosition).flatMap((row) => {
       const id = str(row, "id");
@@ -58,6 +90,19 @@ export function projectDetailFromWire(value: unknown): ProjectDetail {
       return id === undefined || name === undefined ? [] : [{ id, name, dueDate: str(row, "dueDate") || null }];
     }),
   };
+}
+
+/** 서버의 본 둘(`projects.rs` `template`). 만든 뒤의 단계는 서버의 답을 읽는다. */
+export type ProjectTemplate = "development" | "writing";
+export const PROJECT_NAME_MAX = 100;
+export const PROJECT_GOAL_MAX = 200;
+/** 사람과 에이전트를 합쳐 한 프로젝트의 자리(ADR-0236 D3). */
+export const PROJECT_SEATS = 50;
+
+/** 이 사람이 하나 남은 「지금 움직일 수 있는」 이끄는 사람인가. 그러면 내리거나 빼거나 나갈 수 없다. */
+export function isLastLead(detail: ProjectDetail, memberId: string): boolean {
+  const leads = detail.members.filter((m) => m.role === "lead" && m.available);
+  return leads.length === 1 && leads[0]!.memberId.toLowerCase() === memberId.toLowerCase();
 }
 
 const DAY_MS = 86_400_000;

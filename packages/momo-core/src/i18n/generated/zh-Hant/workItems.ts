@@ -1089,16 +1089,130 @@ export const catalog: MessageCatalog = {
       "value": " · 工作計畫草稿"
     }
   ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "加入並交辦"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "新增人員"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "目前無法使用"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "誰有空誰來"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "封存"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "所有人都只能檢視，且無法復原。"
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個已封存專案"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "此專案已封存"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "已封存"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "封存此專案？"
+    }
+  ],
   "workItems.project.back": [
     {
       "type": 0,
       "value": "返回工作項"
     }
   ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 等另外 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 項"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "目前無法加入"
+    }
+  ],
   "workItems.project.channelWork": [
     {
       "type": 0,
       "value": "頻道工作項"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "清除日期"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "新增專案"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "無法建立專案"
     }
   ],
   "workItems.project.daysLeft": [
@@ -1142,10 +1256,46 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "開發"
+    }
+  ],
   "workItems.project.empty": [
     {
       "type": 0,
       "value": "還沒有工作項"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "顯示所有代理"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "顯示所有人"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "專案人數已滿"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "目標"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "用一句話"
     }
   ],
   "workItems.project.groupByProject": [
@@ -1154,10 +1304,128 @@ export const catalog: MessageCatalog = {
       "value": "依專案"
     }
   ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "閒置"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "工作項的負責人"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "類型"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "至少需要一位負責人"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "負責人"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "只有負責人可以變更"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "退出"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "你將無法再檢視此專案的工作項。"
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "專案已封存，無法再次加入。"
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "退出此專案？"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "設為負責人"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "改為成員"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "新增里程碑"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "里程碑名稱"
+    }
+  ],
   "workItems.project.mixed": [
     {
       "type": 0,
       "value": "合併"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "顯示更多"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的更多操作"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "下移"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "上移"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "名稱"
     }
   ],
   "workItems.project.newName": [
@@ -1172,10 +1440,46 @@ export const catalog: MessageCatalog = {
       "value": "下個日期"
     }
   ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "目前沒有可確認的人"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "目前沒有可負責的一方"
+    }
+  ],
   "workItems.project.noMatch": [
     {
       "type": 0,
       "value": "沒有符合的工作項"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "目前沒有"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "沒有規劃中的工作項"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "還沒有專案"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "專案已封存，無法再次加入。"
     }
   ],
   "workItems.project.notFound": [
@@ -1188,6 +1492,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "沒有進行中的工作項"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "不在此專案中"
     }
   ],
   "workItems.project.now": [
@@ -1220,6 +1530,18 @@ export const catalog: MessageCatalog = {
       "value": "已全部暫停"
     }
   ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "僅限人員"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "目前無法檢視此專案"
+    }
+  ],
   "workItems.project.proposals": [
     {
       "type": 2,
@@ -1229,6 +1551,104 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 則建議"
+    }
+  ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "此人將無法再檢視此專案的工作項。"
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 0,
+      "value": "移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "正在儲存"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "專案設定"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "製作"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "選題"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "確認"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "確定"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "潤飾"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "發布"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "檢查"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "各階段由誰負責"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "傳送"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "撰寫"
     }
   ],
   "workItems.project.tabActive": [
@@ -1243,10 +1663,52 @@ export const catalog: MessageCatalog = {
       "value": "總覽"
     }
   ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "人員"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "人員與代理"
+    }
+  ],
   "workItems.project.title": [
     {
       "type": 0,
       "value": "專案"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 0,
+      "value": "使用 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "寫作"
     }
   ],
   "workItems.property.agent": [

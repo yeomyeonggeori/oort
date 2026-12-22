@@ -1089,16 +1089,130 @@ export const catalog: MessageCatalog = {
       "value": " · 工作计划草稿"
     }
   ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "添加并交办"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "添加人员"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "目前无法使用"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "谁有空谁来"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "归档"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "所有人都只能查看，且无法撤销。"
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个已归档项目"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "此项目已归档"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "已归档"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "归档此项目？"
+    }
+  ],
   "workItems.project.back": [
     {
       "type": 0,
       "value": "返回工作项"
     }
   ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 等另外 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "目前无法添加"
+    }
+  ],
   "workItems.project.channelWork": [
     {
       "type": 0,
       "value": "频道工作项"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "清除日期"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "新建项目"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "无法创建项目"
     }
   ],
   "workItems.project.daysLeft": [
@@ -1142,10 +1256,46 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "开发"
+    }
+  ],
   "workItems.project.empty": [
     {
       "type": 0,
       "value": "还没有工作项"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "显示所有智能体"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "显示所有人"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "项目人数已满"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "目标"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "用一句话"
     }
   ],
   "workItems.project.groupByProject": [
@@ -1154,10 +1304,128 @@ export const catalog: MessageCatalog = {
       "value": "按项目"
     }
   ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "空闲"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "工作项的负责人"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "类型"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "至少需要一位负责人"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "负责人"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "只有负责人可以更改"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "退出"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "你将无法再查看此项目的工作项。"
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "项目已归档，无法再次加入。"
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "退出此项目？"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "设为负责人"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "改为成员"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "添加里程碑"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "里程碑名称"
+    }
+  ],
   "workItems.project.mixed": [
     {
       "type": 0,
       "value": "合并"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "显示更多"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的更多操作"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "下移"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "上移"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "名称"
     }
   ],
   "workItems.project.newName": [
@@ -1172,10 +1440,46 @@ export const catalog: MessageCatalog = {
       "value": "下个日期"
     }
   ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "目前没有可确认的人"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "目前没有可负责的一方"
+    }
+  ],
   "workItems.project.noMatch": [
     {
       "type": 0,
       "value": "没有符合的工作项"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "目前没有"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "没有计划中的工作项"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "还没有项目"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "项目已归档，无法再次添加。"
     }
   ],
   "workItems.project.notFound": [
@@ -1188,6 +1492,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "没有进行中的工作项"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "不在此项目中"
     }
   ],
   "workItems.project.now": [
@@ -1220,6 +1530,18 @@ export const catalog: MessageCatalog = {
       "value": "已全部暂停"
     }
   ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "仅限人员"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "目前无法查看此项目"
+    }
+  ],
   "workItems.project.proposals": [
     {
       "type": 2,
@@ -1229,6 +1551,104 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 条建议"
+    }
+  ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "此人将无法再查看此项目的工作项。"
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 0,
+      "value": "移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "正在保存"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "项目设置"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "制作"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "选题"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "确认"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "确定"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "润色"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "发布"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "检查"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "各阶段由谁负责"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "发送"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "撰写"
     }
   ],
   "workItems.project.tabActive": [
@@ -1243,10 +1663,52 @@ export const catalog: MessageCatalog = {
       "value": "总览"
     }
   ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "人员"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "人员与智能体"
+    }
+  ],
   "workItems.project.title": [
     {
       "type": 0,
       "value": "项目"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 0,
+      "value": "使用 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "写作"
     }
   ],
   "workItems.property.agent": [

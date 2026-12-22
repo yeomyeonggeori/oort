@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { ApiError, uuidEq } from "@momo/core/lib/api";
+import { memberFor } from "@momo/core/features/workspace/directory";
 import { getProject, listProjects, listProjectWork, projectOfWorkFrame, projectQueryKeys } from "@momo/core/features/projects/api";
 import type { Project, ProjectDetail } from "@momo/core/features/projects/model";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { retriesAfter } from "@/app/queryClient";
 import { useSession } from "@/app/session";
+import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
 // 프로젝트 화면이 읽는 것과, 권한을 잃었을 때 걷는 것 (#8202, ADR-0236).
 //
 // 볼 수 있는 것의 정본은 프로젝트 목록 하나다. 서버는 프로젝트에서 빠진 사람에게 아무 신호도 보내지 않으므로(프레임의 받는 사람은 지금
-// 볼 수 있는 사람이다), 목록을 이 화면이 보이는 동안 1분마다, 창으로 돌아올 때, 다시 이어질 때 읽는다. 목록에서 빠진 프로젝트는 그 자리에서
-// 화면에서 사라지고 받아 둔 사람 · 덩어리 · 업무도 지운다. 하나 읽기가 먼저 404를 받으면 목록을 기다리지 않고 숨긴다.
+// 볼 수 있는 사람이다), 목록을 이 화면이 보이는 동안 1분마다, 화면을 열 때와 창으로 돌아올 때마다, 다시 이어질 때 읽는다. 목록에서 빠진
+// 프로젝트는 그 자리에서 화면에서 사라지고 받아 둔 사람 · 덩어리 · 업무도 지운다. 하나 읽기가 먼저 404를 받으면 목록에서 바로 빼서 함께
+// 지운다. 쓰기의 404는 뜻이 둘이라(`api.ts`) 그 프로젝트를 다시 읽는 신호로만 쓴다.
 
 const REFRESH_MS = 60_000;
 const FRAME_WINDOW_MS = 250;
@@ -33,16 +36,25 @@ function useProjectList(workspaceId: string) {
     keepPrevious: true,
     // 돌아올 때마다 묻는다. 30초 안의 답이라도 그 사이 프로젝트에서 빠졌을 수 있다.
     refetchOnWindowFocus: "always",
+    refetchOnMount: "always",
     queryKey: projectQueryKeys.list(workspaceId),
     queryFn: () => listProjects(workspaceId),
     enabled: workspaceId !== "",
   });
-  const projects: Project[] | undefined = query.data;
+  const client = useQueryClient();
+  const queryKey = projectQueryKeys.list(workspaceId);
+  // 보호 조회는 읽기가 떠 있는 동안 손으로 고친 것을 화면에 내지 않는다(그 답이 정본이다). 걷을 때는 그 답을 기다리지 않는다: 받아 둔
+  // 목록에서 뺀 것은 바로 빠지고, 고친 것은 고친 대로 보인다. 좁히기만 하고, 답에 없던 것을 더하지는 않는다.
+  const kept = client.getQueryData<Project[]>(queryKey);
+  const granted: Project[] | undefined = query.data;
+  const projects = useMemo(
+    () => (kept === undefined ? granted : granted?.flatMap((p) => kept.find((k) => k.id === p.id) ?? [])),
+    [granted, kept]
+  );
   const gone = query.denied && isGone(query.error);
 
   // 목록에서 빠진 프로젝트의 것을 지운다. 첫 답을 받기 전에는 지울 까닭이 없다. 목록을 읽는 자리에 두는 까닭: 하나뿐인 프로젝트에서
   // 빠지면 프로젝트 화면이 그 순간 사라지므로, 그 화면 안에서는 지울 틈이 없다. 남는 쪽(`useProjectsEntry`)이 지운다.
-  const client = useQueryClient();
   const known = projects !== undefined || gone;
   const keep = (projects ?? []).map((p) => p.id.toLowerCase()).join(",");
   useEffect(() => {
@@ -66,15 +78,26 @@ function readHint(workspaceId: string): boolean | null {
 }
 
 /**
- * 「업무」를 열었을 때 어느 화면인가. 볼 프로젝트가 하나라도 있으면 프로젝트 화면이고, 기능이 없는 서버 · 든 프로젝트가 없는 사람은
- * 지금 화면 그대로다. 지난번 답을 기기에 적어 두어, 기능이 없는 서버에서 화면이 한 박자 늦게 서지 않고 승인 단추가 눈앞에서 다른
+ * 「업무」를 열었을 때 어느 화면인가. 서버에 기능이 있으면 프로젝트 화면이다(하나도 없으면 만들기가 선다). 기능이 없는 서버와, 프로젝트를
+ * 만들 수도 들 수도 없는 게스트는 지금 화면 그대로다. 지난번 답을 기기에 적어 두어, 기능이 없는 서버에서 화면이 한 박자 늦게 서지 않고 승인 단추가 눈앞에서 다른
  * 화면으로 바뀌지도 않는다: 지금 화면으로 선 방문은 끝까지 지금 화면이고, 새 답은 다음에 열 때 쓴다.
  */
 export function useProjectsEntry(workspaceId: string, asked: boolean): "projects" | "jobs" | "wait" {
   const { query, projects, gone } = useProjectList(workspaceId);
   const [hint] = useState(() => readHint(workspaceId));
   const staysJobs = useRef(false);
-  const has = gone ? false : projects === undefined ? null : projects.length > 0;
+  const { session } = useSession();
+  const roster = useDirectory(workspaceId);
+  const role = memberFor(roster.directory, session.member.id)?.role;
+  // 서버는 게스트에게도 빈 목록을 준다. 명부가 게스트라고 하기 전에는 빈 목록만으로 정하지 않는다.
+  const has = gone || role === "guest" ? false : projects === undefined || (projects.length === 0 && roster.isPending) ? null : true;
+  const client = useQueryClient();
+  useEffect(() => {
+    // react-query는 탭이 다시 보일 때만 안다. 맥 앱에서 다른 창을 쓰다 돌아오면 창은 줄곧 보였으므로 초점으로 안다.
+    const back = () => void client.invalidateQueries({ queryKey: projectQueryKeys.list(workspaceId) });
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, [client, workspaceId]);
   useEffect(() => {
     if (has === null) return;
     try {
@@ -103,10 +126,14 @@ export interface ProjectView {
   work: WorkItem[] | undefined;
 }
 
-export function useProjectViews(workspaceId: string) {
+/** `open`은 주소가 연 프로젝트다. 보관한 프로젝트는 열었을 때만 사람과 업무를 읽는다. */
+export function useProjectViews(workspaceId: string, open: string | null) {
   const client = useQueryClient();
   const list = useProjectList(workspaceId);
-  const projects = useMemo(() => list.projects ?? [], [list.projects]);
+  const projects = useMemo(
+    () => (list.projects ?? []).filter((p) => !p.archived || (open !== null && uuidEq(p.id, open))),
+    [list.projects, open]
+  );
   const details = useQueries({
     queries: projects.map((p) => ({ ...reading, queryKey: projectQueryKeys.one(workspaceId, p.id), queryFn: () => getProject(workspaceId, p.id) })),
   });
@@ -116,14 +143,21 @@ export function useProjectViews(workspaceId: string) {
 
   const lost = projects.filter((_, i) => isGone(details[i]?.error)).map((p) => p.id).join(",");
   useEffect(() => {
-    if (lost !== "") void client.invalidateQueries({ queryKey: projectQueryKeys.list(workspaceId) });
+    if (lost === "") return;
+    const gone = new Set(lost.split(","));
+    const queryKey = projectQueryKeys.list(workspaceId);
+    client.setQueryData<Project[]>(queryKey, (old) => old?.filter((p) => !gone.has(p.id)));
+    void client.invalidateQueries({ queryKey });
   }, [lost, client, workspaceId]);
 
   const views: ProjectView[] = projects.flatMap((project, i) =>
     isGone(details[i]?.error) ? [] : [{ project, detail: details[i]?.data, work: works[i]?.data }]);
   const broken = [...details, ...works].filter((q) => q.isError && q.data === undefined && !isGone(q.error));
   return {
-    views: list.projects === undefined ? undefined : views,
+    /** 지금 도는 프로젝트. 보관한 것은 어느 수 · 목록 · 고르기에도 들지 않는다. */
+    views: list.projects === undefined ? undefined : views.filter((v) => !v.project.archived),
+    archived: (list.projects ?? []).filter((p) => p.archived),
+    opened: open === null ? undefined : views.find((v) => uuidEq(v.project.id, open)),
     failed: list.query.isError && list.projects === undefined,
     partial: broken.length > 0,
     busy: list.query.isFetching || broken.some((q) => q.isFetching),

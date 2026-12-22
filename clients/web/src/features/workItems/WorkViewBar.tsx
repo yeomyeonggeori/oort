@@ -39,7 +39,8 @@ export interface WorkViewBarProps {
   /** 시간대로 보기(하고 있음 → 오늘 끝남 → 어제 …). 켜면 묶기 단추가 「시간대」로 바뀐다. 시각을 모르는 목록은 넘기지 않는다. */
   byTime?: boolean;
   onByTime?: (next: boolean) => void;
-  onNew: () => void;
+  /** 새 업무. 읽기만 하는 목록은 넘기지 않는다. */
+  onNew?: () => void;
 }
 
 const TOOL = "work-view-tool rounded-button-sm press-instant-fill hover:bg-surface-hover aria-expanded:bg-surface-hover focus-visible:focus-ring";
@@ -152,10 +153,12 @@ export function WorkViewBar(props: WorkViewBarProps) {
               <Eye aria-hidden="true" />
             </IconButton>
           ) : null}
-          <Button size="sm" aria-label={formatMessage("workItems.list.new")} className="work-view-new tap-target" onClick={onNew}>
-            <Plus aria-hidden="true" />
-            <span>{formatMessage("workItems.list.new")}</span>
-          </Button>
+          {onNew ? (
+            <Button size="sm" aria-label={formatMessage("workItems.list.new")} className="work-view-new tap-target" onClick={onNew}>
+              <Plus aria-hidden="true" />
+              <span>{formatMessage("workItems.list.new")}</span>
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

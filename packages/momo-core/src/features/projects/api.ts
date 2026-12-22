@@ -2,14 +2,21 @@ import { authedRequest } from "../../lib/api";
 import { record, str } from "../../lib/wire";
 import { listWorkItems, workItemQueryKeys } from "../workItems/api";
 import type { WorkItem } from "../workItems/model";
-import { projectDetailFromWire, projectsPageFromWire, type Project, type ProjectDetail } from "./model";
+import {
+  projectDetailFromWire, projectsPageFromWire,
+  type Project, type ProjectDetail, type ProjectRole, type ProjectTemplate, type StageHandler,
+} from "./model";
 
 // =============================================================================
-// 프로젝트 읽기 (#8202, ADR-0236 · 서버 #8123 · #8191).
+// 프로젝트 읽기와 고치기 (#8202, ADR-0236 · 서버 #8123 · #8191).
 //
-//   GET /v1/workspaces/{ws}/projects?state=active&cursor=&limit=   내가 든 프로젝트(커서)
+//   GET /v1/workspaces/{ws}/projects?state=active|archived&cursor=&limit=   내가 든 프로젝트(커서)
 //   GET …/projects/{id}                                            사람 · 단계 · 덩어리까지
 //   GET …/work-items?project={id}                                  그 프로젝트의 열린 업무(커서)
+//   POST …/projects · PATCH …/{id} · POST …/{id}/members · PATCH · DELETE …/members/{m} · PATCH …/stages/{s} · POST · PATCH …/milestones
+//
+// 고치기는 이끄는 사람만 하고(스스로 나가기는 누구나), 답은 바뀐 프로젝트 전체다. **넣기의 404는 두 뜻이다**: 프로젝트를 못 보거나,
+// 그 사람 · 에이전트를 넣을 수 없거나. 그래서 쓰기의 404로 권한을 잃었다고 보지 않고 프로젝트를 다시 읽어 가린다.
 //
 // 서버는 들지 않은 프로젝트와 없는 프로젝트를 같은 답으로 준다(하나 읽기 404, 업무 목록은 빈 목록). 그래서 「지금 볼 수 있는 것」의
 // 정본은 프로젝트 목록 하나다: 목록에서 빠진 프로젝트는 받아 둔 것까지 걷는다. 기능을 켜지 않은 서버는 모든 길이 404다.
@@ -47,10 +54,21 @@ async function everyPage<T>(read: (cursor: string | null) => Promise<{ rows: T[]
   return rows;
 }
 
-/** 내가 든 프로젝트 전부(보관한 것은 빠진다). */
-export function listProjects(workspaceId: string): Promise<Project[]> {
+/**
+ * 내가 든 프로젝트 전부. 보관한 것이 뒤에 선다. 둘을 다 받은 뒤에만 답한다: 한쪽만으로는 무엇이 빠졌는지 알 수 없다.
+ * **차례로 읽는다**: 함께 읽으면 그 사이 보관된 프로젝트가 양쪽 모두에서 빠질 수 있고, 빠진 프로젝트는 화면에서 걷힌다.
+ */
+export async function listProjects(workspaceId: string): Promise<Project[]> {
+  const active = await listProjectsIn(workspaceId, "active");
+  const archived = await listProjectsIn(workspaceId, "archived");
+  // 두 읽기 사이에 보관된 프로젝트는 양쪽에 있다. 보관한 쪽이 뒤의 사실이다(되돌리지 못한다).
+  const done = new Set(archived.map((p) => p.id));
+  return [...active.filter((p) => !done.has(p.id)), ...archived];
+}
+
+function listProjectsIn(workspaceId: string, state: "active" | "archived"): Promise<Project[]> {
   return everyPage(async (cursor) => {
-    const q = new URLSearchParams({ state: "active", limit: String(PAGE) });
+    const q = new URLSearchParams({ state, limit: String(PAGE) });
     if (cursor) q.set("cursor", cursor);
     const page = projectsPageFromWire((await authedRequest(`${projects(workspaceId)}?${q.toString()}`)).json<unknown>());
     return { rows: page.projects, nextCursor: page.nextCursor };
@@ -59,6 +77,45 @@ export function listProjects(workspaceId: string): Promise<Project[]> {
 
 export async function getProject(workspaceId: string, id: string): Promise<ProjectDetail> {
   return projectDetailFromWire((await authedRequest(`${projects(workspaceId)}/${encodeURIComponent(id)}`)).json<unknown>());
+}
+
+async function write(path: string, method: "POST" | "PATCH", body: unknown): Promise<ProjectDetail> {
+  const init = { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  return projectDetailFromWire((await authedRequest(path, init)).json<unknown>());
+}
+const one = (ws: string, id: string) => `${projects(ws)}/${encodeURIComponent(id)}`;
+
+/** 만들기에는 요청 키가 없다: 답을 못 받고 다시 부르면 둘이 생길 수 있다. 부르는 쪽이 목록을 먼저 다시 읽는다. */
+export function createProject(ws: string, input: { name: string; goal: string | null; template: ProjectTemplate }): Promise<ProjectDetail> {
+  return write(projects(ws), "POST", { name: input.name, template: input.template, ...(input.goal === null ? {} : { goal: input.goal }) });
+}
+export function updateProject(ws: string, id: string, change: { name?: string; goal?: string | null }): Promise<ProjectDetail> {
+  return write(one(ws, id), "PATCH", change);
+}
+/** 되돌리는 길이 없다. */
+export function archiveProject(ws: string, id: string): Promise<ProjectDetail> {
+  return write(one(ws, id), "PATCH", { state: "archived" });
+}
+export function addProjectMember(ws: string, id: string, memberId: string): Promise<ProjectDetail> {
+  return write(`${one(ws, id)}/members`, "POST", { memberId });
+}
+export function setProjectRole(ws: string, id: string, memberId: string, role: ProjectRole): Promise<ProjectDetail> {
+  return write(`${one(ws, id)}/members/${encodeURIComponent(memberId)}`, "PATCH", { role });
+}
+/** 빼기와 스스로 나가기. 보관한 뒤에도 된다. */
+export async function removeProjectMember(ws: string, id: string, memberId: string): Promise<void> {
+  await authedRequest(`${one(ws, id)}/members/${encodeURIComponent(memberId)}`, { method: "DELETE" });
+}
+/** `person`의 담당(null)은 빼지 않고 null로 보낸다(없으면 서버가 400). */
+export function setStageHandler(ws: string, id: string, stageId: string, handler: StageHandler): Promise<ProjectDetail> {
+  return write(`${one(ws, id)}/stages/${encodeURIComponent(stageId)}`, "PATCH", { handler });
+}
+export function createMilestone(ws: string, id: string, input: { name: string; dueDate: string | null }): Promise<ProjectDetail> {
+  return write(`${one(ws, id)}/milestones`, "POST", input);
+}
+/** `position`은 1부터다. */
+export function updateMilestone(ws: string, id: string, milestoneId: string, change: { name?: string; dueDate?: string | null; position?: number }): Promise<ProjectDetail> {
+  return write(`${one(ws, id)}/milestones/${encodeURIComponent(milestoneId)}`, "PATCH", change);
 }
 
 /** 한 프로젝트의 열린 업무 전부(제안도 실려 온다). 수를 세는 자리라 끝까지 읽은 뒤에만 답한다. */

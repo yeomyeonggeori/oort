@@ -12,17 +12,23 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 // 가짜 서버는 HTTP 자리(`authedRequest`)에 서고, 모양은 서버의 시험(`projects_pg.rs` · `project_work_items_pg.rs`)과 DTO에서 옮겼다.
 
 const ME = "0190aaaa-0000-7000-8000-000000000001";
+const PEER = "0190aaaa-0000-7000-8000-000000000002";
+const AGENT = "0190aaaa-0000-7000-8000-000000000003";
 const P1 = "0190cccc-0000-7000-8000-000000000001";
 const P2 = "0190cccc-0000-7000-8000-000000000002";
 const server = {
   on: true,
-  projects: [] as { id: string; name: string }[],
+  projects: [] as { id: string; name: string; archived?: boolean; role?: string }[],
+  addable: true,
+  createLost: false,
+  listHangs: false,
+  patches: [] as unknown[],
   items: {} as Record<string, Record<string, unknown>[]>,
   createFails: false,
   created: [] as Record<string, unknown>[],
 };
-const project = (p: { id: string; name: string }) => ({
-  id: p.id, name: p.name, goal: null, state: "active", maxActiveSteps: 10, paused: false, myRole: "member",
+const project = (p: { id: string; name: string; archived?: boolean; role?: string }) => ({
+  id: p.id, name: p.name, goal: null, state: p.archived ? "archived" : "active", maxActiveSteps: 3, paused: false, myRole: p.role ?? "member",
   createdByMemberId: ME, createdAtMs: 1_790_000_000_000, archivedAtMs: null,
 });
 const work = (number: number, projectId: string, title: string, activity = "none") => ({
@@ -31,22 +37,42 @@ const work = (number: number, projectId: string, title: string, activity = "none
   openStatus: "planned", activity,
 });
 const notFound = () => new ApiError(404, "not found");
+const seat = (memberId: string, role: string) => ({ memberId, kind: "human", role, available: true, connectionsBlocked: false, addedByMemberId: ME, joinedAtMs: 1 });
+const detailOf = (p: (typeof server.projects)[number]) => ({
+  project: project(p), members: [seat(ME, p.role ?? "member"), seat(PEER, "lead")],
+  stages: [
+    { id: "s1", position: 1, name: "만들기", handler: { kind: "any", memberId: null, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
+    { id: "s2", position: 2, name: "확인", handler: { kind: "person", memberId: null, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
+  ],
+  milestones: [],
+});
 const answer = (path: string, init?: { method?: string; body?: string }): unknown => {
   const url = new URL(path, "http://server.test");
   if (init?.method === "POST" && url.pathname.endsWith("/work-items")) {
     const body = JSON.parse(init.body!) as Record<string, unknown>;
     server.created.push(body);
     if (server.createFails) throw new TypeError("network");
+    if (!server.projects.some((p) => p.id === body.projectId)) throw notFound();
     const { activity: _none, ...item } = work(90 + server.created.length, String(body.projectId), String(body.title));
     return { workItem: item };
   }
-  const one = /\/projects\/([^/]+)$/.exec(url.pathname)?.[1];
+  const [, one, rest] = /\/projects(?:\/([^/]+)(\/.*)?)?$/.exec(url.pathname) ?? [];
   if (url.pathname.includes("/projects")) {
     if (!server.on) throw notFound();
-    if (one === undefined) return { projects: server.projects.map(project), nextCursor: null };
+    if (one === undefined && init?.method === "POST") {
+      const born = { id: `0190cccc-0000-7000-8000-0000000001${String(server.projects.length).padStart(2, "0")}`, name: (JSON.parse(init.body!) as { name: string }).name, role: "lead" };
+      server.projects.push(born);
+      if (server.createLost) throw new TypeError("network");
+      return detailOf(born);
+    }
+    if (one === undefined && server.listHangs) return new Promise(() => {});
+    if (one === undefined) return { projects: server.projects.filter((p) => (p.archived === true) === (url.searchParams.get("state") === "archived")).map(project), nextCursor: null };
     const found = server.projects.find((p) => p.id === one);
     if (!found) throw notFound();
-    return { project: project(found), members: [{ memberId: ME, kind: "human", role: "member", available: true, connectionsBlocked: false, addedByMemberId: ME, joinedAtMs: 1 }], stages: [], milestones: [] };
+    // 넣을 수 없는 에이전트의 답은 못 보는 프로젝트의 답과 같은 404다(`projects_pg.rs` an_agent_is_usable_only_if_the_lead_can_call_it).
+    if (rest === "/members" && init?.method === "POST" && !server.addable) throw notFound();
+    if (rest === undefined && init?.method === "PATCH") server.patches.push(JSON.parse(init.body!));
+    return detailOf(found);
   }
   // 볼 수 없는 프로젝트로 거르면 서버는 404가 아니라 빈 목록을 준다.
   const id = url.searchParams.get("project")!;
@@ -56,7 +82,7 @@ const answer = (path: string, init?: { method?: string; body?: string }): unknow
 vi.mock("@momo/core/lib/api", async (orig) => ({
   ...(await orig<object>()),
   authedRequest: async (path: string, init?: { method?: string; body?: string }) => {
-    const body = answer(path, init);
+    const body = await answer(path, init);
     return { json: () => body };
   },
 }));
@@ -69,8 +95,13 @@ const realtime = {
   },
 };
 vi.mock("@/app/session", async (orig) => ({ ...(await orig<object>()), useSession: () => ({ workspaceId: "ws", session: { member: { id: ME } }, realtime }) }));
-const me = { id: ME, kind: "human", displayName: "한지후", handle: "jihu", status: "active" } as RosterMember;
-vi.mock("@/features/workspace/useWorkspace", () => ({ useDirectory: () => ({ directory: makeDirectory([me]) }) }));
+const roster = { role: "member" };
+const members = () => [
+  { id: ME, kind: "human", displayName: "한지후", handle: "jihu", status: "active", role: roster.role },
+  { id: PEER, kind: "human", displayName: "이서연", handle: "seoyeon", status: "active", role: "member" },
+  { id: AGENT, kind: "agent", displayName: "가람", handle: "garam", status: "active" },
+] as RosterMember[];
+vi.mock("@/features/workspace/useWorkspace", () => ({ useDirectory: () => ({ directory: makeDirectory(members()), isPending: false }) }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => false }));
 vi.mock("@/app/SidebarDrawerToggle", () => ({ SidebarDrawerToggle: () => null }));
 vi.mock("@/features/settings/appearance/TryOnHeadSlot", () => ({ TryOnHeadSlot: () => null }));
@@ -91,8 +122,9 @@ const cached = () => JSON.stringify(client.getQueryCache().getAll().map((q) => q
 
 beforeEach(() => {
   window.localStorage.clear();
+  roster.role = "member";
   Object.assign(server, {
-    on: true, createFails: false, created: [],
+    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [],
     projects: [{ id: P1, name: "결제 새로 짓기" }, { id: P2, name: "겨울 소식지" }],
     items: { [P1]: [work(1, P1, "카드 등록 화면", "approval"), work(2, P1, "결제 승인 서버", "working")], [P2]: [work(3, P2, "여는 글")] },
   });
@@ -100,16 +132,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("프로젝트 화면 (#8202)", () => {
-  it("기능이 없는 서버(404)와 든 프로젝트가 없는 사람은 지금 화면 그대로다", async () => {
+  it("기능이 없는 서버(404)와 게스트는 지금 화면 그대로고, 프로젝트가 없는 멤버에게는 만들기가 선다", async () => {
     server.on = false;
     open();
     await screen.findByTestId("jobs");
     cleanup();
+    // 서버는 게스트에게도 빈 목록을 준다. 만들 수도 들 수도 없는 사람이라 지금 화면이다.
     Object.assign(server, { on: true, projects: [] });
     window.localStorage.clear();
+    roster.role = "guest";
     open();
     await screen.findByTestId("jobs");
-    expect(screen.queryByTestId("projects-route")).toBeNull();
+    cleanup();
+    window.localStorage.clear();
+    roster.role = "member";
+    open();
+    await screen.findByTestId("projects-route");
+    expect(screen.queryByTestId("jobs")).toBeNull();
   });
 
   it("옛 주소와 카드 링크는 프로젝트가 있어도 지금 화면이다", async () => {
@@ -132,16 +171,16 @@ describe("프로젝트 화면 (#8202)", () => {
   });
 
   it.each([
-    ["하나뿐인 프로젝트에서 빠지면", () => { server.projects = []; }],
-    ["서버가 기능을 끄면", () => { server.on = false; }],
-  ])("%s 지금 화면으로 돌아가고 받아 둔 것도 남지 않는다", async (_name, lose) => {
-    // 이때는 프로젝트 화면이 통째로 사라진다. 지우는 일이 그 화면 안에만 있으면 함께 사라져 아무것도 지우지 못한다.
+    ["하나뿐인 프로젝트에서 빠지면", () => { server.projects = []; }, "projects-route"],
+    ["서버가 기능을 끄면", () => { server.on = false; }, "jobs"],
+  ])("%s 받아 둔 것이 남지 않는다", async (_name, lose, then) => {
+    // 기능이 꺼지면 프로젝트 화면이 통째로 사라진다. 지우는 일이 그 화면 안에만 있으면 함께 사라져 아무것도 지우지 못한다.
     server.projects = server.projects.slice(0, 1);
     open(`/work?project=${P1}`);
     await screen.findByText("카드 등록 화면");
     lose();
     act(() => personal.onResync());
-    await screen.findByTestId("jobs");
+    await screen.findByTestId(then);
     await waitFor(() => expect(cached()).not.toMatch(/카드 등록 화면|결제 새로 짓기/));
   });
 
@@ -158,6 +197,106 @@ describe("프로젝트 화면 (#8202)", () => {
     fireEvent.click(screen.getByText("환불 처리 서버").closest("section")!.querySelector("button[aria-expanded='true']")!);
     expect(screen.getByText("환불 처리 서버")).not.toBeNull();
     expect(screen.getByRole("alert").querySelector("button")).not.toBeNull();
+  });
+
+  it("창으로 돌아오면 바로 물어, 빠진 프로젝트를 걷는다", async () => {
+    open(`/work?project=${P1}`);
+    await screen.findByText("카드 등록 화면");
+    server.projects = server.projects.filter((p) => p.id !== P1);
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await waitFor(() => expect(cached()).not.toMatch(/카드 등록 화면|결제 새로 짓기/));
+  });
+
+  it.each([
+    ["에이전트 넣기", "&tab=team", async () => fireEvent.click(await screen.findByRole("switch"))],
+    ["새 업무", "", async () => {
+      fireEvent.keyDown(document.body, { code: "KeyC", key: "c" });
+      const input = await screen.findByTestId("project-work-new");
+      fireEvent.change(input, { target: { value: "환불 처리 서버" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }],
+  ])("빠진 뒤의 다음 요청(%s)이 404면, 목록의 답을 기다리지 않고 걷는다", async (_name, tab, ask) => {
+    server.projects[0]!.role = "lead";
+    open(`/work?project=${P1}${tab}`);
+    await waitFor(() => expect(cached()).toContain("카드 등록 화면"));
+    await screen.findByRole("heading", { level: 1 });
+    server.projects = server.projects.filter((p) => p.id !== P1);
+    server.listHangs = true;
+    await ask();
+    // 업무 목록은 못 보는 프로젝트에도 빈 목록으로 답하므로, 이름까지 사라져야 걷은 것이다.
+    await waitFor(() => expect(cached()).not.toMatch(/카드 등록 화면|결제 새로 짓기/));
+    expect(screen.queryByTestId("project-page")).toBeNull();
+  });
+
+  it("설정을 연 사이 남이 바꾼 이름을 옛 이름으로 되돌려 보내지 않는다", async () => {
+    server.projects[0]!.role = "lead";
+    open(`/work?project=${P1}`);
+    await screen.findByText("카드 등록 화면");
+    fireEvent.keyDown(document.querySelector("[aria-haspopup='menu'][aria-label*='결제 새로 짓기']")!, { key: "Enter" });
+    fireEvent.click((await screen.findAllByRole("menuitem"))[0]!);
+    const [, goal] = await screen.findAllByRole("textbox");
+    server.projects[0]!.name = "결제 두 번에";
+    act(() => personal.onResync());
+    await waitFor(() => expect(cached()).toContain("결제 두 번에"));
+    fireEvent.change(goal!, { target: { value: "두 번에 끝나게" } });
+    fireEvent.click(screen.getByTestId("project-settings-save"));
+    await waitFor(() => expect(server.patches).toEqual([{ goal: "두 번에 끝나게" }]));
+  });
+
+  it("에이전트를 넣지 못한 404로는 프로젝트를 걷지 않는다", async () => {
+    server.projects[0]!.role = "lead";
+    server.addable = false;
+    open(`/work?project=${P1}&tab=team`);
+    fireEvent.click(await screen.findByRole("switch"));
+    await screen.findByRole("alert");
+    expect(screen.getByTestId("project-team")).not.toBeNull();
+    expect(cached()).toContain("결제 새로 짓기");
+  });
+
+  it("보관한 프로젝트는 열어도 걷히지 않고, 고치는 것은 없이 빼기와 나가기만 남는다", async () => {
+    Object.assign(server.projects[0]!, { archived: true, role: "lead" });
+    open(`/work?project=${P1}&tab=team`);
+    await screen.findByTestId("project-team");
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.keyDown(document.querySelector("[aria-haspopup='menu'][aria-label*='이서연']")!, { key: "Enter" });
+    expect((await screen.findAllByRole("menuitem")).map((i) => i.textContent)).toHaveLength(1);
+    cleanup();
+    open(`/work?project=${P1}`);
+    await screen.findByText("카드 등록 화면");
+    expect(document.querySelector("[data-new-work], [data-work-row]")).toBeNull();
+  });
+
+  it("새 프로젝트: 두 번 눌러도, 답을 못 받고 다시 눌러도 하나만 생긴다", async () => {
+    Object.assign(server, { projects: [], createLost: true });
+    open();
+    await screen.findByTestId("projects-route");
+    fireEvent.click(document.querySelector(".project-new")!);
+    fireEvent.change(await screen.findByTestId("new-project-name"), { target: { value: "봄 소식지" } });
+    const form = document.querySelector("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await screen.findByRole("alert");
+    expect(server.projects).toHaveLength(1);
+    server.createLost = false;
+    fireEvent.submit(form);
+    await screen.findByTestId("project-team");
+    expect(server.projects).toHaveLength(1);
+  });
+
+  it("사람: 남의 승인을 기다리는 업무도 하고 있는 일이고, 가나다순이며, 개수를 말하지 않는다", async () => {
+    server.items[P1] = [
+      ...Array.from({ length: 7 }, (_, i) => ({ ...work(20 + i, P1, `예정 ${"가나다라마바사"[i]}`), assigneeMemberId: PEER })),
+      { ...work(30, P1, "해외 카드 결제", "approval"), assigneeMemberId: PEER },
+    ];
+    open("/work?view=people");
+    const card = (await screen.findByText("해외 카드 결제")).closest("section[data-person]")!;
+    const [now, next] = [...card.querySelectorAll("section")];
+    expect(now!.textContent).toContain("해외 카드 결제");
+    expect(next!.textContent).not.toContain("해외 카드 결제");
+    expect([...document.querySelectorAll("section[data-person]")].map((s) => s.getAttribute("data-person"))).toEqual([PEER, ME]);
+    // 다섯만 서고 나머지는 「더 보기」인데, 몇 개인지는 말하지 않는다(ADR-0236 S9).
+    expect(next!.querySelectorAll(".work-held")).toHaveLength(5);
+    expect(card.textContent).not.toMatch(/\d/);
   });
 
   it("시각이 없는 프레임이 내 개인 채널로 오면 그 프로젝트를 다시 읽는다", async () => {

@@ -472,3 +472,322 @@
     visibility: hidden;
   }
 }
+
+/* ── 사람 ── 한 사람이 한 카드이고, 왼쪽이 지금 오른쪽이 예정이다. */
+.work-people {
+  gap: var(--spacing-3);
+}
+.work-person-head {
+  min-block-size: 52px;
+  & .group-head-name {
+    gap: 10px;
+    min-block-size: 40px;
+  }
+  & .group-head-name > svg {
+    transform: none;
+  }
+}
+.work-both {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 10px 6px var(--spacing-2);
+  & > section {
+    min-inline-size: 0;
+    padding-inline: var(--spacing-2);
+  }
+  & > section + section {
+    border-inline-start: 1px solid var(--hairline);
+  }
+}
+.work-held {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, max-content) 24px;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 50px;
+  padding-inline: var(--spacing-2);
+  & + .work-held {
+    border-block-start: 1px solid var(--hairline);
+  }
+  & > .work-tag {
+    max-inline-size: 128px;
+  }
+}
+@container work-home (width < 700px) {
+  .work-both {
+    grid-template-columns: minmax(0, 1fr);
+    & > section + section {
+      margin-block-start: var(--spacing-2);
+      padding-block-start: var(--spacing-2);
+      border-block-start: 1px solid var(--hairline);
+      border-inline-start: 0;
+    }
+  }
+}
+
+/* ── 보관한 프로젝트 ── */
+.project-fold > svg {
+  transition: transform var(--motion-fast) var(--motion-ease-standard);
+}
+.project-fold[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.project-archived {
+  & + .project-archived {
+    border-block-start: 1px solid var(--hairline);
+  }
+  & > a {
+    display: block;
+    padding: 12px 18px;
+    border-radius: var(--radius-lg);
+    color: var(--ink);
+    font-size: var(--text-label);
+  }
+}
+
+/* ── 사람과 에이전트 ── */
+.project-faces {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-block-size: var(--spacing-control);
+  padding: var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-md);
+}
+.work-ground:has(> .project-team) {
+  container: project-team / inline-size;
+}
+.project-team {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  align-items: start;
+  gap: var(--spacing-6);
+  max-inline-size: 1040px;
+  margin-inline: auto;
+}
+.project-team-right {
+  display: grid;
+  gap: 22px;
+  min-inline-size: 0;
+}
+.project-seats > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--spacing-3);
+  min-block-size: 52px;
+  padding: 6px var(--spacing-3) 6px var(--spacing-4);
+  & + li {
+    border-block-start: 1px solid var(--hairline);
+  }
+  & b {
+    color: var(--ink);
+    font-size: var(--text-label);
+    font-weight: 600;
+  }
+  &[data-off] b {
+    color: var(--ink-muted);
+    font-weight: 450;
+  }
+}
+/* 단계는 위에서 아래로 이어진 길이다. 속이 빈 동그라미가 사람이 확인하는 단계다. */
+.project-stages > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-3);
+  min-block-size: 66px;
+  padding: 10px 18px 10px 40px;
+  & + li {
+    border-block-start: 1px solid var(--hairline);
+  }
+  & b {
+    color: var(--ink);
+    font-size: var(--text-label);
+    font-weight: 650;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block-start: calc(50% - 5px);
+    inset-inline-start: 18px;
+    inline-size: 10px;
+    block-size: 10px;
+    border-radius: 5px;
+    background-color: var(--ink);
+  }
+  &[data-person]::after {
+    inset-block-start: calc(50% - 7px);
+    inset-inline-start: 16px;
+    inline-size: 14px;
+    block-size: 14px;
+    border-radius: 7px;
+    background-color: var(--surface);
+    box-shadow: inset 0 0 0 3px var(--ink);
+  }
+  &:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset-block: calc(50% + 12px) calc(-50% + 12px);
+    inset-inline-start: 22px;
+    inline-size: 2px;
+    background-color: var(--work-rest);
+  }
+}
+.project-handler {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-inline-size: 100%;
+  min-block-size: 30px;
+  padding-inline: 10px;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: var(--text-code);
+  font-weight: 550;
+  &:not([data-still]) {
+    box-shadow: inset 0 0 0 1px var(--work-rest);
+  }
+  &[data-still] {
+    padding-inline: 0;
+  }
+}
+.project-failed {
+  flex-basis: 100%;
+  color: var(--danger);
+  font-size: var(--text-meta);
+}
+@container project-team (width < 760px) {
+  .project-team {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-team-right {
+    order: -1;
+  }
+}
+@container project-team (width < 480px) {
+  .project-stages > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-1);
+    /* 이름과 맡는 쪽이 두 줄이라 줄마다 높이가 다르다. 점은 이름 옆에 서고, 길은 다음 이름까지 간다. */
+    &::after {
+      inset-block-start: 16px;
+    }
+    &[data-person]::after {
+      inset-block-start: 14px;
+    }
+    &:not(:last-child)::before {
+      inset-block: 33px -9px;
+    }
+  }
+}
+
+/* ── 새 프로젝트 · 설정 ── */
+.project-form {
+  display: grid;
+  gap: var(--spacing-4);
+  & > label {
+    display: grid;
+    gap: 6px;
+  }
+  & > label > span,
+  & legend {
+    color: var(--ink);
+    font-size: var(--text-code);
+    font-weight: 600;
+  }
+  & legend {
+    margin-block-end: 6px;
+  }
+}
+.project-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.project-tile {
+  position: relative;
+  display: grid;
+  gap: var(--spacing-2);
+  padding: 14px var(--spacing-4);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--work-rest);
+  &[data-selected] {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  &:has(> input:focus-visible) {
+    @apply focus-ring;
+  }
+  & b {
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: 650;
+  }
+  & ol {
+    display: grid;
+    gap: var(--spacing-1);
+    color: var(--ink-muted);
+    font-size: var(--text-code);
+  }
+  & li {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-2);
+  }
+  & li::before {
+    content: "";
+    flex: none;
+    inline-size: 6px;
+    block-size: 6px;
+    margin-inline: 2px;
+    border-radius: 3px;
+    background-color: var(--ink);
+  }
+  & li[data-person]::before {
+    inline-size: 10px;
+    block-size: 10px;
+    margin-inline: 0;
+    border-radius: 5px;
+    background-color: transparent;
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+}
+.project-milestone-rows {
+  display: grid;
+  gap: var(--spacing-2);
+}
+.project-milestone-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  & > input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+}
+/* 날짜의 길이와 뺄 수 있는 줄이 이름 칸의 끝을 흔들지 않게 자리를 정해 둔다. */
+.project-milestone-date {
+  min-inline-size: 100px;
+}
+.project-milestone-moves {
+  display: flex;
+  min-inline-size: calc(var(--spacing-control-sm) * 2);
+}
+.project-milestone-rows:has(.project-milestone-moves > :nth-child(3)) .project-milestone-moves {
+  min-inline-size: calc(var(--spacing-control-sm) * 3);
+}
+@media (width < 600px) {
+  .project-faces,
+  .project-new-work > span {
+    display: none;
+  }
+  .project-milestone-row {
+    flex-wrap: wrap;
+    & > input {
+      flex-basis: 100%;
+    }
+  }
+}

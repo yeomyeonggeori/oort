@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Loader2, Plus, RotateCw, X } from "lucide-react";
-import { isComposingEvent, isWithinJustComposedWindow } from "@momo/core/features/chat/composerKeys";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import type { ProjectView } from "./useProjects";
+import { useImeEnter } from "./useImeEnter";
 import type { WorkDraft, WorkEdits } from "./useWorkEdits";
 import { groupWork, priorityOf, splitProposals, workStateOf, type WorkGrouping } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
@@ -83,8 +84,9 @@ function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked
   const assigneeName = assignee === null ? formatMessage("workItems.property.empty") : nameOf(assignee);
   const assigneeWord = formatMessage("workItems.field.assignee");
   const face = assignee === null ? <EmptyMemberFace size="xs" /> : <MemberAvatar member={memberFor(directory, assignee)} size="xs" />;
-  // 담당은 지금 담당과 이끄는 사람만 바꾼다(ADR-0236 D13). 그 밖의 사람에게는 단추가 아니라 얼굴이다.
-  const canAssign = view.project.myRole === "lead" || (assignee !== null && uuidEq(assignee, me));
+  // 담당은 지금 담당과 이끄는 사람만 바꾼다(ADR-0236 D13). 그 밖의 사람과 보관한 프로젝트에서는 단추가 아니라 얼굴이다.
+  const archived = view.project.archived;
+  const canAssign = !archived && (view.project.myRole === "lead" || (assignee !== null && uuidEq(assignee, me)));
   const open = (kind: "priority" | "assignee") => ({
     open: menu?.id === item.id && menu.kind === kind,
     onOpenChange: (next: boolean) => setMenu(next ? { id: item.id, kind } : null),
@@ -95,7 +97,7 @@ function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked
   return (
     <li className="work-row" data-work-item={item.number} aria-busy={edits.busy(item.id) || undefined}>
       <span className="work-row-priority">
-        <Picker
+        {archived ? <span role="img" aria-label={[priorityName, priorityValue].join(", ")} className="grid size-control-sm place-items-center"><PriorityMark priority={priority} /></span> : <Picker
           {...open("priority")}
           label={formatMessage("workItems.property.priority")}
           width="sm"
@@ -107,7 +109,7 @@ function WorkRow({ item, view, ctx, grouped, mixed, tab, menu, setMenu, onPicked
               <PriorityMark priority={priority} />
             </IconButton>
           }
-        />
+        />}
       </span>
       <span className="work-row-state"><WorkStateMark state={state} named /></span>
       <span className="work-row-name" data-wide={now === null && failure === null ? "" : undefined}>{item.title}</span>
@@ -184,9 +186,7 @@ function DraftRow({ draft, edits }: { draft: WorkDraft; edits: WorkEdits }) {
 }
 
 /**
- * 새 업무 줄. 이름을 치고 Enter, 이어서 또. 우선순위와 담당은 다음 업무에도 이어진다.
- * 한글을 짓는 동안의 Enter는 글자를 확정할 뿐이다: 크로미엄은 조합 중 표시가 붙은 Enter를, WebKit(맥 앱)은 조합이 끝난 뒤 평범한
- * Enter를 보내므로 둘 다 막는다(고르는 창과 같은 규칙).
+ * 새 업무 줄. 이름을 치고 Enter, 이어서 또. 우선순위와 담당은 다음 업무에도 이어진다. 한글을 짓는 동안의 Enter는 글자를 확정할 뿐이다.
  */
 function Composer({ view, ctx, onClose }: { view: ProjectView; ctx: WorkListContext; onClose: () => void }) {
   const formatMessage = useFormatMessage();
@@ -195,17 +195,14 @@ function Composer({ view, ctx, onClose }: { view: ProjectView; ctx: WorkListCont
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState<WorkPriority>("none");
   const [assignee, setAssignee] = useState(ctx.me);
-  const composedAt = useRef<number | null>(null);
+  const ime = useImeEnter();
   const row = useRef<HTMLLIElement>(null);
   const sent = ctx.edits.drafts.length;
   useEffect(() => {
     row.current?.scrollIntoView?.({ block: "nearest" });
   }, [sent, view.work?.length]);
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const committing = isComposingEvent(event.nativeEvent)
-      || (event.key === "Enter" && isWithinJustComposedWindow(composedAt.current, Date.now()));
-    composedAt.current = null;
-    if (committing) return;
+    if (ime.owns(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -247,9 +244,7 @@ function Composer({ view, ctx, onClose }: { view: ProjectView; ctx: WorkListCont
         placeholder={nameWord}
         value={title}
         onChange={(event) => setTitle(event.target.value)}
-        onCompositionStart={() => { composedAt.current = null; }}
-        onCompositionEnd={() => { composedAt.current = Date.now(); }}
-        onKeyUp={() => { composedAt.current = null; }}
+        {...ime.handlers}
         onKeyDown={onKeyDown}
         className="work-new-name h-control border-0 bg-transparent px-0 text-label"
         data-testid="project-work-new"
@@ -417,7 +412,7 @@ export function ProjectWorkList({ view, items, by, composing, onCompose, onClose
                 {group.items.map((item) => <WorkRow key={item.id} item={item} view={view} ctx={ctx} grouped={by === "state"} mixed={false} {...keys.row(item)} />)}
                 {isHome ? drafts.map((draft) => <DraftRow key={draft.key} draft={draft} edits={edits} />) : null}
                 {isHome && composing ? <Composer view={view} ctx={ctx} onClose={onCloseComposer} /> : null}
-                {isHome && !composing ? (
+                {isHome && !composing && !view.project.archived ? (
                   <li>
                     <Button size="sm" variant="ghost" className="tap-target ms-4 font-normal text-ink-muted" onClick={onCompose} data-new-work="">
                       <Plus aria-hidden="true" />

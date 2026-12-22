@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { localDay, nextMilestone } from "@momo/core/features/projects/model";
+import { localDay, nextMilestone, type Project } from "@momo/core/features/projects/model";
 import { activeWork, countWork, splitProposals, workStateOf } from "@momo/core/features/projects/work";
 import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { memberFor } from "@momo/core/features/workspace/directory";
@@ -13,8 +13,9 @@ import { UnderlineTabs } from "@/design/ui/underline-tabs";
 import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
-import { CHANNEL_WORK_PATH, composeState, projectPath } from "./paths";
+import { CHANNEL_WORK_PATH, composeState, PEOPLE_PATH, projectPath } from "./paths";
 import type { ProjectView } from "./useProjects";
+import { People } from "./People";
 import { ActiveWorkList, type WorkListContext } from "./WorkList";
 
 // Reading this as: the overview of several projects at once for internal team users on web + Tauri, density 7/10, motion 0/10.
@@ -146,13 +147,41 @@ function Active({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListCo
   );
 }
 
-export function ProjectHome({ views, tab, ctx, picking, onPicking, notices }: {
+/** 보관한 프로젝트. 접혀 있고, 여는 이름뿐이다. 다시 꺼내는 길은 서버에 없다(ADR-0236 D1). */
+function Archived({ projects }: { projects: readonly Project[] }) {
+  const formatMessage = useFormatMessage();
+  const [open, setOpen] = useState(false);
+  return (
+    <section>
+      <Button size="sm" variant="ghost" aria-expanded={open} className="project-fold tap-target font-normal text-ink-muted" onClick={() => setOpen(!open)}>
+        {formatMessage("workItems.project.archivedCount", { count: projects.length })}
+        <ChevronRight aria-hidden="true" />
+      </Button>
+      {open ? (
+        <ul className="work-card mt-2">
+          {projects.map((p) => (
+            <li key={p.id} className="project-archived">
+              <Link to={projectPath(p.id)} className="truncate hover:bg-surface-hover focus-visible:focus-ring">{p.name}</Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+export function ProjectHome({ views, archived, tab, person, ctx, picking, onPicking, onCreate, notices }: {
   views: readonly ProjectView[];
-  tab: "overview" | "active";
+  archived: readonly Project[];
+  tab: "overview" | "active" | "people";
+  /** 「사람」에서 한 사람만 볼 때. */
+  person: string | null;
   ctx: WorkListContext;
   /** 새 업무를 어느 프로젝트에 둘지 고르는 창. 글쇠 C도 이 창을 연다. */
   picking: boolean;
   onPicking: (open: boolean) => void;
+  /** 누른 단추를 넘긴다: 창을 닫으면 초점이 그리로 돌아간다(WebKit은 누른 단추에 초점을 주지 않는다). */
+  onCreate: (opener: HTMLElement) => void;
   notices: React.ReactNode;
 }) {
   const formatMessage = useFormatMessage();
@@ -163,10 +192,11 @@ export function ProjectHome({ views, tab, ctx, picking, onPicking, notices }: {
       <header className="admin-head-edge shrink-0 bg-pane">
         <div className="work-head-row">
           <SidebarDrawerToggle />
-          <h1 className="me-auto truncate text-title font-bold text-ink">{title}</h1>
+          <h1 className="me-auto min-w-0 truncate text-title font-bold text-ink">{title}</h1>
           <TryOnHeadSlot />
-          <Button asChild size="sm" variant="secondary" className="tap-target"><Link to={CHANNEL_WORK_PATH}>{formatMessage("workItems.project.channelWork")}</Link></Button>
-          <Picker
+          <Button asChild size="sm" variant="ghost" className="tap-target"><Link to={CHANNEL_WORK_PATH}>{formatMessage("workItems.project.channelWork")}</Link></Button>
+          {views.length === 0 ? null : <Button size="sm" variant="secondary" className="project-new tap-target" onClick={(e) => onCreate(e.currentTarget)}>{formatMessage("workItems.project.create")}</Button>}
+          {views.length === 0 ? null : <Picker
             label={formatMessage("workItems.project.title")}
             width="sm"
             align="end"
@@ -175,22 +205,41 @@ export function ProjectHome({ views, tab, ctx, picking, onPicking, notices }: {
             items={views.map(({ project }) => ({ id: project.id, label: project.name }))}
             value={[]}
             onPick={(id) => navigate(projectPath(id), { state: composeState })}
-            trigger={<Button size="sm" className="tap-target" aria-keyshortcuts="C"><Plus aria-hidden="true" />{formatMessage("workItems.list.new")}</Button>}
-          />
+            trigger={
+              <Button size="sm" aria-label={formatMessage("workItems.list.new")} className="project-new-work tap-target" aria-keyshortcuts="C">
+                <Plus aria-hidden="true" /><span>{formatMessage("workItems.list.new")}</span>
+              </Button>
+            }
+          />}
         </div>
-        <div className="work-head-tabs">
+        {views.length === 0 ? null : <div className="work-head-tabs">
           <UnderlineTabs
             label={title}
             activeId={tab}
             items={[
               { id: "overview", label: formatMessage("workItems.project.tabOverview"), to: "/work" },
               { id: "active", label: formatMessage("workItems.project.tabActive"), to: "/work?view=now" },
+              { id: "people", label: formatMessage("workItems.project.tabPeople"), to: PEOPLE_PATH },
             ]}
           />
-        </div>
+        </div>}
       </header>
       {notices}
-      <div className="work-ground">{tab === "active" ? <Active views={views} ctx={ctx} /> : <Overview views={views} ctx={ctx} />}</div>
+      <div className="work-ground">
+        <div className="work-stack gap-6">
+          {views.length === 0 ? (
+            <div className="work-home">
+              <div className="work-card work-state-card">
+                {formatMessage("workItems.project.noProjects")}
+                <Button size="sm" className="project-new tap-target" onClick={(e) => onCreate(e.currentTarget)}>{formatMessage("workItems.project.create")}</Button>
+              </div>
+            </div>
+          ) : tab === "active" ? <Active views={views} ctx={ctx} />
+            : tab === "people" ? <People views={views} ctx={ctx} person={person} />
+              : <Overview views={views} ctx={ctx} />}
+          {archived.length > 0 && (tab === "overview" || views.length === 0) ? <div className="work-home"><Archived projects={archived} /></div> : null}
+        </div>
+      </div>
     </div>
   );
 }
