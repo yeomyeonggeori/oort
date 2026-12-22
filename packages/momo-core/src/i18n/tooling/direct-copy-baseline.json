@@ -798,6 +798,8 @@
     "clients/web/src/features/expressions/makeFlow.ts": {"ko": 0, "en": 0},
     "clients/web/src/features/github/GithubSubscribeForm.tsx": {"ko": 16, "en": 1},
     "clients/web/src/features/hostedAgents/DoorbellSection.tsx": {"ko": 0, "en": 1},
+    "clients/web/src/features/hostedAgents/HostedAgentWizard.tsx": {"ko": 0, "en": 0},
+    "clients/web/src/features/hostedAgents/OneTimeSecretCard.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/huddles/HuddleHeaderControl.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/huddles/HuddleMicMenu.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/huddles/useAudioInputDevices.ts": {"ko": 0, "en": 0},
@@ -1020,8 +1022,12 @@
     "packages/momo-core/src/features/expressions/setFixtures.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/expressions/suggest.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/expressions/verify-contract.mjs": {"ko": 0, "en": 0},
+    "packages/momo-core/src/features/hostedAgents/approval.ts": {"ko": 8, "en": 0},
+    "packages/momo-core/src/features/hostedAgents/connectPrompt.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/hostedAgents/doorbell.ts": {"ko": 40, "en": 0},
     "packages/momo-core/src/features/hostedAgents/oauthConsent.ts": {"ko": 53, "en": 0},
+    "packages/momo-core/src/features/hostedAgents/presets.ts": {"ko": 14, "en": 1},
+    "packages/momo-core/src/features/hostedAgents/wizard.ts": {"ko": 10, "en": 0},
     "packages/momo-core/src/features/huddles/huddleModel.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/inbox/activityFilter.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/inbox/mailbox.ts": {"ko": 0, "en": 0},
@@ -1043,7 +1049,10 @@
     "packages/momo-core/src/features/scheduled/presets.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/search/searchModel.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/settings/agentUsage.ts": {"ko": 10, "en": 0},
-    "packages/momo-core/src/features/settings/cohostedAgent.ts": {"ko": 39, "en": 0},
+    "packages/momo-core/src/features/settings/cohostedAgent.ts": {"ko": 37, "en": 0},
+    "packages/momo-core/src/features/settings/cohostedModels.ts": {"ko": 24, "en": 0},
+    "packages/momo-core/src/features/settings/loginRelay.ts": {"ko": 53, "en": 0},
+    "packages/momo-core/src/features/settings/model.ts": {"ko": 86, "en": 0},
     "packages/momo-core/src/features/settings/thisMacHost.ts": {"ko": 5, "en": 0},
     "packages/momo-core/src/features/sidebar/dmVisibility.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/sidebar/goneDm.ts": {"ko": 0, "en": 0},
@@ -1074,7 +1083,7 @@
     "packages/momo-core/src/features/timeline/streamStop.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/timeline/teamAi.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/timeline/teamAiReply.ts": {"ko": 0, "en": 0},
-    "packages/momo-core/src/features/work/adeControl.ts": {"ko": 14, "en": 0},
+    "packages/momo-core/src/features/work/adeControl.ts": {"ko": 13, "en": 0},
     "packages/momo-core/src/features/work/workSessionFormat.ts": {"ko": 7, "en": 0},
     "packages/momo-core/src/features/work/workSessionModel.ts": {"ko": 59, "en": 0},
     "packages/momo-core/src/features/workspace/directory.ts": {"ko": 0, "en": 0},
@@ -1082,7 +1091,6 @@
     "packages/momo-core/src/lib/wire.ts": {"ko": 0, "en": 0}
   },
   "raises": [
-    {"file": "packages/momo-core/src/features/workbench/paneStatus.ts", "issue": 5579, "ko": 2, "reason": "Local pane status lines (waiting for input or permission, ended with an error, done) that #5584 moved into the core from the web inbox and sidebar; they wait for the P1 workbench namespace."},
     {"file": "packages/momo-core/src/features/workbench/sessionList.ts", "issue": 5579, "ko": 1, "reason": "The failed-session mark shared by the session list and the team board chip (FAILED_MARK_LABEL, #5584); it waits for the P1 workbench namespace."},
     {"file": "packages/momo-core/src/features/workbench/shareSummary.ts", "issue": 5579, "ko": 1, "reason": "The turn-failed label in the pane share summary (#5584); it waits for the P1 workbench namespace."},
     {"file": "packages/momo-core/src/features/work/stopWork.ts", "issue": 5595, "ko": 1, "reason": "The stop button word (STOP_ACTION_LABEL) and two refusal sentences that #5605 shares between phone and web/desktop session detail; they wait for the P1 work namespace."},
@@ -1094,6 +1102,7 @@
     {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 2766, "ko": 8, "reason": "팔레트 명령 이름은 코어 표의 고정 문장(탐색 패널 접기와 같은 줄)이라 사전 키 이전(P1)을 기다린다"},
     {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 2766, "ko": 2, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"},
     {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 6616, "ko": 1, "reason": "메신저 지도 추출기가 STATIC_COMMANDS의 고정 title 문자열을 직접 읽으므로 사전 키(titleKey)와 함께 기본 이름을 두며 P1 추출기 사전 키 지원을 기다린다"},
-    {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 6455, "ko": 11, "reason": "Ten appearance.* command titles and one shared appearance-settings navigation label (openAppearanceSettings) for the agent-suggestable entries added by #6455 (keywords emptied in #6481); the command registry has no formatMessage path yet and waits for the commands namespace."}
+    {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 6455, "ko": 11, "reason": "Ten appearance.* command titles and one shared appearance-settings navigation label (openAppearanceSettings) for the agent-suggestable entries added by #6455 (keywords emptied in #6481); the command registry has no formatMessage path yet and waits for the commands namespace."},
+    {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 6676, "ko": 1, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"}
   ]
 }

@@ -159,6 +159,18 @@ describe("담당 고르개 · 인계 대기 (#7272)", () => {
     expect(screen.queryByRole("button", { name: "Set assignee" })).toBeNull();
   });
 
+  it("채널 없는 업무(#8084)는 인계를 묻지 않고, 담당 고르개에 사람도 「#의 사람」 머리말도 없다", async () => {
+    env.me = "boss";
+    mount(createElement(WorkItemAssigneeMenu, { item: item({ homeChannelId: null, pendingHandoff: true }), open: true, onOpenChange: () => {}, children: trigger }));
+    await act(async () => {});
+    expect(api.handoffs).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("menuitem")).toEqual([]);
+    expect(screen.getByTestId("work-item-assignee-menu").textContent).toBe("");
+    cleanup();
+    mount(createElement(WorkItemAssigneeMenu, { item: item(), open: true, onOpenChange: () => {}, children: trigger }));
+    expect(screen.getByTestId("work-item-assignee-menu").textContent).toContain("#product");
+  });
+
   it("「함께」 더하기는 서버 길이 없는 동안 그리지 않는다(트리거째)", () => {
     mount(createElement(WorkItemParticipantMenu, { item: item(), onAdd: async () => {}, children: trigger }));
     expect(screen.queryByText("open")).toBeNull();

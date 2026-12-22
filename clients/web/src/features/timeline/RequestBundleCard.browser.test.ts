@@ -71,10 +71,10 @@ async function measureRequestLoop(engine: (typeof ENGINES)[number]) {
       expect((await geometry()).bottom).toBe(baseline.bottom);
     }
     await page.evaluate(() => { document.documentElement.dataset.requestLoopScale = "16"; });
-    await page.locator('[data-testid="thread-request-actions"]').waitFor();
+    await page.locator('[data-testid="request-card-actions"]').waitFor();
     const summaryHeight = (await page.locator("#summary").boundingBox())!.height;
     await page.evaluate(() => (window as unknown as { requestLoopHarness: Controls }).requestLoopHarness.setSummaryMode("open"));
-    await page.locator('[data-testid="thread-request-actions"]').waitFor({ state: "detached" });
+    await page.locator('[data-testid="request-card-actions"]').waitFor({ state: "detached" });
     expect((await page.locator("#summary").boundingBox())!.height).toBe(summaryHeight);
     await page.evaluate(() => {
       const above = document.getElementById("above-card")!;

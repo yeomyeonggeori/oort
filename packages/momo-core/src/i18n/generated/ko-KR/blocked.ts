@@ -633,13 +633,13 @@ export const catalog: MessageCatalog = {
   "blocked.rotateOrRevoke.offline": [
     {
       "type": 0,
-      "value": "오프라인이라 지금은 회전하거나 폐기할 수 없어요."
+      "value": "오프라인이라 지금은 비밀값을 다시 만들거나 폐기할 수 없어요."
     }
   ],
   "blocked.rotateOrRevoke.serverUnreachable": [
     {
       "type": 0,
-      "value": "서버에 닿지 못해 지금은 회전하거나 폐기할 수 없어요."
+      "value": "서버에 닿지 못해 지금은 비밀값을 다시 만들거나 폐기할 수 없어요."
     }
   ],
   "blocked.saveAfterReconnect.offline": [
@@ -729,13 +729,13 @@ export const catalog: MessageCatalog = {
   "blocked.saveWelcome.offline": [
     {
       "type": 0,
-      "value": "오프라인이라 지금은 웰컴 설정을 저장할 수 없어요."
+      "value": "오프라인이라 지금은 첫 인사 설정을 저장할 수 없어요."
     }
   ],
   "blocked.saveWelcome.serverUnreachable": [
     {
       "type": 0,
-      "value": "서버에 닿지 못해 지금은 웰컴 설정을 저장할 수 없어요."
+      "value": "서버에 닿지 못해 지금은 첫 인사 설정을 저장할 수 없어요."
     }
   ],
   "blocked.sendRequestLater.offline": [

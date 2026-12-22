@@ -61,7 +61,7 @@ import { IS_TAURI } from "@/lib/env";
 import { AiDefaultsTable, type TeamDefaultsState } from "@/features/settings/AiDefaultsTable";
 import { AiLinkChain } from "@/features/settings/AiLinkChain";
 import { LoopbackRefusalBanner, ProbeAnswer } from "@/features/settings/AiLinkSection";
-import { AiOfflineBanner, AiPill } from "@/features/settings/aiAccountsParts";
+import { AiOfflineBanner, AiPill, TeamKeyLogo } from "@/features/settings/aiAccountsParts";
 import { myAccountsBrowserTab } from "@/features/settings/aiMyAccountsModel";
 import { formatMoment } from "@/features/settings/oauthGrant";
 import { TeamAiLimitsSection } from "@/features/settings/TeamAiLimitsSection";
@@ -96,7 +96,7 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 
 const OFFLINE_NOTE_ID = "ai-team-keys-offline-note";
 const OFFLINE_REASON: BlockedFrame = "changeAiLink";
-const COLS = "sm:grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.6fr)_minmax(0,1.1fr)]";
+const COLS = "sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,1.1fr)]";
 
 function loopbackHint(error: unknown, url: string): string | null {
   return isLoopbackProviderUrl(url) && isLoopbackProviderRefusal(error) ? loopbackProviderGuidance() : null;
@@ -295,7 +295,6 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
           title={formatMessage("aiHub.modelsKeys.tableTitle")}
           titleId="ai-team-defaults-title"
         />
-        <p className="break-keep text-label text-ink-muted">{formatMessage("aiHub.modelsKeys.tableDescription")}</p>
         <AiDefaultsTable
           variant="hub"
           teamKey={defaultsTeamKey}
@@ -362,6 +361,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
               {hasRow ? (
                 <KeyRow
                   testId="ai-link-row"
+                  baseUrl={link.baseUrl}
                   company={teamKeyCompany(formatMessage, link.baseUrl)}
                   keyText={
                     legacy
@@ -376,19 +376,19 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       ? formatMessage("aiHub.teamKeys.savedAt", { date: shortDate(formatMessage, link.updatedAtMs) })
                       : null
                   }
-                  badge={formatMessage(AI_TEAM_KEYS_KEYS.firstKeyBadge)}
                   uses={usesFor(formatMessage, 0, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
                   limits={legacy ? null : <KeyConsoleLink testId="ai-link-limits" baseUrl={link.baseUrl} />}
                   status={
                     <>
                       {pill && <AiPill tone={pill.tone}>{pill.text}</AiPill>}
-                      <span className="text-timestamp text-ink-muted" data-testid="ai-team-keys-checked">
-                        {probe && !offline && probe.reason !== PROBE_NOT_RUN
-                          ? formatMessage("aiHub.teamKeys.checkedAt", {
-                              time: formatMoment(probe.checkedAtMs, localeService.context.formatLocale),
-                            })
-                          : formatMessage(AI_TEAM_KEYS_KEYS.lastCheckUnknown)}
-                      </span>
+                      {/* 아직 확인하지 않은 것은 아래 「연결 확인」 단추가 말한다. */}
+                      {probe && !offline && probe.reason !== PROBE_NOT_RUN && (
+                        <span className="text-timestamp text-ink-muted" data-testid="ai-team-keys-checked">
+                          {formatMessage("aiHub.teamKeys.checkedAt", {
+                            time: formatMoment(probe.checkedAtMs, localeService.context.formatLocale),
+                          })}
+                        </span>
+                      )}
                     </>
                   }
                   actions={
@@ -472,7 +472,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 />
               ) : (
                 <li className="flex flex-col gap-1 px-2 py-3 text-body text-ink" data-testid="ai-link-empty">
-                  <span>{formatMessage(AI_TEAM_KEYS_KEYS.emptyLine)}</span>
+                  <span>{formatMessage(hops.length > 0 ? AI_TEAM_KEYS_KEYS.emptyTopLine : AI_TEAM_KEYS_KEYS.emptyLine)}</span>
                   <span className="text-meta text-ink-muted">
                     {link.availability === "mock" ? formatMessage(AI_TEAM_KEYS_KEYS.mockLine) : formatMessage(AI_TEAM_KEYS_KEYS.noAnswerLine)}
                   </span>
@@ -482,6 +482,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 <KeyRow
                   key={hop.position}
                   testId="ai-team-hop-row"
+                  baseUrl={hop.baseUrl}
                   company={teamKeyCompany(formatMessage, hop.baseUrl)}
                   keyText={hop.bearerConfigured ? maskedBearer(hop.bearerLast4) : formatMessage(AI_TEAM_KEYS_KEYS.keyNone)}
                   keyMono={hop.bearerConfigured}
@@ -490,7 +491,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       ? formatMessage("aiHub.teamKeys.savedAt", { date: shortDate(formatMessage, hop.updatedAtMs) })
                       : null
                   }
-                  badge={formatMessage(AI_TEAM_KEYS_KEYS.fallbackBadge)}
+                  order={formatMessage(AI_TEAM_KEYS_KEYS.fallbackBadge)}
                   uses={usesFor(formatMessage, hop.position, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
                   status={
                     <AiPill tone={hop.enabled ? "ok" : "mute"}>
@@ -533,7 +534,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
             )}
             {!editing && !offline && check.isError &&
               (loopbackHint(check.error, link.baseUrl) ? (
-                <LoopbackRefusalBanner error={check.error} url={link.baseUrl} serverSentence={errorMessage(check.error)} />
+                <LoopbackRefusalBanner error={check.error} url={link.baseUrl} />
               ) : (
                 <p className="pt-2 text-meta text-danger" role="alert">
                   {errorMessage(check.error)}
@@ -658,22 +659,26 @@ function usesFor(
 
 function KeyRow({
   testId,
+  baseUrl,
   company,
   keyText,
   keyMono,
   savedText,
-  badge,
+  order = null,
   uses,
   status,
   actions,
   limits = null,
 }: {
   testId: string;
+  /** 회사 표식을 고르는 저장된 주소(#8030). */
+  baseUrl: string;
   company: { name: string; models: string | null };
   keyText: string;
   keyMono: boolean;
   savedText: string | null;
-  badge: string;
+  /** 맨 위 키가 아닐 때의 차례(「예비」). 맨 위 키는 자리가 말한다. */
+  order?: string | null;
   uses: { features: string[] | null; agents: string | null };
   status: React.ReactNode;
   actions: React.ReactNode;
@@ -684,12 +689,14 @@ function KeyRow({
   return (
     <li className="flex min-w-0 flex-col gap-2 border-b border-line px-2 py-3" data-testid={testId}>
       <div className={cn("grid min-w-0 grid-cols-1 gap-2 sm:items-start sm:gap-3", COLS)}>
-        <div className="flex min-w-0 flex-col">
-          <span className="flex min-w-0 flex-wrap items-center gap-2 text-body font-semibold text-ink">
-            <span className="break-keep [overflow-wrap:anywhere]">{company.name}</span>
-            <span className="rounded-sm bg-muted-soft px-1 py-px text-timestamp font-semibold text-ink-muted">{badge}</span>
+        <div className="flex min-w-0 items-start gap-2" data-testid={`${testId}-company`}>
+          <TeamKeyLogo baseUrl={baseUrl} />
+          <span className="flex min-w-0 flex-col">
+            <span className="break-keep text-body font-semibold text-ink [overflow-wrap:anywhere]">{company.name}</span>
+            {(company.models || order) && (
+              <span className="text-meta text-ink-muted">{[order, company.models].filter(Boolean).join(" · ")}</span>
+            )}
           </span>
-          {company.models && <span className="text-meta text-ink-muted">{company.models}</span>}
         </div>
         <div className="flex min-w-0 flex-col">
           <span className={cn("text-body text-ink", keyMono && "font-mono")} data-numeric={keyMono || undefined}>

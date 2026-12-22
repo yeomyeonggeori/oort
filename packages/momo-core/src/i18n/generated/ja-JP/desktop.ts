@@ -85,5 +85,17 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "パネルを狭く表示"
     }
+  ],
+  "desktop.workSession.backAria": [
+    {
+      "type": 0,
+      "value": "業務に戻る"
+    }
+  ],
+  "desktop.workSession.backLabel": [
+    {
+      "type": 0,
+      "value": "業務"
+    }
   ]
 };

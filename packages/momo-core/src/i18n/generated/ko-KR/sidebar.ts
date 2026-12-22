@@ -29,7 +29,7 @@ export const catalog: MessageCatalog = {
   "sidebar.agentCoverage.hiddenDetail": [
     {
       "type": 0,
-      "value": "에이전트 활동 표시가 한도에 닿았습니다. 위 목록 아래쪽 채널 일부는 작업 중이어도 표시되지 않습니다."
+      "value": "에이전트 활동 표시가 한도에 닿았어요. 위 목록 아래쪽 채널 일부는 작업 중이어도 표시되지 않아요."
     }
   ],
   "sidebar.agentCoverage.hiddenTitle": [
@@ -45,7 +45,7 @@ export const catalog: MessageCatalog = {
   "sidebar.ai.appsHint": [
     {
       "type": 0,
-      "value": "공식 앱이 할 수 있는 일을 읽는 화면을 엽니다."
+      "value": "공식 앱이 할 수 있는 일을 읽는 화면을 열어요."
     }
   ],
   "sidebar.ai.askMac": [
@@ -63,7 +63,7 @@ export const catalog: MessageCatalog = {
   "sidebar.ai.askMacHint": [
     {
       "type": 0,
-      "value": "내 맥에 보내는 시트를 엽니다."
+      "value": "내 맥에 보내는 시트를 열어요."
     }
   ],
   "sidebar.ai.callAgent": [
@@ -81,7 +81,7 @@ export const catalog: MessageCatalog = {
   "sidebar.ai.callAgentHint": [
     {
       "type": 0,
-      "value": "에이전트 목록을 엽니다."
+      "value": "에이전트 목록을 열어요."
     }
   ],
   "sidebar.ai.close": [
@@ -311,19 +311,13 @@ export const catalog: MessageCatalog = {
   "sidebar.channels.empty": [
     {
       "type": 0,
-      "value": "채널 목록이 비어 있습니다."
+      "value": "채널 목록이 비어 있어요."
     }
   ],
   "sidebar.destinations.agents": [
     {
       "type": 0,
       "value": "에이전트"
-    }
-  ],
-  "sidebar.destinations.agentsAndWork": [
-    {
-      "type": 0,
-      "value": "에이전트·작업"
     }
   ],
   "sidebar.destinations.inbox": [
@@ -369,25 +363,16 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
-  "sidebar.destinations.sessionsNeedResponse": [
+  "sidebar.destinations.workAsk": [
     {
       "type": 0,
-      "value": "응답이 필요한 세션 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개"
+      "value": "답할 것이 있어요"
     }
   ],
   "sidebar.dms.allClosedHint": [
     {
       "type": 0,
-      "value": "숨긴 대화는 새 메시지가 오면 다시 나타납니다. ⌘⇧K로 시작하세요."
+      "value": "숨긴 대화는 새 메시지가 오면 다시 나타나요. ⌘⇧K로 시작하세요."
     }
   ],
   "sidebar.dms.closedListEmpty": [
@@ -417,7 +402,7 @@ export const catalog: MessageCatalog = {
   "sidebar.dms.emptyHint": [
     {
       "type": 0,
-      "value": "아직 대화가 없습니다. ⌘⇧K로 시작하세요."
+      "value": "아직 대화가 없어요. ⌘⇧K로 시작하세요."
     }
   ],
   "sidebar.dms.goneDisclosure": [
@@ -457,6 +442,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "열기"
+    }
+  ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "대화를 열지 못했어요."
     }
   ],
   "sidebar.dms.reasonClosed": [
@@ -500,13 +491,13 @@ export const catalog: MessageCatalog = {
   "sidebar.fixture.liveNotice": [
     {
       "type": 0,
-      "value": "에이전트 활동 픽스처: 아래 턴과 연결 상태는 실제가 아닙니다."
+      "value": "시험용 화면: 아래 작업과 연결 상태는 실제가 아니에요."
     }
   ],
   "sidebar.fixture.offlineNotice": [
     {
       "type": 0,
-      "value": "에이전트 활동 픽스처: 아래 턴은 실제가 아니고 레일은 끊긴 상태입니다."
+      "value": "시험용 화면: 아래 작업은 실제가 아니고 연결은 끊긴 상태예요."
     }
   ],
   "sidebar.hiddenDms.closeSheet": [
@@ -518,19 +509,19 @@ export const catalog: MessageCatalog = {
   "sidebar.list.phoneEmpty": [
     {
       "type": 0,
-      "value": "아직 참여한 채널이 없습니다."
+      "value": "아직 참여한 채널이 없어요."
     }
   ],
   "sidebar.list.phoneEmptyDetail": [
     {
       "type": 0,
-      "value": "아래 +에서 새 DM을 시작하고, 소유자·관리자는 새 채널도 만들 수 있습니다. 멤버 추가는 데스크탑에서 할 수 있습니다."
+      "value": "아래 +에서 새 DM을 시작하고, 소유자·관리자는 새 채널도 만들 수 있어요. 멤버 추가는 데스크탑에서 할 수 있어요."
     }
   ],
   "sidebar.list.phoneLoading": [
     {
       "type": 0,
-      "value": "채널 목록을 불러오는 중입니다."
+      "value": "채널 목록을 불러오는 중이에요."
     }
   ],
   "sidebar.nameFilter.action": [
@@ -542,7 +533,7 @@ export const catalog: MessageCatalog = {
   "sidebar.nameFilter.emptyDetail": [
     {
       "type": 0,
-      "value": "이름의 일부만 입력해도 찾을 수 있습니다. 이름이 아니라 오간 말을 찾는 중이라면:"
+      "value": "이름의 일부만 입력해도 찾을 수 있어요. 이름이 아니라 오간 말을 찾는 중이라면:"
     }
   ],
   "sidebar.nameFilter.emptyHeadline": [
@@ -556,7 +547,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "' 검색 결과가 없습니다."
+      "value": "' 검색 결과가 없어요."
     }
   ],
   "sidebar.nameFilter.openLabel": [
@@ -586,7 +577,7 @@ export const catalog: MessageCatalog = {
   "sidebar.newDm.empty": [
     {
       "type": 0,
-      "value": "말을 걸 수 있는 사람이 아직 없습니다."
+      "value": "말을 걸 수 있는 사람이 아직 없어요."
     }
   ],
   "sidebar.newDm.findRecipient": [
@@ -606,13 +597,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'에 맞는 사람이 없습니다."
+      "value": "'에 맞는 사람이 없어요."
     }
   ],
   "sidebar.newDm.openConversationHint": [
     {
       "type": 0,
-      "value": "대화를 엽니다."
+      "value": "대화를 열어요."
     }
   ],
   "sidebar.newDm.recipient": [
@@ -645,36 +636,6 @@ export const catalog: MessageCatalog = {
       "value": "연결이 꺼져 있을 수 있어요"
     }
   ],
-  "sidebar.now.more": [
-    {
-      "type": 0,
-      "value": "외 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "건"
-    }
-  ],
-  "sidebar.now.moreInline": [
-    {
-      "type": 0,
-      "value": " · 외 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "건"
-    }
-  ],
   "sidebar.now.otherWorkAccessible": [
     {
       "type": 0,
@@ -692,7 +653,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.phoneOpenConversationHint": [
     {
       "type": 0,
-      "value": "그 대화를 엽니다."
+      "value": "그 대화를 열어요."
     }
   ],
   "sidebar.now.phoneOtherWork": [
@@ -811,25 +772,25 @@ export const catalog: MessageCatalog = {
   "sidebar.plus.aiHint": [
     {
       "type": 0,
-      "value": "에이전트와 내 도구를 고르는 시트를 엽니다."
+      "value": "에이전트와 내 도구를 고르는 시트를 열어요."
     }
   ],
   "sidebar.plus.newChannelHint": [
     {
       "type": 0,
-      "value": "채널 이름과 공개 범위를 정하는 시트를 엽니다."
+      "value": "채널 이름과 공개 범위를 정하는 시트를 열어요."
     }
   ],
   "sidebar.plus.newDmHint": [
     {
       "type": 0,
-      "value": "받는 사람을 고르는 시트를 엽니다."
+      "value": "받는 사람을 고르는 시트를 열어요."
     }
   ],
   "sidebar.plus.openHint": [
     {
       "type": 0,
-      "value": "만들기 메뉴를 엽니다."
+      "value": "만들기 메뉴를 열어요."
     }
   ],
   "sidebar.plus.title": [
@@ -853,13 +814,13 @@ export const catalog: MessageCatalog = {
   "sidebar.prefs.loadFailed": [
     {
       "type": 0,
-      "value": "섹션을 불러오지 못했습니다."
+      "value": "섹션을 불러오지 못했어요."
     }
   ],
   "sidebar.prefs.saveFailed": [
     {
       "type": 0,
-      "value": "섹션 변경을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
+      "value": "섹션 변경을 저장하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
     }
   ],
   "sidebar.profile.headHandle": [
@@ -909,7 +870,7 @@ export const catalog: MessageCatalog = {
   "sidebar.profile.logoutDetail": [
     {
       "type": 0,
-      "value": "로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다."
+      "value": "로그아웃하면 이 기기에 쓰다 만 초안이 지워져요."
     }
   ],
   "sidebar.profile.logoutTitle": [
@@ -921,7 +882,7 @@ export const catalog: MessageCatalog = {
   "sidebar.profile.openHint": [
     {
       "type": 0,
-      "value": "상태·알림·테마·로그아웃이 있는 설정 페이지를 엽니다."
+      "value": "상태·알림·테마·로그아웃이 있는 설정 페이지를 열어요."
     }
   ],
   "sidebar.profile.phoneAccessible": [
@@ -999,12 +960,6 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
-  "sidebar.rail.sessionsNeedResponse": [
-    {
-      "type": 0,
-      "value": "응답이 필요한 세션"
-    }
-  ],
   "sidebar.rail.unreadChannels": [
     {
       "type": 0,
@@ -1014,7 +969,7 @@ export const catalog: MessageCatalog = {
   "sidebar.readState.phoneCountsUnknown": [
     {
       "type": 0,
-      "value": "목록은 그대로이고, 안 읽은 개수만 지금 알 수 없습니다."
+      "value": "목록은 그대로이고, 안 읽은 개수만 지금 알 수 없어요."
     }
   ],
   "sidebar.readState.phoneDmVisibility": [
@@ -1032,7 +987,7 @@ export const catalog: MessageCatalog = {
   "sidebar.readState.phoneLoadFailedFormal": [
     {
       "type": 0,
-      "value": "안 읽음 표시를 불러오지 못했습니다."
+      "value": "안 읽음 표시를 불러오지 못했어요."
     }
   ],
   "sidebar.row.agentAccessible": [
@@ -1095,7 +1050,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "개까지입니다."
+      "value": "개까지예요."
     }
   ],
   "sidebar.section.capSections": [
@@ -1110,7 +1065,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "개까지 만들 수 있습니다."
+      "value": "개까지 만들 수 있어요."
     }
   ],
   "sidebar.section.channels": [
@@ -1164,7 +1119,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 섹션이 사이드바에서 사라집니다. 이 섹션의 채널은 채널 섹션으로 돌아가고, 채널에서 나가지는 않습니다."
+      "value": " 섹션이 사이드바에서 사라져요. 이 섹션의 채널은 채널 섹션으로 돌아가고, 채널에서 나가지는 않아요."
     }
   ],
   "sidebar.section.deleteConfirmTitle": [
@@ -1284,7 +1239,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "자까지입니다."
+      "value": "자까지예요."
     }
   ],
   "sidebar.section.phoneAccessible": [
@@ -1306,13 +1261,13 @@ export const catalog: MessageCatalog = {
   "sidebar.section.phoneCollapseHint": [
     {
       "type": 0,
-      "value": "접습니다. 안 읽은 대화는 남습니다."
+      "value": "접어요. 안 읽은 대화는 남아요."
     }
   ],
   "sidebar.section.phoneExpandHint": [
     {
       "type": 0,
-      "value": "펼칩니다."
+      "value": "펼쳐요."
     }
   ],
   "sidebar.section.renameLabel": [
@@ -1336,7 +1291,7 @@ export const catalog: MessageCatalog = {
   "sidebar.starred.touchHint": [
     {
       "type": 0,
-      "value": "별표는 넓은 화면에서 뗄 수 있습니다."
+      "value": "별표는 넓은 화면에서 뗄 수 있어요."
     }
   ],
   "sidebar.tab.home": [
@@ -1446,7 +1401,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 승인을 기다립니다"
+      "value": " 승인을 기다려요"
     }
   ],
   "sidebar.turn.activityQueuedSuffix": [
@@ -1571,7 +1526,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명이 승인을 기다립니다."
+      "value": "명이 승인을 기다려요."
     }
   ],
   "sidebar.turn.summaryApprovalOne": [
@@ -1603,7 +1558,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 승인을 기다립니다."
+      "value": " 승인을 기다려요."
     }
   ],
   "sidebar.turn.summaryQueuedMany": [
@@ -1618,7 +1573,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명이 대기 중입니다."
+      "value": "명이 대기 중이에요."
     }
   ],
   "sidebar.turn.summaryQueuedOne": [
@@ -1650,7 +1605,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 대기 중입니다."
+      "value": " 대기 중이에요."
     }
   ],
   "sidebar.turn.summaryWorkingMany": [
@@ -1665,7 +1620,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명이 작업 중입니다."
+      "value": "명이 작업 중이에요."
     }
   ],
   "sidebar.turn.summaryWorkingOne": [
@@ -1697,7 +1652,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 작업 중입니다."
+      "value": " 작업 중이에요."
     }
   ],
   "sidebar.workspace.loading": [

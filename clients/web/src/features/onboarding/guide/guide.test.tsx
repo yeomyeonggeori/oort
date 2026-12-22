@@ -117,11 +117,10 @@ describe("ComettoGuide", () => {
     expect(q("cometto-face")?.getAttribute("data-size")).toBe("hero");
   });
 
-  it("does not fade or wag on first paint, even when mounted happy", () => {
+  it("does not fade on first paint, even when mounted happy", () => {
     render(guide("happy"));
     expect(q("cometto-face-current")?.getAttribute("data-phase")).toBe("rest");
     expect(q("cometto-face-leaving")).toBeNull();
-    expect(q("cometto-face")?.hasAttribute("data-wag")).toBe(false);
   });
 
   it("crossfades in place on an expression change, then drops the old layer", () => {
@@ -131,36 +130,31 @@ describe("ComettoGuide", () => {
     expect(face?.getAttribute("data-expression")).toBe("thinking");
     expect(q("cometto-face-current")?.getAttribute("data-phase")).toBe("entering");
     expect(q("cometto-face-leaving")?.getAttribute("data-phase")).toBe("leaving");
-    // Both layers share the one fixed box: the head does not move.
+    // Only the eyes are doubled: the body underneath is one picture and stays.
     expect(face?.querySelectorAll(".cometto-face-layer")).toHaveLength(2);
-    expect(face?.hasAttribute("data-wag")).toBe(false);
+    expect(face?.querySelectorAll(".cometto-base")).toHaveLength(1);
     endAnimation(q("cometto-face-leaving"));
     expect(q("cometto-face-leaving")).toBeNull();
   });
 
-  it("wags once when the change lands on happy, and the wag ends", () => {
-    render(guide("thinking"));
-    render(guide("happy", "찾았어요."));
-    expect(q("cometto-face")?.getAttribute("data-wag")).toBe("true");
-    endAnimation(q("cometto-face"));
-    expect(q("cometto-face")?.hasAttribute("data-wag")).toBe(false);
+  it("changes only the eyes: the body picture is the same for every expression", () => {
+    const bodies = COMETTO_EXPRESSIONS.map((expression) => {
+      render(guide(expression));
+      return q("cometto-face-body")?.getAttribute("src");
+    });
+    expect(new Set(bodies).size).toBe(1);
   });
 
-  it("does not let a layer's animationend end the wag early", () => {
-    render(guide("thinking"));
-    render(guide("happy", "찾았어요."));
-    endAnimation(q("cometto-face-current"));
-    expect(q("cometto-face")?.getAttribute("data-wag")).toBe("true");
-  });
-
-  it("has no motion at all under reduced motion: no leaving layer, no fade, no wag", () => {
+  it("has no motion at all under reduced motion: no leaving eyes, no fade, no moving layers", () => {
     reducedMotion = true;
     render(guide("thinking"));
     render(guide("happy", "찾았어요."));
     expect(q("cometto-face")?.getAttribute("data-expression")).toBe("happy");
     expect(q("cometto-face-leaving")).toBeNull();
     expect(q("cometto-face-current")?.getAttribute("data-phase")).toBe("rest");
-    expect(q("cometto-face")?.hasAttribute("data-wag")).toBe(false);
+    render(createElement(ComettoGuide, { expression: "idle", line: "반가워요.", size: "hero" }));
+    expect(q("cometto-face-live")).toBeNull();
+    expect(q("cometto-face-still")).not.toBeNull();
   });
 });
 
@@ -237,13 +231,7 @@ describe("표정 에셋 매핑은 한 곳이다", () => {
       .filter((file) => /assets\/brand\/cometto/.test(readFileSync(file, "utf8")))
       .map((file) => relative(srcRoot, file))
       .sort();
-    // ComettoMark is the S0 hero logo and DefaultIdentityFace is the default
-    // identity's avatar badge (#6826) — neither is an expression; the mapping
-    // is the only door for expressions. A new importer is a second mapping.
-    expect(importers).toEqual([
-      "design/brand/ComettoMark.tsx",
-      "features/common/DefaultIdentityFace.tsx",
-      "features/onboarding/guide/comettoExpressions.ts",
-    ]);
+    // One door for every Cometto picture (#8179). A new importer is a second mapping.
+    expect(importers).toEqual(["design/brand/comettoArt.ts"]);
   });
 });

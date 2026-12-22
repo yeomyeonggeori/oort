@@ -746,9 +746,9 @@ export function InboxRoute() {
                           <section
                             aria-label={formatMessage("inbox.renotify.sectionTitle")}
                             data-testid="inbox-renotify-section"
-                            className="border-b border-line pb-2 pt-2.5"
+                            className="border-b border-line pb-2 pt-2"
                           >
-                            <div className="px-4 pb-1.5 text-meta font-semibold text-ink-muted">
+                            <div className="px-4 pb-1 text-meta font-semibold text-ink-muted">
                               {formatMessage("inbox.renotify.sectionTitle")}
                             </div>
                             <div className="mx-3 overflow-hidden rounded-xl border border-line bg-surface-raised">
@@ -775,19 +775,19 @@ export function InboxRoute() {
                                   }
                                   watchForMessageId(renotify.messageId);
                                 }}
-                                className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+                                className="flex w-full items-start gap-3 px-3 py-2 text-left row-wash focus-visible:focus-ring"
                               >
-                                <span className="relative shrink-0 pt-0.5">
+                                <span className="relative shrink-0 pt-px">
                                   <Avatar member={member} />
                                   <span
                                     aria-hidden="true"
                                     className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full bg-signal text-on-signal ring-2 ring-surface-raised"
                                   >
-                                    <BellRing className="size-2.5" />
+                                    <BellRing className="size-3" />
                                   </span>
                                 </span>
-                                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                  <span className="flex items-baseline gap-1.5">
+                                <span className="flex min-w-0 flex-1 flex-col gap-px">
+                                  <span className="flex items-baseline gap-1">
                                     <span className="shrink-0 text-body font-semibold text-ink">
                                       {entry.actor}
                                     </span>
@@ -811,7 +811,7 @@ export function InboxRoute() {
                                       className="size-2 shrink-0 rounded-full bg-signal"
                                     />
                                   </span>
-                                  <span className="flex items-center gap-1 pt-0.5 text-meta text-ink-muted">
+                                  <span className="flex items-center gap-1 pt-px text-meta text-ink-muted">
                                     <BellRing className="size-3 shrink-0" aria-hidden="true" />
                                     <span className="truncate">{metaText}</span>
                                   </span>

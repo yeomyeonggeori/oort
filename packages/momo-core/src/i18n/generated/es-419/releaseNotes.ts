@@ -440,6 +440,234 @@ export const catalog: MessageCatalog = {
       "value": "En la web o el escritorio, haz clic en + a la izquierda y elige “Ya tengo una cuenta” para entrar a otro espacio de trabajo."
     }
   ],
+  "releaseNotes.v0149.agentDmChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, tu agente personal aparece en los mensajes directos junto a las personas, y un clic abre la conversación. La sección aparte de agentes ya no está."
+    }
+  ],
+  "releaseNotes.v0149.agentDmTitle": [
+    {
+      "type": 0,
+      "value": "Habla directamente con tu agente"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTryIt": [
+    {
+      "type": 0,
+      "value": "Haz clic en tu agente en los mensajes directos y salúdalo. Si aún no tienes uno, conéctalo al agregar un miembro en la pantalla Miembros."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Los agentes personales con Claude Code y Hermes en el mismo servidor muestran su marca oficial, salvo que tengan foto."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine2": [
+    {
+      "type": 0,
+      "value": "En el “Resumen” de IA en la web y el escritorio, haz clic en el nombre de un agente activo para ver qué IA usa."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, si tu mensaje no está a la vista, la pregunta del agente aparece sobre el cuadro de texto."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, el número de respuestas bajo tus burbujas ya no se corta."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "En el teléfono, las reacciones con emoji ahora se animan al agregarlas y quitarlas."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowChanged": [
+    {
+      "type": 0,
+      "value": "La fila de emoticonos aparece a tiempo aunque escribas rápido y busca por significado, no solo por la palabra exacta. Pasa el cursor sobre una imagen en la web y el escritorio, o mantenla presionada en el teléfono, para verla más grande."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTitle": [
+    {
+      "type": 0,
+      "value": "Aparecen emoticonos mientras escribes"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTryIt": [
+    {
+      "type": 0,
+      "value": "Escribe algo que exprese cómo te sientes. En la web y el escritorio, presiona ↑ para elegir con el teclado."
+    }
+  ],
+  "releaseNotes.v0149.findInChatChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, presiona ⌘F (Ctrl+F en Windows) para buscar en la conversación abierta y pasar de un resultado a otro. ⌘K también muestra mensajes debajo de los nombres."
+    }
+  ],
+  "releaseNotes.v0149.findInChatTitle": [
+    {
+      "type": 0,
+      "value": "Busca dentro de una conversación"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTryIt": [
+    {
+      "type": 0,
+      "value": "Abre una conversación, haz clic en la lupa de arriba y escribe al menos dos caracteres."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, cometto te recibe sentado sobre las grandes letras de oort. Empiezas con un solo campo para la dirección del equipo o el enlace de invitación, y el inicio de sesión y la recuperación de contraseña siguen en la misma escena."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTitle": [
+    {
+      "type": 0,
+      "value": "Una primera pantalla nueva"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTryIt": [
+    {
+      "type": 0,
+      "value": "La próxima vez que inicies sesión, pega el enlace que recibiste en el campo de la primera pantalla."
+    }
+  ],
+  "releaseNotes.v0149.lookLine1": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, las burbujas recibidas son más claras y los agentes sin foto usan uno de siete colores."
+    }
+  ],
+  "releaseNotes.v0149.lookLine2": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, las ventanas pequeñas ya no muestran dos barras de desplazamiento gruesas."
+    }
+  ],
+  "releaseNotes.v0149.lookLine3": [
+    {
+      "type": 0,
+      "value": "En la configuración de la web y el escritorio, los estados se ven iguales y las barras de uso ya no son naranjas."
+    }
+  ],
+  "releaseNotes.v0149.lookTopic": [
+    {
+      "type": 0,
+      "value": "Aspecto"
+    }
+  ],
+  "releaseNotes.v0149.newComettoChanged": [
+    {
+      "type": 0,
+      "value": "cometto tiene un dibujo nuevo en la web y el escritorio. El grande de las pantallas de guía parpadea; las caras de listas y conversaciones no se mueven."
+    }
+  ],
+  "releaseNotes.v0149.newComettoTitle": [
+    {
+      "type": 0,
+      "value": "cometto tiene un nuevo aspecto"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTryIt": [
+    {
+      "type": 0,
+      "value": "Abre tu conversación con cometto para ver su nueva cara."
+    }
+  ],
+  "releaseNotes.v0149.requestCardChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, cuando un agente trabaja en varios pasos o necesita preguntar algo, lo que hace ahora aparece bajo tu mensaje. Decide ahí mismo con “Aprobar” o “Rechazar”; las solicitudes largas se abren primero."
+    }
+  ],
+  "releaseNotes.v0149.requestCardTitle": [
+    {
+      "type": 0,
+      "value": "Sigue lo que encargas bajo tu mensaje"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTryIt": [
+    {
+      "type": 0,
+      "value": "Menciona a un agente en un canal y encárgale algo que lleve varios pasos. Para que pare, presiona “Detener”."
+    }
+  ],
+  "releaseNotes.v0149.summary": [
+    {
+      "type": 0,
+      "value": "Mientras escribes aparecen emoticonos que encajan. En la web y el escritorio, sigue el trabajo que encargas justo debajo de tu mensaje y busca dentro de una conversación."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusChanged": [
+    {
+      "type": 0,
+      "value": "El menú izquierdo de la web y el escritorio ahora tiene Bandeja de entrada, Trabajo, Miembros e IA. La lista de agentes está en IA, y aparece un punto en Trabajo cuando algo espera tu respuesta."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTitle": [
+    {
+      "type": 0,
+      "value": "Trabajo e IA, en menús separados"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTryIt": [
+    {
+      "type": 0,
+      "value": "Abre Trabajo a la izquierda para ver lo que encargaste a los agentes."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine1": [
+    {
+      "type": 0,
+      "value": "La app de escritorio ya no se reinicia sola al descargar una actualización: primero te pregunta."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine2": [
+    {
+      "type": 0,
+      "value": "La app de escritorio busca actualizaciones cada hora y, al volver a la ventana, ahora lo hace más seguido."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine3": [
+    {
+      "type": 0,
+      "value": "La pantalla de inicio de sesión de la web abre más rápido que antes."
+    }
+  ],
+  "releaseNotes.v0149.updatesTopic": [
+    {
+      "type": 0,
+      "value": "Actualizaciones e inicio de sesión"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewChanged": [
+    {
+      "type": 0,
+      "value": "En la bóveda de la web y el escritorio, cada línea de “Lo que guardé” muestra de qué empresa es la clave y quién la usa. Propietarios y administradores ven también “Lo que usa el equipo”."
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTitle": [
+    {
+      "type": 0,
+      "value": "La bóveda se entiende mejor"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTryIt": [
+    {
+      "type": 0,
+      "value": "Abre Configuración › Seguridad y revisa “Por revisar” al final."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

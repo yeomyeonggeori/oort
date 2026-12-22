@@ -228,7 +228,7 @@ describe("개인 비서 목록 (#3773)", () => {
     expect(q('[data-testid="hosted-display-name"]')).toBeNull();
     expect(vi.mocked(createHostedConnection).mock.calls.length).toBe(1);
     // 진행 표시는 다섯이 아니라 셋.
-    expect(q('nav[aria-label="연결 단계"]')?.getAttribute("data-step-count")).toBe("4");
+    expect(q('[data-testid="hosted-step-rail"]')?.getAttribute("data-step-count")).toBe("4");
     expect(qa('[data-testid="hosted-step-chip"]')).toHaveLength(4);
     // 화면에는 비밀이 마스크된 미리보기만 서고, 비밀은 접힌 보조 구획에 정확히 한 번이다.
     const preview = q('[data-testid="hosted-prompt-preview"]')?.textContent ?? "";

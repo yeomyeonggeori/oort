@@ -131,7 +131,7 @@ export function desktopSignerRefusal(code: unknown): SignerRefusal {
     case "device_key_entitlement_missing":
     case "device_key_unsupported":
     case "unsupported_platform":
-      return new SignerRefusal("이 빌드에서는 기기 서명을 할 수 없어요. 팀 배포 앱에서 보내 주세요.");
+      return new SignerRefusal("이 앱에서는 기기 서명을 할 수 없어요. 팀 배포 앱에서 보내 주세요.");
     case "device_key_payload_rejected":
       // #3128: the shell's own check of the preview (hash, cut, shape).
       if (/^device_key_payload_rejected:\s*preview_sha256: mismatch/.test(raw)) {

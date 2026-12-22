@@ -1,6 +1,5 @@
 import type { NeedsMe } from "@momo/core/features/inbox/needsMe";
 import { idleCounts, type IdleCheckState } from "@momo/core/features/workspace/idleAccountCheck";
-import { PANE_UNSEEN_LABEL } from "@momo/core/features/workbench/paneStatus";
 
 // =============================================================================
 // 표시 문법 하나 (#3338 / #3335 T3, 시안 `?panel=grammar`).
@@ -8,9 +7,8 @@ import { PANE_UNSEEN_LABEL } from "@momo/core/features/workbench/paneStatus";
 // 색을 새로 만들지 않는다. 지금 코드의 규칙을 한 자리로 모은다:
 //   잉크 알약 (`--primary`) = 나에게 직접 필요한 수 (승인 · 응답 필요 · 안 읽은 멘션)
 //   호박 알약 (`--signal`)  = 안 읽은 일반 글 수 (현행)
-//   점 (수 없음)            = 접혀서 수를 못 그릴 때만. 호박 = 안 읽은 일반 글, 초록 = 아직
-//                             안 본 끝난 세션(`--ok`), 빨강 = 그중 오류로 끝난 세션(`--danger`,
-//                             #5584 H1: 실패가 성공의 초록으로 보이지 않게)
+//   점 (수 없음)            = 호박. 접혀서 수를 못 그리는 안 읽은 일반 글, 그리고 답할 것이 있는
+//                             「업무」·채널 줄(수는 인박스 하나가 센다, #8066 · #8081).
 //
 // 같은 자리에 둘 이상이 서면 알약은 **잉크 하나**만 그린다(필요 > 일반): 일반 안 읽음 수는
 // 채널·DM 줄에서만 센다. 사이드바 줄·접힌 구획 머리·접힌 레일이 전부 이 파일을 읽으므로 한
@@ -57,17 +55,12 @@ export interface DestinationMark {
   pill: BadgeSpec | null;
   /** 알약이 없는 자리에서 수를 못 그릴 때만 서는 점. 알약이 있으면 항상 null. */
   dot: DotTone | null;
-  /**
-   * 점이 읽기 도구에 말하는 문장(점은 글자가 없다). 점의 톤과 **같은 판정**에서 나온다: 펼친 줄과 접힌 레일이 이 값을
-   * 읽으므로 빨간 점(실패)이 「끝난 세션」으로 들리지 않는다(design-review #5584 r2 H1 (b)). 지금은 「작업」의 점만 싣는다.
-   */
-  dotLabel?: string;
 }
 
 export interface DestinationMarks {
   chat: DestinationMark;
   inbox: DestinationMark;
-  mine: DestinationMark;
+  work: DestinationMark;
   /**
    * 「예약됨」 줄(ADR-0208, #4215). 잉크 알약 = **보내지 못한 예약의 수**다: 그것은 사람이 결정해야 하는
    * 일이라 「나에게 직접 필요한 수」에 든다. 대기 개수는 달지 않고(알약의 뜻을 흐리지 않는다) 점도 쓰지
@@ -79,35 +72,25 @@ export interface DestinationMarks {
 const NONE: DestinationMark = { pill: null, dot: null };
 
 /**
- * 목적지별 표지. 펼친 구획 A·B의 줄과 접힌 레일 아이콘이 **같은 결과**를 읽는다.
+ * 목적지별 표지. 펼친 목록 열의 줄과 접힌 레일 아이콘이 **같은 결과**를 읽는다.
  *   chat  = 수 없는 호박 점(안 읽은 채널이 있다). 펼침에서는 아래 채널 줄이 수를 말하므로 줄에는
  *           안 그리고, 접힌 레일만 그린다(`WorkspaceRail`).
  *   inbox = 잉크 알약, 나에게 필요한 일 전부.
- *   mine  = 잉크 알약(응답 필요 칸), 없으면 아직 안 본 끝남이 초록 점. 그중 하나라도 오류로
- *           끝났으면(실패) 빨간 점이다: 실패를 초록으로 말하지 않는다. 점의 문장(`dotLabel`)도 같이 정한다.
+ *   work  = 수 없는 호박 점(내가 답할 것이 있다). 수는 인박스에만 있다(owner 2026-12-22, ADR-0222 증보 K8).
  *   scheduled = 잉크 알약, 보내지 못한 예약의 수(ADR-0208). 점은 없다.
  */
 export function destinationMarks(input: {
-  needsMe: Pick<NeedsMe, "total" | "panes">;
+  needsMe: Pick<NeedsMe, "total">;
   unreadChannels: number;
-  doneUnseen: boolean;
-  /** 아직 안 본 끝남 가운데 오류로 끝난(실패) 칸이 있다(#5584 H1). 생략하면 없다. */
-  failedUnseen?: boolean;
+  /** 내가 답할 것이 있다: 에이전트의 물음이나 이 기기의 응답 필요 칸(셸이 정한다). */
+  workAsk: boolean;
   /** 보내지 못한 예약의 수(ADR-0208). 생략하면 0이다: 이 입력을 모르는 호출처는 예전 그대로다. */
   scheduledFailed?: number;
 }): DestinationMarks {
-  const minePill = badgeFor({ needsMe: input.needsMe.panes });
-  // 점과 그 문장을 한 자리에서 정한다: 실패가 하나라도 있으면 빨간 점 + 실패 문장.
-  const mine: DestinationMark =
-    minePill !== null || !(input.failedUnseen || input.doneUnseen)
-      ? { pill: minePill, dot: null }
-      : input.failedUnseen
-        ? { pill: null, dot: "danger", dotLabel: PANE_UNSEEN_LABEL.failed }
-        : { pill: null, dot: "ok", dotLabel: PANE_UNSEEN_LABEL.done };
   return {
     chat: positive(input.unreadChannels) > 0 ? { pill: null, dot: "amber" } : NONE,
     inbox: { pill: badgeFor({ needsMe: input.needsMe.total }), dot: null },
-    mine,
+    work: input.workAsk ? { pill: null, dot: "amber" } : NONE,
     scheduled: { pill: badgeFor({ needsMe: input.scheduledFailed }), dot: null },
   };
 }

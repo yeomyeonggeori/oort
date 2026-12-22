@@ -1,4 +1,6 @@
 {
+  "desktop.workSession.backLabel": "Trabajo",
+  "desktop.workSession.backAria": "Volver a Trabajo",
   "desktop.adeDrawer.close": "Cerrar lista de tareas",
   "desktop.agentWorkPanel.close": "Cerrar panel de trabajo",
   "desktop.terminalDock.expand": "Ampliar terminal",

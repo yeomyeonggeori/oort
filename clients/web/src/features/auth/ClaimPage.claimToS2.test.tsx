@@ -149,6 +149,9 @@ beforeAll(async () => {
   // under load and cascaded. Pay it in the hook (own 120s budget) instead; the
   // tests still assert the same behaviour with the default per-test timeout.
   await import("@/app/App");
+  // 화면은 따로 받는 묶음이다(#8029). 같은 까닭으로 여기서 먼저 받는다.
+  const { AppShell, ClaimPage, FirstRunScreens } = await import("@/app/screens");
+  await Promise.all([AppShell.preload(), ClaimPage.preload(), FirstRunScreens.preload()]);
 }, 120_000);
 
 beforeEach(() => {

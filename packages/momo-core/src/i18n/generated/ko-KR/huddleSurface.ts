@@ -123,13 +123,13 @@ export const catalog: MessageCatalog = {
   "huddleSurface.shortcut.reservedMute": [
     {
       "type": 0,
-      "value": "지정할 수 없습니다. 허들 마이크 끄고 켜기 키입니다."
+      "value": "지정할 수 없어요. 허들 마이크 끄고 켜기 키예요."
     }
   ],
   "huddleSurface.shortcut.reservedToggle": [
     {
       "type": 0,
-      "value": "지정할 수 없습니다. 허들 시작 · 참가 · 나가기 키입니다."
+      "value": "지정할 수 없어요. 허들 시작 · 참가 · 나가기 키예요."
     }
   ],
   "huddleSurface.shortcut.resetNotice": [

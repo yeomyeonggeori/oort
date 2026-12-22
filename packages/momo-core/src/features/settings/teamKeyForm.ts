@@ -70,7 +70,7 @@ function retryWhen(seconds: number): string {
 
 /**
  * 카드의 결과 줄 문장(해요체, brief §6). 서버 사유는 기계 낱말이다: 아는 것만
- * 사람 말로 옮기고, 모르는 것은 사유 이름을 그대로 둔다(지어내지 않는다).
+ * 사람 말로 옮기고, 모르는 것은 「연결을 확인하지 못했어요.」로만 말한다(기계 낱말을 화면에 올리지 않는다).
  * `retryAfterSeconds`는 한도에 걸린 확인에서 provider가 밝힌 기다릴 시간이다.
  */
 export function teamCheckReasonCopy(
@@ -80,7 +80,7 @@ export function teamCheckReasonCopy(
   switch (reason) {
     case "provider_auth_failed":
       return {
-        fact: "provider가 키를 거절했어요.",
+        fact: "AI 서비스가 키를 거절했어요.",
         action: "키가 맞는지, 만료되지 않았는지 확인하고 새 키를 넣어 주세요.",
       };
     case "provider_unreachable":
@@ -100,27 +100,27 @@ export function teamCheckReasonCopy(
       // #3886: 키는 받아들여졌지만 계정에 크레딧이 없거나 결제가 막혔다. 키 탓이 아니다.
       return {
         fact: "키는 맞지만 크레딧이나 결제에 문제가 있어요.",
-        action: "공급사 콘솔의 결제(Billing)에서 크레딧을 확인해 주세요.",
+        action: "AI 서비스의 결제(Billing) 화면에서 크레딧을 확인해 주세요.",
       };
     case "provider_egress_denied":
       // #2960: 서버의 egress 가드가 부르기 전에 막았다. 키는 판정되지 않았다.
       return {
-        fact: "사설·루프백·메타데이터 주소라 서버가 부르지 않았어요.",
+        fact: "사내망이나 같은 컴퓨터의 주소라 서버가 부르지 않았어요.",
         action:
-          "같은 망의 provider를 쓰려면 서버 운영자가 AGENT_PROVIDER_ALLOW_LOCAL_LOOPBACK=1을 켜고 그 호스트를 AGENT_PROVIDER_LOCAL_HOSTS에 넣어야 해요.",
+          "이 주소를 쓰려면 서버 운영자가 서버 설정에서 허용해야 해요.",
       };
     case "provider_invalid_response":
       // #2960: 2xx였지만 모델 목록 모양이 아니다(웹페이지·다른 서비스 주소).
       return {
-        fact: "주소가 provider API가 아닌 것 같아요.",
+        fact: "AI 서비스의 API 주소가 아닌 것 같아요.",
         action: "API 주소(예: …/v1)가 맞는지 확인해 주세요.",
       };
     case "provider_not_configured":
       return { fact: "주소나 키가 비어 있어요.", action: "키를 넣고 다시 확인해 주세요." };
     case "not_external_provider":
       return {
-        fact: "모의 모드라 실제 provider를 부르지 않아요.",
-        action: "실제 provider를 쓰려면 설정에서 모드를 외부 provider로 바꿔 주세요.",
+        fact: "예시 답변만 보내는 설정이라 실제 AI 서비스를 부르지 않아요.",
+        action: "실제 AI 서비스를 쓰려면 주소와 키를 저장해 주세요.",
       };
     case "hop_disabled":
       return { fact: "꺼 둔 연결이라 확인하지 않았어요.", action: null };
@@ -140,11 +140,11 @@ export function teamCheckReasonCopy(
           code === 404
             ? "API 주소(예: …/v1)가 맞는지 확인해 주세요."
             : code >= 500
-              ? "provider 쪽 문제일 수 있어요. 잠시 뒤에 다시 확인해 주세요."
+              ? "AI 서비스 쪽 문제일 수 있어요. 잠시 뒤에 다시 확인해 주세요."
               : null;
-        return { fact: `provider가 ${status[1]} 응답을 줬어요.`, action };
+        return { fact: `AI 서비스가 ${status[1]} 응답을 줬어요.`, action };
       }
-      return { fact: `연결을 확인하지 못했어요(서버 사유: ${reason}).`, action: null };
+      return { fact: "연결을 확인하지 못했어요.", action: null };
     }
   }
 }

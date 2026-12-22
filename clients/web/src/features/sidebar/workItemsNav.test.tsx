@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { NeedsMe } from "@momo/core/features/inbox/needsMe";
+import type { PaneAttentionEntry } from "@/features/workbench/local/paneAttention";
 
-// 업무 원장 표시를 켠 사이드바 · 레일(#7271): 줄 이름은 「업무」이고, `/work`에 없는 세션 「응답 필요」 표지는 그 줄에 달지 않는다.
-vi.mock("@momo/core/features/workItems/model", async (orig) => ({ ...(await orig<object>()), WORK_ITEMS_LEDGER_ENABLED: true }));
-vi.mock("@/features/workbench/local/paneAttention", () => ({ useLocalPaneAttention: () => [] }));
+// 「업무」 줄(#8081): 점은 답할 것이 있을 때만 서고 수는 없다. 끝난 세션은 이 줄의 점이 아니라 그 아래 세션 줄이 말한다.
+const pane = vi.hoisted(() => ({ entries: [] as PaneAttentionEntry[] }));
+vi.mock("@/features/workbench/local/paneAttention", () => ({ useLocalPaneAttention: () => pane.entries }));
 vi.mock("@/features/scheduled/useScheduled", () => ({ useScheduled: () => ({ surface: "absent" }) }));
 vi.mock("@/features/drafts/DraftsNavItem", () => ({ DraftsNavItem: () => null }));
 vi.mock("@/features/workspace/useAddWorkspace", () => ({ useOpenAddWorkspace: () => () => undefined }));
@@ -16,31 +17,61 @@ vi.mock("@/features/emoji/useHoverNone", () => ({ useHoverNone: () => false }));
 import { SidebarDestinations } from "./SidebarDestinations";
 import { WorkspaceRail } from "./WorkspaceRail";
 import { destinationMarks } from "./sidebarBadge";
+import { destinationActive } from "./sidebarDestinationsModel";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  pane.entries = [];
+});
 
-const NEEDS: NeedsMe = { total: 2, panes: 2 } as unknown as NeedsMe;
-const ACTIVE = { inbox: false, directory: false, ai: false, agents: false, work: false } as never;
+const NEEDS: NeedsMe = { approvals: 1, panes: 1, mentions: 0, total: 2 };
+const NONE: NeedsMe = { approvals: 0, panes: 0, mentions: 0, total: 0 };
 
-describe("업무 원장을 켠 사이드바 「업무」 줄 (#7271)", () => {
-  it("펼친 줄: 이름은 업무, 세션 응답 필요 배지 · 문장이 없다", () => {
-    const view = render(<MemoryRouter><SidebarDestinations active={ACTIVE} needsMe={NEEDS} /></MemoryRouter>);
-    const row = view.getByTestId("nav-work");
-    expect(row.textContent).toContain("Work");
-    expect(row.getAttribute("aria-label")).toBeNull();
-    expect(row.textContent).not.toContain("2");
+function drawRow(needsMe: NeedsMe, workAsk: boolean) {
+  return render(
+    <MemoryRouter>
+      <SidebarDestinations active={destinationActive("/", null)} needsMe={needsMe} workAsk={workAsk} />
+    </MemoryRouter>
+  );
+}
+
+function drawRail(needsMe: NeedsMe, workAsk: boolean) {
+  return render(
+    <MemoryRouter>
+      <WorkspaceRail
+        workspace={{ name: "w", isPending: false, isError: false }}
+        workspaceId="w"
+        active={null}
+        collapsed
+        marks={destinationMarks({ needsMe, unreadChannels: 0, workAsk })}
+      />
+    </MemoryRouter>
+  );
+}
+
+describe("「업무」 줄의 점 (#8081)", () => {
+  it("답할 것이 있으면 펼친 줄과 접힌 레일 모두 점 하나와 같은 문장이고, 수는 인박스에만 있다", () => {
+    const row = drawRow(NEEDS, true);
+    const rail = drawRail(NEEDS, true);
+    expect(row.getByTestId("nav-work").getAttribute("aria-label")).toBe("Work, Something needs your answer");
+    expect(rail.getByTestId("rail-work").getAttribute("aria-label")).toBe("Work, Something needs your answer");
+    expect(row.getByTestId("nav-work").querySelector('[data-testid="row-dot"]')).not.toBeNull();
+    expect(rail.getByTestId("rail-work-dot").dataset.tone).toBe("amber");
+    expect(row.getByTestId("nav-work").textContent).toBe("Work");
+    expect(rail.getByTestId("rail-work").textContent).toBe("Work");
+    expect(row.getByTestId("nav-inbox").textContent).toContain("2");
+    expect(rail.getByTestId("rail-inbox-badge").textContent).toBe("2");
   });
 
-  it("접힌 레일: 이름은 업무, 점 · 배지가 없다", () => {
-    const marks = destinationMarks({ needsMe: NEEDS, unreadChannels: 0, doneUnseen: true, failedUnseen: true });
-    const view = render(
-      <MemoryRouter>
-        <WorkspaceRail workspace={{ name: "w", isPending: false, isError: false }} workspaceId="w" active={null} collapsed marks={marks} />
-      </MemoryRouter>
-    );
-    expect(view.getByTestId("rail-work").textContent).toBe("Work");
-    expect(view.getByTestId("rail-work").getAttribute("aria-label")).toBeNull();
-    expect(view.queryByTestId("rail-work-dot")).toBeNull();
-    expect(view.queryByTestId("rail-work-badge")).toBeNull();
+  it("이 기기의 끝난 세션은 「업무」의 점이 되지 않고, 바로 아래 세션 줄이 상태를 말한다", () => {
+    pane.entries = [
+      { paneId: "p3", status: "done", mark: "failed", signal: "turn-failed", index: 3, name: "빌드 스크립트 정리", atMs: 1_003 },
+    ];
+    const view = drawRow(NONE, false);
+    const work = view.getByTestId("nav-work");
+    expect(work.querySelector('[data-testid="row-dot"]')).toBeNull();
+    expect(work.getAttribute("aria-label")).toBeNull();
+    expect(view.getByTestId("sidebar-live-pane-chip").textContent).toBe("실패");
+    expect(work.closest("li")!.nextElementSibling).toBe(view.getByTestId("sidebar-live-pane").closest("li"));
   });
 });

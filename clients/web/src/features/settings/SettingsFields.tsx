@@ -10,8 +10,10 @@ import {
 } from "react";
 import { Button } from "@/design/ui/button";
 import { ListboxSelect } from "@/design/ui/listbox-select";
+import { StatusChip as UiStatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
+import { StateWord } from "@/design/ui/state-word";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { choiceRadiosHintId } from "./fieldIds";
@@ -25,7 +27,7 @@ import { choiceRadiosHintId } from "./fieldIds";
 export const SETTINGS_COLLAPSIBLE_CARD_CLASS =
   "min-w-0 overflow-hidden rounded-md border border-line";
 export const SETTINGS_COLLAPSIBLE_SUMMARY_CLASS =
-  "cursor-pointer px-3 py-2 text-body text-ink hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring";
+  "cursor-pointer px-3 py-2 text-body text-ink row-wash focus-visible:focus-ring";
 
 /**
  * One on/off row in a bordered settings group. The NAME is the checkbox's
@@ -61,10 +63,8 @@ export function SettingsToggleRow({
         // 잠긴 행은 눌리는 행처럼 보이면 안 된다(design-review #3165 M-5): 안의 입력이
         // disabled 이면 포인터·hover·눌림 채움을 걷고 글자를 한 단계 물린다. 켜진 색조는
         // 그대로 둔다(상태는 계속 읽혀야 한다). 기존 분기 문자열은 건드리지 않고 덧붙인다.
-        "has-[:disabled]:cursor-default has-[:disabled]:text-ink-muted has-[:disabled]:hover:bg-transparent has-[:disabled]:active:bg-transparent",
-        checked
-          ? "bg-accent-soft active:bg-surface-pressed"
-          : "hover:bg-surface-hover active:bg-surface-pressed"
+        "row-wash has-[:disabled]:cursor-default has-[:disabled]:text-ink-muted",
+        checked && "row-wash-selected"
       )}
       data-state={checked ? "on" : "off"}
     >
@@ -76,7 +76,7 @@ export function SettingsToggleRow({
         aria-labelledby={nameId}
         aria-describedby={describedBy ? `${descId} ${describedBy}` : descId}
         onChange={(event) => onToggle(event.target.checked)}
-        className="mt-1 accent-accent press focus-visible:focus-ring"
+        className="mt-1 accent-ink press focus-visible:focus-ring"
         data-testid={testId}
       />
       <span className="flex min-w-0 flex-col gap-px">
@@ -258,23 +258,16 @@ interface AriaDescribable {
 
 export type ChipTone = "ok" | "warn" | "danger" | "accent" | "muted";
 
-const CHIP_TONE: Record<ChipTone, string> = {
-  ok: "border-ok text-ok",
-  warn: "border-warn text-warn",
-  danger: "border-danger text-danger",
-  accent: "border-line bg-accent-soft text-ink",
-  muted: "border-line text-ink-muted",
+/** 설정이 쓰던 뜻 이름 → 공용 상태 칩의 뜻. `accent`(새 버전 · 지금 버전)도 사람의 응답을 기다리는 말이 아니라 보통이다(#8107). */
+const CHIP_TONE: Record<ChipTone, StatusChipTone> = {
+  ok: "ok",
+  warn: "warn",
+  danger: "danger",
+  accent: "neutral",
+  muted: "neutral",
 };
 
-/**
- * Text-first status chip. Never pulses, never carries meaning in color alone.
- *
- * The 11px `text-timestamp` used to be deleted here by the class merge, which
- * files an unknown `text-*` as a color and let `text-ok` replace it: the chip
- * rendered at whatever it inherited (14px measured). `cn` now knows momo's text
- * roles, so a role replaces a role and a color replaces a color. See
- * `src/design/lib/cn.ts`.
- */
+/** 설정 · 연결 화면의 상태 칩. 모양은 공용 부품 하나다(테두리 없는 옅은 그릇, #8126). */
 export function StatusChip({
   tone,
   children,
@@ -282,16 +275,14 @@ export function StatusChip({
   tone: ChipTone;
   children: ReactNode;
 }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center rounded-sm border px-2 py-px text-timestamp font-medium",
-        CHIP_TONE[tone]
-      )}
-    >
-      {children}
-    </span>
-  );
+  return <UiStatusChip tone={CHIP_TONE[tone]}>{children}</UiStatusChip>;
+}
+
+const STATE_TONE = { ok: "ok", warn: "warn", danger: "bad", accent: "mute", muted: "mute" } as const;
+
+/** 줄마다 서는 상태 · 방식의 한 낱말. 보통 값은 그릇 없는 글자라 옆의 뜻 있는 칩보다 먼저 보이지 않는다(#8108 · #8126). */
+export function StatusWord({ tone, children }: { tone: ChipTone; children: ReactNode }) {
+  return <StateWord tone={STATE_TONE[tone]}>{children}</StateWord>;
 }
 
 export interface KeyValue {
@@ -422,10 +413,9 @@ export function ChoiceRadios({
             key={choice.id}
             htmlFor={`${name}-${choice.id}`}
             className={cn(
-              "flex min-w-0 cursor-pointer items-start gap-2 border-b border-line p-2 last:border-b-0",
-              value === choice.id
-                ? "bg-accent-soft active:bg-surface-pressed"
-                : "hover:bg-surface-hover active:bg-surface-pressed"
+              "flex min-w-0 cursor-pointer items-start gap-2 border-b border-line px-3 py-2 last:border-b-0",
+              "row-wash",
+              value === choice.id && "row-wash-selected"
             )}
           >
             <input
@@ -442,7 +432,7 @@ export function ChoiceRadios({
                 // same id.
                 if (choice.id === value) onChange(choice.id);
               }}
-              className="mt-1 accent-accent focus-visible:focus-ring"
+              className="mt-1 accent-ink focus-visible:focus-ring"
             />
             <span className="flex min-w-0 flex-col gap-px">
               <span className="text-body text-ink">{choice.label}</span>

@@ -5,10 +5,11 @@ import { POPOVER_MOTION } from "@/design/motion";
 import {
   menuRowClass,
   SUBMENU_ALIGN_OFFSET,
-  SUBMENU_SIDE_OFFSET,
+  SUBMENU_COLLISION_PADDING,
   submenuPanelClass,
   submenuChevron,
   useSubmenuGuardRef,
+  useSubmenuSideOffset,
 } from "@/design/ui/dropdown-menu";
 
 // shadcn/ui new-york ContextMenu (vendored, Radix primitive).
@@ -105,9 +106,7 @@ export const ContextMenuContent = React.forwardRef<
           ref={ref}
           collisionPadding={8}
           className={cn(
-            // `scrollbar-visible`: 넘치는 판은 열리는 순간 「아래에 더 있다」를 보여야 한다(R2 H2). macOS
-            // 오버레이 스크롤바는 스크롤을 시작한 뒤에야 나타난다.
-            "layer-overlay-surface min-w-pane-sm max-h-menu-available overscroll-contain scrollbar-visible rounded-lg border border-line bg-surface-raised p-1 text-ink shadow-lg",
+            "layer-overlay-surface min-w-pane-sm max-h-menu-available overscroll-contain rounded-lg border border-line bg-surface-raised p-1 text-ink shadow-lg",
             POPOVER_MOTION,
             className
           )}
@@ -242,14 +241,15 @@ export const ContextMenuSubContent = React.forwardRef<
     container?: HTMLElement | null;
   }
 >(({ className, container, ...props }, ref) => {
-  const guardedRef = useSubmenuGuardRef(ref);
+  const [sideOffset, placeRef] = useSubmenuSideOffset();
+  const guardedRef = useSubmenuGuardRef(ref, placeRef);
   return (
     <ContextMenuPrimitive.Portal container={container ?? undefined}>
       <ContextMenuPrimitive.SubContent
         ref={guardedRef}
-        sideOffset={SUBMENU_SIDE_OFFSET}
+        sideOffset={sideOffset}
         alignOffset={SUBMENU_ALIGN_OFFSET}
-        collisionPadding={8}
+        collisionPadding={SUBMENU_COLLISION_PADDING}
         className={cn(submenuPanelClass, POPOVER_MOTION, className)}
         {...props}
         data-overlay-layer="surface"

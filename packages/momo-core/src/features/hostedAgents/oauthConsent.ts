@@ -408,7 +408,7 @@ export function isOauthAlreadyDecided(error: unknown): boolean {
 function oauthActionPrefix(action: OauthConsentAction): string {
   switch (action) {
     case "preview":
-      return "인가 요청을 불러오지 못했어요.";
+      return "연결 요청을 불러오지 못했어요.";
     case "approve":
       return "승인을 저장하지 못했어요.";
     case "deny":
@@ -591,10 +591,10 @@ export interface OauthConsentFact {
 
 export function oauthConsentFacts(preview: OauthConsentPreview): OauthConsentFact[] {
   return [
-    { key: "요청한 외부 클라이언트", value: preview.clientId, token: true },
+    { key: "요청한 외부 앱", value: preview.clientId, token: true },
     { key: "승인 뒤 돌아갈 주소", value: preview.redirectUri, token: true },
-    { key: "허용 대상(Agent Port 자원)", value: preview.resource, token: true },
-    { key: "인가 서버", value: preview.issuer, token: true },
+    { key: "접속할 주소", value: preview.resource, token: true },
+    { key: "승인을 처리하는 서버", value: preview.issuer, token: true },
   ];
 }
 
@@ -603,11 +603,11 @@ export function oauthConsentFacts(preview: OauthConsentPreview): OauthConsentFac
 export const OAUTH_CONSENT_TITLE = "외부 에이전트 연결 승인";
 
 export const OAUTH_CONSENT_LEAD =
-  "외부 AI 서비스가 이 워크스페이스의 전용 에이전트로 접속하려고 해요. 아래 권한을 직접 확인하고 승인하거나 거부하세요. 감지됐다는 사실은 권한의 근거가 아니에요.";
+  "외부 AI 서비스가 이 워크스페이스의 전용 에이전트로 접속하려고 해요. 아래 권한을 직접 확인하고 승인하거나 거부하세요. 접속했다고 권한이 생기는 것은 아니에요.";
 
 /** clientId·redirectUri 가 무엇인지 (규율 3). 운영자가 검증한 값임을 말한다. */
 export const OAUTH_CONSENT_CLIENT_NOTE =
-  "요청한 클라이언트와 돌아갈 주소는 이 워크스페이스 운영자가 미리 등록한 값이에요. 등록되지 않은 클라이언트는 이 화면까지 오지 못해요.";
+  "요청한 앱과 돌아갈 주소는 이 워크스페이스 운영자가 미리 등록한 값이에요. 등록되지 않은 앱은 이 화면까지 오지 못해요.";
 
 /** 승인이 사람만의 보안 결정이고, 닫기·뒤로가기가 권한을 열지 않는다는 사실. */
 export const OAUTH_CONSENT_SECURITY_NOTE =
@@ -615,29 +615,29 @@ export const OAUTH_CONSENT_SECURITY_NOTE =
 
 /** candidate 하나를 골라야 하는 자리의 안내. */
 export const OAUTH_CONSENT_PICK_AGENT_HINT =
-  "이 인가는 대기 중인 전용 에이전트 하나에 묶여요. 어느 에이전트로 접속을 허용할지 고르세요.";
+  "이 승인은 대기 중인 전용 에이전트 하나에만 적용돼요. 어느 에이전트로 접속을 허용할지 고르세요.";
 
 /** candidate 가 없을 때. capability 0 의 정직한 종료. */
 export const OAUTH_CONSENT_NO_CANDIDATE_HEADLINE =
-  "이 요청에 묶을 대기 중인 연결이 없어요.";
+  "이 요청을 받을 대기 중인 연결이 없어요.";
 
 export const OAUTH_CONSENT_NO_CANDIDATE_DETAIL =
-  "이 워크스페이스에는 이 인가 요청을 받을 대기 중인 OAuth 전용 에이전트가 없어요. 이 화면에서는 아무 권한도 열리지 않아요. AI 회사에서 연결을 다시 시작하세요.";
+  "이 워크스페이스에는 이 연결 요청을 받을 대기 중인 전용 에이전트가 없어요. 이 화면에서는 아무 권한도 열리지 않아요. AI 회사에서 연결을 다시 시작하세요.";
 
 /** 요청이 만료된 자리. */
-export const OAUTH_CONSENT_EXPIRED_HEADLINE = "이 인가 요청이 만료됐어요.";
+export const OAUTH_CONSENT_EXPIRED_HEADLINE = "이 연결 요청이 만료됐어요.";
 
 export const OAUTH_CONSENT_EXPIRED_DETAIL =
   "만료된 요청은 승인할 수 없어요. 이 화면에서는 아무 권한도 열리지 않아요. AI 회사에서 연결을 다시 시작하세요.";
 
 /** 요청 id 없이 이 화면에 닿은 경우(잘못된 링크). */
-export const OAUTH_CONSENT_MISSING_HEADLINE = "인가 요청을 찾을 수 없어요.";
+export const OAUTH_CONSENT_MISSING_HEADLINE = "연결 요청을 찾을 수 없어요.";
 
 export const OAUTH_CONSENT_MISSING_DETAIL =
-  "이 주소에는 확인할 인가 요청이 없어요. AI 회사의 연결 화면에서 다시 시작하면 올바른 요청으로 이 화면이 열려요.";
+  "이 주소에는 확인할 연결 요청이 없어요. AI 회사의 연결 화면에서 다시 시작하면 올바른 요청으로 이 화면이 열려요.";
 
 /** non-enumerable 종료 화면(404/403). */
-export const OAUTH_CONSENT_UNAVAILABLE_HEADLINE = "이 인가 요청을 열 수 없어요.";
+export const OAUTH_CONSENT_UNAVAILABLE_HEADLINE = "이 연결 요청을 열 수 없어요.";
 
 export const OAUTH_CONSENT_UNAVAILABLE_DETAIL =
   "이 요청은 만료됐거나 이미 처리됐거나 이 워크스페이스에서 열 수 없는 요청이에요. 이 화면에서는 아무 권한도 열리지 않아요. 필요하면 AI 회사에서 연결을 다시 시작하세요.";
@@ -661,10 +661,10 @@ export const OAUTH_CONSENT_RETURNING = "결정을 저장했어요. AI 회사로 
 export const OAUTH_CONSENT_SIGNIN_HEADLINE = "먼저 로그인하세요.";
 
 export const OAUTH_CONSENT_SIGNIN_DETAIL =
-  "이 인가 요청을 확인하려면 이 워크스페이스에 로그인해야 해요. 로그인하면 이 요청으로 돌아와요.";
+  "이 연결 요청을 확인하려면 이 워크스페이스에 로그인해야 해요. 로그인하면 이 요청으로 돌아와요.";
 
 /** 로딩 중 스크린리더가 읽을 한 문장. 비밀값은 담기지 않는다. */
-export const OAUTH_CONSENT_LOADING_SR = "인가 요청을 불러오는 중이에요.";
+export const OAUTH_CONSENT_LOADING_SR = "연결 요청을 불러오는 중이에요.";
 
 /** 오프라인 배너. 승인·거부는 서버에 닿아야 하므로 다시 연결될 때까지 막힌다. */
 export const OAUTH_CONSENT_OFFLINE_NOTE =

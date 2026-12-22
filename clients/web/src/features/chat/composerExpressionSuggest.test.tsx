@@ -12,30 +12,30 @@ import type { Channel } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
-import { EXPRESSION_SUGGEST_DEBOUNCE_MS } from "@momo/core/features/expressions/suggest";
 import { createLocaleService, loadMessageCatalog, resolveLocaleContext } from "@momo/core/i18n";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressionsPanel";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { LocaleContext } from "@/i18n/localeContext";
 import type { AppLocale } from "@/i18n/localeStore";
 import { ExpressionStore } from "@/features/expressions/ExpressionStore";
 import { ExpressionsContext } from "@/features/expressions/context";
-import { mutedKeywords, resetSuggestMuteForTest } from "@momo/core/features/expressions/suggestMute";
+import { resetSuggestMemoryForTest, suggestMemory } from "@/features/expressions/suggestMemory";
+import { SUGGEST_UNDO_MS } from "@/features/expressions/useExpressionSuggest";
 import { readExpressionSuggestOn, resetExpressionSuggestOnForTest, writeExpressionSuggestOn } from "@/features/expressions/suggestSetting";
 import { ExpressionSuggestRow } from "@/features/settings/appearance/ExpressionSuggestRow";
 import type { ExpressionTransport } from "@/features/expressions/transport";
 
 // =============================================================================
-// 입력창 위의 이모티콘 추천 줄 (#5476, #5454 2단계 — 안내 문구 없이 그림과 ✕만 간결하게 노출).
+// 치는 동안 입력창 위에 뜨는 이모티콘 추천 줄 (#5476 → #8109).
 //
-//   · 글을 치다 0.3초 멈추면 **방금 친 낱말**(짧은 글이면 글 전체도)이 꼬리표·이름과 맞을 때 큰 이모티콘·GIF 가 입력창 바로 위에 뜬다(#5602 M1). 서면 문구 안에서 맞은
-//     낱말 모두가 낱말이 나온 차례로 한 줄에 함께 선다(#5588). 안 맞으면 줄이 없다. 계속 치면 사라진다.
-//   · 누르면 입력창 위 미리 보기에 올라간다. **저절로 보내지 않는다.** 글이 그 낱말뿐이면 글을 지워 그림으로 바꾸고(보내면 그림만), 문구면 글을 두고 그림을 더한다(#5588).
+//   · 방금 친 말의 **뜻**에 맞는 큰 이모티콘·GIF 가 입력창 바로 위에 뜬다. 다음 글자를 쳐도 그대로 서 있고, 다른 뜻을 치면 같은 자리에서 그림이 바뀐다. 안 맞으면 줄이 없다.
+//   · 누르면 입력창 위 미리 보기에 올라간다. **저절로 보내지 않는다.** 글이 그 낱말뿐이면 글을 지워 그림으로 바꾸고(치우면 글이 돌아온다), 문구면 글을 두고 그림을 더한다(#5588).
 //     입력칸의 Enter 는 줄이 떠 있어도 보내기 그대로이고 추천을 고르지 않는다.
-//   · ✕ 는 줄을 띄운 낱말 하나를 이 대화에서 끈다(#5602 M2). Esc 는 줄을 닫고 다음 키워드까지 닫아 둔다(#5602 M1). ↑(첫 줄)로 줄에 들어가 ← → Home End 로 움직이고,
-//     마우스로 입력칸에 들어왔어도 첫 칸에 초점 링이 선다(#5602 M4).
-//   · 맞추기는 기기 안에서만 한다: 입력한 글은 어떤 요청에도 실리지 않는다.
-// 맞추기 규칙(정리·끝말·순서)과 언제 띄우는지(가장자리 표)는 코어 `suggest.test.ts` 가 재고, 키 뜻은 코어 `composerKeys.test.ts` 가 잰다. 여기서는 진짜 `Composer` 를 올려 배선을 잰다.
+//   · ✕ 는 이 대화에서 비슷한 말까지 끄고 5초 동안 되돌릴 수 있다. Esc 는 그 낱말까지만 닫는다. ↑(첫 줄)로 줄에 들어가 ← → Home End 로 움직이고, 한글 조합 중에도 ↑ 한 번이다.
+//   · 올려 두거나 초점이 가면 크게 움직인다. 맞추기는 기기 안에서만 한다: 입력한 글은 어떤 요청에도 실리지 않는다.
+// 맞추기와 뜨고 지는 때는 코어 `suggestMeaning.test.ts`·`suggestPace.test.ts` 가 재고, 키 뜻은 코어 `composerKeys.test.ts` 가 잰다. 여기서는 진짜 `Composer` 를 올려 배선을 잰다.
+// 스레드 입력창의 같은 줄은 `threadComposerExpression.test.tsx` 가 본다.
 // =============================================================================
 
 const scheduledApi = vi.hoisted(() => ({
@@ -65,7 +65,7 @@ vi.mock("@/features/attachments/uploadTransport", () => transport);
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { resetAttachmentDraftsForTest } from "@/features/attachments/draftStore";
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
-import { clearDraft, readDraft } from "@/features/chat/draftStore";
+import { clearDraft, readDraft, writeDraft } from "@/features/chat/draftStore";
 import { Composer } from "./Composer";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -92,8 +92,13 @@ const HUNGRY = make(65, "hungry_bear", "배고픈 곰", ["배고픔"]);
 const KING = make(66, "king_bat", "킹받네곰", ["킹받네"]);
 const CHEERS = make(51, "cheers_still", "건배", ["축하"]);
 const JINSIM = make(67, "sincere_dog", "진심멍", ["진심"]);
+/** 꼬리표가 「웃겨」인 그림: 이것을 고르면 「웃겨」 전체가 그림으로 바뀐다. */
+const LAUGH = make(68, "laugh_out", "웃음보", ["웃겨"]);
 const LIBRARY = [KEUK, PPANG, TINY, SIGH, HUNGRY, KING, CHEERS, JINSIM];
 let library: typeof LIBRARY = LIBRARY;
+
+/** 어떤 말이든 뜰 만큼 손을 쉬는 시간(코어의 가장 긴 쉼 1초). 얼마나 쉬어야 뜨는지는 코어 `suggestPace.test.ts` 가 잰다. */
+const REST_MS = 1000;
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let mountedRoot: Root | null = null;
@@ -105,8 +110,10 @@ const imageCalls: string[] = [];
 let listFails = false;
 let listNeverArrives = false;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  // 팀 보관함은 고르개를 열 때 받는 묶음이다(#8029). 이 파일은 받은 뒤의 고르기를 잰다.
+  await TeamExpressionsPanel.preload();
 });
 beforeEach(() => {
   for (const fn of Object.values(scheduledApi)) fn.mockReset();
@@ -122,7 +129,7 @@ beforeEach(() => {
   imageCalls.length = 0;
   listFails = false;
   listNeverArrives = false;
-  resetSuggestMuteForTest();
+  resetSuggestMemoryForTest();
   resetExpressionSuggestOnForTest();
   resetSchedulerDisabledForTest();
   resetAttachmentDraftsForTest();
@@ -195,7 +202,7 @@ function composer(channelId: string) {
 }
 
 /**
- * 입력창을 올린다. 보관함 읽기까지 끝난 **뒤에** 가짜 시계를 건다(`fake`): 0.3초 기다림을 시계로 정확히 잰다. 가짜 시계는 `setTimeout`·`clearTimeout` 만 건다 -
+ * 입력창을 올린다. 보관함 읽기까지 끝난 **뒤에** 가짜 시계를 건다(`fake`): 뜨고 지는 때를 시계로 정확히 잰다. 가짜 시계는 `setTimeout`·`clearTimeout`·`performance` 만 건다 -
  * 약속(마이크로태스크)은 그대로 흘러서 그림 바이트 읽기가 `flush` 한 번에 끝난다.
  */
 async function mount(options: { channelId?: string; fake?: boolean; seed?: () => void; extra?: ReactElement } = {}): Promise<void> {
@@ -234,7 +241,7 @@ async function mount(options: { channelId?: string; fake?: boolean; seed?: () =>
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
   });
-  if (options.fake !== false) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  if (options.fake !== false) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
 }
 let rerenderWith: (id: string) => Promise<void> = async () => undefined;
 
@@ -248,10 +255,12 @@ const sendButton = () => q<HTMLButtonElement>("composer-send");
 function textarea(): HTMLTextAreaElement {
   return document.querySelector("textarea") as HTMLTextAreaElement;
 }
-async function type(value: string) {
+/** 글과 캐럿(기본은 글 끝). */
+async function type(value: string, caret = value.length) {
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
   await act(async () => {
     setter?.call(textarea(), value);
+    textarea().setSelectionRange(caret, caret);
     textarea().dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
@@ -273,8 +282,8 @@ async function wait(ms: number) {
     await vi.advanceTimersByTimeAsync(ms);
   });
 }
-const pause = () => wait(EXPRESSION_SUGGEST_DEBOUNCE_MS);
-/** 글을 치고 0.3초 멈춘다. */
+const pause = () => wait(REST_MS);
+/** 글을 치고 손을 쉰다. */
 async function typeAndPause(value: string) {
   await type(value);
   await pause();
@@ -284,13 +293,10 @@ const realWait = (ms: number) =>
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
 
-describe("글을 치다 멈추면 맞는 그림이 입력창 위에 뜬다", () => {
-  it("「ㅋㅋㅋㅋ」: 0.3초가 차기 전에는 없고 차면 큰 이모티콘과 GIF 가 뜬다 - 작은 이모지는 뜨지 않는다", async () => {
+describe("치는 동안 맞는 그림이 입력창 위에 뜬다", () => {
+  it("「ㅋㅋㅋㅋ」: 끝난 말이라 곧바로 큰 이모티콘과 GIF 가 뜬다 - 작은 이모지는 뜨지 않는다", async () => {
     await mount();
     await type("ㅋㅋㅋㅋ");
-    await wait(EXPRESSION_SUGGEST_DEBOUNCE_MS - 1);
-    expect(row()).toBeNull();
-    await wait(1);
     expect(row()).not.toBeNull();
     // 꼬리표가 정확히 맞은 둘(이름순): 키득(이모티콘), 빵터짐(GIF, 꼬리표 「ㅋㅋㅋ」도 같은 낱말). 작은 이모지 「작은 웃음」은 같은 꼬리표여도 없다.
     expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
@@ -345,28 +351,58 @@ describe("글을 치다 멈추면 맞는 그림이 입력창 위에 뜬다", () 
     expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
   });
 
-  it("계속 치면 줄이 그 순간 사라지고, 다시 멈추면 새 글로 다시 묻는다 - 방금 친 낱말이 키워드일 때만 서고, 서면 문구 안의 낱말을 모두 맞춘다(#5602 M1·#5588)", async () => {
+  it("다음 글자를 쳐도 같은 줄이 그대로 서 있고(같은 노드), 그 말을 지나 계속 치면 걷힌다", async () => {
     await mount();
     await typeAndPause("ㅋㅋㅋ");
-    expect(row()).not.toBeNull();
-    // 한 글자라도 더 치면 시계를 흘리지 않았는데도 사라진다.
-    await type("ㅋㅋㅋ 오늘 점심은");
+    const [node, first] = [row(), items()[0]];
+    expect(node).not.toBeNull();
+    for (const text of ["ㅋㅋㅋ ", "ㅋㅋㅋ ㅇ", "ㅋㅋㅋ 오", "ㅋㅋㅋ 오늘"]) {
+      await type(text);
+      await wait(150);
+      expect(row(), text).toBe(node);
+      expect(items()[0], text).toBe(first);
+    }
+    await typeAndPause("ㅋㅋㅋ 오늘 점심은 뭐 먹지");
     expect(row()).toBeNull();
-    // 멈춰도 다시 서지 않는다: 방금 친 낱말 「점심은」이 키워드가 아니다(옛 규칙은 문구 앞의 「ㅋㅋㅋ」로 다시 섰다).
-    await pause();
-    expect(row()).toBeNull();
-    await type("ㅋㅋㅋ 오늘 점심은 한숨");
-    expect(row()).toBeNull();
-    await pause();
-    expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기", "한숨냥 미리 보기에 올리기"]);
   });
 
-  it("「ㅋㅋ 개웃기네 진심」: ㅋㅋ 쪽과 진심 쪽이 낱말이 나온 차례로 한 줄에 함께 선다(맞지 않는 「개웃기네」는 자리가 없다)", async () => {
+  it("말끝이 달라도 그 뜻의 그림이 뜨고(「개웃기네」 → 꼬리표 ㅋㅋ), 다른 뜻을 치면 같은 자리에서 새 뜻이 앞에 선다", async () => {
     await mount();
-    await typeAndPause("ㅋㅋ 개웃기네 진심");
-    expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기", "진심멍 미리 보기에 올리기"]);
-    await typeAndPause("진심 개웃기네 ㅋㅋ");
-    expect(names()).toEqual(["진심멍 미리 보기에 올리기", "키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
+    await typeAndPause("아 개웃기네");
+    const node = row();
+    expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
+    await typeAndPause("아 개웃기네 배고프다");
+    expect(row()).toBe(node);
+    expect(names()).toEqual(["배고픈 곰 미리 보기에 올리기", "키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
+  });
+
+  it("이 대화에서 그 뜻으로 고른 그림이 다음에는 앞에 선다", async () => {
+    await mount();
+    await typeAndPause("오늘 웃겨");
+    await click(items()[1] ?? null);
+    await press({ key: "Enter" });
+    await typeAndPause("ㅋㅋ");
+    expect(names()).toEqual(["빵터짐 미리 보기에 올리기", "키득 미리 보기에 올리기"]);
+  });
+
+  it("꺼내 온 초안에는 뜨지 않는다 - 사람이 친 글에만 뜬다", async () => {
+    writeDraft(WS, CH, "ㅋㅋㅋ");
+    await mount();
+    expect(textarea().value).toBe("ㅋㅋㅋ");
+    await pause();
+    expect(row()).toBeNull();
+    await type("ㅋㅋㅋㅋ");
+    expect(row()).not.toBeNull();
+  });
+
+  it("떠 있는 그림을 팀이 숨기면 그 자리에서 빠진다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ");
+    library = [...LIBRARY.filter((item) => item.id !== KEUK.id), make(69, "new_one", "새 그림", []), make(70, "new_two", "새 그림 둘", [])]; // 판 번호는 개수를 따라 오른다
+    await act(async () => {
+      await store!.refresh();
+    });
+    expect(names()).toEqual(["빵터짐 미리 보기에 올리기"]);
   });
 
   it.each([
@@ -411,104 +447,117 @@ describe("글을 치다 멈추면 맞는 그림이 입력창 위에 뜬다", () 
     await realWait(30);
     expect(q("composer-expression-preview")).not.toBeNull();
     await type("ㅋㅋㅋ");
-    await realWait(EXPRESSION_SUGGEST_DEBOUNCE_MS + 100);
+    await realWait(REST_MS);
     expect(row()).toBeNull();
   });
 });
 
-/** 줄이 **선** 횟수: 줄의 기준 상자가 문서에 새로 붙을 때마다 하나(쉼마다 다시 서면 그때마다 센다). */
-function countRowAppearances() {
-  let count = 0;
-  const observer = new MutationObserver((records) => {
-    for (const record of records) {
-      for (const node of Array.from(record.addedNodes)) {
-        if (node instanceof HTMLElement && (node.matches("[data-testid='composer-expression-suggest-anchor']") || node.querySelector("[data-testid='composer-expression-suggest-anchor']"))) count += 1;
-      }
-    }
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-  return {
-    get count() {
-      observer.takeRecords().forEach((record) => {
-        for (const node of Array.from(record.addedNodes)) {
-          if (node instanceof HTMLElement && (node.matches("[data-testid='composer-expression-suggest-anchor']") || node.querySelector("[data-testid='composer-expression-suggest-anchor']"))) count += 1;
-        }
-      });
-      return count;
-    },
-    stop: () => observer.disconnect(),
-  };
-}
-
-describe("방금 친 낱말이 키워드일 때만 선다 (#5602 M1)", () => {
-  it("확인 숫자: 「ㅋㅋ 개웃기네 진심」을 낱말마다 쉬며 치면(쉼 7번) 줄이 선 횟수 2(옛 판 7) - 끝의 줄에는 ㅋㅋ 쪽과 진심 쪽이 함께 있다", async () => {
+describe("방금 친 말에만 뜬다", () => {
+  it("글 가운데를 고칠 때는 캐럿이 있는 낱말만 본다 - 끝 낱말이 맞아도 가운데를 고치는 동안은 서지 않는다", async () => {
     await mount();
-    const seen = countRowAppearances();
-    for (const text of ["ㅋㅋ", "ㅋㅋ 개", "ㅋㅋ 개웃", "ㅋㅋ 개웃기네", "ㅋㅋ 개웃기네 ", "ㅋㅋ 개웃기네 진", "ㅋㅋ 개웃기네 진심"]) await typeAndPause(text);
-    expect(seen.count).toBe(2);
-    seen.stop();
-    expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기", "진심멍 미리 보기에 올리기"]);
-  });
-
-  it("확인 숫자: 「ㅋㅋ」에서 Esc → 「ㅋㅋㅋ」 0번, 이어서 「ㅋㅋㅋ 진심」 1번", async () => {
-    await mount();
-    await typeAndPause("ㅋㅋ");
-    expect(row()).not.toBeNull();
-    expect(await press({ key: "Escape" })).toBe(true);
-    const seen = countRowAppearances();
-    await typeAndPause("ㅋㅋㅋ");
-    await wait(2000);
-    expect(seen.count).toBe(0);
-    await typeAndPause("ㅋㅋㅋ 진심");
-    expect(seen.count).toBe(1);
-    seen.stop();
-    expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기", "진심멍 미리 보기에 올리기"]);
-  });
-
-  it("확인 숫자: ✕ 뒤 같은 대화에서 그 낱말은 0번, 다른 대화에서는 1번 선다", async () => {
-    await mount();
-    await typeAndPause("한숨");
-    await click(muteButton());
-    const seen = countRowAppearances();
-    await typeAndPause("");
-    await typeAndPause("한숨");
-    await typeAndPause("오늘도 한숨");
-    expect(seen.count).toBe(0);
-    await rerenderWith(CH_B);
-    await typeAndPause("한숨");
-    expect(seen.count).toBe(1);
-    seen.stop();
-    expect(names()).toEqual(["한숨냥 미리 보기에 올리기"]);
-  });
-
-  it("글 가운데를 고칠 때는 캐럿이 있는 낱말만 본다 - 끝 낱말이 키워드여도 가운데를 고치는 동안은 서지 않고, 캐럿 낱말이 키워드면 선다(캐럿은 쉼이 끝날 때 입력칸에서 읽는다)", async () => {
-    await mount();
-    await type("오늘 저녁 ㅋㅋ");
-    textarea().setSelectionRange(2, 2); // 「오늘|」
+    await type("오늘 저녁 ㅋㅋ", 2); // 「오늘|」
     await pause();
     expect(row()).toBeNull();
-    await type("진심 저녁 ㅋㅋ");
-    textarea().setSelectionRange(2, 2); // 「진심|」
+    await type("진심 저녁 ㅋㅋ", 2); // 「진심|」
     await pause();
-    expect(names()).toEqual(["진심멍 미리 보기에 올리기", "키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
+    expect(names()).toEqual(["진심멍 미리 보기에 올리기"]);
   });
 
-  it("한글 조합 중에 줄이 서도 조합을 끊지 않는다 - 초점·글·캐럿이 입력칸에 그대로다", async () => {
+  it("Esc 로 닫으면 그 낱말을 늘려도 다시 서지 않고, 다른 말을 치면 선다", async () => {
     await mount();
-    await act(async () => {
-      textarea().focus();
-      textarea().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
-    });
-    await typeAndPause("ㅋㅋ 진심");
+    await typeAndPause("ㅋㅋ");
+    expect(await press({ key: "Escape" })).toBe(true);
+    await typeAndPause("ㅋㅋㅋ");
+    expect(row()).toBeNull();
+    await typeAndPause("ㅋㅋㅋ 진심");
+    expect(names()).toEqual(["진심멍 미리 보기에 올리기"]);
+  });
+});
+
+/** 입력기의 조합을 흉내 낸다: 「웃」은 끝났고 「겨」를 조합하는 중이다. */
+async function composeLaugh(data = "겨", value = "웃겨") {
+  await act(async () => {
+    textarea().focus();
+    textarea().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+    textarea().dispatchEvent(new CompositionEvent("compositionupdate", { bubbles: true, data }));
+  });
+  await typeAndPause(value);
+}
+const endComposition = (data = "겨") =>
+  act(async () => {
+    textarea().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data }));
+  });
+
+describe("한글 조합 중에도 고르고 들어간다 (#8109)", () => {
+  it("조합 중에 줄이 서도 초점·글·캐럿이 입력칸에 그대로다", async () => {
+    await mount();
+    await composeLaugh();
     expect(row()).not.toBeNull();
     expect(document.activeElement).toBe(textarea());
-    expect(textarea().value).toBe("ㅋㅋ 진심");
-    expect(textarea().selectionStart).toBe("ㅋㅋ 진심".length);
-    await act(async () => {
-      textarea().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "심" }));
-    });
-    expect(textarea().value).toBe("ㅋㅋ 진심");
+    expect(textarea().value).toBe("웃겨");
+    expect(textarea().selectionStart).toBe(2);
+  });
+
+  it("↑ 한 번에 줄로 간다: 조합이 keydown 뒤에 끝나는 엔진(Chromium)에서는 끝난 다음에, 먼저 끝나는 엔진(WebKit)에서는 곧바로", async () => {
+    await mount();
+    await composeLaugh();
+    expect(await press({ key: "ArrowUp", isComposing: true })).toBe(true);
+    expect(document.activeElement).toBe(textarea()); // 조합이 아직 열려 있다
+    await endComposition();
+    await wait(0);
+    expect(document.activeElement).toBe(items()[0]);
+    // 줄에서 돌아오면 치던 자리다.
+    await press({ key: "ArrowDown" }, items()[0]);
+    expect([document.activeElement, textarea().selectionStart]).toEqual([textarea(), 2]);
+
+    await type("");
+    await composeLaugh();
+    await endComposition();
+    expect(await press({ key: "ArrowUp", keyCode: 229 } as KeyboardEventInit)).toBe(true);
+    expect(document.activeElement).toBe(items()[0]);
+  });
+
+  it("조합이 끝났다는 신호가 안 와도 잠깐 뒤 줄로 가고, 그 사이에 다른 키를 치면 가지 않는다", async () => {
+    await mount();
+    await composeLaugh();
+    await press({ key: "ArrowUp", isComposing: true });
+    await wait(200);
+    expect(document.activeElement).toBe(items()[0]);
+
+    await press({ key: "ArrowDown" }, items()[0]);
+    await type("");
+    await composeLaugh();
+    await press({ key: "ArrowUp", isComposing: true });
+    await press({ key: "ㅋ", isComposing: true });
+    await wait(200);
     expect(document.activeElement).toBe(textarea());
+  });
+
+  it("일본어를 조합하는 중의 ↑ 는 입력기의 것이다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋ ");
+    await composeLaugh("か", "ㅋㅋ か");
+    expect(row()).not.toBeNull();
+    expect(await press({ key: "ArrowUp", isComposing: true })).toBe(false);
+    await wait(200);
+    expect(document.activeElement).toBe(textarea());
+  });
+
+  it("조합 중에 고르면 글이 비고, 입력기가 늦게 넣는 마지막 글자가 되살아나지 않는다", async () => {
+    library = [...LIBRARY, LAUGH];
+    await mount();
+    await composeLaugh();
+    await click(items().find((item) => item.dataset.expressionId === LAUGH.id) ?? null);
+    expect(textarea().value).toBe("");
+    await type("겨"); // 조합을 새로 열지 않고 들어오는 늦은 확정
+    expect(textarea().value).toBe("");
+    expect(readDraft(WS, CH)).toBe("");
+    // 그 뒤에 사람이 치는 글은 들어간다.
+    await act(async () => {
+      textarea().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+    });
+    await type("겨");
+    expect(textarea().value).toBe("겨");
   });
 });
 
@@ -562,10 +611,31 @@ describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다
 
   it("문구 줄의 ㅋㅋ 쪽 그림을 눌러도 문구는 그대로다 - 바꾸는 것은 글 전체가 그 그림의 낱말일 때뿐이다", async () => {
     await mount();
+    await typeAndPause("ㅋㅋ");
     await typeAndPause("ㅋㅋ 진심");
-    await click(items()[0] ?? null);
+    await click(items().find((button) => button.getAttribute("data-expression-id") === KEUK.id) ?? null);
     expect(previewName()).toBe("kk_giggle");
     expect(textarea().value).toBe("ㅋㅋ 진심");
+  });
+
+  it("그림으로 바꾼 글은 그림을 치우면 돌아온다 - 줄은 다시 서지 않고, 보낸 뒤에는 돌아올 글이 없다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ!!");
+    await click(items()[0] ?? null);
+    expect(textarea().value).toBe("");
+    expect(await press({ key: "Escape" })).toBe(true);
+    expect(previewName()).toBeNull();
+    expect(textarea().value).toBe("ㅋㅋㅋ!!");
+    expect(readDraft(WS, CH)).toBe("ㅋㅋㅋ!!");
+    await pause();
+    expect(row()).toBeNull();
+    // 다시 쳐서 고르고 보내면 끝이다.
+    await type("");
+    await typeAndPause("ㅋㅋ");
+    await click(items()[0] ?? null);
+    await press({ key: "Enter" });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(textarea().value).toBe("");
   });
 
   it("줄이 떠 있어도 Enter 는 보내기 그대로다 - 추천을 고르지 않는다 (글만 나가고 그림은 없다)", async () => {
@@ -583,21 +653,23 @@ describe("누르면 미리 보기에 올라가고, 저절로 보내지 않는다
   });
 });
 
-describe("✕ 는 이 대화에서 그 낱말의 추천을 끈다", () => {
-  it("끄면 줄이 사라지고, 같은 낱말(정리하면 같은 글)은 이 대화에서 다시 뜨지 않는다 - 다른 낱말과 다른 대화에서는 뜬다", async () => {
+describe("✕ 는 이 대화에서 비슷한 말까지 끄고 5초 동안 되돌릴 수 있다", () => {
+  const undo = () => q("composer-expression-suggest-undo");
+  const undoButton = () => undo()?.querySelector("button") ?? null;
+
+  it("끄면 줄이 사라지고 비슷한 말도 이 대화에서 다시 뜨지 않는다 - 다른 뜻과 다른 대화에서는 뜬다", async () => {
     await mount();
     await typeAndPause("ㅋㅋㅋ");
     await click(muteButton());
     expect(row()).toBeNull();
     expect(textarea().value).toBe("ㅋㅋㅋ");
     expect(document.activeElement).toBe(textarea());
-    // 같은 낱말: 반복 수가 달라도(정리하면 「ㅋㅋ」) 다시 뜨지 않는다.
-    await typeAndPause("ㅋㅋㅋㅋㅋ");
-    expect(row()).toBeNull();
-    // 다른 낱말은 뜬다.
+    for (const similar of ["ㅋㅋㅋㅋㅋ", "아 웃겨 ", "빵 터졌어 "]) {
+      await typeAndPause(similar);
+      expect(row(), similar).toBeNull();
+    }
     await typeAndPause("한숨");
     expect(names()).toEqual(["한숨냥 미리 보기에 올리기"]);
-    // 다른 대화에서는 계속 뜬다. 돌아오면 이 대화는 여전히 꺼져 있다(대화를 옮겨도 기억한다).
     await rerenderWith(CH_B);
     await typeAndPause("ㅋㅋㅋ");
     expect(row()).not.toBeNull();
@@ -606,34 +678,90 @@ describe("✕ 는 이 대화에서 그 낱말의 추천을 끈다", () => {
     expect(row()).toBeNull();
   });
 
-  it("여러 낱말 줄의 ✕ 는 줄을 띄운 낱말 하나만 끈다 - 이름 「이 낱말 추천 끄기」와 같은 수 (#5602 M2)", async () => {
+  it("「되돌리기」는 5초 동안 서 있고 계속 쳐도 남는다 - 누르면 줄이 돌아오고 다시 뜬다", async () => {
     await mount();
-    await typeAndPause("ㅋㅋ 개웃기네 진심");
-    expect(muteButton()?.getAttribute("aria-label")).toBe("이 낱말 추천 끄기");
+    await typeAndPause("웃겨 ");
     await click(muteButton());
+    expect(undo()?.textContent).toBe("‘웃겨’ 추천을 껐어요되돌리기");
+    await wait(SUGGEST_UNDO_MS - 1);
+    expect(undo()).not.toBeNull();
+    await click(undoButton());
+    expect(undo()).toBeNull();
+    expect(row()).not.toBeNull();
+    expect(document.activeElement).toBe(textarea());
+
+    await click(muteButton());
+    await type("웃겨 이");
+    expect(undo()).not.toBeNull();
+    await wait(SUGGEST_UNDO_MS);
+    expect(undo()).toBeNull();
+    await typeAndPause("웃겨 이거 웃겨 ");
     expect(row()).toBeNull();
-    // 진심(방금 친 낱말)만 꺼졌다. 줄에 함께 섰던 ㅋㅋ 는 꺼지지 않았다(옛 판은 [ㅋㅋ, 진심] 둘을 껐다).
-    expect(mutedKeywords(`${WS}:${CH}`)).toEqual(["진심"]);
-    // 같은 글도, 진심만 쳐도 이 대화에서는 다시 뜨지 않는다.
-    await typeAndPause("ㅋㅋ 개웃기네 진심!");
-    expect(row()).toBeNull();
-    await typeAndPause("진심");
-    expect(row()).toBeNull();
-    // ㅋㅋ 는 그대로 선다. 끈 진심 쪽 그림은 그 줄에도 없다.
-    await typeAndPause("진심 ㅋㅋ");
-    expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
-    await typeAndPause("진심 ㅋㅋ 한숨");
-    expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기", "한숨냥 미리 보기에 올리기"]);
   });
 
-  it("줄이 글 전체 낱말로 떴을 때는 그 낱말까지 끈다 (「킹 받네」 → 꼬리표 「킹받네」: 나중에 「킹받네」만 쳐도 다시 뜨지 않는다)", async () => {
+  it("다른 대화로 옮기면 「되돌리기」는 따라오지 않는다", async () => {
     await mount();
-    await typeAndPause("킹 받네");
-    expect(names()).toEqual(["킹받네곰 미리 보기에 올리기"]);
+    await typeAndPause("ㅋㅋ");
     await click(muteButton());
+    await rerenderWith(CH_B);
+    expect(undo()).toBeNull();
+  });
+});
+
+describe("올려 두거나 초점이 가면 크게 보인다 (#8109)", () => {
+  const peek = () => q("composer-expression-suggest-peek");
+  const peeked = () => peek()?.querySelector("[data-expression-name]")?.getAttribute("data-expression-name") ?? null;
+  // jsdom 에는 PointerEvent 가 없다: 같은 이름의 마우스 사건에 종류만 붙인다.
+  const pointer = async (type: string, target: Element, x: number) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10 });
+    Object.defineProperty(event, "pointerType", { value: "mouse" });
+    await act(async () => {
+      target.dispatchEvent(event);
+    });
+  };
+
+  it("포인터를 올려 두면 그 그림이 크게 뜨고 옆 칸으로 옮기면 바뀐다 - 그동안 줄은 사라지지 않고, 떠나면 닫힌다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ ");
+    await pointer("pointermove", items()[0], 10);
+    await pointer("pointermove", items()[0], 20);
+    expect(peek()).toBeNull(); // 지나가는 포인터에는 뜨지 않는다
+    await wait(300);
+    expect(peeked()).toBe("kk_giggle");
+    expect((peek() as HTMLElement & { inert?: boolean }).inert).toBe(true);
+    await pointer("pointermove", items()[1], 60);
+    expect(peeked()).toBe("kk_loud");
+    // 손이 줄에 있으면 계속 쳐도 걷히지 않는다.
+    await typeAndPause("ㅋㅋㅋ 오늘 점심은 뭐 먹지");
+    expect(row()).not.toBeNull();
+    await pointer("pointerout", row()!, 400);
+    expect(peek()).toBeNull();
+    await pause();
     expect(row()).toBeNull();
-    await typeAndPause("킹받네");
+  });
+
+  it("가만히 있던 포인터 밑에 줄이 뜬 것은 올린 것이 아니다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ ");
+    await pointer("pointermove", items()[0], 10);
+    await wait(1000);
+    expect(peek()).toBeNull();
+    await typeAndPause("ㅋㅋㅋ 오늘 점심은 뭐 먹지");
     expect(row()).toBeNull();
+  });
+
+  it("초점이 간 그림이 크게 보이고, 입력칸으로 돌아오거나 ✕ 로 가면 닫힌다", async () => {
+    await mount();
+    await typeAndPause("ㅋㅋㅋ");
+    await press({ key: "ArrowUp" });
+    expect(peeked()).toBe("kk_giggle");
+    await press({ key: "ArrowRight" }, items()[0]);
+    expect(peeked()).toBe("kk_loud");
+    await press({ key: "End" }, items()[1]);
+    expect(peek()).toBeNull();
+    await press({ key: "Home" }, muteButton()!);
+    await press({ key: "ArrowDown" }, items()[0]);
+    expect(peek()).toBeNull();
   });
 });
 
@@ -682,10 +810,10 @@ describe("키보드", () => {
     expect(row()).toBeNull();
     await typeAndPause("ㅋㅋㅋㅋ ");
     expect(row()).toBeNull();
-    // 다른 키워드를 치면 풀리고 선다(그 줄에는 ㅋㅋ 쪽도 함께 있다). 낱말을 끈 것이 아니다.
+    // 다른 뜻을 치면 풀리고 선다. 뜻을 끈 것이 아니다.
     await typeAndPause("ㅋㅋㅋㅋ 한숨");
-    expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기", "한숨냥 미리 보기에 올리기"]);
-    expect(mutedKeywords(`${WS}:${CH}`)).toEqual([]);
+    expect(names()).toEqual(["한숨냥 미리 보기에 올리기"]);
+    expect(suggestMemory(`${FIXTURE_MEMBER_ID}:${WS}:${CH}`).off).toEqual([]);
     // 다 지우면 풀린다: 닫은 뒤 글을 비웠다가 같은 낱말을 다시 치면(빈 글에서 쉬지 않아도) 다시 선다.
     await typeAndPause("ㅋㅋ");
     await press({ key: "Escape" });
@@ -762,10 +890,11 @@ describe("자리와 ↑ 의 첫 화면 줄 (#5489, 검증 7a-2 H1·M1)", () => {
     expect(row()?.closest("form")).toBeNull();
     // 기준 상자는 `relative`, 줄은 그 맨 위에서 위로 서는 절대 위치다(흐름에 자리를 먹지 않아 입력창이 움직이지 않는다).
     expect(anchor?.classList.contains("relative")).toBe(true);
-    expect(row()?.classList.contains("absolute")).toBe(true);
-    expect(row()?.classList.contains("bottom-full")).toBe(true);
-    // 줄이 지면 기준 상자도 없다.
+    expect(row()?.parentElement?.classList.contains("absolute")).toBe(true);
+    expect(row()?.parentElement?.classList.contains("bottom-full")).toBe(true);
+    // 줄이 지면(지는 움직임까지 끝나면) 기준 상자도 없다.
     await press({ key: "Escape" });
+    await wait(500);
     expect(q("composer-expression-suggest-anchor")).toBeNull();
   });
 
@@ -778,7 +907,7 @@ describe("자리와 ↑ 의 첫 화면 줄 (#5489, 검증 7a-2 H1·M1)", () => {
       await mount({ fake: false });
       await type("ㅋㅋㅋ");
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, EXPRESSION_SUGGEST_DEBOUNCE_MS + 200));
+        await new Promise((resolve) => setTimeout(resolve, REST_MS));
       });
       expect(row()).not.toBeNull();
       const html = host?.innerHTML ?? "";
@@ -819,6 +948,8 @@ html, body { margin: 0; }
                     dock?.insertBefore(filler, form ?? null);
                   }
                 }, heights as readonly number[]);
+                // 뜨는 움직임이 끝난 자리를 잰다.
+                await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
                 const measure = () =>
                   page.evaluate(() => {
                     const box = (el: Element | null) => {
@@ -881,7 +1012,7 @@ html, body { margin: 0; }
       await mount({ fake: false });
       await type("ㅋㅋㅋ");
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, EXPRESSION_SUGGEST_DEBOUNCE_MS + 200));
+        await new Promise((resolve) => setTimeout(resolve, REST_MS));
       });
       expect(row()).not.toBeNull();
       const html = host?.innerHTML ?? "";
@@ -1028,7 +1159,7 @@ describe("그림과 ✕ 뿐이다 - 안내 글이 없고 이름은 낭독용으�
     await typeAndPause("ㅋㅋㅋ");
     expect(row()?.getAttribute("role")).toBe("toolbar");
     expect(row()?.getAttribute("aria-label")).toBe("이모티콘 추천");
-    expect(muteButton()?.getAttribute("aria-label")).toBe("이 낱말 추천 끄기");
+    expect(muteButton()?.getAttribute("aria-label")).toBe("이런 말 추천 끄기");
     expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
     // 그림이 닿은 뒤: 글자가 없다(그림 자리표시 `:이름:` 은 그림이 오기 전과 실패할 때만 서고 그때는 CSS 가 숨긴다).
     expect(row()?.querySelectorAll("img")).toHaveLength(2);
@@ -1062,7 +1193,7 @@ describe("설정에서 이모티콘 추천을 끄면 줄이 서지 않는다 (#5
     expect(names()).toEqual(["키득 미리 보기에 올리기", "빵터짐 미리 보기에 올리기"]);
   });
 
-  it("설정 스위치를 누르면 떠 있던 줄이 그 순간 걷히고, 다시 누르면 이미 친 글에 0.3초 뒤 다시 선다 - 앱을 다시 켜지 않는다", async () => {
+  it("설정 스위치를 누르면 떠 있던 줄이 그 순간 걷히고, 다시 누르면 이미 친 글에 다시 선다 - 앱을 다시 켜지 않는다", async () => {
     await mount({ extra: createElement(ExpressionSuggestRow) });
     expect(switchControl()?.getAttribute("aria-checked")).toBe("true");
     await typeAndPause("ㅋㅋㅋㅋ");
@@ -1081,7 +1212,7 @@ describe("설정에서 이모티콘 추천을 끄면 줄이 서지 않는다 (#5
 
     await click(switchControl());
     expect(switchControl()?.getAttribute("aria-checked")).toBe("true");
-    expect(row()).toBeNull(); // 켜도 0.3초는 기다린다
+    expect(row()).toBeNull(); // 켜도 손이 쉬기는 기다린다
     await pause();
     expect(names()).toEqual(["한숨냥 미리 보기에 올리기"]);
   });

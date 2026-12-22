@@ -497,9 +497,11 @@ async fn the_manifest_flow_seals_inside_the_callback_and_leaks_nothing() {
     .unwrap();
     assert_eq!(stored, 1);
     let raw_in_db: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM github_link_claim WHERE convert_from(state_hash, 'LATIN1') LIKE '%' || $1 || '%'",
+        // Compared as bytes: a hash is not text, and one 0x00 in it (about one hash in eight) makes
+        // `convert_from` refuse the whole query.
+        "SELECT count(*) FROM github_link_claim WHERE position($1::bytea IN state_hash) > 0",
     )
-    .bind(&state)
+    .bind(state.as_bytes())
     .fetch_one(&su)
     .await
     .unwrap();

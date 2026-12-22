@@ -20,7 +20,8 @@ export interface WorkItem {
   id: string;
   number: number;
   title: string;
-  homeChannelId: string;
+  /** 채널 없는 업무도 있다(#8084) — 칸이 없거나 비면 null. */
+  homeChannelId: string | null;
   status: WorkItemStatus;
   /** H3: 담당은 비어 있을 수 있다(사람 한 명 또는 없음). */
   assigneeMemberId: string | null;
@@ -69,13 +70,12 @@ export function workItemFromWire(value: unknown): WorkItem | null {
   const id = str(value, "id");
   const number = num(value, "number");
   const title = str(value, "title");
-  const homeChannelId = str(value, "homeChannelId");
+  const homeChannelId = str(value, "homeChannelId") || null;
   const requestedByMemberId = str(value, "requestedByMemberId");
   const onBehalfOfMemberId = str(value, "onBehalfOfMemberId");
   const createdAtMs = num(value, "createdAtMs");
   if (status === null || id === undefined || number === undefined || title === undefined
-    || homeChannelId === undefined || requestedByMemberId === undefined
-    || onBehalfOfMemberId === undefined || createdAtMs === undefined) return null;
+    || requestedByMemberId === undefined || onBehalfOfMemberId === undefined || createdAtMs === undefined) return null;
   return {
     id, number, title, homeChannelId, status,
     assigneeMemberId: str(value, "assigneeMemberId") ?? null,

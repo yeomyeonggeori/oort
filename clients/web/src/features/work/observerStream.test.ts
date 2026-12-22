@@ -261,7 +261,7 @@ describe("failure copy", () => {
   it("reports the owner's own close to the owner, with the way back", () => {
     const teammate = observerFailureCopy("observation_closed", false);
     const owner = observerFailureCopy("observation_closed", true);
-    expect(teammate).toBe("세션 소유자가 관전을 닫았습니다.");
+    expect(teammate).toBe("세션 소유자가 관전을 닫았어요.");
     expect(owner).not.toBe(teammate);
     expect(owner).toContain("팀원 관전을 허용하면");
     // Everything else reads the same for both sides.
@@ -346,7 +346,7 @@ describe("observeGate", () => {
     ).toContain("호스트 터미널");
     expect(
       observeGate(session({ observation: "owner_only" }), false).reason
-    ).toBe("세션 소유자가 관전을 닫아 두었습니다.");
+    ).toBe("세션 소유자가 관전을 닫아 두었어요.");
   });
 
   it("tells the owner what to do about their own closed session", () => {
@@ -478,7 +478,7 @@ describe("link notes", () => {
     }
     // Offline: nothing this client can do until the network returns, so it says
     // what becomes possible then rather than pointing at a dead control.
-    expect(OBSERVER_LINK_NOTE.offline).toContain("다시 연결할 수 있습니다");
+    expect(OBSERVER_LINK_NOTE.offline).toContain("다시 연결할 수 있어요");
     // Unverified: the honest claim is that nobody knows yet.
     expect(OBSERVER_LINK_NOTE.unverified).toContain("다음 출력이 도착해야");
   });

@@ -27,11 +27,9 @@ describe("T-5 그록봇 초대 표면은 수동적 감지와 기존 위저드만
   });
 
   it("위저드 단계 목록을 다시 정의하지 않는다", () => {
-    expect(wizard).toContain("HOSTED_WIZARD_STEPS");
-    expect(invite).not.toContain("HOSTED_WIZARD_STEPS");
-    expect(wizard).toContain("PAIRING_NATURAL_LANGUAGE_HANDOFF");
-    expect(wizard).toContain("GROK_PAIRING_PURPOSE");
-    expect(wizard).toContain("GROK_PAIRING_REVEAL_HEADLINE");
+    expect(wizard).toContain("HOSTED_RAIL_STEPS");
+    expect(wizard).toContain("hostedStepCopy");
+    expect(invite).not.toContain("HOSTED_RAIL_STEPS");
   });
 
   it("테스트 멘션 링크만 첫 왕복 힌트를 싣고 단계 기계는 그대로다", () => {

@@ -296,10 +296,6 @@ describe("관리 화면 토큰 컴파일 · 장부 · 7개 언어 사전 (#6625)
       "aiHub.overview.agentsDescription",
       "aiHub.overview.modelsDescription",
       "aiHub.overview.externalDescription",
-      "aiHub.overview.callableEveryone",
-      "aiHub.overview.callableOnePerson",
-      "aiHub.overview.countPeople",
-      "aiHub.overview.countItems",
       "aiHub.overview.nudgeTitle",
       "aiHub.overview.nudgeDetail",
       "aiHub.overview.nudgeAction",
@@ -308,15 +304,8 @@ describe("관리 화면 토큰 컴파일 · 장부 · 7개 언어 사전 (#6625)
       "aiHub.hero.openDm",
       "aiHub.hero.viewAgent",
       "aiHub.hero.modelSelectLabel",
-      "aiHub.hero.modelHelp",
       "aiHub.hero.otherAgents",
-      "aiHub.hero.operatorDecides",
       "aiHub.hero.noAgents",
-      "aiHub.hero.agentBrainPair",
-      "aiHub.hero.brainTeamKey",
-      "aiHub.hero.brainExternal",
-      "aiHub.hero.brainSubscription",
-      "aiHub.hero.brainPersonalKey",
     ] as const;
 
     for (const locale of locales) {

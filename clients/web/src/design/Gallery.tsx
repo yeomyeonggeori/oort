@@ -133,6 +133,12 @@ import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { CHIP_CLASS } from "@/features/common/chip";
+import { LoadFailed } from "@/features/common/LoadFailed";
+import { NeedsReply } from "@/features/common/NeedsReply";
+import { AgentNameLinks } from "@/features/aiHub/AgentNameLinks";
+import { SetupStep } from "@/features/aiHub/SetupStep";
+import { StateWord } from "@/design/ui/state-word";
+import { Fold } from "@/features/hostedAgents/Fold";
 import {
   CHANNEL_HEADER_GROUP_CLASS,
   channelHeaderControlClass,
@@ -243,6 +249,8 @@ const MOTION_VOCABULARY = [
   "press-instant-fill",
   "scrim-press",
   "plugin-marketplace-row",
+  "row-wash",
+  "underline-tab-hint",
   "motion-instant",
   "motion-fast",
   "motion-standard",
@@ -961,7 +969,7 @@ function OverlayExamples() {
           </Export>
         </div>
 
-        <div className="flex w-max max-w-full flex-col gap-2 pb-10">
+        <div className="flex w-max max-w-full flex-col gap-2 pb-8">
           <p className="text-meta text-ink-muted">Tooltip</p>
           <Export name="Tooltip">
             <Tooltip label="답글 달기" side="bottom" defaultOpen>
@@ -975,7 +983,7 @@ function OverlayExamples() {
         {/* 대화 머리 컨트롤 (#4591 · #6680): 돋보기 · 멤버 수 · 허들이 한 그릇(연한 선 `--line`, 둥근 묶음)에 서고,
             ⋮는 그릇 밖 오른쪽에 선다. 공용 툴팁은 아래 방향. 가운데 단추의 툴팁만 열어 두고, 맨 오른쪽 ⋮는
             툴팁 오른쪽 끝을 맞춘다. */}
-        <div className="flex w-max max-w-full flex-col gap-2 pb-10">
+        <div className="flex w-max max-w-full flex-col gap-2 pb-8">
           <p className="text-meta text-ink-muted">대화 머리 컨트롤 + Tooltip</p>
           <div
             className="flex items-center gap-1"
@@ -1958,6 +1966,7 @@ function GalleryBody() {
           <span className={cn(CHIP_CLASS, "bg-ok-soft text-ok")}>통과</span>
           <span className={cn(CHIP_CLASS, "bg-warn-soft text-warn")}>주의</span>
           <span className={cn(CHIP_CLASS, "bg-danger-soft text-danger")}>실패</span>
+          <span className={cn(CHIP_CLASS, "bg-signal-soft text-signal-text")}>{formatMessage("timeline.ask.needsReply")}</span>
         </div>
       </section>
 
@@ -2024,12 +2033,22 @@ function GalleryBody() {
                   {name}
                 </button>
               </figure>
+            ) : name === "row-wash" ? (
+              <figure key={name} className="flex min-w-action-sm flex-col gap-2">
+                <figcaption className="text-meta text-ink-muted">{name}</figcaption>
+                <button
+                  type="button"
+                  className="row-wash px-4 py-3 text-left text-meta text-ink focus-visible:focus-ring"
+                >
+                  {name}
+                </button>
+              </figure>
             ) : name === "plugin-marketplace-row" ? (
               <figure key={name} className="flex min-w-action-sm flex-col gap-2">
                 <figcaption className="text-meta text-ink-muted">{name}</figcaption>
                 <button
                   type="button"
-                  className="plugin-marketplace-row rounded-sm px-3 py-2 text-left text-meta text-ink"
+                  className="plugin-marketplace-row row-wash px-3 py-2 text-left text-meta text-ink"
                 >
                   {name}
                 </button>
@@ -2053,6 +2072,7 @@ function GalleryBody() {
 
       <UnderlineTabsGallery />
       <AdminComponentsGallery />
+      <NewPartsGallery />
       <CalendarGallery />
 
       <FloatingSurfaceGallery />
@@ -2238,7 +2258,7 @@ function AdminComponentsGallery() {
         {formatMessage("common.galleryAdmin.heading")}
       </h2>
 
-      <div className="flex flex-col gap-4 rounded-xl bg-sheet p-admin-body">
+      <div className="flex flex-col gap-4 rounded-xl bg-ground p-admin-body">
         <div className="flex flex-col gap-2">
           <span className="text-meta text-ink-muted">
             {formatMessage("common.galleryAdmin.cardHeadLabel")}
@@ -2333,6 +2353,86 @@ function AdminComponentsGallery() {
             </Card>
           </Export>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** v0.1.49에 들어온 부품과 막대의 뜻 (#8126, 장부는 components.md 「판마다 들어온 부품과 값」). 낱말은 제품 사전 그대로다. */
+function NewPartsGallery() {
+  const t = useFormatMessage();
+  const agentsHeadingId = "gallery-new-parts-agents";
+  const agents = [listSampleMember(LIST_SAMPLE.agent, "agent")];
+
+  return (
+    <section className="flex flex-col gap-4 border-b border-line py-6" data-testid="new-parts-gallery">
+      <h2 className="text-title font-medium text-ink">
+        {t("common.galleryAdmin.newPartsHeading")}
+      </h2>
+      <div className="grid gap-4 rounded-xl bg-ground p-admin-body md:grid-cols-2">
+        <Card className="flex flex-col gap-3 p-card">
+          <div className="flex flex-wrap items-center gap-3">
+            <NeedsReply testId="gallery-needs-reply" />
+            <Export name="StateWord">
+              <div className="flex flex-wrap items-center gap-3">
+                <StateWord tone="ok">{t("common.galleryAdmin.toneOk")}</StateWord>
+                <StateWord tone="warn">{t("common.galleryAdmin.toneWarn")}</StateWord>
+                <StateWord tone="bad">{t("common.galleryAdmin.toneDanger")}</StateWord>
+                <StateWord tone="mute">{t("common.galleryAdmin.toneNeutral")}</StateWord>
+              </div>
+            </Export>
+          </div>
+          <div className="flex flex-col gap-2" data-testid="gallery-progress-bars">
+            <progress className="progress-bar" data-tone="ink" value={90} max={100} aria-hidden="true" />
+            <progress className="progress-bar" data-tone="neutral" value={72} max={100} aria-hidden="true" />
+            <progress className="progress-bar" data-tone="ok" value={54} max={100} aria-hidden="true" />
+            <progress className="progress-bar" data-tone="warn" value={36} max={100} aria-hidden="true" />
+            <progress className="progress-bar" data-tone="danger" value={18} max={100} aria-hidden="true" />
+          </div>
+        </Card>
+        <Card className="flex flex-col gap-3 p-card">
+          <ol className="flex flex-col gap-3" aria-label={t("aiHub.hermes.stepsLabel")}>
+            <SetupStep
+              index={1}
+              done
+              title={t("aiHub.hermes.stepLogin")}
+              doneLabel={t("aiHub.hermes.stepDone")}
+              testId="gallery-setup-step-done"
+            />
+            <SetupStep
+              index={2}
+              done={false}
+              state="now"
+              title={t("aiHub.hermes.stepModel")}
+              doneLabel={t("aiHub.hermes.stepDone")}
+              testId="gallery-setup-step-now"
+            />
+            <SetupStep
+              index={3}
+              done={false}
+              state="later"
+              title={t("aiHub.hermes.stepTalk")}
+              doneLabel={t("aiHub.hermes.stepDone")}
+              testId="gallery-setup-step-later"
+            />
+          </ol>
+        </Card>
+        <Card className="flex flex-col gap-3 p-card">
+          <h3 id={agentsHeadingId} className="text-body font-semibold text-ink">
+            {t("aiHub.hero.answeringTitle")}
+          </h3>
+          <AgentNameLinks agents={agents} labelledBy={agentsHeadingId} testId="gallery-agent-name-links" />
+          <Fold summary={t("hostedAgents.wizard.valueOnly")} testId="gallery-fold">
+            <p className="text-meta text-ink-muted">{t("hostedAgents.wizard.secretNote")}</p>
+          </Fold>
+        </Card>
+        <Card className="p-card">
+          <LoadFailed
+            message={t("app.load.failed")}
+            retryLabel={t("app.load.retry")}
+            onRetry={() => undefined}
+          />
+        </Card>
       </div>
     </section>
   );

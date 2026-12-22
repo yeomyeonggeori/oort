@@ -116,6 +116,187 @@ export const catalog: MessageCatalog = {
       "value": "Search everywhere"
     }
   ],
+  "search.find.close": [
+    {
+      "type": 0,
+      "value": "Close find"
+    }
+  ],
+  "search.find.empty": [
+    {
+      "type": 0,
+      "value": "No results"
+    }
+  ],
+  "search.find.error": [
+    {
+      "type": 0,
+      "value": "Couldn't search."
+    }
+  ],
+  "search.find.loading": [
+    {
+      "type": 0,
+      "value": "Searching…"
+    }
+  ],
+  "search.find.newer": [
+    {
+      "type": 0,
+      "value": "Newer result"
+    }
+  ],
+  "search.find.notInList": [
+    {
+      "type": 0,
+      "value": "Not shown here. It may be a reply in a thread."
+    }
+  ],
+  "search.find.older": [
+    {
+      "type": 0,
+      "value": "Older result"
+    }
+  ],
+  "search.find.openLabel": [
+    {
+      "type": 0,
+      "value": "Find in conversation"
+    }
+  ],
+  "search.find.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "Find in this channel"
+    }
+  ],
+  "search.find.placeholderDm": [
+    {
+      "type": 0,
+      "value": "Find in this conversation"
+    }
+  ],
+  "search.find.placeholderThread": [
+    {
+      "type": 0,
+      "value": "Find in this thread"
+    }
+  ],
+  "search.find.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "search.find.positionSpoken": [
+    {
+      "type": 0,
+      "value": "Result "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "Result "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " of at least "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.refused": [
+    {
+      "type": 0,
+      "value": "Messages here can't be searched."
+    }
+  ],
+  "search.find.reservedKey": [
+    {
+      "type": 0,
+      "value": "Can't be used. This key opens Find in conversation."
+    }
+  ],
+  "search.find.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "search.find.seekFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load older messages."
+    }
+  ],
+  "search.find.seeking": [
+    {
+      "type": 0,
+      "value": "Loading older messages…"
+    }
+  ],
+  "search.find.shortHint": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+ characters"
+    }
+  ],
+  "search.find.threadLabel": [
+    {
+      "type": 0,
+      "value": "Find in thread"
+    }
+  ],
   "search.group.channels": [
     {
       "type": 0,
@@ -399,6 +580,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Search messages."
+    }
+  ],
+  "search.palette.conversation": [
+    {
+      "type": 0,
+      "value": "Conversation"
+    }
+  ],
+  "search.palette.messages": [
+    {
+      "type": 0,
+      "value": "Messages"
+    }
+  ],
+  "search.palette.noMessages": [
+    {
+      "type": 0,
+      "value": "No messages found."
+    }
+  ],
+  "search.palette.viewAll": [
+    {
+      "type": 0,
+      "value": "View all results"
     }
   ],
   "search.picker.agent": [

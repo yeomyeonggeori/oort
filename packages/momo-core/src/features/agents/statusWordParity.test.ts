@@ -171,12 +171,12 @@ describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) =
     const koNames = () => ({ name: "김인턴" });
     expect(agentTurnBadgeCopy([signal({ state: "working" })], koNames, ko)).toEqual({
       text: "작업 중",
-      label: "김인턴이 작업 중입니다.",
+      label: "김인턴이 작업 중이에요.",
       state: "working",
     });
     expect(agentTurnBadgeCopy([signal({ state: "awaiting_approval" })], koNames, ko)).toEqual({
       text: "승인 필요",
-      label: "김인턴이 승인을 기다립니다.",
+      label: "김인턴이 승인을 기다려요.",
       state: "awaiting_approval",
     });
     expect(
@@ -191,7 +191,7 @@ describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) =
         koNames,
         ko
       )
-    ).toBe("김인턴이 승인을 기다립니다. 에이전트 1명이 작업 중입니다.");
+    ).toBe("김인턴이 승인을 기다려요. 에이전트 1명이 작업 중이에요.");
 
     expect(turnHubSentence("달무리봇", "working", undefined, ko)).toBe("달무리봇 에이전트가 작업 중이에요.");
     expect(turnHubSentence("달무리봇", "awaiting_approval", undefined, ko)).toBe("달무리봇 에이전트가 승인을 기다려요.");
@@ -237,7 +237,7 @@ describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) =
     }
     expect(triggerChipFaces(ko)).toEqual(TRIGGER_CHIP_FACES);
 
-    expect(activitySuffix({ key: "k", memberId: "a", name: { name: "김인턴" }, state: "awaiting_approval" }, ko)).toBe("이 승인을 기다립니다");
+    expect(activitySuffix({ key: "k", memberId: "a", name: { name: "김인턴" }, state: "awaiting_approval" }, ko)).toBe("이 승인을 기다려요");
     expect(activitySuffix({ key: "k", memberId: "a", name: { name: "김인턴" }, state: "working" }, ko)).toBe("이 답하는 중");
     expect(activitySuffix({ key: "k", memberId: "a", name: { name: "허미" }, state: "working" }, ko)).toBe("가 답하는 중");
     expect(activitySuffix({ key: "k", memberId: "a", name: { name: "김인턴" }, state: "queued" }, ko)).toBe("이 대기 중");

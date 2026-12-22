@@ -573,6 +573,11 @@ export function sharedEfforts(
   return first.filter((effort) => rest.every((set) => set.includes(effort)));
 }
 
+/** 문장 속 모델 이름. 정해진 모델이 없는 에이전트는 빈 이름 대신 「기본 모델」이라고 부른다(#8054). */
+function modelNoun(model: string): string {
+  return model.trim() === "" ? "기본 모델" : model;
+}
+
 /**
  * 자동 클리어 안내 문구. 무엇이 왜 비워졌는지, 사과 없이.
  *
@@ -582,10 +587,10 @@ export function sharedEfforts(
  */
 export function clearedEffortNotice(model: string, clearedEffort: string): string {
   const label = effortLabel(clearedEffort);
-  return `${attachParticle(model, "topic")} 추론 강도 ${attachParticle(
+  return `${attachParticle(modelNoun(model), "topic")} 추론 강도 ${attachParticle(
     label,
     "object"
-  )} 지원하지 않아 상속으로 되돌렸습니다.`;
+  )} 지원하지 않아 기본값으로 되돌렸어요.`;
 }
 
 /**
@@ -599,7 +604,7 @@ export function sharedClearedEffortNotice(clearedEffort: string): string {
   return `추론 강도 ${attachParticle(
     effortLabel(clearedEffort),
     "object"
-  )} 부른 모두가 쓸 수 있는 것은 아니라 상속으로 되돌렸습니다.`;
+  )} 부른 모두가 쓸 수 있는 것은 아니라 기본값으로 되돌렸어요.`;
 }
 
 // ---- 상속 옵션의 라벨 (D3 "상속 (실제값 병기)") ------------------------------
@@ -611,8 +616,9 @@ export function sharedClearedEffortNotice(clearedEffort: string): string {
  * 컴포저면 프로필이 한 층 더 있다.
  */
 export function inheritedModelLabel(inheritance: RoutingInheritance): string {
-  const where = inheritance.model.source === "profile" ? "프로필" : "에이전트 기본";
-  return `상속 (${where}: ${inheritance.model.value})`;
+  return inheritance.model.source === "profile"
+    ? `기본값 (프로필: ${inheritance.model.value})`
+    : agentModelInheritLabel(inheritance.model.value);
 }
 
 /**
@@ -624,16 +630,16 @@ export function inheritedModelLabel(inheritance: RoutingInheritance): string {
  */
 export function inheritedEffortLabel(inheritance: RoutingInheritance): string {
   if (inheritance.effort.value !== null) {
-    return `상속 (프로필: ${effortLabel(inheritance.effort.value)})`;
+    return `기본값 (프로필: ${effortLabel(inheritance.effort.value)})`;
   }
   return agentEffortInheritLabel(inheritance.modelDefaultEffort);
 }
 
-/** 프로필 편집 화면의 상속 옵션: 상대는 에이전트 자신의 모델 하나다. */
+/** 상대가 에이전트 자신의 모델인 상속 옵션. 정해진 모델이 없으면 값 조각을 뺀다(#8054). */
 export function agentModelInheritLabel(agentModel: string): string {
-  return agentModel === ""
-    ? "상속 (에이전트 기본)"
-    : `상속 (에이전트 기본: ${agentModel})`;
+  return agentModel.trim() === ""
+    ? "에이전트 기본값"
+    : `기본값 (에이전트: ${agentModel})`;
 }
 
 /**
@@ -642,13 +648,15 @@ export function agentModelInheritLabel(agentModel: string): string {
  */
 export function agentEffortInheritLabel(defaultEffort: string | null): string {
   return defaultEffort === null
-    ? "상속 (지정 없음)"
-    : `상속 (지정 없음, 모델 기본 ${effortLabel(defaultEffort)})`;
+    ? "기본값 (지정 없음)"
+    : `기본값 (지정 없음, 모델 기본 ${effortLabel(defaultEffort)})`;
 }
 
 /** 프로필이 저장해 둔 모델이 현재 allow-list에서 제외됐다는 안내. */
 export function ignoredModelNotice(ignored: string, fallback: string): string {
-  return `프로필에 저장된 모델 ${ignored}은 현재 워크스페이스에서 허용되지 않아 ${fallback} 모델로 적용됩니다.`;
+  return `프로필에 저장된 모델 ${ignored}은 현재 워크스페이스에서 허용되지 않아 ${
+    fallback.trim() === "" ? "기본" : fallback
+  } 모델로 적용돼요.`;
 }
 
 /** 프로필이 저장해 둔 effort가 지금 모델에서 죽어 있다는 안내. */
@@ -656,5 +664,5 @@ export function ignoredEffortNotice(model: string, ignored: string): string {
   return `프로필에 저장된 추론 강도 ${attachParticle(
     effortLabel(ignored),
     "topic"
-  )} ${model}에서 쓸 수 없어 적용되지 않습니다.`;
+  )} ${modelNoun(model)}에서 쓸 수 없어 적용되지 않아요.`;
 }

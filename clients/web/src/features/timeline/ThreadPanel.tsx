@@ -46,7 +46,12 @@ import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { runStatusForMessage } from "./runStatus";
 import type { RequestThreadLanding } from "./useRequestThreadLanding";
-import { watchForMessageId } from "@/features/inbox/anchor";
+import { messageIdSelector, watchForMessageId } from "@/features/inbox/anchor";
+import { ConversationFindBar } from "@/features/search/ConversationFindBar";
+import { FIND_THREAD_MAX_PAGES } from "@/features/search/conversationFindModel";
+import { FindHighlightContext, revealFindMatch } from "@/features/search/findHighlight";
+import { isFindKey, useFindShortcut } from "@/features/search/useFindShortcut";
+import { useThreadFind } from "@/features/search/useThreadFind";
 import { viewThread } from "@/features/notifications/viewedThread";
 import type { RealtimeHandle } from "@/lib/realtime";
 import { followOnReplyHint } from "@momo/core/features/timeline/threadFollow";
@@ -228,14 +233,18 @@ function ThreadPanelFrame({
   }, [isPresent, reduceMotion, safeToRemove]);
   const queryClient = useQueryClient();
   const queryKey = useMemo(() => ["thread", workspaceId, channelId, root.id], [workspaceId, channelId, root.id]);
+  // 이 루트에서 찾기(#6676)를 열었으면 그 뒤의 읽기는 답글을 끝까지 걷는다: 새 답글로 목록을 다시 읽어도 찾던 답글이 빠지지 않는다.
+  const readAllForRoot = useRef<string | null>(null);
   const query = useQuery({
     queryKey,
     queryFn: async () => {
       let page = await fetchThreadReplies(workspaceId, channelId, root.id);
-      if (!requestLanding || requestLanding.rootId.toLowerCase() !== root.id.toLowerCase()) return page;
+      const readAll = readAllForRoot.current === root.id;
+      const landingId = requestLanding?.rootId.toLowerCase() === root.id.toLowerCase() ? requestLanding.messageId.toLowerCase() : null;
+      if (!readAll && landingId === null) return page;
       const messages = [...page.messages];
       const cursors = new Set<number>();
-      for (let index = 1; index < 8 && !messages.some((message) => message.id.toLowerCase() === requestLanding.messageId.toLowerCase()); index += 1) {
+      for (let index = 1; index < (readAll ? FIND_THREAD_MAX_PAGES : 8) && (readAll || !messages.some((message) => message.id.toLowerCase() === landingId)); index += 1) {
         if (page.nextCursor === undefined || cursors.has(page.nextCursor)) break;
         cursors.add(page.nextCursor);
         page = await fetchThreadReplies(workspaceId, channelId, root.id, page.nextCursor, 200);
@@ -484,6 +493,35 @@ function ThreadPanelFrame({
   const targetMissing = requestLanding?.rootId.toLowerCase() === root.id.toLowerCase() && !query.isLoading && !query.isFetching && !query.error && !allReplies.some((message) => message.id.toLowerCase() === requestLanding.messageId.toLowerCase());
   const overlaysRoute = usePaneOverlaysRoute();
 
+  // 스레드 안에서 찾기(#6676). 판 안에서 누른 ⌘F는 이 스레드의 것이고(아래 `onKeyDown`), 판이 대화를 덮고 있으면 어디서 눌러도 그렇다.
+  const partial = query.data === undefined || query.data.nextCursor !== undefined;
+  const readAllReplies = useCallback(() => {
+    if (readAllForRoot.current === root.id && !partial) return;
+    readAllForRoot.current = root.id;
+    if (partial) void refetchReplies();
+  }, [root.id, partial, refetchReplies]);
+  const find = useThreadFind({
+    root,
+    replies,
+    loading: query.isFetching && partial,
+    partial,
+    failed: query.error !== null,
+    onOpen: readAllReplies,
+    onRetry: () => void refetchReplies(),
+    onJump: (messageId) => {
+      const row = asideRef.current?.querySelector<HTMLElement>(messageIdSelector(messageId));
+      if (!row) return;
+      row.scrollIntoView({ block: "center" });
+      revealFindMatch(row);
+    },
+    onClosed: () => {
+      const aside = asideRef.current;
+      (aside?.querySelector<HTMLElement>("[data-testid='thread-composer-input']") ??
+        aside?.querySelector<HTMLElement>("[data-testid='thread-close']"))?.focus();
+    },
+  });
+  useFindShortcut(isPresent && overlaysRoute, find.open);
+
   /**
    * Per-row actions, with this row's chips and pin state folded in.
    *
@@ -534,6 +572,11 @@ function ThreadPanelFrame({
         // 포탈을 트리 부모로 버블시킨다. 같은 Escape가 피커를 닫은 뒤 이
         // 리스너에 닿으면 overlayOwnsEscape(event)가 그 키를 삼킨다. Presence
         // 닫힘 동안의 *다음* Escape는 새 이벤트라 서랍이 받는다 (#1996 M-1).
+        if (isFindKey(event.nativeEvent)) {
+          event.preventDefault();
+          find.open();
+          return;
+        }
         if (event.key !== "Escape") return;
         if (event.defaultPrevented) return;
         if (isComposingEvent(event.nativeEvent)) return;
@@ -576,6 +619,7 @@ function ThreadPanelFrame({
           testId="thread-follow-failed"
         />
       )}
+      {find.isOpen && <ConversationFindBar scope="thread" find={find} />}
 
       <div
         ref={repliesScrollRef}
@@ -585,6 +629,7 @@ function ThreadPanelFrame({
       >
         <TimelineLiveRegionProvider>
         <ThreadSurfaceRoot.Provider value={root.id}>
+        <FindHighlightContext.Provider value={find.highlight}>
         {/* 루트에 「답글 N개」를 적지 않는다 (goal RN-U2).
 
             답글 개수는 채널 본류 목록에서 요약으로 보여 줄 때 자연스럽고, 이미 스레드
@@ -745,6 +790,7 @@ function ThreadPanelFrame({
             );
           })}
         </div>
+        </FindHighlightContext.Provider>
         </ThreadSurfaceRoot.Provider>
         </TimelineLiveRegionProvider>
       </div>

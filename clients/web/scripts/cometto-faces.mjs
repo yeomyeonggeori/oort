@@ -1,6 +1,7 @@
 // =============================================================================
-// 코메토 플랫 표정 6종을 합성하고, 투명 컷 에셋을 떠내고, 검사한다 (#2806, ADR-0193 D9·D11).
-// render-brand-icons.mjs가 부른다. 규격은 docs/brand/cometto/faces/expressions.md.
+// **폰이 아직 쓰는** 옛 코메토 플랫 표정 6종을 합성하고, 투명 컷 에셋을 떠내고, 검사한다 (#2806, ADR-0193 D9·D11).
+// 웹 · 데스크탑은 새 그림으로 바뀌었다(#8179, docs/brand/cometto/render-web.py). 폰이 새 그림으로 옮기면 이 파일을 지운다.
+// render-brand-icons.mjs가 부른다. 규격은 docs/brand/cometto/faces/expressions.md 「폰이 아직 쓰는 옛 그림」.
 //
 // owner가 고른 K6 플랫(K6-flat-dark)을 **그대로** 바탕으로 쓰고, 검은 얼굴 창 안의 눈만
 // 바꾼다. 눈 모양은 codex CLI 이미지 생성(gpt-image)이 K6-flat-dark를 편집해 만든 래스터에서
@@ -11,7 +12,7 @@
 //    채우기, 가장자리 ERODE px 깎기). 그 마스크 안만 생성 크롭의 밝기로 원본 창 검정 ↔ 원본
 //    눈 크림을 섞는다. 마스크 밖은 원본 픽셀 그대로다. 대기(idle)는 원본 그대로다.
 // 2. 투명 컷(M2, planner 판정 2026-09-26 (c)): 합성물에서 배지 원판과 바깥 바탕을 걷어 내고,
-//    몸이 원에서 잘린 자리는 부드럽게 사라지게 한다(cutInPage 머리말). 웹 576px, 폰 600px.
+//    몸이 원에서 잘린 자리는 부드럽게 사라지게 한다(cutInPage 머리말). 폰 600px.
 //
 // 검사(하나라도 어기면 실패):
 //   - sha256: K6-flat-dark와 생성 크롭 다섯 장이 고정값과 같다
@@ -19,7 +20,6 @@
 //     서로 0.5% 이상 다르다
 //   - 에셋: 크기·RGBA·sRGB. 합성물에서 다시 떠낸 것과 같다(평균 차 ≤ 0.5, 16 초과 ≤ 0.1%,
 //     알파 어긋남 ≤ 0.2%). 모서리·원판 자리 투명, 얼굴 불투명
-//   - 대기 웹 에셋의 불투명 픽셀이 S0 배지(cometto-badge.png)와 같은 그림이다
 // =============================================================================
 
 import { createHash } from "node:crypto";
@@ -43,14 +43,11 @@ const FACE = {
   /** 같은 테마 표정 쌍의 창 안 다른 픽셀 최소 비율 */
   distinctMin: 0.005,
 };
-/** 파생 판정 임계(render-brand-icons.mjs DERIVED와 같다). */
-const DERIVED = { meanMax: 3, overMax: 0.02 };
 /**
- * 웹 에셋 판정 임계. 에셋과 검사가 같은 canvas 경로로 떠내므로 실측은 0.00이다. 표정끼리의
- * 차이는 눈 자리뿐이라(576 캔버스의 1–2%) DERIVED로는 표정을 바꿔 끼운 것을 못 잡는다(#2806 사보타주 S5).
+ * 에셋 판정 임계. 에셋과 검사가 같은 canvas 경로로 떠내므로 실측은 0.00이다. 표정끼리의
+ * 차이는 눈 자리뿐이라(캔버스의 1–2%) 임계가 느슨하면 표정을 바꿔 끼운 것을 못 잡는다(#2806 사보타주 S5).
  */
-const WEB_DERIVED = { meanMax: 0.5, overMax: 0.001 };
-export const WEB_SIZE = 576;
+const ASSET_DERIVED = { meanMax: 0.5, overMax: 0.001 };
 export const PHONE_SIZE = 600;
 
 export function faceSource(repoRoot) {
@@ -59,7 +56,7 @@ export function faceSource(repoRoot) {
     seed: [500, 560],
     /** 대기 눈 쌍의 상자(끝 픽셀 +1). composeInPage의 좌표 사상 기준(다크 → 다크, 항등). */
     eyes: { x0: 342, x1: 651, y0: 641, y1: 743 },
-    /** 에셋 틀 = 배지 원. S0 배지(render-brand-icons.mjs SOURCE_BADGE)와 같다. */
+    /** 에셋 틀 = 배지 원. */
     badge: { cx: 626.5, cy: 625.5, r: 530.5 },
     /** 원판 색을 재는 자리(원본 좌표). */
     disc: [140, 626],
@@ -80,10 +77,9 @@ export const GEN_SHA256 = {
   sleepy: "f6ed53796dbfd4cca6bcfbb674168775bd4a1b8993a5b563487e6158fdcc2924", // sleepy-a
 };
 
-/** 에셋 두 벌: 웹 576(히어로 192×3x, 데스크탑 280@2x=560), 폰 600(히어로 200pt@3x). */
-export function faceTargets(repoRoot, webRoot) {
+/** 에셋 한 벌: 폰 600(히어로 200pt@3x). */
+export function faceTargets(repoRoot) {
   return [
-    { name: "web", size: WEB_SIZE, path: (id) => resolve(webRoot, "src/assets/brand/cometto-faces", `${id}.png`) },
     { name: "phone", size: PHONE_SIZE, path: (id) => resolve(repoRoot, "clients/mobile/src/design/brand/cometto-faces", `${id}.png`) },
   ];
 }
@@ -501,35 +497,6 @@ export async function cutInPage({ src, badge, disc, size, mode, cmp, keyT, fadeF
   };
 }
 
-/** 같은 크기 RGBA 두 장의 평균 차(0–255)와 16 초과 비율. 둘 다 불투명한 자리만. */
-async function pngDiff({ a, b }) {
-  const px = (data) =>
-    new Promise((ok) => {
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement("canvas");
-        c.width = img.naturalWidth;
-        c.height = img.naturalHeight;
-        const ctx = c.getContext("2d");
-        ctx.drawImage(img, 0, 0);
-        ok(ctx.getImageData(0, 0, c.width, c.height).data);
-      };
-      img.src = "data:image/png;base64," + data;
-    });
-  const [A, B] = [await px(a), await px(b)];
-  let sum = 0;
-  let n = 0;
-  let over = 0;
-  for (let i = 0; i < A.length; i += 4) {
-    if (A[i + 3] < 250 || B[i + 3] < 250) continue;
-    const d = [0, 1, 2].map((c) => Math.abs(A[i + c] - B[i + c]));
-    sum += (d[0] + d[1] + d[2]) / 3;
-    if (Math.max(...d) > 16) over++;
-    n++;
-  }
-  return { mean: sum / n, over: over / n };
-}
-
 // ---- 공개 함수 ----------------------------------------------------------------
 
 async function composite(page, repoRoot, id) {
@@ -550,11 +517,11 @@ async function composite(page, repoRoot, id) {
 
 const cutArgs = (S, size) => ({ badge: S.badge, disc: S.disc, size, keyT: KEY_T, fadeFrac: FADE_FRAC, cutTol: CUT_R_TOL });
 
-export async function renderFaces(page, { repoRoot, webRoot, withSrgb, log }) {
+export async function renderFaces(page, { repoRoot, withSrgb, log }) {
   const S = faceSource(repoRoot);
   for (const id of FACE_IDS) {
     const comp = await composite(page, repoRoot, id);
-    for (const t of faceTargets(repoRoot, webRoot)) {
+    for (const t of faceTargets(repoRoot)) {
       const out = t.path(id);
       mkdirSync(dirname(out), { recursive: true });
       const r = await page.evaluate(cutInPage, { src: comp, ...cutArgs(S, t.size), mode: "render" });
@@ -565,7 +532,7 @@ export async function renderFaces(page, { repoRoot, webRoot, withSrgb, log }) {
 }
 
 /** 검사. fail(msg)로 어긴 것을 모으고, 보고용 표를 돌려준다. */
-export async function checkFaces(page, { repoRoot, webRoot, fail, rel, s0Badge }) {
+export async function checkFaces(page, { repoRoot, fail, rel }) {
   const S = faceSource(repoRoot);
   const report = { shas: [], composites: [], assets: [] };
 
@@ -600,7 +567,7 @@ export async function checkFaces(page, { repoRoot, webRoot, fail, rel, s0Badge }
     report.composites.push([id, r]);
   }
 
-  for (const t of faceTargets(repoRoot, webRoot)) {
+  for (const t of faceTargets(repoRoot)) {
     for (const id of FACE_IDS) {
       const path = t.path(id);
       const png = readFileSync(path);
@@ -613,7 +580,7 @@ export async function checkFaces(page, { repoRoot, webRoot, fail, rel, s0Badge }
       if (r.size !== t.size) fail(`${rel(path)}: 폭 ${r.size}, 기대 ${t.size}`);
       if (png[25] !== 6) fail(`${rel(path)}: RGBA가 아니다(색 유형 ${png[25]})`);
       if (!png.includes(Buffer.from("sRGB"))) fail(`${rel(path)}: sRGB 청크가 없다`);
-      if (!(r.mean <= WEB_DERIVED.meanMax && r.over <= WEB_DERIVED.overMax && r.alphaOff <= 0.002))
+      if (!(r.mean <= ASSET_DERIVED.meanMax && r.over <= ASSET_DERIVED.overMax && r.alphaOff <= 0.002))
         fail(
           `${rel(path)}: 합성물에서 떠낸 것과 다르다 (평균 차 ${r.mean.toFixed(2)}, 16 초과 ${(r.over * 100).toFixed(2)}%, 알파 어긋남 ${(r.alphaOff * 100).toFixed(2)}%)`
         );
@@ -622,11 +589,6 @@ export async function checkFaces(page, { repoRoot, webRoot, fail, rel, s0Badge }
       report.assets.push([rel(path), r]);
     }
   }
-
-  // 대기 웹 에셋의 불투명 픽셀 = S0 배지의 같은 자리(캐릭터가 같은 그림인가).
-  report.idleVsS0 = await page.evaluate(pngDiff, { a: b64(faceTargets(repoRoot, webRoot)[0].path("idle")), b: b64(s0Badge) });
-  if (!(report.idleVsS0.mean <= DERIVED.meanMax && report.idleVsS0.over <= DERIVED.overMax))
-    fail(`대기 웹 에셋이 S0 배지(cometto-badge.png)와 다른 그림이다 ${JSON.stringify(report.idleVsS0)}`);
 
   return report;
 }

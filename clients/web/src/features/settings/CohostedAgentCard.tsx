@@ -6,6 +6,8 @@ import { agentMembers } from "@momo/core/features/agents/hubModel";
 import {
   COHOSTED_COPY as COPY,
   COHOSTED_PROMPT_LATER_NOTE_KEY,
+  cohostedHistoryNoteKey,
+  cohostedToolsetNameKeys,
   connectCohosted,
   connectErrorMessage,
   fetchCohostedStatus,
@@ -16,7 +18,6 @@ import {
 } from "@momo/core/features/settings/cohostedAgent";
 import { openDirectMessage, type Channel } from "@momo/core/lib/api";
 import { openDmErrorMessage, upsertChannel } from "@momo/core/features/directory/model";
-import { isOperatorDenied } from "@momo/core/features/settings/model";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
@@ -24,15 +25,16 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { StatusChip } from "@/design/ui/status-chip";
 import { useSession } from "@/app/session";
-import { respondingAgentsList, type Read } from "@/features/aiHub/aiHubOverviewModel";
+import { AgentNameLinks } from "@/features/aiHub/AgentNameLinks";
+import { activeAgentsList } from "@/features/aiHub/aiHubOverviewModel";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { InlineBanner } from "@/features/common/States";
-import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { IS_TAURI } from "@/lib/env";
 import { openExternalUrl } from "@/lib/tauri";
 import { rosterQueryKey, useDirectory } from "@/features/workspace/useWorkspace";
 import { AiLineRow, AiSection, AiSectionHead } from "./aiAccountsParts";
 import { CohostedModelSection, loggedInFrom, useCohostedModels } from "./CohostedModelSection";
+import { CohostedFirstSteps, CohostedMakeDialog, cohostedStepsLeft, useCanMakeExpressions } from "./CohostedFirstSteps";
 import { ModelLoginPanel } from "./ModelLoginPanel";
 import { cohostedPromptKey, markCohostedPromptShown, wasCohostedPromptShown } from "./cohostedPrompt";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
@@ -262,7 +264,7 @@ function CardBody({
     wasConnected.current = connected !== null;
   }, [connected]);
 
-  // 로그인된 제공자는 모델 목록 답에서 읽는다(Hermes가 `authenticated` 로 표시한 제공자만 온다). 모델 인증 블록이 접는 근거다.
+  // 로그인된 제공자는 모델 목록 답에서 읽는다(Hermes가 `authenticated` 로 표시한 제공자만 온다). 로그인 구획이 접는 근거다.
   const models = useCohostedModels(workspaceId, connected !== null);
   const loggedIn = loggedInFrom(models.data);
   // 모델 구획으로 초점을 보냈는데 읽어 보니 이 서버에서 보이지 않는 구획이면(403) 초점이 갈 곳을 잃는다: 연결됨 줄로 되돌린다.
@@ -331,13 +333,19 @@ function CardBody({
             }
           >
             <span className="font-semibold">{COPY.connected}</span>
-            <span className="text-meta text-ink-muted">{COPY.volumeNote}</span>
+            <span className="text-meta text-ink-muted">{formatMessage(cohostedHistoryNoteKey(status.environment.platform))}</span>
           </AiLineRow>
         </div>
         {/* #4145: 지금 답하는 모델과 바꾸기. 연결 직후에는 「어떤 모델로 쓸까요?」 로 묻는다. */}
         <CohostedModelSection ref={modelRef} workspaceId={workspaceId} offline={offline} invite={connect.isSuccess} />
-        {/* #4080: 연결된 Hermes의 모델 인증(운영자만, 서버 답이 보임을 정한다). 로그인된 제공자는 접는다. */}
-        <ModelLoginPanel workspaceId={workspaceId} agentId={connected} offline={offline} loggedIn={loggedIn} />
+        {/* #4080: 연결된 Hermes가 쓸 구독 로그인(운영자만, 서버 답이 보임을 정한다). 모두 로그인했으면 접는다. */}
+        <ModelLoginPanel
+          workspaceId={workspaceId}
+          agentId={connected}
+          offline={offline}
+          platform={status.environment.platform}
+          loggedIn={loggedIn}
+        />
         </>
       ) : !status.toolsLockAttested ? (
         <AiLineRow last testId="ai-cohosted-checklist-row">
@@ -439,7 +447,6 @@ function OverviewHeroBody({
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const directory = useDirectory(workspaceId);
-  const hosted = useQuery(hostedListQuery(workspaceId));
   const connected = status.connectedAgentId;
   const searching = status.toolsLockAttested && connected === null;
 
@@ -527,22 +534,22 @@ function OverviewHeroBody({
       ? agents.find((member) => member.id.toLowerCase() === connected.toLowerCase()) ?? null
       : null;
   const hermesName = hermesMember?.displayName ?? "Hermes";
-  const connectionsRead: Read<NonNullable<typeof hosted.data>> = hosted.isPending
-    ? { state: "loading" }
-    : hosted.isError || hosted.data === undefined
-      ? isOperatorDenied(hosted.error)
-        ? { state: "denied" }
-        : { state: "error" }
-      : { state: "ok", value: hosted.data };
-  const otherAgents =
-    connected !== null
-      ? respondingAgentsList({
-          agents,
-          connections: connectionsRead,
-          excludeAgentId: connected,
-          formatMessage,
-        })
-      : [];
+  const otherAgents = connected !== null ? activeAgentsList(agents, connected) : [];
+
+  // 첫 걸음(#8153). 남은 걸음이 있으면 서고, 한 번 서면 화면을 떠날 때까지 남는다: 로그인이 끝나는 순간 걷히면 결과도 다음 할 일도
+  // 함께 사라진다. 방금 연결한 뒤에도 남은 걸음을 읽어 정한다(이미 로그인된 Hermes를 연결했으면 서지 않는다).
+  const readyModels = models.data?.kind === "ready" ? models.data.models : null;
+  const stepsLeft = connected !== null && cohostedStepsLeft(readyModels);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  useEffect(() => {
+    if (stepsLeft) setStepsOpen(true);
+  }, [stepsLeft]);
+  const showSteps = stepsLeft || stepsOpen;
+  const [loginSeen, setLoginSeen] = useState(false);
+  const onLoggedIn = useCallback(() => setLoginSeen(true), []);
+  const needsLogin = readyModels !== null && readyModels.providers.length === 0 && !loginSeen;
+  const canMake = useCanMakeExpressions(readyModels);
+  const [makeOpen, setMakeOpen] = useState(false);
 
   return (
     <Card
@@ -559,7 +566,7 @@ function OverviewHeroBody({
         >
           <Check aria-hidden="true" className="size-4 shrink-0" />
           <span className="min-w-0 flex-1">{COPY.connectedNotice}</span>
-          {connect.data && (
+          {connect.data && !showSteps && (
             <Button
               type="button"
               size="sm"
@@ -601,8 +608,8 @@ function OverviewHeroBody({
                   <h2 id={HEADING_ID} className="truncate text-title font-semibold text-ink">
                     {hermesName}
                   </h2>
-                  <StatusChip tone="ok" testId="ai-cohosted-status-chip">
-                    {formatMessage("common.state.connected")}
+                  <StatusChip tone={needsLogin ? "warn" : "ok"} testId="ai-cohosted-status-chip">
+                    {formatMessage(needsLogin ? "aiHub.hermes.loginNeeded" : "common.state.connected")}
                   </StatusChip>
                 </div>
                 <p
@@ -617,15 +624,31 @@ function OverviewHeroBody({
               className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2"
               data-testid="ai-cohosted-hero-actions"
             >
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => void openAgentDm(connected, true)}
-                data-testid="ai-cohosted-open-dm"
-              >
-                {formatMessage("aiHub.hero.openDm")}
-              </Button>
+              {/* 첫 걸음이 서 있으면 두 단추는 그 걸음에 있다. */}
+              {!showSteps && (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void openAgentDm(connected, true)}
+                    data-testid="ai-cohosted-open-dm"
+                  >
+                    {formatMessage("aiHub.hero.openDm")}
+                  </Button>
+                  {canMake && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setMakeOpen(true)}
+                      data-testid="ai-cohosted-make"
+                    >
+                      {formatMessage("aiHub.hermes.stepMake")}
+                    </Button>
+                  )}
+                </>
+              )}
               <Button
                 asChild
                 size="sm"
@@ -638,27 +661,39 @@ function OverviewHeroBody({
               </Button>
             </div>
           </div>
-          <CohostedModelSection
-            ref={modelRef}
-            workspaceId={workspaceId}
-            offline={offline}
-            invite={connect.isSuccess}
-            variant="overview"
-          />
+          {showSteps ? (
+            <CohostedFirstSteps
+              workspaceId={workspaceId}
+              agentId={connected}
+              platform={status.environment.platform}
+              offline={offline}
+              modelRef={modelRef}
+              loginSeen={loginSeen}
+              onLoggedIn={onLoggedIn}
+              onTalk={() => void openAgentDm(connected, true)}
+              onMake={() => setMakeOpen(true)}
+            />
+          ) : (
+            <CohostedModelSection
+              ref={modelRef}
+              workspaceId={workspaceId}
+              offline={offline}
+              invite={connect.isSuccess}
+              variant="overview"
+            />
+          )}
           {otherAgents.length > 0 ? (
             <div
-              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3 text-label text-ink"
+              className="flex min-w-0 flex-col gap-1 border-t border-line pt-3"
               data-testid="ai-cohosted-other-agents"
             >
-              <span className="text-meta text-ink-muted">{formatMessage("aiHub.hero.otherAgents")}</span>
-              {otherAgents.map((item) => (
-                <span key={item.member.id} className="inline-flex min-w-0 items-center gap-2">
-                  <MemberAvatar member={item.member} size="sm" />
-                  <span className="truncate">{item.label}</span>
-                </span>
-              ))}
+              <h3 id="ai-cohosted-other-title" className="text-body font-semibold text-ink">
+                {formatMessage("aiHub.hero.otherAgents")}
+              </h3>
+              <AgentNameLinks agents={otherAgents} labelledBy="ai-cohosted-other-title" testId="ai-cohosted-other-list" />
             </div>
           ) : null}
+          <CohostedMakeDialog open={makeOpen} onOpenChange={setMakeOpen} agentId={connected} />
         </>
       ) : (
         <>
@@ -759,6 +794,8 @@ function ProbeResult({
   onConnect: () => void;
   connectVariant?: "default" | "secondary";
 }) {
+  const formatMessage = useFormatMessage();
+  const listedTools = cohostedToolsetNameKeys(probe.toolsetsListed);
   if (probe.state !== "ok") {
     return (
       <AiLineRow
@@ -794,12 +831,11 @@ function ProbeResult({
         </Button>
       }
     >
-      <span className="font-semibold">{COPY.found}</span>
-      <span className="text-meta text-ink-muted">{COPY.foundDetail}</span>
-      {probe.toolsets === "dangerous_listed" && (
-        <span className="text-meta text-danger" role="status" data-testid="ai-cohosted-toolsets-warn">
-          {COPY.toolsetsWarn}
-          {probe.toolsetsListed.length > 0 && ` (${probe.toolsetsListed.join(", ")})`}
+      <span>{COPY.found}</span>
+      {/* 도구 목록에 있다는 사실만 말한다. 켜져 있는지는 이 답으로 알 수 없다(#8153, ADR-0203 D6-5). */}
+      {probe.toolsets === "dangerous_listed" && listedTools.length > 0 && (
+        <span className="text-meta text-warn" role="status" data-testid="ai-cohosted-toolsets-warn">
+          {formatMessage("aiHub.hermes.toolsListed", { tools: listedTools.map((key) => formatMessage(key)).join(" · ") })}
         </span>
       )}
       <details className="group text-meta text-ink-muted" data-testid="ai-cohosted-more">
@@ -811,7 +847,7 @@ function ProbeResult({
           <span>{COPY.foundMore}</span>
           {probe.toolsets === "none_listed" && <span>{COPY.toolsetsNone}</span>}
           <span data-testid="ai-cohosted-attest-note">{COPY.attestNote}</span>
-          <span>{COPY.volumeNote}</span>
+          <span>{formatMessage(cohostedHistoryNoteKey(status.environment.platform))}</span>
         </div>
       </details>
     </AiLineRow>

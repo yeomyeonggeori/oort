@@ -136,6 +136,7 @@ import {SheetDragSurface} from './sheetDrag';
 import {SheetKitSurface} from './sheetKit';
 import {ExpressionPhotoSurface} from './expressionPhoto';
 import {ExpressionNameSurface} from './expressionName';
+import {ExpressionSuggestSurface} from './expressionSuggest';
 import {ProfileSheetSurface} from './profileSheet';
 import {ConversationMenuSurface} from './conversationMenu';
 import {ConversationHeaderSurface} from './conversationHeader';
@@ -2275,6 +2276,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name === 'expressionname' || name.startsWith('expressionname-')) {
     return <ExpressionNameSurface which={name.slice('expressionname'.length).replace(/^-/, '')} />;
   }
+  // #8110: 치는 동안 뜨는 이모티콘 줄(`measure/expressionSuggest.tsx`, 배송되는 대화 화면 부품 + 코어 가짜 서버, 합성 그림·가상 이름).
+  if (name === 'expressionsuggest') return <ExpressionSuggestSurface />;
   // #4319: 대화 머리 ⋮ 시트(`measure/conversationMenu.tsx`, 배송되는 시트 + 고정 데이터, 가상 인물).
   if (name === 'convmenu' || name.startsWith('convmenu-')) {
     return <ConversationMenuSurface which={name.slice('convmenu'.length).replace(/^-/, '')} />;
@@ -2693,7 +2696,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return (
         <Frame label="본문 렌더 · 보내는 중 — 코드까지 함께 흐려진다 (H-4)">
           <MessageBody
-            body={['보내는 중입니다', '', '```sh', 'echo hi', '```'].join('\n')}
+            body={['보내는 중이에요', '', '```sh', 'echo hi', '```'].join('\n')}
             muted
           />
         </Frame>
@@ -2843,7 +2846,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <Row />
           <MessageEditorSheet
             initialBody={MESSAGE.body ?? ''}
-            error="내가 보낸 메시지만 고칠 수 있습니다."
+            error="내가 보낸 메시지만 고칠 수 있어요."
             onCancel={() => {}}
             onSave={() => {}}
           />
@@ -5693,9 +5696,9 @@ function dkState(which: string): DeviceKeyState {
     busy: which === 'registering' || which === 'reconnecting',
     failure:
       which === 'unregistered'
-        ? '지시 기기로 등록하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
+        ? '지시 기기로 등록하지 못했어요. 연결을 확인하고 다시 시도하세요.'
         : which === 'reconnect'
-          ? 'Face ID를 취소해 다시 연결하지 않았습니다.'
+          ? 'Face ID를 취소해 다시 연결하지 않았어요.'
           : null,
   };
 }

@@ -131,7 +131,9 @@ describe("언어 칩 (#4670)", () => {
   it("사전을 못 불러오면 저장하지 않고 목록을 연 채 이유와 다시 시도를 말한다", async () => {
     const reload = vi.fn();
     const locale = await createAppLocale(memoryPort("en-US"), {
-      loadCatalog: () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")),
+      loadCatalog: (asked) => asked === "en-US"
+        ? loadMessageCatalog(asked)
+        : Promise.reject(new TypeError("Failed to fetch dynamically imported module")),
       reload,
     });
     mount(locale);

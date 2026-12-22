@@ -100,6 +100,9 @@ pub mod pane_signal;
 // iOS/Android — both are desktop-only and so are these modules.
 #[cfg(desktop)]
 mod opener;
+// Scrollbars that show only while scrolling and take no room (#8119).
+#[cfg(target_os = "macos")]
+mod overlay_scrollbars;
 // Opening a PDF attachment in the OS viewer (#2701): the same "hand it to the
 // platform" shape as `opener`, for bytes the webview cannot show itself.
 #[cfg(desktop)]
@@ -195,6 +198,10 @@ fn context() -> tauri::Context<tauri::Wry> {
 }
 
 pub fn run() {
+    // Before anything touches AppKit (#8119).
+    #[cfg(target_os = "macos")]
+    overlay_scrollbars::prefer_overlay_scrollbars();
+
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init());

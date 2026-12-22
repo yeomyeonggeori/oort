@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentRunProgress, Channel, RosterMember } from "@momo/core/lib/api";
+import type { AgentRunProgress, Approval, Channel, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { signalFromProgress } from "@momo/core/features/agents/runPhase";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -15,7 +15,8 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 // 레일 높이 예약은 **에이전트가 있는 대화에서만** 선다 (#4619 planner 결정 4). 진짜 `Composer`가 그린 마크업을 실제
 // 엔진에 올려 「마지막 행의 바닥 ~ 입력창 카드 위」 간격을 잰다:
 //
-//   에이전트 대화(에이전트 DM·에이전트 멤버가 있는 채널): 레일이 서고 지고 단계가 바뀌어도 **간격 그대로**(이동 0): 칸 24px(폰 폭은 독 경계선 1px 더)
+//   에이전트 대화(에이전트 DM·에이전트 멤버가 있는 채널): 레일이 서고 지고 단계가 바뀌어도, 내가 답할 물음과 승인 · 거부가 서도 **간격 그대로**(이동 0): 칸 36px,
+//     폰 폭은 44px(+ 독 경계선 1)
 //   사람만 있는 대화: 레일도 칸도 없고 간격은 #1749대로 **폼의 윗 여백 그대로, 불변**(죽은 띠가 없다): 600px 이상의 창은 8px,
 //     폰 폭(<600)은 13px(폼 `p-3` 12 + 독의 위 경계선 1)이다. 값은 `tokens.css`의 `composer-dock > form`(8·24·18)이 정하고,
 //     시험은 간격이 「폼 윗 여백 + 독 경계선」과 같은지(그 밖에 띠가 없는지)를 잰다.
@@ -47,6 +48,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
 });
 
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
+import { resetRunProgress, startRunProgress } from "@/features/agents/agentRunProgressStore";
 import { markAgentWorking, resetAgentWorking } from "@/features/agents/agentWorkingSignal";
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
 import { clearDraft } from "@/features/chat/draftStore";
@@ -103,6 +105,29 @@ function turn(extra: Partial<AgentRunProgress> = {}) {
   return signal;
 }
 
+const ASK = {
+  id: "0199aa11-2222-7000-8000-0000000000d1",
+  workspaceId: WS,
+  runId: RUN,
+  channelId: CH,
+  requestedBy: AGENT,
+  actionType: "tool_call",
+  status: "pending",
+} as Approval;
+const ASK_RUN: AgentRunProgress = {
+  id: RUN,
+  channelId: CH,
+  agentMemberId: AGENT,
+  status: "awaiting_approval",
+  phase: "awaiting_approval",
+  leaseState: "live",
+  stepCount: 1,
+  ahead: [],
+  createdAtMs: 0,
+  updatedAtMs: 0,
+  bundle: { approvalId: ASK.id, status: "pending", decisionMode: "inline", canDecide: true, actionType: "tool_call", intent: "스테이징에 배포해서 확인할까요?" },
+};
+
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -158,8 +183,18 @@ async function composerHtml(options: {
   members: RosterMember[];
   dmAgent?: RosterMember | null;
   activeTurn?: Partial<AgentRunProgress> | null;
+  /** 내가 답할 물음(#8066). `fits: false`면 한 줄에 안 들어가 「열어서 결정」이 선다. */
+  ask?: { fits: boolean };
 }): Promise<string> {
   resetAgentWorking();
+  resetRunProgress();
+  api.fetchApprovals.mockResolvedValue(options.ask ? [ASK] : []);
+  // jsdom은 폭을 못 잰다: 물음이 들어가는지만 정해 주고 실제 높이는 엔진이 잰다.
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+  const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(options.ask?.fits === false ? 400 : 200);
+  const stop = options.ask
+    ? startRunProgress({ workspaceId: WS, channelIds: [CH], realtime: null, fetchProgress: async () => [ASK_RUN] })
+    : () => undefined;
   host = document.createElement("div");
   document.body.append(host);
   mountedRoot = createRoot(host);
@@ -206,6 +241,9 @@ async function composerHtml(options: {
   mountedRoot = null;
   host.remove();
   host = null;
+  stop();
+  width.mockRestore();
+  content.mockRestore();
   return html;
 }
 
@@ -255,7 +293,7 @@ async function measure(p: import("playwright").Page): Promise<Gap> {
 
 describe("레일 높이 예약은 에이전트가 있는 대화에서만 (#4619 planner 결정 4)", () => {
   it.skipIf(ENGINES.length === 0)(
-    "에이전트 대화는 레일이 서고 지고 바뀌어도 이동 0(간격 24), 사람만 있는 대화는 폼 윗 여백(8·폰 12) 불변, 에이전트가 들고 나면 그 사이를 오간다",
+    "에이전트 대화는 레일이 서고 지고 바뀌어도, 물음이 서고 져도 이동 0(간격 36 · 폰 44), 사람만 있는 대화는 폼 윗 여백(8·폰 12) 불변, 에이전트가 들고 나면 그 사이를 오간다",
     async () => {
       const agentChannel = [...HUMANS, BOT];
       const scenes = {
@@ -267,11 +305,15 @@ describe("레일 높이 예약은 에이전트가 있는 대화에서만 (#4619 
           members: agentChannel,
           activeTurn: { phase: "awaiting_approval", status: "awaiting_approval" },
         }),
+        "에이전트 채널: 묻는 줄(승인 · 거부)": await composerHtml({ members: agentChannel, ask: { fits: true } }),
+        "에이전트 채널: 묻는 줄(열어서 결정)": await composerHtml({ members: agentChannel, ask: { fits: false } }),
         "에이전트 DM: 비어 있음": await composerHtml({ members: [], dmAgent: BOT }),
         "에이전트 DM: 작업 중": await composerHtml({ members: [], dmAgent: BOT, activeTurn: {} }),
         "사람만: 비어 있음": await composerHtml({ members: HUMANS }),
         "사람만(다시 그림)": await composerHtml({ members: HUMANS }),
       } as const;
+      expect(scenes["에이전트 채널: 묻는 줄(승인 · 거부)"]).toContain("composer-approval-approve");
+      expect(scenes["에이전트 채널: 묻는 줄(열어서 결정)"]).toContain("composer-ask-open");
       const css = await compileTokensCss(Object.values(scenes).flatMap(classesOf));
       const playwright = await import("playwright");
       const problems: string[] = [];
@@ -279,8 +321,8 @@ describe("레일 높이 예약은 에이전트가 있는 대화에서만 (#4619 
       // 600px 이상(데스크탑·웹)과 폰 폭: 사람만 있는 대화의 간격이 8 / 13(폼 윗 여백 12 + 독의 위 경계선 1)으로 다르다.
       // 그 값을 시험이 따로 못 박는다.
       const VIEWPORTS = [
-        { width: 900, humanGap: 8 },
-        { width: 500, humanGap: 13 },
+        { width: 900, humanGap: 8, rail: 36 },
+        { width: 500, humanGap: 13, rail: 44 },
       ];
       for (const engine of ENGINES) {
         const browser = await playwright[engine].launch();
@@ -298,8 +340,8 @@ describe("레일 높이 예약은 에이전트가 있는 대화에서만 (#4619 
                 }
                 const agentBase = gaps.get("에이전트 채널: 비어 있음")!;
                 const humanBase = gaps.get("사람만: 비어 있음")!;
-                // 에이전트 대화: 간격 24(칸 24 + 폼 윗 여백 0) + 독의 위 경계선(폰 폭 1), 모든 장면이 비어 있을 때와 같은 자리다(이동 0).
-                const agentGap = 24 + agentBase.dockBorderTop;
+                // 에이전트 대화: 간격은 칸 높이(폼 윗 여백 0) + 독의 위 경계선(폰 폭 1), 모든 장면이 비어 있을 때와 같은 자리다(이동 0).
+                const agentGap = vp.rail + agentBase.dockBorderTop;
                 if (Math.abs(agentBase.gap - agentGap) > 0.51) problems.push(`${at("에이전트 채널: 비어 있음")}: 간격 ${agentBase.gap}, 기대 ${agentGap}`);
                 for (const [name, g] of gaps) {
                   if (!name.startsWith("에이전트")) continue;
@@ -318,8 +360,8 @@ describe("레일 높이 예약은 에이전트가 있는 대화에서만 (#4619 
                     problems.push(`${at(name)}: 간격 ${g.gap}이 폼 윗 여백 ${g.formPaddingTop} + 독 경계선 ${g.dockBorderTop}과 다르다 — 그 밖에 띠가 있다`);
                   }
                 }
-                // 에이전트가 들고 나면 예약이 바뀐다(허용): 사람 대화의 간격 ↔ 24.
-                const delta = 24 - (vp.humanGap - humanBase.dockBorderTop);
+                // 에이전트가 들고 나면 예약이 바뀐다(허용): 사람 대화의 간격 ↔ 칸 높이.
+                const delta = vp.rail - (vp.humanGap - humanBase.dockBorderTop);
                 if (Math.abs(agentBase.gap - humanBase.gap - delta) > 0.51) {
                   problems.push(`${at("전이")}: 에이전트 대화(${agentBase.gap})와 사람 대화(${humanBase.gap})의 간격 차이가 ${delta}이 아니다`);
                 }

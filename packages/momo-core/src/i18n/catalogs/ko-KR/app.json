@@ -21,5 +21,7 @@
   "app.shortcutHelp.title": "키보드 단축키",
   "app.shortcutGroup.navigation": "탐색",
   "app.shortcutGroup.actions": "작성과 동작",
-  "app.shortcutGroup.rows": "메시지 행"
+  "app.shortcutGroup.rows": "메시지 행",
+  "app.load.failed": "화면을 불러오지 못했어요",
+  "app.load.retry": "다시 시도"
 }

@@ -5,6 +5,7 @@ import type { WorkHost, WorkSession } from "../../lib/api";
 import type { AgentWorkingSignal } from "../agents/workingSignal";
 import {
   ADE_STATE_LABEL,
+  adeStateLabel,
   adeCounts,
   adeDiffLabel,
   adeItems,
@@ -107,7 +108,7 @@ describe("생존성 등급은 host_type 파생이고, 모르면 지속이라고 
   });
 
   it("배지 문구는 ADR-0154 D1 원문 그대로이고, 모를 때는 약속하지 않는다", () => {
-    expect(durabilityBadge("persistent")).toBe("기기를 꺼도 계속됩니다");
+    expect(durabilityBadge("persistent")).toBe("기기를 꺼도 계속돼요");
     expect(durabilityBadge("device_bound")).toBe("이 기기에서만");
     expect(durabilityBadge("unknown")).toBe("실행 위치 확인 필요");
     expect(durabilityBadge("unknown")).not.toContain("계속");
@@ -125,7 +126,7 @@ describe("생존성 등급은 host_type 파생이고, 모르면 지속이라고 
     );
     expect(
       itemDurabilityBadge({ kind: "session", durability: "persistent" })
-    ).toBe("기기를 꺼도 계속됩니다");
+    ).toBe("기기를 꺼도 계속돼요");
   });
 
   it("톤은 문자열 비교가 아니라 등급에서 나온다", () => {
@@ -153,11 +154,16 @@ describe("상태 3분류", () => {
   });
 
   it("3분류의 우리말은 원장 라벨과 낱말이 겹치지 않는다", () => {
-    expect(ADE_STATE_LABEL.idle).toBe("유휴");
-    expect(ADE_STATE_LABEL.blocked).toBe("대기");
+    expect(ADE_STATE_LABEL.idle).toBe("쉬는 중");
     // 원장의 idle 라벨은 "완료 · 대기 중"이라 '대기'를 품는다. 3분류의 idle 이
-    // 그 낱말을 다시 쓰면 요약 줄의 "대기 1"이 무엇을 센 것인지 알 수 없다.
+    // 그 낱말을 다시 쓰면 사람을 기다리는 것과 섞인다.
     expect(ADE_STATE_LABEL.idle).not.toContain("대기");
+  });
+
+  it("승인을 기다리는 run 은 「승인 필요」, 끊긴 세션은 「확인 필요」다 (#8058)", () => {
+    expect(adeStateLabel({ kind: "run", state: "blocked" })).toBe("승인 필요");
+    expect(adeStateLabel({ kind: "session", state: "blocked" })).toBe("확인 필요");
+    expect(adeStateLabel({ kind: "run", state: "working" })).toBe("실행 중");
   });
 });
 
@@ -253,7 +259,7 @@ describe("집계", () => {
     const counts = adeCounts(
       adeItems([session("i", "idle", "h-app")], hosts, [], nameFor, ko)
     );
-    expect(counts).toEqual({ working: 0, blocked: 0, idle: 1, total: 0 });
+    expect(counts).toEqual({ working: 0, blocked: 0, disconnected: 0, idle: 1, total: 0 });
     expect(adeSummarySegments(counts)).toEqual([]);
     expect(adeSummarySentence(counts)).toBeNull();
     expect(adeSummaryLabel(counts)).toBeNull();
@@ -276,39 +282,45 @@ describe("집계", () => {
         ko
       )
     );
-    expect(counts).toEqual({ working: 2, blocked: 2, idle: 0, total: 4 });
+    expect(counts).toEqual({ working: 2, blocked: 2, disconnected: 1, idle: 0, total: 4 });
   });
 });
 
 describe("요약 한 줄", () => {
-  const counts = (working: number, blocked: number, idle = 0) => ({
+  const counts = (working: number, blocked: number, disconnected = 0) => ({
     working,
     blocked,
-    idle,
+    disconnected,
+    idle: 0,
     total: working + blocked,
   });
 
-  it("실행만 있으면 대기를 말하지 않는다", () => {
+  it("실행만 있으면 승인을 말하지 않는다", () => {
     expect(adeSummarySentence(counts(2, 0))).toBe("실행 중인 작업 2개");
     expect(
       adeSummarySegments(counts(2, 0)).some((s) => s.kind.startsWith("blocked"))
     ).toBe(false);
   });
 
-  it("둘 다 있으면 ADR-0154 D2 의 원문 형태다", () => {
-    expect(adeSummarySentence(counts(2, 1))).toBe("실행 중인 작업 2개 · 대기 1");
+  it("둘 다 있으면 실행이 먼저, 승인 필요가 뒤다", () => {
+    expect(adeSummarySentence(counts(2, 1))).toBe("실행 중인 작업 2개 · 승인 필요 1건");
   });
 
-  it("대기만 있으면 0 을 세지 않고 대기로 시작한다", () => {
-    expect(adeSummarySentence(counts(0, 1))).toBe("대기 중인 작업 1개");
+  it("승인만 있으면 0 을 세지 않고 승인 필요로 시작한다", () => {
+    expect(adeSummarySentence(counts(0, 1))).toBe("승인 필요 1건");
     expect(adeSummarySentence(counts(0, 1))).not.toContain("0개");
+  });
+
+  it("끊긴 세션이 섞이면 「승인 필요」라고 말하지 않는다 (#8058)", () => {
+    expect(adeSummarySentence(counts(0, 2, 1))).toBe("확인 필요 2건");
+    expect(adeSummarySentence(counts(1, 1, 1))).toBe("실행 중인 작업 1개 · 확인 필요 1건");
   });
 
   it("대기 조각은 언제나 강조 종류로 나온다 (화면이 문자열을 다시 뒤지지 않게)", () => {
     const emphasised = adeSummarySegments(counts(2, 3)).filter((s) =>
       s.kind === "blocked" || s.kind === "blockedCount"
     );
-    expect(emphasised.map((s) => s.text)).toEqual(["대기 ", "3"]);
+    expect(emphasised.map((s) => s.text)).toEqual(["승인 필요 ", "3", "건"]);
     const leading = adeSummarySegments(counts(0, 3)).filter((s) =>
       s.kind === "blocked" || s.kind === "blockedCount"
     );
@@ -330,7 +342,7 @@ describe("요약 한 줄", () => {
     expect(adeSummarySentence(c)).toBe(
       adeSummarySegments(c).map((s) => s.text).join("")
     );
-    expect(adeSummaryLabel(c)).toBe("실행 중인 작업 2개 · 대기 1. 작업 목록 열기");
+    expect(adeSummaryLabel(c)).toBe("실행 중인 작업 2개 · 승인 필요 1건. 작업 목록 열기");
   });
 
   it("사용자에게 보이는 문구에 em-dash 가 없다", () => {

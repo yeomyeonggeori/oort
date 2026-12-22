@@ -12,6 +12,7 @@ import {
   type MailboxEntry,
 } from "@momo/core/features/inbox/mailbox";
 import { mailboxSourceLine } from "@momo/core/features/inbox/source";
+import { NeedsReply } from "@/features/common/NeedsReply";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -22,7 +23,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 채널로 나가는 길은 패널의 「대화에서 보기」에 있다.
 //
 // 출처 한 줄(#5696, Buzz 받은함 참고): 이름 아래 둘째 줄에 「스레드 · #채널」 / 「DM · 이름」 / 「#채널」 /
-// 「처리할 일 · 승인 요청」이 같은 자리·같은 모양으로 선다. 판정과 문장은 코어 `source.ts` 한 곳이고(폰과 같다),
+// 「응답 필요」(#8107)가 같은 자리에 선다. 판정과 문장은 코어 `source.ts` 한 곳이고(폰과 같다),
 // 줄은 언제나 세 줄이라 출처가 무엇이든 줄 높이가 같다. 긴 출처는 말줄임으로 접힌다(이름 줄과 따로 서서 겹치지 않는다).
 // 대신 보낸 에이전트 글이면 같은 줄 끝에 「· ○○ 님 요청」이 붙는다(#7210, 코어 `inboxRequester`). 자리 · 글자 · 높이는
 // 그대로이고 낱말만 붙는다 — 낭독 이름도 같은 문장을 읽는다.
@@ -33,7 +34,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 function KindGlyph({ kind }: { kind: MailboxEntry["kind"] }) {
   const className = "size-4";
-  if (kind === "task") return <ShieldAlert className={cn(className, "text-warn")} />;
+  if (kind === "task") return <ShieldAlert className={cn(className, "text-signal-text")} />;
   if (kind === "mention") return <AtSign className={cn(className, "text-signal-text")} />;
   // 답글(내 글에 답·인용)과 스레드(내가 낀 스레드의 새 글)는 모양으로도 갈린다.
   if (kind === "reply") return <Reply className={cn(className, "text-ink-muted")} />;
@@ -103,7 +104,11 @@ export function MailboxList({
     >
       {entries.map((entry) => {
         const selected = entry.key === selectedKey;
-        const sourceLine = mailboxSourceLine(entry.source, formatMessage, entry.requester);
+        // 결정을 기다리는 줄은 출처 자리에 「응답 필요」가 선다(#8107). 낭독 이름도 같은 말이다.
+        const needsReply = entry.source.kind === "task";
+        const sourceLine = needsReply
+          ? formatMessage("timeline.ask.needsReply")
+          : mailboxSourceLine(entry.source, formatMessage, entry.requester);
         return (
           <li key={entry.key} className="border-b border-line">
             <button
@@ -118,14 +123,15 @@ export function MailboxList({
               title={entry.reason}
               onClick={() => onSelect(entry)}
               className={cn(
-                "flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring",
-                selected && "bg-surface-pressed"
+                "flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:focus-ring",
+                "row-wash",
+                selected && "row-wash-selected"
               )}
             >
-              <span className="shrink-0 pt-0.5">
+              <span className="shrink-0 pt-px">
                 <Leading entry={entry} directory={directory} />
               </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-px">
                 <span className="flex items-baseline justify-between gap-2">
                   <span
                     className={cn(
@@ -148,12 +154,16 @@ export function MailboxList({
                     {entry.timeLabel}
                   </span>
                 </span>
-                <span
-                  className="truncate text-meta text-ink-muted"
-                  data-testid="mailbox-row-source"
-                >
-                  {sourceLine}
-                </span>
+                {needsReply ? (
+                  <NeedsReply className="truncate" testId="mailbox-row-source" />
+                ) : (
+                  <span
+                    className="truncate text-meta text-ink-muted"
+                    data-testid="mailbox-row-source"
+                  >
+                    {sourceLine}
+                  </span>
+                )}
                 <span className="flex items-center gap-2">
                   <span
                     className={cn(

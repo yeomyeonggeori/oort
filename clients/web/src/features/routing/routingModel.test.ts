@@ -221,8 +221,8 @@ describe("픽스처 1: 상속", () => {
 
   it("상속 라벨에 실제값이 함께 적힌다 (D3)", () => {
     const inheritance = resolveInheritance(table, scenario.agentModel, profile);
-    expect(inheritedModelLabel(inheritance)).toBe("상속 (에이전트 기본: hermes-agent)");
-    expect(inheritedEffortLabel(inheritance)).toBe("상속 (지정 없음, 모델 기본 보통)");
+    expect(inheritedModelLabel(inheritance)).toBe("기본값 (에이전트: hermes-agent)");
+    expect(inheritedEffortLabel(inheritance)).toBe("기본값 (지정 없음, 모델 기본 보통)");
   });
 
   it("상속만 있는 초안은 요청에 아무 키도 싣지 않는다", () => {
@@ -230,6 +230,26 @@ describe("픽스처 1: 상속", () => {
     expect(draft).toEqual(INHERIT_DRAFT);
     expect(isOverride(draft)).toBe(false);
     expect(routingPayload(draft)).toBeUndefined();
+  });
+});
+
+describe("기본 모델이 정해지지 않은 에이전트 (#8054)", () => {
+  // 로스터가 모델을 비워 보내는 에이전트다. 값이 들어갈 자리를 비운 채 문장에 끼우면 「에이전트 기본: )」 같은 빈 괄호가 남는다.
+  it.each(["", "  "])("모델 상속 라벨은 빈 값의 조각을 뺀다 (%j)", (model) => {
+    expect(inheritedModelLabel(resolveInheritance(table, model, null))).toBe("에이전트 기본값");
+    expect(agentModelInheritLabel(model)).toBe("에이전트 기본값");
+  });
+
+  it("안내 문장도 빈 이름을 끼우지 않는다", () => {
+    expect(clearedEffortNotice("", "max")).toBe(
+      "기본 모델은 추론 강도 최대를 지원하지 않아 기본값으로 되돌렸어요."
+    );
+    expect(ignoredModelNotice("external-premium", "")).toBe(
+      "프로필에 저장된 모델 external-premium은 현재 워크스페이스에서 허용되지 않아 기본 모델로 적용돼요."
+    );
+    expect(ignoredEffortNotice("", "max")).toBe(
+      "프로필에 저장된 추론 강도 최대는 기본 모델에서 쓸 수 없어 적용되지 않아요."
+    );
   });
 });
 
@@ -241,8 +261,8 @@ describe("픽스처 2: 오버라이드", () => {
     const inheritance = resolveInheritance(table, scenario.agentModel, profile);
     expect(inheritance.model).toEqual({ value: "hermes-fast", source: "profile" });
     expect(inheritance.effort).toEqual({ value: "low", source: "profile" });
-    expect(inheritedModelLabel(inheritance)).toBe("상속 (프로필: hermes-fast)");
-    expect(inheritedEffortLabel(inheritance)).toBe("상속 (프로필: 낮음)");
+    expect(inheritedModelLabel(inheritance)).toBe("기본값 (프로필: hermes-fast)");
+    expect(inheritedEffortLabel(inheritance)).toBe("기본값 (프로필: 낮음)");
   });
 
   it("이번 요청만 올린 값이 그대로 routing 블록이 된다", () => {
@@ -283,7 +303,7 @@ describe("픽스처 3: 무효 클리어", () => {
 
   it("안내 문구는 무엇이 왜 비워졌는지 적고 조사를 계산한다", () => {
     expect(clearedEffortNotice("hermes-fast", "max")).toBe(
-      "hermes-fast는 추론 강도 최대를 지원하지 않아 상속으로 되돌렸습니다."
+      "hermes-fast는 추론 강도 최대를 지원하지 않아 기본값으로 되돌렸어요."
     );
     // 한글로 끝나는 모델 핸들도 같은 규칙으로 붙는다.
     expect(clearedEffortNotice("빠른모델", "high")).toContain("빠른모델은");
@@ -313,7 +333,7 @@ describe("픽스처 3: 무효 클리어", () => {
     expect(inheritance.effort).toEqual({ value: null, source: "none" });
     expect(inheritance.ignoredEffortPref).toBe("max");
     expect(ignoredEffortNotice("hermes-fast", "max")).toBe(
-      "프로필에 저장된 추론 강도 최대는 hermes-fast에서 쓸 수 없어 적용되지 않습니다."
+      "프로필에 저장된 추론 강도 최대는 hermes-fast에서 쓸 수 없어 적용되지 않아요."
     );
   });
 
@@ -325,7 +345,7 @@ describe("픽스처 3: 무효 클리어", () => {
     expect(inheritance.model).toEqual({ value: "hermes-agent", source: "agent" });
     expect(inheritance.ignoredModelPref).toBe("external-premium");
     expect(ignoredModelNotice("external-premium", "hermes-agent")).toBe(
-      "프로필에 저장된 모델 external-premium은 현재 워크스페이스에서 허용되지 않아 hermes-agent 모델로 적용됩니다."
+      "프로필에 저장된 모델 external-premium은 현재 워크스페이스에서 허용되지 않아 hermes-agent 모델로 적용돼요."
     );
   });
 });
@@ -336,7 +356,7 @@ describe("표를 못 받은 서버 (엔진층 미반영)", () => {
       modelPref: "hermes-fast",
     });
     expect(inheritance.model).toEqual({ value: "hermes-fast", source: "profile" });
-    expect(inheritedModelLabel(inheritance)).toBe("상속 (프로필: hermes-fast)");
+    expect(inheritedModelLabel(inheritance)).toBe("기본값 (프로필: hermes-fast)");
   });
 
   it("유효값을 잴 자가 없으므로 버려질 것이라고 주장하지 않는다", () => {
@@ -353,17 +373,17 @@ describe("표를 못 받은 서버 (엔진층 미반영)", () => {
   it("모델 기본값을 지어내지 않는다", () => {
     const inheritance = resolveInheritance(null, "hermes-agent", null);
     expect(inheritance.modelDefaultEffort).toBeNull();
-    expect(inheritedEffortLabel(inheritance)).toBe("상속 (지정 없음)");
-    expect(agentEffortInheritLabel(null)).toBe("상속 (지정 없음)");
+    expect(inheritedEffortLabel(inheritance)).toBe("기본값 (지정 없음)");
+    expect(agentEffortInheritLabel(null)).toBe("기본값 (지정 없음)");
   });
 });
 
 describe("프로필 편집 화면의 상속 라벨", () => {
   it("상대는 에이전트 자신의 모델 하나다", () => {
     expect(agentModelInheritLabel("hermes-agent")).toBe(
-      "상속 (에이전트 기본: hermes-agent)"
+      "기본값 (에이전트: hermes-agent)"
     );
-    expect(agentEffortInheritLabel("low")).toBe("상속 (지정 없음, 모델 기본 낮음)");
+    expect(agentEffortInheritLabel("low")).toBe("기본값 (지정 없음, 모델 기본 낮음)");
   });
 
   it("공백만 있는 선호는 지정이 아니다", () => {
@@ -572,7 +592,7 @@ describe("clearUnsupportedEffort", () => {
     expect(result.draft).toEqual({ model: null, effort: null });
     expect(result.clearedEffort).toBe("max");
     expect(sharedClearedEffortNotice("max")).toBe(
-      "추론 강도 최대를 부른 모두가 쓸 수 있는 것은 아니라 상속으로 되돌렸습니다."
+      "추론 강도 최대를 부른 모두가 쓸 수 있는 것은 아니라 기본값으로 되돌렸어요."
     );
   });
 

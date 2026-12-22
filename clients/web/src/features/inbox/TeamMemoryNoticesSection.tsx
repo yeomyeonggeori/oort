@@ -179,11 +179,11 @@ export function TeamMemoryNoticesSection({
                 data-testid={`inbox-team-memory-notice-${notice.id}`}
                 data-notice-kind={notice.kind}
                 onClick={() => onOpenAllowlist(notice)}
-                className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+                className="flex w-full items-start gap-3 px-4 py-3 text-left row-wash focus-visible:focus-ring"
               >
                 <span
                   aria-hidden="true"
-                  className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-hover"
+                  className="mt-px flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-hover"
                 >
                   {isTeammateCall ? (
                     <ShieldAlert className="size-4 text-warn" />
@@ -191,7 +191,7 @@ export function TeamMemoryNoticesSection({
                     <Brain className="size-4 text-signal-text" />
                   )}
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex min-w-0 flex-1 flex-col gap-px">
                   <span className="flex items-baseline justify-between gap-2">
                     <span
                       className={cn(
@@ -234,7 +234,7 @@ export function TeamMemoryNoticesSection({
               </Link>
 
               {isTeammateCall && notice.agentMemberId !== undefined && (
-                <div className="flex flex-wrap items-center gap-2 px-4 pb-3 ps-14">
+                <div className="ms-control-lg flex flex-wrap items-center gap-2 px-4 pb-3">
                   {isRevoked ? (
                     <p
                       role="status"

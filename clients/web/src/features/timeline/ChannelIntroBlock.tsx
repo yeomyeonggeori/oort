@@ -1,7 +1,9 @@
 import { Bot, Hash, Lock, SquarePen, UserPlus } from "lucide-react";
+import { avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import type { RosterMember } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
+import { COMETTO_FACE_PX, ComettoFace } from "@/features/onboarding/guide/ComettoFace";
 import { Avatar } from "./MessageRow";
 import type { ChannelIntroView } from "./channelIntro";
 
@@ -13,13 +15,29 @@ import type { ChannelIntroView } from "./channelIntro";
 // Reading this as: message timeline (channel intro leading row) for internal
 // team users on web+Tauri, density 7/10, motion 2/10.
 
+/** 코메토와의 빈 대화인가. 관리자가 사진을 올렸으면 다른 자리처럼 그 사진이 선다. */
+function meetsCometto(peer: RosterMember | null): boolean {
+  const identity = avatarIdentity(peer, typeof location === "undefined" ? null : location.origin);
+  return defaultIdentityFace(peer, identity, COMETTO_FACE_PX.empty) !== null;
+}
+
 function IntroIcon({
   intro,
+  empty,
   peer,
 }: {
   intro: ChannelIntroView;
+  empty: boolean;
   peer: RosterMember | null;
 }) {
+  if (intro.surface === "dm" && empty && meetsCometto(peer)) {
+    // 아직 아무 글도 없는 코메토와의 대화만 온몸으로 맞는다(#8179). 글이 생기면 다른 대화와 같은 얼굴이다.
+    return (
+      <span aria-hidden="true" data-testid="message-channel-intro-icon">
+        <ComettoFace expression="idle" size="empty" />
+      </span>
+    );
+  }
   if (intro.surface === "dm") {
     return (
       <span aria-hidden="true" data-testid="message-channel-intro-icon">
@@ -78,7 +96,7 @@ export function ChannelIntroBlock({
       data-channel-intro=""
       data-empty-kind={intro.surface}
     >
-      <IntroIcon intro={intro} peer={peer ?? null} />
+      <IntroIcon intro={intro} empty={empty} peer={peer ?? null} />
       <h2
         title={intro.title}
         className={cn(
