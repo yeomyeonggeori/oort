@@ -8,5 +8,8 @@
   "expressions.approval.declineRetry": "Impossible de refuser. Réessayez dans un instant.",
   "expressions.approval.decisionForbidden": "Vous n’avez pas l’autorisation de trancher cette demande.",
   "expressions.approval.adminsDecide": "Les propriétaires et les administrateurs peuvent en décider.",
-  "expressions.approval.guestsCannotDecide": "Les invités ne peuvent pas trancher cette demande."
+  "expressions.approval.guestsCannotDecide": "Les invités ne peuvent pas trancher cette demande.",
+  "expressions.suggest.muteSimilar": "Désactiver les suggestions pour ce type de mot",
+  "expressions.suggest.muted": "Suggestions désactivées pour « {word} »",
+  "expressions.suggest.unmute": "Annuler"
 }

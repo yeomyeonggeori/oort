@@ -16,6 +16,7 @@ import { LocaleContext } from "@/i18n/localeContext";
 import type { AppLocale } from "@/i18n/localeStore";
 import { ExpressionStore } from "@/features/expressions/ExpressionStore";
 import { ExpressionsContext } from "@/features/expressions/context";
+import { resetSuggestMemoryForTest } from "@/features/expressions/suggestMemory";
 import type { ExpressionTransport } from "@/features/expressions/transport";
 import type { UnfurlPreview } from "@momo/core/features/timeline/unfurl";
 
@@ -124,6 +125,7 @@ beforeEach(() => {
   resetUnfurlImagesForTest();
   onSent.mockReset();
   library = [CHEERS, PARROT];
+  resetSuggestMemoryForTest();
   resetSchedulerDisabledForTest();
   resetAttachmentDraftsForTest();
   clearThreadDraft(WS, ROOT);
@@ -598,5 +600,59 @@ describe("지우기와 키보드, 사라진 그림, 스레드 옮기기", () => 
       window.dispatchEvent(new Event("online"));
     });
     expect(sendButton()?.disabled).toBe(false);
+  });
+});
+
+// 치는 동안 뜨는 추천 줄(#8109)은 채널 입력창과 같은 훅·같은 부품이다(`composerExpressionSuggest.test.tsx` 가 규칙을 잰다). 여기서는 스레드에 이어졌는지만 본다.
+describe("스레드 입력창에도 같은 추천 줄이 뜬다 (#8109)", () => {
+  const ROW = "thread-composer-expression-suggest";
+  const cell = () => q<HTMLButtonElement>(`${ROW}-item`);
+
+  it("↑ 로 들어가 고르면 글이 그림으로 바뀌고, 보내기 한 번에 그림 답글만 이 스레드로 간다", async () => {
+    await mount();
+    await type("축하!!");
+    expect(q(ROW)).not.toBeNull();
+    expect(q("thread-composer")?.firstElementChild).toBe(q(`${ROW}-anchor`));
+    expect(await press({ key: "ArrowUp" })).toBe(true);
+    expect(document.activeElement).toBe(cell());
+    expect(calls).toHaveLength(0);
+    await click(cell());
+    expect(q(PREVIEW)).not.toBeNull();
+    expect(textarea().value).toBe("");
+    expect(document.activeElement).toBe(textarea());
+    await press({ key: "Enter" });
+    expect(calls).toHaveLength(1);
+    expect([calls[0]?.rootId, calls[0]?.body]).toEqual([ROOT, ":cheers_still:"]);
+  });
+
+  it("그림을 치우면 바꾼 글이 돌아오고, Esc 는 추천 줄을 먼저 닫는다", async () => {
+    await mount();
+    await type("축하!!");
+    await click(cell());
+    expect(await press({ key: "Escape" })).toBe(true);
+    expect(q(PREVIEW)).toBeNull();
+    expect(textarea().value).toBe("축하!!");
+    await type("");
+    await type("축하!!");
+    expect(q(ROW)).not.toBeNull();
+    expect(await press({ key: "Escape" })).toBe(true);
+    expect(q(ROW)).toBeNull();
+    expect(textarea().value).toBe("축하!!");
+  });
+
+  it("✕ 는 이 대화의 다른 스레드에서도 끄고, 스레드를 옮기면 줄은 따라가지 않는다", async () => {
+    await mount(ROOT);
+    await type("축하!!");
+    await showThread(OTHER_ROOT);
+    expect(q(ROW)).toBeNull();
+    await type("");
+    await type("축하!!");
+    await click(q(`${ROW}-mute`));
+    expect(q(`${ROW}-undo`)).not.toBeNull();
+    await showThread(ROOT);
+    expect(q(`${ROW}-undo`)).toBeNull();
+    await type("");
+    await type("축하드려요!!");
+    expect(q(ROW)).toBeNull();
   });
 });

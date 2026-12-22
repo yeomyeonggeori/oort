@@ -180,7 +180,9 @@ function typed(sentence: string, perSecond: number, seed: number): { keys: Array
 }
 
 type Sentence = [text: string, want: Array<[string, string]>];
-const SENTENCES = replay.sentences as unknown as Record<"A" | "B" | "C", Sentence[]>;
+const SENTENCES = replay.sentences as unknown as Record<"A" | "B" | "C" | "D", Sentence[]>;
+/** 뜻을 더해도 나빠지면 안 되는 254개. D 는 더한 일곱 뜻(#8109)의 문장이라 자를 따로 둔다. */
+const FIRST = ["A", "B", "C"] as const;
 const MEANS = new Map(replay.catalog.map((item) => [item.id, item.means as string[]]));
 const SPEED = { slow: 2.5, normal: 5, fast: 8 };
 const SEEDS = [1, 2, 3, 4, 5];
@@ -222,18 +224,19 @@ function score(set: Sentence[], perSecond: number, timing = EXPRESSION_SUGGEST_T
 }
 
 /** 2026-12-22 에 잰 값: [맞게 뜸의 바닥, 헛뜸의 천장]. 내려가거나 올라가면 빨강이다. 고칠 때 이 표를 새 결과에 맞춰 늦추지 않는다. */
-const BAR: Record<"A" | "B" | "C", Record<keyof typeof SPEED, [number, number]>> = {
+const BAR: Record<"A" | "B" | "C" | "D", Record<keyof typeof SPEED, [number, number]>> = {
   A: { slow: [0.982, 0.113], normal: [0.975, 0.051], fast: [0.971, 0.032] },
   B: { slow: [1, 0.094], normal: [0.99, 0.019], fast: [0.967, 0.007] },
   C: { slow: [0.952, 0.154], normal: [0.934, 0.101], fast: [0.917, 0.085] },
+  D: { slow: [0.978, 0.075], normal: [0.964, 0.038], fast: [0.957, 0.015] },
 };
 const SPEEDS = Object.keys(SPEED) as Array<keyof typeof SPEED>;
 
 describe("문장 254개 재생", () => {
   it("맞게 뜸·헛뜸이 묶음과 빠르기마다 정한 값보다 나쁘지 않고, 깜빡임은 100문장에 5번을 넘지 않는다", () => {
-    expect(Object.values(SENTENCES).flat()).toHaveLength(254);
+    expect(FIRST.flatMap((name) => SENTENCES[name])).toHaveLength(254);
     for (const speed of SPEEDS) {
-      const all = (["A", "B", "C"] as const).map((name) => {
+      const all = FIRST.map((name) => {
         const result = score(SENTENCES[name], SPEED[speed]);
         const [hit, wrong] = BAR[name][speed];
         expect(result.hit, `${name} ${speed} hit`).toBeGreaterThanOrEqual(hit);
@@ -242,6 +245,14 @@ describe("문장 254개 재생", () => {
       });
       const sum = (key: "blinks" | "runs"): number => all.reduce((total, one) => total + one[key], 0);
       expect((100 * sum("blinks")) / sum("runs"), speed).toBeLessThanOrEqual(5);
+    }
+  });
+  it("더한 일곱 뜻(#8109)의 문장도 정한 값보다 나쁘지 않다", () => {
+    for (const speed of SPEEDS) {
+      const { hit, wrong } = score(SENTENCES.D, SPEED[speed]);
+      const [hitBar, wrongBar] = BAR.D[speed];
+      expect(hit, `${speed} hit`).toBeGreaterThanOrEqual(hitBar);
+      expect(wrong, `${speed} wrong`).toBeLessThanOrEqual(wrongBar);
     }
   });
   it("이 자는 빨개질 수 있다: 쉬기를 안 기다리면 헛뜸이, 딴말이 되자마자 걷으면 깜빡임이 정한 값을 넘는다", () => {
