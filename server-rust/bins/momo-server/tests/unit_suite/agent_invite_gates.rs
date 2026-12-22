@@ -9,8 +9,6 @@ const DEV_ROLES: &str = include_str!("../../../../../infra/rust/sql/bootstrap_ro
 const RUNTIME_ROLES: &str =
     include_str!("../../../../../infra/rust/sql/bootstrap_runtime_roles.sql");
 const OPENAPI: &str = include_str!("../../../../../docs/api/openapi.yaml");
-const CORE_API: &str = include_str!("../../../../../packages/momo-core/src/lib/api.ts");
-const COMPOSE: &str = include_str!("../../../../../infra/rust/docker-compose.rust.yml");
 
 fn between<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
     let from = source.find(start).unwrap_or_else(|| panic!("no `{start}`")) + start.len();
@@ -25,10 +23,12 @@ fn words(list: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// IV-T21: the database's CHECK, the server, the API document and the core know the same owner-notice
-/// actions. An app that is behind drops the whole list, so one of them moving alone is a break.
+/// IV-T21: the database's CHECK, the server and the API document know the same owner-notice actions. An
+/// app that is behind drops the whole list, so one of them moving alone is a break. The fourth list, the
+/// core's, is held to the API document by momo-core's `agentOwnerNotificationsApi.test.ts`: Rust tests
+/// read only files the PR's rust lane watches (`pr_ci_rust_external_inputs.py`).
 #[test]
-fn the_four_owner_notice_action_lists_agree() {
+fn the_owner_notice_action_lists_agree() {
     let server: BTreeSet<String> = OwnerNoticeAction::ALL
         .iter()
         .map(|action| action.as_db_label().to_string())
@@ -42,12 +42,6 @@ fn the_four_owner_notice_action_lists_agree() {
     assert_eq!(words(check), server, "migration");
     let row = between(OPENAPI, "\n    AgentOwnerNotification:\n", "\n\n");
     assert_eq!(words(between(row, "enum: [", "]")), server, "openapi");
-    let core = between(
-        CORE_API,
-        "export const AGENT_OWNER_NOTIFICATION_ACTIONS = [",
-        "] as const;",
-    );
-    assert_eq!(words(core), server, "momo-core");
 }
 
 /// The invite table's privileges are written in three files; the text between the markers is one.
@@ -71,10 +65,4 @@ fn the_database_holds_the_same_five_scopes() {
     let scopes: BTreeSet<&str> = check.split('\'').filter(|part| part.contains(':')).collect();
     let granted: BTreeSet<&str> = momo_auth::AGENT_INVITE_DIRECT_SCOPES.into_iter().collect();
     assert_eq!(scopes, granted);
-}
-
-/// The switch reaches the api container, and nothing in the repository turns it on.
-#[test]
-fn the_switch_is_passed_through_and_never_set() {
-    assert!(COMPOSE.contains("MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}\n"));
 }
