@@ -584,6 +584,122 @@ async fn ac1_and_ac2_concurrency_turn_sharing_same_login_20_limit_and_other_logi
     assert!(latest_run_for(&su, ws, a3).await.is_some());
 }
 
+/// #8136 (ADR-0218 §22 R11): a run whose finished work waits on a hosted expression card gives its
+/// requester's turn back; a run parked on any other approval keeps it, because work follows the answer.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18+pgvector DB"]
+async fn a_finished_expression_card_gives_the_turn_back_and_any_other_approval_keeps_it() {
+    let _guard = test_lock().await;
+    let su = superuser_pool().await;
+    ensure_schema_and_roles();
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    sqlx::query("UPDATE outbox SET status = 'done' WHERE kind = 'agent_job' AND status IN ('pending','processing')")
+        .execute(&su)
+        .await
+        .expect("clear stale jobs");
+    let base = serve_state_with_connect_info(app_state(app.clone())).await;
+    let http = reqwest::Client::new();
+    let ws = seed_workspace(&su, "card").await;
+    let (owner, _) = seed_human(&su, ws, "owner", "owner").await;
+    let (alice, email) = seed_human(&su, ws, "member", "alice").await;
+    let ch = seed_channel(&su, ws, owner, &[owner, alice]).await;
+    let agent =
+        seed_team_subscription_agent(&su, ws, ch, owner, "painter", Some("openai-codex")).await;
+    let token = login(&http, &base, ws, &email).await;
+    let acquire = |run: Uuid| {
+        let app = app.clone();
+        async move {
+            with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+                    conn, ws, run,
+                ))
+            })
+            .await
+            .expect("recheck")
+        }
+    };
+    let live = || {
+        let app = app.clone();
+        async move {
+            with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(async move { momo_agent::live_run_count_in_tx(conn, ws, agent).await })
+            })
+            .await
+            .expect("live runs")
+        }
+    };
+
+    send_mention(&http, &base, &token, ws, ch, "painter", "first").await;
+    let first = latest_run_for(&su, ws, agent).await.expect("first run");
+    let claimed = claim_agent_job_batch(&worker, 10, 300)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(acquire(first).await, TeamSubscriptionStartVerdict::Acquired);
+    sqlx::query("UPDATE agent_run SET status = 'running' WHERE id = $1")
+        .bind(first)
+        .execute(&su)
+        .await
+        .expect("running");
+    sqlx::query("UPDATE outbox SET status = 'done' WHERE id = $1")
+        .bind(claimed[0].id)
+        .execute(&su)
+        .await
+        .expect("the first job is done");
+    send_mention(&http, &base, &token, ws, ch, "painter", "second").await;
+    let second = latest_run_for(&su, ws, agent).await.expect("second run");
+    assert_ne!(first, second);
+
+    // An ordinary approval: the first run has work left, so the second waits its turn.
+    let deadline = chrono::Utc::now() + chrono::Duration::hours(1);
+    with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            assert!(momo_agent::park_run_for_approval_in_tx(conn, first, deadline).await?);
+            Ok(())
+        })
+    })
+    .await
+    .expect("ordinary hold");
+    assert!(claim_agent_job_batch(&worker, 10, 300)
+        .await
+        .expect("claim")
+        .is_empty());
+    assert_eq!(acquire(second).await, TeamSubscriptionStartVerdict::Wait);
+    assert_eq!(live().await, 2);
+
+    // The same run held on a finished card: the second starts at once.
+    sqlx::query("UPDATE agent_run SET status = 'running' WHERE id = $1")
+        .bind(first)
+        .execute(&su)
+        .await
+        .expect("running again");
+    with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            assert!(
+                momo_agent::run::park_finished_run_on_expression_card_in_tx(conn, first, deadline)
+                    .await?
+            );
+            Ok(())
+        })
+    })
+    .await
+    .expect("card hold");
+    assert_eq!(live().await, 1);
+    let claimed = claim_agent_job_batch(&worker, 10, 300)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 1, "the card does not hold the turn");
+    assert!(claimed[0]
+        .payload
+        .to_lowercase()
+        .contains(&second.to_string()));
+    assert_eq!(
+        acquire(second).await,
+        TeamSubscriptionStartVerdict::Acquired
+    );
+}
+
 // ---------------------------------------------------------------------------
 // AC3: admin policy updates apply on next request, 0 blocks, non-admin refused,
 // 0 vault writes and 0 subscription amount reservations

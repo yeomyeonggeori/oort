@@ -40,6 +40,7 @@
 //! | `an_ordinary_answer_without_a_picture_address_is_committed_byte_for_byte` | #4908: tidy, trim or re-line an answer that has no address / cut a `MEDIA:` line, a request block or a `data:` address that is not an image |
 //! | `a_picture_address_inside_a_completion_report_does_not_ride_the_card` | #4908: cut after the report is read (the address rides `props`) |
 //! | `a_persons_words_only_make_request_opens_the_door_without_a_photo` | #8136: ask for the photo only / hand the photo's instruction to a words turn / judge the ceiling after the model |
+//! | `a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_drew` | ADR-0218 §22 R9–R11: assemble with the plain entry (no ladder, no cut-out) / park the run without the mark |
 //! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
@@ -3187,6 +3188,107 @@ async fn a_persons_words_only_make_request_opens_the_door_without_a_photo() {
             .and_then(|m| m.body.clone()),
         Some("승인을 기다리는 카드가 이미 많아요. 먼저 처리해 주세요.".to_string())
     );
+}
+
+/// Colour noise in the middle of a flat 640 px picture: too heavy for 1 MiB at 360, not at 240.
+fn heavy_on_a_flat_background() -> Vec<u8> {
+    let mut state = 0x9E37_79B9u32;
+    let image = image::RgbaImage::from_fn(640, 640, |x, y| {
+        if !(80..560).contains(&x) || !(80..560).contains(&y) {
+            return image::Rgba([250, 250, 250, 255]);
+        }
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let b = state.to_le_bytes();
+        image::Rgba([b[1] % 200, b[2] % 200, b[3] % 200, 255])
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
+/// §22 R9 · R10 · R11: the motion is too large at the size the model named, so the **same** picture is
+/// made again smaller (one model call, one card, no failure card), the card says the size it really is,
+/// the flat background is gone, and the run is marked as finished behind its card.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_drew() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    make_it_a_dm(&su, &t).await;
+    pin_env(&su, &t).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let w = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            ..Opts::default()
+        },
+    )
+    .await;
+    provider.say(answer(
+        "움직이게 했어요",
+        Some(&heavy_on_a_flat_background()),
+        Some(&preset_request(&["bounce"], 360, &[("jump-me", "통통")])),
+    ));
+    let (run, message, _) =
+        enqueue_mention(&su, &worker_pool, &t, &make_body("heavy-8136"), None).await;
+    mark(&su, message, json!(true)).await;
+    drain(&w).await;
+    assert_eq!(
+        provider.calls(),
+        (1, 0),
+        "the picture is never asked for twice"
+    );
+    let approvals = approvals_of(&app, &t, run).await;
+    assert_eq!(approvals.len(), 1);
+    assert_eq!(approvals[0].status, "pending");
+    let cards: Vec<Msg> = agent_messages(&app, &t)
+        .await
+        .into_iter()
+        .filter(is_card)
+        .collect();
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    let large = &cards[0].props["action"]["expression"]["candidates"][0]["media"]["large"];
+    assert_eq!(
+        (large["width"].as_u64(), large["height"].as_u64()),
+        (Some(240), Some(240))
+    );
+    assert_eq!(
+        (large["frameCount"].as_u64(), large["durationMs"].as_u64()),
+        (Some(16), Some(640))
+    );
+    assert!(
+        large["bytes"]
+            .as_u64()
+            .is_some_and(|bytes| bytes <= 1024 * 1024),
+        "{large}"
+    );
+    let stored: Vec<u8> = sqlx::query_scalar(
+        "SELECT i.bytes FROM expression_draft_image i WHERE i.workspace_id = $1 AND i.variant = 'large'",
+    )
+    .bind(t.workspace_id)
+    .fetch_one(&su)
+    .await
+    .expect("the stored picture");
+    assert_eq!(large["bytes"].as_u64(), Some(stored.len() as u64));
+    let first = image::load_from_memory(&stored).expect("a GIF").to_rgba8();
+    assert_eq!(first.get_pixel(120, 4).0[3], 0, "no background is left");
+    assert_eq!(first.get_pixel(120, 120).0[3], 255);
+    assert_eq!(run_status(&su, run).await, "awaiting_approval");
+    let hold: Option<String> =
+        sqlx::query_scalar("SELECT input->>'hold' FROM agent_run WHERE id = $1")
+            .bind(run)
+            .fetch_one(&su)
+            .await
+            .expect("the run");
+    assert_eq!(hold.as_deref(), Some("expression_card"));
 }
 
 /// Every row here carries a marker and differs from the request that opens the door in one fact.

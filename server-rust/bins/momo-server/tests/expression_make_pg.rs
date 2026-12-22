@@ -191,4 +191,28 @@ async fn a_marked_request_is_not_folded_into_a_queued_dm_turn() {
         .await;
     assert_eq!(status, 201, "{make}");
     assert_eq!(room.triggers().await, vec![id_of(&first), id_of(&make)]);
+
+    // Where the app finds the run it asked for: the agent's history. The conversation's own run list is
+    // the work list and never holds a message's run (the composer once waited on it for good).
+    let channel = room.url.trim_end_matches("/messages");
+    let workspace = channel.split("/channels/").next().expect("workspace url");
+    let read = |url: String| async {
+        reqwest::Client::new()
+            .get(url)
+            .bearer_auth(&room.person_jwt)
+            .send()
+            .await
+            .expect("read runs")
+            .json::<Value>()
+            .await
+            .expect("runs json")
+    };
+    let history = read(format!("{workspace}/agents/{}/runs?limit=50", room.agent)).await;
+    assert_eq!(
+        history["runs"][0]["triggerMessageId"], make["id"],
+        "{history}"
+    );
+    assert_eq!(history["runs"][0]["status"], "queued");
+    let work = read(format!("{channel}/agent-runs?limit=20")).await;
+    assert_eq!(work["runs"], json!([]));
 }
