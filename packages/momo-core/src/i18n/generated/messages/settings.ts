@@ -1494,11 +1494,11 @@ export const messageKeys = [
   "settings.updates.appLabel",
   "settings.updates.badgeAvailable",
   "settings.updates.badgeInstalled",
+  "settings.updates.badgeInstalledCut",
   "settings.updates.badgeInstalling",
   "settings.updates.badgeInstallingUnknown",
   "settings.updates.cardSeeAll",
   "settings.updates.cardSublineAvailable",
-  "settings.updates.cardSublineCountdown",
   "settings.updates.cardSublineInstalling",
   "settings.updates.cardSublineRestart",
   "settings.updates.cardTitleAvailable",
@@ -1507,7 +1507,6 @@ export const messageKeys = [
   "settings.updates.cardTitleFailed",
   "settings.updates.cardTitleInstalling",
   "settings.updates.cardTitleRestart",
-  "settings.updates.cardTitleRestartSoon",
   "settings.updates.cardTransition",
   "settings.updates.checkAction",
   "settings.updates.checkFailed",
@@ -1524,20 +1523,17 @@ export const messageKeys = [
   "settings.updates.description",
   "settings.updates.downloadingLabel",
   "settings.updates.downloadNow",
-  "settings.updates.holdTitle",
-  "settings.updates.installedVersion",
   "settings.updates.installFailed",
   "settings.updates.installLabel",
   "settings.updates.installRowDescription",
   "settings.updates.label",
   "settings.updates.labelWithDescription",
   "settings.updates.lastCheckedLabel",
+  "settings.updates.later",
   "settings.updates.manualCheckDescription",
   "settings.updates.manualCheckLabel",
   "settings.updates.newVersionLabel",
   "settings.updates.notesLabel",
-  "settings.updates.notNow",
-  "settings.updates.now",
   "settings.updates.offChip",
   "settings.updates.offSentence",
   "settings.updates.pillPercent",
@@ -1554,8 +1550,6 @@ export const messageKeys = [
   "settings.updates.sentenceInstalled",
   "settings.updates.sentenceInstalling",
   "settings.updates.statusLabel",
-  "settings.updates.stoppedChip",
-  "settings.updates.stoppedSentence",
   "settings.updates.tooltipAvailable",
   "settings.updates.tooltipFailed",
   "settings.updates.tooltipInstalled",
@@ -3633,15 +3627,15 @@ export const argumentSpecs = {
     "version": "string"
   },
   "settings.updates.badgeInstalled": {},
+  "settings.updates.badgeInstalledCut": {
+    "cut": "string"
+  },
   "settings.updates.badgeInstalling": {
     "percent": "number"
   },
   "settings.updates.badgeInstallingUnknown": {},
   "settings.updates.cardSeeAll": {},
   "settings.updates.cardSublineAvailable": {},
-  "settings.updates.cardSublineCountdown": {
-    "count": "number"
-  },
   "settings.updates.cardSublineInstalling": {},
   "settings.updates.cardSublineRestart": {},
   "settings.updates.cardTitleAvailable": {
@@ -3652,7 +3646,6 @@ export const argumentSpecs = {
   "settings.updates.cardTitleFailed": {},
   "settings.updates.cardTitleInstalling": {},
   "settings.updates.cardTitleRestart": {},
-  "settings.updates.cardTitleRestartSoon": {},
   "settings.updates.cardTransition": {
     "from": "string",
     "to": "string"
@@ -3678,10 +3671,6 @@ export const argumentSpecs = {
   "settings.updates.description": {},
   "settings.updates.downloadingLabel": {},
   "settings.updates.downloadNow": {},
-  "settings.updates.holdTitle": {},
-  "settings.updates.installedVersion": {
-    "version": "string"
-  },
   "settings.updates.installFailed": {},
   "settings.updates.installLabel": {},
   "settings.updates.installRowDescription": {},
@@ -3690,12 +3679,11 @@ export const argumentSpecs = {
     "description": "string"
   },
   "settings.updates.lastCheckedLabel": {},
+  "settings.updates.later": {},
   "settings.updates.manualCheckDescription": {},
   "settings.updates.manualCheckLabel": {},
   "settings.updates.newVersionLabel": {},
   "settings.updates.notesLabel": {},
-  "settings.updates.notNow": {},
-  "settings.updates.now": {},
   "settings.updates.offChip": {},
   "settings.updates.offSentence": {},
   "settings.updates.pillPercent": {
@@ -3714,8 +3702,6 @@ export const argumentSpecs = {
   "settings.updates.sentenceInstalled": {},
   "settings.updates.sentenceInstalling": {},
   "settings.updates.statusLabel": {},
-  "settings.updates.stoppedChip": {},
-  "settings.updates.stoppedSentence": {},
   "settings.updates.tooltipAvailable": {
     "version": "string"
   },
@@ -5427,11 +5413,11 @@ export interface MessageArgs {
   "settings.updates.appLabel": Record<string, never>;
   "settings.updates.badgeAvailable": { version: string };
   "settings.updates.badgeInstalled": Record<string, never>;
+  "settings.updates.badgeInstalledCut": { cut: string };
   "settings.updates.badgeInstalling": { percent: number };
   "settings.updates.badgeInstallingUnknown": Record<string, never>;
   "settings.updates.cardSeeAll": Record<string, never>;
   "settings.updates.cardSublineAvailable": Record<string, never>;
-  "settings.updates.cardSublineCountdown": { count: number };
   "settings.updates.cardSublineInstalling": Record<string, never>;
   "settings.updates.cardSublineRestart": Record<string, never>;
   "settings.updates.cardTitleAvailable": { version: string };
@@ -5440,7 +5426,6 @@ export interface MessageArgs {
   "settings.updates.cardTitleFailed": Record<string, never>;
   "settings.updates.cardTitleInstalling": Record<string, never>;
   "settings.updates.cardTitleRestart": Record<string, never>;
-  "settings.updates.cardTitleRestartSoon": Record<string, never>;
   "settings.updates.cardTransition": { from: string; to: string };
   "settings.updates.checkAction": Record<string, never>;
   "settings.updates.checkFailed": Record<string, never>;
@@ -5457,20 +5442,17 @@ export interface MessageArgs {
   "settings.updates.description": Record<string, never>;
   "settings.updates.downloadingLabel": Record<string, never>;
   "settings.updates.downloadNow": Record<string, never>;
-  "settings.updates.holdTitle": Record<string, never>;
-  "settings.updates.installedVersion": { version: string };
   "settings.updates.installFailed": Record<string, never>;
   "settings.updates.installLabel": Record<string, never>;
   "settings.updates.installRowDescription": Record<string, never>;
   "settings.updates.label": Record<string, never>;
   "settings.updates.labelWithDescription": { description: string };
   "settings.updates.lastCheckedLabel": Record<string, never>;
+  "settings.updates.later": Record<string, never>;
   "settings.updates.manualCheckDescription": Record<string, never>;
   "settings.updates.manualCheckLabel": Record<string, never>;
   "settings.updates.newVersionLabel": Record<string, never>;
   "settings.updates.notesLabel": Record<string, never>;
-  "settings.updates.notNow": Record<string, never>;
-  "settings.updates.now": Record<string, never>;
   "settings.updates.offChip": Record<string, never>;
   "settings.updates.offSentence": Record<string, never>;
   "settings.updates.pillPercent": { percent: number };
@@ -5487,8 +5469,6 @@ export interface MessageArgs {
   "settings.updates.sentenceInstalled": Record<string, never>;
   "settings.updates.sentenceInstalling": Record<string, never>;
   "settings.updates.statusLabel": Record<string, never>;
-  "settings.updates.stoppedChip": Record<string, never>;
-  "settings.updates.stoppedSentence": Record<string, never>;
   "settings.updates.tooltipAvailable": { version: string };
   "settings.updates.tooltipFailed": Record<string, never>;
   "settings.updates.tooltipInstalled": Record<string, never>;

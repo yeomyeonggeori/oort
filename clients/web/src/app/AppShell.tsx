@@ -617,7 +617,7 @@ export function AppShell({
           {!stress && <TrayStatus />}
           {!stress && <TabTitleCount />}
           {!stress && <WorkHostNotices />}
-          {/* 업데이트 뒤 다시 시작이 기다릴 이 맥의 작업 세션 원장을 건넨다(#5661). 새 판을 받는 동안·설치 뒤에만 읽는다. 아무것도 그리지 않는다. */}
+          {/* 업데이트 뒤 다시 시작할지 물을 때 끊길 이 맥의 작업 세션 원장을 건넨다(#5661). 새 판을 받는 동안과 묻는 화면이 떠 있을 때만 읽는다. 아무것도 그리지 않는다. */}
           {!stress && <RestartWorkWatch />}
           {/* 출석부에 세어진다(ADR-0160 ②, #4692). 아무것도 그리지 않고 받는 것도 없다. */}
           {!stress && <OnlineRollCall />}

@@ -10223,7 +10223,17 @@ export const catalog: MessageCatalog = {
   "settings.updates.badgeInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작"
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
+    }
+  ],
+  "settings.updates.badgeInstalledCut": [
+    {
+      "type": 0,
+      "value": "설치를 마쳤어요. "
+    },
+    {
+      "type": 1,
+      "value": "cut"
     }
   ],
   "settings.updates.badgeInstalling": [
@@ -10257,17 +10267,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "받는 동안에도 앱은 그대로 쓸 수 있어요"
-    }
-  ],
-  "settings.updates.cardSublineCountdown": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "초 뒤에 새 버전으로 열려요. 쓰던 글은 그대로 남아요"
     }
   ],
   "settings.updates.cardSublineInstalling": [
@@ -10319,13 +10318,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.cardTitleRestart": [
     {
       "type": 0,
-      "value": "다시 시작해 주세요"
-    }
-  ],
-  "settings.updates.cardTitleRestartSoon": [
-    {
-      "type": 0,
-      "value": "곧 다시 시작돼요"
+      "value": "다시 시작할까요?"
     }
   ],
   "settings.updates.cardTransition": [
@@ -10375,7 +10368,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.chipInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작"
+      "value": "다시 시작 대기"
     }
   ],
   "settings.updates.chipInstalling": [
@@ -10439,7 +10432,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.description": [
     {
       "type": 0,
-      "value": "앱이 스스로 새 버전으로 바꿔요. 내려받은 파일은 서명을 검증한 뒤에만 설치해요. 설치가 끝나면 앱이 스스로 다시 시작해요. 이 맥에서 도는 작업이 있으면 끝난 뒤에 해요. 쓰던 글은 그대로 남아요."
+      "value": "새 버전이 나오면 알려 드려요. 내려받은 파일은 서명을 검증한 뒤에만 설치하고, 다시 시작하기 전에 물어봐요. 쓰던 글은 그대로 남아요."
     }
   ],
   "settings.updates.downloadingLabel": [
@@ -10452,26 +10445,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금 받기"
-    }
-  ],
-  "settings.updates.holdTitle": [
-    {
-      "type": 0,
-      "value": "이 맥의 작업이 끝나면 다시 시작해요"
-    }
-  ],
-  "settings.updates.installedVersion": [
-    {
-      "type": 0,
-      "value": "새 버전이 설치됐어요. 곧 다시 시작되고 "
-    },
-    {
-      "type": 1,
-      "value": "version"
-    },
-    {
-      "type": 0,
-      "value": "(으)로 열려요."
     }
   ],
   "settings.updates.installFailed": [
@@ -10489,7 +10462,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.installRowDescription": [
     {
       "type": 0,
-      "value": "설치가 끝나면 앱이 스스로 다시 시작해요. 이 맥에서 도는 작업이 있으면 끝난 뒤에 해요."
+      "value": "다 받으면 다시 시작할지 물어봐요."
     }
   ],
   "settings.updates.label": [
@@ -10514,6 +10487,12 @@ export const catalog: MessageCatalog = {
       "value": "마지막 확인"
     }
   ],
+  "settings.updates.later": [
+    {
+      "type": 0,
+      "value": "나중에"
+    }
+  ],
   "settings.updates.manualCheckDescription": [
     {
       "type": 0,
@@ -10536,18 +10515,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "변경 내용"
-    }
-  ],
-  "settings.updates.notNow": [
-    {
-      "type": 0,
-      "value": "지금 말고"
-    }
-  ],
-  "settings.updates.now": [
-    {
-      "type": 0,
-      "value": "지금"
     }
   ],
   "settings.updates.offChip": [
@@ -10588,7 +10555,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.restartDescription": [
     {
       "type": 0,
-      "value": "기다리지 않고 지금 다시 시작해도 돼요."
+      "value": "쓰던 글은 그대로 남아요."
     }
   ],
   "settings.updates.restartLabel": [
@@ -10636,7 +10603,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.sentenceInstalled": [
     {
       "type": 0,
-      "value": "설치를 마쳤어요. 곧 새 버전으로 다시 시작돼요."
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
     }
   ],
   "settings.updates.sentenceInstalling": [
@@ -10651,18 +10618,6 @@ export const catalog: MessageCatalog = {
       "value": "상태"
     }
   ],
-  "settings.updates.stoppedChip": [
-    {
-      "type": 0,
-      "value": "다시 시작 대기"
-    }
-  ],
-  "settings.updates.stoppedSentence": [
-    {
-      "type": 0,
-      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
-    }
-  ],
   "settings.updates.tooltipAvailable": [
     {
       "type": 1,
@@ -10670,7 +10625,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "로 업데이트할 수 있어요. 누르면 받고 다시 시작해요."
+      "value": "로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요."
     }
   ],
   "settings.updates.tooltipFailed": [
@@ -10682,7 +10637,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.tooltipInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작돼요."
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
     }
   ],
   "settings.updates.tooltipInstalling": [
