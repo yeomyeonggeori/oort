@@ -54,7 +54,7 @@ export function ProfileAvatar({
       )}
     >
       {brandFace !== null ? (
-        <DefaultIdentityFace face={brandFace} fallback={initial} />
+        <DefaultIdentityFace face={brandFace} fallback={initial} px={PROFILE_AVATAR_PX[size]} />
       ) : officialMark !== null ? (
         <AgentBrandFace brand={officialMark} fallback={initial} />
       ) : imageSrc !== null ? (

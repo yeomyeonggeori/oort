@@ -9,6 +9,7 @@
 @import "./appearance/glass.css";
 @import "./appearance/wallpaper.css";
 @import "./appearance/theme-gallery.css";
+@import "./styles/cometto.css";
 
 /* =============================================================================
  * oort design tokens — 새벽하늘(Dawn Sky), 디자인 시스템 2.0 (ADR-0189).
@@ -623,7 +624,10 @@
   --spacing-cometto-band: 52px;
   --spacing-band-action: 34px;
 
-  /* 오르트 로더 히어로의 한 변 (#3961). 첫 로딩에서 코메토 배지(한 변의 62/128)가
+  /* 코메토와의 빈 대화에 온몸으로 서는 크기 (#8179, owner 확정 그림의 「빈 화면 130」). */
+  --spacing-cometto-empty: 130px;
+
+  /* 오르트 로더 히어로의 한 변 (#3961). 첫 로딩에서 코메토 얼굴(한 변의 62/128)이
    * 가운데 서고 위성이 그 둘레를 돈다. 시안 A 「공전」의 큰 자리 그대로 128이다:
    * 리듬 스케일의 어느 단계도 아니고(최대 32), 안쪽 기하(배지 62·궤도 44·위성 7)가
    * 전부 이 한 변의 비율이라 한 변이 하나의 이름이어야 한다. 코메토 32px 미만
@@ -6531,7 +6535,7 @@
  *
  * 링(사람·팀)은 가만히 있고, 위성(에이전트)이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다.
  * 한 주기 1.8초: 홈에서 나오기 14% · 도는 동안 72% · 꽂히기 14%. 큰 자리(`-hero`)는
- * 꽂힐 홈이 없어서 코메토 K6 배지 둘레를 멈춤 없이 등속으로 돈다.
+ * 꽂힐 홈이 없어서 코메토 얼굴 둘레를 멈춤 없이 등속으로 돈다.
  *
  * 움직이는 것은 transform(회전·이동·크기)과 opacity뿐이다. 레이아웃을 건드리는
  * 속성은 키프레임에 들어오지 않는다(OortLoader.test 가 키프레임을 읽어 잠근다).
@@ -6608,6 +6612,9 @@
   inset-inline-start: 25.78125%;
   inline-size: 48.4375%;
   block-size: 48.4375%;
+  /* 얼굴 그림은 네모로 꽉 차 있어서 둥근 칸이 자른다. 바탕은 아바타의 에이전트 면과 같다(#8179). */
+  border-radius: 9999px;
+  background-color: var(--agent-soft);
 }
 
 /* 위성이 놓이는 각도는 링의 홈 쪽(오른쪽 위, -45도)이고, 방사 층이 그 축 위로 민다. */
@@ -7026,9 +7033,8 @@
  *   그릇    `.input`    44, 반경 10, --surface, --line-strong 테두리
  *   행동    `.btn`      44, 반경 10. 주 = 잉크 채움, 보조 = --line-strong 테두리
  *
- * 모션(D11): 표정 바꿈은 제자리 크로스페이드 --motion-instant(120),
- * 기쁨 진입 때 꼬리 흔들기 한 번 = instant × 3(360). 사다리 밖 숫자를 손으로
- * 적지 않는다(ADR-0179 D10). reduced-motion이면 둘 다 없다.
+ * 모션(D11, 2026-12-22 증보 #8179): 표정 바꿈은 눈만 제자리 크로스페이드
+ * --motion-instant(120). 몸의 움직임은 `styles/cometto.css`. reduced-motion이면 둘 다 없다.
  * ========================================================================== */
 
 @utility onboarding-canvas {
@@ -7128,9 +7134,8 @@
   text-align: center;
 }
 
+/* 코메토가 칸 없이 서는 자리의 크기. 층과 움직임은 `styles/cometto.css`에 있다(#8179). */
 .cometto-face {
-  position: relative;
-  flex: none;
   inline-size: var(--spacing-onboarding-guide-head);
   block-size: var(--spacing-onboarding-guide-head);
 }
@@ -7140,40 +7145,28 @@
   block-size: var(--spacing-onboarding-guide-hero);
 }
 
+/* 코메토와의 빈 대화(#8179). */
+.cometto-face[data-size="empty"] {
+  inline-size: var(--spacing-cometto-empty);
+  block-size: var(--spacing-cometto-empty);
+}
+
+/* 들어온 뒤 온보딩의 환영 장. 다음 장의 오브제와 같은 자리다. */
+.cometto-face[data-size="step"] {
+  inline-size: var(--spacing-objet-large);
+  block-size: var(--spacing-objet-large);
+}
+
 /* 첫 대화 채널 띠(#2817 킥오프 · #2818 폰 연결)의 코메토. 시안 D5 `.kband img` 52. */
 .cometto-face[data-size="band"] {
   inline-size: var(--spacing-cometto-band);
   block-size: var(--spacing-cometto-band);
 }
 
-/* 폰 카드 접힌 줄(#2818). 32px 미만은 쓰지 않는다(docs/brand/mark 「작은 크기」). */
+/* 폰 카드 접힌 줄(#2818). */
 .cometto-face[data-size="band-small"] {
   inline-size: var(--spacing-8);
   block-size: var(--spacing-8);
-}
-
-/* 두 겹(떠나는 표정·오는 표정)이 같은 상자에 겹친다. 머리가 움직이지 않는다. */
-.cometto-face-layer {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-}
-
-.cometto-face-layer[data-phase="entering"] {
-  animation: onboarding-fade-in var(--motion-instant) linear backwards;
-}
-
-.cometto-face-layer[data-phase="leaving"] {
-  animation: motion-fade-out var(--motion-instant) linear both;
-}
-
-/* 꼬리 흔들기. 표정 에셋이 한 장짜리 래스터라 꼬리만 떼어 돌릴 수 없어서, 꼬리가
- * 있는 아래쪽을 축으로 몸 전체를 작게 흔든다(PR 「시안과의 차이」). */
-.cometto-face[data-wag="true"] {
-  transform-origin: 50% 85%;
-  animation: cometto-wag calc(var(--motion-instant) * 3) var(--motion-ease-standard) 1;
 }
 
 .cometto-guide-bubble {
@@ -7190,19 +7183,6 @@
 
 .cometto-guide[data-size="hero"] .cometto-guide-bubble {
   border-radius: var(--radius-xl);
-}
-
-@keyframes cometto-wag {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  25% {
-    transform: rotate(-6deg);
-  }
-  60% {
-    transform: rotate(5deg);
-  }
 }
 
 /* --- 진행 점 ------------------------------------------------------------- */
@@ -7534,18 +7514,6 @@
 
 .onboarding-reentry-sep {
   @media (width < 600px) {
-    display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cometto-face,
-  .cometto-face-layer {
-    animation: none;
-    transform: none;
-  }
-
-  .cometto-face-layer[data-phase="leaving"] {
     display: none;
   }
 }
