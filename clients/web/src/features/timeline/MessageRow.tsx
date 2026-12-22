@@ -66,8 +66,9 @@ import { deletedFoldSegments } from "@momo/core/features/timeline/deletedFold";
 import { attachmentPreviewLine } from "@momo/core/features/attachments/model";
 // 아바타의 계약도 코어가 갖는다 (진단 H-11): 어떤 주소를 이미지로 믿는가,
 // 무엇을 이니셜로 삼는가, 사람과 에이전트를 무엇으로 가르는가.
-import { AVATAR_SIZE, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
+import { AVATAR_SIZE, agentBrandFace, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import { useMessageAvatarSize } from "@/design/appearance/useMessageAvatarSize";
+import { AGENT_BRAND_SURFACE, AgentBrandFace } from "@/features/common/AgentBrandFace";
 import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
@@ -278,6 +279,7 @@ export function Avatar({
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
   const brandFace = defaultIdentityFace(member, identity, faceSize);
+  const officialMark = agentBrandFace(member, identity);
   const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
@@ -285,19 +287,23 @@ export function Avatar({
       data-testid={testId}
       data-avatar-kind={identity.kind}
       data-face-size={faceSize}
-      data-brand-face={brandFace ?? undefined}
+      data-brand-face={brandFace ?? officialMark ?? undefined}
       className={cn(
         // size-8 = AVATAR_SIZE(32). 두 값이 갈라지면 `avatarSize.test.ts`가 붉다.
         "flex size-8 items-center justify-center overflow-hidden text-meta font-semibold",
         className,
         identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
         // 모르는 작성자(unknown)는 점선 테두리 + 흐린 글자: 이름도 이니셜도 주장하지 않는다 (#4148).
-        avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
+        officialMark !== null
+          ? AGENT_BRAND_SURFACE[officialMark]
+          : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
       )}
     >
       {brandFace !== null ? (
         // 기본 신원(코메토)의 얼굴 — 틀 · 채움은 이 상자 그대로, 안쪽만 그림이다(#6826).
         <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : officialMark !== null ? (
+        <AgentBrandFace brand={officialMark} fallback={initial} />
       ) : imageSrc !== null ? (
         <img
           src={imageSrc}

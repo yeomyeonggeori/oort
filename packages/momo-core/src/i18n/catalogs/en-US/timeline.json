@@ -629,6 +629,7 @@
   "timeline.emptyChannel.addMemberAction": "Add members",
   "timeline.emptyChannel.connectAgentAction": "Connect an agent",
   "timeline.emptyChannel.dmDetailPair": "Only the two of you can see this conversation.",
+  "timeline.emptyChannel.dmDetailOnlyMe": "Only you can call it.",
   "timeline.emptyChannel.dmDetailGroup": "Messages here are seen by the {count, plural, one {# person} other {# people}} in this conversation.",
   "timeline.emptyChannel.dmDetailGroupAgents": "Messages here are seen by the {count, plural, one {# person} other {# people}} in this conversation. Agents only see what is written after they join.",
   "timeline.emptyChannel.channelHeadline": "Start this channel with a first message.",

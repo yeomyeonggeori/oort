@@ -824,12 +824,6 @@ export const catalog: MessageCatalog = {
       "value": "準備ができました"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "Macがオンの間に返信します"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -1289,24 +1283,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "メンバーを招待"
-    }
-  ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "エージェント"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "エージェントを接続"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "自分だけ"
     }
   ]
 };

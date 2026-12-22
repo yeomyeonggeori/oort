@@ -2075,12 +2075,6 @@ export const catalog: MessageCatalog = {
       "value": "You're all set"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "Replies while your Mac is on"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -2652,24 +2646,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Invite teammates"
-    }
-  ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "Agents"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "Connect an agent"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "Only me"
     }
   ],
   "onboarding.subscriptionRegisterCalm.badgeDisabled": [

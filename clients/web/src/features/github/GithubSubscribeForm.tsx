@@ -405,7 +405,7 @@ export function GithubSubscribeFields({
               <li key={id} className="border-b border-line last:border-b-0">
                 <label
                   htmlFor={inputId}
-                  className="tap-target press flex min-w-0 cursor-pointer items-start gap-2 py-2 hover:bg-surface-hover"
+                  className="tap-target flex min-w-0 cursor-pointer items-start gap-2 py-2 row-wash row-wash-bleed"
                 >
                   <input
                     id={inputId}

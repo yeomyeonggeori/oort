@@ -881,12 +881,6 @@ export const catalog: MessageCatalog = {
       "value": "Todo listo"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "Responde mientras tu Mac está encendida"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -1370,24 +1364,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Invitar al equipo"
-    }
-  ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "Agentes"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "Conectar un agente"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "Solo yo"
     }
   ]
 };

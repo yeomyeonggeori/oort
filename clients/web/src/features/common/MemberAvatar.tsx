@@ -1,8 +1,9 @@
-import { avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
+import { agentBrandFace, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
+import { AGENT_BRAND_SURFACE, AgentBrandFace } from "@/features/common/AgentBrandFace";
 import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
 import { MEMBER_AVATAR_PX } from "@/features/common/avatarFaceSize";
 
@@ -41,6 +42,7 @@ export function MemberAvatar({
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
   const brandFace = defaultIdentityFace(member, identity, MEMBER_AVATAR_PX[size]);
+  const officialMark = agentBrandFace(member, identity);
   const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
@@ -49,17 +51,21 @@ export function MemberAvatar({
       data-avatar-kind={identity.kind}
       data-avatar-size={size}
       data-face-size={MEMBER_AVATAR_PX[size]}
-      data-brand-face={brandFace ?? undefined}
+      data-brand-face={brandFace ?? officialMark ?? undefined}
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden font-semibold",
         SIZE_CLASS[size],
         identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
-        avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null),
+        officialMark !== null
+          ? AGENT_BRAND_SURFACE[officialMark]
+          : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null),
         className
       )}
     >
       {brandFace !== null ? (
         <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : officialMark !== null ? (
+        <AgentBrandFace brand={officialMark} fallback={initial} />
       ) : imageSrc !== null ? (
         <img
           src={imageSrc}

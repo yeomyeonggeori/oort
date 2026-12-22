@@ -1,5 +1,6 @@
-import { avatarIdentity } from "@momo/core/features/workspace/avatar";
+import { agentBrandFace, avatarIdentity } from "@momo/core/features/workspace/avatar";
 import { cn } from "@/design/lib/cn";
+import { AGENT_BRAND_SURFACE, AgentBrandFace } from "@/features/common/AgentBrandFace";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
@@ -29,6 +30,8 @@ export function RespondingAvatar({
   );
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
+  const officialMark = agentBrandFace(member, identity);
+  const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
       aria-hidden="true"
@@ -37,19 +40,23 @@ export function RespondingAvatar({
       className={cn(
         "flex size-4 shrink-0 items-center justify-center self-center overflow-hidden text-timestamp font-semibold leading-none",
         identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
-        avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
+        officialMark !== null
+          ? AGENT_BRAND_SURFACE[officialMark]
+          : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
       )}
     >
-      {imageSrc !== null ? (
+      {officialMark !== null ? (
+        <AgentBrandFace brand={officialMark} fallback={initial} />
+      ) : imageSrc !== null ? (
         <img
           src={imageSrc}
           alt=""
           referrerPolicy="no-referrer"
           className="size-full object-cover"
         />
-      ) : identity.fallback.kind === "initial" ? (
-        identity.fallback.text
-      ) : null}
+      ) : (
+        initial
+      )}
     </span>
   );
 }

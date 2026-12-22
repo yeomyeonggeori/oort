@@ -223,5 +223,6 @@
   "timeline.requestCard.stopOver": "這項工作已經結束。",
   "timeline.requestCard.stopForbidden": "只有此對話的成員可以停止。",
   "timeline.requestCard.stopFailed": "無法停止。請稍後再試。",
-  "timeline.requestCard.agentSettings": "開啟代理設定"
+  "timeline.requestCard.agentSettings": "開啟代理設定",
+  "timeline.emptyChannel.dmDetailOnlyMe": "只有我可以呼叫。"
 }

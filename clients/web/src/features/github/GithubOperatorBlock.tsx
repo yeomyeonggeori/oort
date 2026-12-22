@@ -375,7 +375,7 @@ function PasteApp({ offline }: { offline: boolean }) {
       onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
       data-testid="github-paste"
     >
-      <summary className="tap-target cursor-pointer px-3 py-2 text-body text-ink hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
+      <summary className="tap-target cursor-pointer px-3 py-2 text-body text-ink row-wash focus-visible:focus-ring">
         이미 만든 앱이 있어요
       </summary>
       <form

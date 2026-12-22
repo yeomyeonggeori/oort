@@ -242,7 +242,8 @@ export const AiAccountRow = forwardRef<
     <div
       className={cn(
         "ai-acct-row cursor-pointer px-2 py-3",
-        selected ? "rounded-md bg-surface-hover" : "border-b border-line hover:bg-surface-hover"
+        "row-wash border-b",
+        selected ? "row-wash-open border-transparent" : "border-line"
       )}
       data-testid={testId}
       data-selected={selected ? "" : undefined}

@@ -25,7 +25,7 @@ import { choiceRadiosHintId } from "./fieldIds";
 export const SETTINGS_COLLAPSIBLE_CARD_CLASS =
   "min-w-0 overflow-hidden rounded-md border border-line";
 export const SETTINGS_COLLAPSIBLE_SUMMARY_CLASS =
-  "cursor-pointer px-3 py-2 text-body text-ink hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring";
+  "cursor-pointer px-3 py-2 text-body text-ink row-wash focus-visible:focus-ring";
 
 /**
  * One on/off row in a bordered settings group. The NAME is the checkbox's
@@ -61,10 +61,8 @@ export function SettingsToggleRow({
         // 잠긴 행은 눌리는 행처럼 보이면 안 된다(design-review #3165 M-5): 안의 입력이
         // disabled 이면 포인터·hover·눌림 채움을 걷고 글자를 한 단계 물린다. 켜진 색조는
         // 그대로 둔다(상태는 계속 읽혀야 한다). 기존 분기 문자열은 건드리지 않고 덧붙인다.
-        "has-[:disabled]:cursor-default has-[:disabled]:text-ink-muted has-[:disabled]:hover:bg-transparent has-[:disabled]:active:bg-transparent",
-        checked
-          ? "bg-accent-soft active:bg-surface-pressed"
-          : "hover:bg-surface-hover active:bg-surface-pressed"
+        "row-wash has-[:disabled]:cursor-default has-[:disabled]:text-ink-muted",
+        checked && "row-wash-selected"
       )}
       data-state={checked ? "on" : "off"}
     >
@@ -422,10 +420,9 @@ export function ChoiceRadios({
             key={choice.id}
             htmlFor={`${name}-${choice.id}`}
             className={cn(
-              "flex min-w-0 cursor-pointer items-start gap-2 border-b border-line p-2 last:border-b-0",
-              value === choice.id
-                ? "bg-accent-soft active:bg-surface-pressed"
-                : "hover:bg-surface-hover active:bg-surface-pressed"
+              "flex min-w-0 cursor-pointer items-start gap-2 border-b border-line px-3 py-2 last:border-b-0",
+              "row-wash",
+              value === choice.id && "row-wash-selected"
             )}
           >
             <input

@@ -1,8 +1,9 @@
-import { avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
+import { agentBrandFace, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { avatarFillClass, avatarSurfaceClass } from "@/features/common/avatarTone";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
+import { AGENT_BRAND_SURFACE, AgentBrandFace } from "@/features/common/AgentBrandFace";
 import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
 import { PROFILE_AVATAR_PX } from "@/features/common/avatarFaceSize";
 
@@ -29,6 +30,7 @@ export function ProfileAvatar({
   const imageSrc = identity.imageUrl ?? uploaded;
   const hero = size === "hero";
   const brandFace = defaultIdentityFace(member, identity, PROFILE_AVATAR_PX[size]);
+  const officialMark = agentBrandFace(member, identity);
   const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
@@ -37,7 +39,7 @@ export function ProfileAvatar({
       data-avatar-kind={identity.kind}
       data-avatar-size={size}
       data-face-size={PROFILE_AVATAR_PX[size]}
-      data-brand-face={brandFace ?? undefined}
+      data-brand-face={brandFace ?? officialMark ?? undefined}
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden font-semibold",
         hero ? "avatar-hero" : "size-8 text-meta",
@@ -46,11 +48,15 @@ export function ProfileAvatar({
         // 사람은 같은 색조 채움만 쓴다(에이전트·모르는 사람은 문법 그대로).
         hero && identity.kind === "human"
           ? avatarFillClass(member?.id)
-          : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
+          : officialMark !== null
+            ? AGENT_BRAND_SURFACE[officialMark]
+            : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
       )}
     >
       {brandFace !== null ? (
         <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : officialMark !== null ? (
+        <AgentBrandFace brand={officialMark} fallback={initial} />
       ) : imageSrc !== null ? (
         <img
           src={imageSrc}

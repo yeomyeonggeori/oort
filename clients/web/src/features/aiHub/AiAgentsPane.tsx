@@ -100,7 +100,7 @@ function AgentRow({
     <tr
       role="row"
       className={cn(
-        "relative grid grid-cols-2 gap-x-4 px-card py-2 hover:bg-surface-hover group-data-wide:table-row group-data-wide:px-0 group-data-wide:py-0",
+        "relative grid grid-cols-2 gap-x-4 px-card py-2 row-hover group-data-wide:table-row group-data-wide:px-0 group-data-wide:py-0",
         highlighted && "bg-accent-soft"
       )}
       data-testid={`ai-agent-row-${row.handle}`}

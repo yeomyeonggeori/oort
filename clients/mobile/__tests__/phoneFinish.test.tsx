@@ -17,7 +17,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {AI_CONNECT_CARD_KEYS} from '../src/features/aiConnect/AiConnectCard';
-import {isMyAgentRow, MacAgentHomeCard, myAgentSpot} from '../src/features/home/myAgentSpot';
+import {MacAgentHomeCard, myAgentSpot} from '../src/features/home/myAgentSpot';
 import {NotificationPrimerGate} from '../src/features/onboarding/NotificationPrimer';
 import {PhoneFinish} from '../src/features/onboarding/PhoneFinish';
 import {
@@ -325,15 +325,13 @@ describe('P4 — the four states of my agent spot', () => {
     ).toEqual({kind: 'none'});
   });
 
-  it('mine: the line, on my agent’s row only', () => {
-    const spot = myAgentSpot({
-      ...base,
-      members: [rosterAgent(MINE, personal(MEMBER.id)), rosterAgent(THEIRS, personal(OTHER.id))],
-    });
-    expect(spot.kind).toBe('some');
-    expect(isMyAgentRow(spot, {isAgent: true, avatarMemberId: MINE.toUpperCase()})).toBe(true);
-    expect(isMyAgentRow(spot, {isAgent: true, avatarMemberId: THEIRS})).toBe(false);
-    expect(isMyAgentRow(spot, {isAgent: false, avatarMemberId: MINE})).toBe(false);
+  it('mine: no card', () => {
+    expect(
+      myAgentSpot({
+        ...base,
+        members: [rosterAgent(MINE, personal(MEMBER.id)), rosterAgent(THEIRS, personal(OTHER.id))],
+      }),
+    ).toEqual({kind: 'some'});
   });
 
   it('a build that cannot send to my Mac says nothing (the AI sheet’s same gate)', () => {

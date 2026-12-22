@@ -142,8 +142,8 @@ function WorkConsoleRow({
         className={cn(
           "flex min-w-0 flex-col gap-1 px-4 py-2 focus-visible:focus-ring",
           selected
-            ? "bg-accent-soft active:bg-surface-pressed"
-            : "hover:bg-surface-hover active:bg-surface-pressed"
+            ? "row-wash row-wash-selected"
+            : "row-wash"
         )}
         data-session-id={session.id}
       >
