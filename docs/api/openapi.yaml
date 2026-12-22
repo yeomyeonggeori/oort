@@ -9368,8 +9368,11 @@ paths:
         (queued / claimed / running / awaiting_approval / paused / terminal),
         the delivery job's `leaseState` (`stale` means expired and not
         re-claimed — the agent may still return), `queuePosition` among the
-        agent's claimable queue (1 = next), the latest reported stage, and for a
-        finished run a closed `endReason`. Runs ahead in channels the caller is
+        agent's claimable queue (1 = next), the latest reported stage, how many steps
+        of the newest plan are done (`planDone` of `planTotal`, never their text), and
+        for a finished run a closed `endReason` and its `result`. `hasWorkItem` says
+        whether the run belongs to a work item and `workItemNumber` which one, the
+        number only to a caller who can see that item (ADR-0222 증보 2026-12-22 K6). Runs ahead in channels the caller is
         not a member of are counted in `aheadTotal` and never named. Active human
         members of this channel only. Managed and BYOA agents' runs are not listed,
         with one exception (ADR-0201 증보 v3.3, #4968): a run of the workspace's team AI
@@ -16344,7 +16347,9 @@ paths:
         timed_out, cancelled), durationMs once finished, resultMessageId (the
         agent's newest text message of the run; the id only) and agentReported
         (the closed code-task result the agent reported, ADR-0162 증보 5 C1 and
-        C2, never verified by the server). A mention run's requestedBy is the
+        C2, never verified by the server), and hasWorkItem with workItemNumber
+        (ADR-0222 증보 2026-12-22 K6; the number only when the caller can see that
+        work item). A mention run's requestedBy is the
         person who wrote the mention. who=mine narrows the page to rows the
         caller asked for (requestedBy) or owns (session owner), inside the same
         visibility; who=team (the default) is the whole visible set. A page
@@ -29809,7 +29814,7 @@ components:
     AgentRunProgress:
       type: object
       additionalProperties: false
-      required: [id, channelId, agentMemberId, status, phase, leaseState, stepCount, createdAtMs, updatedAtMs]
+      required: [id, channelId, agentMemberId, status, phase, leaseState, stepCount, hasWorkItem, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
         channelId: {type: string, format: uuid}
@@ -29938,6 +29943,48 @@ components:
             properties:
               runId: {type: string, format: uuid}
               channelId: {type: string, format: uuid}
+        planDone:
+          type: integer
+          minimum: 0
+          maximum: 12
+          description: >
+            ADR-0222 증보 2026-12-22 K6. Completed steps of the newest plan the agent
+            reported. Sent together with `planTotal` or not at all; the plan's text is
+            never here (it is read from the run event ledger with `include=activity`).
+        planTotal:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: All steps of that plan. Absent when there is no plan or the agent cleared it.
+        result:
+          type: object
+          additionalProperties: false
+          description: >
+            ADR-0222 증보 2026-12-22 K6. What an ended run left behind. Present exactly
+            when the run has ended (`succeeded`, `failed`, `timed_out`, `cancelled`),
+            and empty when it left nothing. `agentReported`, `prUrl` and `branch` are the
+            agent's own report, which the server does not verify; clients label them
+            「에이전트 보고」. The values equal the team board's for the same run.
+          properties:
+            agentReported: {$ref: "#/components/schemas/AgentReportedResult"}
+            prUrl: {type: string, description: "An https:// address."}
+            branch: {type: string}
+            messageId:
+              type: string
+              format: uuid
+              description: >
+                The agent's newest text message of this run, when the caller can read
+                it. The id only.
+        hasWorkItem:
+          type: boolean
+          description: >
+            ADR-0222 증보 2026-12-22 K6. Whether this run belongs to a work item. Also
+            `true` for a caller who cannot see that item; then `workItemNumber` is absent.
+        workItemNumber:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The work item's number, only for a caller who can see the item.
         startedAtMs: {type: integer, format: int64}
         finishedAtMs: {type: integer, format: int64}
         createdAtMs: {type: integer, format: int64}
@@ -35042,14 +35089,22 @@ components:
           description: "include=jobs run row only: the agent's newest live text message of this run. The id only."
         agentReported:
           $ref: "#/components/schemas/AgentReportedResult"
+        hasWorkItem:
+          type: boolean
+          description: "include=jobs run row only: see AgentRunProgress.hasWorkItem."
+        workItemNumber:
+          type: integer
+          format: int64
+          minimum: 1
+          description: "include=jobs run row only: see AgentRunProgress.workItemNumber."
 
     AgentReportedResult:
       type: object
       required: [resultKind, tests, nextAction, commitSha, toolCounts]
       additionalProperties: false
       description: >
-        include=jobs run row only, when the agent reported at least one field:
-        the closed code-task result of ADR-0162 증보 5 C1 and C2, as the agent
+        On an include=jobs run row and in the `result` of an ended run's progress,
+        when the agent reported at least one field: the closed code-task result of ADR-0162 증보 5 C1 and C2, as the agent
         reported it. The server re-checks the closed vocabulary on read but does
         not verify any of it; clients label it 「에이전트 보고」.
       properties:

@@ -2084,6 +2084,12 @@ pub struct SharedWorkSessionDto {
     /// `include=jobs` run rows only, when the agent reported any closed field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_reported: Option<AgentReportedDto>,
+    /// `include=jobs` run rows only: see [`AgentRunProgressDto::has_work_item`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_work_item: Option<bool>,
+    /// `include=jobs` run rows only: see [`AgentRunProgressDto::work_item_number`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_item_number: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2832,12 +2838,45 @@ pub struct AgentRunProgressDto {
     /// The subset of those in channels the caller is a member of.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ahead: Vec<AheadRunDto>,
+    /// ADR-0222 증보 2026-12-22 K6: the completed steps and all steps of the newest plan, as
+    /// numbers. Both or neither: absent without a plan and after the agent cleared it. The
+    /// plan's text is never here (ADR-0200 증보 7 7-7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_done: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_total: Option<i32>,
+    /// K6: present exactly when the run has ended; `{}` when it left nothing behind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<AgentRunResultDto>,
+    /// K6: whether the run belongs to a work item. Always sent, also to a viewer who cannot
+    /// see that item: they see the run already, and there is nothing else about the item here.
+    pub has_work_item: bool,
+    /// K6: the item's number, only for a viewer the work item reads would show it to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_item_number: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finished_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+}
+
+/// openapi `AgentRunProgress.result` (ADR-0222 증보 2026-12-22 K6) — what an ended run left
+/// behind. Everything but `messageId` is the agent's own report, never checked: a client
+/// labels it 「에이전트 보고」. The values are the team board's for the same run.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRunResultDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_reported: Option<AgentReportedDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// The agent's newest live text message of the run. The id only, never the text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
 }
 
 /// openapi `AgentRunProgress.bundle` (ADR-0186 v6 R-f) — one approval of the run, read
@@ -8266,6 +8305,27 @@ mod tests {
         })
         .expect("serialize");
         assert_eq!(keys_of(&bundle_least), spec_required(&spec, &bundle_path));
+
+        let result_full = serde_json::to_value(AgentRunResultDto {
+            agent_reported: Some(AgentReportedDto {
+                result_kind: None,
+                tests: None,
+                next_action: None,
+                commit_sha: None,
+                tool_counts: None,
+            }),
+            pr_url: Some("https://example.test/pull/1".into()),
+            branch: Some("b".into()),
+            message_id: Some("m".into()),
+        })
+        .expect("serialize");
+        assert_eq!(
+            keys_of(&result_full),
+            spec_properties(
+                &spec,
+                &[("AgentRunProgress", 4), ("result", 8), ("properties", 10)]
+            )
+        );
 
         // The page: `nextCursor` is the one key beside `approvals`, and absent when none.
         let page = |next_cursor: Option<String>| {
