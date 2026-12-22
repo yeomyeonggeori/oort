@@ -51,6 +51,8 @@ export interface BubbleFacts {
   authorKindOf: (message: Message) => AuthorKind | null | undefined;
   hasReactions: (message: Message) => boolean;
   hasThreadRow: (message: Message) => boolean;
+  /** 부른 글 아래 한 장(#8075)이 선 글. 답글 줄은 그 장 안에 있다. */
+  hasCard?: (message: Message) => boolean;
 }
 
 function contentOf(message: Message, kind: AuthorKind | null | undefined): BubbleRow["content"] {
@@ -80,7 +82,7 @@ function toLayoutRow(item: ListItem, facts: BubbleFacts): BubbleLayoutRow {
     startsGroup: item.startsGroup,
     content: contentOf(message, facts.authorKindOf(message)),
     hasReactions: facts.hasReactions(message),
-    hasThreadRow: facts.hasThreadRow(message),
+    hasThreadRow: facts.hasThreadRow(message) || facts.hasCard?.(message) === true,
   };
 }
 
@@ -99,6 +101,8 @@ export function cardEndsMinute(rows: readonly BubbleLayoutRow[], index: number):
     if (!isBubble(next) || next.startsGroup !== false) return true;
   }
 }
+
+const cardAbove = (item: ListItem | undefined, facts: BubbleFacts) => item?.kind === "message" && facts.hasCard?.(item.message) === true;
 
 export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map<string, BubbleView> {
   const rows = items.map((item) => toLayoutRow(item, facts));
@@ -122,7 +126,11 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
       showName: cell.showName,
       avatarSize: cell.avatarSize,
       flush: !isBubble(rows[i - 1]),
-      afterThread: rows[i - 1]?.kind === "message" && (rows[i - 1] as BubbleRow).hasThreadRow === true,
+      // 장 아래에서는 이어지는 말풍선의 좁은 간격(2)만 답글 줄의 간격으로 연다. 묶음이 바뀌는 간격은 그대로라 장이 서고 답이 달려도 같다.
+      afterThread:
+        rows[i - 1]?.kind === "message" &&
+        (rows[i - 1] as BubbleRow).hasThreadRow === true &&
+        (!cardAbove(items[i - 1], facts) || cell.shapePosition === "middle" || cell.shapePosition === "last"),
       afterReactions: rows[i - 1]?.kind === "message" && (rows[i - 1] as BubbleRow).hasReactions === true,
     });
   });

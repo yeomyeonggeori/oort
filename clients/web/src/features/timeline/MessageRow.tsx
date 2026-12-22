@@ -17,7 +17,6 @@ import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
 import { AgentCard } from "./AgentCard";
-import { ThreadRequestSummary } from "./ThreadRequestSummary";
 import { ThreadSummaryLine } from "./ThreadSummary";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
@@ -184,6 +183,7 @@ import { useSendArrive } from "./sendArrive";
 import { appearanceSuggestionEnvelope, commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
 import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
+import { RequestCards } from "@/features/agents/RequestCards";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 
@@ -431,6 +431,7 @@ export function MessageRow({
   onEntranceConsumed,
   sendArriveKey,
   runStatus,
+  standingCards,
   showThought = false,
   channelKind,
   channelArchived = false,
@@ -551,6 +552,11 @@ export function MessageRow({
    * (남의 메시지·스레드 패널·작업 로그) 줄이 없다. 빈 배열은 「아직 없음」이다.
    */
   runStatus?: readonly AgentRunProgress[];
+  /**
+   * 부른 글 아래 한 장이 서는 run들(소문자 id, #8075). 타임라인이 정한다. 없으면(에이전트 DM · 스레드 패널) 장이 서지 않는 자리라
+   * 칩과 예외 줄이 예전대로 말한다.
+   */
+  standingCards?: ReadonlySet<string>;
   /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
   showThought?: boolean;
   /** 가상 목록 바깥에서 알림 다시 받기 상자를 소유할 때 넘긴다(#6587). */
@@ -646,6 +652,9 @@ export function MessageRow({
   // 이어지는 행에서는 시각이 서는 거터 칸에 아이콘 칩이 선다.
   const hasRunChip = runStatus !== undefined && runStatus.length > 0;
   const hasRequestBundle = runStatus?.some((run) => runBundleSnapshot(run) !== undefined) ?? false;
+  // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
+  const chipRuns = standingCards === undefined || runStatus === undefined ? runStatus : runStatus.filter((run) => !standingCards.has(run.id.toLowerCase()));
+  const hasCard = chipRuns !== undefined && runStatus !== undefined && chipRuns.length < runStatus.length;
   const receiptRunId = receiptRunIdFor({
     message,
     isAgent,
@@ -718,7 +727,9 @@ export function MessageRow({
   // 목록에서 다시 보이므로 한 번 잘못 말하면 그 말이 남는다.
   const previewText =
     message.body?.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
-  const rollup = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
+  const threadRow = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
+  // 장이 선 글의 답글 줄은 장 안에 선다: 답이 달리는 순간 새 줄이 생겨 대화가 밀리지 않는다.
+  const rollup = hasCard ? null : threadRow;
   const showsDevMark = !deleted && message.sentVia === "dev";
   const showsEditedMark = message.state === "edited" && !editing;
   // 이슈 #1146 M3 — 이 행이 고정돼 있다는 흔적. 왜 그리는지·왜 이 줄인지·왜
@@ -1290,7 +1301,7 @@ export function MessageRow({
           </time>
           {/* 이어지는 행의 상태 칩 (#4619 planner 결정 2). 이 행에는 머리 줄이 없어 칩이 설 자리가 시각이 서는
               이 거터 칸뿐이다. `absolute`라서 행 높이도 본문 자리도 움직이지 않는다. */}
-          {hasRunChip && <GutterTriggerChip runs={runStatus} directory={directory} />}
+          {hasRunChip && <GutterTriggerChip runs={chipRuns ?? runStatus} directory={directory} />}
           </>
         )}
       </div>
@@ -1362,7 +1373,7 @@ export function MessageRow({
                 머리 줄이 없는 이어지는 행의 칩은 위 거터의 `GutterTriggerChip`이다. */}
             {runStatus !== undefined && runStatus.length > 0 && (
               <MessageTriggerChip
-                runs={runStatus}
+                runs={chipRuns ?? runStatus}
                 directory={directory}
                 onOpenBundle={onOpenThread || runStatus.some((run) => run.phase === "awaiting_approval" || run.phase === "paused") ? (opener, runIds) => {
                   const awaiting = runStatus.some((run) => runIds.includes(run.id) && (run.phase === "awaiting_approval" || run.phase === "paused"));
@@ -1652,24 +1663,42 @@ export function MessageRow({
             {/* 스레드 요약 줄의 「작업 중」 칩 (#4619 E). 답글이 달리는 루트를 **누가 불렀든** 그 일이 지금
                 진행 중이면 요약 줄에 같은 칩이 선다. 루트가 아닌 답글이 일으킨 run은 루트를 알 길이 없어
                 (진행 읽기에 rootId가 없다) 여기 서지 않는다. */}
-            {rollup && !hasRequestBundle && runStatus !== undefined && runStatus.length > 0 && (
-              <ThreadWorkChip runs={runStatus} directory={directory} />
+            {rollup && !hasRequestBundle && chipRuns !== undefined && chipRuns.length > 0 && (
+              <ThreadWorkChip runs={chipRuns} directory={directory} />
             )}
           </div>
         )}
-        {hasRequestBundle && showRollup && onOpenThread && runStatus && <ThreadRequestSummary runs={runStatus} onOpen={(event?: React.MouseEvent<HTMLButtonElement>) => openRunStage(event?.currentTarget ?? null)} />}
-        {/* 에이전트를 부른 메시지(누가 불렀든)의 **예외 줄** (#3824 → #4619): 평소의 진행은 레일과 칩이 말하고, 이 줄은
-            아직 받지 않았어요·깨우는 신호가 닿지 않음·실패·시간 초과일 때만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
+        {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM과
+            스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
         {runStatus !== undefined && (
           <div className="flex min-w-0 flex-col empty:hidden" data-testid="message-run-status-slot">
-            <MessageRunStatus
-              messageId={message.id}
-              channelId={message.channelId}
-              createdAtMs={message.createdAtMs}
-              requesterId={message.authorMemberId}
-              runs={runStatus}
-              directory={directory}
-            />
+            {standingCards !== undefined ? (
+              <RequestCards
+                messageId={message.id}
+                channelId={message.channelId}
+                createdAtMs={message.createdAtMs}
+                requesterId={message.authorMemberId}
+                body={deleted ? null : message.body}
+                runs={runStatus}
+                standing={standingCards}
+                directory={directory}
+                thread={
+                  threadRow === null ? null : (
+                    <ThreadSummaryLine rollup={threadRow} directory={directory} onOpen={onOpenThread ? () => onOpenThread(message) : undefined} />
+                  )
+                }
+                onOpenDecision={(opener, runId) => openRunStage(opener, [runId])}
+              />
+            ) : (
+              <MessageRunStatus
+                messageId={message.id}
+                channelId={message.channelId}
+                createdAtMs={message.createdAtMs}
+                requesterId={message.authorMemberId}
+                runs={runStatus}
+                directory={directory}
+              />
+            )}
           </div>
         )}
         {showThought && runStatus !== undefined && (runStatus.length === 0

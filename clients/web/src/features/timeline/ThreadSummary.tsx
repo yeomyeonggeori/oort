@@ -101,7 +101,7 @@ export function ThreadSummaryLine({
       data-testid="thread-anchor"
       data-row-action=""
       data-unread={summary.hasUnread || undefined}
-      className="press tap-target -mx-1 flex min-w-0 max-w-full items-center gap-2 rounded-md px-1 text-meta hover:bg-surface-hover focus-visible:focus-ring"
+      className="press tap-target -mx-1 flex min-w-0 items-center gap-2 rounded-md px-1 text-meta hover:bg-surface-hover focus-visible:focus-ring"
     >
       {inner}
     </button>

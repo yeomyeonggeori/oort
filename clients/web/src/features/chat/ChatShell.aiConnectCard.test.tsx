@@ -156,6 +156,10 @@ vi.mock("@/app/SidebarDrawerToggle", () => ({
   SidebarDrawerToggle: () => null,
 }));
 
+vi.mock("@/features/agents/useChannelAsks", () => ({
+  useChannelAsks: () => [],
+}));
+
 vi.mock("@/features/chat/Composer", () => ({
   Composer: () =>
     createElement("textarea", {
