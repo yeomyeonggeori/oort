@@ -2184,9 +2184,11 @@
 
 /* 목록 열의 몸통(#3334): 고정 머리(검색과 이동 아래 구획 A·B) + 본문 자리. 보통은 머리가 자기 높이를
  * 갖고(창 높이에서 본문 자리 16rem을 남기는 만큼까지, 넘으면 머리가 스스로 스크롤) 본문이 나머지를
- * 쓴다. **낮은 창(높이 780 이하)** 에서는 한 열로 같이 스크롤한다: 머리가 위로 지나가고 본문 자리가
- * 최소 24rem을 지킨다. 본문의 세션 목록은 자기 머리(제목·프로젝트·칩)와 새 세션 단추만으로 180쯤을
- * 쓰므로, 머리를 고정해 두면 700 높이에서 줄이 한 줄도 안 남았다(design-review High). */
+ * 쓴다. **낮은 창(높이 780 이하)** 에서는 한 열로 같이 스크롤한다: 머리가 위로 지나가고 본문은 제
+ * 높이대로 이어진다. 본문의 세션 목록은 자기 머리(제목·프로젝트·칩)와 새 세션 단추만으로 180쯤을
+ * 쓰므로, 머리를 고정해 두면 700 높이에서 줄이 한 줄도 안 남았다(design-review High).
+ * 이때 미는 면은 이 열 하나다(#8119). 본문에 최소 24rem만 주고 스스로 밀리게 두었더니 열과 본문이
+ * 겹쳐 밀리고 스크롤바가 두 줄로 섰다. 본문 안의 목록(채널 · 세션)도 여기서는 `overflow-y: visible`이다. */
 @utility sidebar-list-root {
   display: flex;
   flex-direction: column;
@@ -2222,8 +2224,11 @@
   }
 }
 @utility sidebar-list-body {
+  flex: 1 1 0%;
+  min-block-size: 0;
+
   @media (height <= 780px) {
-    min-block-size: 24rem;
+    flex: none;
   }
 }
 
@@ -6147,7 +6152,27 @@
   }
 }
 
-/* 스크롤 어포던스 (MOMO-620 R2). macOS 오버레이 스크롤바는 **스크롤을 시작한
+/* 자리를 차지하는 스크롤바 (#8119). 스크롤바는 평소에 안 보이고 밀 때만 얇게 보인다. macOS의 떠 있는
+ * (overlay) 막대가 그 모양이라 그대로 두고, 맥 앱은 시스템 설정과 무관하게 늘 그 막대를 쓴다
+ * (`clients/desktop/src-tauri/src/overlay_scrollbars.rs`). 브라우저 탭은 그 설정을 바꿀 수 없다: 마우스를
+ * 연결했거나 「항상 보기」로 둔 맥, Windows에서는 15~17px 막대가 늘 선다. `design/classicScrollbars.ts`가
+ * 그런 자리를 재어 루트에 표지를 찍으면, 막대를 얇게 하고 포인터나 초점이 그 판 안에 있을 때만 칠한다.
+ * 표시되지 않아도 미는 길(휠 · 키보드 · 낭독기)은 그대로다. */
+@layer base {
+  :root[data-classic-scrollbars] * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  :root[data-classic-scrollbars] :is(:hover, :focus-within) {
+    scrollbar-color: var(--ink-muted) transparent;
+  }
+}
+
+/* 늘 보이는 막대: **예약한 메시지 확인 상자 한 곳**만 쓴다(#8119). 다 읽기 전에 보내지 않게 하는 상자라
+ * 「아래에 더 있다」가 열리는 순간 보여야 한다(design-review #4215 H1). 다른 표면에 쓰지 않는다.
+ *
+ * 스크롤 어포던스 (MOMO-620 R2). macOS 오버레이 스크롤바는 **스크롤을 시작한
  * 뒤에야** 나타난다. 그래서 카드 오른쪽 끝에서 잘린 diff 줄과 거기서 끝나는
  * 줄이 화면에서 완전히 똑같아 보였다: 더 있다는 신호가 하나도 없었다.
  *
@@ -6157,9 +6182,9 @@
  * 덧칠하지 않는다. 8px는 스크롤 가능 여부를 말할 만큼은 굵고 12px 코드 줄을
  * 밀어내지 않을 만큼은 얇다.
  *
- * scrollbar-width/scrollbar-color는 쓰지 않는다: Chromium은 둘 중 하나라도
- * 지정되면 ::-webkit-scrollbar 규칙 전체를 무시해서, 두 경로를 함께 쓰면
- * 브라우저마다 다른 막대가 나온다.
+ * scrollbar-width/scrollbar-color는 auto로 되돌린다: 둘 중 하나라도 값이
+ * 있으면 엔진이 ::-webkit-scrollbar 규칙 전체를 무시해서, 위 공용 규칙이
+ * 이 상자의 막대를 숨긴다.
  *
  * 이 파일에서 유일하게 물리 속성(width/height)을 쓰는 자리다. 스크롤바 의사
  * 요소는 논리 속성을 해석하지 않아서 block-size/inline-size로 쓰면 크기가 잡히지
@@ -6167,6 +6192,9 @@
  * 그대로 남아 offsetHeight - clientHeight = 0이었다(= 자리를 차지하지 않는
  * 막대 = 보이지 않는 막대). */
 @utility scrollbar-visible {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+
   &::-webkit-scrollbar {
     width: 8px;
     height: 8px;

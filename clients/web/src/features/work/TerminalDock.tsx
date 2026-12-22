@@ -275,10 +275,7 @@ export function TerminalDock({
             data-scroll-x=""
             data-testid="terminal-dock-tabs"
             onKeyDown={onTabListKeyDown}
-            className="scrollbar-visible flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1"
-            // N-3: 헤드리스 크로미움은 이 막대를 0px 로 숨긴다. 유틸은 정상이고
-            // artifacts/design 캡처에는 막대가 영원히 안 나온다.
-          >
+            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1"          >
             {sessions.map((session) => {
               const selectedTab = uuidEq(session.id, selectedId ?? undefined);
               return (

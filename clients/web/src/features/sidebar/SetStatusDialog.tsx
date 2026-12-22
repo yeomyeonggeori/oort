@@ -357,7 +357,7 @@ export function SetStatusDialog({
             description={formatMessage(CUSTOM_STATUS_DIALOG_DESCRIPTION_KEY)}
           />
 
-          <DialogBody scrollClassName="scrollbar-visible" data-testid="set-status-dialog-body">
+          <DialogBody data-testid="set-status-dialog-body">
             <form
               id={formId}
               className="flex min-w-0 flex-col gap-3"

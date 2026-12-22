@@ -792,7 +792,7 @@ export function TimePicker({
         aria-label={listLabel}
         data-testid={listTestId}
         className={cn(
-          "scrollbar-visible relative flex h-calendar-list flex-col gap-px overflow-y-auto rounded-lg border bg-surface p-1",
+          "relative flex h-calendar-list flex-col gap-px overflow-y-auto rounded-lg border bg-surface p-1",
           invalid ? "border-danger" : "border-line"
         )}
       >
