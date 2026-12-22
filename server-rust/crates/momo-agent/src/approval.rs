@@ -1191,7 +1191,7 @@ pub async fn record_decision_in_tx(
 // the sweep — the half Swift does not have
 // ---------------------------------------------------------------------------
 
-/// Pending approvals past their deadline, oldest first.
+/// Pending approvals past their deadline by at least `grace_seconds`, oldest first.
 ///
 /// `FOR UPDATE OF a SKIP LOCKED` so two notifier replicas divide the work
 /// instead of colliding, matching how every other claim in this workspace
@@ -1200,6 +1200,7 @@ pub async fn overdue_approvals_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     limit: i64,
+    grace_seconds: i64,
 ) -> Result<Vec<OverdueApproval>, DbError> {
     let rows = sqlx::query(
         "SELECT a.id, a.run_id, a.channel_id, a.requested_by, a.payload \
@@ -1207,13 +1208,14 @@ pub async fn overdue_approvals_in_tx(
           WHERE a.workspace_id = $1 \
             AND a.status = 'pending' \
             AND a.expires_at IS NOT NULL \
-            AND a.expires_at <= now() \
+            AND a.expires_at <= now() - make_interval(secs => $3) \
           ORDER BY a.expires_at \
           LIMIT $2 \
           FOR UPDATE OF a SKIP LOCKED",
     )
     .bind(workspace_id)
     .bind(limit)
+    .bind(grace_seconds as f64)
     .fetch_all(&mut *conn)
     .await?;
 
@@ -1240,16 +1242,18 @@ pub async fn overdue_approvals_in_tx(
 pub async fn workspaces_with_overdue_approvals(
     conn: &mut PgConnection,
     limit: i64,
+    grace_seconds: i64,
 ) -> Result<Vec<Uuid>, DbError> {
     let rows: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT workspace_id \
            FROM approval \
           WHERE status = 'pending' \
             AND expires_at IS NOT NULL \
-            AND expires_at <= now() \
+            AND expires_at <= now() - make_interval(secs => $2) \
           LIMIT $1",
     )
     .bind(limit)
+    .bind(grace_seconds as f64)
     .fetch_all(&mut *conn)
     .await?;
     Ok(rows)

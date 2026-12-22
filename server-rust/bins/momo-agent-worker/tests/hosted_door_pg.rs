@@ -42,6 +42,7 @@
 //! | `a_persons_words_only_make_request_opens_the_door_without_a_photo` | #8136: ask for the photo only / hand the photo's instruction to a words turn / judge the ceiling after the model |
 //! | `a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_drew` | ADR-0218 §22 R9–R11: assemble with the plain entry (no ladder, no cut-out) / park the run without the mark |
 //! | `two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else` | ADR-0218 §22 R11: count the agent's cards only / count every person's cards for one / skip the count in the gate or in the proposal |
+//! | `a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a_decision` | #8197: leave the deadline to a notifier that is not there / sweep without the grace / settle without the row lock |
 //! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
@@ -3416,6 +3417,113 @@ async fn two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else() {
         last_words(agent_messages(&app, &t).await).as_deref(),
         Some(FIRST)
     );
+}
+
+/// #8197: an installation without a notifier. The worker closes a card nobody answered — approval, run and
+/// card together, as its own role — a minute after the deadline, and a decision at the same moment wins
+/// or loses whole.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a_decision() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let w = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            ..Opts::default()
+        },
+    )
+    .await;
+    provider.say(answer(
+        "만들었어요",
+        Some(&picture(32, 32)),
+        Some(&still_request()),
+    ));
+    let mut cards = Vec::new();
+    for _ in 0..2 {
+        let t = seed(&su).await;
+        pin_env(&su, &t).await;
+        let (run, _, _) = enqueue_mention(
+            &su,
+            &worker_pool,
+            &t,
+            "@hermes 하나 (late-8197)",
+            Some(PHOTO),
+        )
+        .await;
+        drain(&w).await;
+        assert_eq!(run_status(&su, run).await, "awaiting_approval");
+        cards.push((t, run));
+    }
+    let lapse = |run: Uuid, ago: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query(
+                "WITH a AS (UPDATE approval SET expires_at = now() - $2::text::interval WHERE run_id = $1) \
+                 UPDATE agent_run SET deadline_at = now() - $2::text::interval WHERE id = $1",
+            )
+            .bind(run)
+            .bind(ago)
+            .execute(&su)
+            .await
+            .expect("lapse");
+        }
+    };
+    let expired = || async {
+        w.expire_overdue_approvals_once()
+            .await
+            .expect("sweep")
+            .expired
+    };
+
+    // Just past the deadline is a notifier's, where one runs.
+    let (t, run) = &cards[0];
+    lapse(*run, "5 seconds").await;
+    assert_eq!(expired().await, 0);
+    lapse(*run, "2 minutes").await;
+    assert_eq!(expired().await, 1);
+    let approvals = approvals_of(&app, t, *run).await;
+    assert_eq!(
+        (approvals[0].status.as_str(), approvals[0].decided_by),
+        ("expired", None)
+    );
+    assert_eq!(run_status(&su, *run).await, "timed_out");
+    let card = agent_messages(&app, t)
+        .await
+        .into_iter()
+        .find(is_card)
+        .expect("the card");
+    assert_eq!(card.props["status"], "expired");
+    assert_eq!(card.props["code"], "approval_expired");
+    assert_eq!(expired().await, 0, "once");
+
+    // A person's decision holds the row: the sweep passes it by, and finds nothing after.
+    let (t, run) = &cards[1];
+    lapse(*run, "2 minutes").await;
+    let mut decision = su.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM approval WHERE run_id = $1 FOR UPDATE")
+        .bind(run)
+        .execute(&mut *decision)
+        .await
+        .expect("lock");
+    assert_eq!(expired().await, 0);
+    sqlx::query(
+        "UPDATE approval SET status = 'rejected', decided_by = $2, decided_at = now() WHERE run_id = $1",
+    )
+    .bind(run)
+    .bind(t.human_id)
+    .execute(&mut *decision)
+    .await
+    .expect("decide");
+    decision.commit().await.expect("commit");
+    assert_eq!(expired().await, 0);
+    assert_eq!(approvals_of(&app, t, *run).await[0].status, "rejected");
 }
 
 /// Every row here carries a marker and differs from the request that opens the door in one fact.

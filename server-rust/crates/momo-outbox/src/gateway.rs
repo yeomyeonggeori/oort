@@ -505,7 +505,8 @@ o.workspace_id = $1 \
                         AND active_tst.status = 'running' \
                         AND active_r.status IN ('queued', 'running', 'awaiting_approval') \
                         AND NOT (active_r.status = 'awaiting_approval' \
-                                 AND COALESCE(active_r.input->>'hold', '') = 'expression_card') \
+                                 AND (COALESCE(active_r.input->>'hold', '') = 'expression_card' \
+                                      OR COALESCE(active_r.deadline_at <= now(), false))) \
                    ) >= GREATEST(1, COALESCE( \
                      (SELECT p.max_concurrent_per_requester \
                         FROM team_subscription_turn_policy p \

@@ -75,9 +75,20 @@ pub async fn sweep_expired_approvals(
     pool: &PgPool,
     batch: i64,
 ) -> Result<ApprovalSweepStats, DbError> {
+    sweep_approvals_overdue_by(pool, batch, 0).await
+}
+
+/// [`sweep_expired_approvals`] for the ones whose deadline passed at least `grace_seconds` ago: the
+/// agent-worker's stand-in for an installation that runs no notifier (#8197). It compiles **this file**,
+/// so the two can never settle an approval differently; the grace lets a running notifier always be first.
+pub async fn sweep_approvals_overdue_by(
+    pool: &PgPool,
+    batch: i64,
+    grace_seconds: i64,
+) -> Result<ApprovalSweepStats, DbError> {
     // (1) which tenants have work. Cross-tenant by necessity; no writes.
     let mut conn = pool.acquire().await?;
-    let workspaces = workspaces_with_overdue_approvals(&mut conn, batch).await?;
+    let workspaces = workspaces_with_overdue_approvals(&mut conn, batch, grace_seconds).await?;
     drop(conn);
 
     let mut stats = ApprovalSweepStats {
@@ -88,7 +99,9 @@ pub async fn sweep_expired_approvals(
     for workspace_id in workspaces {
         // (2) one tenant transaction per workspace — every write under the GUC.
         let settled = with_tenant_tx(pool, workspace_id, move |conn| {
-            Box::pin(async move { sweep_workspace_in_tx(conn, workspace_id, batch).await })
+            Box::pin(async move {
+                sweep_workspace_in_tx(conn, workspace_id, batch, grace_seconds).await
+            })
         })
         .await;
 
@@ -126,9 +139,15 @@ async fn sweep_workspace_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     batch: i64,
+    grace_seconds: i64,
 ) -> Result<(usize, usize, usize), DbError> {
-    let candidates =
-        momo_agent::approval::overdue_approvals_in_tx(&mut *conn, workspace_id, batch).await?;
+    let candidates = momo_agent::approval::overdue_approvals_in_tx(
+        &mut *conn,
+        workspace_id,
+        batch,
+        grace_seconds,
+    )
+    .await?;
     let mut expired = 0usize;
     let mut raced = 0usize;
     let mut failed = 0usize;

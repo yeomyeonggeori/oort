@@ -1115,6 +1115,9 @@ pub async fn find_agent_run_by_trigger_in_tx(
 /// Nor is the run behind a hosted expression card ([`RUN_HOLD_EXPRESSION_CARD`], ADR-0218 §22 R11): its
 /// turn is over, the picture is on the card, and the decision ends the run without another job.
 ///
+/// Nor is any hold whose deadline has passed: nobody can answer it any more, and it only waits to be
+/// closed (the notifier's sweep, or the agent-worker's a minute later, #8197).
+///
 /// `COALESCE`, not a bare `IN`: an ordinary approval-held run has **no** `hold` key, `NULL IN (…)` is
 /// `NULL`, and `NOT (TRUE AND NULL)` is `NULL` — which `WHERE` drops, so every plain
 /// `awaiting_approval` run would have silently left the cap (the original `IS NOT DISTINCT FROM`
@@ -1138,7 +1141,8 @@ pub async fn live_run_count_in_tx(
           WHERE workspace_id = $1 AND agent_member_id = $2 \
             AND status IN ('queued','running','awaiting_approval','paused') \
             AND NOT (status = 'awaiting_approval' \
-                     AND COALESCE(input->>'hold', '') IN ('channel_grant', 'agent_initiated', 'expression_card')) \
+                     AND (COALESCE(input->>'hold', '') IN ('channel_grant', 'agent_initiated', 'expression_card') \
+                          OR COALESCE(deadline_at <= now(), false))) \
             AND NOT EXISTS (SELECT 1 FROM team_ai_task t \
                              WHERE t.workspace_id = agent_run.workspace_id \
                                AND t.run_id = agent_run.id)",

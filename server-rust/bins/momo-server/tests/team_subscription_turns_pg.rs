@@ -667,6 +667,36 @@ async fn a_finished_expression_card_gives_the_turn_back_and_any_other_approval_k
         .is_empty());
     assert_eq!(acquire(second).await, TeamSubscriptionStartVerdict::Wait);
     assert_eq!(live().await, 2);
+    // Past its deadline nobody can answer it any more: it holds nothing, closed or not (#8197).
+    let set_deadline = |interval: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query(
+                "UPDATE agent_run SET deadline_at = now() + $2::text::interval WHERE id = $1",
+            )
+            .bind(first)
+            .bind(interval)
+            .execute(&su)
+            .await
+            .expect("move the deadline");
+        }
+    };
+    set_deadline("-1 second").await;
+    assert_eq!(live().await, 1);
+    let lapsed = claim_agent_job_batch(&worker, 10, 300)
+        .await
+        .expect("claim");
+    assert_eq!(lapsed.len(), 1, "the lapsed hold does not keep the turn");
+    sqlx::query(
+        "UPDATE outbox SET status = 'pending', lease_owner = NULL, lease_acquired_at = NULL, \
+                lease_expires_at = NULL WHERE id = $1",
+    )
+    .bind(lapsed[0].id)
+    .execute(&su)
+    .await
+    .expect("hand the job back");
+    set_deadline("1 hour").await;
+    assert_eq!(acquire(second).await, TeamSubscriptionStartVerdict::Wait);
 
     // The same run held on a finished card: the second starts at once.
     sqlx::query("UPDATE agent_run SET status = 'running' WHERE id = $1")

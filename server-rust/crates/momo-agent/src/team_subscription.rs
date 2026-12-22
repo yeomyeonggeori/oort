@@ -759,7 +759,8 @@ pub async fn recheck_and_acquire_team_subscription_turn_in_tx(
             AND tst.status = 'running' \
             AND r.status IN ('queued', 'running', 'awaiting_approval') \
             AND NOT (r.status = 'awaiting_approval' \
-                     AND COALESCE(r.input->>'hold', '') = 'expression_card') \
+                     AND (COALESCE(r.input->>'hold', '') = 'expression_card' \
+                          OR COALESCE(r.deadline_at <= now(), false))) \
             AND tst.run_id <> $4",
     )
     .bind(workspace_id)
