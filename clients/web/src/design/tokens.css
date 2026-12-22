@@ -270,6 +270,9 @@
   --layer-content-float: 100;
   --layer-overlay-scrim: 200;
   --layer-overlay-surface: 300;
+  /* 줄 안쪽 면(`row-wash`)이 그 줄의 글자 뒤에 서는 자리(#8127). 떠 있는 층과 겨루지 않는다: `isolation: isolate`인
+   * 자기 줄 안에서만 쓰고, 그 짝을 `overlayLayers.test.ts`가 잰다. 클래스는 두지 않는다. */
+  --layer-row-underlay: -1;
 
   /* --- 로컬 터미널 칸 팔레트 (#2849) ------------------------------------
    *
@@ -3552,7 +3555,7 @@
   &::before {
     content: "";
     position: absolute;
-    z-index: -1;
+    z-index: var(--layer-row-underlay);
     inset: var(--row-wash-inset, 4px 6px);
     border-radius: var(--row-wash-radius, var(--radius-lg));
     background-color: var(--row-wash-rest, transparent);
@@ -3890,7 +3893,6 @@
  * 되고 글자 폭만큼의 옅은 밑줄이 선다. 누르는 동안에는 그 밑줄이 잉크색이다. 고른 탭에는 옅은 밑줄이 없다.
  * 초점 고리는 탭 안쪽의 둥근 자리에 선다(`row-wash`와 같은 방식). */
 @utility underline-tab-hint {
-  isolation: isolate;
   &::after {
     content: "";
     position: absolute;
@@ -3923,7 +3925,6 @@
   &:focus-visible::before {
     content: "";
     position: absolute;
-    z-index: -1;
     inset: 4px 2px;
     border-radius: var(--radius-md);
     outline: 2px solid var(--focus-ring-ink, var(--accent));

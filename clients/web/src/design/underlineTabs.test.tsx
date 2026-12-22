@@ -968,7 +968,7 @@ describe("컴파일된 CSS 값과 밝게 · 어둡게 초점 대비", () => {
       "focus-visible:focus-ring",
     ]);
     // 가리킴은 배경이 아니라 고르지 않은 탭의 옅은 밑줄이다(#8127).
-    expect(css).toMatch(/\.underline-tab-hint[\s\S]*&:not\(\[aria-current\]\):hover::after \{[\s\S]*?opacity:\s*1/);
+    expect(css).toMatch(/\.underline-tab-hint(?:[\s\S]*&)?:not\(\[aria-current\]\):hover::after \{[\s\S]*?opacity:\s*1/);
 
     expect(TOKENS_CSS).toMatch(/--spacing-tab:\s*36px;/);
     expect(TOKENS_CSS).toMatch(/--spacing-tab-dot:\s*6px;/);
