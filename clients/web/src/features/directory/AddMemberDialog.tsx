@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, UserPlus } from "lucide-react";
 import type { MembershipRole, RosterMember } from "@momo/core/lib/api";
 import { LOCAL_AGENT_REENTRY_PATH } from "@momo/core/features/commands/registry";
@@ -20,6 +19,7 @@ import {
   DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
+import { ListRow } from "@/design/ui/list-row";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
@@ -35,6 +35,7 @@ import { inviteIssueErrorCopy } from "@/features/settings/inviteIssueError";
 import { useIssueInvite } from "@/features/settings/useIssueInvite";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
 // =============================================================================
 // 멤버 화면의 「멤버 추가」 (#8124, 시안 1-5 owner 확정 2026-12-22): 사람 / 에이전트.
@@ -56,9 +57,6 @@ const DAY_MS = 86_400_000;
 function canOpenAddMember(role: MembershipRole | undefined): boolean {
   return role === "owner" || role === "admin" || role === "member";
 }
-
-const ROW_CLASS =
-  "flex min-h-control-lg w-full min-w-0 items-center gap-3 px-3 py-2 text-start text-body font-semibold focus-visible:focus-ring";
 
 export function AddMemberButton({
   role,
@@ -173,7 +171,7 @@ function PeoplePane({
 }) {
   const t = useFormatMessage();
   const offline = useOffline();
-  const workspace = useQuery({
+  const workspace = useGuardedCachedQuery({
     queryKey: workspaceIdentityKey(workspaceId),
     queryFn: () => fetchWorkspace(workspaceId),
     retry: false,
@@ -251,43 +249,38 @@ function AgentsPane({
     { id: "grok", badge: "grokbot", label: t("hostedAgents.quickAdd.guideGrokName") },
     { id: "generic", badge: null, label: t("hostedAgents.quickAdd.guideGenericName") },
   ] as const;
+  const chevron = <ChevronRight className="size-4 shrink-0 text-icon" aria-hidden="true" />;
   return (
     <div className="flex flex-col gap-2">
       <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-lg bg-sheet">
-        <li>
-          <button
-            type="button"
-            className={cn(ROW_CLASS, "row-wash")}
-            onClick={() => {
-              onClose();
-              navigate(LOCAL_AGENT_REENTRY_PATH);
-            }}
-            data-testid="add-member-agent-local"
-          >
-            <ToolMarkTile tool="claude" mark="C" />
-            <span className="min-w-0 flex-1 truncate">{LOCAL_TOOL_NAME.claude}</span>
-            <ChevronRight className="size-4 shrink-0 text-icon" aria-hidden="true" />
-          </button>
-        </li>
+        <ListRow
+          leading={<ToolMarkTile tool="claude" mark="C" />}
+          title={<span className="min-w-0 truncate font-semibold">{LOCAL_TOOL_NAME.claude}</span>}
+          trailing={chevron}
+          onClick={() => {
+            onClose();
+            navigate(LOCAL_AGENT_REENTRY_PATH);
+          }}
+          data-testid="add-member-agent-local"
+        />
         {hosted.map((row) => (
-          <li key={row.id}>
-            <button
-              type="button"
-              aria-disabled={!admin || undefined}
-              aria-describedby={admin ? undefined : "add-member-agent-admin-only"}
-              className={cn(ROW_CLASS, "row-wash", !admin && "cursor-default text-ink-muted")}
-              onClick={() => {
-                if (admin) onConnect(row.id);
-              }}
-              data-testid={`add-member-agent-${row.id}`}
-            >
-              <span className="flex size-admin-tile shrink-0 items-center justify-center">
+          <ListRow
+            key={row.id}
+            leading={
+              <span className="flex size-admin-tile items-center justify-center">
                 <AgentBrandTile verifiedBrandBadge={row.badge} size="sm" />
               </span>
-              <span className="min-w-0 flex-1 truncate">{row.label}</span>
-              <ChevronRight className="size-4 shrink-0 text-icon" aria-hidden="true" />
-            </button>
-          </li>
+            }
+            title={<span className="min-w-0 truncate font-semibold">{row.label}</span>}
+            trailing={chevron}
+            aria-disabled={!admin || undefined}
+            aria-describedby={admin ? undefined : "add-member-agent-admin-only"}
+            className={cn(!admin && "cursor-default text-ink-muted")}
+            onClick={() => {
+              if (admin) onConnect(row.id);
+            }}
+            data-testid={`add-member-agent-${row.id}`}
+          />
         ))}
       </ul>
       {!admin ? (
