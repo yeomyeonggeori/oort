@@ -962,7 +962,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " address"
+              "value": " webhook"
             }
           ]
         },
@@ -973,7 +973,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " addresses"
+              "value": " webhooks"
             }
           ]
         }
@@ -982,46 +982,22 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "aiHub.externalRow.incomingDetail1": [
-    {
-      "type": 0,
-      "value": "Issues an address that external services use to send alerts to this workspace's channels."
-    }
-  ],
-  "aiHub.externalRow.incomingDetail2": [
-    {
-      "type": 0,
-      "value": "The secret is shown only once, right after it's issued. The server doesn't keep the original."
-    }
-  ],
-  "aiHub.externalRow.incomingDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Webhooks"
-    }
-  ],
-  "aiHub.externalRow.incomingLegacy": [
-    {
-      "type": 0,
-      "value": "Webhooks"
-    }
-  ],
   "aiHub.externalRow.incomingSettingsLine": [
     {
       "type": 0,
-      "value": "Webhooks moved to AI › External connections › Incoming addresses."
+      "value": "Webhooks moved to AI › External connections › Incoming webhooks."
     }
   ],
   "aiHub.externalRow.incomingSummary": [
     {
       "type": 0,
-      "value": "Used when an external service posts to a channel. Issues an address and a secret."
+      "value": "Get alerts from other services in a channel."
     }
   ],
   "aiHub.externalRow.incomingTitle": [
     {
       "type": 0,
-      "value": "Incoming addresses"
+      "value": "Incoming webhooks"
     }
   ],
   "aiHub.externalRow.outgoingCount": [
@@ -1036,7 +1012,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " subscription"
+              "value": " webhook"
             }
           ]
         },
@@ -1047,7 +1023,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " subscriptions"
+              "value": " webhooks"
             }
           ]
         }
@@ -1056,46 +1032,28 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "aiHub.externalRow.outgoingDetail1": [
-    {
-      "type": 0,
-      "value": "Sends what happens in the workspace to external HTTPS addresses. Use it to hook up Slack alerts, internal dashboards, and automation scripts."
-    }
-  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
-    }
-  ],
-  "aiHub.externalRow.outgoingDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Event subscriptions"
-    }
-  ],
-  "aiHub.externalRow.outgoingLegacy": [
-    {
-      "type": 0,
-      "value": "Event subscriptions"
+      "value": "DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "Event subscriptions moved to AI › External connections › Outgoing notifications."
+      "value": "Event subscriptions moved to AI › External connections › Outgoing webhooks."
     }
   ],
   "aiHub.externalRow.outgoingSummary": [
     {
       "type": 0,
-      "value": "Sends what happens in the workspace to external HTTPS addresses. Use it for Slack alerts and dashboards."
+      "value": "Send workspace activity to other services."
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "Outgoing notifications"
+      "value": "Outgoing webhooks"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -1149,7 +1107,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "Connections between oort and other services include apps, incoming channel URLs, outgoing notifications and external agents."
+      "value": "Connections between oort and other services: apps, incoming webhooks, outgoing webhooks, and external agents."
     }
   ],
   "aiHub.glossary.externalConnectionTerm": [
@@ -2667,13 +2625,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "Incoming addresses"
+      "value": "Incoming webhooks"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Outgoing notifications"
+      "value": "Outgoing webhooks"
     }
   ],
   "aiHub.overview.modelsDescription": [

@@ -9460,7 +9460,7 @@ async function sceneSettingsWebhooks(kit) {
   const webhooks = await newScenePage();
   await webhooks.goto(ORIGIN, { waitUntil: "networkidle" });
   await signIn(webhooks);
-  // 웹훅은 AI 허브 「외부 연결 › 들어오는 주소」로 옮겨 갔다(#4141, AiExternalPane `incoming`).
+  // 웹훅은 AI 허브 「외부 연결 › 들어오는 웹훅」으로 옮겨 갔다(#4141, AiExternalPane `incoming`).
   await webhooks.evaluate('location.hash = "/ai/external/incoming"');
   await webhooks.getByTestId("webhook-list").waitFor({ state: "visible" });
 
@@ -9481,7 +9481,7 @@ async function sceneSettingsWebhooks(kit) {
   // 프롬프트가 액션 스트립을 대체한다는 것도 여기서만 보인다.
   await webhooks.evaluate('location.hash = "/inbox"');
   await webhooks.waitForTimeout(200);
-  // 웹훅은 AI 허브 「외부 연결 › 들어오는 주소」로 옮겨 갔다(#4141, AiExternalPane `incoming`).
+  // 웹훅은 AI 허브 「외부 연결 › 들어오는 웹훅」으로 옮겨 갔다(#4141, AiExternalPane `incoming`).
   await webhooks.evaluate('location.hash = "/ai/external/incoming"');
   await webhooks.getByTestId("webhook-list").waitFor({ state: "visible" });
   await sceneClick(webhooks, webhooks.locator('[data-testid^="webhook-rotate-"]').first());
@@ -9498,7 +9498,7 @@ async function sceneSettingsWebhooks(kit) {
   // 패널을 처음 상태로 되돌리는 방법이다(설정 스윕이 쓰는 것과 같은 수법).
   await webhooks.evaluate('location.hash = "/inbox"');
   await webhooks.waitForTimeout(200);
-  // 웹훅은 AI 허브 「외부 연결 › 들어오는 주소」로 옮겨 갔다(#4141, AiExternalPane `incoming`).
+  // 웹훅은 AI 허브 「외부 연결 › 들어오는 웹훅」으로 옮겨 갔다(#4141, AiExternalPane `incoming`).
   await webhooks.evaluate('location.hash = "/ai/external/incoming"');
   await webhooks.getByTestId("webhook-list").waitFor({ state: "visible" });
   await webhooks.getByTestId("webhook-label").fill("배포 알림 (GitHub Actions)");

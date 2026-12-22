@@ -106,29 +106,30 @@ async function mountAt(path: string, locale: AppLocale = koLocale): Promise<HTML
 const OK = (value: number) => ({ state: "ok" as const, value });
 
 describe("외부 연결 목차 (AIH-8)", () => {
-  it("네 갈래 카드 + 줄 셋(시안 10 H7): 용어집 이름, 옛 이름은 설명 끝에 작게, 「열기」가 닿는 주소 일곱은 그대로", async () => {
+  it("네 갈래 카드 + 줄 셋(시안 10 H7): 용어집 이름, 옛 이름은 외부 에이전트 연결의 설명 끝에만 작게, 「열기」가 닿는 주소 일곱은 그대로", async () => {
     reads.input = { apps: OK(2), incoming: OK(1), outgoing: OK(2), externalAgents: OK(1) };
     const el = await mountAt("/");
     const cards = [...el.querySelectorAll('[data-external-kind="card"]')];
     expect(cards.map((c) => c.querySelector("h3")?.textContent)).toEqual([
       "앱",
-      "채널로 들어오는 주소",
-      "외부로 보내는 알림",
+      "들어오는 웹훅",
+      "나가는 웹훅",
       "외부 에이전트 연결",
     ]);
     // 구획 카드는 공용 카드 면이고 두 칸 격자 안에 선다.
     for (const card of cards) expect(card.hasAttribute("data-ui-card")).toBe(true);
     const rows = [...el.querySelectorAll('[data-external-kind="row"]')].map((r) => r.getAttribute("data-testid"));
     expect(rows).toEqual(["ai-external-row-github", "ai-external-row-assistants", "ai-external-code-host"]);
-    // 옛 이름은 설명 끝의 작은 꼬리다.
-    expect(el.querySelector('[data-testid="ai-external-legacy-incoming"]')?.textContent).toBe("웹훅");
-    expect(el.querySelector('[data-testid="ai-external-legacy-outgoing"]')?.textContent).toBe("이벤트 구독");
+    // 옛 이름은 설명 끝의 작은 꼬리다. 웹훅 둘은 이름이 이미 「웹훅」이라 꼬리가 없다(#8030).
+    expect(el.querySelector('[data-testid="ai-external-legacy-externalAgents"]')?.textContent).toBe("에이전트 자격");
+    expect(el.querySelector('[data-testid="ai-external-legacy-incoming"]')).toBeNull();
+    expect(el.querySelector('[data-testid="ai-external-legacy-outgoing"]')).toBeNull();
     // 수 칩의 수가 가짜 답의 수와 같다.
     const chip = (id: string) => el.querySelector(`[data-testid="ai-external-chip-${id}"]`)?.textContent ?? null;
     expect([chip("apps"), chip("incoming"), chip("outgoing"), chip("externalAgents"), chip("hostedBotInvite")]).toEqual([
       "설치 2",
-      "주소 1",
-      "구독 2",
+      "1개",
+      "2개",
       "연결 1",
       "봇 1",
     ]);
@@ -185,8 +186,8 @@ describe("외부 연결 목차 (AIH-8)", () => {
     const el = await mountAt("/");
     const cards = [...el.querySelectorAll('[data-external-kind="card"]')];
     expect(cards.map((r) => r.querySelector("h3")?.textContent)).toEqual([
-      "채널로 들어오는 주소",
-      "외부로 보내는 알림",
+      "들어오는 웹훅",
+      "나가는 웹훅",
       "외부 에이전트 연결",
     ]);
     expect(el.querySelectorAll('[data-external-kind="row"]')).toHaveLength(3);
@@ -234,8 +235,8 @@ describe("외부 연결 목차 (AIH-8)", () => {
 describe("외부 연결 상세 (AIH-8)", () => {
   it.each([
     ["/apps", "apps", "앱"],
-    ["/incoming", "incoming", "채널로 들어오는 주소"],
-    ["/outgoing", "outgoing", "외부로 보내는 알림"],
+    ["/incoming", "incoming", "들어오는 웹훅"],
+    ["/outgoing", "outgoing", "나가는 웹훅"],
     ["/agents", "agents", "외부 에이전트 연결"],
     ["/github", "github", "GitHub 알림"],
   ])("%s 는 본문을 그대로 세우고 머리는 용어집 이름이다", async (path, id, title) => {
@@ -267,20 +268,18 @@ describe("외부 연결 상세 (AIH-8)", () => {
     expect(el.querySelector('[data-testid="ai-external-row-apps"]')).not.toBeNull();
   });
 
-  it("H1: 외부로 보내는 알림 머리글이 새 두 범위 규칙을 말하고 7개 언어 모두 옛 단일 채널 금지 문구를 남기지 않는다", async () => {
+  it("H1: 나가는 웹훅 머리글이 나가지 않는 채널을 말하고 7개 언어 모두 옛 단일 채널 금지 문구를 남기지 않는다", async () => {
     reads.input = { apps: OK(0), incoming: OK(0), outgoing: OK(0), externalAgents: OK(0) };
     const koEl = await mountAt("/outgoing", koLocale);
     const koHead = koEl.querySelector('[data-testid="ai-external-detail-outgoing"]')?.textContent ?? "";
-    expect(koHead).toContain("공간 전체");
-    expect(koHead).toContain("채널 선택");
+    expect(koHead).toContain("DM · 그룹 DM · 기밀 채널은 나가지 않아요.");
     expect(koHead).not.toContain("채널 하나만 골라 보낼 수는 없어요");
 
     act(() => root?.unmount());
     host?.remove();
     const enEl = await mountAt("/outgoing", enLocale);
     const enHead = enEl.querySelector('[data-testid="ai-external-detail-outgoing"]')?.textContent ?? "";
-    expect(enHead).toContain("whole workspace");
-    expect(enHead).toContain("specific channels");
+    expect(enHead).toContain("DMs, group DMs, and confidential channels are never sent.");
     expect(enHead).not.toMatch(/can't pick just one channel|single channel/i);
 
     const localeCatalogs = [

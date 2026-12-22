@@ -5372,7 +5372,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "구독 만들기"
+      "value": "웹훅 만들기"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -5388,13 +5388,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "새 구독 만들기"
+      "value": "웹훅 만들기"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "구독 지우기"
+      "value": "웹훅 지우기"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -5416,7 +5416,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 구독을 지웠어요."
+      "value": " 웹훅을 지웠어요."
     }
   ],
   "settings.eventSub.deleting": [
@@ -5428,7 +5428,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "운영 서버는 공개 https 주소만 받아요. 저장 전에 서버가 주소를 확인하며, 사내망이나 로컬 주소는 거절돼요."
+      "value": "운영 서버는 공개 https 주소만 받아요."
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -5452,13 +5452,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "아래에서 받을 주소와 이벤트를 고르면 그때부터 전송이 시작돼요."
+      "value": "아래에서 받을 주소와 이벤트를 골라 만들어요."
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "보내는 구독이 아직 없어요."
+      "value": "아직 나가는 웹훅이 없어요."
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -5482,25 +5482,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요."
+      "value": "워크스페이스에서 일어난 일을 외부 서비스로 보내요."
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "공간 전체(공개 채널만) 또는 채널 선택(공개 여럿 · 비공개 1개)으로 범위를 나눠요. DM · 그룹 DM · 기밀 채널은 나갈 수 없어요."
+      "value": "DM · 그룹 DM · 기밀 채널은 나가지 않아요."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "외부로 보낼 이벤트가 필요하면 소유자·관리자에게 요청하세요."
+      "value": "필요하면 소유자·관리자에게 요청하세요."
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "밖으로 보내는 알림은 소유자·관리자만 만들고 지울 수 있어요."
+      "value": "나가는 웹훅은 소유자·관리자만 관리할 수 있어요."
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -5550,13 +5550,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "구독을 만들었어요. 서명 비밀은 이 화면에서만 볼 수 있으니 지금 옮겨두세요."
+      "value": "웹훅을 만들었어요. 서명 비밀은 이 화면에서만 볼 수 있으니 지금 옮겨두세요."
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "받는 쪽은 이 비밀로 요청 서명을 확인해요. 비밀 관리 도구에 넣은 뒤 이 블록을 닫으세요. 다시 볼 수 없으며, 잃어버리면 구독을 지우고 새로 만들어야 해요. 목록에는 주소와 상태만 남아요."
+      "value": "받는 쪽은 이 비밀로 서명을 확인해요. 잃어버리면 웹훅을 지우고 새로 만들어야 해요."
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -5600,7 +5600,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "이벤트 구독"
+      "value": "나가는 웹훅"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -10969,7 +10969,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "채널로 들어오는 주소는 소유자·관리자만 만들고 폐기할 수 있어요."
+      "value": "들어오는 웹훅은 소유자·관리자만 만들고 폐기할 수 있어요."
     }
   ],
   "settings.webhook.receiveUrlLabel": [

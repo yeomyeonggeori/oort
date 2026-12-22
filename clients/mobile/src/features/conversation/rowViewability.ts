@@ -22,6 +22,8 @@ import {createContext, useContext, useSyncExternalStore} from 'react';
 export interface RowViewability {
   /** 이 줄이 한 번이라도 화면에 보였는가. 단조롭다. */
   seen: (rowKey: string) => boolean;
+  /** 목록이 마지막으로 알려 준 보이는 줄인가(지금). 읽을 때만 묻고 바뀌어도 아무도 깨우지 않는다(#8030). */
+  visible: (rowKey: string) => boolean;
   subscribe: (listener: () => void) => () => void;
   /** `FlatList` 가 알려 준 지금 보이는 줄들의 키. 새로 보인 줄이 있을 때만 구독자를 깨운다. */
   update: (viewableKeys: readonly string[]) => void;
@@ -29,9 +31,11 @@ export interface RowViewability {
 
 export function createRowViewability(): RowViewability {
   const everSeen = new Set<string>();
+  let now: ReadonlySet<string> = new Set();
   const listeners = new Set<() => void>();
   return {
     seen: rowKey => everSeen.has(rowKey),
+    visible: rowKey => now.has(rowKey),
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -39,6 +43,7 @@ export function createRowViewability(): RowViewability {
       };
     },
     update(viewableKeys) {
+      now = new Set(viewableKeys);
       let added = false;
       for (const key of viewableKeys) {
         if (!everSeen.has(key)) {
