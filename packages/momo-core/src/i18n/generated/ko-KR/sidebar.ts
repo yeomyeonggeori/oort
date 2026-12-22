@@ -444,6 +444,12 @@ export const catalog: MessageCatalog = {
       "value": "열기"
     }
   ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "대화를 열지 못했어요."
+    }
+  ],
   "sidebar.dms.reasonClosed": [
     {
       "type": 0,

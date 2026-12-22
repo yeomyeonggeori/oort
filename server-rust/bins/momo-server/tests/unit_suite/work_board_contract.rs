@@ -108,6 +108,8 @@ fn sample() -> SharedWorkSessionDto {
         duration_ms: None,
         result_message_id: None,
         agent_reported: None,
+        has_work_item: None,
+        work_item_number: None,
     }
 }
 
@@ -144,6 +146,9 @@ fn sample_run() -> SharedWorkSessionDto {
             commit_sha: Some("abcdef1".into()),
             tool_counts: Some(serde_json::Map::from_iter([("run".to_string(), json!(1))])),
         }),
+        // ADR-0222 증보 2026-12-22 K6.
+        has_work_item: Some(true),
+        work_item_number: Some(1),
         ..sample()
     }
 }
@@ -239,6 +244,8 @@ fn the_spec_and_the_board_dto_name_the_same_fields() {
         "durationMs",
         "resultMessageId",
         "agentReported",
+        "hasWorkItem",
+        "workItemNumber",
     ] {
         assert!(wire.get(key).is_none(), "{key} is absent on a session row");
     }
@@ -261,6 +268,8 @@ fn the_default_shape_is_byte_identical_to_the_shipped_one() {
         duration_ms: None,
         result_message_id: None,
         agent_reported: None,
+        has_work_item: None,
+        work_item_number: None,
         ..sample_run()
     };
     assert_eq!(

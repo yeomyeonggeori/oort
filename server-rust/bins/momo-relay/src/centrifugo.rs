@@ -1,5 +1,6 @@
 //! Centrifugo server-API client — `POST {api_url}/publish` (and `/broadcast` for a room frame
-//! diverted to personal channels, ADR-0177 증보 D17) with `X-API-Key`.
+//! diverted to personal channels, ADR-0177 증보 D17; `/batch` of `unsubscribe` and `/disconnect`
+//! for a member who left, #5393) with `X-API-Key`.
 //!
 //! Invariant #2 in one file: **this is the only Centrifugo writer in the
 //! workspace.** Domain crates and `momo-server` have no HTTP client at all, so
@@ -57,11 +58,17 @@ struct BroadcastRequest<'a> {
     skip_history: bool,
 }
 
+/// Asks the client to come back: Centrifugo clients reconnect after a code in 4000..=4499 and
+/// re-open their subscriptions, each judged again by the subscribe proxy.
+const DISCONNECT_AND_RETURN: (u32, &str) = (4100, "subscriptions changed");
+
 #[derive(Debug, Clone)]
 pub struct CentrifugoClient {
     http: reqwest::Client,
     publish_url: String,
     broadcast_url: String,
+    batch_url: String,
+    disconnect_url: String,
     api_key: String,
 }
 
@@ -75,6 +82,8 @@ impl CentrifugoClient {
             http,
             publish_url: format!("{base}/publish"),
             broadcast_url: format!("{base}/broadcast"),
+            batch_url: format!("{base}/batch"),
+            disconnect_url: format!("{base}/disconnect"),
             api_key: api_key.into(),
         })
     }
@@ -108,11 +117,45 @@ impl CentrifugoClient {
         self.send(&self.broadcast_url, &body, broadcast_error).await
     }
 
+    /// Close `user`'s subscriptions to `channels` on every connection they have. When the broker
+    /// refuses that, end the connections instead and let the clients come back: the subscribe proxy
+    /// then refuses the rooms they left.
+    pub async fn unsubscribe(&self, user: &str, channels: &[String]) -> PublishOutcome {
+        let commands: Vec<serde_json::Value> = channels
+            .iter()
+            .map(|channel| serde_json::json!({"unsubscribe": {"user": user, "channel": channel}}))
+            .collect();
+        let body = serde_json::json!({ "commands": commands });
+        let outcome = self
+            .send(&self.batch_url, &body, |text| {
+                unsubscribe_error(text, channels.len())
+            })
+            .await;
+        let PublishOutcome::Permanent(reason) = outcome else {
+            return outcome;
+        };
+        tracing::error!(
+            reason,
+            "unsubscribe refused; ending the connections instead"
+        );
+        let (code, why) = DISCONNECT_AND_RETURN;
+        let body = serde_json::json!({"user": user, "disconnect": {"code": code, "reason": why}});
+        self.send(&self.disconnect_url, &body, disconnect_error)
+            .await
+    }
+
+    /// End every connection of `user` for good (they are no longer in the workspace).
+    pub async fn disconnect(&self, user: &str) -> PublishOutcome {
+        let body = serde_json::json!({ "user": user });
+        self.send(&self.disconnect_url, &body, disconnect_error)
+            .await
+    }
+
     async fn send<B: Serialize>(
         &self,
         url: &str,
         body: &B,
-        read_error: fn(&str) -> Option<BodyError>,
+        read_error: impl Fn(&str) -> Option<BodyError>,
     ) -> PublishOutcome {
         let response = self
             .http
@@ -198,6 +241,52 @@ fn broadcast_error(body: &str) -> Option<BodyError> {
         }
     }
     worst
+}
+
+/// Centrifugo's 「unknown channel」: the namespace is not configured, so nobody can be subscribed.
+const CODE_UNKNOWN_CHANNEL: u64 = 102;
+
+/// What is wrong with the answer to a batch of `expected` unsubscribes, if anything. Unlike a
+/// publish, silence is not success: an answer that does not account for every command is retried.
+fn unsubscribe_error(body: &str, expected: usize) -> Option<BodyError> {
+    if let Some(error) = error_text(body) {
+        return Some(BodyError::Permanent(error));
+    }
+    let value: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let replies = value.get("replies").and_then(|replies| replies.as_array());
+    let Some(replies) = replies.filter(|replies| replies.len() == expected) else {
+        return Some(BodyError::Transient("unreadable unsubscribe answer".into()));
+    };
+    let mut worst = None;
+    for reply in replies {
+        let code = reply.pointer("/error/code").and_then(|code| code.as_u64());
+        if code == Some(CODE_UNKNOWN_CHANNEL) {
+            continue;
+        }
+        let Some(error) = error_text(&reply.to_string()) else {
+            if reply.get("unsubscribe").is_none() {
+                worst = Some(BodyError::Transient("unreadable unsubscribe answer".into()));
+            }
+            continue;
+        };
+        if code != Some(CODE_INTERNAL) {
+            return Some(BodyError::Permanent(error));
+        }
+        worst = Some(BodyError::Transient(error));
+    }
+    worst
+}
+
+/// What is wrong with the answer to a disconnect, if anything. Silence is not success either.
+fn disconnect_error(body: &str) -> Option<BodyError> {
+    if let Some(error) = error_text(body) {
+        return Some(BodyError::Permanent(error));
+    }
+    let value: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    match value.get("result") {
+        Some(_) => None,
+        None => Some(BodyError::Transient("unreadable disconnect answer".into())),
+    }
 }
 
 /// Decode a Centrifugo `{"error":{"code":…,"message":…}}` envelope; `None` when
@@ -289,6 +378,37 @@ mod tests {
             broadcast_error(r#"{"error":{"code":107,"message":"bad request"}}"#),
             Some(BodyError::Permanent("code=107 message=bad request".into()))
         );
+    }
+
+    /// The bodies are what Centrifugo 6.9.1 answered to these commands.
+    #[test]
+    fn an_unsubscribe_answer_must_account_for_every_command() {
+        let ok = r#"{"replies":[{"unsubscribe":{}},{"unsubscribe":{}}]}"#;
+        assert_eq!(unsubscribe_error(ok, 2), None);
+        let unknown_rail = r#"{"replies":[{"unsubscribe":{}},{"error":{"code":102,"message":"unknown channel"}}]}"#;
+        assert_eq!(unsubscribe_error(unknown_rail, 2), None);
+        for silent in ["", "{}", ok] {
+            assert!(
+                matches!(unsubscribe_error(silent, 3), Some(BodyError::Transient(_))),
+                "{silent}"
+            );
+        }
+        let internal = r#"{"replies":[{"error":{"code":100,"message":"internal server error"}},{"unsubscribe":{}}]}"#;
+        assert!(matches!(
+            unsubscribe_error(internal, 2),
+            Some(BodyError::Transient(_))
+        ));
+        let refused =
+            r#"{"replies":[{"unsubscribe":{}},{"error":{"code":107,"message":"bad request"}}]}"#;
+        assert!(matches!(
+            unsubscribe_error(refused, 2),
+            Some(BodyError::Permanent(_))
+        ));
+        assert_eq!(disconnect_error(r#"{"result":{}}"#), None);
+        assert!(matches!(
+            disconnect_error(""),
+            Some(BodyError::Transient(_))
+        ));
     }
 
     #[test]

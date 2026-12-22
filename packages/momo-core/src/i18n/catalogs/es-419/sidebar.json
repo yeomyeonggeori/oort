@@ -1,4 +1,5 @@
 {
+  "sidebar.dms.openFailed": "No se pudo abrir el chat.",
   "sidebar.rail.conversations": "Chats",
   "sidebar.destinations.inbox": "Bandeja de entrada",
   "sidebar.destinations.members": "Miembros",

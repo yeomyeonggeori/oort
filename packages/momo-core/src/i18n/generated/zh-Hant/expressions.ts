@@ -90,6 +90,18 @@ export const catalog: MessageCatalog = {
       "value": "關閉這類詞的推薦"
     }
   ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "輸入時在訊息框上方顯示合適的表情貼圖。"
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "表情貼圖推薦"
+    }
+  ],
   "expressions.suggest.unmute": [
     {
       "type": 0,

@@ -11,5 +11,7 @@
   "expressions.approval.guestsCannotDecide": "Les invités ne peuvent pas trancher cette demande.",
   "expressions.suggest.muteSimilar": "Désactiver les suggestions pour ce type de mot",
   "expressions.suggest.muted": "Suggestions désactivées pour « {word} »",
-  "expressions.suggest.unmute": "Annuler"
+  "expressions.suggest.unmute": "Annuler",
+  "expressions.suggest.settingLabel": "Suggestions d’émoticônes",
+  "expressions.suggest.settingHint": "Affiche les émoticônes correspondantes au-dessus du champ de message pendant la saisie."
 }
