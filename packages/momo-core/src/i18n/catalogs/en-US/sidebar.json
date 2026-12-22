@@ -34,6 +34,7 @@
   "sidebar.dms.reasonClosed": "You hid this",
   "sidebar.dms.reasonGone": "They left and there's nothing unread",
   "sidebar.dms.open": "Open",
+  "sidebar.dms.openFailed": "Couldn’t open the chat.",
   "sidebar.dms.closedListEmpty": "No hidden conversations.",
   "sidebar.dms.goneDisclosure": "{count, plural, one {# conversation with a member who left} other {# conversations with members who left}}",
   "sidebar.dms.reopenAriaClosed": "{name}, show again",

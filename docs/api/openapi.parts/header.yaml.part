@@ -109,6 +109,10 @@ tags:
     description: >
       ADR-0222 원장-1 work items: a per-workspace number, a person assignee, close
       and reassign by the assignee or an admin. People only.
+  - name: project
+    description: >
+      ADR-0236 projects: people, usable agents, stages and milestones. Members only, on a person's
+      full app session. Off unless the operator sets MOMO_PROJECTS_ENABLED=true.
   - name: channels
     description: Workspace channels.
   - name: huddles

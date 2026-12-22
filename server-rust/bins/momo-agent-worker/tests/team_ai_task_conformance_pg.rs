@@ -54,6 +54,8 @@
 //! | `t34_a_step_that_answers_after_its_helper_is_gone_ends_the_task` | #5029 (r1 L3c) | drop the `end_in_tx` of `team_ai_finish`'s no-run branch |
 //! | `t35_a_first_turn_that_cannot_start_a_task_leaves_no_row` | #5029 (r1 L3c) | drop the `end_in_tx` of `team_ai_task_begin`'s `Began::Gone` branch |
 //! | `t37_a_task_step_of_the_default_identity_keeps_the_persona` | #6794 (KM12) | pass `Persona::Off` to the prompt rebuilt after a read or to the task step's prompt (`run_team_ai_task_step`), or build the persona for every team AI |
+//! | `t38_a_guest_who_arrives_stops_a_task_that_read_the_member_names` | #8022 | drop `carry_roster_read`, or the recheck in `team_ai_task_begin` / `team_ai_task_commit` |
+//! | `t39_a_guest_who_arrives_stops_a_card_raised_after_the_member_names` | #8022 | drop the recheck in front of `propose_with_avatar_in_tx` |
 //! | `t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not` | #5029 (r1 L3d) | drop `team_ai_task_end_failed` from `settle_retryable`'s last attempt, or call it on every failure |
 
 use std::collections::VecDeque;
@@ -4084,5 +4086,218 @@ async fn t37_a_task_step_of_the_default_identity_keeps_the_persona() {
             system_prompt(&requests[2]).contains("단계야"),
             "anti-vacuity: the third request is the task step"
         );
+    }
+}
+
+/// A person in no room: only the workspace's own list names them.
+const ELSEWHERE: &str = "다른 방 사람";
+
+fn read_members() -> ChatCompletion {
+    ChatCompletion {
+        usage: usage(),
+        tool_calls: vec![call("list_members", json!({}))],
+        ..ChatCompletion::default()
+    }
+}
+
+/// Makes `list_members` in the tenant's room read the workspace's names (a second open channel) and
+/// puts [`ELSEWHERE`] on that list. Returns a guest of the workspace who is not in the room yet.
+async fn seed_roster_room(su: &PgPool, t: &Tenant) -> Uuid {
+    sqlx::query(
+        "INSERT INTO channel (workspace_id, kind, name, browse_listed) \
+         VALUES ($1, 'public', 'open-8022', true)",
+    )
+    .bind(t.workspace_id)
+    .execute(su)
+    .await
+    .expect("open channel");
+    let mut guest = Uuid::nil();
+    for (name, role) in [(ELSEWHERE, "member"), ("손님", "guest")] {
+        guest = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+             VALUES ($1, $2, 'human', 'active', $3, $4)",
+        )
+        .bind(guest)
+        .bind(t.workspace_id)
+        .bind(name)
+        .bind(format!("h{}", &guest.simple().to_string()[..8]))
+        .execute(su)
+        .await
+        .expect("member");
+        sqlx::query(
+            "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+             VALUES ($1, $2, $3::membership_role)",
+        )
+        .bind(t.workspace_id)
+        .bind(guest)
+        .bind(role)
+        .execute(su)
+        .await
+        .expect("workspace_membership");
+    }
+    guest
+}
+
+async fn joins_room(su: &PgPool, t: &Tenant, member: Uuid) {
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(t.workspace_id)
+        .bind(t.channel_id)
+        .bind(member)
+        .execute(su)
+        .await
+        .expect("join the room");
+}
+
+/// #8022: a task that read the workspace's member names says nothing more once a guest is in the
+/// room — not in the answer of a later step (which read nothing itself), nor in the plan line of the
+/// step that read them. The same script with nobody arriving ends in its one report.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn t38_a_guest_who_arrives_stops_a_task_that_read_the_member_names() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    // (when the guest arrives: held at this model call, plan lines written by then)
+    for (label, script, arrives_at, plan_lines) in [
+        (
+            "nobody",
+            vec![
+                read_members(),
+                cont(&[ELSEWHERE], ELSEWHERE),
+                say(ELSEWHERE),
+            ],
+            None,
+            1,
+        ),
+        (
+            "before the first plan line",
+            vec![
+                read_members(),
+                cont(&[ELSEWHERE], ELSEWHERE),
+                say(ELSEWHERE),
+            ],
+            Some(2),
+            0,
+        ),
+        (
+            "during a step that read nothing",
+            vec![
+                read_members(),
+                cont(&[ELSEWHERE], ELSEWHERE),
+                say(ELSEWHERE),
+            ],
+            Some(3),
+            1,
+        ),
+        (
+            "before a later step's plan line",
+            vec![
+                cont(&["먼저"], "N1"),
+                read_members(),
+                cont(&[ELSEWHERE], ELSEWHERE),
+                say(ELSEWHERE),
+            ],
+            Some(3),
+            1,
+        ),
+    ] {
+        reset_instance(&su).await;
+        let t = seed(&su, &pool).await;
+        seed_link(&su, t.owner_id).await;
+        let guest = seed_roster_room(&su, &t).await;
+
+        let model = ScriptedModel::new(script);
+        let held = arrives_at.map(|at| model.hold_call(at));
+        let w = worker_with(model.clone(), |_| {}).await;
+        let run = enqueue(&pool, &t, t.owner_id, "@oort-helper 오래 조사해 줘").await;
+        let arrival = async {
+            let Some((entered, release)) = held else {
+                return;
+            };
+            wait_entered(&entered).await;
+            joins_room(&su, &t, guest).await;
+            release.notify_one();
+        };
+        tokio::join!(drain(&w), arrival);
+
+        assert!(
+            model.requests().iter().any(|request| request
+                .messages
+                .last()
+                .is_some_and(
+                    |m| m.content.contains("list_members") && m.content.contains(ELSEWHERE)
+                )),
+            "{label}: the workspace's names were really read"
+        );
+        assert_eq!(stage_labels(&su, run).await.len(), plan_lines, "{label}");
+        let texts = agent_texts(&su, &t).await;
+        let (status, error, _) = run_state(&su, run).await;
+        let row = task_row(&su, run).await;
+        if arrives_at.is_none() {
+            assert_eq!(texts, [ELSEWHERE], "{label}");
+            assert_eq!(status, "succeeded", "{label}");
+        } else {
+            assert!(texts.is_empty(), "{label}: {texts:?}");
+            assert_eq!(
+                (status.as_str(), error.as_deref()),
+                ("failed", Some("read_scope_revoked")),
+                "{label}"
+            );
+            if let Some(row) = &row {
+                assert_ended_clean(row, "read_scope_revoked");
+            }
+            assert!(live_jobs(&su, &t).await.is_empty(), "{label}: no next step");
+        }
+        // The tokens are on the ledger whatever came of it.
+        assert!(ledger_of(&su, run).await.1 > 0, "{label}");
+    }
+}
+
+/// #8022: an approval card stands in the room with the model's own words on it, so a card raised after
+/// the member names were read is stopped by a guest who came in meanwhile — and raised when nobody did.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn t39_a_guest_who_arrives_stops_a_card_raised_after_the_member_names() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    for guest_arrives in [false, true] {
+        reset_instance(&su).await;
+        let t = seed(&su, &pool).await;
+        seed_link(&su, t.owner_id).await;
+        let guest = seed_roster_room(&su, &t).await;
+        let model = ScriptedModel::new([
+            read_members(),
+            propose(
+                "channel.create",
+                json!({"name": "new-8022", "kind": "public"}),
+            ),
+        ]);
+        let (entered, release) = model.hold_call(2);
+        let w = worker_with(model.clone(), |_| {}).await;
+        let run = enqueue(&pool, &t, t.owner_id, "@oort-helper 채널 만들어 줘").await;
+        let arrival = async {
+            wait_entered(&entered).await;
+            if guest_arrives {
+                joins_room(&su, &t, guest).await;
+            }
+            release.notify_one();
+        };
+        tokio::join!(drain(&w), arrival);
+
+        let turn = &model.requests()[1];
+        assert!(turn.messages.last().unwrap().content.contains(ELSEWHERE));
+        assert_eq!(approvals(&su, &t).await, i64::from(!guest_arrives));
+        let (status, error, _) = run_state(&su, run).await;
+        if guest_arrives {
+            assert_eq!(
+                (status.as_str(), error.as_deref()),
+                ("failed", Some("read_scope_revoked"))
+            );
+        } else {
+            assert_eq!(status, "awaiting_approval", "{error:?}");
+        }
+        assert_eq!(ledger_of(&su, run).await, (1, 30), "spent once");
     }
 }

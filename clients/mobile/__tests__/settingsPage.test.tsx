@@ -1491,7 +1491,7 @@ describe('햅틱 설정은 없다 (#4936, owner 10-31)', () => {
 describe('보기 카드의 「이모티콘 추천」 켜기·끄기 (#5493)', () => {
   const SETTING_KEY = `${WS}:${SELF_ID}`.toLowerCase();
   const LABEL = '이모티콘 추천';
-  const DETAIL = '글을 쓰다 멈추면 맞는 이모티콘을 입력창 위에 보여 줘요.';
+  const DETAIL = '글을 쓰는 동안 맞는 이모티콘을 입력창 위에 보여 줘요.';
   const switchValue = () =>
     Boolean(screen.getByTestId('settings-expression-suggest-row').props.accessibilityState?.checked);
   const stored = () => JSON.parse(mmkvStore.get(NON_SECRET_KEYS.expressionSuggest) ?? '{}') as Record<string, unknown>;
