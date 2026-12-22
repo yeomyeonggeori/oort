@@ -313,6 +313,7 @@ export interface ButtonProps {
   /** 눈에 보이는 낱말보다 긴 낭독 문장이 필요할 때(「김인턴과의 대화 열기」). 진행 중이면 `busyLabel` 이 이긴다. */
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  expanded?: boolean;
   testID?: string;
 }
 
@@ -337,6 +338,7 @@ function ButtonFace({
   flush,
   accessibilityLabel,
   accessibilityHint,
+  expanded,
   testID,
 }: ButtonProps & {kind: ButtonKind; onCard?: boolean; onMuted?: boolean}): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -355,7 +357,11 @@ function ButtonFace({
       accessibilityRole="button"
       accessibilityLabel={working && busyLabel ? busyLabel : accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{disabled: inert, busy: working}}
+      accessibilityState={{
+        disabled: inert,
+        busy: working,
+        ...(expanded === undefined ? {} : {expanded}),
+      }}
       disabled={inert}
       delayLongPress={delayLongPress}
       unstable_pressDelay={unstable_pressDelay}

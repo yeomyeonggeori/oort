@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "无法查看状态"
     }
   ],
+  "directory.agentPause.adminPausedReason": [
+    {
+      "type": 0,
+      "value": "管理员已暂停此个人代理。需要管理员解除暂停后才能恢复。"
+    }
+  ],
+  "directory.agentPause.unverifiedReason": [
+    {
+      "type": 0,
+      "value": "此服务器未返回是否由管理员暂停，确认前无法恢复。"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
@@ -277,6 +289,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "有任务等待"
+    }
+  ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "未能加载资料更改通知。请重试。"
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "正在加载管理员资料更改通知。"
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "管理员资料更改通知"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "重试加载资料更改通知"
     }
   ],
   "directory.roleName.admin": [

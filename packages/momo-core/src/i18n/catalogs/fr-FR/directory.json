@@ -56,5 +56,12 @@
   "directory.agentLifecycle.unreadable": "Statut indisponible",
   "directory.hubDetail.status": "Statut",
   "directory.hubDetail.started": "Début",
-  "directory.hubDetail.model": "Modèle"
+  "directory.hubDetail.model": "Modèle",
+  "directory.profileChangeNotice.regionLabel": "Avis de modification de profil par un administrateur",
+  "directory.profileChangeNotice.loading": "Chargement de l'avis de modification de profil.",
+  "directory.profileChangeNotice.loadFailed": "Impossible de charger l'avis de modification de profil. Réessayez.",
+  "directory.profileChangeNotice.retry": "Réessayer",
+  "directory.profileChangeNotice.retryLabel": "Réessayer de charger l'avis de modification de profil",
+  "directory.agentPause.adminPausedReason": "Un administrateur a mis cet agent personnel en pause. Un administrateur doit lever la pause avant que vous puissiez le reprendre.",
+  "directory.agentPause.unverifiedReason": "Ce serveur n'a pas indiqué si un administrateur a mis cet agent en pause ; la reprise reste verrouillée jusqu'à confirmation."
 }

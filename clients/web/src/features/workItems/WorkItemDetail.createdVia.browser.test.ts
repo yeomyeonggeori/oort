@@ -133,7 +133,8 @@ describe.skipIf(ENGINES.length === 0)("업무 상세 요청 칸 「명령줄에�
         await p.setContent(pageHtml(css, scene.width, scene.theme, html), { waitUntil: "load" });
 
         // 키보드 Tab 이동으로 닫기 조작에 초점이 닿는지 확인한다.
-        await p.keyboard.press("Tab");
+        // WebKit(macOS)은 Tab이 버튼을 건너뛰므로 Alt+Tab으로 컨트롤을 돈다.
+        await p.keyboard.press(engineName === "webkit" ? "Alt+Tab" : "Tab");
 
         const metrics = await p.evaluate(() => {
           const frame = document.getElementById("frame")!;

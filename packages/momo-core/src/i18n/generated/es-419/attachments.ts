@@ -50,6 +50,27 @@ export const catalog: MessageCatalog = {
       "value": "No se pudieron cargar las fotos y los videos"
     }
   ],
+  "attachments.mediaList.limitBytes": [
+    {
+      "type": 0,
+      "value": "Puedes seleccionar hasta 300MB a la vez"
+    }
+  ],
+  "attachments.mediaList.limitCount": [
+    {
+      "type": 0,
+      "value": "Puedes seleccionar hasta "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " elementos a la vez"
+    }
+  ],
   "attachments.mediaList.loading": [
     {
       "type": 0,
@@ -84,6 +105,103 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reintentar"
+    }
+  ],
+  "attachments.mediaList.save": [
+    {
+      "type": 0,
+      "value": "Guardar"
+    }
+  ],
+  "attachments.mediaList.savedDone": [
+    {
+      "type": 0,
+      "value": "Se guardaron "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.savedPartial": [
+    {
+      "type": 2,
+      "value": "succeeded",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " guardados · "
+    },
+    {
+      "type": 2,
+      "value": "failed",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " con error"
+    }
+  ],
+  "attachments.mediaList.saveStopped": [
+    {
+      "type": 0,
+      "value": "Guardado detenido"
+    }
+  ],
+  "attachments.mediaList.savingProgress": [
+    {
+      "type": 0,
+      "value": "Guardando "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.select": [
+    {
+      "type": 0,
+      "value": "Seleccionar"
+    }
+  ],
+  "attachments.mediaList.selectedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " seleccionados"
+    }
+  ],
+  "attachments.mediaList.stop": [
+    {
+      "type": 0,
+      "value": "Detener"
+    }
+  ],
+  "attachments.mediaList.tileOrder": [
+    {
+      "type": 0,
+      "value": "Seleccionado n.º "
+    },
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
     }
   ],
   "attachments.mediaList.tilePhoto": [

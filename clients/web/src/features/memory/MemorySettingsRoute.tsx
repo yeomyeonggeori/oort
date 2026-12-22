@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useShellNav } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useOffline } from "@/features/common/useOffline";
@@ -83,6 +84,7 @@ export function MemorySettingsRoute() {
               <span>{backLabel}</span>
             </Button>
           </div>
+          <TryOnHeadSlot />
         </div>
       </header>
 
@@ -97,6 +99,7 @@ export function MemorySettingsRoute() {
           <SettingsPageHeader
             ref={headingRef}
             title={formatMessage("settings.memory.title")}
+            includeTryOnSlot={false}
           />
           <MemorySettingsSection
             workspaceId={workspaceId}

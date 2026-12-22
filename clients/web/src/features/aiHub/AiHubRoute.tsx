@@ -3,6 +3,7 @@ import { Link, Route, Routes, useLocation } from "react-router-dom";
 import { Button } from "@/design/ui/button";
 import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useSession } from "@/app/session";
 import {
   AI_HUB_COPY,
@@ -103,6 +104,7 @@ export function AiHubRoute() {
             <SidebarDrawerToggle />
             <h1 className="truncate text-title font-semibold text-ink">{AI_HUB_COPY.name}</h1>
           </div>
+          <TryOnHeadSlot className="ms-auto" />
           {mayCreate ? (
             <Button asChild size="sm" className="shrink-0" data-testid="ai-hub-create-agent">
               <Link to={`${aiHubSection("agents").path}?create=1`}>

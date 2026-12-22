@@ -105,25 +105,30 @@ export interface RevealedWebhookCredential {
   recordedAuditEvents?: WebhookConfirmationAuditEvent[];
 }
 
+export type InboundWebhookReceiptRejectionCode =
+  | "paused" | "body_too_large" | "rate_limited" | "duplicate" | "invalid_payload";
+
 /** Metadata-only receive record (ADR-0115 amendment 1). Never holds request body or secrets. */
 export interface InboundWebhookDelivery {
   id: string;
   receivedAtMs: number;
-  outcome: "accepted" | "rejected";
-  rejectionCode?: string;
-  payloadBytes: number;
+  outcome: "accepted" | "test" | "rejected";
+  rejectionCode?: InboundWebhookReceiptRejectionCode;
+  bodyBytes: number;
   redactedCount: number;
   signalId?: string;
   isTest: boolean;
 }
 
-/** Result of sending 1 test signal (ADR-0115 amendment 1, ADR-0235 D10). */
+/** Result of sending 1 test signal (`WebhookTestResponse`, ADR-0115 amendment 1, ADR-0235 D10). */
 export interface TestWebhookSignalResult {
-  signalId?: string;
-  messageId?: string;
-  testMarker: true;
-  jobsCreated: 0;
-  prsCreated: 0;
+  installationId: string;
+  channelId: string;
+  messageId: string;
+  seq: number;
+  test: true;
+  /** Distinguishes server `requestExample` without copying path, headers, or body. */
+  requestExampleSource: "server_example";
 }
 
 export const WEBHOOK_LABEL_MAX = 80;
@@ -593,67 +598,91 @@ export function parseRevokedInstallation(
   return installation;
 }
 
-/**
- * Rebuild recent inbound delivery records field by field.
- * Strictly omits request bodies, payloads, headers, secrets, tokens, and URLs.
- * Capped to `WEBHOOK_DELIVERY_LOG_LIMIT` (50) newest-first items.
- */
-export function parseInboundDeliveries(wire: unknown): InboundWebhookDelivery[] {
-  const rows = arrayField(wire, "deliveries") ?? [];
-  const parsed: InboundWebhookDelivery[] = [];
-  for (const item of rows) {
-    const row = record(item);
-    if (!row) continue;
-    const id = str(row, "id");
-    const receivedAtMs = num(row, "receivedAtMs");
-    const rawOutcome = str(row, "outcome");
-    if (!id || receivedAtMs === undefined) continue;
-    if (rawOutcome !== "accepted" && rawOutcome !== "rejected") continue;
-    const payloadBytes = Math.max(0, num(row, "payloadBytes") ?? 0);
-    const redactedCount = Math.max(0, num(row, "redactedCount") ?? 0);
-    const entry: InboundWebhookDelivery = {
-      id,
-      receivedAtMs,
-      outcome: rawOutcome,
-      payloadBytes,
-      redactedCount,
-      isTest: bool(row, "isTest") === true,
-    };
-    const rejectionCode = str(row, "rejectionCode");
-    if (rejectionCode) entry.rejectionCode = rejectionCode;
-    const signalId = str(row, "signalId");
-    if (signalId) entry.signalId = signalId;
-    parsed.push(entry);
-  }
-  return parsed
-    .sort((a, b) =>
-      a.receivedAtMs === b.receivedAtMs
-        ? a.id.localeCompare(b.id)
-        : b.receivedAtMs - a.receivedAtMs
-    )
-    .slice(0, WEBHOOK_DELIVERY_LOG_LIMIT);
-}
+const RECEIPT_REJECTIONS = new Set([
+  "paused", "body_too_large", "rate_limited", "duplicate", "invalid_payload",
+]);
 
 /**
- * Parse the test-signal response. A test signal MUST produce 0 jobs and 0 PRs
- * (ADR-0115 amendment 1, ADR-0235 D10).
+ * Rebuild recent inbound receipt records from `GET .../webhooks/{id}/receipts`.
+ * Omits bodies, headers, secrets, tokens, and URLs; capped to 50 newest-first.
  */
-export function parseTestWebhookSignal(wire: unknown): TestWebhookSignalResult {
+export function parseInboundDeliveries(wire: unknown): InboundWebhookDelivery[] {
+  const rows = arrayField(wire, "receipts") ?? [];
+  const indexed: Array<{ index: number; entry: InboundWebhookDelivery }> = [];
+  for (let idx = 0; idx < rows.length; idx += 1) {
+    const row = record(rows[idx]);
+    if (!row) continue;
+    const receivedAtMs = num(row, "receivedAtMs");
+    const rawOutcome = str(row, "outcome");
+    const bodyBytes = num(row, "bodyBytes");
+    const redactedCount = num(row, "redactedCount");
+    if (
+      receivedAtMs === undefined || !rawOutcome ||
+      bodyBytes === undefined || bodyBytes < 0 ||
+      redactedCount === undefined || redactedCount < 0
+    ) continue;
+    const isAcceptedOrTest = rawOutcome === "accepted" || rawOutcome === "test";
+    const isRejected = !isAcceptedOrTest && RECEIPT_REJECTIONS.has(rawOutcome);
+    if (!isAcceptedOrTest && !isRejected) continue;
+    const signalId = str(row, "signalId");
+    indexed.push({
+      index: idx,
+      entry: {
+        id: str(row, "id") ?? `receipt-${receivedAtMs}-${idx}`,
+        receivedAtMs,
+        outcome: isAcceptedOrTest ? rawOutcome : "rejected",
+        bodyBytes: Math.floor(bodyBytes),
+        redactedCount: Math.floor(redactedCount),
+        isTest: rawOutcome === "test",
+        ...(isRejected ? { rejectionCode: rawOutcome as InboundWebhookReceiptRejectionCode } : {}),
+        ...(signalId ? { signalId } : {}),
+      },
+    });
+  }
+  return indexed
+    .sort((a, b) =>
+      a.entry.receivedAtMs === b.entry.receivedAtMs
+        ? a.index - b.index
+        : b.entry.receivedAtMs - a.entry.receivedAtMs
+    )
+    .slice(0, WEBHOOK_DELIVERY_LOG_LIMIT)
+    .map(({ entry }) => entry);
+}
+
+function isValidServerRequestExample(value: unknown): boolean {
+  const ex = record(value);
+  const path = str(ex, "path");
+  const headers = record(ex?.["headers"]);
+  return (
+    ex !== null && str(ex, "method") === "POST" && Boolean(path?.trim()) &&
+    headers !== null && Object.values(headers).every((v) => typeof v === "string") &&
+    record(ex["body"]) !== null
+  );
+}
+
+/** Parse `WebhookTestResponse` (ADR-0115 amendment 1, ADR-0235 D10) without copying `requestExample` values. */
+export function parseTestWebhookSignal(
+  wire: unknown,
+  expected: { installationId: string; channelId: string }
+): TestWebhookSignalResult {
   const row = record(wire);
-  if (!row) throw new WireShapeError();
-  const jobsCreated = num(row, "jobsCreated") ?? 0;
-  const prsCreated = num(row, "prsCreated") ?? 0;
-  const testMarker = bool(row, "testMarker");
-  if (testMarker === false || jobsCreated !== 0 || prsCreated !== 0) {
+  if (!row || bool(row, "test") !== true) throw new WireShapeError();
+  const installationId = str(row, "installationId");
+  const channelId = str(row, "channelId");
+  const messageId = str(row, "messageId");
+  const seq = num(row, "seq");
+  const sameId = (a: string | undefined, b: string): a is string =>
+    Boolean(a && b) && a!.trim() === a && a!.toLowerCase() === b.toLowerCase();
+  if (
+    !sameId(installationId, expected.installationId) ||
+    !sameId(channelId, expected.channelId) ||
+    !messageId?.trim() ||
+    seq === undefined || !Number.isSafeInteger(seq) || seq < 1 ||
+    !isValidServerRequestExample(row["requestExample"])
+  ) {
     throw new WireShapeError();
   }
-  return {
-    signalId: str(row, "signalId"),
-    messageId: str(row, "messageId"),
-    testMarker: true,
-    jobsCreated: 0,
-    prsCreated: 0,
-  };
+  return { installationId, channelId, messageId, seq, test: true, requestExampleSource: "server_example" };
 }
 
 // --- authorization, channel eligibility & assignment ------------------------
@@ -1368,9 +1397,11 @@ export function formatDeliveryRejectionCode(
     case "paused":
     case "ingress_paused":
       return formatMessage("inboundWebhooks.row.rejectPaused");
+    case "body_too_large":
     case "payload_too_large":
     case "413":
       return formatMessage("inboundWebhooks.row.rejectTooLarge");
+    case "invalid_payload":
     case "invalid_json":
     case "malformed_json":
       return formatMessage("inboundWebhooks.row.rejectInvalidJson");

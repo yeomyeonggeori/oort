@@ -99,6 +99,7 @@
   "attachments.themeCard.summaryEdited": "Based on {base} · {count, plural, one {# edited color} other {# edited colors}}",
   "attachments.themeCard.more": "Setup menu",
   "attachments.themeCard.thisDevice": "Applies to this device only.",
+  "attachments.themeCard.tryingOnFoot": "Trying on · {remaining} left · This device only",
   "attachments.themeCard.blocked": "This channel keeps files inside, so the setup can't be applied or saved.",
   "attachments.themeCard.applied": "Applied",
   "attachments.themeCard.saved": "Saved to my themes",
@@ -192,5 +193,16 @@
   "attachments.viewer.fractionCaption": "{position, number} / {total, number}",
   "attachments.viewer.fractionCaptionCapped": "{position, number} / {total, number}+",
   "attachments.viewer.fractionCaptionLabel": "Item {position, number} of {total, number}",
-  "attachments.viewer.fractionCaptionCappedLabel": "Item {position, number} of {total, number}+"
+  "attachments.viewer.fractionCaptionCappedLabel": "Item {position, number} of {total, number}+",
+  "attachments.mediaList.select": "Select",
+  "attachments.mediaList.selectedCount": "{count, number} selected",
+  "attachments.mediaList.save": "Save",
+  "attachments.mediaList.stop": "Stop",
+  "attachments.mediaList.savingProgress": "Saving {done, number}/{total, number}",
+  "attachments.mediaList.savedDone": "Saved {count, number}",
+  "attachments.mediaList.savedPartial": "Saved {succeeded, number} · {failed, number} failed",
+  "attachments.mediaList.saveStopped": "Saving stopped",
+  "attachments.mediaList.limitCount": "You can select up to {max, number} items at a time",
+  "attachments.mediaList.limitBytes": "You can select up to 300MB at a time",
+  "attachments.mediaList.tileOrder": "Selected #{order, number}"
 }

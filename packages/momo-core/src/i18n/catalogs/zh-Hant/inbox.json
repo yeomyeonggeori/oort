@@ -43,5 +43,10 @@
   "inbox.signal.resumedReceipt": "已重新開啟自動執行。",
   "inbox.signal.actionFailed": "無法處理請求，請稍後再試。",
   "inbox.signal.sectionLabel": "待處理訊號",
-  "inbox.signal.unclaimedOverdueHint": "已超過 15 分鐘未被認領。"
+  "inbox.signal.unclaimedOverdueHint": "已超過 15 分鐘未被認領。",
+  "inbox.renotify.sectionTitle": "再次提醒",
+  "inbox.renotify.sourceMention": "提及 · {channel}",
+  "inbox.renotify.metaLine": "{name} 再次提醒了你 · {time}",
+  "inbox.renotify.previewFallback": "開啟提及我的訊息",
+  "inbox.renotify.rowAriaLabel": "{section}，{actor}，{source}，{time}，{preview}，{meta}"
 }

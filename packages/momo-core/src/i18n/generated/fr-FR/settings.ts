@@ -2822,18 +2822,6 @@ export const catalog: MessageCatalog = {
       "value": "Lorsqu'un signal de sonnette (webhook) arrive, vérifiez immédiatement votre oort inbox même sans contenu de message ni nombre en attente."
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "Créez une routine webhook dans votre agent externe, puis saisissez l'URL https et la sender key."
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "Aucune sonnette configurée."
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -2983,22 +2971,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "Préparez trois éléments avant de commencer"
+      "value": "Préparez deux éléments avant de commencer"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "L'opérateur du serveur doit activer MOMO_DOORBELL_ENABLED sur true."
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "Créez une routine webhook dans votre agent externe."
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "Gardez l'URL https et la sender key de la routine à portée de main."
@@ -3076,16 +3058,10 @@ export const catalog: MessageCatalog = {
       "value": "La sender key est trop longue."
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "Impossible de vérifier à l'avance si la sonnette est activée sur ce serveur. Vous le saurez lors de l'enregistrement ou du test."
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "Vous ne pouvez ni enregistrer ni tester de sonnette tant qu'un opérateur n'active pas MOMO_DOORBELL_ENABLED. Ce n'est pas une panne."
+      "value": "Vous ne pouvez ni enregistrer ni tester de sonnette tant qu'un opérateur ne l'a pas activée. Ce n'est pas une panne."
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -3246,6 +3222,12 @@ export const catalog: MessageCatalog = {
       "value": "Test de sonnette envoyé. Vérification du signal et de la lecture par l'agent."
     }
   ],
+  "settings.doorbell.unavailableNote": [
+    {
+      "type": 0,
+      "value": "La sonnette n'est pas disponible sur cette installation pour l'instant. La connexion et la boîte de réception fonctionnent comme avant sans elle."
+    }
+  ],
   "settings.doorbell.unregister": [
     {
       "type": 0,
@@ -3279,7 +3261,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "Le retrait arrête immédiatement les réveils par sonnette pour cette connexion. La boîte de réception continue normalement."
+      "value": "Le retrait arrête immédiatement les réveils par sonnette pour cette connexion. La boîte de réception continue normalement. Cette version ne permet pas de réenregistrer une sonnette."
     }
   ],
   "settings.doorbell.urlHint": [
@@ -3489,7 +3471,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Les abonnements s’appliquent à tout l’espace de travail. Vous ne pouvez pas les limiter à un seul canal."
+      "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [

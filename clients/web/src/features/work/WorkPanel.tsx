@@ -83,6 +83,8 @@ import { TakeoverBlock } from "./TakeoverBlock";
 import { WorkSessionDetail } from "./WorkSessionDetail";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { IconButton } from "@/design/ui/icon-button";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
+import { usePaneOverlaysRoute } from "@/features/settings/appearance/tryOnSlot";
 
 // =============================================================================
 // 작업 세션 패널 (AX-3 / MOMO-618). The web sibling of the mac Work Console
@@ -744,6 +746,7 @@ export function WorkPanel({
   onClose: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const overlaysRoute = usePaneOverlaysRoute();
   const { session: auth, workspaceId, connStatus } = useSession();
   const signing = useHumanControlSigning(workspaceId, true);
   const resume = useResumeWorkSession(workspaceId, signing.signed);
@@ -990,6 +993,7 @@ export function WorkPanel({
           <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
             작업 세션
           </h2>
+          {overlaysRoute ? <TryOnHeadSlot layer="pane-overlay" /> : null}
           {/* Icon only, so it carries its own name, and `aria-pressed` because
               it is a state and not a one-way action. Hidden below 900px, where
               the pane is already the whole surface (tokens.css). */}

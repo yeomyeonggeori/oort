@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "../../lib/api";
 import { createLocaleService, resolveLocaleContext } from "../../i18n";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as esCatalog } from "../../i18n/generated/es-419";
+import { catalog as frCatalog } from "../../i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "../../i18n/generated/ja-JP";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
 import {
   CHANNEL_AUTOMATION_NOTICE_SOURCE,
   dedupeChannelAutomationNotices,
@@ -13,14 +18,26 @@ import {
   sanitizeNoticeRepoName,
 } from "./channelAutomationNotice";
 
-function makeLocale(tag: "ko-KR" | "en-US") {
+const ALL_LOCALE_CATALOGS = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+} as const;
+
+type SupportedLocaleTag = keyof typeof ALL_LOCALE_CATALOGS;
+
+function makeLocale(tag: SupportedLocaleTag) {
   const svc = createLocaleService(
     resolveLocaleContext(tag, { languages: [tag], timeZone: "Asia/Seoul" })
   );
   svc.updateContext({
     ...svc.context,
     messageLocale: tag,
-    catalog: tag === "ko-KR" ? koCatalog : enCatalog,
+    catalog: ALL_LOCALE_CATALOGS[tag],
   });
   return svc;
 }
@@ -298,5 +315,191 @@ describe("channelAutomationNotice (S10 · #7471)", () => {
       const text = formatChannelAutomationNotice(notice!, en.formatMessage);
       expect(text).not.toMatch(HANGUL);
     }
+  });
+
+  it("#7997: 서버 보호 형식 event_subscription_channel_notice(attached · detached, body 없음, source 없음)를 7개 언어로 읽어 보인다", () => {
+    const actorLookup = {
+      resolveMemberName: (id: string) => (id === "member-admin-1" ? "AdminA" : undefined),
+    };
+    const attached = {
+      id: "m-sub-attach",
+      seq: 31,
+      type: "system" as const,
+      authorMemberId: "member-admin-1",
+      props: {
+        kind: "event_subscription_channel_notice",
+        action: "attached",
+        actor_member_id: "member-admin-1",
+        destination_host: "hooks.slack.com",
+      },
+    };
+    const detached = {
+      id: "m-sub-detach",
+      seq: 32,
+      type: "system" as const,
+      authorMemberId: "member-admin-1",
+      props: {
+        kind: "event_subscription_channel_notice",
+        action: "detached",
+        actor_member_id: "member-admin-1",
+        destination_host: "hooks.slack.com",
+      },
+    };
+    const deleted = {
+      id: "m-sub-delete",
+      seq: 33,
+      type: "system" as const,
+      authorMemberId: "member-admin-1",
+      props: {
+        kind: "event_subscription_channel_notice",
+        action: "detached",
+        actor_member_id: "member-admin-1",
+        destination_host: "hooks.example.org",
+      },
+    };
+
+    const parsedAttached = parseChannelAutomationNotice(attached);
+    const parsedDetached = parseChannelAutomationNotice(detached);
+    const parsedDeleted = parseChannelAutomationNotice(deleted);
+
+    expect(parsedAttached).not.toBeNull();
+    expect(parsedAttached?.kind).toBe("outbound_private_started");
+    expect(parsedAttached?.destinationHost).toBe("hooks.slack.com");
+    expect(parsedAttached?.actorMemberId).toBe("member-admin-1");
+
+    expect(parsedDetached).not.toBeNull();
+    expect(parsedDetached?.kind).toBe("outbound_private_stopped");
+    expect(parsedDetached?.destinationHost).toBeNull();
+
+    expect(parsedDeleted).not.toBeNull();
+    expect(parsedDeleted?.kind).toBe("outbound_private_stopped");
+    expect(parsedDeleted?.destinationHost).toBeNull();
+
+    expect(isChannelAutomationNotice(attached)).toBe(true);
+    expect(isChannelAutomationNotice(detached)).toBe(true);
+    expect(isChannelAutomationNotice(deleted)).toBe(true);
+
+    const localeTags = Object.keys(ALL_LOCALE_CATALOGS) as SupportedLocaleTag[];
+    expect(localeTags).toHaveLength(7);
+    for (const tag of localeTags) {
+      const svc = makeLocale(tag);
+      const startText = formatChannelAutomationNotice(parsedAttached!, svc.formatMessage, actorLookup);
+      const stopText = formatChannelAutomationNotice(parsedDetached!, svc.formatMessage, actorLookup);
+      expect(startText).toContain("AdminA");
+      expect(startText).toContain("hooks.slack.com");
+      expect(stopText).toContain("AdminA");
+      expect(stopText).not.toContain("hooks.slack.com");
+      if (tag === "en-US") {
+        expect(startText).not.toMatch(HANGUL);
+        expect(stopText).not.toMatch(HANGUL);
+      }
+    }
+
+    // 같은 안내를 다시 읽으면 1줄만 남기고, 서로 다른 시작·종료·삭제 사건은 모두 유지한다.
+    const deduped = dedupeChannelAutomationNotices([attached, { ...attached }, detached, deleted]);
+    expect(deduped.map((m) => m.id)).toEqual(["m-sub-attach", "m-sub-detach", "m-sub-delete"]);
+  });
+
+  it("#7997 보안 대조: event_subscription_channel_notice의 비시스템 글 · 잘못된 action · 변형 kind · 비서버 source는 거부한다", () => {
+    const badCases = [
+      {
+        id: "m-text",
+        seq: 1,
+        type: "text" as const,
+        authorMemberId: "member-1",
+        props: {
+          kind: "event_subscription_channel_notice",
+          action: "attached",
+          destination_host: "hooks.slack.com",
+        },
+      },
+      {
+        id: "m-missing-action",
+        seq: 2,
+        type: "system" as const,
+        authorMemberId: "member-1",
+        props: {
+          kind: "event_subscription_channel_notice",
+          destination_host: "hooks.slack.com",
+        },
+      },
+      {
+        id: "m-unknown-action",
+        seq: 3,
+        type: "system" as const,
+        authorMemberId: "member-1",
+        props: {
+          kind: "event_subscription_channel_notice",
+          action: "deleted",
+          destination_host: "hooks.slack.com",
+        },
+      },
+      {
+        id: "m-upper-action",
+        seq: 4,
+        type: "system" as const,
+        authorMemberId: "member-1",
+        props: {
+          kind: "event_subscription_channel_notice",
+          action: "ATTACHED",
+          destination_host: "hooks.slack.com",
+        },
+      },
+      {
+        id: "m-upper-kind",
+        seq: 5,
+        type: "system" as const,
+        authorMemberId: "member-1",
+        props: {
+          kind: "EVENT_SUBSCRIPTION_CHANNEL_NOTICE",
+          action: "attached",
+          destination_host: "hooks.slack.com",
+        },
+      },
+      {
+        id: "m-padded-kind",
+        seq: 6,
+        type: "system" as const,
+        authorMemberId: "member-1",
+        props: {
+          kind: " event_subscription_channel_notice ",
+          action: "attached",
+          destination_host: "hooks.slack.com",
+        },
+      },
+      {
+        id: "m-external-source",
+        seq: 7,
+        type: "system" as const,
+        authorMemberId: "member-1",
+        props: {
+          source: "external_webhook",
+          kind: "event_subscription_channel_notice",
+          action: "attached",
+          destination_host: "hooks.slack.com",
+        },
+      },
+    ];
+
+    for (const bad of badCases) {
+      expect(parseChannelAutomationNotice(bad)).toBeNull();
+      expect(isChannelAutomationNotice(bad)).toBe(false);
+    }
+
+    // props.actor_member_id보다 서버 인증 작성자 authorMemberId를 우선한다.
+    const parsed = parseChannelAutomationNotice({
+      id: "m-author-priority",
+      seq: 8,
+      type: "system",
+      authorMemberId: "member-real-actor",
+      props: {
+        kind: "event_subscription_channel_notice",
+        action: "attached",
+        actor_member_id: "member-other-admin",
+        destination_host: "https://hooks.slack.com/services/T1/B2/EXAMPLE",
+      },
+    });
+    expect(parsed?.actorMemberId).toBe("member-real-actor");
+    expect(parsed?.destinationHost).toBe("hooks.slack.com");
   });
 });

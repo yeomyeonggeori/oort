@@ -117,6 +117,14 @@ export const MAX_SIMULTANEOUS_ARRIVALS = 3;
 
 const HEAD_LIMIT = 50;
 const PAGE_LIMIT = 50;
+const JUMP_OLDER_PAGE_LIMIT = 20;
+
+export type LoadUntilMessageOutcome =
+  | "found"
+  | "deleted"
+  | "missing"
+  | "older"
+  | "failed";
 
 /** 대화를 바꾼 첫 렌더가 내주는 빈 상태(#5678). 렌더마다 새 객체를 만들지 않는다. */
 const SWITCHING_STATE: TimelineState = emptyTimeline();
@@ -241,6 +249,14 @@ export interface UseTimelineResult {
    * 닿을 때마다 바로 다시 내지 않고 간격을 둔다(#5662).
    */
   loadOlder: () => Promise<void>;
+  /**
+   * 원문 이동(재알림 등)이 첫 쪽 밖의 메시지를 가리킬 때 기존 `fetchMessages` 페이지를
+   * 제한 횟수 안에서 거슬러 확인하고 타임라인에 합친다.
+   */
+  loadUntilMessage?: (
+    messageId: string,
+    targetSeq?: number | null
+  ) => Promise<LoadUntilMessageOutcome>;
   reload: () => void;
   loadingOlder: boolean;
   reachedStart: boolean;
@@ -334,6 +350,8 @@ export function useTimeline(
   const historyFloorOfRef = useRef(options.historyFloorOf);
   historyFloorOfRef.current = options.historyFloorOf;
   const [state, setState] = useState<TimelineState>(emptyTimeline);
+  const stateRef = useRef<TimelineState>(state);
+  stateRef.current = state;
   const [status, setStatus] = useState<UseTimelineResult["status"]>("loading");
   // 지금 `state`·`status` 가 어느 대화의 것인가(#5678). 대화를 바꾼 첫 렌더는 아래 읽기 효과가 비우기 **전**이라 앞 대화의 것을 들고 있다 —
   // 그대로 내주면 새 대화의 머리 아래 앞 대화의 줄, 또는 앞 대화가 비었으면 「…님과의 대화를 시작하세요」 빈 안내가 한 프레임 그려진다
@@ -356,6 +374,8 @@ export function useTimeline(
   const serverOffsetRef = useRef(serverOffsetMs);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [reachedStart, setReachedStart] = useState(false);
+  const reachedStartRef = useRef(reachedStart);
+  reachedStartRef.current = reachedStart;
   const [olderFailed, setOlderFailed] = useState(false);
   // 옛 쪽을 읽고 있는 대화(#5662). 상태(`loadingOlder`)의 클로저로 막으면 같은 틱의 두 부름(맨 위 닿음 · 다시 시도)이 둘 다 지나간다.
   const olderFlightRef = useRef<number | null>(null);
@@ -1265,6 +1285,75 @@ export function useTimeline(
     void readOlder(true);
   }, [readOlder]);
 
+  const seekMessageAnchor = useCallback(
+    async (
+      messageId: string,
+      targetSeq?: number | null
+    ): Promise<LoadUntilMessageOutcome> => {
+      if (!channelId) return "missing";
+      const visit = olderVisitRef.current;
+      const loaded = stateRef.current.messages.find((m) => uuidEq(m.id, messageId));
+      if (loaded !== undefined) {
+        return loaded.state === "deleted" ? "deleted" : "found";
+      }
+      let before = stateRef.current.oldestSeq;
+      const cursor = olderCursorRef.current;
+      if (cursor !== null && cursor.visit === visit) {
+        if (cursor.before === null) return "missing";
+        if (before === null || cursor.before < before) before = cursor.before;
+      }
+      if (before === null || reachedStartRef.current) return "missing";
+      const hasTargetSeq =
+        targetSeq !== null &&
+        targetSeq !== undefined &&
+        Number.isFinite(targetSeq);
+      if (hasTargetSeq && targetSeq >= before) {
+        return "missing";
+      }
+
+      for (let pageIndex = 0; pageIndex < JUMP_OLDER_PAGE_LIMIT; pageIndex += 1) {
+        try {
+          const page = await fetchMessages(workspaceId, channelId, {
+            before,
+            limit: PAGE_LIMIT,
+          });
+          if (channelRef.current !== channelId || olderVisitRef.current !== visit) {
+            return "failed";
+          }
+          applyBatch(page.messages);
+          olderCursorRef.current = { visit, before: page.nextBefore ?? null };
+          hydrateUnfurls(page.messages, channelId);
+          if (page.nextBefore === undefined) setReachedStart(true);
+
+          const matched = page.messages.find((m) => uuidEq(m.id, messageId));
+          if (matched !== undefined) {
+            return matched.state === "deleted" ? "deleted" : "found";
+          }
+          if (
+            page.nextBefore === undefined ||
+            page.nextBefore >= before ||
+            page.messages.length === 0
+          ) {
+            return "missing";
+          }
+          if (hasTargetSeq && page.nextBefore <= targetSeq) {
+            return "missing";
+          }
+          before = page.nextBefore;
+        } catch {
+          return "failed";
+        }
+      }
+      // 조회 한도(JUMP_OLDER_PAGE_LIMIT)에 닿았는데 다음 옛 쪽이 남아 있다:
+      // 순번이 없거나 아직 목표 순번에 닿지 않았으면 실제 삭제·유실이 아니라 조회 한도 초과("older")다.
+      if (!hasTargetSeq || before > targetSeq) {
+        return "older";
+      }
+      return "missing";
+    },
+    [workspaceId, channelId, applyBatch, hydrateUnfurls]
+  );
+
   const reload = useCallback(() => {
     keepOnReloadRef.current = newestSeqRef.current !== null;
     setReloadNonce((n) => n + 1);
@@ -1419,6 +1508,7 @@ export function useTimeline(
     discardAll,
     discardableCount,
     loadOlder,
+    loadUntilMessage: seekMessageAnchor,
     reload,
     loadingOlder,
     reachedStart: switching ? false : reachedStart,

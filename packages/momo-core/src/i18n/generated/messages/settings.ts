@@ -714,8 +714,6 @@ export const messageKeys = [
   "settings.doorbell.busyNote",
   "settings.doorbell.closeBanner",
   "settings.doorbell.connectPromptHint",
-  "settings.doorbell.emptyDetail",
-  "settings.doorbell.emptyHeadline",
   "settings.doorbell.errorConnectionNotActive",
   "settings.doorbell.errorConnectionNotFound",
   "settings.doorbell.errorContractMismatch",
@@ -742,7 +740,6 @@ export const messageKeys = [
   "settings.doorbell.precheckHeadline",
   "settings.doorbell.precheckItem1",
   "settings.doorbell.precheckItem2",
-  "settings.doorbell.precheckItem3",
   "settings.doorbell.register",
   "settings.doorbell.registeredLive",
   "settings.doorbell.registerFailedPrefix",
@@ -755,7 +752,6 @@ export const messageKeys = [
   "settings.doorbell.secretReplaceLabel",
   "settings.doorbell.secretRequired",
   "settings.doorbell.secretTooLong",
-  "settings.doorbell.serverCannotConfirm",
   "settings.doorbell.serverOffDetail",
   "settings.doorbell.serverOffHeadline",
   "settings.doorbell.statusFail",
@@ -782,6 +778,7 @@ export const messageKeys = [
   "settings.doorbell.testRecheck",
   "settings.doorbell.testRechecking",
   "settings.doorbell.testRequestedLive",
+  "settings.doorbell.unavailableNote",
   "settings.doorbell.unregister",
   "settings.doorbell.unregisterConfirm",
   "settings.doorbell.unregisteredLive",
@@ -1041,6 +1038,10 @@ export const messageKeys = [
   "settings.myTheme.modeLight",
   "settings.myTheme.name",
   "settings.myTheme.nameInvalid",
+  "settings.myTheme.originFile",
+  "settings.myTheme.originMine",
+  "settings.myTheme.originReceived",
+  "settings.myTheme.originStartedFrom",
   "settings.myTheme.preview",
   "settings.myTheme.previewHint",
   "settings.myTheme.reasonBand",
@@ -1455,6 +1456,8 @@ export const messageKeys = [
   "settings.thisSetting.nameInvalid",
   "settings.thisSetting.photoLeftOut",
   "settings.thisSetting.received",
+  "settings.thisSetting.revert",
+  "settings.thisSetting.reverted",
   "settings.thisSetting.saved",
   "settings.thisSetting.saveToMine",
   "settings.thisSetting.share",
@@ -1477,6 +1480,12 @@ export const messageKeys = [
   "settings.thisSetting.summaryPlain",
   "settings.thisSetting.title",
   "settings.thisSetting.tooLarge",
+  "settings.thisSetting.tryingOn",
+  "settings.thisSetting.tryOn",
+  "settings.thisSetting.tryOnAppliedUndo",
+  "settings.thisSetting.tryOnBeamLabel",
+  "settings.thisSetting.tryOnPillStatus",
+  "settings.thisSetting.tryOnRemaining",
   "settings.thisSetting.unreadable",
   "settings.updates.appLabel",
   "settings.updates.badgeAvailable",
@@ -2622,8 +2631,6 @@ export const argumentSpecs = {
   "settings.doorbell.busyNote": {},
   "settings.doorbell.closeBanner": {},
   "settings.doorbell.connectPromptHint": {},
-  "settings.doorbell.emptyDetail": {},
-  "settings.doorbell.emptyHeadline": {},
   "settings.doorbell.errorConnectionNotActive": {},
   "settings.doorbell.errorConnectionNotFound": {},
   "settings.doorbell.errorContractMismatch": {},
@@ -2653,7 +2660,6 @@ export const argumentSpecs = {
   "settings.doorbell.precheckHeadline": {},
   "settings.doorbell.precheckItem1": {},
   "settings.doorbell.precheckItem2": {},
-  "settings.doorbell.precheckItem3": {},
   "settings.doorbell.register": {},
   "settings.doorbell.registeredLive": {},
   "settings.doorbell.registerFailedPrefix": {},
@@ -2666,7 +2672,6 @@ export const argumentSpecs = {
   "settings.doorbell.secretReplaceLabel": {},
   "settings.doorbell.secretRequired": {},
   "settings.doorbell.secretTooLong": {},
-  "settings.doorbell.serverCannotConfirm": {},
   "settings.doorbell.serverOffDetail": {},
   "settings.doorbell.serverOffHeadline": {},
   "settings.doorbell.statusFail": {},
@@ -2695,6 +2700,7 @@ export const argumentSpecs = {
   "settings.doorbell.testRecheck": {},
   "settings.doorbell.testRechecking": {},
   "settings.doorbell.testRequestedLive": {},
+  "settings.doorbell.unavailableNote": {},
   "settings.doorbell.unregister": {},
   "settings.doorbell.unregisterConfirm": {},
   "settings.doorbell.unregisteredLive": {},
@@ -3016,6 +3022,17 @@ export const argumentSpecs = {
   "settings.myTheme.modeLight": {},
   "settings.myTheme.name": {},
   "settings.myTheme.nameInvalid": {},
+  "settings.myTheme.originFile": {
+    "file": "string"
+  },
+  "settings.myTheme.originMine": {},
+  "settings.myTheme.originReceived": {
+    "date": "string",
+    "name": "string"
+  },
+  "settings.myTheme.originStartedFrom": {
+    "name": "string"
+  },
   "settings.myTheme.preview": {},
   "settings.myTheme.previewHint": {
     "base": "string"
@@ -3531,6 +3548,8 @@ export const argumentSpecs = {
   "settings.thisSetting.nameInvalid": {},
   "settings.thisSetting.photoLeftOut": {},
   "settings.thisSetting.received": {},
+  "settings.thisSetting.revert": {},
+  "settings.thisSetting.reverted": {},
   "settings.thisSetting.saved": {
     "file": "string"
   },
@@ -3564,6 +3583,23 @@ export const argumentSpecs = {
   },
   "settings.thisSetting.title": {},
   "settings.thisSetting.tooLarge": {},
+  "settings.thisSetting.tryingOn": {
+    "name": "string"
+  },
+  "settings.thisSetting.tryOn": {},
+  "settings.thisSetting.tryOnAppliedUndo": {
+    "name": "string"
+  },
+  "settings.thisSetting.tryOnBeamLabel": {
+    "name": "string",
+    "remaining": "string"
+  },
+  "settings.thisSetting.tryOnPillStatus": {
+    "remaining": "string"
+  },
+  "settings.thisSetting.tryOnRemaining": {
+    "remaining": "string"
+  },
   "settings.thisSetting.unreadable": {},
   "settings.updates.appLabel": {},
   "settings.updates.badgeAvailable": {
@@ -4584,8 +4620,6 @@ export interface MessageArgs {
   "settings.doorbell.busyNote": Record<string, never>;
   "settings.doorbell.closeBanner": Record<string, never>;
   "settings.doorbell.connectPromptHint": Record<string, never>;
-  "settings.doorbell.emptyDetail": Record<string, never>;
-  "settings.doorbell.emptyHeadline": Record<string, never>;
   "settings.doorbell.errorConnectionNotActive": Record<string, never>;
   "settings.doorbell.errorConnectionNotFound": Record<string, never>;
   "settings.doorbell.errorContractMismatch": Record<string, never>;
@@ -4612,7 +4646,6 @@ export interface MessageArgs {
   "settings.doorbell.precheckHeadline": Record<string, never>;
   "settings.doorbell.precheckItem1": Record<string, never>;
   "settings.doorbell.precheckItem2": Record<string, never>;
-  "settings.doorbell.precheckItem3": Record<string, never>;
   "settings.doorbell.register": Record<string, never>;
   "settings.doorbell.registeredLive": Record<string, never>;
   "settings.doorbell.registerFailedPrefix": Record<string, never>;
@@ -4625,7 +4658,6 @@ export interface MessageArgs {
   "settings.doorbell.secretReplaceLabel": Record<string, never>;
   "settings.doorbell.secretRequired": Record<string, never>;
   "settings.doorbell.secretTooLong": Record<string, never>;
-  "settings.doorbell.serverCannotConfirm": Record<string, never>;
   "settings.doorbell.serverOffDetail": Record<string, never>;
   "settings.doorbell.serverOffHeadline": Record<string, never>;
   "settings.doorbell.statusFail": Record<string, never>;
@@ -4652,6 +4684,7 @@ export interface MessageArgs {
   "settings.doorbell.testRecheck": Record<string, never>;
   "settings.doorbell.testRechecking": Record<string, never>;
   "settings.doorbell.testRequestedLive": Record<string, never>;
+  "settings.doorbell.unavailableNote": Record<string, never>;
   "settings.doorbell.unregister": Record<string, never>;
   "settings.doorbell.unregisterConfirm": Record<string, never>;
   "settings.doorbell.unregisteredLive": Record<string, never>;
@@ -4911,6 +4944,10 @@ export interface MessageArgs {
   "settings.myTheme.modeLight": Record<string, never>;
   "settings.myTheme.name": Record<string, never>;
   "settings.myTheme.nameInvalid": Record<string, never>;
+  "settings.myTheme.originFile": { file: string };
+  "settings.myTheme.originMine": Record<string, never>;
+  "settings.myTheme.originReceived": { date: string; name: string };
+  "settings.myTheme.originStartedFrom": { name: string };
   "settings.myTheme.preview": Record<string, never>;
   "settings.myTheme.previewHint": { base: string };
   "settings.myTheme.reasonBand": Record<string, never>;
@@ -5325,6 +5362,8 @@ export interface MessageArgs {
   "settings.thisSetting.nameInvalid": Record<string, never>;
   "settings.thisSetting.photoLeftOut": Record<string, never>;
   "settings.thisSetting.received": Record<string, never>;
+  "settings.thisSetting.revert": Record<string, never>;
+  "settings.thisSetting.reverted": Record<string, never>;
   "settings.thisSetting.saved": { file: string };
   "settings.thisSetting.saveToMine": Record<string, never>;
   "settings.thisSetting.share": Record<string, never>;
@@ -5347,6 +5386,12 @@ export interface MessageArgs {
   "settings.thisSetting.summaryPlain": { base: string };
   "settings.thisSetting.title": Record<string, never>;
   "settings.thisSetting.tooLarge": Record<string, never>;
+  "settings.thisSetting.tryingOn": { name: string };
+  "settings.thisSetting.tryOn": Record<string, never>;
+  "settings.thisSetting.tryOnAppliedUndo": { name: string };
+  "settings.thisSetting.tryOnBeamLabel": { name: string; remaining: string };
+  "settings.thisSetting.tryOnPillStatus": { remaining: string };
+  "settings.thisSetting.tryOnRemaining": { remaining: string };
   "settings.thisSetting.unreadable": Record<string, never>;
   "settings.updates.appLabel": Record<string, never>;
   "settings.updates.badgeAvailable": { version: string };

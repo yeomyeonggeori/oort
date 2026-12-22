@@ -171,6 +171,10 @@ function useLiveActivityEntry({
         void executeStop();
         return;
       }
+      if (!system.serverSupported) {
+        setStep('idle');
+        return;
+      }
       if (!snapshot.disclosureSeen) {
         setStep('disclosure');
         return;
@@ -186,24 +190,25 @@ function useLiveActivityEntry({
       executeStop,
       openSettings,
       snapshot.disclosureSeen,
+      system.serverSupported,
       view.busy,
       view.mode,
     ],
   );
 
   const onConfirmDisclosure = useCallback(() => {
-    if (view.busy) return;
+    if (view.busy || !system.serverSupported) return;
     if (view.mode === 'other_active') {
       setStep('replace');
       return;
     }
     void executeStart();
-  }, [executeStart, view.busy, view.mode]);
+  }, [executeStart, system.serverSupported, view.busy, view.mode]);
 
   const onConfirmReplace = useCallback(() => {
-    if (view.busy) return;
+    if (view.busy || !system.serverSupported) return;
     void executeStart();
-  }, [executeStart, view.busy]);
+  }, [executeStart, system.serverSupported, view.busy]);
 
   const onCancelStep = useCallback(() => {
     setStep('idle');
