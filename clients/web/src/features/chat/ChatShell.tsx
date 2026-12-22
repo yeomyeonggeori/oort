@@ -93,7 +93,7 @@ import { searchEntryLabel, searchRoutePath } from "@momo/core/features/search/se
 import { CascadeProvider } from "@/features/timeline/cascadeRail";
 import { ThreadPanel } from "@/features/timeline/ThreadPanel";
 import { LongPressHint } from "@/features/timeline/LongPressHint";
-import { WorkPanel } from "@/features/work/WorkPanel";
+import { WorkPanel } from "@/features/work/LazyWorkPanel";
 import { TerminalDock } from "@/features/work/TerminalDock";
 import { toggleDock, useDockState } from "@/features/workbench/local/dockState";
 import { isDesktop } from "@/lib/tauri";

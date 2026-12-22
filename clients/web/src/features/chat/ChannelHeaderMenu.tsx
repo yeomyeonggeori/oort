@@ -17,7 +17,7 @@ import { Tooltip } from "@/design/ui/tooltip";
 import { ChannelTopicDialog } from "@/features/channels/ChannelContextControls";
 import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
 import { ChannelMemoryDialog } from "@/features/memory/ChannelMemoryDialog";
-import { ChannelGithubDialog } from "@/features/github/ChannelGithubDialog";
+import { lazyDialog } from "@/features/common/lazyDialog";
 import { PinListMenu } from "@/features/timeline/PinListMenu";
 import { canChangeWorkspaceMemory } from "@momo/core/features/memory/presentation";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
@@ -33,6 +33,11 @@ import {
   type ChannelActionKey,
 } from "@momo/core/features/channels/actionModel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+
+const ChannelGithubDialog = lazyDialog(() => import("@/features/github/ChannelGithubDialog").then((m) => m.ChannelGithubDialog), {
+  isOpen: (props) => props.open,
+  close: (props) => props.onOpenChange(false),
+});
 
 // =============================================================================
 // 대화 헤더 ⋮ 메뉴 (검수 피드백 #3 · #1865 · #6680). 트리거는 헤더 오른쪽 끝의

@@ -644,7 +644,8 @@ describe("흐름 ① 구독 로그인 (#2816 모달)", () => {
     const host = mountCard();
     const login = await until(host, "ai-connect-card-claude-login");
     act(() => login.click());
-    expect(q(host, "login-dialog")?.getAttribute("data-harness")).toBe("claude");
+    // 로그인 창은 처음 열 때 받는 묶음이다(#8029).
+    expect((await until(host, "login-dialog")).getAttribute("data-harness")).toBe("claude");
     vi.mocked(detectLocalHarnesses).mockResolvedValue(READY);
     act(() => q(host, "login-ok")?.click());
     await waitFor(() => expect(pillOf(q(host, "ai-connect-card-claude")).text).toBe("준비됨"));

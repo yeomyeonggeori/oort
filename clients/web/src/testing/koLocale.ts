@@ -1,3 +1,4 @@
+import { catalog as en } from "@momo/core/i18n/generated/en-US";
 import { catalog as ko } from "@momo/core/i18n/generated/ko-KR";
 import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
@@ -12,7 +13,7 @@ export async function koreanLocale(): Promise<AppLocale> {
       writePreference: () => undefined,
       readDevice: () => ({ languages: ["ko-KR"], timeZone: "Asia/Seoul" }),
     },
-    { loadCatalog: async () => ko, applyLang: () => undefined }
+    { loadCatalog: async (locale) => (locale === "en-US" ? en : ko), applyLang: () => undefined }
   );
 }
 
