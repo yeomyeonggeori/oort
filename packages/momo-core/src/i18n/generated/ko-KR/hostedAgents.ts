@@ -2779,6 +2779,26 @@ export const catalog: MessageCatalog = {
       "value": "이 서버는 아직 요청 거두기를 지원하지 않아요."
     }
   ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "부를 때 읽고 답하려면 이 권한도 켜 주세요: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "부를 때 읽고 답하려면 이 권한을 켜고 새로 연결해 주세요: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
   "hostedAgents.scope.connect": [
     {
       "type": 0,
@@ -2794,13 +2814,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "부른 메시지 읽기"
+      "value": "새 글 알림 받기"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "고른 채널에서 이 에이전트를 부른 메시지만 읽어요."
+      "value": "고른 채널에 새 글이 올라오거나 이 에이전트를 부르면 알아요. 내용은 보지 못해요."
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2818,13 +2838,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "작업 가져가기"
+      "value": "자기에게 온 글과 맡긴 일 읽기"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
     {
       "type": 0,
-      "value": "고른 채널에서 맡긴 작업을 가져가요. 다른 에이전트의 작업은 가져가지 못해요."
+      "value": "고른 채널에서 이 에이전트를 부른 글, 이 에이전트 글에 단 답글, 맡긴 일을 읽어요. 다른 에이전트의 일은 가져가지 못해요."
     }
   ],
   "hostedAgents.scope.messagesRead": [
@@ -2866,13 +2886,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "작업 결과 보고"
+      "value": "진행 알리고 답하기"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [
     {
       "type": 0,
-      "value": "가져간 작업의 진행과 결과를 알려요."
+      "value": "가져간 일의 진행을 알리고, 부른 자리에 답을 올려요."
     }
   ],
   "hostedAgents.wizard.activationLead": [

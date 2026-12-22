@@ -12,6 +12,7 @@
 //! | `a_channel_mention_goes_the_same_way` | 승인 채널의 `@handle` 멘션 | 멘션 job·inbox 이벤트·claim 중 한 곳이 끊김 |
 //! | `two_quick_dms_are_one_turn_and_the_next_one_after_the_claim_is_a_new_turn` | 연속 DM 합치기(#4017): run 1 · job 1 · message 이벤트 2 · agent_job 이벤트 1, 둘 다 job에 실림, 수령 뒤 DM은 새 run | 합치기가 claim·이벤트를 막거나 두 번째 말이 사라짐 |
 //! | `a_job_whose_inbox_page_was_already_read_is_still_taken_by_job_start` | 다른 wake가 inbox 페이지를 먼저 읽어 이벤트가 안 보여도 `oort_job_start {}`가 job을 가져감(루틴 5단계 안전망) | 안전망이 서버에서 깨짐 |
+//! | `the_default_approval_reads_the_call_and_answers_it_8068` | 승인 화면의 처음 값(`DEFAULT_HOSTED_SCOPES`)으로 연결 → 승인 → 부름 → 부른 글 읽기 → 답(#8068) | 기본 권한이 모자라 부른 글을 못 읽거나, 지난 대화까지 읽힘 |
 //! | `an_app_marked_agent_still_serves_its_owners_dm` | `agent.connector_owner_human_id`가 소유자인 에이전트의 소유자 DM(#3938 claim 술어) | 새 claim 술어가 소유자까지 막음 |
 //!
 //! 사실 확인용 시험이라 서버 코드를 고치지 않는다. 초록이면 「이 길은 서버에서 끊기지 않는다」는 증거다.
@@ -453,4 +454,165 @@ async fn an_app_marked_agent_still_serves_its_owners_dm() {
         "the owner's turn is served, not cancelled by the connector-owner predicate"
     );
     assert_eq!(w.audit_count("agent.connector_owner.job_closed").await, 0);
+}
+
+/// What the approval screen ticks before a person touches it, read out of the client source: a
+/// copy here would stay green while the screen hands out something else.
+fn default_approval_scopes() -> Vec<String> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../packages/momo-core/src/features/hostedAgents/approval.ts"
+    );
+    let source = std::fs::read_to_string(path).expect("approval.ts");
+    let list = source
+        .split_once("export const DEFAULT_HOSTED_SCOPES: readonly HostedAgentScope[] = [")
+        .and_then(|(_, rest)| rest.split_once("];"))
+        .map(|(list, _)| list)
+        .expect("DEFAULT_HOSTED_SCOPES in approval.ts");
+    let scopes: Vec<String> = list
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect();
+    assert!(!scopes.is_empty(), "DEFAULT_HOSTED_SCOPES is empty");
+    scopes
+}
+
+/// A person connects an agent the way the connect window does — create, the agent shows up with
+/// the pairing value, approve one channel with `scopes`, the agent comes back with the new
+/// value — over HTTP only. Returns the agent and its wire.
+async fn connect_through_the_window(
+    base: &str,
+    workspace: Uuid,
+    owner_jwt: &str,
+    channel: Uuid,
+    handle: &str,
+    scopes: &[String],
+) -> (Uuid, Wire) {
+    let http = reqwest::Client::new();
+    let connections = format!("{base}/v1/workspaces/{workspace}/hosted-agent-connections");
+    let post = |url: String, body: Value| {
+        let request = http.post(url).bearer_auth(owner_jwt).json(&body);
+        async move {
+            let response = request.send().await.expect("connection request");
+            let status = response.status().as_u16();
+            let body: Value = response.json().await.expect("connection answer");
+            assert_eq!(status, 201, "{}", body["error"]);
+            body
+        }
+    };
+    let created = post(
+        connections.clone(),
+        json!({"displayName": "에이전트", "handle": handle, "authMode": "static_bearer"}),
+    )
+    .await;
+    let connection = created["connection"]["id"].as_str().expect("connection");
+    let agent = created["connection"]["agentMemberId"]
+        .as_str()
+        .expect("agent");
+    let pairing = Wire::new(base, created["pairingCredential"].as_str().expect("value"));
+    assert_eq!(pairing.list().await.status, 200, "the agent is detected");
+    let confirmed = post(
+        format!("{connections}/{connection}/confirm"),
+        json!({
+            "agentMemberId": agent,
+            "audience": AUDIENCE,
+            "approvedChannelIds": [channel],
+            "approvedScopes": scopes,
+            "authMode": "static_bearer",
+        }),
+    )
+    .await;
+    let wire = Wire::new(base, confirmed["credential"].as_str().expect("value"));
+    assert_eq!(wire.list().await.status, 200, "the connection is active");
+    (Uuid::parse_str(agent).expect("agent uuid"), wire)
+}
+
+/// #8068 — 「부르면 읽고 답해요 · 지난 대화는 읽지 않아요」 on the approval screen's own default.
+/// The agent does what the pasted instruction says (inbox → claim → `oort_run_event` →
+/// `oort_run_complete`) and nothing else.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn the_default_approval_reads_the_call_and_answers_it_8068() {
+    let w = world().await;
+    let (_, admin_jwt) = seed_human(&w.su, w.workspace, "owner", "한지후").await;
+    // A new agent can only be approved for a channel people can browse to (ADR-0224 D13).
+    sqlx::query("UPDATE channel SET browse_listed = true WHERE workspace_id = $1 AND id = $2")
+        .bind(w.workspace)
+        .bind(w.public)
+        .execute(&w.su)
+        .await
+        .expect("browse_listed");
+    let before = "부르기 전에 나눈 이야기";
+    w.say(w.public, before).await;
+    let handle = format!("agent{}", &Uuid::new_v4().simple().to_string()[..8]);
+    let (agent, wire) = connect_through_the_window(
+        &w.base,
+        w.workspace,
+        &admin_jwt,
+        w.public,
+        &handle,
+        &default_approval_scopes(),
+    )
+    .await;
+
+    let asked = "이번 주 일정 모아줘";
+    let call = w.say(w.public, &format!("@{handle} {asked}")).await;
+
+    let inbox = wire.inbox(None).await;
+    assert!(inbox.is_ok(), "the inbox opens: {inbox:?}");
+    assert_eq!(
+        kinds_in(&events(&inbox), w.public),
+        vec!["agent_job".to_string(), "message".to_string()],
+        "{:?}",
+        inbox.body
+    );
+    let claimed = wire.tool("oort_jobs_claim", json!({"limit": 10})).await;
+    assert!(claimed.is_ok(), "the claim opens: {claimed:?}");
+    let jobs = claimed.structured()["jobs"].as_array().expect("jobs");
+    // Coming alive may bring other work (a welcome); the call is the one its message triggered.
+    let job = jobs
+        .iter()
+        .find(|job| {
+            job["work"]["triggerMessageId"]
+                .as_str()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&call.to_string()))
+        })
+        .unwrap_or_else(|| panic!("the call is handed over: {:?}", claimed.body));
+    assert!(
+        job["work"]["prompt"]
+            .as_str()
+            .is_some_and(|prompt| prompt.contains(asked)),
+        "the agent reads what it was asked: {job}"
+    );
+    let lease = job["leaseHandle"].as_str().expect("leaseHandle");
+    let event = wire.run_event(lease, "일정 모으는 중").await;
+    assert!(event.is_ok(), "the progress report opens: {event:?}");
+    let done = wire.run_complete(lease, "일정 모았어요").await;
+    assert!(done.is_ok(), "the answer opens: {done:?}");
+    let answers: Vec<String> = sqlx::query_scalar(
+        "SELECT body FROM message WHERE workspace_id = $1 AND channel_id = $2 \
+            AND author_member_id = $3 ORDER BY seq",
+    )
+    .bind(w.workspace)
+    .bind(w.public)
+    .bind(agent)
+    .fetch_all(&w.su)
+    .await
+    .expect("answers");
+    assert_eq!(answers, vec!["일정 모았어요".to_string()]);
+
+    // The other half of the sentence: nothing said before the call comes along.
+    let past = wire
+        .tool("oort_conversation_read", json!({"channelId": w.public}))
+        .await;
+    assert!(!past.is_ok(), "past messages stay closed: {past:?}");
+    for reply in [&inbox, &claimed, &past] {
+        assert!(
+            !reply.body.to_string().contains(before),
+            "a message from before the call leaked: {:?}",
+            reply.body
+        );
+    }
 }

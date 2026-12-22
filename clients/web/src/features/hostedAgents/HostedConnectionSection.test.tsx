@@ -15,6 +15,9 @@ import {
   listHostedConnections,
 } from "@momo/core/features/hostedAgents/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { HostedConnectionSection } from "./HostedConnectionSection";
 
 // =============================================================================
@@ -117,7 +120,10 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
 
-beforeAll(() => {
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -190,21 +196,24 @@ function mountLedger(connection: ReturnType<typeof wireConnection>): HTMLElement
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
-    QueryClientProvider,
-    { client },
-    createElement(
-      SessionProvider,
-      { value: sessionValue() },
-      createElement(HostedConnectionSection, {
-        agentMemberId: AGENT_ID,
-        agentLabel: "김인턴",
-        title: `김인턴 · ${connection.status}`,
-        connectionId: connection.id,
-        offline: false,
-      })
-    )
-  );
+  const tree: ReactElement = createElement(LocaleProvider, {
+    locale: ko,
+    children: createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        SessionProvider,
+        { value: sessionValue() },
+        createElement(HostedConnectionSection, {
+          agentMemberId: AGENT_ID,
+          agentLabel: "김인턴",
+          title: `김인턴 · ${connection.status}`,
+          connectionId: connection.id,
+          offline: false,
+        })
+      )
+    ),
+  });
   act(() => mountedRoot?.render(tree));
   return host;
 }
@@ -223,6 +232,36 @@ async function waitFor(
     });
   }
 }
+
+describe("이미 연결된 에이전트의 모자란 권한 (#8068)", () => {
+  const before = ["agent:port:connect", "agent:inbox:read", "messages:write"];
+  const missing = (host: HTMLElement) =>
+    host.querySelector('[data-testid="hosted-scopes-missing"]')?.textContent ?? null;
+
+  it("전의 기본 권한으로 연결됐으면 무엇을 켜고 새로 연결할지 말한다", async () => {
+    const host = mountLedger(wireConnection({ status: "active", approvedScopes: before }));
+    await waitFor(() => missing(host) !== null, "missing scopes");
+    expect(missing(host)).toContain("새로 연결해 주세요");
+    expect(missing(host)).toContain("자기에게 온 글과 맡긴 일 읽기 · 진행 알리고 답하기");
+  });
+
+  it("권한이 다 있거나 아직 연결 중이면 말하지 않는다", async () => {
+    for (const connection of [
+      wireConnection({
+        status: "active",
+        approvedScopes: [...before, "agent:jobs:read", "agent:runs:callback"],
+      }),
+      wireConnection({ status: "detected" }),
+    ]) {
+      const host = mountLedger(connection);
+      await waitFor(
+        () => host.querySelector('[data-landing="start"]') !== null,
+        "start panel"
+      );
+      expect(missing(host)).toBeNull();
+    }
+  });
+});
 
 describe("완료 헤드라인은 서버 disconnected 만 그린다", () => {
   it("cleanup_pending 장부는 완료 문장을 그리지 않는다", async () => {

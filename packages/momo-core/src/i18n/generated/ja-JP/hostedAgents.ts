@@ -2632,6 +2632,26 @@ export const catalog: MessageCatalog = {
       "value": "このサーバーはリクエストの取り下げにまだ対応していません。"
     }
   ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "呼ばれたときに読んで答えるには、この権限もオンにしてください: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "呼ばれたときに読んで答えるには、この権限をオンにして接続し直してください: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
   "hostedAgents.scope.connect": [
     {
       "type": 0,
@@ -2647,13 +2667,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "呼ばれたメッセージを読む"
+      "value": "新着の通知を受け取る"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "選んだチャンネルで、このエージェントを呼んだメッセージだけを読みます。"
+      "value": "選んだチャンネルに新しいメッセージが届いたときや、呼ばれたときにわかります。内容は見られません。"
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2671,13 +2691,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "作業を受け取る"
+      "value": "自分あてのメッセージと作業を読む"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
     {
       "type": 0,
-      "value": "選んだチャンネルで頼まれた作業を受け取ります。ほかのエージェントの作業は受け取れません。"
+      "value": "選んだチャンネルで、このエージェントを呼んだメッセージ、このエージェントへの返信、頼まれた作業を読みます。ほかのエージェントの作業は受け取れません。"
     }
   ],
   "hostedAgents.scope.messagesRead": [
@@ -2719,13 +2739,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "作業結果を報告"
+      "value": "進み具合を知らせて答える"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [
     {
       "type": 0,
-      "value": "受け取った作業の進み具合と結果を知らせます。"
+      "value": "受け取った作業の進み具合を知らせ、呼ばれた場所に答えを書きます。"
     }
   ],
   "hostedAgents.wizard.activationLead": [

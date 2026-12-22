@@ -95,6 +95,7 @@ import {
   channelApprovalChoices,
   DEFAULT_HOSTED_SCOPES,
   HOSTED_SCOPE_CHOICES,
+  missingAnswerScopeKeys,
   normalizeScopes,
   scopeSummaryKeys,
   startChannelState,
@@ -1458,6 +1459,7 @@ function ApprovalStep({
   }));
   const scopes = normalizeScopes(scopeSelection);
   const summary = scopeSummaryKeys(scopes);
+  const missing = missingAnswerScopeKeys(scopes);
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -1552,6 +1554,16 @@ function ApprovalStep({
           testId="hosted-scopes"
         />
       </Fold>
+      {missing.length > 0 && (
+        <InlineBanner
+          variant="band"
+          tone="warn"
+          message={formatMessage("hostedAgents.scope.answerNeeds", {
+            scopes: missing.map((key) => formatMessage(key)).join(" · "),
+          })}
+          testId="hosted-scopes-missing"
+        />
+      )}
     </div>
   );
 }
