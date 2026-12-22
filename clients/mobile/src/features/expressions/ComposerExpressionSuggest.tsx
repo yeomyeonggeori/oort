@@ -147,8 +147,16 @@ export interface ComposerExpressionSuggestProps {
 }
 
 /** 늘 마운트되어 있다: 줄이 지는 짧은 움직임(마지막 그림이 옅어진다)을 이 부품이 쥔다. 아무것도 없으면 아무것도 그리지 않는다. */
-export function ComposerExpressionSuggest(props: ComposerExpressionSuggestProps) {
-  const {items, muted} = props;
+export function ComposerExpressionSuggest({
+  items,
+  muted,
+  marginHorizontal,
+  onUnmute,
+  onPick,
+  onMute,
+  onDismiss,
+  onHold,
+}: ComposerExpressionSuggestProps) {
   const formatMessage = useExpressionMessages();
   const styles = useStyles(buildStyles);
   const reduceMotion = useReduceMotionRef();
@@ -197,7 +205,7 @@ export function ComposerExpressionSuggest(props: ComposerExpressionSuggestProps)
       act(...args);
     };
   return (
-    <View style={[styles.host, {paddingHorizontal: props.marginHorizontal}]} pointerEvents="box-none" testID="composer-expression-suggest-host">
+    <View style={[styles.host, {paddingHorizontal: marginHorizontal}]} pointerEvents="box-none" testID="composer-expression-suggest-host">
       {mutedText !== null ? (
         <View style={styles.undo} testID="composer-expression-suggest-undo">
           <Sentence style={styles.undoText}>{mutedText}</Sentence>
@@ -205,7 +213,7 @@ export function ComposerExpressionSuggest(props: ComposerExpressionSuggestProps)
             size="small"
             label={formatMessage('expressions.suggest.unmute')}
             pressRetentionOffset={{top: windowHeight, bottom: windowHeight}}
-            onPress={() => props.onUnmute()}
+            onPress={() => onUnmute()}
             testID="composer-expression-suggest-unmute"
           />
         </View>
@@ -215,11 +223,11 @@ export function ComposerExpressionSuggest(props: ComposerExpressionSuggestProps)
           items={shown}
           leaving={leaving}
           presence={presence}
-          onPick={closing(props.onPick)}
-          onMute={closing(props.onMute)}
-          onDismiss={closing(props.onDismiss)}
-          onHold={props.onHold}
-          marginHorizontal={props.marginHorizontal}
+          onPick={closing(onPick)}
+          onMute={closing(onMute)}
+          onDismiss={closing(onDismiss)}
+          onHold={onHold}
+          marginHorizontal={marginHorizontal}
         />
       ) : null}
     </View>
