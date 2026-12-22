@@ -369,6 +369,11 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("event_subscription_notice", &["SELECT", "INSERT", "UPDATE"], "#7733"),
     ("hosted_quick_add_preview_consumption", &["SELECT", "INSERT", "DELETE"], "#7505"),
     ("live_activity_registration", &["SELECT", "INSERT", "UPDATE", "DELETE"], "#7520"),
+    ("project", &["SELECT", "INSERT", "UPDATE"], "#8123"),
+    ("project_channel", &["SELECT", "INSERT", "UPDATE"], "#8123"),
+    ("project_member", &["SELECT", "INSERT", "UPDATE"], "#8123"),
+    ("project_milestone", &["SELECT", "INSERT", "UPDATE"], "#8123"),
+    ("project_stage", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("team_subscription_admin_notification", &["SELECT", "INSERT", "UPDATE"], "#7757"),
 ];
 

@@ -1,5 +1,5 @@
 -- =============================================================================
--- 310_agent_invites.sql — 미리 승인한 초대 (#8079, ADR-0162 증보 18 IV1 ~ IV7, Accepted 2026-12-22)
+-- 321_agent_invites.sql — 미리 승인한 초대 (#8079, ADR-0162 증보 18 IV1 ~ IV7, Accepted 2026-12-22)
 --
 -- 1) hosted_agent_connection.entry_path ('pairing' | 'invite'). 초대로 만든 연결은 연결 값이 없다
 --    (해시 NULL). 만든 뒤에는 바뀌지 않는다.

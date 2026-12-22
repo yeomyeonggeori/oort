@@ -21,7 +21,7 @@
 
 **승격 → 프리퍼블리시(`gate:csp-deploy`) → 발행(dispatch · owner 승인) →
 digest 수거 → 태그(빌드 커밋에) → Release(digest 표) → 매니페스트 생성·커밋 →
-SELF_HOST 문면 확인.**
+SELF_HOST 문면 확인 → 서버 교체([relay 먼저](#8-서버-교체-relay-먼저)).**
 
 릴리스는 **main 기준**이다. 태그는 승격 커밋에 앉힌다 — track 브랜치 HEAD가
 아니다.
@@ -310,6 +310,36 @@ scripts/self_host_env.sh --published-image "$IMAGE_REF"
 
 ---
 
+## 8. 서버 교체: relay 먼저
+
+방을 나갔거나 추방된 사람의 실시간 구독은 새 api가 넣은 해제 행을 **새 relay**가 끊는다(#5393).
+옛 relay는 그 행을 `failed`로 끝낸다. 새 api와 옛 relay가 함께 도는 동안 나간 사람은 다시
+접속할 때까지 그 방의 새 글을 받는다.
+
+1. **relay**를 새 이미지로 바꾼다.
+2. **옛 relay가 꺼진 것을 확인한다.** 새 relay가 떴다는 것만으로는 모자란다.
+3. **api**와 나머지를 바꾼다.
+
+되돌릴 때는 거꾸로 api를 먼저, relay를 나중에 바꾼다.
+
+- compose: `scripts/self_host_env.sh --compose up -d --pull missing --wait relay`를 먼저 돌린다.
+  relay는 migrate가 끝나야 뜬다.
+- Railway: [infra/railway/README.md](../infra/railway/README.md) 「Backups and upgrades」.
+  migration이 api의 pre-deploy에서 돌기 때문에 새 relay가 잠시 옛 스키마에서 돈다.
+  v0.1.47 스키마에서 도는 것은 확인했다(2026-12-22, 하트비트 경고만 남는다).
+  새 relay가 새 migration을 요구하는 판이면 옛 relay를 먼저 끄고 → api → 새 relay 차례로 한다.
+  그동안 실시간은 멈추지만 글은 저장되고 대기 행으로 남았다가 나간다.
+
+**틈이 있었다면**(새 api와 옛 relay가 함께 돌았다면) 새 relay만 도는 상태에서 버려진 해제 행을
+되살린다. `RELAY_DATABASE_URL`(`momo_relay`)로 돌린다. `momo_app`은 RLS 때문에 오류 없이 0행만 고친다.
+
+```sql
+UPDATE outbox SET status='pending', attempts=0, available_at=now()
+ WHERE kind='broadcast' AND method LIKE 'unsubscribe%' AND status='failed';
+```
+
+---
+
 ## 데스크탑 next 채널과의 경계
 
 이 문서는 **서버/이미지** 릴리스다. 산출물은 GHCR digest 2본과 `v0.x` 태그,
@@ -510,6 +540,16 @@ curl -sI https://github.com/yeomyeonggeori/oort/releases/latest/download/oort-ma
 이 문서를 쓴 PR 이 확인하지 못했다(runtime-unverified). 미션은 올린 뒤 기기에 깔린 앱의
 설정 시트 버전 줄 `oort x.y.z (빌드)` 의 숫자와 같은 값인지 한 번 대조한다.
 
+- **팀 그룹에 열기 → 이 JSON 고치기 → 점검**은 한 묶음이다(#8118). 셋이 끝나야 배포가 끝난 것이다. 2026-12-22까지
+  이 파일이 두 판 앞에 멈춰 있어 새 판을 앱 안에서 알려 주지 못했다. owner 1인 그룹에만 연 시험 빌드에서는 고치지 않는다.
+
+  ```sh
+  scripts/check_release_surfaces.py --version 0.1.N --phone-build <올린 빌드 번호>
+  scripts/check_release_surfaces.py --version 0.1.N --phone-build <올린 빌드 번호> --phone-not-open
+  ```
+
+  첫 줄은 맥 피드 · 내려받기 사이트 · 폰 안내가 모두 새 판인지 대조하고 하나라도 다르면 실패한다. 둘째 줄은 폰 빌드를
+  아직 팀에 열지 않았을 때 쓰며, 안내가 그 빌드를 미리 약속하지 않는지 본다.
 - 올리지 않으면 아무 일도 없다: 앱은 JSON 을 못 읽거나 같은 빌드면 배너를 그리지 않는다.
 - 되돌릴 때는 `latest_build` 를 앱들이 이미 가진 값 이하로 내리거나 파일을 지운다. 배너가 사라진다.
 - 시크릿·개인 정보는 이 파일에 쓰지 않는다. 앱은 쿠키·토큰 없이 `GET` 한 번만 한다.

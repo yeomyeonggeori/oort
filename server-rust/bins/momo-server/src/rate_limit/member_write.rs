@@ -82,10 +82,12 @@ pub enum MemberWrite {
     /// `POST …/work-items` (ADR-0222 원장-1, #6101): a person creates a numbered work item.
     /// App sessions and developer connections share this budget across REST and MCP (ADR-0216 D25).
     /// Retries and handler refusals also spend a unit, but allocate no additional number.
+    /// `POST …/projects` (ADR-0236, #8123) spends it too.
     WorkItemCreate,
     /// `PATCH …/work-items/{number}` (ADR-0222 증보 H5 · H7, #7264): a person edits a work item. Human
     /// app sessions only. One accepted request can write the item, one progress-log line per changed
     /// field, an audit row and a room frame. A key space of its own; the number is the create budget's.
+    /// Every project write but creation (ADR-0236, #8123) spends it too.
     WorkItemEdit,
     /// `POST …/message-refs/resolve` (ADR-0226 D10, #6366): resolve structured message references
     /// in batch for a person's app session. In-process sliding window: resets on restart and scales

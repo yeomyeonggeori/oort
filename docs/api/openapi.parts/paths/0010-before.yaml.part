@@ -9141,8 +9141,11 @@ paths:
         (queued / claimed / running / awaiting_approval / paused / terminal),
         the delivery job's `leaseState` (`stale` means expired and not
         re-claimed — the agent may still return), `queuePosition` among the
-        agent's claimable queue (1 = next), the latest reported stage, and for a
-        finished run a closed `endReason`. Runs ahead in channels the caller is
+        agent's claimable queue (1 = next), the latest reported stage, how many steps
+        of the newest plan are done (`planDone` of `planTotal`, never their text), and
+        for a finished run a closed `endReason` and its `result`. `hasWorkItem` says
+        whether the run belongs to a work item and `workItemNumber` which one, the
+        number only to a caller who can see that item (ADR-0222 증보 2026-12-22 K6). Runs ahead in channels the caller is
         not a member of are counted in `aheadTotal` and never named. Active human
         members of this channel only. Managed and BYOA agents' runs are not listed,
         with one exception (ADR-0201 증보 v3.3, #4968): a run of the workspace's team AI

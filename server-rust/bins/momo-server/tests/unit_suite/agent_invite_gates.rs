@@ -4,7 +4,7 @@
 use momo_server::routes::agent_owner_notifications::OwnerNoticeAction;
 use std::collections::BTreeSet;
 
-const MIGRATION: &str = include_str!("../../../../../server/Migrations/310_agent_invites.sql");
+const MIGRATION: &str = include_str!("../../../../../server/Migrations/321_agent_invites.sql");
 const DEV_ROLES: &str = include_str!("../../../../../infra/rust/sql/bootstrap_roles.sql");
 const RUNTIME_ROLES: &str =
     include_str!("../../../../../infra/rust/sql/bootstrap_runtime_roles.sql");

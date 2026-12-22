@@ -61,6 +61,9 @@ pub mod scheduler;
 mod session_end;
 pub mod status_reaction_sweep;
 pub mod work_host_auth;
+/// ADR-0222 증보 2026-12-22 K1 · K3 · K7 (#8071): the tick that makes work items out of runs.
+pub mod work_item_follow;
+mod work_item_title;
 
 pub use realtime_advert::{
     host_is_loopback_or_lan, requires_device_link_sas, DriveLocalBase, RealtimeAdvert,
@@ -316,6 +319,9 @@ pub struct AppState {
     /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
     pub shared_runner_profiles_enabled: bool,
+    /// ADR-0236 WV-2a (#8123) — the operator's switch for projects (`MOMO_PROJECTS_ENABLED`,
+    /// default **off**). Off, every project route answers 404.
+    pub projects_enabled: bool,
     /// ADR-0228 D2 · 로8 (#7791): optional operator-declared model list offered by the shared
     /// runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`). Empty uses the measured provider catalog.
     pub shared_runner_allowed_models: Vec<String>,
@@ -598,6 +604,7 @@ impl AppState {
                 momo_agent::team_subscription::TeamSubscriptionTurnCaps::default(),
             agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
+            projects_enabled: false,
             shared_runner_allowed_models: Vec::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
@@ -1115,6 +1122,12 @@ impl AppState {
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, ADR-0228, #7702). Default: off.
     pub fn with_shared_runner_profiles_enabled(mut self, enabled: bool) -> Self {
         self.shared_runner_profiles_enabled = enabled;
+        self
+    }
+
+    /// Set the projects switch (`MOMO_PROJECTS_ENABLED`, ADR-0236, #8123). Default: off.
+    pub fn with_projects_enabled(mut self, enabled: bool) -> Self {
+        self.projects_enabled = enabled;
         self
     }
 
@@ -2711,6 +2724,55 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
             delete(routes::work_item_participants::remove),
+        )
+        // #8123 (ADR-0236 WV-2a) — 프로젝트 · 멤버 · 단계 · 묶음. 앱의 사람 세션만: 에이전트 · 개발자 토큰 · 서명 호스트
+        // 표에는 줄이 없다. 스위치(MOMO_PROJECTS_ENABLED)가 꺼져 있으면 모두 404.
+        .route(
+            "/v1/workspaces/{ws}/projects",
+            post(routes::projects::create)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemCreate))
+                .get(routes::projects::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/leaderless",
+            get(routes::projects::list_leaderless),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}",
+            patch(routes::projects::update)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit))
+                .get(routes::projects::get_one),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/lead",
+            post(routes::projects::restore_lead)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/members",
+            post(routes::projects::add_member)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/members/{member}",
+            patch(routes::projects::update_member)
+                .delete(routes::projects::remove_member)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/stages/{stage}",
+            patch(routes::projects::update_stage)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/milestones",
+            post(routes::projects::create_milestone)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/milestones/{milestone}",
+            patch(routes::projects::update_milestone)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
         )
         // #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — 담당자가 공간을 떠난 열린 일감의 인계 대기와
         // 홈 채널 관리자 개별 알림 읽기(사람 앱 세션만, 열 때마다 홈 채널 멤버십 재확인).

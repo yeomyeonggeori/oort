@@ -130,6 +130,8 @@ pub mod plugins;
 /// in [`ephemeral`]; the connection ① half never reaches the server.
 pub mod presence;
 pub mod presence_activity;
+/// #8123 (ADR-0236 WV-2a) — projects: people, agents, stages and milestones (app session only).
+pub mod projects;
 pub mod provider_default_ai;
 pub mod provider_limits;
 pub mod provider_link;
@@ -148,6 +150,8 @@ pub(crate) mod requested_apps;
 pub mod roster;
 /// ADR-0186 v6 R-f / #4763 — `AgentRunProgress.bundle`: one approval of a run, read for the viewer.
 pub(crate) mod run_bundle;
+/// ADR-0222 증보 2026-12-22 K6 / #8072 — the number of a run's work item, for a viewer who sees the item.
+pub(crate) mod run_work_item;
 /// ADR-0208 / #4214 — scheduled messages (human-only, owner-scoped, outbox event on every change).
 pub mod scheduled_messages;
 pub mod search;

@@ -707,12 +707,10 @@ async fn other_paths_never_list_a_suspended_person() {
     assert!(!added);
 
     // (d) the team AI's member list, requested by the owner, on its roster branch
-    // (the requester's own view, i.e. a 1:1 DM with the helper). Run on `momo_app`
-    // (NOBYPASSRLS, tenant GUC) rather than under `momo_helper_read`: that role has
-    // no SELECT on `human`, which the roster query joins, so this branch cannot run
-    // under it at all today — a separate defect, handed off rather than fixed here.
+    // (the requester's own view, i.e. a 1:1 DM with the helper), under the role the
+    // worker reads with (#8022).
     use momo_workspace_actions::team_ai_tools::{
-        execute_read_tool_in_tx, Audience, ReadScope, ToolOutcome,
+        enter_helper_read_role, execute_read_tool_in_tx, Audience, ReadScope, ToolOutcome,
     };
     let scope = ReadScope {
         workspace_id: ws,
@@ -720,11 +718,12 @@ async fn other_paths_never_list_a_suspended_person() {
         reply_channel: channel,
         audience: Audience::RequesterView,
     };
-    let outcome = momo_db::with_tenant_tx(&app, ws, move |conn| {
+    let outcome = momo_db::with_tenant_tx(&su, ws, move |conn| {
         let scope = scope.clone();
-        Box::pin(
-            async move { execute_read_tool_in_tx(conn, &scope, "list_members", &json!({})).await },
-        )
+        Box::pin(async move {
+            enter_helper_read_role(conn).await?;
+            execute_read_tool_in_tx(conn, &scope, "list_members", &json!({})).await
+        })
     })
     .await
     .expect("list_members on the roster branch");
