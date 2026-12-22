@@ -44,7 +44,7 @@ describe("지금 맞는 꼬리표·이름은 그대로 맞는다", () => {
     expect(word !== null && word !== "pending" && expressionSuggestItems(index, word), `${label} ← ${typed}`).toEqual([item]);
   };
   it("한 글자·표에 없는 말·두 낱말·반복·오타처럼 보이는 말·그림 문자", () => {
-    const labels = ["밥", "잠", "ㅋ", "배포", "하하하", "힘듦", "회의 중", "할 수 있어!", "햇살", "엇박자", "🎉", "ㅠㅜ", "ㅋㅎㅋㅎ", "OK", "개이득ㅋㅋ", "안 웃겨", ...CATALOG.flatMap((item) => [...item.tags, item.displayName, item.name])];
+    const labels = ["밥", "잠", "ㅋ", "배포", "하하하", "힘듦", "회의 중", "할 수 있어!", "햇살", "엇박자", "🎉", "ㅠㅜ", "ㅋㅎㅋㅎ", "OK", "개이득ㅋㅋ", "안 웃겨", "배포 완료", "진짜 대박", "오늘도 화이팅", ...CATALOG.flatMap((item) => [...item.tags, item.displayName, item.name])];
     for (const label of labels) {
       expect(planExpressionSuggest({ text: label }, [made("x", [label])]).trigger, label).not.toBeNull();
       for (const typed of [label, `${label} `, `${label}!!`, label.normalize("NFD")]) holds(label, typed);
@@ -64,6 +64,16 @@ describe("expressionSuggestItems: 어느 그림을 어떤 차례로", () => {
     expect(ids()).toEqual(["t", "n", "a", "y", "z"]);
     expect(ids({ recent: ["z"], favorites: ["y", "other"] })).toEqual(["t", "n", "z", "y", "a"]);
     expect(ids({ picked: { laugh: ["a"], thanks: ["z"] } })).toEqual(["a", "t", "n", "y", "z"]);
+  });
+  it("앞말과 붙여 읽어도 꼬리표가 똑같은 그림이 앞이고, 짧은 글 전체와 똑같은 그림은 그보다 앞이다", () => {
+    const catalog = [...[..."abcdef"].map((id) => made(id, ["ㅋㅋ"])), made("z", ["웃겨"]), made("ship", ["배포"]), made("both", ["야근 배포"])];
+    const index = indexExpressionSuggest(catalog);
+    const ids = (text: string): string[] => {
+      const { word } = readExpressionSuggestText(text, null, index, true);
+      return word === null || word === "pending" ? [] : expressionSuggestItems(index, word).map((item) => item.id);
+    };
+    for (const text of ["웃겨", "너무 웃겨", "그거 진짜 웃겨"]) expect(ids(text), text).toEqual(["z", ..."abcd"]);
+    expect(ids("야근 배포")).toEqual(["both", "ship"]);
   });
   it("작은 팀 이모지와 숨긴 그림은 없고, 같은 그림은 한 번, 다섯 개까지다", () => {
     const catalog = [made("tiny", ["웃겨"], { kind: "emoji" }), made("gone", ["웃겨"], { status: "hidden" }), ...[..."abcdefg"].map((id) => made(id, ["웃겨", "ㅋㅋ"]))];

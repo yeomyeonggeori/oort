@@ -317,23 +317,26 @@ export function readExpressionSuggestText(
   const { words: known, prefixes } = forms();
   const before = at > 0 ? words[at - 1] : "";
   const joined = at > 0 ? (before + raw).replace(EDGE, "") : "";
+  // 짧은 글 전체(「회의 중」)도 맞춰 보는 것은 지금 화면의 규칙 그대로다.
+  const short = text.length <= SHORT_TEXT ? normalizeKeyword(text) : "";
+  const whole = [...short].length <= EXPRESSION_SUGGEST_WHOLE_TEXT_MAX ? canonicalKeyword(short) : "";
+  /** 꼬리표와 대 볼 꼴은 긴 것부터 고른다: 글 전체 → 앞말과 붙인 것 → 낱말. 뜻은 읽은 그대로다. */
+  const found = (word: ExpressionSuggestWord): ExpressionSuggestReading => {
+    const keyword = [whole, canonicalKeyword(joined), canonicalKeyword(raw)].find((key) => key !== "" && isTag(key));
+    return answer(keyword === undefined ? word : { ...word, keyword });
+  };
   if (joined !== "") {
     const pair = /[.,!?~]$/u.test(before) ? null : findForm(fixTypos(joined), () => false);
-    if (pair?.sure && !findForm(before.replace(EDGE, ""), () => false)?.sure) return answer(wordOf(pair, joined));
+    if (pair?.sure && !findForm(before.replace(EDGE, ""), () => false)?.sure) return found(wordOf(pair, joined));
     const triple = at > 1 ? known.get(words[at - 2] + joined) : undefined;
-    if (triple?.sure) return answer(wordOf(triple, words[at - 2] + joined));
+    if (triple?.sure) return found(wordOf(triple, words[at - 2] + joined));
   }
   const negated = lexicon.negate.includes(before);
   let word = readWord(raw, isTag, finished || blank);
   if (word !== "pending" && negated) word = null;
   if (word === null && !blank && joined !== "" && prefixes.has(keyJamo(joined))) word = "pending";
-  if (word === null || word === "pending") {
-    // 짧은 글 전체가 꼬리표·이름 하나와 똑같다(「회의 중」). 지금 화면의 규칙 그대로다.
-    const whole = text.length <= SHORT_TEXT ? normalizeKeyword(text) : "";
-    const keyword = [...whole].length <= EXPRESSION_SUGGEST_WHOLE_TEXT_MAX ? canonicalKeyword(whole) : "";
-    if (keyword !== "" && isTag(keyword)) return answer(wordOf({ meaning: known.get(keyword)?.meaning ?? tagMeaning(keyword), sure: false }, keyword));
-  }
-  return answer(word);
+  if (word !== null && word !== "pending") return found(word);
+  return answer(whole !== "" && isTag(whole) ? wordOf({ meaning: known.get(whole)?.meaning ?? tagMeaning(whole), sure: false }, whole) : word);
 }
 
 // ── 보관함 색인 ──
@@ -396,7 +399,9 @@ export function expressionSuggestItems<T extends ExpressionSuggestCandidate>(
   use: ExpressionSuggestUse = {},
 ): T[] {
   const tiers = new Map<string, number>(index.byKeyword.get(word.keyword) ?? []);
-  for (const id of index.byMeaning.get(word.meaning) ?? []) if (!tiers.has(id)) tiers.set(id, TIER_MEANING);
+  // `#꼬리표` 로 읽은 낱말은 그 꼬리표의 그림이 같은 뜻이다.
+  const same = word.meaning.startsWith("#") ? index.byKeyword.get(word.meaning.slice(1))?.keys() : index.byMeaning.get(word.meaning);
+  for (const id of same ?? []) if (!tiers.has(id)) tiers.set(id, TIER_MEANING);
   const place = (list: readonly string[] | undefined, id: string): number => {
     const at = list?.indexOf(id) ?? -1;
     return at < 0 ? Number.MAX_SAFE_INTEGER : at;
