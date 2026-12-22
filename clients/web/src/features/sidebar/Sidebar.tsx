@@ -995,7 +995,7 @@ export function Sidebar({
       <div
         ref={drawerRef}
         id="sidebar-drawer"
-        className={cn("sidebar-drawer flex h-full", asDrawer && "shadow-lg")}
+        className={cn("sidebar-drawer flex h-full", asDrawer && drawerOpen && "shadow-lg")}
         data-open={asDrawer && drawerOpen ? "" : undefined}
         data-testid="sidebar"
         data-overlay-layer={asDrawer ? "surface" : undefined}

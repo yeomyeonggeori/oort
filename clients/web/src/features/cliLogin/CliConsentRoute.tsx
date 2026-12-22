@@ -13,6 +13,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { SecretInput } from "@/design/ui/secret-input";
 import { ConnectPage } from "@/features/auth/ConnectPage";
+import { LoginNoticeRow } from "@/features/auth/connectParts";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 // useBrowserOffline, NOT useOffline: this route renders ABOVE AppShell, so there
 // is no SessionProvider (useOffline reads the realtime rail via useSession and
@@ -147,22 +148,18 @@ export function CliConsentRoute({
     (session === null || sessionLost)
   ) {
     // 로그인 화면은 앱이 늘 전체 폭으로 그리는 화면이다. 동의 본문의 좁은 칼럼 안에
-    // 넣으면 두 칼럼 온보딩이 오른쪽에서 잘린다(캡처로 확인). 그래서 칼럼을 두르지
-    // 않고, 안내 한 줄만 그 위에 얹는다.
+    // 넣으면 두 칼럼 온보딩이 오른쪽에서 잘린다(캡처로 확인). 위에 띠를 얹으면 바닥이
+    // 창 끝까지 닿지 않으므로(#8057) 안내는 폼 위의 안내 자리에 세운다.
     return (
-      <div className="flex min-h-full w-full flex-col">
-        <InlineBanner
-          tone="neutral"
-          message={formatMessage(CLI_CONSENT_SIGNIN_DETAIL_KEY)}
-          testId="cli-consent-signin"
-        />
-        <ConnectPage
-          onLoggedIn={(next) => {
-            setSessionLost(false);
-            onLoggedIn(next);
-          }}
-        />
-      </div>
+      <ConnectPage
+        onLoggedIn={(next) => {
+          setSessionLost(false);
+          onLoggedIn(next);
+        }}
+        sessionNotice={
+          <LoginNoticeRow text={formatMessage(CLI_CONSENT_SIGNIN_DETAIL_KEY)} testId="cli-consent-signin" />
+        }
+      />
     );
   }
 

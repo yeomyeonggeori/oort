@@ -72,7 +72,7 @@ export function RespondingDots({ human = false }: { human?: boolean } = {}) {
       data-testid="responding-dots"
       data-motion={reduced ? "still" : "full"}
       data-human={human ? "" : undefined}
-      className="ml-0.5 inline-flex shrink-0 items-center gap-0.5 self-center"
+      className="ml-px inline-flex shrink-0 items-center gap-px self-center"
     >
       {[0, 1, 2].map((index) => (
         <span

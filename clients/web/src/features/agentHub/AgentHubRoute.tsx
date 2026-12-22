@@ -550,8 +550,9 @@ export function AgentHubRoute() {
           {selected && (
             <>
               <div className="border-b border-line px-4 py-2">
-                <div className="flex w-full items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
+                {/* 이름이 이름-바닥보다 좁아지기 전에 탭이 다음 줄로 내려간다(#8057). */}
+                <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-name-floor flex-1">
                     <h2 className="truncate text-title font-semibold text-ink">
                       {selected.displayName}
                     </h2>

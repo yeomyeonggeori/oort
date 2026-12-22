@@ -1366,7 +1366,7 @@ export function MessageRow({
           </div>
         )}
         {signal !== null && !bubble?.showName && !(startsGroup && !bubble) && (
-          <div className="mb-0.5 flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
+          <div className="mb-px flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
             <SignalOriginBadges signal={signal} />
           </div>
         )}
@@ -1674,18 +1674,18 @@ export function MessageRow({
             data-testid="message-renotify-notice"
             data-phase={renotifyState.notice.phase}
             className={cn(
-              "mt-1 flex flex-wrap items-start gap-1.5 text-meta leading-snug",
+              "mt-1 flex flex-wrap items-start gap-1 text-meta leading-snug",
               renotifyInline.tone === "warn" ? "text-warn" : "text-ink-muted"
             )}
           >
             {renotifyState.notice.phase === "pending" ? (
-              <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <Loader2 className="mt-px size-3 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : renotifyState.notice.phase === "accepted" ? (
-              <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <Check className="mt-px size-3 shrink-0" aria-hidden="true" />
             ) : renotifyState.notice.phase === "network_error" ? (
-              <WifiOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <WifiOff className="mt-px size-3 shrink-0" aria-hidden="true" />
             ) : (
-              <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <AlertCircle className="mt-px size-3 shrink-0" aria-hidden="true" />
             )}
             <span>{renotifyInline.text}</span>
             {renotifyInline.retryable && (

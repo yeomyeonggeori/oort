@@ -158,8 +158,8 @@ export function WorkItemStatusMenu(props: MenuProps) {
 }
 
 function Face({ member }: { member: RosterMember }) {
-  if (member.kind === "agent") return <span className="grid size-5 shrink-0 place-items-center rounded-md bg-agent-soft text-agent"><Bot aria-hidden className="size-3" /></span>;
-  return <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-surface-muted text-meta font-semibold text-ink">{member.displayName.slice(0, 1)}</span>;
+  if (member.kind === "agent") return <span className="grid size-6 shrink-0 place-items-center rounded-md bg-agent-soft text-agent"><Bot aria-hidden className="size-3" /></span>;
+  return <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-muted text-meta font-semibold text-ink">{member.displayName.slice(0, 1)}</span>;
 }
 
 function useHomeName(item: WorkItem) {
