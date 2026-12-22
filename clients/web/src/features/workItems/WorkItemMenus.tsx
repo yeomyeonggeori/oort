@@ -29,10 +29,12 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 function useRights(item: WorkItem) {
   const { workspaceId, session } = useSession();
   const { directory } = useDirectory(workspaceId);
+  // 인계 대기는 채널로 묻는다 — 채널 없는 업무(#8084)는 묻지 않는다.
+  const home = item.homeChannelId;
   const handoffs = useQuery({
-    queryKey: [...workItemQueryKeys.all(workspaceId), "handoffs", item.homeChannelId],
-    queryFn: () => listWorkItemHandoffs(workspaceId, item.homeChannelId),
-    enabled: item.pendingHandoff,
+    queryKey: [...workItemQueryKeys.all(workspaceId), "handoffs", home],
+    queryFn: () => (home === null ? [] : listWorkItemHandoffs(workspaceId, home)),
+    enabled: item.pendingHandoff && home !== null,
   });
   const handoff = handoffs.data?.find((h) => h.workItemNumber === item.number);
   const role = viewerRole(directory.members, session.member.id);
@@ -165,7 +167,8 @@ function Face({ member }: { member: RosterMember }) {
 function useHomeName(item: WorkItem) {
   const { workspaceId } = useSession();
   const { groups } = useChannels(workspaceId);
-  return groups.channels.find((c) => uuidEq(c.id, item.homeChannelId))?.name ?? "";
+  const home = item.homeChannelId;
+  return home === null ? "" : groups.channels.find((c) => uuidEq(c.id, home))?.name ?? "";
 }
 
 const typing = (e: KeyboardEvent) => void (e.key !== "Escape" && e.key !== "ArrowDown" && e.stopPropagation());
@@ -194,7 +197,7 @@ export function WorkItemAssigneeMenu(props: MenuProps) {
         <div className="p-1">
           <Input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={typing} aria-label={formatMessage("workItems.picker.searchPeople")} placeholder={formatMessage("workItems.picker.searchPeople")} />
         </div>
-        <DropdownMenuLabel>{formatMessage("workItems.picker.channelPeople", { channel })}</DropdownMenuLabel>
+        {item.homeChannelId !== null && <DropdownMenuLabel>{formatMessage("workItems.picker.channelPeople", { channel })}</DropdownMenuLabel>}
         <Notice offline={offline} failure={write.failure} />
         {!offline && people.map((m) => (
           <DropdownMenuItem key={m.id} disabled={!rights.assign} onSelect={(e) => (e.preventDefault(), pick(m))} data-testid={`work-item-assignee-${m.id}`}>
@@ -244,7 +247,7 @@ export function WorkItemParticipantMenu({ item, onAdd, children }: { item: WorkI
       <DropdownMenuContent align="end" data-testid="work-item-participant-menu">
         <DropdownMenuLabel>{formatMessage("workItems.participants.addTitle")}</DropdownMenuLabel>
         <Notice offline={offline} failure={write.failure} />
-        {!offline && <DropdownMenuLabel>{formatMessage("workItems.picker.channelPeople", { channel })}</DropdownMenuLabel>}
+        {!offline && item.homeChannelId !== null && <DropdownMenuLabel>{formatMessage("workItems.picker.channelPeople", { channel })}</DropdownMenuLabel>}
         {!offline && people.map(row)}
         {!offline && agents.length > 0 && <DropdownMenuSeparator />}
         {!offline && agents.length > 0 && <DropdownMenuLabel>{formatMessage("workItems.picker.channelAgents", { channel })}</DropdownMenuLabel>}
