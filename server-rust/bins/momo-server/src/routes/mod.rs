@@ -52,6 +52,9 @@ pub mod cloud_boxes;
 pub mod cloud_hosts;
 pub mod cohosted_agent;
 pub mod credits;
+/// #8164 (ADR-0201 증보 2026-12-22 KX) — `POST …/default-identity`: a workspace owner or admin seats
+/// 코메토 in a workspace that already exists; and the one-time seat of a password-installed server.
+pub mod default_identity;
 /// ADR-0208 D4 — the send composition `POST …/messages` and the scheduler share.
 pub(crate) mod deliver;
 /// ADR-0216 (#4660): developer tokens — issue, list, revoke, whoami, self-revoke.

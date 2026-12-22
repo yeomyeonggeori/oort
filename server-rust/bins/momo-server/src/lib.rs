@@ -1731,6 +1731,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/settings",
             get(routes::workspace_settings::get).patch(routes::workspace_settings::patch),
         )
+        // #8164 (ADR-0201 증보 2026-12-22 KX): seat the default identity in a workspace that already
+        // exists. Workspace owner/admin on a full app session only; absent from the agent and
+        // developer-token route tables.
+        .route(
+            "/v1/workspaces/{ws}/default-identity",
+            post(routes::default_identity::seat),
+        )
         // ADR-0113 증보 2026-10-15 P-S1 (#3859) — the plugin registry's two
         // reads, official four only — and P3 (#3914), its four writes: install
         // and uninstall (workspace owner/admin), and the caller's own grant and
