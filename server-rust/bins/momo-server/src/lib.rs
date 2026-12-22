@@ -61,6 +61,9 @@ pub mod scheduler;
 mod session_end;
 pub mod status_reaction_sweep;
 pub mod work_host_auth;
+/// ADR-0222 증보 2026-12-22 K1 · K3 · K7 (#8071): the tick that makes work items out of runs.
+pub mod work_item_follow;
+mod work_item_title;
 
 pub use realtime_advert::{
     host_is_loopback_or_lan, requires_device_link_sas, DriveLocalBase, RealtimeAdvert,
