@@ -93,7 +93,7 @@ export function WorkItemActivity({ workspaceId, number, homeChannelId, directory
             <li key={line.key}>
               {/* 시안 W8: 테두리 있는 전폭 줄, 화살표는 줄 오른쪽 끝(펼치면 위). 전폭 줄이라 눌림은 채움만(B4-3). */}
               <button type="button" aria-expanded={open} onClick={flip} data-testid="work-item-fold"
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-line px-3 py-1.5 text-left text-label text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-line px-3 py-1 text-left text-label text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
                 <span className="min-w-0 truncate">{formatMessage("workItems.log.expandIntermediate", { count: line.events.length })}</span>
                 {open ? <ChevronUp className="size-4 shrink-0" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0" aria-hidden="true" />}
               </button>
@@ -144,7 +144,7 @@ function Tag({ tagKey }: { tagKey: MessageKey | null }) {
   const label = formatMessage(tagKey as PlainMessageKey);
   // 「에이전트 보고」만 옅은 칩, 「GitHub 기준」은 흐린 글자(상세 ①과 같은 위계).
   return tagKey === "workItems.origin.agentReport"
-    ? <span className="ml-1 inline-flex rounded-sm bg-agent-soft px-1.5 text-meta font-semibold text-agent" data-testid="work-item-tag">{label}</span>
+    ? <span className="ml-1 inline-flex rounded-sm bg-agent-soft px-1 text-meta font-semibold text-agent" data-testid="work-item-tag">{label}</span>
     : <span className="ml-1 text-meta text-ink-muted" data-testid="work-item-tag">{label}</span>;
 }
 
@@ -161,7 +161,7 @@ function EventRow({ event, directory, nameOf, day }: {
         : runLine(text.runKind, event.createdAtMs, formatMessage);
   return (
     <li className="flex min-w-0 items-start gap-2 px-2 py-1 text-label" data-testid="work-item-event" data-kind={event.kind}>
-      {event.kind === "error" ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />
+      {event.kind === "error" ? <CircleAlert className="mt-px size-4 shrink-0 text-danger" aria-hidden="true" />
         : event.actorMemberId !== null ? <MemberAvatar member={memberFor(directory, event.actorMemberId)} size="sm" /> : null}
       <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-ink">
         {human && <span className="mr-1 font-semibold">{nameOf(event.actorMemberId!)}</span>}

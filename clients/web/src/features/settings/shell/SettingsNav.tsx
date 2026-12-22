@@ -82,19 +82,23 @@ export function SettingsNav({
       className="settings-nav p-2"
       data-testid="settings-nav"
     >
+      {/* 폰 폭에서 나가는 단추는 미는 줄 밖에 선다(#8057): 줄 안에 있으면 뒤쪽 섹션을 고른 순간 화면 밖으로 밀려났다. 그 폭에서는
+          화살표만 보이고 이름은 접근 이름으로 남는다. */}
       <div className="settings-nav-group first:pt-0">
         <button
           type="button"
           onClick={onBack}
+          aria-label={messages.formatMessage("settings.shellD.backToApp")}
           data-testid="settings-back-to-app"
           className={ROW_CLASS}
         >
           <span data-row-icon>
             <ArrowLeft aria-hidden />
           </span>
-          {messages.formatMessage("settings.shellD.backToApp")}
+          <span className="wide-only">{messages.formatMessage("settings.shellD.backToApp")}</span>
         </button>
       </div>
+      <div className="settings-nav-strip" data-scroll-x="" data-testid="settings-section-strip">
       {SETTINGS_GROUPS.map((group) => {
         const items = sections.filter((item) => item.group === group);
         if (items.length === 0) return null;
@@ -137,6 +141,7 @@ export function SettingsNav({
         );
       })}
       <SettingsRestartNotice />
+      </div>
     </nav>
   );
 }

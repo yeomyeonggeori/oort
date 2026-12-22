@@ -5,10 +5,11 @@ import { POPOVER_MOTION } from "@/design/motion";
 import {
   menuRowClass,
   SUBMENU_ALIGN_OFFSET,
-  SUBMENU_SIDE_OFFSET,
+  SUBMENU_COLLISION_PADDING,
   submenuPanelClass,
   submenuChevron,
   useSubmenuGuardRef,
+  useSubmenuSideOffset,
 } from "@/design/ui/dropdown-menu";
 
 // shadcn/ui new-york ContextMenu (vendored, Radix primitive).
@@ -242,14 +243,15 @@ export const ContextMenuSubContent = React.forwardRef<
     container?: HTMLElement | null;
   }
 >(({ className, container, ...props }, ref) => {
-  const guardedRef = useSubmenuGuardRef(ref);
+  const [sideOffset, placeRef] = useSubmenuSideOffset();
+  const guardedRef = useSubmenuGuardRef(ref, placeRef);
   return (
     <ContextMenuPrimitive.Portal container={container ?? undefined}>
       <ContextMenuPrimitive.SubContent
         ref={guardedRef}
-        sideOffset={SUBMENU_SIDE_OFFSET}
+        sideOffset={sideOffset}
         alignOffset={SUBMENU_ALIGN_OFFSET}
-        collisionPadding={8}
+        collisionPadding={SUBMENU_COLLISION_PADDING}
         className={cn(submenuPanelClass, POPOVER_MOTION, className)}
         {...props}
         data-overlay-layer="surface"
