@@ -10545,7 +10545,17 @@ export const catalog: MessageCatalog = {
   "settings.updates.badgeInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon"
+      "value": "Installed. Restart to open the new version."
+    }
+  ],
+  "settings.updates.badgeInstalledCut": [
+    {
+      "type": 0,
+      "value": "Installed. "
+    },
+    {
+      "type": 1,
+      "value": "cut"
     }
   ],
   "settings.updates.badgeInstalling": [
@@ -10579,21 +10589,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can keep using the app while it downloads"
-    }
-  ],
-  "settings.updates.cardSublineCountdown": [
-    {
-      "type": 0,
-      "value": "The new version opens in "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " seconds. Your draft will stay here"
     }
   ],
   "settings.updates.cardSublineInstalling": [
@@ -10645,13 +10640,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.cardTitleRestart": [
     {
       "type": 0,
-      "value": "Please restart"
-    }
-  ],
-  "settings.updates.cardTitleRestartSoon": [
-    {
-      "type": 0,
-      "value": "Restarting soon"
+      "value": "Restart now?"
     }
   ],
   "settings.updates.cardTransition": [
@@ -10701,7 +10690,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.chipInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon"
+      "value": "Waiting to restart"
     }
   ],
   "settings.updates.chipInstalling": [
@@ -10799,7 +10788,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.description": [
     {
       "type": 0,
-      "value": "The app updates itself. A download is installed only after its signature checks out. When the install finishes the app restarts on its own; if work is running on this Mac, it waits until that work ends. What you were typing stays."
+      "value": "You'll see when a new version is out. A download is installed only after its signature checks out, and the app asks before it restarts. What you were typing stays."
     }
   ],
   "settings.updates.downloadingLabel": [
@@ -10812,26 +10801,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Download now"
-    }
-  ],
-  "settings.updates.holdTitle": [
-    {
-      "type": 0,
-      "value": "Restarts when work on this Mac ends"
-    }
-  ],
-  "settings.updates.installedVersion": [
-    {
-      "type": 0,
-      "value": "The new version is installed. The app will restart soon and open "
-    },
-    {
-      "type": 1,
-      "value": "version"
-    },
-    {
-      "type": 0,
-      "value": "."
     }
   ],
   "settings.updates.installFailed": [
@@ -10849,7 +10818,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.installRowDescription": [
     {
       "type": 0,
-      "value": "When the install finishes the app restarts on its own. If work is running on this Mac, it waits until that work ends."
+      "value": "When the download finishes, you'll be asked whether to restart."
     }
   ],
   "settings.updates.label": [
@@ -10874,6 +10843,12 @@ export const catalog: MessageCatalog = {
       "value": "Last checked"
     }
   ],
+  "settings.updates.later": [
+    {
+      "type": 0,
+      "value": "Later"
+    }
+  ],
   "settings.updates.manualCheckDescription": [
     {
       "type": 0,
@@ -10896,18 +10871,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "What's new"
-    }
-  ],
-  "settings.updates.notNow": [
-    {
-      "type": 0,
-      "value": "Not now"
-    }
-  ],
-  "settings.updates.now": [
-    {
-      "type": 0,
-      "value": "Now"
     }
   ],
   "settings.updates.offChip": [
@@ -10948,7 +10911,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.restartDescription": [
     {
       "type": 0,
-      "value": "You can restart now without waiting."
+      "value": "What you were typing stays."
     }
   ],
   "settings.updates.restartLabel": [
@@ -10996,7 +10959,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.sentenceInstalled": [
     {
       "type": 0,
-      "value": "Installation finished. The app will restart into the new version soon."
+      "value": "Installed. Restart to open the new version."
     }
   ],
   "settings.updates.sentenceInstalling": [
@@ -11011,18 +10974,6 @@ export const catalog: MessageCatalog = {
       "value": "Status"
     }
   ],
-  "settings.updates.stoppedChip": [
-    {
-      "type": 0,
-      "value": "Waiting to restart"
-    }
-  ],
-  "settings.updates.stoppedSentence": [
-    {
-      "type": 0,
-      "value": "Installed. Restart to open the new version."
-    }
-  ],
   "settings.updates.tooltipAvailable": [
     {
       "type": 0,
@@ -11034,7 +10985,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Select to download and restart."
+      "value": ". Select to download it. You'll be asked before the app restarts."
     }
   ],
   "settings.updates.tooltipFailed": [
@@ -11046,7 +10997,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.tooltipInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon."
+      "value": "Installed. Restart to open the new version."
     }
   ],
   "settings.updates.tooltipInstalling": [

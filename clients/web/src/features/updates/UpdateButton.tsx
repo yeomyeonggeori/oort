@@ -29,15 +29,11 @@ import {
 } from "./model";
 import {
   checkForUpdate,
-  deferRelaunch,
   installUpdate,
   noteUpdateCardClosed,
-  registerUpdateNoticeSurface,
   relaunchIntoUpdate,
   updateCardDismissed,
-  useRelaunchCountdown,
-  useRelaunchDeferrable,
-  useRelaunchHold,
+  useRestartCut,
   useUpdateState,
 } from "./store";
 import { Tooltip } from "@/design/ui/tooltip";
@@ -46,7 +42,7 @@ import type { LocaleService } from "@momo/core/i18n";
 // =============================================================================
 // 프로필 줄의 「업데이트」 알약 + 진행 카드 (owner 결재 2026-10-16, Cursor 방식).
 //
-// 새 버전이 있는 동안만 서는 작은 알약 하나다. 점·배너·X·나중에는 없다: 업데이트가
+// 새 버전이 있는 동안만 서는 작은 알약 하나다. 점·배너·X는 없다: 업데이트가
 // 있으면 단추가 있고, 없으면 없다. 펼친 사이드바에서는 프로필 줄 오른쪽(`placement="row"`),
 // 접힘(⌘B)에서는 레일 아래 프로필 아바타 위(`placement="rail"`, 접힌 사이드바에서도
 // 업데이트 알약 유지)에 같은 알약이 작은 모양(레일 글자 크기, 같은 이름·툴팁·카드)으로
@@ -54,10 +50,9 @@ import type { LocaleService } from "@momo/core/i18n";
 // 않아(`startUpdateWatch` 는 데스크탑 전용) 아무것도 그리지 않는다.
 //
 // 누르면: 새 버전이면 받기를 시작하고, 어떤 상태든 줄 위에 카드가 열린다. 받는
-// 동안은 게이지, 끝나면 3초 뒤 자동으로 다시 시작(카운트다운은 store 가 들고 있어
-// 카드를 닫아도 계속된다), 실패하면 이유와 「다시 확인」. 이 맥에서 로컬 작업이 돌면
-// 카운트다운 대신 「이 맥의 작업이 끝나면 다시 시작해요」와 「지금 다시 시작」, 그리고 지금 누르면
-// 무엇이 끊기는지 한 줄을 보인다(#5661, 판정은 코어 `localWork.ts`).
+// 동안은 게이지, 끝나면 「다시 시작할까요?」와 「나중에 · 지금 다시 시작」(#8115, owner 2026-12-22: 앱이 스스로
+// 다시 시작하지 않는다), 실패하면 이유와 「다시 확인」. 이 맥에서 로컬 작업이 돌면 지금 누를 때 무엇이 끊기는지
+// 한 줄을 보인다(#5661, 판정은 코어 `localWork.ts`). 「나중에」 뒤에는 알약만 남고, 누르면 같은 물음이 열린다.
 //
 // 툴팁은 이 앱의 관례(`title`)가 아니라 직접 그린다. 네이티브 `title` 은 0.7초
 // 뒤에야 뜨고, 문구가 상태마다 바뀌는 이 단추의 설명을 캡처·시험으로 확인할 수
@@ -67,7 +62,6 @@ import type { LocaleService } from "@momo/core/i18n";
 
 function cardTitle(
   state: UpdateState,
-  countdown: number | null,
   formatMessage: LocaleService["formatMessage"]
 ): string {
   switch (state.kind) {
@@ -76,7 +70,7 @@ function cardTitle(
     case "installing":
       return cardVersionLine(state, formatMessage) ?? formatMessage("settings.updates.cardTitleInstalling");
     case "installed":
-      return formatMessage(countdown === null ? "settings.updates.cardTitleRestart" : "settings.updates.cardTitleRestartSoon");
+      return formatMessage("settings.updates.cardTitleRestart");
     case "failed":
       return formatMessage("settings.updates.cardTitleFailed");
     case "checking":
@@ -90,7 +84,6 @@ function cardTitle(
 
 function cardSubline(
   state: UpdateState,
-  countdown: number | null,
   formatMessage: LocaleService["formatMessage"]
 ): string | null {
   switch (state.kind) {
@@ -99,9 +92,7 @@ function cardSubline(
     case "installing":
       return formatMessage("settings.updates.cardSublineInstalling");
     case "installed":
-      return countdown === null
-        ? formatMessage("settings.updates.cardSublineRestart")
-        : formatMessage("settings.updates.cardSublineCountdown", { count: countdown });
+      return formatMessage("settings.updates.cardSublineRestart");
     case "failed":
       return formatMessage(state.messageKey);
     default:
@@ -213,30 +204,28 @@ export function UpdateButton({
   notes?: readonly ReleaseNote[];
 }) {
   const state = useUpdateState();
-  const countdown = useRelaunchCountdown();
-  const hold = useRelaunchHold();
-  const deferrable = useRelaunchDeferrable();
   const formatMessage = useFormatMessage();
   const messageLocale = useAppLocale()?.service.messageLocale ?? "en-US";
   const inRouter = useInRouterContext();
   const [open, setOpen] = useState(false);
   const openRef = useRef(open);
   openRef.current = open;
-  // 사람이 누르지 않았는데 열린 카드인가(#5661 H2). 그 카드는 초점을 가져가지 않는다: 받기가 끝나거나 카운트다운이 시작되는
+  // 다시 시작할지 묻는 카드가 열려 있는 동안만 이 맥의 작업을 읽는다.
+  const cut = useRestartCut(open && state.kind === "installed");
+  // 사람이 누르지 않았는데 열린 카드인가(#5661 H2). 그 카드는 초점을 가져가지 않는다: 받기가 끝나는
   // 순간 입력창에서 글을 쓰던 사람의 다음 Space·Enter가 카드 단추(「지금 다시 시작」)를 누르게 된다. 알약을 눌러 연 카드만 초점이 들어간다.
   const autoOpened = useRef(false);
+  // 저절로 열린 카드가 뜰 때 초점이 있던 곳(쓰던 입력창). 「나중에」를 누르면 그리로 돌아간다.
+  const focusBefore = useRef<HTMLElement | null>(null);
   // 카드 바깥을 눌러(또는 초점을 바깥으로 옮겨) 닫았나(수리 2회차 H1). 그렇게 닫힌 카드는 초점을 알약으로 되돌리지 않는다: 사람은
   // 누른 곳(입력창)으로 갔고, 알약에 남은 초점은 다음 Enter·Space 두 번을 묻지 않는 「지금 다시 시작」으로 바꾼다. Esc로 닫을 때만 연 곳으로.
   const closedFromOutside = useRef(false);
-  const countdownWas = useRef(countdown);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const tooltipId = useId();
   const cutId = useId();
   const textId = useId();
   const actionsId = useId();
   const rail = placement === "rail";
-  // 이 알약이 마운트돼 있는 동안 다시 시작 예고를 보일 곳이 있다(수리 3회차): 하나도 없으면 저장소는 카운트다운을 시작하지 않는다.
-  useEffect(() => registerUpdateNoticeSurface(), []);
   // 접힌 레일의 카드는 입력창 독 위에 선다. 초안이 자라 독이 커지면 그 자리에서 다시 잰다(수리 3회차 M2 — 다음 그리기를 기다리지 않음).
   const [, remeasure] = useState(0);
   useEffect(() => {
@@ -253,11 +242,7 @@ export function UpdateButton({
     ? buttonRef.current
     : (buttonRef.current?.closest('[data-testid="sidebar-profile-foot"]') ?? buttonRef.current);
 
-  // 설치가 끝나 카운트다운이 돌기 시작하면 카드를 연다: 곧 앱이 사라질 것이므로
-  // 어디서 시작했든(설정 화면 포함) 이 알약이 마지막 안내다. 로컬 작업 때문에 기다릴 때도
-  // 열린다: 왜 다시 시작하지 않는지가 이 카드에 있다. 펼침·접힘 어느 쪽이든 마운트된 쪽이 연다.
-  // 기다린 뒤 카운트다운이 시작될 때도 다시 연다(H3): 그 사이 카드를 닫았으면 예고 없이 앱이 꺼진다. 카운트다운이 **시작될 때만**
-  // 연다 — 「지금 말고」·다시 기다림으로 멈출 때 다시 열면 방금 닫은 카드가 되살아난다.
+  // 설치가 끝나면 카드를 열어 다시 시작할지 묻는다. 어디서 시작했든(설정 화면 포함) 펼침·접힘 가운데 마운트된 쪽이 연다.
   // 사람이 닫은 뒤에는 새로 마운트된 알약(목록 열 접기·펴기, 설정 화면)이 다시 열지 않는다(수리 2회차).
   useEffect(() => {
     if (state.kind === "installed" && !openRef.current && !updateCardDismissed()) {
@@ -265,30 +250,15 @@ export function UpdateButton({
       setOpen(true);
     }
   }, [state.kind]);
-  useEffect(() => {
-    const started = countdownWas.current === null && countdown !== null;
-    countdownWas.current = countdown;
-    if (started && state.kind === "installed" && !openRef.current) {
-      autoOpened.current = true;
-      setOpen(true);
-    }
-  }, [countdown, state.kind]);
 
-  // 설치를 마쳤는데 이 맥의 작업이 끝나기를 기다린다(카운트다운 없음).
-  const holding = state.kind === "installed" && hold !== null && countdown === null;
-  const cutLine = holding && hold.cut !== null ? restartCutLine(hold.cut, formatMessage) : null;
+  const cutLine = state.kind === "installed" && cut !== null ? restartCutLine(cut, formatMessage) : null;
+  const subline = cutLine ?? cardSubline(state, formatMessage);
 
   // 카드가 열려 있는 동안은 상태가 확인 중·최신·확인 실패로 바뀌어도 단추를 유지한다.
   // 「다시 확인」을 누른 사람이 결과를 보기 전에 줄이 사라지면 아무 일도 없었던 것처럼 읽힌다.
   if (!pillWorthShowing(state) && !open) return null;
 
-  // 자동 다시 시작이 멈췄다(「지금 말고」·다시 시작 실패): 「곧 다시 시작돼요」는 거짓이다(수리 2회차).
-  const stopped = state.kind === "installed" && hold === null && countdown === null;
-  const tooltip = holding
-    ? formatMessage("settings.updates.holdTitle")
-    : stopped
-      ? formatMessage("settings.updates.stoppedSentence")
-      : pillTooltip(state, formatMessage);
+  const tooltip = pillTooltip(state, formatMessage);
   const label = tooltip
     ? formatMessage("settings.updates.labelWithDescription", { description: tooltip })
     : formatMessage("settings.updates.label");
@@ -306,13 +276,17 @@ export function UpdateButton({
     setOpen(true);
     if (state.kind === "available") void installUpdate();
   };
+  // 닫는 길은 셋(「나중에」·Esc·바깥 누름)이고 뜻은 하나다: 다시 마운트돼도 저절로 열지 않는다(수리 2회차).
+  const onLater = () => {
+    setOpen(false);
+    noteUpdateCardClosed();
+  };
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        // 사람이 닫았다: 다시 마운트돼도 저절로 열지 않고, 기다린 뒤의 예고였으면 「지금 말고」와 같다(수리 2회차).
         if (!next) noteUpdateCardClosed();
       }}
       modal={false}
@@ -398,6 +372,7 @@ export function UpdateButton({
         // 끌어오지 않는다. 틀에 초점이 오면 낭독은 카드 이름 · 제목 · 부제 · 단추 이름을 읽는다(`aria-describedby`).
         onOpenAutoFocus={(event) => {
           closedFromOutside.current = false;
+          focusBefore.current = autoOpened.current && document.activeElement instanceof HTMLElement ? document.activeElement : null;
           event.preventDefault();
           if (!autoOpened.current && event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
         }}
@@ -405,11 +380,16 @@ export function UpdateButton({
           closedFromOutside.current = true;
         }}
         onCloseAutoFocus={(event) => {
+          const back = focusBefore.current;
           if (
             closedFromOutside.current ||
             (autoOpened.current && document.activeElement && document.activeElement !== document.body)
           )
             event.preventDefault();
+          else if (back !== null && back !== document.body && back.isConnected) {
+            event.preventDefault();
+            back.focus();
+          }
         }}
         // 접힌 레일: 카드는 입력창 위쪽 끝보다 위에 선다(H2). 붙은 알약에서 떨어져도 끝까지 밀어 올린다.
         {...(rail ? { collisionPadding: { top: RAIL_CARD_GAP, bottom: readRailCardBottomPadding(buttonRef.current) }, sticky: "always" as const } : {})}
@@ -428,23 +408,15 @@ export function UpdateButton({
           <div id={textId} className="min-w-0 flex-1" aria-live="polite">
             <p
               className="break-keep text-body font-semibold text-ink"
-              data-numeric={!holding && cardVersionLine(state, formatMessage) !== null ? true : undefined}
+              data-numeric={cardVersionLine(state, formatMessage) !== null ? true : undefined}
               data-testid="update-card-title"
             >
-              {holding ? formatMessage("settings.updates.holdTitle") : cardTitle(state, countdown, formatMessage)}
+              {cardTitle(state, formatMessage)}
             </p>
-            {holding ? (
-              cutLine && (
-                <p id={cutId} className="break-keep text-meta text-ink-muted" data-testid="update-card-subline">
-                  {cutLine}
-                </p>
-              )
-            ) : (
-              cardSubline(state, countdown, formatMessage) && (
-                <p className="break-keep text-meta text-ink-muted" data-testid="update-card-subline">
-                  {cardSubline(state, countdown, formatMessage)}
-                </p>
-              )
+            {subline && (
+              <p id={cutId} className="break-keep text-meta text-ink-muted" data-testid="update-card-subline">
+                {subline}
+              </p>
             )}
           </div>
         </div>
@@ -486,35 +458,19 @@ export function UpdateButton({
         )}
         {state.kind === "installed" && (
           <div id={actionsId} className="flex justify-end gap-2">
-            {deferrable && (
-              // 자동 다시 시작 카운트다운마다 선다(H3, 수리 3회차: 설치 직후 3초도 같은 규칙). 누르면(카드를 닫아도) 이번 설치의 자동 다시 시작을 멈추고 「지금」만 남는다.
-              <Button size="sm" variant="ghost" onClick={deferRelaunch} data-testid="update-card-defer">
-                {formatMessage("settings.updates.notNow")}
-              </Button>
-            )}
-            {holding ? (
-              // 기다리는 동안 「지금 다시 시작」은 무엇이 끊기는지 한 줄(위 부제)을 읽힌 뒤 묻지 않고 진행한다.
-              <Button
-                size="sm"
-                onClick={() => void relaunchIntoUpdate()}
-                aria-describedby={cutLine ? cutId : undefined}
-                data-testid="update-card-now"
-                data-hold="true"
-              >
-                <RefreshCw aria-hidden="true" />
-                {formatMessage("settings.updates.restartNow")}
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                onClick={() => void relaunchIntoUpdate()}
-                aria-label={formatMessage("settings.updates.restartNow")}
-                data-testid="update-card-now"
-              >
-                <RefreshCw aria-hidden="true" />
-                {formatMessage("settings.updates.now")}
-              </Button>
-            )}
+            <Button size="sm" variant="ghost" onClick={onLater} data-testid="update-card-later">
+              {formatMessage("settings.updates.later")}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void relaunchIntoUpdate()}
+              // 무엇이 끊기는지(위 부제)를 단추와 함께 읽힌다.
+              aria-describedby={cutLine ? cutId : undefined}
+              data-testid="update-card-now"
+            >
+              <RefreshCw aria-hidden="true" />
+              {formatMessage("settings.updates.restartNow")}
+            </Button>
           </div>
         )}
         {state.kind === "failed" && (

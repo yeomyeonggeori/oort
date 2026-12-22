@@ -1,13 +1,10 @@
-import { useEffect } from "react";
 import { LoginNoticeRow } from "@/features/auth/connectParts";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { badgeLabel, badgeWorthShowing } from "./model";
+import { badgeLabel, badgeWorthShowing, restartCutLine } from "./model";
 import {
   installUpdate,
-  registerUpdateNoticeSurface,
   relaunchIntoUpdate,
-  useRelaunchCountdown,
-  useRelaunchHold,
+  useRestartCut,
   useUpdateState,
 } from "./store";
 
@@ -30,21 +27,14 @@ import {
 
 export function UpdateNotice() {
   const state = useUpdateState();
-  const countdown = useRelaunchCountdown();
-  const hold = useRelaunchHold();
+  const cut = useRestartCut(state.kind === "installed");
   const formatMessage = useFormatMessage();
-  // 다시 시작 상태를 보이는 곳이다: 마운트돼 있으면 저장소가 카운트다운을 시작할 수 있다(수리 3회차).
-  useEffect(() => registerUpdateNoticeSurface(), []);
   if (!badgeWorthShowing(state)) return null;
 
-  // 이 맥의 작업이 끝나기를 기다리는 동안은 「곧 다시 시작」이 아니다(#5661).
-  const holding = state.kind === "installed" && hold !== null && countdown === null;
-  // 자동 다시 시작이 멈췄다(「지금 말고」·다시 시작 실패): 「곧 다시 시작」이 아니다(수리 2회차).
-  const stopped = state.kind === "installed" && hold === null && countdown === null;
-  const label = holding
-    ? formatMessage("settings.updates.holdTitle")
-    : stopped
-      ? formatMessage("settings.updates.stoppedSentence")
+  // 이 맥에서 도는 작업이 있으면 설치를 마쳤다는 말 뒤에 지금 다시 시작할 때 끊길 것을 말한다(#5661).
+  const label =
+    state.kind === "installed" && cut !== null
+      ? formatMessage("settings.updates.badgeInstalledCut", { cut: restartCutLine(cut, formatMessage) })
       : badgeLabel(state, formatMessage);
   if (!label) return null;
 
