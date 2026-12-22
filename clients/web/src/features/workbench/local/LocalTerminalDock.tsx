@@ -148,7 +148,7 @@ function detectPlatform(): KeyPlatform {
 }
 
 
-const NO_WAITING = "응답이 필요한 칸이 없습니다.";
+const NO_WAITING = "응답이 필요한 칸이 없어요.";
 
 /** 칸의 프로그램 이름: 하네스 표시 이름, 셸이면 「셸」. */
 function programName(view: LocalSessionView): string {
@@ -159,7 +159,7 @@ function programName(view: LocalSessionView): string {
 function paneName(view: LocalSessionView): string {
   return view.title || programName(view);
 }
-const SPLIT_REFUSED = "칸이 좁아 새 세션을 열 수 없습니다. 칸을 닫거나 도크를 키우세요.";
+const SPLIT_REFUSED = "칸이 좁아 새 세션을 열 수 없어요. 칸을 닫거나 도크를 키우세요.";
 
 /** 칸 머리에서 xterm으로 가지 않은 키: 터미널 안 사건인가. */
 function fromTerminal(target: EventTarget | null): boolean {
@@ -828,7 +828,7 @@ export function LocalTerminalDock({
         <DialogContent data-testid="local-terminal-close-confirm">
           <DialogHeader
             title="실행 중인 칸을 닫을까요?"
-            description={`${confirmIndex}번 칸(${localPaneTitle(confirmView)})의 프로세스가 끝나고, 이 칸의 화면도 지워집니다.`}
+            description={`${confirmIndex}번 칸(${localPaneTitle(confirmView)})의 프로세스가 끝나고, 이 칸의 화면도 지워져요.`}
           />
           <DialogBody />
           <DialogFooter
@@ -912,7 +912,7 @@ export function LocalTerminalDock({
           >
             <span className="min-w-0 truncate">{folder.name}</span>
             <span className="ml-auto flex shrink-0 items-center gap-2 pl-4 text-meta text-ink-muted">
-              <span className="max-w-24 truncate">{parentName(folder.path)}</span>
+              <span className="max-w-action-sm truncate">{parentName(folder.path)}</span>
               {choiceValue === folder.path ? <Check aria-hidden className="size-4 text-ink" /> : null}
             </span>
           </DropdownMenuRadioItem>

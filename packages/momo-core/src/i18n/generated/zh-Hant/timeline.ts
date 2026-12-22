@@ -191,6 +191,12 @@ export const catalog: MessageCatalog = {
       "value": "變更背景"
     }
   ],
+  "timeline.approval.approve": [
+    {
+      "type": 0,
+      "value": "核准"
+    }
+  ],
   "timeline.approval.channelAgentIn": [
     {
       "type": 0,
@@ -215,10 +221,28 @@ export const catalog: MessageCatalog = {
       "value": "所選頻道中有目前無法連線的頻道。請重新檢查清單。"
     }
   ],
+  "timeline.approval.reject": [
+    {
+      "type": 0,
+      "value": "拒絕"
+    }
+  ],
   "timeline.approval.rosterUnread": [
     {
       "type": 0,
       "value": "無法確認頻道成員。"
+    }
+  ],
+  "timeline.approval.sending": [
+    {
+      "type": 0,
+      "value": "傳送中"
+    }
+  ],
+  "timeline.approvalNote.offline": [
+    {
+      "type": 0,
+      "value": "連線已中斷，現在無法決定。重新連線後可在此核准或拒絕。"
     }
   ],
   "timeline.approvalRole.agentEditor": [
@@ -299,6 +323,41 @@ export const catalog: MessageCatalog = {
       "value": "工作區營運者（管理員）"
     }
   ],
+  "timeline.ask.lineLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，需要回應："
+    },
+    {
+      "type": 1,
+      "value": "question"
+    }
+  ],
+  "timeline.ask.more": [
+    {
+      "type": 0,
+      "value": "另有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 項"
+    }
+  ],
+  "timeline.ask.needsReply": [
+    {
+      "type": 0,
+      "value": "需要回應"
+    }
+  ],
   "timeline.channelLeave.bodyPublicBrowse": [
     {
       "type": 1,
@@ -313,6 +372,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "工作區的任何正式成員都可以在瀏覽頻道中找到並加入。"
+    }
+  ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "只有我可以呼叫。"
     }
   ],
   "timeline.memberPanel.headingAgents": [
@@ -837,6 +902,179 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此伺服器暫不支援再次提醒"
+    }
+  ],
+  "timeline.requestBundle.approvalRequest": [
+    {
+      "type": 0,
+      "value": "核准請求"
+    }
+  ],
+  "timeline.requestBundle.openDecision": [
+    {
+      "type": 0,
+      "value": "開啟後決定"
+    }
+  ],
+  "timeline.requestBundle.waitingAdmin": [
+    {
+      "type": 0,
+      "value": "正在等待管理員核准"
+    }
+  ],
+  "timeline.requestBundle.waitingNamed": [
+    {
+      "type": 0,
+      "value": "正在等待 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 核准"
+    }
+  ],
+  "timeline.requestCard.agentSettings": [
+    {
+      "type": 0,
+      "value": "開啟代理設定"
+    }
+  ],
+  "timeline.requestCard.assignee": [
+    {
+      "type": 0,
+      "value": "負責人 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.requestCard.lastStage": [
+    {
+      "type": 0,
+      "value": "最後一步："
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "timeline.requestCard.plan": [
+    {
+      "type": 0,
+      "value": "計畫 "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步，已完成 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 步"
+    }
+  ],
+  "timeline.requestCard.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "timeline.requestCard.stopAsk": [
+    {
+      "type": 0,
+      "value": "停止，需要確認"
+    }
+  ],
+  "timeline.requestCard.stopBusy": [
+    {
+      "type": 0,
+      "value": "正在停止"
+    }
+  ],
+  "timeline.requestCard.stopConfirm": [
+    {
+      "type": 0,
+      "value": "停止後，這項工作到此結束。之後可以再次交辦。"
+    }
+  ],
+  "timeline.requestCard.stopFailed": [
+    {
+      "type": 0,
+      "value": "無法停止。請稍後再試。"
+    }
+  ],
+  "timeline.requestCard.stopForbidden": [
+    {
+      "type": 0,
+      "value": "只有此對話的成員可以停止。"
+    }
+  ],
+  "timeline.requestCard.stopKeep": [
+    {
+      "type": 0,
+      "value": "保持不變"
+    }
+  ],
+  "timeline.requestCard.stopOver": [
+    {
+      "type": 0,
+      "value": "這項工作已經結束。"
+    }
+  ],
+  "timeline.requestCard.stopped": [
+    {
+      "type": 0,
+      "value": "已停止"
+    }
+  ],
+  "timeline.requestCard.stopReceipt": [
+    {
+      "type": 0,
+      "value": "已停止 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的工作。"
+    }
+  ],
+  "timeline.requestCard.stopReceiptLinked": [
+    {
+      "type": 0,
+      "value": "已停止 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的工作。"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個關聯的工作階段會繼續執行。"
     }
   ],
   "timeline.requestWord.cancelled": [
@@ -1574,6 +1812,61 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "讀取"
+    }
+  ],
+  "timeline.workSummary.agentReported": [
+    {
+      "type": 0,
+      "value": "代理回報"
+    }
+  ],
+  "timeline.workSummary.duration": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 分鐘"
+    }
+  ],
+  "timeline.workSummary.durationHours": [
+    {
+      "type": 2,
+      "value": "hours",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 小時 "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 分鐘"
+    }
+  ],
+  "timeline.workSummary.openPanel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": "。開啟工作面板"
     }
   ]
 };

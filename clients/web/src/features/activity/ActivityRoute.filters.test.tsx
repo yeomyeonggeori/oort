@@ -43,7 +43,7 @@ const RUN: FeedItem = {
   key: "run-1",
   kind: "run",
   tone: "agent",
-  predicate: "작업을 실행했습니다",
+  predicate: "작업을 실행했어요",
   outcome: "완료",
   outcomeTone: "ok",
   pending: false,
@@ -200,7 +200,7 @@ describe("활동 필터 칩 (#3337)", () => {
     const host = await mount();
     await pick(host, "done");
     expect(host.querySelector('[data-testid="activity-empty"]')?.textContent).toContain(
-      "끝난 작업이 아직 없습니다."
+      "끝난 작업이 아직 없어요."
     );
   });
 });

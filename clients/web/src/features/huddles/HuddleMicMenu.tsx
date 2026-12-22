@@ -227,7 +227,7 @@ export function HuddleMicMenu({
                   aria-valuenow={gainPercent}
                   aria-valuetext={`${gainPercent}%`}
                   data-testid="huddle-mic-gain"
-                  className="h-2 w-full min-w-0 accent-accent focus-visible:focus-ring"
+                  className="h-2 w-full min-w-0 accent-ink focus-visible:focus-ring"
                   onPointerDown={(event) => event.stopPropagation()}
                   onKeyDown={(event) => {
                     event.stopPropagation();

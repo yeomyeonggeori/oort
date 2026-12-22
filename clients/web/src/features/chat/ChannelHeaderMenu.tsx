@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Check, EllipsisVertical, Pin, SquareTerminal } from "lucide-react";
+import { Check, EllipsisVertical, Pin, SlidersHorizontal, SquareTerminal } from "lucide-react";
 import { type Channel, type MembershipRole } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
 import { pinList, type PinListStatus, type PinMap } from "@momo/core/features/timeline/pins";
@@ -17,7 +17,7 @@ import { Tooltip } from "@/design/ui/tooltip";
 import { ChannelTopicDialog } from "@/features/channels/ChannelContextControls";
 import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
 import { ChannelMemoryDialog } from "@/features/memory/ChannelMemoryDialog";
-import { ChannelGithubDialog } from "@/features/github/ChannelGithubDialog";
+import { lazyDialog } from "@/features/common/lazyDialog";
 import { PinListMenu } from "@/features/timeline/PinListMenu";
 import { canChangeWorkspaceMemory } from "@momo/core/features/memory/presentation";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
@@ -33,6 +33,11 @@ import {
   type ChannelActionKey,
 } from "@momo/core/features/channels/actionModel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+
+const ChannelGithubDialog = lazyDialog(() => import("@/features/github/ChannelGithubDialog").then((m) => m.ChannelGithubDialog), {
+  isOpen: (props) => props.open,
+  close: (props) => props.onOpenChange(false),
+});
 
 // =============================================================================
 // 대화 헤더 ⋮ 메뉴 (검수 피드백 #3 · #1865 · #6680). 트리거는 헤더 오른쪽 끝의
@@ -98,7 +103,7 @@ export type ChannelHeaderMenuDmAgents = {
   onChanged: () => Promise<unknown>;
 };
 
-type MenuHandOffKey = ChannelActionKey | "pins" | "terminal";
+type MenuHandOffKey = ChannelActionKey | "pins" | "terminal" | "agent-settings";
 
 export function ChannelHeaderMenu({
   workspaceId,
@@ -110,6 +115,7 @@ export function ChannelHeaderMenu({
   pins,
   terminal,
   dmAgents,
+  onAgentSettings,
   triggerRef: externalTriggerRef,
 }: {
   workspaceId: string;
@@ -131,6 +137,8 @@ export function ChannelHeaderMenu({
   terminal?: ChannelHeaderMenuTerminal;
   /** DM 에이전트 내보내기(#6680). 내보낼 수 있는 에이전트가 있을 때만 메뉴 아래 구역이 선다. */
   dmAgents?: ChannelHeaderMenuDmAgents;
+  /** 에이전트와의 1:1에서 그 에이전트의 설정으로 가는 문(#8124). 볼 수 없는 사람에게는 넘기지 않는다. 메뉴가 다 내려간 뒤에 부른다. */
+  onAgentSettings?: () => void;
   /** 외부에서 ⋮ 단추에 초점을 돌려놓을 때(예: 관전 도크 닫힘) 넘기는 ref. */
   triggerRef?: MutableRefObject<HTMLButtonElement | null>;
 }) {
@@ -189,7 +197,7 @@ export function ChannelHeaderMenu({
   // 읽지 못했거나(loading · failed) 0개이면 수를 말하지 않는다 — 읽지 못한 것을 세지 않는다.
   const pinsText = formatMessage("timeline.pins.listNone");
   const pinMenuLabel = showPinCount ? `${pinsText} ${pinCount}` : pinsText;
-  const hasTopTools = pins !== undefined || terminal !== undefined;
+  const hasTopTools = pins !== undefined || terminal !== undefined || onAgentSettings !== undefined;
   const hasChannelActions = actions.items("header").length > 0;
 
   return (
@@ -240,6 +248,7 @@ export function ChannelHeaderMenu({
             // 다이얼로그·고정 목록으로 넘기는 동안 트리거로 되돌리면, 닫힘
             // 복귀가 새 표면의 auto-focus와 같은 틱에서 싸운다 (#1865 H-3).
             event.preventDefault();
+            if (pending === "agent-settings") onAgentSettings?.();
             if (pending === "pins") setPinListOpen(true);
             if (pending === "topic") setTopicOpen(true);
             if (pending === "memory") setMemoryOpen(true);
@@ -249,6 +258,19 @@ export function ChannelHeaderMenu({
             if (pending === "leave-dm") onLeaveDm?.(triggerRef.current);
           }}
         >
+          {onAgentSettings !== undefined && (
+            <DropdownMenuItem
+              data-testid="open-agent-settings"
+              onSelect={(event) => {
+                event.preventDefault();
+                pendingHandOffRef.current = "agent-settings";
+                setOpen(false);
+              }}
+            >
+              <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
+              <span>{formatMessage("timeline.requestCard.agentSettings")}</span>
+            </DropdownMenuItem>
+          )}
           {pins !== undefined && (
             <DropdownMenuItem
               data-testid="open-pin-list"

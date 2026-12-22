@@ -269,7 +269,7 @@ describe('리스트 구성 — 정방향과 프리펜드 보정', () => {
   it('대화의 시작에 닿으면 더 요청하지 않는다', () => {
     renderTimeline({reachedStart: true, onStartReached: () => {}});
     expect(screen.getByTestId('timeline-list').props.onStartReached).toBeUndefined();
-    expect(screen.getByText('대화의 시작입니다.')).toBeTruthy();
+    expect(screen.getByText('대화의 시작이에요.')).toBeTruthy();
   });
 });
 
@@ -331,7 +331,7 @@ describe('네 가지 상태', () => {
     });
     expect(
       screen.getByText(
-        '여기 쓴 메시지는 이 대화에 있는 3명이 함께 봅니다. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봅니다.',
+        '이 대화에 있는 3명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/둘만 봅니다/)).toBeNull();
@@ -351,7 +351,7 @@ describe('네 가지 상태', () => {
       dmGroup,
     });
     expect(
-      screen.getByText('여기 쓴 메시지는 둘만 봅니다. 참여자는 이 둘로 고정됩니다.'),
+      screen.getByText('둘만 보는 대화예요.'),
     ).toBeTruthy();
   });
 
@@ -446,7 +446,7 @@ describe('행이 말하는 것', () => {
     // 말로 되돌려 받는다 (`recoveryDividerLabel`) — `dayDividerLabel` 이 「오늘」
     // 에 대해 이미 하는 것과 같은 판단이고, 이 표지만 그 짝이 없었다.
     expect(screen.getByTestId('recovery-divider').props.accessibilityLabel).toBe(
-      '연결이 다시 이어졌습니다. 이 줄 위까지 복구했습니다.',
+      '연결이 다시 이어졌어요. 이 줄 위까지 복구했어요.',
     );
   });
 
@@ -504,7 +504,7 @@ describe('행이 말하는 것', () => {
     );
     expect(screen.queryByText('에이전트')).toBeNull();
     expect(
-      screen.getByLabelText('헤르메스, 에이전트, 작업 중, 답을 기다리는 중입니다'),
+      screen.getByLabelText('헤르메스, 에이전트, 작업 중, 답을 기다리는 중이에요'),
     ).toBeTruthy();
   });
 

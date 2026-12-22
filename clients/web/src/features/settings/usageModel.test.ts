@@ -310,8 +310,8 @@ describe("failure copy", () => {
 
   it("keeps the server's own message for everything else", () => {
     expect(usageErrorCopy(503, "집계 중입니다.")).toBe("집계 중입니다.");
-    expect(usageErrorCopy(null, "서버에 닿지 못했습니다.")).toBe(
-      "서버에 닿지 못했습니다."
+    expect(usageErrorCopy(null, "서버에 닿지 못했어요.")).toBe(
+      "서버에 닿지 못했어요."
     );
   });
 });
@@ -387,7 +387,7 @@ describe("마지막 확인값 폴백 (P15 내구층)", () => {
     const state = view({
       data: normal,
       dataUpdatedAtMs: CHECKED,
-      errorMessage: "서버에 닿지 못했습니다.",
+      errorMessage: "서버에 닿지 못했어요.",
     });
     expect(state.kind).toBe("last-known");
     if (state.kind !== "last-known") throw new Error("expected last-known");
@@ -397,7 +397,7 @@ describe("마지막 확인값 폴백 (P15 내구층)", () => {
 
   it("shows the last confirmed answer with its age when the read fails", () => {
     const state = view({
-      errorMessage: "서버가 15초 안에 응답하지 않았습니다.",
+      errorMessage: "서버가 15초 안에 응답하지 않았어요.",
       lastKnown: { summary: normal, checkedAtMs: CHECKED },
     });
     expect(state.kind).toBe("last-known");
@@ -405,7 +405,7 @@ describe("마지막 확인값 폴백 (P15 내구층)", () => {
     // One line, one statement of when: the panel used to repeat the same fact
     // on a second line, once relative and once absolute.
     expect(state.notice).toBe(
-      `서버가 15초 안에 응답하지 않았습니다. ${CHECKED_CLOCK}에 확인한 값을 보여줘요.`
+      `서버가 15초 안에 응답하지 않았어요. ${CHECKED_CLOCK}에 확인한 값을 보여줘요.`
     );
     expect(state.checkedAtMs).toBe(CHECKED);
     expect(state.summary.totals.costMicroUsd).toBe(18_432_500);

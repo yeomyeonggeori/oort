@@ -1048,7 +1048,7 @@ describe('AC5: 승인 확인 1회 · 이모티콘 열기 · 팀 기억 이동 ·
     // 에이전트 칩에서만 에이전트 결과가 보인다
     fireEvent.press(screen.getByTestId('inbox-tab-agents'));
     await waitFor(() => expect(screen.getByTestId('feed-row-run:run-agent-only')).toBeTruthy(), SETTLE);
-    expect(screen.getByTestId('feed-row-run:run-agent-only')).toHaveTextContent(/작업을 실행했습니다/);
+    expect(screen.getByTestId('feed-row-run:run-agent-only')).toHaveTextContent(/작업을 실행했어요/);
   });
 });
 
@@ -2178,23 +2178,23 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
     ).toBe(5);
 
     // 2) 끝난 작업은 결과를 미리보기 맨 앞에 세워 작은 폰·큰 글자 줄임표에서도 잘리지 않으며, 색 톤도 구분된다.
-    expect(views.succeeded.preview).toMatch(/^완료 · "로그 정리" 작업을 실행했습니다 · 3\/10 단계$/);
+    expect(views.succeeded.preview).toMatch(/^완료 · "로그 정리" 작업을 실행했어요 · 3\/10 단계$/);
     expect(views.succeeded.previewOutcome).toEqual({label: '완료', tone: 'ok'});
     expect(views.succeeded.unread).toBe(false);
 
-    expect(views.failed.preview).toMatch(/^실패 · "로그 정리" 작업을 실행했습니다 · 3\/10 단계$/);
+    expect(views.failed.preview).toMatch(/^실패 · "로그 정리" 작업을 실행했어요 · 3\/10 단계$/);
     expect(views.failed.previewOutcome).toEqual({label: '실패', tone: 'danger'});
     expect(views.failed.unread).toBe(false);
 
-    expect(views.cancelled.preview).toMatch(/^취소 · "로그 정리" 작업을 실행했습니다 · 3\/10 단계$/);
+    expect(views.cancelled.preview).toMatch(/^취소 · "로그 정리" 작업을 실행했어요 · 3\/10 단계$/);
     expect(views.cancelled.previewOutcome).toEqual({label: '취소', tone: 'muted'});
     expect(views.cancelled.unread).toBe(false);
 
-    expect(views.timed_out.preview).toMatch(/^응답 없음 · "로그 정리" 작업을 실행했습니다 · 3\/10 단계$/);
+    expect(views.timed_out.preview).toMatch(/^응답 없음 · "로그 정리" 작업을 실행했어요 · 3\/10 단계$/);
     expect(views.timed_out.previewOutcome).toEqual({label: '응답 없음', tone: 'warn'});
     expect(views.timed_out.unread).toBe(false);
 
-    expect(views.running.preview).toBe('"로그 정리" 작업을 실행했습니다 · 3/10 단계');
+    expect(views.running.preview).toBe('"로그 정리" 작업을 실행했어요 · 3/10 단계');
     expect(views.running.previewOutcome).toBeUndefined();
     expect(views.running.unread).toBe(true);
 

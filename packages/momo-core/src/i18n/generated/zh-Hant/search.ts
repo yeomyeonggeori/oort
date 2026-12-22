@@ -2,6 +2,199 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "search.find.close": [
+    {
+      "type": 0,
+      "value": "關閉尋找"
+    }
+  ],
+  "search.find.empty": [
+    {
+      "type": 0,
+      "value": "無結果"
+    }
+  ],
+  "search.find.error": [
+    {
+      "type": 0,
+      "value": "尋找失敗。"
+    }
+  ],
+  "search.find.loading": [
+    {
+      "type": 0,
+      "value": "正在尋找…"
+    }
+  ],
+  "search.find.newer": [
+    {
+      "type": 0,
+      "value": "較新的結果"
+    }
+  ],
+  "search.find.notInList": [
+    {
+      "type": 0,
+      "value": "此處未顯示該訊息，可能是討論串中的回覆。"
+    }
+  ],
+  "search.find.older": [
+    {
+      "type": 0,
+      "value": "較早的結果"
+    }
+  ],
+  "search.find.openLabel": [
+    {
+      "type": 0,
+      "value": "在對話中尋找"
+    }
+  ],
+  "search.find.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "在此頻道中尋找"
+    }
+  ],
+  "search.find.placeholderDm": [
+    {
+      "type": 0,
+      "value": "在此對話中尋找"
+    }
+  ],
+  "search.find.placeholderThread": [
+    {
+      "type": 0,
+      "value": "在此討論串中尋找"
+    }
+  ],
+  "search.find.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "search.find.positionSpoken": [
+    {
+      "type": 0,
+      "value": "第 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " 則，共 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " 則結果"
+    }
+  ],
+  "search.find.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "第 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " 則，共 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " 則以上結果"
+    }
+  ],
+  "search.find.refused": [
+    {
+      "type": 0,
+      "value": "無法尋找此對話中的訊息。"
+    }
+  ],
+  "search.find.reservedKey": [
+    {
+      "type": 0,
+      "value": "無法設定。這是「在對話中尋找」的按鍵。"
+    }
+  ],
+  "search.find.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "search.find.seekFailed": [
+    {
+      "type": 0,
+      "value": "無法載入較早的訊息。"
+    }
+  ],
+  "search.find.seeking": [
+    {
+      "type": 0,
+      "value": "正在載入較早的訊息…"
+    }
+  ],
+  "search.find.shortHint": [
+    {
+      "type": 0,
+      "value": "至少 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個字"
+    }
+  ],
+  "search.find.threadLabel": [
+    {
+      "type": 0,
+      "value": "在討論串中尋找"
+    }
+  ],
   "search.header.title": [
     {
       "type": 0,
@@ -18,6 +211,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "清除所有搜尋條件"
+    }
+  ],
+  "search.palette.conversation": [
+    {
+      "type": 0,
+      "value": "對話"
+    }
+  ],
+  "search.palette.messages": [
+    {
+      "type": 0,
+      "value": "訊息"
+    }
+  ],
+  "search.palette.noMessages": [
+    {
+      "type": 0,
+      "value": "找不到訊息。"
+    }
+  ],
+  "search.palette.viewAll": [
+    {
+      "type": 0,
+      "value": "檢視全部結果"
     }
   ],
   "search.recent.removeInLabel": [

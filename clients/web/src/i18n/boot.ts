@@ -4,6 +4,7 @@ import { IS_TAURI } from "@/lib/env";
 import { desktopMenuLabels } from "./desktopMenu";
 import { browserLocalePort, createAppLocale } from "./localeStore";
 import { observeLocaleEnvironment } from "./localeEnvironment";
+import { installLocaleService } from "./standaloneLocale";
 import { PSEUDO_LOCALE_BUILD, loadPseudoCatalog, pseudoLocaleRequested } from "./pseudoLocale";
 
 async function bootLocale() {
@@ -25,6 +26,9 @@ async function bootLocale() {
 }
 
 // index.html starts this module in the head; main awaits it before mounting any screen.
-export const appLocaleReady = bootLocale();
+export const appLocaleReady = bootLocale().then(locale => {
+  installLocaleService(locale.service);
+  return locale;
+});
 
 void appLocaleReady.then(observeLocaleEnvironment);

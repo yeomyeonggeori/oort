@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Bot, Globe, KeyRound, Laptop, Power, Server, User, Users } from "lucide-react";
+import { Bot, Cpu, Globe, KeyRound, Laptop, Power, Server, User, Users } from "lucide-react";
 import {
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS,
   AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS,
@@ -271,6 +271,16 @@ export function AgentTeamMemoryGrantDialog({
             label: placeLabel,
             value: placeValue,
           },
+          ...(activeGrant.modelName !== undefined
+            ? [
+                {
+                  key: "modelName",
+                  icon: <Cpu aria-hidden="true" />,
+                  label: formatMessage("memoryGrantsAdmin.field.modelName"),
+                  value: activeGrant.modelName,
+                },
+              ]
+            : []),
           {
             key: "model",
             icon: <KeyRound aria-hidden="true" />,

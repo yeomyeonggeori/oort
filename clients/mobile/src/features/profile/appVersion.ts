@@ -20,7 +20,7 @@ export function appVersionLabel(
 ): string {
   const v = version?.trim() ?? '';
   const b = build?.trim() ?? '';
-  if (v === '') return 'oort · 버전 정보를 읽지 못했습니다';
+  if (v === '') return 'oort · 버전 정보를 읽지 못했어요';
   return b === '' ? `oort ${v}` : `oort ${v} (${b})`;
 }
 

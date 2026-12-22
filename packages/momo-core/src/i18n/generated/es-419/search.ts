@@ -2,6 +2,191 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "search.find.close": [
+    {
+      "type": 0,
+      "value": "Cerrar búsqueda"
+    }
+  ],
+  "search.find.empty": [
+    {
+      "type": 0,
+      "value": "Sin resultados"
+    }
+  ],
+  "search.find.error": [
+    {
+      "type": 0,
+      "value": "No se pudo buscar."
+    }
+  ],
+  "search.find.loading": [
+    {
+      "type": 0,
+      "value": "Buscando…"
+    }
+  ],
+  "search.find.newer": [
+    {
+      "type": 0,
+      "value": "Resultado más reciente"
+    }
+  ],
+  "search.find.notInList": [
+    {
+      "type": 0,
+      "value": "No aparece aquí. Puede ser una respuesta en un hilo."
+    }
+  ],
+  "search.find.older": [
+    {
+      "type": 0,
+      "value": "Resultado más antiguo"
+    }
+  ],
+  "search.find.openLabel": [
+    {
+      "type": 0,
+      "value": "Buscar en la conversación"
+    }
+  ],
+  "search.find.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "Buscar en este canal"
+    }
+  ],
+  "search.find.placeholderDm": [
+    {
+      "type": 0,
+      "value": "Buscar en esta conversación"
+    }
+  ],
+  "search.find.placeholderThread": [
+    {
+      "type": 0,
+      "value": "Buscar en este hilo"
+    }
+  ],
+  "search.find.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "search.find.positionSpoken": [
+    {
+      "type": 0,
+      "value": "Resultado "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "Resultado "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " de al menos "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.refused": [
+    {
+      "type": 0,
+      "value": "No se pueden buscar mensajes en esta conversación."
+    }
+  ],
+  "search.find.reservedKey": [
+    {
+      "type": 0,
+      "value": "No se puede asignar. Esta tecla abre Buscar en la conversación."
+    }
+  ],
+  "search.find.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "search.find.seekFailed": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar los mensajes anteriores."
+    }
+  ],
+  "search.find.seeking": [
+    {
+      "type": 0,
+      "value": "Cargando mensajes anteriores…"
+    }
+  ],
+  "search.find.shortHint": [
+    {
+      "type": 0,
+      "value": "Mínimo "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " caracteres"
+    }
+  ],
+  "search.find.threadLabel": [
+    {
+      "type": 0,
+      "value": "Buscar en el hilo"
+    }
+  ],
   "search.header.title": [
     {
       "type": 0,
@@ -18,6 +203,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Borrar todos los filtros de búsqueda"
+    }
+  ],
+  "search.palette.conversation": [
+    {
+      "type": 0,
+      "value": "Conversación"
+    }
+  ],
+  "search.palette.messages": [
+    {
+      "type": 0,
+      "value": "Mensajes"
+    }
+  ],
+  "search.palette.noMessages": [
+    {
+      "type": 0,
+      "value": "No se encontraron mensajes."
+    }
+  ],
+  "search.palette.viewAll": [
+    {
+      "type": 0,
+      "value": "Ver todos los resultados"
     }
   ],
   "search.recent.removeInLabel": [

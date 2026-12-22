@@ -101,10 +101,10 @@ describe("배치 거절", () => {
 describe("배치 영수증", () => {
   it("무엇이 가능해졌는지 말하고 조사를 결정한다", () => {
     expect(placementReceipt("add", "김인턴", "엔진")).toBe(
-      "김인턴을 #엔진에 추가했습니다. 이제 그 채널에서 멘션할 수 있습니다."
+      "김인턴을 #엔진에 추가했어요. 이제 그 채널에서 멘션할 수 있어요."
     );
     expect(placementReceipt("remove", "hermes", "general")).toBe(
-      "hermes를 #general에서 내보냈습니다. 그 채널의 멘션은 더 이상 전달되지 않습니다."
+      "hermes를 #general에서 내보냈어요. 그 채널의 멘션은 더 이상 전달되지 않아요."
     );
   });
 });

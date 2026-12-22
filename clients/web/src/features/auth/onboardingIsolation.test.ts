@@ -28,8 +28,9 @@ describe("onboarding S0 and brand lockup stay outside custom accent", () => {
     expect(welcome).not.toMatch(/\bbg-signal\b/);
   });
 
-  it("shows 코메토 as the D0 hero, not a recolourable mark (#2732)", () => {
-    expect(welcome).toMatch(/<ComettoFace\b[^>]*size="hero"/);
+  it("shows 코메토 in the scene, not a recolourable mark (#2732 · #8155)", () => {
+    const scene = readFileSync(new URL("./scene/EntryScene.tsx", import.meta.url), "utf8");
+    expect(scene).toMatch(/<ComettoPerch\b/);
     expect(welcome).not.toMatch(/<OortMark\b/);
     expect(connect).not.toMatch(/<OortMark\b/);
   });

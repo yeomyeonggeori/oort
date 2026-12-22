@@ -102,7 +102,7 @@ export function ButtonShapeCard() {
                         {t("settings.buttonShape.samplePrimary")}
                       </span>
                       <span className="button-shape-sample-send">
-                        <ArrowUp className="size-3.5" aria-hidden="true" />
+                        <ArrowUp className="size-3" aria-hidden="true" />
                       </span>
                     </span>
                     <span

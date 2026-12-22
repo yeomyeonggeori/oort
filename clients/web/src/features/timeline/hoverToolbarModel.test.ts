@@ -388,6 +388,51 @@ describe("placeToolbar (#5179): 위 → 아래로 뒤집기 → 행 안쪽으로
   });
 });
 
+describe("placeToolbar 말풍선 옆자리 (#8057)", () => {
+  // 1280 창 1:1 대화 실측 꼴: 내 말풍선 x 560~704 y 200~236, 막대는 말풍선 왼쪽 위 모서리에 28 걸쳐 x 345~588 y 166~208, 자기 시각은 말풍선 왼쪽 아래.
+  const box = { left: 560, right: 704 };
+  const row = { top: 200, bottom: 236 };
+  const bar = { left: 345, right: 588, top: 166, bottom: 208 };
+  const scroller = { top: 60, bottom: 700, height: 640 };
+  const bubble = { mine: true, box, bounds: { left: 0, right: 960 } };
+  const own = { left: 572, right: 692, top: 208, bottom: 228 };
+  const ownClock = { left: 522, right: 554, top: 216, bottom: 232 };
+  const prevLong = { left: 100, right: 500, top: 170, bottom: 190 };
+  const nextOwn = { left: 572, right: 692, top: 262, bottom: 282 };
+  const stand = (placed: { below: boolean; slide: number; nudge: number }, at = bar) => {
+    const base = placed.below ? belowStraddleRect(at, row) : { ...at, top: at.top + placed.slide, bottom: at.bottom + placed.slide };
+    return { ...base, left: base.left + placed.nudge, right: base.right + placed.nudge };
+  };
+  const covers = (rect: typeof bar, texts: (typeof bar)[]) => texts.some((text) => rectsIntersect(rect, text));
+
+  it("앞 글을 덮고 아래는 자기 시각에 막히면 자기 시각까지 비킨 옆자리에 선다", () => {
+    const placed = placeToolbar({ bar, row, scroller, bubble, prevText: () => [prevLong], selfText: () => [own, ownClock], nextText: () => [nextOwn] });
+    expect(covers(stand(placed), [prevLong, own, ownClock, nextOwn])).toBe(false);
+    expect(stand(placed).right).toBe(ownClock.left - 8);
+  });
+
+  it("스크롤러 맨 위 줄: 아래로 뒤집되 자기 시각 옆으로 비킨다", () => {
+    const placed = placeToolbar({ bar, row, scroller: { ...scroller, top: 190 }, bubble, prevText: () => [], selfText: () => [own, ownClock], nextText: () => [nextOwn] });
+    expect(placed.below).toBe(true);
+    expect(covers(stand(placed), [own, ownClock, nextOwn])).toBe(false);
+  });
+
+  it("옆자리가 없는 좁은 창: 자기 글 위에 설지언정 남의 글은 덮지 않는다", () => {
+    const placed = placeToolbar({ bar, row, scroller, bubble: { ...bubble, bounds: { left: 340, right: 720 } }, prevText: () => [prevLong], selfText: () => [own, ownClock], nextText: () => [nextOwn] });
+    expect(covers(stand(placed), [prevLong, nextOwn])).toBe(false);
+    expect(stand(placed).left).toBeGreaterThanOrEqual(340);
+  });
+
+  it("상대 말풍선은 오른쪽으로 비킨다", () => {
+    const other = { mine: false, box: { left: 100, right: 260 }, bounds: bubble.bounds };
+    const at = { left: 232, right: 475, top: 166, bottom: 208 };
+    const clock = { left: 266, right: 298, top: 216, bottom: 232 };
+    const placed = placeToolbar({ bar: at, row, scroller, bubble: other, prevText: () => [prevLong], selfText: () => [clock], nextText: () => [] });
+    expect(covers(stand(placed, at), [prevLong, clock])).toBe(false);
+    expect(stand(placed, at).left).toBe(clock.right + 8);
+  });
+});
+
 describe("restToolbarRect (#5307 M1): 서 있는 자리에서 위 자리 상자를 되돌린다", () => {
   const rest = { left: 151, right: 374, top: 329, bottom: 371 };
   const row = { top: 365, bottom: 399 };

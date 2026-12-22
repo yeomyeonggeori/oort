@@ -351,7 +351,7 @@ describe("문장 (ko, 한국 시간)", () => {
     const copy = limitRowCopy(rowOf(ON, "monthlyUsd"), ON, SEOUL, NOW);
     expect(copy.headline).toBe("이번 달 62% 사용");
     expect(copy.detail).toBe("US$12.50 / US$20.00");
-    expect(copy.pricingNote).toBe("공개 단가로 계산한 금액이에요. 공급사 청구서와 다를 수 있어요.");
+    expect(copy.pricingNote).toBe("공개 가격으로 계산한 금액이에요. AI 서비스 청구서와 다를 수 있어요.");
     expect(copy.resets).toBe("11월 1일 09:00에 새로 시작해요");
     expect(copy.notes).toEqual([]);
     expect(limitRowCopy(rowOf(ON, "dailyTokens"), ON, SEOUL, NOW).pricingNote).toBeNull();

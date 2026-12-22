@@ -539,13 +539,13 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.noticeBoth": [
     {
       "type": 0,
-      "value": "Turning on Files and Memory sends the content of attachments the helper reads and team memory it finds to your team AI provider (the AI company that issued the team key)."
+      "value": "Turning on Files and Memory sends the content of attachments the helper reads and team memory it finds to the AI company that issued the team key."
     }
   ],
   "teamAi.roles.noticeFiles": [
     {
       "type": 0,
-      "value": "Turning on Files sends the content of attachments the helper reads to your team AI provider (the AI company that issued the team key)."
+      "value": "Turning on Files sends the content of attachments the helper reads to the AI company that issued the team key."
     }
   ],
   "teamAi.roles.noticeHermes": [
@@ -557,7 +557,7 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.noticeMemory": [
     {
       "type": 0,
-      "value": "Turning on Memory sends the content of team memory the helper finds to your team AI provider (the AI company that issued the team key)."
+      "value": "Turning on Memory sends the content of team memory the helper finds to the AI company that issued the team key."
     }
   ],
   "teamAi.roles.workspaceAdminHint": [

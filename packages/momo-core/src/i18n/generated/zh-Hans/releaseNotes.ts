@@ -440,6 +440,234 @@ export const catalog: MessageCatalog = {
       "value": "在网页端或桌面端点击左侧的 +，选择“我已有账号”，登录另一个工作区。"
     }
   ],
+  "releaseNotes.v0149.agentDmChanged": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端，你的个人智能体会和其他人一起显示在私信列表中，点击即可打开一对一对话。原来单独的智能体分组已取消。"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTitle": [
+    {
+      "type": 0,
+      "value": "直接和自己的智能体对话"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTryIt": [
+    {
+      "type": 0,
+      "value": "在私信列表中点击自己的智能体，和它打个招呼。还没有的话，可以在成员页面添加成员时连接。"
+    }
+  ],
+  "releaseNotes.v0149.agentsLine1": [
+    {
+      "type": 0,
+      "value": "使用 Claude Code 的个人智能体和同一服务器上的 Hermes 会显示官方标志。上传过照片的显示照片。"
+    }
+  ],
+  "releaseNotes.v0149.agentsLine2": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端的 AI“概览”中，点击活跃智能体的名称，可以查看它使用的 AI。"
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端，如果呼叫消息不在画面内，智能体的提问会显示在输入框上方。"
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "修复了网页端和桌面端自己气泡下方回复数显示不全的问题。"
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "在手机上添加或取消表情回应时，会有出现和消失的动画。"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowChanged": [
+    {
+      "type": 0,
+      "value": "即使输入很快，表情包栏也会及时出现，说法不同也能按意思找到合适的图。在网页端和桌面端把鼠标移到图上，在手机上长按，就能放大查看。"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTitle": [
+    {
+      "type": 0,
+      "value": "边输入边出现合适的表情包"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTryIt": [
+    {
+      "type": 0,
+      "value": "在输入框里写一句表达心情的话试试。在网页端和桌面端，按 ↑ 还能用键盘选择。"
+    }
+  ],
+  "releaseNotes.v0149.findInChatChanged": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端按 ⌘F（Windows 为 Ctrl+F），可以在当前对话中查找并在结果之间跳转。⌘K 也会在名称下方显示消息结果。"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTitle": [
+    {
+      "type": 0,
+      "value": "直接在对话中查找"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTryIt": [
+    {
+      "type": 0,
+      "value": "打开一个对话，点击顶部的放大镜，输入至少两个字试试。"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenChanged": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端的首个画面，cometto 坐在大大的 oort 字样上迎接你。只需在一个输入框中填写团队地址或邀请链接即可开始，登录和找回密码也在同一场景中完成。"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTitle": [
+    {
+      "type": 0,
+      "value": "全新的首个画面"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTryIt": [
+    {
+      "type": 0,
+      "value": "下次登录时，把收到的链接粘贴到首个画面的输入框中试试。"
+    }
+  ],
+  "releaseNotes.v0149.lookLine1": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端，收到的气泡颜色更浅，没有照片的智能体头像分为七种颜色。"
+    }
+  ],
+  "releaseNotes.v0149.lookLine2": [
+    {
+      "type": 0,
+      "value": "修复了网页端和桌面端窗口较小时出现两条粗滚动条的问题。"
+    }
+  ],
+  "releaseNotes.v0149.lookLine3": [
+    {
+      "type": 0,
+      "value": "统一了网页端和桌面端设置中的状态标记，用量和更新进度条不再使用橙色。"
+    }
+  ],
+  "releaseNotes.v0149.lookTopic": [
+    {
+      "type": 0,
+      "value": "界面外观"
+    }
+  ],
+  "releaseNotes.v0149.newComettoChanged": [
+    {
+      "type": 0,
+      "value": "网页端和桌面端的 cometto 换了新图。引导画面上的大 cometto 会眨眼，列表和对话中的头像保持静止。"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTitle": [
+    {
+      "type": 0,
+      "value": "cometto 换上了新形象"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTryIt": [
+    {
+      "type": 0,
+      "value": "打开与 cometto 的对话，看看它的新面孔。"
+    }
+  ],
+  "releaseNotes.v0149.requestCardChanged": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端，当智能体分多步工作或有事要问时，呼叫消息下方会显示它正在做什么。需要你决定的事可以当场点“批准”或“拒绝”，内容较长时先打开再决定。"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTitle": [
+    {
+      "type": 0,
+      "value": "在呼叫消息下方查看交办的工作"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTryIt": [
+    {
+      "type": 0,
+      "value": "在频道中提及智能体，交给它一件需要几步的工作。想让它停下时点“停止”。"
+    }
+  ],
+  "releaseNotes.v0149.summary": [
+    {
+      "type": 0,
+      "value": "输入时会出现合适的表情包。在网页端和桌面端，可以在呼叫消息的正下方查看交办的工作，还能在对话中查找内容。"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusChanged": [
+    {
+      "type": 0,
+      "value": "网页端和桌面端的左侧菜单现在是收件箱、工作项、成员和 AI 四项。智能体列表在 AI 中，有事等你回应时“工作项”上会出现圆点。"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTitle": [
+    {
+      "type": 0,
+      "value": "菜单分为“工作项”和“AI”"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTryIt": [
+    {
+      "type": 0,
+      "value": "打开左侧的“工作项”，看看交给智能体的工作。"
+    }
+  ],
+  "releaseNotes.v0149.updatesLine1": [
+    {
+      "type": 0,
+      "value": "桌面应用下载完更新后不再自动重启，会先询问是否重启。"
+    }
+  ],
+  "releaseNotes.v0149.updatesLine2": [
+    {
+      "type": 0,
+      "value": "桌面应用每小时检查一次新版本，回到窗口时也会比以前更常检查。"
+    }
+  ],
+  "releaseNotes.v0149.updatesLine3": [
+    {
+      "type": 0,
+      "value": "网页端的登录画面比以前打开得更快。"
+    }
+  ],
+  "releaseNotes.v0149.updatesTopic": [
+    {
+      "type": 0,
+      "value": "更新与登录"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewChanged": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端的保险库中，“我存放的”每一行都会显示密钥属于哪家公司、由谁使用。所有者和管理员还能看到“团队共用的”。"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTitle": [
+    {
+      "type": 0,
+      "value": "保险库更容易看懂了"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTryIt": [
+    {
+      "type": 0,
+      "value": "打开“设置 › 安全”，看看最下方的“待查看”。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

@@ -142,7 +142,7 @@ export function sessionListFits(windowWidth: number, minGridWidth: number): bool
  * `team`은 옛 화면(팀 보드 코드, 라우트에서 내려옴)의 제목으로만 남는다.
  */
 export const WORK_NAV = {
-  work: "작업",
+  work: "업무",
   mine: "이 기기 터미널",
   team: "팀 작업",
 } as const;

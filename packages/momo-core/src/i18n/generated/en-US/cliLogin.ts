@@ -29,7 +29,7 @@ export const catalog: MessageCatalog = {
   "cliLogin.consent.clientLabel": [
     {
       "type": 0,
-      "value": "Client"
+      "value": "App"
     }
   ],
   "cliLogin.consent.credentialLimit": [

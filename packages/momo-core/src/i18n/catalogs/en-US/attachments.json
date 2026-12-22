@@ -76,7 +76,7 @@
   "attachments.issue.forbidden": "You can't upload files to this channel",
   "attachments.issue.noArchive": "File storage isn't connected",
   "attachments.issue.mismatch": "The uploaded file doesn't match the one you picked",
-  "attachments.issue.blocked": "This deployment's security policy blocked the storage address",
+  "attachments.issue.blocked": "This server's security settings blocked the file storage address",
   "attachments.issue.unavailable": "Upload failed",
   "attachments.next.permissionDenied": "Allow photo access in device settings, then try again",
   "attachments.next.cameraPermissionDenied": "Allow camera access in device settings, then try again",

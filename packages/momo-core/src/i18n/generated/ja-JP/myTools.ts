@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.webSubtitle": [
     {
       "type": 0,
-      "value": "Macのホスト状態と個人エージェントを確認できます。ログインはデスクトップアプリで行います。"
+      "value": "Macのホスト状態と個人エージェントを確認できます。"
     }
   ],
   "myTools.host.checking": [
@@ -281,25 +281,25 @@ export const catalog: MessageCatalog = {
   "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "このコンピューターへのインストール有無のみを確認します。ログイン状態は確認しません。"
+      "value": "ログイン状態は確認しません。"
     }
   ],
   "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "公式ガイドを開く"
+      "value": "インストールガイド"
     }
   ],
   "myTools.installOnly.grokDetail": [
     {
       "type": 0,
-      "value": "このコンピューターへのインストール有無のみを確認します。ログイン状態は確認しません。"
+      "value": "ログイン状態は確認しません。"
     }
   ],
   "myTools.installOnly.grokGuide": [
     {
       "type": 0,
-      "value": "公式ガイドを開く"
+      "value": "インストールガイド"
     }
   ],
   "myTools.installOnly.openFailed": [

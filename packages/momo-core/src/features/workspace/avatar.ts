@@ -246,6 +246,39 @@ export function defaultIdentityFace(
   return size >= BRAND_FACE_MIN_SIZE ? "badge" : "mark";
 }
 
+// =============================================================================
+// 공식 표시가 서는 에이전트의 얼굴 (#8170, ADR-0193 D28 증보 2026-12-22)
+//
+// 서버가 확인한 연결 사실만 읽는다. 이름 · 핸들 · 소개 글은 근거가 아니다: 누구나 에이전트 이름을 「Hermes」로 지을 수
+// 있다. 사실이 없으면(손님에게는 서버가 싣지 않는다 · 옛 서버) 지금의 이니셜이다.
+//
+//   hermes  같은 서버의 Hermes. 서버가 `executionPlace: same_server` + `authLocation: hermes`로 말한다(ADR-0228 D1)
+//   claude  Claude Code로 도는 개인 에이전트. 명부 `personalAgent.harness: claude_code`(보는 사람과 무관하게 같다)
+//
+// Codex는 글자 없는 공식 표식이 없어(D28, `toolLogoCatalog`의 닫힌 표) 이니셜 그대로다. 그림 파일과 출처는 각 클라이언트가 든다.
+// 차례: 사람이 올린 사진(받는 중 포함) → 기본 신원(코메토) → 공식 표시 → 이니셜.
+// =============================================================================
+
+export type AgentBrand = "hermes" | "claude";
+
+/** 서버가 확인해 준 사실로 이 에이전트가 무엇인지. 모르면 `null`. */
+export function verifiedAgentBrand(member: RosterMember | null | undefined): AgentBrand | null {
+  if (member?.kind !== "agent" || isDefaultIdentity(member)) return null;
+  if (member.executionPlace === "same_server" && member.authLocation === "hermes") return "hermes";
+  const personal = (member as { personalAgent?: unknown }).personalAgent;
+  if (typeof personal !== "object" || personal === null) return null;
+  return (personal as { harness?: unknown }).harness === "claude_code" ? "claude" : null;
+}
+
+/** 이 얼굴 자리에 서는 공식 표시. 사진이 있으면(받는 중 포함) `null`이다. */
+export function agentBrandFace(
+  member: RosterMember | null | undefined,
+  identity: Pick<AvatarIdentity, "imageUrl" | "contentPath">
+): AgentBrand | null {
+  if (identity.imageUrl !== null || identity.contentPath !== null) return null;
+  return verifiedAgentBrand(member);
+}
+
 /**
  * 기본 신원이 잠든 동안 멤버 목록 · 프로필에 서는 상태 글의 사전 키(장면 K-10). 잠들지 않았거나
  * (`asleep: false`) 서버가 판정을 적지 않았으면(`asleep` 없음) `null` — 모르면 말하지 않는다

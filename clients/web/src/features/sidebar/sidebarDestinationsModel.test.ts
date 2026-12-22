@@ -13,7 +13,8 @@ describe("목적지 선택 판정 (#3334, ADR-0202 D6)", () => {
     ["/", null, ["chat"]],
     ["/c/abc", null, ["chat"]],
     ["/inbox", null, ["inbox"]],
-    ["/agents", null, ["agents"]],
+    // 「에이전트」 줄은 없다(#8081): 옛 주소에서는 명부가 있는 「AI」가 선택이다.
+    ["/agents", null, ["ai"]],
     ["/ai", null, ["ai"]],
     ["/ai/accounts", null, ["ai"]],
     ["/ai/external", null, ["ai"]],
@@ -22,7 +23,7 @@ describe("목적지 선택 판정 (#3334, ADR-0202 D6)", () => {
     // 숨긴 진입점의 옛 주소는 열리지만(라우트 유지) 어느 줄도 고르지 않는다.
     ["/activity", null, []],
     ["/workstreams", null, []],
-    // 「작업」 한 줄: 「작업」 화면·터미널 격자·콘솔 모두 이 줄이다.
+    // 「업무」 한 줄: 맡긴 일 목록·터미널 격자·콘솔 모두 이 줄이다.
     ["/work", "jobs", ["work"]],
     ["/work", "terminals", ["work"]],
     ["/work", "console", ["work"]],

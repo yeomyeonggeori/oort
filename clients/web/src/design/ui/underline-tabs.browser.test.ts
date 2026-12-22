@@ -1172,9 +1172,12 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 const focusInfo = await page.evaluate(() => {
                   const el = document.activeElement as HTMLElement | null;
                   if (!el) return null;
-                  const cs = getComputedStyle(el);
+                  // 고리는 탭 상자가 아니라 안쪽 둥근 자리(`::before`)에 선다(#8127). 상자에 두 번째 고리가 남지 않는지도 본다.
+                  const cs = getComputedStyle(el, "::before");
                   return {
                     id: el.getAttribute("data-underline-tab"),
+                    ringDrawn: cs.content !== "none" && cs.outlineStyle === "solid",
+                    boxOutline: getComputedStyle(el).outlineStyle,
                     outlineWidth: cs.outlineWidth,
                     outlineOffset: cs.outlineOffset,
                     outlineColor: cs.outlineColor,
@@ -1184,6 +1187,9 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 if (!focusInfo || focusInfo.id !== expectedId) {
                   problems.push(`${at}: Tab 이동 기대=${expectedId}, 실제=${JSON.stringify(focusInfo)}`);
                   continue;
+                }
+                if (!focusInfo.ringDrawn || focusInfo.boxOutline !== "none") {
+                  problems.push(`${at} ${expectedId}: 초점 고리 하나가 아님 안쪽=${focusInfo.ringDrawn} 상자=${focusInfo.boxOutline}`);
                 }
                 if (focusInfo.outlineWidth !== "2px" || focusInfo.outlineOffset !== "-2px") {
                   problems.push(

@@ -53,7 +53,7 @@ afterEach(() => {
   host = null;
 });
 
-function mount(item: Partial<WorkItem> = {}, extras: Partial<WorkItemDetailExtras> = {}, locale: AppLocale = ko) {
+function mount(item: Partial<WorkItem> = {}, extras: Partial<WorkItemDetailExtras> = {}, locale: AppLocale = ko, channelName: string | null = "채널-하나") {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -62,7 +62,7 @@ function mount(item: Partial<WorkItem> = {}, extras: Partial<WorkItemDetailExtra
     root?.render(createElement(QueryClientProvider, { client: new QueryClient() },
       createElement(MemoryRouter, null, createElement(LocaleProvider, { locale, children:
         createElement(WorkItemDetail, { item: { ...base, ...item }, extras: { ...EMPTY_EXTRAS, ...extras },
-          directory, selfMemberId: ME, channelName: "채널-하나", onClose }) }))));
+          directory, selfMemberId: ME, channelName, onClose }) }))));
   });
   const $ = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   return { $, onClose };
@@ -75,6 +75,15 @@ describe("오른쪽 칸", () => {
     expect($("prop-doer")?.textContent).toContain("대기 중");
     expect($("prop-participants")?.textContent).toContain("아직 없어요");
     expect($("prop-due")?.textContent).toContain("없음");
+  });
+  it("채널 없는 업무는 채널 줄이 없고, 이름을 아직 모르는 채널은 줄이 그대로 선다 (#8084)", () => {
+    const none = mount({ homeChannelId: null }, {}, ko, null);
+    expect(none.$("prop-channel")).toBeNull();
+    expect(none.$("prop-created")).not.toBeNull();
+    act(() => root?.unmount()); root = null;
+    expect(mount({}, {}, ko, null).$("prop-channel")?.querySelector("svg")).not.toBeNull();
+    act(() => root?.unmount()); root = null;
+    expect(mount().$("prop-channel")?.textContent).toBe("채널채널-하나");
   });
   it("담당은 사람 이름(나), 진행은 에이전트도 그린다", () => {
     const { $ } = mount({ doerMemberId: BOT });

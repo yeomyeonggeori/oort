@@ -800,7 +800,7 @@ export function DisplayController({
             className={cn(
               CHIP_CLASS,
               capturing
-                ? "bg-accent-soft text-signal-text"
+                ? "bg-accent-soft text-ink"
                 : "bg-surface-hover text-warn"
             )}
             data-testid="work-control-grade"
@@ -984,7 +984,7 @@ export function DisplayController({
               className="break-keep pt-1 text-meta text-warn"
               data-testid="work-control-state"
             >
-              키보드는 연결됐지만 아직 화면이 도착하지 않았습니다.
+              키보드는 연결됐지만 아직 화면이 도착하지 않았어요.
             </p>
           )}
           {controlling && (

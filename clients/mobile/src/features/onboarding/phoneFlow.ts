@@ -265,10 +265,9 @@ export const PHONE_FINISH_START_KEY = 'onboarding.phoneFinish.start';
 export const PHONE_MAC_AGENT_TITLE_KEY = 'onboarding.phoneFinish.macAgentTitle';
 export const PHONE_FINISH_MAC_AGENT_DETAIL_KEY = 'onboarding.phoneFinish.macAgentDetail';
 
-/** P4 첫 화면 (D27). 카드는 닫을 수 있고, 줄은 내 개인 에이전트 줄 아래에 선다. */
+/** P4 첫 화면 (D27). 카드는 닫을 수 있다. 에이전트 줄 아래 설명은 없다(#8124). */
 export const PHONE_HOME_MAC_AGENT_DETAIL_KEY = 'onboarding.phoneHome.macAgentDetail';
 export const PHONE_HOME_MAC_AGENT_CLOSE_KEY = 'onboarding.phoneHome.macAgentClose';
-export const PHONE_HOME_AGENT_ANSWERS_KEY = 'onboarding.phoneHome.agentAnswersWhenMacOn';
 
 // ---- 종류 미리 보기 (ADR-0204 D4) ---------------------------------------------
 // 「항상 와요」는 종류별로 끌 수 없는 알림이다(승인 요청·멘션·DM). 끌 수 있는 것은 작업
