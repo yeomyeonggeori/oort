@@ -74,6 +74,7 @@ use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
 use crate::routes::shared::{audit_via_token_id, workspace_scope};
+use crate::routes::work_item_handoffs::work_item_lock_conflict;
 use crate::AppState;
 
 /// Server-owned props key: a save-time parsing result that a client may never
@@ -941,6 +942,9 @@ pub async fn send(
     // lets the send do anything a person's own session could not. Its body was already
     // held to the allow-list by [`dev_send_body_gate`] before this handler ran.
     dev_credential: Option<Extension<DevCredential>>,
+    // #8071 (ADR-0222 증보 K1): the plain access-token arm's marker. Only with it do this send's agent
+    // runs carry the 「앱에서 사람이 불렀다」 stamp; every other door (a developer token among them) has none.
+    full_person_session: Option<Extension<FullPersonSession>>,
     Json(request): Json<SendMessageRequest>,
     // `Result<(StatusCode, Json<MessageDto>), _>` rather than `impl IntoResponse`: the human MCP's
     // `post` tool (ADR-0216 D5, #4661) calls this very function and reads the echoed message.
@@ -1068,6 +1072,7 @@ pub async fn send(
         requested_apps,
         also_in_channel,
         suppress_unfurl,
+        called_from_app: full_person_session.is_some() && author_is_human,
         gates,
     };
 
@@ -1979,6 +1984,14 @@ pub async fn edit(
             if keep_ref_markers {
                 refuse_unpaired_ref_markers(conn, workspace_id, message_id, &request.body).await?;
             }
+            // ADR-0222 증보 K2-3 (#8071): a work item's title that came from this message follows it.
+            crate::work_item_title::retitle_edited_in_tx(
+                conn,
+                workspace_id,
+                message_id,
+                &request.body,
+            )
+            .await?;
             let ref_stubs = if message_refs_enabled {
                 list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
                     .await?
@@ -2003,7 +2016,8 @@ pub async fn edit(
     .await
     .map_err(|failure| match failure {
         SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => db_error("messages.edit", error),
+        SendFailure::Db(error) => work_item_lock_conflict("messages.edit", &error)
+            .unwrap_or_else(|| db_error("messages.edit", error)),
     })?;
 
     let mut dto = message_dto(
@@ -2287,6 +2301,9 @@ pub async fn delete_message(
             // deletion that did not happen, and a second broadcast would tell
             // every client something it already applied.
             if !deleted.already_deleted {
+                // ADR-0222 증보 K2-3 (#8071): the words of a deleted message do not stay as a title.
+                crate::work_item_title::retitle_removed_in_tx(conn, workspace_id, message_id)
+                    .await?;
                 record_interaction_audit(
                     conn,
                     workspace_id,
@@ -2304,7 +2321,8 @@ pub async fn delete_message(
     .await
     .map_err(|failure| match failure {
         SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => db_error("messages.delete", error),
+        SendFailure::Db(error) => work_item_lock_conflict("messages.delete", &error)
+            .unwrap_or_else(|| db_error("messages.delete", error)),
     })?;
 
     Ok(Json(message_dto(

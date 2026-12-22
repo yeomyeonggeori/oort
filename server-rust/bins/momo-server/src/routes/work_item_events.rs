@@ -66,8 +66,8 @@ use crate::dto::{
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, epoch_ms, settle_db, workspace_scope, DbRejectable};
 use crate::routes::work_items::{
-    checked_text_no_cf, parse_number, person_session, visible_item_in_tx, DEFAULT_PAGE, HUMAN_ONLY,
-    MAX_PAGE, NOT_FOUND,
+    checked_text_no_cf, parse_number, person_session, title_message_seq_in_tx, visible_item_in_tx,
+    DEFAULT_PAGE, HUMAN_ONLY, MAX_PAGE, NOT_FOUND, TITLE_MESSAGE_SEQ_KEY,
 };
 use crate::AppState;
 
@@ -916,12 +916,14 @@ pub(crate) struct WorkItemEventFrame {
     pub origin: EventOrigin,
     pub is_intermediate: bool,
     pub created_at: DateTime<Utc>,
+    /// The history position the frame's audience is judged by ([`TITLE_MESSAGE_SEQ_KEY`]).
+    pub title_message_seq: Option<i64>,
 }
 
 /// Build the outbox broadcast payload for one `work_item.event` thin frame.
 /// Carries no body text and no raw `seq` in `data.payload` (seq is in `idempotency_key` only).
 pub(crate) fn work_item_event_frame_payload(channel: &str, frame: WorkItemEventFrame) -> Value {
-    json!({
+    let mut payload = json!({
         "channel": channel,
         "data": {
             "type": WORK_ITEM_EVENT_FRAME_TYPE,
@@ -940,15 +942,22 @@ pub(crate) fn work_item_event_frame_payload(channel: &str, frame: WorkItemEventF
             "{channel}:{WORK_ITEM_EVENT_FRAME_TYPE}:{}:{}",
             frame.work_item_id, frame.seq
         ),
-    })
+    });
+    if let Some(seq) = frame.title_message_seq {
+        payload["data"]["payload"][TITLE_MESSAGE_SEQ_KEY] = json!(seq);
+    }
+    payload
 }
 
 /// Emit one thin `work_item.event` broadcast row on `outbox` inside the caller's transaction.
 /// Listed in `momo-relay/tests/room_event_inventory.rs` (`SITES`) and `ROOM_EVENTS`.
 async fn emit_work_item_event_frame_in_tx(
     conn: &mut PgConnection,
-    frame: WorkItemEventFrame,
+    mut frame: WorkItemEventFrame,
 ) -> Result<(), sqlx::Error> {
+    // Read here, not passed in: no caller can forget it and send a floored item to the whole room.
+    frame.title_message_seq =
+        title_message_seq_in_tx(conn, frame.workspace_id, frame.work_item_id).await?;
     let channel = cent_channel(frame.workspace_id, frame.home_channel_id);
     let payload = work_item_event_frame_payload(&channel, frame);
     emit_outbox(
@@ -1021,17 +1030,21 @@ pub(crate) fn durable_event_cap_reached(
     }
 }
 
-/// Acquire `FOR UPDATE` on the parent `work_item` row inside the current transaction so concurrent
-/// writers serialize cap checks, rate-limit checks, and monotonic `created_at` without relying on
-/// callers having locked the row beforehand (#6446). Re-entering `FOR UPDATE` in the same
-/// transaction is a no-op in Postgres.
+/// Lock the parent `work_item` row inside the current transaction so concurrent writers serialize cap
+/// checks, rate-limit checks, and monotonic `created_at` without relying on callers having locked the
+/// row beforehand (#6446). Taking it again in the same transaction is a no-op in Postgres.
+///
+/// `FOR NO KEY UPDATE`, not `FOR UPDATE` (#8071, ADR-0222 증보 K7): it still excludes every other
+/// writer, but not the `KEY SHARE` a child `agent_run`'s foreign key takes on the item. A worker holds
+/// the parent run while it inserts the child; the follower holds the item while it reaches for runs —
+/// with `FOR UPDATE` here the two would wait for each other.
 async fn lock_work_item_row_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     work_item_id: Uuid,
 ) -> DbRejectable<()> {
     let locked: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM work_item WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+        "SELECT id FROM work_item WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(work_item_id)
@@ -1215,6 +1228,7 @@ async fn insert_work_item_event_in_tx(
                 origin: entry.origin,
                 is_intermediate: entry.is_intermediate,
                 created_at,
+                title_message_seq: None,
             },
         )
         .await?;
@@ -1566,6 +1580,56 @@ pub(crate) async fn record_server_action_in_tx(
         },
     )
     .await
+}
+
+/// The three lines the server writes when it moves an item after its runs (#8071, ADR-0222 증보 K3).
+pub const CODE_RUN_IN_PROGRESS: &str = "work_item_run_in_progress";
+pub const CODE_RUN_DONE: &str = "work_item_run_done";
+pub const CODE_RUN_CANCELLED: &str = "work_item_run_cancelled";
+
+/// One `origin = 'server'` `action` line for a state the server moved, with no actor: nobody did it.
+/// A full log skips the line and only the line (ADR-0222 증보 K3) — calling the agent again and again
+/// must not be a way to stop an item from being followed.
+pub(crate) async fn record_run_follow_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+    home_channel_id: Uuid,
+    code: &'static str,
+    run_id: Option<Uuid>,
+) -> Result<(), DbError> {
+    let line = insert_work_item_event_in_tx(
+        conn,
+        InsertWorkItemEvent {
+            workspace_id,
+            work_item_id,
+            work_item_number,
+            home_channel_id,
+            run_id,
+            kind: WorkItemEventKind::Action,
+            origin: EventOrigin::Server,
+            is_intermediate: false,
+            actor_member_id: None,
+            body: None,
+            code: Some(code.to_string()),
+            ref_approval_id: None,
+            ref_link_id: None,
+            ref_message_id: None,
+            supersedes_seq: None,
+            retry_info: None,
+        },
+    )
+    .await?;
+    match line {
+        Ok(_) => Ok(()),
+        Err(refusal) if refusal.code == Some(CODE_DURABLE_EVENT_LIMIT) => Ok(()),
+        // The caller holds the item's row, so nothing else can be refused here.
+        Err(refusal) => Err(DbError::from(sqlx::Error::Protocol(format!(
+            "work item follow line refused: {}",
+            refusal.message
+        )))),
+    }
 }
 
 /// The codes of the server lines a person's edit writes (`PATCH …/work-items/{number}`, #7264). The
@@ -3515,6 +3579,7 @@ mod tests {
                 origin: EventOrigin::Human,
                 is_intermediate: false,
                 created_at: DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
+                title_message_seq: None,
             },
         );
         assert_eq!(frame["channel"].as_str(), Some(topic.as_str()));

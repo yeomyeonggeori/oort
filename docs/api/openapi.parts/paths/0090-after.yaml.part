@@ -5124,6 +5124,16 @@
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `work_item_lock_conflict`: a work item titled by this message was being written at the
+            same moment. Nothing changed; retry after `Retry-After`.
+          headers:
+            Retry-After:
+              schema: {type: integer, minimum: 1}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [messages]
@@ -5132,7 +5142,8 @@
       description: >
         The tombstone keeps the original seq but sets body to null. The original
         body is not copied into audit detail. Repeating an already-completed
-        delete returns the same tombstone without another outbox event.
+        delete returns the same tombstone without another outbox event. A work item
+        titled by this message keeps a fixed word instead (`titleSource: removed`).
       security:
         - bearerAuth: []
       parameters:
@@ -5160,6 +5171,16 @@
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "404":
           description: Message not found.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `work_item_lock_conflict`: a work item titled by this message was being written at the
+            same moment. Nothing changed; retry after `Retry-After`.
+          headers:
+            Retry-After:
+              schema: {type: integer, minimum: 1}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}

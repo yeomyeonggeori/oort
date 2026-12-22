@@ -68,7 +68,9 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, epoch_ms, settle_db, workspace_scope, DbRejectable};
-use crate::routes::work_items::{checked_text_no_cf, person_session, DEFAULT_PAGE, MAX_PAGE};
+use crate::routes::work_items::{
+    checked_text_no_cf, person_session, DEFAULT_PAGE, MAX_PAGE, TITLE_ABOVE_FLOOR,
+};
 use crate::AppState;
 
 /// 받을 홈 채널 관리자가 없을 때 그 홈 채널 안에 남기는 안내 한 줄 (ADR-0222 F1.4).
@@ -125,22 +127,32 @@ pub(crate) fn settle_work_item_db<T>(
     outcome: DbRejectable<T>,
 ) -> Result<T, ApiError> {
     if let Err(ref error) = outcome {
-        if let Some(sqlstate) = retryable_lock_sqlstate(error) {
-            tracing::warn!(
-                context,
-                sqlstate,
-                code = CODE_WORK_ITEM_LOCK_CONFLICT,
-                "work-item path hit retryable lock/deadlock contention; answering retryable 409"
-            );
-            return Err(ApiError::coded(
-                StatusCode::CONFLICT,
-                CODE_WORK_ITEM_LOCK_CONFLICT,
-                "the resource is busy due to a concurrent update; please retry",
-            )
-            .with_retry_after(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS));
+        if let Some(conflict) = work_item_lock_conflict(context, error) {
+            return Err(conflict);
         }
     }
     settle_db(context, outcome)
+}
+
+/// The retryable 409 for a lock, deadlock or serialization failure; `None` for every other error.
+/// Message edit and delete answer with it too: they carry a work item's title along (ADR-0222 증보 K7),
+/// so they can meet a writer that holds the item and waits for the message.
+pub(crate) fn work_item_lock_conflict(context: &str, error: &DbError) -> Option<ApiError> {
+    let sqlstate = retryable_lock_sqlstate(error)?;
+    tracing::warn!(
+        context,
+        sqlstate,
+        code = CODE_WORK_ITEM_LOCK_CONFLICT,
+        "work-item path hit retryable lock/deadlock contention; answering retryable 409"
+    );
+    Some(
+        ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_WORK_ITEM_LOCK_CONFLICT,
+            "the resource is busy due to a concurrent update; please retry",
+        )
+        .with_retry_after(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS),
+    )
 }
 
 /// Thin realtime event emitted on each eligible home-channel manager's personal channel
@@ -2069,7 +2081,7 @@ pub async fn list_handoffs(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let ws_role = active_workspace_role(conn, workspace_id, viewer).await?;
-                let rows = sqlx::query(
+                let rows = sqlx::query(&format!(
                     "SELECT h.id, h.work_item_id, w.number, h.home_channel_id, w.title, \
                             w.state AS work_item_state, w.assignee_member_id, \
                             h.departed_member_id, h.departure_kind, h.status, \
@@ -2092,11 +2104,12 @@ pub async fn list_handoffs(
                          ON v.workspace_id = h.workspace_id AND v.id = ms.member_id \
                         AND v.status = 'active' AND v.deleted_at IS NULL \
                       WHERE h.workspace_id = $1 \
+                        AND {TITLE_ABOVE_FLOOR} \
                         AND ($3::uuid IS NULL OR h.home_channel_id = $3) \
                         AND ($4::text IS NULL OR h.status = $4) \
                       ORDER BY h.created_at DESC, h.id DESC \
                       LIMIT $5",
-                )
+                ))
                 .bind(workspace_id)
                 .bind(viewer)
                 .bind(channel_id)
@@ -2190,7 +2203,7 @@ pub async fn list_notifications(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let ws_role = active_workspace_role(conn, workspace_id, viewer).await?;
-                let rows = sqlx::query(
+                let rows = sqlx::query(&format!(
                     "SELECT n.id, n.handoff_id, n.work_item_id, w.number, n.home_channel_id, \
                             w.title, w.state AS work_item_state, w.assignee_member_id, \
                             h.departed_member_id, h.departure_kind, h.status AS handoff_status, \
@@ -2214,12 +2227,13 @@ pub async fn list_notifications(
                          ON v.workspace_id = n.workspace_id AND v.id = ms.member_id \
                         AND v.status = 'active' AND v.deleted_at IS NULL \
                       WHERE n.workspace_id = $1 \
+                        AND {TITLE_ABOVE_FLOOR} \
                         AND n.recipient_member_id = $2 \
                         AND ($3::uuid IS NULL OR n.home_channel_id = $3) \
                         AND ($4::text IS NULL OR h.status = $4) \
                       ORDER BY n.created_at DESC, n.id DESC \
                       LIMIT $5",
-                )
+                ))
                 .bind(workspace_id)
                 .bind(viewer)
                 .bind(channel_id)

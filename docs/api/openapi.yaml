@@ -19073,6 +19073,16 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `work_item_lock_conflict`: a work item titled by this message was being written at the
+            same moment. Nothing changed; retry after `Retry-After`.
+          headers:
+            Retry-After:
+              schema: {type: integer, minimum: 1}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [messages]
@@ -19081,7 +19091,8 @@ paths:
       description: >
         The tombstone keeps the original seq but sets body to null. The original
         body is not copied into audit detail. Repeating an already-completed
-        delete returns the same tombstone without another outbox event.
+        delete returns the same tombstone without another outbox event. A work item
+        titled by this message keeps a fixed word instead (`titleSource: removed`).
       security:
         - bearerAuth: []
       parameters:
@@ -19109,6 +19120,16 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "404":
           description: Message not found.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `work_item_lock_conflict`: a work item titled by this message was being written at the
+            same moment. Nothing changed; retry after `Retry-After`.
+          headers:
+            Retry-After:
+              schema: {type: integer, minimum: 1}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -23658,6 +23679,9 @@ components:
         `dev_field_not_allowed`. A send, a DM open, a reaction and a read mark share the
         connection's one write budget (a login lineage keeps it across refreshes).
         (L15–L16) `GET …/work-items` and `GET …/work-items/{number}` need `dev:work:read`.
+        In every work-item answer a title that came from a message (`titleSource: message`)
+        is given only while the connection also reaches `dev:messages:read`; otherwise it
+        is a fixed word and `titleSource` is `withheld`.
         (L17–L18) `POST …/work-items` and `POST …/work-items/{number}/close` additionally
         need `dev:work:write` and share the connection write budget. The home channel
         must be visible and within the selected channels. Only the assignee may close.
@@ -28668,15 +28692,32 @@ components:
         createdVia:
           type: string
           nullable: true
-          enum: [dev, null]
+          enum: [dev, run, null]
           readOnly: true
-          description: Server-derived creation origin. A developer connection gives `dev` and an app session gives null.
+          description: >
+            Server-derived creation origin. A developer connection gives `dev` and an app session gives
+            null. `run` = the server made it from an agent run a person started in the app (ADR-0222
+            addendum 2026-12-22 K1).
         closedVia:
           type: string
           nullable: true
-          enum: [dev, null]
+          enum: [dev, run, null]
           readOnly: true
-          description: Server-derived close origin. Null while open or closed from the app.
+          description: >
+            Server-derived close origin. Null while open or closed from the app. `run` = the server
+            closed it because its runs ended (the agent's own report, not a person's acceptance);
+            `closedByMemberId` is then absent.
+        titleSource:
+          type: string
+          enum: [message, request, blank, removed, withheld]
+          readOnly: true
+          description: >
+            Where the title came from; absent when a person set it (ADR-0222 addendum 2026-12-22 K2).
+            `message` = the first line of the message that called the agent, `request` = the title of a
+            work request, `blank` = nothing was left of that text, `removed` = the message was deleted.
+            For `blank` and `removed` draw your own word for `title`. `withheld` is only told to a
+            developer connection whose reach does not include `dev:messages:read` now: `title` then
+            holds a fixed word, never message text.
         id:
           type: string
           format: uuid

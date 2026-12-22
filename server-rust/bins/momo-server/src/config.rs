@@ -1306,6 +1306,24 @@ pub fn work_item_handoff_notifications_enabled_from_env() -> bool {
     )
 }
 
+/// Environment variable turning on work items made from runs (#8071, ADR-0222 증보 2026-12-22 K7).
+pub const WORK_ITEM_FROM_RUN_ENV: &str = "MOMO_WORK_ITEM_FROM_RUN_ENABLED";
+
+/// Parse `MOMO_WORK_ITEM_FROM_RUN_ENABLED`.
+///
+/// **Ships off (`false`)**: this server goes out before the screen that shows the items does (K7 「출하
+/// 순서」), and items nobody can see must not pile up. Only an exact `"true"` (after trimming) turns it
+/// on; anything else keeps it off and `oort doctor` says so. Off stops making, joining and following —
+/// the items that exist, their titles and what is read of them stay as they are.
+pub fn parse_work_item_from_run_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Read the switch at start-up.
+pub fn work_item_from_run_enabled_from_env() -> bool {
+    parse_work_item_from_run_enabled(env(WORK_ITEM_FROM_RUN_ENV).as_deref())
+}
+
 /// Environment variable letting an instance decline to seat the default identity (코메토) in the
 /// workspaces it creates (#6772).
 pub const DEFAULT_IDENTITY_SEAT_ENV: &str = "MOMO_DEFAULT_IDENTITY_SEAT";
@@ -6688,6 +6706,18 @@ mod tests {
                 !parse_work_item_handoff_notifications_enabled(Some(off)),
                 "{off:?}"
             );
+        }
+    }
+
+    /// ADR-0222 증보 K7 「출하 순서」 (#8071): off until the screen ships, and a value that is not exactly
+    /// `true` never turns it on.
+    #[test]
+    fn work_item_from_run_switch_defaults_off_and_accepts_only_exact_true() {
+        assert!(!parse_work_item_from_run_enabled(None));
+        assert!(parse_work_item_from_run_enabled(Some("true")));
+        assert!(parse_work_item_from_run_enabled(Some(" true ")));
+        for off in ["", " ", "false", "0", "1", "TRUE", "True", "yes", "on"] {
+            assert!(!parse_work_item_from_run_enabled(Some(off)), "{off:?}");
         }
     }
 
