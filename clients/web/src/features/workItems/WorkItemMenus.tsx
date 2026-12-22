@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Bot, Check, Circle, CircleCheck, CircleDot, CircleX } from "lucide-react";
+import { Check, Circle, CircleCheck, CircleDot, CircleX } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
@@ -15,6 +15,7 @@ import {
 } from "@/design/ui/dropdown-menu";
 import { ConfirmDialog } from "@/design/ui/confirm-dialog";
 import { Input } from "@/design/ui/input";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
@@ -160,7 +161,7 @@ export function WorkItemStatusMenu(props: MenuProps) {
 }
 
 function Face({ member }: { member: RosterMember }) {
-  if (member.kind === "agent") return <span className="grid size-6 shrink-0 place-items-center rounded-md bg-agent-soft text-agent"><Bot aria-hidden className="size-3" /></span>;
+  if (member.kind === "agent") return <MemberAvatar member={member} size="sm" />;
   return <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-muted text-meta font-semibold text-ink">{member.displayName.slice(0, 1)}</span>;
 }
 

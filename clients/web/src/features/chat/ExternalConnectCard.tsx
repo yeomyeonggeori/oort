@@ -12,6 +12,7 @@ import { COMMAND_SUGGEST_SETTINGS_OPEN_KEY } from "@momo/core/features/timeline/
 import { memberFor } from "@momo/core/features/workspace/directory";
 import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { uuidEq } from "@momo/core/lib/api";
+import { SuggestingAgentFace } from "./SuggestingAgentFace";
 
 // =============================================================================
 // 코메토 카드 「바깥 에이전트 연결」 (입구 덧장 E-4a · E-4a2 · E-4a3 · E-4b · E-4d · E-7a5, ADR-0162 증보 14 EN4).
@@ -75,18 +76,13 @@ function TargetCard({ directory, channelId, authorMemberId }: ExternalConnectSlo
   return (
     <section
       aria-labelledby={headingId}
-      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl card-edge bg-surface shadow-sm"
       data-testid="external-connect-suggest"
       data-viewer="target"
       data-locked={locked || undefined}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2">
-        <span
-          aria-hidden="true"
-          className="grid size-6 shrink-0 place-items-center rounded-sm bg-agent-soft text-timestamp font-bold text-agent"
-        >
-          {initial}
-        </span>
+        <SuggestingAgentFace memberId={authorMemberId} directory={directory} initial={initial} />
         <h3 id={headingId} className="min-w-0 break-keep text-meta font-semibold text-agent">
           {formatMessage("timeline.commandSuggest.head", {
             name: agentName,

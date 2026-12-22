@@ -215,7 +215,7 @@ export function ChoiceList({
                 onKeyDown={(event) => handleKeyDown(event, item)}
                 className={cn(
                   "mt-1 focus-visible:focus-ring",
-                  card ? "order-last accent-ink" : "accent-accent",
+                  card ? "order-last accent-ink" : "accent-ink",
                   ariaLock && "opacity-50"
                 )}
               />

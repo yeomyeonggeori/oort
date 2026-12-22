@@ -281,10 +281,13 @@ export const CHIP_VESSEL_MIN_SIBLING_DISTANCE = 0.02;
 export const CHIP_VESSEL_MIN_CONTRAST = 1.05;
 export const CHIP_VESSEL_MIN_DISTANCE = 0.02;
 
-/** 눌린 행(`--surface-pressed`)이 다른 재료여야 하는 면 (#2000 B-1). OKLab 거리 ≥ 0.02. */
+/**
+ * 눌린 행(`--surface-pressed`)이 다른 재료여야 하는 면 (#2000 B-1). OKLab 거리 ≥ 0.02.
+ * 고른 줄(`--accent-soft`)은 #8107부터 같은 면이라 여기 없다: 고른 줄을 누르면 `--muted-soft`로 한 단 더 가고, 그 둘의 거리는
+ * `CHIP_VESSEL_SURFACES`의 `muted-soft` 줄이 잰다.
+ */
 export const PRESSED_DISTINCT_FROM = [
   "surface-hover",
-  "accent-soft",
   "muted-soft",
   "ok-soft",
   "warn-soft",
@@ -324,8 +327,10 @@ export const FOREGROUNDS = [
  *                      (running=warn · orphaned=신호)와 ADE 서랍의 같은 두 칸. 그래서
  *                      이 그릇에는 warn·signal-text 만 재고, 다른 톤을 여기 세우면
  *                      이 표에 줄을 더해야 한다(새 줄은 곧바로 재진다).
+ *   `accent-soft`      고른 줄. 톤 글자를 잉크 쪽으로 옮겨 다시 묶는다(tokens.css 「고른 줄」 #8107). 묶은 값은
+ *                      `themes/derivedCatalog.contract.test.ts`가 63 테마 · 모드에서 잰다.
  */
-const TONE_HOST_EXCLUDED = ["surface-pressed", "muted-soft"] as const;
+const TONE_HOST_EXCLUDED = ["surface-pressed", "muted-soft", "accent-soft"] as const;
 export const MUTED_SOFT_TONES = ["warn", "signal-text"] as const;
 
 /** 어느 전경이 어느 면에 서는가(위 닫힌 표). 카탈로그 시험(`themes/derivedCatalog.contract.test.ts`)도 같은 표를 읽는다. */
@@ -368,7 +373,6 @@ export const CONTROL_SURFACES = [
   "surface-raised",
   "surface-sidebar",
   "surface-hover",
-  "accent-soft",
   "agent-soft",
   "ok-soft",
 ] as const;
@@ -376,8 +380,8 @@ export const CONTROL_SURFACES = [
 // --line-strong 을 「입력이 설 수 있는 모든 면」(표면·보조 면·시트·바닥 정지점)에서
 // 3:1 로 골랐다. 그 목록이 위 일곱이다. `--surface-pressed` 는 빠졌다: 누르는
 // 순간의 채움이지 입력 칸이 놓이는 바닥이 아니고, 새벽하늘 라이트에서 2.98 이다.
-// `--accent-soft`(=--signal-soft)·`--agent-soft`·`--ok-soft` 는 들어왔다: 새벽하늘에서
-// 셋 다 3:1 을 넘는다(라이트 3.21·3.17·3.34 · 다크 3.26·3.25·3.05). 표는 숫자를 따른다.
+// `--accent-soft` 도 같은 면이라 빠졌고(#8107), 그 위의 테두리는 다시 묶은 값으로 선다. `--agent-soft`·`--ok-soft` 는 들어왔다:
+// 새벽하늘에서 둘 다 3:1 을 넘는다(라이트 3.17·3.34 · 다크 3.25·3.05). 표는 숫자를 따른다.
 // warn-soft·danger-soft·muted-soft 는 다크에서 2.99·2.97·3.08(라이트 2.79)로 밖이다.
 
 function pick(token: string, index: 0 | 1): string {

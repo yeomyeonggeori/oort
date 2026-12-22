@@ -291,9 +291,9 @@ export function Avatar({
         // size-8 = AVATAR_SIZE(32). 두 값이 갈라지면 `avatarSize.test.ts`가 붉다.
         "flex size-8 items-center justify-center overflow-hidden text-meta font-semibold",
         className,
-        identity.kind === "agent" ? "rounded-sm" : "rounded-full",
+        identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
         // 모르는 작성자(unknown)는 점선 테두리 + 흐린 글자: 이름도 이니셜도 주장하지 않는다 (#4148).
-        avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
+        avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
       )}
     >
       {brandFace !== null ? (
@@ -1577,6 +1577,7 @@ export function MessageRow({
             directory={directory}
             channelId={message.channelId}
             rootId={message.rootId ?? threadSurfaceRoot ?? undefined}
+            authorMemberId={message.authorMemberId}
           />
         )}
         {!deleted && externalSuggestion && ExternalConnectCard && (

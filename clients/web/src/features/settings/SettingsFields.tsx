@@ -76,7 +76,7 @@ export function SettingsToggleRow({
         aria-labelledby={nameId}
         aria-describedby={describedBy ? `${descId} ${describedBy}` : descId}
         onChange={(event) => onToggle(event.target.checked)}
-        className="mt-1 accent-accent press focus-visible:focus-ring"
+        className="mt-1 accent-ink press focus-visible:focus-ring"
         data-testid={testId}
       />
       <span className="flex min-w-0 flex-col gap-px">
@@ -442,7 +442,7 @@ export function ChoiceRadios({
                 // same id.
                 if (choice.id === value) onChange(choice.id);
               }}
-              className="mt-1 accent-accent focus-visible:focus-ring"
+              className="mt-1 accent-ink focus-visible:focus-ring"
             />
             <span className="flex min-w-0 flex-col gap-px">
               <span className="text-body text-ink">{choice.label}</span>

@@ -1120,7 +1120,7 @@ function PluginScopeConsentDialog({
                 ? [...current, scope]
                 : current.filter((item) => item !== scope));
             }}
-            className="mt-px size-4 shrink-0 rounded-sm border-line-strong accent-accent focus-visible:focus-ring"
+            className="mt-px size-4 shrink-0 rounded-sm border-line-strong accent-ink focus-visible:focus-ring"
             data-testid={`plugin-scope-${scope}`}
           />
           <span className="flex min-w-0 flex-col gap-1">

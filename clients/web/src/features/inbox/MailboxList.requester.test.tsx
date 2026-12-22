@@ -89,11 +89,13 @@ describe("받은함 줄 꼬리 (#7210)", () => {
     expect(rowOf(after).textContent?.match(/님 요청/g)).toHaveLength(1);
   });
 
-  it("꼬리가 없거나(null) 처리할 일 줄이면 지금 줄 그대로", async () => {
+  it("꼬리가 없거나(null) 결정을 기다리는 줄이면 꼬리가 없다. 그 줄은 「응답 필요」라고 보이고 읽힌다(#8107)", async () => {
     const locale = await koreanLocaleForTest();
     expect(sourceOf(render([entry(null)], locale)).textContent).toBe("#배포");
     const task = { ...entry({ kind: "named", name: "한서연" }), kind: "task" as const, source: mailboxSource("task", { kind: "channel", name: null }, false) };
-    expect(sourceOf(render([task], locale)).textContent).toBe("처리할 일 · 승인 요청");
+    const row = render([task], locale);
+    expect(sourceOf(row).textContent).toBe("응답 필요");
+    expect(rowOf(row).getAttribute("aria-label")).toContain("응답 필요");
   });
 
   it("영어 화면의 꼬리에는 한글이 0글자", () => {

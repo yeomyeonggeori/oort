@@ -1294,7 +1294,7 @@ export function WorkSessionDetail({
                 className={cn(
                   CHIP_CLASS,
                   controlNotice.state === "open"
-                    ? "bg-accent-soft text-signal-text"
+                    ? "bg-signal-soft text-signal-text"
                     : controlNotice.outcome === "returned"
                       ? "bg-surface-hover text-ok"
                       : controlNotice.outcome === "expired"
