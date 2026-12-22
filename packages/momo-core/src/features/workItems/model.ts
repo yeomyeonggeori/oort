@@ -1,5 +1,6 @@
 import type { MessageKey } from "../../i18n/generated/messages";
 import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
+import type { WorkPriority } from "./workState";
 
 // =============================================================================
 // 업무 원장 코어 모형 (#7262, ADR-0222 D2 · D3 · 증보 2026-12-14 H1 ~ H10).
@@ -22,13 +23,20 @@ export interface WorkItem {
   title: string;
   /** 채널 없는 업무도 있다(#8084) — 칸이 없거나 비면 null. */
   homeChannelId: string | null;
+  /** 프로젝트의 업무(ADR-0236). 채널 업무에는 없다. */
+  projectId?: string;
+  /** 프로젝트 업무의 우선순위. 서버는 「없음」이면 칸을 빼고 보낸다 — 없으면 「없음」이다. */
+  priority?: Exclude<WorkPriority, "none">;
+  /** 아직 사람이 받지 않은 제안(ADR-0236 D8). 업무로 세지 않는다. */
+  proposal?: true;
   status: WorkItemStatus;
   /** H3: 담당은 비어 있을 수 있다(사람 한 명 또는 없음). */
   assigneeMemberId: string | null;
   doerMemberId: string | null;
   requestedByMemberId: string;
   onBehalfOfMemberId: string;
-  createdAtMs: number;
+  /** 연결이 만든 업무의 시각은 그 주인에게만 온다(ADR-0236 D10) — 없으면 null이고, 그 줄도 그대로 선다. */
+  createdAtMs: number | null;
   closedAtMs: number | null;
   pendingHandoff: boolean;
   /** H2 · H6: 서버가 아직 싣지 않는다(W9-A2 · A4) — 그 전에는 비어 있다. */
@@ -43,6 +51,8 @@ export interface WorkItem {
   createdVia?: WorkItemCreatedVia | null;
 }
 
+/** 서버가 싣는 넷. 이름표가 든 `workState.ts`를 부르지 않는다: 이 파일은 로그인 화면의 묶음에도 실린다(#8029). */
+const PRIORITIES: readonly Exclude<WorkPriority, "none">[] = ["urgent", "high", "normal", "low"];
 const EVENT_KINDS: readonly WorkItemEventKind[] = ["prompt", "thought", "action", "elicitation", "response", "error"];
 const ORIGINS: readonly WorkItemOrigin[] = ["server", "agent", "human", "external"];
 
@@ -73,14 +83,17 @@ export function workItemFromWire(value: unknown): WorkItem | null {
   const homeChannelId = str(value, "homeChannelId") || null;
   const requestedByMemberId = str(value, "requestedByMemberId");
   const onBehalfOfMemberId = str(value, "onBehalfOfMemberId");
-  const createdAtMs = num(value, "createdAtMs");
+  const projectId = str(value, "projectId") || undefined;
+  const priority = PRIORITIES.find((p) => p === str(value, "priority"));
   if (status === null || id === undefined || number === undefined || title === undefined
-    || requestedByMemberId === undefined || onBehalfOfMemberId === undefined || createdAtMs === undefined) return null;
+    || requestedByMemberId === undefined || onBehalfOfMemberId === undefined) return null;
   return {
-    id, number, title, homeChannelId, status,
+    id, number, title, homeChannelId, status, projectId, priority,
+    proposal: bool(value, "proposal") === true ? true : undefined,
     assigneeMemberId: str(value, "assigneeMemberId") ?? null,
     doerMemberId: str(value, "doerMemberId") ?? null,
-    requestedByMemberId, onBehalfOfMemberId, createdAtMs,
+    requestedByMemberId, onBehalfOfMemberId,
+    createdAtMs: num(value, "createdAtMs") ?? null,
     closedAtMs: num(value, "closedAtMs") ?? null,
     pendingHandoff: record(record(value)?.pendingHandoff) !== null,
     participants: [],
@@ -318,10 +331,10 @@ export const WORK_ITEM_ICON_LABEL = {
 } as const satisfies Record<string, MessageKey>;
 
 export type StatusGroup = "planned" | "inProgress" | "done";
-/** 기본 묶기: 예정 · 진행 중 · 완료(취소는 완료 안, 완료는 접힘). 큰 번호가 위. */
+/** 기본 묶기: 예정 · 진행 중 · 완료(취소는 완료 안, 완료는 접힘). 큰 번호가 위. 받지 않은 제안은 업무가 아니라 빠진다(ADR-0236 D8). */
 export function groupByStatus(items: readonly WorkItem[]): { group: StatusGroup; collapsed: boolean; items: WorkItem[] }[] {
   const pick = (want: (s: WorkItemStatus) => boolean) =>
-    items.filter((i) => want(i.status)).sort((a, b) => b.number - a.number);
+    items.filter((i) => i.proposal !== true && want(i.status)).sort((a, b) => b.number - a.number);
   return [
     { group: "planned", collapsed: false, items: pick((s) => s === "planned") },
     { group: "inProgress", collapsed: false, items: pick((s) => s === "inProgress") },

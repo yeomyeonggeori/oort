@@ -1145,6 +1145,166 @@ export const catalog: MessageCatalog = {
       "value": " · 작업 계획 초안"
     }
   ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "업무로 돌아가기"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "채널 업무"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "오늘"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "내일"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일 남음"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "아직 업무가 없어요"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "프로젝트마다"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "섞어서"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "업무 이름"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "다음 날짜"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "맞는 업무가 없어요"
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "프로젝트를 찾을 수 없어요"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "하고 있는 업무가 없어요"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "지금"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "하고 있어요"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "맡길 수 있어요"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "일부를 불러오지 못했어요"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "모두 멈춰 두었어요"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 0,
+      "value": "제안 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "하고 있는 일"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "한눈에"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "프로젝트"
+    }
+  ],
   "workItems.property.agent": [
     {
       "type": 0,

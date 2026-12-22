@@ -1,0 +1,176 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { ApiError, uuidEq } from "@momo/core/lib/api";
+import { getProject, listProjects, listProjectWork, projectOfWorkFrame, projectQueryKeys } from "@momo/core/features/projects/api";
+import type { Project, ProjectDetail } from "@momo/core/features/projects/model";
+import type { WorkItem } from "@momo/core/features/workItems/model";
+import { retriesAfter } from "@/app/queryClient";
+import { useSession } from "@/app/session";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
+
+// 프로젝트 화면이 읽는 것과, 권한을 잃었을 때 걷는 것 (#8202, ADR-0236).
+//
+// 볼 수 있는 것의 정본은 프로젝트 목록 하나다. 서버는 프로젝트에서 빠진 사람에게 아무 신호도 보내지 않으므로(프레임의 받는 사람은 지금
+// 볼 수 있는 사람이다), 목록을 이 화면이 보이는 동안 1분마다, 창으로 돌아올 때, 다시 이어질 때 읽는다. 목록에서 빠진 프로젝트는 그 자리에서
+// 화면에서 사라지고 받아 둔 사람 · 덩어리 · 업무도 지운다. 하나 읽기가 먼저 404를 받으면 목록을 기다리지 않고 숨긴다.
+
+const REFRESH_MS = 60_000;
+const FRAME_WINDOW_MS = 250;
+
+/** 볼 수 없음: 없거나, 들지 않았거나, 이 서버에 기능이 없다(서버가 셋을 같은 404로 답한다). 403은 손님 · 사람이 아닌 세션이다. */
+const isGone = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 403);
+
+const reading = {
+  retry: (count: number, error: unknown) => !isGone(error) && retriesAfter(count, error),
+  refetchOnWindowFocus: true,
+  refetchInterval: (query: { state: { error: unknown } }) => (isGone(query.state.error) ? false : REFRESH_MS),
+} as const;
+
+function useProjectList(workspaceId: string) {
+  // 거절(401 · 403 · 404)이면 이 훅이 받아 둔 답을 그 자리에서 걷는다. 잠깐의 실패에는 앞의 답을 지킨다.
+  const query = useGuardedCachedQuery({
+    ...reading,
+    keepPrevious: true,
+    // 돌아올 때마다 묻는다. 30초 안의 답이라도 그 사이 프로젝트에서 빠졌을 수 있다.
+    refetchOnWindowFocus: "always",
+    queryKey: projectQueryKeys.list(workspaceId),
+    queryFn: () => listProjects(workspaceId),
+    enabled: workspaceId !== "",
+  });
+  const projects: Project[] | undefined = query.data;
+  const gone = query.denied && isGone(query.error);
+
+  // 목록에서 빠진 프로젝트의 것을 지운다. 첫 답을 받기 전에는 지울 까닭이 없다. 목록을 읽는 자리에 두는 까닭: 하나뿐인 프로젝트에서
+  // 빠지면 프로젝트 화면이 그 순간 사라지므로, 그 화면 안에서는 지울 틈이 없다. 남는 쪽(`useProjectsEntry`)이 지운다.
+  const client = useQueryClient();
+  const known = projects !== undefined || gone;
+  const keep = (projects ?? []).map((p) => p.id.toLowerCase()).join(",");
+  useEffect(() => {
+    if (!known) return;
+    const kept = new Set(keep.split(","));
+    const predicate = (q: { queryKey: readonly unknown[] }) => !kept.has(String(q.queryKey[q.queryKey.length - 1]));
+    client.removeQueries({ queryKey: projectQueryKeys.ones(workspaceId), predicate });
+    client.removeQueries({ queryKey: projectQueryKeys.works(workspaceId), predicate });
+  }, [known, keep, client, workspaceId]);
+  return { query, projects, gone };
+}
+
+const hintKey = (workspaceId: string) => `oort.work.projects.${workspaceId.toLowerCase()}`;
+function readHint(workspaceId: string): boolean | null {
+  try {
+    const value = window.localStorage.getItem(hintKey(workspaceId));
+    return value === null ? null : value === "1";
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 「업무」를 열었을 때 어느 화면인가. 볼 프로젝트가 하나라도 있으면 프로젝트 화면이고, 기능이 없는 서버 · 든 프로젝트가 없는 사람은
+ * 지금 화면 그대로다. 지난번 답을 기기에 적어 두어, 기능이 없는 서버에서 화면이 한 박자 늦게 서지 않고 승인 단추가 눈앞에서 다른
+ * 화면으로 바뀌지도 않는다: 지금 화면으로 선 방문은 끝까지 지금 화면이고, 새 답은 다음에 열 때 쓴다.
+ */
+export function useProjectsEntry(workspaceId: string, asked: boolean): "projects" | "jobs" | "wait" {
+  const { query, projects, gone } = useProjectList(workspaceId);
+  const [hint] = useState(() => readHint(workspaceId));
+  const staysJobs = useRef(false);
+  const has = gone ? false : projects === undefined ? null : projects.length > 0;
+  useEffect(() => {
+    if (has === null) return;
+    try {
+      window.localStorage.setItem(hintKey(workspaceId), has ? "1" : "0");
+    } catch {
+      // 기억은 편의다. 저장소가 막혀도 다음에 다시 묻는다.
+    }
+  }, [has, workspaceId]);
+  if (asked) staysJobs.current = false;
+  const jobs = () => {
+    staysJobs.current = !asked;
+    return "jobs" as const;
+  };
+  if (staysJobs.current) return "jobs";
+  if (has !== null) return has ? "projects" : jobs();
+  // 아직 답이 없다. 전에 프로젝트를 본 기기면 그 화면이 기다림과 실패를 그린다.
+  if (hint === true) return "projects";
+  if (query.isError || (hint === false && !asked)) return jobs();
+  return "wait";
+}
+
+export interface ProjectView {
+  project: Project;
+  detail: ProjectDetail | undefined;
+  /** 열린 업무와 제안 전부. 다 읽기 전에는 undefined다 — 수를 0으로 적지 않는다. */
+  work: WorkItem[] | undefined;
+}
+
+export function useProjectViews(workspaceId: string) {
+  const client = useQueryClient();
+  const list = useProjectList(workspaceId);
+  const projects = useMemo(() => list.projects ?? [], [list.projects]);
+  const details = useQueries({
+    queries: projects.map((p) => ({ ...reading, queryKey: projectQueryKeys.one(workspaceId, p.id), queryFn: () => getProject(workspaceId, p.id) })),
+  });
+  const works = useQueries({
+    queries: projects.map((p) => ({ ...reading, queryKey: projectQueryKeys.work(workspaceId, p.id), queryFn: () => listProjectWork(workspaceId, p.id) })),
+  });
+
+  const lost = projects.filter((_, i) => isGone(details[i]?.error)).map((p) => p.id).join(",");
+  useEffect(() => {
+    if (lost !== "") void client.invalidateQueries({ queryKey: projectQueryKeys.list(workspaceId) });
+  }, [lost, client, workspaceId]);
+
+  const views: ProjectView[] = projects.flatMap((project, i) =>
+    isGone(details[i]?.error) ? [] : [{ project, detail: details[i]?.data, work: works[i]?.data }]);
+  const broken = [...details, ...works].filter((q) => q.isError && q.data === undefined && !isGone(q.error));
+  return {
+    views: list.projects === undefined ? undefined : views,
+    failed: list.query.isError && list.projects === undefined,
+    partial: broken.length > 0,
+    busy: list.query.isFetching || broken.some((q) => q.isFetching),
+    retry: () => {
+      if (list.projects === undefined) void list.query.refetch();
+      for (const query of broken) void query.refetch();
+    },
+  };
+}
+
+/**
+ * 실시간. 프로젝트의 업무에는 방이 없어 프레임이 내 개인 채널로 온다. 프레임의 값은 쓰지 않고 그 프로젝트의 업무만 다시 읽는다.
+ * 처음 보는 프로젝트의 프레임이면(방금 들어왔다) 목록도 읽는다. 여럿이 한꺼번에 와도 한 번만 읽는다.
+ */
+export function useProjectsRail(workspaceId: string, views: readonly ProjectView[] | undefined) {
+  const client = useQueryClient();
+  const { realtime, session } = useSession();
+  const memberId = session.member.id;
+  const latest = useRef(views);
+  latest.current = views;
+  useEffect(() => {
+    if (!realtime?.subscribePersonal) return;
+    const touched = new Set<string>();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const flush = () => {
+      timer = null;
+      for (const id of touched) {
+        void client.invalidateQueries({ queryKey: projectQueryKeys.work(workspaceId, id) });
+        if (!latest.current?.some((v) => uuidEq(v.project.id, id))) void client.invalidateQueries({ queryKey: projectQueryKeys.list(workspaceId) });
+      }
+      touched.clear();
+    };
+    const stop = realtime.subscribePersonal(memberId, {
+      onFrame: (frame) => {
+        const id = projectOfWorkFrame(frame);
+        if (id === null) return;
+        touched.add(id);
+        timer ??= setTimeout(flush, FRAME_WINDOW_MS);
+      },
+      onResync: () => {
+        void client.invalidateQueries({ queryKey: projectQueryKeys.all(workspaceId) });
+        void client.invalidateQueries({ queryKey: projectQueryKeys.works(workspaceId) });
+      },
+    });
+    return () => {
+      stop();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [realtime, memberId, workspaceId, client]);
+}

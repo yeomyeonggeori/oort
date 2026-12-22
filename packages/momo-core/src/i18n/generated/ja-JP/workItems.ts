@@ -1085,6 +1085,170 @@ export const catalog: MessageCatalog = {
       "value": " · 作業計画の下書き"
     }
   ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "業務に戻る"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "チャンネルの業務"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今日"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "明日"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "あと"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "日"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "まだ業務がありません"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "プロジェクト別"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "まとめて"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "業務の名前"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "次の日付"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "当てはまる業務がありません"
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "プロジェクトが見つかりません"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "作業中の業務はありません"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "今"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "作業しています"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "任せられます"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "一部を読み込めませんでした"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "すべて止めています"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 0,
+      "value": "提案"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "作業中"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "一覧"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "プロジェクト"
+    }
+  ],
   "workItems.property.agent": [
     {
       "type": 0,

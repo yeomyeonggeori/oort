@@ -1089,6 +1089,166 @@ export const catalog: MessageCatalog = {
       "value": " · 工作计划草稿"
     }
   ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "返回工作项"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "频道工作项"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今天"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "明天"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "还剩 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 天"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "还没有工作项"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "按项目"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "合并"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "名称"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "下个日期"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "没有符合的工作项"
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "找不到该项目"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "没有进行中的工作项"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "现在"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "正在进行"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "可以交办"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "部分内容无法加载"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "已全部暂停"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条建议"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "总览"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "项目"
+    }
+  ],
   "workItems.property.agent": [
     {
       "type": 0,

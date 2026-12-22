@@ -1,0 +1,474 @@
+/* 업무의 프로젝트 화면 (#8202): 한눈에 · 하고 있는 일 · 프로젝트의 목록. 부품의 모양은 work-parts.css에 있고, 여기는 화면의 자리와 줄의 열이다.
+ * 열 너비와 좁아질 때의 순서는 확정된 업무 화면 3판(2026-12-22)의 값이다. */
+
+/* 카드가 떠 보이도록 바닥은 판보다 한 단 가라앉는다. */
+.work-ground {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 14px 20px 56px;
+  background-color: light-dark(color-mix(in oklab, var(--sheet) 62%, var(--surface)), var(--sheet));
+}
+.work-home,
+.work-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  inline-size: 100%;
+  margin-inline: auto;
+}
+.work-stack {
+  display: grid;
+  gap: var(--spacing-2);
+}
+.work-home {
+  container: work-home / inline-size;
+  gap: 26px;
+  max-inline-size: 1080px;
+}
+.work-list {
+  container: work-list / inline-size;
+  gap: 10px;
+  max-inline-size: 1180px;
+}
+.work-section-name {
+  margin: 0 0 var(--spacing-2) var(--spacing-1);
+  color: var(--ink);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.work-card {
+  border-radius: var(--radius-2xl);
+  background-color: var(--surface);
+  box-shadow: var(--elevation-rest);
+}
+.work-state-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-3);
+  min-block-size: 132px;
+  padding: var(--spacing-4);
+  color: var(--ink-muted);
+  font-size: var(--text-label);
+}
+
+/* ── 머리 ── */
+.work-head-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 52px;
+  padding-inline: 20px;
+}
+.work-head-row:has(+ .work-head-tabs) {
+  min-block-size: 46px;
+  padding-block-start: var(--spacing-1);
+}
+.work-head-tabs {
+  padding-inline: 20px;
+}
+.work-goal {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: var(--text-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 프로젝트 줄 ── 열은 표 전체의 것이다. 수의 열은 머리의 낱말만큼 넓어져 긴 언어에서도 머리끼리 붙지 않는다. */
+.project-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) repeat(2, minmax(58px, auto)) minmax(134px, auto);
+  column-gap: var(--spacing-3);
+}
+.project-row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-block-size: 66px;
+  padding: 10px 18px;
+  & + .project-row {
+    border-block-start: 1px solid var(--hairline);
+  }
+  &:last-child {
+    border-end-start-radius: var(--radius-2xl);
+    border-end-end-radius: var(--radius-2xl);
+  }
+  &:not([data-head]):hover {
+    background-color: var(--surface-hover);
+  }
+  &[data-head] {
+    min-block-size: 38px;
+    padding-block: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-meta);
+    white-space: nowrap;
+  }
+  &[data-head] > .project-count {
+    color: var(--ink-muted);
+    font-size: var(--text-meta);
+    font-weight: 450;
+  }
+}
+/* 줄 전체가 한 링크다. 안의 글은 링크 위에 서되 누름은 링크가 받는다. */
+.project-open {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+}
+.project-row > :not(.project-open) {
+  min-inline-size: 0;
+  pointer-events: none;
+}
+.project-name {
+  display: grid;
+  gap: 1px;
+  & > b {
+    color: var(--ink);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+}
+.project-milestones {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  color: var(--ink);
+  font-size: var(--text-meta);
+}
+.project-count {
+  justify-self: end;
+  color: var(--ink);
+  font-size: var(--text-body);
+  font-weight: 650;
+  &[data-tone="needsReply"] {
+    color: var(--signal-text);
+  }
+  &[data-zero] {
+    color: var(--ink-muted);
+    font-weight: 450;
+  }
+}
+/* 넓을 때는 열 머리가 이름을 말하므로 수의 이름은 낭독에만 남고, 머리가 사라지는 좁은 자리에서 보인다. */
+.project-count-name {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.project-date {
+  display: grid;
+  padding-inline-start: var(--spacing-4);
+  & > b {
+    color: var(--ink);
+    font-size: var(--text-label);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  /* 덩어리 이름의 길이가 열을 넓히지 않는다. 열은 날짜만큼이다. */
+  & > span {
+    inline-size: 0;
+    min-inline-size: 100%;
+    color: var(--ink-muted);
+    font-size: var(--text-meta);
+  }
+}
+@container work-home (width < 860px) {
+  .project-rows {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) repeat(2, minmax(54px, auto)) minmax(122px, auto);
+    column-gap: var(--spacing-2);
+  }
+  .project-milestones {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    & > :nth-child(4) {
+      display: none;
+    }
+  }
+}
+@container work-home (width < 600px) {
+  .project-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-row {
+    grid-template-columns: repeat(2, auto) minmax(0, 1fr);
+    gap: 10px 14px;
+    padding: 14px;
+    &[data-head] {
+      display: none;
+    }
+    &[data-head] + .project-row {
+      border-block-start: 0;
+    }
+  }
+  .project-name,
+  .project-milestones {
+    grid-column: 1 / -1;
+  }
+  .project-milestones:empty {
+    display: none;
+  }
+  .project-count {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    justify-self: start;
+  }
+  .project-count-name {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+    color: var(--ink-muted);
+    font-size: var(--text-meta);
+    font-weight: 450;
+  }
+  .project-date {
+    grid-column: 3;
+    justify-self: end;
+    padding-inline-start: 0;
+    & > span {
+      display: none;
+    }
+  }
+}
+
+/* ── 업무 줄 ── */
+.work-columns,
+.work-row {
+  display: grid;
+  grid-template-columns: 24px 24px minmax(0, 1.15fr) minmax(0, 1.25fr) 36px 124px;
+  align-items: center;
+  column-gap: var(--spacing-2);
+  padding-inline: 10px;
+}
+.work-list[data-mixed] :is(.work-columns, .work-row) {
+  grid-template-columns: 24px 24px minmax(0, 1.15fr) minmax(0, 1.25fr) 120px 36px 124px;
+}
+.work-columns {
+  margin-block-end: -4px;
+  padding-inline: 14px;
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  white-space: nowrap;
+}
+/* 「담당」은 얼굴 위 가운데, 열보다 긴 말은 왼쪽(지금 칸의 빈 끝)으로 넘친다. 오른쪽 열의 머리와 겹치지 않는다. */
+.work-column-assignee {
+  justify-self: end;
+  min-inline-size: 100%;
+  text-align: center;
+}
+.work-rows {
+  padding: var(--spacing-1);
+}
+.work-row {
+  position: relative;
+  min-block-size: 40px;
+  border-radius: var(--radius-lg);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 40px;
+  & > * {
+    min-inline-size: 0;
+  }
+  & + .work-row::before {
+    content: "";
+    position: absolute;
+    inset: 0 10px auto 74px;
+    block-size: 1px;
+    background-color: var(--hairline);
+  }
+  &:is(:hover, :focus-within, :has([aria-expanded="true"])) {
+    background-color: var(--surface-hover);
+  }
+  &:is(:hover, :focus-within)::before,
+  &:is(:hover, :focus-within) + .work-row::before {
+    opacity: 0;
+  }
+}
+.work-row-state {
+  display: grid;
+  place-items: center;
+}
+.work-row-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* 옆 칸에 할 말이 없으면 이름이 그 자리까지 쓴다. */
+  &[data-wide] {
+    grid-column: 3 / 5;
+  }
+}
+.work-now {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: var(--text-code);
+  line-height: var(--text-code--line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  & > b {
+    margin-inline-end: 6px;
+    color: var(--signal-text);
+    font-weight: 650;
+  }
+}
+.work-row-agent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: var(--text-code);
+}
+.work-row-assignee {
+  display: grid;
+  place-items: center;
+}
+.work-row-failed {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  color: var(--danger);
+  font-size: var(--text-code);
+  white-space: nowrap;
+}
+.work-tag {
+  display: inline-block;
+  max-inline-size: 100%;
+  block-size: 22px;
+  padding-inline: 7px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--work-rest);
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  line-height: 22px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  justify-self: start;
+  white-space: nowrap;
+}
+/* 긴급 · 높음만 늘 보인다. 나머지는 줄에 닿거나 초점이 들어왔을 때 선다. */
+@media (hover: hover) {
+  .work-row:not(:hover, :focus-within, :has([aria-expanded="true"])) .work-priority:is([data-priority="normal"], [data-priority="low"], [data-priority="none"]) {
+    opacity: 0;
+  }
+}
+.work-row[data-new] {
+  content-visibility: visible;
+}
+.work-new-name {
+  grid-column: 3 / 5;
+  /* 치는 자리는 줄 전체의 면이 보인다. 줄 안에 테를 하나 더 두르지 않는다. */
+  &:focus-visible {
+    outline: none;
+  }
+}
+@container work-list (width < 800px) {
+  .work-columns,
+  .work-row {
+    grid-template-columns: 24px 24px minmax(0, 1.1fr) minmax(0, 1.1fr) 36px 96px;
+  }
+  .work-list[data-mixed] :is(.work-columns, .work-row) {
+    grid-template-columns: 24px 24px minmax(0, 1.1fr) minmax(0, 1fr) 96px 36px 96px;
+  }
+}
+/* 두 줄: 위는 이름, 아래는 지금이다. 아래에 할 말이 없으면 이름이 가운데 선다. */
+@container work-list (width < 600px) {
+  .work-columns {
+    display: none;
+  }
+  .work-row,
+  .work-list[data-mixed] .work-row {
+    grid-template-columns: var(--tap-target) 20px minmax(0, 1fr) var(--tap-target) 52px;
+    row-gap: 0;
+    min-block-size: 60px;
+    padding-block: var(--spacing-2);
+    contain-intrinsic-block-size: auto 60px;
+    &::before {
+      inset-inline-start: 90px;
+    }
+  }
+  .work-row-priority {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  .work-row-state {
+    grid-area: 1 / 2;
+    .work-row:has(> [data-wide]) > & {
+      grid-row: 1 / 3;
+    }
+  }
+  .work-row-name {
+    grid-area: 1 / 3;
+    &[data-wide] {
+      grid-area: 1 / 3 / 3 / 4;
+    }
+  }
+  .work-now {
+    grid-area: 2 / 3;
+  }
+  .work-row-failed {
+    grid-area: 2 / 3 / 3 / 6;
+  }
+  /* 섞은 목록에서는 어느 프로젝트인지가 「하고 있어요」보다 먼저다. */
+  .work-list[data-mixed] .work-row {
+    & > .work-now:not(:has(> b)) {
+      display: none;
+    }
+    & > .work-now + .work-tag {
+      grid-area: 2 / 3;
+    }
+    & > .work-now:has(> b) + .work-tag {
+      display: none;
+    }
+  }
+  .work-row-assignee {
+    grid-area: 1 / 4 / 3 / 5;
+  }
+  .work-row-agent {
+    grid-area: 1 / 5 / 3 / 6;
+    flex-direction: column;
+    gap: 1px;
+    font-size: var(--text-timestamp);
+    line-height: 14px;
+  }
+  .work-row-failed ~ :is(.work-tag, .work-row-assignee, .work-row-agent) {
+    display: none;
+  }
+  .work-new-name {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+  .work-row[data-new] > .work-row-state {
+    grid-row: 1 / 3;
+  }
+}
+@media (width < 600px) {
+  .work-ground {
+    padding: 14px 10px 56px;
+  }
+  .work-head-row,
+  .work-head-tabs {
+    padding-inline: 14px;
+  }
+  .work-goal,
+  .work-head-row > .member-faces {
+    display: none;
+  }
+}
+@media (width < 1240px) {
+  .work-goal {
+    visibility: hidden;
+  }
+}

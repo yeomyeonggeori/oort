@@ -1,0 +1,196 @@
+import { useState } from "react";
+import { ChevronRight, Plus } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { localDay, nextMilestone } from "@momo/core/features/projects/model";
+import { activeWork, countWork, splitProposals, workStateOf } from "@momo/core/features/projects/work";
+import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
+import { memberFor } from "@momo/core/features/workspace/directory";
+import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { Button } from "@/design/ui/button";
+import { Picker } from "@/design/ui/picker";
+import { SegmentedControl } from "@/design/ui/segmented-control";
+import { UnderlineTabs } from "@/design/ui/underline-tabs";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
+import { CHANNEL_WORK_PATH, composeState, projectPath } from "./paths";
+import type { ProjectView } from "./useProjects";
+import { ActiveWorkList, type WorkListContext } from "./WorkList";
+
+// Reading this as: the overview of several projects at once for internal team users on web + Tauri, density 7/10, motion 0/10.
+//
+// 업무의 첫 화면 (#8202, 확정 화면 3판 「한눈에」 · 「하고 있는 일」). 수는 업무를 다 읽은 뒤에만 선다. 확정 화면에 있지만 서버가 아직 주지
+// 않는 것(덩어리의 진척 막대, 막힘 수, 에이전트의 「지금」 한 줄, 결정 대기, 오늘 끝남)은 0이나 짐작으로 채우지 않고 두지 않는다.
+
+const DAY = { month: "long", day: "numeric" } as const;
+/** 한 줄에 서는 덩어리 수. 넘으면 날짜가 있는 것이 먼저다. */
+const MILESTONES = 4;
+
+function ProjectRow({ view, ctx }: { view: ProjectView; ctx: WorkListContext }) {
+  const formatMessage = useFormatMessage();
+  const { formatDate } = useLocaleService();
+  const { project, detail, work } = view;
+  const now = new Date();
+  const counts = work === undefined ? null : countWork(work, ctx.me);
+  const next = nextMilestone(detail?.milestones ?? [], now);
+  const left = next === null ? "" : formatMessage("workItems.project.daysLeft", { days: next.days });
+  const milestones = [...(detail?.milestones ?? [])]
+    .sort((a, b) => (detail!.milestones.length > MILESTONES ? Number(b.dueDate !== null) - Number(a.dueDate !== null) : 0))
+    .slice(0, MILESTONES);
+  // 지금 도는 업무 하나와 그것을 하는 쪽. 이름은 프로젝트를 볼 수 있는 사람이 이미 목록에서 보는 것이다.
+  const doing = work === undefined ? undefined : activeWork(work, ctx.me).find((i) => i.doerMemberId !== null && workStateOf(i, ctx.me) === "doing");
+  const doer = doing ? memberFor(ctx.directory, doing.doerMemberId!)?.displayName : undefined;
+  const line = project.paused ? formatMessage("workItems.project.paused")
+    : doing && doer ? [doer, doing.title].join(", ")
+      : work !== undefined && splitProposals(work).work.length > 0 ? formatMessage("workItems.project.nothingActive")
+        : project.goal ?? "";
+  const count = (state: "needsReply" | "doing") => (
+    <span
+      className="project-count"
+      data-numeric=""
+      data-tone={counts !== null && counts[state] > 0 && state === "needsReply" ? state : undefined}
+      data-zero={counts !== null && counts[state] === 0 ? "" : undefined}
+    >
+      {counts === null ? null : <><span className="project-count-name">{formatMessage(WORK_STATE_KEY[state])}</span>{counts[state]}</>}
+    </span>
+  );
+  return (
+    <li className="project-row" data-project={project.id}>
+      <Link to={projectPath(project.id)} aria-label={project.name} className="project-open focus-visible:focus-ring" />
+      <span className="project-name">
+        <b className="truncate">{project.name}</b>
+        <span className="work-now">{line}</span>
+      </span>
+      <span className="project-milestones">
+        {milestones.map((m) => <span key={m.id} className="truncate">{m.name}</span>)}
+      </span>
+      {count("needsReply")}
+      {count("doing")}
+      <span className="project-date">
+        {next === null ? null : (
+          <>
+            <b data-numeric="">{formatDate(localDay(next.milestone.dueDate!)!, DAY)}</b>
+            <span className="truncate">{[next.milestone.name, left].join(", ")}</span>
+          </>
+        )}
+      </span>
+    </li>
+  );
+}
+
+function Overview({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListContext }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <section className="work-home">
+      <div>
+        <h2 className="work-section-name">{formatMessage("workItems.project.title")}</h2>
+        <ul className="work-card project-rows" data-testid="project-rows">
+          <li className="project-row" data-head="" aria-hidden="true">
+            <span />
+            <span>{formatMessage("workItems.property.milestone")}</span>
+            <span className="project-count">{formatMessage(WORK_STATE_KEY.needsReply)}</span>
+            <span className="project-count">{formatMessage(WORK_STATE_KEY.doing)}</span>
+            <span className="project-date">{formatMessage("workItems.project.nextDate")}</span>
+          </li>
+          {views.map((view) => <ProjectRow key={view.project.id} view={view} ctx={ctx} />)}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function Active({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListContext }) {
+  const formatMessage = useFormatMessage();
+  const [by, setBy] = useState<"project" | "mixed">("project");
+  const rowsOf = (view: ProjectView) => activeWork(ctx.edits.shown(view.work ?? []), ctx.me).map((item) => ({ item, view }));
+  // 섞은 목록의 차례도 우선순위 · 상태 · 만든 차례다. 프로젝트마다 이미 선 차례를 한 번에 다시 세운다.
+  const all = views.flatMap(rowsOf);
+  const order = new Map(activeWork(all.map((r) => r.item), ctx.me).map((item, i) => [item.id, i]));
+  const groups = by === "mixed"
+    ? [{ view: null, rows: [...all].sort((a, b) => order.get(a.item.id)! - order.get(b.item.id)!) }]
+    : views.map((view) => ({ view, rows: rowsOf(view) })).filter((g) => g.rows.length > 0);
+  const loading = views.some((v) => v.work === undefined);
+  return (
+    <div className="work-stack">
+      <div className="work-list">
+        <SegmentedControl
+          legend={formatMessage("workItems.viewBar.groupBy")}
+          className="justify-self-start"
+          value={by}
+          onValueChange={setBy}
+          options={[
+            { value: "project", label: formatMessage("workItems.project.groupByProject") },
+            { value: "mixed", label: formatMessage("workItems.project.mixed") },
+          ]}
+        />
+      </div>
+      {all.length > 0 ? (
+        <ActiveWorkList
+          groups={groups}
+          ctx={ctx}
+          head={(view, count) => (
+            <div className="group-head" data-open="">
+              <h2>
+                <Link to={projectPath(view.project.id)} className="group-head-name hover:bg-surface-hover focus-visible:focus-ring">
+                  <span className="truncate">{view.project.name}</span>
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-icon" />
+                </Link>
+              </h2>
+              <span className="flex-1" />
+              <span data-numeric="" className="shrink-0 text-meta text-ink-muted">{formatMessage("workItems.group.count", { count })}</span>
+            </div>
+          )}
+        />
+      ) : loading ? null : <div className="work-card work-state-card">{formatMessage("workItems.project.nothingActive")}</div>}
+    </div>
+  );
+}
+
+export function ProjectHome({ views, tab, ctx, picking, onPicking, notices }: {
+  views: readonly ProjectView[];
+  tab: "overview" | "active";
+  ctx: WorkListContext;
+  /** 새 업무를 어느 프로젝트에 둘지 고르는 창. 글쇠 C도 이 창을 연다. */
+  picking: boolean;
+  onPicking: (open: boolean) => void;
+  notices: React.ReactNode;
+}) {
+  const formatMessage = useFormatMessage();
+  const navigate = useNavigate();
+  const title = formatMessage("workItems.nav.title");
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-route">
+      <header className="admin-head-edge shrink-0 bg-pane">
+        <div className="work-head-row">
+          <SidebarDrawerToggle />
+          <h1 className="me-auto truncate text-title font-bold text-ink">{title}</h1>
+          <TryOnHeadSlot />
+          <Button asChild size="sm" variant="secondary" className="tap-target"><Link to={CHANNEL_WORK_PATH}>{formatMessage("workItems.project.channelWork")}</Link></Button>
+          <Picker
+            label={formatMessage("workItems.project.title")}
+            width="sm"
+            align="end"
+            open={picking}
+            onOpenChange={onPicking}
+            items={views.map(({ project }) => ({ id: project.id, label: project.name }))}
+            value={[]}
+            onPick={(id) => navigate(projectPath(id), { state: composeState })}
+            trigger={<Button size="sm" className="tap-target" aria-keyshortcuts="C"><Plus aria-hidden="true" />{formatMessage("workItems.list.new")}</Button>}
+          />
+        </div>
+        <div className="work-head-tabs">
+          <UnderlineTabs
+            label={title}
+            activeId={tab}
+            items={[
+              { id: "overview", label: formatMessage("workItems.project.tabOverview"), to: "/work" },
+              { id: "active", label: formatMessage("workItems.project.tabActive"), to: "/work?view=now" },
+            ]}
+          />
+        </div>
+      </header>
+      {notices}
+      <div className="work-ground">{tab === "active" ? <Active views={views} ctx={ctx} /> : <Overview views={views} ctx={ctx} />}</div>
+    </div>
+  );
+}

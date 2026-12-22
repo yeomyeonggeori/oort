@@ -136,6 +136,26 @@ export const messageKeys = [
   "workItems.plan.steps",
   "workItems.plan.stop",
   "workItems.plan.title",
+  "workItems.project.back",
+  "workItems.project.channelWork",
+  "workItems.project.daysLeft",
+  "workItems.project.empty",
+  "workItems.project.groupByProject",
+  "workItems.project.mixed",
+  "workItems.project.newName",
+  "workItems.project.nextDate",
+  "workItems.project.noMatch",
+  "workItems.project.notFound",
+  "workItems.project.nothingActive",
+  "workItems.project.now",
+  "workItems.project.nowDoing",
+  "workItems.project.nowReady",
+  "workItems.project.partial",
+  "workItems.project.paused",
+  "workItems.project.proposals",
+  "workItems.project.tabActive",
+  "workItems.project.tabOverview",
+  "workItems.project.title",
   "workItems.property.agent",
   "workItems.property.choose",
   "workItems.property.date",
@@ -402,6 +422,30 @@ export const argumentSpecs = {
   "workItems.plan.title": {
     "agent": "string"
   },
+  "workItems.project.back": {},
+  "workItems.project.channelWork": {},
+  "workItems.project.daysLeft": {
+    "days": "number"
+  },
+  "workItems.project.empty": {},
+  "workItems.project.groupByProject": {},
+  "workItems.project.mixed": {},
+  "workItems.project.newName": {},
+  "workItems.project.nextDate": {},
+  "workItems.project.noMatch": {},
+  "workItems.project.notFound": {},
+  "workItems.project.nothingActive": {},
+  "workItems.project.now": {},
+  "workItems.project.nowDoing": {},
+  "workItems.project.nowReady": {},
+  "workItems.project.partial": {},
+  "workItems.project.paused": {},
+  "workItems.project.proposals": {
+    "count": "number"
+  },
+  "workItems.project.tabActive": {},
+  "workItems.project.tabOverview": {},
+  "workItems.project.title": {},
   "workItems.property.agent": {},
   "workItems.property.choose": {},
   "workItems.property.date": {},
@@ -607,6 +651,26 @@ export interface MessageArgs {
   "workItems.plan.steps": Record<string, never>;
   "workItems.plan.stop": Record<string, never>;
   "workItems.plan.title": { agent: string };
+  "workItems.project.back": Record<string, never>;
+  "workItems.project.channelWork": Record<string, never>;
+  "workItems.project.daysLeft": { days: number };
+  "workItems.project.empty": Record<string, never>;
+  "workItems.project.groupByProject": Record<string, never>;
+  "workItems.project.mixed": Record<string, never>;
+  "workItems.project.newName": Record<string, never>;
+  "workItems.project.nextDate": Record<string, never>;
+  "workItems.project.noMatch": Record<string, never>;
+  "workItems.project.notFound": Record<string, never>;
+  "workItems.project.nothingActive": Record<string, never>;
+  "workItems.project.now": Record<string, never>;
+  "workItems.project.nowDoing": Record<string, never>;
+  "workItems.project.nowReady": Record<string, never>;
+  "workItems.project.partial": Record<string, never>;
+  "workItems.project.paused": Record<string, never>;
+  "workItems.project.proposals": { count: number };
+  "workItems.project.tabActive": Record<string, never>;
+  "workItems.project.tabOverview": Record<string, never>;
+  "workItems.project.title": Record<string, never>;
   "workItems.property.agent": Record<string, never>;
   "workItems.property.choose": Record<string, never>;
   "workItems.property.date": Record<string, never>;

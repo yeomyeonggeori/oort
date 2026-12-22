@@ -1077,6 +1077,198 @@ export const catalog: MessageCatalog = {
       "value": " · Borrador del plan"
     }
   ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "Volver al trabajo"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "Trabajo de canales"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hoy"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mañana"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Faltan "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " días"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "Aún no hay trabajo"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "Por proyecto"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "Todo junto"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "Nombre"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "Próxima fecha"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "No hay coincidencias"
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "No se encontró el proyecto"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "No hay nada en curso"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "Ahora"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "En curso"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "Listo para asignar"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar una parte"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "Todo está en pausa"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sugerencia"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sugerencias"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sugerencias"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "En curso"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "Resumen"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "Proyectos"
+    }
+  ],
   "workItems.property.agent": [
     {
       "type": 0,

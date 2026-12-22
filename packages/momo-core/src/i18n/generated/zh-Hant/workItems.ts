@@ -1089,6 +1089,166 @@ export const catalog: MessageCatalog = {
       "value": " · 工作計畫草稿"
     }
   ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "返回工作項"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "頻道工作項"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今天"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "明天"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "還剩 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 天"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "還沒有工作項"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "依專案"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "合併"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "下個日期"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "沒有符合的工作項"
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "找不到這個專案"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "沒有進行中的工作項"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "現在"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "正在進行"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "可以交辦"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "部分內容無法載入"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "已全部暫停"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則建議"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "總覽"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "專案"
+    }
+  ],
   "workItems.property.agent": [
     {
       "type": 0,
