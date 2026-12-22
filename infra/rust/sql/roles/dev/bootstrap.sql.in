@@ -4127,4 +4127,46 @@ BEGIN
 END $$;
 -- END work-item-follow-lockdown
 
+-- BEGIN project-lockdown (#8123; ADR-0236 데이터 계약). Identical in 320_project.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. The five project tables say who sees a
+-- project, who leads it and who confirms its stages, and the BYPASSRLS roles skip RLS, so table privileges are what
+-- keeps a forged seat or a changed reviewer away from a role with no business touching one. Only the api uses them, on a
+-- person's app session: momo_app reads, creates and updates (SELECT, INSERT, UPDATE) and deletes nothing (projects are
+-- archived, seats are marked left). Nobody else holds anything, PUBLIC included. A cascade from workspace runs as the
+-- table owner and is not affected. Idempotent and order-proof (a pass before the tables or the roles exist finishes
+-- what it can, the pass after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['project', 'project_member', 'project_stage', 'project_milestone', 'project_channel'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+      'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END project-lockdown
+
 COMMIT;
