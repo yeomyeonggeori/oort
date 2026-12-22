@@ -34,6 +34,7 @@
   "common.permission.operatorOnly": "仅运营者可更改",
   "common.permission.workspaceAdminOnly": "仅所有者和管理员可更改",
   "common.galleryAdmin.heading": "管理页面组件",
+  "common.galleryAdmin.newPartsHeading": "新增部件",
   "common.galleryAdmin.cardHeadLabel": "卡片标题",
   "common.galleryAdmin.cardHeadSampleTitle": "团队分区",
   "common.galleryAdmin.cardHeadCount": "3 项",

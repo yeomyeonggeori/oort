@@ -272,6 +272,9 @@
   --layer-content-float: 100;
   --layer-overlay-scrim: 200;
   --layer-overlay-surface: 300;
+  /* 줄 안쪽 면(`row-wash`)이 그 줄의 글자 뒤에 서는 자리(#8127). 떠 있는 층과 겨루지 않는다: `isolation: isolate`인
+   * 자기 줄 안에서만 쓰고, 그 짝을 `overlayLayers.test.ts`가 잰다. 클래스는 두지 않는다. */
+  --layer-row-underlay: -1;
 
   /* --- 로컬 터미널 칸 팔레트 (#2849) ------------------------------------
    *
@@ -3575,7 +3578,7 @@
   &::before {
     content: "";
     position: absolute;
-    z-index: -1;
+    z-index: var(--layer-row-underlay);
     inset: var(--row-wash-inset, 4px 6px);
     border-radius: var(--row-wash-radius, var(--radius-lg));
     background-color: var(--row-wash-rest, transparent);
@@ -3913,7 +3916,6 @@
  * 되고 글자 폭만큼의 옅은 밑줄이 선다. 누르는 동안에는 그 밑줄이 잉크색이다. 고른 탭에는 옅은 밑줄이 없다.
  * 초점 고리는 탭 안쪽의 둥근 자리에 선다(`row-wash`와 같은 방식). */
 @utility underline-tab-hint {
-  isolation: isolate;
   &::after {
     content: "";
     position: absolute;
@@ -3946,7 +3948,6 @@
   &:focus-visible::before {
     content: "";
     position: absolute;
-    z-index: -1;
     inset: 4px 2px;
     border-radius: var(--radius-md);
     outline: 2px solid var(--focus-ring-ink, var(--accent));
@@ -4446,7 +4447,7 @@
  * 미니 앱 화면 한 장. 색은 요소에 붙은 `data-palette-preview`(생성 팔레트 CSS의
  * 범위 변형)가 그 팔레트의 역할로 묶고, 스킴은 `data-preview-mode`가 `color-scheme`으로
  * 가른다. 그래서 `light-dark()`가 루트 스킴이 아니라 이 요소의 스킴을 따른다. 「시스템」은
- * 라이트 층 위에 다크 층을 대각선으로 반만 겹친다. */
+ * 라이트 층 위에 다크 층을 오른쪽 반만 겹친다. */
 @utility theme-preview {
   position: relative;
   display: grid;
@@ -4470,8 +4471,9 @@
   &[data-preview-mode="dark"] {
     color-scheme: dark;
   }
+  /* 시스템 모드의 미리보기: 어두운 층을 오른쪽 반만 남겨 세로선 하나로 나눈다(#8108). */
   &[data-split] {
-    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    clip-path: inset(0 0 0 50%);
   }
 }
 
@@ -6298,11 +6300,11 @@
   }
 
   &::-webkit-progress-value {
-    background: var(--accent);
+    background: var(--ink);
   }
 
   &::-moz-progress-bar {
-    background: var(--accent);
+    background: var(--ink);
   }
 
   /* 길이를 모르는 막대(value 없음): 트랙 위를 한 조각이 흐른다. 움직임이 곧 정보다
@@ -6313,7 +6315,7 @@
     background-image: linear-gradient(
       90deg,
       transparent 0%,
-      var(--accent) 50%,
+      var(--ink) 50%,
       transparent 100%
     );
     background-size: 40% 100%;
@@ -6336,24 +6338,25 @@
    * neutral; a state bar (사용량 > 예산) carries the same status token as the
    * chip beside it, so a full bar at the hard limit does not read as a finished
    * download. Driven by data-tone rather than a second utility because the fill
-   * lives in pseudo elements no utility class can reach. Default stays accent,
-   * which is what 설정 > 업데이트 (MOMO-606) already renders, and a state bar
+   * lives in pseudo elements no utility class can reach. The default is
+   * ink (#8126): amber is kept for "someone is waiting on you" (#8107), and
+   * neither a download nor what is left of a plan is that. A state bar
    * names its tone in EVERY state including ok: falling back to the default for
-   * the common case put an amber bar beside a green chip.
+   * the common case put a mismatched bar beside a green chip.
    *
-   * `accent` is that same default written down (MOMO-628). A gauge of a supply
+   * `ink` is that same default written down (MOMO-628). A gauge of a supply
    * you still hold (구독 잔여량) is a determinate measure, not a share of a list
-   * and not a status, so it takes the accent; naming it rather than falling
-   * through is the lesson the 예산 bar already paid for once, and it keeps a
-   * calm remaining bar from being drawn in --line-strong, which is exactly what
-   * the share bars in the same panel use while filling the opposite way. */
-  &[data-tone="accent"] {
+   * and not a status. Naming it rather than falling through is the lesson the
+   * 예산 bar already paid for once, and it keeps a calm remaining bar from being
+   * drawn in --line-strong, which is exactly what the share bars in the same
+   * panel use while filling the opposite way. */
+  &[data-tone="ink"] {
     &::-webkit-progress-value {
-      background: var(--accent);
+      background: var(--ink);
     }
 
     &::-moz-progress-bar {
-      background: var(--accent);
+      background: var(--ink);
     }
   }
 
@@ -8120,9 +8123,8 @@
  * 그린다: 「무언가 진행 중인데 얼마인지는 아직 모른다」가 화면에서 0% 와 다르게
  * 보여야 하기 때문이다.
  *
- * 색은 --accent 하나다. 이 표면의 유일한 강조색이고(SKILL §2), 진행률은
- * 「지금 일어나고 있는 일」이라 그 자리를 받을 자격이 있다. 실패는 막대가 아니라
- * 문장으로 말하므로 여기 빨강은 없다. */
+ * 색은 --ink 하나다(#8126). 주황은 사람의 응답이 필요할 때만 쓰고(#8107), 올리고
+ * 받는 일은 기다리면 끝난다. 실패는 막대가 아니라 문장으로 말하므로 여기 빨강은 없다. */
 progress[data-upload-progress] {
   appearance: none;
   block-size: var(--spacing-marker);
@@ -8131,7 +8133,7 @@ progress[data-upload-progress] {
   border-radius: var(--radius-sm);
   overflow: hidden;
   background-color: var(--surface-hover);
-  color: var(--accent);
+  color: var(--ink);
 }
 
 progress[data-upload-progress]::-webkit-progress-bar {
@@ -8139,7 +8141,7 @@ progress[data-upload-progress]::-webkit-progress-bar {
 }
 
 progress[data-upload-progress]::-webkit-progress-value {
-  background-color: var(--accent);
+  background-color: var(--ink);
   /* 값이 바뀔 때만 움직인다. 계속 도는 애니메이션이 아니라 상태 변화의 피드백이다
    * (SKILL §4). instant 는 한 번의 progress 이벤트 간격보다 짧아서 막대가 뒤처지지
    * 않는다. */
@@ -8147,7 +8149,7 @@ progress[data-upload-progress]::-webkit-progress-value {
 }
 
 progress[data-upload-progress]::-moz-progress-bar {
-  background-color: var(--accent);
+  background-color: var(--ink);
 }
 
 /* 아직 아무것도 재지 못한 막대. 트랙 위를 한 조각이 흐른다.
@@ -8160,7 +8162,7 @@ progress[data-upload-progress]:indeterminate {
   background-image: linear-gradient(
     90deg,
     transparent 0%,
-    var(--accent) 50%,
+    var(--ink) 50%,
     transparent 100%
   );
   background-size: 40% 100%;

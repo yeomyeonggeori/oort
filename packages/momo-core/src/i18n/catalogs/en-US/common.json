@@ -47,6 +47,7 @@
   "common.permission.operatorOnly": "Only the operator can change this",
   "common.permission.workspaceAdminOnly": "Only owners and admins can change this",
   "common.galleryAdmin.heading": "Admin screen components",
+  "common.galleryAdmin.newPartsHeading": "New parts",
   "common.galleryAdmin.cardHeadLabel": "Card header",
   "common.galleryAdmin.cardHeadSampleTitle": "Team section",
   "common.galleryAdmin.cardHeadCount": "3 items",

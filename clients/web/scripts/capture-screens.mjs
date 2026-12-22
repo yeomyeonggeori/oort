@@ -12088,10 +12088,16 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           const actR = actionsEl?.getBoundingClientRect();
           if (nameR && factsR && actR && nameR.height > 0) {
             const y = nameR.top + nameR.height / 2;
+            // 상태 칩은 자기 그릇을 채우므로(#8126) 사실 칸은 방식과 상태 낱말 사이의 틈에서 잰다.
+            const words = [...factsEl.querySelectorAll("[data-tone]")].map((word) =>
+              word.getBoundingClientRect()
+            );
             const samples = [
               nameR.left + nameR.width / 2,
               (nameR.right + factsR.left) / 2,
-              factsR.left + factsR.width / 2,
+              words.length > 1
+                ? (words[0].right + words[1].left) / 2
+                : factsR.left + factsR.width / 2,
               (factsR.right + actR.left) / 2,
             ].map((x) => sampleBgAt(x, y));
             fillContinuous = {

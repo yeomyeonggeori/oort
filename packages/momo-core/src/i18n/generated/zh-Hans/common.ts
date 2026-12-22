@@ -302,6 +302,12 @@ export const catalog: MessageCatalog = {
       "value": "管理页面组件"
     }
   ],
+  "common.galleryAdmin.newPartsHeading": [
+    {
+      "type": 0,
+      "value": "新增部件"
+    }
+  ],
   "common.galleryAdmin.noticeBandLabel": [
     {
       "type": 0,
