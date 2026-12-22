@@ -1,4 +1,3 @@
-import { koreanFormatMessage } from "@/testing/koLocale";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -6,10 +5,6 @@ import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 
 const connectPageSource = readFileSync(
   fileURLToPath(new URL("./ConnectPage.tsx", import.meta.url)),
-  "utf8"
-);
-const welcomeStepSource = readFileSync(
-  fileURLToPath(new URL("./WelcomeStep.tsx", import.meta.url)),
   "utf8"
 );
 const tokensCss = readComposedTokensCss();
@@ -59,31 +54,29 @@ describe("머리 줄의 칸은 자식 순서가 아니라 자리로 정해진다
   });
 });
 
-describe("D0 hero lockup (#2808, 시안 D0)", () => {
-  it("stacks 코메토 hero, wordmark and one-line intro on the left", () => {
-    expect(welcomeStepSource).toMatch(/<ComettoFace[^>]*size="hero"/);
-    expect(welcomeStepSource).toContain("onboarding-welcome-wordmark");
-    expect(welcomeStepSource).toContain('formatMessage("auth.entry.tagline")');
-    expect(koreanFormatMessage("auth.entry.tagline")).toBe(
-      "사람과 에이전트가 같은 자리에서 일하는 메신저."
-    );
-    // 위계는 크기가 진다: 워드마크는 닫힌 글자 사다리를 빌리지 않는다.
-    expect(welcomeStepSource).not.toMatch(
-      /onboarding-welcome-wordmark[^"'`]*text-(?:title|display)/
-    );
+describe("첫 화면의 장면 (#8155, owner 확정 「나」)", () => {
+  const scene = readFileSync(fileURLToPath(new URL("./scene/EntryScene.tsx", import.meta.url)), "utf8");
+  const sceneCss = readFileSync(fileURLToPath(new URL("./scene/entryScene.css", import.meta.url)), "utf8");
+
+  it("로그인 전 화면 넷이 한 틀에 서고 옛 두 칸 틀은 없다", () => {
+    const claim = readFileSync(fileURLToPath(new URL("./ClaimPage.tsx", import.meta.url)), "utf8");
+    expect(connectPageSource).toMatch(/<EntryScene\b/);
+    expect(claim).toMatch(/<EntryScene\b/);
+    expect(connectPageSource).not.toMatch(/<OnboardingFrame\b/);
+    expect(claim).not.toMatch(/<OnboardingFrame\b/);
+    expect(tokensCss).not.toContain(".onboarding-welcome-hero");
   });
 
-  it("takes the mockup grid and wordmark values", () => {
-    const grid = tokensCss.match(/\.onboarding-welcome \{[\s\S]*?\n\}/)?.[0];
-    expect(grid).toContain(
-      "grid-template-columns: 1fr var(--spacing-onboarding-col)"
-    );
-    expect(grid).toContain("gap: 64px");
-    expect(grid).toContain("max-inline-size: 1000px");
-    const word = tokensCss.match(
-      /\.onboarding-welcome-wordmark \{[\s\S]*?\n\}/
-    )?.[0];
-    expect(word).toContain("font-size: 40px");
-    expect(word).toContain("font-weight: 800");
+  it("큰 oort 글자는 글꼴이 아니라 윤곽이라 기기마다 같다", () => {
+    expect(scene).toMatch(/<OortWord className="entry-word"/);
+    expect(sceneCss).not.toMatch(/\.entry-word \{[^}]*font/);
+  });
+
+  it("색은 토큰에만 있고, 움직임 줄이기에서는 장면이 멈춘다", () => {
+    // 주석의 이슈 번호(#8155)는 색이 아니다.
+    expect(sceneCss.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+    const still = sceneCss.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+    for (const part of [".entry-cometto-body", ".entry-cometto-eyes", ".entry-cometto-spark"]) expect(still).toContain(part);
+    expect(still).toContain("animation: none");
   });
 });

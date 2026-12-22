@@ -600,11 +600,11 @@ const LOGIN_TAP_TARGETS = [
   ["login-submit", "들어가기 버튼"],
 ];
 
-// D0 환영 (#2808): 한 칸 + [계속] + 작은 링크 하나.
+// D0 첫 화면 (#2808 · #8155): 한 칸 + [계속]. 설치 안내와 판 번호는 ⋯ 안에 있다.
 const WELCOME_TAP_TARGETS = [
   ["connect-entry", "팀 주소나 초대 링크 입력"],
   ["connect-entry-submit", "계속"],
-  ["connect-self-host-toggle", "처음 설치했어요"],
+  ["connect-more", "더 보기"],
   ["connect-recent-server-go", "최근 서버 여기로", "optional"],
 ];
 
@@ -2925,7 +2925,7 @@ async function assertOnboardingIgnoresAccent(page, where) {
       const cta = document.querySelector('[data-testid="connect-entry-submit"]');
       if (!frame || !cta) return null;
       return {
-        canvas: getComputedStyle(frame).backgroundImage,
+        canvas: getComputedStyle(frame).backgroundColor,
         ink: getComputedStyle(frame).color,
         ctaBg: getComputedStyle(cta).backgroundColor,
       };
@@ -2977,25 +2977,21 @@ async function walkOnboardingToAccount(page, where, { tapTargets = false, shoot 
   if (wordmark?.trim() !== "oort") {
     throw new Error(`D0 워드마크 ${where}: ${JSON.stringify(wordmark)}`);
   }
-  const tagline = await page.getByTestId("onboarding-tagline").textContent();
-  if (tagline?.trim() !== "사람과 에이전트가 같은 자리에서 일하는 메신저.") {
-    throw new Error(`D0 카피 ${where}: ${JSON.stringify(tagline)}`);
-  }
   const d0 = await page.evaluate(`(() => {
     const face = document.querySelector('[data-testid="cometto-face"]');
     const box = face?.getBoundingClientRect();
     return {
+      faces: document.querySelectorAll('[data-testid="cometto-face"]').length,
       face: box ? Math.round(box.width) : null,
       dots: Boolean(document.querySelector('[data-testid="onboarding-dots"]')),
       back: Boolean(document.querySelector('[data-testid="onboarding-back"]')),
       focus: document.activeElement?.getAttribute("data-testid") ?? null,
       line: document.querySelector('[data-testid="cometto-guide-line"]')?.textContent ?? null,
-      wide: window.innerWidth >= 900,
     };
   })()`);
-  const faceWant = d0.wide ? 280 : 200;
-  if (d0.face !== faceWant) {
-    throw new Error(`D0 히어로 ${where}: ${d0.face}px (기대 ${faceWant})`);
+  // 장면의 코메토는 창 크기를 따라 자란다(#8155). 하나만 서고, 알아볼 수 있는 크기인지만 본다.
+  if (d0.faces !== 1 || d0.face === null || d0.face < 96) {
+    throw new Error(`D0 코메토 ${where}: ${JSON.stringify(d0)}`);
   }
   if (d0.dots || d0.back) {
     throw new Error(`D0 크롬 ${where}: 점·뒤로가 없어야 한다 ${JSON.stringify(d0)}`);
@@ -3003,7 +2999,7 @@ async function walkOnboardingToAccount(page, where, { tapTargets = false, shoot 
   if (d0.focus !== "connect-entry") {
     throw new Error(`D0 포커스 ${where}: ${d0.focus}`);
   }
-  if (d0.line !== "안녕하세요, 저는 코메토예요. 어디로 갈까요?") {
+  if (d0.line !== "어디로 들어갈까요?") {
     throw new Error(`D0 말풍선 ${where}: ${JSON.stringify(d0.line)}`);
   }
   await assertNoHorizontalOverflow(page, `welcome ${where}`);
