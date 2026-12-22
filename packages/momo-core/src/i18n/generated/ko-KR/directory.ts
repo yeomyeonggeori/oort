@@ -50,6 +50,118 @@ export const catalog: MessageCatalog = {
       "value": "이 서버가 관리자 중지 여부를 알려 주지 않아 확인 전에는 재개할 수 없어요."
     }
   ],
+  "directory.callCometto.adopted": [
+    {
+      "type": 0,
+      "value": "있던 팀 AI를 이어 써요 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "directory.callCometto.again": [
+    {
+      "type": 0,
+      "value": "다시 부르기"
+    }
+  ],
+  "directory.callCometto.already": [
+    {
+      "type": 0,
+      "value": "코메토가 이미 있어요."
+    }
+  ],
+  "directory.callCometto.askRemoved": [
+    {
+      "type": 0,
+      "value": "전에 내보냈어요. 다시 부를까요?"
+    }
+  ],
+  "directory.callCometto.askStopped": [
+    {
+      "type": 0,
+      "value": "전에 껐어요. 다시 부를까요?"
+    }
+  ],
+  "directory.callCometto.attach": [
+    {
+      "type": 0,
+      "value": "AI 붙이기"
+    }
+  ],
+  "directory.callCometto.attachDetail": [
+    {
+      "type": 0,
+      "value": "AI를 붙이면 일을 시킬 수 있어요."
+    }
+  ],
+  "directory.callCometto.call": [
+    {
+      "type": 0,
+      "value": "코메토 부르기"
+    }
+  ],
+  "directory.callCometto.calling": [
+    {
+      "type": 0,
+      "value": "부르는 중"
+    }
+  ],
+  "directory.callCometto.failed": [
+    {
+      "type": 0,
+      "value": "부르지 못했어요. 다시 해 주세요."
+    }
+  ],
+  "directory.callCometto.missing": [
+    {
+      "type": 0,
+      "value": "코메토가 아직 없어요."
+    }
+  ],
+  "directory.callCometto.refusedArchived": [
+    {
+      "type": 0,
+      "value": "보관된 팀 AI가 있어 부를 수 없어요."
+    }
+  ],
+  "directory.callCometto.refusedBanned": [
+    {
+      "type": 0,
+      "value": "차단돼 있어요. 차단을 먼저 풀어 주세요."
+    }
+  ],
+  "directory.callCometto.refusedHandle": [
+    {
+      "type": 0,
+      "value": "다른 멤버가 @cometto를 쓰고 있어요."
+    }
+  ],
+  "directory.callCometto.refusedRole": [
+    {
+      "type": 0,
+      "value": "소유자와 관리자만 부를 수 있어요."
+    }
+  ],
+  "directory.callCometto.refusedSuspended": [
+    {
+      "type": 0,
+      "value": "이용이 정지돼 있어요. 정지를 먼저 풀어 주세요."
+    }
+  ],
+  "directory.callCometto.returned": [
+    {
+      "type": 0,
+      "value": "코메토가 돌아왔어요."
+    }
+  ],
+  "directory.callCometto.seated": [
+    {
+      "type": 0,
+      "value": "코메토가 왔어요."
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 0,

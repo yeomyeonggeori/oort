@@ -48,6 +48,7 @@
   "aiHub.hermes.make": "Crear",
   "aiHub.hermes.makeNeedsChatgpt": "Inicia sesión con una suscripción de ChatGPT para crear uno.",
   "aiHub.hermes.loginNeeded": "Falta iniciar sesión",
+  "aiHub.hermes.loginUnread": "Sesión sin comprobar",
   "aiHub.hermes.loginTitle": "Inicio de sesión",
   "aiHub.hermes.planChatgpt": "Suscripción de ChatGPT",
   "aiHub.hermes.planClaude": "Suscripción de Claude",

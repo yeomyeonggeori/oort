@@ -148,7 +148,11 @@ function momoBuildStamp(): Plugin {
  * 가른 화면이 스물이 넘으면 Rollup은 「누가 함께 쓰나」의 조합마다 작은 묶음을 하나씩 만든다. 재 보니 채널 하나를 여는 데
  * 128개였다: 요청이 줄을 서고, 잘게 나뉜 만큼 압축도 나빠진다. 로그인한 사람은 셸과 채널을 언제나 함께 쓰므로 한 덩어리로
  * 둔다. 첫 묶음(로그인)에 이미 있는 것과, 셸 없이 혼자 서는 화면도 쓰는 것은 여기 넣지 않는다: 뒤의 것을 넣으면 브라우저에서 한 번
- * 여는 동의 페이지가 셸 전체를 받는다.
+ * 여는 동의 페이지가 셸 전체를 받는다. 그 「셸과 혼자 서는 화면이 함께 쓰는 것」은 `shared` 한 묶음이다(#8182).
+ *
+ * 그래서 방향은 하나다: 셸 → shared → 첫 묶음. 작은 조각을 합치는 `experimentalMinChunkSize`는 켜지 않는다: Rollup은 합칠 때 여기서
+ * 정한 묶음을 보지 않아서, 셸을 가져오는 조각을 첫 묶음에 합치고 둘이 서로를 부르게 만든다. 그러면 React보다 셸이 먼저 돌아 앱이
+ * 빈 화면으로 뜬다(#8182에서 모듈 하나를 더했을 뿐인데 그렇게 됐다).
  */
 function shellChunk(): (id: string, api: Rollup.ManualChunkMeta) => string | undefined {
   const SHELL = ["/src/app/AppShell.tsx", "/src/features/channels/ChannelRoute.tsx"];
@@ -162,23 +166,28 @@ function shellChunk(): (id: string, api: Rollup.ManualChunkMeta) => string | und
     "/src/features/cliLogin/CliConsentRoute.tsx",
     "/src/features/github/GithubHandoffPage.tsx",
   ];
-  let members: Set<string> | undefined;
+  let groups: Map<string, "shared" | "shell"> | undefined;
   return (id, { getModuleIds, getModuleInfo }) => {
-    if (!members) {
+    if (!groups) {
       const reach = (roots: string[]) => {
         const seen = new Set<string>();
         const queue = [...getModuleIds()].filter((module) => roots.some((root) => module.endsWith(`clients/web${root}`)));
         for (let module = queue.pop(); module !== undefined; module = queue.pop()) {
           if (seen.has(module)) continue;
           seen.add(module);
-          queue.push(...(getModuleInfo(module)?.importedIds ?? []));
+          // 사전과 인자 명세는 이름만 정적으로 이어져 있고 실제로는 따로 받는다(`treeshake` 아래 설명).
+          queue.push(...(getModuleInfo(module)?.importedIds ?? []).filter((next) => !/\/momo-core\/src\/i18n\/generated\/[^/]+\.ts$/.test(next)));
         }
         return seen;
       };
+      const boot = reach([ALONE[0]!]);
       const alone = reach(ALONE);
-      members = new Set([...reach(SHELL)].filter((module) => !alone.has(module)));
+      groups = new Map();
+      for (const module of reach(SHELL)) {
+        if (!boot.has(module)) groups.set(module, alone.has(module) ? "shared" : "shell");
+      }
     }
-    return members.has(id) ? "shell" : undefined;
+    return groups.get(id);
   };
 }
 
@@ -219,8 +228,6 @@ export default defineConfig({
       output: {
         manualChunks: shellChunk(),
         onlyExplicitManualChunks: true,
-        // 여러 화면이 나눠 쓰는 작은 조각은 합친다. 합칠 수 있는 것은 부수 효과가 없는 조각뿐이라 순서는 바뀌지 않는다.
-        experimentalMinChunkSize: 10_000,
       },
     },
   },

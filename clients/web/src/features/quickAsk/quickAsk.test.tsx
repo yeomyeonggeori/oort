@@ -35,6 +35,8 @@ const world = vi.hoisted(() => ({
   sent: [] as string[],
   decided: [] as boolean[],
   openDm: null as null | (() => Promise<void>),
+  /** 코메토를 부르는 길(#8164)을 아는 서버인가, 그리고 그 답. */
+  seat: null as null | (() => Promise<unknown>),
 }));
 
 const message = (seq: number, authorMemberId: string, body: string, extra: Partial<Message> = {}): Message =>
@@ -60,6 +62,12 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
       const sent = message(world.history.length + 1, ME, body);
       world.history.push(sent);
       return sent;
+    },
+    authedRequest: async (path: string, init: RequestInit = {}) => {
+      if (!path.endsWith("/default-identity") || world.seat === null) throw new actual.ApiError(404, path);
+      if (init.method !== "POST") throw new actual.ApiError(405, "probe");
+      const body = await world.seat();
+      return { status: 200, json: () => body };
     },
     fetchReadStates: async () => [],
     updateReadState: async () => ({}),
@@ -189,7 +197,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); resetAskAgentsForTest(); listeners.clear();
-  Object.assign(world, { history: [], opened: 0, sent: [], decided: [], openDm: null });
+  Object.assign(world, { history: [], opened: 0, sent: [], decided: [], openDm: null, seat: null });
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline in tests")));
 });
@@ -335,11 +343,27 @@ describe("닫힘과 실패", () => {
 });
 
 describe("시킬 상대가 없을 때", () => {
+  it("부르는 길을 아는 서버면 그 줄이 「코메토 부르기」이고, 부른 뒤 다음 걸음이 그 줄에 선다 (#8182)", async () => {
+    world.seat = async () => {
+      world.members = [me("owner"), cometto({ asleep: true })];
+      return { outcome: "seated", agentMemberId: COMETTO, displayName: "코메토", handle: "cometto", teamKey: "missing" };
+    };
+    const view = open([me("owner")]);
+    const row = await view.findByTestId("switcher-call-cometto");
+    expect(row.textContent).toBe("코메토 부르기");
+    expect(view.queryByTestId("switcher-ask-seat")).toBeNull();
+    fireEvent.click(row);
+    await waitFor(() => expect(view.getByTestId("switcher-call-cometto").textContent).toBe("코메토가 왔어요.AI 붙이기"));
+    expect(view.queryByTestId("switcher-ask-resting")).toBeNull();
+    fireEvent.click(view.getByTestId("switcher-call-cometto"));
+    await waitFor(() => expect(path).toBe("/ai/team-keys"));
+  });
+
   it("코메토가 없으면 관리자는 정하러 가고, 멤버에게는 시키기가 없다", async () => {
     const admin = open([me("admin")]);
     expect(admin.queryAllByTestId("switcher-ask-starter")).toEqual([]);
     expect(input(admin).placeholder).toBe("채널, 사람, 설정으로 이동");
-    fireEvent.click(admin.getByTestId("switcher-ask-seat"));
+    fireEvent.click(await admin.findByTestId("switcher-ask-seat"));
     await waitFor(() => expect(path).toBe("/ai"));
     cleanup();
     const plain = open([me("member")]);

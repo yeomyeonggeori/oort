@@ -133,7 +133,10 @@ import {
 } from "@momo/core/features/quickAsk/model";
 import { AskAgentPicker } from "@/features/quickAsk/AskAgentPicker";
 import { useChosenAskAgent } from "@/features/quickAsk/askAgentStore";
+import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import { useQuickAsk } from "@/features/quickAsk/useQuickAsk";
+import { CallComettoItem } from "@/features/defaultIdentity/CallComettoItem";
+import { useCallCometto } from "@/features/defaultIdentity/useCallCometto";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { useComposingEnterGuard } from "@/features/auth/scene/composingEnter";
 import { AI_HUB_NAV } from "@/features/sidebar/workspaceNav";
@@ -639,6 +642,7 @@ export function QuickSwitcher({
 
   // ---- 시키기 (#8125) --------------------------------------------------------
   const quickAsk = useQuickAsk();
+  const callCometto = useCallCometto({ active: open, onAttach: () => go(aiHubSection("teamKeys").path) });
   const { session: asking, reset: resetAsk } = quickAsk;
   const conversing = asking !== null;
   const [chosenAgent, chooseAgent] = useChosenAskAgent(workspaceId, session.member.id);
@@ -907,8 +911,14 @@ export function QuickSwitcher({
       : target.reason === "asleep"
         ? canSeatAskAgent(selfRole) ? "quickAsk.rest.asleepAdmin" as const : "quickAsk.rest.asleepMember" as const
         : canSeatAskAgent(selfRole) ? "quickAsk.rest.pausedAdmin" as const : "quickAsk.rest.pausedMember" as const;
+  // 부른 결과와 다음 걸음은 읽을 때까지 그 자리에 남는다(#8182). 무언가 치면 물러난다.
+  const calledHere = callCometto?.kind === "done" && typed.trim() === "";
   const askGroup =
-    target.kind === "ready" ? (
+    callCometto && (calledHere || (target.kind === "none" && !directoryQuery.isPending && (typed.trim() === "" || sentence))) ? (
+      <Command.Group key="seat" forceMount>
+        <CallComettoItem call={callCometto} className={itemClass} />
+      </Command.Group>
+    ) : target.kind === "ready" ? (
       typed.trim() === "" ? (
         starters.length > 0 && (
           <Command.Group key="starters" heading={formatMessage("quickAsk.door.ask")} forceMount>
@@ -970,8 +980,8 @@ export function QuickSwitcher({
           {formatMessage(restingKey, { name: target.agent.displayName })}
         </Command.Item>
       </Command.Group>
-    ) : canSeatAskAgent(selfRole) ? (
-      // 시킬 상대가 없는 공간. 코메토를 앉히는 길(#8164)이 화면에 들어오면 이 줄이 「코메토 부르기」가 된다.
+    ) : canSeatAskAgent(selfRole) && callCometto === null ? (
+      // 시킬 상대가 없고 코메토도 부를 수 없는 공간(부르는 길을 모르는 서버, #8164).
       <Command.Group key="seat" forceMount>
         <Command.Item
           role="option"
