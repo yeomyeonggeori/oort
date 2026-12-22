@@ -157,19 +157,51 @@ describe("개인 에이전트와의 대화를 못 열었을 때 (#8219)", () => 
     for (const { engine, browser } of rigs) {
       const page = await openApp(browser, { channels, members: [SELF, ...people, agent], viewport: { width: 1280, height: 800 } });
       try {
+        const list = page.getByTestId("channel-list");
+        const top = () => list.evaluate((el) => el.scrollTop);
+        // 칠해지는 모든 프레임을 2초 동안 센다. 새 ResizeObserver의 첫 알림은 그 프레임의 배치가 끝나고 칠하기 직전에 온다.
+        await page.evaluate(() => {
+          const seen: string[] = [];
+          Object.assign(window, { seen });
+          let since = 0;
+          const frame = () => {
+            const error = document.querySelector('[data-testid="agent-dm-error"]');
+            if (error === null) return void requestAnimationFrame(frame);
+            since ||= performance.now();
+            const paint = new ResizeObserver(() => {
+              paint.disconnect();
+              const view = document.querySelector('[data-testid="channel-list"]')!.getBoundingClientRect();
+              const row = document.querySelector('[data-testid="agent-dm-row"]')!.getBoundingClientRect();
+              const box = error.getBoundingClientRect();
+              seen.push(row.top >= view.top - 1 && box.bottom <= view.bottom + 1 ? "보임" : `숨음 ${Math.round(performance.now() - since)}ms`);
+              if (performance.now() - since < 2_000) requestAnimationFrame(frame);
+              else seen.push("끝");
+            });
+            paint.observe(error);
+          };
+          requestAnimationFrame(frame);
+        });
         await page.getByTestId("agent-dm-row").click();
         await page.getByTestId("agent-dm-error").waitFor();
-        const seen = await page.evaluate(() => {
-          const view = document.querySelector('[data-testid="channel-list"]')!.getBoundingClientRect();
-          const inside = (id: string) => {
-            const box = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
-            return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
-          };
-          return { row: inside("agent-dm-row"), error: inside("agent-dm-error") };
-        });
-        expect(seen, engine).toEqual({ row: true, error: true });
+        // 끊긴 소켓의 연결 카드가 바닥에 서며 목록이 낮아진다(#8225). 카드가 먼저 서 있던 느린 실행도 재도록 창도 조금 낮춘다.
+        await page.getByTestId("connection-card").waitFor();
+        await page.waitForTimeout(500);
+        await page.setViewportSize({ width: 1280, height: 785 });
+        await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.at(-1) === "끝");
+        const frames = (await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).slice(0, -1);
+        expect(frames.length, engine).toBeGreaterThan(10);
+        expect(frames.filter((frame) => frame !== "보임"), `${engine}: ${frames.length}프레임`).toEqual([]);
         const shots = process.env.SIDEBAR_SHOTS_DIR;
         if (shots) await page.screenshot({ path: join(shots, `agent-dm-failed-${engine}.png`) });
+        // 사람이 스스로 민 자리는 그 뒤에 목록이 낮아져도 빼앗지 않는다.
+        await list.hover();
+        await page.mouse.wheel(0, -200);
+        await expect.poll(top).toBeLessThan((await list.evaluate((el) => el.scrollHeight - el.clientHeight)) - 100);
+        await page.waitForTimeout(200);
+        const left = await top();
+        await page.setViewportSize({ width: 1280, height: 782 });
+        await page.waitForTimeout(200);
+        expect(await top(), engine).toBe(left);
       } finally {
         await page.context().close();
       }

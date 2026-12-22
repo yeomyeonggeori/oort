@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { Loader2 } from "lucide-react";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { idKey } from "@momo/core/features/workspace/directory";
@@ -41,6 +41,42 @@ export function myAgentsWithoutDm(
   return mine.filter((member) => !paired.has(idKey(member.id)));
 }
 
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
+/**
+ * 줄은 늘 구역의 맨 끝이라 목록이 차면 그 아래의 까닭이 스크롤 밖에 선다. 누른 줄과 함께 보이는 자리로 데려온다(#8219).
+ *
+ * 한 번으로는 모자란다(#8225): 바로 뒤에 사이드바 바닥의 연결 카드가 서면 목록이 그만큼 낮아지고, 스크롤은 그대로라 맨 끝의 까닭이
+ * 다시 가려진다. 연결이 끊긴 때는 대화를 못 연 때와 자주 겹친다. 그래서 까닭이 선 동안 목록의 크기가 바뀌면 칠하기 전에 다시
+ * 데려온다. 사람이 목록을 스스로 밀면 그때부터는 손대지 않는다.
+ */
+function useKeepInView(ref: RefObject<HTMLElement>, on: boolean): void {
+  useLayoutEffect(() => {
+    const item = ref.current;
+    if (!on || item === null) return;
+    const reveal = () => item.scrollIntoView?.({ block: "nearest" });
+    reveal();
+    let list = item.parentElement;
+    while (list !== null && !/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+    if (list === null || typeof ResizeObserver === "undefined") return;
+    const box = list;
+    const sizes = new ResizeObserver(reveal);
+    for (const part of [box, ...box.children]) sizes.observe(part);
+    const hands = new AbortController();
+    const release = () => {
+      sizes.disconnect();
+      hands.abort();
+    };
+    const listen = { passive: true, signal: hands.signal } as const;
+    box.addEventListener("wheel", release, listen);
+    box.addEventListener("touchmove", release, listen);
+    box.addEventListener("keydown", (event) => SCROLL_KEYS.has(event.key) && release(), listen);
+    // 스크롤 막대를 잡으면 누른 곳이 줄이 아니라 상자 자신이다.
+    box.addEventListener("pointerdown", (event) => event.target === box && release(), listen);
+    return release;
+  }, [ref, on]);
+}
+
 export function SidebarAgentDmRow({
   member,
   directory,
@@ -65,10 +101,7 @@ export function SidebarAgentDmRow({
   const name = memberNameParts(directory, member.id, member.displayName);
   const itemRef = useRef<HTMLLIElement>(null);
   const rowRef = useRef<HTMLButtonElement>(null);
-  // 이 줄은 늘 구역의 맨 끝이라 목록이 차면 바로 아래의 까닭이 스크롤 밖에 선다. 누른 줄과 함께 보이는 자리로 데려온다(#8219).
-  useEffect(() => {
-    if (failed) itemRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [failed]);
+  useKeepInView(itemRef, failed);
   return (
     <li ref={itemRef}>
       <button
