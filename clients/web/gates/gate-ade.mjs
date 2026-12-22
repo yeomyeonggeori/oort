@@ -4,7 +4,8 @@
 // 이 게이트가 지키는 것은 서랍이 열리는지가 아니라 **그 줄이 센 것이 참인가,
 // 그리고 그것을 여느라 화면을 밀지 않았는가**다.
 //
-//   1. 집계 정확성   요약 줄의 숫자 = 서랍의 카드 수 = 원장이 실제로 낸 것.
+//   1. 집계 정확성   요약 줄의 숫자 = 원장의 터미널 세션(#8066), 서랍의 카드 수 =
+//                    그 세션 + 열린 에이전트 턴.
 //                    종료된 세션은 세지 않고, 유휴는 줄을 켜지 않는다.
 //   2. 대기 강조     「대기」는 나머지 조각과 **다른 잉크**로 서고, 대기 카드가
 //                    목록 맨 위에 온다. blocked 가 강조축이라는 D1 의 주장이
@@ -836,13 +837,16 @@ async function exerciseControl(browser) {
     "awaiting_approval",
   ]);
 
+  // 맨 위 줄은 터미널 세션만 센다(#8066): 에이전트 턴은 서랍 목록에만 선다.
+  const expectedLine = expectedFromFixture(ledger(false), []);
+
   await page.getByTestId("ade-summary").waitFor({ timeout: 15_000 });
   await page.waitForFunction(
     (want) => {
       const node = document.querySelector('[data-ade-segment="count"]');
       return node !== null && Number(node.textContent ?? "0") === want;
     },
-    expected.working,
+    expectedLine.working,
     { timeout: 10_000 }
   ).catch(() => {
     // 대기는 편의다. 판정은 아래 비교가 한다.
@@ -917,16 +921,16 @@ async function exerciseControl(browser) {
     idle: cards.filter((c) => c.state === "idle").length,
   };
   console.log(
-    `[count] 원장 기대 ${JSON.stringify(expected)} · 요약 ${numbers.working}/${
+    `[count] 서랍 기대 ${JSON.stringify(expected)} · 줄 기대 ${JSON.stringify(expectedLine)} · 요약 ${numbers.working}/${
       numbers.blocked
     } · 카드 ${JSON.stringify(drawn)}`
   );
   if (
-    numbers.working !== expected.working ||
-    numbers.blocked !== expected.blocked
+    numbers.working !== expectedLine.working ||
+    numbers.blocked !== expectedLine.blocked
   ) {
     throw new Error(
-      `the summary count disagreed with the ledger: 기대 ${expected.working}/${expected.blocked}, 화면 ${numbers.working}/${numbers.blocked} (${numbers.text})`
+      `the summary count disagreed with the ledger: 기대 ${expectedLine.working}/${expectedLine.blocked}, 화면 ${numbers.working}/${numbers.blocked} (${numbers.text})`
     );
   }
   if (

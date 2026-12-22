@@ -6,6 +6,7 @@ import { uuidEq } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { ConnectPage } from "@/features/auth/ConnectPage";
+import { LoginNoticeRow } from "@/features/auth/connectParts";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 // useBrowserOffline, NOT useOffline: this route renders ABOVE AppShell, so there
 // is no SessionProvider (useOffline reads the realtime rail via useSession and
@@ -143,19 +144,15 @@ export function OAuthConsentRoute({
     (session === null || sessionLost)
   ) {
     return (
-      <div className="mx-auto flex min-h-full w-full max-w-lg flex-col">
-        <InlineBanner
-          tone="neutral"
-          message={OAUTH_CONSENT_SIGNIN_DETAIL}
-          testId="oauth-consent-signin"
-        />
-        <ConnectPage
-          onLoggedIn={(next) => {
-            setSessionLost(false);
-            onLoggedIn(next);
-          }}
-        />
-      </div>
+      // 첫 화면은 창 전체의 바닥과 두 칸을 스스로 그린다: 읽는 폭 상자(`max-w-lg`)에 넣으면 오른쪽 칸이 잘리고, 위에 띠를 얹으면
+      // 바닥이 창 끝까지 닿지 않는다(#8057). 왜 로그인하는지는 폼 위의 안내 자리에서 말한다.
+      <ConnectPage
+        onLoggedIn={(next) => {
+          setSessionLost(false);
+          onLoggedIn(next);
+        }}
+        sessionNotice={<LoginNoticeRow text={OAUTH_CONSENT_SIGNIN_DETAIL} testId="oauth-consent-signin" />}
+      />
     );
   }
 

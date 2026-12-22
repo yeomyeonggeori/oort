@@ -13,6 +13,7 @@ import {
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
 import { AdeSummaryLine } from "./AdeSummaryLine";
+import { useAdeControl } from "./useAdeControl";
 
 // =============================================================================
 // ADE 요약 줄도 승인 원장 덮어쓰기를 지난다 (#5125, #3738 후속).
@@ -142,7 +143,7 @@ async function mountLine(ledger: Approval[]): Promise<HTMLElement> {
       createElement(
         QueryClientProvider,
         { client },
-        createElement(SessionProvider, { value: sessionValue() }, createElement(AdeSummaryLine))
+        createElement(SessionProvider, { value: sessionValue() }, createElement(AdeSummaryLine), createElement(Counts))
       )
     );
     await Promise.resolve();
@@ -150,7 +151,14 @@ async function mountLine(ledger: Approval[]): Promise<HTMLElement> {
   return host;
 }
 
+/** 서랍이 읽는 셈(에이전트 포함). 맨 위 띠는 이 가운데 터미널 세션만 말한다(#8066). */
+function Counts() {
+  const { counts } = useAdeControl(true);
+  return createElement("span", { "data-testid": "counts", "data-working": counts.working, "data-blocked": counts.blocked });
+}
+
 const line = (h: HTMLElement) => h.querySelector<HTMLElement>('[data-testid="ade-summary"]');
+const countsOf = (h: HTMLElement) => h.querySelector<HTMLElement>('[data-testid="counts"]');
 
 /** 원장 응답이 도착해 화면이 다시 그려질 때까지, 한 번에 act 하나씩 흘려 보내며 기다린다(act 밖 갱신 경고 없이). */
 const eventually = (check: () => void) =>
@@ -161,7 +169,7 @@ const eventually = (check: () => void) =>
     check();
   });
 
-describe("ADE 요약 줄이 승인 원장을 따른다 (#5125)", () => {
+describe("관제 셈은 승인 원장을 따르고, 맨 위 띠는 에이전트 몫을 말하지 않는다 (#5125 · #8066)", () => {
   it("사람의 결정을 기다리는 에이전트는 「실행 중」이 아니라 「승인 필요」로 센다 — 승인이 없는 에이전트는 그대로 센다", async () => {
     // 레일은 두 에이전트 모두 일하는 중이라고 말한다. 원장에는 달무리봇의 대기 승인 하나뿐이다.
     markAgentWorking(railTurn(AGENT));
@@ -170,12 +178,10 @@ describe("ADE 요약 줄이 승인 원장을 따른다 (#5125)", () => {
 
     // 원장이 읽혀 덮어쓰기가 서기를 기다린다. 덮이면 달무리봇이 대기가 되어 「실행 1 · 대기 1」이다.
     await eventually(() => {
-      expect(line(h)?.getAttribute("data-blocked")).toBe("1");
+      expect(countsOf(h)?.getAttribute("data-blocked")).toBe("1");
     });
-    expect(line(h)?.getAttribute("data-working")).toBe("1");
-    expect(h.querySelector('[data-testid="ade-summary-label"]')?.textContent).toBe(
-      "실행 중인 작업 1개 · 승인 필요 1건. 작업 목록 열기"
-    );
+    expect(countsOf(h)?.getAttribute("data-working")).toBe("1");
+    expect(line(h)).toBeNull();
   });
 
   it("레일이 아무 턴도 모르는데 사람을 기다리는 승인이 있으면 승인이 줄을 세운다 — 기한이 지난 승인은 세우지 않는다", async () => {
@@ -186,11 +192,9 @@ describe("ADE 요약 줄이 승인 원장을 따른다 (#5125)", () => {
     ]);
 
     await eventually(() => {
-      expect(line(h)?.getAttribute("data-blocked")).toBe("1");
+      expect(countsOf(h)?.getAttribute("data-blocked")).toBe("1");
     });
-    expect(line(h)?.getAttribute("data-working")).toBe("0");
-    expect(h.querySelector('[data-testid="ade-summary-label"]')?.textContent).toBe(
-      "승인 필요 1건. 작업 목록 열기"
-    );
+    expect(countsOf(h)?.getAttribute("data-working")).toBe("0");
+    expect(line(h)).toBeNull();
   });
 });

@@ -52,5 +52,11 @@
   "inbox.renotify.sourceMention": "Mention · {channel}",
   "inbox.renotify.metaLine": "{name} vous a relancé · {time}",
   "inbox.renotify.previewFallback": "Ouvrir le message où vous êtes mentionné",
-  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}"
+  "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}",
+  "inbox.approval.receiptApproved": "Approbation enregistrée.",
+  "inbox.approval.receiptRejected": "Refus enregistré.",
+  "inbox.approval.receiptExpired": "La demande a expiré avant toute décision et a été enregistrée comme expirée.",
+  "inbox.approval.receiptCancelled": "Cette demande avait été annulée.",
+  "inbox.approval.alreadyApproved": "Cette demande était déjà enregistrée comme approuvée.",
+  "inbox.approval.alreadyRejected": "Cette demande était déjà enregistrée comme refusée."
 }

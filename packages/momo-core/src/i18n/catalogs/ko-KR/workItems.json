@@ -91,7 +91,7 @@
   "workItems.log.leaveNote": "이 업무에 남길 말",
   "workItems.card.approvalAsk": "{agent}{josa, select, final {이} other {가}} 승인을 요청해요",
   "workItems.card.approve": "승인",
-  "workItems.card.reject": "거절",
+  "workItems.card.reject": "거부",
   "workItems.card.until": "{date}까지",
   "workItems.claim.title": "{agent}{josa, select, final {이} other {가}} 물어요",
   "workItems.claim.question": "담당이 없는 업무예요. 제가 맡아도 될까요?",

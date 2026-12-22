@@ -2,7 +2,7 @@
 // =============================================================================
 // 웹 실제 엔진 게이트 · 브라우저 시험 통합 러너 (#6334).
 //
-// 저장소만으로 도는 (가) 갈래 게이트(37개)와 Playwright 브라우저 시험(53파일)을
+// 저장소만으로 도는 (가) 갈래 게이트(38개)와 Playwright 브라우저 시험(53파일)을
 // 한 번의 명령(`npm --prefix clients/web run gate:nightly`)으로 차례로 돌린다.
 //   · 빌드 모드(`dist/`, `huddle-gate`, `my-sessions-gate`, `agent-hub-gate`)마다
 //     한 번만 빌드해 불필요한 반복 빌드를 줄인다.
@@ -83,6 +83,12 @@ function buildGateCatalog(engines) {
     { name: "gate:theme-bundle", phase: "prod-dist", script: "gates/gate-theme-bundle.mjs", needsBrowser: false },
     { name: "gate:ade", phase: "prod-dist", script: "gates/gate-ade.mjs" },
     { name: "gate:ailink", phase: "prod-dist", script: "gates/gate-ailink.mjs" },
+    {
+      name: "gate:answer-in-place",
+      phase: "prod-dist",
+      script: "gates/gate-answer-in-place.mjs",
+      env: engineEnv("ANSWER_GATE_ENGINES", engines),
+    },
     { name: "gate:approvals", phase: "prod-dist", script: "gates/gate-approvals.mjs" },
     { name: "gate:attachment", phase: "prod-dist", script: "gates/gate-attachment.mjs" },
     {

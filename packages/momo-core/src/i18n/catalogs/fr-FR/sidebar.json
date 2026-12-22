@@ -22,5 +22,6 @@
   "sidebar.turn.staleAccessible": "{label} {stale}",
   "sidebar.turn.activityApprovalSuffix": " attend une approbation{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " répond{josa, select, final {} other {}}",
-  "sidebar.turn.activityQueuedSuffix": " est en file{josa, select, final {} other {}}"
+  "sidebar.turn.activityQueuedSuffix": " est en file{josa, select, final {} other {}}",
+  "sidebar.now.stepWaiting": "En attente d’une décision"
 }

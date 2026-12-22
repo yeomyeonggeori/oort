@@ -64,7 +64,7 @@ export type HostSignalHandlers = Pick<
 >;
 
 const BADGE_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-sm border border-line bg-surface-subtle px-1.5 py-0.5 text-meta font-medium text-ink-muted break-keep";
+  "inline-flex shrink-0 items-center gap-1 rounded-sm border border-line bg-surface-subtle px-1 py-px text-meta font-medium text-ink-muted break-keep";
 
 export function SignalOriginBadges({ signal }: { signal: SignalMessageInfo }) {
   const formatMessage = useFormatMessage();
@@ -404,7 +404,7 @@ export function SignalStatusStrip({
   };
 
   return (
-    <div className="mt-1.5 flex min-w-0 flex-col gap-1.5" data-testid="signal-status-strip">
+    <div className="mt-1 flex min-w-0 flex-col gap-1" data-testid="signal-status-strip">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span
           className="min-w-0 break-words text-meta font-medium text-ink-muted"
@@ -530,7 +530,7 @@ export function SignalStatusStrip({
             </p>
           ) : currentRaw.data !== null ? (
             <div className="mt-2 flex min-w-0 flex-col gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <span className={BADGE_CLASS} data-testid="signal-raw-masked">
                   {currentRaw.data.maskedCount > 0
                     ? formatMessage("timeline.signal.rawMaskedCount", {
@@ -546,7 +546,7 @@ export function SignalStatusStrip({
               </div>
 
               {currentRaw.data.sourceUrl !== null && (
-                <div className="flex min-w-0 flex-wrap items-baseline gap-1.5" data-testid="signal-raw-source-url-row">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-1" data-testid="signal-raw-source-url-row">
                   <span className="shrink-0 font-medium text-ink-muted">
                     {formatMessage("timeline.signal.rawSourceUrlLabel")}
                   </span>
@@ -565,7 +565,7 @@ export function SignalStatusStrip({
                 </p>
               ) : (
                 <pre
-                  className="max-h-60 overflow-auto rounded-sm border border-line bg-surface p-2 font-mono text-meta text-ink whitespace-pre-wrap break-all"
+                  className="max-h-scroll-box overflow-auto rounded-sm border border-line bg-surface p-2 font-mono text-meta text-ink whitespace-pre-wrap break-all"
                   data-testid="signal-raw-json"
                 >
                   {currentRaw.data.maskedJson ?? "{}"}

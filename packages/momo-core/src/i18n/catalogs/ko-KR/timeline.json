@@ -925,5 +925,8 @@
   "timeline.renotify.ineligible": "이 글은 다시 알릴 수 없어요",
   "timeline.renotify.dayTime": "{day} {time}",
   "timeline.renotify.dateTime": "{date} {time}",
-  "timeline.renotify.missingMessage": "이 메시지는 이 채널에 더 이상 없어요. 최근 대화로 열었어요."
+  "timeline.renotify.missingMessage": "이 메시지는 이 채널에 더 이상 없어요. 최근 대화로 열었어요.",
+  "timeline.ask.needsReply": "응답 필요",
+  "timeline.ask.lineLabel": "{name}, 응답 필요: {question}",
+  "timeline.ask.more": "외 {count, number}건"
 }

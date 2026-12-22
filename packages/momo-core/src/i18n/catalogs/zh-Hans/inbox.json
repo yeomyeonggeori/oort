@@ -52,5 +52,11 @@
   "inbox.renotify.sourceMention": "提及 · {channel}",
   "inbox.renotify.metaLine": "{name} 再次提醒了你 · {time}",
   "inbox.renotify.previewFallback": "打开提及我的消息",
-  "inbox.renotify.rowAriaLabel": "{section}，{actor}，{source}，{time}，{preview}，{meta}"
+  "inbox.renotify.rowAriaLabel": "{section}，{actor}，{source}，{time}，{preview}，{meta}",
+  "inbox.approval.receiptApproved": "已记录批准。",
+  "inbox.approval.receiptRejected": "已记录拒绝。",
+  "inbox.approval.receiptExpired": "此请求在决定前已过期，并记录为已过期。",
+  "inbox.approval.receiptCancelled": "此请求已被取消。",
+  "inbox.approval.alreadyApproved": "此请求已记录为批准。",
+  "inbox.approval.alreadyRejected": "此请求已记录为拒绝。"
 }

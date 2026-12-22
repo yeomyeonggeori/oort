@@ -2696,6 +2696,26 @@ export const catalog: MessageCatalog = {
       "value": "此服务器暂不支持撤回申请。"
     }
   ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "要让它在被呼叫时读取并回答，请同时开启："
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "要让它在被呼叫时读取并回答，请开启以下权限后重新连接："
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
   "hostedAgents.scope.connect": [
     {
       "type": 0,
@@ -2711,13 +2731,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "读取呼叫它的消息"
+      "value": "接收呼叫提醒"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "只读取所选频道中呼叫它的消息。"
+      "value": "知道所选频道中有人呼叫它，也可能知道有其他新消息，但看不到内容。"
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2735,13 +2755,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "领取任务"
+      "value": "读取发给它的消息"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
     {
       "type": 0,
-      "value": "领取所选频道中交给它的任务，不能领取其他智能体的任务。"
+      "value": "读取所选频道中呼叫它的消息、对它消息的回复和交给它的任务，不能领取其他智能体的任务。"
     }
   ],
   "hostedAgents.scope.messagesRead": [
@@ -2783,13 +2803,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "汇报任务结果"
+      "value": "回答"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [
     {
       "type": 0,
-      "value": "汇报所领任务的进度和结果。"
+      "value": "汇报所领任务的进度，并在呼叫它的地方回答。"
     }
   ],
   "hostedAgents.wizard.activationLead": [

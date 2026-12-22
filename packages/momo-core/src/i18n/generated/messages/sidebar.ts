@@ -94,8 +94,6 @@ export const messageKeys = [
   "sidebar.now.awaitingApproval",
   "sidebar.now.claimed",
   "sidebar.now.connectionMaybeOff",
-  "sidebar.now.more",
-  "sidebar.now.moreInline",
   "sidebar.now.otherWorkAccessible",
   "sidebar.now.phoneOpenConversationHint",
   "sidebar.now.phoneOtherWork",
@@ -328,12 +326,6 @@ export const argumentSpecs = {
   "sidebar.now.awaitingApproval": {},
   "sidebar.now.claimed": {},
   "sidebar.now.connectionMaybeOff": {},
-  "sidebar.now.more": {
-    "count": "number"
-  },
-  "sidebar.now.moreInline": {
-    "count": "number"
-  },
   "sidebar.now.otherWorkAccessible": {
     "count": "string"
   },
@@ -627,8 +619,6 @@ export interface MessageArgs {
   "sidebar.now.awaitingApproval": Record<string, never>;
   "sidebar.now.claimed": Record<string, never>;
   "sidebar.now.connectionMaybeOff": Record<string, never>;
-  "sidebar.now.more": { count: number };
-  "sidebar.now.moreInline": { count: number };
   "sidebar.now.otherWorkAccessible": { count: string };
   "sidebar.now.phoneOpenConversationHint": Record<string, never>;
   "sidebar.now.phoneOtherWork": { count: string };

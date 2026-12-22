@@ -212,6 +212,9 @@ export const messageKeys = [
   "timeline.artifacts.toolTitle",
   "timeline.artifacts.toolTitleWithObject",
   "timeline.artifacts.unnamedFile",
+  "timeline.ask.lineLabel",
+  "timeline.ask.more",
+  "timeline.ask.needsReply",
   "timeline.avatar.after",
   "timeline.avatar.before",
   "timeline.avatar.beforeAlt",
@@ -1226,6 +1229,14 @@ export const argumentSpecs = {
     "tool": "string"
   },
   "timeline.artifacts.unnamedFile": {},
+  "timeline.ask.lineLabel": {
+    "name": "string",
+    "question": "string"
+  },
+  "timeline.ask.more": {
+    "count": "number"
+  },
+  "timeline.ask.needsReply": {},
   "timeline.avatar.after": {},
   "timeline.avatar.before": {},
   "timeline.avatar.beforeAlt": {},
@@ -2609,6 +2620,9 @@ export interface MessageArgs {
   "timeline.artifacts.toolTitle": { tool: string };
   "timeline.artifacts.toolTitleWithObject": { object: string; tool: string };
   "timeline.artifacts.unnamedFile": Record<string, never>;
+  "timeline.ask.lineLabel": { name: string; question: string };
+  "timeline.ask.more": { count: number };
+  "timeline.ask.needsReply": Record<string, never>;
   "timeline.avatar.after": Record<string, never>;
   "timeline.avatar.before": Record<string, never>;
   "timeline.avatar.beforeAlt": Record<string, never>;

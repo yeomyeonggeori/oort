@@ -920,7 +920,7 @@ export function ChannelAgentInviteTab({
         <div aria-hidden="true" data-testid="quick-add-skeleton">
           <ListGroup
             label={
-              <span className="inline-block h-2 w-12 rounded-sm bg-surface-hover align-middle" />
+              <span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />
             }
             surface="sheet"
           >

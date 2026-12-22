@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "inbox.approval.alreadyApproved": [
+    {
+      "type": 0,
+      "value": "此請求已記錄為核准。"
+    }
+  ],
+  "inbox.approval.alreadyRejected": [
+    {
+      "type": 0,
+      "value": "此請求已記錄為拒絕。"
+    }
+  ],
   "inbox.approval.phoneConfirmApprove": [
     {
       "type": 0,
@@ -30,6 +42,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可在待處理分頁中核准或拒絕請求。"
+    }
+  ],
+  "inbox.approval.receiptApproved": [
+    {
+      "type": 0,
+      "value": "已記錄核准。"
+    }
+  ],
+  "inbox.approval.receiptCancelled": [
+    {
+      "type": 0,
+      "value": "此請求已被取消。"
+    }
+  ],
+  "inbox.approval.receiptExpired": [
+    {
+      "type": 0,
+      "value": "此請求在決定前已過期，並記錄為已過期。"
+    }
+  ],
+  "inbox.approval.receiptRejected": [
+    {
+      "type": 0,
+      "value": "已記錄拒絕。"
     }
   ],
   "inbox.renotify.metaLine": [

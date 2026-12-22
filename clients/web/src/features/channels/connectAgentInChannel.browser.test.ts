@@ -488,6 +488,8 @@ describe("채널에서 연 에이전트 연결이 그 채널에서 끝난다 (#8
               "agent:port:connect",
               "agent:inbox:read",
               "messages:write",
+              "agent:jobs:read",
+              "agent:runs:callback",
             ]);
             if (locale === "en-US") {
               // 채널 · 사람 · 워크스페이스 이름(과 얼굴의 첫 글자)은 자료라 뺀다. 나머지 창 글과 붙여 넣을 글은 영어다.

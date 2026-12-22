@@ -52,5 +52,11 @@
   "inbox.renotify.sourceMention": "メンション · {channel}",
   "inbox.renotify.metaLine": "{name} さんがもう一度通知しました · {time}",
   "inbox.renotify.previewFallback": "メンションされたメッセージを開きます",
-  "inbox.renotify.rowAriaLabel": "{section}、{actor}、{source}、{time}、{preview}、{meta}"
+  "inbox.renotify.rowAriaLabel": "{section}、{actor}、{source}、{time}、{preview}、{meta}",
+  "inbox.approval.receiptApproved": "承認を記録しました。",
+  "inbox.approval.receiptRejected": "拒否を記録しました。",
+  "inbox.approval.receiptExpired": "決定前に期限が切れ、期限切れとして記録されました。",
+  "inbox.approval.receiptCancelled": "このリクエストは取り消されていました。",
+  "inbox.approval.alreadyApproved": "すでに承認として記録されていました。",
+  "inbox.approval.alreadyRejected": "すでに拒否として記録されていました。"
 }

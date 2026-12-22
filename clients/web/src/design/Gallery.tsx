@@ -961,7 +961,7 @@ function OverlayExamples() {
           </Export>
         </div>
 
-        <div className="flex w-max max-w-full flex-col gap-2 pb-10">
+        <div className="flex w-max max-w-full flex-col gap-2 pb-8">
           <p className="text-meta text-ink-muted">Tooltip</p>
           <Export name="Tooltip">
             <Tooltip label="답글 달기" side="bottom" defaultOpen>
@@ -975,7 +975,7 @@ function OverlayExamples() {
         {/* 대화 머리 컨트롤 (#4591 · #6680): 돋보기 · 멤버 수 · 허들이 한 그릇(연한 선 `--line`, 둥근 묶음)에 서고,
             ⋮는 그릇 밖 오른쪽에 선다. 공용 툴팁은 아래 방향. 가운데 단추의 툴팁만 열어 두고, 맨 오른쪽 ⋮는
             툴팁 오른쪽 끝을 맞춘다. */}
-        <div className="flex w-max max-w-full flex-col gap-2 pb-10">
+        <div className="flex w-max max-w-full flex-col gap-2 pb-8">
           <p className="text-meta text-ink-muted">대화 머리 컨트롤 + Tooltip</p>
           <div
             className="flex items-center gap-1"

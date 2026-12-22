@@ -925,5 +925,8 @@
   "timeline.renotify.ineligible": "This message can't be notified again",
   "timeline.renotify.dayTime": "{day} {time}",
   "timeline.renotify.dateTime": "{date} {time}",
-  "timeline.renotify.missingMessage": "This message is no longer in this channel. Opened recent messages instead."
+  "timeline.renotify.missingMessage": "This message is no longer in this channel. Opened recent messages instead.",
+  "timeline.ask.needsReply": "Response needed",
+  "timeline.ask.lineLabel": "{name}, response needed: {question}",
+  "timeline.ask.more": "{count, plural, one {# more} other {# more}}"
 }

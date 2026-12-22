@@ -12,6 +12,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   SUBMENU_LOCKED_ROW_ERROR,
+  SUBMENU_SIDE_OFFSET,
+  useSubmenuSideOffset,
 } from "./ui/dropdown-menu";
 import {
   ContextMenu,
@@ -200,5 +202,37 @@ describe("규칙 가드: 하위 판에 고를 수 없는 줄이 서면 개발 �
     );
     expect(document.querySelector("[data-disabled]")).not.toBeNull();
     expect(error.mock.calls.filter((call) => call[0] === SUBMENU_LOCKED_ROW_ERROR)).toHaveLength(0);
+  });
+});
+
+describe("좁은 창의 하위 판 자리 (#8057)", () => {
+  function Probe({ row, width }: { row: { left: number; right: number }; width: number }) {
+    const [offset, place] = useSubmenuSideOffset();
+    return (
+      <>
+        <button id="sub-trigger" ref={(node) => { if (node) node.getBoundingClientRect = () => row as DOMRect; }} />
+        <div aria-labelledby="sub-trigger" ref={(node) => { if (node) Object.defineProperty(node, "offsetWidth", { configurable: true, value: width }); place(node); }} data-testid="sub-panel" data-offset={offset} />
+      </>
+    );
+  }
+  const offsetAt = (viewport: number, row: { left: number; right: number }) => {
+    vi.stubGlobal("innerWidth", viewport);
+    mount(<Probe row={row} width={192} />);
+    return Number(byTestId("sub-panel")?.dataset.offset);
+  };
+
+  it("옆에 자리가 없으면(폰 폭의 프로필 메뉴) 판 오른끝이 창 끝에서 8px 안에 서도록 겹친다", () => {
+    const offset = offsetAt(390, { left: 75, right: 305 });
+    expect(305 + offset + 192).toBe(390 - 8);
+    vi.unstubAllGlobals();
+  });
+
+  it("오른쪽이나 왼쪽 어느 한쪽에 자리가 있으면 평소 간격이다", () => {
+    expect(offsetAt(1280, { left: 75, right: 305 })).toBe(SUBMENU_SIDE_OFFSET);
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    mountedHost?.remove();
+    expect(offsetAt(500, { left: 260, right: 490 })).toBe(SUBMENU_SIDE_OFFSET);
+    vi.unstubAllGlobals();
   });
 });

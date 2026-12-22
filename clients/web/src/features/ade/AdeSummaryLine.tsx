@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
+  adeCounts,
   adeSummaryLabel,
   adeSummarySegments,
 } from "@momo/core/features/work/adeControl";
@@ -59,7 +60,9 @@ const SEGMENT_CLASS = {
 
 export function AdeSummaryLine() {
   const open = useAdeDrawerOpen();
-  const { counts } = useAdeControl(open);
+  const { items } = useAdeControl(open);
+  // 에이전트 몫은 이 줄에서 걷었다(#8066): 묻는 것은 입력창 위에서 답하고, 수는 인박스 하나가 센다. 서랍은 둘 다 보여 준다.
+  const counts = adeCounts(items.filter((item) => item.kind === "session"));
   const buttonRef = useRef<HTMLButtonElement>(null);
   const segments = adeSummarySegments(counts);
   const label = adeSummaryLabel(counts);

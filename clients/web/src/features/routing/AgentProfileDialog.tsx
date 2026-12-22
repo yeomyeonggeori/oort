@@ -250,7 +250,7 @@ function ProfileSkeleton() {
       <div className="flex flex-col gap-3" aria-hidden="true">
         {[0, 1].map((row) => (
           <div key={row} className="flex flex-col gap-1">
-            <span className="block h-4 w-16 rounded-sm bg-surface-hover" />
+            <span className="block h-4 w-action-sm rounded-sm bg-surface-hover" />
             <span className="block h-control w-full rounded-sm bg-surface-hover" />
           </div>
         ))}

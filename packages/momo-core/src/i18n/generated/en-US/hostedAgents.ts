@@ -2757,6 +2757,26 @@ export const catalog: MessageCatalog = {
       "value": "This server does not support withdrawing requests yet."
     }
   ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "To read and answer when called, turn these on too: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "To read and answer when called, connect again with these on: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
   "hostedAgents.scope.connect": [
     {
       "type": 0,
@@ -2772,13 +2792,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "Read messages that call it"
+      "value": "Know when it’s called"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "Reads only the messages that call it in the channels you pick."
+      "value": "Knows when it’s called in the channels you pick, and may know when other messages arrive. It can’t see what they say."
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2796,13 +2816,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "Take tasks"
+      "value": "Read messages sent to it"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
     {
       "type": 0,
-      "value": "Takes tasks given to it in the channels you pick, not other agents’ tasks."
+      "value": "In the channels you pick, reads messages that call it, replies to its messages, and tasks given to it. It can’t take other agents’ tasks."
     }
   ],
   "hostedAgents.scope.messagesRead": [
@@ -2844,13 +2864,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "Report task results"
+      "value": "Answer"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [
     {
       "type": 0,
-      "value": "Reports progress and results for tasks it took."
+      "value": "Reports progress on what it took and posts its answer where it was called."
     }
   ],
   "hostedAgents.wizard.activationLead": [

@@ -708,7 +708,7 @@ export function OnboardingReadinessCard({
           onClick={() => void handleRecheck()}
           data-testid="readiness-recheck"
         >
-          <RefreshCw className="size-3.5 shrink-0" aria-hidden="true" />
+          <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
           {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
         </Button>
         <Button
@@ -735,7 +735,7 @@ export function OnboardingReadinessCard({
         <div className="onboarding-readiness-done" data-testid="readiness-done-card">
           <div className="onboarding-readiness-head">
             <span className="onboarding-readiness-check-badge" aria-hidden="true">
-              <Check className="size-3.5" aria-hidden="true" />
+              <Check className="size-3" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="onboarding-readiness-title">
@@ -767,7 +767,7 @@ export function OnboardingReadinessCard({
                   className="onboarding-readiness-item onboarding-readiness-item-done"
                   data-step={step}
                 >
-                  <Check className="size-3.5 shrink-0 text-ok" aria-hidden="true" />
+                  <Check className="size-3 shrink-0 text-ok" aria-hidden="true" />
                   <span>{formatMessage(ONBOARDING_READINESS_STEP_TITLE[step])}</span>
                 </li>
               ))}
@@ -822,7 +822,7 @@ export function OnboardingReadinessCard({
               className="onboarding-readiness-item onboarding-readiness-item-done"
               data-step={step}
             >
-              <Check className="size-3.5 shrink-0 text-ok" aria-hidden="true" />
+              <Check className="size-3 shrink-0 text-ok" aria-hidden="true" />
               <span>{formatMessage(ONBOARDING_READINESS_STEP_TITLE[step])}</span>
             </li>
           ))}
@@ -864,7 +864,7 @@ export function OnboardingReadinessCard({
               // MA6: 다른 계정이 쓰는 맥은 등록 단추 0개 · 그 계정/워크스페이스/서버 정보 0글자.
               <div className="flex min-w-0 flex-col gap-3" data-testid="readiness-step-ma6-other">
                 <div className="flex items-start gap-2">
-                  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
+                  <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
                   <p className="onboarding-readiness-detail">
                     {formatMessage(ONBOARDING_READINESS_KEYS.otherAccountDetail)}
                   </p>
@@ -893,7 +893,7 @@ export function OnboardingReadinessCard({
             ) : (
               <div className="flex min-w-0 flex-col gap-3" data-testid="readiness-step-ma6-server">
                 <div className="flex items-start gap-2">
-                  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
+                  <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
                   <p className="onboarding-readiness-detail">
                     {formatMessage(ONBOARDING_READINESS_KEYS.serverNotAcceptingDetail)}
                   </p>
@@ -921,7 +921,7 @@ export function OnboardingReadinessCard({
                   data-testid="readiness-step-ma6-tool-profile-member"
                 >
                   <div className="flex items-start gap-2">
-                    <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
+                    <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
                     <p className="onboarding-readiness-detail">
                       {formatMessage(ONBOARDING_READINESS_KEYS.toolProfileMemberLimitDetail)}
                     </p>
@@ -951,7 +951,7 @@ export function OnboardingReadinessCard({
                 data-testid="readiness-step-ma6-tool-profile"
               >
                 <div className="flex items-start gap-2">
-                  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
+                  <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
                   <p className="onboarding-readiness-detail">
                     {formatMessage(ONBOARDING_READINESS_KEYS.toolProfileDisabledDetail)}
                   </p>
@@ -990,7 +990,7 @@ export function OnboardingReadinessCard({
                   {formatMessage(ONBOARDING_READINESS_KEYS.signingDetail)}
                 </p>
                 {needsPassword && (
-                  <div className="flex min-w-0 flex-col gap-1.5">
+                  <div className="flex min-w-0 flex-col gap-1">
                     <label htmlFor={passwordId} className="text-meta font-medium text-ink">
                       {formatMessage(ONBOARDING_READINESS_KEYS.signingPasswordLabel)}
                     </label>
@@ -1059,7 +1059,7 @@ export function OnboardingReadinessCard({
                   <li>{formatMessage(ONBOARDING_READINESS_KEYS.hostNoticeAllDevices)}</li>
                 </ul>
                 {showHostNameInput && (
-                  <div className="flex min-w-0 flex-col gap-1.5">
+                  <div className="flex min-w-0 flex-col gap-1">
                     <label htmlFor={hostNameId} className="text-meta font-medium text-ink">
                       {formatMessage(ONBOARDING_READINESS_KEYS.hostNameLabel)}
                     </label>
@@ -1160,7 +1160,7 @@ export function OnboardingReadinessCard({
                       onClick={() => void handleRecheck()}
                       data-testid="readiness-recheck"
                     >
-                      <RefreshCw className="size-3.5 shrink-0" aria-hidden="true" />
+                      <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
                       {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
                     </Button>
                   ) : null}
@@ -1200,7 +1200,7 @@ export function OnboardingReadinessCard({
                     onClick={() => void handleCopyCommand()}
                     data-testid="readiness-copy-command"
                   >
-                    <Copy className="size-3.5 shrink-0" aria-hidden="true" />
+                    <Copy className="size-3 shrink-0" aria-hidden="true" />
                     {formatMessage(
                       copied
                         ? ONBOARDING_READINESS_KEYS.copiedCommand
@@ -1216,7 +1216,7 @@ export function OnboardingReadinessCard({
                     onClick={() => void handleRecheck()}
                     data-testid="readiness-recheck"
                   >
-                    <RefreshCw className="size-3.5 shrink-0" aria-hidden="true" />
+                    <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
                     {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
                   </Button>
                   <Button
@@ -1253,7 +1253,7 @@ export function OnboardingReadinessCard({
                     onClick={() => void handleRecheck()}
                     data-testid="readiness-recheck"
                   >
-                    <RefreshCw className="size-3.5 shrink-0" aria-hidden="true" />
+                    <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
                     {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
                   </Button>
                   <Button
@@ -1302,7 +1302,7 @@ export function OnboardingReadinessCard({
                       onClick={() => void handleRecheck()}
                       data-testid="readiness-recheck"
                     >
-                      <RefreshCw className="size-3.5 shrink-0" aria-hidden="true" />
+                      <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
                       {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
                     </Button>
                   </>
@@ -1315,7 +1315,7 @@ export function OnboardingReadinessCard({
                     onClick={() => void handleRecheck()}
                     data-testid="readiness-recheck"
                   >
-                    <RefreshCw className="size-3.5 shrink-0" aria-hidden="true" />
+                    <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
                     {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
                   </Button>
                 )}

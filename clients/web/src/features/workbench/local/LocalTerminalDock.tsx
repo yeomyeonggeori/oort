@@ -912,7 +912,7 @@ export function LocalTerminalDock({
           >
             <span className="min-w-0 truncate">{folder.name}</span>
             <span className="ml-auto flex shrink-0 items-center gap-2 pl-4 text-meta text-ink-muted">
-              <span className="max-w-24 truncate">{parentName(folder.path)}</span>
+              <span className="max-w-action-sm truncate">{parentName(folder.path)}</span>
               {choiceValue === folder.path ? <Check aria-hidden className="size-4 text-ink" /> : null}
             </span>
           </DropdownMenuRadioItem>

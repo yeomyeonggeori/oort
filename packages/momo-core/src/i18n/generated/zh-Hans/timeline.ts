@@ -191,6 +191,12 @@ export const catalog: MessageCatalog = {
       "value": "更改背景"
     }
   ],
+  "timeline.approval.approve": [
+    {
+      "type": 0,
+      "value": "批准"
+    }
+  ],
   "timeline.approval.channelAgentIn": [
     {
       "type": 0,
@@ -215,10 +221,28 @@ export const catalog: MessageCatalog = {
       "value": "所选频道中有当前无法连接的频道。请重新检查列表。"
     }
   ],
+  "timeline.approval.reject": [
+    {
+      "type": 0,
+      "value": "拒绝"
+    }
+  ],
   "timeline.approval.rosterUnread": [
     {
       "type": 0,
       "value": "无法确认频道成员。"
+    }
+  ],
+  "timeline.approval.sending": [
+    {
+      "type": 0,
+      "value": "正在发送"
+    }
+  ],
+  "timeline.approvalNote.offline": [
+    {
+      "type": 0,
+      "value": "连接已断开，现在无法决定。重新连接后可在此批准或拒绝。"
     }
   ],
   "timeline.approvalRole.agentEditor": [
@@ -297,6 +321,41 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "工作区运营者（管理员）"
+    }
+  ],
+  "timeline.ask.lineLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，需要回应："
+    },
+    {
+      "type": 1,
+      "value": "question"
+    }
+  ],
+  "timeline.ask.more": [
+    {
+      "type": 0,
+      "value": "另有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "timeline.ask.needsReply": [
+    {
+      "type": 0,
+      "value": "需要回应"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [
@@ -837,6 +896,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此服务器暂不支持再次提醒"
+    }
+  ],
+  "timeline.requestBundle.approvalRequest": [
+    {
+      "type": 0,
+      "value": "批准请求"
+    }
+  ],
+  "timeline.requestBundle.openDecision": [
+    {
+      "type": 0,
+      "value": "打开后决定"
+    }
+  ],
+  "timeline.requestBundle.waitingAdmin": [
+    {
+      "type": 0,
+      "value": "正在等待管理员批准"
+    }
+  ],
+  "timeline.requestBundle.waitingNamed": [
+    {
+      "type": 0,
+      "value": "正在等待 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 批准"
     }
   ],
   "timeline.requestWord.cancelled": [

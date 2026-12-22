@@ -386,7 +386,7 @@ function PersonalVaultCard({
                 </span>
               }
               description={
-                <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex min-w-0 flex-col gap-px">
                   <span
                     className="break-keep [overflow-wrap:anywhere]"
                     data-testid="security-personal-key-alias"
@@ -500,7 +500,7 @@ function TeamVaultCard({
                 </span>
               }
               description={
-                <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex min-w-0 flex-col gap-px">
                   <span>
                     {formatMessage(
                       key.origin === "server_config"
@@ -544,7 +544,7 @@ function TeamVaultCard({
                   </span>
                 }
                 description={
-                  <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex min-w-0 flex-col gap-px">
                     <span>
                       {formatMessage("settings.security.teamAssignedTitle")} ·{" "}
                       {key.endpointLabel}
@@ -731,7 +731,7 @@ function AuditItemRow({
         </span>
       }
       description={
-        <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-col gap-px">
           <span>{detail}</span>
           {item.checkedAtMs !== null ? (
             <span>

@@ -645,36 +645,6 @@ export const catalog: MessageCatalog = {
       "value": "연결이 꺼져 있을 수 있어요"
     }
   ],
-  "sidebar.now.more": [
-    {
-      "type": 0,
-      "value": "외 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "건"
-    }
-  ],
-  "sidebar.now.moreInline": [
-    {
-      "type": 0,
-      "value": " · 외 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "건"
-    }
-  ],
   "sidebar.now.otherWorkAccessible": [
     {
       "type": 0,

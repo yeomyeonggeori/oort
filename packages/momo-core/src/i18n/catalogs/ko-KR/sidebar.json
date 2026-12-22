@@ -90,8 +90,6 @@
   "sidebar.dms.emptyHint": "아직 대화가 없어요. ⌘⇧K로 시작하세요.",
   "sidebar.agentCoverage.hiddenTitle": "에이전트 활동 미표시: {names}",
   "sidebar.agentCoverage.hiddenDetail": "에이전트 활동 표시가 한도에 닿았어요. 위 목록 아래쪽 채널 일부는 작업 중이어도 표시되지 않아요.",
-  "sidebar.now.more": "외 {count, number}건",
-  "sidebar.now.moreInline": " · 외 {count, number}건",
   "sidebar.hiddenDms.closeSheet": "숨긴 대화 목록 닫기",
   "sidebar.newDm.title": "새 DM",
   "sidebar.newDm.close": "새 DM 닫기",

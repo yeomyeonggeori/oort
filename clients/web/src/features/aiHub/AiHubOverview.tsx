@@ -104,7 +104,7 @@ function SectionCard({ card }: { card: HubCardView }) {
       <p className="break-keep text-label text-ink-muted">{card.meaning}</p>
       {card.agentPreviews && card.agentPreviews.length > 0 ? (
         <ul
-          className="flex min-w-0 flex-col gap-1.5"
+          className="flex min-w-0 flex-col gap-1"
           aria-label={formatMessage("aiHub.overview.agentsPreviewLabel")}
           data-testid="ai-hub-agents-preview"
         >

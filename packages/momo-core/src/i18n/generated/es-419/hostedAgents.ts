@@ -2765,6 +2765,26 @@ export const catalog: MessageCatalog = {
       "value": "Este servidor aún no admite retirar solicitudes."
     }
   ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "Para que lea y responda cuando lo llamen, activa también: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "Para que lea y responda cuando lo llamen, conéctalo de nuevo con esto activado: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
   "hostedAgents.scope.connect": [
     {
       "type": 0,
@@ -2780,13 +2800,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "Leer los mensajes que lo llaman"
+      "value": "Saber cuándo lo llaman"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "Lee solo los mensajes que lo llaman en los canales que elijas."
+      "value": "Sabe cuándo lo llaman en los canales que elijas y puede saber cuándo llegan otros mensajes. No puede ver lo que dicen."
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2804,13 +2824,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "Tomar tareas"
+      "value": "Leer los mensajes dirigidos a él"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
     {
       "type": 0,
-      "value": "Toma las tareas que le den en los canales que elijas, no las de otros agentes."
+      "value": "En los canales que elijas, lee los mensajes que lo llaman, las respuestas a sus mensajes y las tareas que le den. No puede tomar las de otros agentes."
     }
   ],
   "hostedAgents.scope.messagesRead": [
@@ -2852,13 +2872,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "Informar resultados de tareas"
+      "value": "Responder"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [
     {
       "type": 0,
-      "value": "Informa el avance y el resultado de las tareas que tomó."
+      "value": "Informa el avance de lo que tomó y responde donde lo llamaron."
     }
   ],
   "hostedAgents.wizard.activationLead": [

@@ -72,6 +72,7 @@ import {
   isHostedOperatorDenied,
   type HostedAgentConnection,
 } from "@momo/core/features/hostedAgents/model";
+import { missingAnswerScopeKeys } from "@momo/core/features/hostedAgents/approval";
 import { CleanupArtifactRow } from "./CleanupArtifactRow";
 import { DmApprovalSection } from "./DmApprovalSection";
 import { DoorbellSection } from "./DoorbellSection";
@@ -320,6 +321,9 @@ export function HostedConnectionSection({
 
   const busy = start.isPending || acknowledge.isPending || complete.isPending;
   const live = disconnectLiveMessage(connection, artifacts);
+  // 이미 연결된 에이전트의 권한은 여기서 바꾸지 않는다. 모자라면 무엇이 필요한지만 말한다 (#8068).
+  const missingScopes =
+    connection?.status === "active" ? missingAnswerScopeKeys(connection.approvedScopes) : [];
 
   return (
     <section
@@ -377,6 +381,16 @@ export function HostedConnectionSection({
               {hostedStatusDetail(connection)}
             </p>
           </div>
+          {missingScopes.length > 0 && (
+            <InlineBanner
+              variant="band"
+              tone="warn"
+              message={formatMessage("hostedAgents.scope.answerNeedsReconnect", {
+                scopes: missingScopes.map((key) => formatMessage(key)).join(" · "),
+              })}
+              testId="hosted-scopes-missing"
+            />
+          )}
 
           {detail.isPending && (
             <div role="status">
