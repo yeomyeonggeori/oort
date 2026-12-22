@@ -1,6 +1,6 @@
 # ADR-0238: 앱이 꺼진 수와 쓴 횟수 — 로그인한 서버로만 가는 하루치 셈
 
-- Status: **Proposed** (이슈 `#8174`, owner 2026-12-22 「1월 초에 배포를 진행할 수 있게」). 공개 API · DB 계약 · 보안 경계가 걸려서, owner가 채택하고 독립 보안 검수가 Blocker 0 · High 0이 된 뒤에 서버와 앱을 고쳐요. **D1의 ①(TestFlight 숫자 적기)은 코드가 없어 바로 시작해도 돼요.**
+- Status: **Accepted** (2026-12-22, owner 「정해줄 사안은 추천대로.」 — 채택과 사람 스위치의 처음 값 「켜짐, 처음 열 때 알린 뒤에만 보냄」. 이슈 `#8174`). 공개 API · DB 계약 · 보안 경계가 걸려서, **구현은 독립 보안 검수 Blocker 0 · High 0 뒤에 시작한다**(ADR-0100).
 - Date: 2026-12-22
 - 관계: [07 재는 방법](../cicd/07-crash-analytics-spec.md)(실행 순서와 식) · [03 게이트](../cicd/03-store-readiness-gate.md) S-0 · S-1 · [ADR-0234](0234-installation-health-metrics-alerts.md)(운영자 상태 토큰 — 읽는 길 하나를 더해요, 머리에 포인터) · [ADR-0227](0227-multi-workspace-account-set.md)(한 앱의 여러 서버) · [ADR-0220](0220-messenger-native-agent-supervision.md) P4(사람별 숫자를 만들지 않음)
 - 번호 확인: 2026-12-22 로컬에 있는 모든 가지에서 0237까지 쓰였어요. PR 직전에 다시 확인해요.

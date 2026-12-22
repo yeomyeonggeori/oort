@@ -1,7 +1,7 @@
 # 앱이 꺼진 수와 쓴 횟수 재기 (React Native 폰 · Tauri 맥)
 
 > 2026-12-22에 새로 썼어요(`#8174`). 앞 판(2026-06-24)은 지워진 Swift 앱과 Sentry가 기준이라 git 이력에만 있어요.
-> 정한 것의 정본은 [ADR-0238](../adr/0238-app-run-and-crash-counts.md)(**Proposed**)이에요. 이 문서는 재는 순서와 식이에요.
+> 정한 것의 정본은 [ADR-0238](../adr/0238-app-run-and-crash-counts.md)(**Accepted**)이에요. 이 문서는 재는 순서와 식이에요.
 > 쓰는 곳: [게이트 03](03-store-readiness-gate.md)의 S-0(재는 도구가 켜져 있음) · S-1(14일 · 500번 · 99.5%).
 
 ## 1. 지금 무엇으로 재나
