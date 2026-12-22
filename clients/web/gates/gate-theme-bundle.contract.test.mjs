@@ -57,7 +57,7 @@ describe("theme bundle gate contract", () => {
     expect(quarantinedNames).not.toContain("gate:theme-bundle");
   });
 
-  it("passes when all four markers live only in lazy chunks within the 35 KiB gzip budget", () => {
+  it("passes when all four markers live only in lazy chunks within the 40 KiB gzip budget", () => {
     const res = runGateOnFixture({
       "index-main.js": `export const boot = () => import("./derivedApplier-1.js");`,
       "userThemeDerive-1.js": `export const engine = "${MARKERS[0]} ${MARKERS[1]}";`,
@@ -68,12 +68,12 @@ describe("theme bundle gate contract", () => {
     });
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("GATE PASS: 테마 번들 예산");
-    expect(res.stdout).toContain("예산 35840 B (35.00 KB)");
+    expect(res.stdout).toContain("예산 40960 B (40.00 KB)");
     expect(res.stdout).toContain("파생 테마 부트 비동기 클로저(derived-1.js, derivedApplier-1.js, userThemeDerive-1.js)");
   });
 
-  it("fails when theme lazy chunks exceed the 35 KiB gzip budget", () => {
-    const filler = incompressibleText(48_000);
+  it("fails when theme lazy chunks exceed the 40 KiB gzip budget", () => {
+    const filler = incompressibleText(56_000);
     const res = runGateOnFixture({
       "index-main.js": `export const boot = () => import("./derivedApplier-1.js");`,
       "userThemeDerive-1.js": `export const engine = "${MARKERS[0]} ${MARKERS[1]} ${filler}";`,
@@ -82,7 +82,7 @@ describe("theme bundle gate contract", () => {
       "AccentGroup-1.js": `import { engine } from "./userThemeDerive-1.js"; export const accent = "${MARKERS[3]}" + engine;`,
     });
     expect(res.status).toBe(1);
-    expect(res.stderr).toContain("예산 35840 B를 넘는다");
+    expect(res.stderr).toContain("예산 40960 B를 넘는다");
   });
 
   it("fails when any theme marker leaks into the boot graph", () => {

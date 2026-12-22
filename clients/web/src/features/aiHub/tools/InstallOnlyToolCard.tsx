@@ -16,7 +16,7 @@ import {
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { ToolMarkTile } from "./toolCardParts";
-import { StateWord } from "../StateWord";
+import { StateWord } from "@/design/ui/state-word";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { openExternalUrl } from "@/lib/tauri";
 
