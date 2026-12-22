@@ -84,6 +84,9 @@ import { SidebarRow, SidebarSection } from "./SidebarRow";
 import { SidebarRowContextMenu } from "./SidebarRowContextMenu";
 import { openChannelId } from "./openChannel";
 import { roveSidebarRows } from "./sidebarRoving";
+import { askTarget } from "@momo/core/features/quickAsk/model";
+import { useChosenAskAgent } from "@/features/quickAsk/askAgentStore";
+import { Avatar } from "@/features/timeline/MessageRow";
 import { WorkspaceRail, type RailDestination } from "./WorkspaceRail";
 import { AttentionDot } from "./AttentionBadge";
 import { useAskingChannels } from "@/features/agents/useChannelAsks";
@@ -346,6 +349,10 @@ export function Sidebar({
   );
 
   const selfMember = memberFor(directoryQuery.directory, session.member.id);
+  // 「찾거나 시키기」 문(#8125)의 이름과 얼굴. 명부가 오기 전에는 시킬 수 있다고 보고 이름을 바꾸지 않는다.
+  const [chosenAskAgent] = useChosenAskAgent(workspaceId, session.member.id);
+  const ask = askTarget(directoryQuery.directory.members, session.member.id, chosenAskAgent);
+  const noOneToAsk = ask.kind === "none" && !directoryQuery.isPending;
   const selfName = selfMember?.displayName ?? session.member.displayName;
   // 에이전트 생존 경고(경고색)는 다시 깨울 수 있는 사람에게만 경고다(코어 `livenessToneFor`).
   const viewerMayAct = mayActOnLiveness(selfMember?.role);
@@ -1038,6 +1045,8 @@ export function Sidebar({
           }}
           active={railActive}
           collapsed={railCollapsed}
+          onFindOrAsk={onOpenQuickSwitcher}
+          askFace={ask.kind === "ready" ? <Avatar member={ask.agent} className="size-6" faceSize={24} /> : undefined}
           marks={railMarks}
           tileMenu={tileMenu}
           idleStateOf={idleStateOf}
@@ -1102,7 +1111,7 @@ export function Sidebar({
               data-testid="open-quick-switcher"
             >
               <Search className="size-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 truncate">{formatMessage("sidebar.action.searchAndNavigate")}</span>
+              <span className="min-w-0 truncate">{formatMessage(noOneToAsk ? "sidebar.action.searchAndNavigate" : "quickAsk.box.label")}</span>
               {/* 폰에는 ⌘ 키가 없다 (goal B6). 누를 수 없는 단축키를 컨트롤에
                   적어 두면 그만큼의 폭을 쓰면서 아무것도 알려주지 않는다.
 

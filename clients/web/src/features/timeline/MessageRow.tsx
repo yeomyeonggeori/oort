@@ -443,6 +443,7 @@ export function MessageRow({
   channels,
   resolvedOriginRefs,
   originRefFailed,
+  viewerMemberId,
 }: {
   message: Message;
   startsGroup: boolean;
@@ -450,6 +451,11 @@ export function MessageRow({
   bubble?: BubbleView;
   directory: Directory;
   actions?: MessageRowActions;
+  /**
+   * 보는 사람. 행동(`actions`)을 싣지 않지만 카드에 답하는 자리(「바로 시키기」 칸, #8125)가 넣는다: 승인 · 제안 카드가 「나에게 온
+   * 것」인지는 이 값으로 정한다. `actions`가 있으면 그쪽이 이긴다.
+   */
+  viewerMemberId?: string;
   channelKind?: Channel["kind"];
   channelArchived?: boolean;
   /**
@@ -1468,7 +1474,7 @@ export function MessageRow({
             <MessageBody body={message.body ?? ""}
               directory={directory}
               foldKey={message.id}
-              selfMemberId={actions?.myMemberId}
+              selfMemberId={actions?.myMemberId ?? viewerMemberId}
               // 큰 이모지(R-9, #6768): 확정된 글 본문만. 에이전트의 글이 흘러나오는 동안은 보통 크기이고(고치는 중에는 이 가지가 아니라
               // 편집기가 선다), 인용 카드가 싼 본문도 보통 크기다. 튐은 이 글 id 로 허락받은 때만(`bigEmojiPop.ts`).
               bigEmoji={drawnQuote === null && message.type === "text" && streamMarker(message)?.streaming !== true}
@@ -1507,7 +1513,7 @@ export function MessageRow({
             workspaceId={workspaceId}
             channelId={message.channelId}
             authorMemberId={message.authorMemberId}
-            viewerMemberId={actions?.myMemberId}
+            viewerMemberId={actions?.myMemberId ?? viewerMemberId}
             sourceBody={delegateSourceBody}
             directory={directory}
           />
@@ -1564,7 +1570,7 @@ export function MessageRow({
         ) : (
           card && (
             <AgentCard
-              viewerMemberId={actions?.myMemberId}
+              viewerMemberId={actions?.myMemberId ?? viewerMemberId}
               card={card}
               expressionProps={message.props}
               directory={directory}
@@ -1579,7 +1585,7 @@ export function MessageRow({
         {!deleted && suggestion && SuggestionCard && (
           <SuggestionCard
             card={suggestion}
-            viewerMemberId={actions?.myMemberId}
+            viewerMemberId={actions?.myMemberId ?? viewerMemberId}
             directory={directory}
             channelId={message.channelId}
             rootId={message.rootId ?? threadSurfaceRoot ?? undefined}
@@ -1589,7 +1595,7 @@ export function MessageRow({
         {!deleted && externalSuggestion && ExternalConnectCard && (
           <ExternalConnectCard
             suggestion={externalSuggestion}
-            viewerMemberId={actions?.myMemberId}
+            viewerMemberId={actions?.myMemberId ?? viewerMemberId}
             directory={directory}
             channelId={message.channelId}
             authorMemberId={message.authorMemberId}

@@ -1,8 +1,10 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +21,7 @@ import {
   KeyRound,
   Lock,
   MessageSquare,
+  MessageSquareText,
   ListChecks,
   Milestone,
   Headphones,
@@ -30,6 +33,7 @@ import {
   Settings,
   SquareTerminal,
   User,
+  UserPlus,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -115,9 +119,25 @@ import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { hasLocalCardHost, openLocalCardIn } from "@/features/chat/localCards";
 import { Dialog, DialogOverlay, DialogPortal } from "@/design/ui/dialog";
 import { MODAL_CONTENT_MOTION } from "@/design/motion";
+import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { isDesktop } from "@/lib/tauri";
 import { useMessageSearch } from "@/features/search/useMessageSearch";
+import {
+  askStarters,
+  askTarget,
+  canSeatAskAgent,
+  looksLikeAsk,
+  type AskStarter,
+  type AskStarterId,
+} from "@momo/core/features/quickAsk/model";
+import { AskAgentPicker } from "@/features/quickAsk/AskAgentPicker";
+import { useChosenAskAgent } from "@/features/quickAsk/askAgentStore";
+import { useQuickAsk } from "@/features/quickAsk/useQuickAsk";
+import { Avatar } from "@/features/timeline/MessageRow";
+import { useComposingEnterGuard } from "@/features/auth/scene/composingEnter";
+import { AI_HUB_NAV } from "@/features/sidebar/workspaceNav";
+import { QuickAskConversation } from "@/features/quickAsk/LazyQuickAskConversation";
 import { MessageHitsGroup } from "./QuickSwitcherMessages";
 import { paletteFilter } from "./paletteFilter";
 import { itemClass } from "./paletteItemClass";
@@ -131,6 +151,10 @@ import { itemClass } from "./paletteItemClass";
 // picker: "누구와 이야기할까"는 "어디로 갈까"의 한 갈래다. Choosing a person goes
 // through the same useOpenDm path a directory row uses, so an existing
 // conversation is reused instead of a second one being created.
+//
+// 「찾거나 시키기」 (#8125). 같은 칸에서 이름을 치면 가고 문장을 치면 메인 에이전트가 한다. 시키면 목록 자리에 그 답이 서고
+// 입력칸은 이어서 쓰는 칸이 된다. 보내는 곳은 메인 에이전트와의 1:1이고, 확인이 필요한 일은 그 대화의 카드 그대로다.
+// 말로 시키기(#8098)는 입력칸 끝의 자리로 들어온다.
 // =============================================================================
 
 // cmdk renders the group label into a [cmdk-group-heading] element it owns, so
@@ -138,7 +162,7 @@ import { itemClass } from "./paletteItemClass";
 // weight as the sidebar section header (SidebarSection): a section label is a
 // section label wherever it appears.
 const groupHeadingClass =
-  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 " +
+  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1 " +
   "[&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:font-medium " +
   "[&_[cmdk-group-heading]]:text-ink-muted";
 
@@ -184,6 +208,14 @@ const COMMAND_ICONS: Record<CommandIcon, LucideIcon> = {
   "ai-hub": Sparkles,
   sidebar: PanelLeft,
   huddle: Headphones,
+};
+
+const STARTER_ICONS: Record<AskStarterId, LucideIcon> = {
+  channel: Hash,
+  summary: MessageSquareText,
+  find: Search,
+  invite: UserPlus,
+  agent: Bot,
 };
 
 /** 명령 id → 그 명령과 같은 일을 하는 단축키. 없으면 키캡을 그리지 않는다. */
@@ -315,9 +347,11 @@ function CommandRow({
 }
 
 function PaletteLayer({
+  label,
   onOpenChange,
   children,
 }: {
+  label: string;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) {
@@ -380,10 +414,10 @@ function PaletteLayer({
           data-testid="quick-switcher-overlay"
         />
         <DialogPrimitive.Content
-          aria-label="검색과 이동"
+          aria-label={label}
           data-testid="quick-switcher"
           className={cn(
-            "layer-overlay-surface fixed left-1/2 top-8 w-full max-w-pane-md -translate-x-1/2 rounded-lg border border-line bg-surface-raised text-ink shadow-lg",
+            "layer-overlay-surface fixed left-1/2 quick-ask-width top-8 -translate-x-1/2 overflow-hidden rounded-2xl border border-line bg-surface-raised text-ink shadow-lg",
             MODAL_CONTENT_MOTION
           )}
           onCloseAutoFocus={(event) => {
@@ -603,12 +637,44 @@ export function QuickSwitcher({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onOpenChange, navigate, formDialogOpen, location.pathname, openNewDm]);
 
+  // ---- 시키기 (#8125) --------------------------------------------------------
+  const quickAsk = useQuickAsk();
+  const { session: asking, reset: resetAsk } = quickAsk;
+  const conversing = asking !== null;
+  const [chosenAgent, chooseAgent] = useChosenAskAgent(workspaceId, session.member.id);
+  const selfRole = memberFor(directory, session.member.id)?.role;
+  const target = useMemo(
+    () => askTarget(directory.members, session.member.id, chosenAgent),
+    [directory.members, session.member.id, chosenAgent]
+  );
+  const starters = askStarters(target, selfRole, !directoryQuery.isPending);
+  const [starter, setStarter] = useState<AskStarter | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const enterGuard = useComposingEnterGuard();
+  // 열 때마다 처음부터다. 시킨 일은 대화에 남고 답도 거기로 온다.
+  useLayoutEffect(() => {
+    if (!open) return;
+    resetAsk();
+    setStarter(null);
+  }, [open, resetAsk]);
+  // 카드나 답 안의 링크가 다른 화면을 열면 칸은 물러난다: 연 화면이 칸 뒤에 가려 있지 않게.
+  const place = location.pathname + location.search;
+  const askedAtRef = useRef(place);
+  useEffect(() => {
+    if (!conversing) askedAtRef.current = place;
+    else if (askedAtRef.current !== place) onOpenChange(false);
+  }, [conversing, place, onOpenChange]);
+  // cmdk는 입력칸을 늘 「펼친 목록」으로 말한다. 답을 보는 동안에는 목록이 없다.
+  useLayoutEffect(() => {
+    if (open) inputRef.current?.setAttribute("aria-expanded", conversing ? "false" : "true");
+  }, [open, conversing]);
+
   const searchProvided = isSurfaceProvided("messageSearch");
   // #2780: 작업 콘솔 줄은 온라인 호스트가 있을 때만 선다(정적 표가 아니다).
   const surfaceProvided = useSurfaceProvidedPredicate();
   // 팔레트에 친 말. 메시지 검색으로 넘길 때 그대로 들고 간다.
   // 같은 말로 메시지도 찾는다(#6676): 멈춘 뒤에만, 두 글자부터, 읽을 수 있는 대화만(서버 판정).
-  const messageSearch = useMessageSearch("", null, "workspace", open && searchProvided);
+  const messageSearch = useMessageSearch("", null, "workspace", open && searchProvided && !conversing);
   const { raw: typed, setRaw: setTyped } = messageSearch;
 
   // 「참여하지 않은 공개 채널」 묶음의 재료(ADR-0224 화면 ②): 서버 둘러보기 목록 한 쪽(켜진 채널만). 이름을 치기 시작한
@@ -784,6 +850,143 @@ export function QuickSwitcher({
     });
   }, [typed, commands]);
 
+  /**
+   * 채널 · 사람의 **이름**을 치고 있는가. 그러면 그 줄이 맨 앞이고 ↵는 거기로 간다(「이름은 가고 문장은 시킨다」).
+   * 앞머리로만 견준다. 핸들 · id · 한 글자는 보지 않는다: 그 밖의 말에서 ↵는 예전처럼 메시지 검색이다.
+   */
+  const namesFirst = useMemo(() => {
+    const query = typed.trim().toLowerCase();
+    if (query.length < 2) return false;
+    const names = [
+      ...groups.channels.map((channel) => channel.name ?? ""),
+      ...groups.dms.map((channel) => channelLabelParts(formatMessage, channel, directory, session.member.id).text),
+      ...people.filter((row) => row.selectable).map((row) => row.member.displayName),
+    ];
+    return names.some((name) => name.toLowerCase().startsWith(query));
+  }, [formatMessage, typed, groups.channels, groups.dms, people, directory, session.member.id]);
+
+  const sentence = looksLikeAsk(typed);
+  const askFirst = target.kind === "ready" && (starter !== null || sentence);
+
+  async function submitAsk() {
+    const text = typed;
+    const agent = asking?.agent ?? (target.kind === "ready" ? target.agent : null);
+    if (agent === null || text.trim() === "") return;
+    setTyped("");
+    const sent = await quickAsk.ask(agent, text);
+    // 보내지 못했으면 쓴 말을 돌려놓는다. 그 사이 새로 쓴 말이 있으면 덮지 않는다.
+    if (!sent && (inputRef.current === null || inputRef.current.value === "")) setTyped(text);
+    if (sent) setStarter(null);
+  }
+
+  function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    // 한글을 확정하는 Enter와 누르고 있는 Enter는 아무것도 보내거나 고르지 않는다.
+    enterGuard.onKeyDown(event);
+    if (event.defaultPrevented) return;
+    if (event.repeat) {
+      event.preventDefault();
+      return;
+    }
+    // 답을 보는 중에는 ↵가 이어서 시키기다. 목록에서는 ⌘↵가 언제나 시키기이고, 그냥 ↵는 고른 줄이다.
+    if (conversing || ((event.metaKey || event.ctrlKey) && target.kind === "ready" && typed.trim() !== "")) {
+      event.preventDefault();
+      void submitAsk();
+    }
+  }
+
+  const label = formatMessage(
+    target.kind === "none" && !directoryQuery.isPending ? "sidebar.action.searchAndNavigate" : "quickAsk.box.label"
+  );
+  const faceAgent = asking?.agent ?? (target.kind === "ready" ? target.agent : null);
+
+  // 「시키기」: 빈 칸에서는 권하는 일, 무언가 치면 그 말을 시키는 한 줄. 이름으로 거르는 줄이 아니라 늘 선다.
+  const restingKey =
+    target.kind !== "resting"
+      ? null
+      : target.reason === "asleep"
+        ? canSeatAskAgent(selfRole) ? "quickAsk.rest.asleepAdmin" as const : "quickAsk.rest.asleepMember" as const
+        : canSeatAskAgent(selfRole) ? "quickAsk.rest.pausedAdmin" as const : "quickAsk.rest.pausedMember" as const;
+  const askGroup =
+    target.kind === "ready" ? (
+      typed.trim() === "" ? (
+        starters.length > 0 && (
+          <Command.Group key="starters" heading={formatMessage("quickAsk.door.ask")} forceMount>
+            {starters.map((item) => {
+              const Icon = STARTER_ICONS[item.id];
+              return (
+                <Command.Item
+                  role="option"
+                  key={item.id}
+                  className={itemClass}
+                  value={`quick-ask-${item.id}`}
+                  data-testid="switcher-ask-starter"
+                  data-starter={item.id}
+                  forceMount
+                  onSelect={() => {
+                    setStarter(item);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <Icon className="size-4 opacity-70" aria-hidden="true" />
+                  {formatMessage(item.labelKey)}
+                </Command.Item>
+              );
+            })}
+          </Command.Group>
+        )
+      ) : (
+        <Command.Group key="ask" forceMount>
+          <Command.Item
+            role="option"
+            className={cn(itemClass, "font-semibold")}
+            value="quick-ask"
+            data-testid="switcher-ask"
+            forceMount
+            onSelect={() => void submitAsk()}
+          >
+            <Avatar member={target.agent} className="size-6" faceSize={24} />
+            <span className="min-w-0 truncate">{formatMessage("quickAsk.ask.row", { name: target.agent.displayName })}</span>
+            <span className="wide-only ml-auto flex shrink-0 items-center gap-1">
+              <Keycaps keycaps={askFirst ? ["↵"] : ["⌘", "↵"]} variant="inline" />
+            </span>
+          </Command.Item>
+        </Command.Group>
+      )
+    ) : directoryQuery.isPending || (typed.trim() !== "" && !sentence) ? null : target.kind === "resting" && restingKey !== null ? (
+      <Command.Group key="rest" forceMount>
+        <Command.Item
+          role="option"
+          className={itemClass}
+          value="quick-ask-rest"
+          data-testid="switcher-ask-resting"
+          data-reason={target.reason}
+          forceMount
+          {...(canSeatAskAgent(selfRole)
+            ? { onSelect: () => go(target.reason === "asleep" ? "/ai/accounts" : AI_HUB_NAV.to) }
+            : { disabled: true })}
+        >
+          <Avatar member={target.agent} className="size-6" faceSize={24} />
+          {formatMessage(restingKey, { name: target.agent.displayName })}
+        </Command.Item>
+      </Command.Group>
+    ) : canSeatAskAgent(selfRole) ? (
+      // 시킬 상대가 없는 공간. 코메토를 앉히는 길(#8164)이 화면에 들어오면 이 줄이 「코메토 부르기」가 된다.
+      <Command.Group key="seat" forceMount>
+        <Command.Item
+          role="option"
+          className={itemClass}
+          value="quick-ask-seat"
+          data-testid="switcher-ask-seat"
+          forceMount
+          onSelect={() => go(AI_HUB_NAV.to)}
+        >
+          <Bot className="size-4 opacity-70" aria-hidden="true" />
+          {formatMessage("quickAsk.rest.noneAdmin")}
+        </Command.Item>
+      </Command.Group>
+    ) : null;
+
   function runCommand(command: PaletteCommand) {
     const result = command.run(commandContext);
     setUsage((previous) => {
@@ -823,30 +1026,186 @@ export function QuickSwitcher({
     [actionsResponse, actionsQuery.data]
   );
 
-  // 채널 만들기 다이얼로그와 같은 앵커(left-1/2 top-8 max-w-pane-md)에 번갈아
+  // 이름으로 찾는 묶음 넷(채널 · 참여하지 않은 채널 · 다이렉트 메시지 · 사람). 자리는 친 말이 정한다(위 `namesFirst`).
+  const nameGroups = (
+    <>
+      <Command.Group heading="채널">
+        {canBrowse && (
+          <Command.Item role="option"
+            className={itemClass}
+            value={formatMessage("channels.browse.title")}
+            keywords={[formatMessage("channels.browse.title"), "browse channels"]}
+            data-testid="switcher-browse-channels"
+            onSelect={() => openBrowseFromPalette()}
+          >
+            <Search className="size-4 opacity-70" />
+            {formatMessage("channels.browse.title")}
+          </Command.Item>
+        )}
+        {channelRows.map((channel) => (
+          <Command.Item role="option"
+            key={channel.id}
+            value={`${channel.name ?? ""} ${channel.id}`}
+            className={itemClass}
+            onSelect={() => go(`/c/${channel.id}`)}
+          >
+            {channel.kind === "private" ? (
+              <Lock className="size-4 opacity-70" />
+            ) : (
+              <Hash className="size-4 opacity-70" />
+            )}
+            {channel.name ?? "이름 없는 채널"}
+          </Command.Item>
+        ))}
+      </Command.Group>
+
+      {canBrowse && typed.trim() !== "" && notJoinedPublic.length > 0 && (
+        <Command.Group heading={formatMessage("channels.browse.paletteGroup")}>
+          {notJoinedPublic.map((row) => (
+            <Command.Item role="option"
+              key={row.id}
+              value={`${row.name} ${row.topic ?? ""} ${row.id}`}
+              className={itemClass}
+              data-testid="switcher-browse-channel"
+              data-channel-id={row.id}
+              onSelect={() => go(`/c/${row.id}`)}
+            >
+              <Hash className="size-4 opacity-70" />
+              <span className="min-w-0 truncate">{row.name}</span>
+              <span className="ml-auto shrink-0 text-meta text-ink-muted">
+                {formatMessage("channels.browse.memberCount", { count: row.memberCount })}
+              </span>
+            </Command.Item>
+          ))}
+        </Command.Group>
+      )}
+
+      {groups.dms.length > 0 && (
+        <Command.Group heading="다이렉트 메시지">
+          {groups.dms.map((channel) => {
+            // Same rule as the sidebar and the directory: the name decides
+            // the row only when the workspace has one member by that name.
+            // Here it never has, so the handle rides along and the agent 김인턴
+            // and the human 김인턴 stop being two identical lines.
+            const label = channelLabelParts(
+              formatMessage,
+              channel,
+              directory,
+              session.member.id
+            );
+            return (
+              <Command.Item role="option"
+                key={channel.id}
+                value={`${label.text} ${label.handle ?? ""} ${channel.id}`}
+                className={itemClass}
+                data-testid="switcher-dm"
+                data-channel-id={channel.id}
+                onSelect={() => go(`/c/${channel.id}`)}
+              >
+                <MessageSquare className="size-4 opacity-70" />
+                <span className={label.isAgent ? "text-agent" : undefined}>
+                  {label.text}
+                </span>
+                {label.handle && (
+                  <span className="text-meta text-ink-muted">
+                    {label.handle}
+                  </span>
+                )}
+              </Command.Item>
+            );
+          })}
+        </Command.Group>
+      )}
+
+      {people.length > 0 && (
+        <Command.Group heading="사람">
+          {people.map(({ member, selectable, reasonKey }) => (
+            <Command.Item role="option"
+              key={member.id}
+              value={`${member.displayName} ${member.handle} ${member.id}`}
+              className={itemClass}
+              data-testid="switcher-person"
+              data-member-id={member.id}
+              data-member-kind={member.kind}
+              // cmdk skips a disabled item for arrow keys, Enter and click,
+              // while keeping it in the filtered list: the name is still
+              // findable, it just is not an action.
+              disabled={!selectable}
+              onSelect={() => {
+                void dm.openDm(member).then((opened) => {
+                  if (opened) onOpenChange(false);
+                });
+              }}
+            >
+              {/* Agent identity is the --agent token on the glyph and nothing
+               * else: same row, same type as a human (design-taste-web §9). */}
+              {member.kind === "agent" ? (
+                <Bot className="size-4 text-agent" />
+              ) : (
+                <User className="size-4 opacity-70" />
+              )}
+              {member.displayName}
+              <span className="text-meta text-ink-muted">
+                @{member.handle}
+              </span>
+              {/* Same word the directory row uses, same token, so the two
+               * surfaces do not invent two vocabularies for one status. */}
+              {reasonKey && <span className="text-meta text-warn">{formatMessage(reasonKey)}</span>}
+              {dm.pendingMemberId === member.id && (
+                <span className="text-meta text-ink-muted">여는 중</span>
+              )}
+            </Command.Item>
+          ))}
+        </Command.Group>
+      )}
+    </>
+  );
+
+  // 채널 만들기 다이얼로그와 같은 앵커(left-1/2 top-8)에 번갈아
   // 뜨는 오버레이라, 스크림도 라운드도 폭도 하나여야 한다. rounded-lg = 다이얼로그가
   // 토큰 역할표의 답이고(references/tokens.md §4), bg-scrim은 다크에서 배경을
-  // 오히려 밝히던 bg-ink/20을 대신하며, 512px은 스톡 스케일의 이름 없는 숫자가
+  // 오히려 밝히던 bg-ink/20을 대신하며, 폭(확정 시안 600, #8125)은 스톡 스케일의 이름 없는 숫자가
   // 아니라 이름을 가진 오버레이 측정선이다(R2 M7).
   return (
     <AnimatePresence>
       {open ? (
-    <PaletteLayer onOpenChange={onOpenChange}>
-      <Command label="검색과 이동" filter={paletteFilter}>
+    <PaletteLayer label={label} onOpenChange={onOpenChange}>
+      <Command label={label} filter={paletteFilter}>
       {/* 입력은 팔레트 안에 또 하나의 진한 상자를 그리지 않는다 (#1753 H-1).
           팔레트는 모달이고 입력이 유일한 포커스 대상이라, 열려 있는 동안 링은
           상시 점등이 되어 정보가 0이다 — 링 없이 hairline 구분선만 남긴다.
           placeholder가 입력 목적을 계속 눈에 보이게 한다. */}
       <div
-        className="border-b border-line"
+        className="flex items-center gap-3 border-b border-line px-4"
         data-testid="quick-switcher-input-vessel"
       >
+        {faceAgent !== null && (
+          <AskAgentPicker
+            agent={faceAgent}
+            // 답을 보는 동안에는 상대를 바꾸지 않는다: 이어서 쓰는 말은 그 대화로 간다.
+            options={target.kind === "ready" && !conversing ? target.options : []}
+            onChoose={chooseAgent}
+            onClosed={() => inputRef.current?.focus()}
+          />
+        )}
         <Command.Input
+          ref={inputRef}
           value={typed}
           onValueChange={setTyped}
-          placeholder="채널, 사람, 설정으로 이동"
+          onKeyDown={onInputKeyDown}
+          onCompositionStart={enterGuard.onCompositionStart}
+          onCompositionEnd={enterGuard.onCompositionEnd}
+          placeholder={
+            starter !== null
+              ? formatMessage(starter.exampleKey)
+              : conversing
+                ? formatMessage("quickAsk.box.followUp")
+                : target.kind === "none"
+                  ? "채널, 사람, 설정으로 이동"
+                  : formatMessage("quickAsk.box.label")
+          }
           data-testid="quick-switcher-input"
-          className="w-full bg-transparent px-4 py-3 text-body outline-none placeholder:text-ink-muted focus-visible:outline-none"
+          className="min-w-0 flex-1 bg-transparent py-4 text-title outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />
       </div>
 
@@ -855,16 +1214,17 @@ export function QuickSwitcher({
       {dm.error && (
         <InlineBanner message={dm.error.message} testId="switcher-dm-error" />
       )}
+      {quickAsk.error !== null && <InlineBanner message={quickAsk.error} testId="switcher-ask-error" />}
 
-      <Command.List
-        className={`max-h-pane overflow-y-auto p-2 ${groupHeadingClass}`}
+      {!conversing && <Command.List
+        className={`quick-ask-scroll overflow-y-auto p-2 ${groupHeadingClass}`}
       >
         {/* 이 팔레트는 **이름**만 거른다(채널·사람·설정). 그래서 빈 상태에서
             "다른 이름으로 검색하세요"로 끝내면, 사이드바에 검색이 둘 있는데
             둘 중 어느 것도 메시지 본문을 찾아 주지 않는 것처럼 읽힌다. 여기가
             두 검색이 만나는 자연스러운 접합점이라, 막다른 길 대신 넘길 곳을
             말한다 (goal B12 R1). */}
-        <Command.Empty className="px-2 py-3 text-body text-ink-muted">
+        {!askFirst && <Command.Empty className="px-3 py-3 text-body text-ink-muted">
           {/* 이 문장은 **다른 줄을 이름으로 가리킨다.** 그 이름을 여기 손으로
               적으면 가리키는 쪽과 가리켜지는 쪽이 갈라지고, 안내는 화면에 없는
               곳을 가리키게 된다 (이슈 #1146 N4 — 1차의 사이드바가 「검색」이라
@@ -872,7 +1232,7 @@ export function QuickSwitcher({
           {searchProvided
             ? `이름이 일치하는 채널이나 사람이 없어요. 메시지 본문은 아래 ${SEARCH_SURFACE_NAME}에서 찾을 수 있어요.`
             : "일치하는 채널이나 사람이 없어요. 다른 이름으로 검색하세요."}
-        </Command.Empty>
+        </Command.Empty>}
 
         {/* 메시지 검색은 팔레트 안에서 실행되지 않고 자기 표면으로 데려간다
             (goal B12 H5). 이 리스트는 이미 받아 둔 목록을 cmdk가 동기로 걸러
@@ -902,7 +1262,9 @@ export function QuickSwitcher({
             (#2943 design-review H-2, 시안 ① ⌘K: 「ai 연결」 ↵ = 카드 열기).
             검색 두 줄은 그대로 forceMount로 아래에 남는다 — 이름이 아무것도
             안 맞을 때 쓰라고 있는 줄이라는 R1 B-2 규율은 바뀌지 않는다. */}
+        {(askFirst || typed.trim() === "") && askGroup}
         {commandsFirst && commandGroup}
+        {namesFirst && nameGroups}
         {searchProvided && (
           <Command.Group heading={SEARCH_SURFACE_NAME} forceMount>
             <Command.Item role="option"
@@ -964,6 +1326,7 @@ export function QuickSwitcher({
 
             forceMount는 여기 없다. 위의 검색 두 줄과 달리 이 줄들은 **이름으로
             찾는** 줄이라, 이름이 안 맞으면 사라지는 것이 맞다. */}
+        {!askFirst && typed.trim() !== "" && askGroup}
         {!commandsFirst && commandGroup}
 
         {/* 워크스페이스 행동 (ADR-0186 부록 E · D3 risk=approval).
@@ -1047,135 +1410,7 @@ export function QuickSwitcher({
           </Command.Group>
         )}
 
-        <Command.Group heading="채널">
-          {canBrowse && (
-            <Command.Item role="option"
-              className={itemClass}
-              value={formatMessage("channels.browse.title")}
-              keywords={[formatMessage("channels.browse.title"), "browse channels"]}
-              data-testid="switcher-browse-channels"
-              onSelect={() => openBrowseFromPalette()}
-            >
-              <Search className="size-4 opacity-70" />
-              {formatMessage("channels.browse.title")}
-            </Command.Item>
-          )}
-          {channelRows.map((channel) => (
-            <Command.Item role="option"
-              key={channel.id}
-              value={`${channel.name ?? ""} ${channel.id}`}
-              className={itemClass}
-              onSelect={() => go(`/c/${channel.id}`)}
-            >
-              {channel.kind === "private" ? (
-                <Lock className="size-4 opacity-70" />
-              ) : (
-                <Hash className="size-4 opacity-70" />
-              )}
-              {channel.name ?? "이름 없는 채널"}
-            </Command.Item>
-          ))}
-        </Command.Group>
-
-        {canBrowse && typed.trim() !== "" && notJoinedPublic.length > 0 && (
-          <Command.Group heading={formatMessage("channels.browse.paletteGroup")}>
-            {notJoinedPublic.map((row) => (
-              <Command.Item role="option"
-                key={row.id}
-                value={`${row.name} ${row.topic ?? ""} ${row.id}`}
-                className={itemClass}
-                data-testid="switcher-browse-channel"
-                data-channel-id={row.id}
-                onSelect={() => go(`/c/${row.id}`)}
-              >
-                <Hash className="size-4 opacity-70" />
-                <span className="min-w-0 truncate">{row.name}</span>
-                <span className="ml-auto shrink-0 text-meta text-ink-muted">
-                  {formatMessage("channels.browse.memberCount", { count: row.memberCount })}
-                </span>
-              </Command.Item>
-            ))}
-          </Command.Group>
-        )}
-
-        {groups.dms.length > 0 && (
-          <Command.Group heading="다이렉트 메시지">
-            {groups.dms.map((channel) => {
-              // Same rule as the sidebar and the directory: the name decides
-              // the row only when the workspace has one member by that name.
-              // Here it never has, so the handle rides along and the agent 김인턴
-              // and the human 김인턴 stop being two identical lines.
-              const label = channelLabelParts(
-                formatMessage,
-                channel,
-                directory,
-                session.member.id
-              );
-              return (
-                <Command.Item role="option"
-                  key={channel.id}
-                  value={`${label.text} ${label.handle ?? ""} ${channel.id}`}
-                  className={itemClass}
-                  data-testid="switcher-dm"
-                  data-channel-id={channel.id}
-                  onSelect={() => go(`/c/${channel.id}`)}
-                >
-                  <MessageSquare className="size-4 opacity-70" />
-                  <span className={label.isAgent ? "text-agent" : undefined}>
-                    {label.text}
-                  </span>
-                  {label.handle && (
-                    <span className="text-meta text-ink-muted">
-                      {label.handle}
-                    </span>
-                  )}
-                </Command.Item>
-              );
-            })}
-          </Command.Group>
-        )}
-
-        {people.length > 0 && (
-          <Command.Group heading="사람">
-            {people.map(({ member, selectable, reasonKey }) => (
-              <Command.Item role="option"
-                key={member.id}
-                value={`${member.displayName} ${member.handle} ${member.id}`}
-                className={itemClass}
-                data-testid="switcher-person"
-                data-member-id={member.id}
-                data-member-kind={member.kind}
-                // cmdk skips a disabled item for arrow keys, Enter and click,
-                // while keeping it in the filtered list: the name is still
-                // findable, it just is not an action.
-                disabled={!selectable}
-                onSelect={() => {
-                  void dm.openDm(member).then((opened) => {
-                    if (opened) onOpenChange(false);
-                  });
-                }}
-              >
-                {/* Agent identity is the --agent token on the glyph and nothing
-                 * else: same row, same type as a human (design-taste-web §9). */}
-                {member.kind === "agent" ? (
-                  <Bot className="size-4 text-agent" />
-                ) : (
-                  <User className="size-4 opacity-70" />
-                )}
-                {member.displayName}
-                <span className="text-meta text-ink-muted">
-                  @{member.handle}
-                </span>
-                {/* Same word the directory row uses, same token, so the two
-                 * surfaces do not invent two vocabularies for one status. */}
-                {reasonKey && <span className="text-meta text-warn">{formatMessage(reasonKey)}</span>}
-                {dm.pendingMemberId === member.id && (
-                  <span className="text-meta text-ink-muted">여는 중</span>
-                )}
-              </Command.Item>
-            ))}
-          </Command.Group>
-        )}
+        {!namesFirst && nameGroups}
 
         {searchProvided && isSearchable(typed) && (
           <MessageHitsGroup
@@ -1186,13 +1421,35 @@ export function QuickSwitcher({
             onOpen={go}
           />
         )}
-      </Command.List>
+      </Command.List>}
 
       {/* 상태줄은 목록 **밖**, 팔레트 바닥에 고정이다 (ADR-0182 ②). 목록 안이면
           스크롤과 함께 움직이고 필터에 걸려 사라진다 — 고정 자리라는 것이 이
           문법의 전부다. */}
       <PaletteStatus status={status} />
     </Command>
+      {/* 답은 `Command` **밖**이다: 카드의 단추 · 링크에서 누른 Enter와 화살표를 팔레트가 가로채지 않는다. */}
+      {asking !== null && (
+        <QuickAskConversation ask={asking} directory={directory} onNewest={quickAsk.noteNewest} />
+      )}
+      {faceAgent !== null && (
+        <footer className="flex justify-end border-t border-line px-2 py-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="tap-target text-ink-muted"
+            data-testid="quick-ask-open-chat"
+            onClick={() => {
+              const channelId = asking?.channelId ?? null;
+              if (channelId !== null) go(`/c/${channelId}`);
+              else void dm.openDm(faceAgent).then((opened) => opened && onOpenChange(false));
+            }}
+          >
+            {formatMessage("quickAsk.chat.open", { name: faceAgent.displayName })}
+          </Button>
+        </footer>
+      )}
     </PaletteLayer>
       ) : null}
     </AnimatePresence>

@@ -6,8 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
-import { Inbox, ListChecks, MessageSquare, Plus, Sparkles, Users } from "lucide-react";
-import { cn } from "@/design/lib/cn";
+import { Inbox, ListChecks, MessageSquare, Plus, Search, Sparkles, Users } from "lucide-react";import { cn } from "@/design/lib/cn";
 import { WORK_PATH } from "@momo/core/features/workbench/workTab";
 import { AI_HUB_NAV } from "./workspaceNav";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
@@ -55,6 +54,8 @@ export function WorkspaceRail({
   onSelectSlot,
   active,
   collapsed = false,
+  onFindOrAsk,
+  askFace,
   marks,
   footer,
   tileMenu,
@@ -85,6 +86,10 @@ export function WorkspaceRail({
   active: RailDestination | null;
   /** 목록 열이 접혀 있다(⌘B). 접힌 동안에만 목적지 아이콘 다섯이 레일에 선다. */
   collapsed?: boolean;
+  /** 접힌 동안의 「찾거나 시키기」 문(#8125). 펼친 동안에는 목록 열 머리의 단추가 같은 칸을 연다. */
+  onFindOrAsk?: () => void;
+  /** 그 문이 그리는 얼굴(24): 지금 시킬 상대. 없으면 돋보기와 「찾기」다. */
+  askFace?: ReactNode;
   /**
    * 목적지별 표지(`destinationMarks`): 펼친 목록 열의 줄과 **같은 함수의 결과**다. 접힌 레일의
    * 아이콘 모서리에 알약(잉크=나에게 필요, 호박=안 읽음) 또는 수를 못 그리는 점이 선다.
@@ -398,6 +403,20 @@ export function WorkspaceRail({
           <span aria-hidden="true" className="h-px w-6 shrink-0 bg-line" data-testid="rail-divider" />
           <nav aria-label={formatMessage("sidebar.rail.navigationLabel")} className="flex flex-col items-center" data-testid="rail-destinations">
             <ul className="flex flex-col items-center gap-2">
+              {onFindOrAsk && (
+                <li className="rail-find-or-ask">
+                  <button
+                    type="button"
+                    data-testid="rail-find-or-ask"
+                    onClick={onFindOrAsk}
+                    aria-label={formatMessage(askFace ? "quickAsk.box.label" : "sidebar.action.searchAndNavigate")}
+                    className="rail-item relative hover:bg-surface-hover hover:text-ink focus-visible:focus-ring active:bg-surface-pressed"
+                  >
+                    {askFace ?? <span aria-hidden="true"><Search /></span>}
+                    <span className="-mx-1">{formatMessage(askFace ? "quickAsk.door.ask" : "quickAsk.door.find")}</span>
+                  </button>
+                </li>
+              )}
               <RailLink to="/" icon={<MessageSquare />} label={formatMessage("sidebar.rail.conversations")} testId="rail-chat" current={active === "chat"} mark={marks?.chat} dotLabel={formatMessage("sidebar.rail.unreadChannels")} />
               <RailLink
                 to="/inbox"

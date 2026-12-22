@@ -1005,13 +1005,14 @@ describe("⌘K 걸러내기 (#4111)", () => {
     expect(commandRows()[0]?.dataset.commandId).toBe("nav.ai");
   });
 
-  it("아무것도 맞지 않으면 「메시지 검색」만 남는다", async () => {
+  it("아무것도 맞지 않으면 「메시지 검색」과 시키는 줄만 남는다", async () => {
     world.agents = [agent()];
     await mount({ path: `/c/${CH}` });
     await typeQuery("zzqx");
     expect(itemKeys()).toEqual([
       "switcher-message-search",
       "switcher-message-search-channel",
+      "switcher-ask",
     ]);
   });
 
