@@ -135,9 +135,11 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
                 )}
               </span>
             </Prop>
-            <Prop k={formatMessage("workItems.field.channel")} testId="prop-channel">
-              <Hash className="size-4 text-ink-muted" aria-hidden="true" /><span className="truncate">{channelName ?? ""}</span>
-            </Prop>
+            {item.homeChannelId !== null && (
+              <Prop k={formatMessage("workItems.field.channel")} testId="prop-channel">
+                <Hash className="size-4 text-ink-muted" aria-hidden="true" /><span className="truncate">{channelName ?? ""}</span>
+              </Prop>
+            )}
             <Prop k={formatMessage("workItems.field.createdAt")} testId="prop-created">{day(item.createdAtMs)}</Prop>
           </dl>
           </div>
