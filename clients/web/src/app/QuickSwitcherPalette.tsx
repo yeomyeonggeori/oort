@@ -731,7 +731,7 @@ export function QuickSwitcherPalette({
   const askGroup =
     callCometto && (calledHere || (target.kind === "none" && !directoryQuery.isPending && (typed.trim() === "" || sentence))) ? (
       <Command.Group key="seat" forceMount>
-        <CallComettoItem call={callCometto} className={itemClass} />
+        <CallComettoItem call={callCometto} />
       </Command.Group>
     ) : target.kind === "ready" ? (
       typed.trim() === "" ? (
