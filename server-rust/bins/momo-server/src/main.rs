@@ -510,6 +510,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // and auto-archive on leave are unchanged.
         .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
         .with_team_agent_archive_enabled(momo_server::config::team_agent_archive_enabled_from_env())
+        .with_agent_promotion_enabled(momo_server::config::agent_promotion_enabled_from_env())
         .with_shared_runner_profiles_enabled(
             momo_server::config::shared_runner_profiles_enabled_from_env(),
         )
@@ -574,6 +575,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // direct-add read-tier grants while preserving already-stored tiers and revocations.
     let state = state.with_channel_access_layer_enabled(
         momo_server::config::channel_access_layer_enabled_from_env(),
+    );
+    let state = state.with_shared_runner_allowed_models(
+        momo_server::config::shared_runner_allowed_models_from_env(),
     );
     // ADR-0162 증보 17 OD-Q4 · QA2 §4 (#7505): hosted team channel quick-add ships off;
     // exact `true` (together with MOMO_HOSTED_DELIVERY_ENABLED=true) opens the surface,
@@ -726,9 +730,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..config.db.clone()
     })
     .await?;
-    let status_eyes_task = momo_server::status_reaction_sweep::start(
+    let status_eyes_task = momo_server::status_reaction_sweep::start_with_options(
         std::sync::Arc::clone(&state.status_reaction_touched),
         status_eyes_pool,
+        state.channel_access_layer_enabled,
         status_eyes_stop,
     )
     .await;

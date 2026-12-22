@@ -39,6 +39,14 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
         "installation alert send outcomes (ADR-0234 D4, #7118): event, result and time only; RLS FORCEd, read keyed on app.installation_alert_admin, writes held by grants (installation-alert-audit-lockdown)",
     ),
     (
+        "public.model_vault_change_epoch",
+        "installation-wide monotonic model vault change epoch and revocation digest matched against the DB-external ledger (ADR-0228 D4, #7793), no tenant data; RLS is off, only momo_worker holds SELECT/INSERT/UPDATE and momo_app holds zero privileges (model-vault-change-epoch-lockdown)",
+    ),
+    (
+        "public.model_vault_cutover_state",
+        "installation-wide monotonic model vault v2 cutover latch (ADR-0228 D4, #7759), no tenant data; RLS is off, only momo_worker holds SELECT/INSERT and momo_app holds zero privileges (model-vault-cutover-state-lockdown)",
+    ),
+    (
         "public.plugin_registry",
         "physical plugin catalog shared by every workspace, no secrets (013); RLS is off, so writes are revoked from every runtime role instead (catalog-readonly-lockdown, #4372)",
     ),

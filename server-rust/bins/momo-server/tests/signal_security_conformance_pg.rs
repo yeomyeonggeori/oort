@@ -1290,7 +1290,8 @@ async fn signal_lease_expiry_scope_loss_and_same_agent_thread_isolation() {
     }
 
     sqlx::query(
-        "UPDATE webhook_installation SET assigned_agent_id = $3, ingress_status = 'revoked', revoked_at = now() \
+        "UPDATE webhook_installation SET assigned_agent_id = $3, ingress_status = 'revoked', revoked_at = now(), \
+                revoked_by = created_by, revoked_audit_id = created_audit_id \
           WHERE workspace_id = $1 AND id = $2",
     )
     .bind(ws)
@@ -1314,7 +1315,8 @@ async fn signal_lease_expiry_scope_loss_and_same_agent_thread_isolation() {
         );
     }
     sqlx::query(
-        "UPDATE webhook_installation SET ingress_status = 'active', revoked_at = NULL \
+        "UPDATE webhook_installation SET ingress_status = 'active', revoked_at = NULL, \
+                revoked_by = NULL, revoked_audit_id = NULL \
           WHERE workspace_id = $1 AND id = $2",
     )
     .bind(ws)

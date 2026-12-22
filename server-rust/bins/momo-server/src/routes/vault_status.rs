@@ -325,6 +325,7 @@ pub struct VaultInstallationTeamKeyItemDto {
 pub struct VaultEnvelopeFormatsValue {
     pub total_sealed: usize,
     pub legacy_v1: usize,
+    pub envelope_v2: usize,
     pub unknown_format: usize,
 }
 
@@ -588,6 +589,7 @@ fn build_installation_section(
     let mut primary_count = 0usize;
     let mut total_sealed = 0usize;
     let mut legacy_v1 = 0usize;
+    let mut envelope_v2 = 0usize;
     let mut unknown_format = 0usize;
 
     if let Some(primary) = installation_team_keys.primary() {
@@ -595,6 +597,7 @@ fn build_installation_section(
         total_sealed += 1;
         match primary.envelope_format {
             EnvelopeFormatKind::LegacyV1 => legacy_v1 += 1,
+            EnvelopeFormatKind::EnvelopeV2 => envelope_v2 += 1,
             EnvelopeFormatKind::Unknown => unknown_format += 1,
         }
         items.push(VaultInstallationTeamKeyItemDto {
@@ -633,6 +636,7 @@ fn build_installation_section(
         total_sealed += 1;
         match backup.envelope_format {
             EnvelopeFormatKind::LegacyV1 => legacy_v1 += 1,
+            EnvelopeFormatKind::EnvelopeV2 => envelope_v2 += 1,
             EnvelopeFormatKind::Unknown => unknown_format += 1,
         }
         if backup.enabled {
@@ -678,6 +682,7 @@ fn build_installation_section(
         VaultEnvelopeFormatsValue {
             total_sealed,
             legacy_v1,
+            envelope_v2,
             unknown_format,
         },
     ));
@@ -1487,6 +1492,7 @@ mod tests {
         assert_eq!(env_fmt["status"], "ok");
         assert_eq!(env_fmt["value"]["totalSealed"], 3);
         assert_eq!(env_fmt["value"]["legacyV1"], 2);
+        assert_eq!(env_fmt["value"]["envelopeV2"], 0);
         assert_eq!(env_fmt["value"]["unknownFormat"], 1);
 
         // 2. Workspace Admin ONLY: installation = 0 rows, workspace OK, personal = own only (0 others).
@@ -2087,5 +2093,68 @@ mod tests {
         assert!(!serialized.contains("secret-pass"));
         assert!(!serialized.contains("leak-me"));
         assert_no_secret_material(&serialized, None);
+    }
+
+    /// #7793 Goal & AC1: `build_vault_status` reports v2 envelopes as configured/disabled
+    /// (never `unreadable_envelope`) and matches `ModelVaultLegacyInventory` remaining counts.
+    #[test]
+    fn build_vault_status_envelope_v2_and_remaining_counts_match_inventory() {
+        let ws = Uuid::from_u128(0x0077_9301);
+        let op = Uuid::from_u128(0x0077_9302);
+        let b1 = Uuid::from_u128(0x0077_9303);
+        let b2 = Uuid::from_u128(0x0077_9304);
+        let now = 1_765_000_005_000;
+        let inst = InstallationVaultTeamKeys::from_parts_for_test(
+            Some(InstallationPrimaryKeyMeta {
+                endpoint_label: "https://api.openai.com/v1".into(),
+                mode: "external-hermes".into(),
+                envelope_format: EnvelopeFormatKind::EnvelopeV2,
+                updated_at_ms: now - 10,
+            }),
+            vec![
+                InstallationBackupKeyMeta {
+                    id: b1,
+                    position: 1,
+                    endpoint_label: "https://api.anthropic.com/v1".into(),
+                    mode: "external-hermes".into(),
+                    enabled: false,
+                    envelope_format: EnvelopeFormatKind::EnvelopeV2,
+                    updated_at_ms: now - 20,
+                },
+                InstallationBackupKeyMeta {
+                    id: b2,
+                    position: 2,
+                    endpoint_label: "https://unknown.example.test/v1".into(),
+                    mode: "external-hermes".into(),
+                    enabled: false,
+                    envelope_format: EnvelopeFormatKind::Unknown,
+                    updated_at_ms: now - 30,
+                },
+            ],
+        );
+        let empty_self = SelfLegacyAssignedKeys::from_rows_for_test(Vec::new());
+        let resp = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: ws,
+            viewer_member_id: op,
+            workspace_role: WorkspaceRole::Member,
+            observed_at_ms: now,
+            env_provider: &ProviderConfig::default(),
+            installation: InstallationScopeInput::Allowed { team_keys: &inst },
+            workspace: WorkspaceScopeInput::NoPermission,
+            self_legacy_keys: &empty_self,
+        }))
+        .expect("serialize v2 status");
+        assert_row_state_invariants(&resp);
+        let items = resp["sections"]["installation"]["rows"][0]["value"]["items"]
+            .as_array()
+            .unwrap();
+        assert_eq!(items[0]["state"], "configured");
+        assert_eq!(items[1]["state"], "disabled");
+        assert_eq!(items[2]["state"], "unreadable_envelope");
+        let fmt = &resp["sections"]["installation"]["rows"][1]["value"];
+        assert_eq!(fmt["totalSealed"], 3);
+        assert_eq!(fmt["legacyV1"], 0);
+        assert_eq!(fmt["envelopeV2"], 2);
+        assert_eq!(fmt["unknownFormat"], 1);
     }
 }

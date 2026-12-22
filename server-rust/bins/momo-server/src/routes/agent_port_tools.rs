@@ -2393,6 +2393,7 @@ async fn message_post(
     // #3948: the operator's attestation, read once per send (an env value, not a row).
     let connector_trial = state.cohosted.config.attest();
     let context_max_messages = state.mentions.context_max_messages;
+    let shared_runner_allowed_models = state.shared_runner_allowed_models.clone();
     let message_refs_enabled = state.message_refs_enabled;
 
     // A refused picture bind is the one refusal that comes **after** the message INSERT (the bind runs
@@ -2711,6 +2712,7 @@ async fn message_post(
                             context_max_messages,
                             // An agent's send never raises the in-place card (G1).
                             inplace_grant_enabled: false,
+                            shared_runner_allowed_models: &shared_runner_allowed_models,
                             routing: None,
                         },
                     )
@@ -2734,6 +2736,27 @@ async fn message_post(
     Ok(json!({"messageId": message_id, "seq": seq, "deduplicated": deduped}))
 }
 
+/// ADR-0229 D2 R28 (#7758): returns `Err(ToolFailure::HandleRefused)` when a
+/// wider channel read grant (②/③) for `run`'s seat was revoked strictly after
+/// `run.created_at` (excluding the workspace's team AI helper, D3 helper
+/// exception).
+async fn refuse_revoked_wider_read_grant_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run: &momo_agent::GatewayRunSnapshot,
+) -> Result<Result<(), ToolFailure>, DbError> {
+    if crate::routes::agent_gateway::channel_read_grant_revoked_for_run_in_tx(
+        conn,
+        workspace_id,
+        run,
+    )
+    .await?
+    {
+        return Ok(Err(ToolFailure::HandleRefused));
+    }
+    Ok(Ok(()))
+}
+
 /// The run an `oort_message_post` with a `leaseHandle` speaks for (ADR-0226 D3, #6184), proved the way
 /// `oort_card_suggest` proves its run, inside the post's own transaction:
 ///
@@ -2744,7 +2767,8 @@ async fn message_post(
 /// 3. the lease is still this handle's: an expired lease nobody re-claimed still counts, a re-claimed,
 ///    released or settled job does not;
 /// 4. the run is the handle's own agent's and channel's;
-/// 5. the run is neither parked (awaiting approval, or paused by a person) nor settled.
+/// 5. the run is neither parked (awaiting approval, or paused by a person) nor settled;
+/// 6. no wider channel read grant (②/③) on this channel was revoked since `run.created_at`.
 ///
 /// Writes nothing. Every refusal refuses the whole post.
 async fn post_handle_run_in_tx(
@@ -2785,6 +2809,13 @@ async fn post_handle_run_in_tx(
     }
     if run.status.is_approval_held() || run.status.is_terminal() {
         return Ok(Err(ToolFailure::Conflict));
+    }
+    // ADR-0229 D2 R28 (#7758): refuse posting through a run handle started before
+    // a wider channel read grant (②/③) on this channel was revoked.
+    if let Err(failure) =
+        refuse_revoked_wider_read_grant_run_in_tx(conn, caller.workspace_id, &run).await?
+    {
+        return Ok(Err(failure));
     }
     Ok(Ok(PostHandleRun {
         run_id: handle.run_id,
@@ -4146,6 +4177,13 @@ async fn refuse_unusable_run_in_tx(
     }
     if run.status.is_approval_held() || run.status.is_terminal() {
         return Ok(Err(ToolFailure::Conflict));
+    }
+    // ADR-0229 D2 R28 (#7758): refuse proposing a card through a run handle started
+    // before a wider channel read grant (②/③) on this channel was revoked.
+    if let Err(failure) =
+        refuse_revoked_wider_read_grant_run_in_tx(conn, caller.workspace_id, run).await?
+    {
+        return Ok(Err(failure));
     }
     Ok(Ok(()))
 }
@@ -6414,6 +6452,13 @@ async fn card_suggest(
             // after the answer — is a message about work nobody is doing.
             if run.status.is_approval_held() || run.status.is_terminal() {
                 return Ok(Err(ToolFailure::Conflict));
+            }
+            // ADR-0229 D2 R28 (#7758): refuse suggesting a card through a run handle started
+            // before a wider channel read grant (②/③) on this channel was revoked.
+            if let Err(failure) =
+                refuse_revoked_wider_read_grant_run_in_tx(conn, caller.workspace_id, &run).await?
+            {
+                return Ok(Err(failure));
             }
             let channel_id = handle.channel_id;
             if let Some(root_id) = root_id {

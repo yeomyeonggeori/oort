@@ -4085,6 +4085,20 @@ pub struct DowngradeChannelReadGrantResponse {
     pub grant: Option<ChannelReadGrantDto>,
 }
 
+/// `DELETE /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant`
+/// response (ADR-0229 D2 R28 · D3, #7758).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevokeChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub previous_tier: String,
+    pub effective_tier: String,
+    pub changed: bool,
+    pub revoked_grant: Option<ChannelReadGrantDto>,
+    pub last_revoked_at_ms: Option<i64>,
+}
+
 /// Swift `ChannelMembershipResponse` (`DTOs.swift:553-555`) — the body of both
 /// membership writes. The removal answers with the row it just closed (carrying
 /// `leftAtMs`) rather than an empty 204, so a client can render "removed at …"
@@ -5225,6 +5239,12 @@ pub struct PutProviderLinkRequest {
     /// sealed as the `anthropic-key` kind, which selects the Messages wire.
     #[serde(default)]
     pub format: Option<String>,
+    /// #7759 (ADR-0228 D4): optional optimistic-concurrency revision guard
+    /// (`updatedAtMs` of the row being replaced). Checked under `FOR UPDATE`
+    /// inside the worker seal door so a stale update or late replacement after
+    /// revocation fails with `409 Conflict`.
+    #[serde(default)]
+    pub expected_updated_at_ms: Option<i64>,
 }
 
 /// The OAuth half of a `PUT /v1/provider/link`.
@@ -5302,6 +5322,12 @@ pub struct ProviderChainResponse {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PutProviderChainRequest {
     pub entries: Vec<PutProviderChainEntry>,
+    /// #7759 (ADR-0228 D4): optional optimistic-concurrency revision guard
+    /// (max `updatedAtMs` across existing chain hops). Checked under
+    /// `FOR UPDATE` inside the worker seal door so a stale update or late
+    /// replacement after revocation fails with `409 Conflict`.
+    #[serde(default)]
+    pub expected_updated_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -6112,6 +6138,12 @@ pub struct IssuePersonalKeyRequest {
     pub base_url: String,
     #[serde(default)]
     pub label: Option<String>,
+    /// #7759 (ADR-0228 D4): optional active personal key id to atomically
+    /// replace in one transaction. Checked under `FOR UPDATE` inside the worker
+    /// seal door so a late replacement after revocation fails with `409
+    /// personal_key_revoked` and writes 0 rows.
+    #[serde(default)]
+    pub replace_link_id: Option<Uuid>,
 }
 
 // The key must not survive a `{:?}` in a log line.
@@ -7400,6 +7432,26 @@ pub struct WebhookInstallationDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_key_path: Option<Vec<String>>,
     pub automation_stage: String,
+    pub created_by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_accepted_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_nominated_at_ms: Option<i64>,
+    pub pr_deny_paths: Vec<String>,
+    pub effective_pr_deny_paths: Vec<String>,
+    pub max_runs_per_hour: i32,
+    pub max_runs_per_day: i32,
+    pub max_prs_per_day: i32,
+    pub external_payload_confirmed: bool,
+    pub unrestricted_tools_confirmed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_payload_confirmed_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unrestricted_tools_confirmed_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7443,12 +7495,49 @@ pub struct UpdateWebhookRequest {
     pub group_key_path: Option<Option<Vec<String>>>,
     #[serde(default)]
     pub automation_stage: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub assignee_member_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub pr_deny_paths: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_runs_per_hour: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_runs_per_day: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub max_prs_per_day: Option<Option<i32>>,
+    #[serde(default)]
+    pub confirm_external_payload: Option<bool>,
+    #[serde(default)]
+    pub confirm_unrestricted_tools: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebhookUpdateResponse {
     pub installation: WebhookInstallationDto,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebhookAssigneeDecisionRequest {
+    pub decision: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookAssigneeDecisionResponse {
+    pub installation_id: String,
+    pub channel_id: String,
+    pub decision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_accepted_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_assignee_nominated_at_ms: Option<i64>,
+    pub automation_paused: bool,
 }
 
 /// The one-time reveal, from create (201) and rotate (200).

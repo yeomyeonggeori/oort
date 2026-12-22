@@ -11,23 +11,28 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_agent::{
     agent_connection_manager_authorizes, create_agent_identity_in_tx,
-    load_agent_subject_any_status_in_tx, member_qualification_in_tx, set_agent_paused_in_tx,
-    AgentCreation, NewAgentMember,
+    ensure_initial_mention_thread_read_grant_in_tx, load_agent_subject_any_status_in_tx,
+    load_raw_channel_read_grant_for_quick_add_in_tx, member_qualification_in_tx,
+    set_agent_paused_in_tx, should_persist_initial_personal_seat_tier1, AgentCreation,
+    NewAgentMember, RawChannelReadGrantState,
 };
 use momo_auth::{
-    acknowledge_hosted_artifact_in_tx, active_workspace_role, artifact_audit_detail,
-    complete_hosted_disconnect_in_tx, confirm_hosted_connection_in_tx,
+    acknowledge_hosted_artifact_in_tx, active_workspace_role, active_workspace_role_for_update,
+    artifact_audit_detail, complete_hosted_disconnect_in_tx, confirm_hosted_connection_in_tx,
     count_unresolved_required_artifacts_in_tx, create_hosted_connection_in_tx,
-    create_hosted_oauth_connection_in_tx, expire_stale_oauth_pending_in_tx,
-    get_hosted_connection_in_tx, list_hosted_artifacts_in_tx, list_hosted_connections_in_tx,
-    lock_hosted_connection_auth_mode_in_tx, regenerate_pairing_in_tx,
-    start_hosted_disconnect_in_tx, validate_artifact_evidence, validate_artifact_seeds,
-    validate_artifact_status, validate_channel_ids, validate_hosted_scopes, HostedArtifact,
-    HostedArtifactAck, HostedArtifactAcknowledgement, HostedArtifactSeed, HostedConnection,
-    HostedDisconnectCompletion, HostedDisconnectStart, HostedDisconnectStarted, HostedMutation,
-    Principal,
+    create_hosted_oauth_connection_in_tx, evaluate_personal_seat_scopes_and_read_tier,
+    expire_stale_oauth_pending_in_tx, get_hosted_connection_in_tx, list_hosted_artifacts_in_tx,
+    list_hosted_connections_in_tx, lock_hosted_connection_auth_mode_in_tx,
+    regenerate_pairing_in_tx, start_hosted_disconnect_in_tx, validate_artifact_evidence,
+    validate_artifact_seeds, validate_artifact_status, validate_channel_ids,
+    validate_hosted_scopes, HostedArtifact, HostedArtifactAck, HostedArtifactAcknowledgement,
+    HostedArtifactSeed, HostedConnection, HostedDisconnectCompletion, HostedDisconnectStart,
+    HostedDisconnectStarted, HostedMutation, Principal, QuickAddScopeError,
+    HOSTED_AGENT_PORT_AUDIENCE,
 };
 use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::sqlx::{self, Row};
+use momo_db::{DbError, PgConnection};
 use momo_settings::{
     is_handle_banned_in_tx, normalized_join_display_name, normalized_requested_handle,
 };
@@ -45,6 +50,10 @@ use crate::dto::{
     HostedCleanupArtifactDto,
 };
 use crate::error::ApiError;
+use crate::routes::hosted_team_quick_add::{
+    map_raw_read_grant, CODE_CONNECTION_NOT_READY, CODE_READ_TIER_UNRESOLVABLE,
+    CODE_SCOPE_COMBINATION_NOT_ELIGIBLE,
+};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
 };
@@ -1930,6 +1939,155 @@ pub async fn withdraw_own_seat_request(
 /// requester cannot decide their own request (자기 승인 0). Approval seats exactly that one
 /// channel through the existing writer (`grant_hosted_channels_in_tx`); a connection that is not
 /// active, or a channel the agent may not be seated in, answers 409 and changes nothing.
+/// #7526 (AI-E2 AC 2 & AC 4): confirm actual permissions (active proved
+/// connection, live active token, active unpaused agent with standing owner,
+/// valid scopes, and resolvable channel read tier) before approving a personal
+/// seat request. Fails closed (`409`, zero writes) whenever actual permissions
+/// cannot be confirmed.
+async fn verify_personal_seat_permissions_for_approval_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Result<RawChannelReadGrantState, ApiError>, DbError> {
+    let conn_row = sqlx::query(
+        "SELECT status::text AS status, \
+                (proved_at IS NOT NULL) AS proved, \
+                approved_scopes, \
+                active_token_id \
+           FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND id = $2 AND agent_member_id = $3 \
+          FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(conn_row) = conn_row else {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_CONNECTION_NOT_READY,
+            "the connection is not active or cannot be seated in this channel",
+        )));
+    };
+    let status: String = conn_row.try_get("status")?;
+    let proved: bool = conn_row.try_get("proved")?;
+    let approved_scopes: Vec<String> = conn_row.try_get("approved_scopes")?;
+    let active_token_id: Option<Uuid> = conn_row.try_get("active_token_id")?;
+    let Some(token_id) = active_token_id else {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_CONNECTION_NOT_READY,
+            "the connection has no active credential; cannot confirm actual permissions",
+        )));
+    };
+    if status != "active" || !proved {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_CONNECTION_NOT_READY,
+            "the connection is not active or cannot be seated in this channel",
+        )));
+    }
+    let token_scopes: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT scopes \
+           FROM token \
+          WHERE workspace_id = $1 AND id = $2 \
+            AND actor_member_id = $3 \
+            AND kind = 'agent_bearer' \
+            AND credential_class IN ('hosted_active', 'hosted_oauth_access') \
+            AND hosted_connection_id = $4 \
+            AND audience = $5 \
+            AND revoked_at IS NULL \
+            AND (expires_at IS NULL OR expires_at > now()) \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(token_id)
+    .bind(agent_member_id)
+    .bind(connection_id)
+    .bind(HOSTED_AGENT_PORT_AUDIENCE)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(token_scopes) = token_scopes else {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_CONNECTION_NOT_READY,
+            "the connection credential is inactive; cannot confirm actual permissions",
+        )));
+    };
+    let agent_ready: Option<bool> = sqlx::query_scalar(
+        "SELECT ( \
+           m.kind = 'agent' \
+           AND m.status = 'active' \
+           AND m.deleted_at IS NULL \
+           AND wm.member_id IS NOT NULL \
+           AND COALESCE(ap.paused, true) = false \
+           AND a.personal_external_owner_id IS NOT NULL \
+           AND EXISTS ( \
+             SELECT 1 FROM member om \
+               JOIN workspace_membership owm \
+                 ON owm.workspace_id = om.workspace_id \
+                AND owm.member_id = om.id \
+              WHERE om.workspace_id = m.workspace_id \
+                AND om.id = a.personal_external_owner_id \
+                AND om.kind = 'human' \
+                AND om.status = 'active' \
+                AND om.deleted_at IS NULL \
+                AND owm.role <> 'guest' \
+           ) \
+         ) \
+           FROM member m \
+           LEFT JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+           LEFT JOIN agent a \
+             ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
+           LEFT JOIN agent_profile ap \
+             ON ap.workspace_id = m.workspace_id AND ap.agent_member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.id = $2 \
+          FOR SHARE OF m",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if agent_ready != Some(true) {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_CONNECTION_NOT_READY,
+            "the personal agent or its owner is not currently active",
+        )));
+    }
+    let raw_read_state = load_raw_channel_read_grant_for_quick_add_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        true,
+    )
+    .await?;
+    match evaluate_personal_seat_scopes_and_read_tier(
+        &approved_scopes,
+        &token_scopes,
+        map_raw_read_grant(raw_read_state),
+        access_layer_enabled,
+    ) {
+        Ok(_) => Ok(Ok(raw_read_state)),
+        Err(QuickAddScopeError::ReadTierUnresolvable) => Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_READ_TIER_UNRESOLVABLE,
+            "actual channel read tier cannot be confirmed; approval refused",
+        ))),
+        Err(QuickAddScopeError::ScopeCombinationNotEligible) => Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_SCOPE_COMBINATION_NOT_ELIGIBLE,
+            "actual connection scopes or initial read-tier floor cannot be confirmed; approval refused",
+        ))),
+    }
+}
+
 pub async fn decide_seat_request(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1947,12 +2105,95 @@ pub async fn decide_seat_request(
     }
     let actor = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let access_layer_enabled = state.channel_access_layer_enabled;
     let message_refs_enabled = state.message_refs_enabled;
     let status = settle_db(
         "hosted_agent_connections.decide_seat_request",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 use momo_agent::teammate_call::SeatDecider;
+                // Lock order (deadlock-free with remove_member, leave_channel_in_tx,
+                // lock_channel_archive_target_in_tx, hosted_team_quick_add,
+                // terminate_workspace_membership_in_tx, change_workspace_role_in_tx, and
+                // retire_personal_external_connections_for_departed_owner_in_tx):
+                //   L0: workspace membership state lock (`lock_membership_state_shared`,
+                //       serializes against exclusive `lock_membership_mutation` while
+                //       staying concurrent with peer seat decisions)
+                //   L1: decider's channel `membership` (`FOR SHARE`)
+                //   L2: decider's `workspace_membership` (`FOR UPDATE`) + `member` (`FOR NO KEY UPDATE`)
+                //   L3: target `channel` (`FOR SHARE`, on approve — serializes with archive/auto-archive)
+                //   L4: `hosted_agent_connection` (`FOR UPDATE`, on approve)
+                //   L5: `hosted_seat_request` (`FOR UPDATE`)
+                //   L6: target agent's `membership` (`FOR NO KEY UPDATE OF m` inside
+                //       `grant_hosted_channels_in_tx` for private/unlisted channels)
+                // Holding L0 + L1 + L2 across the full transaction guarantees a concurrent leave,
+                // channel removal, suspension, workspace removal, or demotion cannot commit
+                // underneath a pending approval.
+                // Holding L3 across the approval transaction guarantees a concurrent channel
+                // archive cannot commit underneath a pending approval (ADR-0229 D1-8 · R24).
+                let Some((target_channel_id, target_connection_id)) =
+                    momo_agent::teammate_call::peek_pending_seat_request_target_in_tx(
+                        conn,
+                        workspace_id,
+                        request_id,
+                    )
+                    .await?
+                else {
+                    return Ok(Err(ApiError::not_found("seat request not found")));
+                };
+                momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
+                let actor_in_channel_locked =
+                    momo_agent::teammate_call::lock_actor_channel_membership_in_tx(
+                        conn,
+                        workspace_id,
+                        target_channel_id,
+                        actor,
+                    )
+                    .await?;
+                if !actor_in_channel_locked {
+                    return Ok(Err(ApiError::not_found("seat request not found")));
+                }
+                let locked_role = active_workspace_role_for_update(conn, workspace_id, actor)
+                    .await
+                    .map_err(momo_db::DbError::from)?;
+                let actor_is_active_human: bool = sqlx::query_scalar(
+                    "SELECT EXISTS ( \
+                        SELECT 1 FROM member \
+                         WHERE workspace_id = $1 AND id = $2 \
+                           AND kind = 'human' AND status = 'active' AND deleted_at IS NULL \
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(actor)
+                .fetch_one(&mut *conn)
+                .await?;
+                let is_admin =
+                    actor_is_active_human && locked_role.is_some_and(|role| role.is_admin());
+                if !is_admin {
+                    return Ok(Err(ApiError::forbidden(
+                        "a workspace admin in this channel is required",
+                    )));
+                }
+                let channel_archived = if approve {
+                    let archived = momo_messaging::channel_archived_share_in_tx(
+                        conn,
+                        workspace_id,
+                        target_channel_id,
+                    )
+                    .await?;
+                    let _ = sqlx::query_scalar::<_, Uuid>(
+                        "SELECT id FROM hosted_agent_connection \
+                          WHERE workspace_id = $1 AND id = $2 \
+                          FOR UPDATE",
+                    )
+                    .bind(workspace_id)
+                    .bind(target_connection_id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+                    archived
+                } else {
+                    false
+                };
                 let Some((seat, actor_in_channel, owner)) =
                     momo_agent::teammate_call::lock_pending_seat_request_in_tx(
                         conn,
@@ -1964,12 +2205,9 @@ pub async fn decide_seat_request(
                 else {
                     return Ok(Err(ApiError::not_found("seat request not found")));
                 };
-                let is_admin = active_workspace_role(conn, workspace_id, actor)
-                    .await?
-                    .is_some_and(|role| role.is_admin());
                 match momo_agent::teammate_call::seat_decider(
                     actor,
-                    actor_in_channel,
+                    actor_in_channel && actor_in_channel_locked,
                     is_admin,
                     owner,
                     seat.requested_by_member_id,
@@ -2006,6 +2244,35 @@ pub async fn decide_seat_request(
                     )));
                 }
                 let status = if approve {
+                    // ADR-0229 D1-8 · R24 (#7526 r3 High 1): refuse new seat approvals on
+                    // archived channels BEFORE any write using the post-wait locked channel
+                    // state (`L3` above; re-lock defensively if `seat.channel_id` ever differed).
+                    let archived = if seat.channel_id == target_channel_id {
+                        channel_archived
+                    } else {
+                        momo_messaging::channel_archived_share_in_tx(
+                            conn,
+                            workspace_id,
+                            seat.channel_id,
+                        )
+                        .await?
+                    };
+                    if archived {
+                        return Ok(Err(crate::routes::messages::channel_archived_refusal()));
+                    }
+                    let raw_read_state = match verify_personal_seat_permissions_for_approval_in_tx(
+                        conn,
+                        workspace_id,
+                        seat.connection_id,
+                        seat.agent_member_id,
+                        seat.channel_id,
+                        access_layer_enabled,
+                    )
+                    .await?
+                    {
+                        Ok(state) => state,
+                        Err(err) => return Ok(Err(err)),
+                    };
                     let granted = momo_auth::grant_hosted_channels_in_tx(
                         conn,
                         workspace_id,
@@ -2020,6 +2287,21 @@ pub async fn decide_seat_request(
                             StatusCode::CONFLICT,
                             "the connection is not active or cannot be seated in this channel",
                         )));
+                    }
+                    // ADR-0162 N2 · 증보 13 PX2 · ADR-0229 D3 (#7526 High 1): persist the
+                    // initial ① (`mention_thread`) floor in the same transaction for seats
+                    // with no prior read-grant rows so turning off the access layer later
+                    // never reopens past channel history. Existing live grants and revocations
+                    // are preserved untouched.
+                    if should_persist_initial_personal_seat_tier1(raw_read_state) {
+                        ensure_initial_mention_thread_read_grant_in_tx(
+                            conn,
+                            workspace_id,
+                            seat.channel_id,
+                            seat.agent_member_id,
+                            actor,
+                        )
+                        .await?;
                     }
                     "approved"
                 } else {

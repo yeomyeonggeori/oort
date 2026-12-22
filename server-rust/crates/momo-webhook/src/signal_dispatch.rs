@@ -13,13 +13,21 @@
 //! held until it commits) with the signal message as `agent_run.trigger_message_id`: that row is
 //! exactly what [`count_signal_runs`] counts.
 
+use chrono::{DateTime, Duration, Utc};
 use momo_db::DbError;
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::ingress::{ingress_gate, ingress_gate_for_signal, AddressGateState, IngressGate};
-use crate::signal_limits::{signal_run_limit, SignalLimitDecision, SignalLimitHit};
+use crate::ingress::{
+    ingress_gate, ingress_gate_for_signal, AddressGateState, IngressGate, IngressTarget,
+    SignalSeverity,
+};
+use crate::installations::{
+    channel_accepts_installation_by, human_eligible_for_webhook_channel,
+    load_installation_signal_limits,
+};
+use crate::signal_limits::{signal_run_limit_with, SignalLimitDecision, SignalLimitHit};
 use crate::signal_run_counts::count_signal_runs;
 
 /// Why an accepted delivery posts without a job — the ground the signal state keeps (ADR-0235
@@ -59,6 +67,170 @@ pub struct RemainingChecks {
     pub switches_on: bool,
     /// No job of the same `group_key` is still running (D4 grouping).
     pub group_idle: bool,
+}
+
+/// Co-hosted team Hermes placeholder URL (mirrors `momo-agent::classification::COHOSTED_HERMES_BASE_URL`).
+pub const COHOSTED_HERMES_BASE_URL: &str = "https://cohosted-agent.invalid/v1";
+
+/// Independent execution-site confirmations required for an assigned agent (ADR-0235 D2 · D7 · D8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExecutionSiteRequirements {
+    /// True when the agent executes outside the oort server (signal payload leaves oort).
+    pub payload_leaves_server: bool,
+    /// True when oort cannot restrict the agent's tools per request.
+    pub tools_not_restricted_per_request: bool,
+}
+
+/// Stored admin confirmations bound to an installation's assigned agent (ADR-0235 D2 · #7761).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ExecutionSiteConfirmation {
+    pub external_payload_confirmed: bool,
+    pub unrestricted_tools_confirmed: bool,
+}
+
+/// Derive the two independent confirmation requirements from stored agent execution facts
+/// (matching `momo_agent::classification::resolve_execution_place`).
+pub fn execution_site_requirements_for_agent(
+    personal_agent: bool,
+    execution_mode: &str,
+    base_url: &str,
+    has_operator_env_pin: bool,
+    has_hosted_connection: bool,
+    is_card: bool,
+) -> ExecutionSiteRequirements {
+    if personal_agent
+        || execution_mode == "member_host"
+        || has_hosted_connection
+        || execution_mode == "hosted_dial_in"
+        || is_card
+    {
+        ExecutionSiteRequirements {
+            payload_leaves_server: true,
+            tools_not_restricted_per_request: true,
+        }
+    } else if has_operator_env_pin
+        || base_url == COHOSTED_HERMES_BASE_URL
+        || execution_mode == "dedicated_runner"
+    {
+        ExecutionSiteRequirements {
+            payload_leaves_server: false,
+            tools_not_restricted_per_request: true,
+        }
+    } else {
+        ExecutionSiteRequirements {
+            payload_leaves_server: false,
+            tools_not_restricted_per_request: false,
+        }
+    }
+}
+
+/// Extract active confirmations only when bound to the currently assigned agent.
+pub fn stored_execution_site_confirmation(
+    assigned_agent_id: Option<Uuid>,
+    confirmed_agent_id: Option<Uuid>,
+    external_payload_confirmed: bool,
+    unrestricted_tools_confirmed: bool,
+) -> ExecutionSiteConfirmation {
+    let matches_agent = assigned_agent_id.is_some() && assigned_agent_id == confirmed_agent_id;
+    ExecutionSiteConfirmation {
+        external_payload_confirmed: matches_agent && external_payload_confirmed,
+        unrestricted_tools_confirmed: matches_agent && unrestricted_tools_confirmed,
+    }
+}
+
+/// Pure check for `RemainingChecks.execution_site_confirmed` (ADR-0235 D2 · D4 · D8, #7761).
+/// Deliberately takes no payload input: a delivery body can never substitute for admin confirmation.
+pub fn execution_site_check_passed(
+    required: ExecutionSiteRequirements,
+    confirmed: ExecutionSiteConfirmation,
+) -> bool {
+    let external_ok = !required.payload_leaves_server || confirmed.external_payload_confirmed;
+    let tools_ok =
+        !required.tools_not_restricted_per_request || confirmed.unrestricted_tools_confirmed;
+    external_ok && tools_ok
+}
+
+/// Load the assigned agent's execution-site confirmation requirements inside a tenant transaction.
+pub async fn load_agent_execution_site_requirements_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<ExecutionSiteRequirements>, DbError> {
+    let row = sqlx::query(
+        "SELECT a.personal_agent, \
+                COALESCE(a.config->>'execution_mode', '') AS execution_mode, \
+                a.base_url, \
+                EXISTS ( \
+                  SELECT 1 FROM agent_provider_pin op_pin \
+                   WHERE op_pin.workspace_id = a.workspace_id \
+                     AND op_pin.agent_member_id = a.member_id \
+                     AND op_pin.kind = 'operator_env' \
+                ) AS has_operator_env_pin, \
+                EXISTS ( \
+                  SELECT 1 FROM hosted_agent_connection hc \
+                   WHERE hc.workspace_id = a.workspace_id \
+                     AND hc.agent_member_id = a.member_id \
+                     AND hc.status NOT IN ('expired', 'disconnected') \
+                ) AS has_hosted_connection, \
+                EXISTS ( \
+                  SELECT 1 FROM agent_card_registration acr \
+                   WHERE acr.workspace_id = a.workspace_id \
+                     AND acr.agent_member_id = a.member_id \
+                     AND acr.status = 'confirmed' \
+                ) AS is_card \
+           FROM agent a \
+           JOIN member m \
+             ON m.workspace_id = a.workspace_id \
+            AND m.id = a.member_id \
+          WHERE a.workspace_id = $1 \
+            AND a.member_id = $2 \
+            AND m.kind = 'agent' \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let personal_agent: bool = row.try_get("personal_agent")?;
+    let execution_mode: String = row.try_get("execution_mode")?;
+    let base_url: String = row.try_get("base_url")?;
+    let has_operator_env_pin: bool = row.try_get("has_operator_env_pin")?;
+    let has_hosted_connection: bool = row.try_get("has_hosted_connection")?;
+    let is_card: bool = row.try_get("is_card")?;
+    Ok(Some(execution_site_requirements_for_agent(
+        personal_agent,
+        &execution_mode,
+        &base_url,
+        has_operator_env_pin,
+        has_hosted_connection,
+        is_card,
+    )))
+}
+
+/// Evaluate whether `target`'s stored admin confirmations satisfy its assigned agent's
+/// execution-site requirements (ADR-0235 D2 · D4 · D8, #7761). Fails closed when unassigned
+/// or the agent row is inactive/missing.
+pub async fn execution_site_confirmed_for_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    target: &IngressTarget,
+) -> Result<bool, DbError> {
+    let Some(agent_id) = target.assigned_agent_id else {
+        return Ok(false);
+    };
+    let Some(required) =
+        load_agent_execution_site_requirements_in_tx(conn, workspace_id, agent_id).await?
+    else {
+        return Ok(false);
+    };
+    Ok(execution_site_check_passed(
+        required,
+        target.execution_site_confirmation(),
+    ))
 }
 
 /// The eligibility check that closed a job after the ceilings let it through.
@@ -175,12 +347,16 @@ pub async fn author_is_agent_in_tx(
 }
 
 /// True when no non-terminal signal run for `(workspace_id, address_id, group_key)` is in flight.
+/// Fails closed when `group_key` is empty or whitespace-only so a missing key never passes.
 pub async fn is_signal_group_idle_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     address_id: Uuid,
     group_key: &str,
 ) -> Result<bool, DbError> {
+    if group_key.trim().is_empty() {
+        return Ok(false);
+    }
     sqlx::query_scalar(
         "SELECT NOT EXISTS ( \
            SELECT 1 FROM agent_run r \
@@ -216,6 +392,232 @@ pub async fn insert_signal_state_in_tx(
     .execute(&mut *conn)
     .await?;
     Ok(())
+}
+
+/// Insert or advance `signal_state.status` to `'paused'` when a ceiling holds a signal job (#7786).
+pub async fn upsert_signal_state_paused_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    signal_id: Uuid,
+    message_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO signal_state (workspace_id, signal_id, message_id, status) \
+         VALUES ($1, $2, $3, 'paused') \
+         ON CONFLICT (workspace_id, message_id) \
+         DO UPDATE SET status = 'paused', updated_at = now()",
+    )
+    .bind(workspace_id)
+    .bind(signal_id)
+    .bind(message_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Unclaimed `received` signals alert the assigned person strictly after 15 minutes (ADR-0235 D5 · #7947).
+pub const SIGNAL_UNCLAIMED_NOTIFY_AFTER_SECS: i64 = 15 * 60;
+
+/// Inputs for [`decide_signal_assignee_inbox`] (#7947).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignalAssigneeNotifyInput<'a> {
+    pub severity: SignalSeverity,
+    pub status: &'a str,
+    pub claimed: bool,
+    pub received_at: DateTime<Utc>,
+    pub now: DateTime<Utc>,
+}
+
+/// Why a signal qualifies for an assignee inbox notification (ADR-0235 D5 · D9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalAssigneeNotifyReason {
+    Failed,
+    Paused,
+    UnclaimedTimeout,
+}
+
+/// Pure eligibility gate before [`notify_signal_assignee_inbox_in_tx`] (ADR-0235 D5 · #7947).
+pub fn decide_signal_assignee_inbox(
+    input: SignalAssigneeNotifyInput<'_>,
+) -> Option<SignalAssigneeNotifyReason> {
+    if input.severity == SignalSeverity::Info {
+        return None;
+    }
+    match input.status {
+        "failed" => Some(SignalAssigneeNotifyReason::Failed),
+        "paused" => Some(SignalAssigneeNotifyReason::Paused),
+        "received"
+            if !input.claimed
+                && input.now.signed_duration_since(input.received_at)
+                    > Duration::seconds(SIGNAL_UNCLAIMED_NOTIFY_AFTER_SECS) =>
+        {
+            Some(SignalAssigneeNotifyReason::UnclaimedTimeout)
+        }
+        _ => None,
+    }
+}
+
+/// Single shared inbox notification path for signals needing the assigned person's attention
+/// (`paused` / `failed` / 15m unclaimed — ADR-0235 D1 · D5 · D9, #7786, shared with `wh-SG2 ②`).
+///
+/// Inserts at most one `inbox_item` row directly for the installation's active eligible assignee
+/// (firing `inbox_item_guard_insert_trg` and `inbox_item_publish_created_trg` in the same tx,
+/// without mutating the immutable signal `message` or bumping `read_state.mention_count`, and
+/// without alerting the rest of the channel). Signals whose address severity is `info` stay
+/// silent (0 inbox items). Replays are idempotent via `ON CONFLICT (member_id, message_id) DO NOTHING`.
+pub async fn notify_signal_assignee_inbox_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    addr: Uuid,
+    ch: Uuid,
+    msg: Uuid,
+    seq: i64,
+) -> Result<Option<Uuid>, DbError> {
+    let now = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *conn)
+        .await?;
+    notify_signal_assignee_inbox_as_of_in_tx(conn, ws, addr, ch, msg, seq, now).await
+}
+
+/// Same as [`notify_signal_assignee_inbox_in_tx`] evaluated against `now` (#7947 · ADR-0235 D2 · D4 · D5 · D9).
+#[allow(clippy::too_many_arguments)]
+pub async fn notify_signal_assignee_inbox_as_of_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    address_id: Uuid,
+    channel_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+    now: DateTime<Utc>,
+) -> Result<Option<Uuid>, DbError> {
+    let q = "SELECT wi.assignee_member_id, wi.signal_severity, ss.status, ss.agent_member_id, wr.received_at \
+               FROM webhook_installation wi \
+               JOIN webhook_receipt wr \
+                 ON wr.workspace_id = wi.workspace_id AND wr.installation_id = wi.id AND wr.message_id = $4 \
+               JOIN signal_state ss \
+                 ON ss.workspace_id = wi.workspace_id AND ss.message_id = wr.message_id \
+              WHERE wi.id = $1 AND wi.workspace_id = $2 AND wi.channel_id = $3 AND wi.revoked_at IS NULL";
+    type Row = (Option<Uuid>, String, String, Option<Uuid>, DateTime<Utc>);
+    let row: Option<Row> = sqlx::query_as(q)
+        .bind(address_id)
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(message_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some((Some(assignee_id), sev_raw, status, claimed_agent, received_at)) = row else {
+        return Ok(None);
+    };
+    let Some(severity) = SignalSeverity::parse(&sev_raw) else {
+        return Ok(None);
+    };
+    let input = SignalAssigneeNotifyInput {
+        severity,
+        status: &status,
+        claimed: claimed_agent.is_some() || status != "received",
+        received_at,
+        now,
+    };
+    if decide_signal_assignee_inbox(input).is_none()
+        || !channel_accepts_installation_by(conn, workspace_id, channel_id, assignee_id).await?
+        || !human_eligible_for_webhook_channel(conn, workspace_id, channel_id, assignee_id).await?
+    {
+        return Ok(None);
+    }
+    let inserted = sqlx::query(
+        "INSERT INTO inbox_item \
+           (workspace_id, member_id, kind, reasons, channel_id, message_id, seq, \
+            actor_member_id, created_at, read_at) \
+         SELECT m.workspace_id, \
+                $4, \
+                'mention', \
+                ARRAY['mention']::text[], \
+                m.channel_id, \
+                m.id, \
+                m.seq, \
+                m.author_member_id, \
+                m.created_at, \
+                CASE WHEN EXISTS ( \
+                       SELECT 1 FROM read_state rs \
+                        WHERE rs.workspace_id = m.workspace_id \
+                          AND rs.channel_id = m.channel_id \
+                          AND rs.member_id = $4 \
+                          AND rs.last_read_seq >= m.seq \
+                     ) \
+                     THEN GREATEST(now(), m.created_at) END \
+           FROM message m \
+           JOIN channel c \
+             ON c.workspace_id = m.workspace_id \
+            AND c.id = m.channel_id \
+            AND c.archived_at IS NULL \
+            AND c.kind IN ('public', 'private') \
+           JOIN membership ms \
+             ON ms.workspace_id = m.workspace_id \
+            AND ms.channel_id = m.channel_id \
+            AND ms.member_id = $4 \
+            AND ms.left_at IS NULL \
+            AND ms.role <> 'guest'::membership_role \
+           JOIN member rcpt \
+             ON rcpt.workspace_id = m.workspace_id \
+            AND rcpt.id = $4 \
+            AND rcpt.kind = 'human'::member_kind \
+            AND rcpt.status = 'active'::member_status \
+            AND rcpt.deleted_at IS NULL \
+          WHERE m.id = $1 \
+            AND m.workspace_id = $2 \
+            AND m.channel_id = $3 \
+            AND m.seq = $5 \
+            AND m.type IN ('text'::message_type, 'artifact'::message_type) \
+            AND m.deleted_at IS NULL \
+            AND m.author_member_id <> $4 \
+            AND EXISTS ( \
+              SELECT 1 FROM signal_state ss \
+               WHERE ss.workspace_id = m.workspace_id \
+                 AND ss.message_id = m.id \
+                 AND (ss.status IN ('paused', 'failed') \
+                      OR (ss.status = 'received' AND ss.agent_member_id IS NULL)) \
+            ) \
+            AND EXISTS ( \
+              SELECT 1 FROM webhook_receipt wr \
+               WHERE wr.workspace_id = m.workspace_id \
+                 AND wr.installation_id = $6 \
+                 AND wr.message_id = m.id \
+            ) \
+         ON CONFLICT (member_id, message_id) DO NOTHING",
+    )
+    .bind(message_id)
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(assignee_id)
+    .bind(message_seq)
+    .bind(address_id)
+    .execute(&mut *conn)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Ok(None);
+    }
+    Ok(Some(assignee_id))
+}
+
+/// Mark a held signal `paused` and enqueue one inbox item for the address's assigned human
+/// through [`notify_signal_assignee_inbox_in_tx`] (#7786 · ADR-0235 D5 · D9).
+pub async fn record_signal_paused_with_inbox_in_tx(
+    conn: &mut PgConnection,
+    at: SignalAddress,
+    signal_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+) -> Result<Option<Uuid>, DbError> {
+    upsert_signal_state_paused_in_tx(conn, at.workspace_id, signal_id, message_id).await?;
+    notify_signal_assignee_inbox_in_tx(
+        conn,
+        at.workspace_id,
+        at.address_id,
+        at.channel_id,
+        message_id,
+        message_seq,
+    )
+    .await
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,7 +675,12 @@ SELECT a.max_run_steps, \
     ON m.workspace_id = c.workspace_id AND m.id = $3 \
    AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
   LEFT JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
- WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL";
+ WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL \
+   AND NOT EXISTS ( \
+         SELECT 1 FROM channel_file_policy cfp \
+          WHERE cfp.workspace_id = c.workspace_id \
+            AND cfp.channel_id = c.id \
+            AND cfp.is_confidential)";
 
 async fn lock(conn: &mut PgConnection, key: String) -> Result<(), DbError> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
@@ -355,8 +762,11 @@ pub async fn decide_signal_job_for_signal_in_tx(
     }
     lock(conn, format!("signal-address:{ws}:{}", at.address_id)).await?;
     lock(conn, format!("signal-agent:{ws}:{agent}")).await?;
+    let Some(limits) = load_installation_signal_limits(conn, ws, at.address_id).await? else {
+        return Ok(SignalDispatch::Reject);
+    };
     let counts = count_signal_runs(conn, ws, at.address_id, agent).await?;
-    if let SignalLimitDecision::HoldJob(hit) = signal_run_limit(counts) {
+    if let SignalLimitDecision::HoldJob(hit) = signal_run_limit_with(counts, limits) {
         return Ok(SignalDispatch::HoldJob(hit));
     }
     let row = sqlx::query(AGENT_IN_CHANNEL)
@@ -537,5 +947,154 @@ mod tests {
             &foreign_hdr,
             Some(&external)
         ));
+    }
+
+    #[test]
+    fn execution_site_check_enforces_both_conditions_independently() {
+        let both_required = ExecutionSiteRequirements {
+            payload_leaves_server: true,
+            tools_not_restricted_per_request: true,
+        };
+        assert!(!execution_site_check_passed(
+            both_required,
+            ExecutionSiteConfirmation {
+                external_payload_confirmed: false,
+                unrestricted_tools_confirmed: false,
+            }
+        ));
+        assert!(!execution_site_check_passed(
+            both_required,
+            ExecutionSiteConfirmation {
+                external_payload_confirmed: true,
+                unrestricted_tools_confirmed: false,
+            }
+        ));
+        assert!(!execution_site_check_passed(
+            both_required,
+            ExecutionSiteConfirmation {
+                external_payload_confirmed: false,
+                unrestricted_tools_confirmed: true,
+            }
+        ));
+        assert!(execution_site_check_passed(
+            both_required,
+            ExecutionSiteConfirmation {
+                external_payload_confirmed: true,
+                unrestricted_tools_confirmed: true,
+            }
+        ));
+
+        let tools_only = ExecutionSiteRequirements {
+            payload_leaves_server: false,
+            tools_not_restricted_per_request: true,
+        };
+        assert!(!execution_site_check_passed(
+            tools_only,
+            ExecutionSiteConfirmation {
+                external_payload_confirmed: true,
+                unrestricted_tools_confirmed: false,
+            }
+        ));
+        assert!(execution_site_check_passed(
+            tools_only,
+            ExecutionSiteConfirmation {
+                external_payload_confirmed: false,
+                unrestricted_tools_confirmed: true,
+            }
+        ));
+
+        let neither = ExecutionSiteRequirements {
+            payload_leaves_server: false,
+            tools_not_restricted_per_request: false,
+        };
+        assert!(execution_site_check_passed(
+            neither,
+            ExecutionSiteConfirmation::default()
+        ));
+
+        assert_eq!(
+            execution_site_requirements_for_agent(false, "hosted_dial_in", "", false, false, false),
+            both_required
+        );
+        assert_eq!(
+            execution_site_requirements_for_agent(
+                false,
+                "",
+                COHOSTED_HERMES_BASE_URL,
+                false,
+                false,
+                false
+            ),
+            tools_only
+        );
+        assert_eq!(
+            execution_site_requirements_for_agent(
+                false,
+                "",
+                "http://127.0.0.1:9/v1",
+                false,
+                false,
+                false
+            ),
+            neither
+        );
+
+        let a = Uuid::from_u128(1);
+        let b = Uuid::from_u128(2);
+        assert_eq!(
+            stored_execution_site_confirmation(Some(a), Some(b), true, true),
+            ExecutionSiteConfirmation::default()
+        );
+        assert_eq!(
+            stored_execution_site_confirmation(Some(a), Some(a), true, false),
+            ExecutionSiteConfirmation {
+                external_payload_confirmed: true,
+                unrestricted_tools_confirmed: false,
+            }
+        );
+    }
+
+    #[test]
+    fn decide_signal_assignee_inbox_enforces_fifteen_minute_boundary_claim_and_severity() {
+        use SignalAssigneeNotifyReason as R;
+        let t0 = DateTime::from_timestamp(1_700_000_000, 0).expect("t0");
+        let run = |severity, status, claimed, s, ns| {
+            let now = t0 + Duration::seconds(s) + Duration::nanoseconds(ns);
+            decide_signal_assignee_inbox(SignalAssigneeNotifyInput {
+                severity,
+                status,
+                claimed,
+                received_at: t0,
+                now,
+            })
+        };
+        let others = "triaging work_opened working pr_opened awaiting_merge resolved dismissed handed_off unknown";
+        for sev in [SignalSeverity::Normal, SignalSeverity::Urgent] {
+            for (s, ns) in [(-1, 0), (0, 0), (899, 0), (899, 999_999_999), (900, 0)] {
+                assert_eq!(run(sev, "received", false, s, ns), None);
+            }
+            for (s, ns) in [(900, 1), (901, 0)] {
+                assert_eq!(
+                    run(sev, "received", false, s, ns),
+                    Some(R::UnclaimedTimeout)
+                );
+                assert_eq!(run(sev, "received", true, s, ns), None);
+            }
+            for c in [false, true] {
+                assert_eq!(run(sev, "failed", c, 1, 0), Some(R::Failed));
+                assert_eq!(run(sev, "paused", c, 1, 0), Some(R::Paused));
+                for st in others.split_whitespace() {
+                    assert_eq!(run(sev, st, c, 1800, 0), None, "{st}");
+                }
+            }
+        }
+        for (st, c, s) in [
+            ("received", false, 1800),
+            ("failed", false, 1),
+            ("failed", true, 1800),
+            ("paused", false, 1),
+        ] {
+            assert_eq!(run(SignalSeverity::Info, st, c, s, 0), None);
+        }
     }
 }

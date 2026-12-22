@@ -6,6 +6,7 @@ pub mod card_suggest;
 pub mod cometto_persona;
 pub mod cometto_scripted;
 pub mod hosted_expression;
+pub mod messenger_map;
 pub mod profile_avatar;
 pub mod team_ai;
 pub mod team_ai_attachments;

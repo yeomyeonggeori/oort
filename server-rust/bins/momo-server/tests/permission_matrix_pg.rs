@@ -8,7 +8,8 @@
 //!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
 //!     when each required condition is dropped one at a time.
 //!
-//! Covered `verified` rows (15 rows):
+//! Covered `verified` rows (16 rows):
+//!   - `R16` (`r16_co_owner_transfer_and_revert_matrix`, #7787)
 //!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
 //!   - `R20` (`r20_archived_channel_read_and_search_matrix`, #7680)
 //!   - `R21` (`r21_archived_channel_agent_read_matrix`, #7680)
@@ -431,6 +432,7 @@ async fn boot_rig(hint: &str) -> Rig {
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_channel_archive_enabled(true)
+    .with_agent_promotion_enabled(true)
     .with_work_item_handoff_notifications_enabled(true)
     .with_settings(SettingsConfig {
         env_provider: momo_settings::ProviderConfig {
@@ -5889,4 +5891,448 @@ async fn r84_signal_execution_matrix() {
     );
 
     assert_all_seven_roles_measured("R84", &tested);
+}
+
+// ---------------------------------------------------------------------------
+// R16 — Co-managing owner transfer to team & revert promoted team agent (#7787)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn r16_co_owner_transfer_and_revert_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R16", "r16_co_owner_transfer_and_revert_matrix");
+    let rig = boot_rig("r16").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    // Seed two promoted team agents co-managed by `owner` (one for transfer, one for revert)
+    // and one team-created agent co-managed by `owner` (no promotion history -> revert refused).
+    let make_promoted_team = |su: PgPool, ws: Uuid, owner_id: Uuid, admin_id: Uuid, tag: &str| {
+        let tag = tag.to_string();
+        async move {
+            let agent = Uuid::new_v4();
+            let handle = format!("r16-{tag}-{}", &agent.simple().to_string()[..6]);
+            sqlx::query(
+                "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+                 VALUES ($1, $2, 'agent', 'active', $3, $3)",
+            )
+            .bind(agent)
+            .bind(ws)
+            .bind(&handle)
+            .execute(&su)
+            .await
+            .expect("seed promoted agent member");
+            sqlx::query(
+                "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, \
+                                    co_managing_owner_id, classification, classification_status, \
+                                    classification_source, registered_by_member_id, classified_at) \
+                 VALUES ($1, $2, 'gpt-4o-mini', 'https://api.example.invalid/v1', $3, $3, \
+                         'team', 'classified', 'promoted_from_personal', $3, now())",
+            )
+            .bind(agent)
+            .bind(ws)
+            .bind(owner_id)
+            .execute(&su)
+            .await
+            .expect("seed promoted team agent");
+
+            let prop_id: Uuid = sqlx::query_scalar(
+                "INSERT INTO agent_promotion_proposal \
+                   (workspace_id, agent_member_id, owner_member_id, proposed_by_member_id, proposed_role) \
+                 VALUES ($1, $2, $3, $3, 'owner') RETURNING id",
+            )
+            .bind(ws)
+            .bind(agent)
+            .bind(owner_id)
+            .fetch_one(&su)
+            .await
+            .expect("seed promotion proposal");
+            sqlx::query(
+                "INSERT INTO agent_promotion_decision \
+                   (workspace_id, proposal_id, decision_role, decided_by_member_id, decision) \
+                 VALUES ($1, $2, 'owner', $3, 'approve'), ($1, $2, 'workspace_admin', $4, 'approve')",
+            )
+            .bind(ws)
+            .bind(prop_id)
+            .bind(owner_id)
+            .bind(admin_id)
+            .execute(&su)
+            .await
+            .expect("seed promotion decisions");
+            sqlx::query(
+                "UPDATE agent_promotion_proposal \
+                    SET status = 'promoted', settled_at = now(), \
+                        personal_subscription_state = 'none', \
+                        personal_key_state = 'none', \
+                        personal_app_state = 'none' \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(ws)
+            .bind(prop_id)
+            .execute(&su)
+            .await
+            .expect("settle promotion proposal");
+            agent
+        }
+    };
+
+    let transfer_agent = make_promoted_team(
+        rig.su.clone(),
+        ws,
+        rig.actors.owner.0.id,
+        rig.actors.workspace_admin.0.id,
+        "tr",
+    )
+    .await;
+    let revert_agent = make_promoted_team(
+        rig.su.clone(),
+        ws,
+        rig.actors.owner.0.id,
+        rig.actors.workspace_admin.0.id,
+        "rv",
+    )
+    .await;
+
+    // Team-registered agent with `owner` as co_managing_owner_id (no promotion history).
+    let team_created_agent = Uuid::new_v4();
+    let tc_handle = format!("r16-tc-{}", &team_created_agent.simple().to_string()[..6]);
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'agent', 'active', $3, $3)",
+    )
+    .bind(team_created_agent)
+    .bind(ws)
+    .bind(&tc_handle)
+    .execute(&rig.su)
+    .await
+    .expect("seed team-created member");
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, \
+                            co_managing_owner_id, classification, classification_status, \
+                            classification_source, registered_by_member_id, classified_at) \
+         VALUES ($1, $2, 'gpt-4o-mini', 'https://api.example.invalid/v1', $3, $4, \
+                 'team', 'classified', 'team_registration', $3, now())",
+    )
+    .bind(team_created_agent)
+    .bind(ws)
+    .bind(rig.actors.workspace_admin.0.id)
+    .bind(rig.actors.owner.0.id)
+    .execute(&rig.su)
+    .await
+    .expect("seed team-created agent");
+
+    // 1. All six denied roles (`×`) are refused on BOTH transfer-to-team and revert-to-personal.
+    for role in [
+        "workspace_admin",
+        "channel_admin",
+        "member",
+        "guest",
+        "self_agent",
+        "operator",
+    ] {
+        expect_verdict(&row, role, "×", &mut tested);
+        let tok = rig.actors.token(role);
+        for path in [
+            format!(
+                "{}/v1/workspaces/{ws}/agents/{transfer_agent}/transfer-to-team",
+                rig.base
+            ),
+            format!(
+                "{}/v1/workspaces/{ws}/agents/{revert_agent}/revert-to-personal",
+                rig.base
+            ),
+        ] {
+            let resp = rig
+                .http
+                .post(&path)
+                .bearer_auth(tok)
+                .json(&json!({}))
+                .send()
+                .await
+                .expect("send denied role request");
+            assert_eq!(
+                resp.status().as_u16(),
+                403,
+                "R16 role {role} must be refused (403) at {path}"
+            );
+        }
+    }
+    // In-workspace member holding installation-operator credentials is also refused (403).
+    for path in [
+        format!(
+            "{}/v1/workspaces/{ws}/agents/{transfer_agent}/transfer-to-team",
+            rig.base
+        ),
+        format!(
+            "{}/v1/workspaces/{ws}/agents/{revert_agent}/revert-to-personal",
+            rig.base
+        ),
+    ] {
+        let resp = rig
+            .http
+            .post(&path)
+            .bearer_auth(&rig.actors.ws_member_operator.1)
+            .json(&json!({}))
+            .send()
+            .await
+            .expect("send in-ws operator request");
+        assert_eq!(
+            resp.status().as_u16(),
+            403,
+            "R16 in-workspace operator must be refused (403) at {path}"
+        );
+    }
+
+    // 2. `owner` (`◐`): condition drops refused, all conditions satisfied -> 200.
+    expect_verdict(&row, "owner", "◐", &mut tested);
+    let owner_tok = rig.actors.token("owner");
+
+    // Condition drop A: team-created agent without promotion history cannot revert (409).
+    let resp = rig
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{ws}/agents/{team_created_agent}/revert-to-personal",
+            rig.base
+        ))
+        .bearer_auth(owner_tok)
+        .json(&json!({}))
+        .send()
+        .await
+        .expect("revert team-created");
+    assert_eq!(resp.status().as_u16(), 409);
+
+    // Condition drop B: suspended / guest owner cannot transfer or revert (403).
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(rig.actors.owner.0.id)
+    .execute(&rig.su)
+    .await
+    .expect("demote owner to guest");
+    let resp = rig
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{ws}/agents/{transfer_agent}/transfer-to-team",
+            rig.base
+        ))
+        .bearer_auth(owner_tok)
+        .json(&json!({}))
+        .send()
+        .await
+        .expect("guest owner transfer");
+    assert_eq!(resp.status().as_u16(), 403);
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(rig.actors.owner.0.id)
+    .execute(&rig.su)
+    .await
+    .expect("restore owner role");
+
+    // Positive 1: active co-managing owner transfers `transfer_agent` -> 200.
+    let resp = rig
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{ws}/agents/{transfer_agent}/transfer-to-team",
+            rig.base
+        ))
+        .bearer_auth(owner_tok)
+        .json(&json!({}))
+        .send()
+        .await
+        .expect("owner transfer");
+    assert_eq!(resp.status().as_u16(), 200);
+
+    // Condition drop C: former owner after transfer is refused on BOTH re-transfer & revert (403).
+    for suffix in ["transfer-to-team", "revert-to-personal"] {
+        let resp = rig
+            .http
+            .post(format!(
+                "{}/v1/workspaces/{ws}/agents/{transfer_agent}/{suffix}",
+                rig.base
+            ))
+            .bearer_auth(owner_tok)
+            .json(&json!({}))
+            .send()
+            .await
+            .expect("former owner retry");
+        assert_eq!(
+            resp.status().as_u16(),
+            403,
+            "former owner after transfer must be refused on {suffix}"
+        );
+    }
+
+    // Positive 2: active co-managing owner reverts promoted `revert_agent` -> 200.
+    let resp = rig
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{ws}/agents/{revert_agent}/revert-to-personal",
+            rig.base
+        ))
+        .bearer_auth(owner_tok)
+        .json(&json!({}))
+        .send()
+        .await
+        .expect("owner revert");
+    assert_eq!(resp.status().as_u16(), 200);
+
+    assert_all_seven_roles_measured("R16", &tested);
+}
+
+/// #7794 (ADR-0228 D3/D4 발1 · ADR-0229 R36) — workspace team provider keys:
+/// register (with required billingOrg), list, toggle 3 usage flags, reorder fallback, and revoke.
+/// Strictly `workspace_admin = ○`; all other 6 roles (including installation `operator` alone) = `×`.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn r36_workspace_team_keys_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R36", "r36_workspace_team_keys_matrix");
+    let rig = boot_rig("r36").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    // Seat `channel_admin` as a real channel admin in `ws` before measuring `channel_admin = ×`.
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        rig.actors.workspace_admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r36-ch-admin",
+    )
+    .await;
+
+    let base_url = format!("{}/v1/workspaces/{ws}/team-keys", rig.base);
+    let create_body = json!({
+        "slotKind": "primary",
+        "provider": "openai",
+        "baseUrl": "https://api.openai.com/v1",
+        "billingOrg": "org-r36",
+        "apiKey": "oort-r36-matrix-sample-0001",
+    });
+
+    // 1. Positive allow (`workspace_admin = ○`): register, list, toggle usage flags, revoke.
+    expect_verdict(&row, "workspace_admin", "○", &mut tested);
+    // R36 condition: missing/blank billingOrg is refused (400).
+    let (st_missing_org, _) = call_json(
+        &rig.http,
+        Method::POST,
+        base_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(json!({
+            "slotKind": "primary",
+            "provider": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "billingOrg": "   ",
+            "apiKey": "oort-r36-matrix-sample-0001",
+        })),
+    )
+    .await;
+    assert_eq!(st_missing_org, 400, "blank billingOrg must be refused");
+
+    let (st_create, created) = call_json(
+        &rig.http,
+        Method::POST,
+        base_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(create_body.clone()),
+    )
+    .await;
+    assert_eq!(st_create, 201, "workspace_admin create: {created}");
+    let key_id = created["id"].as_str().expect("created key id").to_string();
+    assert_eq!(created["usageFlags"]["teamAgentReply"], json!(true));
+    assert_eq!(created["usageFlags"]["automatedWork"], json!(true));
+    assert_eq!(created["usageFlags"]["voiceTranscription"], json!(true));
+
+    let (st_list, listed) = call_json(
+        &rig.http,
+        Method::GET,
+        base_url.clone(),
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st_list, 200, "workspace_admin list: {listed}");
+    assert_eq!(listed["keys"].as_array().map(Vec::len), Some(1));
+
+    let key_url = format!("{base_url}/{key_id}");
+    let revoke_url = format!("{key_url}/revoke");
+
+    let (st_patch, patched) = call_json(
+        &rig.http,
+        Method::PATCH,
+        key_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(json!({
+            "usageFlags": { "teamAgentReply": false },
+        })),
+    )
+    .await;
+    assert_eq!(st_patch, 200, "workspace_admin patch: {patched}");
+    assert_eq!(patched["usageFlags"]["teamAgentReply"], json!(false));
+    assert_eq!(patched["usageFlags"]["automatedWork"], json!(true));
+    assert_eq!(patched["usageFlags"]["voiceTranscription"], json!(true));
+
+    // 2. All 6 non-workspace-admin roles (including installation `operator` alone): 403 on every op.
+    for deny_role in [
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+        "operator",
+    ] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let tok = rig.actors.token(deny_role);
+
+        let (st_g, _) = call_json(&rig.http, Method::GET, base_url.clone(), tok, None).await;
+        assert_eq!(st_g, 403, "{deny_role} GET must be 403");
+
+        let (st_c, _) = call_json(
+            &rig.http,
+            Method::POST,
+            base_url.clone(),
+            tok,
+            Some(json!({
+                "slotKind": "fallback",
+                "position": 1,
+                "provider": "openai",
+                "baseUrl": "https://api.openai.com/v1",
+                "billingOrg": "org-denied",
+                "apiKey": "oort-r36-denied-sample-0002",
+            })),
+        )
+        .await;
+        assert_eq!(st_c, 403, "{deny_role} POST must be 403");
+
+        let (st_p, _) = call_json(
+            &rig.http,
+            Method::PATCH,
+            key_url.clone(),
+            tok,
+            Some(json!({ "usageFlags": { "automatedWork": false } })),
+        )
+        .await;
+        assert_eq!(st_p, 403, "{deny_role} PATCH must be 403");
+
+        let (st_r, _) = call_json(&rig.http, Method::POST, revoke_url.clone(), tok, None).await;
+        assert_eq!(st_r, 403, "{deny_role} revoke must be 403");
+    }
+
+    // Verify 0 mutations from the 6 refused roles, then workspace_admin revokes cleanly.
+    let (st_rev, revoked) = call_json(
+        &rig.http,
+        Method::POST,
+        revoke_url,
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st_rev, 200, "workspace_admin revoke: {revoked}");
+    assert_eq!(revoked["status"], json!("revoked"));
+
+    assert_all_seven_roles_measured("R36", &tested);
 }

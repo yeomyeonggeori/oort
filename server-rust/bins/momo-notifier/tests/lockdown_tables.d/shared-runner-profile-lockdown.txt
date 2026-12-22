@@ -1,0 +1,5 @@
+# #7791 ADR-0228 D2 · 로8: shared-runner personal profile ownership table.
+# momo_app holds SELECT/INSERT under FORCE RLS; momo_worker holds SELECT for zero-code/app enforcement.
+shared_runner_profile
+allow shared_runner_profile momo_app SELECT,INSERT
+allow shared_runner_profile momo_worker SELECT

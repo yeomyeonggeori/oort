@@ -31,24 +31,35 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
-use momo_messaging::{begin_preview_snapshot, send_message_in_tx, MessageType, NewMessage};
-use momo_webhook::{
-    agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
-    default_automation_stage, ingress_gate_for_signal, insert_ingress_log, list_ingress_logs,
-    list_installations_visible_to, load_installation_channel_id, load_installation_for_update,
-    load_readable_raw_payload_in_tx, normalized_label, receive_url, revoke_installation,
-    rotate_installation_secret, sanitize_plain_text, update_installation_settings,
-    validated_group_key_path, validated_overlap_seconds, AddressGateState, AutomationStage,
-    IngressGate, IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate,
-    NewIngressLog, NewInstallation, ReceiptOutcome, SignalAddress, SignalSeverity, SignalType,
-    StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT, WEBHOOK_SETTINGS_NOTICE_KIND,
-    WEBHOOK_TEST_PROPS_KEY,
+use momo_messaging::{
+    begin_preview_snapshot, read_state_channel, send_message_in_tx, MessageType, NewMessage,
 };
+use momo_outbox::{emit_outbox, OutboxKind};
+use momo_webhook::{
+    agent_eligible_for_webhook_channel, apply_assignee_decision_in_tx,
+    channel_accepts_installation_by, check_assignee_decision_actor, create_installation,
+    default_automation_stage, human_eligible_for_webhook_channel, ingress_gate_for_signal,
+    insert_ingress_log, list_ingress_logs, list_installations_visible_to,
+    load_agent_owner_human_id, load_installation_channel_id, load_installation_for_update,
+    load_readable_raw_payload_in_tx, normalized_label, pause_webhooks_for_ineligible_member_in_tx,
+    receive_url, resolve_assignee_update, revoke_installation, rotate_installation_secret,
+    sanitize_plain_text, update_installation_settings, validated_group_key_path,
+    validated_max_prs_per_day, validated_max_runs_per_day, validated_max_runs_per_hour,
+    validated_overlap_seconds, validated_pr_deny_paths, AddressGateState, AssigneeDecision,
+    AssigneeDecisionError, AssigneePauseReason, AssigneePlanInput, AutomationStage, IngressGate,
+    IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate, NewIngressLog,
+    NewInstallation, PausedWebhookNotice, ReceiptOutcome, SignalAddress, SignalSeverity,
+    SignalType, StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT, SIGNAL_PRS_PER_ADDRESS_DAILY,
+    SIGNAL_RUNS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_HOURLY, WEBHOOK_AUTOMATION_PAUSED_EVENT,
+    WEBHOOK_SETTINGS_NOTICE_KIND, WEBHOOK_TEST_PROPS_KEY,
+};
+use momo_wire::payload::BroadcastPayload;
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
-    CreateWebhookRequest, RotateWebhookRequest, UpdateWebhookRequest, WebhookInstallationDto,
+    CreateWebhookRequest, RotateWebhookRequest, UpdateWebhookRequest,
+    WebhookAssigneeDecisionRequest, WebhookAssigneeDecisionResponse, WebhookInstallationDto,
     WebhookInstallationListResponse, WebhookRawPayloadResponse, WebhookReceiptDto,
     WebhookReceiptListResponse, WebhookRequestExampleDto, WebhookRevokeResponse,
     WebhookSecretResponse, WebhookTestResponse, WebhookUpdateResponse,
@@ -63,8 +74,12 @@ use crate::AppState;
 const SIGNATURE_VERSION: &str = "v1";
 const ALGORITHM: &str = "HMAC-SHA256";
 const WEBHOOK_RAW_PAYLOAD_PERSON_ONLY: &str = "webhook payload requires a person's app session";
+const WEBHOOK_AUTOMATION_UNAVAILABLE_CODE: &str = "webhook_automation_unavailable";
 
 fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
+    let effective_pr_deny_paths = row.effective_pr_deny_paths().effective_paths();
+    let external_payload_confirmed = row.external_payload_confirmed();
+    let unrestricted_tools_confirmed = row.unrestricted_tools_confirmed();
     WebhookInstallationDto {
         id: row.id.to_string(),
         channel_id: row.channel_id.to_string(),
@@ -79,9 +94,103 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         signal_severity: row.signal_severity.as_db_label().to_string(),
         group_key_path: row.group_key_path,
         automation_stage: row.automation_stage.as_db_label().to_string(),
+        created_by: row.created_by.to_string(),
+        assignee_member_id: row.assignee_member_id.map(|id| id.to_string()),
+        assignee_accepted_at_ms: row.assignee_accepted_at.map(epoch_ms),
+        pending_assignee_member_id: row.pending_assignee_member_id.map(|id| id.to_string()),
+        pending_assignee_nominated_at_ms: row.pending_assignee_nominated_at.map(epoch_ms),
+        pr_deny_paths: row.pr_deny_paths,
+        effective_pr_deny_paths,
+        max_runs_per_hour: row.max_runs_per_hour,
+        max_runs_per_day: row.max_runs_per_day,
+        max_prs_per_day: row.max_prs_per_day,
+        external_payload_confirmed,
+        unrestricted_tools_confirmed,
+        external_payload_confirmed_at_ms: external_payload_confirmed
+            .then_some(row.external_payload_confirmed_at)
+            .flatten()
+            .map(epoch_ms),
+        unrestricted_tools_confirmed_at_ms: unrestricted_tools_confirmed
+            .then_some(row.unrestricted_tools_confirmed_at)
+            .flatten()
+            .map(epoch_ms),
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
+}
+
+/// Emit thin personal realtime broadcasts to active workspace admins inside the signal channel
+/// when assignee disqualification, decline, or withdrawal pauses automation (ADR-0235 D2 · D9).
+async fn emit_webhook_pause_notifications_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    notices: &[PausedWebhookNotice],
+) -> Result<(), momo_db::DbError> {
+    let ts = chrono::Utc::now().timestamp_millis();
+    for notice in notices {
+        for &admin_id in &notice.admin_member_ids {
+            let channel = read_state_channel(admin_id);
+            let data = serde_json::json!({
+                "type": WEBHOOK_AUTOMATION_PAUSED_EVENT,
+                "v": 1,
+                "ts": ts,
+                "payload": {
+                    "workspace_id": workspace_id.to_string(),
+                    "installation_id": notice.installation_id.to_string(),
+                    "channel_id": notice.channel_id.to_string(),
+                    "reason": notice.reason.as_db_label(),
+                    "affected_member_id": notice.affected_member_id.to_string(),
+                },
+            });
+            let envelope = BroadcastPayload {
+                idempotency_key: Some(format!(
+                    "{channel}:webhook_automation_paused:{}:{}:{}:{ts}",
+                    notice.installation_id,
+                    notice.reason.as_db_label(),
+                    admin_id,
+                )),
+                channel,
+                data,
+                version: None,
+            };
+            let payload = serde_json::to_value(envelope)
+                .expect("webhook automation paused broadcast serializes");
+            emit_outbox(
+                &mut *conn,
+                workspace_id,
+                OutboxKind::Broadcast,
+                "publish",
+                &payload,
+                Some(admin_id),
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Called inside membership/status/role mutation transactions after a human leaves a channel,
+/// leaves or is removed from the workspace, is suspended, or becomes a guest (ADR-0235 D2 · D9).
+pub(crate) async fn pause_webhooks_and_notify_admins_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    channel_id: Option<Uuid>,
+    affected_member_id: Uuid,
+    reason: AssigneePauseReason,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+) -> Result<(), momo_db::DbError> {
+    let notices = pause_webhooks_for_ineligible_member_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        affected_member_id,
+        reason,
+        actor_member_id,
+        via_token_id,
+    )
+    .await?;
+    emit_webhook_pause_notifications_in_tx(conn, workspace_id, &notices).await
 }
 
 /// The workspace owner/admin gate every operation in this file takes, run inside
@@ -383,6 +492,49 @@ pub async fn revoke(
     }))
 }
 
+fn requires_eligible_assignee(
+    next_automation_paused: bool,
+    next_assigned_agent: Option<Uuid>,
+    next_automation_stage: AutomationStage,
+) -> bool {
+    !next_automation_paused
+        && next_assigned_agent.is_some()
+        && next_automation_stage != AutomationStage::NotifyOnly
+}
+
+/// #7987 (끊기 점검, #7675): ingress keeps `switches_on = false`, so saving an execution
+/// stage (`open_work` / `pull_request`) or resuming `automation_paused` would accept settings
+/// that never start a run. Refuse both while keeping receive and `notify_only` settings writable.
+fn check_webhook_automation_change_allowed(
+    current_stage: AutomationStage,
+    requested_stage: Option<AutomationStage>,
+    target_agent: Option<Option<Uuid>>,
+    next_stage: AutomationStage,
+    requested_automation_paused: Option<bool>,
+) -> Result<(), ApiError> {
+    if requested_automation_paused == Some(false) {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            WEBHOOK_AUTOMATION_UNAVAILABLE_CODE,
+            "incoming webhook automatic execution is unavailable; resuming automation is not permitted",
+        ));
+    }
+    let requests_execution_stage =
+        requested_stage.is_some_and(|stage| stage != AutomationStage::NotifyOnly);
+    let assigns_into_execution_stage =
+        target_agent.is_some() && next_stage != AutomationStage::NotifyOnly;
+    let raises_to_execution_stage =
+        next_stage != AutomationStage::NotifyOnly && next_stage.rank() > current_stage.rank();
+    if requests_execution_stage || assigns_into_execution_stage || raises_to_execution_stage {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            WEBHOOK_AUTOMATION_UNAVAILABLE_CODE,
+            "incoming webhook automatic execution is unavailable; only notify_only stage is permitted",
+        ));
+    }
+    Ok(())
+}
+
 pub async fn update(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -440,16 +592,57 @@ pub async fn update(
                     "automationStage must be notify_only, open_work, or pull_request",
                 )
             })?;
-            if parsed == AutomationStage::PullRequest {
-                return Err(ApiError::coded(
-                    StatusCode::BAD_REQUEST,
-                    "pull_request_stage_requires_repo_allowlist",
-                    "pull_request stage requires a repository allowlist",
-                ));
-            }
             Some(parsed)
         }
     };
+    let target_assignee = match request.assignee_member_id {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(raw)) => Some(Some(path_uuid(&raw, "invalid assigneeMemberId")?)),
+    };
+    let target_pr_deny_paths = match request.pr_deny_paths {
+        None => None,
+        Some(None) => Some(Vec::new()),
+        Some(Some(raw)) => Some(
+            validated_pr_deny_paths(&raw)
+                .ok_or_else(|| ApiError::bad_request("invalid prDenyPaths"))?,
+        ),
+    };
+    let target_max_runs_per_hour = match request.max_runs_per_hour {
+        None => None,
+        Some(None) => Some(SIGNAL_RUNS_PER_ADDRESS_HOURLY as i32),
+        Some(Some(raw)) => Some(validated_max_runs_per_hour(raw).ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "invalid_signal_limits",
+                format!("maxRunsPerHour must be between 1 and {SIGNAL_RUNS_PER_ADDRESS_HOURLY}"),
+            )
+        })?),
+    };
+    let target_max_runs_per_day = match request.max_runs_per_day {
+        None => None,
+        Some(None) => Some(SIGNAL_RUNS_PER_ADDRESS_DAILY as i32),
+        Some(Some(raw)) => Some(validated_max_runs_per_day(raw).ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "invalid_signal_limits",
+                format!("maxRunsPerDay must be between 1 and {SIGNAL_RUNS_PER_ADDRESS_DAILY}"),
+            )
+        })?),
+    };
+    let target_max_prs_per_day = match request.max_prs_per_day {
+        None => None,
+        Some(None) => Some(SIGNAL_PRS_PER_ADDRESS_DAILY as i32),
+        Some(Some(raw)) => Some(validated_max_prs_per_day(raw).ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "invalid_signal_limits",
+                format!("maxPrsPerDay must be between 1 and {SIGNAL_PRS_PER_ADDRESS_DAILY}"),
+            )
+        })?),
+    };
+    let target_ext_confirm = request.confirm_external_payload;
+    let target_tools_confirm = request.confirm_unrestricted_tools;
     if target_status.is_none()
         && target_auto.is_none()
         && target_agent.is_none()
@@ -457,6 +650,13 @@ pub async fn update(
         && target_severity.is_none()
         && target_path.is_none()
         && target_stage.is_none()
+        && target_assignee.is_none()
+        && target_pr_deny_paths.is_none()
+        && target_max_runs_per_hour.is_none()
+        && target_max_runs_per_day.is_none()
+        && target_max_prs_per_day.is_none()
+        && target_ext_confirm.is_none()
+        && target_tools_confirm.is_none()
     {
         return Err(ApiError::bad_request(
             "at least one setting must be provided",
@@ -501,6 +701,22 @@ pub async fn update(
                         )));
                     }
                 }
+                if let Some(Some(assignee_id)) = target_assignee {
+                    if !human_eligible_for_webhook_channel(
+                        conn,
+                        workspace_id,
+                        row.channel_id,
+                        assignee_id,
+                    )
+                    .await?
+                    {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            "invalid_assignee_person",
+                            "assignee person must be an active non-guest member of this channel",
+                        )));
+                    }
+                }
                 let next_status = target_status.unwrap_or(row.ingress_status);
                 let next_auto = target_auto.unwrap_or(row.automation_paused);
                 let next_agent = target_agent.unwrap_or(row.assigned_agent_id);
@@ -512,6 +728,139 @@ pub async fn update(
                     None if target_agent.is_some() => default_automation_stage(next_agent),
                     None => row.automation_stage,
                 };
+                if let Err(rejection) = check_webhook_automation_change_allowed(
+                    row.automation_stage,
+                    target_stage,
+                    target_agent,
+                    next_stage,
+                    target_auto,
+                ) {
+                    return Ok(Err(rejection));
+                }
+                let assigned_agent_changed = next_agent != row.assigned_agent_id;
+                let needs_default_resolution = target_assignee == Some(None)
+                    || (target_assignee.is_none()
+                        && assigned_agent_changed
+                        && next_agent.is_some()
+                        && row.pending_assignee_member_id.is_none()
+                        && (row.assignee_member_id == Some(row.created_by)
+                            || row.assignee_member_id.is_none()));
+                let eligible_agent_owner = if needs_default_resolution {
+                    if let Some(agent_id) = next_agent {
+                        match load_agent_owner_human_id(conn, workspace_id, agent_id).await? {
+                            Some(owner_id)
+                                if human_eligible_for_webhook_channel(
+                                    conn,
+                                    workspace_id,
+                                    row.channel_id,
+                                    owner_id,
+                                )
+                                .await? =>
+                            {
+                                Some(owner_id)
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                let creator_eligible = if target_assignee == Some(None) {
+                    human_eligible_for_webhook_channel(
+                        conn,
+                        workspace_id,
+                        row.channel_id,
+                        row.created_by,
+                    )
+                    .await?
+                } else {
+                    true
+                };
+                let assignee_plan = resolve_assignee_update(AssigneePlanInput {
+                    created_by: row.created_by,
+                    actor_member_id: member_id,
+                    current_assignee: row.assignee_member_id,
+                    current_pending: row.pending_assignee_member_id,
+                    requested_assignee: target_assignee,
+                    assigned_agent_changed,
+                    next_agent_present: next_agent.is_some(),
+                    eligible_agent_owner,
+                    creator_eligible,
+                });
+                if requires_eligible_assignee(next_auto, next_agent, next_stage) {
+                    let assignee_ok = match assignee_plan.assignee_member_id {
+                        Some(aid) => {
+                            human_eligible_for_webhook_channel(
+                                conn,
+                                workspace_id,
+                                row.channel_id,
+                                aid,
+                            )
+                            .await?
+                        }
+                        None => false,
+                    };
+                    if !assignee_ok {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            "assignee_person_required",
+                            "an eligible accepted assignee person is required for active automation",
+                        )));
+                    }
+                }
+                let now = chrono::Utc::now();
+                let next_assignee = assignee_plan.assignee_member_id;
+                let next_accepted_at = match next_assignee {
+                    None => None,
+                    Some(_) if assignee_plan.accepted_now => Some(now),
+                    Some(_) => row.assignee_accepted_at.or(Some(now)),
+                };
+                let next_pending = assignee_plan.pending_assignee_member_id;
+                let next_nominated_at = match next_pending {
+                    None => None,
+                    Some(_) if assignee_plan.nominated_now => Some(now),
+                    Some(_) => row.pending_assignee_nominated_at.or(Some(now)),
+                };
+                let next_nominated_by = match next_pending {
+                    None => None,
+                    Some(_) if assignee_plan.nominated_now => Some(member_id),
+                    Some(_) => row.pending_assignee_nominated_by.or(Some(member_id)),
+                };
+                let next_pr_deny_paths =
+                    target_pr_deny_paths.unwrap_or_else(|| row.pr_deny_paths.clone());
+                let next_max_runs_per_hour =
+                    target_max_runs_per_hour.unwrap_or(row.max_runs_per_hour);
+                let next_max_runs_per_day =
+                    target_max_runs_per_day.unwrap_or(row.max_runs_per_day);
+                let next_max_prs_per_day =
+                    target_max_prs_per_day.unwrap_or(row.max_prs_per_day);
+                let (next_ext_confirm, next_tools_confirm) = if next_agent.is_none() {
+                    if target_ext_confirm == Some(true) || target_tools_confirm == Some(true) {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            "execution_site_confirmation_requires_agent",
+                            "execution site confirmation requires an assigned agent",
+                        )));
+                    }
+                    (false, false)
+                } else {
+                    let base_ext = if assigned_agent_changed {
+                        false
+                    } else {
+                        row.external_payload_confirmed()
+                    };
+                    let base_tools = if assigned_agent_changed {
+                        false
+                    } else {
+                        row.unrestricted_tools_confirmed()
+                    };
+                    (
+                        target_ext_confirm.unwrap_or(base_ext),
+                        target_tools_confirm.unwrap_or(base_tools),
+                    )
+                };
                 if next_status == row.ingress_status
                     && next_auto == row.automation_paused
                     && next_agent == row.assigned_agent_id
@@ -519,6 +868,14 @@ pub async fn update(
                     && next_severity == row.signal_severity
                     && next_path == row.group_key_path
                     && next_stage == row.automation_stage
+                    && next_assignee == row.assignee_member_id
+                    && next_pending == row.pending_assignee_member_id
+                    && next_pr_deny_paths == row.pr_deny_paths
+                    && next_max_runs_per_hour == row.max_runs_per_hour
+                    && next_max_runs_per_day == row.max_runs_per_day
+                    && next_max_prs_per_day == row.max_prs_per_day
+                    && next_ext_confirm == row.external_payload_confirmed()
+                    && next_tools_confirm == row.unrestricted_tools_confirmed()
                 {
                     return Ok(Ok(row));
                 }
@@ -534,6 +891,17 @@ pub async fn update(
                         signal_severity: next_severity,
                         group_key_path: next_path.as_deref(),
                         automation_stage: next_stage,
+                        assignee_member_id: next_assignee,
+                        assignee_accepted_at: next_accepted_at,
+                        pending_assignee_member_id: next_pending,
+                        pending_assignee_nominated_at: next_nominated_at,
+                        pending_assignee_nominated_by: next_nominated_by,
+                        pr_deny_paths: &next_pr_deny_paths,
+                        max_runs_per_hour: next_max_runs_per_hour,
+                        max_runs_per_day: next_max_runs_per_day,
+                        max_prs_per_day: next_max_prs_per_day,
+                        external_payload_confirmed: next_ext_confirm,
+                        unrestricted_tools_confirmed: next_tools_confirm,
                     },
                     member_id,
                     via_token,
@@ -577,6 +945,111 @@ pub async fn update(
     let row = settle_db("webhooks.update", outcome)?;
     Ok(Json(WebhookUpdateResponse {
         installation: installation_dto(row),
+    }))
+}
+
+/// `POST /v1/workspaces/{ws}/webhooks/{installation}/assignee-decision` (#7760, ADR-0235 D2 · D9,
+/// ADR-0229 R81): nominated or assigned person accepts, declines, or withdraws for themselves.
+/// Admin proxy acceptance is always refused (`403 assignee_self_decision_required`).
+pub async fn decide_assignee(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, installation)): Path<(String, String)>,
+    Json(request): Json<WebhookAssigneeDecisionRequest>,
+) -> Result<Json<WebhookAssigneeDecisionResponse>, ApiError> {
+    require_human(&principal, "human app session required")?;
+    if full.is_none() {
+        return Err(ApiError::forbidden("human app session required"));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let installation_id = path_uuid(&installation, "invalid installation id")?;
+    let decision = AssigneeDecision::parse(&request.decision)
+        .ok_or_else(|| ApiError::bad_request("decision must be accept, decline, or withdraw"))?;
+    let member_id = principal.member_id;
+    let via_token = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<InstallationRow> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let Some(row) =
+                    load_installation_for_update(conn, workspace_id, installation_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                };
+                let is_self_subject = row.pending_assignee_member_id == Some(member_id)
+                    || row.assignee_member_id == Some(member_id);
+                if !is_self_subject
+                    && !channel_accepts_installation_by(
+                        conn,
+                        workspace_id,
+                        row.channel_id,
+                        member_id,
+                    )
+                    .await?
+                {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                }
+                if let Err(AssigneeDecisionError::NotTargetMember) = check_assignee_decision_actor(
+                    decision,
+                    member_id,
+                    row.assignee_member_id,
+                    row.pending_assignee_member_id,
+                ) {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::FORBIDDEN,
+                        "assignee_self_decision_required",
+                        "only the nominated or assigned member may make this decision",
+                    )));
+                }
+                if !row.is_active() || row.ingress_status == IngressStatus::Revoked {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "webhook installation is revoked",
+                    )));
+                }
+                if decision == AssigneeDecision::Accept
+                    && !human_eligible_for_webhook_channel(
+                        conn,
+                        workspace_id,
+                        row.channel_id,
+                        member_id,
+                    )
+                    .await?
+                {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::FORBIDDEN,
+                        "assignee_not_eligible",
+                        "assignee person must be an active non-guest member of the signal channel",
+                    )));
+                }
+                let applied = apply_assignee_decision_in_tx(
+                    conn,
+                    workspace_id,
+                    &row,
+                    decision,
+                    member_id,
+                    via_token,
+                )
+                .await?;
+                if let Some(notice) = applied.pause_notice {
+                    emit_webhook_pause_notifications_in_tx(conn, workspace_id, &[notice]).await?;
+                }
+                Ok(Ok(applied.installation))
+            })
+        })
+        .await;
+
+    let row = settle_db("webhooks.decide_assignee", outcome)?;
+    Ok(Json(WebhookAssigneeDecisionResponse {
+        installation_id: row.id.to_string(),
+        channel_id: row.channel_id.to_string(),
+        decision: decision.as_db_label().to_string(),
+        assignee_member_id: row.assignee_member_id.map(|id| id.to_string()),
+        assignee_accepted_at_ms: row.assignee_accepted_at.map(epoch_ms),
+        pending_assignee_member_id: row.pending_assignee_member_id.map(|id| id.to_string()),
+        pending_assignee_nominated_at_ms: row.pending_assignee_nominated_at.map(epoch_ms),
+        automation_paused: row.automation_paused,
     }))
 }
 
@@ -700,8 +1173,13 @@ pub async fn send_test(
                 else {
                     return Ok(Err(ApiError::not_found("webhook installation not found")));
                 };
-                if !channel_accepts_installation_by(conn, workspace_id, row.channel_id, member_id)
-                    .await?
+                if !momo_webhook::installations::channel_accepts_new_installation_by(
+                    conn,
+                    workspace_id,
+                    row.channel_id,
+                    member_id,
+                )
+                .await?
                 {
                     return Ok(Err(ApiError::not_found("webhook installation not found")));
                 }
@@ -952,6 +1430,23 @@ mod tests {
             signal_severity: "normal".into(),
             group_key_path: None,
             automation_stage: "notify_only".into(),
+            created_by: Uuid::from_u128(5).to_string(),
+            assignee_member_id: Some(Uuid::from_u128(5).to_string()),
+            assignee_accepted_at_ms: Some(1),
+            pending_assignee_member_id: None,
+            pending_assignee_nominated_at_ms: None,
+            pr_deny_paths: vec![],
+            effective_pr_deny_paths: momo_webhook::SERVER_FIXED_PR_DENY_PATHS
+                .iter()
+                .map(|path| (*path).to_string())
+                .collect(),
+            max_runs_per_hour: 6,
+            max_runs_per_day: 30,
+            max_prs_per_day: 5,
+            external_payload_confirmed: false,
+            unrestricted_tools_confirmed: false,
+            external_payload_confirmed_at_ms: None,
+            unrestricted_tools_confirmed_at_ms: None,
             created_at_ms: 1,
             updated_at_ms: 2,
         }
@@ -1066,7 +1561,7 @@ mod tests {
     #[test]
     fn update_request_accepts_signal_settings_and_rejects_multi_agent_or_unknown() {
         let ok: UpdateWebhookRequest = serde_json::from_str(
-            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work"}"#,
+            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work","prDenyPaths":["infra/**"],"maxRunsPerHour":2,"maxRunsPerDay":10,"maxPrsPerDay":3,"confirmExternalPayload":true,"confirmUnrestrictedTools":false}"#,
         )
         .expect("valid settings");
         assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
@@ -1079,16 +1574,40 @@ mod tests {
             Some(Some(vec!["ticket".into(), "id".into()]))
         );
         assert_eq!(ok.automation_stage.as_deref(), Some("open_work"));
+        assert_eq!(ok.pr_deny_paths, Some(Some(vec!["infra/**".into()])));
+        assert_eq!(ok.max_runs_per_hour, Some(Some(2)));
+        assert_eq!(ok.max_runs_per_day, Some(Some(10)));
+        assert_eq!(ok.max_prs_per_day, Some(Some(3)));
+        assert_eq!(ok.confirm_external_payload, Some(true));
+        assert_eq!(ok.confirm_unrestricted_tools, Some(false));
+
+        let cleared: UpdateWebhookRequest = serde_json::from_str(
+            r#"{"prDenyPaths":null,"maxRunsPerHour":null,"maxPrsPerDay":null}"#,
+        )
+        .expect("null clears");
+        assert_eq!(cleared.pr_deny_paths, Some(None));
+        assert_eq!(cleared.max_runs_per_hour, Some(None));
+        assert_eq!(cleared.max_runs_per_day, None);
+        assert_eq!(cleared.max_prs_per_day, Some(None));
 
         let absent: UpdateWebhookRequest =
             serde_json::from_str(r#"{"signalType":"alert"}"#).expect("partial");
         assert_eq!(absent.assigned_agent_id, None);
         assert_eq!(absent.group_key_path, None);
+        assert_eq!(absent.pr_deny_paths, None);
+        assert_eq!(absent.max_runs_per_hour, None);
+        assert_eq!(absent.max_runs_per_day, None);
+        assert_eq!(absent.max_prs_per_day, None);
+        assert_eq!(absent.confirm_external_payload, None);
+        assert_eq!(absent.confirm_unrestricted_tools, None);
 
         for bad in [
             r#"{"ingressStatus":"paused","extra":1}"#,
+            r#"{"effectivePrDenyPaths":[]}"#,
             r#"{"assignedAgentId":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
             r#"{"assignedAgentIds":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
+            r#"{"confirmExternalPayload":"true"}"#,
+            r#"{"confirmUnrestrictedTools":1}"#,
         ] {
             assert!(
                 serde_json::from_str::<UpdateWebhookRequest>(bad).is_err(),
@@ -1187,6 +1706,184 @@ mod tests {
                     assert!(momo_webhook::parse_raw_json(&bytes, "t").is_ok());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn assignee_update_and_decision_requests_refuse_multi_person_and_proxy_fields() {
+        let u1 = Uuid::from_u128(1).to_string();
+        let u2 = Uuid::from_u128(2).to_string();
+        for bad_update in [
+            serde_json::json!({"assigneeMemberId": [u1, u2]}),
+            serde_json::json!({"assigneeMemberIds": [u1]}),
+            serde_json::json!({"pendingAssigneeMemberId": u1}),
+        ] {
+            assert!(
+                serde_json::from_value::<UpdateWebhookRequest>(bad_update.clone()).is_err(),
+                "must reject {bad_update}"
+            );
+        }
+        let parsed: UpdateWebhookRequest =
+            serde_json::from_value(serde_json::json!({"assigneeMemberId": format!("{u1},{u2}")}))
+                .expect("string decodes");
+        let raw = parsed.assignee_member_id.flatten().expect("present");
+        assert!(path_uuid(&raw, "invalid assigneeMemberId").is_err());
+
+        for bad_decision in [
+            serde_json::json!({"decision": "accept", "memberId": u1}),
+            serde_json::json!({"decision": "accept", "assigneeMemberId": u1}),
+            serde_json::json!({"decision": "accept", "onBehalfOf": u1}),
+        ] {
+            assert!(
+                serde_json::from_value::<WebhookAssigneeDecisionRequest>(bad_decision.clone())
+                    .is_err(),
+                "decision body must refuse proxy field {bad_decision}"
+            );
+        }
+    }
+
+    #[test]
+    fn active_automation_always_requires_eligible_assignee_even_without_explicit_unpause() {
+        let ag = Some(Uuid::from_u128(99));
+        assert!(requires_eligible_assignee(
+            false,
+            ag,
+            AutomationStage::OpenWork
+        ));
+        assert!(!requires_eligible_assignee(
+            true,
+            ag,
+            AutomationStage::OpenWork
+        ));
+        assert!(!requires_eligible_assignee(
+            false,
+            None,
+            AutomationStage::OpenWork
+        ));
+        assert!(!requires_eligible_assignee(
+            false,
+            ag,
+            AutomationStage::NotifyOnly
+        ));
+    }
+
+    #[test]
+    fn webhook_automation_cut_refuses_execution_stages_and_resume_while_keeping_notify_open() {
+        let ag = Uuid::from_u128(0x7987);
+        let assert_refused = |res: Result<(), ApiError>, why: &str| {
+            let err = res.expect_err(why);
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{why}");
+            assert_eq!(err.code, Some(WEBHOOK_AUTOMATION_UNAVAILABLE_CODE), "{why}");
+        };
+
+        // Negative controls: explicit execution stage, implicit agent->open_work, and resume.
+        for current in [
+            AutomationStage::NotifyOnly,
+            AutomationStage::OpenWork,
+            AutomationStage::PullRequest,
+        ] {
+            for target in [AutomationStage::OpenWork, AutomationStage::PullRequest] {
+                assert_refused(
+                    check_webhook_automation_change_allowed(
+                        current,
+                        Some(target),
+                        None,
+                        target,
+                        None,
+                    ),
+                    "explicit execution stage must be refused",
+                );
+                assert_refused(
+                    check_webhook_automation_change_allowed(
+                        current,
+                        Some(target),
+                        None,
+                        target,
+                        Some(true),
+                    ),
+                    "explicit execution stage with pause must still be refused",
+                );
+            }
+            assert_refused(
+                check_webhook_automation_change_allowed(
+                    current,
+                    None,
+                    Some(Some(ag)),
+                    default_automation_stage(Some(ag)),
+                    None,
+                ),
+                "assigning agent without notify_only raises to open_work and must be refused",
+            );
+            assert_refused(
+                check_webhook_automation_change_allowed(current, None, None, current, Some(false)),
+                "resuming automation (automationPaused=false) must be refused",
+            );
+            assert_refused(
+                check_webhook_automation_change_allowed(
+                    current,
+                    Some(AutomationStage::NotifyOnly),
+                    None,
+                    AutomationStage::NotifyOnly,
+                    Some(false),
+                ),
+                "automationPaused=false alongside notify_only must still be refused",
+            );
+        }
+
+        // Positive controls: receive/notify edits, pausing, lowering to notify_only, clearing agent,
+        // and assigning an agent explicitly in notify_only stay allowed even on pre-existing rows.
+        for current in [
+            AutomationStage::NotifyOnly,
+            AutomationStage::OpenWork,
+            AutomationStage::PullRequest,
+        ] {
+            assert!(
+                check_webhook_automation_change_allowed(current, None, None, current, None).is_ok(),
+                "receive/metadata update on {current:?} must stay allowed"
+            );
+            assert!(
+                check_webhook_automation_change_allowed(current, None, None, current, Some(true))
+                    .is_ok(),
+                "pausing automation on {current:?} must stay allowed"
+            );
+            assert!(
+                check_webhook_automation_change_allowed(
+                    current,
+                    Some(AutomationStage::NotifyOnly),
+                    None,
+                    AutomationStage::NotifyOnly,
+                    None,
+                )
+                .is_ok(),
+                "setting/lowering to notify_only from {current:?} must stay allowed"
+            );
+            assert!(
+                check_webhook_automation_change_allowed(
+                    current,
+                    Some(AutomationStage::NotifyOnly),
+                    Some(Some(ag)),
+                    AutomationStage::NotifyOnly,
+                    None,
+                )
+                .is_ok(),
+                "assigning agent in notify_only from {current:?} must stay allowed"
+            );
+            assert!(
+                check_webhook_automation_change_allowed(
+                    current,
+                    None,
+                    Some(None),
+                    default_automation_stage(None),
+                    None,
+                )
+                .is_ok(),
+                "clearing agent from {current:?} must stay allowed"
+            );
+        }
+
+        // Acceptance 2 invariant: ingress switches remain closed so stored rows never start runs.
+        const {
+            assert!(!crate::routes::webhook_ingress::UNANSWERED_CHECKS.switches_on);
         }
     }
 }
