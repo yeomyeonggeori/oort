@@ -136,6 +136,7 @@ import {SheetDragSurface} from './sheetDrag';
 import {SheetKitSurface} from './sheetKit';
 import {ExpressionPhotoSurface} from './expressionPhoto';
 import {ExpressionNameSurface} from './expressionName';
+import {ExpressionSuggestSurface} from './expressionSuggest';
 import {ProfileSheetSurface} from './profileSheet';
 import {ConversationMenuSurface} from './conversationMenu';
 import {ConversationHeaderSurface} from './conversationHeader';
@@ -2275,6 +2276,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name === 'expressionname' || name.startsWith('expressionname-')) {
     return <ExpressionNameSurface which={name.slice('expressionname'.length).replace(/^-/, '')} />;
   }
+  // #8110: 치는 동안 뜨는 이모티콘 줄(`measure/expressionSuggest.tsx`, 배송되는 대화 화면 부품 + 코어 가짜 서버, 합성 그림·가상 이름).
+  if (name === 'expressionsuggest') return <ExpressionSuggestSurface />;
   // #4319: 대화 머리 ⋮ 시트(`measure/conversationMenu.tsx`, 배송되는 시트 + 고정 데이터, 가상 인물).
   if (name === 'convmenu' || name.startsWith('convmenu-')) {
     return <ConversationMenuSurface which={name.slice('convmenu'.length).replace(/^-/, '')} />;

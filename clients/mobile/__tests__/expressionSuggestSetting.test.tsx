@@ -1,12 +1,11 @@
 import 'react-native-url-polyfill/auto';
-import React from 'react';
+import React, {useState} from 'react';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 import {Keyboard, Text} from 'react-native';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {createExpressionFixtureServer, type ExpressionFixtureRequest} from '@momo/core/features/expressions/fixtureServer';
 import {FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID} from '@momo/core/features/expressions/fixtures';
 import {FIXTURE_MEDIA} from '@momo/core/features/expressions/fixtureMedia';
-import {resetSuggestMuteForTest} from '@momo/core/features/expressions/suggestMute';
 import type {Expression} from '@momo/core/features/expressions/types';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
@@ -15,6 +14,7 @@ import {emojiFrequency, emojiSkinTone} from '../src/features/emoji/preferences';
 import {resetPanelTab} from '../src/features/expressions/ExpressionKeyboardPanel';
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {createPhoneExpressionStore, type PhoneExpressionStore} from '../src/features/expressions/store';
+import {resetSuggestMemoryForTest} from '../src/features/expressions/suggestMemory';
 import {useExpressionSuggest} from '../src/features/expressions/useExpressionSuggest';
 import {
   readExpressionSuggestOn,
@@ -35,7 +35,7 @@ jest.mock('../src/features/expressions/ExpressionImage', () => {
 
 // =============================================================================
 // 설정 › 보기 › 「이모티콘 추천」 켜기·끄기 (#5493, 웹 설정 › 모양 › 대화 표시의 짝 — 전체 추천 끄기 스위치).
-//   · 끄면 입력창 위 추천 줄이 서지 않고(맞는 낱말을 쳐도 0), 켜면 앱을 다시 켜지 않아도 이미 친 글에 0.3초 뒤 다시 선다.
+//   · 끄면 입력창 위 추천 줄이 서지 않고(맞는 낱말을 쳐도 0), 켜면 앱을 다시 켜지 않아도 이미 친 글에 다시 선다.
 //   · 값은 이 기기 · 이 워크스페이스 · 이 사람의 것(`NON_SECRET_KEYS.expressionSuggest`): 다른 사람의 끔은 닿지 않고, 옛 모양·깨진 값은 켜짐, 저장소가 막혀도 스위치는 눌린 대로 선다.
 //   · 줄을 만드는 훅 한 곳이 값을 읽는다: 대화 입력창이든 스레드 입력창이든 그 훅을 쓰는 곳은 모두 따라온다(훅을 직접 불러 잰다).
 // 설정 페이지 안의 자리(보기 카드·스위치 상태)는 `settingsPage.test.tsx` 의 같은 이름 묶음이 잰다. 가짜: 서버(코어 fixture)·표준 이모지 목록·그림 부품.
@@ -123,7 +123,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   kv = memoryKv();
   __setNonSecretStore(kv);
-  resetSuggestMuteForTest();
+  resetSuggestMemoryForTest();
   resetExpressionSuggestSettingForTest();
   resetPanelTab();
   rememberEmojiCatalog(null);
@@ -164,7 +164,7 @@ describe('입력창 - 끄면 줄이 서지 않고, 켜면 앱을 다시 켜지 �
     expect(row()).not.toBeNull();
   });
 
-  it('설정 스위치를 누르면 떠 있던 줄이 그 순간 걷히고, 다시 누르면 이미 친 글에 0.3초 뒤 다시 선다', async () => {
+  it('설정 스위치를 누르면 떠 있던 줄이 그 순간 걷히고, 다시 누르면 이미 친 글에 다시 선다', async () => {
     const store = await loadedStore();
     mount(store);
     expect(switchValue()).toBe(true); // 기본은 켜짐
@@ -178,13 +178,12 @@ describe('입력창 - 끄면 줄이 서지 않고, 켜면 앱을 다시 켜지 �
     expect(input().props.value).toBe('ㅋㅋㅋ'); // 쓰던 글은 그대로
     wait(1000);
     expect(row()).toBeNull();
-    typeAndPause('한숨'); // 끈 채로 글을 바꿔 쳐도 줄이 없다
+    typeAndPause('ㅋㅋㅋㅋ'); // 끈 채로 글을 바꿔 쳐도 줄이 없다
     expect(row()).toBeNull();
     expect(settingMap()[SETTING_KEY]).toEqual({v: 1, workspaceId: FIXTURE_WORKSPACE_ID, memberId: FIXTURE_MEMBER_ID, on: false});
 
     fireEvent.press(rowSwitch());
     expect(switchValue()).toBe(true);
-    expect(row()).toBeNull(); // 켜도 0.3초는 기다린다
     wait(300);
     expect(row()).not.toBeNull();
     expect(settingMap()[SETTING_KEY]).toEqual({v: 1, workspaceId: FIXTURE_WORKSPACE_ID, memberId: FIXTURE_MEMBER_ID, on: true});
@@ -192,10 +191,14 @@ describe('입력창 - 끄면 줄이 서지 않고, 켜면 앱을 다시 켜지 �
 
   it('줄을 만드는 훅 한 곳이 값을 읽는다 - 이 훅을 쓰는 입력창(대화·스레드)은 모두 따라온다', async () => {
     const store = await loadedStore();
-    const seen: number[] = [];
+    let type: (next: string) => void = () => {};
     function Probe({enabled}: {enabled: boolean}) {
-      const suggest = useExpressionSuggest({scope: SCOPE, text: 'ㅋㅋㅋ', enabled});
-      seen.push(suggest.items.length);
+      const [text, setText] = useState('');
+      const suggest = useExpressionSuggest({scope: SCOPE, text, enabled});
+      type = next => {
+        setText(next);
+        suggest.typed(next, next.length);
+      };
       return <Text testID="probe">{String(suggest.items.length)}</Text>;
     }
     render(
@@ -203,7 +206,7 @@ describe('입력창 - 끄면 줄이 서지 않고, 켜면 앱을 다시 켜지 �
         <Probe enabled />
       </PhoneExpressions.Provider>,
     );
-    wait(300);
+    act(() => type('ㅋㅋㅋ'));
     expect(screen.getByTestId('probe')).toHaveTextContent('1'); // 켜짐: 맞는 그림 하나
     act(() => writeExpressionSuggestOn(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, false));
     expect(screen.getByTestId('probe')).toHaveTextContent('0'); // 그 순간 걷힌다
