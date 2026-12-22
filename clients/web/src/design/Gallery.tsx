@@ -137,7 +137,7 @@ import { LoadFailed } from "@/features/common/LoadFailed";
 import { NeedsReply } from "@/features/common/NeedsReply";
 import { AgentNameLinks } from "@/features/aiHub/AgentNameLinks";
 import { SetupStep } from "@/features/aiHub/SetupStep";
-import { StateWord } from "@/features/aiHub/StateWord";
+import { StateWord } from "@/design/ui/state-word";
 import { Fold } from "@/features/hostedAgents/Fold";
 import {
   CHANNEL_HEADER_GROUP_CLASS,
@@ -2373,10 +2373,14 @@ function NewPartsGallery() {
         <Card className="flex flex-col gap-3 p-card">
           <div className="flex flex-wrap items-center gap-3">
             <NeedsReply testId="gallery-needs-reply" />
-            <StateWord tone="ok">{t("common.galleryAdmin.toneOk")}</StateWord>
-            <StateWord tone="warn">{t("common.galleryAdmin.toneWarn")}</StateWord>
-            <StateWord tone="bad">{t("common.galleryAdmin.toneDanger")}</StateWord>
-            <StateWord tone="mute">{t("common.galleryAdmin.toneNeutral")}</StateWord>
+            <Export name="StateWord">
+              <div className="flex flex-wrap items-center gap-3">
+                <StateWord tone="ok">{t("common.galleryAdmin.toneOk")}</StateWord>
+                <StateWord tone="warn">{t("common.galleryAdmin.toneWarn")}</StateWord>
+                <StateWord tone="bad">{t("common.galleryAdmin.toneDanger")}</StateWord>
+                <StateWord tone="mute">{t("common.galleryAdmin.toneNeutral")}</StateWord>
+              </div>
+            </Export>
           </div>
           <div className="flex flex-col gap-2" data-testid="gallery-progress-bars">
             <progress className="progress-bar" data-tone="ink" value={90} max={100} aria-hidden="true" />

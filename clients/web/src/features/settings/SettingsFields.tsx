@@ -13,7 +13,7 @@ import { ListboxSelect } from "@/design/ui/listbox-select";
 import { StatusChip as UiStatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
-import { StateWord } from "@/features/aiHub/StateWord";
+import { StateWord } from "@/design/ui/state-word";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { choiceRadiosHintId } from "./fieldIds";
