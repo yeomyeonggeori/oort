@@ -124,6 +124,20 @@ interface Nesting {
 const NestingContext = createContext<Nesting | null>(null);
 
 /**
+ * 참인 동안 이 층의 가장자리 밀기를 쉬게 한다 — 가장자리에서 시작했지만 뒤로가기가 아닌 손짓(이모티콘을 꾹 눌러 크게 본 채 옆으로 밀기, #8110)이 쓴다.
+ * 안쪽 층이 자기를 알리는 길(위 「겹쳐 있으면 안쪽이 이긴다」)을 그대로 쓴다. 칸이 응답자를 안 내주는 것으로는 부족하다: RN 은 거절을 묻기 **전에** 새 응답자에게
+ * grant 를 보내서, 거절당한 판이 문턱만큼 밀린 채 남는다(시뮬레이터 실측 12pt).
+ */
+export function useHoldEdgeSwipe(on: boolean): void {
+  const nesting = useContext(NestingContext);
+  useEffect(() => {
+    if (!on || nesting === null) return undefined;
+    nesting.enter();
+    return () => nesting.leave();
+  }, [on, nesting]);
+}
+
+/**
  * 층이 어떻게 들어오는가. 없으면 움직임 없이 선다(`enter` 를 안 준 층). `rise` 는 아래에서 올라오는 모달 페이지,
  * `push` 는 오른쪽에서 밀려 들어오는 스택의 안쪽 장.
  */

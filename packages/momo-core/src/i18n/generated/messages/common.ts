@@ -52,6 +52,7 @@ export const messageKeys = [
   "common.galleryAdmin.cardHeadLabel",
   "common.galleryAdmin.cardHeadSampleTitle",
   "common.galleryAdmin.heading",
+  "common.galleryAdmin.newPartsHeading",
   "common.galleryAdmin.noticeBandLabel",
   "common.galleryAdmin.noticeNeutralAction",
   "common.galleryAdmin.noticeNeutralDetail",
@@ -168,6 +169,7 @@ export const argumentSpecs = {
   "common.galleryAdmin.cardHeadLabel": {},
   "common.galleryAdmin.cardHeadSampleTitle": {},
   "common.galleryAdmin.heading": {},
+  "common.galleryAdmin.newPartsHeading": {},
   "common.galleryAdmin.noticeBandLabel": {},
   "common.galleryAdmin.noticeNeutralAction": {},
   "common.galleryAdmin.noticeNeutralDetail": {},
@@ -283,6 +285,7 @@ export interface MessageArgs {
   "common.galleryAdmin.cardHeadLabel": Record<string, never>;
   "common.galleryAdmin.cardHeadSampleTitle": Record<string, never>;
   "common.galleryAdmin.heading": Record<string, never>;
+  "common.galleryAdmin.newPartsHeading": Record<string, never>;
   "common.galleryAdmin.noticeBandLabel": Record<string, never>;
   "common.galleryAdmin.noticeNeutralAction": Record<string, never>;
   "common.galleryAdmin.noticeNeutralDetail": Record<string, never>;

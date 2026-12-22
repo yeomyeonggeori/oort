@@ -71,6 +71,7 @@ import {
   OperatorNotice,
   SectionShell,
   StatusChip,
+  StatusWord,
   Subsection,
 } from "./SettingsFields";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
@@ -759,10 +760,10 @@ function SubscriptionRow({
         <span className="min-w-0 break-keep text-body font-medium text-ink">
           {formatEventKindsLabel(formatMessage, subscription.eventKinds)}
         </span>
-        <StatusChip tone={status.tone}>{status.label}</StatusChip>
-        <StatusChip tone="muted">{formatFormatLabel(formatMessage, format)}</StatusChip>
+        <StatusWord tone={status.tone}>{status.label}</StatusWord>
+        <StatusWord tone="muted">{formatFormatLabel(formatMessage, format)}</StatusWord>
         {scopeInfo.kind === "workspace" && (
-          <StatusChip tone="muted">{scopeInfo.label}</StatusChip>
+          <StatusWord tone="muted">{scopeInfo.label}</StatusWord>
         )}
         {bodyEgress && (
           <span data-testid="event-subscription-row-body-badge">

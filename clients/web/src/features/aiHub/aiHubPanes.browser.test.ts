@@ -450,7 +450,7 @@ const CSS_FILES = [
   "src/features/aiHub/MyPersonalKeysSection.tsx",
   "src/features/aiHub/tools/PersonalAgentRow.tsx",
   "src/features/aiHub/tools/toolCardParts.tsx",
-  "src/features/aiHub/tools/toolCardTone.ts",
+  "src/design/ui/state-word.tsx",
   "src/features/hostedAgents/PersonalAssistantsList.tsx",
   "src/design/ui/switch.tsx",
   "src/design/ui/dialog.tsx",
