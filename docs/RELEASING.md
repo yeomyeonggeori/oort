@@ -21,7 +21,7 @@
 
 **승격 → 프리퍼블리시(`gate:csp-deploy`) → 발행(dispatch · owner 승인) →
 digest 수거 → 태그(빌드 커밋에) → Release(digest 표) → 매니페스트 생성·커밋 →
-SELF_HOST 문면 확인.**
+SELF_HOST 문면 확인 → 서버 교체([relay 먼저](#8-서버-교체-relay-먼저)).**
 
 릴리스는 **main 기준**이다. 태그는 승격 커밋에 앉힌다 — track 브랜치 HEAD가
 아니다.
@@ -306,6 +306,36 @@ digest hex를 산문에 되넣지 않는다. `latest` / `sha-<commit>` 를 넣�
 ```sh
 IMAGE_REF="$(jq -r '"\(.images.app.ref)@\(.images.app.digest_list)"' releases/latest.json)"
 scripts/self_host_env.sh --published-image "$IMAGE_REF"
+```
+
+---
+
+## 8. 서버 교체: relay 먼저
+
+방을 나갔거나 추방된 사람의 실시간 구독은 새 api가 넣은 해제 행을 **새 relay**가 끊는다(#5393).
+옛 relay는 그 행을 `failed`로 끝낸다. 새 api와 옛 relay가 함께 도는 동안 나간 사람은 다시
+접속할 때까지 그 방의 새 글을 받는다.
+
+1. **relay**를 새 이미지로 바꾼다.
+2. **옛 relay가 꺼진 것을 확인한다.** 새 relay가 떴다는 것만으로는 모자란다.
+3. **api**와 나머지를 바꾼다.
+
+되돌릴 때는 거꾸로 api를 먼저, relay를 나중에 바꾼다.
+
+- compose: `scripts/self_host_env.sh --compose up -d --pull missing --wait relay`를 먼저 돌린다.
+  relay는 migrate가 끝나야 뜬다.
+- Railway: [infra/railway/README.md](../infra/railway/README.md) 「Backups and upgrades」.
+  migration이 api의 pre-deploy에서 돌기 때문에 새 relay가 잠시 옛 스키마에서 돈다.
+  v0.1.47 스키마에서 도는 것은 확인했다(2026-12-22, 하트비트 경고만 남는다).
+  새 relay가 새 migration을 요구하는 판이면 옛 relay를 먼저 끄고 → api → 새 relay 차례로 한다.
+  그동안 실시간은 멈추지만 글은 저장되고 대기 행으로 남았다가 나간다.
+
+**틈이 있었다면**(새 api와 옛 relay가 함께 돌았다면) 새 relay만 도는 상태에서 버려진 해제 행을
+되살린다. `RELAY_DATABASE_URL`(`momo_relay`)로 돌린다. `momo_app`은 RLS 때문에 오류 없이 0행만 고친다.
+
+```sql
+UPDATE outbox SET status='pending', attempts=0, available_at=now()
+ WHERE kind='broadcast' AND method LIKE 'unsubscribe%' AND status='failed';
 ```
 
 ---

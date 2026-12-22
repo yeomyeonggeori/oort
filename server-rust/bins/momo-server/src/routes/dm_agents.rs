@@ -845,6 +845,9 @@ async fn remove_seated_agent_under_room_lock_in_tx(
     if admitted_changed == 0 && membership_changed == 0 {
         return Ok(false);
     }
+    if membership_changed > 0 {
+        momo_outbox::emit_room_release_in_tx(conn, ws, channel, agent).await?;
+    }
     let name: String =
         sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
             .bind(ws)
