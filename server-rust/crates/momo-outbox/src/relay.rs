@@ -39,6 +39,7 @@ pub async fn claim_batch(pool: &PgPool, batch_size: i64) -> Result<Vec<ClaimedRo
             "WITH claimed AS ( \
              SELECT id FROM outbox \
               WHERE kind IN ('broadcast', 'webhook_delivery') \
+                AND method NOT IN ('unsubscribe', 'unsubscribe.recheck') \
                 AND status = 'pending' \
                 AND available_at <= now() \
               ORDER BY id \
@@ -90,19 +91,39 @@ pub const NOTIFY_CHANNEL: &str = "outbox";
 /// This is [`claim_batch`] narrowed to `kind='broadcast'`: the relay publishes
 /// to Centrifugo only. `webhook_delivery` / `push_candidate` / `agent_job` rows
 /// belong to their own consumers (B1 gate lesson) and must not be drained here.
+///
+/// **Held rooms** (#5393, [`crate::release`]): while a release row of a room is waiting, a frame on
+/// that room's rail (`ch:`) or on one of its agents' progress rails (`agent:`) is not claimed,
+/// unless the release names it as committed before the leave. The room is read from the frame's own
+/// channel name (`ch:ws<WS>.<ROOM>`, `agent:ws<WS>.<ROOM>.<AGENT>`), because an agent rail's partition
+/// key is not always the room. The held rooms and the frames are read in one statement, hence one
+/// snapshot: a frame committed after a leave cannot be seen here without the leave's release row.
 pub async fn claim_broadcast_batch(
     pool: &PgPool,
     batch_size: i64,
 ) -> Result<Vec<ClaimedRow>, sqlx::Error> {
-    let rows: Vec<ClaimedRow> =
+    let mut rows: Vec<ClaimedRow> =
         sqlx::query_as::<_, (i64, String, i32, String, DateTime<Utc>, Uuid)>(
-            "WITH claimed AS ( \
-             SELECT id FROM outbox \
+            "WITH held AS MATERIALIZED ( \
+             SELECT upper(partition_key::text) AS room, payload->'before' AS before \
+               FROM outbox \
               WHERE kind = 'broadcast' \
                 AND status = 'pending' \
-                AND available_at <= now() \
-              ORDER BY id \
-              FOR UPDATE SKIP LOCKED \
+                AND method = 'unsubscribe' \
+                AND partition_key IS NOT NULL \
+         ), claimed AS ( \
+             SELECT f.id FROM outbox f \
+              WHERE f.kind = 'broadcast' \
+                AND f.status = 'pending' \
+                AND f.method NOT IN ('unsubscribe', 'unsubscribe.recheck') \
+                AND f.available_at <= now() \
+                AND (NOT EXISTS (SELECT 1 FROM held) \
+                     OR NOT EXISTS ( \
+                          SELECT 1 FROM held h \
+                           WHERE h.room = upper(split_part(f.payload->>'channel', '.', 2)) \
+                             AND NOT COALESCE(h.before @> to_jsonb(f.id), false))) \
+              ORDER BY f.id \
+              FOR UPDATE OF f SKIP LOCKED \
               LIMIT $1 \
          ) \
          UPDATE outbox o \
@@ -126,6 +147,8 @@ pub async fn claim_broadcast_batch(
             },
         )
         .collect();
+    // `RETURNING` follows the join plan, not the CTE's `ORDER BY`.
+    rows.sort_by_key(|row| row.id);
     Ok(rows)
 }
 

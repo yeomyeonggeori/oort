@@ -25,6 +25,9 @@
 //! * **no outbox SQL.** Every statement lives in `momo-outbox`; this crate calls
 //!   its API (invariant #3 stays a single-crate chokepoint).
 //! * **the only Centrifugo writer in the workspace** (invariant #2).
+//! * **a leaver's open subscriptions are ended here** (ADR-0221 D9 후속, #5393, [`release`]). A
+//!   release row is settled apart from the frames: it is retried until it succeeds, never `failed`
+//!   for a broker error, and its room's later frames wait for it.
 //! * **one judgment for a room with a read floor** (ADR-0177 증보 D17, [`audience`]):
 //!   a room frame whose target is below a live member's floor goes to the
 //!   personal channels of the members who can see the target instead of the
@@ -33,16 +36,18 @@
 pub mod audience;
 pub mod centrifugo;
 pub mod config;
+pub mod release;
 
 use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use momo_db::sqlx::postgres::PgListener;
 use momo_db::PgPool;
 use momo_outbox::{
-    backoff_seconds, claim_broadcast_batch, mark_done, mark_failed, requeue, ClaimedRow,
-    NOTIFY_CHANNEL,
+    backoff_seconds, claim_broadcast_batch, claim_release_batch, mark_done, mark_failed, requeue,
+    schedule_release_recheck, ClaimedRelease, ClaimedRow, RealtimeRelease, NOTIFY_CHANNEL,
 };
 use momo_wire::payload::BroadcastPayload;
 use tokio::sync::mpsc;
@@ -71,7 +76,18 @@ pub struct DrainStats {
     /// Of `published`: room frames that went to personal channels instead of the room
     /// (ADR-0177 증보 D17). A frame with no audience left counts here too.
     pub diverted: usize,
+    /// Release rows settled (#5393): the leaver's subscriptions are closed, or they are back.
+    pub released: usize,
+    /// Release rows that did not get through and stay queued; their rooms stay held.
+    pub release_retries: usize,
 }
+
+/// Longest wait between two tries of a release. Shorter than a frame's (60 s): a whole room waits.
+const RELEASE_BACKOFF_CAP_SECONDS: i64 = 10;
+
+/// How long the broker may take over one release, its fallback included. Shorter than a frame's HTTP
+/// timeout (10 s): releases run on the frames' own loop, so every room waits while one hangs.
+const RELEASE_CALL_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub struct Relay {
     pool: PgPool,
@@ -146,6 +162,7 @@ impl Relay {
         };
         for (row, payload) in decoded {
             match self.process(row, payload, &floored).await {
+                Settlement::Released => {}
                 Settlement::Published => stats.published += 1,
                 Settlement::Diverted => {
                     stats.published += 1;
@@ -155,7 +172,84 @@ impl Relay {
                 Settlement::Failed => stats.failed += 1,
             }
         }
+        // After the frames: a release waits for the frames committed before the leave. One at a time,
+        // and the first that does not get through ends the turn, so the frames of every other room
+        // wait for at most one hanging call. The rest were never claimed and are due next turn.
+        for _ in 0..self.config.claim_batch_size {
+            let Some(row) = claim_release_batch(&self.pool, 1).await?.pop() else {
+                break;
+            };
+            match self.process_release(&row).await {
+                Settlement::Released => stats.released += 1,
+                Settlement::Failed => stats.failed += 1,
+                _ => {
+                    stats.release_retries += 1;
+                    break;
+                }
+            }
+        }
         Ok(stats)
+    }
+
+    /// End the subscriptions one release row names and settle it. A broker or database error never
+    /// fails the row: the room stays held and the row comes back.
+    async fn process_release(&self, row: &ClaimedRelease) -> Settlement {
+        let release: RealtimeRelease = match serde_json::from_str(&row.payload) {
+            Ok(release) => release,
+            Err(error) => {
+                tracing::error!(outbox_id = row.id, error = %error, "release payload decode failed");
+                self.settle_failed(row.id, &format!("payload decode: {error}"))
+                    .await;
+                return Settlement::Failed;
+            }
+        };
+        let is_back = release::is_back(
+            &self.pool,
+            row.workspace_id,
+            row.channel_id,
+            release.member_id,
+        )
+        .await;
+        let user = release::broker_user(release.member_id);
+        let outcome = match (is_back, row.channel_id) {
+            (Err(error), _) => PublishOutcome::Transient(format!("membership read: {error}")),
+            (Ok(true), _) => {
+                if let Err(error) = mark_done(&self.pool, row.id, Some("member is back")).await {
+                    tracing::error!(outbox_id = row.id, error = %error, "mark_done failed");
+                }
+                return Settlement::Released;
+            }
+            (Ok(false), Some(channel_id)) if !release.disconnect => {
+                let rails = release::room_rails(row.workspace_id, channel_id, &release.agent_ids);
+                in_time(self.publisher.unsubscribe(&user, &rails)).await
+            }
+            (Ok(false), _) => in_time(self.publisher.disconnect(&user)).await,
+        };
+        let settled = match outcome {
+            PublishOutcome::Ok if row.recheck => mark_done(&self.pool, row.id, None).await,
+            PublishOutcome::Ok => schedule_release_recheck(&self.pool, row.id).await,
+            PublishOutcome::Transient(reason) | PublishOutcome::Permanent(reason) => {
+                let backoff = backoff_seconds(row.attempts).min(RELEASE_BACKOFF_CAP_SECONDS);
+                tracing::error!(
+                    outbox_id = row.id,
+                    attempts = row.attempts,
+                    backoff_seconds = backoff,
+                    room_held = !row.recheck && row.channel_id.is_some(),
+                    reason,
+                    "a member who left may still be subscribed; retrying"
+                );
+                if let Err(error) = requeue(&self.pool, row.id, backoff, &reason).await {
+                    tracing::error!(outbox_id = row.id, error = %error, "requeue failed");
+                }
+                return Settlement::Requeued;
+            }
+        };
+        if let Err(error) = settled {
+            // The lease runs out and the row is tried again; both calls are safe to repeat.
+            tracing::error!(outbox_id = row.id, error = %error, "release settle failed");
+            return Settlement::Requeued;
+        }
+        Settlement::Released
     }
 
     /// The `(workspace, room)` pairs of `rows` with a live member that has a read floor. The
@@ -190,7 +284,11 @@ impl Relay {
                     total.requeued += stats.requeued;
                     total.failed += stats.failed;
                     total.diverted += stats.diverted;
-                    if (stats.claimed as i64) < self.config.claim_batch_size {
+                    total.released += stats.released;
+                    total.release_retries += stats.release_retries;
+                    // A settled release may have freed frames this iteration could not claim.
+                    if (stats.claimed as i64) < self.config.claim_batch_size && stats.released == 0
+                    {
                         return total;
                     }
                 }
@@ -443,8 +541,17 @@ enum Settlement {
     Published,
     /// Published to personal channels instead of the room (or to nobody), ADR-0177 증보 D17.
     Diverted,
+    /// A release row is done with (#5393).
+    Released,
     Requeued,
     Failed,
+}
+
+/// A release call's outcome, or a retry when the broker has not answered in time.
+async fn in_time(call: impl Future<Output = PublishOutcome>) -> PublishOutcome {
+    tokio::time::timeout(RELEASE_CALL_TIMEOUT, call)
+        .await
+        .unwrap_or_else(|_| PublishOutcome::Transient("the broker did not answer in time".into()))
 }
 
 /// Hold a dedicated `LISTEN outbox` connection and nudge the drain loop on every

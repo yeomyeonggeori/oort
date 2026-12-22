@@ -46,6 +46,11 @@ pub enum Target {
     /// `data.seq` when the frame has one; otherwise the approval whose id is at this pointer in
     /// `data`, whose card is the target.
     EnvelopeSeqElseApprovalCardAt(&'static str),
+    /// The seq at this pointer in `data`, when the frame has one; without it, always the room. The
+    /// writer reads the seq itself (the relay's role may not read `work_item`): a work item whose title
+    /// came from a message is that message's text, so a member who may not read the message gets neither
+    /// of its frames (#8071, ADR-0222 증보 K2-4).
+    SeqAtElseRoom(&'static str),
 }
 
 /// Every event type published on a room channel and where its target is read from. The inventory
@@ -101,8 +106,14 @@ pub const ROOM_EVENTS: &[(&str, Target)] = &[
     ("huddle_ended", Target::Room),
     ("work.run.updated", Target::Room),
     ("agent.run.event", Target::Room),
-    ("work_item.event", Target::Room),
-    ("work_item.changed", Target::Room),
+    (
+        "work_item.event",
+        Target::SeqAtElseRoom("/payload/title_message_seq"),
+    ),
+    (
+        "work_item.changed",
+        Target::SeqAtElseRoom("/payload/title_message_seq"),
+    ),
 ];
 
 /// The classification of one room event type; `None` = unclassified.
@@ -187,6 +198,10 @@ fn resolve(data: &Value) -> Resolution {
             None => {
                 uuid_at(data, pointer).map_or(Resolution::Unknown, Resolution::LookupApprovalCard)
             }
+        },
+        Target::SeqAtElseRoom(pointer) => match data.pointer(pointer) {
+            None => Resolution::Room,
+            Some(seq) => seq.as_i64().map_or(Resolution::Unknown, Resolution::Seq),
         },
     }
 }
@@ -416,6 +431,21 @@ mod tests {
             )),
             Resolution::Seq(12)
         );
+        for kind in ["work_item.changed", "work_item.event"] {
+            assert_eq!(
+                resolve(&frame(kind, json!({"payload": {"title_message_seq": 8}}))),
+                Resolution::Seq(8)
+            );
+            assert_eq!(resolve(&frame(kind, json!({}))), Resolution::Room);
+            assert_eq!(
+                resolve(&frame(
+                    kind,
+                    json!({"payload": {"title_message_seq": null}})
+                )),
+                Resolution::Unknown,
+                "a seq that cannot be read is closed, not the room"
+            );
+        }
         assert_eq!(resolve(&frame("presence", json!({}))), Resolution::Room);
         assert_eq!(
             resolve(&frame("message.translated", json!({"seq": 5}))),
