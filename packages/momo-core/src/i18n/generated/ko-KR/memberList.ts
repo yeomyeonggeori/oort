@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "memberList.add.inviteScope": [
+    {
+      "type": 0,
+      "value": "7일 동안 열 명까지 쓸 수 있어요."
+    }
+  ],
   "memberList.empty.detail": [
     {
       "type": 0,

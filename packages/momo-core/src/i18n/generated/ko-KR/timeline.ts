@@ -3279,6 +3279,12 @@ export const catalog: MessageCatalog = {
       "value": "명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
     }
   ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "나만 부를 수 있어요."
+    }
+  ],
   "timeline.emptyChannel.dmDetailPair": [
     {
       "type": 0,

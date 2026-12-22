@@ -775,7 +775,7 @@ export function InboxRoute() {
                                   }
                                   watchForMessageId(renotify.messageId);
                                 }}
-                                className="flex w-full items-start gap-3 px-3 py-2 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+                                className="flex w-full items-start gap-3 px-3 py-2 text-left row-wash focus-visible:focus-ring"
                               >
                                 <span className="relative shrink-0 pt-px">
                                   <Avatar member={member} />

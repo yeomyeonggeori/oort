@@ -127,13 +127,13 @@ export function SpawnHostChoice({
                 key={candidate.hostId}
                 htmlFor={inputId}
                 className={cn(
-                  "flex min-w-0 items-center gap-2 border-b border-line p-2 last:border-b-0",
+                  "flex min-w-0 items-center gap-2 border-b border-line px-3 py-2 last:border-b-0",
                   !candidate.selectable && "cursor-not-allowed",
                   candidate.selectable && locked && "cursor-not-allowed",
                   live && checked
-                    ? "cursor-pointer bg-accent-soft active:bg-surface-pressed"
+                    ? "cursor-pointer row-wash row-wash-selected"
                     : live &&
-                      "cursor-pointer hover:bg-surface-hover active:bg-surface-pressed"
+                      "cursor-pointer row-wash"
                 )}
                 data-testid={`${testIdPrefix}-host-option-${candidate.hostId}`}
                 data-selectable={candidate.selectable ? "" : undefined}

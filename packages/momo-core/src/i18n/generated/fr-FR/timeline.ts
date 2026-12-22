@@ -383,6 +383,12 @@ export const catalog: MessageCatalog = {
       "value": "Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre."
     }
   ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "Vous seul pouvez l’appeler."
+    }
+  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,
