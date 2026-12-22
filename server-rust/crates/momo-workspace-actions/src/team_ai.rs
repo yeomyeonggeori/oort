@@ -1060,6 +1060,14 @@ pub async fn summon_default_identity_in_tx(
         .execute(&mut *conn)
         .await?;
     }
+    // Removing a member ends its tokens and seats, not what administrators had allowed it. Somebody
+    // may have removed it to end those too, so a removed one starts over (KX3); a stopped one keeps
+    // them, as it does when the switch alone is turned off and on.
+    let revoked = if removed {
+        revoke_standing_grants_in_tx(conn, workspace_id, member_id, request.actor_member_id).await?
+    } else {
+        RevokedGrants::default()
+    };
     if stored.paused {
         momo_agent::provisioning::set_agent_paused_in_tx(
             conn,
@@ -1118,6 +1126,9 @@ pub async fn summon_default_identity_in_tx(
                     "was_stopped": stopped,
                     "renamed": renamed,
                     "default_channel_joined": joined_default_channel,
+                    "revoked_team_memory": revoked.team_memory,
+                    "revoked_channel_reads": revoked.channel_reads,
+                    "revoked_expressions": revoked.expressions,
                 }),
             ),
     )
@@ -1125,11 +1136,91 @@ pub async fn summon_default_identity_in_tx(
     Ok(outcome)
 }
 
+/// How many live allowances [`revoke_standing_grants_in_tx`] ended (for the audit row).
+#[derive(Debug, Default, Clone, Copy)]
+struct RevokedGrants {
+    team_memory: usize,
+    channel_reads: usize,
+    expressions: usize,
+}
+
+/// End what administrators had allowed this agent beyond its seat — reading team memory, each
+/// channel's read tier, registering its own expressions — through each one's own revoke, in the
+/// name of `actor_member_id` (an active workspace admin; the member is already active again).
+async fn revoke_standing_grants_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<RevokedGrants, DbError> {
+    let team_memory = momo_agent::apply_admin_team_memory_grant_in_tx(
+        conn,
+        workspace_id,
+        member_id,
+        actor_member_id,
+        false,
+    )
+    .await?
+    .map_err(|refusal| {
+        DbError::from(sqlx::Error::Protocol(format!(
+            "ending the team memory grant was refused: {refusal:?}"
+        )))
+    })?;
+    let channels: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT channel_id FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL \
+          ORDER BY channel_id",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for channel_id in &channels {
+        momo_agent::revoke_channel_read_grant_in_tx(
+            conn,
+            workspace_id,
+            *channel_id,
+            member_id,
+            Some(actor_member_id),
+        )
+        .await?;
+    }
+    let expressions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression_agent_grant \
+          WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    crate::team_ai_set::expression_error(
+        momo_expressions::self_register::revoke_in_tx(
+            conn,
+            workspace_id,
+            actor_member_id,
+            member_id,
+        )
+        .await,
+    )?;
+    Ok(RevokedGrants {
+        team_memory: usize::from(team_memory.audit_kind.is_some()),
+        channel_reads: channels.len(),
+        expressions: usize::try_from(expressions).unwrap_or_default(),
+    })
+}
+
 async fn stored_team_ai_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
 ) -> Result<Option<StoredTeamAi>, DbError> {
+    // The lock is a statement of its own: the read below then sees what a pause, rest or archive that
+    // held this row had committed, not the values from before the wait.
+    sqlx::query("SELECT 1 FROM member WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE")
+        .bind(workspace_id)
+        .bind(member_id)
+        .execute(&mut *conn)
+        .await?;
     let row = sqlx::query(
         "SELECT CASE WHEN m.deleted_at IS NOT NULL THEN 'deleted' ELSE m.status::text END AS status, \
                 EXISTS (SELECT 1 FROM workspace_membership wm \
@@ -1153,8 +1244,7 @@ async fn stored_team_ai_in_tx(
              ON p.workspace_id = m.workspace_id AND p.agent_member_id = m.id \
            LEFT JOIN team_agent_lifecycle tal \
              ON tal.workspace_id = m.workspace_id AND tal.agent_member_id = m.id \
-          WHERE m.workspace_id = $1 AND m.id = $2 AND m.kind = 'agent' \
-          FOR NO KEY UPDATE OF m",
+          WHERE m.workspace_id = $1 AND m.id = $2 AND m.kind = 'agent'",
     )
     .bind(workspace_id)
     .bind(member_id)

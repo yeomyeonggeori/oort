@@ -21,6 +21,7 @@
 //! | `an_admin_seats_one_cometto_however_often_…` (#8164) | the already-seated branch of `summon_default_identity_in_tx` (a later press writes again) |
 //! | `the_team_ai_already_there_becomes_cometto` (#8164) | creating a member instead of adopting the stored one; renaming a team's own name or a team AI with its own photo |
 //! | `a_stopped_or_removed_team_ai_is_asked_about_first` (#8164) | dropping the `confirmed` gate (the first press brings it back) |
+//! | `a_stopped_or_removed_team_ai_is_asked_about_first` (#8164 M1) | dropping `revoke_standing_grants_in_tx` (a removed team AI comes back still allowed) |
 //! | `only_an_owner_or_admin_person_seats_it` (#8164) | `is_workspace_admin` in `default_identity.rs` (a member, a guest and a non-admin operator get 200) |
 //! | `a_password_installed_server_seats_once_at_its_first_boot` (#8164) | seating without the marker (an old server gains one); dropping the token check in `bootstrap_owner_if_absent.sql` |
 //!
@@ -1546,6 +1547,65 @@ async fn footprint(su: &PgPool, workspace: Uuid) -> (Vec<AgentRow>, Value, i64, 
     )
 }
 
+/// The three standing allowances an administrator can give an agent: team memory, a channel's read
+/// tier, and registering its own expressions.
+async fn allow_everything(su: &PgPool, workspace: Uuid, admin: Uuid, agent: Uuid) {
+    momo_test_support::grant_agent_team_memory(su, workspace, agent).await;
+    let channel = default_channel(su, workspace).await;
+    sqlx::query(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'history', 'direct_channel_add', $4)",
+    )
+    .bind(workspace)
+    .bind(channel)
+    .bind(agent)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("allow the channel's history");
+    sqlx::query(
+        "INSERT INTO expression_agent_grant \
+           (workspace_id, agent_member_id, granted_by, connection_id, granted_via) \
+         VALUES ($1, $2, $3, gen_random_uuid(), 'settings')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("allow its own expressions");
+}
+
+/// Live rows of [`allow_everything`], in its order.
+async fn live_grants(su: &PgPool, workspace: Uuid, agent: Uuid) -> [i64; 3] {
+    let (memory, channels, expressions): (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM agent_team_memory_grant \
+                  WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL), \
+                (SELECT count(*) FROM agent_channel_read_grant \
+                  WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL), \
+                (SELECT count(*) FROM expression_agent_grant \
+                  WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL)",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .fetch_one(su)
+    .await
+    .expect("count live grants");
+    [memory, channels, expressions]
+}
+
+/// The server's own judgement, as the api asks it.
+async fn reads_team_memory(app: &PgPool, workspace: Uuid, agent: Uuid) -> bool {
+    with_tenant_tx(app, workspace, move |conn| {
+        Box::pin(async move {
+            momo_agent::can_agent_read_team_memory_in_tx(conn, workspace, agent).await
+        })
+    })
+    .await
+    .expect("judge team memory")
+}
+
 async fn member_status(su: &PgPool, member: Uuid) -> String {
     sqlx::query_scalar("SELECT status::text FROM member WHERE id = $1")
         .bind(member)
@@ -1835,7 +1895,8 @@ async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     clean_instance(&su).await;
-    let base = start(momo_app_pool().await, NO_KEY).await;
+    let app = momo_app_pool().await;
+    let base = start(app.clone(), NO_KEY).await;
     let http = reqwest::Client::new();
     // (what happened to it, the code, does `confirm` bring it back)
     for (case, code, returns) in [
@@ -1848,7 +1909,7 @@ async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
         ("suspended", "default_identity_suspended", false),
         ("archived", "team_agent_archived", false),
     ] {
-        let (ws, _owner, email) =
+        let (ws, owner, email) =
             seed_existing(&su, &format!("ask-{case}"), &format!("ask-{case}")).await;
         let token = common::login(&http, &base, ws, &email).await;
         if case == "cometto-removed" {
@@ -1859,6 +1920,8 @@ async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
         }
         let helper = agents(&su, ws).await[0].id;
         let member_url = format!("{base}/v1/workspaces/{ws}/members/{helper}");
+        allow_everything(&su, ws, owner, helper).await;
+        assert!(reads_team_memory(&app, ws, helper).await, "{case}: allowed");
         let done = match case {
             "switched-off" => {
                 patch_settings(
@@ -1925,6 +1988,7 @@ async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
         };
         assert_eq!(done, 200, "{case}: set up");
 
+        assert_eq!(live_grants(&su, ws, helper).await, [1; 3], "{case}");
         let before = footprint(&su, ws).await;
         let status_before = member_status(&su, helper).await;
         for body in [json!({}), json!({ "confirm": false })] {
@@ -1952,6 +2016,30 @@ async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
         assert_eq!(member_status(&su, helper).await, "active", "{case}");
         assert_eq!(audits(&su, ws, AUDIT_DEFAULT_IDENTITY_RETURNED).await, 1);
         assert_eq!(default_channel_seats(&su, ws, helper).await, 1, "{case}");
+        // Removed: what administrators had allowed it does not come back with it. Stopped: it does.
+        let removed = case == "removed" || case == "cometto-removed";
+        let kept = i64::from(!removed);
+        assert_eq!(live_grants(&su, ws, helper).await, [kept; 3], "{case}");
+        assert_eq!(
+            reads_team_memory(&app, ws, helper).await,
+            !removed,
+            "{case}"
+        );
+        let detail: Value = sqlx::query_scalar(
+            "SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = $2",
+        )
+        .bind(ws)
+        .bind(AUDIT_DEFAULT_IDENTITY_RETURNED)
+        .fetch_one(&su)
+        .await
+        .expect("returned audit");
+        for key in [
+            "revoked_team_memory",
+            "revoked_channel_reads",
+            "revoked_expressions",
+        ] {
+            assert_eq!(detail[key], json!(i64::from(removed)), "{case}: {detail}");
+        }
         let still: (bool, Option<String>) = sqlx::query_as(
             "SELECT COALESCE(p.paused, false), tal.state \
                FROM member m \

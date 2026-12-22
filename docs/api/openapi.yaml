@@ -2536,7 +2536,9 @@ paths:
         member as it is (`already_seated`) and judges `teamKey` again.
         When the team AI was turned off, paused, or removed here, nothing is written and the answer
         is 409 `default_identity_stopped` or `default_identity_removed`: ask the person, then send
-        `confirm: true`, which brings the same member back (`returned`). A suspended
+        `confirm: true`, which brings the same member back (`returned`). One
+        that had been removed starts over: its team memory, channel read and own-expression
+        allowances are ended in the same transaction. One that was only stopped keeps them. A suspended
         (`default_identity_suspended`), archived (`team_agent_archived`) or banned
         (`default_identity_banned`) one is refused with or without `confirm`; each has its own way
         back. When the workspace has no team AI and another member holds the handle `cometto`, that
