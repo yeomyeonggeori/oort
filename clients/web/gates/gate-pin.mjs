@@ -1199,12 +1199,12 @@ async function exerciseHonesty(browser) {
   await page.getByTestId("pin-list").waitFor();
   const failedText =
     (await page.getByTestId("pin-list").textContent()) ?? "";
-  if (failedText.includes("고정한 메시지가 없습니다")) {
+  if (failedText.includes("고정한 메시지가 없어요")) {
     throw new Error(
       "a failed read must not be reported as an empty channel — that sentence tells someone offline their pins are gone"
     );
   }
-  if (!failedText.includes("불러오지 못했습니다")) {
+  if (!failedText.includes("불러오지 못했어요")) {
     throw new Error(`a failed read must say so, read "${failedText}"`);
   }
   if ((await listedIds(page)).length !== 0) {
@@ -1240,7 +1240,7 @@ async function exerciseHonesty(browser) {
     );
   }
   const healedText = (await page.getByTestId("pin-list").textContent()) ?? "";
-  if (healedText.includes("불러오지 못했습니다")) {
+  if (healedText.includes("불러오지 못했어요")) {
     throw new Error("the failure sentence outlived the failure");
   }
 

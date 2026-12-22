@@ -165,7 +165,7 @@ export function AiDefaultsTable({
                 data-testid={`ai-defaults-group-${serves}`}
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-defaults-group-head="">
-                  <h3 id={headId} className="text-meta font-semibold text-ink-muted">
+                  <h3 id={headId} className="text-body font-bold text-ink">
                     {formatMessage(aiDefaultFeatureRow(groupRows[0]!.id).servesTextKey)}
                   </h3>
                   {serves === "team" ? (
@@ -220,11 +220,8 @@ export function AiDefaultsTable({
           ))}
         </ul>
       )}
-      <AiFoot>
-        {variant === "hub"
-          ? formatMessage(AI_TEAM_KEYS_KEYS.defaultsFootPersonal)
-          : formatMessage("settings.aiDefaults.personalFoot")}
-      </AiFoot>
+      {/* 허브에서는 줄마다 「고르지 않으면」이 내 구독을 쓰는지 말하므로 되풀이하지 않는다(#8108). */}
+      {variant !== "hub" && <AiFoot>{formatMessage("settings.aiDefaults.personalFoot")}</AiFoot>}
       {operator !== null && (
         <AiFoot>
           <span data-testid="ai-defaults-team-foot" data-operator={operator ? "yes" : "no"}>
@@ -486,9 +483,9 @@ function DefaultRow({
         data-audience={row.audience}
         data-state={resolved.state}
       >
-        <div data-slot="feature" className="flex min-w-0 flex-col gap-0.5">
+        <div data-slot="feature" className="flex min-w-0 flex-col gap-px">
           <span className="flex min-w-0 flex-wrap items-center gap-2">
-            <span id={titleId} className="break-keep text-body font-semibold text-ink">
+            <span id={titleId} className="break-keep text-body font-medium text-ink">
               {formatMessage(hubRow.featureKey)}
             </span>
             {summaryResting ? (

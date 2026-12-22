@@ -1,7 +1,7 @@
 import { PreparedExpressionText } from "@/features/expressions/ExpressionMarkdown";
 import { ExpressionMarkdownContext, ExpressionLinkContext, prepareExpressionMarkdown } from "@/features/expressions/markdown";
 import { useExpressions } from "@/features/expressions/context";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { mentionableNames } from "@momo/core/features/routing/helperAliases";
 import { cn } from "@/design/lib/cn";
 import { isDesktop, openExternalUrl } from "@/lib/tauri";
@@ -19,6 +19,8 @@ import { foldBlocks, foldText, foldWasOpened, rememberFoldOpen } from "./fold";
 import { FoldToggle } from "./FoldToggle";
 import { MESSAGE_LIST_ITEM_GAP_CLASS, MESSAGE_PROSE_GAP_CLASS } from "./spacing";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { uuidEq } from "@momo/core/lib/api";
+import { FindHighlightContext, FindLeafContext, HighlightedText } from "@/features/search/findHighlight";
 import { BIG_EMOJI_WEB_MAX_VERSION, isBigEmojiBody } from "@momo/core/features/timeline/bigEmoji";
 import { useBigEmojiPop } from "./bigEmojiPop";
 
@@ -124,10 +126,10 @@ function InlineNode({
     );
   }
   if (node.kind === "code") {
-    return <code className={cn(CODE_CLASS, "px-1")}>{node.text}</code>;
+    return <code className={cn(CODE_CLASS, "px-1")}><HighlightedText text={node.text} /></code>;
   }
   if (node.kind === "mention") {
-    if (!mentions.activeHandles.has(node.handle)) return <>{node.raw}</>;
+    if (!mentions.activeHandles.has(node.handle)) return <HighlightedText text={node.raw} />;
     const self = mentions.selfHandle === node.handle;
     return (
       <span
@@ -141,7 +143,7 @@ function InlineNode({
         data-mention-handle={node.handle}
         data-testid={self ? "message-self-mention" : "message-mention"}
       >
-        {node.raw}
+        <HighlightedText text={node.raw} />
       </span>
     );
   }
@@ -214,7 +216,7 @@ function BlockNode({
         data-scroll-x="code"
         {...(block.lang ? { "data-lang": block.lang } : {})}
       >
-        <code>{block.text}</code>
+        <code><HighlightedText text={block.text} /></code>
       </pre>
     );
   }
@@ -331,6 +333,11 @@ function MessageBodyContent({
     }
     return { kind: "blocks" as const, ...foldBlocks(blocks) };
   }, [blocks, body]);
+  // 찾기(#6676)가 이 글에 서면 접힌 곳에 있는 말까지 보이게 편다. 펴는 것은 이번뿐이라 손으로 다시 접을 수 있고, 기억하지도 않는다.
+  const foundHere = useContext(FindLeafContext)?.active === true;
+  useEffect(() => {
+    if (foundHere) setExpanded(true);
+  }, [foundHere]);
 
   if (fold.kind === "plain") {
     const paragraph = (
@@ -435,6 +442,9 @@ export function MessageBody({
   bigEmojiPopSelfGrantAtMs?: number;
 }) {
   const { cache } = useExpressions();
+  const find = useContext(FindHighlightContext);
+  const findActive = find?.activeMessageId != null && props.foldKey !== undefined && uuidEq(props.foldKey, find.activeMessageId);
+  const findLeaf = useMemo(() => (find === null ? null : { query: find.query, active: findActive }), [find, findActive]);
   const prepared = useMemo(() => prepareExpressionMarkdown(props.body, cache.items), [props.body, cache.items]);
   if (bigEmoji && isBigEmojiBody(props.body, BIG_EMOJI_WEB_MAX_VERSION)) {
     return (
@@ -447,6 +457,8 @@ export function MessageBody({
     );
   }
   return <ExpressionMarkdownContext.Provider value={prepared}>
-    <MessageBodyContent {...props} body={prepared.text} />
+    <FindLeafContext.Provider value={findLeaf}>
+      <MessageBodyContent {...props} body={prepared.text} />
+    </FindLeafContext.Provider>
   </ExpressionMarkdownContext.Provider>;
 }

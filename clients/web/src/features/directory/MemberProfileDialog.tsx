@@ -32,6 +32,7 @@ import {
 import type { MessageKey, MessageService } from "@momo/core/i18n";
 import { AvatarWithPresence } from "@/features/presence/HumanPresence";
 import { useHumanPresenceDot } from "@/features/presence/useHumanPresenceDot";
+import { useNavigate } from "react-router-dom";
 import { useSession } from "@/app/session";
 import { useOffline } from "@/features/common/useOffline";
 import { useRoleLabels } from "@/features/workspace/useWorkspace";
@@ -55,6 +56,8 @@ import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
+import { AI_CONNECT_HUB_PATH } from "@momo/core/features/commands/registry";
+import { myPersonalAgent } from "@/features/work/personalAgentCalling";
 import { useOpenAgentProfile } from "@/features/routing/useAgentProfile";
 import { AgentTeamMemoryProfileRow } from "@/features/memory/AgentTeamMemoryProfileRow";
 import { ProfileAvatar } from "@/features/settings/shell/ProfileAvatar";
@@ -362,7 +365,7 @@ function IconAction({
   );
 }
 
-function InfoGroup({ member, email, owner, t }: { member: RosterMember; email: string | null; owner: RosterMember | null; t: Format }) {
+function InfoGroup({ member, email, owner, onlyMine, t }: { member: RosterMember; email: string | null; owner: RosterMember | null; onlyMine: boolean; t: Format }) {
   const emailCopy = useClipboardCopy(email ?? "");
   const isAgent = member.kind === "agent";
   const asleepKey = defaultIdentityStatusKey(member);
@@ -396,9 +399,11 @@ function InfoGroup({ member, email, owner, t }: { member: RosterMember; email: s
               <span className="sr-only">{t("directory.profile.ownerLabel")}</span>
             </dt>
             <dd className="min-w-0 flex-1 break-keep text-body text-ink" data-testid="member-profile-owner">
-              {owner
-                ? t("directory.profile.ownerLine", { name: owner.displayName })
-                : t("directory.profile.ownerUnknown")}
+              {onlyMine
+                ? t("timeline.emptyChannel.dmDetailOnlyMe")
+                : owner
+                  ? t("directory.profile.ownerLine", { name: owner.displayName })
+                  : t("directory.profile.ownerUnknown")}
             </dd>
           </div>
         ) : null}
@@ -629,7 +634,7 @@ function LifecycleRows({
   // 한 줄 행동은 최소 48이고, 이용 정지는 설명 한 줄을 늘 보여서 그만큼 높아진다. 전폭 행이라 눌림은 크기 변형(`press`)이
   // 아니라 채움이다(ADR-0179 D5 · B4-3, `pressLedger.test.ts`).
   const rowButton =
-    "flex min-h-control-lg w-full min-w-0 flex-1 flex-col items-start justify-center px-4 py-3 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring disabled:opacity-50 disabled:hover:bg-transparent";
+    "flex min-h-control-lg w-full min-w-0 flex-1 flex-col items-start justify-center px-4 py-3 text-start text-body row-wash focus-visible:focus-ring disabled:opacity-50";
   const suspendHintId = "member-profile-suspend-hint";
   return (
     <div ref={rowsRef} className="flex min-w-0 flex-col divide-y divide-line" data-testid="member-profile-lifecycle">
@@ -836,6 +841,9 @@ function ReadyProfile({
   const labels = useRoleLabels(workspaceId);
   const { pendingMemberId, error, openDm } = useOpenDm();
   const openAgentProfile = useOpenAgentProfile();
+  const navigate = useNavigate();
+  // 내 개인 에이전트(#8124): 나만 부를 수 있다는 것을 여기서 말하고, 설정은 내 도구 화면으로 간다.
+  const onlyMine = myPersonalAgent(member, session.member.id) !== null;
   const owner =
     member.kind === "agent"
       ? memberFor(directory, member.ownerHumanId)
@@ -1073,11 +1081,16 @@ function ReadyProfile({
                         // WebKit does not focus a clicked button by default. Give the
                         // nested routing dialog an explicit active opener for Esc return.
                         event.currentTarget.focus();
+                        if (onlyMine) {
+                          close();
+                          navigate(AI_CONNECT_HUB_PATH);
+                          return;
+                        }
                         openAgentProfile(member.id);
                       }}
                     >
                       <SlidersHorizontal aria-hidden="true" />
-                      {t("directory.profile.routing")}
+                      {t(onlyMine ? "timeline.requestCard.agentSettings" : "directory.profile.routing")}
                     </Button>
                   )}
                 </div>
@@ -1104,7 +1117,7 @@ function ReadyProfile({
                 />
               )}
 
-              <InfoGroup member={member} email={email} owner={owner} t={t} />
+              <InfoGroup member={member} email={email} owner={owner} onlyMine={onlyMine} t={t} />
 
               {member.kind === "agent" && (
                 <AgentTeamMemoryProfileRow

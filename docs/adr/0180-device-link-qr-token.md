@@ -1,6 +1,7 @@
 # ADR-0180: 기기 연결 — 1회용 QR 링크 토큰으로 폰 세션 발급
 
 - 상태: **Accepted** (2026-09-02 성재 결재 — "2~5까지는 승인". 기안 Fable 같은 날 2026-09-02 모바일 발제 "QR만 찍으면 연동, iOS 전용" + 편성 D-10)
+- 포인터(2026-12-22, `#8156`, **Accepted**): 반대 방향(로그인 전 데스크탑이 QR을 띄우고 로그인된 폰이 승인)은 [ADR-0237](0237-phone-approves-desktop-login.md)에 있다. 증보의 기각 대안 A와 후속 1이 남긴 자리다. 대안 A의 「중계 피싱도 통하지 않는다」는 가짜 컴퓨터를 승인하게 하는 중계에는 맞지 않아, 그 문서 1절이 바로잡는다. 이 문서의 방향과 교환권은 그대로다.
 - 발제: `docs/planning/2026-09-02-launch-program-plan.md` §6 M0 / 브리프 §3 UX-R2
 - 관련: ADR-0162(hosted pairing — 15분 1회용 pairing 값 선례) · ADR-0166(첫 소유자 claim token — 1회용·TTL·소비 시 무효 선례) · ADR-0004(자격 비유입) · ADR-0167(same-origin·`--public-origin`) · ADR-0120(푸시 — `devices` 라우트는 푸시 등록용, 본 ADR 비접촉) · `docs/onboarding-deeplink.md`(`oort://join` 정본) · buzz `desktop/src-tauri/src/commands/pairing.rs`(NIP-AB: QR→SAS→릴레이 신원 전송)
 
@@ -257,4 +258,5 @@
 ### 후속
 
 1. 「새 데스크탑·웹을 로그인된 폰이 승인」(Steam 모양)이 필요해지면 기각 대안 A의 방향으로 별도 ADR을 쓴다.
+   - 2026-12-22(`#8156`): [ADR-0237](0237-phone-approves-desktop-login.md)(Accepted)이 맥 앱에 한해 이 방향을 다룬다.
 2. 전역 예산이 실제로 닫히는 빈도를 본 뒤 기본값 5를 다시 본다.

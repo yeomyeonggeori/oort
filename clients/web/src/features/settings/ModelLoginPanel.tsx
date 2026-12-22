@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
-import { fetchCohostedStatus } from "@momo/core/features/settings/cohostedAgent";
-import { providerLoginName } from "@momo/core/features/settings/cohostedModels";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
+import { fetchCohostedStatus, type HostPlatform } from "@momo/core/features/settings/cohostedAgent";
 import {
   cancelLogin,
   fetchLoginTargets,
@@ -15,12 +15,15 @@ import {
   type LoginStatus,
   type ModelProvider,
 } from "@momo/core/features/settings/loginRelay";
+import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AiLineRow, AiPill } from "./aiAccountsParts";
+import { cohostedModelsKey } from "./CohostedModelSection";
 import { LoginRelaySession, type SessionCopy } from "./LoginRelaySession";
 
-// Reading this as: settings › AI 연결 › 모델 인증 (instance operator only) for internal team users on
+// Reading this as: AI hub › 같은 서버의 Hermes › 로그인 (instance operator only) for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
 
 const HEADING_ID = "ai-model-login-title";
@@ -32,11 +35,20 @@ const SESSION_COPY: SessionCopy = {
   pasteSend: COPY.pasteSend,
 };
 
+/** 구독의 이름. 「Codex」 · 「Claude」가 아니라 사람이 내는 구독으로 부른다(#8153). */
+const PLAN_KEY: Record<ModelProvider, PlainMessageKey> = {
+  "openai-codex": "aiHub.hermes.planChatgpt",
+  anthropic: "aiHub.hermes.planClaude",
+};
+
 type Active = { readonly provider: ModelProvider; readonly start: LoginStart };
 
 /**
- * 「모델 인증」 (#4080 / ADR-0203 증보 2026-10-19 L4). 같은 서버의 Hermes가 연결된 뒤, 그 Hermes가 쓸 AI를 로그인으로
- * 정한다: Codex(기기 코드), Claude(주소 열기 + 돌아온 코드 붙여넣기), API 키(기존 키 추가로 안내만).
+ * 구독 로그인 (#4080 / ADR-0203 증보 2026-10-19 L4). 같은 서버의 Hermes가 연결된 뒤, 그 Hermes가 쓸 구독으로 로그인한다:
+ * ChatGPT(기기 코드), Claude(주소 열기 + 돌아온 코드 붙여넣기).
+ *
+ * `embedded` 는 개요의 첫 걸음 안이다(#8153): 걸음이 이름을 말하므로 제목과 접기가 없고, 로그인이 끝나도 줄이 그대로 남아
+ * 결과와 초점이 사라지지 않는다. 다시 로그인은 「모델과 키」에서 한다.
  *
  * 보임은 서버 답이다: 운영자가 아니면(403) 아무것도 그리지 않는다. 중계가 꺼져 있으면(409) 셸 명령을 보인다.
  * 시작 응답(주소·기기 코드)은 이 컴포넌트의 `active` 상태에만 있고 끝나면 비운다. query/mutation 에 담지 않는다.
@@ -45,15 +57,25 @@ export function ModelLoginPanel({
   workspaceId,
   agentId,
   offline,
+  platform,
   loggedIn = null,
+  embedded = false,
+  onLoggedIn,
 }: {
   workspaceId: string;
   agentId: string;
   offline: boolean;
+  /** 서버가 말한 배포 자리. 화면 로그인이 꺼졌을 때의 안내만 고른다(ADR-0203 F7). */
+  platform: HostPlatform;
   /** 모델 목록 답이 말한 로그인된 제공자(#4145). 못 읽었으면 null: 아는 것이 없으니 아무것도 접지 않는다. */
   loggedIn?: ReadonlySet<string> | null;
+  embedded?: boolean;
+  /** 로그인된 구독이 있다는 것을 안 순간(처음 읽었을 때와 방금 끝났을 때). */
+  onLoggedIn?: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
+  const modelsReading = useIsFetching({ queryKey: cohostedModelsKey(workspaceId) }) > 0;
   const targetsKey = ["login-relay", "model", workspaceId, agentId] as const;
   const targets = useQuery({
     queryKey: targetsKey,
@@ -71,7 +93,7 @@ export function ModelLoginPanel({
   // 단추가 사라지거나 블록이 닫힐 때 초점이 body 로 떨어지지 않게 옮길 자리.
   const startRefs = useRef<Partial<Record<ModelProvider, HTMLButtonElement | null>>>({});
   const confirmRef = useRef<HTMLButtonElement | null>(null);
-  const resultRef = useRef<HTMLDivElement | null>(null);
+  const resultRef = useRef<HTMLElement | null>(null);
   const lastProvider = useRef<ModelProvider | null>(null);
   const focusAfter = useRef<"start" | "result" | null>(null);
   const mounted = useRef(true);
@@ -87,6 +109,11 @@ export function ModelLoginPanel({
   useEffect(() => {
     if (readKind !== "ready") setActive(null);
   }, [readKind]);
+  const anyConnected = targets.data?.kind === "ready" && targets.data.targets.some((entry) => entry.connected);
+  const seenLogin = anyConnected || ended?.status === "done";
+  useEffect(() => {
+    if (seenLogin) onLoggedIn?.();
+  }, [seenLogin, onLoggedIn]);
   useEffect(() => {
     if (confirmClaude && active === null) confirmRef.current?.focus();
   }, [confirmClaude, active]);
@@ -98,11 +125,17 @@ export function ModelLoginPanel({
     else if (lastProvider.current) startRefs.current[lastProvider.current]?.focus();
   }, [active, confirmClaude]);
 
+  /** 새로 로그인한 구독과 그 모델이 화면에 바로 서게 한다(#8153). 셸에서 로그인한 뒤의 「다시 확인」도 같은 길이다. */
+  const recheck = () => {
+    void client.invalidateQueries({ queryKey: targetsKey });
+    void client.invalidateQueries({ queryKey: cohostedModelsKey(workspaceId) });
+  };
+
   if (targets.isPending) {
     return (
-      <PanelShell>
-        <div role="status" aria-live="polite" className="px-2 py-3 text-body text-ink-muted" data-testid="model-login-loading">
-          {COPY.loading}
+      <PanelShell embedded={embedded}>
+        <div role="status" aria-live="polite" className={cn("py-3 text-body text-ink-muted", !embedded && "px-2")} data-testid="model-login-loading">
+          {formatMessage("aiHub.hermes.loginLoading")}
         </div>
       </PanelShell>
     );
@@ -110,33 +143,39 @@ export function ModelLoginPanel({
   const read = targets.data;
   if (targets.isError || read?.kind === "unknown") {
     return (
-      <PanelShell>
+      <PanelShell embedded={embedded}>
         <InlineBanner
-          message={COPY.loadError}
-          actionLabel={COPY.retry}
+          message={formatMessage("aiHub.hermes.loginLoadError")}
+          actionLabel={formatMessage("aiHub.hermes.reload")}
           onAction={() => void targets.refetch()}
           testId="model-login-error"
         />
       </PanelShell>
     );
   }
-  if (read === undefined || read.kind === "hidden") return null;
+  if (read === undefined || read.kind === "hidden") {
+    // 첫 걸음의 이름만 남고 할 일이 없는 화면을 만들지 않는다: 이 서버에는 화면 로그인 길이 없다.
+    return embedded ? (
+      <PanelShell embedded>
+        <ShellFallback flush platform="unknown" loggedIn={() => false} onRecheck={recheck} />
+      </PanelShell>
+    ) : null;
+  }
   if (read.kind === "not_cohosted") {
     return (
-      <PanelShell>
-        <AiLineRow last testId="model-login-not-cohosted">
-          <span>{COPY.notCohosted}</span>
+      <PanelShell embedded={embedded}>
+        <AiLineRow last flush={embedded} testId="model-login-not-cohosted">
+          <span>{formatMessage("aiHub.hermes.loginNotCohosted")}</span>
         </AiLineRow>
       </PanelShell>
     );
   }
   const knownIn = (provider: ModelProvider): boolean => loggedIn?.has(provider) === true;
   const allIn = MODEL_PROVIDERS.every(knownIn);
-  const someIn = !allIn && MODEL_PROVIDERS.some(knownIn);
   if (read.kind === "off") {
     return (
-      <PanelShell fold={allIn} partial={someIn}>
-        <ShellFallback loggedIn={knownIn} />
+      <PanelShell embedded={embedded} fold={allIn}>
+        <ShellFallback flush={embedded} platform={platform} loggedIn={knownIn} onRecheck={recheck} />
       </PanelShell>
     );
   }
@@ -170,24 +209,33 @@ export function ModelLoginPanel({
   const busy = startingFor !== null || active !== null;
   const disabled = busy || offline;
 
-  const startButton = (provider: ModelProvider, label: string, onClick: () => void) => (
-    <Button
-      ref={(node) => {
-        startRefs.current[provider] = node;
-      }}
-      type="button"
-      size="sm"
-      variant="ghost"
-      className="tap-target bg-surface shadow-sm"
-      disabled={disabled}
-      aria-disabled={disabled}
-      onClick={onClick}
-      data-testid={`model-login-start-${provider}`}
-    >
-      {startingFor === provider && <Loader2 aria-hidden="true" className="spinner-busy" />}
-      {startingFor === provider ? COPY.starting : connectedOf(provider) ? COPY.relogin : label}
-    </Button>
-  );
+  const startButton = (provider: ModelProvider, onClick: () => void) => {
+    const again = connectedOf(provider);
+    // 첫 걸음에서는 끝난 구독에 단추를 남기지 않는다. 로그인됨 표시 하나로 충분하다.
+    if (embedded && again) return undefined;
+    return (
+      <Button
+        ref={(node) => {
+          startRefs.current[provider] = node;
+        }}
+        type="button"
+        size="sm"
+        variant="secondary"
+        className="tap-target"
+        disabled={disabled}
+        aria-disabled={disabled}
+        aria-label={formatMessage(again ? "aiHub.hermes.reloginWith" : "aiHub.hermes.loginWith", {
+          plan: formatMessage(PLAN_KEY[provider]),
+        })}
+        aria-busy={startingFor === provider || undefined}
+        onClick={onClick}
+        data-testid={`model-login-start-${provider}`}
+      >
+        {startingFor === provider && <Loader2 aria-hidden="true" className="spinner-busy" />}
+        {formatMessage(again ? "aiHub.hermes.relogin" : "aiHub.hermes.login")}
+      </Button>
+    );
+  };
 
   const sessionFor = (provider: ModelProvider) =>
     active !== null && active.provider === provider ? (
@@ -202,7 +250,7 @@ export function ModelLoginPanel({
           focusAfter.current = "result";
           setActive(null);
           setEnded(status);
-          if (status.status === "done") void client.invalidateQueries({ queryKey: targetsKey });
+          if (status.status === "done") recheck();
         }}
         onClose={() => {
           focusAfter.current = "start";
@@ -212,66 +260,88 @@ export function ModelLoginPanel({
       />
     ) : null;
 
-  const resultFor = (provider: ModelProvider) =>
-    ended !== null && active === null && lastProvider.current === provider ? (
+  const resultFor = (provider: ModelProvider) => {
+    if (ended === null || active !== null || lastProvider.current !== provider || (embedded && ended.status === "done")) return null;
+    // 첫 걸음에서는 이름 옆 「로그인됨」과 바로 아래 걸음이 말하므로 여기는 비운다. 따로 선 화면만 다음 일을 말한다.
+    // 로그인은 끝났는데 Hermes의 모델 목록에 아직 없으면 다시 시작해야 한다(ADR-0203 L5).
+    const nextKey: PlainMessageKey | null =
+      ended.status !== "done" || modelsReading
+        ? null
+        : loggedIn !== null && !knownIn(provider)
+          ? "aiHub.hermes.modelsMissing"
+          : "aiHub.hermes.loginDoneNext";
+    return (
       <div
-        ref={resultRef}
+        ref={(node) => {
+          resultRef.current = node;
+        }}
         tabIndex={-1}
-        className="mt-2 flex min-w-0 flex-col gap-1 break-keep border-t border-line px-2 py-3 focus-visible:focus-ring"
+        className="flex min-w-0 flex-col gap-1 break-keep text-meta focus-visible:focus-ring"
         role="status"
         data-testid="model-login-result"
         data-status={ended.status}
       >
-        <span className="font-semibold text-ink">{loginReasonLine(ended)}</span>
-        {ended.status === "done" && <span className="text-meta text-ink-muted">{COPY.doneNext}</span>}
+        <span className={ended.status === "done" ? "font-semibold text-ok" : "text-ink"}>{loginReasonLine(ended)}</span>
+        {nextKey !== null && <span className="text-ink-muted">{formatMessage(nextKey)}</span>}
       </div>
-    ) : null;
+    );
+  };
 
-  const pill = (provider: ModelProvider) => (
-    <AiPill tone={connectedOf(provider) ? "ok" : "mute"}>
-      {connectedOf(provider) ? COPY.connectedPill : COPY.notConnectedPill}
-    </AiPill>
+  // 로그인된 구독만 표시한다. 안 된 구독은 옆의 「로그인」 단추가 말한다.
+  const title = (provider: ModelProvider) => (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="font-semibold">{formatMessage(PLAN_KEY[provider])}</span>
+      {embedded && ended?.status === "done" && active === null && lastProvider.current === provider ? (
+        // 방금 끝난 로그인: 초점이 여기로 온다(코드 화면이 사라지며 body 로 떨어지지 않게).
+        <span
+          ref={(node) => {
+            resultRef.current = node;
+          }}
+          tabIndex={-1}
+          role="status"
+          className="inline-flex rounded-full focus-visible:focus-ring"
+          data-testid="model-login-result"
+          data-status="done"
+        >
+          <AiPill tone="ok">{formatMessage("aiHub.hermes.loggedIn")}</AiPill>
+        </span>
+      ) : (
+        connectedOf(provider) && <AiPill tone="ok">{formatMessage("aiHub.hermes.loggedIn")}</AiPill>
+      )}
+    </span>
   );
+  const problem = (provider: ModelProvider) =>
+    startError?.provider === provider ? <InlineBanner message={startError.message} testId="model-login-start-error" /> : null;
 
   // 둘 다 로그인돼 있고 지금 진행 중인 로그인이 없으면 블록을 접는다. 다시 로그인은 펼쳐서 한다.
   const idle = !busy && !confirmClaude && ended === null;
   return (
-    <PanelShell fold={allIn && idle} partial={someIn}>
-      <p className="break-keep px-2 pb-2 pt-3 text-meta text-ink-muted">{COPY.lead}</p>
+    <PanelShell embedded={embedded} fold={allIn && idle}>
       <AiLineRow
+        flush={embedded}
         testId="model-login-codex"
-        action={
-          active?.provider === "openai-codex" ? undefined : startButton("openai-codex", COPY.start, () => void begin("openai-codex"))
-        }
+        action={active?.provider === "openai-codex" ? undefined : startButton("openai-codex", () => void begin("openai-codex"))}
       >
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold">{COPY.codexTitle}</span>
-          {pill("openai-codex")}
-        </span>
-        <span className="text-meta text-ink-muted">{COPY.codexDetail}</span>
-        {startError?.provider === "openai-codex" && <InlineBanner message={startError.message} testId="model-login-start-error" />}
+        {title("openai-codex")}
+        {problem("openai-codex")}
         {sessionFor("openai-codex")}
         {resultFor("openai-codex")}
       </AiLineRow>
       <AiLineRow
+        last
+        flush={embedded}
         testId="model-login-claude"
         action={
-          confirmClaude || active?.provider === "anthropic"
-            ? undefined
-            : startButton("anthropic", COPY.start, () => setConfirmClaude(true))
+          confirmClaude || active?.provider === "anthropic" ? undefined : startButton("anthropic", () => setConfirmClaude(true))
         }
       >
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold">{COPY.claudeTitle}</span>
-          {pill("anthropic")}
-        </span>
-        <span className="text-meta text-ink-muted">{COPY.claudeDetail}</span>
-        {startError?.provider === "anthropic" && <InlineBanner message={startError.message} testId="model-login-start-error" />}
+        {title("anthropic")}
+        {problem("anthropic")}
         {sessionFor("anthropic")}
         {resultFor("anthropic")}
         {confirmClaude && active === null && (
-          <span className="flex flex-col items-start gap-2 pt-2" data-testid="model-login-claude-terms">
-            <span className="text-body text-ink">{COPY.claudeTerms}</span>
+          <span className="flex flex-col items-start gap-2 pt-1" data-testid="model-login-claude-terms">
+            <span className="text-body text-ink">{formatMessage("aiHub.hermes.claudeTerms")}</span>
             <span className="flex flex-wrap items-center gap-2">
               <Button
                 ref={confirmRef}
@@ -284,7 +354,7 @@ export function ModelLoginPanel({
                 data-testid="model-login-claude-confirm"
               >
                 {startingFor === "anthropic" && <Loader2 aria-hidden="true" className="spinner-busy" />}
-                {startingFor === "anthropic" ? COPY.starting : COPY.claudeTermsAction}
+                {formatMessage("aiHub.hermes.claudeConfirm")}
               </Button>
               <Button
                 type="button"
@@ -297,29 +367,31 @@ export function ModelLoginPanel({
                   setConfirmClaude(false);
                 }}
               >
-                {COPY.cancel}
+                {formatMessage("common.action.cancel")}
               </Button>
             </span>
           </span>
         )}
       </AiLineRow>
-      <AiLineRow last testId="model-login-key">
-        <span className="font-semibold">{COPY.keyTitle}</span>
-        <span className="text-meta text-ink-muted">{COPY.keyDetail}</span>
-      </AiLineRow>
-
-      <div className="flex flex-col gap-2 px-2">
-        {offline && <InlineBanner tone="neutral" message={COPY.offline} testId="model-login-offline" />}
-      </div>
-      <p className="break-keep px-2 pt-2 text-meta text-ink-muted">{COPY.teamNote}</p>
+      {offline && (
+        <InlineBanner tone="neutral" message={formatMessage("aiHub.hermes.loginOffline")} testId="model-login-offline" />
+      )}
     </PanelShell>
   );
 }
 
 const MODEL_PROVIDERS: readonly ModelProvider[] = ["openai-codex", "anthropic"];
 
-/** `fold`: 모든 제공자가 로그인됐으면 한 줄로 접는다(#4145). 로그인할 일이 없는 화면이 맨 위를 차지하지 않게. */
-function PanelShell({ children, fold = false, partial = false }: { children: React.ReactNode; fold?: boolean; partial?: boolean }) {
+/** `fold`: 모든 구독이 로그인됐으면 한 줄로 접는다(#4145). 로그인할 일이 없는 화면이 맨 위를 차지하지 않게. */
+function PanelShell({ children, embedded, fold = false }: { children: React.ReactNode; embedded: boolean; fold?: boolean }) {
+  const formatMessage = useFormatMessage();
+  if (embedded) {
+    return (
+      <div className="flex min-w-0 flex-col" data-testid="model-login">
+        {children}
+      </div>
+    );
+  }
   if (fold) {
     return (
       <details className="group flex min-w-0 flex-col pt-4" aria-labelledby={HEADING_ID} data-testid="model-login" data-folded="">
@@ -328,8 +400,8 @@ function PanelShell({ children, fold = false, partial = false }: { children: Rea
           data-testid="model-login-fold"
         >
           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-90" />
-          <span id={HEADING_ID}>{COPY.title}</span>
-          <AiPill tone="ok">{COPY.allLoggedIn}</AiPill>
+          <span id={HEADING_ID}>{formatMessage("aiHub.hermes.loginTitle")}</span>
+          <AiPill tone="ok">{formatMessage("aiHub.hermes.allLoggedIn")}</AiPill>
         </summary>
         {children}
       </details>
@@ -337,17 +409,31 @@ function PanelShell({ children, fold = false, partial = false }: { children: Rea
   }
   return (
     <section className="flex min-w-0 flex-col pt-4" aria-labelledby={HEADING_ID} data-testid="model-login">
-      <h4 id={HEADING_ID} className="flex items-center gap-2 border-b border-line pb-2 text-body font-bold text-ink">
-        {COPY.title}
-        {partial && <AiPill tone="mute">{COPY.someLoggedIn}</AiPill>}
+      <h4 id={HEADING_ID} className="border-b border-line pb-2 text-body font-bold text-ink">
+        {formatMessage("aiHub.hermes.loginTitle")}
       </h4>
       {children}
     </section>
   );
 }
 
-/** 중계가 꺼진 서버: 셸 명령을 보인다. 값이 아니라 명령이고 oort를 지나가는 것이 없다. */
-function ShellFallback({ loggedIn }: { loggedIn: (provider: ModelProvider) => boolean }) {
+/**
+ * 중계가 꺼진 서버. Railway면 그대로 붙여 넣을 명령을 보인다(값이 아니라 명령이고 oort를 지나가는 것이 없다). 그 밖의 서버에서는
+ * 확인하지 않은 명령을 보이지 않고 어디서 하는지만 말한다(ADR-0203 F7).
+ */
+function ShellFallback({
+  flush,
+  platform,
+  loggedIn,
+  onRecheck,
+}: {
+  flush: boolean;
+  platform: HostPlatform;
+  loggedIn: (provider: ModelProvider) => boolean;
+  /** 셸에서 로그인하면 이 화면은 모른다. 사람이 다시 확인한다. */
+  onRecheck: () => void;
+}) {
+  const formatMessage = useFormatMessage();
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (command: string) => {
     if (typeof navigator.clipboard?.writeText !== "function") return;
@@ -356,52 +442,59 @@ function ShellFallback({ loggedIn }: { loggedIn: (provider: ModelProvider) => bo
       setTimeout(() => setCopied(null), 2000);
     });
   };
-  const rows: ReadonlyArray<{ provider: ModelProvider; title: string; command: string }> = [
-    { provider: "openai-codex", title: COPY.codexTitle, command: MODEL_SHELL_COMMANDS["openai-codex"] },
-    { provider: "anthropic", title: COPY.claudeTitle, command: MODEL_SHELL_COMMANDS.anthropic },
-  ];
-  // 로그인된 제공자는 명령 없이 「로그인됨」 한 줄로 접고, 로그인 안 된 제공자만 명령을 보인다(#4145).
-  const todo = rows.filter((row) => !loggedIn(row.provider));
+  // 로그인된 구독은 명령 없이 「로그인됨」 한 줄로 접고, 로그인 안 된 구독만 할 일을 보인다(#4145).
+  const todo = MODEL_PROVIDERS.filter((provider) => !loggedIn(provider));
+  const railway = platform === "railway";
   return (
     <div data-testid="model-login-shell">
-      {todo.length > 0 && <p className="break-keep px-2 pb-2 pt-3 text-body text-ink">{COPY.shellLead}</p>}
-      {rows
-        .filter((row) => loggedIn(row.provider))
-        .map((row) => (
-          <AiLineRow key={row.command} testId={`model-login-in-${row.provider}`} last={todo.length === 0 && row === rows[rows.length - 1]}>
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold">{providerLoginName(row.provider)}</span>
-              <AiPill tone="ok">{COPY.connectedPill}</AiPill>
-            </span>
-          </AiLineRow>
-        ))}
-      {todo.map((row) => (
-        <AiLineRow
-          key={row.command}
-          testId={`model-login-todo-${row.provider}`}
-          action={
-            <Button type="button" size="sm" variant="ghost" className="tap-target bg-surface shadow-sm" onClick={() => copy(row.command)}>
-              {copied === row.command ? COPY.copied : COPY.shellCopy}
-            </Button>
-          }
-        >
-          <span className="font-semibold">{row.title}</span>
-          <code className="w-max max-w-full rounded-sm bg-muted-soft px-1 font-mono text-meta text-ink [overflow-wrap:anywhere]">
-            {row.command}
-          </code>
+      {MODEL_PROVIDERS.filter(loggedIn).map((provider, index, rows) => (
+        <AiLineRow key={provider} flush={flush} testId={`model-login-in-${provider}`} last={todo.length === 0 && index === rows.length - 1}>
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">{formatMessage(PLAN_KEY[provider])}</span>
+            <AiPill tone="ok">{formatMessage("aiHub.hermes.loggedIn")}</AiPill>
+          </span>
         </AiLineRow>
       ))}
       {todo.length > 0 && (
-        <AiLineRow last>
-          <span className="text-meta text-ink-muted">{COPY.shellAfter}</span>
-        </AiLineRow>
+        <p className={cn("break-keep py-3 text-body text-ink", !flush && "px-2")}>
+          {formatMessage(railway ? "aiHub.hermes.shellRailway" : "aiHub.hermes.shellOther")}
+        </p>
+      )}
+      {railway &&
+        todo.map((provider, index) => {
+          const command = MODEL_SHELL_COMMANDS[provider];
+          return (
+            <AiLineRow
+              key={provider}
+              flush={flush}
+              testId={`model-login-todo-${provider}`}
+              last={index === todo.length - 1}
+              action={
+                <Button type="button" size="sm" variant="secondary" className="tap-target" onClick={() => copy(command)}>
+                  {formatMessage(copied === command ? "aiHub.hermes.shellCopied" : "aiHub.hermes.shellCopy")}
+                </Button>
+              }
+            >
+              <span className="font-semibold">{formatMessage(PLAN_KEY[provider])}</span>
+              <code className="w-max max-w-full rounded-sm bg-muted-soft px-1 font-mono text-meta text-ink [overflow-wrap:anywhere]">
+                {command}
+              </code>
+            </AiLineRow>
+          );
+        })}
+      {todo.length > 0 && (
+        <div className={flush ? undefined : "px-2 pt-1"}>
+          <Button type="button" size="sm" variant="secondary" className="tap-target" onClick={onRecheck} data-testid="model-login-recheck">
+            {formatMessage("aiHub.hermes.checkAgain")}
+          </Button>
+        </div>
       )}
     </div>
   );
 }
 
 /**
- * 웰컴 흐름용 문(#4080): 같은 서버의 Hermes가 이미 연결돼 있고 이 사람이 운영자일 때만 모델 인증을 보인다.
+ * 웰컴 흐름용 문(#4080): 같은 서버의 Hermes가 이미 연결돼 있고 이 사람이 운영자일 때만 로그인을 보인다.
  * 설정 카드와 같은 질문(`["cohosted-agent", ws]`)을 쓰므로 한 번 읽은 답을 나눈다. 아니면 아무것도 그리지 않는다.
  */
 export function CohostedModelLogin({ workspaceId, offline }: { workspaceId: string; offline: boolean }) {
@@ -412,5 +505,12 @@ export function CohostedModelLogin({ workspaceId, offline }: { workspaceId: stri
   });
   const read = status.data;
   if (read?.kind !== "ready" || read.status.connectedAgentId === null) return null;
-  return <ModelLoginPanel workspaceId={workspaceId} agentId={read.status.connectedAgentId} offline={offline} />;
+  return (
+    <ModelLoginPanel
+      workspaceId={workspaceId}
+      agentId={read.status.connectedAgentId}
+      offline={offline}
+      platform={read.status.environment.platform}
+    />
+  );
 }

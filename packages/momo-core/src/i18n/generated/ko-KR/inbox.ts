@@ -135,7 +135,7 @@ export const catalog: MessageCatalog = {
   "inbox.approval.defaultLead": [
     {
       "type": 0,
-      "value": "실행 전에 내 허가가 필요해요."
+      "value": "실행 전에 내 승인이 필요해요."
     }
   ],
   "inbox.approval.open": [
@@ -195,7 +195,7 @@ export const catalog: MessageCatalog = {
   "inbox.approval.phoneDefaultLead": [
     {
       "type": 0,
-      "value": "실행하기 전에 허가가 필요해요."
+      "value": "실행하기 전에 승인이 필요해요."
     }
   ],
   "inbox.approval.phoneManagedBy": [
@@ -428,7 +428,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.taskDetail": [
     {
       "type": 0,
-      "value": "에이전트가 사람의 허가를 기다릴 때만 여기 쌓여요."
+      "value": "에이전트가 사람의 승인을 기다릴 때만 여기 쌓여요."
     }
   ],
   "inbox.empty.taskHeadline": [
@@ -520,7 +520,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 허가를 요청했어요"
+      "value": " 승인을 요청했어요"
     }
   ],
   "inbox.feedMention.predicate": [
@@ -612,13 +612,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "\" 작업을 실행했습니다"
+      "value": "\" 작업을 실행했어요"
     }
   ],
   "inbox.feedRun.predicateUntitled": [
     {
       "type": 0,
-      "value": "작업을 실행했습니다"
+      "value": "작업을 실행했어요"
     }
   ],
   "inbox.feedRun.steps": [
@@ -988,13 +988,13 @@ export const catalog: MessageCatalog = {
   "inbox.reason.approvalPending": [
     {
       "type": 0,
-      "value": "에이전트가 실행 전에 사람의 허가를 요청했고, 내가 이 채널의 멤버입니다."
+      "value": "에이전트가 실행 전에 사람의 승인을 요청했고, 내가 이 채널의 멤버예요."
     }
   ],
   "inbox.reason.approvalSettled": [
     {
       "type": 0,
-      "value": "승인 원장에 기록된 결정입니다."
+      "value": "승인 기록에 남은 결정이에요."
     }
   ],
   "inbox.reason.dm": [
@@ -1030,7 +1030,7 @@ export const catalog: MessageCatalog = {
   "inbox.reason.run": [
     {
       "type": 0,
-      "value": "에이전트 작업 실행 기록입니다."
+      "value": "에이전트 작업 실행 기록이에요."
     }
   ],
   "inbox.reason.threadNewReply": [
@@ -1658,16 +1658,40 @@ export const catalog: MessageCatalog = {
       "value": "분 전"
     }
   ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "에이전트 일시정지"
+    }
+  ],
   "inbox.toolAction.fallback": [
     {
       "type": 0,
       "value": "에이전트 도구 실행"
     }
   ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "사람에게 로그인 맡기기"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "메시지 보내기"
+    }
+  ],
   "inbox.toolAction.sessionEnd": [
     {
       "type": 0,
       "value": "작업 세션 종료"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "작업 세션 이어 하기"
     }
   ],
   "inbox.toolAction.sessionStart": [
@@ -1757,7 +1781,7 @@ export const catalog: MessageCatalog = {
   "inbox.workspaceAction.workTierUpdate": [
     {
       "type": 0,
-      "value": "워크스페이스 기본 재개 정책 바꾸기"
+      "value": "호스트 연결이 끊겼을 때의 워크스페이스 기본값 바꾸기"
     }
   ]
 };

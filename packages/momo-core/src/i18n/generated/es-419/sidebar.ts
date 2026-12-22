@@ -14,6 +14,30 @@ export const catalog: MessageCatalog = {
       "value": "Agentes"
     }
   ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "Bandeja de entrada"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "Miembros"
+    }
+  ],
+  "sidebar.destinations.workAsk": [
+    {
+      "type": 0,
+      "value": "Hay algo que espera tu respuesta"
+    }
+  ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo abrir el chat."
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,
@@ -55,6 +79,12 @@ export const catalog: MessageCatalog = {
       "value": "Se perdió la conexión y se pausaron las actualizaciones. Se muestra el último estado conocido."
     }
   ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "Esperando una decisión"
+    }
+  ],
   "sidebar.now.uncollected": [
     {
       "type": 0,
@@ -65,6 +95,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajando"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "Chats"
     }
   ],
   "sidebar.turn.activityApprovalSuffix": [

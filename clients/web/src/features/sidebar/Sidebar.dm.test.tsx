@@ -229,6 +229,8 @@ vi.mock("@momo/core/features/scheduled/api", async (importOriginal) => ({
     return scheduledRows.rows;
   },
 }));
+/** 1:1 열기 경로의 대역(#8124). `fail`이면 거절한다. */
+const opening = vi.hoisted(() => ({ calls: [] as string[], fail: false }));
 /** DM 닫기 경로의 대역(ADR-0177 D7, #4228). `fail` 이 상태 코드면 그 코드로 거절하고, 네트워크 실패면 `"network"`. */
 const closure = vi.hoisted(() => ({
   calls: [] as Array<{ kind: "PUT" | "DELETE"; channelId: string; seenSeq?: number }>,
@@ -242,6 +244,12 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   };
   return {
     ...actual,
+    openDirectMessage: async (workspaceId: string, memberId: string) => {
+      opening.calls.push(memberId);
+      if (opening.fail) throw new actual.ApiError(500, "boom");
+      const channel = { id: "00000000-0000-7000-8000-000000000340", workspaceId, kind: "dm", memberIds: [], muted: false };
+      return { channel, created: true };
+    },
     closeDm: async (_ws: string, channelId: string, seenSeq: number) => {
       closure.calls.push({ kind: "PUT", channelId: channelId.toLowerCase(), seenSeq });
       answer();
@@ -444,6 +452,8 @@ beforeEach(() => {
   revival.holds.clear();
   closure.calls.length = 0;
   closure.fail = null;
+  opening.calls.length = 0;
+  opening.fail = false;
   leave.calls.length = 0;
   leave.fail = null;
   leave.code = undefined;
@@ -530,7 +540,7 @@ const foldLine = (host: HTMLElement) =>
   host.querySelector('[data-testid="gone-dm-toggle"]') ?? (host.textContent?.includes("나간 멤버와의 대화") ? host : null);
 
 describe("사이드바 DM 구획 (#3662)", () => {
-  it("「대화」 줄(nav-chat)은 없다 — 구획 A는 인박스·멤버부터다", async () => {
+  it("「대화」 줄(nav-chat)은 없다 — 메뉴는 인박스부터다", async () => {
     const host = await mount();
     expect(host.querySelector('[data-testid="nav-chat"]')).toBeNull();
     expect(host.querySelector('[data-testid="nav-inbox"]')).not.toBeNull();
@@ -963,8 +973,8 @@ describe("DM 닫기: 사라지고, 돌아온다 (#3963)", () => {
     const empty = host.querySelector('[data-testid="dm-section-empty"]');
     if (empty === null) console.log("DBG", host.querySelector('[data-testid="sidebar-section-dms"]')?.outerHTML.slice(0, 1500));
     expect(empty).not.toBeNull();
-    expect(empty!.textContent).toContain("숨긴 대화는 새 메시지가 오면 다시 나타납니다");
-    expect(empty!.textContent).not.toContain("아직 대화가 없습니다");
+    expect(empty!.textContent).toContain("숨긴 대화는 새 메시지가 오면 다시 나타나요");
+    expect(empty!.textContent).not.toContain("아직 대화가 없어요");
     // 빈 상태는 한 줄 카피와 액션 하나다: 옛 문장의 행동(⌘⇧K로 시작하세요)이 남아 있다.
     expect(empty!.textContent).toContain("⌘⇧K로 시작하세요");
   });
@@ -974,7 +984,7 @@ describe("DM 닫기: 사라지고, 돌아온다 (#3963)", () => {
     channelsQuery.data = [general];
     const host = await mount();
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "아직 대화가 없습니다"
+      "아직 대화가 없어요"
     );
   });
 
@@ -1055,7 +1065,7 @@ describe("채널이 없는 멤버의 첫 DM (design-review R1 H1)", () => {
     act(() => closeButton(host)!.click());
     expect(rowIds(host)).toEqual([]);
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "숨긴 대화는 새 메시지가 오면 다시 나타납니다"
+      "숨긴 대화는 새 메시지가 오면 다시 나타나요"
     );
   });
 });
@@ -1489,9 +1499,9 @@ describe("나간 멤버와의 대화 (#4252)", () => {
     channelsQuery.data = [dms[5]];
     const host = await mount("/c/none");
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "숨긴 대화는 새 메시지가 오면 다시 나타납니다"
+      "숨긴 대화는 새 메시지가 오면 다시 나타나요"
     );
-    expect(host.textContent).not.toContain("아직 대화가 없습니다");
+    expect(host.textContent).not.toContain("아직 대화가 없어요");
     expect(closedCount(host)).toBe(1);
   });
 
@@ -1500,7 +1510,7 @@ describe("나간 멤버와의 대화 (#4252)", () => {
     channelsQuery.data = [];
     const host = await mount("/c/none");
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "아직 대화가 없습니다"
+      "아직 대화가 없어요"
     );
     expect(closedCount(host)).toBe(0);
   });
@@ -1512,7 +1522,7 @@ describe("나간 멤버와의 대화 (#4252)", () => {
     setReadStates([readState(DM_ID(1), 3)]);
     const host = await mount("/c/none");
     expect(host.querySelector('[data-testid="dm-section-empty"]')?.textContent).toContain(
-      "숨긴 대화는 새 메시지가 오면 다시 나타납니다"
+      "숨긴 대화는 새 메시지가 오면 다시 나타나요"
     );
     expect(closedCount(host)).toBe(2);
   });
@@ -2635,5 +2645,72 @@ describe("대화 나가기 · 줄 메뉴 (D21)", () => {
     setOpenTimeline({ workspaceId: WS, channelId: DM_ID(2), newestSeq: 4, messageIds: [] });
     await tryLeave(again, DM_ID(2));
     expect(leave.calls).toEqual([{ channelId: DM_ID(2), seenSeq: 9 }]);
+  });
+});
+
+// =============================================================================
+// 내 개인 에이전트는 다이렉트 메시지의 보통 줄이다 (#8124, 시안 1-1 owner 확정 2026-12-22). 「에이전트」 묶음과 「나만」은 없다.
+// =============================================================================
+
+describe("내 개인 에이전트 줄 (#8124)", () => {
+  const MY_AGENT = "00000000-0000-7000-8000-000000000121";
+  const personalAgent = (id: string, ownerId: string, displayName: string) =>
+    member(id, {
+      kind: "agent",
+      displayName,
+      handle: `agent-${id.slice(-3)}`,
+      personalAgent: { ownerId, harness: "claude_code", enabled: true, mentionable: true, label: displayName },
+    } as Partial<RosterMember>);
+  const agentRows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[data-testid="agent-dm-row"]')];
+
+  it("대화가 없으면 DM 구역 끝에 이름만 서고, 「에이전트」 묶음 · 「나만」 · 「에이전트 연결」은 없다", async () => {
+    roster.push(
+      personalAgent(MY_AGENT, MEMBER_ID, "지후의 에이전트"),
+      personalAgent("00000000-0000-7000-8000-000000000122", PEER_PLAIN, "남의 에이전트")
+    );
+    const host = await mount();
+    const rows = agentRows(host);
+    expect(rows.map((row) => row.textContent)).toEqual(["지후의 에이전트"]);
+    expect(rows[0]!.closest("ul")!.contains(dmRow(host, DM_ID(1)))).toBe(true);
+    expect(host.textContent).not.toMatch(/나만|에이전트 연결/);
+    expect(host.querySelector('[data-testid="sidebar-my-agent"]')).toBeNull();
+  });
+
+  it.each(["guest", undefined] as const)("역할이 %s이면 줄을 세우지 않는다", async (role) => {
+    roster[0] = { ...self, role };
+    roster.push(personalAgent(MY_AGENT, MEMBER_ID, "지후의 에이전트"));
+    expect(agentRows(await mount())).toEqual([]);
+  });
+
+  it("누르면 그 에이전트와의 1:1을 연다. 여는 데 실패하면 그 구역에서 말하고 다시 할 수 있다", async () => {
+    roster.push(personalAgent(MY_AGENT, MEMBER_ID, "지후의 에이전트"));
+    opening.fail = true;
+    const host = await mount();
+    await act(async () => agentRows(host)[0]!.click());
+    expect(opening.calls).toEqual([MY_AGENT]);
+    const failure = host.querySelector('[data-testid="agent-dm-error"]')!;
+    expect(failure.textContent).toBe("대화를 열지 못했어요.다시 시도");
+    // 까닭은 구역 끝이 아니라 누른 줄에 붙어 있다.
+    expect(agentRows(host)[0]!.parentElement!.contains(failure)).toBe(true);
+    opening.fail = false;
+    await act(async () => failure.querySelector("button")!.click());
+    expect(opening.calls).toEqual([MY_AGENT, MY_AGENT]);
+    expect(host.querySelector('[data-testid="agent-dm-error"]')).toBeNull();
+  });
+
+  it("대화가 있으면 보통의 DM 줄 하나뿐이고, 그 대화를 숨겨도 되살아나지 않는다", async () => {
+    const at = roster.findIndex((row) => row.id === PEER_AGENT);
+    roster[at] = personalAgent(PEER_AGENT, MEMBER_ID, "지후의 에이전트");
+    setReadStates(serverRows());
+    const host = await mount();
+    await settle();
+    expect(rowIds(host)).toContain(DM_ID(4));
+    expect(agentRows(host)).toEqual([]);
+    unmountForRemount();
+    setReadStates(serverRows({ 4: { latestSeq: 10, readable: 10, closedAt: 10 } }));
+    const again = await mount();
+    await settle();
+    expect(rowIds(again)).not.toContain(DM_ID(4));
+    expect(agentRows(again)).toEqual([]);
   });
 });

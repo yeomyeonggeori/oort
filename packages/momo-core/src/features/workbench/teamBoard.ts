@@ -22,7 +22,7 @@ import { SESSION_STATUS_LABEL } from "./sessionList";
 
 export const TEAM_BOARD_COPY = {
   title: "팀 작업",
-  subtitle: "공유된 세션만 보입니다",
+  subtitle: "공유된 세션만 보여요",
   viewNow: "지금",
   viewDone: "오늘 끝난 것",
   groupHint: "공유한 것만 보여요",
@@ -45,12 +45,12 @@ export const TEAM_BOARD_COPY = {
   drawerClose: "닫기",
   progressHeading: "진행",
   logHeading: "로그 요약",
-  logHint: "하네스가 알린 것만",
+  logHint: "도구가 알린 것만",
   resultHeading: "결과",
   noPr: "아직 PR 없음",
   noPrBody: "PR이 열리면 채널 카드에 붙어요",
   terminalNote:
-    "터미널 원문은 주인의 기기에만 있어요. 여기서는 이름, 상태, 작업 위치와 하네스가 알린 단계만 보여요.",
+    "터미널 원문은 주인의 기기에만 있어요. 여기서는 이름, 상태, 작업 위치와 도구가 알린 단계만 보여요.",
   // 호스팅 에이전트의 작업 실행 줄(AT-5 #3518). 값은 에이전트가 스스로 알린 것이다.
   runNote:
     "에이전트가 스스로 알린 단계와 결과만 보여요. 작업 화면이나 터미널은 oort로 오지 않아요.",

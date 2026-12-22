@@ -210,7 +210,7 @@ describe("동사 배정 — 두 낱말이 섞이지 않는다", () => {
   });
 
   it("인수 lead는 실행을 약속하지 않는다 (Rust 포트에 스폰 디스패치가 없다)", () => {
-    expect(HANDOFF_COPY.takeover.lead).not.toContain("실행합니다");
+    expect(HANDOFF_COPY.takeover.lead).not.toContain("실행해요");
     expect(HANDOFF_COPY.takeover.lead).not.toContain("이어서 진행");
   });
 
@@ -306,7 +306,7 @@ describe("takeoverGate — 사전조건 선검사", () => {
 describe("takeoverFailureCopy — 거절을 행동으로", () => {
   it("슬롯 고갈은 호스트를 고치라고 시키지 않는다", () => {
     const copy = takeoverFailureCopy(409, "pool_exhausted");
-    expect(copy).toContain("슬롯");
+    expect(copy).toContain("모두 찼어요");
     expect(copy).not.toContain("호스트 상태");
   });
 
@@ -335,7 +335,7 @@ describe("takeoverFailureCopy — 거절을 행동으로", () => {
   it("모르는 실패는 원인을 지어내지 않는다", () => {
     const copy = takeoverFailureCopy(500, "boom");
     expect(copy).not.toContain("호스트");
-    expect(copy).not.toContain("슬롯");
+    expect(copy).not.toContain("모두 찼어요");
     expect(copy).toContain("다시 시도");
   });
 

@@ -91,7 +91,7 @@ export function AiHubRoute() {
       }
     : undefined;
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-sheet" data-testid="ai-hub-route">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-ground" data-testid="ai-hub-route">
       <header
         data-testid="ai-hub-header"
         className="admin-head-edge flex min-w-0 shrink-0 flex-col gap-admin-head-gap border-b-0 bg-pane px-admin-body pt-3"
@@ -124,7 +124,7 @@ export function AiHubRoute() {
       </header>
       <div
         data-testid="ai-hub-body"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-sheet p-admin-body"
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-admin-body"
       >
         <div
           data-testid="ai-hub-content"

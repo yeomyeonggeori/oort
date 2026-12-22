@@ -283,7 +283,7 @@ function RoleRow({
             spellCheck={false}
             autoComplete="off"
             maxLength={7}
-            className="w-28 font-mono aria-invalid:border-danger"
+            className="w-hex-field font-mono aria-invalid:border-danger"
             data-testid={`my-theme-hex-${role}`}
           />
           {/* 고친 줄에만 선다. 넓은 카드에서 고치지 않은 줄은 자리만 지켜(보이지 않고 초점도 받지 않는다) 열 줄의 입력 칸이 한 세로줄에

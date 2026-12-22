@@ -1,15 +1,16 @@
-import { avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
+import { agentBrandFace, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
+import { AGENT_BRAND_SURFACE, AgentBrandFace } from "@/features/common/AgentBrandFace";
 import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
 import { MEMBER_AVATAR_PX } from "@/features/common/avatarFaceSize";
 
 // 사람과 에이전트를 같은 문법으로 그리는 크기 가변 아바타 (#3821).
 //
 // 타임라인의 `Avatar`(32)와 사이드바 `DmAvatar`(24)가 쓰는 정체 문법을 그대로 따른다:
-// 사람은 원, 에이전트는 둥근 사각 + agent 토큰, 사진이 없거나 받는 중이면 이니셜,
+// 사람은 원, 에이전트는 둥근 사각 + id가 고르는 단(#8107), 사진이 없거나 받는 중이면 이니셜,
 // 명부에 없으면 글자 없이 자리만 지킨다. 크기만 목록 밀도에 맞춰 고른다.
 //   · sm 24: 멘션 목록처럼 촘촘한 줄
 //   · md 32: 목록 행(에이전트 목록 등), 타임라인 아바타와 같다
@@ -41,6 +42,7 @@ export function MemberAvatar({
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
   const brandFace = defaultIdentityFace(member, identity, MEMBER_AVATAR_PX[size]);
+  const officialMark = agentBrandFace(member, identity);
   const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
@@ -49,21 +51,21 @@ export function MemberAvatar({
       data-avatar-kind={identity.kind}
       data-avatar-size={size}
       data-face-size={MEMBER_AVATAR_PX[size]}
-      data-brand-face={brandFace ?? undefined}
+      data-brand-face={brandFace ?? officialMark ?? undefined}
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden font-semibold",
         SIZE_CLASS[size],
-        identity.kind === "agent"
-          ? size === "xl"
-            ? "rounded-lg"
-            : "rounded-sm"
-          : "rounded-full",
-        avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null),
+        identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
+        officialMark !== null
+          ? AGENT_BRAND_SURFACE[officialMark]
+          : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null),
         className
       )}
     >
       {brandFace !== null ? (
         <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : officialMark !== null ? (
+        <AgentBrandFace brand={officialMark} fallback={initial} />
       ) : imageSrc !== null ? (
         <img
           src={imageSrc}

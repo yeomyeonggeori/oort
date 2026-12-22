@@ -1,4 +1,8 @@
 {
+  "inbox.toolAction.sessionResume": "作業セッションを再開",
+  "inbox.toolAction.loginHandoff": "人にログインを任せる",
+  "inbox.toolAction.agentPause": "エージェントを一時停止",
+  "inbox.toolAction.messagePost": "メッセージを送信",
   "inbox.source.requested": "{source} · {name}さんの依頼",
   "inbox.source.requestedSelf": "{source} · 自分の依頼",
   "inbox.source.requestedGone": "{source} · 元メンバーの依頼",
@@ -48,5 +52,11 @@
   "inbox.renotify.sourceMention": "メンション · {channel}",
   "inbox.renotify.metaLine": "{name} さんがもう一度通知しました · {time}",
   "inbox.renotify.previewFallback": "メンションされたメッセージを開きます",
-  "inbox.renotify.rowAriaLabel": "{section}、{actor}、{source}、{time}、{preview}、{meta}"
+  "inbox.renotify.rowAriaLabel": "{section}、{actor}、{source}、{time}、{preview}、{meta}",
+  "inbox.approval.receiptApproved": "承認を記録しました。",
+  "inbox.approval.receiptRejected": "拒否を記録しました。",
+  "inbox.approval.receiptExpired": "決定前に期限が切れ、期限切れとして記録されました。",
+  "inbox.approval.receiptCancelled": "このリクエストは取り消されていました。",
+  "inbox.approval.alreadyApproved": "すでに承認として記録されていました。",
+  "inbox.approval.alreadyRejected": "すでに拒否として記録されていました。"
 }

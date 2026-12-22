@@ -101,7 +101,7 @@ const words = (el: HTMLElement) =>
 const toolCards = (el: HTMLElement) => el.querySelectorAll('[data-card-kind="tool"]').length;
 
 /** 호출 카드가 따로 말하던 옛 낱말들. 어느 국면에도 승인 카드 곁에 서면 안 된다. */
-const STALE_WORDS = ["생각 중", "중단됨", "실행 중입니다"];
+const STALE_WORDS = ["생각 중", "중단됨", "실행 중이에요"];
 function expectOneSpeaker(el: HTMLElement, word: string) {
   expect(words(el)).toEqual([word]);
   expect(toolCards(el)).toBe(0);

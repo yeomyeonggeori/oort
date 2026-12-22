@@ -69,5 +69,43 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
+  ],
+  "expressions.suggest.muted": [
+    {
+      "type": 0,
+      "value": "已关闭“"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "”的推荐"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "关闭这类词的推荐"
+    }
+  ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "输入时在消息框上方显示合适的表情包。"
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "表情包推荐"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "还原"
+    }
   ]
 };

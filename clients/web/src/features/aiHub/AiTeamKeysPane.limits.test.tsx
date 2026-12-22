@@ -284,7 +284,7 @@ describe("키 줄 아래의 콘솔 링크 (#4110)", () => {
     await until("ai-link-limits");
     act(() => q("ai-link-check")?.click());
     await rtlWaitFor(() => expect(q("ai-link-probe-text")?.textContent).toContain("키는 맞지만 크레딧이나 결제에 문제가 있어요."));
-    expect(q("ai-link-probe-text")?.textContent).toContain("콘솔의 결제");
+    expect(q("ai-link-probe-text")?.textContent).toContain("AI 서비스의 결제");
     expect(q("ai-link-probe")?.getAttribute("data-tone")).toBe("bad");
   });
 

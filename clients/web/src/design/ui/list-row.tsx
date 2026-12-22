@@ -91,7 +91,7 @@ export function ListGroup({
         ) : null}
       </h2>
       {/* 그릇 하나가 묶음이다(「Card only when elevation means grouping」, SKILL §8). 줄은 그 안의 평평한
-          띠이고, 가리킴은 채움뿐이다(README §2.6 「전폭은 폭이다」 — 스케일 눌림 없음). 첫 줄 위 모서리와
+          띠이고, 가리킴은 줄 안쪽의 둥근 면(`row-wash`, #8127)이다(스케일 눌림 없음). 첫 줄 위 모서리와
           마지막 줄 아래 모서리는 `tokens.css` 의 `[data-list-surface]` 규칙이 그릇 안쪽 반경에 맞춰 인셋
           초점 고리가 둥근 모서리에서 끊기지 않게 잇는다(README §2.14 ②, #6486). */}
       {surface === "pane" ? (
@@ -112,8 +112,8 @@ interface ListRowSlots {
   leading: ReactNode;
   /** 첫 층: 이름과 그 곁의 짧은 표식(「나」·상태 칩·이모지). 이름 칸이 줄어든다. */
   title: ReactNode;
-  /** 둘째 층: 보조 한 줄(「@핸들 · 이메일」 등). 늘 한 줄 높이(`h-lh`)이고 넘치면 말줄임이다. */
-  subtitle: ReactNode;
+  /** 둘째 층: 보조 한 줄(「@핸들 · 이메일」 등). 늘 한 줄 높이(`h-lh`)이고 넘치면 말줄임이다. 고르는 목록처럼 보조 줄이 **아예 없는** 목록만 넘기지 않는다(한 층). */
+  subtitle?: ReactNode;
   /** 끝 칸: 역할 칩·생존 칩·행동 단추. 이름보다 먼저 줄지 않는다. */
   trailing?: ReactNode;
   /** 줄 **아래**, 같은 `li` 안에 서는 한 줄(그 줄에만 딸린 실패 문장·보조기술 요약 등). */
@@ -141,7 +141,7 @@ function ListRowContent({
         aria-hidden={stackAriaHidden || undefined}
       >
         <span className={TITLE_CLASS}>{title}</span>
-        <span className={SUBTITLE_CLASS}>{subtitle}</span>
+        {subtitle !== undefined ? <span className={SUBTITLE_CLASS}>{subtitle}</span> : null}
       </span>
       {srSummary ? <span className="sr-only">{srSummary}</span> : null}
       {trailing ? (
@@ -169,7 +169,7 @@ export const ListRow = forwardRef<HTMLButtonElement, ListRowProps>(
           type={type ?? "button"}
           className={cn(
             ROW_CLASS,
-            "hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring",
+            "row-wash focus-visible:focus-ring",
             className
           )}
           {...rest}

@@ -2,6 +2,187 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "search.find.close": [
+    {
+      "type": 0,
+      "value": "Fermer la recherche"
+    }
+  ],
+  "search.find.empty": [
+    {
+      "type": 0,
+      "value": "Aucun résultat"
+    }
+  ],
+  "search.find.error": [
+    {
+      "type": 0,
+      "value": "Impossible d'effectuer la recherche."
+    }
+  ],
+  "search.find.loading": [
+    {
+      "type": 0,
+      "value": "Recherche en cours…"
+    }
+  ],
+  "search.find.newer": [
+    {
+      "type": 0,
+      "value": "Résultat plus récent"
+    }
+  ],
+  "search.find.notInList": [
+    {
+      "type": 0,
+      "value": "Ce message n'apparaît pas ici. C'est peut-être une réponse dans un fil."
+    }
+  ],
+  "search.find.older": [
+    {
+      "type": 0,
+      "value": "Résultat plus ancien"
+    }
+  ],
+  "search.find.openLabel": [
+    {
+      "type": 0,
+      "value": "Rechercher dans la conversation"
+    }
+  ],
+  "search.find.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "Rechercher dans ce canal"
+    }
+  ],
+  "search.find.placeholderDm": [
+    {
+      "type": 0,
+      "value": "Rechercher dans cette conversation"
+    }
+  ],
+  "search.find.placeholderThread": [
+    {
+      "type": 0,
+      "value": "Rechercher dans ce fil"
+    }
+  ],
+  "search.find.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "search.find.positionSpoken": [
+    {
+      "type": 0,
+      "value": "Résultat "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " sur "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "Résultat "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " sur au moins "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.refused": [
+    {
+      "type": 0,
+      "value": "Impossible de rechercher les messages de cette conversation."
+    }
+  ],
+  "search.find.reservedKey": [
+    {
+      "type": 0,
+      "value": "Impossible à attribuer. Cette touche ouvre Rechercher dans la conversation."
+    }
+  ],
+  "search.find.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "search.find.seekFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les anciens messages."
+    }
+  ],
+  "search.find.seeking": [
+    {
+      "type": 0,
+      "value": "Chargement des anciens messages…"
+    }
+  ],
+  "search.find.shortHint": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " caractères min."
+    }
+  ],
+  "search.find.threadLabel": [
+    {
+      "type": 0,
+      "value": "Rechercher dans le fil"
+    }
+  ],
   "search.header.title": [
     {
       "type": 0,
@@ -18,6 +199,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Effacer tous les filtres de recherche"
+    }
+  ],
+  "search.palette.conversation": [
+    {
+      "type": 0,
+      "value": "Conversation"
+    }
+  ],
+  "search.palette.messages": [
+    {
+      "type": 0,
+      "value": "Messages"
+    }
+  ],
+  "search.palette.noMessages": [
+    {
+      "type": 0,
+      "value": "Aucun message trouvé."
+    }
+  ],
+  "search.palette.viewAll": [
+    {
+      "type": 0,
+      "value": "Voir tous les résultats"
     }
   ],
   "search.recent.removeInLabel": [

@@ -11,6 +11,7 @@ import { FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@m
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
 import { createLocaleService, loadMessageCatalog, resolveLocaleContext } from "@momo/core/i18n";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressionsPanel";
 import { LocaleContext } from "@/i18n/localeContext";
 import type { AppLocale } from "@/i18n/localeStore";
 import { ExpressionStore } from "@/features/expressions/ExpressionStore";
@@ -76,8 +77,10 @@ let host: HTMLElement | null = null;
 let store: ExpressionStore | null = null;
 const onSend = vi.fn();
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  // 팀 보관함은 고르개를 열 때 받는 묶음이다(#8029). 이 파일은 받은 뒤의 고르기를 잰다.
+  await TeamExpressionsPanel.preload();
 });
 beforeEach(() => {
   for (const fn of Object.values(scheduledApi)) fn.mockReset();

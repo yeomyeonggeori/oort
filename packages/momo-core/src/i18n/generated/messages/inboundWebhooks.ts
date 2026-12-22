@@ -218,7 +218,6 @@ export const messageKeys = [
   "inboundWebhooks.section.emptyDetail",
   "inboundWebhooks.section.emptyHeadline",
   "inboundWebhooks.section.introLine1",
-  "inboundWebhooks.section.introLine2",
   "inboundWebhooks.section.noChannelCreateReason",
   "inboundWebhooks.section.operatorOnlyContact",
   "inboundWebhooks.section.operatorOnlyWho",
@@ -500,7 +499,6 @@ export const argumentSpecs = {
   "inboundWebhooks.section.emptyDetail": {},
   "inboundWebhooks.section.emptyHeadline": {},
   "inboundWebhooks.section.introLine1": {},
-  "inboundWebhooks.section.introLine2": {},
   "inboundWebhooks.section.noChannelCreateReason": {},
   "inboundWebhooks.section.operatorOnlyContact": {},
   "inboundWebhooks.section.operatorOnlyWho": {},
@@ -726,7 +724,6 @@ export interface MessageArgs {
   "inboundWebhooks.section.emptyDetail": Record<string, never>;
   "inboundWebhooks.section.emptyHeadline": Record<string, never>;
   "inboundWebhooks.section.introLine1": Record<string, never>;
-  "inboundWebhooks.section.introLine2": Record<string, never>;
   "inboundWebhooks.section.noChannelCreateReason": Record<string, never>;
   "inboundWebhooks.section.operatorOnlyContact": Record<string, never>;
   "inboundWebhooks.section.operatorOnlyWho": Record<string, never>;

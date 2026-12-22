@@ -1032,7 +1032,7 @@ async function exerciseHappyPath(browser) {
       fail("the return notice never says what happens to the agent");
     }
     // 관전이 다시 열렸다는 말은 실제로 열렸을 때만 한다(픽스처는 observation=open).
-    if (!returnedText.includes("관전이 다시 팀원에게 열렸습니다")) {
+    if (!returnedText.includes("관전이 다시 팀원에게 열렸어요")) {
       fail("an owner whose observation was open was not told it reopened");
     }
 

@@ -1,5 +1,10 @@
 {
+  "sidebar.dms.openFailed": "無法開啟對話。",
+  "sidebar.rail.conversations": "對話",
+  "sidebar.destinations.inbox": "收件匣",
+  "sidebar.destinations.members": "成員",
   "sidebar.destinations.agents": "代理",
+  "sidebar.destinations.workAsk": "有需要你回覆的事項",
   "sidebar.now.uncollected": "尚未領取",
   "sidebar.now.connectionMaybeOff": "連線可能已關閉",
   "sidebar.now.queuedPosition": "排隊第 {position, number} 位",
@@ -22,5 +27,6 @@
   "sidebar.turn.staleAccessible": "{label} {stale}",
   "sidebar.turn.activityApprovalSuffix": " 正在等待核准{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " 正在回覆{josa, select, final {} other {}}",
-  "sidebar.turn.activityQueuedSuffix": " 正在排隊{josa, select, final {} other {}}"
+  "sidebar.turn.activityQueuedSuffix": " 正在排隊{josa, select, final {} other {}}",
+  "sidebar.now.stepWaiting": "等待決定"
 }

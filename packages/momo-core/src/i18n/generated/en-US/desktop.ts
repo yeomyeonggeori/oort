@@ -554,13 +554,13 @@ export const catalog: MessageCatalog = {
   "desktop.workSession.backAria": [
     {
       "type": 0,
-      "value": "Back to tasks"
+      "value": "Back to work"
     }
   ],
   "desktop.workSession.backLabel": [
     {
       "type": 0,
-      "value": "Tasks"
+      "value": "Work"
     }
   ],
   "desktop.workSession.backToListLabel": [

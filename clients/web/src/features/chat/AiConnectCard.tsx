@@ -66,11 +66,10 @@ import {
   type CommandSuggestCard,
 } from "@momo/core/features/timeline/commandSuggest";
 import { useLocalHarnessWatch } from "@/features/welcome/useLocalHarnessWatch";
-import {
-  HarnessLoginDialog,
-  type HarnessLoginFixture,
-} from "@/features/welcome/harnessLogin/HarnessLoginDialog";
+import { lazyDialog } from "@/features/common/lazyDialog";
+import type { HarnessLoginFixture } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import { useRegisterContext } from "@/features/welcome/harnessLogin/useRegisterContext";
+import { SuggestingAgentFace } from "./SuggestingAgentFace";
 import {
   isRegisterPose,
   registerPoseFixture,
@@ -78,6 +77,11 @@ import {
 } from "@/features/welcome/harnessLogin/registerFixtures";
 import { START_CREATE_KEY } from "@momo/core/features/onboarding/subscriptionRegister";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
+
+const HarnessLoginDialog = lazyDialog(
+  () => import("@/features/welcome/harnessLogin/HarnessLoginDialog").then((m) => m.HarnessLoginDialog),
+  { isOpen: (props) => props.harness !== null, close: (props) => props.onClose() }
+);
 
 // Reading this as: agent card family (local tool card at the timeline tail) for
 // internal team users on web+Tauri, density 6/10, motion 2/10.
@@ -366,7 +370,7 @@ export function AiConnectCard({
       {/* 메시지 행의 아바타 거터와 같은 자리를 비워 카드가 본문 줄에 선다. 거터 폭은 대화 밀도가 28/32/36으로 바꾸므로
           손으로 쓴 w-8이 아니라 메시지 행이 읽는 같은 상수다(#4189): 아니면 밀도를 바꿀 때 카드만 본문에서 4px 어긋난다. */}
       <div className={cn("shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)} aria-hidden="true" />
-      <div className="ai-card min-w-0 flex-1 overflow-hidden rounded-2xl border border-dashed border-line-strong bg-surface shadow-sm">
+      <div className="ai-card min-w-0 flex-1 overflow-hidden rounded-2xl border border-dashed border-line-strong bg-surface">
         <div className="flex min-w-0 items-center gap-2 border-b border-line px-3 py-2">
           <Plug className="size-4 shrink-0 text-icon" aria-hidden="true" />
           <h3
@@ -449,6 +453,7 @@ export function AiConnectSuggestion({
   directory,
   channelId,
   rootId,
+  authorMemberId,
 }: {
   card: CommandSuggestSlotCard;
   viewerMemberId: string | undefined;
@@ -458,6 +463,8 @@ export function AiConnectSuggestion({
   channelId: string;
   /** 스레드 답글이면 그 뿌리: 멘션은 채널이 아니라 그 스레드 입력창에 심는다. */
   rootId?: string | undefined;
+  /** 제안한 에이전트(머리의 얼굴). */
+  authorMemberId?: string;
 }) {
   const isCommand = card.kind === "command_suggest";
   const isTarget = isCommand && commandSuggestViewer(card, viewerMemberId, false) === "target";
@@ -480,6 +487,7 @@ export function AiConnectSuggestion({
         channelId={channelId}
         rootId={rootId}
         viewerMemberId={viewerMemberId}
+        authorMemberId={authorMemberId}
       />;
   }
   return <SuggestionLine card={card} operator={viewer === "operator"} />;
@@ -518,7 +526,7 @@ function SuggestionLine({ card, operator }: { card: CommandSuggestCard; operator
       {operator && open && (
         <div
           id={panelId}
-          className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+          className="min-w-0 overflow-hidden rounded-2xl card-edge bg-surface shadow-sm"
           data-testid="ai-suggest-team-panel"
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -542,12 +550,14 @@ function SuggestedCard({
   channelId,
   rootId,
   viewerMemberId,
+  authorMemberId,
 }: {
   card: CommandSuggestCard;
   directory: Directory;
   channelId: string;
   rootId: string | undefined;
   viewerMemberId: string | undefined;
+  authorMemberId: string | undefined;
 }) {
   const navigate = useNavigate();
   const { workspaceId } = useSession();
@@ -583,7 +593,7 @@ function SuggestedCard({
   return (
     <section
       aria-labelledby={headingId}
-      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl card-edge bg-surface shadow-sm"
       data-testid="ai-suggest"
       data-viewer="target"
       data-focus={focus ?? "all"}
@@ -599,12 +609,7 @@ function SuggestedCard({
       {/* 좁은 폭에서는 칩과 「설정에서 열기」가 다음 줄로 내려간다: 제안한 에이전트의
           이름이 잘리지 않는 것이 먼저다(design-review #2948 B1). */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2">
-        <span
-          aria-hidden="true"
-          className="grid size-6 shrink-0 place-items-center rounded-sm bg-agent-soft text-timestamp font-bold text-agent"
-        >
-          {initial}
-        </span>
+        <SuggestingAgentFace memberId={authorMemberId} directory={directory} initial={initial} />
         <h3 id={headingId} className="min-w-0 break-keep text-meta font-semibold text-agent">
           {commandSuggestHead(formatMessage, card)}
         </h3>

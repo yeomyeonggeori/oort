@@ -155,7 +155,7 @@ export function runningPaneNotice(
       if (!v || v.phase !== "running") continue;
       if (pick === "input" && v.inputNotice) return `${i + 1}번 칸: ${v.inputNotice}`;
       if (pick === "storage" && v.storageFailed) {
-        return `${i + 1}번 칸의 화면을 저장하지 못했습니다. 앱을 다시 열면 이 화면은 사라집니다.`;
+        return `${i + 1}번 칸의 화면을 저장하지 못했어요. 앱을 다시 열면 이 화면은 사라져요.`;
       }
     }
   }
@@ -336,7 +336,7 @@ export function LocalTerminalPane({
           role="group"
           aria-label={label ?? `${pane.index}번 칸 로컬 터미널`}
           aria-description={
-            label === undefined ? "입력은 이 터미널로 갑니다. ⌃` 도크 닫기, ⌘] 다음 칸." : undefined
+            label === undefined ? "입력은 이 터미널로 가요. ⌃` 도크 닫기, ⌘] 다음 칸." : undefined
           }
           data-testid="local-terminal"
           data-phase={phase}
@@ -374,16 +374,16 @@ function PaneFooter({
   let detail: string | null = null;
   let action: string | null = null;
   if (runtimeFailed) {
-    message = "터미널 화면을 불러오지 못했습니다. 앱을 다시 여세요.";
+    message = "터미널 화면을 불러오지 못했어요. 앱을 다시 여세요.";
   } else if (view === null || view.phase === "starting") {
     message = null;
   } else if (view.phase === "failed") {
-    message = "터미널을 열지 못했습니다.";
+    message = "터미널을 열지 못했어요.";
     // 셸의 거부 사유는 영어 원문이라 화면 문장에 섞지 않고 풀이에만 둔다.
     detail = view.error;
     action = "다시 열기";
   } else if (view.phase === "exited") {
-    message = "프로세스가 끝났습니다.";
+    message = "프로세스가 끝났어요.";
     action = view.program.kind === "harness" ? `${programLabel(view)} 다시 시작` : "새 셸 시작";
   }
   // 도는 칸의 알림(입력 거부·저장 실패)은 칸 안에 두지 않는다. 캐럿 줄을 가리거나

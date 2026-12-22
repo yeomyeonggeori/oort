@@ -116,13 +116,14 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAgentToolCatalog } from "./useAgentToolCatalog";
 import { toolsProfilePut } from "./enabledToolsModel";
 import { canCreateAgentNow } from "./createModel";
-import { rosterStatusView } from "@/features/aiHub/aiAgentsModel";
+import { agentBrainLabel, rosterStatusView } from "@/features/aiHub/aiAgentsModel";
 import { CreateAgentFlow } from "@/features/aiHub/CreateAgentFlow";
 import { GrokBotInvite } from "@/features/hostedAgents/GrokBotInvite";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { HostedConnectionSection } from "@/features/hostedAgents/HostedConnectionSection";
+import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
-import { HOSTED_WIZARD_TITLE } from "@momo/core/features/hostedAgents/wizard";
 import {
   isSurfaceProvided,
   type SurfaceId,
@@ -235,6 +236,13 @@ function AgentListRow({
   const lifecycle = serverSpecific
     ? server.label
     : lifecycleLabel(agent, profile, profilePending, profileFailed, formatMessage);
+  // 뜻이 있는 색에만 그릇이 선다. 보통 상태는 글자다(#8108).
+  const lifecycleTone =
+    serverSpecific && server.tone !== "mute"
+      ? server.tone
+      : lifecycle === formatMessage("directory.agentLifecycle.active")
+        ? "ok"
+        : null;
   return (
     <li className="border-b border-line">
       <button
@@ -243,9 +251,8 @@ function AgentListRow({
         aria-current={selected ? "page" : undefined}
         className={cn(
           "flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:focus-ring",
-          selected
-            ? "bg-accent-soft active:bg-surface-pressed"
-            : "hover:bg-surface-hover active:bg-surface-pressed"
+          "row-wash",
+          selected && "row-wash-selected"
         )}
         data-testid="agent-hub-agent-row"
         data-agent-id={normalizedId(agent.id)}
@@ -256,17 +263,11 @@ function AgentListRow({
             <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
               {agent.displayName}
             </span>
-            <StatusChip
-              tone={
-                serverSpecific && server.tone !== "mute"
-                  ? server.tone
-                  : lifecycle === formatMessage("directory.agentLifecycle.active")
-                    ? "ok"
-                    : "neutral"
-              }
-            >
-              {lifecycle}
-            </StatusChip>
+            {lifecycleTone === null ? (
+              <span className="shrink-0 text-timestamp text-ink-muted">{lifecycle}</span>
+            ) : (
+              <StatusChip tone={lifecycleTone}>{lifecycle}</StatusChip>
+            )}
           </span>
           <span className="truncate text-meta text-ink-muted">@{agent.handle}</span>
           {/* 「활성」은 증명이 한 번 성공했다는 뜻이다. 지금 응답하는지는 이 라벨이 따로
@@ -430,7 +431,7 @@ export function AgentHubRoute() {
                 }}
                 data-testid="agent-hub-hosted-pairing"
               >
-                {HOSTED_WIZARD_TITLE}
+                {formatMessage("hostedAgents.wizard.title")}
               </Button>
             )}
             {mayCreate && (
@@ -476,7 +477,7 @@ export function AgentHubRoute() {
           <HiddenAgentUsage workspaceId={workspaceId} />
           {directoryQuery.isPending && agents.length === 0 ? (
             <AgentHubLoading
-              message="에이전트 명부를 불러오는 중이에요."
+              message="에이전트 목록을 불러오는 중이에요."
               rows={5}
               className="p-4"
             />
@@ -512,7 +513,7 @@ export function AgentHubRoute() {
                     size="sm"
                     onClick={() => void directoryQuery.refetch()}
                   >
-                    명부 다시 불러오기
+                    목록 다시 불러오기
                   </Button>
                 )
               }
@@ -551,8 +552,9 @@ export function AgentHubRoute() {
           {selected && (
             <>
               <div className="border-b border-line px-4 py-2">
-                <div className="flex w-full items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
+                {/* 이름이 이름-바닥보다 좁아지기 전에 탭이 다음 줄로 내려간다(#8057). */}
+                <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-name-floor flex-1">
                     <h2 className="truncate text-title font-semibold text-ink">
                       {selected.displayName}
                     </h2>
@@ -703,6 +705,8 @@ function AgentProfileSection({
   const viewerRow = memberFor(directory, session.member.id);
   const viewer = { id: session.member.id, kind: session.member.kind, role: viewerRow?.status === "active" ? viewerRow.role : undefined };
   const profileChangeNotice = useTeamProfileChangedNotice(workspaceId, viewer, agent);
+  // 「쓰는 AI」의 근거. 「에이전트」 표와 같은 질문 · 같은 캐시다. 못 읽으면(소유자 · 관리자가 아님) 명부가 말한 것만 쓴다.
+  const hosted = useGuardedCachedQuery(hostedListQuery(workspaceId));
   const canReadPrivate = canReadAgentPrivateSettings(viewer, agent);
   const privateTargetId = canReadPrivate ? agent.id : null;
   const handle = useAgentProfile(privateTargetId);
@@ -821,6 +825,11 @@ function AgentProfileSection({
         agent
       )}
       offline={offline}
+      brainLabel={
+        hosted.isPending
+          ? undefined
+          : agentBrainLabel(formatMessage, agent, hosted.data ?? null, session.member.id)
+      }
       profileChangeNotice={profileChangeNotice}
     />
   );
@@ -1423,7 +1432,7 @@ function HistoryRow({
       <button
         type="button"
         onClick={(event) => onOpen(event.currentTarget)}
-        className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+        className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left row-wash focus-visible:focus-ring"
         data-testid="agent-history-row"
         data-run-id={run.id}
       >

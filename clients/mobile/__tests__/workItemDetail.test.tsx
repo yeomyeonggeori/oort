@@ -66,7 +66,7 @@ jest.mock('../src/features/workspace/queries', () => {
   const {makeDirectory} = jest.requireActual('@momo/core/features/workspace/directory');
   return {
     useDirectory: () => ({directory: makeDirectory([])}),
-    useChannels: () => ({groups: {channels: [], dms: []}}),
+    useChannels: () => ({groups: {channels: [{id: 'dddddddd-0000-4000-8000-00000000000d', name: '채널-하나'}], dms: []}}),
   };
 });
 
@@ -200,6 +200,9 @@ describe('판정', () => {
     expect(fieldMode('status', open, true, {close: false, cancel: true, assign: false})).toBe('open');
     expect(fieldMode('status', open, false, ALL)).toBe('plain');
     expect(fieldMode('assignee', item({status: 'done'}), true, ALL)).toBe('plain');
+    // 채널 없는 업무(#8084): 고를 담당 후보가 없어 담당만 그냥 값이다.
+    expect(fieldMode('assignee', item({homeChannelId: null}), true, ALL)).toBe('plain');
+    expect(fieldMode('status', item({homeChannelId: null}), true, ALL)).toBe('open');
   });
 
   test('권한(R61 · H3): 담당 본인 · 공간 관리자는 셋 다, 다른 멤버 · 게스트 · 역할 모름은 없음, 담당 없는 업무의 등록자는 취소만', () => {
@@ -230,6 +233,7 @@ describe('판정', () => {
       person('12121212-0000-4000-8000-000000000012', {status: 'suspended'}),
     ];
     expect(assigneeCandidates(roster, CH).map(m => m.id).sort()).toEqual([ME, OTHER].sort());
+    expect(assigneeCandidates(roster, null)).toEqual([]);
   });
 
   test('상태 줄: 완료만 고를 수 있다(예정 ↔ 진행 중은 서버 칸 전)', () => {
@@ -400,6 +404,12 @@ describe('바꾸기 시트', () => {
     expect(mockClose).toHaveBeenLastCalledWith('ws-1', 142, 'done');
   });
 
+  test('채널 없는 업무(#8084)의 상태 시트에는 「홈 채널」을 말하는 안내가 없다', () => {
+    withQuery(<WorkItemStatusSheet item={item({homeChannelId: null})} rights={ALL} onClose={jest.fn()} />);
+    expect(screen.getByTestId('work-item-status-done')).toBeTruthy();
+    expect(screen.queryByTestId('work-item-status-rule')).toBeNull();
+  });
+
   test('「취소하기」는 확인 단계를 거친다 — 그대로 두기면 요청 0, 확정하면 닫기(cancelled)', async () => {
     mockClose.mockResolvedValue(item({status: 'cancelled'}));
     withQuery(<WorkItemStatusSheet item={item()} rights={ALL} onClose={jest.fn()} />);
@@ -544,6 +554,20 @@ describe('화면 네 상태', () => {
       closedAtMs: null,
       ...extra,
     });
+
+  test('채널 칸이 없는 업무도 열리고 채널 줄만 없다, 있으면 채널 이름이 선다 (#8084)', async () => {
+    mockGet.mockResolvedValue(wireItem({homeChannelId: undefined}));
+    const none = withQuery(<WorkItemDetailScreen number={142} active onBack={jest.fn()} />);
+    expect(await none.findByText('업무 제목 하나')).toBeTruthy();
+    expect(none.getByTestId('work-item-field-request')).toBeTruthy();
+    expect(none.queryByTestId('work-item-field-channel')).toBeNull();
+    none.unmount();
+    client?.clear();
+
+    mockGet.mockResolvedValue(wireItem());
+    await screenWith();
+    expect(within(await screen.findByTestId('work-item-field-channel')).getByText('채널-하나')).toBeTruthy();
+  });
 
   test('createdVia=dev는 요청 칸에 「명령줄에서 만듦」 1개이고, 낭독 순서가 요청 → 값이며 새로 열어도 같다 (#7458)', async () => {
     mockGet.mockResolvedValue(wireItem({createdVia: 'dev'}));

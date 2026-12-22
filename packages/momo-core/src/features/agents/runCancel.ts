@@ -260,6 +260,8 @@ export interface CancelWording {
   armHint: string;
   /** 「그대로 두기」의 보조기술 이름. */
   dismissName: string;
+  /** 확인을 접는 단추의 보이는 낱말. 없으면 「그대로 두기」. */
+  keep?: string;
   /** 첫 탭이 확인 줄로 바뀐 것을 화면을 보지 않는 사람에게 알리는 한 문장. */
   announce: (consequence: string) => string;
   /** 확인 문장. 한 줄에 합쳐진 동시 실행이 둘 이상이면 그 사실을 미리 말한다. */

@@ -781,7 +781,7 @@ async function exerciseList(browser, delayMs) {
       "decision controls before opening a row: 줄을 열지 않았는데 결정 컨트롤이 서 있다"
     );
   }
-  await openApproval(page, { hasText: "명령 실행 허가" });
+  await openApproval(page, { hasText: "명령 실행 승인" });
   const approveCount = await approveButtons.count();
   if (
     approveCount !== 1 ||
@@ -1419,7 +1419,7 @@ async function exerciseSuperseded(browser, delayMs) {
  */
 async function exerciseElsewhere(browser, delayMs) {
   const { context, page, state } = await newPage(browser, "list", delayMs, {
-    hasText: "명령 실행 허가",
+    hasText: "명령 실행 승인",
   });
   if (
     (await page.getByTestId("inbox-approval-approve").count()) !== 1 ||
@@ -1497,7 +1497,7 @@ async function exerciseAbsent(browser, delayMs) {
     "absent folds to 미제공"
   );
   const text = (await page.getByTestId("inbox-unavailable").textContent()) ?? "";
-  if (!text.includes("아직 승인 결정을 기록하지 않습니다")) {
+  if (!text.includes("아직 승인 결정을 기록하지 않아요")) {
     throw new Error(`absent folds to 미제공: 미제공 문구가 아니다 (${text})`);
   }
   await context.close();
@@ -1613,7 +1613,7 @@ async function exerciseLoading(browser) {
   }
   if ((await page.getByTestId("inbox-empty").count()) !== 0) {
     throw new Error(
-      "loading state: 응답을 기다리는 동안 '결정할 일이 없습니다'라고 말했다"
+      "loading state: 응답을 기다리는 동안 '결정할 일이 없어요'라고 말했다"
     );
   }
   // 승인과 무관한 탭은 원장을 기다리지 않는다(#5116): 멘션 탭의 내용은 투영 하나이고 투영은 이미 답했다.

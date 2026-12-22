@@ -1,4 +1,4 @@
-import { bubbleLayout, type BubbleLayoutRow, type BubbleRow } from "@momo/core/features/timeline/bubbleLayout";
+import { bubbleLayout, type BubbleLayoutRow, type BubblePosition, type BubbleRow } from "@momo/core/features/timeline/bubbleLayout";
 import { BIG_EMOJI_WEB_MAX_VERSION, isBigEmojiBody } from "@momo/core/features/timeline/bigEmoji";
 import { echoAtMs, type TimelineItem } from "@momo/core/features/timeline/model";
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
@@ -6,6 +6,7 @@ import type { AuthorKind } from "@momo/core/features/timeline/serverResultAuthor
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import { uuidEq, type Message } from "@momo/core/lib/api";
+import type { AttachmentBubble } from "./AttachmentList";
 import { isSystemLineMessage } from "./systemLineRows";
 import { isSignalMessage } from "@momo/core/features/timeline/signal";
 
@@ -38,6 +39,25 @@ export interface BubbleView {
   afterReactions?: boolean;
 }
 
+/** 보낸 쪽 위 · 아래가 맞닿았는지로 모서리 묶음 안의 자리를 되찾는다(코어 `bubbleLayout`의 `cornerPosition`과 같은 규칙). */
+const bubblePositionOf = (top: boolean, bottom: boolean): BubblePosition => (top ? (bottom ? "middle" : "last") : bottom ? "first" : "single");
+
+/**
+ * 첨부가 달린 글의 두 덩어리(A-1 ~ A-4): 글 말풍선(`textView` — 사진 없이, 첨부와 맞닿는 보낸 쪽 아래 모서리만 작게)과 그 아래 첨부.
+ * `hasText`는 글 말풍선이 서는가다. 보내는 중 줄과 확정된 줄이 이 하나를 읽는다: 한쪽만 줄 꼴로 그리면 확정될 때 그림이 튄다(#8054).
+ */
+export function attachmentBlock(view: BubbleView, hasText: boolean): { textView: BubbleView; attachment: AttachmentBubble } {
+  const [top, bottom] = view.side === "mine" ? (["tr", "br"] as const) : (["tl", "bl"] as const);
+  return {
+    textView: { ...view, avatarSize: 0, joins: [...view.joins.filter((corner) => corner !== bottom), bottom] },
+    attachment: {
+      mine: view.side === "mine",
+      position: bubblePositionOf(view.joins.includes(top), view.joins.includes(bottom)),
+      hasText,
+    },
+  };
+}
+
 type ListItem = TimelineItem | { kind: "intro"; key: string };
 
 /** 글의 배치: 말풍선이 기본이고 개인 설정 `appearance.bubble.layout`이 `"row"`(줄 보기)일 때만 줄 꼴이다(외양 v2, 폰 `bubble.ts`와 같은 값). */
@@ -51,6 +71,8 @@ export interface BubbleFacts {
   authorKindOf: (message: Message) => AuthorKind | null | undefined;
   hasReactions: (message: Message) => boolean;
   hasThreadRow: (message: Message) => boolean;
+  /** 부른 글 아래 한 장(#8075)이 선 글. 답글 줄은 그 장 안에 있다. */
+  hasCard?: (message: Message) => boolean;
 }
 
 function contentOf(message: Message, kind: AuthorKind | null | undefined): BubbleRow["content"] {
@@ -80,7 +102,7 @@ function toLayoutRow(item: ListItem, facts: BubbleFacts): BubbleLayoutRow {
     startsGroup: item.startsGroup,
     content: contentOf(message, facts.authorKindOf(message)),
     hasReactions: facts.hasReactions(message),
-    hasThreadRow: facts.hasThreadRow(message),
+    hasThreadRow: facts.hasThreadRow(message) || facts.hasCard?.(message) === true,
   };
 }
 
@@ -99,6 +121,8 @@ export function cardEndsMinute(rows: readonly BubbleLayoutRow[], index: number):
     if (!isBubble(next) || next.startsGroup !== false) return true;
   }
 }
+
+const cardAbove = (item: ListItem | undefined, facts: BubbleFacts) => item?.kind === "message" && facts.hasCard?.(item.message) === true;
 
 export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map<string, BubbleView> {
   const rows = items.map((item) => toLayoutRow(item, facts));
@@ -122,7 +146,11 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
       showName: cell.showName,
       avatarSize: cell.avatarSize,
       flush: !isBubble(rows[i - 1]),
-      afterThread: rows[i - 1]?.kind === "message" && (rows[i - 1] as BubbleRow).hasThreadRow === true,
+      // 장 아래에서는 이어지는 말풍선의 좁은 간격(2)만 답글 줄의 간격으로 연다. 묶음이 바뀌는 간격은 그대로라 장이 서고 답이 달려도 같다.
+      afterThread:
+        rows[i - 1]?.kind === "message" &&
+        (rows[i - 1] as BubbleRow).hasThreadRow === true &&
+        (!cardAbove(items[i - 1], facts) || cell.shapePosition === "middle" || cell.shapePosition === "last"),
       afterReactions: rows[i - 1]?.kind === "message" && (rows[i - 1] as BubbleRow).hasReactions === true,
     });
   });

@@ -306,7 +306,7 @@ describe('낙관적 되돌림은 그 행에서 보인다', () => {
       fireEvent.press(screen.getByTestId('reaction-chip-👍'));
     });
     // 코어의 문구를 그대로 쓰는지 본다. 화면에서 문장을 새로 지으면 웹과 두 벌이 된다.
-    expect(screen.getByText(/200개를 넘었습니다/)).toBeTruthy();
+    expect(screen.getByText(/200개를 넘었어요/)).toBeTruthy();
     expect(screen.getByText(/다시 눌러 보세요/)).toBeTruthy();
   });
 
@@ -323,7 +323,7 @@ describe('낙관적 되돌림은 그 행에서 보인다', () => {
       fireEvent.press(screen.getByTestId('reaction-chip-👍'));
     });
     expect(screen.queryByText(/not a member/)).toBeNull();
-    expect(screen.getByText('이 채널의 멤버만 반응할 수 있습니다.')).toBeTruthy();
+    expect(screen.getByText('이 채널의 멤버만 반응할 수 있어요.')).toBeTruthy();
   });
 
   it('삭제가 실패하면 확인 시트가 닫히고 이유가 행에 남는다', async () => {
@@ -335,7 +335,7 @@ describe('낙관적 되돌림은 그 행에서 보인다', () => {
     fireEvent.press(screen.getByTestId('sheet-delete'));
     await armedPress('delete-confirm-button');
     expect(screen.queryByTestId('message-action-sheet')).toBeNull();
-    expect(screen.getByText('내가 보낸 메시지만 지울 수 있습니다.')).toBeTruthy();
+    expect(screen.getByText('내가 보낸 메시지만 지울 수 있어요.')).toBeTruthy();
   });
 });
 
@@ -348,8 +348,8 @@ describe('삭제는 확인을 거치고, 무엇이 남는지 먼저 말한다', 
     expect(rowActions.onDelete).not.toHaveBeenCalled();
     expect(screen.getByTestId('delete-confirm')).toBeTruthy();
     // 누르기 전에 알아야 하는 두 가지.
-    expect(screen.getByText(/되돌릴 수 없습니다/)).toBeTruthy();
-    expect(screen.getByText(/반응도 함께 지워집니다/)).toBeTruthy();
+    expect(screen.getByText(/되돌릴 수 없어요/)).toBeTruthy();
+    expect(screen.getByText(/반응도 함께 지워져요/)).toBeTruthy();
   });
 
   it('확인 단계가 선 직후의 누름(더블탭)은 무시하고, 500ms 뒤에 눌러야 지워진다 (#5913)', async () => {
@@ -531,7 +531,7 @@ describe('고정 — 로터와 되돌림', () => {
 
     // 코어의 문구를 그대로 쓰는지 본다. 화면에서 문장을 새로 지으면 웹과 두 벌이 된다.
     expect(screen.getByTestId('message-action-error')).toBeTruthy();
-    expect(screen.getByText(/100개를 넘었습니다/)).toBeTruthy();
+    expect(screen.getByText(/100개를 넘었어요/)).toBeTruthy();
     expect(screen.getByText(/고정 목록에서 하나를 해제한 뒤/)).toBeTruthy();
     expect(screen.queryByText(/channel pin limit reached/)).toBeNull();
   });

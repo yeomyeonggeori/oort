@@ -228,7 +228,7 @@ describe("스레드 입력칸에는 「대화에도 보내기」가 없다 (#532
     await type("거절될 답글");
     await send();
     const message = need("thread-composer-error").textContent ?? "";
-    expect(message).toContain("이 메시지에는 답글을 달 수 없습니다");
+    expect(message).toContain("이 메시지에는 답글을 달 수 없어요");
     expect(message).not.toContain("지원하지 않아요");
     expect(textarea().value).toBe("거절될 답글");
   });

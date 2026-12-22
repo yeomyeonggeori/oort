@@ -10,7 +10,6 @@ import type {
 } from "@momo/core/lib/api";
 import {
   projectAgentRosterView,
-  redactForeignPersonalConnection,
   type ProjectedAgentRosterView,
 } from "@momo/core/features/ai/agentRosterView";
 import type { PermissionScope } from "@/design/ui/permission-indicator";
@@ -37,7 +36,7 @@ import { HARNESS_LOGIN_VIEW_KEYS, TOOLS_KEYS } from "@momo/core/features/ai/harn
 // 않는다). 문구는 전부 코어 `aiHubModel`에서 온다. 이 파일은 조합만 한다.
 // =============================================================================
 
-export type ChipTone = "ok" | "warn" | "neutral" | "signal";
+export type ChipTone = "ok" | "warn" | "neutral";
 
 export interface HubChip {
   text: string;
@@ -57,8 +56,10 @@ export interface HubCardView {
   title: string;
   /** 한 줄 설명. */
   meaning: string;
-  /** 이름 옆 수 칩(「3명」 · 「6개」) 또는 범위 칩(「나만 써요」). 없으면 null. */
-  badge: string | null;
+  /**
+   * 뜻이 있는 상태만(연결됨 · 다시 인증 · 읽지 못했어요 · 기억의 켜짐과 꺼짐). 개수 · 역할 · 「확인하는 중」처럼 눌러 보면 아는 것은
+   * 싣지 않는다(#8108).
+   */
   chips: HubChip[];
   /** 개요 에이전트 카드 미리보기(허용 대상 0·1·4명 → 0·1·3명, 내 것→팀 것→팀원의 것 순). */
   agentPreviews?: readonly OverviewAgentPreview[];
@@ -68,12 +69,6 @@ export interface HubCardView {
   permission?: PermissionScope | null;
   to: string;
   linkLabel: string;
-}
-
-export interface RespondingAgentItem {
-  member: RosterMember;
-  /** 이름과 「쓰는 AI」만(모델 이름 · 키 값 0). 쓰는 AI를 모르면 이름만. */
-  label: string;
 }
 
 /** 한 번의 읽기 결과. 숫자가 없을 때 이유가 남는다. */
@@ -108,60 +103,23 @@ export function accountsCard(
     ...head("accounts", "myAiAccount", formatMessage),
     title: formatMessage(TOOLS_KEYS.title),
     meaning: formatMessage(TOOLS_KEYS.cardMeaning),
-    badge: formatMessage("aiHub.overview.personalOnly"),
     linkLabel: formatMessage("aiHub.overview.open"),
     permission: null as PermissionScope | null,
   };
-  if (input.kind === "web") {
-    return {
-      ...base,
-      chips: [{ text: formatMessage("aiHub.overview.chipDesktopOnly"), tone: "neutral" }],
-      note: null,
-    };
-  }
-  if (input.probes === null) {
-    return {
-      ...base,
-      chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
-      note: null,
-    };
-  }
-  const chips = input.probes.map((probe): HubChip => {
-    const tool = HARNESS_LABEL[HARNESS_BY_PROBE[probe.id]];
-    if (!probe.installed) {
-      return {
+  if (input.kind === "web" || input.probes === null) return { ...base, chips: [], note: null };
+  // 연결됐거나 다시 로그인해야 하는 도구만 말한다. 설치 안 됨 · 확인 필요는 「내 도구」 안에서 본다.
+  const chips = input.probes.flatMap((probe): HubChip[] => {
+    if (!probe.installed || (probe.auth !== "logged_in" && probe.auth !== "needs_login")) return [];
+    const connected = probe.auth === "logged_in";
+    return [
+      {
         text: formatMessage("myTools.overview.toolChip", {
-          tool,
-          status: formatMessage(HARNESS_LOGIN_VIEW_KEYS["not-installed"]),
+          tool: HARNESS_LABEL[HARNESS_BY_PROBE[probe.id]],
+          status: formatMessage(HARNESS_LOGIN_VIEW_KEYS[connected ? "connected" : "reauth"]),
         }),
-        tone: "neutral",
-      };
-    }
-    if (probe.auth === "logged_in") {
-      return {
-        text: formatMessage("myTools.overview.toolChip", {
-          tool,
-          status: formatMessage(HARNESS_LOGIN_VIEW_KEYS.connected),
-        }),
-        tone: "ok",
-      };
-    }
-    if (probe.auth === "needs_login") {
-      return {
-        text: formatMessage("myTools.overview.toolChip", {
-          tool,
-          status: formatMessage(HARNESS_LOGIN_VIEW_KEYS.reauth),
-        }),
-        tone: "warn",
-      };
-    }
-    return {
-      text: formatMessage("myTools.overview.toolChip", {
-        tool,
-        status: formatMessage(HARNESS_LOGIN_VIEW_KEYS.unknown),
-      }),
-      tone: "neutral",
-    };
+        tone: connected ? "ok" : "warn",
+      },
+    ];
   });
   return { ...base, chips, note: null };
 }
@@ -191,17 +149,10 @@ export function teamKeysCard(
     ...head("teamKeys", "teamAiKey", formatMessage),
     title: formatMessage("aiHub.tabs.modelsAndKeys"),
     meaning: formatMessage("aiHub.overview.modelsDescription"),
-    badge: null,
     linkLabel: formatMessage("aiHub.overview.open"),
     permission: null as PermissionScope | null,
   };
-  if (read.state === "loading") {
-    return {
-      ...base,
-      chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
-      note: null,
-    };
-  }
+  if (read.state === "loading") return { ...base, chips: [], note: null };
   if (read.state === "denied") {
     // 비운영자(403): 키 값 · 제공자 · 상태 칩 0. 서버 몫 권한 표시(「운영자만 바꿔요」)만 세운다.
     const notice = teamKeyOperatorOnlyNotice();
@@ -214,13 +165,7 @@ export function teamKeysCard(
       note: null,
     };
   }
-  if (!read.value.configured) {
-    return {
-      ...base,
-      chips: [{ text: formatMessage("aiHub.overview.chipNotConnected"), tone: "neutral" }],
-      note: null,
-    };
-  }
+  if (!read.value.configured) return { ...base, chips: [], note: null };
   const provider =
     read.value.format === "anthropic"
       ? COPY.providerLabel.anthropic
@@ -259,31 +204,17 @@ export function agentsCard(
     permission: null as PermissionScope | null,
     agentPreviews: [] as OverviewAgentPreview[],
   };
-  if (input.roster.state === "loading") {
-    return {
-      ...base,
-      badge: null,
-      chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
-      note: null,
-    };
-  }
+  if (input.roster.state === "loading") return { ...base, chips: [], note: null };
   if (input.roster.state === "denied") {
-    return {
-      ...base,
-      badge: null,
-      chips: [],
-      note: formatMessage("aiHub.overview.agentsForbidden"),
-    };
+    return { ...base, chips: [], note: formatMessage("aiHub.overview.agentsForbidden") };
   }
   if (input.roster.state !== "ok") {
     return {
       ...base,
-      badge: null,
       chips: [{ text: formatMessage("aiHub.overview.chipReadFailed"), tone: "warn" }],
       note: null,
     };
   }
-  const connectionsKnown = input.connections.state === "ok";
   const projected =
     input.projected ??
     projectAgentRosterView({
@@ -294,116 +225,27 @@ export function agentsCard(
       connections: input.connections.state === "ok" ? input.connections.value : null,
       serverMeta: input.serverMeta,
     });
-  const agents = projected.agents;
   const agentPreviews: OverviewAgentPreview[] = projected.overview.items.map((item) => ({
     member: item.agent,
     group: item.group,
   }));
-  const badge = formatMessage("aiHub.overview.countPeople", { count: projected.overview.totalCount });
-  if (input.connections.state === "loading") {
-    return {
-      ...base,
-      badge,
-      agentPreviews,
-      chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
-      note: null,
-    };
-  }
-  const byAgent = new Map<string, HostedAgentConnection>();
-  if (input.connections.state === "ok") {
-    for (const conn of input.connections.value) byAgent.set(conn.agentMemberId.toLowerCase(), conn);
-  }
-  let onlyMe = 0;
-  let everyone = 0;
-  let unknown = 0;
-  for (const agent of agents) {
-    const rawConn = byAgent.get(agent.id.toLowerCase());
-    const conn = redactForeignPersonalConnection(agent, input.viewerHumanId, rawConn);
-    const c = classifyAiAgent({
-      brain: agent.brain,
-      callableBy: agent.callableBy,
-      ownerHumanId: agent.ownerHumanId ?? agent.owner?.id,
-      invocationScope: conn?.invocationScope,
-      subscriptionHarness: conn?.subscriptionHarness,
-      // 목록을 읽었고 연결이 없으면 팀 키, 목록을 못 읽었으면 모른다.
-      hostedConnection: connectionsKnown ? conn !== undefined : undefined,
-    });
-    if (c.callableBy === "owner") onlyMe += 1;
-    else if (c.callableBy === "everyone") everyone += 1;
-    else unknown += 1;
-  }
-  const chips: HubChip[] = [];
-  if (everyone > 0) {
-    chips.push({
-      text: formatMessage("aiHub.overview.callableEveryone", { count: everyone }),
-      tone: "neutral",
-    });
-  }
-  if (onlyMe > 0) {
-    chips.push({
-      text: formatMessage("aiHub.overview.callableOnePerson", { count: onlyMe }),
-      tone: "neutral",
-    });
-  }
-  if (unknown > 0) {
-    chips.push({
-      text: formatMessage("aiHub.overview.chipKindUnknown", { count: unknown }),
-      tone: "neutral",
-    });
-  }
-  return { ...base, badge, agentPreviews, chips, note: null };
+  return { ...base, agentPreviews, chips: [], note: null };
 }
 
-// ---- 답하는 에이전트 줄 (머리 카드 공용: 비운영자 머리 · 운영자 「다른 에이전트」) -----
+// ---- 활동 중인 에이전트 줄 (머리 카드 공용: 비운영자 머리 · 운영자 「다른 에이전트」) -----
 
-export function respondingAgentsList(input: {
-  agents: readonly RosterMember[];
-  connections: Read<readonly HostedAgentConnection[]>;
-  excludeAgentId?: string | null;
-  viewerHumanId?: string | null;
-  formatMessage: LocaleService["formatMessage"];
-}): RespondingAgentItem[] {
-  const exclude = input.excludeAgentId?.toLowerCase() ?? null;
-  const byAgent = new Map<string, HostedAgentConnection>();
-  const connectionsKnown = input.connections.state === "ok";
-  if (input.connections.state === "ok") {
-    for (const conn of input.connections.value) byAgent.set(conn.agentMemberId.toLowerCase(), conn);
-  }
-  const items: RespondingAgentItem[] = [];
-  for (const member of input.agents) {
-    if (exclude && member.id.toLowerCase() === exclude) continue;
-    const rawConn = byAgent.get(member.id.toLowerCase());
-    const conn = redactForeignPersonalConnection(member, input.viewerHumanId, rawConn);
-    const c = classifyAiAgent(
-      {
-        brain: member.brain,
-        callableBy: member.callableBy,
-        ownerHumanId: member.ownerHumanId ?? member.owner?.id,
-        invocationScope: conn?.invocationScope,
-        subscriptionHarness: conn?.subscriptionHarness,
-        hostedConnection: connectionsKnown ? conn !== undefined : undefined,
-      },
-      { humanId: input.viewerHumanId }
-    );
-    const brainKey =
-      c.brain === "team_key"
-        ? "aiHub.hero.brainTeamKey"
-        : c.brain === "external"
-          ? "aiHub.hero.brainExternal"
-          : c.brain === "subscription"
-            ? "aiHub.hero.brainSubscription"
-            : c.brain === "personal_key"
-              ? "aiHub.hero.brainPersonalKey"
-              : null;
-    const label = brainKey
-      ? input.formatMessage("aiHub.hero.agentBrainPair", {
-          name: member.displayName,
-          brain: input.formatMessage(brainKey),
-        })
-      : member.displayName;
-    items.push({ member, label });
-  }
-  return items;
+/**
+ * 이름만 싣는다(#8108): 팀 키인지 개인 연결인지는 그 에이전트의 상세가 말한다.
+ * 사용 중지 · 일시정지한 에이전트는 활동 중이 아니라서 빠진다.
+ */
+export function activeAgentsList(
+  agents: readonly RosterMember[],
+  excludeAgentId: string | null = null
+): readonly RosterMember[] {
+  const exclude = excludeAgentId?.toLowerCase() ?? null;
+  return agents.filter(
+    (member) => member.status === "active" && member.paused !== true && member.id.toLowerCase() !== exclude
+  );
 }
 
 // ---- 외부 연결 ----------------------------------------------------------------
@@ -455,41 +297,26 @@ export function externalCard(
     if (read.state === "absent") return [];
     return [[formatMessage(labelKey), read]];
   });
-  const hasDenied = reads.some(([, read]) => read.state === "denied");
-  const readFailedLabel = formatMessage("aiHub.overview.chipReadFailed");
-  const checkingLabel = formatMessage("aiHub.overview.chipChecking");
-  const chips: HubChip[] = [];
-  for (const [name, read] of reads) {
-    if (read.state === "ok") {
-      chips.push({
-        text: formatMessage("aiHub.overview.externalChipCount", { name, count: read.value }),
-        tone: "neutral",
-      });
-    } else if (read.state === "error") {
-      chips.push({
-        text: formatMessage("aiHub.overview.externalChipStatus", { name, status: readFailedLabel }),
-        tone: "warn",
-      });
-    } else if (read.state === "loading") {
-      chips.push({
-        text: formatMessage("aiHub.overview.externalChipStatus", { name, status: checkingLabel }),
-        tone: "neutral",
-      });
-    }
-    // `denied` 는 칩마다 권한 문구를 반복하지 않고 워크스페이스 권한 표시(`workspaceAdmin`) 한 줄로 말한다.
-  }
-  const known = reads
-    .map(([, read]) => read)
-    .filter((read): read is { state: "ok"; value: number } => read.state === "ok");
-  const complete = known.length === reads.length;
-  const total = known.reduce((sum, read) => sum + read.value, 0);
-  const badge = complete ? formatMessage("aiHub.overview.countItems", { count: total }) : null;
+  // 개수(「들어오는 웹훅 0」)와 「확인하는 중」은 싣지 않는다(#8108). 못 읽은 줄만 말한다. `denied` 는 칩마다 되풀이하지 않고
+  // 워크스페이스 권한 표시(`workspaceAdmin`) 한 줄로 말한다.
+  const chips = reads.flatMap(([name, read]): HubChip[] =>
+    read.state === "error"
+      ? [
+          {
+            text: formatMessage("aiHub.overview.externalChipStatus", {
+              name,
+              status: formatMessage("aiHub.overview.chipReadFailed"),
+            }),
+            tone: "warn",
+          },
+        ]
+      : []
+  );
   return {
     ...base,
-    badge,
     chips,
     note: null,
-    permission: hasDenied ? "workspaceAdmin" : null,
+    permission: reads.some(([, read]) => read.state === "denied") ? "workspaceAdmin" : null,
   };
 }
 
@@ -522,17 +349,10 @@ export function memoryCard(
     id: "memory" as const,
     title: formatMessage("aiHub.tabs.memory"),
     meaning: formatMessage("aiHub.memory.cardMeaning"),
-    badge: null,
     to: AI_HUB_MEMORY_PATH,
     linkLabel: formatMessage("aiHub.memory.cardOpen"),
   };
-  if (read.state === "loading") {
-    return {
-      ...base,
-      chips: [{ text: formatMessage("aiHub.memory.chipChecking"), tone: "neutral" }],
-      note: null,
-    };
-  }
+  if (read.state === "loading") return { ...base, chips: [], note: null };
   if (read.state === "denied") {
     return {
       ...base,

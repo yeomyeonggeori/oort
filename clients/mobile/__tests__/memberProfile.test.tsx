@@ -412,16 +412,16 @@ describe('다른 사람 프로필 시트 — 어느 타일이 서는가 (#4319)'
     ]);
     expect(screen.queryByTestId('profile-open-dm')).toBeNull();
     expect(screen.queryByTestId('profile-dm-unavailable')).toBeNull();
-    expect(screen.queryByText('내 프로필입니다.')).toBeNull();
+    expect(screen.queryByText('내 프로필이에요.')).toBeNull();
   });
 
   it('설정으로 가는 문이 없는 호스트(`onOpenSettings` 없음)의 나는 타일 없이 까닭 문장이 선다', () => {
     renderProfile(SELF_MEMBER);
     expect(tilesOnScreen()).toEqual(['profile-copy-mention']);
     const reason = screen.getByTestId('profile-dm-unavailable');
-    expect(within(reason).getByText('내 프로필입니다.')).toBeTruthy();
+    expect(within(reason).getByText('내 프로필이에요.')).toBeTruthy();
     expect(
-      within(reason).getByText('자기 자신과는 다이렉트 메시지를 열 수 없습니다.'),
+      within(reason).getByText('자기 자신과는 다이렉트 메시지를 열 수 없어요.'),
     ).toBeTruthy();
   });
 
@@ -435,10 +435,10 @@ describe('다른 사람 프로필 시트 — 어느 타일이 서는가 (#4319)'
       renderProfile(member({ id: OTHER, status }));
       expect(tilesOnScreen()).toEqual(['profile-copy-mention']);
       const reason = screen.getByTestId('profile-dm-unavailable');
-      expect(within(reason).getByText(`이 멤버는 ${word} 상태입니다.`)).toBeTruthy();
+      expect(within(reason).getByText(`이 멤버는 ${word} 상태예요.`)).toBeTruthy();
       expect(
         within(reason).getByText(
-          '활성 멤버가 되면 다이렉트 메시지를 열 수 있습니다.',
+          '활성 멤버가 되면 다이렉트 메시지를 열 수 있어요.',
         ),
       ).toBeTruthy();
     },
@@ -448,7 +448,7 @@ describe('다른 사람 프로필 시트 — 어느 타일이 서는가 (#4319)'
     renderProfile(HUMAN, { online: false });
     expect(tilesOnScreen()).toEqual(['profile-copy-mention']);
     expect(
-      screen.getByText('오프라인에서는 대화를 열 수 없습니다.'),
+      screen.getByText('오프라인에서는 대화를 열 수 없어요.'),
     ).toBeTruthy();
     expect(screen.getByText('연결이 돌아오면 다시 시도하세요.')).toBeTruthy();
   });
@@ -615,6 +615,16 @@ describe('다른 사람 프로필 시트 — 이메일 자리 (#4319)', () => {
     expect(card.getByTestId('profile-email')).toBeTruthy();
     expect(card.getByTestId('profile-owner')).toBeTruthy();
     expect(card.getAllByTestId('group-divider')).toHaveLength(1);
+  });
+
+  it('내 개인 에이전트는 관리자 대신 나만 부를 수 있다고 말하고, 남의 것은 관리자를 말한다 (#8124)', () => {
+    const personal = (ownerId: string) =>
+      ({ ...AGENT_MEMBER, personalAgent: { label: '내 것', ownerId, harness: 'claude_code', enabled: true } }) as RosterMember;
+    const view = renderProfile(personal(SELF), { directory: DIRECTORY });
+    expect(screen.getByTestId('profile-owner')).toHaveTextContent('나만 부를 수 있어요.');
+    view.unmount();
+    renderProfile(personal(OTHER), { directory: DIRECTORY });
+    expect(screen.getByTestId('profile-owner')).not.toHaveTextContent('나만 부를 수 있어요.');
   });
 
   // #6826 (장면 K-10): 기본 신원(코메토)이 잠든 동안만 상태 글 한 줄, 깨어났거나 모르면 없다. 얼굴은 늘 배지.

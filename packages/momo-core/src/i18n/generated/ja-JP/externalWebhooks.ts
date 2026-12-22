@@ -125,7 +125,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.common.permissionDetail": [
     {
       "type": 0,
-      "value": "外部連携のアドレスと通知の状態はワークスペースのオーナーと管理者のみ確認できます。"
+      "value": "必要な場合はオーナーまたは管理者に確認してください。"
     }
   ],
   "externalWebhooks.common.permissionHeadline": [
@@ -137,7 +137,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.common.readonlyNote": [
     {
       "type": 0,
-      "value": "モバイルでは状態と最近の記録の閲覧のみ可能です。作成・変更・テスト・コピー・再送信はWebまたはデスクトップで行ってください。"
+      "value": "作成や変更はWebまたはデスクトップで行います。"
     }
   ],
   "externalWebhooks.common.redactedCount": [
@@ -438,37 +438,37 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.backToAi": [
     {
       "type": 0,
-      "value": "受信アドレスを閉じる"
+      "value": "受信 Webhook を閉じる"
     }
   ],
   "externalWebhooks.incoming.backToList": [
     {
       "type": 0,
-      "value": "受信アドレス一覧へ戻る"
+      "value": "受信 Webhook 一覧へ戻る"
     }
   ],
   "externalWebhooks.incoming.emptyDetail": [
     {
       "type": 0,
-      "value": "Webまたはデスクトップで受信アドレスを作成すると、ここで状態と最近の受信記録を確認できます。"
+      "value": "Webまたはデスクトップで作成できます。"
     }
   ],
   "externalWebhooks.incoming.emptyHeadline": [
     {
       "type": 0,
-      "value": "登録された受信アドレスがありません"
+      "value": "受信 Webhook はまだありません"
     }
   ],
   "externalWebhooks.incoming.errorHeadline": [
     {
       "type": 0,
-      "value": "受信アドレス一覧を読み込めませんでした"
+      "value": "受信 Webhook を読み込めませんでした"
     }
   ],
   "externalWebhooks.incoming.historyEmptyDetail": [
     {
       "type": 0,
-      "value": "このアドレスにリクエストが届くと、最大50件の受信記録が表示されます。"
+      "value": "リクエストが届くとここに表示されます。"
     }
   ],
   "externalWebhooks.incoming.historyEmptyHeadline": [
@@ -507,7 +507,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.historyUnavailableDetail": [
     {
       "type": 0,
-      "value": "アドレスの現在の状態のみ確認できます。"
+      "value": "現在の状態のみ確認できます。"
     }
   ],
   "externalWebhooks.incoming.historyUnavailableHeadline": [
@@ -519,7 +519,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.loading": [
     {
       "type": 0,
-      "value": "受信アドレス一覧を読み込んでいます。"
+      "value": "受信 Webhook を読み込んでいます。"
     }
   ],
   "externalWebhooks.incoming.modeNative": [
@@ -567,37 +567,37 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.title": [
     {
       "type": 0,
-      "value": "受信アドレス"
+      "value": "受信 Webhook"
     }
   ],
   "externalWebhooks.outgoing.backToAi": [
     {
       "type": 0,
-      "value": "送信通知を閉じる"
+      "value": "送信 Webhook を閉じる"
     }
   ],
   "externalWebhooks.outgoing.backToList": [
     {
       "type": 0,
-      "value": "送信通知一覧へ戻る"
+      "value": "送信 Webhook 一覧へ戻る"
     }
   ],
   "externalWebhooks.outgoing.emptyDetail": [
     {
       "type": 0,
-      "value": "Webまたはデスクトップで送信通知を作成すると、ここで状態と最近の送信記録を確認できます。"
+      "value": "Webまたはデスクトップで作成できます。"
     }
   ],
   "externalWebhooks.outgoing.emptyHeadline": [
     {
       "type": 0,
-      "value": "登録された送信通知がありません"
+      "value": "送信 Webhook はまだありません"
     }
   ],
   "externalWebhooks.outgoing.errorHeadline": [
     {
       "type": 0,
-      "value": "送信通知一覧を読み込めませんでした"
+      "value": "送信 Webhook を読み込めませんでした"
     }
   ],
   "externalWebhooks.outgoing.formatDiscord": [
@@ -621,7 +621,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.historyEmptyDetail": [
     {
       "type": 0,
-      "value": "通知が送信されると、最大50件の送信記録が表示されます。"
+      "value": "送信するとここに表示されます。"
     }
   ],
   "externalWebhooks.outgoing.historyEmptyHeadline": [
@@ -660,7 +660,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.historyUnavailableDetail": [
     {
       "type": 0,
-      "value": "通知の現在の状態のみ確認できます。"
+      "value": "現在の状態のみ確認できます。"
     }
   ],
   "externalWebhooks.outgoing.historyUnavailableHeadline": [
@@ -672,7 +672,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.loading": [
     {
       "type": 0,
-      "value": "送信通知一覧を読み込んでいます。"
+      "value": "送信 Webhook を読み込んでいます。"
     }
   ],
   "externalWebhooks.outgoing.reasonAdmin": [
@@ -738,7 +738,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.title": [
     {
       "type": 0,
-      "value": "送信通知"
+      "value": "送信 Webhook"
     }
   ],
   "externalWebhooks.receipt.accepted": [
@@ -804,7 +804,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.receipt.reasonRevoked": [
     {
       "type": 0,
-      "value": "無効化済みアドレスのため拒否"
+      "value": "廃止済み Webhook のため拒否"
     }
   ],
   "externalWebhooks.receipt.reasonUnknown": [
@@ -828,25 +828,25 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.sheet.incomingDetail": [
     {
       "type": 0,
-      "value": "状態と最近の受信記録を閲覧のみ行えます。"
+      "value": "状態と最近の受信記録"
     }
   ],
   "externalWebhooks.sheet.incomingHint": [
     {
       "type": 0,
-      "value": "受信アドレス一覧を開きます。"
+      "value": "受信 Webhook の一覧を開きます。"
     }
   ],
   "externalWebhooks.sheet.outgoingDetail": [
     {
       "type": 0,
-      "value": "状態と最近の送信記録を閲覧のみ行えます。"
+      "value": "状態と最近の送信記録"
     }
   ],
   "externalWebhooks.sheet.outgoingHint": [
     {
       "type": 0,
-      "value": "送信通知一覧を開きます。"
+      "value": "送信 Webhook の一覧を開きます。"
     }
   ]
 };

@@ -352,7 +352,7 @@ describe("연결 상태 표면 (Goal 2)", () => {
   it("labels the registration method in human words, keeping unknown values verbatim", () => {
     expect(credentialKindLabel("oauth-openai", ko.service.formatMessage)).toBe("ChatGPT 계정 (OAuth)");
     expect(credentialKindLabel("bearer", ko.service.formatMessage)).toBe("키");
-    expect(credentialKindLabel(undefined, ko.service.formatMessage)).toBe("서버 환경값");
+    expect(credentialKindLabel(undefined, ko.service.formatMessage)).toBe("서버 설정값");
     expect(credentialKindLabel("something-new", ko.service.formatMessage)).toBe("something-new");
   });
 

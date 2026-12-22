@@ -734,7 +734,7 @@ function deviceState(
     busy: false,
     failure:
       which === 'unregistered'
-        ? '지시 기기로 등록하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
+        ? '지시 기기로 등록하지 못했어요. 연결을 확인하고 다시 시도하세요.'
         : null,
   };
 }

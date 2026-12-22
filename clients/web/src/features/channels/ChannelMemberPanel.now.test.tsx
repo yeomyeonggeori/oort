@@ -283,7 +283,7 @@ describe("채널 멤버 패널의 정지된 사람 (#5781)", () => {
     expect(row.querySelector('[data-testid="avatar-with-presence"]')?.getAttribute("data-presence-tone")).toBeNull();
     expect(row.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
     expect(row.querySelector(".sr-only")?.textContent).toBe("한지민, @jimin");
-    expect(panel()?.textContent).toContain(`design-lab 채널의 멤버 ${MEMBERS.length}명입니다.`);
+    expect(panel()?.textContent).toContain(`design-lab 채널의 멤버 ${MEMBERS.length}명이에요.`);
   });
 });
 
