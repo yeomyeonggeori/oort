@@ -3,11 +3,13 @@
 // src/lib/coreHost.ts.
 import "@/lib/coreHost";
 import { appLocaleReady } from "@/i18n/boot";
+import { LocaleGate } from "@/i18n/LocaleGate";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import ReactDOM from "react-dom/client";
 import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
+import { AppShell } from "@/app/screens";
 import { osNotifier } from "@/features/notifications/osNotifier";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
 import { ThemeTryOnBar } from "@/features/settings/appearance/ThemeTryOnBar";
@@ -79,15 +81,17 @@ function render(locale: AppLocale) {
   osNotifier(locale.service.formatMessage);
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <LocaleProvider locale={locale}>
-      <AccountQueryProvider>
-        <div className="flex h-full min-h-0 flex-col">
-          <ThemeTryOnBar />
-          <PwaBanner />
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <App />
+      <LocaleGate locale={locale}>
+        <AccountQueryProvider>
+          <div className="flex h-full min-h-0 flex-col">
+            <ThemeTryOnBar />
+            <PwaBanner />
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <App />
+            </div>
           </div>
-        </div>
-      </AccountQueryProvider>
+        </AccountQueryProvider>
+      </LocaleGate>
     </LocaleProvider>
   );
 }
@@ -101,6 +105,11 @@ startPwa();
 // 없으면 모든 보관 칸을 지운다(로그아웃을 거치지 않은 종료가 남긴 것). 첫 페인트를 기다리게 하지 않는다.
 void listenForWorkHostLedger(workHostLedgerSnapshot).catch(() => {});
 void startExpressionDiskBoot({ ready: initSessionStore(), hasCredentials: hasAnyPersistedSession });
+
+// 저장된 로그인이 있으면 곧 셸이 선다: 세션을 되살리는 요청과 나란히 셸을 받기 시작한다(#8029).
+void initSessionStore().then(() => {
+  if (hasAnyPersistedSession()) void AppShell.preload();
+});
 
 // Settle session storage before the first render (ADR-0133 P2, MOMO-603) — but
 // only for as long as that is free. In the desktop shell the refresh token comes

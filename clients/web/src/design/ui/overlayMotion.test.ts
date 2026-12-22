@@ -327,6 +327,7 @@ describe.skipIf(!chromiumAvailable)(
         platform: "browser",
         jsx: "automatic",
         alias: { "@": SRC, "@momo/core": CORE_SRC },
+        define: { "import.meta.env": "{}" },
         logLevel: "silent",
       });
       const js = bundled.outputFiles[0]?.text;

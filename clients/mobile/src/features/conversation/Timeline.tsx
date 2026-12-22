@@ -46,6 +46,7 @@ import {useTapDismiss} from './tapDismiss';
 import {JumpPill, JumpPillDock} from './JumpPill';
 import {LANDED_HOLD_MS, landedApprovalOf} from './landedHighlight';
 import {ReduceMotionRefContext} from './LandedTintFade';
+import {ListScrollingRefContext} from './reactionChipMotion';
 import {
   createRowViewability,
   RowViewabilityContext,
@@ -4159,8 +4160,11 @@ function TimelineInner({
       {/* 보이는 줄을 아는 표면(필이 있는 대화)만 줄이 제공자를 만난다. 스레드 패널·하네스는 `null` 이라 카드의 아이콘이
           마운트 때 켜진다 — 짧은 목록이라 마운트됨이 곧 보임에 가깝다(`rowViewability.ts`). */}
       <RowViewabilityContext.Provider value={jumpPills ? rowViewability : null}>
-        {notice}
-        {list}
+        {/* 실시간으로 온 반응은 손가락이 끈 스크롤 중에 움직이지 않는다(#8030). ref 라 스크롤이 줄을 다시 그리지 않는다. */}
+        <ListScrollingRefContext.Provider value={dragOwnsScrollRef}>
+          {notice}
+          {list}
+        </ListScrollingRefContext.Provider>
       </RowViewabilityContext.Provider>
     </ReduceMotionRefContext.Provider>
   );

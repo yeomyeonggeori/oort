@@ -1660,6 +1660,120 @@ export const catalog: MessageCatalog = {
       "value": "endsAt"
     }
   ],
+  "hostedAgents.prompt.address": [
+    {
+      "type": 0,
+      "value": "- Adresse : "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "hostedAgents.prompt.auth": [
+    {
+      "type": 0,
+      "value": "- Authentification : valeur Bearer de l’en-tête Authorization : "
+    },
+    {
+      "type": 1,
+      "value": "secret"
+    }
+  ],
+  "hostedAgents.prompt.connectIntro": [
+    {
+      "type": 0,
+      "value": "Configure une connexion à oort. Fais les deux étapes dans l’ordre, puis dis-moi seulement si chacune a réussi."
+    }
+  ],
+  "hostedAgents.prompt.connectorHead": [
+    {
+      "type": 0,
+      "value": "[1] Connecteur MCP distant"
+    }
+  ],
+  "hostedAgents.prompt.noRoutine": [
+    {
+      "type": 0,
+      "value": "- Si tu ne peux pas exécuter de tâches planifiées, ignore la routine et connecte-toi une fois maintenant via le connecteur."
+    }
+  ],
+  "hostedAgents.prompt.routineHead": [
+    {
+      "type": 0,
+      "value": "[2] routine"
+    }
+  ],
+  "hostedAgents.prompt.routineName": [
+    {
+      "type": 0,
+      "value": "- Nom : "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.prompt.routineTask": [
+    {
+      "type": 0,
+      "value": "- Consigne : "
+    },
+    {
+      "type": 1,
+      "value": "task"
+    }
+  ],
+  "hostedAgents.prompt.runOnce": [
+    {
+      "type": 0,
+      "value": "- Après l’avoir créée, lance-la une fois à la main. "
+    },
+    {
+      "type": 1,
+      "value": "hint"
+    }
+  ],
+  "hostedAgents.prompt.secretOnce": [
+    {
+      "type": 0,
+      "value": "- C’est une valeur de connexion à usage unique. Ne l’écris pas et ne la répète pas hors des réglages du connecteur."
+    }
+  ],
+  "hostedAgents.prompt.swapAuth": [
+    {
+      "type": 0,
+      "value": "- Authentification : remplace la valeur Bearer de l’en-tête Authorization par : "
+    },
+    {
+      "type": 1,
+      "value": "secret"
+    }
+  ],
+  "hostedAgents.prompt.swapIntro": [
+    {
+      "type": 0,
+      "value": "Remplace la valeur d’authentification du connecteur oort. Puis dis-moi seulement si ça a réussi."
+    }
+  ],
+  "hostedAgents.prompt.swapOld": [
+    {
+      "type": 0,
+      "value": "- La première valeur ne fonctionne plus. N’écris pas et ne répète pas la nouvelle hors des réglages du connecteur."
+    }
+  ],
+  "hostedAgents.prompt.swapRun": [
+    {
+      "type": 0,
+      "value": "- Après le remplacement, lance-la une fois à la main. S’il n’y a pas de routine, connecte-toi une fois via le connecteur."
+    }
+  ],
+  "hostedAgents.prompt.task": [
+    {
+      "type": 0,
+      "value": "Consulte ton oort inbox et, s’il y a du travail, fais un claim, note l’avancement en stage avec oort_run_event et envoie le résultat en body de oort_run_complete. Dans la conversation, n’écris que les résultats, les blocages et ce qu’une personne doit faire. Pas de salutations vides du type « Bien reçu » ni de commentaires d’avancement. Quand tu publies un message, réponds là où on t’a posé la question (un DM 1:1 dans la conversation principale, un thread dans le même thread, une mention au premier niveau du canal ou un DM de groupe dans un nouveau thread sous ce message)."
+    }
+  ],
   "hostedAgents.quickAdd.accountPersonal": [
     {
       "type": 0,
@@ -1982,6 +2096,12 @@ export const catalog: MessageCatalog = {
       "value": ")"
     }
   ],
+  "hostedAgents.quickAdd.guideAdminOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs peuvent connecter des agents."
+    }
+  ],
   "hostedAgents.quickAdd.guideAvailableGroup": [
     {
       "type": 0,
@@ -1991,13 +2111,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.guideConnectAction": [
     {
       "type": 0,
-      "value": "Comment connecter"
+      "value": "Connecter"
     }
   ],
   "hostedAgents.quickAdd.guideDialogDescription": [
     {
       "type": 0,
-      "value": "Connectez un agent externe. Une fois relié, il apparaît dans la liste d’ajout."
+      "value": "Faites venir un agent que vous utilisez ailleurs."
     }
   ],
   "hostedAgents.quickAdd.guideDialogTitle": [
@@ -2021,31 +2141,25 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.guideGenericDetail": [
     {
       "type": 0,
-      "value": "Équipe ou personnel · Saisissez l’adresse MCP et l’identifiant dans le service externe"
+      "value": "Convient à tout agent qui peut ajouter un serveur MCP"
     }
   ],
   "hostedAgents.quickAdd.guideGenericName": [
     {
       "type": 0,
-      "value": "Connexion générique (Agent Port)"
+      "value": "Un autre agent"
     }
   ],
   "hostedAgents.quickAdd.guideGrokDetail": [
     {
       "type": 0,
-      "value": "Équipe · Configurez le connecteur puis passez à l’identifiant actif"
+      "value": "Connexion en collant un message"
     }
   ],
   "hostedAgents.quickAdd.guideGrokName": [
     {
       "type": 0,
       "value": "Grok Bot"
-    }
-  ],
-  "hostedAgents.quickAdd.guideLogoNotice": [
-    {
-      "type": 0,
-      "value": "Les logos officiels s’affichent uniquement après vérification de la source et des conditions d’utilisation."
     }
   ],
   "hostedAgents.quickAdd.guideMuseDetail": [
@@ -2653,6 +2767,665 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce serveur ne prend pas encore en charge le retrait des demandes."
+    }
+  ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "Pour qu’il lise et réponde quand on l’appelle, activez aussi : "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "Pour qu’il lise et réponde quand on l’appelle, reconnectez-le en activant : "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.connect": [
+    {
+      "type": 0,
+      "value": "Se connecter"
+    }
+  ],
+  "hostedAgents.scope.connectDetail": [
+    {
+      "type": 0,
+      "value": "Se connecte seulement à oort. À elle seule, elle ne permet ni de lire ni d’écrire. Toujours incluse."
+    }
+  ],
+  "hostedAgents.scope.inboxRead": [
+    {
+      "type": 0,
+      "value": "Savoir quand on l’appelle"
+    }
+  ],
+  "hostedAgents.scope.inboxReadDetail": [
+    {
+      "type": 0,
+      "value": "Sait quand on l’appelle dans les canaux choisis et peut savoir quand d’autres messages arrivent. Il ne peut pas voir ce qu’ils disent."
+    }
+  ],
+  "hostedAgents.scope.initiate": [
+    {
+      "type": 0,
+      "value": "Proposer de lui-même"
+    }
+  ],
+  "hostedAgents.scope.initiateDetail": [
+    {
+      "type": 0,
+      "value": "Publie des cartes d’approbation dans sa conversation avec le propriétaire sans être appelé. Rien n’est exécuté avant l’accord d’une personne."
+    }
+  ],
+  "hostedAgents.scope.jobsRead": [
+    {
+      "type": 0,
+      "value": "Lire les messages qui lui sont adressés"
+    }
+  ],
+  "hostedAgents.scope.jobsReadDetail": [
+    {
+      "type": 0,
+      "value": "Dans les canaux choisis, lit les messages qui l’appellent, les réponses à ses messages et les tâches qui lui sont confiées. Ne peut pas prendre celles des autres agents."
+    }
+  ],
+  "hostedAgents.scope.messagesRead": [
+    {
+      "type": 0,
+      "value": "Lire les anciens messages"
+    }
+  ],
+  "hostedAgents.scope.messagesReadDetail": [
+    {
+      "type": 0,
+      "value": "Lit les anciens messages des canaux choisis."
+    }
+  ],
+  "hostedAgents.scope.messagesWrite": [
+    {
+      "type": 0,
+      "value": "Écrire des messages"
+    }
+  ],
+  "hostedAgents.scope.messagesWriteDetail": [
+    {
+      "type": 0,
+      "value": "Écrit sous son propre nom dans les canaux choisis."
+    }
+  ],
+  "hostedAgents.scope.propose": [
+    {
+      "type": 0,
+      "value": "Proposer des changements de l’espace"
+    }
+  ],
+  "hostedAgents.scope.proposeDetail": [
+    {
+      "type": 0,
+      "value": "Propose seulement, via une carte d’approbation (une personne approuve avant toute exécution). Une fois approuvé, c’est exécuté avec les autorisations de la personne qui a approuvé."
+    }
+  ],
+  "hostedAgents.scope.runsCallback": [
+    {
+      "type": 0,
+      "value": "Répondre"
+    }
+  ],
+  "hostedAgents.scope.runsCallbackDetail": [
+    {
+      "type": 0,
+      "value": "Signale l’avancement de ce qu’il a pris et répond là où on l’a appelé."
+    }
+  ],
+  "hostedAgents.wizard.activationLead": [
+    {
+      "type": 0,
+      "value": "C’est terminé dès que l’agent se connecte avec la nouvelle valeur."
+    }
+  ],
+  "hostedAgents.wizard.activationTitle": [
+    {
+      "type": 0,
+      "value": "Collez une dernière fois"
+    }
+  ],
+  "hostedAgents.wizard.addressLabel": [
+    {
+      "type": 0,
+      "value": "Adresse"
+    }
+  ],
+  "hostedAgents.wizard.approvalLead": [
+    {
+      "type": 0,
+      "value": "Il ne peut lire aucune conversation avant votre accord."
+    }
+  ],
+  "hostedAgents.wizard.approvalTitle": [
+    {
+      "type": 0,
+      "value": "L’agent s’est connecté"
+    }
+  ],
+  "hostedAgents.wizard.approve": [
+    {
+      "type": 0,
+      "value": "Approuver"
+    }
+  ],
+  "hostedAgents.wizard.approving": [
+    {
+      "type": 0,
+      "value": "Approbation en cours"
+    }
+  ],
+  "hostedAgents.wizard.causeNetwork": [
+    {
+      "type": 0,
+      "value": "Vérifiez que l’adresse de ce serveur est joignable depuis l’endroit où tourne l’agent."
+    }
+  ],
+  "hostedAgents.wizard.causeNotRun": [
+    {
+      "type": 0,
+      "value": "Vérifiez que vous avez lancé l’agent une fois."
+    }
+  ],
+  "hostedAgents.wizard.causesTitle": [
+    {
+      "type": 0,
+      "value": "Si rien ne se passe"
+    }
+  ],
+  "hostedAgents.wizard.causeValue": [
+    {
+      "type": 0,
+      "value": "Si le texte a été coupé, obtenez une nouvelle valeur et recollez."
+    }
+  ],
+  "hostedAgents.wizard.causeVendor": [
+    {
+      "type": 0,
+      "value": "Vérifiez que l’agent peut ajouter un serveur MCP."
+    }
+  ],
+  "hostedAgents.wizard.channelArchived": [
+    {
+      "type": 0,
+      "value": "Ce canal est archivé."
+    }
+  ],
+  "hostedAgents.wizard.channelDm": [
+    {
+      "type": 0,
+      "value": "Les messages privés ne se choisissent pas ici."
+    }
+  ],
+  "hostedAgents.wizard.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Canal privé"
+    }
+  ],
+  "hostedAgents.wizard.channelPublic": [
+    {
+      "type": 0,
+      "value": "Canal public"
+    }
+  ],
+  "hostedAgents.wizard.channelsLegend": [
+    {
+      "type": 0,
+      "value": "Canaux à rejoindre"
+    }
+  ],
+  "hostedAgents.wizard.checklistTitle": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "hostedAgents.wizard.checkProof": [
+    {
+      "type": 0,
+      "value": "Il s’est connecté avec la nouvelle valeur"
+    }
+  ],
+  "hostedAgents.wizard.checkReplace": [
+    {
+      "type": 0,
+      "value": "J’ai collé le second texte"
+    }
+  ],
+  "hostedAgents.wizard.checkRun": [
+    {
+      "type": 0,
+      "value": "J’ai lancé l’agent une fois"
+    }
+  ],
+  "hostedAgents.wizard.closedNotice": [
+    {
+      "type": 0,
+      "value": "Cette connexion est en cours de suppression. Terminez le nettoyage dans l’onglet Connexion de l’agent."
+    }
+  ],
+  "hostedAgents.wizard.copied": [
+    {
+      "type": 0,
+      "value": "Copié"
+    }
+  ],
+  "hostedAgents.wizard.copy": [
+    {
+      "type": 0,
+      "value": "Copier"
+    }
+  ],
+  "hostedAgents.wizard.copyFailed": [
+    {
+      "type": 0,
+      "value": "Échec de la copie. Ouvrez « Voir seulement la valeur » et recopiez-la à la main."
+    }
+  ],
+  "hostedAgents.wizard.copyNamed": [
+    {
+      "type": 0,
+      "value": "Copier : "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "hostedAgents.wizard.creating": [
+    {
+      "type": 0,
+      "value": "Création en cours"
+    }
+  ],
+  "hostedAgents.wizard.defaultName": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "hostedAgents.wizard.detectExpired": [
+    {
+      "type": 0,
+      "value": "Le délai est écoulé. Appuyez sur « Obtenir une nouvelle valeur » et recollez."
+    }
+  ],
+  "hostedAgents.wizard.detectingLead": [
+    {
+      "type": 0,
+      "value": "Lancez votre agent une fois. Vous pouvez laisser cette fenêtre ouverte et revenir."
+    }
+  ],
+  "hostedAgents.wizard.detectingTitle": [
+    {
+      "type": 0,
+      "value": "En attente de la connexion"
+    }
+  ],
+  "hostedAgents.wizard.detectLeft": [
+    {
+      "type": 0,
+      "value": "Il a "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " pour se connecter."
+    }
+  ],
+  "hostedAgents.wizard.detectLeftAtMost": [
+    {
+      "type": 0,
+      "value": "Il reste au plus "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.wizard.expiredLead": [
+    {
+      "type": 0,
+      "value": "La valeur collée ne fonctionne plus. Obtenez-en une nouvelle et recollez-la."
+    }
+  ],
+  "hostedAgents.wizard.expiredTitle": [
+    {
+      "type": 0,
+      "value": "Le délai est écoulé"
+    }
+  ],
+  "hostedAgents.wizard.expiresIn": [
+    {
+      "type": 0,
+      "value": "Collez-le dans "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "la minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "les "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.wizard.grokNote": [
+    {
+      "type": 0,
+      "value": "Nous ne l’avons pas encore vérifié de bout en bout avec Grok Bot. S’il ne se connecte pas, la méthode peut être en cause, pas la valeur."
+    }
+  ],
+  "hostedAgents.wizard.holdNote": [
+    {
+      "type": 0,
+      "value": "Appuyez sur « C’est collé » pour pouvoir fermer la fenêtre."
+    }
+  ],
+  "hostedAgents.wizard.identityLead": [
+    {
+      "type": 0,
+      "value": "Un nouvel agent est créé avec ce nom."
+    }
+  ],
+  "hostedAgents.wizard.identityTitle": [
+    {
+      "type": 0,
+      "value": "Nommez l’agent"
+    }
+  ],
+  "hostedAgents.wizard.issuing": [
+    {
+      "type": 0,
+      "value": "Préparation du texte à coller."
+    }
+  ],
+  "hostedAgents.wizard.newValueLabel": [
+    {
+      "type": 0,
+      "value": "Nouvelle valeur de connexion"
+    }
+  ],
+  "hostedAgents.wizard.noChannels": [
+    {
+      "type": 0,
+      "value": "Aucun canal à choisir."
+    }
+  ],
+  "hostedAgents.wizard.noChannelsDetail": [
+    {
+      "type": 0,
+      "value": "Créez d’abord un canal."
+    }
+  ],
+  "hostedAgents.wizard.pairingLead": [
+    {
+      "type": 0,
+      "value": "La suite s’affiche dès que l’agent se connecte. Après votre accord, vous collerez une seconde fois."
+    }
+  ],
+  "hostedAgents.wizard.pairingTitle": [
+    {
+      "type": 0,
+      "value": "Collez ceci dans votre agent"
+    }
+  ],
+  "hostedAgents.wizard.pickChannel": [
+    {
+      "type": 0,
+      "value": "Choisissez au moins un canal."
+    }
+  ],
+  "hostedAgents.wizard.pickerLead": [
+    {
+      "type": 0,
+      "value": "Choisissez-en une pour reprendre où vous en étiez."
+    }
+  ],
+  "hostedAgents.wizard.pickerTitle": [
+    {
+      "type": 0,
+      "value": "Connexions en cours"
+    }
+  ],
+  "hostedAgents.wizard.presetLegend": [
+    {
+      "type": 0,
+      "value": "De quel agent s’agit-il ?"
+    }
+  ],
+  "hostedAgents.wizard.previewLabel": [
+    {
+      "type": 0,
+      "value": "Aperçu du texte à coller"
+    }
+  ],
+  "hostedAgents.wizard.promptNote": [
+    {
+      "type": 0,
+      "value": "La valeur est masquée ici et incluse à la copie. Vous ne pourrez plus la voir après avoir quitté cette fenêtre."
+    }
+  ],
+  "hostedAgents.wizard.promptTitle": [
+    {
+      "type": 0,
+      "value": "Texte à coller"
+    }
+  ],
+  "hostedAgents.wizard.railApprove": [
+    {
+      "type": 0,
+      "value": "Approuver"
+    }
+  ],
+  "hostedAgents.wizard.railLabel": [
+    {
+      "type": 0,
+      "value": "Étapes de connexion"
+    }
+  ],
+  "hostedAgents.wizard.railPaste": [
+    {
+      "type": 0,
+      "value": "Coller"
+    }
+  ],
+  "hostedAgents.wizard.railSwap": [
+    {
+      "type": 0,
+      "value": "Coller à nouveau"
+    }
+  ],
+  "hostedAgents.wizard.regenerate": [
+    {
+      "type": 0,
+      "value": "Obtenir une nouvelle valeur"
+    }
+  ],
+  "hostedAgents.wizard.regenerating": [
+    {
+      "type": 0,
+      "value": "Obtention d’une nouvelle valeur"
+    }
+  ],
+  "hostedAgents.wizard.scopesConnectOnly": [
+    {
+      "type": 0,
+      "value": "Il se connecte seulement. Il ne peut ni lire ni écrire."
+    }
+  ],
+  "hostedAgents.wizard.scopesNote": [
+    {
+      "type": 0,
+      "value": "Pour les modifier après la connexion, il faut se reconnecter."
+    }
+  ],
+  "hostedAgents.wizard.scopesTitle": [
+    {
+      "type": 0,
+      "value": "Autorisations"
+    }
+  ],
+  "hostedAgents.wizard.secretNote": [
+    {
+      "type": 0,
+      "value": "Vous ne pourrez plus voir ceci après avoir quitté cette fenêtre."
+    }
+  ],
+  "hostedAgents.wizard.stallNotReplaced": [
+    {
+      "type": 0,
+      "value": "Si vous n’avez pas collé le second texte, c’est peut-être la cause. Si vous l’avez perdu, appuyez sur « Obtenir une nouvelle valeur » pour recommencer."
+    }
+  ],
+  "hostedAgents.wizard.stallReplaced": [
+    {
+      "type": 0,
+      "value": "Vous l’avez collé, mais rien ne s’est connecté. Relancez l’agent et appuyez sur « Vérifier maintenant »."
+    }
+  ],
+  "hostedAgents.wizard.startChannelBlocked": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " ne peut pas être choisi pour le moment."
+    }
+  ],
+  "hostedAgents.wizard.startNew": [
+    {
+      "type": 0,
+      "value": "En connecter un autre"
+    }
+  ],
+  "hostedAgents.wizard.startNewNote": [
+    {
+      "type": 0,
+      "value": "Un agent de plus est créé."
+    }
+  ],
+  "hostedAgents.wizard.title": [
+    {
+      "type": 0,
+      "value": "Connecter un agent"
+    }
+  ],
+  "hostedAgents.wizard.valueOnly": [
+    {
+      "type": 0,
+      "value": "Voir seulement la valeur"
+    }
+  ],
+  "hostedAgents.wizard.waitingAppDetail": [
+    {
+      "type": 0,
+      "value": "L’app a déjà remplacé la valeur sur ce Mac. Ouvrez Claude Code une fois."
+    }
+  ],
+  "hostedAgents.wizard.waitingTitle": [
+    {
+      "type": 0,
+      "value": "En attente d’une connexion avec la nouvelle valeur."
     }
   ]
 };

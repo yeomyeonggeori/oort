@@ -11,13 +11,17 @@ import {
 } from "@momo/core/features/hostedAgents/api";
 import { HOSTED_AGENT_PORT_AUDIENCE } from "@momo/core/features/hostedAgents/model";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { HostedAgentWizard } from "./HostedAgentWizard";
 
 // =============================================================================
 // #3521 — 위저드의 두 번째 자격증명 교체 이탈 방지.
 //
-// RED PROOF: 1단계의 미리 안내(`TwoValuesPreview`), 5단계의 교체 체크리스트
-// (`SwapChecklist`), 멈춤 안내(`hosted-swap-stall`)를 각각 지우면 붉어진다.
+// RED PROOF: 5단계의 교체 체크리스트(`SwapChecklist`)와 멈춤 안내(`hosted-swap-stall`)를
+// 각각 지우면 붉어진다. 「한 번 더 붙여 넣는다」는 미리 안내는 첫 글을 붙이는 자리에 있고
+// `HostedAgentWizard.startChannel.test.tsx` 가 본다(#8037).
 // =============================================================================
 
 vi.mock("@momo/core/features/hostedAgents/api", () => ({
@@ -150,34 +154,40 @@ function mountWizard(connection: ReturnType<typeof wireConnection> | null): void
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
-    QueryClientProvider,
-    { client },
-    createElement(
-      SessionProvider,
-      { value: sessionValue() },
-      createElement(HostedAgentWizard, {
-        open: true,
-        onOpenChange: () => undefined,
-        opener: null,
-        entry: "hub",
-        launch: connection
-          ? {
-              presetId: "grok",
-              displayName: "",
-              handle: "grokbot",
-              connectionId: CONNECTION_ID,
-            }
-          : null,
-      })
+  const tree: ReactElement = createElement(LocaleProvider, {
+    locale: ko,
+    children: createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        SessionProvider,
+        { value: sessionValue() },
+        createElement(HostedAgentWizard, {
+          open: true,
+          onOpenChange: () => undefined,
+          opener: null,
+          entry: "hub",
+          launch: connection
+            ? {
+                presetId: "grok",
+                displayName: "",
+                handle: "grokbot",
+                connectionId: CONNECTION_ID,
+              }
+            : null,
+        })
+      ),
     ),
-  );
+  });
   act(() => {
     mountedRoot?.render(tree);
   });
 }
 
-beforeAll(() => {
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -201,15 +211,6 @@ afterEach(() => {
 });
 
 describe("두 번째 교체 이탈 방지 (#3521)", () => {
-  it("1단계가 시작 전에 값을 두 번 붙여 넣는다고 먼저 말한다", async () => {
-    mountWizard(null);
-    await waitFor(() => byId("hosted-preview") !== null, "preview");
-    const text = byId("hosted-preview")?.textContent ?? "";
-    expect(text).toContain("두 번 붙여 넣어요");
-    expect(text).toContain("연결 값");
-    expect(text).toContain("활성 자격증명");
-  });
-
   it("5단계 증명 대기에 체크리스트가 서고 표시하면 바뀐다", async () => {
     mountWizard(
       wireConnection({
@@ -233,26 +234,21 @@ describe("두 번째 교체 이탈 방지 (#3521)", () => {
   it("교체 없이 오래 멈추면 원인과 다음 행동을 말하고 표시하면 다른 말을 한다", async () => {
     mountWizard(wireConnection({ activeCredentialId: CREDENTIAL_ID }));
     await waitFor(() => byId("hosted-swap-stall") !== null, "stall");
-    expect(byId("hosted-swap-stall")?.textContent).toContain("바꾸지 않았다면");
+    expect(byId("hosted-swap-stall")?.textContent).toContain("아직 붙여 넣지 않았다면");
     expect(byId("hosted-regenerate")).not.toBeNull();
     await act(async () => {
       document.querySelector<HTMLInputElement>("#hosted-swap-replace")?.click();
     });
-    expect(byId("hosted-swap-stall")?.textContent).toContain("바꿨다고 표시했는데");
+    expect(byId("hosted-swap-stall")?.textContent).toContain("붙여 넣었는데도");
   });
 
-  it("활성이면 체크리스트가 모두 끝난 채로 서고 멈춤 안내는 없다", async () => {
+  it("활성이면 할 일 목록도 멈춤 안내도 없이 「연결됐어요」만 선다", async () => {
     mountWizard(
       wireConnection({ status: "active", activeCredentialId: CREDENTIAL_ID })
     );
-    await waitFor(() => byId("hosted-swap-checklist") !== null, "active checklist");
-    const boxes = [
-      ...document.querySelectorAll<HTMLInputElement>(
-        '[data-testid="hosted-swap-list"] input[type="checkbox"]'
-      ),
-    ];
-    expect(boxes).toHaveLength(3);
-    expect(boxes.every((input) => input.checked)).toBe(true);
+    await waitFor(() => byId("hosted-wizard-open-doorbell") !== null, "connected");
+    expect(byId("hosted-agent-wizard")?.textContent).toContain("연결됐어요");
+    expect(byId("hosted-swap-checklist")).toBeNull();
     expect(byId("hosted-swap-stall")).toBeNull();
   });
 });

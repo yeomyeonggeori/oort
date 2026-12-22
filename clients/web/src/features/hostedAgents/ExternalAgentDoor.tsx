@@ -9,7 +9,12 @@ import { uuidEq } from "@momo/core/lib/api";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import type { externalAgentEntry } from "@momo/core/features/hostedAgents/entry";
 import { hostedOauthAvailableQuery } from "./hostedCredentialScope";
-import { OauthConnectDialog } from "./OauthConnectDialog";
+import { lazyDialog } from "@/features/common/lazyDialog";
+
+const OauthConnectDialog = lazyDialog(() => import("./OauthConnectDialog").then((m) => m.OauthConnectDialog), {
+  isOpen: (props) => props.open,
+  close: (props) => props.onOpenChange(false),
+});
 
 // =============================================================================
 // 바깥 에이전트 걸음 창(2판 X-1 ~ X-5)을 어디서든 여는 문 하나 (ADR-0162 증보 14 EN1 · EN3, 시안 E-1a2 · E-7a).

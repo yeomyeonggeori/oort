@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.create": [
     {
       "type": 0,
-      "value": "无法创建地址。"
+      "value": "无法创建 Webhook。"
     }
   ],
   "inboundWebhooks.error.deliveries": [
@@ -139,13 +139,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.list": [
     {
       "type": 0,
-      "value": "无法加载入站地址列表。"
+      "value": "无法加载传入 Webhook。"
     }
   ],
   "inboundWebhooks.error.revoke": [
     {
       "type": 0,
-      "value": "无法吊销地址。"
+      "value": "无法吊销 Webhook。"
     }
   ],
   "inboundWebhooks.error.rotate": [
@@ -175,7 +175,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status403": [
     {
       "type": 0,
-      "value": "只有工作区所有者和管理员可以管理入站地址。"
+      "value": "只有所有者和管理员可以管理传入 Webhook。"
     }
   ],
   "inboundWebhooks.error.status404Create": [
@@ -187,13 +187,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status404Row": [
     {
       "type": 0,
-      "value": "服务器上已不存在此地址，请刷新列表。"
+      "value": "服务器上已不存在此 Webhook，请刷新列表。"
     }
   ],
   "inboundWebhooks.error.status409": [
     {
       "type": 0,
-      "value": "此地址已吊销，请刷新列表。"
+      "value": "此 Webhook 已吊销，请刷新列表。"
     }
   ],
   "inboundWebhooks.error.status429": [
@@ -217,7 +217,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.update": [
     {
       "type": 0,
-      "value": "无法更新地址设置。"
+      "value": "无法更新 Webhook 设置。"
     }
   ],
   "inboundWebhooks.error.wireShape": [
@@ -337,7 +337,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.automationUnavailableNote": [
     {
       "type": 0,
-      "value": "当前服务器仅支持创建和管理手动接收地址，暂不支持在此开启负责智能体与自动执行设置。"
+      "value": "此服务器暂不支持负责智能体和自动执行。"
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -361,7 +361,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.channelHint": [
     {
       "type": 0,
-      "value": "只能选择未归档的公开或私密频道，不可选择私信或机密频道。"
+      "value": "无法选择私信和机密频道。"
     }
   ],
   "inboundWebhooks.form.channelLabel": [
@@ -391,19 +391,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.createLead": [
     {
       "type": 0,
-      "value": "仅显示一次的地址或签名密钥关闭后无法再次查看。"
+      "value": "地址或签名密钥仅在创建后显示一次。"
     }
   ],
   "inboundWebhooks.form.createTitle": [
     {
       "type": 0,
-      "value": "创建地址"
+      "value": "创建 Webhook"
     }
   ],
   "inboundWebhooks.form.editTitle": [
     {
       "type": 0,
-      "value": "编辑地址设置"
+      "value": "编辑 Webhook 设置"
     }
   ],
   "inboundWebhooks.form.excludedPathsFixed": [
@@ -576,7 +576,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.nameHint": [
     {
       "type": 0,
-      "value": "用于在列表中区分此地址，最多 "
+      "value": "最多 "
     },
     {
       "type": 1,
@@ -842,7 +842,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.notes.summaryLabel": [
     {
       "type": 0,
-      "value": "入站地址无动静时: 返回给发送方的拒绝代码"
+      "value": "收不到消息时：返回给发送方的拒绝代码"
     }
   ],
   "inboundWebhooks.reveal.addressLabel": [
@@ -1488,7 +1488,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.urlSecretRecoveryHint": [
     {
       "type": 0,
-      "value": "此格式地址本身即密钥，无法再次查看。如需新地址请重新创建。"
+      "value": "此地址无法再次查看。如有需要，请重新创建。"
     }
   ],
   "inboundWebhooks.section.busyCreateReason": [
@@ -1506,25 +1506,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyDetail": [
     {
       "type": 0,
-      "value": "在下方选择频道和接收格式即可创建入站地址。"
+      "value": "在下方选择频道即可创建。"
     }
   ],
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "还没有入站地址。"
+      "value": "还没有传入 Webhook。"
     }
   ],
   "inboundWebhooks.section.introLine1": [
     {
       "type": 0,
-      "value": "创建并管理频道入站地址，让外部服务向此工作区发送信号。"
-    }
-  ],
-  "inboundWebhooks.section.introLine2": [
-    {
-      "type": 0,
-      "value": "仅显示一次的地址或签名密钥关闭后无法再次查看，服务器不保存明文。"
+      "value": "在频道中接收外部服务的通知。"
     }
   ],
   "inboundWebhooks.section.noChannelCreateReason": [
@@ -1536,19 +1530,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "如需入站地址，请联系工作区所有者或管理员。"
+      "value": "如有需要，请联系所有者或管理员。"
     }
   ],
   "inboundWebhooks.section.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "只有工作区所有者和管理员可以创建或管理入站地址。"
+      "value": "只有所有者和管理员可以管理传入 Webhook。"
     }
   ],
   "inboundWebhooks.section.title": [
     {
       "type": 0,
-      "value": "入站地址"
+      "value": "传入 Webhook"
     }
   ]
 };

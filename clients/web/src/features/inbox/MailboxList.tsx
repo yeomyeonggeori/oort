@@ -122,10 +122,10 @@ export function MailboxList({
                 selected && "bg-surface-pressed"
               )}
             >
-              <span className="shrink-0 pt-0.5">
+              <span className="shrink-0 pt-px">
                 <Leading entry={entry} directory={directory} />
               </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-px">
                 <span className="flex items-baseline justify-between gap-2">
                   <span
                     className={cn(

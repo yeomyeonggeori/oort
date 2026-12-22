@@ -11,14 +11,15 @@ import {
   listHostedConnections,
   regenerateHostedPairing,
 } from "@momo/core/features/hostedAgents/api";
-import { scopeActionList } from "@momo/core/features/hostedAgents/approval";
 import {
-  HOSTED_AGENT_LABEL_FALLBACK,
   HOSTED_AGENT_MISSING_NAME,
   HOSTED_AGENT_PORT_AUDIENCE,
   HOSTED_AGENT_SCOPES,
 } from "@momo/core/features/hostedAgents/model";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { HostedAgentWizard } from "./HostedAgentWizard";
 import {
   regenerateLaunchFromMember,
@@ -29,7 +30,8 @@ import {
 // #2327 E2E-A A6 — 호스티드 위저드 4단계 이름 보간.
 //
 // v0.1.4 실측: 「승인하면 는 2개 채널에서…」(빈 displayName + topic 조사).
-// 이 파일이 그리는 것은 `data-testid="hosted-consequence"` 한 문장이다.
+// 이름을 끼워 넣던 문장은 없앴다(#8037). 이름은 「에이전트」 줄 하나에만 서고, 접힌 권한 줄
+// (`data-testid="hosted-consequence"`)에는 이름 자리가 없다.
 // =============================================================================
 
 vi.mock("@momo/core/features/hostedAgents/api", () => ({
@@ -81,11 +83,6 @@ const AGENT_ID = "019f9a01-0000-7000-8000-000000000404";
 const CONNECTION_ID = "019f9a01-0000-7000-8000-0000000005c1";
 const CHANNEL_LAB = "00000000-0000-7000-8000-000000000201";
 const CHANNEL_GENERAL = "00000000-0000-7000-8000-000000000202";
-
-const EMPTY_SENTENCE =
-  "승인하면 이 에이전트는 2개 채널에서 자기를 부른 메시지 읽기, 메시지 쓰기를 할 수 있어요. 승인하지 않은 채널에서는 이 에이전트를 멘션해도 작업이 만들어지지 않아요.";
-const NAMED_SENTENCE =
-  "승인하면 그록봇은 2개 채널에서 자기를 부른 메시지 읽기, 메시지 쓰기를 할 수 있어요. 승인하지 않은 채널에서는 이 에이전트를 멘션해도 작업이 만들어지지 않아요.";
 
 function wireConnection() {
   return {
@@ -231,21 +228,24 @@ function mountWizard(
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
-    QueryClientProvider,
-    { client },
-    createElement(
-      SessionProvider,
-      { value: sessionValue() },
-      createElement(HostedAgentWizard, {
-        open: true,
-        onOpenChange: () => undefined,
-        opener: null,
-        entry: "hub",
-        launch,
-      })
-    )
-  );
+  const tree: ReactElement = createElement(LocaleProvider, {
+    locale: ko,
+    children: createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        SessionProvider,
+        { value: sessionValue() },
+        createElement(HostedAgentWizard, {
+          open: true,
+          onOpenChange: () => undefined,
+          opener: null,
+          entry: "hub",
+          launch,
+        })
+      )
+    ),
+  });
   act(() => {
     mountedRoot?.render(tree);
   });
@@ -269,7 +269,10 @@ async function selectTwoChannels(): Promise<void> {
   });
 }
 
-beforeAll(() => {
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -296,40 +299,19 @@ afterEach(() => {
 });
 
 describe("위저드 4단계 이름 보간 (#2327)", () => {
-  it("빈 이름과 있는 이름이 각각 구멍을 남기지 않는 문장이다", async () => {
-    mountWizard("");
-    await waitFor(
-      () => document.querySelector('[data-testid="hosted-consequence"]') !== null,
-      "empty consequence"
-    );
-    await selectTwoChannels();
-    const empty = document.querySelector('[data-testid="hosted-consequence"]');
-    expect(empty?.textContent).toBe(EMPTY_SENTENCE);
-    expect(empty?.textContent).not.toMatch(/승인하면\s+는\s/);
-
-    mountWizard("그록봇");
-    await waitFor(
-      () => document.querySelector('[data-testid="hosted-consequence"]') !== null,
-      "named consequence"
-    );
-    await selectTwoChannels();
-    const named = document.querySelector('[data-testid="hosted-consequence"]');
-    expect(named?.textContent).toBe(NAMED_SENTENCE);
-  });
-
-  it("빈 이름의 사실 칸은 핸들이고 문장 폴백이 아니다 (H1)", async () => {
+  it("에이전트 줄은 이름과 핸들이고, 이름이 비면 구멍 없이 핸들만 선다 (H1)", async () => {
     mountWizard("");
     await waitFor(
       () => document.querySelector('[data-testid="hosted-consequence"]') !== null,
       "empty fact row"
     );
-    const value = factValue("전용 에이전트");
-    expect(value).toBe("@grokbot");
-    expect(value).not.toBe(HOSTED_AGENT_LABEL_FALLBACK);
-    expect(value).not.toBe("이 에이전트");
+    expect(factValue("에이전트")).toBe("@grokbot");
+
+    mountWizard("그록봇");
+    await waitFor(() => factValue("에이전트") === "그록봇 · @grokbot", "named fact row");
   });
 
-  it("재발급 런치가 빈 이름이면 사실 칸은 핸들이고 문장은 이 에이전트다 (H-R2-1)", async () => {
+  it("재발급 런치가 빈 이름이면 에이전트 줄은 핸들이다 (H-R2-1)", async () => {
     const launch = regenerateLaunchFromMember({
       displayName: "",
       handle: "kim-intern",
@@ -344,10 +326,7 @@ describe("위저드 4단계 이름 보간 (#2327)", () => {
       () => document.querySelector('[data-testid="hosted-consequence"]') !== null,
       "regen consequence"
     );
-    expect(factValue("전용 에이전트")).toBe("@kim-intern");
-    const sentence = document.querySelector('[data-testid="hosted-consequence"]');
-    expect(sentence?.textContent).toContain("이 에이전트는");
-    expect(sentence?.textContent).not.toContain(HOSTED_AGENT_MISSING_NAME);
+    expect(factValue("에이전트")).toBe("@kim-intern");
   });
 
   it("빈 이름 재개 행은 memberNameParts 폴백을 그린다 (H2)", async () => {
@@ -365,7 +344,7 @@ describe("위저드 4단계 이름 보간 (#2327)", () => {
 });
 
 describe("승인 단계 권한 목록의 먼저 제안 (workspace:initiate, ADR-0186 증보 v5)", () => {
-  it("먼저 제안 체크박스는 목록 맨 끝에 꺼진 채로 서고, 켜면 결과 문장이 그 권한을 말한다", async () => {
+  it("먼저 제안 체크박스는 목록 맨 끝에 꺼진 채로 서고, 켜면 접힌 줄이 그 권한을 말한다", async () => {
     mountWizard("그록봇");
     await waitFor(
       () => document.querySelector('[data-testid="hosted-scopes-row"]') !== null,
@@ -384,8 +363,8 @@ describe("승인 단계 권한 목록의 먼저 제안 (workspace:initiate, ADR-
     expect(box?.disabled).toBe(false);
 
     await selectTwoChannels();
-    const phrase = scopeActionList(["workspace:initiate"])[0] ?? "";
-    expect(phrase).not.toBe("");
+    const phrase = "먼저 제안";
+    expect(initiate?.textContent).toContain(phrase);
     const sentence = () =>
       document.querySelector('[data-testid="hosted-consequence"]')?.textContent ?? "";
     expect(sentence()).not.toContain(phrase);
@@ -394,5 +373,24 @@ describe("승인 단계 권한 목록의 먼저 제안 (workspace:initiate, ADR-
     });
     expect(box?.checked).toBe(true);
     expect(sentence()).toContain(phrase);
+  });
+
+  it("기본값에는 모자란 권한이 없고, 부른 글 읽기를 끄면 무엇을 켜야 하는지 말한다 (#8068)", async () => {
+    mountWizard("그록봇");
+    await waitFor(
+      () => document.querySelector('[data-testid="hosted-scopes-row"]') !== null,
+      "scope rows"
+    );
+    const missing = () => document.querySelector('[data-testid="hosted-scopes-missing"]');
+    expect(missing()).toBeNull();
+    const jobs = document.querySelector<HTMLInputElement>(
+      '[data-testid="hosted-scopes-row"][data-choice-id="agent:jobs:read"] input'
+    );
+    expect(jobs?.checked).toBe(true);
+    await act(async () => {
+      jobs?.click();
+    });
+    expect(missing()?.textContent).toContain("자기에게 온 글 읽기");
+    expect(missing()?.textContent).not.toContain("답하기");
   });
 });

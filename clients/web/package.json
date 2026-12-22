@@ -40,6 +40,7 @@
     "gate:channel-header-fit": "vite build --mode huddle-gate && node gates/gate-channel-header-fit.mjs",
     "gate:theme": "npm run build && node gates/gate-theme.mjs",
     "gate:theme-bundle": "npm run build && node gates/gate-theme-bundle.mjs",
+    "gate:boot-bundle": "npm run build && node gates/gate-boot-bundle.mjs",
     "gate:typing": "npm run build && node gates/gate-typing.mjs",
     "gate:typing-jitter": "npm run build && node gates/gate-typing-jitter.mjs",
     "gate:expression-jitter": "npm run build && node gates/gate-expression-jitter.mjs",

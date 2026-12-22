@@ -93,6 +93,8 @@ export function ThreadSummaryLine({
       </span>
     );
   }
+  // 폭 상한(`max-w-full`)을 두지 않는다(#8043): 내 말풍선의 꼬리는 내용 폭으로 줄어드는 칸이라, 그 칸의 100%는 단추의 음수
+  // 여백(`-mx-1`)만큼 단추보다 8px 좁아 글이 잘렸다. 칸이 정말 좁으면 `min-w-0`이 줄여 말줄임이 선다.
   return (
     <button
       type="button"

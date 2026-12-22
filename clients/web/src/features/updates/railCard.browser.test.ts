@@ -56,7 +56,8 @@ const MODES = ["hold", "countdown"] as const;
 
 function quotedClassTokens(source: string): string[] {
   const tokens: string[] = [];
-  for (const match of source.matchAll(/["'`]([^"'`]+)["'`]/g)) {
+  // 빈 문자열(`data-scroll-x=""`)도 한 쌍으로 센다(`*`): `+`면 그 자리에서 따옴표 짝이 하나 밀려 뒤의 클래스(`sticky -bottom-2`)를 못 읽는다(#8032).
+  for (const match of source.matchAll(/["'`]([^"'`]*)["'`]/g)) {
     const chunk = match[1];
     if (chunk.includes("/") || chunk.includes("://") || chunk.includes(".tsx")) continue;
     for (const tok of chunk.split(/\s+/)) {

@@ -123,7 +123,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.disabledRedeliverNote": [
     {
       "type": 0,
-      "value": "Redelivery is unavailable while this subscription is paused. Turn it back on first."
+      "value": "Redelivery is unavailable while this webhook is paused. Turn it back on first."
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -237,13 +237,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.create": [
     {
       "type": 0,
-      "value": "Could not create subscription."
+      "value": "Could not create the webhook."
     }
   ],
   "outboundNotifications.error.delete": [
     {
       "type": 0,
-      "value": "Could not delete subscription."
+      "value": "Could not delete the webhook."
     }
   ],
   "outboundNotifications.error.deliveries": [
@@ -261,7 +261,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailForbidden": [
     {
       "type": 0,
-      "value": "Only workspace owners and admins can manage outbound notifications."
+      "value": "Only owners and admins can manage outgoing webhooks."
     }
   ],
   "outboundNotifications.error.detailGeneric": [
@@ -273,13 +273,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailNotFound": [
     {
       "type": 0,
-      "value": "This subscription or delivery could not be found. Reload the list."
+      "value": "This webhook or delivery could not be found. Reload the list."
     }
   ],
   "outboundNotifications.error.detailRedeliverDisabled": [
     {
       "type": 0,
-      "value": "This subscription is paused and cannot redeliver. Turn it back on first."
+      "value": "This webhook is paused and cannot redeliver. Turn it back on first."
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -297,7 +297,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailUnverifiedCreate": [
     {
       "type": 0,
-      "value": "Could not verify whether the subscription was created. Because the signing secret cannot be retrieved again, reload the list and delete any duplicate before recreating."
+      "value": "Could not verify whether the webhook was created. Because the signing secret cannot be retrieved again, reload the list and delete any duplicate before recreating."
     }
   ],
   "outboundNotifications.error.detailWireShape": [
@@ -309,19 +309,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.disable": [
     {
       "type": 0,
-      "value": "Could not pause subscription."
+      "value": "Could not pause the webhook."
     }
   ],
   "outboundNotifications.error.enable": [
     {
       "type": 0,
-      "value": "Could not turn subscription back on."
+      "value": "Could not turn the webhook back on."
     }
   ],
   "outboundNotifications.error.load": [
     {
       "type": 0,
-      "value": "Could not load subscriptions."
+      "value": "Could not load outgoing webhooks."
     }
   ],
   "outboundNotifications.error.redeliver": [
@@ -345,7 +345,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.discordDetail": [
     {
       "type": 0,
-      "value": "Allows discord.com/api/webhooks/ URLs only. Sealed at rest and masked to host + last 4 characters. Suppresses mention pings with a fixed template."
+      "value": "Posts to a Discord channel. Mentions do not notify anyone."
     }
   ],
   "outboundNotifications.format.discordHint": [
@@ -397,7 +397,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.slackDetail": [
     {
       "type": 0,
-      "value": "Allows hooks.slack.com/services/ URLs only. Sealed at rest and masked to host + last 4 characters. Suppresses mention pings with a fixed template."
+      "value": "Posts to a Slack channel. Mentions do not notify anyone."
     }
   ],
   "outboundNotifications.format.slackHint": [
@@ -429,13 +429,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " notification. The URL is sealed and only the host and last 4 characters are displayed."
+      "value": " webhook. Only the host and last 4 characters of the URL are shown."
     }
   ],
   "outboundNotifications.intro.scope": [
     {
       "type": 0,
-      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
+      "value": "DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "outboundNotifications.kind.adapterApprovalRequestContent": [
@@ -621,19 +621,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.kind.subscriptionDisabledContent": [
     {
       "type": 0,
-      "value": "Sends why another subscription was automatically disabled. Message body is not included."
+      "value": "Sends why another webhook was automatically disabled. Message body is not included."
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
     {
       "type": 0,
-      "value": "Includes subscription ID."
+      "value": "Includes webhook ID."
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledLabel": [
     {
       "type": 0,
-      "value": "Subscription auto-disabled"
+      "value": "Webhook auto-disabled"
     }
   ],
   "outboundNotifications.kind.systemSignalPausedContent": [
@@ -805,7 +805,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.channelsLoadError": [
     {
       "type": 0,
-      "value": "Could not verify accessible channels, so channel-scoped subscriptions are hidden."
+      "value": "Could not verify accessible channels, so channel-scoped webhooks are hidden."
     }
   ],
   "outboundNotifications.scope.channelUnavailableError": [

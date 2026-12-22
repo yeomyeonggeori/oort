@@ -1,4 +1,4 @@
-import { bubbleLayout, type BubbleLayoutRow, type BubbleRow } from "@momo/core/features/timeline/bubbleLayout";
+import { bubbleLayout, type BubbleLayoutRow, type BubblePosition, type BubbleRow } from "@momo/core/features/timeline/bubbleLayout";
 import { BIG_EMOJI_WEB_MAX_VERSION, isBigEmojiBody } from "@momo/core/features/timeline/bigEmoji";
 import { echoAtMs, type TimelineItem } from "@momo/core/features/timeline/model";
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
@@ -6,6 +6,7 @@ import type { AuthorKind } from "@momo/core/features/timeline/serverResultAuthor
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import { uuidEq, type Message } from "@momo/core/lib/api";
+import type { AttachmentBubble } from "./AttachmentList";
 import { isSystemLineMessage } from "./systemLineRows";
 import { isSignalMessage } from "@momo/core/features/timeline/signal";
 
@@ -36,6 +37,25 @@ export interface BubbleView {
   afterThread?: boolean;
   /** 바로 위 글에 반응 알약이 달려 있다: 위 14(알약 틈 끝에서, R-1 · R-5). 코어는 이 값을 주지 않는다. */
   afterReactions?: boolean;
+}
+
+/** 보낸 쪽 위 · 아래가 맞닿았는지로 모서리 묶음 안의 자리를 되찾는다(코어 `bubbleLayout`의 `cornerPosition`과 같은 규칙). */
+const bubblePositionOf = (top: boolean, bottom: boolean): BubblePosition => (top ? (bottom ? "middle" : "last") : bottom ? "first" : "single");
+
+/**
+ * 첨부가 달린 글의 두 덩어리(A-1 ~ A-4): 글 말풍선(`textView` — 사진 없이, 첨부와 맞닿는 보낸 쪽 아래 모서리만 작게)과 그 아래 첨부.
+ * `hasText`는 글 말풍선이 서는가다. 보내는 중 줄과 확정된 줄이 이 하나를 읽는다: 한쪽만 줄 꼴로 그리면 확정될 때 그림이 튄다(#8054).
+ */
+export function attachmentBlock(view: BubbleView, hasText: boolean): { textView: BubbleView; attachment: AttachmentBubble } {
+  const [top, bottom] = view.side === "mine" ? (["tr", "br"] as const) : (["tl", "bl"] as const);
+  return {
+    textView: { ...view, avatarSize: 0, joins: [...view.joins.filter((corner) => corner !== bottom), bottom] },
+    attachment: {
+      mine: view.side === "mine",
+      position: bubblePositionOf(view.joins.includes(top), view.joins.includes(bottom)),
+      hasText,
+    },
+  };
 }
 
 type ListItem = TimelineItem | { kind: "intro"; key: string };

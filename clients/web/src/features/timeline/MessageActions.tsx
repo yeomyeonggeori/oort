@@ -267,9 +267,9 @@ function ActionMenuItem({
       invokeAction(item.key, callbacks, onOpenPicker);
     },
     children: hasDetail ? (
-      <span className="flex min-w-0 items-start gap-2.5">
-        <span className="pt-0.5 text-ink-muted">{actionIcon(item, pinned)}</span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+      <span className="flex min-w-0 items-start gap-2">
+        <span className="pt-px text-ink-muted">{actionIcon(item, pinned)}</span>
+        <span className="flex min-w-0 flex-1 flex-col gap-px text-left">
           <span className={cn("text-body", item.disabled ? "text-ink-muted" : "text-ink")}>
             {messageActionLabel(item, formatMessage)}
           </span>
@@ -684,7 +684,7 @@ function SheetAction({
     >
       {children}
       {detail !== undefined ? (
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-px">
           <span>{label}</span>
           <span
             data-testid={`${testId}-detail`}

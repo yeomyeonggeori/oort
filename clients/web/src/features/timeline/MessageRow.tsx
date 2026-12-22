@@ -132,8 +132,7 @@ import {
   useRowRovingFocus,
 } from "./rowFocus";
 import { useRowClockPlacement } from "./rowClockPlacement";
-import type { BubbleView } from "./bubbleRows";
-import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
+import { attachmentBlock, type BubbleView } from "./bubbleRows";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
 import { SentViaMark } from "./SentViaMark";
@@ -357,9 +356,6 @@ function AvatarProfileButton({ testId, agent, profile, children }: { testId: str
     </button>
   );
 }
-
-/** 보낸 쪽 위 · 아래가 맞닿았는지로 모서리 묶음 안의 자리를 되찾는다(코어 `bubbleLayout`의 `cornerPosition`과 같은 규칙). */
-const bubblePositionOf = (top: boolean, bottom: boolean): BubblePosition => (top ? (bottom ? "middle" : "last") : bottom ? "first" : "single");
 
 /** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
 export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, openProfile, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number | null; aside?: ReactNode; bar?: ReactNode; rx?: ReactNode; bare?: boolean; openProfile?: AuthorProfile; children: ReactNode }) {
@@ -1120,13 +1116,9 @@ export function MessageRow({
   // 반응 알약 · 시각 · 사진은 글에 한 번, 맨 아래 덩어리에 선다.
   const attBlock = bubble !== undefined && bubble.content !== "fullCard" && !deleted && attachments.length > 0 && (bubbleBare || bubbleShaped);
   const pillRow = bubbleShaped || attBlock;
-  const [senderTop, senderBottom] = bubble?.side === "mine" ? (["tr", "br"] as const) : (["tl", "bl"] as const);
-  const textView = bubble && attBlock && bubbleShaped ? { ...bubble, avatarSize: 0, joins: [...bubble.joins.filter((c) => c !== senderBottom), senderBottom] } : bubble;
-  const attBubble = bubble && attBlock ? {
-    mine: bubble.side === "mine",
-    position: bubblePositionOf(bubble.joins.includes(senderTop), bubble.joins.includes(senderBottom)),
-    hasText: bubbleShaped,
-  } : undefined;
+  const blocks = bubble && attBlock ? attachmentBlock(bubble, bubbleShaped) : undefined;
+  const textView = blocks && bubbleShaped ? blocks.textView : bubble;
+  const attBubble = blocks?.attachment;
   // 반응 칩: 말풍선이 서는 행이면 닻 안의 알약(R-1), 그 밖(줄 꼴 · 본문 없는 글 · 넓은 카드)은 꼬리 아래 칩 줄(R-4).
   const reactionChips = (inBubble: boolean) => actions && (
     <ReactionChips
@@ -1385,7 +1377,7 @@ export function MessageRow({
           </div>
         )}
         {signal !== null && !bubble?.showName && !(startsGroup && !bubble) && (
-          <div className="mb-0.5 flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
+          <div className="mb-px flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
             <SignalOriginBadges signal={signal} />
           </div>
         )}
@@ -1711,18 +1703,18 @@ export function MessageRow({
             data-testid="message-renotify-notice"
             data-phase={renotifyState.notice.phase}
             className={cn(
-              "mt-1 flex flex-wrap items-start gap-1.5 text-meta leading-snug",
+              "mt-1 flex flex-wrap items-start gap-1 text-meta leading-snug",
               renotifyInline.tone === "warn" ? "text-warn" : "text-ink-muted"
             )}
           >
             {renotifyState.notice.phase === "pending" ? (
-              <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <Loader2 className="mt-px size-3 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : renotifyState.notice.phase === "accepted" ? (
-              <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <Check className="mt-px size-3 shrink-0" aria-hidden="true" />
             ) : renotifyState.notice.phase === "network_error" ? (
-              <WifiOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <WifiOff className="mt-px size-3 shrink-0" aria-hidden="true" />
             ) : (
-              <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <AlertCircle className="mt-px size-3 shrink-0" aria-hidden="true" />
             )}
             <span>{renotifyInline.text}</span>
             {renotifyInline.retryable && (

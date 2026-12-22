@@ -1656,6 +1656,120 @@ export const catalog: MessageCatalog = {
       "value": "endsAt"
     }
   ],
+  "hostedAgents.prompt.address": [
+    {
+      "type": 0,
+      "value": "- Dirección: "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "hostedAgents.prompt.auth": [
+    {
+      "type": 0,
+      "value": "- Autenticación: valor Bearer del encabezado Authorization: "
+    },
+    {
+      "type": 1,
+      "value": "secret"
+    }
+  ],
+  "hostedAgents.prompt.connectIntro": [
+    {
+      "type": 0,
+      "value": "Configura una conexión con oort. Haz los dos pasos en orden y luego dime solo si cada uno funcionó."
+    }
+  ],
+  "hostedAgents.prompt.connectorHead": [
+    {
+      "type": 0,
+      "value": "[1] Conector MCP remoto"
+    }
+  ],
+  "hostedAgents.prompt.noRoutine": [
+    {
+      "type": 0,
+      "value": "- Si no puedes ejecutar tareas programadas, omite la routine y conéctate una vez ahora con el conector."
+    }
+  ],
+  "hostedAgents.prompt.routineHead": [
+    {
+      "type": 0,
+      "value": "[2] routine"
+    }
+  ],
+  "hostedAgents.prompt.routineName": [
+    {
+      "type": 0,
+      "value": "- Nombre: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.prompt.routineTask": [
+    {
+      "type": 0,
+      "value": "- Instrucción: "
+    },
+    {
+      "type": 1,
+      "value": "task"
+    }
+  ],
+  "hostedAgents.prompt.runOnce": [
+    {
+      "type": 0,
+      "value": "- Después de crearla, ejecútala una vez a mano. "
+    },
+    {
+      "type": 1,
+      "value": "hint"
+    }
+  ],
+  "hostedAgents.prompt.secretOnce": [
+    {
+      "type": 0,
+      "value": "- Es un valor de conexión de un solo uso. No lo escribas ni lo repitas fuera de la configuración del conector."
+    }
+  ],
+  "hostedAgents.prompt.swapAuth": [
+    {
+      "type": 0,
+      "value": "- Autenticación: reemplaza el valor Bearer del encabezado Authorization por: "
+    },
+    {
+      "type": 1,
+      "value": "secret"
+    }
+  ],
+  "hostedAgents.prompt.swapIntro": [
+    {
+      "type": 0,
+      "value": "Cambia el valor de autenticación del conector de oort. Luego dime solo si funcionó."
+    }
+  ],
+  "hostedAgents.prompt.swapOld": [
+    {
+      "type": 0,
+      "value": "- El primer valor ya no sirve. No escribas ni repitas el nuevo fuera de la configuración del conector."
+    }
+  ],
+  "hostedAgents.prompt.swapRun": [
+    {
+      "type": 0,
+      "value": "- Después de cambiarlo, ejecútala una vez a mano. Si no hay routine, conéctate una vez con el conector."
+    }
+  ],
+  "hostedAgents.prompt.task": [
+    {
+      "type": 0,
+      "value": "Revisa tu oort inbox y, si hay trabajo, haz claim, registra el avance como stage con oort_run_event y envía el resultado como body de oort_run_complete. En la conversación escribe solo resultados, bloqueos y lo que debe hacer una persona. No escribas saludos vacíos como «Entendido» ni comentarios de avance. Cuando publiques un mensaje, responde donde te preguntaron (un DM 1:1 en la conversación principal, un thread en el mismo thread, una mención directa en el canal o un DM grupal en un thread nuevo debajo de ese mensaje)."
+    }
+  ],
   "hostedAgents.quickAdd.accountPersonal": [
     {
       "type": 0,
@@ -1978,6 +2092,12 @@ export const catalog: MessageCatalog = {
       "value": ")"
     }
   ],
+  "hostedAgents.quickAdd.guideAdminOnly": [
+    {
+      "type": 0,
+      "value": "Solo los propietarios y administradores pueden conectar agentes."
+    }
+  ],
   "hostedAgents.quickAdd.guideAvailableGroup": [
     {
       "type": 0,
@@ -1987,13 +2107,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.guideConnectAction": [
     {
       "type": 0,
-      "value": "Cómo conectar"
+      "value": "Conectar"
     }
   ],
   "hostedAgents.quickAdd.guideDialogDescription": [
     {
       "type": 0,
-      "value": "Trae un agente desde otro servicio. Al conectarlo aparecerá en la lista de miembros."
+      "value": "Trae un agente que usas en otro lugar."
     }
   ],
   "hostedAgents.quickAdd.guideDialogTitle": [
@@ -2017,31 +2137,25 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.guideGenericDetail": [
     {
       "type": 0,
-      "value": "Equipo o personal · Ingresa la dirección MCP y el valor de conexión en el servicio externo"
+      "value": "Sirve cualquier agente que pueda agregar un servidor MCP"
     }
   ],
   "hostedAgents.quickAdd.guideGenericName": [
     {
       "type": 0,
-      "value": "Conexión genérica (Agent Port)"
+      "value": "Otro agente"
     }
   ],
   "hostedAgents.quickAdd.guideGrokDetail": [
     {
       "type": 0,
-      "value": "Equipo · Configura el conector y cambia a la credencial activa"
+      "value": "Se conecta pegando un mensaje"
     }
   ],
   "hostedAgents.quickAdd.guideGrokName": [
     {
       "type": 0,
       "value": "Grok Bot"
-    }
-  ],
-  "hostedAgents.quickAdd.guideLogoNotice": [
-    {
-      "type": 0,
-      "value": "Los logotipos oficiales solo se muestran tras verificar origen y condiciones de uso. Antes se usa el icono predeterminado."
     }
   ],
   "hostedAgents.quickAdd.guideMuseDetail": [
@@ -2649,6 +2763,668 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este servidor aún no admite retirar solicitudes."
+    }
+  ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "Para que lea y responda cuando lo llamen, activa también: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "Para que lea y responda cuando lo llamen, conéctalo de nuevo con esto activado: "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.connect": [
+    {
+      "type": 0,
+      "value": "Conectarse"
+    }
+  ],
+  "hostedAgents.scope.connectDetail": [
+    {
+      "type": 0,
+      "value": "Solo se conecta a oort. Con esto solo no puede leer ni escribir. Siempre incluido."
+    }
+  ],
+  "hostedAgents.scope.inboxRead": [
+    {
+      "type": 0,
+      "value": "Saber cuándo lo llaman"
+    }
+  ],
+  "hostedAgents.scope.inboxReadDetail": [
+    {
+      "type": 0,
+      "value": "Sabe cuándo lo llaman en los canales que elijas y puede saber cuándo llegan otros mensajes. No puede ver lo que dicen."
+    }
+  ],
+  "hostedAgents.scope.initiate": [
+    {
+      "type": 0,
+      "value": "Proponer por su cuenta"
+    }
+  ],
+  "hostedAgents.scope.initiateDetail": [
+    {
+      "type": 0,
+      "value": "Publica tarjetas de aprobación en su chat con el propietario sin que lo llamen. Solo se ejecuta después de que una persona apruebe."
+    }
+  ],
+  "hostedAgents.scope.jobsRead": [
+    {
+      "type": 0,
+      "value": "Leer los mensajes dirigidos a él"
+    }
+  ],
+  "hostedAgents.scope.jobsReadDetail": [
+    {
+      "type": 0,
+      "value": "En los canales que elijas, lee los mensajes que lo llaman, las respuestas a sus mensajes y las tareas que le den. No puede tomar las de otros agentes."
+    }
+  ],
+  "hostedAgents.scope.messagesRead": [
+    {
+      "type": 0,
+      "value": "Leer mensajes anteriores"
+    }
+  ],
+  "hostedAgents.scope.messagesReadDetail": [
+    {
+      "type": 0,
+      "value": "Lee los mensajes anteriores de los canales que elijas."
+    }
+  ],
+  "hostedAgents.scope.messagesWrite": [
+    {
+      "type": 0,
+      "value": "Escribir mensajes"
+    }
+  ],
+  "hostedAgents.scope.messagesWriteDetail": [
+    {
+      "type": 0,
+      "value": "Escribe con su propio nombre en los canales que elijas."
+    }
+  ],
+  "hostedAgents.scope.propose": [
+    {
+      "type": 0,
+      "value": "Proponer cambios del espacio"
+    }
+  ],
+  "hostedAgents.scope.proposeDetail": [
+    {
+      "type": 0,
+      "value": "Solo propone con una tarjeta de aprobación (una persona debe aprobar antes de ejecutar). Al aprobarse, se ejecuta con los permisos de quien aprobó."
+    }
+  ],
+  "hostedAgents.scope.runsCallback": [
+    {
+      "type": 0,
+      "value": "Responder"
+    }
+  ],
+  "hostedAgents.scope.runsCallbackDetail": [
+    {
+      "type": 0,
+      "value": "Informa el avance de lo que tomó y responde donde lo llamaron."
+    }
+  ],
+  "hostedAgents.wizard.activationLead": [
+    {
+      "type": 0,
+      "value": "Terminas cuando el agente se conecta con el valor nuevo."
+    }
+  ],
+  "hostedAgents.wizard.activationTitle": [
+    {
+      "type": 0,
+      "value": "Pega una vez más"
+    }
+  ],
+  "hostedAgents.wizard.addressLabel": [
+    {
+      "type": 0,
+      "value": "Dirección"
+    }
+  ],
+  "hostedAgents.wizard.approvalLead": [
+    {
+      "type": 0,
+      "value": "No puede leer ninguna conversación hasta que apruebes."
+    }
+  ],
+  "hostedAgents.wizard.approvalTitle": [
+    {
+      "type": 0,
+      "value": "El agente se conectó"
+    }
+  ],
+  "hostedAgents.wizard.approve": [
+    {
+      "type": 0,
+      "value": "Aprobar"
+    }
+  ],
+  "hostedAgents.wizard.approving": [
+    {
+      "type": 0,
+      "value": "Aprobando"
+    }
+  ],
+  "hostedAgents.wizard.causeNetwork": [
+    {
+      "type": 0,
+      "value": "Revisa que se pueda llegar a la dirección de este servidor desde donde está el agente."
+    }
+  ],
+  "hostedAgents.wizard.causeNotRun": [
+    {
+      "type": 0,
+      "value": "Revisa que hayas ejecutado el agente una vez."
+    }
+  ],
+  "hostedAgents.wizard.causesTitle": [
+    {
+      "type": 0,
+      "value": "Si no avanza"
+    }
+  ],
+  "hostedAgents.wizard.causeValue": [
+    {
+      "type": 0,
+      "value": "Si el texto se cortó, obtén un valor nuevo y pega otra vez."
+    }
+  ],
+  "hostedAgents.wizard.causeVendor": [
+    {
+      "type": 0,
+      "value": "Revisa que el agente pueda agregar un servidor MCP."
+    }
+  ],
+  "hostedAgents.wizard.channelArchived": [
+    {
+      "type": 0,
+      "value": "Este canal está archivado."
+    }
+  ],
+  "hostedAgents.wizard.channelDm": [
+    {
+      "type": 0,
+      "value": "Los mensajes directos no se eligen aquí."
+    }
+  ],
+  "hostedAgents.wizard.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Canal privado"
+    }
+  ],
+  "hostedAgents.wizard.channelPublic": [
+    {
+      "type": 0,
+      "value": "Canal público"
+    }
+  ],
+  "hostedAgents.wizard.channelsLegend": [
+    {
+      "type": 0,
+      "value": "Canales a los que entra"
+    }
+  ],
+  "hostedAgents.wizard.checklistTitle": [
+    {
+      "type": 0,
+      "value": "Para revisar"
+    }
+  ],
+  "hostedAgents.wizard.checkProof": [
+    {
+      "type": 0,
+      "value": "Se conectó con el valor nuevo"
+    }
+  ],
+  "hostedAgents.wizard.checkReplace": [
+    {
+      "type": 0,
+      "value": "Pegué el segundo texto"
+    }
+  ],
+  "hostedAgents.wizard.checkRun": [
+    {
+      "type": 0,
+      "value": "Ejecuté el agente una vez"
+    }
+  ],
+  "hostedAgents.wizard.closedNotice": [
+    {
+      "type": 0,
+      "value": "Esta conexión se está quitando. Termina la limpieza en la pestaña Conexión del agente."
+    }
+  ],
+  "hostedAgents.wizard.copied": [
+    {
+      "type": 0,
+      "value": "Copiado"
+    }
+  ],
+  "hostedAgents.wizard.copy": [
+    {
+      "type": 0,
+      "value": "Copiar"
+    }
+  ],
+  "hostedAgents.wizard.copyFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo copiar. Abre «Ver solo el valor» y pásalo a mano."
+    }
+  ],
+  "hostedAgents.wizard.copyNamed": [
+    {
+      "type": 0,
+      "value": "Copiar "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "hostedAgents.wizard.creating": [
+    {
+      "type": 0,
+      "value": "Creando"
+    }
+  ],
+  "hostedAgents.wizard.defaultName": [
+    {
+      "type": 0,
+      "value": "Agente"
+    }
+  ],
+  "hostedAgents.wizard.detectExpired": [
+    {
+      "type": 0,
+      "value": "Se acabó el tiempo. Presiona «Obtener un valor nuevo» y pega otra vez."
+    }
+  ],
+  "hostedAgents.wizard.detectingLead": [
+    {
+      "type": 0,
+      "value": "Ejecuta tu agente una vez. Puedes dejar esta ventana abierta y volver."
+    }
+  ],
+  "hostedAgents.wizard.detectingTitle": [
+    {
+      "type": 0,
+      "value": "Esperando a que se conecte"
+    }
+  ],
+  "hostedAgents.wizard.detectLeft": [
+    {
+      "type": 0,
+      "value": "Tiene "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minuto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " para conectarse."
+    }
+  ],
+  "hostedAgents.wizard.detectLeftAtMost": [
+    {
+      "type": 0,
+      "value": "Quedan como máximo "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minuto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.wizard.expiredLead": [
+    {
+      "type": 0,
+      "value": "El valor que pegaste ya no sirve. Obtén uno nuevo y pégalo otra vez."
+    }
+  ],
+  "hostedAgents.wizard.expiredTitle": [
+    {
+      "type": 0,
+      "value": "Se acabó el tiempo"
+    }
+  ],
+  "hostedAgents.wizard.expiresIn": [
+    {
+      "type": 0,
+      "value": "Pégalo en menos de "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minuto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.wizard.grokNote": [
+    {
+      "type": 0,
+      "value": "Aún no lo confirmamos de principio a fin con Grok Bot. Si no se conecta, la causa puede ser el método y no el valor."
+    }
+  ],
+  "hostedAgents.wizard.holdNote": [
+    {
+      "type": 0,
+      "value": "Presiona «Ya la pegué» para poder cerrar la ventana."
+    }
+  ],
+  "hostedAgents.wizard.identityLead": [
+    {
+      "type": 0,
+      "value": "Se crea un agente nuevo con este nombre."
+    }
+  ],
+  "hostedAgents.wizard.identityTitle": [
+    {
+      "type": 0,
+      "value": "Ponle nombre al agente"
+    }
+  ],
+  "hostedAgents.wizard.issuing": [
+    {
+      "type": 0,
+      "value": "Preparando el texto para pegar."
+    }
+  ],
+  "hostedAgents.wizard.newValueLabel": [
+    {
+      "type": 0,
+      "value": "Nuevo valor de conexión"
+    }
+  ],
+  "hostedAgents.wizard.noChannels": [
+    {
+      "type": 0,
+      "value": "No hay canales para elegir."
+    }
+  ],
+  "hostedAgents.wizard.noChannelsDetail": [
+    {
+      "type": 0,
+      "value": "Primero crea un canal."
+    }
+  ],
+  "hostedAgents.wizard.pairingLead": [
+    {
+      "type": 0,
+      "value": "Avanza cuando el agente se conecta. Después de aprobar, pegas una vez más."
+    }
+  ],
+  "hostedAgents.wizard.pairingTitle": [
+    {
+      "type": 0,
+      "value": "Pega esto en tu agente"
+    }
+  ],
+  "hostedAgents.wizard.pickChannel": [
+    {
+      "type": 0,
+      "value": "Elige al menos un canal."
+    }
+  ],
+  "hostedAgents.wizard.pickerLead": [
+    {
+      "type": 0,
+      "value": "Elige una para seguir donde quedaste."
+    }
+  ],
+  "hostedAgents.wizard.pickerTitle": [
+    {
+      "type": 0,
+      "value": "Conexiones en curso"
+    }
+  ],
+  "hostedAgents.wizard.presetLegend": [
+    {
+      "type": 0,
+      "value": "¿Qué agente es?"
+    }
+  ],
+  "hostedAgents.wizard.previewLabel": [
+    {
+      "type": 0,
+      "value": "Vista previa del texto para pegar"
+    }
+  ],
+  "hostedAgents.wizard.promptNote": [
+    {
+      "type": 0,
+      "value": "El valor está oculto aquí y se incluye al copiar. No podrás verlo de nuevo al salir de esta ventana."
+    }
+  ],
+  "hostedAgents.wizard.promptTitle": [
+    {
+      "type": 0,
+      "value": "Texto para pegar"
+    }
+  ],
+  "hostedAgents.wizard.railApprove": [
+    {
+      "type": 0,
+      "value": "Aprobar"
+    }
+  ],
+  "hostedAgents.wizard.railLabel": [
+    {
+      "type": 0,
+      "value": "Pasos de conexión"
+    }
+  ],
+  "hostedAgents.wizard.railPaste": [
+    {
+      "type": 0,
+      "value": "Pegar"
+    }
+  ],
+  "hostedAgents.wizard.railSwap": [
+    {
+      "type": 0,
+      "value": "Pegar otra vez"
+    }
+  ],
+  "hostedAgents.wizard.regenerate": [
+    {
+      "type": 0,
+      "value": "Obtener un valor nuevo"
+    }
+  ],
+  "hostedAgents.wizard.regenerating": [
+    {
+      "type": 0,
+      "value": "Obteniendo un valor nuevo"
+    }
+  ],
+  "hostedAgents.wizard.scopesConnectOnly": [
+    {
+      "type": 0,
+      "value": "Solo se conecta. No puede leer ni escribir."
+    }
+  ],
+  "hostedAgents.wizard.scopesNote": [
+    {
+      "type": 0,
+      "value": "Para cambiarlos después de conectar, tienes que conectar de nuevo."
+    }
+  ],
+  "hostedAgents.wizard.scopesTitle": [
+    {
+      "type": 0,
+      "value": "Permisos"
+    }
+  ],
+  "hostedAgents.wizard.secretNote": [
+    {
+      "type": 0,
+      "value": "No podrás ver esto de nuevo al salir de esta ventana."
+    }
+  ],
+  "hostedAgents.wizard.stallNotReplaced": [
+    {
+      "type": 0,
+      "value": "Si aún no pegaste el segundo texto, puede ser por eso. Si lo perdiste, presiona «Obtener un valor nuevo» para empezar de nuevo."
+    }
+  ],
+  "hostedAgents.wizard.stallReplaced": [
+    {
+      "type": 0,
+      "value": "Lo pegaste, pero no se conectó. Ejecuta el agente otra vez y presiona «Comprobar ahora»."
+    }
+  ],
+  "hostedAgents.wizard.startChannelBlocked": [
+    {
+      "type": 0,
+      "value": "Ahora no se puede elegir "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.wizard.startNew": [
+    {
+      "type": 0,
+      "value": "Conectar otro"
+    }
+  ],
+  "hostedAgents.wizard.startNewNote": [
+    {
+      "type": 0,
+      "value": "Se crea un agente más."
+    }
+  ],
+  "hostedAgents.wizard.title": [
+    {
+      "type": 0,
+      "value": "Conectar un agente"
+    }
+  ],
+  "hostedAgents.wizard.valueOnly": [
+    {
+      "type": 0,
+      "value": "Ver solo el valor"
+    }
+  ],
+  "hostedAgents.wizard.waitingAppDetail": [
+    {
+      "type": 0,
+      "value": "La app ya cambió el valor en esta Mac. Abre Claude Code una vez."
+    }
+  ],
+  "hostedAgents.wizard.waitingTitle": [
+    {
+      "type": 0,
+      "value": "Esperando a que se conecte con el valor nuevo."
     }
   ]
 };

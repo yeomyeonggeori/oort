@@ -671,7 +671,7 @@ export function ClaudeCodeInstallCard({
                   <span className="text-meta font-semibold text-ink">
                     {formatMessage("settings.claudeAssist.itemCommandLabel")}
                   </span>
-                  <code className="break-all rounded bg-surface-subtle px-2 py-1.5 font-mono text-code text-ink">
+                  <code className="break-all rounded bg-surface-subtle px-2 py-1 font-mono text-code text-ink">
                     {preview.commandPreview}
                   </code>
                   <p className="break-keep text-meta text-ink-muted">

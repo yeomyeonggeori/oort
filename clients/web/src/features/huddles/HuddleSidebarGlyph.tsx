@@ -54,13 +54,13 @@ export function HuddleSidebarGlyph({
   return (
     <span
       className={cn(
-        "flex h-5 shrink-0 items-center gap-1 rounded-sm px-1 text-meta text-ok",
+        "flex h-6 shrink-0 items-center gap-1 rounded-sm px-1 text-meta text-ok",
         joined && "bg-ok-soft"
       )}
       data-testid="sidebar-huddle"
       data-joined={joined || undefined}
     >
-      <Headphones aria-hidden="true" className="size-3.5" />
+      <Headphones aria-hidden="true" className="size-3" />
       {count !== null && (
         <span aria-hidden="true" data-numeric data-testid="sidebar-huddle-count">
           {count}
