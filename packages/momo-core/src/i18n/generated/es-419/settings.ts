@@ -2203,13 +2203,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "No te notificaremos si esta pestaña está activa y el elemento se ve en pantalla. Los avisos seguidos del mismo tipo se agrupan. Solo llegan mientras esta pestaña esté abierta. El contador del título de la pestaña siempre está activo. Desactivar notificaciones del SO por tipo se guarda solo en este dispositivo."
+      "value": "Solo llegan mientras esta pestaña esté abierta. Lo que desactives por tipo se guarda solo en este dispositivo."
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "No te notificaremos si la ventana está activa y el elemento se ve en pantalla. Los avisos seguidos del mismo tipo se agrupan. Los recordatorios avisan al vencer incluso si la app está en primer plano. Desactivar notificaciones del SO por tipo se guarda solo en este dispositivo."
+      "value": "Los recordatorios avisan al vencer incluso si la app está en primer plano. Lo que desactives por tipo se guarda solo en este dispositivo."
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -5295,7 +5295,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "Consulta el porcentaje restante de las suscripciones de IA conectadas a este servidor. Los costos se muestran por separado abajo."
+      "value": "Lo que queda en las suscripciones de IA conectadas a este servidor."
     }
   ],
   "settings.quota.emptyDetail": [
@@ -6173,13 +6173,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "Atajos de teclado para la mensajería y el espacio de trabajo de escritorio. Los atajos personalizados se guardan solo en este dispositivo. Cuando el foco está en la terminal, la terminal recibe las teclas primero. Cambiar estos atajos no añade más teclas que atraviesen la terminal."
+      "value": "Cuando el foco está en la terminal, la terminal recibe las teclas primero."
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "Atajos de teclado para la mensajería. Los atajos personalizados se guardan solo en este navegador. No se pueden asignar teclas que el navegador captura primero (como nueva pestaña o recargar) ni teclas de formato del editor (negrita, cursiva). Los atajos marcados como Solo escritorio solo funcionan en la app de escritorio."
+      "value": "No se pueden asignar teclas que el navegador captura primero (como nueva pestaña o recargar) ni teclas de formato del editor (negrita, cursiva)."
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -6975,7 +6975,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "Solo se muestran temas con variantes clara y oscura. Elige los temas de un solo modo en Claro u Oscuro."
+      "value": "Elige los temas de un solo modo en Claro u Oscuro."
     }
   ],
   "settings.themeCard.modeDark": [
@@ -7041,7 +7041,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "Paleta de colores usada en toda la app. Los temas con variantes clara y oscura cambian según el modo de color."
+      "value": "Los temas con variantes clara y oscura cambian según el modo de color."
     }
   ],
   "settings.themeCard.styleLabel": [

@@ -41,11 +41,10 @@ import { describe, expect, it } from "vitest";
 //
 // ## 이 파일이 재지 **않는** 것
 //
-// `bg-*` 만 읽는다. 칩의 **테두리**는 기계가 아무것도 재지 않는다 —
-// `SettingsFields` 의 `StatusChip` 이 `border-ok`/`border-warn`/`border-danger` 톤
-// 셀로 일곱 설정 표면에 살아 있고, #1516 이 검증 칩에서 「컨트롤 문법」이라 판정해
-// 걷어낸 것이 바로 그 모양이다. 그 공백은 design-system README §5.3(아무것도 재지
-// 않는 축)에 기재돼 있다.
+// `bg-*` 만 읽는다. 칩의 **테두리**는 기계가 아무것도 재지 않는다 — #1516 이 검증
+// 칩에서 「컨트롤 문법」이라 판정해 걷어낸 모양이다. 설정 `StatusChip` 의 테두리는
+// #8126 이 공용 칩으로 합치며 걷었고, 남은 자리와 그 공백은 design-system README
+// §5.3(아무것도 재지 않는 축)에 기재돼 있다.
 // =============================================================================
 
 const WEB_SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -270,7 +269,6 @@ const VESSELS = new Set([
  *   DisplayController.tsx  2  제어 등급 칩. 같은 카드 문맥.
  *   ArtifactCard.tsx       1  커밋/PR 칩. 손 기하 + 불투명 카드 안.
  *   DisplayObserver.tsx    1  관전 머리 칩. 손 기하.
- *   SettingsFields.tsx     1  설정 `StatusChip` 의 accent 톤 셀.
  *
  * #1516 이 `SessionVerificationChip` 한 줄을 지웠다(검증 칩의 `--surface-raised` +
  * 테두리가 톤 그릇으로 바뀌었다) — 천장이 34 에서 33 으로 내려온 것이 그 기록이다.
@@ -290,7 +288,6 @@ const VESSELS = new Set([
  */
 const RESIDUE: readonly (readonly [string, number])[] = [
   ["clients/web/src/features/hostedAgents/HostedAgentWizard.tsx", 2],
-  ["clients/web/src/features/settings/SettingsFields.tsx", 1],
   ["clients/web/src/features/timeline/ArtifactCard.tsx", 1],
   ["clients/web/src/features/timeline/StatusChip.tsx", 17],
   ["clients/web/src/features/work/DisplayController.tsx", 2],
@@ -300,7 +297,7 @@ const RESIDUE: readonly (readonly [string, number])[] = [
 ];
 
 /** 잔량 천장. **내려가기만 한다** — 올리는 변경은 위 문단을 지나야 한다. */
-const RESIDUE_CEILING = 30;
+const RESIDUE_CEILING = 29;
 
 /**
  * 기하를 손으로 다시 적은 자리 — 좌표와 수.
@@ -315,14 +312,13 @@ const RESIDUE_CEILING = 30;
  */
 const HAND_ROLLED: readonly (readonly [string, number])[] = [
   ["clients/web/src/features/hostedAgents/HostedAgentWizard.tsx", 1],
-  ["clients/web/src/features/settings/SettingsFields.tsx", 1],
   ["clients/web/src/features/timeline/ArtifactCard.tsx", 1],
   ["clients/web/src/features/work/DisplayObserver.tsx", 1],
   ["clients/web/src/features/work/ObserverTerminal.tsx", 3],
 ];
 
 /** 손 기하 천장. **내려가기만 한다.** */
-const HAND_ROLLED_CEILING = 7;
+const HAND_ROLLED_CEILING = 6;
 
 describe("칩의 그릇 규칙은 팔레트 전체에 걸린다 (#1515)", () => {
   const { fills, sites } = discover();

@@ -21,7 +21,7 @@ import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
 import { StatusChip } from "@/design/ui/status-chip";
 import { ToolMarkTile } from "./toolCardParts";
-import { StateWord } from "../StateWord";
+import { StateWord } from "@/design/ui/state-word";
 import { HarnessLoginDialog } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import type { LoginController, LoginControllerState } from "@/features/welcome/harnessLogin/loginController";
 import type { UnlinkController, UnlinkControllerState } from "@/features/welcome/harnessLogin/unlinkController";

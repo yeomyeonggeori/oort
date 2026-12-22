@@ -2195,13 +2195,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "當分頁位於前景且內容顯示在畫面上時不會提醒。連續的同類型通知會合併傳送。僅在分頁開啟時送達。分頁標題中的（數字）不受通知設定影響，始終開啟。依類型關閉系統通知僅儲存在此裝置上。"
+      "value": "僅在分頁開啟時送達。依類型關閉的設定僅儲存在此裝置上。"
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "當視窗位於前景且內容顯示在畫面上時不會提醒。連續的同類型通知會合併傳送。到期提醒即使應用程式在前景也會通知。依類型關閉系統通知僅儲存在此裝置上。"
+      "value": "到期提醒即使應用程式在前景也會通知。依類型關閉的設定僅儲存在此裝置上。"
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -5261,7 +5261,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "依百分比檢視連線到此伺服器的 AI 訂閱剩餘用量。費用單獨顯示在下方。"
+      "value": "連線到此伺服器的 AI 訂閱的剩餘用量。"
     }
   ],
   "settings.quota.emptyDetail": [
@@ -5967,13 +5967,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "用於訊息與桌面工作區的快速鍵。自訂快速鍵只會儲存在這部裝置上。當焦點在終端機內時，終端機優先接收按鍵。變更下方快速鍵不會增加穿透終端機的按鍵。"
+      "value": "當焦點在終端機內時，終端機優先接收按鍵。"
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "用於訊息內的快速鍵。自訂快速鍵只會儲存在這個瀏覽器中。瀏覽器優先攔截的按鍵（如新分頁、重新整理）與輸入欄格式鍵（粗體、斜體）無法指派。標示「僅限桌面」的按鍵只在桌面應用程式中生效。"
+      "value": "瀏覽器優先攔截的按鍵（如新分頁、重新整理）與輸入欄格式鍵（粗體、斜體）無法指派。"
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -6765,7 +6765,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "僅顯示同時支援淺色與深色的主題。單一模式的主題請在淺色或深色中選擇。"
+      "value": "單一模式的主題請在淺色或深色中選擇。"
     }
   ],
   "settings.themeCard.modeDark": [
@@ -6831,7 +6831,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "整個應用程式使用的配色組合。同時支援淺色與深色的主題會隨色彩模式自動切換。"
+      "value": "同時支援淺色與深色的主題會隨色彩模式自動切換。"
     }
   ],
   "settings.themeCard.styleLabel": [
