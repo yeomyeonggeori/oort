@@ -104,7 +104,7 @@ describe('끝난 도구 호출 카드는 폰 타임라인에서 닫힌 모양으
     expect(call.queryByText('생각 중')).toBeNull();
     expect(screen.queryByTestId('step-mark-run')).toBeNull();
     // 이름 없는 「도구 실행」이 아니라 서버가 보낸 `name` 으로 말한다.
-    expect(call.getByText(/work\.session\.end 실행/)).toBeTruthy();
+    expect(call.getByText(/작업 세션 종료/)).toBeTruthy();
   });
 
   it('결과가 오류면 실패로 닫힌다', () => {
@@ -243,9 +243,9 @@ describe('도구 카드의 결과 문장과 제목 (#5009)', () => {
     const cards = screen.getAllByTestId('agent-card-steps');
     expect(cards).toHaveLength(2);
     // 정확히 같은 글자여야 한다: 뒤에 「→ Tool call: …」 가 붙으면 이 단정이 깨진다.
-    expect(within(cards[0]).getByText('work.session.end 실행')).toBeTruthy();
+    expect(within(cards[0]).getByText('작업 세션 종료')).toBeTruthy();
     expect(within(cards[0]).getByText('완료')).toBeTruthy();
-    expect(within(cards[1]).getByText('work.session.end 실행 → 끝냈어요')).toBeTruthy();
+    expect(within(cards[1]).getByText('작업 세션 종료 → 끝냈어요')).toBeTruthy();
     expect(screen.queryByText(/Tool call/)).toBeNull();
   });
 

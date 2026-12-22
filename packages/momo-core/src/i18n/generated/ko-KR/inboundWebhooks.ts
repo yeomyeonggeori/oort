@@ -163,7 +163,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status400Rotate": [
     {
       "type": 0,
-      "value": "겹침 시간이 서버가 허용하는 범위를 벗어났어요."
+      "value": "이전 주소를 함께 쓰는 시간이 서버가 허용하는 범위를 벗어났어요."
     }
   ],
   "inboundWebhooks.error.status401": [
@@ -1231,7 +1231,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "24시간 겹침"
+      "value": "24시간 뒤에 끊기"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [

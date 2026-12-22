@@ -712,7 +712,7 @@ export function DisplayObserver({
         {(gate.available || showFrame) && (
           <span
             className="shrink-0 rounded-sm bg-surface-hover px-2 py-px text-timestamp text-ink-muted"
-            title="화면만 호스트에서 직접 받습니다. 키보드, 마우스, 파일은 보낼 수 없고 화면은 저장되지 않습니다."
+            title="화면만 호스트에서 직접 받아요. 키보드, 마우스, 파일은 보낼 수 없고 화면은 저장되지 않아요."
             data-testid="work-display-readonly"
           >
             보기 전용
@@ -737,8 +737,8 @@ export function DisplayObserver({
         <div className="flex flex-col items-start gap-2 pt-1">
           <p className="text-meta text-ink-muted" data-testid="work-display-invite">
             {hostName === null
-              ? "화면을 열면 이 세션이 실행 중인 호스트의 화면이 그대로 보입니다. 보기 전용이라 조작은 할 수 없고, 화면은 서버를 거치지 않고 호스트에서 직접 옵니다."
-              : `화면을 열면 ${hostName}의 화면이 그대로 보입니다. 보기 전용이라 조작은 할 수 없고, 화면은 서버를 거치지 않고 호스트에서 직접 옵니다.`}
+              ? "화면을 열면 이 세션이 실행 중인 호스트의 화면이 그대로 보여요. 보기 전용이라 조작은 할 수 없고, 화면은 서버를 거치지 않고 호스트에서 직접 와요."
+              : `화면을 열면 ${hostName}의 화면이 그대로 보여요. 보기 전용이라 조작은 할 수 없고, 화면은 서버를 거치지 않고 호스트에서 직접 와요.`}
           </p>
           <Button
             type="button"

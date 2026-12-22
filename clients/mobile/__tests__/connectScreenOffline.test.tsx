@@ -85,7 +85,7 @@ describe.each([
     expect(notice).toHaveTextContent(title, {exact: false});
     expect(notice).toHaveTextContent(detail, {exact: false});
     // 옛 직접 문구는 어느 언어에도 남지 않는다.
-    expect(notice).not.toHaveTextContent('오프라인입니다.', {exact: false});
+    expect(notice).not.toHaveTextContent('오프라인이에요.', {exact: false});
     expect(notice).not.toHaveTextContent('다시 시도하세요.', {exact: false});
   });
 });

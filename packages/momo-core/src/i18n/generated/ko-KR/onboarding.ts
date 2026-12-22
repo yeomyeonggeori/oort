@@ -733,7 +733,7 @@ export const catalog: MessageCatalog = {
   "onboarding.firstAgent.codexDetail": [
     {
       "type": 0,
-      "value": "MCP 커넥터에 원격 서버를 추가하면 이 팀에 붙어요."
+      "value": "Codex CLI의 MCP 서버에 이 서버를 더하면 이 팀에 연결돼요."
     }
   ],
   "onboarding.firstAgent.codexLabel": [
@@ -773,13 +773,13 @@ export const catalog: MessageCatalog = {
   "onboarding.firstAgent.loading": [
     {
       "type": 0,
-      "value": "연결 목록을 불러옵니다."
+      "value": "연결 목록을 불러오고 있어요."
     }
   ],
   "onboarding.firstAgent.openAiDetail": [
     {
       "type": 0,
-      "value": "AI 화면에서 이 서버의 provider를 붙여요."
+      "value": "AI 화면에서 이 서버가 쓸 AI 서비스를 연결해요."
     }
   ],
   "onboarding.firstAgent.openAiLabel": [
@@ -1163,7 +1163,7 @@ export const catalog: MessageCatalog = {
   "onboarding.harnessLogin.codeHint": [
     {
       "type": 0,
-      "value": "붙여 넣은 코드는 Claude Code에만 전달하고 저장하지 않습니다."
+      "value": "붙여 넣은 코드는 Claude Code에만 전달하고 저장하지 않아요."
     }
   ],
   "onboarding.harnessLogin.codeLabel": [
@@ -1175,7 +1175,7 @@ export const catalog: MessageCatalog = {
   "onboarding.harnessLogin.codeSent": [
     {
       "type": 0,
-      "value": "코드를 보냈습니다."
+      "value": "코드를 보냈어요."
     }
   ],
   "onboarding.harnessLogin.codeSubmit": [
@@ -1325,7 +1325,7 @@ export const catalog: MessageCatalog = {
   "onboarding.inviteStage.codeNote": [
     {
       "type": 0,
-      "value": "코드는 발급 직후 한 번만 보입니다. 서버는 해시만 보관합니다."
+      "value": "코드는 만든 직후 한 번만 보여요."
     }
   ],
   "onboarding.inviteStage.detail": [
@@ -1349,7 +1349,7 @@ export const catalog: MessageCatalog = {
   "onboarding.inviteStage.skipNote": [
     {
       "type": 0,
-      "value": "설정 › 멤버와 초대에서 언제든 이어서 초대할 수 있습니다."
+      "value": "설정 › 멤버와 초대에서 언제든 이어서 초대할 수 있어요."
     }
   ],
   "onboarding.inviteStage.title": [
@@ -1563,7 +1563,7 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.statusNotFound": [
     {
       "type": 0,
-      "value": "못 찾음"
+      "value": "설치 안 됨"
     }
   ],
   "onboarding.localAgent.statusStepsRemaining": [
@@ -1891,7 +1891,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneAiTeam.env": [
     {
       "type": 0,
-      "value": "서버 환경값"
+      "value": "서버 설정값"
     }
   ],
   "onboarding.phoneAiTeam.heading": [
@@ -2093,7 +2093,7 @@ export const catalog: MessageCatalog = {
   "onboarding.phoneNotifications.permissionHint": [
     {
       "type": 0,
-      "value": "iOS 알림 허용 창이 뜹니다."
+      "value": "iOS 알림 허용 창이 떠요."
     }
   ],
   "onboarding.phoneNotifications.question": [
@@ -2656,7 +2656,7 @@ export const catalog: MessageCatalog = {
   "onboarding.subscriptionRegisterCalm.detailPaused": [
     {
       "type": 0,
-      "value": "서비스 제공자에게 사용 범위를 문의하는 동안 서버 운영자가 닫아 둔 기능이에요. 로그인은 그대로 되어 있고, 내 맥의 "
+      "value": "AI 회사에 사용 범위를 문의하는 동안 서버 운영자가 닫아 둔 기능이에요. 로그인은 그대로 되어 있고, 내 맥의 "
     },
     {
       "type": 1,
@@ -3454,13 +3454,13 @@ export const catalog: MessageCatalog = {
   "onboarding.workspaceProfile.reentry": [
     {
       "type": 0,
-      "value": "나중에 설정 › 워크스페이스 / 프로필에서 바꿀 수 있습니다."
+      "value": "나중에 설정 › 워크스페이스 / 프로필에서 바꿀 수 있어요."
     }
   ],
   "onboarding.workspaceProfile.saveFailed": [
     {
       "type": 0,
-      "value": "지금은 저장하지 못했습니다. 다시 시도하거나, 건너뛴 뒤 설정에서 바꿀 수 있습니다."
+      "value": "지금은 저장하지 못했어요. 다시 시도하거나, 건너뛴 뒤 설정에서 바꿀 수 있어요."
     }
   ],
   "onboarding.workspaceProfile.saveName": [

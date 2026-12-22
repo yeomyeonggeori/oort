@@ -2355,7 +2355,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "ローカルペインが入力を待っています。"
+      "value": "このデバイスのセッションが入力を待っています。"
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -4060,13 +4060,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "配布版の oort アプリには含まれています。開発ビルドの場合は作業ホストプログラムを一緒にビルドしてからアプリを開き直してください。"
+      "value": "配布版の oort アプリで行ってください。"
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "このビルドには作業ホストプログラムが含まれていません。"
+      "value": "このアプリには作業ホストプログラムが含まれていません。"
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5151,7 +5151,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "サーバー環境値"
+      "value": "サーバー設定値"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -6445,7 +6445,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T はドックにフォーカスがあるときのみ動作します。"
+      "value": "⌘T はターミナルにフォーカスがあるときのみ動作します。"
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6469,7 +6469,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "ターミナルドックを開閉"
+      "value": "ターミナルを開閉"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6487,7 +6487,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "ドックをメイン領域全体に広げます。"
+      "value": "ターミナルをメイン領域全体に広げます。"
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6517,7 +6517,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "ローカルターミナルはこのデバイスでシェルとハーネスを開きます。出力はこのデバイス内に留まり、サーバーには保存されません。ターミナルにフォーカスがあるときは下の表のキーのみアプリが受け取り、Esc を含む残りのキーはすべてターミナルへ渡されます。"
+      "value": "ローカルターミナルはこのデバイスでシェルとコーディングツールを開きます。出力はこのデバイス内に留まり、サーバーには保存されません。ターミナルにフォーカスがあるときは下の表のキーのみアプリが受け取り、Esc を含む残りのキーはすべてターミナルへ渡されます。"
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6785,7 +6785,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "このビルドには作業ホストプログラムが含まれていません。"
+      "value": "このアプリには作業ホストプログラムが含まれていません。"
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7075,13 +7075,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "エージェントが実際にコマンドを実行する場所です。デスクトップアプリは設定の「デバイス」からこの Mac を登録し、Linux サーバーの workd デーモンは自動で登録します。オンライン状態はサーバーが判定し、30秒ごとに再読み込みします。ホストキーはそのホストの外には出ません。"
+      "value": "エージェントが実際にコマンドを実行するコンピューターです。この Mac はデスクトップアプリの設定「デバイス」で登録し、Linux サーバーは自動で登録されます。ホストキーはそのホストの外には出ません。"
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "oort デスクトップアプリの設定「デバイス」でこの Mac を登録するとここに表示されます。Linux サーバーは workd デーモンの起動時に自動で登録されます。"
+      "value": "oort デスクトップアプリの設定「デバイス」でこの Mac を登録するとここに表示されます。Linux サーバーは自動で登録されます。"
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7297,7 +7297,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "ワークスペース既定値を継承しています。別の値を選んで保存すると自分のポリシーになります。"
+      "value": "ワークスペースの既定値を使っています。別の値を選んで保存すると自分だけに適用されます。"
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7357,7 +7357,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "ホスト喪失時の再開"
+      "value": "ホストの接続が切れたら"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7467,7 +7467,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "ワークスペース既定の再開ポリシー"
+      "value": "ワークスペースの既定値"
     }
   ]
 };

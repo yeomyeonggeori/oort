@@ -316,7 +316,10 @@ export function ProfileCard({
                 className="shrink-0 text-meta text-ink-muted"
                 data-testid="profile-status-word"
               >
-                {formatMessage(effectivePresenceLabelKey(effective))}
+                {/* 끊겨서 남에게 오프라인으로 보이는 것이다. 고른 상태(✓)와 어긋나 보이지 않게 까닭을 말한다(#8058). */}
+                {formatMessage(
+                  connected ? effectivePresenceLabelKey(effective) : "presence.menu.statusDisconnected"
+                )}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent data-testid="profile-status-menu">

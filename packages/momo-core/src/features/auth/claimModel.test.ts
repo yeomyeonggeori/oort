@@ -18,7 +18,7 @@ const msg = (failure: { message: FailureMessage }): string =>
 describe("claimFailureCopy", () => {
   it("maps an invalid token to a next-step sentence, not the server English", () => {
     const copy = claimFailureCopy(new ApiError(404, "claim token is invalid"));
-    expect(msg(copy)).toContain("유효하지 않습니다");
+    expect(msg(copy)).toContain("쓸 수 없는 링크");
     expect(msg(copy)).not.toContain("invalid");
     expect(copy.retryable).toBe(false);
     expect(copy.keepForm).toBe(false);
@@ -79,7 +79,7 @@ describe("claimFailureCopy", () => {
   });
 
   it("keeps the generic line for a 400 that names no password rule", () => {
-    const generic = "비어 있거나 너무 깁니다";
+    const generic = "비어 있거나 너무 길어요";
     // No code (an empty password, or any 400 older than the named rules).
     expect(msg(claimFailureCopy(new ApiError(400, "password is required")))).toContain(
       generic
@@ -128,7 +128,7 @@ describe("claimFailureCopy by claimKind", () => {
     expect(msg(expired)).toContain("설치를 실행한 쪽에 새 링크를 요청하세요");
     const used = claimFailureCopy(refused(409, "owner_bootstrap"));
     expect(used.messageKey).toBeUndefined();
-    expect(msg(used)).toBe("이 링크는 이미 사용되었습니다. 로그인하세요.");
+    expect(msg(used)).toBe("이 링크는 이미 사용되었어요. 로그인하세요.");
   });
 
   it("keeps the first-owner sentences when no kind was named (an older server)", () => {

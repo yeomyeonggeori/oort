@@ -328,7 +328,7 @@ describe("D0 환영 (#2808 OB2-2)", () => {
 
   it("sends an invite link to D1′ with server and code filled and no field for either", () => {
     mount();
-    submitEntry(`초대 링크입니다\n${INVITE_LINK}\n`);
+    submitEntry(`초대 링크예요\n${INVITE_LINK}\n`);
     expect(q("onboarding-join")).not.toBeNull();
     expect(q("connect-server-chip-host")?.textContent).toBe("team.example.com");
     expect(q("onboarding-dots")?.getAttribute("data-total")).toBe("2");
@@ -1319,7 +1319,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     expect(q("onboarding-join")).not.toBeNull();
     expect(guideExpression()).toBe("flustered");
     expect(guideLine()).toBe("초대로 들어가지 못했어요.");
-    expect(q("login-error")?.textContent).toContain("유효하지 않은 초대 코드");
+    expect(q("login-error")?.textContent).toContain("쓸 수 없는 초대 코드");
     const relink = q("login-error")?.querySelector("button") as HTMLButtonElement;
     expect(relink.textContent).toBe("링크 다시 넣기");
     act(() => relink.click());
@@ -1580,9 +1580,9 @@ describe("로그인 열의 안내 줄 한 벌 (#6919)", () => {
     expect(updateButton?.className.split(/\s+/)).toContain("onboarding-action-sm");
     // 문장은 사전 문장 그대로이고 화면에서만 첫 문장(굵게)과 나머지(보조 줄)로 나뉜다.
     const offline = q("connect-offline");
-    expect(offline?.querySelector("[data-inline-banner-message]")?.textContent).toBe("오프라인입니다. ");
+    expect(offline?.querySelector("[data-inline-banner-message]")?.textContent).toBe("오프라인이에요. ");
     expect(offline?.querySelector("[data-inline-banner-detail]")?.textContent).toBe("네트워크가 연결되면 다시 시도하세요.");
-    expect(offline?.textContent).toBe("오프라인입니다. 네트워크가 연결되면 다시 시도하세요.");
+    expect(offline?.textContent).toBe("오프라인이에요. 네트워크가 연결되면 다시 시도하세요.");
   });
 
   it("기기가 오프라인이면 서버 안내는 서지 않고 오프라인 안내 하나만 선다. 온라인으로 돌아오면 서버 안내가 다시 선다", () => {

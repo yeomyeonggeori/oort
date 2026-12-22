@@ -106,7 +106,7 @@ async function mountAt(path: string, locale: AppLocale = koLocale): Promise<HTML
 const OK = (value: number) => ({ state: "ok" as const, value });
 
 describe("외부 연결 목차 (AIH-8)", () => {
-  it("네 갈래 카드 + 줄 셋(시안 10 H7): 용어집 이름, 옛 이름은 외부 에이전트 연결의 설명 끝에만 작게, 「열기」가 닿는 주소 일곱은 그대로", async () => {
+  it("네 갈래 카드 + 줄 셋(시안 10 H7): 용어집 이름, 옛 이름 꼬리 없음, 「열기」가 닿는 주소 일곱은 그대로", async () => {
     reads.input = { apps: OK(2), incoming: OK(1), outgoing: OK(2), externalAgents: OK(1) };
     const el = await mountAt("/");
     const cards = [...el.querySelectorAll('[data-external-kind="card"]')];
@@ -120,8 +120,8 @@ describe("외부 연결 목차 (AIH-8)", () => {
     for (const card of cards) expect(card.hasAttribute("data-ui-card")).toBe(true);
     const rows = [...el.querySelectorAll('[data-external-kind="row"]')].map((r) => r.getAttribute("data-testid"));
     expect(rows).toEqual(["ai-external-row-github", "ai-external-row-assistants", "ai-external-code-host"]);
-    // 옛 이름은 설명 끝의 작은 꼬리다. 웹훅 둘은 이름이 이미 「웹훅」이라 꼬리가 없다(#8030).
-    expect(el.querySelector('[data-testid="ai-external-legacy-externalAgents"]')?.textContent).toBe("에이전트 자격");
+    // 옛 이름 꼬리는 어느 카드에도 없다(#8030 · #8058).
+    expect(el.querySelector('[data-testid="ai-external-legacy-externalAgents"]')).toBeNull();
     expect(el.querySelector('[data-testid="ai-external-legacy-incoming"]')).toBeNull();
     expect(el.querySelector('[data-testid="ai-external-legacy-outgoing"]')).toBeNull();
     // 수 칩의 수가 가짜 답의 수와 같다.
@@ -131,7 +131,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
       "1개",
       "2개",
       "연결 1",
-      "봇 1",
+      "1개",
     ]);
     // 개인 비서는 한 줄로 접혀 있고, 열면 지금 목록과 호스티드 봇 초대가 선다(#3773).
     expect(el.querySelector('[data-testid="body-assistants"]')).toBeNull();
@@ -172,7 +172,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     expect(chip("incoming")).toBe("소유자·관리자만 볼 수 있어요");
     expect(chip("outgoing")).toBe("읽지 못했어요");
     expect(chip("externalAgents")).toBeNull();
-    expect(chip("hostedBotInvite")).toBe("봇 1");
+    expect(chip("hostedBotInvite")).toBe("1개");
     reads.bots = { state: "denied" };
     act(() => root?.unmount());
     host?.remove();
@@ -256,10 +256,9 @@ describe("외부 연결 상세 (AIH-8)", () => {
     expect(el.querySelector('[data-testid="ai-external-open-incoming"]')?.getAttribute("aria-labelledby")).toContain("ai-external-row-title-incoming");
   });
 
-  it("외부 에이전트 연결의 머리 괄호에서만 영어 약자가 선다", async () => {
+  it("외부 에이전트 연결의 머리에 영어 약자가 서지 않는다(#8058)", async () => {
     const el = await mountAt("/agents");
-    expect(el.querySelector("h2")?.textContent).toContain("MCP");
-    expect(el.querySelector("h2")?.textContent).toContain("Agent Port");
+    expect(el.querySelector("h2")?.textContent).toBe("외부 에이전트 연결");
   });
 
   it("모르는 하위 주소는 목차로 돌아온다", async () => {

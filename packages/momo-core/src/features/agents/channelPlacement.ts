@@ -88,23 +88,23 @@ export function placementFailure(
   const verb = action === "add" ? "채널에 추가하지" : "채널에서 내보내지";
   if (error instanceof ApiError) {
     if (error.status === 404 || error.status === 405) {
-      return `${verb} 못했습니다. 이 서버가 채널 멤버 편집을 아직 지원하지 않거나, 그 채널이 사라졌습니다.`;
+      return `${verb} 못했어요. 이 서버가 채널 멤버 편집을 아직 지원하지 않거나, 그 채널이 사라졌어요.`;
     }
     if (error.status === 403) {
-      return `${verb} 못했습니다. 채널 멤버를 바꾸려면 워크스페이스 관리자여야 합니다.`;
+      return `${verb} 못했어요. 채널 멤버를 바꾸려면 워크스페이스 관리자여야 해요.`;
     }
     if (error.status === 429) {
-      return `${verb} 못했습니다. 요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요.`;
+      return `${verb} 못했어요. 요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요.`;
     }
     if (error.status >= 500) {
-      return `${verb} 못했습니다. 서버가 오류로 답했습니다.`;
+      return `${verb} 못했어요. 서버가 오류로 답했어요.`;
     }
-    return `${verb} 못했습니다. 잠시 뒤에 다시 시도하세요.`;
+    return `${verb} 못했어요. 잠시 뒤에 다시 시도하세요.`;
   }
   if (error instanceof NetworkError) {
-    return `${verb} 못했습니다. ${networkErrorMessage(formatMessage, error)}`;
+    return `${verb} 못했어요. ${networkErrorMessage(formatMessage, error)}`;
   }
-  return `${verb} 못했습니다. 잠시 뒤에 다시 시도하세요.`;
+  return `${verb} 못했어요. 잠시 뒤에 다시 시도하세요.`;
 }
 
 /**
@@ -119,6 +119,6 @@ export function placementReceipt(
 ): string {
   const subject = attachParticle(agentName, "object");
   return action === "add"
-    ? `${subject} #${channelName}에 추가했습니다. 이제 그 채널에서 멘션할 수 있습니다.`
-    : `${subject} #${channelName}에서 내보냈습니다. 그 채널의 멘션은 더 이상 전달되지 않습니다.`;
+    ? `${subject} #${channelName}에 추가했어요. 이제 그 채널에서 멘션할 수 있어요.`
+    : `${subject} #${channelName}에서 내보냈어요. 그 채널의 멘션은 더 이상 전달되지 않아요.`;
 }

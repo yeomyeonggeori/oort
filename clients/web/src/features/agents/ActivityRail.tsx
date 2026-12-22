@@ -28,6 +28,7 @@ import {
 import { nudgeRunProgress } from "./agentRunProgressStore";
 import { RailAskLine } from "./RailAskLine";
 import { RespondingAvatar, RespondingDots } from "./RespondingIndicator";
+import { useVisibleRequestCards } from "./requestCardStore";
 import { useChannelAsks } from "./useChannelAsks";
 import { openWorkPanel } from "./workLogStore";
 import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
@@ -56,6 +57,11 @@ import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
 //
 // 에이전트가 내 승인을 기다리면 같은 칸에 물음과 승인 · 거부가 선다(`RailAskLine`). 이 줄이 말하던 「승인 필요」는 누를 수 없는
 // 말이라 없어졌다: 남이 결정할 것은 「○○ 님의 승인을 기다려요」로만 말한다.
+//
+// ## 부른 글 아래 장이 보이는 동안은 비운다 (#8075)
+//
+// 한 장(`RequestCards`)이 화면에 다 보이면 그 run은 이 칸에서 빠진다: 같은 일을 두 자리가 말하지 않는다. 장이 화면 밖으로 나가면
+// 돌아온다. 칸의 높이는 그대로라 어느 쪽이든 대화는 움직이지 않는다.
 //
 // ## 줄은 가만히 있는다
 //
@@ -396,6 +402,7 @@ export function ComposerActivityRail({
   const nowMs = useTickingNow(hasChannelTurn(signals, channelId) && live);
   const approvalWaits = useApprovalWaits();
   const visibleThoughtRuns = useVisibleThoughtRuns();
+  const visibleCards = useVisibleRequestCards();
   const asks = useChannelAsks(channelId);
   // 원장이 진행보다 먼저 오면 그 물음의 문장과 자격을 모른다. 다음 박자(30초)를 기다리지 않고 진행을 한 번 당겨 읽는다.
   const unread = asks.flatMap((ask) => (ask.unread ? [ask.approvalId] : [])).join();
@@ -412,7 +419,10 @@ export function ComposerActivityRail({
     nowMs
   );
   const rail = activityRail(
-    turns.filter((turn) => turn.runId === undefined || !visibleThoughtRuns.has(turn.runId.toLowerCase())),
+    turns.filter((turn) => {
+      const runId = turn.runId?.toLowerCase();
+      return runId === undefined || !(visibleThoughtRuns.has(runId) || visibleCards.has(runId));
+    }),
     (memberId) => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
     nowMs,
     {
@@ -437,7 +447,11 @@ export function ComposerActivityRail({
   const [held, setHeld] = useState<{ ask: ChannelAsk; more: number } | null>(null);
   const [receipt, setReceipt] = useState<{ channelId: string; text: string; elsewhere: boolean } | null>(null);
   const invalidateApprovals = useInvalidateApprovals();
-  const lead = held !== null && uuidEq(held.ask.channelId, channelId) ? held : leadAsk(asks, shownId.current);
+  // 부른 글 아래 장이 화면에 다 보이면 그 물음은 거기서 답한다(#8075): 같은 물음의 단추가 두 자리에 서지 않는다.
+  const elsewhere = asks.filter((ask) => ask.runId === undefined || !visibleCards.has(ask.runId.toLowerCase()));
+  const lead = held !== null && uuidEq(held.ask.channelId, channelId) ? held : leadAsk(elsewhere, shownId.current);
+  // 새 물음은 어느 자리에 섰든 한 번 읽어 준다.
+  const spoken = lead ?? leadAsk(asks, null);
   useEffect(() => {
     shownId.current = lead?.ask.approvalId ?? null;
   });
@@ -493,11 +507,11 @@ export function ComposerActivityRail({
       {/* 물음이 서고 결정이 끝난 것을 한 번씩 읽어 준다. */}
       <span role="status" className="sr-only" data-testid="composer-ask-announce">
         {note ??
-          (lead === null
+          (spoken === null
             ? ""
             : formatMessage("timeline.ask.lineLabel", {
-                name: askName,
-                question: lead.ask.question ?? formatMessage("timeline.requestBundle.approvalRequest"),
+                name: nameOf(spoken.ask.agentMemberId),
+                question: spoken.ask.question ?? formatMessage("timeline.requestBundle.approvalRequest"),
               }))}
       </span>
     </>

@@ -110,7 +110,7 @@ describe('폰 한 칸 판별 표 — 웹과 같은 표본 표 (#6728)', () => {
       if (extra) expect(decision).toMatchObject(extra);
       if (decision.kind === 'invalid') {
         const sentence = failureMessageText(formatIsolatedKoreanMessage, decision.message);
-        expect(sentence).toMatch(/니다\./);
+        expect(sentence).toMatch(/요\./);
         expect(sentence).not.toMatch(/—|–/);
       }
     });

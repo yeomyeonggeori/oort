@@ -342,7 +342,7 @@ describe("control exists in the ledger and this client's door to it is named", (
     // Two sentences, two authors, two remedies. Collapsing them is how a
     // permanent operator-side gap starts reading as something the reader can
     // fix by pressing the thing again.
-    expect(LOGIN_HANDOFF_DEPLOYMENT_COPY).toContain("이 배포에서는");
+    expect(LOGIN_HANDOFF_DEPLOYMENT_COPY).toContain("이 서버는 아직");
     expect(LOGIN_HANDOFF_DEPLOYMENT_COPY).not.toMatch(/다시 시도|새로고침|재연결/);
     expect(LOGIN_HANDOFF_OFFLINE_COPY).toContain("다시 연결되면");
 
@@ -636,7 +636,7 @@ describe("who is told they cannot watch, and why", () => {
   it("says a session with no published screen has no screen", () => {
     const gate = displayGate(session({ remoteDisplayAvailable: false }), false);
     expect(gate.available).toBe(false);
-    expect(gate.reason).toContain("호스트 화면을 열어 두지 않았습니다");
+    expect(gate.reason).toContain("호스트 화면을 열어 두지 않았어요");
   });
 
   it("does not derive the screen from the terminal, in either direction", () => {
@@ -667,7 +667,7 @@ describe("who is told they cannot watch, and why", () => {
 
     const teammate = displayGate(session({ observation: "owner_only" }), false);
     expect(teammate.available).toBe(false);
-    expect(teammate.reason).toBe("세션 소유자가 관전을 닫아 두었습니다.");
+    expect(teammate.reason).toBe("세션 소유자가 관전을 닫아 두었어요.");
   });
 
   it("does not tear down the owner's own screen when they close observation", () => {
@@ -727,10 +727,10 @@ describe("who is told they cannot watch, and why", () => {
     // (design-review M1) — every keyword it checked was still present. A
     // whole-sentence pin fails on the clause instead of on the survivor.
     expect(displayFailureCopy("observation_closed", true)).toBe(
-      "관전을 소유자만 보기로 닫았습니다. 이제 팀원은 이 화면을 볼 수 없고, 내 화면 보기는 닫히지 않습니다."
+      "관전을 소유자만 보기로 닫았어요. 이제 팀원은 이 화면을 볼 수 없고, 내 화면 보기는 닫히지 않아요."
     );
     expect(displayFailureCopy("capability_denied", true)).toBe(
-      "이 세션의 라이브 화면을 열지 못했습니다. 화면을 보려면 이 세션이 있는 채널의 멤버여야 합니다."
+      "이 세션의 라이브 화면을 열지 못했어요. 화면을 보려면 이 세션이 있는 채널의 멤버여야 해요."
     );
     // Same family, and since LIVE-3 that is settled by subtraction: the gate has
     // no owner sentence left to disagree with the banner, because the owner
@@ -740,7 +740,7 @@ describe("who is told they cannot watch, and why", () => {
     // The tense is what survives the pairing: the banner still speaks to the
     // owner about their own action rather than about them.
     const banner = displayFailureCopy("observation_closed", true);
-    expect(banner).toContain("닫았습니다");
+    expect(banner).toContain("닫았어요");
     expect(banner).toContain("팀원");
   });
 

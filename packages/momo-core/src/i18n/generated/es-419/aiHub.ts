@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "Ejecutor compartido"
+      "value": "Servidor"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -195,7 +195,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Ir a claves API del equipo"
+      "value": "Ir a Modelos y claves"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -763,7 +763,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "La conexión de IA externa apunta al servidor de respuestas simuladas."
+      "value": "La conexión de IA externa apunta a un servidor de prueba."
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -1782,6 +1782,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aún no hay clave API del equipo. Los agentes del equipo necesitan una para responder."
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "No hay clave principal. Las claves de respaldo por sí solas no pueden responder."
     }
   ],
   "aiHub.teamKeys.hopOff": [

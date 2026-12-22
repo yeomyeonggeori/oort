@@ -53,13 +53,13 @@ describe("도구 호출 카드의 결과 자리 (#5009)", () => {
     expect(screen.queryByTestId("agent-frame")).toBeNull();
     const text = document.body.textContent ?? "";
     expect(text).not.toContain("Tool call");
-    expect(text).not.toContain("결과가 없습니다");
+    expect(text).not.toContain("결과가 없어요");
   });
 
   it("아직 도는 호출은 지금 문구 「실행 중입니다.」를 유지하고 영어 폴백은 없다", () => {
     mountRow([started()], "call");
     expect(chip().dataset.status).toBe("thinking");
-    expect(screen.getByTestId("agent-frame").textContent).toContain("실행 중입니다.");
+    expect(screen.getByTestId("agent-frame").textContent).toContain("실행 중이에요.");
     expect(document.body.textContent).not.toContain("Tool call");
   });
 
@@ -74,7 +74,7 @@ describe("도구 호출 카드의 결과 자리 (#5009)", () => {
 describe("결과 카드의 제목 (#5009)", () => {
   it("같은 call_id 의 호출 행 이름으로 제목을 말하고, 결과 문장은 그대로 그린다", () => {
     mountRow([started(), finished()], "result");
-    expect(screen.getByTestId("agent-card").getAttribute("aria-label")).toBe("work.session.end 실행");
+    expect(screen.getByTestId("agent-card").getAttribute("aria-label")).toBe("작업 세션 종료");
     expect(screen.getByTestId("agent-frame").textContent).toContain("세션을 정리했어요");
   });
 

@@ -23,7 +23,7 @@ export function MyWorkWebNotice() {
         <TryOnHeadSlot className="ms-auto" />
       </header>
       <div className="flex break-keep flex-col items-start gap-3 px-4 py-6">
-        <p className="text-body font-medium text-ink">이 기기에는 터미널 레인이 없어요</p>
+        <p className="text-body font-medium text-ink">이 기기에서는 터미널을 쓸 수 없어요</p>
         <p className="text-body text-ink-muted">
           이 기기 터미널은 oort 데스크탑 앱에서 이 컴퓨터의 터미널 세션을 모아 보여 줘요. 웹에서는
           에이전트에게 맡긴 일과 결과를 작업에서 볼 수 있어요.

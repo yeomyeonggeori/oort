@@ -161,14 +161,14 @@ export function controlAffordance(
       offered: false,
       note:
         session.status === "orphaned"
-          ? "호스트 연결이 끊겨 이 세션을 직접 조작할 수 없습니다."
-          : "끝난 세션은 직접 조작할 수 없습니다.",
+          ? "호스트 연결이 끊겨 이 세션을 직접 조작할 수 없어요."
+          : "끝난 세션은 직접 조작할 수 없어요.",
     };
   }
   if (!session.remoteDisplayAvailable) {
     return {
       offered: false,
-      note: "이 세션은 호스트 화면을 열어 두지 않아 직접 조작할 수 없습니다. 화면을 띄운 호스트에서 실행한 세션만 조작할 수 있습니다.",
+      note: "이 세션은 호스트 화면을 열어 두지 않아 직접 조작할 수 없어요. 화면을 띄운 호스트에서 실행한 세션만 조작할 수 있어요.",
     };
   }
   return { offered: true, note: null };
@@ -385,7 +385,7 @@ export function normalisedPoint(
  * [`dispositionForKey`] for why Escape is the one reserved.
  */
 export const CONTROL_CAPTURE_LIMIT_COPY =
-  "브라우저와 운영체제가 먼저 가져가는 단축키는 전달되지 않습니다. 새 탭 열기, 창 전환, 전체 화면 종료 같은 키는 이 브라우저에서 처리됩니다. Esc는 호스트로 가지 않고, 키보드를 이 화면에서 풀어 화면 돌려주기 버튼으로 옮깁니다. 호스트에 Esc를 보내려면 Shift+Esc를 누르세요.";
+  "브라우저와 운영체제가 먼저 가져가는 단축키는 전달되지 않아요. 새 탭 열기, 창 전환, 전체 화면 종료 같은 키는 이 브라우저에서 처리돼요. Esc는 호스트로 가지 않고, 키보드를 이 화면에서 풀어 화면 돌려주기 버튼으로 옮겨요. 호스트에 Esc를 보내려면 Shift+Esc를 누르세요.";
 
 /**
  * What this surface does with one key press.
@@ -580,7 +580,7 @@ export function dispositionForKey(
  * or one Tab.
  */
 export const CONTROL_KEYBOARD_LOST_COPY =
-  "키보드가 이 화면에서 벗어나, 지금 누르는 키는 호스트로 가지 않습니다. 화면을 한 번 누르거나 Tab으로 이 화면에 오면 다시 이어집니다. 조작 창은 그대로 열려 있습니다.";
+  "키보드가 이 화면에서 벗어나, 지금 누르는 키는 호스트로 가지 않아요. 화면을 한 번 누르거나 Tab으로 이 화면에 오면 다시 이어져요. 조작 창은 그대로 열려 있어요.";
 
 /** The chip word while the window stands but the caret is elsewhere. */
 export const CONTROL_KEYBOARD_LOST_LABEL = "키보드 놓침";
@@ -704,15 +704,15 @@ export function autoReturnFor(event: ControlLifecycleEvent): ControlReturnReason
  */
 export const CONTROL_RETURN_COPY: Readonly<Record<ControlReturnReason, string>> =
   {
-    requested: "조작을 마치고 화면을 돌려주었습니다. 에이전트가 이 세션에서 다시 실행됩니다.",
+    requested: "조작을 마치고 화면을 돌려주었어요. 에이전트가 이 세션에서 다시 실행돼요.",
     negotiate_timeout: `${Math.round(
       CONTROL_NEGOTIATE_TIMEOUT_MS / 1000
-    )}초 안에 조작 연결이 서지 않아 화면을 돌려주었습니다. 에이전트가 다시 실행되며, 필요하면 다시 시작할 수 있습니다.`,
+    )}초 안에 조작 연결이 서지 않아 화면을 돌려주었어요. 에이전트가 다시 실행되며, 필요하면 다시 시작할 수 있어요.`,
     producer_lost:
-      "조작 중에 호스트 연결이 끊겨 화면을 돌려주었습니다. 에이전트가 다시 실행되며, 연결이 돌아오면 다시 시작할 수 있습니다.",
+      "조작 중에 호스트 연결이 끊겨 화면을 돌려주었어요. 에이전트가 다시 실행되며, 연결이 돌아오면 다시 시작할 수 있어요.",
     input_unavailable:
-      "호스트가 화면은 보냈지만 입력 채널을 열지 않아 화면을 돌려주었습니다. 에이전트가 다시 실행되며, 이 호스트의 화면 구성 요소가 조작을 지원하는지 확인하세요.",
-    session_ended: "세션이 끝나면서 조작 창도 닫혔습니다.",
+      "호스트가 화면은 보냈지만 입력 채널을 열지 않아 화면을 돌려주었어요. 에이전트가 다시 실행되며, 이 호스트의 화면 구성 요소가 조작을 지원하는지 확인하세요.",
+    session_ended: "세션이 끝나면서 조작 창도 닫혔어요.",
   };
 
 /**
@@ -729,9 +729,9 @@ export const CONTROL_RETURN_COPY: Readonly<Record<ControlReturnReason, string>> 
  * The number comes from the mirrored lease constant rather than being written
  * out, so a lease change cannot leave a false number on a screen.
  */
-export const CONTROL_RETURN_FAILED_COPY = `화면을 돌려주지 못했습니다. 조작 창은 서버에서 최대 ${Math.round(
+export const CONTROL_RETURN_FAILED_COPY = `화면을 돌려주지 못했어요. 조작 창은 서버에서 최대 ${Math.round(
   CONTROL_LEASE_MS / 1000
-)}초 뒤에 저절로 닫히고, 그때 에이전트가 다시 실행됩니다. 이 화면을 닫아도 됩니다.`;
+)}초 뒤에 저절로 닫히고, 그때 에이전트가 다시 실행돼요. 이 화면을 닫아도 돼요.`;
 
 /**
  * The four states this surface can be in, named where a reader will read them.
@@ -753,7 +753,7 @@ export const CONTROL_PHASE_COPY: Readonly<
 
 /** What is true while somebody holds the keyboard. Said once, under the frame. */
 export const CONTROL_ACTIVE_DETAIL =
-  "이 동안 에이전트는 이 세션의 화면을 보지 못하고 입력도 하지 못합니다. 호스트는 계속 실행 중이고 사용 시간도 계속 쌓입니다.";
+  "이 동안 에이전트는 이 세션의 화면을 보지 못하고 입력도 하지 못해요. 호스트는 계속 실행 중이고 사용 시간도 계속 쌓여요.";
 
 /**
  * What taking control DOES, said before it is taken.
@@ -765,7 +765,7 @@ export const CONTROL_ACTIVE_DETAIL =
  * warning.
  */
 export const CONTROL_INVITE_COPY =
-  "직접 조작을 시작하면 에이전트가 이 세션에서 멈추고, 조작이 끝날 때까지 관전은 소유자만 보기로 바뀝니다. 화면을 돌려주면 둘 다 원래대로 돌아옵니다.";
+  "직접 조작을 시작하면 에이전트가 이 세션에서 멈추고, 조작이 끝날 때까지 관전은 소유자만 보기로 바뀌어요. 화면을 돌려주면 둘 다 원래대로 돌아와요.";
 
 /** The verb, on the control that starts a window. 인수 is banned (증보 3 D1). */
 export const CONTROL_START_LABEL = "직접 조작 시작";
@@ -785,7 +785,7 @@ export function controlObservationRestoredNote(
   observationBefore: WorkSession["observation"]
 ): string | null {
   return observationBefore === "open"
-    ? "관전이 다시 팀원에게 열렸습니다."
+    ? "관전이 다시 팀원에게 열렸어요."
     : null;
 }
 
@@ -844,11 +844,11 @@ const CONTROL_FAILURE_COPY: Readonly<
   Record<"control_taken" | "control_denied" | "input_unavailable", string>
 > = {
   control_taken:
-    "이 세션의 조작 창을 이미 누군가 잡고 있거나, 지금은 화면을 열 수 없습니다. 잠시 뒤 다시 시도하세요.",
+    "이 세션의 조작 창을 이미 누군가 잡고 있거나, 지금은 화면을 열 수 없어요. 잠시 뒤 다시 시도하세요.",
   control_denied:
-    "이 세션을 직접 조작할 수 없습니다. 직접 조작은 세션을 시작한 사람만 할 수 있습니다.",
+    "이 세션을 직접 조작할 수 없어요. 직접 조작은 세션을 시작한 사람만 할 수 있어요.",
   input_unavailable:
-    "호스트가 화면은 보냈지만 입력 채널을 열지 않았습니다. 이 호스트의 화면 구성 요소가 조작을 지원하는지 확인하세요.",
+    "호스트가 화면은 보냈지만 입력 채널을 열지 않았어요. 이 호스트의 화면 구성 요소가 조작을 지원하는지 확인하세요.",
 };
 
 /**

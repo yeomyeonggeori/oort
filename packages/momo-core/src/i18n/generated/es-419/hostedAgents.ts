@@ -837,7 +837,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "Detectada"
+      "value": "Requiere aprobación"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [
@@ -1691,13 +1691,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.noRoutine": [
     {
       "type": 0,
-      "value": "- Si no puedes ejecutar tareas programadas, omite la routine y conéctate una vez ahora con el conector."
+      "value": "- Si no puedes ejecutar tareas programadas, omite la rutina y conéctate una vez ahora con el conector."
     }
   ],
   "hostedAgents.prompt.routineHead": [
     {
       "type": 0,
-      "value": "[2] routine"
+      "value": "[2] Rutina"
     }
   ],
   "hostedAgents.prompt.routineName": [
@@ -1761,7 +1761,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.swapRun": [
     {
       "type": 0,
-      "value": "- Después de cambiarlo, ejecútala una vez a mano. Si no hay routine, conéctate una vez con el conector."
+      "value": "- Después de cambiarlo, ejecútala una vez a mano. Si no hay rutina, conéctate una vez con el conector."
     }
   ],
   "hostedAgents.prompt.task": [
@@ -1914,7 +1914,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "Autenticación: Token estático"
+      "value": "Autenticación: pega el valor de conexión"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [

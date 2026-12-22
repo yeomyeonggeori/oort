@@ -68,6 +68,12 @@ export const catalog: MessageCatalog = {
       "value": "상태 메시지 설정"
     }
   ],
+  "presence.menu.statusDisconnected": [
+    {
+      "type": 0,
+      "value": "연결 끊김"
+    }
+  ],
   "presence.menu.statusLine": [
     {
       "type": 0,
@@ -839,7 +845,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.clearFailed": [
     {
       "type": 0,
-      "value": "상태를 지우지 못했습니다. 다시 시도하세요."
+      "value": "상태를 지우지 못했어요. 다시 시도하세요."
     }
   ],
   "presence.statusDialog.closeLabel": [
@@ -857,7 +863,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.description": [
     {
       "type": 0,
-      "value": "이모지와 짧은 글로 지금 하는 일을 알립니다."
+      "value": "이모지와 짧은 글로 지금 하는 일을 알려요."
     }
   ],
   "presence.statusDialog.emojiClear": [
@@ -948,7 +954,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.pastDateTime": [
     {
       "type": 0,
-      "value": "지난 시각은 고를 수 없습니다. 다른 시각을 고르세요."
+      "value": "지난 시각은 고를 수 없어요. 다른 시각을 고르세요."
     }
   ],
   "presence.statusDialog.presetsLabel": [
@@ -966,7 +972,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.saveFailed": [
     {
       "type": 0,
-      "value": "상태를 저장하지 못했습니다. 다시 시도하세요."
+      "value": "상태를 저장하지 못했어요. 다시 시도하세요."
     }
   ],
   "presence.statusDialog.saving": [
@@ -1196,7 +1202,7 @@ export const catalog: MessageCatalog = {
   "presence.write.failed": [
     {
       "type": 0,
-      "value": "상태를 바꾸지 못했습니다. 다시 시도하세요."
+      "value": "상태를 바꾸지 못했어요. 다시 시도하세요."
     }
   ],
   "presence.write.failedLine": [

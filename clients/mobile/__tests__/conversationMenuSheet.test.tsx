@@ -1000,7 +1000,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     expect(put.url).toContain('/channels/ch-general/notification-pref');
     expect(put.body).toEqual({muted: true});
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
-    expect(spoken).toHaveBeenCalledWith('알림을 껐습니다.');
+    expect(spoken).toHaveBeenCalledWith('알림을 껐어요.');
     // 대화는 그대로 열려 있다 — 알림은 대화를 걷지 않는다.
     expect(screen.getByTestId('conversation-pane')).toBeTruthy();
     // 서버가 진실이다: 채널 목록을 다시 읽어 새 값이 흘러 내려온다.
@@ -1020,7 +1020,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     expect(callsTo('/notification-pref')[0].url).toContain('/channels/ch-quiet/notification-pref');
     expect(callsTo('/notification-pref')[0].body).toEqual({muted: false});
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
-    expect(spoken).toHaveBeenCalledWith('알림을 켰습니다.');
+    expect(spoken).toHaveBeenCalledWith('알림을 켰어요.');
   });
 
   it('요청이 도는 동안 시트는 열려 있고 행이 「알림 꺼짐」으로 바뀐다 — 끝나야 닫힌다', async () => {
@@ -1126,7 +1126,7 @@ describe('셸 — 채널 나가기는 확인 단계를 지난다 (#4319)', () =>
     expect(del.url).toMatch(/\/channels\/ch-general\/members\/me$/);
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
-    expect(spoken).toHaveBeenCalledWith('채널에서 나갔습니다.');
+    expect(spoken).toHaveBeenCalledWith('채널에서 나갔어요.');
     // 나간 채널은 목록에서 사라진다.
     await waitFor(() => expect(screen.queryByTestId(ROW.general)).toBeNull());
   });
@@ -1191,7 +1191,7 @@ describe('셸 — DM 의 「목록에서 숨기기」 (#4319, ADR-0177 증보 D7
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
     // 대화가 걷히며 낭독이 삼켜지지 않는다 — 훅이 걷기 전에 알린다.
-    expect(spoken).toHaveBeenCalledWith('대화를 목록에서 숨겼습니다.');
+    expect(spoken).toHaveBeenCalledWith('대화를 목록에서 숨겼어요.');
     await waitFor(() => expect(screen.queryByTestId(ROW.human)).toBeNull());
   });
 
@@ -1245,7 +1245,7 @@ describe('셸 — DM 의 「목록에서 숨기기」 (#4319, ADR-0177 증보 D7
     expect(screen.getByTestId('conversation-pane')).toBeTruthy();
     await act(async () => releaseHeld());
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
-    expect(spoken).toHaveBeenCalledWith('대화를 목록에서 숨겼습니다.');
+    expect(spoken).toHaveBeenCalledWith('대화를 목록에서 숨겼어요.');
     expect(closedDms.get('ch-dm-human')).toBe(2);
   });
 });
@@ -1498,7 +1498,7 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await waitFor(() =>
       expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(true)))),
     );
-    expect(spoken).toHaveBeenCalledWith('알림을 껐습니다.');
+    expect(spoken).toHaveBeenCalledWith('알림을 껐어요.');
     // 시트였다면 성공에서 걷히는 자리다 — 페이지는 남고, ⋮ 시트는 서지 않는다.
     expect(screen.getByTestId('conversation-info-page')).toBeTruthy();
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
@@ -1605,7 +1605,7 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     expect(calls.find(call => call.method === 'DELETE')!.url).toMatch(/\/channels\/ch-general\/members\/me$/);
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
     expect(screen.queryByTestId('conversation-info-page')).toBeNull();
-    expect(spoken).toHaveBeenCalledWith('채널에서 나갔습니다.');
+    expect(spoken).toHaveBeenCalledWith('채널에서 나갔어요.');
     await waitFor(() => expect(screen.queryByTestId(ROW.general)).toBeNull());
   });
 
@@ -1671,7 +1671,7 @@ describe('셸 — 정보 페이지의 DM 「목록에서 숨기기」 (#4319)', 
     expect(callsTo('/closure')[0].body).toEqual({seenSeq: 2});
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
     expect(screen.queryByTestId('conversation-info-page')).toBeNull();
-    expect(spoken).toHaveBeenCalledWith('대화를 목록에서 숨겼습니다.');
+    expect(spoken).toHaveBeenCalledWith('대화를 목록에서 숨겼어요.');
     // 한 겹만 걷혔다: 사이드바가 그대로 서 있다.
     expect(screen.getByTestId('sidebar-list')).toBeTruthy();
   });

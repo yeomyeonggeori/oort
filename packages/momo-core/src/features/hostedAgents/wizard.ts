@@ -226,7 +226,7 @@ export function confirmStateGate(connection: HostedAgentConnection | null): Host
     return {
       allowed: false,
       blockedCopy:
-        "아직 이 에이전트가 다이얼인하지 않았어요. 감지된 뒤에 승인할 수 있어요.",
+        "아직 이 에이전트가 접속하지 않았어요. 접속한 뒤에 승인할 수 있어요.",
     };
   }
   if (connection.status === "expired") {
@@ -245,7 +245,7 @@ export function confirmStateGate(connection: HostedAgentConnection | null): Host
     return {
       allowed: false,
       blockedCopy:
-        "이미 승인해 자격증명을 발급했어요. 승인을 바꾸려면 연결 값을 다시 발급해 처음부터 진행하세요.",
+        "이미 승인해 새 연결 값을 발급했어요. 승인을 바꾸려면 연결 값을 다시 발급해 처음부터 진행하세요.",
     };
   }
   return { allowed: true };
@@ -263,7 +263,7 @@ export function testMentionGate(connection: HostedAgentConnection | null): Hoste
     return {
       allowed: false,
       blockedCopy:
-        "자격증명 증명이 아직 성공하지 않았어요. 활성이 된 뒤에 테스트 멘션을 보낼 수 있어요.",
+        "아직 새 연결 값으로 접속하지 않았어요. 접속한 뒤에 테스트 멘션을 보낼 수 있어요.",
     };
   }
   if (connection.approvedChannelIds.length === 0) {

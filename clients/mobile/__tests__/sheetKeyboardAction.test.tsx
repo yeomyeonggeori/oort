@@ -1025,7 +1025,7 @@ describe('ConfirmStep — 시트 안의 확인 단계', () => {
       <ConfirmStep
         testID="confirm"
         headline="메시지를 지울까요?"
-        detail="지운 메시지는 되돌릴 수 없습니다."
+        detail="지운 메시지는 되돌릴 수 없어요."
         confirmLabel="지우기"
         pendingLabel="지우는 중…"
         onCancel={onCancel}
@@ -1070,11 +1070,11 @@ describe('ConfirmStep — 시트 안의 확인 단계', () => {
   });
 
   it('실패 문장은 확인 단계 안에 alert 로 서고 `hangul-word` 줄바꿈 전략을 든다', async () => {
-    const {ui} = step({error: '지우지 못했습니다.'});
+    const {ui} = step({error: '지우지 못했어요.'});
     await mount(ui, true);
     expect(screen.getByTestId('err').props.accessibilityRole).toBe('alert');
     expect(screen.getByTestId('err').props.lineBreakStrategyIOS).toBe('hangul-word');
-    expect(screen.getByTestId('err')).toHaveTextContent('지우지 못했습니다.');
+    expect(screen.getByTestId('err')).toHaveTextContent('지우지 못했어요.');
   });
 
   it('실패가 새로 서면 보조기술이 읽어 준다 - 같은 문장이 남아 있는 동안은 되풀이하지 않고, 없으면 읽을 것도 없다 (iOS 는 alert 역할만으로는 낭독하지 않는다)', async () => {
@@ -1085,10 +1085,10 @@ describe('ConfirmStep — 시트 안의 확인 단계', () => {
     const show = (error: string | null) =>
       view.rerender(<FixedScheme scheme="light">{step({error}).ui}</FixedScheme>);
     expect(announce).not.toHaveBeenCalled();
-    show('지우지 못했습니다.');
+    show('지우지 못했어요.');
     expect(announce).toHaveBeenCalledTimes(1);
-    expect(announce).toHaveBeenLastCalledWith('지우지 못했습니다.');
-    show('지우지 못했습니다.');
+    expect(announce).toHaveBeenLastCalledWith('지우지 못했어요.');
+    show('지우지 못했어요.');
     expect(announce).toHaveBeenCalledTimes(1);
     show(null);
     expect(announce).toHaveBeenCalledTimes(1);
@@ -1406,7 +1406,7 @@ describe('대화 행 시트에는 앞 아이콘이 없다 — 글리프 여덟�
         items={ITEMS}
         confirmingLeave={false}
         isPending={() => false}
-        error="읽음 처리를 하지 못했습니다. 잠시 뒤에 다시 시도하세요."
+        error="읽음 처리를 하지 못했어요. 잠시 뒤에 다시 시도하세요."
         leave={{pending: false, error: null}}
         onRun={() => {}}
         onConfirmLeave={() => {}}
@@ -1449,8 +1449,8 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
     expect(BRACKET_PARTICLE.test('자리에는 「삭제된 메시지」가 남고, 달려 있던 반응도')).toBe(true);
     expect(BRACKET_PARTICLE.test('이름(선택)을 적어요')).toBe(true);
     expect(BRACKET_PARTICLE.test('자리에는 「삭제된 메시지」 표시가 남고, 달려 있던 반응도')).toBe(false);
-    expect(BRACKET_PARTICLE.test("'서연'에 맞는 사람이 없습니다.")).toBe(false);
-    expect(BRACKET_PARTICLE.test('채널에서 나가지 못했습니다.')).toBe(false);
+    expect(BRACKET_PARTICLE.test("'서연'에 맞는 사람이 없어요.")).toBe(false);
+    expect(BRACKET_PARTICLE.test('채널에서 나가지 못했어요.')).toBe(false);
   });
 
   it('메시지 시트: 목록 상태와 삭제 확인 단계 모두', async () => {
@@ -1463,7 +1463,7 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
     fireEvent.press(screen.getByTestId('sheet-delete'));
     const confirm = sentencesOf(within(screen.getByTestId('delete-confirm')));
     // 머리말·설명·「취소」·「지우기」 - 훑은 문장에 설명이 실제로 들어 있다.
-    expect(confirm.some(text => text.includes('되돌릴 수 없습니다'))).toBe(true);
+    expect(confirm.some(text => text.includes('되돌릴 수 없어요'))).toBe(true);
     expect(confirm.filter(text => BRACKET_PARTICLE.test(text))).toEqual([]);
   });
 

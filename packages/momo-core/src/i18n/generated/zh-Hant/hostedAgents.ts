@@ -841,7 +841,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "已偵測"
+      "value": "需要核准"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [
@@ -1622,13 +1622,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.noRoutine": [
     {
       "type": 0,
-      "value": "- 如果沒有排程執行功能，請略過 routine，現在透過連接器連線一次即可。"
+      "value": "- 如果沒有排程執行功能，請略過例程，現在透過連接器連線一次即可。"
     }
   ],
   "hostedAgents.prompt.routineHead": [
     {
       "type": 0,
-      "value": "[2] routine"
+      "value": "[2] 例程"
     }
   ],
   "hostedAgents.prompt.routineName": [
@@ -1692,7 +1692,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.swapRun": [
     {
       "type": 0,
-      "value": "- 更換後請手動執行一次。如果沒有 routine，請透過連接器連線一次。"
+      "value": "- 更換後請手動執行一次。如果沒有例程，請透過連接器連線一次。"
     }
   ],
   "hostedAgents.prompt.task": [
@@ -1845,7 +1845,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "認證: 固定權杖"
+      "value": "認證: 貼上連線值"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [

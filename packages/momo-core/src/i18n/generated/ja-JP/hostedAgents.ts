@@ -813,7 +813,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "検出済み"
+      "value": "承認が必要"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [
@@ -1578,13 +1578,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.noRoutine": [
     {
       "type": 0,
-      "value": "- 定期実行の機能がなければ routine は飛ばし、今コネクタで一度だけ接続して。"
+      "value": "- 定期実行の機能がなければルーティンは飛ばし、今コネクタで一度だけ接続して。"
     }
   ],
   "hostedAgents.prompt.routineHead": [
     {
       "type": 0,
-      "value": "[2] routine"
+      "value": "[2] ルーティン"
     }
   ],
   "hostedAgents.prompt.routineName": [
@@ -1648,7 +1648,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.swapRun": [
     {
       "type": 0,
-      "value": "- 入れ替えたら一度手動で実行して。routine がなければコネクタで一度接続して。"
+      "value": "- 入れ替えたら一度手動で実行して。ルーティンがなければコネクタで一度接続して。"
     }
   ],
   "hostedAgents.prompt.task": [
@@ -1801,7 +1801,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "認証: 接続値(固定トークン)"
+      "value": "認証: 接続値を貼り付け"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [

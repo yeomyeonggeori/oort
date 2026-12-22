@@ -60,7 +60,7 @@ describe("AttachmentTray: 올리기 실패의 이유는 분류로 말한다", ()
   // 지키는 것: 원인이 없는 실패(서버가 직접 이름 붙인 거절)는 칩의 기존 문장이다. 우리 서버가 낸 보관소 미연결은 그대로 말한다.
   it("원인이 없으면 이유의 기존 문장을 쓴다: 서버가 직접 낸 보관소 미연결은 그대로", () => {
     mount(failed({ issue: "no-archive" }));
-    expect(screen.getByTestId("attachment-chip-status").textContent).toContain("파일 보관소가 연결돼 있지 않습니다");
+    expect(screen.getByTestId("attachment-chip-status").textContent).toContain("파일 보관소가 연결돼 있지 않아요");
     cleanup();
     mount(failed({ issue: "unavailable" }));
     expect(screen.getByTestId("attachment-chip-status").textContent).toBe("업로드 실패");

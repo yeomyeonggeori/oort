@@ -2826,6 +2826,136 @@
     @apply rail-ask-target;
   }
 }
+/* 부른 글 아래 한 장 (#8075, 시안 W2). 세 줄의 높이를 여기서 정한다: 무엇이 서도(단계 · 물음 · 승인 단추 · 멈추기 확인 · 두 줄짜리 까닭) 장의
+ * 높이가 같아서 위아래 글이 움직이지 않는다. 글자 크기 설정을 키우면 줄 높이를 따라 함께 자란다. 폰 폭의 셋째 줄은 누르는 면 44다. */
+@utility request-card {
+  --request-card-foot: max(var(--spacing-control-sm), calc(var(--text-timestamp) * 2.5));
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    max(var(--spacing-6), var(--text-body--line-height))
+    max(var(--spacing-admin-chip), var(--text-body--line-height))
+    var(--request-card-foot);
+  align-items: center;
+  gap: var(--spacing-2);
+  max-inline-size: 470px; /* 시안 W2의 폭 */
+  margin-block-start: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background-color: var(--surface);
+  text-align: start;
+
+  @media (width < 600px) {
+    --request-card-foot: max(var(--tap-target), calc(var(--text-timestamp) * 2.5));
+  }
+}
+/* 장의 이름 단추. 누르는 면은 장 전체이고, 눌림에 줄어들지 않는다(줄어들면 면의 기준이 단추로 바뀌어 누름이 새어 나간다). */
+@utility request-card-open {
+  scale: none !important;
+  transform: none !important;
+  block-size: auto;
+  min-block-size: 0 !important;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-xl);
+  }
+}
+/* 멈추기의 확인과 결과: 둘째 · 셋째 줄 자리를 덮는다. */
+@utility request-card-over {
+  position: absolute;
+  inset: auto var(--spacing-3) var(--spacing-3);
+  block-size: calc(var(--request-card-foot) + var(--spacing-2) + max(var(--spacing-admin-chip), var(--text-body--line-height)));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-color: var(--surface);
+
+  & > div > p,
+  & > p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+  }
+  /* 결과만 남으면 두 줄 자리를 다 쓴다. */
+  & > p:only-child {
+    -webkit-line-clamp: 3;
+  }
+}
+/* 셋째 줄의 까닭(끊김 · 누구를 기다리나): 촘촘한 두 줄까지. */
+@utility request-card-aside {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-timestamp);
+  line-height: 1.25;
+  text-align: end;
+  word-break: keep-all;
+}
+@utility request-card-wake {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  align-items: center;
+  gap: var(--spacing-2);
+
+  & > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+  }
+}
+/* 폰 폭의 단추는 높이 44라 두 글자면 동그라미가 된다: 알약으로 보이게 폭을 준다. */
+@utility request-card-foot {
+  @media (width < 600px) {
+    & [data-decision],
+    & [data-testid^="agent-work-panel-stop-"]:is(button) {
+      min-inline-size: calc(var(--tap-target) * 1.5);
+    }
+  }
+}
+/* 결정 단추와 실패 문장. 문장이 서면 「담당」이 자리를 내준다. */
+@utility request-card-actions {
+  & > div {
+    flex-flow: row-reverse nowrap;
+  }
+  & [data-tone] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--text-timestamp);
+    line-height: 1.25;
+    white-space: normal;
+    word-break: keep-all;
+  }
+}
+@utility request-card-foot {
+  &:has([data-tone]) .request-card-who {
+    display: none;
+  }
+  /* 멈추기 확인이 덮은 단추에는 초점도 닿지 않는다. */
+  &:has(> .request-card-over) > :not(.request-card-over) {
+    visibility: hidden;
+  }
+  &:has([data-tone]) :is(.request-card-decide, .request-card-decide > div) {
+    flex: 1 1 0;
+  }
+}
 /* 그 줄의 단추 하나: 폰 폭에서도 그림은 28 그대로 두고, 누르는 면만 칸 높이(44)로 넓힌다. 44로 키운 그림은 동그라미가 되어 위아래로
  * 대화와 입력창 카드에 붙는다. `!important`는 폰 폭의 1급 액션 규칙(`[data-testid$="-approve"]` 최소 44)이 레이어 밖에 있어서다: 그 규칙이
  * 지키는 44는 여기서 `::after`가 진다. */

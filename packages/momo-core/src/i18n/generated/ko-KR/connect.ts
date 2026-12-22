@@ -17,7 +17,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneJoin.displayNameHint": [
     {
       "type": 0,
-      "value": "비워 두면 이메일 앞부분을 이름으로 씁니다."
+      "value": "비워 두면 이메일 앞부분을 이름으로 써요."
     }
   ],
   "connect.phoneJoin.existingAccountLabel": [
@@ -117,7 +117,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneSignIn.backHint": [
     {
       "type": 0,
-      "value": "QR 연결이 있는 첫 화면으로 돌아갑니다."
+      "value": "QR 연결이 있는 첫 화면으로 돌아가요."
     }
   ],
   "connect.phoneSignIn.line": [
@@ -161,7 +161,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneVerification.cancelHint": [
     {
       "type": 0,
-      "value": "이 연결을 그만두고 첫 화면으로 돌아갑니다."
+      "value": "이 연결을 그만두고 첫 화면으로 돌아가요."
     }
   ],
   "connect.phoneVerification.digits": [
@@ -183,7 +183,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneVerification.mismatchHint": [
     {
       "type": 0,
-      "value": "이 연결 코드를 버리고 첫 화면으로 돌아갑니다."
+      "value": "이 연결 코드를 버리고 첫 화면으로 돌아가요."
     }
   ],
   "connect.phoneVerification.question": [
@@ -201,7 +201,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.backToEntryHint": [
     {
       "type": 0,
-      "value": "주소나 초대 링크 입력 화면으로 돌아갑니다."
+      "value": "주소나 초대 링크 입력 화면으로 돌아가요."
     }
   ],
   "connect.phoneWelcome.cameraDenied": [
@@ -231,7 +231,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.entryClaimUnsupported": [
     {
       "type": 0,
-      "value": "claim 링크는 웹이나 맥 앱에서 열어 주세요. 이 칸에는 워크스페이스 주소나 초대 링크를 넣습니다."
+      "value": "설치 링크는 웹이나 맥 앱에서 열어 주세요. 이 칸에는 워크스페이스 주소나 초대 링크를 넣어요."
     }
   ],
   "connect.phoneWelcome.entryDetail": [
@@ -279,7 +279,7 @@ export const catalog: MessageCatalog = {
   "connect.phoneWelcome.settingsHint": [
     {
       "type": 0,
-      "value": "iOS 설정의 이 앱 화면을 엽니다."
+      "value": "iOS 설정의 이 앱 화면을 열어요."
     }
   ],
   "connect.rememberEmail.hint": [

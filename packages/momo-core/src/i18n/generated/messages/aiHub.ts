@@ -125,8 +125,6 @@ export const messageKeys = [
   "aiHub.externalRow.externalAgentsCount",
   "aiHub.externalRow.externalAgentsDetail1",
   "aiHub.externalRow.externalAgentsDetail2",
-  "aiHub.externalRow.externalAgentsDetailLegacy",
-  "aiHub.externalRow.externalAgentsLegacy",
   "aiHub.externalRow.externalAgentsSettingsLine",
   "aiHub.externalRow.externalAgentsSummary",
   "aiHub.externalRow.externalAgentsTitle",
@@ -374,6 +372,7 @@ export const messageKeys = [
   "aiHub.teamKeys.columnUsedBy",
   "aiHub.teamKeys.disconnect",
   "aiHub.teamKeys.emptyLine",
+  "aiHub.teamKeys.emptyTopLine",
   "aiHub.teamKeys.fallbackBadge",
   "aiHub.teamKeys.featureAppCommand",
   "aiHub.teamKeys.featureChannelSummary",
@@ -557,8 +556,6 @@ export const argumentSpecs = {
   },
   "aiHub.externalRow.externalAgentsDetail1": {},
   "aiHub.externalRow.externalAgentsDetail2": {},
-  "aiHub.externalRow.externalAgentsDetailLegacy": {},
-  "aiHub.externalRow.externalAgentsLegacy": {},
   "aiHub.externalRow.externalAgentsSettingsLine": {},
   "aiHub.externalRow.externalAgentsSummary": {},
   "aiHub.externalRow.externalAgentsTitle": {},
@@ -905,6 +902,7 @@ export const argumentSpecs = {
   "aiHub.teamKeys.columnUsedBy": {},
   "aiHub.teamKeys.disconnect": {},
   "aiHub.teamKeys.emptyLine": {},
+  "aiHub.teamKeys.emptyTopLine": {},
   "aiHub.teamKeys.fallbackBadge": {},
   "aiHub.teamKeys.featureAppCommand": {},
   "aiHub.teamKeys.featureChannelSummary": {},
@@ -1084,8 +1082,6 @@ export interface MessageArgs {
   "aiHub.externalRow.externalAgentsCount": { count: number };
   "aiHub.externalRow.externalAgentsDetail1": Record<string, never>;
   "aiHub.externalRow.externalAgentsDetail2": Record<string, never>;
-  "aiHub.externalRow.externalAgentsDetailLegacy": Record<string, never>;
-  "aiHub.externalRow.externalAgentsLegacy": Record<string, never>;
   "aiHub.externalRow.externalAgentsSettingsLine": Record<string, never>;
   "aiHub.externalRow.externalAgentsSummary": Record<string, never>;
   "aiHub.externalRow.externalAgentsTitle": Record<string, never>;
@@ -1333,6 +1329,7 @@ export interface MessageArgs {
   "aiHub.teamKeys.columnUsedBy": Record<string, never>;
   "aiHub.teamKeys.disconnect": Record<string, never>;
   "aiHub.teamKeys.emptyLine": Record<string, never>;
+  "aiHub.teamKeys.emptyTopLine": Record<string, never>;
   "aiHub.teamKeys.fallbackBadge": Record<string, never>;
   "aiHub.teamKeys.featureAppCommand": Record<string, never>;
   "aiHub.teamKeys.featureChannelSummary": Record<string, never>;

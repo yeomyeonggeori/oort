@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "共用執行器"
+      "value": "伺服器"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -191,7 +191,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "前往團隊 API 金鑰"
+      "value": "前往模型與金鑰"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -717,7 +717,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "外部 AI 連線指向了模擬回覆伺服器。"
+      "value": "外部 AI 連線指向了測試用伺服器。"
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -1690,6 +1690,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "還沒有團隊 API 金鑰。團隊代理需要 API 金鑰才能回覆。"
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "沒有首選金鑰。只有備用金鑰無法回覆。"
     }
   ],
   "aiHub.teamKeys.hopOff": [

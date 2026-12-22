@@ -185,7 +185,7 @@ describe("흐름 제어(ack)", () => {
     vi.advanceTimersByTime(50);
     expect(h.acks).toEqual([]);
     expect(h.sessions.getSnapshot().get("p1")?.phase).toBe("exited");
-    expect(h.mirrors[0]!.text).toContain("프로세스가 끝났습니다(코드 0)");
+    expect(h.mirrors[0]!.text).toContain("프로세스가 끝났어요(코드 0)");
   });
 });
 
@@ -333,7 +333,7 @@ describe("앱 재시작 왕복(진짜 headless 미러)", () => {
     second.sessions.attach("p1", view);
     await vi.waitFor(() => expect(view.text).toContain("line 299 한글 줄"));
     expect(view.text).toContain("line 0 한글 줄");
-    expect(view.text).toContain("앱을 다시 열어 새 셸을 시작했습니다");
+    expect(view.text).toContain("앱을 다시 열어 새 셸을 시작했어요");
     expect(second.spawns.length).toBe(1);
   });
 });

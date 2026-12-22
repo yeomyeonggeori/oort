@@ -951,12 +951,12 @@ describe('배선 — 연결 띠(대화 머리)와 첫 로딩(Booting)', () => {
     spyOnLoop();
     render(
       <FixedScheme scheme="light">
-        <Booting label="로그인 상태를 확인하는 중입니다." testID="session-restoring" />
+        <Booting label="로그인 상태를 확인하는 중이에요." testID="session-restoring" />
       </FixedScheme>,
     );
     await settle();
     expect(screen.getByTestId('session-restoring')).toBeTruthy();
-    expect(screen.getByText('로그인 상태를 확인하는 중입니다.')).toBeTruthy();
+    expect(screen.getByText('로그인 상태를 확인하는 중이에요.')).toBeTruthy();
     const loader = screen.getByTestId('boot-loader', HIDDEN);
     expect(flatten(loader.props.style)).toMatchObject({width: 56, height: 56});
     expect(screen.getByTestId('boot-loader-trail-0', HIDDEN)).toBeTruthy();
@@ -967,7 +967,7 @@ describe('배선 — 연결 띠(대화 머리)와 첫 로딩(Booting)', () => {
     const {handles} = spyOnLoop();
     render(
       <FixedScheme scheme="light">
-        <Booting label="서버에 닿지 못했습니다." onRetry={() => {}} testID="session-unreachable" />
+        <Booting label="서버에 닿지 못했어요." onRetry={() => {}} testID="session-unreachable" />
       </FixedScheme>,
     );
     await settle();

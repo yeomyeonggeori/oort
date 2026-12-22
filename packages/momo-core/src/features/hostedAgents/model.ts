@@ -454,7 +454,7 @@ export function hostedStatusLabel(status: HostedConnectionStatus): string {
     case "pairing_pending":
       return "연결 대기";
     case "detected":
-      return "감지됨";
+      return "승인 필요";
     case "active":
       return "활성";
     case "expired":
@@ -497,15 +497,15 @@ export function hostedStatusDetail(connection: HostedAgentConnection): string {
       // 이미 그렇게 적고 있고(presets.ts `PAIRING_REVEAL_SCOPE_NOTE`), 두 문장이
       // 어긋나면 사람은 값을 붙인 직후 그것이 죽었다고 읽어 아직 살아 있는 값을
       // 다시 발급한다.
-      return "아직 이 에이전트가 다이얼인하지 않았어요. 연결 값은 감지되는 순간 소비돼요.";
+      return "이 에이전트가 아직 접속하지 않았어요. 연결 값은 접속하는 순간 한 번만 쓰여요.";
     case "detected":
       return connection.activeCredentialId === undefined
-        ? "다이얼인은 확인했지만 아직 아무 권한도 열리지 않았어요. 사람이 채널과 권한을 확인해야 다음으로 가요."
-        : "승인이 끝나고 새 자격증명이 발급됐어요. 그 값으로 첫 증명이 성공해야 활성이 돼요.";
+        ? "에이전트가 접속했지만 아직 아무 권한도 열리지 않았어요. 사람이 채널과 권한을 확인해야 다음으로 가요."
+        : "승인이 끝나고 새 연결 값이 발급됐어요. 그 값으로 접속하면 활성이 돼요.";
     case "active":
       // 「활성」은 증명이 한 번 성공했다는 뜻이고 시간이 지나도 변하지 않는다. 지금
       // 응답하는지는 다른 사실이라 라벨이 따로 말한다(ADR-0200 D4, #3737).
-      return "자격증명 증명이 성공했고 승인한 채널에서 이 에이전트가 일할 수 있어요. 지금 응답하는지는 「응답함」 같은 라벨이 따로 말해요.";
+      return "승인한 채널에서 이 에이전트가 일할 수 있어요. 지금 응답하는지는 따로 표시돼요.";
     case "expired":
       return "연결 값이 만료됐어요. 새 값을 발급해 AI 회사 설정을 다시 채우세요.";
     case "cleanup_pending":
@@ -617,8 +617,8 @@ export function connectionFacts(
 export function hostedAuthModeLabel(authMode: string): string {
   if (hostedConnectionMethod(authMode) === "address") return koHosted["hostedAgents.listChip.methodAddress"];
   return authMode === HOSTED_AUTH_MODE
-    ? "고정 bearer (static bearer)"
-    : "이 빌드가 모르는 방식";
+    ? "연결 값 붙여 넣기"
+    : "이 앱이 모르는 방식";
 }
 
 // ---- 거절 -------------------------------------------------------------------
@@ -689,7 +689,7 @@ function statusAdvice(action: HostedAction, status: number): string {
         return "이미 활성이거나 해제된 연결은 값을 다시 발급할 수 없어요. 상태를 다시 불러오세요.";
       }
       if (action === "disconnect") {
-        return "이 연결은 지금 해제할 수 있는 상태가 아니에요. 이미 해제됐거나 자격증명이 발급된 적이 없어요. 상태를 다시 불러오세요.";
+        return "이 연결은 지금 해제할 수 있는 상태가 아니에요. 이미 해제됐거나 연결 값이 발급된 적이 없어요. 상태를 다시 불러오세요.";
       }
       if (action === "acknowledge") {
         return "이 항목은 이미 확인이 끝났거나, 이 연결이 정리 중이 아니에요. 목록을 다시 불러오세요.";

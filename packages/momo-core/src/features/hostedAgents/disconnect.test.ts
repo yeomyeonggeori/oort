@@ -351,13 +351,13 @@ describe("RED PROOF ⑦ 즉시 끊긴 것과 아직 남은 것을 나눠 말한�
 
   it("한 줄이 다른 줄을 대신하지 않는다는 사실이 목록 머리에 있다", () => {
     expect(CLEANUP_INDEPENDENCE_NOTE).toContain("커넥터");
-    expect(CLEANUP_INDEPENDENCE_NOTE).toContain("routine");
+    expect(CLEANUP_INDEPENDENCE_NOTE).toContain("루틴");
   });
 
   it("해제 뒤 상태 화면이 폐기·일시정지·작업 정리를 함께 말한다", () => {
     const facts = revokeFacts(connection("cleanup_pending"));
     expect(facts.map((fact) => fact.key)).toEqual([
-      "자격증명",
+      "연결 값",
       "전용 에이전트",
       "진행 중이던 작업",
     ]);
@@ -409,7 +409,7 @@ describe("live region", () => {
   });
 
   it("연결이 없으면 그 사실만 말한다", () => {
-    expect(disconnectLiveMessage(null, [])).toContain("호스티드 연결이 없어요");
+    expect(disconnectLiveMessage(null, [])).toContain("외부 연결이 없어요");
   });
 });
 

@@ -12,6 +12,7 @@ import type {
 } from "./agentCardModel";
 import { approvalCardTitle, approvalHeadTitle } from "./agentInitiative";
 import { roleDisplayName } from "../approvals/actionRole";
+import { toolDisplayName } from "../agents/toolCatalog";
 import { expressionFailureKey } from "../expressions/cardCopy";
 import { EXPIRY_WARN_MS } from "../approvals/expiry";
 import {
@@ -505,7 +506,9 @@ export function requestBundleModel(
     bundle?.intent ??
     titleIntent ??
     (bundle?.toolName
-      ? formatMessage("timeline.requestBundle.toolRunNamed", { tool: bundle.toolName })
+      ? formatMessage("timeline.requestBundle.toolRunNamed", {
+          tool: toolDisplayName(formatMessage, bundle.toolName),
+        })
       : formatMessage("timeline.requestBundle.approvalRequest"));
   // 값 뒤에 조사를 붙이지 않는 기본 틀. 영문·숫자·기호 끝도 같은 문법이에요.
   const headline = proposer ? `${proposer} · ${intent}` : intent;

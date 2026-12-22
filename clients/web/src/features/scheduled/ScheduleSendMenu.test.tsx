@@ -308,9 +308,9 @@ describe("막힌 ▾는 눌러서 이유를 듣는다", () => {
   });
 
   it("오프라인처럼 이유 줄이 없는 사유는 앱의 오프라인 문장을 title에 싣고 낭독 노드를 따로 만들지 않는다", async () => {
-    await mount(propsOf({ gate: gateOf({ offline: true }), blockedTitle: "연결이 끊겨 지금은 보낼 수 없습니다" }));
+    await mount(propsOf({ gate: gateOf({ offline: true }), blockedTitle: "연결이 끊겨 지금은 보낼 수 없어요" }));
     expect(trigger().getAttribute("aria-disabled")).toBe("true");
-    expect(tooltipTextOf(trigger())).toBe("연결이 끊겨 지금은 보낼 수 없습니다");
+    expect(tooltipTextOf(trigger())).toBe("연결이 끊겨 지금은 보낼 수 없어요");
   });
 
   it("요청이 나는 동안(busy)은 aria-busy이고 열리지 않으며 이유도 말하지 않는다", async () => {

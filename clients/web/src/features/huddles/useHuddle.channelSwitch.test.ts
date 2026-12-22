@@ -218,7 +218,7 @@ describe("허들 시작·참가의 503 (#6278)", () => {
     await act(async () => button(host, "start")?.click());
     expect(startHuddle).toHaveBeenCalledTimes(1);
     expect(button(host, "start")).toBeNull();
-    expect(text(host, "huddle-notice")).toContain("운영자가 LiveKit을 구성");
+    expect(text(host, "huddle-notice")).toContain("운영자가 통화 서버를 연결");
   });
 });
 

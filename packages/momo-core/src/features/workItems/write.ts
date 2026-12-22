@@ -86,11 +86,12 @@ export function writeFailureKey(error: unknown, fallback: PlainMessageKey): Plai
   return fallback;
 }
 
-const inHome = (m: RosterMember, channelId: string) => m.status === "active" && isChannelMember(m, channelId);
+/** 채널 없는 업무(#8084)는 아무도 들지 않는다 — 공간 전체로 넓히지 않는다. */
+const inHome = (m: RosterMember, channelId: string | null) => channelId !== null && m.status === "active" && isChannelMember(m, channelId);
 const byName = (a: RosterMember, b: RosterMember) => a.displayName.localeCompare(b.displayName, "ko");
 
 /** 담당 후보(F1.1): 집 채널의 활성 · 게스트 아닌 사람만. 에이전트 · 게스트 · 채널 밖 · 정지 · 역할 모름은 빠진다. */
-export function assigneeCandidates(roster: readonly RosterMember[], homeChannelId: string): RosterMember[] {
+export function assigneeCandidates(roster: readonly RosterMember[], homeChannelId: string | null): RosterMember[] {
   return roster.filter((m) => m.kind === "human" && isPerson(m.role) && inHome(m, homeChannelId)).sort(byName);
 }
 
@@ -98,7 +99,7 @@ export function assigneeCandidates(roster: readonly RosterMember[], homeChannelI
  * 함께 후보(H2): 집 채널의 사람(게스트 아님)과, 내가 그 채널에서 부를 수 있는 에이전트. 주인 전용인 남의 에이전트는 빠진다
  * (대화에서 부를 때와 같은 답 — 최종 판정은 서버).
  */
-export function participantCandidates(roster: readonly RosterMember[], homeChannelId: string, viewerId: string, existing: readonly string[]) {
+export function participantCandidates(roster: readonly RosterMember[], homeChannelId: string | null, viewerId: string, existing: readonly string[]) {
   const fresh = (m: RosterMember) => inHome(m, homeChannelId) && !existing.some((id) => uuidEq(id, m.id));
   const people = roster.filter((m) => m.kind === "human" && isPerson(m.role) && fresh(m)).sort(byName);
   const agents = roster

@@ -29,12 +29,10 @@ import { myAccountsBrowserTab } from "./aiMyAccountsModel";
 import {
   choiceLabel,
   errorMessage,
-  serverWireMessage,
   isOperatorDenied,
   maskedBearer,
   PROVIDER_MODES,
   providerSourceLabel,
-  providerTestMessage,
 } from "@momo/core/features/settings/model";
 import {
   isLoopbackProviderRefusal,
@@ -129,18 +127,15 @@ function loopbackHint(error: unknown, url: string): string | null {
 export function LoopbackRefusalBanner({
   error,
   url,
-  serverSentence,
 }: {
   error: unknown;
   url: string;
-  serverSentence: string;
 }) {
   const hint = loopbackHint(error, url);
   if (hint === null) return null;
   return (
     <InlineBanner
       message={hint}
-      items={serverSentence !== "" ? [serverSentence] : undefined}
       className="px-0"
       testId="ai-link-loopback-hint"
     />
@@ -810,7 +805,6 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
               <LoopbackRefusalBanner
                 error={check.error}
                 url={link.baseUrl}
-                serverSentence={serverWireMessage(check.error)}
               />
             ) : (
               <p className="text-meta text-danger" role="alert">
@@ -1003,7 +997,6 @@ export function ProbeAnswer({
       <LoopbackRefusalBanner
         error={probe.reason ?? ""}
         url={link.baseUrl}
-        serverSentence={providerTestMessage(probe)}
       />
     );
   }
