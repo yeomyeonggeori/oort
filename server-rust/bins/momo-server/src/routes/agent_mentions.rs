@@ -110,7 +110,7 @@ use momo_agent::{
     SUBSCRIPTION_NOTICE_THROTTLED_ACTION,
 };
 use momo_agent::{
-    create_agent_run_in_tx, find_unclaimed_dm_run_in_tx, find_unclaimed_thread_run_in_tx,
+    create_agent_run_from_in_tx, find_unclaimed_dm_run_in_tx, find_unclaimed_thread_run_in_tx,
     load_dm_audience_in_tx, load_mention_candidates_in_tx, load_thread_wake_target_in_tx,
     mention_diagnostic_detail, mention_job_broadcast_payload, mention_job_payload,
     mention_run_input, paused_mention_body, paused_mention_props, resolve_dm_addressing,
@@ -205,6 +205,20 @@ pub(crate) struct MentionSend<'a> {
     /// before the transaction opened. `None` = the caller chose nothing and the
     /// agent's own preferences decide.
     pub routing: Option<&'a RequestedRouting>,
+    /// #8071 (ADR-0222 증보 K1): the send came in on a person's full app session just now, so the runs it
+    /// makes are stamped `agent_run.called_via = 'app'`. `false` everywhere else.
+    pub called_from_app: bool,
+}
+
+impl MentionSend<'_> {
+    /// The server's record of how this send's runs were asked for. A sender that is not a person never
+    /// stamps, whatever the flag says.
+    fn run_origin(&self) -> momo_agent::RunOrigin {
+        momo_agent::RunOrigin {
+            called_from_app: self.called_from_app && self.author_is_human && !self.author_is_agent,
+            requested_by_member_id: None,
+        }
+    }
 }
 
 /// One agent that got a run out of this message.
@@ -1146,6 +1160,7 @@ pub(crate) async fn enqueue_signal_turn_in_tx(
         inplace_grant_enabled: false,
         shared_runner_allowed_models: &[],
         routing: None,
+        called_from_app: false,
     };
     if !signal_agent_allowed(agent) {
         return Ok(None);
@@ -1371,7 +1386,7 @@ async fn enqueue_turn_in_tx(
             }),
         );
     }
-    let created = create_agent_run_in_tx(
+    let created = create_agent_run_from_in_tx(
         &mut *conn,
         send.workspace_id,
         NewAgentRun {
@@ -1382,6 +1397,7 @@ async fn enqueue_turn_in_tx(
             depth: 0,
             input,
         },
+        send.run_origin(),
     )
     .await?;
     if !created.created {
@@ -2055,7 +2071,7 @@ async fn in_place_grant_card(
     );
     stamp_addressing(&mut input, Addressing::Mention);
     grant::mark_held_for_channel_grant(&mut input);
-    let created = momo_agent::create_held_agent_run_in_tx(
+    let created = momo_agent::create_held_agent_run_from_in_tx(
         &mut *conn,
         send.workspace_id,
         NewAgentRun {
@@ -2067,6 +2083,7 @@ async fn in_place_grant_card(
             input,
         },
         expires_at,
+        send.run_origin(),
     )
     .await?;
     if !created.created {
@@ -3134,6 +3151,7 @@ fn admission_send<'a>(
         inplace_grant_enabled: false,
         shared_runner_allowed_models: &state.shared_runner_allowed_models,
         routing: None,
+        called_from_app: false,
     }
 }
 
@@ -3689,6 +3707,7 @@ mod tests {
             // The in-place grant door (#3857) is off here: these units pin the
             // shared gate, not the card.
             inplace_grant_enabled: false,
+            called_from_app: false,
         }
     }
 
@@ -4342,6 +4361,7 @@ mod tests {
             inplace_grant_enabled: false,
             shared_runner_allowed_models: &[],
             routing: None,
+            called_from_app: false,
         };
         let allows = |agent: &MentionCandidate, author: Uuid| {
             let send = make_send(author);
