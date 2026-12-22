@@ -257,6 +257,8 @@ pub async fn reply(
                     requested_apps: Vec::new(),
                     also_in_channel: false,
                     suppress_unfurl: false,
+                    // A reply from the lock screen is not a call from the app (ADR-0222 증보 K1 표).
+                    called_from_app: false,
                     gates,
                 };
                 // A7-2 — no `sentVia`: the message reads like any other.

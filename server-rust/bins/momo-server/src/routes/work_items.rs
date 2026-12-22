@@ -52,7 +52,9 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use momo_auth::dev_token::{DevForm, DevIdentity, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE};
+use momo_auth::dev_token::{
+    DevForm, DevIdentity, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE,
+};
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
@@ -105,10 +107,23 @@ pub const TITLE_MAX_CHARS: usize = 200;
 pub const DEFAULT_PAGE: i64 = 50;
 pub const MAX_PAGE: i64 = 100;
 
+/// See [`VISIBLE_ITEM`]; a macro only so that both constants are one text.
+macro_rules! title_above_floor {
+    () => {
+        "(w.title_message_seq IS NULL OR ms.history_from_seq IS NULL \
+          OR w.title_message_seq >= ms.history_from_seq)"
+    };
+}
+
 /// The visibility predicate every route here starts from. `$1` is the workspace, `$2` the
 /// viewer. Same shape as the team board's (`momo_t3::work_board`): the home channel is not
-/// archived, the viewer sits in it, and the viewer is an active member.
-pub(crate) const VISIBLE_ITEM: &str = "FROM work_item w \
+/// archived, the viewer sits in it, and the viewer is an active member — and, when the title came from
+/// a message (#8071, ADR-0222 증보 K2-4), the viewer's history starts at or before that message. A member
+/// who may not read the message gets the same answer as for an item that does not exist. The seq stays
+/// after the message is deleted, so deleting it opens nothing. [`TITLE_ABOVE_FLOOR`] is the same
+/// condition for the two handoff reads that name the title on their own.
+pub(crate) const VISIBLE_ITEM: &str = concat!(
+    "FROM work_item w \
     JOIN channel c \
       ON c.workspace_id = w.workspace_id AND c.id = w.home_channel_id AND c.archived_at IS NULL \
     JOIN membership ms \
@@ -117,16 +132,30 @@ pub(crate) const VISIBLE_ITEM: &str = "FROM work_item w \
     JOIN member v \
       ON v.workspace_id = w.workspace_id AND v.id = ms.member_id \
      AND v.status = 'active' AND v.deleted_at IS NULL \
-   WHERE w.workspace_id = $1";
+   WHERE w.workspace_id = $1 AND ",
+    title_above_floor!()
+);
+
+/// [`VISIBLE_ITEM`]'s history condition on its own, over the same aliases (`w` the item, `ms` the
+/// viewer's membership of its home channel).
+pub(crate) const TITLE_ABOVE_FLOOR: &str = title_above_floor!();
+
+/// What an item with no words of its own is stored as; the screen draws its own language's word from
+/// `titleSource` (ADR-0222 증보 K2-2).
+pub(crate) const TITLE_PLACEHOLDER: &str = "업무";
+
+/// Key in the two work-item frames' payload: the seq of the message the title came from. The relay
+/// (`momo-relay` `audience.rs`) sends such a frame only to members whose history reaches it.
+pub(crate) const TITLE_MESSAGE_SEQ_KEY: &str = "title_message_seq";
 
 pub(crate) const ITEM_COLUMNS: &str = "w.id, w.number, w.title, w.home_channel_id, w.state, \
     w.assignee_member_id, w.doer_member_id, w.requested_by_member_id, \
     w.on_behalf_of_member_id, w.created_by_member_id, w.created_at, w.closed_at, \
     w.closed_by_member_id, \
     CASE WHEN w.state = 'open' THEN COALESCE(w.open_status, 'planned') END, w.due_on, \
-    ROW(w.description, w.created_via, w.closed_via)";
+    ROW(w.description, w.created_via, w.closed_via, w.title_source)";
 
-// SQLx maps tuples up to 16 columns. The last column groups three nullable texts.
+// SQLx maps tuples up to 16 columns. The last column groups four nullable texts.
 pub(crate) type ItemRow = (
     Uuid,
     i64,
@@ -143,8 +172,35 @@ pub(crate) type ItemRow = (
     Option<Uuid>,
     Option<String>,
     Option<chrono::NaiveDate>,
-    (Option<String>, Option<String>, Option<String>),
+    (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
 );
+
+/// ADR-0222 증보 K2-6: a title that came from a channel message is message text. A developer connection
+/// gets it only while its own reach includes reading messages (scope, workspace cap and role cap, all
+/// as of this request); otherwise the fixed word and `withheld`. Every work-item answer a connection
+/// gets goes through here. An app session, a title a person set and a 「맡기기」 title pass unchanged.
+pub(crate) fn withhold_message_title(
+    mut row: ItemRow,
+    principal: &Principal,
+    dev: Option<&DevIdentity>,
+) -> ItemRow {
+    let Some(identity) = dev else { return row };
+    let reads_messages = identity.has_scope(SCOPE_DEV_MESSAGES_READ)
+        && principal
+            .scopes
+            .iter()
+            .any(|scope| scope == SCOPE_DEV_MESSAGES_READ);
+    if !reads_messages && row.15 .3.as_deref() == Some("message") {
+        row.2 = TITLE_PLACEHOLDER.to_string();
+        row.15 .3 = Some("withheld".to_string());
+    }
+    row
+}
 
 pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDto>) -> WorkItemDto {
     let (
@@ -163,7 +219,7 @@ pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDt
         closed_by,
         open_status,
         due_on,
-        (description, created_via, closed_via),
+        (description, created_via, closed_via, title_source),
     ) = row;
     WorkItemDto {
         id: id.to_string(),
@@ -184,6 +240,7 @@ pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDt
         description,
         created_via,
         closed_via,
+        title_source,
         pending_handoff,
     }
 }
@@ -302,6 +359,23 @@ pub(crate) fn checked_due_date(raw: &str) -> Result<chrono::NaiveDate, ApiError>
         .ok_or_else(|| ApiError::bad_request(BAD_UPDATE))
 }
 
+/// The seq of the message an item's title came from, `None` for every other item. Read by the two frame
+/// emitters themselves, so no caller can send a floored item to the whole room by leaving it out.
+pub(crate) async fn title_message_seq_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+) -> Result<Option<i64>, sqlx::Error> {
+    let seq: Option<Option<i64>> = sqlx::query_scalar(
+        "SELECT title_message_seq FROM work_item WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(seq.flatten())
+}
+
 /// One thin `work_item.changed` room frame on the home channel, in the caller's transaction: the id
 /// and the number only (no title, no description). Listed in `momo-relay/tests/room_event_inventory.rs`.
 pub(crate) async fn emit_work_item_changed_frame_in_tx(
@@ -312,7 +386,8 @@ pub(crate) async fn emit_work_item_changed_frame_in_tx(
     work_item_number: i64,
 ) -> Result<(), sqlx::Error> {
     let channel = momo_messaging::cent_channel(workspace_id, home_channel_id);
-    let payload = json!({
+    let title_seq = title_message_seq_in_tx(conn, workspace_id, work_item_id).await?;
+    let mut payload = json!({
         "channel": channel,
         "data": {
             "type": WORK_ITEM_CHANGED_FRAME_TYPE,
@@ -328,6 +403,9 @@ pub(crate) async fn emit_work_item_changed_frame_in_tx(
             Uuid::new_v4()
         ),
     });
+    if let Some(seq) = title_seq {
+        payload["data"]["payload"][TITLE_MESSAGE_SEQ_KEY] = json!(seq);
+    }
     momo_outbox::emit_outbox(
         &mut *conn,
         workspace_id,
@@ -364,7 +442,13 @@ async fn scoped_item_in_tx(
     for_update: bool,
     channels: Option<&[Uuid]>,
 ) -> Result<Option<ItemRow>, sqlx::Error> {
-    let lock = if for_update { " FOR UPDATE OF w" } else { "" };
+    // `NO KEY`: every writer of the item still waits its turn, but a child run's foreign key does not —
+    // see `lock_work_item_row_in_tx` (#8071, ADR-0222 증보 K7).
+    let lock = if for_update {
+        " FOR NO KEY UPDATE OF w"
+    } else {
+        ""
+    };
     let sql = format!(
         "SELECT {ITEM_COLUMNS} {VISIBLE_ITEM} AND w.number = $3 \
          AND ($4::uuid[] IS NULL OR w.home_channel_id = ANY($4)){lock}"
@@ -423,6 +507,7 @@ pub async fn create(
     }
     let caller = principal.member_id;
     let via_token = principal.token_id;
+    let connection = dev.clone();
 
     let row = settle_work_item_db(
         "work_items.create",
@@ -448,7 +533,10 @@ pub async fn create(
     Ok((
         StatusCode::CREATED,
         Json(WorkItemResponse {
-            work_item: dto(row, None),
+            work_item: dto(
+                withhold_message_title(row, &principal, connection.as_ref()),
+                None,
+            ),
         }),
     ))
 }
@@ -599,6 +687,7 @@ pub async fn get_one(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let viewer = principal.member_id;
+    let connection = dev.clone();
     let row = settle_work_item_db(
         "work_items.get",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -628,7 +717,10 @@ pub async fn get_one(
     )?;
     row.map(|(row, pending)| {
         Json(WorkItemResponse {
-            work_item: dto(row, pending),
+            work_item: dto(
+                withhold_message_title(row, &principal, connection.as_ref()),
+                pending,
+            ),
         })
     })
     .ok_or_else(|| ApiError::not_found(NOT_FOUND))
@@ -658,12 +750,14 @@ pub async fn close(
     };
     let caller = principal.member_id;
     let via_token = principal.token_id;
+    let connection = dev.clone();
     let row = settle_work_item_db(
         "work_items.close",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let channels = dev.as_ref().and_then(|id| id.channel_ids.as_deref());
-                let Some(item) = scoped_item_in_tx(conn, workspace_id, caller, number, true, channels).await?
+                let Some(item) =
+                    scoped_item_in_tx(conn, workspace_id, caller, number, true, channels).await?
                 else {
                     return Ok(Err(ApiError::not_found(NOT_FOUND)));
                 };
@@ -684,7 +778,9 @@ pub async fn close(
                 let sql = format!(
                     "WITH w AS ( \
                        UPDATE work_item SET state = $3, closed_at = now(), \
-                              closed_by_member_id = $4, closed_via = $5, open_status = NULL, updated_at = now() \
+                              closed_by_member_id = $4, closed_via = $5, open_status = NULL, \
+                              status_set_at = CASE WHEN created_via = 'run' THEN now() END, \
+                              updated_at = now() \
                         WHERE workspace_id = $1 AND id = $2 \
                        RETURNING * ) \
                      SELECT {ITEM_COLUMNS} FROM w"
@@ -711,7 +807,9 @@ pub async fn close(
                         .with_schema(
                             "momo.work_item.closed.v1",
                             match &dev {
-                                Some(id) => json!({"connection_id": crate::dev_access::connection_id(id)}),
+                                Some(id) => {
+                                    json!({"connection_id": crate::dev_access::connection_id(id)})
+                                }
                                 None => json!({ "number": item.1, "state": target_state }),
                             },
                         ),
@@ -725,7 +823,10 @@ pub async fn close(
         .await,
     )?;
     Ok(Json(WorkItemResponse {
-        work_item: dto(row, None),
+        work_item: dto(
+            withhold_message_title(row, &principal, connection.as_ref()),
+            None,
+        ),
     }))
 }
 
@@ -955,7 +1056,7 @@ async fn update_in_tx(
     if edit.title.as_ref().is_some_and(|t| *t != item.2) {
         changed.push("work_item_title_changed");
     }
-    let (description, _, _) = &item.15;
+    let (description, _, _, _) = &item.15;
     if edit.description.as_ref().is_some_and(|d| d != description) {
         changed.push("work_item_description_changed");
     }
@@ -973,6 +1074,13 @@ async fn update_in_tx(
     if changed.is_empty() {
         return Ok(Ok(item));
     }
+    // ADR-0222 증보 K2-3 · K3: a title a person set no longer follows the message it came from, and a
+    // status a person moved is theirs — the server stops following the item. Neither applies to a
+    // request that names the value the item already has.
+    let sets_title = changed.contains(&"work_item_title_changed");
+    let sets_status = changed
+        .iter()
+        .any(|code| code.starts_with("work_item_status_"));
     // A savepoint, so a refusal found after the first write (the progress log's durable cap) takes
     // the field change back with it — an `Ok(Err)` otherwise commits.
     let mut sp = conn.begin().await?;
@@ -982,6 +1090,11 @@ async fn update_in_tx(
                   description = CASE WHEN $4::boolean THEN $5::text ELSE description END, \
                   open_status = COALESCE($6::text, open_status), \
                   due_on = CASE WHEN $7::boolean THEN $8::date ELSE due_on END, \
+                  title_source = CASE WHEN $9::boolean THEN NULL ELSE title_source END, \
+                  title_message_id = CASE WHEN $9::boolean THEN NULL ELSE title_message_id END, \
+                  title_message_seq = CASE WHEN $9::boolean THEN NULL ELSE title_message_seq END, \
+                  status_set_at = CASE WHEN $10::boolean AND created_via = 'run' THEN now() \
+                                       ELSE status_set_at END, \
                   updated_at = now() \
             WHERE workspace_id = $1 AND id = $2 \
            RETURNING * ) \
@@ -996,6 +1109,8 @@ async fn update_in_tx(
         .bind(edit.open_status)
         .bind(edit.due_on.is_some())
         .bind(edit.due_on.flatten())
+        .bind(sets_title)
+        .bind(sets_status)
         .fetch_one(&mut *sp)
         .await?;
     for code in &changed {

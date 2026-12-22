@@ -94,6 +94,9 @@ components:
         `dev_field_not_allowed`. A send, a DM open, a reaction and a read mark share the
         connection's one write budget (a login lineage keeps it across refreshes).
         (L15–L16) `GET …/work-items` and `GET …/work-items/{number}` need `dev:work:read`.
+        In every work-item answer a title that came from a message (`titleSource: message`)
+        is given only while the connection also reaches `dev:messages:read`; otherwise it
+        is a fixed word and `titleSource` is `withheld`.
         (L17–L18) `POST …/work-items` and `POST …/work-items/{number}/close` additionally
         need `dev:work:write` and share the connection write budget. The home channel
         must be visible and within the selected channels. Only the assignee may close.
