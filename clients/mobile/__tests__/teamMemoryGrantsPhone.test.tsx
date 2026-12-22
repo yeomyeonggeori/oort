@@ -471,6 +471,19 @@ describe('순수 모델 판정 (agentGrantsPhoneModel)', () => {
     expect(formatPhoneGrantRowDetail(SAMPLE_GRANTS[2], enFormat)).toBe('Personal · Agent owner 구성원B · Agent owner’s computer');
   });
 
+  it('모델 이름은 서버가 아는 것만 줄과 확인 시트에 보이고, 모르면 비운다 (#8102)', () => {
+    const known = {...SAMPLE_GRANTS[1], modelName: 'claude-sonnet-4-6'};
+    expect(formatPhoneGrantRowDetail(known, koFormat)).toBe(
+      '개인용 · 에이전트 소유자 구성원B 님 · oort 서버 안 · 모델 claude-sonnet-4-6',
+    );
+    expect(formatPhoneGrantRowDetail(known, enFormat)).toContain('Model claude-sonnet-4-6');
+    const rows = buildAgentGrantConfirmView(known, koFormat).summaryRows;
+    expect(rows.map(r => r.key)).toEqual(['modelName', 'model', 'callableBy']);
+    expect(koFormat(rows[0].labelKey)).toBe('모델');
+    expect(rows[0].value).toBe('claude-sonnet-4-6');
+    expect(buildAgentGrantConfirmView(SAMPLE_GRANTS[1], koFormat).summaryRows.map(r => r.key)).not.toContain('modelName');
+  });
+
   it('확인 시트 구성: 서버 안 개인 에이전트는 팀원 호출 안내를, 서버 밖은 팀 기억을 보내는 곳과 AI 권한을 싣는다', () => {
     const personalIn = buildAgentGrantConfirmView(SAMPLE_GRANTS[1], koFormat);
     expect(personalIn.isOutsideServer).toBe(false);

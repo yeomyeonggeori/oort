@@ -320,12 +320,6 @@ export const catalog: MessageCatalog = {
       "value": "에이전트"
     }
   ],
-  "sidebar.destinations.agentsAndWork": [
-    {
-      "type": 0,
-      "value": "에이전트·작업"
-    }
-  ],
   "sidebar.destinations.inbox": [
     {
       "type": 0,
@@ -369,19 +363,10 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
-  "sidebar.destinations.sessionsNeedResponse": [
+  "sidebar.destinations.workAsk": [
     {
       "type": 0,
-      "value": "응답이 필요한 세션 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개"
+      "value": "답할 것이 있어요"
     }
   ],
   "sidebar.dms.allClosedHint": [
@@ -967,12 +952,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개"
-    }
-  ],
-  "sidebar.rail.sessionsNeedResponse": [
-    {
-      "type": 0,
-      "value": "응답이 필요한 세션"
     }
   ],
   "sidebar.rail.unreadChannels": [

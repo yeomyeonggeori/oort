@@ -9,6 +9,7 @@ import {
   type Ref,
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
@@ -299,6 +300,9 @@ function LocationEcho() {
   return createElement("div", { "data-testid": "route-echo" }, `${loc.pathname}${loc.search}`);
 }
 
+const queryClient = new QueryClient();
+const withQueries = (tree: ReactElement) => createElement(QueryClientProvider, { client: queryClient }, tree);
+
 async function mount(path = `/c/${DM_ID}`, locale?: AppLocale): Promise<HTMLElement> {
   const host = document.createElement("div");
   document.body.append(host);
@@ -327,7 +331,7 @@ async function mount(path = `/c/${DM_ID}`, locale?: AppLocale): Promise<HTMLElem
     ),
   });
   await act(async () => {
-    mountedRoot?.render(tree);
+    mountedRoot?.render(withQueries(tree));
     await Promise.resolve();
   });
   return host;
@@ -557,7 +561,7 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     channelsState.isLoading = false;
     channelsState.groups = { channels: [publicChannel], dms: [] };
     await act(async () => {
-      mountedRoot?.render(
+      mountedRoot?.render(withQueries(
         createElement(LocaleProvider, {
           locale: ko,
           children: createElement(
@@ -575,7 +579,7 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
             )
           ),
         })
-      );
+      ));
       await Promise.resolve();
     });
     expect(document.querySelector('[data-testid="channel-search-slot"]')).toBeNull();
@@ -657,7 +661,7 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     expect(readHeaderRoomKindHint(WS)).toBe("group-dm");
   });
 
-  it("대화 머리 그릇 안에 돋보기가 서고 누르면 이 대화 안 찾기로 이동하며, ⋮는 그릇 밖 오른쪽에 선다 (#6680)", async () => {
+  it("대화 머리 그릇 안에 돋보기가 서고 누르면 머리 아래 찾기 줄이 열리며, ⋮는 그릇 밖 오른쪽에 선다 (#6680 · #6676)", async () => {
     const publicChannel: Channel = {
       id: OTHER,
       workspaceId: WS,
@@ -676,7 +680,7 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     expect(menuBtn).not.toBeNull();
     expect(vessel?.contains(menuBtn ?? null)).toBe(false);
     expect(searchBtn?.hasAttribute("title")).toBe(false);
-    expect(searchBtn?.getAttribute("aria-label")).toBe("이 채널에서 검색");
+    expect(searchBtn?.getAttribute("aria-label")).toBe("대화 안에서 찾기");
     // 툴팁 확인 (focus-visible)
     const origMatches = searchBtn!.matches.bind(searchBtn!);
     vi.spyOn(searchBtn!, "matches").mockImplementation((sel: string) =>
@@ -684,17 +688,26 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     );
     act(() => searchBtn!.focus());
     const tip = searchBtn?.parentElement?.querySelector<HTMLElement>('[data-testid="tooltip"]');
-    expect(tip?.textContent).toBe("이 채널에서 검색");
+    expect(tip?.textContent).toMatch(/^대화 안에서 찾기(⌘|Ctrl)F$/);
     expect(tip?.getAttribute("data-side")).toBe("bottom");
 
-    // 누르면 이 채널 검색 주소로 이동한다.
-    await act(async () => {
-      searchBtn?.click();
-      await Promise.resolve();
+    // 누르면 화면을 떠나지 않고 찾기 줄이 서고 캐럿이 거기 있다. 다시 누르면 닫힌다.
+    const input = () => document.querySelector<HTMLInputElement>('[data-testid="find-input"]');
+    act(() => searchBtn?.click());
+    expect(document.activeElement).toBe(input());
+    expect(input()?.placeholder).toBe("이 채널에서 찾기");
+    expect(searchBtn?.getAttribute("aria-pressed")).toBe("true");
+    act(() => searchBtn?.click());
+    expect(input()).toBeNull();
+
+    // ⌘F(그 밖은 Ctrl+F)도 같은 줄을 연다. 한글 두벌식의 「ㄹ」이어도 물리 키로 듣는다.
+    const mac = /mac/i.test(navigator.platform || navigator.userAgent);
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ㄹ", code: "KeyF", metaKey: mac, ctrlKey: !mac, cancelable: true })
+      );
     });
-    expect(document.querySelector('[data-testid="route-echo"]')?.textContent).toBe(
-      `/search?channel=${OTHER}`
-    );
+    expect(input()).not.toBeNull();
   });
 
   it("그룹 DM에서도 그릇에 멤버 수 없이 돋보기만 담고, 그릇 밖 ⋮에 고정 목록을 넘긴다 (#6680)", async () => {
@@ -710,12 +723,13 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     await mount(`/c/${OTHER}`);
     const vessel = document.querySelector('[data-testid="channel-header-action-group"]');
     const searchBtn = vessel?.querySelector<HTMLButtonElement>('[data-testid="channel-search"]');
-    expect(searchBtn?.getAttribute("aria-label")).toBe("이 대화에서 검색");
     expect(vessel?.querySelector('[data-testid="channel-member-count"]')).toBeNull();
     expect(headerMenu.props).toHaveLength(1);
     expect(headerMenu.props[0]?.channel.id).toBe(OTHER);
     expect(headerMenu.props[0]?.pins).toBeDefined();
     expect(headerMenu.props[0]?.onLeaveDm).toBeUndefined();
+    act(() => searchBtn?.click());
+    expect(document.querySelector<HTMLInputElement>('[data-testid="find-input"]')?.placeholder).toBe("이 대화에서 찾기");
   });
 
   it("영어 로케일에서 돋보기 이름은 한글 없이 영어로 나온다 (#6680)", async () => {
@@ -729,7 +743,7 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     channelsState.groups = { channels: [publicChannel], dms: [] };
     await mount(`/c/${OTHER}`, en);
     const searchBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-search"]');
-    expect(searchBtn?.getAttribute("aria-label")).toBe("Search in this channel");
+    expect(searchBtn?.getAttribute("aria-label")).toBe("Find in conversation");
     expect(searchBtn?.getAttribute("aria-label")).not.toMatch(/[가-힣]/);
   });
 });

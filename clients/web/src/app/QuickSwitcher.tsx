@@ -76,6 +76,7 @@ import {
 } from "@momo/core/features/capabilities/serverSurfaces";
 import {
   channelIdInPath,
+  isSearchable,
   searchEntryLabel,
   searchRoutePath,
 } from "@momo/core/features/search/searchModel";
@@ -116,7 +117,10 @@ import { Dialog, DialogOverlay, DialogPortal } from "@/design/ui/dialog";
 import { MODAL_CONTENT_MOTION } from "@/design/motion";
 import { cn } from "@/design/lib/cn";
 import { isDesktop } from "@/lib/tauri";
+import { useMessageSearch } from "@/features/search/useMessageSearch";
+import { MessageHitsGroup } from "./QuickSwitcherMessages";
 import { paletteFilter } from "./paletteFilter";
+import { itemClass } from "./paletteItemClass";
 
 // =============================================================================
 // ⌘K quick switcher (R-1 §공통계약, ADR-0133 stack: cmdk). Channels, DMs, people
@@ -128,19 +132,6 @@ import { paletteFilter } from "./paletteFilter";
 // through the same useOpenDm path a directory row uses, so an existing
 // conversation is reused instead of a second one being created.
 // =============================================================================
-
-// cmdk writes data-disabled on the item it refuses to select. Without a rule
-// for it an unselectable name rendered exactly like a selectable one, so the
-// list showed rows that answer nothing to Enter and look like rows that do.
-// opacity-50 is the same dimming Button, Input and the directory row already
-// use for disabled, so the palette does not invent a second dialect for the
-// same state; and dimmed text below AA is what WCAG 1.4.3 exempts inactive
-// controls for, which is exactly what this row is.
-const itemClass =
-  "flex cursor-default items-center gap-2 rounded-sm px-2 py-1 text-body " +
-  "text-ink data-[selected=true]:bg-accent-soft " +
-  "data-[selected=true]:active:bg-surface-pressed " +
-  "data-[selected=true]:text-ink data-[disabled=true]:opacity-50";
 
 // cmdk renders the group label into a [cmdk-group-heading] element it owns, so
 // it is styled from the list rather than by a className we could pass. Same
@@ -616,7 +607,9 @@ export function QuickSwitcher({
   // #2780: 작업 콘솔 줄은 온라인 호스트가 있을 때만 선다(정적 표가 아니다).
   const surfaceProvided = useSurfaceProvidedPredicate();
   // 팔레트에 친 말. 메시지 검색으로 넘길 때 그대로 들고 간다.
-  const [typed, setTyped] = useState("");
+  // 같은 말로 메시지도 찾는다(#6676): 멈춘 뒤에만, 두 글자부터, 읽을 수 있는 대화만(서버 판정).
+  const messageSearch = useMessageSearch("", null, "workspace", open && searchProvided);
+  const { raw: typed, setRaw: setTyped } = messageSearch;
 
   // 「참여하지 않은 공개 채널」 묶음의 재료(ADR-0224 화면 ②): 서버 둘러보기 목록 한 쪽(켜진 채널만). 이름을 치기 시작한
   // 열기에서 한 번 읽고, 걸러내기는 다른 줄과 같이 cmdk 가 한다. 읽는 중 · 실패 · 빈 입력에는 묶음이 없다 — 이 팔레트는
@@ -1182,6 +1175,16 @@ export function QuickSwitcher({
               </Command.Item>
             ))}
           </Command.Group>
+        )}
+
+        {searchProvided && isSearchable(typed) && (
+          <MessageHitsGroup
+            search={messageSearch}
+            places={[...groups.channels, ...groups.dms]}
+            directory={directory}
+            selfMemberId={session.member.id}
+            onOpen={go}
+          />
         )}
       </Command.List>
 

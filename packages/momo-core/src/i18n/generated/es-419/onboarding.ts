@@ -952,13 +952,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "La señal de la carpeta de consultas aún no llega. Vuelve a comprobar."
+      "value": "El host de trabajo todavía no está listo. Vuelve a comprobar."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "Preparando el host de trabajo. Esperando la señal de la carpeta de consultas."
+      "value": "Preparando el host de trabajo. Espera un momento."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
@@ -1181,7 +1181,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "Esperar señal de carpeta de consultas"
+      "value": "Esperar a que el host de trabajo esté listo"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -1223,7 +1223,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "Esta herramienta requiere iniciar sesión en el entorno propio del host de trabajo."
+      "value": "Para usar esta herramienta en tu host de trabajo, inicia sesión en ella por separado."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [

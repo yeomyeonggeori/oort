@@ -2147,7 +2147,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "실행 자리 허용 목록에 이 도구가 없어요. 어댑터를 확인한 뒤 설정 › 기기에서 실행 자리를 다시 맞춰 주세요."
+      "value": "작업 호스트의 허용 목록에 이 도구가 없어요. 어댑터를 확인한 뒤 설정 › 기기에서 작업 호스트를 다시 맞춰 주세요."
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -2191,25 +2191,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "질문용 폴더 신호가 아직 오지 않았어요. 다시 확인해 주세요."
+      "value": "작업 호스트가 아직 준비되지 않았어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "실행 자리를 준비 중이에요. 질문용 폴더 신호를 기다리고 있어요."
+      "value": "작업 호스트를 준비하고 있어요. 잠시만 기다려 주세요."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "같은 이름의 실행 자리가 있어요. 다른 이름을 넣어 주세요."
+      "value": "같은 이름의 작업 호스트가 있어요. 다른 이름을 넣어 주세요."
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "실행 자리 이름"
+      "value": "작업 호스트 이름"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
@@ -2233,7 +2233,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "이 맥을 실행 자리로 등록"
+      "value": "이 맥을 작업 호스트로 등록"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -2245,7 +2245,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "실행 자리 켜기"
+      "value": "작업 호스트 켜기"
     }
   ],
   "onboarding.readiness.later": [
@@ -2269,13 +2269,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "이 맥은 다른 계정이 실행 자리로 쓰고 있어요."
+      "value": "이 맥은 다른 계정의 작업 호스트로 쓰고 있어요."
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
     {
       "type": 0,
-      "value": "이 맥의 실행 자리 소유 상태를 아직 확인하지 못했어요. 다시 확인해 주세요."
+      "value": "이 맥이 누구의 작업 호스트인지 아직 확인하지 못했어요. 다시 확인해 주세요."
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -2368,13 +2368,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "실행 자리 허용 목록 확인"
+      "value": "작업 호스트 허용 목록 확인"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "실행 자리 연결 확인"
+      "value": "작업 호스트 연결 확인"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -2392,7 +2392,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "질문용 폴더 신호 기다리기"
+      "value": "작업 호스트 준비 기다리기"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -2410,7 +2410,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "실행 자리용 도구 로그인"
+      "value": "작업 호스트에서 쓸 도구 로그인"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
@@ -2428,19 +2428,19 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "이 맥을 실행 자리로 등록"
+      "value": "이 맥을 작업 호스트로 등록"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "실행 자리 전용 자리에서 이 도구의 로그인이 필요해요."
+      "value": "작업 호스트에서 쓰려면 이 도구에 따로 로그인해야 해요."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "실행 자리에서 이 도구의 로그인 상태를 아직 확인하지 못했어요."
+      "value": "작업 호스트에서 이 도구에 로그인했는지 아직 확인하지 못했어요."
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [

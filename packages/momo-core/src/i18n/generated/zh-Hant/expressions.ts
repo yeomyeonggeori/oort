@@ -69,5 +69,31 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
     }
+  ],
+  "expressions.suggest.muted": [
+    {
+      "type": 0,
+      "value": "已關閉「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」的推薦"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "關閉這類詞的推薦"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "復原"
+    }
   ]
 };

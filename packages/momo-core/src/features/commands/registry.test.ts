@@ -106,6 +106,17 @@ describe("명령 레지스트리", () => {
     }
   });
 
+  it("맨 앞 넷이 사이드바와 같은 차례다: 인박스 · 업무 · 멤버 · AI (#8081)", () => {
+    const commands = visibleCommands(env());
+    expect(commands.slice(0, 4).map((command) => command.id)).toEqual(["nav.inbox", "nav.work", "nav.directory", "nav.ai"]);
+    const work = commands[1]!;
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+    expect(work.title).toBe("업무");
+    expect(ko(work.titleKey!)).toBe(work.title);
+    // 옛 이름으로도 찾힌다.
+    expect(commandSearchTerms(work).some((term) => term.split(" ").includes("작업"))).toBe(true);
+  });
+
   it("환경이 항목을 실제로 줄인다", () => {
     const full = visibleCommands(env()).map((command) => command.id);
     const bare = visibleCommands(

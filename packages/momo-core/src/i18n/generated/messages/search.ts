@@ -11,6 +11,28 @@ export const messageKeys = [
   "search.entry.workspaceQuery",
   "search.escalate.detail",
   "search.escalate.label",
+  "search.find.close",
+  "search.find.empty",
+  "search.find.error",
+  "search.find.loading",
+  "search.find.newer",
+  "search.find.notInList",
+  "search.find.older",
+  "search.find.openLabel",
+  "search.find.placeholderChannel",
+  "search.find.placeholderDm",
+  "search.find.placeholderThread",
+  "search.find.position",
+  "search.find.positionMore",
+  "search.find.positionSpoken",
+  "search.find.positionSpokenMore",
+  "search.find.refused",
+  "search.find.reservedKey",
+  "search.find.retry",
+  "search.find.seekFailed",
+  "search.find.seeking",
+  "search.find.shortHint",
+  "search.find.threadLabel",
   "search.group.channels",
   "search.group.loadingMore",
   "search.group.messages",
@@ -37,6 +59,10 @@ export const messageKeys = [
   "search.page.failed",
   "search.page.idleDetail",
   "search.page.idleHeadline",
+  "search.palette.conversation",
+  "search.palette.messages",
+  "search.palette.noMessages",
+  "search.palette.viewAll",
   "search.picker.agent",
   "search.picker.all",
   "search.picker.channelPrivate",
@@ -128,6 +154,42 @@ export const argumentSpecs = {
   },
   "search.escalate.detail": {},
   "search.escalate.label": {},
+  "search.find.close": {},
+  "search.find.empty": {},
+  "search.find.error": {},
+  "search.find.loading": {},
+  "search.find.newer": {},
+  "search.find.notInList": {},
+  "search.find.older": {},
+  "search.find.openLabel": {},
+  "search.find.placeholderChannel": {},
+  "search.find.placeholderDm": {},
+  "search.find.placeholderThread": {},
+  "search.find.position": {
+    "index": "string",
+    "total": "string"
+  },
+  "search.find.positionMore": {
+    "index": "string",
+    "total": "string"
+  },
+  "search.find.positionSpoken": {
+    "index": "string",
+    "total": "string"
+  },
+  "search.find.positionSpokenMore": {
+    "index": "string",
+    "total": "string"
+  },
+  "search.find.refused": {},
+  "search.find.reservedKey": {},
+  "search.find.retry": {},
+  "search.find.seekFailed": {},
+  "search.find.seeking": {},
+  "search.find.shortHint": {
+    "count": "number"
+  },
+  "search.find.threadLabel": {},
   "search.group.channels": {},
   "search.group.loadingMore": {},
   "search.group.messages": {},
@@ -175,6 +237,10 @@ export const argumentSpecs = {
   "search.page.failed": {},
   "search.page.idleDetail": {},
   "search.page.idleHeadline": {},
+  "search.palette.conversation": {},
+  "search.palette.messages": {},
+  "search.palette.noMessages": {},
+  "search.palette.viewAll": {},
   "search.picker.agent": {},
   "search.picker.all": {},
   "search.picker.channelPrivate": {},
@@ -304,6 +370,28 @@ export interface MessageArgs {
   "search.entry.workspaceQuery": { query: string };
   "search.escalate.detail": Record<string, never>;
   "search.escalate.label": Record<string, never>;
+  "search.find.close": Record<string, never>;
+  "search.find.empty": Record<string, never>;
+  "search.find.error": Record<string, never>;
+  "search.find.loading": Record<string, never>;
+  "search.find.newer": Record<string, never>;
+  "search.find.notInList": Record<string, never>;
+  "search.find.older": Record<string, never>;
+  "search.find.openLabel": Record<string, never>;
+  "search.find.placeholderChannel": Record<string, never>;
+  "search.find.placeholderDm": Record<string, never>;
+  "search.find.placeholderThread": Record<string, never>;
+  "search.find.position": { index: string; total: string };
+  "search.find.positionMore": { index: string; total: string };
+  "search.find.positionSpoken": { index: string; total: string };
+  "search.find.positionSpokenMore": { index: string; total: string };
+  "search.find.refused": Record<string, never>;
+  "search.find.reservedKey": Record<string, never>;
+  "search.find.retry": Record<string, never>;
+  "search.find.seekFailed": Record<string, never>;
+  "search.find.seeking": Record<string, never>;
+  "search.find.shortHint": { count: number };
+  "search.find.threadLabel": Record<string, never>;
   "search.group.channels": Record<string, never>;
   "search.group.loadingMore": Record<string, never>;
   "search.group.messages": Record<string, never>;
@@ -330,6 +418,10 @@ export interface MessageArgs {
   "search.page.failed": Record<string, never>;
   "search.page.idleDetail": Record<string, never>;
   "search.page.idleHeadline": Record<string, never>;
+  "search.palette.conversation": Record<string, never>;
+  "search.palette.messages": Record<string, never>;
+  "search.palette.noMessages": Record<string, never>;
+  "search.palette.viewAll": Record<string, never>;
   "search.picker.agent": Record<string, never>;
   "search.picker.all": Record<string, never>;
   "search.picker.channelPrivate": Record<string, never>;

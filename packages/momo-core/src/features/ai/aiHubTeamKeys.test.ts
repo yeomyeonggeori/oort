@@ -112,6 +112,7 @@ describe("키 표의 보조 계산", () => {
   it("회사 이름: 아는 주소만 이름을 붙이고 모르는 주소는 주소 그대로", () => {
     expect(teamKeyCompany(koFm, "https://api.anthropic.com/v1")).toEqual({ name: "Anthropic", models: "Claude 모델" });
     expect(teamKeyCompany(koFm, "https://api.openai.com/v1")).toEqual({ name: "OpenAI", models: "GPT 모델" });
+    expect(teamKeyCompany(koFm, "https://api.x.ai/v1")).toEqual({ name: "xAI", models: null });
     expect(teamKeyCompany(koFm, "https://gateway.corp.example/v1")).toEqual({ name: "gateway.corp.example", models: null });
   });
 

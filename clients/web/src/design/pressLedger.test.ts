@@ -129,8 +129,8 @@ const CAPTURE_SRC = readFileSync(
   new URL("../../scripts/capture-screens.mjs", import.meta.url),
   "utf8"
 );
-const QUICKSWITCHER_SRC = readFileSync(
-  new URL("../app/QuickSwitcher.tsx", import.meta.url),
+const PALETTE_ITEM_SRC = readFileSync(
+  new URL("../app/paletteItemClass.ts", import.meta.url),
   "utf8"
 );
 const DRAFTS_SRC = readFileSync(
@@ -2134,7 +2134,7 @@ export function Probe() {
   });
 
   it("cmdk 선택+active 합성은 selected 채움보다 이긴다 (B4-2)", async () => {
-    const itemClass = constString(QUICKSWITCHER_SRC, "itemClass");
+    const itemClass = constString(PALETTE_ITEM_SRC, "itemClass");
     expect(itemClass).toMatch(/data-\[selected=true\]:bg-accent-soft/);
     expect(itemClass).toMatch(
       /data-\[selected=true\]:active:bg-surface-pressed/

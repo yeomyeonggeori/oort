@@ -5285,31 +5285,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "計費主體"
+      "value": "付費帳戶"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "過寬權限"
+      "value": "權限較大的連線"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "金鑰世代"
+      "value": "更換保險庫加密金鑰"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "待撤銷與失敗項目"
+      "value": "尚未完成撤銷的金鑰"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "過期憑證"
+      "value": "舊金鑰"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -5321,109 +5321,121 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "無主資源"
+      "value": "沒有擁有者的金鑰"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "別名 "
+      "value": "無擁有者"
+    }
+  ],
+  "settings.security.chipOld": [
+    {
+      "type": 0,
+      "value": "超過 90 天"
+    }
+  ],
+  "settings.security.flagCheck": [
+    {
+      "type": 0,
+      "value": "請在設定中確認"
+    }
+  ],
+  "settings.security.flagCount": [
+    {
+      "type": 0,
+      "value": "有 "
     },
     {
-      "type": 1,
-      "value": "alias"
-    }
-  ],
-  "settings.security.auditAdminHeading": [
-    {
-      "type": 0,
-      "value": "安全檢查 · 管理員檢查"
-    }
-  ],
-  "settings.security.auditPersonalHeading": [
-    {
-      "type": 0,
-      "value": "安全檢查 · 個人檢查"
-    }
-  ],
-  "settings.security.auditReadOnlyNote": [
-    {
-      "type": 0,
-      "value": "此檢查為唯讀，不會直接變更設定，請前往對應設定頁面處理。"
-    }
-  ],
-  "settings.security.auditTitle": [
-    {
-      "type": 0,
-      "value": "安全檢查"
-    }
-  ],
-  "settings.security.checkedAt": [
-    {
-      "type": 0,
-      "value": "檢查時間 "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
-  "settings.security.detailActionRequired": [
-    {
-      "type": 0,
-      "value": "需要檢查金鑰世代"
-    }
-  ],
-  "settings.security.detailCount": [
-    {
-      "type": 0,
-      "value": "已確認 "
-    },
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": " 項"
+      "value": " 項需要確認"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagExpiredApps": [
     {
-      "type": 0,
-      "value": "無可供確認的資料"
-    }
-  ],
-  "settings.security.detailRotationRecommended": [
-    {
-      "type": 0,
-      "value": "建議輪換金鑰世代"
-    }
-  ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 0,
-      "value": "已確認 "
-    },
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": " 個來自伺服器設定的團隊金鑰"
+      "value": " 個應用程式需要重新連線"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "已確認"
+      "value": "團隊沒有共用的金鑰"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "已確認 0 項"
+      "value": "還沒有支付團隊 AI 費用的帳戶"
+    }
+  ],
+  "settings.security.flagStale": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個金鑰建立已超過 90 天"
+    }
+  ],
+  "settings.security.flagStaleDetail": [
+    {
+      "type": 0,
+      "value": "換成新金鑰更安全"
+    }
+  ],
+  "settings.security.flagUnowned": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個金鑰沒有擁有者"
+    }
+  ],
+  "settings.security.flagUnownedDetail": [
+    {
+      "type": 0,
+      "value": "可在上方清單中撤銷"
+    }
+  ],
+  "settings.security.flagUnusedKey": [
+    {
+      "type": 0,
+      "value": "您的金鑰已超過 90 天未使用"
+    }
+  ],
+  "settings.security.flagVaultKeyDetail": [
+    {
+      "type": 0,
+      "value": "請告知伺服器營運者"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "需要檢查保險庫的加密金鑰"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "該更換保險庫的加密金鑰了"
     }
   ],
   "settings.security.forbidden": [
@@ -5438,10 +5450,32 @@ export const catalog: MessageCatalog = {
       "value": "前往設定"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，前往設定"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "未知成員"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "個人 API 金鑰"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "團隊 API 金鑰"
     }
   ],
   "settings.security.lastChecked": [
@@ -5464,52 +5498,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "上次使用：無可供確認的資料"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "無法載入安全狀態。"
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "檢視您自己的連線與上次使用、檢查時間。別名與帳務資訊僅對您顯示。"
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "找不到個人連線。"
+      "value": "還沒有存放任何內容。"
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "無可供確認的資料"
+      "value": "目前無法查看。"
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "我的保險庫"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "無別名"
+      "value": "我存放的"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "開啟安全保險庫"
+      "value": "開啟保險庫"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -5521,31 +5537,59 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "應用程式權限"
+      "value": "我的應用程式權限"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "裝置"
+      "value": "我的裝置"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "使用權限"
+      "value": "我的 API 金鑰"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "工具"
+      "value": "我的工具"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "近期憑證使用"
+      "value": "我上次使用金鑰的時間"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人已存放。內容僅本人可見。"
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人目前無法在此使用。"
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "成員各自存放的"
     }
   ],
   "settings.security.retry": [
@@ -5554,40 +5598,49 @@ export const catalog: MessageCatalog = {
       "value": "重試"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 項沒有問題"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "待查看 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "待查看"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 項暫時無法檢查"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "撤銷"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "需要處理"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "無可供確認的資料"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "正常"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "需要確認"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "使用中"
     }
   ],
   "settings.security.statusRevoked": [
@@ -5596,82 +5649,115 @@ export const catalog: MessageCatalog = {
       "value": "已撤銷"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "已指派的個人金鑰"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "來自伺服器設定的團隊金鑰"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "工作區團隊金鑰"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "備用"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "主要"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "有個人連線"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "無個人連線"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "工作區內已暫停"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "個人連線存在狀態"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "工作區擁有者與管理員可檢視團隊金鑰來源、指派狀態與個人連線是否存在。不會顯示他人的別名與明文。"
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "找不到團隊項目。"
+      "value": "團隊還沒有共用的金鑰。"
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "僅擁有者和管理員可見。"
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "團隊保險庫"
+      "value": "團隊共用的"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "此伺服器尚未支援讀取安全保險庫。"
+      "value": "此伺服器尚不支援檢視保險庫。"
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "首選金鑰無法使用時使用"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 0,
+      "value": "供只有 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 能呼叫的代理使用"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "目前沒有人使用此金鑰"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "供只有您能呼叫的代理使用"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "未另行選擇時使用此金鑰"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "我的 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "我的 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 團隊 "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "這裡存放 API 金鑰。存入後不會再顯示原值。"
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "保險庫"
     }
   ],
   "settings.shellD.backToApp": [

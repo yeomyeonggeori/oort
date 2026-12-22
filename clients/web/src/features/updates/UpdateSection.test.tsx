@@ -113,8 +113,11 @@ describe("설정 > 업데이트 (#3578 S5a)", () => {
       await installUpdate();
     });
     const el = await mount();
-    expect(q(el, "update-installed")?.textContent).toContain("곧 다시 시작되고 0.1.20(으)로 열려요");
+    expect(q(el, "update-status")?.textContent).toBe("다시 시작 대기");
+    expect(el.textContent).toContain("설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요.");
+    expect(el.textContent).toContain("쓰던 글은 그대로 남아요.");
     expect(q(el, "update-relaunch")).not.toBeNull();
+    expect(q(el, "update-check")).toBeNull();
   });
 
   it("확인에 실패하면 이유와 다시 시도를 보이고 문장은 해요체다", async () => {
@@ -162,66 +165,18 @@ describe("설정 > 업데이트 (#3578 S5a)", () => {
   });
 });
 
-describe("다시 시작이 이 맥의 작업을 기다리는 동안 (#5661)", () => {
-  const HOLD = { cut: { kind: "busy" as const, panes: 1, sessions: 1, unknown: false } };
+describe("이 맥에서 도는 작업이 있을 때 (#5661)", () => {
+  const CUT = { kind: "busy" as const, panes: 1, sessions: 1, unknown: false };
 
-  it("설정 > 업데이트: 상태 문장은 「작업이 끝나면」이고, 다시 시작 줄은 끊길 것 한 줄과 「지금 다시 시작」이다", async () => {
-    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, HOLD));
+  it("설정 > 업데이트: 다시 시작 줄은 끊길 것 한 줄과 「지금 다시 시작」이다", async () => {
+    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, CUT));
     const el = await mount();
-    expect(el.textContent).toContain("이 맥의 작업이 끝나면 다시 시작해요");
     expect(el.textContent).toContain("지금 다시 시작하면 끊겨요: 터미널 칸 1개, 작업 세션 1개");
     expect(q(el, "update-relaunch")?.textContent).toBe("지금 다시 시작");
   });
-
-  it("연결 화면 띠: 같은 문장과 「지금 다시 시작」", async () => {
-    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, HOLD));
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () => {
-      root?.render(createElement(UpdateNotice));
-      await Promise.resolve();
-    });
-    const notice = q(host, "connect-update-notice");
-    expect(notice?.textContent).toContain("이 맥의 작업이 끝나면 다시 시작해요");
-    expect(notice?.textContent).toContain("지금 다시 시작");
-  });
 });
 
-describe("자동 다시 시작이 돌지 않는 동안은 「곧 다시 시작」이라고 하지 않는다 (#5661 수리 2회차)", () => {
-  it("「지금 말고」 뒤(카운트다운·기다림 없음): 칩 「다시 시작 대기」, 문장 「다시 시작하면 새 버전으로」, 「곧」 없음", async () => {
-    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, null));
-    const el = await mount();
-    expect(q(el, "update-status")?.textContent).toBe("다시 시작 대기");
-    expect(el.textContent).toContain("설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요.");
-    expect(el.textContent).not.toContain("곧");
-    expect(q(el, "update-relaunch")).not.toBeNull();
-  });
-
-  it("기다리는 동안도 칩은 「다시 시작 대기」다", async () => {
-    act(() =>
-      seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, { cut: { kind: "busy", panes: 1, sessions: 0, unknown: false } })
-    );
-    const el = await mount();
-    expect(q(el, "update-status")?.textContent).toBe("다시 시작 대기");
-    expect(el.textContent).not.toContain("곧");
-  });
-
-  it("연결 화면 띠도 같다", async () => {
-    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, null));
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () => {
-      root?.render(createElement(UpdateNotice));
-      await Promise.resolve();
-    });
-    expect(q(host, "connect-update-notice")?.textContent).toContain("설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요.");
-    expect(host.textContent).not.toContain("곧");
-  });
-});
-
-describe("설정 전면에서도 다시 시작 예고가 보인다 (#5661 수리 2회차)", () => {
+describe("설정 전면에서도 업데이트 알약이 선다 (#5661, #8115)", () => {
   async function mountNav(): Promise<HTMLElement> {
     host = document.createElement("div");
     document.body.append(host);
@@ -241,18 +196,21 @@ describe("설정 전면에서도 다시 시작 예고가 보인다 (#5661 수리
     });
     return host;
   }
+  const navPill = (el: HTMLElement) => el.querySelector('[data-testid="settings-update-pill"] [data-testid="update-pill"]');
 
-  it("다시 시작 카운트다운이 도는 동안 설정 목록 아래에 알약이 서고 예고 카드가 열린다", async () => {
-    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, 30, null));
+  it("설치를 마치면 설정 목록 아래에 알약이 서고 다시 시작할지 묻는 카드가 열린다", async () => {
+    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }));
     const el = await mountNav();
-    expect(el.querySelector('[data-testid="settings-restart-notice"] [data-testid="update-pill"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="update-card-title"]')?.textContent).toBe("곧 다시 시작돼요");
+    expect(navPill(el)).not.toBeNull();
+    expect(document.querySelector('[data-testid="update-card-title"]')?.textContent).toBe("다시 시작할까요?");
   });
 
-  it("새 판을 알리기만 하는 동안(받기 전)에는 설정에 알약을 세우지 않는다", async () => {
+  it("새 판을 알리는 동안(받기 전)에도 선다. 새 판이 없으면 없다", async () => {
     act(() => seedUpdateStateForTest({ kind: "available", update: UPDATE }));
     const el = await mountNav();
-    expect(el.querySelector('[data-testid="settings-restart-notice"]')).toBeNull();
+    expect(navPill(el)).not.toBeNull();
+    act(() => seedUpdateStateForTest({ kind: "current" }));
+    expect(navPill(el)).toBeNull();
   });
 });
 
@@ -288,7 +246,7 @@ describe("연결 화면 띠의 단추 (#6919)", () => {
 
   it("설치를 마쳤으면 「지금 다시 시작」이 다시 시작을 부른다", async () => {
     tauri.relaunch.mockResolvedValue(undefined);
-    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, null));
+    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }));
     const el = await mountNotice();
     const button = q(el, "connect-update-notice")?.querySelector("button");
     expect(button?.textContent).toBe("지금 다시 시작");

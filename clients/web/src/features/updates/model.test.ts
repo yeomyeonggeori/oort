@@ -53,7 +53,9 @@ describe("badge visibility", () => {
     expect(
       badgeLabel({ kind: "installing", update: UPDATE, downloaded: 25, total: 100 }, koreanFormatMessage)
     ).toBe("업데이트 받는 중 25%");
-    expect(badgeLabel({ kind: "installed", update: UPDATE }, koreanFormatMessage)).toBe("곧 다시 시작");
+    expect(badgeLabel({ kind: "installed", update: UPDATE }, koreanFormatMessage)).toBe(
+      "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
+    );
     expect(badgeLabel({ kind: "current" }, koreanFormatMessage)).toBeNull();
   });
 
@@ -145,10 +147,10 @@ describe("업데이트 알약 (owner 결재 2026-10-16)", () => {
       pillTooltip(installFailed, koreanFormatMessage),
     ];
     expect(texts).toEqual([
-      "0.1.0-next.2로 업데이트할 수 있어요. 누르면 받고 다시 시작해요.",
+      "0.1.0-next.2로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요.",
       "받는 중 26%",
       "받는 중이에요.",
-      "곧 다시 시작돼요.",
+      "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요.",
       "업데이트하지 못했어요. 눌러서 다시 확인해요.",
     ]);
     for (const text of texts) expect(text).not.toMatch(/[—–]/);
