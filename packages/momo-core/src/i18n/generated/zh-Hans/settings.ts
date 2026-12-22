@@ -2195,13 +2195,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "当标签页处于前台且内容显示在屏幕上时不会提醒。连续的同类型通知会合并发送。仅在标签页打开时送达。标签页标题中的（数字）不受通知设置影响，始终开启。按类型关闭系统通知仅保存在此设备上。"
+      "value": "仅在标签页打开时送达。按类型关闭的设置仅保存在此设备上。"
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "当窗口处于前台且内容显示在屏幕上时不会提醒。连续的同类型通知会合并发送。到期提醒即使应用在前台也会通知。按类型关闭系统通知仅保存在此设备上。"
+      "value": "到期提醒即使应用在前台也会通知。按类型关闭的设置仅保存在此设备上。"
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -5261,7 +5261,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "按百分比查看连接到此服务器的 AI 订阅剩余用量。费用单独显示在下方。"
+      "value": "连接到此服务器的 AI 订阅的剩余用量。"
     }
   ],
   "settings.quota.emptyDetail": [
@@ -5967,13 +5967,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "用于消息和桌面工作区的快捷键。自定义快捷键仅保存在此设备上。当焦点在终端内时，终端优先接收按键。修改下方快捷键不会增加穿透终端的按键。"
+      "value": "当焦点在终端内时，终端优先接收按键。"
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "用于消息内的快捷键。自定义快捷键仅保存在此浏览器中。浏览器优先拦截的按键（如新建标签页、刷新）和输入框格式键（粗体、斜体）无法分配。标有「仅桌面端」的快捷键仅在桌面应用中生效。"
+      "value": "浏览器优先拦截的按键（如新建标签页、刷新）和输入框格式键（粗体、斜体）无法分配。"
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -6765,7 +6765,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "仅显示同时支持浅色和深色的主题。单模式主题请在浅色或深色中选择。"
+      "value": "单模式主题请在浅色或深色中选择。"
     }
   ],
   "settings.themeCard.modeDark": [
@@ -6831,7 +6831,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "整个应用使用的配色方案。同时支持浅色和深色的主题会随色彩模式自动切换。"
+      "value": "同时支持浅色和深色的主题会随色彩模式自动切换。"
     }
   ],
   "settings.themeCard.styleLabel": [

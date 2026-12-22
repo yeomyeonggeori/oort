@@ -56,12 +56,6 @@ export const catalog: MessageCatalog = {
       "value": "No activity from agents you manage yet."
     }
   ],
-  "activity.header.description": [
-    {
-      "type": 0,
-      "value": "Agent requests and their outcomes"
-    }
-  ],
   "activity.header.title": [
     {
       "type": 0,

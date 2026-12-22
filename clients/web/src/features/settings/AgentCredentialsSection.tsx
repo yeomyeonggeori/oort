@@ -36,7 +36,7 @@ import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import {
   OperatorNotice,
   SectionShell,
-  StatusChip,
+  StatusWord,
   type ChipTone,
 } from "./SettingsFields";
 import { formatMoment } from "./oauthGrant";
@@ -418,12 +418,12 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                   : rowHandle ? `@${rowHandle}` : rowMeta;
                 const chips = (
                   <>
-                    <StatusChip tone={chipTone(listRow.methodTone)}>
+                    <StatusWord tone={chipTone(listRow.methodTone)}>
                       {formatMessage(listRow.methodKey)}
-                    </StatusChip>
-                    <StatusChip tone={chipTone(listRow.statusTone)}>
+                    </StatusWord>
+                    <StatusWord tone={chipTone(listRow.statusTone)}>
                       {formatMessage(listRow.statusKey)}
-                    </StatusChip>
+                    </StatusWord>
                   </>
                 );
                 const facts = (

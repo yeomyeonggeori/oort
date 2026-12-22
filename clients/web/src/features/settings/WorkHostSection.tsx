@@ -15,7 +15,7 @@ import {
   workHostStatus,
   workHostTypeLabel,
 } from "@momo/core/features/settings/model";
-import { CopyButton, OperatorNotice, StatusChip } from "./SettingsFields";
+import { CopyButton, OperatorNotice, StatusWord } from "./SettingsFields";
 import { SettingsRow } from "./shell/SettingsRow";
 import { SettingsSection } from "./shell/SettingsSection";
 import { useWorkHosts } from "./workHostsQuery";
@@ -280,13 +280,13 @@ function HostRow({ host }: { host: WorkHost }) {
         keep
         label={
           <span className="flex min-w-0 flex-wrap items-center gap-2">
-            {/* A revoked row is history, not a choice. It keeps its full contrast
-                chip and its facts, and gives up the ink weight of a name you can
-                still send work to. */}
+            {/* A revoked row is history, not a choice. It keeps its word and its
+                facts, and gives up the ink weight of a name you can still send
+                work to. */}
             <span className={cn("min-w-0 break-words", revoked && "text-ink-muted")}>
               {host.displayName}
             </span>
-            <StatusChip tone={status.tone}>{status.label}</StatusChip>
+            <StatusWord tone={status.tone}>{status.label}</StatusWord>
           </span>
         }
         description={

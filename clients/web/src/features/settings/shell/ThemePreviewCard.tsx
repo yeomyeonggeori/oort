@@ -1,7 +1,6 @@
 import type { ThemeRef } from "@momo/core/design/themeResolve";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "../../../i18n/useFormatMessage";
-import "./themePreviewSplit.css";
 
 // 테마 미리보기 (#3578 S3a, AP-1b #4188): 미니 앱 화면 한 장. 바닥 + 목록 열 + 본문 판 + 신호 알약 + 에이전트 점으로
 // 「이 테마·이 모드의 앱」을 그린다. 큰 미리보기 카드는 글자가 몇 줄뿐이고 나머지는 막대다(색을 보는 자리이지 글을 읽는
@@ -11,7 +10,7 @@ import "./themePreviewSplit.css";
 // 테마·신호·모드의 앱이므로 루트가 답을 이미 들고 있다). 갤러리 타일(`ThemeTile`, 지연 청크)은 층을 감싼 요소에 자기
 // 테마의 변수 열셋을 CSSOM으로 꽂는다: 아직 고르지 않은 테마도 자기 색으로 그려진다. `data-preview-mode`가 이
 // 요소의 `color-scheme`을 갈라 `light-dark()`가 그 모드로 풀린다. 「시스템」은 라이트 층 위에 다크 층을 오른쪽 반만
-// 겹친다(가운데 세로선, `themePreviewSplit.css` #8108).
+// 겹친다(가운데 세로선, `theme-preview-layer` #8108).
 //
 // S3a의 `data-palette-preview`(팔레트 범위 변형)와 알약의 `data-accent-swatch`(새벽하늘 프리셋 값 전용 바인딩)는
 // 걷었다: 두 가지가 한계였다(흑연·노을띠 카드의 알약이 새벽하늘 주황으로 그려졌다). 이제 알약은 그 테마·모드의 신호
