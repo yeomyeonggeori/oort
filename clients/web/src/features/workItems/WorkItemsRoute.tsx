@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Bot, ChevronDown, ChevronUp, Eye, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Plus } from "lucide-react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { uuidEq } from "@momo/core/lib/api";
@@ -28,6 +28,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { useWorkJobsList } from "@/features/workTab/jobs/useWorkJobs";
@@ -293,10 +294,10 @@ export function WorkItemsRoute() {
             </span>
           ) : null}
           {agents.shown.length > 0 && (
-            <span className="flex shrink-0 items-center" data-testid="work-item-agents">
+            <span className="flex shrink-0 items-center gap-1" data-testid="work-item-agents">
               {agents.shown.map((id) => (
-                <span key={id} className="-ms-thread-face-overlap grid size-thread-face place-items-center rounded-full bg-agent-soft text-agent ring-2 ring-pane first:ms-0">
-                  <Bot aria-hidden className="size-3" />
+                <span key={id} className="flex">
+                  <MemberAvatar member={memberFor(directory, id) ?? null} size="sm" className="size-thread-face text-timestamp" />
                   <span className="sr-only">{nameOf(id)}</span>
                 </span>
               ))}

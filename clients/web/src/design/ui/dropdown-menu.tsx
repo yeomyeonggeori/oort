@@ -275,7 +275,7 @@ DropdownMenuSeparator.displayName = MenuPrimitive.Separator.displayName;
  * 이름은 줄의 title).
  */
 export const submenuPanelClass =
-  "layer-overlay-surface min-w-pane-sm max-w-menu-available max-h-menu-available overscroll-contain scrollbar-visible rounded-lg border border-line bg-surface-raised p-1 text-ink shadow-lg";
+  "layer-overlay-surface min-w-pane-sm max-w-menu-available max-h-menu-available overscroll-contain rounded-lg border border-line bg-surface-raised p-1 text-ink shadow-lg";
 
 /**
  * 하위 판이 서는 자리. 부모 판의 테두리 1 + 안쪽 4 = 5px 이 줄과 판 가장자리 사이에 있다.

@@ -412,7 +412,7 @@ export function GithubSubscribeFields({
                     type="checkbox"
                     checked={features.has(id)}
                     onChange={(event) => toggle(id, event.target.checked)}
-                    className="mt-1 accent-accent focus-visible:focus-ring"
+                    className="mt-1 accent-ink focus-visible:focus-ring"
                     data-testid={`github-feature-${id}`}
                   />
                   <span className="flex min-w-0 flex-col gap-px">

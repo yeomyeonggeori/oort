@@ -8,7 +8,7 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { RespondingAvatar } from "@/features/agents/RespondingIndicator";
 import { ProfileAvatar } from "@/features/settings/shell/ProfileAvatar";
 import { PresenceBadge } from "@/features/sidebar/PresenceControl";
-import { HUMAN_TONE_CLASSES, avatarToneIndex } from "./avatarTone";
+import { HUMAN_TONE_CLASSES, avatarSurfaceClass, avatarToneIndex } from "./avatarTone";
 
 // 나머지 아바타 표면(#4162): 설정 프로필 얼굴·「답하는 중」 얼굴·사이드바 내 배지가 목록·타임라인과 같은
 // 문법(얇은 테두리 + 멤버 id 가 고르는 색조 채움)을 쓴다. 옛 `bg-surface-hover`/`bg-surface` 단색 채움이 아니다.
@@ -66,10 +66,10 @@ describe("ProfileAvatar", () => {
     expect(el.className).not.toContain("canvas-gradient");
     expect(el.className).toContain("avatar-hero");
   });
-  it("에이전트는 둥근 사각 + agent 토큰을 지킨다", () => {
+  it("에이전트는 둥근 사각 + id 가 고른 단이다", () => {
     const el = q(mount(createElement(ProfileAvatar, { member: member({ kind: "agent" }), size: "row" })), "profile-avatar");
-    expect(el.className).toContain("rounded-sm");
-    expect(el.className).toContain("bg-agent-soft");
+    expect(el.className).toContain("rounded-agent-face");
+    expect(el.className).toContain(avatarSurfaceClass("agent", ID));
   });
   it("사진이 있으면 --avatar-edge 테두리다", () => {
     const el = q(
@@ -88,11 +88,11 @@ describe("RespondingAvatar", () => {
     expect(el.className).toContain(tone);
     expect(el.className).not.toContain("bg-surface-hover");
   });
-  it("에이전트는 agent 토큰이다", () => {
+  it("에이전트는 다른 자리의 얼굴과 같은 단이다", () => {
     const directory = makeDirectory([member({ kind: "agent" })]);
     const el = q(mount(createElement(RespondingAvatar, { directory, memberId: ID })), "responding-avatar");
-    expect(el.className).toContain("bg-agent-soft");
-    expect(el.className).toContain("rounded-sm");
+    expect(el.className).toContain(avatarSurfaceClass("agent", ID));
+    expect(el.className).toContain("rounded-agent-face");
   });
 });
 

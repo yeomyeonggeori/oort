@@ -129,7 +129,7 @@ function ScopeButton({
         "h-control-sm rounded-sm px-2 text-meta press focus-visible:focus-ring",
         flexible ? "min-w-0 flex-1 truncate" : "shrink-0",
         active
-          ? "bg-accent-soft text-signal-text active:bg-surface-pressed"
+          ? "bg-accent-soft text-ink active:bg-surface-pressed"
           : "text-ink-muted hover:bg-surface-hover"
       )}
     >

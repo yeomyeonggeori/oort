@@ -151,7 +151,9 @@ export function TriggerChipView({
   onOpenBundle?: (opener: HTMLButtonElement) => void;
 }) {
   const formatMessage = useFormatMessage();
-  const className = cn(CHIP_CLASS, TRIGGER_CHIP_CLASS, TRIGGER_CHIP_TONE_CLASS[chip.tone]);
+  // 내가 답할 차례면 「응답 필요」의 색이다(#8107). 남을 기다리는 승인은 경고 톤 그대로다.
+  const mine = chip.kind === "approval" && chip.word === formatMessage(APPROVAL_WORD_KEYS[0]);
+  const className = cn(CHIP_CLASS, TRIGGER_CHIP_CLASS, mine ? "bg-signal-soft text-signal-text" : TRIGGER_CHIP_TONE_CLASS[chip.tone]);
   const current = `${chip.word}|${chip.mark}`;
   const faces =
     variant === "mark" ? (

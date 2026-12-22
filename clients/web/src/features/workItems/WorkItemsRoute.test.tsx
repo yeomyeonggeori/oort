@@ -93,8 +93,9 @@ describe("업무 목록 (#7271)", () => {
     expect(row(151)!.textContent).toContain("Unassigned · an agent is asking");
     expect(row(151)!.querySelector('[data-testid="work-item-assignee"]')).toBeNull();
     const agents = row(146)!.querySelector('[data-testid="work-item-agents"]')!;
-    expect(agents.querySelectorAll("svg")).toHaveLength(3);
-    expect(agents.textContent).toBe("Agent 1Agent 2Agent 3+1");
+    expect(agents.querySelectorAll('[data-testid="member-avatar"]')).toHaveLength(3);
+    expect([...agents.querySelectorAll(".sr-only")].map((n) => n.textContent)).toEqual(["Agent 1", "Agent 2", "Agent 3"]);
+    expect(agents.textContent).toMatch(/\+1$/);
   });
 
   it("점: 진행 중은 깜빡이고 승인 요청은 주의 색 · 낭독 이름이 둘을 가르며, 연결이 없거나 동작 줄이기면 멈춘다", async () => {

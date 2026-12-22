@@ -95,9 +95,40 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | 주 행동 | `--primary` · `--on-primary` (잉크, 다크에서 밝은 잉크) | 주 버튼 · 보내기 · FAB · 나를 부른 수 배지(시안 `.a-badge.at`). 커스텀 색이 바꾸지 않는다 |
 | 신호 | `--signal` · `--on-signal` (호박) | 안 읽음 수 · 경계 · 커서 · 포커스 링 · 나를 부른 멘션 채움 · 오르트 로더의 위성(에이전트를 뜻하지만 색은 `--agent`가 아니라 신호다: owner 시안 A, 2026-10-17). 비텍스트라 3:1 |
 | 신호 글자 | `--signal-text` · `--signal-soft` | 멘션 글자와 그 옅은 채움 · 안 읽음 경계 라벨. 텍스트라 4.5:1 |
-| 이행 별칭 | `--accent*` → `--signal*`, `--surface-raised` → `--surface`, `--surface-sidebar` → `--sheet` | 옛 이름의 소비처. `text-accent`는 없앴다(글자는 `--signal-text`). DS2-7이 `data-accent`와 함께 걷는다 |
+| 고른 것 | `--accent-soft` → `--selected` (회색) | 고른 줄 · 탭 · 켜진 단추의 채움(아래 「주황은 응답이 필요할 때만」). 글자는 `--ink` |
+| 이행 별칭 | `--accent*` → `--signal*`(`--accent-soft`는 위 줄), `--surface-raised` → `--surface`, `--surface-sidebar` → `--sheet` | 옛 이름의 소비처. `text-accent`는 없앴다(글자는 `--signal-text`). DS2-7이 `data-accent`와 함께 걷는다 |
 
 면은 `--surface`(카드·떠 있는 판·컴포저) · `--surface-muted`(보조 채움) · `--sheet`(시트·사이드바) · `--pane`(본문 판, 라이트 = `--surface`, 다크 = `--canvas-mid`) · 바닥 `--canvas-top/mid/bottom`이다. 바닥 그라데이션은 `canvas-gradient` 유틸 하나로만 그린다.
+
+**카드를 늘어놓는 화면의 바탕은 `--ground`다** ([#8107](https://github.com/yeomyeonggeori/oort/issues/8107), owner 2026-12-22). 설정 · AI · 기억 설정의 판이 쓴다. 라이트는 `--sheet` 62%에 `--surface`를 섞어 한 단 밝고(새벽하늘 `#f8f7f4`), 다크는 `--sheet` 그대로다. 까닭: 베이지가 짙어 화면이 낡아 보였다. `--sheet` 자체를 고치지 않은 까닭: 다이얼로그 안 묶음 바탕은 흰 판 위라 더 밝아지면 묻히고, 폰과 파생 테마의 가리킴 · 눌림 계산이 그 값을 함께 읽는다.
+
+**받은 말풍선은 `--bubble-other`다** (#8107). 라이트 `--surface-muted`, 다크는 `--surface-muted` 78%에 `--surface`를 섞는다. 까닭: 눌림 면(`--surface-pressed`)으로 칠한 말풍선이 대화에서 가장 무거운 회색이었다. 옅어진 만큼 두 자리를 함께 옮겼다: 줄이 가리킴 · 키보드 초점 면을 칠하는 동안에는 예전 면으로 돌아가고(라이트에서 두 면의 거리가 OKLab 0.009), 말풍선 안의 코드 · 인용 카드는 `--surface`로 파낸다.
+
+#### 주황은 응답이 필요할 때만 — 고른 것은 회색 (#8107, owner 2026-12-22)
+
+- **「응답 필요」는 말도 색도 하나다.** 지금 보는 사람의 답을 기다리는 자리(인박스 줄과 그 상세의 제목 · 입력창 위 줄 · 부른 글 아래 한 장)는 `NeedsReply` 부품 하나를 쓴다: 그릇 없이 `--signal-text` · 굵기 650(`needs-reply`). 줄마다 상태 칩이 서는 목록(세션 줄 · 작업 줄)은 같은 말을 `--signal-soft` 그릇에 담는다. 흑연 테마에서는 이 색이 파랑이다.
+- **고른 것은 `--selected`다**(클래스는 그대로 `bg-accent-soft`). 값은 `--surface-pressed`다. 확정 시안의 잉크 7 · 9%는 라이트에서 `--surface-hover`와 거리 0.001, 다크에서 `--muted-soft`와 0.004라 고른 줄이 옆의 가리킨 줄 · 줄 안의 칩과 같은 회색이 됐다. 네 회색(가리킴 · 고름 · 누름 · 칩)이 63 테마 · 모드에서 모두 0.02 이상 갈리는 가장 옅은 값이 이것이다.
+- 고른 줄을 누르면 `--muted-soft`로 한 단 더 간다. 고른 줄 위의 톤 글자 · 입력 테두리 · 초점 고리는 잉크를 12% 섞은 값으로 다시 묶는다(`tokens.css` 「고른 줄」). 그대로 두면 노을띠 신호 글자 4.23, 흑연 에이전트 글자 4.16이다.
+- 라디오 · 체크 상자의 색은 `accent-ink`다.
+- **그대로 신호색인 것**: 내 말풍선 · 안 읽음 점과 수 · 멘션 · 커서 · 초점 고리 · 내가 단 반응(증보 8 R-4). 이것들은 「고른 것」이 아니라 나에게 온 것 · 내 것이다.
+
+#### 에이전트 얼굴의 일곱 단 (#8107, owner 2026-12-22)
+
+사진이 없는 에이전트는 모두 같은 하늘색 네모라 이름을 읽어야 갈렸다. 이제 일곱 단으로 갈린다. 단은 코어 `agentFaceTone(id)`가 **에이전트 id만** 보고 정한다: 이름을 바꿔도, 어느 화면 · 기기에서도 같다. 사진이 있으면 사진이 먼저이고, 기본 신원(코메토)은 자기 그림이다. id로 고르므로 에이전트가 일곱보다 적어도 단이 겹칠 수 있다. 이름은 늘 곁의 글자가 말한다.
+
+| 단 | 라이트 채움 | 다크 채움 | 모양 |
+|---|---|---|---|
+| 1 | `--agent` 52% + 먹 | `--agent` 92% + 흰 | 짙은 남색. 남색 띠 위에서는 가는 테를 얹는다 |
+| 2 | `--agent` 48% + `#3b80ce` | `--agent` 36% + `#0d3f7a` | 선명한 파랑 |
+| 3 | `--agent` 38% + 흰 | `--agent` 34% + 먹 | 중간 |
+| 4 | `--agent` 17% + 흰 | `--agent` 18% + 먹 | 옅음 |
+| 5 | `--surface` | `--surface` | 흰 면 + 안쪽 테 1.5 |
+| 6 | `--agent-teal` | `--agent-teal` 88% + 흰 | 청록 |
+| 7 | `--agent-teal` 20% + 흰 | `--agent-teal` 26% + 먹 | 옅은 청록 |
+
+청록을 더한 까닭: 파랑의 짙기만으로는 다섯까지만 갈렸다. 1~5단은 `--agent`를 섞으므로 테마를 따라간다. 2단은 시안보다 조금 짙다(시안 값은 63 가운데 21곳에서 글자가 4.5에 못 미쳤다). 얼굴 글자의 대비는 최저 4.53이다. 4단과 7단은 라이트에서 거의 같은 밝기라(OKLab 0.02 미만) 색상과 이니셜로만 갈린다.
+
+여기 적은 값의 글자 대비 4.5는 `themes/derivedCatalog.contract.test.ts` 「앱 전체 다듬기」가 첫 파티 6 + 카탈로그 57에서 CSS의 식을 읽어 잰다.
 
 컴포넌트는 의미 토큰만 소비한다. ADR-0174 액센트 id는 `src/design/themes/*.css`가 `:root[data-palette="dawnsky"][data-accent]`로 **신호 네 값**만 다시 묶는다(값은 core `resolvePreset`). 주 버튼은 어떤 바인딩도 칠하지 않는다. 온보딩 S0과 브랜드 락업(`.brand-lockup`)은 이 재정의의 영향권 밖이다(ADR-0174 D4).
 
@@ -105,9 +136,9 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 
 - **순흑·순백 없음.** 종이의 흰색은 `#fffefc`. 반투명 층(스크림·유리 가장자리)은 칠이 아니라 그늘이라 예외다. **폰 사진 뷰어의 무대**(`tokens.ts` 의 `photoStage`: 순흑 바탕·순백 글리프)는 테마와 무관한 폰 전용 예외다 — 사진은 어두운 방에서 가장 잘 보이고, 값이 아니라 대비 **관계**를 `attachmentViewer.test.tsx` 가 잰다(#4297).
 - **인디고/네온 보라 금지.** 에이전트는 새벽 남색(`--agent`)이고, `tokens.css`가 *"never neon AI purple"*이라고 적는다.
-- **`--line`은 나누고, `--line-strong`은 텍스트 입력 그릇을 그린다(3:1).** ADR-0189 D6: **버튼은 채움 알약이다**(`Button` 다섯 변형 모두 테두리가 없다 — 주 = 잉크 채움, 보조·outline = `--surface-muted` 채움, 파괴 = `--danger-fill`, ghost = 채움 없음). outline 테두리는 `Input`·`Select`·컴포저처럼 **값을 받는 그릇에만** 남는다. `--line-strong`은 입력이 설 수 있는 모든 면(표면·보조 면·시트·바닥 정지점·선택 행)에서 3:1을 넘도록 core가 골랐고, 3:1을 깨는 완화는 금지.
+- **`--line`은 나누고, `--line-strong`은 텍스트 입력 그릇을 그린다(3:1).** ADR-0189 D6: **버튼은 채움 알약이다**(`Button` 다섯 변형 모두 테두리가 없다 — 주 = 잉크 채움, 보조·outline = `--surface-muted` 채움, 파괴 = `--danger-fill`, ghost = 채움 없음). outline 테두리는 `Input`·`Select`·컴포저처럼 **값을 받는 그릇에만** 남는다. `--line-strong`은 입력이 설 수 있는 모든 면(표면·보조 면·시트·바닥 정지점)에서 3:1을 넘도록 core가 골랐고(고른 줄 위에서는 #8107이 다시 묶은 값으로 선다), 3:1을 깨는 완화는 금지.
 - **유리는 `glass` 유틸 하나로만.** 반투명 `--glass` + 흐림 22·채도 1.4. 투명도 줄이기·고대비·`backdrop-filter` 미지원에서는 불투명(`--surface`, 미지원은 94%)으로 물러난다(ADR-0189 D7). 실제 렌더 대비는 캡처로만 잰다(`runtime-unverified`).
-- **카드는 테두리 없이 뜬다.** `Card` = 반경 20 · `--surface` · rest 그림자 · 안 여백 14. 고대비에서만 `card-edge`가 `--line-strong` 1px를 두른다.
+- **카드는 가는 테 하나와 1px 그림자로 뜬다**(#8107, §2.6). 테는 rest 그림자가 그리므로 카드가 자기 테두리를 따로 두르지 않는다. `Card` = 반경 20 · `--surface` · rest 그림자 · 안 여백 14. 고대비에서만 `card-edge`가 `--line-strong` 1px를 두른다.
 - **텍스트 입력 그릇은 포인터 포커스에서 보더 색을 바꾸지 않는다** (#1866, buzz 동형). 컴포저(채널·스레드)와 관전 터미널 그릇은 `focus-visible-within:focus-ring`: Tab 모달리티와 자식 `:focus-visible`에서만 기존 인셋 링. 안쪽 textarea(컴포저 입력, xterm `.xterm-helper-textarea`)는 클릭에도 `:focus-visible`이 매치되므로 `:focus-within`만으로는 갈리지 않는다. Input/Select/outline 버튼은 프리미티브의 `focus-visible:focus-ring`이 그대로 진다.
 - **위험 순서의 자는 대비가 아니라 채도(OKLab C)다** — `danger > warn > ink-muted`. AA를 한참 넘긴 두 톤은 대비 축에서 구분되지 않는다.
 - **스크림은 색이 아니라 방향이다** — 어느 스킴에서든 뒤를 어둡게 한다.
@@ -123,7 +154,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | 축 | 토큰 | 하는 일 |
 |---|---|---|
 | 상호작용 상태 | `--surface-hover` · `--surface-pressed` · `--accent-soft` | 가리킨 행 · 눌린 본문 행 · 선택된 행. **켜졌다 꺼진다** |
-| 칩의 그릇 | `--muted-soft` · `--ok-soft` · `--warn-soft` · `--danger-soft` | 칩 한 개가 서는 옅은 채움. **늘 있다** |
+| 칩의 그릇 | `--muted-soft` · `--ok-soft` · `--warn-soft` · `--danger-soft` · `--signal-soft`(「응답 필요」, #8107) | 칩 한 개가 서는 옅은 채움. **늘 있다** |
 
 **「그냥 다른 회색」이 답이 아닌 것은 취향이 아니라 산술이다.** 라이트에서 `--ink-muted`가 AA를 지키려면 바탕 휘도가 0.769 이상이어야 하는데 `--surface-hover`가 0.7704다 — 바닥에 이미 붙어 있다. 칩 그릇이 설 수 있는 띠는 [0.769, 0.9911(종이)] 하나뿐이고 표면 다섯이 그것을 이미 나눠 갖고 있어, **여섯 번째 중립이 얻을 수 있는 최선의 최소 분리는 1.06:1**이다. 명도만으로 그릇을 세우는 설계는 거기서 끝나고, 남는 자가 §3.1의 위험 위계를 재던 것과 같은 축의 **OKLab 거리**다(`--danger-fill`이 `--accent`와 섞이지 않았음을 증명한 그 자). 그래서 그릇의 생존은 두 자로 정의된다: 대비 ≥ 1.05 **그리고** OKLab 거리 ≥ 0.02. 하나만 걸면 「대비는 넘는데 눈에는 같은 회색」이 통과한다.
 
@@ -141,7 +172,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 
 컨트롤 변형표(`button.tsx`)는 기하가 다르므로 자동으로 빠진다 — 컨트롤이 `--accent-soft`를 선택 상태로 입는 것은 이 규칙의 대상이 아니라 그 토큰이 하는 일 그 자체다. 반대로 **컨트롤이 칩 기하를 빌려 쓰면** 걸린다(관전 터미널 토글·설치 마법사 단계 표시기). 그 둘은 그릇이 아니라 기하가 결함이고, 잔량 표가 그 갈림을 적어 둔다.
 
-**남은 잔량 34건**(칩 그릇) **+ 7건**(손 기하). 천장은 `chipVessel.test.ts` 잔량 표와 **같은 수**다. 새 칩이 늘리면 붉다. 이미 잔량이던 컨트롤에 눌림 채움이 생기면 표와 천장을 같이 올린다 — UX-R1e 가 관전 터미널 토글에 `active:bg-surface-pressed` 를 얹어 33에서 34가 된 것이 그 경우다(새 칩이 아니라 세 번째 상호작용 상태). 수리는 표를 줄이지 않으면 붉다. 잔량은 **더 이상 「전부 rule-only」가 아니라 「지금은 전부 rule-only」**이고, 그것이 살아 있지 않은 이유도 표에 적혀 있다: 타임라인 칩 스무 개를 지켜 주는 것은 「행이 hover하지 않아서」가 **아니라**(`MessageRow.tsx:473`은 hover한다) 사이에 낀 불투명한 `bg-surface-raised` 카드다. 그 카드를 평평하게 만드는 사람이 칩 스무 개를 한꺼번에 지운다.
+**남은 잔량 30건**(칩 그릇. #8107이 사람을 기다리는 칩 넷을 `--signal-soft`로 옮겨 34에서 내려왔다) **+ 7건**(손 기하). 천장은 `chipVessel.test.ts` 잔량 표와 **같은 수**다. 새 칩이 늘리면 붉다. 이미 잔량이던 컨트롤에 눌림 채움이 생기면 표와 천장을 같이 올린다 — UX-R1e 가 관전 터미널 토글에 `active:bg-surface-pressed` 를 얹어 33에서 34가 된 것이 그 경우다(새 칩이 아니라 세 번째 상호작용 상태). 수리는 표를 줄이지 않으면 붉다. 잔량은 **더 이상 「전부 rule-only」가 아니라 「지금은 전부 rule-only」**이고, 그것이 살아 있지 않은 이유도 표에 적혀 있다: 타임라인 칩 스무 개를 지켜 주는 것은 「행이 hover하지 않아서」가 **아니라**(`MessageRow.tsx:473`은 hover한다) 사이에 낀 불투명한 `bg-surface-raised` 카드다. 그 카드를 평평하게 만드는 사람이 칩 스무 개를 한꺼번에 지운다.
 
 **이 층이 재지 않는 축: 칩의 테두리.** `bg-*`만 읽는다. `SettingsFields`의 `StatusChip`은 `border-ok`/`border-warn`/`border-danger`/`border-line` 다섯 톤 셀로 일곱 설정 표면에 살아 있고, `AgentTurnBadge.tsx:34`·`AgentWorkPanel.tsx:233-234`도 `border border-warn`을 두른다(`AgentHubRoute`의 그 자리는 UX-R4a #1957이 그릇으로 걷었다) — #1516이 검증 칩 **하나**에서 「컨트롤 문법」이라 판정해 걷어낸 것이 바로 그 모양이다. 즉 웹의 제거는 아직 한 칩에 그쳤고, 그 축에는 기계 강제가 **아예 없다**(§5.3).
 
@@ -208,6 +239,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | `rounded-2xl` | 20 | 카드 · 다이얼로그 · 팝오버 |
 | `rounded-full` | pill | 수 배지 · 칩 · 얼굴 · 스위치처럼 단추가 아닌 알약 |
 | `rounded-button` · `rounded-button-sm` (유틸) | 고르지 않으면 pill(`rounded-full`과 같은 값) | 공용 단추 부품(`Button` 종류 넷 × 크기 넷 · 원형 `icon` · `IconButton` · 보내기). 이 기기에서 단추 모양을 고르면 둥근 네모 10(작게 `-sm` 8) · 각진 4가 된다(`design/buttonShape.ts`, 테마와 따로 저장). 사다리 값이 아니라 `--button-radius` · `--button-radius-sm` 두 변수다. 호출처가 넘긴 `rounded-*`는 그대로 이기고, 로그인 전 화면 · 온보딩 틀이 떠 있는 동안에는 값이 서지 않는다 |
+| `rounded-agent-face` (유틸) | 변의 28% (24 → 7 · 32 → 9 · 112 → 31) | 에이전트 얼굴(#8107). 6 고정이면 큰 얼굴이 각져 보였다. 사다리 값이 아니라 크기를 따르는 비율이다 |
 | `image-corner` (유틸) | min(10, 변의 25%) | 줄 보기의 대화 안 이미지와 그 클립 틀(§2.10 「기존 웹 인라인 이미지」). 사다리 값이 아니라 `--radius-md` 를 상한으로 둔 비율 규칙이다. 웹 · 폰 말풍선 보기의 사진 · 격자 바깥 · 타일 · 영상 포스터는 이 유틸이 아니라 묶음 모서리(기본 18 — 개인 설정이 있으면 그 값, 맞닿는 보낸 쪽 4, 표시 높이의 1/4 상한 — A-1 · A-2, ADR-0189 증보 8)를 쓴다 |
 
 **표의 줄 예외 (#5640, owner 2026-11-12).** 열 머리글과 줄 사이 구분선(`border-t border-line`, 첫 줄 빼고 — #5738)이 있는 표(「작업」 목록)의 줄은 `rounded-lg`가 아니라 **각진 띠**다. 가리킴·펼침·눌림 채움과 키보드 초점 링이 구분선 사이를 줄 끝에서 끝까지 채운다(반경 0). 둥근 채움은 구분선과 모서리가 어긋나고, 줄에 딸린 컨트롤 층이 띠 밖에 남는다. 열 머리글이 없는 목록(사이드바·메뉴, 그리고 줄 사이 구분선이 있는 받은함)의 행 선택은 그대로 `rounded-lg`이고, 둥근 모서리의 줄은 카드(그리드)의 것이다. 띠 안의 칩·단추는 자기 반경을 지킨다. 기계: #5640 브라우저 띠 단언(네 모서리 픽셀 · 반경 0) 실측.
@@ -222,7 +254,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 
 ### 2.5 타이포
 
-**역할이지 크기가 아니다.** 웹은 `text-timestamp`(11, 캡션) / `text-meta`(12) / `text-code`(13) / `text-label`(14) / `text-body`(15) / `text-heading`(16) / `text-title`(17) / `text-display`(22)이고 각 롤이 자기 줄 높이를 동봉한다(Accepted, [typography-proposal.md](typography-proposal.md) §3.1, #3774). 굵기는 400/500/600/700만 쓴다(800 폐지). `body-strong`은 크기 토큰이 아니라 `text-body font-semibold`다. `--text-*: initial`이 스톡 스케일을 지우므로 `text-sm`은 **컴파일되지 않는다**. `text-[13px]`는 — 간격과 같은 이유로 — **컴파일된다**; 그것을 막는 것은 프리플라이트 `arbitrary_tw`다. CSS 안의 `font-size: 13.5px` 같은 리터럴은 `designSystem.test.ts` 「토큰 밖 글자 크기 금지」가 막는다. 외부 폰트·CDN은 프리플라이트 `external_font`가 막는다.
+**역할이지 크기가 아니다.** 웹은 `text-timestamp`(11, 캡션) / `text-meta`(12) / `text-code`(13) / `text-label`(14) / `text-body`(15) / `text-heading`(16) / `text-title`(17) / `text-display`(22)이고 각 롤이 자기 줄 높이를 동봉한다(Accepted, [typography-proposal.md](typography-proposal.md) §3.1, #3774). 굵기는 400/500/600/700만 쓴다(800 폐지). 예외는 「응답 필요」의 650 하나다(`needs-reply`, #8107: 12px 글자에서 600은 곁의 이름과 같고 700은 뭉친다). `body-strong`은 크기 토큰이 아니라 `text-body font-semibold`다. `--text-*: initial`이 스톡 스케일을 지우므로 `text-sm`은 **컴파일되지 않는다**. `text-[13px]`는 — 간격과 같은 이유로 — **컴파일된다**; 그것을 막는 것은 프리플라이트 `arbitrary_tw`다. CSS 안의 `font-size: 13.5px` 같은 리터럴은 `designSystem.test.ts` 「토큰 밖 글자 크기 금지」가 막는다. 외부 폰트·CDN은 프리플라이트 `external_font`가 막는다.
 
 **글자 크기는 설정이 고르는 축이다**(웹, ADR-0189 증보 1 D2 · 증보 3 D8, AP-2a #4189). 여덟 롤의 크기·줄 높이는 `calc(var(--type-rem) * 곱수)`이고(`--type-rem` = `1rem` × 배율), 루트 속성 `data-font-size`가 배율(작게 14/15 · 기본 1 · 크게 16/15)을 골라 **본문이 14·15·16px**이 되고 나머지 롤은 같은 비율로 따라간다. 브라우저 줌·루트 글자 크기와 직교하고(`rem`에서 나오므로 그 위에 얹힌다) 레이아웃 rem은 배율을 받지 않는다. 롤을 더할 때도 이 모양을 지킨다 — 리터럴 `rem` 롤은 설정을 비껴간다(`designSystem.test.ts`가 잡는다). 손가락 화면 입력 칸의 16px 바닥은 세 단계 모두에서 지킨다(`fieldTextFloor.browser.test.ts`). **가장 작은 글자는 「작게」의 캡션 `text-timestamp`로 10.3px(11 × 14/15)다.** `typographyScale.test.ts`가 10px 밑으로 내려가는 배율·롤을 막지만 이것은 시험의 안전선이지 정해진 하한 규칙이 아니다. 캡션에 `max()` 바닥을 둘지는 owner 판단으로 [§7](#7-미결-결정) 10번에 열려 있고, 더 작은 배율을 더하려면 그 결정이 먼저다. 값 표는 [themes-2.0.md §5](themes-2.0.md).
 
@@ -250,7 +282,9 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | `--elevation-rest` | `shadow-sm` | 카드. Tailwind v4 `--shadow-sm` |
 | `--elevation-float` | `shadow-lg` | 떠 있는 표면(팝오버·팔레트·드로어). Tailwind v4 `--shadow-lg` + `backdrop-blur` 5px 스크림 |
 
-레시피는 DS2-1(#2713)부터 시안 A의 `--sh1`(rest)·`--sh2`(float)다. 다크는 그림자 대신 안쪽 하이라이트 1px로 층을 나눈다. `light-dark()`는 색에만 쓸 수 있어 두 스킴의 층을 한 목록에 두고 다른 스킴의 층을 투명으로 지운다(`tokens.css` `--shadow-sm`·`--shadow-lg`). 테마는 그림자를 바꾸지 않는다(ADR-0189 D2).
+**rest는 가는 테 하나와 1px 그림자다** ([#8107](https://github.com/yeomyeonggeori/oort/issues/8107), owner 2026-12-22): `0 0 0 1px --hairline`(잉크 8 · 10%) + `0 1px 2px`. 까닭: 시안 A의 번진 그림자(`--sh1`, 아래로 24px)가 카드를 바탕에서 뿌옇게 띄워 낡아 보였다. 테를 잉크의 반투명으로 그려 어느 면 · 어느 테마에서도 같은 세기다. rest를 입은 상자는 자기 `border-line`을 따로 두르지 않는다(두 줄이 된다): `card-edge`나 투명 테두리로 자리만 잡는다. 폰의 rest(`ELEVATION`)는 아직 시안 A 값이다(다음 칸).
+
+float은 DS2-1(#2713)의 시안 A `--sh2` 그대로다. 다크는 그림자 대신 안쪽 하이라이트 1px로 층을 나눈다. `light-dark()`는 색에만 쓸 수 있어 두 스킴의 층을 한 목록에 두고 다른 스킴의 층을 투명으로 지운다(`tokens.css` `--shadow-sm`·`--shadow-lg`). 테마는 그림자를 바꾸지 않는다(ADR-0189 D2).
 
 **겹침 층은 고도의 다른 축이다** (#2044 · #2075 · #1919). 그림자가 「떴다」를 말하면, 히트 테스트는 층이 말한다. D6 스크림(`scrim-blur` 5px)은 시각이고, 아래 세 이름이 클릭이 어디에 닿는지를 잠근다. 숫자는 `tokens.css` `--layer-*` 한 곳뿐이고, 표면은 `layer-content-float` / `layer-overlay-scrim` / `layer-overlay-surface` 만 적는다. `z-10`·`z-50` 손기입은 이 축에서 금지.
 
@@ -405,7 +439,7 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
 - **허들 참가자 이름 글은 제목이 다 선 뒤 남는 폭만 받는다**(#5184). Live 칩은 점 + 낱말(+ 폰 폭의 인원수)로 **고정 폭**이고, 「Nadia, 곽성재 외 3명」은 칩 밖, 제목 칸의 꼬리(`channel-head-tail`, 토픽과 같은 칸)에 선다. 이름 글이 칩 안에 있을 때는 그 글 폭이 컨트롤 묶음의 기본 폭을 부풀려 제목이 먼저 깎였고(1440에서 313/443px) 좁은 판에서는 머리가 3~4줄로 접혔다. 꼬리는 기준 폭 0이라 제목(과 핸들) 뒤 남는 폭만 받고(폰 폭 600 미만에는 칸 자체가 없다: 설 것이 전부 `wide-only`라 빈 칸이 칸 틈 8을 제목에서 가져가지 않게), 스스로 컨테이너(`channel-tail`)라 **8rem보다 좁으면 조각이 아니라 통째로 숨는다**. 이름 글은 토픽보다 먼저 폭을 받는다. 전문은 칩의 낭독(`sr-only`)과 `title`에 남고, 꼬리의 글은 `aria-hidden`이되 같은 전문을 `title`로 가져서 말줄임된 글 위에서도 뜬다. 참가 중에는 칩 래퍼가 머리가 좁으면 `display: none`이 되어 그 안의 `sr-only`도 접근성 트리에서 빠지므로, 낭독은 칩 래퍼 밖의 `sr-only` 한 곳이 맡고 칩은 `announce={false}`로 중복 낭독을 끈다(폰 폭에서도 참가자 전문이 읽힌다).
 - **참가 중의 칩과 이름 글은 머리가 좁으면 함께 양보한다**(#5184). 마이크 묶음·나가기가 이미 「참가 중」을 말하므로, 머리 안쪽 폭이 26rem(416px) 밑이면 둘이 빠진다(칩은 `channel-head-live-joined`, 이름 글은 `channel-head-names`의 `[data-joined]`, 머리가 `channel-head` 컨테이너). 계획 독 + 참가 중의 컨트롤 묶음은 칩까지 한 줄에 약 387px라 데스크탑 최소 창(안쪽 346)에 안 들어가 머리가 세 줄로 접혔다. 서 있는 허들에 **참가하기 전**의 칩(참가 단추 옆)은 양보하지 않는다: 그 칩이 「지금 허들이 열려 있다」는 유일한 표지다.
 
-**머리 단추는 연한 선으로 구분한다.** 단추마다 1px `--line`의 둥근 사각이다(34 · `rounded-md`, 숫자가 붙으면 너비만 는다). 상태는 전부 토큰이다: 호버 `--surface-hover`, 눌림 `--surface-pressed`, 열림은 호버 채움, 초점 링, 켜짐은 신호 면에 투명 선. 이것은 두 규칙의 **예외**다: ADR-0189 D6의 「outline 테두리는 텍스트 입력 그릇에만」과 #1210 D1의 「컨트롤 경계는 3:1(`--line-strong`)」. owner의 지시(2026-10-26, 「버튼에 아주 연하게 구분이 되어 있으면 좋을 거 같고(선같은 느낌)」)를 planner가 위임 문구로 받아 ADR-0189 증보 6에 기록했다. 선은 어포던스가 아니라 구분이다(컨트롤이라는 말은 아이콘과 호버 채움이 한다). 대비를 높이는 사용자에게는 3:1 선이 돌아온다. 입력 그릇의 3:1 규칙은 그대로다. 구현은 `channelHeaderControlClass` 한 곳이다.
+**머리 단추는 연한 선으로 구분한다.** 단추마다 1px `--line`의 둥근 사각이다(34 · `rounded-md`, 숫자가 붙으면 너비만 는다). 상태는 전부 토큰이다: 호버 `--surface-hover`, 눌림 `--surface-pressed`, 열림은 호버 채움, 초점 링, 켜짐은 고른 것의 회색 면(#8107)에 투명 선. 이것은 두 규칙의 **예외**다: ADR-0189 D6의 「outline 테두리는 텍스트 입력 그릇에만」과 #1210 D1의 「컨트롤 경계는 3:1(`--line-strong`)」. owner의 지시(2026-10-26, 「버튼에 아주 연하게 구분이 되어 있으면 좋을 거 같고(선같은 느낌)」)를 planner가 위임 문구로 받아 ADR-0189 증보 6에 기록했다. 선은 어포던스가 아니라 구분이다(컨트롤이라는 말은 아이콘과 호버 채움이 한다). 대비를 높이는 사용자에게는 3:1 선이 돌아온다. 입력 그릇의 3:1 규칙은 그대로다. 구현은 `channelHeaderControlClass` 한 곳이다.
 
 **툴팁.** 머리 단추는 전부 공용 `Tooltip`(`clients/web/src/design/ui/tooltip.tsx`)을 쓰고 네이티브 `title`은 쓰지 않는다(둘이 같이 뜬다). 면은 연회색 알약이다: 중립 칩 그릇 `--muted-soft` 한 면, 반경 `--radius-md`(10), 글자 `text-meta`, 여백 12×6, 선도 그림자도 없다. 처음 가리킬 때의 지연은 120ms(`TOOLTIP_DELAY_MS`, 사다리 `--motion-instant`와 같은 수: 새 숫자를 만들지 않는다. 이 지연이 지나가는 포인터도 거른다: 트리거 위에 그만큼 머물러야 뜨고 그 전에 나가면 취소된다. 예전 값 500은 owner가 느리다고 했다, #5192). 툴팁이 떠 있거나 방금(300ms 안, `TOOLTIP_SKIP_DELAY_MS`) 닫혔으면 옮겨 간 트리거의 툴팁은 지연 없이 바로 뜬다(`design/ui/tooltipGroup.ts`, 앱 전체가 한 무리). 틈 4, 키보드 `:focus-visible`은 지연 없이 즉시, 눌림·나감·Esc는 즉시 닫힘, 터치는 띄우지 않는다. 접근성: 툴팁은 `aria-hidden`이고 이름은 트리거의 `aria-label`이 진다(문구는 이름과 같아야 하고, 키 힌트만 툴팁에 더할 수 있다).
 - **머리 단추의 방향은 아래다.** 본문 판이 `overflow: clip`이고 머리 위쪽 여백(13)이 툴팁 높이보다 낮아 위로는 잘린다. 머리의 맨 오른쪽 단추(⋮)는 `align="end"`로 오른쪽 끝을 맞춘다.
@@ -614,7 +648,7 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 
 **④ 아바타 + 접속 점 — 도려낸 자리에 앉는 점** (`features/presence/AvatarStatus.tsx` 한 부품, [#5786](https://github.com/yeomyeonggeori/oort/issues/5786), owner 2026-11-13 QA 15)
 
-- 아바타: 사람은 원(`rounded-full`), 에이전트는 둥근 네모(`rounded-sm`) + `--agent-soft` 바탕 · `--agent` 글자(스킬 §9, `features/common/avatarTone.ts`). 사진이 없으면 이니셜. 기본 32, 큰 얼굴 112(`avatar-hero`).
+- 아바타: 사람은 원(`rounded-full`), 에이전트는 둥근 네모(`rounded-agent-face`) + id가 고르는 일곱 단(§2.2 「에이전트 얼굴의 일곱 단」, 스킬 §9, `features/common/avatarTone.ts`). 사진이 없으면 이니셜. 기본 32, 큰 얼굴 112(`avatar-hero`).
 - **점은 아바타를 점 둘레만큼 도려낸 자리에 앉는다**(CSS 마스크, 새 `<svg>` 없음 — ADR-0172). 틈은 비어 있어 그 자리의 바탕(가리킨 줄 · 선택 줄 · 띠 · 카드 · 창)이 그대로 보인다. 예전의 면색 테(`border-surface` 1px)는 바탕이 바뀌면 색 테로 드러났다(QA 15). 점이 없으면(모름) 도려내지 않는다.
 - 코어 `statusBadgeGeometry`가 얼굴 크기·톤·사람/에이전트에서 점 지름과 틈을 정한다. 웹·데스크탑은 `data-status-dot-size`로, 폰은 같은 함수의 반환값으로 그린다. 비율: 작은 얼굴(≤ 24)은 1/3, 보통 얼굴은 ≈ 38%(짝수 반올림), 점은 28 을 넘지 않는다(큰 얼굴 25%) · 틈 = 점의 1/7, 최소 2. 사람 오프라인만 기본 지름의 70%를 짝수로 반올림한다. 점의 오른쪽·아래 끝은 얼굴 모서리에 고정하고, 도려낸 원은 점과 같은 중심에서 반지름에 틈을 더한다. 얼굴과 이름의 자리는 그대로다.
 
@@ -718,9 +752,9 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 
 | 표면 | 모서리 | 테두리 | 면 | 그림자 단 | 유리 배경 위 | 나타남 / 사라짐 | 누르는 자리 | 초점 고리 | 폰 대응 |
 |---|---|---|---|---|---|---|---|---|---|
-| 위 · 아래 이동 알약 (`UnreadPill`, D1) | 완전 알약 (`rounded-full`) | `1px --line` 70% (`toolbar-float`; 고대비 `--line-strong`, 평소 `--line-strong` 금지) | `toolbar-float` (`--surface-raised` 85% + 4px 블러; 미지원 95%; 투명도 줄이기·고대비·대화 배경화면 불투명) | `shadow-sm` (`--elevation-rest`) | 본문 판 불투명이라 `toolbar-float` 그대로 (고정 배경화면 위 불투명) | 바닥 이탈 240ms 뒤(`JUMP_LATEST_SHOW_DELAY_MS`) 180ms(`--motion-fast`) 동안 6px 올라옴(`motion-pill-enter`) / 사라짐 120ms(`--motion-instant`, `motion-pill-exit`); 동작 줄이기 0ms | 포인터 높이 32(`h-control`) · 손가락 기기 44(`tap-target` · `hover: none`); 새 글 수 잉크 배지(`sidebar-badge bg-primary text-on-primary`, 99 넘으면 `99+` — `CHIP_COUNT_CAP`), 글자 12 굵게(600) | 인셋 2px 신호색 (`focus-visible:focus-ring`, `-2px`) | 「최신으로」 유리 원 44 + 수 배지 |
-| 고른 글 서식 막대 (`ComposerFormatTray`, D2) | 완전 알약 (`rounded-full`, 안쪽 4 `p-1` · 사이 2 `gap-toolbar` · 단추 32 원 · 글자 모양 셋과 링크 사이 `1×16` `--line`) | `1px --line` 70% (`toolbar-float`; 고대비 `--line-strong`, 평소 `--line-strong` 금지) | `toolbar-float` (`--surface-raised` 85% + 4px 블러; 미지원 95%; 투명도 줄이기·고대비·대화 배경화면 불투명) | `shadow-sm` (`--elevation-rest`) | 본문 판 불투명이라 `toolbar-float` 그대로 (고정 배경화면 위 불투명, `layer-overlay-surface` 포털) | 나타남 180ms 페이드(`motion-fast-enter`) / 사라짐 즉시; 동작 줄이기 0ms | 단추 32×32 원(`size-control rounded-full`, 켜진 색 `bg-accent-soft text-ink`); 손가락 기기(`hover: none` · `pointer: coarse`) 미노출 | 단추마다 인셋 2px 신호색 (`focus-visible:focus-ring`, 로빙 `← → Home End` · `Tab` · `Esc`) | 빠른 반응 띠 (단추 44) |
-| 줄 도구 막대 (`MessageHoverToolbar`, #4324) | 완전 알약 (`rounded-full`, 안쪽 4 `p-1` · 사이 2 `gap-toolbar` · 단추 32 원 · 구분선 `1×16` `--line`) | `1px --line` 70% (`toolbar-float`; 고대비 `--line-strong`, 평소 `--line-strong` 금지) | `toolbar-float` (`--surface-raised` 85% + 4px 블러; 미지원 95%; 투명도 줄이기·고대비·대화 배경화면 불투명) | `shadow-sm` (`--elevation-rest`) | 본문 판 불투명이라 `toolbar-float` 그대로 (고정 배경화면 위 불투명) | 나타남 180ms 페이드(`motion-fast-enter`) / 사라짐 즉시; 동작 줄이기 0ms | 단추 32×32 원(`size-control rounded-full`); 손가락 기기(`hover: none`) 미노출(길게 누르기 시트) | 단추마다 인셋 2px 신호색 (`focus-visible:focus-ring`, 행 로빙 그룹) | 길게 누르기 시트 안 빠른 반응 띠 (단추 44) |
+| 위 · 아래 이동 알약 (`UnreadPill`, D1) | 완전 알약 (`rounded-full`) | `shadow-sm`이 그리는 가는 테 (`toolbar-float`; 고대비 `--line-strong`, 평소 `--line-strong` 금지) | `toolbar-float` (`--surface-raised` 85% + 4px 블러; 미지원 95%; 투명도 줄이기·고대비·대화 배경화면 불투명) | `shadow-sm` (`--elevation-rest`) | 본문 판 불투명이라 `toolbar-float` 그대로 (고정 배경화면 위 불투명) | 바닥 이탈 240ms 뒤(`JUMP_LATEST_SHOW_DELAY_MS`) 180ms(`--motion-fast`) 동안 6px 올라옴(`motion-pill-enter`) / 사라짐 120ms(`--motion-instant`, `motion-pill-exit`); 동작 줄이기 0ms | 포인터 높이 32(`h-control`) · 손가락 기기 44(`tap-target` · `hover: none`); 새 글 수 잉크 배지(`sidebar-badge bg-primary text-on-primary`, 99 넘으면 `99+` — `CHIP_COUNT_CAP`), 글자 12 굵게(600) | 인셋 2px 신호색 (`focus-visible:focus-ring`, `-2px`) | 「최신으로」 유리 원 44 + 수 배지 |
+| 고른 글 서식 막대 (`ComposerFormatTray`, D2) | 완전 알약 (`rounded-full`, 안쪽 4 `p-1` · 사이 2 `gap-toolbar` · 단추 32 원 · 글자 모양 셋과 링크 사이 `1×16` `--line`) | `shadow-sm`이 그리는 가는 테 (`toolbar-float`; 고대비 `--line-strong`, 평소 `--line-strong` 금지) | `toolbar-float` (`--surface-raised` 85% + 4px 블러; 미지원 95%; 투명도 줄이기·고대비·대화 배경화면 불투명) | `shadow-sm` (`--elevation-rest`) | 본문 판 불투명이라 `toolbar-float` 그대로 (고정 배경화면 위 불투명, `layer-overlay-surface` 포털) | 나타남 180ms 페이드(`motion-fast-enter`) / 사라짐 즉시; 동작 줄이기 0ms | 단추 32×32 원(`size-control rounded-full`, 켜진 색 `bg-accent-soft text-ink`); 손가락 기기(`hover: none` · `pointer: coarse`) 미노출 | 단추마다 인셋 2px 신호색 (`focus-visible:focus-ring`, 로빙 `← → Home End` · `Tab` · `Esc`) | 빠른 반응 띠 (단추 44) |
+| 줄 도구 막대 (`MessageHoverToolbar`, #4324) | 완전 알약 (`rounded-full`, 안쪽 4 `p-1` · 사이 2 `gap-toolbar` · 단추 32 원 · 구분선 `1×16` `--line`) | `shadow-sm`이 그리는 가는 테 (`toolbar-float`; 고대비 `--line-strong`, 평소 `--line-strong` 금지) | `toolbar-float` (`--surface-raised` 85% + 4px 블러; 미지원 95%; 투명도 줄이기·고대비·대화 배경화면 불투명) | `shadow-sm` (`--elevation-rest`) | 본문 판 불투명이라 `toolbar-float` 그대로 (고정 배경화면 위 불투명) | 나타남 180ms 페이드(`motion-fast-enter`) / 사라짐 즉시; 동작 줄이기 0ms | 단추 32×32 원(`size-control rounded-full`); 손가락 기기(`hover: none`) 미노출(길게 누르기 시트) | 단추마다 인셋 2px 신호색 (`focus-visible:focus-ring`, 행 로빙 그룹) | 길게 누르기 시트 안 빠른 반응 띠 (단추 44) |
 | 공용 툴팁 (`Tooltip`, §2.9 · D2) | 10 (`--radius-md`; 자판 칩 6 `--radius-sm`) | 없음 | 불투명 `--muted-soft` (글자 `--ink-base`; 자판 칩 `--surface` + `text-timestamp` 모노) | 없음 | 불투명 그대로 (띠 · 유리 위에서도 `--ink-base` 유지) | 포인터 120ms 지연(`TOOLTIP_DELAY_MS`, 무리 옮겨 감 0ms · 300ms 창) + 180ms 2px 이동(`motion-tooltip-enter`) / 키보드 지연 0 / 사라짐 즉시; 동작 줄이기 0ms | 없음 (`pointer-events: none`, 시각 보조 `aria-hidden="true"`) | 없음 (트리거가 초점 고리를 진다; 칩이 붙어도 트리거 낭독 이름 불변) | 해당 없음 (손가락에 올려 두기 없음) |
 | 입력창 카드 (`ComposerCard`, D3 — 그대로) | 넓은 창 20 (`--radius-2xl`) · 폰 폭 10 (`--radius-md`) | 넓은 창 `1px --line` (고대비 `--line-strong`) · 폰 폭 `1px --line-strong` | 불투명 `--surface` | 넓은 창 `shadow-lg` (`--elevation-float`) · 폰 폭 없음 | 본문 판 불투명이라 불투명 `--surface` 그대로 | 상주 표면 (없음) | 도구 단추 34 원(`size-icon-button`, 폰 `tap-target` 44; 서식 단추 글리프 `Aa` Lucide `CaseSensitive`) | 카드 바깥 그릇에 인셋 2px 신호색 (`focus-visible-within:focus-ring`) | 폰 입력창 (잉크 보내기 원 36 + 위 화살표; 웹 사2 예정) |
 | 메뉴 (`DropdownMenu` · `ContextMenu`) | 14 (`--radius-lg`, 안쪽 4 `p-1` · 줄 10 `rounded-md`) | `1px --line` | 불투명 `--surface-raised` (`--surface`) | `shadow-lg` (`--elevation-float`, 스크림 없음) | 불투명 그대로 (`layer-overlay-surface`) | 열림 240ms(`motion-enter`) / 닫힘 180ms(`motion-exit`, `POPOVER_MOTION` 코드 값 기준); 동작 줄이기 0ms | 줄 높이 32(`menuRowClass`) · 폰 폭 `tap-target` 44 | 항목마다 인셋 2px 신호색 (`focus-visible:focus-ring`, 방향키 이동) | 붙임 메뉴 · `PageSheet` 안 `ListRow` (유리 카드 · 줄 64 · 열림 약 300 · 닫힘 약 225) |
@@ -730,7 +764,7 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 
 - **유리는 정해진 유틸로만.** 반투명 + 블러는 대화 본문 위 작은 알약 셋(`toolbar-float`, 4px 블러)과 셸 바닥(`glass`, 22px 블러)뿐이다. 메뉴 · 팝오버 · 대화 상자 · 툴팁은 불투명으로 둔다.
 - **달력 · 시각 부품을 품은 대화 상자 안쪽 여백 (#6587).** 예약(`ScheduleDialog`) · 알림 다시 받기(`RemindDialog`) · 일시 중지(`PauseUntilDialog`) · 상태 만료(`SetStatusDialog`)는 모두 안쪽 여백 **24**(`p-6`) 한 규칙으로 맞춘다(폭 560 `max-w-pane-calendar`, 세부 규격은 [components.md](components.md) 「달력과 시각 고르기」 절, `ScheduleDialog.browser.test.ts` · `calendarDialogs.browser.test.ts`가 네 변 24px 계산값을 단정한다).
-- **작은 알약 셋은 `--line-strong`을 입지 않는다.** 위 · 아래 이동 알약 · 고른 글 서식 막대 · 줄 도구 막대는 글 입력 그릇이 아니므로 평소 테두리가 `--line` 70%(`toolbar-float`)이고 그림자는 `shadow-sm`이다. 고대비(`prefers-contrast: more`)에서만 `toolbar-float` 자체가 불투명 `--surface-raised`와 `--line-strong` 테두리로 물러난다.
+- **작은 알약 셋은 `--line-strong`을 입지 않는다.** 위 · 아래 이동 알약 · 고른 글 서식 막대 · 줄 도구 막대는 글 입력 그릇이 아니므로 평소 자기 테두리가 없고(`toolbar-float`) 가는 테까지 `shadow-sm`이 그린다(#8107). 고대비(`prefers-contrast: more`)에서만 `toolbar-float` 자체가 불투명 `--surface-raised`와 `--line-strong` 테두리로 물러난다.
 - **이동 알약의 보이는 글과 낭독 이름.** 새 글이 있을 때 화면에는 짧은 「새 메시지」 + 잉크 수 배지(`sidebar-badge bg-primary text-on-primary`, 사이드바와 같은 상한 `CHIP_COUNT_CAP = 99` → 넘으면 `99+`)를 띄우고, `aria-label`은 정확한 수를 담은 기존 문장 그대로(「새 메시지 N개 보기」 / 위쪽은 「위쪽의 새 메시지 N개 보기」)를 지킨다. 새 글이 없으면 「최신 메시지로 이동」이다.
 - **툴팁 자판 칩과 도구 줄 서식 단추.** 공용 `Tooltip`은 `shortcut` 배열을 받으면 이름 옆에 `<kbd className="tooltip-keycap">` 칩을 붙인다(예: 굵게 `⌘` `B`). 툴팁 면(`--muted-soft`)은 그대로 두고 칩은 `--surface` 채움으로 구분한다. 도구 줄 서식 단추(`ComposerFormatButton`)는 Lucide `CaseSensitive`(「Aa」)를 쓰며 접근 이름 「서식」과 동작은 그대로다.
 - **메뉴·팝오버 움직임 정렬.** §2.6 사다리 표와 이 표 모두 실제 코드(`POPOVER_MOTION`)대로 열림 240ms(`--motion-standard`, `motion-enter`) · 닫힘 180ms(`--motion-fast`, `motion-exit`)로 맞췄다.

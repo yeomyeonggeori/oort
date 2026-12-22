@@ -65,8 +65,8 @@ describe("channelHeaderControlClass", () => {
   it("keeps a pressed terminal on accent-soft with a transparent line, not a second outline", () => {
     const t = tokens(channelHeaderControlClass({ pressed: true }));
     expect(t).toContain("bg-accent-soft");
-    expect(t).toContain("text-signal-text");
-    // 신호 면이 구분을 맡는다. 1px 자리는 그대로(`border`)라 켜고 꺼도 단추 크기가 변하지 않는다.
+    expect(t).toContain("text-ink");
+    // 고른 면이 구분을 맡는다. 1px 자리는 그대로(`border`)라 켜고 꺼도 단추 크기가 변하지 않는다.
     expect(t).toContain("border");
     expect(t).toContain("border-transparent");
     expect(t).not.toContain("border-line");
