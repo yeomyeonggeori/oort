@@ -2395,7 +2395,9 @@
         timed_out, cancelled), durationMs once finished, resultMessageId (the
         agent's newest text message of the run; the id only) and agentReported
         (the closed code-task result the agent reported, ADR-0162 증보 5 C1 and
-        C2, never verified by the server). A mention run's requestedBy is the
+        C2, never verified by the server), and hasWorkItem with workItemNumber
+        (ADR-0222 증보 2026-12-22 K6; the number only when the caller can see that
+        work item). A mention run's requestedBy is the
         person who wrote the mention. who=mine narrows the page to rows the
         caller asked for (requestedBy) or owns (session owner), inside the same
         visibility; who=team (the default) is the whole visible set. A page

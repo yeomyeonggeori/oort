@@ -542,8 +542,8 @@ pub use run_progress::{
     approval_is_named_to_viewer, assemble_run_progress, list_channel_run_progress_base_in_tx,
     list_run_events_in_tx, list_run_ledger_in_tx, redact_unseen_approvals_in_tx,
     visible_channels_in_tx, ActivityTallyRow, ActivityView, AheadRun, JobFacts, LeaseState,
-    PlanStepView, QueueEntry, RunEventInclude, RunEventRow, RunLedger, RunPhase, RunProgressBase,
-    RunProgressRow, ToolTallyRow,
+    PlanCounts, PlanStepView, QueueEntry, RunEventInclude, RunEventRow, RunLedger, RunPhase,
+    RunProgressBase, RunProgressRow, RunResultFacts, ToolTallyRow,
 };
 pub use woken::{
     active_hosted_connection_id_in_tx, load_woken_agent_facts_in_tx, woken_clock_start,
