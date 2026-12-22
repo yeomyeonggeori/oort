@@ -35,6 +35,11 @@ vi.mock("@/features/sidebar/goneUnreadVerdicts", () => ({
 }));
 
 // #3653: 개인 에이전트 부르기는 QueryClient가 필요하다. 이 시험이 보는 것이 아니다.
+// 대화 안 찾기(#6676)는 QueryClient가 필요하다. 이 시험이 보는 것이 아니다.
+vi.mock("@/features/search/useConversationFind", () => ({
+  useConversationFind: () => ({ isOpen: false, highlight: null }),
+}));
+
 vi.mock("@/features/chat/usePersonalCall", () => ({
   usePersonalCall: () => ({
     planFor: () => null,

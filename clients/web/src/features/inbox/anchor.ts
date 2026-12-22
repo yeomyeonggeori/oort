@@ -325,7 +325,9 @@ export interface WatchOptions {
    */
   onExpire?: () => void;
   /** 실제 행을 스크롤하고 강조했을 때 한 번 부른다. 같은 착지를 재실행하지 않게 해요. */
-  onLand?: () => void;
+  onLand?: (row: HTMLElement) => void;
+  /** 착지 표식을 잠깐 칠하는가(기본 참). 대화 안 찾기(#6676)는 자기 표식을 행에 두므로 끈다. */
+  tint?: boolean;
   /**
    * 매 틱마다, 행을 찾기 전에 부른다. 가상 목록은 DOM 오버스캔에 행이 있어도
    * `scrollIntoView`만으로는 창을 옮기지 못하므로, 목록의 `scrollToIndex`를
@@ -398,9 +400,11 @@ function watchForRow(
     // 세면 scrollToIndex가 채 먹히기 전에 워처가 끝나 하이라이트만 깜빡인다.
     if (row && rowInViewport(row)) {
       row.scrollIntoView({ block: "center" });
-      row.classList.add(HIGHLIGHT_CLASS);
-      options.onLand?.();
-      schedule(() => row.classList.remove(HIGHLIGHT_CLASS), HIGHLIGHT_MS);
+      if (options.tint !== false) {
+        row.classList.add(HIGHLIGHT_CLASS);
+        schedule(() => row.classList.remove(HIGHLIGHT_CLASS), HIGHLIGHT_MS);
+      }
+      options.onLand?.(row);
       return;
     }
     if (now() >= deadline) {

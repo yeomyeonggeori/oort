@@ -116,6 +116,195 @@ export const catalog: MessageCatalog = {
       "value": "전체에서 찾기"
     }
   ],
+  "search.find.close": [
+    {
+      "type": 0,
+      "value": "찾기 닫기"
+    }
+  ],
+  "search.find.empty": [
+    {
+      "type": 0,
+      "value": "결과 없음"
+    }
+  ],
+  "search.find.error": [
+    {
+      "type": 0,
+      "value": "검색하지 못했어요."
+    }
+  ],
+  "search.find.loading": [
+    {
+      "type": 0,
+      "value": "찾는 중이에요."
+    }
+  ],
+  "search.find.newer": [
+    {
+      "type": 0,
+      "value": "더 최근 결과"
+    }
+  ],
+  "search.find.notInList": [
+    {
+      "type": 0,
+      "value": "여기에는 없는 글이에요. 스레드 답글일 수 있어요."
+    }
+  ],
+  "search.find.older": [
+    {
+      "type": 0,
+      "value": "더 오래된 결과"
+    }
+  ],
+  "search.find.openLabel": [
+    {
+      "type": 0,
+      "value": "대화 안에서 찾기"
+    }
+  ],
+  "search.find.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "이 채널에서 찾기"
+    }
+  ],
+  "search.find.placeholderDm": [
+    {
+      "type": 0,
+      "value": "이 대화에서 찾기"
+    }
+  ],
+  "search.find.placeholderThread": [
+    {
+      "type": 0,
+      "value": "이 스레드에서 찾기"
+    }
+  ],
+  "search.find.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "search.find.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "search.find.positionSpoken": [
+    {
+      "type": 0,
+      "value": "검색 결과 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "개 중 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "번째"
+    }
+  ],
+  "search.find.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "검색 결과 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "개 이상 중 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "번째"
+    }
+  ],
+  "search.find.refused": [
+    {
+      "type": 0,
+      "value": "이 대화의 글은 찾을 수 없어요."
+    }
+  ],
+  "search.find.reservedKey": [
+    {
+      "type": 0,
+      "value": "지정할 수 없어요. 대화 안에서 찾기 키예요."
+    }
+  ],
+  "search.find.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "search.find.seekFailed": [
+    {
+      "type": 0,
+      "value": "옛 글을 불러오지 못했어요."
+    }
+  ],
+  "search.find.seeking": [
+    {
+      "type": 0,
+      "value": "옛 글을 불러오는 중이에요."
+    }
+  ],
+  "search.find.shortHint": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "자 이상"
+    }
+  ],
+  "search.find.threadLabel": [
+    {
+      "type": 0,
+      "value": "스레드 안에서 찾기"
+    }
+  ],
   "search.group.channels": [
     {
       "type": 0,
@@ -425,6 +614,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "메시지를 검색합니다."
+    }
+  ],
+  "search.palette.conversation": [
+    {
+      "type": 0,
+      "value": "대화"
+    }
+  ],
+  "search.palette.messages": [
+    {
+      "type": 0,
+      "value": "메시지"
+    }
+  ],
+  "search.palette.noMessages": [
+    {
+      "type": 0,
+      "value": "메시지에는 결과가 없어요."
+    }
+  ],
+  "search.palette.viewAll": [
+    {
+      "type": 0,
+      "value": "전체 결과 보기"
     }
   ],
   "search.picker.agent": [
