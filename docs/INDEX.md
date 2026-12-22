@@ -97,7 +97,6 @@
 | [ADR-0234 설치 상태와 경보](adr/0234-installation-health-metrics-alerts.md) | 상태 주소(`/v1/status`) · 워커 심장 박동 표 · 지표(`/metrics`) · outbox 독립 시스템 경보 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
 | [ADR-0235 신호와 자동 실행](adr/0235-signals-inbound-triage-auto-pr.md) | 들어온 신호 꼴 · 주소 설정 · 모르는 JSON · 에이전트 일감 · 믿지 않는 입력 · 서버 가지/PR 문 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
 | [ADR-0236 프로젝트와 흐름](adr/0236-projects-and-work-flow.md) | 업무의 주인(프로젝트나 채널 하나) · 단계와 맡는 쪽 · 넘김 쪽지 · 사람의 확인 · 우선순위 · 연결을 프로젝트로 좁히기 (Accepted, 2026-12-22, `#8111` — 독립 보안 검수 뒤 구현 시작). 증보 `#8135` 「표시만」 프로젝트 (Accepted, 2026-12-22) |
-| [ADR-0236 프로젝트와 흐름](adr/0236-projects-and-work-flow.md) | 업무의 주인(프로젝트나 채널 하나) · 단계와 맡는 쪽 · 넘김 쪽지 · 사람의 확인 · 우선순위 · 연결을 프로젝트로 좁히기 (Accepted, 2026-12-22, `#8111` — 독립 보안 검수 뒤 구현 시작) |
 | [ADR-0238 앱이 꺼진 수와 쓴 횟수](adr/0238-app-run-and-crash-counts.md) | 로그인한 서버로만 가는 하루치 셈 · 보내는 칸의 닫힌 목록 · 끄기 · 스토어 표시 (**Accepted**, 2026-12-22, `#8174`) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
