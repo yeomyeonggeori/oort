@@ -37,16 +37,16 @@ describe("트리거 칩·예외 줄 배선 (#4619)", () => {
     expect(head).toMatch(/<MessageTriggerChip[\s\S]*?onOpenBundle=[\s\S]*?\/>/);
     expect(head).not.toMatch(/<MessageTriggerChip[\s\S]*?(runAnswers|onJump)[\s\S]*?\/>/);
     // 스레드 요약 줄의 칩은 답글(rollup)이 있을 때만이다.
-    expect(row).toMatch(/\{rollup && !hasRequestBundle && runStatus !== undefined && runStatus\.length > 0 && \(\s*<ThreadWorkChip/);
-    expect(row).toContain("<ThreadRequestSummary runs={runStatus}");
-    expect(row).toContain("<MessageRunStatus");
+    expect(row).toMatch(/\{rollup && !hasRequestBundle && chipRuns !== undefined && chipRuns\.length > 0 && \(\s*<ThreadWorkChip/);
+    // 장이 서는 자리(standingCards)에는 한 장이, 그 밖(에이전트 DM · 스레드 패널)에는 예외 줄이 선다. 둘이 함께 서지 않는다(#8075).
+    expect(row).toMatch(/standingCards !== undefined \? \(\s*<RequestCards[\s\S]*?\) : \(\s*<MessageRunStatus/);
     // 머리 줄이 없는 이어지는 행의 칩은 시각이 서는 거터 칸에 선다(시각 뒤, 거터 div 안): 행 높이를 움직이지 않는 자리다.
     const gutterStart = row.indexOf('<div className={cn("relative shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>');
     const gutterEnd = row.indexOf("data-row-body is the box", gutterStart);
     expect(gutterStart).toBeGreaterThan(0);
     const gutter = row.slice(gutterStart, gutterEnd);
     expect(gutter.indexOf("<GutterTriggerChip")).toBeGreaterThan(gutter.indexOf('data-testid="row-time"'));
-    expect(gutter).toContain("{hasRunChip && <GutterTriggerChip runs={runStatus} directory={directory} />}");
+    expect(gutter).toContain("{hasRunChip && <GutterTriggerChip runs={chipRuns ?? runStatus} directory={directory} />}");
   });
 
   it("예외 줄의 「다시 깨우기」는 폰 폭 44(tap-target)다 — 단추가 줄 안에서만 서서 단위 시험이 스텁으로 갈아 끼우는 부품이라 소스로 잰다 (design-review r1 M3)", () => {
@@ -56,7 +56,7 @@ describe("트리거 칩·예외 줄 배선 (#4619)", () => {
 
   it("옛 문장 행의 자리(MessageRunStatus)는 예외 줄만 그리고, 평소의 진행은 core `runStatusLine`을 더 부르지 않는다", () => {
     const status = source("./MessageRunStatus.tsx");
-    expect(status).toContain("runException(");
+    expect(status).toContain("useRunException(");
     expect(status).not.toContain("runStatusLine(");
     expect(status).not.toContain("keepsRunReceipt(");
     expect(status).toContain("useRerenderAt(");

@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { uuidEq, type Channel } from "@momo/core/lib/api";
+import { uuidEq, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { useSession } from "@/app/session";
 import { beginWorkspaceReauth, requestWorkspaceSwitch } from "@/app/workspaceSwitch";
@@ -32,13 +32,10 @@ import {
   agentTurnsInChannel,
   applyApprovalWaits,
   useAgentWorkingSignals,
-  withApprovalWaits,
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
-import {
-  agentTurnBadgeCopy,
-} from "@/features/agents/turnCopy";
+import { agentTurnBadgeCopy, turnSummary } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
 import {
@@ -88,13 +85,10 @@ import { SidebarRowContextMenu } from "./SidebarRowContextMenu";
 import { openChannelId } from "./openChannel";
 import { roveSidebarRows } from "./sidebarRoving";
 import { WorkspaceRail, type RailDestination } from "./WorkspaceRail";
-import { SidebarNowCard } from "./SidebarNowCard";
-import { nowCardWaitingAgentId } from "./nowCardLiveness";
-import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
+import { AttentionDot } from "./AttentionBadge";
+import { useAskingChannels } from "@/features/agents/useChannelAsks";
 import { SidebarDestinations } from "./SidebarDestinations";
 import { destinationMarks } from "./sidebarBadge";
-import { isFailedMark } from "@momo/core/features/workbench/paneStatus";
-import { useLocalPaneAttention } from "@/features/workbench/local/paneAttention";
 import { destinationActive } from "./sidebarDestinationsModel";
 import { setSidebarBodySlot } from "./sidebarBodySlot";
 import { workspaceRailTile } from "./workspaceRailModel";
@@ -150,7 +144,7 @@ import { findSidebarChannelRow } from "./sidebarRowFocus";
 import { dmLeaveMode, dmLeaveOffered } from "@momo/core/features/channels/dmLeave";
 import { dmCloseOffered } from "@momo/core/features/sidebar/dmVisibility";
 import { rosterLoaded } from "@momo/core/features/sidebar/goneDm";
-import { SidebarMyAgent } from "./SidebarMyAgent";
+import { myAgentsWithoutDm, SidebarAgentDmRow } from "./SidebarAgentDmRow";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import {
   setSidebarSectionCollapsed,
@@ -169,6 +163,7 @@ import { MOVE_UNREAD_CHANNEL_SHORTCUT } from "@/app/keyboardShortcuts";
 import { globalShortcutsHeld } from "@/app/globalShortcutHold";
 import { ShortcutHelpDialog } from "@/app/ShortcutHelpDialog";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
+import { useOpenDm } from "@/features/directory/useOpenDm";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
 import { DmAvatar, DmStatusText } from "./DmAvatar";
 import { Tooltip } from "@/design/ui/tooltip";
@@ -193,28 +188,38 @@ import { Tooltip } from "@/design/ui/tooltip";
  * anyone reading quickly. Who and how many is in the accessible name; the
  * per-turn clocks are in the composer, which has the width for them.
  *
- * Two live states, two token colors (SKILL §9). 작업 중 is the agent acting and
- * wears the agent token; 승인 대기 is the run stopped on a decision only the
- * reader can make, which is a status, not an identity, so it wears --warn and
- * an outline instead of a fill. The word carried both states at 240px, and one
- * word is a thin difference between "nothing for you to do" and "this is
- * blocked on you".
+ * 내가 답할 물음이 있으면 낱말 대신 점 하나가 선다(#8066, 시안 W1): 이 줄에서는 답할 수 없으므로 「승인 필요」라고 말하지 않는다.
+ * 무엇인지는 접근성 이름과 툴팁이 말한다. 남의 결정을 기다리는 것은 이 줄에 서지 않는다.
  */
 function AgentTurnBadge({
   turns,
+  asking,
   directory,
   live,
 }: {
   turns: AgentWorkingSignal[];
+  /** 내가 답할 물음이 있다(#8066). */
+  asking: boolean;
   directory: Directory;
   /** The realtime rail is connected, so this state is confirmed, not remembered. */
   live: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const fallbackName = formatMessage("directory.profile.kindAgent");
+  const nameFor = (memberId: string) => memberNameParts(directory, memberId, fallbackName);
+  if (asking) {
+    const label = turnSummary(turns, nameFor, formatMessage);
+    return (
+      <span className="flex shrink-0 items-center" title={label} data-testid="channel-ask">
+        <span className="sr-only">{label}</span>
+        <AttentionDot tone="amber" testId="channel-ask-dot" />
+      </span>
+    );
+  }
+  // 남의 결정을 기다리는 턴은 이 줄에서 내가 할 일이 아니다: 도는 일만 말한다.
   const copy = agentTurnBadgeCopy(
-    turns,
-    (memberId) => memberNameParts(directory, memberId, fallbackName),
+    turns.filter((turn) => turn.state !== "awaiting_approval"),
+    nameFor,
     formatMessage
   );
   if (!copy) return null;
@@ -250,24 +255,26 @@ export function Sidebar({
   const [leaveTile, setLeaveTile] = useState<{ slot: number; name: string } | null>(null);
   const navigate = useNavigate();
   const navRef = useRef<HTMLDivElement>(null);
-  // 「작업」 한 줄(ADR-0202 D6). 선택은 `/work`의 어느 보기든 「작업」이다. 옛 팀 작업 탭은 목록
+  // 「업무」 한 줄(ADR-0202 D6, #8081). 선택은 `/work`의 어느 보기든 「업무」다. 옛 팀 작업 탭은 목록
   // 열을 팀 세션 목록으로 바꿨지만(#3334), 이제 팀은 「작업」 화면의 필터라 목록 열은 채널이다.
   // (`SidebarTeamSessions`는 코드로 남는다: D6 「숨김 = 진입점만」.)
   const workLocation = useLocation();
   const currentWorkView: WorkView | null =
     isWorkPath(workLocation.pathname) ? workViewOf(workLocation.search) : null;
-  // 목적지 선택(#3334): 펼침의 목록 열 구획 A·B와 접힘의 레일 아이콘이 같은 판정을 읽는다.
+  // 목적지 선택(#3334): 펼침의 목록 열과 접힘의 레일 아이콘이 같은 판정을 읽는다.
   const { pathname } = workLocation;
   const destActive = destinationActive(pathname, currentWorkView);
   const railActive: RailDestination | null = destActive.inbox
     ? "inbox"
     : destActive.work
       ? "work"
-      : destActive.agents
-        ? "agents"
-        : destActive.chat
-          ? "chat"
-          : null;
+      : destActive.directory
+        ? "directory"
+        : destActive.ai
+          ? "ai"
+          : destActive.chat
+            ? "chat"
+            : null;
   // 「나에게 필요한 일」 단일 출처(#3337): 승인+응답 필요 칸+안 읽은 멘션.
   const needsMeState = useNeedsMe();
 
@@ -362,18 +369,12 @@ export function Sidebar({
   // Staleness is still checked, from the render's own clock, and the rail's 15s
   // sweep re-publishes the store, which is what re-renders this list.
   const turnSignals = useAgentWorkingSignals();
-  // 승인 원장이 레일보다 이긴다(#3738): 사람을 기다리는 카드가 있으면 「작업 중」이 아니라 「승인 대기」.
+  // 승인 원장이 레일보다 이긴다(#3738): 사람을 기다리는 카드가 있으면 그 턴은 「작업 중」이 아니다.
   const approvalWaits = useApprovalWaits();
   const railLive = connStatus === "connected";
   const nowMs = Date.now();
-  // 작업 중 카드(채널 너머를 읽는다)도 채널 행 알약과 **같은** 승인 원장 덮어쓰기를 지난다(#5125): 서버는 승인에 걸린
-  // run 을 레일 프레임으로 알리지 않아서(중간 프레임은 늘 `running`) 원본 신호만 읽으면 사람을 기다리는 에이전트도
-  // 「작업 중」이다. 아래 두 곳이 **같은** 덮은 목록을 읽어야 한다 — 서버 생존 판정을 카드와 다른 에이전트에게서 읽지 않게.
-  const nowCardSignals = withApprovalWaits(turnSignals, approvalWaits, nowMs);
-  // 작업 중 카드가 아무도 가져가지 않은 사람 요청을 말하면 그 에이전트의 서버 생존 판정(D4)을 읽어
-  // 카드에 싣는다(#4285). 다른 상태의 카드는 쿼리를 세우지 않는다.
-  const nowCardAgentId = nowCardWaitingAgentId(nowCardSignals, nowMs);
-  const nowCardLiveness = useAgentLiveness(nowCardAgentId);
+  // 내가 답할 물음이 있는 대화(#8066): 줄에는 말 대신 점만 선다. 답은 그 대화의 입력창 위에서 하고, 수는 인박스 하나가 센다.
+  const askingChannels = useAskingChannels();
 
   // What the subscription cap left out (agentRail MAX_AGENT_SUBSCRIPTIONS).
   // Same pure function and the same inputs the rail subscribes with, so the two
@@ -486,6 +487,18 @@ export function Sidebar({
       ),
     [dms, dmVisibility, openId, leaveReceipts]
   );
+  // 아직 대화가 없는 내 개인 에이전트(#8124): 같은 구역에 서고 누르면 바로 대화가 열린다. 명부와 채널 목록이 온 뒤에만 고른다.
+  const agentsWithoutDm = useMemo(
+    () =>
+      rosterReady && !channelsQuery.isLoading && !channelsQuery.error
+        ? myAgentsWithoutDm(directoryQuery.directory.members, dms, directoryQuery.directory, session.member.id)
+        : [],
+    [rosterReady, channelsQuery.isLoading, channelsQuery.error, directoryQuery.directory, dms, session.member.id]
+  );
+  const agentDm = useOpenDm();
+  const openAgentDm = (member: RosterMember) =>
+    // 줄이 보통의 DM 줄로 바뀌므로 캐럿을 그 줄로 잇는다.
+    void agentDm.openDm(member, (channel) => scheduleSidebarChannelRowFocus(channel.id));
   // 「⋯ › 숨긴 대화」 목록(D11): 내가 닫았거나 상대가 나간 DM. 지금 열려 있는 DM 은 보이는 대화라 넣지 않는다.
   const closedListItems = useMemo(
     () =>
@@ -674,18 +687,17 @@ export function Sidebar({
       ),
     [ordered, openId, readStates.byChannel]
   );
-  // 목적지 표지(#3338): 접힌 레일 아이콘과 펼친 구획 A·B 줄이 **같은 함수**로 푼다. 아직 안
-  // 본 「끝남」은 칸을 보면 내려가는 `paneAttention`의 done 줄이다.
-  const paneAttention = useLocalPaneAttention();
+  // 「업무」의 점(#8081): 채널 줄의 점과 같은 물음, 그리고 이 기기의 응답 필요 칸.
+  const workAsk = askingChannels.size > 0 || needsMeState.panes > 0;
+  // 목적지 표지(#3338): 접힌 레일 아이콘과 펼친 목록 열의 줄이 **같은 함수**로 푼다.
   const railMarks = useMemo(
     () =>
       destinationMarks({
         needsMe: needsMeState,
         unreadChannels: unreadChannels.length,
-        doneUnseen: paneAttention.some((e) => e.status === "done"),
-        failedUnseen: paneAttention.some((e) => isFailedMark(e.mark)),
+        workAsk,
       }),
-    [needsMeState, unreadChannels.length, paneAttention]
+    [needsMeState, unreadChannels.length, workAsk]
   );
   // ⌥↓ walks this list even when a section is folded. The collapsed header
   // therefore carries the same aggregate the keyboard already visits (M-2).
@@ -913,6 +925,7 @@ export function Sidebar({
             ) : null}
             <AgentTurnBadge
               turns={rowTurns}
+              asking={askingChannels.has(channel.id.toLowerCase())}
               directory={directoryQuery.directory}
               live={railLive}
             />
@@ -995,7 +1008,7 @@ export function Sidebar({
       <div
         ref={drawerRef}
         id="sidebar-drawer"
-        className={cn("sidebar-drawer flex h-full", asDrawer && "shadow-lg")}
+        className={cn("sidebar-drawer flex h-full", asDrawer && drawerOpen && "shadow-lg")}
         data-open={asDrawer && drawerOpen ? "" : undefined}
         data-testid="sidebar"
         data-overlay-layer={asDrawer ? "surface" : undefined}
@@ -1126,7 +1139,7 @@ export function Sidebar({
             className="sidebar-list-root sidebar-list-cue"
             data-testid="sidebar-list-root"
           >
-            {/* 고정 머리(#3334): 구획 A·B는 **모든 탭에서 같은 노드·같은 자리**다. 본문만 바뀐다
+            {/* 고정 머리(#3334): 목적지 줄은 **모든 탭에서 같은 노드·같은 자리**다. 본문만 바뀐다
                 (아래). 머리 높이가 창을 넘으면 머리가 스스로 스크롤하고, 낮은 창(높이 780 이하)에서는
                 열 전체가 한 번에 스크롤한다(`sidebar-list-root`·`-head`·`-body`). */}
             <div
@@ -1136,22 +1149,8 @@ export function Sidebar({
               <SidebarDestinations
                 active={destActive}
                 needsMe={needsMeState}
+                workAsk={workAsk}
                 unreadChannels={unreadChannels.length}
-                nowCard={
-                  /* 작업 중 카드 (DS2-6, 시안 A `.a-side .a-now`). 열린 턴이 없으면 아무것도
-                     그리지 않는다 — 빈 카드는 「조용하다」를 말하는 대신 자리만 차지한다. 채널
-                     행의 알약과 같은 가게(`turnSignals`)에 같은 승인 원장 덮어쓰기(#5125)를 얹어
-                     읽으므로 둘이 다르게 말할 수 없다. */
-                  <SidebarNowCard
-                    signals={nowCardSignals}
-                    nowMs={nowMs}
-                    live={railLive}
-                    directory={directoryQuery.directory}
-                    channels={[...channels, ...dms]}
-                    selfMemberId={session.member.id}
-                    liveness={nowCardAgentId === null ? undefined : nowCardLiveness.liveness}
-                  />
-                }
               />
             </div>
 
@@ -1161,7 +1160,7 @@ export function Sidebar({
             <div
               ref={setSidebarBodySlot}
               hidden={!listInRoute}
-              className="sidebar-list-body flex min-h-0 flex-1 flex-col"
+              className="sidebar-list-body flex flex-col"
               data-testid="sidebar-body-slot"
             />
             <div
@@ -1169,7 +1168,8 @@ export function Sidebar({
               // `overscroll-contain` (goal B9): 채널 목록 끝에서 계속 미는 손가락이
               // 서랍 바깥으로 넘어가지 않는다 — 덮인 표면이 함께 움직이면 서랍이 종이
               // 한 장이 아니라 창처럼 느껴진다. 타임라인이 같은 이유로 같은 것을 쓴다.
-              className="sidebar-list-body overscroll-contain min-h-0 flex-1 overflow-y-auto"
+              // 낮은 창(높이 780 이하)에서는 스스로 밀리지 않는다: 바깥 열 하나만 민다(#8119).
+              className="sidebar-list-body overscroll-contain overflow-y-auto [@media(height<=780px)]:overflow-y-visible"
               data-testid="channel-list"
             >
             <nav aria-label={formatMessage("sidebar.navigation.channelsAndMessages")}>
@@ -1613,6 +1613,19 @@ export function Sidebar({
                   </li>
                 )}
                 {dmSection.channels.map((channel) => rowFor(channel))}
+                {agentsWithoutDm.map((member) => (
+                  <SidebarAgentDmRow
+                    key={member.id}
+                    member={member}
+                    directory={directoryQuery.directory}
+                    dim={readPhaseMayDim(readPhase)}
+                    opening={agentDm.pendingMemberId === member.id}
+                    failed={agentDm.error !== null && uuidEq(member.id, agentDm.error.memberId)}
+                    nowMs={nowMs}
+                    viewerMayAct={viewerMayAct}
+                    onOpen={openAgentDm}
+                  />
+                ))}
                 {/* 재설치 직후처럼 마지막 투영의 사본이 없으면 닫은 대화를 가리지 못한다: 투영이 올 때까지 판정을 미룬다(ADR-0177 D8, 골격).
                     목록이 한 번 비었다 채워지는 깜빡임보다 두 줄의 골격이 조용하다. */}
                 {dmVisibility.anyPending && dmSection.channels.length === 0 && (
@@ -1621,6 +1634,7 @@ export function Sidebar({
                   </li>
                 )}
                 {dmSection.channels.length === 0 &&
+                  agentsWithoutDm.length === 0 &&
                   !channelsQuery.isLoading &&
                   !channelsQuery.error &&
                   !dmVisibility.anyPending && (
@@ -1635,14 +1649,6 @@ export function Sidebar({
                     </li>
                   )}
               </SidebarSection>
-
-              {/* 「에이전트」 줄(#6840, 시안 O6): 내 개인 에이전트의 이름과 「나만」, 없으면 「에이전트 연결」. */}
-              <SidebarMyAgent
-                rosterReady={rosterReady}
-                members={directoryQuery.directory.members}
-                selfId={session.member.id}
-                role={selfMember?.role}
-              />
 
               {/* The turn pill covers a bounded number of (channel, agent) pairs.
                   Past that bound a row's empty trailing cell means "not watched",

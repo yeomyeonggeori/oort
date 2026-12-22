@@ -218,7 +218,7 @@ describe("③ secret redaction", () => {
 
 describe("④ offline/stale/liveness copy is distinct from active", () => {
   it("keeps an offline sentence that names cached data, not a live state", () => {
-    expect(HOSTED_OFFLINE_NOTE).toContain("마지막으로 받아 둔 상태");
+    expect(HOSTED_OFFLINE_NOTE).toContain("마지막으로 받은 상태");
     expect(HOSTED_STALE_LABEL).toContain("마지막으로 확인한 때");
   });
 
@@ -285,7 +285,7 @@ describe("progress and the assembled views", () => {
     );
     expect(row.connectionId).toBe(CONNECTION_ID);
     expect(row.title).toBe("김인턴");
-    expect(row.statusLabel).toBe("감지됨");
+    expect(row.statusLabel).toBe("승인 필요");
     expect(row.statusTone).toBe("warn");
     // detected-without-credential and detected-with-credential are different sentences.
     expect(row.statusDetail).toContain("아직 아무 권한도 열리지 않았어요");
@@ -313,7 +313,7 @@ describe("progress and the assembled views", () => {
     expect(view.times.map((t) => t.label)).toEqual(["연결 만든 때", "마지막 상태 변화"]);
     // Connector sorts before secret (screen order), and the server-confirmed
     // secret carries no evidence string.
-    expect(view.rows.map((r) => r.title)).toEqual(["커넥터 설치", "연결 자격증명"]);
+    expect(view.rows.map((r) => r.title)).toEqual(["커넥터 설치", "연결 값"]);
     const secretRow = view.rows[1];
     expect(secretRow?.stateLabel).toBe("서버 확인");
     expect(secretRow?.evidence).toBeNull();

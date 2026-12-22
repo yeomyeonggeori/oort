@@ -136,7 +136,7 @@ export function useAgentProfile(agentMemberId: string | null): AgentProfileHandl
           noteRoutingUnsupported(routingScope(workspaceId));
           setFailure({
             message:
-              "이 서버는 아직 추론 강도 저장을 지원하지 않습니다. 고른 강도는 되돌렸고, 모델만 바꿔서 다시 저장할 수 있습니다.",
+              "이 서버는 아직 추론 강도 저장을 지원하지 않아요. 고른 강도는 되돌렸고, 모델만 바꿔서 다시 저장할 수 있어요.",
             field: null,
           });
           return { ok: false, effortUnsupported: true, forbidden: false };
@@ -144,7 +144,7 @@ export function useAgentProfile(agentMemberId: string | null): AgentProfileHandl
         if (error instanceof ApiError && error.status === 403) {
           setFailure({
             message:
-              "이 계정으로는 이 에이전트의 설정을 바꿀 수 없습니다.",
+              "이 계정으로는 이 에이전트의 설정을 바꿀 수 없어요.",
             field: null,
           });
           return { ok: false, effortUnsupported: false, forbidden: true };
@@ -155,7 +155,7 @@ export function useAgentProfile(agentMemberId: string | null): AgentProfileHandl
               ? networkErrorMessage(formatMessage, error)
               : error instanceof ApiError || error instanceof Error
                 ? error.message
-                : "변경을 저장하지 못했습니다.",
+                : "변경을 저장하지 못했어요.",
           // 서버 원문을 그대로 옮기되 **자리는 옮긴다**. 문구를 다시 쓰지 않는
           // 이유는 이 거절의 내용을 웹이 모르기 때문이다: 허용목록도, 그 안에
           // 무엇이 있는지도 이 클라이언트에 내려오지 않는다. 우리가 아는 것은

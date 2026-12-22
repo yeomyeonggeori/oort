@@ -213,11 +213,8 @@ export function badgeLabel(
   }
 }
 
-/** Seconds the 「곧 다시 시작돼요」 card counts down before restarting on its own. */
-export const RELAUNCH_COUNTDOWN_SECONDS = 3;
-
 /**
- * One line that says what 「지금 다시 시작」 stops while the restart waits for local work (#5661): terminal panes,
+ * One line that says what 「지금 다시 시작」 stops when work is running on this Mac (#5661): terminal panes,
  * work sessions, and work it could not check. Counts come from the core verdict (`localWorkVerdict`).
  */
 export function restartCutLine(
@@ -316,7 +313,7 @@ export function pillWords(formatMessage: LocaleService["formatMessage"]): readon
 
 /**
  * 카드 첫 줄(#6083): 받기 전과 받는 동안은 「지금 판 → 새 판」. 지금 판을 모르면(빈 값) `null`이고, 카드는 원래 제목을 쓴다.
- * 설치를 마친 뒤의 제목(곧 다시 시작 · 기다림)은 다시 시작 예고라서 그대로 둔다.
+ * 설치를 마친 뒤의 제목은 다시 시작할지 묻는 말이라 그대로 둔다.
  */
 export function cardVersionLine(state: UpdateState, formatMessage: LocaleService["formatMessage"]): string | null {
   if (state.kind !== "available" && state.kind !== "installing") return null;

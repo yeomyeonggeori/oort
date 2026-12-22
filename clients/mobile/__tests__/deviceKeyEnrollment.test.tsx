@@ -391,7 +391,7 @@ describe('enrollDeviceKey', () => {
     const error = await enrollDeviceKey({workspaceId: WS, label: 'x'}).catch(e => e);
     expect(error).toBeInstanceOf(EnrollError);
     expect(error.message).toBe(
-      '지시 기기로 등록하지 못했습니다. 연결을 확인하고 다시 시도하세요.',
+      '지시 기기로 등록하지 못했어요. 연결을 확인하고 다시 시도하세요.',
     );
   });
 
@@ -400,7 +400,7 @@ describe('enrollDeviceKey', () => {
     registerCode = 'session_lineage_ended';
     const error = await enrollDeviceKey({workspaceId: WS, label: 'x'}).catch(e => e);
     expect(error.message).toBe(
-      '이 로그인으로는 더 이상 키를 등록할 수 없습니다. 다시 로그인하세요.',
+      '이 로그인으로는 더 이상 키를 등록할 수 없어요. 다시 로그인하세요.',
     );
   });
 
@@ -410,7 +410,7 @@ describe('enrollDeviceKey', () => {
     const error = await enrollDeviceKey({workspaceId: WS, label: 'x'}).catch(e => e);
     expect(error).toBeInstanceOf(EnrollError);
     expect(error.message).toBe(
-      '이 폰으로 지시하려면 맥에서 QR로 한 번 연결하세요. 대화와 알림은 그대로 씁니다.',
+      '이 폰으로 지시하려면 맥에서 QR로 한 번 연결하세요. 대화와 알림은 그대로 써요.',
     );
   });
 });
@@ -525,7 +525,7 @@ describe('rebind — 409 device_key_rebind_required and lineageLive: false (#310
     const error = await enrollDeviceKey({workspaceId: WS, label: LABEL()}).catch(e => e);
     expect(error).toBeInstanceOf(EnrollError);
     expect(error.message).toBe(
-      '서버가 이 키를 이 로그인으로 옮기지 않았습니다. 다시 시도하세요.',
+      '서버가 이 키를 이 로그인으로 옮기지 않았어요. 다시 시도하세요.',
     );
   });
 
@@ -536,7 +536,7 @@ describe('rebind — 409 device_key_rebind_required and lineageLive: false (#310
     contextSession = null;
     const none = await enrollDeviceKey({workspaceId: WS, label: LABEL()}).catch(e => e);
     expect(none.message).toBe(
-      '이 로그인으로는 키를 옮길 수 없습니다. 로그아웃한 뒤 다시 로그인하세요.',
+      '이 로그인으로는 키를 옮길 수 없어요. 로그아웃한 뒤 다시 로그인하세요.',
     );
     expect(mockNative.sign).not.toHaveBeenCalled();
     contextSession = SESSION;
@@ -553,7 +553,7 @@ describe('rebind — 409 device_key_rebind_required and lineageLive: false (#310
     mockNative.sign.mockRejectedValue(nativeError('DEVICE_KEY_CANCELLED'));
     serverRows = [row({current: false, lineageLive: false})];
     const error = await enrollDeviceKey({workspaceId: WS, label: LABEL()}).catch(e => e);
-    expect(error.message).toBe('Face ID를 취소해 다시 연결하지 않았습니다.');
+    expect(error.message).toBe('Face ID를 취소해 다시 연결하지 않았어요.');
     expect(rebinds()).toHaveLength(0);
   });
 
@@ -730,13 +730,13 @@ describe('#3145 — 계보당 폰 키 1개: the old key is not deleted while the
         const copy = deviceKeyCopy({kind: 'replaceBlocked', reason, fingerprint: null});
         const all = [copy.headline, copy.detail, copy.warning, ...(copy.steps ?? [])];
         for (const sentence of all.filter((v): v is string => !!v)) {
-          expect(sentence).toMatch(/니다\.$/);
+          expect(sentence).toMatch(/요\.$/);
           expect(sentence).not.toMatch(/세요/);
         }
       }
       const old = deviceKeyCopy({kind: 'replaceBlocked', reason: 'oldKey', fingerprint: null});
       expect(old.detail).not.toContain('Face ID가 바뀌어');
-      expect(old.detail).toContain('보입니다');
+      expect(old.detail).toContain('보여요');
     });
 
     it('the link sheet does not say 「QR 연결을 마쳤습니다」 above a screen that says the key is blocked', () => {
@@ -903,7 +903,7 @@ describe('DeviceKeyPanel — each state on screen', () => {
     panelFor({kind: 'approved', fingerprint: SHARED_FINGERPRINT, row: r, biometryOff: true});
     expect(screen.getByTestId('device-key-badge').props.children).toBe('Face ID 필요');
     expect(screen.getByTestId('device-key-headline').props.children).not.toBe(
-      '이 폰으로 에이전트에게 지시할 수 있습니다.',
+      '이 폰으로 에이전트에게 지시할 수 있어요.',
     );
   });
 
@@ -1181,7 +1181,7 @@ describe('#3129 — a sign-in that is not a QR link', () => {
     panelFor({kind: 'unlinked', reason: 'address', fingerprint: null});
     expect(screen.getByTestId('device-key-badge').props.children).toBe('QR 연결 필요');
     expect(screen.getByTestId('device-key-headline').props.children).toBe(
-      '이 폰으로 지시하려면 맥에서 QR로 한 번 연결해야 합니다.',
+      '이 폰으로 지시하려면 맥에서 QR로 한 번 연결해야 해요.',
     );
     expect(screen.getAllByTestId('device-key-step').map(n => n.props.children)).toEqual([
       ...QR_LINK_STEPS,
@@ -1191,7 +1191,7 @@ describe('#3129 — a sign-in that is not a QR link', () => {
     for (const kind of ['address', 'notFromMac'] as const) {
       const copy = deviceKeyCopy({kind: 'unlinked', reason: kind, fingerprint: null});
       for (const sentence of [copy.headline, copy.detail, ...(copy.steps ?? [])]) {
-        expect(sentence).toMatch(/(니다|세요)\.$/);
+        expect(sentence).toMatch(/요\.$/);
       }
     }
   });
@@ -1276,7 +1276,7 @@ describe('#3129 — the link sheet after a QR no Mac made', () => {
       expect(screen.getByTestId('device-key-badge').props.children).toBe('QR 연결 필요'),
     );
     expect(screen.getByTestId('device-key-link-intro').props.children).toBe(
-      '대화와 알림은 연결됐습니다.',
+      '대화와 알림은 연결됐어요.',
     );
   });
 });

@@ -55,7 +55,11 @@ export interface MessageSearch {
   /** 실제로 서버에 보낸 질의. 강조와 문구가 이 값을 쓴다. */
   query: string;
   phase: SearchPhase;
+  /** 방금 친 말을 아직 보내지 않았다(디바운스 중). 그동안의 `hits`는 앞 질의의 것이다. */
+  settling: boolean;
   hits: MessageSearchHit[];
+  /** 서버가 센 전체 건수. 한 대화로 좁힌 검색에만 온다(#7700). */
+  totalCount: number | null;
   hasMore: boolean;
   isLoadingMore: boolean;
   loadMore: () => void;
@@ -78,7 +82,9 @@ export function useMessageSearch(
    * 질의는 입력 상자가 화면에 들고 있어 주소가 뒤처져도 모순이 아니지만, 범위는
    * 화면 어디에도 「주소와 다르다」고 적힐 자리가 없다.
    */
-  scope: SearchScope = "workspace"
+  scope: SearchScope = "workspace",
+  /** 늘 마운트돼 있는 표면(⌘K · 대화 안 찾기, #6676)은 열려 있는 동안만 묻는다. */
+  active = true
 ): MessageSearch {
   const { workspaceId } = useSession();
   // 초기값은 첫 렌더에서만 읽는다. 이후 주소가 바뀌어도 사람이 치고 있는 값을
@@ -89,7 +95,7 @@ export function useMessageSearch(
   // 디바운스는 타자 중인 손을 위한 것이다.
   const debounced = useDebounced(raw, raw === initialQuery ? 0 : DEBOUNCE_MS);
   const query = normalizeQuery(debounced);
-  const enabled = isSearchable(debounced);
+  const enabled = active && isSearchable(debounced);
 
   const result = useInfiniteQuery<MessageSearchPage>({
     // 범위가 키의 일부다 — 그것이 커서 초기화의 전부다(searchQueryKey의 주석).
@@ -120,6 +126,8 @@ export function useMessageSearch(
     [result.data]
   );
 
+  const totalCount = result.data?.pages.at(-1)?.totalCount ?? null;
+
   const phase = searchPhase({
     raw: debounced,
     isFetching: result.isFetching && !result.isFetchingNextPage,
@@ -133,7 +141,9 @@ export function useMessageSearch(
     setRaw,
     query,
     phase,
+    settling: normalizeQuery(raw) !== query,
     hits,
+    totalCount,
     hasMore: result.hasNextPage,
     isLoadingMore: result.isFetchingNextPage,
     loadMore: () => void result.fetchNextPage(),

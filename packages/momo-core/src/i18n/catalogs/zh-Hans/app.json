@@ -21,5 +21,7 @@
   "app.shortcutHelp.reopenHint": "按 {key} 可再次打开",
   "app.shortcutGroup.navigation": "导航",
   "app.shortcutGroup.actions": "撰写与操作",
-  "app.shortcutGroup.rows": "消息行"
+  "app.shortcutGroup.rows": "消息行",
+  "app.load.failed": "无法加载此页面",
+  "app.load.retry": "重试"
 }

@@ -116,6 +116,32 @@ describe("agent team-memory grant model & wire parsing (#7390)", () => {
     }
   });
 
+  it("carries the verified model name only when the server sends one, and rejects contradictory pairs (#8102)", () => {
+    const model = (over: Record<string, unknown>) => parseAgentTeamMemoryGrant(grantWire(over));
+    expect(model({ modelName: "claude-sonnet-4-6", modelUnknownReason: null }).modelName).toBe("claude-sonnet-4-6");
+    for (const reason of [
+      "hermes_default",
+      "team_default_ai",
+      "owner_only",
+      "local_machine",
+      "external_runtime",
+      "unknown",
+      "a_reason_from_a_newer_server",
+    ]) {
+      expect("modelName" in model({ modelName: null, modelUnknownReason: reason }), reason).toBe(false);
+    }
+    // 옛 서버: 두 필드가 아예 없다.
+    expect("modelName" in model({})).toBe(false);
+    for (const broken of [
+      { modelName: "claude-sonnet-4-6", modelUnknownReason: "unknown" },
+      { modelName: "", modelUnknownReason: null },
+      { modelName: 4, modelUnknownReason: null },
+      { modelName: null, modelUnknownReason: 1 },
+    ]) {
+      expect(() => model(broken), JSON.stringify(broken)).toThrow(WireShapeError);
+    }
+  });
+
   it("never invents values the server omitted and drops unexpected extra keys", () => {
     const raw = grantWire({
       classificationStatus: "pending",

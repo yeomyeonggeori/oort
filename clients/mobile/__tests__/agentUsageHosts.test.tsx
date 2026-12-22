@@ -115,7 +115,7 @@ describe('에이전트 프로필(AgentDetailScreen): 비용 줄', () => {
     jest.mocked(fetchAgentUsage).mockResolvedValue(data());
     detail();
     // 불러온 뒤의 줄(캡처가 보여 준 모양)을 잰다. 줄은 불러오는 중에도 서므로 글이 바뀔 때까지 기다린다.
-    await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(/정확/));
+    await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(/비용 \$1\.00/));
     const status = screen.getByTestId('agent-usage-status');
     expect(leftEdge(status)).toBe(SAFE_GUTTER);
     expect(leftEdge(status)).toBe(leftEdge(screen.getByText('프로필')));
@@ -176,7 +176,7 @@ describe('에이전트 생존 라벨: 가터는 끼우는 자리가 준다', () 
     // 잰 것은 라벨의 **첫 그림**(점)이다: `leftEdge` 는 요소 자신의 padding 을 세지 않으므로, 부품이 몰래 가터를 지면(이중 인셋) 점이 밀려난다.
     const dot = within(label).getByTestId('agent-liveness-dot');
     expect(leftEdge(dot)).toBe(SAFE_GUTTER);
-    await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(/정확/));
+    await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(/비용 \$1\.00/));
     expect(leftEdge(dot)).toBe(leftEdge(screen.getByTestId('agent-usage-status')));
     expect(leftEdge(dot)).toBe(leftEdge(screen.getByText('프로필')));
   });

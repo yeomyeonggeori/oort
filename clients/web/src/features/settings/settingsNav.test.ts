@@ -157,7 +157,8 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
 
   it("lays the phone nav in one scrolling row instead of a capped column (#3064)", () => {
     const css = readFileSync(join(WEB_SRC, "design/tokens.css"), "utf8");
-    const start = css.indexOf("@utility settings-nav {");
+    // 폰에서 미는 줄은 목록 안쪽의 섹션 줄이다: 나가는 단추는 그 밖에 선다(#8057).
+    const start = css.indexOf("@utility settings-nav-strip {");
     let depth = 0;
     let end = css.indexOf("{", start);
     for (; end < css.length; end += 1) {

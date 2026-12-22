@@ -161,7 +161,8 @@ describe("아9 #7482 — 개요 0·1·3명 · 다섯 갈래 명부 · 보안 · 
     vi.mocked(fetchRoster).mockResolvedValue([person(ME, "한지후", "member")]);
     renderTree(routes, { path: "/ai" });
     await until("ai-hub-card-agents");
-    await waitFor(() => expect(q("ai-hub-card-agents")?.textContent).toContain("0명"));
+    await until("ai-hub-hero-member");
+    await waitFor(() => expect(q("ai-hub-hero-member")?.textContent).toContain("아직 활동 중인 에이전트가 없어요."));
     expect(document.querySelectorAll('[data-testid^="ai-hub-agents-preview-item-"]')).toHaveLength(0);
 
     // 1명
@@ -497,15 +498,15 @@ describe("아9 #7482 — 개요 0·1·3명 · 다섯 갈래 명부 · 보안 · 
 
     renderTree(createElement(AiHubOverview), { path: "/ai" });
     await until("ai-hub-card-agents");
-    await waitFor(() => expect(q("ai-hub-card-agents")?.textContent).toContain("1명"));
+    await waitFor(() => expect(document.querySelectorAll('[data-testid^="ai-hub-agents-preview-item-"]')).toHaveLength(1));
 
-    // 에이전트 카드 미리보기와 총수: 허용된 팀 도우미 1명만
+    // 에이전트 카드 미리보기: 허용된 팀 도우미 1명만
     const previewEls = [...document.querySelectorAll<HTMLElement>('[data-testid^="ai-hub-agents-preview-item-"]')];
     expect(previewEls.map((el) => el.getAttribute("data-agent-id"))).toEqual(["team-1"]);
 
     // 상단 MemberHeroCard도 같은 프로젝션 결과를 공유해 1명만 보인다
     const hero = await until("ai-hub-hero-member");
-    expect(hero.textContent).toContain("1명");
+    expect([...hero.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/agents?agent=team-1"]);
     expect(hero.textContent).toContain("팀 도우미");
     expect(hero.textContent).not.toContain("내 맥 도우미");
     expect(hero.textContent).not.toContain("다른 공간 도우미");

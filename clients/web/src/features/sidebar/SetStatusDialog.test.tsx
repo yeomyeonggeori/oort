@@ -698,7 +698,7 @@ describe("SetStatusDialog 시각 고르기는 공용 달력 · 30분 시각 목�
         label: "지난 시각(< now)",
         day: "2026-10-22",
         time: "14:00",
-        expectedError: "지난 시각은 고를 수 없습니다. 다른 시각을 고르세요.",
+        expectedError: "지난 시각은 고를 수 없어요. 다른 시각을 고르세요.",
       },
       { label: "정확히 지금(=== now 허용)", day: "2026-10-22", time: "14:30", expectedError: null },
       { label: "분 단위 미래 시각", day: "2026-10-22", time: "16:17", expectedError: null },

@@ -71,6 +71,7 @@ import type {
   CommandContext,
   LocalCardArgs,
 } from '@momo/core/features/commands/registry';
+import {personalAgentRows} from '../features/ai/aiSheetModel';
 import {AiConnectCard} from '../features/aiConnect/AiConnectCard';
 import {font, SAFE_GUTTER, space, type Palette} from '../design/tokens';
 import {useStyles} from '../design/theme';
@@ -589,6 +590,11 @@ export default function ConversationScreen({
   const peer = useMemo(
     () => (channel ? dmPeer(channel, directory, member.id) : null),
     [channel, directory, member.id],
+  );
+  // 상대가 내 개인 에이전트인가(#8124). 홈 줄은 말하지 않고, 연 빈 대화가 「나만 부를 수 있어요」를 말한다.
+  const peerOnlyMine = useMemo(
+    () => peer !== null && personalAgentRows([peer], member.id).length > 0,
+    [peer, member.id],
   );
   // 셋 이상 DM 의 참여자 사실(ADR-0217). `peer` 가 null 인 까닭이 「그룹」이라는 것을 빈 방 문구에 알린다 — 웹 ChatShell 과 같은 판정.
   const dmGroup = useMemo(
@@ -2729,6 +2735,7 @@ export default function ConversationScreen({
               viewingThreadId={thread !== null && appForeground ? thread.id : null}
               requestThoughts={dmAgent !== null}
               peer={peer}
+              peerOnlyMine={peerOnlyMine}
               dmGroup={dmGroup}
               lastReadSeq={boundary?.lastReadSeq ?? null}
               unreadCount={boundary?.unreadCount ?? 0}
@@ -3069,6 +3076,7 @@ export default function ConversationScreen({
           onCancelDmLeave={infoActions.cancelDmLeave}
           onClose={closeInfo}
           peer={peer}
+          peerOnlyMine={peerOnlyMine}
           status={peerStatus}
           nowMs={nowMs}
           roleLabels={roleLabels}

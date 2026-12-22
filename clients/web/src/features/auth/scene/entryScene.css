@@ -1,0 +1,502 @@
+/* 로그인 전 화면의 틀과 장면 (#8155, owner 확정 시안 「나」). 색은 tokens.css의 --entry-*에만 있고 여기는 자리와 움직임이다.
+ *
+ * 장면(.entry-art)은 자기 크기를 재는 그릇이라 창이 어떤 모양이든 cqw · cqh로 선다. 큰 글자의 폭(--w)에서 한 칸
+ * (--u, 윤곽의 1/378)을 얻고, 코메토는 글자 윗줄(o의 꼭대기)에 --h로 앉는다: 글꼴이 없으므로 기기마다 같다.
+ * 늘 도는 움직임은 ADR-0159의 온보딩 예외이고(초 단위), 되먹임은 모션 사다리를 쓴다. 30초쯤 뒤에는 눈만 깜박인다. */
+
+.entry-scene {
+  position: relative;
+  block-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+  background-color: var(--entry-side);
+}
+
+/* --- 장면 --------------------------------------------------------------- */
+
+.entry-art {
+  --w: 53cqw;
+  --u: calc(var(--w) / 378);
+  --h: min(56cqh, 46cqw);
+  --lift: 0px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+  user-select: none;
+}
+
+.entry-sky {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  background-image:
+    radial-gradient(60cqw 74cqh at 38cqw 102cqh, var(--entry-glow-core) 0, var(--entry-glow-mid) 32%, var(--entry-glow-far) 62%, transparent 86%),
+    linear-gradient(180deg, var(--entry-sky-top), var(--entry-sky-low) 70%);
+}
+
+.entry-stars {
+  fill: var(--entry-star);
+}
+
+.entry-orbits {
+  fill: none;
+  stroke: var(--entry-orbit);
+  stroke-width: 1.5;
+}
+
+.entry-orbits > :nth-child(1) {
+  opacity: 0.4;
+}
+
+.entry-orbits > :nth-child(2) {
+  opacity: 0.26;
+}
+
+.entry-orbits > :nth-child(3) {
+  opacity: 0.16;
+}
+
+.entry-moon {
+  fill: var(--entry-moon);
+}
+
+.entry-word {
+  position: absolute;
+  inset-block-end: calc(var(--lift) - 10 * var(--u));
+  inset-inline-start: 2.4cqw;
+  inline-size: var(--w);
+  color: var(--entry-word);
+}
+
+/* 앉은 자리는 그림 높이의 86.6%다(그 아래는 늘어뜨린 다리). 글자 윗줄은 바닥에서 96칸 위에 있다. */
+.entry-cometto {
+  position: absolute;
+  inset-block-end: calc(var(--lift) + 96 * var(--u) - 0.122 * var(--h));
+  inset-inline-start: calc(2.4cqw + 16 * var(--u));
+  block-size: var(--h);
+  aspect-ratio: 820 / 855;
+}
+
+.entry-cometto-body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 40% 86.6%;
+  animation: entry-breathe 3.8s ease-in-out 8 alternate;
+}
+
+.entry-cometto-body > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* 얼굴 창의 자리(그림 994 × 1037에서 69 · 252 · 383 · 387). */
+.entry-cometto-gaze {
+  position: absolute;
+  inset-block-start: 24.3%;
+  inset-inline-start: 6.94%;
+  inline-size: 38.53%;
+  block-size: 37.32%;
+  transition: translate var(--motion-standard) var(--motion-ease-standard);
+}
+
+/* 입력하는 동안에는 칸 쪽을 본다. */
+.entry-scene:has(.entry-body input:focus) .entry-cometto-gaze {
+  translate: 7% 1%;
+}
+
+.entry-cometto-eyes {
+  position: absolute;
+  inset: 0;
+  background-image: url("../../../assets/brand/entry/cometto-perch-eyes.webp");
+  background-size: 600% 100%;
+  transform-origin: 50% 62.5%;
+  animation: entry-eyes-in var(--motion-instant) var(--motion-ease-standard) backwards;
+}
+
+.entry-cometto[data-expression="idle"] .entry-cometto-eyes {
+  animation:
+    entry-eyes-in var(--motion-instant) var(--motion-ease-standard) backwards,
+    entry-blink 5.4s linear infinite;
+}
+
+.entry-cometto[data-expression="happy"] .entry-cometto-eyes {
+  background-position-x: 20%;
+}
+
+.entry-cometto[data-expression="working"] .entry-cometto-eyes {
+  background-position-x: 40%;
+}
+
+.entry-cometto[data-expression="thinking"] .entry-cometto-eyes {
+  background-position-x: 60%;
+}
+
+.entry-cometto[data-expression="sleepy"] .entry-cometto-eyes {
+  background-position-x: 80%;
+}
+
+.entry-cometto[data-expression="flustered"] .entry-cometto-eyes {
+  background-position-x: 100%;
+}
+
+.entry-cometto-spark {
+  position: absolute;
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background-color: var(--entry-spark);
+  box-shadow: 0 0 8px 2px var(--entry-spark-glow);
+  opacity: 0;
+  animation: entry-spark 4.8s ease-in-out 6;
+}
+
+.entry-cometto-spark:nth-of-type(1) {
+  inset-block-start: 79%;
+  inset-inline-start: 68%;
+}
+
+.entry-cometto-spark:nth-of-type(2) {
+  inset-block-start: 83%;
+  inset-inline-start: 86%;
+  animation-delay: -1.7s;
+}
+
+.entry-cometto-spark:nth-of-type(3) {
+  inset-block-start: 44%;
+  inset-inline-start: 62%;
+  animation-delay: -3.2s;
+}
+
+/* 입력이 놓이는 면. 가장자리가 행성의 둥근 끝이라 둘을 가르는 선이 따로 없다. */
+.entry-side {
+  position: absolute;
+  inset-block-start: -45cqh;
+  inset-inline-start: 53.5cqw;
+  inline-size: 120cqw;
+  block-size: 190cqh;
+  border-radius: 50%;
+  background-color: var(--entry-side);
+  box-shadow:
+    -1px 0 0 var(--entry-side-edge),
+    -26px 0 80px var(--entry-side-shade);
+}
+
+@keyframes entry-breathe {
+  to {
+    transform: scale(0.994, 1.013);
+  }
+}
+
+@keyframes entry-blink {
+  0%,
+  94%,
+  97.4%,
+  100% {
+    transform: none;
+  }
+  95.6% {
+    transform: scaleY(0.06);
+  }
+}
+
+@keyframes entry-eyes-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes entry-spark {
+  0%,
+  60%,
+  100% {
+    opacity: 0;
+  }
+  78% {
+    opacity: 1;
+  }
+}
+
+/* --- 머리 줄 ------------------------------------------------------------- */
+
+/* 바닥이 비치고, 뒤로 · 점 · 끝 칸은 입력 쪽 열에 맞춰 선다. 줄 전체는 그대로 창을 끄는 자리다. */
+.entry-scene.onboarding-frame > .onboarding-step-chrome {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 1;
+  padding-inline: calc(62% + var(--spacing-3)) var(--spacing-3);
+}
+
+.entry-corner {
+  display: flex;
+  align-items: center;
+}
+
+/* 언어 칩은 지구 하나로 선다. 지금 언어는 이름표(aria-label)와 메뉴가 말한다. */
+.entry-corner [data-testid="language-chip"] > :not(:first-child) {
+  display: none;
+}
+
+/* --- 입력 쪽 -------------------------------------------------------------- */
+
+.entry-body {
+  position: absolute;
+  inset-block: var(--spacing-onboarding-top) 0;
+  inset-inline: 62% 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: var(--spacing-2) var(--spacing-6) var(--spacing-6);
+}
+
+/* 짧으면 가운데, 길면 위에서부터 서고 이 칸 안에서 스크롤한다. */
+.entry-stage {
+  inline-size: 100%;
+  max-inline-size: 400px;
+  margin-block: auto;
+}
+
+.entry-guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-6);
+}
+
+.entry-lockup {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  color: var(--ink);
+}
+
+.entry-lockup-mark {
+  inline-size: 32px;
+  block-size: 32px;
+  margin-inline: -5px -2px;
+}
+
+.entry-lockup-satellite {
+  fill: var(--entry-moon);
+}
+
+.entry-lockup-word {
+  block-size: 20px;
+  inline-size: auto;
+  margin-block-end: 3px;
+}
+
+.entry-title {
+  font-size: clamp(24px, 3vw, 40px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.16;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 로그인 · 초대 · 처음 설치처럼 칸이 여럿인 화면은 제목을 한 단 낮춘다. */
+.entry-stage:not(:has([data-onboarding-screen="welcome"])) .entry-title {
+  font-size: clamp(22px, 2.2vw, 30px);
+}
+
+/* 이름표와 밑줄 사이에 상자가 없으므로 둘을 붙여 한 칸으로 읽히게 한다. */
+.entry-scene .onboarding-field-block {
+  gap: 0;
+}
+
+.entry-scene .onboarding-field-block > p {
+  margin-block-start: var(--spacing-2);
+}
+
+/* 상자가 없는 칸: 밑줄 하나. 초점은 신호색으로 두꺼워진다. 강제 색 모드에서는 투명한 외곽선이 살아난다. */
+.entry-scene .onboarding-field {
+  block-size: 40px;
+  min-block-size: 40px;
+  padding-inline: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+/* 칸이 하나뿐인 첫 화면에서는 그 칸이 주인공이다. */
+.entry-scene [data-onboarding-screen="welcome"] .onboarding-field {
+  block-size: 52px;
+  font-size: var(--text-display);
+}
+
+.entry-scene .onboarding-field:focus-visible {
+  outline: 2px solid transparent;
+  border-block-end-color: var(--signal);
+  box-shadow: 0 1px 0 var(--signal);
+}
+
+.entry-scene .onboarding-field[aria-invalid="true"] {
+  border-block-end-color: var(--danger);
+}
+
+.entry-scene .onboarding-field[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 1px 0 var(--danger);
+}
+
+/* 자동 완성이 칠하는 바탕을 이 면의 색으로 덮는다. */
+.entry-scene .onboarding-field:autofill {
+  box-shadow: inset 0 0 0 48px var(--entry-side);
+  -webkit-text-fill-color: var(--ink);
+}
+
+.entry-scene .onboarding-field:autofill:focus-visible {
+  box-shadow:
+    inset 0 0 0 48px var(--entry-side),
+    0 1px 0 var(--signal);
+}
+
+.entry-scene .onboarding-chip {
+  padding-inline: 0;
+  background-color: transparent;
+}
+
+.entry-scene .onboarding-action {
+  min-block-size: 48px;
+  padding-inline: var(--spacing-6);
+  border-radius: 999px;
+  /* 단추는 글만큼만 넓고 글과 같은 왼쪽에 선다. */
+  align-self: flex-start;
+  min-inline-size: 128px;
+}
+
+.entry-scene .onboarding-action[data-variant="secondary"] {
+  min-inline-size: 0;
+  margin-inline-start: calc(-1 * var(--spacing-6));
+  border-color: transparent;
+}
+
+.entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-4);
+}
+
+.entry-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2) var(--spacing-4);
+}
+
+@media (width < 900px) and (width >= 640px) {
+  .entry-art {
+    --w: 49cqw;
+  }
+
+  .entry-side {
+    inset-inline-start: 50cqw;
+  }
+
+  .entry-scene.onboarding-frame > .onboarding-step-chrome {
+    padding-inline-start: calc(58% + var(--spacing-3));
+  }
+
+  .entry-body {
+    inset-inline-start: 58%;
+  }
+}
+
+/* 낮은 창: 로고는 첫 화면에만 두고 간격을 줄인다. 큰 글자가 이미 이름을 말한다. */
+@media (height < 640px) {
+  .entry-guide {
+    gap: var(--spacing-3);
+  }
+
+  .entry-stage:not(:has([data-onboarding-screen="welcome"])) .entry-lockup {
+    display: none;
+  }
+}
+
+/* 좁은 창: 장면이 위, 입력이 아래. 한 줄로 이어 스크롤한다. */
+@media (width < 640px) {
+  .entry-scene {
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+
+  .entry-art {
+    --w: 74cqw;
+    --h: 50cqh;
+    --lift: 6.5cqw;
+    position: relative;
+    inset: auto;
+    block-size: clamp(200px, 36vh, 320px);
+  }
+
+  .entry-side {
+    inset-block-start: calc(100cqh - 12cqw);
+    inset-inline-start: -65cqw;
+    inline-size: 230cqw;
+    block-size: 230cqw;
+    box-shadow:
+      0 -1px 0 var(--entry-side-edge),
+      0 -16px 50px var(--entry-side-shade);
+  }
+
+  .entry-scene.onboarding-frame > .onboarding-step-chrome {
+    padding-inline: var(--spacing-3);
+  }
+
+  .entry-body {
+    position: relative;
+    inset: auto;
+    overflow: visible;
+    padding: 0 var(--spacing-6) var(--spacing-8);
+  }
+
+  .entry-stage {
+    max-inline-size: none;
+    margin-block: 0;
+  }
+
+  .entry-guide {
+    gap: var(--spacing-3);
+  }
+
+  .entry-lockup {
+    display: none;
+  }
+
+  .entry-stage .entry-title {
+    font-size: clamp(24px, 6.8vw, 32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-cometto-body,
+  .entry-cometto[data-expression] .entry-cometto-eyes,
+  .entry-cometto-spark {
+    animation: none;
+  }
+
+  .entry-cometto-gaze {
+    transition: none;
+  }
+}
+
+/* 대비를 높인 사람에게는 하늘을 한 색으로 두고 무늬를 걷는다. */
+@media (prefers-contrast: more) {
+  .entry-sky {
+    background-image: none;
+    background-color: var(--entry-sky-top);
+  }
+
+  .entry-stars,
+  .entry-orbits {
+    display: none;
+  }
+
+  .entry-scene .onboarding-field {
+    border-block-end-color: var(--ink);
+  }
+}

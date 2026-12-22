@@ -101,7 +101,7 @@ function HitRow({
         to={searchHitPath(hit.channelId, hit.messageId, hit.seq)}
         // `tap-target`은 폰에서만 이 행을 44px로 세운다. 사이드바 행이 같은
         // 유틸리티를 같은 이유로 쓴다.
-        className="tap-target flex flex-col gap-1 break-keep border-b border-line px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+        className="tap-target flex flex-col gap-1 break-keep border-b border-line px-4 py-3 text-left row-wash focus-visible:focus-ring"
         data-testid="search-hit"
         data-channel-id={hit.channelId}
         data-message-id={hit.messageId}
@@ -133,7 +133,7 @@ function HitRow({
             // 강조는 배경 톤 하나로 끝낸다. 굵게까지 겹치면 한국어 본문에서
             // 글자가 번져 보이고, 이 행에서 무거워야 할 것은 본문이 아니라
             // 채널 이름이다.
-            <mark className="bg-accent-soft text-ink" data-testid="search-match">
+            <mark className="rounded-sm bg-signal-soft text-ink" data-testid="search-match">
               {segments.match}
             </mark>
           )}

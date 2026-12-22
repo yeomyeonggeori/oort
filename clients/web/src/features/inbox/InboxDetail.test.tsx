@@ -76,7 +76,7 @@ function entry(over: Partial<MailboxEntry>): MailboxEntry {
 
 const task: FeedItem = {
   key: "approval:a1", kind: "approval", tone: "warn", actor: "@kim-intern", actorIsAgent: true,
-  predicate: "세션 종료 허가를 요청했어요", outcome: null, outcomeTone: "muted", channelId: CH,
+  predicate: "세션 종료 승인을 요청했어요", outcome: null, outcomeTone: "muted", channelId: CH,
   channelLabel: "#workbench", timeLabel: "5분 후 만료", sortAtMs: NOW, pending: true, reason: "r",
   approvalId: "a1", expiresAtMs: undefined,
 } as FeedItem;

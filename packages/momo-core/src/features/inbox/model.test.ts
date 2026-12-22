@@ -154,7 +154,7 @@ describe("approval rows", () => {
     expect(item.actor).toBe("김인턴");
     expect(item.actorIsAgent).toBe(true);
     // 3R M4: 와이어 액션 타입은 사용자 어휘로 번역된다(actionTypeLabel).
-    expect(item.predicate).toBe("작업 실행 허가를 요청했어요");
+    expect(item.predicate).toBe("작업 실행 승인을 요청했어요");
     // The projection carries no created_at, so a pending row shows the deadline.
     expect(item.timeLabel).toBe("5분 후 만료");
     expect(item.managedBy).toBe("구민수");
@@ -285,7 +285,7 @@ describe("approval rows", () => {
       "엔진",
       NOW
     );
-    expect(known.predicate).toBe("작업 세션 종료 허가를 요청했어요");
+    expect(known.predicate).toBe("작업 세션 종료 승인을 요청했어요");
 
     // 모르는 툴: 지어내지 않고 원문 이름을 쓴다.
     expect(
@@ -295,7 +295,7 @@ describe("approval rows", () => {
         "엔진",
         NOW
       ).predicate
-    ).toBe("repo.branch.delete 허가를 요청했어요");
+    ).toBe("repo.branch.delete 승인을 요청했어요");
 
     // 이름조차 없으면 갈래를 우리말로. 어느 경우에도 `tool_call`은 안 나온다.
     const nameless = approvalItem(ko, 
@@ -304,7 +304,7 @@ describe("approval rows", () => {
       "엔진",
       NOW
     );
-    expect(nameless.predicate).toBe("에이전트 도구 실행 허가를 요청했어요");
+    expect(nameless.predicate).toBe("에이전트 도구 실행 승인을 요청했어요");
     for (const item of [known, nameless]) {
       expect(item.predicate).not.toContain("tool_call");
     }
@@ -355,7 +355,7 @@ describe("work run rows", () => {
 
   it("says what the agent did and how it came out", () => {
     const item = runItem(ko, run(), agent, "agent-lab", NOW);
-    expect(item.predicate).toBe('"릴레이 백프레셔 계측" 작업을 실행했습니다');
+    expect(item.predicate).toBe('"릴레이 백프레셔 계측" 작업을 실행했어요');
     expect(item.outcome).toBe("완료");
     expect(item.outcomeTone).toBe("ok");
     expect(item.detail).toBe("7/12 단계");
@@ -510,7 +510,7 @@ describe("워크스페이스 행동 승인 행 (#3729 · #3738)", () => {
       // ADR-0201 v2 H6-1·H7 (#3893)
       ["workspace.unfurl.update", "링크 미리보기 설정 바꾸기"],
       ["workspace.memory.update", "팀 기억 설정 바꾸기"],
-      ["workspace.work_tier.update", "워크스페이스 기본 재개 정책 바꾸기"],
+      ["workspace.work_tier.update", "호스트 연결이 끊겼을 때의 워크스페이스 기본값 바꾸기"],
       ["plugin.install", "앱 설치"],
       // ADR-0201 증보 v3 B3-T (#4964)
       ["team_ai.roles.set", "도우미 역할 켜고 끄기"],
@@ -521,7 +521,7 @@ describe("워크스페이스 행동 승인 행 (#3729 · #3738)", () => {
         "엔진",
         NOW
       );
-      expect(item.predicate).toBe(`${label} 허가를 요청했어요`);
+      expect(item.predicate).toBe(`${label} 승인을 요청했어요`);
       expect(item.predicate).not.toContain("workspace_action");
     }
   });
@@ -545,14 +545,14 @@ describe("워크스페이스 행동 승인 행 (#3729 · #3738)", () => {
       "엔진",
       NOW
     );
-    expect(item.predicate).toBe("워크스페이스 변경 허가를 요청했어요");
+    expect(item.predicate).toBe("워크스페이스 변경 승인을 요청했어요");
     const none = approvalItem(ko, 
       approval({ actionType: "workspace_action" }),
       agent,
       "엔진",
       NOW
     );
-    expect(none.predicate).toBe("워크스페이스 변경 허가를 요청했어요");
+    expect(none.predicate).toBe("워크스페이스 변경 승인을 요청했어요");
   });
 
   it("카드 메시지 id 를 행에 싣는다 — 인박스 행이 그 카드로 간다", () => {

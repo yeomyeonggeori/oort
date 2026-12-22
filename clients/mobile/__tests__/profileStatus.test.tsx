@@ -331,7 +331,7 @@ describe('상태를 페이지에서 바로 바꾼다 (#2848)', () => {
 
     await waitFor(() =>
       expect(within(sheet).getByTestId('presence-failure')).toHaveTextContent(
-        '상태를 바꾸지 못했습니다. 다시 시도하세요.',
+        '상태를 바꾸지 못했어요. 다시 시도하세요.',
       ),
     );
     expect(within(sheet).getByTestId('self-profile-presence')).toHaveTextContent(
@@ -559,8 +559,8 @@ describe('알림 일시 중지는 다른 기기의 변경을 지우지 않는다
     expect(
       within(sheet).getByTestId('profile-pause-switch', {includeHiddenElements: true}),
     ).toBeTruthy();
-    expect(row).not.toHaveTextContent(/불러오지 못했습니다/);
-    expect(row.props.accessibilityHint).not.toMatch(/불러오지 못했습니다/);
+    expect(row).not.toHaveTextContent(/불러오지 못했어요/);
+    expect(row.props.accessibilityHint).not.toMatch(/불러오지 못했어요/);
     expect(within(sheet).queryByTestId('profile-pause-retry')).toBeNull();
     // 서버에 기한 없는 행이 있다 — 옛 판이 만든 것이다. 「직접 끌 때까지」라는 약속은 이제 없고,
     // 대신 별도 줄이 「기한 없음 · 기한 정하기」로 말한다(ADR-0204 D2).
@@ -763,7 +763,7 @@ describe('상태 설정 바텀시트 (#2848, ADR-0176, #4457)', () => {
     fireEvent.press(confirm(within(sheet)));
     await waitFor(() =>
       expect(within(sheet).getByTestId('status-failure')).toHaveTextContent(
-        '상태를 저장하지 못했습니다. 다시 시도하세요.',
+        '상태를 저장하지 못했어요. 다시 시도하세요.',
       ),
     );
     expect(within(sheet).getByTestId('status-sheet')).toBeTruthy();

@@ -8,5 +8,10 @@
   "expressions.approval.declineRetry": "无法拒绝。请稍后再试。",
   "expressions.approval.decisionForbidden": "你没有决定此请求的权限。",
   "expressions.approval.adminsDecide": "所有者和管理员可以决定。",
-  "expressions.approval.guestsCannotDecide": "访客无法决定此请求。"
+  "expressions.approval.guestsCannotDecide": "访客无法决定此请求。",
+  "expressions.suggest.muteSimilar": "关闭这类词的推荐",
+  "expressions.suggest.muted": "已关闭“{word}”的推荐",
+  "expressions.suggest.unmute": "还原",
+  "expressions.suggest.settingLabel": "表情包推荐",
+  "expressions.suggest.settingHint": "输入时在消息框上方显示合适的表情包。"
 }

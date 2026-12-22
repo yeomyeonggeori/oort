@@ -505,31 +505,31 @@ export const catalog: MessageCatalog = {
   "notifications.tap.channelGone": [
     {
       "type": 0,
-      "value": "이 알림의 대화가 없어졌거나 볼 권한이 없습니다."
+      "value": "이 알림의 대화가 없어졌거나 볼 권한이 없어요."
     }
   ],
   "notifications.tap.messageDeleted": [
     {
       "type": 0,
-      "value": "이 알림의 메시지는 삭제됐습니다."
+      "value": "이 알림의 메시지는 삭제됐어요."
     }
   ],
   "notifications.tap.otherWorkspace": [
     {
       "type": 0,
-      "value": "이 알림은 다른 워크스페이스의 것이라 여기서 열 수 없습니다."
+      "value": "이 알림은 다른 워크스페이스의 것이라 여기서 열 수 없어요."
     }
   ],
   "notifications.tap.threadRootNotLoaded": [
     {
       "type": 0,
-      "value": "스레드 첫 메시지를 이 화면에서 찾지 못해 채널에서 답글 위치로 이동했습니다."
+      "value": "스레드 첫 메시지를 이 화면에서 찾지 못해 채널에서 답글 위치로 이동했어요."
     }
   ],
   "notifications.tap.unreadable": [
     {
       "type": 0,
-      "value": "이 알림이 가리키는 곳을 읽지 못해 앱만 열었습니다."
+      "value": "이 알림이 가리키는 곳을 읽지 못해 앱만 열었어요."
     }
   ]
 };

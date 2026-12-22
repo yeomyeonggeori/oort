@@ -256,7 +256,7 @@ export function teamDefaultSaveMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 403) return "팀 줄은 이 서버의 운영자만 바꿀 수 있어요.";
     if (error.status === 400) {
-      return `서버가 이 선택을 받지 않았어요. 연결 확인을 다시 한 뒤 골라 주세요. 서버가 보고한 사유: ${error.message}`;
+      return "서버가 이 선택을 받지 않았어요. 연결 확인을 다시 한 뒤 골라 주세요.";
     }
     if (error.status === 404) return "이 서버는 아직 팀 줄을 저장할 수 없어요. 서버를 업데이트한 뒤 다시 시도해 주세요.";
   }

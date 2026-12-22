@@ -2,10 +2,16 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "memberList.add.inviteScope": [
+    {
+      "type": 0,
+      "value": "Works for 7 days, up to 10 people."
+    }
+  ],
   "memberList.empty.detail": [
     {
       "type": 0,
-      "value": "Create an invite link to bring your team in. The roster fills up here, and each row opens a profile and a conversation."
+      "value": "Create an invite link to bring your team in. The list fills up here, and each row opens a profile and a conversation."
     }
   ],
   "memberList.empty.headline": [
@@ -207,7 +213,7 @@ export const catalog: MessageCatalog = {
   "memberList.state.offline": [
     {
       "type": 0,
-      "value": "Disconnected, reconnecting. The roster is as last received, and new conversations open once the connection is back."
+      "value": "Disconnected, reconnecting. The list is as last received, and new conversations open once the connection is back."
     }
   ]
 };

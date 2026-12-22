@@ -2659,10 +2659,24 @@ export const catalog: MessageCatalog = {
       "value": "Emoticon suggestions"
     }
   ],
-  "expressions.suggest.mute": [
+  "expressions.suggest.muted": [
     {
       "type": 0,
-      "value": "Turn off suggestions for this word"
+      "value": "Suggestions for ‘"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "’ are off"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "Turn off suggestions for words like this"
     }
   ],
   "expressions.suggest.pick": [
@@ -2688,13 +2702,19 @@ export const catalog: MessageCatalog = {
   "expressions.suggest.settingHint": [
     {
       "type": 0,
-      "value": "Shows matching emoticons above the message box when you pause while typing."
+      "value": "Shows matching emoticons above the message box while you type."
     }
   ],
   "expressions.suggest.settingLabel": [
     {
       "type": 0,
       "value": "Emoticon suggestions"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "Undo"
     }
   ]
 };

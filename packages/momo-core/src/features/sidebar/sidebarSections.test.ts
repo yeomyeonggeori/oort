@@ -438,7 +438,7 @@ describe("낱말", () => {
     const body = refText(sectionDeleteConfirmBodyRef(long));
     expect(body).toContain(long);
     expect(body).toContain("채널 섹션으로 돌아가고");
-    expect(body).toContain("나가지는 않습니다");
+    expect(body).toContain("나가지는 않아요");
   });
 
   // M-3: 상한 셋 중 둘이 말이 없었다. 이제 셋 다 자기 수를 든다.

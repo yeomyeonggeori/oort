@@ -77,6 +77,22 @@ function koConnectionLine(key) {
   }
   return text;
 }
+// 「넓게 보기」 단추의 이름과 풍선도 한국어 사전(desktop.json)이 정본이다(#8054). 이름은 늘 하나고 풍선은 다음에 일어날 일을 말한다(#6871).
+const KO_DESKTOP = JSON.parse(
+  readFileSync(
+    resolve(webRoot, "../../packages/momo-core/src/i18n/catalogs", GATE_LOCALE, "desktop.json"),
+    "utf8"
+  )
+);
+function koDesktopLine(key) {
+  const text = KO_DESKTOP[key];
+  if (typeof text !== "string" || text === "") {
+    throw new Error(`한국어 사전(desktop.json)에 ${key}가 없다`);
+  }
+  return text;
+}
+const DETAIL_WIDE_NAME = koDesktopLine("desktop.workConsole.expandDetail");
+const DETAIL_WIDE_PRESSED_TOOLTIP = koDesktopLine("desktop.workConsole.showSessionList");
 const LOAD_WORK_SESSIONS_TITLE = koConnectionLine("connection.load.workSessionsTitle");
 const LOAD_WORK_HOSTS_TITLE = koConnectionLine("connection.load.workHostsTitle");
 const LOAD_REASON_UNKNOWN_BARE = koConnectionLine("connection.load.reasonUnknownBare");
@@ -880,9 +896,9 @@ async function assertConsole(context, state) {
   );
   const wideToggle = page.getByTestId("work-console-detail-wide");
   if (
-    (await wideToggle.getAttribute("aria-label")) !== "세션 상세 넓게 보기" ||
+    (await wideToggle.getAttribute("aria-label")) !== DETAIL_WIDE_NAME ||
     (await wideToggle.getAttribute("title")) !== null ||
-    (await tooltipTextOf(page, wideToggle)) !== "상세 넓게 보기" ||
+    (await tooltipTextOf(page, wideToggle)) !== DETAIL_WIDE_NAME ||
     (await wideToggle.getAttribute("aria-controls")) !==
       "work-console-session-list"
   ) {
@@ -911,9 +927,9 @@ async function assertConsole(context, state) {
   if (
     (await consoleLayout.getAttribute("data-detail-wide")) === null ||
     (await wideToggle.getAttribute("aria-pressed")) !== "true" ||
-    (await wideToggle.getAttribute("aria-label")) !== "세션 상세 넓게 보기" ||
+    (await wideToggle.getAttribute("aria-label")) !== DETAIL_WIDE_NAME ||
     (await wideToggle.getAttribute("title")) !== null ||
-    (await tooltipTextOf(page, wideToggle)) !== "세션 목록 보이기"
+    (await tooltipTextOf(page, wideToggle)) !== DETAIL_WIDE_PRESSED_TOOLTIP
   ) {
     throw new Error("detail focus state is not exposed to assistive technology");
   }
@@ -1035,7 +1051,7 @@ async function assertConsole(context, state) {
   const noScreen = (
     await page.getByTestId("work-display-blocked").textContent()
   )?.trim();
-  if (!noScreen?.includes("호스트 화면을 열어 두지 않았습니다")) {
+  if (!noScreen?.includes("호스트 화면을 열어 두지 않았어요")) {
     throw new Error(`a session with no screen did not say so: ${noScreen}`);
   }
   if (await page.getByTestId("work-display-error").count()) {
@@ -1443,7 +1459,7 @@ async function assertDisplayFailed(browser) {
     const message = (await banner.textContent()) ?? "";
     if (
       !message.includes(
-        "이 세션에는 지금 볼 수 있는 화면이 없습니다. 화면을 띄운 호스트에서 실행 중인 세션만 볼 수 있습니다."
+        "이 세션에는 지금 볼 수 있는 화면이 없어요. 화면을 띄운 호스트에서 실행 중인 세션만 볼 수 있어요."
       )
     ) {
       throw new Error(`409 did not render its own sentence: ${message}`);

@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.disabledRedeliverNote": [
     {
       "type": 0,
-      "value": "订阅处于暂停状态时无法重发，请先重新开启订阅。"
+      "value": "Webhook 处于暂停状态时无法重发，请先重新开启。"
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -241,13 +241,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.create": [
     {
       "type": 0,
-      "value": "无法创建订阅。"
+      "value": "无法创建 Webhook。"
     }
   ],
   "outboundNotifications.error.delete": [
     {
       "type": 0,
-      "value": "无法删除订阅。"
+      "value": "无法删除 Webhook。"
     }
   ],
   "outboundNotifications.error.deliveries": [
@@ -265,7 +265,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailForbidden": [
     {
       "type": 0,
-      "value": "仅工作区所有者和管理员可管理外部通知。"
+      "value": "仅所有者和管理员可以管理传出 Webhook。"
     }
   ],
   "outboundNotifications.error.detailGeneric": [
@@ -277,13 +277,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailNotFound": [
     {
       "type": 0,
-      "value": "未找到该订阅或记录，请刷新列表。"
+      "value": "未找到该 Webhook 或记录，请刷新列表。"
     }
   ],
   "outboundNotifications.error.detailRedeliverDisabled": [
     {
       "type": 0,
-      "value": "订阅已暂停，无法重发，请先重新开启订阅。"
+      "value": "Webhook 已暂停，无法重发，请先重新开启。"
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -301,7 +301,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailUnverifiedCreate": [
     {
       "type": 0,
-      "value": "无法确认订阅是否已创建。由于签名密钥无法再次获取，请刷新列表并删除重复项后重新创建。"
+      "value": "无法确认 Webhook 是否已创建。由于签名密钥无法再次获取，请刷新列表并删除重复项后重新创建。"
     }
   ],
   "outboundNotifications.error.detailWireShape": [
@@ -313,19 +313,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.disable": [
     {
       "type": 0,
-      "value": "无法暂停订阅。"
+      "value": "无法暂停 Webhook。"
     }
   ],
   "outboundNotifications.error.enable": [
     {
       "type": 0,
-      "value": "无法重新开启订阅。"
+      "value": "无法重新开启 Webhook。"
     }
   ],
   "outboundNotifications.error.load": [
     {
       "type": 0,
-      "value": "无法加载订阅列表。"
+      "value": "无法加载传出 Webhook。"
     }
   ],
   "outboundNotifications.error.redeliver": [
@@ -349,7 +349,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.discordDetail": [
     {
       "type": 0,
-      "value": "仅允许 discord.com/api/webhooks/ 地址，密文存储并仅显示主机与末尾4位，采用固定模板并屏蔽提及提醒。"
+      "value": "发布到 Discord 频道，不会触发提及通知。"
     }
   ],
   "outboundNotifications.format.discordHint": [
@@ -401,7 +401,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.slackDetail": [
     {
       "type": 0,
-      "value": "仅允许 hooks.slack.com/services/ 地址，密文存储并仅显示主机与末尾4位，采用固定模板并屏蔽提及提醒。"
+      "value": "发布到 Slack 频道，不会触发提及通知。"
     }
   ],
   "outboundNotifications.format.slackHint": [
@@ -433,13 +433,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 通知。地址已加密保存，仅显示主机和末尾4位。"
+      "value": " Webhook。地址仅显示主机和末尾4位。"
     }
   ],
   "outboundNotifications.intro.scope": [
     {
       "type": 0,
-      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
+      "value": "不会发送私信、群私信或机密频道。"
     }
   ],
   "outboundNotifications.kind.adapterApprovalRequestContent": [
@@ -625,19 +625,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.kind.subscriptionDisabledContent": [
     {
       "type": 0,
-      "value": "发送另一条订阅被自动停用的原因，不含正文。"
+      "value": "发送另一个 Webhook 被自动停用的原因，不含正文。"
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
     {
       "type": 0,
-      "value": "附带订阅ID。"
+      "value": "附带 Webhook ID。"
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledLabel": [
     {
       "type": 0,
-      "value": "其他订阅自动停用"
+      "value": "其他 Webhook 自动停用"
     }
   ],
   "outboundNotifications.kind.systemSignalPausedContent": [
@@ -809,7 +809,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.channelsLoadError": [
     {
       "type": 0,
-      "value": "无法确认可访问的频道，已隐藏按频道范围设置的订阅。"
+      "value": "无法确认可访问的频道，已隐藏按频道设置的 Webhook。"
     }
   ],
   "outboundNotifications.scope.channelUnavailableError": [

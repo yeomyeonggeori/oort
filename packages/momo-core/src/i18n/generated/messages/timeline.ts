@@ -212,6 +212,9 @@ export const messageKeys = [
   "timeline.artifacts.toolTitle",
   "timeline.artifacts.toolTitleWithObject",
   "timeline.artifacts.unnamedFile",
+  "timeline.ask.lineLabel",
+  "timeline.ask.more",
+  "timeline.ask.needsReply",
   "timeline.avatar.after",
   "timeline.avatar.before",
   "timeline.avatar.beforeAlt",
@@ -415,6 +418,7 @@ export const messageKeys = [
   "timeline.emptyChannel.dmAgentHeadline",
   "timeline.emptyChannel.dmDetailGroup",
   "timeline.emptyChannel.dmDetailGroupAgents",
+  "timeline.emptyChannel.dmDetailOnlyMe",
   "timeline.emptyChannel.dmDetailPair",
   "timeline.emptyChannel.dmHeadline",
   "timeline.emptyChannel.dmPeerHeadline",
@@ -619,6 +623,21 @@ export const messageKeys = [
   "timeline.requestBundle.toolRunNamed",
   "timeline.requestBundle.waitingAdmin",
   "timeline.requestBundle.waitingNamed",
+  "timeline.requestCard.agentSettings",
+  "timeline.requestCard.assignee",
+  "timeline.requestCard.lastStage",
+  "timeline.requestCard.plan",
+  "timeline.requestCard.stop",
+  "timeline.requestCard.stopAsk",
+  "timeline.requestCard.stopBusy",
+  "timeline.requestCard.stopConfirm",
+  "timeline.requestCard.stopFailed",
+  "timeline.requestCard.stopForbidden",
+  "timeline.requestCard.stopKeep",
+  "timeline.requestCard.stopOver",
+  "timeline.requestCard.stopped",
+  "timeline.requestCard.stopReceipt",
+  "timeline.requestCard.stopReceiptLinked",
   "timeline.requestWord.cancelled",
   "timeline.requestWord.declined",
   "timeline.requestWord.done",
@@ -1226,6 +1245,14 @@ export const argumentSpecs = {
     "tool": "string"
   },
   "timeline.artifacts.unnamedFile": {},
+  "timeline.ask.lineLabel": {
+    "name": "string",
+    "question": "string"
+  },
+  "timeline.ask.more": {
+    "count": "number"
+  },
+  "timeline.ask.needsReply": {},
   "timeline.avatar.after": {},
   "timeline.avatar.before": {},
   "timeline.avatar.beforeAlt": {},
@@ -1300,9 +1327,7 @@ export const argumentSpecs = {
   "timeline.cascade.reasonStatus": {
     "status": "string"
   },
-  "timeline.cascade.reasonUnknown": {
-    "reason": "string"
-  },
+  "timeline.cascade.reasonUnknown": {},
   "timeline.cascade.reasonUnreachable": {},
   "timeline.cascade.route": {
     "label": "string"
@@ -1527,6 +1552,7 @@ export const argumentSpecs = {
   "timeline.emptyChannel.dmDetailGroupAgents": {
     "count": "number"
   },
+  "timeline.emptyChannel.dmDetailOnlyMe": {},
   "timeline.emptyChannel.dmDetailPair": {},
   "timeline.emptyChannel.dmHeadline": {},
   "timeline.emptyChannel.dmPeerHeadline": {
@@ -1882,6 +1908,33 @@ export const argumentSpecs = {
   },
   "timeline.requestBundle.waitingAdmin": {},
   "timeline.requestBundle.waitingNamed": {
+    "name": "string"
+  },
+  "timeline.requestCard.agentSettings": {},
+  "timeline.requestCard.assignee": {
+    "name": "string"
+  },
+  "timeline.requestCard.lastStage": {
+    "stage": "string"
+  },
+  "timeline.requestCard.plan": {
+    "done": "number",
+    "total": "number"
+  },
+  "timeline.requestCard.stop": {},
+  "timeline.requestCard.stopAsk": {},
+  "timeline.requestCard.stopBusy": {},
+  "timeline.requestCard.stopConfirm": {},
+  "timeline.requestCard.stopFailed": {},
+  "timeline.requestCard.stopForbidden": {},
+  "timeline.requestCard.stopKeep": {},
+  "timeline.requestCard.stopOver": {},
+  "timeline.requestCard.stopped": {},
+  "timeline.requestCard.stopReceipt": {
+    "name": "string"
+  },
+  "timeline.requestCard.stopReceiptLinked": {
+    "count": "number",
     "name": "string"
   },
   "timeline.requestWord.cancelled": {},
@@ -2611,6 +2664,9 @@ export interface MessageArgs {
   "timeline.artifacts.toolTitle": { tool: string };
   "timeline.artifacts.toolTitleWithObject": { object: string; tool: string };
   "timeline.artifacts.unnamedFile": Record<string, never>;
+  "timeline.ask.lineLabel": { name: string; question: string };
+  "timeline.ask.more": { count: number };
+  "timeline.ask.needsReply": Record<string, never>;
   "timeline.avatar.after": Record<string, never>;
   "timeline.avatar.before": Record<string, never>;
   "timeline.avatar.beforeAlt": Record<string, never>;
@@ -2662,7 +2718,7 @@ export interface MessageArgs {
   "timeline.cascade.noticeSingle": { reason: string; served: string };
   "timeline.cascade.reasonRateLimited": Record<string, never>;
   "timeline.cascade.reasonStatus": { status: string };
-  "timeline.cascade.reasonUnknown": { reason: string };
+  "timeline.cascade.reasonUnknown": Record<string, never>;
   "timeline.cascade.reasonUnreachable": Record<string, never>;
   "timeline.cascade.route": { label: string };
   "timeline.cascade.servedFallback": Record<string, never>;
@@ -2814,6 +2870,7 @@ export interface MessageArgs {
   "timeline.emptyChannel.dmAgentHeadline": { name: string };
   "timeline.emptyChannel.dmDetailGroup": { count: number };
   "timeline.emptyChannel.dmDetailGroupAgents": { count: number };
+  "timeline.emptyChannel.dmDetailOnlyMe": Record<string, never>;
   "timeline.emptyChannel.dmDetailPair": Record<string, never>;
   "timeline.emptyChannel.dmHeadline": Record<string, never>;
   "timeline.emptyChannel.dmPeerHeadline": { name: string };
@@ -3018,6 +3075,21 @@ export interface MessageArgs {
   "timeline.requestBundle.toolRunNamed": { tool: string };
   "timeline.requestBundle.waitingAdmin": Record<string, never>;
   "timeline.requestBundle.waitingNamed": { name: string };
+  "timeline.requestCard.agentSettings": Record<string, never>;
+  "timeline.requestCard.assignee": { name: string };
+  "timeline.requestCard.lastStage": { stage: string };
+  "timeline.requestCard.plan": { done: number; total: number };
+  "timeline.requestCard.stop": Record<string, never>;
+  "timeline.requestCard.stopAsk": Record<string, never>;
+  "timeline.requestCard.stopBusy": Record<string, never>;
+  "timeline.requestCard.stopConfirm": Record<string, never>;
+  "timeline.requestCard.stopFailed": Record<string, never>;
+  "timeline.requestCard.stopForbidden": Record<string, never>;
+  "timeline.requestCard.stopKeep": Record<string, never>;
+  "timeline.requestCard.stopOver": Record<string, never>;
+  "timeline.requestCard.stopped": Record<string, never>;
+  "timeline.requestCard.stopReceipt": { name: string };
+  "timeline.requestCard.stopReceiptLinked": { count: number; name: string };
   "timeline.requestWord.cancelled": Record<string, never>;
   "timeline.requestWord.declined": Record<string, never>;
   "timeline.requestWord.done": Record<string, never>;

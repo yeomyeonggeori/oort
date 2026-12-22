@@ -180,6 +180,7 @@ function mountMenu(
     pins?: ChannelHeaderMenuPins;
     terminal?: ChannelHeaderMenuTerminal;
     dmAgents?: ChannelHeaderMenuDmAgents;
+    onAgentSettings?: () => void;
   } = {}
 ) {
   const client = new QueryClient({
@@ -228,6 +229,7 @@ function mountMenu(
               ...(options.pins ? { pins: options.pins } : {}),
               ...(options.terminal ? { terminal: options.terminal } : {}),
               ...(options.dmAgents ? { dmAgents: options.dmAgents } : {}),
+              ...(options.onAgentSettings ? { onAgentSettings: options.onAgentSettings } : {}),
             })
           )
         ),
@@ -253,6 +255,23 @@ const topicDialogOpen = () =>
   document.querySelector('[data-testid="channel-topic-dialog"]') !== null;
 
 describe("ChannelHeaderMenu handoff (#2741)", () => {
+  it("에이전트와의 1:1에서는 「에이전트 설정 열기」가 서고, 메뉴가 다 내려간 뒤에 연다 (#8124)", () => {
+    const onAgentSettings = vi.fn();
+    mountMenu({ dm: true, onAgentSettings });
+    click("channel-title-menu");
+    expect(document.querySelector('[data-testid="open-agent-settings"]')?.textContent).toBe("에이전트 설정 열기");
+    click("open-agent-settings");
+    expect(onAgentSettings).not.toHaveBeenCalled();
+    contentUnmounts();
+    expect(onAgentSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("넘기지 않으면 그 줄이 없다 (#8124)", () => {
+    mountMenu({ dm: true });
+    click("channel-title-menu");
+    expect(document.querySelector('[data-testid="open-agent-settings"]')).toBeNull();
+  });
+
   it("opens the topic dialog once the menu that chose it has unmounted", () => {
     mountMenu();
     click("channel-title-menu");

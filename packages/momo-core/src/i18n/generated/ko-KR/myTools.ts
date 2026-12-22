@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.webSubtitle": [
     {
       "type": 0,
-      "value": "내 맥의 호스트 상태와 개인 에이전트를 볼 수 있어요. 로그인은 데스크탑 앱에서 해요."
+      "value": "내 맥의 호스트 상태와 개인 에이전트를 볼 수 있어요."
     }
   ],
   "myTools.host.checking": [
@@ -281,31 +281,31 @@ export const catalog: MessageCatalog = {
   "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "이 컴퓨터의 설치 여부만 확인해요. 로그인 상태는 검사하지 않아요."
+      "value": "로그인 상태는 확인하지 않아요."
     }
   ],
   "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "공식 안내 보기"
+      "value": "설치 안내"
     }
   ],
   "myTools.installOnly.grokDetail": [
     {
       "type": 0,
-      "value": "이 컴퓨터의 설치 여부만 확인해요. 로그인 상태는 검사하지 않아요."
+      "value": "로그인 상태는 확인하지 않아요."
     }
   ],
   "myTools.installOnly.grokGuide": [
     {
       "type": 0,
-      "value": "공식 안내 보기"
+      "value": "설치 안내"
     }
   ],
   "myTools.installOnly.openFailed": [
     {
       "type": 0,
-      "value": "브라우저에서 공식 안내를 열지 못했어요."
+      "value": "브라우저에서 설치 안내를 열지 못했어요."
     }
   ],
   "myTools.installOnly.webNote": [

@@ -5,7 +5,7 @@ import { uuidEq } from "@momo/core/lib/api";
 import {
   ADE_DRAWER_EMPTY_DETAIL,
   ADE_DRAWER_EMPTY_HEADLINE,
-  ADE_STATE_LABEL,
+  adeStateLabel,
   adeDiffLabel,
   durabilityTone,
   itemDurabilityBadge,
@@ -163,8 +163,7 @@ function AdeCard({
         data-anchor={item.anchorMessageId === undefined ? undefined : ""}
         className={cn(
           "flex min-w-0 flex-1 flex-col gap-1 px-4 py-3 text-left",
-          "hover:bg-surface-hover active:bg-surface-pressed",
-          "focus-visible:focus-ring"
+          "row-wash focus-visible:focus-ring"
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -178,7 +177,7 @@ function AdeCard({
             className={cn(CHIP_CLASS, STATE_CHIP_CLASS[item.state])}
             data-testid="ade-card-state"
           >
-            {ADE_STATE_LABEL[item.state]}
+            {adeStateLabel(item)}
           </span>
           {/* 경과. 끝난 세션은 자기 종료 시각에서 멈춘다. 시작을 못 본 턴은
               숫자를 지어내지 않고 자리만 비운다 (workingSignal 의 같은 규칙). */}
@@ -220,12 +219,16 @@ function AdeCard({
           <span className="min-w-0 truncate" data-testid="ade-card-channel">
             {channelName}
           </span>
-          <span className="shrink-0">·</span>
           {/* 3분류 칩보다 정밀한 원래 사실. 칩은 요약 줄이 센 것과 같은 어휘여야
-              하고, 원장이 아는 더 정확한 말은 그 대가로 사라지면 안 된다. */}
-          <span className="min-w-0 truncate" data-testid="ade-card-detail">
-            {item.detail}
-          </span>
+              하고, 원장이 아는 더 정확한 말은 그 대가로 사라지면 안 된다. 칩과 같은 말이면 두 번 세우지 않는다(#8058). */}
+          {item.detail !== adeStateLabel(item) && (
+            <>
+              <span className="shrink-0">·</span>
+              <span className="min-w-0 truncate" data-testid="ade-card-detail">
+                {item.detail}
+              </span>
+            </>
+          )}
         </span>
         {/* 리뷰 병목 방어의 첫 칸(D2). 값이 오기 전에는 **자리만** 잡는다 —
             나중에 `+42 -18` 이 붙어도 카드 높이가 바뀌지 않게. `+0 -0` 을 그리지

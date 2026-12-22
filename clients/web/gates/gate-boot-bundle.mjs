@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+// =============================================================================
+// GATE — 첫 묶음 예산 (#8029).
+//
+// v0.1.47 에서 4.2 MB 이던 첫 묶음이 한 달 만에 6.5 MB(gzip 1.74 MB)가 됐다. 화면을 더할 때마다 정적 가져오기 한 줄이
+// 그 화면 전체를 로그인 화면에 실었고, 영어 사전은 한국어를 쓰는 사람에게도 함께 갔다. 어느 단위 시험도 틀리지 않은
+// 채였다. 이 게이트가 배포되는 `dist`에서 두 길을 잰다.
+//
+//   첫 묶음      진입 청크와 그것이 **정적으로** 가져오는 청크 전부. 로그인 화면이 기다리는 것.
+//   채널까지     첫 묶음 + 셸 · 채널 청크와 그것들이 정적으로 가져오는 청크 전부. 로그인한 사람이 기다리는 것.
+//                (언어 사전 하나는 따로 받는다. 크기를 적기만 한다: 문구가 느는 것은 이 게이트가 막을 일이 아니다.)
+//
+//   1. 크기. gzip 합이 예산 안이다. 넘으면 새 화면 · 창을 `app/screens.tsx`나 `lazyScreen` · `lazyDialog`로 옮긴다.
+//      정말 첫 화면에 필요한 것이라면 예산을 올리되, 실측과 까닭을 여기 적는다. `CEILING`은 이슈 #8029 가 정한 상한이라
+//      예산을 그 위로 올릴 수 없다.
+//   2. 구조. 표식 문자열이 있어야 할 묶음에 있다. 크기만 재면 큰 화면 하나가 들어오고 다른 것이 빠진 날을 놓친다.
+//      표식을 어디서도 못 찾으면 실패한다: 이름이 바뀌었는데 게이트가 헛도는 것을 막는다.
+//
+// 사용(빌드 뒤): npm run gate:boot-bundle
+// 압축은 Vite가 보고하는 크기와 같은 방식(Node `gzip` 기본)이고, KB 는 1000 바이트다.
+// =============================================================================
+
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const dist = resolve(process.env.DIST || join(webRoot, "dist"));
+
+/** 이슈 #8029 의 상한(gzip). 가르기 전에는 한 덩어리 1,740 KB 였다. */
+const CEILING = 1_200_000;
+// 2026-12-22 실측 434 KB · 1,069 KB 에 여유 약 5%.
+const BOOT_BUDGET = 460_000;
+const CHANNEL_BUDGET = 1_120_000;
+
+/** 셸 · 채널 청크를 찾는 표식: 사이드바 목록 열의 id 와 타임라인 상자. */
+const SHELL_MARKERS = ["sidebar-channel-pane", "chat-timeline"];
+
+/** 채널까지 가는 길에 없어야 하는 것. 각 모듈에만 있는 문자열 리터럴이라 압축해도 남는다. */
+const LAZY_MARKERS = [
+  // 사전(어느 언어든)과 인자 명세 표에만 있는 열쇠. 갤러리 문구라 제품 코드는 부르지 않는다.
+  ["사전 · 인자 명세", "common.galleryTabs.narrow580"],
+  ["영어 사전", "Some screens are still in Korean."],
+  ["설정", "settings-drag-region"],
+  ["AI 화면", "ai-hub-title-row"],
+  ["기억", "memory-browser-list-pane"],
+  ["온보딩", "onboarding-flow"],
+  ["로컬 터미널 도크", "local-terminal-start-label"],
+  ["작업 세션 판", "work-panel-wide"],
+  ["팀 보관함(이모티콘)", "team-expressions"],
+];
+
+function fail(message) {
+  throw new Error(message);
+}
+
+const kb = (bytes) => `${(bytes / 1000).toFixed(1)} KB`;
+
+function readChunks() {
+  const assets = join(dist, "assets");
+  if (!existsSync(join(dist, "index.html")) || !existsSync(assets)) fail(`${dist}에 빌드 산출물이 없다. 먼저 npm run build.`);
+  const entry = readFileSync(join(dist, "index.html"), "utf8").match(/<script[^>]*type="module"[^>]*src="\/assets\/([^"]+\.js)"/)?.[1];
+  if (!entry) fail(`${dist}/index.html에서 진입 청크(<script type="module">)를 찾지 못했다`);
+  const chunks = new Map();
+  for (const name of readdirSync(assets)) {
+    if (name.endsWith(".js")) chunks.set(name, readFileSync(join(assets, name), "utf8"));
+  }
+  if (!chunks.has(entry)) fail(`진입 청크 ${entry}이 assets에 없다`);
+  return { entry, chunks };
+}
+
+/** 정적 가져오기만 따라간다: `import{a}from"./x.js"` · `import"./x.js"`. 동적 `import("./x.js")`는 걸리지 않는다. */
+function closure(chunks, roots) {
+  const seen = new Set();
+  const stack = [...roots];
+  while (stack.length > 0) {
+    const name = stack.pop();
+    if (seen.has(name) || !chunks.has(name)) continue;
+    seen.add(name);
+    for (const [, dep] of chunks.get(name).matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) stack.push(dep);
+  }
+  return seen;
+}
+
+function main() {
+  const { entry, chunks } = readChunks();
+  const holders = (marker) => [...chunks.keys()].filter((name) => chunks.get(name).includes(marker));
+  const lines = [`dist: ${dist}`];
+
+  // ---- 1. 구조 ---------------------------------------------------------------------------------
+  const boot = closure(chunks, [entry]);
+  const shellRoots = new Set();
+  for (const marker of SHELL_MARKERS) {
+    const found = holders(marker);
+    if (found.length === 0) fail(`셸 표식 "${marker}"이 어느 청크에도 없다. 이름이 바뀌었으면 SHELL_MARKERS를 고친다.`);
+    if (found.some((name) => boot.has(name))) {
+      fail(`셸 표식 "${marker}"이 첫 묶음에 있다. 로그인 화면이 셸 전체를 기다린다: 셸 · 채널은 app/screens.tsx로만 가져온다.`);
+    }
+    for (const name of found) shellRoots.add(name);
+  }
+  const channel = closure(chunks, [entry, ...shellRoots]);
+  for (const [what, marker] of LAZY_MARKERS) {
+    const found = holders(marker);
+    if (found.length === 0) fail(`${what} 표식 "${marker}"이 어느 청크에도 없다. 이름이 바뀌었으면 LAZY_MARKERS를 고친다.`);
+    const leaked = found.filter((name) => channel.has(name));
+    if (leaked.length > 0) {
+      fail(
+        `${what} 표식 "${marker}"이 ${boot.has(leaked[0]) ? "첫 묶음" : "채널까지 가는 길"}(${leaked.join(", ")})에 있다. ` +
+          `누군가 정적으로 가져왔다: 화면은 app/screens.tsx, 창 · 판은 lazyDialog · lazyScreen, 문구는 useFormatMessage로 읽는다.`
+      );
+    }
+    lines.push(`${what}: 따로 받음 (${found.length}개 청크)`);
+  }
+
+  // ---- 2. 크기 ---------------------------------------------------------------------------------
+  for (const [what, graph, budget] of [["첫 묶음(로그인)", boot, BOOT_BUDGET], ["채널까지", channel, CHANNEL_BUDGET]]) {
+    if (budget > CEILING) fail(`${what} 예산 ${kb(budget)}이 상한 ${kb(CEILING)}(#8029)보다 크다`);
+    const sizes = [...graph].map((name) => [name, gzipSync(chunks.get(name)).length]).sort((a, b) => b[1] - a[1]);
+    const total = sizes.reduce((sum, [, size]) => sum + size, 0);
+    const detail = sizes.map(([name, size]) => `${name} ${kb(size)}`).join(", ");
+    if (total > budget) fail(`${what} gzip ${kb(total)}이 예산 ${kb(budget)}을 넘는다 (${detail})`);
+    lines.push(`${what}: gzip ${kb(total)} / 예산 ${kb(budget)}, 청크 ${sizes.length}개 (${detail})`);
+  }
+  for (const name of holders(LAZY_MARKERS[0][1]).sort()) lines.push(`  사전 ${name}  gzip ${kb(gzipSync(chunks.get(name)).length)}`);
+
+  console.log(["GATE PASS: 첫 묶음 예산", ...lines.map((line) => `  ${line}`)].join("\n"));
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(`GATE FAIL: ${error.message ?? error}`);
+  process.exit(1);
+}

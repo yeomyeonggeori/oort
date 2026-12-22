@@ -65,5 +65,43 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
+  ],
+  "expressions.suggest.muted": [
+    {
+      "type": 0,
+      "value": "Suggestions désactivées pour « "
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "Désactiver les suggestions pour ce type de mot"
+    }
+  ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "Affiche les émoticônes correspondantes au-dessus du champ de message pendant la saisie."
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "Suggestions d’émoticônes"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
   ]
 };

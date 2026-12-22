@@ -265,7 +265,7 @@ describe("상태 어휘", () => {
     );
     expect(before).not.toBe(after);
     expect(before).toContain("아무 권한도 열리지 않았어요");
-    expect(after).toContain("첫 증명이 성공해야");
+    expect(after).toContain("그 값으로 접속하면");
   });
 
   it("만료와 감지는 서로 다른 톤을 받는다", () => {
@@ -302,7 +302,7 @@ describe("감지 화면이 그리는 사실", () => {
 
   it("모르는 인증 방식을 아는 척하지 않는다", () => {
     const facts = connectionFacts(connection({ authMode: "future" }), "김인턴");
-    expect(facts[2]?.value).toBe("이 빌드가 모르는 방식");
+    expect(facts[2]?.value).toBe("이 앱이 모르는 방식");
   });
 });
 

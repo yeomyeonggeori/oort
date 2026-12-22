@@ -731,7 +731,7 @@ export const catalog: MessageCatalog = {
   "channels.memberAdd.allPresent": [
     {
       "type": 0,
-      "value": "이 워크스페이스의 모든 멤버가 이미 이 채널에 있습니다."
+      "value": "이 워크스페이스의 모든 멤버가 이미 이 채널에 있어요."
     }
   ],
   "channels.memberAdd.clearSearch": [
@@ -747,31 +747,31 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 채널에 워크스페이스 멤버를 추가합니다."
+      "value": " 채널에 워크스페이스 멤버를 추가해요."
     }
   ],
   "channels.memberAdd.emptyWorkspaceDetail": [
     {
       "type": 0,
-      "value": "먼저 워크스페이스에 멤버를 초대하면 이 채널에 추가할 수 있습니다."
+      "value": "먼저 워크스페이스에 멤버를 초대하면 이 채널에 추가할 수 있어요."
     }
   ],
   "channels.memberAdd.emptyWorkspaceHeadline": [
     {
       "type": 0,
-      "value": "이 워크스페이스에 다른 멤버가 없습니다."
+      "value": "이 워크스페이스에 다른 멤버가 없어요."
     }
   ],
   "channels.memberAdd.forbidden": [
     {
       "type": 0,
-      "value": "멤버를 추가할 권한이 없습니다. 워크스페이스 소유자나 관리자에게 요청하세요."
+      "value": "멤버를 추가할 권한이 없어요. 워크스페이스 소유자나 관리자에게 요청하세요."
     }
   ],
   "channels.memberAdd.generic": [
     {
       "type": 0,
-      "value": "멤버를 추가하지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "멤버를 추가하지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "channels.memberAdd.inviteMembers": [
@@ -793,7 +793,7 @@ export const catalog: MessageCatalog = {
   "channels.memberAdd.network": [
     {
       "type": 0,
-      "value": "멤버를 추가하지 못했습니다. "
+      "value": "멤버를 추가하지 못했어요. "
     },
     {
       "type": 1,
@@ -811,19 +811,19 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "\"에 해당하는 이름이나 핸들이 없습니다. 다른 이름으로 검색하세요."
+      "value": "\"에 해당하는 이름이나 핸들이 없어요. 다른 이름으로 검색하세요."
     }
   ],
   "channels.memberAdd.noMatchHeadline": [
     {
       "type": 0,
-      "value": "일치하는 멤버가 없습니다."
+      "value": "일치하는 멤버가 없어요."
     }
   ],
   "channels.memberAdd.notFound": [
     {
       "type": 0,
-      "value": "이 채널에는 멤버를 추가할 수 없습니다. 채널이 보관되었거나 사라졌을 수 있습니다."
+      "value": "이 채널에는 멤버를 추가할 수 없어요. 채널이 보관되었거나 사라졌을 수 있어요."
     }
   ],
   "channels.memberAdd.people": [
@@ -841,13 +841,13 @@ export const catalog: MessageCatalog = {
   "channels.memberAdd.rateLimited": [
     {
       "type": 0,
-      "value": "요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "channels.memberAdd.rosterFailed": [
     {
       "type": 0,
-      "value": "멤버 명부를 불러오지 못했습니다."
+      "value": "멤버 목록을 불러오지 못했어요."
     }
   ],
   "channels.memberAdd.searchLabel": [
@@ -896,7 +896,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 채널의 멤버 목록을 확인합니다."
+      "value": " 채널의 멤버 목록을 확인해요."
     }
   ],
   "channels.memberPanel.descriptionCount": [
@@ -915,31 +915,31 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명입니다."
+      "value": "명이에요."
     }
   ],
   "channels.memberPanel.emptyDetail": [
     {
       "type": 0,
-      "value": "워크스페이스 멤버를 이 채널에 추가할 수 있습니다."
+      "value": "워크스페이스 멤버를 이 채널에 추가할 수 있어요."
     }
   ],
   "channels.memberPanel.emptyHeadline": [
     {
       "type": 0,
-      "value": "이 채널에 멤버가 없습니다."
+      "value": "이 채널에 멤버가 없어요."
     }
   ],
   "channels.memberPanel.failedLabel": [
     {
       "type": 0,
-      "value": "채널 멤버 목록을 불러오지 못했습니다"
+      "value": "채널 멤버 목록을 불러오지 못했어요"
     }
   ],
   "channels.memberPanel.loadFailed": [
     {
       "type": 0,
-      "value": "멤버 목록을 불러오지 못했습니다. 다시 시도하세요."
+      "value": "멤버 목록을 불러오지 못했어요. 다시 시도하세요."
     }
   ],
   "channels.memberPanel.loadingLabel": [
@@ -992,7 +992,7 @@ export const catalog: MessageCatalog = {
   "channels.menu.copyFailed": [
     {
       "type": 0,
-      "value": "복사하지 못했습니다. 같은 항목을 다시 눌러 보세요."
+      "value": "복사하지 못했어요. 같은 항목을 다시 눌러 보세요."
     }
   ],
   "channels.menu.copyGroup": [
@@ -1028,7 +1028,7 @@ export const catalog: MessageCatalog = {
   "channels.menu.copyUnavailable": [
     {
       "type": 0,
-      "value": "복사하지 못했습니다. 이 브라우저에서는 클립보드를 쓸 수 없습니다."
+      "value": "복사하지 못했어요. 이 브라우저에서는 클립보드를 쓸 수 없어요."
     }
   ],
   "channels.menu.dmClose": [
@@ -1086,7 +1086,7 @@ export const catalog: MessageCatalog = {
   "channels.menu.markReadFailed": [
     {
       "type": 0,
-      "value": "읽음 처리를 하지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "읽음 처리를 하지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "channels.menu.markUnread": [
@@ -1104,7 +1104,7 @@ export const catalog: MessageCatalog = {
   "channels.menu.markUnreadFailed": [
     {
       "type": 0,
-      "value": "읽지 않음으로 표시하지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "읽지 않음으로 표시하지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "channels.menu.muteFailed": [
@@ -1416,37 +1416,37 @@ export const catalog: MessageCatalog = {
   "channels.rowReceipt.hideDm": [
     {
       "type": 0,
-      "value": "대화를 목록에서 숨겼습니다."
+      "value": "대화를 목록에서 숨겼어요."
     }
   ],
   "channels.rowReceipt.leave": [
     {
       "type": 0,
-      "value": "채널에서 나갔습니다."
+      "value": "채널에서 나갔어요."
     }
   ],
   "channels.rowReceipt.markRead": [
     {
       "type": 0,
-      "value": "읽음으로 처리했습니다."
+      "value": "읽음으로 처리했어요."
     }
   ],
   "channels.rowReceipt.markUnread": [
     {
       "type": 0,
-      "value": "읽지 않음으로 표시했습니다."
+      "value": "읽지 않음으로 표시했어요."
     }
   ],
   "channels.rowReceipt.mute": [
     {
       "type": 0,
-      "value": "알림을 껐습니다."
+      "value": "알림을 껐어요."
     }
   ],
   "channels.rowReceipt.unmute": [
     {
       "type": 0,
-      "value": "알림을 켰습니다."
+      "value": "알림을 켰어요."
     }
   ],
   "channels.topic.title": [
@@ -1467,7 +1467,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "자 이내여야 합니다."
+      "value": "자 이내여야 해요."
     }
   ]
 };

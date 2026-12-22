@@ -45,6 +45,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 let ko: AppLocale;
 let onSubscribed: (() => void) | null = null;
+let subscribed: string[] = [];
 beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   ko = await koreanLocale();
@@ -57,6 +58,7 @@ beforeEach(() => {
   gate.known = true;
   gate.offline = false;
   onSubscribed = null;
+  subscribed = [];
   rememberShowIntermediate("w", 7, false);
 });
 afterEach(() => {
@@ -69,19 +71,19 @@ afterEach(() => {
 const settle = async () => {
   for (let i = 0; i < 10; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 };
-async function mount(number = 7) {
+async function mount(number = 7, homeChannelId: string | null = "ch-1") {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const realtime = { subscribeChannel: (_w: string, _c: string, h: { onSubscribed: () => void }) => { onSubscribed = h.onSubscribed; return () => undefined; } };
+  const realtime = { subscribeChannel: (_w: string, c: string, h: { onSubscribed: () => void }) => { subscribed.push(c); onSubscribed = h.onSubscribed; return () => undefined; } };
   const session = { workspaceId: "w", realtime, connStatus: "connected", session: { member: { id: "me" } } } as unknown as SessionContextValue;
   await act(async () => {
     root?.render(createElement(QueryClientProvider, { client },
       createElement(MemoryRouter, null,
         createElement(SessionProvider, { value: session },
           createElement(LocaleProvider, { locale: ko, children: createElement(WorkItemActivity, {
-            workspaceId: "w", number, homeChannelId: "ch-1", directory: makeDirectory([]), nameOf: () => "에이전트 셋",
+            workspaceId: "w", number, homeChannelId, directory: makeDirectory([]), nameOf: () => "에이전트 셋",
           }) })))));
   });
   await settle();
@@ -111,6 +113,19 @@ describe("쪽 · 실시간", () => {
     await settle();
     expect(api.list).toHaveBeenCalledTimes(2);
     expect($.all("work-item-event").map((e) => e.textContent)).toEqual([expect.stringContaining("처음 줄"), expect.stringContaining("새 줄")]);
+  });
+});
+
+describe("채널 없는 업무 (#8084)", () => {
+  it("기록은 그대로 읽고, 채널 구독은 하지 않는다(채널이 있으면 그 채널을 구독)", async () => {
+    api.list.mockResolvedValue({ events: [ev({ body: "한 줄" })], nextCursor: null });
+    const $ = await mount(7, null);
+    expect($.all("work-item-event")).toHaveLength(1);
+    expect(subscribed).toEqual([]);
+    act(() => root?.unmount());
+    root = null;
+    await mount();
+    expect(subscribed).toEqual(["ch-1"]);
   });
 });
 

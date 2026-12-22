@@ -594,7 +594,7 @@ describe('a row says what state the agent is in', () => {
       expect(screen.getByTestId('agent-sessions-error')).toBeTruthy(),
     );
     expect(screen.getByTestId('agent-sessions-error')).toHaveTextContent(
-      /실행 중인 세션만 지금 알 수 없습니다\./,
+      /실행 중인 세션만 지금 알 수 없어요\./,
     );
     // The list itself is unharmed.
     expect(screen.getByTestId(`agent-row-${KIM_AGENT}`)).toBeTruthy();
@@ -805,11 +805,11 @@ describe('what the agent is doing, and whether you can turn things off', () => {
     await openKimWork();
     await waitFor(() =>
       expect(screen.getByTestId('agent-session-tier-SESSION-APP')).toHaveTextContent(
-        /컴퓨터를 끄거나 앱을 닫으면 이 작업도 멈춥니다/,
+        /컴퓨터를 끄거나 앱을 닫으면 이 작업도 멈춰요/,
       ),
     );
     expect(screen.getByTestId('agent-session-tier-SESSION-CLOUD')).toHaveTextContent(
-      /폰을 꺼도 계속됩니다/,
+      /폰을 꺼도 계속돼요/,
     );
   });
 
@@ -822,12 +822,12 @@ describe('what the agent is doing, and whether you can turn things off', () => {
     await openKimWork();
     await waitFor(() =>
       expect(screen.getByTestId('agent-session-tier-SESSION-DONE')).toHaveTextContent(
-        /끝난 작업입니다\. 지금 무엇을 꺼도 이 작업에는 영향이 없습니다\./,
+        /끝난 작업이에요\. 지금 무엇을 꺼도 이 작업에는 영향이 없어요\./,
       ),
     );
     const done = screen.getByTestId('agent-session-tier-SESSION-DONE');
     expect(done).not.toHaveTextContent(/멈춥니다/);
-    expect(done).not.toHaveTextContent(/계속됩니다/);
+    expect(done).not.toHaveTextContent(/계속돼요/);
   });
 
   it('speaks the whole row to VoiceOver, which needs `accessible` (R1 Medium-3)', async () => {
@@ -838,7 +838,7 @@ describe('what the agent is doing, and whether you can turn things off', () => {
     await waitFor(() =>
       expect(
         screen.getByLabelText(
-          /어제 끝난 작업, 종료됨, 데스크탑 앱\. 끝난 작업입니다\./,
+          /어제 끝난 작업, 종료됨, 데스크탑 앱\. 끝난 작업이에요\./,
         ),
       ).toBeTruthy(),
     );
@@ -923,7 +923,7 @@ describe('what the agent is doing, and whether you can turn things off', () => {
     await openKimWork();
     await waitFor(() =>
       expect(screen.getByTestId('agent-session-tier-SESSION-APP')).toHaveTextContent(
-        /무엇을 꺼도 되는지 말할 수 없습니다/,
+        /무엇을 꺼도 되는지 말할 수 없어요/,
       ),
     );
     expect(screen.getByTestId('agent-session-SESSION-APP')).toHaveTextContent(
@@ -943,7 +943,7 @@ describe('what the agent is doing, and whether you can turn things off', () => {
   it('sends the terminal to the desktop instead of opening 80 columns here', async () => {
     installFetch();
     await openKimWork();
-    expect(screen.getByText('터미널 화면은 데스크탑 앱에서 엽니다.')).toBeTruthy();
+    expect(screen.getByText('터미널 화면은 데스크탑 앱에서 열어요.')).toBeTruthy();
   });
 
   it('calls an empty ledger empty now that the run history is readable', async () => {
@@ -961,11 +961,11 @@ describe('what the agent is doing, and whether you can turn things off', () => {
     fireEvent.press(screen.getByTestId(`agent-row-${KIM_AGENT}`));
     await waitFor(() => expect(screen.getByTestId('agent-work-empty')).toBeTruthy());
     const empty = screen.getByTestId('agent-work-empty');
-    expect(empty).toHaveTextContent(/이 에이전트가 연 작업 세션이 없습니다\./);
-    expect(empty).not.toHaveTextContent(/기록을 아직 보여주지 못합니다/);
+    expect(empty).toHaveTextContent(/이 에이전트가 연 작업 세션이 없어요\./);
+    expect(empty).not.toHaveTextContent(/기록을 아직 보여주지 못해요/);
     // 덧붙일 말이 없으면 덧붙이지 않는다: 코어의 provided=true 문장은 headline 과
     // 같은 문장이라, 그대로 넘기면 한 화면이 같은 말을 두 번 한다.
-    expect(screen.queryAllByText('이 에이전트가 연 작업 세션이 없습니다.')).toHaveLength(
+    expect(screen.queryAllByText('이 에이전트가 연 작업 세션이 없어요.')).toHaveLength(
       1,
     );
   });
@@ -991,7 +991,7 @@ describe('the profile, and getting to the conversation', () => {
     fireEvent.press(screen.getByTestId(`agent-row-${KIM_AGENT}`));
     await waitFor(() =>
       expect(screen.getByTestId('agent-allowed-models')).toHaveTextContent(
-        /고를 수 있는 모델 목록을 주지 않았습니다/,
+        /고를 수 있는 모델 목록을 주지 않았어요/,
       ),
     );
   });

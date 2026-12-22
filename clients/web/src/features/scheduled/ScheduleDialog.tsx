@@ -246,7 +246,7 @@ export function ScheduleDialog({
           description={formatMessage(SCHEDULED_COPY.dialog.description)}
         />
 
-        <DialogBody scrollClassName="scrollbar-visible" data-testid="schedule-dialog-body">
+        <DialogBody data-testid="schedule-dialog-body">
           <form id={formId} className="flex min-w-0 flex-col gap-4" onSubmit={commit} noValidate>
             <DialogGroup divided={false} data-testid="schedule-dialog-recipient">
               <DialogNote kind="send">

@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "presence.menu.statusDisconnected": [
+    {
+      "type": 0,
+      "value": "Déconnecté"
+    }
+  ],
   "presence.pauseUntil.durationLabel": [
     {
       "type": 0,

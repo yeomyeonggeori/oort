@@ -43,6 +43,8 @@ export async function measureHoverToolbarOverlap(page) {
       let sample = "";
       while (walker.nextNode()) {
         const node = walker.currentNode;
+        // 말풍선 줄은 툴바가 `[data-row-body]` 안(말풍선 닻)에 선다(#6966): 툴바 자신의 반응 글자는 덮인 본문이 아니다.
+        if (node.parentElement?.closest('[data-testid="message-hover-toolbar"]')) continue;
         const text = node.textContent || "";
         for (let i = 0; i < text.length; i++) {
           if (text[i] === "\n" || text[i] === " ") continue;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { THEME_CATALOG } from "@momo/core/design/themeCatalog.generated";
 import { deriveCatalogMode } from "@momo/core/design/deriveCatalog";
 import { mixOklab } from "@momo/core/design/color";
+import { AGENT_FACE_TONES } from "@momo/core/features/workspace/agentFace";
 import { THEMES, THEME_IDS, type Mode } from "@momo/core/design/themes";
 import {
   CHIP_VESSEL_MIN_CONTRAST,
@@ -39,12 +40,13 @@ const surfaceMap = (c: Record<string, string>, d: Record<string, string>, canvas
   "canvas-top": canvas[0],
   "canvas-mid": canvas[1],
   "canvas-bottom": canvas[2],
-  // 이행 별칭(tokens.css): `surface-raised` = `surface`, `surface-sidebar` = `sheet`, `accent-soft` = `signal-soft`.
+  // 이행 별칭(tokens.css): `surface-raised` = `surface`, `surface-sidebar` = `sheet`, `accent-soft` = `surface-pressed`(고른 것, #8107).
   "surface-raised": c.surface,
   "surface-sidebar": c.sheet,
   "surface-hover": d["surface-hover"],
   "surface-pressed": d["surface-pressed"],
-  "accent-soft": c["signal-soft"],
+  "accent-soft": d["surface-pressed"],
+  "signal-soft": c["signal-soft"],
   "agent-soft": c["agent-soft"],
   "muted-soft": d["muted-soft"],
   "ok-soft": c["ok-soft"],
@@ -103,7 +105,8 @@ function misses(row: Row): string[] {
 describe("카탈로그는 첫 파티의 닫힌 표를 전수로 지킨다 (17면 · 전경 일곱 · 테두리 컨트롤 면)", () => {
   it("표가 카탈로그의 면 이름을 다 덮는다: 표에 있는데 카탈로그에 매핑이 없는 면은 없다", () => {
     for (const name of SURFACES) expect(CATALOG_ROWS[0].surfaces[name], name).toBeTruthy();
-    expect(Object.keys(CATALOG_ROWS[0].surfaces).sort()).toEqual([...SURFACES].sort());
+    // `signal-soft`는 칩의 그릇이라 본문 면 표에는 없다.
+    expect(Object.keys(CATALOG_ROWS[0].surfaces).sort()).toEqual([...SURFACES, "signal-soft"].sort());
   });
 
   it("57행이 그대로다 (쌍 16 × 2 + 라이트 단독 1 + 다크 단독 24)", () => {
@@ -175,7 +178,7 @@ describe("카탈로그는 첫 파티의 칩 그릇 규칙도 전수로 지킨다
   it("표가 그릇 다섯 줄(중립 · 톤 셋)과 톤 셋을 덮는다: 가져온 표가 비어 있어 모든 단정이 헛도는 일이 없다", () => {
     expect(CHIP_VESSEL_SURFACES.map(([vessel]) => vessel)).toEqual(["muted-soft", "ok-soft", "warn-soft", "danger-soft"]);
     expect(TONE_VESSELS.map(([vessel]) => vessel)).toEqual(["ok-soft", "warn-soft", "danger-soft"]);
-    expect(PRESSED_DISTINCT_FROM.length).toBeGreaterThanOrEqual(10);
+    expect(PRESSED_DISTINCT_FROM.length).toBeGreaterThanOrEqual(9);
   });
 });
 
@@ -206,7 +209,75 @@ describe("대조군: 첫 파티 6행의 잔량 (카탈로그가 더 강하게 �
 // =============================================================================
 
 const TOKENS_CSS = readFileSync(new URL("../tokens.css", import.meta.url), "utf8");
+const FIND_MATCH = (() => {
+  const source = readFileSync(new URL("../../features/search/findHighlight.tsx", import.meta.url), "utf8");
+  const [, fill, ring] = /"rounded-sm bg-([a-z-]+) text-ink ring-1 ring-inset ring-([a-z-]+)"/.exec(source) ?? [];
+  if (fill === undefined || ring === undefined) throw new Error("찾은 말의 채움과 테두리를 못 읽었다");
+  return { fill, ring };
+})();
 const ROW_HOVER_STRENGTH = Number(/--row-hover-strength:\s*(\d+)%/.exec(TOKENS_CSS)?.[1] ?? "NaN") / 100;
+
+// =============================================================================
+// 앱 전체 다듬기 (#8107): 얼굴의 일곱 단 · 받은 말풍선 · 카드 화면의 바탕 · 고른 줄 · 「응답 필요」. 섞는 식은 CSS에서 읽는다.
+// =============================================================================
+
+/** CSS의 `light-dark(…)` · `color-mix(in oklab, …)` · `var()`를 그 줄의 역할 값으로 푼다. */
+function painted(name: string, row: Row): string {
+  const decl = new RegExp(`\\n  --${name}: ([^;]+);`).exec(TOKENS_CSS)?.[1];
+  if (decl === undefined) throw new Error(`--${name} missing from tokens.css`);
+  const split = (body: string): string[] => {
+    const out = [""];
+    let depth = 0;
+    for (const ch of body) {
+      if (ch === "(") depth += 1;
+      if (ch === ")") depth -= 1;
+      if (ch === "," && depth === 0) out.push("");
+      else out[out.length - 1] += ch;
+    }
+    return out.map((part) => part.trim());
+  };
+  const solve = (raw: string): string => {
+    const value = raw.trim();
+    if (value.startsWith("#")) return value;
+    const call = /^([a-z-]+)\((.*)\)$/s.exec(value);
+    if (!call) throw new Error(`cannot read ${value}`);
+    if (call[1] === "var") {
+      const role = call[2].slice(2);
+      return row.color[role] ?? row.surfaces[role] ?? painted(role, row);
+    }
+    const parts = split(call[2]);
+    if (call[1] === "light-dark") return solve(parts[row.name.endsWith("light") ? 0 : 1]);
+    const [, first, share] = /^(.*) (\d+)%$/.exec(parts[1])!;
+    return mixOklab(solve(parts[2]), solve(first), Number(share) / 100);
+  };
+  return solve(decl);
+}
+
+describe("앱 전체 다듬기의 색은 63 테마 · 모드 모두에서 글자 4.5를 넘는다 (#8107)", () => {
+  const TONES = ["signal-text", "agent", "ok", "warn", "danger"] as const;
+  it.each([...FIRST_PARTY_ROWS, ...CATALOG_ROWS].map((row) => [row.name, row] as const))("%s", (_name, row) => {
+    const out: string[] = [];
+    const need = (what: string, fg: string, bg: string, min = 4.5) => {
+      const ratio = Number(contrast(fg, bg).toFixed(2));
+      if (ratio < min) out.push(`${what} ${ratio} < ${min}`);
+    };
+    for (let n = 1; n <= AGENT_FACE_TONES; n += 1) need(`얼굴 ${n}단`, painted(`on-agent-tone-${n}`, row), painted(`agent-tone-${n}`, row));
+    const selected = painted("selected", row);
+    for (const bg of ["bubble-other", "ground"]) for (const fg of ["ink", "ink-muted", ...TONES]) need(`${fg} on ${bg}`, row.color[fg], painted(bg, row));
+    for (const fg of ["ink", "ink-muted"]) need(`${fg} on 고른 줄`, row.color[fg], selected);
+    for (const fg of TONES) for (const bg of [selected, row.surfaces["muted-soft"]]) need(`${fg} on 고른 줄(누름 포함)`, painted(`selected-${fg}`, row), bg);
+    need("입력 테두리 on 고른 줄", painted("selected-line-strong", row), selected, 3);
+    for (const bg of ["surface", "pane", "surface-hover", "signal-soft"]) need(`응답 필요 on ${bg}`, row.color["signal-text"], row.surfaces[bg]);
+    // 「응답 필요」 칩의 그릇은 명도가 아니라 색상으로 줄과 갈린다(톤 그릇의 대비 1.05 대신 OKLab 거리만 잰다).
+    for (const host of ["surface", "surface-hover", "accent-soft"]) if (deltaE(row.surfaces["signal-soft"], row.surfaces[host]) < 0.02) out.push(`응답 필요 칩이 ${host}에 녹는다`);
+    // 받은 말풍선은 대화 판에서, 말풍선 안의 카드 면은 말풍선에서 갈린다.
+    for (const host of ["pane", "surface"]) if (deltaE(painted("bubble-other", row), row.surfaces[host]) < 0.02) out.push(`말풍선이 ${host}에 녹는다`);
+    // 대화 안 찾기: 지금 서 있지 않은 결과(#8219). 옅은 채움은 말풍선에 묻히므로 테두리가 짚는다. 두 색은 컴포넌트에서 읽는다.
+    for (const bg of ["bubble-other", "pane"]) need(`찾은 말의 테두리 on ${bg}`, row.color[FIND_MATCH.ring], row.surfaces[bg] ?? painted(bg, row), 3);
+    need("ink on 찾은 말", row.color.ink, row.surfaces[FIND_MATCH.fill]);
+    expect(out).toEqual([]);
+  });
+});
 
 const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
 /** `fg`를 불투명도 `alpha`로 `bg` 위에 얹은 색(sRGB 합성, 브라우저의 투명 위 `color-mix` + 위 칠과 같다). */

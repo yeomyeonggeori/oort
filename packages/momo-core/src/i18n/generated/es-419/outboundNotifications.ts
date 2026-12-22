@@ -123,7 +123,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.disabledRedeliverNote": [
     {
       "type": 0,
-      "value": "El reenvío no está disponible mientras la suscripción está en pausa. Actívala primero."
+      "value": "El reenvío no está disponible mientras el webhook está en pausa. Actívalo primero."
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -237,13 +237,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.create": [
     {
       "type": 0,
-      "value": "No se pudo crear la suscripción."
+      "value": "No se pudo crear el webhook."
     }
   ],
   "outboundNotifications.error.delete": [
     {
       "type": 0,
-      "value": "No se pudo eliminar la suscripción."
+      "value": "No se pudo eliminar el webhook."
     }
   ],
   "outboundNotifications.error.deliveries": [
@@ -261,7 +261,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailForbidden": [
     {
       "type": 0,
-      "value": "Solo los propietarios y administradores pueden gestionar notificaciones salientes."
+      "value": "Solo los propietarios y administradores pueden administrar los webhooks salientes."
     }
   ],
   "outboundNotifications.error.detailGeneric": [
@@ -273,13 +273,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailNotFound": [
     {
       "type": 0,
-      "value": "No se encontró esta suscripción o entrega. Recarga la lista."
+      "value": "No se encontró este webhook o entrega. Recarga la lista."
     }
   ],
   "outboundNotifications.error.detailRedeliverDisabled": [
     {
       "type": 0,
-      "value": "La suscripción está en pausa y no puede reenviar. Actívala primero."
+      "value": "El webhook está en pausa y no puede reenviar. Actívalo primero."
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -297,7 +297,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailUnverifiedCreate": [
     {
       "type": 0,
-      "value": "No se pudo verificar si la suscripción se creó. Como el secreto no se puede recuperar, recarga la lista y elimina duplicados antes de volver a crearla."
+      "value": "No se pudo verificar si el webhook se creó. Como el secreto no se puede recuperar, recarga la lista y elimina duplicados antes de volver a crearlo."
     }
   ],
   "outboundNotifications.error.detailWireShape": [
@@ -309,19 +309,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.disable": [
     {
       "type": 0,
-      "value": "No se pudo pausar la suscripción."
+      "value": "No se pudo pausar el webhook."
     }
   ],
   "outboundNotifications.error.enable": [
     {
       "type": 0,
-      "value": "No se pudo volver a activar la suscripción."
+      "value": "No se pudo volver a activar el webhook."
     }
   ],
   "outboundNotifications.error.load": [
     {
       "type": 0,
-      "value": "No se pudo cargar la lista de suscripciones."
+      "value": "No se pudieron cargar los webhooks salientes."
     }
   ],
   "outboundNotifications.error.redeliver": [
@@ -345,7 +345,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.discordDetail": [
     {
       "type": 0,
-      "value": "Solo permite URLs discord.com/api/webhooks/. Se cifra y muestra solo el host y los últimos 4 caracteres. Evita menciones masivas."
+      "value": "Publica en un canal de Discord. Las menciones no notifican a nadie."
     }
   ],
   "outboundNotifications.format.discordHint": [
@@ -401,7 +401,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.slackDetail": [
     {
       "type": 0,
-      "value": "Solo permite URLs hooks.slack.com/services/. Se cifra y muestra solo el host y los últimos 4 caracteres. Evita menciones masivas."
+      "value": "Publica en un canal de Slack. Las menciones no notifican a nadie."
     }
   ],
   "outboundNotifications.format.slackHint": [
@@ -425,7 +425,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.unsignedCreatedAnnouncement": [
     {
       "type": 0,
-      "value": "Se creó la notificación de "
+      "value": "Se creó el webhook de "
     },
     {
       "type": 1,
@@ -433,13 +433,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". La URL está cifrada y solo se muestran el host y los últimos 4 caracteres."
+      "value": ". De la URL solo se muestran el host y los últimos 4 caracteres."
     }
   ],
   "outboundNotifications.intro.scope": [
     {
       "type": 0,
-      "value": "Elige entre todo el espacio (solo canales públicos) o canales específicos (varios públicos o un canal privado al que pertenezcas). Nunca se envían MD, MD grupales ni canales confidenciales."
+      "value": "Nunca se envían MD, MD grupales ni canales confidenciales."
     }
   ],
   "outboundNotifications.kind.adapterApprovalRequestContent": [
@@ -625,19 +625,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.kind.subscriptionDisabledContent": [
     {
       "type": 0,
-      "value": "Envía el motivo por el que otra suscripción se desactivó. No incluye texto."
+      "value": "Envía el motivo por el que otro webhook se desactivó. No incluye texto."
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
     {
       "type": 0,
-      "value": "Incluye ID de suscripción."
+      "value": "Incluye ID del webhook."
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledLabel": [
     {
       "type": 0,
-      "value": "Otra suscripción desactivada"
+      "value": "Otro webhook desactivado"
     }
   ],
   "outboundNotifications.kind.systemSignalPausedContent": [
@@ -809,7 +809,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.channelsLoadError": [
     {
       "type": 0,
-      "value": "No se pudieron verificar los canales accesibles, por lo que se ocultaron las suscripciones por canal."
+      "value": "No se pudieron verificar los canales accesibles, por lo que se ocultaron los webhooks por canal."
     }
   ],
   "outboundNotifications.scope.channelUnavailableError": [

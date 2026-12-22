@@ -19,6 +19,9 @@ import {
 } from "@momo/core/features/hostedAgents/api";
 import { HOSTED_AGENT_PORT_AUDIENCE } from "@momo/core/features/hostedAgents/model";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { HostedAgentWizard } from "./HostedAgentWizard";
 
 // =============================================================================
@@ -161,34 +164,40 @@ function mountWizard(
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
-    QueryClientProvider,
-    { client },
-    createElement(
-      SessionProvider,
-      { value: sessionValue() },
-      createElement(HostedAgentWizard, {
-        open: true,
-        onOpenChange: () => undefined,
-        opener: null,
-        entry: "hub",
-        launch: connection
-          ? {
-              presetId: "grok",
-              displayName: "",
-              handle: "grokbot",
-              connectionId: CONNECTION_ID,
-            }
-          : null,
-      }),
+  const tree: ReactElement = createElement(LocaleProvider, {
+    locale: ko,
+    children: createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        SessionProvider,
+        { value: sessionValue() },
+        createElement(HostedAgentWizard, {
+          open: true,
+          onOpenChange: () => undefined,
+          opener: null,
+          entry: "hub",
+          launch: connection
+            ? {
+                presetId: "grok",
+                displayName: "",
+                handle: "grokbot",
+                connectionId: CONNECTION_ID,
+              }
+            : null,
+        }),
+      ),
     ),
-  );
+  });
   act(() => {
     mountedRoot?.render(tree);
   });
 }
 
-beforeAll(() => {
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -217,14 +226,12 @@ describe("3단계 감지 대기 (#3522)", () => {
       wireConnection({ status: "pairing_pending", updatedAtMs: Date.now() }),
     );
     await waitFor(() => byId("hosted-detect-countdown") !== null, "countdown");
-    expect(byId("hosted-detect-countdown-label")?.textContent).toBe(
-      "길어야 약 14분 뒤 만료",
-    );
-    expect(byId("hosted-detect-countdown")?.textContent).toContain("근사치");
+    // 이 탭이 발급한 값이 아니라 상한으로 말한다.
+    expect(byId("hosted-detect-countdown")?.textContent).toBe("길어야 14분 남았어요.");
     const causes = byId("hosted-detect-causes");
-    expect(causes?.textContent).toContain("구분하지 못해요");
     // Grok 프리셋은 확인되지 않았으므로 후보가 하나 더 붙는다.
-    expect(causes?.querySelectorAll("li")).toHaveLength(6);
+    expect(causes?.querySelectorAll("li")).toHaveLength(5);
+    expect(causes?.querySelector("li:last-child")?.textContent).toContain("그록봇");
     expect(byId("hosted-regenerate")).not.toBeNull();
   });
 
@@ -236,15 +243,12 @@ describe("3단계 감지 대기 (#3522)", () => {
       }),
     );
     await waitFor(() => byId("hosted-detect-countdown") !== null, "countdown");
-    expect(byId("hosted-detect-countdown-label")?.textContent).toBe("만료됨");
     const text = byId("hosted-detect-countdown")?.textContent ?? "";
-    expect(text).toContain("연결 값 다시 발급");
-    expect(byId("hosted-regenerate")).not.toBeNull();
-    // 만료 뒤에는 기다려도 된다는 말이 서지 않는다. 지금 확인은 남는다(시계 오차).
-    expect(byId("hosted-detecting-empty")?.textContent).toContain("만료됐어요");
-    expect(byId("hosted-detecting-empty")?.textContent).not.toContain(
-      "다녀와도",
-    );
+    expect(text).toContain("시간이 지났어요");
+    // 문장이 가리키는 이름은 단추의 이름과 같다.
+    expect(byId("hosted-regenerate")?.textContent).toBe("새 값 받기");
+    expect(text).toContain("「새 값 받기」");
+    // 지금 확인은 남는다(시계 오차).
     expect(byId("hosted-recheck")).not.toBeNull();
     // 원인 목록은 만료 뒤에도 접힌 채 남는다(시계 오차로 만료 판정이 틀릴 수 있다).
     expect(byId("hosted-detect-causes")).not.toBeNull();
