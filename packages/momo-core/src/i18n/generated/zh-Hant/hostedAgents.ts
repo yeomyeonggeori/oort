@@ -2696,6 +2696,26 @@ export const catalog: MessageCatalog = {
       "value": "此伺服器尚未支援撤回申請。"
     }
   ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "要讓它在被呼叫時讀取並回答，請同時開啟："
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "要讓它在被呼叫時讀取並回答，請開啟以下權限後重新連線："
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
   "hostedAgents.scope.connect": [
     {
       "type": 0,
@@ -2711,13 +2731,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "讀取呼叫它的訊息"
+      "value": "接收呼叫通知"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "只讀取所選頻道中呼叫它的訊息。"
+      "value": "知道所選頻道中有人呼叫它，也可能知道有其他新訊息，但看不到內容。"
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2735,13 +2755,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "領取任務"
+      "value": "讀取傳給它的訊息"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
     {
       "type": 0,
-      "value": "領取所選頻道中交給它的任務，不能領取其他代理的任務。"
+      "value": "讀取所選頻道中呼叫它的訊息、對它訊息的回覆和交給它的任務，不能領取其他代理的任務。"
     }
   ],
   "hostedAgents.scope.messagesRead": [
@@ -2783,13 +2803,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "回報任務結果"
+      "value": "回答"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [
     {
       "type": 0,
-      "value": "回報所領任務的進度與結果。"
+      "value": "回報所領任務的進度，並在呼叫它的地方回答。"
     }
   ],
   "hostedAgents.wizard.activationLead": [

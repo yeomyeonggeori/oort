@@ -120,7 +120,7 @@ export const catalog: MessageCatalog = {
   "workItems.card.reject": [
     {
       "type": 0,
-      "value": "거절"
+      "value": "거부"
     }
   ],
   "workItems.card.until": [

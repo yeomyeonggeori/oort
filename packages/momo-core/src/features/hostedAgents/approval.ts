@@ -129,14 +129,24 @@ export const REQUIRED_HOSTED_SCOPE: HostedAgentScope = "agent:port:connect";
 /**
  * 처음 체크되어 있는 권한.
  *
- * "부르면 읽고 답한다"는 가장 작은 쓸모 있는 조합이다. 작업 두 줄(가져가기·보고)과
- * 지난 대화 읽기는 **끄고 시작한다** — 최소 권한의 뜻은 기본값이 필요를 따라가는
- * 것이지, 권한 목록을 다 켜 두고 사람에게 빼라고 시키는 것이 아니다.
+ * "부르면 읽고 답한다"가 참이 되는 가장 작은 조합이다. 받은함은 글의 번호만 주고, 부른 글의 본문은
+ * 일감에만 실리며, 진행과 답은 일감 보고로 나간다. 붙여 넣는 지시가 그 순서 그대로라 일감 두 줄이
+ * 없으면 불러도 읽지 못한다(#8068, 서버 시험 `grok_like_agent_flow_pg`가 이 목록을 읽어 잰다).
+ * 글쓰기는 같은 지시의 「직접 메시지를 올릴 때」에 쓴다.
+ * 지난 대화 읽기와 제안 두 줄은 **끄고 시작한다**: 답하는 데 필요하지 않다.
  */
 export const DEFAULT_HOSTED_SCOPES: readonly HostedAgentScope[] = [
   "agent:port:connect",
   "agent:inbox:read",
   "messages:write",
+  "agent:jobs:read",
+  "agent:runs:callback",
+];
+
+/** 하나라도 없으면 부름이 답으로 끝나지 않고 대기로 남는 권한. 받은함과 글쓰기는 없어도 끝난다(서버에서 잼, #8068). */
+const ANSWERING_SCOPES: readonly HostedAgentScope[] = [
+  "agent:jobs:read",
+  "agent:runs:callback",
 ];
 
 /** 목록 순서대로, 중복 없이, 필수 권한을 반드시 포함해서. */
@@ -349,15 +359,15 @@ function scopeAction(scope: HostedAgentScope): string | null {
       // 이미 말한다.
       return null;
     case "agent:inbox:read":
-      return "자기를 부른 메시지 읽기";
+      return "부름 알림 받기";
     case "messages:read":
       return "지난 대화 읽기";
     case "messages:write":
       return "메시지 쓰기";
     case "agent:jobs:read":
-      return "작업 가져가기";
+      return "자기에게 온 글 읽기";
     case "agent:runs:callback":
-      return "작업 결과 보고";
+      return "답하기";
     case "workspace:propose":
       // 「제안」이라는 낱말이 결과 문장에서도 빠지지 않는다. 이 목록은 한 줄에
       // 하나씩 붙어 한 문장이 되므로, 여기서 「워크스페이스 변경」이라고만 쓰면
@@ -380,6 +390,11 @@ export function scopeSummaryKeys(scopes: readonly HostedAgentScope[]): PlainMess
   return HOSTED_SCOPE_CHOICES.filter(
     (choice) => !choice.required && scopes.includes(choice.id)
   ).map((choice) => choice.labelKey);
+}
+
+/** 부르면 읽고 답하는 데 모자란 권한의 짧은 이름들. 다 있으면 빈 목록이다 (#8068). */
+export function missingAnswerScopeKeys(scopes: readonly HostedAgentScope[]): PlainMessageKey[] {
+  return scopeSummaryKeys(ANSWERING_SCOPES.filter((scope) => !scopes.includes(scope)));
 }
 
 /**

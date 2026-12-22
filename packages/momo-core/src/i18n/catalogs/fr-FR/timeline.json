@@ -193,5 +193,16 @@
   "timeline.renotify.ineligible": "Impossible de relancer ce message",
   "timeline.renotify.dayTime": "{day} {time}",
   "timeline.renotify.dateTime": "{date} {time}",
-  "timeline.renotify.missingMessage": "Ce message n'est plus dans ce canal. La conversation récente a été ouverte."
+  "timeline.renotify.missingMessage": "Ce message n'est plus dans ce canal. La conversation récente a été ouverte.",
+  "timeline.ask.needsReply": "Réponse requise",
+  "timeline.ask.lineLabel": "{name}, réponse requise : {question}",
+  "timeline.ask.more": "{count, plural, one {# autre} other {# autres}}",
+  "timeline.approval.approve": "Approuver",
+  "timeline.approval.reject": "Refuser",
+  "timeline.approval.sending": "Envoi",
+  "timeline.requestBundle.openDecision": "Ouvrir pour décider",
+  "timeline.requestBundle.waitingNamed": "En attente de l’approbation de {name}",
+  "timeline.requestBundle.waitingAdmin": "En attente de l’approbation d’un administrateur",
+  "timeline.requestBundle.approvalRequest": "Demande d’approbation",
+  "timeline.approvalNote.offline": "Hors ligne : décision impossible pour l’instant. Une fois reconnecté, vous pourrez approuver ou refuser ici."
 }

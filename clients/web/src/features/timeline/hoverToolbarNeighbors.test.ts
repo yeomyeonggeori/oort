@@ -14,7 +14,17 @@ describe("이웃 글자 재기 (#5179)", () => {
     expect(toolbarNeighbors(row, root).prev?.id).toBe("b");
     expect(toolbarNeighbors(row, root).next).toBeNull();
     expect(toolbarNeighbors(root.querySelector("#a") as Element, root).next?.id).toBe("b");
-    expect(toolbarNeighbors(document.createElement("article"), root)).toEqual({ prev: null, next: null });
+    expect(toolbarNeighbors(document.createElement("article"), root)).toMatchObject({ prev: null, next: null });
+  });
+
+  it("앞 · 뒤 칸과 이 행 사이의 구분 줄(읽음 경계 · 날짜)을 따로 돌려준다: 칸으로 세지 않는다 (#8057)", () => {
+    const root = document.createElement("div");
+    root.innerHTML =
+      '<article data-testid="timeline-message" id="a"></article><div data-testid="day-divider" id="d"></div>' +
+      '<div data-testid="unread-divider" id="u"></div><article data-testid="timeline-message" id="b"></article>';
+    const around = toolbarNeighbors(root.querySelector("#b") as Element, root);
+    expect([around.prev?.id, around.before.map((el) => el.id), around.after]).toEqual(["a", ["u", "d"], []]);
+    expect(toolbarNeighbors(root.querySelector("#a") as Element, root).after.map((el) => el.id)).toEqual(["d", "u"]);
   });
 
   it("행은 머리 줄·본문이 든 data-row-body 의 글 노드 줄 조각을, 시스템 줄은 줄 자신의 글을 잰다", () => {

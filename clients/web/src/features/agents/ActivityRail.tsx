@@ -1,5 +1,9 @@
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
+import { uuidEq } from "@momo/core/lib/api";
+import { leadAsk, type ChannelAsk } from "@momo/core/features/approvals/channelAsks";
+import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
+import { approvalWaitingLine } from "@momo/core/features/timeline/requestBundle";
 import { activityRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
 import {
   agentLabel,
@@ -7,10 +11,13 @@ import {
   unknownAgentName,
 } from "@momo/core/features/agents/turnCopy";
 import { cn } from "@/design/lib/cn";
+import { Button } from "@/design/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { openAdeDrawer } from "@/features/ade/adeDrawerStore";
-import { useApprovalWaits } from "@/features/inbox/useInbox";
-import { memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
+import { decisionNote } from "@/features/inbox/approvalsPanel";
+import { useApprovalWaits, useInvalidateApprovals } from "@/features/inbox/useInbox";
+import { memberFor, memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
 import {
   agentTurnsInChannel,
   applyApprovalWaits,
@@ -18,7 +25,10 @@ import {
   useAgentWorkingSignals,
   useTickingNow,
 } from "./agentWorkingSignal";
+import { nudgeRunProgress } from "./agentRunProgressStore";
+import { RailAskLine } from "./RailAskLine";
 import { RespondingAvatar, RespondingDots } from "./RespondingIndicator";
+import { useChannelAsks } from "./useChannelAsks";
 import { openWorkPanel } from "./workLogStore";
 import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
 
@@ -40,7 +50,12 @@ import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
 // 근거다. 대신 밴드가 죽어 보이지 않게, **에이전트가 있는 대화에서만** 서고(`isRailReserved`: 에이전트
 // DM·활동 중인 에이전트 멤버가 있는 채널, planner 결정 4) 폼의 윗 여백을 이 칸이 대신한다(폼의 `data-rail:pt-0`).
 // 사람만 있는 대화에는 칸도 없고 입력창 위 간격은 폼의 윗 여백뿐이다(#1749 그대로: 600px 이상 8, 폰 13).
-// 에이전트 대화의 간격은 24다(칸 24).
+// 에이전트 대화의 간격은 칸 높이다(36, 폰 폭 44).
+//
+// ## 내가 답할 물음이 있으면 그 물음이 선다 (#8066)
+//
+// 에이전트가 내 승인을 기다리면 같은 칸에 물음과 승인 · 거부가 선다(`RailAskLine`). 이 줄이 말하던 「승인 필요」는 누를 수 없는
+// 말이라 없어졌다: 남이 결정할 것은 「○○ 님의 승인을 기다려요」로만 말한다.
 //
 // ## 줄은 가만히 있는다
 //
@@ -62,8 +77,8 @@ import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
 // =============================================================================
 
 /**
- * 레일 칸. **높이가 여기서 정해진다**(`h-6` = 24px): 안이 비어도, 한 줄이어도, 합친 줄이어도,
- * 연결이 끊긴 문장이 붙어도 같은 칸이다. 이 클래스에서 높이를 빼면 줄이 설 때마다 타임라인이 밀린다
+ * 레일 칸. **높이가 여기서 정해진다**(`h-composer-banner` = 36px, 폰 폭은 `tap-target`의 44px): 안이 비어도, 한 줄이어도, 합친
+ * 줄이어도, 승인 · 거부 단추(28px)가 서도, 연결이 끊긴 문장이 붙어도 같은 칸이다. 이 클래스에서 높이를 빼면 줄이 설 때마다 타임라인이 밀린다
  * (브라우저 시험이 바닥 행의 y를 재서 그것을 붙든다).
  *
  * `px-6`은 폼의 `p-3` + 텍스트에어리어의 `px-3` = 24px이다. 레일은 textarea 텍스트 기둥에 선다.
@@ -71,15 +86,13 @@ import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
  * `@container`: 끊긴 레일이 칸의 안쪽 폭을 물어 에이전트 글을 접는 데 쓴다(아래 `RailLine`): `@max-xs`(20rem 아래)는 이름도,
  * `@max-lg`(32rem 아래)는 낱말·단계를 접는다.
  */
-export const RAIL_SHELL_CLASS = "@container flex h-6 shrink-0 items-center px-6";
+export const RAIL_SHELL_CLASS = "@container flex h-composer-banner tap-target shrink-0 items-center px-6";
 
 /**
  * 레일 줄(누르면 팝오버). 칸 안에서 한 줄을 넘지 않는다: 글은 줄어들고 점·얼굴은 줄지 않는다.
  *
- * **누르는 면은 칸의 높이(24)다**(`h-full`): 글자 높이(18)가 아니라 칸을 가득 채워 24px 표적이 된다(WCAG 2.5.8 바닥).
- * 폰 폭에서 44로 키우려고 칸 밖으로 넘치게 해 보았지만(`tap-target`) 실측으로 닿지 않았다: 위쪽 넘침은 타임라인이, 아래쪽
- * 넘침은 입력창 카드가 가로챈다(design-review r1 H3). 44를 지키려면 칸 자체가 폰 폭에서 커져야 하고 그것은 타임라인 위에
- * 쓰는 세로 자리를 늘리는 결정이라 이 PR은 24에서 멈추고 이 줄에 사실대로 적는다.
+ * **누르는 면은 칸의 높이다**(`h-full`): 넓은 창 36, 폰 폭 44. 칸 밖으로 넘치게 하지 않는다 — 위쪽 넘침은 타임라인이, 아래쪽
+ * 넘침은 입력창 카드가 가로챈다(design-review r1 H3).
  */
 export const RAIL_LINE_CLASS =
   "flex h-full min-w-0 max-w-full items-center gap-2 rounded-sm text-left text-meta press hover:bg-surface-hover focus-visible:focus-ring";
@@ -103,7 +116,7 @@ function RailAgentRow({
       <RespondingAvatar directory={directory} memberId={agent.memberId} />
       <span className="min-w-0 flex-1 truncate">
         <span className="text-agent">{agentLabel(agent.name)}</span>
-        <span className={agent.needsHuman ? "text-warn" : undefined}> · {tail}</span>
+        <span> · {tail}</span>
       </span>
       {agent.detail !== undefined && (
         <span className="shrink-0 text-timestamp text-ink-muted" data-numeric>
@@ -167,23 +180,19 @@ function RailLine({
 }) {
   const formatMessage = useFormatMessage();
   const staleSentence = turnStaleSentence(formatMessage);
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const tail = rail.text.slice(rail.leadLabel.length);
   // 연결이 끊긴 레일은 얼굴·점을 걷고 이름을 에이전트색에서 내린다: 지금 아무도 일하는 중이 아니라는
   // 것이 확인된 것이 아니고, 기억하던 주장을 확인된 것처럼 그리지 않는다(SKILL §5 offline).
   const accessibleName = live ? rail.label : `${rail.label} ${staleSentence}`;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <RailAgentsPopover rail={rail} directory={directory} channelId={channelId}>
         <button
-          ref={triggerRef}
           type="button"
           // 이름을 명시한다: 자식에 맡기면 줄이 잘렸을 때 잘린 글이 접근성 이름이 된다.
           aria-label={`${accessibleName} 일하는 에이전트 보기`}
           title={live ? rail.text : `${rail.text} ${staleSentence}`}
           data-testid="composer-working-open"
-          className={cn(RAIL_LINE_CLASS, live && rail.needsHuman ? "text-warn" : "text-ink-muted")}
+          className={cn(RAIL_LINE_CLASS, "text-ink-muted")}
         >
           {live && (
             <span className="flex shrink-0 items-center gap-1" data-testid="composer-working-avatars">
@@ -223,6 +232,28 @@ function RailLine({
             </span>
           )}
         </button>
+    </RailAgentsPopover>
+  );
+}
+
+/** 일하는 에이전트 목록. 여는 단추는 부르는 쪽이 준다(레일 줄 · 묻는 줄의 이름). */
+function RailAgentsPopover({
+  rail,
+  directory,
+  channelId,
+  children,
+}: {
+  rail: ActivityRail;
+  directory: Directory;
+  channelId: string;
+  children: ReactElement;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild ref={triggerRef}>
+        {children}
       </PopoverTrigger>
       <PopoverContent
         side="top"
@@ -274,23 +305,68 @@ export function ActivityRailView({
   live,
   directory,
   channelId,
+  shellRef,
+  children,
 }: {
   rail: ActivityRail | null;
   live: boolean;
   directory: Directory;
   channelId: string;
+  shellRef?: Ref<HTMLDivElement>;
+  /** 레일 줄 대신 서는 것(묻는 줄 · 방금 한 결정). 칸은 그대로다. */
+  children?: ReactNode;
 }) {
   return (
     <div
-      className={RAIL_SHELL_CLASS}
+      ref={shellRef}
+      // 누른 단추가 사라질 때 초점을 받는다.
+      tabIndex={-1}
+      className={cn(RAIL_SHELL_CLASS, "focus-visible:focus-ring")}
       data-testid="composer-working"
-      data-state={rail === null ? "idle" : "active"}
+      data-state={children != null ? "asking" : rail === null ? "idle" : "active"}
       data-live={live ? "" : undefined}
     >
-      {rail !== null && (
-        <RailLine rail={rail} live={live} directory={directory} channelId={channelId} />
-      )}
+      {children ??
+        (rail !== null && (
+          <RailLine rail={rail} live={live} directory={directory} channelId={channelId} />
+        ))}
     </div>
+  );
+}
+
+/** 결정한 뒤 결과 한 줄이 칸에 머무는 시간. */
+const RECEIPT_MS = 4000;
+
+/** 묻는 줄 머리의 에이전트. 일하는 에이전트가 있으면 누르면 목록이 열린다. */
+function AskAgent({
+  memberId,
+  name,
+  rail,
+  directory,
+  channelId,
+}: {
+  memberId: string;
+  name: string;
+  rail: ActivityRail | null;
+  directory: Directory;
+  channelId: string;
+}) {
+  const face = (
+    <>
+      <MemberAvatar member={memberFor(directory, memberId) ?? null} size="sm" />
+      <span className="min-w-0 truncate text-body font-semibold text-ink @max-md:sr-only" title={name} data-testid="composer-ask-name">
+        {name}
+      </span>
+    </>
+  );
+  const box = "flex h-full min-w-0 max-w-action shrink-0 items-center gap-2";
+  if (rail === null) return <span className={box}>{face}</span>;
+  return (
+    <RailAgentsPopover rail={rail} directory={directory} channelId={channelId}>
+      <Button type="button" variant="ghost" data-testid="composer-ask-agent" className={cn(box, "justify-start rounded-sm px-0")}>
+        {face}
+      </Button>
+    </RailAgentsPopover>
   );
 }
 
@@ -320,6 +396,14 @@ export function ComposerActivityRail({
   const nowMs = useTickingNow(hasChannelTurn(signals, channelId) && live);
   const approvalWaits = useApprovalWaits();
   const visibleThoughtRuns = useVisibleThoughtRuns();
+  const asks = useChannelAsks(channelId);
+  // 원장이 진행보다 먼저 오면 그 물음의 문장과 자격을 모른다. 다음 박자(30초)를 기다리지 않고 진행을 한 번 당겨 읽는다.
+  const unread = asks.flatMap((ask) => (ask.unread ? [ask.approvalId] : [])).join();
+  useEffect(() => {
+    if (unread !== "") nudgeRunProgress(channelId);
+  }, [unread, channelId]);
+  const nameOf = (memberId: string) =>
+    agentLabel(memberNameParts(directory, memberId, unknownAgentName(formatMessage)));
   // 승인 원장이 레일보다 이긴다(#3738): 이 채널에서 사람을 기다리는 카드가 있으면 그 에이전트는 승인 대기다.
   const turns = applyApprovalWaits(
     agentTurnsInChannel(signals, channelId, nowMs),
@@ -331,8 +415,91 @@ export function ComposerActivityRail({
     turns.filter((turn) => turn.runId === undefined || !visibleThoughtRuns.has(turn.runId.toLowerCase())),
     (memberId) => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
     nowMs,
-    { formatMessage }
+    {
+      formatMessage,
+      // 답하는 자리는 묻는 줄 하나다: 레일 줄과 목록은 누구를 기다리는지만 말한다.
+      approvalWordFor: (memberId) => {
+        const theirs = asks.filter((ask) => uuidEq(ask.agentMemberId, memberId));
+        const first = theirs[0];
+        if (first === undefined || theirs.some((ask) => ask.mine)) return formatMessage("sidebar.now.stepWaiting");
+        if (first.deciderMemberId === undefined) return approvalWaitingLine(formatMessage);
+        const decider = memberFor(directory, first.deciderMemberId)?.displayName;
+        // 결정할 사람이 관리자가 아닌데 이름도 못 풀면 「관리자」를 세우지 않는다.
+        return decider === undefined ? formatMessage("sidebar.now.stepWaiting") : approvalWaitingLine(formatMessage, decider);
+      },
+    }
   );
-  if (!reserved && rail === null) return null;
-  return <ActivityRailView rail={rail} live={live} directory={directory} channelId={channelId} />;
+
+  // ---- 내가 답할 물음 (#8066) ------------------------------------------------------------------------------------------------
+  const shellRef = useRef<HTMLDivElement>(null);
+  const shownId = useRef<string | null>(null);
+  /** 결정이 서버에 나가 있는 물음. 답이 오기 전에 원장이 먼저 거둬도 눌린 단추를 치우지 않는다. */
+  const [held, setHeld] = useState<{ ask: ChannelAsk; more: number } | null>(null);
+  const [receipt, setReceipt] = useState<{ channelId: string; text: string; elsewhere: boolean } | null>(null);
+  const invalidateApprovals = useInvalidateApprovals();
+  const lead = held !== null && uuidEq(held.ask.channelId, channelId) ? held : leadAsk(asks, shownId.current);
+  useEffect(() => {
+    shownId.current = lead?.ask.approvalId ?? null;
+  });
+  useEffect(() => {
+    if (receipt === null) return;
+    const timer = setTimeout(() => setReceipt(null), RECEIPT_MS);
+    return () => clearTimeout(timer);
+  }, [receipt]);
+
+  function onSettled(outcome: DecisionOutcome) {
+    if (shellRef.current?.contains(document.activeElement)) shellRef.current.focus();
+    setReceipt({
+      channelId,
+      text: decisionNote(outcome, formatMessage).text,
+      elsewhere: outcome.kind === "superseded",
+    });
+    invalidateApprovals();
+    nudgeRunProgress(channelId);
+  }
+
+  // 결과 한 줄은 다음 물음에 자리를 내준다. 다른 곳에서 먼저 끝난 결정만 남는다: 내가 누른 것과 다르게 끝났을 수 있다.
+  const note =
+    receipt !== null && uuidEq(receipt.channelId, channelId) && held === null && (receipt.elsewhere || lead === null)
+      ? receipt.text
+      : null;
+  if (!reserved && rail === null && lead === null && note === null) return null;
+  const askName = lead === null ? "" : nameOf(lead.ask.agentMemberId);
+  return (
+    <>
+      <ActivityRailView rail={rail} live={live} directory={directory} channelId={channelId} shellRef={shellRef}>
+        {note !== null ? (
+          <span className="min-w-0 truncate text-meta text-ink-muted" title={note} data-testid="composer-ask-receipt">
+            {note}
+          </span>
+        ) : lead !== null ? (
+          <RailAskLine
+            ask={lead.ask}
+            more={lead.more}
+            agent={
+              <AskAgent
+                memberId={lead.ask.agentMemberId}
+                name={askName}
+                rail={rail}
+                directory={directory}
+                channelId={channelId}
+              />
+            }
+            onSettled={onSettled}
+            onBusyChange={(busy) => setHeld(busy ? lead : null)}
+          />
+        ) : undefined}
+      </ActivityRailView>
+      {/* 물음이 서고 결정이 끝난 것을 한 번씩 읽어 준다. */}
+      <span role="status" className="sr-only" data-testid="composer-ask-announce">
+        {note ??
+          (lead === null
+            ? ""
+            : formatMessage("timeline.ask.lineLabel", {
+                name: askName,
+                question: lead.ask.question ?? formatMessage("timeline.requestBundle.approvalRequest"),
+              }))}
+      </span>
+    </>
+  );
 }

@@ -193,5 +193,16 @@
   "timeline.renotify.ineligible": "No se puede volver a avisar sobre este mensaje",
   "timeline.renotify.dayTime": "{day} {time}",
   "timeline.renotify.dateTime": "{date} {time}",
-  "timeline.renotify.missingMessage": "Este mensaje ya no está en este canal. Abrimos la conversación reciente."
+  "timeline.renotify.missingMessage": "Este mensaje ya no está en este canal. Abrimos la conversación reciente.",
+  "timeline.ask.needsReply": "Requiere respuesta",
+  "timeline.ask.lineLabel": "{name}, requiere respuesta: {question}",
+  "timeline.ask.more": "{count, plural, one {# más} other {# más}}",
+  "timeline.approval.approve": "Aprobar",
+  "timeline.approval.reject": "Rechazar",
+  "timeline.approval.sending": "Enviando",
+  "timeline.requestBundle.openDecision": "Abrir para decidir",
+  "timeline.requestBundle.waitingNamed": "Esperando la aprobación de {name}",
+  "timeline.requestBundle.waitingAdmin": "Esperando la aprobación de un administrador",
+  "timeline.requestBundle.approvalRequest": "Solicitud de aprobación",
+  "timeline.approvalNote.offline": "Sin conexión: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí."
 }

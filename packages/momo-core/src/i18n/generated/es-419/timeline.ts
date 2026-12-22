@@ -191,6 +191,12 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar fondo"
     }
   ],
+  "timeline.approval.approve": [
+    {
+      "type": 0,
+      "value": "Aprobar"
+    }
+  ],
   "timeline.approval.channelAgentIn": [
     {
       "type": 0,
@@ -215,10 +221,28 @@ export const catalog: MessageCatalog = {
       "value": "Algunos de los canales que elegiste no se pueden conectar ahora. Revisa la lista de nuevo."
     }
   ],
+  "timeline.approval.reject": [
+    {
+      "type": 0,
+      "value": "Rechazar"
+    }
+  ],
   "timeline.approval.rosterUnread": [
     {
       "type": 0,
       "value": "No se pudieron comprobar los miembros del canal."
+    }
+  ],
+  "timeline.approval.sending": [
+    {
+      "type": 0,
+      "value": "Enviando"
+    }
+  ],
+  "timeline.approvalNote.offline": [
+    {
+      "type": 0,
+      "value": "Sin conexión: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí."
     }
   ],
   "timeline.approvalRole.agentEditor": [
@@ -293,6 +317,58 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Operador del espacio de trabajo (administrador)"
+    }
+  ],
+  "timeline.ask.lineLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", requiere respuesta: "
+    },
+    {
+      "type": 1,
+      "value": "question"
+    }
+  ],
+  "timeline.ask.more": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " más"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " más"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.ask.needsReply": [
+    {
+      "type": 0,
+      "value": "Requiere respuesta"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [
@@ -825,6 +901,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este servidor todavía no admite volver a avisar"
+    }
+  ],
+  "timeline.requestBundle.approvalRequest": [
+    {
+      "type": 0,
+      "value": "Solicitud de aprobación"
+    }
+  ],
+  "timeline.requestBundle.openDecision": [
+    {
+      "type": 0,
+      "value": "Abrir para decidir"
+    }
+  ],
+  "timeline.requestBundle.waitingAdmin": [
+    {
+      "type": 0,
+      "value": "Esperando la aprobación de un administrador"
+    }
+  ],
+  "timeline.requestBundle.waitingNamed": [
+    {
+      "type": 0,
+      "value": "Esperando la aprobación de "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "timeline.requestWord.cancelled": [

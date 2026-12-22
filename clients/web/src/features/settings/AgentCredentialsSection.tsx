@@ -512,7 +512,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                         </>
                       ) : (
                         <div
-                          className="flex min-w-0 flex-wrap items-center gap-x-2 overflow-hidden pr-3 py-1"
+                          className="flex min-w-0 flex-wrap items-center gap-x-2 overflow-hidden pr-2 py-1"
                           data-testid="agent-credentials-row-body"
                         >
                           {/* 이름 칸 하한 144(9rem). 상태·시각이 그 하한을
@@ -538,7 +538,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                         <div
                           className={
                             wide
-                              ? "flex min-w-0 flex-nowrap items-center gap-1 border-s border-line bg-surface px-2 py-1"
+                              ? "flex min-w-0 flex-wrap content-center items-center gap-1 border-s border-line bg-surface px-2 py-1"
                               : "contents"
                           }
                           data-testid={

@@ -123,7 +123,7 @@ function ContextRow({
         highlighted && "landed-surface"
       )}
     >
-      <span className="shrink-0 pt-0.5">
+      <span className="shrink-0 pt-px">
         <Avatar member={member} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -275,7 +275,7 @@ function ReplyBox({
               : formatMessage("inbox.reply.channelPlaceholder", { channel: entry.channelLabel })
           }
           data-testid="inbox-reply-input"
-          className="min-h-control max-h-40 flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring"
+          className="min-h-control max-h-scroll-box flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring"
         />
         <Button
           size="sm"

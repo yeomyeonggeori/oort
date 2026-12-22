@@ -43,7 +43,7 @@ export function Shell() {
     placement === "rail"
       ? createElement(
           "nav",
-          { "data-testid": "workspace-rail", className: "flex w-14 shrink-0 flex-col items-center justify-end gap-2 pb-3" },
+          { "data-testid": "workspace-rail", className: "flex w-rail shrink-0 flex-col items-center justify-end gap-2 pb-3" },
           createElement(UpdateButton, { placement: "rail" }),
           createElement("div", { "data-testid": "profile-card", className: "size-8 rounded-full bg-surface-muted" })
         )

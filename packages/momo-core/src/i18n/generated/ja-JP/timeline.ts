@@ -187,6 +187,12 @@ export const catalog: MessageCatalog = {
       "value": "背景を変更"
     }
   ],
+  "timeline.approval.approve": [
+    {
+      "type": 0,
+      "value": "承認"
+    }
+  ],
   "timeline.approval.channelAgentIn": [
     {
       "type": 0,
@@ -211,10 +217,28 @@ export const catalog: MessageCatalog = {
       "value": "選んだチャンネルの中に、今は接続できないものがあります。一覧をもう一度確認してください。"
     }
   ],
+  "timeline.approval.reject": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
   "timeline.approval.rosterUnread": [
     {
       "type": 0,
       "value": "チャンネルのメンバーを確認できませんでした。"
+    }
+  ],
+  "timeline.approval.sending": [
+    {
+      "type": 0,
+      "value": "送信中"
+    }
+  ],
+  "timeline.approvalNote.offline": [
+    {
+      "type": 0,
+      "value": "接続が切れているため今は決定できません。再接続後、ここで承認または拒否できます。"
     }
   ],
   "timeline.approvalRole.agentEditor": [
@@ -285,6 +309,41 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ワークスペース運営者（管理者）"
+    }
+  ],
+  "timeline.ask.lineLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、応答が必要: "
+    },
+    {
+      "type": 1,
+      "value": "question"
+    }
+  ],
+  "timeline.ask.more": [
+    {
+      "type": 0,
+      "value": "ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "timeline.ask.needsReply": [
+    {
+      "type": 0,
+      "value": "応答が必要"
     }
   ],
   "timeline.channelLeave.bodyPublicBrowse": [
@@ -817,6 +876,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このサーバーはまだ再通知に対応していません"
+    }
+  ],
+  "timeline.requestBundle.approvalRequest": [
+    {
+      "type": 0,
+      "value": "承認リクエスト"
+    }
+  ],
+  "timeline.requestBundle.openDecision": [
+    {
+      "type": 0,
+      "value": "開いて決定"
+    }
+  ],
+  "timeline.requestBundle.waitingAdmin": [
+    {
+      "type": 0,
+      "value": "管理者の承認を待っています"
+    }
+  ],
+  "timeline.requestBundle.waitingNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの承認を待っています"
     }
   ],
   "timeline.requestWord.cancelled": [

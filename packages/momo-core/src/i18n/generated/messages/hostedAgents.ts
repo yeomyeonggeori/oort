@@ -299,6 +299,8 @@ export const messageKeys = [
   "hostedAgents.quickAdd.withdrawFailed",
   "hostedAgents.quickAdd.withdrawing",
   "hostedAgents.quickAdd.withdrawUnsupported",
+  "hostedAgents.scope.answerNeeds",
+  "hostedAgents.scope.answerNeedsReconnect",
   "hostedAgents.scope.connect",
   "hostedAgents.scope.connectDetail",
   "hostedAgents.scope.inboxRead",
@@ -859,6 +861,12 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.withdrawFailed": {},
   "hostedAgents.quickAdd.withdrawing": {},
   "hostedAgents.quickAdd.withdrawUnsupported": {},
+  "hostedAgents.scope.answerNeeds": {
+    "scopes": "string"
+  },
+  "hostedAgents.scope.answerNeedsReconnect": {
+    "scopes": "string"
+  },
   "hostedAgents.scope.connect": {},
   "hostedAgents.scope.connectDetail": {},
   "hostedAgents.scope.inboxRead": {},
@@ -1259,6 +1267,8 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.withdrawFailed": Record<string, never>;
   "hostedAgents.quickAdd.withdrawing": Record<string, never>;
   "hostedAgents.quickAdd.withdrawUnsupported": Record<string, never>;
+  "hostedAgents.scope.answerNeeds": { scopes: string };
+  "hostedAgents.scope.answerNeedsReconnect": { scopes: string };
   "hostedAgents.scope.connect": Record<string, never>;
   "hostedAgents.scope.connectDetail": Record<string, never>;
   "hostedAgents.scope.inboxRead": Record<string, never>;

@@ -486,7 +486,7 @@ function DefaultRow({
         data-audience={row.audience}
         data-state={resolved.state}
       >
-        <div data-slot="feature" className="flex min-w-0 flex-col gap-0.5">
+        <div data-slot="feature" className="flex min-w-0 flex-col gap-px">
           <span className="flex min-w-0 flex-wrap items-center gap-2">
             <span id={titleId} className="break-keep text-body font-semibold text-ink">
               {formatMessage(hubRow.featureKey)}

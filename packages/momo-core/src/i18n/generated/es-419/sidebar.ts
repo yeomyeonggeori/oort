@@ -55,6 +55,12 @@ export const catalog: MessageCatalog = {
       "value": "Se perdió la conexión y se pausaron las actualizaciones. Se muestra el último estado conocido."
     }
   ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "Esperando una decisión"
+    }
+  ],
   "sidebar.now.uncollected": [
     {
       "type": 0,

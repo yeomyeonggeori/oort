@@ -13,6 +13,7 @@ import {
   DEFAULT_HOSTED_SCOPES,
   HOSTED_SCOPE_CHOICES,
   isApprovableChannel,
+  missingAnswerScopeKeys,
   normalizeScopes,
   REQUIRED_HOSTED_SCOPE,
   scopeActionList,
@@ -172,13 +173,33 @@ describe("RED PROOF ④ 접속 권한은 꺼지지 않는다", () => {
   });
 
   it("기본값은 부르면 읽고 답하는 최소 조합이다", () => {
-    // 작업 두 줄과 지난 대화 읽기는 끄고 시작한다. 최소 권한의 뜻은 기본값이
-    // 필요를 따라가는 것이지 다 켜 두고 빼라고 시키는 것이 아니다.
+    // 부른 글의 본문은 일감에만 실리고 답은 일감 보고로 나간다(#8068). 이 목록으로 정말 답까지 가는지는
+    // 서버 시험(`grok_like_agent_flow_pg`)이 같은 다섯으로 잰다. 지난 대화 읽기는 끄고 시작한다.
     expect([...DEFAULT_HOSTED_SCOPES]).toEqual([
       "agent:port:connect",
       "agent:inbox:read",
       "messages:write",
+      "agent:jobs:read",
+      "agent:runs:callback",
     ]);
+    expect(missingAnswerScopeKeys(DEFAULT_HOSTED_SCOPES)).toEqual([]);
+  });
+
+  it("부르면 읽고 답하는 데 모자란 권한만 이름으로 말한다 (#8068)", () => {
+    // 전에 기본값으로 연결된 에이전트가 가진 셋.
+    expect(
+      missingAnswerScopeKeys(["agent:port:connect", "agent:inbox:read", "messages:write"])
+    ).toEqual(["hostedAgents.scope.jobsRead", "hostedAgents.scope.runsCallback"]);
+    // 받은함 없이 일감만 받는 연결도 답까지 간다. 되는 연결에 새로 연결하라고 하지 않는다.
+    expect(
+      missingAnswerScopeKeys(["agent:port:connect", "agent:jobs:read", "agent:runs:callback"])
+    ).toEqual([]);
+  });
+
+  it("알림 권한은 글 내용을 준다고 말하지 않는다 (#8068)", () => {
+    // 받은함은 글의 번호만 준다. 본문을 읽는다고 적으면 이 줄만 켠 사람이 반대로 안다.
+    expect(ko("hostedAgents.scope.inboxReadDetail")).toContain("내용은 보지 못해요");
+    expect(en("hostedAgents.scope.inboxReadDetail")).toContain("can’t see what they say");
   });
 
   it("모든 권한 줄이 자기 결과 문장을 갖는다", () => {
@@ -281,6 +302,8 @@ describe("RED PROOF ③ 접힌 권한 줄은 켠 것을 빠뜨리지 않는다 (
     expect(scopeSummaryKeys(DEFAULT_HOSTED_SCOPES)).toEqual([
       "hostedAgents.scope.inboxRead",
       "hostedAgents.scope.messagesWrite",
+      "hostedAgents.scope.jobsRead",
+      "hostedAgents.scope.runsCallback",
     ]);
     expect(scopeSummaryKeys(["agent:port:connect"])).toEqual([]);
     // 접속을 뺀 모든 권한은 켜면 접힌 줄에 나온다.
@@ -290,7 +313,7 @@ describe("RED PROOF ③ 접힌 권한 줄은 켠 것을 빠뜨리지 않는다 (
   it("동의 화면의 요약에서도 접속은 행동 목록에 들어가지 않는다", () => {
     expect(scopeActionList(["agent:port:connect"])).toEqual([]);
     expect(scopeActionList(["agent:port:connect", "agent:jobs:read"])).toEqual([
-      "작업 가져가기",
+      "자기에게 온 글 읽기",
     ]);
   });
 });

@@ -116,7 +116,7 @@ export function ThemeCard() {
         <p
           role="status"
           data-testid="workspace-default-following-notice"
-          className="border-b border-line px-4 py-2.5 text-meta text-ink-muted"
+          className="border-b border-line px-4 py-2 text-meta text-ink-muted"
         >
           {formatMessage("settings.appearance.followingWorkspaceDefault")}
         </p>

@@ -59,6 +59,12 @@ export const catalog: MessageCatalog = {
       "value": "接続が切れて更新が止まっています。最後に確認された状態です。"
     }
   ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "決定待ち"
+    }
+  ],
   "sidebar.now.uncollected": [
     {
       "type": 0,
