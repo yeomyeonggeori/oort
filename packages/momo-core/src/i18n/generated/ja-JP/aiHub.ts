@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "共有ランナー"
+      "value": "サーバー"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -191,7 +191,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "チームAPIキーへ移動"
+      "value": "モデルとキーへ移動"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -344,22 +344,68 @@ export const catalog: MessageCatalog = {
       "value": "外部で実行するエージェントをメンバーとして追加します。接続情報は発行直後に一度だけ表示されます。"
     }
   ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Webhook は「AI › 外部接続 › 受信 Webhook」に移動しました。"
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "外部サービスの通知をチャンネルで受け取ります。"
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "受信 Webhook"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。"
+      "value": "DM・グループDM・機密チャンネルは送信されません。"
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "イベント購読は「AI › 外部接続 › 外部へ送る通知」に移動しました。"
+      "value": "イベント購読は「AI › 外部接続 › 送信 Webhook」に移動しました。"
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "ワークスペースの出来事を外部サービスへ送ります。"
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "外部へ送る通知"
+      "value": "送信 Webhook"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -389,7 +435,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "oort と他のサービスが情報をやり取りする方法です。アプリ、チャンネル受信用URL、外部へ送る通知、外部エージェント接続があります。"
+      "value": "oort と他のサービスをつなぐ方法です。アプリ、受信 Webhook、送信 Webhook、外部エージェント接続があります。"
     }
   ],
   "aiHub.glossary.personalKeyMeaning": [
@@ -671,7 +717,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "外部 AI 接続がモック応答サーバーを指しています。"
+      "value": "外部 AI 接続がテスト用サーバーを指しています。"
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -1369,13 +1415,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "チャンネル受信URL"
+      "value": "受信 Webhook"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "外部へ送る通知"
+      "value": "送信 Webhook"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -1628,6 +1674,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "まだチームAPIキーがありません。チームエージェントが回答するにはAPIキーが必要です。"
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "一番上のキーがありません。予備キーだけでは回答できません。"
     }
   ],
   "aiHub.teamKeys.hopOff": [

@@ -343,7 +343,7 @@ describe('the four states of the 대화 list', () => {
     renderShell();
     await waitFor(() => expect(screen.getByTestId('channels-empty')).toBeTruthy());
     expect(screen.getByTestId('channels-empty')).toHaveTextContent(
-      /아직 참여한 채널이 없습니다\./,
+      /아직 참여한 채널이 없어요\./,
     );
   });
 
@@ -375,7 +375,7 @@ describe('the four states of the 대화 list', () => {
     await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
     // The list still works — only the projection behind the badges failed.
     expect(screen.getByTestId('read-state-error')).toHaveTextContent(
-      /안 읽음 표시를 불러오지 못했습니다\./,
+      /안 읽음 표시를 불러오지 못했어요\./,
     );
   });
 
@@ -528,9 +528,9 @@ describe('opening a conversation', () => {
     fireEvent.press(screen.getByTestId('sidebar-row-dm:ch-dm-group'));
     await waitFor(() => expect(screen.getByTestId('timeline-empty')).toBeTruthy());
     expect(screen.getByTestId('timeline-empty')).toHaveTextContent(
-      /여기 쓴 메시지는 이 대화에 있는 3명이 함께 봅니다\. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봅니다\./,
+      /이 대화에 있는 3명이 함께 봐요\. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요\./,
     );
-    expect(screen.getByTestId('timeline-empty')).not.toHaveTextContent(/둘만 봅니다/);
+    expect(screen.getByTestId('timeline-empty')).not.toHaveTextContent(/둘만 보는/);
   });
 
   it('asks the SERVER which channel an agent DM is, then opens it', async () => {
@@ -564,7 +564,7 @@ describe('opening a conversation', () => {
     );
     await waitFor(() => expect(screen.getByTestId('open-dm-error')).toBeTruthy());
     expect(screen.getByTestId('open-dm-error')).toHaveTextContent(
-      /이 사람과는 대화를 열 수 없습니다\. 워크스페이스 관리자에게 문의하세요\./,
+      /이 사람과는 대화를 열 수 없어요\. 워크스페이스 관리자에게 문의하세요\./,
     );
     expect(screen.queryByText(/forbidden/)).toBeNull();
   });

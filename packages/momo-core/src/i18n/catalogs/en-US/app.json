@@ -21,5 +21,7 @@
   "app.shortcutHelp.title": "Keyboard shortcuts",
   "app.shortcutGroup.navigation": "Navigation",
   "app.shortcutGroup.actions": "Compose and actions",
-  "app.shortcutGroup.rows": "Message rows"
+  "app.shortcutGroup.rows": "Message rows",
+  "app.load.failed": "Couldn't load this screen",
+  "app.load.retry": "Try again"
 }

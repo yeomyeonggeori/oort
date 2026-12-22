@@ -129,7 +129,7 @@ describe('the address field renders the core’s answer', () => {
     renderSignInForm();
     fireEvent.changeText(screen.getByTestId('server-url-input'), 'ws://momo.example.com');
     expect(screen.getByTestId('server-url-hint')).toHaveTextContent(
-      '주소는 http:// 또는 https:// 로 시작해야 합니다.',
+      '주소는 http:// 또는 https:// 로 시작해야 해요.',
     );
   });
 });
@@ -254,7 +254,7 @@ describe('the login round trip, mocked', () => {
 
     await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
     expect(screen.getByTestId('failure')).toHaveTextContent(
-      '이 계정은 이용 정지되어 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요.',
+      '이 계정은 이용 정지되어 로그인할 수 없어요. 워크스페이스 관리자에게 문의하세요.',
     );
   });
 
@@ -375,7 +375,7 @@ describe('joining with an invite code', () => {
 
     await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
     expect(screen.getByTestId('failure')).toHaveTextContent(
-      '이미 이 초대로 가입한 계정입니다. 로그인하세요.',
+      '이미 이 초대로 가입한 계정이에요. 로그인하세요.',
     );
     // `suggestSignIn` is an instruction, so the form follows it rather than
     // leaving the person to find the toggle themselves.
@@ -420,7 +420,7 @@ describe('joining with an invite code', () => {
 
     await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
     expect(screen.getByTestId('failure')).toHaveTextContent(
-      '만료된 초대입니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요.',
+      '만료된 초대예요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요.',
     );
   });
 });

@@ -1480,8 +1480,10 @@ async function measureSettingsSurface(browser) {
   await go(mobile, "/settings?section=profile");
   const row = await mobile.evaluate(`(() => {
     const nav = document.querySelector('[data-testid="settings-nav"]');
+    // 폰에서 미는 것은 목록 안쪽의 섹션 줄이다: 나가는 단추는 그 왼쪽에 그대로 선다(#8057).
+    const strip = document.querySelector('[data-testid="settings-section-strip"]');
     const body = document.querySelector('[data-settings-scroll-viewport]');
-    if (!nav || !body) return { missing: true };
+    if (!nav || !strip || !body) return { missing: true };
     const nr = nav.getBoundingClientRect();
     const br = body.getBoundingClientRect();
     const items = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')];
@@ -1491,8 +1493,8 @@ async function measureSettingsSurface(browser) {
       height: Math.round(nr.height),
       items: items.length,
       tops,
-      scrollsInline: nav.scrollWidth > nav.clientWidth,
-      scrollsBlock: nav.scrollHeight > nav.clientHeight,
+      scrollsInline: strip.scrollWidth > strip.clientWidth,
+      scrollsBlock: strip.scrollHeight > strip.clientHeight,
       // 「더 있다」 단서(#3064 H1): 줄 끝 24(마스크가 흐리는 자리)에 걸쳐
       // 흐려지며 사라지는 섹션이 있다. 섹션 사이 틈(4·8)이 24보다 좁으므로 줄이
       // 넘치는 한 늘 성립하고, 마스크가 빠지면 아래 mask 단정이 떨어진다.
@@ -1503,7 +1505,7 @@ async function measureSettingsSurface(browser) {
         .map((el) => el.getBoundingClientRect())
         .filter((r) => r.right > nr.right - 120 && r.left < nr.right + 120)
         .map((r) => [Math.round(r.left), Math.round(r.right)]),
-      mask: getComputedStyle(nav).maskImage || getComputedStyle(nav).webkitMaskImage || "",
+      mask: getComputedStyle(strip).maskImage || getComputedStyle(strip).webkitMaskImage || "",
       bodyTop: Math.round(br.top),
       bodyHeight: Math.round(br.height),
       gap: Math.round(br.top - nr.bottom),
@@ -1529,7 +1531,7 @@ async function measureSettingsSurface(browser) {
   // (AI 허브 행은 설정 화면을 바꾸지 않고 허브로 가는 링크라 이 단정의 대상이 아니다.)
   await mobile.getByTestId("settings-nav-workspace").click();
   const middle = await mobile.evaluate(`(() => {
-    const nav = document.querySelector('[data-testid="settings-nav"]');
+    const nav = document.querySelector('[data-testid="settings-section-strip"]');
     const el = document.querySelector('[data-testid="settings-nav-workspace"]');
     if (!nav || !el) return { missing: true };
     const nr = nav.getBoundingClientRect();
@@ -1549,9 +1551,10 @@ async function measureSettingsSurface(browser) {
   );
   await mobile.getByTestId("settings-nav-usage").click();
   const scrolled = await mobile.evaluate(`(() => {
-    const nav = document.querySelector('[data-testid="settings-nav"]');
+    const nav = document.querySelector('[data-testid="settings-section-strip"]');
     const el = document.querySelector('[data-testid="settings-nav-usage"]');
-    if (!nav || !el) return { missing: true };
+    const back = document.querySelector('[data-testid="settings-back-to-app"]')?.getBoundingClientRect();
+    if (!nav || !el || !back) return { missing: true };
     const nr = nav.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     return {
@@ -1559,14 +1562,17 @@ async function measureSettingsSurface(browser) {
       fully: r.left >= nr.left - 1 && r.right <= nr.right + 1 && r.top >= nr.top - 1 && r.bottom <= nr.bottom + 1,
       navScrollLeft: Math.round(nav.scrollLeft),
       current: el.getAttribute("aria-current"),
+      back: [Math.round(back.left), Math.round(back.right), Math.round(back.height)],
+      backStays: back.left >= 0 && back.right <= nr.left + 1 && back.height >= 44,
     };
   })()`);
   check(
-    "390px에서 고른 설정 섹션이 줄 안으로 가로 스크롤된다",
+    "390px에서 고른 설정 섹션이 줄 안으로 가로 스크롤되고 나가는 단추는 그대로 선다",
     scrolled.missing !== true &&
       scrolled.focus === "settings-nav-usage" &&
       scrolled.fully === true &&
       scrolled.navScrollLeft > 0 &&
+      scrolled.backStays === true &&
       scrolled.current === "page",
     JSON.stringify(scrolled)
   );

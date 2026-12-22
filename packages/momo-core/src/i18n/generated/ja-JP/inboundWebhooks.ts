@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.create": [
     {
       "type": 0,
-      "value": "アドレスを作成できませんでした。"
+      "value": "Webhook を作成できませんでした。"
     }
   ],
   "inboundWebhooks.error.deliveries": [
@@ -139,13 +139,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.list": [
     {
       "type": 0,
-      "value": "受信アドレス一覧を読み込めませんでした。"
+      "value": "受信 Webhook を読み込めませんでした。"
     }
   ],
   "inboundWebhooks.error.revoke": [
     {
       "type": 0,
-      "value": "アドレスを廃止できませんでした。"
+      "value": "Webhook を廃止できませんでした。"
     }
   ],
   "inboundWebhooks.error.rotate": [
@@ -175,7 +175,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status403": [
     {
       "type": 0,
-      "value": "受信アドレスの管理はオーナーと管理者のみ可能です。"
+      "value": "受信 Webhook を管理できるのはオーナーと管理者だけです。"
     }
   ],
   "inboundWebhooks.error.status404Create": [
@@ -187,13 +187,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status404Row": [
     {
       "type": 0,
-      "value": "このアドレスはサーバーに存在しません。一覧を更新してください。"
+      "value": "この Webhook はサーバーに存在しません。一覧を更新してください。"
     }
   ],
   "inboundWebhooks.error.status409": [
     {
       "type": 0,
-      "value": "すでに廃止されたアドレスです。一覧を更新してください。"
+      "value": "すでに廃止された Webhook です。一覧を更新してください。"
     }
   ],
   "inboundWebhooks.error.status429": [
@@ -217,7 +217,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.update": [
     {
       "type": 0,
-      "value": "アドレス設定を更新できませんでした。"
+      "value": "Webhook の設定を更新できませんでした。"
     }
   ],
   "inboundWebhooks.error.wireShape": [
@@ -333,7 +333,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.automationUnavailableNote": [
     {
       "type": 0,
-      "value": "このサーバーでは手動受信アドレスの作成と管理のみ利用できます。担当エージェント指定と自動実行設定ここではまだ開けません。"
+      "value": "このサーバーでは担当エージェントと自動実行はまだ使えません。"
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -357,7 +357,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.channelHint": [
     {
       "type": 0,
-      "value": "アーカイブされていない公開・非公開チャンネルのみ選択できます。DMと機密チャンネルは選択できません。"
+      "value": "DMと機密チャンネルは選べません。"
     }
   ],
   "inboundWebhooks.form.channelLabel": [
@@ -387,19 +387,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.createLead": [
     {
       "type": 0,
-      "value": "一度だけ表示されるアドレスや署名シークレットは閉じると再表示できません。"
+      "value": "アドレスまたは署名シークレットは作成直後に一度だけ表示されます。"
     }
   ],
   "inboundWebhooks.form.createTitle": [
     {
       "type": 0,
-      "value": "アドレスを作成"
+      "value": "Webhook を作成"
     }
   ],
   "inboundWebhooks.form.editTitle": [
     {
       "type": 0,
-      "value": "アドレス設定を編集"
+      "value": "Webhook の設定を編集"
     }
   ],
   "inboundWebhooks.form.excludedPathsFixed": [
@@ -572,7 +572,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.nameHint": [
     {
       "type": 0,
-      "value": "一覧でこのアドレスを区別する名前です。最大"
+      "value": "最大"
     },
     {
       "type": 1,
@@ -838,7 +838,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.notes.summaryLabel": [
     {
       "type": 0,
-      "value": "受信が来ないとき: 送信側に返る拒否コード"
+      "value": "届かないとき: 送信側に返る拒否コード"
     }
   ],
   "inboundWebhooks.reveal.addressLabel": [
@@ -1239,7 +1239,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "24時間併用"
+      "value": "24時間後に停止"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [
@@ -1476,7 +1476,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.urlSecretRecoveryHint": [
     {
       "type": 0,
-      "value": "この形式はアドレス自体がシークレットのため再表示できません。新しく必要な場合は再作成してください。"
+      "value": "このアドレスは再表示できません。必要な場合は作り直してください。"
     }
   ],
   "inboundWebhooks.section.busyCreateReason": [
@@ -1494,25 +1494,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyDetail": [
     {
       "type": 0,
-      "value": "下のフォームでチャンネルと受信形式を選ぶとアドレスを作成できます。"
+      "value": "下でチャンネルを選んで作成します。"
     }
   ],
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "まだ受信アドレスがありません。"
+      "value": "受信 Webhook はまだありません。"
     }
   ],
   "inboundWebhooks.section.introLine1": [
     {
       "type": 0,
-      "value": "外部サービスからこのワークスペースのチャンネルへシグナルを送る受信アドレスを作成・管理します。"
-    }
-  ],
-  "inboundWebhooks.section.introLine2": [
-    {
-      "type": 0,
-      "value": "一度だけ表示されるアドレスや署名シークレットは閉じると再表示できません。サーバーは平文を保存しません。"
+      "value": "外部サービスの通知をチャンネルで受け取ります。"
     }
   ],
   "inboundWebhooks.section.noChannelCreateReason": [
@@ -1524,19 +1518,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "受信アドレスが必要な場合はオーナーまたは管理者に依頼してください。"
+      "value": "必要な場合はオーナーまたは管理者に依頼してください。"
     }
   ],
   "inboundWebhooks.section.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "チャンネルの受信アドレスはオーナーと管理者のみ作成・管理できます。"
+      "value": "受信 Webhook を管理できるのはオーナーと管理者だけです。"
     }
   ],
   "inboundWebhooks.section.title": [
     {
       "type": 0,
-      "value": "受信アドレス"
+      "value": "受信 Webhook"
     }
   ]
 };

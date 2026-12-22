@@ -163,6 +163,13 @@ import {
 } from './UnfurlCards';
 import {useLinkPreviewPreference} from './linkPreviewPreference';
 import {messageRowKey} from './rowViewability';
+import {useReactionChipsMotion, type ReactionChipEntry, type ReactionChipPlay} from './reactionChipMotion';
+import {
+  ReactionChipLeaving,
+  ReactionChipSlot,
+  ReactionCountRoll,
+  ReactionEmojiBump,
+} from './ReactionChipMotionParts';
 import {NO_UNFURLS} from './useMessageUnfurls';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import type {LocaleService} from '@momo/core/i18n';
@@ -925,7 +932,7 @@ function Author({
   );
 }
 
-function pillRows(chips: ReactionChip[], shape: PhoneShape, bubbleWidth: number, emojiOnly: boolean, expanded: boolean, hasTail: boolean, collapseWidth?: number) {
+function pillRows(chips: readonly ReactionChip[], shape: PhoneShape, bubbleWidth: number, emojiOnly: boolean, expanded: boolean, hasTail: boolean, collapseWidth?: number) {
   const faceWidths = chips.map(chip => reactionPillMetrics(chip.count).faceWidth);
   const plan = (open: boolean) => reactionLayout({
     bubbleWidth, emojiOnly, faceWidths, controlFaceWidth: open ? collapseWidth : undefined,
@@ -966,15 +973,18 @@ function pillRows(chips: ReactionChip[], shape: PhoneShape, bubbleWidth: number,
  * where the other entry point is an invisible gesture.
  *
  * 줄 보기 칩은 두 축 44, 말풍선 알약은 세로 44와 면 사이까지의 가로 폭을 쓴다.
+ *
+ * 움직임(#8030): 무엇이 언제 움직이는지는 `reactionChipMotion.ts` 가, 움직이는 상자는 `ReactionChipMotionParts.tsx` 가 진다.
+ * `entries` 에는 사라지는 칩도 제자리에 들어 있다.
  */
 function Chips({
-  chips,
+  entries,
   pills,
   onFold, onCollapseWidth,
   onToggle,
   end = false,
 }: {
-  chips: ReactionChip[];
+  entries: readonly ReactionChipEntry[];
   pills?: ReturnType<typeof pillRows> | undefined;
   onFold?: () => void;
   onCollapseWidth?: (width: number) => void;
@@ -990,17 +1000,40 @@ function Chips({
     const token = tokenizeExpressionReaction(value, expressions);
     return token.type === 'expression' ? expressionAltText(token.expression) : value;
   };
-  const renderEmoji = (value: string) => {
+  const renderEmoji = (value: string, play?: ReactionChipPlay) => {
     const token = tokenizeExpressionReaction(value, expressions);
+    const style = pills ? styles.pillEmoji : styles.chipEmoji;
     return token.type === 'expression'
       ? ( <ExpressionImage expression={token.expression} size="reaction" />
     )
-      : ( <Text style={pills ? styles.pillEmoji : styles.chipEmoji}>{value}</Text>
+      : play?.bump ? ( <ReactionEmojiBump key={`bump:${play.token}`} play={play} style={style}>{value}</ReactionEmojiBump>
+    )
+      : ( <Text style={style}>{value}</Text>
     );
   };
-  if (chips.length === 0) return null;
+  const shows = (count: number) => !pills || reactionPillMetrics(count).showCount;
+  const renderCount = (chip: ReactionChip, play?: ReactionChipPlay) => {
+    if (!shows(chip.count)) return null;
+    const style = [styles.chipCount, pills && styles.pillCount, chip.mine && styles.chipCountMine];
+    // 보이지 않던 1이 굴러 나가지 않는다: 숫자 칸이 새로 서는 1 → 2(알약)는 바로 바뀐다.
+    return play?.roll && shows(play.roll.from)
+      ? <ReactionCountRoll key={`roll:${play.token}`} play={play} from={play.roll.from} dir={play.roll.dir} count={chip.count} style={style} />
+      : <Text style={style}>{chip.count}</Text>;
+  };
+  if (entries.length === 0) return null;
   const fill = bubbleFor(palette, bubble, signal).other.bg;
-  const renderChip = (chip: ReactionChip | undefined, width?: number, hitSlop = CHIP_HIT_SLOP) => {
+  const faceStyle = (chip: ReactionChip | undefined, width?: number) => [
+    pills ? styles.pill : styles.chip,
+    pills ? {width, backgroundColor: chip?.mine ? palette.accentSurface : fill} : chip?.mine && styles.chipMine,
+  ];
+  /** 사라지는 칩의 얼굴. 칩과 같은 상자라 이웃이 밀리지 않는다. */
+  const renderFace = (chip: ReactionChip, width?: number) => (
+    <View style={faceStyle(chip, width)}>
+      {renderEmoji(chip.emoji)}
+      {renderCount(chip)}
+    </View>
+  );
+  const renderChip = (chip: ReactionChip | undefined, width?: number, hitSlop = CHIP_HIT_SLOP, play?: ReactionChipPlay) => {
     const count = pills?.hiddenCount ?? 0;
     const name = chip
       ? formatMessage(chip.mine ? 'chat.row.reactionActionMine' : 'chat.row.reactionAction',
@@ -1016,19 +1049,11 @@ function Chips({
         hitSlop={hitSlop}
         onPress={chip ? () => onToggle?.(chip.emoji) : onFold}
         unstable_pressDelay={PRESS_VISUAL_DELAY_MS}
-        style={({pressed}) => [
-          pills ? styles.pill : styles.chip,
-          pills ? {width, backgroundColor: chip?.mine ? palette.accentSurface : fill} : chip?.mine && styles.chipMine,
-          pressed && styles.chipPressed,
-        ]}
+        style={({pressed}) => [...faceStyle(chip, width), pressed && styles.chipPressed]}
         testID={chip ? `reaction-chip-${chip.emoji}` : 'reaction-fold'}>
         {chip ? <>
-          {renderEmoji(chip.emoji)}
-          {(!pills || reactionPillMetrics(chip.count).showCount) && (
-            <Text style={[styles.chipCount, pills && styles.pillCount, chip.mine && styles.chipCountMine]}>
-              {chip.count}
-            </Text>
-          )}
+          {renderEmoji(chip.emoji, play)}
+          {renderCount(chip, play)}
         </> : (
           <Text numberOfLines={1} adjustsFontSizeToFit={!!count}
             style={[styles.chipCount, styles.pillCount]}>
@@ -1040,7 +1065,11 @@ function Chips({
   };
   if (!pills) return (
     <View style={[styles.chipRow, end && styles.chipRowEnd]} testID="reaction-chips">
-      {chips.map(chip => renderChip(chip))}
+      {entries.map(({chip, play, leaving}) => leaving !== undefined ? (
+        <ReactionChipLeaving key={`leaving:${chip.emoji}:${leaving}`}>{renderFace(chip)}</ReactionChipLeaving>
+      ) : (
+        <ReactionChipSlot key={chip.emoji} bare play={play}>{renderChip(chip, undefined, undefined, play)}</ReactionChipSlot>
+      ))}
     </View>
   );
   let index = 0;
@@ -1061,13 +1090,23 @@ function Chips({
         const width = pill.width - reactionPill.rim * 2;
         const side = (pill.hitWidth - width) / 2;
         const hitSlop = {left: side, right: side, top: vertical, bottom: vertical};
-        const chip = pill.kind === 'reaction' ? chips[index++] : undefined;
+        const entry = pill.kind === 'reaction' ? entries[index++] : undefined;
+        const chip = entry?.chip;
         const marginRight = i === row.pills.length - 1 ? 0 : -row.style.columnGap;
+        const slot = [styles.pillSlot, row.slot, {width: pill.hitWidth, marginRight}];
+        const originY = row.rimTop + reactionPill.faceHeight / 2 + reactionPill.rim;
+        const rim = <View pointerEvents="none" style={[styles.pillRim, {width: pill.width, top: row.rimTop}]} testID="reaction-rim" />;
+        if (chip && entry?.leaving !== undefined) return (
+          <ReactionChipLeaving key={`leaving:${chip.emoji}:${entry.leaving}`} style={slot} originY={originY}>
+            {rim}
+            {renderFace(chip, width)}
+          </ReactionChipLeaving>
+        );
         return (
-          <View key={chip?.emoji ?? pill.kind} style={[styles.pillSlot, row.slot, {width: pill.hitWidth, marginRight}]} testID="reaction-slot">
-            <View pointerEvents="none" style={[styles.pillRim, {width: pill.width, top: row.rimTop}]} testID="reaction-rim" />
-            {renderChip(chip, width, hitSlop)}
-          </View>
+          <ReactionChipSlot key={chip?.emoji ?? pill.kind} play={entry?.play} style={slot} originY={originY} testID="reaction-slot">
+            {rim}
+            {renderChip(chip, width, hitSlop, entry?.play)}
+          </ReactionChipSlot>
         );
       })}
     </View>
@@ -3079,6 +3118,8 @@ function MessageRowInner({
   const [anchor, setAnchor] = useState<{width: number; emojiOnly: boolean}>();
   const [expanded, setExpanded] = useState(false);
   const [collapseWidth, setCollapseWidth] = useState<number>();
+  // 그려지는 칩(#8030): 방금 사라진 칩은 움직임이 끝날 때까지 제자리에 남는다. 낭독 · 시트는 서버 사실인 `chips` 를 읽는다.
+  const chipEntries = useReactionChipsMotion(message.id, messageRowKey(message.seq), chips);
   const [statusRows, setStatusRows] = useState(0);
   const trackStatus = useCallback(() => {
     setStatusRows(n => n + 1);
@@ -3813,7 +3854,7 @@ function MessageRowInner({
   const linkWidth = unfurlShows
     ? Math.min(LINK_CARD.maxWidth, sideMine ? attachmentMaxWidth(windowWidth, mineMax) : otherMax ?? mineMax)
     : undefined;
-  const pills = bubbleShape && chips.length ? pillRows(chips, bubbleShape, linkWidth ?? anchor?.width ?? mineMax,
+  const pills = bubbleShape && chipEntries.length ? pillRows(chipEntries.map(entry => entry.chip), bubbleShape, linkWidth ?? anchor?.width ?? mineMax,
     !unfurlShows && (anchor?.emojiOnly ?? false), expanded, hasTail, collapseWidth) : undefined;
   const measurePills = pills && !unfurlShows ? (width: number, emojiOnly: boolean) => {
     if (width > 0 && (width !== anchor?.width || emojiOnly !== anchor.emojiOnly)) setAnchor({width, emojiOnly});
@@ -4306,7 +4347,7 @@ function MessageRowInner({
         )}
 
         </>)}
-        {pills && <Chips pills={pills} onCollapseWidth={setCollapseWidth} chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine}
+        {pills && <Chips pills={pills} onCollapseWidth={setCollapseWidth} entries={chipEntries} onToggle={actions ? onChipPress : undefined} end={sideMine}
           onFold={() => { if (!longPress.consumeTap()) setExpanded(open => !open); }} />}
 
         {/* 말풍선 없이 선 내 글의 시각 칸(#6187 — 시안 6 덧물음 ㄱ의 「코드 블록 · 표만 보낸 글」 칸): 그 덩어리 아래 오른쪽 한 줄. */}
@@ -4462,7 +4503,7 @@ function MessageRowInner({
           />
         ) : null}
 
-        {!bubbleShape && <Chips chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine} />}
+        {!bubbleShape && <Chips entries={chipEntries} onToggle={actions ? onChipPress : undefined} end={sideMine} />}
 
         {/* 이 답이 참고한 기억 (#3166). 정착한 에이전트 턴 기록에만 서고, 참고한 것이
             없으면 칩 자신이 아무것도 그리지 않는다. */}

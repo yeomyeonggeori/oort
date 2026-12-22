@@ -93,7 +93,7 @@ import { searchEntryLabel, searchRoutePath } from "@momo/core/features/search/se
 import { CascadeProvider } from "@/features/timeline/cascadeRail";
 import { ThreadPanel } from "@/features/timeline/ThreadPanel";
 import { LongPressHint } from "@/features/timeline/LongPressHint";
-import { WorkPanel } from "@/features/work/WorkPanel";
+import { WorkPanel } from "@/features/work/LazyWorkPanel";
 import { TerminalDock } from "@/features/work/TerminalDock";
 import { toggleDock, useDockState } from "@/features/workbench/local/dockState";
 import { isDesktop } from "@/lib/tauri";
@@ -102,6 +102,7 @@ import { WorkPlanDock } from "@/features/work/WorkPlanDock";
 import { usePersonalCall } from "@/features/chat/usePersonalCall";
 import { closeWorkPanel, useWorkPanelTarget } from "@/features/agents/workLogStore";
 import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
+import { RequestCardAsksProvider } from "@/features/agents/RequestCards";
 import { HumanPresenceLabel } from "@/features/presence/HumanPresence";
 import type { WorkScope } from "@momo/core/features/work/workSessionModel";
 import { useTimeline } from "@/features/timeline/useTimeline";
@@ -1934,6 +1935,7 @@ export function ChatShell() {
           {hasChannel ? (
             <ChannelAudienceContext.Provider value={channelAudience}>
             <EditRequestContext.Provider value={editRequest.channel}>
+            <RequestCardAsksProvider channelId={channelId ?? ""}>
             <Timeline
               tail={
                 openCard ? (
@@ -2040,6 +2042,7 @@ export function ChatShell() {
               welcomePhase={welcome.phase}
               welcomeHoldWriteAction={welcome.holdWriteAction}
             />
+            </RequestCardAsksProvider>
             </EditRequestContext.Provider>
             </ChannelAudienceContext.Provider>
           ) : (

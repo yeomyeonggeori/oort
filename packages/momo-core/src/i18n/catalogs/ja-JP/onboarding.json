@@ -6,7 +6,7 @@
   "onboarding.localAgent.toolsHeading": "このコンピューターのツール",
   "onboarding.localAgent.statusNeedsLogin": "検出済み · ログインが必要",
   "onboarding.localAgent.statusLoggedIn": "検出済み · ログイン済み",
-  "onboarding.localAgent.statusNotFound": "見つかりません",
+  "onboarding.localAgent.statusNotFound": "未インストール",
   "onboarding.localAgent.statusConnected": "接続済み · @{handle}",
   "onboarding.localAgent.actionConnect": "接続",
   "onboarding.localAgent.actionInstallGuide": "インストールガイド",

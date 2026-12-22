@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.webSubtitle": [
     {
       "type": 0,
-      "value": "Puedes ver el estado del host de tu Mac y tus agentes personales. Inicia sesión desde la app de escritorio."
+      "value": "Puedes ver el estado del host de tu Mac y tus agentes personales."
     }
   ],
   "myTools.host.checking": [
@@ -281,25 +281,25 @@ export const catalog: MessageCatalog = {
   "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "Solo comprueba si está instalado en esta computadora. No comprueba el inicio de sesión."
+      "value": "No comprueba el inicio de sesión."
     }
   ],
   "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "Abrir guía oficial"
+      "value": "Guía de instalación"
     }
   ],
   "myTools.installOnly.grokDetail": [
     {
       "type": 0,
-      "value": "Solo comprueba si está instalado en esta computadora. No comprueba el inicio de sesión."
+      "value": "No comprueba el inicio de sesión."
     }
   ],
   "myTools.installOnly.grokGuide": [
     {
       "type": 0,
-      "value": "Abrir guía oficial"
+      "value": "Guía de instalación"
     }
   ],
   "myTools.installOnly.openFailed": [

@@ -2355,7 +2355,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "ローカルペインが入力を待っています。"
+      "value": "このデバイスのセッションが入力を待っています。"
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -3319,7 +3319,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "サブスクリプションを作成"
+      "value": "Webhook を作成"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3335,13 +3335,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "新しいサブスクリプションを作成"
+      "value": "Webhook を作成"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "サブスクリプションを削除"
+      "value": "Webhook を削除"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3363,7 +3363,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " のサブスクリプションを削除しました。"
+      "value": " の Webhook を削除しました。"
     }
   ],
   "settings.eventSub.deleting": [
@@ -3375,7 +3375,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "本番サーバーは公開 HTTPS アドレスのみ受け付けます。保存前にサーバーがアドレスを確認し、社内ネットワークやローカルアドレスは拒否されます。"
+      "value": "本番サーバーは公開 HTTPS アドレスのみ受け付けます。"
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3399,13 +3399,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "下で送信先 URL とイベントを選ぶと、その時点から送信が始まります。"
+      "value": "下で送信先とイベントを選んで作成します。"
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "送信中のサブスクリプションはまだありません。"
+      "value": "送信 Webhook はまだありません。"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3429,25 +3429,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "ワークスペースで起きた出来事を外部の HTTPS アドレスへ送信します。Slack 通知、社内ダッシュボード、自動化スクリプトの連携に使います。"
+      "value": "ワークスペースの出来事を外部サービスへ送ります。"
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "ワークスペース全体（公開チャンネルのみ）またはチャンネル選択（公開複数・非公開1件）で範囲を分けます。DM・グループDM・機密チャンネルは対象外です。"
+      "value": "DM・グループDM・機密チャンネルは送信されません。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "外部へのイベント送信が必要な場合は、オーナーまたは管理者に依頼してください。"
+      "value": "必要な場合はオーナーまたは管理者に依頼してください。"
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "外部への通知はオーナーまたは管理者のみが作成・削除できます。"
+      "value": "送信 Webhook を管理できるのはオーナーと管理者だけです。"
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3497,13 +3497,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "サブスクリプションを作成しました。署名シークレットはこの画面でのみ表示されるため、今すぐ控えてください。"
+      "value": "Webhook を作成しました。署名シークレットはこの画面でのみ表示されるため、今すぐ控えてください。"
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "受信側はこのシークレットでリクエスト署名を検証します。シークレット管理ツールに保存してからこのブロックを閉じてください。再表示はできず、紛失した場合はサブスクリプションを削除して作り直す必要があります。一覧にはアドレスと状態のみが残ります。"
+      "value": "受信側はこのシークレットで署名を検証します。紛失した場合は Webhook を削除して作り直してください。"
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3547,7 +3547,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "イベントサブスクリプション"
+      "value": "送信 Webhook"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -4060,13 +4060,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "配布版の oort アプリには含まれています。開発ビルドの場合は作業ホストプログラムを一緒にビルドしてからアプリを開き直してください。"
+      "value": "配布版の oort アプリで行ってください。"
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "このビルドには作業ホストプログラムが含まれていません。"
+      "value": "このアプリには作業ホストプログラムが含まれていません。"
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5151,7 +5151,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "サーバー環境値"
+      "value": "サーバー設定値"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -6445,7 +6445,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T はドックにフォーカスがあるときのみ動作します。"
+      "value": "⌘T はターミナルにフォーカスがあるときのみ動作します。"
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6469,7 +6469,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "ターミナルドックを開閉"
+      "value": "ターミナルを開閉"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6487,7 +6487,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "ドックをメイン領域全体に広げます。"
+      "value": "ターミナルをメイン領域全体に広げます。"
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6517,7 +6517,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "ローカルターミナルはこのデバイスでシェルとハーネスを開きます。出力はこのデバイス内に留まり、サーバーには保存されません。ターミナルにフォーカスがあるときは下の表のキーのみアプリが受け取り、Esc を含む残りのキーはすべてターミナルへ渡されます。"
+      "value": "ローカルターミナルはこのデバイスでシェルとコーディングツールを開きます。出力はこのデバイス内に留まり、サーバーには保存されません。ターミナルにフォーカスがあるときは下の表のキーのみアプリが受け取り、Esc を含む残りのキーはすべてターミナルへ渡されます。"
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6785,7 +6785,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "このビルドには作業ホストプログラムが含まれていません。"
+      "value": "このアプリには作業ホストプログラムが含まれていません。"
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -6961,7 +6961,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "チャンネルへの受信 URL はオーナーまたは管理者のみが作成・失効できます。"
+      "value": "受信 Webhook を作成・失効できるのはオーナーと管理者だけです。"
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -7075,13 +7075,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "エージェントが実際にコマンドを実行する場所です。デスクトップアプリは設定の「デバイス」からこの Mac を登録し、Linux サーバーの workd デーモンは自動で登録します。オンライン状態はサーバーが判定し、30秒ごとに再読み込みします。ホストキーはそのホストの外には出ません。"
+      "value": "エージェントが実際にコマンドを実行するコンピューターです。この Mac はデスクトップアプリの設定「デバイス」で登録し、Linux サーバーは自動で登録されます。ホストキーはそのホストの外には出ません。"
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "oort デスクトップアプリの設定「デバイス」でこの Mac を登録するとここに表示されます。Linux サーバーは workd デーモンの起動時に自動で登録されます。"
+      "value": "oort デスクトップアプリの設定「デバイス」でこの Mac を登録するとここに表示されます。Linux サーバーは自動で登録されます。"
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7297,7 +7297,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "ワークスペース既定値を継承しています。別の値を選んで保存すると自分のポリシーになります。"
+      "value": "ワークスペースの既定値を使っています。別の値を選んで保存すると自分だけに適用されます。"
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7357,7 +7357,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "ホスト喪失時の再開"
+      "value": "ホストの接続が切れたら"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7467,7 +7467,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "ワークスペース既定の再開ポリシー"
+      "value": "ワークスペースの既定値"
     }
   ]
 };

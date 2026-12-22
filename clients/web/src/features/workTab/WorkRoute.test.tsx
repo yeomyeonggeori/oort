@@ -148,7 +148,7 @@ describe("/work 보기 (#2854 → ADR-0202 D6)", () => {
     const el = await mount("/work?view=terminals");
     expect(el.querySelector('[data-testid="dock-stub"]')).toBeNull();
     const notice = el.querySelector('[data-testid="my-work-web-notice"]');
-    expect(notice?.textContent).toContain("이 기기에는 터미널 레인이 없어요");
+    expect(notice?.textContent).toContain("이 기기에서는 터미널을 쓸 수 없어요");
     expect(
       el.querySelector('[data-testid="my-work-web-notice-team-link"]')?.getAttribute("href")
     ).toBe("/work");

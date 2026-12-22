@@ -167,25 +167,25 @@ export interface WorkbenchGridProps {
 }
 
 const REFUSAL_COPY: Partial<Record<LayoutRefusal, string>> = {
-  "too-small": "칸이 좁아 더 나눌 수 없습니다. 칸을 닫거나 창을 넓히세요.",
-  limit: "칸은 16개까지 둘 수 있습니다. 칸을 닫은 뒤 나누세요.",
-  "last-pane": "마지막 칸이라 닫지 않았습니다.",
-  "single-pane": "칸이 하나라 최대화할 칸이 없습니다. 먼저 칸을 나누세요.",
+  "too-small": "칸이 좁아 더 나눌 수 없어요. 칸을 닫거나 창을 넓히세요.",
+  limit: "칸은 16개까지 둘 수 있어요. 칸을 닫은 뒤 나누세요.",
+  "last-pane": "마지막 칸이라 닫지 않았어요.",
+  "single-pane": "칸이 하나라 최대화할 칸이 없어요. 먼저 칸을 나누세요.",
 };
 
 const STORAGE_COPY =
-  "이 기기에 배치를 저장하지 못했습니다. 지금 배치는 쓸 수 있지만, 다시 열면 칸 하나로 돌아갑니다.";
+  "이 기기에 배치를 저장하지 못했어요. 지금 배치는 쓸 수 있지만, 다시 열면 칸 하나로 돌아가요.";
 
 const IDLE_HINT = "⌘D 오른쪽으로 분할 · ⌘⇧D 아래로 분할 · ⌘⌥화살표 칸 이동 · ⌘] 다음 칸 · ⌘⇧↵ 최대화";
 
 function crampedHint(index: number, hidden: number, help: string | undefined): string {
   const ways = ["⌘] 다음 칸", ...(help ? [help] : []), "칸 닫기"].join(" · ");
-  return `자리가 좁아 ${index}번 칸만 보입니다(칸 ${hidden}개 가려짐). ${ways}`;
+  return `자리가 좁아 ${index}번 칸만 보여요(칸 ${hidden}개 가려짐). ${ways}`;
 }
 
 
 function maximizedHint(index: number, hidden: number): string {
-  return `${index}번 칸 최대화, 칸 ${hidden}개가 가려져 있습니다 · ⌘⇧↵ 되돌리기`;
+  return `${index}번 칸 최대화, 칸 ${hidden}개가 가려져 있어요 · ⌘⇧↵ 되돌리기`;
 }
 
 function detectPlatform(): KeyPlatform {
@@ -769,7 +769,7 @@ function PaneView({ id, ctx }: { id: PaneId; ctx: RenderContext }) {
             platform={platform}
             keycap="⌘⇧↵"
             disabled={ctx.single || (ctx.cramped && !userMaximized)}
-            disabledReason={ctx.cramped && !userMaximized ? "자리가 좁아 지금은 한 칸만 보입니다" : undefined}
+            disabledReason={ctx.cramped && !userMaximized ? "자리가 좁아 지금은 한 칸만 보여요" : undefined}
             pressed={userMaximized}
             onClick={() => ctx.onMaximize(id)}
           >
@@ -863,7 +863,7 @@ function PaneButton({
 function EmptyPane() {
   return (
     <div className="flex flex-1 items-start p-4">
-      <p className="text-body text-ink-muted">빈 칸입니다. 세션을 열면 여기 보입니다.</p>
+      <p className="text-body text-ink-muted">빈 칸이에요. 세션을 열면 여기 보여요.</p>
     </div>
   );
 }

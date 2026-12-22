@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.create": [
     {
       "type": 0,
-      "value": "Impossible de creer l'adresse."
+      "value": "Impossible de créer le webhook."
     }
   ],
   "inboundWebhooks.error.deliveries": [
@@ -139,13 +139,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.list": [
     {
       "type": 0,
-      "value": "Impossible de charger les adresses entrantes."
+      "value": "Impossible de charger les webhooks entrants."
     }
   ],
   "inboundWebhooks.error.revoke": [
     {
       "type": 0,
-      "value": "Impossible de revoquer l'adresse."
+      "value": "Impossible de révoquer le webhook."
     }
   ],
   "inboundWebhooks.error.rotate": [
@@ -175,7 +175,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status403": [
     {
       "type": 0,
-      "value": "Seuls les proprietaires et administrateurs peuvent gerer les adresses entrantes."
+      "value": "Seuls les propriétaires et administrateurs peuvent gérer les webhooks entrants."
     }
   ],
   "inboundWebhooks.error.status404Create": [
@@ -187,13 +187,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status404Row": [
     {
       "type": 0,
-      "value": "Cette adresse n'existe plus sur le serveur. Actualisez la liste."
+      "value": "Ce webhook n’existe plus sur le serveur. Actualisez la liste."
     }
   ],
   "inboundWebhooks.error.status409": [
     {
       "type": 0,
-      "value": "Cette adresse est deja revoquee. Actualisez la liste."
+      "value": "Ce webhook est déjà révoqué. Actualisez la liste."
     }
   ],
   "inboundWebhooks.error.status429": [
@@ -217,7 +217,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.update": [
     {
       "type": 0,
-      "value": "Impossible de mettre a jour les reglages."
+      "value": "Impossible de mettre à jour les réglages du webhook."
     }
   ],
   "inboundWebhooks.error.wireShape": [
@@ -333,7 +333,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.automationUnavailableNote": [
     {
       "type": 0,
-      "value": "Ce serveur prend uniquement en charge les adresses de réception manuelle. L'attribution d'un agent et l'exécution automatique ne sont pas encore disponibles ici."
+      "value": "Les agents assignés et l’exécution automatique ne sont pas encore disponibles sur ce serveur."
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -357,7 +357,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.channelHint": [
     {
       "type": 0,
-      "value": "Seuls les canaux publics ou prives actifs sont eligibles. Les messages directs et canaux confidentiels sont exclus."
+      "value": "Les MP et les canaux confidentiels ne sont pas proposés."
     }
   ],
   "inboundWebhooks.form.channelLabel": [
@@ -387,19 +387,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.createLead": [
     {
       "type": 0,
-      "value": "Les adresses et secrets a usage unique ne peuvent plus etre consultes apres fermeture."
+      "value": "L’adresse ou le secret de signature n’est affiché qu’une seule fois, juste après la création."
     }
   ],
   "inboundWebhooks.form.createTitle": [
     {
       "type": 0,
-      "value": "Creer une adresse"
+      "value": "Créer un webhook"
     }
   ],
   "inboundWebhooks.form.editTitle": [
     {
       "type": 0,
-      "value": "Modifier les reglages de l'adresse"
+      "value": "Modifier les réglages du webhook"
     }
   ],
   "inboundWebhooks.form.excludedPathsFixed": [
@@ -568,7 +568,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.nameHint": [
     {
       "type": 0,
-      "value": "Identifie cette adresse dans la liste. Jusqu'a "
+      "value": "Jusqu’à "
     },
     {
       "type": 1,
@@ -576,7 +576,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " caracteres."
+      "value": " caractères."
     }
   ],
   "inboundWebhooks.form.nameLabel": [
@@ -834,7 +834,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.notes.summaryLabel": [
     {
       "type": 0,
-      "value": "Quand une adresse est silencieuse: codes de refus renvoyes a l'emetteur"
+      "value": "Si rien n’arrive : codes de refus renvoyés à l’émetteur"
     }
   ],
   "inboundWebhooks.reveal.addressLabel": [
@@ -1247,7 +1247,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "Chevauchement de 24 heures"
+      "value": "Couper après 24 heures"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [
@@ -1488,7 +1488,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.urlSecretRecoveryHint": [
     {
       "type": 0,
-      "value": "Ce format inclut le secret dans l'adresse et ne peut plus etre affiche. Utilisez Recreer l'adresse si besoin."
+      "value": "Cette adresse ne peut plus être affichée. Recréez-la si besoin."
     }
   ],
   "inboundWebhooks.section.busyCreateReason": [
@@ -1506,25 +1506,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyDetail": [
     {
       "type": 0,
-      "value": "Choisissez un canal et un format ci-dessous pour creer une adresse entrante."
+      "value": "Choisissez un canal ci-dessous pour en créer un."
     }
   ],
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aucune adresse entrante pour l'instant."
+      "value": "Aucun webhook entrant pour l’instant."
     }
   ],
   "inboundWebhooks.section.introLine1": [
     {
       "type": 0,
-      "value": "Creez et gerez des adresses entrantes de canal pour que des services externes envoient des signaux dans cet espace."
-    }
-  ],
-  "inboundWebhooks.section.introLine2": [
-    {
-      "type": 0,
-      "value": "Les adresses et secrets de signature a usage unique ne peuvent plus etre consultes apres fermeture. Le serveur ne conserve aucun texte en clair."
+      "value": "Recevez dans un canal les alertes d’autres services."
     }
   ],
   "inboundWebhooks.section.noChannelCreateReason": [
@@ -1536,19 +1530,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "Demandez a un proprietaire ou administrateur si vous avez besoin d'une adresse entrante."
+      "value": "Si vous en avez besoin, demandez à un propriétaire ou à un administrateur."
     }
   ],
   "inboundWebhooks.section.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Seuls les proprietaires et administrateurs peuvent creer ou gerer des adresses entrantes."
+      "value": "Seuls les propriétaires et administrateurs peuvent gérer les webhooks entrants."
     }
   ],
   "inboundWebhooks.section.title": [
     {
       "type": 0,
-      "value": "Adresses entrantes"
+      "value": "Webhooks entrants"
     }
   ]
 };

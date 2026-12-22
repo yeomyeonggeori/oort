@@ -45,7 +45,7 @@ describe("타임라인 live 영역 (N-4)", () => {
           TimelineLiveRegionProvider,
           null,
           createElement(Announcer, { text: "첫 알림" }),
-          createElement(Announcer, { text: "여기부터 안 읽음으로 표시했습니다" })
+          createElement(Announcer, { text: "여기부터 안 읽음으로 표시했어요" })
         )
       );
     });
@@ -53,7 +53,7 @@ describe("타임라인 live 영역 (N-4)", () => {
     expect(regions).toHaveLength(1);
     expect(regions[0]?.getAttribute("aria-live")).toBe("polite");
     expect(regions[0]?.textContent).toBe(
-      "여기부터 안 읽음으로 표시했습니다"
+      "여기부터 안 읽음으로 표시했어요"
     );
   });
 });

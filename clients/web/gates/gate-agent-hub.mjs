@@ -14,7 +14,7 @@
 // The red seams alter fixture behavior, not product source lines. A proof is
 // therefore repeatable and does not ask a reviewer to delete an assertion.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -32,6 +32,25 @@ const channelId = "00000000-0000-7000-8000-000000000201";
 const runNewest = "DDDDDDDD-DDDD-7DDD-8DDD-DDDDDDDDDD01";
 const runMiddle = "DDDDDDDD-DDDD-7DDD-8DDD-DDDDDDDDDD02";
 const runOldest = "DDDDDDDD-DDDD-7DDD-8DDD-DDDDDDDDDD03";
+// 이 게이트는 화면 글을 한국어로 읽는다. 컨텍스트가 언어를 주지 않으면 Chromium 기본(en-US)이라 앱이 영어 사전 문장을 그리고, 「없다」를 재는
+// 단정은 헛돈다(#8054). 상태 낱말은 한국어 사전(directory.json)이 정본이다.
+const GATE_LOCALE = "ko-KR";
+const KO_DIRECTORY = JSON.parse(
+  readFileSync(
+    resolve(webRoot, "../../packages/momo-core/src/i18n/catalogs", GATE_LOCALE, "directory.json"),
+    "utf8"
+  )
+);
+function koLifecycle(state) {
+  const text = KO_DIRECTORY[`directory.agentLifecycle.${state}`];
+  if (typeof text !== "string" || text === "") {
+    throw new Error(`한국어 사전(directory.json)에 directory.agentLifecycle.${state}가 없다`);
+  }
+  return text;
+}
+const LIFECYCLE_ACTIVE = koLifecycle("active");
+const LIFECYCLE_CHECKING = koLifecycle("checking");
+const LIFECYCLE_CHECK_FAILED = koLifecycle("checkFailed");
 const proveRedHistory =
   process.env.AGENT_HUB_GATE_PROVE_RED_HISTORY === "1";
 const proveRedPause = process.env.AGENT_HUB_GATE_PROVE_RED_PAUSE === "1";
@@ -368,6 +387,7 @@ async function exerciseScenario(browser, timing, interactive) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
     reducedMotion: "reduce",
+    locale: GATE_LOCALE,
   });
   const page = await context.newPage();
   await installRealtimeSocket(page);
@@ -384,18 +404,18 @@ async function exerciseScenario(browser, timing, interactive) {
     throw new Error(`${timing.name}: UUID normalization mixed the selected agent`);
   }
   await page.waitForFunction(
-    (id) => {
+    ({ id, checking }) => {
       const row = document.querySelector(`[data-agent-id="${id}"]`);
-      return row && !row.textContent?.includes("상태 확인 중");
+      return row && !row.textContent?.includes(checking);
     },
-    otherAgentId.toLowerCase()
+    { id: otherAgentId.toLowerCase(), checking: LIFECYCLE_CHECKING }
   );
   const missingProfileCopy = await page
     .locator(`[data-agent-id="${otherAgentId.toLowerCase()}"]`)
     .textContent();
   if (
-    missingProfileCopy?.includes("상태 확인 실패") ||
-    !missingProfileCopy?.includes("활성")
+    missingProfileCopy?.includes(LIFECYCLE_CHECK_FAILED) ||
+    !missingProfileCopy?.includes(LIFECYCLE_ACTIVE)
   ) {
     throw new Error(
       `${timing.name}: profile 404 was promoted to a roster failure`
@@ -437,8 +457,11 @@ async function exerciseScenario(browser, timing, interactive) {
     }
 
     await page.getByTestId("agent-history-row").first().click();
-    await page.getByRole("dialog").waitFor();
-    await page.getByRole("button", { name: "상세 닫기" }).click();
+    // 상세 창의 닫기는 바닥 단추가 아니라 머리의 공용 X다(#7491).
+    const runDetail = page.getByTestId("agent-run-detail-dialog");
+    await runDetail.waitFor();
+    await runDetail.locator("[data-dialog-close]").click();
+    await runDetail.waitFor({ state: "detached" });
 
     await page.getByTestId("agent-hub-tab-profile").click();
     const effortSelect = page.getByTestId("agent-hub-routing-effort");

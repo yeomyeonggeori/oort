@@ -22,7 +22,7 @@ describe("코어 한 칸 판별 표 (#2808 · #6728)", () => {
     if (extra) expect(decision).toMatchObject(extra);
     if (decision.kind === "invalid") {
       const text = failureMessageText(koFormat, decision.message);
-      expect(text).toMatch(/니다\./);
+      expect(text).toMatch(/요\./);
       expect(text).not.toMatch(/—|–/);
     }
   });

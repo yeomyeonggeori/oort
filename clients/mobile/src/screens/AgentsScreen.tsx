@@ -241,12 +241,12 @@ export default function AgentsScreen({
         right={
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="호스티드 연결 보기"
+            accessibilityLabel="외부 연결 보기"
             onPress={onOpenHostedList}
             hitSlop={slopTo(line.meta)}
             style={({pressed}) => [styles.hostedEntry, pressed && styles.hostedEntryPressed]}
             testID="agents-open-hosted">
-            <Text style={styles.hostedEntryLabel}>호스티드 연결</Text>
+            <Text style={styles.hostedEntryLabel}>외부 연결</Text>
           </Pressable>
         }
       />
@@ -263,8 +263,8 @@ export default function AgentsScreen({
 
       {sessionsQuery.isError && !failed && !sessionsSpoken ? (
         <NoticeBlock
-          headline="작업 세션은 불러오지 못했습니다."
-          detail="목록과 상태는 그대로입니다. 실행 중인 세션만 지금 알 수 없습니다."
+          headline="작업 세션은 불러오지 못했어요."
+          detail="목록과 상태는 그대로예요. 실행 중인 세션만 지금 알 수 없어요."
           testID="agent-sessions-error"
         />
       ) : null}
@@ -284,7 +284,7 @@ export default function AgentsScreen({
 
       {loading ? (
         <LoadingState
-          label="에이전트 목록을 불러오는 중입니다."
+          label="에이전트 목록을 불러오는 중이에요."
           testID="agents-loading"
         />
       ) : showRosterFailure ? (
@@ -296,7 +296,7 @@ export default function AgentsScreen({
         />
       ) : rows.length === 0 ? (
         <EmptyState
-          headline="아직 에이전트가 없습니다."
+          headline="아직 에이전트가 없어요."
           detail="에이전트를 만드는 것은 데스크탑에서 할 수 있어요."
           refreshControl={refreshControl}
           scrollProps={scrollProps}

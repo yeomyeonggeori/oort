@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "ca653103e4d829db9c3d4ac009045d7d228708df6b22057c09e88af54fa24985",
+  "revision": "e052931e8e3a0ab29554d399919a28e545e57abf510d29249e4c32958dae68aa",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "ca653103e4d829db9c3d4ac009045d7d228708df6b22057c09e88af54fa24985",
+    "revision": "e052931e8e3a0ab29554d399919a28e545e57abf510d29249e4c32958dae68aa",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "ca653103e4d829db9c3d4ac009045d7d228708df6b22057c09e88af54fa24985",
+    "revision": "e052931e8e3a0ab29554d399919a28e545e57abf510d29249e4c32958dae68aa",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -775,7 +775,7 @@
       {
         "path": "commands/client/nav.ai.accounts",
         "category": "commands",
-        "title": "내 AI 계정",
+        "title": "내 도구",
         "summary": "/ai/accounts",
         "status": "live",
         "available": true,
@@ -789,7 +789,7 @@
           "nav.ai.accounts",
           "navigate",
           "구독",
-          "내 AI 계정",
+          "내 도구",
           "로그인"
         ]
       },
@@ -836,7 +836,7 @@
       {
         "path": "commands/client/nav.ai.teamKeys",
         "category": "commands",
-        "title": "팀 API 키",
+        "title": "모델과 키",
         "summary": "/ai/team-keys",
         "status": "live",
         "available": true,
@@ -848,9 +848,9 @@
           "nav.ai.teamKeys",
           "navigate",
           "기본 ai",
+          "모델과 키",
           "운영자",
-          "팀",
-          "팀 API 키"
+          "팀"
         ]
       },
       {
@@ -1116,7 +1116,7 @@
         "path": "screens/ai/external",
         "category": "screens",
         "title": "외부 연결",
-        "summary": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요.",
+        "summary": "oort와 다른 서비스를 잇는 방법이에요. 앱, 들어오는 웹훅, 나가는 웹훅, 외부 에이전트 연결이 있어요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1161,7 +1161,6 @@
           "agents",
           "externalAgents",
           "screens",
-          "에이전트 자격",
           "외부 에이전트 연결"
         ]
       },
@@ -1183,8 +1182,8 @@
       {
         "path": "screens/ai/external/incoming",
         "category": "screens",
-        "title": "채널로 들어오는 주소",
-        "summary": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요.",
+        "title": "들어오는 웹훅",
+        "summary": "외부 서비스의 알림을 채널로 받아요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1193,15 +1192,14 @@
           "incoming",
           "screens",
           "webhooks",
-          "웹훅",
-          "채널로 들어오는 주소"
+          "들어오는 웹훅"
         ]
       },
       {
         "path": "screens/ai/external/outgoing",
         "category": "screens",
-        "title": "외부로 보내는 알림",
-        "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
+        "title": "나가는 웹훅",
+        "summary": "워크스페이스에서 일어난 일을 외부 서비스로 보내요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1210,8 +1208,7 @@
           "events",
           "outgoing",
           "screens",
-          "외부로 보내는 알림",
-          "이벤트 구독"
+          "나가는 웹훅"
         ]
       },
       {
@@ -3262,7 +3259,7 @@
       "path": "commands/client/nav.ai.accounts",
       "category": "commands",
       "id": "nav.ai.accounts",
-      "title": "내 AI 계정",
+      "title": "내 도구",
       "summary": "/ai/accounts",
       "status": "live",
       "available": true,
@@ -3368,7 +3365,7 @@
       "path": "commands/client/nav.ai.teamKeys",
       "category": "commands",
       "id": "nav.ai.teamKeys",
-      "title": "팀 API 키",
+      "title": "모델과 키",
       "summary": "/ai/team-keys",
       "status": "live",
       "available": true,
@@ -3863,7 +3860,7 @@
       "category": "screens",
       "id": "external",
       "title": "외부 연결",
-      "summary": "oort와 다른 서비스가 정보를 주고받는 방법이에요. 앱, 채널로 들어오는 주소, 외부로 보내는 알림, 외부 에이전트 연결이 있어요.",
+      "summary": "oort와 다른 서비스를 잇는 방법이에요. 앱, 들어오는 웹훅, 나가는 웹훅, 외부 에이전트 연결이 있어요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -3986,8 +3983,8 @@
       "path": "screens/ai/external/incoming",
       "category": "screens",
       "id": "incoming",
-      "title": "채널로 들어오는 주소",
-      "summary": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요.",
+      "title": "들어오는 웹훅",
+      "summary": "외부 서비스의 알림을 채널로 받아요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -4018,8 +4015,8 @@
       "path": "screens/ai/external/outgoing",
       "category": "screens",
       "id": "outgoing",
-      "title": "외부로 보내는 알림",
-      "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
+      "title": "나가는 웹훅",
+      "summary": "워크스페이스에서 일어난 일을 외부 서비스로 보내요.",
       "status": "live",
       "available": true,
       "sources": [

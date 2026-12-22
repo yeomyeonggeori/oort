@@ -2379,7 +2379,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "Un volet local attend une saisie."
+      "value": "Une session sur cet appareil attend une saisie."
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -3351,7 +3351,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "Créer un abonnement"
+      "value": "Créer un webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3367,13 +3367,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "Créer un nouvel abonnement"
+      "value": "Créer un webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "Supprimer l’abonnement"
+      "value": "Supprimer le webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3391,7 +3391,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "Abonnement "
+      "value": "Webhook "
     },
     {
       "type": 1,
@@ -3411,7 +3411,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "Les serveurs de production n’acceptent que les URL HTTPS publiques. Le serveur vérifie l’adresse avant l’enregistrement et rejette les adresses privées ou locales."
+      "value": "Les serveurs de production n’acceptent que les URL HTTPS publiques."
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3435,13 +3435,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "Choisissez une URL de destination et des événements ci-dessous pour démarrer l’envoi."
+      "value": "Choisissez une destination et des événements ci-dessous pour en créer un."
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aucun abonnement sortant pour le moment."
+      "value": "Aucun webhook sortant pour l’instant."
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3465,25 +3465,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "Envoyez l’activité de l’espace de travail vers une URL HTTPS externe. Utile pour connecter des alertes Slack, des tableaux de bord internes ou des scripts d’automatisation."
+      "value": "Envoyez l’activité de l’espace de travail vers d’autres services."
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Choisissez l'espace entier (canaux publics uniquement) ou des canaux précis (plusieurs publics ou un canal privé dont vous êtes membre). Les MP, MP de groupe et canaux confidentiels sont exclus."
+      "value": "Les MP, MP de groupe et canaux confidentiels ne sont jamais envoyés."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "Demandez à un propriétaire ou à un administrateur si vous avez besoin d’événements sortants."
+      "value": "Si vous en avez besoin, demandez à un propriétaire ou à un administrateur."
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Seuls les propriétaires et les administrateurs peuvent créer ou supprimer des notifications sortantes."
+      "value": "Seuls les propriétaires et administrateurs peuvent gérer les webhooks sortants."
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3533,13 +3533,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "Abonnement créé. Le secret de signature n’est affiché qu’ici, enregistrez-le maintenant."
+      "value": "Webhook créé. Le secret de signature n’est affiché qu’ici, enregistrez-le maintenant."
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "Le destinataire utilise ce secret pour vérifier les signatures des requêtes. Enregistrez-le dans un gestionnaire de secrets puis fermez ce bloc. Il ne pourra plus être affiché ; en cas de perte, supprimez l’abonnement et créez-en un nouveau. Seuls l’URL et l’état restent dans la liste."
+      "value": "Le destinataire utilise ce secret pour vérifier les signatures. En cas de perte, supprimez le webhook et créez-en un nouveau."
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3583,7 +3583,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "Abonnements aux événements"
+      "value": "Webhooks sortants"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -4088,13 +4088,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "Il est inclus dans les versions distribuées d'oort. Pour une compilation de développement, compilez aussi le programme d'hôte de travail puis rouvrez l'application."
+      "value": "Utilisez la version distribuée d'oort."
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "Cette compilation n'inclut pas le programme d'hôte de travail."
+      "value": "Cette application n'inclut pas le programme d'hôte de travail."
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5213,7 +5213,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "Environnement du serveur"
+      "value": "Réglage du serveur"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -6507,7 +6507,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T fonctionne uniquement lorsque le focus est dans le panneau du terminal."
+      "value": "⌘T fonctionne uniquement lorsque le focus est dans le terminal."
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6531,7 +6531,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "Ouvrir ou fermer le panneau du terminal"
+      "value": "Afficher ou masquer le terminal"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6549,7 +6549,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "Étend le panneau sur toute la zone principale."
+      "value": "Étend le terminal sur toute la zone principale."
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6579,7 +6579,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "Le terminal local ouvre des shells et des harnais sur cet appareil. La sortie reste locale et n'est pas enregistrée sur le serveur. Lorsque le focus est dans le terminal, seules les touches ci-dessous vont à l'application ; toutes les autres, y compris Échap, vont au terminal."
+      "value": "Le terminal local ouvre des shells et des outils de programmation sur cet appareil. La sortie reste locale et n'est pas enregistrée sur le serveur. Lorsque le focus est dans le terminal, seules les touches ci-dessous vont à l'application ; toutes les autres, y compris Échap, vont au terminal."
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6847,7 +6847,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "Cette version n'inclut pas le programme d'hôte de travail."
+      "value": "Cette application n'inclut pas le programme d'hôte de travail."
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7023,7 +7023,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Seuls les propriétaires et les administrateurs peuvent créer ou révoquer des URL entrantes de canal."
+      "value": "Seuls les propriétaires et administrateurs peuvent créer ou révoquer des webhooks entrants."
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -7137,13 +7137,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "Endroit où les agents exécutent réellement les commandes. Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau ; les serveurs Linux s'enregistrent automatiquement au démarrage du démon workd. Le serveur détermine l'état en ligne et l'actualise toutes les 30 secondes. Les clés d'hôte ne quittent jamais leur hôte."
+      "value": "Les ordinateurs où les agents exécutent réellement les commandes. Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau ; les serveurs Linux s'enregistrent automatiquement. Les clés d'hôte ne quittent jamais leur hôte."
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau oort pour le voir apparaître ici. Les serveurs Linux s'enregistrent automatiquement au démarrage du démon workd."
+      "value": "Enregistrez ce Mac dans Paramètres › Appareils sur l'application de bureau oort pour le voir apparaître ici. Les serveurs Linux s'enregistrent automatiquement."
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7359,7 +7359,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "Hérite des valeurs par défaut de l'espace de travail. Choisissez une autre option et enregistrez pour définir votre propre politique."
+      "value": "La valeur par défaut de l'espace de travail est utilisée. Choisissez une autre option et enregistrez pour l'appliquer à vous seul."
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7419,7 +7419,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "Reprise en cas de perte d'hôte"
+      "value": "Quand un hôte se déconnecte"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7529,7 +7529,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "Politique de reprise par défaut de l'espace de travail"
+      "value": "Valeur par défaut de l'espace de travail"
     }
   ]
 };

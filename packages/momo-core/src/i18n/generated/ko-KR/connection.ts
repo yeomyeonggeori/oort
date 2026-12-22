@@ -188,7 +188,7 @@ export const catalog: MessageCatalog = {
   "connection.load.adeSessionsTitle": [
     {
       "type": 0,
-      "value": "작업 세션 목록을 불러오지 못해 아래 목록에는 에이전트 턴만 있어요"
+      "value": "작업 세션 목록을 불러오지 못해 아래 목록에는 에이전트 작업만 있어요"
     }
   ],
   "connection.load.agentChannelsTitle": [

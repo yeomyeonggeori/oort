@@ -378,7 +378,7 @@ export const MEMORY_NOTICE_LOAD_ERROR =
 export const MEMORY_NOTICE_ENABLE_BLOCKED =
   "고지를 불러오지 못해서 지금은 켤 수 없어요. 고지를 확인한 뒤에 켜 주세요.";
 export const MEMORY_NOTICE_ENABLE_LEAD =
-  "켜기 전에 확인해 주세요. 켜면 멘션 없이도 채널 대화가 아래 제공자로 전달돼요.";
+  "켜기 전에 확인해 주세요. 켜면 멘션 없이도 채널 대화가 아래 AI 서비스로 전달돼요.";
 export const MEMORY_NOTICE_ENABLE_LEAD_UNCONFIGURED =
   "켜기 전에 확인해 주세요. 요약 AI가 아직 정해지지 않아서, 켜도 지금은 아무것도 전달되지 않아요.";
 export const MEMORY_NOTICE_ENABLE_CONFIRM = "확인하고 켜기";
@@ -447,7 +447,7 @@ export function memoryNoticeView(notice: MemoryNotice): MemoryNoticeView {
   } else if (notice.paused) {
     status = "지금은 잠시 멈춰 있어서 아무것도 보내지 않아요. 다시 시작하면 아래 내용이 전달돼요.";
   } else {
-    status = "지금 켜져 있어요. 아래 내용이 요약 AI 제공자에게 전달돼요.";
+    status = "지금 켜져 있어요. 아래 내용이 요약을 맡은 AI 서비스에 전달돼요.";
   }
   const providerName = summary.provider?.name;
   const host = summary.provider?.host;
@@ -462,7 +462,7 @@ export function memoryNoticeView(notice: MemoryNotice): MemoryNoticeView {
     status,
     sending: notice.sending,
     provider,
-    model: !summary.configured ? "없음" : (summary.modelId ?? "제공자의 기본 모델"),
+    model: !summary.configured ? "없음" : (summary.modelId ?? "AI 서비스의 기본 모델"),
     embeddings: `기억 검색용 임베딩(${notice.embeddings.model})은 이 서버 안에서 만들고 밖으로 보내지 않아요.`,
     sends: summary.configured
       ? memoryNoticeLines(notice.sends, KNOWN_SENDS, MEMORY_NOTICE_SENDS_UNKNOWN)

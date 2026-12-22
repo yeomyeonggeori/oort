@@ -178,11 +178,11 @@ export function isAgentPaused(read: AgentProfileRead): boolean | null {
  * 닿지 않는다는 사실이 먼저 있고, 그 다음에 닿는 방법이 있다.
  */
 export const PAUSE_EFFECT_NOTICE =
-  "재우면 새 실행이 시작되지 않습니다. 멘션해도 답하지 않고 그 사실을 채널에 알립니다. 이미 실행 중인 작업은 재우기로 멈추지 않습니다. 그 실행은 대화에서 따로 중단할 수 있습니다.";
+  "재우면 새 실행이 시작되지 않아요. 멘션해도 답하지 않고 그 사실을 채널에 알려요. 이미 실행 중인 작업은 재우기로 멈추지 않아요. 그 실행은 대화에서 따로 중단할 수 있어요.";
 
 /** 깨우면 무엇이 돌아오는가. The exact inverse of the three gates above. */
 export const RESUME_EFFECT_NOTICE =
-  "깨우면 멘션과 새 실행을 다시 받습니다.";
+  "깨우면 멘션과 새 실행을 다시 받아요.";
 
 export function pauseEffectNotice(paused: boolean): string {
   return paused ? RESUME_EFFECT_NOTICE : PAUSE_EFFECT_NOTICE;
@@ -214,31 +214,31 @@ export function pauseFailureCopy(
   // `paused` is the state being MOVED TO, so the verb is the act attempted.
   const verb = paused ? "재우지" : "깨우지";
   if (error instanceof NetworkError) {
-    return `${verb} 못했습니다. ${networkErrorMessage(formatMessage, error)}`;
+    return `${verb} 못했어요. ${networkErrorMessage(formatMessage, error)}`;
   }
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
-      return `${verb} 못했습니다. 에이전트를 재우고 깨우는 것은 워크스페이스 관리자나 그 에이전트를 맡은 사람만 할 수 있습니다.`;
+      return `${verb} 못했어요. 에이전트를 재우고 깨우는 것은 워크스페이스 관리자나 그 에이전트를 맡은 사람만 할 수 있어요.`;
     }
     if (error.status === 404 || error.status === 405) {
-      return `${verb} 못했습니다. 이 서버가 에이전트 상태 변경을 아직 받지 않거나, 그 에이전트가 사라졌습니다.`;
+      return `${verb} 못했어요. 이 서버가 에이전트 상태 변경을 아직 받지 않거나, 그 에이전트가 사라졌어요.`;
     }
     if (error.status === 429) {
-      return `${verb} 못했습니다. 요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요.`;
+      return `${verb} 못했어요. 요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요.`;
     }
     if (error.status >= 500) {
-      return `${verb} 못했습니다. 서버가 오류로 답했습니다.`;
+      return `${verb} 못했어요. 서버가 오류로 답했어요.`;
     }
   }
-  return `${verb} 못했습니다. 잠시 뒤에 다시 시도하세요.`;
+  return `${verb} 못했어요. 잠시 뒤에 다시 시도하세요.`;
 }
 
 /** The receipt. Named, because "저장됨" says nothing about what changed. */
 export function pauseReceipt(agentName: string, paused: boolean): string {
   const subject = attachParticle(agentName, "object");
   return paused
-    ? `${subject} 재웠습니다. ${PAUSE_EFFECT_NOTICE}`
-    : `${subject} 깨웠습니다. ${RESUME_EFFECT_NOTICE}`;
+    ? `${subject} 재웠어요. ${PAUSE_EFFECT_NOTICE}`
+    : `${subject} 깨웠어요. ${RESUME_EFFECT_NOTICE}`;
 }
 
 // ---- 모델 -------------------------------------------------------------------
@@ -253,7 +253,7 @@ export function pauseReceipt(agentName: string, paused: boolean): string {
  * batch, so what it owes is the honest reading of that null.
  */
 export function allowedModelsSummary(models: readonly string[] | null): string {
-  if (models === null) return "이 서버가 고를 수 있는 모델 목록을 주지 않았습니다.";
+  if (models === null) return "이 서버가 고를 수 있는 모델 목록을 주지 않았어요.";
   return models.join(", ");
 }
 
@@ -363,7 +363,7 @@ export function sessionSurvival(
   if (session.status === "ended") {
     return {
       tier,
-      sentence: "끝난 작업입니다. 지금 무엇을 꺼도 이 작업에는 영향이 없습니다.",
+      sentence: "끝난 작업이에요. 지금 무엇을 꺼도 이 작업에는 영향이 없어요.",
       atRisk: false,
     };
   }
@@ -375,7 +375,7 @@ export function sessionSurvival(
         // 가리키는 곳은 데스크톱이고, 거기 서 있는 버튼의 이름이 인수다. 화면마다
         // 다른 낱말로 같은 act 를 부르던 것이 이 티켓의 원인이라, 소비 표면이
         // 어디든 낱말은 하나여야 한다. 뜻은 그대로다.
-        "호스트와 연결이 끊겼습니다. 인수는 데스크탑에서 할 수 있습니다.",
+        "호스트와 연결이 끊겼어요. 인수는 데스크탑에서 할 수 있어요.",
       atRisk: false,
     };
   }
@@ -388,7 +388,7 @@ export function sessionSurvival(
     // name would be exactly the guess this function exists to refuse.
     return {
       tier,
-      sentence: "이 작업의 상태를 확인하지 못해, 무엇을 꺼도 되는지 말할 수 없습니다.",
+      sentence: "이 작업의 상태를 확인하지 못해, 무엇을 꺼도 되는지 말할 수 없어요.",
       atRisk: false,
     };
   }
@@ -397,7 +397,7 @@ export function sessionSurvival(
     return {
       tier,
       sentence:
-        "이 작업이 어디서 도는지 확인하지 못했습니다. 무엇을 꺼도 되는지 말할 수 없습니다.",
+        "이 작업이 어디서 도는지 확인하지 못했어요. 무엇을 꺼도 되는지 말할 수 없어요.",
       atRisk: false,
     };
   }
@@ -405,8 +405,8 @@ export function sessionSurvival(
     return {
       tier,
       sentence: live
-        ? "그 컴퓨터를 끄거나 앱을 닫으면 이 작업도 멈춥니다."
-        : "그 컴퓨터를 끄거나 앱을 닫으면 이 세션도 닫힙니다.",
+        ? "그 컴퓨터를 끄거나 앱을 닫으면 이 작업도 멈춰요."
+        : "그 컴퓨터를 끄거나 앱을 닫으면 이 세션도 닫혀요.",
       atRisk: true,
     };
   }
@@ -414,8 +414,8 @@ export function sessionSurvival(
   return {
     tier,
     sentence: live
-      ? `이 작업은 ${tier.label}에서 돕니다. 폰을 꺼도 계속됩니다.`
-      : `이 세션은 ${subject} 들고 있습니다. 폰을 꺼도 남아 있습니다.`,
+      ? `이 작업은 ${tier.label}에서 돌아요. 폰을 꺼도 계속돼요.`
+      : `이 세션은 ${subject} 들고 있어요. 폰을 꺼도 남아 있어요.`,
     atRisk: false,
   };
 }
@@ -518,9 +518,9 @@ export function runningSessionMeta(count: number): string {
  * (`isSurfaceProvided("agentRunHistory")`) so this stays a pure function of it.
  */
 export function noSessionsDetail(runHistoryProvided: boolean): string {
-  if (runHistoryProvided) return "이 에이전트가 연 작업 세션이 없습니다.";
+  if (runHistoryProvided) return "이 에이전트가 연 작업 세션이 없어요.";
   const surface = serverSurface("agentRunHistory");
-  return `이 에이전트가 연 작업 세션이 없습니다. ${surface.absentReason} 조용한 것인지 안 보이는 것인지는 여기서 알 수 없습니다. ${surface.fallback}`;
+  return `이 에이전트가 연 작업 세션이 없어요. ${surface.absentReason} 조용한 것인지 안 보이는 것인지는 여기서 알 수 없어요. ${surface.fallback}`;
 }
 
 /**
@@ -533,4 +533,4 @@ export function noSessionsDetail(runHistoryProvided: boolean): string {
  * this one deliberately cannot.
  */
 export const TERMINAL_ON_DESKTOP =
-  "터미널 화면은 데스크탑 앱에서 엽니다.";
+  "터미널 화면은 데스크탑 앱에서 열어요.";

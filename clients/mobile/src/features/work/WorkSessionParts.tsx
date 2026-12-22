@@ -23,7 +23,7 @@ export function WorkLocationBadge({
   const styles = useStyles(buildStyles);
   const spokenLocation =
     location.key === 'unknown'
-      ? '실행 위치를 확인해야 합니다'
+      ? '실행 위치를 확인해야 해요'
       : `실행 위치 ${location.label}`;
   const tone =
     location.key === 't1'

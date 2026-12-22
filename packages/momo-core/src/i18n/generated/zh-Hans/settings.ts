@@ -2371,7 +2371,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "本地窗格正在等待输入。"
+      "value": "此设备上的会话正在等待输入。"
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -3339,7 +3339,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "创建订阅"
+      "value": "创建 Webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3355,13 +3355,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "创建新订阅"
+      "value": "创建 Webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "删除订阅"
+      "value": "删除 Webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3379,7 +3379,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "已删除订阅 "
+      "value": "已删除 Webhook "
     },
     {
       "type": 1,
@@ -3399,7 +3399,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "生产服务器仅接受公网 HTTPS 地址。保存前服务器会验证地址，内网或本地地址会被拒绝。"
+      "value": "生产服务器仅接受公网 HTTPS 地址。"
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3423,13 +3423,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "在下方选择接收地址和事件后，即可开始推送。"
+      "value": "在下方选择接收地址和事件即可创建。"
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚无对外推送订阅。"
+      "value": "还没有传出 Webhook。"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3453,25 +3453,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "将工作区中发生的事件推送到外部 HTTPS 地址。可用于接入 Slack 通知、内部仪表盘或自动化脚本。"
+      "value": "将工作区中的事件发送到外部服务。"
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "可按整个工作区（仅公开频道）或指定频道（多个公开频道或1个已加入的私密频道）设置范围。不会发送私信、群私信或机密频道。"
+      "value": "不会发送私信、群私信或机密频道。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "如需向外推送事件，请联系所有者或管理员。"
+      "value": "如有需要，请联系所有者或管理员。"
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "仅所有者和管理员可以创建或删除对外通知。"
+      "value": "仅所有者和管理员可以管理传出 Webhook。"
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3521,13 +3521,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "已创建订阅。签名密钥仅在此页面显示一次，请立即保存。"
+      "value": "已创建 Webhook。签名密钥仅在此页面显示一次，请立即保存。"
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "接收方会使用此密钥验证请求签名。请将其保存到密钥管理工具后再关闭此区域。关闭后无法再次查看；若遗失，需删除订阅并重新创建。列表中仅保留地址和状态。"
+      "value": "接收方使用此密钥验证签名。若遗失，请删除 Webhook 并重新创建。"
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3571,7 +3571,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "事件订阅"
+      "value": "传出 Webhook"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -4084,13 +4084,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "正式发布的 oort 应用已包含此程序。若是开发构建，请一并构建工作主机程序后重新打开应用。"
+      "value": "请使用正式发布的 oort 应用。"
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "此构建未包含工作主机程序。"
+      "value": "此应用未包含工作主机程序。"
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5183,7 +5183,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "服务器环境变量"
+      "value": "服务器设置值"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -6489,7 +6489,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T 仅在焦点位于终端面板时生效。"
+      "value": "⌘T 仅在焦点位于终端时生效。"
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6513,7 +6513,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "打开或关闭终端面板"
+      "value": "打开或关闭终端"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6531,7 +6531,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "将终端面板扩展到整个主区域。"
+      "value": "将终端扩展到整个主区域。"
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6561,7 +6561,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "本地终端在此设备上打开 Shell 和运行环境。输出仅保存在本地，不会上传到服务器。焦点在终端内时，只有下表按键会交由应用处理，包括 Esc 在内的其余按键都会发送给终端。"
+      "value": "本地终端在此设备上打开 Shell 和编程工具。输出仅保存在本地，不会上传到服务器。焦点在终端内时，只有下表按键会交由应用处理，包括 Esc 在内的其余按键都会发送给终端。"
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6829,7 +6829,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "此版本不包含工作主机程序。"
+      "value": "此应用不包含工作主机程序。"
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7005,7 +7005,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "仅所有者和管理员可以创建或吊销频道接收地址。"
+      "value": "仅所有者和管理员可以创建或吊销传入 Webhook。"
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -7119,13 +7119,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "代理实际执行命令的位置。桌面应用请在“设置 › 设备”中注册此 Mac，Linux 服务器的 workd 守护进程会自动注册。在线状态由服务器判定并每 30 秒刷新一次。主机密钥不会离开所在主机。"
+      "value": "代理实际执行命令的计算机。请在桌面应用的“设置 › 设备”中注册此 Mac；Linux 服务器会自动注册。主机密钥不会离开所在主机。"
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "在 oort 桌面应用的“设置 › 设备”中注册此 Mac 后会显示在这里；Linux 服务器会在 workd 守护进程启动时自动注册。"
+      "value": "在 oort 桌面应用的“设置 › 设备”中注册此 Mac 后会显示在这里。Linux 服务器会自动注册。"
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7341,7 +7341,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "正在继承工作区默认值。选择其他选项并保存即可设为我的策略。"
+      "value": "正在使用工作区默认值。选择其他选项并保存后仅对您生效。"
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7401,7 +7401,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "主机失联时恢复"
+      "value": "主机断开连接时"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7511,7 +7511,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "工作区默认恢复策略"
+      "value": "工作区默认值"
     }
   ]
 };

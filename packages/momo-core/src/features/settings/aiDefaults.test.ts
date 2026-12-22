@@ -98,12 +98,12 @@ describe("개인 행 선택지와 모델 줄", () => {
     expect(teamKeyHost("사내 게이트웨이")).toBe("사내 게이트웨이");
   });
 
-  it("모의 응답뿐이면 팀 AI 키 절과 같은 말을 한다(대답할 수 없음이 아니라 모의 응답)", () => {
+  it("예시 답변뿐이면 팀 AI 키 절과 같은 말을 한다(대답할 수 없음이 아니라 예시 답변)", () => {
     const mock = input({ teamKey: { status: "mock" } });
     const result = resolveRow("teamAgent", {}, mock);
-    expect(result).toMatchObject({ state: "fallback", using: "모의 응답" });
-    if (result.state !== "ok") expect(result.sentence).toContain("모의 응답으로만 대답해요");
-    expect(resolveRow("summary", {}, mock)).toMatchObject({ using: "정적 문구" });
+    expect(result).toMatchObject({ state: "fallback", using: "예시 답변" });
+    if (result.state !== "ok") expect(result.sentence).toContain("예시 답변만 보내요");
+    expect(resolveRow("summary", {}, mock)).toMatchObject({ using: "정해진 문구" });
   });
 
   it("모델 이름을 지어내지 않는다: 구독은 CLI 기본값, 팀 키는 서버가 준 개수만", () => {
@@ -161,10 +161,10 @@ describe("폴백: 저장 값을 조용히 바꾸지 않고 문장으로 말한�
     });
   });
 
-  it("팀 키 없음: 앱 명령은 막히고 요약은 정적 문구", () => {
+  it("팀 키 없음: 앱 명령은 막히고 요약은 정해진 문구", () => {
     const none = input({ teamKey: { status: "absent" } });
     expect(resolveRow("appCommand", {}, none).state).toBe("blocked");
-    expect(resolveRow("summary", {}, none)).toMatchObject({ state: "fallback", using: "정적 문구" });
+    expect(resolveRow("summary", {}, none)).toMatchObject({ state: "fallback", using: "정해진 문구" });
     expect(optionsFor("appCommand", none)).toEqual([]);
   });
 });

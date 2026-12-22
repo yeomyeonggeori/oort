@@ -113,7 +113,7 @@ function AgentRow({
       <th scope="row" role="rowheader" className={`${TD} col-span-2 pb-2 text-left font-normal group-data-wide:col-auto`}>
         <div className="flex min-w-0 items-center gap-3">
           <MemberAvatar member={member} size="md" />
-          <div className="flex min-w-0 flex-col">
+          <div className="flex min-w-0 flex-col group-data-wide:min-w-name-floor">
             <Link
               to={`/agents?agent=${encodeURIComponent(row.id)}`}
               data-agent-link={row.id}
@@ -155,7 +155,7 @@ function AgentRow({
         {labels.cost ?? <span className="text-meta text-ink-muted">{formatMessage(KEYS.unknownBrain)}</span>}
         <AgentUsageLine agentId={row.id} compact />
       </td>
-      <td role="cell" className={`${TD} col-span-2 group-data-wide:col-auto group-data-wide:w-full`} data-testid={`ai-agent-status-${row.handle}`}>
+      <td role="cell" className={`${TD} col-span-2 group-data-wide:col-auto`} data-testid={`ai-agent-status-${row.handle}`}>
         <CellLabel>{formatMessage(KEYS.columns.status)}</CellLabel>
         <div className="flex min-w-0 items-center justify-between gap-2">
           <StatusCell status={row.status} />
@@ -353,7 +353,7 @@ export function AiAgentsPane() {
         <div
           role="tablist"
           aria-label={formatMessage("aiHub.agents.sectionsNavLabel")}
-          className="flex min-w-0 flex-wrap items-center gap-1.5"
+          className="flex min-w-0 flex-wrap items-center gap-1"
           data-testid="ai-agents-sections-nav"
         >
           {sectionTabs.map((tab, index) => {

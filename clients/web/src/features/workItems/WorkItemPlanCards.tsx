@@ -68,17 +68,17 @@ function PlanView({ workspaceId, number, card, nameOf }: { workspaceId: string; 
       <div className="flex items-center gap-2">
         <p className="font-semibold text-ink">{formatMessage("workItems.plan.title", { agent: nameOf(card.agentMemberId) })}</p>
         {card.revision > 1 && (
-          <span className="rounded-sm bg-surface-muted px-1.5 text-meta text-ink-muted" data-testid="work-item-plan-revision">
+          <span className="rounded-sm bg-surface-muted px-1 text-meta text-ink-muted" data-testid="work-item-plan-revision">
             {formatMessage("workItems.plan.revision", { revision: card.revision })}
           </span>
         )}
         <span className="flex-1" />
-        <span className="rounded-sm bg-agent-soft px-1.5 text-meta font-semibold text-agent">{formatMessage("workItems.origin.agentReport")}</span>
+        <span className="rounded-sm bg-agent-soft px-1 text-meta font-semibold text-agent">{formatMessage("workItems.origin.agentReport")}</span>
       </div>
       {part("workItems.plan.goal", card.goal)}
       <div className="mt-2">
         <p className="text-meta font-semibold text-ink-muted">{formatMessage("workItems.plan.steps")}</p>
-        <ol className="list-decimal pl-5 text-ink">{card.steps.map((step, i) => <li key={i} className="break-words">{step}</li>)}</ol>
+        <ol className="list-decimal pl-6 text-ink">{card.steps.map((step, i) => <li key={i} className="break-words">{step}</li>)}</ol>
       </div>
       <div className="mt-2">
         <p className="text-meta font-semibold text-ink-muted">{formatMessage("workItems.plan.sources")}</p>

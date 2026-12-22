@@ -24,7 +24,6 @@ export const messageKeys = [
   "settings.agentUsage.empty",
   "settings.agentUsage.error",
   "settings.agentUsage.estimated",
-  "settings.agentUsage.exact",
   "settings.agentUsage.hiddenPersonalAgents",
   "settings.agentUsage.loading",
   "settings.agentUsage.mineLine",
@@ -1770,7 +1769,6 @@ export const argumentSpecs = {
   "settings.agentUsage.empty": {},
   "settings.agentUsage.error": {},
   "settings.agentUsage.estimated": {},
-  "settings.agentUsage.exact": {},
   "settings.agentUsage.hiddenPersonalAgents": {
     "count": "number"
   },
@@ -3930,7 +3928,6 @@ export interface MessageArgs {
   "settings.agentUsage.empty": Record<string, never>;
   "settings.agentUsage.error": Record<string, never>;
   "settings.agentUsage.estimated": Record<string, never>;
-  "settings.agentUsage.exact": Record<string, never>;
   "settings.agentUsage.hiddenPersonalAgents": { count: number };
   "settings.agentUsage.loading": Record<string, never>;
   "settings.agentUsage.mineLine": { line: string };

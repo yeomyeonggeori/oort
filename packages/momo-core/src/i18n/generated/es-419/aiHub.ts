@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "Ejecutor compartido"
+      "value": "Servidor"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -195,7 +195,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Ir a claves API del equipo"
+      "value": "Ir a Modelos y claves"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -348,22 +348,110 @@ export const catalog: MessageCatalog = {
       "value": "Agrega un agente ejecutado externamente como miembro. Los detalles de conexión aparecen solo una vez, justo después de emitirlos."
     }
   ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhook"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhooks"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Los webhooks se movieron a IA › Conexiones externas › Webhooks entrantes."
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "Recibe alertas de otros servicios en un canal."
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "Webhooks entrantes"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhook"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " webhooks"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "Elige entre todo el espacio (solo canales públicos) o canales específicos (varios públicos o un canal privado al que pertenezcas). Nunca se envían MD, MD grupales ni canales confidenciales."
+      "value": "Nunca se envían MD, MD grupales ni canales confidenciales."
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "Las suscripciones de eventos se movieron a IA › Conexiones externas › Notificaciones salientes."
+      "value": "Las suscripciones de eventos se movieron a IA › Conexiones externas › Webhooks salientes."
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "Envía la actividad del espacio de trabajo a otros servicios."
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "Notificaciones salientes"
+      "value": "Webhooks salientes"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -393,7 +481,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "Las conexiones entre oort y otros servicios incluyen aplicaciones, URL entrantes de canal, notificaciones salientes y agentes externos."
+      "value": "Conexiones entre oort y otros servicios: aplicaciones, webhooks entrantes, webhooks salientes y agentes externos."
     }
   ],
   "aiHub.glossary.personalKeyMeaning": [
@@ -675,7 +763,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "La conexión de IA externa apunta al servidor de respuestas simuladas."
+      "value": "La conexión de IA externa apunta a un servidor de prueba."
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -1435,13 +1523,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "Direcciones de entrada"
+      "value": "Webhooks entrantes"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Notificaciones salientes"
+      "value": "Webhooks salientes"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -1694,6 +1782,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aún no hay clave API del equipo. Los agentes del equipo necesitan una para responder."
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "No hay clave principal. Las claves de respaldo por sí solas no pueden responder."
     }
   ],
   "aiHub.teamKeys.hopOff": [

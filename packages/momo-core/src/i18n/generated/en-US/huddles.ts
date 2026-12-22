@@ -144,7 +144,7 @@ export const catalog: MessageCatalog = {
   "huddles.error.cspBlocked": [
     {
       "type": 0,
-      "value": "This deployment's security policy doesn't allow the LiveKit address. An operator needs to check it."
+      "value": "This server's security settings blocked the call server address. Let a server operator know."
     }
   ],
   "huddles.error.expired": [
@@ -174,7 +174,7 @@ export const catalog: MessageCatalog = {
   "huddles.error.unconfigured": [
     {
       "type": 0,
-      "value": "This server doesn't use huddles. They become available once an operator configures LiveKit."
+      "value": "Huddles aren't available on this server. They become available once a server operator connects a call server."
     }
   ],
   "huddles.error.unknown": [

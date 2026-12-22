@@ -617,13 +617,15 @@ export function Composer({
         channelId: string;
         text: string;
         slot?: number;
+        extends?: string;
       }>).detail;
       if (!detail) return;
       if (detail.slot !== undefined && detail.slot !== accountSlot) return;
       if (detail.workspaceId !== workspaceId || detail.channelId !== channelId) {
         return;
       }
-      if (textRef.current.trim() !== "") return;
+      // 쓰던 글은 덮지 않는다. 지금 글 뒤에 이은 것(`extends`)만 받는다.
+      if (textRef.current.trim() !== "" && textRef.current !== detail.extends) return;
       setText(detail.text);
       setAutocompleteCaret(detail.text.length);
       closeAutocomplete();

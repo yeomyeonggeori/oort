@@ -161,6 +161,10 @@ vi.mock("@/app/SidebarDrawerToggle", () => ({
   SidebarDrawerToggle: () => null,
 }));
 
+vi.mock("@/features/agents/useChannelAsks", () => ({
+  useChannelAsks: () => [],
+}));
+
 vi.mock("@/features/chat/Composer", () => ({
   Composer: () =>
     createElement("textarea", {
@@ -470,8 +474,8 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
     settle(dm([ME, OTHER, AGENT]));
     const intro = mountShell().querySelector("[data-testid='timeline-empty']");
     expect(intro?.querySelector("h2")?.textContent).toContain("3명");
-    expect(intro?.textContent).toContain("여기 쓴 메시지는 이 대화에 있는 3명이 함께 봅니다.");
-    expect(intro?.textContent).toContain("에이전트는 이 대화에 들어온 뒤에 쓴 글만 봅니다.");
+    expect(intro?.textContent).toContain("이 대화에 있는 3명이 함께 봐요.");
+    expect(intro?.textContent).toContain("에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.");
     expect(intro?.textContent).not.toContain("둘만 봅니다");
     expect(intro?.textContent).not.toContain("이 둘로 고정");
   });
@@ -479,6 +483,6 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
   it("두 사람 DM은 지금까지의 문장 그대로다", () => {
     settle(dm([ME, OTHER]));
     const intro = mountShell().querySelector("[data-testid='timeline-empty']");
-    expect(intro?.textContent).toContain("여기 쓴 메시지는 둘만 봅니다. 참여자는 이 둘로 고정됩니다.");
+    expect(intro?.textContent).toContain("둘만 보는 대화예요.");
   });
 });

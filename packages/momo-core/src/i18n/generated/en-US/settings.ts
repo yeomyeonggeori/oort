@@ -167,7 +167,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.costUnreported": [
     {
       "type": 0,
-      "value": "Cost: unreported"
+      "value": "Cost unknown"
     }
   ],
   "settings.agentUsage.empty": [
@@ -186,12 +186,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Estimated"
-    }
-  ],
-  "settings.agentUsage.exact": [
-    {
-      "type": 0,
-      "value": "Exact"
     }
   ],
   "settings.agentUsage.hiddenPersonalAgents": [
@@ -279,7 +273,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.reportNote": [
     {
       "type": 0,
-      "value": "UTC monthly report. Costs are based on token counts and listed prices. They exclude flat subscription fees and may differ from your provider’s bill."
+      "value": "UTC monthly report. Costs are based on token counts and listed prices. They exclude flat subscription fees and may differ from your AI service’s bill."
     }
   ],
   "settings.agentUsage.runs": [
@@ -381,7 +375,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.tokensUnreported": [
     {
       "type": 0,
-      "value": "Tokens unreported"
+      "value": "Tokens unknown"
     }
   ],
   "settings.agentUsage.unavailable": [
@@ -930,7 +924,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.pricingNote": [
     {
       "type": 0,
-      "value": "Calculated from public prices. It can differ from your provider's invoice."
+      "value": "Calculated from public prices. It can differ from your AI service's invoice."
     }
   ],
   "settings.aiLimits.resetsDate": [
@@ -3704,7 +3698,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "A local pane is waiting for input."
+      "value": "A session on this device is waiting for input."
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -4096,7 +4090,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.revealDescription": [
     {
       "type": 0,
-      "value": "Here is the credential for the connection you just created. Setup steps for your tool are below."
+      "value": "Here is the value for the connection you just created. Setup steps for your tool are below."
     }
   ],
   "settings.devAccess.revealTitle": [
@@ -4126,7 +4120,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,
-      "value": "Connection credential"
+      "value": "Connection value"
     }
   ],
   "settings.deviceKeys.bindDelivered": [
@@ -4926,7 +4920,7 @@ export const catalog: MessageCatalog = {
   "settings.deviceLink.idle": [
     {
       "type": 0,
-      "value": "To use this account on your phone too, create a QR code."
+      "value": "Create a QR code."
     }
   ],
   "settings.deviceLink.pending": [
@@ -5096,7 +5090,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.errorForbidden": [
     {
       "type": 0,
-      "value": "Only workspace owners or admins can manage hosted agent connections."
+      "value": "Only workspace owners or admins can manage external agent connections."
     }
   ],
   "settings.doorbell.errorNotRegistered": [
@@ -5604,7 +5598,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "Create subscription"
+      "value": "Create webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -5620,13 +5614,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "Create new subscription"
+      "value": "Create webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "Delete subscription"
+      "value": "Delete webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -5644,7 +5638,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "Deleted subscription "
+      "value": "Deleted webhook "
     },
     {
       "type": 1,
@@ -5664,7 +5658,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "Production servers only accept public HTTPS URLs. The server verifies the address before saving, and private or local addresses are rejected."
+      "value": "Production servers accept only public HTTPS URLs."
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -5688,13 +5682,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "Choose a destination URL and events below to start delivering."
+      "value": "Choose a destination and events below to create one."
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "No outbound subscriptions yet."
+      "value": "No outgoing webhooks yet."
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -5718,25 +5712,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "Send workspace activity to an external HTTPS URL. Use this to connect Slack alerts, internal dashboards, or automation scripts."
+      "value": "Send workspace activity to other services."
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
+      "value": "DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "Ask an owner or admin if you need outbound events."
+      "value": "Ask an owner or admin if you need one."
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Only owners and admins can create or delete outbound notifications."
+      "value": "Only owners and admins can manage outgoing webhooks."
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -5786,13 +5780,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "Subscription created. The signing secret is only shown here, so save it now."
+      "value": "Webhook created. The signing secret is only shown here, so save it now."
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "The receiver uses this secret to verify request signatures. Store it in a secret manager, then close this block. It cannot be viewed again, if lost, delete the subscription and create a new one. Only the URL and status remain in the list."
+      "value": "The receiver uses this secret to verify signatures. If you lose it, delete the webhook and create a new one."
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -5836,7 +5830,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "Event subscriptions"
+      "value": "Outgoing webhooks"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -6261,7 +6255,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.description": [
     {
       "type": 0,
-      "value": "Create an invite link to bring people into this workspace. The code is shown only once, right after it is created. The server keeps only a hash."
+      "value": "Create an invite link to bring people into this workspace. The code is shown only once, right after it is created."
     }
   ],
   "settings.invite.emptyDetail": [
@@ -6767,13 +6761,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "It is included in released oort builds. If this is a dev build, build the work host program together and reopen the app."
+      "value": "Use the released oort app."
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "This build doesn't include the work host program."
+      "value": "This app doesn't include the work host program."
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -8012,7 +8006,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "Server environment"
+      "value": "Server setting"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -8342,7 +8336,7 @@ export const catalog: MessageCatalog = {
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "Stale credentials"
+      "value": "Old keys"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -8570,7 +8564,7 @@ export const catalog: MessageCatalog = {
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "Recent credential use"
+      "value": "Recently used keys"
     }
   ],
   "settings.security.retry": [
@@ -9514,7 +9508,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T works only when focus is in the dock."
+      "value": "⌘T works only when focus is in the terminal."
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -9538,7 +9532,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "Toggle terminal dock"
+      "value": "Show or hide the terminal"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -9556,7 +9550,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "Expands the dock to fill the main pane."
+      "value": "Expands the terminal to fill the main pane."
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -9586,7 +9580,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "Local terminal opens shells and harnesses on this device. Output stays local and is not sent to the server. When focus is in a terminal, only the keys below go to the app; all other keys including Esc go to the terminal."
+      "value": "Local terminal opens shells and coding tools on this device. Output stays local and is not sent to the server. When focus is in a terminal, only the keys below go to the app; all other keys including Esc go to the terminal."
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -9860,7 +9854,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "This build does not include the work host helper."
+      "value": "This app does not include the work host helper."
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -11291,7 +11285,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.visibleScopeNote": [
     {
       "type": 0,
-      "value": "Existing usage covers only what you can see. The costs below are the amounts recorded in the ledger and may differ from the registered-price equivalents in the monthly report."
+      "value": "Usage covers only what you can see. The costs below are the recorded amounts and may differ from the calculated values in the monthly report."
     }
   ],
   "settings.usage.widen": [
@@ -11431,7 +11425,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Only owners and admins can create or revoke incoming channel URLs."
+      "value": "Only owners and admins can create or revoke incoming webhooks."
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -11545,13 +11539,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "Where agents actually run commands. Register this Mac in Settings › Devices on the desktop app, while Linux servers register themselves when the workd daemon starts. Online status is determined by the server and refreshed every 30 seconds. Host keys never leave their host."
+      "value": "The computers where agents actually run commands. Register this Mac in Settings › Devices on the desktop app; Linux servers register themselves. Host keys never leave their host."
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "Register this Mac in Settings › Devices on the oort desktop app to see it here. Linux servers register themselves when the workd daemon starts."
+      "value": "Register this Mac in Settings › Devices on the oort desktop app to see it here. Linux servers register themselves."
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -11653,7 +11647,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.avatarHint": [
     {
       "type": 0,
-      "value": "PNG, JPG, WebP. Up to 5 MB. Owners and admins can change it."
+      "value": "PNG, JPG, WebP. Up to 5 MB."
     }
   ],
   "settings.workspace.avatarImageOnly": [
@@ -11919,13 +11913,13 @@ export const catalog: MessageCatalog = {
   "settings.workspace.slugLabel": [
     {
       "type": 0,
-      "value": "Slug"
+      "value": "Address name"
     }
   ],
   "settings.workspace.slugTaken": [
     {
       "type": 0,
-      "value": "That slug is already taken. Choose another."
+      "value": "That address name is already taken. Choose another."
     }
   ],
   "settings.workspace.unfurlDescription": [
@@ -11937,7 +11931,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.unfurlHint": [
     {
       "type": 0,
-      "value": "When off, the server doesn't fetch new links. Existing cards stay. If the instance operator turned the feature off, no cards appear even with this on."
+      "value": "When off, no previews are made for new links. Existing cards stay. If the server operator turned the feature off, no cards appear even with this on."
     }
   ],
   "settings.workspace.unfurlLabel": [
@@ -11979,7 +11973,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.welcomeAgent": [
     {
       "type": 0,
-      "value": "Welcome agent"
+      "value": "Greeting agent"
     }
   ],
   "settings.workspace.welcomeAgentDefault": [
@@ -11991,37 +11985,37 @@ export const catalog: MessageCatalog = {
   "settings.workspace.welcomeAgentHint": [
     {
       "type": 0,
-      "value": "Leave empty and the first active agent sends the welcome."
+      "value": "Leave empty and the first active agent sends the greeting."
     }
   ],
   "settings.workspace.welcomeDescription": [
     {
       "type": 0,
-      "value": "The agent and prompt that send the first message to someone new. Leave them empty to use the first active agent and the server's default prompt."
+      "value": "An agent sends the first message to someone new. Leave the instructions empty to use the default ones."
     }
   ],
   "settings.workspace.welcomeOperatorOnly": [
     {
       "type": 0,
-      "value": "Only workspace owners and admins can change the welcome kickoff."
+      "value": "Only workspace owners and admins can change the first greeting."
     }
   ],
   "settings.workspace.welcomePrompt": [
     {
       "type": 0,
-      "value": "Welcome prompt"
+      "value": "Greeting instructions"
     }
   ],
   "settings.workspace.welcomeSave": [
     {
       "type": 0,
-      "value": "Save welcome"
+      "value": "Save greeting"
     }
   ],
   "settings.workspace.welcomeTitle": [
     {
       "type": 0,
-      "value": "Welcome kickoff"
+      "value": "First greeting"
     }
   ],
   "settings.workspace.workspaceNameLabel": [
@@ -12051,7 +12045,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "Inheriting workspace default. Pick another option and save to set your own policy."
+      "value": "Using the workspace default. Pick another option and save to apply it only to you."
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -12111,7 +12105,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "Resume on host loss"
+      "value": "When a host disconnects"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -12221,7 +12215,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "Workspace default resume policy"
+      "value": "Workspace default"
     }
   ]
 };

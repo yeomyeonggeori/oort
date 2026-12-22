@@ -295,19 +295,19 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "Shared runner"
+      "value": "Server"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
     {
       "type": 0,
-      "value": "Your current account permissions don’t allow viewing this workspace’s agent roster."
+      "value": "Your current account permissions don’t allow viewing this workspace’s agent list."
     }
   ],
   "aiHub.agents.rosterForbiddenTitle": [
     {
       "type": 0,
-      "value": "You don’t have permission to view the agent roster."
+      "value": "You don’t have permission to view the agent list."
     }
   ],
   "aiHub.agents.sectionAll": [
@@ -425,7 +425,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.accountsStatus": [
     {
       "type": 0,
-      "value": "Open My AI accounts"
+      "value": "Go to My tools"
     }
   ],
   "aiHub.command.agentsStatus": [
@@ -449,7 +449,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "Go to team API keys"
+      "value": "Go to Models and keys"
     }
   ],
   "aiHub.create.audienceOperators": [
@@ -485,7 +485,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.externalOff": [
     {
       "type": 0,
-      "value": "You can't invite external agents in this build."
+      "value": "You can't invite external agents in this app."
     }
   ],
   "aiHub.create.externalTitle": [
@@ -521,7 +521,7 @@ export const catalog: MessageCatalog = {
   "aiHub.create.unavailable": [
     {
       "type": 0,
-      "value": "This isn't available in this build."
+      "value": "This isn't available in this app."
     }
   ],
   "aiHub.create.webReason": [
@@ -852,22 +852,10 @@ export const catalog: MessageCatalog = {
       "value": "Connection details appear only once, right after issue. Disconnection is complete only when the server confirms it."
     }
   ],
-  "aiHub.externalRow.externalAgentsDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Agent credentials · MCP · Agent Port"
-    }
-  ],
-  "aiHub.externalRow.externalAgentsLegacy": [
-    {
-      "type": 0,
-      "value": "Agent credentials"
-    }
-  ],
   "aiHub.externalRow.externalAgentsSettingsLine": [
     {
       "type": 0,
-      "value": "Agent credentials moved to AI › External connections › External agent links."
+      "value": "Agent connections moved to AI › External connections › External agent links."
     }
   ],
   "aiHub.externalRow.externalAgentsSummary": [
@@ -918,7 +906,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " bot"
+              "value": " agent"
             }
           ]
         },
@@ -929,7 +917,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " bots"
+              "value": " agents"
             }
           ]
         }
@@ -941,13 +929,13 @@ export const catalog: MessageCatalog = {
   "aiHub.externalRow.hostedBotInviteSummary": [
     {
       "type": 0,
-      "value": "Invite a bot the server runs for you. It also opens from the Create agent list."
+      "value": "Bring in an agent you use elsewhere. It also opens from the Create agent list."
     }
   ],
   "aiHub.externalRow.hostedBotInviteTitle": [
     {
       "type": 0,
-      "value": "Invite hosted bot"
+      "value": "Connect an agent"
     }
   ],
   "aiHub.externalRow.incomingCount": [
@@ -962,7 +950,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " address"
+              "value": " webhook"
             }
           ]
         },
@@ -973,7 +961,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " addresses"
+              "value": " webhooks"
             }
           ]
         }
@@ -982,46 +970,22 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "aiHub.externalRow.incomingDetail1": [
-    {
-      "type": 0,
-      "value": "Issues an address that external services use to send alerts to this workspace's channels."
-    }
-  ],
-  "aiHub.externalRow.incomingDetail2": [
-    {
-      "type": 0,
-      "value": "The secret is shown only once, right after it's issued. The server doesn't keep the original."
-    }
-  ],
-  "aiHub.externalRow.incomingDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Webhooks"
-    }
-  ],
-  "aiHub.externalRow.incomingLegacy": [
-    {
-      "type": 0,
-      "value": "Webhooks"
-    }
-  ],
   "aiHub.externalRow.incomingSettingsLine": [
     {
       "type": 0,
-      "value": "Webhooks moved to AI › External connections › Incoming addresses."
+      "value": "Webhooks moved to AI › External connections › Incoming webhooks."
     }
   ],
   "aiHub.externalRow.incomingSummary": [
     {
       "type": 0,
-      "value": "Used when an external service posts to a channel. Issues an address and a secret."
+      "value": "Get alerts from other services in a channel."
     }
   ],
   "aiHub.externalRow.incomingTitle": [
     {
       "type": 0,
-      "value": "Incoming addresses"
+      "value": "Incoming webhooks"
     }
   ],
   "aiHub.externalRow.outgoingCount": [
@@ -1036,7 +1000,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " subscription"
+              "value": " webhook"
             }
           ]
         },
@@ -1047,7 +1011,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " subscriptions"
+              "value": " webhooks"
             }
           ]
         }
@@ -1056,46 +1020,28 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "aiHub.externalRow.outgoingDetail1": [
-    {
-      "type": 0,
-      "value": "Sends what happens in the workspace to external HTTPS addresses. Use it to hook up Slack alerts, internal dashboards, and automation scripts."
-    }
-  ],
   "aiHub.externalRow.outgoingDetail2": [
     {
       "type": 0,
-      "value": "Choose between the whole workspace (public channels only) or specific channels (multiple public, or one private channel you belong to). DMs, group DMs, and confidential channels are never sent."
-    }
-  ],
-  "aiHub.externalRow.outgoingDetailLegacy": [
-    {
-      "type": 0,
-      "value": "Event subscriptions"
-    }
-  ],
-  "aiHub.externalRow.outgoingLegacy": [
-    {
-      "type": 0,
-      "value": "Event subscriptions"
+      "value": "DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "Event subscriptions moved to AI › External connections › Outgoing notifications."
+      "value": "Event subscriptions moved to AI › External connections › Outgoing webhooks."
     }
   ],
   "aiHub.externalRow.outgoingSummary": [
     {
       "type": 0,
-      "value": "Sends what happens in the workspace to external HTTPS addresses. Use it for Slack alerts and dashboards."
+      "value": "Send workspace activity to other services."
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "Outgoing notifications"
+      "value": "Outgoing webhooks"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -1149,7 +1095,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "Connections between oort and other services include apps, incoming channel URLs, outgoing notifications and external agents."
+      "value": "Connections between oort and other services: apps, incoming webhooks, outgoing webhooks, and external agents."
     }
   ],
   "aiHub.glossary.externalConnectionTerm": [
@@ -1655,7 +1601,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "The external AI connection points at the mock reply server."
+      "value": "The external AI connection points at a test server."
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -2445,7 +2391,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.agentsForbidden": [
     {
       "type": 0,
-      "value": "You don’t have permission to view this workspace’s agent roster."
+      "value": "You don’t have permission to view this workspace’s agent list."
     }
   ],
   "aiHub.overview.agentsPreviewLabel": [
@@ -2667,13 +2613,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "Incoming addresses"
+      "value": "Incoming webhooks"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "Outgoing notifications"
+      "value": "Outgoing webhooks"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -3100,6 +3046,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No team API key yet. Team agents need one to reply."
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "There's no top key. Backup keys alone can't answer."
     }
   ],
   "aiHub.teamKeys.fallbackBadge": [

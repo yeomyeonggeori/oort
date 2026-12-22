@@ -2371,7 +2371,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "本機窗格正在等待輸入。"
+      "value": "這部裝置上的工作階段正在等待輸入。"
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -3339,7 +3339,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "建立訂閱"
+      "value": "建立 Webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -3355,13 +3355,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "建立新訂閱"
+      "value": "建立 Webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "刪除訂閱"
+      "value": "刪除 Webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -3379,7 +3379,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "已刪除訂閱 "
+      "value": "已刪除 Webhook "
     },
     {
       "type": 1,
@@ -3399,7 +3399,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "正式環境伺服器僅接受公開 HTTPS 位址。儲存前伺服器會驗證位址，內網或本機位址將被拒絕。"
+      "value": "正式環境伺服器僅接受公開 HTTPS 位址。"
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -3423,13 +3423,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "在下方選擇接收位址與事件後，就會開始傳送。"
+      "value": "在下方選擇接收位址與事件即可建立。"
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚無對外傳送訂閱。"
+      "value": "尚無傳出 Webhook。"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3453,25 +3453,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "將工作區發生的事件傳送到外部 HTTPS 位址。可用於串接 Slack 通知、內部儀表板或自動化腳本。"
+      "value": "將工作區中的事件傳送到外部服務。"
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "可依整個工作區（僅公開頻道）或指定頻道（多個公開頻道或1個已加入的私密頻道）設定範圍。不會傳送私訊、群組私訊或機密頻道。"
+      "value": "不會傳送私訊、群組私訊或機密頻道。"
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "若需要對外傳送事件，請向擁有者或管理員提出要求。"
+      "value": "如有需要，請洽擁有者或管理員。"
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "只有擁有者與管理員可以建立或刪除對外通知。"
+      "value": "只有擁有者與管理員可以管理傳出 Webhook。"
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -3521,13 +3521,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "已建立訂閱。簽章金鑰只會在此畫面顯示一次，請立即妥善保存。"
+      "value": "已建立 Webhook。簽章金鑰只會在此畫面顯示一次，請立即妥善保存。"
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "接收方會使用此金鑰驗證請求簽章。請存入金鑰管理工具後再關閉此區塊。關閉後無法再次查看；若遺失，請刪除訂閱並重新建立。清單中只會保留位址與狀態。"
+      "value": "接收方會使用此金鑰驗證簽章。若遺失，請刪除 Webhook 並重新建立。"
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -3571,7 +3571,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "事件訂閱"
+      "value": "傳出 Webhook"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -4084,13 +4084,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "正式發布的 oort 應用程式已包含此程式。若是開發建置，請一併建置工作主機程式後重新開啟應用程式。"
+      "value": "請使用正式發布的 oort 應用程式。"
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "此建置未包含工作主機程式。"
+      "value": "此應用程式未包含工作主機程式。"
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5183,7 +5183,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "伺服器環境值"
+      "value": "伺服器設定值"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -6489,7 +6489,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T 只在焦點位於面板時生效。"
+      "value": "⌘T 只在焦點位於終端機時生效。"
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6513,7 +6513,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "開啟或關閉終端機面板"
+      "value": "開啟或關閉終端機"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6531,7 +6531,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "將面板展開至整個主要區域。"
+      "value": "將終端機展開至整個主要區域。"
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6561,7 +6561,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "本機終端機會在這部裝置開啟 Shell 與執行環境。輸出只會留在本機，不會寫入伺服器。當焦點在終端機內時，只有下表按鍵會交由應用程式處理，包含 Esc 在內的其餘按鍵都會傳給終端機。"
+      "value": "本機終端機會在這部裝置開啟 Shell 與程式開發工具。輸出只會留在本機，不會寫入伺服器。當焦點在終端機內時，只有下表按鍵會交由應用程式處理，包含 Esc 在內的其餘按鍵都會傳給終端機。"
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6829,7 +6829,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "此版本不包含工作主機程式。"
+      "value": "此應用程式不包含工作主機程式。"
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7005,7 +7005,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "只有擁有者與管理員可以建立或撤銷頻道接收位址。"
+      "value": "只有擁有者與管理員可以建立或撤銷傳入 Webhook。"
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -7119,13 +7119,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "代理實際執行指令的位置。桌面應用程式請在「設定 › 裝置」中註冊此 Mac，Linux 伺服器的 workd 背景程式會自動註冊。上線狀態由伺服器判定並每 30 秒重新整理一次。主機金鑰不會離開所在主機。"
+      "value": "代理實際執行指令的電腦。請在桌面應用程式的「設定 › 裝置」中註冊此 Mac；Linux 伺服器會自動註冊。主機金鑰不會離開所在主機。"
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "在 oort 桌面應用程式的「設定 › 裝置」中註冊此 Mac 後會顯示在這裡；Linux 伺服器會在 workd 背景程式啟動時自動註冊。"
+      "value": "在 oort 桌面應用程式的「設定 › 裝置」中註冊此 Mac 後會顯示在這裡。Linux 伺服器會自動註冊。"
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7341,7 +7341,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "正在繼承工作區預設值。選擇其他選項並儲存即可設為我的原則。"
+      "value": "正在使用工作區預設值。選擇其他選項並儲存後只會套用到你。"
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7401,7 +7401,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "主機失聯時恢復"
+      "value": "主機中斷連線時"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7511,7 +7511,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "工作區預設恢復原則"
+      "value": "工作區預設值"
     }
   ]
 };

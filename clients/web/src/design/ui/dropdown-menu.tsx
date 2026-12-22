@@ -285,6 +285,7 @@ export const submenuPanelClass =
  */
 export const SUBMENU_ALIGN_OFFSET = -5;
 export const SUBMENU_SIDE_OFFSET = 9;
+export const SUBMENU_COLLISION_PADDING = 8;
 
 /**
  * 하위 메뉴를 여는 줄의 끝 표지(›). 줄의 글자보다 한 단 연한 잉크이고 오른쪽 끝에 붙는다. 읽는 이름은
@@ -320,17 +321,19 @@ export function guardSubmenuRows(node: HTMLElement | null): void {
   }
 }
 
-/** 넘겨받은 ref 에 가드를 끼운다. 판이 붙을 때(노드) · 떨어질 때(null) 둘 다 넘긴다. */
+/** 넘겨받은 ref 에 가드와 자리 재기(`useSubmenuSideOffset`)를 끼운다. 판이 붙을 때(노드) · 떨어질 때(null) 둘 다 넘긴다. */
 export function useSubmenuGuardRef<T extends HTMLElement>(
-  forwarded: React.ForwardedRef<T>
+  forwarded: React.ForwardedRef<T>,
+  place: (node: HTMLElement | null) => void
 ): (node: T | null) => void {
   return React.useCallback(
     (node: T | null) => {
+      place(node);
       if (typeof forwarded === "function") forwarded(node);
       else if (forwarded) forwarded.current = node;
       guardSubmenuRows(node);
     },
-    [forwarded]
+    [forwarded, place]
   );
 }
 
@@ -358,20 +361,39 @@ export const DropdownMenuSubTrigger = React.forwardRef<
 ));
 DropdownMenuSubTrigger.displayName = MenuPrimitive.SubTrigger.displayName;
 
+/**
+ * 하위 판의 가로 간격. 옆에 설 자리가 어느 쪽에도 없는 좁은 창(폰 폭의 프로필 메뉴 · 작업 거르기)에서는 Radix 가 뒤집기만 할 뿐
+ * 가로로 밀지 않아 판이 화면 밖으로 나간다(#8057). 그때만 부모 판 위로 겹쳐, 오른끝이 창 끝에서 8px 안에 서게 한다.
+ */
+export function useSubmenuSideOffset(): [number, (panel: HTMLElement | null) => void] {
+  const [offset, setOffset] = React.useState(SUBMENU_SIDE_OFFSET);
+  const place = React.useCallback((panel: HTMLElement | null) => {
+    const trigger = document.getElementById(panel?.getAttribute("aria-labelledby") ?? "");
+    if (!panel || !trigger) return;
+    const row = trigger.getBoundingClientRect();
+    const reach = SUBMENU_SIDE_OFFSET + panel.offsetWidth;
+    const edge = window.innerWidth - SUBMENU_COLLISION_PADDING;
+    if (row.right + reach <= edge || row.left - reach >= SUBMENU_COLLISION_PADDING) return;
+    setOffset(Math.max(SUBMENU_COLLISION_PADDING, edge - panel.offsetWidth) - row.right);
+  }, []);
+  return [offset, place];
+}
+
 export const DropdownMenuSubContent = React.forwardRef<
   React.ElementRef<typeof MenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof MenuPrimitive.SubContent> & {
     container?: HTMLElement | null;
   }
 >(({ className, container, ...props }, ref) => {
-  const guardedRef = useSubmenuGuardRef(ref);
+  const [sideOffset, placeRef] = useSubmenuSideOffset();
+  const guardedRef = useSubmenuGuardRef(ref, placeRef);
   return (
     <MenuPrimitive.Portal container={container ?? undefined}>
       <MenuPrimitive.SubContent
         ref={guardedRef}
-        sideOffset={SUBMENU_SIDE_OFFSET}
+        sideOffset={sideOffset}
         alignOffset={SUBMENU_ALIGN_OFFSET}
-        collisionPadding={8}
+        collisionPadding={SUBMENU_COLLISION_PADDING}
         className={cn(submenuPanelClass, POPOVER_MOTION, className)}
         {...props}
         data-overlay-layer="surface"

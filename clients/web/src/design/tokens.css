@@ -624,6 +624,13 @@
    * 같은 이유로 이름을 갖는다. */
   --spacing-action-sm: 96px;
 
+  /* 안에서 스스로 스크롤하는 낮은 상자의 높이 상한 (#8057). `max-h-60` · `max-h-40` 은 이 폐쇄 스케일에서 CSS 가
+   * 생성되지 않아 전달 기록 · 원본 데이터 · 공유 대상 목록이 끝없이 길어졌다. 세로이고 pane도 아니라 이름을 갖는다. */
+  --spacing-scroll-box: 240px;
+
+  /* 색 값(`#RRGGBB`) 입력 칸의 가로 (#8057). 고정폭 일곱 글자 + 좌우 12. `w-28` 은 생성되지 않았다. */
+  --spacing-hex-field: 112px;
+
   /* 프로필 사진 행의 단추 가로 (#3277 R1 H-1). 「사진 올리기」는 79px,
    * 진행 낱말 「올리는 중」은 스피너와 92.63px 라서, 라벨이 바뀔 때마다 줄의 폭과
    * 옆 단추 자리가 움직였다. 모든 상태가 들어가는 112px 로 같은 폭에 세운다. `min-w-28` 은 이
@@ -646,8 +653,9 @@
    * 연결 목록에서 size="sm" 아웃라인 세 개(해제 · 도어벨 설정 · 재발급)를 **한 줄**
    * 에 담는 고정 열이다. 실측(Chromium, 빌드된 CSS, size="sm"): 해제 46.77 ·
    * 도어벨 설정 81.19 · 재발급 57.14 = 185.09. gap-1×2 8 + px-2×2 16 = 209.09.
-   * 240 은 더 긴 라벨을 위해 ~31px 를 남긴다 — 6px 여유가 아니다. */
-  --spacing-action-band: 240px;
+   * 옛 값 240 은 긴 라벨 몫으로 31px 를 남겼는데, AI 화면으로 옮긴 뒤 1024 창에서 그 몫이 이름을 이름-바닥(144) 아래로
+   * 눌렀다(실측 123). 이제 라벨이 더 긴 언어에서는 넘치는 단추가 띠 안에서 다음 줄로 접힌다(#8057). */
+  --spacing-action-band: 216px;
 
   /* Panes are a third dimension: a secondary column is wider than any rhythm
    * step, so it gets a NAME rather than an off-grid number. Keeping them here
@@ -660,7 +668,7 @@
   --spacing-pane-sm: 192px;
   /* 넓은 메뉴 판 (#6082, 2026-11-30 시안 3 S1). 프로필 메뉴는 머리 카드(사진 32 · 이름 · 「@핸들 · 워크스페이스」)와
    * 키캡이 끝에 붙는 줄(「설정 ⌘,」)을 한 줄에 담는다. 192 에서는 둘째 줄이 말줄임으로 잘렸다. 240 은 시안이 정한
-   * 값이고 `--spacing-action-band`(240)와 숫자만 같다(뜻이 달라 이름을 따로 둔다). 좁은 창에서는 판이 가용 폭에서
+   * 값이다. 좁은 창에서는 판이 가용 폭에서
    * 멈춘다(`max-w-menu-available`). */
   --spacing-menu-wide: 240px;
   /* 고르개(`ListboxSelect`) 열린 목록 판의 폭 바닥 · 천장 (시안 10 H3 · #6590).
@@ -1853,6 +1861,9 @@
    * 그 위를 덮는 서랍이 된다(sidebar-drawer). 셸이 창이라는 계약은 그대로다 —
    * `overflow: clip`이 닫힌 서랍을 잘라내므로 가로 스크롤은 생기지 않는다. */
   @media (width < 600px) {
+    /* 폰 폭의 서랍(`sidebar-drawer`)은 셸 **안에서만** 겨룬다 (#8057). 서랍 층(300)이 셸 밖으로 새면 포털된 다이얼로그의 스크림(200)
+     * 위에 서서, 창을 열어도 서랍만 환하게 남아 누를 수 있는 것처럼 보였다. */
+    isolation: isolate;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
 
@@ -2815,6 +2826,136 @@
     @apply rail-ask-target;
   }
 }
+/* 부른 글 아래 한 장 (#8075, 시안 W2). 세 줄의 높이를 여기서 정한다: 무엇이 서도(단계 · 물음 · 승인 단추 · 멈추기 확인 · 두 줄짜리 까닭) 장의
+ * 높이가 같아서 위아래 글이 움직이지 않는다. 글자 크기 설정을 키우면 줄 높이를 따라 함께 자란다. 폰 폭의 셋째 줄은 누르는 면 44다. */
+@utility request-card {
+  --request-card-foot: max(var(--spacing-control-sm), calc(var(--text-timestamp) * 2.5));
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    max(var(--spacing-6), var(--text-body--line-height))
+    max(var(--spacing-admin-chip), var(--text-body--line-height))
+    var(--request-card-foot);
+  align-items: center;
+  gap: var(--spacing-2);
+  max-inline-size: 470px; /* 시안 W2의 폭 */
+  margin-block-start: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background-color: var(--surface);
+  text-align: start;
+
+  @media (width < 600px) {
+    --request-card-foot: max(var(--tap-target), calc(var(--text-timestamp) * 2.5));
+  }
+}
+/* 장의 이름 단추. 누르는 면은 장 전체이고, 눌림에 줄어들지 않는다(줄어들면 면의 기준이 단추로 바뀌어 누름이 새어 나간다). */
+@utility request-card-open {
+  scale: none !important;
+  transform: none !important;
+  block-size: auto;
+  min-block-size: 0 !important;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-xl);
+  }
+}
+/* 멈추기의 확인과 결과: 둘째 · 셋째 줄 자리를 덮는다. */
+@utility request-card-over {
+  position: absolute;
+  inset: auto var(--spacing-3) var(--spacing-3);
+  block-size: calc(var(--request-card-foot) + var(--spacing-2) + max(var(--spacing-admin-chip), var(--text-body--line-height)));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-color: var(--surface);
+
+  & > div > p,
+  & > p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+  }
+  /* 결과만 남으면 두 줄 자리를 다 쓴다. */
+  & > p:only-child {
+    -webkit-line-clamp: 3;
+  }
+}
+/* 셋째 줄의 까닭(끊김 · 누구를 기다리나): 촘촘한 두 줄까지. */
+@utility request-card-aside {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-timestamp);
+  line-height: 1.25;
+  text-align: end;
+  word-break: keep-all;
+}
+@utility request-card-wake {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  align-items: center;
+  gap: var(--spacing-2);
+
+  & > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+  }
+}
+/* 폰 폭의 단추는 높이 44라 두 글자면 동그라미가 된다: 알약으로 보이게 폭을 준다. */
+@utility request-card-foot {
+  @media (width < 600px) {
+    & [data-decision],
+    & [data-testid^="agent-work-panel-stop-"]:is(button) {
+      min-inline-size: calc(var(--tap-target) * 1.5);
+    }
+  }
+}
+/* 결정 단추와 실패 문장. 문장이 서면 「담당」이 자리를 내준다. */
+@utility request-card-actions {
+  & > div {
+    flex-flow: row-reverse nowrap;
+  }
+  & [data-tone] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--text-timestamp);
+    line-height: 1.25;
+    white-space: normal;
+    word-break: keep-all;
+  }
+}
+@utility request-card-foot {
+  &:has([data-tone]) .request-card-who {
+    display: none;
+  }
+  /* 멈추기 확인이 덮은 단추에는 초점도 닿지 않는다. */
+  &:has(> .request-card-over) > :not(.request-card-over) {
+    visibility: hidden;
+  }
+  &:has([data-tone]) :is(.request-card-decide, .request-card-decide > div) {
+    flex: 1 1 0;
+  }
+}
 /* 그 줄의 단추 하나: 폰 폭에서도 그림은 28 그대로 두고, 누르는 면만 칸 높이(44)로 넓힌다. 44로 키운 그림은 동그라미가 되어 위아래로
  * 대화와 입력창 카드에 붙는다. `!important`는 폰 폭의 1급 액션 규칙(`[data-testid$="-approve"]` 최소 44)이 레이어 밖에 있어서다: 그 규칙이
  * 지키는 44는 여기서 `::after`가 진다. */
@@ -2890,6 +3031,12 @@
  * 알약이 되었다. `--radius-*` 사다리에 값을 더하지 않는다(폰이 사다리를 대조한다). */
 @utility image-corner {
   border-radius: min(var(--radius-md), 25%);
+}
+
+/* 이미지 위 행동 줄의 위쪽 자리 (#8054, README §2.10). 위에서 8 띄우되, 렌더된 높이가 48보다 낮으면 세로 가운데다(50% − 줄 높이의 절반이
+ * 8보다 작아진다). 퍼센트가 렌더된 높이를 따라가므로 열이 좁아 규칙 상자보다 낮게 선 가로 캡처(말풍선 420에서 2072×110 → 높이 22)도 맞는다. */
+@utility image-actions-top {
+  top: min(8px, calc(50% - var(--spacing-control) / 2));
 }
 
 @utility composer-card {
@@ -4116,10 +4263,7 @@
 /* 자격 행 3열 (#2204 R8). 임의 `grid-cols-[…]` 금지 — 밴드 폭은
  * `--spacing-action-band` 이름이다. `lg`(뷰포트 ≥1024) 에서만 붙인다.
  *
- * 산술: 설정 셸은 ≥600에서 목록 `--w-settings-nav`(240) + 본문 p-6(48).
- * 1024 → 본문 ≥736, 목록 ≈734. 목록 − 테두리 2 − ps-3 12 − band 240 −
- * column-gap 12×2 − facts. 실측 이름 상자: SHORT 김인턴 302.5 / hermes 282.4
- * (LONG 45자도 302.5). 둘 다 ≥ 144, 여유 있음. 720 → 본문 ≈430. 같은 3열은
+ * 산술(#8057, AI 화면의 외부 연결): 1024 창에서 LONG 45자 이름 글자의 폭이 147이다(이름-바닥 144). 720 창에서는 같은 3열이
  * 이름에 144를 남기지 못하므로 접는다. */
 @utility credentials-row-grid {
   display: grid;
@@ -4129,10 +4273,10 @@
   align-items: stretch;
 }
 
-/* 한 칸(stack) 행 본문의 이름 칸: 하한 이름-바닥에서 시작해 남는 폭을 먹는다.
+/* 한 칸(stack) 행 본문의 이름 칸: 하한(타일 36 + 틈 12 + 이름-바닥)에서 시작해 남는 폭을 먹는다. 바닥은 **이름 글자**의 폭이다(#8057).
  * `flex: 1`은 기준 폭이 0%라 `flex-wrap`이 접을 줄을 몰라서 이 유틸이 있다. */
 @utility credentials-row-name-fold {
-  flex: 1 1 var(--spacing-name-floor);
+  flex: 1 1 calc(var(--spacing-admin-tile) + var(--spacing-3) + var(--spacing-name-floor));
 }
 
 /* 선택 행의 2px 액센트 바. `cn("border-b","border-l-2")` 는 폭을 지우지 않는다.
@@ -4165,8 +4309,24 @@
   @media (width < 600px) {
     display: flex;
     align-items: center;
-    gap: var(--spacing-2);
     inline-size: auto;
+    overflow: hidden;
+    padding-inline: var(--spacing-2) 0;
+    border-block-end: 1px solid var(--line);
+  }
+}
+
+/* 섹션이 서는 줄. 넓은 창에서는 상자가 아니라 목록 열의 일부다(`contents`). 폰에서는 이 줄만 가로로 스크롤하고 나가는 단추는
+ * 줄 왼쪽에 그대로 선다(#8057). */
+@utility settings-nav-strip {
+  display: contents;
+
+  @media (width < 600px) {
+    display: flex;
+    flex: 1;
+    min-inline-size: 0;
+    align-items: center;
+    gap: var(--spacing-2);
     overflow-x: auto;
     overflow-y: hidden;
     padding-inline: var(--spacing-6);
@@ -4178,7 +4338,6 @@
       black calc(100% - var(--spacing-6)),
       transparent
     );
-    border-block-end: 1px solid var(--line);
   }
 }
 

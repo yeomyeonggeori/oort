@@ -17,7 +17,6 @@ import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
 import { AgentCard } from "./AgentCard";
-import { ThreadRequestSummary } from "./ThreadRequestSummary";
 import { ThreadSummaryLine } from "./ThreadSummary";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
@@ -133,8 +132,7 @@ import {
   useRowRovingFocus,
 } from "./rowFocus";
 import { useRowClockPlacement } from "./rowClockPlacement";
-import type { BubbleView } from "./bubbleRows";
-import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
+import { attachmentBlock, type BubbleView } from "./bubbleRows";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
 import { SentViaMark } from "./SentViaMark";
@@ -184,6 +182,7 @@ import { useSendArrive } from "./sendArrive";
 import { appearanceSuggestionEnvelope, commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
 import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
+import { RequestCards } from "@/features/agents/RequestCards";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 
@@ -358,9 +357,6 @@ function AvatarProfileButton({ testId, agent, profile, children }: { testId: str
   );
 }
 
-/** 보낸 쪽 위 · 아래가 맞닿았는지로 모서리 묶음 안의 자리를 되찾는다(코어 `bubbleLayout`의 `cornerPosition`과 같은 규칙). */
-const bubblePositionOf = (top: boolean, bottom: boolean): BubblePosition => (top ? (bottom ? "middle" : "last") : bottom ? "first" : "single");
-
 /** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
 export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, openProfile, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number | null; aside?: ReactNode; bar?: ReactNode; rx?: ReactNode; bare?: boolean; openProfile?: AuthorProfile; children: ReactNode }) {
   // `plain`: 본문이 없는 글(첨부만 · 쉬는 카드)에 빈 말풍선을 세우지 않고, 고치는 중인 편집 칸은 내 말풍선의 색 다시 묶기 밖에 둔다.
@@ -431,6 +427,7 @@ export function MessageRow({
   onEntranceConsumed,
   sendArriveKey,
   runStatus,
+  standingCards,
   showThought = false,
   channelKind,
   channelArchived = false,
@@ -551,6 +548,11 @@ export function MessageRow({
    * (남의 메시지·스레드 패널·작업 로그) 줄이 없다. 빈 배열은 「아직 없음」이다.
    */
   runStatus?: readonly AgentRunProgress[];
+  /**
+   * 부른 글 아래 한 장이 서는 run들(소문자 id, #8075). 타임라인이 정한다. 없으면(에이전트 DM · 스레드 패널) 장이 서지 않는 자리라
+   * 칩과 예외 줄이 예전대로 말한다.
+   */
+  standingCards?: ReadonlySet<string>;
   /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
   showThought?: boolean;
   /** 가상 목록 바깥에서 알림 다시 받기 상자를 소유할 때 넘긴다(#6587). */
@@ -646,6 +648,9 @@ export function MessageRow({
   // 이어지는 행에서는 시각이 서는 거터 칸에 아이콘 칩이 선다.
   const hasRunChip = runStatus !== undefined && runStatus.length > 0;
   const hasRequestBundle = runStatus?.some((run) => runBundleSnapshot(run) !== undefined) ?? false;
+  // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
+  const chipRuns = standingCards === undefined || runStatus === undefined ? runStatus : runStatus.filter((run) => !standingCards.has(run.id.toLowerCase()));
+  const hasCard = chipRuns !== undefined && runStatus !== undefined && chipRuns.length < runStatus.length;
   const receiptRunId = receiptRunIdFor({
     message,
     isAgent,
@@ -718,7 +723,9 @@ export function MessageRow({
   // 목록에서 다시 보이므로 한 번 잘못 말하면 그 말이 남는다.
   const previewText =
     message.body?.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
-  const rollup = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
+  const threadRow = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
+  // 장이 선 글의 답글 줄은 장 안에 선다: 답이 달리는 순간 새 줄이 생겨 대화가 밀리지 않는다.
+  const rollup = hasCard ? null : threadRow;
   const showsDevMark = !deleted && message.sentVia === "dev";
   const showsEditedMark = message.state === "edited" && !editing;
   // 이슈 #1146 M3 — 이 행이 고정돼 있다는 흔적. 왜 그리는지·왜 이 줄인지·왜
@@ -1109,13 +1116,9 @@ export function MessageRow({
   // 반응 알약 · 시각 · 사진은 글에 한 번, 맨 아래 덩어리에 선다.
   const attBlock = bubble !== undefined && bubble.content !== "fullCard" && !deleted && attachments.length > 0 && (bubbleBare || bubbleShaped);
   const pillRow = bubbleShaped || attBlock;
-  const [senderTop, senderBottom] = bubble?.side === "mine" ? (["tr", "br"] as const) : (["tl", "bl"] as const);
-  const textView = bubble && attBlock && bubbleShaped ? { ...bubble, avatarSize: 0, joins: [...bubble.joins.filter((c) => c !== senderBottom), senderBottom] } : bubble;
-  const attBubble = bubble && attBlock ? {
-    mine: bubble.side === "mine",
-    position: bubblePositionOf(bubble.joins.includes(senderTop), bubble.joins.includes(senderBottom)),
-    hasText: bubbleShaped,
-  } : undefined;
+  const blocks = bubble && attBlock ? attachmentBlock(bubble, bubbleShaped) : undefined;
+  const textView = blocks && bubbleShaped ? blocks.textView : bubble;
+  const attBubble = blocks?.attachment;
   // 반응 칩: 말풍선이 서는 행이면 닻 안의 알약(R-1), 그 밖(줄 꼴 · 본문 없는 글 · 넓은 카드)은 꼬리 아래 칩 줄(R-4).
   const reactionChips = (inBubble: boolean) => actions && (
     <ReactionChips
@@ -1290,7 +1293,7 @@ export function MessageRow({
           </time>
           {/* 이어지는 행의 상태 칩 (#4619 planner 결정 2). 이 행에는 머리 줄이 없어 칩이 설 자리가 시각이 서는
               이 거터 칸뿐이다. `absolute`라서 행 높이도 본문 자리도 움직이지 않는다. */}
-          {hasRunChip && <GutterTriggerChip runs={runStatus} directory={directory} />}
+          {hasRunChip && <GutterTriggerChip runs={chipRuns ?? runStatus} directory={directory} />}
           </>
         )}
       </div>
@@ -1362,7 +1365,7 @@ export function MessageRow({
                 머리 줄이 없는 이어지는 행의 칩은 위 거터의 `GutterTriggerChip`이다. */}
             {runStatus !== undefined && runStatus.length > 0 && (
               <MessageTriggerChip
-                runs={runStatus}
+                runs={chipRuns ?? runStatus}
                 directory={directory}
                 onOpenBundle={onOpenThread || runStatus.some((run) => run.phase === "awaiting_approval" || run.phase === "paused") ? (opener, runIds) => {
                   const awaiting = runStatus.some((run) => runIds.includes(run.id) && (run.phase === "awaiting_approval" || run.phase === "paused"));
@@ -1374,7 +1377,7 @@ export function MessageRow({
           </div>
         )}
         {signal !== null && !bubble?.showName && !(startsGroup && !bubble) && (
-          <div className="mb-0.5 flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
+          <div className="mb-px flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
             <SignalOriginBadges signal={signal} />
           </div>
         )}
@@ -1652,24 +1655,42 @@ export function MessageRow({
             {/* 스레드 요약 줄의 「작업 중」 칩 (#4619 E). 답글이 달리는 루트를 **누가 불렀든** 그 일이 지금
                 진행 중이면 요약 줄에 같은 칩이 선다. 루트가 아닌 답글이 일으킨 run은 루트를 알 길이 없어
                 (진행 읽기에 rootId가 없다) 여기 서지 않는다. */}
-            {rollup && !hasRequestBundle && runStatus !== undefined && runStatus.length > 0 && (
-              <ThreadWorkChip runs={runStatus} directory={directory} />
+            {rollup && !hasRequestBundle && chipRuns !== undefined && chipRuns.length > 0 && (
+              <ThreadWorkChip runs={chipRuns} directory={directory} />
             )}
           </div>
         )}
-        {hasRequestBundle && showRollup && onOpenThread && runStatus && <ThreadRequestSummary runs={runStatus} onOpen={(event?: React.MouseEvent<HTMLButtonElement>) => openRunStage(event?.currentTarget ?? null)} />}
-        {/* 에이전트를 부른 메시지(누가 불렀든)의 **예외 줄** (#3824 → #4619): 평소의 진행은 레일과 칩이 말하고, 이 줄은
-            아직 받지 않았어요·깨우는 신호가 닿지 않음·실패·시간 초과일 때만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
+        {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM과
+            스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
         {runStatus !== undefined && (
           <div className="flex min-w-0 flex-col empty:hidden" data-testid="message-run-status-slot">
-            <MessageRunStatus
-              messageId={message.id}
-              channelId={message.channelId}
-              createdAtMs={message.createdAtMs}
-              requesterId={message.authorMemberId}
-              runs={runStatus}
-              directory={directory}
-            />
+            {standingCards !== undefined ? (
+              <RequestCards
+                messageId={message.id}
+                channelId={message.channelId}
+                createdAtMs={message.createdAtMs}
+                requesterId={message.authorMemberId}
+                body={deleted ? null : message.body}
+                runs={runStatus}
+                standing={standingCards}
+                directory={directory}
+                thread={
+                  threadRow === null ? null : (
+                    <ThreadSummaryLine rollup={threadRow} directory={directory} onOpen={onOpenThread ? () => onOpenThread(message) : undefined} />
+                  )
+                }
+                onOpenDecision={(opener, runId) => openRunStage(opener, [runId])}
+              />
+            ) : (
+              <MessageRunStatus
+                messageId={message.id}
+                channelId={message.channelId}
+                createdAtMs={message.createdAtMs}
+                requesterId={message.authorMemberId}
+                runs={runStatus}
+                directory={directory}
+              />
+            )}
           </div>
         )}
         {showThought && runStatus !== undefined && (runStatus.length === 0
@@ -1682,18 +1703,18 @@ export function MessageRow({
             data-testid="message-renotify-notice"
             data-phase={renotifyState.notice.phase}
             className={cn(
-              "mt-1 flex flex-wrap items-start gap-1.5 text-meta leading-snug",
+              "mt-1 flex flex-wrap items-start gap-1 text-meta leading-snug",
               renotifyInline.tone === "warn" ? "text-warn" : "text-ink-muted"
             )}
           >
             {renotifyState.notice.phase === "pending" ? (
-              <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <Loader2 className="mt-px size-3 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : renotifyState.notice.phase === "accepted" ? (
-              <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <Check className="mt-px size-3 shrink-0" aria-hidden="true" />
             ) : renotifyState.notice.phase === "network_error" ? (
-              <WifiOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <WifiOff className="mt-px size-3 shrink-0" aria-hidden="true" />
             ) : (
-              <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <AlertCircle className="mt-px size-3 shrink-0" aria-hidden="true" />
             )}
             <span>{renotifyInline.text}</span>
             {renotifyInline.retryable && (

@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.create": [
     {
       "type": 0,
-      "value": "無法建立位址。"
+      "value": "無法建立 Webhook。"
     }
   ],
   "inboundWebhooks.error.deliveries": [
@@ -139,13 +139,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.list": [
     {
       "type": 0,
-      "value": "無法載入入站位址清單。"
+      "value": "無法載入傳入 Webhook。"
     }
   ],
   "inboundWebhooks.error.revoke": [
     {
       "type": 0,
-      "value": "無法撤銷位址。"
+      "value": "無法撤銷 Webhook。"
     }
   ],
   "inboundWebhooks.error.rotate": [
@@ -175,7 +175,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status403": [
     {
       "type": 0,
-      "value": "只有工作區擁有者與管理員可以管理入站位址。"
+      "value": "只有擁有者與管理員可以管理傳入 Webhook。"
     }
   ],
   "inboundWebhooks.error.status404Create": [
@@ -187,13 +187,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status404Row": [
     {
       "type": 0,
-      "value": "伺服器上已不存在此位址，請重新整理清單。"
+      "value": "伺服器上已不存在此 Webhook，請重新整理清單。"
     }
   ],
   "inboundWebhooks.error.status409": [
     {
       "type": 0,
-      "value": "此位址已撤銷，請重新整理清單。"
+      "value": "此 Webhook 已撤銷，請重新整理清單。"
     }
   ],
   "inboundWebhooks.error.status429": [
@@ -217,7 +217,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.update": [
     {
       "type": 0,
-      "value": "無法更新位址設定。"
+      "value": "無法更新 Webhook 設定。"
     }
   ],
   "inboundWebhooks.error.wireShape": [
@@ -337,7 +337,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.automationUnavailableNote": [
     {
       "type": 0,
-      "value": "目前伺服器僅支援建立與管理手動接收位址，暫不支援在此開啟負責智能體與自動執行設定。"
+      "value": "此伺服器尚不支援負責智能體與自動執行。"
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -361,7 +361,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.channelHint": [
     {
       "type": 0,
-      "value": "只能選擇未封存的公開或私人頻道，不可選擇私訊或機密頻道。"
+      "value": "無法選擇私訊與機密頻道。"
     }
   ],
   "inboundWebhooks.form.channelLabel": [
@@ -391,19 +391,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.createLead": [
     {
       "type": 0,
-      "value": "僅顯示一次的位址或簽章密鑰關閉後無法再次查看。"
+      "value": "位址或簽章密鑰僅在建立後顯示一次。"
     }
   ],
   "inboundWebhooks.form.createTitle": [
     {
       "type": 0,
-      "value": "建立位址"
+      "value": "建立 Webhook"
     }
   ],
   "inboundWebhooks.form.editTitle": [
     {
       "type": 0,
-      "value": "編輯位址設定"
+      "value": "編輯 Webhook 設定"
     }
   ],
   "inboundWebhooks.form.excludedPathsFixed": [
@@ -576,7 +576,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.nameHint": [
     {
       "type": 0,
-      "value": "用於在清單中區分此位址，最多 "
+      "value": "最多 "
     },
     {
       "type": 1,
@@ -842,7 +842,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.notes.summaryLabel": [
     {
       "type": 0,
-      "value": "入站位址沒有動靜時: 傳回給傳送端的拒絕代碼"
+      "value": "收不到訊息時：傳回給傳送端的拒絕代碼"
     }
   ],
   "inboundWebhooks.reveal.addressLabel": [
@@ -1247,7 +1247,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.recreateOverlap24h": [
     {
       "type": 0,
-      "value": "24 小時重疊"
+      "value": "24 小時後停用"
     }
   ],
   "inboundWebhooks.row.recreateOverlap24hDetail": [
@@ -1488,7 +1488,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.urlSecretRecoveryHint": [
     {
       "type": 0,
-      "value": "此格式位址本身即密鑰，無法再次查看。如需新位址請重新建立。"
+      "value": "此位址無法再次檢視。如有需要，請重新建立。"
     }
   ],
   "inboundWebhooks.section.busyCreateReason": [
@@ -1506,25 +1506,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyDetail": [
     {
       "type": 0,
-      "value": "在下方選擇頻道與接收格式即可建立入站位址。"
+      "value": "在下方選擇頻道即可建立。"
     }
   ],
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚未建立入站位址。"
+      "value": "尚無傳入 Webhook。"
     }
   ],
   "inboundWebhooks.section.introLine1": [
     {
       "type": 0,
-      "value": "建立並管理頻道入站位址，讓外部服務向此工作區傳送訊號。"
-    }
-  ],
-  "inboundWebhooks.section.introLine2": [
-    {
-      "type": 0,
-      "value": "僅顯示一次的位址或簽章密鑰關閉後無法再次查看，伺服器不保存明文。"
+      "value": "在頻道中接收外部服務的通知。"
     }
   ],
   "inboundWebhooks.section.noChannelCreateReason": [
@@ -1536,19 +1530,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "如需入站位址，請向工作區擁有者或管理員提出請求。"
+      "value": "如有需要，請洽擁有者或管理員。"
     }
   ],
   "inboundWebhooks.section.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "只有工作區擁有者與管理員可以建立或管理入站位址。"
+      "value": "只有擁有者與管理員可以管理傳入 Webhook。"
     }
   ],
   "inboundWebhooks.section.title": [
     {
       "type": 0,
-      "value": "入站位址"
+      "value": "傳入 Webhook"
     }
   ]
 };

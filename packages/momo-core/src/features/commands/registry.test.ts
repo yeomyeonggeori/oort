@@ -178,7 +178,7 @@ describe("명령 레지스트리", () => {
       agentRoutingCommandId("a-2"),
     ]);
     expect(routing.map((command) => command.memberId)).toEqual(["a-1", "a-2"]);
-    expect(routing[0]?.title).toBe("김인턴 라우팅");
+    expect(routing[0]?.title).toBe("김인턴 모델 설정");
     expect(routing[0]?.meta).toBe("@intern");
   });
 
@@ -265,19 +265,19 @@ describe("명령 레지스트리", () => {
     const aiCommands = commands.filter((c) => c.id.startsWith("nav.ai"));
     expect(aiCommands.map((c) => (c.titleKey ? ko(c.titleKey) : c.title))).toEqual([
       "AI",
-      "내 AI 계정",
-      "팀 API 키",
+      "내 도구",
+      "모델과 키",
       "AI 에이전트",
       "외부 연결",
     ]);
     // 영어로 켠 화면의 AI 이동 명령 이름 · 상태 문구에는 한글이 0자다(#6851).
     const enTitles = aiCommands.map((c) => (c.titleKey ? en(c.titleKey) : c.title));
-    expect(enTitles).toEqual(["AI", "My AI accounts", "Team API key", "AI agents", "External connections"]);
+    expect(enTitles).toEqual(["AI", "My tools", "Models and keys", "AI agents", "External connections"]);
     for (const text of enTitles) expect(text, text).not.toMatch(/[가-힣]/);
     const sectionResults = results.slice(1);
     expect(sectionResults.map((r) => (r.statusKey ? ko(r.statusKey) : r.status))).toEqual([
-      "내 AI 계정으로 이동",
-      "팀 API 키로 이동",
+      "내 도구로 이동",
+      "모델과 키로 이동",
       "AI 에이전트로 이동",
       "외부 연결로 이동",
     ]);

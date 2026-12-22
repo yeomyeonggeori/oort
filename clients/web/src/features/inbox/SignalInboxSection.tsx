@@ -159,15 +159,15 @@ export function SignalInboxSection({
               data-escalation={item.escalation}
               className="flex min-w-0 flex-col gap-2 px-4 py-3 focus-visible:focus-ring"
             >
-              <div className="flex min-w-0 items-start gap-2.5">
+              <div className="flex min-w-0 items-start gap-2">
                 <span
                   aria-hidden="true"
-                  className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-hover"
+                  className="mt-px flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-hover"
                 >
                   <SignalLeadIcon escalation={item.escalation} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-px">
                     <span
                       className={cn(
                         "min-w-0 break-words text-body",
@@ -180,7 +180,7 @@ export function SignalInboxSection({
                     <span className="shrink-0 text-meta text-ink-muted">{timeText}</span>
                   </div>
                   <p
-                    className="mt-0.5 min-w-0 break-words text-meta text-ink-muted"
+                    className="mt-px min-w-0 break-words text-meta text-ink-muted"
                     data-testid={`inbox-signal-source-${item.signalId}`}
                   >
                     {sourceText}
@@ -241,7 +241,7 @@ export function SignalInboxSection({
               )}
 
               <div
-                className="flex min-w-0 flex-wrap items-center gap-2 pt-0.5"
+                className="flex min-w-0 flex-wrap items-center gap-2 pt-px"
                 data-testid={`inbox-signal-actions-${item.signalId}`}
               >
                 {!isClaimed && (

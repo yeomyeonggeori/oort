@@ -38,7 +38,7 @@ import {__resetSpawnPort} from '../src/features/work/ask/spawnPort';
 import {sweepHangulWord, sweepLineHeadroom, type Walkable} from './fixtures/hangulWord';
 
 // =============================================================================
-// wh-U6 (#7473) — 폰 AI 시트 「외부 연결」에서 받는 주소와 보내는 알림을 읽기 전용으로 보기.
+// wh-U6 (#7473) — 폰 AI 시트 「외부 연결」에서 들어오는 웹훅와 나가는 웹훅을 읽기 전용으로 보기.
 //
 // Acceptance 대조:
 //   1. 소유자·관리자에게 두 줄. 비관리자(담당 사람 포함)·게스트·미해결 명부는 입구 0 · 주소 요청 0.
@@ -504,7 +504,7 @@ afterEach(() => {
 });
 
 describe('층 쌓기 (navReducer)', () => {
-  it('받는 주소 · 보내는 알림: 목록 → 상세(식별자만 보관) → 뒤로 → 목록 → 뒤로 → 닫힘, 상호 배타적', () => {
+  it('들어오는 웹훅 · 나가는 웹훅: 목록 → 상세(식별자만 보관) → 뒤로 → 목록 → 뒤로 → 닫힘, 상호 배타적', () => {
     let state: NavState = navReducer(INITIAL_NAV, {type: 'openIncomingAddressesList'});
     expect(state.incomingAddresses).toEqual({kind: 'list'});
     state = navReducer(state, {
@@ -540,7 +540,7 @@ describe('층 쌓기 (navReducer)', () => {
 
 describe('수용기준 1 — 역할 경계 · 비관리자 요청 0 · 채널 밖 비공개 알림 0', () => {
   it.each<MembershipRole>(['owner', 'admin'])(
-    '%s 역할에게는 AI 시트 「외부 연결」 묶음에 받는 주소 · 보내는 알림 두 줄이 선다',
+    '%s 역할에게는 AI 시트 「외부 연결」 묶음에 들어오는 웹훅 · 나가는 웹훅 두 줄이 선다',
     async role => {
       const member = makeMember(ADMIN_A_ID, WS_A);
       setSession(member);
@@ -581,7 +581,7 @@ describe('수용기준 1 — 역할 경계 · 비관리자 요청 0 · 채널 �
     },
   );
 
-  it('비관리자(담당 사람 포함)가 받는 주소 · 보내는 알림 화면에 직접 진입해도 주소·알림 요청이 0개다', async () => {
+  it('비관리자(담당 사람 포함)가 들어오는 웹훅 · 나가는 웹훅 화면에 직접 진입해도 주소·알림 요청이 0개다', async () => {
     const member = makeMember(MEMBER_ID, WS_A, 'assignee');
     setSession(member);
     const fetchMock = installFetch({role: 'member', memberId: MEMBER_ID});
@@ -640,7 +640,7 @@ describe('수용기준 1 — 역할 경계 · 비관리자 요청 0 · 채널 �
       </SessionProvider>,
     );
     await waitFor(() => expect(screen.getByTestId('outgoing-detail-unavailable')).toBeTruthy());
-    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('보내는 알림');
+    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('나가는 웹훅');
     expect(screen.queryByTestId('outgoing-detail-summary')).toBeNull();
     const spoken = collectAccessibilityStrings(view.toJSON()).join('\n');
     expect(spoken).not.toContain('discord.com');
@@ -652,7 +652,7 @@ describe('수용기준 1 — 역할 경계 · 비관리자 요청 0 · 채널 �
 });
 
 describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 · 세션 전환 뒤 이전 값 0건', () => {
-  it('받는 주소 상세가 열린 상태에서 권한이 멤버로 바뀌면 제목·채널·요약·기록이 화면과 낭독에서 모두 사라진다', async () => {
+  it('들어오는 웹훅 상세가 열린 상태에서 권한이 멤버로 바뀌면 제목·채널·요약·기록이 화면과 낭독에서 모두 사라진다', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     let currentRole: MembershipRole = 'owner';
@@ -707,7 +707,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     });
 
     await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
-    expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('받는 주소');
+    expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('들어오는 웹훅');
     expect(screen.queryByTestId('incoming-detail-summary')).toBeNull();
     expect(screen.queryByTestId('incoming-receipts-list')).toBeNull();
 
@@ -796,7 +796,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     });
 
     await waitFor(() => expect(screen.getByTestId('incoming-detail-unavailable')).toBeTruthy());
-    expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('받는 주소');
+    expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('들어오는 웹훅');
     expect(screen.queryByTestId('incoming-detail-summary')).toBeNull();
     expect(screen.queryByTestId('incoming-receipts-list')).toBeNull();
 
@@ -865,7 +865,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     });
 
     await waitFor(() => expect(screen.getByTestId('incoming-detail-unavailable')).toBeTruthy());
-    expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('받는 주소');
+    expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('들어오는 웹훅');
     expect(screen.queryByTestId('incoming-detail-summary')).toBeNull();
     expect(screen.queryByTestId('incoming-receipts-list')).toBeNull();
 
@@ -878,7 +878,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     sharedClient.clear();
   });
 
-  it('보내는 알림 상세: 권한 상실 · 채널 탈퇴(channelKind 없음) · 배달 기록 404 뒤 이전 목적지·요약·기록이 화면과 낭독에서 모두 사라진다', async () => {
+  it('나가는 웹훅 상세: 권한 상실 · 채널 탈퇴(channelKind 없음) · 배달 기록 404 뒤 이전 목적지·요약·기록이 화면과 낭독에서 모두 사라진다', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     let currentRole: MembershipRole = 'owner';
@@ -966,7 +966,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       });
     });
     await waitFor(() => expect(screen.getByTestId('outgoing-detail-unavailable')).toBeTruthy());
-    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('보내는 알림');
+    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('나가는 웹훅');
     expect(screen.queryByTestId('outgoing-detail-summary')).toBeNull();
     for (const prior of ['hooks.slack.com/••••0000', 'ops-private', 'dlv-002']) {
       expect(JSON.stringify(view.toJSON())).not.toContain(prior);
@@ -999,7 +999,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       await sharedClient.invalidateQueries({queryKey: ['channels', WS_A]});
     });
     await waitFor(() => expect(screen.getByTestId('outgoing-detail-unavailable')).toBeTruthy());
-    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('보내는 알림');
+    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('나가는 웹훅');
     expect(screen.queryByTestId('outgoing-detail-summary')).toBeNull();
     for (const prior of ['hooks.slack.com/••••0000', 'ops-private', 'dlv-002']) {
       expect(JSON.stringify(view.toJSON())).not.toContain(prior);
@@ -1012,7 +1012,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
     });
     await waitFor(() => expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy());
-    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('보내는 알림');
+    expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('나가는 웹훅');
     for (const prior of ['hooks.slack.com/••••0000', 'ops-private', 'dlv-002']) {
       expect(JSON.stringify(view.toJSON())).not.toContain(prior);
       expect(collectAccessibilityStrings(view.toJSON()).join('\n')).not.toContain(prior);
@@ -1221,7 +1221,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     }
   });
 
-  it('High 1 회귀(AppShell 받는 주소) — 받기 기록 200 대조는 목록 유지, 404는 해당 비공개 항목을 목록·낭독에서도 제거, 403은 전체 차단', async () => {
+  it('High 1 회귀(AppShell 들어오는 웹훅) — 받기 기록 200 대조는 목록 유지, 404는 해당 비공개 항목을 목록·낭독에서도 제거, 403은 전체 차단', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     let receiptsStatus = 200;
@@ -1375,7 +1375,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
     }
   });
 
-  it('High 1 회귀(AppShell 보내는 알림) — 배달 기록 200 대조는 목록 유지, 404는 해당 비공개 항목을 목록·낭독에서도 제거, 403은 전체 차단', async () => {
+  it('High 1 회귀(AppShell 나가는 웹훅) — 배달 기록 200 대조는 목록 유지, 404는 해당 비공개 항목을 목록·낭독에서도 제거, 403은 전체 차단', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     let deliveriesStatus = 200;
@@ -1615,7 +1615,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       expect(sharedClient.getQueryState(['roster', WS_A])?.status).toBe('error');
 
       await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
-      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('받는 주소');
+      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('들어오는 웹훅');
       expect(screen.queryByTestId('incoming-detail-summary')).toBeNull();
       expect(screen.queryByTestId('incoming-receipts-list')).toBeNull();
       assertPaneAndAppClean(
@@ -1664,7 +1664,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
         await sharedClient.invalidateQueries({queryKey: ['roster', WS_A]});
       });
       await waitFor(() => expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy());
-      expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('보내는 알림');
+      expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('나가는 웹훅');
       expect(screen.queryByTestId('outgoing-detail-summary')).toBeNull();
       expect(screen.queryByTestId('outgoing-deliveries-list')).toBeNull();
       assertPaneAndAppClean(
@@ -2194,7 +2194,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       // Last query error is 500 (from auto-retry), yet first 403 MUST remain latched
       expect(sharedClient.getQueryState(workspaceKeys.roster(WS_A))?.status).toBe('error');
       await waitFor(() => expect(screen.getByTestId('incoming-detail-denied')).toBeTruthy());
-      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('받는 주소');
+      expect(screen.getByTestId('incoming-detail-title')).toHaveTextContent('들어오는 웹훅');
       expect(screen.queryByTestId('incoming-detail-summary')).toBeNull();
       expect(screen.queryByTestId('incoming-receipts-list')).toBeNull();
       assertPaneAndAppClean(
@@ -2257,7 +2257,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       });
       expect(rosterCalls).toBe(outRosterCallsBefore + 2);
       await waitFor(() => expect(screen.getByTestId('outgoing-detail-denied')).toBeTruthy());
-      expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('보내는 알림');
+      expect(screen.getByTestId('outgoing-detail-title')).toHaveTextContent('나가는 웹훅');
       expect(screen.queryByTestId('outgoing-detail-summary')).toBeNull();
       expect(screen.queryByTestId('outgoing-deliveries-list')).toBeNull();
       assertPaneAndAppClean(
@@ -2692,7 +2692,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
       const titleId =
         direction === 'incoming' ? 'incoming-detail-title' : 'outgoing-detail-title';
       const expectedGenericTitle =
-        direction === 'incoming' ? '받는 주소' : '보내는 알림';
+        direction === 'incoming' ? '들어오는 웹훅' : '나가는 웹훅';
       const summaryId =
         direction === 'incoming' ? 'incoming-detail-summary' : 'outgoing-detail-summary';
       const listId =
@@ -2995,7 +2995,7 @@ describe('High 1 · Medium 1 회귀 — 권한 · 채널 가입 변경 · 404 ·
 });
 
 describe('수용기준 2 · 4 — 최근 기록 최대 50건 · 받기 거절 vs 보내기 실패 구별 · 쓰기/복사/비밀/본문 0', () => {
-  it('받는 주소 상세: 최근 받기 기록 최대 50건, 「받기 거절」 표기, 단추는 뒤로가기뿐, 비밀·본문·비밀 주소 0건', async () => {
+  it('들어오는 웹훅 상세: 최근 받기 기록 최대 50건, 「받기 거절」 표기, 단추는 뒤로가기뿐, 비밀·본문·비밀 주소 0건', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     const fetchMock = installFetch({role: 'owner'});
@@ -3038,7 +3038,7 @@ describe('수용기준 2 · 4 — 최근 기록 최대 50건 · 받기 거절 vs
     }
   });
 
-  it('보내는 알림 상세: 최근 보내기 기록 최대 50건, 「보내기 실패」 표기, 단추는 뒤로가기뿐, 비밀·본문·비밀 주소 0건', async () => {
+  it('나가는 웹훅 상세: 최근 보내기 기록 최대 50건, 「보내기 실패」 표기, 단추는 뒤로가기뿐, 비밀·본문·비밀 주소 0건', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     const fetchMock = installFetch({role: 'owner'});
@@ -3098,7 +3098,7 @@ describe('수용기준 2 · 4 — 최근 기록 최대 50건 · 받기 거절 vs
     }
   });
 
-  it('High 2 회귀 — 보내는 알림 목록에서도 일반 경로의 비밀 표식은 사라지고 호스트만 화면과 낭독에 남는다', async () => {
+  it('High 2 회귀 — 나가는 웹훅 목록에서도 일반 경로의 비밀 표식은 사라지고 호스트만 화면과 낭독에 남는다', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     installFetch({
@@ -3145,7 +3145,7 @@ describe('수용기준 2 · 4 — 최근 기록 최대 50건 · 받기 거절 vs
 });
 
 describe('수용기준 3 — 네 상태(불러오는 중 · 빈 목록 · 실패 후 재시도 · 정상) + 공간/계정 전환 0건', () => {
-  it('받는 주소 · 보내는 알림 불러오는 중 상태', () => {
+  it('들어오는 웹훅 · 나가는 웹훅 불러오는 중 상태', () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     installFetch({role: 'owner', incomingPending: true, outgoingPending: true});
@@ -3159,7 +3159,7 @@ describe('수용기준 3 — 네 상태(불러오는 중 · 빈 목록 · 실패
     expect(screen.getByTestId('outgoing-notifications-loading')).toBeTruthy();
   });
 
-  it('받는 주소 · 보내는 알림 빈 목록 상태', async () => {
+  it('들어오는 웹훅 · 나가는 웹훅 빈 목록 상태', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     installFetch({role: 'owner', incomingRows: [], outgoingRows: []});
@@ -3173,7 +3173,7 @@ describe('수용기준 3 — 네 상태(불러오는 중 · 빈 목록 · 실패
     await waitFor(() => expect(screen.getByTestId('outgoing-notifications-empty')).toBeTruthy());
   });
 
-  it('받는 주소 · 보내는 알림 실패 후 재시도 → 정상 상태 (원시 오류 문자열 미노출)', async () => {
+  it('들어오는 웹훅 · 나가는 웹훅 실패 후 재시도 → 정상 상태 (원시 오류 문자열 미노출)', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     installFetch({role: 'owner', onIncomingFailOnce: true, onOutgoingFailOnce: true});
@@ -3323,7 +3323,7 @@ describe('수용기준 3 — 네 상태(불러오는 중 · 빈 목록 · 실패
 });
 
 describe('수용기준 5 — 영어 화면 한글 0 · 큰 글자 · 좁은 폭 · 밝게/어둡게 · 낭독 순서 · hangul-word', () => {
-  it('영어 화면(en-US): 받는 주소 · 보내는 알림 목록·상세 UI 문구에 한글이 0자다', async () => {
+  it('영어 화면(en-US): 들어오는 웹훅 · 나가는 웹훅 목록·상세 UI 문구에 한글이 0자다', async () => {
     const member = makeMember(ADMIN_A_ID, WS_A);
     setSession(member);
     installFetch({
@@ -3405,8 +3405,8 @@ describe('수용기준 5 — 영어 화면 한글 0 · 큰 글자 · 좁은 폭 
 
     // VoiceOver reading order: back -> title -> readonly note -> summary -> receipts
     const spoken = collectAccessibilityStrings(view.toJSON());
-    const idxBack = spoken.findIndex(s => s.includes('받는 주소 목록으로'));
-    const idxNote = spoken.findIndex(s => s.includes('폰에서는 상태와 최근 기록만 볼 수 있어요'));
+    const idxBack = spoken.findIndex(s => s.includes('들어오는 웹훅 목록으로'));
+    const idxNote = spoken.findIndex(s => s.includes('만들고 바꾸는 일은 웹이나 데스크탑에서 해요'));
     const idxSummary = spoken.findIndex(s => s.includes('상태, 수신 중'));
     const idxReceipt = spoken.findIndex(s => s.includes('받음') || s.includes('받기 거절'));
     expect(idxBack).toBeGreaterThanOrEqual(0);

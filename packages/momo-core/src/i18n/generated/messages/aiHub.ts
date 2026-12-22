@@ -125,8 +125,6 @@ export const messageKeys = [
   "aiHub.externalRow.externalAgentsCount",
   "aiHub.externalRow.externalAgentsDetail1",
   "aiHub.externalRow.externalAgentsDetail2",
-  "aiHub.externalRow.externalAgentsDetailLegacy",
-  "aiHub.externalRow.externalAgentsLegacy",
   "aiHub.externalRow.externalAgentsSettingsLine",
   "aiHub.externalRow.externalAgentsSummary",
   "aiHub.externalRow.externalAgentsTitle",
@@ -138,18 +136,11 @@ export const messageKeys = [
   "aiHub.externalRow.hostedBotInviteSummary",
   "aiHub.externalRow.hostedBotInviteTitle",
   "aiHub.externalRow.incomingCount",
-  "aiHub.externalRow.incomingDetail1",
-  "aiHub.externalRow.incomingDetail2",
-  "aiHub.externalRow.incomingDetailLegacy",
-  "aiHub.externalRow.incomingLegacy",
   "aiHub.externalRow.incomingSettingsLine",
   "aiHub.externalRow.incomingSummary",
   "aiHub.externalRow.incomingTitle",
   "aiHub.externalRow.outgoingCount",
-  "aiHub.externalRow.outgoingDetail1",
   "aiHub.externalRow.outgoingDetail2",
-  "aiHub.externalRow.outgoingDetailLegacy",
-  "aiHub.externalRow.outgoingLegacy",
   "aiHub.externalRow.outgoingSettingsLine",
   "aiHub.externalRow.outgoingSummary",
   "aiHub.externalRow.outgoingTitle",
@@ -381,6 +372,7 @@ export const messageKeys = [
   "aiHub.teamKeys.columnUsedBy",
   "aiHub.teamKeys.disconnect",
   "aiHub.teamKeys.emptyLine",
+  "aiHub.teamKeys.emptyTopLine",
   "aiHub.teamKeys.fallbackBadge",
   "aiHub.teamKeys.featureAppCommand",
   "aiHub.teamKeys.featureChannelSummary",
@@ -564,8 +556,6 @@ export const argumentSpecs = {
   },
   "aiHub.externalRow.externalAgentsDetail1": {},
   "aiHub.externalRow.externalAgentsDetail2": {},
-  "aiHub.externalRow.externalAgentsDetailLegacy": {},
-  "aiHub.externalRow.externalAgentsLegacy": {},
   "aiHub.externalRow.externalAgentsSettingsLine": {},
   "aiHub.externalRow.externalAgentsSummary": {},
   "aiHub.externalRow.externalAgentsTitle": {},
@@ -581,20 +571,13 @@ export const argumentSpecs = {
   "aiHub.externalRow.incomingCount": {
     "count": "number"
   },
-  "aiHub.externalRow.incomingDetail1": {},
-  "aiHub.externalRow.incomingDetail2": {},
-  "aiHub.externalRow.incomingDetailLegacy": {},
-  "aiHub.externalRow.incomingLegacy": {},
   "aiHub.externalRow.incomingSettingsLine": {},
   "aiHub.externalRow.incomingSummary": {},
   "aiHub.externalRow.incomingTitle": {},
   "aiHub.externalRow.outgoingCount": {
     "count": "number"
   },
-  "aiHub.externalRow.outgoingDetail1": {},
   "aiHub.externalRow.outgoingDetail2": {},
-  "aiHub.externalRow.outgoingDetailLegacy": {},
-  "aiHub.externalRow.outgoingLegacy": {},
   "aiHub.externalRow.outgoingSettingsLine": {},
   "aiHub.externalRow.outgoingSummary": {},
   "aiHub.externalRow.outgoingTitle": {},
@@ -919,6 +902,7 @@ export const argumentSpecs = {
   "aiHub.teamKeys.columnUsedBy": {},
   "aiHub.teamKeys.disconnect": {},
   "aiHub.teamKeys.emptyLine": {},
+  "aiHub.teamKeys.emptyTopLine": {},
   "aiHub.teamKeys.fallbackBadge": {},
   "aiHub.teamKeys.featureAppCommand": {},
   "aiHub.teamKeys.featureChannelSummary": {},
@@ -1098,8 +1082,6 @@ export interface MessageArgs {
   "aiHub.externalRow.externalAgentsCount": { count: number };
   "aiHub.externalRow.externalAgentsDetail1": Record<string, never>;
   "aiHub.externalRow.externalAgentsDetail2": Record<string, never>;
-  "aiHub.externalRow.externalAgentsDetailLegacy": Record<string, never>;
-  "aiHub.externalRow.externalAgentsLegacy": Record<string, never>;
   "aiHub.externalRow.externalAgentsSettingsLine": Record<string, never>;
   "aiHub.externalRow.externalAgentsSummary": Record<string, never>;
   "aiHub.externalRow.externalAgentsTitle": Record<string, never>;
@@ -1111,18 +1093,11 @@ export interface MessageArgs {
   "aiHub.externalRow.hostedBotInviteSummary": Record<string, never>;
   "aiHub.externalRow.hostedBotInviteTitle": Record<string, never>;
   "aiHub.externalRow.incomingCount": { count: number };
-  "aiHub.externalRow.incomingDetail1": Record<string, never>;
-  "aiHub.externalRow.incomingDetail2": Record<string, never>;
-  "aiHub.externalRow.incomingDetailLegacy": Record<string, never>;
-  "aiHub.externalRow.incomingLegacy": Record<string, never>;
   "aiHub.externalRow.incomingSettingsLine": Record<string, never>;
   "aiHub.externalRow.incomingSummary": Record<string, never>;
   "aiHub.externalRow.incomingTitle": Record<string, never>;
   "aiHub.externalRow.outgoingCount": { count: number };
-  "aiHub.externalRow.outgoingDetail1": Record<string, never>;
   "aiHub.externalRow.outgoingDetail2": Record<string, never>;
-  "aiHub.externalRow.outgoingDetailLegacy": Record<string, never>;
-  "aiHub.externalRow.outgoingLegacy": Record<string, never>;
   "aiHub.externalRow.outgoingSettingsLine": Record<string, never>;
   "aiHub.externalRow.outgoingSummary": Record<string, never>;
   "aiHub.externalRow.outgoingTitle": Record<string, never>;
@@ -1354,6 +1329,7 @@ export interface MessageArgs {
   "aiHub.teamKeys.columnUsedBy": Record<string, never>;
   "aiHub.teamKeys.disconnect": Record<string, never>;
   "aiHub.teamKeys.emptyLine": Record<string, never>;
+  "aiHub.teamKeys.emptyTopLine": Record<string, never>;
   "aiHub.teamKeys.fallbackBadge": Record<string, never>;
   "aiHub.teamKeys.featureAppCommand": Record<string, never>;
   "aiHub.teamKeys.featureChannelSummary": Record<string, never>;

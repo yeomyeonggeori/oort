@@ -344,7 +344,7 @@ export const AI_DEFAULT_FALLBACK: Record<AiDefaultRowId, string> = {
   localTerminal: "셸",
   remoteWork: "매번 묻기",
   teamAgent: "대답할 수 없음",
-  summary: "정적 문구",
+  summary: "정해진 문구",
   guardrail: "기존 승인 규칙",
 };
 
@@ -464,8 +464,8 @@ export function resolveRow(
       if (teamKey.status === "mock") {
         return {
           state: "fallback",
-          using: "모의 응답",
-          sentence: "저장된 팀 API 키가 없어 팀 에이전트는 모의 응답으로만 대답해요. 내 구독으로 넘어가지 않아요.",
+          using: "예시 답변",
+          sentence: "저장된 팀 API 키가 없어 팀 에이전트는 예시 답변만 보내요. 내 구독으로 넘어가지 않아요.",
         };
       }
       if (teamKey.status === "absent") {
@@ -490,7 +490,7 @@ export function resolveRow(
       return { state: "ok", using: teamName, note: null };
     }
     case "guardrail":
-      return { state: "ok", using: "꺼짐 · 결정 모델 칸 준비 중", note: null };
+      return { state: "ok", using: "꺼짐 · 준비 중", note: null };
   }
 }
 

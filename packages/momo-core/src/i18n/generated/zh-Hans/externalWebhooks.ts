@@ -125,7 +125,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.common.permissionDetail": [
     {
       "type": 0,
-      "value": "仅工作区所有者和管理员可查看外部连接地址和通知状态。"
+      "value": "如有需要，请联系所有者或管理员。"
     }
   ],
   "externalWebhooks.common.permissionHeadline": [
@@ -137,7 +137,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.common.readonlyNote": [
     {
       "type": 0,
-      "value": "在手机上仅可查看状态和最近记录。请在网页端或桌面端进行创建、修改、测试、复制和重新发送。"
+      "value": "请在网页端或桌面端创建和修改。"
     }
   ],
   "externalWebhooks.common.redactedCount": [
@@ -438,37 +438,37 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.backToAi": [
     {
       "type": 0,
-      "value": "关闭接收地址"
+      "value": "关闭传入 Webhook"
     }
   ],
   "externalWebhooks.incoming.backToList": [
     {
       "type": 0,
-      "value": "返回接收地址列表"
+      "value": "返回传入 Webhook 列表"
     }
   ],
   "externalWebhooks.incoming.emptyDetail": [
     {
       "type": 0,
-      "value": "在网页端或桌面端创建接收地址后，可在此查看状态和最近接收记录。"
+      "value": "可在网页端或桌面端创建。"
     }
   ],
   "externalWebhooks.incoming.emptyHeadline": [
     {
       "type": 0,
-      "value": "暂无接收地址"
+      "value": "还没有传入 Webhook"
     }
   ],
   "externalWebhooks.incoming.errorHeadline": [
     {
       "type": 0,
-      "value": "无法加载接收地址列表"
+      "value": "无法加载传入 Webhook"
     }
   ],
   "externalWebhooks.incoming.historyEmptyDetail": [
     {
       "type": 0,
-      "value": "收到发往此地址的请求后，最多显示最近 50 条接收记录。"
+      "value": "收到请求后会显示在这里。"
     }
   ],
   "externalWebhooks.incoming.historyEmptyHeadline": [
@@ -507,7 +507,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.historyUnavailableDetail": [
     {
       "type": 0,
-      "value": "仍可查看地址的当前状态。"
+      "value": "仍可查看当前状态。"
     }
   ],
   "externalWebhooks.incoming.historyUnavailableHeadline": [
@@ -519,7 +519,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.loading": [
     {
       "type": 0,
-      "value": "正在加载接收地址列表。"
+      "value": "正在加载传入 Webhook。"
     }
   ],
   "externalWebhooks.incoming.modeNative": [
@@ -567,37 +567,37 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.title": [
     {
       "type": 0,
-      "value": "接收地址"
+      "value": "传入 Webhook"
     }
   ],
   "externalWebhooks.outgoing.backToAi": [
     {
       "type": 0,
-      "value": "关闭发送通知"
+      "value": "关闭传出 Webhook"
     }
   ],
   "externalWebhooks.outgoing.backToList": [
     {
       "type": 0,
-      "value": "返回发送通知列表"
+      "value": "返回传出 Webhook 列表"
     }
   ],
   "externalWebhooks.outgoing.emptyDetail": [
     {
       "type": 0,
-      "value": "在网页端或桌面端创建发送通知后，可在此查看状态和最近发送记录。"
+      "value": "可在网页端或桌面端创建。"
     }
   ],
   "externalWebhooks.outgoing.emptyHeadline": [
     {
       "type": 0,
-      "value": "暂无发送通知"
+      "value": "还没有传出 Webhook"
     }
   ],
   "externalWebhooks.outgoing.errorHeadline": [
     {
       "type": 0,
-      "value": "无法加载发送通知列表"
+      "value": "无法加载传出 Webhook"
     }
   ],
   "externalWebhooks.outgoing.formatDiscord": [
@@ -621,7 +621,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.historyEmptyDetail": [
     {
       "type": 0,
-      "value": "发送通知后，最多显示最近 50 条发送记录。"
+      "value": "发送后会显示在这里。"
     }
   ],
   "externalWebhooks.outgoing.historyEmptyHeadline": [
@@ -660,7 +660,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.historyUnavailableDetail": [
     {
       "type": 0,
-      "value": "仍可查看通知的当前状态。"
+      "value": "仍可查看当前状态。"
     }
   ],
   "externalWebhooks.outgoing.historyUnavailableHeadline": [
@@ -672,7 +672,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.loading": [
     {
       "type": 0,
-      "value": "正在加载发送通知列表。"
+      "value": "正在加载传出 Webhook。"
     }
   ],
   "externalWebhooks.outgoing.reasonAdmin": [
@@ -738,7 +738,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.title": [
     {
       "type": 0,
-      "value": "发送通知"
+      "value": "传出 Webhook"
     }
   ],
   "externalWebhooks.receipt.accepted": [
@@ -804,7 +804,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.receipt.reasonRevoked": [
     {
       "type": 0,
-      "value": "地址已吊销而拒绝"
+      "value": "Webhook 已吊销而拒绝"
     }
   ],
   "externalWebhooks.receipt.reasonUnknown": [
@@ -828,25 +828,25 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.sheet.incomingDetail": [
     {
       "type": 0,
-      "value": "仅可查看状态和最近接收记录。"
+      "value": "状态和最近接收记录"
     }
   ],
   "externalWebhooks.sheet.incomingHint": [
     {
       "type": 0,
-      "value": "打开接收地址列表。"
+      "value": "打开传入 Webhook 列表。"
     }
   ],
   "externalWebhooks.sheet.outgoingDetail": [
     {
       "type": 0,
-      "value": "仅可查看状态和最近发送记录。"
+      "value": "状态和最近发送记录"
     }
   ],
   "externalWebhooks.sheet.outgoingHint": [
     {
       "type": 0,
-      "value": "打开发送通知列表。"
+      "value": "打开传出 Webhook 列表。"
     }
   ]
 };
