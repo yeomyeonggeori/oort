@@ -248,10 +248,36 @@ export const catalog: MessageCatalog = {
       "value": "”"
     }
   ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” starts when the earlier request is done"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "The time to decide has passed"
+    }
+  ],
   "expressions.card.manualFallback": [
     {
       "type": 0,
       "value": "The picture is not ready. Please upload one yourself."
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "Details"
     }
   ],
   "expressions.card.pictureCount": [
@@ -2203,6 +2229,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Emoticon to send"
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "Anything to change (optional)"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "Make again"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "Your request is in the message box. Attach the photo and send it."
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "Ask again"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "Asked again"
     }
   ],
   "expressions.set.agentText": [

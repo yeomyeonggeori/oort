@@ -15,7 +15,15 @@ const words = fixtureGeneratedDraft(1, { sourceAttachmentId: null });
 describe("readMakeResult: 일어난 일만 말한다", () => {
   it("실행을 못 봤으면 보냈다까지, 도는 동안은 만드는 중이다", () => {
     expect(readMakeResult(ASK, [], [])).toEqual({ kind: "sent" });
-    for (const status of ["queued", "running", "awaiting_approval", "paused"] as const) expect(readMakeResult(ASK, [run(status)], []).kind).toBe("making");
+    for (const status of ["running", "awaiting_approval"] as const) expect(readMakeResult(ASK, [run(status)], []).kind).toBe("making");
+    for (const status of ["queued", "paused"] as const) expect(readMakeResult(ASK, [run(status)], []).kind).toBe("sent");
+  });
+  it("줄을 섰으면 그렇다고 하되, 먼저 받은 일이 안 끝났을 때만이다", () => {
+    const mine = run("queued", { createdAtMs: 5 });
+    const other = (status: AgentRunSummary["status"], createdAtMs: number) => run(status, { id: "r0", triggerMessageId: "m0", createdAtMs });
+    for (const status of ["queued", "running", "awaiting_approval", "paused"] as const) expect(readMakeResult(ASK, [mine, other(status, 4)], []).kind).toBe("waiting");
+    expect(readMakeResult(ASK, [mine, other("succeeded", 4)], []).kind).toBe("sent");
+    expect(readMakeResult(ASK, [other("queued", 6), mine], []).kind).toBe("sent");
   });
   it("그림 한 장이 온 카드는 여기서 등록할 수 있고, 여러 장·얼굴·직접 올릴 후보는 대화에서 정한다", () => {
     expect(readMakeResult(ASK, [run("awaiting_approval")], [card([words])])).toMatchObject({ kind: "ready", approvalId: "p1", draft: { draftId: words.draftId } });
@@ -23,7 +31,8 @@ describe("readMakeResult: 일어난 일만 말한다", () => {
     for (const candidates of [[words, fixtureGeneratedDraft(2, { sourceAttachmentId: null })], [face], [fixtureManualDraft("assembly_output_too_large")], []]) {
       expect(readMakeResult(ASK, [run("awaiting_approval")], [card(candidates)]).kind).toBe("arrived");
     }
-    expect(readMakeResult(ASK, [run("succeeded")], [card([words], { status: "approved" })]).kind).toBe("settled");
+    // 대화에서 먼저 정했거나 기한이 지난 카드. 서버가 이런 카드에도 적는 코드는 실패의 까닭이 아니다.
+    for (const status of ["approved", "rejected", "expired"]) expect(readMakeResult(ASK, [run("succeeded")], [card([words], { status, code: `approval_${status}` })]).kind).toBe("settled");
   });
   it("다른 부탁의 카드와 다른 사람의 글은 이 부탁의 결과가 아니다", () => {
     const other = { ...card([words]), props: { ...card([words]).props, run_id: "r2" } } as Message;

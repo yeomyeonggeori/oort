@@ -37,6 +37,7 @@ const PAGE = 50;
 function lineOf(formatMessage: ReturnType<typeof useFormatMessage>, result: Exclude<MakeResult, { kind: "ready" | "settled" }>, { name, agentName }: MakeAsk): string {
   switch (result.kind) {
     case "sent": return formatMessage("expressions.ask.sent", { name });
+    case "waiting": return formatMessage("expressions.ask.waiting", { name });
     case "making": return formatMessage("expressions.ask.making", { name });
     case "arrived": return formatMessage("expressions.ask.arrived", { name });
     case "answered": return formatMessage("expressions.ask.answered", { agent: agentName });
@@ -45,7 +46,7 @@ function lineOf(formatMessage: ReturnType<typeof useFormatMessage>, result: Excl
 }
 /** 아직 바뀔 수 있는가. 까닭 없이 끝난 실행은 서버가 한 번 더 해 볼 수 있어서 계속 본다. */
 const isOpen = (result: MakeResult | undefined): boolean =>
-  result === undefined || result.kind === "sent" || result.kind === "making" || (result.kind === "failed" && result.reasonKey === null);
+  result === undefined || result.kind === "sent" || result.kind === "waiting" || result.kind === "making" || (result.kind === "failed" && result.reasonKey === null);
 
 export function ComposerMakeAsk({ scope, onRegistered, onDismiss }: {
   scope: string;

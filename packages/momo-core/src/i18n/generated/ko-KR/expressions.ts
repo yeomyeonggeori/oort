@@ -248,10 +248,36 @@ export const catalog: MessageCatalog = {
       "value": "’ 부탁을 보냈어요"
     }
   ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’ · 앞 부탁이 끝나면 시작해요"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "기한이 지났어요"
+    }
+  ],
   "expressions.card.manualFallback": [
     {
       "type": 0,
       "value": "그림을 준비하지 못했어요. 직접 올려 주세요."
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "자세히"
     }
   ],
   "expressions.card.pictureCount": [
@@ -2165,6 +2191,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "보낼 이모티콘"
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "바라는 점 (선택)"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "다시 만들기"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "입력창에 부탁을 넣었어요. 사진을 붙여 보내 주세요."
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "다시 부탁하기"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "다시 부탁했어요"
     }
   ],
   "expressions.set.agentText": [

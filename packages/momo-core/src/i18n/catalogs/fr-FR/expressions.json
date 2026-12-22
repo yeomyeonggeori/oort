@@ -28,6 +28,7 @@
   "expressions.make.noPictureAgentDetail": "Connectez le Hermes de ce serveur dans les réglages d’IA pour en demander une.",
   "expressions.ask.label": "Émoticône demandée",
   "expressions.ask.sent": "« {name} » demandée",
+  "expressions.ask.waiting": "« {name} » commencera après la demande précédente",
   "expressions.ask.making": "Création de « {name} »",
   "expressions.ask.arrived": "L’image de « {name} » est dans la conversation",
   "expressions.ask.answered": "{agent} a répondu dans la conversation",
@@ -37,5 +38,12 @@
   "expressions.ask.register": "Enregistrer",
   "expressions.ask.open": "Voir la conversation",
   "expressions.ask.retry": "Réessayer",
+  "expressions.remake.open": "Refaire",
+  "expressions.remake.note": "Ce que vous aimeriez changer (facultatif)",
+  "expressions.remake.send": "Redemander",
+  "expressions.remake.sent": "Demande renvoyée",
+  "expressions.remake.photo": "Votre demande est dans la zone de message. Joignez la photo et envoyez-la.",
+  "expressions.card.more": "Détails",
+  "expressions.card.lapsed": "Le délai est dépassé",
   "expressions.ask.dismiss": "Fermer"
 }

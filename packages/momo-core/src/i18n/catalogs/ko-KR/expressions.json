@@ -385,6 +385,7 @@
   "expressions.make.noPictureAgentDetail": "AI 설정에서 이 서버의 Hermes를 연결하면 부탁할 수 있어요.",
   "expressions.ask.label": "부탁한 이모티콘",
   "expressions.ask.sent": "‘{name}’ 부탁을 보냈어요",
+  "expressions.ask.waiting": "‘{name}’ · 앞 부탁이 끝나면 시작해요",
   "expressions.ask.making": "‘{name}’ 만드는 중",
   "expressions.ask.arrived": "‘{name}’ 그림이 대화에 왔어요",
   "expressions.ask.answered": "{agent}의 답이 대화에 있어요",
@@ -394,5 +395,12 @@
   "expressions.ask.register": "등록하기",
   "expressions.ask.open": "대화 보기",
   "expressions.ask.retry": "다시 해 보기",
+  "expressions.remake.open": "다시 만들기",
+  "expressions.remake.note": "바라는 점 (선택)",
+  "expressions.remake.send": "다시 부탁하기",
+  "expressions.remake.sent": "다시 부탁했어요",
+  "expressions.remake.photo": "입력창에 부탁을 넣었어요. 사진을 붙여 보내 주세요.",
+  "expressions.card.more": "자세히",
+  "expressions.card.lapsed": "기한이 지났어요",
   "expressions.ask.dismiss": "닫기"
 }

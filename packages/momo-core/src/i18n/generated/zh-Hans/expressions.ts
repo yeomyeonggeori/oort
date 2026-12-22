@@ -140,6 +140,32 @@ export const catalog: MessageCatalog = {
       "value": "”"
     }
   ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "前一个请求完成后开始制作“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "已过期限"
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "详情"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -280,6 +306,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此服务器暂时不能只凭文字制作。请附上照片。"
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "想要的改动（可选）"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "重新制作"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "请求已放入输入框。请附上照片后发送。"
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "再次请求"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "已再次请求"
     }
   ],
   "expressions.suggest.muted": [

@@ -28,6 +28,7 @@
   "expressions.make.noPictureAgentDetail": "在 AI 設定中連接此伺服器的 Hermes 後即可請求。",
   "expressions.ask.label": "請求的貼圖",
   "expressions.ask.sent": "已請求「{name}」",
+  "expressions.ask.waiting": "前一個請求完成後開始製作「{name}」",
   "expressions.ask.making": "正在製作「{name}」",
   "expressions.ask.arrived": "「{name}」的圖片已在對話中",
   "expressions.ask.answered": "{agent}已在對話中回覆",
@@ -37,5 +38,12 @@
   "expressions.ask.register": "登記",
   "expressions.ask.open": "查看對話",
   "expressions.ask.retry": "再試一次",
+  "expressions.remake.open": "重新製作",
+  "expressions.remake.note": "想要的改動（選填）",
+  "expressions.remake.send": "再次請求",
+  "expressions.remake.sent": "已再次請求",
+  "expressions.remake.photo": "請求已放入輸入框。請附上照片後傳送。",
+  "expressions.card.more": "詳細資訊",
+  "expressions.card.lapsed": "已過期限",
   "expressions.ask.dismiss": "關閉"
 }

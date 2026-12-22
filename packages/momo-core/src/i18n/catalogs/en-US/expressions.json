@@ -385,6 +385,7 @@
   "expressions.make.noPictureAgentDetail": "Connect this server’s Hermes in AI settings to ask for one.",
   "expressions.ask.label": "Requested emoticon",
   "expressions.ask.sent": "Asked for “{name}”",
+  "expressions.ask.waiting": "“{name}” starts when the earlier request is done",
   "expressions.ask.making": "Making “{name}”",
   "expressions.ask.arrived": "The picture for “{name}” is in the conversation",
   "expressions.ask.answered": "{agent} replied in the conversation",
@@ -394,5 +395,12 @@
   "expressions.ask.register": "Register",
   "expressions.ask.open": "Open conversation",
   "expressions.ask.retry": "Try again",
+  "expressions.remake.open": "Make again",
+  "expressions.remake.note": "Anything to change (optional)",
+  "expressions.remake.send": "Ask again",
+  "expressions.remake.sent": "Asked again",
+  "expressions.remake.photo": "Your request is in the message box. Attach the photo and send it.",
+  "expressions.card.more": "Details",
+  "expressions.card.lapsed": "The time to decide has passed",
   "expressions.ask.dismiss": "Close"
 }

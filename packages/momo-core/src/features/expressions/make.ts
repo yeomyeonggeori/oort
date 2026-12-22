@@ -220,6 +220,12 @@ export function buildMakeRequest(selection: MakeSelection): string {
   return lines.join("\n");
 }
 
+/** 앞 부탁을 다시 보낼 때 바라는 점 한마디를 잇는다. 앞에 적은 한마디가 있으면 그 자리를 새 말로 바꾼다. 비었으면 부탁 그대로다. */
+export function withMakeNote(body: string, note: string): string {
+  const said = oneLine(note);
+  return said === "" ? body : [...body.split("\n").filter((line) => !line.startsWith(requestText.note)), `${requestText.note}${said}`].join("\n");
+}
+
 /** 칩 묶음의 현재 선택. 프리셋은 표 순서로 유지된다. */
 export interface MotionPick {
   readonly presets: readonly MotionPresetId[];

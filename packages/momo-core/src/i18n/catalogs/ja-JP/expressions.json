@@ -28,6 +28,7 @@
   "expressions.make.noPictureAgentDetail": "AI設定でこのサーバーのHermesを接続すると頼めます。",
   "expressions.ask.label": "頼んだスタンプ",
   "expressions.ask.sent": "「{name}」を頼みました",
+  "expressions.ask.waiting": "「{name}」は前の依頼が終わったら始まります",
   "expressions.ask.making": "「{name}」を作っています",
   "expressions.ask.arrived": "「{name}」の絵が会話に届きました",
   "expressions.ask.answered": "{agent}の返事が会話にあります",
@@ -37,5 +38,12 @@
   "expressions.ask.register": "登録する",
   "expressions.ask.open": "会話を見る",
   "expressions.ask.retry": "もう一度試す",
+  "expressions.remake.open": "作り直す",
+  "expressions.remake.note": "希望すること（任意）",
+  "expressions.remake.send": "もう一度頼む",
+  "expressions.remake.sent": "もう一度頼みました",
+  "expressions.remake.photo": "入力欄に依頼を入れました。写真を付けて送ってください。",
+  "expressions.card.more": "詳細",
+  "expressions.card.lapsed": "期限が過ぎました",
   "expressions.ask.dismiss": "閉じる"
 }

@@ -140,6 +140,32 @@ export const catalog: MessageCatalog = {
       "value": "」"
     }
   ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "前一個請求完成後開始製作「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "已過期限"
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "詳細資訊"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -280,6 +306,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此伺服器目前還不能只憑文字製作。請附上照片。"
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "想要的改動（選填）"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "重新製作"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "請求已放入輸入框。請附上照片後傳送。"
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "再次請求"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "已再次請求"
     }
   ],
   "expressions.suggest.muted": [

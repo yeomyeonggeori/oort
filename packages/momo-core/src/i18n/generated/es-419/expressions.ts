@@ -140,6 +140,32 @@ export const catalog: MessageCatalog = {
       "value": "»"
     }
   ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” empieza cuando termine el pedido anterior"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "Se pasó el plazo"
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "Detalles"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -272,6 +298,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este servidor aún no puede crear solo con palabras. Adjunta una foto."
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "Qué te gustaría cambiar (opcional)"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "Hacer de nuevo"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "Tu pedido está en el cuadro de mensaje. Adjunta la foto y envíalo."
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "Pedir de nuevo"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "Pedido enviado de nuevo"
     }
   ],
   "expressions.suggest.muted": [

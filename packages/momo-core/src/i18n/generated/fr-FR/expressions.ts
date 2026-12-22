@@ -140,6 +140,32 @@ export const catalog: MessageCatalog = {
       "value": " » demandée"
     }
   ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » commencera après la demande précédente"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "Le délai est dépassé"
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "Détails"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -272,6 +298,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce serveur ne peut pas encore créer à partir de mots seuls. Ajoutez une photo."
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "Ce que vous aimeriez changer (facultatif)"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "Refaire"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "Votre demande est dans la zone de message. Joignez la photo et envoyez-la."
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "Redemander"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "Demande renvoyée"
     }
   ],
   "expressions.suggest.muted": [

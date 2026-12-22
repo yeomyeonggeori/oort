@@ -140,6 +140,32 @@ export const catalog: MessageCatalog = {
       "value": "」を頼みました"
     }
   ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」は前の依頼が終わったら始まります"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "期限が過ぎました"
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "詳細"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -272,6 +298,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このサーバーはまだ言葉だけでは作れません。写真を添付してください。"
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "希望すること（任意）"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "作り直す"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "入力欄に依頼を入れました。写真を付けて送ってください。"
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "もう一度頼む"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "もう一度頼みました"
     }
   ],
   "expressions.suggest.muted": [

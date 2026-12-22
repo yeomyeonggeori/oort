@@ -28,6 +28,7 @@
   "expressions.make.noPictureAgentDetail": "在 AI 设置中连接此服务器的 Hermes 后即可请求。",
   "expressions.ask.label": "请求的表情",
   "expressions.ask.sent": "已请求“{name}”",
+  "expressions.ask.waiting": "前一个请求完成后开始制作“{name}”",
   "expressions.ask.making": "正在制作“{name}”",
   "expressions.ask.arrived": "“{name}”的图片已在对话中",
   "expressions.ask.answered": "{agent}已在对话中回复",
@@ -37,5 +38,12 @@
   "expressions.ask.register": "登记",
   "expressions.ask.open": "查看对话",
   "expressions.ask.retry": "再试一次",
+  "expressions.remake.open": "重新制作",
+  "expressions.remake.note": "想要的改动（可选）",
+  "expressions.remake.send": "再次请求",
+  "expressions.remake.sent": "已再次请求",
+  "expressions.remake.photo": "请求已放入输入框。请附上照片后发送。",
+  "expressions.card.more": "详情",
+  "expressions.card.lapsed": "已过期限",
   "expressions.ask.dismiss": "关闭"
 }

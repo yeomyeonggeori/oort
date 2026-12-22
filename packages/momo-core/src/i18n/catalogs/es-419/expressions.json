@@ -28,6 +28,7 @@
   "expressions.make.noPictureAgentDetail": "Conecta el Hermes de este servidor en los ajustes de IA para pedirlo.",
   "expressions.ask.label": "Emoticono pedido",
   "expressions.ask.sent": "Has pedido «{name}»",
+  "expressions.ask.waiting": "“{name}” empieza cuando termine el pedido anterior",
   "expressions.ask.making": "Creando «{name}»",
   "expressions.ask.arrived": "La imagen de «{name}» está en la conversación",
   "expressions.ask.answered": "{agent} respondió en la conversación",
@@ -37,5 +38,12 @@
   "expressions.ask.register": "Registrar",
   "expressions.ask.open": "Ver conversación",
   "expressions.ask.retry": "Volver a intentar",
+  "expressions.remake.open": "Hacer de nuevo",
+  "expressions.remake.note": "Qué te gustaría cambiar (opcional)",
+  "expressions.remake.send": "Pedir de nuevo",
+  "expressions.remake.sent": "Pedido enviado de nuevo",
+  "expressions.remake.photo": "Tu pedido está en el cuadro de mensaje. Adjunta la foto y envíalo.",
+  "expressions.card.more": "Detalles",
+  "expressions.card.lapsed": "Se pasó el plazo",
   "expressions.ask.dismiss": "Cerrar"
 }

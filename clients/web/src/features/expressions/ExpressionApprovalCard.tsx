@@ -16,6 +16,7 @@ import { Button } from "@/design/ui/button";
 import { ExpressionDraftCard, type ExpressionDecisionNote } from "./ExpressionDraftCard";
 import { ExpressionSourceRow } from "./ExpressionSourceRow";
 import { useExpressions } from "./context";
+import { ExpressionRemake } from "./ExpressionRemake";
 
 export function ExpressionResultSend({ result, channelId }: { result: ExpressionResult; channelId?: string }) {
   const { store, offline } = useExpressions();
@@ -36,10 +37,12 @@ export function ExpressionResultSend({ result, channelId }: { result: Expression
   }}>{formatMessage("expressions.sheet.send")}</Button>{note && <p role="status" className="text-meta text-ink-muted">{formatMessage(note)}</p>}</div>;
 }
 
-export function ExpressionApprovalCard({ card, payload, result, directory }: {
+export function ExpressionApprovalCard({ card, payload, result, run = null, directory }: {
   card: AgentApprovalCard;
   payload: ExpressionApproval | null;
   result: ExpressionResult | null;
+  /** 이 카드를 세운 실행. 있으면 부탁한 사람에게 「다시 만들기」가 선다(#8136). */
+  run?: { runId: string; failed: boolean } | null;
   /** 보는 사람의 역할을 읽는 명부(#5966). 없거나 아직 그 사람이 없으면 단추를 거두지 않는다 — 서버가 다시 묻는다. */
   directory?: Directory;
 }) {
@@ -49,6 +52,8 @@ export function ExpressionApprovalCard({ card, payload, result, directory }: {
   const [drafts, setDrafts] = useState(payload?.candidates ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<PlainMessageKey | null>(null);
+  // 새 부탁을 보냈다. 앞 카드는 닫히고(`remade`) 이 자리에 그 사실 한 줄이 남는다.
+  const [asked, setAsked] = useState(false);
   const [localResult, setLocalResult] = useState<ExpressionResult | null>(null);
   const [now, setNow] = useState(Date.now());
   const lock = useRef(false);
@@ -64,6 +69,8 @@ export function ExpressionApprovalCard({ card, payload, result, directory }: {
   // The head says what the candidates below say, so it is not made when they are not shown.
   const head = validScope ? expressionApprovalSummary(drafts) : null;
   const pending = status === "pending" && (!card.expiresAtMs || now < card.expiresAtMs);
+  // 아무도 답하지 않은 채 기한이 지났다. 서버가 카드를 닫기 전에도(`pending`) 이 기기의 시계로 안다.
+  const lapsed = !pending && (status === "expired" || status === "pending");
   // 결정할 수 있는 사람에게만 단추를 세운다(#5966, 시안 11 X5-나 · README §2.13 ⑤). 서버의 결정 문과 같은 규칙이고 단추를 거두기만 한다.
   const decider = store ? expressionDecider(directory ? memberFor(directory, store.memberId)?.role : undefined, cache.addPolicy) : { canDecide: true as const };
   async function decide(choice?: ExpressionChoice | ExpressionLinkChoice): Promise<ExpressionDecisionNote | void> {
@@ -88,22 +95,38 @@ export function ExpressionApprovalCard({ card, payload, result, directory }: {
     }
     finally { lock.current = false; setBusy(false); }
   }
+  function remade() {
+    setAsked(true);
+    // 새 부탁이 먼저다: 보내지 못하면 온 그림을 잃지 않는다. 앞 카드를 닫지 못해도 새 부탁은 이미 갔고, 카드가 까닭을 말한다.
+    if (pending) void decide().catch(() => {});
+  }
   if (!store) return <p className="text-body">{formatMessage("expressions.approval.libraryUnavailable")}</p>;
+  // 등록할 AI 그림이 있는 카드는 그림이 말한다: 그림 · 이름 · 할 일이 앞에 서고 나머지는 「자세히」에 접힌다(#8136).
+  const drawn = (draft: ExpressionDraft) => draft.origin.kind === "generated" && draft.state === "ready";
+  const sole = pending && validScope && drafts.length === 1 && drawn(drafts[0]);
+  const remake = run && card.channelId && !asked && (pending ? decider.canDecide : run.failed || lapsed)
+    ? <ExpressionRemake workspaceId={store.workspaceId} channelId={card.channelId} runId={run.runId} memberId={store.memberId} offline={offline} onSent={remade} />
+    : null;
+  const decline = <Button type="button" size="sm" variant="secondary" disabled={busy || offline} onClick={() => { void decide().catch(() => {}); }}>{formatMessage("expressions.approval.decline")}</Button>;
+  const facts = head && (head.countLabelRef !== null || head.sources.length > 0) && <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-muted" data-testid="expression-approval-head">
+    {head.countLabelRef !== null && <span data-numeric data-testid="expression-approval-count">{formatMessage(head.countLabelRef.key, head.countLabelRef.values)}</span>}
+    {head.sources.map((line) => <ExpressionSourceRow key={line.attachmentId ?? "none"} line={line} workspaceId={store.workspaceId} channelId={card.channelId} offline={offline} />)}
+  </div>;
   return <section className="rounded-lg border border-line bg-surface p-3" aria-label={formatMessage("expressions.approval.label")} data-testid="expression-approval">
-    <p className="text-body font-semibold">{card.summaryKey && card.title === koExpressions["expressions.failure.title"] ? formatMessage("expressions.failure.title") : card.title}</p>
+    {!sole && <p className="text-body font-semibold">{card.summaryKey && card.title === koExpressions["expressions.failure.title"] ? formatMessage("expressions.failure.title") : card.title}</p>}
     {(!payload || !validScope) && pending && <p role="alert" className="text-body">{formatMessage("expressions.approval.unreadable")}</p>}
     {pending ? <>
-      <p className="text-meta text-ink-muted">{formatMessage("expressions.approval.pickOne")}</p>
-      {head && (head.countLabelRef !== null || head.sources.length > 0) && <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-muted" data-testid="expression-approval-head">
-        {head.countLabelRef !== null && <span data-numeric data-testid="expression-approval-count">{formatMessage(head.countLabelRef.key, head.countLabelRef.values)}</span>}
-        {head.sources.map((line) => <ExpressionSourceRow key={line.attachmentId ?? "none"} line={line} workspaceId={store.workspaceId} channelId={card.channelId} offline={offline} />)}
-      </div>}
-      {validScope && drafts.map((draft: ExpressionDraft) => <ExpressionDraftCard key={draft.draftId} draft={draft} busy={busy || (!!draft.subjectMemberId && draft.subjectMemberId !== store.memberId)} onReplace={(next) => setDrafts((items) => items.map((item) => item.draftId === next.draftId ? next : item))} onApprove={decide} decidable={decider.canDecide} failureSpokenAbove siteOnlySource />)}
+      {!sole && <p className="text-meta text-ink-muted">{formatMessage("expressions.approval.pickOne")}</p>}
+      {!sole && facts}
+      {validScope && drafts.map((draft: ExpressionDraft) => <ExpressionDraftCard key={draft.draftId} draft={draft} busy={busy || (!!draft.subjectMemberId && draft.subjectMemberId !== store.memberId)} onReplace={(next) => setDrafts((items) => items.map((item) => item.draftId === next.draftId ? next : item))} onApprove={decide} decidable={decider.canDecide} failureSpokenAbove siteOnlySource
+        {...(drawn(draft) ? { compact: sole ? { actions: remake, more: <>{facts}{decider.canDecide && <div>{decline}</div>}</> } : {} } : {})} />)}
       {drafts.some((draft) => draft.subjectMemberId && draft.subjectMemberId !== store.memberId) && <p className="text-meta text-ink-muted">{formatMessage("expressions.set.faceOnly")}</p>}
       {decider.canDecide
-        ? <Button type="button" variant="secondary" disabled={busy || offline} onClick={() => { void decide().catch(() => {}); }}>{formatMessage("expressions.approval.decline")}</Button>
+        ? !sole && <div className="flex flex-wrap items-center gap-2">{decline}{remake}</div>
         : <p className="text-meta text-ink-muted" data-testid="expression-approval-not-decider">{formatMessage(decider.reasonKey)}</p>}
-    </> : <><p role="status" className="text-body">{(remembered?.noteKey ? formatMessage(remembered.noteKey) : remembered?.note) ?? (card.summaryKey ? formatMessage(card.summaryKey) : card.summary) ?? formatMessage(status === "approved" ? "expressions.approval.saved" : status === "pending" ? "expressions.set.settledExpired" : "expressions.set.settledDone")}</p>{(localResult ?? result) && <ExpressionResultSend result={(localResult ?? result)!} channelId={card.channelId} />}</>}
+    </> : <>{!asked && <p role="status" className="text-body">{lapsed ? formatMessage("expressions.card.lapsed") : (remembered?.noteKey ? formatMessage(remembered.noteKey) : remembered?.note) ?? (card.summaryKey ? formatMessage(card.summaryKey) : card.summary) ?? formatMessage(status === "approved" ? "expressions.approval.saved" : "expressions.set.settledDone")}</p>}{(localResult ?? result) && <ExpressionResultSend result={(localResult ?? result)!} channelId={card.channelId} />}
+      {remake && <div className="mt-2 flex flex-wrap items-center gap-2">{remake}</div>}</>}
+    {asked && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.remake.sent")}</p>}
     {error && <p role="alert" className="text-body text-danger">{formatMessage(error)}</p>}
   </section>;
 }
