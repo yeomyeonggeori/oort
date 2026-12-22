@@ -44,11 +44,15 @@
 //! **separate binary** rather than the relay, because the relay's single HTTP
 //! destination is what makes invariant #2 checkable.
 
+//! #5393 adds [`release`], the rows that end a leaver's open realtime subscriptions. They are on
+//! [`relay`]'s own feed (`kind='broadcast'`) under their own `method`, claimed separately.
+
 pub mod agent_job;
 pub mod emit;
 pub mod gateway;
 pub mod push;
 pub mod relay;
+pub mod release;
 pub mod stalled;
 pub mod stats;
 pub mod webhook;
@@ -91,6 +95,12 @@ pub use push::{
 pub use relay::{
     backoff_seconds, claim_batch, claim_broadcast_batch, mark_done, mark_failed, requeue,
     ClaimedRow, NOTIFY_CHANNEL,
+};
+pub use release::{
+    claim_release_batch, emit_room_release_in_tx, emit_workspace_release_in_tx,
+    schedule_release_recheck, ClaimedRelease, RealtimeRelease, BEFORE_FRAMES_GRACE_SECONDS,
+    RECHECK_DELAY_SECONDS, RELEASE_LEASE_SECONDS, RELEASE_METHOD, RELEASE_RECHECK_METHOD,
+    RELEASE_SCHEMA,
 };
 pub use stalled::{
     agent_holds_live_work_item_lease_in_tx, lock_stalled_hosted_runs_in_tx,

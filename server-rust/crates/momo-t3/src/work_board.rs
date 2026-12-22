@@ -157,6 +157,9 @@ pub struct BoardRun {
     pub agent_report: Option<serde_json::Value>,
     /// `include_jobs` only: the agent's newest live message of this run.
     pub result_message_id: Option<Uuid>,
+    /// The work item the run belongs to (ADR-0222 증보 2026-12-22 K6). The board says only
+    /// that there is one; the route names it to a viewer who can see the item.
+    pub work_item_id: Option<Uuid>,
 }
 
 /// Which rows a list read returns (ADR-0202 D4).
@@ -224,6 +227,7 @@ WITH sess AS ( \
          'session'::text AS source, NULL::text AS run_status, NULL::uuid AS requester_id, \
          NULL::text AS requester_name, NULL::int AS step_count, NULL::int AS run_commits, \
          NULL::text AS job_trigger, NULL::jsonb AS agent_report, NULL::uuid AS result_message_id, \
+         NULL::uuid AS work_item_id, \
          CASE WHEN $9::boolean AND ws.origin = 'host' AND ws.member_id = $2 \
                    AND EXISTS (SELECT 1 FROM work_host h \
                                 WHERE h.workspace_id = ws.workspace_id \
@@ -296,7 +300,7 @@ runs AS ( \
               ELSE 'mention' END AS job_trigger, \
          CASE WHEN $9::boolean AND jsonb_typeof(r.output->'artifacts') = 'object' \
               THEN r.output->'artifacts' END AS agent_report, \
-         rm.id AS result_message_id, false AS awaiting_owner \
+         rm.id AS result_message_id, r.work_item_id, false AS awaiting_owner \
     FROM agent_run r \
     JOIN channel c \
       ON c.workspace_id = r.workspace_id AND c.id = r.channel_id AND c.archived_at IS NULL \
@@ -462,6 +466,7 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<BoardItem, T3Error> {
             trigger: row.try_get("job_trigger")?,
             agent_report: row.try_get("agent_report")?,
             result_message_id: row.try_get("result_message_id")?,
+            work_item_id: row.try_get("work_item_id")?,
         })
     } else {
         None

@@ -49,6 +49,7 @@ use momo_messaging::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::error::ApiError;
 use crate::routes::deliver::DeliverGates;
 use crate::routes::messages::{attachment_link_rejection, thread_root_rejection};
@@ -887,6 +888,7 @@ enum SendNow {
 pub async fn send_now(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
     Path((workspace, id)): Path<(String, String)>,
 ) -> Result<Json<ScheduledMessageResponse>, ApiError> {
     require_human(&principal, HUMAN_ONLY)?;
@@ -901,6 +903,8 @@ pub async fn send_now(
         via_token_id,
     };
     let gates = DeliverGates::from_state(&state);
+    // ADR-0222 증보 K1: a person presses this now, on a full app session.
+    let called_from_app = full_person_session.is_some();
 
     let outcome = request_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -921,7 +925,7 @@ pub async fn send_now(
                 }
                 ScheduledStatus::Pending | ScheduledStatus::Failed => {}
             }
-            match deliver_schedule_in_tx(conn, &gates, &row, via_token_id).await? {
+            match deliver_schedule_in_tx(conn, &gates, &row, via_token_id, called_from_app).await? {
                 Delivery::Sent(sent) => {
                     let closed = mark_sent_in_tx(
                         conn,

@@ -171,6 +171,7 @@ compose's default (`${CENTRIFUGO_LOG_LEVEL:-info}`). Paste them decoded, e.g.
 | api | `PORT` | `8080` |
 | api | `RAILWAY_RUN_UID` | `0` — the start command drops to uid 10001 itself (see Drive) |
 | api | `MOMO_ATTACHMENT_RECLAIM` | (선택, 기본 꺼짐) 로컬 볼륨 첨부 청소(#4443, ADR-0151 증보 2)를 켠다. **정확히 `1`일 때만 지운다**(`true`·`yes`·빈 값은 꺼짐). 꺼진 채로도 틱마다 지울 수 있는 파일 수·바이트를 로그 한 줄로 남긴다. 켜기 전에 `infra/rust/sql/attachment_reclaim_check.sql`로 대조한다(위 Drive 절). 주기 `MOMO_ATTACHMENT_RECLAIM_INTERVAL_MS`(기본 600000, 최소 10000), 틱당 `MOMO_ATTACHMENT_RECLAIM_BATCH`(기본 50, 1..500). `local` 백엔드에서만 도는 api 프로세스의 잡이고 Google Drive는 notifier가 한다 |
+| api | `MOMO_WORK_ITEM_FROM_RUN_ENABLED` | `false` — 사람이 앱에서 에이전트를 부른 일을 업무로 만든다(#8071, ADR-0222 증보 2026-12-22 K7). **정확히 `true`일 때만 켜진다.** 업무 화면이 나간 뒤에 켠다. 꺼진 동안의 일은 나중에 켜도 되짚지 않는다 |
 | api | `CENT_API_URL` | `http://centrifugo.railway.internal:8000/api` |
 | api | `MODEL_VAULT_SEAL_ORIGIN` | `http://agent-worker.railway.internal:8091` — `agent-worker`'s private internal seal door (`privateHostname` + `port`, plain `http` on Railway's private network, never public). `api` delegates all model key sealing here instead of sealing directly (#6665, ADR-0228 D4). api only The model key travels this hop in plaintext; the signature gives authenticity and freshness, not confidentiality. Keep `api` and `agent-worker` on the same host or an encrypted private network, and use `https` if they are ever split across hosts. |
 | api | `MOMO_PUBLIC_BASE_URL` | `https://${{shared.OORT_SITE_ADDRESS}}` — the address GitHub is told to call (ADR-0205 D2) and the origin of the invite links an approval decision answers with (ADR-0186); api only. The generator does not write this key: the scheme is typed here, the host is the one already declared for this edge (see "GitHub App on this instance") |
@@ -754,9 +755,19 @@ running instance once pasted. The generator is for a new project.
   the image (dump uses `MIGRATE_DATABASE_URL` only); restore one into an
   isolated local PG and compare row counts.
 - Upgrade: move the digest in `releases/latest.json`, then every oort-image
-  service and `Dockerfile.caddy` in one change, redeploy (pre-deploy migrates),
-  re-run Verify. Roll back by redeploying the previous digest; migrations are
-  forward-only, so restore the dump if a migration must be undone.
+  service and `Dockerfile.caddy`, and redeploy **relay first**:
+  1. Deploy **relay** on the new digest.
+  2. Check that the old relay is off: the service has one running deployment and
+     it is the new one. A new relay that is up is not enough.
+  3. Deploy **api** (pre-deploy migrates), then the rest, and re-run Verify.
+
+  An old relay drops the rows with which a new api ends the realtime
+  subscriptions of people who left a room or were removed (#5393): they would
+  keep receiving it until they reconnect. If the two did overlap, or the new
+  relay needs a migration that api's pre-deploy has not run yet, follow
+  `docs/RELEASING.md` §8.
+- Roll back by redeploying the previous digest, **api first, relay last**;
+  migrations are forward-only, so restore the dump if a migration must be undone.
 
 ## Not verifiable from the repo
 

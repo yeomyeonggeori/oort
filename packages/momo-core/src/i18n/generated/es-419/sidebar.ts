@@ -32,6 +32,12 @@ export const catalog: MessageCatalog = {
       "value": "Hay algo que espera tu respuesta"
     }
   ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo abrir el chat."
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,

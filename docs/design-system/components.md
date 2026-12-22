@@ -325,9 +325,9 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 - 견본: 웹 `#/design` 갤러리의 `AdminComponentsGallery`(`clients/web/src/design/Gallery.tsx` — `CardHead` · `StatusChip` 5톤 · `InlineBanner variant="band"` 챙길 것/알림 · `PermissionIndicator` 2종).
 - 시험: `clients/web/src/design/adminComponents.test.tsx`(부품 규격 · 컴파일 CSS · 장부 · 7개 언어 사전 키), `clients/web/src/features/aiHub/aiHubOverview.browser.test.ts`(실제 브라우저 계산 값 · 운영자/멤버 403 경계 · 900 폭 · 영어 900 폭 · 갤러리 실측), `clients/web/src/design/chipVessel.test.ts`(기존 칩 그릇), `clients/web/src/design/gallery.test.tsx`, `clients/web/src/design/designSystem.test.ts`, `clients/web/src/design/ui/controlBorders.test.ts`.
 
-## 웹 공용 부품 31개
+## 웹 공용 부품 32개
 
-`design/ui` 23파일과 `features/common` · `features/presence`의 8파일이다. 위 표의 어느 일에 드는지를 함께 적었다.
+`design/ui` 24파일과 `features/common` · `features/presence`의 8파일이다. 위 표의 어느 일에 드는지를 함께 적었다.
 
 | # | 파일 | 일 |
 |---|---|---|
@@ -354,17 +354,18 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 21 | `design/ui/underline-tabs.tsx` | 탭 |
 | 22 | `design/ui/radio-tile.tsx` | 고르개 |
 | 23 | `design/ui/secret-input.tsx` | 입력 |
+| 24 | `design/ui/state-word.tsx` | 칩 · 배지 |
 
 | # | 파일 | 부품 | 일 |
 |---|---|---|---|
-| 24 | `features/common/States.tsx` | `Skeleton` · `InlineBanner` · `EmptyInvite` | 빈 · 로딩 · 오류 |
-| 25 | `features/common/LoadFailureBox.tsx` | `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine` | 빈 · 로딩 · 오류 |
-| 26 | `features/common/ConnectionBanner.tsx` | `ConnectionBanner` | 빈 · 로딩 · 오류 |
-| 27 | `features/common/FilterTabs.tsx` | `FilterTabs` | 고르개 |
-| 28 | `features/common/MemberAvatar.tsx` | `MemberAvatar` | 아바타 |
-| 29 | `features/presence/AvatarStatus.tsx` | `AvatarStatus` | 아바타 |
-| 30 | `features/common/LoadFailed.tsx` | `LoadFailed` | 빈 · 로딩 · 오류 |
-| 31 | `features/common/NeedsReply.tsx` | `NeedsReply` | 칩 · 배지 |
+| 25 | `features/common/States.tsx` | `Skeleton` · `InlineBanner` · `EmptyInvite` | 빈 · 로딩 · 오류 |
+| 26 | `features/common/LoadFailureBox.tsx` | `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine` | 빈 · 로딩 · 오류 |
+| 27 | `features/common/ConnectionBanner.tsx` | `ConnectionBanner` | 빈 · 로딩 · 오류 |
+| 28 | `features/common/FilterTabs.tsx` | `FilterTabs` | 고르개 |
+| 29 | `features/common/MemberAvatar.tsx` | `MemberAvatar` | 아바타 |
+| 30 | `features/presence/AvatarStatus.tsx` | `AvatarStatus` | 아바타 |
+| 31 | `features/common/LoadFailed.tsx` | `LoadFailed` | 빈 · 로딩 · 오류 |
+| 32 | `features/common/NeedsReply.tsx` | `NeedsReply` | 칩 · 배지 |
 
 이 밖에 `features/common/chip.ts`(`StatusChip` 재수출과 기존 화면용 기하 한 줄 `CHIP_CLASS`)와 `design/brand/OortLoader.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 작은 돌림 표시다.
 
@@ -378,7 +379,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 |---|---|---|---|
 | `NeedsReply` | `features/common/NeedsReply.tsx` | 「응답 필요」 한 낱말. 인박스 줄 · 입력창 위 줄 · 부른 글 아래 한 장 | 줄마다 상태 칩이 서는 목록만 `--signal-soft` 칩으로 같은 말을 한다(README §2.2) |
 | `LoadFailed` | `features/common/LoadFailed.tsx` | 화면 · 언어 **묶음**을 받지 못한 자리. `lazyScreen` · `LocaleGate`가 세운다 | 화면은 떴는데 **데이터**를 못 받았으면 `LoadFailureBox` 가족. 첫 묶음에 실리므로 연결 문구를 끌어오지 않는다 |
-| `StateWord` | `features/aiHub/StateWord.tsx` | 줄마다 서는 상태 · 방식의 한 낱말(AI · 실행 호스트 · 외부 에이전트 · 들어오고 나가는 웹훅). 뜻이 있는 색만 `StatusChip`, 보통은 그릇 없는 글자 | 이름 옆에 붙는 꼬리표(「공식」 · 「개인 API 키」)는 `StatusChip tone="neutral"` |
+| `StateWord` | `design/ui/state-word.tsx` | 줄마다 서는 상태 · 방식의 한 낱말(AI · 실행 호스트 · 외부 에이전트 · 들어오고 나가는 웹훅). 뜻이 있는 색만 `StatusChip`, 보통은 그릇 없는 글자 | 이름 옆에 붙는 꼬리표(「공식」 · 「개인 API 키」)는 `StatusChip tone="neutral"` |
 | `SetupStep` | `features/aiHub/SetupStep.tsx` | 차례가 있는 준비 줄(번호 · 이름 · 설명 · 단추). 지금 걸음만 번호가 찬다 | 창 안의 단계 이동은 연결 창의 단계 줄 |
 | `AgentNameLinks` | `features/aiHub/AgentNameLinks.tsx` | 얼굴 + 이름만 서는 에이전트 줄. 누르면 상세 | 둘째 줄 · 끝 칸이 있으면 `ListRow` |
 | `Fold` | `features/hostedAgents/Fold.tsx` | 보조 내용을 접는 한 줄(연결 창 · 값 카드) | 테두리 있는 접는 카드는 설정의 `SETTINGS_COLLAPSIBLE_*` |

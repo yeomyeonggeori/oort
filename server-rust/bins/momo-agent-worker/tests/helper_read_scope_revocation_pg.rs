@@ -545,25 +545,25 @@ async fn slice3_helper_audience_rules_and_zero_exception_for_ordinary_and_extern
     assert!(!pub_scope.audience.allows(ch_priv));
 
     // 4) Ordinary agent & external connection -> ZERO helper exception (empty audience, 0 cross-channel reads).
+    //    The workspace's names are refused too, by the code and not by a missing grant (#8022).
     for non_helper in [ordinary, external] {
-        let outcome = with_tenant_tx(&wp, ws, move |conn| {
-            Box::pin(async move {
-                enter_helper_read_role(conn).await?;
-                let scope = load_scope_in_tx(conn, ws, non_helper, member, ch_reply).await?;
-                assert!(!scope.audience.allows(ch_open_pub));
-                assert!(!scope.audience.allows(ch_reply));
-                execute_read_tool_in_tx(
-                    conn,
-                    &scope,
-                    "read_channel",
-                    &json!({"channel": "#open-7788"}),
-                )
-                .await
+        for (tool, args) in [
+            ("read_channel", json!({"channel": "#open-7788"})),
+            ("list_members", json!({})),
+        ] {
+            let outcome = with_tenant_tx(&wp, ws, move |conn| {
+                Box::pin(async move {
+                    enter_helper_read_role(conn).await?;
+                    let scope = load_scope_in_tx(conn, ws, non_helper, member, ch_reply).await?;
+                    assert!(!scope.audience.allows(ch_open_pub));
+                    assert!(!scope.audience.allows(ch_reply));
+                    execute_read_tool_in_tx(conn, &scope, tool, &args).await
+                })
             })
-        })
-        .await
-        .expect("non-helper eval");
-        assert_eq!(outcome, ToolOutcome::NotVisibleHere);
+            .await
+            .unwrap_or_else(|error| panic!("non-helper {tool}: {error}"));
+            assert_eq!(outcome, ToolOutcome::NotVisibleHere, "{tool}");
+        }
     }
 }
 
@@ -930,4 +930,118 @@ async fn slice3_pre_post_approval_revocation_archive_private_and_race_yield_zero
             .any(|v| v.as_str() == Some(&truncated_ch_id.to_string())),
         "34th channel should be outside the 32-item audit cap while still enforced pre-publish"
     );
+}
+
+/// **#8022 review** — the workspace's member names belong to no channel, so the room itself is judged
+/// again right before the answer: a guest who came in after the read, or a 1:1 DM that is one no more,
+/// stops it. A colleague who came in, or nobody, does not.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_guest_who_arrives_before_the_answer_stops_an_answer_from_the_workspace_roster_8022() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let wp = momo_worker_pool().await;
+    reset_links(&su).await;
+
+    let ws = Uuid::new_v4();
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
+        .bind(ws)
+        .bind(ws.to_string())
+        .execute(&su)
+        .await
+        .expect("ws");
+    let owner = seed_member(&su, ws, "human", "owner", "Owner").await;
+    let member = seed_member(&su, ws, "human", "member", "Member").await;
+    let colleague = seed_member(&su, ws, "human", "member", "Colleague").await;
+    let guest = seed_member(&su, ws, "human", "guest", "Guest").await;
+    // In no room: only the workspace's own list names this person.
+    const ELSEWHERE: &str = "ELSEWHERE-8022";
+    seed_member(&su, ws, "human", "member", ELSEWHERE).await;
+    let helper = with_tenant_tx(&wp, ws, move |conn| {
+        Box::pin(async move { team_ai::enable_in_tx(conn, ws, owner).await })
+    })
+    .await
+    .expect("enable helper");
+    {
+        let mut conn = su.acquire().await.unwrap();
+        let sealed = seal_bearer(HEAD_CRED, MASTER_ENV).unwrap();
+        upsert_link(&mut conn, HEAD_URL, &sealed, "external-hermes", owner)
+            .await
+            .expect("link");
+    }
+    seed_channel(&su, ws, "public", "open-8022", &[owner]).await;
+
+    for (label, kind, requester, joins, posts) in [
+        ("room-alone", "public", member, None, true),
+        ("room-colleague", "public", member, Some(colleague), true),
+        ("room-guest", "public", member, Some(guest), false),
+        ("dm-alone", "dm", member, None, true),
+        ("dm-colleague", "dm", owner, Some(colleague), false),
+    ] {
+        let room = seed_channel(&su, ws, kind, label, &[requester, helper]).await;
+        let su_join = su.clone();
+        let (run, observed) = run_with_ordered_pre_publish_mutation(
+            &wp,
+            ws,
+            helper,
+            room,
+            requester,
+            vec![tool_reply("c1", "list_members", json!({}))],
+            ELSEWHERE,
+            move || async move {
+                if let Some(who) = joins {
+                    sqlx::query(
+                        "INSERT INTO membership (workspace_id, channel_id, member_id) \
+                         VALUES ($1, $2, $3)",
+                    )
+                    .bind(ws)
+                    .bind(room)
+                    .bind(who)
+                    .execute(&su_join)
+                    .await
+                    .expect("join");
+                }
+            },
+        )
+        .await;
+        assert!(
+            observed.len() == 1 && observed[0].contains(ELSEWHERE),
+            "{label}: the workspace's names were really read: {observed:?}"
+        );
+        let posted: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND run_id = $2 AND body LIKE $3",
+        )
+        .bind(ws)
+        .bind(run)
+        .bind(format!("%{ELSEWHERE}%"))
+        .fetch_one(&su)
+        .await
+        .expect("posted");
+        assert_eq!(posted, i64::from(posts), "{label}");
+        let error: Option<String> =
+            sqlx::query_scalar("SELECT error ->> 'code' FROM agent_run WHERE id = $1")
+                .bind(run)
+                .fetch_one(&su)
+                .await
+                .expect("run");
+        assert_eq!(
+            error.as_deref(),
+            (!posts).then_some("read_scope_revoked"),
+            "{label}"
+        );
+        let detail: Value = sqlx::query_scalar(
+            "SELECT detail FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'team_ai.turn' AND run_id = $2",
+        )
+        .bind(ws)
+        .bind(run)
+        .fetch_one(&su)
+        .await
+        .expect("audit row");
+        assert_eq!(
+            detail["reads"]["workspace_roster"],
+            if kind == "dm" { "dm" } else { "room" },
+            "{label}"
+        );
+    }
 }

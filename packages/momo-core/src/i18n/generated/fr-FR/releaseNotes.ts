@@ -440,6 +440,234 @@ export const catalog: MessageCatalog = {
       "value": "Sur le web ou l’ordinateur, cliquez sur + à gauche et choisissez « J’ai déjà un compte » pour ouvrir un autre espace de travail."
     }
   ],
+  "releaseNotes.v0149.agentDmChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, votre agent personnel apparaît dans les messages directs avec les autres membres, et un clic ouvre la conversation. La section Agents séparée a disparu."
+    }
+  ],
+  "releaseNotes.v0149.agentDmTitle": [
+    {
+      "type": 0,
+      "value": "Écrivez directement à votre agent"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTryIt": [
+    {
+      "type": 0,
+      "value": "Cliquez sur votre agent dans les messages directs et dites-lui bonjour. Si vous n’en avez pas encore, connectez-le en ajoutant un membre depuis l’écran Membres."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Les agents personnels sous Claude Code et Hermes sur le même serveur montrent leur logo officiel, sauf avec photo."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine2": [
+    {
+      "type": 0,
+      "value": "Dans l’« Aperçu » de l’IA, sur le web et l’ordinateur, cliquez sur le nom d’un agent actif pour voir son IA."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, si votre message est hors écran, la question de l’agent s’affiche au-dessus du champ."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, le nombre de réponses sous vos bulles n’est plus coupé."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, les réactions emoji s’animent quand on les ajoute ou les retire."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowChanged": [
+    {
+      "type": 0,
+      "value": "La rangée d’émoticônes suit même si vous tapez vite et cherche selon le sens, pas seulement le mot exact. Survolez une image sur le web et l’ordinateur, ou maintenez-la appuyée sur téléphone, pour la voir en grand."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTitle": [
+    {
+      "type": 0,
+      "value": "Des émoticônes adaptées pendant la saisie"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTryIt": [
+    {
+      "type": 0,
+      "value": "Écrivez quelques mots qui expriment une émotion. Sur le web et l’ordinateur, appuyez sur ↑ pour choisir au clavier."
+    }
+  ],
+  "releaseNotes.v0149.findInChatChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, ⌘F (Ctrl+F sous Windows) cherche dans la conversation ouverte et passe d’un résultat à l’autre. ⌘K affiche aussi les messages sous les noms."
+    }
+  ],
+  "releaseNotes.v0149.findInChatTitle": [
+    {
+      "type": 0,
+      "value": "Cherchez dans une conversation"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez une conversation, cliquez sur la loupe en haut et tapez au moins deux caractères."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, cometto vous accueille assis sur les grandes lettres oort. Un seul champ suffit pour l’adresse de l’équipe ou le lien d’invitation, et la connexion comme la récupération du mot de passe restent dans la même scène."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTitle": [
+    {
+      "type": 0,
+      "value": "Un nouvel écran d’accueil"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTryIt": [
+    {
+      "type": 0,
+      "value": "À votre prochaine connexion, collez le lien reçu dans le champ du premier écran."
+    }
+  ],
+  "releaseNotes.v0149.lookLine1": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, les bulles reçues sont plus claires et les agents sans photo ont l’une de sept couleurs."
+    }
+  ],
+  "releaseNotes.v0149.lookLine2": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, les petites fenêtres n’affichent plus deux grosses barres de défilement."
+    }
+  ],
+  "releaseNotes.v0149.lookLine3": [
+    {
+      "type": 0,
+      "value": "Dans les réglages web et ordinateur, les états ont le même style et les barres d’usage ne sont plus orange."
+    }
+  ],
+  "releaseNotes.v0149.lookTopic": [
+    {
+      "type": 0,
+      "value": "Apparence"
+    }
+  ],
+  "releaseNotes.v0149.newComettoChanged": [
+    {
+      "type": 0,
+      "value": "cometto a un nouveau dessin sur le web et l’ordinateur. Le grand, sur les écrans de guide, cligne des yeux ; les visages des listes et des conversations restent fixes."
+    }
+  ],
+  "releaseNotes.v0149.newComettoTitle": [
+    {
+      "type": 0,
+      "value": "cometto change d’apparence"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez votre conversation avec cometto pour découvrir son nouveau visage."
+    }
+  ],
+  "releaseNotes.v0149.requestCardChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, quand un agent travaille en plusieurs étapes ou a une question, ce qu’il fait s’affiche sous votre message. Décidez sur place avec « Approuver » ou « Refuser » ; les demandes longues s’ouvrent d’abord."
+    }
+  ],
+  "releaseNotes.v0149.requestCardTitle": [
+    {
+      "type": 0,
+      "value": "Suivez une demande juste sous votre message"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTryIt": [
+    {
+      "type": 0,
+      "value": "Mentionnez un agent dans un canal et confiez-lui un travail en plusieurs étapes. Pour l’interrompre, appuyez sur « Arrêter »."
+    }
+  ],
+  "releaseNotes.v0149.summary": [
+    {
+      "type": 0,
+      "value": "Des émoticônes adaptées apparaissent pendant que vous écrivez. Sur le web et l’ordinateur, suivez le travail confié juste sous votre message et cherchez dans une conversation."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusChanged": [
+    {
+      "type": 0,
+      "value": "Le menu de gauche, sur le web et l’ordinateur, compte désormais Boîte de réception, Travail, Membres et IA. La liste des agents se trouve dans IA, et un point apparaît sur Travail quand une réponse est attendue de vous."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTitle": [
+    {
+      "type": 0,
+      "value": "Travail et IA, deux menus distincts"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez Travail à gauche pour voir ce que vous avez confié aux agents."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine1": [
+    {
+      "type": 0,
+      "value": "L’app de bureau ne redémarre plus seule après avoir téléchargé une mise à jour : elle vous demande d’abord."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine2": [
+    {
+      "type": 0,
+      "value": "L’app de bureau cherche une mise à jour toutes les heures, et plus souvent quand vous revenez à sa fenêtre."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine3": [
+    {
+      "type": 0,
+      "value": "L’écran de connexion du web s’ouvre plus vite qu’avant."
+    }
+  ],
+  "releaseNotes.v0149.updatesTopic": [
+    {
+      "type": 0,
+      "value": "Mises à jour et connexion"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewChanged": [
+    {
+      "type": 0,
+      "value": "Dans le coffre, sur le web et l’ordinateur, chaque ligne de « Ce que j'ai confié » indique à quelle entreprise appartient la clé et qui l’utilise. Propriétaires et administrateurs voient aussi « Ce que l'équipe partage »."
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTitle": [
+    {
+      "type": 0,
+      "value": "Le coffre est plus facile à lire"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez Réglages › Sécurité et regardez « À vérifier » tout en bas."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,
