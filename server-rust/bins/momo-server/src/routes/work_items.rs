@@ -287,7 +287,7 @@ fn checked_description(raw: &str) -> Result<String, ApiError> {
 }
 
 /// `YYYY-MM-DD` exactly; anything else is the body 400.
-fn checked_due_date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
+pub(crate) fn checked_due_date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
     let well_formed = raw.len() == 10
         && raw.bytes().enumerate().all(|(i, b)| {
             if i == 4 || i == 7 {
