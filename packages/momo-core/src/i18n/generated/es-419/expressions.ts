@@ -114,6 +114,12 @@ export const catalog: MessageCatalog = {
       "value": "Registrar"
     }
   ],
+  "expressions.ask.retry": [
+    {
+      "type": 0,
+      "value": "Volver a intentar"
+    }
+  ],
   "expressions.ask.rights": [
     {
       "type": 0,

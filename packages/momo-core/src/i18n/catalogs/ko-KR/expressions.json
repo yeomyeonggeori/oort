@@ -393,5 +393,6 @@
   "expressions.ask.rights": "등록해도 되는 그림이에요",
   "expressions.ask.register": "등록하기",
   "expressions.ask.open": "대화 보기",
+  "expressions.ask.retry": "다시 해 보기",
   "expressions.ask.dismiss": "닫기"
 }

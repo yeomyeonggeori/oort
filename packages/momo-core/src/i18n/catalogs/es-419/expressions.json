@@ -36,5 +36,6 @@
   "expressions.ask.rights": "Esta imagen se puede registrar",
   "expressions.ask.register": "Registrar",
   "expressions.ask.open": "Ver conversación",
+  "expressions.ask.retry": "Volver a intentar",
   "expressions.ask.dismiss": "Cerrar"
 }

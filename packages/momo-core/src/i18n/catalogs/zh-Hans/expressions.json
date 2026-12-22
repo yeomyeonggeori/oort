@@ -36,5 +36,6 @@
   "expressions.ask.rights": "这张图片可以登记",
   "expressions.ask.register": "登记",
   "expressions.ask.open": "查看对话",
+  "expressions.ask.retry": "再试一次",
   "expressions.ask.dismiss": "关闭"
 }

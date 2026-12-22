@@ -114,6 +114,12 @@ export const catalog: MessageCatalog = {
       "value": "登記"
     }
   ],
+  "expressions.ask.retry": [
+    {
+      "type": 0,
+      "value": "再試一次"
+    }
+  ],
   "expressions.ask.rights": [
     {
       "type": 0,

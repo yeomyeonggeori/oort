@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ApiError, type AgentRun, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
+import { ApiError, type AgentRunSummary, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID, fixtureGeneratedDraft } from "@momo/core/features/expressions/fixtures";
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
@@ -24,7 +24,7 @@ import { clearDraft } from "./draftStore";
 import { Composer } from "./Composer";
 
 // 찾는 이모티콘이 없을 때 (#8136): 친 말 → 창 → 그 말로 부탁 → 입력창 위에서 등록 → 그 말에 바로 뜨기. 진짜 입력창 · 창 · 저장소를 올리고 네트워크만 가짜다.
-const api = vi.hoisted(() => ({ fetchRoster: vi.fn(), openDirectMessage: vi.fn(), sendMessage: vi.fn(), createAttachmentUpload: vi.fn(), fetchAgentRuns: vi.fn(), fetchMessages: vi.fn(), authedResponse: vi.fn(), listChannels: vi.fn(), fetchWorkHosts: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchRoster: vi.fn(), openDirectMessage: vi.fn(), sendMessage: vi.fn(), createAttachmentUpload: vi.fn(), fetchAgentRuns: vi.fn(), fetchAgentRunSummaries: vi.fn(), fetchMessages: vi.fn(), authedResponse: vi.fn(), listChannels: vi.fn(), fetchWorkHosts: vi.fn() }));
 vi.mock("@momo/core/lib/api", async (actual) => ({ ...await actual<object>(), ...api }));
 vi.mock("@momo/core/features/scheduled/api", () => ({ listAllScheduledMessages: vi.fn().mockResolvedValue([]), createScheduledMessage: vi.fn(), updateScheduledMessage: vi.fn(), sendScheduledMessageNow: vi.fn(), deleteScheduledMessage: vi.fn() }));
 
@@ -46,7 +46,9 @@ beforeEach(() => {
   api.fetchRoster.mockResolvedValue([HERMES, makeFixtureAgent("cometto", "코메토", "cometto", { defaultIdentity: true })] satisfies RosterMember[]);
   api.openDirectMessage.mockResolvedValue({ channel: { ...CHANNEL, id: DM, kind: "dm" }, created: false });
   api.sendMessage.mockResolvedValue({ id: "ask-1", seq: 7 } as Message);
+  // 실제 서버의 모양이다(2026-12-22 Hermes 실측): 부탁은 멘션 실행이라 채널의 실행 목록은 늘 비어 있고, 에이전트의 실행 요약에만 나온다.
   api.fetchAgentRuns.mockResolvedValue([]);
+  api.fetchAgentRunSummaries.mockResolvedValue({ runs: [] });
   api.fetchMessages.mockResolvedValue({ messages: [] });
   api.listChannels.mockResolvedValue([CHANNEL]);
   api.fetchWorkHosts.mockResolvedValue([]);
@@ -92,7 +94,7 @@ async function ask(view: View) {
   fireEvent.click(view.getByTestId("expression-make-word"));
   fireEvent.click(await view.findByTestId("expression-word-submit"));
 }
-const run = (status: AgentRun["status"], over: Partial<AgentRun> = {}) => ({ id: "run-1", agentMemberId: HERMES.id, triggerMessageId: "ask-1", status, ...over }) as AgentRun;
+const run = (status: AgentRunSummary["status"], over: Partial<AgentRunSummary> = {}): AgentRunSummary => ({ id: "run-1", channelId: DM, triggerMessageId: "ask-1", triggerSummary: "움직이는 팀 이모티콘을 만들어 주세요.", status, createdAtMs: 1, updatedAtMs: 1, ...over });
 const wrote = (type: Message["type"], props: object, body = "") => ({ id: "m", authorMemberId: HERMES.id, type, body, props: { run_id: "run-1", ...props } }) as unknown as Message;
 const draft = { ...fixtureGeneratedDraft(1, { sourceAttachmentId: null }), displayName: "배고파", tags: ["배고파", "꼬르륵"], media: STILL, expiresAtMs: Date.now() + 3_600_000 };
 const card = (props: object = {}) => wrote("approval_request", { approval_id: "approval-1", status: "pending", action: { id: "expression.create", expression: { v: 1, candidates: [draft] } }, ...props });
@@ -141,7 +143,7 @@ it("나가는 것은 이름 · 움직임 · 꼬리표뿐이고, 쓰던 자리에
   expect(input().value).toBe("비밀 이야기인데 배고파");
   expect(view.getByTestId("composer-make-ask").textContent).toContain("‘배고파’ 부탁을 보냈어요");
 
-  api.fetchAgentRuns.mockResolvedValue([run("awaiting_approval")]);
+  api.fetchAgentRunSummaries.mockResolvedValue({ runs: [run("awaiting_approval")] });
   api.fetchMessages.mockResolvedValue({ messages: [card()] });
   await act(async () => { await client.invalidateQueries({ queryKey: ["expression-make-ask"] }); });
   await waitFor(() => expect(view.getByTestId("composer-make-ask").dataset.state).toBe("ready"));
@@ -164,7 +166,7 @@ it.each([
   ["실패 카드는 그 까닭을 말해요", [run("succeeded")], [card({ status: "cancelled", code: "generation_failed" })], "그림을 만들지 못했어요"],
   ["다른 부탁의 카드는 이 부탁의 것이 아니에요", [run("running"), run("awaiting_approval", { id: "run-0", triggerMessageId: "ask-0" })], [card({ run_id: "run-0" })], "‘배고파’ 만드는 중"],
 ])("%s", async (_name, runs, messages, line) => {
-  api.fetchAgentRuns.mockResolvedValue(runs);
+  api.fetchAgentRunSummaries.mockResolvedValue({ runs });
   api.fetchMessages.mockResolvedValue({ messages });
   const { view } = await mount();
   await ask(view);
@@ -172,8 +174,31 @@ it.each([
   expect(view.queryByRole("button", { name: "등록하기" })).toBeNull();
 });
 
+it("실패하면 까닭이 바로 서고, 「다시 해 보기」는 같은 글을 새 부탁으로 보내고 그 부탁을 기다려요", async () => {
+  api.fetchAgentRunSummaries.mockResolvedValue({ runs: [run("succeeded")] });
+  // 실제 실패 카드의 props 그대로다.
+  api.fetchMessages.mockResolvedValue({ messages: [card({ status: "cancelled", approval_status: "cancelled", code: "assembly_output_too_large", decision_reason: "assembly_output_too_large", bytes: 1_049_978, decided_by: null, action: { id: "expression.create", rows: [], rationale: null } })] });
+  const { view } = await mount();
+  await ask(view);
+  await waitFor(() => expect(view.getByTestId("composer-make-ask").dataset.state).toBe("failed"));
+  expect(view.getByTestId("composer-make-ask").textContent).toContain("움직이는 그림이 너무 커요");
+  const again = () => fireEvent.click(view.getByRole("button", { name: "다시 해 보기" }));
+  api.sendMessage.mockRejectedValueOnce(new TypeError("offline"));
+  again();
+  await waitFor(() => expect(view.getByTestId("composer-make-ask").querySelector('[role="alert"]')).toBeTruthy());
+  api.sendMessage.mockResolvedValue({ id: "ask-2", seq: 9 } as Message);
+  again();
+  await waitFor(() => expect(view.getByTestId("composer-make-ask").textContent).toContain("‘배고파’ 부탁을 보냈어요"));
+  const [first, cut, second] = api.sendMessage.mock.calls;
+  expect([second[1], second[3], second[4]]).toEqual([DM, first[3], { expressionMake: true }]);
+  // 끊긴 보내기는 같은 부탁을 잇고, 다시 부탁하는 것은 앞 부탁과 다른 메시지다.
+  expect(cut[2]).toBe(second[2]);
+  expect(second[2]).not.toBe(first[2]);
+  expect(api.fetchMessages.mock.calls.at(-1)![2]).toMatchObject({ after: 9 });
+});
+
 it("그 대화를 더는 볼 수 없으면 받아 둔 그림도 걷혀요. 지나가는 실패에는 그대로 있어요", async () => {
-  api.fetchAgentRuns.mockResolvedValue([run("awaiting_approval")]);
+  api.fetchAgentRunSummaries.mockResolvedValue({ runs: [run("awaiting_approval")] });
   api.fetchMessages.mockResolvedValue({ messages: [card()] });
   const { view, client } = await mount();
   await ask(view);

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { fetchAgentRuns, fetchMessages } from "@momo/core/lib/api";
+import { fetchAgentRunSummaries, fetchMessages } from "@momo/core/lib/api";
 import { expressionChoice } from "@momo/core/features/expressions/cards";
 import { LEGACY_EXPRESSION_KIND, recommendedKindForDraft } from "@momo/core/features/expressions/kind";
 import { readMakeResult, type MakeResult } from "@momo/core/features/expressions/makeResult";
@@ -17,6 +17,7 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { decideExpression, ExpressionDecisionError } from "./approvalDecision";
 import { useExpressions } from "./context";
 import { ExpressionImage } from "./ExpressionImage";
+import { makeFailureKey, MakeStepError, resumeAttempt, runMakeAttempt, type MakeAttempt } from "./makeFlow";
 import { setMakeAsk, useMakeAsk, type MakeAsk } from "./makeAsks";
 
 // =============================================================================
@@ -30,7 +31,7 @@ import { setMakeAsk, useMakeAsk, type MakeAsk } from "./makeAsks";
 // =============================================================================
 
 const POLL_MS = 10_000;
-/** 부탁 뒤에 온 것만 읽는다. */
+/** 부탁 뒤에 온 것만 읽는다. 실행도 같은 수만큼 본다: 그 사이 다른 사람의 부탁이 쌓여도 이 부탁의 실행이 목록에서 밀려나지 않는다. */
 const PAGE = 50;
 /** 한 결과의 한 줄. 문장은 자기가 쓰는 값만 받는다(남는 값을 넘기면 사전이 문장을 내지 않는다). */
 function lineOf(formatMessage: ReturnType<typeof useFormatMessage>, result: Exclude<MakeResult, { kind: "ready" | "settled" }>, { name, agentName }: MakeAsk): string {
@@ -54,7 +55,7 @@ export function ComposerMakeAsk({ scope, onRegistered, onDismiss }: {
   onDismiss: () => void;
 }) {
   const ask = useMakeAsk(scope);
-  return ask === null ? null : <AskRow key={ask.messageId} ask={ask} close={() => { setMakeAsk(scope, null); onDismiss(); }} onRegistered={onRegistered} />;
+  return ask === null ? null : <AskRow key={ask.messageId} ask={ask} again={(next) => setMakeAsk(scope, next)} close={() => { setMakeAsk(scope, null); onDismiss(); }} onRegistered={onRegistered} />;
 }
 
 /** 그 대화를 더는 읽을 수 없으면(401 · 403 · 404) null 이다: 받아 둔 그림도 함께 걷힌다. 지나가는 실패에는 받아 둔 것이 남는다. */
@@ -67,10 +68,10 @@ function useMakeResult(ask: MakeAsk): MakeResult | null {
     keepPrevious: true,
     queryFn: async () => {
       const [runs, page] = await Promise.all([
-        fetchAgentRuns(workspaceId, ask.channelId),
+        fetchAgentRunSummaries(workspaceId, ask.agentId, undefined, PAGE),
         fetchMessages(workspaceId, ask.channelId, { after: ask.seq, limit: PAGE }),
       ]);
-      return readMakeResult(ask, runs, page.messages);
+      return readMakeResult(ask, runs.runs, page.messages);
     },
     refetchInterval: (query) => (isOpen(query.state.data) ? POLL_MS : false),
   });
@@ -82,7 +83,7 @@ function useMakeResult(ask: MakeAsk): MakeResult | null {
   return denied ? null : data ?? { kind: "sent" };
 }
 
-function AskRow({ ask, close, onRegistered }: { ask: MakeAsk; close: () => void; onRegistered: () => void }) {
+function AskRow({ ask, again, close, onRegistered }: { ask: MakeAsk; again: (next: MakeAsk) => void; close: () => void; onRegistered: () => void }) {
   const formatMessage = useFormatMessage();
   const navigate = useNavigate();
   const result = useMakeResult(ask);
@@ -96,12 +97,41 @@ function AskRow({ ask, close, onRegistered }: { ask: MakeAsk; close: () => void;
     <div className="mb-2 flex max-w-full flex-col gap-2 rounded-md border border-line bg-surface px-3 py-2">
       {result.kind === "ready"
         ? <ReadyAsk result={result} onRegistered={onRegistered} close={close} />
+        : result.kind === "failed" ? <FailedAsk line={lineOf(formatMessage, result, ask)} ask={ask} again={again} close={close} />
         : <div className="flex items-center gap-3">
           <p role="status" className="min-w-0 flex-1 break-keep text-body text-ink">{lineOf(formatMessage, result, ask)}</p>
           {result.kind !== "making" && <Button type="button" size="sm" variant="secondary" onClick={() => navigate(`/c/${ask.channelId}`)}>{formatMessage("expressions.ask.open")}</Button>}
           <CloseAsk onClick={close} />
         </div>}
     </div>
+  </div>;
+}
+
+/** 실패한 까닭과 할 일 하나. 같은 글을 **새 부탁으로** 다시 보내고, 보낸 뒤에는 이 자리가 새 부탁의 줄이 된다. */
+function FailedAsk({ line, ask, again, close }: { line: string; ask: MakeAsk; again: (next: MakeAsk) => void; close: () => void }) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const { offline } = useExpressions();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<PlainMessageKey | null>(null);
+  const lock = useRef(false);
+  // 보내기가 끊기면 같은 시도를 잇는다(같은 clientMsgId). 새 부탁이 서면 이 줄이 새로 만들어져 시도도 새로 시작한다.
+  const attempt = useRef<MakeAttempt | null>(null);
+  async function retry() {
+    if (lock.current || offline) return;
+    lock.current = true; setBusy(true); setError(null);
+    attempt.current = resumeAttempt(attempt.current, { agentId: ask.agentId, file: null, body: ask.body });
+    try {
+      const outcome = await runMakeAttempt(workspaceId, attempt.current, { step: () => {}, uploading: () => {}, cancelled: () => false });
+      if (outcome !== "cancelled") again({ ...ask, messageId: outcome.message.id, seq: outcome.message.seq, channelId: outcome.channel.id });
+    } catch (cause) {
+      setError(makeFailureKey(cause instanceof MakeStepError ? cause.step : "send", cause instanceof MakeStepError ? cause.cause : cause));
+    } finally { lock.current = false; setBusy(false); }
+  }
+  return <div className="flex items-center gap-3">
+    <p role={error === null ? "status" : "alert"} className="min-w-0 flex-1 break-keep text-body text-ink">{error === null ? line : formatMessage(error)}</p>
+    <Button type="button" size="sm" variant="secondary" disabled={offline} busy={busy} onClick={() => void retry()}>{formatMessage("expressions.ask.retry")}</Button>
+    <CloseAsk onClick={close} />
   </div>;
 }
 

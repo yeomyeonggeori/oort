@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRun, Message, RosterMember } from "../../lib/api";
+import type { AgentRunSummary, Message, RosterMember } from "../../lib/api";
 import { fixtureGeneratedDraft, fixtureManualDraft } from "./fixtures";
 import { expressionMakeAgents, preselectedMakeAgent } from "./makeAgents";
 import { readMakeResult } from "./makeResult";
 
 const ASK = { messageId: "M1", agentId: "A1" };
-const run = (status: AgentRun["status"], over: Partial<AgentRun> = {}) => ({ id: "r1", agentMemberId: "a1", triggerMessageId: "m1", status, ...over }) as AgentRun;
+// 서버의 실행 요약에는 에이전트 id 가 없다(`GET …/agents/{agent}/runs`).
+const run = (status: AgentRunSummary["status"], over: Partial<AgentRunSummary> = {}): AgentRunSummary => ({ id: "r1", channelId: "d1", triggerMessageId: "m1", status, createdAtMs: 0, updatedAtMs: 0, ...over });
 const wrote = (type: Message["type"], props: Record<string, unknown>, body = "") => ({ id: "x", authorMemberId: "a1", type, body, props: { run_id: "r1", ...props } }) as unknown as Message;
 const card = (candidates: unknown[], over: Record<string, unknown> = {}) =>
   wrote("approval_request", { approval_id: "p1", status: "pending", action: { id: "expression.create", expression: { v: 1, candidates } }, ...over });

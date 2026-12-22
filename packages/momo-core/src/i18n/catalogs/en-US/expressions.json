@@ -393,5 +393,6 @@
   "expressions.ask.rights": "This picture is OK to register",
   "expressions.ask.register": "Register",
   "expressions.ask.open": "Open conversation",
+  "expressions.ask.retry": "Try again",
   "expressions.ask.dismiss": "Close"
 }

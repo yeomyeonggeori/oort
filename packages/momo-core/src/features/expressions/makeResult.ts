@@ -1,4 +1,4 @@
-import type { AgentRun, Message } from "../../lib/api";
+import type { AgentRunSummary, Message } from "../../lib/api";
 import type { PlainMessageKey } from "../../i18n/keys";
 import { expressionFailureKey } from "./cardCopy";
 import { readExpressionApproval } from "./cards";
@@ -28,10 +28,14 @@ export type MakeResult =
 const same = (a: unknown, b: string): boolean => typeof a === "string" && a.toLowerCase() === b.toLowerCase();
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const EXPRESSION_ACTION = "expression.create";
-const ENDED = new Set<AgentRun["status"]>(["succeeded", "failed", "cancelled", "timed_out"]);
+const ENDED = new Set<AgentRunSummary["status"]>(["succeeded", "failed", "cancelled", "timed_out"]);
 
-export function readMakeResult(ask: { messageId: string; agentId: string }, runs: readonly AgentRun[], messages: readonly Message[]): MakeResult {
-  const run = runs.find((entry) => same(entry.triggerMessageId, ask.messageId) && same(entry.agentMemberId, ask.agentId));
+/**
+ * `runs`는 **그 에이전트의** 실행 목록이다(`fetchAgentRunSummaries`). 부탁은 멘션 실행이라 채널의 실행 목록(`fetchAgentRuns`, 맡긴 작업만)과 진행 읽기
+ * (바깥 연결만)에는 나오지 않는다. 요약 행에는 에이전트 id 가 없다: 그 에이전트로 좁히는 일은 목록의 주소가 이미 했다.
+ */
+export function readMakeResult(ask: { messageId: string; agentId: string }, runs: readonly Pick<AgentRunSummary, "id" | "status" | "triggerMessageId">[], messages: readonly Message[]): MakeResult {
+  const run = runs.find((entry) => same(entry.triggerMessageId, ask.messageId));
   if (run === undefined) return { kind: "sent" };
   const written = messages.filter((message) => same(message.authorMemberId, ask.agentId) && message.state !== "deleted" && same(record(message.props).run_id, run.id));
   const card = written.find((message) => message.type === "approval_request");

@@ -222,6 +222,12 @@ export const catalog: MessageCatalog = {
       "value": "Register"
     }
   ],
+  "expressions.ask.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
   "expressions.ask.rights": [
     {
       "type": 0,

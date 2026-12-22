@@ -14,6 +14,8 @@ export interface MakeAsk {
   agentId: string;
   agentName: string;
   name: string;
+  /** 보낸 부탁의 글 그대로. 「다시 해 보기」가 같은 글을 새 부탁으로 보낸다. */
+  body: string;
 }
 
 const asks = new Map<string, MakeAsk>();

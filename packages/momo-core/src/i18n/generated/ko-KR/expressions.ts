@@ -222,6 +222,12 @@ export const catalog: MessageCatalog = {
       "value": "등록하기"
     }
   ],
+  "expressions.ask.retry": [
+    {
+      "type": 0,
+      "value": "다시 해 보기"
+    }
+  ],
   "expressions.ask.rights": [
     {
       "type": 0,

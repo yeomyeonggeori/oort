@@ -36,5 +36,6 @@
   "expressions.ask.rights": "登録してよい絵です",
   "expressions.ask.register": "登録する",
   "expressions.ask.open": "会話を見る",
+  "expressions.ask.retry": "もう一度試す",
   "expressions.ask.dismiss": "閉じる"
 }

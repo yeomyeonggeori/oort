@@ -32,6 +32,7 @@ export const messageKeys = [
   "expressions.ask.making",
   "expressions.ask.open",
   "expressions.ask.register",
+  "expressions.ask.retry",
   "expressions.ask.rights",
   "expressions.ask.sent",
   "expressions.card.manualFallback",
@@ -438,6 +439,7 @@ export const argumentSpecs = {
   },
   "expressions.ask.open": {},
   "expressions.ask.register": {},
+  "expressions.ask.retry": {},
   "expressions.ask.rights": {},
   "expressions.ask.sent": {
     "name": "string"
@@ -947,6 +949,7 @@ export interface MessageArgs {
   "expressions.ask.making": { name: string };
   "expressions.ask.open": Record<string, never>;
   "expressions.ask.register": Record<string, never>;
+  "expressions.ask.retry": Record<string, never>;
   "expressions.ask.rights": Record<string, never>;
   "expressions.ask.sent": { name: string };
   "expressions.card.manualFallback": Record<string, never>;

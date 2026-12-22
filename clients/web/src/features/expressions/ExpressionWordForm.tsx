@@ -66,10 +66,10 @@ export function ExpressionWordForm({ word, onPhoto, onAsked, onClose }: {
   }, []);
   if (!store) return null;
 
-  function sent({ channel, message }: { channel: Channel; message: Message }, label: string, agentName: string) {
+  function sent({ channel, message }: { channel: Channel; message: Message }, label: string, agentName: string, body: string) {
     client.setQueryData<Channel[]>(["channels", store!.workspaceId], (current) => current ? upsertChannel(current, channel) : [channel]);
     void client.invalidateQueries({ queryKey: ["channels", store!.workspaceId] });
-    onAsked({ messageId: message.id, seq: message.seq, channelId: channel.id, agentId, agentName, name: label });
+    onAsked({ messageId: message.id, seq: message.seq, channelId: channel.id, agentId, agentName, name: label, body });
     onClose?.();
   }
 
@@ -89,7 +89,7 @@ export function ExpressionWordForm({ word, onPhoto, onAsked, onClose }: {
     try {
       // 보내기 전에 창을 닫으면 보내지 않는다. 이미 보낸 것은 창이 닫혀도 입력창 위에서 결과를 본다.
       const outcome = await runMakeAttempt(store.workspaceId, current, { step: () => {}, uploading: () => {}, cancelled: () => !alive.current });
-      if (outcome !== "cancelled") sent(outcome, label, agent.displayName);
+      if (outcome !== "cancelled") sent(outcome, label, agent.displayName, body);
     } catch (cause) {
       if (!alive.current) return;
       if (wordsRefusedIn(store.workspaceId)) setRefused(true);
