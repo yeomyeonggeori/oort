@@ -206,8 +206,21 @@ async fn handle_lifecycle(
 
                 // ADR-0162 증보 18 IV4: archiving an invited agent ends its invite. The connection
                 // and the invite are locked before the agent's `member` row, the order a disconnect
-                // and a first connection take; a refusal below leaves them untouched.
-                let agent_invites = if action == TeamAgentLifecycleAction::Archive {
+                // and a first connection take. Only for a caller who may archive by a read that takes
+                // no lock (#4636): anyone else goes on to the refusal below without holding the
+                // invite's rows.
+                let may_archive = action == TeamAgentLifecycleAction::Archive
+                    && (actor_qual
+                        .and_then(|q| q.role)
+                        .is_some_and(|role| role.is_admin())
+                        || momo_agent::active_co_managing_owner_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                        )
+                        .await?
+                            == Some(actor_member_id));
+                let agent_invites = if may_archive {
                     super::agent_invites::lock_invites_of_party_in_tx(
                         conn,
                         workspace_id,
@@ -343,6 +356,13 @@ async fn handle_lifecycle(
                             notice_action: OwnerNoticeAction::Resumed,
                             retired_runs: 0,
                         }
+                    }
+                    // Became entitled between the two reads: its invites are not locked, so nothing
+                    // is archived. The same request again goes through.
+                    TeamAgentLifecycleDecision::ApplyArchive { .. } if !may_archive => {
+                        return Ok(Err(ApiError::forbidden(
+                            "workspace admin or active co-managing owner required",
+                        )));
                     }
                     TeamAgentLifecycleDecision::ApplyArchive { notify_co_owner } => {
                         let (row, run_ids) = apply_team_agent_archive_in_tx(

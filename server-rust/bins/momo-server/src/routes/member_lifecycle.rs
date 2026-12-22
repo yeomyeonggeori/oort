@@ -352,6 +352,17 @@ async fn set_status(
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                // #4636: a caller who may not do this is refused before the lock exists for them.
+                // The change below decides again under it.
+                if let Err(error) = momo_settings::precheck_member_status_change_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_id,
+                )
+                .await?
+                {
+                    return Ok(Err(lifecycle_http(error)));
+                }
                 // ADR-0162 증보 18 IV4: when the target is an invited agent, its connection and
                 // invite are locked before its `member` row. The membership lock comes first, as
                 // the change itself takes it (the same lock again is a no-op).
@@ -541,7 +552,19 @@ pub async fn remove(
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                // ADR-0162 증보 18 IV4: as in `set_status`.
+                // #4636, then ADR-0162 증보 18 IV4: as in `set_status`. An owner removing their own
+                // personal agent passes here (#6651 R05).
+                if let Err(error) = momo_settings::precheck_member_removal_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_id,
+                    target_id,
+                    ban,
+                )
+                .await?
+                {
+                    return Ok(Err(lifecycle_http(error)));
+                }
                 momo_settings::lock_membership_mutation(conn, workspace_id).await?;
                 let agent_invites = super::agent_invites::lock_invites_of_party_in_tx(
                     conn,

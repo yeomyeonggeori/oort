@@ -2640,6 +2640,153 @@ async fn changing_the_agent_waits_for_the_connection_before_it_holds_the_agent()
     }
 }
 
+/// #4636, on every route this feature put a lock in front of: whoever may not do it is refused while
+/// someone else holds the workspace membership lock and the invite's connection, instead of
+/// queueing for them. Otherwise any member could keep sign-ins and invites waiting with requests
+/// that fail.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_refused_caller_waits_for_no_lock() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let made = w.invite().await;
+    w.credential(&made).await;
+    let member = w.person("member").await;
+    seat(&w.su, w.ws, w.channel, member.id, "member").await;
+    let guest = w.person("guest").await;
+    let outside = w.person("admin").await;
+    let mut change = w.su.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 128))")
+        .bind(w.ws.to_string())
+        .execute(&mut *change)
+        .await
+        .unwrap();
+    sqlx::query("SELECT 1 FROM hosted_agent_connection WHERE id = $1 FOR UPDATE")
+        .bind(made.connection)
+        .execute(&mut *change)
+        .await
+        .unwrap();
+    let agent = made.agent;
+    let mut waited = Vec::new();
+    for (who, person, verb, path, expected) in [
+        (
+            "member",
+            &member,
+            "POST",
+            format!("/agents/{agent}/archive"),
+            403,
+        ),
+        (
+            "member",
+            &member,
+            "POST",
+            format!("/agent-invites/{}/cancel", made.id),
+            403,
+        ),
+        (
+            "other admin",
+            &outside,
+            "POST",
+            format!("/agent-invites/{}/cancel", made.id),
+            404,
+        ),
+        (
+            "member",
+            &member,
+            "POST",
+            format!("/agent-invites/{}/renew", made.id),
+            403,
+        ),
+        (
+            "member",
+            &member,
+            "POST",
+            format!("/members/{agent}/suspend"),
+            403,
+        ),
+        (
+            "member",
+            &member,
+            "POST",
+            format!("/members/{agent}/reinstate"),
+            403,
+        ),
+        (
+            "member",
+            &member,
+            "DELETE",
+            format!("/members/{agent}"),
+            403,
+        ),
+        ("guest", &guest, "DELETE", format!("/members/{agent}"), 403),
+        (
+            "member",
+            &member,
+            "DELETE",
+            format!("/channels/{}/members/{agent}", w.channel),
+            403,
+        ),
+        (
+            "member",
+            &member,
+            "POST",
+            format!("/hosted-agent-connections/{}/disconnect", made.connection),
+            403,
+        ),
+    ] {
+        let method = verb.parse().unwrap();
+        let asked = w.call(method, &person.token, &path, None);
+        match tokio::time::timeout(Duration::from_millis(1500), asked).await {
+            Ok(answer) => assert_eq!(answer.0, expected, "{who} {verb} {path}: {}", answer.2),
+            Err(_) => waited.push(format!("{who} {verb} {path}")),
+        }
+    }
+    change.rollback().await.unwrap();
+    assert!(waited.is_empty(), "queued for a lock: {waited:#?}");
+    assert_eq!(
+        w.status(&made).await,
+        "redeemed",
+        "no refusal changed the invite"
+    );
+}
+
+/// The one non-admin a removal is for (#6651 R05): a plain member taking their own personal agent
+/// out. The refusal in front of the lock must let them through — without a ban, and for their own
+/// agent only.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_plain_member_still_removes_their_own_personal_agent() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("member").await;
+    let other = w.person("member").await;
+    let agent = Uuid::new_v4();
+    run(
+        &w.su,
+        &format!(
+            "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+               VALUES ('{agent}', '{ws}', 'agent', '내 비서', 'p{h}'); \
+             INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, invocation_scope, \
+                 uses_owner_key, classification, classification_status, classification_source, classified_at) \
+               VALUES ('{agent}', '{ws}', 'm', 'https://m.invalid', '{owner}', 'owner_only', true, \
+                       'personal', 'classified', 'self_registration', now()); \
+             INSERT INTO workspace_membership (workspace_id, member_id, role) \
+               VALUES ('{ws}', '{agent}', 'member');",
+            ws = w.ws,
+            h = &agent.simple().to_string()[..10],
+            owner = owner.id
+        ),
+    )
+    .await;
+    let path = format!("/members/{agent}");
+    let delete = || reqwest::Method::DELETE;
+    assert_eq!(w.call(delete(), &other.token, &path, None).await.0, 403);
+    let ban = Some(json!({"ban": true}));
+    assert_eq!(w.call(delete(), &owner.token, &path, ban).await.0, 403);
+    let (status, _, body) = w.call(delete(), &owner.token, &path, None).await;
+    assert_eq!(status, 200, "{body}");
+}
+
 /// L1. A guest whose seat is not committed yet does not stop a redeem (it takes no lock that waits
 /// for them), and is seen by the first connection once it is.
 #[tokio::test]

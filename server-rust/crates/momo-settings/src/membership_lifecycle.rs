@@ -18,6 +18,9 @@
 //!    can rely on what it read, because nothing can change the workspace's membership
 //!    underneath it.
 //!
+//! A route that takes the lock itself, because it has rows of its own to lock before the mutation's,
+//! owes step 1 too: `precheck_member_status_change_in_tx` / `precheck_member_removal_in_tx` first.
+//!
 //! What remains refusable *under* the lock — hierarchy, last owner, the status already
 //! being what was asked — is reachable only by someone who may manage members.
 
@@ -602,6 +605,47 @@ pub async fn change_channel_role_in_tx(
     }))
 }
 
+/// Step 1 of the module's order for suspending and reinstating, for a caller that must hold the
+/// membership lock before it calls [`set_member_status_in_tx`] (it has rows of its own to lock
+/// between the two). Takes no lock. A pass is not permission: the function decides again under it.
+pub async fn precheck_member_status_change_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_id: Uuid,
+) -> Result<Result<(), MembershipLifecycleError>, DbError> {
+    Ok(require_workspace_admin(conn, workspace_id, actor_id, false)
+        .await?
+        .map(|_| ()))
+}
+
+/// The same for removal, before [`remove_workspace_member_in_tx`]: refuse non-admins (#4636) unless
+/// the caller is the active human owner removing their own `Personal` agent without a ban
+/// (#6651 R05).
+pub async fn precheck_member_removal_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_id: Uuid,
+    target_id: Uuid,
+    ban: bool,
+) -> Result<Result<(), MembershipLifecycleError>, DbError> {
+    let role = match require_active_member(conn, workspace_id, actor_id, false).await? {
+        Ok(role) => role,
+        Err(error) => return Ok(Err(error)),
+    };
+    if !role.is_admin() {
+        let owns_personal = !ban
+            && load_personal_agent_lifecycle_facts_in_tx(conn, workspace_id, target_id)
+                .await?
+                .is_some_and(|facts| {
+                    facts.owner_human_id == Some(actor_id) && facts.owner_is_active_human
+                });
+        if !owns_personal {
+            return Ok(Err(MembershipLifecycleError::WorkspaceAdminRequired));
+        }
+    }
+    Ok(Ok(()))
+}
+
 pub async fn set_member_status_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -609,7 +653,7 @@ pub async fn set_member_status_in_tx(
     target_id: Uuid,
     transition: StatusTransition,
 ) -> Result<Result<StatusChangeApplied, MembershipLifecycleError>, DbError> {
-    if let Err(error) = require_workspace_admin(conn, workspace_id, actor_id, false).await? {
+    if let Err(error) = precheck_member_status_change_in_tx(conn, workspace_id, actor_id).await? {
         return Ok(Err(error));
     }
     lock_membership_mutation(conn, workspace_id).await?;
@@ -674,23 +718,10 @@ pub async fn remove_workspace_member_in_tx(
     ban: bool,
     reason: Option<&str>,
 ) -> Result<Result<RemoveApplied, MembershipLifecycleError>, DbError> {
-    // Pre-lock gate (#4636 + #6651 R05): refuse non-admins BEFORE acquiring
-    // the workspace membership lock UNLESS the caller is the active human owner
-    // removing their own `Personal` agent without a ban.
-    let pre_role = match require_active_member(conn, workspace_id, actor_id, false).await? {
-        Ok(role) => role,
-        Err(error) => return Ok(Err(error)),
-    };
-    if !pre_role.is_admin() {
-        let owns_personal = !ban
-            && load_personal_agent_lifecycle_facts_in_tx(conn, workspace_id, target_id)
-                .await?
-                .is_some_and(|facts| {
-                    facts.owner_human_id == Some(actor_id) && facts.owner_is_active_human
-                });
-        if !owns_personal {
-            return Ok(Err(MembershipLifecycleError::WorkspaceAdminRequired));
-        }
+    if let Err(error) =
+        precheck_member_removal_in_tx(conn, workspace_id, actor_id, target_id, ban).await?
+    {
+        return Ok(Err(error));
     }
     lock_membership_mutation(conn, workspace_id).await?;
     let actor_role = match require_active_member(conn, workspace_id, actor_id, true).await? {

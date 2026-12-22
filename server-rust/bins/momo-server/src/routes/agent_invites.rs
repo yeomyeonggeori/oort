@@ -808,15 +808,21 @@ pub async fn cancel(
         "agent_invites.cancel",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                // Refused before the membership lock (#4636), and judged again under it.
+                if let Err(refusal) =
+                    visible_invite_in_tx(conn, workspace_id, member_id, invite_id).await?
+                {
+                    return Ok(Err(refusal));
+                }
+                if let Err(refusal) = empty_body {
+                    return Ok(Err(refusal));
+                }
                 momo_settings::lock_membership_state_shared(conn, workspace_id).await?;
                 let seen =
                     match visible_invite_in_tx(conn, workspace_id, member_id, invite_id).await? {
                         Ok(seen) => seen,
                         Err(refusal) => return Ok(Err(refusal)),
                     };
-                if let Err(refusal) = empty_body {
-                    return Ok(Err(refusal));
-                }
                 lock_invite_connection_in_tx(conn, workspace_id, seen.connection_id).await?;
                 let Some(invite) = lock_agent_invite_in_tx(conn, workspace_id, seen.id).await?
                 else {
