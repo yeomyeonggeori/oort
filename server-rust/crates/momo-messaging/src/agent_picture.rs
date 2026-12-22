@@ -219,10 +219,13 @@ pub async fn mint_with_ttl_in_tx(
         return Ok(None);
     };
     // `UNIQUE (workspace, run, slot)` is the guard a concurrent mint meets: the loser writes nothing.
+    // One clock reading for both ends: two calls of `clock_timestamp()` can be a microsecond apart, and
+    // a lifetime of exactly the table's ceiling would then break its CHECK.
     let expires_at: Option<DateTime<Utc>> = sqlx::query_scalar(
         "INSERT INTO attachment_write_token \
             (workspace_id, token_hash, run_id, agent_member_id, slot, created_at, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, clock_timestamp(), clock_timestamp() + make_interval(secs => $6)) \
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp(), \
+                 statement_timestamp() + make_interval(secs => $6)) \
          ON CONFLICT (workspace_id, run_id, slot) DO NOTHING \
          RETURNING expires_at",
     )

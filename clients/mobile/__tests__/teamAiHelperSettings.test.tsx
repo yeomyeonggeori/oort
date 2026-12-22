@@ -170,10 +170,10 @@ describe('이름과 할 수 있는 일', () => {
       expect(row.props.accessibilityState.disabled).toBe(id === 'chat_read');
     }
     expect(screen.getByTestId('team-ai-helper-role-files-detail').props.children).toContain(
-      '첨부 파일의 내용이 팀 AI 공급자',
+      '첨부 파일의 내용이 팀 키를 발급한 AI 회사',
     );
     expect(screen.getByTestId('team-ai-helper-role-memory-detail').props.children).toContain(
-      '팀 기억의 내용이 팀 AI 공급자',
+      '팀 기억의 내용이 팀 키를 발급한 AI 회사',
     );
     expect(screen.getByTestId('team-ai-helper-aliases').props.children).toBe(
       '부르는 이름: @oort · @오르트 · @claude',

@@ -71,6 +71,7 @@ import {
   OperatorNotice,
   SectionShell,
   StatusChip,
+  StatusWord,
   Subsection,
 } from "./SettingsFields";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
@@ -759,10 +760,10 @@ function SubscriptionRow({
         <span className="min-w-0 break-keep text-body font-medium text-ink">
           {formatEventKindsLabel(formatMessage, subscription.eventKinds)}
         </span>
-        <StatusChip tone={status.tone}>{status.label}</StatusChip>
-        <StatusChip tone="muted">{formatFormatLabel(formatMessage, format)}</StatusChip>
+        <StatusWord tone={status.tone}>{status.label}</StatusWord>
+        <StatusWord tone="muted">{formatFormatLabel(formatMessage, format)}</StatusWord>
         {scopeInfo.kind === "workspace" && (
-          <StatusChip tone="muted">{scopeInfo.label}</StatusChip>
+          <StatusWord tone="muted">{scopeInfo.label}</StatusWord>
         )}
         {bodyEgress && (
           <span data-testid="event-subscription-row-body-badge">
@@ -1501,10 +1502,9 @@ function CreateForm({
                     key={ch.id}
                     htmlFor={id}
                     className={cn(
-                      "flex min-w-0 cursor-pointer items-center justify-between gap-2 border-b border-line p-2 last:border-b-0",
-                      checked
-                        ? "bg-accent-soft active:bg-surface-pressed"
-                        : "hover:bg-surface-hover active:bg-surface-pressed"
+                      "flex min-w-0 cursor-pointer items-center justify-between gap-2 border-b border-line px-3 py-2 last:border-b-0",
+                      "row-wash",
+                      checked && "row-wash-selected"
                     )}
                     data-testid="event-subscription-channel-option"
                     data-channel-kind={ch.kind}
@@ -1527,7 +1527,7 @@ function CreateForm({
                             )
                           )
                         }
-                        className="accent-accent focus-visible:focus-ring"
+                        className="accent-ink focus-visible:focus-ring"
                       />
                       <span className="min-w-0 break-all text-body text-ink">
                         {meta?.label ?? `#${ch.name ?? ch.id}`}
@@ -1675,10 +1675,9 @@ function CreateForm({
                 data-testid={`event-subscription-kind-${kind}`}
                 data-sends-body={sendsBody ? "true" : "false"}
                 className={cn(
-                  "flex min-w-0 cursor-pointer items-start gap-2 border-b border-line p-2 last:border-b-0",
-                  checked
-                    ? "bg-accent-soft active:bg-surface-pressed"
-                    : "hover:bg-surface-hover active:bg-surface-pressed",
+                  "flex min-w-0 cursor-pointer items-start gap-2 border-b border-line px-3 py-2 last:border-b-0",
+                  "row-wash",
+                  checked && "row-wash-selected",
                   sendsBody && "border-l-2 border-l-warn"
                 )}
               >
@@ -1691,7 +1690,7 @@ function CreateForm({
                   aria-labelledby={`${id}-name`}
                   aria-describedby={`${id}-content ${id}-ids`}
                   onChange={(event) => toggleKind(kind, event.target.checked)}
-                  className="mt-1 accent-accent focus-visible:focus-ring"
+                  className="mt-1 accent-ink focus-visible:focus-ring"
                 />
                 <span className="flex min-w-0 flex-col gap-px">
                   <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1739,7 +1738,7 @@ function CreateForm({
                   setIncludeBody(next);
                   if (next) setBodyNoticeShown(true);
                 }}
-                className="mt-1 accent-accent focus-visible:focus-ring"
+                className="mt-1 accent-ink focus-visible:focus-ring"
                 data-testid="event-subscription-include-body"
               />
               <span className="flex min-w-0 flex-col gap-px">

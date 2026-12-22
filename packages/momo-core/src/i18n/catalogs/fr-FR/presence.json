@@ -1,4 +1,5 @@
 {
+  "presence.menu.statusDisconnected": "Déconnecté",
   "presence.pauseUntil.durationLabel": "Durée",
   "presence.pauseUntil.durationPlaceholder": "Choisir une durée",
   "presence.pauseUntil.saving": "Enregistrement…"

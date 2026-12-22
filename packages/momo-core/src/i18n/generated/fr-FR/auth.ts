@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "Cet outil nécessite une connexion pour votre hôte de travail. Connectez-vous depuis l'emplacement propre à l'hôte de travail."
+      "value": "Pour utiliser cet outil sur votre hôte de travail, connectez-vous-y séparément."
     }
   ],
   "auth.callReady.toolNotAllowed": [

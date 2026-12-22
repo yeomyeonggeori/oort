@@ -1,36 +1,29 @@
-import { forwardRef, useId, useImperativeHandle, useRef, useState, type KeyboardEvent } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { X } from "lucide-react";
 import { isComposingEvent, suggestRowKey } from "@momo/core/features/chat/composerKeys";
 import type { Expression } from "@momo/core/features/expressions/types";
+import { cn } from "@/design/lib/cn";
+import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { moveTarget, rovingStop } from "@/features/attachments/trayModel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { ExpressionImage } from "./ExpressionImage";
 
 // =============================================================================
-// 입력창 위의 이모티콘 추천 줄 (#5476 — 안내 문구 없이 그림과 ✕만 노출). 글을 치다 0.3초 멈췄을 때 **방금 친 낱말**(짧은 글이면 글 전체도)이 꼬리표·이름과
-// 맞으면 그림 몇 개(1~5)가 입력창 바로 위에 **얇게 뜬다**(#5602 M1). 서면 문구 안에서 맞은 낱말 모두가 낱말이 나온 차례로 한 줄에 함께 선다(#5588: 「ㅋㅋ 개웃기네 진심」의 진심에서 → ㅋㅋ 쪽 + 진심 쪽). 이 줄에는 **그림과 끝의 작은 ✕ 뿐**이다: 안내 글도 힌트 글도 두지 않는다(이름은 낭독용 aria-label 에만).
-// 언제 서는지·무엇을 보일지(맞추기·순서·꺼 둔 낱말·닫힘)는 코어 `planExpressionSuggest` 와 `useExpressionSuggest` 가 정한다. 이 파일이 더하는 것은 자리와 키보드다.
+// 입력창 위의 이모티콘 추천 줄 (#5476 → #8109). 치는 동안 맞는 그림 몇 개(1~5)와 ✕ 만 뜬다: 안내 글이 없다(이름은 낭독용 aria-label 에만).
+// 언제 뜨고 지는지는 코어 `suggestPace` 와 `useExpressionSuggest` 가, 고르기와 입력칸의 키는 `useComposerSuggest` 가 정한다. 이 파일이 더하는 것은 자리·크게 보기·키보드다.
 //
-// 자리: **입력창 한 벌(독)의 맨 위**에 서는 절대 위치 창이다(#5489 H1). 줄이 서고 사라질 때마다 흐름 안에서 자리를 먹으면 글을 치다 멈출 때마다 대화 목록이
-// 위아래로 흔들린다(#4619·#1749 의 「입력창이 움직이면 안 된다」). 그래서 대화 목록 위로 떠서 자리를 먹지 않는다. 기준 상자는 입력 폼이 아니라 이 부품이
-// 그리는 높이 0 의 `relative` 상자이고, 호출한 쪽(`Composer`)이 그것을 **독의 첫 자식**으로 세운다: 폼 앞에는 에이전트 활동 레일·예약 배너·상태 줄·링크 카드·
-// 미리 보기가 흐름 안에 서는데, 폼을 기준으로 하면 줄이 그것들(이번 Enter 로 함께 나갈 것·지금 에이전트가 하는 일)을 덮었다. 독 맨 위를 기준으로 하면 줄은 그 위의
-// 대화 목록 위에만 선다. 가로는 입력 카드의 왼쪽 가장자리다(폰 폭 12, 넓은 창 24: `expressions.css`).
-// 이미 고른 미리 보기가 있으면 줄이 서지 않는다(보내기 한 번에 큰 그림은 하나이고, 미리 보기 그림을 가리지 않는다) - 호출한 쪽이 `enabled` 로 정한다.
+// 자리: 입력창 한 벌(독)의 **첫 자식**인 높이 0 의 `relative` 상자 위에 절대 위치로 선다(#5489 H1). 흐름에 자리를 먹지 않아 줄이 서고 져도 입력창과 대화가 0px 움직이고,
+// 독 안의 다른 줄(레일·예약 배너·링크 카드)을 덮지 않는다. 좌우는 입력 카드의 가장자리다(`expressions.css`). 좁으면 칸이 줄어 다섯 칸이 다 들어간다.
+// 떠 있는 동안 폭은 줄지 않는다: 그림이 바뀔 때 ✕ 가 손 밑에서 달아나지 않는다.
 //
-// 누르면 **고르기만** 한다(호출한 쪽이 입력창 위 미리 보기에 올린다): 저절로 보내지 않는다. 입력칸의 Enter 는 이 줄이 떠 있어도 보내기 그대로이고 이 줄을 고르지 않는다.
-// 글이 그 낱말뿐이면 호출한 쪽이 글을 지워 그림으로 바꾸고, 낱말이 문구 안에 있으면 글을 두고 그림을 더한다(#5588, 코어 `isKeywordOnlyInput`).
+// 크게 보기: 줄의 그림은 멈춰 있고, 포인터를 올려 두거나 초점이 가면 그 위에 크게 움직인다(동작 줄이기에서는 멈춘 그림: `ExpressionImage`). 보기만 하는 것이라 누를 수도
+// 읽을 것도 없다(`inert`). **가만히 있던 포인터 밑에 줄이 뜬 것은 올린 것이 아니다**: 줄이 뜬 뒤 포인터가 움직였을 때부터 센다.
 //
-// 키보드: 줄은 도구줄(`toolbar`)이고 탭 정거장이 하나다(로빙: 그림들과 ✕ 가 한 정거장을 나눠 쓴다). 입력칸에서 ↑(캐럿이 첫 **화면** 줄일 때: `caretLine`)나
-// Shift+Tab(줄이 독 맨 위라 보이는 순서대로 사이에 있는 레일·카드 ✕ 를 먼저 지난다)으로 들어오고,
-// ← → Home End 가 줄 안을 움직이고, Enter·Space 는 포커스가 놓인 단추를 누르고, ↓ 는 입력칸으로 돌아가고, Esc 는 줄을 닫는다(다음 키워드까지). 키 이름은 코어
-// (`suggestRowKey`)가 읽는다 - 이 파일은 키 이름을 적지 않는다. 호출한 쪽이 닫은 뒤 포커스를 입력칸으로 돌려준다(눌린 단추가 사라지므로).
-// ↑ 로 들어올 때 첫 칸의 초점 링이 보이게 모달리티 표지를 키보드로 올리는 것도 호출한 쪽이다(#5602 M4: ↑ 는 글 입력 칸의 키라 표지가 스스로 오르지 않는다).
+// ✕ 는 이 대화에서 비슷한 말까지 끈다. 5초 동안 「되돌리기」가 같은 자리에 선다(계속 쳐도 남는다).
 //
-// 포커스가 입력창 밖으로 나가면(대화 목록을 누르거나 다른 창으로 갈 때) 줄은 CSS 로 물러났다가(`expressions.css`) 돌아오면 다시 선다: 떠 있는 줄이 읽는 것을 가리지 않게.
-//
-// 그림은 `ExpressionImage` 그대로(`still`: 움직이는 GIF 도 줄에서는 멈춘 그림이다)고, 그림이 오기 전과 실패했을 때의 `:이름:` 자리표시는 칸 안에서 숨긴다(`expressions.css`).
+// 키보드: 줄은 도구줄이고 탭 정거장이 하나다(로빙). ← → Home End 로 움직이고, Enter 는 올리기, ↓ 는 입력칸으로, Esc 는 닫기다. 키 이름은 코어 `suggestRowKey` 가 읽는다.
+// 포커스가 입력창 밖으로 나가면 CSS 로 물러났다가 돌아오면 다시 선다.
 // =============================================================================
 
 export interface ExpressionSuggestHandle {
@@ -38,31 +31,61 @@ export interface ExpressionSuggestHandle {
   focus: () => void;
 }
 
-export const ComposerExpressionSuggest = forwardRef<
-  ExpressionSuggestHandle,
-  {
-    items: readonly Expression[];
-    /** 그림을 눌렀다(Enter·Space 도 같다). 보내지 않는다. */
-    onPick: (item: Expression) => void;
-    /** ✕: 줄을 띄운 낱말 하나의 추천을 이 대화에서 끈다(이름 「이 낱말 추천 끄기」와 같은 수, #5602 M2). */
-    onMute: () => void;
-    /** Esc: 줄을 닫고 다음 키워드까지 닫아 둔다. */
-    onDismiss: () => void;
-    /** ↓: 줄을 닫지 않고 입력칸으로 돌아간다. */
-    onReturn: () => void;
-    testId?: string;
-  }
->(function ComposerExpressionSuggest({ items, onPick, onMute, onDismiss, onReturn, testId = "composer-expression-suggest" }, ref) {
+export interface ComposerExpressionSuggestProps {
+  items: readonly Expression[];
+  /** 방금 끈 낱말(되돌릴 수 있는 동안). */
+  muted: string | null;
+  /** 그림을 눌렀다(Enter·Space 도 같다). 보내지 않는다. */
+  onPick: (item: Expression) => void;
+  onMute: () => void;
+  onUnmute: () => void;
+  /** Esc. */
+  onDismiss: () => void;
+  /** ↓: 줄을 닫지 않고 입력칸으로 돌아간다. */
+  onReturn: () => void;
+  /** 줄에 손·초점이 있다/없다. */
+  onHold: (on: boolean) => void;
+}
+
+const NONE: readonly Expression[] = [];
+/** 올려 둔 것으로 보기까지(밀리초). 지나가는 포인터에 크게 보기가 번쩍이지 않는다. 이미 보고 있으면 옆 칸은 바로다. */
+const PEEK_DELAY_MS = 220;
+/** 포인터가 이만큼 움직여야 사람이 움직인 것이다(px). */
+const POINTER_SLOP = 3;
+/** 지는 움직임이 끝났다는 신호가 안 올 때 걷는 시간(밀리초). */
+const LEAVE_FALLBACK_MS = 400;
+
+export const ComposerExpressionSuggest = forwardRef<ExpressionSuggestHandle, ComposerExpressionSuggestProps & { testId?: string }>(function ComposerExpressionSuggest(
+  { items, muted, onPick, onMute, onUnmute, onDismiss, onReturn, onHold, testId = "composer-expression-suggest" },
+  ref
+) {
   const formatMessage = useFormatMessage();
   const muteStop = useId();
+  const anchor = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
   const stops = useRef(new Map<string, HTMLButtonElement>());
   const [remembered, setRemembered] = useState<string | null>(null);
-  const ids = [...items.map((item) => item.id), muteStop];
+  const [peeked, setPeeked] = useState<string | null>(null);
+  const peekTimer = useRef<number | undefined>(undefined);
+  const pointer = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+
+  // 줄이 지는 동안에는 마지막 그림이 그대로 서서 옅어진다(누를 수 없고 낭독에서도 빠진다).
+  const [held, setHeld] = useState<readonly Expression[]>(items);
+  if (items.length > 0 && items !== held) setHeld(items);
+  const open = items.length > 0;
+  const leaving = !open && held.length > 0;
+  const shown = open ? items : held;
+
+  const ids = [...shown.map((item) => item.id), muteStop];
   const stop = rovingStop(ids, remembered);
+  const peek = open ? (items.find((item) => item.id === peeked) ?? null) : null;
   // 파생 열쇠는 JSX 밖에서 만든다: 직접 문구 장부는 JSX 표현식 안의 문자열 조각을 문구로 센다.
-  const itemTestId = `${testId}-item`;
-  const muteTestId = `${testId}-mute`;
+  const rowTestId = open ? testId : undefined;
+  const itemTestId = open ? `${testId}-item` : undefined;
+  const muteTestId = open ? `${testId}-mute` : undefined;
   const anchorTestId = `${testId}-anchor`;
+  const undoTestId = `${testId}-undo`;
+  const motion = open ? "motion-float-enter" : "motion-float-exit";
   const register = (id: string) => (node: HTMLButtonElement | null) => {
     if (node) stops.current.set(id, node);
     else stops.current.delete(id);
@@ -73,6 +96,38 @@ export const ComposerExpressionSuggest = forwardRef<
       if (stop !== null) stops.current.get(stop)?.focus();
     },
   }));
+
+  const stopPeek = () => {
+    window.clearTimeout(peekTimer.current);
+    setPeeked(null);
+  };
+  useEffect(() => () => window.clearTimeout(peekTimer.current), []);
+
+  useLayoutEffect(() => {
+    const node = row.current;
+    if (!node) return undefined;
+    node.inert = leaving;
+    if (!leaving) return undefined;
+    pointer.current = null;
+    window.clearTimeout(peekTimer.current);
+    setPeeked(null);
+    setRemembered(null);
+    // 초점이 줄 안에 있는데 줄이 졌으면(연결이 끊김 따위) 입력칸이 받는다.
+    if (node.contains(document.activeElement)) onReturn();
+    const gone = window.setTimeout(() => setHeld(NONE), LEAVE_FALLBACK_MS);
+    return () => window.clearTimeout(gone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 지기 시작하는 순간에만
+  }, [leaving]);
+
+  // 떠 있는 동안 폭이 줄지 않는다. 줄이 지면 노드째 사라져 처음부터 다시 잰다.
+  useLayoutEffect(() => {
+    const node = row.current;
+    if (!node || !open) return;
+    node.style.minWidth = "";
+    const width = Math.max(node.offsetWidth, Number(node.dataset.width ?? 0));
+    node.dataset.width = String(width);
+    node.style.minWidth = `min(100%, ${width}px)`;
+  }, [items, open]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const intent = suggestRowKey({
@@ -94,50 +149,137 @@ export const ComposerExpressionSuggest = forwardRef<
     if (target !== null) stops.current.get(target)?.focus();
   };
 
+  const onPointerMove = (event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType !== "mouse" || !open) return;
+    const at = (pointer.current ??= { x: event.clientX, y: event.clientY, moved: false });
+    if (!at.moved && Math.hypot(event.clientX - at.x, event.clientY - at.y) < POINTER_SLOP) return;
+    const first = !at.moved;
+    at.moved = true;
+    if (first) onHold(true);
+    const over = (event.target as Element).closest<HTMLElement>("[data-expression-id]")?.dataset.expressionId ?? null;
+    if (over === null) return stopPeek();
+    if (over === peeked) return;
+    window.clearTimeout(peekTimer.current);
+    if (peeked !== null) setPeeked(over);
+    else peekTimer.current = window.setTimeout(() => setPeeked(over), PEEK_DELAY_MS);
+  };
+  const onPointerLeave = () => {
+    pointer.current = null;
+    stopPeek();
+    if (!row.current?.contains(document.activeElement)) onHold(false);
+  };
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
+    onHold(true);
+    window.clearTimeout(peekTimer.current);
+    setPeeked((event.target as HTMLElement).dataset.expressionId ?? null);
+  };
+  const onBlur = (event: FocusEvent<HTMLElement>) => {
+    if (row.current?.contains(event.relatedTarget)) return;
+    stopPeek();
+    if (pointer.current?.moved !== true) onHold(false);
+  };
+
+  if (shown.length === 0 && muted === null) return null;
   return (
-    // 기준 상자: 높이 0 이라 흐름에 자리를 먹지 않는다(독의 첫 자식). 줄은 이 상자의 맨 위(= 독의 맨 위)에서 `bottom-full` 로 위로 선다.
-    <div className="relative" data-testid={anchorTestId}>
-      {/* 줄 한 벌이 한 컨트롤이다: 누른 단추가 입력칸의 캐럿과 선택을 뺏지 않게 마우스를 누르는 순간의 포커스 이동을 막는다(멘션 목록 행과 같은 규율). */}
-      <div
-        role="toolbar"
-        aria-label={formatMessage("expressions.suggest.group")}
-        aria-orientation="horizontal"
-        data-testid={testId}
-        className="expression-suggest-row absolute bottom-full left-3 mb-2 flex max-w-full items-center gap-1 rounded-lg border border-line bg-surface-raised p-1 shadow-lg"
-        onKeyDown={onKeyDown}
-        onMouseDown={(event) => event.preventDefault()}
-      >
-        <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
-          {items.map((item) => (
-            <button
-              key={item.id}
-              ref={register(item.id)}
-              type="button"
-              tabIndex={stop === item.id ? 0 : -1}
-              aria-label={formatMessage("expressions.suggest.pick", { name: item.displayName })}
-              data-testid={itemTestId}
-              data-expression-id={item.id}
-              className="expression-suggest-cell tap-target flex size-control-lg shrink-0 items-center justify-center overflow-hidden rounded-md p-1 press hover:bg-surface-hover focus-visible:focus-ring"
-              onFocus={() => setRemembered(item.id)}
-              onClick={() => onPick(item)}
+    <div ref={anchor} className="expression-suggest-anchor relative" data-testid={anchorTestId}>
+      <div className="pointer-events-none absolute bottom-full left-0 mb-2 flex w-full flex-col items-start gap-2">
+        {muted !== null && (
+          <div
+            data-testid={undoTestId}
+            className="motion-float-enter pointer-events-auto flex h-control-lg max-w-full items-center gap-1 rounded-full border border-line bg-surface-raised pr-1 pl-4 text-body shadow-lg"
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            <span role="status" className="min-w-0 truncate">
+              {formatMessage("expressions.suggest.muted", { word: muted })}
+            </span>
+            <Button type="button" variant="ghost" size="sm" onClick={onUnmute}>
+              {formatMessage("expressions.suggest.unmute")}
+            </Button>
+          </div>
+        )}
+        {shown.length > 0 && (
+          // 줄 한 벌이 한 컨트롤이다: 누른 단추가 입력칸의 캐럿과 선택을 뺏지 않게 마우스를 누르는 순간의 포커스 이동을 막는다(멘션 목록 행과 같은 규율).
+          <div
+            ref={row}
+            role="toolbar"
+            aria-label={formatMessage("expressions.suggest.group")}
+            aria-orientation="horizontal"
+            aria-hidden={leaving || undefined}
+            data-testid={rowTestId}
+            className={cn(
+              "flex max-w-full items-center gap-1 rounded-2xl border border-line bg-surface-raised p-row-fixed shadow-lg",
+              open && "pointer-events-auto",
+              motion
+            )}
+            onKeyDown={onKeyDown}
+            onMouseDown={(event) => event.preventDefault()}
+            onPointerMove={onPointerMove}
+            onPointerLeave={onPointerLeave}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            onAnimationEnd={(event) => {
+              if (leaving && event.target === event.currentTarget) setHeld(NONE);
+            }}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-toolbar">
+              {shown.map((item) => (
+                <button
+                  key={item.id}
+                  ref={register(item.id)}
+                  type="button"
+                  tabIndex={stop === item.id ? 0 : -1}
+                  aria-label={formatMessage("expressions.suggest.pick", { name: item.displayName })}
+                  data-testid={itemTestId}
+                  data-expression-id={item.id}
+                  className="expression-suggest-cell motion-item-fade flex items-center justify-center overflow-hidden rounded-lg p-1 press hover:bg-surface-hover focus-visible:focus-ring"
+                  onFocus={() => setRemembered(item.id)}
+                  onClick={() => onPick(item)}
+                >
+                  <ExpressionImage item={item} size="medium" still />
+                </button>
+              ))}
+            </div>
+            <IconButton
+              ref={register(muteStop)}
+              size="sm"
+              tabIndex={stop === muteStop ? 0 : -1}
+              label={formatMessage("expressions.suggest.muteSimilar")}
+              data-testid={muteTestId}
+              className="tap-target text-ink-muted hover:text-ink"
+              onFocus={() => setRemembered(muteStop)}
+              onClick={onMute}
             >
-              <ExpressionImage item={item} size="medium" still />
-            </button>
-          ))}
-        </div>
-        <IconButton
-          ref={register(muteStop)}
-          size="sm"
-          tabIndex={stop === muteStop ? 0 : -1}
-          label={formatMessage("expressions.suggest.mute")}
-          data-testid={muteTestId}
-          className="tap-target text-ink-muted hover:text-ink"
-          onFocus={() => setRemembered(muteStop)}
-          onClick={onMute}
-        >
-          <X className="size-4" aria-hidden="true" />
-        </IconButton>
+              <X className="size-4" aria-hidden="true" />
+            </IconButton>
+          </div>
+        )}
       </div>
+      {peek !== null && <Peek item={peek} anchor={anchor} cell={stops.current.get(peek.id)} testId={`${testId}-peek`} />}
     </div>
   );
 });
+
+/** 크게 보기. 칸의 바로 위 가운데에 서고 입력 카드의 좌우를 넘지 않는다. */
+function Peek({ item, anchor, cell, testId }: { item: Expression; anchor: { readonly current: HTMLElement | null }; cell: HTMLElement | undefined; testId: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [readyId, setReadyId] = useState<string | null>(null);
+  const ready = readyId === item.id;
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (!node) return;
+    node.inert = true;
+    if (!anchor.current || !cell) return;
+    const base = anchor.current.getBoundingClientRect();
+    const at = cell.getBoundingClientRect();
+    const middle = at.left - base.left + at.width / 2 - node.offsetWidth / 2;
+    node.style.left = `${Math.max(0, Math.min(base.width - node.offsetWidth, middle))}px`;
+    node.style.bottom = `${base.bottom - at.top}px`;
+  }, [anchor, cell]);
+  return (
+    <div ref={box} aria-hidden="true" data-testid={testId} data-ready={ready || undefined} className="expression-peek pointer-events-none absolute mb-3 rounded-2xl border border-line bg-surface-raised p-card shadow-lg motion-fast-enter">
+      {/* 움직이는 원본이 오기 전에는 이미 받은 멈춘 그림이 같은 자리에 선다: 빈 카드가 번쩍이지 않는다. */}
+      {!ready && <ExpressionImage key={`still:${item.id}`} item={item} size="medium" still />}
+      <ExpressionImage key={item.id} item={item} size="large" onReady={() => setReadyId(item.id)} />
+    </div>
+  );
+}

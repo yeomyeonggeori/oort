@@ -31,7 +31,7 @@ export function OortLoaderSurface({which}: {which: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
 
   if (which === 'boot') {
-    return <Booting label="로그인 상태를 확인하는 중입니다." testID="session-restoring" />;
+    return <Booting label="로그인 상태를 확인하는 중이에요." testID="session-restoring" />;
   }
   if (which === 'boot-plain') {
     return <Booting testID="booting" />;

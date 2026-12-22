@@ -40,8 +40,10 @@ export interface SettledReceipt {
 const MAX_REMEMBERED = 200;
 const receipts = new Map<string, SettledReceipt>();
 const listeners = new Set<() => void>();
+let version = 0;
 
 function emit(): void {
+  version += 1;
   for (const listener of [...listeners]) listener();
 }
 
@@ -110,6 +112,15 @@ export function useSettledApproval(
     subscribe,
     () => settledApprovalFor(approvalId),
     () => null
+  );
+}
+
+/** 여러 승인을 한꺼번에 묻는 자리(입력창 위 줄·채널 줄의 점)가 저장소의 바뀜을 듣는다. 답은 `settledApprovalFor`가 한다. */
+export function useSettledApprovalsVersion(): number {
+  return useSyncExternalStore(
+    subscribe,
+    () => version,
+    () => 0
   );
 }
 

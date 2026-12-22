@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.webSubtitle": [
     {
       "type": 0,
-      "value": "View your Mac host status and personal agents here. Sign in from the desktop app."
+      "value": "View your Mac host status and personal agents here."
     }
   ],
   "myTools.host.checking": [
@@ -281,31 +281,31 @@ export const catalog: MessageCatalog = {
   "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "Checks installation on this computer only. Login status is not checked."
+      "value": "Login status is not checked."
     }
   ],
   "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "Open official guide"
+      "value": "Install guide"
     }
   ],
   "myTools.installOnly.grokDetail": [
     {
       "type": 0,
-      "value": "Checks installation on this computer only. Login status is not checked."
+      "value": "Login status is not checked."
     }
   ],
   "myTools.installOnly.grokGuide": [
     {
       "type": 0,
-      "value": "Open official guide"
+      "value": "Install guide"
     }
   ],
   "myTools.installOnly.openFailed": [
     {
       "type": 0,
-      "value": "Could not open the official guide in your browser."
+      "value": "Couldn't open the install guide in your browser."
     }
   ],
   "myTools.installOnly.webNote": [
@@ -687,7 +687,7 @@ export const catalog: MessageCatalog = {
   "myTools.personalKeyAgent.modelHint": [
     {
       "type": 0,
-      "value": "Model name offered by this key's AI provider."
+      "value": "Model name offered by this key's AI service."
     }
   ],
   "myTools.personalKeyAgent.modelOpenai": [
@@ -753,7 +753,7 @@ export const catalog: MessageCatalog = {
   "myTools.personalKeyError.invalidIssue": [
     {
       "type": 0,
-      "value": "The key or AI provider doesn't match. Check both and paste the key again."
+      "value": "The key or AI service doesn't match. Check both and paste the key again."
     }
   ],
   "myTools.personalKeyError.network": [

@@ -399,7 +399,7 @@ export const catalog: MessageCatalog = {
   "workspace.create.slugConflict": [
     {
       "type": 0,
-      "value": "이미 쓰이는 슬러그예요. 다른 값을 고르세요."
+      "value": "이미 쓰이는 주소 이름이에요. 다른 이름을 고르세요."
     }
   ],
   "workspace.create.slugHint": [
@@ -411,7 +411,7 @@ export const catalog: MessageCatalog = {
   "workspace.create.slugLabel": [
     {
       "type": 0,
-      "value": "슬러그"
+      "value": "주소 이름"
     }
   ],
   "workspace.create.slugPlaceholder": [

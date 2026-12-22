@@ -186,13 +186,13 @@ export const catalog: MessageCatalog = {
   "desktop.terminalDock.shortNotice": [
     {
       "type": 0,
-      "value": "창이 낮아 터미널을 접었습니다"
+      "value": "창이 낮아 터미널을 접었어요"
     }
   ],
   "desktop.terminalDock.timelineAtMin": [
     {
       "type": 0,
-      "value": "타임라인이 이미 최소입니다"
+      "value": "타임라인이 이미 최소예요"
     }
   ],
   "desktop.tray.closeNotice": [
@@ -461,13 +461,13 @@ export const catalog: MessageCatalog = {
   "desktop.workSession.backAria": [
     {
       "type": 0,
-      "value": "작업으로 돌아가기"
+      "value": "업무로 돌아가기"
     }
   ],
   "desktop.workSession.backLabel": [
     {
       "type": 0,
-      "value": "작업"
+      "value": "업무"
     }
   ],
   "desktop.workSession.backToListLabel": [

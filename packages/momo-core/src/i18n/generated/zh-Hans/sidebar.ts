@@ -14,6 +14,30 @@ export const catalog: MessageCatalog = {
       "value": "智能体"
     }
   ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "收件箱"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "成员"
+    }
+  ],
+  "sidebar.destinations.workAsk": [
+    {
+      "type": 0,
+      "value": "有需要你回复的事项"
+    }
+  ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "无法打开对话。"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,
@@ -59,6 +83,12 @@ export const catalog: MessageCatalog = {
       "value": "连接已断开，更新已暂停。当前显示的是最后确认的状态。"
     }
   ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "等待决定"
+    }
+  ],
   "sidebar.now.uncollected": [
     {
       "type": 0,
@@ -69,6 +99,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "处理中"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "对话"
     }
   ],
   "sidebar.turn.activityApprovalSuffix": [

@@ -483,7 +483,7 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.statusNotFound": [
     {
       "type": 0,
-      "value": "No encontrada"
+      "value": "No instalado"
     }
   ],
   "onboarding.localAgent.statusStepsRemaining": [
@@ -881,12 +881,6 @@ export const catalog: MessageCatalog = {
       "value": "Todo listo"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "Responde mientras tu Mac está encendida"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -952,13 +946,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "La señal de la carpeta de consultas aún no llega. Vuelve a comprobar."
+      "value": "El host de trabajo todavía no está listo. Vuelve a comprobar."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "Preparando el host de trabajo. Esperando la señal de la carpeta de consultas."
+      "value": "Preparando el host de trabajo. Espera un momento."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
@@ -1181,7 +1175,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "Esperar señal de carpeta de consultas"
+      "value": "Esperar a que el host de trabajo esté listo"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -1223,7 +1217,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "Esta herramienta requiere iniciar sesión en el entorno propio del host de trabajo."
+      "value": "Para usar esta herramienta en tu host de trabajo, inicia sesión en ella por separado."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
@@ -1370,24 +1364,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Invitar al equipo"
-    }
-  ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "Agentes"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "Conectar un agente"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "Solo yo"
     }
   ]
 };

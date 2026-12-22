@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // =============================================================================
-// oort 웹 아이콘·S0 히어로·파비콘의 래스터를 떠내고 검사한다 (#2650, #2732, #2752).
+// oort 웹 아이콘·파비콘의 래스터를 떠내고 검사한다 (#2650, #2732, #2752).
 // 데스크탑(macOS·Windows)·폰(iOS) 앱 아이콘은 #7642부터 C2-04 어두운 칩 정본을 쓰며,
 // 생성·검사는 `scripts/desktop/render_app_icons.sh` 로 위임한다.
 //
@@ -9,42 +9,40 @@
 //   node scripts/render-brand-icons.mjs --check-only
 //                                 -> 다시 쓰지 않고 커밋된 SVG·웹 래스터·표정·앱 아이콘만 검사
 //   node scripts/render-brand-icons.mjs --faces-only [--check-only]
-//                                 -> 코메토 표정 6종(#2806, cometto-faces.mjs)만 합성·검사
+//                                 -> 폰이 쓰는 옛 코메토 표정 6종(#2806, cometto-faces.mjs)만 합성·검사
 //
-// 웹 아이콘(PWA·apple-touch)과 온보딩 S0 히어로는 채택된 **코메토 레퍼런스 래스터를 그대로**
-// 크롭·리사이즈한다(#2732 R2 — 레퍼런스 형태를 임의로 변형하지 않는다). 다시 그리거나 비례를
-// 바꾸지 않는다. 원본은 두 장이고, 해시를 아래에 고정한다.
+// 웹 아이콘(PWA·apple-touch)은 채택된 **코메토 레퍼런스 래스터를 그대로** 리사이즈한다(#2732 R2 —
+// 레퍼런스 형태를 임의로 변형하지 않는다). 다시 그리거나 비례를 바꾸지 않는다. 해시를 아래에 고정한다.
 //
 //   웹 아이콘  docs/brand/cometto/I4-closeup-ink.png(1254×1254, 불투명, full-bleed)
 //              #2752 — 정방형 웹 아이콘(apple-touch·PWA) 틀을 온전히 채운다
-//   S0 히어로  docs/brand/cometto/K6-flat-dark.png(1254×1254, 남색 배지 원) — #2732 그대로
+//
+// 앱 안의 코메토는 여기가 아니라 docs/brand/cometto/render-web.py 가 떠낸다(#8179).
 //
 // 떠내는 것:
 //
 //   웹    public/apple-touch-icon.png  180 / public/icon-192.png / public/icon-512.png
 //         public/icon-maskable-512.png I4 전체를 512로(icon-512와 같다). 얼굴 창·눈이 안전 원 안
-//         src/assets/brand/cometto-badge.png  S0 히어로. K6의 배지 원만 오려 낸 576 RGBA
 //   탭    public/favicon-32.png  C2-04 small 타일(favicon.svg)
 //   앱    clients/desktop/src-tauri/app-icon.png, icons/*, clients/mobile/ios/.../AppIcon-1024.png
 //         → `scripts/desktop/render_app_icons.sh` 가 C2-04 정본 SVG + tokens.css 에서 생성·검사한다(#7642)
 //
 // 검사(하나라도 어기면 exit 1):
 //   - SVG 정본: `brand-mark.mjs --check`
-//   - 원본: 커밋된 레퍼런스 두 장의 sha256이 고정값과 같다
+//   - 원본: 커밋된 레퍼런스의 sha256이 고정값과 같다
 //   - 파생: 웹 캐릭터 래스터마다, 원본을 같은 크기·같은 자리로 따로 줄여 그린 것과
 //     픽셀을 비교한다. 평균 차(0–255)와 16 넘게 다른 픽셀의 비율이 임계 안이다
-//   - 크기·알파·sRGB: IHDR 크기, 웹 전면판은 RGB(알파 없음), S0는 RGBA
-//   - S0 배지: 원 밖 투명, 가운데 불투명
+//   - 크기·알파·sRGB: IHDR 크기, 웹 전면판은 RGB(알파 없음)
 //   - maskable: I4의 얼굴 창(림 안 잉크)과 두 눈이 지름 80% 안전 원 안(원본 픽셀에서 잰다)
 //   - 데스크탑·iOS 앱 아이콘: `scripts/desktop/render_app_icons.sh --check`
 //   - C2-04: 단색판·파비콘 대비 3:1, small·파비콘 16/24/32px 틈(#2650)
 //   - 코메토 표정 6종(#2806): 생성 크롭 sha256, 얼굴 창 밖 = K6 원본, 표정끼리 구분,
-//     투명 컷 에셋(웹 576·폰 600)이 합성에서 파생(cometto-faces.mjs 머리말)
+//     투명 컷 에셋(폰 600)이 합성에서 파생(cometto-faces.mjs 머리말)
 // =============================================================================
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32 } from "node:zlib";
@@ -56,7 +54,6 @@ const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(WEB_ROOT, "..", "..");
 const MARK_DIR = resolve(REPO_ROOT, "docs/brand/mark");
 const PUBLIC_DIR = resolve(WEB_ROOT, "public");
-const S0_BADGE = resolve(WEB_ROOT, "src/assets/brand/cometto-badge.png");
 const BRAND_MARK_SCRIPT = resolve(WEB_ROOT, "scripts/brand-mark.mjs");
 const APP_ICONS_SCRIPT = resolve(REPO_ROOT, "scripts/desktop/render_app_icons.sh");
 
@@ -69,12 +66,7 @@ const SMALL = resolve(MARK_DIR, "oort-mark-small-black.svg");
 /** 앱 아이콘 원본(#2752). claudedocs/brand-2.0/round4/I4-closeup-ink.png와 같은 바이트. */
 export const ICON_SOURCE = resolve(REPO_ROOT, "docs/brand/cometto/I4-closeup-ink.png");
 export const ICON_SOURCE_SHA256 = "d53a929d5f04bc013f20e0c436d08b8555caf82cc1f9a947bc7ea6f2494f9947";
-/** S0 히어로 원본(#2732). claudedocs/brand-2.0/round3/K6-flat-dark.png와 같은 바이트. */
-export const BADGE_SOURCE = resolve(REPO_ROOT, "docs/brand/cometto/K6-flat-dark.png");
-export const BADGE_SOURCE_SHA256 = "f0a75497fc609277ce5515ef96455f8f6d83d236dfa581290611b00ca08bab58";
-const SOURCE_SIZE = 1254; // 두 원본 모두
-/** K6의 남색 배지 원(픽셀 실측: 가로 96–1157, 세로 95–). 캐릭터는 모두 이 원 안이다. */
-export const SOURCE_BADGE = { cx: 626.5, cy: 625.5, r: 530.5 };
+const SOURCE_SIZE = 1254;
 /**
  * I4 얼굴의 씨앗 픽셀(원본 좌표). maskable 검사가 여기서 원본을 flood fill 해 얼굴 창
  * (림 안쪽 잉크)과 두 눈(흰 점)의 영역을 재고, 그 가장 먼 픽셀이 안전 원 안인지 본다.
@@ -83,7 +75,6 @@ const ICON_FACE_SEEDS = { window: [495, 712], eyes: [[293, 774], [659, 774]] };
 
 /** W3C maskable 안전 원(지름 80%)의 반지름에 반올림 여유 0.95를 곱한 값. */
 const SAFE_RADIUS = 0.4 * 0.95;
-const S0_SIZE = 576; // S0 히어로 상한 192px × 3x
 
 /** 파생 판정 임계. 평균 차(0–255)와 16 넘게 다른 픽셀의 비율. */
 const DERIVED = { meanMax: 3, overMax: 0.02 };
@@ -153,16 +144,13 @@ const MARK_PAIRS = [
 
 // ---- 레퍼런스에서 떠내기 -----------------------------------------------------
 //
-// 원본 한 장을 CSS로 놓고 크로미움 스크린샷을 뜬다(RGB 전면판은 불투명 스크린샷,
-// S0는 투명 바탕). 줄이기는 크로미움 이미지 보간(고품질)이 맡는다.
+// 원본 한 장을 CSS로 놓고 크로미움 스크린샷을 뜬다(불투명). 줄이기는 크로미움 이미지
+// 보간(고품질)이 맡는다.
 
-/** S0 배지는 K6, 웹 아이콘(PWA·apple-touch)은 I4에서 뜬다. */
-const sourceOf = (kind) => (kind === "badge" ? BADGE_SOURCE : ICON_SOURCE);
-const sourceUrl = (kind) => "data:image/png;base64," + readFileSync(sourceOf(kind)).toString("base64");
+const sourceUrl = () => "data:image/png;base64," + readFileSync(ICON_SOURCE).toString("base64");
 
 /** 판 종류별로 원본을 어디에 얼마나 크게 놓는가(캔버스 좌표). */
 function placement(kind) {
-  const { cx, cy, r } = SOURCE_BADGE;
   switch (kind) {
     case "full":
       return { canvas: 1024, x: 0, y: 0, size: 1024 };
@@ -170,11 +158,6 @@ function placement(kind) {
       // I4는 바탕이 끝까지 차는 정방형이라 줄이면 가장자리에 이음매가 생긴다. 전체를
       // 그대로 쓴다(icon-512와 같다). 원형 마스크에서는 오른쪽 위 구슬이 잘린다(README).
       return { canvas: 512, x: 0, y: 0, size: 512 };
-    case "badge": {
-      // 배지 원 하나를 캔버스에 꽉 차게. 원 밖은 투명.
-      const k = S0_SIZE / (2 * r);
-      return { canvas: S0_SIZE, x: -(cx - r) * k, y: -(cy - r) * k, size: SOURCE_SIZE * k, circle: true };
-    }
     default:
       throw new Error(kind);
   }
@@ -182,28 +165,26 @@ function placement(kind) {
 
 async function renderFromSource(page, kind, out) {
   const p = placement(kind);
-  const clip = p.circle ? "border-radius:50%;" : "";
   const frame = { left: 0, top: 0, w: p.canvas, h: p.canvas, img: { left: p.x, top: p.y, size: p.size } };
-  const transparent = kind === "badge";
   await page.setViewportSize({ width: out ?? p.canvas, height: out ?? p.canvas });
   const scale = (out ?? p.canvas) / p.canvas;
   await page.setContent(
     `<!doctype html><html><head><style>
        html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent}
-       .frame{position:absolute;overflow:hidden;${clip}}
+       .frame{position:absolute;overflow:hidden}
        img{position:absolute;display:block}
      </style></head><body>
      <div class="frame" style="left:${frame.left * scale}px;top:${frame.top * scale}px;width:${frame.w * scale}px;height:${frame.h * scale}px">
-       <img src="${sourceUrl(kind)}" style="left:${frame.img.left * scale}px;top:${frame.img.top * scale}px;width:${frame.img.size * scale}px;height:${frame.img.size * scale}px">
+       <img src="${sourceUrl()}" style="left:${frame.img.left * scale}px;top:${frame.img.top * scale}px;width:${frame.img.size * scale}px;height:${frame.img.size * scale}px">
      </div></body></html>`,
     { waitUntil: "load" }
   );
-  return withSrgb(await page.screenshot({ type: "png", omitBackground: transparent }));
+  return withSrgb(await page.screenshot({ type: "png", omitBackground: false }));
 }
 
 /**
  * 파생 검사. 떠낸 PNG를 디코드하고, 원본을 같은 자리·같은 크기로 캔버스에 따로
- * 그려(쌍선형과 다른 경로) 픽셀을 비교한다. 알파가 0인 자리(원 밖)는 뺀다.
+ * 그려(쌍선형과 다른 경로) 픽셀을 비교한다.
  */
 async function derivedDiff(page, path, kind) {
   const png = readFileSync(path);
@@ -211,7 +192,7 @@ async function derivedDiff(page, path, kind) {
   const p = placement(kind);
   const k = size / p.canvas;
   return page.evaluate(
-    async ({ b64, src, size, k, p, kind }) => {
+    async ({ b64, src, size, k, p }) => {
       const load = (url) =>
         new Promise((ok, no) => {
           const img = new Image();
@@ -235,13 +216,8 @@ async function derivedDiff(page, path, kind) {
       let sum = 0;
       let n = 0;
       let over = 0;
-      const inside = (x, y) => {
-        if (kind === "badge") return Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) < size / 2 - 2;
-        return true;
-      };
       for (let y = 0; y < size; y++)
         for (let x = 0; x < size; x++) {
-          if (!inside(x, y)) continue;
           const i = (y * size + x) * 4;
           const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
           sum += (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2])) / 3;
@@ -250,7 +226,7 @@ async function derivedDiff(page, path, kind) {
         }
       return { mean: sum / n, over: over / n, n };
     },
-    { b64: png.toString("base64"), src: sourceUrl(kind), size, k, p, kind }
+    { b64: png.toString("base64"), src: sourceUrl(), size, k, p }
   );
 }
 
@@ -316,12 +292,12 @@ async function measureGaps(page) {
   );
 }
 
-// ---- 알파·도달 거리 ------------------------------------------------------------
+// ---- 도달 거리 -----------------------------------------------------------------
 
 async function pixelFacts(page) {
   const b64 = (p) => readFileSync(p).toString("base64");
   return page.evaluate(
-    async ({ badge, icon, seeds, srcSize, mp }) => {
+    async ({ icon, seeds, srcSize, mp }) => {
       const decode = (data, size) =>
         new Promise((ok) => {
           const img = new Image();
@@ -334,8 +310,6 @@ async function pixelFacts(page) {
           };
           img.src = "data:image/png;base64," + data;
         });
-      const a = (d, x, y) => d.data[(y * d.width + x) * 4 + 3];
-      const b = await decode(badge, 576);
       // maskable 안전 원: I4 원본에서 얼굴 창(림 안 잉크)과 두 눈(흰 점)을 flood fill로
       // 잡고, maskable 배치로 옮긴 가장 먼 픽셀까지의 거리를 캔버스 폭 비율로 잰다.
       const src = await decode(icon, srcSize);
@@ -364,12 +338,10 @@ async function pixelFacts(page) {
       const ink = ([r, g, bl]) => r + g + bl < 120;
       const white = ([r, g, bl]) => Math.min(r, g, bl) > 235;
       return {
-        badge: { corner: a(b, 3, 3), edgeOut: a(b, 40, 40), center: a(b, 288, 288) },
         face: { window: region(seeds.window, ink), eyes: seeds.eyes.map((e) => region(e, white)) },
       };
     },
     {
-      badge: b64(S0_BADGE),
       icon: b64(ICON_SOURCE),
       seeds: ICON_FACE_SEEDS,
       srcSize: SOURCE_SIZE,
@@ -433,11 +405,10 @@ const CHARACTER_OUTPUTS = [
   [resolve(PUBLIC_DIR, "icon-192.png"), "full", 192, { rgb: true }],
   [resolve(PUBLIC_DIR, "icon-512.png"), "full", 512, { rgb: true }],
   [resolve(PUBLIC_DIR, "icon-maskable-512.png"), "maskable", 512, { rgb: true }],
-  [S0_BADGE, "badge", S0_SIZE, { rgb: false }],
 ];
 
 function printFaces(r) {
-  console.log("\n== 코메토 표정 (#2806)");
+  console.log("\n== 폰이 쓰는 옛 코메토 표정 (#2806)");
   for (const [path, s] of r.shas) console.log(`원본 ${path}  sha256 ${s.slice(0, 16)}…`);
   for (const [id, c] of r.composites)
     console.log(
@@ -447,7 +418,6 @@ function printFaces(r) {
     console.log(
       `${path}  ${w.size}px  평균 차 ${w.mean.toFixed(2)}  16 초과 ${(w.over * 100).toFixed(2)}%  알파 어긋남 ${(w.alphaOff * 100).toFixed(2)}%  알파 모서리/원판/얼굴 ${w.corner}/${w.discPx}/${w.face}  자름 경계 ${w.cutPx}px`
     );
-  console.log(`대기 웹 에셋 ↔ cometto-badge.png(불투명 자리) 평균 차 ${r.idleVsS0.mean.toFixed(2)}  16 초과 ${(r.idleVsS0.over * 100).toFixed(2)}%`);
 }
 
 async function main() {
@@ -455,7 +425,7 @@ async function main() {
   const facesOnly = process.argv.includes("--faces-only");
   const browser = await chromium.launch();
   const page = await browser.newPage({ deviceScaleFactor: 1 });
-  const faceOpts = { repoRoot: REPO_ROOT, webRoot: WEB_ROOT, withSrgb, fail, rel, s0Badge: S0_BADGE, log: (m) => console.log(m.replace(REPO_ROOT + "/", "")) };
+  const faceOpts = { repoRoot: REPO_ROOT, withSrgb, fail, rel, log: (m) => console.log(m.replace(REPO_ROOT + "/", "")) };
   if (facesOnly) {
     try {
       if (!checkOnly) await renderFaces(page, faceOpts);
@@ -467,14 +437,11 @@ async function main() {
       console.error("\nFAIL\n- " + failures.join("\n- "));
       process.exit(1);
     }
-    console.log(`\nOK (표정 ${FACE_IDS.length}종 × 웹·폰)`);
+    console.log(`\nOK (표정 ${FACE_IDS.length}종 · 폰)`);
     return;
   }
   try {
-    const shas = [
-      [ICON_SOURCE, ICON_SOURCE_SHA256],
-      [BADGE_SOURCE, BADGE_SOURCE_SHA256],
-    ].map(([path, pinned]) => {
+    const shas = [[ICON_SOURCE, ICON_SOURCE_SHA256]].map(([path, pinned]) => {
       const sha = createHash("sha256").update(readFileSync(path)).digest("hex");
       if (sha !== pinned) fail(`${rel(path)}: sha256 ${sha} ≠ 고정값 ${pinned} (owner 레퍼런스가 아니다)`);
       return [path, sha];
@@ -482,7 +449,6 @@ async function main() {
 
     if (!checkOnly) {
       runBrandMark(false);
-      mkdirSync(dirname(S0_BADGE), { recursive: true });
       for (const [path, kind, size] of CHARACTER_OUTPUTS) {
         writeFileSync(path, await renderFromSource(page, kind, size));
         console.log(`wrote ${rel(path)}`);
@@ -509,8 +475,6 @@ async function main() {
     }
 
     const facts = await pixelFacts(page);
-    const bf = facts.badge;
-    if (bf.corner !== 0 || bf.edgeOut !== 0 || bf.center !== 255) fail(`cometto-badge.png: 원 밖이 투명하지 않거나 가운데가 비었다 ${JSON.stringify(bf)}`);
     // 얼굴 창은 W3C 안전 원(0.4) 경계까지 온다(실측 0.400). 눈은 여유 0.95를 둔 원 안.
     const { window: win, eyes } = facts.face;
     if (win.n < 100000 || eyes.some((e) => e.n < 5000))
@@ -537,7 +501,6 @@ async function main() {
     for (const [path, sha] of shas) console.log(`\n== 레퍼런스 ${rel(path)}  sha256 ${sha.slice(0, 16)}…`);
     console.log("\n== PNG");
     for (const [path, r] of results) console.log(`${path}  ${r.w}x${r.h}  색유형 ${r.colorType}  sRGB ${r.srgb ? "o" : "x"}`);
-    console.log(`cometto-badge.png 알파: ${JSON.stringify(bf)}`);
     console.log(`\n== 레퍼런스 파생 (평균 차 ≤ ${DERIVED.meanMax}, 16 초과 ≤ ${DERIVED.overMax * 100}%)`);
     for (const [path, kind, d] of derived)
       console.log(`${path}  [${kind}]  평균 차 ${d.mean.toFixed(2)}  16 초과 ${(d.over * 100).toFixed(2)}%`);

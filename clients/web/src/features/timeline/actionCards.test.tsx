@@ -914,7 +914,7 @@ describe("서버가 이미 결정한 옛 카드는 버튼이 없다 (#3818)", ()
     });
   }
 
-  it("결정자·원장 줄은 그대로 남는다", () => {
+  it("결정자·기록 줄은 그대로 남는다", () => {
     const host = mountCard({
       ...approvalProps(),
       status: "approved",
@@ -924,7 +924,7 @@ describe("서버가 이미 결정한 옛 카드는 버튼이 없다 (#3818)", ()
     });
     openDetails(host);
     expect(byTestId(host, "approval-ledger")[0]?.textContent).toContain("한지후");
-    expect(byTestId(host, "approval-ledger")[0]?.textContent).toContain("원장 #");
+    expect(byTestId(host, "approval-ledger")[0]?.textContent).toContain("기록 #");
   });
 
   it("status 없는 대기 카드는 여전히 버튼을 그린다 (과잉 숨김 방지)", () => {
@@ -1199,7 +1199,7 @@ describe("요청 묶음 카드", () => {
     expect(host.querySelector("s")?.textContent).toBe("기존 소개");
     openDetails(host);
     expect(byTestId(host, "agent-payload")).toHaveLength(0);
-    expect(host.textContent).not.toContain("원장 #");
+    expect(host.textContent).not.toContain("기록 #");
   });
 
   it("서버가 결정할 수 없다고 한 카드는 버튼·키보드 결정을 숨기고 기다릴 사람을 말한다", () => {

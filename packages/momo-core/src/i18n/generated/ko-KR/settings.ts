@@ -150,7 +150,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.costUnreported": [
     {
       "type": 0,
-      "value": "비용 미보고"
+      "value": "비용 모름"
     }
   ],
   "settings.agentUsage.empty": [
@@ -169,12 +169,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "추정"
-    }
-  ],
-  "settings.agentUsage.exact": [
-    {
-      "type": 0,
-      "value": "정확"
     }
   ],
   "settings.agentUsage.hiddenPersonalAgents": [
@@ -245,7 +239,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.reportNote": [
     {
       "type": 0,
-      "value": "UTC 기준 월 보고예요. 비용은 토큰과 등록 가격으로 계산하며, 구독 정액은 더하지 않아요. 공급사 청구서와 다를 수 있어요."
+      "value": "UTC 기준 한 달 사용량이에요. 비용은 토큰과 등록된 가격으로 계산한 값이라 AI 서비스 청구서와 다를 수 있어요. 구독료는 더하지 않아요."
     }
   ],
   "settings.agentUsage.runs": [
@@ -309,7 +303,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.tokensUnreported": [
     {
       "type": 0,
-      "value": "토큰 미보고"
+      "value": "토큰 모름"
     }
   ],
   "settings.agentUsage.unavailable": [
@@ -342,7 +336,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.unreportedRuns": [
     {
       "type": 0,
-      "value": "토큰 미보고 "
+      "value": "토큰 모르는 작업 "
     },
     {
       "type": 2,
@@ -816,7 +810,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.pricingNote": [
     {
       "type": 0,
-      "value": "공개 단가로 계산한 금액이에요. 공급사 청구서와 다를 수 있어요."
+      "value": "공개 가격으로 계산한 금액이에요. AI 서비스 청구서와 다를 수 있어요."
     }
   ],
   "settings.aiLimits.resetsDate": [
@@ -3396,13 +3390,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "탭이 앞에 있고 그 대상이 화면에 보이면 알리지 않아요. 같은 종류가 연달아 오면 한 묶음으로 보내요. 이 탭이 열려 있을 때만 와요. 탭 제목의 (숫자)는 알림 설정과 상관없이 항상 켜 있어요. OS 알림을 종류별로 끄는 선택은 이 기기에만 저장돼요."
+      "value": "이 탭이 열려 있을 때만 와요. 종류별로 끄는 선택은 이 기기에만 저장돼요."
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "창이 앞에 있고 그 대상이 화면에 보이면 알리지 않아요. 같은 종류가 연달아 오면 한 묶음으로 보내요. 나중에 알림은 기한이 되면 앱이 앞에 있어도 알려요. OS 알림을 종류별로 끄는 선택은 이 기기에만 저장돼요."
+      "value": "나중에 알림은 기한이 되면 앱이 앞에 있어도 알려요. 종류별로 끄는 선택은 이 기기에만 저장돼요."
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -3572,7 +3566,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "로컬 칸이 입력을 기다려요."
+      "value": "이 기기의 세션이 입력을 기다려요."
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -4716,7 +4710,7 @@ export const catalog: MessageCatalog = {
   "settings.deviceLink.idle": [
     {
       "type": 0,
-      "value": "이 계정을 폰에서도 쓰려면 QR을 만드세요."
+      "value": "QR을 만드세요."
     }
   ],
   "settings.deviceLink.pending": [
@@ -4862,13 +4856,13 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.errorContractMismatch": [
     {
       "type": 0,
-      "value": "입력값이 서버 계약과 맞지 않아요. 주소와 sender key를 확인한 뒤 다시 시도하세요."
+      "value": "서버가 입력값을 받지 않았어요. 주소와 인증 키를 확인한 뒤 다시 시도하세요."
     }
   ],
   "settings.doorbell.errorForbidden": [
     {
       "type": 0,
-      "value": "호스티드 봇 초대는 워크스페이스 소유자나 관리자만 다룰 수 있어요."
+      "value": "외부 에이전트 연결은 워크스페이스 소유자나 관리자만 다룰 수 있어요."
     }
   ],
   "settings.doorbell.errorNotRegistered": [
@@ -4892,13 +4886,13 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.errorSecretEmpty": [
     {
       "type": 0,
-      "value": "sender key가 비어 있어요. 값을 넣고 다시 시도하세요."
+      "value": "인증 키가 비어 있어요. 값을 넣고 다시 시도하세요."
     }
   ],
   "settings.doorbell.errorSecretExceeds": [
     {
       "type": 0,
-      "value": "sender key가 너무 길어요. 발급받은 키 그대로인지 확인하세요."
+      "value": "인증 키가 너무 길어요. 발급받은 키 그대로인지 확인하세요."
     }
   ],
   "settings.doorbell.errorUnauthorized": [
@@ -4910,25 +4904,25 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.errorUrlHostUnresolved": [
     {
       "type": 0,
-      "value": "webhook 주소의 호스트를 찾지 못했어요. 주소 철자를 확인하세요."
+      "value": "웹훅 주소를 찾지 못했어요. 주소 철자를 확인하세요."
     }
   ],
   "settings.doorbell.errorUrlMustUseHttps": [
     {
       "type": 0,
-      "value": "webhook 주소는 https만 받아요. https:// 주소로 바꾸세요."
+      "value": "웹훅 주소는 https만 받아요. https:// 주소로 바꾸세요."
     }
   ],
   "settings.doorbell.errorUrlNotAbsolute": [
     {
       "type": 0,
-      "value": "webhook 주소가 완전한 주소가 아니에요. https:// 로 시작하는 전체 주소를 넣으세요."
+      "value": "웹훅 주소가 완전한 주소가 아니에요. https:// 로 시작하는 전체 주소를 넣으세요."
     }
   ],
   "settings.doorbell.errorUrlPrivateAddress": [
     {
       "type": 0,
-      "value": "webhook 주소가 사설망·예약 대역이라 거부되었어요. 공인 https 주소를 넣으세요."
+      "value": "사내망 주소라 쓸 수 없어요. 인터넷에서 열리는 https 주소를 넣으세요."
     }
   ],
   "settings.doorbell.errorWireShape": [
@@ -5002,13 +4996,13 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "바깥 에이전트에 webhook 루틴을 만들어 둬야 해요."
+      "value": "바깥 에이전트에 웹훅 루틴을 만들어 둬야 해요."
     }
   ],
   "settings.doorbell.precheckItem2": [
     {
       "type": 0,
-      "value": "루틴이 준 https 주소와 sender key가 있어야 해요."
+      "value": "루틴이 준 https 주소와 인증 키(sender key)가 있어야 해요."
     }
   ],
   "settings.doorbell.register": [
@@ -5062,25 +5056,25 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.secretLabel": [
     {
       "type": 0,
-      "value": "sender key"
+      "value": "인증 키(sender key)"
     }
   ],
   "settings.doorbell.secretReplaceLabel": [
     {
       "type": 0,
-      "value": "새 sender key"
+      "value": "새 인증 키(sender key)"
     }
   ],
   "settings.doorbell.secretRequired": [
     {
       "type": 0,
-      "value": "sender key를 입력하세요."
+      "value": "인증 키를 입력하세요."
     }
   ],
   "settings.doorbell.secretTooLong": [
     {
       "type": 0,
-      "value": "sender key가 너무 길어요."
+      "value": "인증 키가 너무 길어요."
     }
   ],
   "settings.doorbell.serverOffDetail": [
@@ -5300,13 +5294,13 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.urlLabel": [
     {
       "type": 0,
-      "value": "webhook 주소"
+      "value": "웹훅 주소"
     }
   ],
   "settings.doorbell.urlReplaceLabel": [
     {
       "type": 0,
-      "value": "새 webhook 주소"
+      "value": "새 웹훅 주소"
     }
   ],
   "settings.doorbell.urlRequired": [
@@ -5372,7 +5366,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "구독 만들기"
+      "value": "웹훅 만들기"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -5388,13 +5382,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "새 구독 만들기"
+      "value": "웹훅 만들기"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "구독 지우기"
+      "value": "웹훅 지우기"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -5416,7 +5410,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 구독을 지웠어요."
+      "value": " 웹훅을 지웠어요."
     }
   ],
   "settings.eventSub.deleting": [
@@ -5428,7 +5422,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "운영 서버는 공개 https 주소만 받아요. 저장 전에 서버가 주소를 확인하며, 사내망이나 로컬 주소는 거절돼요."
+      "value": "운영 서버는 공개 https 주소만 받아요."
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -5452,13 +5446,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "아래에서 받을 주소와 이벤트를 고르면 그때부터 전송이 시작돼요."
+      "value": "아래에서 받을 주소와 이벤트를 골라 만들어요."
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "보내는 구독이 아직 없어요."
+      "value": "아직 나가는 웹훅이 없어요."
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -5482,25 +5476,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요."
+      "value": "워크스페이스에서 일어난 일을 외부 서비스로 보내요."
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "공간 전체(공개 채널만) 또는 채널 선택(공개 여럿 · 비공개 1개)으로 범위를 나눠요. DM · 그룹 DM · 기밀 채널은 나갈 수 없어요."
+      "value": "DM · 그룹 DM · 기밀 채널은 나가지 않아요."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "외부로 보낼 이벤트가 필요하면 소유자·관리자에게 요청하세요."
+      "value": "필요하면 소유자·관리자에게 요청하세요."
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "밖으로 보내는 알림은 소유자·관리자만 만들고 지울 수 있어요."
+      "value": "나가는 웹훅은 소유자·관리자만 관리할 수 있어요."
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -5550,13 +5544,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "구독을 만들었어요. 서명 비밀은 이 화면에서만 볼 수 있으니 지금 옮겨두세요."
+      "value": "웹훅을 만들었어요. 서명 비밀은 이 화면에서만 볼 수 있으니 지금 옮겨두세요."
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "받는 쪽은 이 비밀로 요청 서명을 확인해요. 비밀 관리 도구에 넣은 뒤 이 블록을 닫으세요. 다시 볼 수 없으며, 잃어버리면 구독을 지우고 새로 만들어야 해요. 목록에는 주소와 상태만 남아요."
+      "value": "받는 쪽은 이 비밀로 서명을 확인해요. 잃어버리면 웹훅을 지우고 새로 만들어야 해요."
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -5600,7 +5594,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "이벤트 구독"
+      "value": "나가는 웹훅"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -6025,7 +6019,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.description": [
     {
       "type": 0,
-      "value": "초대 링크를 발급해 사람을 이 워크스페이스로 불러요. 코드는 발급 직후 한 번만 보여요. 서버는 해시만 보관해요."
+      "value": "코드는 만든 직후 한 번만 보여요."
     }
   ],
   "settings.invite.emptyDetail": [
@@ -6129,7 +6123,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.listDescription": [
     {
       "type": 0,
-      "value": "이 워크스페이스에 만든 링크예요. 코드는 앞부분만 보여요."
+      "value": "코드는 앞부분만 보여요."
     }
   ],
   "settings.invite.listTitle": [
@@ -6477,13 +6471,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "배포된 oort 앱에는 들어 있어요. 개발 빌드라면 작업 호스트 프로그램을 함께 빌드한 뒤 앱을 다시 여세요."
+      "value": "배포된 oort 앱에서 해 주세요."
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "이 빌드에는 작업 호스트 프로그램이 없어요."
+      "value": "이 앱에는 작업 호스트 프로그램이 없어요."
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -7684,7 +7678,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "서버 환경값"
+      "value": "서버 설정값"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -7774,7 +7768,7 @@ export const catalog: MessageCatalog = {
   "settings.profile.description": [
     {
       "type": 0,
-      "value": "이 워크스페이스에서 다른 멤버에게 보이는 이름, 핸들, 프로필 사진이에요."
+      "value": "이 워크스페이스의 다른 멤버에게 보여요."
     }
   ],
   "settings.profile.displayNameLabel": [
@@ -7922,7 +7916,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "이 서버에 연결한 AI 구독의 남은 사용량을 비율로 보여 드려요. 아래에는 비용을 따로 표시해요."
+      "value": "이 서버에 연결한 AI 구독에서 남은 양이에요."
     }
   ],
   "settings.quota.emptyDetail": [
@@ -7986,31 +7980,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "청구 주체"
+      "value": "비용 내는 계정"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "넓은 권한"
+      "value": "권한이 넓은 연결"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "키 세대"
+      "value": "금고 암호 키 교체"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "회수 대기 등 실패"
+      "value": "회수가 안 끝난 키"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "오래된 자격"
+      "value": "오래된 키"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -8022,105 +8016,133 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "주인 부재"
+      "value": "주인이 없는 키"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "별칭 "
+      "value": "주인 없음"
+    }
+  ],
+  "settings.security.chipOld": [
+    {
+      "type": 0,
+      "value": "90일 넘음"
+    }
+  ],
+  "settings.security.flagCheck": [
+    {
+      "type": 0,
+      "value": "설정에서 확인해 주세요"
+    }
+  ],
+  "settings.security.flagCount": [
+    {
+      "type": 0,
+      "value": "확인할 것이 "
     },
     {
-      "type": 1,
-      "value": "alias"
-    }
-  ],
-  "settings.security.auditAdminHeading": [
-    {
-      "type": 0,
-      "value": "보안 점검 · 관리자 점검"
-    }
-  ],
-  "settings.security.auditPersonalHeading": [
-    {
-      "type": 0,
-      "value": "보안 점검 · 내 점검"
-    }
-  ],
-  "settings.security.auditReadOnlyNote": [
-    {
-      "type": 0,
-      "value": "읽기 전용 점검이에요. 여기서 직접 상태를 바꾸지 않고 필요한 설정으로 이동해요."
-    }
-  ],
-  "settings.security.auditTitle": [
-    {
-      "type": 0,
-      "value": "보안 점검"
-    }
-  ],
-  "settings.security.checkedAt": [
-    {
-      "type": 0,
-      "value": "확인 "
-    },
-    {
-      "type": 1,
-      "value": "time"
-    }
-  ],
-  "settings.security.detailActionRequired": [
-    {
-      "type": 0,
-      "value": "키 세대 점검이 필요해요"
-    }
-  ],
-  "settings.security.detailCount": [
-    {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": "건 확인됨"
+      "value": "건 있어요"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagExpiredApps": [
     {
       "type": 0,
-      "value": "확인할 자료 없음"
-    }
-  ],
-  "settings.security.detailRotationRecommended": [
-    {
-      "type": 0,
-      "value": "키 세대 교체를 권장해요"
-    }
-  ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 0,
-      "value": "서버 설정에서 온 팀 키 "
+      "value": "다시 연결할 앱 "
     },
     {
-      "type": 1,
-      "value": "count"
+      "type": 2,
+      "value": "count",
+      "style": null
     },
     {
       "type": 0,
-      "value": "개 확인됨"
+      "value": "개"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "확인됨"
+      "value": "팀이 함께 쓰는 키가 없어요"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "0건 확인됨"
+      "value": "팀 AI 비용을 낼 계정이 아직 없어요"
+    }
+  ],
+  "settings.security.flagStale": [
+    {
+      "type": 0,
+      "value": "만든 지 90일 넘은 키 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "settings.security.flagStaleDetail": [
+    {
+      "type": 0,
+      "value": "새 키로 바꾸는 것이 안전해요"
+    }
+  ],
+  "settings.security.flagUnowned": [
+    {
+      "type": 0,
+      "value": "주인이 없는 키 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "settings.security.flagUnownedDetail": [
+    {
+      "type": 0,
+      "value": "위 목록에서 회수할 수 있어요"
+    }
+  ],
+  "settings.security.flagUnusedKey": [
+    {
+      "type": 0,
+      "value": "내 키를 90일 넘게 쓰지 않았어요"
+    }
+  ],
+  "settings.security.flagVaultKeyDetail": [
+    {
+      "type": 0,
+      "value": "서버 운영자에게 알려 주세요"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "금고 암호 키를 점검해야 해요"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "금고 암호 키를 바꿀 때가 됐어요"
     }
   ],
   "settings.security.forbidden": [
@@ -8135,10 +8157,32 @@ export const catalog: MessageCatalog = {
       "value": "설정으로 이동"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 설정으로 이동"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "알 수 없는 멤버"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "개인 API 키"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "팀 API 키"
     }
   ],
   "settings.security.lastChecked": [
@@ -8161,52 +8205,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "마지막 사용: 확인할 자료 없음"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "보안 상태를 불러오지 못했어요."
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "내가 받은 연결과 마지막 사용·확인 시각을 봐요. 별칭과 청구 정보는 나에게만 보여요."
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "확인된 개인 연결 항목이 없어요."
+      "value": "아직 맡긴 것이 없어요."
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "확인할 자료 없음"
+      "value": "지금은 확인할 수 없어요."
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "내 금고"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "별칭 없음"
+      "value": "내가 맡긴 것"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "보안 금고 열기"
+      "value": "금고 열기"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -8218,31 +8244,59 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "앱 권한"
+      "value": "내 앱 권한"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "기기"
+      "value": "내 기기"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "이용권"
+      "value": "내 API 키"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "도구"
+      "value": "내 도구"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "최근 자격 사용"
+      "value": "내 키를 마지막으로 쓴 때"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명이 맡겼어요. 무엇인지는 본인만 봐요."
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명은 지금 여기서 쓰지 못해요."
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "멤버가 각자 맡긴 것"
     }
   ],
   "settings.security.retry": [
@@ -8251,40 +8305,49 @@ export const catalog: MessageCatalog = {
       "value": "다시 시도"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지는 괜찮아요"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "살펴볼 것 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "살펴볼 것"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지는 아직 확인하지 못해요"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "회수"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "조치 필요"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "확인할 자료 없음"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "정상"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "확인 필요"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "사용 중"
     }
   ],
   "settings.security.statusRevoked": [
@@ -8293,82 +8356,111 @@ export const catalog: MessageCatalog = {
       "value": "회수됨"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "배정된 개인 키"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "서버 설정에서 온 팀 키"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "공간 팀 키"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "예비"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "기본"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "개인 연결 있음"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "개인 연결 없음"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "공간 사용 중지됨"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "개인 연결 있음 표시"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "공간 주인·관리자가 팀 키 출처와 배정 상태, 개인 연결 있음 표시를 확인해요. 남의 별칭과 원문은 보이지 않아요."
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "확인된 팀 항목이 없어요."
+      "value": "팀이 함께 쓰는 키가 아직 없어요."
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "소유자와 관리자에게만 보여요."
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "팀 금고"
+      "value": "팀이 함께 쓰는 것"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "이 서버는 아직 보안 금고 읽기를 지원하지 않아요."
+      "value": "이 서버에서는 아직 금고를 볼 수 없어요."
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "맨 위 키가 안 될 때 써요"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부르는 에이전트가 써요"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "지금 이 키를 쓰는 사람이 없어요"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "나만 부르는 에이전트가 써요"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "따로 고르지 않으면 이 키를 써요"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "내 것 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "내 것 "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 팀 것 "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "API 키를 맡겨 두는 곳이에요. 맡긴 값은 다시 보여 주지 않아요."
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "금고"
     }
   ],
   "settings.shellD.backToApp": [
@@ -8578,13 +8670,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "메신저 안에서 쓰는 단축키와 데스크탑의 작업 공간 키예요. 바꾼 키는 이 기기에만 저장돼요. 터미널에 포커스가 있으면 터미널이 키를 먼저 가져요. 아래 키를 바꿔도 터미널로 넘어가는 키가 늘지 않아요."
+      "value": "터미널에 포커스가 있으면 터미널이 키를 먼저 가져요."
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "메신저 안에서 쓰는 단축키예요. 바꾼 키는 이 브라우저에만 저장돼요. 브라우저가 먼저 받는 키(새 탭, 새로고침 등)와 입력 칸의 서식 키(굵게, 기울임)는 지정할 수 없어요. 「데스크탑 전용」 표시가 있는 키는 데스크탑 앱에서만 동작해요."
+      "value": "브라우저가 먼저 받는 키(새 탭, 새로고침 등)와 입력 칸의 서식 키(굵게, 기울임)는 지정할 수 없어요."
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -9186,7 +9278,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T는 도크에 포커스가 있을 때만 돼요."
+      "value": "⌘T는 터미널에 포커스가 있을 때만 돼요."
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -9210,7 +9302,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "터미널 도크 열고 닫기"
+      "value": "터미널 열고 닫기"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -9228,7 +9320,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "도크를 본문 판 전체로 키워요."
+      "value": "터미널을 본문 전체로 키워요."
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -9258,7 +9350,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "로컬 터미널은 이 기기에서 셸과 하네스를 열어요. 출력은 이 기기에만 있고 서버에 기록하지 않아요. 터미널에 포커스가 있으면 아래 표의 키만 앱이 받고, 나머지 키는 Esc를 포함해 모두 터미널로 가요."
+      "value": "로컬 터미널은 이 기기에서 셸과 코딩 도구를 열어요. 출력은 이 기기에만 있고 서버에 기록하지 않아요. 터미널에 포커스가 있으면 아래 표의 키만 앱이 받고, 나머지 키는 Esc를 포함해 모두 터미널로 가요."
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -9376,7 +9468,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "라이트와 다크를 모두 가진 테마만 보여요. 한쪽만 있는 테마는 라이트나 다크에서 골라요."
+      "value": "한쪽만 있는 테마는 라이트나 다크에서 골라요."
     }
   ],
   "settings.themeCard.modeDark": [
@@ -9442,7 +9534,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "앱 전체에 쓰는 색 조합이에요. 라이트와 다크를 모두 가진 테마는 색 모드에 맞춰 바뀌어요."
+      "value": "라이트와 다크를 모두 가진 테마는 색 모드에 맞춰 바뀌어요."
     }
   ],
   "settings.themeCard.styleLabel": [
@@ -9532,7 +9624,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "이 빌드에는 작업 호스트 프로그램이 없어요."
+      "value": "이 앱에는 작업 호스트 프로그램이 없어요."
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -9901,7 +9993,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareBody": [
     {
       "type": 0,
-      "value": "고른 곳에 세팅 카드가 서요. 받는 사람마다 입어 보고 적용해요."
+      "value": "고른 곳에 이 세팅을 카드로 보내요. 받는 사람은 입어 본 뒤 적용할 수 있어요."
     }
   ],
   "settings.thisSetting.shareChannel": [
@@ -10131,7 +10223,17 @@ export const catalog: MessageCatalog = {
   "settings.updates.badgeInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작"
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
+    }
+  ],
+  "settings.updates.badgeInstalledCut": [
+    {
+      "type": 0,
+      "value": "설치를 마쳤어요. "
+    },
+    {
+      "type": 1,
+      "value": "cut"
     }
   ],
   "settings.updates.badgeInstalling": [
@@ -10165,17 +10267,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "받는 동안에도 앱은 그대로 쓸 수 있어요"
-    }
-  ],
-  "settings.updates.cardSublineCountdown": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "초 뒤에 새 버전으로 열려요. 쓰던 글은 그대로 남아요"
     }
   ],
   "settings.updates.cardSublineInstalling": [
@@ -10227,13 +10318,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.cardTitleRestart": [
     {
       "type": 0,
-      "value": "다시 시작해 주세요"
-    }
-  ],
-  "settings.updates.cardTitleRestartSoon": [
-    {
-      "type": 0,
-      "value": "곧 다시 시작돼요"
+      "value": "다시 시작할까요?"
     }
   ],
   "settings.updates.cardTransition": [
@@ -10283,7 +10368,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.chipInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작"
+      "value": "다시 시작 대기"
     }
   ],
   "settings.updates.chipInstalling": [
@@ -10347,7 +10432,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.description": [
     {
       "type": 0,
-      "value": "앱이 스스로 새 버전으로 바꿔요. 내려받은 파일은 서명을 검증한 뒤에만 설치해요. 설치가 끝나면 앱이 스스로 다시 시작해요. 이 맥에서 도는 작업이 있으면 끝난 뒤에 해요. 쓰던 글은 그대로 남아요."
+      "value": "새 버전이 나오면 알려 드려요. 내려받은 파일은 서명을 검증한 뒤에만 설치하고, 다시 시작하기 전에 물어봐요. 쓰던 글은 그대로 남아요."
     }
   ],
   "settings.updates.downloadingLabel": [
@@ -10360,26 +10445,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금 받기"
-    }
-  ],
-  "settings.updates.holdTitle": [
-    {
-      "type": 0,
-      "value": "이 맥의 작업이 끝나면 다시 시작해요"
-    }
-  ],
-  "settings.updates.installedVersion": [
-    {
-      "type": 0,
-      "value": "새 버전이 설치됐어요. 곧 다시 시작되고 "
-    },
-    {
-      "type": 1,
-      "value": "version"
-    },
-    {
-      "type": 0,
-      "value": "(으)로 열려요."
     }
   ],
   "settings.updates.installFailed": [
@@ -10397,7 +10462,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.installRowDescription": [
     {
       "type": 0,
-      "value": "설치가 끝나면 앱이 스스로 다시 시작해요. 이 맥에서 도는 작업이 있으면 끝난 뒤에 해요."
+      "value": "다 받으면 다시 시작할지 물어봐요."
     }
   ],
   "settings.updates.label": [
@@ -10422,6 +10487,12 @@ export const catalog: MessageCatalog = {
       "value": "마지막 확인"
     }
   ],
+  "settings.updates.later": [
+    {
+      "type": 0,
+      "value": "나중에"
+    }
+  ],
   "settings.updates.manualCheckDescription": [
     {
       "type": 0,
@@ -10444,18 +10515,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "변경 내용"
-    }
-  ],
-  "settings.updates.notNow": [
-    {
-      "type": 0,
-      "value": "지금 말고"
-    }
-  ],
-  "settings.updates.now": [
-    {
-      "type": 0,
-      "value": "지금"
     }
   ],
   "settings.updates.offChip": [
@@ -10496,7 +10555,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.restartDescription": [
     {
       "type": 0,
-      "value": "기다리지 않고 지금 다시 시작해도 돼요."
+      "value": "쓰던 글은 그대로 남아요."
     }
   ],
   "settings.updates.restartLabel": [
@@ -10544,7 +10603,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.sentenceInstalled": [
     {
       "type": 0,
-      "value": "설치를 마쳤어요. 곧 새 버전으로 다시 시작돼요."
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
     }
   ],
   "settings.updates.sentenceInstalling": [
@@ -10559,18 +10618,6 @@ export const catalog: MessageCatalog = {
       "value": "상태"
     }
   ],
-  "settings.updates.stoppedChip": [
-    {
-      "type": 0,
-      "value": "다시 시작 대기"
-    }
-  ],
-  "settings.updates.stoppedSentence": [
-    {
-      "type": 0,
-      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
-    }
-  ],
   "settings.updates.tooltipAvailable": [
     {
       "type": 1,
@@ -10578,7 +10625,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "로 업데이트할 수 있어요. 누르면 받고 다시 시작해요."
+      "value": "로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요."
     }
   ],
   "settings.updates.tooltipFailed": [
@@ -10590,7 +10637,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.tooltipInstalled": [
     {
       "type": 0,
-      "value": "곧 다시 시작돼요."
+      "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
     }
   ],
   "settings.updates.tooltipInstalling": [
@@ -10829,7 +10876,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.visibleScopeNote": [
     {
       "type": 0,
-      "value": "기존 사용량은 내가 볼 수 있는 범위 기준이에요. 아래 비용은 원장에 기록된 금액이며 월 보고의 등록 가격 상당액과 다를 수 있어요."
+      "value": "사용량은 내가 볼 수 있는 것만 더한 값이에요. 아래 비용은 실제로 기록된 금액이라 한 달 사용량의 계산값과 다를 수 있어요."
     }
   ],
   "settings.usage.widen": [
@@ -10969,7 +11016,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "채널로 들어오는 주소는 소유자·관리자만 만들고 폐기할 수 있어요."
+      "value": "들어오는 웹훅은 소유자·관리자만 만들고 폐기할 수 있어요."
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -11083,13 +11130,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "에이전트가 실제로 명령을 돌리는 자리예요. 데스크탑 앱은 설정의 「기기」에서 이 맥을 등록하고, 리눅스 서버의 workd 데몬은 스스로 등록해요. 온라인 여부는 서버가 정하고 30초마다 다시 읽어요. 호스트 키는 그 호스트를 떠나지 않아요."
+      "value": "에이전트가 실제로 명령을 돌리는 컴퓨터예요. 이 맥은 데스크탑 앱의 설정 「기기」에서 등록하고, 리눅스 서버는 스스로 등록해요. 호스트 키는 그 호스트를 떠나지 않아요."
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "oort 데스크탑 앱의 설정 「기기」에서 이 맥을 등록하면 여기에 나타나고, 리눅스 서버는 workd 데몬이 켜질 때 스스로 등록해요."
+      "value": "oort 데스크탑 앱의 설정 「기기」에서 이 맥을 등록하면 여기에 나타나요. 리눅스 서버는 스스로 등록해요."
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -11191,7 +11238,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.avatarHint": [
     {
       "type": 0,
-      "value": "PNG, JPG, WebP. 5MB까지. 소유자와 관리자가 바꿀 수 있어요."
+      "value": "PNG, JPG, WebP. 5MB까지."
     }
   ],
   "settings.workspace.avatarImageOnly": [
@@ -11381,7 +11428,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.generalDescription": [
     {
       "type": 0,
-      "value": "지금 열려 있는 워크스페이스예요. 이름과 아바타는 소유자와 관리자가 바꿀 수 있어요."
+      "value": "이름과 아바타는 소유자와 관리자가 바꿀 수 있어요."
     }
   ],
   "settings.workspace.generalTitle": [
@@ -11453,25 +11500,25 @@ export const catalog: MessageCatalog = {
   "settings.workspace.slugLabel": [
     {
       "type": 0,
-      "value": "슬러그"
+      "value": "주소 이름"
     }
   ],
   "settings.workspace.slugTaken": [
     {
       "type": 0,
-      "value": "이미 쓰이는 슬러그예요. 다른 값을 고르세요."
+      "value": "이미 쓰이는 주소 이름이에요. 다른 이름을 고르세요."
     }
   ],
   "settings.workspace.unfurlDescription": [
     {
       "type": 0,
-      "value": "워크스페이스 전체에서 서버가 새 링크를 확인하고 미리보기를 만들지 정해요. 개인의 「링크 미리보기 접기」는 보이는 방식만 바꾸고 이 서버 설정과는 별개예요."
+      "value": "개인의 「링크 미리보기 접기」와는 별개예요."
     }
   ],
   "settings.workspace.unfurlHint": [
     {
       "type": 0,
-      "value": "끄면 서버가 새 링크를 가져오지 않아요. 이미 만들어진 카드는 남고, 인스턴스 운영자가 기능을 꺼 둔 경우에는 이 설정이 켜져 있어도 카드가 생기지 않아요."
+      "value": "끄면 새 링크의 미리보기를 만들지 않아요. 이미 만들어진 카드는 남아요. 서버 운영자가 기능을 꺼 두었다면 켜도 카드가 생기지 않아요."
     }
   ],
   "settings.workspace.unfurlLabel": [
@@ -11513,7 +11560,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.welcomeAgent": [
     {
       "type": 0,
-      "value": "웰컴 에이전트"
+      "value": "인사할 에이전트"
     }
   ],
   "settings.workspace.welcomeAgentDefault": [
@@ -11525,37 +11572,37 @@ export const catalog: MessageCatalog = {
   "settings.workspace.welcomeAgentHint": [
     {
       "type": 0,
-      "value": "비우면 첫 활성 에이전트가 웰컴을 보내요."
+      "value": "비우면 첫 활성 에이전트가 인사해요."
     }
   ],
   "settings.workspace.welcomeDescription": [
     {
       "type": 0,
-      "value": "새로 들어온 사람에게 첫 메시지를 보내는 에이전트와 프롬프트예요. 비워 두면 첫 활성 에이전트와 서버 기본 프롬프트가 쓰여요."
+      "value": "새로 들어온 사람에게 에이전트가 첫 메시지를 보내요. 안내문을 비우면 기본 안내문을 써요."
     }
   ],
   "settings.workspace.welcomeOperatorOnly": [
     {
       "type": 0,
-      "value": "웰컴 킥오프는 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+      "value": "첫 인사는 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
     }
   ],
   "settings.workspace.welcomePrompt": [
     {
       "type": 0,
-      "value": "웰컴 프롬프트"
+      "value": "인사 안내문"
     }
   ],
   "settings.workspace.welcomeSave": [
     {
       "type": 0,
-      "value": "웰컴 저장"
+      "value": "첫 인사 저장"
     }
   ],
   "settings.workspace.welcomeTitle": [
     {
       "type": 0,
-      "value": "웰컴 킥오프"
+      "value": "첫 인사"
     }
   ],
   "settings.workspace.workspaceNameLabel": [
@@ -11585,7 +11632,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "워크스페이스 기본값을 상속 중이에요. 다른 값을 골라 저장하면 내 정책이 돼요."
+      "value": "워크스페이스 기본값을 쓰고 있어요. 다른 값을 골라 저장하면 나에게만 적용돼요."
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -11645,7 +11692,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "호스트 상실 시 재개"
+      "value": "호스트 연결이 끊기면"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -11755,7 +11802,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "워크스페이스 기본 재개 정책"
+      "value": "워크스페이스 기본값"
     }
   ]
 };

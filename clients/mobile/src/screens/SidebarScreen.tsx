@@ -135,8 +135,7 @@ import {useTabBarClearance} from '../shell/ShellChrome';
 import {useRealtime} from '../realtime/RealtimeProvider';
 import {useSession} from '../session/useSession';
 import {myToolsGateOpen} from '../features/ai/aiSheetModel';
-import {isMyAgentRow, MacAgentHomeCard, myAgentSpot} from '../features/home/myAgentSpot';
-import {PHONE_HOME_AGENT_ANSWERS_KEY} from '../features/onboarding/phoneFlow';
+import {MacAgentHomeCard, myAgentSpot} from '../features/home/myAgentSpot';
 import {apiBase} from '../storage/serverBase';
 
 /**
@@ -439,8 +438,8 @@ export default function SidebarScreen({
       ),
     [directoryQuery.directory],
   );
-  // P4 「내 에이전트 자리」(ADR-0193 증보 2026-12-10 D27, #6785): 내 개인 에이전트가 있으면 그 줄 아래 「맥이 켜져 있을 때 답해요」,
-  // 없으면 목록 끝에 「에이전트 연결은 맥 앱에서」 카드. 같은 명부 쿼리로 판정한다(요청 0 추가).
+  // P4 「내 에이전트 자리」(ADR-0193 증보 2026-12-10 D27, #6785): 내 개인 에이전트가 없으면
+  // 목록 끝에 「에이전트 연결은 맥 앱에서」 카드. 같은 명부 쿼리로 판정한다(요청 0 추가).
   // 게이트는 렌더마다 읽는다(AI 시트와 같다): 첫 렌더 뒤에 꽂힌 포트도 다음 렌더에 보인다.
   const agentGateOpen = myToolsGateOpen();
   const agentSpot = useMemo(
@@ -453,7 +452,6 @@ export default function SidebarScreen({
       }),
     [agentGateOpen, directoryQuery.data, directoryQuery.isError, member.id],
   );
-  const agentAnswersNote = formatMessage(PHONE_HOME_AGENT_ANSWERS_KEY);
 
   // 서버가 「사람이 읽을 마지막 seq」를 싣는 동안은 메시지를 다시 읽지 않는다(웹 `useDmVisibility` 와 같다): 후보가 비도록 국면을
   // 오는 중으로 준다. 옛 서버에서만, 안 읽음이 있는 나간 멤버 DM 의 안 읽음이 사람이 읽을 것인지 한 번 읽어 가른다.
@@ -1201,7 +1199,6 @@ export default function SidebarScreen({
               // Two different answers about the same row is how a highlighted
               // row keeps its badge.
               selected={uuidEq(item.targetId, openChannelId ?? undefined)}
-              note={isMyAgentRow(agentSpot, item) ? agentAnswersNote : undefined}
               busy={openDm.isPending && openDm.variables === item.targetId}
               onPress={() => onRowPress(item)}
               actionTarget={actionTargetFor(item)}
@@ -1462,7 +1459,6 @@ function Row({
   row,
   directory,
   selected,
-  note,
   busy,
   onPress,
   actionTarget,
@@ -1472,8 +1468,6 @@ function Row({
   row: SidebarRow;
   directory: Directory;
   selected: boolean;
-  /** 이름 아래 한 줄. 지금은 내 개인 에이전트 줄의 「맥이 켜져 있을 때 답해요」(P4, #6785)뿐이다. */
-  note?: string;
   busy: boolean;
   onPress: () => void;
   /** 이 줄이 길게 누르면 여는 시트의 대상. 채널이 아닌 줄(DM 이 아직 없는 에이전트)은 `null` — 무장하지 않는다. */
@@ -1569,7 +1563,7 @@ function Row({
     <Pressable
       accessibilityRole="button"
       // 글자 라벨(「꺼짐」)은 줄에서 뺐다: 상태는 점이 눈에, 이 낭독 라벨이 귀에 말한다.
-      accessibilityLabel={[row.accessibilityLabel, note, status?.label]
+      accessibilityLabel={[row.accessibilityLabel, status?.label]
         .filter((part): part is string => Boolean(part))
         .join(', ')}
       accessibilityState={{selected, busy}}
@@ -1591,17 +1585,7 @@ function Row({
       {({pressed}) => (
         <>
           {face(pressed)}
-          {note ? (
-            // 내 개인 에이전트 줄(P4): 이름 줄 아래 한 줄. 줄이 없는 줄의 구조는 아래 그대로다.
-            <View style={styles.rowNameStack}>
-              <View style={styles.rowNameLine}>{rowNameParts}</View>
-              <Text style={styles.rowNote} numberOfLines={2} testID="home-row-note">
-                {note}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.rowName}>{rowNameParts}</View>
-          )}
+          <View style={styles.rowName}>{rowNameParts}</View>
           {busy ? (
             <ActivityIndicator color={palette.textMuted} testID="home-row-busy" />
           ) : emphasis.chip !== null ? (
@@ -2135,10 +2119,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   rowSelected: {backgroundColor: color.glass, boxShadow: color.elevationRest},
   rowPressed: {backgroundColor: color.surfacePressed},
   rowName: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs},
-  // 이름 줄은 그대로 두고 한 줄을 더한다(P4 내 에이전트 줄). 줄이 없는 줄의 구조는 바뀌지 않는다.
-  rowNameStack: {flex: 1, paddingVertical: space.xs},
-  rowNameLine: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
-  rowNote: {fontSize: font.meta, color: color.textMuted},
   rowTitle: {
     flexShrink: 1,
     fontSize: font.heading,

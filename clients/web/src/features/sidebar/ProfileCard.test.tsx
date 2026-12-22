@@ -351,7 +351,7 @@ describe("ProfileCard 로그아웃 (#1858)", () => {
       );
       expect(dialog).not.toBeNull();
       expect(dialog?.textContent).toContain(
-        "로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다."
+        "로그아웃하면 이 기기에 쓰다 만 초안이 지워져요."
       );
       expect(dialog?.textContent).toContain("로그아웃할까요?");
       return dialog as HTMLElement;
@@ -1334,18 +1334,18 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
     }
   });
 
-  it("「상태」 줄 끝 낱말과 점은 지금 상태를 말하고, 연결이 끊긴 온라인은 「오프라인」이다", async () => {
+  it("「상태」 줄 끝 낱말과 점은 지금 상태를 말하고, 연결이 끊겼으면 「연결 끊김」이다", async () => {
     mountCard(() => undefined, rosterMember({ presenceStatus: "away" }));
     await openMenu();
     expect(text("profile-status-word")).toBe("자리 비움");
     expect(q("profile-status-dot")?.querySelector(".status-shape-moon")).not.toBeNull();
-    // 끊긴 온라인(선언 auto + 연결 없음)은 「오프라인」이고 점도 오프라인이다(r1 M2: 제목이 약속한 입력을 실제로 넣는다).
+    // 끊긴 온라인(선언 auto + 연결 없음)은 「연결 끊김」이고 점은 오프라인이다(r1 M2: 제목이 약속한 입력을 실제로 넣는다).
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
     mountedHost?.remove();
     mountCard(() => undefined, rosterMember({ presenceStatus: "auto" }), { connected: false });
     await openMenu();
-    expect(text("profile-status-word")).toBe("오프라인");
+    expect(text("profile-status-word")).toBe("연결 끊김");
     expect(q("profile-status-dot")?.querySelector(".bg-ink-muted")).not.toBeNull();
   });
 

@@ -348,6 +348,44 @@ export const messageKeys = [
   "releaseNotes.v0148.switchWorkspaceChanged",
   "releaseNotes.v0148.switchWorkspaceTitle",
   "releaseNotes.v0148.switchWorkspaceTryIt",
+  "releaseNotes.v0149.agentDmChanged",
+  "releaseNotes.v0149.agentDmTitle",
+  "releaseNotes.v0149.agentDmTryIt",
+  "releaseNotes.v0149.agentsLine1",
+  "releaseNotes.v0149.agentsLine2",
+  "releaseNotes.v0149.conversationsLine1",
+  "releaseNotes.v0149.conversationsLine2",
+  "releaseNotes.v0149.conversationsLine3",
+  "releaseNotes.v0149.emoticonRowChanged",
+  "releaseNotes.v0149.emoticonRowTitle",
+  "releaseNotes.v0149.emoticonRowTryIt",
+  "releaseNotes.v0149.findInChatChanged",
+  "releaseNotes.v0149.findInChatTitle",
+  "releaseNotes.v0149.findInChatTryIt",
+  "releaseNotes.v0149.firstScreenChanged",
+  "releaseNotes.v0149.firstScreenTitle",
+  "releaseNotes.v0149.firstScreenTryIt",
+  "releaseNotes.v0149.lookLine1",
+  "releaseNotes.v0149.lookLine2",
+  "releaseNotes.v0149.lookLine3",
+  "releaseNotes.v0149.lookTopic",
+  "releaseNotes.v0149.newComettoChanged",
+  "releaseNotes.v0149.newComettoTitle",
+  "releaseNotes.v0149.newComettoTryIt",
+  "releaseNotes.v0149.requestCardChanged",
+  "releaseNotes.v0149.requestCardTitle",
+  "releaseNotes.v0149.requestCardTryIt",
+  "releaseNotes.v0149.summary",
+  "releaseNotes.v0149.twoMenusChanged",
+  "releaseNotes.v0149.twoMenusTitle",
+  "releaseNotes.v0149.twoMenusTryIt",
+  "releaseNotes.v0149.updatesLine1",
+  "releaseNotes.v0149.updatesLine2",
+  "releaseNotes.v0149.updatesLine3",
+  "releaseNotes.v0149.updatesTopic",
+  "releaseNotes.v0149.vaultViewChanged",
+  "releaseNotes.v0149.vaultViewTitle",
+  "releaseNotes.v0149.vaultViewTryIt",
   "releaseNotes.version.current",
   "releaseNotes.version.label",
   "releaseNotes.version.releasedOn"
@@ -702,6 +740,44 @@ export const argumentSpecs = {
   "releaseNotes.v0148.switchWorkspaceChanged": {},
   "releaseNotes.v0148.switchWorkspaceTitle": {},
   "releaseNotes.v0148.switchWorkspaceTryIt": {},
+  "releaseNotes.v0149.agentDmChanged": {},
+  "releaseNotes.v0149.agentDmTitle": {},
+  "releaseNotes.v0149.agentDmTryIt": {},
+  "releaseNotes.v0149.agentsLine1": {},
+  "releaseNotes.v0149.agentsLine2": {},
+  "releaseNotes.v0149.conversationsLine1": {},
+  "releaseNotes.v0149.conversationsLine2": {},
+  "releaseNotes.v0149.conversationsLine3": {},
+  "releaseNotes.v0149.emoticonRowChanged": {},
+  "releaseNotes.v0149.emoticonRowTitle": {},
+  "releaseNotes.v0149.emoticonRowTryIt": {},
+  "releaseNotes.v0149.findInChatChanged": {},
+  "releaseNotes.v0149.findInChatTitle": {},
+  "releaseNotes.v0149.findInChatTryIt": {},
+  "releaseNotes.v0149.firstScreenChanged": {},
+  "releaseNotes.v0149.firstScreenTitle": {},
+  "releaseNotes.v0149.firstScreenTryIt": {},
+  "releaseNotes.v0149.lookLine1": {},
+  "releaseNotes.v0149.lookLine2": {},
+  "releaseNotes.v0149.lookLine3": {},
+  "releaseNotes.v0149.lookTopic": {},
+  "releaseNotes.v0149.newComettoChanged": {},
+  "releaseNotes.v0149.newComettoTitle": {},
+  "releaseNotes.v0149.newComettoTryIt": {},
+  "releaseNotes.v0149.requestCardChanged": {},
+  "releaseNotes.v0149.requestCardTitle": {},
+  "releaseNotes.v0149.requestCardTryIt": {},
+  "releaseNotes.v0149.summary": {},
+  "releaseNotes.v0149.twoMenusChanged": {},
+  "releaseNotes.v0149.twoMenusTitle": {},
+  "releaseNotes.v0149.twoMenusTryIt": {},
+  "releaseNotes.v0149.updatesLine1": {},
+  "releaseNotes.v0149.updatesLine2": {},
+  "releaseNotes.v0149.updatesLine3": {},
+  "releaseNotes.v0149.updatesTopic": {},
+  "releaseNotes.v0149.vaultViewChanged": {},
+  "releaseNotes.v0149.vaultViewTitle": {},
+  "releaseNotes.v0149.vaultViewTryIt": {},
   "releaseNotes.version.current": {},
   "releaseNotes.version.label": {
     "version": "string"
@@ -1060,6 +1136,44 @@ export interface MessageArgs {
   "releaseNotes.v0148.switchWorkspaceChanged": Record<string, never>;
   "releaseNotes.v0148.switchWorkspaceTitle": Record<string, never>;
   "releaseNotes.v0148.switchWorkspaceTryIt": Record<string, never>;
+  "releaseNotes.v0149.agentDmChanged": Record<string, never>;
+  "releaseNotes.v0149.agentDmTitle": Record<string, never>;
+  "releaseNotes.v0149.agentDmTryIt": Record<string, never>;
+  "releaseNotes.v0149.agentsLine1": Record<string, never>;
+  "releaseNotes.v0149.agentsLine2": Record<string, never>;
+  "releaseNotes.v0149.conversationsLine1": Record<string, never>;
+  "releaseNotes.v0149.conversationsLine2": Record<string, never>;
+  "releaseNotes.v0149.conversationsLine3": Record<string, never>;
+  "releaseNotes.v0149.emoticonRowChanged": Record<string, never>;
+  "releaseNotes.v0149.emoticonRowTitle": Record<string, never>;
+  "releaseNotes.v0149.emoticonRowTryIt": Record<string, never>;
+  "releaseNotes.v0149.findInChatChanged": Record<string, never>;
+  "releaseNotes.v0149.findInChatTitle": Record<string, never>;
+  "releaseNotes.v0149.findInChatTryIt": Record<string, never>;
+  "releaseNotes.v0149.firstScreenChanged": Record<string, never>;
+  "releaseNotes.v0149.firstScreenTitle": Record<string, never>;
+  "releaseNotes.v0149.firstScreenTryIt": Record<string, never>;
+  "releaseNotes.v0149.lookLine1": Record<string, never>;
+  "releaseNotes.v0149.lookLine2": Record<string, never>;
+  "releaseNotes.v0149.lookLine3": Record<string, never>;
+  "releaseNotes.v0149.lookTopic": Record<string, never>;
+  "releaseNotes.v0149.newComettoChanged": Record<string, never>;
+  "releaseNotes.v0149.newComettoTitle": Record<string, never>;
+  "releaseNotes.v0149.newComettoTryIt": Record<string, never>;
+  "releaseNotes.v0149.requestCardChanged": Record<string, never>;
+  "releaseNotes.v0149.requestCardTitle": Record<string, never>;
+  "releaseNotes.v0149.requestCardTryIt": Record<string, never>;
+  "releaseNotes.v0149.summary": Record<string, never>;
+  "releaseNotes.v0149.twoMenusChanged": Record<string, never>;
+  "releaseNotes.v0149.twoMenusTitle": Record<string, never>;
+  "releaseNotes.v0149.twoMenusTryIt": Record<string, never>;
+  "releaseNotes.v0149.updatesLine1": Record<string, never>;
+  "releaseNotes.v0149.updatesLine2": Record<string, never>;
+  "releaseNotes.v0149.updatesLine3": Record<string, never>;
+  "releaseNotes.v0149.updatesTopic": Record<string, never>;
+  "releaseNotes.v0149.vaultViewChanged": Record<string, never>;
+  "releaseNotes.v0149.vaultViewTitle": Record<string, never>;
+  "releaseNotes.v0149.vaultViewTryIt": Record<string, never>;
   "releaseNotes.version.current": Record<string, never>;
   "releaseNotes.version.label": { version: string };
   "releaseNotes.version.releasedOn": { date: string };

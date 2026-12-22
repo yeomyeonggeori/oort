@@ -50,13 +50,13 @@ const LOGIN_HANDOFF_TITLE = ko(LOGIN_HANDOFF_TITLE_KEY);
 const LOGIN_HANDOFF_WAITING_COPY = ko(LOGIN_HANDOFF_WAITING_KEY);
 // 대기 문장 뒤에 이어지는 「창이 닫혔다」 꼬리. 사전은 대기 문장과 꼬리를 한 문장으로 들고 있다.
 const LOGIN_HANDOFF_WAITING_WINDOW_CLOSED: Record<LoginHandoffOutcome, string> = {
-  returned: "직접 조작 창은 닫혔습니다. 필요하면 다시 열 수 있습니다.",
-  expired: "직접 조작 창은 연결이 끊겨 닫혔습니다. 필요하면 다시 열 수 있습니다.",
-  session_ended: "작업 세션이 끝나면서 직접 조작 창도 닫혔습니다.",
+  returned: "직접 조작 창은 닫혔어요. 필요하면 다시 열 수 있어요.",
+  expired: "직접 조작 창은 연결이 끊겨 닫혔어요. 필요하면 다시 열 수 있어요.",
+  session_ended: "작업 세션이 끝나면서 직접 조작 창도 닫혔어요.",
 };
 const LOGIN_HANDOFF_STOPPED_COPY = {
   cancelled: ko(LOGIN_HANDOFF_STOPPED_KEY.cancelled),
-  neverStarted: "개입은 시작되지 않았습니다.",
+  neverStarted: "개입은 시작되지 않았어요.",
 };
 const loginHandoffNote = (input: LoginHandoffNoteInput) => buildLoginHandoffNote(input, ko);
 const loginHandoffOutcomeDetail = (card: Parameters<typeof loginHandoffOutcomeDetailKey>[0]) => {
@@ -604,7 +604,7 @@ describe("결과 문장은 창이 있었는지에 따라 갈린다 (freeze M2)",
       "세션 화면에서 상태를 확인한 뒤"
     );
     expect(LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL).not.toContain(
-      "화면을 돌려주었습니다"
+      "화면을 돌려주었어요"
     );
   });
 });
@@ -650,7 +650,7 @@ describe("문구", () => {
 
   it("배포 사실과 세션 사실이 같은 문장이 아니다", () => {
     // 배포 사실은 재시도를 권하지 않는다.
-    expect(LOGIN_HANDOFF_DEPLOYMENT_COPY).toContain("이 배포에서는");
+    expect(LOGIN_HANDOFF_DEPLOYMENT_COPY).toContain("이 서버는 아직");
     expect(LOGIN_HANDOFF_DEPLOYMENT_COPY).not.toMatch(/다시 시도|새로고침/);
     // 세션 사실은 다시 될 수 있다고 말한다.
     expect(LOGIN_HANDOFF_OFFLINE_COPY).toContain("다시 연결되면");

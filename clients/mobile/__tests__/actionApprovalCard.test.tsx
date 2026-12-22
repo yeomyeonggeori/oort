@@ -529,9 +529,9 @@ describe('#1084 — 403 은 「관리자가 승인해야 해요」라는 조용�
 
 // =============================================================================
 describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지로만 말한다', () => {
-  const DEFAULT_LEAD = '실행하기 전에 허가가 필요해요.';
+  const DEFAULT_LEAD = '실행하기 전에 승인이 필요해요.';
 
-  it('행동 승인 카드는 기본 머리 문장(「허가가 필요해요」)을 세우지 않는다 — 결정 권한 행과 부딪친다', () => {
+  it('행동 승인 카드는 기본 머리 문장(「승인이 필요해요」)을 세우지 않는다 — 결정 권한 행과 부딪친다', () => {
     renderRow({});
     const card = screen.getByTestId('agent-card');
     expect(within(card).getByText('관리자만 승인할 수 있어요.')).toBeTruthy();
@@ -641,7 +641,7 @@ describe('#2513 — 행동 승인 카드의 행·사유·결정 권한 (부록 A
     expect(screen.getAllByTestId('approval-action-row')).toHaveLength(1);
     expect(
       within(screen.getByTestId('approval-action-omitted')).getByText(
-        '2개를 표시하지 못했습니다.',
+        '2개를 표시하지 못했어요.',
       ),
     ).toBeTruthy();
     expect(screen.queryByTestId('approval-action-rationale')).toBeNull();
@@ -1156,7 +1156,7 @@ describe('#2513 — 영속 결과 카드 (부록 B)', () => {
     // 이 앱의 다른 「여기서는 못 한다」 문장과 같은 모양 — 할 일을 이름으로, 자리로
     // 끝난다(design-review M-4). 서버의 버튼 캡션을 옮겨 붙이지 않는다.
     expect(elsewhere.props.children).toBe(
-      '링크 목록 확인과 새 링크 만들기는 데스크탑이나 웹에서 할 수 있습니다.',
+      '링크 목록 확인과 새 링크 만들기는 데스크탑이나 웹에서 할 수 있어요.',
     );
     expect(elsewhere.props.children).not.toContain('에서 보기');
     // 누를 것이 아니다 — 없는 방으로 가는 버튼을 세우지 않는다.

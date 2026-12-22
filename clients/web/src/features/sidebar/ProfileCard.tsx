@@ -262,7 +262,7 @@ export function ProfileCard({
           data-testid="profile-card-menu"
           // 폭은 메뉴의 것(`w-menu-wide` 240, #6082)이지 이름 · 핸들 길이의 것이 아니다. 창이 그보다 좁으면 가용 폭에서
           // 멈춘다(`max-w-menu-available`). 낮은 창(200% 확대 640×400)에서는 판 안에서 스크롤한다(컨텍스트 메뉴와 같은 유틸, #3963).
-          className="w-menu-wide max-w-menu-available max-h-menu-available overscroll-contain scrollbar-visible"
+          className="w-menu-wide max-w-menu-available max-h-menu-available overscroll-contain"
           onCloseAutoFocus={(event) => {
             menuClosingRef.current = false;
             // The add-workspace item hands the next layer a dialog. If this
@@ -316,7 +316,10 @@ export function ProfileCard({
                 className="shrink-0 text-meta text-ink-muted"
                 data-testid="profile-status-word"
               >
-                {formatMessage(effectivePresenceLabelKey(effective))}
+                {/* 끊겨서 남에게 오프라인으로 보이는 것이다. 고른 상태(✓)와 어긋나 보이지 않게 까닭을 말한다(#8058). */}
+                {formatMessage(
+                  connected ? effectivePresenceLabelKey(effective) : "presence.menu.statusDisconnected"
+                )}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent data-testid="profile-status-menu">

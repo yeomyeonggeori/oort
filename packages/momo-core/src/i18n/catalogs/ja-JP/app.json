@@ -21,5 +21,7 @@
   "app.shortcutHelp.reopenHint": "{key} でまた開けます",
   "app.shortcutGroup.navigation": "移動",
   "app.shortcutGroup.actions": "作成と操作",
-  "app.shortcutGroup.rows": "メッセージ行"
+  "app.shortcutGroup.rows": "メッセージ行",
+  "app.load.failed": "画面を読み込めませんでした",
+  "app.load.retry": "再試行"
 }

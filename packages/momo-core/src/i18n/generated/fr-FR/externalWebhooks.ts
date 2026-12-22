@@ -159,7 +159,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.common.permissionDetail": [
     {
       "type": 0,
-      "value": "Seuls les propriétaires et administrateurs de l'espace de travail peuvent consulter les adresses et notifications externes."
+      "value": "Si vous avez besoin d’un accès, demandez à un propriétaire ou à un administrateur."
     }
   ],
   "externalWebhooks.common.permissionHeadline": [
@@ -171,7 +171,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.common.readonlyNote": [
     {
       "type": 0,
-      "value": "Sur mobile, vous pouvez uniquement consulter l'état et l'historique récent. Créez, modifiez, testez, copiez ou renvoyez sur le web ou le bureau."
+      "value": "Créez et modifiez sur le web ou le bureau."
     }
   ],
   "externalWebhooks.common.redactedCount": [
@@ -489,37 +489,37 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.backToAi": [
     {
       "type": 0,
-      "value": "Fermer les adresses entrantes"
+      "value": "Fermer les webhooks entrants"
     }
   ],
   "externalWebhooks.incoming.backToList": [
     {
       "type": 0,
-      "value": "Retour aux adresses entrantes"
+      "value": "Retour aux webhooks entrants"
     }
   ],
   "externalWebhooks.incoming.emptyDetail": [
     {
       "type": 0,
-      "value": "Créez une adresse entrante sur le web ou le bureau pour consulter ici son état et ses réceptions récentes."
+      "value": "Vous pouvez en créer un sur le web ou le bureau."
     }
   ],
   "externalWebhooks.incoming.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aucune adresse entrante"
+      "value": "Aucun webhook entrant pour l’instant"
     }
   ],
   "externalWebhooks.incoming.errorHeadline": [
     {
       "type": 0,
-      "value": "Impossible de charger les adresses entrantes"
+      "value": "Impossible de charger les webhooks entrants"
     }
   ],
   "externalWebhooks.incoming.historyEmptyDetail": [
     {
       "type": 0,
-      "value": "Lorsque des requêtes arrivent sur cette adresse, jusqu'à 50 réceptions récentes s'affichent ici."
+      "value": "Les requêtes s’affichent ici à leur arrivée."
     }
   ],
   "externalWebhooks.incoming.historyEmptyHeadline": [
@@ -558,7 +558,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.historyUnavailableDetail": [
     {
       "type": 0,
-      "value": "Vous pouvez toujours consulter l'état actuel de l'adresse."
+      "value": "Vous pouvez toujours consulter l’état actuel."
     }
   ],
   "externalWebhooks.incoming.historyUnavailableHeadline": [
@@ -570,7 +570,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.loading": [
     {
       "type": 0,
-      "value": "Chargement des adresses entrantes."
+      "value": "Chargement des webhooks entrants."
     }
   ],
   "externalWebhooks.incoming.modeNative": [
@@ -618,37 +618,37 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.incoming.title": [
     {
       "type": 0,
-      "value": "Adresses entrantes"
+      "value": "Webhooks entrants"
     }
   ],
   "externalWebhooks.outgoing.backToAi": [
     {
       "type": 0,
-      "value": "Fermer les notifications sortantes"
+      "value": "Fermer les webhooks sortants"
     }
   ],
   "externalWebhooks.outgoing.backToList": [
     {
       "type": 0,
-      "value": "Retour aux notifications sortantes"
+      "value": "Retour aux webhooks sortants"
     }
   ],
   "externalWebhooks.outgoing.emptyDetail": [
     {
       "type": 0,
-      "value": "Créez une notification sortante sur le web ou le bureau pour consulter ici son état et ses envois récents."
+      "value": "Vous pouvez en créer un sur le web ou le bureau."
     }
   ],
   "externalWebhooks.outgoing.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aucune notification sortante"
+      "value": "Aucun webhook sortant pour l’instant"
     }
   ],
   "externalWebhooks.outgoing.errorHeadline": [
     {
       "type": 0,
-      "value": "Impossible de charger les notifications sortantes"
+      "value": "Impossible de charger les webhooks sortants"
     }
   ],
   "externalWebhooks.outgoing.formatDiscord": [
@@ -672,7 +672,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.historyEmptyDetail": [
     {
       "type": 0,
-      "value": "Lorsque des notifications sont envoyées, jusqu'à 50 envois récents s'affichent ici."
+      "value": "Les envois s’affichent ici."
     }
   ],
   "externalWebhooks.outgoing.historyEmptyHeadline": [
@@ -711,7 +711,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.historyUnavailableDetail": [
     {
       "type": 0,
-      "value": "Vous pouvez toujours consulter l'état actuel de la notification."
+      "value": "Vous pouvez toujours consulter l’état actuel."
     }
   ],
   "externalWebhooks.outgoing.historyUnavailableHeadline": [
@@ -723,7 +723,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.loading": [
     {
       "type": 0,
-      "value": "Chargement des notifications sortantes."
+      "value": "Chargement des webhooks sortants."
     }
   ],
   "externalWebhooks.outgoing.reasonAdmin": [
@@ -789,7 +789,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.outgoing.title": [
     {
       "type": 0,
-      "value": "Notifications sortantes"
+      "value": "Webhooks sortants"
     }
   ],
   "externalWebhooks.receipt.accepted": [
@@ -855,7 +855,7 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.receipt.reasonRevoked": [
     {
       "type": 0,
-      "value": "Refusée : adresse révoquée"
+      "value": "Refusée : webhook révoqué"
     }
   ],
   "externalWebhooks.receipt.reasonUnknown": [
@@ -879,25 +879,25 @@ export const catalog: MessageCatalog = {
   "externalWebhooks.sheet.incomingDetail": [
     {
       "type": 0,
-      "value": "Consulter uniquement l'état et l'historique récent des réceptions."
+      "value": "État et réceptions récentes"
     }
   ],
   "externalWebhooks.sheet.incomingHint": [
     {
       "type": 0,
-      "value": "Ouvre la liste des adresses entrantes."
+      "value": "Ouvre la liste des webhooks entrants."
     }
   ],
   "externalWebhooks.sheet.outgoingDetail": [
     {
       "type": 0,
-      "value": "Consulter uniquement l'état et l'historique récent des envois."
+      "value": "État et envois récents"
     }
   ],
   "externalWebhooks.sheet.outgoingHint": [
     {
       "type": 0,
-      "value": "Ouvre la liste des notifications sortantes."
+      "value": "Ouvre la liste des webhooks sortants."
     }
   ]
 };

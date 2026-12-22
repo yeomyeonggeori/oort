@@ -30,7 +30,7 @@ sources:
 - clients/web/src/features/settings/EventSubscriptionSection.tsx
 ---
 
-Webhooks go both ways. An incoming webhook is an address other services use to post into a channel; an event subscription sends what happens in the workspace out to an address of yours. A workspace owner or admin creates both under AI › 외부 연결 (external connections), where they are listed as 「채널로 들어오는 주소」 (incoming) and 「밖으로 보내는 알림」 (outgoing).
+Webhooks go both ways. An incoming webhook is an address other services use to post into a channel; an event subscription sends what happens in the workspace out to an address of yours. A workspace owner or admin creates both under AI › 외부 연결 (external connections), where they are listed as 「들어오는 웹훅」 (incoming webhooks) and 「나가는 웹훅」 (outgoing webhooks).
 
 ## Incoming webhooks
 

@@ -14,6 +14,30 @@ export const catalog: MessageCatalog = {
       "value": "Agents"
     }
   ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "Boîte de réception"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "Membres"
+    }
+  ],
+  "sidebar.destinations.workAsk": [
+    {
+      "type": 0,
+      "value": "Quelque chose attend votre réponse"
+    }
+  ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir la discussion."
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,
@@ -55,6 +79,12 @@ export const catalog: MessageCatalog = {
       "value": "Déconnecté, les mises à jour sont en pause. Dernier état connu affiché."
     }
   ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "En attente d’une décision"
+    }
+  ],
   "sidebar.now.uncollected": [
     {
       "type": 0,
@@ -65,6 +95,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En cours"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "Échanges"
     }
   ],
   "sidebar.turn.activityApprovalSuffix": [

@@ -233,7 +233,7 @@ export function WebhookDetailPanel({
           </p>
         ) : (
           <ul
-            className="flex max-h-60 flex-col overflow-y-auto rounded-sm border border-line"
+            className="flex max-h-scroll-box flex-col overflow-y-auto rounded-sm border border-line"
             data-testid={`webhook-delivery-list-${installation.id}`}
           >
             {deliveries.data.map((entry) => (

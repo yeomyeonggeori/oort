@@ -65,5 +65,43 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
     }
+  ],
+  "expressions.suggest.muted": [
+    {
+      "type": 0,
+      "value": "Sugerencias para «"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "» desactivadas"
+    }
+  ],
+  "expressions.suggest.muteSimilar": [
+    {
+      "type": 0,
+      "value": "Desactivar sugerencias para palabras como esta"
+    }
+  ],
+  "expressions.suggest.settingHint": [
+    {
+      "type": 0,
+      "value": "Muestra emoticonos que coinciden sobre el cuadro de mensaje mientras escribes."
+    }
+  ],
+  "expressions.suggest.settingLabel": [
+    {
+      "type": 0,
+      "value": "Sugerencias de emoticonos"
+    }
+  ],
+  "expressions.suggest.unmute": [
+    {
+      "type": 0,
+      "value": "Deshacer"
+    }
   ]
 };

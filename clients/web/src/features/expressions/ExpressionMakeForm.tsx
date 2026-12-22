@@ -136,7 +136,12 @@ function LandOnDm({ workspaceId, channel, onLanded }: { workspaceId: string; cha
   return null;
 }
 
-export function ExpressionMakeForm({ onImport, onClose }: { onImport: () => void; onClose?: () => void }) {
+export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
+  onImport: () => void;
+  onClose?: () => void;
+  /** 처음부터 골라 둘 에이전트(AI 화면의 Hermes 카드가 연다, #8153). 목록에 없으면 예전처럼 하나뿐일 때만 골라 둔다. */
+  initialAgentId?: string;
+}) {
   const formatMessage = useFormatMessage();
   const { store, offline } = useExpressions();
   const reduce = useReduceMotion();
@@ -181,10 +186,11 @@ export function ExpressionMakeForm({ onImport, onClose }: { onImport: () => void
       const agents = members.filter((member) => member.kind === "agent" && member.status === "active");
       setRoster({ kind: "ready", agents });
       // 하나뿐이면 미리 골라 둔다. 여럿이면 사람이 고른다.
-      setAgentId((current) => agents.some((agent) => agent.id === current) ? current : agents.length === 1 ? agents[0].id : "");
+      setAgentId((current) => agents.some((agent) => agent.id === current) ? current
+        : agents.find((agent) => agent.id.toLowerCase() === initialAgentId?.toLowerCase())?.id ?? (agents.length === 1 ? agents[0].id : ""));
     }, (error: unknown) => { if (live) setRoster({ kind: "error", error }); });
     return () => { live = false; };
-  }, [store, rosterTry]);
+  }, [store, rosterTry, initialAgentId]);
 
   useEffect(() => {
     if (file === null) { setPreview(null); return; }

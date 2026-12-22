@@ -3,11 +3,13 @@
 // src/lib/coreHost.ts.
 import "@/lib/coreHost";
 import { appLocaleReady } from "@/i18n/boot";
+import { LocaleGate } from "@/i18n/LocaleGate";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import ReactDOM from "react-dom/client";
 import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
+import { AppShell } from "@/app/screens";
 import { osNotifier } from "@/features/notifications/osNotifier";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
 import { ThemeTryOnBar } from "@/features/settings/appearance/ThemeTryOnBar";
@@ -17,9 +19,11 @@ import { hasAnyPersistedSession, initSessionStore, workHostLedgerSnapshot } from
 import { startExpressionDiskBoot } from "@/features/expressions/disk/boot";
 import { releaseAfter, SESSION_HYDRATE_BUDGET_MS } from "@/app/boot";
 import { trackViewportHeight } from "@/app/viewportHeight";
+import { initClassicScrollbars } from "@/design/classicScrollbars";
 import { initFocusModality } from "@/design/focusModality";
 import { initTheme } from "@/design/theme";
 import { initButtonShape } from "@/design/buttonShape";
+import { initComettoScheme } from "@/design/brand/initComettoScheme";
 import { startDerivedTheme } from "@/design/themes/applyDerived";
 import { installDesktopDropGuard } from "@/lib/desktopDropGuard";
 import { installDesktopFullscreenMark } from "@/lib/desktopFullscreen";
@@ -39,12 +43,16 @@ trackViewportHeight();
 // 없다. 이 줄이 지키는 것은 그 스크립트가 오지 못한 경우(오프라인 콜드 스타트)와
 // 모듈이 가진 선택이 문서와 어긋나지 않는다는 사실이다.
 initTheme();
+// 코메토 그림의 밝은 판 · 어두운 판을 지금 테마에 잇는다(#8179).
+initComettoScheme();
 // 이 기기의 단추 모양(C10-16). 외양 레코드와 따로 저장되고, 고르지 않았으면 아무것도 찍지 않는다.
 initButtonShape();
 // 카탈로그·사용자 테마는 정적 CSS가 없어 변수를 루트에 꽂아야 서고, 그 길은 저장소 구독이다(AP-1b #4188).
 // 엔진은 지연 로드라 첫 페인트는 부트 캐시가 맡는다(`public/theme-boot.js`).
 startDerivedTheme();
 initFocusModality(document);
+// 자리를 차지하는 굵은 스크롤바가 서는 환경인지 재어 표지를 찍는다(#8119).
+initClassicScrollbars();
 
 // 데스크탑 셸만 (#2671). 셸이 끌기를 WebKit에 넘기므로(`dragDropEnabled: false`),
 // 받는 곳 없이 놓인 파일·링크가 창을 그 파일·주소로 옮기지 않게 여기서 삼킨다.
@@ -79,15 +87,17 @@ function render(locale: AppLocale) {
   osNotifier(locale.service.formatMessage);
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <LocaleProvider locale={locale}>
-      <AccountQueryProvider>
-        <div className="flex h-full min-h-0 flex-col">
-          <ThemeTryOnBar />
-          <PwaBanner />
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <App />
+      <LocaleGate locale={locale}>
+        <AccountQueryProvider>
+          <div className="flex h-full min-h-0 flex-col">
+            <ThemeTryOnBar />
+            <PwaBanner />
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <App />
+            </div>
           </div>
-        </div>
-      </AccountQueryProvider>
+        </AccountQueryProvider>
+      </LocaleGate>
     </LocaleProvider>
   );
 }
@@ -101,6 +111,11 @@ startPwa();
 // 없으면 모든 보관 칸을 지운다(로그아웃을 거치지 않은 종료가 남긴 것). 첫 페인트를 기다리게 하지 않는다.
 void listenForWorkHostLedger(workHostLedgerSnapshot).catch(() => {});
 void startExpressionDiskBoot({ ready: initSessionStore(), hasCredentials: hasAnyPersistedSession });
+
+// 저장된 로그인이 있으면 곧 셸이 선다: 세션을 되살리는 요청과 나란히 셸을 받기 시작한다(#8029).
+void initSessionStore().then(() => {
+  if (hasAnyPersistedSession()) void AppShell.preload();
+});
 
 // Settle session storage before the first render (ADR-0133 P2, MOMO-603) — but
 // only for as long as that is free. In the desktop shell the refresh token comes

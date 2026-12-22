@@ -357,7 +357,7 @@ export function SetStatusDialog({
             description={formatMessage(CUSTOM_STATUS_DIALOG_DESCRIPTION_KEY)}
           />
 
-          <DialogBody scrollClassName="scrollbar-visible" data-testid="set-status-dialog-body">
+          <DialogBody data-testid="set-status-dialog-body">
             <form
               id={formId}
               className="flex min-w-0 flex-col gap-3"
@@ -410,7 +410,7 @@ export function SetStatusDialog({
                     aria-haspopup="dialog"
                     aria-expanded={pickerOpen}
                     data-testid="set-status-emoji"
-                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-body press-instant-fill hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+                    className="tap-target flex size-control-sm shrink-0 items-center justify-center rounded-md text-body press-instant-fill hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => setPickerOpen(true)}
                   >
                     {emoji ? (
@@ -428,7 +428,7 @@ export function SetStatusDialog({
                     disabled={busy}
                     placeholder={formatMessage(CUSTOM_STATUS_TEXT_PLACEHOLDER_KEY)}
                     onChange={(event) => setText(event.target.value)}
-                    className="h-full min-w-0 flex-1 bg-transparent px-1 text-label text-ink focus-visible:outline-none placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    className="tap-target h-full min-w-0 flex-1 bg-transparent px-1 text-label text-ink focus-visible:outline-none placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-50"
                     data-testid="set-status-text"
                   />
                   {text !== "" || emoji !== "" ? (
@@ -437,7 +437,7 @@ export function SetStatusDialog({
                       disabled={busy}
                       aria-label={formatMessage(CUSTOM_STATUS_FIELD_CLEAR_LABEL_KEY)}
                       data-testid="set-status-text-clear"
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-muted press-instant-fill hover:bg-surface-hover hover:text-ink active:bg-surface-pressed focus-visible:bg-surface-hover disabled:opacity-50"
+                      className="tap-target flex size-control-sm shrink-0 items-center justify-center rounded-full text-ink-muted press-instant-fill hover:bg-surface-hover hover:text-ink active:bg-surface-pressed focus-visible:bg-surface-hover disabled:opacity-50"
                       onClick={() => {
                         setText("");
                         setEmoji("");
@@ -472,7 +472,7 @@ export function SetStatusDialog({
                         textRef.current?.focus();
                       }}
                     >
-                      <span aria-hidden="true" className="w-5 shrink-0 text-center">
+                      <span aria-hidden="true" className="w-6 shrink-0 text-center">
                         {preset.emoji}
                       </span>
                       <span className="min-w-0 flex-1 truncate">{formatMessage(preset.labelKey)}</span>

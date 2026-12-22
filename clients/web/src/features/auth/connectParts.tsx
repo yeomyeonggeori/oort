@@ -26,6 +26,7 @@ export function OnboardingFieldBlock({
   error,
   errorId,
   errorTestId,
+  quiet = false,
   children,
 }: {
   id: string;
@@ -36,12 +37,14 @@ export function OnboardingFieldBlock({
   error?: string | null;
   errorId?: string;
   errorTestId?: string;
+  /** 칸이 하나뿐이고 자리 글이 같은 말을 하는 화면(#8155): 이름표와 힌트를 읽는 도구에만 남긴다. 오류는 늘 보인다. */
+  quiet?: boolean;
   children: ReactNode;
 }) {
   const formatMessage = useFormatMessage();
   return (
     <div className="onboarding-field-block">
-      <label htmlFor={id} className="onboarding-field-label">
+      <label htmlFor={id} className={quiet ? "sr-only" : "onboarding-field-label"}>
         {label}
         {optional && <span className="font-normal">{formatMessage("auth.field.optionalMarker")}</span>}
       </label>
@@ -56,7 +59,10 @@ export function OnboardingFieldBlock({
           {error}
         </p>
       ) : hint ? (
-        <p id={hintId} className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]">
+        <p
+          id={hintId}
+          className={quiet ? "sr-only" : "break-keep text-meta text-ink-muted [overflow-wrap:anywhere]"}
+        >
           {hint}
         </p>
       ) : null}

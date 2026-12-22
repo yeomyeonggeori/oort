@@ -290,27 +290,27 @@ export function cspBlockedHost(
  */
 export const OBSERVER_FAILURE_COPY: Readonly<Record<ObserverFailure, string>> = {
   capability_denied:
-    "이 세션의 터미널을 관전할 권한이 없습니다. 세션 소유자가 관전을 닫았거나 이 채널의 멤버가 아닙니다.",
+    "이 세션의 터미널을 관전할 권한이 없어요. 세션 소유자가 관전을 닫았거나 이 채널의 멤버가 아니에요.",
   session_unavailable:
-    "지금은 관전할 수 없습니다. 세션이 끝났거나 호스트 연결이 해제됐습니다.",
+    "지금은 관전할 수 없어요. 세션이 끝났거나 호스트 연결이 해제됐어요.",
   grant_invalid:
-    "호스트 주소를 확인하지 못했습니다. 세션을 시작한 호스트의 등록 정보를 확인하세요.",
+    "호스트 주소를 확인하지 못했어요. 세션을 시작한 호스트의 등록 정보를 확인하세요.",
   server_unreachable:
-    "서버에 관전 권한을 요청하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.",
+    "서버에 관전 권한을 요청하지 못했어요. 네트워크를 확인하고 다시 시도하세요.",
   host_unreachable:
-    "호스트에 닿지 못했습니다. 출력은 서버를 거치지 않고 호스트에서 직접 오므로, 이 브라우저가 호스트 주소에 닿을 수 있어야 합니다.",
+    "호스트에 닿지 못했어요. 출력은 서버를 거치지 않고 호스트에서 직접 오므로, 이 브라우저가 호스트 주소에 닿을 수 있어야 해요.",
   host_blocked_by_policy:
-    "이 페이지의 보안 정책이 호스트 주소로의 연결을 막았습니다. 데스크탑 앱에서는 그대로 관전할 수 있고, 브라우저에서 열려면 이 웹을 서빙하는 서버가 호스트 주소를 허용해야 합니다.",
+    "이 페이지의 보안 정책이 호스트 주소로의 연결을 막았어요. 데스크탑 앱에서는 그대로 관전할 수 있고, 브라우저에서 열려면 이 웹을 띄운 서버가 호스트 주소를 허용해야 해요.",
   host_timeout: `호스트가 ${Math.round(
     HOST_CONNECT_TIMEOUT_MS / 1000
-  )}초 안에 응답하지 않았습니다. 호스트 주소와 네트워크를 확인한 뒤 다시 연결하세요.`,
-  grant_expired: "연결 권한이 만료됐습니다. 다시 연결하세요.",
+  )}초 안에 응답하지 않았어요. 호스트 주소와 네트워크를 확인한 뒤 다시 연결하세요.`,
+  grant_expired: "연결 권한이 만료됐어요. 다시 연결하세요.",
   host_revoked:
-    "세션이 종료됐거나 호스트 연결이 해제됐습니다. 상태를 확인한 뒤 다시 연결하세요.",
-  stream_dropped: "출력 스트림이 끊겼습니다. 다시 연결하세요.",
-  stream_closed: "호스트가 출력 스트림을 닫았습니다.",
-  observation_closed: "세션 소유자가 관전을 닫았습니다.",
-  session_ended: "세션이 끝나 출력 스트림이 닫혔습니다.",
+    "세션이 종료됐거나 호스트 연결이 해제됐어요. 상태를 확인한 뒤 다시 연결하세요.",
+  stream_dropped: "출력 연결이 끊겼어요. 다시 연결하세요.",
+  stream_closed: "호스트가 출력 연결을 닫았어요.",
+  observation_closed: "세션 소유자가 관전을 닫았어요.",
+  session_ended: "세션이 끝나 출력 연결이 닫혔어요.",
 };
 
 /**
@@ -328,7 +328,7 @@ export function observerFailureCopy(
   isOwner: boolean
 ): string {
   if (isOwner && failure === "observation_closed") {
-    return "관전을 소유자만 보기로 닫았습니다. 팀원 관전을 허용하면 이 자리에서 다시 볼 수 있습니다.";
+    return "관전을 소유자만 보기로 닫았어요. 팀원 관전을 허용하면 이 자리에서 다시 볼 수 있어요.";
   }
   return OBSERVER_FAILURE_COPY[failure];
 }
@@ -580,9 +580,9 @@ export const OBSERVER_LINK_NOTE: Readonly<
   Record<"offline" | "unverified", string>
 > = {
   offline:
-    "이 브라우저의 네트워크가 끊겼습니다. 출력은 더 오지 않고, 연결이 돌아오면 여기에서 다시 연결할 수 있습니다.",
+    "이 브라우저의 네트워크가 끊겼어요. 출력은 더 오지 않고, 연결이 돌아오면 여기에서 다시 연결할 수 있어요.",
   unverified:
-    "네트워크가 돌아왔습니다. 끊긴 동안 이 연결이 살아남았는지는 다음 출력이 도착해야 알 수 있습니다.",
+    "네트워크가 돌아왔어요. 끊긴 동안 이 연결이 살아남았는지는 다음 출력이 도착해야 알 수 있어요.",
 };
 
 // ---- who may watch, who may change the scope --------------------------------
@@ -615,23 +615,23 @@ export function observeGate(
       available: false,
       reason:
         session.status === "orphaned"
-          ? "호스트 연결이 끊겨 관전할 수 없습니다. 진행 내역은 아래에 남아 있습니다."
-          : "닫힌 세션은 관전할 수 없습니다. 진행 내역은 아래에 남아 있습니다.",
+          ? "호스트 연결이 끊겨 관전할 수 없어요. 진행 내역은 아래에 남아 있어요."
+          : "닫힌 세션은 관전할 수 없어요. 진행 내역은 아래에 남아 있어요.",
     };
   }
   if (!session.remoteAttachAvailable) {
     return {
       available: false,
       reason:
-        "이 세션은 호스트 터미널을 열어 두지 않았습니다. 호스트가 터미널을 연 세션만 관전할 수 있습니다.",
+        "이 세션은 호스트 터미널을 열어 두지 않았어요. 호스트가 터미널을 연 세션만 관전할 수 있어요.",
     };
   }
   if (session.observation === "owner_only") {
     return {
       available: false,
       reason: isOwner
-        ? "관전을 소유자만 보기로 닫아 두었습니다. 팀원 관전을 허용하면 이 자리에서 출력을 볼 수 있습니다."
-        : "세션 소유자가 관전을 닫아 두었습니다.",
+        ? "관전을 소유자만 보기로 닫아 두었어요. 팀원 관전을 허용하면 이 자리에서 출력을 볼 수 있어요."
+        : "세션 소유자가 관전을 닫아 두었어요.",
     };
   }
   return { available: true, reason: null };
@@ -699,4 +699,4 @@ export function observerCountLabel(count: number): string {
 }
 
 export const OBSERVER_COUNT_NOTE =
-  "최근 1분 안에 발급된 관전 권한 수입니다. 계속 보고 있는 사람 수와는 다릅니다.";
+  "최근 1분 안에 발급된 관전 권한 수예요. 계속 보고 있는 사람 수와는 달라요.";

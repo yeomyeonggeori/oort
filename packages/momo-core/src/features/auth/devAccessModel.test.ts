@@ -378,7 +378,7 @@ describe("list rows", () => {
     expect(row).toMatchObject({
       id: CARD.id,
       kind: "card",
-      kindLabel: "카드 토큰",
+      kindLabel: "연결 값",
       name: "이도현 노트북 Claude Code",
       toolLabel: "Claude Code",
       scopeLabel: "읽기만",

@@ -781,7 +781,7 @@ export function ObserverTerminal({
         queryKey: ["work-sessions", workspaceId],
       });
     } catch {
-      setScopeError("관전 범위를 바꾸지 못했습니다. 다시 시도하세요.");
+      setScopeError("관전 범위를 바꾸지 못했어요. 다시 시도하세요.");
     } finally {
       setScopePending(null);
     }
@@ -862,7 +862,7 @@ export function ObserverTerminal({
         {(gate.available || showTerminal) && (
           <span
             className="shrink-0 rounded-sm bg-surface-hover px-2 py-px text-timestamp text-ink-muted"
-            title="출력만 호스트에서 직접 받습니다. 입력, 크기 조절, 종료는 보낼 수 없고 복사와 스크롤은 그대로 됩니다."
+            title="출력만 호스트에서 직접 받아요. 입력, 크기 조절, 종료는 보낼 수 없고 복사와 스크롤은 그대로 돼요."
             data-testid="work-observer-readonly"
           >
             읽기 전용
@@ -931,7 +931,7 @@ export function ObserverTerminal({
               something other than people. The badge above states the number
               with its unit; this states the consequence. */}
           <p className="text-meta text-ink">
-            관전을 닫으면 지금 보고 있는 팀원의 화면이 그 자리에서 끊깁니다.
+            관전을 닫으면 지금 보고 있는 팀원의 화면이 그 자리에서 끊겨요.
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button
@@ -987,10 +987,10 @@ export function ObserverTerminal({
               and the screen therefore has to be cleared first (see `start`). */}
           <p className="text-meta text-ink-muted" data-testid="work-observer-invite">
             {received
-              ? "관전을 멈췄습니다. 아래 출력은 받은 그대로 남아 있고, 다시 시작하면 화면을 지우고 호스트가 보내는 출력부터 새로 그립니다."
+              ? "관전을 멈췄어요. 아래 출력은 받은 그대로 남아 있고, 다시 시작하면 화면을 지우고 호스트가 보내는 출력부터 새로 그려요."
               : hostName === null
-                ? "관전을 시작하면 호스트의 출력이 이 자리에 그대로 흐릅니다. 읽기 전용이라 입력은 보낼 수 없고, 출력은 서버를 거치지 않고 호스트에서 직접 옵니다."
-                : `관전을 시작하면 ${hostName}의 출력이 이 자리에 그대로 흐릅니다. 읽기 전용이라 입력은 보낼 수 없고, 출력은 서버를 거치지 않고 호스트에서 직접 옵니다.`}
+                ? "관전을 시작하면 호스트의 출력이 이 자리에 그대로 흘러요. 읽기 전용이라 입력은 보낼 수 없고, 출력은 서버를 거치지 않고 호스트에서 직접 와요."
+                : `관전을 시작하면 ${hostName}의 출력이 이 자리에 그대로 흘러요. 읽기 전용이라 입력은 보낼 수 없고, 출력은 서버를 거치지 않고 호스트에서 직접 와요.`}
           </p>
           <Button
             type="button"
@@ -1149,9 +1149,9 @@ export function ObserverTerminal({
             data-testid="work-observer-tail"
           >
             <p className="min-w-0 flex-1 text-meta text-warn">
-              이전 출력을 보는 중입니다. 그 사이{" "}
+              이전 출력을 보는 중이에요. 그 사이{" "}
               <span data-numeric>{behind.toLocaleString()}</span>줄이 더
-              도착했습니다.
+              도착했어요.
             </p>
             <Button
               type="button"
@@ -1178,10 +1178,10 @@ export function ObserverTerminal({
             data-testid="work-observer-folded"
           >
             <p className="min-w-0 flex-1 text-meta text-ink-muted">
-              이 폭에서는 <span data-numeric>{columns}</span>칼럼만 보입니다.
+              이 폭에서는 <span data-numeric>{columns}</span>칼럼만 보여요.
               호스트는 <span data-numeric>{HOST_COLUMNS}</span>칼럼으로 쓰고
-              있어서 긴 줄은 접혀서 보입니다.
-              {paneAtFullWidth && " 창을 넓히면 접히지 않습니다."}
+              있어서 긴 줄은 접혀서 보여요.
+              {paneAtFullWidth && " 창을 넓히면 접히지 않아요."}
             </p>
             {!paneAtFullWidth && (
               <Button
@@ -1250,7 +1250,7 @@ export function ObserverTerminal({
 
 /** 가로 `notice === "folded"` 와 같은 문법의 세로 바닥 (#1758 R2-H2). */
 export const TERMINAL_SHORT_COPY =
-  "창이 낮아 터미널을 접었습니다. 창을 높이면 펼쳐집니다.";
+  "창이 낮아 터미널을 접었어요. 창을 높이면 펼쳐져요.";
 
 export function TerminalShortNotice() {
   return (

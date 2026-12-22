@@ -36,7 +36,7 @@ describe("agent usage model A", () => {
     expect(usageLine(ko, measured)).not.toMatch(/US\$/);
     expect(usageLine(ko, measured)).toContain("토큰 1,250");
     expect(usageLine(ko, measured)).toContain("캐시 토큰 500 (입력에 포함)");
-    expect(usageTags(ko, measured)).toEqual(["정확"]);
+    expect(usageTags(ko, measured)).toEqual([]);
     const mixed = { ...measured, source: "self_reported" as const, estimatedRuns: 1, unpricedRuns: 1 };
     expect(usageTags(ko, mixed)).toEqual(["자기 보고", "추정"]);
     expect(usageLine(ko, mixed)).toContain("이상");
@@ -47,12 +47,12 @@ describe("agent usage model A", () => {
     expect(usageLine(ko, { ...partial, costMicroUsd: 500 })).not.toContain("미만 이상");
     expect(usageLine(ko, { ...partial, costMicroUsd: 1_500_000 })).toContain("비용 $1.50 이상 ·");
     expect(usageLine(ko, { ...measured, costMicroUsd: 1_500_000 })).toContain("비용 $1.50 ·");
-    expect(usageTags(ko, { ...measured, unpricedRuns: 1 })).not.toContain("정확");
+    expect(usageTags(ko, { ...measured, unpricedRuns: 1 })).toEqual(expect.not.arrayContaining(["정확"]));
   });
   it("keeps explicit zero distinct from unreported and subscription separate from spend", () => {
     expect(usageLine(ko, { ...measured, promptTokens: 0, completionTokens: 0, costMicroUsd: 0 })).toContain("토큰 0");
-    expect(usageLine(ko, { ...measured, reportedRuns: 0, promptTokens: 0, completionTokens: 0 })).toContain("토큰 미보고");
-    expect(usageTags(ko, { ...measured, reportedRuns: 1 })).not.toContain("정확");
+    expect(usageLine(ko, { ...measured, reportedRuns: 0, promptTokens: 0, completionTokens: 0 })).toContain("토큰 모름");
+    expect(usageTags(ko, { ...measured, reportedRuns: 1 })).toEqual(expect.not.arrayContaining(["정확"]));
     const line = agentUsageLine(ko, { ...measured, agentMemberId: "a", subscriptionFee: {monthlyMicroUsd: 20_000_000, label: null} });
     expect(line).toContain("비용 $1.23"); expect(line).toContain("구독 $20.00/월");
     expect(agentUsageLine(ko, {...measured, agentMemberId: "a"}, "subscription")).toContain("구독 (정액 정보 없음)");
@@ -60,7 +60,7 @@ describe("agent usage model A", () => {
   it("renders the usage and subscription line entirely in English", () => {
     const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
     const row = { ...measured, costMicroUsd: 1, agentMemberId: "a", subscriptionFee: { monthlyMicroUsd: 20_000_000, label: null } };
-    expect(agentUsageLine(en, row)).toBe("Cost: under $0.001 · 1,250 tokens · 2 runs · Exact · 500 cached tokens (included in input) · Subscription: $20.00/month");
+    expect(agentUsageLine(en, row)).toBe("Cost: under $0.001 · 1,250 tokens · 2 runs · 500 cached tokens (included in input) · Subscription: $20.00/month");
   });
   it("retains only the server's visible set and count, without synthesizing workspace totals or identities", () => {
     const parsed = parseAgentUsage({ ...response, hiddenNames: ["private"] });

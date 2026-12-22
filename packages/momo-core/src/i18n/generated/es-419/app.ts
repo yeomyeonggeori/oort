@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "app.load.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar esta pantalla"
+    }
+  ],
+  "app.load.retry": [
+    {
+      "type": 0,
+      "value": "Intentar de nuevo"
+    }
+  ],
   "app.runtimeBadge.desktopTitle": [
     {
       "type": 0,

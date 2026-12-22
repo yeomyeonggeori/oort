@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
+  adeCounts,
   adeSummaryLabel,
   adeSummarySegments,
 } from "@momo/core/features/work/adeControl";
@@ -59,7 +60,9 @@ const SEGMENT_CLASS = {
 
 export function AdeSummaryLine() {
   const open = useAdeDrawerOpen();
-  const { counts } = useAdeControl(open);
+  const { items } = useAdeControl(open);
+  // 에이전트 몫은 이 줄에서 걷었다(#8066): 묻는 것은 입력창 위에서 답하고, 수는 인박스 하나가 센다. 서랍은 둘 다 보여 준다.
+  const counts = adeCounts(items.filter((item) => item.kind === "session"));
   const buttonRef = useRef<HTMLButtonElement>(null);
   const segments = adeSummarySegments(counts);
   const label = adeSummaryLabel(counts);
@@ -89,8 +92,8 @@ export function AdeSummaryLine() {
         "border-b border-line px-4 py-2 text-left text-meta",
         "focus-visible:focus-ring",
         open
-          ? "bg-surface-hover active:bg-surface-pressed"
-          : "hover:bg-surface-hover active:bg-surface-pressed"
+          ? "row-wash row-wash-tight row-wash-open"
+          : "row-wash row-wash-tight"
       )}
     >
       {/* 보조기술이 읽는 것은 이것 하나다. 아래 보이는 조각들은 폭에 따라 잘릴 수

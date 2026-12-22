@@ -157,7 +157,7 @@
   "channels.memberAdd.addAria": "Add {name} @{handle} to the channel",
   "channels.memberAdd.adding": "Adding",
   "channels.memberAdd.addAction": "Add",
-  "channels.memberAdd.rosterFailed": "Couldn't load the member roster.",
+  "channels.memberAdd.rosterFailed": "Couldn't load the member list.",
   "channels.memberAdd.emptyWorkspaceHeadline": "There are no other members in this workspace.",
   "channels.memberAdd.emptyWorkspaceDetail": "Invite members to the workspace before adding them to this channel.",
   "channels.memberAdd.inviteMembers": "Invite members",

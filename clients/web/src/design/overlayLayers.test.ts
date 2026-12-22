@@ -179,6 +179,16 @@ describe("overlay layer tokens", () => {
     expect(Math.min(...LAYER_ORDER.map(layerValue))).toBeGreaterThanOrEqual(100);
   });
 
+  it("keeps the row underlay inside the row that isolates it", () => {
+    // #8127: the only layer below its own text. A negative layer without a
+    // stacking context of its own slides behind the pane and disappears.
+    const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/--layer-row-underlay:\s*-1;/);
+    const users = css.split(/^(?=@utility )/m).filter((block) => block.includes("var(--layer-row-underlay)"));
+    expect(users.map((block) => /^@utility ([\w-]+)/.exec(block)?.[1])).toEqual(["row-wash"]);
+    expect(users[0]).toMatch(/^@utility row-wash \{\s*isolation: isolate;/);
+  });
+
   it("names no layer above the floating overlay surface", () => {
     // ADR-0182's three ephemeral-confirmation forms are all inside a surface
     // or in flow, so there is no fourth name and no consumer for one
