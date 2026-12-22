@@ -37,6 +37,13 @@ export type HostedSeatListResult =
   | { kind: "notFound" } // 404 — 없는 연결 · 내 연결이 아님(관리자도 같은 답)
   | { kind: "failed"; status?: number };
 
+export type HostedSeatWithdrawResult =
+  | { kind: "withdrawn"; seatRequestId: string } // 200 · 204
+  | { kind: "alreadyClosed" } // 409 — 이미 결정되었거나 거둠
+  | { kind: "notFound" } // 404 (닫힌 오류 코드 not_found)
+  | { kind: "unsupported" } // 404 (서버 경로 미지원) · 405 · 501
+  | { kind: "failed"; status?: number };
+
 const sameId = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 function failed(status?: number): { kind: "failed"; status?: number } {
@@ -93,6 +100,32 @@ export function parseHostedSeatList(
     .filter((row): row is HostedSeatRequestRow => row !== null)
     .slice(0, HOSTED_SEAT_REQUESTS_MAX);
   return { kind: "ok", requests };
+}
+
+export function parseHostedSeatWithdraw(
+  status: number,
+  body: unknown,
+  requestedSeatRequestId: string
+): HostedSeatWithdrawResult {
+  if (status === 405 || status === 501) return { kind: "unsupported" };
+  if (status === 404) {
+    const err = record(record(body)?.error);
+    return str(err, "code") === "not_found" ? { kind: "notFound" } : { kind: "unsupported" };
+  }
+  if (status === 409) return { kind: "alreadyClosed" };
+  if (status === 204) return { kind: "withdrawn", seatRequestId: requestedSeatRequestId };
+  if (status === 200) {
+    const seatRequestId = str(body, "seatRequestId") ?? requestedSeatRequestId;
+    const wireStatus = str(body, "status");
+    if (
+      !sameId(seatRequestId, requestedSeatRequestId) ||
+      (wireStatus !== undefined && wireStatus !== "withdrawn")
+    ) {
+      return failed(status);
+    }
+    return { kind: "withdrawn", seatRequestId };
+  }
+  return failed(status);
 }
 
 // 내 에이전트 → 연결: 명부에는 연결 id 가 없어 보내기 전에 연결 목록에서 찾는다.

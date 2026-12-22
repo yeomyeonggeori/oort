@@ -1,4 +1,5 @@
 import {
+  BellRing,
   Clock,
   Copy,
   EllipsisVertical,
@@ -132,6 +133,8 @@ export interface MessageActionCallbacks {
   onPin: () => void;
   /** ADR-0175 — open the later-reminder dialog for this row. */
   onRemind: () => void;
+  /** ADR-0199 증보 3 (#7509) — request one privacy-preserving mention re-notification. */
+  onRenotify?: () => void;
   /** ADR-0178 — mark this channel unread from this message's seq. */
   onMarkUnread?: () => void;
   onEdit: () => void;
@@ -173,6 +176,8 @@ function actionIcon(item: MessageActionItem, pinned: boolean) {
       );
     case "remind":
       return <Clock className="size-4" aria-hidden="true" />;
+    case "renotify":
+      return <BellRing className="size-4 shrink-0" aria-hidden="true" />;
     case "mark-unread":
       return <Mail className="size-4" aria-hidden="true" />;
     case "edit":
@@ -213,6 +218,9 @@ function invokeAction(
     case "remind":
       callbacks.onRemind();
       return;
+    case "renotify":
+      callbacks.onRenotify?.();
+      return;
     case "mark-unread":
       callbacks.onMarkUnread?.();
       return;
@@ -240,17 +248,43 @@ function ActionMenuItem({
   onOpenPicker: (opener?: HTMLElement | null) => void;
 }) {
   const formatMessage = useFormatMessage();
+  const hasDetail = item.detail !== undefined;
   const props = {
     "data-testid": `${prefix}-${item.testKey}`,
     "aria-label": messageActionAccessibleLabel(item, formatMessage),
     tone: item.tone,
+    disabled: item.disabled === true,
+    layout: hasDetail ? ("stack" as const) : undefined,
+    className: hasDetail ? "max-w-[17.5rem]" : undefined,
     onSelect: (event: Event) => {
+      if (item.disabled) {
+        event.preventDefault();
+        return;
+      }
       // Copy receipts only work while the row stays visible: the label flips in
       // place (「복사됨」), so the menu has to stay open for the person to read it.
       if (actionKeepsMenuOpen(item.key)) event.preventDefault();
       invokeAction(item.key, callbacks, onOpenPicker);
     },
-    children: (
+    children: hasDetail ? (
+      <span className="flex min-w-0 items-start gap-2.5">
+        <span className="pt-0.5 text-ink-muted">{actionIcon(item, pinned)}</span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+          <span className={cn("text-body", item.disabled ? "text-ink-muted" : "text-ink")}>
+            {messageActionLabel(item, formatMessage)}
+          </span>
+          <span
+            data-testid={`${prefix}-${item.testKey}-detail`}
+            className={cn(
+              "break-keep text-meta leading-snug whitespace-normal",
+              item.warnDetail ? "text-warn" : "text-ink-muted"
+            )}
+          >
+            {item.detail}
+          </span>
+        </span>
+      </span>
+    ) : (
       <>
         {actionIcon(item, pinned)}
         {messageActionLabel(item, formatMessage)}
@@ -617,12 +651,18 @@ export function MessageActionContextMenu({
 /** One row of the phone sheet. Full width, 44px tall, label beside the glyph. */
 function SheetAction({
   label,
+  detail,
+  disabled,
+  warnDetail,
   testId,
   tone,
   onSelect,
   children,
 }: {
   label: string;
+  detail?: string;
+  disabled?: boolean;
+  warnDetail?: boolean;
   testId: string;
   tone?: "danger";
   onSelect: () => void;
@@ -632,14 +672,33 @@ function SheetAction({
     <button
       type="button"
       data-testid={testId}
+      disabled={disabled}
       onClick={onSelect}
       className={cn(
-        "tap-target flex w-full items-center gap-3 rounded-sm px-3 text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring",
-        tone === "danger" ? "text-danger" : "text-ink"
+        "tap-target flex w-full items-center gap-3 rounded-sm px-3 py-2 text-left text-body focus-visible:focus-ring",
+        disabled
+          ? "cursor-not-allowed opacity-75"
+          : "hover:bg-surface-hover active:bg-surface-pressed",
+        tone === "danger" ? "text-danger" : disabled ? "text-ink-muted" : "text-ink"
       )}
     >
       {children}
-      {label}
+      {detail !== undefined ? (
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span>{label}</span>
+          <span
+            data-testid={`${testId}-detail`}
+            className={cn(
+              "break-keep text-meta leading-snug",
+              warnDetail ? "text-warn" : "text-ink-muted"
+            )}
+          >
+            {detail}
+          </span>
+        </span>
+      ) : (
+        label
+      )}
     </button>
   );
 }
@@ -726,9 +785,13 @@ export function MessageActionSheet({
           <SheetAction
             key={item.key}
             label={messageActionLabel(item, formatMessage)}
+            detail={item.detail}
+            disabled={item.disabled}
+            warnDetail={item.warnDetail}
             testId={`sheet-${item.testKey}`}
             tone={item.tone}
             onSelect={() => {
+              if (item.disabled) return;
               // As in the pointer menus, the copy receipt has to remain visible.
               if (!actionKeepsMenuOpen(item.key)) close();
               invokeAction(item.key, callbacks, onOpenPicker);

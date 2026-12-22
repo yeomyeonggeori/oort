@@ -8,6 +8,7 @@ import {
 } from "@momo/core/features/timeline/copyLabels";
 import { REMINDER_MENU_KEY } from "@momo/core/features/reminders/model";
 import { MARK_UNREAD_ACTION_KEY } from "@momo/core/features/readState/copy";
+import type { MentionRenotifyMenuItemState } from "@momo/core/features/timeline/mentionRenotify";
 import type { LocaleService, MessageKey, PlainMessageKey } from "@momo/core/i18n";
 
 export type MessageActionItemKey =
@@ -19,6 +20,7 @@ export type MessageActionItemKey =
   | "copy-link"
   | "pin"
   | "remind"
+  | "renotify"
   | "mark-unread"
   | "edit"
   | "delete";
@@ -97,6 +99,12 @@ interface MessageActionItemBase {
   /** 낱말이 키인 항목의 스크린리더 이름. 화면에는 `messageActionAccessibleLabel`로 푼다. */
   accessibleLabelKey?: MessageKey;
   accessibleLabelValues?: Record<string, string | number>;
+  /** 항목 이름 아래에 붙는 작은 안내/까닭 줄(예: 다시 알리기 R1). */
+  detail?: string;
+  /** 흐림·잠김 상태(까닭은 `detail`이 말한다). */
+  disabled?: boolean;
+  /** 까닭 줄을 경고 톤(`--warn`)으로 강조한다(시안 R1-b/R1-d). */
+  warnDetail?: boolean;
   tone?: "danger";
   group: MessageActionGroup;
   /**
@@ -137,6 +145,8 @@ export interface MessageActionCopyState {
   canCopyLink: boolean;
   copiedLink: boolean;
   pinned: boolean;
+  /** A2 #7509 (시안 R1-Q1 가): 「나중에 알림」 바로 아래에 세우는 「다시 알리기」 상태. */
+  renotify?: MentionRenotifyMenuItemState | null;
 }
 
 /**
@@ -157,7 +167,7 @@ export interface MessageActionCopyState {
  */
 export function messageActionItems(
   available: MessageActionAvailability,
-  { canCopy, copied, canCopyLink, copiedLink, pinned }: MessageActionCopyState
+  { canCopy, copied, canCopyLink, copiedLink, pinned, renotify }: MessageActionCopyState
 ): MessageActionItem[] {
   const items: MessageActionItem[] = [];
   if (available.react) {
@@ -216,6 +226,18 @@ export function messageActionItems(
       key: "remind",
       testKey: "remind",
       labelKey: REMINDER_MENU_KEY,
+      group: MESSAGE_ACTION_GROUP.message,
+    });
+  }
+  if (renotify) {
+    items.push({
+      key: "renotify",
+      testKey: "renotify",
+      label: renotify.title,
+      detail: renotify.detail,
+      disabled: renotify.disabled,
+      warnDetail: renotify.warnDetail,
+      accessibleLabel: `${renotify.title}, ${renotify.detail}`,
       group: MESSAGE_ACTION_GROUP.message,
     });
   }

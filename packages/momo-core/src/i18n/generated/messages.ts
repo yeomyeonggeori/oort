@@ -31,6 +31,7 @@ import { argumentSpecs as mobileArgumentSpecs, messageKeys as mobileMessageKeys,
 import { argumentSpecs as myToolsArgumentSpecs, messageKeys as myToolsMessageKeys, type MessageArgs as MyToolsMessageArgs } from "./messages/myTools";
 import { argumentSpecs as notificationsArgumentSpecs, messageKeys as notificationsMessageKeys, type MessageArgs as NotificationsMessageArgs } from "./messages/notifications";
 import { argumentSpecs as onboardingArgumentSpecs, messageKeys as onboardingMessageKeys, type MessageArgs as OnboardingMessageArgs } from "./messages/onboarding";
+import { argumentSpecs as outboundNotificationsArgumentSpecs, messageKeys as outboundNotificationsMessageKeys, type MessageArgs as OutboundNotificationsMessageArgs } from "./messages/outboundNotifications";
 import { argumentSpecs as presenceArgumentSpecs, messageKeys as presenceMessageKeys, type MessageArgs as PresenceMessageArgs } from "./messages/presence";
 import { argumentSpecs as pwaArgumentSpecs, messageKeys as pwaMessageKeys, type MessageArgs as PwaMessageArgs } from "./messages/pwa";
 import { argumentSpecs as readStateArgumentSpecs, messageKeys as readStateMessageKeys, type MessageArgs as ReadStateMessageArgs } from "./messages/readState";
@@ -80,6 +81,7 @@ export interface MessageArgs
     MyToolsMessageArgs,
     NotificationsMessageArgs,
     OnboardingMessageArgs,
+    OutboundNotificationsMessageArgs,
     PresenceMessageArgs,
     PwaMessageArgs,
     ReadStateMessageArgs,
@@ -132,6 +134,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...myToolsMessageKeys,
   ...notificationsMessageKeys,
   ...onboardingMessageKeys,
+  ...outboundNotificationsMessageKeys,
   ...presenceMessageKeys,
   ...pwaMessageKeys,
   ...readStateMessageKeys,
@@ -182,6 +185,7 @@ export const argumentSpecs = {
   ...myToolsArgumentSpecs,
   ...notificationsArgumentSpecs,
   ...onboardingArgumentSpecs,
+  ...outboundNotificationsArgumentSpecs,
   ...presenceArgumentSpecs,
   ...pwaArgumentSpecs,
   ...readStateArgumentSpecs,

@@ -538,7 +538,7 @@ export function FeedLead({
   };
 
   const badgeBoxStyle =
-    badge === 'mention'
+    badge === 'mention' || badge === 'renotify'
       ? styles.badgeMention
       : badge === 'done'
         ? styles.badgeOk
@@ -552,7 +552,7 @@ export function FeedLead({
                 ? styles.badgeRunning
                 : styles.badgeNeutral;
   const badgeIconStyle =
-    badge === 'mention'
+    badge === 'mention' || badge === 'renotify'
       ? styles.badgeIconMention
       : badge === 'done'
         ? styles.badgeIconOk

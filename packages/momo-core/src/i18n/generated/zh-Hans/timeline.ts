@@ -22,6 +22,12 @@ export const catalog: MessageCatalog = {
       "value": "更改强调色"
     }
   ],
+  "timeline.appearanceCard.alreadyApplied": [
+    {
+      "type": 0,
+      "value": "正在使用此设置"
+    }
+  ],
   "timeline.appearanceCard.bubbleTitle": [
     {
       "type": 0,
@@ -38,6 +44,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更改按钮形状"
+    }
+  ],
+  "timeline.appearanceCard.chatImage": [
+    {
+      "type": 0,
+      "value": "对话中的图片"
+    }
+  ],
+  "timeline.appearanceCard.clampMax": [
+    {
+      "type": 0,
+      "value": "圆角不能大于 24。"
+    }
+  ],
+  "timeline.appearanceCard.clampMin": [
+    {
+      "type": 0,
+      "value": "圆角不能小于 0。"
+    }
+  ],
+  "timeline.appearanceCard.current": [
+    {
+      "type": 0,
+      "value": "当前"
+    }
+  ],
+  "timeline.appearanceCard.deviceScope": [
+    {
+      "type": 0,
+      "value": "仅更改此设备。每台设备需单独应用。"
     }
   ],
   "timeline.appearanceCard.displayTitle": [
@@ -64,6 +100,41 @@ export const catalog: MessageCatalog = {
       "value": "查看可自定义的项目"
     }
   ],
+  "timeline.appearanceCard.loading": [
+    {
+      "type": 0,
+      "value": "正在检查此设备的主题颜色"
+    }
+  ],
+  "timeline.appearanceCard.photoProtected": [
+    {
+      "type": 0,
+      "value": "当前正在使用我的照片作为背景。请在设置中更改。"
+    }
+  ],
+  "timeline.appearanceCard.proposed": [
+    {
+      "type": 0,
+      "value": "建议"
+    }
+  ],
+  "timeline.appearanceCard.radiusPx": [
+    {
+      "type": 2,
+      "value": "px",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "px"
+    }
+  ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "仅显示当前值和建议值。您可以在设置中自行更改。"
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
@@ -80,6 +151,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更改颜色模式"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectGlass": [
+    {
+      "type": 0,
+      "value": "玻璃背景将关闭。"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectScheme": [
+    {
+      "type": 0,
+      "value": "颜色模式也会更改为"
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectTheme": [
+    {
+      "type": 0,
+      "value": "主题将更改为拂晓晴空。"
     }
   ],
   "timeline.appearanceCard.themeTitle": [
@@ -418,6 +515,328 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "仓库"
+    }
+  ],
+  "timeline.origin.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › 话题"
+    }
+  ],
+  "timeline.origin.deleted": [
+    {
+      "type": 0,
+      "value": "已删除的消息"
+    }
+  ],
+  "timeline.origin.dm": [
+    {
+      "type": 0,
+      "value": "与 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的对话"
+    }
+  ],
+  "timeline.origin.linePlain": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.lineReady": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.requester": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的请求"
+    }
+  ],
+  "timeline.origin.requesterAnonymous": [
+    {
+      "type": 0,
+      "value": "应请求发送"
+    }
+  ],
+  "timeline.origin.requesterGone": [
+    {
+      "type": 0,
+      "value": "前成员的请求"
+    }
+  ],
+  "timeline.origin.requesterSelf": [
+    {
+      "type": 0,
+      "value": "我的请求"
+    }
+  ],
+  "timeline.originRef.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › 话题"
+    }
+  ],
+  "timeline.originRef.deleted": [
+    {
+      "type": 0,
+      "value": "已删除的消息"
+    }
+  ],
+  "timeline.originRef.dm": [
+    {
+      "type": 0,
+      "value": "与 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的私信"
+    }
+  ],
+  "timeline.originRef.hiddenHint": [
+    {
+      "type": 0,
+      "value": "仅此对话的成员可查看"
+    }
+  ],
+  "timeline.originRef.requestedAnonymous": [
+    {
+      "type": 0,
+      "value": "应请求发送"
+    }
+  ],
+  "timeline.originRef.requestedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的请求"
+    }
+  ],
+  "timeline.originRef.requestedGone": [
+    {
+      "type": 0,
+      "value": "前成员的请求"
+    }
+  ],
+  "timeline.originRef.requestedSelf": [
+    {
+      "type": 0,
+      "value": "我的请求"
+    }
+  ],
+  "timeline.renotify.accepted": [
+    {
+      "type": 0,
+      "value": "已收到请求。不会告知是否已读或已送达"
+    }
+  ],
+  "timeline.renotify.action": [
+    {
+      "type": 0,
+      "value": "再次提醒"
+    }
+  ],
+  "timeline.renotify.alreadyRequestedTitle": [
+    {
+      "type": 0,
+      "value": "已再次提醒"
+    }
+  ],
+  "timeline.renotify.dateTime": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.ineligible": [
+    {
+      "type": 0,
+      "value": "此消息无法再次提醒"
+    }
+  ],
+  "timeline.renotify.missingMessage": [
+    {
+      "type": 0,
+      "value": "此频道中已没有该消息，已打开最近的对话。"
+    }
+  ],
+  "timeline.renotify.networkError": [
+    {
+      "type": 0,
+      "value": "未能发送请求"
+    }
+  ],
+  "timeline.renotify.onceHint": [
+    {
+      "type": 0,
+      "value": "请求再次提醒 @"
+    },
+    {
+      "type": 1,
+      "value": "target"
+    },
+    {
+      "type": 0,
+      "value": " · 每条消息仅限一次"
+    }
+  ],
+  "timeline.renotify.pending": [
+    {
+      "type": 0,
+      "value": "正在请求…"
+    }
+  ],
+  "timeline.renotify.rateLimited": [
+    {
+      "type": 0,
+      "value": "最近 24 小时已使用 3 次，请稍后再试"
+    }
+  ],
+  "timeline.renotify.rateLimitedAt": [
+    {
+      "type": 0,
+      "value": "最近 24 小时已使用 3 次，"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 起可再次使用"
+    }
+  ],
+  "timeline.renotify.reasonAlreadyRequested": [
+    {
+      "type": 0,
+      "value": "这条消息已经请求过再次提醒"
+    }
+  ],
+  "timeline.renotify.reasonEdited": [
+    {
+      "type": 0,
+      "value": "已编辑的消息无法再次提醒"
+    }
+  ],
+  "timeline.renotify.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "最近 24 小时已使用 3 次"
+    }
+  ],
+  "timeline.renotify.reasonRateLimitedAt": [
+    {
+      "type": 0,
+      "value": "最近 24 小时已使用 3 次 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 起"
+    }
+  ],
+  "timeline.renotify.reasonTooEarly": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 起可用 · 发送满 24 小时后"
+    }
+  ],
+  "timeline.renotify.reasonTooOld": [
+    {
+      "type": 0,
+      "value": "发送超过 7 天，无法再次提醒"
+    }
+  ],
+  "timeline.renotify.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "timeline.renotify.unsupported": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持再次提醒"
     }
   ],
   "timeline.requestWord.cancelled": [

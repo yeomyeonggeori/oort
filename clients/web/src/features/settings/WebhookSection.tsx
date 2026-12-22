@@ -11,17 +11,20 @@ import {
   useChannels,
   useDirectory,
 } from "@/features/workspace/useWorkspace";
+import { ApiError } from "@momo/core/lib/api";
 import { resolveServerBaseUrl } from "@momo/core/features/settings/api";
 import { formatDay } from "@momo/core/features/settings/model";
 import {
   createWebhookInstallation,
-  respondWebhookAssignee,
+  decideWebhookAssignee,
+  parseWebhookAssigneeDecision,
   revokeWebhookInstallation,
   rotateWebhookSecret,
   sendTestWebhookSignal,
   updateWebhookInstallation,
   type CreateWebhookInput,
   type UpdateWebhookInput,
+  type WebhookAssigneeDecision,
 } from "@momo/core/features/webhooks/api";
 import {
   buildConfirmationAuditEvents,
@@ -51,7 +54,6 @@ import {
   parseRevealedCredential,
   parseRevokedInstallation,
   parseTestWebhookSignal,
-  parseUpdatedInstallation,
   parseUpdatedInstallationWithAudit,
   requiredConfirmationsForSave,
   resolveAssigneeHuman,
@@ -84,6 +86,7 @@ import {
 import {
   CREDENTIAL_MUTATION_SCOPE,
   purgeWebhookCredentials,
+  purgeWebhookReceipts,
   webhookDeliveriesQueryKey,
   webhookGithubReposQuery,
   webhookHostedConnectionsQuery,
@@ -284,6 +287,9 @@ export function WebhookSection({
   const revealRef = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLInputElement | null>(null);
   const confirmSubmittingRef = useRef(false);
+  const assigneeSubmittingRef = useRef(false);
+  const testSubmittingRef = useRef(false);
+  const testScopeRef = useRef({ workspaceId, operatorAllowed: true });
   const automationSupported = isInboundWebhookAutomationProvided();
 
   useEffect(() => {
@@ -294,6 +300,7 @@ export function WebhookSection({
   }, [revealed]);
 
   useEffect(() => () => void purgeWebhookCredentials(client), [client]);
+  useEffect(() => () => purgeWebhookReceipts(client, workspaceId), [client, workspaceId]);
 
   useEscapeGuard(revealed !== null);
 
@@ -312,6 +319,22 @@ export function WebhookSection({
 
   const operatorAllowed = canManageInboundWebhooks(callerMember);
   const viewerChannelIds = callerMember?.channelIds;
+
+  useEffect(() => {
+    if (!operatorAllowed || webhooks.isError) {
+      setExpandedRowId(null);
+      purgeWebhookReceipts(client, workspaceId);
+    } else if (expandedRowId && webhooks.data && !webhooks.data.some((row) => row.id === expandedRowId)) {
+      setExpandedRowId(null);
+      purgeWebhookReceipts(client, workspaceId, expandedRowId);
+    }
+  }, [client, workspaceId, operatorAllowed, webhooks.isError, expandedRowId, webhooks.data]);
+
+  useEffect(() => {
+    const prevWs = testScopeRef.current.workspaceId;
+    testScopeRef.current = { workspaceId, operatorAllowed };
+    if (!operatorAllowed || prevWs !== workspaceId) setTestResults({});
+  }, [workspaceId, operatorAllowed]);
 
   const hostedConnectionsQuery = useQuery(
     webhookHostedConnectionsQuery(
@@ -583,47 +606,77 @@ export function WebhookSection({
     },
   });
 
+  function clearTestResult(id: string) {
+    setTestResults((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
+
   const testSignal = useMutation({
     ...CREDENTIAL_MUTATION_SCOPE,
+    retry: false,
     mutationFn: async (installation: WebhookInstallation) => ({
+      workspaceId,
       id: installation.id,
-      result: parseTestWebhookSignal(
-        await sendTestWebhookSignal(workspaceId, installation.id)
-      ),
+      result: parseTestWebhookSignal(await sendTestWebhookSignal(workspaceId, installation.id), {
+        installationId: installation.id, channelId: installation.channelId,
+      }),
     }),
-    onSuccess: ({ id, result }) => {
+    onSuccess: ({ workspaceId: targetWs, id, result }) => {
+      if (!testScopeRef.current.operatorAllowed || testScopeRef.current.workspaceId !== targetWs) return;
       setRowError(null);
       setTestResults((prev) => ({ ...prev, [id]: result }));
-      void client.invalidateQueries({
-        queryKey: webhookDeliveriesQueryKey(workspaceId, id),
-      });
-      void client.invalidateQueries({
-        queryKey: webhookListQueryKey(workspaceId),
-      });
+      void client.invalidateQueries({ queryKey: webhookDeliveriesQueryKey(targetWs, id) });
+      void client.invalidateQueries({ queryKey: webhookListQueryKey(targetWs) });
     },
-    onError: (error) =>
-      setRowError(formatWebhookFailureMessage(formatMessage, "test", error)),
+    onError: (error, installation) => {
+      clearTestResult(installation.id);
+      setRowError(formatWebhookFailureMessage(formatMessage, "test", error));
+    },
+    onSettled: () => { testSubmittingRef.current = false; },
   });
+
+  function handleSendTest(installation: WebhookInstallation) {
+    if (testSubmittingRef.current || testSignal.isPending || offline || busy) return;
+    const knownChannel = groups.channels.find((c) => c.id === installation.channelId);
+    const blockedChannel =
+      groups.dms.some((c) => c.id === installation.channelId) ||
+      (knownChannel !== undefined && !isSelectableWebhookChannel(knownChannel, memberId, { workspaceId, viewerChannelIds }));
+    if (!operatorAllowed || blockedChannel) {
+      clearTestResult(installation.id);
+      const err = new ApiError(!operatorAllowed ? 403 : 404, !operatorAllowed ? "test_operator_denied" : "test_channel_ineligible");
+      setRowError(formatWebhookFailureMessage(formatMessage, "test", err));
+      return;
+    }
+    clearTestResult(installation.id);
+    testSubmittingRef.current = true;
+    testSignal.mutate(installation);
+  }
 
   const assigneeDecision = useMutation({
     ...CREDENTIAL_MUTATION_SCOPE,
-    mutationFn: async (vars: {
-      id: string;
-      decision: "accept" | "decline";
-    }) =>
-      parseUpdatedInstallation(
-        await respondWebhookAssignee(workspaceId, vars.id, vars.decision),
-        vars.id
+    retry: false,
+    mutationFn: async (vars: { id: string; channelId: string; decision: WebhookAssigneeDecision }) =>
+      parseWebhookAssigneeDecision(
+        await decideWebhookAssignee(workspaceId, vars.id, vars.decision),
+        { installationId: vars.id, channelId: vars.channelId, decision: vars.decision }
       ),
     onSuccess: () => {
       setRowError(null);
-      void client.invalidateQueries({
-        queryKey: webhookListQueryKey(workspaceId),
-      });
+      void client.invalidateQueries({ queryKey: webhookListQueryKey(workspaceId) });
     },
-    onError: (error) =>
-      setRowError(formatWebhookFailureMessage(formatMessage, "assignee", error)),
+    onError: (error) => setRowError(formatWebhookFailureMessage(formatMessage, "assignee", error)),
+    onSettled: () => { assigneeSubmittingRef.current = false; },
   });
+
+  function submitAssigneeDecision(installation: WebhookInstallation, decision: WebhookAssigneeDecision) {
+    if (offline || busy || assigneeSubmittingRef.current || assigneeDecision.isPending) return;
+    assigneeSubmittingRef.current = true;
+    assigneeDecision.mutate({ id: installation.id, channelId: installation.channelId, decision });
+  }
 
   function forgetCredential() {
     const from = revealed?.from;
@@ -1446,18 +1499,12 @@ export function WebhookSection({
                       },
                     })
                   }
-                  onSendTest={() => testSignal.mutate(installation)}
+                  onSendTest={() => handleSendTest(installation)}
                   onAcceptAssignee={() =>
-                    assigneeDecision.mutate({
-                      id: installation.id,
-                      decision: "accept",
-                    })
+                    submitAssigneeDecision(installation, "accept")
                   }
                   onDeclineAssignee={() =>
-                    assigneeDecision.mutate({
-                      id: installation.id,
-                      decision: "decline",
-                    })
+                    submitAssigneeDecision(installation, "decline")
                   }
                   onRotate={(overlapSeconds) =>
                     rotate.mutate({

@@ -114,6 +114,22 @@ export function messageAnchorPath(channelId: string, messageId: string): string 
 }
 
 /**
+ * 받은편지함 「다시 알림」 줄에서 원문으로 가는 경로 (A2 #7509 · 시안 R4).
+ * 원문이 삭제됐거나 사라졌을 때 R4-d 한 줄 안내를 낼 수 있게 `renotify=1` 표식을 함께 싣는다.
+ */
+export function renotifyAnchorPath(
+  channelId: string,
+  messageId: string,
+  seq?: number
+): string {
+  const base =
+    seq !== undefined
+      ? searchHitPath(channelId, messageId, seq)
+      : messageAnchorPath(channelId, messageId);
+  return `${base}&renotify=1`;
+}
+
+/**
  * Paste-anywhere URL for a message (UX-D3 / #1755).
  *
  * HashRouter speaks the hash, so the shareable address is origin + pathname +
@@ -168,18 +184,20 @@ export type UrlAnchor = {
   channelId: string;
   msg: string | null;
   seq: string | null;
+  renotify?: boolean;
   token: number;
 };
 
 /** 읽은 `?msg=`/`?seq=`를 상태로 옮긴다. 같은 곳을 두 번 가리키면 token이 오른다. */
 export function takeUrlAnchor(
   previous: UrlAnchor | null,
-  next: { channelId: string; msg: string | null; seq: string | null }
+  next: { channelId: string; msg: string | null; seq: string | null; renotify?: boolean }
 ): UrlAnchor {
   return {
     channelId: next.channelId,
     msg: next.msg,
     seq: next.seq,
+    ...(next.renotify ? { renotify: true } : {}),
     token: (previous?.token ?? 0) + 1,
   };
 }

@@ -207,6 +207,7 @@ export function useComposerAutocomplete({
             : "ready";
 
   const close = useCallback(() => setOpen(false), []);
+  const reopen = useCallback(() => setOpen(true), []);
   // textarea의 keydown보다 먼저 받는 공용 층이다. 스레드 패널의 Esc까지 함께
   // 닫히지 않게 이 목록 하나만 물러나고 전파를 끊는다. 사유를 말하는 상자도
   // 화면에 선 것이므로 같은 층을 잡는다 — Esc 한 번이 그것을 치운다.
@@ -309,6 +310,7 @@ export function useComposerAutocomplete({
     highlight,
     setCaret,
     close,
+    reopen,
     replaceValue,
     insertTrigger,
     choose,

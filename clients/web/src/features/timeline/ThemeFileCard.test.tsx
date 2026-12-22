@@ -45,6 +45,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({
 }));
 
 const { AttachmentList } = await import("./AttachmentList");
+const { resetThemeTryOnForTest } = await import("@/design/themeTryOn");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,6 +60,7 @@ beforeEach(() => {
   localStorage.clear();
   reloadAppearanceForTest();
   reloadUserThemesForTest();
+  resetThemeTryOnForTest();
   bodies.clear();
   fetchAttachmentContent.mockClear();
   decoded.length = 0;
@@ -70,6 +72,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  resetThemeTryOnForTest();
   uninstallTabLocks();
 });
 
@@ -250,5 +253,30 @@ describe("세팅 카드", { timeout: 60_000 }, () => {
     }
     expect(blocked?.querySelector('[data-testid="theme-file-card-blocked"]')).not.toBeNull();
     expect(mine?.querySelector('[data-testid="theme-file-card-heading"]')?.textContent).toBe("내가 건넨 세팅");
+  });
+
+  it("카드 상태 글은 단추 아래 별도 줄에서 줄임 없이 서고(시안 20 S5), 긴 이름 입어 보기에서도 「입어 보는 중」과 남은 시간이 유지되며 단추는 tap-target을 갖는다", async () => {
+    const longSea = { ...sea, name: "밤바다 Night Sea for 디자인팀 겨울 회의" };
+    render([{ channelId: "ch", attachments: [att("long", JSON.stringify(longSea))], themeCard: person }]);
+    await settle();
+    const card = host.querySelector('[data-testid="theme-file-card"]')!;
+    const actions = card.querySelector('[data-testid="theme-file-card-actions"]')!;
+    const footer = card.querySelector('[data-testid="theme-file-card-footer"]')!;
+    const notice = card.querySelector('[data-testid="theme-file-card-notice"]')!;
+    expect(actions.contains(notice)).toBe(false);
+    expect(footer.contains(notice)).toBe(true);
+    expect(notice.className).not.toContain("truncate");
+    expect(notice.className).toContain("break-keep");
+    expect(notice.textContent).toBe("이 기기에만 적용돼요.");
+    expect(card.querySelector('[data-testid="theme-file-card-try-on"]')?.className).toContain("tap-target");
+    expect(card.querySelector('[data-testid="theme-file-card-apply"]')?.className).toContain("tap-target");
+
+    act(() => card.querySelector<HTMLButtonElement>('[data-testid="theme-file-card-try-on"]')?.click());
+    await settle();
+    const tryingNotice = card.querySelector('[data-testid="theme-file-card-notice"]')!;
+    expect(tryingNotice.className).not.toContain("truncate");
+    expect(tryingNotice.textContent).toMatch(/^입어 보는 중 · \d+:\d{2} 남음 · 이 기기에만$/);
+    expect(card.querySelector('[data-testid="theme-file-card-apply"]')?.className).toContain("tap-target");
+    expect(card.querySelector('[data-testid="theme-file-card-revert"]')?.className).toContain("tap-target");
   });
 });

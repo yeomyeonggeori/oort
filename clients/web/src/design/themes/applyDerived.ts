@@ -1,5 +1,5 @@
 import { DERIVED_PALETTE, paletteOf } from "@momo/core/design/themeResolve";
-import { getAppearance, subscribeSystemScheme, subscribeTheme } from "@/design/theme";
+import { getEffectiveAppearance, subscribePreview, subscribeSystemScheme, subscribeTheme } from "@/design/theme";
 import { subscribeUserThemes } from "@/design/userThemes";
 import type { DerivedApplierOptions } from "./derivedApplier";
 
@@ -27,8 +27,8 @@ export function startDerivedTheme(
   function sync(): void {
     if (applier) return applier.sync();
     // 로드 중에는 다시 싣지 않는다(적용기가 둘이면 꽂은 변수의 기록이 둘로 갈린다).
-    // 첫 파티라도 사이드바 띠를 깔았으면(#6186) 적용기가 띠 변수를 꽂는다.
-    const state = getAppearance();
+    // 첫 파티라도 사이드바 띠를 깔았거나 입어 보기 중 파생 테마를 입었으면 적용기를 싣는다.
+    const state = getEffectiveAppearance();
     if (loading || (paletteOf(state.theme) !== DERIVED_PALETTE && !state.overrides)) return;
     loading = true;
     load().then(
@@ -45,8 +45,8 @@ export function startDerivedTheme(
     );
   }
   sync();
-  // 지금 쓰는 내 테마를 고쳐 저장해도 참조는 그대로라 외양 저장소는 모른다: 목록 저장소도 듣는다(#6186).
-  const stops = [subscribeTheme(sync), subscribeUserThemes(sync)];
+  // 지금 쓰는 내 테마를 고쳐 저장해도 참조는 그대로라 외양 저장소는 모른다: 목록 저장소와 입어 보기 구독도 듣는다(#6186 · #6245).
+  const stops = [subscribeTheme(sync), subscribeUserThemes(sync), subscribePreview(sync)];
   return {
     sync,
     stop: () => {

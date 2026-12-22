@@ -56,5 +56,12 @@
   "directory.agentLifecycle.unreadable": "无法查看状态",
   "directory.hubDetail.status": "状态",
   "directory.hubDetail.started": "开始",
-  "directory.hubDetail.model": "模型"
+  "directory.hubDetail.model": "模型",
+  "directory.profileChangeNotice.regionLabel": "管理员资料更改通知",
+  "directory.profileChangeNotice.loading": "正在加载管理员资料更改通知。",
+  "directory.profileChangeNotice.loadFailed": "未能加载资料更改通知。请重试。",
+  "directory.profileChangeNotice.retry": "重试",
+  "directory.profileChangeNotice.retryLabel": "重试加载资料更改通知",
+  "directory.agentPause.adminPausedReason": "管理员已暂停此个人代理。需要管理员解除暂停后才能恢复。",
+  "directory.agentPause.unverifiedReason": "此服务器未返回是否由管理员暂停，确认前无法恢复。"
 }

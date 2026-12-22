@@ -212,7 +212,7 @@ async function mountApp(): Promise<HTMLElement> {
 
 /** 틀의 주 단추로 장을 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」. */
 async function finishStage(host: HTMLElement): Promise<void> {
-  for (const expected of ["welcome", "look", "local-agent", "done"]) {
+  for (const expected of ["welcome", "look", "access", "local-agent", "done"]) {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(expected);
     });
@@ -319,7 +319,7 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
     expect(recordLoginFirstRun(session, { desktop: true })).toBe(true);
 
     let host = await mountApp();
-    for (const expected of ["welcome", "look", "local-agent"]) {
+    for (const expected of ["welcome", "look", "access", "local-agent"]) {
       await vi.waitFor(() => {
         expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(expected);
       });

@@ -58,12 +58,23 @@ export const messageKeys = [
   "attachments.mediaList.emptyHeadline",
   "attachments.mediaList.errorDetail",
   "attachments.mediaList.errorHeadline",
+  "attachments.mediaList.limitBytes",
+  "attachments.mediaList.limitCount",
   "attachments.mediaList.loading",
   "attachments.mediaList.loadMoreFailed",
   "attachments.mediaList.offlineEmptyDetail",
   "attachments.mediaList.offlineHeadline",
   "attachments.mediaList.offlineKeptDetail",
   "attachments.mediaList.retry",
+  "attachments.mediaList.save",
+  "attachments.mediaList.savedDone",
+  "attachments.mediaList.savedPartial",
+  "attachments.mediaList.saveStopped",
+  "attachments.mediaList.savingProgress",
+  "attachments.mediaList.select",
+  "attachments.mediaList.selectedCount",
+  "attachments.mediaList.stop",
+  "attachments.mediaList.tileOrder",
   "attachments.mediaList.tilePhoto",
   "attachments.mediaList.tileUnsupported",
   "attachments.mediaList.tileVideo",
@@ -159,6 +170,7 @@ export const messageKeys = [
   "attachments.themeCard.summary",
   "attachments.themeCard.summaryEdited",
   "attachments.themeCard.thisDevice",
+  "attachments.themeCard.tryingOnFoot",
   "attachments.tray.countLabel",
   "attachments.tray.folderRejected",
   "attachments.tray.noticeDismiss",
@@ -296,12 +308,37 @@ export const argumentSpecs = {
   "attachments.mediaList.emptyHeadline": {},
   "attachments.mediaList.errorDetail": {},
   "attachments.mediaList.errorHeadline": {},
+  "attachments.mediaList.limitBytes": {},
+  "attachments.mediaList.limitCount": {
+    "max": "number"
+  },
   "attachments.mediaList.loading": {},
   "attachments.mediaList.loadMoreFailed": {},
   "attachments.mediaList.offlineEmptyDetail": {},
   "attachments.mediaList.offlineHeadline": {},
   "attachments.mediaList.offlineKeptDetail": {},
   "attachments.mediaList.retry": {},
+  "attachments.mediaList.save": {},
+  "attachments.mediaList.savedDone": {
+    "count": "number"
+  },
+  "attachments.mediaList.savedPartial": {
+    "failed": "number",
+    "succeeded": "number"
+  },
+  "attachments.mediaList.saveStopped": {},
+  "attachments.mediaList.savingProgress": {
+    "done": "number",
+    "total": "number"
+  },
+  "attachments.mediaList.select": {},
+  "attachments.mediaList.selectedCount": {
+    "count": "number"
+  },
+  "attachments.mediaList.stop": {},
+  "attachments.mediaList.tileOrder": {
+    "order": "number"
+  },
   "attachments.mediaList.tilePhoto": {
     "name": "string"
   },
@@ -463,6 +500,9 @@ export const argumentSpecs = {
     "count": "number"
   },
   "attachments.themeCard.thisDevice": {},
+  "attachments.themeCard.tryingOnFoot": {
+    "remaining": "string"
+  },
   "attachments.tray.countLabel": {
     "count": "number"
   },
@@ -602,12 +642,23 @@ export interface MessageArgs {
   "attachments.mediaList.emptyHeadline": Record<string, never>;
   "attachments.mediaList.errorDetail": Record<string, never>;
   "attachments.mediaList.errorHeadline": Record<string, never>;
+  "attachments.mediaList.limitBytes": Record<string, never>;
+  "attachments.mediaList.limitCount": { max: number };
   "attachments.mediaList.loading": Record<string, never>;
   "attachments.mediaList.loadMoreFailed": Record<string, never>;
   "attachments.mediaList.offlineEmptyDetail": Record<string, never>;
   "attachments.mediaList.offlineHeadline": Record<string, never>;
   "attachments.mediaList.offlineKeptDetail": Record<string, never>;
   "attachments.mediaList.retry": Record<string, never>;
+  "attachments.mediaList.save": Record<string, never>;
+  "attachments.mediaList.savedDone": { count: number };
+  "attachments.mediaList.savedPartial": { failed: number; succeeded: number };
+  "attachments.mediaList.saveStopped": Record<string, never>;
+  "attachments.mediaList.savingProgress": { done: number; total: number };
+  "attachments.mediaList.select": Record<string, never>;
+  "attachments.mediaList.selectedCount": { count: number };
+  "attachments.mediaList.stop": Record<string, never>;
+  "attachments.mediaList.tileOrder": { order: number };
   "attachments.mediaList.tilePhoto": { name: string };
   "attachments.mediaList.tileUnsupported": { format: string; name: string };
   "attachments.mediaList.tileVideo": { duration: string; name: string };
@@ -703,6 +754,7 @@ export interface MessageArgs {
   "attachments.themeCard.summary": { base: string };
   "attachments.themeCard.summaryEdited": { base: string; count: number };
   "attachments.themeCard.thisDevice": Record<string, never>;
+  "attachments.themeCard.tryingOnFoot": { remaining: string };
   "attachments.tray.countLabel": { count: number };
   "attachments.tray.folderRejected": Record<string, never>;
   "attachments.tray.noticeDismiss": Record<string, never>;

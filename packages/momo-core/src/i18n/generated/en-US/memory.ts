@@ -2117,5 +2117,99 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Merged into another memory"
     }
+  ],
+  "memory.topics.channelExcludedHeadline": [
+    {
+      "type": 0,
+      "value": "This channel is excluded from memory."
+    }
+  ],
+  "memory.topics.channelPausedHeadline": [
+    {
+      "type": 0,
+      "value": "Memory is paused for this channel."
+    }
+  ],
+  "memory.topics.denied": [
+    {
+      "type": 0,
+      "value": "You can’t view topics for this channel."
+    }
+  ],
+  "memory.topics.deniedAll": [
+    {
+      "type": 0,
+      "value": "You can’t view topics."
+    }
+  ],
+  "memory.topics.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load topics."
+    }
+  ],
+  "memory.topics.heading": [
+    {
+      "type": 0,
+      "value": "Topics by channel"
+    }
+  ],
+  "memory.topics.itemCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "At least "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " confirmed memory"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "At least "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " confirmed memories"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.topics.noSummaryHeadline": [
+    {
+      "type": 0,
+      "value": "Topics aren’t created until a summary AI is set."
+    }
+  ],
+  "memory.topics.offHeadline": [
+    {
+      "type": 0,
+      "value": "Team memory is off."
+    }
+  ],
+  "memory.topics.pausedHeadline": [
+    {
+      "type": 0,
+      "value": "Team memory is paused."
+    }
   ]
 };

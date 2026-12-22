@@ -13,9 +13,17 @@ import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
 import {
   parseHostedSeatList,
   parseHostedSeatSend,
+  parseHostedSeatWithdraw,
   type HostedSeatListResult,
   type HostedSeatSendResult,
+  type HostedSeatWithdrawResult,
 } from "./seatRequest";
+import {
+  parseQuickAddApprove,
+  parseQuickAddList,
+  type QuickAddApproveResult,
+  type QuickAddListResult,
+} from "./quickAdd";
 
 // =============================================================================
 // REST client for hosted agent connections (ADR-0162 HAP-E3, openapi `agents`).
@@ -158,12 +166,12 @@ export function listHostedConnections(workspaceId: string): Promise<unknown> {
   return hostedRequest(collection(workspaceId));
 }
 
-/** 비밀값 없는 단건. 마법사가 상태 전이를 이걸로 따라간다. */
+/** 비밀값 없는 단건. 마법사와 빠른 추가 복구 재확인이 상태·승인 채널을 이걸로 따라간다. */
 export function getHostedConnection(
   workspaceId: string,
   connectionId: string
 ): Promise<unknown> {
-  return hostedRequest(connection(workspaceId, connectionId));
+  return hostedRequest(connection(workspaceId, connectionId), { cache: "no-store" });
 }
 
 // Do not forward server text or JSON excerpts from this flow.
@@ -559,4 +567,64 @@ export async function listOwnHostedAgentSeatRequests(
 ): Promise<HostedSeatListResult> {
   const res = await seatExchange(`${connection(workspaceId, connectionId)}/seat-requests`, { method: "GET" });
   return res === null ? { kind: "failed" } : parseHostedSeatList(res.status, res.jsonOrNull(), connectionId);
+}
+
+/**
+ * POST …/seat-requests/{seatRequestId}/withdraw — 내 대기 요청 거두기(I3-Q1).
+ * 서버 경로가 아직 없으면(404/405/501) `{ kind: "unsupported" }`를 돌려주며,
+ * 모든 클라이언트의 요청 거두기 호출은 이 함수 한 곳에 모은다.
+ */
+export async function withdrawHostedAgentSeatRequest(
+  workspaceId: string,
+  connectionId: string,
+  seatRequestId: string
+): Promise<HostedSeatWithdrawResult> {
+  const path = `${connection(workspaceId, connectionId)}/seat-requests/${encodeURIComponent(
+    seatRequestId
+  )}/withdraw`;
+  const res = await seatExchange(path, { method: "POST" });
+  return res === null
+    ? { kind: "failed" }
+    : parseHostedSeatWithdraw(res.status, res.jsonOrNull(), seatRequestId);
+}
+
+// ---- 채널 팀 에이전트 빠른 추가 (ADR-0162 증보 17 · #7505 / #7506) ----------
+// 둘 다 던지지 않고 닫힌 결과(`./quickAdd`)를 돌려준다. `cache: "no-store"`, 로그 0.
+// previewToken 은 POST 본문 `{"previewToken": ...}` 외에 어디에도 쓰지 않는다.
+
+/** 채널별 팀 에이전트 빠른 추가 후보 목록 키. 방을 바꾸면 키가 달라져 이전 응답과 섞이지 않는다. */
+export function hostedTeamQuickAddQueryKey(workspaceId: string, channelId: string) {
+  return ["hosted-agents", "quick-add", workspaceId, channelId] as const;
+}
+
+function quickAddCollection(workspaceId: string, channelId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/hosted-team-agents`;
+}
+
+/** GET …/channels/{channel}/hosted-team-agents/addable — 공간 관리자 전용. */
+export async function listAddableHostedTeamAgents(
+  workspaceId: string,
+  channelId: string
+): Promise<QuickAddListResult> {
+  const res = await seatExchange(`${quickAddCollection(workspaceId, channelId)}/addable`, {
+    method: "GET",
+  });
+  return res === null ? { kind: "failed" } : parseQuickAddList(res.status, res.jsonOrNull(), channelId);
+}
+
+/** POST …/channels/{channel}/hosted-team-agents/{connection}/approve — 닫힌 1키 본문. */
+export async function approveHostedTeamAgentQuickAdd(
+  workspaceId: string,
+  channelId: string,
+  connectionId: string,
+  previewToken: string
+): Promise<QuickAddApproveResult> {
+  const path = `${quickAddCollection(workspaceId, channelId)}/${encodeURIComponent(connectionId)}/approve`;
+  const res = await seatExchange(path, {
+    method: "POST",
+    body: JSON.stringify({ previewToken }),
+  });
+  return res === null
+    ? { kind: "failed" }
+    : parseQuickAddApprove(res.status, res.jsonOrNull(), channelId, connectionId);
 }

@@ -74,7 +74,7 @@ describe("도어벨 섹션 구조", () => {
     expect(section).toContain("hosted-doorbell-precheck");
     expect(section).toContain("settings.doorbell.precheckItem1");
     expect(section).toContain("settings.doorbell.precheckItem2");
-    expect(section).toContain("settings.doorbell.precheckItem3");
+    expect(section).not.toContain("settings.doorbell.precheckItem3");
     // 등록(register)·해제(unregister) 호출은 사용자가 제출·확인했을 때만 mutation 으로 간다.
     expect(section.match(/\bregisterHostedDoorbell\(/g)).toHaveLength(1);
     expect(section.match(/unregisterHostedDoorbell\(/g)).toHaveLength(1);

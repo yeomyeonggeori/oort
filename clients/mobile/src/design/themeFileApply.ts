@@ -37,6 +37,37 @@ function backgroundOf(next: {kind: 'none'} | {kind: 'solid' | 'preset'; id: stri
   return isPresetId(next.id) ? {kind: 'preset', id: next.id} : null;
 }
 
+/** 적용 · 입어 보기 전 폰의 원래 모양 스냅샷(#6245). 한 번의 되돌리기로 복원한다. */
+export interface PhoneThemeSnapshot {
+  readonly theme: ThemeRef;
+  readonly choice: ThemeChoice;
+  readonly signal: SignalChoice;
+  readonly background: BackgroundChoice;
+}
+
+/** 지금 폰 모양의 스냅샷을 뜬다. 입어 보기 종료 · 적용 뒤 되돌리기의 기준이다. */
+export function capturePhoneThemeSnapshot(
+  theme: ThemeRef,
+  ports: Pick<PhoneThemePorts, 'choice' | 'signal' | 'background'>,
+): PhoneThemeSnapshot {
+  return {
+    theme,
+    choice: ports.choice,
+    signal: ports.signal,
+    background: ports.background,
+  };
+}
+
+/** 스냅샷으로 폰 모양을 한 번에 되돌린다. */
+export function restorePhoneThemeSnapshot(
+  snapshot: PhoneThemeSnapshot,
+  ports: Pick<PhoneThemePorts, 'restoreTheme' | 'setSignal' | 'setBackground'>,
+): void {
+  ports.restoreTheme(snapshot.theme, snapshot.choice);
+  ports.setSignal(snapshot.signal);
+  ports.setBackground(snapshot.background);
+}
+
 /** 읽은 파일(`readThemeFile`이 통과시킨 값)을 폰에 입힌다. 보기만인 파일에는 세터를 하나도 부르지 않는다. */
 export function applyPhoneThemeFile(look: ThemeFileLook, ports: PhoneThemePorts): PhoneThemeFileResult {
   const colors = judgeThemeFileColors(look, ports.signal);

@@ -102,6 +102,7 @@ export interface LiveActivityViewState {
   readonly lastError: LiveActivityFailureCode | null;
   readonly supported: boolean;
   readonly activitiesEnabled: boolean;
+  readonly serverSupported: boolean;
 }
 
 export interface StartLiveActivityTarget {
@@ -269,6 +270,7 @@ export class LiveActivityController {
       lastError: null,
       supported: this.deps.isSupported(),
       activitiesEnabled: this.deps.areActivitiesEnabled(),
+      serverSupported: false,
     };
   }
 
@@ -277,6 +279,8 @@ export class LiveActivityController {
   isSupported = (): boolean => this.deps.isSupported();
 
   areActivitiesEnabled = (): boolean => this.deps.areActivitiesEnabled();
+
+  isServerSupported = (): boolean => this.state.serverSupported;
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -406,6 +410,10 @@ export class LiveActivityController {
     if (!env) {
       this.setState({lastError: 'apns_env_missing'});
       return {kind: 'rejected', reason: 'apns_env_missing'};
+    }
+    if (!this.state.serverSupported) {
+      this.setState({lastError: 'live_activity_disabled'});
+      return {kind: 'rejected', reason: 'live_activity_disabled'};
     }
 
     const previous = this.state.active;
@@ -582,7 +590,12 @@ export class LiveActivityController {
         registrationState: 'registered',
       };
       this.persistActive(synced);
-      this.setState({phase: 'active', active: synced, lastError: null});
+      this.setState({
+        phase: 'active',
+        active: synced,
+        lastError: null,
+        serverSupported: true,
+      });
       await this.syncNativeStateFromDto(dto);
       return;
     }
@@ -608,10 +621,14 @@ export class LiveActivityController {
       return;
     }
 
+    if (isHardRevocationCode(outcome.status, outcome.code)) {
+      await this.closeLocalOnly(latest.activityId, outcome.code, false);
+      return;
+    }
+
     if (
       outcome.code === 'activity_already_ended' ||
-      outcome.code === 'activity_run_mismatch' ||
-      isHardRevocationCode(outcome.status, outcome.code)
+      outcome.code === 'activity_run_mismatch'
     ) {
       await this.closeLocalOnly(latest.activityId, outcome.code);
       return;
@@ -669,6 +686,7 @@ export class LiveActivityController {
   private async closeLocalOnly(
     activityId: string,
     errorCode: LiveActivityFailureCode | null,
+    serverSupported?: boolean,
   ): Promise<void> {
     this.endedActivityIds.add(activityId);
     this.memoryTokens.delete(activityId);
@@ -683,7 +701,13 @@ export class LiveActivityController {
         phase: errorCode ? 'error' : 'idle',
         active: null,
         lastError: errorCode,
+        ...(serverSupported !== undefined ? {serverSupported} : {}),
       });
+    } else if (
+      serverSupported !== undefined &&
+      this.state.serverSupported !== serverSupported
+    ) {
+      this.setState({serverSupported});
     }
   }
 
@@ -788,6 +812,13 @@ export class LiveActivityController {
     }
 
     // `ok` or non-retryable `401`/`403`/`404`/`503`: server subscription is gone or unreachable permanently.
+    if (
+      outcome.kind === 'rejected' &&
+      outcome.code === 'live_activity_disabled' &&
+      this.state.serverSupported
+    ) {
+      this.setState({serverSupported: false});
+    }
     const stored = this.deps.readStore();
     if (stored.pendingDelete?.activityId === activityId) {
       this.persistActive(this.state.active, null);
@@ -881,6 +912,13 @@ export class LiveActivityController {
         stored.pendingDelete.deviceId,
         stored.pendingDelete.activityId,
       );
+      if (
+        delOutcome.kind === 'rejected' &&
+        delOutcome.code === 'live_activity_disabled' &&
+        this.state.serverSupported
+      ) {
+        this.setState({serverSupported: false});
+      }
       if (delOutcome.kind === 'ok' || (delOutcome.kind === 'rejected' && !delOutcome.retryable)) {
         this.persistActive(this.state.active, null);
       }
@@ -888,6 +926,9 @@ export class LiveActivityController {
 
     const deviceId = this.deps.getRegisteredDeviceId();
     if (!deviceId) {
+      if (this.state.serverSupported) {
+        this.setState({serverSupported: false});
+      }
       // No registered device row yet — if local activity exists with pending_retry,
       // try registering once we have a token; otherwise nothing to query on server.
       const current = this.state.active;
@@ -916,9 +957,14 @@ export class LiveActivityController {
     if (serverOutcome.kind === 'rejected') {
       // Offline revocation / permission loss / session dead / feature disabled (R1–R3).
       if (isHardRevocationCode(serverOutcome.status, serverOutcome.code)) {
-        await this.endAllLocalAndClear(serverOutcome.code);
+        await this.endAllLocalAndClear(serverOutcome.code, false);
       }
       return;
+    }
+
+    // 서버가 Live Activity 엔드포인트(200 OK)로 응답해야 새 시작·교체를 연다(#7988).
+    if (!this.state.serverSupported) {
+      this.setState({serverSupported: true});
     }
 
     const serverDto = serverOutcome.liveActivity;
@@ -1078,6 +1124,7 @@ export class LiveActivityController {
 
   private async endAllLocalAndClear(
     errorCode: LiveActivityFailureCode | null,
+    serverSupported?: boolean,
   ): Promise<void> {
     if (this.state.active) {
       this.endedActivityIds.add(this.state.active.activityId);
@@ -1089,6 +1136,7 @@ export class LiveActivityController {
       phase: errorCode ? 'error' : 'idle',
       active: null,
       lastError: errorCode,
+      ...(serverSupported !== undefined ? {serverSupported} : {}),
     });
   }
 }
@@ -1198,6 +1246,9 @@ export function createLifecycleLiveActivityAdapter(
     areActivitiesEnabled() {
       return lifecycle.areActivitiesEnabled();
     },
+    isServerSupported() {
+      return lifecycle.isServerSupported();
+    },
     async start(target) {
       const result = await lifecycle.startFollowing({
         workspaceId: target.workspaceId,
@@ -1256,12 +1307,23 @@ export function createLifecycleLiveActivityAdapter(
         }
       });
     },
+    subscribeAvailability(listener) {
+      let lastServerSupported = lifecycle.isServerSupported();
+      return lifecycle.subscribe(() => {
+        const nextServerSupported = lifecycle.isServerSupported();
+        if (nextServerSupported !== lastServerSupported) {
+          lastServerSupported = nextServerSupported;
+          listener();
+        }
+      });
+    },
   };
 }
 
 export interface MockLiveActivityAdapter extends LiveActivityAdapter {
   setSupported(supported: boolean): void;
   setActivitiesEnabled(enabled: boolean): void;
+  setServerSupported(supported: boolean): void;
   simulateLockScreenDismiss(): void;
   simulateExpire(): void;
   getStartCallCount(): number;
@@ -1271,6 +1333,7 @@ export interface MockLiveActivityAdapter extends LiveActivityAdapter {
 export interface MockLiveActivityAdapterOptions {
   readonly supported?: boolean;
   readonly activitiesEnabled?: boolean;
+  readonly serverSupported?: boolean;
   readonly now?: () => number;
   readonly onStart?: (target: LiveActivityTarget) => Promise<void> | void;
   readonly onStop?: (params: {
@@ -1282,13 +1345,15 @@ export interface MockLiveActivityAdapterOptions {
 
 /**
  * 단위 시험용 모의 어댑터.
- * 지원 여부와 iOS 실시간 현황 설정은 명시 주입이 없으면 LA-P1 네이티브 모듈에서 읽는다.
+ * 지원 여부와 iOS 실시간 현황 설정은 명시 주입이 없으면 LA-P1 네이티브 모듈에서 읽고,
+ * 서버 지원 여부는 fail-closed 기본값(false)을 따른다.
  */
 export function createMockLiveActivityAdapter(
   options: MockLiveActivityAdapterOptions = {},
 ): MockLiveActivityAdapter {
   let supportedOverride = options.supported;
   let activitiesEnabledOverride = options.activitiesEnabled;
+  let serverSupportedOverride = options.serverSupported;
   const now = options.now ?? (() => Date.now());
   let current: ActiveLiveActivity | null = null;
   let sequence = 0;
@@ -1318,6 +1383,9 @@ export function createMockLiveActivityAdapter(
     },
     areActivitiesEnabled() {
       return activitiesEnabledOverride ?? areLiveActivitiesEnabled();
+    },
+    isServerSupported() {
+      return serverSupportedOverride ?? false;
     },
     async start(target) {
       startCalls += 1;
@@ -1367,6 +1435,9 @@ export function createMockLiveActivityAdapter(
     setActivitiesEnabled(next) {
       activitiesEnabledOverride = next;
     },
+    setServerSupported(next) {
+      serverSupportedOverride = next;
+    },
     simulateLockScreenDismiss() {
       if (current === null) return;
       const ended = current;
@@ -1413,6 +1484,7 @@ export function createDefaultLiveActivityAdapter(): LiveActivityAdapter {
 export interface LiveActivitySnapshot {
   readonly supported: boolean;
   readonly activitiesEnabled: boolean;
+  readonly serverSupported: boolean;
   readonly active: ActiveLiveActivity | null;
   readonly expiredRunIds: ReadonlySet<string>;
   readonly busyRunId: string | null;
@@ -1466,9 +1538,13 @@ export function createLiveActivityController(
     (options.initialExpiredRunIds ?? []).map(id => id.toLowerCase()),
   );
 
+  const readServerSupported = (): boolean =>
+    adapter.isServerSupported?.() === true;
+
   let snapshot: LiveActivitySnapshot = {
     supported: adapter.isSupported(),
     activitiesEnabled: adapter.areActivitiesEnabled(),
+    serverSupported: readServerSupported(),
     active: options.initialActive ?? null,
     expiredRunIds: initialExpired,
     busyRunId: null,
@@ -1550,6 +1626,20 @@ export function createLiveActivityController(
 
   const unsubscribeExternal =
     adapter.subscribeExternalEnd?.(handleExternalEnd) ?? null;
+  const unsubscribeAvailability =
+    adapter.subscribeAvailability?.(() => {
+      if (disposed) return;
+      const supported = adapter.isSupported();
+      const activitiesEnabled = adapter.areActivitiesEnabled();
+      const serverSupported = readServerSupported();
+      if (
+        supported !== snapshot.supported ||
+        activitiesEnabled !== snapshot.activitiesEnabled ||
+        serverSupported !== snapshot.serverSupported
+      ) {
+        emit({...snapshot, supported, activitiesEnabled, serverSupported});
+      }
+    }) ?? null;
 
   if (snapshot.active !== null) {
     scheduleExpiryTimer(snapshot.active);
@@ -1568,11 +1658,13 @@ export function createLiveActivityController(
     refreshAvailability() {
       const supported = adapter.isSupported();
       const activitiesEnabled = adapter.areActivitiesEnabled();
+      const serverSupported = readServerSupported();
       if (
         supported !== snapshot.supported ||
-        activitiesEnabled !== snapshot.activitiesEnabled
+        activitiesEnabled !== snapshot.activitiesEnabled ||
+        serverSupported !== snapshot.serverSupported
       ) {
-        emit({...snapshot, supported, activitiesEnabled});
+        emit({...snapshot, supported, activitiesEnabled, serverSupported});
       }
     },
     clearError(runId) {
@@ -1583,8 +1675,15 @@ export function createLiveActivityController(
     async start(target) {
       const supported = adapter.isSupported();
       const activitiesEnabled = adapter.areActivitiesEnabled();
-      if (!supported || !activitiesEnabled) {
-        emit({...snapshot, supported, activitiesEnabled, error: null});
+      const serverSupported = readServerSupported();
+      if (!supported || !activitiesEnabled || !serverSupported) {
+        emit({
+          ...snapshot,
+          supported,
+          activitiesEnabled,
+          serverSupported,
+          error: null,
+        });
         return {ok: false, reason: 'disabled'};
       }
       if (inFlight) {
@@ -1600,6 +1699,7 @@ export function createLiveActivityController(
         ...snapshot,
         supported,
         activitiesEnabled,
+        serverSupported,
         busyRunId: target.runId,
         busyAction: 'starting',
         error: null,
@@ -1688,6 +1788,7 @@ export function createLiveActivityController(
       try {
         const current = await adapter.getCurrent();
         if (disposed) return;
+        const serverSupported = readServerSupported();
         const currentTime = now();
         if (current !== null && currentTime >= current.expiresAtMs) {
           const nextExpired = new Set(snapshot.expiredRunIds);
@@ -1697,6 +1798,7 @@ export function createLiveActivityController(
             ...snapshot,
             supported,
             activitiesEnabled,
+            serverSupported,
             active: null,
             expiredRunIds: nextExpired,
           });
@@ -1713,6 +1815,7 @@ export function createLiveActivityController(
             ...snapshot,
             supported,
             activitiesEnabled,
+            serverSupported,
             active: null,
             expiredRunIds: nextExpired,
           });
@@ -1722,18 +1825,25 @@ export function createLiveActivityController(
           ...snapshot,
           supported,
           activitiesEnabled,
+          serverSupported,
           active: current,
         });
         scheduleExpiryTimer(current);
       } catch {
         if (disposed) return;
-        emit({...snapshot, supported, activitiesEnabled});
+        emit({
+          ...snapshot,
+          supported,
+          activitiesEnabled,
+          serverSupported: readServerSupported(),
+        });
       }
     },
     dispose() {
       disposed = true;
       clearExpiryTimer();
       unsubscribeExternal?.();
+      unsubscribeAvailability?.();
       listeners.clear();
     },
   };

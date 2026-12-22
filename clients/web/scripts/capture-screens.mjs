@@ -12387,8 +12387,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
 
   await shoot("empty", surface(connection), async (page) => {
     await page.getByTestId("hosted-doorbell-empty").waitFor({ state: "visible" });
-    // #3523: 미등록이면 시작 전 준비물 셋과 「서버는 저장할 때 알 수 있다」 한 줄이 같이 선다.
-    await page.getByTestId("hosted-doorbell-precheck").waitFor({ state: "visible" });
+    // #8023: 쓸 수 없는 설치는 사실 한 줄만 서고 준비물 · 한도는 감춘다.
   });
 
   await shoot(
@@ -12408,15 +12407,17 @@ async function captureHostedDoorbellScenes(browser, scheme) {
     }
   );
 
+  const registeredRow = {
+    ...connection,
+    doorbellUrl: "https://hooks.example.com/doorbell",
+    doorbellSecretMasked: "••••wxyz",
+    doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
+    doorbellLastStatus: "ok_200",
+  };
+
   await shoot(
     "registered",
-    surface({
-      ...connection,
-      doorbellUrl: "https://hooks.example.com/doorbell",
-      doorbellSecretMasked: "••••wxyz",
-      doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
-      doorbellLastStatus: "ok_200",
-    }),
+    surface(registeredRow),
     async (page) => {
       await page
         .getByTestId("hosted-doorbell-registered")
@@ -12426,7 +12427,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
 
   await shoot(
     "error",
-    surface(connection, (route) =>
+    surface(registeredRow, (route) =>
       route.fulfill({
         status: 400,
         contentType: "application/json",
@@ -12449,7 +12450,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
 
   await shoot(
     "gate-off",
-    surface(connection, (route) =>
+    surface(registeredRow, (route) =>
       route.fulfill({ status: 404, body: "" })
     ),
     async (page) => {
@@ -12463,13 +12464,6 @@ async function captureHostedDoorbellScenes(browser, scheme) {
   );
 
   // #7467: 벨 시험 — 두드림 도착만 있고 에이전트 읽기 근거 없음(읽음 성공 0건) + 좁은 폭(400px).
-  const registeredRow = {
-    ...connection,
-    doorbellUrl: "https://hooks.example.com/doorbell",
-    doorbellSecretMasked: "••••wxyz",
-    doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
-    doorbellLastStatus: "ok_200",
-  };
   await shoot(
     "test-knock-only",
     async (context) => {

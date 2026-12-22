@@ -47,6 +47,7 @@ vi.mock("@momo/core/lib/api", async importOriginal => ({
   ...await importOriginal<typeof import("@momo/core/lib/api")>(),
   fetchInbox: (ws: string, query: { limit: number }) => query.limit === 1 ? api.probe(ws) : api.inbox(ws),
   fetchWorkHosts: async () => [],
+  listChannels: async () => [],
   listPlugins: async () => ({ plugins: [] }),
 }));
 vi.mock("@/features/hostedAgents/hostedCredentialScope", () => ({
@@ -55,8 +56,10 @@ vi.mock("@/features/hostedAgents/hostedCredentialScope", () => ({
 vi.mock("@/features/settings/webhookCredentialScope", () => ({
   webhookListQuery: (ws: string) => ({ queryKey: ["webhooks", ws], queryFn: async () => [] }),
 }));
-vi.mock("@/features/workspace/useWorkspace", () => ({
+vi.mock("@/features/workspace/useWorkspace", async importOriginal => ({
+  ...await importOriginal<typeof import("@/features/workspace/useWorkspace")>(),
   useChannels: () => ({ groups: { channels: [], dms: [] } }),
+  useDirectory: () => ({ directory: undefined }),
   useReadStates: () => ({ byChannel: new Map(), dataUpdatedAt: 0 }),
 }));
 vi.mock("@/features/inbox/useInbox", () => ({
