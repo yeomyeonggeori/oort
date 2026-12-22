@@ -346,6 +346,38 @@ pub async fn agent_holds_live_work_item_lease_in_tx(
     .await
 }
 
+/// Of `runs` (run id, agent member id), those that still have an unfinished `agent_job`: a turn that is
+/// waiting, being worked on, or due to be tried again. ADR-0222 증보 K3 reads it to tell a `failed` run
+/// with an attempt left from one that is over (#8071). Lives here so every `outbox` query stays inside
+/// `momo-outbox` (invariant #3).
+pub async fn runs_with_unfinished_job_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    runs: &[(Uuid, Uuid)],
+) -> Result<std::collections::HashSet<Uuid>, sqlx::Error> {
+    if runs.is_empty() {
+        return Ok(Default::default());
+    }
+    let ids: Vec<String> = runs.iter().map(|(run, _)| run.to_string()).collect();
+    let agents: Vec<Uuid> = runs.iter().map(|(_, agent)| *agent).collect();
+    let found: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT lower(o.payload->>'run_id') FROM outbox o \
+          WHERE o.workspace_id = $1 AND o.kind = 'agent_job' \
+            AND o.status IN ('pending', 'processing') \
+            AND o.partition_key = ANY($2) \
+            AND lower(o.payload->>'run_id') = ANY($3)",
+    )
+    .bind(workspace_id)
+    .bind(&agents)
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(found
+        .iter()
+        .filter_map(|raw| Uuid::parse_str(raw).ok())
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
