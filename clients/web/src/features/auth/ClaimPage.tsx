@@ -27,13 +27,11 @@ import { InlineBanner } from "@/features/common/States";
 import { useBrowserOffline } from "@/features/common/useOffline";
 import { recordFreshSignupFirstRun } from "@/features/welcome/freshSignupFirstRun";
 import { OwnerOnboarding } from "@/features/onboarding/OwnerOnboarding";
-import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
 import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
 import {
   ONBOARDING_ACTION_CLASS,
   ONBOARDING_FIELD_CLASS,
   OnboardingColumn,
-  OnboardingFrame,
 } from "@/features/onboarding/guide/OnboardingFrame";
 import {
   finishOwnerOnboardingInvite,
@@ -43,6 +41,7 @@ import { replacePersistedMember } from "@/lib/session";
 import { readClaimToken } from "./claimPath";
 import { takeServerBeforeClaim } from "./claimHandoff";
 import { ServerChip } from "./connectParts";
+import { EntryGuide, EntryScene } from "./scene/EntryScene";
 import {
   holdSessionRestore,
   releaseSessionRestore,
@@ -52,8 +51,8 @@ import { useBlockedReason } from "@/features/common/BlockedReason";
 // Reading this as: onboarding claim-password form for self-host operators on
 // web+Tauri, density 5/10, motion 2/10.
 //
-// 온보딩 2.0 D1″(ADR-0193 D11, #2811): 카드와 C2-04 락업 대신 새벽하늘 바닥 위에
-// 코메토 머리 + 한 문장. 점은 claim 경로 넷의 첫 칸이다(ADR-0185 증보 §5-2).
+// 온보딩 2.0 D1″(ADR-0193 D11, #2811): 첫 화면과 같은 장면(`scene/EntryScene`, #8155)
+// 옆에 한 문장과 칸. 점은 claim 경로 넷의 첫 칸이다(ADR-0185 증보 §5-2).
 // 비밀번호 규칙·실패 착지·세션 보류 순서는 그대로다.
 //
 // 링크의 종류(`claimKind`, ADR-0215 D6)는 **응답을 받은 뒤에야** 안다(404·400·429에는 서버가 싣지
@@ -246,7 +245,8 @@ export function ClaimPage({
     : PASSWORD_DESCRIBED_BY;
 
   return (
-    <OnboardingFrame
+    <EntryScene
+      expression={expressionForState(guideState)}
       top={
         <header
           className="onboarding-step-chrome"
@@ -260,8 +260,7 @@ export function ClaimPage({
       }
     >
       <OnboardingColumn testId="claim-column">
-        <ComettoGuide
-          as="h1"
+        <EntryGuide
           expression={expressionForState(guideState)}
           line={guideLine}
           lineTestId="claim-title"
@@ -418,6 +417,6 @@ export function ClaimPage({
           </>
         )}
       </OnboardingColumn>
-    </OnboardingFrame>
+    </EntryScene>
   );
 }

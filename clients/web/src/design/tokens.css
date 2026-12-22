@@ -322,6 +322,24 @@
   --onboarding-on-accent: #12111a;
   --onboarding-line: #8b8996;
 
+  /* --- 로그인 전 화면의 장면 (#8155, owner 확정 「나」) ------------------------
+   * 하늘 · 궤도 · 큰 글자의 값이다. 밤과 낮은 앱의 색 모드를 따라가고, 테마를 골라도 하늘은 그대로다(그림의 일부라
+   * 글자를 얹지 않는다). 글과 입력이 놓이는 면(--entry-side)은 셸의 면을 읽어 테마를 따라간다. */
+  --entry-sky-top: light-dark(#a5d0f6, #0a1024);
+  --entry-sky-low: light-dark(#d9e9f6, #18214a);
+  --entry-glow-core: light-dark(#ffb98a, #f08a5e);
+  --entry-glow-mid: light-dark(#ffd3b0, #a7506a);
+  --entry-glow-far: light-dark(#ffe3cc00, #3c3568);
+  --entry-star: light-dark(transparent, #fffaf0);
+  --entry-orbit: light-dark(#fffefc, #ffc79a);
+  --entry-moon: #ff9f55;
+  --entry-word: light-dark(#1b2450, #fbf2e4);
+  --entry-spark: #fff6dc;
+  --entry-spark-glow: #ffe7b0;
+  --entry-side: light-dark(var(--surface), var(--canvas-bottom));
+  --entry-side-edge: light-dark(rgba(255,254,252,.9), rgba(255,250,240,.19));
+  --entry-side-shade: light-dark(rgba(185,136,96,.2), rgba(10,13,24,.6));
+
   /* S0 hero wordmark (#1882 H-1). Closed product scale tops at text-display
    * 20px, which reads as a caption under the 144–192 mark (review: 30×16px
    * "oort" next to a 154–192 mark, 2px off the 14px copy). The lockup beat is
@@ -7429,61 +7447,13 @@
  * 로그인 전 온보딩 2.0 화면 (ADR-0193 D7·D11, #2808 D0 · #2809 D1 · #2810 D1′).
  *
  * 값은 시안 `claudedocs/onboarding-2.0/mockups.html`의 CSS를 옮겼다.
- *   D0     `.d0`       1fr 440 두 칸, 간격 64, 최대 1000. 좁으면 한 칸으로 쌓는다
- *   히어로 `.hero-k`   280(D11 데스크탑). 좁은 창은 200(D11 폰 크기)
- *   워드   `.wordmark` 40 / 800 / -0.045em
+ *   D0 · 틀  장면과 두 칸은 `features/auth/scene/entryScene.css`(#8155)
  *   칸     `.field`    라벨 13/600 잉크 흐림, 간격 6
  *   칩     `.chip`     28 알약, surface-muted, 간격 6
  *   줄     `.svr`      glass, 12 10 12 12 → 반경은 사다리의 lg 14, 초록 점 8
  *   구분   `.divider`  선 1 · 글 12.5 → text-meta
  * 글자 크기는 닫힌 사다리를 쓴다(시안 13·12.5 → text-meta 12, PR 「시안과의 차이」).
  * ========================================================================== */
-
-.onboarding-welcome {
-  display: grid;
-  grid-template-columns: 1fr var(--spacing-onboarding-col);
-  gap: 64px;
-  align-items: center;
-  inline-size: 100%;
-  max-inline-size: 1000px;
-  padding-block-end: var(--spacing-4);
-}
-
-.onboarding-welcome-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spacing-3);
-  text-align: center;
-}
-
-.onboarding-welcome-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-inline-size: 0;
-}
-
-.onboarding-welcome-wordmark {
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1;
-  color: var(--ink);
-}
-
-@media (max-width: 899px) {
-  .onboarding-welcome {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--spacing-6);
-    max-inline-size: var(--spacing-onboarding-col);
-  }
-
-  .onboarding-welcome .cometto-face[data-size="hero"] {
-    inline-size: 200px;
-    block-size: 200px;
-  }
-}
 
 .onboarding-field-block {
   display: flex;
