@@ -101,7 +101,6 @@ interface Snap {
   warnRef: string;
   hoverRef: string;
   pressedRef: string;
-  lineRef: string;
   row: Record<string, string>;
   bar: Record<string, string>;
   barBox: { h: number };
