@@ -6,7 +6,9 @@ import {
   openDirectMessage,
   sendMessage,
   type Channel,
+  type Message,
 } from "@momo/core/lib/api";
+import { apiBase } from "@momo/core/runtime/host";
 import { verdictForRequestFailure, verdictForTransferFailure } from "@momo/core/features/connection/uploadFailure";
 import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
 import { putAttachmentBytes, type UploadHandle, type UploadResult } from "@/features/attachments/uploadTransport";
@@ -21,6 +23,8 @@ import { putAttachmentBytes, type UploadHandle, type UploadResult } from "@/feat
 //                                 PUT 은 베어러를 싣지 않고 CSP 감지를 하는 유일한 길이다.
 //   3. sendMessage                본문과 첨부를 한 메시지로. clientMsgId 멱등.
 //
+// 사진이 없으면(#8136) 2는 없고 3이 「말만으로 부탁한 만들기」 표시를 싣는다. 표시는 사진이 있는가 하나로 정해지고 부르는 쪽이 따로 넘기지 않는다.
+//
 // 다시 시도는 실패한 단계에서 이어 간다: 이미 연 DM과 올린 첨부를 다시 만들지 않고,
 // 보내기를 다시 해도 같은 clientMsgId 라서 서버가 메시지를 하나만 만든다. 입력이 바뀌면
 // 바뀐 만큼만 새로 한다(resumeAttempt).
@@ -30,7 +34,8 @@ export type MakeStep = "dm" | "upload" | "send";
 
 export interface MakeAttempt {
   readonly agentId: string;
-  file: File;
+  /** 원본 사진. 없으면 말만으로 부탁한다. */
+  file: File | null;
   body: string;
   clientMsgId: string;
   channel?: Channel;
@@ -41,7 +46,7 @@ export interface MakeAttempt {
 
 export interface MakeInput {
   agentId: string;
-  file: File;
+  file: File | null;
   body: string;
 }
 
@@ -94,7 +99,7 @@ export interface MakeRunHooks {
 }
 
 /** 이어 갈 수 있는 곳부터 끝까지. 화면이 사라졌으면 "cancelled", 실패하면 MakeStepError. */
-export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, hooks: MakeRunHooks): Promise<{ channel: Channel } | "cancelled"> {
+export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, hooks: MakeRunHooks): Promise<{ channel: Channel; message: Message } | "cancelled"> {
   if (attempt.channel === undefined) {
     hooks.step("dm");
     try {
@@ -106,7 +111,7 @@ export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, 
   }
   const channel = attempt.channel;
   let attachmentId = attempt.attachmentId;
-  if (attachmentId === undefined) {
+  if (attempt.file !== null && attachmentId === undefined) {
     hooks.step("upload");
     try {
       const sanitized = await sanitizeImageFile(attempt.file);
@@ -136,11 +141,23 @@ export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, 
   hooks.step("send");
   attempt.sendStarted = true;
   try {
-    await sendMessage(workspaceId, channel.id, attempt.clientMsgId, attempt.body, { attachmentIds: [attachmentId] });
+    const message = await sendMessage(workspaceId, channel.id, attempt.clientMsgId, attempt.body, attachmentId === undefined ? { expressionMake: true } : { attachmentIds: [attachmentId] });
+    return { channel, message };
   } catch (cause) {
+    if (attempt.file === null && isWordsUnsupported(cause)) refusedServers.add(apiBase());
     throw new MakeStepError("send", cause);
   }
-  return { channel };
+}
+
+// 말만으로 부탁하는 표시를 모르는 서버는 글을 저장하지 않고 422로 답한다(코드 없음). 능력을 미리 물을 길이 서버에 없어서, 한 번 들은 답을 앱이 켜져 있는
+// 동안 기억하고 다음부터는 보내기 전에 말한다.
+const UNKNOWN_KEY_STATUS = 422;
+const refusedServers = new Set<string>();
+const isWordsUnsupported = (cause: unknown): boolean => cause instanceof ApiError && cause.status === UNKNOWN_KEY_STATUS && cause.code === undefined;
+/** 이 서버가 말만으로 부탁하는 길을 모른다고 이미 답했는가. */
+export const wordsRefusedHere = (): boolean => refusedServers.has(apiBase());
+export function forgetRefusedServersForTest(): void {
+  refusedServers.clear();
 }
 
 function statusOf(cause: unknown): number | undefined {
@@ -176,5 +193,5 @@ export function makeFailureKey(step: MakeStep, cause: unknown): PlainMessageKey 
         return "expressions.make.failUpload";
     }
   }
-  return "expressions.make.failSend";
+  return isWordsUnsupported(cause) ? "expressions.make.wordsUnsupported" : "expressions.make.failSend";
 }

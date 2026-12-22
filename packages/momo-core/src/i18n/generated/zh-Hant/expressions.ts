@@ -32,6 +32,108 @@ export const catalog: MessageCatalog = {
       "value": "訪客無法決定此請求。"
     }
   ],
+  "expressions.ask.answered": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "已在對話中回覆"
+    }
+  ],
+  "expressions.ask.arrived": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」的圖片已在對話中"
+    }
+  ],
+  "expressions.ask.dismiss": [
+    {
+      "type": 0,
+      "value": "關閉"
+    }
+  ],
+  "expressions.ask.ended": [
+    {
+      "type": 0,
+      "value": "沒有收到「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」的圖片"
+    }
+  ],
+  "expressions.ask.facts": [
+    {
+      "type": 0,
+      "value": "AI 圖片，無人臉"
+    }
+  ],
+  "expressions.ask.label": [
+    {
+      "type": 0,
+      "value": "請求的貼圖"
+    }
+  ],
+  "expressions.ask.making": [
+    {
+      "type": 0,
+      "value": "正在製作「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
+  "expressions.ask.open": [
+    {
+      "type": 0,
+      "value": "查看對話"
+    }
+  ],
+  "expressions.ask.register": [
+    {
+      "type": 0,
+      "value": "登記"
+    }
+  ],
+  "expressions.ask.rights": [
+    {
+      "type": 0,
+      "value": "這張圖片可以登記"
+    }
+  ],
+  "expressions.ask.sent": [
+    {
+      "type": 0,
+      "value": "已請求「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -68,6 +170,110 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
+    }
+  ],
+  "expressions.make.ask": [
+    {
+      "type": 0,
+      "value": "請"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "製作"
+    }
+  ],
+  "expressions.make.askAnyone": [
+    {
+      "type": 0,
+      "value": "請求製作"
+    }
+  ],
+  "expressions.make.introWords": [
+    {
+      "type": 0,
+      "value": "代理會製作團隊貼圖，結果會以核准卡片出現在對話中。"
+    }
+  ],
+  "expressions.make.name": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "expressions.make.nameMissing": [
+    {
+      "type": 0,
+      "value": "請輸入名稱。"
+    }
+  ],
+  "expressions.make.noPictureAgent": [
+    {
+      "type": 0,
+      "value": "沒有可以製作圖片的代理"
+    }
+  ],
+  "expressions.make.noPictureAgentDetail": [
+    {
+      "type": 0,
+      "value": "在 AI 設定中連接此伺服器的 Hermes 後即可請求。"
+    }
+  ],
+  "expressions.make.photoOptional": [
+    {
+      "type": 0,
+      "value": "原始照片（選填）"
+    }
+  ],
+  "expressions.make.tagRemove": [
+    {
+      "type": 0,
+      "value": "移除"
+    },
+    {
+      "type": 1,
+      "value": "tag"
+    }
+  ],
+  "expressions.make.tags": [
+    {
+      "type": 0,
+      "value": "標籤"
+    }
+  ],
+  "expressions.make.withPhoto": [
+    {
+      "type": 0,
+      "value": "用照片製作"
+    }
+  ],
+  "expressions.make.word": [
+    {
+      "type": 0,
+      "value": "製作「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    }
+  ],
+  "expressions.make.wordsMissing": [
+    {
+      "type": 0,
+      "value": "沒有照片時，請寫下要做什麼。"
+    }
+  ],
+  "expressions.make.wordsUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器目前還不能只憑文字製作。請附上照片。"
     }
   ],
   "expressions.suggest.muted": [

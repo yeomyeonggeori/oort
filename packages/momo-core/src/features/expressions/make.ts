@@ -8,7 +8,8 @@ import { EXPRESSION_LIMITS } from "./types";
 // 화면은 두 가지만 한다: 사람이 고른 것을 검사하고, 에이전트와의 DM에 보낼 한국어
 // 본문 한 덩이로 만든다. 그림을 만드는 일(에이전트)도 움직임을 입히는 일(서버 조립)도
 // 여기 없다. 원본 사진은 같은 메시지의 첨부로 가고, 본문에는 파일 이름·주소·id를
-// 싣지 않는다.
+// 싣지 않는다. 사진 없이 말만으로도 부탁한다(#8136): 그때 본문은 첫 문장이 다르고, 이름과
+// 꼬리표를 정했으면 두 줄이 더 선다.
 //
 // 프리셋 표(프레임 수·지연)는 G3.3이 정본이다. 값을 바꾸는 것은 ADR 증보로만 하고
 // 시험이 이 값을 잰다. 이름과 설명은 화면 몫이라 이 파일이 정한다.
@@ -92,6 +93,7 @@ export function fitsStillInput(width: number, height: number): boolean {
 }
 
 export type MakeIssue =
+  | "words_missing"
   | "motion_missing"
   | "presets_unknown"
   | "presets_duplicate"
@@ -106,6 +108,11 @@ export interface MakeSelection {
   readonly still?: boolean;
   readonly note?: string;
   readonly size?: number;
+  /** 원본 사진이 있는가. 말하지 않으면 있다. 없으면 이름이나 메모 가운데 하나는 있어야 한다. */
+  readonly photo?: boolean;
+  /** 이 이모티콘을 부를 이름과 꼬리표(이미 등록 한도 안의 값). 낱말로 부탁할 때만 준다. */
+  readonly name?: string;
+  readonly tags?: readonly string[];
 }
 
 export type MakeMotion =
@@ -117,6 +124,9 @@ export interface MakeSpec {
   readonly motion: MakeMotion;
   readonly note: string;
   readonly size: MakeSize;
+  readonly photo: boolean;
+  readonly name: string;
+  readonly tags: readonly string[];
 }
 
 export type MakeCheck =
@@ -128,6 +138,9 @@ export function makeNoteLength(note: string): number {
   return Array.from(note.trim()).length;
 }
 
+/** 줄 목록의 한 줄에 들어갈 글: 줄바꿈과 공백 뭉치를 한 칸으로. */
+const oneLine = (text: string): string => text.trim().replace(/\s+/g, " ");
+
 const KNOWN_PRESETS: ReadonlySet<string> = new Set(MOTION_PRESET_IDS);
 
 export function checkMakeSelection(selection: MakeSelection): MakeCheck {
@@ -135,7 +148,10 @@ export function checkMakeSelection(selection: MakeSelection): MakeCheck {
   const still = selection.still === true;
   const size = selection.size ?? MAKE_DEFAULT_SIZE;
   const note = (selection.note ?? "").trim();
+  const photo = selection.photo ?? true;
+  const name = oneLine(selection.name ?? "");
   const issues: MakeIssue[] = [];
+  if (!photo && name === "" && note === "") issues.push("words_missing");
   if (raw.length === 0 && !still) issues.push("motion_missing");
   if (raw.some((id) => !KNOWN_PRESETS.has(id))) issues.push("presets_unknown");
   if (new Set(raw).size !== raw.length) issues.push("presets_duplicate");
@@ -151,8 +167,11 @@ export function checkMakeSelection(selection: MakeSelection): MakeCheck {
         ? { kind: "still" }
         : { kind: "presets", presets: MOTION_PRESET_IDS.filter((id) => raw.includes(id)) },
       // 줄 목록의 한 줄에 들어가므로 안의 줄바꿈과 공백 뭉치는 한 칸으로 접는다.
-      note: note.replace(/\s+/g, " "),
+      note: oneLine(note),
       size: size as MakeSize,
+      photo,
+      name,
+      tags: (selection.tags ?? []).map(oneLine).filter((tag) => tag !== ""),
     },
   };
 }
@@ -175,11 +194,13 @@ export class MakeSelectionError extends Error {
  *   - 움직임: 통통(bounce), 반짝(sparkle)
  *   - 크기: 360
  *   - 요청: 웃는 얼굴로
+ *
+ * 사진이 없으면 첫 문장에서 「이 사진으로」가 빠지고, 이름과 꼬리표를 정했으면 그대로 쓰라는 두 줄이 선다.
  */
 export function buildMakeRequest(selection: MakeSelection): string {
   const check = checkMakeSelection(selection);
   if (!check.ok) throw new MakeSelectionError(check.issues);
-  const { motion, note, size } = check.spec;
+  const { motion, note, size, photo, name, tags } = check.spec;
   const still = motion.kind === "still";
   const motionLine = motion.kind === "still"
     ? requestText.stillMotion
@@ -187,10 +208,14 @@ export function buildMakeRequest(selection: MakeSelection): string {
         .map((id) => `${requestText.motionNames[id]}(${id})`)
         .join(", ");
   const lines = [
-    still ? requestText.stillRequest : requestText.animatedRequest,
+    photo
+      ? still ? requestText.stillRequest : requestText.animatedRequest
+      : still ? requestText.stillWordsRequest : requestText.animatedWordsRequest,
     `${requestText.motion}${motionLine}`,
     `${requestText.size}${size}`,
   ];
+  if (name !== "") lines.push(`${requestText.name}${name}`);
+  if (tags.length > 0) lines.push(`${requestText.tags}${tags.join(", ")}`);
   if (note !== "") lines.push(`${requestText.note}${note}`);
   return lines.join("\n");
 }

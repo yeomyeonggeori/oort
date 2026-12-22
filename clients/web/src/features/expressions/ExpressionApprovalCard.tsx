@@ -1,18 +1,16 @@
 import koExpressions from "../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/expressions.json";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { record, expressionResultPayload } from "./cards";
+import { decideExpression, ExpressionDecisionError } from "./approvalDecision";
 import { useEffect, useRef, useState } from "react";
-import { authedResponse } from "@momo/core/lib/api";
-import { expressionApprovalSummary, expressionDecider, expressionLinkDecision } from "@momo/core/features/expressions/cards";
+import { expressionApprovalSummary, expressionDecider } from "@momo/core/features/expressions/cards";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { expressionResultMessage } from "@momo/core/features/expressions/message";
 import type { ExpressionApproval, ExpressionChoice, ExpressionDraft, ExpressionLinkChoice, ExpressionResult } from "@momo/core/features/expressions/types";
-import { interpretReceipt, newDecisionId, type ApprovalDecisionReceipt } from "@momo/core/features/timeline/approvalDecision";
+import { newDecisionId } from "@momo/core/features/timeline/approvalDecision";
 import type { AgentApprovalCard } from "@momo/core/features/timeline/agentCardModel";
-import { currentAccountKey } from "@/app/queryClient";
 import { getCurrentSlot } from "@/lib/session";
-import { useSettledApproval, rememberSettledApproval } from "@/features/timeline/settledApprovals";
+import { useSettledApproval } from "@/features/timeline/settledApprovals";
 import { seedComposerText } from "@/features/chat/draftStore";
 import { Button } from "@/design/ui/button";
 import { ExpressionDraftCard, type ExpressionDecisionNote } from "./ExpressionDraftCard";
@@ -72,35 +70,22 @@ export function ExpressionApprovalCard({ card, payload, result, directory }: {
     if (!store || !card.approvalId || !pending || lock.current || offline || (choice && !validScope)) return;
     const selected = drafts.find((draft) => draft.draftId === choice?.draftId);
     if (choice && selected?.subjectMemberId && selected.subjectMemberId !== store.memberId) throw new Error("subject");
-    const startedAccountKey = currentAccountKey();
     lock.current = true; setBusy(true); setError(null);
-    // 실패의 한 줄(#5966, 시안 11 X5-나): 까닭을 아는 것(권한 없음 · 바뀐 미리보기)은 그 말로, 모르는 것(망 · 서버 오류 · 낡은 응답)은
-    // 「잠시 뒤에 다시」로. 링크 후보에는 미리보기가 없으니 미리보기를 말하지 않는다. 줄은 이 카드에 하나만 선다.
-    let failure: PlainMessageKey = choice ? "expressions.approval.approveRetry" : "expressions.approval.declineRetry";
+    // 줄은 이 카드에 하나만 선다(#5966). 어느 말인지는 `decideExpression`이 정한다.
     const pin = choice ? JSON.stringify(choice) : "reject";
     const key = keys.current.get(pin) ?? newDecisionId(); keys.current.set(pin, key);
     try {
-      const response = await authedResponse(`${store.base}/approvals/${card.approvalId}/decision`, { method: "POST", body: JSON.stringify({ approval_id: card.approvalId, approve: !!choice, client_decision_id: key, ...(choice ? { expressionChoice: choice } : {}) }) });
-      const receipt = response.json<ApprovalDecisionReceipt>();
-      // ADR-0218 §18 (#5934): a link approval answers in two ways of its own before the usual reading. A fetch
-      // that failed puts its reason on that candidate and leaves the card pending; a busy server took nothing.
-      const link = choice && !("sha256" in choice) ? expressionLinkDecision(response.status, receipt.status) : null;
-      if (link !== null) {
-        keys.current.delete(pin);
-        if (link.kind === "busy") return "link_busy";
-        const failed = link.code;
-        setDrafts((items) => items.map((item): ExpressionDraft => item.draftId === choice?.draftId ? { ...item, state: "manual_upload_required", code: failed, media: null } : item));
-        return "link_failed";
-      }
-      const outcome = interpretReceipt(response.status, receipt);
-      if (response.status === 403) failure = "expressions.approval.decisionForbidden";
-      else if (outcome.kind === "error" && choice && "sha256" in choice && outcome.errorCode === "idempotency_conflict") failure = "expressions.approval.decisionFailed";
-      if (outcome.kind === "error") { if (outcome.errorCode === "idempotency_conflict") keys.current.delete(pin); throw new Error("decision"); }
-      if (!outcome.status || outcome.status === "pending") throw new Error("pending");
-      rememberSettledApproval(card.approvalId, { status: outcome.status, noteKey: outcome.status === "approved" ? "expressions.approval.saved" : "expressions.set.settledDone" }, startedAccountKey);
-      setLocalResult(expressionResultPayload({ result: record(receipt).result }));
-      await store.refresh();
-    } catch { setError(failure); throw new Error("expression decision"); }
+      const outcome = await decideExpression(store, card.approvalId, key, choice);
+      if (outcome.kind === "settled") { setLocalResult(outcome.result); return; }
+      keys.current.delete(pin);
+      if (outcome.link.kind === "busy") return "link_busy";
+      const failed = outcome.link.code;
+      setDrafts((items) => items.map((item): ExpressionDraft => item.draftId === choice?.draftId ? { ...item, state: "manual_upload_required", code: failed, media: null } : item));
+      return "link_failed";
+    } catch (cause) {
+      if (cause instanceof ExpressionDecisionError) { if (cause.renew) keys.current.delete(pin); setError(cause.key); }
+      throw cause;
+    }
     finally { lock.current = false; setBusy(false); }
   }
   if (!store) return <p className="text-body">{formatMessage("expressions.approval.libraryUnavailable")}</p>;

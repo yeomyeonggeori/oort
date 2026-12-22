@@ -32,6 +32,108 @@ export const catalog: MessageCatalog = {
       "value": "Los invitados no pueden decidir esta solicitud."
     }
   ],
+  "expressions.ask.answered": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " respondió en la conversación"
+    }
+  ],
+  "expressions.ask.arrived": [
+    {
+      "type": 0,
+      "value": "La imagen de «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "» está en la conversación"
+    }
+  ],
+  "expressions.ask.dismiss": [
+    {
+      "type": 0,
+      "value": "Cerrar"
+    }
+  ],
+  "expressions.ask.ended": [
+    {
+      "type": 0,
+      "value": "No llegó ninguna imagen de «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "expressions.ask.facts": [
+    {
+      "type": 0,
+      "value": "Imagen de IA, sin rostros humanos"
+    }
+  ],
+  "expressions.ask.label": [
+    {
+      "type": 0,
+      "value": "Emoticono pedido"
+    }
+  ],
+  "expressions.ask.making": [
+    {
+      "type": 0,
+      "value": "Creando «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "expressions.ask.open": [
+    {
+      "type": 0,
+      "value": "Ver conversación"
+    }
+  ],
+  "expressions.ask.register": [
+    {
+      "type": 0,
+      "value": "Registrar"
+    }
+  ],
+  "expressions.ask.rights": [
+    {
+      "type": 0,
+      "value": "Esta imagen se puede registrar"
+    }
+  ],
+  "expressions.ask.sent": [
+    {
+      "type": 0,
+      "value": "Has pedido «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -64,6 +166,106 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
+    }
+  ],
+  "expressions.make.ask": [
+    {
+      "type": 0,
+      "value": "Pedir a "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "expressions.make.askAnyone": [
+    {
+      "type": 0,
+      "value": "Pedir"
+    }
+  ],
+  "expressions.make.introWords": [
+    {
+      "type": 0,
+      "value": "El agente crea un emoticono del equipo y el resultado llega a la conversación como tarjeta de aprobación."
+    }
+  ],
+  "expressions.make.name": [
+    {
+      "type": 0,
+      "value": "Nombre"
+    }
+  ],
+  "expressions.make.nameMissing": [
+    {
+      "type": 0,
+      "value": "Escribe un nombre."
+    }
+  ],
+  "expressions.make.noPictureAgent": [
+    {
+      "type": 0,
+      "value": "Ningún agente puede crear imágenes"
+    }
+  ],
+  "expressions.make.noPictureAgentDetail": [
+    {
+      "type": 0,
+      "value": "Conecta el Hermes de este servidor en los ajustes de IA para pedirlo."
+    }
+  ],
+  "expressions.make.photoOptional": [
+    {
+      "type": 0,
+      "value": "Foto original (opcional)"
+    }
+  ],
+  "expressions.make.tagRemove": [
+    {
+      "type": 0,
+      "value": "Quitar "
+    },
+    {
+      "type": 1,
+      "value": "tag"
+    }
+  ],
+  "expressions.make.tags": [
+    {
+      "type": 0,
+      "value": "Etiquetas"
+    }
+  ],
+  "expressions.make.withPhoto": [
+    {
+      "type": 0,
+      "value": "Crear con una foto"
+    }
+  ],
+  "expressions.make.word": [
+    {
+      "type": 0,
+      "value": "Crear «"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "expressions.make.wordsMissing": [
+    {
+      "type": 0,
+      "value": "Sin foto, escribe qué quieres crear."
+    }
+  ],
+  "expressions.make.wordsUnsupported": [
+    {
+      "type": 0,
+      "value": "Este servidor aún no puede crear solo con palabras. Adjunta una foto."
     }
   ],
   "expressions.suggest.muted": [

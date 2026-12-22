@@ -32,6 +32,108 @@ export const catalog: MessageCatalog = {
       "value": "访客无法决定此请求。"
     }
   ],
+  "expressions.ask.answered": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "已在对话中回复"
+    }
+  ],
+  "expressions.ask.arrived": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”的图片已在对话中"
+    }
+  ],
+  "expressions.ask.dismiss": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "expressions.ask.ended": [
+    {
+      "type": 0,
+      "value": "没有收到“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”的图片"
+    }
+  ],
+  "expressions.ask.facts": [
+    {
+      "type": 0,
+      "value": "AI 图片，无人脸"
+    }
+  ],
+  "expressions.ask.label": [
+    {
+      "type": 0,
+      "value": "请求的表情"
+    }
+  ],
+  "expressions.ask.making": [
+    {
+      "type": 0,
+      "value": "正在制作“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "expressions.ask.open": [
+    {
+      "type": 0,
+      "value": "查看对话"
+    }
+  ],
+  "expressions.ask.register": [
+    {
+      "type": 0,
+      "value": "登记"
+    }
+  ],
+  "expressions.ask.rights": [
+    {
+      "type": 0,
+      "value": "这张图片可以登记"
+    }
+  ],
+  "expressions.ask.sent": [
+    {
+      "type": 0,
+      "value": "已请求“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -68,6 +170,110 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
+    }
+  ],
+  "expressions.make.ask": [
+    {
+      "type": 0,
+      "value": "请"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "制作"
+    }
+  ],
+  "expressions.make.askAnyone": [
+    {
+      "type": 0,
+      "value": "请求制作"
+    }
+  ],
+  "expressions.make.introWords": [
+    {
+      "type": 0,
+      "value": "智能体会制作团队表情，结果会以审批卡片出现在对话中。"
+    }
+  ],
+  "expressions.make.name": [
+    {
+      "type": 0,
+      "value": "名称"
+    }
+  ],
+  "expressions.make.nameMissing": [
+    {
+      "type": 0,
+      "value": "请输入名称。"
+    }
+  ],
+  "expressions.make.noPictureAgent": [
+    {
+      "type": 0,
+      "value": "没有可以制作图片的智能体"
+    }
+  ],
+  "expressions.make.noPictureAgentDetail": [
+    {
+      "type": 0,
+      "value": "在 AI 设置中连接此服务器的 Hermes 后即可请求。"
+    }
+  ],
+  "expressions.make.photoOptional": [
+    {
+      "type": 0,
+      "value": "原始照片（可选）"
+    }
+  ],
+  "expressions.make.tagRemove": [
+    {
+      "type": 0,
+      "value": "移除"
+    },
+    {
+      "type": 1,
+      "value": "tag"
+    }
+  ],
+  "expressions.make.tags": [
+    {
+      "type": 0,
+      "value": "标签"
+    }
+  ],
+  "expressions.make.withPhoto": [
+    {
+      "type": 0,
+      "value": "用照片制作"
+    }
+  ],
+  "expressions.make.word": [
+    {
+      "type": 0,
+      "value": "制作“"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "expressions.make.wordsMissing": [
+    {
+      "type": 0,
+      "value": "没有照片时，请写下要做什么。"
+    }
+  ],
+  "expressions.make.wordsUnsupported": [
+    {
+      "type": 0,
+      "value": "此服务器暂时不能只凭文字制作。请附上照片。"
     }
   ],
   "expressions.suggest.muted": [
