@@ -129,8 +129,8 @@ const CAPTURE_SRC = readFileSync(
   new URL("../../scripts/capture-screens.mjs", import.meta.url),
   "utf8"
 );
-const QUICKSWITCHER_SRC = readFileSync(
-  new URL("../app/QuickSwitcher.tsx", import.meta.url),
+const PALETTE_ITEM_SRC = readFileSync(
+  new URL("../app/paletteItemClass.ts", import.meta.url),
   "utf8"
 );
 const DRAFTS_SRC = readFileSync(
@@ -405,7 +405,9 @@ function hasPressScaleClass(text: string): boolean {
 function hasFillPress(text: string): boolean {
   return (
     /(?<![\w-])active:bg-surface-pressed/.test(text) ||
-    /(?<![\w-])press-instant-fill\b/.test(text)
+    /(?<![\w-])press-instant-fill\b/.test(text) ||
+    // 줄 안쪽의 둥근 면으로 눌림을 칠한다(#8127). 크기는 바꾸지 않는다.
+    /(?<![\w-])row-wash(?![\w-])/.test(text)
   );
 }
 
@@ -1750,7 +1752,7 @@ export function Probe() {
     expect(article[0]).toMatch(/active:bg-surface-pressed/);
     expect(article[0]).not.toMatch(/(?<![\w-])press\b/);
     const pending = [
-      ...PENDING_ROW_SRC.matchAll(/"(flex gap-2 px-4[^"]*)"/g),
+      ...PENDING_ROW_SRC.matchAll(/"(flex gap-2 mx-1[^"]*)"/g),
     ].map((m) => m[1]);
     expect(pending, "PendingRow article class").toHaveLength(1);
     expect(pending[0]).toMatch(/active:bg-surface-pressed/);
@@ -1831,13 +1833,12 @@ export function Probe() {
     expect(toggle).toBeTruthy();
     expect(toggle).toMatch(/<label\s+htmlFor=\{testId\}/);
     const rowClass = toggle!.match(/<label[\s\S]*?className=\{cn\(([\s\S]*?)\)\}/)?.[1];
-    expect(rowClass).toMatch(
-      /checked\s*\?\s*"bg-accent-soft active:bg-surface-pressed"/
-    );
+    expect(rowClass).toMatch(/"row-wash /);
+    expect(rowClass).toMatch(/checked && "row-wash-selected"/);
     expect(rowClass).not.toMatch(/(?<![\w-])press\b/);
     expect(toggle).toMatch(/<input[\s\S]*?\bpress\b/);
     expect(constString(SETTINGS_FIELDS_SRC, "SETTINGS_COLLAPSIBLE_SUMMARY_CLASS")).toMatch(
-      /hover:bg-surface-hover active:bg-surface-pressed/
+      /(?<![\w-])row-wash(?![\w-])/
     );
     expect(constString(SETTINGS_FIELDS_SRC, "SETTINGS_COLLAPSIBLE_SUMMARY_CLASS")).not.toMatch(
       /(?<![\w-])press\b/
@@ -2026,7 +2027,7 @@ export function Probe() {
 
   it("초안 행은 채움만 지고 변형이 없다 (B4-3)", () => {
     expect(DRAFTS_SRC).toMatch(
-      /<Link[\s\S]*?className="flex w-full[^"]*hover:bg-surface-hover active:bg-surface-pressed/
+      /<Link[\s\S]*?className="flex w-full[^"]*row-wash /
     );
     expect(DRAFTS_SRC).not.toMatch(
       /<Link[\s\S]*?className="flex w-full[^"]*(?:^|\s)press(?:\s|$)/
@@ -2134,7 +2135,7 @@ export function Probe() {
   });
 
   it("cmdk 선택+active 합성은 selected 채움보다 이긴다 (B4-2)", async () => {
-    const itemClass = constString(QUICKSWITCHER_SRC, "itemClass");
+    const itemClass = constString(PALETTE_ITEM_SRC, "itemClass");
     expect(itemClass).toMatch(/data-\[selected=true\]:bg-accent-soft/);
     expect(itemClass).toMatch(
       /data-\[selected=true\]:active:bg-surface-pressed/

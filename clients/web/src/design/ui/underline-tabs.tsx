@@ -33,8 +33,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 //   밑줄         고른 탭 `border-b-2 border-ink`(2px) / 안 고른 탭 `border-b-0`(0px)
 //                안 고른 탭에 `pb-marker`(2px)를 두어 두 상태의 글자 세로 중심을 맞춘다.
 //   글자         14px (`text-label`), 굵기 500 / 고른 탭 600
-//   올림·눌림    `hover:bg-surface-hover` · `active:bg-surface-pressed`
-//   초점         `focus-visible:focus-ring` (안쪽 2px 인셋 고리)
+//   올림·눌림    `underline-tab-hint`: 배경 없이 글자가 잉크색 + 글자 폭의 옅은 밑줄, 누르면 잉크 밑줄 (#8127)
+//   초점         `focus-visible:focus-ring` (안쪽 2px 고리, 탭 안쪽의 둥근 자리에 선다)
 //   챙길 것 점   지름 6px (`size-tab-dot`), 신호색(`bg-signal`) + `sr-only` 낭독 이름
 //   줄 끝 칸     구분선 뒤 아이콘과 함께 서는 탭 하나(개인 전용 영역을 자리로 구분)
 //   좁은 폭      줄바꿈 없이 탭 줄(`underline-tab-strip`)만 가로로 밀며, 넘치는 쪽 가장자리에
@@ -75,7 +75,7 @@ export interface UnderlineTabsProps<V extends string = string> {
 }
 
 const TAB_BASE_CLASS =
-  "underline-tab-height relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 text-label hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring";
+  "underline-tab-height relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 text-label underline-tab-hint focus-visible:focus-ring";
 
 const TAB_ACTIVE_CLASS = "border-b-2 border-ink pb-0 font-semibold text-ink";
 const TAB_INACTIVE_CLASS = "border-b-0 pb-marker font-medium text-ink-muted hover:text-ink";

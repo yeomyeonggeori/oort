@@ -275,10 +275,7 @@ export function TerminalDock({
             data-scroll-x=""
             data-testid="terminal-dock-tabs"
             onKeyDown={onTabListKeyDown}
-            className="scrollbar-visible flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1"
-            // N-3: 헤드리스 크로미움은 이 막대를 0px 로 숨긴다. 유틸은 정상이고
-            // artifacts/design 캡처에는 막대가 영원히 안 나온다.
-          >
+            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1"          >
             {sessions.map((session) => {
               const selectedTab = uuidEq(session.id, selectedId ?? undefined);
               return (
@@ -371,8 +368,8 @@ export function TerminalDock({
           />
         ) : sessions.length === 0 ? (
           <EmptyInvite
-            headline="이 채널에 관전할 작업 세션이 없습니다."
-            detail="에이전트가 코드 실행 호스트에서 돌리는 작업 세션의 터미널 출력을 관전하는 곳입니다. 에이전트가 이 채널에서 세션을 시작하면 여기에 나타납니다."
+            headline="이 채널에 관전할 작업 세션이 없어요."
+            detail="에이전트가 이 채널에서 작업 세션을 시작하면 터미널 출력이 여기에 보여요."
             className="py-4"
             testId="terminal-dock-empty"
             actions={

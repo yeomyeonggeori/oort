@@ -633,13 +633,13 @@ export const catalog: MessageCatalog = {
   "blocked.rotateOrRevoke.offline": [
     {
       "type": 0,
-      "value": "You're offline, so you can't rotate or revoke this right now."
+      "value": "You're offline, so you can't make a new secret or revoke this right now."
     }
   ],
   "blocked.rotateOrRevoke.serverUnreachable": [
     {
       "type": 0,
-      "value": "We can't reach the server, so you can't rotate or revoke this right now."
+      "value": "We can't reach the server, so you can't make a new secret or revoke this right now."
     }
   ],
   "blocked.saveAfterReconnect.offline": [

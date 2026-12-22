@@ -393,7 +393,7 @@ export function DeviceLinkCard({
         // 설정 > 기기에서는 이미 「폰 연결」 카드 안이다(#3578): 상자를 한 겹 더 두르지 않는다.
         // 채널 카드 안(`embedded`)은 자기 상자가 이 상자다.
         embedded
-          ? "flex min-w-0 flex-col items-start gap-3 rounded-md border border-line bg-surface-raised p-4 shadow-sm"
+          ? "flex min-w-0 flex-col items-start gap-3 rounded-md card-edge bg-surface-raised p-4 shadow-sm"
           : "flex min-w-0 flex-col items-start gap-3 p-4"
       }
       data-testid="device-link-card"

@@ -34,6 +34,7 @@
   "common.permission.operatorOnly": "運営者のみ変更できます",
   "common.permission.workspaceAdminOnly": "オーナー・管理者のみ変更できます",
   "common.galleryAdmin.heading": "管理画面コンポーネント",
+  "common.galleryAdmin.newPartsHeading": "新しく入った部品",
   "common.galleryAdmin.cardHeadLabel": "カードヘッダー",
   "common.galleryAdmin.cardHeadSampleTitle": "チームセクション",
   "common.galleryAdmin.cardHeadCount": "3件",

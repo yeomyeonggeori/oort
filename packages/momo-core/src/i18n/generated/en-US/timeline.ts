@@ -399,7 +399,7 @@ export const catalog: MessageCatalog = {
   "timeline.agentCard.providerAuthDetail": [
     {
       "type": 0,
-      "value": "Reconnect the account on the AI screen to continue. The original provider message is kept only in this run record."
+      "value": "Reconnect the account on the AI screen to continue. The original message from the AI service is kept only in this run record."
     }
   ],
   "timeline.agentCard.providerAuthFailure": [
@@ -411,13 +411,13 @@ export const catalog: MessageCatalog = {
   "timeline.agentCard.providerFailure": [
     {
       "type": 0,
-      "value": "The AI provider did not respond."
+      "value": "The AI service did not respond."
     }
   ],
   "timeline.agentCard.providerFailureDetail": [
     {
       "type": 0,
-      "value": "If this keeps happening, check the connection on the AI screen. The original provider message is kept only in this run record."
+      "value": "If this keeps happening, check the connection on the AI screen. The original message from the AI service is kept only in this run record."
     }
   ],
   "timeline.agentCard.readOnly": [
@@ -1729,6 +1729,58 @@ export const catalog: MessageCatalog = {
       "value": "Unnamed file"
     }
   ],
+  "timeline.ask.lineLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", response needed: "
+    },
+    {
+      "type": 1,
+      "value": "question"
+    }
+  ],
+  "timeline.ask.more": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.ask.needsReply": [
+    {
+      "type": 0,
+      "value": "Response needed"
+    }
+  ],
   "timeline.avatar.after": [
     {
       "type": 0,
@@ -1852,7 +1904,7 @@ export const catalog: MessageCatalog = {
   "timeline.card.ledger": [
     {
       "type": 0,
-      "value": "Ledger #"
+      "value": "Record #"
     },
     {
       "type": 1,
@@ -1882,7 +1934,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " more gates"
+      "value": " more checks"
     }
   ],
   "timeline.card.moreSurfaces": [
@@ -1892,7 +1944,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " more surfaces"
+      "value": " more targets"
     }
   ],
   "timeline.card.omitted": [
@@ -2144,11 +2196,7 @@ export const catalog: MessageCatalog = {
   "timeline.cascade.reasonUnknown": [
     {
       "type": 0,
-      "value": "Reason reported by the server: "
-    },
-    {
-      "type": 1,
-      "value": "reason"
+      "value": "Unknown reason"
     }
   ],
   "timeline.cascade.reasonUnreachable": [
@@ -2170,7 +2218,7 @@ export const catalog: MessageCatalog = {
   "timeline.cascade.servedFallback": [
     {
       "type": 0,
-      "value": "Backup provider"
+      "value": "Backup AI service"
     }
   ],
   "timeline.cascade.servedLabeled": [
@@ -2180,7 +2228,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI service"
     }
   ],
   "timeline.channelIntro.channelStarted": [
@@ -2681,7 +2729,7 @@ export const catalog: MessageCatalog = {
   "timeline.completion.surface": [
     {
       "type": 0,
-      "value": "Surface"
+      "value": "Target"
     }
   ],
   "timeline.completion.tallyItem": [
@@ -3341,10 +3389,16 @@ export const catalog: MessageCatalog = {
       "value": " in this conversation. Agents only see what is written after they join."
     }
   ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "Only you can call it."
+    }
+  ],
   "timeline.emptyChannel.dmDetailPair": [
     {
       "type": 0,
-      "value": "Only the two of you can see messages here. The participants are fixed to the two of you."
+      "value": "Only the two of you can see this conversation."
     }
   ],
   "timeline.emptyChannel.dmHeadline": [
@@ -3436,7 +3490,7 @@ export const catalog: MessageCatalog = {
   "timeline.loginHandoff.deploymentNotice": [
     {
       "type": 0,
-      "value": "Screen streaming isn't ready on this deployment yet, so there is no way to open the screen from chat. After you open the session screen and finish stepping in, press Resume here."
+      "value": "Screen streaming isn't ready on this server yet, so you can't open the screen from chat. After you open the session screen and finish stepping in, press Resume here."
     }
   ],
   "timeline.loginHandoff.detailExpired": [
@@ -3454,7 +3508,7 @@ export const catalog: MessageCatalog = {
   "timeline.loginHandoff.detailReturnedWithoutWindow": [
     {
       "type": 0,
-      "value": "The person said they finished. No control window was opened on this deployment, so the agent checks the state on the session screen and continues."
+      "value": "The person said they finished. No control window was opened on this server, so the agent checks the state on the session screen and continues."
     }
   ],
   "timeline.loginHandoff.detailSessionEnded": [
@@ -5332,6 +5386,176 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " to approve"
+    }
+  ],
+  "timeline.requestCard.agentSettings": [
+    {
+      "type": 0,
+      "value": "Open agent settings"
+    }
+  ],
+  "timeline.requestCard.assignee": [
+    {
+      "type": 0,
+      "value": "Assignee "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.requestCard.lastStage": [
+    {
+      "type": 0,
+      "value": "Last step: "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "timeline.requestCard.plan": [
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " planned steps done"
+    }
+  ],
+  "timeline.requestCard.stop": [
+    {
+      "type": 0,
+      "value": "Stop"
+    }
+  ],
+  "timeline.requestCard.stopAsk": [
+    {
+      "type": 0,
+      "value": "Stop, asks to confirm"
+    }
+  ],
+  "timeline.requestCard.stopBusy": [
+    {
+      "type": 0,
+      "value": "Stopping"
+    }
+  ],
+  "timeline.requestCard.stopConfirm": [
+    {
+      "type": 0,
+      "value": "Stopping ends this work here. You can ask for it again."
+    }
+  ],
+  "timeline.requestCard.stopFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't stop it. Try again in a moment."
+    }
+  ],
+  "timeline.requestCard.stopForbidden": [
+    {
+      "type": 0,
+      "value": "Only members of this conversation can stop it."
+    }
+  ],
+  "timeline.requestCard.stopKeep": [
+    {
+      "type": 0,
+      "value": "Keep going"
+    }
+  ],
+  "timeline.requestCard.stopOver": [
+    {
+      "type": 0,
+      "value": "This work has already ended."
+    }
+  ],
+  "timeline.requestCard.stopped": [
+    {
+      "type": 0,
+      "value": "Stopped"
+    }
+  ],
+  "timeline.requestCard.stopReceipt": [
+    {
+      "type": 0,
+      "value": "Stopped "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s work."
+    }
+  ],
+  "timeline.requestCard.stopReceiptLinked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Stopped "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": "'s work. "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " linked work session keeps running."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Stopped "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": "'s work. "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " linked work sessions keep running."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "timeline.requestWord.cancelled": [

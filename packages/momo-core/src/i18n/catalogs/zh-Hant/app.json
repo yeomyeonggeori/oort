@@ -21,5 +21,7 @@
   "app.shortcutHelp.reopenHint": "按 {key} 可再次開啟",
   "app.shortcutGroup.navigation": "導覽",
   "app.shortcutGroup.actions": "撰寫與動作",
-  "app.shortcutGroup.rows": "訊息列"
+  "app.shortcutGroup.rows": "訊息列",
+  "app.load.failed": "無法載入此畫面",
+  "app.load.retry": "重試"
 }

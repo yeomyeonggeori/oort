@@ -33,7 +33,7 @@ messages.formatMessage('common.members.count', { count: 2 }); // 2명
   `createLocaleService(context)` and recreates it after locale/catalog changes;
   locale preference/matching, regional formats and timezone rules belong to P0-2.
 - P0-3 awaits `loadMessageCatalog` before switching the web context. Korean uses
-  a separate Vite chunk; English is the bundled fallback. P0-4 packages both
+  a separate Vite chunk; English is the bundled fallback of `service.ts`/`context.ts`; the web links `deferred.ts`, which bundles no dictionary (#8029). P0-4 packages both
   catalogs for offline switching and initializes required Intl polyfills first.
 - P0-5 may supply its literal-transformed `MessageCatalog`; its pseudo generator
   and CI wiring are separate. P0-6 uses the nonempty `messageKeys`/`argumentSpecs`

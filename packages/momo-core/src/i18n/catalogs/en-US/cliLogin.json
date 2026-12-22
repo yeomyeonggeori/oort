@@ -2,7 +2,7 @@
   "cliLogin.consent.title": "Approve terminal sign-in",
   "cliLogin.consent.lead": "The oort CLI in your terminal wants to connect to this workspace with your account.",
   "cliLogin.consent.checkNote": "Only allow this if the server address and device name shown in your terminal match the ones below. If they differ, or you did not start this sign-in, deny it.",
-  "cliLogin.consent.clientLabel": "Client",
+  "cliLogin.consent.clientLabel": "App",
   "cliLogin.consent.hostLabel": "Server host",
   "cliLogin.consent.deviceLabel": "Device name",
   "cliLogin.consent.deviceMissing": "No device name was sent",

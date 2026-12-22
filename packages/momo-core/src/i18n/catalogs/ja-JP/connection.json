@@ -1,1 +1,4 @@
-{}
+{
+  "connection.approval.offline": "オフラインのため今は決定できません。再接続後、ここで承認または拒否できます。",
+  "connection.approval.serverUnreachable": "サーバーに接続できないため今は決定できません。再接続後、ここで承認または拒否できます。"
+}

@@ -14,6 +14,30 @@ export const catalog: MessageCatalog = {
       "value": "代理"
     }
   ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "收件匣"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "sidebar.destinations.workAsk": [
+    {
+      "type": 0,
+      "value": "有需要你回覆的事項"
+    }
+  ],
+  "sidebar.dms.openFailed": [
+    {
+      "type": 0,
+      "value": "無法開啟對話。"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,
@@ -59,6 +83,12 @@ export const catalog: MessageCatalog = {
       "value": "連線已中斷，更新已暫停。目前顯示的是最後確認的狀態。"
     }
   ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "等待決定"
+    }
+  ],
   "sidebar.now.uncollected": [
     {
       "type": 0,
@@ -69,6 +99,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "處理中"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "對話"
     }
   ],
   "sidebar.turn.activityApprovalSuffix": [

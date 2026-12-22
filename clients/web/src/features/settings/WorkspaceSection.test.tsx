@@ -797,14 +797,14 @@ describe("워크스페이스 페이지 상태 (S5b)", () => {
   it("기기 오프라인이면 저장 이유가 「오프라인이라 …」이다", () => {
     const host = mountSection({ role: "owner", scene: "deviceOffline" });
     expect(host.textContent).toContain("오프라인이라 지금은 표시 이름을 저장할 수 없어요.");
-    expect(host.textContent).toContain("오프라인이라 지금은 웰컴 설정을 저장할 수 없어요.");
+    expect(host.textContent).toContain("오프라인이라 지금은 첫 인사 설정을 저장할 수 없어요.");
     expect(host.textContent).toContain("오프라인이라 지금은 워크스페이스를 만들 수 없어요.");
   });
 
   it("서버에 닿지 못하면 저장 이유가 「서버에 닿지 못해 …」이고 오프라인이라 하지 않는다", () => {
     const host = mountSection({ role: "owner", scene: "serverUnreachable" });
     expect(host.textContent).toContain("서버에 닿지 못해 지금은 표시 이름을 저장할 수 없어요.");
-    expect(host.textContent).toContain("서버에 닿지 못해 지금은 웰컴 설정을 저장할 수 없어요.");
+    expect(host.textContent).toContain("서버에 닿지 못해 지금은 첫 인사 설정을 저장할 수 없어요.");
     expect(host.textContent).toContain("서버에 닿지 못해 지금은 워크스페이스를 만들 수 없어요.");
     expect(host.textContent).not.toContain("오프라인");
     expect((host.querySelector('[data-testid="role-label-owner"]') as HTMLInputElement).readOnly).toBe(true);
@@ -829,7 +829,7 @@ describe("워크스페이스 페이지 상태 (S5b)", () => {
     ).not.toBeNull();
   });
 
-  it("카드는 일반·링크 확인·역할 표시명·웰컴·새로 만들기 순이고 합쇼체가 없다", () => {
+  it("카드는 일반·링크 확인·역할 표시명·첫 인사·새로 만들기 순이고 합쇼체가 없다", () => {
     const host = mountSection({ role: "owner" });
     const titles = [...host.querySelectorAll("h2")].map((node) => node.textContent);
     expect(titles).toEqual([
@@ -837,7 +837,7 @@ describe("워크스페이스 페이지 상태 (S5b)", () => {
       "링크 확인(서버)",
       "기본 테마",
       "역할 표시명",
-      "웰컴 킥오프",
+      "첫 인사",
       "새 워크스페이스 만들기",
     ]);
     expect(host.textContent).not.toMatch(/습니다/);

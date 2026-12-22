@@ -108,7 +108,7 @@ export function DevAccessGuideCard({
                 href={docUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="press inline-flex w-fit items-center gap-1.5 rounded-sm break-keep text-body font-medium text-signal-text underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
+                className="press inline-flex w-fit items-center gap-1 rounded-sm break-keep text-body font-medium text-signal-text underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
                 data-testid="dev-guide-docs-link"
               >
                 <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
@@ -176,7 +176,7 @@ export function DevAccessGuideCard({
                 >
                   <div
                     role="note"
-                    className="flex min-w-0 flex-col gap-1.5 rounded-md border border-line bg-surface-hover p-3 text-meta text-ink"
+                    className="flex min-w-0 flex-col gap-1 rounded-md border border-line bg-surface-hover p-3 text-meta text-ink"
                     data-testid="dev-guide-backup-warning"
                   >
                     {guide.envGuide.warningKeys.map((key) => (
@@ -235,11 +235,11 @@ export function DevAccessGuideCard({
                 href={docUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="press inline-flex w-fit items-center gap-1.5 rounded-sm break-keep text-meta font-medium text-signal-text underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
+                className="press inline-flex w-fit items-center gap-1 rounded-sm break-keep text-meta font-medium text-signal-text underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
                 data-testid="dev-guide-docs-link"
               >
                 <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
               </a>
             </>
           )}

@@ -181,7 +181,7 @@ async function flushFrame() {
   });
 }
 
-async function reply(body = '답글입니다') {
+async function reply(body = '답글이에요') {
   fireEvent.changeText(screen.getByTestId('composer-input'), body);
   await act(async () => {
     fireEvent.press(screen.getByTestId('composer-send'));

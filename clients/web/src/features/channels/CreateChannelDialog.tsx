@@ -405,9 +405,8 @@ function CreateChannelPanel({
                   htmlFor={`create-channel-kind-${choice.id}`}
                   className={cn(
                     "flex min-w-0 cursor-pointer items-start gap-2 px-3 py-2",
-                    kind === choice.id
-                      ? "bg-accent-soft active:bg-surface-pressed"
-                      : "hover:bg-surface-hover active:bg-surface-pressed"
+                    "row-wash",
+                    kind === choice.id && "row-wash-selected"
                   )}
                 >
                   <input
@@ -420,7 +419,7 @@ function CreateChannelPanel({
                       setDraft({ ...draft, kind: choice.id });
                       clearFailure();
                     }}
-                    className="mt-1 accent-accent focus-visible:focus-ring"
+                    className="mt-1 accent-ink focus-visible:focus-ring"
                   />
                   <span aria-hidden="true" className="mt-px shrink-0 text-ink-muted">
                     {choice.icon}

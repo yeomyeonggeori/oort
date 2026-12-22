@@ -1,5 +1,8 @@
 import { useExpressions } from "@/features/expressions/context";
 import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
+import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
+import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
+import { caretOnFirstVisualLine } from "@/features/chat/caretLine";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   clearThreadDraft,
@@ -216,11 +219,6 @@ export function ThreadComposer({
   // 막았을 때 위 한 줄과 보내기 단추의 설명이 말하는 문장(#5239): 막은 원인에 따라 연결 상태 모델이 고른다(채널 입력창과 같은 훅).
   const blockedLine = useComposerBlockedLine();
   const ref = useRef<HTMLTextAreaElement | null>(null);
-  /** ✕·Esc: 미리 본 그림을 치운다. 눌린 버튼이 사라지므로 포커스는 입력창이 받는다. */
-  const dismissExpressionPreview = () => {
-    setPicked(null);
-    ref.current?.focus();
-  };
   const compositionEndedAtRef = useRef<number | null>(null);
   const isMobile = useIsMobileShell();
   const viewer = useSession().session.member;
@@ -262,6 +260,19 @@ export function ThreadComposer({
     onValueChange: autocomplete.replaceValue,
     enabled: !sending,
     surfaceKey: `${workspaceId}:${channelId}:${rootId}`,
+  });
+
+  // 치는 동안 뜨는 이모티콘 추천 줄(#8109): 채널 입력창과 같은 훅·같은 줄이다. 여기서 `/` 는 평문이라 명령은 묻지 않는다.
+  const suggest = useComposerSuggest({
+    workspaceId,
+    channelId,
+    rootId,
+    text: draft,
+    inputRef: ref,
+    enabled: !offline && !sending && pendingExpression === null && autocomplete.kind === null,
+    replaceValue: autocomplete.replaceValue,
+    pending: pendingExpression,
+    setPending: (expression) => setPicked(expression === null ? null : { scope, expression }),
   });
 
   // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 채널 입력창과 같은 훅·같은 카드). 보내면 같은 채널의
@@ -568,6 +579,8 @@ export function ThreadComposer({
       data-composer-shell=""
       data-testid="thread-composer"
     >
+      {/* 이모티콘 추천 줄(#8109): 채널 입력창과 같은 부품이 같은 자리(독의 첫 자식)에 선다. */}
+      <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} testId="thread-composer-expression-suggest" />
       {/* 보내기 전 링크 미리보기(#5016): 입력 그릇 위, 그릇 밖의 한 줄이다. 줄은 그릇 밖이라
           ✕가 답글을 보내지 않고, 그릇을 눌러 캐럿을 돌려주는 규칙에 카드 링크가 섞이지 않는다. 채널 입력창과 한
           화면에 서므로 시험 열쇠는 `thread-composer-` 를 앞에 단다. 첨부 줄(#5200)은 이 줄이 아니라 그릇 **안**이다. */}
@@ -583,7 +596,7 @@ export function ThreadComposer({
         <ComposerExpressionPreview
           expression={livePending ?? pendingExpression}
           gone={expressionGone}
-          onCancel={dismissExpressionPreview}
+          onCancel={suggest.dismissPreview}
           testId="thread-composer-expression-preview"
         />
       )}
@@ -723,12 +736,13 @@ export function ThreadComposer({
                   : undefined
               }
               data-testid="thread-composer-input"
-              onChange={(event) =>
+              onChange={(event) => {
+                if (suggest.onChange(event)) return;
                 autocomplete.onTextChange(
                   event.target.value,
                   event.target.selectionStart ?? 0
-                )
-              }
+                );
+              }}
               onSelect={(event) => {
                 autocomplete.setCaret(
                   (event.target as HTMLTextAreaElement).selectionStart ?? 0
@@ -738,9 +752,12 @@ export function ThreadComposer({
               onPaste={drop.onPaste}
               onCompositionStart={() => {
                 compositionEndedAtRef.current = null;
+                suggest.onCompositionStart();
               }}
+              onCompositionUpdate={suggest.onCompositionUpdate}
               onCompositionEnd={() => {
                 compositionEndedAtRef.current = Date.now();
+                suggest.onCompositionEnd();
               }}
               onKeyUp={() => {
                 compositionEndedAtRef.current = null;
@@ -748,9 +765,11 @@ export function ThreadComposer({
               }}
               onBlur={(event) => {
                 compositionEndedAtRef.current = null;
+                suggest.onBlur();
                 format.onBlur(event);
               }}
               onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
+                suggest.onKeyDown();
                 if (!keyKeepsCompositionGuard(event.key)) {
                   compositionEndedAtRef.current = null;
                 }
@@ -780,9 +799,11 @@ export function ThreadComposer({
                     enterSends: !isMobile,
                     // 입력창 위에 지울 것이 있다: 링크 카드(저절로 떴다) 또는 미리 본 이모티콘(일부러 골랐다). Esc 는 링크 카드 → 이모티콘 차례로 하나씩 치운다.
                     previewOpen: linkPreview.cards.length > 0 || pendingExpression !== null,
+                    ...suggest.keys(),
+                    caretOnFirstLine: () => caretOnFirstVisualLine(event.currentTarget),
                   }
                 );
-                if (autocomplete.handleIntent(intent)) {
+                if (autocomplete.handleIntent(intent) || suggest.handleIntent(intent)) {
                   event.preventDefault();
                   return;
                 }
@@ -790,7 +811,7 @@ export function ThreadComposer({
                   // 멘션 목록 다음이다(`composerKeys.ts`가 순서와 이유를 적는다). ✕와 같은 선택이다. 링크 카드가 먼저, 없으면 미리 본 이모티콘이다.
                   event.preventDefault();
                   if (linkPreview.cards.length > 0) dismissLinkPreview();
-                  else dismissExpressionPreview();
+                  else suggest.dismissPreview();
                   return;
                 }
                 if (intent !== "send") return;

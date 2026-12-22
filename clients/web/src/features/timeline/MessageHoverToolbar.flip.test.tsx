@@ -163,7 +163,7 @@ function mount(neighbors: { prev: string; next: string }, own?: string, menuOpen
   scroller.innerHTML =
     row("prev", neighbors.prev) +
     (anchored
-      ? `<article data-testid="timeline-message" id="row"><div data-row-body>${own ? `<span data-rect="${own}">글 own</span>` : ""}<div id="anchor" data-bubble-anchor><div id="slot"></div></div></div></article>`
+      ? `<article data-testid="timeline-message" id="row" data-bubble-side="other"><div data-row-body>${own ? `<span data-rect="${own}">글 own</span>` : ""}<div id="anchor" data-bubble-anchor><div id="slot"></div></div></div></article>`
       : `<article data-testid="timeline-message" id="row">${ownBody}<div id="slot"></div></article>`) +
     row("next", neighbors.next);
   document.body.append(scroller);

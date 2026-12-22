@@ -30,6 +30,7 @@
   "memoryGrantsAdmin.field.executionPlace": "运行位置",
   "memoryGrantsAdmin.field.managedBy": "管理人",
   "memoryGrantsAdmin.field.model": "使用谁的权限调用 AI？",
+  "memoryGrantsAdmin.field.modelName": "模型",
   "memoryGrantsAdmin.field.owner": "代理所有者",
   "memoryGrantsAdmin.notice.openListAction": "打开允许列表",
   "memoryGrantsAdmin.notice.revokeButton": "撤销权限",
@@ -62,6 +63,7 @@
   "memoryGrantsAdmin.switch.ariaLabel": "允许 {name} 读取团队记忆",
   "memoryGrantsAdmin.value.callableAnyone": "任何团队成员",
   "memoryGrantsAdmin.value.callableOnlyPerson": "仅 {name}",
+  "memoryGrantsAdmin.value.modelNamed": "模型 {name}",
   "memoryGrantsAdmin.value.noOwner": "未指定",
   "memoryGrantsAdmin.value.ownerComputer": "{name} 的电脑",
   "memoryGrantsAdmin.value.personName": "{name}"

@@ -13,6 +13,7 @@ import {
   ROW_ACTIONS_SHORTCUT,
   SHORTCUT_HELP_GROUPS,
   isTextEntryTarget,
+  shouldFindInConversation,
   shouldOpenShortcutHelp,
   type ShortcutEvent,
 } from "./keyboardShortcuts";
@@ -58,8 +59,8 @@ describe("shortcut registry", () => {
     expect(new Set(grouped.map((shortcut) => shortcut.id)).size).toBe(
       grouped.length
     );
-    // 아홉 + 허들 시작 · 참가 · 나가기, 허들 마이크(#2766).
-    expect(grouped).toHaveLength(11);
+    // 아홉 + 허들 시작 · 참가 · 나가기, 허들 마이크(#2766) + 대화 안에서 찾기(#6676).
+    expect(grouped).toHaveLength(12);
   });
 
   it("matches the global navigation registrations", () => {
@@ -205,5 +206,34 @@ describe("registration drift guard", () => {
     expect(dialog).toContain("opener={openerRef.current}");
     expect(dialog).toContain("onClick={() => openFrom(triggerRef.current)}");
     expect(dialog).not.toMatch(/<DialogTrigger|import\s+\{[^}]*DialogTrigger/);
+  });
+});
+
+describe("대화 안에서 찾기 ⌘F (#6676)", () => {
+  const press = (over: object = {}) => ({
+    key: "ㄹ",
+    code: "KeyF",
+    metaKey: true,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    target: null,
+    ...over,
+  });
+
+  it("맥은 ⌘F, 그 밖은 Ctrl+F만 듣는다(한글 자판이어도 물리 키)", () => {
+    const ctrl = press({ metaKey: false, ctrlKey: true });
+    expect(shouldFindInConversation(press(), "mac")).toBe(true);
+    expect(shouldFindInConversation(ctrl, "mac")).toBe(false);
+    expect(shouldFindInConversation(ctrl, "other")).toBe(true);
+    expect(shouldFindInConversation(press({ shiftKey: true }), "mac")).toBe(false);
+  });
+
+  it("다른 자리가 쓴 키 · 조합 중 · 열린 다이얼로그 · 터미널에서는 물러난다", () => {
+    const terminal = { closest: (selector: string) => (selector === ".xterm" ? {} : null) };
+    expect(shouldFindInConversation(press({ defaultPrevented: true }), "mac")).toBe(false);
+    expect(shouldFindInConversation(press({ isComposing: true }), "mac")).toBe(false);
+    expect(shouldFindInConversation(press(), "mac", { overlayOpen: true })).toBe(false);
+    expect(shouldFindInConversation(press({ target: terminal }), "mac")).toBe(false);
   });
 });

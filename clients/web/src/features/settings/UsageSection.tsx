@@ -475,7 +475,7 @@ function UsageBody({
       {summary.buckets.length > 0 && (
         <SettingsSection>
           <details data-testid="usage-buckets">
-            <summary className="cursor-pointer px-4 py-3 text-body font-semibold text-ink hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
+            <summary className="cursor-pointer px-4 py-3 text-body font-semibold text-ink row-wash focus-visible:focus-ring">
               <SlotText
                 sentence={formatMessage("settings.usage.bucketsSummary", { count: SLOT_MARKS[0] })}
                 slots={[
@@ -606,7 +606,7 @@ interface BreakdownRow {
  * the largest row rather than to the total, so the second and third lines stay
  * readable when one model dominates, and it is aria-hidden because the exact
  * figure is already text on the same line. It is toned neutral: this bar states
- * a proportion, and the accent belongs to the one bar on this surface that
+ * a proportion, and a tone belongs to the one bar on this surface that
  * states a state (예산).
  *
  * The bar owns its own line at the row's full width. It used to share a line
@@ -722,8 +722,8 @@ function BudgetBlock({ summary }: { summary: UsageSummary }) {
       >
         <div className="flex min-w-0 flex-col gap-2 px-4 py-3">
           {/* The bar takes the chip's tone in every state, ok included
-              (tokens.md §5a). Leaving `ok` untoned fell through to the accent
-              default, so the most common state drew an amber bar next to a
+              (tokens.md §5a). Leaving `ok` untoned falls through to the ink
+              default, so the most common state draws an ink bar next to a
               green 한도 안 chip, which is the same two-stories failure the
               rule exists to stop. */}
           <progress

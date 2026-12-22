@@ -481,7 +481,7 @@ function DoorConnectedPage({ next, connection, name, handle, titleRef, onClose, 
       titleRef={titleRef}
       title={formatMessage("hostedAgents.oauthConnected.title")}
       lead={formatMessage("hostedAgents.entry.connected", { agent: name, handle, agentJosa: josa(name) })}
-      leading={dm && !failed ? <span className="min-w-0 grow basis-40 break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span> : undefined}
+      leading={dm && !failed ? <span className="min-w-0 grow basis-action break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span> : undefined}
       footer={close}
       onClose={onClose}
     >

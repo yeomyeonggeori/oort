@@ -156,6 +156,15 @@ describe("로그인 화면의 「비밀번호를 잊으셨나요?」", () => {
     expect(q("connect-server-chip-host")?.textContent).toBe("team.example.com");
   });
 
+  it("내려 둔 채 다음 걸음으로 가면 새 제목이 보이게 맨 위로 올라간다 (#8219)", () => {
+    mount();
+    // 넓은 창은 입력 칸이, 640 아래는 장면 전체가 밀린다.
+    const boxes = [document.querySelector(".entry-body")!, document.querySelector(".entry-scene")!];
+    for (const box of boxes) box.scrollTop = 197;
+    openHelp();
+    expect(boxes.map((box) => box.scrollTop)).toEqual([0, 0]);
+  });
+
   it("열고 닫는 동안 네트워크 호출이 0건이고 명단도 부르지 않는다 (수용 3)", () => {
     fetchRoster.mockResolvedValue([
       { id: "owner-1", displayName: "데모 소유자", handle: "demo-owner", role: "owner" },
@@ -271,7 +280,7 @@ describe("「링크를 받았어요」 입구: D0의 한 칸과 같은 판별", 
     for (const input of [SERVER, "team.example.com", `${SERVER}/?code=${"x".repeat(30)}`, `oort://claim/${TOKEN}`, `${SERVER}/claim/짧은`]) {
       paste(input);
       expect(q("password-help-link-error")?.textContent, input).toBe(
-        "재설정 링크로 읽을 수 없습니다. 관리자가 보낸 링크를 그대로 붙여 넣으세요."
+        "재설정 링크로 읽을 수 없어요. 관리자가 보낸 링크를 그대로 붙여 넣으세요."
       );
       expect(q("password-help-link")?.getAttribute("aria-invalid")).toBe("true");
     }

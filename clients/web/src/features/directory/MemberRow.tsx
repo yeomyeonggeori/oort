@@ -28,7 +28,7 @@ import {
 //             status emoji · a 초대됨/정지됨/삭제됨 chip when the member is not active
 //   subtitle  people: 「@핸들 · 이메일」 (the email only when this viewer may see
 //             it, `profileEmail`) / agents: 「@핸들 · ○○ 님이 관리」
-//   trailing  people: the role chip / agents: the liveness chip (ADR-0200 D4)
+//   trailing  people: the role in plain text, owners and admins only (#8108) / agents: the liveness chip (ADR-0200 D4)
 //
 // Exactly two layers, always: the row's height is the two line boxes, so the
 // skeleton (same component family) predicts it and the list does not move when
@@ -48,7 +48,6 @@ import {
 
 /** Status chip vessel by membership status: the not-active states are a warning, not a fact. */
 const STATUS_CHIP_CLASS = cn(CHIP_CLASS, "bg-warn-soft text-warn");
-const ROLE_CHIP_CLASS = cn(CHIP_CLASS, "bg-muted-soft text-ink-muted");
 
 export function MemberRow({
   member,
@@ -161,8 +160,9 @@ export function MemberRow({
           // 「연결됨」이 아니라 「지금 살아 있는가」(ADR-0200 D4). hosted가 아닌 에이전트에는 서버가 답하지
           // 않아 아무것도 서지 않는다.
           <AgentLivenessLabel agentId={member.id} />
-        ) : role ? (
-          <span className={ROLE_CHIP_CLASS} data-testid="directory-row-role">
+        ) : role && member.role !== "member" ? (
+          // 대부분의 줄이 「멤버」라 그 말은 아무것도 가르지 않는다. 다른 역할만 그릇 없이 글자로 선다. 이름에는 늘 역할이 있다.
+          <span className="shrink-0 text-meta text-ink-muted" data-testid="directory-row-role">
             {role}
           </span>
         ) : null

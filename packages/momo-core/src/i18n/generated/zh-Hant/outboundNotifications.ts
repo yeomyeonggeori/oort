@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.disabledRedeliverNote": [
     {
       "type": 0,
-      "value": "訂閱暫停時無法重送，請先重新開啟訂閱。"
+      "value": "Webhook 暫停時無法重送，請先重新開啟。"
     }
   ],
   "outboundNotifications.deliveries.empty": [
@@ -241,13 +241,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.create": [
     {
       "type": 0,
-      "value": "無法建立訂閱。"
+      "value": "無法建立 Webhook。"
     }
   ],
   "outboundNotifications.error.delete": [
     {
       "type": 0,
-      "value": "無法刪除訂閱。"
+      "value": "無法刪除 Webhook。"
     }
   ],
   "outboundNotifications.error.deliveries": [
@@ -265,7 +265,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailForbidden": [
     {
       "type": 0,
-      "value": "僅工作區擁有者與管理員可管理外部通知。"
+      "value": "只有擁有者與管理員可以管理傳出 Webhook。"
     }
   ],
   "outboundNotifications.error.detailGeneric": [
@@ -277,13 +277,13 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailNotFound": [
     {
       "type": 0,
-      "value": "找不到該訂閱或紀錄，請重新載入清單。"
+      "value": "找不到該 Webhook 或紀錄，請重新載入清單。"
     }
   ],
   "outboundNotifications.error.detailRedeliverDisabled": [
     {
       "type": 0,
-      "value": "訂閱已暫停，無法重送，請先重新開啟訂閱。"
+      "value": "Webhook 已暫停，無法重送，請先重新開啟。"
     }
   ],
   "outboundNotifications.error.detailTooMany": [
@@ -301,7 +301,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.detailUnverifiedCreate": [
     {
       "type": 0,
-      "value": "無法確認訂閱是否已建立。由於簽章密鑰無法再次取得，請重新載入清單並刪除重複項目後重新建立。"
+      "value": "無法確認 Webhook 是否已建立。由於簽章密鑰無法再次取得，請重新載入清單並刪除重複項目後重新建立。"
     }
   ],
   "outboundNotifications.error.detailWireShape": [
@@ -313,19 +313,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.error.disable": [
     {
       "type": 0,
-      "value": "無法暫停訂閱。"
+      "value": "無法暫停 Webhook。"
     }
   ],
   "outboundNotifications.error.enable": [
     {
       "type": 0,
-      "value": "無法重新開啟訂閱。"
+      "value": "無法重新開啟 Webhook。"
     }
   ],
   "outboundNotifications.error.load": [
     {
       "type": 0,
-      "value": "無法載入訂閱清單。"
+      "value": "無法載入傳出 Webhook。"
     }
   ],
   "outboundNotifications.error.redeliver": [
@@ -349,7 +349,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.discordDetail": [
     {
       "type": 0,
-      "value": "僅允許 discord.com/api/webhooks/ 網址，加密儲存並僅顯示主機與末4碼，採固定範本並停用提及通知。"
+      "value": "發佈到 Discord 頻道，不會觸發提及通知。"
     }
   ],
   "outboundNotifications.format.discordHint": [
@@ -401,7 +401,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.format.slackDetail": [
     {
       "type": 0,
-      "value": "僅允許 hooks.slack.com/services/ 網址，加密儲存並僅顯示主機與末4碼，採固定範本並停用提及通知。"
+      "value": "發佈到 Slack 頻道，不會觸發提及通知。"
     }
   ],
   "outboundNotifications.format.slackHint": [
@@ -433,13 +433,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 通知。網址已加密保存，僅顯示主機與末4碼。"
+      "value": " Webhook。網址僅顯示主機與末4碼。"
     }
   ],
   "outboundNotifications.intro.scope": [
     {
       "type": 0,
-      "value": "可依整個工作區（僅公開頻道）或指定頻道（多個公開頻道或1個已加入的私密頻道）設定範圍。不會傳送私訊、群組私訊或機密頻道。"
+      "value": "不會傳送私訊、群組私訊或機密頻道。"
     }
   ],
   "outboundNotifications.kind.adapterApprovalRequestContent": [
@@ -625,19 +625,19 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.kind.subscriptionDisabledContent": [
     {
       "type": 0,
-      "value": "傳送另一筆訂閱被自動停用的原因，不含本文。"
+      "value": "傳送另一個 Webhook 被自動停用的原因，不含本文。"
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledIdentifiers": [
     {
       "type": 0,
-      "value": "附帶訂閱ID。"
+      "value": "附帶 Webhook ID。"
     }
   ],
   "outboundNotifications.kind.subscriptionDisabledLabel": [
     {
       "type": 0,
-      "value": "其他訂閱自動停用"
+      "value": "其他 Webhook 自動停用"
     }
   ],
   "outboundNotifications.kind.systemSignalPausedContent": [
@@ -809,7 +809,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.channelsLoadError": [
     {
       "type": 0,
-      "value": "無法確認可存取的頻道，已隱藏依頻道範圍設定的訂閱。"
+      "value": "無法確認可存取的頻道，已隱藏依頻道設定的 Webhook。"
     }
   ],
   "outboundNotifications.scope.channelUnavailableError": [

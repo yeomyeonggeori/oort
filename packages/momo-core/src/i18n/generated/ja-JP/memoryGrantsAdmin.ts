@@ -228,6 +228,12 @@ export const catalog: MessageCatalog = {
       "value": "誰の権限でAIを使いますか？"
     }
   ],
+  "memoryGrantsAdmin.field.modelName": [
+    {
+      "type": 0,
+      "value": "モデル"
+    }
+  ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
@@ -474,6 +480,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "さんのみ"
+    }
+  ],
+  "memoryGrantsAdmin.value.modelNamed": [
+    {
+      "type": 0,
+      "value": "モデル "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "memoryGrantsAdmin.value.noOwner": [

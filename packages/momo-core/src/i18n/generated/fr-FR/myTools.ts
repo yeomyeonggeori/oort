@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.webSubtitle": [
     {
       "type": 0,
-      "value": "Consultez l'état de l'hôte de votre Mac et vos agents personnels ici. La connexion se fait dans l'application de bureau."
+      "value": "Consultez l'état de l'hôte de votre Mac et vos agents personnels ici."
     }
   ],
   "myTools.host.checking": [
@@ -281,25 +281,25 @@ export const catalog: MessageCatalog = {
   "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "Vérifie uniquement l'installation sur cet ordinateur. L'état de connexion n'est pas vérifié."
+      "value": "L'état de connexion n'est pas vérifié."
     }
   ],
   "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "Ouvrir le guide officiel"
+      "value": "Guide d’installation"
     }
   ],
   "myTools.installOnly.grokDetail": [
     {
       "type": 0,
-      "value": "Vérifie uniquement l'installation sur cet ordinateur. L'état de connexion n'est pas vérifié."
+      "value": "L'état de connexion n'est pas vérifié."
     }
   ],
   "myTools.installOnly.grokGuide": [
     {
       "type": 0,
-      "value": "Ouvrir le guide officiel"
+      "value": "Guide d’installation"
     }
   ],
   "myTools.installOnly.openFailed": [

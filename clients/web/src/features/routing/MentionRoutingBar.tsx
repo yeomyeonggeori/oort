@@ -315,14 +315,14 @@ function OneTargetRow({
   // 잠긴 이유는 확정된 사실부터 순서대로 고른다. 확인 중은 결론이 아니므로
   // 마지막이고, 결론이 난 사유가 있으면 그것을 먼저 말한다.
   const agentName = agent.displayName;
-  const inheritSuffix = `지금 보내면 ${agentName}의 프로필 값이 그대로 적용됩니다.`;
+  const inheritSuffix = `지금 보내면 ${agentName}의 프로필 값이 그대로 적용돼요.`;
   // 결과(무엇이 적용될지 모른다)가 제목이고 원인(오프라인 / 서버에 닿지 못함)이 뒤에 붙는다(#5279 A). 곁에 「다시 시도」 단추(`composer-routing-retry`)가 서 있으므로
   // 이유는 다음 행동을 되풀이하지 않는다.
   const reason: string | null = profileFailed
     ? loadFailureSentence(formatMessage, CONNECTION_KEYS.loadAgentProfileAppliesTitle, loadCauseOf(profileHandle.error))
     : serverReason(capability, sendTier, inheritSuffix) ??
       (profileHandle.isPending
-        ? "이 에이전트에 지금 무엇이 걸려 있는지 확인하는 중입니다."
+        ? "이 에이전트에 지금 적용된 값을 확인하는 중이에요."
         : null);
 
   // 이미 답이 있는 사유만 접힌 상태에서 보여 준다. 아직 물어보지도 않은 것을 두고
@@ -347,12 +347,12 @@ function OneTargetRow({
   // 상속 티어는 남는다. 실을 값이 아직 없는 갈래(실패·로딩)에서는 티어를 붙이지
   // 않는다 — 그 줄은 이미 자기 상태를 말하고 있고, 티어까지 얹으면 소음이다.
   const modelEffortSummary = profileFailed
-    ? "상속값을 확인하지 못했습니다"
+    ? "기본값을 확인하지 못했어요"
     : inheritance
       ? `모델 ${draft.model ?? inheritedModelLabel(inheritance)} · 강도 ${
           draft.effort ? effortLabel(draft.effort) : inheritedEffortLabel(inheritance)
         }`
-      : "상속값을 불러오는 중";
+      : "기본값을 불러오는 중";
   const showTier = !profileFailed && inheritance !== null;
 
   return (
@@ -391,7 +391,7 @@ function OneTargetRow({
             }}
             testId="composer-routing-reset"
           >
-            상속으로 되돌리기
+            기본값으로 되돌리기
           </RowAction>
         )}
         <ToggleAction
@@ -424,10 +424,10 @@ function OneTargetRow({
             allowedModelsReceived={allowedModels !== null}
             inheritedModel={inheritance?.model.value ?? inheritedModel}
             modelInheritLabel={
-              inheritance ? inheritedModelLabel(inheritance) : "상속"
+              inheritance ? inheritedModelLabel(inheritance) : "기본값"
             }
             effortInheritLabel={
-              inheritance ? inheritedEffortLabel(inheritance) : "상속"
+              inheritance ? inheritedEffortLabel(inheritance) : "기본값"
             }
             layout="row"
             draft={draft}
@@ -541,11 +541,11 @@ function ManyTargetRow({
           loadCauseOf(null)
         )
       : null;
-  const inheritSuffix = `지금 보내면 부른 ${count}명의 프로필 값이 각자 그대로 적용됩니다.`;
+  const inheritSuffix = `지금 보내면 부른 ${count}명의 프로필 값이 각자 그대로 적용돼요.`;
   const reason: string | null =
     unreadableReason ??
     serverReason(capability, sendTier, inheritSuffix) ??
-    (called.isPending ? "부른 에이전트들에 지금 무엇이 걸려 있는지 확인하는 중입니다." : null);
+    (called.isPending ? "부른 에이전트들에 지금 적용된 값을 확인하는 중이에요." : null);
 
   const standingReason =
     unreadableReason !== null || settledServerVerdict(capability, sendTier) ? reason : null;
@@ -567,10 +567,10 @@ function ManyTargetRow({
   const noSharedModel = ready && models.length === 0;
   const noSharedEffort = ready && effortsFor(draft.model).length === 0;
   const modelReason = noSharedModel
-    ? `부른 ${count}명이 함께 쓸 수 있는 모델이 없습니다. 모델은 각자 프로필 값이 그대로 적용됩니다.`
+    ? `부른 ${count}명이 함께 쓸 수 있는 모델이 없어요. 모델은 각자 프로필 값이 그대로 적용돼요.`
     : reason;
   const effortReason = noSharedEffort
-    ? `부른 ${count}명이 함께 쓸 수 있는 추론 강도가 없습니다. 강도는 각자 프로필 값이 그대로 적용됩니다.`
+    ? `부른 ${count}명이 함께 쓸 수 있는 추론 강도가 없어요. 강도는 각자 프로필 값이 그대로 적용돼요.`
     : reason;
 
   // 한 명일 때와 같이 티어는 SummaryLine에 별 조각으로 넘긴다: 좁은 폭에서 두
@@ -580,7 +580,7 @@ function ManyTargetRow({
         draft.effort ? effortLabel(draft.effort) : "각자 프로필 값"
       }`
     : unreadable.length > 0
-      ? "적용될 값을 확인하지 못했습니다"
+      ? "적용될 값을 확인하지 못했어요"
       : called.isPending
         ? "적용될 값을 불러오는 중"
         : "모델·강도 각자 프로필 값";
@@ -629,7 +629,7 @@ function ManyTargetRow({
             }}
             testId="composer-routing-reset"
           >
-            상속으로 되돌리기
+            기본값으로 되돌리기
           </RowAction>
         )}
         <ToggleAction
@@ -648,9 +648,9 @@ function ManyTargetRow({
           className="flex flex-col gap-2 border-t border-line bg-pane px-4 pb-2 pt-2"
         >
           <p className="text-meta text-ink-muted">
-            고른 값은 부른 {count}명 모두에게 같이 적용됩니다. 메시지 한 건에는
+            고른 값은 부른 {count}명 모두에게 같이 적용돼요. 메시지 한 건에는
             모델과 추론 강도를 하나씩만 실을 수 있고, 여기 올라오는 값은 부른
-            모두가 받아 주는 것들입니다.
+            모두가 받아 주는 것이에요.
           </p>
           <RoutingFields
             idPrefix="composer-routing"
@@ -658,8 +658,8 @@ function ManyTargetRow({
             models={models}
             allowedModelsReceived={allowedReceived}
             inheritedModel=""
-            modelInheritLabel="상속 (각자 프로필 값)"
-            effortInheritLabel="상속 (각자 프로필 값)"
+            modelInheritLabel="기본값 (각자 프로필 값)"
+            effortInheritLabel="기본값 (각자 프로필 값)"
             effortsFor={effortsFor}
             layout="row"
             draft={draft}
@@ -734,7 +734,7 @@ function appliedLine(
   pending: boolean
 ): string {
   if (agent.inheritance === null) {
-    return pending ? "불러오는 중" : "무엇이 적용될지 확인하지 못했습니다";
+    return pending ? "불러오는 중" : "무엇이 적용될지 확인하지 못했어요";
   }
   const model = appliedModelLabel(draft.model ?? agent.inheritance.model.value);
   const effort = draft.effort ?? agent.inheritance.effort.value;
@@ -761,20 +761,20 @@ function serverReason(
     return `${capability.reason ?? UNSUPPORTED_REASON} ${inheritSuffix}`;
   }
   if (capability.support === "unknown") {
-    return `${capability.reason ?? ""} 확인될 때까지 이번 한 번만 바꾸기는 쓸 수 없습니다.`.trim();
+    return `${capability.reason ?? ""} 확인될 때까지 이번 한 번만 바꾸기는 쓸 수 없어요.`.trim();
   }
   if (sendTier.support === "absent") {
     return `${sendTier.reason ?? SEND_UNSUPPORTED_REASON} ${inheritSuffix}`;
   }
   if (sendTier.support === "unknown") {
-    return `${sendTier.reason ?? ""} 확인될 때까지 이번 한 번만 바꾸기는 쓸 수 없습니다.`.trim();
+    return `${sendTier.reason ?? ""} 확인될 때까지 이번 한 번만 바꾸기는 쓸 수 없어요.`.trim();
   }
   if (
     capability.support === "checking" ||
     sendTier.support === "checking" ||
     sendTier.support === "idle"
   ) {
-    return "이 서버가 메시지 한 건 오버라이드를 받는지 확인하는 중입니다.";
+    return "이 서버가 메시지 한 건만 바꾸기를 받는지 확인하는 중이에요.";
   }
   return null;
 }

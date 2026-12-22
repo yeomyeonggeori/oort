@@ -106,6 +106,21 @@ export const OPEN_QUICK_SWITCHER_SHORTCUT: KeyboardShortcut = rebindableShortcut
     commandOrControl(event) && !event.shiftKey && lowerKey(event) === "k",
 });
 
+/**
+ * 대화 · 스레드 안에서 찾기 (#6676). 고정 키다. 물리 키(`code`)로 맞춘다: 한글 두벌식에서 ⌘F의 `key`는 「ㄹ」이다.
+ */
+export const FIND_IN_CONVERSATION_SHORTCUT: KeyboardShortcut = {
+  id: "find-in-conversation",
+  description: "대화 안에서 찾기",
+  descriptionKey: "search.find.openLabel",
+  keycaps: ["⌘F"],
+  matches: (event) =>
+    commandOrControl(event) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    (event.code === "KeyF" || (!event.code && lowerKey(event) === "f")),
+};
+
 export const OPEN_NEW_DM_SHORTCUT: KeyboardShortcut = rebindableShortcut({
   id: "open-new-dm",
   description: "새 다이렉트 메시지 시작",
@@ -244,6 +259,7 @@ export const SHORTCUT_HELP_GROUPS: readonly ShortcutHelpGroup[] = [
     titleKey: "app.shortcutGroup.navigation",
     shortcuts: [
       OPEN_QUICK_SWITCHER_SHORTCUT,
+      FIND_IN_CONVERSATION_SHORTCUT,
       OPEN_NEW_DM_SHORTCUT,
       OPEN_SETTINGS_SHORTCUT,
       OPEN_INBOX_SHORTCUT,
@@ -355,4 +371,27 @@ export function shouldToggleSidebar(
   if (context.overlayOpen === true) return false;
   if (inTerminal) return platform === "mac";
   return !isTextEntryTarget(event.target);
+}
+
+/**
+ * ⌘F(그 밖의 플랫폼은 Ctrl+F)가 대화 안 찾기를 열 것인가 (#6676).
+ *
+ * 입력 칸 안에서도 연다: 글을 쓰다가 앞의 말을 찾는 것이 보통의 쓰임이다. 이미 다른 자리가 처리한 키 · 조합 중 · 누르고
+ * 있는 반복 · 열린 다이얼로그 · 터미널(`.xterm`, Ctrl+F는 터미널의 키다)에서는 물러난다. macOS의 ⌃F(한 글자 앞으로)도 아니다.
+ */
+export function shouldFindInConversation(
+  event: ShortcutEvent & {
+    target: EventTarget | null;
+    defaultPrevented?: boolean;
+    isComposing?: boolean;
+    repeat?: boolean;
+  },
+  platform: ShortcutPlatform,
+  context: { overlayOpen?: boolean } = {}
+): boolean {
+  if (event.defaultPrevented || event.isComposing || event.repeat || context.overlayOpen) return false;
+  if (!FIND_IN_CONVERSATION_SHORTCUT.matches(event)) return false;
+  if (platform === "mac" ? event.ctrlKey === true : event.metaKey === true) return false;
+  const target = event.target as TextEntryTarget | null;
+  return typeof target?.closest !== "function" || target.closest(".xterm") === null;
 }

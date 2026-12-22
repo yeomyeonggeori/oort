@@ -8,6 +8,7 @@ import {
   Text,
   View,
   type GestureResponderEvent,
+  type PressableProps,
   type RefreshControlProps,
   type StyleProp,
   type ViewStyle,
@@ -295,6 +296,8 @@ export interface ButtonProps {
   onLongPress?: () => void;
   delayLongPress?: number;
   unstable_pressDelay?: number;
+  /** 누른 손가락을 놓아주는 거리. 키보드가 띄운 도크 위의 단추가 넓혀 쓴다(이모티콘 추천의 「되돌리기」, #8110). */
+  pressRetentionOffset?: PressableProps['pressRetentionOffset'];
   /** 진행 중에 낱말 자리에 서는 말(맨몸 — 위 주석). 없으면 `label` 이 표시기 곁에 남는다. */
   busyLabel?: string;
   busy?: boolean;
@@ -329,6 +332,7 @@ function ButtonFace({
   onLongPress,
   delayLongPress,
   unstable_pressDelay,
+  pressRetentionOffset,
   busyLabel,
   busy,
   disabled,
@@ -365,6 +369,7 @@ function ButtonFace({
       disabled={inert}
       delayLongPress={delayLongPress}
       unstable_pressDelay={unstable_pressDelay}
+      pressRetentionOffset={pressRetentionOffset}
       onLongPress={onLongPress}
       onPress={onPress}
       hitSlop={small ? SMALL_SLOP : undefined}

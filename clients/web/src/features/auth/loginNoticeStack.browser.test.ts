@@ -31,7 +31,8 @@ import { ConnectPage } from "./ConnectPage";
 // =============================================================================
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const NOTICE_CSS = readFileSync(join(HERE, "loginNotice.css"), "utf8");
+// 로그인 전 화면의 틀(#8155)도 같은 폴더의 규칙 파일이다: 없이 재면 아무 창에도 없는 배치를 재게 된다.
+const NOTICE_CSS = ["loginNotice.css", "scene/entryScene.css"].map((file) => readFileSync(join(HERE, file), "utf8")).join("\n");
 const VIEWPORT = { width: 400, height: 800 } as const;
 const MOCK_GAP = 16; // 시안 C-3 「줄 사이 --spacing-4 16(열 간격 그대로)」
 const SHORT = "https://team.oort.test";
@@ -140,14 +141,14 @@ afterAll(async () => {
 
 type Box = { top: number; bottom: number; left: number; right: number };
 type Row = { id: string; box: Box; overflowX: number; button: Box | null; texts: { box: Box; overflowX: number }[] };
-type Measure = { vh: number; docOverflowX: number; gapToken: number; col: Box; chip: Box; chipHost: Box; chipHostClipped: number; chipChange: Box; form: Box; email: Box; submit: Box; rows: Row[] };
+type Measure = { running: number; vh: number; docOverflowX: number; gapToken: number; col: Box; chip: Box; chipHost: Box; chipHostClipped: number; chipChange: Box; form: Box; email: Box; submit: Box; rows: Row[] };
 
 async function measure(engine: EngineName, body: string): Promise<Measure> {
   const context = await browsers.get(engine)!.newContext({ viewport: VIEWPORT, locale: "ko-KR", reducedMotion: "reduce" });
   try {
     const page = await context.newPage();
     await page.setContent(
-      `<!doctype html><html lang="ko" data-theme="light"><head><style>${css}</style></head><body><div id="root">${body}</div></body></html>`
+      `<!doctype html><html lang="ko" data-theme="light"><head><style>${css}\nhtml, body, #root { height: 100%; margin: 0; }</style></head><body><div id="root">${body}</div></body></html>`
     );
     await page.evaluate(() => document.fonts.ready);
     return await page.evaluate((ids) => {
@@ -174,6 +175,8 @@ async function measure(engine: EngineName, body: string): Promise<Measure> {
           })),
         }));
       return {
+        // 움직임 줄이기로 연 창이다: 장면이 하나라도 돌면 안 된다(눈 깜빡임이 우선순위로 살아남은 적이 있다, #8155).
+        running: document.getAnimations().length,
         vh: window.innerHeight,
         docOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         gapToken,
@@ -202,6 +205,7 @@ function expectStack(m: Measure, expected: string[], at: string) {
   console.info(`[#7078] ${at} 창 ${VIEWPORT.width}×${m.vh} (top / bottom / left / right) 칩 ${round(m.chip)}(이름 ${round(m.chipHost)} · 말줄임 ${m.chipHostClipped}px · 「바꾸기」 ${round(m.chipChange)}) · ${m.rows.map((r) => `${r.id} ${round(r.box)}`).join(" · ")} · 폼 ${round(m.form)} · 이메일 칸 ${round(m.email)} · 들어가기 ${round(m.submit)}`);
   expect(m.rows.map((r) => r.id), `${at}: 선 안내`).toEqual(expected);
   expect(m.docOverflowX, `${at}: 문서 가로 넘침`).toBeLessThanOrEqual(0);
+  expect(m.running, `${at}: 움직임 줄이기에서 도는 움직임`).toBe(0);
   expect(m.col.left, `${at}: 열 왼쪽`).toBeGreaterThanOrEqual(0);
   expect(m.col.right, `${at}: 열 오른쪽`).toBeLessThanOrEqual(VIEWPORT.width);
   expect(m.gapToken, "열 간격 토큰이 시안 값").toBe(MOCK_GAP);

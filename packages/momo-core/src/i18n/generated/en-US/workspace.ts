@@ -431,7 +431,7 @@ export const catalog: MessageCatalog = {
   "workspace.create.slugConflict": [
     {
       "type": 0,
-      "value": "That slug is already in use. Choose another one."
+      "value": "That address name is already taken. Choose another."
     }
   ],
   "workspace.create.slugHint": [
@@ -443,7 +443,7 @@ export const catalog: MessageCatalog = {
   "workspace.create.slugLabel": [
     {
       "type": 0,
-      "value": "Slug"
+      "value": "Address name"
     }
   ],
   "workspace.create.slugPlaceholder": [

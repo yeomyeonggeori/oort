@@ -338,6 +338,9 @@ async function flush(ticks = 4) {
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   await import("./App");
+  // 화면은 따로 받는 묶음이다(#8029). 같은 까닭으로 여기서 먼저 받는다.
+  const { AppShell } = await import("./screens");
+  await Promise.all([AppShell.preload()]);
 }, 60_000);
 
 beforeEach(() => {

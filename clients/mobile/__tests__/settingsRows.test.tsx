@@ -418,7 +418,7 @@ describe('SettingsNote', () => {
     mount(
       <>
         <SettingsNote tone="danger" testID="bad">
-          저장하지 못했습니다.
+          저장하지 못했어요.
         </SettingsNote>
         <SettingsNote testID="hint">팀 설정이 꺼져 있습니다.</SettingsNote>
       </>,
