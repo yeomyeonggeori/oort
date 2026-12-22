@@ -138,18 +138,11 @@ export const messageKeys = [
   "aiHub.externalRow.hostedBotInviteSummary",
   "aiHub.externalRow.hostedBotInviteTitle",
   "aiHub.externalRow.incomingCount",
-  "aiHub.externalRow.incomingDetail1",
-  "aiHub.externalRow.incomingDetail2",
-  "aiHub.externalRow.incomingDetailLegacy",
-  "aiHub.externalRow.incomingLegacy",
   "aiHub.externalRow.incomingSettingsLine",
   "aiHub.externalRow.incomingSummary",
   "aiHub.externalRow.incomingTitle",
   "aiHub.externalRow.outgoingCount",
-  "aiHub.externalRow.outgoingDetail1",
   "aiHub.externalRow.outgoingDetail2",
-  "aiHub.externalRow.outgoingDetailLegacy",
-  "aiHub.externalRow.outgoingLegacy",
   "aiHub.externalRow.outgoingSettingsLine",
   "aiHub.externalRow.outgoingSummary",
   "aiHub.externalRow.outgoingTitle",
@@ -581,20 +574,13 @@ export const argumentSpecs = {
   "aiHub.externalRow.incomingCount": {
     "count": "number"
   },
-  "aiHub.externalRow.incomingDetail1": {},
-  "aiHub.externalRow.incomingDetail2": {},
-  "aiHub.externalRow.incomingDetailLegacy": {},
-  "aiHub.externalRow.incomingLegacy": {},
   "aiHub.externalRow.incomingSettingsLine": {},
   "aiHub.externalRow.incomingSummary": {},
   "aiHub.externalRow.incomingTitle": {},
   "aiHub.externalRow.outgoingCount": {
     "count": "number"
   },
-  "aiHub.externalRow.outgoingDetail1": {},
   "aiHub.externalRow.outgoingDetail2": {},
-  "aiHub.externalRow.outgoingDetailLegacy": {},
-  "aiHub.externalRow.outgoingLegacy": {},
   "aiHub.externalRow.outgoingSettingsLine": {},
   "aiHub.externalRow.outgoingSummary": {},
   "aiHub.externalRow.outgoingTitle": {},
@@ -1111,18 +1097,11 @@ export interface MessageArgs {
   "aiHub.externalRow.hostedBotInviteSummary": Record<string, never>;
   "aiHub.externalRow.hostedBotInviteTitle": Record<string, never>;
   "aiHub.externalRow.incomingCount": { count: number };
-  "aiHub.externalRow.incomingDetail1": Record<string, never>;
-  "aiHub.externalRow.incomingDetail2": Record<string, never>;
-  "aiHub.externalRow.incomingDetailLegacy": Record<string, never>;
-  "aiHub.externalRow.incomingLegacy": Record<string, never>;
   "aiHub.externalRow.incomingSettingsLine": Record<string, never>;
   "aiHub.externalRow.incomingSummary": Record<string, never>;
   "aiHub.externalRow.incomingTitle": Record<string, never>;
   "aiHub.externalRow.outgoingCount": { count: number };
-  "aiHub.externalRow.outgoingDetail1": Record<string, never>;
   "aiHub.externalRow.outgoingDetail2": Record<string, never>;
-  "aiHub.externalRow.outgoingDetailLegacy": Record<string, never>;
-  "aiHub.externalRow.outgoingLegacy": Record<string, never>;
   "aiHub.externalRow.outgoingSettingsLine": Record<string, never>;
   "aiHub.externalRow.outgoingSummary": Record<string, never>;
   "aiHub.externalRow.outgoingTitle": Record<string, never>;

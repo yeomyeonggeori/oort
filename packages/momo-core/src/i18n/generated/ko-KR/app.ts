@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "app.load.failed": [
+    {
+      "type": 0,
+      "value": "화면을 불러오지 못했어요"
+    }
+  ],
+  "app.load.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
   "app.runtimeBadge.desktopTitle": [
     {
       "type": 0,

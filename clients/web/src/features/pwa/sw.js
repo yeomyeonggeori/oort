@@ -26,6 +26,14 @@
 const BUILD_ID = "__MOMO_BUILD_ID__";
 // 설치 시점에 미리 받아 둘 셸 자산. 플러그인이 진입 청크와 CSS를 넣어 준다.
 const SHELL_ASSETS = __MOMO_SHELL_ASSETS__;
+// 언어마다 사전 청크 하나(#8029). 이 기기의 언어 것 하나만 셸과 함께 받는다: 사전이 없으면 오프라인에서 첫 화면이
+// 서지 않는다. 고르는 규칙은 코어 `matchDeviceLocale`과 같다(지원하는 언어 가운데 기기가 먼저 말한 것). 사람이 앱에서
+// 다른 언어를 골랐다면 그 사전은 아래 `cachedAsset`이 처음 쓸 때 담는다.
+const LOCALE_ASSETS = __MOMO_LOCALE_ASSETS__;
+const deviceLanguage = (self.navigator.languages ?? [])
+  .map((tag) => tag.slice(0, 2).toLowerCase())
+  .find((language) => ["ko", "en", "ja", "zh", "es", "fr"].includes(language));
+const LOCALE_ASSET = LOCALE_ASSETS[deviceLanguage === "ko" ? "ko-KR" : "en-US"];
 
 const CACHE = `oort-shell-${BUILD_ID}`;
 const CACHE_PREFIX = "oort-shell-";
@@ -42,7 +50,7 @@ self.addEventListener("install", (event) => {
       // `cache: "reload"`는 HTTP 캐시에 있던 낡은 사본을 프리캐시로 승격시키지
       // 않기 위한 것이다.
       await Promise.all(
-        SHELL_ASSETS.map((url) =>
+        [...SHELL_ASSETS, ...(LOCALE_ASSET ? [LOCALE_ASSET] : [])].map((url) =>
           cache.add(new Request(url, { cache: "reload" })).catch(() => {})
         )
       );
@@ -133,9 +141,9 @@ async function freshShellFirst(event, request) {
  * 변하지 않으므로, 캐시가 낡을 수 있는 창 자체가 없다. 그래서 재검증 경로도
  * 없다: 만료가 없는 캐시에 만료 처리를 붙이는 것은 코드만 늘린다.
  *
- * 캐시에 없고 네트워크도 실패하면 그대로 실패한다. 지연 로드되는 청크(관전
- * 터미널의 xterm, 허들의 LiveKit)가 여기 해당하고, 그 표면은 자기 오류 상태를
- * 이미 갖고 있다. 없는 기능을 있는 척하는 것보다 낫다.
+ * 캐시에 없고 네트워크도 실패하면 그대로 실패한다. 지연 로드되는 청크(따로 받는
+ * 화면, 관전 터미널의 xterm, 허들의 LiveKit)가 여기 해당하고, 그 표면은 자기 오류
+ * 상태를 이미 갖고 있다. 없는 기능을 있는 척하는 것보다 낫다.
  */
 async function cachedAsset(event, request) {
   const cache = await caches.open(CACHE);

@@ -8,25 +8,18 @@ import {
   hostedDetectCountdown,
   hostedPairingDeadline,
   HOSTED_DEADLINE_URGENT_MS,
-  HOSTED_DETECT_CAUSES_NOTE,
-  hostedLiveMessage,
-  hostedStepPurpose,
-  hostedStepSpec,
+  hostedStepCopy,
   hostedWizardStep,
-  HOSTED_ACTIVATION_DONE_PURPOSE,
   HOSTED_PAIRING_TTL_MS,
-  HOSTED_PREVIEW_HEADLINE,
-  HOSTED_PREVIEW_NOTE,
-  HOSTED_PREVIEW_STEPS,
+  HOSTED_RAIL_STEPS,
   HOSTED_SWAP_ITEMS,
   HOSTED_SWAP_STALL_MS,
   hostedSwapRows,
   hostedSwapStall,
-  HOSTED_WIZARD_STEPS,
   pairingExpiry,
+  railStepNumber,
   regenerateGate,
   testMentionGate,
-  testMentionSentence,
 } from "./wizard";
 
 // =============================================================================
@@ -40,8 +33,8 @@ import {
 //      검사를 지우면 붉어진다.
 //   ③ 활성 커넥션의 재발급은 시도 전에 막힌다. `regenerateGate` 의 `active`
 //      갈래를 지우면 붉어진다.
-//   ④ live region 문장에는 비밀값이 들어갈 자리가 없다. `hostedLiveMessage` 가
-//      커넥션 말고 다른 인자를 받기 시작하면 이 시그니처가 깨진다.
+//   ④ 활성이 된 뒤에는 교체를 다시 시키지 않는다. `hostedStepCopy` 의 활성 갈래를
+//      지우면 붉어진다.
 // =============================================================================
 
 const CONNECTION = "00000000-0000-7000-8000-0000000000c1";
@@ -151,15 +144,6 @@ describe("RED PROOF ② 증명 전에는 테스트 멘션이 열리지 않는다
     expect(gate.allowed).toBe(false);
     expect(gate.blockedCopy).toContain("승인한 채널이 없어요");
   });
-
-  it("멘션 문장의 조사는 핸들이 정한다", () => {
-    // 손으로 적은 「을」이 화면에 나갔던 자리다(캡처 레인 실측): 핸들은 라틴
-    // 문자로 끝나는 것이 기본이라 그 조사는 「를」이어야 한다.
-    expect(testMentionSentence("#general", "kim-intern")).toContain(
-      "@kim-intern을 부르면"
-    );
-    expect(testMentionSentence("#엔진", "김인턴")).toContain("@김인턴을 부르면");
-  });
 });
 
 describe("RED PROOF ③ 재발급 게이트는 서버의 409를 미리 말한다", () => {
@@ -235,82 +219,43 @@ describe("만료 표시", () => {
 
   it("분으로 말하고 초로 재촉하지 않는다", () => {
     const now = 1_700_000_000_000;
-    expect(pairingExpiry(now + 14 * 60_000 + 30_000, now).label).toBe("약 14분 뒤 만료");
-    expect(pairingExpiry(now + 30_000, now).label).toBe("1분 안에 만료");
+    expect(pairingExpiry(now + 14 * 60_000 + 30_000, now)).toEqual({
+      expired: false,
+      minutes: 14,
+    });
+    expect(pairingExpiry(now + 30_000, now)).toEqual({ expired: false, minutes: 1 });
   });
 
   it("지난 값은 만료로 말한다", () => {
     const now = 1_700_000_000_000;
-    expect(pairingExpiry(now - 1, now)).toEqual({ expired: true, label: "만료됨" });
+    expect(pairingExpiry(now - 1, now)).toEqual({ expired: true, minutes: 0 });
   });
 });
 
-describe("RED PROOF ④ 진행 표시와 live region", () => {
-  it("다섯 단계에 번호가 1부터 5까지 붙는다", () => {
-    expect(HOSTED_WIZARD_STEPS.map((step) => step.number)).toEqual([1, 2, 3, 4, 5, 6]);
-  });
-
-  it("일반 pairing purpose 는 프리셋과 무관하게 그대로다", () => {
-    expect(hostedStepSpec("pairing").purpose).toBe(
-      "연결 값은 지금 한 번만 보여요. AI 회사 설정에 붙여 넣고 이 화면에서 저장을 마치세요."
-    );
-  });
-
-  it("만료는 자기 번호를 갖지 않고 가로막은 단계의 번호를 쓴다", () => {
-    expect(hostedStepSpec("expired").number).toBe(2);
-    expect(hostedStepSpec("approval").number).toBe(4);
-  });
-
-  it("5단계 문장은 증명 전후로 갈린다", () => {
-    const waiting = hostedLiveMessage(
-      "activation",
-      connection({ status: "detected", activeCredentialId: CREDENTIAL })
-    );
-    const done = hostedLiveMessage("activation", connection({ status: "active" }));
-    expect(waiting).toContain("AI 회사 설정의 값을 바꾸면");
-    expect(done).toContain("연결이 활성이에요");
-  });
-
-  it("5단계 목적 문장도 활성 뒤에는 교체를 과거형으로 말한다", () => {
-    // 앞 판은 이 자리에 「provider 설정의 값을 그 값으로 바꿔야 활성이 됩니다」를
-    // 조건 없이 세워서, 이미 활성인 화면이 방금 끝난 교체를 다시 하라고 지시했다.
-    const waiting = hostedStepPurpose(
-      "activation",
-      connection({ status: "detected", activeCredentialId: CREDENTIAL })
-    );
-    expect(waiting).toBe(hostedStepSpec("activation").purpose);
-    expect(waiting).toContain("바꿔야 활성이 돼요");
-
-    expect(hostedStepPurpose("activation", connection({ status: "active" }))).toBe(
-      HOSTED_ACTIVATION_DONE_PURPOSE
-    );
-
-    // 다른 단계는 갈리지 않는다: 각자 다음 단계가 열리면 화면을 떠난다.
-    for (const step of ["identity", "pairing", "detecting", "approval"] as const) {
-      expect(hostedStepPurpose(step, connection({ status: "active" }))).toBe(
-        hostedStepSpec(step).purpose
-      );
+describe("RED PROOF ④ 단계의 글", () => {
+  it("이 마법사의 단계마다 제목과 한 문장이 있다", () => {
+    for (const step of ["identity", "pairing", "detecting", "approval", "activation", "doorbell", "expired"] as const) {
+      const copy = hostedStepCopy(step, connection({ status: "detected" }));
+      expect(copy?.titleKey, step).toBeTruthy();
+      expect(copy?.leadKey, step).toBeTruthy();
     }
+    expect(hostedStepCopy("closed", null)).toBeNull();
   });
 
-  it("어느 단계의 문장에도 비밀값이 들어갈 자리가 없다", () => {
-    // 인자가 커넥션 하나뿐이고 커넥션 타입에는 비밀값 필드가 없다. 이 단정은
-    // 문자열을 재는 것이 아니라 **입력의 모양**을 못으로 박는다.
-    const spoken = (["identity", "pairing", "detecting", "approval", "activation", "expired", "closed"] as const).map(
-      (step) => hostedLiveMessage(step, connection({ status: "detected" }))
-    );
-    for (const sentence of spoken) {
-      expect(sentence).not.toMatch(/momo_pair_v1|momo_agent/);
-      expect(sentence.length).toBeGreaterThan(0);
-    }
+  it("활성이 된 뒤에는 방금 끝난 교체를 다시 시키지 않는다", () => {
+    // 앞 판은 이 자리에 「값을 바꿔야 활성이 됩니다」를 조건 없이 세워서, 이미 활성인
+    // 화면이 방금 끝난 교체를 다시 하라고 지시했다.
+    const waiting = connection({ status: "detected", activeCredentialId: CREDENTIAL });
+    expect(hostedStepCopy("activation", waiting)?.titleKey).toBe("hostedAgents.wizard.activationTitle");
+    expect(hostedStepCopy("activation", connection({ status: "active" }))).toBeNull();
   });
 });
 
 // =============================================================================
-// #3521 — 두 번째 교체 이탈 방지 (미리 안내 · 체크리스트 · 멈춤 원인).
+// #3521 — 두 번째 교체 이탈 방지 (체크리스트 · 멈춤 원인).
 //
 // RED PROOF: `hostedSwapStall` 에서 시간 문턱이나 `awaitingProof` 검사를 지우면
-// 붉어지고, 문구 묶음에서 「두 번」 또는 두 값의 이름을 지우면 미리 안내 시험이 붉어진다.
+// 붉어진다.
 // =============================================================================
 
 const WAITING = () =>
@@ -319,17 +264,6 @@ const WAITING = () =>
     activeCredentialId: CREDENTIAL,
     updatedAtMs: 1_000_000,
   });
-
-describe("시작 전 미리 안내", () => {
-  it("값이 두 번이라는 것과 두 값의 이름을 말한다", () => {
-    expect(HOSTED_PREVIEW_HEADLINE).toContain("두 번");
-    expect(HOSTED_PREVIEW_STEPS.map((step) => step.label)).toEqual([
-      "연결 값",
-      "활성 자격증명",
-    ]);
-    expect(HOSTED_PREVIEW_NOTE).toContain("두 번째를 놓치면");
-  });
-});
 
 describe("교체 체크리스트", () => {
   const none = { replace: false, run: false };
@@ -365,17 +299,10 @@ describe("교체가 안 됐을 때의 멈춤 원인", () => {
     expect(hostedSwapStall(WAITING(), T0 + HOSTED_SWAP_STALL_MS - 1, false)).toBeNull();
   });
 
-  it("문턱 뒤 교체 표시가 없으면 값을 바꾸라고 원인과 행동을 말한다", () => {
-    const stall = hostedSwapStall(WAITING(), T0 + HOSTED_SWAP_STALL_MS, false);
-    expect(stall?.cause).toContain("바꾸지 않았다면");
-    expect(stall?.cause).toContain("이미 소비");
-    expect(stall?.action).toContain("활성 자격증명으로 바꾸고");
-  });
-
-  it("교체했다고 표시했으면 다른 원인과 행동을 말한다", () => {
-    const stall = hostedSwapStall(WAITING(), T0 + HOSTED_SWAP_STALL_MS, true);
-    expect(stall?.cause).toContain("바꿨다고 표시했는데");
-    expect(stall?.action).toContain("공백");
+  it("문턱 뒤에는 교체했다고 표시했는지에 따라 다른 문장을 준다", () => {
+    const at = T0 + HOSTED_SWAP_STALL_MS;
+    expect(hostedSwapStall(WAITING(), at, false)).toBe("hostedAgents.wizard.stallNotReplaced");
+    expect(hostedSwapStall(WAITING(), at, true)).toBe("hostedAgents.wizard.stallReplaced");
   });
 
   it("증명 대기가 아니면(승인 전·활성) 멈춤이 없다", () => {
@@ -416,71 +343,56 @@ describe("3단계 만료 카운트다운", () => {
     expect(deadline?.basis).toBe("recorded");
   });
 
-  it("발급 응답이 없으면 기록 시각에 15분을 더한 근사를 쓰고 그렇다고 밝힌다", () => {
+  it("발급 응답이 없으면 기록 시각에 15분을 더한 근사를 쓰고 상한으로 말한다", () => {
     const deadline = hostedPairingDeadline(connection({ updatedAtMs: T0 }), null);
     expect(deadline).toEqual({
       expiresAtMs: T0 + HOSTED_PAIRING_TTL_MS,
       basis: "recorded",
     });
-    const view = hostedDetectCountdown(deadline!, T0);
-    expect(view.basisNote).toContain("근사치");
-    expect(view.label).toBe("길어야 약 15분 뒤 만료");
-    expect(view.basisNote).toContain("빠를 수");
+    expect(hostedDetectCountdown(deadline!, T0)).toEqual({
+      expired: false,
+      minutes: 15,
+      urgent: false,
+      atMost: true,
+    });
   });
 
-  it("임박하면 서두르라고, 지나면 재발급을 말한다", () => {
+  it("임박과 만료를 가른다", () => {
     const deadline = { expiresAtMs: T0 + HOSTED_PAIRING_TTL_MS, basis: "issued" as const };
-    const calm = hostedDetectCountdown(deadline, T0);
-    expect(calm.urgent).toBe(false);
-    expect(calm.guidance).toContain("15분 동안만");
-    expect(calm.label).toBe("약 15분 뒤 만료");
-    const urgent = hostedDetectCountdown(
-      deadline,
-      T0 + HOSTED_PAIRING_TTL_MS - HOSTED_DEADLINE_URGENT_MS
-    );
-    expect(urgent.urgent).toBe(true);
-    expect(urgent.guidance).toContain("곧 만료");
-    const gone = hostedDetectCountdown(deadline, T0 + HOSTED_PAIRING_TTL_MS);
-    expect(gone.expired).toBe(true);
-    expect(gone.label).toBe("만료됨");
-    expect(gone.guidance).toContain("연결 값 다시 발급");
-    expect(gone.basisNote).toBe("");
+    expect(hostedDetectCountdown(deadline, T0)).toMatchObject({ minutes: 15, urgent: false, atMost: false });
+    expect(
+      hostedDetectCountdown(deadline, T0 + HOSTED_PAIRING_TTL_MS - HOSTED_DEADLINE_URGENT_MS)
+    ).toMatchObject({ urgent: true, expired: false });
+    expect(hostedDetectCountdown(deadline, T0 + HOSTED_PAIRING_TTL_MS)).toMatchObject({
+      expired: true,
+      urgent: false,
+    });
+    // 이미 지난 뒤에는 상한이라는 말이 모순이다.
+    expect(
+      hostedDetectCountdown({ ...deadline, basis: "recorded" }, T0 + HOSTED_PAIRING_TTL_MS).atMost
+    ).toBe(false);
   });
 });
 
 describe("3단계 오지 않는 원인", () => {
-  it("원인을 단정하지 않고 구분하지 못한다고 밝히며 흔한 순서로 적는다", () => {
-    expect(HOSTED_DETECT_CAUSES_NOTE).toContain("구분하지 못해요");
-    expect(hostedDetectCauses(true).map((cause) => cause.id)).toEqual([
-      "not-run",
-      "value",
-      "header",
-      "network",
-      "vendor",
-    ]);
-  });
-
-  it("확인되지 않은 프리셋이면 방식 자체가 원인일 수 있다는 후보를 마지막에 더한다", () => {
-    const causes = hostedDetectCauses(false);
-    expect(causes).toHaveLength(6);
-    expect(causes[5]?.id).toBe("unverified");
+  it("확인하기 쉬운 것부터 적고, 확인되지 않은 프리셋이면 방식 자체를 마지막 후보로 더한다", () => {
+    const causes = hostedDetectCauses(true);
+    expect(causes[0]).toBe("hostedAgents.wizard.causeNotRun");
+    expect(hostedDetectCauses(false)).toEqual([...causes, "hostedAgents.wizard.grokNote"]);
   });
 });
 
-describe("압축 진행 표시 (#3773)", () => {
-  it("서버 단계 여섯 자리를 셋으로 묶고 승인은 홀로 선다", async () => {
-    const { HOSTED_COMPACT_STEPS, compactStepNumber } = await import("./wizard");
-    expect(HOSTED_COMPACT_STEPS.map((item) => item.number)).toEqual([1, 2, 3, 4]);
-    expect(compactStepNumber("doorbell")).toBe(4);
+describe("진행 표시 (#3773 · #8037)", () => {
+  it("서버 단계를 넷으로 묶고 승인은 홀로 선다", () => {
+    expect(HOSTED_RAIL_STEPS.map((item) => item.number)).toEqual([1, 2, 3, 4]);
+    expect(HOSTED_RAIL_STEPS[1]?.covers).toEqual(["approval"]);
     expect(hostedWizardStep(connection({ status: "active" }), false, true)).toBe("doorbell");
-    expect(hostedLiveMessage("doorbell", connection({ status: "active" }))).toBe(
-      "settings.doorbell.wizardStepPurpose"
-    );
-    expect(compactStepNumber("identity")).toBe(1);
-    expect(compactStepNumber("pairing")).toBe(1);
-    expect(compactStepNumber("detecting")).toBe(1);
-    expect(compactStepNumber("expired")).toBe(1);
-    expect(compactStepNumber("approval")).toBe(2);
-    expect(compactStepNumber("activation")).toBe(3);
+    // 만료는 자기 번호를 갖지 않고 가로막은 단계의 번호를 쓴다.
+    for (const step of ["identity", "pairing", "detecting", "expired"] as const) {
+      expect(railStepNumber(step), step).toBe(1);
+    }
+    expect(railStepNumber("approval")).toBe(2);
+    expect(railStepNumber("activation")).toBe(3);
+    expect(railStepNumber("doorbell")).toBe(4);
   });
 });

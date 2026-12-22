@@ -1,10 +1,8 @@
 import { ApiError, type Channel } from "../../lib/api";
-import { attachParticle } from "../../lib/koreanParticle";
-import koTimeline from "../../i18n/catalogs/ko-KR/timeline.json";
 import type { MessageKey } from "../../i18n/generated/messages";
+import type { PlainMessageKey } from "../../i18n/keys";
 import {
   boundedLabel,
-  hostedAgentLabel,
   isHostedScope,
   HOSTED_AGENT_PORT_AUDIENCE,
   HOSTED_AUTH_MODE,
@@ -27,8 +25,8 @@ import type { HostedGate } from "./wizard";
 // ## 규율 1 — 결과 문장은 언제나 보인다
 //
 // 각 권한 줄이 자기 결과를 한 문장으로 달고 있고(hover 나 disclosure 뒤가 아니다),
-// 고른 것 전체가 무엇을 뜻하는지도 저장 버튼 바로 위에 문장으로 선다. 권한
-// 이름만 나열된 목록은 읽는 사람에게 결정이 아니라 받아쓰기다.
+// 연결 창은 기본 권한이면 목록을 접고 켠 권한의 이름만 한 줄로 세운다(#8037). 펼치면
+// 줄마다 결과 문장이 그대로 있다.
 //
 // ## 규율 2 — 자격 없는 줄은 숨기지 않고 **사유와 함께 세운다**
 //
@@ -47,13 +45,12 @@ import type { HostedGate } from "./wizard";
 
 export interface HostedScopeChoice {
   id: HostedAgentScope;
-  label: string;
-  /** 이 권한을 켜면 무슨 일이 생기는가. 상시 노출된다 (규율 1). */
-  detail: string;
+  /** 짧은 이름. 연결 창과 주소 연결 승인 화면이 같은 이름을 쓴다(7개 언어, #8037). */
+  labelKey: PlainMessageKey;
+  /** 이 권한을 켜면 무슨 일이 생기는가. 끌 수 없는 줄이면 그 사실도 함께 말한다 (규율 1). */
+  detailKey: PlainMessageKey;
   /** 끌 수 없는 권한인가. */
   required: boolean;
-  /** 왜 끌 수 없는가. 체크박스가 잠긴 자리에 그대로 선다. */
-  requiredReason?: string;
 }
 
 /**
@@ -67,45 +64,38 @@ export interface HostedScopeChoice {
 export const HOSTED_SCOPE_CHOICES: readonly HostedScopeChoice[] = [
   {
     id: "agent:port:connect",
-    label: "접속",
-    detail:
-      "이 에이전트가 oort에 접속만 해요. 대화도 작업도 이 권한만으로는 열리지 않아요.",
+    labelKey: "hostedAgents.scope.connect",
+    detailKey: "hostedAgents.scope.connectDetail",
     required: true,
-    requiredReason: "접속 없이는 나머지 권한이 아무것도 열지 못하므로 항상 포함돼요.",
   },
   {
     id: "agent:inbox:read",
-    label: "부름 읽기",
-    detail:
-      "승인한 채널에서 이 에이전트를 부른 메시지를 순서대로 읽어요. 부르지 않은 대화는 오지 않아요.",
+    labelKey: "hostedAgents.scope.inboxRead",
+    detailKey: "hostedAgents.scope.inboxReadDetail",
     required: false,
   },
   {
     id: "messages:read",
-    label: "지난 대화 읽기",
-    detail:
-      "승인한 채널의 지난 메시지를 읽어요. 승인하지 않은 채널의 대화는 읽지 못해요.",
+    labelKey: "hostedAgents.scope.messagesRead",
+    detailKey: "hostedAgents.scope.messagesReadDetail",
     required: false,
   },
   {
     id: "messages:write",
-    label: "메시지 쓰기",
-    detail:
-      "승인한 채널에 이 에이전트 이름으로 메시지를 써요. 사람이 쓴 것과 같은 자리에 남아요.",
+    labelKey: "hostedAgents.scope.messagesWrite",
+    detailKey: "hostedAgents.scope.messagesWriteDetail",
     required: false,
   },
   {
     id: "agent:jobs:read",
-    label: "작업 가져가기",
-    detail:
-      "승인한 채널에서 만들어진 작업을 가져가 진행해요. 다른 에이전트의 작업은 가져가지 못해요.",
+    labelKey: "hostedAgents.scope.jobsRead",
+    detailKey: "hostedAgents.scope.jobsReadDetail",
     required: false,
   },
   {
     id: "agent:runs:callback",
-    label: "작업 결과 보고",
-    detail:
-      "가져간 작업의 진행과 결과를 보고해요. 이 권한이 없으면 작업이 끝났는지 알 수 없어요.",
+    labelKey: "hostedAgents.scope.runsCallback",
+    detailKey: "hostedAgents.scope.runsCallbackDetail",
     required: false,
   },
   {
@@ -117,9 +107,8 @@ export const HOSTED_SCOPE_CHOICES: readonly HostedScopeChoice[] = [
     // 전부이고, 초대를 만드는 것은 승인을 누른 사람의 권한이다. 그 두 번째
     // 문장이 없으면 사람은 자기가 무엇을 허락했는지 정확히 반대로 읽는다.
     id: "workspace:propose",
-    label: "워크스페이스 변경 제안",
-    detail:
-      "워크스페이스 변경을 제안할 수 있음(실행은 사람 승인). 제안은 채널에 승인 카드로 서고, 승인하면 승인한 사람의 권한으로 실행돼요.",
+    labelKey: "hostedAgents.scope.propose",
+    detailKey: "hostedAgents.scope.proposeDetail",
     required: false,
   },
   {
@@ -128,9 +117,8 @@ export const HOSTED_SCOPE_CHOICES: readonly HostedScopeChoice[] = [
     // 사람 승인 앞에서 끝난다는 것을 말한다(읽고 넘기는 사람이 「먼저 바꾼다」로 읽지
     // 않게). 카드가 서는 곳이 소유자와의 대화뿐이라는 것도 빼지 않는다.
     id: "workspace:initiate",
-    label: "먼저 제안",
-    detail:
-      "먼저 제안할 수 있음: 부르지 않아도 소유자와의 대화에 승인 카드를 올려요. 실행은 사람 승인 뒤에만 일어나요.",
+    labelKey: "hostedAgents.scope.initiate",
+    detailKey: "hostedAgents.scope.initiateDetail",
     required: false,
   },
 ];
@@ -211,19 +199,23 @@ export interface ApprovalChannelInput {
   rosterUnread?: boolean;
 }
 
-/** 서버가 승인을 거절하는 까닭을 화면이 사전 키로 말한다. 없으면 일반 줄이다. */
+/** 줄이 무엇인지, 또는 왜 고를 수 없는지를 화면이 말할 사전 키. */
 export type ApprovalChannelDetailKey = Extract<
   MessageKey,
-  `timeline.approval.channelNeedsMember` | `timeline.approval.channelAgentIn` | `timeline.approval.channelRosterUnread`
+  | "timeline.approval.channelNeedsMember"
+  | "timeline.approval.channelAgentIn"
+  | "timeline.approval.channelRosterUnread"
+  | "hostedAgents.wizard.channelDm"
+  | "hostedAgents.wizard.channelArchived"
+  | "hostedAgents.wizard.channelPrivate"
+  | "hostedAgents.wizard.channelPublic"
 >;
 
 export interface ApprovalChannelChoice {
   id: string;
   label: string;
   /** 이 줄이 무엇인지, 또는 왜 고를 수 없는지. 상시 노출된다. */
-  detail: string;
-  /** 있으면 화면은 `detail` 대신 이 키의 문장을 보인다(7개 언어). `detail` 은 한국어 기본값이다. */
-  detailKey?: ApprovalChannelDetailKey;
+  detailKey: ApprovalChannelDetailKey;
   disabled: boolean;
 }
 
@@ -287,36 +279,24 @@ export function approvalChannelsRefusedKey(
     : null;
 }
 
-const NEEDS_MEMBER_DETAIL = koTimeline["timeline.approval.channelNeedsMember"];
-const AGENT_IN_DETAIL = koTimeline["timeline.approval.channelAgentIn"];
-const ROSTER_UNREAD_DETAIL = koTimeline["timeline.approval.channelRosterUnread"];
-
 /** 고를 수 있는 줄 가운데 에이전트가 이미 든 채널 — 「승인하면 멤버가 돼요」가 맞지 않다. */
 function isAgentIn(channel: ApprovalChannelInput): boolean {
   return channel.agentIsMember === true && isApprovableChannel(channel);
 }
 
-/** DM · 보관이 아닌데 D13 때문에 잠긴 줄 — 까닭이 「멤버로 먼저 추가」인 줄. */
-function needsMember(channel: ApprovalChannelInput): boolean {
-  return (
-    channel.kind !== "dm" &&
-    channel.archivedAtMs === undefined &&
-    !isApprovableChannel(channel)
-  );
-}
-
-function channelDetail(channel: ApprovalChannelInput): string {
-  if (channel.kind === "dm") {
-    return "1:1 대화는 여기서 고르지 않아요. 연결한 뒤 외부 에이전트 연결의 1:1 대화 목록에서 소유자가 열어요.";
+/** 까닭의 순서: DM · 보관 → D13 때문에 잠긴 줄(명부를 못 읽었으면 「확인하지 못함」) → 이미 든 채널 → 공개 범위. */
+export function approvalChannelDetailKey(channel: ApprovalChannelInput): ApprovalChannelDetailKey {
+  if (channel.kind === "dm") return "hostedAgents.wizard.channelDm";
+  if (channel.archivedAtMs !== undefined) return "hostedAgents.wizard.channelArchived";
+  if (!isApprovableChannel(channel)) {
+    return channel.rosterUnread === true
+      ? "timeline.approval.channelRosterUnread"
+      : "timeline.approval.channelNeedsMember";
   }
-  if (channel.archivedAtMs !== undefined) {
-    return "보관된 채널이에요. 다시 열면 승인할 수 있어요.";
-  }
-  if (!isApprovableChannel(channel)) return channel.rosterUnread === true ? ROSTER_UNREAD_DETAIL : NEEDS_MEMBER_DETAIL;
-  if (isAgentIn(channel)) return AGENT_IN_DETAIL;
+  if (isAgentIn(channel)) return "timeline.approval.channelAgentIn";
   return channel.kind === "private"
-    ? "비공개 채널이에요. 승인하면 이 채널의 멤버가 돼요."
-    : "공개 채널이에요. 승인하면 이 채널의 멤버가 돼요.";
+    ? "hostedAgents.wizard.channelPrivate"
+    : "hostedAgents.wizard.channelPublic";
 }
 
 /**
@@ -334,13 +314,9 @@ export function channelApprovalChoices(
     const row: ApprovalChannelChoice = {
       id: channel.id,
       label: boundedLabel(channel.label, 80),
-      detail: channelDetail(channel),
+      detailKey: approvalChannelDetailKey(channel),
       disabled: !isApprovableChannel(channel),
     };
-    if (needsMember(channel)) {
-      row.detailKey = channel.rosterUnread === true ? "timeline.approval.channelRosterUnread" : "timeline.approval.channelNeedsMember";
-    }
-    else if (isAgentIn(channel)) row.detailKey = "timeline.approval.channelAgentIn";
     (row.disabled ? blocked : eligible).push(row);
   }
   return [...eligible, ...blocked];
@@ -399,38 +375,35 @@ export function scopeActionList(scopes: readonly HostedAgentScope[]): string[] {
     .filter((action): action is string => action !== null);
 }
 
-/**
- * 저장 버튼 바로 위에 서는 한 문단 — 무엇을 허락하는가, 그리고 무엇이 닫히는가.
- *
- * 두 번째 문장을 빼지 않는 이유: 승인 화면은 사람이 **허락**만 읽고 넘어가기 쉬운
- * 자리인데, 이 제품에서 승인 집합의 진짜 힘은 밖을 닫는 쪽에 있다(#1366 의 claim
- * SQL 이 승인 밖 채널의 작업을 lease 하지 않는다). 닫히는 쪽을 말하지 않으면
- * 사람은 자기가 고르지 않은 채널이 어떻게 되는지 모른 채 저장한다.
- */
-export function approvalConsequence(
-  agentLabel: string,
-  channelCount: number,
-  scopes: readonly HostedAgentScope[]
-): string {
-  const name = attachParticle(hostedAgentLabel(agentLabel), "topic");
-  const actions = scopeActionList(scopes);
-  if (channelCount === 0) {
-    return `${name} 접속만 하고 어떤 대화에도 닿지 못해요. 채널을 하나도 승인하지 않았기 때문이에요.`;
-  }
-  if (actions.length === 0) {
-    return `${name} ${channelCount}개 채널의 멤버가 되지만 읽기도 쓰기도 하지 못해요. 접속 말고 아무 권한도 고르지 않았기 때문이에요.`;
-  }
-  const list = actions.join(", ");
-  return `승인하면 ${name} ${channelCount}개 채널에서 ${list}를 할 수 있어요. 승인하지 않은 채널에서는 이 에이전트를 멘션해도 작업이 만들어지지 않아요.`;
+/** 켠 권한의 짧은 이름들. 접속은 다른 권한이 서 있는 바닥이라 빠진다. 비면 「접속만」이다. */
+export function scopeSummaryKeys(scopes: readonly HostedAgentScope[]): PlainMessageKey[] {
+  return HOSTED_SCOPE_CHOICES.filter(
+    (choice) => !choice.required && scopes.includes(choice.id)
+  ).map((choice) => choice.labelKey);
 }
 
-/** 승인이 되돌릴 수 없는 결정이라는 사실. 확인 버튼 옆에 상시 노출된다. */
-export const APPROVAL_SECURITY_NOTE =
-  "이 승인은 사람만 내릴 수 있는 보안 결정이에요. 감지됐다는 사실은 권한의 근거가 아니고, 저장하기 전까지 이 에이전트는 아무 대화에도 닿지 못해요.";
+/**
+ * 연결을 시작한 채널이 지금 승인 목록에서 어떤가 (#8037).
+ *
+ * 화면은 `approvable`이면 미리 골라 두고, `blocked`이면 그 까닭을 말한다. 목록에 없으면(나간 채널 등)
+ * 까닭을 지어내지 않는다.
+ */
+export type StartChannelState =
+  | { kind: "approvable"; channel: ApprovalChannelInput }
+  | { kind: "blocked"; channel: ApprovalChannelInput; reasonKey: ApprovalChannelDetailKey }
+  | { kind: "unknown" };
 
-/** 승인을 나중에 좁히거나 넓히는 법. 되돌릴 수 없다고만 말하고 끝내지 않는다. */
-export const APPROVAL_CHANGE_NOTE =
-  "저장한 뒤 승인 범위를 바꾸려면 연결 값을 다시 발급해 처음부터 진행해요. 이미 발급된 자격증명은 그때 폐기돼요.";
+export function startChannelState(
+  channels: readonly ApprovalChannelInput[],
+  startChannelId: string
+): StartChannelState {
+  const wanted = startChannelId.toLowerCase();
+  const channel = channels.find((row) => row.id.toLowerCase() === wanted);
+  if (channel === undefined) return { kind: "unknown" };
+  return isApprovableChannel(channel)
+    ? { kind: "approvable", channel }
+    : { kind: "blocked", channel, reasonKey: approvalChannelDetailKey(channel) };
+}
 
 // ---- 전송 본문 --------------------------------------------------------------
 

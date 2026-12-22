@@ -119,23 +119,22 @@ describe("inline image card wiring", () => {
     }
   });
 
-  it("keeps the hover actions inside a thin picture and at the top of a taller one", () => {
+  it("places the hover actions by the rendered height (image-actions-top), whatever box the picture was given", () => {
     render([png("wire-thin")]);
     decoded(picture(), 1200, 60);
     expect(picture().getAttribute("height")).toBe("30");
     expect(figure().hasAttribute("data-compact")).toBe(true);
     hover(figure());
     const thin = q('[data-testid="attachment-image-actions"]', figure());
-    expect(thin?.className).toContain("top-1/2");
-    expect(thin?.className).toContain("-translate-y-1/2");
-    expect(thin?.className).not.toMatch(/\btop-2\b/);
+    expect(thin?.className).toMatch(/\bimage-actions-top\b/);
+    expect(thin?.className).toMatch(/\bright-1\b/);
 
     render([png("wire-strip")]);
     decoded(picture(), 2072, 110);
     hover(figure());
     const strip = q('[data-testid="attachment-image-actions"]', figure());
-    expect(strip?.className).toMatch(/\btop-2\b/);
-    expect(strip?.className).not.toContain("top-1/2");
+    // 규칙 상자는 55 높이여도 말풍선 폭(420)에서는 22로 선다: 자리는 상자 높이로 가르지 않는다(#8054). 기하는 `gate:image-card`가 잰다.
+    expect(strip?.className).toMatch(/\bimage-actions-top\b/);
   });
 
   it("remembers the natural size, so a remounted row starts at its final box", () => {

@@ -70,7 +70,7 @@ describe("외부 연결 본문의 권한 (AIH-8)", () => {
     vi.mocked(listEventSubscriptions).mockRejectedValue(new ApiError(403, "forbidden"));
     const el = mount(false);
     await waitFor(() => expect(el.querySelector('[data-testid="operator-notice"]')).not.toBeNull());
-    expect(el.querySelector('[data-testid="operator-notice"]')?.textContent).toContain("밖으로 보내는 알림은");
+    expect(el.querySelector('[data-testid="operator-notice"]')?.textContent).toContain("나가는 웹훅은");
     expect(el.querySelector("h2")).toBeNull();
     expect(el.querySelector("form, input")).toBeNull();
   });
@@ -79,7 +79,7 @@ describe("외부 연결 본문의 권한 (AIH-8)", () => {
     vi.mocked(listEventSubscriptions).mockRejectedValue(new ApiError(403, "forbidden"));
     const el = mount(true);
     await waitFor(() => expect(el.querySelector('[data-testid="operator-notice"]')).not.toBeNull());
-    expect(el.querySelector("h2")?.textContent).toBe("이벤트 구독");
+    expect(el.querySelector("h2")?.textContent).toBe("나가는 웹훅");
   });
 
   it("SectionShell 은 접힌 머리에서 제목과 설명을 함께 접는다", () => {

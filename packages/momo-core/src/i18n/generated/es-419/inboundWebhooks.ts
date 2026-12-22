@@ -127,7 +127,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.create": [
     {
       "type": 0,
-      "value": "No se pudo crear la direccion."
+      "value": "No se pudo crear el webhook."
     }
   ],
   "inboundWebhooks.error.deliveries": [
@@ -139,13 +139,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.list": [
     {
       "type": 0,
-      "value": "No se pudo cargar la lista de direcciones entrantes."
+      "value": "No se pudieron cargar los webhooks entrantes."
     }
   ],
   "inboundWebhooks.error.revoke": [
     {
       "type": 0,
-      "value": "No se pudo revocar la direccion."
+      "value": "No se pudo revocar el webhook."
     }
   ],
   "inboundWebhooks.error.rotate": [
@@ -175,7 +175,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status403": [
     {
       "type": 0,
-      "value": "Solo propietarios y administradores pueden administrar direcciones entrantes."
+      "value": "Solo los propietarios y administradores pueden administrar los webhooks entrantes."
     }
   ],
   "inboundWebhooks.error.status404Create": [
@@ -187,13 +187,13 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.status404Row": [
     {
       "type": 0,
-      "value": "Esta direccion ya no existe en el servidor. Recarga la lista."
+      "value": "Este webhook ya no existe en el servidor. Recarga la lista."
     }
   ],
   "inboundWebhooks.error.status409": [
     {
       "type": 0,
-      "value": "Esta direccion ya esta revocada. Recarga la lista."
+      "value": "Este webhook ya está revocado. Recarga la lista."
     }
   ],
   "inboundWebhooks.error.status429": [
@@ -217,7 +217,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.error.update": [
     {
       "type": 0,
-      "value": "No se pudo actualizar la configuracion."
+      "value": "No se pudo actualizar la configuración del webhook."
     }
   ],
   "inboundWebhooks.error.wireShape": [
@@ -333,7 +333,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.automationUnavailableNote": [
     {
       "type": 0,
-      "value": "Este servidor solo admite direcciones de recepción manual. La asignación de agentes y la ejecución automática aún no están disponibles aquí."
+      "value": "Los agentes asignados y la ejecución automática aún no están disponibles en este servidor."
     }
   ],
   "inboundWebhooks.form.branchProtectionOk": [
@@ -357,7 +357,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.channelHint": [
     {
       "type": 0,
-      "value": "Solo se permiten canales publicos o privados activos. Los MD y canales confidenciales nunca se muestran."
+      "value": "No se pueden elegir MD ni canales confidenciales."
     }
   ],
   "inboundWebhooks.form.channelLabel": [
@@ -387,19 +387,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.createLead": [
     {
       "type": 0,
-      "value": "Las direcciones y secretos de un solo uso no pueden verse de nuevo al cerrar la tarjeta."
+      "value": "La dirección o el secreto de firma se muestra una sola vez, justo después de crearlo."
     }
   ],
   "inboundWebhooks.form.createTitle": [
     {
       "type": 0,
-      "value": "Crear direccion"
+      "value": "Crear webhook"
     }
   ],
   "inboundWebhooks.form.editTitle": [
     {
       "type": 0,
-      "value": "Editar configuracion de direccion"
+      "value": "Editar configuración del webhook"
     }
   ],
   "inboundWebhooks.form.excludedPathsFixed": [
@@ -568,7 +568,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.form.nameHint": [
     {
       "type": 0,
-      "value": "Identifica esta direccion en la lista. Hasta "
+      "value": "Hasta "
     },
     {
       "type": 1,
@@ -834,7 +834,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.notes.summaryLabel": [
     {
       "type": 0,
-      "value": "Si no llegan senales: codigos de rechazo devueltos al emisor"
+      "value": "Si no llega nada: códigos de rechazo devueltos al emisor"
     }
   ],
   "inboundWebhooks.reveal.addressLabel": [
@@ -1488,7 +1488,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.urlSecretRecoveryHint": [
     {
       "type": 0,
-      "value": "Este formato guarda el secreto en la direccion y no puede verse de nuevo. Usa Recrear direccion si necesitas una nueva."
+      "value": "Esta dirección no se puede volver a ver. Si la necesitas, vuelve a crearla."
     }
   ],
   "inboundWebhooks.section.busyCreateReason": [
@@ -1506,25 +1506,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyDetail": [
     {
       "type": 0,
-      "value": "Elige un canal y un formato abajo para crear una direccion entrante."
+      "value": "Elige un canal abajo para crear uno."
     }
   ],
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aun no hay direcciones entrantes."
+      "value": "Aún no hay webhooks entrantes."
     }
   ],
   "inboundWebhooks.section.introLine1": [
     {
       "type": 0,
-      "value": "Crea y administra direcciones entrantes de canal para que servicios externos envien senales a este espacio."
-    }
-  ],
-  "inboundWebhooks.section.introLine2": [
-    {
-      "type": 0,
-      "value": "Las direcciones y secretos de firma de un solo uso no pueden verse de nuevo al cerrar la tarjeta. El servidor no guarda texto plano."
+      "value": "Recibe alertas de otros servicios en un canal."
     }
   ],
   "inboundWebhooks.section.noChannelCreateReason": [
@@ -1536,19 +1530,19 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "Pide una direccion entrante a un propietario o administrador del espacio."
+      "value": "Si necesitas uno, pídelo a un propietario o administrador."
     }
   ],
   "inboundWebhooks.section.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Solo propietarios y administradores pueden crear o administrar direcciones entrantes."
+      "value": "Solo los propietarios y administradores pueden administrar los webhooks entrantes."
     }
   ],
   "inboundWebhooks.section.title": [
     {
       "type": 0,
-      "value": "Direcciones entrantes"
+      "value": "Webhooks entrantes"
     }
   ]
 };

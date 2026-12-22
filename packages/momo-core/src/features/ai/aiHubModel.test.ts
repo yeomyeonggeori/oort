@@ -806,8 +806,8 @@ describe("외부 연결 줄 (AIH-8)", () => {
     expect(AI_EXTERNAL_ROWS.map((row) => [row.id, ko(row.titleKey)])).toEqual([
       ["apps", "앱"],
       ["github", "GitHub 알림"],
-      ["incoming", "채널로 들어오는 주소"],
-      ["outgoing", "외부로 보내는 알림"],
+      ["incoming", "들어오는 웹훅"],
+      ["outgoing", "나가는 웹훅"],
       ["externalAgents", "외부 에이전트 연결"],
       ["hostedBotInvite", "호스티드 봇 초대"],
     ]);
@@ -935,8 +935,8 @@ describe("외부 연결 줄: 화면 · 추출기가 읽는 사전 키 (#6831 · 
     ).toEqual([
       { id: "apps", title: "앱", legacy: null, count: "설치 3" },
       { id: "github", title: "GitHub 알림", legacy: null, count: null },
-      { id: "incoming", title: "채널로 들어오는 주소", legacy: "웹훅", count: "주소 3" },
-      { id: "outgoing", title: "외부로 보내는 알림", legacy: "이벤트 구독", count: "구독 3" },
+      { id: "incoming", title: "들어오는 웹훅", legacy: null, count: "3개" },
+      { id: "outgoing", title: "나가는 웹훅", legacy: null, count: "3개" },
       { id: "externalAgents", title: "외부 에이전트 연결", legacy: "에이전트 자격", count: "연결 3" },
       { id: "hostedBotInvite", title: "호스티드 봇 초대", legacy: null, count: "봇 3" },
     ]);

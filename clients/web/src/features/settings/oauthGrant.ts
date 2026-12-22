@@ -1,16 +1,9 @@
 import { LEGACY_OAUTH_CREDENTIAL_KIND } from "@momo/core/features/settings/aiLinkPill";
-import {
-  createLocaleService,
-  resolveLocaleContext,
-  type LocaleService,
-} from "@momo/core/i18n";
+import type { LocaleService } from "@momo/core/i18n";
 import { record, str } from "@momo/core/lib/wire";
+import { standaloneLocale } from "@/i18n/standaloneLocale";
 
-let fallbackLocale: LocaleService | undefined;
-function fallbackFormatMessage(): LocaleService["formatMessage"] {
-  fallbackLocale ??= createLocaleService(resolveLocaleContext("en-US", { languages: [] }));
-  return fallbackLocale.formatMessage;
-}
+const fallbackFormatMessage = (): LocaleService["formatMessage"] => standaloneLocale().formatMessage;
 
 // =============================================================================
 // auth.json 붙여넣기 → PUT /v1/provider/link 의 `oauth` 객체 (ADR-0147 결정 3).
