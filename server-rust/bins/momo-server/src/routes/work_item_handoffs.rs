@@ -1178,6 +1178,11 @@ async fn eligible_handoff_recipients_excluding_in_tx(
 }
 
 /// Query candidate recipients for `home_channel_id` excluding `departed_member_id`.
+///
+/// Not judged by `membership.history_from_seq`, nor is `is_eligible_work_item_assignee_in_tx` (#8071 review
+/// r1 L4). Today only leaving a 1:1 writes that floor and no work item lives in a DM. **When a channel
+/// member can get a floor** (guests' history, ADR-0219), both must also ask
+/// `work_items::TITLE_ABOVE_FLOOR`: the notice carries the item's number.
 pub async fn eligible_handoff_recipients_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1812,7 +1817,7 @@ pub async fn submit_work_item_question_in_tx(
             "SELECT number, home_channel_id, state, assignee_member_id \
                FROM work_item \
               WHERE workspace_id = $1 AND id = $2 \
-              FOR UPDATE",
+              FOR NO KEY UPDATE",
         )
         .bind(workspace_id)
         .bind(input.work_item_id)

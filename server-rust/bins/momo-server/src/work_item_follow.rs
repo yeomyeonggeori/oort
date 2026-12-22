@@ -32,7 +32,8 @@
 //!
 //! Each run is worked in its own task and transaction. A failure adds an attempt and a longer wait to
 //! that run's rows; after [`MAX_ATTEMPTS`] they stay as they are and `oort doctor` counts them. Lock
-//! contention is not a failure: the rows wait a moment and lose no attempt. The due list takes 25 runs
+//! contention is not a failure at first: the rows wait, longer the older they are, and lose no attempt
+//! until they are ten minutes old. The due list takes 25 runs
 //! per workspace, workspaces interleaved.
 
 use std::collections::{HashMap, HashSet};
@@ -77,7 +78,13 @@ pub const DAILY_ITEMS_PER_PERSON: i64 = 30;
 /// A `failed` run whose next attempt is still due writes no row when that attempt is given up, so its
 /// item is looked at again after this long.
 const RETRY_PENDING_LOOK_AGAIN: &str = "60 seconds";
-const LOCK_CONFLICT_LOOK_AGAIN: &str = "2 seconds";
+/// A run whose locks somebody else holds waits a quarter of the time it has waited already, within these
+/// bounds, so that a handful of long-blocked runs cannot use up every look ([`LOCK_TIMEOUT`] each). Past
+/// the last one a conflict also counts as a failure: the rows then stop like any other's and `oort
+/// doctor` counts them.
+const LOCK_CONFLICT_WAIT_MIN: &str = "2 seconds";
+const LOCK_CONFLICT_WAIT_MAX: &str = "60 seconds";
+const LOCK_CONFLICT_IS_A_FAILURE_AFTER: &str = "10 minutes";
 const LOCK_TIMEOUT: &str = "3s";
 const STATEMENT_TIMEOUT: &str = "15s";
 /// How often a candidate item may change between being picked and being locked.
@@ -714,7 +721,9 @@ async fn follow_run_in_tx(
     .await?;
     if let Some(seq) = keep {
         sqlx::query(
-            "UPDATE work_item_follow_signal SET next_attempt_at = now() + $3::interval \
+            // Worked, only to be looked at again: its age and its tries start over.
+            "UPDATE work_item_follow_signal \
+                SET next_attempt_at = now() + $3::interval, enqueued_at = now(), attempts = 0 \
               WHERE workspace_id = $1 AND seq = $2",
         )
         .bind(workspace_id)
@@ -740,14 +749,23 @@ async fn join_or_make_in_tx(
     let Some(caller) = run.caller() else {
         return Ok(None);
     };
-    // membership → member: leaving the channel, leaving the workspace and a change of role either
-    // finished before this and are seen below, or wait until this commits.
+    // membership → workspace_membership → member (the order a removal writes them in): leaving the
+    // channel, a change of workspace role and leaving the workspace either finished before this and are
+    // seen below, or wait until this commits.
     sqlx::query(
         "SELECT id FROM membership \
           WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 ORDER BY id FOR SHARE",
     )
     .bind(workspace_id)
     .bind(run.channel)
+    .bind(caller)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "SELECT member_id FROM workspace_membership \
+          WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
+    )
+    .bind(workspace_id)
     .bind(caller)
     .execute(&mut *conn)
     .await?;
@@ -1212,19 +1230,24 @@ async fn put_back(
     follow_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             let sql = if lock_conflict {
-                "UPDATE work_item_follow_signal SET next_attempt_at = now() + $3::interval \
+                "UPDATE work_item_follow_signal \
+                    SET attempts = attempts + (enqueued_at < now() - $5::interval)::int, \
+                        next_attempt_at = now() \
+                          + least(greatest((now() - enqueued_at) / 4, $3::interval), $4::interval) \
                   WHERE workspace_id = $1 AND seq = ANY($2)"
             } else {
                 // 5 s · 15 s · 45 s · 2 min 15 s, then left alone.
                 "UPDATE work_item_follow_signal \
                     SET attempts = attempts + 1, \
                         next_attempt_at = now() + interval '5 seconds' * power(3, least(attempts, 5)) \
-                  WHERE workspace_id = $1 AND seq = ANY($2) AND $3 <> ''"
+                  WHERE workspace_id = $1 AND seq = ANY($2) AND $3 || $4 || $5 <> ''"
             };
             sqlx::query(sql)
                 .bind(workspace_id)
                 .bind(&seqs)
-                .bind(LOCK_CONFLICT_LOOK_AGAIN)
+                .bind(LOCK_CONFLICT_WAIT_MIN)
+                .bind(LOCK_CONFLICT_WAIT_MAX)
+                .bind(LOCK_CONFLICT_IS_A_FAILURE_AFTER)
                 .execute(&mut *conn)
                 .await?;
             Ok(())
@@ -1288,7 +1311,15 @@ async fn follow_isolated(pool: &PgPool, workspace_id: Uuid, run_id: Uuid) -> Wor
 
 /// One look with the switch **on**: work every due run once, for at most [`TICK_BUDGET`].
 pub async fn follow_once(pool: &PgPool) -> Result<FollowReport, DbError> {
-    let started = Instant::now();
+    let (_keep, stop) = watch::channel(false);
+    follow_until(pool, Instant::now() + TICK_BUDGET, &stop).await
+}
+
+async fn follow_until(
+    pool: &PgPool,
+    until: Instant,
+    stop: &watch::Receiver<bool>,
+) -> Result<FollowReport, DbError> {
     let mut report = FollowReport::default();
     let mut tried: HashSet<(Uuid, Uuid)> = HashSet::new();
     loop {
@@ -1301,7 +1332,7 @@ pub async fn follow_once(pool: &PgPool) -> Result<FollowReport, DbError> {
             return Ok(report);
         }
         for (workspace_id, run_id) in fresh {
-            if started.elapsed() >= TICK_BUDGET {
+            if Instant::now() >= until || *stop.borrow() {
                 return Ok(report);
             }
             report.runs += 1;
@@ -1347,11 +1378,31 @@ pub async fn discard_once(pool: &PgPool) -> Result<FollowReport, DbError> {
     }
 }
 
+/// What a recount did, and the items it did not get to: busy, failed, or out of time.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Recounted {
+    pub moved: usize,
+    pub left: Vec<Uuid>,
+}
+
 /// Recompute every open item of `workspace_id` the server still follows; nothing is made and nothing is
 /// attached. Run once per workspace after a start with the switch on: a run that ended while it was off
 /// left no row, and its item would stay 「진행 중」.
-pub async fn recount_workspace(pool: &PgPool, workspace_id: Uuid) -> Result<usize, DbError> {
-    let items: Vec<Uuid> = follow_tx(pool, workspace_id, move |conn| {
+pub async fn recount_workspace(pool: &PgPool, workspace_id: Uuid) -> Result<Recounted, DbError> {
+    let (_keep, stop) = watch::channel(false);
+    let items = followed_items(pool, workspace_id).await?;
+    Ok(recount_items(
+        pool,
+        workspace_id,
+        items,
+        Instant::now() + TICK_BUDGET,
+        &stop,
+    )
+    .await)
+}
+
+async fn followed_items(pool: &PgPool, workspace_id: Uuid) -> Result<Vec<Uuid>, DbError> {
+    follow_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             Ok(sqlx::query_scalar(
                 "SELECT id FROM work_item \
@@ -1363,9 +1414,22 @@ pub async fn recount_workspace(pool: &PgPool, workspace_id: Uuid) -> Result<usiz
             .await?)
         })
     })
-    .await?;
-    let mut moved = 0;
+    .await
+}
+
+async fn recount_items(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    items: Vec<Uuid>,
+    until: Instant,
+    stop: &watch::Receiver<bool>,
+) -> Recounted {
+    let mut done = Recounted::default();
     for item in items {
+        if Instant::now() >= until || *stop.borrow() {
+            done.left.push(item);
+            continue;
+        }
         let outcome = follow_tx(pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let mut done = Followed::default();
@@ -1375,37 +1439,90 @@ pub async fn recount_workspace(pool: &PgPool, workspace_id: Uuid) -> Result<usiz
         })
         .await;
         match outcome {
-            Ok(did) => moved += usize::from(did),
+            Ok(did) => done.moved += usize::from(did),
             Err(error) => {
-                tracing::warn!(work_item = %item, sqlstate = %sqlstate(&error), "work item recount failed")
+                tracing::warn!(work_item = %item, sqlstate = %sqlstate(&error), "work item recount failed; trying it again");
+                done.left.push(item);
             }
         }
     }
-    Ok(moved)
+    done
 }
 
-/// The workspaces this process has served since it started that have not been recounted yet. It cannot
-/// list tenants (it is RLS-bound), and nobody has looked at the others through it — the bound of the
-/// status-eye and attachment sweeps ([`TouchedWorkspaces`]).
-async fn recount_touched(pool: &PgPool, touched: &TouchedWorkspaces, done: &mut HashSet<Uuid>) {
-    if touched.len() == done.len() {
+/// Which workspaces the recount after a start is through with, and what is left of the others.
+#[derive(Default)]
+struct RecountList {
+    done: HashSet<Uuid>,
+    left: HashMap<Uuid, RecountLeft>,
+}
+
+struct RecountLeft {
+    /// `None` when the workspace's items could not even be listed.
+    items: Option<Vec<Uuid>>,
+    tries: u32,
+    after: Instant,
+}
+
+/// Recount the workspaces this process has served since it started. It cannot list tenants (it is
+/// RLS-bound), and nobody has looked at the others through it — the bound of the status-eye and
+/// attachment sweeps ([`TouchedWorkspaces`]). A workspace is done only when none of its items is left;
+/// what is left comes back alone, after a wait that doubles up to about four minutes.
+async fn recount_touched(
+    pool: &PgPool,
+    touched: &TouchedWorkspaces,
+    list: &mut RecountList,
+    until: Instant,
+    stop: &watch::Receiver<bool>,
+) {
+    if touched.len() == list.done.len() {
         return;
     }
     for workspace_id in touched.next_batch(None, usize::MAX) {
-        if done.contains(&workspace_id) {
+        let now = Instant::now();
+        if now >= until || *stop.borrow() {
+            return;
+        }
+        if list.done.contains(&workspace_id)
+            || list
+                .left
+                .get(&workspace_id)
+                .is_some_and(|left| left.after > now)
+        {
             continue;
         }
-        match recount_workspace(pool, workspace_id).await {
-            Ok(moved) => {
-                done.insert(workspace_id);
-                if moved > 0 {
-                    tracing::info!(moved, "work items recounted after start");
+        let (items, tries) = match list.left.remove(&workspace_id) {
+            Some(left) => (left.items, left.tries),
+            None => (None, 0),
+        };
+        let items = match items {
+            Some(items) => Ok(items),
+            None => followed_items(pool, workspace_id).await,
+        };
+        let left = match items {
+            Ok(items) => {
+                let counted = recount_items(pool, workspace_id, items, until, stop).await;
+                if counted.moved > 0 {
+                    tracing::info!(moved = counted.moved, "work items recounted after start");
                 }
+                if counted.left.is_empty() {
+                    list.done.insert(workspace_id);
+                    continue;
+                }
+                Some(counted.left)
             }
             Err(error) => {
-                tracing::warn!(sqlstate = %sqlstate(&error), "work item recount could not read a workspace")
+                tracing::warn!(sqlstate = %sqlstate(&error), "work item recount could not read a workspace");
+                None
             }
-        }
+        };
+        list.left.insert(
+            workspace_id,
+            RecountLeft {
+                items: left,
+                tries: tries + 1,
+                after: Instant::now() + TICK * 2_u32.pow(tries.min(7)),
+            },
+        );
     }
 }
 
@@ -1437,11 +1554,20 @@ async fn run_loop(
     mut stop: watch::Receiver<bool>,
 ) {
     tracing::info!(enabled, "work item follow started");
-    let mut recounted: HashSet<Uuid> = HashSet::new();
+    let mut recounted = RecountList::default();
     loop {
         let look = if enabled {
-            recount_touched(&pool, &touched, &mut recounted).await;
-            follow_once(&pool).await
+            // Half of the look at most, so that new signals are worked while a recount goes on.
+            let started = Instant::now();
+            recount_touched(
+                &pool,
+                &touched,
+                &mut recounted,
+                started + TICK_BUDGET / 2,
+                &stop,
+            )
+            .await;
+            follow_until(&pool, started + TICK_BUDGET, &stop).await
         } else {
             discard_once(&pool).await
         };

@@ -17,7 +17,7 @@
 //! | `a_signal_committed_during_a_follow_is_not_lost` | an end committed after the facts were read stays in the list; a second follower reads after the lock | the seq list in the DELETE; the lock before `load_facts_in_tx` |
 //! | `a_poison_row_blocks_nobody` | five tries, then left; others go on; 25 per workspace | `attempts`; the interleaving in `due_work_item_runs` |
 //! | `a_work_only_connection_reads_no_message_text_through_a_title` | list, one, close: `withheld`; the cap applies on the next request | `withhold_message_title` |
-//! | `leaving_the_channel_serializes_with_creation` | a leave that is not committed yet decides | the `membership … FOR SHARE` |
+//! | `leaving_the_channel_serializes_with_creation` | a leave, or a change to guest, that is not committed yet decides | the `membership … FOR SHARE`; the `workspace_membership … FOR SHARE` |
 //! | `item_frames_follow_the_history_floor` | both frames carry the seq they are judged by, before and after the message is deleted; `momo-relay` `room_floor_routing_pg` has the other half (who then hears them) | `title_message_seq_in_tx` in the emitters |
 //! | `a_failed_follow_never_fails_the_report` | the report commits, the row stays | the separate transaction |
 //! | `a_root_with_children_is_attached_whole_or_not_at_all` | the chain in one statement; no second item; a child born during the attach | `agent_run_work_item_chain_check`; `FOR UPDATE` in `lock_chains_in_tx` with `FOR KEY SHARE` in the guard |
@@ -31,6 +31,11 @@
 //! | `a_member_below_the_history_floor_does_not_see_the_item` | the item is not there, and still not after the message is deleted | `title_above_floor` |
 //! | `deleting_or_editing_the_call_rewrites_the_title_in_the_same_transaction` | same commit, any state | `retitle_*_in_tx` in the two handlers |
 //! | `a_caller_who_left_or_became_a_guest_gets_no_item` | the caller is judged when the item is made | the eligibility read |
+//! | `a_title_tells_nothing_about_rooms_the_caller_is_not_in` | the same title whether or not the guessed room exists, made and edited (review r1 M1) | channel names in `names_in_message_in_tx` |
+//! | `a_persons_streamed_edit_rewrites_the_title_too` | the `stream` form of the edit (L1) | `retitle_edited_in_tx` in `stream_edit` |
+//! | `a_long_blocked_run_waits_longer_and_is_counted_in_the_end` | (L2) | the wait and the `attempts` of a lock conflict in `put_back` |
+//! | `a_recount_comes_back_for_an_item_that_was_busy` | (L2) | `Recounted::left` |
+//! | `a_progress_line_about_a_run_does_not_deadlock_with_its_worker` | (L3) | `FOR NO KEY UPDATE OF w` in `scoped_item_in_tx` |
 //! | `a_worker_adding_a_child_while_the_item_is_held_does_not_deadlock` | K7's lock strength | `FOR NO KEY UPDATE` → `FOR UPDATE` |
 //!
 //! `#[ignore]` — needs a real, disposable Postgres (superuser `DATABASE_URL`):
@@ -1695,6 +1700,30 @@ async fn a_failed_follow_never_fails_the_report() {
 async fn leaving_the_channel_serializes_with_creation() {
     let _guard = test_lock().await;
     let w = world().await;
+
+    // A change of workspace role that is not committed yet: a guest gets no item either (review r1 L5).
+    let (_, run) = w
+        .call_agent(&w.caller, w.room, None, "게스트가 되면서 맡긴 일")
+        .await;
+    w.signal(run).await;
+    let mut demotion = w.su.begin().await.unwrap();
+    sqlx::query("UPDATE workspace_membership SET role = 'guest' WHERE member_id = $1")
+        .bind(w.caller.id)
+        .execute(&mut *demotion)
+        .await
+        .unwrap();
+    let pool = w.app.clone();
+    let follow = tokio::spawn(async move { follow_once(&pool).await.expect("a look") });
+    until_waiting(&w, "").await;
+    demotion.commit().await.unwrap();
+    follow.await.unwrap();
+    assert_eq!(w.items().await, vec![], "the new guest gets no item");
+    w.sql(
+        "UPDATE workspace_membership SET role = 'member' WHERE member_id = $1",
+        &[w.caller.id],
+    )
+    .await;
+
     for leaves in [true, false] {
         let (_, run) = w
             .call_agent(&w.caller, w.room, None, "나가면서 맡긴 일")
@@ -1922,6 +1951,143 @@ async fn a_worker_adding_a_child_while_the_item_is_held_does_not_deadlock() {
     assert_eq!(w.item_of(child).await, Some(item.id));
 }
 
+/// Review r1 L3: the same pair, with the item held by a person's progress line that names the run.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_progress_line_about_a_run_does_not_deadlock_with_its_worker() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let (_, run) = w.call_agent(&w.caller, w.room, None, "진행 기록").await;
+    w.signal(run).await;
+    w.tick().await;
+    let item = w.only_item().await;
+    let mut worker = w.worker.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM agent_run WHERE id = $1 FOR UPDATE")
+        .bind(run)
+        .execute(&mut *worker)
+        .await
+        .unwrap();
+    let (http, url, jwt) = (
+        w.http.clone(),
+        w.url(&format!("work-items/{}/events", item.number)),
+        w.caller.jwt.clone(),
+    );
+    let line = tokio::spawn(async move {
+        let body = json!({"kind": "prompt", "body": "이 부분도 봐 주세요", "runId": run});
+        call(&http, Method::POST, url, &jwt, Some(body)).await
+    });
+    until_waiting(&w, "").await; // the line holds the item and waits for the run
+    tokio::time::timeout(
+        Duration::from_millis(1500),
+        sqlx::query(
+            "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, parent_run_id, work_item_id, depth) \
+             VALUES ($1, $2, $3, $4, $5, 1)",
+        )
+        .bind(w.ws)
+        .bind(w.agents[1])
+        .bind(w.room)
+        .bind(run)
+        .bind(item.id)
+        .execute(&mut *worker),
+    )
+    .await
+    .expect("the child's foreign key does not wait for the line")
+    .expect("child");
+    worker.commit().await.unwrap();
+    let (status, body) = line.await.unwrap();
+    assert_eq!(status, 201, "{body}");
+}
+
+/// Review r1 L2: a run whose locks stay taken comes back less and less often, and is counted once it is
+/// ten minutes old.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_long_blocked_run_waits_longer_and_is_counted_in_the_end() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let (_, run) = w.call_agent(&w.caller, w.room, None, "막힌 일").await;
+    w.signal(run).await;
+    for (age, tries, from, to) in [
+        ("0 seconds", 0, 0, 5),
+        ("100 seconds", 0, 20, 40),
+        ("11 minutes", 1, 50, 65),
+    ] {
+        sqlx::query(
+            "UPDATE work_item_follow_signal SET attempts = 0, next_attempt_at = now(), \
+                    enqueued_at = now() - $1::text::interval",
+        )
+        .bind(age)
+        .execute(&w.su)
+        .await
+        .unwrap();
+        let mut holder = w.su.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM membership WHERE member_id = $1 FOR UPDATE")
+            .bind(w.caller.id)
+            .execute(&mut *holder)
+            .await
+            .unwrap();
+        let report = follow_once(&w.app).await.expect("a look");
+        holder.rollback().await.unwrap();
+        assert_eq!(
+            (report.deferred, report.failed),
+            (1, 0),
+            "{age}: {report:?}"
+        );
+        let (attempts, wait): (i32, i32) = sqlx::query_as(
+            "SELECT max(attempts), round(extract(epoch FROM max(next_attempt_at) - now()))::int \
+               FROM work_item_follow_signal WHERE run_id = $1",
+        )
+        .bind(run)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+        assert_eq!(attempts, tries, "{age}");
+        assert!((from..=to).contains(&wait), "{age}: waits {wait} s");
+    }
+}
+
+/// Review r1 L2: an item that is busy while the recount after a start passes is not forgotten.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_recount_comes_back_for_an_item_that_was_busy() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let (_, run) = w
+        .call_agent(&w.caller, w.room, None, "꺼진 동안 끝난 일")
+        .await;
+    w.signal(run).await;
+    w.tick().await;
+    let item = w.only_item().await;
+    w.set_status(run, "succeeded").await;
+    discard_once(&w.app).await.unwrap();
+    let mut holder = w.su.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM work_item WHERE id = $1 FOR UPDATE")
+        .bind(item.id)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let touched = Arc::new(momo_server::attachment_reclaim::TouchedWorkspaces::default());
+    touched.touch(w.ws);
+    let (stop, stopped) = watch::channel(false);
+    let task = start(w.app.clone(), true, touched, stopped)
+        .await
+        .expect("the tick starts");
+    // Longer than the tick waits for a lock: its first pass over the item has failed by now.
+    until_waiting(&w, "").await;
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert_eq!(w.only_item().await.state, "open");
+    holder.rollback().await.unwrap();
+    for _ in 0..200 {
+        if w.only_item().await.state == "done" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    stop.send(true).unwrap();
+    task.await.expect("the tick stops");
+    assert_eq!(w.only_item().await.state, "done");
+}
+
 // ---------------------------------------------------------------------------
 // K2 — the title and who may read it
 // ---------------------------------------------------------------------------
@@ -2139,6 +2305,82 @@ async fn deleting_or_editing_the_call_rewrites_the_title_in_the_same_transaction
         assert_eq!(status, 200, "{body}");
         assert_eq!(title, "나중 말", "both changed");
     }
+}
+
+/// Review r1 L1: the same `PATCH` with a `stream` block rewrites the words too.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_persons_streamed_edit_rewrites_the_title_too() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let (message, run) = w.call_agent(&w.caller, w.room, None, "처음 말").await;
+    w.signal(run).await;
+    w.tick().await;
+    for (rev, words, title) in [
+        (2, "스트림으로 고친 말", "스트림으로 고친 말"),
+        // Not newer than what is stored: the message keeps its words and the title with it.
+        (1, "늦게 온 옛 조각", "스트림으로 고친 말"),
+    ] {
+        let (status, body) = call(
+            &w.http,
+            Method::PATCH,
+            w.url(&format!("messages/{message}")),
+            &w.caller.jwt,
+            Some(json!({"body": words, "stream": {"rev": rev, "final": true}})),
+        )
+        .await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(w.only_item().await.title, title, "rev {rev}");
+    }
+}
+
+/// Review r1 M1: the person who wrote the message reads the title, so it must not come out differently
+/// because a room they are not in has the name they guessed — made or edited.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_title_tells_nothing_about_rooms_the_caller_is_not_in() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let guesses = ["#인수 합병 검토", "#2026 정리"];
+    let mut titles: Vec<Vec<String>> = Vec::new();
+    for rooms_exist in [false, true] {
+        if rooms_exist {
+            // A group DM's name may hold a space; a private channel's may be all digits.
+            for (kind, name) in [("dm", "인수 합병"), ("private", "2026")] {
+                let id =
+                    seed_channel(&w.su, w.ws, kind, w.other.id, &[w.other.id, w.owner.id]).await;
+                sqlx::query("UPDATE channel SET name = $2 WHERE id = $1")
+                    .bind(id)
+                    .bind(name)
+                    .execute(&w.su)
+                    .await
+                    .expect("name the room");
+            }
+        }
+        let mut seen = Vec::new();
+        for guess in guesses {
+            let (message, run) = w.call_agent(&w.caller, w.room, None, guess).await;
+            w.signal(run).await;
+            w.tick().await;
+            seen.push(w.items().await.pop().unwrap().title);
+            for words in guesses {
+                let (status, body) = call(
+                    &w.http,
+                    Method::PATCH,
+                    w.url(&format!("messages/{message}")),
+                    &w.caller.jwt,
+                    Some(json!({"body": words})),
+                )
+                .await;
+                assert_eq!(status, 200, "{body}");
+                seen.push(w.items().await.pop().unwrap().title);
+            }
+        }
+        titles.push(seen);
+    }
+    assert_eq!(titles[0], titles[1]);
+    assert_eq!(titles[0][..2], ["합병 검토", "합병 검토"]);
+    assert_eq!(titles[0][2], "#2026 정리");
 }
 
 #[tokio::test]
@@ -2606,7 +2848,8 @@ async fn the_switch_stops_creation_and_does_not_backfill() {
     assert_eq!(status, "succeeded", "the runs go on as before");
 
     // On again. What ended meanwhile closes its item, on the first look at the workspace.
-    assert_eq!(recount_workspace(&w.app, w.ws).await.unwrap(), 1);
+    let recounted = recount_workspace(&w.app, w.ws).await.unwrap();
+    assert_eq!((recounted.moved, recounted.left.len()), (1, 0));
     let after = w.only_item().await;
     assert_eq!(
         (after.id, after.state.as_str(), after.closed_via.as_deref()),

@@ -25,11 +25,21 @@
 -- 실행에 FK 를 걸지 않는다(128번 M-A 와 같은 까닭: KEY SHARE 가 실행 행의 FOR UPDATE 와 엇갈린다). 유일 제약도 두지
 -- 않는다(같은 실행의 두 쓰기가 서로 기다리지 않게). 순번은 IDENTITY 라 넣는 역할에 시퀀스 권한이 필요 없다.
 --
--- LOCK NOTE: agent_run · agent_run_event · approval · message 의 카탈로그 변경은 커밋까지 센 잠금을 쥔다. agent_run 의 새
+-- LOCK NOTE: 글을 쓰거나 실행이 도는 서버 옆에서 돈다. 그래서 잠글 표를 맨 앞에서 한꺼번에 잡고(글 보내기와 같은 차례:
+-- message → agent_run), 5초 안에 못 잡으면 통째로 되돌아간다. 다시 돌리면 된다. message 를 먼저 기다리므로, 누가 message 를 오래
+-- 쥐고 있어도 그동안 agent_run 은 막히지 않는다. 게이트웨이의 끝 보고처럼 실행을 쥔 채 글을 넣는 쪽과는 교착이 될 수 있고,
+-- 그때도 한쪽만 되돌아간다. 잡은 뒤에 하는 일은 카탈로그 변경뿐이다.
+-- agent_run · agent_run_event · approval · message 의 카탈로그 변경은 커밋까지 센 잠금을 쥔다. agent_run 의 새
 -- 칸은 기본값 없는 NULL 칸이고 CHECK 는 NOT VALID(옛 행은 모두 NULL)라 훑지 않는다. work_item 은 작은 표라 CHECK 를 바로
 -- 확인한다. 새 색인은 모두 새 칸이나 새 표의 것이라 담을 옛 행이 없다.
 -- schema_v0.sql 과 지난 migration 은 고치지 않는다.
 -- =============================================================================
+
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE message IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE agent_run IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE approval, agent_run_event, workspace IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE work_item IN ACCESS EXCLUSIVE MODE;
 
 -- ---- agent_run.called_via ----------------------------------------------------------
 ALTER TABLE agent_run ADD COLUMN called_via text;

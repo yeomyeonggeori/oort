@@ -442,7 +442,13 @@ async fn scoped_item_in_tx(
     for_update: bool,
     channels: Option<&[Uuid]>,
 ) -> Result<Option<ItemRow>, sqlx::Error> {
-    let lock = if for_update { " FOR UPDATE OF w" } else { "" };
+    // `NO KEY`: every writer of the item still waits its turn, but a child run's foreign key does not —
+    // see `lock_work_item_row_in_tx` (#8071, ADR-0222 증보 K7).
+    let lock = if for_update {
+        " FOR NO KEY UPDATE OF w"
+    } else {
+        ""
+    };
     let sql = format!(
         "SELECT {ITEM_COLUMNS} {VISIBLE_ITEM} AND w.number = $3 \
          AND ($4::uuid[] IS NULL OR w.home_channel_id = ANY($4)){lock}"

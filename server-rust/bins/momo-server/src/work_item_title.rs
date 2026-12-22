@@ -36,12 +36,12 @@ fn is_name_char(c: char) -> bool {
 }
 
 /// Take `marker` (`@` or `#`) and the name after it off the front of `rest`. `names` are the spellings
-/// that hold spaces (a display name, a channel's name) and are tried first, longest first. `#142` is a
+/// that hold spaces (a display name) and are tried first after an `@`, longest first. `#142` is a
 /// number, not a channel, and stays.
 fn placeholder_len(rest: &str, names: &[String]) -> Option<usize> {
     let marker = rest.chars().next().filter(|c| matches!(c, '@' | '#'))?;
     let after = &rest[marker.len_utf8()..];
-    for name in names {
+    for name in names.iter().filter(|_| marker == '@') {
         if let Some(tail) = strip_prefix_ignoring_case(after, name) {
             if !tail.chars().next().is_some_and(is_name_char) {
                 return Some(rest.len() - tail.len());
@@ -171,8 +171,8 @@ fn cleaned_line(line: &str, names: &[String]) -> String {
         .to_string()
 }
 
-/// The title `text` gives, or `None` when nothing is left of it. `names` are the display names and
-/// channel names the text may spell with spaces.
+/// The title `text` gives, or `None` when nothing is left of it. `names` are the display names the
+/// text may spell with spaces after an `@`.
 pub fn title_from(text: &str, names: &[String]) -> Option<String> {
     let mut names: Vec<String> = names
         .iter()
@@ -190,8 +190,12 @@ pub fn title_from(text: &str, names: &[String]) -> Option<String> {
     momo_wire::report_text::checked_text(short, TITLE_CHARS).ok()
 }
 
-/// The spellings with spaces a message may name: the people and agents it mentions, and the workspace's
-/// channels it writes as `#이름`. A plain read in the caller's tenant transaction.
+/// The spellings with spaces a message may name: the people and agents it mentions.
+///
+/// **Never the channels.** The title is read by the person who wrote the message, so a title that came out
+/// differently because a room of that name exists would tell them it does — a group DM's name and an
+/// all-digit private channel are the two the plain `#낱말` rule does not already take out the same way for
+/// everybody (security review r1 M1). `#디자인 시안` therefore loses its first word only.
 pub(crate) async fn names_in_message_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -208,10 +212,6 @@ pub(crate) async fn names_in_message_in_tx(
              SELECT p.display_name FROM agent_run r \
                JOIN member p ON p.workspace_id = r.workspace_id AND p.id = r.agent_member_id \
               WHERE r.workspace_id = m.workspace_id AND r.trigger_message_id = m.id \
-             UNION ALL \
-             SELECT c.name FROM channel c \
-              WHERE c.workspace_id = m.workspace_id AND c.name IS NOT NULL \
-                AND position(lower('#' || c.name) IN lower(m.body)) > 0 \
            ) x \
           WHERE m.workspace_id = $1 AND m.id = $2 AND m.body IS NOT NULL",
     )
@@ -318,7 +318,7 @@ mod tests {
             ),
             ("배포 확인 @Alice Kim", "배포 확인"),
             ("@alice kim 확인 부탁", "확인 부탁"),
-            ("#디자인 시안 글 모아 줘 @coco", "글 모아 줘"),
+            ("#디자인 시안 글 모아 줘 @coco", "시안 글 모아 줘"),
             ("#엔진 정리", "정리"),
             ("#142 마저 끝내 줘", "#142 마저 끝내 줘"),
             ("{{ref:1}} 이 글 요약", "이 글 요약"),

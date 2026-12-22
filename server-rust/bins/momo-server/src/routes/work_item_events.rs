@@ -1417,7 +1417,7 @@ pub async fn record_subwork_retry_in_tx(
     let item_row = sqlx::query(
         "SELECT number, home_channel_id FROM work_item \
           WHERE workspace_id = $1 AND id = $2 \
-            FOR UPDATE",
+            FOR NO KEY UPDATE",
     )
     .bind(input.workspace_id)
     .bind(input.work_item_id)
@@ -2396,7 +2396,7 @@ async fn append_event_in_tx(
     }
 
     // Durable-row cap (including human reserve, #6406/#6433) is enforced inside the single write
-    // chokepoint `insert_work_item_event_in_tx` under the `work_item` `FOR UPDATE` lock above.
+    // chokepoint `insert_work_item_event_in_tx` under the `work_item` row lock above.
     insert_work_item_event_in_tx(
         conn,
         InsertWorkItemEvent {

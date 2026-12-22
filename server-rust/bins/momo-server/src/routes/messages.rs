@@ -2093,6 +2093,7 @@ async fn stream_edit(
 
     let message_refs_enabled = state.message_refs_enabled;
     let keep_ref_markers = agent_keeps_ref_markers(state, principal);
+    let actor_is_human = principal.kind == PrincipalKind::Human;
     let (outcome, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let outcome = match stream_message_body_in_tx(
@@ -2114,6 +2115,12 @@ async fn stream_edit(
             };
             if keep_ref_markers {
                 refuse_unpaired_ref_markers(conn, workspace_id, message_id, &body).await?;
+            }
+            // ADR-0222 증보 K2-3 (#8071): the same rule as the plain edit. Only a person's message titles
+            // a work item, and a slice that was not newer changed no words.
+            if actor_is_human && outcome.applied() {
+                crate::work_item_title::retitle_edited_in_tx(conn, workspace_id, message_id, &body)
+                    .await?;
             }
             if edit.is_final && outcome.applied() {
                 record_stream_audit(
@@ -2141,7 +2148,8 @@ async fn stream_edit(
     .await
     .map_err(|failure| match failure {
         SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => db_error("messages.stream_edit", error),
+        SendFailure::Db(error) => work_item_lock_conflict("messages.stream_edit", &error)
+            .unwrap_or_else(|| db_error("messages.stream_edit", error)),
     })?;
 
     let mut dto = stream_message_dto(outcome.message());
