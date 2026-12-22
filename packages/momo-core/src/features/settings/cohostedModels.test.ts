@@ -8,6 +8,7 @@ vi.mock("./api", async (importOriginal) => ({
 }));
 
 import {
+  cohostedModelReady,
   fetchCohostedModels,
   hasHiddenModels,
   loggedInProviders,
@@ -137,5 +138,16 @@ describe("labels", () => {
     expect(modelLabel("claude-opus-4-1-20250805")).toBe("Claude Opus 4.1");
     expect(modelLabel("claude-opus-5")).toBe("Claude Opus 5");
     expect(modelLabel("gpt-5.5")).toBe("gpt-5.5");
+  });
+});
+
+describe("cohostedModelReady (ADR-0203 L5, #8153)", () => {
+  it("로그인한 서비스의 모델이 정해져 있을 때만 답할 수 있다", () => {
+    const models = modelsFromWire(WIRE)!;
+    expect(cohostedModelReady(models)).toBe(true);
+    // 처음 모델이 로그인하지 않은 서비스를 가리키면 로그인만으로는 답하지 못한다.
+    expect(cohostedModelReady({ ...models, providers: models.providers.filter((p) => p.provider !== "anthropic") })).toBe(false);
+    expect(cohostedModelReady({ ...models, current: null })).toBe(false);
+    expect(cohostedModelReady({ ...models, providers: [] })).toBe(false);
   });
 });

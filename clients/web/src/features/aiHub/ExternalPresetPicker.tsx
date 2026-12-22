@@ -49,7 +49,8 @@ function PresetRow({
             {card.title}
           </span>
           {soon && <Lock aria-hidden="true" className="size-3 shrink-0 text-ink-muted" />}
-          {card.badge && (
+          {/* 지원 전 줄은 자물쇠와 아래 까닭이 말한다. 회색 표지를 겹치지 않는다(#8108). */}
+          {card.badge && card.recommended && (
             <span
               className={cn(
                 "rounded-sm px-1 py-px text-timestamp font-semibold",
