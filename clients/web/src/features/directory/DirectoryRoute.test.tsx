@@ -393,3 +393,42 @@ describe("DirectoryRoute (#5800): 초점 고리 · 머리 수 · 영어 화면 �
     expect(document.querySelector('[data-testid="directory-no-match"]')).not.toBeNull();
   });
 });
+
+describe("「멤버 추가」 (#8124, 시안 1-5)", () => {
+  const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const press = async (id: string) => {
+    await act(async () => byId(id)!.click());
+    await settle();
+  };
+
+  it("소유자: 사람은 초대 링크, 에이전트는 Claude Code · 그록봇 · 다른 에이전트로 이어진다", async () => {
+    await mountDirectory({ locale: ko });
+    await press("directory-add-member");
+    expect(byId("add-member-invite")?.textContent).toBe("초대 링크 만들기");
+    await press("add-member-kind-agents");
+    expect(byId("add-member-agent-local")?.textContent).toContain("Claude Code");
+    for (const id of ["add-member-agent-grok", "add-member-agent-generic"]) {
+      expect(byId(id)?.getAttribute("aria-disabled")).toBeNull();
+    }
+    // 이 서버에 아직 길이 없는 종류는 줄을 세우지 않는다.
+    expect(byId("add-member-dialog")?.textContent).not.toContain("Hermes");
+  });
+
+  it("멤버: 내 컴퓨터의 에이전트만 열리고, 나머지는 까닭과 함께 잠긴다", async () => {
+    const roster = defaultRoster().map((row) => (row.id === ADMIN ? { ...row, role: "member" as const } : row));
+    await mountDirectory({ locale: ko, viewerId: ADMIN, roster });
+    await press("directory-add-member");
+    expect(byId("add-member-invite")).toBeNull();
+    expect(byId("add-member-invite-locked")).not.toBeNull();
+    await press("add-member-kind-agents");
+    expect(byId("add-member-agent-local")?.getAttribute("aria-disabled")).toBeNull();
+    const grok = byId("add-member-agent-grok")!;
+    expect(grok.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(grok.getAttribute("aria-describedby")!)?.textContent).toContain("소유자");
+  });
+
+  it("게스트에게는 단추가 없다", async () => {
+    await mountDirectory({ locale: ko, viewerId: GUEST });
+    expect(byId("directory-add-member")).toBeNull();
+  });
+});

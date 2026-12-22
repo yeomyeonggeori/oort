@@ -827,7 +827,7 @@ function FoldedReviewRows({
   return (
     <details className="group" data-testid={testId}>
       <summary
-        className="settings-row cursor-pointer list-none hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring [&::-webkit-details-marker]:hidden"
+        className="settings-row cursor-pointer list-none row-wash focus-visible:focus-ring [&::-webkit-details-marker]:hidden"
         data-keep=""
         data-testid={`${testId}-toggle`}
       >

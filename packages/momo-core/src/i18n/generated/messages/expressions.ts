@@ -398,7 +398,6 @@ export const messageKeys = [
   "expressions.sheet.unavailable",
   "expressions.suggest.dismiss",
   "expressions.suggest.group",
-  "expressions.suggest.mute",
   "expressions.suggest.muted",
   "expressions.suggest.muteSimilar",
   "expressions.suggest.pick",
@@ -924,7 +923,6 @@ export const argumentSpecs = {
   "expressions.sheet.unavailable": {},
   "expressions.suggest.dismiss": {},
   "expressions.suggest.group": {},
-  "expressions.suggest.mute": {},
   "expressions.suggest.muted": {
     "word": "string"
   },
@@ -1339,7 +1337,6 @@ export interface MessageArgs {
   "expressions.sheet.unavailable": Record<string, never>;
   "expressions.suggest.dismiss": Record<string, never>;
   "expressions.suggest.group": Record<string, never>;
-  "expressions.suggest.mute": Record<string, never>;
   "expressions.suggest.muted": { word: string };
   "expressions.suggest.muteSimilar": Record<string, never>;
   "expressions.suggest.pick": { name: string };

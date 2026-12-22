@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { uuidEq, type Channel } from "@momo/core/lib/api";
+import { uuidEq, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { useSession } from "@/app/session";
 import { beginWorkspaceReauth, requestWorkspaceSwitch } from "@/app/workspaceSwitch";
@@ -144,7 +144,7 @@ import { findSidebarChannelRow } from "./sidebarRowFocus";
 import { dmLeaveMode, dmLeaveOffered } from "@momo/core/features/channels/dmLeave";
 import { dmCloseOffered } from "@momo/core/features/sidebar/dmVisibility";
 import { rosterLoaded } from "@momo/core/features/sidebar/goneDm";
-import { SidebarMyAgent } from "./SidebarMyAgent";
+import { myAgentsWithoutDm, SidebarAgentDmRow } from "./SidebarAgentDmRow";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import {
   setSidebarSectionCollapsed,
@@ -163,6 +163,7 @@ import { MOVE_UNREAD_CHANNEL_SHORTCUT } from "@/app/keyboardShortcuts";
 import { globalShortcutsHeld } from "@/app/globalShortcutHold";
 import { ShortcutHelpDialog } from "@/app/ShortcutHelpDialog";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
+import { useOpenDm } from "@/features/directory/useOpenDm";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
 import { DmAvatar, DmStatusText } from "./DmAvatar";
 import { Tooltip } from "@/design/ui/tooltip";
@@ -486,6 +487,21 @@ export function Sidebar({
       ),
     [dms, dmVisibility, openId, leaveReceipts]
   );
+  // 아직 대화가 없는 내 개인 에이전트(#8124): 같은 구역에 서고 누르면 바로 대화가 열린다. 명부와 채널 목록이 온 뒤에만 고른다.
+  const agentsWithoutDm = useMemo(
+    () =>
+      rosterReady && !channelsQuery.isLoading && !channelsQuery.error
+        ? myAgentsWithoutDm(directoryQuery.directory.members, dms, directoryQuery.directory, session.member.id)
+        : [],
+    [rosterReady, channelsQuery.isLoading, channelsQuery.error, directoryQuery.directory, dms, session.member.id]
+  );
+  const agentDm = useOpenDm();
+  const openAgentDm = (member: RosterMember) =>
+    // 줄이 보통의 DM 줄로 바뀌므로 캐럿을 그 줄로 잇는다.
+    void agentDm.openDm(member, (channel) => scheduleSidebarChannelRowFocus(channel.id));
+  const failedAgentDm = agentDm.error
+    ? (agentsWithoutDm.find((member) => uuidEq(member.id, agentDm.error?.memberId)) ?? null)
+    : null;
   // 「⋯ › 숨긴 대화」 목록(D11): 내가 닫았거나 상대가 나간 DM. 지금 열려 있는 DM 은 보이는 대화라 넣지 않는다.
   const closedListItems = useMemo(
     () =>
@@ -1600,6 +1616,30 @@ export function Sidebar({
                   </li>
                 )}
                 {dmSection.channels.map((channel) => rowFor(channel))}
+                {agentsWithoutDm.map((member) => (
+                  <SidebarAgentDmRow
+                    key={member.id}
+                    member={member}
+                    directory={directoryQuery.directory}
+                    dim={readPhaseMayDim(readPhase)}
+                    opening={agentDm.pendingMemberId === member.id}
+                    nowMs={nowMs}
+                    viewerMayAct={viewerMayAct}
+                    onOpen={openAgentDm}
+                  />
+                ))}
+                {failedAgentDm !== null && agentDm.error !== null && (
+                  <li>
+                    <InlineBanner
+                      message={agentDm.error.message}
+                      actionLabel={formatMessage("common.action.retry")}
+                      onAction={() => openAgentDm(failedAgentDm)}
+                      separator={false}
+                      className="px-2"
+                      testId="agent-dm-error"
+                    />
+                  </li>
+                )}
                 {/* 재설치 직후처럼 마지막 투영의 사본이 없으면 닫은 대화를 가리지 못한다: 투영이 올 때까지 판정을 미룬다(ADR-0177 D8, 골격).
                     목록이 한 번 비었다 채워지는 깜빡임보다 두 줄의 골격이 조용하다. */}
                 {dmVisibility.anyPending && dmSection.channels.length === 0 && (
@@ -1608,6 +1648,7 @@ export function Sidebar({
                   </li>
                 )}
                 {dmSection.channels.length === 0 &&
+                  agentsWithoutDm.length === 0 &&
                   !channelsQuery.isLoading &&
                   !channelsQuery.error &&
                   !dmVisibility.anyPending && (
@@ -1622,14 +1663,6 @@ export function Sidebar({
                     </li>
                   )}
               </SidebarSection>
-
-              {/* 「에이전트」 줄(#6840, 시안 O6): 내 개인 에이전트의 이름과 「나만」, 없으면 「에이전트 연결」. */}
-              <SidebarMyAgent
-                rosterReady={rosterReady}
-                members={directoryQuery.directory.members}
-                selfId={session.member.id}
-                role={selfMember?.role}
-              />
 
               {/* The turn pill covers a bounded number of (channel, agent) pairs.
                   Past that bound a row's empty trailing cell means "not watched",

@@ -243,6 +243,8 @@ const MOTION_VOCABULARY = [
   "press-instant-fill",
   "scrim-press",
   "plugin-marketplace-row",
+  "row-wash",
+  "underline-tab-hint",
   "motion-instant",
   "motion-fast",
   "motion-standard",
@@ -2024,12 +2026,22 @@ function GalleryBody() {
                   {name}
                 </button>
               </figure>
+            ) : name === "row-wash" ? (
+              <figure key={name} className="flex min-w-action-sm flex-col gap-2">
+                <figcaption className="text-meta text-ink-muted">{name}</figcaption>
+                <button
+                  type="button"
+                  className="row-wash px-4 py-3 text-left text-meta text-ink focus-visible:focus-ring"
+                >
+                  {name}
+                </button>
+              </figure>
             ) : name === "plugin-marketplace-row" ? (
               <figure key={name} className="flex min-w-action-sm flex-col gap-2">
                 <figcaption className="text-meta text-ink-muted">{name}</figcaption>
                 <button
                   type="button"
-                  className="plugin-marketplace-row rounded-sm px-3 py-2 text-left text-meta text-ink"
+                  className="plugin-marketplace-row row-wash px-3 py-2 text-left text-meta text-ink"
                 >
                   {name}
                 </button>

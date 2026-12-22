@@ -2768,12 +2768,6 @@ export const catalog: MessageCatalog = {
       "value": "이모티콘 추천"
     }
   ],
-  "expressions.suggest.mute": [
-    {
-      "type": 0,
-      "value": "이 낱말 추천 끄기"
-    }
-  ],
   "expressions.suggest.muted": [
     {
       "type": 0,

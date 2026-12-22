@@ -147,7 +147,7 @@ export const catalog: MessageCatalog = {
   "auth.connectGuide.signIn": [
     {
       "type": 0,
-      "value": "다시 왔군요. 이메일로 들어가요."
+      "value": "이메일로 들어가요."
     }
   ],
   "auth.connectGuide.signInChecking": [
@@ -165,7 +165,7 @@ export const catalog: MessageCatalog = {
   "auth.connectGuide.welcome": [
     {
       "type": 0,
-      "value": "안녕하세요, 저는 코메토예요. 어디로 갈까요?"
+      "value": "어디로 들어갈까요?"
     }
   ],
   "auth.connectGuide.welcomeTrouble": [
@@ -1823,7 +1823,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.addressHint": [
     {
       "type": 0,
-      "value": "초대 링크를 붙여 넣으면 이메일만 물어요. claim 링크도 여기 붙여 넣으면 돼요."
+      "value": "초대 링크를 붙여 넣으면 이메일만 물어요. 설치 링크도 여기 붙여 넣으면 돼요."
     }
   ],
   "auth.entry.addressLabel": [
@@ -1835,7 +1835,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.addressPlaceholder": [
     {
       "type": 0,
-      "value": "https://team.example.com 또는 초대 링크"
+      "value": "팀 주소나 초대 링크"
     }
   ],
   "auth.entry.addressRequired": [
@@ -1853,7 +1853,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.claimDocsHint": [
     {
       "type": 0,
-      "value": "설치가 끝날 때 나온 claim 링크(…/claim/…)를 위 칸에 붙여 넣으세요. 링크를 잃었다면 "
+      "value": "설치가 끝날 때 나온 링크를 위 칸에 붙여 넣으세요. 링크를 잃었다면 "
     },
     {
       "type": 1,
@@ -1861,13 +1861,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "을 보세요."
+      "value": "를 보세요."
     }
   ],
   "auth.entry.claimDocsLink": [
     {
       "type": 0,
-      "value": "셀프호스트 첫날 안내의 「비밀번호 클레임」 절"
+      "value": "설치 안내"
     }
   ],
   "auth.entry.deviceLink": [
@@ -1885,7 +1885,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.firstInstall": [
     {
       "type": 0,
-      "value": "처음 설치했어요 (셀프호스트)"
+      "value": "처음 설치했어요"
     }
   ],
   "auth.entry.incompleteClaim": [
@@ -1906,10 +1906,10 @@ export const catalog: MessageCatalog = {
       "value": "주소는 http:// 또는 https:// 로 시작해야 해요."
     }
   ],
-  "auth.entry.noServersFound": [
+  "auth.entry.more": [
     {
       "type": 0,
-      "value": "이 네트워크에서는 찾은 서버가 없어요. 팀 주소를 받았다면 위 칸에 붙여 넣어요."
+      "value": "더 보기"
     }
   ],
   "auth.entry.recentServers": [
@@ -1922,12 +1922,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "초대 링크를 붙여 넣으면 이메일만 물어요. 비워 두면 이 페이지의 서버로 들어가요."
-    }
-  ],
-  "auth.entry.searchingServers": [
-    {
-      "type": 0,
-      "value": "이 네트워크에서 팀 서버를 찾고 있어요."
     }
   ],
   "auth.entry.tagline": [

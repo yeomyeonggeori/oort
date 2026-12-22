@@ -48,7 +48,7 @@ import { useMemoryItemList, useMemoryNotice, useMemorySettings, useMemoryTopics,
 // =============================================================================
 
 const ROW_CLASS =
-  "flex w-full min-w-0 flex-col gap-1 border-b border-line px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring";
+  "flex w-full min-w-0 flex-col gap-1 border-b border-line px-4 py-3 text-left row-wash focus-visible:focus-ring";
 
 type TopicsOffKind = "workspaceOff" | "workspacePaused" | "channelExcluded" | "channelPaused";
 

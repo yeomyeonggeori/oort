@@ -359,7 +359,7 @@ export function PendingRow({
           data-bubble-flush={bubble?.flush ? "" : undefined}
           data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
           className={bubble ? "group relative bubble-row rounded-lg row-hover" : cn(
-            "flex gap-2 px-4 hover:bg-surface-hover active:bg-surface-pressed group relative",
+            "flex gap-2 mx-1 rounded-lg px-3 row-hover active:bg-surface-pressed group relative",
             // `press` 는 MessageRow 와 같이 본문 드래그 선택을 접는다. active 는 채움만.
             // 확정된 행과 **같은 다리**를 쓴다 (U4-6 리뷰 M-1). 이 자리는 `pt-3 pb-1`
             // /`py-1` 이라는 손으로 적은 값이었고, 그래서 묶음 안 간격이 8px(4+4)

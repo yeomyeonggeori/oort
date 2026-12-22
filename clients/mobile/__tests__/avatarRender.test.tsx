@@ -10,7 +10,7 @@ import {cleanup, render, within} from './fixtures/darkWorld';
 import {CONV} from '../src/features/conversation/convDesign';
 import React from 'react';
 
-import {color} from '../src/design/tokens';
+import {AGENT_BRAND_PLATE, color} from '../src/design/tokens';
 import {Avatar, avatarImageSource} from '../src/features/conversation/Avatar';
 import {MessageRow, PendingRow} from '../src/features/conversation/MessageRow';
 import {__setNonSecretStore, NON_SECRET_KEYS} from '../src/storage/kv';
@@ -348,5 +348,37 @@ describe('왼쪽 칸이 모든 행에서 같다', () => {
     );
     // 메아리는 언제나 내 글이고, 내 글 줄에는 얼굴이 없다(#6187 — 말풍선은 오른쪽 끝). 칸의 예약은 서버 사본과 같게 남는다(위 단정).
     expect(view.queryByTestId('avatar-human', HIDDEN)).toBeNull();
+  });
+});
+
+describe('에이전트 얼굴의 공식 표시 (#8170)', () => {
+  const HIDDEN = {includeHiddenElements: true} as const;
+  const face = (over: Record<string, unknown>, size?: number) => {
+    const agent = member({id: AGENT, kind: 'agent', displayName: '도담', ...over} as never);
+    return render(<Avatar directory={makeDirectory([agent])} memberId={AGENT} size={size} />);
+  };
+
+  const HERMES = {executionPlace: 'same_server', authLocation: 'hermes'};
+
+  it('같은 서버의 Hermes는 공식 표시이고 이니셜이 없다', () => {
+    const view = face(HERMES);
+    expect(view.getByTestId('avatar-brand-hermes', HIDDEN)).toBeTruthy();
+    expect(view.queryByTestId('avatar-initial', HIDDEN)).toBeNull();
+  });
+
+  it('Claude Code로 도는 개인 에이전트는 Claude 표식이다', () => {
+    const view = face({personalAgent: {label: 'x', ownerId: SELF, harness: 'claude_code', enabled: true}});
+    expect(view.getByTestId('avatar-brand-claude', HIDDEN)).toBeTruthy();
+  });
+
+  it('Hermes 그림은 어두운 화면에서도 흰 판 위에 앉는다', () => {
+    const view = face(HERMES);
+    expect(view.getByTestId('avatar-agent', HIDDEN)).toHaveStyle({backgroundColor: AGENT_BRAND_PLATE});
+  });
+
+  it('이름만 Hermes면 이니셜 그대로다', () => {
+    const view = face({displayName: 'Hermes', handle: 'hermes'});
+    expect(view.queryByTestId('avatar-brand-hermes', HIDDEN)).toBeNull();
+    expect(view.getByTestId('avatar-initial', HIDDEN)).toHaveTextContent('H');
   });
 });

@@ -418,6 +418,7 @@ export const messageKeys = [
   "timeline.emptyChannel.dmAgentHeadline",
   "timeline.emptyChannel.dmDetailGroup",
   "timeline.emptyChannel.dmDetailGroupAgents",
+  "timeline.emptyChannel.dmDetailOnlyMe",
   "timeline.emptyChannel.dmDetailPair",
   "timeline.emptyChannel.dmHeadline",
   "timeline.emptyChannel.dmPeerHeadline",
@@ -1551,6 +1552,7 @@ export const argumentSpecs = {
   "timeline.emptyChannel.dmDetailGroupAgents": {
     "count": "number"
   },
+  "timeline.emptyChannel.dmDetailOnlyMe": {},
   "timeline.emptyChannel.dmDetailPair": {},
   "timeline.emptyChannel.dmHeadline": {},
   "timeline.emptyChannel.dmPeerHeadline": {
@@ -2868,6 +2870,7 @@ export interface MessageArgs {
   "timeline.emptyChannel.dmAgentHeadline": { name: string };
   "timeline.emptyChannel.dmDetailGroup": { count: number };
   "timeline.emptyChannel.dmDetailGroupAgents": { count: number };
+  "timeline.emptyChannel.dmDetailOnlyMe": Record<string, never>;
   "timeline.emptyChannel.dmDetailPair": Record<string, never>;
   "timeline.emptyChannel.dmHeadline": Record<string, never>;
   "timeline.emptyChannel.dmPeerHeadline": { name: string };

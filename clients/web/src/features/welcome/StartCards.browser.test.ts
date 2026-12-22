@@ -53,12 +53,12 @@ function applyLocale(loc: Loc): void {
   slot.format = service.formatMessage as (key: string, values?: Record<string, string>) => string;
 }
 
-const FACES_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../assets/brand/cometto-faces");
+const FACES_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../assets/brand/cometto");
 
 function inlineFaces(html: string): string {
-  return html.replace(/src="[^"]*cometto-faces\/([a-z]+)\.png[^"]*"/g, (_all, name: string) => {
-    const bytes = readFileSync(join(FACES_DIR, `${name}.png`));
-    return `src="data:image/png;base64,${bytes.toString("base64")}"`;
+  return html.replace(/src="[^"]*brand\/cometto\/([a-z0-9-]+)\.webp[^"]*"/g, (_all, name: string) => {
+    const bytes = readFileSync(join(FACES_DIR, `${name}.webp`));
+    return `src="data:image/webp;base64,${bytes.toString("base64")}"`;
   });
 }
 
