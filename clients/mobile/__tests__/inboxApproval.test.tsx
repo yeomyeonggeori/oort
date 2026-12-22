@@ -441,7 +441,7 @@ describe('결정 대기 목록의 네 가지 상태', () => {
     await openInbox();
     await waitForSettled(() => expect(screen.getByTestId('approvals-absent')).toBeTruthy());
     expect(screen.getByTestId('approvals-absent')).toHaveTextContent(
-      /아직 승인 결정을 기록하지 않습니다/,
+      /아직 승인 결정을 기록하지 않아요/,
     );
     // 탭이 하나뿐이면 탭 줄이 없다.
     expect(screen.queryByTestId('inbox-tab-needs-action')).toBeNull();
@@ -639,7 +639,7 @@ describe('RED PROOF ④: 내부 식별자가 사람 문장에 새지 않는다',
     // `payload.tool_call.name`에 있다.
     installFetch();
     const row = await openPendingRow();
-    expect(row).toHaveTextContent(/작업 세션 종료 허가를 요청했어요/);
+    expect(row).toHaveTextContent(/작업 세션 종료 승인을 요청했어요/);
     expect(row).not.toHaveTextContent(/tool_call/);
     // 화면 어디에도 없어야 한다 — 행 밖으로 새는 경로(접근성 라벨 포함)까지.
     expect(screen.queryByText(/tool_call/)).toBeNull();
@@ -678,7 +678,7 @@ describe('RED PROOF ④: 내부 식별자가 사람 문장에 새지 않는다',
         }),
     });
     const row = await openPendingRow();
-    expect(row).toHaveTextContent(/에이전트 도구 실행 허가를 요청했어요/);
+    expect(row).toHaveTextContent(/에이전트 도구 실행 승인을 요청했어요/);
     expect(row).not.toHaveTextContent(/tool_call/);
   });
 });
@@ -696,7 +696,7 @@ describe('두 서버의 표기를 모두 읽는다', () => {
         }),
     });
     const row = await openPendingRow();
-    expect(row).toHaveTextContent(/작업 세션 종료 허가를 요청했어요/);
+    expect(row).toHaveTextContent(/작업 세션 종료 승인을 요청했어요/);
     expect(row).toHaveTextContent(/되돌릴 수 없음/);
     expect(within(row).getByLabelText('승인')).toBeTruthy();
   });
@@ -1064,7 +1064,7 @@ describe('아직 배포되지 않은 서버 (3R N-A)', () => {
       expect(screen.getByTestId('inbox-unavailable')).toBeTruthy(),
     );
     expect(screen.getByTestId('inbox-unavailable')).toHaveTextContent(
-      /아직 승인 결정을 기록하지 않습니다/,
+      /아직 승인 결정을 기록하지 않아요/,
     );
     // 오류 상태가 아니다: 붉은 문구도, 재시도도 없다.
     expect(screen.queryByTestId('inbox-error')).toBeNull();

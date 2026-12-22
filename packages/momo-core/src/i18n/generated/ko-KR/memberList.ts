@@ -5,13 +5,13 @@ export const catalog: MessageCatalog = {
   "memberList.empty.detail": [
     {
       "type": 0,
-      "value": "초대 링크를 만들어 팀을 부르면 여기에 명부가 쌓이고, 각 행에서 프로필과 대화를 열 수 있습니다."
+      "value": "초대 링크를 만들어 팀을 부르면 여기에 멤버가 보이고, 각 줄에서 프로필과 대화를 열 수 있어요."
     }
   ],
   "memberList.empty.headline": [
     {
       "type": 0,
-      "value": "이 워크스페이스에 아직 다른 멤버가 없습니다."
+      "value": "이 워크스페이스에 아직 다른 멤버가 없어요."
     }
   ],
   "memberList.empty.invite": [
@@ -53,19 +53,19 @@ export const catalog: MessageCatalog = {
   "memberList.newDm.description": [
     {
       "type": 0,
-      "value": "대화할 멤버나 에이전트를 고르세요. 이미 대화 중이면 그 대화로 이동합니다."
+      "value": "대화할 멤버나 에이전트를 고르세요. 이미 대화 중이면 그 대화로 이동해요."
     }
   ],
   "memberList.newDm.emptyDetail": [
     {
       "type": 0,
-      "value": "워크스페이스에 멤버를 초대하면 여기서 바로 대화를 시작할 수 있습니다."
+      "value": "워크스페이스에 멤버를 초대하면 여기서 바로 대화를 시작할 수 있어요."
     }
   ],
   "memberList.newDm.emptyHeadline": [
     {
       "type": 0,
-      "value": "대화할 다른 멤버가 없습니다."
+      "value": "대화할 다른 멤버가 없어요."
     }
   ],
   "memberList.newDm.hasDm": [
@@ -85,7 +85,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "\"에 해당하는 이름이나 핸들이 없습니다."
+      "value": "\"에 해당하는 이름이나 핸들이 없어요."
     }
   ],
   "memberList.newDm.placeholder": [
@@ -129,7 +129,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "\"에 해당하는 이름, 핸들, 이메일이 없습니다. 다른 말로 찾아 보세요."
+      "value": "\"에 해당하는 이름, 핸들, 이메일이 없어요. 다른 말로 찾아 보세요."
     }
   ],
   "memberList.noMatch.detailGuest": [
@@ -143,13 +143,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "\"에 해당하는 이름이나 핸들이 없습니다. 다른 이름으로 검색하세요."
+      "value": "\"에 해당하는 이름이나 핸들이 없어요. 다른 이름으로 검색하세요."
     }
   ],
   "memberList.noMatch.headline": [
     {
       "type": 0,
-      "value": "일치하는 멤버가 없습니다."
+      "value": "일치하는 멤버가 없어요."
     }
   ],
   "memberList.page.title": [
@@ -207,7 +207,7 @@ export const catalog: MessageCatalog = {
   "memberList.state.offline": [
     {
       "type": 0,
-      "value": "연결 끊김, 재연결 중입니다. 명부는 마지막으로 받은 상태이고, 새 대화는 연결이 돌아온 뒤 열립니다."
+      "value": "연결이 끊겨 다시 연결하고 있어요. 목록은 마지막으로 받은 것이고, 새 대화는 연결이 돌아온 뒤 열려요."
     }
   ]
 };

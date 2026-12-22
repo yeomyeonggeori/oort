@@ -226,7 +226,7 @@ export default function AgentDetailScreen({
               allowedModelsQuery.isPending
                 ? '불러오는 중…'
                 : allowedModelsQuery.isError
-                  ? '고를 수 있는 모델을 불러오지 못했습니다.'
+                  ? '고를 수 있는 모델을 불러오지 못했어요.'
                   : allowedModelsSummary(allowedModelsQuery.data ?? null)
             }
             testID="agent-allowed-models"
@@ -280,13 +280,13 @@ export default function AgentDetailScreen({
         <SectionLabel label="에이전트가 포함된 채널" />
         {placement === null ? (
           <EmptyState
-            headline="채널을 확인하지 못했습니다."
+            headline="채널을 확인하지 못했어요."
             testID="agent-channels-unknown"
           />
         ) : placement.present.length === 0 && placement.unresolved === 0 ? (
           <EmptyState
-            headline="아직 어느 채널에도 없습니다."
-            detail="채널에 넣기 전까지는 멘션해도 닿지 않습니다. 채널 배치는 데스크탑에서 할 수 있습니다."
+            headline="아직 어느 채널에도 없어요."
+            detail="채널에 넣기 전까지는 멘션해도 닿지 않아요. 채널 배치는 데스크탑에서 할 수 있어요."
             testID="agent-channels-empty"
           />
         ) : (
@@ -301,7 +301,7 @@ export default function AgentDetailScreen({
             ) : null}
             {placement.unresolved > 0 ? (
               <Text style={styles.meta}>
-                {`그 밖에 ${placement.unresolved}곳에 더 있습니다. 여기서는 이름을 확인할 수 없는 곳입니다.`}
+                {`그 밖에 ${placement.unresolved}곳에 더 있어요. 여기서는 이름을 확인할 수 없는 곳이에요.`}
               </Text>
             ) : null}
           </View>
@@ -310,10 +310,10 @@ export default function AgentDetailScreen({
         {/* ---- 지금 무슨 일을 하는가 --------------------------------------- */}
         <SectionLabel label="작업" />
         {sessionsQuery.isPending ? (
-          <LoadingState label="작업을 불러오는 중입니다." testID="agent-work-loading" />
+          <LoadingState label="작업을 불러오는 중이에요." testID="agent-work-loading" />
         ) : sessionsQuery.isError ? (
           <ErrorState
-            headline="작업을 불러오지 못했습니다."
+            headline="작업을 불러오지 못했어요."
             onRetry={() => {
               void sessionsQuery.refetch();
             }}
@@ -321,7 +321,7 @@ export default function AgentDetailScreen({
           />
         ) : sessions.length === 0 ? (
           <EmptyState
-            headline="이 에이전트가 연 작업 세션이 없습니다."
+            headline="이 에이전트가 연 작업 세션이 없어요."
             // 문구 정본은 코어 하나다. 화면이 직접 조립하면 같은 문장의
             // 정본이 둘이 되고, 라우트가 이식되는 날 한쪽만 바뀐다 (R1 Low-3).
             //

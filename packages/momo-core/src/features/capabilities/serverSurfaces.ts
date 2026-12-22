@@ -292,8 +292,8 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     id: "workstreams",
     label: "작업 흐름",
     provided: false,
-    absentReason: "이 서버는 아직 작업 흐름을 다루지 않습니다.",
-    fallback: "채널에서 작업 세션을 열면 지금도 같은 일을 이어갈 수 있습니다.",
+    absentReason: "이 서버는 아직 작업 흐름을 다루지 않아요.",
+    fallback: "채널에서 작업 세션을 열면 지금도 같은 일을 이어갈 수 있어요.",
     measured:
       "GET/POST …/workstreams, …/workstreams/{id}, …/workstreams/{id}/runs: 라우터에 없음(404).",
   },
@@ -315,8 +315,8 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     label: "코드 실행 호스트",
     // #2780: 런타임 판정(`HOST_GATED_SURFACE_IDS`). 위 줄과 같은 이유다.
     provided: false,
-    absentReason: "이 워크스페이스에 연결된 코드 실행 호스트가 아직 없습니다.",
-    fallback: "호스트가 연결되면 여기서 작업 세션을 볼 수 있습니다. 그동안 에이전트와는 채널에서 이야기할 수 있습니다.",
+    absentReason: "이 워크스페이스에 연결된 코드 실행 호스트가 아직 없어요.",
+    fallback: "호스트가 연결되면 여기서 작업 세션을 볼 수 있어요. 그동안 에이전트와는 채널에서 이야기할 수 있어요.",
     measured:
       "셀프호스트 1차 목표(2026-09-07 §5-2): 설정 › 코드 실행 호스트와 작업 세션 " +
       "패널은 workd 레지스트리를 전제한다. 진입점만 접고 화면 코드는 남긴다. " +
@@ -327,8 +327,8 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     label: "관제",
     // #2780: 런타임 판정(`HOST_GATED_SURFACE_IDS`). 위 두 줄과 같은 이유다.
     provided: false,
-    absentReason: "이 워크스페이스에 연결된 코드 실행 호스트가 아직 없습니다.",
-    fallback: "에이전트가 한 일은 채널 메시지에서 확인할 수 있습니다.",
+    absentReason: "이 워크스페이스에 연결된 코드 실행 호스트가 아직 없어요.",
+    fallback: "에이전트가 한 일은 채널 메시지에서 확인할 수 있어요.",
     measured:
       "셀프호스트 1차 목표(2026-09-07 §5-2): ADE 요약 줄·서랍은 작업 세션 원장을 " +
       "전제한다. 진입점만 접고 컴포넌트는 유지. " +
@@ -346,7 +346,7 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     // `serverSaysAbsent`로 접는다. 그래서 `absentReason`·`fallback`은 지우지 않고
     // 남겨 둔다 — 이제 그 문구를 쓰는 것은 정적 판정이 아니라 폴딩이다.
     provided: true,
-    absentReason: "이 서버는 아직 승인 결정을 기록하지 않습니다.",
+    absentReason: "이 서버는 아직 승인 결정을 기록하지 않아요.",
     fallback: "에이전트가 멈춰 서면 채널에서 직접 이야기해 진행 여부를 정하세요.",
     // design-preflight-allow — `measured` 는 실측 근거이고 **사용자에게 보이지
     // 않는다**(위 `ServerSurface.measured` 독스트링). 어느 클라도 이 칸을 렌더하지
@@ -364,7 +364,7 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     id: "huddles",
     label: "음성 허들",
     provided: false,
-    absentReason: "이 서버에서는 음성 허들을 사용하지 않습니다.",
+    absentReason: "이 서버에서는 음성 허들을 사용하지 않아요.",
     fallback: "채널에서 글로 이야기하세요.",
     measured:
       "2026-12-03 실측(#2763): …/channels/{ch}/huddles, /active, …/huddles/{id}/join, /leave 넷 다 server-rust/bins/momo-server/src/lib.rs 라우터에 있고, LiveKit이 설정되지 않은 서버는 503 「허들 미구성」으로 답한다(routes/huddles.rs). " +
@@ -384,9 +384,9 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     // 서버가 그 경로를 싣고 있는가**를 말하지, 지금 이야기하는 서버가 그것을
     // 답하는가를 말하지 않는다. 아직 배포되지 않은 서버에 붙으면 405/404가 오고,
     // 그때 이 문구를 쓰는 것은 정적 판정이 아니라 `serverSaysAbsent` 폴딩이다.
-    absentReason: "이 서버는 에이전트가 한 일의 기록을 아직 보여주지 못합니다.",
+    absentReason: "이 서버는 에이전트가 한 일의 기록을 아직 보여주지 못해요.",
     fallback:
-      "기록은 쌓이고 있습니다. 지금 확인할 수 있는 것은 에이전트가 채널에 남긴 메시지입니다.",
+      "기록은 쌓이고 있어요. 지금 확인할 수 있는 것은 에이전트가 채널에 남긴 메시지예요.",
     // design-preflight-allow — 승인 줄의 `measured` 와 같은 사유다(위 그 칸의 주석):
     // 이 칸은 실측 근거이고 어느 클라도 렌더하지 않는다. 그래서 사용자 문장 규칙이
     // 걸리는 자리가 아니다 — 여기서 걸린 것은 #1511 이 새로 세운 `latin_particle`
@@ -506,14 +506,14 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     // 있는 기능을 없다고 말하는 것도 이 파일이 막아야 할 거짓말이다. 이 줄은
     // 그 방향의 유일한 참 값이고, goal B12 H5가 배선하는 대상이다.
     provided: true,
-    absentReason: "이 서버는 아직 메시지 검색을 제공하지 않습니다.",
+    absentReason: "이 서버는 아직 메시지 검색을 제공하지 않아요.",
     fallback: "채널을 열어 직접 찾아보세요.",
     measured:
       "GET …/search/messages: 라우터에 있음(routes::search::messages).",
   },
   hostedAgentPairing: {
     id: "hostedAgentPairing",
-    label: "호스티드 봇 초대",
+    label: "외부 에이전트 연결",
     // 2026-08-14, 이 표에서 처음부터 참으로 들어오는 첫 줄이다. 앞선 셋(승인·작업
     // 기록·메시지 검색)은 거짓에서 뒤집힌 것이고, 이 줄은 HAP-E3(#1364)가 라우트를
     // 올린 뒤에 표에 들어왔다. 그래도 문구를 함께 적는다: 이 칸은 **이 코드베이스의
@@ -521,9 +521,9 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     // 답하는가를 말하지 않는다. 배포가 늦은 서버에 붙으면 404 가 오고, 그때 이
     // 문구를 쓰는 것은 정적 판정이 아니라 `serverSaysAbsent` 폴딩이다.
     provided: true,
-    absentReason: "이 서버는 아직 외부 호스팅 에이전트 연결을 받지 않습니다.",
+    absentReason: "이 서버는 아직 외부 에이전트 연결을 받지 않아요.",
     fallback:
-      "지금은 이 워크스페이스가 직접 실행하는 에이전트를 만들어 채널에 넣을 수 있습니다.",
+      "지금은 이 워크스페이스가 직접 실행하는 에이전트를 만들어 채널에 넣을 수 있어요.",
     measured:
       "2026-08-14 실측: server-rust/bins/momo-server/src/lib.rs:777-790 에 넷이 등록됨. " +
       "POST/GET …/hosted-agent-connections, GET …/{connection}, " +

@@ -226,7 +226,7 @@ describe("터미널 입력이 먼저", () => {
     // 격자가 키를 받았다는 증거다.
     expect(event.defaultPrevented).toBe(true);
     await vi.waitFor(() =>
-      expect(q("workbench-status")?.textContent).toContain("칸이 좁아 더 나눌 수 없습니다")
+      expect(q("workbench-status")?.textContent).toContain("칸이 좁아 더 나눌 수 없어요")
     );
   });
 
@@ -244,7 +244,7 @@ describe("터미널 입력이 먼저", () => {
     const { input } = await openWithPane();
     key(input, { code: "KeyJ", key: "J", ctrlKey: true, shiftKey: true });
     await vi.waitFor(() =>
-      expect(q("workbench-notice")?.textContent).toBe("응답이 필요한 칸이 없습니다.")
+      expect(q("workbench-notice")?.textContent).toBe("응답이 필요한 칸이 없어요.")
     );
   });
 });
@@ -297,12 +297,12 @@ describe("도는 칸 알림은 격자 상태 줄로 (R5 B-1)", () => {
     const base = { program: { kind: "shell" as const }, title: null, signal: null, exit: null, error: null, restored: false };
     const views = new Map([
       ["p1", { ...base, paneId: "p1", phase: "running" as const, inputNotice: null, storageFailed: true }],
-      ["p2", { ...base, paneId: "p2", phase: "running" as const, inputNotice: "보내지 못했습니다.", storageFailed: false }],
+      ["p2", { ...base, paneId: "p2", phase: "running" as const, inputNotice: "보내지 못했어요.", storageFailed: false }],
       ["p3", { ...base, paneId: "p3", phase: "exited" as const, inputNotice: "x", storageFailed: true }],
     ]);
-    expect(runningPaneNotice(views, ["p1", "p2", "p3"])).toBe("2번 칸: 보내지 못했습니다.");
+    expect(runningPaneNotice(views, ["p1", "p2", "p3"])).toBe("2번 칸: 보내지 못했어요.");
     views.delete("p2");
-    expect(runningPaneNotice(views, ["p1", "p3"])).toMatch(/^1번 칸의 화면을 저장하지 못했습니다/);
+    expect(runningPaneNotice(views, ["p1", "p3"])).toMatch(/^1번 칸의 화면을 저장하지 못했어요/);
     expect(runningPaneNotice(new Map(), [])).toBeNull();
   });
 });
@@ -391,7 +391,7 @@ describe("세션 목록 (#2856)", () => {
   it("필터 「응답 필요」는 한 줄 + 「전부 보기」, 묶기 선택은 기억한다", async () => {
     await mountTwo();
     act(() => q("session-list-filter-waiting")!.click());
-    expect(q("session-list-empty")?.textContent).toContain("응답이 필요한 세션이 없습니다.");
+    expect(q("session-list-empty")?.textContent).toContain("응답이 필요한 세션이 없어요.");
     expect(q("session-list-filter-waiting")?.getAttribute("aria-pressed")).toBe("true");
     act(() => q("session-list-show-all")!.click());
     expect(rows()).toHaveLength(2);
@@ -445,7 +445,7 @@ describe("세션 목록 (#2856)", () => {
     expect(pane("p2").querySelector("[data-testid='status-mark']")?.getAttribute("data-status")).toBe("done");
     // 이제 기다리는 칸이 없다.
     key(document.body, { code: "KeyJ", key: "J", ctrlKey: true, shiftKey: true });
-    await vi.waitFor(() => expect(q("workbench-notice")?.textContent).toBe("응답이 필요한 칸이 없습니다."));
+    await vi.waitFor(() => expect(q("workbench-notice")?.textContent).toBe("응답이 필요한 칸이 없어요."));
   });
 
   it("턴 실패 보고는 칸 머리·목록에서 「실패」(빨간 ✕)이고, 상태의 출처를 단다 (#5584 H1·M2)", async () => {

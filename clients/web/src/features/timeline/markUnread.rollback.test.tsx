@@ -330,7 +330,7 @@ describe("마크 낙관과 400 롤백", () => {
     const alert = document.querySelector('[data-testid="message-action-error"]');
     expect(alert).not.toBeNull();
     expect(alert?.getAttribute("role")).toBe("alert");
-    expect(alert?.textContent).toContain("더 이상 없습니다");
+    expect(alert?.textContent).toContain("더 이상 없어요");
     expect(alert?.querySelector("button")?.textContent).toContain("닫기");
   });
 

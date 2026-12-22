@@ -1311,9 +1311,7 @@ export const argumentSpecs = {
   "timeline.cascade.reasonStatus": {
     "status": "string"
   },
-  "timeline.cascade.reasonUnknown": {
-    "reason": "string"
-  },
+  "timeline.cascade.reasonUnknown": {},
   "timeline.cascade.reasonUnreachable": {},
   "timeline.cascade.route": {
     "label": "string"
@@ -2676,7 +2674,7 @@ export interface MessageArgs {
   "timeline.cascade.noticeSingle": { reason: string; served: string };
   "timeline.cascade.reasonRateLimited": Record<string, never>;
   "timeline.cascade.reasonStatus": { status: string };
-  "timeline.cascade.reasonUnknown": { reason: string };
+  "timeline.cascade.reasonUnknown": Record<string, never>;
   "timeline.cascade.reasonUnreachable": Record<string, never>;
   "timeline.cascade.route": { label: string };
   "timeline.cascade.servedFallback": Record<string, never>;

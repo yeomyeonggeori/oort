@@ -21,8 +21,8 @@ describe("D0 한 칸 판별 표 (#2808)", () => {
       expect(decision.kind).toBe(kind);
       if (extra) expect(decision).toMatchObject(extra);
       if (decision.kind === "invalid") {
-        // 폼 오류는 합니다체이고 다음 행동을 말한다(ADR-0193 D11).
-        expect(failureMessageText(koreanFormatMessage, decision.message)).toMatch(/니다\./);
+        // 폼 오류도 해요체이고 다음 행동을 말한다(#8058, ADR-0213).
+        expect(failureMessageText(koreanFormatMessage, decision.message)).toMatch(/요\./);
         expect(failureMessageText(koreanFormatMessage, decision.message)).not.toMatch(/—|–/);
       }
     });

@@ -228,7 +228,7 @@ describe("키 넣기와 연결 확인", () => {
     expect(testLink).toHaveBeenCalledTimes(1);
     expect(view()).toBe("key");
     expect(q("onboarding-team-ai-title")?.textContent).toBe("키를 확인하지 못했어요.");
-    expect(document.body.textContent).toContain("provider가 키를 거절했어요.");
+    expect(document.body.textContent).toContain("AI 서비스가 키를 거절했어요.");
     expect(document.body.textContent).not.toContain(SECRET);
     expect((q("onboarding-team-ai-key-input") as HTMLInputElement).value).toBe("");
     expect(q("onboarding-team-ai-setup")).toBeNull();
@@ -267,7 +267,7 @@ describe("이름과 역할 고르기", () => {
       expect(toggle.disabled, id).toBe(id === "chat_read");
     }
     expect(q("onboarding-team-ai-notice")?.textContent).toBe(
-      "파일과 기억을 켜면 도우미가 읽은 첨부 파일과 찾은 팀 기억의 내용이 팀 AI 공급자(팀 키를 발급한 AI 회사)에게 전달돼요."
+      "파일과 기억을 켜면 도우미가 읽은 첨부 파일과 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
     );
     await click("onboarding-team-ai-role-memory");
     expect(q("onboarding-team-ai-notice")?.textContent).toContain("파일을 켜면 도우미가 읽은 첨부 파일");

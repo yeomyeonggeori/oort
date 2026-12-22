@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
-import type { AgentToolCatalogEntry } from "@momo/core/features/agents/toolCatalog";
+import {
+  toolDisplayName,
+  type AgentToolCatalogEntry,
+} from "@momo/core/features/agents/toolCatalog";
 import { PRIMARY_ACTION_SHORTCUT } from "@/app/keyboardShortcuts";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -20,6 +23,7 @@ import {
   type ToolRow,
 } from "./enabledToolsModel";
 import { useBlockedReason } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 export type ToolsSaveResult =
   | { ok: true }
@@ -308,6 +312,7 @@ function ToolToggleRow({
   onFocus: () => void;
   onToggle: (next: boolean) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const nameId = `agent-hub-tool-${index}-name`;
   const descId = `agent-hub-tool-${index}-desc`;
   const reasonId = `agent-hub-tool-${index}-reason`;
@@ -356,8 +361,8 @@ function ToolToggleRow({
           }}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span id={nameId} className="break-all text-body text-ink">
-            {row.name}
+          <span id={nameId} title={row.name} className="break-keep text-body text-ink [overflow-wrap:anywhere]">
+            {toolDisplayName(formatMessage, row.name)}
           </span>
           {row.description !== "" && (
             <span id={descId} className="break-keep text-meta text-ink-muted">

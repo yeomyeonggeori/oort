@@ -413,10 +413,10 @@ describe('read-only phone-native work detail', () => {
     await waitFor(() => expect(focusSpy).toHaveBeenCalled());
     const entryFocusCalls = focusSpy.mock.calls.length;
     expect(screen.getByTestId('work-detail-readonly')).toHaveTextContent(
-      /작업 상태와 진행 요약만 보여 줍니다/,
+      /작업 상태와 진행 요약만 보여 줘요/,
     );
     expect(screen.getByTestId('work-detail-readonly')).toHaveTextContent(
-      /터미널 화면이나 입력 내용, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않습니다/,
+      /터미널 화면이나 입력 내용, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않아요/,
     );
     expect(screen.getByTestId('work-detail-title')).toHaveProp(
       'accessibilityRole',
@@ -473,15 +473,15 @@ describe('read-only phone-native work detail', () => {
   it.each([
     [
       'SESSION-WORKD',
-      /원격 호스트에서 대기 중인 세션입니다.*진행 내역 중계는 아직 검증되지 않았으므로/,
+      /원격 호스트에서 대기 중인 세션이에요.*진행 내역이 모두 오는지 아직 확인되지 않아/,
     ],
     [
       'SESSION-CLOUD',
-      /원격 호스트에서 실행된 세션입니다.*진행 내역 중계는 아직 검증되지 않았으므로/,
+      /원격 호스트에서 실행된 세션이에요.*진행 내역이 모두 오는지 아직 확인되지 않아/,
     ],
     [
       'SESSION-UNKNOWN',
-      /호스트를 확인하지 못했습니다.*진행 내역이 모두 도착했는지 보장할 수 없습니다/,
+      /호스트를 확인하지 못했어요.*진행 내역이 모두 도착했는지 보장할 수 없어요/,
     ],
   ] as const)(
     'does not call an empty %s relay a complete empty ledger',

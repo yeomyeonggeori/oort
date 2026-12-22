@@ -173,12 +173,12 @@ export function groupByProvider(snapshots: QuotaSnapshot[]): QuotaProvider[] {
 /** An operator slug is the label. A row with no name gets a noun, never a blank
  *  heading (same rule as modelRowLabel in usageModel).
  *
- *  "AI 제공자" and not "프로바이더": this panel is read by every member of the
+ *  "AI 서비스" and not "프로바이더": this panel is read by every member of the
  *  workspace, and `provider` is what the AI 연결 panel calls the same thing to an
  *  operator (SKILL §7, and the same decision UsageSection made two blocks down
  *  for 확정 값 copy). One actor, one name, inside one panel. */
 export function providerLabel(providerRef: string): string {
-  return providerRef.trim() || "이름 없는 AI 제공자";
+  return providerRef.trim() || "이름 없는 AI 서비스";
 }
 
 /**

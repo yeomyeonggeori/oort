@@ -12,7 +12,7 @@ import { AgentProfileDialog } from "./AgentProfileDialog";
 
 // =============================================================================
 // #4912 2차 · #7491 (D6): 프로필 대화의 「이번 달 사용량」 사실 타일(DialogFacts)과
-// 라우팅 선택(모델 · 추론 강도 · 상속 · 취소 0회 · 저장 1회)을 잰다.
+// 모델 설정 선택(모델 · 추론 강도 · 상속 · 취소 0회 · 저장 1회)을 잰다.
 // =============================================================================
 
 vi.mock("@momo/core/features/settings/agentUsage", async importOriginal => ({
@@ -203,9 +203,9 @@ describe("라우팅 선택 · 상속 · 취소 0회 · 저장 1회 (#7491 D6)", 
 
     const modelTrigger = await screen.findByTestId("agent-profile-model");
     const effortTrigger = screen.getByTestId("agent-profile-effort");
-    expect(modelTrigger.textContent).toContain("상속");
+    expect(modelTrigger.textContent).toContain("기본값");
     expect(modelTrigger.textContent).toContain("hermes-agent");
-    expect(effortTrigger.textContent).toContain("상속");
+    expect(effortTrigger.textContent).toContain("기본값");
 
     pickListboxOption("agent-profile-model", "claude-sonnet-5");
     pickListboxOption("agent-profile-effort", "high");
@@ -239,7 +239,7 @@ describe("라우팅 선택 · 상속 · 취소 0회 · 저장 1회 (#7491 D6)", 
     rosterState.displayName = "아주긴이름의에이전트설정테스트용긴이름알파베타감마델타";
     handle.current = { ...base, missing: true };
     open();
-    const heading = await screen.findByText(`${rosterState.displayName} 라우팅`);
+    const heading = await screen.findByText(`${rosterState.displayName} 모델 설정`);
     expect(heading.className).toContain("min-w-0");
     expect(heading.className).toContain("[overflow-wrap:anywhere]");
   });

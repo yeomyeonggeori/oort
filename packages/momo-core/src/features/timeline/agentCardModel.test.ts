@@ -393,8 +393,10 @@ describe("tool card", () => {
     const card = agentCardModel(serverToolCall());
     expect(card?.kind).toBe("tool");
     if (card?.kind !== "tool") return;
-    expect(formatToolVerb(ko, card.title)).toBe("work.session.end 실행");
-    expect(formatToolVerb(ko, card.frame.verb)).toBe("work.session.end 실행");
+    expect(formatToolVerb(ko, card.title)).toBe("작업 세션 종료");
+    expect(formatToolVerb(ko, card.frame.verb)).toBe("작업 세션 종료");
+    // 원래 이름은 펼친 자리에만 남는다(#8058).
+    expect(card.detail.rows).toContainEqual({ labelKey: "timeline.agentCard.tool", value: "work.session.end" });
   });
 
   it("does not count the name it draws as withheld, and still hides arguments and call_id (#4995)", () => {
@@ -414,7 +416,7 @@ describe("tool card", () => {
     if (card?.kind !== "tool") throw new Error("not a tool card");
     expect(outcomeText(card.frame.outcome)).toBeNull();
     // 결과 문장이 없으면 말하는 것은 제목 틀뿐이다(상태 낱말은 칩·`meta` 의 몫).
-    expect(frameSentence(card.frame, ko)).toBe("work.session.end 실행");
+    expect(frameSentence(card.frame, ko)).toBe("작업 세션 종료");
   });
 
   it("keeps a body that is a real sentence, and a tool_result body that merely starts the same way (#5009)", () => {
@@ -556,7 +558,7 @@ describe("provider failure notice (goal B8 H2)", () => {
     expect(card?.kind).toBe("turn");
     if (card?.kind !== "turn") return;
     expect(card.status).toBe("error");
-    expect(guidanceText(card.failure)?.label).toContain("AI 제공자");
+    expect(guidanceText(card.failure)?.label).toContain("AI 서비스");
     // The body is the server's own Korean sentence and stays above the card.
     expect(cardKeepsBody(card)).toBe(true);
   });
@@ -588,7 +590,7 @@ describe("provider failure notice (goal B8 H2)", () => {
     // instruction, and "AI 제공자가 보낸 원문" a confidently wrong attribution,
     // which sends a reader looking for provider output that does not exist.
     expect(unknown?.detail).not.toContain("AI 화면에서");
-    expect(unknown?.detail).not.toContain("AI 제공자");
+    expect(unknown?.detail).not.toContain("AI 서비스");
     expect(unknown?.detail).toContain("실행 기록");
     // The key is server data, so the lookup must not answer for Object's own
     // members: an object-literal map would return a function here and the card

@@ -128,7 +128,7 @@ describe("RED PROOF ② 증명 전에는 테스트 멘션이 열리지 않는다
       })
     );
     expect(gate.allowed).toBe(false);
-    expect(gate.blockedCopy).toContain("증명이 아직 성공하지 않았어요");
+    expect(gate.blockedCopy).toContain("아직 새 연결 값으로 접속하지 않았어요");
   });
 
   it("활성이고 승인 채널이 있어야 열린다", () => {
@@ -168,7 +168,7 @@ describe("RED PROOF ③ 재발급 게이트는 서버의 409를 미리 말한다
 
 describe("승인 상태 게이트", () => {
   it("감지 전에는 승인할 것이 없다", () => {
-    expect(confirmStateGate(connection()).blockedCopy).toContain("다이얼인하지");
+    expect(confirmStateGate(connection()).blockedCopy).toContain("접속하지 않았어요");
   });
 
   it("만료는 승인이 아니라 재발급을 가리킨다", () => {

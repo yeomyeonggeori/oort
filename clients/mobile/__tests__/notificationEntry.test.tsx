@@ -371,7 +371,7 @@ describe('알림 입구 → 화면: 표면 종류마다 다 걷히고 목적지�
     await waitFor(() => expect(screen.getByTestId('notification-tap-notice')).toBeTruthy(), SETTLE);
     expect(
       within(screen.getByTestId('notification-tap-notice')).getByText(
-        '이 알림의 대화가 없어졌거나 볼 권한이 없습니다.',
+        '이 알림의 대화가 없어졌거나 볼 권한이 없어요.',
       ),
     ).toBeTruthy();
     expect(screen.queryByTestId('ai-sheet')).toBeNull();

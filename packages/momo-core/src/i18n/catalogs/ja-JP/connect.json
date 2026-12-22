@@ -6,7 +6,7 @@
   "connect.phoneWelcome.entryTitle": "アドレスで入る",
   "connect.phoneWelcome.entryDetail": "ワークスペースのアドレスまたは招待リンクを入力してください。",
   "connect.phoneWelcome.entryPlaceholder": "team.example.com または招待リンク",
-  "connect.phoneWelcome.entryClaimUnsupported": "claimリンクはWebまたはMacアプリで開いてください。ここにはワークスペースのアドレスか招待リンクを入力します。",
+  "connect.phoneWelcome.entryClaimUnsupported": "設定リンクはWebまたはMacアプリで開いてください。ここにはワークスペースのアドレスか招待リンクを入力します。",
   "connect.phoneWelcome.backToEntryHint": "アドレスや招待リンクの入力画面に戻ります。",
   "connect.phoneWelcome.cameraDeniedDetail": "アドレスまたは招待リンクですぐに入れます。",
   "connect.phoneWelcome.cameraHint": "カメラが起動します。"

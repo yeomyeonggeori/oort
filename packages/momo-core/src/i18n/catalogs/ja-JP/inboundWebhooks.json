@@ -180,7 +180,7 @@
   "inboundWebhooks.row.pauseReasonSwitch": "ワークスペース全体の自動実行スイッチがオフです。",
   "inboundWebhooks.row.recreateAction": "アドレスを再作成",
   "inboundWebhooks.row.recreateConfirmLabel": "再作成",
-  "inboundWebhooks.row.recreateOverlap24h": "24時間併用",
+  "inboundWebhooks.row.recreateOverlap24h": "24時間後に停止",
   "inboundWebhooks.row.recreateOverlap24hDetail": "旧アドレスとシークレットは24時間有効のままになります。",
   "inboundWebhooks.row.recreateOverlapImmediate": "即時停止",
   "inboundWebhooks.row.recreateOverlapImmediateDetail": "旧アドレスとシークレットを直ちに無効化します。",

@@ -399,7 +399,7 @@ export const catalog: MessageCatalog = {
   "timeline.agentCard.providerAuthDetail": [
     {
       "type": 0,
-      "value": "Reconnect the account on the AI screen to continue. The original provider message is kept only in this run record."
+      "value": "Reconnect the account on the AI screen to continue. The original message from the AI service is kept only in this run record."
     }
   ],
   "timeline.agentCard.providerAuthFailure": [
@@ -411,13 +411,13 @@ export const catalog: MessageCatalog = {
   "timeline.agentCard.providerFailure": [
     {
       "type": 0,
-      "value": "The AI provider did not respond."
+      "value": "The AI service did not respond."
     }
   ],
   "timeline.agentCard.providerFailureDetail": [
     {
       "type": 0,
-      "value": "If this keeps happening, check the connection on the AI screen. The original provider message is kept only in this run record."
+      "value": "If this keeps happening, check the connection on the AI screen. The original message from the AI service is kept only in this run record."
     }
   ],
   "timeline.agentCard.readOnly": [
@@ -1904,7 +1904,7 @@ export const catalog: MessageCatalog = {
   "timeline.card.ledger": [
     {
       "type": 0,
-      "value": "Ledger #"
+      "value": "Record #"
     },
     {
       "type": 1,
@@ -1934,7 +1934,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " more gates"
+      "value": " more checks"
     }
   ],
   "timeline.card.moreSurfaces": [
@@ -1944,7 +1944,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " more surfaces"
+      "value": " more targets"
     }
   ],
   "timeline.card.omitted": [
@@ -2196,11 +2196,7 @@ export const catalog: MessageCatalog = {
   "timeline.cascade.reasonUnknown": [
     {
       "type": 0,
-      "value": "Reason reported by the server: "
-    },
-    {
-      "type": 1,
-      "value": "reason"
+      "value": "Unknown reason"
     }
   ],
   "timeline.cascade.reasonUnreachable": [
@@ -2222,7 +2218,7 @@ export const catalog: MessageCatalog = {
   "timeline.cascade.servedFallback": [
     {
       "type": 0,
-      "value": "Backup provider"
+      "value": "Backup AI service"
     }
   ],
   "timeline.cascade.servedLabeled": [
@@ -2232,7 +2228,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " provider"
+      "value": " AI service"
     }
   ],
   "timeline.channelIntro.channelStarted": [
@@ -2733,7 +2729,7 @@ export const catalog: MessageCatalog = {
   "timeline.completion.surface": [
     {
       "type": 0,
-      "value": "Surface"
+      "value": "Target"
     }
   ],
   "timeline.completion.tallyItem": [
@@ -3396,7 +3392,7 @@ export const catalog: MessageCatalog = {
   "timeline.emptyChannel.dmDetailPair": [
     {
       "type": 0,
-      "value": "Only the two of you can see messages here. The participants are fixed to the two of you."
+      "value": "Only the two of you can see this conversation."
     }
   ],
   "timeline.emptyChannel.dmHeadline": [
@@ -3488,7 +3484,7 @@ export const catalog: MessageCatalog = {
   "timeline.loginHandoff.deploymentNotice": [
     {
       "type": 0,
-      "value": "Screen streaming isn't ready on this deployment yet, so there is no way to open the screen from chat. After you open the session screen and finish stepping in, press Resume here."
+      "value": "Screen streaming isn't ready on this server yet, so you can't open the screen from chat. After you open the session screen and finish stepping in, press Resume here."
     }
   ],
   "timeline.loginHandoff.detailExpired": [
@@ -3506,7 +3502,7 @@ export const catalog: MessageCatalog = {
   "timeline.loginHandoff.detailReturnedWithoutWindow": [
     {
       "type": 0,
-      "value": "The person said they finished. No control window was opened on this deployment, so the agent checks the state on the session screen and continues."
+      "value": "The person said they finished. No control window was opened on this server, so the agent checks the state on the session screen and continues."
     }
   ],
   "timeline.loginHandoff.detailSessionEnded": [

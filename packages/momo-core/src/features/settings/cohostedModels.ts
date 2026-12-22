@@ -190,7 +190,7 @@ export const COHOSTED_MODEL_COPY = {
   loading: "모델 목록을 불러오고 있어요.",
   loadError: "모델 목록을 불러오지 못했어요.",
   retry: "다시 불러오기",
-  noneLoggedIn: "아직 로그인된 제공자가 없어요. 아래에서 로그인하면 고를 수 있는 모델이 여기에 나타나요.",
+  noneLoggedIn: "아직 로그인한 AI 서비스가 없어요. 아래에서 로그인하면 고를 수 있는 모델이 여기에 나타나요.",
   followingHermes: "Hermes가 정한 모델을 그대로 써요.",
   offline: "연결이 끊긴 동안에는 모델을 바꿀 수 없어요.",
   loggedInLine: "로그인됨",

@@ -590,7 +590,7 @@ export function clearedEffortNotice(model: string, clearedEffort: string): strin
   return `${attachParticle(modelNoun(model), "topic")} 추론 강도 ${attachParticle(
     label,
     "object"
-  )} 지원하지 않아 상속으로 되돌렸습니다.`;
+  )} 지원하지 않아 기본값으로 되돌렸어요.`;
 }
 
 /**
@@ -604,7 +604,7 @@ export function sharedClearedEffortNotice(clearedEffort: string): string {
   return `추론 강도 ${attachParticle(
     effortLabel(clearedEffort),
     "object"
-  )} 부른 모두가 쓸 수 있는 것은 아니라 상속으로 되돌렸습니다.`;
+  )} 부른 모두가 쓸 수 있는 것은 아니라 기본값으로 되돌렸어요.`;
 }
 
 // ---- 상속 옵션의 라벨 (D3 "상속 (실제값 병기)") ------------------------------
@@ -617,7 +617,7 @@ export function sharedClearedEffortNotice(clearedEffort: string): string {
  */
 export function inheritedModelLabel(inheritance: RoutingInheritance): string {
   return inheritance.model.source === "profile"
-    ? `상속 (프로필: ${inheritance.model.value})`
+    ? `기본값 (프로필: ${inheritance.model.value})`
     : agentModelInheritLabel(inheritance.model.value);
 }
 
@@ -630,7 +630,7 @@ export function inheritedModelLabel(inheritance: RoutingInheritance): string {
  */
 export function inheritedEffortLabel(inheritance: RoutingInheritance): string {
   if (inheritance.effort.value !== null) {
-    return `상속 (프로필: ${effortLabel(inheritance.effort.value)})`;
+    return `기본값 (프로필: ${effortLabel(inheritance.effort.value)})`;
   }
   return agentEffortInheritLabel(inheritance.modelDefaultEffort);
 }
@@ -638,8 +638,8 @@ export function inheritedEffortLabel(inheritance: RoutingInheritance): string {
 /** 상대가 에이전트 자신의 모델인 상속 옵션. 정해진 모델이 없으면 값 조각을 뺀다(#8054). */
 export function agentModelInheritLabel(agentModel: string): string {
   return agentModel.trim() === ""
-    ? "상속 (에이전트 기본)"
-    : `상속 (에이전트 기본: ${agentModel})`;
+    ? "에이전트 기본값"
+    : `기본값 (에이전트: ${agentModel})`;
 }
 
 /**
@@ -648,15 +648,15 @@ export function agentModelInheritLabel(agentModel: string): string {
  */
 export function agentEffortInheritLabel(defaultEffort: string | null): string {
   return defaultEffort === null
-    ? "상속 (지정 없음)"
-    : `상속 (지정 없음, 모델 기본 ${effortLabel(defaultEffort)})`;
+    ? "기본값 (지정 없음)"
+    : `기본값 (지정 없음, 모델 기본 ${effortLabel(defaultEffort)})`;
 }
 
 /** 프로필이 저장해 둔 모델이 현재 allow-list에서 제외됐다는 안내. */
 export function ignoredModelNotice(ignored: string, fallback: string): string {
   return `프로필에 저장된 모델 ${ignored}은 현재 워크스페이스에서 허용되지 않아 ${
     fallback.trim() === "" ? "기본" : fallback
-  } 모델로 적용됩니다.`;
+  } 모델로 적용돼요.`;
 }
 
 /** 프로필이 저장해 둔 effort가 지금 모델에서 죽어 있다는 안내. */
@@ -664,5 +664,5 @@ export function ignoredEffortNotice(model: string, ignored: string): string {
   return `프로필에 저장된 추론 강도 ${attachParticle(
     effortLabel(ignored),
     "topic"
-  )} ${modelNoun(model)}에서 쓸 수 없어 적용되지 않습니다.`;
+  )} ${modelNoun(model)}에서 쓸 수 없어 적용되지 않아요.`;
 }

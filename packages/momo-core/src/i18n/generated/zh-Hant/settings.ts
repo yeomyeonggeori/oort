@@ -2371,7 +2371,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "本機窗格正在等待輸入。"
+      "value": "這部裝置上的工作階段正在等待輸入。"
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -4084,13 +4084,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "正式發布的 oort 應用程式已包含此程式。若是開發建置，請一併建置工作主機程式後重新開啟應用程式。"
+      "value": "請使用正式發布的 oort 應用程式。"
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "此建置未包含工作主機程式。"
+      "value": "此應用程式未包含工作主機程式。"
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -5183,7 +5183,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "伺服器環境值"
+      "value": "伺服器設定值"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -6489,7 +6489,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T 只在焦點位於面板時生效。"
+      "value": "⌘T 只在焦點位於終端機時生效。"
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -6513,7 +6513,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "開啟或關閉終端機面板"
+      "value": "開啟或關閉終端機"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -6531,7 +6531,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "將面板展開至整個主要區域。"
+      "value": "將終端機展開至整個主要區域。"
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -6561,7 +6561,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "本機終端機會在這部裝置開啟 Shell 與執行環境。輸出只會留在本機，不會寫入伺服器。當焦點在終端機內時，只有下表按鍵會交由應用程式處理，包含 Esc 在內的其餘按鍵都會傳給終端機。"
+      "value": "本機終端機會在這部裝置開啟 Shell 與程式開發工具。輸出只會留在本機，不會寫入伺服器。當焦點在終端機內時，只有下表按鍵會交由應用程式處理，包含 Esc 在內的其餘按鍵都會傳給終端機。"
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -6829,7 +6829,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "此版本不包含工作主機程式。"
+      "value": "此應用程式不包含工作主機程式。"
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -7119,13 +7119,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "代理實際執行指令的位置。桌面應用程式請在「設定 › 裝置」中註冊此 Mac，Linux 伺服器的 workd 背景程式會自動註冊。上線狀態由伺服器判定並每 30 秒重新整理一次。主機金鑰不會離開所在主機。"
+      "value": "代理實際執行指令的電腦。請在桌面應用程式的「設定 › 裝置」中註冊此 Mac；Linux 伺服器會自動註冊。主機金鑰不會離開所在主機。"
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "在 oort 桌面應用程式的「設定 › 裝置」中註冊此 Mac 後會顯示在這裡；Linux 伺服器會在 workd 背景程式啟動時自動註冊。"
+      "value": "在 oort 桌面應用程式的「設定 › 裝置」中註冊此 Mac 後會顯示在這裡。Linux 伺服器會自動註冊。"
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -7341,7 +7341,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "正在繼承工作區預設值。選擇其他選項並儲存即可設為我的原則。"
+      "value": "正在使用工作區預設值。選擇其他選項並儲存後只會套用到你。"
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -7401,7 +7401,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "主機失聯時恢復"
+      "value": "主機中斷連線時"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -7511,7 +7511,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "工作區預設恢復原則"
+      "value": "工作區預設值"
     }
   ]
 };

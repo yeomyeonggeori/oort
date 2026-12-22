@@ -6,7 +6,7 @@
   "onboarding.localAgent.toolsHeading": "Herramientas en esta computadora",
   "onboarding.localAgent.statusNeedsLogin": "Encontrada · Requiere inicio de sesión",
   "onboarding.localAgent.statusLoggedIn": "Encontrada · Sesión iniciada",
-  "onboarding.localAgent.statusNotFound": "No encontrada",
+  "onboarding.localAgent.statusNotFound": "No instalado",
   "onboarding.localAgent.statusConnected": "Conectada · @{handle}",
   "onboarding.localAgent.actionConnect": "Conectar",
   "onboarding.localAgent.actionInstallGuide": "Guía de instalación",

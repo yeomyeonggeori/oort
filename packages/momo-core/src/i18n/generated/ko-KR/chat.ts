@@ -5,7 +5,7 @@ export const catalog: MessageCatalog = {
   "chat.actionResult.inviteElsewhere": [
     {
       "type": 0,
-      "value": "링크 목록 확인과 새 링크 만들기는 데스크탑이나 웹에서 할 수 있습니다."
+      "value": "링크 목록 확인과 새 링크 만들기는 데스크탑이나 웹에서 할 수 있어요."
     }
   ],
   "chat.actionSheet.addReaction": [
@@ -33,7 +33,7 @@ export const catalog: MessageCatalog = {
   "chat.actionSheet.deleteDetail": [
     {
       "type": 0,
-      "value": "지운 메시지는 되돌릴 수 없습니다. 자리에는 「삭제된 메시지」 표시가 남고, 달려 있던 반응도 함께 지워집니다."
+      "value": "지운 메시지는 되돌릴 수 없어요. 자리에는 「삭제된 메시지」 표시가 남고, 달려 있던 반응도 함께 지워져요."
     }
   ],
   "chat.actionSheet.deleteTitle": [
@@ -318,7 +318,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.operatorFoot": [
     {
       "type": 0,
-      "value": "운영자만 보이는 입력이에요. 키는 서버 금고에 봉인되고 쓰기 전용이에요."
+      "value": "운영자만 볼 수 있어요. 저장한 키는 다시 보이지 않아요."
     }
   ],
   "chat.aiCard.preparing": [
@@ -356,7 +356,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.serverValue": [
     {
       "type": 0,
-      "value": "서버 환경값"
+      "value": "서버 설정값"
     }
   ],
   "chat.aiCard.shortDate": [
@@ -523,7 +523,7 @@ export const catalog: MessageCatalog = {
   "chat.artifact.oversized": [
     {
       "type": 0,
-      "value": "변경이 너무 커서 여기서는 펼치지 못합니다. 전체 "
+      "value": "변경이 너무 커서 여기서는 펼치지 못해요. 전체 "
     },
     {
       "type": 1,
@@ -537,13 +537,13 @@ export const catalog: MessageCatalog = {
   "chat.artifact.rejected": [
     {
       "type": 0,
-      "value": "믿을 수 없는 주소라 링크를 열지 않습니다."
+      "value": "믿을 수 없는 주소라 링크를 열지 않아요."
     }
   ],
   "chat.artifact.rejectedHost": [
     {
       "type": 0,
-      "value": "믿을 수 없는 주소라 링크를 열지 않습니다 ("
+      "value": "믿을 수 없는 주소라 링크를 열지 않아요 ("
     },
     {
       "type": 1,
@@ -565,7 +565,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "줄만 표시했습니다. 전체는 "
+      "value": "줄만 표시했어요. 전체는 "
     },
     {
       "type": 1,
@@ -573,7 +573,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "줄입니다."
+      "value": "줄이에요."
     }
   ],
   "chat.autocomplete.channelLabel": [
@@ -707,7 +707,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "개를 표시하지 못했습니다."
+      "value": "개를 표시하지 못했어요."
     }
   ],
   "chat.card.other": [
@@ -746,7 +746,7 @@ export const catalog: MessageCatalog = {
   "chat.completion.omittedGates": [
     {
       "type": 0,
-      "value": "게이트 "
+      "value": "검사 "
     },
     {
       "type": 2,
@@ -761,7 +761,7 @@ export const catalog: MessageCatalog = {
   "chat.completion.omittedSurfaces": [
     {
       "type": 0,
-      "value": "표면 "
+      "value": "대상 "
     },
     {
       "type": 2,
@@ -859,7 +859,7 @@ export const catalog: MessageCatalog = {
   "chat.composer.offline": [
     {
       "type": 0,
-      "value": "연결이 끊겨 지금은 보낼 수 없습니다. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있습니다."
+      "value": "연결이 끊겨 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요."
     }
   ],
   "chat.composer.placeholderPerson": [
@@ -1103,7 +1103,7 @@ export const catalog: MessageCatalog = {
   "chat.format.italicUnavailable": [
     {
       "type": 0,
-      "value": "기울임은 영문이나 숫자가 있는 선택에만 적용됩니다"
+      "value": "기울임은 영문이나 숫자가 있는 선택에만 적용돼요"
     }
   ],
   "chat.format.link": [
@@ -1215,7 +1215,7 @@ export const catalog: MessageCatalog = {
   "chat.info.agentInfoHint": [
     {
       "type": 0,
-      "value": "에이전트 상세 화면을 엽니다."
+      "value": "에이전트 상세 화면을 열어요."
     }
   ],
   "chat.info.agentKind": [
@@ -1239,7 +1239,7 @@ export const catalog: MessageCatalog = {
   "chat.info.mediaHint": [
     {
       "type": 0,
-      "value": "이 대화의 사진과 동영상을 모두 봅니다."
+      "value": "이 대화의 사진과 동영상을 모두 봐요."
     }
   ],
   "chat.info.owner": [
@@ -1342,49 +1342,49 @@ export const catalog: MessageCatalog = {
   "chat.jump.notificationMissing": [
     {
       "type": 0,
-      "value": "알림이 가리킨 메시지를 이 화면에서 찾지 못했습니다"
+      "value": "알림이 가리킨 메시지를 이 화면에서 찾지 못했어요"
     }
   ],
   "chat.jump.pinMissing": [
     {
       "type": 0,
-      "value": "고정한 메시지를 이 화면에서 찾지 못했습니다"
+      "value": "고정한 메시지를 이 화면에서 찾지 못했어요"
     }
   ],
   "chat.jump.pinOlder": [
     {
       "type": 0,
-      "value": "고정한 메시지는 이 대화의 더 위쪽에 있습니다"
+      "value": "고정한 메시지는 이 대화의 더 위쪽에 있어요"
     }
   ],
   "chat.jump.quoteMissing": [
     {
       "type": 0,
-      "value": "인용한 원본을 이 화면에서 찾지 못했습니다"
+      "value": "인용한 원본을 이 화면에서 찾지 못했어요"
     }
   ],
   "chat.jump.quoteOlder": [
     {
       "type": 0,
-      "value": "인용한 원본은 이 대화의 더 위쪽에 있습니다"
+      "value": "인용한 원본은 이 대화의 더 위쪽에 있어요"
     }
   ],
   "chat.jump.searchMissing": [
     {
       "type": 0,
-      "value": "찾던 메시지를 이 화면에서 찾지 못했습니다"
+      "value": "찾던 메시지를 이 화면에서 찾지 못했어요"
     }
   ],
   "chat.jump.searchOlder": [
     {
       "type": 0,
-      "value": "찾던 메시지는 이 대화의 더 위쪽에 있습니다"
+      "value": "찾던 메시지는 이 대화의 더 위쪽에 있어요"
     }
   ],
   "chat.jump.sessionMissing": [
     {
       "type": 0,
-      "value": "이 작업을 시작한 메시지를 이 화면에서 찾지 못했습니다"
+      "value": "이 작업을 시작한 메시지를 이 화면에서 찾지 못했어요"
     }
   ],
   "chat.jump.unreadCount": [
@@ -1500,7 +1500,7 @@ export const catalog: MessageCatalog = {
   "chat.menu.openDelegateHint": [
     {
       "type": 0,
-      "value": "작업을 맡기는 시트를 엽니다."
+      "value": "작업을 맡기는 시트를 열어요."
     }
   ],
   "chat.menu.openInfoHint": [
@@ -1510,19 +1510,19 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 화면을 엽니다."
+      "value": " 화면을 열어요."
     }
   ],
   "chat.menu.openMediaHint": [
     {
       "type": 0,
-      "value": "이 대화의 사진과 동영상 목록을 엽니다."
+      "value": "이 대화의 사진과 동영상 목록을 열어요."
     }
   ],
   "chat.menu.openPinsHint": [
     {
       "type": 0,
-      "value": "고정한 메시지 목록을 엽니다."
+      "value": "고정한 메시지 목록을 열어요."
     }
   ],
   "chat.pending.sending": [
@@ -1718,7 +1718,7 @@ export const catalog: MessageCatalog = {
   "chat.quote.unresolved": [
     {
       "type": 0,
-      "value": "인용한 원본을 아직 불러오지 않았습니다"
+      "value": "인용한 원본을 아직 불러오지 않았어요"
     }
   ],
   "chat.quote.unresolvedSpoken": [
@@ -1752,7 +1752,7 @@ export const catalog: MessageCatalog = {
   "chat.request.ledger": [
     {
       "type": 0,
-      "value": "원장 번호 · "
+      "value": "기록 번호 · "
     },
     {
       "type": 1,
@@ -1895,7 +1895,7 @@ export const catalog: MessageCatalog = {
   "chat.row.copyFailed": [
     {
       "type": 0,
-      "value": "복사하지 못했습니다."
+      "value": "복사하지 못했어요."
     }
   ],
   "chat.row.deleted": [
@@ -2112,13 +2112,13 @@ export const catalog: MessageCatalog = {
   "chat.shell.anchorMissing": [
     {
       "type": 0,
-      "value": "찾던 메시지를 이 화면에서 찾지 못했습니다. 위로 올려 이전 대화를 더 불러오세요."
+      "value": "찾던 메시지를 이 화면에서 찾지 못했어요. 위로 올려 이전 대화를 더 불러오세요."
     }
   ],
   "chat.shell.anchorOlder": [
     {
       "type": 0,
-      "value": "찾던 메시지는 이 대화의 더 위쪽에 있어 아직 불러오지 않았습니다. 위로 올려 이어서 불러오세요."
+      "value": "찾던 메시지는 이 대화의 더 위쪽에 있어 아직 불러오지 않았어요. 위로 올려 이어서 불러오세요."
     }
   ],
   "chat.shell.channelFallback": [
@@ -2142,19 +2142,19 @@ export const catalog: MessageCatalog = {
   "chat.shell.empty": [
     {
       "type": 0,
-      "value": "아직 채널이 없습니다."
+      "value": "아직 채널이 없어요."
     }
   ],
   "chat.shell.emptyCreate": [
     {
       "type": 0,
-      "value": "아직 채널이 없습니다. 첫 채널을 만들어 팀을 시작하세요."
+      "value": "아직 채널이 없어요. 첫 채널을 만들어 팀을 시작하세요."
     }
   ],
   "chat.shell.emptyNoPermission": [
     {
       "type": 0,
-      "value": "채널은 워크스페이스 소유자나 관리자가 만들 수 있습니다. 관리자에게 요청하세요."
+      "value": "채널은 워크스페이스 소유자나 관리자가 만들 수 있어요. 관리자에게 요청하세요."
     }
   ],
   "chat.shell.messageCount": [
@@ -2212,13 +2212,13 @@ export const catalog: MessageCatalog = {
   "chat.shell.threadLoadFailed": [
     {
       "type": 0,
-      "value": "세션 스레드를 불러오지 못했습니다. 다시 시도하세요."
+      "value": "세션 스레드를 불러오지 못했어요. 다시 시도하세요."
     }
   ],
   "chat.shell.threadRootMissing": [
     {
       "type": 0,
-      "value": "세션 스레드의 시작 메시지를 찾지 못했습니다. 채널 기록을 새로고침한 뒤 다시 시도하세요."
+      "value": "세션 스레드의 시작 메시지를 찾지 못했어요. 채널 기록을 새로고침한 뒤 다시 시도하세요."
     }
   ],
   "chat.teamDelegate.offline": [
@@ -2242,7 +2242,7 @@ export const catalog: MessageCatalog = {
   "chat.thread.loadFailed": [
     {
       "type": 0,
-      "value": "답글을 불러오지 못했습니다."
+      "value": "답글을 불러오지 못했어요."
     }
   ],
   "chat.thread.loadFailedDetail": [
@@ -2278,7 +2278,7 @@ export const catalog: MessageCatalog = {
   "chat.timeline.loadFailed": [
     {
       "type": 0,
-      "value": "이 대화를 불러오지 못했습니다."
+      "value": "이 대화를 불러오지 못했어요."
     }
   ],
   "chat.timeline.loadFailedDetail": [
@@ -2290,13 +2290,13 @@ export const catalog: MessageCatalog = {
   "chat.timeline.loading": [
     {
       "type": 0,
-      "value": "대화를 불러오는 중입니다."
+      "value": "대화를 불러오는 중이에요."
     }
   ],
   "chat.timeline.start": [
     {
       "type": 0,
-      "value": "대화의 시작입니다."
+      "value": "대화의 시작이에요."
     }
   ],
   "chat.typing.many": [
@@ -2369,7 +2369,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ", 에이전트, 작업 중, 답을 기다리는 중입니다"
+      "value": ", 에이전트, 작업 중, 답을 기다리는 중이에요"
     }
   ]
 };

@@ -117,8 +117,8 @@ describe("코어 카피·상한을 웹이 소비한다 (L2·M3)", () => {
     expect(REPORT_BODY).toContain('formatMessage("timeline.card.moreSurfaces"');
     expect(REPORT_BODY).toContain('formatMessage("timeline.card.moreGates"');
     expect(koPlain("timeline.card.moreActions", { count: "3" })).toBe("그 밖에 3개 더");
-    expect(koPlain("timeline.card.moreSurfaces", { count: "3" })).toBe("표면 3개 더");
-    expect(koPlain("timeline.card.moreGates", { count: "3" })).toBe("게이트 3개 더");
+    expect(koPlain("timeline.card.moreSurfaces", { count: "3" })).toBe("대상 3개 더");
+    expect(koPlain("timeline.card.moreGates", { count: "3" })).toBe("검사 3개 더");
   });
 });
 

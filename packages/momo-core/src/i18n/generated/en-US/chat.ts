@@ -351,7 +351,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.operatorFoot": [
     {
       "type": 0,
-      "value": "Only operators can see this field. The key is sealed in the server vault and is write-only."
+      "value": "Only operators can see this field. A saved key can't be viewed again."
     }
   ],
   "chat.aiCard.preparing": [
@@ -385,7 +385,7 @@ export const catalog: MessageCatalog = {
   "chat.aiCard.serverValue": [
     {
       "type": 0,
-      "value": "Server environment value"
+      "value": "Server setting"
     }
   ],
   "chat.aiCard.shortDate": [
@@ -860,7 +860,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " more gate"
+              "value": " more check"
             }
           ]
         },
@@ -871,7 +871,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " more gates"
+              "value": " more checks"
             }
           ]
         }
@@ -892,7 +892,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " more surface"
+              "value": " more target"
             }
           ]
         },
@@ -903,7 +903,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " more surfaces"
+              "value": " more targets"
             }
           ]
         }
@@ -2071,7 +2071,7 @@ export const catalog: MessageCatalog = {
   "chat.request.ledger": [
     {
       "type": 0,
-      "value": "Ledger ID · "
+      "value": "Record · "
     },
     {
       "type": 1,

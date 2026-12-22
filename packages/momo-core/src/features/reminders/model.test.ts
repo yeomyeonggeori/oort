@@ -219,16 +219,16 @@ describe("reminderFailureMessage names the verb that failed", () => {
 
   it("keeps create copy as the default and swaps the closing verb", () => {
     expect(reminderFailureMessage(fail(500))).toBe(
-      "알림을 저장하지 못했습니다. 다시 시도하세요."
+      "알림을 저장하지 못했어요. 다시 시도하세요."
     );
     expect(reminderFailureMessage(fail(500), "delete")).toBe(
-      "알림을 지우지 못했습니다. 다시 시도하세요."
+      "알림을 지우지 못했어요. 다시 시도하세요."
     );
     expect(reminderFailureMessage(fail(500), "snooze")).toBe(
-      "알림을 미루지 못했습니다. 다시 시도하세요."
+      "알림을 미루지 못했어요. 다시 시도하세요."
     );
     expect(reminderFailureMessage(fail(500), "complete")).toBe(
-      "알림을 완료하지 못했습니다. 다시 시도하세요."
+      "알림을 완료하지 못했어요. 다시 시도하세요."
     );
   });
 });

@@ -107,7 +107,7 @@ export const catalog: MessageCatalog = {
   "search.escalate.detail": [
     {
       "type": 0,
-      "value": "다른 채널에 있었을 수 있습니다. 같은 말로 전체를 찾아볼 수 있습니다."
+      "value": "다른 채널에 있었을 수 있어요. 같은 말로 전체를 찾아볼 수 있어요."
     }
   ],
   "search.escalate.label": [
@@ -170,7 +170,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "자 이상 입력하면 찾기 시작합니다."
+      "value": "자 이상 입력하면 찾기 시작해요."
     }
   ],
   "search.input.clearLabel": [
@@ -270,7 +270,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에는 없습니다."
+      "value": "에는 없어요."
     }
   ],
   "search.noResults.dmNamed": [
@@ -310,7 +310,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님과의 대화에는 없습니다."
+      "value": "님과의 대화에는 없어요."
     }
   ],
   "search.noResults.thisChannel": [
@@ -342,7 +342,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 들어간 메시지가 이 채널에는 없습니다."
+      "value": " 들어간 메시지가 이 채널에는 없어요."
     }
   ],
   "search.noResults.thisDm": [
@@ -374,7 +374,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 들어간 메시지가 이 대화에는 없습니다."
+      "value": " 들어간 메시지가 이 대화에는 없어요."
     }
   ],
   "search.noResults.workspace": [
@@ -406,25 +406,25 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 들어간 메시지를 찾지 못했습니다."
+      "value": " 들어간 메시지를 찾지 못했어요."
     }
   ],
   "search.page.failed": [
     {
       "type": 0,
-      "value": "검색하지 못했습니다. 잠시 뒤 다시 시도하세요."
+      "value": "검색하지 못했어요. 잠시 뒤 다시 시도하세요."
     }
   ],
   "search.page.idleDetail": [
     {
       "type": 0,
-      "value": "내가 속한 채널에 오간 말 중에서 찾습니다. 단어 일부만 입력해도 됩니다."
+      "value": "내가 속한 채널에 오간 말 중에서 찾아요. 단어 일부만 입력해도 돼요."
     }
   ],
   "search.page.idleHeadline": [
     {
       "type": 0,
-      "value": "메시지를 검색합니다."
+      "value": "메시지를 검색해 보세요."
     }
   ],
   "search.picker.agent": [
@@ -640,19 +640,19 @@ export const catalog: MessageCatalog = {
   "search.refusal.detail": [
     {
       "type": 0,
-      "value": "나갔거나, 없어졌거나, 처음부터 볼 수 없는 곳입니다. 같은 말로 전체를 찾아볼 수 있습니다."
+      "value": "나갔거나, 없어졌거나, 처음부터 볼 수 없는 곳이에요. 같은 말로 전체를 찾아볼 수 있어요."
     }
   ],
   "search.refusal.headlineChannel": [
     {
       "type": 0,
-      "value": "이 채널의 메시지는 찾을 수 없습니다."
+      "value": "이 채널의 메시지는 찾을 수 없어요."
     }
   ],
   "search.refusal.headlineDm": [
     {
       "type": 0,
-      "value": "이 대화의 메시지는 찾을 수 없습니다."
+      "value": "이 대화의 메시지는 찾을 수 없어요."
     }
   ],
   "search.row.agentLabel": [
@@ -898,7 +898,7 @@ export const catalog: MessageCatalog = {
   "search.scopeNote.members": [
     {
       "type": 0,
-      "value": "내가 속한 채널의 메시지만 찾습니다. 다른 채널에 있었다면 그 채널에 들어간 뒤 다시 찾아보세요."
+      "value": "내가 속한 채널의 메시지만 찾아요. 다른 채널에 있었다면 그 채널에 들어간 뒤 다시 찾아보세요."
     }
   ],
   "search.state.errorDetail": [
