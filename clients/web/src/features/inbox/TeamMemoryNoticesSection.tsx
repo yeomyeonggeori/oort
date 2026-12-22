@@ -179,7 +179,7 @@ export function TeamMemoryNoticesSection({
                 data-testid={`inbox-team-memory-notice-${notice.id}`}
                 data-notice-kind={notice.kind}
                 onClick={() => onOpenAllowlist(notice)}
-                className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+                className="flex w-full items-start gap-3 px-4 py-3 text-left row-wash focus-visible:focus-ring"
               >
                 <span
                   aria-hidden="true"

@@ -114,7 +114,7 @@ export function WorkItemsActivity({
       {runs.length > 0 && (
         // 접힌 「업무 없는 작업」은 브라우저의 펼침(`details`)이다(완료 묶음과 같은 꼴).
         <details open={runsOpen} onToggle={(e) => setRunsOpen(e.currentTarget.open)} data-testid="work-items-runs-group">
-          <summary className="flex h-control w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-runs-fold">
+          <summary className="flex h-control w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink-muted row-wash focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-runs-fold">
             {formatMessage("workItems.activity.withoutWorkItem")}
             <span className="font-semibold text-ink-muted">{runs.length}</span>
             {runsOpen ? <ChevronUp aria-hidden className="ms-auto size-4 text-icon" /> : <ChevronDown aria-hidden className="ms-auto size-4 text-icon" />}

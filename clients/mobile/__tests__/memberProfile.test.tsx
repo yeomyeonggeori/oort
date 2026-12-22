@@ -617,6 +617,16 @@ describe('다른 사람 프로필 시트 — 이메일 자리 (#4319)', () => {
     expect(card.getAllByTestId('group-divider')).toHaveLength(1);
   });
 
+  it('내 개인 에이전트는 관리자 대신 나만 부를 수 있다고 말하고, 남의 것은 관리자를 말한다 (#8124)', () => {
+    const personal = (ownerId: string) =>
+      ({ ...AGENT_MEMBER, personalAgent: { label: '내 것', ownerId, harness: 'claude_code', enabled: true } }) as RosterMember;
+    const view = renderProfile(personal(SELF), { directory: DIRECTORY });
+    expect(screen.getByTestId('profile-owner')).toHaveTextContent('나만 부를 수 있어요.');
+    view.unmount();
+    renderProfile(personal(OTHER), { directory: DIRECTORY });
+    expect(screen.getByTestId('profile-owner')).not.toHaveTextContent('나만 부를 수 있어요.');
+  });
+
   // #6826 (장면 K-10): 기본 신원(코메토)이 잠든 동안만 상태 글 한 줄, 깨어났거나 모르면 없다. 얼굴은 늘 배지.
   it.each([
     [true, '정해진 말만 해요 · AI를 붙이면 깨어나요'],

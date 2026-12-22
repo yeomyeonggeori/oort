@@ -223,5 +223,6 @@
   "timeline.requestCard.stopOver": "この作業はすでに終わっています。",
   "timeline.requestCard.stopForbidden": "停止できるのはこの会話のメンバーだけです。",
   "timeline.requestCard.stopFailed": "停止できませんでした。少し待ってからもう一度お試しください。",
-  "timeline.requestCard.agentSettings": "エージェント設定を開く"
+  "timeline.requestCard.agentSettings": "エージェント設定を開く",
+  "timeline.emptyChannel.dmDetailOnlyMe": "自分だけが呼び出せます。"
 }

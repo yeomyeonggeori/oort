@@ -9,6 +9,7 @@
 @import "./appearance/glass.css";
 @import "./appearance/wallpaper.css";
 @import "./appearance/theme-gallery.css";
+@import "./styles/cometto.css";
 
 /* =============================================================================
  * oort design tokens — 새벽하늘(Dawn Sky), 디자인 시스템 2.0 (ADR-0189).
@@ -183,6 +184,9 @@
   /* 사진 아바타의 테두리 (#4162). 거의 흰 사진은 `--line` 만으로는 라이트 바탕에서 윤곽이 사라졌다.
    * 이 선은 --surface·--sheet·--pane 위에서 2:1 이상이고(`tokens.contrast.test.ts`), 사진이 없는 아바타는 계속 `--line` 이다. */
   --avatar-edge: light-dark(#aaa69e, #4d525e);
+  /* 공식 앱 아이콘(#8170 Hermes) 뒤의 판. 그림이 흰 판 위의 검은 그림이고 네 모서리만 투명하다. 테마를 따라가면 모서리가
+   * 어둡게 비치므로 밝게 · 어둡게 · 모든 테마에서 같은 흰색이다. 다른 자리에는 쓰지 않는다. */
+  --agent-brand-plate: #ffffff;
   --avatar-6: light-dark(#44464c, #c3c6cf); /* stone */
   --avatar-6-soft: light-dark(#dcdde0, #2b2e35);
 
@@ -267,6 +271,9 @@
   --layer-content-float: 100;
   --layer-overlay-scrim: 200;
   --layer-overlay-surface: 300;
+  /* 줄 안쪽 면(`row-wash`)이 그 줄의 글자 뒤에 서는 자리(#8127). 떠 있는 층과 겨루지 않는다: `isolation: isolate`인
+   * 자기 줄 안에서만 쓰고, 그 짝을 `overlayLayers.test.ts`가 잰다. 클래스는 두지 않는다. */
+  --layer-row-underlay: -1;
 
   /* --- 로컬 터미널 칸 팔레트 (#2849) ------------------------------------
    *
@@ -321,6 +328,24 @@
   --onboarding-accent: #f0a850;
   --onboarding-on-accent: #12111a;
   --onboarding-line: #8b8996;
+
+  /* --- 로그인 전 화면의 장면 (#8155, owner 확정 「나」) ------------------------
+   * 하늘 · 궤도 · 큰 글자의 값이다. 밤과 낮은 앱의 색 모드를 따라가고, 테마를 골라도 하늘은 그대로다(그림의 일부라
+   * 글자를 얹지 않는다). 글과 입력이 놓이는 면(--entry-side)은 셸의 면을 읽어 테마를 따라간다. */
+  --entry-sky-top: light-dark(#a5d0f6, #0a1024);
+  --entry-sky-low: light-dark(#d9e9f6, #18214a);
+  --entry-glow-core: light-dark(#ffb98a, #f08a5e);
+  --entry-glow-mid: light-dark(#ffd3b0, #a7506a);
+  --entry-glow-far: light-dark(#ffe3cc00, #3c3568);
+  --entry-star: light-dark(transparent, #fffaf0);
+  --entry-orbit: light-dark(#fffefc, #ffc79a);
+  --entry-moon: #ff9f55;
+  --entry-word: light-dark(#1b2450, #fbf2e4);
+  --entry-spark: #fff6dc;
+  --entry-spark-glow: #ffe7b0;
+  --entry-side: light-dark(var(--surface), var(--canvas-bottom));
+  --entry-side-edge: light-dark(rgba(255,254,252,.9), rgba(255,250,240,.19));
+  --entry-side-shade: light-dark(rgba(185,136,96,.2), rgba(10,13,24,.6));
 
   /* S0 hero wordmark (#1882 H-1). Closed product scale tops at text-display
    * 20px, which reads as a caption under the 144–192 mark (review: 30×16px
@@ -617,7 +642,10 @@
   --spacing-cometto-band: 52px;
   --spacing-band-action: 34px;
 
-  /* 오르트 로더 히어로의 한 변 (#3961). 첫 로딩에서 코메토 배지(한 변의 62/128)가
+  /* 코메토와의 빈 대화에 온몸으로 서는 크기 (#8179, owner 확정 그림의 「빈 화면 130」). */
+  --spacing-cometto-empty: 130px;
+
+  /* 오르트 로더 히어로의 한 변 (#3961). 첫 로딩에서 코메토 얼굴(한 변의 62/128)이
    * 가운데 서고 위성이 그 둘레를 돈다. 시안 A 「공전」의 큰 자리 그대로 128이다:
    * 리듬 스케일의 어느 단계도 아니고(최대 32), 안쪽 기하(배지 62·궤도 44·위성 7)가
    * 전부 이 한 변의 비율이라 한 변이 하나의 이름이어야 한다. 코메토 32px 미만
@@ -1142,6 +1170,7 @@
   --color-agent-tone-7: var(--agent-tone-7);
   --color-on-agent-tone-7: var(--on-agent-tone-7);
   --color-avatar-edge: var(--avatar-edge);
+  --color-agent-brand-plate: var(--agent-brand-plate);
   --color-avatar-1: var(--avatar-1);
   --color-avatar-1-soft: var(--avatar-1-soft);
   --color-avatar-2: var(--avatar-2);
@@ -3525,6 +3554,71 @@
   }
 }
 
+/* 목록 줄이 가리킴 · 눌림 · 고름을 말하는 면 (#8127, 시안 4 owner 확정 2026-12-22).
+ *
+ * 폭을 다 쓰는 줄에 `hover:bg-surface-hover`를 바로 칠하면 각진 회색 네모가 꽉 찬다. 이 유틸은 같은 토큰을 줄보다
+ * 위아래 4 · 양옆 6 안쪽의 둥근 면(`::before`)에 칠한다. 줄의 크기 · 구분선 · 누르는 자리는 그대로다.
+ *
+ *   row-wash            쉬는 줄: 가리키면 `--surface-hover`, 누르면 `--surface-pressed`
+ *   + row-wash-selected 고른 줄: 쉬는 면이 `--accent-soft`
+ *   + row-wash-open     열린 줄: 쉬는 면이 `--surface-hover`
+ *   + row-wash-tight    한 줄짜리 낮은 줄(높이 26 안팎): 위아래 1
+ *   + row-wash-bleed    안쪽 여백이 없는 줄: 글자보다 8 바깥까지
+ *
+ * 초점 고리도 같은 모양이다. 클래스 목록의 `focus-visible:focus-ring`은 그대로 두고(색 · 두께의 정본), 줄 자신의 윤곽만
+ * 걷어 안쪽 면이 같은 고리를 그린다. 마우스로 쓰는 동안 걷는 규칙은 `::before`에 닿지 않아 여기서 한 번 더 건다.
+ * 줄 안의 다른 단추를 누르는 동안에는 줄이 눌리지 않는다. 잠긴 줄(`disabled` · `aria-disabled` · 잠긴 입력을 품은 `label`)은 가리켜도 바뀌지 않는다.
+ * 열 이름이 있는 표의 줄은 이 유틸을 쓰지 않는다(#5640: 각진 띠, `row-hover`). 이미 붙박인(`sticky`) 머리는 제자리를 지킨다. */
+@utility row-wash {
+  isolation: isolate;
+  &:not(.sticky) {
+    position: relative;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: var(--layer-row-underlay);
+    inset: var(--row-wash-inset, 4px 6px);
+    border-radius: var(--row-wash-radius, var(--radius-lg));
+    background-color: var(--row-wash-rest, transparent);
+    pointer-events: none;
+  }
+  @media (hover: hover) {
+    &:hover::before {
+      background-color: var(--row-wash-rest, var(--surface-hover));
+    }
+  }
+  &:active:not(:has(button:active))::before {
+    background-color: var(--surface-pressed);
+  }
+  &:is(:disabled, [aria-disabled="true"], label:has(:disabled))::before {
+    background-color: var(--row-wash-rest, transparent);
+  }
+  &:focus-visible:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::before {
+    outline: 2px solid var(--focus-ring-ink, var(--accent));
+    outline-offset: -2px;
+  }
+  :root[data-focus-modality="pointer"] &:focus-visible::before {
+    outline: none;
+  }
+}
+@utility row-wash-selected {
+  --row-wash-rest: var(--accent-soft);
+}
+@utility row-wash-open {
+  --row-wash-rest: var(--surface-hover);
+}
+@utility row-wash-tight {
+  --row-wash-inset: 1px 6px;
+  --row-wash-radius: var(--radius-sm);
+}
+@utility row-wash-bleed {
+  --row-wash-inset: 2px -8px;
+}
+
 /* 인용 카드의 그릇 (#5421, 디자인 검수 6a 웹 M1). 쉬는 면은 owner 가 고른 Q4 카드의 `--surface-muted`다. 줄이 가리킴·키보드 초점으로
  * `row-hover` 면을 칠하는 동안에는 한 단 더 잉크 쪽인 `--muted-soft`로 물러선다. `row-hover` 면(`--surface-hover` 50%)은 라이트에서
  * `--surface-muted` 바로 옆(대비 1.035 · OKLab 0.012, 정본 §2.2 두 자 1.05·0.02 밑)에 떨어져 카드 그릇이 행 채움에 녹았다.
@@ -3814,6 +3908,59 @@
 
   @media (hover: none), (pointer: coarse) {
     min-block-size: var(--tap-target);
+  }
+}
+
+/* 밑줄 탭을 가리켰을 때 (#8127, 시안 4 ① owner 확정 2026-12-22). 배경을 깔지 않는다: 고른 탭은 이미 밑줄이 말하므로 글자가 잉크색이
+ * 되고 글자 폭만큼의 옅은 밑줄이 선다. 누르는 동안에는 그 밑줄이 잉크색이다. 고른 탭에는 옅은 밑줄이 없다.
+ * 초점 고리는 탭 안쪽의 둥근 자리에 선다(`row-wash`와 같은 방식). */
+@utility underline-tab-hint {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto var(--spacing-3) 0;
+    block-size: 2px;
+    border-radius: 2px;
+    background-color: color-mix(in srgb, var(--ink) 32%, transparent);
+    opacity: 0;
+    transform: scaleX(0.6);
+    pointer-events: none;
+    transition:
+      opacity var(--motion-instant) var(--motion-ease-standard),
+      transform var(--motion-fast) var(--motion-ease-standard);
+  }
+  @media (hover: hover) {
+    &:not([aria-current]):hover::after {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  &:not([aria-current]):active::after {
+    background-color: var(--ink);
+    opacity: 1;
+    transform: none;
+    transition-duration: var(--motion-instant);
+  }
+  &:focus-visible:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::before {
+    content: "";
+    position: absolute;
+    inset: 4px 2px;
+    border-radius: var(--radius-md);
+    outline: 2px solid var(--focus-ring-ink, var(--accent));
+    outline-offset: -2px;
+    pointer-events: none;
+  }
+  :root[data-focus-modality="pointer"] &:focus-visible::before {
+    outline: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transform: none;
+      transition: none;
+    }
   }
 }
 
@@ -6107,15 +6254,15 @@
 
 /* `surface-hover` is darker than the selected amber surface in dark mode.
  * An unselected marketplace row therefore lifts to the raised surface instead;
- * selection remains the strongest visible row state. */
+ * selection remains the strongest visible row state. Always paired with `row-wash`, which owns the inset rounded shape (#8127). */
 @utility plugin-marketplace-row {
-  &:not([aria-current="true"]):hover {
+  &:not([aria-current="true"]):hover::before {
     background-color: var(--surface-raised);
   }
-  &:not([aria-current="true"]):active {
+  &:not([aria-current="true"]):active::before {
     background-color: var(--surface-pressed);
   }
-  &[aria-current="true"]:active {
+  &[aria-current="true"]:active::before {
     background-color: var(--surface-pressed);
   }
 }
@@ -6406,7 +6553,7 @@
  *
  * 링(사람·팀)은 가만히 있고, 위성(에이전트)이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다.
  * 한 주기 1.8초: 홈에서 나오기 14% · 도는 동안 72% · 꽂히기 14%. 큰 자리(`-hero`)는
- * 꽂힐 홈이 없어서 코메토 K6 배지 둘레를 멈춤 없이 등속으로 돈다.
+ * 꽂힐 홈이 없어서 코메토 얼굴 둘레를 멈춤 없이 등속으로 돈다.
  *
  * 움직이는 것은 transform(회전·이동·크기)과 opacity뿐이다. 레이아웃을 건드리는
  * 속성은 키프레임에 들어오지 않는다(OortLoader.test 가 키프레임을 읽어 잠근다).
@@ -6483,6 +6630,9 @@
   inset-inline-start: 25.78125%;
   inline-size: 48.4375%;
   block-size: 48.4375%;
+  /* 얼굴 그림은 네모로 꽉 차 있어서 둥근 칸이 자른다. 바탕은 아바타의 에이전트 면과 같다(#8179). */
+  border-radius: 9999px;
+  background-color: var(--agent-soft);
 }
 
 /* 위성이 놓이는 각도는 링의 홈 쪽(오른쪽 위, -45도)이고, 방사 층이 그 축 위로 민다. */
@@ -6901,9 +7051,8 @@
  *   그릇    `.input`    44, 반경 10, --surface, --line-strong 테두리
  *   행동    `.btn`      44, 반경 10. 주 = 잉크 채움, 보조 = --line-strong 테두리
  *
- * 모션(D11): 표정 바꿈은 제자리 크로스페이드 --motion-instant(120),
- * 기쁨 진입 때 꼬리 흔들기 한 번 = instant × 3(360). 사다리 밖 숫자를 손으로
- * 적지 않는다(ADR-0179 D10). reduced-motion이면 둘 다 없다.
+ * 모션(D11, 2026-12-22 증보 #8179): 표정 바꿈은 눈만 제자리 크로스페이드
+ * --motion-instant(120). 몸의 움직임은 `styles/cometto.css`. reduced-motion이면 둘 다 없다.
  * ========================================================================== */
 
 @utility onboarding-canvas {
@@ -7003,9 +7152,8 @@
   text-align: center;
 }
 
+/* 코메토가 칸 없이 서는 자리의 크기. 층과 움직임은 `styles/cometto.css`에 있다(#8179). */
 .cometto-face {
-  position: relative;
-  flex: none;
   inline-size: var(--spacing-onboarding-guide-head);
   block-size: var(--spacing-onboarding-guide-head);
 }
@@ -7015,40 +7163,28 @@
   block-size: var(--spacing-onboarding-guide-hero);
 }
 
+/* 코메토와의 빈 대화(#8179). */
+.cometto-face[data-size="empty"] {
+  inline-size: var(--spacing-cometto-empty);
+  block-size: var(--spacing-cometto-empty);
+}
+
+/* 들어온 뒤 온보딩의 환영 장. 다음 장의 오브제와 같은 자리다. */
+.cometto-face[data-size="step"] {
+  inline-size: var(--spacing-objet-large);
+  block-size: var(--spacing-objet-large);
+}
+
 /* 첫 대화 채널 띠(#2817 킥오프 · #2818 폰 연결)의 코메토. 시안 D5 `.kband img` 52. */
 .cometto-face[data-size="band"] {
   inline-size: var(--spacing-cometto-band);
   block-size: var(--spacing-cometto-band);
 }
 
-/* 폰 카드 접힌 줄(#2818). 32px 미만은 쓰지 않는다(docs/brand/mark 「작은 크기」). */
+/* 폰 카드 접힌 줄(#2818). */
 .cometto-face[data-size="band-small"] {
   inline-size: var(--spacing-8);
   block-size: var(--spacing-8);
-}
-
-/* 두 겹(떠나는 표정·오는 표정)이 같은 상자에 겹친다. 머리가 움직이지 않는다. */
-.cometto-face-layer {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-}
-
-.cometto-face-layer[data-phase="entering"] {
-  animation: onboarding-fade-in var(--motion-instant) linear backwards;
-}
-
-.cometto-face-layer[data-phase="leaving"] {
-  animation: motion-fade-out var(--motion-instant) linear both;
-}
-
-/* 꼬리 흔들기. 표정 에셋이 한 장짜리 래스터라 꼬리만 떼어 돌릴 수 없어서, 꼬리가
- * 있는 아래쪽을 축으로 몸 전체를 작게 흔든다(PR 「시안과의 차이」). */
-.cometto-face[data-wag="true"] {
-  transform-origin: 50% 85%;
-  animation: cometto-wag calc(var(--motion-instant) * 3) var(--motion-ease-standard) 1;
 }
 
 .cometto-guide-bubble {
@@ -7065,19 +7201,6 @@
 
 .cometto-guide[data-size="hero"] .cometto-guide-bubble {
   border-radius: var(--radius-xl);
-}
-
-@keyframes cometto-wag {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  25% {
-    transform: rotate(-6deg);
-  }
-  60% {
-    transform: rotate(5deg);
-  }
 }
 
 /* --- 진행 점 ------------------------------------------------------------- */
@@ -7413,77 +7536,17 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .cometto-face,
-  .cometto-face-layer {
-    animation: none;
-    transform: none;
-  }
-
-  .cometto-face-layer[data-phase="leaving"] {
-    display: none;
-  }
-}
-
 /* =============================================================================
  * 로그인 전 온보딩 2.0 화면 (ADR-0193 D7·D11, #2808 D0 · #2809 D1 · #2810 D1′).
  *
  * 값은 시안 `claudedocs/onboarding-2.0/mockups.html`의 CSS를 옮겼다.
- *   D0     `.d0`       1fr 440 두 칸, 간격 64, 최대 1000. 좁으면 한 칸으로 쌓는다
- *   히어로 `.hero-k`   280(D11 데스크탑). 좁은 창은 200(D11 폰 크기)
- *   워드   `.wordmark` 40 / 800 / -0.045em
+ *   D0 · 틀  장면과 두 칸은 `features/auth/scene/entryScene.css`(#8155)
  *   칸     `.field`    라벨 13/600 잉크 흐림, 간격 6
  *   칩     `.chip`     28 알약, surface-muted, 간격 6
  *   줄     `.svr`      glass, 12 10 12 12 → 반경은 사다리의 lg 14, 초록 점 8
  *   구분   `.divider`  선 1 · 글 12.5 → text-meta
  * 글자 크기는 닫힌 사다리를 쓴다(시안 13·12.5 → text-meta 12, PR 「시안과의 차이」).
  * ========================================================================== */
-
-.onboarding-welcome {
-  display: grid;
-  grid-template-columns: 1fr var(--spacing-onboarding-col);
-  gap: 64px;
-  align-items: center;
-  inline-size: 100%;
-  max-inline-size: 1000px;
-  padding-block-end: var(--spacing-4);
-}
-
-.onboarding-welcome-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spacing-3);
-  text-align: center;
-}
-
-.onboarding-welcome-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-inline-size: 0;
-}
-
-.onboarding-welcome-wordmark {
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1;
-  color: var(--ink);
-}
-
-@media (max-width: 899px) {
-  .onboarding-welcome {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--spacing-6);
-    max-inline-size: var(--spacing-onboarding-col);
-  }
-
-  .onboarding-welcome .cometto-face[data-size="hero"] {
-    inline-size: 200px;
-    block-size: 200px;
-  }
-}
 
 .onboarding-field-block {
   display: flex;
@@ -8658,6 +8721,12 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   .local-agent-row-action {
     margin-inline-start: auto;
   }
+}
+
+/* 에이전트 얼굴 안의 공식 표식(#8170). 얼굴이 16에서 112까지라 크기가 아니라 비율로 빈자리를 둔다. */
+@utility agent-brand-mark {
+  inline-size: 64%;
+  block-size: 64%;
 }
 
 /* 코딩 도구 공식 표식 밝음 · 어두움 전환 (ADR-0193 D28, #7818).

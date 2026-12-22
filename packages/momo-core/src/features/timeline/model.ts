@@ -123,7 +123,9 @@ export function emptyChannelCopy(
   formatMessage: LocaleService["formatMessage"],
   kind: Channel["kind"] | null | undefined,
   peer: Pick<RosterMember, "displayName" | "kind"> | null,
-  group?: DmGroupFacts | null
+  group?: DmGroupFacts | null,
+  /** 이 DM의 상대가 내 개인 에이전트다. 목록에는 달지 않는 「나만」을 여기서 한 번 말한다(#8124). */
+  onlyMe = false
 ): EmptyChannelCopy {
   const writeAction: EmptyChannelAction = { kind: "write", label: formatMessage(EMPTY_WRITE_ACTION_KEY) };
   const addMemberAction: EmptyChannelAction = {
@@ -153,7 +155,9 @@ export function emptyChannelCopy(
   const detail =
     group && group.count > 2
       ? groupDmDetail(formatMessage, group)
-      : formatMessage("timeline.emptyChannel.dmDetailPair");
+      : formatMessage(
+          onlyMe ? "timeline.emptyChannel.dmDetailOnlyMe" : "timeline.emptyChannel.dmDetailPair"
+        );
   if (!peer) {
     // 상대를 못 고른 DM: 명부를 아직 못 받았거나(이름을 지어내지 않는다) 셋 이상 그룹이다(`group`이 문구를 가른다).
     return {

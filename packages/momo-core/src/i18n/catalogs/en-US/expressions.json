@@ -194,7 +194,6 @@
   "expressions.preview.cleared": "Preview removed",
   "expressions.suggest.group": "Emoticon suggestions",
   "expressions.suggest.pick": "Preview {name}",
-  "expressions.suggest.mute": "Turn off suggestions for this word",
   "expressions.suggest.muteSimilar": "Turn off suggestions for words like this",
   "expressions.suggest.muted": "Suggestions for ‘{word}’ are off",
   "expressions.suggest.unmute": "Undo",

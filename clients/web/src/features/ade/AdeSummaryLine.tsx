@@ -92,8 +92,8 @@ export function AdeSummaryLine() {
         "border-b border-line px-4 py-2 text-left text-meta",
         "focus-visible:focus-ring",
         open
-          ? "bg-surface-hover active:bg-surface-pressed"
-          : "hover:bg-surface-hover active:bg-surface-pressed"
+          ? "row-wash row-wash-tight row-wash-open"
+          : "row-wash row-wash-tight"
       )}
     >
       {/* 보조기술이 읽는 것은 이것 하나다. 아래 보이는 조각들은 폭에 따라 잘릴 수

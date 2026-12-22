@@ -232,7 +232,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 좌우 안쪽 여백 | 12 | `px-3` |
 | 글자 | 14 (`--text-label`), 굵기 500 / 고른 탭 600 | `text-label font-medium` / `font-semibold` |
 | 밑줄 | 고른 탭 아래 잉크 2px(`--ink`) / 고르지 않은 탭 0px(아래 여백 2px로 글자 세로 중심 유지) | `border-b-2 border-ink pb-0` / `border-b-0 pb-marker` |
-| 올림 · 눌림 | 올리면 `--surface-hover` 채움 + 잉크 글자, 누르면 `--surface-pressed` | `hover:bg-surface-hover active:bg-surface-pressed` |
+| 올림 · 눌림 | 배경 없음(#8127). 올리면 잉크 글자 + 글자 폭의 옅은 밑줄(잉크 32%, 2px), 누르면 그 밑줄이 잉크. 고른 탭에는 서지 않는다 | `underline-tab-hint` |
 | 초점 | 키보드 초점에서만(`:focus-visible`) 2px 안쪽 고리(밝게 · 어둡게 3:1 이상) | `focus-visible:focus-ring` |
 | 챙길 것 점 | 지름 6 × 6(`--spacing-tab-dot`), 신호색 원(`bg-signal`). 눈에만 보이지 않게 `sr-only` 낭독 이름을 함께 둔다(점을 끄면 이름에서도 빠짐) | `attention` · `attentionLabel` |
 | 줄 끝 칸 | 구분선(`w-px bg-line`) 뒤에 `lucide-react` 아이콘(`size-4`)과 함께 서는 탭 하나(개인 전용 영역을 자리로 구분) | `trailing` |

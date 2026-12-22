@@ -3389,6 +3389,12 @@ export const catalog: MessageCatalog = {
       "value": " in this conversation. Agents only see what is written after they join."
     }
   ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "Only you can call it."
+    }
+  ],
   "timeline.emptyChannel.dmDetailPair": [
     {
       "type": 0,

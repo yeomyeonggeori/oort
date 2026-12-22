@@ -275,7 +275,7 @@ export function WorkItemsRoute() {
           ref={(el) => void (el ? rowRefs.current.set(w.number, el) : rowRefs.current.delete(w.number))}
           tabIndex={current === w.number ? 0 : -1}
           onFocus={() => setFocused(w.number)}
-          className="flex min-h-control-lg w-full min-w-0 items-center gap-2 border-b border-line px-4 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover focus-visible:focus-ring"
+          className="flex min-h-control-lg w-full min-w-0 items-center gap-2 border-b border-line px-4 text-start text-body row-wash focus-visible:focus-ring"
           data-testid={`work-item-row-${w.number}`}
           data-work-item-row={w.number}
         >
@@ -362,7 +362,7 @@ export function WorkItemsRoute() {
               {g.collapsed ? (
                 // 접힌 완료는 브라우저의 펼침(`details`)이다: 펼침 상태 낭독 · Enter/Space가 그대로 선다.
                 <details open={doneOpen} onToggle={(e) => setDoneOpen(e.currentTarget.open)} data-testid="work-items-fold-group">
-                  <summary className="flex h-control w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-fold">
+                  <summary className="flex h-control w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink-muted row-wash focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-fold">
                     {label}
                     {open ? <ChevronUp aria-hidden className="ms-auto size-4 text-icon" /> : <ChevronDown aria-hidden className="ms-auto size-4 text-icon" />}
                   </summary>

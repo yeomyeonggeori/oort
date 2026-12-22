@@ -362,6 +362,12 @@ export const catalog: MessageCatalog = {
       "value": "ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。"
     }
   ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "自分だけが呼び出せます。"
+    }
+  ],
   "timeline.memberPanel.headingAgents": [
     {
       "type": 0,

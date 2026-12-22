@@ -223,5 +223,6 @@
   "timeline.requestCard.stopOver": "这项工作已经结束。",
   "timeline.requestCard.stopForbidden": "只有此对话的成员可以停止。",
   "timeline.requestCard.stopFailed": "未能停止。请稍后再试。",
-  "timeline.requestCard.agentSettings": "打开智能体设置"
+  "timeline.requestCard.agentSettings": "打开智能体设置",
+  "timeline.emptyChannel.dmDetailOnlyMe": "只有我可以调用。"
 }
