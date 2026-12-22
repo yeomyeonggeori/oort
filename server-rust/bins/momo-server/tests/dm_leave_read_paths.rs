@@ -80,6 +80,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("bins/momo-server/src/work_item_follow.rs", "title_for_in_tx", "message", 1, Machine, "work item follow tick: copies the first line into work_item.title with the message's seq; every reader of the item is held to that seq by VISIBLE_ITEM (dm_leave_copies_pg work_item row, #8071)"),
     ("bins/momo-server/src/work_item_title.rs", "names_in_message_in_tx", "message", 1, Write, "display names the message mentions, to take them out of a title: the follow tick, and the author's own edit of the message (#8071)"),
     ("crates/momo-agent/src/approval.rs", "APPROVAL_CARD_JOIN_SQL", "message", 1, Floor, "approval list joins the card message"),
+    ("crates/momo-agent/src/approval.rs", "count_pending_expression_cards_of_requester_in_tx", "message", 1, Machine, "an agent's proposal counts waiting cards; it returns a number, never a message"),
     ("crates/momo-agent/src/approval.rs", "list_approval_page_in_tx", "message", 1, Floor, "approval list route"),
     ("crates/momo-agent/src/card_suggest.rs", "suggestion_requester_in_tx", "message", 1, Machine, "agent tools and team AI"),
     ("crates/momo-agent/src/memory.rs", "active_channels", "message", 1, Machine, "memory worker; a human 1:1 is not memory-eligible"),
