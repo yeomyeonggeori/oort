@@ -1401,6 +1401,21 @@ pub fn shared_runner_profiles_enabled_from_env() -> bool {
     parse_shared_runner_profiles_enabled(env(SHARED_RUNNER_PROFILES_ENABLED_ENV).as_deref())
 }
 
+/// Projects (ADR-0236 WV-2a, #8123). **Off by default** until the project screens ship: only an
+/// exact `"true"` opens the routes; off, every project path answers the same 404. Leaving the
+/// workspace closes project seats whatever this says.
+pub const PROJECTS_ENABLED_ENV: &str = "MOMO_PROJECTS_ENABLED";
+
+/// Parse `MOMO_PROJECTS_ENABLED` (#8123). Ships off (`false`).
+pub fn parse_projects_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Read `MOMO_PROJECTS_ENABLED` at start-up.
+pub fn projects_enabled_from_env() -> bool {
+    parse_projects_enabled(env(PROJECTS_ENABLED_ENV).as_deref())
+}
+
 /// Optional comma-separated model allow-list offered by the shared runner
 /// (#7791 · ADR-0228 D2 · 로8). Empty/unset defaults to the measured provider
 /// catalog (`momo_agent::effort::provider_catalog_models`).

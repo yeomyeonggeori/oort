@@ -567,7 +567,8 @@ components:
         `RATE_LIMIT_CHANNEL_JOIN_PER_MEMBER`), default 60; editing a channel
         (`PATCH …/channels/{ch}`, ADR-0225 D10,
         `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60; creating a work item
-        (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
+        (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`; creating a project
+        spends it too, and the other project writes spend the work-item edit budget of the same size),
         default 60; starting a channel huddle (`POST …/channels/{ch}/huddles`,
         ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10; creating a group DM
         (`POST …/dms/groups`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), default 30
