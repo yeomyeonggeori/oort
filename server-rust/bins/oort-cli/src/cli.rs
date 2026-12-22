@@ -254,6 +254,10 @@ pub enum WorkCommand {
     Get(WorkGetArgs),
     /// 내 업무를 한 건 만들어요
     Create(WorkCreateArgs),
+    /// 이 연결의 프로젝트에서 내 업무를 하나 가져와 쥐어요
+    Take(WorkTakeArgs),
+    /// 쥔 업무의 단계를 끝내고 쪽지와 함께 넘겨요 (가져올 때 받은 증표를 표준입력으로 줘요)
+    HandOff(WorkHandOffArgs),
 }
 
 #[derive(Args, Debug)]
@@ -279,6 +283,48 @@ pub struct WorkCreateArgs {
     /// 업무 제목 (1~200자)
     pub title: String,
     /// 같은 값으로 다시 보내면 한 번만 만들어져요 (생략하면 새로 만들어요)
+    #[arg(long, value_name = "키")]
+    pub client_request_id: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkTakeArgs {
+    /// 가져올 업무 번호 (생략하면 차례의 맨 앞 업무)
+    pub number: Option<String>,
+    /// 내 다른 세션이 쥔 것을 이어받아요 (번호와 함께)
+    #[arg(long, requires = "number")]
+    pub takeover: bool,
+    /// 이 세션의 이름 (내 다른 세션에만 보여요)
+    #[arg(long, value_name = "이름")]
+    pub session: Option<String>,
+    /// 같은 값으로 다시 보내면 한 번만 가져와요 (생략하면 새로 만들어요)
+    #[arg(long, value_name = "키")]
+    pub client_request_id: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkHandOffArgs {
+    /// 쥔 업무 번호
+    pub number: String,
+    /// 한 일 (다음으로 넘길 때 꼭 적어요)
+    #[arg(long, value_name = "글")]
+    pub done: Option<String>,
+    /// 결과물 (github.com · linear.app 주소)
+    #[arg(long, value_name = "글")]
+    pub results: Option<String>,
+    /// 남은 것
+    #[arg(long, value_name = "글")]
+    pub left: Option<String>,
+    /// 조심할 것
+    #[arg(long, value_name = "글")]
+    pub caution: Option<String>,
+    /// 앞의 에이전트 단계로 되돌려요 (단계 id)
+    #[arg(long, value_name = "단계", requires = "reason")]
+    pub return_to: Option<String>,
+    /// 되돌리는 까닭 한 줄
+    #[arg(long, value_name = "글", requires = "return_to")]
+    pub reason: Option<String>,
+    /// 같은 값으로 다시 보내면 한 번만 넘겨요 (생략하면 새로 만들어요)
     #[arg(long, value_name = "키")]
     pub client_request_id: Option<String>,
 }
@@ -431,6 +477,19 @@ mod tests {
         assert_eq!(c_ids, ["channel", "title", "client_request_id"]);
         for bad in ["--assignee", "--requested-by", "--on-behalf-of", "--number"] {
             assert!(Cli::try_parse_from(["oort", "work", "create", "#g", "t", bad, "1"]).is_err());
+        }
+        // Taking over names its item; a return names both the stage and the reason.
+        assert!(Cli::try_parse_from(["oort", "work", "take", "--takeover"]).is_err());
+        assert!(Cli::try_parse_from(["oort", "work", "take", "3", "--takeover"]).is_ok());
+        let held = ["oort", "work", "hand-off", "3"];
+        for (more, ok) in [
+            (vec!["--done", "끝"], true),
+            (vec!["--return-to", "a", "--reason", "b"], true),
+            (vec!["--return-to", "a"], false),
+            (vec!["--reason", "b"], false),
+        ] {
+            let line = held.iter().copied().chain(more.iter().copied());
+            assert_eq!(Cli::try_parse_from(line).is_ok(), ok, "{more:?}");
         }
     }
 }

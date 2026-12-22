@@ -496,6 +496,12 @@ export const catalog: MessageCatalog = {
       "value": "Ver tareas"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Avanzar y pasar tareas"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,

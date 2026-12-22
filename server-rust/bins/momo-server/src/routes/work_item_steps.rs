@@ -10,6 +10,7 @@
 //! DELETE /v1/workspaces/{ws}/work-items/{number}/needs/{other}                                         → 200 {workItem}
 //! POST   /v1/workspaces/{ws}/work-items/{number}/assignee/accept   {textVersion}                       → 200 {workItem}
 //! POST   /v1/workspaces/{ws}/work-items/{number}/steps/{step}/redact                                   → 200 {step}
+//! POST   /v1/workspaces/{ws}/work-items/{number}/steps/{step}/release                                  → 200 {workItem}
 //! POST   /v1/workspaces/{ws}/work-items/accept              {items: [{number, textVersion}]}           → 200 {workItems}
 //! ```
 //!
@@ -63,6 +64,7 @@ use crate::routes::work_item_flow::{
     MOVED, RETURNED, SKIPPED,
 };
 use crate::routes::work_item_handoffs::settle_work_item_db;
+use crate::routes::work_item_links::parse_link_url;
 use crate::routes::work_items::{
     answer_in_tx, checked_text_no_cf, checked_text_with_breaks, emit_work_item_changed_frame_in_tx,
     item_for_redaction_in_tx, item_for_write_in_tx, parse_number, person_session, project_of,
@@ -83,6 +85,8 @@ const BAD_REASON: &str =
     "a return needs a reason of 1...200 characters without control or invisible characters";
 const BAD_NOTE: &str =
     "a note field is 1...1000 characters without control or invisible characters except line breaks";
+const BAD_RESULTS: &str =
+    "an address in the results must be an https link on github.com (pull, issue, commit, branch, release) or linear.app (issue)";
 const BAD_RETURN: &str = "toStageId must be an agent stage before this one";
 const BAD_MOVE: &str = "body must be {stageId or done: true, reason?} and nothing else";
 const BAD_HANDLER_BODY: &str = "body must be {handler} and nothing else";
@@ -404,20 +408,49 @@ fn checked_reason(raw: Option<&str>) -> Result<Option<String>, ApiError> {
         .transpose()
 }
 
-fn checked_words(reason: Option<&str>, note: Option<StepNoteRequest>) -> Result<Words, ApiError> {
+pub(crate) fn checked_words(
+    reason: Option<&str>,
+    note: Option<StepNoteRequest>,
+) -> Result<Words, ApiError> {
     let note = note.unwrap_or_default();
     let text = |raw: Option<String>| {
         raw.as_deref()
             .map(|raw| checked_text_with_breaks(raw, NOTE_MAX_CHARS, BAD_NOTE))
             .transpose()
     };
+    let results = text(note.results)?;
+    if results
+        .as_deref()
+        .is_some_and(|text| !names_only_links(text))
+    {
+        return Err(ApiError::bad_request(BAD_RESULTS));
+    }
     Ok(Words {
         reason: checked_reason(reason)?,
         done: text(note.done)?,
-        results: text(note.results)?,
+        results,
         left: text(note.left)?,
         caution: text(note.caution)?,
     })
+}
+
+/// Every address in the results of a note passes the check of a work link (D8): `https` on `github.com` or
+/// `linear.app`, a pull request, an issue, a commit, a branch or a release. Words without `://` are words.
+fn names_only_links(text: &str) -> bool {
+    text.split_whitespace()
+        .filter_map(|word| {
+            let at = word.find("://")?;
+            let scheme = word[..at]
+                .rfind(|c: char| !c.is_ascii_alphanumeric())
+                .map_or(0, |i| {
+                    i + word[i..].chars().next().map_or(1, char::len_utf8)
+                });
+            Some(
+                word[scheme..]
+                    .trim_end_matches([')', ']', '>', ',', '.', ';', '"', '\'', '`', '」']),
+            )
+        })
+        .all(|address| parse_link_url(address).is_some())
 }
 
 fn stage_index(flow: &[FlowStage], stage: Uuid) -> Option<usize> {
@@ -713,6 +746,53 @@ async fn move_in_tx(
         "skipped_stage_ids": passes.iter().map(Uuid::to_string).collect::<Vec<_>>(),
     });
     let action = "work_item.moved";
+    Ok(Ok(finish_in_tx(conn, asked, &item, action, detail).await?))
+}
+
+/// `POST …/work-items/{number}/steps/{step}/release`: 「놓기」 (D8). The assignee or a lead lets go of a step someone's
+/// tool holds: its token dies and the stage waits, open, for another. The step is named, so a late press never
+/// lets go of the next one.
+pub async fn release(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, number, step)): Path<(String, String, String)>,
+) -> Result<Json<WorkItemResponse>, ApiError> {
+    let asked = enter(&state, &principal, full, &workspace, &number)?;
+    let step = path_uuid(&step, "invalid step id")?;
+    let work_item = settle_work_item_db(
+        "work_item_steps.release",
+        agent_tenant_tx(&state.pool, asked.workspace_id, move |conn| {
+            Box::pin(async move { release_step_in_tx(conn, asked, step).await })
+        })
+        .await,
+    )?;
+    Ok(Json(WorkItemResponse { work_item }))
+}
+
+async fn release_step_in_tx(
+    conn: &mut PgConnection,
+    asked: Asked,
+    step: Uuid,
+) -> DbRejectable<WorkItemDto> {
+    let (item, standing) = match standing_for_write_in_tx(conn, asked).await? {
+        Ok(found) => found,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    let steers = standing.assignee == asked.caller
+        || role_in_tx(conn, asked, &standing).await? == Some(ProjectRole::Lead);
+    if !steers {
+        return Ok(Err(ApiError::forbidden(STEER_ONLY)));
+    }
+    let Some(open) = standing.open.filter(|open| open.id == step && open.held) else {
+        return Ok(Err(conflict(
+            CODE_STEP_CLOSED,
+            "nobody holds this step any more",
+        )));
+    };
+    release_in_tx(conn, asked.workspace_id, open.id).await?;
+    let detail = json!({ "step_id": open.id.to_string(), "stage_id": open.stage.to_string() });
+    let action = "work_item.step_released";
     Ok(Ok(finish_in_tx(conn, asked, &item, action, detail).await?))
 }
 

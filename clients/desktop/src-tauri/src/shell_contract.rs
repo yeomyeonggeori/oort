@@ -2722,6 +2722,7 @@ fn d3k_5_9_10_shell_never_uses_sh_or_tool_config_paths_or_dev_scopes() {
         "dev:members:read",
         "dev:work:read",
         "dev:work:write",
+        "dev:work:report",
     ] {
         assert!(
             !prod_strings.contains(scope),

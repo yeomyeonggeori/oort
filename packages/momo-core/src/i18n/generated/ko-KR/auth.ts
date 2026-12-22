@@ -1338,6 +1338,12 @@ export const catalog: MessageCatalog = {
       "value": "업무 보기"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "업무 진행하고 넘기기"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,

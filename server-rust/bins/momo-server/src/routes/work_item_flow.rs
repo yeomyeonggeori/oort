@@ -1,8 +1,8 @@
 //! How a project's work item moves along its stages (#8191, ADR-0236 WV-3a: D5 ~ D8).
 //!
 //! No route lives here. The routes (`work_item_steps`, and create · close · reassign in `work_items`), the
-//! lead's changes to the flow (`projects`) and, from WV-3b, a connection's hand-over all move an item through
-//! the functions below.
+//! lead's changes to the flow (`projects`) and a connection's hand-over (`work_item_take`) all move an item
+//! through the functions below.
 //!
 //! Decisions a reader will look for:
 //!
@@ -35,6 +35,7 @@ use uuid::Uuid;
 /// `work_item.halt`.
 pub const HALT_ASK: &str = "ask";
 pub const HALT_FLOW: &str = "flow";
+pub const HALT_RETURNS: &str = "returns";
 
 /// `work_item_step.outcome`.
 pub const HANDED_ON: &str = "handed_on";
@@ -252,7 +253,7 @@ pub(crate) fn first_unconfirmed(
 pub enum Via {
     /// A person's app session. The routes check it before they come here.
     App,
-    /// A developer connection's hand-over (WV-3b). It never ends a person's stage: the database refuses.
+    /// A developer connection's hand-over (`work_item_take`). It never ends a person's stage: the database refuses.
     Connection,
 }
 
@@ -438,7 +439,6 @@ pub(crate) async fn reviewer_in_tx(
 /// The open step is done with — handed on, confirmed or skipped — and the item goes on: to 「물어보고」 if its
 /// stage asks first, else to the next stage or the end. `item` is as it was read under the lock.
 ///
-/// Public for WV-3b's hand-over and for the tests, which end a held step the way a connection will.
 pub(crate) async fn go_on_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -483,8 +483,8 @@ pub(crate) async fn go_on_in_tx(
     .await
 }
 
-/// What a held agent stage's hand-over will call (WV-3b), after its own six conditions and under the locks
-/// of `item_for_write_in_tx`. It checks nothing about the caller; the database still refuses a
+/// What a held agent stage's hand-over calls (`work_item_take::hand_off`), after its own conditions and under
+/// the locks of `item_for_write_in_tx`. It checks nothing about the caller; the database still refuses a
 /// connection that ends a person's stage or a step it does not hold.
 pub async fn hand_on_held_step_in_tx(
     conn: &mut PgConnection,
@@ -779,6 +779,8 @@ pub(crate) struct FlowView {
     pub assignee_accepted: bool,
     /// An item it waits for is not done.
     pub blocked: bool,
+    /// The items it waits for: number and state, by number.
+    pub needs: Vec<(i64, String)>,
     pub step: Option<StepView>,
     /// Whose connection's hand-over finished it, when an agent's report did.
     pub finished_by_report_of: Option<Uuid>,
@@ -805,10 +807,14 @@ pub(crate) async fn load_flow_views_in_tx(
     let sql = format!(
         "SELECT w.id, w.milestone_id, w.stage_id, w.halt, \
                 w.assignee_accepted_at IS NOT NULL AS assignee_accepted, \
-                EXISTS (SELECT 1 FROM work_item_need n \
-                          JOIN work_item b ON b.workspace_id = n.workspace_id AND b.id = n.needs_work_item_id \
-                         WHERE n.workspace_id = w.workspace_id AND n.work_item_id = w.id \
-                           AND n.removed_at IS NULL AND b.state <> 'done') AS blocked, \
+                ARRAY(SELECT b.number FROM work_item_need n \
+                        JOIN work_item b ON b.workspace_id = n.workspace_id AND b.id = n.needs_work_item_id \
+                       WHERE n.workspace_id = w.workspace_id AND n.work_item_id = w.id \
+                         AND n.removed_at IS NULL ORDER BY b.number) AS need_numbers, \
+                ARRAY(SELECT b.state FROM work_item_need n \
+                        JOIN work_item b ON b.workspace_id = n.workspace_id AND b.id = n.needs_work_item_id \
+                       WHERE n.workspace_id = w.workspace_id AND n.work_item_id = w.id \
+                         AND n.removed_at IS NULL ORDER BY b.number) AS need_states, \
                 s.id AS step_id, s.reviewer_member_id, s.holder_member_id IS NOT NULL AS held, \
                 EXISTS (SELECT 1 {} AND p.id = w.project_id) AS reviewer_available, \
                 CASE WHEN w.closed_via = 'flow' AND w.closed_by_member_id IS NULL THEN \
@@ -839,6 +845,9 @@ pub(crate) async fn load_flow_views_in_tx(
             }),
             None => None,
         };
+        let numbers: Vec<i64> = row.try_get("need_numbers")?;
+        let states: Vec<String> = row.try_get("need_states")?;
+        let needs: Vec<(i64, String)> = numbers.into_iter().zip(states).collect();
         views.insert(
             row.try_get("id")?,
             FlowView {
@@ -846,7 +855,8 @@ pub(crate) async fn load_flow_views_in_tx(
                 stage: row.try_get("stage_id")?,
                 halt: row.try_get("halt")?,
                 assignee_accepted: row.try_get("assignee_accepted")?,
-                blocked: row.try_get("blocked")?,
+                blocked: needs.iter().any(|(_, state)| state != "done"),
+                needs,
                 step,
                 finished_by_report_of: row.try_get("reported_by")?,
             },

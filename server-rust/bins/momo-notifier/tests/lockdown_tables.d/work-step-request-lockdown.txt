@@ -1,0 +1,4 @@
+# work-step-request-lockdown (#8191; ADR-0236 WV-3b 데이터 계약): momo_app alone holds SELECT/INSERT/UPDATE on the
+# take / hand-off request ledger (no DELETE; an UPDATE only moves the token hash on).
+work_item_step_request
+allow work_item_step_request momo_app SELECT,INSERT,UPDATE

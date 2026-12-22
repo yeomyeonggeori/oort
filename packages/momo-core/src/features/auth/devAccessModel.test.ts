@@ -892,12 +892,12 @@ describe("copy hygiene of the sentences built at run time", () => {
 });
 
 describe("phone scope catalog, capped scopes and policy states (#7456)", () => {
-  it("matches base seven selectable groups and nine groups once work scopes are added", () => {
+  it("matches base seven selectable groups and ten groups once work scopes are added", () => {
     expect(DEV_SCOPE_GROUPS_BASE).toHaveLength(7);
-    expect(DEV_SCOPE_GROUPS_WITH_WORK).toHaveLength(9);
+    expect(DEV_SCOPE_GROUPS_WITH_WORK).toHaveLength(10);
     expect(DEV_BASE_SCOPES).toHaveLength(10);
-    expect(DEV_WORK_SCOPES).toEqual(["dev:work:read", "dev:work:write"]);
-    expect(DEV_ALL_KNOWN_SCOPES).toHaveLength(12);
+    expect(DEV_WORK_SCOPES).toEqual(["dev:work:read", "dev:work:write", "dev:work:report"]);
+    expect(DEV_ALL_KNOWN_SCOPES).toHaveLength(13);
 
     const baseFlat = ["dev:identity", ...DEV_SCOPE_GROUPS_BASE.flatMap((group) => group.scopes)];
     expect(new Set(baseFlat)).toEqual(new Set(DEV_BASE_SCOPES));
@@ -906,7 +906,7 @@ describe("phone scope catalog, capped scopes and policy states (#7456)", () => {
 
     const unknownLabel = devScopeName("dev:future:unknown");
     const names = DEV_ALL_KNOWN_SCOPES.map(devScopeName);
-    expect(new Set(names).size).toBe(12);
+    expect(new Set(names).size).toBe(13);
     expect(names).not.toContain(unknownLabel);
 
     const baseDetail = devScopeDetail(formatMessage, [
@@ -923,9 +923,10 @@ describe("phone scope catalog, capped scopes and policy states (#7456)", () => {
     expect(baseDetail).toContain("읽음 처리");
     expect(baseDetail).toContain("멤버 보기");
 
-    const workDetail = devScopeDetail(formatMessage, ["dev:identity", "dev:work:read", "dev:work:write"]);
+    const workDetail = devScopeDetail(formatMessage, ["dev:identity", "dev:work:read", "dev:work:write", "dev:work:report"]);
     expect(workDetail).toContain("업무 보기");
     expect(workDetail).toContain("업무 만들기 · 닫기");
+    expect(workDetail).toContain("업무 진행하고 넘기기");
   });
 
   it("summarises two or more capped scopes into one deduplicated line and ignores identity", () => {
@@ -1073,6 +1074,7 @@ describe("phone scope catalog, capped scopes and policy states (#7456)", () => {
       "auth.devAccessScope.membersRead",
       "auth.devAccessScope.workRead",
       "auth.devAccessScope.workWrite",
+      "auth.devAccessScope.workReport",
       "auth.devAccessTool.grokBuild",
       "auth.devAccessTool.antigravity",
       "auth.devAccessRow.cappedScopes",

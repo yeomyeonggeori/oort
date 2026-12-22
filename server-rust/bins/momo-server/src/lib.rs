@@ -2705,6 +2705,20 @@ pub fn build_app(state: AppState) -> Router {
                 .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
         )
         .route(
+            "/v1/workspaces/{ws}/work-items/{number}/steps/{step}/release",
+            post(routes::work_item_steps::release)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        // #8191 (ADR-0236 WV-3b) — 프로젝트로 좁힌 개발자 연결만: 단계를 쥐고 넘긴다. 앱 세션 · 에이전트는 거절한다.
+        .route(
+            "/v1/workspaces/{ws}/work-items/take",
+            post(routes::work_item_take::take),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+            post(routes::work_item_take::hand_off),
+        )
+        .route(
             "/v1/workspaces/{ws}/work-items/{number}/confirm",
             post(routes::work_item_steps::confirm)
                 .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),

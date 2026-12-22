@@ -1550,6 +1550,12 @@ export const catalog: MessageCatalog = {
       "value": "View work"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Work on tasks & hand off"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,

@@ -528,6 +528,7 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
             "dev:members:read".to_string(),
             "dev:work:read".to_string(),
             "dev:work:write".to_string(),
+            "dev:work:report".to_string(),
         ]
     );
     let effective_capped: Vec<String> = granted

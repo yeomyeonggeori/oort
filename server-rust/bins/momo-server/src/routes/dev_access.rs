@@ -455,13 +455,7 @@ fn validated_policy_update(
                 }
                 DevScopeCapError::InvalidScope => invalid_field("allowedScopes"),
             })?;
-            if normalized
-                .iter()
-                .any(|s| s == momo_auth::SCOPE_DEV_WORK_WRITE)
-                && !normalized
-                    .iter()
-                    .any(|s| s == momo_auth::SCOPE_DEV_WORK_READ)
-            {
+            if momo_auth::dev_token::dev_work_read_missing(&normalized) {
                 return Err(scope_combination_bad_request());
             }
             Some(normalized)
@@ -2301,6 +2295,7 @@ mod tests {
             json!({ "allowedScopes": ["dev:channels:read", "dev:messages:read"] }),
             json!({ "allowedScopes": ["dev:identity", "dev:work:reopen"] }),
             json!({ "allowedScopes": ["dev:identity", "dev:work:write"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:report"] }),
             json!({ "allowedScopes": ["dev:identity", "messages:read"] }),
             json!({ "guestsAllowed": null }),
         ] {

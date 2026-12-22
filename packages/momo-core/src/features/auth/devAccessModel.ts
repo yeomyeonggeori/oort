@@ -121,6 +121,7 @@ const SCOPE_NAME_KEYS = {
   "dev:members:read": "auth.devAccessScope.membersRead",
   "dev:work:read": "auth.devAccessScope.workRead",
   "dev:work:write": "auth.devAccessScope.workWrite",
+  "dev:work:report": "auth.devAccessScope.workReport",
 } as const satisfies Record<DevKnownScope, PlainMessageKey>;
 
 const READ_DATA_SCOPES: readonly DevKnownScope[] = [
@@ -148,11 +149,12 @@ export const DEV_SCOPE_GROUPS_BASE: readonly DevScopeGroup[] = [
   { id: "members_read", labelKey: SCOPE_NAME_KEYS["dev:members:read"], scopes: ["dev:members:read"] },
 ];
 
-/** Nine selectable scope groups once work scopes are enabled (ADR-0216 D15 / D19). */
+/** Ten selectable scope groups once work scopes are enabled (ADR-0216 D15 / D19 · ADR-0222 증보 K5). */
 export const DEV_SCOPE_GROUPS_WITH_WORK: readonly DevScopeGroup[] = [
   ...DEV_SCOPE_GROUPS_BASE,
   { id: "work_read", labelKey: SCOPE_NAME_KEYS["dev:work:read"], scopes: ["dev:work:read"] },
   { id: "work_write", labelKey: SCOPE_NAME_KEYS["dev:work:write"], scopes: ["dev:work:write"] },
+  { id: "work_report", labelKey: SCOPE_NAME_KEYS["dev:work:report"], scopes: ["dev:work:report"] },
 ];
 
 const UNKNOWN_SCOPE_KEY = "auth.devAccessScope.unknown" satisfies PlainMessageKey;

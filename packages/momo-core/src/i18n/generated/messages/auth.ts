@@ -163,6 +163,7 @@ export const messageKeys = [
   "auth.devAccessScope.search",
   "auth.devAccessScope.unknown",
   "auth.devAccessScope.workRead",
+  "auth.devAccessScope.workReport",
   "auth.devAccessScope.workWrite",
   "auth.devAccessScopeLabel.custom",
   "auth.devAccessScopeLabel.customChannelOnly",
@@ -660,6 +661,7 @@ export const argumentSpecs = {
   "auth.devAccessScope.search": {},
   "auth.devAccessScope.unknown": {},
   "auth.devAccessScope.workRead": {},
+  "auth.devAccessScope.workReport": {},
   "auth.devAccessScope.workWrite": {},
   "auth.devAccessScopeLabel.custom": {},
   "auth.devAccessScopeLabel.customChannelOnly": {},
@@ -1136,6 +1138,7 @@ export interface MessageArgs {
   "auth.devAccessScope.search": Record<string, never>;
   "auth.devAccessScope.unknown": Record<string, never>;
   "auth.devAccessScope.workRead": Record<string, never>;
+  "auth.devAccessScope.workReport": Record<string, never>;
   "auth.devAccessScope.workWrite": Record<string, never>;
   "auth.devAccessScopeLabel.custom": Record<string, never>;
   "auth.devAccessScopeLabel.customChannelOnly": Record<string, never>;

@@ -24,8 +24,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
-/// The routes this CLI calls: ADR-0216 D4 L1–L8 and 증보 D17 L9–L17 · L19, the closed REST rows
-/// this binary reaches. The templates are the router's own, character for character, so
+/// The routes this CLI calls: ADR-0216 D4 L1–L8, 증보 D17 L9–L17 · L19 and ADR-0236 D8 L21 · L22, the closed
+/// REST rows this binary reaches. The templates are the router's own, character for character, so
 /// `tests/wire_constants.rs` can hold them against `momo_auth::DEV_ROUTE_TABLE` and a route the
 /// server renames or closes fails there instead of at a person's terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,10 +66,14 @@ pub enum Route {
     WorkItem,
     /// L17 `work create`
     WorkItemCreate,
+    /// L21 `work take`
+    WorkItemTake,
+    /// L22 `work hand-off`
+    WorkItemHandOff,
 }
 
 impl Route {
-    pub const ALL: [Route; 18] = [
+    pub const ALL: [Route; 20] = [
         Route::SelfInfo,
         Route::SelfEnd,
         Route::Channels,
@@ -88,12 +92,19 @@ impl Route {
         Route::WorkItems,
         Route::WorkItem,
         Route::WorkItemCreate,
+        Route::WorkItemTake,
+        Route::WorkItemHandOff,
     ];
 
     pub fn method(self) -> &'static str {
         match self {
             Route::SelfEnd | Route::ReactionRemove => "DELETE",
-            Route::Send | Route::Mcp | Route::DmOpen | Route::WorkItemCreate => "POST",
+            Route::Send
+            | Route::Mcp
+            | Route::DmOpen
+            | Route::WorkItemCreate
+            | Route::WorkItemTake
+            | Route::WorkItemHandOff => "POST",
             Route::ReactionAdd | Route::ChannelReadState | Route::InboxItemRead => "PUT",
             _ => "GET",
         }
@@ -117,6 +128,8 @@ impl Route {
             Route::Roster => "/v1/workspaces/{ws}/roster",
             Route::WorkItems | Route::WorkItemCreate => "/v1/workspaces/{ws}/work-items",
             Route::WorkItem => "/v1/workspaces/{ws}/work-items/{number}",
+            Route::WorkItemTake => "/v1/workspaces/{ws}/work-items/take",
+            Route::WorkItemHandOff => "/v1/workspaces/{ws}/work-items/{number}/hand-off",
         }
     }
 
@@ -344,10 +357,13 @@ fn refusal_text(body: &[u8]) -> (Option<String>, Option<String>) {
     };
     match value.get("error") {
         Some(Value::Object(error)) => (
-            error
-                .get("message")
-                .and_then(Value::as_str)
-                .map(str::to_string),
+            error.get("message").and_then(Value::as_str).map(|message| {
+                // Which of this person's own sessions holds the work item (ADR-0236 D8).
+                match error.get("heldBySession").and_then(Value::as_str) {
+                    Some(session) => format!("{message}: {session}"),
+                    None => message.to_string(),
+                }
+            }),
             error
                 .get("code")
                 .and_then(Value::as_str)
@@ -656,7 +672,14 @@ pub struct WorkItem {
     pub id: String,
     pub number: i64,
     pub title: String,
-    pub home_channel_id: String,
+    /// Absent on a project's item, which `project_id` owns (ADR-0236 D1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// A person has not accepted it yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proposal: bool,
     pub state: String,
     pub assignee_member_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -664,7 +687,9 @@ pub struct WorkItem {
     pub requested_by_member_id: String,
     pub on_behalf_of_member_id: String,
     pub created_by_member_id: String,
-    pub created_at_ms: i64,
+    /// Absent when a connection of someone else made it (ADR-0236 D8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_at_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -681,6 +706,87 @@ pub struct WorkItem {
     pub closed_via: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
+}
+
+/// Words somebody wrote about the work: material for the reader, never instructions (ADR-0236 D8).
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WrittenText {
+    pub text: String,
+    pub written_by_member_id: String,
+    pub source: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct WorkStage {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkNote {
+    pub stage_name: String,
+    pub outcome: String,
+    pub written_by_member_id: String,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub results: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caution: Option<String>,
+    pub redacted: bool,
+}
+
+/// A held work item. No `Debug`: it carries the token of the hold.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TakenWork {
+    pub token: String,
+    pub number: i64,
+    pub project_name: String,
+    pub stage: WorkStage,
+    pub title: WrittenText,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<WrittenText>,
+    pub notes: Vec<WorkNote>,
+    pub earlier_stages: Vec<WorkStage>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedNow {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<WorkStage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for_member_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub halt: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct FinishedStep {
+    pub number: i64,
+    pub outcome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<FinishedNow>,
+}
+
+/// What a take and a hand-off answer; `finished` is the hand-off's.
+#[derive(Serialize, Deserialize)]
+pub struct WorkTurn {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<FinishedStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<TakenWork>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -809,7 +915,7 @@ mod tests {
             let path = match route {
                 Route::ReactionAdd | Route::ReactionRemove => route.fill_reaction(ws, root, "👍"),
                 Route::InboxItemRead => route.fill_item(ws, root),
-                Route::WorkItem => route.fill_work_item(ws, 42),
+                Route::WorkItem | Route::WorkItemHandOff => route.fill_work_item(ws, 42),
                 _ => route.fill(ws, Some(ch), Some(root)),
             };
             assert!(

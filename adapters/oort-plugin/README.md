@@ -4,7 +4,7 @@
 
 > **Important boundary:** **스킬의 글은 안내이지 막는 장치가 아니다 — 막는 것은 서버의 범위와 예산.** (Skill text is guidance, not an enforcement boundary — server-side token scopes, channel restrictions, role policy, and rate-limit budgets are what actually enforce access.)
 
-This v1 bundle is kept inside the repository only (not published to any public marketplace or distributed to teammates yet). It covers the **fifteen currently open human MCP tools** (`oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`, `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`, `oort_me_mark_read`, `oort_me_inbox_mark_read`, `oort_me_work_list`, `oort_me_work_get`, `oort_me_work_create`, `oort_me_work_close`) and uses the same environment-variable connection pattern shown in the oort settings card.
+This v1 bundle is kept inside the repository only (not published to any public marketplace or distributed to teammates yet). It covers the **seventeen currently open human MCP tools** (`oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`, `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`, `oort_me_mark_read`, `oort_me_inbox_mark_read`, `oort_me_work_list`, `oort_me_work_get`, `oort_me_work_create`, `oort_me_work_close`, `oort_me_work_take`, `oort_me_work_hand_off`) and uses the same environment-variable connection pattern shown in the oort settings card.
 
 ## What is in this bundle
 
@@ -12,7 +12,7 @@ This v1 bundle is kept inside the repository only (not published to any public m
 |---|---|
 | `.claude-plugin/plugin.json` | Plugin manifest (Claude Code format, Apache-2.0) |
 | `.mcp.json` | Human MCP HTTP endpoint definition (`${OORT_SERVER_URL}/v1/mcp/me`, `Authorization: Bearer ${OORT_TOKEN}`) — no secrets and no hardcoded server host |
-| `skills/oort/SKILL.md` | Usage and safety skill for the fifteen tools |
+| `skills/oort/SKILL.md` | Usage and safety skill for the seventeen tools |
 | `README.md` | Install, scope selection, disconnect, and boundary guide |
 | `LICENSE` | Apache License 2.0 |
 
@@ -23,6 +23,7 @@ Before connecting, create a personal developer token in oort under **Settings �
 - **Read-only (`읽기만`, default — recommended):** grants `dev:identity`, `dev:channels:read`, `dev:messages:read`, and `dev:inbox:read`. The coding tool can inspect your identity, channels, messages, threads, and inbox, and cannot send messages.
 - **Read + Send (`읽기 + 보내기`):** adds `dev:messages:write` (`oort_me_post`). Only select this when you intentionally want the tool to send messages as you. Sent messages are delivered immediately with the 「명령줄에서」 (`sent_via = 'dev'`) marker and cannot be edited or deleted through MCP.
 - **Work (optional)** — `dev:work:read` lists open work and reads individual items in visible home channels. Adding `dev:work:write` lets you create work assigned to yourself and close items you currently own. Neither action counts as human approval.
+- **Take and hand on a project's work (optional)** — `dev:work:report` (needs `dev:work:read`), on a connection limited to **one project**. The tool takes the current stage of a work item assigned to you, and ends it with a hand-over note. It cannot confirm a stage a person confirms, skip one, take anyone else's work or go on in a paused project. On a connection that is not limited to a project it reaches nothing. Connections you already have do not gain it; make a new one.
 - **Chosen channels only (`고른 채널만`, optional):** narrows the token to 1–50 channels you choose. Channels outside that list behave identically to non-member/unknown channels, and inbox counts only include allowed channels.
 - **Lifetime:** default 30 days, maximum 90 days. Scopes, channel restrictions, and expiry cannot be widened after creation — create a new token and delete the old one instead.
 

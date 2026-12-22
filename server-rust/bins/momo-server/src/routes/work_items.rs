@@ -66,7 +66,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::dev_token::{
-    DevForm, DevIdentity, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE,
+    DevForm, DevIdentity, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_REPORT,
+    SCOPE_DEV_WORK_WRITE,
 };
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
@@ -78,7 +79,7 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::dto::{
     CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, UpdateWorkItemRequest,
-    WorkItemDto, WorkItemFlowDto, WorkItemPendingHandoffDto, WorkItemResponse,
+    WorkItemDto, WorkItemFlowDto, WorkItemNeedRefDto, WorkItemPendingHandoffDto, WorkItemResponse,
 };
 use crate::error::ApiError;
 use crate::routes::projects::{
@@ -108,6 +109,7 @@ pub use crate::routes::work_item_list::list;
 
 pub(crate) const HUMAN_ONLY: &str = "work items require a signed-in person";
 pub(crate) const NOT_FOUND: &str = "work item not found";
+const CONNECTION_ONLY: &str = "only a developer connection takes work and hands it on";
 const CHANNEL_NOT_FOUND: &str = "channel not found";
 const NOT_ALLOWED: &str = "only the assignee or a workspace admin can do this";
 const BAD_SET_ASSIGNEE: &str = "body must be {memberId}";
@@ -123,6 +125,8 @@ const NOT_ALLOWED_EDIT: &str = "only the assignee, the creator or a workspace ad
 const BAD_CREATE: &str = "body must be {title, homeChannelId, clientRequestId?} and nothing else";
 const BAD_START: &str =
     "skipStageIds must name agent stages of the project and leave at least one stage";
+const MAX_NEEDS: usize = 20;
+const BAD_NEEDS: &str = "needs must be up to 20 numbers of the project's work items";
 const BAD_MILESTONE: &str = "milestoneId must be a milestone of the project";
 const ONE_OWNER: &str = "name either homeChannelId or projectId, not both";
 const NOT_ALLOWED_IN_PROJECT: &str = "only the assignee or a project lead can do this";
@@ -427,6 +431,14 @@ fn flow_dto(flow: &FlowView, text_version: String) -> WorkItemFlowDto {
         held: flow.step.as_ref().is_some_and(|step| step.held),
         halt: flow.halt.clone(),
         blocked: flow.blocked,
+        needs: flow
+            .needs
+            .iter()
+            .map(|(number, state)| WorkItemNeedRefDto {
+                number: *number,
+                state: state.clone(),
+            })
+            .collect(),
         assignee_accepted: flow.assignee_accepted,
     }
 }
@@ -503,21 +515,57 @@ pub(crate) fn work_session(
         person_session(principal, full)?;
         return Ok(None);
     };
+    connection_holds(
+        principal,
+        full.is_some(),
+        &identity,
+        write.then_some(SCOPE_DEV_WORK_WRITE),
+    )?;
+    Ok(Some(identity))
+}
+
+/// Taking work and handing it on (L21 · L22, ADR-0236 D9): a developer connection only, with `dev:work:report`.
+/// A person's app session does neither, whoever they are.
+pub(crate) fn work_connection(
+    principal: &Principal,
+    full: Option<Extension<FullPersonSession>>,
+    dev: Option<Extension<DevIdentity>>,
+) -> Result<DevIdentity, ApiError> {
+    let Some(Extension(identity)) = dev else {
+        return Err(ApiError::forbidden(CONNECTION_ONLY));
+    };
+    connection_holds(
+        principal,
+        full.is_some(),
+        &identity,
+        Some(SCOPE_DEV_WORK_REPORT),
+    )?;
+    Ok(identity)
+}
+
+/// The identity is this principal's own live connection, of a person who is no guest, and it carries
+/// `dev:work:read` and `also`, both in its grant and in what the ceilings leave of it now.
+fn connection_holds(
+    principal: &Principal,
+    app_session: bool,
+    identity: &DevIdentity,
+    also: Option<&str>,
+) -> Result<(), ApiError> {
     require_human(principal, HUMAN_ONLY)?;
     let has =
         |scope: &str| identity.has_scope(scope) && principal.scopes.iter().any(|s| s == scope);
-    if full.is_some()
+    if app_session
         || identity.member_id != principal.member_id
         || identity.workspace_id != principal.workspace_id
         || Some(identity.token_id) != principal.token_id
         || !matches!(identity.form, DevForm::Card | DevForm::Access)
         || !matches!(identity.role.as_str(), "owner" | "admin" | "member")
         || !has(SCOPE_DEV_WORK_READ)
-        || (write && !has(SCOPE_DEV_WORK_WRITE))
+        || also.is_some_and(|scope| !has(scope))
     {
         return Err(ApiError::forbidden(HUMAN_ONLY));
     }
-    Ok(Some(identity))
+    Ok(())
 }
 
 /// Shared short-text validation for work-item fields (ADR-0222 데이터 계약): `momo_wire::report_text::checked_text`
@@ -919,6 +967,11 @@ pub async fn create(
     }
     let projects = state.projects_enabled;
     let start = checked_start(&request, owner)?;
+    // What the app makes is accepted from the start; its needs are added one by one, where a circle or a
+    // proposal is told by its own code.
+    if !start.needs.is_empty() && dev.is_none() {
+        return Err(ApiError::bad_request(BAD_CREATE));
+    }
     match owner {
         NewOwner::Channel(home_channel_id) => {
             if narrowed.is_some()
@@ -997,6 +1050,8 @@ struct Start {
     /// Agent stages this item leaves out, sorted.
     skip: Vec<Uuid>,
     milestone: Option<Uuid>,
+    /// The numbers of the items it waits for, sorted.
+    needs: Vec<i64>,
 }
 
 impl Start {
@@ -1011,6 +1066,9 @@ impl Start {
         if let Some(milestone) = self.milestone {
             text.push_str(&format!("\nmilestone={milestone}"));
         }
+        if !self.needs.is_empty() {
+            text.push_str(&format!("\nneeds={:?}", self.needs));
+        }
         momo_wire::signing::sha256_hex(text.as_bytes())
     }
 }
@@ -1018,7 +1076,9 @@ impl Start {
 /// The two fields a project's item may add. Naming one for a channel is the 400 the unknown field always was.
 fn checked_start(request: &CreateWorkItemRequest, owner: NewOwner) -> Result<Start, ApiError> {
     if matches!(owner, NewOwner::Channel(_))
-        && (request.skip_stage_ids.is_some() || request.milestone_id.is_some())
+        && (request.skip_stage_ids.is_some()
+            || request.milestone_id.is_some()
+            || request.needs.is_some())
     {
         return Err(ApiError::bad_request(BAD_CREATE));
     }
@@ -1030,7 +1090,14 @@ fn checked_start(request: &CreateWorkItemRequest, owner: NewOwner) -> Result<Sta
     let mut skip = raw.iter().map(id).collect::<Result<Vec<_>, _>>()?;
     skip.sort_unstable();
     skip.dedup();
+    let mut needs = request.needs.clone().unwrap_or_default();
+    needs.sort_unstable();
+    needs.dedup();
+    if needs.len() > MAX_NEEDS || needs.first().is_some_and(|n| *n < 1) {
+        return Err(ApiError::bad_request(BAD_NEEDS));
+    }
     Ok(Start {
+        needs,
         skip,
         milestone: request.milestone_id.as_ref().map(id).transpose()?,
     })
@@ -1207,6 +1274,18 @@ async fn create_in_tx(
         }
     };
 
+    // What a proposal waits for (D8): items of the same project. Nothing waits for a new item, so there is no
+    // circle to find, and a proposal may wait for another.
+    let mut needs = Vec::with_capacity(start.needs.len());
+    for number in &start.needs {
+        let reach = Reach::of(origin.projects, origin.dev.as_ref());
+        let needed = visible_item_in_tx(conn, workspace_id, reach, caller, *number).await?;
+        match needed.filter(|row| owner.owns(row)) {
+            Some(needed) => needs.push(needed.0),
+            None => return Ok(Err(ApiError::not_found(NOT_FOUND))),
+        }
+    }
+
     // ---- write: the number is the trigger's, every person column is the caller ----
     let (home_channel_id, project_id) = match owner {
         NewOwner::Channel(home) => (Some(home), None),
@@ -1243,6 +1322,20 @@ async fn create_in_tx(
         .bind(start.milestone)
         .fetch_one(&mut *conn)
         .await?;
+    if !needs.is_empty() {
+        sqlx::query(
+            "INSERT INTO work_item_need \
+               (workspace_id, project_id, work_item_id, needs_work_item_id, added_by_member_id) \
+             SELECT $1, $2, $3, needed, $5 FROM unnest($4::uuid[]) AS needed",
+        )
+        .bind(workspace_id)
+        .bind(project_id)
+        .bind(row.0)
+        .bind(&needs)
+        .bind(caller)
+        .execute(&mut *conn)
+        .await?;
+    }
     // Accepted from the start, so it stands on its first stage; a proposal stands nowhere yet (D8).
     if project_id.is_some() && origin.dev.is_none() {
         let Some(standing) = load_standing_in_tx(conn, workspace_id, row.0).await? else {
