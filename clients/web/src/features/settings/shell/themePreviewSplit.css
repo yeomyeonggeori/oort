@@ -1,6 +1,0 @@
-/* 시스템 모드의 미리보기는 왼쪽이 밝고 오른쪽이 어둡다: 세로선 하나로 나뉜다(#8108).
- * 두 층은 같은 자리에 겹쳐 있고(`theme-preview-layer`, tokens.css) 위에 선 어두운 층을 오른쪽 반만 남긴다. tokens.css의
- * `[data-split]`은 대각선으로 자르므로 여기서 덮는다: 그 파일의 규칙은 레이어 안이라 레이어 밖의 이 규칙이 이긴다. */
-.theme-preview-layer[data-split] {
-  clip-path: inset(0 0 0 50%);
-}

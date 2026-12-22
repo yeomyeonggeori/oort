@@ -2714,6 +2714,7 @@ async fn message_post(
                             inplace_grant_enabled: false,
                             shared_runner_allowed_models: &shared_runner_allowed_models,
                             routing: None,
+                            called_from_app: false,
                         },
                     )
                     .await?

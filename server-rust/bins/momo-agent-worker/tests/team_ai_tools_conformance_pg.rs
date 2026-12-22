@@ -29,6 +29,8 @@
 //! | `b9_the_search_allowance_is_the_teams_to_set` | v3 B9 (#4944) | bring a fixed search default back, ignore `dailySearches`, or let a workspace value win over the env ceiling |
 //! | `the_tool_loop_is_bounded` | H9-I11, H10 | drop the `MAX_MODEL_CALLS` check |
 //! | `an_answer_after_a_read_or_search_triggers_no_link_fetch` | #3899 review (H5 → answer) | drop `withhold_link_previews_in_tx` from `team_ai_finish` |
+//! | `a8022_the_member_list_answers_in_a_dm_and_in_a_room_without_guests` | #8022 | read the workspace's names with `list_workspace_roster` again (it joins `human`, 42501 under the role) |
+//! | `a8022_the_member_list_is_the_requesters_own_roster` | #8022 | drop the reader verdict, the archived / active filter, or truncate before the verdict |
 //! | `a_run_read_says_no_outcome_word_on_an_approval_row` | #5007 (ADR-0200 F5 증보) | render `code` on a ledger row that names an approval, or drop it from a row that names none |
 //!
 //! H13-A9 (an agent-authored trigger → no tool, no answer) is
@@ -49,7 +51,9 @@ use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_settings::{seal_bearer, upsert_link, LinkCredential};
-use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool, superuser_pool};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
+};
 use momo_workspace_actions::team_ai;
 use serde_json::{json, Value};
 use sqlx::Row;
@@ -1919,6 +1923,9 @@ async fn every_read_tool_runs_under_the_role() {
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
     let t = seed(&su, &pool).await;
+    // A second open channel: with one only, the room's audience is the room itself and
+    // `list_members` never reaches the workspace's names (#8022).
+    channel(&su, t.workspace_id, "public", &[t.owner_id]).await;
     let root = post(
         &pool,
         t.workspace_id,
@@ -1979,6 +1986,7 @@ async fn every_read_tool_runs_under_the_role() {
             Box::pin(async move {
                 enter_helper_read_role(conn).await?;
                 let scope = load_scope_in_tx(conn, ws, helper, owner, channel).await?;
+                assert!(!scope.audience.is_reply_channel_only(channel), "{tool}");
                 execute_read_tool_in_tx(conn, &scope, tool, &args).await
             })
         })
@@ -1993,6 +2001,217 @@ async fn every_read_tool_runs_under_the_role() {
         }
         if tool == "list_agent_runs" || tool == "get_agent_run" {
             assert!(outcome.render(tool).contains(&run.to_string()), "{tool}");
+        }
+    }
+}
+
+/// **#8022** — asking who is here is answered in the helper's 1:1 DM and in a room without guests:
+/// the names come from the whole workspace, the run succeeds and the answer is posted. A list the
+/// room may not hear (a private channel's) comes back to the model as a refusal, and that turn is
+/// answered too.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a8022_the_member_list_answers_in_a_dm_and_in_a_room_without_guests() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_chat_link(&su, t.owner_id).await;
+    // In neither room: only the workspace's own list names this person.
+    let elsewhere = Uuid::new_v4();
+    insert_member(
+        &su,
+        t.workspace_id,
+        elsewhere,
+        "human",
+        "다른 방 사람",
+        "member",
+    )
+    .await;
+    channel(&su, t.workspace_id, "public", &[t.owner_id, elsewhere]).await;
+    let (_, private_name) = channel(&su, t.workspace_id, "private", &[t.owner_id, elsewhere]).await;
+    let (dm, _) = channel(&su, t.workspace_id, "dm", &[t.owner_id, t.agent_id]).await;
+
+    let private_ref = format!("#{private_name}");
+    for (label, room, args, expected) in [
+        ("dm", dm, json!({}), "다른 방 사람"),
+        ("room", t.channel_id, json!({}), "다른 방 사람"),
+        (
+            "refused",
+            t.channel_id,
+            json!({ "channel": private_ref }),
+            "not_visible_here",
+        ),
+    ] {
+        let answer = format!("{label} 답이에요.");
+        let script = Script::new(vec![tools(&[("list_members", args)]), text(&answer)]);
+        let w = worker_with(script.clone(), |_| {}).await;
+        let run = enqueue_in(&pool, &t, room, t.owner_id, "@oort 누가 있어?").await;
+        drain(&w).await;
+        let (status, error) = run_status(&su, run).await;
+        assert_eq!(status, "succeeded", "{label}: {error}");
+        let data = fenced(&last_user_turn(&script.seen(), 1));
+        assert!(data.contains(expected), "{label}: {data}");
+        assert_eq!(
+            data.contains("다른 방 사람"),
+            label != "refused",
+            "{label}: {data}"
+        );
+        let posted = helper_messages(&su, &t).await;
+        assert!(
+            posted
+                .iter()
+                .any(|(_, body, _)| body.as_deref() == Some(answer.as_str())),
+            "{label}: {posted:?}"
+        );
+    }
+}
+
+/// **#8022** — what the helper may name is exactly what the requester's own roster shows
+/// (`list_workspace_roster` on the api's role), in the same order and under the same cap: for an
+/// owner, a member and a guest. A suspended person, an archived team agent and somebody with no
+/// seat in the workspace are on neither list. The guest's list is judged before it is cut: the
+/// people the guest may not see sort first and are more than the cap.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a8022_the_member_list_is_the_requesters_own_roster() {
+    use momo_workspace_actions::team_ai_tools::{
+        enter_helper_read_role, execute_read_tool_in_tx, load_scope_in_tx, Audience, ToolOutcome,
+        MEMBERS_MAX,
+    };
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    let app = momo_app_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    let ws = t.workspace_id;
+    let handle_of = |id: Uuid| format!("h{}", &id.simple().to_string()[..8]);
+
+    let (guest, suspended, archived, seatless) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    insert_member(&su, ws, guest, "human", "손님", "guest").await;
+    insert_member(&su, ws, suspended, "human", "정지된 사람", "member").await;
+    insert_member(&su, ws, archived, "agent", "보관된 에이전트", "member").await;
+    insert_member(&su, ws, seatless, "human", "자리 없는 사람", "member").await;
+    sqlx::query("DELETE FROM workspace_membership WHERE workspace_id = $1 AND member_id = $2")
+        .bind(ws)
+        .bind(seatless)
+        .execute(&su)
+        .await
+        .expect("no seat");
+    sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
+        .bind(suspended)
+        .execute(&su)
+        .await
+        .expect("suspend");
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id) \
+         VALUES ($1, $2, 'm-8022', 'https://agent-8022.example/v1', $3)",
+    )
+    .bind(archived)
+    .bind(ws)
+    .bind(t.owner_id)
+    .execute(&su)
+    .await
+    .expect("agent");
+    sqlx::query(
+        "UPDATE agent SET invocation_scope = 'workspace', classification = 'team', \
+                classification_status = 'classified', classification_source = 'team_registration', \
+                classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(archived)
+    .execute(&su)
+    .await
+    .expect("team agent");
+    sqlx::query(
+        "INSERT INTO team_agent_lifecycle \
+           (workspace_id, agent_member_id, state, archived_at, archived_by) \
+         VALUES ($1, $2, 'archived', now(), $3)",
+    )
+    .bind(ws)
+    .bind(archived)
+    .bind(t.owner_id)
+    .execute(&su)
+    .await
+    .expect("archive");
+    sqlx::query(
+        "WITH crowd AS ( \
+           INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+           SELECT gen_random_uuid(), $1, 'human', 'active', '많은 사람', 'a' || lpad(n::text, 3, '0') \
+             FROM generate_series(1, $2) n RETURNING id) \
+         INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         SELECT $1, id, 'member' FROM crowd",
+    )
+    .bind(ws)
+    .bind(MEMBERS_MAX as i32 + 5)
+    .execute(&su)
+    .await
+    .expect("crowd");
+    channel(&su, ws, "public", &[guest, t.member_id]).await;
+
+    for (label, viewer, is_guest) in [
+        ("owner", t.owner_id, false),
+        ("member", t.member_id, false),
+        ("guest", guest, true),
+    ] {
+        let (dm, _) = channel(&su, ws, "dm", &[viewer, t.agent_id]).await;
+        let helper = t.agent_id;
+        let outcome = with_tenant_tx(&pool, ws, move |conn| {
+            Box::pin(async move {
+                enter_helper_read_role(conn).await?;
+                let scope = load_scope_in_tx(conn, ws, helper, viewer, dm).await?;
+                assert_eq!(scope.audience, Audience::RequesterView);
+                execute_read_tool_in_tx(conn, &scope, "list_members", &json!({})).await
+            })
+        })
+        .await
+        .unwrap_or_else(|error| panic!("{label}: {error}"));
+        let ToolOutcome::Data(listing) = outcome else {
+            panic!("{label}: expected data, got {outcome:?}");
+        };
+        let named: Vec<String> = listing
+            .lines()
+            .map(|line| {
+                line.trim_start_matches('@')
+                    .split(' ')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .collect();
+        let roster: Vec<String> = with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(async move {
+                momo_messaging::list_workspace_roster(conn, ws, viewer, is_guest, None, MEMBERS_MAX)
+                    .await
+            })
+        })
+        .await
+        .expect("roster")
+        .into_iter()
+        .map(|member| member.handle)
+        .collect();
+        assert_eq!(named, roster, "{label}");
+        for (who, id) in [
+            ("suspended", suspended),
+            ("archived", archived),
+            ("seatless", seatless),
+        ] {
+            assert!(!named.contains(&handle_of(id)), "{label}: {who}");
+        }
+        if is_guest {
+            assert!(named.contains(&handle_of(t.member_id)), "{named:?}");
+            assert!(!named.contains(&handle_of(t.owner_id)), "{named:?}");
+            assert!(!named.iter().any(|handle| handle == "a001"), "{named:?}");
+        } else {
+            assert_eq!(named.len(), MEMBERS_MAX as usize, "{label}");
         }
     }
 }

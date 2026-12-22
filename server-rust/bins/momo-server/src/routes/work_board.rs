@@ -18,7 +18,8 @@
 //!   comma-separated closed set (`runs`, `jobs`); any other token is a 400.
 //!   `jobs` widens the run rows to every agent's delegated work (`momo_t3::
 //!   work_board` decides which mention runs count) and adds the job fields
-//!   (`trigger`, `phase`, `durationMs`, `resultMessageId`, `agentReported`).
+//!   (`trigger`, `phase`, `durationMs`, `resultMessageId`, `agentReported`, and
+//!   ADR-0222 증보 2026-12-22 K6's `hasWorkItem` · `workItemNumber`).
 //!   `who` defaults to `team`, the set shipped clients already get; `mine`
 //!   narrows to what the viewer asked for or owns. With neither parameter the
 //!   response is byte-for-byte the shipped one: every new key is optional and
@@ -51,6 +52,7 @@ use crate::dto::{
     SharedWorkSessionListResponse, SharedWorkSessionResponse,
 };
 use crate::error::ApiError;
+use crate::routes::run_work_item::visible_item_numbers_in_tx;
 use crate::routes::shared::{path_uuid, require_human, settle, tenant_tx, workspace_scope};
 use crate::AppState;
 
@@ -189,6 +191,21 @@ pub fn agent_reported(artifacts: Option<&Value>) -> Option<AgentReportedDto> {
     })
 }
 
+/// The validated `(prUrl, branch)` of `output.artifacts`, by the rule the board's own SQL uses
+/// (`momo_t3::work_board`): an `https://` string, and a string.
+pub fn reported_pr_and_branch(artifacts: Option<&Value>) -> (Option<String>, Option<String>) {
+    let text = |key: &str| {
+        artifacts
+            .and_then(|artifacts| artifacts.get(key))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    (
+        text("prUrl").filter(|url| url.starts_with("https://")),
+        text("branch"),
+    )
+}
+
 /// The ADR-0200 phase word of a run row (`claimed` = queued with a leased job).
 fn phase_of(run_status: &str, leased: bool) -> Option<&'static str> {
     Some(match run_status {
@@ -222,11 +239,13 @@ fn page_limit(raw: Option<&str>) -> i64 {
 }
 
 /// `jobs`: add the ADR-0202 job fields to run rows; `leased` = run ids whose
-/// pending delivery job is leased (only consulted for `queued`).
+/// pending delivery job is leased (only consulted for `queued`); `item_numbers` =
+/// the numbers of the work items the viewer can see (`routes::run_work_item`).
 fn dto(
     item: BoardItem,
     jobs: bool,
     leased: &std::collections::HashSet<Uuid>,
+    item_numbers: &std::collections::HashMap<Uuid, i64>,
 ) -> SharedWorkSessionDto {
     let is_run = item.source == BoardSource::Run;
     let run = item.run;
@@ -240,6 +259,10 @@ fn dto(
         .and_then(|run| run.result_message_id)
         .map(|id| id.to_string());
     let agent_reported = job.and_then(|run| agent_reported(run.agent_report.as_ref()));
+    let has_work_item = job.map(|run| run.work_item_id.is_some());
+    let work_item_number = job
+        .and_then(|run| run.work_item_id)
+        .and_then(|item| item_numbers.get(&item).copied());
     let pr = match (is_run, item.pr_url.as_ref()) {
         (true, Some(url)) => Some(SharedPrDto {
             url: url.clone(),
@@ -297,6 +320,8 @@ fn dto(
         duration_ms,
         result_message_id,
         agent_reported,
+        has_work_item,
+        work_item_number,
     }
 }
 
@@ -315,7 +340,7 @@ pub async fn list(
     let viewer = principal.member_id;
     let jobs = scope.board.include_jobs;
 
-    let (page, leased) = settle(
+    let (page, leased, item_numbers) = settle(
         "work_board.list",
         tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -325,6 +350,7 @@ pub async fn list(
                 // ADR-0200 `claimed`: a queued run whose delivery job is leased.
                 // The claim's own predicate (momo-outbox), as the run reads use.
                 let mut leased = std::collections::HashSet::new();
+                let mut item_numbers = std::collections::HashMap::new();
                 if jobs {
                     let queued: Vec<(Uuid, Uuid)> = page
                         .items
@@ -344,8 +370,17 @@ pub async fn list(
                             leased.insert(fact.run_id);
                         }
                     }
+                    item_numbers = visible_item_numbers_in_tx(
+                        conn,
+                        workspace_id,
+                        viewer,
+                        page.items
+                            .iter()
+                            .filter_map(|item| item.run.as_ref()?.work_item_id),
+                    )
+                    .await?;
                 }
-                Ok(Ok((page, leased)))
+                Ok(Ok((page, leased, item_numbers)))
             })
         })
         .await,
@@ -355,7 +390,7 @@ pub async fn list(
         sessions: page
             .items
             .into_iter()
-            .map(|item| dto(item, jobs, &leased))
+            .map(|item| dto(item, jobs, &leased, &item_numbers))
             .collect(),
         who: scope.echo_who,
     }))
@@ -389,7 +424,7 @@ pub async fn get_one(
     )?;
     match item {
         Some(item) => Ok(Json(SharedWorkSessionResponse {
-            session: dto(item, false, &std::collections::HashSet::new()),
+            session: dto(item, false, &Default::default(), &Default::default()),
         })),
         None => Err(ApiError::not_found(NOT_FOUND)),
     }

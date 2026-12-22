@@ -170,6 +170,11 @@ pub(crate) struct DeliverRequest {
     /// tombstone in this transaction, on a real insert only (a `deduped` retry answers the stored
     /// message). `false` for the scheduler, whose timed send carries no such choice yet.
     pub suppress_unfurl: bool,
+    /// #8071 (ADR-0222 증보 K1): **a person on a full app session sent this just now** — the send's runs
+    /// carry `called_via = 'app'`. Required, so every sender answers for itself: the REST send says it
+    /// from the `FullPersonSession` marker, 「지금 보내기」 passes the same marker through the scheduler's
+    /// delivery, and the timed tick, the lock-screen reply and the server's own template say `false`.
+    pub called_from_app: bool,
     pub gates: DeliverGates,
 }
 
@@ -238,6 +243,7 @@ pub(crate) async fn deliver_message_via_in_tx(
         requested_apps,
         also_in_channel,
         suppress_unfurl,
+        called_from_app,
         gates,
     } = request;
     let channel_id = message.channel_id;
@@ -383,6 +389,7 @@ pub(crate) async fn deliver_message_via_in_tx(
                 inplace_grant_enabled: gates.inplace_grant_enabled,
                 shared_runner_allowed_models: &gates.shared_runner_allowed_models,
                 routing: requested_routing.as_ref(),
+                called_from_app,
             },
         )
         .await?
