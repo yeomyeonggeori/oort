@@ -740,6 +740,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         status_eyes_stop,
     )
     .await;
+    // #8164: a server just installed with a password seats the default identity in its first
+    // workspace here, once, before anyone can sign in. Nothing on any other server or boot.
+    momo_server::routes::default_identity::seat_password_installed_workspace(&state).await;
     // #8071 (ADR-0222 증보 K7): work items made from runs, on its own one-connection `momo_app` pool.
     // It runs with the switch off too: the triggers do not know the switch, so somebody has to empty
     // the list.

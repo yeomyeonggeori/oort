@@ -361,6 +361,7 @@ POST	/v1/workspaces/{ws}/cloud-boxes/{box}/start	routes::cloud_boxes::start	auth
 POST	/v1/workspaces/{ws}/cloud-boxes/{box}/stop	routes::cloud_boxes::stop	auth::require_principal	-
 POST	/v1/workspaces/{ws}/cohosted-agent/connect	routes::cohosted_agent::connect	auth::require_principal	-
 POST	/v1/workspaces/{ws}/cohosted-agent/probe	routes::cohosted_agent::probe	auth::require_principal	-
+POST	/v1/workspaces/{ws}/default-identity	routes::default_identity::seat	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/authorization-requests/approve	routes::dev_login_oauth::approve	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/authorization-requests/deny	routes::dev_login_oauth::deny	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/credentials	routes::dev_access::issue	auth::require_principal	-
