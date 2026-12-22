@@ -2731,13 +2731,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "接收新消息提醒"
+      "value": "接收呼叫提醒"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "所选频道有新消息或有人呼叫它时会知道，但看不到内容。"
+      "value": "知道所选频道中有人呼叫它，也可能知道有其他新消息，但看不到内容。"
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2755,7 +2755,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "读取发给它的消息和任务"
+      "value": "读取发给它的消息"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
@@ -2803,7 +2803,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "汇报进度并回答"
+      "value": "回答"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [

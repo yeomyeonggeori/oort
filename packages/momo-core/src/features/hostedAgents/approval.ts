@@ -143,9 +143,8 @@ export const DEFAULT_HOSTED_SCOPES: readonly HostedAgentScope[] = [
   "agent:runs:callback",
 ];
 
-/** 붙여 넣는 지시(받은함 → 일감 → 진행 · 답)가 부르는 도구의 권한. 하나라도 없으면 부름이 답으로 끝나지 않는다. */
+/** 하나라도 없으면 부름이 답으로 끝나지 않고 대기로 남는 권한. 받은함과 글쓰기는 없어도 끝난다(서버에서 잼, #8068). */
 const ANSWERING_SCOPES: readonly HostedAgentScope[] = [
-  "agent:inbox:read",
   "agent:jobs:read",
   "agent:runs:callback",
 ];
@@ -360,15 +359,15 @@ function scopeAction(scope: HostedAgentScope): string | null {
       // 이미 말한다.
       return null;
     case "agent:inbox:read":
-      return "새 글 알림 받기";
+      return "부름 알림 받기";
     case "messages:read":
       return "지난 대화 읽기";
     case "messages:write":
       return "메시지 쓰기";
     case "agent:jobs:read":
-      return "자기에게 온 글과 맡긴 일 읽기";
+      return "자기에게 온 글 읽기";
     case "agent:runs:callback":
-      return "진행 알리고 답하기";
+      return "답하기";
     case "workspace:propose":
       // 「제안」이라는 낱말이 결과 문장에서도 빠지지 않는다. 이 목록은 한 줄에
       // 하나씩 붙어 한 문장이 되므로, 여기서 「워크스페이스 변경」이라고만 쓰면

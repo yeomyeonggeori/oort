@@ -2814,13 +2814,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "새 글 알림 받기"
+      "value": "부름 알림 받기"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "고른 채널에 새 글이 올라오거나 이 에이전트를 부르면 알아요. 내용은 보지 못해요."
+      "value": "고른 채널에서 이 에이전트를 부르면 알아요. 다른 새 글이 온 것도 알 수 있지만, 내용은 보지 못해요."
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2838,7 +2838,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "자기에게 온 글과 맡긴 일 읽기"
+      "value": "자기에게 온 글 읽기"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
@@ -2886,7 +2886,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "진행 알리고 답하기"
+      "value": "답하기"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [

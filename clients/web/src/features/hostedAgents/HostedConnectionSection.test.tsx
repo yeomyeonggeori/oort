@@ -242,7 +242,7 @@ describe("이미 연결된 에이전트의 모자란 권한 (#8068)", () => {
     const host = mountLedger(wireConnection({ status: "active", approvedScopes: before }));
     await waitFor(() => missing(host) !== null, "missing scopes");
     expect(missing(host)).toContain("새로 연결해 주세요");
-    expect(missing(host)).toContain("자기에게 온 글과 맡긴 일 읽기 · 진행 알리고 답하기");
+    expect(missing(host)).toContain("자기에게 온 글 읽기 · 답하기");
   });
 
   it("권한이 다 있거나 아직 연결 중이면 말하지 않는다", async () => {

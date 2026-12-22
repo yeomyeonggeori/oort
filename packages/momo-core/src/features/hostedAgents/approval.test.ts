@@ -190,12 +190,16 @@ describe("RED PROOF ④ 접속 권한은 꺼지지 않는다", () => {
     expect(
       missingAnswerScopeKeys(["agent:port:connect", "agent:inbox:read", "messages:write"])
     ).toEqual(["hostedAgents.scope.jobsRead", "hostedAgents.scope.runsCallback"]);
+    // 받은함 없이 일감만 받는 연결도 답까지 간다. 되는 연결에 새로 연결하라고 하지 않는다.
+    expect(
+      missingAnswerScopeKeys(["agent:port:connect", "agent:jobs:read", "agent:runs:callback"])
+    ).toEqual([]);
   });
 
   it("알림 권한은 글 내용을 준다고 말하지 않는다 (#8068)", () => {
     // 받은함은 글의 번호만 준다. 본문을 읽는다고 적으면 이 줄만 켠 사람이 반대로 안다.
     expect(ko("hostedAgents.scope.inboxReadDetail")).toContain("내용은 보지 못해요");
-    expect(en("hostedAgents.scope.inboxReadDetail")).toContain("can’t see what the message says");
+    expect(en("hostedAgents.scope.inboxReadDetail")).toContain("can’t see what they say");
   });
 
   it("모든 권한 줄이 자기 결과 문장을 갖는다", () => {
@@ -309,7 +313,7 @@ describe("RED PROOF ③ 접힌 권한 줄은 켠 것을 빠뜨리지 않는다 (
   it("동의 화면의 요약에서도 접속은 행동 목록에 들어가지 않는다", () => {
     expect(scopeActionList(["agent:port:connect"])).toEqual([]);
     expect(scopeActionList(["agent:port:connect", "agent:jobs:read"])).toEqual([
-      "자기에게 온 글과 맡긴 일 읽기",
+      "자기에게 온 글 읽기",
     ]);
   });
 });

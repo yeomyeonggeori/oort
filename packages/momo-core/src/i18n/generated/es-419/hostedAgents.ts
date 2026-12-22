@@ -2800,13 +2800,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "Recibir avisos de mensajes nuevos"
+      "value": "Saber cuándo lo llaman"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "Sabe cuándo llega un mensaje nuevo o lo llaman en los canales que elijas. No puede ver lo que dice."
+      "value": "Sabe cuándo lo llaman en los canales que elijas y puede saber cuándo llegan otros mensajes. No puede ver lo que dicen."
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2824,7 +2824,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "Leer los mensajes dirigidos a él y sus tareas"
+      "value": "Leer los mensajes dirigidos a él"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
@@ -2872,7 +2872,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "Informar el avance y responder"
+      "value": "Responder"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [

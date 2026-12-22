@@ -390,7 +390,7 @@ describe("승인 단계 권한 목록의 먼저 제안 (workspace:initiate, ADR-
     await act(async () => {
       jobs?.click();
     });
-    expect(missing()?.textContent).toContain("자기에게 온 글과 맡긴 일 읽기");
-    expect(missing()?.textContent).not.toContain("진행 알리고 답하기");
+    expect(missing()?.textContent).toContain("자기에게 온 글 읽기");
+    expect(missing()?.textContent).not.toContain("답하기");
   });
 });

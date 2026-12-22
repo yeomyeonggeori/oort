@@ -2667,13 +2667,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.inboxRead": [
     {
       "type": 0,
-      "value": "新着の通知を受け取る"
+      "value": "呼ばれたら通知を受け取る"
     }
   ],
   "hostedAgents.scope.inboxReadDetail": [
     {
       "type": 0,
-      "value": "選んだチャンネルに新しいメッセージが届いたときや、呼ばれたときにわかります。内容は見られません。"
+      "value": "選んだチャンネルで呼ばれたことがわかります。ほかの新着がわかることもありますが、内容は見られません。"
     }
   ],
   "hostedAgents.scope.initiate": [
@@ -2691,7 +2691,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.jobsRead": [
     {
       "type": 0,
-      "value": "自分あてのメッセージと作業を読む"
+      "value": "自分あてのメッセージを読む"
     }
   ],
   "hostedAgents.scope.jobsReadDetail": [
@@ -2739,7 +2739,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.scope.runsCallback": [
     {
       "type": 0,
-      "value": "進み具合を知らせて答える"
+      "value": "答える"
     }
   ],
   "hostedAgents.scope.runsCallbackDetail": [
