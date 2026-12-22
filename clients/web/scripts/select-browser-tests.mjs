@@ -84,7 +84,7 @@ function importsOf(file) {
     const path = specifier.startsWith("@/") ? resolve(WEB, "src", specifier.slice(2))
       : specifier.startsWith("/") ? resolve(WEB, specifier.slice(1))
       : resolve(WEB, dirname(file), specifier);
-    if (/\.(?:css|json|svg|png|woff2?)(?:\?|$)/.test(path)) continue;
+    if (/\.(?:css|json|svg|png|webp|woff2?)(?:\?|$)/.test(path)) continue;
     const target = ts.resolveModuleName(path, filename, {
       moduleResolution: ts.ModuleResolutionKind.Bundler,
       allowJs: true,

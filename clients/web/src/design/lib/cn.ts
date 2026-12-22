@@ -155,6 +155,7 @@ export const NAMED_MEASURES = [
   "admin-max",
   "admin-hero-avatar",
   "cometto-band",
+  "cometto-empty",
   "band-action",
   "loader-hero",
   "loader-bleed",
