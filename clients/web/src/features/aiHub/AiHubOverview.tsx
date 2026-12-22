@@ -10,7 +10,7 @@ import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AgentNameLinks } from "./AgentNameLinks";
-import { StateWord } from "./StateWord";
+import { StateWord } from "@/design/ui/state-word";
 import type { ChipTone, HubCardId, HubCardView } from "./aiHubOverviewModel";
 import { useAiHubOverview } from "./useAiHubOverview";
 

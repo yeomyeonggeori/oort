@@ -34,6 +34,7 @@
   "common.permission.operatorOnly": "僅營運者可變更",
   "common.permission.workspaceAdminOnly": "僅擁有者與管理員可變更",
   "common.galleryAdmin.heading": "管理畫面元件",
+  "common.galleryAdmin.newPartsHeading": "新增元件",
   "common.galleryAdmin.cardHeadLabel": "卡片標題",
   "common.galleryAdmin.cardHeadSampleTitle": "團隊分區",
   "common.galleryAdmin.cardHeadCount": "3 項",

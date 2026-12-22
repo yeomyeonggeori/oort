@@ -2179,13 +2179,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "タブが前面にあり対象が画面に見えている場合は通知しません。同じ種類が続くとまとめて送ります。このタブが開いている間だけ届きます。タブタイトルの（数字）は通知設定に関係なく常に表示されます。種類別の OS 通知オフはこのデバイスにのみ保存されます。"
+      "value": "このタブが開いている間だけ届きます。種類別のオフはこのデバイスにのみ保存されます。"
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "ウィンドウが前面にあり対象が画面に見えている場合は通知しません。同じ種類が続くとまとめて送ります。リマインダーは期限になるとアプリが前面にあっても通知します。種類別の OS 通知オフはこのデバイスにのみ保存されます。"
+      "value": "リマインダーは期限になるとアプリが前面にあっても通知します。種類別のオフはこのデバイスにのみ保存されます。"
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -5229,7 +5229,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "このサーバーに接続されたAIサブスクリプションの残り利用量を割合で表示します。費用は下に別に表示します。"
+      "value": "このサーバーに接続したAIサブスクリプションの残量です。"
     }
   ],
   "settings.quota.emptyDetail": [
@@ -5943,13 +5943,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "メッセンジャーとデスクトップ作業空間で使うショートカットです。変更したキーはこのデバイスにのみ保存されます。ターミナルにフォーカスがあるときはターミナルが優先されます。下のキーを変更してもターミナルからアプリへ渡るキーは増えません。"
+      "value": "ターミナルにフォーカスがあるときはターミナルが優先されます。"
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "メッセンジャー内で使うショートカットです。変更したキーはこのブラウザーにのみ保存されます。ブラウザーが優先するキー（新しいタブ、再読み込みなど）や入力欄の書式キー（太字、斜体）は割り当てられません。「デスクトップ専用」のキーはデスクトップアプリでのみ動作します。"
+      "value": "ブラウザーが優先するキー（新しいタブ、再読み込みなど）や入力欄の書式キー（太字、斜体）は割り当てられません。"
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -6733,7 +6733,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "ライトとダークの両方を持つテーマのみ表示しています。片方のみのテーマはライトまたはダークから選んでください。"
+      "value": "片方のみのテーマはライトまたはダークから選んでください。"
     }
   ],
   "settings.themeCard.modeDark": [
@@ -6799,7 +6799,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "アプリ全体で使う配色です。ライトとダークの両方を持つテーマはカラーモードに合わせて切り替わります。"
+      "value": "ライトとダークの両方を持つテーマはカラーモードに合わせて切り替わります。"
     }
   ],
   "settings.themeCard.styleLabel": [

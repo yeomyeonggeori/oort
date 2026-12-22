@@ -47,6 +47,7 @@
   "common.permission.operatorOnly": "운영자만 바꿔요",
   "common.permission.workspaceAdminOnly": "소유자·관리자만 바꿔요",
   "common.galleryAdmin.heading": "관리 화면 부품",
+  "common.galleryAdmin.newPartsHeading": "새로 들어온 부품",
   "common.galleryAdmin.cardHeadLabel": "카드 머리",
   "common.galleryAdmin.cardHeadSampleTitle": "팀 구획",
   "common.galleryAdmin.cardHeadCount": "3개",

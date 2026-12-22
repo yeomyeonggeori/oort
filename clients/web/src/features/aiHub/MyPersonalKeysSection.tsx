@@ -21,7 +21,7 @@ import {
 import { cn } from "@/design/lib/cn";
 import { useSession } from "@/app/session";
 import { InlineBanner, Skeleton } from "@/features/common/States";
-import { StateWord } from "./StateWord";
+import { StateWord } from "@/design/ui/state-word";
 import { rosterQueryKey, useDirectory } from "@/features/workspace/useWorkspace";
 import {
   createPersonalKeyAgent,
