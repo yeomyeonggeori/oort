@@ -19,7 +19,7 @@ import { loadCauseOf } from "@/features/common/loadFailure";
 import { EmptyInvite, Skeleton } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useExpressions } from "./context";
-import { MakeStepError, makeFailureKey, resumeAttempt, runMakeAttempt, wordsRefusedHere, type MakeAttempt } from "./makeFlow";
+import { MakeStepError, makeFailureKey, resumeAttempt, runMakeAttempt, wordsRefusedIn, type MakeAttempt } from "./makeFlow";
 import type { MakeAsk } from "./makeAsks";
 import { useMakeAgents } from "./useMakeAgents";
 
@@ -54,7 +54,7 @@ export function ExpressionWordForm({ word, onPhoto, onAsked, onClose }: {
   const [invalid, setInvalid] = useState<PlainMessageKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<PlainMessageKey | null>(null);
-  const [refused, setRefused] = useState(wordsRefusedHere);
+  const [refused, setRefused] = useState(() => store !== null && wordsRefusedIn(store.workspaceId));
   const lock = useRef(false);
   const alive = useRef(true);
   const attempt = useRef<MakeAttempt | null>(null);
@@ -92,7 +92,7 @@ export function ExpressionWordForm({ word, onPhoto, onAsked, onClose }: {
       if (outcome !== "cancelled") sent(outcome, label, agent.displayName);
     } catch (cause) {
       if (!alive.current) return;
-      if (wordsRefusedHere()) setRefused(true);
+      if (wordsRefusedIn(store.workspaceId)) setRefused(true);
       else setError(makeFailureKey(cause instanceof MakeStepError ? cause.step : "send", cause instanceof MakeStepError ? cause.cause : cause));
     } finally {
       lock.current = false;

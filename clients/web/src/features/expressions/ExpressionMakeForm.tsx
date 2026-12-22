@@ -34,7 +34,7 @@ import type { UploadHandle } from "@/features/attachments/uploadTransport";
 import { EXPRESSION_FILE_ACCEPT, validExpressionFile } from "./media";
 import { useExpressions } from "./context";
 import { ExpressionMakePreview } from "./ExpressionMakePreview";
-import { MakeStepError, makeFailureKey, resumeAttempt, runMakeAttempt, wordsRefusedHere, type MakeAttempt, type MakeStep } from "./makeFlow";
+import { MakeStepError, makeFailureKey, resumeAttempt, runMakeAttempt, wordsRefusedIn, type MakeAttempt, type MakeStep } from "./makeFlow";
 import { useMakeAgents } from "./useMakeAgents";
 import { useReduceMotion } from "./useReduceMotion";
 import { BlockedReason } from "@/features/common/BlockedReason";
@@ -214,7 +214,7 @@ export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
     const problems: Invalid = {};
     if (photoIssue !== null) problems.photo = PHOTO_KEYS[photoIssue];
     // 이 서버가 말만으로는 못 만든다고 이미 답했으면 다시 보내 보지 않는다.
-    else if (file === null && wordsRefusedHere()) problems.photo = "expressions.make.wordsUnsupported";
+    else if (file === null && store && wordsRefusedIn(store.workspaceId)) problems.photo = "expressions.make.wordsUnsupported";
     const check = checkMakeSelection({ photo: file !== null, presets: pick.presets, still: pick.still, note, size: MAKE_DEFAULT_SIZE });
     if (!check.ok) {
       const ofNote = check.issues.filter((issue) => issue === "note_too_long" || (issue === "words_missing" && problems.photo === undefined));

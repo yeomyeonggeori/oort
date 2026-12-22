@@ -47,7 +47,11 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/directory": { button: 2 },
   "features/downloads": { button: 2 },
   "features/emoji": { button: 4, dialogPad: 1 },
-  "features/expressions": { button: 7, input: 5, textarea: 2 },
+  // features/expressions: #8136. button +1 = 이모티콘 창의 전폭 줄 「‘배고파’ 만들기」(확정 시안 「없을 때」). 공용 Button은
+  // 전폭에서 눌림 스케일이 붙고(B4-3) `ListRow`는 아바타와 두 층 글의 줄이라, #7506 줄처럼 채움 전용 행 단추로 짠다.
+  // input +1 = 입력창 위 등록 줄의 「등록해도 되는 그림이에요」 체크(ADR-0218 D6 저장 권한 확인). 공용 체크 부품이 없다
+  // (components.md 「입력」). 켜고 끄는 설정이 아니라 한 번의 확인이라 Switch가 아니고, ExpressionDraftCard의 체크와 같은 꼴이다.
+  "features/expressions": { button: 8, input: 6, textarea: 2 },
   "features/github": { input: 3, textarea: 1, dialogPad: 1 },
   "features/hostedAgents": { button: 1, input: 1, textarea: 1 },
   "features/huddles": { button: 1, input: 1 },

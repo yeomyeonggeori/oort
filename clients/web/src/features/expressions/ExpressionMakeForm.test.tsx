@@ -19,7 +19,7 @@ import { ExpressionStore } from "./ExpressionStore";
 import { createExpressionFixtureTransport } from "./transport";
 import { ExpressionsContext } from "./context";
 import { ExpressionMakeForm } from "./ExpressionMakeForm";
-import { forgetRefusedServersForTest } from "./makeFlow";
+import { forgetWordsRefusedForTest } from "./makeFlow";
 import { TeamExpressionsPanel } from "./TeamExpressionsPanel";
 import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
 import { MAKE_FIXTURE_AGENT, MAKE_FIXTURE_AGENT_B, MAKE_FIXTURE_AGENT_B_ID, MAKE_FIXTURE_AGENT_ID, makeFixtureAgent, makeFixturePhoto } from "./makeFixtures";
@@ -51,7 +51,7 @@ const BANNED = [["그", "리기"], ["그", "려"], ["그", "리는"]].map((parts
 const hasBanned = (text: string) => BANNED.some((word) => text.includes(word));
 
 function setup(roster: RosterMember[] = [MAKE_FIXTURE_AGENT]) {
-  forgetRefusedServersForTest();
+  forgetWordsRefusedForTest();
   order.length = 0;
   api.fetchRoster.mockReset().mockResolvedValue(roster);
   api.openDirectMessage.mockReset().mockImplementation(async (_workspace: string, memberId: string) => { order.push("dm"); return { channel: dmFor(memberId === MAKE_FIXTURE_AGENT_B_ID ? DM_B_ID : DM_ID), created: true }; });

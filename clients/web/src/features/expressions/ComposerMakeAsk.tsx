@@ -1,7 +1,7 @@
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { fetchAgentRuns, fetchMessages } from "@momo/core/lib/api";
 import { expressionChoice } from "@momo/core/features/expressions/cards";
@@ -13,6 +13,7 @@ import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { useSettledApproval } from "@/features/timeline/settledApprovals";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { decideExpression, ExpressionDecisionError } from "./approvalDecision";
 import { useExpressions } from "./context";
 import { ExpressionImage } from "./ExpressionImage";
@@ -56,12 +57,14 @@ export function ComposerMakeAsk({ scope, onRegistered, onDismiss }: {
   return ask === null ? null : <AskRow key={ask.messageId} ask={ask} close={() => { setMakeAsk(scope, null); onDismiss(); }} onRegistered={onRegistered} />;
 }
 
-function useMakeResult(ask: MakeAsk): MakeResult {
+/** 그 대화를 더는 읽을 수 없으면(401 · 403 · 404) null 이다: 받아 둔 그림도 함께 걷힌다. 지나가는 실패에는 받아 둔 것이 남는다. */
+function useMakeResult(ask: MakeAsk): MakeResult | null {
   const { workspaceId, realtime } = useSession();
   const client = useQueryClient();
   const key = ["expression-make-ask", workspaceId, ask.messageId];
-  const { data } = useQuery({
+  const { data, denied } = useGuardedCachedQuery<MakeResult>({
     queryKey: key,
+    keepPrevious: true,
     queryFn: async () => {
       const [runs, page] = await Promise.all([
         fetchAgentRuns(workspaceId, ask.channelId),
@@ -76,19 +79,19 @@ function useMakeResult(ask: MakeAsk): MakeResult {
     const refresh = () => void client.invalidateQueries({ queryKey: ["expression-make-ask", workspaceId, ask.messageId] });
     return realtime.subscribeChannel(workspaceId, ask.channelId, { onSubscribed: refresh, onMessage: refresh });
   }, [realtime, client, workspaceId, ask.channelId, ask.messageId]);
-  return data ?? { kind: "sent" };
+  return denied ? null : data ?? { kind: "sent" };
 }
 
 function AskRow({ ask, close, onRegistered }: { ask: MakeAsk; close: () => void; onRegistered: () => void }) {
   const formatMessage = useFormatMessage();
   const navigate = useNavigate();
   const result = useMakeResult(ask);
-  // 대화의 카드에서 먼저 정했으면 이 줄은 할 일이 없다.
-  const settled = result.kind === "settled";
+  // 대화의 카드에서 먼저 정했거나 그 대화를 더는 볼 수 없으면 이 줄은 할 일이 없다.
+  const over = result === null || result.kind === "settled";
   const closeRef = useRef(close);
   closeRef.current = close;
-  useEffect(() => { if (settled) closeRef.current(); }, [settled]);
-  if (result.kind === "settled") return null;
+  useEffect(() => { if (over) closeRef.current(); }, [over]);
+  if (result === null || result.kind === "settled") return null;
   return <div role="group" aria-label={formatMessage("expressions.ask.label")} className="attachment-tray" data-testid="composer-make-ask" data-state={result.kind}>
     <div className="mb-2 flex max-w-full flex-col gap-2 rounded-md border border-line bg-surface px-3 py-2">
       {result.kind === "ready"
@@ -149,7 +152,7 @@ function ReadyAsk({ result: { approvalId, draft }, onRegistered, close }: { resu
     </div>
     {error !== null && <p role="alert" className="break-keep text-meta text-danger">{formatMessage(error)}</p>}
     <div className="flex items-center justify-between gap-3">
-      <label className="flex items-center gap-2 break-keep text-meta text-ink"><input type="checkbox" checked={rights} disabled={busy} onChange={(event) => setRights(event.target.checked)} className="focus-visible:focus-ring" />{formatMessage("expressions.ask.rights")}</label>
+      <label className="flex items-center gap-2 break-keep text-meta text-ink active:bg-surface-pressed"><input type="checkbox" checked={rights} disabled={busy} onChange={(event) => setRights(event.target.checked)} className="focus-visible:focus-ring" />{formatMessage("expressions.ask.rights")}</label>
       <Button type="button" size="sm" disabled={offline || !viewed || !rights} busy={busy} onClick={() => void register()}>{formatMessage(busy ? "expressions.draft.approving" : "expressions.ask.register")}</Button>
     </div>
   </>;

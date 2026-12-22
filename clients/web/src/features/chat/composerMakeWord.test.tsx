@@ -15,7 +15,7 @@ import { ExpressionStore } from "@/features/expressions/ExpressionStore";
 import { ExpressionsContext } from "@/features/expressions/context";
 import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressionsPanel";
 import { resetMakeAsksForTest } from "@/features/expressions/makeAsks";
-import { forgetRefusedServersForTest } from "@/features/expressions/makeFlow";
+import { forgetWordsRefusedForTest } from "@/features/expressions/makeFlow";
 import { makeFixtureAgent } from "@/features/expressions/makeFixtures";
 import { resetSuggestMemoryForTest } from "@/features/expressions/suggestMemory";
 import { resetSettledApprovalsForTest } from "@/features/timeline/settledApprovals";
@@ -51,7 +51,7 @@ beforeEach(() => {
   api.listChannels.mockResolvedValue([CHANNEL]);
   api.fetchWorkHosts.mockResolvedValue([]);
   library = [made(61, "축하", ["축하"])];
-  resetMakeAsksForTest(); forgetRefusedServersForTest(); resetSuggestMemoryForTest(); resetSettledApprovalsForTest();
+  resetMakeAsksForTest(); forgetWordsRefusedForTest(); resetSuggestMemoryForTest(); resetSettledApprovalsForTest();
   clearDraft(FIXTURE_WORKSPACE_ID, CH);
   localStorage.clear();
   vi.stubGlobal("matchMedia", vi.fn().mockImplementation(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
@@ -170,6 +170,21 @@ it.each([
   await ask(view);
   await waitFor(() => expect(view.getByTestId("composer-make-ask").textContent).toContain(line));
   expect(view.queryByRole("button", { name: "등록하기" })).toBeNull();
+});
+
+it("그 대화를 더는 볼 수 없으면 받아 둔 그림도 걷혀요. 지나가는 실패에는 그대로 있어요", async () => {
+  api.fetchAgentRuns.mockResolvedValue([run("awaiting_approval")]);
+  api.fetchMessages.mockResolvedValue({ messages: [card()] });
+  const { view, client } = await mount();
+  await ask(view);
+  await waitFor(() => expect(view.getByTestId("composer-make-ask").dataset.state).toBe("ready"));
+  const again = () => act(async () => { await client.invalidateQueries({ queryKey: ["expression-make-ask"] }); });
+  api.fetchMessages.mockRejectedValue(new ApiError(500, "down"));
+  await again();
+  expect(view.getByTestId("composer-make-ask").dataset.state).toBe("ready");
+  api.fetchMessages.mockRejectedValue(new ApiError(403, "not a member"));
+  await again();
+  await waitFor(() => expect(view.queryByTestId("composer-make-ask")).toBeNull());
 });
 
 it("말로 부탁하는 길을 모르는 서버면 그렇다고 말하고, 다음에는 보내기 전에 말해요", async () => {

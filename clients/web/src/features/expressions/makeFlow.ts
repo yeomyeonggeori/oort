@@ -8,7 +8,6 @@ import {
   type Channel,
   type Message,
 } from "@momo/core/lib/api";
-import { apiBase } from "@momo/core/runtime/host";
 import { verdictForRequestFailure, verdictForTransferFailure } from "@momo/core/features/connection/uploadFailure";
 import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
 import { putAttachmentBytes, type UploadHandle, type UploadResult } from "@/features/attachments/uploadTransport";
@@ -144,7 +143,7 @@ export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, 
     const message = await sendMessage(workspaceId, channel.id, attempt.clientMsgId, attempt.body, attachmentId === undefined ? { expressionMake: true } : { attachmentIds: [attachmentId] });
     return { channel, message };
   } catch (cause) {
-    if (attempt.file === null && isWordsUnsupported(cause)) refusedServers.add(apiBase());
+    if (attempt.file === null && isWordsUnsupported(cause)) refusedWorkspaces.add(workspaceId);
     throw new MakeStepError("send", cause);
   }
 }
@@ -152,12 +151,13 @@ export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, 
 // 말만으로 부탁하는 표시를 모르는 서버는 글을 저장하지 않고 422로 답한다(코드 없음). 능력을 미리 물을 길이 서버에 없어서, 한 번 들은 답을 앱이 켜져 있는
 // 동안 기억하고 다음부터는 보내기 전에 말한다.
 const UNKNOWN_KEY_STATUS = 422;
-const refusedServers = new Set<string>();
+// 열쇠는 워크스페이스다: 한 워크스페이스는 한 서버에만 있어서 서버 주소를 읽을 까닭이 없다.
+const refusedWorkspaces = new Set<string>();
 const isWordsUnsupported = (cause: unknown): boolean => cause instanceof ApiError && cause.status === UNKNOWN_KEY_STATUS && cause.code === undefined;
-/** 이 서버가 말만으로 부탁하는 길을 모른다고 이미 답했는가. */
-export const wordsRefusedHere = (): boolean => refusedServers.has(apiBase());
-export function forgetRefusedServersForTest(): void {
-  refusedServers.clear();
+/** 이 워크스페이스의 서버가 말만으로 부탁하는 길을 모른다고 이미 답했는가. */
+export const wordsRefusedIn = (workspaceId: string): boolean => refusedWorkspaces.has(workspaceId);
+export function forgetWordsRefusedForTest(): void {
+  refusedWorkspaces.clear();
 }
 
 function statusOf(cause: unknown): number | undefined {
