@@ -2122,7 +2122,7 @@ impl AgentWorker {
         }
 
         // #4820 C2b 2부 — the hosted expression door. A photo turn of the co-hosted Hermes, or a person's
-        // words-only 「만들기」 request to it (#8136, ADR-0218 §21) — not a welcome, not a resume — is decided
+        // words-only 「만들기」 request to it (#8136, ADR-0218 §22) — not a welcome, not a resume — is decided
         // here, **before** anything costs: first the operator's strict-media attestation (3부: absent, the door is shut and this is an ordinary turn — the `Ordinary` arm,
         // not even a photo or marker lookup), then the run's state, the requester and the agent's ceiling of waiting
         // cards (#4829's cheap refusals), and a refusal ends the turn without a model call.

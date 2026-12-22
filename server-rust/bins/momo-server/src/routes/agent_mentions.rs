@@ -714,7 +714,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // block is a choice a queued turn did not make, and a thread reply would
         // be answered under the first message's thread. The folded turn keeps the
         // first message as its trigger (the answer quotes it); the later one is
-        // read from the refreshed `recent_messages`. A words-only 「만들기」 request (#8136, ADR-0218 §21)
+        // read from the refreshed `recent_messages`. A words-only 「만들기」 request (#8136, ADR-0218 §22)
         // is such a choice too: folded into a queued ordinary turn it would be answered in words and its
         // picture would never be made, so it gets a turn of its own.
         if *addressing == Addressing::DirectMessage

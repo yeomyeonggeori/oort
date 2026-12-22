@@ -79,7 +79,7 @@ pub mod dm_closure;
 /// ADR-0177 증보 2026-11-14 D15~D17 / #5822 — 1:1 「대화 나가기」: the requester's own read floor.
 pub mod dm_leave;
 pub mod error;
-/// ADR-0218 §21 (#8136) — the marker of a words-only 「만들기」 request, and who may be believed about it.
+/// ADR-0218 §22 (#8136) — the marker of a words-only 「만들기」 request, and who may be believed about it.
 pub mod expression_make;
 /// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
 pub mod file_collection;

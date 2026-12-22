@@ -179,7 +179,7 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
         // server's. A person's, an agent token's or a webhook's props cannot carry it; a
         // webhook's `metadata.signal` stays the sender's own data under its prefixed key.
         || key == SIGNAL_PROPS_KEY
-        // ADR-0218 §21 (#8136): `expressionMake` says a person sent the 「만들기」 form, and the hosted
+        // ADR-0218 §22 (#8136): `expressionMake` says a person sent the 「만들기」 form, and the hosted
         // picture door opens on it. Only `routes::expression_make` writes it, from the validated field.
         || key == momo_messaging::PROP_EXPRESSION_MAKE
 }
@@ -944,7 +944,7 @@ pub async fn send(
     // lets the send do anything a person's own session could not. Its body was already
     // held to the allow-list by [`dev_send_body_gate`] before this handler ran.
     dev_credential: Option<Extension<DevCredential>>,
-    // ADR-0218 §21 (#8136): present only for a person's plain app session. Read by the
+    // ADR-0218 §22 (#8136): present only for a person's plain app session. Read by the
     // `expressionMake` judgement alone; every other send is the same with and without it.
     full_person_session: Option<Extension<FullPersonSession>>,
     Json(request): Json<SendMessageRequest>,
@@ -973,7 +973,7 @@ pub async fn send(
     // ADR-0158 D1~D4 — shape and vocabulary, on the same "before any connection"
     // rule. The run binding below cannot join it there: it is a tenant read.
     let refine = harness_refine(&request, message_type)?;
-    // ADR-0218 §21 (#8136) — who may mark a words-only 「만들기」 request, and on what shape of send.
+    // ADR-0218 §22 (#8136) — who may mark a words-only 「만들기」 request, and on what shape of send.
     let expression_make =
         crate::routes::expression_make::judge(&request, &principal, full_person_session.is_some())?;
 
@@ -3257,7 +3257,7 @@ mod tests {
         assert_eq!(stored["note"], "kept");
     }
 
-    /// #8136 (ADR-0218 §21): the 「만들기」 marker is the server's — a REST send and a webhook have it dropped.
+    /// #8136 (ADR-0218 §22): the 「만들기」 marker is the server's — a REST send and a webhook have it dropped.
     #[test]
     fn a_props_map_cannot_forge_the_make_marker() {
         assert!(is_server_owned_props_key("expressionMake"));

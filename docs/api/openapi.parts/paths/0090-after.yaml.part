@@ -5999,7 +5999,7 @@
             agent or system author, an app that is not an installed and enabled
             official app, more than three distinct ids, or a list longer than 16
             entries as sent (repeats included) — or, with `error.code =
-            expression_make_not_allowed` (ADR-0218 §21), an `expressionMake: true`
+            expression_make_not_allowed` (ADR-0218 §22), an `expressionMake: true`
             that is not a person's own app session sending words alone. Nothing is
             stored. For a
             developer token also (ADR-0216 R12): `error.code`

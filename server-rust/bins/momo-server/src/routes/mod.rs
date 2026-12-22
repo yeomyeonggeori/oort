@@ -74,7 +74,7 @@ pub mod ephemeral;
 /// #1222 — 이벤트 구독: what leaves the workspace, and who said it could.
 pub mod event_subscriptions;
 pub mod expression_grants;
-/// ADR-0218 §21 (#8136) — the send's `expressionMake` field: a words-only 「만들기」 request.
+/// ADR-0218 §22 (#8136) — the send's `expressionMake` field: a words-only 「만들기」 request.
 pub(crate) mod expression_make;
 pub mod expression_photo;
 pub mod expressions;

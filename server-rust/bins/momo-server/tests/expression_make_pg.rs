@@ -1,4 +1,4 @@
-//! #8136 (ADR-0218 §21) — the send request's `expressionMake` field and the server-owned
+//! #8136 (ADR-0218 §22) — the send request's `expressionMake` field and the server-owned
 //! `props.expressionMake` marker, on a real PostgreSQL and a real Axum router (`momo_app`, NOBYPASSRLS).
 //!
 //! | test | what it proves | revert that makes it red |

@@ -1,4 +1,4 @@
-//! #8136 (ADR-0218 §21) — 「말만으로 부탁한 만들기」: the marker a person's 「만들기」 form leaves on its
+//! #8136 (ADR-0218 §22) — 「말만으로 부탁한 만들기」: the marker a person's 「만들기」 form leaves on its
 //! message, and the two questions the server asks of it.
 //!
 //! The marker is `message.props.expressionMake = true` — a JSON **boolean** under a server-owned key. The

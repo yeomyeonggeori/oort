@@ -544,7 +544,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 apps: None,
                 // ADR-0170 증보 2026-11-01 (#4884): not one of the five arguments either.
                 suppress_unfurl: None,
-                // ADR-0218 §21 (#8136): the app's 「만들기」 form, not a tool argument.
+                // ADR-0218 §22 (#8136): the app's 「만들기」 form, not a tool argument.
                 expression_make: None,
             };
             let (_created, Json(message)) = crate::routes::messages::send(

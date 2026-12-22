@@ -1,5 +1,5 @@
 //! 「만들기」 made of words alone — the send request's `expressionMake` field and the server-owned
-//! `message.props.expressionMake` it becomes (ADR-0218 §21, #8136).
+//! `message.props.expressionMake` it becomes (ADR-0218 §22, #8136).
 //!
 //! ```text
 //! POST …/channels/{ch}/messages   { …, "expressionMake": true }

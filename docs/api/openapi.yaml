@@ -19951,7 +19951,7 @@ paths:
             agent or system author, an app that is not an installed and enabled
             official app, more than three distinct ids, or a list longer than 16
             entries as sent (repeats included) — or, with `error.code =
-            expression_make_not_allowed` (ADR-0218 §21), an `expressionMake: true`
+            expression_make_not_allowed` (ADR-0218 §22), an `expressionMake: true`
             that is not a person's own app session sending words alone. Nothing is
             stored. For a
             developer token also (ADR-0216 R12): `error.code`
@@ -36766,7 +36766,7 @@ components:
           type: boolean
           default: false
           description: >
-            ADR-0218 §21 (#8136) — this message is the 「만들기」 form's request, made of
+            ADR-0218 §22 (#8136) — this message is the 「만들기」 form's request, made of
             **words alone**. Accepted only from a person's own app session, on a
             `text` message with a non-empty `body` and no `attachmentIds`, `runId`,
             `stream` or `harnessRefine`; anything else is a `400` with
@@ -36810,7 +36810,7 @@ components:
             webhook-ingress `props`; only the signed GitHub receiver writes them.
             ADR-0113 증보 3 F5 (#4313): `requestedApps` is server-owned too (the
             composer's app chips — send the `apps` field instead), stripped from
-            this map and from webhook-ingress `props`. ADR-0218 §21 (#8136):
+            this map and from webhook-ingress `props`. ADR-0218 §22 (#8136):
             `expressionMake` is server-owned as well (send the `expressionMake`
             field instead), stripped from both. ADR-0235 D1 (#7080): the
             top-level `signal` key is server-owned as well (the signal block) and
@@ -38059,7 +38059,7 @@ components:
             delivery or by `tool_grants`; a client or agent cannot send it, and a
             client draws the chips only on a person-authored message and ignores a
             value that is not such an array.
-            ADR-0218 §21 (#8136) adds the **server-owned** optional key
+            ADR-0218 §22 (#8136) adds the **server-owned** optional key
             `expressionMake: true` on a *person's* message sent from the make form
             without a photo (the send request's `expressionMake`). A client that
             signs what it sends must include the key in the signed props.

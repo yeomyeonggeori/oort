@@ -449,7 +449,7 @@ pub struct SendMessageRequest {
     /// may not send it (R12's allow-list names five keys and this is not one).
     #[serde(default)]
     pub suppress_unfurl: Option<bool>,
-    /// ADR-0218 §21 (#8136) — this message is the 「만들기」 form's request, made of **words alone**.
+    /// ADR-0218 §22 (#8136) — this message is the 「만들기」 form's request, made of **words alone**.
     ///
     /// Optional and additive: absent and `false` are the same request, and a client sends the key only
     /// when it is `true` (closed-world: an older server refuses the unknown key with a code-less 422).

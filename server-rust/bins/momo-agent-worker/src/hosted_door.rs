@@ -1,7 +1,7 @@
 //! #4820 C2b 2부 — the worker's half of the hosted expression door (ADR-0218 증보 G3.7 (b), G3.8, G4, G6).
 //!
 //! A turn of an agent pinned to the co-hosted Hermes **whose trigger message carries the requester's own
-//! photo**, or is **the words-only request a person sent from the 「만들기」 form** (ADR-0218 §21, #8136:
+//! photo**, or is **the words-only request a person sent from the 「만들기」 form** (ADR-0218 §22, #8136:
 //! the server's own marker in a 1:1 DM, never the text), is a *door turn*: the model is called without streaming (Hermes turns a `MEDIA:` line into the
 //! `data:image/…` address only in a final, non-streamed answer), and the one answer is taken apart by
 //! [`momo_workspace_actions::hosted_expression`] — its picture and its one request block — into a card.
@@ -61,7 +61,7 @@ const NOT_RAISED_WORDS_SENTENCE: &str =
 pub(crate) enum DoorTurn {
     /// The requester's own photo is on the trigger.
     Photo,
-    /// The trigger is a person's words-only 「만들기」 request (ADR-0218 §21, #8136).
+    /// The trigger is a person's words-only 「만들기」 request (ADR-0218 §22, #8136).
     Words,
 }
 

@@ -3074,7 +3074,7 @@ async fn a_picture_address_inside_a_completion_report_does_not_ride_the_card() {
     assert_no_data_picture_anywhere(&su, &t, &[&head]).await;
 }
 
-// --- #8136 (ADR-0218 §21): a words-only 「만들기」 request ------------------------------
+// --- #8136 (ADR-0218 §22): a words-only 「만들기」 request ------------------------------
 
 /// The body the 「만들기」 form writes, with a tag of the test's own.
 fn make_body(tag: &str) -> String {
