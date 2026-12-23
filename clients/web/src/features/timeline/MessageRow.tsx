@@ -31,6 +31,7 @@ import { GithubNoticeStrip } from "@/features/github/GithubNoticeStrip";
 import { useAppNotice, useAppsTailContext } from "./appsTail";
 import { ArtifactCard } from "./ArtifactCard";
 import { AttachmentList } from "./AttachmentList";
+import { makeRequestLine } from "@momo/core/features/expressions/makeRequestLine";
 import { MessageBody } from "./MessageBody";
 import { FindHighlightContext } from "@/features/search/findHighlight";
 // 살릴 본문이 있는지의 판정은 코어가 갖는다 — 폰이 같은 답을 소비한다 (#1478).
@@ -672,12 +673,14 @@ export function MessageRow({
   // 물음이고, 왜 `trim()`인지와 부재·빈 문자열·공백이 각각 몇 픽셀이었는지는
   // 코어의 `features/timeline/bodySlot.ts`에. 폰이 같은 함수를 부른다.
   const hasBody = hasRenderableBody(message.body);
+  // 화면에 서는 글(#8136). 양식으로 부탁한 이모티콘은 사람에게 한 줄이고, 복사와 액션 시트도 보이는 그 글이다. 고치기는 보낸 원문을 연다.
+  const shownBody = makeRequestLine(formatMessage, message) ?? message.body ?? "";
   // Same meaning as the phone action sheet: only the author's raw markdown,
   // and never an empty string or a tombstone. The shared hook is also what the
   // settings CopyButton uses; the hook owns the 「복사됨」 clock
   // (`COPY_FEEDBACK_MS` = `INLINE_CONFIRM_MS`).
   const canCopy = Boolean(actions) && !deleted && hasBody;
-  const { copied, copy: copyMessage } = useClipboardCopy(message.body ?? "");
+  const { copied, copy: copyMessage } = useClipboardCopy(shownBody);
   // UX-D3: a persisted row already has a HashRouter landing (`?msg=`+`seq=`).
   // Failed local sends and tombstones do not. Those URLs would open a hole.
   const canCopyLink =
@@ -732,7 +735,7 @@ export function MessageRow({
   // 「내용 없는 메시지」는 사진이 달린 메시지에게 하는 말이 아니다. 리마인더는 이 줄을 저장해 두고
   // 목록에서 다시 보이므로 한 번 잘못 말하면 그 말이 남는다.
   const previewText =
-    message.body?.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
+    shownBody.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
   const threadRow = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
   // 장이 선 글의 답글 줄은 장 안에 선다: 답이 달리는 순간 새 줄이 생겨 대화가 밀리지 않는다.
   const rollup = hasCard ? null : threadRow;
@@ -1465,7 +1468,7 @@ export function MessageRow({
             // `foldKey`가 메시지 id인 이유는 접힘 상태가 이 행보다 오래 살아야
             // 하기 때문이다: 긴 답을 펴 놓고 위 대화를 확인하러 갔다 오면
             // virtuoso는 그 사이에 이 행을 언마운트한다 (fold.ts).
-            <MessageBody body={message.body ?? ""}
+            <MessageBody body={shownBody}
               directory={directory}
               foldKey={message.id}
               selfMemberId={actions?.myMemberId}
@@ -1683,7 +1686,7 @@ export function MessageRow({
                 channelId={message.channelId}
                 createdAtMs={message.createdAtMs}
                 requesterId={message.authorMemberId}
-                body={deleted ? null : message.body}
+                body={deleted ? null : shownBody}
                 runs={runStatus}
                 standing={standingCards}
                 directory={directory}

@@ -1,6 +1,7 @@
 import {ReactionPicker} from '../expressions/ReactionPicker';
 import type {Channel, Message} from '@momo/core/lib/api';
 import {attachmentPreviewLine} from '@momo/core/features/attachments/model';
+import {makeRequestLine} from '@momo/core/features/expressions/makeRequestLine';
 import type {MessageActionAvailability} from '@momo/core/features/timeline/model';
 import type {MentionRenotifyMenuItemState} from '@momo/core/features/timeline/mentionRenotify';
 import {QUOTE_ACTION_KEY} from '@momo/core/features/timeline/quote';
@@ -226,7 +227,7 @@ function SheetBody({
 
   // 글 없이 사진·파일만 보낸 메시지는 「내용 없는 메시지」가 아니라 개수로 말한다 (#4294).
   const preview =
-    (message.body ?? '').trim() ||
+    (makeRequestLine(locale.formatMessage, message) ?? message.body ?? '').trim() ||
     (attachmentPreviewLine(
       (key, values) => locale.formatMessage(key, values as never),
       message.attachments,
