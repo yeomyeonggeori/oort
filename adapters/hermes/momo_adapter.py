@@ -76,7 +76,8 @@ def _redact_credential_text(raw: Any, *, exact: Optional[str] = None) -> str:
         value = value.replace(exact, "[redacted]")
     replacements = (
         (
-            r"momo_agent_v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",
+            # Every oort envelope by shape, not by name (agent bearer, pairing value, invite code, …).
+            r"momo_[a-z0-9_]+_v[0-9]+(?:\.[A-Za-z0-9_~-]+)+",
             "[redacted-agent-token]",
         ),
         (

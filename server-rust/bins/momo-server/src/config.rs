@@ -183,13 +183,19 @@ pub struct Config {
     pub turn_ttl_clamped_from: Option<i64>,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
-    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`), both **off (`false`)** at first, and the switch that
+    /// closes the workspace default for agent team memory (`MOMO_AGENT_MEMORY_DEFAULT`, on at first,
+    /// #8222). Read through
     /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
     pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
     /// ADR-0162 증보 17 OD-Q4 (#7505) — operator switch for admin channel quick-add
     /// (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; exact `"true"` AND
     /// `MOMO_HOSTED_DELIVERY_ENABLED=true` required).
     pub hosted_quick_add_enabled: bool,
+    /// ADR-0162 증보 18 (#8079) — operator switch for pre-approved agent invites
+    /// (`MOMO_AGENT_INVITES_ENABLED`, default **off**; exact `"true"` AND
+    /// `MOMO_HOSTED_DELIVERY_ENABLED=true` required).
+    pub agent_invites_enabled: bool,
     /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key
     /// for quick-add `previewToken` (derived via RFC 5869 HKDF-SHA256 from
     /// `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET`, or from `JWT_HMAC` when unset).
@@ -415,6 +421,10 @@ pub struct RateLimitConfig {
     /// on the excess; it does not slow guessing, which the token's 122 random
     /// bits, single use and one-hour lifetime answer.
     pub drive_upload_per_ip_limit: u32,
+    /// Refused redeems of `POST /v1/agent-invites/{invite}/redeem` per address per window (ADR-0162
+    /// 증보 18, 20). Not an operator setting: a right code never spends it and is never refused by it,
+    /// and guessing is answered by the code's 256 random bits.
+    pub agent_invite_refused_per_ip_limit: u32,
     /// `RATE_LIMIT_SELF_MEDIA_PER_WORKSPACE` (default 30 per window). 0 disables. The public photo
     /// address `GET /v1/self-media/{ws}/{token}` (#4820 C2a, ADR-0218 G4), which answers anyone who
     /// knows the path shape.
@@ -624,6 +634,7 @@ impl Default for RateLimitConfig {
             password_guess_per_account_limit: 5,
             password_reset_issue_per_admin_limit: 5,
             drive_upload_per_ip_limit: 120,
+            agent_invite_refused_per_ip_limit: 20,
             self_media_per_workspace_limit: 30,
             message_send_per_member_limit: 120,
             message_send_per_agent_limit: 600,
@@ -708,6 +719,7 @@ impl RateLimitConfig {
             drive_upload_per_ip_limit: lookup("RATE_LIMIT_DRIVE_UPLOAD_PER_IP")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.drive_upload_per_ip_limit),
+            agent_invite_refused_per_ip_limit: defaults.agent_invite_refused_per_ip_limit,
             self_media_per_workspace_limit: lookup("RATE_LIMIT_SELF_MEDIA_PER_WORKSPACE")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.self_media_per_workspace_limit),
@@ -1442,6 +1454,18 @@ pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
 /// While off, new grants and upgrades are refused (0 rows), already-stored
 /// tiers and revocations are preserved, and existing read paths stay unchanged.
 pub fn parse_channel_access_layer_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Environment variable opening pre-approved agent invites (ADR-0162 증보 18, #8079).
+pub const AGENT_INVITES_ENABLED_ENV: &str = "MOMO_AGENT_INVITES_ENABLED";
+
+/// Parse `MOMO_AGENT_INVITES_ENABLED`.
+///
+/// **Ships off (`false`)** until the two notices of an invite are shown by the apps and delivered as
+/// pushes (증보 18 IV7). Only an exact `"true"` (after trimming ASCII whitespace) opens it, so a typo
+/// stays closed.
+pub fn parse_agent_invites_enabled(raw: Option<&str>) -> bool {
     matches!(raw.map(str::trim), Some("true"))
 }
 
@@ -4341,6 +4365,9 @@ impl Config {
             turn_ttl_clamped_from,
             memory_operator_switches,
             hosted_quick_add_enabled: hosted_quick_add_enabled_from_env(),
+            agent_invites_enabled: parse_agent_invites_enabled(
+                env(AGENT_INVITES_ENABLED_ENV).as_deref(),
+            ),
             hosted_quick_add_preview_key,
             live_activity_enabled: live_activity_enabled_from_env(),
             apns_ios_bundle_id: parse_apns_ios_bundle_id(env(APNS_IOS_BUNDLE_ID_ENV).as_deref())
@@ -7172,6 +7199,15 @@ mod tests {
         }
         // The scan itself must see the names it is meant to guard.
         assert!(checked >= 20, "scan found only {checked} names");
+    }
+
+    #[test]
+    fn agent_invites_switch_ships_off_and_accepts_only_exact_true() {
+        assert!(!parse_agent_invites_enabled(None));
+        assert!(parse_agent_invites_enabled(Some("true")));
+        for off in ["", "false", "True", "TRUE", "1", "yes", "on"] {
+            assert!(!parse_agent_invites_enabled(Some(off)), "{off:?}");
+        }
     }
 
     #[test]

@@ -41,8 +41,8 @@ use crate::routes::shared::{agent_tenant_tx, epoch_ms, workspace_scope, DbReject
 use crate::routes::work_item_events::{enforce_durable_event_cap_in_tx, record_link_event_in_tx};
 use crate::routes::work_item_handoffs::settle_work_item_db;
 use crate::routes::work_items::{
-    emit_work_item_changed_frame_in_tx, parse_number, person_session, visible_item_in_tx,
-    HUMAN_ONLY, NOT_FOUND,
+    emit_work_item_changed_frame_in_tx, item_for_write_in_tx, parse_number, person_session,
+    visible_item_in_tx, Reach, HUMAN_ONLY, NOT_FOUND,
 };
 use crate::AppState;
 
@@ -312,15 +312,16 @@ fn caller_is_agent(
     }
 }
 
-/// The visible item for a writer: a non-guest person, or the item's doer agent.
-/// `(item id, number, home channel)`.
+/// The visible item for a writer: a non-guest person, or the item's doer agent. An agent reaches no item
+/// of a project, whatever its doer column says (ADR-0236 D4). `(item id, number)`.
 async fn writable_item_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    reach: Reach<'_>,
     caller: Uuid,
     is_agent: bool,
     number: i64,
-) -> DbRejectable<(Uuid, i64, Uuid)> {
+) -> DbRejectable<(Uuid, i64)> {
     if !is_agent {
         match momo_auth::active_workspace_role(conn, workspace_id, caller).await? {
             Some(momo_auth::WorkspaceRole::Guest) => {
@@ -330,13 +331,24 @@ async fn writable_item_in_tx(
             Some(_) => {}
         }
     }
-    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, true).await? else {
-        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    let item = match item_for_write_in_tx(conn, workspace_id, reach, caller, number).await? {
+        Ok(item) => item,
+        Err(refusal) => return Ok(Err(refusal)),
     };
     if is_agent && item.6 != Some(caller) {
         return Ok(Err(ApiError::forbidden(AGENT_NOT_DOER)));
     }
-    Ok(Ok((item.0, item.1, item.3)))
+    Ok(Ok((item.0, item.1)))
+}
+
+fn path_reach(state: &AppState, is_agent: bool) -> Reach<'static> {
+    if is_agent {
+        Reach::Agent
+    } else {
+        Reach::App {
+            projects: state.projects_enabled,
+        }
+    }
 }
 
 fn path_origin(is_agent: bool) -> EventOrigin {
@@ -358,12 +370,13 @@ pub async fn list(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let viewer = principal.member_id;
+    let reach = path_reach(&state, false);
     let response = settle_work_item_db(
         "work_item_links.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let Some(item) =
-                    visible_item_in_tx(conn, workspace_id, viewer, number, false).await?
+                    visible_item_in_tx(conn, workspace_id, reach, viewer, number).await?
                 else {
                     return Ok(Err(ApiError::not_found(NOT_FOUND)));
                 };
@@ -423,12 +436,13 @@ pub async fn attach(
         ),
     };
     let caller = principal.member_id;
+    let reach = path_reach(&state, is_agent);
     let link = settle_work_item_db(
         "work_item_links.attach",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let (item_id, item_number, home) =
-                    match writable_item_in_tx(conn, workspace_id, caller, is_agent, number).await? {
+                let (item_id, item_number) =
+                    match writable_item_in_tx(conn, workspace_id, reach, caller, is_agent, number).await? {
                         Ok(item) => item,
                         Err(refusal) => return Ok(Err(refusal)),
                     };
@@ -468,14 +482,13 @@ pub async fn attach(
                     )));
                 };
                 let recorded = record_link_event_in_tx(
-                    conn, workspace_id, item_id, item_number, home, origin, caller, "link_attached", row.0,
+                    conn, workspace_id, item_id, item_number, origin, caller, "link_attached", row.0,
                 )
                 .await?;
                 if let Err(refusal) = recorded {
                     return Ok(Err(refusal));
                 }
-                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
-                    .await?;
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item_number).await?;
                 Ok(Ok(link_dto(row)))
             })
         })
@@ -497,12 +510,15 @@ pub async fn confirm(
     let number = parse_number(&number)?;
     let link_id = Uuid::parse_str(&link).map_err(|_| ApiError::not_found(LINK_NOT_FOUND))?;
     let caller = principal.member_id;
+    let reach = path_reach(&state, false);
     let link = settle_work_item_db(
         "work_item_links.confirm",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let (item_id, item_number, home) =
-                    match writable_item_in_tx(conn, workspace_id, caller, false, number).await? {
+                let (item_id, item_number) =
+                    match writable_item_in_tx(conn, workspace_id, reach, caller, false, number)
+                        .await?
+                    {
                         Ok(item) => item,
                         Err(refusal) => return Ok(Err(refusal)),
                     };
@@ -538,7 +554,6 @@ pub async fn confirm(
                     workspace_id,
                     item_id,
                     item_number,
-                    home,
                     EventOrigin::Server,
                     caller,
                     "link_confirmed",
@@ -548,7 +563,7 @@ pub async fn confirm(
                 if let Err(refusal) = recorded {
                     return Ok(Err(refusal));
                 }
-                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item_number)
                     .await?;
                 let row = load_link_in_tx(conn, workspace_id, item_id, link_id)
                     .await?
@@ -573,22 +588,18 @@ pub async fn detach(
     let number = parse_number(&number)?;
     let link_id = Uuid::parse_str(&link).map_err(|_| ApiError::not_found(LINK_NOT_FOUND))?;
     let caller = principal.member_id;
+    let reach = path_reach(&state, is_agent);
     settle_work_item_db(
         "work_item_links.detach",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let (item_id, item_number, home) = match writable_item_in_tx(
-                    conn,
-                    workspace_id,
-                    caller,
-                    is_agent,
-                    number,
-                )
-                .await?
-                {
-                    Ok(item) => item,
-                    Err(refusal) => return Ok(Err(refusal)),
-                };
+                let (item_id, item_number) =
+                    match writable_item_in_tx(conn, workspace_id, reach, caller, is_agent, number)
+                        .await?
+                    {
+                        Ok(item) => item,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
                 let Some(current) = load_link_in_tx(conn, workspace_id, item_id, link_id).await?
                 else {
                     return Ok(Err(ApiError::not_found(LINK_NOT_FOUND)));
@@ -617,7 +628,6 @@ pub async fn detach(
                     workspace_id,
                     item_id,
                     item_number,
-                    home,
                     origin,
                     caller,
                     "link_detached",
@@ -627,7 +637,7 @@ pub async fn detach(
                 if let Err(refusal) = recorded {
                     return Ok(Err(refusal));
                 }
-                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item_number)
                     .await?;
                 Ok(Ok(()))
             })

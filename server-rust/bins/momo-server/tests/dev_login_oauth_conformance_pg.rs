@@ -81,8 +81,8 @@ const REDIRECTS: [&str; 5] = [
 const REDIRECT: &str = REDIRECTS[0];
 
 /// `DEV_SCOPES` in the order of the contract: the order every list in an answer or a row is in
-/// (ADR-0216 증보 D15 added the last seven).
-const SCOPE_ORDER: [&str; 12] = [
+/// (ADR-0216 증보 D15 added the seven before the last, ADR-0222 증보 K5 the last).
+const SCOPE_ORDER: [&str; 13] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
@@ -95,6 +95,7 @@ const SCOPE_ORDER: [&str; 12] = [
     "dev:members:read",
     "dev:work:read",
     "dev:work:write",
+    "dev:work:report",
 ];
 const ALL_SCOPES: &str =
     "dev:identity dev:channels:read dev:messages:read dev:messages:write dev:inbox:read";
@@ -2637,6 +2638,44 @@ async fn the_issued_scopes_are_the_request_intersected_with_the_choice_and_the_t
     let work = Tokens::from_reply(&w.exchange(&grant).await);
     assert_eq!(work.scope, "dev:identity dev:work:read dev:work:write");
 
+    // ADR-0222 증보 K5: reporting leans on work read the same way — refused at approval, and a code
+    // approved while the cap still held it buys nothing once the cap has let it go.
+    let asked = "dev:work:read dev:work:report";
+    let rows_before = w.ledger_count().await;
+    let request = w
+        .start(&Authz::standard(&Pkce::fresh()).set("scope", asked))
+        .await;
+    let denied = w
+        .approve_as(&owner, &request, PASSWORD, Some(&["dev:work:report"]))
+        .await;
+    expect_code(
+        &denied,
+        400,
+        "dev_scope_combination",
+        "work report without work read",
+    );
+    assert_eq!(w.ledger_count().await, rows_before);
+    let both = ["dev:work:read", "dev:work:report"];
+    let grant = w.grant(&owner, asked, Some(&both)).await;
+    let reporter = Tokens::from_reply(&w.exchange(&grant).await);
+    assert_eq!(reporter.scope, "dev:identity dev:work:read dev:work:report");
+    let late = w.grant(&owner, asked, Some(&both)).await;
+    let cap = "INSERT INTO workspace_dev_access_policy (workspace_id, policy, allowed_scopes) \
+               VALUES ($1, 'members', ARRAY['dev:identity', 'dev:work:read']::text[]) \
+               ON CONFLICT (workspace_id) DO UPDATE SET allowed_scopes = EXCLUDED.allowed_scopes";
+    sqlx::query(cap)
+        .bind(w.workspace)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    let refused = w.exchange(&late).await;
+    assert_eq!(refused.status, 400, "the cap let it go");
+    sqlx::query("DELETE FROM workspace_dev_access_policy WHERE workspace_id = $1")
+        .bind(w.workspace)
+        .execute(&w.su)
+        .await
+        .unwrap();
+
     // (c) A choice outside the request is a 400 and stores nothing — and the same request is still
     // there to be approved properly afterwards.
     let pkce = Pkce::fresh();
@@ -4406,6 +4445,203 @@ async fn a_refresh_hands_over_a_fresh_pair_of_the_same_lineage_and_the_new_acces
         0,
         "a normal rotation alerts nothing"
     );
+}
+
+/// ADR-0236 D9 (#8191 WV-2c): the project and the tool are what the person chose, whatever the connecting
+/// side put in its request, and they stay through the exchange and every refresh.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0236 D9)"]
+async fn a_login_is_narrowed_to_the_project_the_person_chose_and_stays_so_through_refreshes() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let base = start_server(
+        w.app.clone(),
+        ServerOptions::default()
+            .with_oauth(dev_only())
+            .with_projects(),
+    )
+    .await;
+    let w = World { base, ..w };
+    let lead = w.person("member", "박서연").await;
+    let owner = w.person("member", "이도현").await;
+    let at = |tail: &str| format!("/v1/workspaces/{}{tail}", w.workspace);
+    let post = async |who: &Person, path: String, body: Value| {
+        w.send(Method::POST, &path, &who.jwt, Some(body)).await
+    };
+    let project = async |name: &str| {
+        let body = json!({"name": name, "template": "development"});
+        let made = post(&lead, at("/projects"), body).await;
+        expect_status(&made, 201, "a project");
+        made.json()["project"]["id"]
+            .as_str()
+            .expect("id")
+            .to_string()
+    };
+    let mine = project("결제").await;
+    let hidden = project("숨은 프로젝트").await;
+    let seat = json!({"memberId": owner.id});
+    let seated = post(
+        &lead,
+        at(&format!("/projects/{mine}/members")),
+        seat.clone(),
+    )
+    .await;
+    expect_status(&seated, 201, "a seat");
+
+    const WORK: &str = "dev:identity dev:work:read dev:work:write dev:work:report";
+    let work = [
+        "dev:identity",
+        "dev:work:read",
+        "dev:work:write",
+        "dev:work:report",
+    ];
+    let start = async |scope: &str, forged: &[(&str, &str)]| {
+        let pkce = Pkce::fresh();
+        let mut params = Authz::standard(&pkce).set("scope", scope);
+        for (key, value) in forged {
+            params = params.set(key, value);
+        }
+        (w.start(&params).await, pkce)
+    };
+    let approve = async |request: &str, extra: Value| {
+        let mut body = approve_body(request, PASSWORD, Some(&work));
+        for (key, value) in extra.as_object().expect("an object") {
+            body[key] = value.clone();
+        }
+        post(&owner, consent_path(w.workspace, "approve"), body).await
+    };
+    let redeem = async |approved: &Reply, pkce: Pkce| {
+        expect_status(approved, 200, "approving");
+        let to = approved.json()["redirectTo"]
+            .as_str()
+            .expect("redirect")
+            .to_string();
+        let code = query_param(&to, "code").expect("a code");
+        w.exchange(&Granted {
+            request: String::new(),
+            code,
+            pkce,
+        })
+        .await
+    };
+
+    // What the connecting side asks for is not a choice.
+    let forged = [("project_id", mine.as_str()), ("tool", "claude_code")];
+    let (request, pkce) = start(WORK, &forged).await;
+    let approved = approve(&request, json!({})).await;
+    let plain = Tokens::from_reply(&redeem(&approved, pkce).await);
+    let told = w.whoami(&plain.access).await.json();
+    assert_eq!(told["tool"], "cli", "{told}");
+    assert!(told.get("projectId").is_none(), "{told}");
+
+    // Refused before anything is written; an unseen project is an unknown one.
+    let (request, pkce) = start(WORK, &forged).await;
+    let unknown = approve(&request, json!({"projectId": Uuid::new_v4()})).await;
+    let unseen = approve(&request, json!({"projectId": hidden})).await;
+    expect_status(&unknown, 404, "an unknown project");
+    assert_eq!(unseen.text(), unknown.text());
+    assert_eq!(unseen.status, 404);
+    for bad in [
+        json!({"projectId": null}),
+        json!({"tool": null}),
+        json!({"tool": "emacs"}),
+    ] {
+        expect_status(&approve(&request, bad).await, 400, "not a choice");
+    }
+    let chosen = json!({"projectId": mine, "tool": "claude_code"});
+    let approved = approve(&request, chosen.clone()).await;
+    let login = Tokens::from_reply(&redeem(&approved, pkce).await);
+    let told = w.whoami(&login.access).await.json();
+    assert_eq!(
+        (&told["projectId"], &told["tool"]),
+        (&json!(mine), &json!("claude_code"))
+    );
+    let (wide, _) = start(ALL_SCOPES, &[]).await;
+    let mut body = approve_body(&wide, PASSWORD, None);
+    body["projectId"] = json!(mine);
+    let mixed = post(&owner, consent_path(w.workspace, "approve"), body).await;
+    expect_code(
+        &mixed,
+        400,
+        "dev_scope_combination",
+        "message scopes beside a project",
+    );
+
+    // Through two refreshes; not while the owner is out of the project, and again once back.
+    let mut now = login;
+    for _ in 0..2 {
+        now = Tokens::from_reply(&w.refresh(&now.refresh).await);
+        let told = w.whoami(&now.access).await.json();
+        assert_eq!(
+            (&told["projectId"], &told["tool"]),
+            (&json!(mine), &json!("claude_code"))
+        );
+    }
+    // Which tool holds a step is read from the login, whichever of its tokens took it.
+    let body = json!({"title": "로그인으로 쥔 일", "projectId": mine});
+    let made = post(&owner, at("/work-items"), body).await;
+    expect_status(&made, 201, "an item");
+    let item = at(&format!(
+        "/work-items/{}",
+        made.json()["workItem"]["number"]
+    ));
+    let ask = json!({"clientRequestId": Uuid::new_v4()});
+    let take = at("/work-items/take");
+    let taken = w.send(Method::POST, &take, &now.access, Some(ask)).await;
+    expect_status(&taken, 200, "taking it");
+    now = Tokens::from_reply(&w.refresh(&now.refresh).await);
+    let steps = w
+        .send(Method::GET, &format!("{item}/steps"), &owner.jwt, None)
+        .await;
+    assert_eq!(
+        steps.json()["steps"][0]["holderTool"],
+        "claude_code",
+        "{}",
+        steps.text()
+    );
+    let seat_path = at(&format!("/projects/{mine}/members/{}", owner.id));
+    let left = w.send(Method::DELETE, &seat_path, &lead.jwt, None).await;
+    expect_status(&left, 204, "leaving");
+    let refused = w.refresh(&now.refresh).await;
+    expect_oauth_error(
+        &refused,
+        400,
+        "invalid_grant",
+        "a refresh outside the project",
+    );
+    let back = post(
+        &lead,
+        at(&format!("/projects/{mine}/members")),
+        seat.clone(),
+    )
+    .await;
+    expect_status(&back, 201, "back in");
+    let now = Tokens::from_reply(&w.refresh(&now.refresh).await);
+    assert_eq!(w.whoami(&now.access).await.json()["projectId"], json!(mine));
+
+    // The project is judged again at the exchange, and the code is burned.
+    let (request, pkce) = start(WORK, &[]).await;
+    let approved = approve(&request, chosen).await;
+    let left = w.send(Method::DELETE, &seat_path, &lead.jwt, None).await;
+    expect_status(&left, 204, "leaving between consent and exchange");
+    let refused = redeem(&approved, pkce).await;
+    expect_oauth_error(
+        &refused,
+        400,
+        "invalid_grant",
+        "an exchange outside the project",
+    );
+    // Neither the consent nor the login writes the project into the audit log.
+    // (The item made above is the app's, and its own row names its project.)
+    let named: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE action NOT LIKE 'work_item.%' \
+            AND position(('\"project_id\": \"' || $1 || '\"') IN detail::text) > 0",
+    )
+    .bind(&mine)
+    .fetch_one(&w.su)
+    .await
+    .expect("audit rows");
+    assert_eq!(named, 0);
 }
 
 #[tokio::test]

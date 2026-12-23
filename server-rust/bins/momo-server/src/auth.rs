@@ -175,6 +175,9 @@ pub(crate) enum AgentPortAuthError {
     MissingCredential,
     InvalidToken,
     InsufficientScope,
+    /// An invited agent's first connection met a workspace membership change in flight (ADR-0162
+    /// 증보 18 IV3 2). Nothing changed and the credential is still good: 503, come back.
+    Busy,
     Internal,
 }
 
@@ -314,6 +317,7 @@ pub(crate) async fn authenticate_and_admit_agent_port_credential(
     let reserved_rate_logs_in_tx = reserved_rate_logs.clone();
     let gateway_enabled = state.agent_gateway.enabled();
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
+    let agent_invites_open = state.agent_invites_open();
     let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
     let claude_subscription_agents_enabled =
         state.agent_port.config.claude_subscription_agents_enabled;
@@ -560,9 +564,36 @@ pub(crate) async fn authenticate_and_admit_agent_port_credential(
                 )
                 .await?;
             } else {
-                let proof = momo_auth::prove_hosted_binding_in_tx(conn, &identity, protocol_valid)
-                    .await
-                    .map_err(DbError::from)?;
+                // ADR-0162 증보 18 IV5: an invited agent's first connection locks and judges its
+                // invite before the proof locks anything, and is seated in this transaction.
+                use crate::routes::agent_invites::FirstConnection;
+                let first = crate::routes::agent_invites::first_connection_in_tx(
+                    conn,
+                    &identity,
+                    protocol_valid,
+                    agent_invites_open,
+                )
+                .await?;
+                let proof = match first {
+                    FirstConnection::Refused => {
+                        return Ok(AgentPortTransactionOutcome::Rejected(
+                            AgentPortAuthError::InvalidToken,
+                        ))
+                    }
+                    FirstConnection::Busy => {
+                        return Ok(AgentPortTransactionOutcome::Rejected(
+                            AgentPortAuthError::Busy,
+                        ))
+                    }
+                    // Its `activated` audit is already written, and no welcome kickoff follows: that
+                    // would seat the agent in the default channel nobody approved (IV5).
+                    FirstConnection::Entered => momo_auth::HostedProof::Allowed,
+                    FirstConnection::Ordinary => {
+                        momo_auth::prove_hosted_binding_in_tx(conn, &identity, protocol_valid)
+                            .await
+                            .map_err(DbError::from)?
+                    }
+                };
                 // HAP-E6 — the first domain guard found an `active` connection
                 // whose own credential is dead and reconciled it into
                 // `cleanup_pending`. Two things still have to happen in THIS

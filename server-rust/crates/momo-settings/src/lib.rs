@@ -155,10 +155,10 @@ pub use link::{
 pub use membership_lifecycle::{
     change_channel_role_in_tx, change_workspace_role_in_tx, create_workspace_ban_in_tx,
     delete_workspace_ban_in_tx, leave_channel_in_tx, list_workspace_bans_in_tx,
-    normalize_ban_identity, normalized_reason, remove_workspace_member_in_tx,
-    set_member_status_in_tx, BanRecord, ChannelLeaveApplied, ChannelRoleApplied,
-    MembershipLifecycleError, MembershipTarget, RemoveApplied, RoleChangeApplied,
-    StatusChangeApplied, StatusTransition,
+    normalize_ban_identity, normalized_reason, precheck_member_removal_in_tx,
+    precheck_member_status_change_in_tx, remove_workspace_member_in_tx, set_member_status_in_tx,
+    BanRecord, ChannelLeaveApplied, ChannelRoleApplied, MembershipLifecycleError, MembershipTarget,
+    RemoveApplied, RoleChangeApplied, StatusChangeApplied, StatusTransition,
 };
 pub use model_key_ledger::{
     authorize_limit_write, authorize_unknown_attempt_close, authorize_unknown_attempt_close_in_tx,

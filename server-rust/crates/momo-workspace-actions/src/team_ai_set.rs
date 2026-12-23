@@ -32,7 +32,9 @@ use momo_agent::actions;
 use momo_agent::card_suggest::suggestion_requester_in_tx;
 use momo_agent::inert_display_name;
 
-fn expression_error<T>(result: Result<T, momo_expressions::Error>) -> Result<T, DbError> {
+pub(crate) fn expression_error<T>(
+    result: Result<T, momo_expressions::Error>,
+) -> Result<T, DbError> {
     result.map_err(|error| match error {
         momo_expressions::Error::Db(error) => error,
         other => DbError::from(sqlx::Error::Protocol(other.to_string())),

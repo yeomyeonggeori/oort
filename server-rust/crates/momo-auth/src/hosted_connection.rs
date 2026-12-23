@@ -773,7 +773,8 @@ pub async fn invalidate_hosted_lifecycle_in_tx(
 /// The static arm's deadline on a `detected` row. An `oauth` row is never its
 /// to expire (ADR-0162 증보 11 OA1): the OAuth arm's `detected` is a human's
 /// consent waiting on a 60-second code, and a static confirm must leave it as
-/// it found it.
+/// it found it. Nor is an invite's (ADR-0162 증보 18): the invite ends together with its connection,
+/// and only the invite's own paths can do both.
 async fn expire_stale_detected_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -782,7 +783,8 @@ async fn expire_stale_detected_in_tx(
     let agent_member_id: Option<Uuid> = sqlx::query_scalar(
         "SELECT agent_member_id FROM hosted_agent_connection \
           WHERE workspace_id=$1 AND id=$2 AND status='detected' \
-            AND auth_mode='static_bearer' AND pairing_expires_at <= now() FOR UPDATE",
+            AND auth_mode='static_bearer' AND entry_path='pairing' \
+            AND pairing_expires_at <= now() FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(connection_id)
@@ -906,10 +908,33 @@ pub async fn confirm_hosted_connection_in_tx(
 }
 
 /// First admitted active call proves possession and unpauses atomically.
+///
+/// A `detected` connection an **invite** made is refused here with nothing written: its first
+/// connection also needs the invite's conditions judged again and its channel seated, which only
+/// [`prove_invited_binding_in_tx`]'s caller does (ADR-0162 증보 18 IV5).
 pub async fn prove_hosted_binding_in_tx(
     conn: &mut PgConnection,
     identity: &AgentBearerIdentity,
     foundation_request: bool,
+) -> Result<HostedProof, sqlx::Error> {
+    prove_binding_in_tx(conn, identity, foundation_request, false).await
+}
+
+/// The same proof for the first connection of an invited agent. The caller holds the connection, the
+/// channel's `channel_seq`, the invite, the credential and the member locked, has judged every
+/// condition of the invite under those locks, and seats the agent in the same transaction.
+pub async fn prove_invited_binding_in_tx(
+    conn: &mut PgConnection,
+    identity: &AgentBearerIdentity,
+) -> Result<HostedProof, sqlx::Error> {
+    prove_binding_in_tx(conn, identity, true, true).await
+}
+
+async fn prove_binding_in_tx(
+    conn: &mut PgConnection,
+    identity: &AgentBearerIdentity,
+    foundation_request: bool,
+    invite_judged: bool,
 ) -> Result<HostedProof, sqlx::Error> {
     let Some(connection_id) = identity.hosted_connection_id else {
         return Ok(HostedProof::Allowed);
@@ -947,13 +972,15 @@ pub async fn prove_hosted_binding_in_tx(
     let status: Option<String> = sqlx::query_scalar(
         "SELECT status::text FROM hosted_agent_connection WHERE workspace_id=$1 AND id=$2 \
           AND agent_member_id=$3 AND active_token_id=$4 AND confirmed_at IS NOT NULL \
-          AND (($5 AND status IN ('detected','active')) OR (NOT $5 AND status='active')) FOR UPDATE",
+          AND (($5 AND status IN ('detected','active')) OR (NOT $5 AND status='active')) \
+          AND (status='active' OR entry_path='pairing' OR $6) FOR UPDATE",
     )
     .bind(identity.workspace_id)
     .bind(connection_id)
     .bind(identity.member_id)
     .bind(identity.token_id)
     .bind(foundation_request)
+    .bind(invite_judged)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(status) = status else {

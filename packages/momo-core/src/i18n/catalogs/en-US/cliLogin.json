@@ -76,7 +76,7 @@
   "cliLogin.custom.capped": "Blocked by your workspace admin's scope limit.",
   "cliLogin.custom.roleDenied": "Not available for your current role.",
   "cliLogin.custom.channelRestricted": "Cannot be added to a request limited to chosen channels.",
-  "cliLogin.custom.workUnavailable": "Not available until work items are enabled.",
+  "cliLogin.custom.workUnavailable": "Available only when you choose a project.",
   "cliLogin.failure.frame": "{lead} {detail}",
   "cliLogin.failure.previewLead": "Couldn't load the sign-in request.",
   "cliLogin.failure.approveLead": "Couldn't save your approval.",
@@ -100,5 +100,6 @@
   "cliLogin.terminal.redirectRefusedDetail": "The server's response did not contain a verified address back to this device's terminal (127.0.0.1), so it was not followed. Run oort login again in your terminal.",
   "cliLogin.expiry.expired": "Expired",
   "cliLogin.expiry.underMinute": "Expires in under a minute",
-  "cliLogin.expiry.inMinutes": "{minutes, plural, one {Expires in about # minute} other {Expires in about # minutes}}"
+  "cliLogin.expiry.inMinutes": "{minutes, plural, one {Expires in about # minute} other {Expires in about # minutes}}",
+  "cliLogin.consent.pickProject": "Choose a project before you can allow this."
 }

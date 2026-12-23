@@ -312,7 +312,7 @@ async fn red_intersection(f: &Fixture, ctx: &PrivateToolContext, can_read: bool,
     }
     if !can_answer {
         edits.push((
-            "public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)",
+            "public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer,boolean)",
             "g.answer_channel_id AS answer",
             "NULL::uuid AS answer",
             2usize,
@@ -676,7 +676,7 @@ async fn t7395_topics_record_summary_and_label_lineage_items_in_read_scope() {
     // Verify M2: search and topics paths are branched in PL/pgSQL rather than UNION ALL.
     let def: String = sqlx::query_scalar(
         "SELECT pg_get_functiondef(\
-         'public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)'::regprocedure)",
+         'public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer,boolean)'::regprocedure)",
     )
     .fetch_one(&f.su)
     .await

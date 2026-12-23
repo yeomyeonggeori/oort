@@ -148,6 +148,8 @@ pub struct MemoryToolRun {
     pub answer: Uuid,
     pub agent: Uuid,
     pub enabled: bool,
+    /// May the workspace default for agent team memory count (#8222)? The operator's switch.
+    pub agent_default_ok: bool,
 }
 
 /// Run inside a bounded momo_memory transaction. The outer private lane has already
@@ -166,7 +168,7 @@ pub async fn read(
     };
     let rows: Vec<CandidateRow> = sqlx::query_as(
         "SELECT available, item_ids, topic_id, entry FROM public.mem_tool_candidates(\
-         $1, $2, $3, $4, $5, $6, $7, $8, $9)",
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(ctx.run)
     .bind(ctx.answer)
@@ -177,6 +179,7 @@ pub async fn read(
     .bind(input.channel)
     .bind(input.topic)
     .bind(input.days)
+    .bind(ctx.agent_default_ok)
     .fetch_all(&mut *conn)
     .await?;
     let Some(&(available, ..)) = rows.first() else {

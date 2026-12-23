@@ -39,6 +39,9 @@ struct ErrorMessage {
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<&'static str>,
+    /// What the session of the caller's own that holds a work item calls itself (ADR-0236 D8).
+    #[serde(rename = "heldBySession", skip_serializing_if = "Option::is_none")]
+    held_by_session: Option<String>,
 }
 
 /// A status + client-safe message, and — for the refusals a client branches
@@ -56,6 +59,8 @@ pub struct ApiError {
     /// `claimKind` at the top of the body, beside `error` (ADR-0215 D6). Set only by
     /// [`ApiError::with_claim_kind`], which only the claim route's 409 and 410 call.
     pub claim_kind: Option<String>,
+    /// `error.heldBySession`. Set only by [`ApiError::with_held_by_session`], which only a take calls.
+    pub held_by_session: Option<String>,
 }
 
 impl ApiError {
@@ -66,6 +71,7 @@ impl ApiError {
             code: None,
             retry_after_seconds: None,
             claim_kind: None,
+            held_by_session: None,
         }
     }
 
@@ -77,6 +83,7 @@ impl ApiError {
             code: Some(code),
             retry_after_seconds: None,
             claim_kind: None,
+            held_by_session: None,
         }
     }
 
@@ -90,6 +97,7 @@ impl ApiError {
             code: None,
             retry_after_seconds: Some(retry_after_seconds),
             claim_kind: None,
+            held_by_session: None,
         }
     }
 
@@ -107,6 +115,12 @@ impl ApiError {
     /// and so no oracle. A 404, 400 or 429 must not carry it.
     pub fn with_claim_kind(mut self, claim_kind: impl Into<String>) -> Self {
         self.claim_kind = Some(claim_kind.into());
+        self
+    }
+
+    /// Name the caller's own session that holds the work item. Nobody else's is ever named.
+    pub fn with_held_by_session(mut self, session: impl Into<String>) -> Self {
+        self.held_by_session = Some(session.into());
         self
     }
 
@@ -139,6 +153,7 @@ impl ApiError {
             error: ErrorMessage {
                 message: self.message,
                 code: self.code,
+                held_by_session: self.held_by_session,
             },
             claim_kind: self.claim_kind,
         }

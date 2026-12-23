@@ -358,7 +358,7 @@ pub async fn trigger_photo_in_tx(
 /// The person a run was raised by and the conversation it is in, **only while both that person and
 /// the agent are still members of it**. The one head of both mints: a hosted turn's trigger photo and
 /// the worker's own read begin from the same "who asked, and where".
-async fn requester_in_conversation_in_tx(
+pub(crate) async fn requester_in_conversation_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     run_id: Uuid,

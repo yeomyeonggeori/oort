@@ -289,6 +289,9 @@ services:
       # keeps this off for stacks that never open hosted delivery (#1781 class:
       # do not make an unused flag required).
       MOMO_HOSTED_DELIVERY_ENABLED: ${MOMO_HOSTED_DELIVERY_ENABLED:-}
+      # ADR-0162 증보 18 (#8079): pre-approved agent invites. Exact lowercase `true` only, and hosted
+      # delivery above must be on too; unset = off.
+      MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}
       # ADR-0193 D6 (#2815): subscription-agent kill switch. Blank/unset or
       # `true` = on (the default); any other value = off. `:-` so existing
       # stacks keep the default without a new required key.
@@ -349,6 +352,16 @@ services:
       # default until the screen that shows them ships; only exact lowercase `true` turns it on. `:-`
       # keeps existing stacks off without a new required key. Read at start-up.
       MOMO_WORK_ITEM_FROM_RUN_ENABLED: ${MOMO_WORK_ITEM_FROM_RUN_ENABLED:-}
+      # #8191 (ADR-0236): projects — their members, stages and work items. OFF by default until the project
+      # screens ship; only exact lowercase `true` opens the routes, otherwise every one answers 404. `:-`
+      # keeps existing stacks off without a new required key. Read at start-up.
+      MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
+      # #6457 (ADR-0229 D1-8): archiving a channel and bringing it back. OFF by default; only an exact
+      # `true` opens the two routes, otherwise they answer 404. What is archived already stays archived.
+      MOMO_CHANNEL_ARCHIVE_ENABLED: ${MOMO_CHANNEL_ARCHIVE_ENABLED:-}
+      # #6504 (ADR-0196 증보): reading team memory by topic in the app. OFF by default; only an exact `true`
+      # mounts the four topic routes, otherwise they answer 404.
+      MEMORY_TOPIC_READ_ENABLED: ${MEMORY_TOPIC_READ_ENABLED:-}
       # #6772: seat the default identity (코메토) in each new workspace. ON by default; unset,
       # blank or exact `true` keep it on, any other value turns it off. Read at start-up.
       MOMO_DEFAULT_IDENTITY_SEAT: ${MOMO_DEFAULT_IDENTITY_SEAT:-}
@@ -465,6 +478,10 @@ services:
       # default 30) is the cap. A positive number is a ceiling no workspace value gets past; `0` turns the delegation off.
       # The template ships it EMPTY. Same value on api and agent-worker.
       TEAM_AI_HERMES_DAILY_CAP: ${TEAM_AI_HERMES_DAILY_CAP:-}
+      # #8222 (ADR-0196 증보 2026-12-23 MG10): whether the workspace default for agent team memory may count. EMPTY = on;
+      # exactly `false`, or anything that is not `true`, stops it. It never opens anything by itself (a workspace has to
+      # have turned the default on) and never touches one-by-one grants. Same value on api and agent-worker.
+      MOMO_AGENT_MEMORY_DEFAULT: ${MOMO_AGENT_MEMORY_DEFAULT:-}
       HERMES_APP_LOGIN_GOOGLE_PUBLISHING: ${HERMES_APP_LOGIN_GOOGLE_PUBLISHING:-}
       # MOMO-605 / DESK-1. Empty (the default) means the CORS layer is not
       # mounted at all, which is exactly the web deployment's same-origin case.
@@ -730,6 +747,8 @@ services:
       # ADR-0201 증보 v4 P7 (#5369), 증보 2026-11-12 (#5685): the per-workspace ceiling on delegations to Hermes —
       # EMPTY = NO CEILING, `0` = off (see api above). This is the process that enforces it; the template ships it EMPTY.
       TEAM_AI_HERMES_DAILY_CAP: ${TEAM_AI_HERMES_DAILY_CAP:-}
+      # #8222 (ADR-0196 증보 2026-12-23 MG10): same switch, same value as api above. This is the process that serves.
+      MOMO_AGENT_MEMORY_DEFAULT: ${MOMO_AGENT_MEMORY_DEFAULT:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       postgres:
