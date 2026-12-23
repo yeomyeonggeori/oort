@@ -48,6 +48,7 @@
   "aiHub.hermes.make": "Make",
   "aiHub.hermes.makeNeedsChatgpt": "Sign in with a ChatGPT subscription to make one.",
   "aiHub.hermes.loginNeeded": "Sign-in needed",
+  "aiHub.hermes.loginUnread": "Sign-in not checked",
   "aiHub.hermes.loginTitle": "Sign-in",
   "aiHub.hermes.planChatgpt": "ChatGPT subscription",
   "aiHub.hermes.planClaude": "Claude subscription",
