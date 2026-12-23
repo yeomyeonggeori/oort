@@ -4466,6 +4466,9 @@ pub struct WorkspaceDto {
     /// An instance setting, served on every workspace read so a member can see
     /// it without an operator-only surface.
     pub subscription_agents_enabled: bool,
+    /// ADR-0162 증보 18 (#8079) — agent invites can be made on this server: both
+    /// `MOMO_AGENT_INVITES_ENABLED` and `MOMO_HOSTED_DELIVERY_ENABLED` are `true`.
+    pub agent_invites_enabled: bool,
     /// Member-readable projection of `workspace.settings.default_appearance`
     /// (ADR-0174 증보 2026-11-30 W2, #6647). Omitted when unset or empty; the
     /// rest of the settings bag is never carried on this DTO.
@@ -6283,6 +6286,10 @@ pub struct HostedAgentConnectionDto {
     /// every other row, so a static connection reads byte-identical to before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub authorization_expires_at_ms: Option<i64>,
+    /// ADR-0162 증보 18 — the newest agent invite of a connection an invite made. List and get;
+    /// omitted on every other connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invite_id: Option<String>,
     /// ADR-0171. Omitted when no doorbell is registered so a flag-off GET is
     /// byte-identical to the pre-doorbell response.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9947,7 +9954,11 @@ pub struct CreateWorkItemRequest {
     #[serde(default, deserialize_with = "work_request_key")]
     pub client_request_id: Option<String>,
     pub title: String,
-    pub home_channel_id: String,
+    /// The owner: exactly one of these two (ADR-0236 D1). An explicit null is a 400.
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub home_channel_id: Option<String>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub project_id: Option<String>,
 }
 
 // Only omission preserves legacy creation. An explicit null cannot silently disable replay.
@@ -9986,6 +9997,9 @@ pub struct UpdateWorkItemRequest {
     pub open_status: Option<String>,
     #[serde(default, deserialize_with = "present_or_null")]
     pub due_date: Option<Option<String>>,
+    /// `urgent` | `high` | `normal` | `low`; `null` is 없음. A project's item only (ADR-0236 D6).
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub priority: Option<Option<String>>,
 }
 
 /// `GET …/work-items` (#7266, ADR-0222 증보 2026-12-14 H9). Closed: an unknown key is a 400, and so is
@@ -10006,6 +10020,9 @@ pub struct WorkItemListQuery {
     /// A home channel id.
     #[serde(default)]
     pub channel: Option<String>,
+    /// A project id (ADR-0236 D1). One the caller cannot see reads like one that does not exist: no row.
+    #[serde(default)]
+    pub project: Option<String>,
     /// 하는 쪽: `person` | `agent`.
     #[serde(default)]
     pub doer: Option<String>,
@@ -10044,7 +10061,17 @@ pub struct WorkItemDto {
     pub id: String,
     pub number: i64,
     pub title: String,
-    pub home_channel_id: String,
+    /// Absent when a project owns the item; `project_id` is then there (ADR-0236 D1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// A project's item only: `urgent` | `high` | `normal` | `low`; absent = 없음 (ADR-0236 D6).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+    /// `true` while no person has accepted a project's item (ADR-0236 D8); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub proposal: bool,
     /// `open` | `done` | `cancelled`.
     pub state: String,
     /// 담당자 — always a person.
@@ -10057,7 +10084,10 @@ pub struct WorkItemDto {
     /// 대신한 사람 — always a person, set by the server.
     pub on_behalf_of_member_id: String,
     pub created_by_member_id: String,
-    pub created_at_ms: i64,
+    /// Absent on a project's item a connection made, unless the reader is that connection's owner: when
+    /// a person's tool worked is theirs alone (ADR-0236 D8 「시각」).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -10450,6 +10480,62 @@ pub struct AgentOwnerNotificationQuery {
     pub agent_member_id: Option<String>,
     #[serde(default)]
     pub limit: Option<i64>,
+    /// `invite` also lists the two invite actions (ADR-0162 증보 18 IV7). An app that does not
+    /// know them drops the whole list, so they are listed only when asked for.
+    #[serde(default)]
+    pub include: Option<String>,
+}
+
+/// openapi `AgentInvite` (ADR-0162 증보 18, #8079). No code, credential or digest has a field.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentInviteDto {
+    pub id: String,
+    pub connection_id: String,
+    pub agent_member_id: String,
+    pub channel_id: String,
+    pub approved_scopes: Vec<String>,
+    pub entry: String,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed_reason: Option<String>,
+    pub invited_by_member_id: String,
+    pub created_at_ms: i64,
+    pub expires_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redeemed_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entered_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reused_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AgentInviteResponse {
+    pub invite: AgentInviteDto,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AgentInviteListResponse {
+    pub invites: Vec<AgentInviteDto>,
+}
+
+/// The create and renew answer: the only place an invite code is ever serialized.
+#[derive(Serialize)]
+pub struct AgentInviteWithCodeResponse {
+    pub invite: AgentInviteDto,
+    pub code: String,
+}
+
+/// The redeem answer: the only place the bought credential is ever serialized.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedeemAgentInviteResponse {
+    pub credential: String,
+    pub token_type: &'static str,
+    pub agent_port_path: &'static str,
+    pub channel_id: String,
+    pub connect_before_ms: i64,
 }
 
 #[derive(Debug, Serialize)]

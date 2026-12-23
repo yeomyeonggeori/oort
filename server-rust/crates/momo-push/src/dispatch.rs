@@ -91,6 +91,11 @@ pub enum PushReason {
     /// **Deploy order (ADR-0120 A-6):** the relay first, then the notifier, then the server, then
     /// the app.
     BadgeSync,
+    /// An invited agent came in, told to the inviter (ADR-0162 증보 18 IV7, #8079). Like the two
+    /// above it is produced only by the `push_system` feed. Same deploy order: the relay first.
+    AgentInviteEntered,
+    /// An agent invite's code was used a second time (same section).
+    AgentInviteReused,
 }
 
 impl PushReason {
@@ -106,6 +111,8 @@ impl PushReason {
             PushReason::TestNotification => "test_notification",
             PushReason::HuddleStart => "huddle_start",
             PushReason::BadgeSync => "badge_sync",
+            PushReason::AgentInviteEntered => "agent_invite_entered",
+            PushReason::AgentInviteReused => "agent_invite_reused",
         }
     }
 

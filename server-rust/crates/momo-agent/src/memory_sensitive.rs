@@ -102,6 +102,10 @@ fn has_credential(text: &str) -> bool {
     if text.contains("-----BEGIN") && text.contains("PRIVATE KEY") {
         return true;
     }
+    // oort's own envelopes, by shape (ADR-0162 증보 18 「가리는 자리」).
+    if momo_wire::oort_envelope::contains_oort_envelope(text) {
+        return true;
+    }
     text.split(|c: char| {
         c.is_whitespace()
             || matches!(
@@ -1026,5 +1030,26 @@ mod tests {
         );
         // Bank card keyword must not falsely classify an invalid-Luhn card as an account
         assert_eq!(detect_sensitive_shape("신한카드 4532-0151-1283-0367"), None);
+    }
+
+    /// ADR-0162 증보 18, IV-T27 (`every_redactor_masks_every_oort_envelope`): the invite code, the
+    /// ticket, the credential, the pairing value, and the code inside an invite address.
+    #[test]
+    fn every_oort_envelope_is_masked() {
+        let secret = ["AbCdEfGhIjKlMnOp", "QrStUvWxYz0123456789", "-_AbCdE"].concat();
+        for name in ["ainv", "aclm", "agent", "pair", "oauth_at"] {
+            let envelope = format!("momo_{name}_v1.00000000-0000-7000-8000-000000000001.{secret}");
+            for text in [
+                envelope.clone(),
+                format!("초대: https://x.test/v1/agent-invites/1#{envelope} 받았어요"),
+                format!("{{\"credential\":\"{envelope}\"}}"),
+            ] {
+                assert_eq!(
+                    detect_sensitive_shape(&text),
+                    Some(SensitiveKind::Credential),
+                    "{text}"
+                );
+            }
+        }
     }
 }

@@ -85,7 +85,7 @@ prefix = "momo_dev_" + "v1"
 data["mcpServers"]["oort"]["headers"]["Authorization"] = f"Bearer {prefix}.00000000-0000-4000-8000-000000000001.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 p.write_text(json.dumps(data, indent=2), encoding="utf-8")
 ' "$d/plugin/.mcp.json"
-assert_red "literal dev token in .mcp.json" "$d" "oort_dev_envelope"
+assert_red "literal dev token in .mcp.json" "$d" "oort_envelope"
 
 # 5. Secret leaked inside README.md
 d="$(clone_case secret_in_readme)"
@@ -95,7 +95,7 @@ p = pathlib.Path(sys.argv[1])
 prefix = "momo_dev_" + "v1"
 p.write_text(p.read_text(encoding="utf-8") + f"\nExample: {prefix}.00000000-0000-4000-8000-000000000001.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\n", encoding="utf-8")
 ' "$d/plugin/README.md"
-assert_red "secret in README.md" "$d" "oort_dev_envelope"
+assert_red "secret in README.md" "$d" "oort_envelope"
 
 # 6. Tool removed from SKILL.md
 d="$(clone_case missing_skill_tool)"

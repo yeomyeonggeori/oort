@@ -9717,10 +9717,11 @@
     get:
       tags: [project]
       operationId: listLeaderlessProjects
-      summary: Open projects with no active lead, for a workspace admin.
+      summary: Projects with no active lead, for a workspace admin.
       description: >
         ADR-0236 D3 (#8123). The one exception to member-only reading: the name and the remaining people,
-        nothing about the work.
+        nothing about the work. An archived project is listed too while a person still holds a seat, so
+        that someone can take people out of it (#8191); with nobody left it is not named.
       security:
         - bearerAuth: []
       parameters:
@@ -9825,7 +9826,9 @@
         ADR-0236 D3 (#8123). A workspace admin only, and only while the project has no active lead. The
         admin names one of the remaining active people. They may name themselves only when they are the
         one active person left, or when nobody holds a seat any more; a suspended person or a guest still
-        holds one. A project that has an active lead answers the same 404 as an unknown id.
+        holds one. A project that has an active lead answers the same 404 as an unknown id. An archived
+        project gets a remaining person the same way, but an admin never steps into one nobody is left in:
+        that is the 404 too (#8191).
       security:
         - bearerAuth: []
       parameters:
@@ -9966,7 +9969,8 @@
       summary: Remove a member, or leave.
       description: >
         ADR-0236 D3 (#8123). A lead removes anyone; a person may remove themselves. A stage that named the
-        member keeps the name and reads `available: false`.
+        member keeps the name and reads `available: false`. Both still work on an archived project, for
+        people (#8191); nobody can be added back to one.
       security:
         - bearerAuth: []
       parameters:
@@ -9987,7 +9991,7 @@
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'Archived (`project_archived`), or the last active lead (`project_last_lead`).'
+          description: 'The last active lead (`project_last_lead`), or an agent of an archived project (`project_archived`).'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
