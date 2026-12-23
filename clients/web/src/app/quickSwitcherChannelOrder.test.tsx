@@ -11,6 +11,7 @@ import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { QuickSwitcher } from "./QuickSwitcher";
 
 // =============================================================================
@@ -176,7 +177,8 @@ function visibleChannelRows(): string[] {
     .map((item) => (item.textContent ?? "").trim());
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  await quickSwitcherPart.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   HTMLElement.prototype.hasPointerCapture = () => false;

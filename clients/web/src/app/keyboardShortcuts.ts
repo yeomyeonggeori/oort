@@ -100,7 +100,7 @@ function rebindableShortcut(
 
 export const OPEN_QUICK_SWITCHER_SHORTCUT: KeyboardShortcut = rebindableShortcut({
   id: "open-quick-switcher",
-  description: "검색과 이동 열기",
+  description: "찾거나 시키기 열기",
   descriptionKey: "app.shortcut.openQuickSwitcher",
   defaultMatches: (event) =>
     commandOrControl(event) && !event.shiftKey && lowerKey(event) === "k",

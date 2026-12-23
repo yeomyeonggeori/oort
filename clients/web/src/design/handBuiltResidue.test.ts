@@ -69,7 +69,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // features/sidebar: #6657 시안 5 K1 레일 타일(20)에서 #6673 아이콘 단추 9곳을 IconButton으로 옮겨 11.
   // #8124 아직 대화가 없는 개인 에이전트의 DM 줄(+1): 갈 주소가 없고 누르면 대화를 만드는 줄이라 링크인 SidebarRow를 쓸 수 없다.
   // 이웃 DM 줄과 같은 상자(`sidebar-row`)의 전폭 줄이라 눌림 스케일이 붙는 공용 Button도 맞지 않는다(B4-3).
-  "features/sidebar": { button: 12, input: 1, dialogPad: 5 },
+  // #8125 접힌 레일의 「찾거나 시키기」 문(+1): 갈 주소가 없고 칸을 여는 일이라 이웃 목적지 줄(RailLink)이 될 수 없다. 얼굴 아래 이름이
+  // 서는 두 층 칸(`rail-item`)이고 이웃과 같은 채움 눌림이어야 해서 공용 Button · IconButton도 맞지 않는다.
+  "features/sidebar": { button: 13, input: 1, dialogPad: 5 },
   "features/timeline": { button: 20, input: 1, textarea: 2, dialogPad: 3 },
   // features/welcome: #6839 모양 장(O2)의 그림 카드 라디오 둘(색 구성 카드 · 목록을 못 받았을 때의 기본 테마 타일).
   // 공용 부품에 그림 카드 라디오가 없고, 설정 갤러리 타일(`ThemeTile`)과 같은 `radio-cover` 꼴이다.

@@ -21,6 +21,7 @@ import { ShellNavProvider } from "@/app/shellNav";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { Sidebar } from "@/features/sidebar/Sidebar";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { QuickSwitcher } from "@/app/QuickSwitcher";
 import { SettingsRoute } from "@/features/settings/SettingsRoute";
 import { ChatShell } from "@/features/chat/ChatShell";
@@ -581,7 +582,8 @@ function countWorkEntries(root: ParentNode = document): number {
   );
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  await quickSwitcherPart.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   HTMLElement.prototype.hasPointerCapture = () => false;

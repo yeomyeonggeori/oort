@@ -50,7 +50,7 @@
   "onboarding.flow.welcomeAgent": "エージェントを接続",
   "onboarding.flow.doneTitle": "準備ができました",
   "onboarding.flow.doneDetail": "覚えておくと便利なショートカットです。",
-  "onboarding.flow.shortcutSearch": "検索と移動",
+  "onboarding.flow.shortcutSearch": "探す・頼む",
   "onboarding.flow.shortcutSidebar": "サイドバーの折りたたみと展開",
   "onboarding.flow.shortcutTerminal": "ターミナルを開く",
   "onboarding.flow.connectedChip": "接続済み · @{handle}",
