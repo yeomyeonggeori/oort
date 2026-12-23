@@ -301,7 +301,7 @@ import {
 } from '../inbox/ApprovalDecision';
 import {spawnHostGate} from '@momo/core/features/timeline/spawnHostChoice';
 import {LinkOnce} from './LinkOnce';
-import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, OutlineButton, Sentence} from '../../design/atoms';
 import {AttachmentList} from '../attachments/AttachmentList';
 import {
   approvalCardNote,
@@ -4509,14 +4509,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           <View style={[styles.failedRow, pills && !tail.length && styles.afterPills, sideMine && styles.failedRowMine]}>
             <Text style={styles.failedText}>{formatMessage('chat.row.sendFailed')}</Text>
             {onResend ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={formatMessage('chat.row.resend')}
+              <OutlineButton
+                size="small"
+                label={formatMessage('chat.row.resend')}
                 onPress={() => onResend(message)}
-                style={({pressed}) => [styles.resend, pressed && styles.pressed]}
-                testID="message-resend">
-                <Text style={styles.resendLabel}>{formatMessage('chat.row.resend')}</Text>
-              </Pressable>
+                testID="message-resend"
+              />
             ) : null}
           </View>
         ) : null}
@@ -6211,6 +6209,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
+    // 작게 그린 단추의 누르는 자리(44)가 줄 안에 든다.
+    minHeight: TOUCH_TARGET,
     paddingTop: 2,
     flexWrap: 'wrap',
   },
@@ -6220,15 +6220,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 칸은 줄 폭을 다 받고(칩이 쓸 폭을 재려고 — `SideMetaRoom`) 안의 것들이 오른쪽 끝에 붙는다.
   sideMetaBelow: {alignItems: 'stretch'},
   failedText: {fontSize: font.meta, color: color.danger},
-  resend: {
-    minHeight: TOUCH_TARGET,
-    justifyContent: 'center',
-    paddingHorizontal: space.md,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: color.dangerBorder,
-  },
-  resendLabel: {fontSize: font.label, color: color.danger, fontWeight: '600'},
   pressed: {opacity: PRESSED_OPACITY},
 
   // 라벨이 **앞**에 선다(`DIVIDER_LABEL_SIDE`). 여백·두께도 코어 값이다.
@@ -6449,12 +6440,11 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: 2,
     borderRadius: radius.pill,
-    borderWidth: 1,
   },
-  statusChip_ok: {borderColor: color.okBorder, backgroundColor: color.okSurface},
-  statusChip_warn: {borderColor: color.warnBorder, backgroundColor: color.warnSurface},
-  statusChip_danger: {borderColor: color.dangerBorder, backgroundColor: color.dangerSurface},
-  statusChip_muted: {borderColor: color.border, backgroundColor: color.surfacePressed},
+  statusChip_ok: {backgroundColor: color.okSurface},
+  statusChip_warn: {backgroundColor: color.warnSurface},
+  statusChip_danger: {backgroundColor: color.dangerSurface},
+  statusChip_muted: {backgroundColor: color.surfacePressed},
   statusChipText: {fontSize: font.caption, fontWeight: '600'},
   statusChipText_ok: {color: color.ok},
   statusChipText_warn: {color: color.warn},

@@ -161,7 +161,7 @@ const afterClose = usePageSheetAction();
 | `SettingsNote`·`SettingsSection` | `GroupCard` 의 카드 밑 문장(`footnote`)과 `accessibilityRole="radiogroup"` 통과 |
 | `StatusSheet` 의 `StatusInputPill` | `InputPill` 의 앞 자리(`leading`) 슬롯(이모지 칸 + 글 칸) |
 | `SettingsPage` 의 `ScrollView` | `SheetScroll` 의 `ref` 전달(`scrollToEnd`) |
-| `SettingsPage` 의 로그아웃 확인 블록 | `ConfirmStep` 의 **카드 안 배치**. ADR-0189 증보 9가 `ConfirmStep` 의 단추를 알약(취소 = 보조 단추의 면 + 테두리, 위험 = `dangerFill` 채움)으로 정해 두 블록의 모양이 같아진다. 화면 파일은 다음 칸에서 옮기고, 그때까지 시험은 글자 크기와 높이가 같음을 잰다 |
+| `SettingsPage` 의 로그아웃 확인 블록 | 공용 `ConfirmStep` 을 계정 카드 안에 그대로 세운다(`inMenu` — 이미 선 판이 곧 확인의 그릇이라 카드를 한 겹 더 두지 않는다) |
 
 ### `ListRow` 의 오른쪽 노드·역할·펼침 (#4458 2단계)
 
@@ -180,7 +180,7 @@ const afterClose = usePageSheetAction();
 - **그림이 표를 지킨다.** `__tests__/endGlyphColumn.test.tsx` 가 렌더된 `Image` 의 출처를 따라 PNG 를 디스크에서 직접 읽어 알파 경계를 재고, ① 표가 그 값과 화소 단위로 같은지 ② 그린 줄에서 잉크가 같은 화소에 서는지를 2배·3배로 잰다. 그림을 다시 구우면(한 화소만 옮겨도) 표를 같이 고치기 전까지 붉다. 화면 시험(⋮ 시트·정보 페이지·사이드바 줄 시트)도 같은 잣대(`__tests__/fixtures/endGlyphInk.ts`)로 한 화면의 줄 끝이 한 열인지 잰다.
 - 글리프가 아닌 줄 끝 — 토글(`Switch`)·값 글자(`value`)·칩(`trailing`) — 은 칸 끝(줄 안쪽 여백 끝)에 선다. 글리프 잉크보다 1pt 바깥이고 글자의 옆 여백과 비슷하다. 새 줄 끝 글리프는 표에 한 줄을 더하고 부품의 같은 길로 그린다.
 
-`ConfirmStep` 의 두 단추 라벨(「취소」·위험 단추)은 `Sentence`(어절 단위 줄바꿈)·가운데 정렬이고 단추 상자가 가로 여백 `space.sm` 을 준다 — AX5 에서 「채널 나 / 가기」로 어절 가운데서 끊기고 글자가 테두리에 붙던 것(design-review #4318 r6-M2)을 이 이슈가 닫았다. 확인 단추의 **모양**은 ADR-0189 증보 9가 정했다: 두 단추 모두 알약이고, 취소는 보조 단추의 면 + 테두리, 위험 단추는 `dangerFill` 채움이다.
+`ConfirmStep` 의 두 단추 라벨(「취소」·위험 단추)은 `Sentence`(어절 단위 줄바꿈)·가운데 정렬이고 단추 상자가 가로 여백 `space.sm` 을 준다 — AX5 에서 「채널 나 / 가기」로 어절 가운데서 끊기고 글자가 테두리에 붙던 것(design-review #4318 r6-M2)을 이 이슈가 닫았다. 확인 단추의 **모양**은 ADR-0189 증보 9가 정했다: 두 단추 모두 알약이고, 취소는 보조 단추의 면 + 테두리, 위험 단추는 `dangerFill` 채움이다. 나란히 서면 위험 단추가 오른쪽 끝이고, 큰 글자에서 위아래로 쌓이면 맨 위다.
 
 ### 행 앞 아이콘 — 규칙과 재고
 

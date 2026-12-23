@@ -721,6 +721,22 @@ export const CONFIRM_ARM_MS = 500;
 /** 판 안의 확인 단추가 위아래로 서는 글자 배율. 그 아래에서는 「지우는 중…」도 반쪽 폭에 한 줄로 들어간다. */
 const MENU_STACK_SCALE = 1.3;
 
+/** 폭을 반씩 나누는 두 단추(ADR-0189 증보 9). 나란하면 주 단추가 오른쪽 끝, 큰 글자에서 쌓이면 맨 위다. 낭독 차례도 같다. */
+export function ButtonPair({
+  secondary,
+  primary,
+}: {
+  secondary: React.ReactElement;
+  primary: React.ReactElement;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const stacked = useWindowDimensions().fontScale > MENU_STACK_SCALE;
+  const half = stacked ? undefined : styles.pairHalf;
+  const first = <View key="secondary" style={half}>{secondary}</View>;
+  const last = <View key="primary" style={half}>{primary}</View>;
+  return <View style={[styles.pair, stacked && styles.menuStack]}>{stacked ? [last, first] : [first, last]}</View>;
+}
+
 export function ConfirmStep({
   headline,
   detail,
@@ -776,7 +792,7 @@ export function ConfirmStep({
   detailReserve?: readonly string[];
   cancelLabel?: string;
   /**
-   * 이미 떠 있는 판(꾹 누르기 메뉴) 안에 선다(#8126, 확정 시안 phone-ui-a). 판이 곧 카드라 카드를 한 겹 더 두지 않고, 단추는 다른 확인과
+   * 이미 선 판(꾹 누르기 메뉴 · 설정의 계정 카드) 안에 선다(#8126, 확정 시안 phone-ui-a). 판이 곧 카드라 카드를 한 겹 더 두지 않고, 단추는 다른 확인과
    * 같은 알약 둘이다. 큰 글자에서는 좁은 판에 나란히 들어가지 않아 위아래로 선다.
    */
   inMenu?: boolean;
@@ -812,6 +828,45 @@ export function ConfirmStep({
     if (error) AccessibilityInfo.announceForAccessibility(error);
   }, [error]);
   const Frame = inMenu ? View : GroupCard;
+  const cancel = (
+    <Pressable
+      key="cancel"
+      accessibilityRole="button"
+      accessibilityLabel={cancelLabel}
+      accessibilityState={cancelDisabled ? {disabled: true} : undefined}
+      disabled={cancelDisabled}
+      onPress={onCancel}
+      style={({pressed}) => [
+        styles.secondary,
+        stacked && styles.menuStackButton,
+        pressed && styles.confirmPressed,
+        cancelDisabled && styles.rowDisabled,
+      ]}
+      testID={cancelTestID}>
+      <Sentence style={styles.secondaryLabel}>{cancelLabel}</Sentence>
+    </Pressable>
+  );
+  const destructive = (
+    <Pressable
+      key="confirm"
+      accessibilityRole="button"
+      // 진행 중에는 보이는 낱말(「나가는 중…」)을 읽는다(#5903 M2) — 눈과 낭독이 같은 말을 한다.
+      accessibilityLabel={pending ? pendingLabel : confirmLabel}
+      accessibilityState={{busy: pending, disabled: pending || confirmDisabled}}
+      disabled={pending || confirmDisabled}
+      onPress={() => {
+        if (armed) onConfirm();
+      }}
+      style={({pressed}) => [
+        styles.destructive,
+        stacked && styles.menuStackButton,
+        pressed && styles.confirmPressed,
+        confirmDisabled && !pending && styles.destructiveLocked,
+      ]}
+      testID={confirmTestID}>
+      <Sentence style={styles.destructiveLabel}>{pending ? pendingLabel : confirmLabel}</Sentence>
+    </Pressable>
+  );
   return (
     <>
       <Frame testID={testID}>
@@ -853,40 +908,11 @@ export function ConfirmStep({
           ) : null}
         </View>
       </Frame>
-      <View style={[styles.confirmRow, inMenu && styles.menuRow, stacked && styles.menuStack]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={cancelLabel}
-          accessibilityState={cancelDisabled ? {disabled: true} : undefined}
-          disabled={cancelDisabled}
-          onPress={onCancel}
-          style={({pressed}) => [
-            styles.secondary,
-            stacked && styles.menuStackButton,
-            pressed && styles.confirmPressed,
-            cancelDisabled && styles.rowDisabled,
-          ]}
-          testID={cancelTestID}>
-          <Sentence style={styles.secondaryLabel}>{cancelLabel}</Sentence>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          // 진행 중에는 보이는 낱말(「나가는 중…」)을 읽는다(#5903 M2) — 눈과 낭독이 같은 말을 한다.
-          accessibilityLabel={pending ? pendingLabel : confirmLabel}
-          accessibilityState={{busy: pending, disabled: pending || confirmDisabled}}
-          disabled={pending || confirmDisabled}
-          onPress={() => {
-            if (armed) onConfirm();
-          }}
-          style={({pressed}) => [
-            styles.destructive,
-            stacked && styles.menuStackButton,
-            pressed && styles.confirmPressed,
-            confirmDisabled && !pending && styles.destructiveLocked,
-          ]}
-          testID={confirmTestID}>
-          <Sentence style={styles.destructiveLabel}>{pending ? pendingLabel : confirmLabel}</Sentence>
-        </Pressable>
+      {/* 나란하면 위험 단추가 오른쪽 끝, 쌓이면 맨 위다. 낭독 차례도 같다(ADR-0189 증보 9). */}
+      <View
+        style={[styles.confirmRow, inMenu && styles.menuRow, stacked && styles.menuStack]}
+        testID={testID ? `${testID}-actions` : undefined}>
+        {stacked ? [destructive, cancel] : [cancel, destructive]}
       </View>
     </>
   );
@@ -1193,6 +1219,8 @@ const buildStyles = (color: Palette) =>
     menuBody: {gap: space.xs, paddingHorizontal: space.lg, paddingTop: space.lg},
     menuRow: {paddingHorizontal: space.md, paddingBottom: space.md},
     menuStack: {flexDirection: 'column'},
+    pair: {flexDirection: 'row', gap: space.sm},
+    pairHalf: {flex: 1},
     menuStackButton: {flex: 0, paddingVertical: space.sm},
     scrollContent: {
       paddingHorizontal: SAFE_GUTTER,

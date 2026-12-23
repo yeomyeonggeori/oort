@@ -2,7 +2,7 @@ import React from 'react';
 import {ActivityIndicator, Pressable, StyleSheet, View} from 'react-native';
 import {Sentence} from '../../design/atoms';
 import {usePalette, useStyles} from '../../design/theme';
-import {font, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {controlLook, font, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {SET_WORD} from './setWords';
 
@@ -97,7 +97,11 @@ const buildStyles = (color: Palette) =>
       borderRadius: radius.pill,
     },
     commit: {backgroundColor: color.primary},
-    quiet: {backgroundColor: color.surfaceMuted},
+    quiet: {
+      backgroundColor: controlLook(color).fill,
+      borderWidth: 1,
+      borderColor: controlLook(color).line,
+    },
     inert: {opacity: 0.6},
     pressed: {opacity: 0.85},
     commitLabel: {

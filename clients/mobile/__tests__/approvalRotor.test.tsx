@@ -174,7 +174,7 @@ describe('#2595 — 로터에서 승인·거부에 닿는다', () => {
       within(screen.getByTestId('card-approval-ap-1-actions'))
         .getAllByRole('button')
         .map(button => button.props.testID),
-    ).toEqual(['card-approval-ap-1-approve', 'card-approval-ap-1-reject']);
+    ).toEqual(['card-approval-ap-1-reject', 'card-approval-ap-1-approve']);
   });
 
   it('「승인」 동작은 버튼과 같은 결정을 한 번 보낸다', async () => {

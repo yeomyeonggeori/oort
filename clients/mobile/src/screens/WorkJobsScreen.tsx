@@ -34,6 +34,7 @@ import {
   FailureBanner,
   LoadingState,
   NoticeBlock,
+  OutlineButton,
   Screen,
   ScreenHeader,
   SectionLabel,
@@ -286,17 +287,15 @@ export default function WorkJobsScreen({
           )}
           ListFooterComponent={
             list.hasNextPage ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={WORK_JOBS_COPY.loadMore}
-                disabled={list.isFetchingNextPage}
-                onPress={() => void list.fetchNextPage()}
-                style={({pressed}) => [styles.more, pressed && styles.pressed]}
-                testID="work-jobs-more">
-                <Text style={styles.moreLabel}>
-                  {list.isFetchingNextPage ? WORK_JOBS_COPY.loadingMore : WORK_JOBS_COPY.loadMore}
-                </Text>
-              </Pressable>
+              <View style={styles.more}>
+                <OutlineButton
+                  label={WORK_JOBS_COPY.loadMore}
+                  busy={list.isFetchingNextPage}
+                  busyLabel={WORK_JOBS_COPY.loadingMore}
+                  onPress={() => void list.fetchNextPage()}
+                  testID="work-jobs-more"
+                />
+              </View>
             ) : null
           }
           contentContainerStyle={styles.listContent}
@@ -509,6 +508,7 @@ const buildStyles = (color: Palette) =>
     filterLabel: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
     filterLabelSelected: {color: color.accentText, fontWeight: '700'},
     listContent: {paddingBottom: space.lg, ...PULL_FILL},
+    more: {marginHorizontal: SAFE_GUTTER, marginTop: space.md},
     bannerWrap: {paddingHorizontal: SAFE_GUTTER, paddingVertical: space.sm},
     rowBody: {flex: 1, gap: space.xs, paddingVertical: space.xs},
     rowTitle: {fontSize: font.body, lineHeight: line.body, color: color.text, fontWeight: '600'},
@@ -527,16 +527,5 @@ const buildStyles = (color: Palette) =>
       color: color.textFaint,
       alignSelf: 'center',
     },
-    more: {
-      minHeight: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginHorizontal: SAFE_GUTTER,
-      marginTop: space.md,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: color.textFaint,
-    },
-    moreLabel: {fontSize: font.label, color: color.accentText, fontWeight: '600'},
     pressed: {backgroundColor: color.surfacePressed},
   });

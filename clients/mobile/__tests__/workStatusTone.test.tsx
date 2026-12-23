@@ -147,15 +147,12 @@ describe('종료된 세션은 폰에서도 초록을 벗는다 (#1491)', () => {
     const tone = renderAllBadges();
     for (const [scheme, palette] of SCHEMES) {
       const {background, border} = tone('done', scheme);
-      expect({scheme, background, border}).not.toEqual({
-        scheme,
-        background: palette.okSurface,
-        border: palette.okBorder,
-      });
+      expect({scheme, background}).not.toEqual({scheme, background: palette.okSurface});
       expect({scheme, background, border}).toEqual({
         scheme,
-        background: palette.surface,
-        border: palette.border,
+        background: palette.tagFill,
+        // 눌리지 않는 꼬리표는 테두리를 두르지 않는다(ADR-0189 증보 9).
+        border: 'undefined',
       });
     }
   });
@@ -245,8 +242,9 @@ describe('다리가 코어 표 여섯 칸 전부를 건넌다 (#1503)', () => {
       expect({scheme, text, background, border}).toEqual({
         scheme,
         text: palette.textMuted,
-        background: palette.surface,
-        border: palette.border,
+        background: palette.tagFill,
+        // 눌리지 않는 꼬리표는 테두리를 두르지 않는다(ADR-0189 증보 9).
+        border: 'undefined',
       });
       const accented = KEYS.filter(
         key => tone(key, scheme).text === palette.accentText,
