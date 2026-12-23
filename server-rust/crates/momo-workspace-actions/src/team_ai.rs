@@ -533,6 +533,17 @@ pub const AUDIT_DEFAULT_IDENTITY_SEATED: &str = "team_ai.default_identity.seated
 /// Audit action: seating failed on a database error and was rolled back to its savepoint; the
 /// workspace (or the first owner's account) was created without a default identity.
 pub const AUDIT_DEFAULT_IDENTITY_SEAT_FAILED: &str = "team_ai.default_identity.seat_failed";
+/// Audit action (#8164): the team AI a workspace already had became the default identity.
+pub const AUDIT_DEFAULT_IDENTITY_ADOPTED: &str = "team_ai.default_identity.adopted";
+/// Audit action (#8164): a stopped or removed team AI was brought back, after the person who asked
+/// confirmed it, as the default identity.
+pub const AUDIT_DEFAULT_IDENTITY_RETURNED: &str = "team_ai.default_identity.returned";
+/// `workspace.settings` key (#8164): this server was just installed with a password and its first
+/// workspace still waits for the default identity. Written only by
+/// `infra/rust/sql/bootstrap_owner_if_absent.sql`, at the one moment it creates the first owner's
+/// password in a workspace nobody has signed in to; taken by the api at boot
+/// ([`take_first_seat_pending_in_tx`]). **Not** in the settings PATCH allow-list.
+pub const SETTINGS_FIRST_SEAT_PENDING_KEY: &str = "team_ai_first_seat_pending";
 /// Audit action: the handle [`DEFAULT_IDENTITY_HANDLE`] already belonged to a member, so nothing
 /// was seated and the holder kept it.
 pub const AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN: &str = "team_ai.default_identity.handle_taken";
@@ -711,6 +722,40 @@ pub async fn seat_default_identity_in_tx(
     if team_ai_already_decided(&settings) {
         return Ok(SeatOutcome::AlreadyPresent);
     }
+    create_default_identity_in_tx(
+        conn,
+        workspace_id,
+        SeatedBy {
+            owner_member_id,
+            actor_member_id: owner_member_id,
+            via_token_id: None,
+        },
+    )
+    .await
+}
+
+/// Who a new default identity is attributed to. A workspace being born has one person for both; a
+/// person who asks for it later (#8164) is the actor, and the owner stays the workspace's first
+/// owner (ADR-0201 증보 KM2-3).
+#[derive(Debug, Clone, Copy)]
+struct SeatedBy {
+    owner_member_id: Uuid,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+}
+
+/// Create the default identity and give it its seat. The caller holds the workspace row and the
+/// alias lock and has decided that a **new** member is right.
+async fn create_default_identity_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    people: SeatedBy,
+) -> Result<SeatOutcome, DbError> {
+    let SeatedBy {
+        owner_member_id,
+        actor_member_id,
+        via_token_id,
+    } = people;
     // A person (or any member) who holds the handle keeps it: the default identity never takes a
     // name away from somebody. Compared case-folded: the join rule only makes lowercase handles,
     // but rows written by other paths (an older seed, the bootstrap SQL) are not held to it, and
@@ -726,8 +771,7 @@ pub async fn seat_default_identity_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
     if let Some((holder_id, holder_kind)) = holder {
-        write_handle_taken_audit(conn, workspace_id, owner_member_id, holder_id, &holder_kind)
-            .await?;
+        write_handle_taken_audit(conn, workspace_id, people, holder_id, &holder_kind).await?;
         return Ok(SeatOutcome::HandleTaken);
     }
     let created = momo_agent::provisioning::create_agent_identity_in_tx(
@@ -743,7 +787,7 @@ pub async fn seat_default_identity_in_tx(
             config: json!({ TEAM_AI_CONFIG_MARKER: true }),
             owner_human_id: owner_member_id,
             registration: momo_agent::AgentRegistrationMetadata::team(
-                owner_member_id,
+                actor_member_id,
                 Some(owner_member_id),
             ),
         },
@@ -753,8 +797,7 @@ pub async fn seat_default_identity_in_tx(
         momo_agent::provisioning::AgentCreation::Created(member) => member.id,
         momo_agent::provisioning::AgentCreation::DuplicateHandle => {
             // Taken between the read above and the insert (the handle's unique index decided).
-            write_handle_taken_audit(conn, workspace_id, owner_member_id, Uuid::nil(), "unknown")
-                .await?;
+            write_handle_taken_audit(conn, workspace_id, people, Uuid::nil(), "unknown").await?;
             return Ok(SeatOutcome::HandleTaken);
         }
         momo_agent::provisioning::AgentCreation::InvalidOwner => {
@@ -765,7 +808,7 @@ pub async fn seat_default_identity_in_tx(
         conn,
         workspace_id,
         member_id,
-        owner_member_id,
+        actor_member_id,
         &momo_agent::provisioning::AgentProfileSpec {
             instructions: String::new(),
             model_pref: None,
@@ -779,21 +822,11 @@ pub async fn seat_default_identity_in_tx(
         conn,
         workspace_id,
         member_id,
-        owner_member_id,
+        actor_member_id,
         false,
     )
     .await?;
-    sqlx::query(
-        "UPDATE workspace SET settings = settings || $2::jsonb, updated_at = now() WHERE id = $1",
-    )
-    .bind(workspace_id)
-    .bind(json!({
-        SETTINGS_FLAG_KEY: true,
-        SETTINGS_MEMBER_KEY: member_id.to_string(),
-        SETTINGS_DEFAULT_IDENTITY_KEY: member_id.to_string(),
-    }))
-    .execute(&mut *conn)
-    .await?;
+    write_default_identity_settings_in_tx(conn, workspace_id, member_id).await?;
     register_aliases_in_tx(conn, workspace_id, member_id).await?;
     let joined_default_channel =
         momo_agent::ensure_agent_in_general_in_tx(conn, workspace_id, member_id).await?;
@@ -802,10 +835,10 @@ pub async fn seat_default_identity_in_tx(
     audit::write_audit(
         conn,
         &audit::AuditEntry::new(workspace_id, AUDIT_DEFAULT_IDENTITY_SEATED)
-            .by(owner_member_id)
+            .by(actor_member_id)
             .about(member_id)
             .target("member", member_id)
-            .via_token(None)
+            .via_token(via_token_id)
             .with_schema(
                 DEFAULT_IDENTITY_AUDIT_SCHEMA,
                 json!({
@@ -819,18 +852,523 @@ pub async fn seat_default_identity_in_tx(
     Ok(SeatOutcome::Seated { member_id })
 }
 
+/// Switch the team AI on and name `member_id` as both the team AI and the default identity (KM-V1).
+async fn write_default_identity_settings_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE workspace SET settings = settings || $2::jsonb, updated_at = now() WHERE id = $1",
+    )
+    .bind(workspace_id)
+    .bind(json!({
+        SETTINGS_FLAG_KEY: true,
+        SETTINGS_MEMBER_KEY: member_id.to_string(),
+        SETTINGS_DEFAULT_IDENTITY_KEY: member_id.to_string(),
+    }))
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// the default identity in a workspace that already exists (#8164)
+// ---------------------------------------------------------------------------
+
+/// A person's request to seat the default identity in an existing workspace. Whether they may ask
+/// is the caller's judgement (the route: an owner or admin on their own app session).
+#[derive(Debug, Clone, Copy)]
+pub struct SummonRequest {
+    /// The workspace's first owner: whom a **new** member is attributed to (KM2-3).
+    pub owner_member_id: Uuid,
+    /// The person who asked.
+    pub actor_member_id: Uuid,
+    pub via_token_id: Option<Uuid>,
+    /// The person was told the team AI had been stopped or removed here and asked again.
+    pub confirmed: bool,
+}
+
+/// Why the default identity is not brought back without asking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SummonAsk {
+    /// The switch was turned off, or the member is paused.
+    Stopped,
+    /// The member was removed from the workspace, or left the default channel.
+    Removed,
+}
+
+/// A stop this request does not lift, confirmed or not: each has its own door.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SummonBlock {
+    Suspended,
+    Archived,
+    Banned,
+}
+
+/// What [`summon_default_identity_in_tx`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SummonOutcome {
+    /// The workspace had no team AI: a new member was created and seated.
+    Seated { member_id: Uuid },
+    /// The team AI it had is now the default identity. Same member.
+    Adopted { member_id: Uuid },
+    /// A stopped or removed team AI came back, confirmed. Same member.
+    Returned { member_id: Uuid },
+    /// It is already the default identity and running. Nothing written.
+    AlreadySeated { member_id: Uuid },
+    /// Nothing written: ask the person first.
+    Ask(SummonAsk),
+    /// Nothing written.
+    Blocked(SummonBlock),
+    /// A member already holds [`DEFAULT_IDENTITY_HANDLE`]; it keeps it. One audit row says so.
+    HandleTaken,
+    /// The owner is not an active, non-guest person. Nothing written.
+    OwnerNotEligible,
+}
+
+/// The stored team AI member, as this request judges it.
+#[derive(Debug)]
+struct StoredTeamAi {
+    status: String,
+    in_workspace: bool,
+    display_name: String,
+    handle: String,
+    has_own_face: bool,
+    paused: bool,
+    lifecycle_recorded: bool,
+    archived: bool,
+    left_default_channel: bool,
+}
+
+/// Seat the default identity in a workspace that already exists, at a person's request (#8164,
+/// ADR-0201 증보 2026-12-22 KX).
+///
+/// * No team AI yet → a new member, exactly as a new workspace gets ([`SummonOutcome::Seated`]).
+/// * A team AI is there → **that member** becomes the default identity; there are never two. Its
+///   handle, owner, photo and profile stay. Its name becomes [`DEFAULT_IDENTITY_DISPLAY_NAME`] only
+///   while the team changed neither name nor photo and nobody else goes by that name.
+/// * It was stopped or removed here → [`SummonOutcome::Ask`] and nothing written, until the person
+///   confirms; then the same member comes back.
+/// * Suspended, archived or banned → [`SummonOutcome::Blocked`], confirmed or not.
+///
+/// Every refusal is decided before the first write (a handled refusal commits).
+///
+/// Lock order: the caller's membership lock (a removal cannot slip in between), the display-name
+/// lock (a rename takes it first too), the workspace row, the alias lock, the member row.
+pub async fn summon_default_identity_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    request: SummonRequest,
+) -> Result<SummonOutcome, DbError> {
+    momo_messaging::lock_display_name_namespace_in_tx(conn, workspace_id).await?;
+    let settings: Option<Value> =
+        sqlx::query_scalar("SELECT settings FROM workspace WHERE id = $1 FOR UPDATE")
+            .bind(workspace_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some(settings) = settings else {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    };
+    momo_messaging::team_ai_alias::lock_aliases_in_tx(conn, workspace_id).await?;
+
+    let state = TeamAiWorkspace::from_settings(&settings);
+    let stored = match state.member_id {
+        Some(member_id) => stored_team_ai_in_tx(conn, workspace_id, member_id)
+            .await?
+            .map(|row| (member_id, row)),
+        None => None,
+    };
+    let Some((member_id, stored)) = stored else {
+        // No member behind the settings. Decided before (switched off, or the row is gone) is still
+        // a decision: ask.
+        if team_ai_already_decided(&settings) && !request.confirmed {
+            return Ok(SummonOutcome::Ask(if state.member_id.is_some() {
+                SummonAsk::Removed
+            } else {
+                SummonAsk::Stopped
+            }));
+        }
+        if handle_is_banned_in_tx(conn, workspace_id, DEFAULT_IDENTITY_HANDLE).await? {
+            return Ok(SummonOutcome::Blocked(SummonBlock::Banned));
+        }
+        let created = create_default_identity_in_tx(
+            conn,
+            workspace_id,
+            SeatedBy {
+                owner_member_id: request.owner_member_id,
+                actor_member_id: request.actor_member_id,
+                via_token_id: request.via_token_id,
+            },
+        )
+        .await?;
+        return Ok(match created {
+            SeatOutcome::Seated { member_id } => SummonOutcome::Seated { member_id },
+            SeatOutcome::HandleTaken => SummonOutcome::HandleTaken,
+            SeatOutcome::OwnerNotEligible => SummonOutcome::OwnerNotEligible,
+            SeatOutcome::AlreadyPresent | SeatOutcome::Failed => {
+                return Err(DbError::from(sqlx::Error::Protocol(
+                    "creating the default identity answered an outcome it does not have".into(),
+                )))
+            }
+        });
+    };
+
+    let removed = stored.status == "deleted" || !stored.in_workspace;
+    let stopped = !state.enabled || stored.paused;
+    let was_default = is_default_identity(&settings, member_id);
+    if stored.archived {
+        return Ok(SummonOutcome::Blocked(SummonBlock::Archived));
+    }
+    if stored.status == "suspended" {
+        return Ok(SummonOutcome::Blocked(SummonBlock::Suspended));
+    }
+    if removed && handle_is_banned_in_tx(conn, workspace_id, &stored.handle).await? {
+        return Ok(SummonOutcome::Blocked(SummonBlock::Banned));
+    }
+    if was_default && !removed && !stopped {
+        return Ok(SummonOutcome::AlreadySeated { member_id });
+    }
+    let ask = if removed || stored.left_default_channel {
+        Some(SummonAsk::Removed)
+    } else if stopped {
+        Some(SummonAsk::Stopped)
+    } else {
+        None
+    };
+    if let (Some(ask), false) = (ask, request.confirmed) {
+        return Ok(SummonOutcome::Ask(ask));
+    }
+
+    // Every refusal is behind: write.
+    if removed {
+        sqlx::query(
+            "UPDATE member SET status = 'active', deleted_at = NULL, updated_at = now() \
+              WHERE workspace_id = $1 AND id = $2 AND kind = 'agent'",
+        )
+        .bind(workspace_id)
+        .bind(member_id)
+        .execute(&mut *conn)
+        .await?;
+        // An agent's role is always `member` (the same row its creation writes).
+        sqlx::query(
+            "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+             VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING",
+        )
+        .bind(workspace_id)
+        .bind(member_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    // Removing a member ends its tokens and seats, not what administrators had allowed it. Somebody
+    // may have removed it to end those too, so a removed one starts over (KX3); a stopped one keeps
+    // them, as it does when the switch alone is turned off and on.
+    let revoked = if removed {
+        revoke_standing_grants_in_tx(conn, workspace_id, member_id, request.actor_member_id).await?
+    } else {
+        RevokedGrants::default()
+    };
+    if stored.paused {
+        momo_agent::provisioning::set_agent_paused_in_tx(
+            conn,
+            workspace_id,
+            member_id,
+            request.actor_member_id,
+            false,
+        )
+        .await?;
+        // A team agent put to rest has a lifecycle row beside the pause flag; they move together.
+        // (An archived one never reaches here: this write would clear `archived_at`.)
+        if stored.lifecycle_recorded {
+            momo_agent::sync_team_agent_rest_lifecycle_in_tx(
+                conn,
+                workspace_id,
+                member_id,
+                request.actor_member_id,
+                false,
+            )
+            .await?;
+        }
+    }
+    write_default_identity_settings_in_tx(conn, workspace_id, member_id).await?;
+    register_aliases_in_tx(conn, workspace_id, member_id).await?;
+    // After the switch is on: the aliases follow a name only while it is.
+    let renamed = !was_default
+        && !stored.has_own_face
+        && stored.display_name == TEAM_AI_DISPLAY_NAME
+        && take_default_name_in_tx(conn, workspace_id, member_id, &request).await?;
+    let joined_default_channel =
+        momo_agent::ensure_agent_in_general_in_tx(conn, workspace_id, member_id).await?;
+    let (action, outcome) = if ask.is_some() {
+        (
+            AUDIT_DEFAULT_IDENTITY_RETURNED,
+            SummonOutcome::Returned { member_id },
+        )
+    } else {
+        (
+            AUDIT_DEFAULT_IDENTITY_ADOPTED,
+            SummonOutcome::Adopted { member_id },
+        )
+    };
+    audit::write_audit(
+        conn,
+        &audit::AuditEntry::new(workspace_id, action)
+            .by(request.actor_member_id)
+            .about(member_id)
+            .target("member", member_id)
+            .via_token(request.via_token_id)
+            .with_schema(
+                DEFAULT_IDENTITY_AUDIT_SCHEMA,
+                json!({
+                    "handle": stored.handle,
+                    "was_default_identity": was_default,
+                    "was_removed": removed,
+                    "was_stopped": stopped,
+                    "renamed": renamed,
+                    "default_channel_joined": joined_default_channel,
+                    "revoked_team_memory": revoked.team_memory,
+                    "revoked_channel_reads": revoked.channel_reads,
+                    "revoked_expressions": revoked.expressions,
+                }),
+            ),
+    )
+    .await?;
+    Ok(outcome)
+}
+
+/// How many live allowances [`revoke_standing_grants_in_tx`] ended (for the audit row).
+#[derive(Debug, Default, Clone, Copy)]
+struct RevokedGrants {
+    team_memory: usize,
+    channel_reads: usize,
+    expressions: usize,
+}
+
+/// End what administrators had allowed this agent beyond its seat — reading team memory, each
+/// channel's read tier, registering its own expressions — through each one's own revoke, in the
+/// name of `actor_member_id` (an active workspace admin; the member is already active again).
+async fn revoke_standing_grants_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<RevokedGrants, DbError> {
+    let team_memory = momo_agent::apply_admin_team_memory_grant_in_tx(
+        conn,
+        workspace_id,
+        member_id,
+        actor_member_id,
+        false,
+    )
+    .await?
+    .map_err(|refusal| {
+        DbError::from(sqlx::Error::Protocol(format!(
+            "ending the team memory grant was refused: {refusal:?}"
+        )))
+    })?;
+    let channels: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT channel_id FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL \
+          ORDER BY channel_id",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for channel_id in &channels {
+        momo_agent::revoke_channel_read_grant_in_tx(
+            conn,
+            workspace_id,
+            *channel_id,
+            member_id,
+            Some(actor_member_id),
+        )
+        .await?;
+    }
+    let expressions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression_agent_grant \
+          WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    crate::team_ai_set::expression_error(
+        momo_expressions::self_register::revoke_in_tx(
+            conn,
+            workspace_id,
+            actor_member_id,
+            member_id,
+        )
+        .await,
+    )?;
+    Ok(RevokedGrants {
+        team_memory: usize::from(team_memory.audit_kind.is_some()),
+        channel_reads: channels.len(),
+        expressions: usize::try_from(expressions).unwrap_or_default(),
+    })
+}
+
+async fn stored_team_ai_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<StoredTeamAi>, DbError> {
+    // The lock is a statement of its own: the read below then sees what a pause, rest or archive that
+    // held this row had committed, not the values from before the wait.
+    sqlx::query("SELECT 1 FROM member WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE")
+        .bind(workspace_id)
+        .bind(member_id)
+        .execute(&mut *conn)
+        .await?;
+    let row = sqlx::query(
+        "SELECT CASE WHEN m.deleted_at IS NOT NULL THEN 'deleted' ELSE m.status::text END AS status, \
+                EXISTS (SELECT 1 FROM workspace_membership wm \
+                         WHERE wm.workspace_id = m.workspace_id AND wm.member_id = m.id) \
+                  AS in_workspace, \
+                m.display_name, m.handle, \
+                (m.avatar_media_id IS NOT NULL OR COALESCE(btrim(m.avatar_url), '') <> '') \
+                  AS has_own_face, \
+                COALESCE(p.paused, false) AS paused, \
+                (tal.agent_member_id IS NOT NULL) AS lifecycle_recorded, \
+                (tal.archived_at IS NOT NULL) AS archived, \
+                EXISTS (SELECT 1 FROM membership ms \
+                          JOIN channel c \
+                            ON c.id = ms.channel_id AND c.workspace_id = ms.workspace_id \
+                         WHERE ms.workspace_id = m.workspace_id AND ms.member_id = m.id \
+                           AND ms.left_at IS NOT NULL \
+                           AND c.kind = 'public' AND c.is_default AND c.archived_at IS NULL) \
+                  AS left_default_channel \
+           FROM member m \
+           LEFT JOIN agent_profile p \
+             ON p.workspace_id = m.workspace_id AND p.agent_member_id = m.id \
+           LEFT JOIN team_agent_lifecycle tal \
+             ON tal.workspace_id = m.workspace_id AND tal.agent_member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.id = $2 AND m.kind = 'agent'",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(Some(StoredTeamAi {
+        status: row.try_get("status")?,
+        in_workspace: row.try_get("in_workspace")?,
+        display_name: row.try_get("display_name")?,
+        handle: row.try_get("handle")?,
+        has_own_face: row.try_get("has_own_face")?,
+        paused: row.try_get("paused")?,
+        lifecycle_recorded: row.try_get("lifecycle_recorded")?,
+        archived: row.try_get("archived")?,
+        left_default_channel: row.try_get("left_default_channel")?,
+    }))
+}
+
+/// A removal may also ban the handle ("do not come back"). Lifting that is the ban list's door.
+async fn handle_is_banned_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    handle: &str,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM workspace_ban \
+                         WHERE workspace_id = $1 AND handle_norm = lower(btrim($2::text)))",
+    )
+    .bind(workspace_id)
+    .bind(handle)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Give the team AI the name 「코메토」 through the one agent rename (broadcast and aliases follow),
+/// unless somebody already goes by it — the rename route's own rule. Returns whether it was renamed.
+async fn take_default_name_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    request: &SummonRequest,
+) -> Result<bool, DbError> {
+    let roster = momo_messaging::load_roster_names_in_tx(conn, workspace_id, member_id).await?;
+    let names: Vec<momo_messaging::name_guard::RosterName<'_>> = roster
+        .iter()
+        .map(
+            |(member_id, display_name, handle)| momo_messaging::name_guard::RosterName {
+                member_id: *member_id,
+                display_name,
+                handle,
+            },
+        )
+        .collect();
+    if momo_messaging::name_guard::conflicts_with_roster(
+        DEFAULT_IDENTITY_DISPLAY_NAME,
+        member_id,
+        &names,
+    ) {
+        return Ok(false);
+    }
+    let Ok(Some(applied)) = momo_messaging::rename_agent_display_name_in_tx(
+        conn,
+        workspace_id,
+        member_id,
+        DEFAULT_IDENTITY_DISPLAY_NAME,
+    )
+    .await?
+    else {
+        return Ok(false);
+    };
+    let mut detail = json!({
+        "old": applied.previous_display_name,
+        "new": applied.member.display_name,
+        "kind": "agent",
+    });
+    if let Some(alias) = &applied.alias_sync {
+        detail["alias"] = alias.audit_detail();
+    }
+    audit::write_audit(
+        conn,
+        &audit::AuditEntry::new(workspace_id, "member.renamed")
+            .by(request.actor_member_id)
+            .about(member_id)
+            .target("member", member_id)
+            .via_token(request.via_token_id)
+            .with_schema("momo.member.renamed.v1", detail),
+    )
+    .await?;
+    Ok(true)
+}
+
+/// Take the first-boot marker ([`SETTINGS_FIRST_SEAT_PENDING_KEY`]) off the workspace row and say
+/// whether it was there. The row stays locked until the transaction ends, so of two api processes
+/// starting together exactly one sees it.
+pub async fn take_first_seat_pending_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<bool, DbError> {
+    let taken = sqlx::query(
+        "UPDATE workspace SET settings = settings - $2::text, updated_at = now() \
+          WHERE id = $1 AND settings ? $2::text",
+    )
+    .bind(workspace_id)
+    .bind(SETTINGS_FIRST_SEAT_PENDING_KEY)
+    .execute(&mut *conn)
+    .await?;
+    Ok(taken.rows_affected() > 0)
+}
+
 async fn write_handle_taken_audit(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    owner_member_id: Uuid,
+    people: SeatedBy,
     holder_id: Uuid,
     holder_kind: &str,
 ) -> Result<(), DbError> {
     audit::write_audit(
         conn,
         &audit::AuditEntry::new(workspace_id, AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN)
-            .by(owner_member_id)
-            .via_token(None)
+            .by(people.actor_member_id)
+            .via_token(people.via_token_id)
             .with_schema(
                 DEFAULT_IDENTITY_AUDIT_SCHEMA,
                 json!({
@@ -3661,6 +4199,16 @@ mod default_identity_tests {
         ] {
             assert!(team_ai_already_decided(&json!({ key: false })), "{key}");
         }
+    }
+
+    /// #8164: only the owner bootstrap SQL leaves the first-boot note; a PATCH cannot, so nobody can
+    /// make the next api start seat a team AI in a workspace that is not new.
+    #[test]
+    fn the_first_seat_note_is_not_a_writable_setting() {
+        assert!(!momo_settings::ALLOWED_SETTINGS_KEYS.contains(&SETTINGS_FIRST_SEAT_PENDING_KEY));
+        assert!(!team_ai_already_decided(
+            &json!({ SETTINGS_FIRST_SEAT_PENDING_KEY: true })
+        ));
     }
 
     #[test]

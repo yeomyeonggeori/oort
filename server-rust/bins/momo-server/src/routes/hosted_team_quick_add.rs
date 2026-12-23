@@ -306,6 +306,92 @@ pub(crate) async fn channel_is_confidential(
     Ok(confidential.unwrap_or(false))
 }
 
+/// Why a channel cannot take an agent invite (ADR-0162 증보 18 `channel_not_eligible.reason`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InviteChannelIneligible {
+    /// Private, or public but out of the browse list: a new agent is no member yet, so ADR-0224 D13
+    /// leaves it only the listed public channels.
+    NotListed,
+    Archived,
+    Dm,
+    HasGuests,
+    Confidential,
+}
+
+impl InviteChannelIneligible {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotListed => "not_listed",
+            Self::Archived => "archived",
+            Self::Dm => "dm",
+            Self::HasGuests => "has_guests",
+            Self::Confidential => "confidential",
+        }
+    }
+}
+
+/// The channel half of an invite's conditions, on the channel locked `FOR SHARE` — made, redeemed
+/// and entered all ask here (ADR-0162 증보 18 IV4). `None` = eligible, `Some(None)` = no such
+/// channel, `Some(Some(why))` = refused. The judgment is quick-add's own two predicates and
+/// [`channel_is_confidential`]; only the words differ.
+///
+/// `FOR SHARE`, not quick-add's `FOR UPDATE`: the first connection goes on to `channel_seq`, which a
+/// message send holds while its foreign keys ask for `KEY SHARE` on the channel. A guest seated in
+/// the same instant may therefore be missed (증보 18 A6: the seated agent then follows the guest
+/// rules every member does).
+pub(crate) async fn invite_channel_ineligibility_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<Option<Option<InviteChannelIneligible>>, DbError> {
+    let row = sqlx::query(
+        "SELECT c.kind::text AS kind, c.browse_listed, (c.archived_at IS NOT NULL) AS archived \
+           FROM channel c WHERE c.workspace_id = $1 AND c.id = $2 FOR SHARE OF c",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(Some(None));
+    };
+    // Read after the lock is granted, so a guest seated before it is seen.
+    let has_guests: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM membership gm \
+             LEFT JOIN workspace_membership gwm \
+               ON gwm.workspace_id = gm.workspace_id AND gwm.member_id = gm.member_id \
+            WHERE gm.workspace_id = $1 AND gm.channel_id = $2 AND gm.left_at IS NULL \
+              AND (gm.role = 'guest' OR gwm.role = 'guest'))",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let kind: String = row.try_get("kind")?;
+    let facts = ChannelQuickAddFacts {
+        kind: &kind,
+        browse_listed: row.try_get("browse_listed")?,
+        archived: row.try_get("archived")?,
+        has_guests,
+        is_confidential: channel_is_confidential(conn, workspace_id, channel_id).await?,
+    };
+    use momo_auth::ChannelQuickAddIneligibleReason as Reason;
+    let why = match evaluate_channel_quick_add_eligibility(&facts) {
+        Err(Reason::Dm) => Some(InviteChannelIneligible::Dm),
+        Err(Reason::Archived) => Some(InviteChannelIneligible::Archived),
+        // An unlisted channel says so before anything else about it.
+        _ if !channel_is_open_to_agent_d13(&facts, false) => {
+            Some(InviteChannelIneligible::NotListed)
+        }
+        Err(Reason::IsConfidential) => Some(InviteChannelIneligible::Confidential),
+        Err(Reason::HasGuests) => Some(InviteChannelIneligible::HasGuests),
+        Err(Reason::NotOpenToAgentD13) => Some(InviteChannelIneligible::NotListed),
+        Ok(()) => None,
+    };
+    Ok(why.map(Some))
+}
+
 /// Classification & personal-connection visibility verdict for quick-add `approve`.
 ///
 /// * Confirmed personal (`classification = 'personal'` or `personal_external_owner_id IS NOT NULL`):

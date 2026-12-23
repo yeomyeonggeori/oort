@@ -586,6 +586,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // using the domain-separated 32-byte HMAC-SHA256 preview signing key.
     let state = state
         .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
+        .with_agent_invites_enabled(config.agent_invites_enabled)
         .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
         .with_live_activity_enabled(config.live_activity_enabled)
         .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())
@@ -739,6 +740,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         status_eyes_stop,
     )
     .await;
+    // #8164: a server just installed with a password seats the default identity in its first
+    // workspace here, once, before anyone can sign in. Nothing on any other server or boot.
+    momo_server::routes::default_identity::seat_password_installed_workspace(&state).await;
     // #8071 (ADR-0222 증보 K7): work items made from runs, on its own one-connection `momo_app` pool.
     // It runs with the switch off too: the triggers do not know the switch, so somebody has to empty
     // the list.

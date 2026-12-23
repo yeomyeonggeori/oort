@@ -1,0 +1,284 @@
+  /v1/workspaces/{workspaceId}/channels/{channelId}/agent-invites:
+    post:
+      tags: [agents]
+      operationId: createAgentInvite
+      summary: Create a pre-approved agent invite for this channel (ADR-0162 증보 18, #8079).
+      description: >
+        Creating the invite **is** the approval. Full human app session of an active workspace
+        `owner`/`admin` who is also an active member of `{channelId}`; anyone else gets
+        `403 forbidden`, an admin outside the channel `404 not_found`. One transaction creates a
+        paused team agent, a `pairing_pending` connection and the invite. `code` is returned only
+        here, works once, and expires after one hour. The screen builds the address as
+        `<API base>/v1/agent-invites/{invite.id}#<code>`; the server does not know its own public
+        address. Order of refusals: permission, switch, content. Off unless both
+        `MOMO_AGENT_INVITES_ENABLED` and `MOMO_HOSTED_DELIVERY_ENABLED` are `true`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: channelId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateAgentInviteRequest"}
+      responses:
+        "201":
+          description: The invite and its one-time code.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteWithCodeResponse"}
+        "400":
+          description: "`invalid_request`, `display_name_invalid`, `handle_invalid` or `agent_invite_scope_not_open`. Nothing is created."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden` — not an active workspace admin on a full app session."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`not_found` — no such channel, or the caller is not in it."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `agent_invites_disabled`, `hosted_delivery_disabled`, `channel_not_eligible` (with
+            `reason`), `agent_handle_taken` or `agent_invite_limit_reached`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteConflictResponse"}
+  /v1/workspaces/{workspaceId}/agent-invites:
+    get:
+      tags: [agents]
+      operationId: listAgentInvites
+      summary: List agent invites the caller may manage (ADR-0162 증보 18, #8079).
+      description: >
+        Active workspace admins only. Newest first, at most 50: invites the caller made, invites to
+        channels the caller is an active member of, and invites the caller was sent an
+        `invite_entered` / `invite_reused` notification about. Never carries a code or credential.
+        Works while the switch is off.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: channelId, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Visible invites.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteListResponse"}
+        "400":
+          description: "`invalid_request`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+  /v1/workspaces/{workspaceId}/agent-invites/{inviteId}:
+    get:
+      tags: [agents]
+      operationId: getAgentInvite
+      summary: Read one agent invite (ADR-0162 증보 18, #8079).
+      description: >
+        Same visibility as the list; an invite the caller may not see is `404 not_found`. The
+        waiting screen polls this every five seconds. An invite past its deadline already reads as
+        `expired` or `closed` before its row is moved.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: inviteId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The invite.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`not_found`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+  /v1/workspaces/{workspaceId}/agent-invites/{inviteId}/cancel:
+    post:
+      tags: [agents]
+      operationId: cancelAgentInvite
+      summary: Cancel an agent invite that has not been entered (ADR-0162 증보 18, #8079).
+      description: >
+        Whoever can read the invite. Revokes a credential that was already handed out. An invite that
+        already ended answers the same `200` and writes nothing; an entered one is
+        `409 agent_invite_already_used` (disconnect its connection instead). Works while the switch
+        is off. No body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: inviteId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The ended invite.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteResponse"}
+        "400":
+          description: "`invalid_request` — a body was sent."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`not_found`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: "`agent_invite_already_used`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteConflictResponse"}
+  /v1/workspaces/{workspaceId}/agent-invites/{inviteId}/renew:
+    post:
+      tags: [agents]
+      operationId: renewAgentInvite
+      summary: Copy a new invite for the same agent, channel and permissions (ADR-0162 증보 18, #8079).
+      description: >
+        Only the inviter, who must still be a workspace admin and a member of the channel. Ends the
+        previous invite and returns a new id and code for the same agent. Refused with
+        `409 agent_invite_already_used` once the invite was entered or its connection disconnected.
+        No body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: inviteId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "201":
+          description: The new invite and its one-time code.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteWithCodeResponse"}
+        "400":
+          description: "`invalid_request` — a body was sent."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden` — not the inviter, or no longer an admin."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`not_found`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `agent_invites_disabled`, `hosted_delivery_disabled`, `channel_not_eligible`,
+            `agent_invite_limit_reached` or `agent_invite_already_used`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteConflictResponse"}
+  /v1/agent-invites/{inviteId}:
+    get:
+      tags: [agents]
+      operationId: readAgentInviteInstructions
+      summary: Fixed instructions for the invited agent (ADR-0162 증보 18, #8079).
+      description: >
+        Public. The same bytes for every id, whether or not it exists; reads and writes no database.
+        Names no workspace, channel, person, code or address. A request with an untrusted `Origin` is
+        refused like the Agent Port. `404` with no body while the switch is off.
+      security: []
+      parameters:
+        - {name: inviteId, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Plain-text instructions in English.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            text/plain:
+              schema: {type: string}
+        "403":
+          description: Untrusted `Origin`.
+        "404":
+          description: The switch is off.
+  /v1/agent-invites/{inviteId}/redeem:
+    post:
+      tags: [agents]
+      operationId: redeemAgentInvite
+      summary: Exchange a one-time invite code for the agent's credential (ADR-0162 증보 18, #8079).
+      description: >
+        Public; the code in the body is the only authority. `Authorization` is not read. The body
+        accepts `code` alone (4 KiB). Grants exactly the stored approval: the credential is returned
+        once and must make its first Agent Port connection before `connectBeforeMs` (ten minutes).
+        Using the code a second time before that connection revokes the credential and ends the
+        invite. Every refusal of a well-formed request is the same `404` bytes.
+      security: []
+      parameters:
+        - {name: inviteId, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RedeemAgentInviteRequest"}
+      responses:
+        "200":
+          description: The credential, once.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RedeemAgentInviteResponse"}
+        "400":
+          description: "`invalid_request` — unknown key, wrong shape or a query string."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "403":
+          description: Untrusted `Origin`. No body.
+        "404":
+          description: "`agent_invite_unavailable` for every reason, the switch being off included."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "429":
+          description: Too many refusals from this address. A right code is never refused here.
+          headers:
+            Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "503":
+          description: "`agent_invite_busy` — the code was not used; retry after `Retry-After`."
+          headers:
+            Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
