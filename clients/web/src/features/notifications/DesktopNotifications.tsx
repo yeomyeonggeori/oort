@@ -28,12 +28,16 @@ import {
   type ArmedOpen,
   type ThreadBannerLedger,
 } from "@momo/core/features/notifications/model";
+import { signalWorthReading, type CreatedSignal } from "@momo/core/features/notifications/personalSignal";
 import { notifyThisDevice } from "./deviceNotify";
 import { claimBanner, clearBanners, setPlainBannerHandler, type BannerArm } from "./bannerClicks";
 import { osNotifier, type OsNotifyKind } from "./osNotifier";
 import { setBrowserOpenHandler, useBrowserPermission } from "./browserNotify";
 import { noteRoomActive, useLiveRoomRail, useLiveRooms } from "./liveRooms";
 import { useServerPause } from "./useServerPause";
+import { usePersonalSignals } from "./usePersonalSignals";
+import { serverPauseActive } from "./serverPause";
+import { desktopNotificationKinds } from "./preference";
 import { requestNotificationTarget } from "./requestNotificationTarget";
 import { followingKnown, resolveFollowing } from "./threadFollowStore";
 import { isChannelViewed } from "./viewedChannel";
@@ -63,6 +67,11 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 답뿐이고(스레드 열기·따라가기 응답), 모르는 스레드는 그 스레드 하나를 서버에 물은 뒤 다시 판정한다(`follow-unknown`).
 // 물음은 다른 이유(내 글·음소거·꺼 둔 종류·보는 중)로 걸러질 글에는 나가지 않는다. 누르면 그 답글이 있는 스레드가 열린다.
 // 같은 스레드의 답글이 한 묶음 배너가 되어도 그 스레드로 가고, 한 스레드의 배너는 분당 상한까지만 뜬다(#5017).
+//
+// **글이 오는 길은 둘이다** (#8126, ADR-0206 D17). 방 구독의 `message.new` 와, 개인 통로의 새 항목 신호를 받아 그 글 하나를 읽은 것
+// (`usePersonalSignals`). 방 구독에는 상한이 있어서 상한 밖의 방에서 나를 부른 글과 DM은 둘째 길로만 온다. 두 길은 같은 `handle` 로 모이고
+// 글마다 한 번만 뜬다: 방에서 이미 받은 글은 읽지 않고, 알린 글은 다시 알리지 않는다(id는 소문자로 맞춰 견준다). 스레드 답글과 승인은
+// 방 구독만의 몫이다. 옛 서버의 신호는 글을 가리키지 않아서 둘째 길이 저절로 없다.
 //
 // 배너를 눌러 가는 길 (#5059, #4667 후속). 데스크탑 셸이 배너의 클릭을 알려 주면(macOS) 눌린 배너가 곧 이동이다:
 // 셸이 배너마다 핸들을 쥐고 있다가 클릭 때만 `momo:notification-click` 을 쏘고, 여기서는 그 페이로드를 **앱이 만든 배너의
@@ -136,6 +145,8 @@ export function DesktopNotifications() {
     typeof document === "undefined" ? true : document.hasFocus()
   );
   const announcedRef = useRef<string[]>([]);
+  // 방 구독으로 받은 새 글. 띄우지 않기로 한 글도 든다: 그 판정은 끝난 것이다.
+  const heardRef = useRef<string[]>([]);
   // 스레드마다 분당 배너 상한의 장부(#5017). 폰 푸시의 대량 층과 같은 값이다(코어 `THREAD_BANNER_CAP`).
   const threadBannersRef = useRef<ThreadBannerLedger>(EMPTY_THREAD_BANNER_LEDGER);
   const armedRef = useRef<ArmedOpen | null>(null);
@@ -173,43 +184,54 @@ export function DesktopNotifications() {
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
-  const handle = useCallback(function handleEvent(event: MessageNewEvent, answered = false): void {
+  // 아래 넷은 방에서 온 글의 판정과 신호를 읽기 전의 거름이 함께 쓴다: 둘이 다른 답을 하면 한쪽 길에서만 뜬다.
+  const belowFloor = useCallback((channelId: string, seq: number) => {
+    const current = contextRef.current;
+    return isBelowHistoryFloor(seq, historyFloorFromCache(current.queryClient, current.workspaceId, channelId));
+  }, []);
+  const windowInFront = useCallback(
+    () => (isDesktop() ? focusedRef.current : windowIsFront(document.visibilityState, document.hasFocus())),
+    []
+  );
+  // 창이 앞이어도 대상 채널이 화면에 없으면 알린다(#3339).
+  // 「바로 시키기」 칸이 보여 주는 대화도 화면에 있는 것이다(#8125).
+  const roomOnScreen = useCallback((channelId: string) => {
+    if (isChannelViewed(channelId)) return true;
+    // 경로의 id와 이벤트의 id는 대소문자가 다를 수 있다: uuidEq로 비교한다.
+    const routeId = /^\/c\/([^/]+)/.exec(pathnameRef.current)?.[1];
+    return routeId !== undefined && uuidEq(routeId, channelId);
+  }, []);
+  const roomMuted = useCallback(
+    (channelId: string) =>
+      contextRef.current.channels.some((channel) => uuidEq(channel.id, channelId) && channel.muted),
+    []
+  );
+
+  const handle = useCallback(function handleEvent(
+    event: MessageNewEvent,
+    answered = false,
+    signalled = false
+  ): void {
     const current = contextRef.current;
     // 읽기 하한 아래 seq 는 알리지 않는다(ADR-0177 증보 2026-11-14 D18·D22, #5825). 하한 위의 새 글은 평소처럼 알린다(D19).
-    if (
-      isBelowHistoryFloor(
-        event.payload.seq,
-        historyFloorFromCache(current.queryClient, current.workspaceId, event.payload.channel_id)
-      )
-    ) {
-      return;
-    }
+    if (belowFloor(event.payload.channel_id, event.payload.seq)) return;
     const nowMs = Date.now();
     const decision = notifyThisDevice(event, {
       isDesktop: canNotifyRef.current,
-      windowFocused: isDesktop()
-        ? focusedRef.current
-        : windowIsFront(document.visibilityState, document.hasFocus()),
-      // 창이 앞이어도 대상 채널이 화면에 없으면 알린다(#3339).
-      // 「바로 시키기」 칸이 보여 주는 대화도 화면에 있는 것이다(#8125).
-      isTargetVisible: (channelId) => {
-        if (isChannelViewed(channelId)) return true;
-        // 경로의 id와 이벤트의 id는 대소문자가 다를 수 있다: uuidEq로 비교한다.
-        const routeId = /^\/c\/([^/]+)/.exec(pathnameRef.current)?.[1];
-        return routeId !== undefined && uuidEq(routeId, channelId);
-      },
+      windowFocused: windowInFront(),
+      isTargetVisible: roomOnScreen,
       isDirect: (channelId) =>
         current.channels.some(
           (channel) => uuidEq(channel.id, channelId) && channel.kind === "dm"
         ),
       selfMemberId: current.selfId,
-      isMuted: (channelId) =>
-        current.channels.some(
-          (channel) => uuidEq(channel.id, channelId) && channel.muted
-        ),
-      isAnnounced: (messageId) => announcedRef.current.includes(messageId),
+      isMuted: roomMuted,
+      isAnnounced: (messageId) => announcedRef.current.includes(messageId.toLowerCase()),
       // 따라가는 스레드는 서버가 말한 값만 믿는다(#4890). 그 스레드 패널이 열려 있고 창이 앞이면 본 것이다.
-      isFollowingThread: (rootId) => followingKnown(current.workspaceId, rootId, nowMs),
+      // 신호로 온 글은 스레드 답글 배너가 되지 않는다(ADR-0199 증보 4): 그 신호의 받는 사람은 따라가는 사람이 아니다.
+      ...(signalled
+        ? {}
+        : { isFollowingThread: (rootId: string) => followingKnown(current.workspaceId, rootId, nowMs) }),
       isThreadVisible: (rootId) => isThreadViewed(rootId),
       actorFor: (memberId) => {
         const member = memberFor(current.directory, memberId);
@@ -250,7 +272,7 @@ export function DesktopNotifications() {
       if (decision.skip === "follow-unknown" && !answered && typeof rootId === "string") {
         const askedIn = current.workspaceId;
         void resolveFollowing(askedIn, event.payload.channel_id, rootId).then(() => {
-          if (aliveRef.current && contextRef.current.workspaceId === askedIn) handleEvent(event, true);
+          if (aliveRef.current && contextRef.current.workspaceId === askedIn) handleEvent(event, true, signalled);
         });
       }
       // 이 기기가 아직 모르는 세션의 권한 요청(#5595): 세션 원장을 한 번 읽고 한 번만 다시 판정한다. 못 읽으면 접는다.
@@ -267,7 +289,7 @@ export function DesktopNotifications() {
           })
           .then(
             () => {
-              if (aliveRef.current && contextRef.current.workspaceId === askedIn) handleEvent(event, true);
+              if (aliveRef.current && contextRef.current.workspaceId === askedIn) handleEvent(event, true, signalled);
             },
             () => undefined
           );
@@ -282,7 +304,7 @@ export function DesktopNotifications() {
       approval && workSessionId === undefined
         ? memberFor(current.directory, event.payload.author_member_id)?.displayName ?? decision.notification.title
         : decision.notification.title;
-    announcedRef.current = rememberAnnounced(announcedRef.current, messageId);
+    announcedRef.current = rememberAnnounced(announcedRef.current, messageId.toLowerCase());
     // 같은 스레드의 답글은 분당 상한까지만 배너가 된다(#5017). 넘은 답글은 알린 것으로 적었으니 다시 오지 않고, 배너도 무장도 없다.
     const threadRoot = threadReply ? event.payload.root_id ?? undefined : undefined;
     if (threadRoot !== undefined) {
@@ -333,18 +355,42 @@ export function DesktopNotifications() {
       // 셸이 이 배너의 클릭을 못 알릴 때만 쓰이는 어림 재료(#5059). 작업 권한 요청에는 없다(위).
       ...(work ? {} : { arm }),
     });
-  }, []);
+  }, [belowFloor, roomMuted, roomOnScreen, windowInFront]);
 
   // ---- the rail -----------------------------------------------------------
 
   const onRailMessage = useCallback(
     (event: MessageNewEvent) => {
       noteRoomActive(event.payload.channel_id);
+      if (event.type === "message.new") {
+        heardRef.current = rememberAnnounced(heardRef.current, event.payload.id.toLowerCase());
+      }
       handle(event);
     },
     [handle]
   );
   useLiveRoomRail({ realtime, workspaceId, rooms: canNotify ? watched : "" }, onRailMessage);
+
+  // 상한 밖의 방에서 나를 부른 글과 DM (#8126). 읽기 전에 신호만으로 거를 수 있는 것은 여기서 거른다.
+  const wanted = useCallback(
+    (signal: CreatedSignal) => {
+      const id = signal.messageId.toLowerCase();
+      const kinds = desktopNotificationKinds();
+      return (
+        uuidEq(signal.workspaceId, contextRef.current.workspaceId) &&
+        !heardRef.current.includes(id) &&
+        !announcedRef.current.includes(id) &&
+        !serverPauseActive() &&
+        !roomMuted(signal.channelId) &&
+        !belowFloor(signal.channelId, signal.seq) &&
+        !(windowInFront() && roomOnScreen(signal.channelId)) &&
+        signalWorthReading(signal, (kind) => kinds[kind], Date.now())
+      );
+    },
+    [belowFloor, roomMuted, roomOnScreen, windowInFront]
+  );
+  const onSignalled = useCallback((event: MessageNewEvent) => handle(event, false, true), [handle]);
+  usePersonalSignals({ realtime, workspaceId, selfId, enabled: canNotify, wanted, onMessage: onSignalled });
 
   // 브라우저 배너를 누르면 이 탭이 앞에 오고 대상으로 간다.
   useEffect(() => {
