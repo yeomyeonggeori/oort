@@ -489,13 +489,13 @@ PG_PORT="${PG_PORT##*:}"
 [[ "$PG_PORT" =~ ^[0-9]+$ ]] || fail "throwaway postgres:18 host port unreadable: ${PG_PORT}"
 i=0
 while [ "$i" -lt 40 ]; do
-  if docker exec "$PG_CID" pg_isready -U momo >/dev/null 2>&1; then
+  if docker exec "$PG_CID" psql -h 127.0.0.1 -U momo -d momo -tAc 'select 1' >/dev/null 2>&1; then
     break
   fi
   i=$((i + 1))
   sleep 1
 done
-docker exec "$PG_CID" pg_isready -U momo >/dev/null 2>&1 || \
+docker exec "$PG_CID" psql -h 127.0.0.1 -U momo -d momo -tAc 'select 1' >/dev/null 2>&1 || \
   fail "throwaway postgres:18 did not become ready"
 T2_URL="postgres://momo:${TOKEN_PG}@127.0.0.1:${PG_PORT}/momo"
 
