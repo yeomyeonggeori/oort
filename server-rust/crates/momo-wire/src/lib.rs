@@ -19,9 +19,11 @@
 //! * [`report_text`] — ADR-0200 증보 7 7-3: the one character rule for short text an agent
 //!   writes and people read (stage marker, activity label, plan step, activity id), shared by
 //!   `momo-t3` and `momo-agent`, which may not depend on each other.
+//! * [`invite_link`] — the shape of a live invite link in a message and its one masking.
 
 pub mod folder_name;
 pub mod human_control;
+pub mod invite_link;
 pub mod oort_envelope;
 pub mod payload;
 pub mod permission_preview;
