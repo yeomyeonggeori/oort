@@ -32,6 +32,7 @@ import { notifyThisDevice } from "./deviceNotify";
 import { claimBanner, clearBanners, setPlainBannerHandler, type BannerArm } from "./bannerClicks";
 import { osNotifier, type OsNotifyKind } from "./osNotifier";
 import { setBrowserOpenHandler, useBrowserPermission } from "./browserNotify";
+import { noteRoomActive, useLiveRoomRail, useLiveRooms } from "./liveRooms";
 import { useServerPause } from "./useServerPause";
 import { requestNotificationTarget } from "./requestNotificationTarget";
 import { followingKnown, resolveFollowing } from "./threadFollowStore";
@@ -78,16 +79,6 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // the phone push is stopped by the server for the same rule, so this device
 // reads the server's answer (`useServerPause`) instead of deciding alone.
 // =============================================================================
-
-/**
- * How many channels the rail will watch for mentions.
- *
- * Each one is a Centrifugo subscription, so this is a real cost and not a
- * formality. A member of more channels than this still gets notified for the
- * ones the sidebar lists first and, for everything else, the inbox is the
- * complete record — a bounded rail is better than an unbounded socket count.
- */
-const WATCH_CAP = 30;
 
 /** 옛 어림: 알림 하나의 재료를 무장 상태(`armOpen`)에 보탠다. 이벤트 시점 무장과 일반 배너 무장이 같은 규칙을 쓴다. */
 function applyArm(
@@ -161,16 +152,9 @@ export function DesktopNotifications() {
   // Muted channels are not watched at all — the server already decided nobody
   // wants to hear about them, so subscribing would be paying for silence. The
   // model still checks `isMuted` because the mute can change mid-session while
-  // the subscription is up.
-  const watched = useMemo(
-    () =>
-      channels
-        .filter((channel) => !channel.muted)
-        .slice(0, WATCH_CAP)
-        .map((channel) => channel.id)
-        .join(","),
-    [channels]
-  );
+  // the subscription is up. Which rooms fit under the cap is decided in
+  // `liveRooms.ts`: DMs and rooms that called this member come first (#8126).
+  const watched = useLiveRooms(workspaceId, { muted: false });
 
   // Everything the decision needs that changes on render, read through a ref so
   // the message handler below can stay stable — rebuilding it would tear down
@@ -353,20 +337,14 @@ export function DesktopNotifications() {
 
   // ---- the rail -----------------------------------------------------------
 
-  useEffect(() => {
-    if (!canNotify || !realtime || watched === "") return;
-    const stops = watched
-      .split(",")
-      .map((channelId) =>
-        realtime.subscribeChannel(workspaceId, channelId, {
-          onSubscribed: () => {},
-          onMessage: (event) => handle(event),
-        })
-      );
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [canNotify, realtime, workspaceId, watched, handle]);
+  const onRailMessage = useCallback(
+    (event: MessageNewEvent) => {
+      noteRoomActive(event.payload.channel_id);
+      handle(event);
+    },
+    [handle]
+  );
+  useLiveRoomRail({ realtime, workspaceId, rooms: canNotify ? watched : "" }, onRailMessage);
 
   // 브라우저 배너를 누르면 이 탭이 앞에 오고 대상으로 간다.
   useEffect(() => {
