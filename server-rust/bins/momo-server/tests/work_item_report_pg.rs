@@ -17,6 +17,8 @@
 //! | `a_projects_item_takes_a_line_and_a_link_but_no_status` | a status is a 409 with nothing written, whatever comes with it; another connection, 「쓰지 않기」 and an archived project are refused; a paused one takes a line | the refusal in `report_in_tx`, `Reach::of` |
 //! | `a_connection_lists_one_way_to_work` | limited to a project: take and hand on, no start; any other: start alone | `human_connection_view` |
 //! | `a_person_takes_back_their_own_tools_line` | their own `note`, in the app, closed and archived too; anyone else's, a status and a link are 404 | the author and the kind in `remove_line` |
+//! | `a_work_item_holds_fifty_links_from_tools` | the fifty-first link is a 409 with nothing written, status and line included; a URL already there and a report without a link still go; one taken off makes room; a person's own links are not counted | `tool_links_full_in_tx` |
+//! | `a_line_is_shown_only_while_its_writer_can_take_it_back` | the writer leaves the room, the project or the workspace: nobody is shown their line, on the item or in the list; back again, it is there and they take it back | `item_seen_by_sql` in `load_tool_reports_in_tx` |
 //! | `a_tool_status_change_ends_following` | a status from a tool counts as set by hand; a line does not | `status_set_at` |
 //! | `a_work_only_connection_reads_no_message_text_through_a_title_of_a_report` | a title that came from a message is withheld on the report's own answer | `withhold_message_title` |
 //!
@@ -1532,4 +1534,140 @@ async fn a_person_takes_back_their_own_tools_line() {
     w.set_project(&project, json!({"state": "archived"})).await;
     assert_eq!(remove(item, &line, &w.owner.jwt).await, 404, "its lead");
     assert_eq!(remove(item, &line, &w.member.jwt).await, 204, "archived");
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0222 K5)"]
+async fn a_work_item_holds_fifty_links_from_tools() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let number = w.item(&w.member, w.room).await;
+    let token = w.card(w.member.id, &REPORT, None).await;
+    let with_link = |key: &str, pull: i64| {
+        let url = format!("https://github.com/acme/app/pull/{pull}");
+        json!({"clientRequestId": key, "openStatus": "in_progress", "text": "PR 열었어요", "linkUrl": url})
+    };
+    // Forty-nine from tools and three a person attached in the app.
+    w.sql(&format!(
+        "INSERT INTO work_item_link (workspace_id, work_item_id, system, kind, url, attached_by_kind, \
+                attached_by_member_id, attached_via) \
+         SELECT i.workspace_id, i.id, 'github', 'pr', 'https://github.com/acme/app/pull/' || n, \
+                'human', '{}', CASE WHEN n <= 1049 THEN 'dev' END \
+           FROM work_item i, generate_series(1001, 1052) n \
+          WHERE i.workspace_id = '{}' AND i.number = {number}",
+        w.member.id, w.ws
+    ))
+    .await;
+    let fiftieth = with_link("fiftieth", 1);
+    w.report(number, &token, fiftieth.clone()).await.expect(200);
+    let before = (w.rows().await, w.links().await, w.frames().await);
+    w.sql("UPDATE work_item SET open_status = 'planned'").await;
+
+    let refused = w.report(number, &token, with_link("over", 2)).await;
+    assert_eq!(refused.status, 409);
+    assert_eq!(refused.json()["error"]["code"], "work_item_tool_links_full");
+    assert_eq!(w.status(number).await, "planned");
+    assert_eq!((w.rows().await, w.links().await, w.frames().await), before);
+
+    // Its earlier key answers, a URL that is there adds none, and a line needs no room.
+    w.report(number, &token, fiftieth).await.expect(200);
+    w.report(number, &token, with_link("there", 1001))
+        .await
+        .expect(200);
+    w.report(number, &token, note("line", "링크 없이"))
+        .await
+        .expect(200);
+    assert_eq!(w.links().await, before.1);
+
+    // One taken off in the app makes room, and the refused key was never spent.
+    w.sql(
+        "UPDATE work_item_link SET detached_at = now(), detached_by_member_id = attached_by_member_id \
+          WHERE url = 'https://github.com/acme/app/pull/1001'",
+    )
+    .await;
+    w.report(number, &token, with_link("over", 2))
+        .await
+        .expect(200);
+    w.report(number, &token, with_link("over-again", 3))
+        .await
+        .expect(409);
+}
+
+/// Only the writer may take a line back, and they do it through the item. Once they cannot see the item the line
+/// is shown to nobody, whatever way they left; the assignee stays who it was.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0236 D8)"]
+async fn a_line_is_shown_only_while_its_writer_can_take_it_back() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let project = w.project().await;
+    let in_room = w.item(&w.member, w.room).await;
+    let in_project = w.project_item(&project).await;
+    let room_tool = w.card(w.member.id, &REPORT, None).await;
+    let project_tool = w.project_card(&project).await;
+    for (number, tool) in [(in_room, &room_tool), (in_project, &project_tool)] {
+        w.report(number, tool, note("1", "비밀 abc"))
+            .await
+            .expect(200);
+    }
+    // What the owner, who is in both, is shown on the item and on its row in the list.
+    let shown = async |number: i64| {
+        let one = w
+            .ok(&w.owner, Method::GET, &format!("work-items/{number}"), None)
+            .await;
+        let page = w.ok(&w.owner, Method::GET, "work-items", None).await;
+        let rows = page["workItems"].as_array().expect("rows");
+        let row = rows.iter().find(|row| row["number"] == number);
+        let row = row.expect("the item is in the list");
+        assert_eq!(one["workItem"]["toolReport"], row["toolReport"], "{number}");
+        assert_eq!(row["assigneeMemberId"], json!(w.member.id), "{number}");
+        row["toolReport"]["text"].as_str().map(str::to_string)
+    };
+    let (both, neither) = (Some("비밀 abc".to_string()), None::<String>);
+    let member = w.member.id;
+    for (how, leave, back, room, in_it) in [
+        (
+            "the room",
+            format!("UPDATE membership SET left_at = now() WHERE member_id = '{member}' AND channel_id = '{}'", w.room),
+            format!("UPDATE membership SET left_at = NULL WHERE member_id = '{member}' AND channel_id = '{}'", w.room),
+            &neither,
+            &both,
+        ),
+        (
+            "the project",
+            format!("UPDATE project_member SET left_at = now() WHERE member_id = '{member}'"),
+            format!("UPDATE project_member SET left_at = NULL WHERE member_id = '{member}'"),
+            &both,
+            &neither,
+        ),
+        (
+            "the workspace",
+            format!("UPDATE member SET status = 'suspended' WHERE id = '{member}'"),
+            format!("UPDATE member SET status = 'active' WHERE id = '{member}'"),
+            &neither,
+            &neither,
+        ),
+    ] {
+        assert_eq!((shown(in_room).await, shown(in_project).await), (both.clone(), both.clone()), "before {how}");
+        w.sql(&leave).await;
+        assert_eq!((&shown(in_room).await, &shown(in_project).await), (room, in_it), "left {how}");
+        w.sql(&back).await;
+    }
+    // Back in the project, they see it and take it back themselves.
+    let events = w
+        .ok(
+            &w.member,
+            Method::GET,
+            &format!("work-items/{in_project}/events"),
+            None,
+        )
+        .await;
+    let line = events["toolReports"][0]["id"]
+        .as_str()
+        .expect("their own line");
+    let path = format!("work-items/{in_project}/tool-reports/{line}");
+    w.rest(Method::DELETE, &path, &w.member.jwt, None)
+        .await
+        .expect(204);
+    assert_eq!(shown(in_project).await, neither);
 }

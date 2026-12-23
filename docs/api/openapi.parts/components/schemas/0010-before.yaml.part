@@ -4613,7 +4613,8 @@
       description: >
         The latest line the current assignee's coding tool left (ADR-0222 addendum 2026-12-22 K5) — on list
         rows, one item and the report's own answer. Show it as an agent's report, never as the
-        person's word. A developer connection gets only its own owner's line.
+        person's word. A developer connection gets only its own owner's line. Absent while the assignee
+        cannot see the item, since only they may take the line back.
       required: [text]
       properties:
         text:

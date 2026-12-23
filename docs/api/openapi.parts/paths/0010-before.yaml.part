@@ -5854,7 +5854,8 @@ paths:
         "409":
           description: >
             The item is closed (`work_item_closed`), its project is archived (`project_archived`), `openStatus` was
-            sent for a project's item (`work_item_state_from_stages`), or the key was used with another body.
+            sent for a project's item (`work_item_state_from_stages`), the item already holds 50 links from coding
+            tools and `linkUrl` is a new one (`work_item_tool_links_full`), or the key was used with another body.
           content:
             application/json:
               schema:

@@ -151,35 +151,37 @@ pub const TITLE_MAX_CHARS: usize = 200;
 pub const DEFAULT_PAGE: i64 = 50;
 pub const MAX_PAGE: i64 = 100;
 
-/// See [`visible_item_sql`]; a macro only so that both constants are one text.
-macro_rules! title_above_floor {
-    () => {
-        "(w.title_message_seq IS NULL OR ms.history_from_seq IS NULL \
-          OR w.title_message_seq >= ms.history_from_seq)"
-    };
-}
-
 /// The channel half of [`visible_item_sql`]. Same shape as the team board's
 /// (`momo_t3::work_board`): the home channel is not archived, the viewer sits in it, and the viewer is
 /// an active member — and, when the title came from a message (#8071, ADR-0222 증보 K2-4), the viewer's
 /// history starts at or before that message. A member who may not read the message gets the same answer
 /// as for an item that does not exist. The seq stays after the message is deleted, so deleting it opens
 /// nothing. [`TITLE_ABOVE_FLOOR`] is the same condition for the two handoff reads that name the title on
-/// their own.
-const IN_HOME_CHANNEL: &str = concat!(
-    "(w.project_id IS NULL AND EXISTS ( \
-       SELECT 1 FROM channel c \
-         JOIN membership ms \
-           ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
-          AND ms.member_id = $2 AND ms.left_at IS NULL \
-         JOIN member v \
-           ON v.workspace_id = c.workspace_id AND v.id = ms.member_id \
-          AND v.status = 'active' AND v.deleted_at IS NULL \
-        WHERE c.workspace_id = w.workspace_id AND c.id = w.home_channel_id \
-          AND c.archived_at IS NULL AND ",
-    title_above_floor!(),
-    "))"
-);
+/// their own. `viewer` is a parameter or a column of the outer query.
+fn in_home_channel_sql(viewer: &str) -> String {
+    format!(
+        "(w.project_id IS NULL AND EXISTS ( \
+           SELECT 1 FROM channel c \
+             JOIN membership ms \
+               ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
+              AND ms.member_id = {viewer} AND ms.left_at IS NULL \
+             JOIN member v \
+               ON v.workspace_id = c.workspace_id AND v.id = ms.member_id \
+              AND v.status = 'active' AND v.deleted_at IS NULL \
+            WHERE c.workspace_id = w.workspace_id AND c.id = w.home_channel_id \
+              AND c.archived_at IS NULL AND {TITLE_ABOVE_FLOOR}))"
+    )
+}
+
+/// Whether the member `viewer` names sees the item `w` now, in the app: its channel half and its project half,
+/// over `FROM work_item w`. `$1` is the workspace.
+pub(crate) fn item_seen_by_sql(viewer: &str) -> String {
+    format!(
+        "({} OR (w.home_channel_id IS NULL AND EXISTS (SELECT 1 {} AND p.id = w.project_id)))",
+        in_home_channel_sql(viewer),
+        crate::routes::projects::visible_project_to_sql(viewer)
+    )
+}
 
 /// What the caller's credential reaches, on top of what the person sees. Every read and write of a work
 /// item names one, so a door that does not reach projects cannot leave it unsaid (ADR-0236 D4 · D9).
@@ -240,13 +242,15 @@ impl<'a> Reach<'a> {
 /// to pass it on.
 pub(crate) fn visible_item_sql(reach: Reach<'_>) -> Cow<'static, str> {
     static CHANNELS: LazyLock<String> = LazyLock::new(|| {
-        format!("FROM work_item w WHERE w.workspace_id = $1 AND {IN_HOME_CHANNEL}")
+        format!(
+            "FROM work_item w WHERE w.workspace_id = $1 AND {}",
+            in_home_channel_sql("$2")
+        )
     });
     static CHANNELS_AND_PROJECTS: LazyLock<String> = LazyLock::new(|| {
         format!(
-            "FROM work_item w WHERE w.workspace_id = $1 AND ({IN_HOME_CHANNEL} \
-               OR (w.home_channel_id IS NULL AND EXISTS (SELECT 1 {} AND p.id = w.project_id)))",
-            visible_project_sql()
+            "FROM work_item w WHERE w.workspace_id = $1 AND {}",
+            item_seen_by_sql("$2")
         )
     });
     match reach {
@@ -272,7 +276,9 @@ pub(crate) fn visible_item_sql(reach: Reach<'_>) -> Cow<'static, str> {
 
 /// [`visible_item_sql`]'s history condition on its own, over the same aliases (`w` the item, `ms` the
 /// viewer's membership of its home channel).
-pub(crate) const TITLE_ABOVE_FLOOR: &str = title_above_floor!();
+pub(crate) const TITLE_ABOVE_FLOOR: &str =
+    "(w.title_message_seq IS NULL OR ms.history_from_seq IS NULL \
+      OR w.title_message_seq >= ms.history_from_seq)";
 
 /// What an item with no words of its own is stored as; the screen draws its own language's word from
 /// `titleSource` (ADR-0222 증보 K2-2).

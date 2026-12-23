@@ -59,6 +59,11 @@ const AGENT_DETACH_FORBIDDEN: &str = "an agent detaches only its own unconfirmed
 const LINK_NOT_FOUND: &str = "link not found";
 pub const CODE_LINK_EXISTS: &str = "work_item_link_exists";
 const URL_MAX_CHARS: usize = 512;
+/// Links coding tools attached that one item holds at a time (ADR-0222 증보 K5 [추정]). A report writes no progress
+/// row, so the log's cap does not count them, and the link list is read whole.
+pub const MAX_TOOL_LINKS_PER_ITEM: i64 = 50;
+/// 409: the item holds [`MAX_TOOL_LINKS_PER_ITEM`] of them.
+pub const CODE_TOOL_LINKS_FULL: &str = "work_item_tool_links_full";
 
 /// The one predicate for 「this link may move the item's server signal」 (ADR-0222 데이터 계약 「링크」):
 /// a person attached it in the app, or a person confirmed it. A link a person's own coding tool
@@ -294,6 +299,28 @@ fn link_signal(rows: &[(Uuid, String, String)]) -> Option<WorkItemLinkSignalDto>
             state: state.clone(),
             state_origin: origin.clone(),
         })
+}
+
+/// Whether attaching `link` would put the item past [`MAX_TOOL_LINKS_PER_ITEM`]. A URL the item already holds adds
+/// none. The caller holds the item's row lock, so no other report attaches in between.
+pub(crate) async fn tool_links_full_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    link: &ParsedLink,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT count(*) FILTER (WHERE attached_via = 'dev') >= $4 \
+                AND NOT COALESCE(bool_or(url = $3), false) \
+           FROM work_item_link \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND detached_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .bind(&link.url)
+    .bind(MAX_TOOL_LINKS_PER_ITEM)
+    .fetch_one(&mut *conn)
+    .await
 }
 
 /// The link of a report (#8080, ADR-0222 증보 K5): attached as the person, by way of their connection.

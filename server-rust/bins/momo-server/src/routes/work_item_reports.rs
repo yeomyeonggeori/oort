@@ -25,10 +25,12 @@
 //!   fingerprint, all in this transaction. Every refusal is returned before the first write. The same key
 //!   with the same body answers again without writing; with another body it is a 409.
 //! * **A line can be taken back by the one whose tool wrote it**, in the app, in an archived project too (ADR-0236
-//!   D8): a secret may have slipped into it. Only a line; a status that moved and a link stay what happened.
+//!   D8): a secret may have slipped into it. Only a line; a status that moved and a link stay what happened. One who
+//!   left the channel or the project cannot reach it any more, and then nobody is shown it.
 //! * **Not a person's approval.** Nothing reads this table to allow anything (ADR-0222 증보 G4 · K5).
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
@@ -55,13 +57,15 @@ use crate::routes::shared::{
 use crate::routes::work_item_events::CODE_WORK_ITEM_CLOSED;
 use crate::routes::work_item_handoffs::settle_work_item_db;
 use crate::routes::work_item_links::{
-    attach_reported_link_in_tx, parse_link_url, ParsedLink, BAD_LINK_URL,
+    attach_reported_link_in_tx, parse_link_url, tool_links_full_in_tx, ParsedLink, BAD_LINK_URL,
+    CODE_TOOL_LINKS_FULL,
 };
 use crate::routes::work_item_take::{BAD_KEY, CODE_NOT_YOURS};
 use crate::routes::work_items::{
     checked_text_no_cf, dto, emit_work_item_changed_frame_in_tx, flow_view_in_tx,
-    item_for_redaction_in_tx, item_for_write_in_tx, parse_number, person_session, project_of,
-    withhold_message_title, work_connection, ItemRow, Reach, CODE_STATE_FROM_STAGES, ITEM_COLUMNS,
+    item_for_redaction_in_tx, item_for_write_in_tx, item_seen_by_sql, parse_number, person_session,
+    project_of, withhold_message_title, work_connection, ItemRow, Reach, CODE_STATE_FROM_STAGES,
+    ITEM_COLUMNS,
 };
 use crate::AppState;
 
@@ -79,6 +83,8 @@ const BAD_REPORT_TEXT: &str =
 const TAKE_IT: &str =
     "a project's work item moves with its stages: take it with oort_me_work_take \
      (oort work take), and hand it on when its stage is done";
+const TOO_MANY_LINKS: &str =
+    "this work item holds 50 links from coding tools: report without the link, or have a person take one off in the app";
 const LINE_NOT_FOUND: &str = "line not found";
 const NOT_MY_ITEM: &str =
     "a developer connection reports only on a work item assigned to its owner";
@@ -250,6 +256,15 @@ async fn report_in_tx(
             CODE_WORK_ITEM_CLOSED,
             "work item is already closed",
         )));
+    }
+    if let Some(link) = &report.link {
+        if tool_links_full_in_tx(conn, workspace_id, item.0, link).await? {
+            return Ok(Err(ApiError::coded(
+                StatusCode::CONFLICT,
+                CODE_TOOL_LINKS_FULL,
+                TOO_MANY_LINKS,
+            )));
+        }
     }
     if let Err(seconds) = spend_item_budget(state, item.0) {
         return Ok(Err(ApiError::new(
@@ -446,8 +461,10 @@ async fn roll_in_tx(
     Ok(())
 }
 
-/// 「지금」 한 줄 per item: the latest line the **current** assignee's tool left. Its time goes only to the
-/// person who wrote it; a connection (`own_only`) gets nobody else's line at all (ADR-0216 D18-9).
+/// 「지금」 한 줄 per item: the latest line the **current** assignee's tool left, while they can still see the item. Its
+/// time goes only to the person who wrote it; a connection (`own_only`) gets nobody else's line at all (ADR-0216
+/// D18-9). Only the writer may take a line back ([`remove_line`]), so one whose writer no longer reaches it is shown
+/// to nobody; it is there again when they are.
 pub(crate) async fn load_tool_reports_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -458,23 +475,27 @@ pub(crate) async fn load_tool_reports_in_tx(
     if items.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<(Uuid, Uuid, String, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT DISTINCT ON (r.work_item_id) \
-                r.work_item_id, r.author_member_id, r.body, r.created_at \
-           FROM work_item_tool_report r \
-           JOIN work_item w \
-             ON w.workspace_id = r.workspace_id AND w.id = r.work_item_id \
-            AND w.assignee_member_id = r.author_member_id \
-          WHERE r.workspace_id = $1 AND r.work_item_id = ANY($2) AND r.kind = 'note' \
-            AND (NOT $4 OR r.author_member_id = $3) \
-          ORDER BY r.work_item_id, r.created_at DESC",
-    )
-    .bind(workspace_id)
-    .bind(items)
-    .bind(viewer)
-    .bind(own_only)
-    .fetch_all(&mut *conn)
-    .await?;
+    static SQL: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "SELECT DISTINCT ON (r.work_item_id) \
+                    r.work_item_id, r.author_member_id, r.body, r.created_at \
+               FROM work_item_tool_report r \
+               JOIN work_item w \
+                 ON w.workspace_id = r.workspace_id AND w.id = r.work_item_id \
+                AND w.assignee_member_id = r.author_member_id \
+              WHERE r.workspace_id = $1 AND r.work_item_id = ANY($2) AND r.kind = 'note' \
+                AND (NOT $4 OR r.author_member_id = $3) AND {} \
+              ORDER BY r.work_item_id, r.created_at DESC",
+            item_seen_by_sql("w.assignee_member_id")
+        )
+    });
+    let rows: Vec<(Uuid, Uuid, String, DateTime<Utc>)> = sqlx::query_as(SQL.as_str())
+        .bind(workspace_id)
+        .bind(items)
+        .bind(viewer)
+        .bind(own_only)
+        .fetch_all(&mut *conn)
+        .await?;
     Ok(rows
         .into_iter()
         .map(|(item, author, text, at)| {

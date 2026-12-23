@@ -6093,7 +6093,8 @@ paths:
         "409":
           description: >
             The item is closed (`work_item_closed`), its project is archived (`project_archived`), `openStatus` was
-            sent for a project's item (`work_item_state_from_stages`), or the key was used with another body.
+            sent for a project's item (`work_item_state_from_stages`), the item already holds 50 links from coding
+            tools and `linkUrl` is a new one (`work_item_tool_links_full`), or the key was used with another body.
           content:
             application/json:
               schema:
@@ -30809,7 +30810,8 @@ components:
       description: >
         The latest line the current assignee's coding tool left (ADR-0222 addendum 2026-12-22 K5) — on list
         rows, one item and the report's own answer. Show it as an agent's report, never as the
-        person's word. A developer connection gets only its own owner's line.
+        person's word. A developer connection gets only its own owner's line. Absent while the assignee
+        cannot see the item, since only they may take the line back.
       required: [text]
       properties:
         text:
