@@ -35,6 +35,10 @@
 //! | `x15_the_orphan_sweep_settles_a_called_delegation` | A8 | keep the sentence in a swept row, skip the sweep's Hermes row |
 //! | `x16_a_retried_step_runs_its_delegation_under_a_running_run` | run state (#5371 ①, #5459) | leave a retried attempt's run reading `failed` at the `called` commit |
 //! | `x17_a_short_job_lease_caps_the_claim_the_called_commit_stretches` | A12 (security review L2) | cap the stretched claim by a constant (or by another job's lease) instead of the lease the step's own job was claimed with |
+//! | `x32_an_icon_is_handed_on_as_written_and_comes_back_as_one_card_of_four` | ADR-0240 4 · 5 · 6 | ask the helper's model for a marked request, merge Hermes's words, take the asker from anywhere but the run |
+//! | `x33_each_shut_door_keeps_an_icon_from_hermes_on_both_roads` | ADR-0240 4 | `HermesKind::draws` answering `false` for an icon at any gate, the 1:1 or the guest dropped from the `called` commit, the words cut instead of refused |
+//! | `x34_a_person_who_used_up_their_icon_calls_is_told_so_before_hermes` | ADR-0240 8 | drop the budget from the `called` commit, answer with the delegation's own limit sentence |
+//! | `x35_an_icon_whose_pictures_cannot_be_bound_is_the_failure_sentence_alone` | ADR-0240 D4 | keep the card's sentence in the fallback answer |
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -603,6 +607,8 @@ struct Setup {
     /// #5372 (security review M1): `OORT_HOSTED_MEDIA_STRICT=1` — the operator's oort-side attestation that
     /// Hermes delivers media strictly. A picture delegation is called only with it; a search never looks.
     media_strict: bool,
+    /// #8158 (ADR-0240 D3): app icon candidates are made on this process.
+    icons: bool,
 }
 
 /// Where the worker is told the api lives.
@@ -627,6 +633,15 @@ impl Setup {
             lease_seconds: None,
             picture_origin: PictureOrigin::Unset,
             media_strict: false,
+            icons: false,
+        }
+    }
+
+    /// `image()` on a process that makes app icon candidates.
+    fn icon() -> Setup {
+        Setup {
+            icons: true,
+            ..Setup::image()
         }
     }
 
@@ -709,7 +724,8 @@ impl World {
             .with_hermes_declarations(setup.hermes.clone())
             .with_hermes_daily_cap(setup.ceiling)
             .with_hermes_deadlines(setup.deadline, setup.deadline)
-            .with_hosted_media_strict(setup.media_strict);
+            .with_hosted_media_strict(setup.media_strict)
+            .with_app_icons(setup.icons);
         config.claim_batch_size = 10;
         if let Some(lease_seconds) = setup.lease_seconds {
             config.lease_seconds = lease_seconds;
@@ -3865,4 +3881,367 @@ async fn x31_with_no_operator_ceiling_the_workspace_cap_binds_and_the_default_is
     );
     assert!(system_prompt(&requests[0]).contains("Hermes에 맡길 수 있는 횟수를 다 썼어요"));
     assert_eq!(w.fake.connections(), 0, "nothing reached Hermes in (b)");
+}
+
+// --- #8158 (ADR-0240): app icon candidates handed on to Hermes --------------------------------
+
+const ICON_CARD: &str = "앱 아이콘 후보를 그려 왔어요. 마음에 드는 것을 골라 주세요.";
+const ICON_CLOSED: &str = "지금은 앱 아이콘 후보를 그릴 수 없어요.";
+const ICON_ASK: &str = "눈 오는 밤의 여우로 앱 아이콘을 만들어 줘";
+
+/// A world whose conversation is the 1:1 of the owner and the helper.
+async fn icon_world() -> World {
+    icon_world_with(AfterStore::Nothing).await
+}
+
+async fn icon_world_with(after: AfterStore) -> World {
+    let w = world_with_api(drawn(), ApiBehavior::Store { after }).await;
+    sqlx::query("DELETE FROM membership WHERE channel_id = $1 AND member_id NOT IN ($2, $3)")
+        .bind(w.t.channel_id)
+        .bind(w.t.owner_id)
+        .bind(w.t.agent_id)
+        .execute(&w.su)
+        .await
+        .expect("two are left");
+    sql(
+        &w,
+        "UPDATE channel SET kind = 'dm', name = NULL, dm_key = 'dm-' || id::text WHERE id = $1",
+        w.t.channel_id,
+    )
+    .await;
+    w
+}
+
+async fn sql(w: &World, statement: &str, id: Uuid) {
+    sqlx::query(statement)
+        .bind(id)
+        .execute(&w.su)
+        .await
+        .unwrap_or_else(|error| panic!("{statement}: {error}"));
+}
+
+/// The owner asks with the form's marker.
+async fn ask_marked(w: &World, text: &str) -> Uuid {
+    let run = w.ask(w.t.owner_id, text).await;
+    sql(
+        w,
+        "UPDATE message SET props = COALESCE(props, '{}'::jsonb) || '{\"appIconMake\": true}' \
+          WHERE id = (SELECT trigger_message_id FROM agent_run WHERE id = $1)",
+        run,
+    )
+    .await;
+    run
+}
+
+async fn icon_signal(w: &World) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT outcome FROM agent_drawing WHERE agent_member_id = $1 AND purpose = 'app_icon'",
+    )
+    .bind(w.t.agent_id)
+    .fetch_optional(&w.su)
+    .await
+    .expect("the signal")
+}
+
+/// The helper's last message is the card: the fixed sentence, the asker of the run, four pictures bound in order.
+async fn assert_the_card(w: &World) {
+    let (message, props) = last_agent_message(&w.su, &w.t).await.expect("the card");
+    assert_eq!(w.last_agent_text().await.as_deref(), Some(ICON_CARD));
+    assert_eq!(props["kind"], "app_icon");
+    assert_eq!(
+        props["appIcon"],
+        json!({"v": 1, "forMemberId": w.t.owner_id})
+    );
+    assert_eq!(
+        props[momo_agent::team_ai_task::DELEGATED_PROPS_KEY],
+        json!([{"kind": "app_icon", "agent_member_id": w.hermes}])
+    );
+    let mut names: Vec<String> = attachments(&w.su, &w.t)
+        .await
+        .into_iter()
+        .filter(|row| row.message_id == Some(message) && row.uploader == w.t.agent_id)
+        .map(|row| row.name)
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "app-icon-1.png",
+            "app-icon-2.png",
+            "app-icon-3.png",
+            "app-icon-4.png"
+        ]
+    );
+}
+
+/// ADR-0240 D2: asked with the form, the helper's own model is asked nothing from beginning to end; asked in words it
+/// is asked once, which kind. Either way Hermes is called once with the asker's words and the icon's instruction, and
+/// nothing Hermes wrote reaches the card.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn x32_an_icon_is_handed_on_as_written_and_comes_back_as_one_card_of_four() {
+    let w = icon_world().await;
+    let (worker, routed) = w.worker(vec![], &Setup::icon());
+    let run = ask_marked(&w, ICON_ASK).await;
+    w.drain(&worker).await;
+    assert!(routed.model.requests().is_empty(), "no model of the team's");
+    assert_eq!(w.fake.connections(), 1);
+    let body: Value = serde_json::from_str(&w.fake.seen()[0].body).expect("a JSON body");
+    assert!(body["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains(momo_workspace_actions::team_ai_hermes_exec::APP_ICON_INSTRUCTION));
+    assert_eq!(body["messages"][1]["content"], format!("요청:\n{ICON_ASK}"));
+    assert_the_card(&w).await;
+    assert_eq!(run_status(&w.su, run).await, "succeeded");
+    assert_eq!(icon_signal(&w).await.as_deref(), Some("drew"));
+    assert_eq!(w.hermes_ledger(run).await.len(), 1);
+    assert_eq!(w.delegate_audit(run).await[0]["kind"], "app_icon");
+    the_picture_is_in_no_table(&w).await;
+
+    let (worker, routed) = w.worker(vec![ask_hermes("app_icon", ICON_ASK)], &Setup::icon());
+    let run = w.ask(w.t.owner_id, ICON_ASK).await;
+    w.drain(&worker).await;
+    let requests = routed.model.requests();
+    assert_eq!(requests.len(), 1, "one call, to choose the kind");
+    assert_eq!(
+        offered_kinds(&requests[0]),
+        Some(vec!["image".to_string(), "app_icon".to_string()])
+    );
+    assert_eq!(w.fake.connections(), 2);
+    assert_the_card(&w).await;
+    // Both were counted for the person.
+    let counted: i64 = sqlx::query_scalar(
+        "SELECT sum(jsonb_array_length(input -> 'app_icon_calls'))::bigint FROM agent_run WHERE workspace_id = $1",
+    )
+    .bind(w.t.workspace_id)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(counted, 2);
+    assert_eq!(run_status(&w.su, run).await, "succeeded");
+}
+
+/// ADR-0240 acceptance 4: each door shut alone, and neither the form nor a model that asks for it anyway reaches Hermes.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn x33_each_shut_door_keeps_an_icon_from_hermes_on_both_roads() {
+    let w = icon_world().await;
+    let ws = w.t.workspace_id;
+    let icon = Setup::icon();
+    let undeclared = |change: fn(&mut HermesDeclarations)| {
+        let mut setup = Setup::icon();
+        change(&mut setup.hermes);
+        setup
+    };
+    let role =
+        "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND role = 'owner'";
+    let back =
+        "UPDATE workspace_membership SET role = 'owner' WHERE workspace_id = $1 AND role = 'guest'";
+    let nothing = "SELECT $1::uuid";
+    let group =
+        "UPDATE channel SET dm_key = 'group:' || id::text WHERE workspace_id = $1 AND kind = 'dm'";
+    let pair =
+        "UPDATE channel SET dm_key = 'dm-' || id::text WHERE workspace_id = $1 AND kind = 'dm'";
+    let bag = "UPDATE workspace SET settings = settings || '{\"team_ai_roles\": {\"hermes\": false}}' WHERE id = $1";
+    let bag_on = "UPDATE workspace SET settings = settings || '{\"team_ai_roles\": {\"hermes\": true}}' WHERE id = $1";
+    let away =
+        "UPDATE member SET status = 'suspended' WHERE workspace_id = $1 AND handle = 'hermes'";
+    let here = "UPDATE member SET status = 'active' WHERE workspace_id = $1 AND handle = 'hermes'";
+    let doors: Vec<(&str, Setup, &str, &str)> = vec![
+        (
+            "strict",
+            Setup {
+                media_strict: false,
+                ..icon.clone()
+            },
+            nothing,
+            nothing,
+        ),
+        (
+            "origin",
+            Setup {
+                picture_origin: PictureOrigin::Unset,
+                ..icon.clone()
+            },
+            nothing,
+            nothing,
+        ),
+        (
+            "image",
+            undeclared(|hermes| hermes.image_tool = false),
+            nothing,
+            nothing,
+        ),
+        (
+            "lock",
+            undeclared(|hermes| hermes.tools_locked = false),
+            nothing,
+            nothing,
+        ),
+        (
+            "ceiling",
+            Setup {
+                ceiling: HermesCeiling::Off,
+                ..icon.clone()
+            },
+            nothing,
+            nothing,
+        ),
+        ("bag", icon.clone(), bag, bag_on),
+        ("target", icon.clone(), away, here),
+        ("guest", icon.clone(), role, back),
+    ];
+    for (label, setup, shut, open) in &doors {
+        sql(&w, shut, ws).await;
+        for marked in [true, false] {
+            let script = if marked {
+                vec![]
+            } else {
+                vec![ask_hermes("app_icon", ICON_ASK), say("지금은 못 해요.")]
+            };
+            let (worker, routed) = w.worker(script, setup);
+            if marked {
+                ask_marked(&w, ICON_ASK).await;
+            } else {
+                w.ask(w.t.owner_id, ICON_ASK).await;
+            }
+            w.drain(&worker).await;
+            assert_eq!(w.fake.connections(), 0, "{label} (marked: {marked})");
+            let requests = routed.model.requests();
+            if marked {
+                assert!(requests.is_empty(), "{label}: no model either");
+                assert_eq!(
+                    w.last_agent_text().await.as_deref(),
+                    Some(ICON_CLOSED),
+                    "{label}"
+                );
+                assert_eq!(
+                    icon_signal(&w).await.as_deref(),
+                    (*label != "guest").then_some("closed"),
+                    "{label}"
+                );
+            } else {
+                let offered = requests.first().and_then(offered_kinds).unwrap_or_default();
+                assert!(
+                    !offered.contains(&"app_icon".to_string()),
+                    "{label}: {offered:?}"
+                );
+            }
+        }
+        sql(&w, open, ws).await;
+        sql(&w, "DELETE FROM agent_drawing WHERE workspace_id = $1", ws).await;
+    }
+
+    // Not of two: the form's marker is an ordinary message and the kind is not offered, though a picture is.
+    sql(&w, group, ws).await;
+    let (worker, routed) = w.worker(vec![say("알겠어요."), say("알겠어요.")], &icon);
+    ask_marked(&w, ICON_ASK).await;
+    w.drain(&worker).await;
+    assert_eq!(
+        offered_kinds(&routed.model.requests()[0]),
+        Some(vec!["image".to_string()])
+    );
+    sql(&w, pair, ws).await;
+
+    // It stops being of two between the two steps: the step asks again, under its own commit.
+    let (worker, _) = w.worker(vec![], &icon);
+    ask_marked(&w, ICON_ASK).await;
+    let step = w.begin_only(&worker).await;
+    sql(&w, group, ws).await;
+    w.release_step(step).await;
+    w.drain(&worker).await;
+    assert_eq!(w.fake.connections(), 0);
+    let counted = "SELECT count(*) FROM agent_run WHERE workspace_id = $1 AND jsonb_array_length(COALESCE(input -> 'app_icon_calls', '[]')) > 0";
+    let counted: i64 = sqlx::query_scalar(counted)
+        .bind(ws)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(counted, 0, "nothing was called, nothing is counted");
+    sql(&w, pair, ws).await;
+
+    // An address in the words, or too many of them: not cut, not sent.
+    let (worker, routed) = w.worker(vec![], &icon);
+    for words in [
+        "minsu@example.com 에게 줄 여우 아이콘".to_string(),
+        "여우 ".repeat(500),
+    ] {
+        ask_marked(&w, &words).await;
+        w.drain(&worker).await;
+        assert_eq!(w.fake.connections(), 0);
+        assert_eq!(
+            w.last_agent_text().await.as_deref(),
+            Some("이 글은 그대로 맡길 수 없어요. 메일 주소나 이름을 빼고 짧게 다시 부탁해 주세요.")
+        );
+    }
+    assert!(routed.model.requests().is_empty());
+}
+
+/// ADR-0240 D6 (acceptance 8) as a turn of the helper: the person's calls of the last ten minutes, or of the day, are
+/// used up on the other road. Nothing is called, nothing more is counted, and the sentence promises no administrator's
+/// setting: there is none.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn x34_a_person_who_used_up_their_icon_calls_is_told_so_before_hermes() {
+    for (calls, ago) in [(6, "1 minute"), (10, "5 hours")] {
+        let w = icon_world().await;
+        let (worker, routed) = w.worker(vec![say("안녕하세요.")], &Setup::icon());
+        let earlier = w.ask(w.t.owner_id, "안녕").await;
+        w.drain(&worker).await;
+        assert_eq!(
+            routed.model.requests().len(),
+            1,
+            "control: an ordinary turn"
+        );
+        sqlx::query(
+            "UPDATE agent_run SET agent_member_id = $4, input = input || jsonb_build_object('app_icon_calls', \
+                (SELECT jsonb_agg((clock_timestamp() - $3::interval)::text) FROM generate_series(1, $2))) \
+              WHERE id = $1",
+        )
+        .bind(earlier)
+        .bind(calls)
+        .bind(ago)
+        .bind(w.hermes)
+        .execute(&w.su)
+        .await
+        .expect("the other road's calls");
+        let run = ask_marked(&w, ICON_ASK).await;
+        w.drain(&worker).await;
+        assert_eq!(w.fake.connections(), 0, "{calls} calls, {ago}");
+        assert_eq!(
+            w.last_agent_text().await.as_deref(),
+            Some("지금은 앱 아이콘을 더 그릴 수 없어요. 조금 뒤에 다시 부탁해 주세요.")
+        );
+        let counted: bool =
+            sqlx::query_scalar("SELECT input ? 'app_icon_calls' FROM agent_run WHERE id = $1")
+                .bind(run)
+                .fetch_one(&w.su)
+                .await
+                .unwrap();
+        assert!(!counted, "a call that is not made is not counted");
+        assert_eq!(icon_signal(&w).await, None);
+    }
+}
+
+/// ADR-0240 D4: the four were written and cannot be bound. One message, and it is the failure sentence **alone**: the
+/// card's own words would promise pictures that are not there.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn x35_an_icon_whose_pictures_cannot_be_bound_is_the_failure_sentence_alone() {
+    let w = icon_world_with(AfterStore::LinkedElsewhere).await;
+    let (worker, _) = w.worker(vec![], &Setup::icon());
+    ask_marked(&w, ICON_ASK).await;
+    w.drain(&worker).await;
+    assert_eq!(
+        agent_texts(&w.su, &w.t).await,
+        [momo_agent_worker::agent_picture::PICTURE_UPLOAD_FAILED_SENTENCE]
+    );
+    let (message, props) = last_agent_message(&w.su, &w.t).await.unwrap();
+    assert!(
+        props.get("kind").is_none() && props.get("appIcon").is_none(),
+        "{props}"
+    );
+    let rows = attachments(&w.su, &w.t).await;
+    assert!(rows.iter().all(|row| row.message_id != Some(message)));
 }

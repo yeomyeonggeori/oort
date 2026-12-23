@@ -47,9 +47,11 @@ pub const AGENT_MEDIA_PATH_PREFIX: &str = "/v1/agent-media/";
 /// How long a write address lives: minted right before the worker spends it, so it covers the call
 /// and nothing more. Same number as the read address (`SELF_MEDIA_INTERNAL_TTL_SECS`).
 pub const AGENT_MEDIA_TTL_SECS: i64 = 60;
-/// How many pictures one run may write (ADR-0201 R10, v1). The table's CHECK is open to 4; widening
-/// this constant is a code change plus an amendment, not a migration.
+/// How many times one run may write (ADR-0201 R10): one upload, of one picture. An app icon's upload is a **sheet** the api
+/// cuts into [`AGENT_ICON_SHEET_PICTURES`] (ADR-0240 D3) — still one token, one decode, one body limit.
 pub const AGENT_PICTURES_PER_RUN: i16 = 1;
+/// How many pictures the sheet of an app icon run becomes. Each counts against the daily ceiling.
+pub const AGENT_ICON_SHEET_PICTURES: usize = 4;
 /// The api's own backstop (security review M2): the most pictures the api may write for agents in one
 /// workspace in 24 hours. The same number as ADR-0201 P7's highest settable delegation cap, so a
 /// legitimate configuration never reaches it; a compromised worker that forges run, token or membership
@@ -122,6 +124,9 @@ pub struct AgentPictureTarget {
     pub requester_member_id: Uuid,
     pub channel_id: Uuid,
     pub slot: i16,
+    /// The upload is a sheet of app icon candidates, to be cut into [`AGENT_ICON_SHEET_PICTURES`]. Read from the run's own
+    /// rows ([`is_icon_run_in_tx`]): no request says it.
+    pub sheet: bool,
 }
 
 /// **The one function that decides whether an agent's run may write a picture now** (W3, M1): the run
@@ -166,6 +171,31 @@ pub(crate) async fn agent_picture_binding_in_tx(
         requester_member_id: requester,
         channel_id,
     }))
+}
+
+/// Is this run one that makes app icon candidates (ADR-0240 D3)? From rows, never from a request: the run's conversation
+/// is still of two, and either the person's own marked message started it (a root run) or the helper delegated it as
+/// `app_icon`. Everything else writes one picture.
+async fn is_icon_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM agent_run r \
+           JOIN channel c ON c.workspace_id = r.workspace_id AND c.id = r.channel_id \
+           JOIN message t ON t.workspace_id = r.workspace_id AND t.id = r.trigger_message_id \
+           LEFT JOIN team_ai_task k ON k.workspace_id = r.workspace_id AND k.run_id = r.id \
+          WHERE r.workspace_id = $1 AND r.id = $2 \
+            AND c.kind = 'dm' AND NOT dm_is_group(c) \
+            AND (k.delegation_kind = 'app_icon' \
+                 OR (k.run_id IS NULL AND r.parent_run_id IS NULL AND t.props -> $3 = 'true'::jsonb)))",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .bind(crate::PROP_APP_ICON_MAKE)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// Mint the worker's write address for this run's next picture slot, with the production TTL.
@@ -291,8 +321,10 @@ pub async fn redeem_in_tx(
     else {
         return Ok(None);
     };
+    let sheet = is_icon_run_in_tx(conn, workspace_id, run_id).await?;
     Ok(Some(AgentPictureTarget {
         run_id,
+        sheet,
         agent_member_id,
         requester_member_id: binding.requester_member_id,
         channel_id: binding.channel_id,
@@ -392,6 +424,11 @@ pub enum PictureWriteRefused {
     CapReached,
 }
 
+/// The server-fixed name of one candidate of an icon sheet (always a PNG).
+pub fn icon_name(index: usize) -> String {
+    format!("app-icon-{}.png", index + 1)
+}
+
 /// The server-fixed name of a picture: nothing the model, Hermes or the request said ever becomes a
 /// file name.
 pub fn picture_name(slot: i16, mime: &str) -> String {
@@ -412,6 +449,35 @@ pub async fn write_picture_in_tx(
     picture: &StoredPicture,
     daily_ceiling: i64,
 ) -> Result<Result<Uuid, PictureWriteRefused>, DbError> {
+    let written = write_pictures_in_tx(
+        conn,
+        workspace_id,
+        target,
+        std::slice::from_ref(picture),
+        daily_ceiling,
+    )
+    .await?;
+    Ok(written.map(|ids| ids[0]))
+}
+
+/// [`write_picture_in_tx`] for what one upload became: one picture, or the four of a sheet. All of them or none: each
+/// counts against the ceiling and they land in the caller's one transaction. Anything but one picture, or four for a
+/// target that is a sheet, is refused loudly.
+pub async fn write_pictures_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    target: &AgentPictureTarget,
+    pictures: &[StoredPicture],
+    daily_ceiling: i64,
+) -> Result<Result<Vec<Uuid>, PictureWriteRefused>, DbError> {
+    let expected = if target.sheet {
+        AGENT_ICON_SHEET_PICTURES
+    } else {
+        1
+    };
+    if pictures.len() != expected {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    }
     // The third time the one function is asked: the run may have ended while the picture was decoded.
     let Some(binding) =
         agent_picture_binding_in_tx(conn, workspace_id, target.run_id, target.agent_member_id)
@@ -434,9 +500,48 @@ pub async fn write_picture_in_tx(
     .bind(workspace_id)
     .fetch_one(&mut *conn)
     .await?;
-    if today >= daily_ceiling {
+    if today + pictures.len() as i64 > daily_ceiling {
         return Ok(Err(PictureWriteRefused::CapReached));
     }
+    // A sheet is four pictures only while its conversation is of two (the count above was taken from the same rows when
+    // the token was spent; the decode took time).
+    if target.sheet && !is_icon_run_in_tx(conn, workspace_id, target.run_id).await? {
+        return Ok(Err(PictureWriteRefused::RunOver));
+    }
+    let mut written = Vec::with_capacity(pictures.len());
+    for picture in pictures {
+        written.push(write_row_in_tx(conn, workspace_id, target, binding, picture).await?);
+    }
+    let sheet_rest: Option<&[Uuid]> = target.sheet.then(|| &written[1..]);
+    let recorded = sqlx::query(
+        "UPDATE attachment_write_token SET attachment_id = $4, sheet_attachment_ids = $6 \
+          WHERE workspace_id = $1 AND run_id = $2 AND slot = $3 AND agent_member_id = $5 \
+            AND used_at IS NOT NULL AND attachment_id IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(target.run_id)
+    .bind(target.slot)
+    .bind(written[0])
+    .bind(target.agent_member_id)
+    .bind(sheet_rest)
+    .execute(&mut *conn)
+    .await?;
+    if recorded.rows_affected() != 1 {
+        // Not reachable through the route (it just spent this very row); a hand-built target is refused
+        // loudly and the caller's transaction rolls back with the rows above.
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    }
+    Ok(Ok(written))
+}
+
+/// One picture's three rows: the attachment, the mark that makes it count and the audit line.
+async fn write_row_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    target: &AgentPictureTarget,
+    binding: AgentPictureBinding,
+    picture: &StoredPicture,
+) -> Result<Uuid, DbError> {
     let attachment_id: Uuid = sqlx::query_scalar(
         "INSERT INTO attachment \
             (workspace_id, channel_id, uploader_member_id, message_id, drive_file_id, name, mime, \
@@ -465,23 +570,6 @@ pub async fn write_picture_in_tx(
     .bind(target.agent_member_id)
     .execute(&mut *conn)
     .await?;
-    let recorded = sqlx::query(
-        "UPDATE attachment_write_token SET attachment_id = $4 \
-          WHERE workspace_id = $1 AND run_id = $2 AND slot = $3 AND agent_member_id = $5 \
-            AND used_at IS NOT NULL AND attachment_id IS NULL",
-    )
-    .bind(workspace_id)
-    .bind(target.run_id)
-    .bind(target.slot)
-    .bind(attachment_id)
-    .bind(target.agent_member_id)
-    .execute(&mut *conn)
-    .await?;
-    if recorded.rows_affected() != 1 {
-        // Not reachable through the route (it just spent this very row); a hand-built target is refused
-        // loudly and the caller's transaction rolls back with the row above.
-        return Err(DbError::from(sqlx::Error::RowNotFound));
-    }
     write_audit(
         &mut *conn,
         &AuditEntry::new(workspace_id, "attachment.agent_picture_written")
@@ -505,7 +593,7 @@ pub async fn write_picture_in_tx(
             ),
     )
     .await?;
-    Ok(Ok(attachment_id))
+    Ok(attachment_id)
 }
 
 /// One audit line for a write the route refused **after** the caller proved the token (a refusal before
@@ -547,9 +635,11 @@ pub async fn run_picture_ids_in_tx(
     run_id: Uuid,
 ) -> Result<Vec<Uuid>, DbError> {
     Ok(sqlx::query_scalar(
-        "SELECT attachment_id FROM attachment_write_token \
-          WHERE workspace_id = $1 AND run_id = $2 AND attachment_id IS NOT NULL \
-          ORDER BY slot",
+        "SELECT one.id FROM attachment_write_token t \
+          CROSS JOIN LATERAL unnest(ARRAY[t.attachment_id] || t.sheet_attachment_ids) \
+                     WITH ORDINALITY AS one(id, place) \
+          WHERE t.workspace_id = $1 AND t.run_id = $2 AND t.attachment_id IS NOT NULL \
+          ORDER BY t.slot, one.place",
     )
     .bind(workspace_id)
     .bind(run_id)

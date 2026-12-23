@@ -11477,6 +11477,47 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/agents/makers:
+    get:
+      tags: [agent]
+      operationId: listPictureMakers
+      summary: Which agents have really come back with a picture.
+      description: >
+        ADR-0240 D1. The active agents on the caller's roster that the caller may call. It guides a choice and
+        decides nothing: an `unknown` agent may be asked. A person's full app session, not a guest's.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: for
+          in: query
+          required: true
+          description: What the picture is for. `app_icon` is a 400 on a server that makes no app icons.
+          schema: {type: string, enum: [expression, app_icon]}
+      responses:
+        "200":
+          description: The agents, by id. `Cache-Control` is `no-store`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PictureMakersResponse"
+        "400":
+          description: The query parameter `for` is missing or not one of the values.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active, non-guest member's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/members/me/appearance:
     get:
       tags: [membership]

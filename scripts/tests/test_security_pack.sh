@@ -133,7 +133,10 @@ wired() { # <workflow 파일>
   grep -Fq 'SECURITY_PACK_2_EXPECTED: ${{ needs.security_pack_2.outputs.expected }}' <<<"$gate" || return 1
   grep -Fq '"$SECURITY_PACK_1_RESULT" security_pack_1' <<<"$gate" || return 1
   grep -Fq '"$SECURITY_PACK_2_RESULT" security_pack_2' <<<"$gate" || return 1
-  grep -Fq 'verify_security_pack_union \' <<<"$gate" || return 1
+  # 조각 수 2 와 두 조각의 expected·ran 을 모두 넘기는 부름이어야 한다(#8031: 웹과 함께 쓰는 함수로 바뀜).
+  grep -Eq "^            verify_shard_union security_pack '[^']+' 2 \\\\$" <<<"$gate" || return 1
+  grep -Fxq '              "$SECURITY_PACK_1_EXPECTED" "$SECURITY_PACK_2_EXPECTED" \' <<<"$gate" || return 1
+  grep -Fxq '              "$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN"' <<<"$gate" || return 1
   grep -Eq '^  (pull_request_target|workflow_run):' "$f" && return 1
   ruby -ryaml -e "$PACK_ISOLATED_DB_RB" -- "$f" || return 1
   return 0
@@ -154,7 +157,8 @@ mut floating-image 's#pgvector/pgvector:[0-9.]*-pg18-trixie@sha256:[0-9a-f]*#pgv
 mut no-setup 's#scripts/security_pack.sh setup#true#'
 mut result-ignored-1 's#"$SECURITY_PACK_1_RESULT" security_pack_1#"$RUST_RESULT" security_pack_1#'
 mut result-ignored-2 's#"$SECURITY_PACK_2_RESULT" security_pack_2#"$RUST_RESULT" security_pack_2#'
-mut no-union-check 's#verify_security_pack_union \\#true \\#'
+mut no-union-check 's#^            verify_shard_union security_pack .*#            true \\#'
+mut union-one-shard-twice 's#"$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN"#"$SECURITY_PACK_1_RAN" "$SECURITY_PACK_1_RAN"#'
 mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
