@@ -50,7 +50,7 @@
 
 # 후속 백로그 (v1 / v2 + 신규 프리미티브 P1~P6)
 
-> 출처: 경험 설계 문서(`research/07-deepdive/05-agent-native-experiences.md`) §3·§6·§7.
+> 출처: 경험 설계 문서(`docs/research/07-deepdive/05-agent-native-experiences.md`) §3·§6·§7.
 > v0 데모(D+B+C)는 **추가 프리미티브 0**으로 스펙 §9.2 위에서 성립(§7). 아래는 그 다음 단계.
 
 ## v1 경험 (구 Phase 0/v0 STEPS — 완료 후)

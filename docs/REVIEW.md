@@ -3,10 +3,10 @@
 워커·검수 에이전트(design-review·보안·코드)·사람이 같은 기준으로 PR을 보게 하는 문서예요. 검수 프롬프트에는 2~5절을 그대로 넣어요(복사용 요약은 7절).
 
 이 문서는 **계약을 바꾸지 않아요.** 계약의 정본은 그대로예요.
-- UI는 독립 design-review **Blocker 0·High 0**([AGENTS.md](AGENTS.md)). 화면 검수의 단계와 세부 SLA는 [review-rubric](.claude/skills/momo-design-taste/references/review-rubric.md)가 정본이에요.
-- 보안 경계는 독립 보안 검수와 시험 의무예요([ADR-0214](docs/adr/0214-security-claims-need-tests.md)).
-- 트랙 머지 전 병합 트리 확인은 **1회**예요. 같은 base·patch면 결과를 재사용하고 다르면 다시 돌려요. 스택 PR은 착륙 때 `--typecheck-only`, 전체는 스택 검증에서 1회예요([PIPELINE](docs/planning/PIPELINE.md) §5).
-- 정책 파일은 지정 owner의 감사 코멘트와 승인 라벨이 필요해요([GITHUB_OPS](docs/GITHUB_OPS.md)).
+- UI는 독립 design-review **Blocker 0·High 0**([AGENTS.md](../AGENTS.md)). 화면 검수의 단계와 세부 SLA는 [review-rubric](../.claude/skills/momo-design-taste/references/review-rubric.md)가 정본이에요.
+- 보안 경계는 독립 보안 검수와 시험 의무예요([ADR-0214](adr/0214-security-claims-need-tests.md)).
+- 트랙 머지 전 병합 트리 확인은 **1회**예요. 같은 base·patch면 결과를 재사용하고 다르면 다시 돌려요. 스택 PR은 착륙 때 `--typecheck-only`, 전체는 스택 검증에서 1회예요([PIPELINE](planning/PIPELINE.md) §5).
+- 정책 파일은 지정 owner의 감사 코멘트와 승인 라벨이 필요해요([GITHUB_OPS](GITHUB_OPS.md)).
 
 여기서 정하는 것은 「무엇을 지적하고 무엇을 지적하지 않는지」, 「지적을 어떤 모양으로 내는지」, 「몇 번 보는지」뿐이에요.
 
@@ -56,7 +56,7 @@
 
 ## 7. 검수 프롬프트에 넣을 요약 (복사용)
 ```
-이 PR의 위험 등급은 <0|1|2>예요. REVIEW.md 기준으로 봐요.
+이 PR의 위험 등급은 <0|1|2>예요. docs/REVIEW.md 기준으로 봐요.
 - 막는 것만 지적해요: 보안 경계, 데이터 손실·불변식(단일 쓰기 경로·RLS·client_msg_id), 사용자 눈에 보이는 회귀, 거짓 단정(깨 봐도 안 빨개지는 시험).
 - 스타일·취향, 호출 경로를 확인하지 않은 가정, 이 PR이 만들지 않은 기존 코드는 지적하지 않아요(기존이면 「기존」으로 표시).
 - 모든 지적에 파일:줄. 맨 위에 Blocker/High/Medium/Low/기존 개수와 「문제 없음」 여부. 같은 종류는 묶어서.
@@ -165,9 +165,8 @@
 | 2 | `infra/**` | 배포 구성 |
 | 2 | `scripts/publish_next_build.sh` | 배포 |
 | 2 | `scripts/release_manifest.sh` | 배포 |
-| 1 | `REVIEW.md` | 검수 규칙(시험이 표를 잠가요) |
-| 0 | `docs/**` | 문서(위 등급 2 문서 제외) |
+| 1 | `docs/REVIEW.md` | 검수 규칙(시험이 표를 잠가요) |
+| 0 | `docs/**` | 문서(위에 따로 적은 문서 제외) |
 | 0 | `CHANGELOG.md` | 변경 기록 |
 | 0 | `README*.md` | 안내 |
 | 0 | `llms.txt` | 안내 |
-| 0 | `research/**` | 조사 기록 |

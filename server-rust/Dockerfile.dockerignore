@@ -70,7 +70,6 @@ fastlane
 # THIRD_PARTY_NOTICES.md and legal/generated/*.
 legal/privacy-policy.md
 legal/agent-disclosure.md
-research
 # Exclude script tree contents, then re-include the files the image COPYs.
 # `scripts` as a directory exclude would also hide the exception
 # (Docker cannot un-ignore a file whose parent directory is excluded).

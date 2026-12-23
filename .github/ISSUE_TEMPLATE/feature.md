@@ -16,7 +16,7 @@ labels: ["type:feature", "status:ready", "agent:codex-ok"]
 <!-- 정본 근거(경로/링크). 추론으로 못 얻는 것만. -->
 - Spine 티켓(ROADMAP): MOMO-NNN
 - Milestone: M_
-- Spec: research/07-deepdive/04-self-build-l4-spec.md §_ , research/07-deepdive/05-agent-native-experiences.md 경험 _
+- Spec: docs/research/07-deepdive/04-self-build-l4-spec.md §_ , docs/research/07-deepdive/05-agent-native-experiences.md 경험 _
 - Schema: schema_v0.sql / server/Migrations/NNN_*.sql (정본 수정 금지 — 신규 마이그레이션으로만 확장)
 - 관련 백로그: docs/planning/BUILD_TICKETS.md / docs/planning/ROADMAP.md
 

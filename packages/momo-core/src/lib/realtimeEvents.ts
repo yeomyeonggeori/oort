@@ -553,7 +553,7 @@ export function centrifugoOnlineChannelName(workspaceId: string): string {
 
 // ---- agent progress rail (AX-5 / MOMO-613) ---------------------------------
 // `agent:ws<workspace>.<channel>.<agentMember>` is the exact-channel observable
-// progress namespace (research/11-agent-runtime/14, verified by
+// progress namespace (docs/research/11-agent-runtime/14, verified by
 // scripts/verify_agent_live_channel.sh): the subscribe proxy authorises it only
 // when the observer AND the target agent are both active members of that exact
 // channel, which is why one subscription is needed per (channel, agent) pair

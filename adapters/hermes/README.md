@@ -17,7 +17,7 @@ The product default is the agent-worker path because oort must own Context
 Packet, approval pause/resume, cost reserve/reconcile, and audit ledger decisions.
 This platform adapter remains useful for dogfood and gateway interop, but it does
 not replace the oort-owned execution path. The normative decision and fixtures are
-in [`research/11-agent-runtime/11-hermes-adapter-contract-v0.md`](../../research/11-agent-runtime/11-hermes-adapter-contract-v0.md).
+in [`docs/research/11-agent-runtime/11-hermes-adapter-contract-v0.md`](../../docs/research/11-agent-runtime/11-hermes-adapter-contract-v0.md).
 
 > A credentialed end-to-end run still requires a user-owned Hermes provider
 > login. The adapter contract and oort bearer surfaces are covered locally by:
