@@ -22,12 +22,15 @@ import { WorkStateMark } from "@/design/ui/work-state-mark";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyMemberFace } from "@/features/common/MemberFaces";
 import { Skeleton } from "@/features/common/States";
+import { ToolReport } from "@/features/workItems/ToolReport";
+import { useToolReport } from "@/features/workItems/useToolReport";
 import { PriorityMark, StageTicks } from "@/features/workItems/WorkMarks";
 import { WorkProperty, WorkPropertyTable } from "@/features/workItems/WorkPropertyTable";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { itemPath, projectPath } from "./paths";
 import type { ProjectView } from "./useProjects";
+import { putToolReport } from "./useWorkEdits";
 import { needsSteps, useWorkLinks, useWorkSteps } from "./useWorkSteps";
 import { NoteWords, SETTLED_KEY, WorkConfirm, WorkLinks } from "./WorkConfirm";
 import { FIELD_KEY, usePeopleItems, usePriorityItems, type WorkListContext } from "./WorkList";
@@ -395,6 +398,11 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   const read = useWorkSteps([owned]);
   const links = useWorkLinks([owned]).get(item.number);
   const steps = read.steps.get(item.number);
+  const client = useQueryClient();
+  const report = useToolReport(item, ctx.me, {
+    linesKey: projectQueryKeys.toolLines(ctx.workspaceId, item.number, view.project.id),
+    settle: (left) => putToolReport(client, ctx.workspaceId, view.project.id, item.number, left),
+  });
   const state = workStateOf(item, ctx.me);
   const proposal = item.proposal === true;
   const { archived } = view.project;
@@ -426,6 +434,8 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   const crumb = [view.project.name, milestone?.name].filter(Boolean).join(", ");
   let now: ReactNode = nowWords(item, { plain: true, needs: steps?.needs });
   if (item.status === "done") now = formatMessage(WORK_STATE_KEY.done);
+  // 확인이나 받기가 「지금」 자리를 대신해도, 내 도구가 남긴 줄은 내가 지울 수 있어야 한다(ADR-0236 D8). 남에게는 서지 않는다.
+  const mineOnly = <ToolReport key={`report-${item.number}`} report={report} panel={box} box="mine" />;
   return (
     <aside ref={box} tabIndex={-1} aria-label={item.title} className="work-detail" data-wide={wide ? "" : undefined} data-testid="work-detail" onKeyDown={onKeyDown}>
       <div className="work-detail-top">
@@ -446,25 +456,30 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
         {view.detail && item.flow ? <WorkPath item={item} view={view} steps={steps} ctx={ctx} /> : null}
         {settled ? <p role="status" className="text-code text-ink-muted">{formatMessage(SETTLED_KEY[settled])}</p> : null}
         {answers ? (
-          <WorkConfirm key={item.number} item={item} projectId={view.project.id} detail={view.detail} steps={steps} links={links} ctx={ctx} returning={returning} />
+          <>
+            <WorkConfirm key={item.number} item={item} projectId={view.project.id} detail={view.detail} steps={steps} links={links} ctx={ctx} returning={returning} />
+            {mineOnly}
+          </>
         ) : (
           <>
             {/* 아직 받지 않은 업무에 「맡길 수 있어요」는 맞지 않는다. 위의 받기가 지금을 말한다. */}
-            {takes && state === "ready" ? null : <section>
+            {takes && state === "ready" ? mineOnly : <section>
               <h3 className="work-section-name">{formatMessage("workItems.project.now")}</h3>
               <div className="work-detail-now"><WorkStateMark state={state} /><span>{now ?? formatMessage(WORK_STATE_KEY[state])}</span>
                 <Release key={item.number} item={owned} ctx={ctx} panel={box} may={releasable} />
+                <ToolReport key={`report-${item.number}`} report={report} panel={box} />
               </div>
             </section>}
             {links ? <WorkLinks links={links} /> : null}
           </>
         )}
-        {read.failed.has(item.number) ? (
+        {read.failed.has(item.number) || report.failed ? (
           <p role="alert" className="flex items-center gap-2 text-code text-danger">
             {formatMessage("workItems.project.partial")}
-            <Button size="sm" variant="ghost" className="tap-target" onClick={read.retry}>{formatMessage("workItems.error.retry")}</Button>
+            <Button size="sm" variant="ghost" className="tap-target" onClick={() => { read.retry(); if (report.failed) report.retry(); }}>{formatMessage("workItems.error.retry")}</Button>
           </p>
-        ) : steps === undefined ? (item.flow ? <Skeleton ready={false} rows={2} /> : null) : <History steps={steps} item={item} view={view} ctx={ctx} first={!answers} />}
+        ) : null}
+        {read.failed.has(item.number) ? null : steps === undefined ? (item.flow ? <Skeleton ready={false} rows={2} /> : null) : <History steps={steps} item={item} view={view} ctx={ctx} first={!answers} />}
         {item.status === "done" ? null : <Following item={item} view={view} ctx={ctx} />}
         </>}
       </div>

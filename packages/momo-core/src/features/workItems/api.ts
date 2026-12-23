@@ -14,6 +14,7 @@ import {
   type WorkItemLink,
   type WorkItemParticipantRow,
 } from "./model";
+import { workToolLinesFromWire, type WorkToolLine } from "./toolReports";
 import type { WorkPriority } from "./workState";
 
 // =============================================================================
@@ -28,6 +29,7 @@ import type { WorkPriority } from "./workState";
 //   POST …/work-items/{number}/events       {kind: "prompt", body}   사람의 말
 //   PATCH …/work-items/{number}             {title?, description?, openStatus?, dueDate?, priority?, milestoneId?}   고치기(#7264, 뒤의 둘은 프로젝트 업무만)
 //   GET · POST …/work-items/{number}/participants {memberId} · DELETE …/participants/{memberId}   함께(#7263)
+//   DELETE …/work-items/{number}/tool-reports/{line}          내 코딩 도구가 남긴 한 줄 지우기(#8080)
 //   GET · POST …/work-items/{number}/links {url} · POST …/links/{id}/confirm · DELETE …/links/{id}   링크(#7265)
 //
 // 목록 쿼리와 본문은 서버에서 닫혀 있다(모르는 칸 · 값은 400). 채널 업무 만들기는 요청 키를 보내지 않는다(옛 서버는 그 칸을 400으로 거절한다).
@@ -70,7 +72,7 @@ function page(cursor?: string | null, limit?: number, query: WorkItemListQuery &
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /**
- * 쿼리 열쇠. 얇은 프레임은 그 업무와 목록만 무효화한다. 함께 · 링크 열쇠는 그 업무 열쇠(`one`) 아래라
+ * 쿼리 열쇠. 얇은 프레임은 그 업무와 목록만 무효화한다. 함께 · 링크 · 도구가 남긴 줄의 열쇠는 그 업무 열쇠(`one`) 아래라
  * 업무 열쇠를 무효화하면 함께 무효화된다(앞머리 맞춤).
  */
 export const workItemQueryKeys = {
@@ -80,6 +82,7 @@ export const workItemQueryKeys = {
   events: (ws: string, number: number) => ["work-items", ws, "events", number] as const,
   participants: (ws: string, number: number) => ["work-items", ws, "item", number, "participants"] as const,
   links: (ws: string, number: number) => ["work-items", ws, "item", number, "links"] as const,
+  toolLines: (ws: string, number: number) => ["work-items", ws, "item", number, "tool-lines"] as const,
 };
 
 /**
@@ -150,6 +153,16 @@ export async function listWorkItemEvents(
 ): Promise<{ events: WorkItemEvent[]; nextCursor: string | null }> {
   const res = await authedRequest(`${item(workspaceId, number)}/events${page(opts.cursor, opts.limit)}`);
   return workItemEventsFromWire(res.json<unknown>());
+}
+
+/** 내 코딩 도구가 이 업무에 남긴 줄. 기록의 첫 쪽에만 실려 와서 기록은 한 줄만 받는다. */
+export async function listWorkToolLines(workspaceId: string, number: number): Promise<WorkToolLine[]> {
+  return workToolLinesFromWire((await authedRequest(`${item(workspaceId, number)}/events${page(null, 1)}`)).json<unknown>());
+}
+
+/** 내 도구가 남긴 한 줄을 지운다. 되돌릴 수 없다. 이미 없는 줄과 남의 줄은 같은 404다. 보관한 프로젝트와 닫힌 업무에서도 된다. */
+export async function removeWorkToolLine(workspaceId: string, number: number, lineId: string): Promise<void> {
+  await authedRequest(`${item(workspaceId, number)}/tool-reports/${encodeURIComponent(lineId)}`, { method: "DELETE" });
 }
 
 /** `postWorkItemNote`가 보내기 전에 거른 말(비었거나 200자를 넘음). 서버까지 가지 않는다. */

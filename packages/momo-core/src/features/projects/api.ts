@@ -43,11 +43,12 @@ export const projectQueryKeys = {
   work: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project", id.toLowerCase()] as const,
   dones: (ws: string) => [...workItemQueryKeys.lists(ws), "project-done"] as const,
   done: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project-done", id.toLowerCase()] as const,
-  /** 업무 하나의 단계 줄과 링크. 프로젝트를 잃으면 함께 지우도록 끝은 늘 프로젝트 ID다. */
+  /** 업무 하나의 단계 줄 · 링크 · 내 도구가 남긴 줄. 프로젝트를 잃으면 함께 지우도록 끝은 늘 프로젝트 ID다. */
   items: (ws: string) => ["work-items", ws, "project-item"] as const,
   item: (ws: string, number: number) => ["work-items", ws, "project-item", number] as const,
   steps: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "steps", id.toLowerCase()] as const,
   links: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "links", id.toLowerCase()] as const,
+  toolLines: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "tool-lines", id.toLowerCase()] as const,
 };
 
 async function everyPage<T>(read: (cursor: string | null) => Promise<{ rows: T[]; nextCursor: string | null }>): Promise<T[]> {

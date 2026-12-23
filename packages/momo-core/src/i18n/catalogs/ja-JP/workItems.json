@@ -357,5 +357,10 @@
   "workItems.flow.anyShort": "誰でも",
   "workItems.flow.holderUnread": "誰が担当中かまだわかりません",
   "workItems.flow.noteFailed": "記録を読み込めませんでした",
-  "workItems.flow.noNote": "段階の記録はありません"
+  "workItems.flow.noNote": "段階の記録はありません",
+  "workItems.report.earlier": "以前の{count, number}行",
+  "workItems.report.deleteTitle": "この行を削除しますか？",
+  "workItems.report.delete": "削除",
+  "workItems.report.deleting": "削除中",
+  "workItems.report.deleteFailed": "削除できませんでした。もう一度お試しください。"
 }
