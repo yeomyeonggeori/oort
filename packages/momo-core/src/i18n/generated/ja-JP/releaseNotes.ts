@@ -893,7 +893,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestChanged": [
     {
       "type": 0,
-      "value": "エージェントがまだ始めていない依頼は、スマホのホームでその会話を長押しして取り消せます。取り消す前にもう一度確認します。"
+      "value": "頼んでから5分たってもエージェントが始めていない依頼は、スマホのホームでその会話を長押しして取り消せます。取り消す前にもう一度確認します。"
     }
   ],
   "releaseNotes.v0151.cancelRequestTitle": [
@@ -905,7 +905,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestTryIt": [
     {
       "type": 0,
-      "value": "間違えて頼んだときは、ホームでその会話を長押しして「依頼を取り消す」を選んでみてください。"
+      "value": "なかなか始まらない依頼があれば、ホームでその会話を長押しして「依頼を取り消す」を選んでみてください。"
     }
   ],
   "releaseNotes.v0151.clearButtonsChanged": [

@@ -252,6 +252,7 @@ export const messageKeys = [
   "mobile.locale.saving",
   "mobile.moreMenu.leavePrivate",
   "mobile.moreMenu.leavePublic",
+  "mobile.moreMenu.leavePublicBrowse",
   "mobile.moreMenu.mute",
   "mobile.moreMenu.unmute",
   "mobile.profile.addAgentBlocked",
@@ -664,6 +665,7 @@ export const argumentSpecs = {
   "mobile.locale.saving": {},
   "mobile.moreMenu.leavePrivate": {},
   "mobile.moreMenu.leavePublic": {},
+  "mobile.moreMenu.leavePublicBrowse": {},
   "mobile.moreMenu.mute": {},
   "mobile.moreMenu.unmute": {},
   "mobile.profile.addAgentBlocked": {},
@@ -959,6 +961,7 @@ export interface MessageArgs {
   "mobile.locale.saving": Record<string, never>;
   "mobile.moreMenu.leavePrivate": Record<string, never>;
   "mobile.moreMenu.leavePublic": Record<string, never>;
+  "mobile.moreMenu.leavePublicBrowse": Record<string, never>;
   "mobile.moreMenu.mute": Record<string, never>;
   "mobile.moreMenu.unmute": Record<string, never>;
   "mobile.profile.addAgentBlocked": Record<string, never>;

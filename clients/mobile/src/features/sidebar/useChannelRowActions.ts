@@ -131,6 +131,14 @@ async function scheduledCountOrNull(workspaceId: string, channelId: string): Pro
  */
 export type RowActionsOpenGesture = 'longPress' | 'tap';
 
+/** 채널 나가기 확인 단계의 상태. */
+export interface ChannelLeaveStep {
+  pending: boolean;
+  error: string | null;
+  /** 그 채널이 둘러보기에 보이는가. 보이면 나간 뒤 스스로 다시 들어온다. */
+  browseListed?: boolean;
+}
+
 export interface ChannelRowActions {
   /** 시트가 열려 있는 행. 없으면 시트가 없다. */
   active: ChannelRowTarget | null;
@@ -140,7 +148,7 @@ export interface ChannelRowActions {
   isPending: (key: ChannelActionKey) => boolean;
   /** 항목 자리에서 하는 말. 토스트가 아니다. */
   error: string | null;
-  leave: {pending: boolean; error: string | null};
+  leave: ChannelLeaveStep;
   /** 1:1 「대화 나가기」 확인 단계(D21). 없으면 `null`. */
   dmLeave: DmLeaveStepView | null;
   /** 「이름 바꾸기」 단계(ADR-0225 D10, #5835). 없으면 `null`. 보내는 중에는 시트의 닫는 길이 잠긴다. */
@@ -413,7 +421,7 @@ export function useChannelRowActions(
           return;
         }
         case 'leave': {
-          // 확인 단계로 간다. 나가기는 되돌릴 길이 없다(다시 들어오려면 관리자가 추가해야 한다).
+          // 확인 단계로 간다. 다시 들어오는 길은 채널마다 달라 확인 단계가 말한다.
           reset();
           haptics.warning();
           setActive(target);
@@ -645,7 +653,7 @@ export function useChannelRowActions(
     copied,
     isPending,
     error,
-    leave: {pending: leavePending, error: leaveError},
+    leave: {pending: leavePending, error: leaveError, browseListed: active?.channel.browseListed},
     dmLeave:
       dmLeave === null
         ? null

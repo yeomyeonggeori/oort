@@ -434,6 +434,8 @@ describe('메뉴 — 채널 나가기의 확인 단계 (#4319)', () => {
     for (const key of ['pins', 'mute-toggle', 'leave']) {
       expect([key, screen.queryByTestId(`conversation-menu-${key}`) === null]).toEqual([key, true]);
     }
+    channelSheet({leave: {pending: false, error: null, browseListed: true}});
+    expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(ko.formatMessage('mobile.moreMenu.leavePublicBrowse'));
     // 비공개 채널은 다시 초대받아야 돌아온다 — 짧아도 그 사실은 남는다.
     channelSheet({kind: 'private'});
     expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(ko.formatMessage('mobile.moreMenu.leavePrivate'));

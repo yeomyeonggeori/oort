@@ -2543,7 +2543,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestChanged": [
     {
       "type": 0,
-      "value": "에이전트가 아직 시작하지 않은 요청은 폰의 홈에서 그 대화를 꾹 눌러 거둘 수 있어요. 한 번 더 묻고 나서 취소해요."
+      "value": "맡긴 지 5분이 지나도 에이전트가 시작하지 않은 요청은 폰의 홈에서 그 대화를 꾹 눌러 거둘 수 있어요. 한 번 더 묻고 나서 취소해요."
     }
   ],
   "releaseNotes.v0151.cancelRequestTitle": [
@@ -2555,7 +2555,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestTryIt": [
     {
       "type": 0,
-      "value": "잘못 맡긴 요청이 있으면 홈에서 그 대화를 꾹 누르고 「요청 취소」를 골라 보세요."
+      "value": "오래 시작하지 않는 요청이 있으면 홈에서 그 대화를 꾹 누르고 「요청 취소」를 골라 보세요."
     }
   ],
   "releaseNotes.v0151.clearButtonsChanged": [

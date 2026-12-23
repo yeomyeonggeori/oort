@@ -200,6 +200,16 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "在 Mac 或網頁版連接 AI 後即可交給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "quickAsk.rest.noneAdmin": [
     {
       "type": 0,
@@ -224,6 +234,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 已暫停，現在無法交辦。"
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "在 Mac 或網頁版取消暫停後即可交給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "quickAsk.starter.agent": [

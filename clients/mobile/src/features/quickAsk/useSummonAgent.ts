@@ -16,13 +16,17 @@ export interface SummonSlot {
   onPress: () => void;
 }
 
-/** 지금 부르기 칸에 설 에이전트. 아무도 없는 공간이면 `null` 이고 칸도 없다. */
-export function useSummonAgent(onPress: () => void): SummonSlot | null {
+/**
+ * 지금 부르기 칸에 설 에이전트. 아무도 없는 공간이면 `null` 이고 칸도 없다. 명부를 아직 못 받았으면 `pending` 이고 자리만 비워 둔다 —
+ * 받고 나서 칸이 끼어들면 앱을 켤 때마다 하단 줄의 단추가 모두 옆으로 움직인다.
+ */
+export function useSummonAgent(onPress: () => void): SummonSlot | 'pending' | null {
   const {member, workspaceId} = useSession();
-  const {directory} = useDirectory(workspaceId);
+  const {directory, isPending} = useDirectory(workspaceId);
   const [chosen] = useChosenAskAgent(workspaceId, member.id);
   return useMemo(() => {
+    if (isPending) return 'pending';
     const target = askTarget(directory.members, member.id, chosen);
     return target.kind === 'none' ? null : {agent: target.agent, directory, resting: target.kind === 'resting', onPress};
-  }, [directory, member.id, chosen, onPress]);
+  }, [directory, isPending, member.id, chosen, onPress]);
 }

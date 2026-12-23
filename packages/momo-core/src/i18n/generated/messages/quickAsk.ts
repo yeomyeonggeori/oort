@@ -27,9 +27,11 @@ export const messageKeys = [
   "quickAsk.palette.workstreams",
   "quickAsk.rest.asleepAdmin",
   "quickAsk.rest.asleepMember",
+  "quickAsk.rest.asleepOnPhone",
   "quickAsk.rest.noneAdmin",
   "quickAsk.rest.pausedAdmin",
   "quickAsk.rest.pausedMember",
+  "quickAsk.rest.pausedOnPhone",
   "quickAsk.starter.agent",
   "quickAsk.starter.channel",
   "quickAsk.starter.find",
@@ -82,11 +84,17 @@ export const argumentSpecs = {
   "quickAsk.rest.asleepMember": {
     "name": "string"
   },
+  "quickAsk.rest.asleepOnPhone": {
+    "name": "string"
+  },
   "quickAsk.rest.noneAdmin": {},
   "quickAsk.rest.pausedAdmin": {
     "name": "string"
   },
   "quickAsk.rest.pausedMember": {
+    "name": "string"
+  },
+  "quickAsk.rest.pausedOnPhone": {
     "name": "string"
   },
   "quickAsk.starter.agent": {},
@@ -129,9 +137,11 @@ export interface MessageArgs {
   "quickAsk.palette.workstreams": Record<string, never>;
   "quickAsk.rest.asleepAdmin": { name: string };
   "quickAsk.rest.asleepMember": { name: string };
+  "quickAsk.rest.asleepOnPhone": { name: string };
   "quickAsk.rest.noneAdmin": Record<string, never>;
   "quickAsk.rest.pausedAdmin": { name: string };
   "quickAsk.rest.pausedMember": { name: string };
+  "quickAsk.rest.pausedOnPhone": { name: string };
   "quickAsk.starter.agent": Record<string, never>;
   "quickAsk.starter.channel": Record<string, never>;
   "quickAsk.starter.find": Record<string, never>;

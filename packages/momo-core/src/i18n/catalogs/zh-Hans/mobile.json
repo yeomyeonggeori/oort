@@ -83,6 +83,7 @@
   "mobile.moreMenu.mute": "关闭通知",
   "mobile.moreMenu.unmute": "打开通知",
   "mobile.moreMenu.leavePublic": "需要管理员重新添加才能加入。",
+  "mobile.moreMenu.leavePublicBrowse": "可以随时通过浏览频道重新加入。",
   "mobile.moreMenu.leavePrivate": "需要重新邀请才能加入。如果你是最后一名成员，频道会被归档。",
   "mobile.faceCard.message": "消息",
   "mobile.faceCard.mention": "提及",

@@ -893,7 +893,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestChanged": [
     {
       "type": 0,
-      "value": "如果代理還沒開始處理，在手機主畫面長按那個對話就能收回請求。取消前會再確認一次。"
+      "value": "交辦五分鐘後代理仍未開始處理時，在手機主畫面長按那個對話就能收回請求。取消前會再確認一次。"
     }
   ],
   "releaseNotes.v0151.cancelRequestTitle": [
@@ -905,7 +905,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestTryIt": [
     {
       "type": 0,
-      "value": "交辦錯了的話，在主畫面長按那個對話，選擇「取消請求」。"
+      "value": "有請求遲遲沒有開始的話，在主畫面長按那個對話，選擇「取消請求」。"
     }
   ],
   "releaseNotes.v0151.clearButtonsChanged": [

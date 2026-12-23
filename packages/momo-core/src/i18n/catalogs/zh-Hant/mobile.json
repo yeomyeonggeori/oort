@@ -83,6 +83,7 @@
   "mobile.moreMenu.mute": "關閉通知",
   "mobile.moreMenu.unmute": "開啟通知",
   "mobile.moreMenu.leavePublic": "需要管理員重新新增才能加入。",
+  "mobile.moreMenu.leavePublicBrowse": "可以隨時透過瀏覽頻道重新加入。",
   "mobile.moreMenu.leavePrivate": "需要重新邀請才能加入。如果你是最後一位成員，頻道會被封存。",
   "mobile.faceCard.message": "訊息",
   "mobile.faceCard.mention": "提及",

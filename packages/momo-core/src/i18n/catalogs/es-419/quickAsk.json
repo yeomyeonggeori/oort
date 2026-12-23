@@ -15,6 +15,8 @@
   "quickAsk.rest.asleepMember": "Podrás pedir a {name} cuando un administrador conecte la IA",
   "quickAsk.rest.pausedAdmin": "Reanuda a {name} para pedirle algo",
   "quickAsk.rest.pausedMember": "{name} está en pausa y ahora no puedes pedirle nada.",
+  "quickAsk.rest.asleepOnPhone": "Conecta la IA en una Mac o en la web para pedir a {name}",
+  "quickAsk.rest.pausedOnPhone": "Reanuda a {name} en una Mac o en la web para pedirle algo",
   "quickAsk.rest.noneAdmin": "Configurar un agente al que pedir",
   "quickAsk.starter.channel": "Crear un canal",
   "quickAsk.starter.summary": "Resumir una conversación",

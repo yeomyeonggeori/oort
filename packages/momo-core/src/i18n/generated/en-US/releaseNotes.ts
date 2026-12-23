@@ -2543,7 +2543,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestChanged": [
     {
       "type": 0,
-      "value": "If an agent has not started a request yet, press and hold that conversation on your phone’s home screen to take it back. It asks once more before canceling."
+      "value": "If an agent has not started a request after five minutes, press and hold that conversation on your phone’s home screen to take it back. It asks once more before canceling."
     }
   ],
   "releaseNotes.v0151.cancelRequestTitle": [
@@ -2555,7 +2555,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestTryIt": [
     {
       "type": 0,
-      "value": "Asked for the wrong thing? Press and hold that conversation on the home screen and choose “Cancel request”."
+      "value": "Is a request slow to start? Press and hold that conversation on the home screen and choose “Cancel request”."
     }
   ],
   "releaseNotes.v0151.clearButtonsChanged": [

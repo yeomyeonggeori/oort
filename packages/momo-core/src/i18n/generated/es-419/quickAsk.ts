@@ -200,6 +200,16 @@ export const catalog: MessageCatalog = {
       "value": " cuando un administrador conecte la IA"
     }
   ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "Conecta la IA en una Mac o en la web para pedir a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "quickAsk.rest.noneAdmin": [
     {
       "type": 0,
@@ -228,6 +238,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " está en pausa y ahora no puedes pedirle nada."
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "Reanuda a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en una Mac o en la web para pedirle algo"
     }
   ],
   "quickAsk.starter.agent": [

@@ -224,6 +224,7 @@
   "mobile.moreMenu.mute": "Mute",
   "mobile.moreMenu.unmute": "Unmute",
   "mobile.moreMenu.leavePublic": "An admin has to add you back.",
+  "mobile.moreMenu.leavePublicBrowse": "You can come back from the channel browser.",
   "mobile.moreMenu.leavePrivate": "You’ll need a new invite. If you’re the last member, the channel is archived.",
   "mobile.faceCard.message": "Message",
   "mobile.faceCard.mention": "Mention",

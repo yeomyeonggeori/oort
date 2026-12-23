@@ -204,6 +204,20 @@ export const catalog: MessageCatalog = {
       "value": " に頼めます"
     }
   ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "Macまたはウェブで AI をつなぐと "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に頼めます"
+    }
+  ],
   "quickAsk.rest.noneAdmin": [
     {
       "type": 0,
@@ -232,6 +246,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " は一時停止中のため、今は頼めません。"
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "Macまたはウェブで一時停止を解除すると "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に頼めます"
     }
   ],
   "quickAsk.starter.agent": [
