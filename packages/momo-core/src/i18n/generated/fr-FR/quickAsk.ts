@@ -86,6 +86,84 @@ export const catalog: MessageCatalog = {
       "value": "ex. : résume la semaine dans #annonces"
     }
   ],
+  "quickAsk.palette.actions": [
+    {
+      "type": 0,
+      "value": "Actions de l'espace de travail"
+    }
+  ],
+  "quickAsk.palette.agentModel": [
+    {
+      "type": 0,
+      "value": "Réglages du modèle de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "quickAsk.palette.aiCard": [
+    {
+      "type": 0,
+      "value": "Ouvrir la carte des comptes IA"
+    }
+  ],
+  "quickAsk.palette.aiCardHere": [
+    {
+      "type": 0,
+      "value": "Ce canal · vous seul"
+    }
+  ],
+  "quickAsk.palette.aiCardInHub": [
+    {
+      "type": 0,
+      "value": "S'ouvre sur l'écran IA"
+    }
+  ],
+  "quickAsk.palette.emptyNames": [
+    {
+      "type": 0,
+      "value": "Aucun canal ni personne ne porte ce nom. Pour chercher dans les messages, utilisez "
+    },
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": " ci-dessous."
+    }
+  ],
+  "quickAsk.palette.emptyNoSearch": [
+    {
+      "type": 0,
+      "value": "Aucun canal ni personne ne porte ce nom. Essayez un autre nom."
+    }
+  ],
+  "quickAsk.palette.goTo": [
+    {
+      "type": 0,
+      "value": "Aller à un canal, une personne ou un réglage"
+    }
+  ],
+  "quickAsk.palette.hidePanel": [
+    {
+      "type": 0,
+      "value": "Masquer le panneau de navigation"
+    }
+  ],
+  "quickAsk.palette.showPanel": [
+    {
+      "type": 0,
+      "value": "Afficher le panneau de navigation"
+    }
+  ],
+  "quickAsk.palette.workstreams": [
+    {
+      "type": 0,
+      "value": "Flux de travail"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,

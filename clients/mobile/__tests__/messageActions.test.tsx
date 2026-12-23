@@ -340,7 +340,7 @@ describe('낙관적 되돌림은 그 행에서 보인다', () => {
   });
 });
 
-describe('삭제는 확인을 거치고, 무엇이 남는지 먼저 말한다', () => {
+describe('삭제는 확인을 거치고, 되돌릴 수 없다고 먼저 말한다', () => {
   it('「지우기」는 바로 지우지 않는다', () => {
     const rowActions = actions();
     renderRow({rowActions});
@@ -349,9 +349,10 @@ describe('삭제는 확인을 거치고, 무엇이 남는지 먼저 말한다', 
     fireEvent.press(screen.getByTestId('sheet-delete'));
     expect(rowActions.onDelete).not.toHaveBeenCalled();
     expect(screen.getByTestId('delete-confirm')).toBeTruthy();
-    // 누르기 전에 알아야 하는 두 가지.
-    expect(screen.getByText(/되돌릴 수 없어요/)).toBeTruthy();
-    expect(screen.getByText(/반응도 함께 지워져요/)).toBeTruthy();
+    // 확정 시안의 문장 그대로다(owner 2026-12-23): 물음 한 줄, 사실 한 줄, 단추 둘.
+    for (const text of ['이 글을 지울까요?', '되돌릴 수 없어요.', '그만두기', '지우기']) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
   });
 
   it('확인 단계가 선 직후의 누름(더블탭)은 무시하고, 500ms 뒤에 눌러야 지워진다 (#5913)', async () => {

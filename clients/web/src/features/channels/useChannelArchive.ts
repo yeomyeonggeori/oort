@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { archiveChannel, ApiError, CHANNEL_LIST_MAX_LIMIT, listArchivedChannels, unarchiveChannel, uuidEq, type Channel } from "@momo/core/lib/api";
-import { channelArchiveFailure, type ChannelArchiveFailure } from "@momo/core/features/channels/archive";
+import { channelArchiveFailure, readChannelArchiveSwitch, type ChannelArchiveFailure } from "@momo/core/features/channels/archive";
 import { sortArchivedChannels } from "@momo/core/features/channels/archivedChannels";
 import { upsertChannel } from "@momo/core/features/directory/model";
 import { pruneLeftChannelFromInboxCache } from "@/features/inbox/inboxCache";
@@ -9,7 +9,26 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
 // 채널 보관 (ADR-0229 R19 · R20 · R22, #8100). 보관한 채널은 서버의 기본 목록에서 빠지고 `include_archived=true` 에만 지금 멤버에게 온다.
-// 실시간 신호는 없다: 다른 사람은 다음 목록 조회에서 안다. 보관 스위치가 꺼진 서버도 이미 보관된 채널은 준다.
+// 실시간 신호는 없다: 다른 사람은 다음 목록 조회에서 안다. 보관 스위치가 꺼진 서버도 이미 보관된 채널은 준다. 그래서 스위치는 따로 묻는다.
+
+/** 채널 목록 열쇠 아래에 두지 않는다: 목록을 무효화할 때마다 다시 물으면 채널 고치기와 함께 쓰는 한도를 먹는다. */
+const archiveSwitchKey = (workspaceId: string) => ["channel-archive-switch", workspaceId.toLowerCase()] as const;
+
+/**
+ * 이 서버가 보관을 켜 두었는가(#8126 v0.1.50 화면 검수 H1). 「채널 보관」 · 「되살리기」는 `on` 일 때만 선다: 눌러도 늘 실패하는 줄을 세우지 않는다.
+ * `unknown` 은 서버가 답하지 못한 것(한도 · 끊김)이다. `wanted` 가 거짓이면 묻지 않는다.
+ */
+export function useChannelArchiveSwitch(workspaceId: string, wanted: boolean): "checking" | "on" | "off" | "unknown" {
+  const query = useGuardedCachedQuery({
+    queryKey: archiveSwitchKey(workspaceId),
+    queryFn: ({ signal }) => readChannelArchiveSwitch(workspaceId, signal),
+    enabled: wanted && workspaceId !== "",
+    retry: false,
+    staleTime: 5 * 60_000,
+    keepPrevious: true,
+  });
+  return query.data ?? (query.isError ? "unknown" : "checking");
+}
 
 /** 채널 목록 열쇠의 아래라, 목록을 무효화하는 모든 길이 함께 다시 읽는다. */
 export const archivedChannelsQueryKey = (workspaceId: string) => ["channels", workspaceId, "archived"] as const;
@@ -54,7 +73,10 @@ export function useChannelArchive(workspaceId: string): ChannelArchiveHandle {
         for (const key of ["channels", "channel-browse", "read-state"]) void client.invalidateQueries({ queryKey: [key, workspaceId] });
         return true;
       } catch (error) {
-        setFailure(channelArchiveFailure(error));
+        const refused = channelArchiveFailure(error);
+        setFailure(refused);
+        // 그 사이 스위치가 꺼졌을 수 있다. 다시 물어 꺼졌으면 줄이 사라진다.
+        if (refused.kind === "unavailable") void client.invalidateQueries({ queryKey: archiveSwitchKey(workspaceId) });
         return false;
       } finally {
         inFlight.current = false;

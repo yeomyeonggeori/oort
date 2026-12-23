@@ -183,7 +183,7 @@ function ReadyAsk({ result: { approvalId, draft }, onRegistered, close }: { resu
     </div>
     {error !== null && <p role="alert" className="break-keep text-meta text-danger">{formatMessage(error)}</p>}
     <div className="flex items-center justify-between gap-3">
-      <label className="flex items-center gap-2 break-keep text-meta text-ink active:bg-surface-pressed"><input type="checkbox" checked={rights} disabled={busy} onChange={(event) => setRights(event.target.checked)} className="focus-visible:focus-ring" />{formatMessage("expressions.ask.rights")}</label>
+      <label className="flex items-center gap-2 break-keep text-meta text-ink active:bg-surface-pressed"><input type="checkbox" checked={rights} disabled={busy} onChange={(event) => setRights(event.target.checked)} className="accent-ink focus-visible:focus-ring" />{formatMessage("expressions.ask.rights")}</label>
       <Button type="button" size="sm" disabled={offline || !viewed || !rights} busy={busy} onClick={() => void register()}>{formatMessage(busy ? "expressions.draft.approving" : "expressions.ask.register")}</Button>
     </div>
   </>;

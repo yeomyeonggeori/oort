@@ -384,10 +384,10 @@ describe("InboxRoute mailbox", () => {
     expect(host.querySelector('[data-testid="inbox-error"]')).not.toBeNull();
   });
 
-  it("구 서버 경로: 답글 탭이 없고, 앞선 메시지까지 읽음이 된다고 말하며, 멘션만 모두 읽음", async () => {
+  it("구 서버 경로: 답글 탭이 없고, 빈 오른쪽은 한 문장이며, 멘션만 모두 읽음", async () => {
     const host = await mount();
     expect(host.querySelector('[data-testid="inbox-tab-reply"]')).toBeNull();
-    expect(host.textContent).toContain("같은 채널의 앞선 메시지까지 함께 읽음으로 바꿔요");
+    expect(host.querySelector('[data-testid="inbox-detail-empty"]')?.textContent).toBe("왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요.");
     expect(host.querySelector('[data-testid="mark-all-read"]')?.textContent).toBe(
       "멘션 모두 읽음 처리"
     );
@@ -435,10 +435,9 @@ describe("InboxRoute mailbox: 서버 투영 경로", () => {
     expect(rows(host).map((r) => r.getAttribute("data-unread"))).toEqual(["true", "false"]);
   });
 
-  it("앞선 메시지까지 읽음이라는 문장이 없고 채널 위치는 그대로라고 말한다", async () => {
+  it("빈 오른쪽은 한 문장이다 (#8126)", async () => {
     const host = await mount();
-    expect(host.textContent).not.toContain("앞선 메시지까지");
-    expect(host.textContent).toContain("채널의 읽음 위치는 그대로예요");
+    expect(host.querySelector('[data-testid="inbox-detail-empty"]')?.textContent).toBe("왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요.");
   });
 
   it("더 보기가 다음 쪽을 부른다", async () => {
