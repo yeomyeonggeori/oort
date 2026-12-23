@@ -898,6 +898,16 @@ mod tests {
         }
     }
 
+    /// ADR-0240 D1 (#8158): which agents make pictures is told to a person's app session.
+    #[test]
+    fn a_signed_host_cannot_ask_which_agents_make_pictures() {
+        let ws = Uuid::from_u128(1);
+        let path = format!("/v1/workspaces/{ws}/agents/makers");
+        for method in [Method::GET, Method::POST, Method::PUT, Method::DELETE] {
+            assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+        }
+    }
+
     /// ADR-0239 D1 · D7 (#8126 · #8125): the first screen's lines and the agent on a person's button are a
     /// person's app session's, with any verb.
     #[test]

@@ -5972,7 +5972,7 @@
         read or written**: only `clientMsgId`, `rootId`, `replyToId`, `body` and
         `type` (absent, or exactly `text`). Any other key — `props`, `runId`,
         `attachmentIds`, `routing`, `signature`, `stream`, `harnessRefine`, `apps`,
-        `expressionMake`,
+        `expressionMake`, `appIconMake`,
         a `sentVia`, or a key added to this schema later — and any other `type`
         (`null` included) is 400 `dev_field_not_allowed`, with a fixed sentence
         that does not repeat the refused key. A body that is not one JSON object,
@@ -6021,7 +6021,8 @@
             official app, more than three distinct ids, or a list longer than 16
             entries as sent (repeats included) — or, with `error.code =
             expression_make_not_allowed` (ADR-0218 §22), an `expressionMake: true`
-            that is not a person's own app session sending words alone. Nothing is
+            that is not a person's own app session sending words alone, or
+            `app_icon_make_not_allowed` for `appIconMake` (ADR-0240). Nothing is
             stored. For a
             developer token also (ADR-0216 R12): `error.code`
             `dev_field_not_allowed` for a key outside its allow-list or a `type`
