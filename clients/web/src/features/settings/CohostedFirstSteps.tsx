@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { cohostedModelReady, type CohostedModels } from "@momo/core/features/settings/cohostedModels";
+import { cohostedModelReady, modelsLoadErrorMessage, type CohostedModels } from "@momo/core/features/settings/cohostedModels";
 import type { HostPlatform } from "@momo/core/features/settings/cohostedAgent";
 import { Button } from "@/design/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/design/ui/dialog";
@@ -44,7 +44,8 @@ export function CohostedFirstSteps({
   offline,
   modelRef,
   loginSeen,
-  onLoggedIn,
+  onLogin,
+  onLoginStarted,
   onTalk,
   onMake,
 }: {
@@ -55,7 +56,8 @@ export function CohostedFirstSteps({
   modelRef: Ref<HTMLDivElement>;
   /** 로그인 화면이 본 로그인. 로그인은 끝났는데 Hermes의 모델 목록에 아직 없는 때가 있다(다시 시작해야 새 로그인을 읽는다). */
   loginSeen: boolean;
-  onLoggedIn: () => void;
+  onLogin: (seen: boolean) => void;
+  onLoginStarted: () => void;
   onTalk: () => void;
   onMake: () => void;
 }) {
@@ -90,7 +92,8 @@ export function CohostedFirstSteps({
           platform={platform}
           offline={offline}
           loggedIn={loggedInFrom(query.data)}
-          onLoggedIn={onLoggedIn}
+          onLogin={onLogin}
+          onStarted={onLoginStarted}
         />
       </SetupStep>
       <SetupStep
@@ -102,7 +105,9 @@ export function CohostedFirstSteps({
         testId="ai-cohosted-step-model"
         detail={
           loggedIn && models !== null && !listed && !query.isFetching ? (
-            <span role="status">{formatMessage("aiHub.hermes.modelsMissing")}</span>
+            <span role="status">
+              {query.isError ? modelsLoadErrorMessage(null) : formatMessage("aiHub.hermes.modelsMissing")}
+            </span>
           ) : null
         }
         action={
@@ -122,7 +127,7 @@ export function CohostedFirstSteps({
           ) : null
         }
       >
-        {loggedIn && (models === null || listed) ? (
+        {models === null || (loggedIn && listed) ? (
           <CohostedModelSection ref={modelRef} workspaceId={workspaceId} offline={offline} invite={false} variant="step" />
         ) : null}
       </SetupStep>

@@ -120,7 +120,7 @@ it('allows guarded exports, type exports and unrelated keys', () => {
 it('limits raw queries to existing callers', () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   expect(scan(root).sort()).toEqual([
-    'app/QuickSwitcher.tsx QuickSwitcher.useQuery QuickSwitcher.useQuery',
+    'app/QuickSwitcherPalette.tsx QuickSwitcherPalette.useQuery QuickSwitcherPalette.useQuery',
     'features/agentHub/AgentHubRoute.tsx AgentHistorySection.useInfiniteQuery AgentRunDetailDialog.useQuery',
     'features/agentHub/AgentProviderPinSection.tsx PinPicker.useQuery PinPicker.useQuery PinPicker.useQuery',
     'features/agentHub/useAgentToolCatalog.ts useAgentToolCatalog.useQuery',

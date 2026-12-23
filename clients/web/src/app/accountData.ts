@@ -20,6 +20,7 @@ import { forgetFirstMentionRecords } from "@/features/hostedAgents/firstMentionS
 import { forgetDesktopNotificationKinds } from "@/features/notifications/preference";
 import { forgetDurableForAccount } from "@/features/onboarding/durableSlot";
 import { resetOwnerOnboardingLoadState } from "@/features/onboarding/ownerOnboardingStore";
+import { forgetAskAgent } from "@/features/quickAsk/askAgentStore";
 import { forgetReminderWatermark } from "@/features/reminders/watermark";
 import { forgetHiddenDefaults } from "@/features/settings/aiMyAccountsModel";
 import { forgetCohostedPrompts } from "@/features/settings/cohostedPrompt";
@@ -92,6 +93,7 @@ function installAccountDataEraser(): void {
       forgetSidebarSectionPreference(slot);
       forgetDesktopNotificationKinds(slot);
       forgetAgentPanes(slot);
+      forgetAskAgent(slot);
       forgetDurableForAccount(account);
       forgetFirstMentionRecords(slot, workspaceId);
       forgetExpressionLocalState(slot, workspaceId, memberId);

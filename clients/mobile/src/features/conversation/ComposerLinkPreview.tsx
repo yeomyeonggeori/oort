@@ -3,10 +3,11 @@ import {
   type UnfurlPreviewCard,
 } from '@momo/core/features/timeline/unfurl';
 import React from 'react';
-import {Image, Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {Image, ScrollView, StyleSheet, View} from 'react-native';
 
 import {useStyles} from '../../design/theme';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
+import {LiftedPressable} from '../../design/LiftedPress';
 import {
   ATTACHMENT_TRAY_MAX_HEIGHT,
   slopTo,
@@ -76,7 +77,7 @@ export function ComposerLinkPreview({
               // 카드 전체를 덮는 투명한 자리에 ✕를 오른쪽 위로 민다. 자리 자신은 눌림을 받지 않아(`box-none`) 카드의
               // 나머지는 그대로 눌린다.
               <View pointerEvents="box-none" style={styles.corner}>
-                <Pressable
+                <LiftedPressable
                   accessibilityLabel={dismissLabel}
                   accessibilityRole="button"
                   hitSlop={slopTo(LINK_CARD.dismiss)}
@@ -89,7 +90,7 @@ export function ComposerLinkPreview({
                     source={CONV_ICONS.cross}
                     style={styles.dismissGlyph}
                   />
-                </Pressable>
+                </LiftedPressable>
               </View>
             ) : null}
           </View>

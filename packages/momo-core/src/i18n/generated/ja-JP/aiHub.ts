@@ -546,6 +546,12 @@ export const catalog: MessageCatalog = {
       "value": "ログイン"
     }
   ],
+  "aiHub.hermes.loginUnread": [
+    {
+      "type": 0,
+      "value": "ログイン未確認"
+    }
+  ],
   "aiHub.hermes.loginWith": [
     {
       "type": 1,

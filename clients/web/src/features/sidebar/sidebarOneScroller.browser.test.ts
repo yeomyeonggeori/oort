@@ -250,7 +250,7 @@ describe("사이드바에서 미는 면은 하나다 (#8119)", () => {
     }
   }, 240_000);
 
-  it("막대가 자리를 차지하는 브라우저에서는 얇고, 포인터가 그 판에 있을 때만 칠한다", async () => {
+  it("막대가 자리를 차지하는 브라우저에서는 얇고, 포인터가 그 판에 있을 때만 칠한다", async (ctx) => {
     if (!ENGINES.includes("chromium")) return;
     const { chromium } = await import("playwright");
     // 헤드리스는 막대를 숨긴 채 뜬다. 그 옵션을 빼면 마우스를 연결한 맥의 브라우저 탭과 같다.
@@ -258,6 +258,20 @@ describe("사이드바에서 미는 면은 하나다 (#8119)", () => {
     try {
       const page = await openApp(browser);
       await page.setViewportSize({ width: 1100, height: 480 });
+      // 막대의 폭은 기기의 설정이다: 마우스가 없는 맥은 떠 있는 막대라 0이고, 그때 앱은 아무 표지도 찍지 않는다(`classicScrollbars.ts`).
+      const bar = await page.evaluate(() => {
+        const box = document.createElement("div");
+        box.style.cssText = "position:absolute;visibility:hidden;width:40px;height:40px;overflow:scroll";
+        document.body.append(box);
+        const width = box.offsetWidth - box.clientWidth;
+        box.remove();
+        return width;
+      });
+      // 다른 러너에서 0이면 건너뛰지 않는다: 위에서 뺀 옵션이 듣지 않게 된 것이라 아래 단정이 빨개져야 한다.
+      if (bar === 0 && process.platform === "darwin") {
+        console.warn("이 기기의 스크롤 막대는 떠 있어서 폭이 0이다(마우스 없는 맥). 자리를 차지하는 막대는 여기서 잴 수 없어 건너뛴다.");
+        ctx.skip();
+      }
       const read = () =>
         page.getByTestId("sidebar-list-root").evaluate((el) => {
           const style = getComputedStyle(el);

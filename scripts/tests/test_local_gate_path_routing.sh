@@ -554,7 +554,7 @@ FULL_PLANNED="$(printf '%s\n' "$FULL_OUT" | extract_planned_lines)"
 FULL_COUNT="$(printf '%s\n' "$FULL_OUT" | awk -F': ' '/^planned_count:/ { print $2 }')"
 FULL_SKIP="$(printf '%s\n' "$FULL_OUT" | awk -F': ' '/^skipped_count:/ { print $2 }')"
 
-printf '%s\n' "$FULL_OUT" | grep -Fxq 'tier: full' \
+grep -Fxq 'tier: full' <<<"$FULL_OUT" \
   || fail "docs-full --list did not report tier: full"
 [ "$FULL_SKIP" = "0" ] || fail "docs-full skipped $FULL_SKIP step(s); full tier must skip 0"
 [ "$FULL_COUNT" -ge 75 ] || fail "docs-full planned_count too small ($FULL_COUNT)"
@@ -678,8 +678,8 @@ DOCS_SKIPPED="$(printf '%s\n' "$DOCS_OUT" | extract_skipped_lines)"
 DOCS_PCOUNT="$(printf '%s\n' "$DOCS_OUT" | awk -F': ' '/^planned_count:/ { print $2 }')"
 DOCS_SCOUNT="$(printf '%s\n' "$DOCS_OUT" | awk -F': ' '/^skipped_count:/ { print $2 }')"
 
-printf '%s\n' "$DOCS_OUT" | grep -Fxq 'tier: pr' || fail "docs --list missing tier: pr"
-printf '%s\n' "$DOCS_OUT" | grep -Fq 'path_filter: active' || fail "docs-only path_filter not active"
+grep -Fxq 'tier: pr' <<<"$DOCS_OUT" || fail "docs --list missing tier: pr"
+grep -Fq 'path_filter: active' <<<"$DOCS_OUT" || fail "docs-only path_filter not active"
 [ "$DOCS_PCOUNT" = "${#ALWAYS_CORE_STEPS[@]}" ] \
   || fail "docs-only planned $DOCS_PCOUNT steps (expected ${#ALWAYS_CORE_STEPS[@]}):\n$DOCS_PLANNED"
 [ "$((DOCS_PCOUNT + DOCS_SCOUNT))" -eq "$FULL_COUNT" ] \
@@ -695,7 +695,7 @@ done
 for full_step in "${FULL_ONLY_STEPS[@]}"; do
   assert_lacks_step "$DOCS_PLANNED" "$full_step" "docs-only full-only"
   assert_has_step "$DOCS_SKIPPED" "$full_step" "docs-only full-only skipped"
-  printf '%s\n' "$DOCS_SKIPPED" | grep -Fq "${full_step}: full tier only (runs in --profile docs-full)" \
+  grep -Fq "${full_step}: full tier only (runs in --profile docs-full)" <<<"$DOCS_SKIPPED" \
     || fail "docs-only full-only skip missing full-tier reason for: $full_step"
 done
 
@@ -830,7 +830,7 @@ printf '# 한글 런북\n' >"$SPECIAL_REPO/docs/runbooks/한글.md"
 git -C "$SPECIAL_REPO" add -- "docs/runbooks/한글.md"
 git -C "$SPECIAL_REPO" commit -qm "korean runbook"
 KR_RUNBOOK_OUT="$(run_list "$SPECIAL_REPO" --profile docs)"
-printf '%s\n' "$KR_RUNBOOK_OUT" | grep -Fxq '  - docs/runbooks/한글.md' \
+grep -Fxq '  - docs/runbooks/한글.md' <<<"$KR_RUNBOOK_OUT" \
   || fail "core.quotepath=true mangled Korean path in changed_paths:\n$KR_RUNBOOK_OUT"
 assert_has_step "$(printf '%s\n' "$KR_RUNBOOK_OUT" | extract_planned_lines)" \
   "docs command drift contract" "docs/runbooks/한글.md"
@@ -907,9 +907,9 @@ mkdir -p "$SPECIAL_REPO/infra/untracked-edge"
 printf ':80 {}\n' >"$SPECIAL_REPO/infra/untracked-edge/Caddyfile.new"
 DIRTY_OUT="$(run_list "$SPECIAL_REPO" --profile docs)"
 DIRTY_PLANNED="$(printf '%s\n' "$DIRTY_OUT" | extract_planned_lines)"
-printf '%s\n' "$DIRTY_OUT" | grep -Fxq '  - scripts/한글_원본.sh' \
+grep -Fxq '  - scripts/한글_원본.sh' <<<"$DIRTY_OUT" \
   || fail "staged Korean rename lost original path:\n$DIRTY_OUT"
-printf '%s\n' "$DIRTY_OUT" | grep -Fxq '  - docs/한글_이동.txt' \
+grep -Fxq '  - docs/한글_이동.txt' <<<"$DIRTY_OUT" \
   || fail "staged Korean rename lost new path:\n$DIRTY_OUT"
 assert_has_step "$DIRTY_PLANNED" "shell syntax" "uncommitted staged Korean rename old path"
 assert_has_step "$DIRTY_PLANNED" "public edge contract (#2124)" "untracked nested Caddyfile"
@@ -934,7 +934,7 @@ printf 'track doc edit\n' >>"$REPO_TRACK/docs/architecture/overview.md"
 git -C "$REPO_TRACK" commit -qam "doc edit on track"
 TRACK_OUT="$(run_list "$REPO_TRACK" --profile docs)"
 TRACK_PCOUNT="$(printf '%s\n' "$TRACK_OUT" | awk -F': ' '/^planned_count:/ { print $2 }')"
-printf '%s\n' "$TRACK_OUT" | grep -Fq 'origin/track/engine (auto-detected track base)' \
+grep -Fq 'origin/track/engine (auto-detected track base)' <<<"$TRACK_OUT" \
   || fail "track feature branch did not auto-detect origin/track/engine"
 [ "$TRACK_PCOUNT" = "${#ALWAYS_CORE_STEPS[@]}" ] \
   || fail "track feature doc PR leaked prior track/engine commits (planned $TRACK_PCOUNT, expected ${#ALWAYS_CORE_STEPS[@]})"
@@ -949,7 +949,7 @@ pass "track base auto-detection narrows only on track feature branches, never on
 # unclassified step) and 0-changed-paths warning (LOCAL_GATE_BASE_REF=HEAD)
 # =============================================================================
 FAIL_BASE_OUT="$(cd "$PROBE_REPO" && LOCAL_GATE_BASE_REF=refs/heads/does-not-exist scripts/local_gate.sh --profile docs --list)"
-printf '%s\n' "$FAIL_BASE_OUT" | grep -Fq 'path_filter: fail-closed' \
+grep -Fq 'path_filter: fail-closed' <<<"$FAIL_BASE_OUT" \
   || fail "unresolved LOCAL_GATE_BASE_REF did not report fail-closed"
 [ "$(printf '%s\n' "$FAIL_BASE_OUT" | awk -F': ' '/^planned_count:/ { print $2 }')" = "$FULL_COUNT" ] \
   || fail "unresolved base did not fail-closed to $FULL_COUNT steps"
@@ -967,7 +967,7 @@ git -C "$REPO_NOBASE" add -A
 git -C "$REPO_NOBASE" commit -qm "orphan"
 git -C "$REPO_NOBASE" branch -M orphan-branch
 NOBASE_OUT="$(run_list "$REPO_NOBASE" --profile docs)"
-printf '%s\n' "$NOBASE_OUT" | grep -Fq 'path_filter: fail-closed' \
+grep -Fq 'path_filter: fail-closed' <<<"$NOBASE_OUT" \
   || fail "missing main/origin/main did not fail-closed"
 [ "$(printf '%s\n' "$NOBASE_OUT" | awk -F': ' '/^planned_count:/ { print $2 }')" = "$FULL_COUNT" ] \
   || fail "missing base did not run all $FULL_COUNT steps"
@@ -983,16 +983,16 @@ printf 'disjoint\n' >"$REPO_UNREL/disjoint.md"
 git -C "$REPO_UNREL" add -A
 git -C "$REPO_UNREL" commit -qm "disjoint root"
 UNREL_OUT="$(run_list "$REPO_UNREL" --profile docs)"
-printf '%s\n' "$UNREL_OUT" | grep -Fq 'path_filter: fail-closed' \
+grep -Fq 'path_filter: fail-closed' <<<"$UNREL_OUT" \
   || fail "unrelated history (diff failure) did not fail-closed:\n$UNREL_OUT"
 [ "$(printf '%s\n' "$UNREL_OUT" | awk -F': ' '/^planned_count:/ { print $2 }')" = "$FULL_COUNT" ] \
   || fail "diff failure did not fail-closed to $FULL_COUNT steps"
 
 # LOCAL_GATE_BASE_REF=HEAD -> 0 changed paths -> active + warning line + 9 core steps
 ZERO_OUT="$(cd "$PROBE_REPO" && LOCAL_GATE_BASE_REF=HEAD scripts/local_gate.sh --profile docs --list)"
-printf '%s\n' "$ZERO_OUT" | grep -Fq 'changed_paths: 0)' \
+grep -Fq 'changed_paths: 0)' <<<"$ZERO_OUT" \
   || fail "LOCAL_GATE_BASE_REF=HEAD did not report changed_paths: 0"
-printf '%s\n' "$ZERO_OUT" | grep -Fq 'warning: 0 changed paths detected' \
+grep -Fq 'warning: 0 changed paths detected' <<<"$ZERO_OUT" \
   || fail "0 changed paths did not emit warning line"
 [ "$(printf '%s\n' "$ZERO_OUT" | awk -F': ' '/^planned_count:/ { print $2 }')" = "${#ALWAYS_CORE_STEPS[@]}" ] \
   || fail "LOCAL_GATE_BASE_REF=HEAD did not plan exactly ${#ALWAYS_CORE_STEPS[@]} core steps"

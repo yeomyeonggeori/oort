@@ -1,11 +1,12 @@
 import React from 'react';
-import {Image, Pressable, StyleSheet, Text, type ImageSourcePropType, type PressableProps} from 'react-native';
+import {Image, StyleSheet, Text, type ImageSourcePropType, type PressableProps} from 'react-native';
 import {BUTTON_MAX_SCALE} from './atoms';
+import {LiftedPressable} from './LiftedPress';
 import {useStyles} from './theme';
 import {DISABLED_OPACITY, PRESSED_OPACITY, ds2Radius, font, line, space, type Palette} from './tokens';
 
 // =============================================================================
-// 폰 허들 표면이 쓰는 공용 눌림 부품 셋 (#2768). `features/huddle`이 손으로 `<Pressable`을 그리면 design/ 밖의 잔량이 늘어서(designSystemResidue),
+// 폰 허들 표면이 쓰는 공용 눌림 부품 셋 (#2768). `features/huddle`이 손으로 `<LiftedPressable`을 그리면 design/ 밖의 잔량이 늘어서(designSystemResidue),
 // 눌림 · 모양을 여기 한 곳에 둔다. 눌림은 `PRESSED_OPACITY`, 모서리는 `ds2Radius.pill`(원 · 알약), 간격은 토큰이다.
 // =============================================================================
 
@@ -13,7 +14,7 @@ import {DISABLED_OPACITY, PRESSED_OPACITY, ds2Radius, font, line, space, type Pa
 export function PressSurface({style, ...rest}: PressableProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
-    <Pressable
+    <LiftedPressable
       {...rest}
       style={state => [
         typeof style === 'function' ? style(state) : style,
