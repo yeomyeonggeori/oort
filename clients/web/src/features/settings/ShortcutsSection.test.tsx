@@ -206,8 +206,8 @@ describe("설정 › 단축키 (#3281)", () => {
     press({ key: "k", code: "KeyK", metaKey: true });
     expect(OPEN_SETTINGS_SHORTCUT.keycaps).toEqual(["⌘,"]);
     const notice = host.querySelector('[data-testid="shortcut-notice"]');
-    expect(notice?.textContent).toContain("「검색과 이동 열기」");
-    expect(live(host)).toContain("이미 「검색과 이동 열기」");
+    expect(notice?.textContent).toContain("「찾거나 시키기 열기」");
+    expect(live(host)).toContain("이미 「찾거나 시키기 열기」");
     click(host.querySelector('[data-testid="shortcut-swap"]'));
     expect(OPEN_SETTINGS_SHORTCUT.keycaps).toEqual(["⌘K"]);
     expect(OPEN_QUICK_SWITCHER_SHORTCUT.keycaps).toEqual(["⌘,"]);
@@ -399,7 +399,7 @@ describe("설정 › 단축키 (#3281)", () => {
     };
     const text = host.querySelector('[data-testid="huddle-shortcut-reset-notice"]')?.textContent ?? "";
     expect(text).toContain(
-      "허들 단축키와 겹치던 검색과 이동 열기, 설정 열기, 인박스 열기 단축키를 기본 키로 되돌렸어요."
+      "허들 단축키와 겹치던 찾거나 시키기 열기, 설정 열기, 인박스 열기 단축키를 기본 키로 되돌렸어요."
     );
     expect(text).not.toContain("및");
   });

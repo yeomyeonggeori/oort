@@ -2,6 +2,7 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -116,7 +117,7 @@ function mount(client: QueryClient) {
       createElement(
         QueryClientProvider,
         { client },
-        createElement(SessionProvider, { value: sessionValue() }, createElement(ApprovalsLiveSync))
+        createElement(MemoryRouter, null, createElement(SessionProvider, { value: sessionValue() }, createElement(ApprovalsLiveSync)))
       )
     );
   });

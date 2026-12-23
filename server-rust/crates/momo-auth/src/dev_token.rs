@@ -3332,7 +3332,7 @@ mod tests {
             ("POST", "/v1/workspaces/{ws}/messages/{id}/reactions"),
             ("GET", "/v1/workspaces/{ws}/search"),
             ("POST", "/v1/workspaces/{ws}/inbox/read"),
-            ("POST", "/v1/realtime/token"),
+            ("POST", "/v1/auth/realtime-token"),
         ] {
             assert_eq!(
                 required_dev_scope(method, template),

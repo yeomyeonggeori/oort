@@ -48,6 +48,7 @@
   "aiHub.hermes.make": "作る",
   "aiHub.hermes.makeNeedsChatgpt": "ChatGPTのサブスクリプションでログインすると作れます。",
   "aiHub.hermes.loginNeeded": "ログインが必要",
+  "aiHub.hermes.loginUnread": "ログイン未確認",
   "aiHub.hermes.loginTitle": "ログイン",
   "aiHub.hermes.planChatgpt": "ChatGPTのサブスクリプション",
   "aiHub.hermes.planClaude": "Claudeのサブスクリプション",

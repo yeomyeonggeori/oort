@@ -11,6 +11,7 @@ import {
   WireShapeError,
 } from "../../lib/wire";
 import { ROLE_KEYS, roleKeyLabel, type RoleKey } from "../directory/model";
+import type { DevTool } from "../auth/devAccess";
 import { isOauthRequestExpired } from "../hostedAgents/oauthConsent";
 
 // 문구는 `i18n/catalogs/<언어>/cliLogin.json`에 있다. 여기는 어느 자리가 어느 키를 읽는지만 정하고, 문장은 화면이
@@ -75,10 +76,11 @@ export const CLI_SCOPES = [
 export type CliScope = (typeof CLI_SCOPES)[number];
 
 /**
- * 업무 화면 계약 전에는 발급·동의에 담을 수 없는 범위(ADR-0216 D15 · D19).
- * `CLI_SCOPES`에 넣지 않아 파서(`keepKnownScopes`)와 전송 본문 어디에도 실리지 않는다.
+ * 프로젝트를 골랐을 때만 여는 범위(ADR-0236 D9). 고르지 않은 연결은 어느 프로젝트의 업무에도 닿지 않아서, `CLI_SCOPES`에 넣지 않고
+ * 프리셋 · 직접 고르기 · 고르지 않은 전송 본문 어디에도 싣지 않는다. 미리 보기는 따로 든 칸(`workScopes`)으로만 말한다.
  */
 export const CLI_WORK_SCOPES = ["dev:work:read", "dev:work:write", "dev:work:report"] as const;
+export type CliWorkScope = (typeof CLI_WORK_SCOPES)[number];
 
 /** 「읽기」 3범위: 읽기에 딸린 범위들이 모두 함께 필요로 하는 선행 범위(ADR-0216 D15). */
 export const CLI_READ_SCOPES: readonly CliScope[] = [
@@ -156,6 +158,8 @@ export interface CliConsentPreview {
   roleDeniedScopes: CliScope[];
   /** 고른 채널만 쓰는 요청 여부(ADR-0216 D22 · D28). true면 새 DM · 멤버 보기를 추가할 수 없다. */
   channelRestricted: boolean;
+  /** 프로젝트를 고르면 열 수 있는 업무 범위. 비어 있으면 프로젝트를 묻지 않는다: 요청 밖이거나, 상한 · 역할 · 채널 한정에 막혔다. */
+  workScopes: CliWorkScope[];
   /** 「읽기와 보내기」를 고를 수 있는가: 서버가 true라 했고 쓰기가 승인 가능하며 게스트가 아닐 때만. */
   canSend: boolean;
   expiresAtMs: number;
@@ -205,6 +209,15 @@ export function cliConsentRoleLabel(
   return preview.role !== null ? roleKeyLabel(preview.role, undefined, formatMessage) : null;
 }
 
+function approvableWorkScopes(row: {
+  requested: readonly string[]; approvable: readonly string[]; blocked: readonly string[]; closed: boolean;
+}): CliWorkScope[] {
+  if (row.closed) return [];
+  const open = CLI_WORK_SCOPES.filter((s) => row.requested.includes(s) && row.approvable.includes(s) && !row.blocked.includes(s));
+  // 만들기와 진행하기는 보기 없이 서지 않는다(서버도 그 조합을 거절한다).
+  return open.includes("dev:work:read") ? open : [];
+}
+
 /**
  * preview 한 줄을 이름 붙은 필드로 다시 짓는다 (규율 1). 필수 칸(정책 배열 셋과 유효한 역할 포함)이
  * 하나라도 빠지거나 보내기 판정(`canSend`)이 승인 가능 범위와 어긋나면 반쯤 그린 화면 대신
@@ -252,9 +265,15 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
   }
   const requestedScopes = keepKnownScopes(requestedRaw);
   // 아는 범위가 하나도 없는 요청은 허용해도 열리는 것이 없다. 그 버튼을 그리지 않는다.
-  if (requestedScopes.length === 0) throw new WireShapeError();
+  if (requestedScopes.length === 0 && !CLI_WORK_SCOPES.some((s) => requestedRaw.includes(s))) throw new WireShapeError();
   const isGuest = role === "guest";
   const channelRestricted = rawChannelRestricted === true;
+  const workScopes = approvableWorkScopes({
+    requested: requestedRaw,
+    approvable: approvableRaw,
+    blocked: [...cappedRaw, ...roleDeniedRaw],
+    closed: isGuest || channelRestricted,
+  });
   const requestedSet = new Set<CliScope>(requestedScopes);
   const cappedScopes = keepKnownScopes(cappedRaw).filter((scope) => requestedSet.has(scope));
   const roleDeniedFromWire = keepKnownScopes(roleDeniedRaw).filter((scope) =>
@@ -292,6 +311,7 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
     cappedScopes,
     roleDeniedScopes,
     channelRestricted,
+    workScopes,
     canSend: effectiveCanSend,
     expiresAtMs,
     accessMinutes,
@@ -566,7 +586,7 @@ export function initialCliCustomGroups(
  * 직접 고르기 체크박스 토글 규칙(ADR-0216 D15):
  * - 읽기에 딸린 범위(보내기 · 검색 · 반응 · 새 DM · 읽음 처리)를 켜면 읽기도 함께 켜진다.
  * - 읽기를 끄면 읽기에 딸린 범위도 함께 꺼져 의존이 깨진 조합을 만들지 않는다.
- * - 잠긴 항목(요청 밖 · 상한 밖 · 역할 밖 · 채널 한정 · 업무 둘)은 선택에 들어갈 수 없다.
+ * - 잠긴 항목(요청 밖 · 상한 밖 · 역할 밖 · 채널 한정 · 업무)은 선택에 들어갈 수 없다. 업무는 프로젝트를 골라야 열린다.
  */
 export function nextCliCustomGroups(
   preview: CliScopePreviewLike,
@@ -845,7 +865,28 @@ export function effectiveCliPreset(
 export interface CliApproveRequest {
   request: string;
   currentPassword: string;
-  approvedScopes?: CliScope[];
+  approvedScopes?: (CliScope | CliWorkScope)[];
+  /** 이 화면에서 사람이 고른 프로젝트와 도구(ADR-0236 D9). 고르지 않았으면 칸째 뺀다. */
+  projectId?: string;
+  tool?: DevTool;
+}
+
+/** 프로젝트를 고른 승인의 범위. 글 읽기와 보내기는 섞지 않는다. 고르지 않은 기본값(읽기만)은 서버가 거절하므로 늘 적어 보낸다. */
+export function buildCliProjectApprove(input: {
+  request: string;
+  currentPassword: string;
+  preview: Pick<CliConsentPreview, "approvableScopes" | "workScopes">;
+  projectId: string;
+  tool: DevTool;
+}): CliApproveRequest {
+  const { approvableScopes, workScopes } = input.preview;
+  return {
+    request: input.request,
+    currentPassword: input.currentPassword,
+    approvedScopes: [...approvableScopes.filter((s) => s === CLI_SCOPE_IDENTITY), ...workScopes],
+    projectId: input.projectId,
+    tool: input.tool,
+  };
 }
 
 export interface CliDenyRequest {
@@ -1112,6 +1153,8 @@ export type CliDecisionOutcome =
   | { kind: "terminal"; terminal: CliTerminalKind }
   | { kind: "wrong-password" }
   | { kind: "scope-changed"; error: ApiError }
+  /** 고른 프로젝트를 이제 쓸 수 없다. 요청은 살아 있어서 폼에 남아 다시 고른다. */
+  | { kind: "project-gone" }
   | { kind: "failure"; action: Exclude<CliConsentAction, "preview">; error: unknown };
 
 /**
@@ -1121,14 +1164,19 @@ export type CliDecisionOutcome =
  *   403 `current_password_incorrect` → 폼에 남아 비밀번호만 다시 받는다.
  *   400 `dev_scope_capped` · `dev_scope_denied` → 승인 사이에 상한·역할이 바뀐 거절이라
  *       성공 화면으로 가지 않고 폼에 남아 다시 확인할 안내 1개를 세운다(ADR-0216 D16).
+ *   프로젝트를 고른 허용의 **코드 없는** 404 → 폼에 남아 프로젝트를 다시 고른다. 요청이 죽은 404에는 코드가 있다.
  *   종료로 접히는 것(`cliTerminalOf`) → 종료 화면.
  *   그 밖 → 폼 위 배너로 사유와 기다릴 시간을 말한다.
  */
 export function classifyCliDecisionError(
   action: Exclude<CliConsentAction, "preview">,
-  error: unknown
+  error: unknown,
+  withProject = false
 ): CliDecisionOutcome {
   if (isCliSessionExpired(error)) return { kind: "session-expired" };
+  if (withProject && action === "approve" && error instanceof ApiError && error.status === 404 && error.code === undefined) {
+    return { kind: "project-gone" };
+  }
   if (
     error instanceof ApiError &&
     error.status === 403 &&
@@ -1273,6 +1321,8 @@ export const CLI_CUSTOM_HINT_KEY = "cliLogin.custom.hint" satisfies PlainMessage
 export const CLI_CUSTOM_PICK_AT_LEAST_ONE_KEY =
   "cliLogin.custom.pickAtLeastOne" satisfies PlainMessageKey;
 export const CLI_CONSENT_ALL_CAPPED_KEY = "cliLogin.consent.allCapped" satisfies PlainMessageKey;
+/** 업무 말고는 열 것이 없는 요청: 프로젝트를 골라야 허용할 것이 생긴다. */
+export const CLI_CONSENT_PICK_PROJECT_KEY = "cliLogin.consent.pickProject" satisfies PlainMessageKey;
 export const CLI_CONSENT_SCOPE_CHANGED_KEY =
   "cliLogin.consent.scopeChanged" satisfies PlainMessageKey;
 export const CLI_CONSENT_RECHECK_ACTION_KEY =

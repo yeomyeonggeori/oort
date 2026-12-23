@@ -53,10 +53,10 @@ function rows(el: HTMLElement): { id: string | null; label: string; keys: string
 }
 
 describe("끝 장의 단축키 줄 (#6816)", () => {
-  it("맥 앱: 검색과 이동 · 사이드바 · 터미널 셋, 키 글자는 정본의 것", () => {
+  it("맥 앱: 찾거나 시키기 · 사이드바 · 터미널 셋, 키 글자는 정본의 것", () => {
     const dock = TERMINAL_APP_BINDINGS.find((binding) => binding.id === "toggle-dock");
     expect(rows(render(true))).toEqual([
-      { id: "search", label: "Search and jump", keys: ["⌘K"] },
+      { id: "search", label: "Find or ask", keys: ["⌘K"] },
       { id: "sidebar", label: "Collapse or expand the sidebar", keys: ["⌘B"] },
       { id: "terminal", label: "Open the terminal", keys: [...(dock?.keycaps ?? [])] },
     ]);

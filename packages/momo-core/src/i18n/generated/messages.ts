@@ -34,6 +34,7 @@ import { argumentSpecs as onboardingArgumentSpecs, messageKeys as onboardingMess
 import { argumentSpecs as outboundNotificationsArgumentSpecs, messageKeys as outboundNotificationsMessageKeys, type MessageArgs as OutboundNotificationsMessageArgs } from "./messages/outboundNotifications";
 import { argumentSpecs as presenceArgumentSpecs, messageKeys as presenceMessageKeys, type MessageArgs as PresenceMessageArgs } from "./messages/presence";
 import { argumentSpecs as pwaArgumentSpecs, messageKeys as pwaMessageKeys, type MessageArgs as PwaMessageArgs } from "./messages/pwa";
+import { argumentSpecs as quickAskArgumentSpecs, messageKeys as quickAskMessageKeys, type MessageArgs as QuickAskMessageArgs } from "./messages/quickAsk";
 import { argumentSpecs as readStateArgumentSpecs, messageKeys as readStateMessageKeys, type MessageArgs as ReadStateMessageArgs } from "./messages/readState";
 import { argumentSpecs as recoveryArgumentSpecs, messageKeys as recoveryMessageKeys, type MessageArgs as RecoveryMessageArgs } from "./messages/recovery";
 import { argumentSpecs as releaseNotesArgumentSpecs, messageKeys as releaseNotesMessageKeys, type MessageArgs as ReleaseNotesMessageArgs } from "./messages/releaseNotes";
@@ -84,6 +85,7 @@ export interface MessageArgs
     OutboundNotificationsMessageArgs,
     PresenceMessageArgs,
     PwaMessageArgs,
+    QuickAskMessageArgs,
     ReadStateMessageArgs,
     RecoveryMessageArgs,
     ReleaseNotesMessageArgs,
@@ -137,6 +139,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...outboundNotificationsMessageKeys,
   ...presenceMessageKeys,
   ...pwaMessageKeys,
+  ...quickAskMessageKeys,
   ...readStateMessageKeys,
   ...recoveryMessageKeys,
   ...releaseNotesMessageKeys,
@@ -188,6 +191,7 @@ export const argumentSpecs = {
   ...outboundNotificationsArgumentSpecs,
   ...presenceArgumentSpecs,
   ...pwaArgumentSpecs,
+  ...quickAskArgumentSpecs,
   ...readStateArgumentSpecs,
   ...recoveryArgumentSpecs,
   ...releaseNotesArgumentSpecs,

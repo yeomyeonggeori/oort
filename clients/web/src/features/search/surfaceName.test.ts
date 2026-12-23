@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { serverSurface } from "@momo/core/features/capabilities/serverSurfaces";
+import koSearch from "../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/search.json";
 
 // =============================================================================
 // 한 목적지, 한 이름 — 웹 쪽 가드 (이슈 #1170 M1, #1146 N4 후속).
@@ -23,15 +24,17 @@ import { serverSurface } from "@momo/core/features/capabilities/serverSurfaces";
 // 이 층에는 DOM 이 없다(웹 vitest 환경은 node 다 — jsdom 도 testing-library 도
 // 이 클라의 devDependency 에 없고, 이 한 단정을 위해 들이는 것은 비싼 거래다).
 // 대신 폰이 이미 내린 판단과 **같은 씨앗**을 심는다: 이름이 갈라지는 경로는 하나
-// 뿐이고, 그것은 누군가 낱말을 손으로 다시 적는 것이다. 세 표면이 전부 코어의 한
-// 줄에서 이름을 받아 오면 셋은 **구조적으로** 같은 글자다 — 런타임 비교가 확인해
-// 주는 그 결론이 여기서는 배선으로 성립한다.
+// 뿐이고, 그것은 누군가 낱말을 손으로 다시 적는 것이다. 표면이 전부 사전의 같은
+// 키에서 이름을 받아 오면 **구조적으로** 같은 글자다 — 런타임 비교가 확인해
+// 주는 그 결론이 여기서는 배선으로 성립한다. 판정표의 한국어 이름을 그대로 쓰던 때는
+// 영어 화면에도 한국어가 섰다(#8126 v0.1.50 화면 검수).
 //
 // 캡처는 그대로 남는다. 이 파일이 닫는 것은 「캡처와 캡처 사이」다.
 // =============================================================================
 
 const SURFACE_ID = "messageSearch";
 const NAME = serverSurface(SURFACE_ID).label;
+const NAME_KEY = "search.entry.phoneTitle";
 
 /**
  * 이 목적지의 이름을 사람에게 내놓는 두 자리. 사이드바 줄은 #3334에서 없어졌다(⌘K가 메시지
@@ -40,7 +43,7 @@ const NAME = serverSurface(SURFACE_ID).label;
  */
 const SURFACES = {
   route: "./SearchRoute.tsx",
-  palette: "../../app/QuickSwitcher.tsx",
+  palette: "../../app/QuickSwitcherPalette.tsx",
 } as const;
 
 /** 목록 열의 목적지 줄을 그리는 소스들. 어느 하나라도 이 줄을 다시 세우면 아래 시험이 붉다. */
@@ -74,9 +77,10 @@ function handWrites(source: string, name: string): boolean {
 }
 
 describe("메시지 검색이라는 목적지는 이름이 하나다 (이슈 #1170 M1)", () => {
-  it("두 표면 전부 표면 판정표에서 이름을 받아 온다", () => {
+  it("두 표면 전부 사전의 한 키에서 이름을 받아 오고, 그 말은 판정표의 이름과 같다", () => {
+    expect(koSearch[NAME_KEY]).toBe(NAME);
     const missing = Object.entries(SURFACES)
-      .filter(([, path]) => !stripProse(read(path)).includes(`serverSurface("${SURFACE_ID}")`))
+      .filter(([, path]) => !stripProse(read(path)).includes(`formatMessage("${NAME_KEY}")`))
       .map(([surface]) => surface);
     expect(missing).toEqual([]);
   });
@@ -100,12 +104,8 @@ describe("메시지 검색이라는 목적지는 이름이 하나다 (이슈 #11
     }
   });
 
-  it("라우트 제목이 코어의 그 한 줄이다", () => {
-    const route = read(SURFACES.route);
-    expect(route).toMatch(
-      new RegExp(`const SEARCH_SURFACE_NAME = serverSurface\\("${SURFACE_ID}"\\)\\.label;`)
-    );
-    expect(route).toMatch(/data-testid="search-title"\s*>\s*\{SEARCH_SURFACE_NAME\}/);
+  it("라우트 제목이 사전의 그 한 줄이다", () => {
+    expect(read(SURFACES.route)).toMatch(/data-testid="search-title"\s*>\s*\{formatMessage\("search\.entry\.phoneTitle"\)\}/);
   });
 
   it("수동 캡처가 붙잡는 로케이터가 그대로 있다", () => {

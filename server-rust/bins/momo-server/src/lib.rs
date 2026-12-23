@@ -516,6 +516,8 @@ pub struct AppState {
     /// ADR-0151 증보 8 W12 (M2): the api's own ceiling on agent-written attachments per workspace per
     /// 24 hours (`momo_messaging::AGENT_PICTURES_DAILY_CEILING`, 200). A test lowers it.
     pub agent_media_daily_ceiling: i64,
+    /// ADR-0240 D3 (#8158): app icon candidates are made here (`momo_agent::drawing::APP_ICONS_READY`). A test turns it on.
+    pub app_icons: bool,
     /// ADR-0151 증보 8 W4: the longest the route waits for the picture body after the token is spent
     /// (`routes::agent_media::BODY_DEADLINE`, 10 s). A test shortens it.
     pub agent_media_body_deadline: std::time::Duration,
@@ -661,6 +663,7 @@ impl AppState {
                 routes::agent_media::WRITE_IN_FLIGHT,
             )),
             agent_media_daily_ceiling: momo_messaging::AGENT_PICTURES_DAILY_CEILING,
+            app_icons: momo_agent::drawing::APP_ICONS_READY,
             agent_media_body_deadline: routes::agent_media::BODY_DEADLINE,
             agent_uploads: Arc::new(routes::agent_uploads::AgentUploadsState::new(
                 config::AgentUploadsConfig::default(),
@@ -822,6 +825,12 @@ impl AppState {
     /// Conformance tests: the per-workspace 24-hour ceiling on agent-written pictures (W12).
     pub fn with_agent_media_daily_ceiling(mut self, ceiling: i64) -> Self {
         self.agent_media_daily_ceiling = ceiling;
+        self
+    }
+
+    /// Conformance tests: app icon candidates, before they are turned on (ADR-0240 D3).
+    pub fn with_app_icons(mut self, on: bool) -> Self {
+        self.app_icons = on;
         self
     }
 
@@ -3056,6 +3065,12 @@ pub fn build_app(state: AppState) -> Router {
         // #7659 (ADR-0229 D1-2 · ADR-0198 증보 3 D8) — list and jointly confirm
         // pending legacy agent classifications. Full human app session only;
         // absent from agent, dev-token, and work-host allow-lists.
+        // ADR-0240 D1 (#8158) — which agents have come back with a picture. In no agent, developer-token, signed-host or
+        // push route table; the handler asks for FullPersonSession too.
+        .route(
+            "/v1/workspaces/{ws}/agents/makers",
+            get(routes::makers::list),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/pending-classifications",
             get(routes::agent_classification::list_pending),

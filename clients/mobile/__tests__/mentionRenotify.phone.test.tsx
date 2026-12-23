@@ -171,6 +171,7 @@ describe('phone mentionRenotify R1 sheet & R4 jump notice', () => {
       />,
     );
 
+    fireEvent.press(screen.getByTestId('sheet-more'));
     const row = screen.getByTestId('sheet-renotify');
     expect(screen.getByText('다시 알리기')).toBeTruthy();
     expect(screen.getByText('한 번만 보낼 수 있어요')).toBeTruthy();
@@ -202,6 +203,7 @@ describe('phone mentionRenotify R1 sheet & R4 jump notice', () => {
       />,
     );
 
+    fireEvent.press(screen.getByTestId('sheet-more'));
     const row = screen.getByTestId('sheet-renotify');
     expect(screen.getByText('고친 글은 다시 알릴 수 없어요')).toBeTruthy();
     fireEvent.press(row);

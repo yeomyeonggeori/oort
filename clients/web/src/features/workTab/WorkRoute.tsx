@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   AGENT_PANE_PARAM,
@@ -15,6 +15,14 @@ import { isDesktop } from "@/lib/tauri";
 import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
 import { legacyWorkItemsSearch } from "@momo/core/features/workItems/filterParams";
 import { WorkItemsRoute } from "@/features/workItems/WorkItemsRoute";
+import { useSession } from "@/app/session";
+import { lazyScreen } from "@/features/common/lazyScreen";
+import { Skeleton } from "@/features/common/States";
+import { projectAddress } from "@/features/projects/paths";
+import { useProjectsEntry } from "@/features/projects/useProjects";
+
+/** 프로젝트 화면은 볼 프로젝트가 있는 사람만 받는다(#8202). */
+const ProjectsRoute = lazyScreen(() => import("@/features/projects/ProjectsRoute").then((m) => m.ProjectsRoute));
 
 // Reading this as: 작업 탭 라우트(`/work`) for internal team users on web+Tauri,
 // density 7/10, motion 0/10.
@@ -27,13 +35,34 @@ import { WorkItemsRoute } from "@/features/workItems/WorkItemsRoute";
 //   내리고 앱 사이드바를 레일로 접는다(AppShell). 웹은 터미널 레인이 없다는 설명 상태.
 // - 세션 링크 `?session=`, `?view=console` → 작업 콘솔(진입점은 숨겼고 주소는 그대로 열린다).
 //   콘솔은 여전히 내가 쓸 수 있는 온라인 호스트가 있을 때만 선다(#2780, #2893).
+// - 볼 프로젝트가 있으면(#8202, ADR-0236) `/work` · `?project=` · `?view=now`는 프로젝트 화면이다. 그 밖의 주소와, 기능이 없는 서버 ·
+//   든 프로젝트가 없는 사람은 지금 화면 그대로다. 지금 화면은 `?who=`로 늘 열린다(프로젝트 화면의 「채널 업무」).
 // - 옛 팀 보드 화면(`TeamBoardRoute`)은 코드로 남는다(D6 「숨김 = 진입점만」). 서랍은 새 화면이 쓴다.
+
+/** `/work`를 열었을 때: 프로젝트 화면이거나 지금 화면이다. 묻는 동안의 뼈대는 이 화면 묶음을 받을 때의 뼈대와 같다. */
+function WorkEntry({ asked }: { asked: boolean }) {
+  const { workspaceId } = useSession();
+  const entry = useProjectsEntry(workspaceId, asked);
+  if (entry === "projects") return <ProjectsRoute />;
+  return entry === "jobs" ? <WorkJobsRoute /> : <div className="min-w-0 flex-1"><Skeleton ready={false} rows={6} className="p-4" /></div>;
+}
+
+/** 지금 화면에서 카드 서랍을 닫아 `/work`만 남은 자리는 여전히 지금 화면이다. 서랍을 닫았는데 다른 화면이 나오지 않게 한다. */
+function useClosedCard(location: { key: string; search: string }): boolean {
+  const last = useRef({ key: location.key, search: location.search, closed: false });
+  if (last.current.key !== location.key) {
+    const hadCard = new URLSearchParams(last.current.search).has("card");
+    last.current = { key: location.key, search: location.search, closed: hadCard && location.search === "" };
+  }
+  return last.current.closed;
+}
 
 export function WorkRoute() {
   const location = useLocation();
   const navigate = useNavigate();
   const view = workViewOf(location.search);
   const desktop = isDesktop();
+  const closedCard = useClosedCard(location);
 
   // 세션 링크(`/work?session=`)로 온 콘솔은 `view=console`을 붙여 둔다.
   // 콘솔이 목록으로 돌아가며 `session`만 지우면 주소가 `/work`, 곧 데스크탑은 격자·웹은
@@ -59,7 +88,10 @@ export function WorkRoute() {
     // 업무 원장(#7271 · #7292, 기능 표시 뒤): `/work`는 업무 목록이다. 옛 주소(`view=team|mine` · `who=`)는 업무 목록의
     // 같은 탭으로 옮긴다(주소를 바꿔 씀 — 뒤로 가기에 옛 주소가 남지 않는다). 표시가 꺼져 있으면 옛 화면 그대로다.
     // 세션 카드 깊은 링크(`?card=` — 사이드바 팀 세션 · 터미널 공유 링크)는 옛 화면의 서랍이 받는다. 업무 목록에는 그 서랍이 없다.
-    if (!WORK_ITEMS_LEDGER_ENABLED || new URLSearchParams(location.search).has("card")) return <WorkJobsRoute />;
+    if (!WORK_ITEMS_LEDGER_ENABLED || new URLSearchParams(location.search).has("card")) {
+      const address = closedCard ? "none" : projectAddress(location.search, location.state);
+      return address === "none" ? <WorkJobsRoute /> : <WorkEntry asked={address === "asked"} />;
+    }
     const moved = legacyWorkItemsSearch(location.search);
     return moved === null ? <WorkItemsRoute /> : <Navigate replace to={{ pathname: location.pathname, search: moved }} />;
   }

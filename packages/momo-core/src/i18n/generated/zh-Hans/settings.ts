@@ -2630,6 +2630,12 @@ export const catalog: MessageCatalog = {
       "value": "名称"
     }
   ],
+  "settings.devAccess.fieldProject": [
+    {
+      "type": 0,
+      "value": "项目"
+    }
+  ],
   "settings.devAccess.fieldScope": [
     {
       "type": 0,
@@ -2738,10 +2744,64 @@ export const catalog: MessageCatalog = {
       "value": "每次创建连接时都会再次确认。此值不会被保存。"
     }
   ],
+  "settings.devAccess.pickTool": [
+    {
+      "type": 0,
+      "value": "请选择用于哪个工具。"
+    }
+  ],
   "settings.devAccess.policyLoading": [
     {
       "type": 0,
       "value": "正在加载连接权限。"
+    }
+  ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "可以查看此项目的工作项、提出建议，并推进、交接阶段。无法使用消息。"
+    }
+  ],
+  "settings.devAccess.projectHint": [
+    {
+      "type": 0,
+      "value": "可以查看此项目的工作项并建议新的工作项。无法使用消息。"
+    }
+  ],
+  "settings.devAccess.projectLost": [
+    {
+      "type": 0,
+      "value": "此项目已无法使用。请重新选择。"
+    }
+  ],
+  "settings.devAccess.projectNone": [
+    {
+      "type": 0,
+      "value": "不选择"
+    }
+  ],
+  "settings.devAccess.projectNoneHint": [
+    {
+      "type": 0,
+      "value": "不选择时，无法使用任何项目的工作项。"
+    }
+  ],
+  "settings.devAccess.projectReadHint": [
+    {
+      "type": 0,
+      "value": "只能查看此项目的工作项。无法使用消息。"
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "可以查看此项目的工作项，并推进、交接阶段。无法使用消息。"
+    }
+  ],
+  "settings.devAccess.projectsFailed": [
+    {
+      "type": 0,
+      "value": "无法加载项目。"
     }
   ],
   "settings.devAccess.removedNotice": [

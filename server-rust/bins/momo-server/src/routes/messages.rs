@@ -183,6 +183,9 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
         // ADR-0218 §22 (#8136): `expressionMake` says a person sent the 「만들기」 form, and the hosted
         // picture door opens on it. Only `routes::expression_make` writes it, from the validated field.
         || key == momo_messaging::PROP_EXPRESSION_MAKE
+        // ADR-0240 D2 · D4 (#8158): the same marker for an app icon, and the block an icon card is told by.
+        || key == momo_messaging::PROP_APP_ICON_MAKE
+        || key == momo_agent::app_icon::PROP_CARD
 }
 
 /// ADR-0235 D1 — the server-owned signal block's top-level props key.
@@ -279,9 +282,10 @@ pub(crate) fn is_server_provenance_entry(key: &str, value: &str) -> bool {
 /// **Keeping it whole.** A kind the server starts writing onto a message joins this list in the
 /// same change; `every_kind_the_server_writes_is_server_only` pins each writer this list was drawn
 /// from, and the PG suite `props_kind_forgery_conformance_pg` holds its own copy of the list.
-pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 23] = [
+pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 24] = [
     // Cards the core draws.
-    "completion_report", // the worker's report (`momo_agent_worker::completion_report`)
+    momo_agent::app_icon::CARD_KIND, // four app icon candidates and a button of the asker's (ADR-0240 D4, #8158)
+    "completion_report",             // the worker's report (`momo_agent_worker::completion_report`)
     momo_agent::approval::LOGIN_HANDOFF_PROPS_KIND, // an approval card variant (LIVE-4)
     "resume_offer", // no writer today; the approval card and the push's always-sent arm still trust it
     "work_control_approval", // the work-spawn approval card (`work_controls.rs`)
@@ -976,8 +980,12 @@ pub async fn send(
     // rule. The run binding below cannot join it there: it is a tenant read.
     let refine = harness_refine(&request, message_type)?;
     // ADR-0218 §22 (#8136) — who may mark a words-only 「만들기」 request, and on what shape of send.
-    let expression_make =
-        crate::routes::expression_make::judge(&request, &principal, full_person_session.is_some())?;
+    let make_request = crate::routes::expression_make::judge(
+        &request,
+        &principal,
+        full_person_session.is_some(),
+        state.app_icons,
+    )?;
 
     let client_msg_id = request.client_msg_id;
     let root_id = request.root_id;
@@ -1041,8 +1049,8 @@ pub async fn send(
         .map_err(crate::routes::requested_apps::refusal_error)?;
     let requested_apps = crate::routes::requested_apps::normalize(raw_apps);
     crate::routes::requested_apps::stamp_props(&mut props, &requested_apps);
-    if expression_make {
-        crate::routes::expression_make::stamp_props(&mut props);
+    if let Some(asked) = make_request {
+        crate::routes::expression_make::stamp_props(&mut props, asked);
     }
     let requested_run_id = request.run_id;
     let new_message = NewMessage {
@@ -1390,6 +1398,8 @@ pub async fn replies(
             .map(|Extension(credential)| credential),
     )
     .admits(channel_id);
+    // Anyone but a person's full app session (an agent, a developer token): a model may be reading (B13-I2).
+    let model_reads = full_person_session.is_none();
     let root_id =
         Uuid::parse_str(&root).map_err(|_| ApiError::bad_request("invalid thread root id"))?;
     let limit = clamp_replies_limit(query.limit.as_deref().and_then(|raw| raw.parse().ok()));
@@ -1500,6 +1510,9 @@ pub async fn replies(
             {
                 momo_messaging::redact_paged_messages_for_guest(&mut page.messages);
             }
+            if model_reads {
+                momo_messaging::redact_paged_messages_for_model(&mut page.messages);
+            }
             // #1166 — same transaction as the page it annotates. A thread is
             // read after a reload exactly as a channel is, and a reader who
             // gets the defensive tail on the main timeline but not inside a
@@ -1561,6 +1574,8 @@ pub async fn history(
             .map(|Extension(credential)| credential),
     )
     .admits(channel_id);
+    // Anyone but a person's full app session (an agent, a developer token): a model may be reading (B13-I2).
+    let model_reads = full_person_session.is_none();
     let limit = clamp_history_limit(query.limit());
     let cursor = HistoryCursor::from_query(query.before(), query.after());
     let message_refs_enabled = state.message_refs_enabled;
@@ -1619,6 +1634,9 @@ pub async fn history(
                 .await?
             {
                 momo_messaging::redact_paged_messages_for_guest(&mut messages);
+            }
+            if model_reads {
+                momo_messaging::redact_paged_messages_for_model(&mut messages);
             }
             // #4889 stage 2 — how many replies the reader has not read, under each thread root on
             // the page they follow. Same transaction as the page it annotates; a page with no
@@ -3284,13 +3302,16 @@ mod tests {
     /// #8136 (ADR-0218 §22): the 「만들기」 marker is the server's — a REST send and a webhook have it dropped.
     #[test]
     fn a_props_map_cannot_forge_the_make_marker() {
-        assert!(is_server_owned_props_key("expressionMake"));
-        let mut client = BTreeMap::new();
-        client.insert("expressionMake".to_string(), "true".to_string());
-        client.insert("note".to_string(), "kept".to_string());
-        let stored = props_value(Some(&client));
-        assert!(stored.get("expressionMake").is_none(), "{stored}");
-        assert_eq!(stored["note"], "kept");
+        // The app icon's marker and card block (ADR-0240 D2 · D4, #8158) beside it.
+        for key in ["expressionMake", "appIconMake", "appIcon"] {
+            assert!(is_server_owned_props_key(key));
+            let mut client = BTreeMap::new();
+            client.insert(key.to_string(), "true".to_string());
+            client.insert("note".to_string(), "kept".to_string());
+            let stored = props_value(Some(&client));
+            assert!(stored.get(key).is_none(), "{stored}");
+            assert_eq!(stored["note"], "kept");
+        }
     }
 
     /// #7080 (ADR-0235 D1 · D7): the top-level `signal` block is the server's — a REST send has
@@ -3570,6 +3591,7 @@ mod tests {
             apps: None,
             suppress_unfurl: None,
             expression_make: None,
+            app_icon_make: None,
         }
     }
 
@@ -4478,6 +4500,7 @@ mod tests {
             "suppressUnfurl",
             "sentVia",
             "expressionMake",
+            "appIconMake",
             "sent_via",
             "Body",
             "client_msg_id",

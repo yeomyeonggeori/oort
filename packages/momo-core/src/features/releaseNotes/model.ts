@@ -191,12 +191,15 @@ function newest(candidates: readonly ReleaseNote[]): ReleaseNote | null {
   return best;
 }
 
-/** 빌드 번호 글자(`"3058"`)나 숫자를 양의 정수로. 개발 빌드의 빈 값·`"1"` 같은 것은 어느 소식도 붙지 않게 그대로 둔다. */
+/**
+ * 빌드 번호 글자(`"3058"`)나 숫자를 양의 정수로. 개발 빌드의 빈 값·`"1"` 같은 것은 어느 소식도 붙지 않게 그대로 둔다.
+ * 같은 날 다시 올린 빌드는 점 하나가 더 붙는다(`"3080.1"`, `archive-release.sh --seq`): 앞의 날 번호만 견준다.
+ */
 function parsePhoneBuild(build: string | number | null | undefined): number | null {
   if (typeof build === "number") return Number.isInteger(build) && build > 0 ? build : null;
   if (typeof build !== "string") return null;
-  const text = build.trim();
-  return /^\d+$/.test(text) && Number(text) > 0 ? Number(text) : null;
+  const day = /^(\d+)(?:\.\d+)?$/.exec(build.trim())?.[1];
+  return day !== undefined && Number(day) > 0 ? Number(day) : null;
 }
 
 /**

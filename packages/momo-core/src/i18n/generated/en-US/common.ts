@@ -656,6 +656,26 @@ export const catalog: MessageCatalog = {
       "value": "Only owners and admins can change this"
     }
   ],
+  "common.picker.create": [
+    {
+      "type": 0,
+      "value": "Create “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "common.picker.empty": [
+    {
+      "type": 0,
+      "value": "No matches"
+    }
+  ],
   "common.state.checking": [
     {
       "type": 0,

@@ -83,6 +83,7 @@ GET	/v1/workspaces/{ws}/agent-runs	routes::agent_runs::active	auth::require_prin
 GET	/v1/workspaces/{ws}/agent-runs/{run}	routes::agent_runs::detail	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-runs/{run}/events	routes::agent_runs::events	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-runs/{run}/memory-receipt	routes::memory::get_receipt	auth::require_principal	-
+GET	/v1/workspaces/{ws}/agents/makers	routes::makers::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/pending-classifications	routes::agent_classification::list_pending	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/{agent}/allowed-models	routes::agents::allowed_models	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_targets	auth::require_principal	-

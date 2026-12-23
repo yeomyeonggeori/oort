@@ -461,6 +461,11 @@ pub struct SendMessageRequest {
     /// may not send it (R12's allow-list).
     #[serde(default)]
     pub expression_make: Option<bool>,
+    /// ADR-0240 D2 (#8158) — the same request for candidates of the sender's own app icon, to the co-hosted Hermes or the
+    /// workspace's helper in a 1:1 DM. Judged like `expressionMake`, never sent with it, refused with a coded 400
+    /// `app_icon_make_not_allowed` (also while this server makes none). Stored as the server-owned `props.appIconMake`.
+    #[serde(default)]
+    pub app_icon_make: Option<bool>,
 }
 
 /// The `harnessRefine` block on [`SendMessageRequest`] (ADR-0158 D1~D4).
@@ -3948,6 +3953,31 @@ pub struct ConversationsLatestResponse {
 pub struct ConversationLatestDto {
     pub channel_id: String,
     pub last_message: ConversationLineDto,
+}
+
+/// `GET …/agents/makers` (ADR-0240 D1, #8158).
+#[derive(Debug, Serialize)]
+pub struct PictureMakersResponse {
+    pub agents: Vec<PictureMakerDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PictureMakerDto {
+    pub agent_member_id: String,
+    pub makes: Makes,
+    /// `for=app_icon`: whom the helper hands it on to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via_agent_member_id: Option<String>,
+}
+
+/// What this server can honestly say about an agent and a kind of picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Makes {
+    Yes,
+    No,
+    Unknown,
 }
 
 /// The newest line of the main flow, as this viewer reads it (ADR-0239 D3). The client words what is not words: files,

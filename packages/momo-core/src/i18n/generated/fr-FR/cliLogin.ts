@@ -8,6 +8,12 @@ export const catalog: MessageCatalog = {
       "value": "Tous les accès demandés sont bloqués par la limite de l'espace de travail. Contactez un administrateur ou refusez la demande."
     }
   ],
+  "cliLogin.consent.pickProject": [
+    {
+      "type": 0,
+      "value": "Choisissez un projet pour pouvoir autoriser."
+    }
+  ],
   "cliLogin.consent.recheckAction": [
     {
       "type": 0,
@@ -155,7 +161,7 @@ export const catalog: MessageCatalog = {
   "cliLogin.custom.workUnavailable": [
     {
       "type": 0,
-      "value": "Indisponible tant que les tâches ne sont pas activées."
+      "value": "Disponible uniquement si vous choisissez un projet."
     }
   ],
   "cliLogin.custom.workWriteLabel": [

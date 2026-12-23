@@ -352,6 +352,14 @@ export function rowInViewport(
 }
 
 /**
+ * 들어가는 중인 목록은 자리를 잡을 때까지 가려져 있다(`timeline/entryReveal.ts`). 그 사이 맨 위에 그려진 줄은 화면 안 좌표에 있어도 도착이
+ * 아니다: 도착으로 치면 목록이 제자리로 가며 그 줄이 밀려나고, 표식은 아무도 못 본 채 지나간다(#8183).
+ */
+function stillHidden(row: HTMLElement): boolean {
+  return row.ownerDocument?.defaultView?.getComputedStyle(row).visibility === "hidden";
+}
+
+/**
  * Scroll the row matching this selector into view once it mounts. Returns a
  * cancel function.
  *
@@ -398,7 +406,7 @@ function watchForRow(
     const row = find();
     // 가상 목록의 오버스캔 행은 DOM에 있어도 화면 밖이다. 그걸 착지로
     // 세면 scrollToIndex가 채 먹히기 전에 워처가 끝나 하이라이트만 깜빡인다.
-    if (row && rowInViewport(row)) {
+    if (row && !stillHidden(row) && rowInViewport(row)) {
       row.scrollIntoView({ block: "center" });
       if (options.tint !== false) {
         row.classList.add(HIGHLIGHT_CLASS);

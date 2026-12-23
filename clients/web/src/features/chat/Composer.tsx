@@ -1,5 +1,7 @@
 import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
+import { ComposerMakeAsk } from "@/features/expressions/ComposerMakeAsk";
+import { makeAskScope, setMakeAsk } from "@/features/expressions/makeAsks";
 import { useExpressions } from "@/features/expressions/context";
 import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import type { Expression } from "@momo/core/features/expressions/types";
@@ -438,6 +440,9 @@ export function Composer({
     pending: pendingExpression,
     setPending: setPendingExpression,
   });
+  // 이모티콘 창은 방금 친 말로 열리고(#8136), 그 말로 부탁한 결과는 이 입력창 위로 돌아온다.
+  const [pickerWord, setPickerWord] = useState("");
+  const askScope = makeAskScope(session.member.id, workspaceId, channelId);
   // 키 배치 설명이 아직 필요한가 (감사 M-7). 이 기기에서 ↵로 한 번 보내면 꺼진다.
   const keysHintNeeded = useSendHintNeeded();
 
@@ -1033,6 +1038,7 @@ export function Composer({
         suppressed={linkPreview.suppressed}
         onDismiss={dismissLinkPreview}
       />
+      <ComposerMakeAsk scope={askScope} onRegistered={suggest.reread} onDismiss={() => inputRef.current?.focus()} />
       {pendingExpression !== null && (
         <ComposerExpressionPreview
           expression={livePending ?? pendingExpression}
@@ -1119,6 +1125,7 @@ export function Composer({
               onInsertMention={autocomplete.insertTrigger}
               onOpenEmoji={(opener) => {
                 autocomplete.close();
+                setPickerWord(suggest.wordHere());
                 emoji.openPicker(opener);
               }}
               format={{
@@ -1327,6 +1334,7 @@ export function Composer({
         purpose="insert"
         testId="composer-emoji-picker"
         onPickExpression={setPendingExpression}
+        seed={{ word: pickerWord, onAsked: (ask) => setMakeAsk(askScope, ask) }}
       />
       <ScheduleDialog {...schedule.dialogProps} />
     </div>

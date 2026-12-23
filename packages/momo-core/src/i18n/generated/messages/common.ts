@@ -101,6 +101,8 @@ export const messageKeys = [
   "common.members.count",
   "common.permission.operatorOnly",
   "common.permission.workspaceAdminOnly",
+  "common.picker.create",
+  "common.picker.empty",
   "common.state.checking",
   "common.state.connected",
   "common.state.creating",
@@ -222,6 +224,10 @@ export const argumentSpecs = {
   },
   "common.permission.operatorOnly": {},
   "common.permission.workspaceAdminOnly": {},
+  "common.picker.create": {
+    "name": "string"
+  },
+  "common.picker.empty": {},
   "common.state.checking": {},
   "common.state.connected": {},
   "common.state.creating": {},
@@ -334,6 +340,8 @@ export interface MessageArgs {
   "common.members.count": { count: number };
   "common.permission.operatorOnly": Record<string, never>;
   "common.permission.workspaceAdminOnly": Record<string, never>;
+  "common.picker.create": { name: string };
+  "common.picker.empty": Record<string, never>;
   "common.state.checking": Record<string, never>;
   "common.state.connected": Record<string, never>;
   "common.state.creating": Record<string, never>;

@@ -49,7 +49,7 @@ const EVERYTHING = {
   huddle: { action: "start" as const },
 };
 
-const switcherSource = readFileSync("src/app/QuickSwitcher.tsx", "utf8");
+const switcherSource = readFileSync("src/app/QuickSwitcherPalette.tsx", "utf8");
 
 describe("명령 레지스트리 ↔ 단축키 정본", () => {
   it("레지스트리의 shortcutId는 전부 등록된 단축키다", () => {
@@ -121,14 +121,14 @@ describe("팔레트에 손으로 적힌 명령이 없다", () => {
     expect(switcherSource).not.toContain('heading="이동"');
     expect(switcherSource).not.toContain('heading="만들기"');
     expect(switcherSource).not.toContain('heading="에이전트 설정"');
-    expect(switcherSource).toContain('heading="명령"');
+    expect(switcherSource).toContain('heading={formatMessage("chat.composer.commandListTitle")}');
   });
 
   it("검색 그룹과 사람 섹션은 그대로다 (회귀 우선)", () => {
-    expect(switcherSource).toContain("heading={SEARCH_SURFACE_NAME} forceMount");
-    expect(switcherSource).toContain('heading="사람"');
-    expect(switcherSource).toContain('heading="채널"');
-    expect(switcherSource).toContain('heading="다이렉트 메시지"');
+    expect(switcherSource).toContain("heading={searchName} forceMount");
+    expect(switcherSource).toContain('heading={formatMessage("memberList.group.people")}');
+    expect(switcherSource).toContain('heading={formatMessage("sidebar.section.channels")}');
+    expect(switcherSource).toContain('heading={formatMessage("sidebar.section.dms")}');
   });
 });
 

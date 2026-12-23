@@ -9,6 +9,8 @@ import { CardHead } from "@/design/ui/card-head";
 import { StatusChip } from "@/design/ui/status-chip";
 import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { CallComettoBand } from "@/features/defaultIdentity/CallComettoBand";
+import { useCallCometto } from "@/features/defaultIdentity/useCallCometto";
 import { judgeAiHubAttention } from "./aiHubAttentionModel";
 import { HARNESS_BY_PROBE } from "./aiHubOverviewModel";
 import { useOverviewToolsInput } from "./useOverviewTools";
@@ -23,7 +25,7 @@ import { useOverviewToolsInput } from "./useOverviewTools";
  * 선다. 줄이 0이면 아무것도 그리지 않는다. 띠의 행동은 작은 보조 단추다(화면의 주 단추는 머리의 하나뿐).
  *
  * 읽는 것: 「기억」 탭의 판정(라우트가 넘김 — 탭의 점과 같은 값), 운영자 확인(개요와 같은 쿼리 키라 새 요청 0),
- * 이 기기의 내 도구 감지(개요의 「내 도구」 카드와 같은 쿼리).
+ * 이 기기의 내 도구 감지(개요의 「내 도구」 카드와 같은 쿼리), 명부(코메토가 없는 곳의 관리자에게 「코메토 부르기」 한 줄, #8182).
  */
 export function AiHubAttentionCard({
   memoryVerdict,
@@ -43,7 +45,10 @@ export function AiHubAttentionCard({
     isOperator: providerLink.isSuccess,
     tools,
   });
-  if (rows.length === 0) return null;
+  const call = useCallCometto({ onAttach: () => navigate(aiHubSection("teamKeys").path) }) ?? null;
+  if (rows.length === 0 && call === null) return null;
+  // 끝난 부르기는 할 일이 아니다. 결과만 읽힌다.
+  const todo = rows.length + (call !== null && (call.kind !== "done" || call.action !== null) ? 1 : 0);
   const headingId = "ai-hub-attention-title";
   return (
     <Card
@@ -57,11 +62,14 @@ export function AiHubAttentionCard({
         title={formatMessage("aiHub.attention.title")}
         titleId={headingId}
         chip={
-          <StatusChip tone="warn" numeric testId="ai-hub-attention-count">
-            {rows.length}
-          </StatusChip>
+          todo > 0 ? (
+            <StatusChip tone="warn" numeric testId="ai-hub-attention-count">
+              {todo}
+            </StatusChip>
+          ) : undefined
         }
       />
+      {call !== null && <CallComettoBand call={call} />}
       {rows.map((row) =>
         row.kind === "summaryUnset" ? (
           <InlineBanner
