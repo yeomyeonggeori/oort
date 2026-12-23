@@ -617,6 +617,7 @@ export function Timeline({
         canAddMember: Boolean(canAddMember) && channelKind !== "dm",
         canConnectAgent: Boolean(canConnectAgent) && channelKind !== "dm",
         empty,
+        archived: channelArchived,
       }),
     [
       formatMessage,
@@ -630,6 +631,7 @@ export function Timeline({
       canAddMember,
       canConnectAgent,
       empty,
+      channelArchived,
     ]
   );
 

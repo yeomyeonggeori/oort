@@ -23,5 +23,16 @@
   "quickAsk.example.summary": "e.g. Summarize this week in #announcements",
   "quickAsk.example.find": "e.g. Find where we discussed the release last week",
   "quickAsk.example.invite": "e.g. Create an invite link for a new member",
-  "quickAsk.example.agent": "e.g. Invite an agent named Hermes"
+  "quickAsk.example.agent": "e.g. Invite an agent named Hermes",
+  "quickAsk.palette.aiCard": "Open the AI accounts card",
+  "quickAsk.palette.aiCardHere": "This channel · only you",
+  "quickAsk.palette.aiCardInHub": "Opens on the AI screen",
+  "quickAsk.palette.hidePanel": "Hide navigation panel",
+  "quickAsk.palette.showPanel": "Show navigation panel",
+  "quickAsk.palette.agentModel": "Model settings for {name}",
+  "quickAsk.palette.goTo": "Go to a channel, person or setting",
+  "quickAsk.palette.actions": "Workspace actions",
+  "quickAsk.palette.emptyNames": "No channel or person has that name. To look inside messages, use {search} below.",
+  "quickAsk.palette.emptyNoSearch": "No channel or person has that name. Try another one.",
+  "quickAsk.palette.workstreams": "Workstreams"
 }

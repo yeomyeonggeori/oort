@@ -134,7 +134,7 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
   </>;
   const picture = card.preview && <ExpressionImage key={`${draft.draftId}:${draft.revision}`} item={draft} size="large" onReady={() => setViewed(pin)} />;
   const agentText = draft.origin.prompt && <p className="break-words text-meta text-ink-muted" data-testid="expression-draft-prompt">{promptLabel === undefined ? formatMessage("expressions.set.agentText", { prompt: draft.origin.prompt }) : `${promptLabel} ${draft.origin.prompt}`}</p>;
-  const rightsCheck = (key: PlainMessageKey) => <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 focus-visible:focus-ring" />{formatMessage(key)}</label>;
+  const rightsCheck = (key: PlainMessageKey) => <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 accent-ink focus-visible:focus-ring" />{formatMessage(key)}</label>;
   const failures = <>
     {offline && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.import.offline")}</p>}
     {error && <p role="alert" className="text-meta text-danger">{formatMessage(error)}</p>}

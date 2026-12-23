@@ -14,6 +14,7 @@ import {
 import { type DialogFocusTarget } from "@/design/ui/dialog";
 import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useChannelArchiveSwitch } from "@/features/channels/useChannelArchive";
 import { ChannelTopicDialog } from "@/features/channels/ChannelContextControls";
 import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
 import { ChannelMemoryDialog } from "@/features/memory/ChannelMemoryDialog";
@@ -33,6 +34,7 @@ import {
   channelActionMenuRef,
   type ChannelActionKey,
 } from "@momo/core/features/channels/actionModel";
+import { canArchiveChannel } from "@momo/core/features/channels/archive";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 const ChannelGithubDialog = lazyDialog(() => import("@/features/github/ChannelGithubDialog").then((m) => m.ChannelGithubDialog), {
@@ -180,6 +182,8 @@ export function ChannelHeaderMenu({
   const menuRef = channelActionMenuRef(title, channel);
   const menuLabel = formatMessage(menuRef.key, menuRef.values as never);
 
+  // 보관을 켜지 않은 서버(기본)에서는 「채널 보관」이 아예 서지 않는다. 메뉴를 열기 전에 물어 줄이 뒤늦게 끼어들지 않는다.
+  const archiveSwitch = useChannelArchiveSwitch(workspaceId, canArchiveChannel(channel, selfRole));
   const actions = useChannelActions({
     workspaceId,
     channel,
@@ -190,7 +194,7 @@ export function ChannelHeaderMenu({
     // 항목을 세우는 손만 넘긴다: 실제로 부르는 것은 메뉴가 다 내려간 뒤(아래 `onCloseAutoFocus`)다.
     onLeaveDm: onLeaveDm ? LEAVE_DM_HANDED_OFF : undefined,
     onRename: RENAME_HANDED_OFF,
-    hostsArchive: true,
+    hostsArchive: archiveSwitch === "on",
   });
 
   const pinCount = pins ? pinList(pins.pins).length : 0;

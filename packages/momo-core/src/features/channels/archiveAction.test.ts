@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Channel } from "../../lib/api";
 import { channelActionAvailability, channelActionItemsForSurface } from "./actionModel";
-import { canArchiveChannel, canUnarchiveChannel, channelArchiveFailure } from "./archive";
+import { NetworkError } from "../../lib/http";
+import { installCoreHost, resetCoreHost } from "../../runtime/host";
+import { canArchiveChannel, canUnarchiveChannel, channelArchiveFailure, readChannelArchiveSwitch } from "./archive";
 
 // 채널 보관 문과 거절의 말 (ADR-0229 R19 · R22, #8100).
 const live: Pick<Channel, "kind" | "archivedAtMs" | "isDefault"> = { kind: "public" };
@@ -36,5 +38,37 @@ describe("채널 보관", () => {
     expect(kind(409, "channel_name_conflict")).toBe("nameTaken");
     expect(kind(409, "general_channel_locked")).toBe("generalLocked");
     expect([kind(404), kind(403), kind(429), kind(500)]).toEqual(["unavailable", "forbidden", "rateLimited", "generic"]);
+  });
+});
+
+describe("보관 스위치 묻기 (#8126, v0.1.50 화면 검수 H1)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetCoreHost();
+  });
+  const ask = (answer: () => Promise<Response>) => {
+    installCoreHost({
+      apiBase: () => "https://oort.test",
+      absoluteApiBase: () => "https://oort.test",
+      buildMode: () => "test",
+      session: { getAccessToken: () => "access-token", getRefreshToken: () => null, getPersistedSession: () => null, applyLogin: () => {}, applyRotation: () => {}, markAuthExpired: () => {}, clearSession: () => {} },
+    });
+    const fetchMock = vi.fn(answer);
+    vi.stubGlobal("fetch", fetchMock);
+    return { fetchMock, result: readChannelArchiveSwitch("ws-1") };
+  };
+  const status = (code: number) => async () => new Response(JSON.stringify({ error: { code: "x", message: "x" } }), { status: code, headers: { "content-type": "application/json" } });
+
+  it("가리키는 채널이 없는 주소로 한 번만, 본문 없이 묻는다", async () => {
+    const { fetchMock, result } = ask(status(400));
+    expect(await result).toBe("on");
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([url, init]) => [url, init.method, init.body])).toEqual([["https://oort.test/v1/workspaces/ws-1/channels/-/unarchive", "POST", undefined]]);
+  });
+
+  it("404 · 405 · 501은 꺼짐이고, 한도 · 5xx · 끊김 · 200은 답이 아니다", async () => {
+    for (const code of [404, 405, 501]) expect(await ask(status(code)).result).toBe("off");
+    for (const code of [403, 429, 503, 200]) await expect(ask(status(code)).result).rejects.toBeTruthy();
+    await expect(ask(() => Promise.reject(new TypeError("down"))).result).rejects.toBeInstanceOf(NetworkError);
   });
 });

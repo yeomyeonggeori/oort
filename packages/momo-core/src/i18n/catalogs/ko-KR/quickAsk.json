@@ -23,5 +23,16 @@
   "quickAsk.example.summary": "예: 공지 채널 이번 주 대화 요약해 줘",
   "quickAsk.example.find": "예: 지난주에 배포 이야기한 곳 찾아 줘",
   "quickAsk.example.invite": "예: 새 멤버 초대 링크 만들어 줘",
-  "quickAsk.example.agent": "예: Hermes라는 에이전트를 초대해 줘"
+  "quickAsk.example.agent": "예: Hermes라는 에이전트를 초대해 줘",
+  "quickAsk.palette.aiCard": "AI 계정 카드 열기",
+  "quickAsk.palette.aiCardHere": "이 채널 · 나에게만",
+  "quickAsk.palette.aiCardInHub": "AI 화면에서 열려요",
+  "quickAsk.palette.hidePanel": "탐색 패널 접기",
+  "quickAsk.palette.showPanel": "탐색 패널 열기",
+  "quickAsk.palette.agentModel": "{name} 모델 설정",
+  "quickAsk.palette.goTo": "채널, 사람, 설정으로 이동",
+  "quickAsk.palette.actions": "워크스페이스 행동",
+  "quickAsk.palette.emptyNames": "이름이 일치하는 채널이나 사람이 없어요. 메시지 본문은 아래 {search}에서 찾을 수 있어요.",
+  "quickAsk.palette.emptyNoSearch": "일치하는 채널이나 사람이 없어요. 다른 이름으로 검색하세요.",
+  "quickAsk.palette.workstreams": "작업 흐름"
 }

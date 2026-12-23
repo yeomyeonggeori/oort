@@ -47,7 +47,7 @@ export function timeLabel(atMs: number): string {
 //   「더 보기」 뒤다 — 새 화면이 아니라 같은 자리에서 줄만 바뀐다. 지우기는 손가락 바로 옆에 두지 않고, 같은 자리에서 한 번 더 묻는다.
 //   더 볼 것이 하나뿐이고 그것이 지우기가 아니면 「더 보기」 없이 바로 선다.
 // - **두 「답」은 가는 곳이 다르다.** 「답장」은 이 대화에 남아 저 글을 가리키고(ADR-0148), 「스레드」는 그 글의 스레드로 간다.
-// - **지우기의 확인은 반응까지 함께 지워진다는 사실을 누르기 전에 말한다.** 서버에 undo 가 없어 되돌리기가 아니라 확인이고, 확정 단추는 선 뒤
+// - **지우기의 확인은 한 줄이다**(확정 시안: 「이 글을 지울까요? / 되돌릴 수 없어요.」). 서버에 undo 가 없어 되돌리기가 아니라 확인이고, 확정 단추는 선 뒤
 //   `CONFIRM_ARM_MS` 동안 눌림을 받지 않는다. 지우는 왕복 동안 메뉴는 닫히지 않고 「지우는 중…」을 말한다(성공 뒤에야 부모가 닫는다).
 // - **고르면 닫힌 뒤에 행동한다.** 방금 고른 반응이 그 자리의 칩으로 늘어나는 것이 바로 보인다. 「고치기」와 「＋」는 다른 Modal 을 띄우므로
 //   iOS 가 이 Modal 을 다 내렸다고 알린 뒤에 부른다(#5417 — 겹치면 iOS 가 뒤의 제시를 거절해 영영 안 뜬다).
@@ -177,7 +177,7 @@ interface Row {
 /** 큰 글자에서 메뉴 폭이 자라는 끝. 좁은 화면(320)에서도 양쪽 가장자리가 남는다. */
 const WIDEST = 1.3;
 /** 확인 단계의 어림 높이(기본 글자). 그린 뒤에는 잰 값을 쓴다. */
-const CONFIRM_ESTIMATE = 210;
+const CONFIRM_ESTIMATE = 126;
 const NOTICE_ESTIMATE = 60;
 const NO_STRIP: readonly PressStripItem[] = [];
 
@@ -264,7 +264,7 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
       dragRef={sheet.dragRef}
       onLifted={sheet.onLifted}
       view={view}
-      width={view === 'confirm' ? PRESS_MENU.confirmWidth : PRESS_MENU.width * Math.min(scale, WIDEST)}
+      width={PRESS_MENU.width * Math.min(scale, WIDEST)}
       estimate={estimate}
       strip={strip}
       onClose={sheet.onClose}
@@ -272,24 +272,22 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
       dismissLabel={formatMessage('chat.actionSheet.dismiss')}
       testID="message-action-sheet">
       {view === 'confirm' ? (
-        <View style={styles.confirm}>
-          <ConfirmStep
-            testID="delete-confirm"
-            confirmArmMs={CONFIRM_ARM_MS}
-            headline={formatMessage('chat.actionSheet.deleteTitle')}
-            // 「…」 바로 뒤에 조사를 붙이지 않는다: `hangul-word` 줄바꿈은 닫는 괄호 뒤의 조사를 못 붙잡아 줄 머리에 「가」가 떨어졌다(#4318 r4 H1).
-            detail={formatMessage('chat.actionSheet.deleteDetail')}
-            confirmLabel={formatMessage('chat.actionSheet.delete')}
-            pendingLabel={formatMessage('chat.actionSheet.deleting')}
-            cancelLabel={formatMessage('common.action.cancel')}
-            pending={sheet.deletePending === true}
-            onCancel={() => setView('far')}
-            // 닫는 길로 보내지 않는다: 왕복 중 메뉴가 「지우는 중…」을 말하고, 성공 뒤에야 부모가 닫는다.
-            onConfirm={sheet.onDelete}
-            cancelTestID="delete-cancel"
-            confirmTestID="delete-confirm-button"
-          />
-        </View>
+        <ConfirmStep
+          inMenu
+          testID="delete-confirm"
+          confirmArmMs={CONFIRM_ARM_MS}
+          headline={formatMessage('chat.actionSheet.deleteTitle')}
+          detail={formatMessage('chat.actionSheet.deleteDetail')}
+          confirmLabel={formatMessage('chat.actionSheet.delete')}
+          pendingLabel={formatMessage('chat.actionSheet.deleting')}
+          cancelLabel={formatMessage('chat.actionSheet.deleteCancel')}
+          pending={sheet.deletePending === true}
+          onCancel={() => setView('far')}
+          // 닫는 길로 보내지 않는다: 왕복 중 메뉴가 「지우는 중…」을 말하고, 성공 뒤에야 부모가 닫는다.
+          onConfirm={sheet.onDelete}
+          cancelTestID="delete-cancel"
+          confirmTestID="delete-confirm-button"
+        />
       ) : (
         <>
           {view === 'near' ? (
@@ -316,6 +314,5 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     end: {height: PRESS_MENU.end},
-    confirm: {padding: space.md, gap: space.md},
     notice: {paddingHorizontal: space.lg, paddingVertical: space.sm, fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
   });

@@ -30,16 +30,22 @@ export const catalog: MessageCatalog = {
       "value": "지우기"
     }
   ],
+  "chat.actionSheet.deleteCancel": [
+    {
+      "type": 0,
+      "value": "그만두기"
+    }
+  ],
   "chat.actionSheet.deleteDetail": [
     {
       "type": 0,
-      "value": "지운 메시지는 되돌릴 수 없어요. 자리에는 「삭제된 메시지」 표시가 남고, 달려 있던 반응도 함께 지워져요."
+      "value": "되돌릴 수 없어요."
     }
   ],
   "chat.actionSheet.deleteTitle": [
     {
       "type": 0,
-      "value": "메시지를 지울까요?"
+      "value": "이 글을 지울까요?"
     }
   ],
   "chat.actionSheet.deleting": [
