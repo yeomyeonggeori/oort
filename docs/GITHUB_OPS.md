@@ -82,7 +82,7 @@
 - **품질 레버:** 어려운 이슈는 PIPELINE §2의 병렬 판단 안에서 best-of-N을 쓴다. 정본은 `docs/planning/PIPELINE.md`.
 - **로컬/데스크탑 실행:** `scripts/goal_status.sh`로 ready/in-progress/needs-review/blocked와 branch/PR/worktree 충돌을 확인한 뒤 `scripts/goal_claim.sh <issue>`로 issue assignee/status/branch/worktree를 한 번에 맞춘다. 아직 스크립트가 없는 checkout에서는 수동으로 별도 branch/worktree를 만들고 같은 규칙을 따른다.
 - **완료 기준:** PR 생성 뒤에도 독립 검수·관련 검증·요청된 통합을 이어간다. 같은 HEAD·환경의 유효 증거는 재사용하고, 변경·병합 결과의 차이는 다시 검증한다. current PR CI와 Policy integrity 및 exact-base 확인은 매 통합 시 필요하다.
-- **대기 시간 사용:** CI를 기다리는 동안 로드맵 위치, 기술스택/중요 결정 변경 여부, 새 리스크나 참고 소스가 생겼는지 점검한다. 변화가 있으면 `ROADMAP.md`/이슈로 반영하거나 후속 이슈를 제안한다.
+- **대기 시간 사용:** CI를 기다리는 동안 로드맵 위치, 기술스택/중요 결정 변경 여부, 새 리스크나 참고 소스가 생겼는지 점검한다. 변화가 있으면 `docs/planning/ROADMAP.md`/이슈로 반영하거나 후속 이슈를 제안한다.
 
 ### 3.2a PR CI + Local PR Gate
 
@@ -221,7 +221,7 @@ recovery PR/merge SHA, 임시 protection 변경 actor/time, fresh run IDs, 최�
 ### 3.3 의존성 표현
 - 이슈 본문 `## Depends on:`에 선행 이슈 title/번호. 현행 ROADMAP·이슈 의존 기반 picker는 의존이 **모두 닫혀야** 그 이슈를 고른다.
 - 큰 작업은 **sub-issues**로 분할 가능(GA, 부모당 100개 한도·다단계 그룹핑은 제한적, [community#154148](https://github.com/orgs/community/discussions/154148)).
-- 1차 의존 진실은 `BUILD_TICKETS.md`의 STEPS 표(T01→…→T10 + P1~P6).
+- 1차 의존 진실은 `docs/planning/BUILD_TICKETS.md`의 STEPS 표(T01→…→T10 + P1~P6).
 
 ### 3.4 sandbox 안전(2026)
 워커는 브랜치 보호 규칙이 그대로 적용되어 리뷰 없이 main 직접 push가 막힌다. main 브랜치 보호 + PR 필수 + 해당 등급 게이트 green을 권장.

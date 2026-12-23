@@ -1,10 +1,10 @@
 # oort — 릴리스 ROADMAP
 
-> **현행 목표는 목표 A다**(2026-09-23 성재 확정, [ADR-0187](docs/adr/0187-goal-a-team-daily-desktop-ios.md)). 팀이 데스크탑 앱과 iOS 앱으로 oort를 매일 쓰는 것이 먼저이고, 외부 출시(외부 셀프호스터·그록봇·하네스 복붙)는 그 뒤다. 지금은 v0.1.47(2026-11-19)이 팀 서버와 맥 릴리스로 나가 있고(폰의 팀 TestFlight 그룹은 앞 빌드 그대로다 — §0), 다음 이정표는 v0.1.48(§0 「다음 이정표」)이다. **M7-I PASS 기록은 [M7 표](docs/cicd/03-store-readiness-gate.md)에 아직 없다**(내부 등급 점검 #4247). 2026-08-03의 v0 정의(관전·승인·대화가 폰에서 한 번씩)는 목표 A의 iOS 범위에 흡수됐다.
+> **현행 목표는 목표 A다**(2026-09-23 성재 확정, [ADR-0187](../adr/0187-goal-a-team-daily-desktop-ios.md)). 팀이 데스크탑 앱과 iOS 앱으로 oort를 매일 쓰는 것이 먼저이고, 외부 출시(외부 셀프호스터·그록봇·하네스 복붙)는 그 뒤다. 지금은 v0.1.47(2026-11-19)이 팀 서버와 맥 릴리스로 나가 있고(폰의 팀 TestFlight 그룹은 앞 빌드 그대로다 — §0), 다음 이정표는 v0.1.48(§0 「다음 이정표」)이다. **M7-I PASS 기록은 [M7 표](../cicd/03-store-readiness-gate.md)에 아직 없다**(내부 등급 점검 #4247). 2026-08-03의 v0 정의(관전·승인·대화가 폰에서 한 번씩)는 목표 A의 iOS 범위에 흡수됐다.
 >
-> **실행 주체:** 계획=기획 레이어(`docs/planning/README.md`) · 구현=워커(핸드오프 패킷, `AGENTS.md`) · 결정 거버넌스=ADR-0100. 증거는 PR 본문(`STATUS.md`는 2026-09-23 동결), 세션 스냅샷은 `docs/planning/CURRENT_STATE.md`, 트랙 운영은 `docs/TRACKS.md`.
+> **실행 주체:** 계획=기획 레이어(`docs/planning/README.md`) · 구현=워커(핸드오프 패킷, `AGENTS.md`) · 결정 거버넌스=ADR-0100. 증거는 PR 본문(옛 `STATUS.md`는 git 이력), 세션 스냅샷은 `docs/planning/CURRENT_STATE.md`, 트랙 운영은 `docs/TRACKS.md`.
 >
-> **불변식(배포 게이트):** 🔒 팀 배포(TestFlight·직접 전달 공증 DMG)는 **M7-I** PASS와 배포 건마다의 owner 승인 뒤에만 한다. 데스크탑 next 채널(팀 채널) 게시도 같은 규칙이다. 스토어·external TestFlight·공개 공증 배포는 **M7-S**다([M7](docs/cicd/03-store-readiness-gate.md), ADR-0187 D5).
+> **불변식(배포 게이트):** 🔒 팀 배포(TestFlight·직접 전달 공증 DMG)는 **M7-I** PASS와 배포 건마다의 owner 승인 뒤에만 한다. 데스크탑 next 채널(팀 채널) 게시도 같은 규칙이다. 스토어·external TestFlight·공개 공증 배포는 **M7-S**다([M7](../cicd/03-store-readiness-gate.md), ADR-0187 D5).
 >
 > **아카이브:** 2026-08-03 판(M0~M8)과 2026-09-02 출시 프로그램 판(UX-R·DS·SH·M·P 레인·G0~G3 게이트)의 전문은 git 히스토리와 `docs/planning/2026-09-02-launch-program-plan.md`에 있다. 스토어 제출·공증·법무는 목표 A의 W4(M7-S)에서 다시 태운다.
 
@@ -12,7 +12,7 @@
 
 ## 0. 현재 위치 (2026-09-23, 갱신 2026-12-22)
 
-**출시 전 · 팀이 쓰는 실물이 나가 있는 단계.** v0.1.47(2026-11-19)이 팀 서버와 맥 릴리스로 나갔다. 폰은 팀 TestFlight 그룹이 앞 빌드 그대로다(아래 표). 남은 일은 M7-I 점검 기록(#4247)과 다음 판 v0.1.48이다. 계획 정본은 [`docs/planning/2026-09-23-goal-a-plan.md`](docs/planning/2026-09-23-goal-a-plan.md)다.
+**출시 전 · 팀이 쓰는 실물이 나가 있는 단계.** v0.1.47(2026-11-19)이 팀 서버와 맥 릴리스로 나갔다. 폰은 팀 TestFlight 그룹이 앞 빌드 그대로다(아래 표). 남은 일은 M7-I 점검 기록(#4247)과 다음 판 v0.1.48이다. 계획 정본은 [`docs/planning/2026-09-23-goal-a-plan.md`](2026-09-23-goal-a-plan.md)다.
 
 | 표면 | 상태 | 목표 A 완료선 |
 |---|---|---|
@@ -22,15 +22,15 @@
 | **호스팅** | Railway의 팀 인스턴스 `oort-team`(https://oort-team.up.railway.app)이 v0.1.47로 상시 가동 중이다 | Railway 기본, Tailscale은 임시 원격 경로 |
 | Android | 미착수 | iOS App Store 뒤(ADR-0137 결정 6). 첫 고객의 조건이 아니다 |
 
-> **2026-10-01 출하:** 팀 기억 v2 M0~M3([ADR-0196](docs/adr/0196-team-memory-v2.md))가 main에 있고(`58cfd534`, migration 098~110) 서버 v0.1.15로 `oort-team`에 배포됐다. 증거 빌드는 데스크탑 0.1.15·iOS 3030이며 owner 스모크와 팀 「기본 AI」 채널 요약 행 설정이 남았다. 그래프 뷰(M4)만 목표 A 밖이다.
+> **2026-10-01 출하:** 팀 기억 v2 M0~M3([ADR-0196](../adr/0196-team-memory-v2.md))가 main에 있고(`58cfd534`, migration 098~110) 서버 v0.1.15로 `oort-team`에 배포됐다. 증거 빌드는 데스크탑 0.1.15·iOS 3030이며 owner 스모크와 팀 「기본 AI」 채널 요약 행 설정이 남았다. 그래프 뷰(M4)만 목표 A 밖이다.
 
 ### 다음 이정표 — v0.1.48 뒤로는 하루 두 번
 
 v0.1.48은 2026-12-22에 새 칸을 더 싣지 않고 승격한다. 그 뒤로는 **칸을 판 번호에 묶지 않는다**(owner 2026-12-22): 하루 두 번, 그때 검증된 것만 나간다. 방향의 순서는 이렇다.
 
 1. **에이전트 들이기**: 한 줄을 붙이거나 단추 하나를 누르면 에이전트가 채널에서 첫 답을 한다.
-2. **맡긴 일 끝까지**: 담당·지금 상태·결과·승인이 한 장에 보인다([ADR-0222](docs/adr/0222-work-ledger-and-orchestrator-view.md)).
-3. **그룹 대화 열기**: 나간 사람의 구독 해제(#5393)를 먼저 닫고 연다([ADR-0221](docs/adr/0221-group-dm.md)).
+2. **맡긴 일 끝까지**: 담당·지금 상태·결과·승인이 한 장에 보인다([ADR-0222](../adr/0222-work-ledger-and-orchestrator-view.md)).
+3. **그룹 대화 열기**: 나간 사람의 구독 해제(#5393)를 먼저 닫고 연다([ADR-0221](../adr/0221-group-dm.md)).
 4. **코메토**: 새 얼굴을 확정하고, 맡긴 일의 상태를 보여 주는 얼굴로 움직인다.
 
 진척은 칸 수가 아니라 **승격 횟수와 착륙에서 사용자까지 걸린 시간**으로 본다.
@@ -68,7 +68,7 @@ v0.1.48은 2026-12-22에 새 칸을 더 싣지 않고 승격한다. 그 뒤로�
 
 | 게이트 | 조건 |
 |---|---|
-| **M7-I** | [M7](docs/cicd/03-store-readiness-gate.md) I-1~I-8(I-8 = ADR-0188 R1), 데스크탑·iOS 각각, 배포 건마다 owner 승인 |
+| **M7-I** | [M7](../cicd/03-store-readiness-gate.md) I-1~I-8(I-8 = ADR-0188 R1), 데스크탑·iOS 각각, 배포 건마다 owner 승인 |
 | **내부 테스트** | 팀 전원이 정한 기간 oort를 주 메신저로 쓴다. 기본 2주(S-1 하한), 성재 확정 대기 |
 | **M7-S** | M7 S-0~S-8, 제출 빌드 커밋 기준 |
 | **외부 출시(목표 A 뒤)** | 외부 셀프호스터 3(하네스 복붙·그록봇·Railway) + 에이전트 멘션·런 실사용 + LAUNCH_READY(2026-08-10 정의 유지) |
@@ -78,7 +78,7 @@ v0.1.48은 2026-12-22에 새 칸을 더 싣지 않고 승격한다. 그 뒤로�
 - **외부 출시 항목**(ADR-0187 D6): 그록봇 VM 발행 이미지 재실측(E2E-A), Railway 밖 플랫폼 경로 확장, 외부 셀프호스터 모집, 하네스 복붙 설치의 외부 재현, AX-5 #2511·AX-8 #2514 → 목표 A 뒤.
 - **Android**: iOS App Store 뒤(ADR-0137 결정 6).
 - **VM/그록봇 릴레이 축**: SH-8 — 외부 출시 단계에서 재개.
-- **buzz 제품축 6종 판정**(forum·projects·terminal·mesh-compute·workflows): 외부 출시 뒤 재취사. **agent-memory는 제외한다** — 성재 2026-09-29 「M1뿐만 아니라 M3까지 완성하고 출시하고 싶어. 나머진 권장대로」로 팀 기억 v2 M1~M3(#3158~#3174, [ADR-0196](docs/adr/0196-team-memory-v2.md))를 목표 A 안으로 당겼다. 그래프 뷰(M4)만 목표 A 밖.
+- **buzz 제품축 6종 판정**(forum·projects·terminal·mesh-compute·workflows): 외부 출시 뒤 재취사. **agent-memory는 제외한다** — 성재 2026-09-29 「M1뿐만 아니라 M3까지 완성하고 출시하고 싶어. 나머진 권장대로」로 팀 기억 v2 M1~M3(#3158~#3174, [ADR-0196](../adr/0196-team-memory-v2.md))를 목표 A 안으로 당겼다. 그래프 뷰(M4)만 목표 A 밖.
 - **웹·데스크탑 UX 잔여 파도**(UX-R·DS 잔여): 목표 A 동안은 내부 테스트 불편으로 올라온 것만 한다.
 - **Enterprise Trust**(위협 모델·SBOM·시크릿 스캔·VDP·보안 백서, MOMO-140): ADR-0187 §3이 외부·엔터프라이즈 출시로 연기를 제안했다. 성재 확인 전까지는 M7-S S-8로 남는다.
 
@@ -87,9 +87,9 @@ v0.1.48은 2026-12-22에 새 칸을 더 싣지 않고 승격한다. 그 뒤로�
 | 무엇 | 어디 |
 |---|---|
 | 결정(왜) | `docs/adr/` (ADR-0100 거버넌스) |
-| 증거(됐나) | PR 본문 · `CHANGELOG.md` (`STATUS.md`는 2026-09-23 동결된 역사) |
+| 증거(됐나) | PR 본문 · `CHANGELOG.md` (옛 `STATUS.md`는 git 이력) |
 | 현재 상태(어디까지) | `docs/planning/CURRENT_STATE.md` (스냅샷 최근 6) |
 | 계획(다음) | 이 문서 + GitHub Issues |
-| 티켓 수용기준 | `BUILD_TICKETS.md` (등급·활성 축·백로그만) |
+| 티켓 수용기준 | `docs/planning/BUILD_TICKETS.md` (등급·활성 축·백로그만) |
 | 트랙·머지 규율 | `docs/TRACKS.md` |
 | 과거 기록 | git 이력 |
