@@ -48,11 +48,14 @@ describe("어느 소식이 어느 앱 버전에 붙는가", () => {
       expect(noteForPhoneBuild(notes, 3058)?.version).toBe("0.1.41");
       expect(noteForPhoneBuild(notes, "3069")?.version).toBe("0.1.41");
       expect(noteForPhoneBuild(notes, 3070)?.version).toBe("0.1.42");
+      // 같은 날 다시 올린 빌드(`archive-release.sh --seq 1`)는 「3070.1」이다: 그날 번호의 소식이 그대로 붙는다.
+      expect(noteForPhoneBuild(notes, "3069.2")?.version).toBe("0.1.41");
+      expect(noteForPhoneBuild(notes, "3070.1")?.version).toBe("0.1.42");
       // 자기 번호의 소식이 아직 없는 새 빌드는 직전 소식으로 간다.
       expect(noteForPhoneBuild(notes, 4000)?.version).toBe("0.1.42");
     }
     // 읽지 못한 빌드(개발 빌드의 빈 값·「1」)는 어느 소식도 붙지 않는다.
-    for (const build of [null, undefined, "", " ", "abc", "3058.5", 0, -1, 3058.5, "1"]) {
+    for (const build of [null, undefined, "", " ", "abc", "3058.", "3058.1.2", "v3058", 0, -1, 3058.5, "1"]) {
       expect(noteForPhoneBuild([OLD, NEW], build), String(build)).toBeNull();
     }
   });
