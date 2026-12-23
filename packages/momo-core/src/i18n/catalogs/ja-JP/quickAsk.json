@@ -23,5 +23,16 @@
   "quickAsk.example.summary": "例: お知らせチャンネルの今週の会話を要約して",
   "quickAsk.example.find": "例: 先週リリースについて話した場所を探して",
   "quickAsk.example.invite": "例: 新しいメンバーの招待リンクを作って",
-  "quickAsk.example.agent": "例: Hermes というエージェントを招待して"
+  "quickAsk.example.agent": "例: Hermes というエージェントを招待して",
+  "quickAsk.palette.aiCard": "AIアカウントカードを開く",
+  "quickAsk.palette.aiCardHere": "このチャンネル・自分だけ",
+  "quickAsk.palette.aiCardInHub": "AI画面で開きます",
+  "quickAsk.palette.hidePanel": "ナビゲーションパネルを隠す",
+  "quickAsk.palette.showPanel": "ナビゲーションパネルを表示",
+  "quickAsk.palette.agentModel": "{name} のモデル設定",
+  "quickAsk.palette.goTo": "チャンネル、メンバー、設定へ移動",
+  "quickAsk.palette.actions": "ワークスペースの操作",
+  "quickAsk.palette.emptyNames": "一致する名前のチャンネルやメンバーが見つかりません。メッセージの本文は下の「{search}」で探せます。",
+  "quickAsk.palette.emptyNoSearch": "一致する名前のチャンネルやメンバーが見つかりません。別の名前で試してください。",
+  "quickAsk.palette.workstreams": "ワークストリーム"
 }

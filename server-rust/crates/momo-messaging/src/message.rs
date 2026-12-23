@@ -2969,6 +2969,28 @@ pub async fn agent_context_window_for_member_in_tx(
     max_messages: i64,
     agent_member_id: Option<Uuid>,
 ) -> Result<Vec<Value>, DbError> {
+    agent_context_window_for_chain_in_tx(
+        conn,
+        channel_id,
+        trigger_message_id,
+        max_messages,
+        agent_member_id,
+        None,
+    )
+    .await
+}
+
+/// [`agent_context_window_for_member_in_tx`] for a delegated run or a resumed one (ADR-0222 증보 N4,
+/// #8096): the history start of `first_person` joins the ones already counted and the latest wins, so
+/// naming a person can only shorten the window.
+pub async fn agent_context_window_for_chain_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    trigger_message_id: Uuid,
+    max_messages: i64,
+    agent_member_id: Option<Uuid>,
+    first_person: Option<Uuid>,
+) -> Result<Vec<Value>, DbError> {
     if max_messages <= 0 {
         return Ok(Vec::new());
     }
@@ -2997,9 +3019,14 @@ pub async fn agent_context_window_for_member_in_tx(
         ),
         None => (None, None),
     };
-    let history_floor =
-        context_history_floor_in_tx(conn, channel_id, trigger_requester_id, agent_member_id)
-            .await?;
+    let history_floor = context_history_floor_in_tx(
+        conn,
+        channel_id,
+        trigger_requester_id,
+        agent_member_id,
+        first_person,
+    )
+    .await?;
 
     const CONTEXT_COLS: &str = "m.seq, m.id, m.author_member_id, mem.kind::text AS author_kind, \
          mem.display_name, m.type::text AS message_type, m.body, m.props";
@@ -3203,6 +3230,7 @@ async fn context_history_floor_in_tx(
     channel_id: Uuid,
     trigger_requester_id: Option<Uuid>,
     agent_member_id: Option<Uuid>,
+    first_person: Option<Uuid>,
 ) -> Result<Option<i64>, DbError> {
     let floor: Option<i64> = sqlx::query_scalar(
         "SELECT max(ms.history_from_seq) \
@@ -3219,6 +3247,7 @@ async fn context_history_floor_in_tx(
                 $2::uuid \
               ) \
               OR ($3::uuid IS NOT NULL AND ms.member_id = $3::uuid) \
+              OR ($4::uuid IS NOT NULL AND ms.member_id = $4::uuid) \
               OR ( \
                 ms.left_at IS NULL \
                 AND mm.kind = 'human' \
@@ -3239,6 +3268,7 @@ async fn context_history_floor_in_tx(
     .bind(channel_id)
     .bind(trigger_requester_id)
     .bind(agent_member_id)
+    .bind(first_person)
     .fetch_one(&mut *conn)
     .await?;
     Ok(floor)

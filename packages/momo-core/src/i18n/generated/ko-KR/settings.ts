@@ -3813,6 +3813,12 @@ export const catalog: MessageCatalog = {
       "value": "이름"
     }
   ],
+  "settings.devAccess.fieldProject": [
+    {
+      "type": 0,
+      "value": "프로젝트"
+    }
+  ],
   "settings.devAccess.fieldScope": [
     {
       "type": 0,
@@ -3921,10 +3927,64 @@ export const catalog: MessageCatalog = {
       "value": "연결을 만들 때마다 한 번 더 확인해요. 이 값은 저장하지 않아요."
     }
   ],
+  "settings.devAccess.pickTool": [
+    {
+      "type": 0,
+      "value": "어느 도구로 쓸지 골라 주세요."
+    }
+  ],
   "settings.devAccess.policyLoading": [
     {
       "type": 0,
       "value": "연결 권한을 불러오고 있어요."
+    }
+  ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 진행해 넘겨요. 메시지는 쓰지 못해요."
+    }
+  ],
+  "settings.devAccess.projectHint": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 보고 새 업무를 제안해요. 메시지는 쓰지 못해요."
+    }
+  ],
+  "settings.devAccess.projectLost": [
+    {
+      "type": 0,
+      "value": "이 프로젝트를 이제 쓸 수 없어요. 다시 골라 주세요."
+    }
+  ],
+  "settings.devAccess.projectNone": [
+    {
+      "type": 0,
+      "value": "고르지 않음"
+    }
+  ],
+  "settings.devAccess.projectNoneHint": [
+    {
+      "type": 0,
+      "value": "고르지 않으면 프로젝트의 업무는 쓸 수 없어요."
+    }
+  ],
+  "settings.devAccess.projectReadHint": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 보기만 해요. 메시지는 쓰지 못해요."
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 보고, 맡은 단계를 진행해 넘겨요. 메시지는 쓰지 못해요."
+    }
+  ],
+  "settings.devAccess.projectsFailed": [
+    {
+      "type": 0,
+      "value": "프로젝트를 불러오지 못했어요."
     }
   ],
   "settings.devAccess.removedNotice": [

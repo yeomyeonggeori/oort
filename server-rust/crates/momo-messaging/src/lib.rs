@@ -73,12 +73,16 @@ pub mod channel_preview;
 /// ADR-0216 D4 (#4660) — a developer token's channel restriction, as a domain argument.
 pub mod channel_restriction;
 pub mod channel_viewing;
+/// ADR-0239 D1 ~ D4 (#8126) — the newest line of every conversation a person is in.
+pub mod conversation_latest;
 pub mod dm;
 /// ADR-0177 증보 D6·D7 / #4227 — a member's own DM closure watermark (no outbox fan-out, D10).
 pub mod dm_closure;
 /// ADR-0177 증보 2026-11-14 D15~D17 / #5822 — 1:1 「대화 나가기」: the requester's own read floor.
 pub mod dm_leave;
 pub mod error;
+/// ADR-0218 §22 (#8136) — the marker of a words-only 「만들기」 request, and who may be believed about it.
+pub mod expression_make;
 /// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
 pub mod file_collection;
 /// ADR-0231 D2 · D4 · D5 · D7 (#7679) — per-channel file policy storage, defaults, and authority.
@@ -90,6 +94,8 @@ pub mod identity;
 pub mod inbox;
 pub mod interaction;
 pub mod invite_link;
+/// ADR-0239 D7 (#8125) — the agent a person put on their button.
+pub mod main_agent;
 pub mod member_activity;
 /// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document.
 pub mod member_appearance;
@@ -238,6 +244,9 @@ pub use channel_preview::{
 };
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
+pub use conversation_latest::{
+    latest_lines_in_tx, LatestLine, LATEST_LIMIT_MAX, LATEST_TIMEOUT_MS,
+};
 pub use dm::{
     canonical_participants, commit_group_dm_in_tx, direct_message_open_changes_state_in_tx,
     dm_lock_key, dm_participant_key, group_dm_member_left_body, group_dm_request_fingerprint,
@@ -264,6 +273,9 @@ pub use dm_leave::{
     DmLeaveCleanup,
 };
 pub use error::{MessagingError, ProvenanceRejected};
+pub use expression_make::{
+    message_is_make_request_in_tx, trigger_make_request_in_tx, PROP_EXPRESSION_MAKE,
+};
 pub use file_collection::{
     add_file_collection_item_in_tx, check_vault_original_deletion_in_tx, clamp_file_list_limit,
     decode_channel_file_cursor, decode_file_collection_cursor, decode_vault_original_cursor,
@@ -311,11 +323,11 @@ pub use identity::{
 pub use inbox::{
     clamp_inbox_limit, delete_read_inbox_items_in_tx, inbox_event_payload,
     inbox_item_reachable_in_tx, inbox_unread_count_in_tx, inbox_unread_count_within_in_tx,
-    list_inbox_in_tx, list_inbox_within_in_tx, make_preview, mark_inbox_item_read_in_tx,
-    mark_inbox_read_all_in_tx, workspaces_with_expired_inbox_items, InboxChannel, InboxCursor,
-    InboxFilter, InboxItemReadOutcome, InboxItemView, InboxMessage, InboxPage, InboxQuoted,
-    InboxReadAllOutcome, INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT, INBOX_PREVIEW_CHARS,
-    INBOX_READ_RETENTION_DAYS, INBOX_UNREAD_COUNT_CAP,
+    list_inbox_in_tx, list_inbox_within_in_tx, make_preview, make_preview_within,
+    mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx, workspaces_with_expired_inbox_items,
+    InboxChannel, InboxCursor, InboxFilter, InboxItemReadOutcome, InboxItemView, InboxMessage,
+    InboxPage, InboxQuoted, InboxReadAllOutcome, INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT,
+    INBOX_PREVIEW_CHARS, INBOX_READ_RETENTION_DAYS, INBOX_UNREAD_COUNT_CAP,
 };
 pub use interaction::{
     build_message_deleted_payload, build_message_edited_payload_with_refs, build_pin_payload,
@@ -329,6 +341,7 @@ pub use interaction::{
     StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT, MESSAGE_REACTION_LIMIT, OPENING_STREAM_REV,
     REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
 };
+pub use main_agent::{main_agent_in_tx, set_main_agent_in_tx};
 pub use member_activity::{
     touch_member_activity_in_tx, ActivityOutcome, ACTIVITY_LOCK_WAIT_SECS,
     ACTIVITY_MIN_REFRESH_SECS,
@@ -390,8 +403,9 @@ pub use mention_renotify::{
     MENTION_RENOTIFY_MIN_AGE_HOURS, MENTION_RENOTIFY_WINDOW_HOURS,
 };
 pub use message::{
-    agent_auto_reply_streak_in_tx, agent_context_window_for_member_in_tx,
-    agent_context_window_in_tx, agent_signal_thread_context_window_in_tx, build_broadcast_payload,
+    agent_auto_reply_streak_in_tx, agent_context_window_for_chain_in_tx,
+    agent_context_window_for_member_in_tx, agent_context_window_in_tx,
+    agent_signal_thread_context_window_in_tx, build_broadcast_payload,
     build_thread_updated_payload, cent_channel, clamp_history_limit, clamp_replies_limit,
     context_message_body, counts_as_thread_reply, fetch_thread_rollup_in_tx,
     find_client_message_in_tx, find_message_in_tx, guest_redacted_subscription_notice_body,

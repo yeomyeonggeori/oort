@@ -89,6 +89,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:features/sidebar/sidebarDmClosure.ts": { kind: "account", what: "닫은 DM", erased: "accountData" },
   "web:features/sidebar/sidebarSectionPreference.ts": { kind: "account", what: "사이드바 묶음 접힘(ADR-0227 D5 표의 「사이드바 접힘」)", erased: "accountData" },
   "web:features/sidebar/dmClosureCache.ts": { kind: "account", what: "DM 보임 캐시", erased: "accountData" },
+  "web:features/projects/projectMemory.ts": { kind: "account", what: "업무 화면 — 프로젝트를 본 공간, 프로젝트마다의 묶기 · 거르기", erased: "accountData" },
   "web:features/quickAsk/askAgentStore.ts": { kind: "account", what: "바로 시키기의 상대 — 칸 · 워크스페이스:멤버 열쇠", erased: "accountData" },
   "web:features/reminders/watermark.ts": { kind: "account", what: "알림 확인 기준점", erased: "accountData" },
   "web:features/notifications/preference.ts": { kind: "account", what: "알림을 껐다는 표시(ADR-0227 D5 표)", erased: "accountData" },

@@ -31,6 +31,7 @@ import {mailboxSource} from '@momo/core/features/inbox/source';
 import {actorToken, relativeLabel} from '@momo/core/features/inbox/model';
 import {idKey} from '@momo/core/features/workspace/directory';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
+import {projectQueryKeys} from '@momo/core/features/projects/api';
 import {
   composeMailbox,
   dmEntry,
@@ -313,7 +314,7 @@ function toServerFilter(filter: MailboxFilter): InboxServerFilter {
 }
 
 /** 이 서버에 인박스 투영이 있는가. 세션 동안 한 번만 묻는다. */
-function useInboxSurface(enabled: boolean) {
+export function useInboxSurface(enabled: boolean) {
   const {workspaceId} = useSession();
   const client = useQueryClient();
   return useGuardedCachedQuery({
@@ -1152,7 +1153,12 @@ export function useInvalidateMailbox() {
   const {workspaceId} = useSession();
   const client = useQueryClient();
   return useCallback(
-    () => client.invalidateQueries({queryKey: ['inbox', workspaceId]}),
+    () =>
+      Promise.all([
+        client.invalidateQueries({queryKey: ['inbox', workspaceId]}),
+        // 같은 때에 「내 확인 차례」도 다시 읽는다(#8202).
+        client.invalidateQueries({queryKey: projectQueryKeys.confirmations(workspaceId)}),
+      ]),
     [workspaceId, client],
   );
 }

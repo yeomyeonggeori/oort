@@ -219,7 +219,7 @@ describe("QuickSwitcher restoreRef owns opener focus (#1997 H-2)", () => {
     });
 
     const inbox = Array.from(document.querySelectorAll("[cmdk-item]")).find(
-      (node) => (node.textContent ?? "").includes("인박스")
+      (node) => node.getAttribute("data-command-id") === "nav.inbox"
     ) as HTMLElement | undefined;
     expect(inbox).toBeDefined();
     await act(async () => {

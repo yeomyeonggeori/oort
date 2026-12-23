@@ -409,7 +409,7 @@ async fn worker_serve_topics(
         .execute(&mut *tx)
         .await
         .expect("ws guc");
-    let res = serve_topics(&mut tx, run_id, limit)
+    let res = serve_topics(&mut tx, run_id, limit, true)
         .await
         .expect("mem_serve_topics");
     tx.commit().await.expect("commit");
@@ -430,7 +430,7 @@ async fn worker_serve_evidence(
         .execute(&mut *tx)
         .await
         .expect("ws guc");
-    let res = serve_topic_evidence(&mut tx, run_id, topic_id, item_id, message_id)
+    let res = serve_topic_evidence(&mut tx, run_id, topic_id, item_id, message_id, true)
         .await
         .expect("mem_serve_topic_evidence");
     tx.commit().await.expect("commit");
@@ -3927,13 +3927,13 @@ async fn worker_restricted_flag_derived_from_agent_run_row_not_caller() {
     // 6) Sabotage E (rollback tx): dropping DB derivation (`v_db_restricted := false`) lets
     //    `p_restricted = false` leak `t_other` on both `mem_serve_topics` and `mem_serve_topic_evidence`!
     let serve_topics_def: String = sqlx::query_scalar(
-        "SELECT pg_get_functiondef('public.mem_serve_topics(uuid,integer,boolean)'::regprocedure)",
+        "SELECT pg_get_functiondef('public.mem_serve_topics(uuid,integer,boolean,boolean)'::regprocedure)",
     )
     .fetch_one(&su)
     .await
     .expect("serve_topics_def");
     let serve_ev_def: String = sqlx::query_scalar(
-        "SELECT pg_get_functiondef('public.mem_serve_topic_evidence(uuid,uuid,uuid,uuid,boolean)'::regprocedure)",
+        "SELECT pg_get_functiondef('public.mem_serve_topic_evidence(uuid,uuid,uuid,uuid,boolean,boolean)'::regprocedure)",
     )
     .fetch_one(&su)
     .await

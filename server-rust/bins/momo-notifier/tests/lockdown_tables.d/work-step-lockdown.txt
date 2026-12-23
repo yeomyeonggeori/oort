@@ -1,0 +1,8 @@
+# work-step-lockdown (#8191; ADR-0236 WV-3a 데이터 계약): momo_app alone holds SELECT/INSERT/UPDATE on the three
+# step tables (no DELETE: an ended step is history, a need and a choice are marked).
+work_item_step
+work_item_need
+work_item_stage_choice
+allow work_item_step momo_app SELECT,INSERT,UPDATE
+allow work_item_need momo_app SELECT,INSERT,UPDATE
+allow work_item_stage_choice momo_app SELECT,INSERT,UPDATE

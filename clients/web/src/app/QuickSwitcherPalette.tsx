@@ -37,6 +37,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useSession } from "@/app/session";
+import { useArchivedChannels } from "@/features/channels/useChannelArchive";
 import {
   channelLabelParts,
   dmPeer,
@@ -67,10 +68,7 @@ import {
   useTransientStatus,
 } from "@/features/common/useTransientStatus";
 import { useSurfaceProvidedPredicate } from "@/features/capabilities/useSurfaceProvided";
-import {
-  isSurfaceProvided,
-  serverSurface,
-} from "@momo/core/features/capabilities/serverSurfaces";
+import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import {
   channelIdInPath,
   isSearchable,
@@ -156,15 +154,11 @@ const groupHeadingClass =
   "[&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:font-medium " +
   "[&_[cmdk-group-heading]]:text-ink-muted";
 
-/**
- * 메시지 검색이라는 목적지의 이름 (이슈 #1146 N4).
- *
- * 이 팔레트가 「멤버 ↔ 디렉터리」에서 세운 규칙 그대로다 — 한 목적지는 이름이
- * 하나이고, 그 이름은 **도착하는 표면이 쓰는 말**이다. 다른 점은 이번엔 그 말을
- * 여기 적지 않고 코어의 표면 판정표에서 든다는 것뿐이다: 이 항목·사이드바 줄·
- * 라우트의 제목이 각자 적으면 셋이 갈라지고, 실제로 사이드바가 갈라져 있었다.
- */
-const SEARCH_SURFACE_NAME = serverSurface("messageSearch").label;
+/** 줄의 이름. 사전 키가 있으면 보는 사람의 언어로 말한다. */
+function commandLabel(formatMessage: ReturnType<typeof useFormatMessage>, command: PaletteCommand): string {
+  if (command.agentName !== undefined) return formatMessage("quickAsk.palette.agentModel", { name: command.agentName });
+  return command.titleKey ? formatMessage(command.titleKey) : command.title;
+}
 
 // =============================================================================
 // 「명령」 그룹 (ADR-0186 D1).
@@ -289,10 +283,10 @@ function CommandRow({
   // 재지정된 키를 힌트가 다시 읽게 한다 (#3281).
   useShortcutBindingsVersion();
   const shortcut = SHORTCUT_BY_COMMAND_ID.get(command.id);
-  const label = command.titleKey ? formatMessage(command.titleKey) : command.title;
+  const label = commandLabel(formatMessage, command);
+  const meta = command.metaKey ? formatMessage(command.metaKey) : command.meta;
   const baseTerms = commandSearchTerms(command);
-  const searchTerms =
-    command.titleKey && !baseTerms.includes(label) ? [label, ...baseTerms] : baseTerms;
+  const searchTerms = baseTerms.includes(label) ? baseTerms : [label, ...baseTerms];
   return (
     <Command.Item
       role="option"
@@ -316,8 +310,8 @@ function CommandRow({
         aria-hidden="true"
       />
       {label}
-      {command.meta !== undefined && (
-        <span className="text-meta text-ink-muted">{command.meta}</span>
+      {meta !== undefined && (
+        <span className="text-meta text-ink-muted">{meta}</span>
       )}
       {/* 키캡은 단축키 정본의 `keycaps` 그대로다. 도움말과 같은 상자를 쓴다
           (`Keycaps`): 두 자리가 각자 적으면 같은 키가 두 모양으로 늙는다.
@@ -372,6 +366,7 @@ export function QuickSwitcherPalette({
   const location = useLocation();
   const { showNav: showDrafts } = useDraftsPanel();
   const { groups } = useChannels(workspaceId);
+  const archivedChannels = useArchivedChannels(workspaceId).channels;
   // 빠른 이동의 채널 줄은 클라이언트가 차례를 정한다(같은 점수끼리 이 차례): 화면 언어·숫자는 값으로 (ADR-0225 D12).
   const channelLocale = useChannelNameLocale();
   const channelRows = useMemo(
@@ -489,6 +484,8 @@ export function QuickSwitcherPalette({
   }, [conversing]);
 
   const searchProvided = isSurfaceProvided("messageSearch");
+  // 메시지 검색이라는 목적지의 이름(#1146 N4). 묶음 머리와 「없어요」 문장이 같은 말로 그 자리를 가리킨다.
+  const searchName = formatMessage("search.entry.phoneTitle");
   // #2780: 작업 콘솔 줄은 온라인 호스트가 있을 때만 선다(정적 표가 아니다).
   const surfaceProvided = useSurfaceProvidedPredicate();
   // 팔레트에 친 말. 메시지 검색으로 넘길 때 그대로 들고 간다.
@@ -635,7 +632,7 @@ export function QuickSwitcherPalette({
   const commandGroup =
     commands.length > 0 ? (
       
-          <Command.Group heading="명령">
+          <Command.Group heading={formatMessage("chat.composer.commandListTitle")}>
             {commands.map((command) => (
               <CommandRow
                 key={command.id}
@@ -663,14 +660,14 @@ export function QuickSwitcherPalette({
     return commands.some((command) => {
       if (command.kind !== "client") return false;
       const names = [
-        ...command.title.toLowerCase().split(/\s+/),
+        ...`${command.title} ${commandLabel(formatMessage, command)}`.toLowerCase().split(/\s+/),
         ...(command.slash
           ? [command.slash.name, ...command.slash.aliases].map((name) => name.toLowerCase())
           : []),
       ];
       return words.every((word) => names.some((name) => name.startsWith(word)));
     });
-  }, [typed, commands]);
+  }, [typed, commands, formatMessage]);
 
   /**
    * 채널 · 사람의 **이름**을 치고 있는가. 그러면 그 줄이 맨 앞이고 ↵는 거기로 간다(「이름은 가고 문장은 시킨다」).
@@ -854,7 +851,7 @@ export function QuickSwitcherPalette({
   // 이름으로 찾는 묶음 넷(채널 · 참여하지 않은 채널 · 다이렉트 메시지 · 사람). 자리는 친 말이 정한다(위 `namesFirst`).
   const nameGroups = (
     <>
-      <Command.Group heading="채널">
+      <Command.Group heading={formatMessage("sidebar.section.channels")}>
         {canBrowse && (
           <Command.Item role="option"
             className={itemClass}
@@ -879,7 +876,7 @@ export function QuickSwitcherPalette({
             ) : (
               <Hash className="size-4 opacity-70" />
             )}
-            {channel.name ?? "이름 없는 채널"}
+            {channel.name ?? formatMessage("workspace.directory.unnamedChannel")}
           </Command.Item>
         ))}
       </Command.Group>
@@ -906,7 +903,7 @@ export function QuickSwitcherPalette({
       )}
 
       {groups.dms.length > 0 && (
-        <Command.Group heading="다이렉트 메시지">
+        <Command.Group heading={formatMessage("sidebar.section.dms")}>
           {groups.dms.map((channel) => {
             // Same rule as the sidebar and the directory: the name decides
             // the row only when the workspace has one member by that name.
@@ -943,7 +940,7 @@ export function QuickSwitcherPalette({
       )}
 
       {people.length > 0 && (
-        <Command.Group heading="사람">
+        <Command.Group heading={formatMessage("memberList.group.people")}>
           {people.map(({ member, selectable, reasonKey }) => (
             <Command.Item role="option"
               key={member.id}
@@ -977,7 +974,7 @@ export function QuickSwitcherPalette({
                * surfaces do not invent two vocabularies for one status. */}
               {reasonKey && <span className="text-meta text-warn">{formatMessage(reasonKey)}</span>}
               {dm.pendingMemberId === member.id && (
-                <span className="text-meta text-ink-muted">여는 중</span>
+                <span className="text-meta text-ink-muted">{formatMessage("hostedAgents.entry.opening")}</span>
               )}
             </Command.Item>
           ))}
@@ -1024,7 +1021,7 @@ export function QuickSwitcherPalette({
               : conversing
                 ? formatMessage("quickAsk.box.followUp")
                 : target.kind === "none"
-                  ? "채널, 사람, 설정으로 이동"
+                  ? formatMessage("quickAsk.palette.goTo")
                   : formatMessage("quickAsk.box.label")
           }
           data-testid="quick-switcher-input"
@@ -1053,8 +1050,8 @@ export function QuickSwitcherPalette({
               곳을 가리키게 된다 (이슈 #1146 N4 — 1차의 사이드바가 「검색」이라
               적고 있는 동안 이 문장은 「메시지 검색」을 가리키고 있었다). */}
           {searchProvided
-            ? `이름이 일치하는 채널이나 사람이 없어요. 메시지 본문은 아래 ${SEARCH_SURFACE_NAME}에서 찾을 수 있어요.`
-            : "일치하는 채널이나 사람이 없어요. 다른 이름으로 검색하세요."}
+            ? formatMessage("quickAsk.palette.emptyNames", { search: searchName })
+            : formatMessage("quickAsk.palette.emptyNoSearch")}
         </Command.Empty>}
 
         {/* 메시지 검색은 팔레트 안에서 실행되지 않고 자기 표면으로 데려간다
@@ -1079,7 +1076,7 @@ export function QuickSwitcherPalette({
             안 맞으면 사라지는 것이 맞으므로 그 그룹에 남는다.
 
             그룹 머리글이 표면 이름을 **한 번** 말하고(#1146 N4), 두 줄은 각자
-            범위만 말한다. `Command.Empty`가 「아래 {SEARCH_SURFACE_NAME}에서
+            범위만 말한다. `Command.Empty`가 「아래 {searchName}에서
             찾을 수 있습니다」라고 가리키는 그 이름이 이 머리글이다. */}
         {/* 친 말이 명령 이름과 맞으면 「명령」이 검색 두 줄보다 **앞**에 선다
             (#2943 design-review H-2, 시안 ① ⌘K: 「ai 연결」 ↵ = 카드 열기).
@@ -1089,10 +1086,10 @@ export function QuickSwitcherPalette({
         {commandsFirst && commandGroup}
         {namesFirst && nameGroups}
         {searchProvided && (
-          <Command.Group heading={SEARCH_SURFACE_NAME} forceMount>
+          <Command.Group heading={searchName} forceMount>
             <Command.Item role="option"
               className={itemClass}
-              value={`${SEARCH_SURFACE_NAME} 전체에서 검색 찾기 search messages everywhere`}
+              value={`${searchName} 전체에서 검색 찾기 search messages everywhere`}
               data-testid="switcher-message-search"
               forceMount
               onSelect={() => go(searchRoutePath(typed))}
@@ -1118,7 +1115,7 @@ export function QuickSwitcherPalette({
             {currentChannel !== null && (
               <Command.Item role="option"
                 className={itemClass}
-                value={`${SEARCH_SURFACE_NAME} 이 채널에서 검색 찾기 search in this channel`}
+                value={`${searchName} 이 채널에서 검색 찾기 search in this channel`}
                 data-testid="switcher-message-search-channel"
                 forceMount
                 onSelect={() => go(searchRoutePath(typed, currentChannel.id))}
@@ -1174,7 +1171,7 @@ export function QuickSwitcherPalette({
             사람 섹션의 선택 불가 이름과 같은 규율이다 — 이름은 찾히고, Enter는
             답하지 않으며, 왜인지가 같은 줄에 적혀 있다. */}
         {workspaceActions !== null && workspaceActions.length > 0 && (
-          <Command.Group heading="워크스페이스 행동">
+          <Command.Group heading={formatMessage("quickAsk.palette.actions")}>
             {workspaceActions.map((action) => {
               // 목적지를 **알고** 그리로 갈 수 있어야 줄이 열린다 (R2 M-R2-1).
               // 코어의 표는 행동 id 를 주소로 옮기고, 그 주소에 도착할 수
@@ -1238,7 +1235,7 @@ export function QuickSwitcherPalette({
         {searchProvided && isSearchable(typed) && (
           <MessageHitsGroup
             search={messageSearch}
-            places={[...groups.channels, ...groups.dms]}
+            places={[...groups.channels, ...groups.dms, ...archivedChannels]}
             directory={directory}
             selfMemberId={session.member.id}
             onOpen={go}

@@ -22,7 +22,8 @@ const CHIPS = 3;
 export interface WorkFilterItem extends PickerItem { chip?: ReactNode }
 
 export interface WorkViewBarProps {
-  counts: Record<WorkQuickFilter, number>;
+  /** 셀 수 있는 것만. 서버가 주지 않는 상태는 0이 아니라 칸 자체가 없다. */
+  counts: Partial<Record<WorkQuickFilter, number>>;
   quick: WorkQuickFilter | null;
   onQuick: (next: WorkQuickFilter | null) => void;
   query: string;
@@ -32,19 +33,21 @@ export interface WorkViewBarProps {
   onPicked: (next: string[]) => void;
   /** 바로 거르기 · 찾는 말 · 고른 것을 모두 지운다. */
   onClear: () => void;
+  /** 묶기. 묶는 꼴이 정해진 화면(흐름)은 비워 둔다. */
   groups: readonly PickerItem[];
   group: string;
   onGroup: (next: string) => void;
-  /** 시간대로 보기(하고 있음 → 오늘 끝남 → 어제 …). 켜면 묶기 단추가 「시간대」로 바뀐다. */
-  byTime: boolean;
-  onByTime: (next: boolean) => void;
-  onNew: () => void;
+  /** 시간대로 보기(하고 있음 → 오늘 끝남 → 어제 …). 켜면 묶기 단추가 「시간대」로 바뀐다. 시각을 모르는 목록은 넘기지 않는다. */
+  byTime?: boolean;
+  onByTime?: (next: boolean) => void;
+  /** 새 업무. 읽기만 하는 목록은 넘기지 않는다. */
+  onNew?: () => void;
 }
 
 const TOOL = "work-view-tool rounded-button-sm press-instant-fill hover:bg-surface-hover aria-expanded:bg-surface-hover focus-visible:focus-ring";
 
 export function WorkViewBar(props: WorkViewBarProps) {
-  const { counts, quick, onQuick, query, onQuery, filters, picked, onPicked, onClear, groups, group, onGroup, byTime, onByTime, onNew } = props;
+  const { counts, quick, onQuick, query, onQuery, filters, picked, onPicked, onClear, groups, group, onGroup, byTime = false, onByTime, onNew } = props;
   const formatMessage = useFormatMessage();
   const [finding, setFinding] = useState(false);
   // Esc로 찾기를 접으면 칸이 사라지므로 초점을 열었던 단추로 돌려준다. 다른 곳을 눌러 접힌 때는 그대로 둔다.
@@ -64,7 +67,7 @@ export function WorkViewBar(props: WorkViewBarProps) {
     <div className="work-view-bar" role="group" aria-label={formatMessage("workItems.viewBar.label")}>
       <div className="work-view-bar-row">
         <div className="work-view-quick">
-          {QUICK.map((state) => (
+          {QUICK.filter((state) => counts[state] !== undefined).map((state) => (
             <button key={state} type="button" aria-pressed={quick === state} onClick={() => onQuick(quick === state ? null : state)} className={TOOL}>
               {formatMessage(WORK_STATE_KEY[state])}
               <span data-numeric="" data-work-state={state} data-zero={counts[state] === 0 ? "" : undefined} className="work-view-count">{counts[state]}</span>
@@ -125,34 +128,40 @@ export function WorkViewBar(props: WorkViewBarProps) {
               <X aria-hidden="true" />
             </IconButton>
           ) : null}
-          <Picker
-            label={groupByWord}
-            width="sm"
-            align="end"
-            items={groups}
-            value={byTime ? [] : [group]}
-            onPick={onGroup}
-            trigger={
-              <button type="button" aria-label={[groupByWord, groupWord].join(", ")} className={TOOL}>
-                <Layers aria-hidden="true" className="size-4 text-icon" />
-                <span className="work-view-word">{groupWord}</span>
-              </button>
-            }
-          />
-          <IconButton
-            label={formatMessage("workItems.viewBar.byTime")}
-            size="sm"
-            variant={byTime ? "default" : "ghost"}
-            aria-pressed={byTime}
-            className={cn("tap-target", !byTime && "text-icon")}
-            onClick={() => onByTime(!byTime)}
-          >
-            <Eye aria-hidden="true" />
-          </IconButton>
-          <Button size="sm" aria-label={formatMessage("workItems.list.new")} className="work-view-new tap-target" onClick={onNew}>
-            <Plus aria-hidden="true" />
-            <span>{formatMessage("workItems.list.new")}</span>
-          </Button>
+          {groups.length === 0 ? null : (
+            <Picker
+              label={groupByWord}
+              width="sm"
+              align="end"
+              items={groups}
+              value={byTime ? [] : [group]}
+              onPick={onGroup}
+              trigger={
+                <button type="button" aria-label={[groupByWord, groupWord].join(", ")} className={TOOL}>
+                  <Layers aria-hidden="true" className="size-4 text-icon" />
+                  <span className="work-view-word">{groupWord}</span>
+                </button>
+              }
+            />
+          )}
+          {onByTime ? (
+            <IconButton
+              label={formatMessage("workItems.viewBar.byTime")}
+              size="sm"
+              variant={byTime ? "default" : "ghost"}
+              aria-pressed={byTime}
+              className={cn("tap-target", !byTime && "text-icon")}
+              onClick={() => onByTime(!byTime)}
+            >
+              <Eye aria-hidden="true" />
+            </IconButton>
+          ) : null}
+          {onNew ? (
+            <Button size="sm" aria-label={formatMessage("workItems.list.new")} className="work-view-new tap-target" onClick={onNew}>
+              <Plus aria-hidden="true" />
+              <span>{formatMessage("workItems.list.new")}</span>
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

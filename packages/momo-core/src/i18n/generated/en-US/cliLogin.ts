@@ -230,6 +230,12 @@ export const catalog: MessageCatalog = {
       "value": "That password is not correct. Enter it again."
     }
   ],
+  "cliLogin.consent.pickProject": [
+    {
+      "type": 0,
+      "value": "Choose a project before you can allow this."
+    }
+  ],
   "cliLogin.consent.presetHint": [
     {
       "type": 0,
@@ -425,7 +431,7 @@ export const catalog: MessageCatalog = {
   "cliLogin.custom.workUnavailable": [
     {
       "type": 0,
-      "value": "Not available until work items are enabled."
+      "value": "Available only when you choose a project."
     }
   ],
   "cliLogin.custom.workWriteLabel": [

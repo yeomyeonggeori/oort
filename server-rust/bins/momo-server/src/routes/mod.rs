@@ -9,6 +9,7 @@ pub mod agent_credentials;
 pub mod agent_gateway;
 /// ADR-0186 증보 v5 U-a~U-d / #4704 — `oort_action_initiate`: an approval card nobody asked for.
 pub mod agent_initiative;
+pub mod agent_invites;
 pub mod agent_media;
 pub mod agent_mentions;
 /// #6651 (ADR-0229 D1-3 · R06) — owner notifications when a workspace admin stops or removes a personal agent.
@@ -51,7 +52,12 @@ pub mod cloud_box_runner;
 pub mod cloud_boxes;
 pub mod cloud_hosts;
 pub mod cohosted_agent;
+/// ADR-0239 D1 ~ D4 (#8126) — the newest line of each conversation.
+pub mod conversations;
 pub mod credits;
+/// #8164 (ADR-0201 증보 2026-12-22 KX) — `POST …/default-identity`: a workspace owner or admin seats
+/// 코메토 in a workspace that already exists; and the one-time seat of a password-installed server.
+pub mod default_identity;
 /// ADR-0208 D4 — the send composition `POST …/messages` and the scheduler share.
 pub(crate) mod deliver;
 /// ADR-0216 (#4660): developer tokens — issue, list, revoke, whoami, self-revoke.
@@ -74,6 +80,8 @@ pub mod ephemeral;
 /// #1222 — 이벤트 구독: what leaves the workspace, and who said it could.
 pub mod event_subscriptions;
 pub mod expression_grants;
+/// ADR-0218 §22 (#8136) — the send's `expressionMake` field: a words-only 「만들기」 request.
+pub(crate) mod expression_make;
 pub mod expression_photo;
 pub mod expressions;
 /// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
@@ -96,6 +104,8 @@ pub mod join;
 /// ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status reduction.
 pub mod live_activity;
 pub mod login_relay;
+/// ADR-0239 D7 (#8125) — the agent on a person's button.
+pub mod main_agent;
 /// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document
 /// (human app session only, closed values <= 16KB, optimistic rev CAS, no outbox/audit).
 pub mod member_appearance;
@@ -193,6 +203,8 @@ pub mod work_hosts;
 pub mod work_instructions;
 /// #6070 (ADR-0222 원장-2) — work item progress log, D3 run-ledger merge, thin frame and R1 retry.
 pub mod work_item_events;
+/// #8191 (ADR-0236 WV-3a) — how a project's item moves along its stages; no route lives here.
+pub mod work_item_flow;
 /// #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — departure handoff queue, home-channel manager notifications, and held question cards.
 pub mod work_item_handoffs;
 /// #7265 (ADR-0222 원장-3) — work item links (PR · issue), human confirm.
@@ -201,6 +213,9 @@ pub mod work_item_links;
 pub mod work_item_list;
 pub mod work_item_participants;
 /// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
+/// #8191 (ADR-0236 WV-3a) — confirm · move · needs · accept · redact (app session only).
+pub mod work_item_steps;
+pub mod work_item_take;
 pub mod work_items;
 pub mod work_kill;
 pub mod work_permissions;

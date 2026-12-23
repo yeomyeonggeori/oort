@@ -56,6 +56,10 @@ vi.mock("@/features/workTab/jobs/WorkJobsRoute", async () => {
   };
 });
 
+// 볼 프로젝트가 없는 사람의 /work다(#8202). 프로젝트 화면으로 가는 길은 features/projects/ProjectsRoute.test.tsx가 잰다.
+vi.mock("@/app/session", async (importOriginal) => ({ ...(await importOriginal<object>()), useSession: () => ({ workspaceId: "w" }) }));
+vi.mock("@/features/projects/useProjects", () => ({ useProjectsEntry: () => "jobs" }));
+
 const { WorkRoute } = await import("./WorkRoute");
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };

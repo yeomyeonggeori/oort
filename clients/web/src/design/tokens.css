@@ -11,6 +11,7 @@
 @import "./appearance/theme-gallery.css";
 @import "./styles/cometto.css";
 @import "./styles/work-parts.css";
+@import "./styles/work-projects.css";
 
 /* =============================================================================
  * oort design tokens — 새벽하늘(Dawn Sky), 디자인 시스템 2.0 (ADR-0189).
@@ -3067,6 +3068,14 @@
   @media (width < 600px) {
     & [data-decision],
     & [data-testid^="agent-work-panel-stop-"]:is(button) {
+      min-inline-size: calc(var(--tap-target) * 1.5);
+    }
+  }
+}
+/* 같은 까닭으로, 승인 카드와 업무의 확인 단추. */
+@utility decision-pills {
+  @media (width < 600px) {
+    & [data-decision] {
       min-inline-size: calc(var(--tap-target) * 1.5);
     }
   }

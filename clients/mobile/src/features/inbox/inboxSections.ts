@@ -1,6 +1,6 @@
 import type {MailboxEntry, MailboxFilter} from '@momo/core/features/inbox/mailbox';
 import type {FeedItem, InboxFilter} from '@momo/core/features/inbox/model';
-import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+import type {ServerWorkConfirmation, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 
 import type {InboxSignalItem} from './inboxSignalModel';
 
@@ -59,7 +59,7 @@ export function inboxTabsFor(input: {
 
 /**
  * 칩 수 표시 규칙 (AC4 · Q3):
- * - `처리할 일`(`needs-action`): 결정 가능한 대기 승인 수(`needsMe.approvals`)
+ * - `처리할 일`(`needs-action`): 결정 가능한 대기 승인과 내가 확인할 업무의 수(`needsMe.approvals`)
  * - `멘션`(`mentions`): 안 읽은 멘션 수(`needsMe.mentions`)
  * - 나머지 칩은 모두 0(숨김). 끝난 결정·팀 기억 알림·신호는 칩 수에 더하지 않는다.
  */
@@ -108,6 +108,14 @@ export type InboxTodoEntry =
       mailboxEntry?: MailboxEntry;
     }
   | {
+      /** 내 확인을 기다리는 업무(#8202). 정해지면 서버가 목록에서 빼므로 「끝난 일」에는 서지 않는다. */
+      kind: 'work-confirm';
+      key: string;
+      atMs: number;
+      settled: false;
+      row: ServerWorkConfirmation;
+    }
+  | {
       kind: 'team-memory';
       key: string;
       atMs: number;
@@ -136,6 +144,7 @@ export function partitionTodoItems(input: {
   mailboxTaskByKey?: ReadonlyMap<string, MailboxEntry>;
   teamMemoryNotices: readonly TeamMemoryAdminNotice[];
   signals: readonly InboxSignalItem[];
+  confirmations?: readonly ServerWorkConfirmation[];
   /**
    * 「전체」 탭(P1-A2)은 읽은 팀 기억 알림도 알림 묶음에 남겨 둔다(기존 `all` 조건).
    * 「처리할 일」 칩(P1-A4)은 읽은 알림을 「끝난 일」로 분리한다.
@@ -176,6 +185,10 @@ export function partitionTodoItems(input: {
       item,
       mailboxEntry: input.mailboxTaskByKey?.get(item.key),
     });
+  }
+
+  for (const row of input.confirmations ?? []) {
+    pushUnique({kind: 'work-confirm', key: `work-confirm:${row.stepId}`, atMs: row.requestedAtMs, settled: false, row});
   }
 
   for (const notice of input.teamMemoryNotices) {

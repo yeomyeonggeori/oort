@@ -935,7 +935,7 @@ async fn the_stdio_bridge_works_against_the_real_door() {
         .iter()
         .map(|tool| tool.name)
         .collect();
-    assert_eq!(tools.len(), 15, "{tools:?}");
+    assert_eq!(tools.len(), 17, "{tools:?}");
     assert_eq!(tools, expected, "{tools:?}");
     assert!(
         tools.iter().all(|name| name.starts_with("oort_me_")),

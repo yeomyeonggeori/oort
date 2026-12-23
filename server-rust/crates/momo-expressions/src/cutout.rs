@@ -125,21 +125,30 @@ fn band_colour(image: &RgbaImage) -> Option<[u8; 3]> {
     (median[3] >= 128).then_some([median[0], median[1], median[2]])
 }
 
+/// The first and last column and row of `rect` (`x, y, w, h`) that hold a pixel of the subject,
+/// counted from the corner of `rect`: `(x0, y0, x1, y1)`, both ends included.
+pub(crate) fn subject_box(
+    image: &RgbaImage,
+    (left, top, w, h): (u32, u32, u32, u32),
+) -> Option<(u32, u32, u32, u32)> {
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0u32, 0u32);
+    for y in 0..h {
+        for x in 0..w {
+            if image.get_pixel(left + x, top + y).0[3] >= SUBJECT_ALPHA {
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+    }
+    (x0 <= x1 && y0 <= y1).then_some((x0, y0, x1, y1))
+}
+
 /// Crop to the pixels that belong to the subject, with a small margin.
 fn crop_to_subject(image: &RgbaImage) -> Option<RgbaImage> {
     let (w, h) = image.dimensions();
-    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0u32, 0u32);
-    for (x, y, pixel) in image.enumerate_pixels() {
-        if pixel.0[3] >= SUBJECT_ALPHA {
-            x0 = x0.min(x);
-            y0 = y0.min(y);
-            x1 = x1.max(x);
-            y1 = y1.max(y);
-        }
-    }
-    if x0 > x1 || y0 > y1 {
-        return None;
-    }
+    let (x0, y0, x1, y1) = subject_box(image, (0, 0, w, h))?;
     let margin = ((x1 - x0 + 1).max(y1 - y0 + 1) * MARGIN_PERCENT / 100).max(1);
     let left = x0.saturating_sub(margin);
     let top = y0.saturating_sub(margin);
@@ -148,8 +157,22 @@ fn crop_to_subject(image: &RgbaImage) -> Option<RgbaImage> {
     Some(image::imageops::crop_imm(image, left, top, right - left + 1, bottom - top + 1).to_image())
 }
 
-/// Take the background off `image`. See the module docs for the three outcomes.
+/// Take the background off `image` and crop it to the subject. See the module docs for the three
+/// outcomes.
 pub fn cut_out(image: &RgbaImage) -> Cut {
+    let cut = erase(image);
+    if cut.outcome == Outcome::Untouched {
+        return cut;
+    }
+    match crop_to_subject(&cut.image) {
+        Some(image) => Cut { image, ..cut },
+        None => untouched(image),
+    }
+}
+
+/// [`cut_out`] without the crop: the picture keeps its own size, so a sheet of poses keeps its cells
+/// (the motion assembler trims each cell itself, ADR-0218 §22 R10).
+pub(crate) fn erase(image: &RgbaImage) -> Cut {
     let (w, h) = image.dimensions();
     if w < MIN_EDGE || h < MIN_EDGE || u64::from(w) * u64::from(h) > MAX_PIXELS {
         return untouched(image);
@@ -159,12 +182,9 @@ pub fn cut_out(image: &RgbaImage) -> Cut {
     // 1. The model already cut it out.
     let transparent = image.pixels().filter(|pixel| pixel.0[3] == 0).count() as u64;
     if transparent * 100 >= total * MODEL_TRANSPARENT_MIN_PERCENT {
-        return match crop_to_subject(image) {
-            Some(image) => Cut {
-                image,
-                outcome: Outcome::Model,
-            },
-            None => untouched(image),
+        return Cut {
+            image: image.clone(),
+            outcome: Outcome::Model,
         };
     }
 
@@ -254,12 +274,9 @@ pub fn cut_out(image: &RgbaImage) -> Cut {
             out.put_pixel(x, y, Rgba([rgb[0], rgb[1], rgb[2], opacity]));
         }
     }
-    match crop_to_subject(&out) {
-        Some(cropped) => Cut {
-            image: cropped,
-            outcome: Outcome::Erased,
-        },
-        None => untouched(image),
+    Cut {
+        image: out,
+        outcome: Outcome::Erased,
     }
 }
 

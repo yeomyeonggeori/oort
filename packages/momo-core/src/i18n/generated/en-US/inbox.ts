@@ -357,13 +357,13 @@ export const catalog: MessageCatalog = {
   "inbox.detailEmpty.composed": [
     {
       "type": 0,
-      "value": "Choose an item on the left to open its conversation and reply input here. Marking it read also marks earlier messages in the same channel as read."
+      "value": "Choose an item on the left to open its conversation and reply input here."
     }
   ],
   "inbox.detailEmpty.server": [
     {
       "type": 0,
-      "value": "Choose an item on the left to open its conversation and reply input here. Opening an item marks only that item as read and does not move the channel's read position."
+      "value": "Choose an item on the left to open its conversation and reply input here."
     }
   ],
   "inbox.empty.allDetail": [
