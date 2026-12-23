@@ -575,12 +575,14 @@ components:
         (plus fixed-window hourly/daily/pair/pending-room caps and DB 1-hour hard cap); renaming
         a group DM (`PATCH …/dms/{ch}`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER`),
         default 30.
-        Two reads have budgets of their own:
+        Three reads have budgets of their own:
         a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
         amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120, and batch resolution
         of structured message references (`POST …/message-refs/resolve`, ADR-0226 D10,
         `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER`), default 60 (in-process sliding window: resets
-        on restart and scales with replica count). Cancelling a scheduled
+        on restart and scales with replica count). So has the newest line of each conversation
+        (`GET …/conversations/latest`, ADR-0239 D4, `RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER`), default 60.
+        Cancelling a scheduled
         message, editing a message (`PATCH …/messages/{id}`, which streaming answers
         use) and every other read except the two below are not budgeted. Retrying with the
         same `clientMsgId` after a 429 is safe. The link-card proxies

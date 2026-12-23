@@ -130,6 +130,7 @@ GET	/v1/workspaces/{ws}/cloud-boxes	routes::cloud_boxes::list	auth::require_prin
 GET	/v1/workspaces/{ws}/cloud-boxes/mine	routes::cloud_boxes::mine	auth::require_principal	-
 GET	/v1/workspaces/{ws}/cohosted-agent	routes::cohosted_agent::status	auth::require_principal	-
 GET	/v1/workspaces/{ws}/cohosted-agent/models	routes::cohosted_agent::models	auth::require_principal	-
+GET	/v1/workspaces/{ws}/conversations/latest	routes::conversations::latest	auth::require_principal	member_write(rate_limit::MemberWrite::ConversationLatest)
 GET	/v1/workspaces/{ws}/dev-access	routes::dev_access::policy	auth::require_principal	-
 GET	/v1/workspaces/{ws}/dev-access/authorization-requests/preview	routes::dev_login_oauth::preview	auth::require_principal	-
 GET	/v1/workspaces/{ws}/dev-access/credentials	routes::dev_access::list	auth::require_principal	-
@@ -167,6 +168,7 @@ GET	/v1/workspaces/{ws}/invites/{invite}	routes::invites::get_one	auth::require_
 GET	/v1/workspaces/{ws}/members	routes::roster::roster	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/app-runtimes	routes::app_runtimes::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::get	auth::require_principal	-
+GET	/v1/workspaces/{ws}/members/me/main-agent	routes::main_agent::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/personal-external-registration	routes::hosted_agent_connections::personal_registration	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/sidebar-prefs	routes::sidebar_prefs::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/{member}/avatar/content	routes::member_avatar::content	auth::require_principal	-
@@ -504,6 +506,7 @@ PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/dm-approvals/{chan
 PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell	routes::hosted_agent_doorbell::register	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/inbox/{item}/read	routes::inbox::read_item	auth::require_principal	dev_credential::dev_path_only_gate
 PUT	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/members/me/main-agent	routes::main_agent::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/members/me/sidebar-prefs	routes::sidebar_prefs::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/messages/{id}/pin	routes::messages::pin_message	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}	routes::messages::add_reaction	auth::require_principal	dev_credential::dev_path_only_gate

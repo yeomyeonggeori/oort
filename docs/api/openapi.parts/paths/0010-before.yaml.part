@@ -10729,6 +10729,129 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/conversations/latest:
+    get:
+      tags: [channel]
+      operationId: getLatestConversationLines
+      summary: The newest line of each conversation the caller is in.
+      description: >
+        ADR-0239 D1 ~ D4. A person's full app session only: agents, developer connections, signed work hosts
+        and push tokens are 403. Unarchived channels and DMs the caller is in now, newest line first. A line
+        is the newest live message of the main flow (top-level, or a reply also sent to the channel; no tool
+        records, system lines or work-session cards). A conversation with no such line is not in the answer;
+        draw it as an empty row. Read from the messages every time: a deleted one gives way to the one before
+        it. Never store it. The channel lists do not change; join by `channelId`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: limit
+          in: query
+          required: false
+          description: 1…500, default 500.
+          schema: {type: integer, minimum: 1, maximum: 500}
+      responses:
+        "200":
+          description: The lines. `Cache-Control` is `no-store`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationsLatestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active member's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: The read took too long (`conversations_busy`). Keep the screen as it is and ask again after `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/members/me/main-agent:
+    get:
+      tags: [membership]
+      operationId: getMainAgent
+      summary: The agent the caller put on their button.
+      description: >
+        ADR-0239 D7. `null` is the workspace's default. Also `null` when the stored agent left, was
+        suspended or archived, became someone's own, or is no longer on the caller's roster. A resting agent
+        is still the answer: draw the default until it is back.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The caller's choice.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MainAgent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active member's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [membership]
+      operationId: setMainAgent
+      summary: Choose the agent on the caller's button.
+      description: >
+        ADR-0239 D7. An active team agent on the caller's roster, or `null` for the default. It only
+        chooses a face: who may call, read or pay does not change. The choice goes when either of the two
+        leaves the workspace.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MainAgent"
+      responses:
+        "200":
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MainAgent"
+        "400":
+          description: The key is missing, the id is malformed, or there is another field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active member's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No agent the caller may choose has this id. Someone's own agent and an unseen one answer the same.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/members/me/appearance:
     get:
       tags: [membership]

@@ -107,6 +107,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
         rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
         rate_limit_message_search_per_member = config.rate_limit.message_search_per_member_limit,
+        rate_limit_conversation_latest_per_member = config.rate_limit.conversation_latest_per_member_limit,
         rate_limit_photo_model_per_member = config.rate_limit.photo_model_per_member_limit,
         rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
         rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
@@ -303,6 +304,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER",
             config.rate_limit.message_search_per_member_limit,
             "searching workspace or channel messages",
+        ),
+        (
+            "RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER",
+            config.rate_limit.conversation_latest_per_member_limit,
+            "reading the newest line of each conversation",
         ),
         (
             "RATE_LIMIT_PHOTO_MODEL_PER_MEMBER",
