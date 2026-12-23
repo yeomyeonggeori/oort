@@ -11,9 +11,9 @@
 //!
 //! Decisions a reader will look for:
 //!
-//! * **Two layers** (ADR-0216 D19). Only list, get, create and close admit a verified
-//!   developer connection for this person with the effective work scopes. Every other
-//!   operation still requires the full app session. See `tests/work_item_gates.rs`.
+//! * **Two layers** (ADR-0216 D19). Only list, get, create and close here — and the one report route of
+//!   `work_item_reports` (#8080) — admit a verified developer connection for this person with the
+//!   effective work scopes. Every other operation still requires the full app session. See `tests/work_item_gates.rs`.
 //! * **The server names the requester.** The create body is closed (`deny_unknown_fields`):
 //!   `requestedBy`, `onBehalfOf`, `assignee` or an actor field is a 400 before any
 //!   connection. Requester, on-behalf-of, creator and assignee are all the authenticated caller
@@ -102,6 +102,7 @@ use crate::routes::work_item_handoffs::{
     lock_member_for_handoff_serialization_in_tx, lock_pending_handoff_for_item_in_tx,
     may_reassign_work_item, resolve_handoff_and_release_questions_in_tx, settle_work_item_db,
 };
+use crate::routes::work_item_reports::load_tool_reports_in_tx;
 use crate::AppState;
 
 /// `GET …/work-items` lives with its filters (#7266); the route table and the gate tests keep this path.
@@ -150,35 +151,37 @@ pub const TITLE_MAX_CHARS: usize = 200;
 pub const DEFAULT_PAGE: i64 = 50;
 pub const MAX_PAGE: i64 = 100;
 
-/// See [`visible_item_sql`]; a macro only so that both constants are one text.
-macro_rules! title_above_floor {
-    () => {
-        "(w.title_message_seq IS NULL OR ms.history_from_seq IS NULL \
-          OR w.title_message_seq >= ms.history_from_seq)"
-    };
-}
-
 /// The channel half of [`visible_item_sql`]. Same shape as the team board's
 /// (`momo_t3::work_board`): the home channel is not archived, the viewer sits in it, and the viewer is
 /// an active member — and, when the title came from a message (#8071, ADR-0222 증보 K2-4), the viewer's
 /// history starts at or before that message. A member who may not read the message gets the same answer
 /// as for an item that does not exist. The seq stays after the message is deleted, so deleting it opens
 /// nothing. [`TITLE_ABOVE_FLOOR`] is the same condition for the two handoff reads that name the title on
-/// their own.
-const IN_HOME_CHANNEL: &str = concat!(
-    "(w.project_id IS NULL AND EXISTS ( \
-       SELECT 1 FROM channel c \
-         JOIN membership ms \
-           ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
-          AND ms.member_id = $2 AND ms.left_at IS NULL \
-         JOIN member v \
-           ON v.workspace_id = c.workspace_id AND v.id = ms.member_id \
-          AND v.status = 'active' AND v.deleted_at IS NULL \
-        WHERE c.workspace_id = w.workspace_id AND c.id = w.home_channel_id \
-          AND c.archived_at IS NULL AND ",
-    title_above_floor!(),
-    "))"
-);
+/// their own. `viewer` is a parameter or a column of the outer query.
+fn in_home_channel_sql(viewer: &str) -> String {
+    format!(
+        "(w.project_id IS NULL AND EXISTS ( \
+           SELECT 1 FROM channel c \
+             JOIN membership ms \
+               ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
+              AND ms.member_id = {viewer} AND ms.left_at IS NULL \
+             JOIN member v \
+               ON v.workspace_id = c.workspace_id AND v.id = ms.member_id \
+              AND v.status = 'active' AND v.deleted_at IS NULL \
+            WHERE c.workspace_id = w.workspace_id AND c.id = w.home_channel_id \
+              AND c.archived_at IS NULL AND {TITLE_ABOVE_FLOOR}))"
+    )
+}
+
+/// Whether the member `viewer` names sees the item `w` now, in the app: its channel half and its project half,
+/// over `FROM work_item w`. `$1` is the workspace.
+pub(crate) fn item_seen_by_sql(viewer: &str) -> String {
+    format!(
+        "({} OR (w.home_channel_id IS NULL AND EXISTS (SELECT 1 {} AND p.id = w.project_id)))",
+        in_home_channel_sql(viewer),
+        crate::routes::projects::visible_project_to_sql(viewer)
+    )
+}
 
 /// What the caller's credential reaches, on top of what the person sees. Every read and write of a work
 /// item names one, so a door that does not reach projects cannot leave it unsaid (ADR-0236 D4 · D9).
@@ -239,13 +242,15 @@ impl<'a> Reach<'a> {
 /// to pass it on.
 pub(crate) fn visible_item_sql(reach: Reach<'_>) -> Cow<'static, str> {
     static CHANNELS: LazyLock<String> = LazyLock::new(|| {
-        format!("FROM work_item w WHERE w.workspace_id = $1 AND {IN_HOME_CHANNEL}")
+        format!(
+            "FROM work_item w WHERE w.workspace_id = $1 AND {}",
+            in_home_channel_sql("$2")
+        )
     });
     static CHANNELS_AND_PROJECTS: LazyLock<String> = LazyLock::new(|| {
         format!(
-            "FROM work_item w WHERE w.workspace_id = $1 AND ({IN_HOME_CHANNEL} \
-               OR (w.home_channel_id IS NULL AND EXISTS (SELECT 1 {} AND p.id = w.project_id)))",
-            visible_project_sql()
+            "FROM work_item w WHERE w.workspace_id = $1 AND {}",
+            item_seen_by_sql("$2")
         )
     });
     match reach {
@@ -271,7 +276,9 @@ pub(crate) fn visible_item_sql(reach: Reach<'_>) -> Cow<'static, str> {
 
 /// [`visible_item_sql`]'s history condition on its own, over the same aliases (`w` the item, `ms` the
 /// viewer's membership of its home channel).
-pub(crate) const TITLE_ABOVE_FLOOR: &str = title_above_floor!();
+pub(crate) const TITLE_ABOVE_FLOOR: &str =
+    "(w.title_message_seq IS NULL OR ms.history_from_seq IS NULL \
+      OR w.title_message_seq >= ms.history_from_seq)";
 
 /// What an item with no words of its own is stored as; the screen draws its own language's word from
 /// `titleSource` (ADR-0222 증보 K2-2).
@@ -405,6 +412,7 @@ pub(crate) fn dto(
         pending_handoff,
         milestone_id: flow.and_then(|flow| flow.milestone.map(|id| id.to_string())),
         flow: flow_now,
+        tool_report: None,
     }
 }
 
@@ -524,8 +532,8 @@ pub(crate) fn work_session(
     Ok(Some(identity))
 }
 
-/// Taking work and handing it on (L21 · L22, ADR-0236 D9): a developer connection only, with `dev:work:report`.
-/// A person's app session does neither, whoever they are.
+/// Leaving progress on work, taking it and handing it on (L20 ~ L22, ADR-0222 증보 K5 · ADR-0236 D9): a developer
+/// connection only, with `dev:work:report`. A person's app session does none of them, whoever they are.
 pub(crate) fn work_connection(
     principal: &Principal,
     full: Option<Extension<FullPersonSession>>,
@@ -823,7 +831,7 @@ pub(crate) async fn item_for_write_in_tx(
 }
 
 /// The same for taking the words out of a step, which an archived project still allows (ADR-0236 D1 · D8).
-/// Nothing but that route calls it.
+/// Taking back a line one's own tool left (`work_item_reports::remove_line`) is the other one; nothing else calls it.
 pub(crate) async fn item_for_redaction_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1406,26 +1414,30 @@ pub async fn get_one(
                     return Ok(Ok(None));
                 };
                 let flow = flow_view_in_tx(conn, workspace_id, &item).await?;
+                let report =
+                    load_tool_reports_in_tx(conn, workspace_id, viewer, dev.is_some(), &[item.0])
+                        .await?
+                        .remove(&item.0);
                 if dev.is_some() {
-                    return Ok(Ok(Some((item, None, flow))));
+                    return Ok(Ok(Some((item, None, flow, report))));
                 }
                 let mut handoffs =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[item.0]).await?;
                 let pending = handoffs.remove(&item.0);
-                Ok(Ok(Some((item, pending, flow))))
+                Ok(Ok(Some((item, pending, flow, report))))
             })
         })
         .await,
     )?;
-    row.map(|(row, pending, flow)| {
-        Json(WorkItemResponse {
-            work_item: dto(
-                withhold_message_title(row, &principal, connection.as_ref()),
-                pending,
-                flow.as_ref(),
-                viewer,
-            ),
-        })
+    row.map(|(row, pending, flow, report)| {
+        let mut work_item = dto(
+            withhold_message_title(row, &principal, connection.as_ref()),
+            pending,
+            flow.as_ref(),
+            viewer,
+        );
+        work_item.tool_report = report;
+        Json(WorkItemResponse { work_item })
     })
     .ok_or_else(|| ApiError::not_found(NOT_FOUND))
 }

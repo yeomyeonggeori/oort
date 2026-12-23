@@ -1,13 +1,13 @@
 # Contributing to oort
 
-> 영문 정본: [CONTRIBUTING.md](CONTRIBUTING.md). 이 파일은 한국어 원문입니다.
+> 영문 정본: [CONTRIBUTING.md](../CONTRIBUTING.md). 이 파일은 한국어 원문입니다.
 
 oort는 Apache-2.0으로 배포됩니다. 기여를 환영합니다.
 
-행동 강령은 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) (Contributor Covenant
+행동 강령은 [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) (Contributor Covenant
 v2.1)입니다. 보안 취약점은 공개 이슈가 아니라
-[SECURITY.md](SECURITY.md)의 private advisory로 신고하세요. 변경 이력은
-[CHANGELOG.md](CHANGELOG.md)입니다.
+[SECURITY.md](../SECURITY.md)의 private advisory로 신고하세요. 변경 이력은
+[CHANGELOG.md](../CHANGELOG.md)입니다.
 
 ## DCO (Developer Certificate of Origin)
 

@@ -67,6 +67,7 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, epoch_ms, settle_db, workspace_scope, DbRejectable};
+use crate::routes::work_item_reports::own_tool_reports_in_tx;
 use crate::routes::work_items::{
     checked_text_no_cf, item_for_write_in_tx, item_owner_in_tx, parse_number, person_session,
     visible_item_in_tx, ItemOwner, Reach, DEFAULT_PAGE, HUMAN_ONLY, MAX_PAGE, NOT_FOUND,
@@ -2053,9 +2054,15 @@ async fn list_events_in_tx(
         });
     }
 
+    let tool_reports = match cursor {
+        None => own_tool_reports_in_tx(conn, workspace_id, work_item_id, viewer).await?,
+        Some(_) => None,
+    };
+
     Ok(Ok(WorkItemEventListResponse {
         events,
         subwork_plans,
+        tool_reports,
         next_cursor,
     }))
 }

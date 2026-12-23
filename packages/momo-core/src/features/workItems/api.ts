@@ -40,13 +40,16 @@ function items(workspaceId: string): string {
 function item(workspaceId: string, number: number): string {
   return `${items(workspaceId)}/${encodeURIComponent(String(number))}`;
 }
-/** 목록 보기 · 묶음(#7266 계약: `view=mine|team`, `group=open|done` — 기본은 팀 · 열린 업무). */
-export interface WorkItemListQuery { view?: "mine" | "team"; group?: "open" | "done" }
+/**
+ * 목록 보기 · 묶음(#7266 계약: `group=open|done` — 기본은 팀 · 열린 업무). `mine_or_confirm`(#8202)은 내가 담당인 것에 내가 지금 확인할 차례인 것을
+ * 더한 것이고, 그 줄에만 `now`가 온다. 이 값을 모르는 옛 서버는 400으로 답한다.
+ */
+export interface WorkItemListQuery { view?: "mine" | "mine_or_confirm" | "team"; group?: "open" | "done" }
 export type WorkItemDoer = "person" | "agent";
 export type WorkItemDotFilter = "none" | "working" | "approval";
 /**
  * 목록 거르기(#7266 openapi 이름 그대로). 거르기는 서버가 가시성 안에서 하므로 쪽 크기 · 커서 · `counts`가
- * 걸러진 줄을 세지 않고, 커서는 같은 질의에만 쓴다. `assignee`는 팀 보기에서만(내 작업이면 서버가 400).
+ * 걸러진 줄을 세지 않고, 커서는 같은 질의에만 쓴다. `assignee`는 팀 보기에서만(다른 보기면 서버가 400).
  */
 export interface WorkItemListFilter { assignee?: string | null; channel?: string | null; doer?: WorkItemDoer | null; dot?: WorkItemDotFilter | null; project?: string | null }
 

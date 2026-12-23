@@ -9,10 +9,10 @@ use uuid::Uuid;
 
 use crate::AppState;
 
-/// Never recorded: what this scope opens — taking a work item and handing it on (L21 · L22 and their two
-/// tools). An admin reads a connection's recent calls down the ladder, and when — or how often — a person's
-/// tool took or handed on work is that person's alone (ADR-0236 D8 「시각」). The table's own list of names
-/// (migration 266) refuses them too.
+/// Never recorded: what this scope opens — leaving progress on a work item, taking one and handing it on (L20 ~
+/// L22 and their five tools). An admin reads a connection's recent calls down the ladder, and when — or how
+/// often — a person's tool was at work is that person's alone (ADR-0222 증보 K5 · ADR-0236 D8 「시각」). The
+/// table's own list of names (migration 266) refuses them too.
 fn is_recorded(scope: &str) -> bool {
     scope != momo_auth::SCOPE_DEV_WORK_REPORT
 }
@@ -132,9 +132,10 @@ mod tests {
 
     use super::*;
 
-    /// ADR-0236 D8 「시각」: the two rows and the two tools that take and hand on work, and nothing else.
+    /// ADR-0222 증보 K5 · ADR-0236 D8 「시각」: the rows and the tools that report, take and hand on work, and
+    /// nothing else.
     #[test]
-    fn taking_and_handing_on_are_never_recorded() {
+    fn when_a_tool_was_at_work_is_never_recorded() {
         let rows: Vec<&str> = DEV_ROUTE_TABLE
             .iter()
             .filter(|row| !is_recorded(row.scope))
@@ -144,6 +145,7 @@ mod tests {
         assert_eq!(
             rows,
             [
+                format!("{of_items}/{{number}}/report"),
                 format!("{of_items}/take"),
                 format!("{of_items}/{{number}}/hand-off")
             ]
@@ -153,7 +155,16 @@ mod tests {
             .filter(|tool| !is_recorded(tool.required_scope))
             .map(|tool| tool.name)
             .collect();
-        assert_eq!(tools, ["oort_me_work_take", "oort_me_work_hand_off"]);
+        assert_eq!(
+            tools,
+            [
+                "oort_me_work_start",
+                "oort_me_work_report",
+                "oort_me_work_link",
+                "oort_me_work_take",
+                "oort_me_work_hand_off"
+            ]
+        );
     }
 
     fn sample_identity(role: &str, scopes: &[&str]) -> DevIdentity {

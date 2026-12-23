@@ -1,6 +1,6 @@
 # 05 · 셀프호스팅 계열의 패턴 — oort와 같은 체급이 푼 방법
 
-> 최종 대조: 2026-07-15 · 출처: Mattermost/Rocket.Chat/Zulip/Matrix 공식 문서(각 절 링크) · 상세 비교표는 `research/15-platform-expansion/` 참조
+> 최종 대조: 2026-07-15 · 출처: Mattermost/Rocket.Chat/Zulip/Matrix 공식 문서(각 절 링크) · 상세 비교표는 `docs/research/15-platform-expansion/` 참조
 
 Slack/Discord(03·04장)는 "우리가 커지면 만날 문제"를 가르쳐 준다. 이 장의 네 제품 — Mattermost, Rocket.Chat, Zulip, Matrix(Synapse+Element) — 은 **oort가 지금 당장 풀어야 하는 문제**를 이미 푼 동체급 선례다: 사용자가 자기 서버를 파고, 멤버를 초대하고, 스토어 앱과 웹에서 자기 서버 URL로 접속하는 모델.
 
@@ -21,7 +21,7 @@ Slack/Discord(03·04장)는 "우리가 커지면 만날 문제"를 가르쳐 준
 | Zulip | push.zulipchat.com (bouncer, 등록제) | **Server 12+: E2E 암호화** — relay도 Apple도 내용 못 봄 | 10인 이하 무료, OSS/학술 무료 |
 | Matrix | Sygnal (앱 벤더가 운영) | event_id_only + 클라 fetch | 무료·무제한 |
 
-**oort 번역** (research/15에서 상술):
+**oort 번역** (docs/research/15에서 상술):
 - oort push relay는 **선택이 아니라 구조적 필연**이다. oort가 iOS 앱을 App Store에 내는 순간, oort(Dawn)가 운영하는 relay 서비스가 셀프호스팅 배포판의 유일한 공유 인프라가 된다.
 - 페이로드는 처음부터 **id-only(내용 비유입)**로 — 셀프호스터의 대화 내용이 oort 인프라를 지나지 않는다. ADR-0004("provider 자격증명 비유입")와 같은 결의 "content 비유입" 원칙.
 - 과금은 Zulip 모델(관대한 무료 + 남용 방지 rate limit)이 정답, Mattermost/Rocket.Chat의 유료 게이팅은 반면교사.

@@ -24,6 +24,16 @@ describe("listWorkItems (#7271)", () => {
     expect(request).toHaveBeenLastCalledWith("/v1/workspaces/ws/work-items");
   });
 
+  it("reads what a row of my own work says beside the item, and nothing where the server says nothing (#8202)", async () => {
+    const now = { stageName: "확인", holderMemberId: "a1", waitsFor: [{ number: 2, title: "카드 등록 화면", state: "open" }], waitsForHidden: true, yourTurn: true };
+    const broken = { waitsFor: [{ number: 5 }, { number: 6, title: "t6", state: "lunch" }] };
+    request.mockResolvedValue({ json: () => ({ workItems: [row(3, { now }), row(2, { now: { waitsFor: [], yourTurn: false } }), row(1, { now: broken }), row(4)], counts: { open: 4 } }) });
+    const { items } = await listWorkItems("ws", { view: "mine_or_confirm" });
+    expect(request).toHaveBeenLastCalledWith("/v1/workspaces/ws/work-items?view=mine_or_confirm");
+    const silent = { stageName: null, holderMemberId: null, waitsFor: [], waitsForHidden: false, yourTurn: false };
+    expect(items.map((i) => i.now)).toEqual([now, silent, silent, undefined]);
+  });
+
   it("lights a dot only from the server's activity, approval apart from working, and reads the done count when present", async () => {
     request.mockResolvedValue({
       json: () => ({
