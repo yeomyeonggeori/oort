@@ -318,6 +318,9 @@ services:
       # #6366 (ADR-0226 D10): per-member budget of batch message-ref resolve (requests per window).
       # Blank/unset = default (60); `0` = no budget. In-process limiter. Read at start-up.
       RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER: ${RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER:-}
+      # #8126 (ADR-0239 D4): per-member budget of the first screen's newest lines (requests per window).
+      # Blank/unset = default (60); `0` = no budget. In-process limiter. Read at start-up.
+      RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER: ${RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER:-}
       # #3397 (ADR-0193 증보 2026-10-03): Claude subscription agents are OFF by default;
       # only an exact `true` opens registration. Codex is unaffected.
       MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED: ${MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED:-}

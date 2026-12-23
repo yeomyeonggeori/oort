@@ -48,17 +48,18 @@
 
 use momo_agent::teammate_call::SKIP_PERSONAL_EXTERNAL_NON_OWNER;
 use momo_agent::{
-    consume_run_step_in_tx, create_agent_run_in_tx, evaluate_a2a_spawn, inherited_depth,
-    load_a2a_gate_snapshot_in_tx, load_mention_candidates_in_tx, mention_diagnostic_detail,
-    mention_job_broadcast_payload, mention_job_payload, mention_run_input, paused_mention_body,
-    paused_mention_props, resolve_mention_routing_with_shared_runner, A2aBlock, A2aLimits,
+    chain_origin_in_tx, consume_run_step_in_tx, create_agent_run_in_tx, evaluate_a2a_spawn,
+    first_person_is_present_in_tx, inherited_depth, load_a2a_gate_snapshot_in_tx,
+    load_mention_candidates_in_tx, mention_diagnostic_detail, mention_job_broadcast_payload,
+    mention_job_payload, mention_run_input, paused_mention_body, paused_mention_props,
+    resolve_mention_routing_with_shared_runner, A2aBlock, A2aLimits, ChainOrigin, FirstPerson,
     MentionCandidate, MentionTrigger, NewAgentRun, RunTrigger, SKIP_CONNECTOR_OWNER_NON_OWNER,
     SKIP_OWNER_ONLY_NON_OWNER,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{DbError, PgConnection};
 use momo_messaging::{
-    agent_auto_reply_streak_in_tx, agent_context_window_for_member_in_tx,
+    agent_auto_reply_streak_in_tx, agent_context_window_for_chain_in_tx,
     contains_mention_with_aliases, send_run_line_in_tx, MessageType, NewMessage,
 };
 use serde_json::Value;
@@ -327,6 +328,30 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
             continue;
         };
 
+        // ADR-0222 증보 N1 · N3 (#8096): who started this chain, and is that person still in this
+        // channel. After every cap and before the step is spent, so a refusal here costs the source
+        // run nothing. It only refuses: passing it opens no other door.
+        let origin = chain_origin_in_tx(&mut *conn, send.workspace_id, send.source_run_id).await?;
+        let refusal = match origin.first_person {
+            FirstPerson::Nobody { .. } => None,
+            FirstPerson::Unknown { .. } => Some(A2aBlock::FirstPersonUnresolved { origin }),
+            FirstPerson::Person { member_id, .. } => {
+                let present = first_person_is_present_in_tx(
+                    &mut *conn,
+                    send.workspace_id,
+                    send.channel_id,
+                    member_id,
+                )
+                .await?;
+                (!present).then_some(A2aBlock::FirstPersonAbsent { origin })
+            }
+        };
+        if let Some(block) = refusal {
+            blocked(&mut *conn, &send, &trigger, agent, &block).await?;
+            routing.blocked.push((agent.member_id, block));
+            continue;
+        }
+
         // G3's write half. The predicate is inside the UPDATE, so the step is
         // spent atomically or not at all; `false` means another writer took the
         // last one between the snapshot and here, and the honest answer is the
@@ -483,12 +508,13 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
             .await?;
         }
 
-        let window = agent_context_window_for_member_in_tx(
+        let window = agent_context_window_for_chain_in_tx(
             &mut *conn,
             send.channel_id,
             send.message_id,
             send.context_max_messages,
             Some(agent.member_id),
+            origin.first_person.member_id(),
         )
         .await?;
 
@@ -543,6 +569,15 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
             .await?;
         }
 
+        // The work item the child inherited at this moment (N2). An item attached later (K1) does not
+        // rewrite this row.
+        let work_item_id: Option<Uuid> = momo_db::sqlx::query_scalar(
+            "SELECT work_item_id FROM agent_run WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(send.workspace_id)
+        .bind(created.id)
+        .fetch_one(&mut *conn)
+        .await?;
         let mut detail = mention_diagnostic_detail(
             &trigger,
             agent,
@@ -556,7 +591,10 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
             // The provenance the ticket asks for, on the audit row as well as on
             // the run: `depth`/`parent_run_id` answer "who asked this agent to
             // work" without joining anything.
-            object.insert("a2a".into(), a2a_provenance(&send, depth));
+            object.insert(
+                "a2a".into(),
+                a2a_provenance(&send, depth, &origin, work_item_id),
+            );
         }
         write_audit(
             &mut *conn,
@@ -581,14 +619,34 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
 }
 
 /// `detail.a2a` — the causality of one delegation, in the shape the run row also
-/// carries.
-fn a2a_provenance(send: &A2aSend<'_>, depth: i32) -> Value {
-    serde_json::json!({
-        "parent_run_id": send.source_run_id.to_string().to_uppercase(),
-        "depth": depth,
-        "max_depth": send.limits.max_depth,
-        "author_agent_member_id": send.author_agent_member_id.to_string().to_uppercase(),
-    })
+/// carries, plus who started the chain and where the work runs (ADR-0222 증보 N2, #8096).
+///
+/// The audit row is the only place the first person is written: not the child's `input`, not the job
+/// payload (it can leave this server), not a frame. `scope` records; it narrows nothing.
+fn a2a_provenance(
+    send: &A2aSend<'_>,
+    depth: i32,
+    origin: &ChainOrigin,
+    work_item_id: Option<Uuid>,
+) -> Value {
+    let id = |id: Uuid| id.to_string().to_uppercase();
+    let mut detail = serde_json::Map::new();
+    detail.insert("parent_run_id".into(), id(send.source_run_id).into());
+    detail.insert("depth".into(), depth.into());
+    detail.insert("max_depth".into(), send.limits.max_depth.into());
+    detail.insert(
+        "author_agent_member_id".into(),
+        id(send.author_agent_member_id).into(),
+    );
+    origin.write_audit_fields(&mut detail);
+    detail.insert(
+        "scope".into(),
+        serde_json::json!({
+            "channel_id": id(send.channel_id),
+            "work_item_id": work_item_id.map(id),
+        }),
+    );
+    Value::Object(detail)
 }
 
 /// A refused delegation: the audit row **and** — for every real cap — a system
@@ -876,8 +934,16 @@ mod tests {
         );
 
         // The queued half records the causality the ticket asks to be traceable.
-        let provenance = a2a_provenance(&send, 1);
+        let origin = ChainOrigin {
+            root_run_id: Some(Uuid::from_u128(5)),
+            first_person: FirstPerson::Nobody { basis: "welcome" },
+        };
+        let provenance = a2a_provenance(&send, 1, &origin, None);
         assert_eq!(provenance["depth"], serde_json::json!(1));
+        assert_eq!(
+            provenance["first_person"],
+            serde_json::json!({ "member_id": null, "basis": "welcome" })
+        );
         assert_eq!(
             provenance["parent_run_id"],
             serde_json::json!(send.source_run_id.to_string().to_uppercase()),
