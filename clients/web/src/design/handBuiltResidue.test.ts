@@ -33,6 +33,9 @@ type Kind = (typeof KINDS)[number];
 
 /** 폴더(`features/<이름>` · `app`) -> 종류별 천장. 표에 없는 종류·폴더는 0. */
 const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
+  // #8125 ⌘K의 속을 받는 동안 서는 입력칸: 속의 cmdk 입력칸과 모양 · 자리가 같아야 글자와 캐럿을 그대로 넘긴다. 테두리와 높이가 있는
+  // 공용 Input으로 바꾸면 넘기는 순간 칸이 튄다.
+  app: { input: 1 },
   "features/ade": { button: 4 },
   "features/agentHub": { button: 4, input: 2, textarea: 2 },
   "features/agents": { button: 9 },

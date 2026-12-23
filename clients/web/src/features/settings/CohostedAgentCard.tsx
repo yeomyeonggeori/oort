@@ -10,12 +10,13 @@ import {
   cohostedToolsetNameKeys,
   connectCohosted,
   connectErrorMessage,
-  fetchCohostedStatus,
   probeCohosted,
   probeLine,
   type CohostedProbe,
   type CohostedStatus,
 } from "@momo/core/features/settings/cohostedAgent";
+import { fetchProviderLink } from "@momo/core/features/settings/api";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { openDirectMessage, type Channel } from "@momo/core/lib/api";
 import { openDmErrorMessage, upsertChannel } from "@momo/core/features/directory/model";
 import { Button } from "@/design/ui/button";
@@ -23,7 +24,7 @@ import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
-import { StatusChip } from "@/design/ui/status-chip";
+import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import { useSession } from "@/app/session";
 import { AgentNameLinks } from "@/features/aiHub/AgentNameLinks";
 import { activeAgentsList } from "@/features/aiHub/aiHubOverviewModel";
@@ -36,11 +37,13 @@ import { AiLineRow, AiSection, AiSectionHead } from "./aiAccountsParts";
 import { CohostedModelSection, loggedInFrom, useCohostedModels } from "./CohostedModelSection";
 import { CohostedFirstSteps, CohostedMakeDialog, cohostedStepsLeft, useCanMakeExpressions } from "./CohostedFirstSteps";
 import { ModelLoginPanel } from "./ModelLoginPanel";
+import { cohostedStatusQuery, HermesReadFailed, useSlow, useUnread } from "./cohostedReads";
 import { cohostedPromptKey, markCohostedPromptShown, wasCohostedPromptShown } from "./cohostedPrompt";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 // Reading this as: AI hub (Overview and Models and keys) card (instance operator only) for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
 
@@ -57,7 +60,7 @@ const CONNECTED_NOTICE_MS = 6000;
  * 「같은 서버의 Hermes」 (#3883 서버 / ADR-0203 D3·Q2). 인스턴스 운영자에게만, 서버가 선언을 알 때만 보인다.
  *
  * 보임의 판정은 서버 답이다(`fetchCohostedStatus`): 운영자가 아니면(403) 이 서버에 길이 없으면(404) 선언이 없으면
- * 이 카드는 아무것도 그리지 않는다. 읽는 동안에도 그리지 않는다(대부분의 보는 사람은 운영자가 아니다).
+ * 이 카드는 아무것도 그리지 않는다. 한 번 그린 카드는 다음 읽기가 늦거나 실패해도 그대로 둔다(#8182). 읽는 동안에도 그리지 않는다(대부분의 보는 사람은 운영자가 아니다).
  *
  * 세 단계다. 잠금 선언 전에는 체크리스트 링크뿐이다: 「연결할 수 있다」는 암시를 하지 않는다. 선언 뒤에야 서버에
  * 한 번 찾아 보고(고정 요청 둘, 주의 신호로 하나 더), 닿으면 「같은 서버의 Hermes를 찾았어요, 연결할까요?」와 한 번
@@ -80,13 +83,19 @@ export function CohostedAgentCard({
   surface?: "plain" | "card";
 }) {
   const formatMessage = useFormatMessage();
-  const status = useQuery({
-    queryKey: ["cohosted-agent", workspaceId],
-    queryFn: () => fetchCohostedStatus(workspaceId),
+  const status = useQuery(cohostedStatusQuery(workspaceId));
+  const unread = useUnread(status);
+  // 답이 없었으면(늦음 · 끊김) 이 사람이 운영자인지도 모른다. 다른 길로 운영자임을 알 때만 까닭과 「다시 시도」를 세운다(#8182).
+  const silent = unread instanceof HermesReadFailed && unread.kind === "unreachable";
+  const operator = useGuardedCachedQuery({
+    queryKey: ["settings", "provider-link"],
+    queryFn: fetchProviderLink,
     retry: false,
+    enabled: silent,
   });
-  if (status.isPending) return null;
-  if (status.isError || status.data?.kind === "unknown") {
+  if (silent && !operator.isSuccess) return null;
+  if (unread === null && status.isPending) return null;
+  if (unread !== null) {
     if (variant === "overview") {
       return (
         <Card
@@ -121,8 +130,6 @@ export function CohostedAgentCard({
           scope={formatMessage("settings.workHost.thisServer")}
           locked
         />
-        {/* `fetchCohostedStatus`가 오류를 접어 돌려준다(서버가 답한 5xx·읽을 수 없는 답 = `unknown`): 이 카드의 실패는 서버가 직접 답한
-            것이라 연결 쪽 원인이 없다(이유는 「문제가 생겼어요」). 연결이 끊긴 쪽은 페이지의 다른 절이 말한다. */}
         <LoadFailureNote
           titleKey={CONNECTION_KEYS.loadHermesStatusTitle}
           cause={null}
@@ -544,10 +551,26 @@ function OverviewHeroBody({
   useEffect(() => {
     if (stepsLeft) setStepsOpen(true);
   }, [stepsLeft]);
-  const showSteps = stepsLeft || stepsOpen;
-  const [loginSeen, setLoginSeen] = useState(false);
-  const onLoggedIn = useCallback(() => setLoginSeen(true), []);
-  const needsLogin = readyModels !== null && readyModels.providers.length === 0 && !loginSeen;
+  const firstSteps = stepsLeft || stepsOpen;
+  // 모델 목록은 Hermes가 답해야 온다. 늦거나 못 읽었으면 목록을 기다리지 않고 로그인 길을 먼저 세운다(#8182). 로그인 상태는
+  // 그 안의 로그인 화면이 따로 읽는다.
+  const modelsUnread = useUnread(models) !== null;
+  const modelsSlow = useSlow(connected !== null && models.isPending);
+  const showSteps = firstSteps || (connected !== null && modelKind === undefined && (modelsUnread || modelsSlow));
+  const [login, setLogin] = useState<boolean | null>(null);
+  const onLogin = useCallback((seen: boolean) => setLogin((was) => was === true || seen), []);
+  // 로그인을 시작했으면 목록이 와도 걸음을 걷지 않는다: 코드가 떠 있는 화면이 사라진다.
+  const onLoginStarted = useCallback(() => setStepsOpen(true), []);
+  const loginSeen = login === true;
+  const listedLogin = readyModels === null ? null : readyModels.providers.length > 0;
+  const loginChip: { tone: StatusChipTone; key: PlainMessageKey } =
+    loginSeen || listedLogin === true || modelKind === "hidden"
+      ? { tone: "ok", key: "common.state.connected" }
+      : login === false || listedLogin === false
+        ? { tone: "warn", key: "aiHub.hermes.loginNeeded" }
+        : modelsUnread
+          ? { tone: "warn", key: "aiHub.hermes.loginUnread" }
+          : { tone: "neutral", key: "common.state.checking" };
   const canMake = useCanMakeExpressions(readyModels);
   const [makeOpen, setMakeOpen] = useState(false);
 
@@ -566,7 +589,7 @@ function OverviewHeroBody({
         >
           <Check aria-hidden="true" className="size-4 shrink-0" />
           <span className="min-w-0 flex-1">{COPY.connectedNotice}</span>
-          {connect.data && !showSteps && (
+          {connect.data && !firstSteps && (
             <Button
               type="button"
               size="sm"
@@ -608,8 +631,8 @@ function OverviewHeroBody({
                   <h2 id={HEADING_ID} className="truncate text-title font-semibold text-ink">
                     {hermesName}
                   </h2>
-                  <StatusChip tone={needsLogin ? "warn" : "ok"} testId="ai-cohosted-status-chip">
-                    {formatMessage(needsLogin ? "aiHub.hermes.loginNeeded" : "common.state.connected")}
+                  <StatusChip tone={loginChip.tone} testId="ai-cohosted-status-chip">
+                    {formatMessage(loginChip.key)}
                   </StatusChip>
                 </div>
                 <p
@@ -625,7 +648,7 @@ function OverviewHeroBody({
               data-testid="ai-cohosted-hero-actions"
             >
               {/* 첫 걸음이 서 있으면 두 단추는 그 걸음에 있다. */}
-              {!showSteps && (
+              {!firstSteps && (
                 <>
                   <Button
                     type="button"
@@ -669,7 +692,8 @@ function OverviewHeroBody({
               offline={offline}
               modelRef={modelRef}
               loginSeen={loginSeen}
-              onLoggedIn={onLoggedIn}
+              onLogin={onLogin}
+              onLoginStarted={onLoginStarted}
               onTalk={() => void openAgentDm(connected, true)}
               onMake={() => setMakeOpen(true)}
             />

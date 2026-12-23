@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { fetchCohostedStatus } from "@momo/core/features/settings/cohostedAgent";
 import {
   APP_LOGIN_COPY as COPY,
   appLoginTarget,
@@ -20,6 +19,7 @@ import { InlineBanner } from "@/features/common/States";
 import { StatusChip } from "@/features/settings/SettingsFields";
 import { LoginRelaySession } from "@/features/settings/LoginRelaySession";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { cohostedStatusQuery } from "@/features/settings/cohostedReads";
 
 // Reading this as: 앱 상세 › 로그인 (instance operator only) for internal team users on web+Tauri,
 // density 6/10, motion 1/10.
@@ -37,9 +37,7 @@ export function PluginAppLogin({ pluginId, offline }: { pluginId: string; offlin
   const { workspaceId } = useSession();
   const client = useQueryClient();
   const cohosted = useQuery({
-    queryKey: ["cohosted-agent", workspaceId],
-    queryFn: () => fetchCohostedStatus(workspaceId),
-    retry: false,
+    ...cohostedStatusQuery(workspaceId),
     enabled: target !== null,
   });
   const read = cohosted.data;
