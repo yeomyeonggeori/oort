@@ -488,6 +488,17 @@ export const catalog: MessageCatalog = {
       "value": "今週"
     }
   ],
+  "workItems.group.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
   "workItems.group.done": [
     {
       "type": 0,
@@ -504,6 +515,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "予定"
+    }
+  ],
+  "workItems.group.progress": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件中 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件完了"
     }
   ],
   "workItems.handoff.assigneeLeft": [
@@ -1054,6 +1085,76 @@ export const catalog: MessageCatalog = {
       "value": " · 作業計画の下書き"
     }
   ],
+  "workItems.property.agent": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "workItems.property.choose": [
+    {
+      "type": 0,
+      "value": "選ぶ"
+    }
+  ],
+  "workItems.property.date": [
+    {
+      "type": 0,
+      "value": "日付"
+    }
+  ],
+  "workItems.property.empty": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "workItems.property.milestone": [
+    {
+      "type": 0,
+      "value": "まとまり"
+    }
+  ],
+  "workItems.property.predecessors": [
+    {
+      "type": 0,
+      "value": "前の業務"
+    }
+  ],
+  "workItems.property.priority": [
+    {
+      "type": 0,
+      "value": "優先度"
+    }
+  ],
+  "workItems.property.saveFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を変更できませんでした"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.property.stage": [
+    {
+      "type": 0,
+      "value": "段階"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
@@ -1225,6 +1326,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チームの作業"
+    }
+  ],
+  "workItems.viewBar.byTime": [
+    {
+      "type": 0,
+      "value": "時間順に見る"
+    }
+  ],
+  "workItems.viewBar.clear": [
+    {
+      "type": 0,
+      "value": "絞り込みを解除"
+    }
+  ],
+  "workItems.viewBar.find": [
+    {
+      "type": 0,
+      "value": "業務を探す"
+    }
+  ],
+  "workItems.viewBar.groupBy": [
+    {
+      "type": 0,
+      "value": "まとめ方"
+    }
+  ],
+  "workItems.viewBar.label": [
+    {
+      "type": 0,
+      "value": "表示"
+    }
+  ],
+  "workItems.viewBar.time": [
+    {
+      "type": 0,
+      "value": "時間順"
+    }
+  ],
+  "workItems.workPriority.high": [
+    {
+      "type": 0,
+      "value": "高"
+    }
+  ],
+  "workItems.workPriority.low": [
+    {
+      "type": 0,
+      "value": "低"
+    }
+  ],
+  "workItems.workPriority.none": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "workItems.workPriority.normal": [
+    {
+      "type": 0,
+      "value": "中"
+    }
+  ],
+  "workItems.workPriority.urgent": [
+    {
+      "type": 0,
+      "value": "緊急"
+    }
+  ],
+  "workItems.workState.blocked": [
+    {
+      "type": 0,
+      "value": "停止中"
+    }
+  ],
+  "workItems.workState.doing": [
+    {
+      "type": 0,
+      "value": "作業中"
+    }
+  ],
+  "workItems.workState.done": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "workItems.workState.ready": [
+    {
+      "type": 0,
+      "value": "任せられる"
+    }
+  ],
+  "workItems.workState.waiting": [
+    {
+      "type": 0,
+      "value": "待機"
     }
   ],
   "workItems.write.closed": [
