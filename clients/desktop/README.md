@@ -330,6 +330,9 @@ Trust chain, both halves needed:
   (`codesign --verify` + `stapler validate` on the extracted copy), because the
   bundler's own updater artifact is written before notarization runs.
 
+The plugin's `zip` feature is off (`Cargo.toml`, #4748): macOS unpacks the tarball without it.
+Before shipping a Windows or a Linux (AppImage) artifact, turn it back on.
+
 Three commands rather than one "update now", because each is a different
 decision for the person at the keyboard: is there one, download it, restart into
 it. The last one is separate on purpose — `download_and_install` replaces the
