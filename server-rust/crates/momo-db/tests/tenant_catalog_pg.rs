@@ -378,13 +378,13 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("work_item_need", &["SELECT", "INSERT", "UPDATE"], "#8191"),
     ("work_item_stage_choice", &["SELECT", "INSERT", "UPDATE"], "#8191"),
     ("work_item_step", &["SELECT", "INSERT", "UPDATE"], "#8191"),
-    ("workspace_agent_memory_default", &["SELECT", "INSERT", "UPDATE"], "#8222"),
     (
         "work_item_step_request",
         &["SELECT", "INSERT", "UPDATE"],
         "#8191",
     ),
     ("work_item_tool_report", &["SELECT", "INSERT", "DELETE"], "#8080"),
+    ("workspace_agent_memory_default", &["SELECT", "INSERT", "UPDATE"], "#8222"),
 ];
 
 /// Functions only `momo_app` may execute (PUBLIC and every other runtime role may not):
