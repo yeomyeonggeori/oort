@@ -1,4 +1,5 @@
-import { authedRequest } from "../../lib/api";
+import { authedRequest, fetchInbox, isInboxAbsent } from "../../lib/api";
+import type { ServerWorkConfirmation } from "../inbox/serverInbox";
 import { num, record, str } from "../../lib/wire";
 import { listWorkItems, workItemQueryKeys } from "../workItems/api";
 import type { WorkItem } from "../workItems/model";
@@ -34,6 +35,8 @@ function projects(workspaceId: string): string {
 export const projectQueryKeys = {
   all: (ws: string) => ["projects", ws] as const,
   list: (ws: string) => ["projects", ws, "list"] as const,
+  /** 내 확인을 기다리는 업무. 정본은 인박스(`GET …/inbox`)이고, 단계를 움직이면 함께 다시 읽도록 이 밑에 둔다. */
+  confirmations: (ws: string) => ["projects", ws, "confirmations"] as const,
   ones: (ws: string) => ["projects", ws, "one"] as const,
   one: (ws: string, id: string) => ["projects", ws, "one", id.toLowerCase()] as const,
   works: (ws: string) => [...workItemQueryKeys.lists(ws), "project"] as const,
@@ -131,6 +134,16 @@ export function listProjectWork(workspaceId: string, projectId: string): Promise
     const page = await listWorkItems(workspaceId, { view: "team", project: projectId, cursor, limit: PAGE });
     return { rows: page.items, nextCursor: page.nextCursor };
   });
+}
+
+/** 내 확인을 기다리는 업무, 오래 기다린 것부터. 인박스가 없는 옛 서버와 프로젝트 기능이 꺼진 서버에서는 빈 목록이다. */
+export async function listWorkConfirmations(workspaceId: string): Promise<ServerWorkConfirmation[]> {
+  try {
+    return (await fetchInbox(workspaceId, { limit: 1 })).workConfirmations ?? [];
+  } catch (error) {
+    if (isInboxAbsent(error)) return [];
+    throw error;
+  }
 }
 
 /** 끝난 업무(취소한 것은 뺀다). 덩어리의 진척을 세는 자리라 끝까지 읽은 뒤에만 답한다. */

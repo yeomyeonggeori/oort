@@ -32,6 +32,7 @@ import { needsSteps, useWorkLinks, useWorkSteps } from "./useWorkSteps";
 import { NoteWords, SETTLED_KEY, WorkConfirm, WorkLinks } from "./WorkConfirm";
 import { FIELD_KEY, usePeopleItems, usePriorityItems, type WorkListContext } from "./WorkList";
 import { takeable, WorkTake } from "./WorkTake";
+import { WorkText } from "./WorkText";
 import { isPersonStage, mayAssign, moveLock, stageOf, useHandlerName, useHolderName, useNames, useNowWords } from "./workWords";
 
 // Reading this as: one work item beside the list it came from (properties, its way through the stages, the confirmation, the handover
@@ -436,9 +437,9 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
         <IconButton size="sm" label={formatMessage("workItems.icon.close")} tooltipSide="bottom" className="tap-target text-ink-muted" onClick={onClose}><X aria-hidden="true" /></IconButton>
       </div>
       <div className="work-detail-body">
-        <h2>{item.title}</h2>
-        {item.description ? <p className="work-detail-words">{item.description}</p> : null}
-        {takes ? <WorkTake item={item} projectId={view.project.id} ctx={ctx} /> : null}
+        <WorkText key={item.number} item={item} view={view} ctx={ctx} panel={box}>
+          {takes ? <WorkTake item={item} projectId={view.project.id} ctx={ctx} /> : null}
+        </WorkText>
         {/* 받기 전의 제안에는 단계도 맡는 쪽도 없다. 글과 받기만 선다. */}
         {proposal ? null : <>
         <Properties item={item} view={view} steps={steps} ctx={ctx} />

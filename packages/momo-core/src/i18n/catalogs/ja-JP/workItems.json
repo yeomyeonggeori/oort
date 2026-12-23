@@ -337,11 +337,19 @@
   "workItems.flow.takeTitle": "提案{count, number}件を受け取りますか？",
   "workItems.flow.proposed": "まだ受け取っていない提案です",
   "workItems.flow.notTaken": "まだ受け取っていない業務です",
+  "workItems.flow.notTakenBy": "{name}さんがまだ受け取っていません",
   "workItems.flow.taken": "受け取りました",
   "workItems.flow.changed": "変更あり",
   "workItems.flow.textChanged": "その間に内容が変わりました。もう一度読んでから受け取ってください。",
   "workItems.flow.needFirst": "先に終える業務がまだ提案です。先にそちらを受け取ってください。",
   "workItems.flow.release": "手放す",
   "workItems.flow.releaseTitle": "この仕事を手放しますか？",
-  "workItems.flow.releaseBody": "作業中のツールは引き継げなくなり、別のツールが続きを引き受けられます。"
+  "workItems.flow.releaseBody": "作業中のツールは引き継げなくなり、別のツールが続きを引き受けられます。",
+  "workItems.flow.readAndTake": "読んで受け取る",
+  "workItems.flow.editWords": "タイトルと説明を編集",
+  "workItems.flow.words": "説明",
+  "workItems.flow.addWords": "説明を書く",
+  "workItems.flow.wordsMoved": "その間にこのように変わりました。保存すると自分の文に置き換わります。",
+  "workItems.flow.wordsEmptied": "説明が削除されました",
+  "workItems.flow.wordsAskAgain": "保存すると{name}さんがもう一度受け取る必要があります"
 }

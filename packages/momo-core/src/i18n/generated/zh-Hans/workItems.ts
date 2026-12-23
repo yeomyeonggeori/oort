@@ -492,6 +492,12 @@ export const catalog: MessageCatalog = {
       "value": "本周"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "添加说明"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 0,
@@ -594,6 +600,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "等待决定"
+    }
+  ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "编辑标题和说明"
     }
   ],
   "workItems.flow.ended": [
@@ -707,6 +719,16 @@ export const catalog: MessageCatalog = {
       "value": "你还没有接受此工作项"
     }
   ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 还没有接受此工作项"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,
@@ -747,6 +769,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "尚未接受的建议"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "阅读后接受"
     }
   ],
   "workItems.flow.redact": [
@@ -950,6 +978,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "加宽"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "说明"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "保存后，"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 需要重新接受"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "说明已被清空"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "期间内容已改成这样。保存后会替换为你的内容。"
     }
   ],
   "workItems.flow.yourTurn": [

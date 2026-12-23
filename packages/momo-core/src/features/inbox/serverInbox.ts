@@ -106,6 +106,21 @@ export interface ServerMentionRenotify {
   expiresAtMs: number;
 }
 
+/**
+ * 「내 확인 차례」 한 건 (`workConfirmationsPending`, ADR-0236 D10): 프로젝트의 업무가 이 사람의 확인을 기다린다. 사람의 앱 세션의 첫 쪽에만,
+ * 오래 기다린 것부터 20건까지 온다. 프로젝트 기능이 꺼졌거나 모르는 서버는 칸을 보내지 않는다. 안 읽음 수에는 들지 않는다.
+ */
+export interface ServerWorkConfirmation {
+  number: number;
+  title: string;
+  projectId: string;
+  projectName: string;
+  stageName: string;
+  /** 확인은 이 값을 보낸다. 늦은 누름이 다음 확인에 닿지 않는다. */
+  stepId: string;
+  requestedAtMs: number;
+}
+
 export interface ServerInboxPage {
   items: ServerInboxItem[];
   nextCursor: string | null;
@@ -126,6 +141,7 @@ export interface ServerInboxPage {
    * or on servers predating signal inbox projection.
    */
   signalItems?: ServerInboxSignalItem[];
+  workConfirmations?: ServerWorkConfirmation[];
 }
 
 export interface InboxItemReadResult {
@@ -415,6 +431,19 @@ export function parseServerInboxSignalItem(raw: unknown): ServerInboxSignalItem 
   };
 }
 
+/** 모양이 어긋난 줄은 `null`. 확인할 단계를 모르면 답할 수 없으므로 그리지 않는다. */
+export function parseWorkConfirmation(raw: unknown): ServerWorkConfirmation | null {
+  const number = num(raw, "number");
+  const title = str(raw, "title");
+  const projectId = str(raw, "projectId");
+  const projectName = str(raw, "projectName");
+  const stageName = str(raw, "stageName");
+  const stepId = str(raw, "stepId");
+  const requestedAtMs = parseInboxTimeMs(str(raw, "requestedAt"));
+  if (number === undefined || !title || !projectId || !projectName || stageName === undefined || !stepId || requestedAtMs === null) return null;
+  return { number, title, projectId, projectName, stageName, stepId, requestedAtMs };
+}
+
 export function parseInboxPage(raw: unknown): ServerInboxPage | null {
   const items = arrayField(raw, "items");
   if (items === null) return null;
@@ -434,6 +463,9 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
       : rawSignals
           .map(parseServerInboxSignalItem)
           .filter((item): item is ServerInboxSignalItem => item !== null);
+  const workConfirmations = (arrayField(raw, "workConfirmationsPending") ?? [])
+    .map(parseWorkConfirmation)
+    .filter((row): row is ServerWorkConfirmation => row !== null);
   return {
     items: items
       .map(parseInboxItem)
@@ -443,6 +475,7 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
     ...(teamMemoryNotices.length > 0 ? { teamMemoryNotices } : {}),
     ...(mentionRenotify !== null ? { mentionRenotify } : {}),
     ...(signalItems.length > 0 ? { signalItems } : {}),
+    ...(workConfirmations.length > 0 ? { workConfirmations } : {}),
   };
 }
 

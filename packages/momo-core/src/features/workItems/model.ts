@@ -59,6 +59,8 @@ export interface WorkItem {
   doerMemberId: string | null;
   requestedByMemberId: string;
   onBehalfOfMemberId: string;
+  /** 등록한 사람. 프로젝트 업무의 글을 고칠 수 있다(ADR-0236 D13). */
+  createdByMemberId?: string;
   /** 연결이 만든 업무의 시각은 그 주인에게만 온다(ADR-0236 D10) — 없으면 null이고, 그 줄도 그대로 선다. */
   createdAtMs: number | null;
   closedAtMs: number | null;
@@ -137,6 +139,7 @@ export function workItemFromWire(value: unknown): WorkItem | null {
     assigneeMemberId: str(value, "assigneeMemberId") ?? null,
     doerMemberId: str(value, "doerMemberId") ?? null,
     requestedByMemberId, onBehalfOfMemberId,
+    createdByMemberId: str(value, "createdByMemberId"),
     createdAtMs: num(value, "createdAtMs") ?? null,
     closedAtMs: num(value, "closedAtMs") ?? null,
     pendingHandoff: record(record(value)?.pendingHandoff) !== null,

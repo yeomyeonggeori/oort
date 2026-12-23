@@ -70,6 +70,7 @@ export const messageKeys = [
   "workItems.filter.due",
   "workItems.filter.dueOverdue",
   "workItems.filter.dueThisWeek",
+  "workItems.flow.addWords",
   "workItems.flow.after",
   "workItems.flow.already",
   "workItems.flow.alsoNeeds",
@@ -84,6 +85,7 @@ export const messageKeys = [
   "workItems.flow.confirmFirst",
   "workItems.flow.cycle",
   "workItems.flow.decisions",
+  "workItems.flow.editWords",
   "workItems.flow.ended",
   "workItems.flow.flowChanged",
   "workItems.flow.following",
@@ -101,6 +103,7 @@ export const messageKeys = [
   "workItems.flow.noteResults",
   "workItems.flow.notReviewer",
   "workItems.flow.notTaken",
+  "workItems.flow.notTakenBy",
   "workItems.flow.openInChannel",
   "workItems.flow.outHanded",
   "workItems.flow.outMoved",
@@ -108,6 +111,7 @@ export const messageKeys = [
   "workItems.flow.outSkipped",
   "workItems.flow.progress",
   "workItems.flow.proposed",
+  "workItems.flow.readAndTake",
   "workItems.flow.redact",
   "workItems.flow.redactBody",
   "workItems.flow.redactedNote",
@@ -137,6 +141,10 @@ export const messageKeys = [
   "workItems.flow.waitsWork",
   "workItems.flow.wentOn",
   "workItems.flow.widen",
+  "workItems.flow.words",
+  "workItems.flow.wordsAskAgain",
+  "workItems.flow.wordsEmptied",
+  "workItems.flow.wordsMoved",
   "workItems.flow.yourTurn",
   "workItems.group.count",
   "workItems.group.done",
@@ -438,6 +446,7 @@ export const argumentSpecs = {
   "workItems.filter.due": {},
   "workItems.filter.dueOverdue": {},
   "workItems.filter.dueThisWeek": {},
+  "workItems.flow.addWords": {},
   "workItems.flow.after": {
     "names": "string"
   },
@@ -458,6 +467,7 @@ export const argumentSpecs = {
   "workItems.flow.confirmFirst": {},
   "workItems.flow.cycle": {},
   "workItems.flow.decisions": {},
+  "workItems.flow.editWords": {},
   "workItems.flow.ended": {
     "count": "number"
   },
@@ -477,6 +487,9 @@ export const argumentSpecs = {
   "workItems.flow.noteResults": {},
   "workItems.flow.notReviewer": {},
   "workItems.flow.notTaken": {},
+  "workItems.flow.notTakenBy": {
+    "name": "string"
+  },
   "workItems.flow.openInChannel": {},
   "workItems.flow.outHanded": {},
   "workItems.flow.outMoved": {},
@@ -484,6 +497,7 @@ export const argumentSpecs = {
   "workItems.flow.outSkipped": {},
   "workItems.flow.progress": {},
   "workItems.flow.proposed": {},
+  "workItems.flow.readAndTake": {},
   "workItems.flow.redact": {},
   "workItems.flow.redactBody": {},
   "workItems.flow.redactedNote": {},
@@ -521,6 +535,12 @@ export const argumentSpecs = {
   "workItems.flow.waitsWork": {},
   "workItems.flow.wentOn": {},
   "workItems.flow.widen": {},
+  "workItems.flow.words": {},
+  "workItems.flow.wordsAskAgain": {
+    "name": "string"
+  },
+  "workItems.flow.wordsEmptied": {},
+  "workItems.flow.wordsMoved": {},
   "workItems.flow.yourTurn": {},
   "workItems.group.count": {
     "count": "number"
@@ -891,6 +911,7 @@ export interface MessageArgs {
   "workItems.filter.due": Record<string, never>;
   "workItems.filter.dueOverdue": Record<string, never>;
   "workItems.filter.dueThisWeek": Record<string, never>;
+  "workItems.flow.addWords": Record<string, never>;
   "workItems.flow.after": { names: string };
   "workItems.flow.already": Record<string, never>;
   "workItems.flow.alsoNeeds": { names: string };
@@ -905,6 +926,7 @@ export interface MessageArgs {
   "workItems.flow.confirmFirst": Record<string, never>;
   "workItems.flow.cycle": Record<string, never>;
   "workItems.flow.decisions": Record<string, never>;
+  "workItems.flow.editWords": Record<string, never>;
   "workItems.flow.ended": { count: number };
   "workItems.flow.flowChanged": Record<string, never>;
   "workItems.flow.following": Record<string, never>;
@@ -922,6 +944,7 @@ export interface MessageArgs {
   "workItems.flow.noteResults": Record<string, never>;
   "workItems.flow.notReviewer": Record<string, never>;
   "workItems.flow.notTaken": Record<string, never>;
+  "workItems.flow.notTakenBy": { name: string };
   "workItems.flow.openInChannel": Record<string, never>;
   "workItems.flow.outHanded": Record<string, never>;
   "workItems.flow.outMoved": Record<string, never>;
@@ -929,6 +952,7 @@ export interface MessageArgs {
   "workItems.flow.outSkipped": Record<string, never>;
   "workItems.flow.progress": Record<string, never>;
   "workItems.flow.proposed": Record<string, never>;
+  "workItems.flow.readAndTake": Record<string, never>;
   "workItems.flow.redact": Record<string, never>;
   "workItems.flow.redactBody": Record<string, never>;
   "workItems.flow.redactedNote": Record<string, never>;
@@ -958,6 +982,10 @@ export interface MessageArgs {
   "workItems.flow.waitsWork": Record<string, never>;
   "workItems.flow.wentOn": Record<string, never>;
   "workItems.flow.widen": Record<string, never>;
+  "workItems.flow.words": Record<string, never>;
+  "workItems.flow.wordsAskAgain": { name: string };
+  "workItems.flow.wordsEmptied": Record<string, never>;
+  "workItems.flow.wordsMoved": Record<string, never>;
   "workItems.flow.yourTurn": Record<string, never>;
   "workItems.group.count": { count: number };
   "workItems.group.done": Record<string, never>;

@@ -337,11 +337,19 @@
   "workItems.flow.takeTitle": "{count, plural, one {Accepter # suggestion ?} many {Accepter # suggestions ?} other {Accepter # suggestions ?}}",
   "workItems.flow.proposed": "Suggestion pas encore acceptée",
   "workItems.flow.notTaken": "Vous n'avez pas encore accepté cette tâche",
+  "workItems.flow.notTakenBy": "{name} n'a pas encore accepté cette tâche",
   "workItems.flow.taken": "Accepté",
   "workItems.flow.changed": "Modifié",
   "workItems.flow.textChanged": "Le texte a changé entre-temps. Relisez-le avant d'accepter.",
   "workItems.flow.needFirst": "La tâche précédente est encore une suggestion. Acceptez-la d'abord.",
   "workItems.flow.release": "Libérer",
   "workItems.flow.releaseTitle": "Libérer ce travail ?",
-  "workItems.flow.releaseBody": "L’outil en cours ne pourra plus le transmettre. Un autre outil pourra le reprendre."
+  "workItems.flow.releaseBody": "L’outil en cours ne pourra plus le transmettre. Un autre outil pourra le reprendre.",
+  "workItems.flow.readAndTake": "Lire et accepter",
+  "workItems.flow.editWords": "Modifier le titre et la description",
+  "workItems.flow.words": "Description",
+  "workItems.flow.addWords": "Ajouter une description",
+  "workItems.flow.wordsMoved": "Le texte a changé entre-temps. Enregistrer le remplace par le vôtre.",
+  "workItems.flow.wordsEmptied": "La description a été retirée",
+  "workItems.flow.wordsAskAgain": "Après l’enregistrement, {name} devra l’accepter de nouveau"
 }

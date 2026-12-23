@@ -1,5 +1,6 @@
 import type {Approval, Channel, Member, ReadState, RosterMember} from '@momo/core/lib/api';
 import type {ServerInboxPage, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+import {projectQueryKeys} from '@momo/core/features/projects/api';
 import {apiBase} from '@momo/core/runtime/host';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import React, {useMemo} from 'react';
@@ -308,6 +309,7 @@ function buildSeededClient(which: InboxP1SurfaceWhich, nowMs: number): QueryClie
   client.setQueryData(workspaceKeys.readState(WS), readStates);
   client.setQueryData(['inbox-surface', apiBase(), WS], 'present');
   client.setQueryData(['inbox', WS, 'all'], {pages: [page], pageParams: [undefined]});
+  client.setQueryData(projectQueryKeys.confirmations(WS), []);
   client.setQueryData(['approvals', WS, 'pending'], pendingApprovals);
   client.setQueryData(['approvals', WS, 'approved'], approvedList);
   client.setQueryData(['approvals', WS, 'rejected'], []);

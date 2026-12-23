@@ -16,7 +16,7 @@ import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { GithubExternalLink } from "@/features/github/GithubExternalLink";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useImeEnter } from "./useImeEnter";
-import type { Settled } from "./useWorkSteps";
+import type { Moved, Settled } from "./useWorkSteps";
 import type { WorkListContext } from "./WorkList";
 import { isPersonStage, stageOf, useHolderName, useNowWords } from "./workWords";
 
@@ -26,6 +26,8 @@ import { isPersonStage, stageOf, useHolderName, useNowWords } from "./workWords"
 // 확인하기 (#8202, ADR-0236 D7). **단추는 그 줄의 확인할 사람에게만 선다.** 이끄는 사람도 담당도 대신하지 못한다.
 // 근거는 앞 단계를 넘긴 에이전트의 쪽지와 붙은 링크에 온 것뿐이다. 물음이나 추천, 전후 그림은 서버가 주지 않아 지어내지 않는다(#8129).
 // 에이전트의 도구를 쓰라는 승인 요청은 이 확인이 아니다. 여기서 승인해도 그것은 그대로 기다린다.
+
+type MoveContext = Pick<WorkListContext, "workspaceId" | "moves">;
 
 export const SETTLED_KEY = {
   approved: "workItems.flow.approved",
@@ -119,7 +121,7 @@ export function ShortEvidence({ steps }: { steps: WorkSteps | undefined }) {
 
 /** 답하는 단추. 첫 화면의 줄과 판이 함께 쓴다. 단추가 손 밑에 막 섰을 때의 누름은 받지 않는다. */
 export function DecideButtons({ item, projectId, ctx, size, onReturn }: {
-  item: WorkItem; projectId: string; ctx: WorkListContext; size: "sm" | "default"; onReturn: () => void;
+  item: Moved; projectId: string; ctx: MoveContext; size: "sm" | "default"; onReturn: () => void;
 }) {
   const formatMessage = useFormatMessage();
   const { workspaceId, moves } = ctx;
@@ -154,8 +156,9 @@ export function DecideButtons({ item, projectId, ctx, size, onReturn }: {
   );
 }
 
-function ReturnForm({ item, projectId, detail, ctx, onClose }: {
-  item: WorkItem; projectId: string; detail: ProjectDetail | undefined; ctx: WorkListContext; onClose: () => void;
+/** 수정 요청의 까닭 한 줄. 프로젝트를 읽지 않은 자리(인박스)에서는 되돌릴 단계를 고르지 않고, 서버가 바로 앞의 것을 고른다. */
+export function ReturnForm({ item, projectId, detail, ctx, onClose }: {
+  item: Moved & { flow?: { stageId?: string | null } }; projectId: string; detail: ProjectDetail | undefined; ctx: MoveContext; onClose: () => void;
 }) {
   const formatMessage = useFormatMessage();
   const { workspaceId, moves } = ctx;
