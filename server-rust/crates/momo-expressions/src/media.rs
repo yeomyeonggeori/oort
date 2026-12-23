@@ -489,6 +489,23 @@ pub async fn prepare_photo_waiting(bytes: Vec<u8>, wait: Duration) -> Result<Pre
     job(bytes, &["--prepare"], permit).await
 }
 
+/// One picture of 2x2 cells as four ([`cut_sheet`], in the isolated child), waited for like
+/// [`prepare_photo_waiting`]: one child and one slot however many pictures come of it (ADR-0240 D3, #8158).
+pub async fn cut_sheet_waiting(bytes: Vec<u8>, wait: Duration) -> Result<Vec<Prepared>, Rejected> {
+    if bytes.len() > INPUT_BYTES {
+        return Err(Rejected::TooLarge);
+    }
+    if let Some(rejected) = refused_before_a_slot(&bytes) {
+        return Err(rejected);
+    }
+    let permit = permit_waiting(decoder_slots(), &Line::process_wide(), wait).await?;
+    let cells: Vec<Prepared> = job(bytes, &["--sheet"], permit).await?;
+    if cells.len() != SHEET_CELLS {
+        return Err(Rejected::Invalid);
+    }
+    Ok(cells)
+}
+
 /// How many codec child processes this process has started (ADR-0151 증보 8 WA7). A counter of the
 /// parent's own spawns, so a test can say **"the route started exactly one child"** or **"a refused
 /// request started none"** with a number instead of a guess. It changes nothing about a spawn.
@@ -1239,6 +1256,63 @@ pub fn prepare(bytes: &[u8], end: Instant) -> Result<Prepared, Rejected> {
     }
 }
 
+/// How many pictures a sheet holds: two rows of two.
+pub const SHEET_CELLS: usize = 4;
+/// The shortest side a cell may have **[추정]** (ADR-0240 D3): below it the picture is not worth choosing.
+pub const SHEET_CELL_MIN: u32 = 256;
+/// The longest side a cell is stored at.
+pub const SHEET_CELL_EDGE: u32 = 512;
+/// A sheet's longer side may be this much of the shorter, in percent **[추정]**.
+const SHEET_ASPECT_MAX_PERCENT: u64 = 110;
+/// What one cell may weigh. Four of them, as base64, fit [`CHILD_OUTPUT_MAX`].
+const SHEET_CELL_MAX_BYTES: usize = 1024 * 1024 + 256 * 1024;
+const _: () = assert!(SHEET_CELLS * SHEET_CELL_MAX_BYTES * 4 / 3 + 1024 < CHILD_OUTPUT_MAX);
+
+/// One picture of 2x2 cells as four square PNGs, left to right and top to bottom (ADR-0240 D3, #8158). Opened by the
+/// same checks as every picture and **encoded again from its pixels**. A sheet that is far from square, or whose cells
+/// are too small, is refused: what came is not the sheet that was asked for.
+pub fn cut_sheet(bytes: &[u8], end: Instant) -> Result<Vec<Prepared>, Rejected> {
+    let Opened::Still(image, _) = open(bytes, end, RenditionTable::Legacy.sizes().motion_canvas)?
+    else {
+        return Err(Rejected::Invalid);
+    };
+    let (width, height) = (image.width(), image.height());
+    let (long, short) = (width.max(height), width.min(height));
+    let (cell_w, cell_h) = (width / 2, height / 2);
+    // The cells are square: what a sheet has too much of on one side is trimmed evenly.
+    let side = cell_w.min(cell_h);
+    if u64::from(long) * 100 > u64::from(short) * SHEET_ASPECT_MAX_PERCENT || side < SHEET_CELL_MIN
+    {
+        return Err(Rejected::Invalid);
+    }
+    let mut cells = Vec::with_capacity(SHEET_CELLS);
+    for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let mut cell = image.crop_imm(
+            column * cell_w + (cell_w - side) / 2,
+            row * cell_h + (cell_h - side) / 2,
+            side,
+            side,
+        );
+        if side > SHEET_CELL_EDGE {
+            cell = cell.thumbnail_exact(SHEET_CELL_EDGE, SHEET_CELL_EDGE);
+        }
+        let mut out = output(SHEET_CELL_MAX_BYTES, end);
+        image::codecs::png::PngEncoder::new(&mut out)
+            .write_image(
+                cell.to_rgba8().as_raw(),
+                cell.width(),
+                cell.height(),
+                image::ExtendedColorType::Rgba8,
+            )
+            .map_err(|_| Rejected::Invalid)?;
+        cells.push(Prepared {
+            mime: "image/png".into(),
+            data: out.data,
+        });
+    }
+    Ok(cells)
+}
+
 /// A picture an image model drew, as a cut-out: [`crate::cutout::cut_out`] applied to its pixels,
 /// then the three renditions every picture gets. `outcome` says whether the background was the
 /// model's own transparency, was erased here, or was left alone.
@@ -1370,6 +1444,68 @@ fn animated(bytes: &[u8], end: Instant, sizes: Sizes) -> Result<Processed, Rejec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-0240 D3 (#8158): four cells, in reading order, square and encoded again; a sheet that is not one is refused.
+    #[test]
+    fn a_sheet_is_cut_into_four_squares_or_refused() {
+        let end = || Instant::now() + DEADLINE;
+        let sheet = |width: u32, height: u32| {
+            let picture = image::RgbaImage::from_fn(width, height, |x, y| {
+                image::Rgba([
+                    if x >= width / 2 { 200 } else { 10 },
+                    if y >= height / 2 { 200 } else { 10 },
+                    50,
+                    255,
+                ])
+            });
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(picture)
+                .write_to(&mut out, image::ImageFormat::Png)
+                .unwrap();
+            out.into_inner()
+        };
+        for (width, height, side) in [
+            (1024, 1024, 512),
+            (1100, 1000, 500),
+            (1040, 1400 - 260, 512),
+            (512, 512, 256),
+        ] {
+            let cells = cut_sheet(&sheet(width, height), end()).expect("a sheet");
+            let colours: Vec<[u8; 4]> = cells
+                .iter()
+                .map(|cell| {
+                    assert_eq!(cell.mime, "image/png");
+                    let cell = image::load_from_memory(&cell.data).unwrap().to_rgba8();
+                    assert_eq!(cell.dimensions(), (side, side), "{width}x{height}");
+                    let colour = cell.get_pixel(0, 0).0;
+                    assert!(
+                        cell.pixels().all(|pixel| pixel.0 == colour),
+                        "one cell each"
+                    );
+                    colour
+                })
+                .collect();
+            assert_eq!(
+                colours,
+                [
+                    [10, 10, 50, 255],
+                    [200, 10, 50, 255],
+                    [10, 200, 50, 255],
+                    [200, 200, 50, 255]
+                ]
+            );
+        }
+        for (width, height) in [(1101, 1000), (1000, 1101), (510, 510), (300, 300)] {
+            assert!(
+                matches!(
+                    cut_sheet(&sheet(width, height), end()),
+                    Err(Rejected::Invalid)
+                ),
+                "{width}x{height}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn saturated_decoder_rejects_inputs_before_spawning_or_queuing() {
         let sem = Arc::new(Semaphore::new(2));

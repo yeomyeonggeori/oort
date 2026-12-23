@@ -142,6 +142,8 @@ pub mod a2a;
 pub mod actions;
 pub mod agent_app_list;
 pub mod agent_port_memory_gate;
+/// ADR-0240 D6 (#8158) — how often a person may have app icon candidates drawn.
+pub mod app_icon;
 pub mod app_notice;
 pub mod app_tool_grants;
 pub mod approval;
@@ -155,6 +157,8 @@ pub mod classification;
 pub mod connector_trial;
 pub mod decider;
 pub mod dm;
+/// ADR-0240 D1 (#8158) — whether an agent came back with a picture the last time it was asked for one.
+pub mod drawing;
 pub mod effort;
 pub mod error;
 pub mod first_person;

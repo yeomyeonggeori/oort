@@ -57,6 +57,7 @@ const TRACKED: &[&str] = &[
 /// `(file under server-rust, enclosing item, table, reads, class, why)`.
 #[rustfmt::skip]
 const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
+    ("bins/momo-agent-worker/src/hosted_door.rs", "icon_gate_in_tx", "message", 1, Machine, "app icon door: the words of the run's own trigger, for the agent it was sent to (#8158)"),
     ("bins/momo-agent-worker/src/team_ai.rs", "read", "message", 1, Machine, "team AI worker"),
     ("bins/momo-agent-worker/src/team_ai.rs", "sqlx_body", "message", 1, Machine, "team AI worker"),
     ("bins/momo-relay/src/audience.rs", "APPROVAL_CARD_SEQ_SQL", "message", 1, Machine, "relay: the seq of a room frame's target, never sent (D17)"),
@@ -126,6 +127,9 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/agent_avatar.rs", "find_visible_image_attachment_in_tx", "message", 1, Machine, "Agent Port"),
     ("crates/momo-messaging/src/agent_avatar.rs", "requester_of_run_in_tx", "message", 1, Machine, "Agent Port and agent tools"),
     ("crates/momo-messaging/src/agent_picture.rs", "agent_picture_binding_in_tx", "message", 1, Machine, "agent picture"),
+    ("crates/momo-messaging/src/agent_picture.rs", "is_icon_run_in_tx", "message", 1, Machine, "agent picture: the run's own trigger marker, never content (#8158)"),
+    ("crates/momo-agent/src/app_icon.rs", "take_call_in_tx", "attachment", 1, Machine, "app icon budget: a count (#8158)"),
+    ("crates/momo-agent/src/app_icon.rs", "take_call_in_tx", "message", 1, Machine, "app icon budget: who wrote a run's trigger, never content (#8158)"),
     ("crates/momo-messaging/src/agent_port_picture.rs", "picture_ceiling_reached_in_tx", "attachment", 1, Machine, "Agent Port picture count (#6013)"),
     ("crates/momo-messaging/src/agent_port_picture.rs", "pictures_linkable_in_tx", "attachment", 1, Machine, "Agent Port picture bind (#6013)"),
     ("crates/momo-messaging/src/agent_port_picture.rs", "pictures_linkable_in_tx", "message", 1, Machine, "Agent Port retry check (#6013)"),
