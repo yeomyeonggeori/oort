@@ -279,6 +279,11 @@ const VISIBLE_FROM_WHERE: &str = "\
                   AND COALESCE(nr.mention_overrides_mute, false)) \
        ))";
 
+/// A row's body as a preview: an invite link is masked before the cut, so no part of it is left (#4965).
+fn row_preview(body: Option<&str>) -> String {
+    make_preview(body.map(crate::invite_link::mask_links).as_deref())
+}
+
 /// One newest-first page of the member's inbox.
 ///
 /// `limit` is clamped by the caller ([`clamp_inbox_limit`]). The page asks for
@@ -422,7 +427,7 @@ pub async fn list_inbox_within_in_tx(
                     preview: if deleted {
                         String::new()
                     } else {
-                        make_preview(effective_q_body.as_deref())
+                        row_preview(effective_q_body.as_deref())
                     },
                     deleted,
                 })
@@ -445,7 +450,7 @@ pub async fn list_inbox_within_in_tx(
                 preview: if msg_deleted {
                     String::new()
                 } else {
-                    make_preview(effective_body.as_deref())
+                    row_preview(effective_body.as_deref())
                 },
                 deleted: msg_deleted,
             },
