@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { getWorkLinks, getWorkSteps, type WorkSteps } from "@momo/core/features/projects/steps";
-import type { WorkItem, WorkItemLink } from "@momo/core/features/workItems/model";
+import type { WorkFlow, WorkItem, WorkItemLink } from "@momo/core/features/workItems/model";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { ApiError } from "@momo/core/lib/api";
 import { retriesAfter } from "@/app/queryClient";
@@ -24,8 +24,11 @@ export const needsSteps = (items: readonly WorkItem[]) => [
 
 export type StepsOf = ReadonlyMap<number, WorkSteps>;
 
+/** 단계를 움직이는 데 드는 것만. 인박스의 「내 확인 차례」는 업무 전체가 아니라 이만큼을 준다. */
+export type Moved = Pick<WorkItem, "number" | "projectId"> & { flow?: Pick<WorkFlow, "stepId" | "reviewerMemberId" | "halt"> };
+
 /** 업무마다의 단계 줄. 프로젝트를 잃으면 `useProjects`가 함께 지운다. 하나 읽기의 404는 그 프로젝트를 다시 물어 가린다. */
-export function useWorkSteps(items: readonly WorkItem[]): { steps: StepsOf; failed: ReadonlySet<number>; retry: () => void } {
+export function useWorkSteps(items: readonly Moved[]): { steps: StepsOf; failed: ReadonlySet<number>; retry: () => void } {
   const { workspaceId } = useSession();
   const client = useQueryClient();
   const asked = items.filter((i) => i.flow !== undefined && i.projectId !== undefined);
@@ -66,7 +69,7 @@ class OfflineError extends Error {}
 /** 무엇을 했나. 답한 줄이 제자리에서 이 말을 한다. `already`는 남이 먼저 정했거나, 앞의 내 답이 이미 닿은 것이다. */
 export type Settled = "approved" | "returned" | "wentOn" | "already" | "taken";
 /** `accept`는 제안 받기, `take`는 남이 맡긴 업무 받기다. */
-type Kind = "approve" | "return" | "next" | "move" | "handler" | "need" | "accept" | "take" | "release";
+type Kind = "approve" | "return" | "next" | "move" | "handler" | "need" | "accept" | "take" | "release" | "words";
 const SETTLES: Partial<Record<Kind, Settled>> = { approve: "approved", return: "returned", next: "wentOn", accept: "taken", take: "taken" };
 
 function failureKey(error: unknown, kind: Kind): PlainMessageKey {
@@ -104,8 +107,8 @@ export function useWorkMoves(workspaceId: string) {
   const withAll = <V,>(map: ReadonlyMap<number, V>, numbers: readonly number[], value: V) => new Map([...map, ...numbers.map((n) => [n, value] as const)]);
 
   /** 여럿이면 한 번에 보내고 함께 잠근다(제안 모두 받기). 한 프로젝트의 것이어야 한다. */
-  const run = async (asked: WorkItem | readonly WorkItem[], kind: Kind, call: () => Promise<WorkItem | readonly WorkItem[] | null>): Promise<boolean> => {
-    const items = [asked].flat() as WorkItem[];
+  const run = async (asked: Moved | readonly Moved[], kind: Kind, call: () => Promise<WorkItem | readonly WorkItem[] | null>): Promise<boolean> => {
+    const items = [asked].flat() as Moved[];
     const numbers = items.map((i) => i.number);
     const [item] = items;
     if (item === undefined) return false;
@@ -149,6 +152,8 @@ export function useWorkMoves(workspaceId: string) {
       return false;
     } finally {
       for (const n of numbers) running.current.delete(n);
+      // 인박스의 「내 확인 차례」와 그 수도 지금의 것으로.
+      if (!offline) void client.invalidateQueries({ queryKey: projectQueryKeys.confirmations(workspaceId) });
       setBusy((prev) => without(prev, numbers));
     }
   };
@@ -159,7 +164,7 @@ export function useWorkMoves(workspaceId: string) {
     failure: (number: number) => failures.get(number) ?? null,
     dismiss: (...numbers: number[]) => setFailures((prev) => without(prev, numbers)),
     /** 방금 정한 것. 그 업무에 새 확인이 열렸으면 앞의 답은 더 말하지 않는다. */
-    settled: (item: WorkItem): Settled | null => {
+    settled: (item: Moved): Settled | null => {
       const mark = settled.get(item.number);
       return mark === undefined || (item.flow?.stepId != null && item.flow.stepId !== mark.stepId && item.flow.reviewerMemberId !== null) ? null : mark.as;
     },

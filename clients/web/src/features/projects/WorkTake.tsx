@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Link } from "react-router-dom";
 import { ACCEPT_AT_ONCE, acceptAssignment, acceptProposals } from "@momo/core/features/projects/steps";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { memberFor } from "@momo/core/features/workspace/directory";
@@ -20,7 +21,7 @@ import { useProposer } from "./workWords";
 export const takeable = (proposals: readonly WorkItem[]) => proposals.filter((i) => i.flow?.textVersion != null).slice(0, ACCEPT_AT_ONCE);
 
 /** 글이 바뀌면 부르는 쪽이 `key`로 새로 세운다. 바뀐 글 위로 이미 내려오던 누름은 받지 않는다. */
-function TakeButton({ items, projectId, ctx }: { items: readonly WorkItem[]; projectId: string; ctx: WorkListContext }) {
+function TakeButton({ items, projectId, ctx, size }: { items: readonly WorkItem[]; projectId: string; ctx: WorkListContext; size?: "sm" }) {
   const formatMessage = useFormatMessage();
   const { moves, workspaceId } = ctx;
   const guard = useArrivalGuard();
@@ -31,7 +32,7 @@ function TakeButton({ items, projectId, ctx }: { items: readonly WorkItem[]; pro
   };
   return (
     <span className="work-decide-buttons" onPointerDownCapture={guard.onPointerDownCapture} onClickCapture={guard.onClickCapture}>
-      <Button data-decision="yes" disabled={moves.offline || items.length === 0} busy={items.some((i) => ["accept", "take"].includes(moves.busy(i.number) ?? ""))} onClick={take} data-testid="work-take">
+      <Button size={size} data-decision="yes" className={size && "tap-target"} disabled={moves.offline || items.length === 0} busy={items.some((i) => ["accept", "take"].includes(moves.busy(i.number) ?? ""))} onClick={take} data-testid="work-take">
         {formatMessage("workItems.flow.take")}
       </Button>
     </span>
@@ -45,6 +46,19 @@ function TakeWords({ number, ctx }: { number: number | undefined; ctx: WorkListC
   if (moves.offline) return <span className="text-meta text-ink-muted">{formatMessage("workItems.offline.writeLater")}</span>;
   const failure = number === undefined ? null : moves.failure(number);
   return failure?.kind === "accept" || failure?.kind === "take" ? <span role="alert" className="text-meta text-danger">{formatMessage(failure.key)}</span> : null;
+}
+
+/** 첫 화면 줄의 받는 자리. 설명이 있으면 줄에 다 서지 않으니 다 읽을 수 있는 판으로 보내고, 제목뿐이면 이 자리에서 받는다. */
+export function TakeHere({ item, projectId, ctx }: { item: WorkItem; projectId: string; ctx: WorkListContext }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <span className="work-decide">
+      {/* 판이 열려 있으면 거절의 까닭은 거기 선다. */}
+      {ctx.open === item.number ? null : <TakeWords number={item.number} ctx={ctx} />}
+      {item.description ? <Button asChild size="sm" variant="secondary" className="tap-target"><Link to={ctx.itemPath(item.number)}>{formatMessage("workItems.flow.readAndTake")}</Link></Button>
+        : <TakeButton key={versions([item])} size="sm" items={[item]} projectId={projectId} ctx={ctx} />}
+    </span>
+  );
 }
 
 /** 판의 받는 자리: 제안 하나이거나, 남이 나에게 맡긴 업무다. 글은 판의 제목과 설명이다. */

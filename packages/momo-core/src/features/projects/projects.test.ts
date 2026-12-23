@@ -3,7 +3,7 @@ import { workItemListFromWire } from "../workItems/model";
 import { projectOfWorkFrame } from "./api";
 import { nextMilestone } from "./model";
 import { handedNote, workStepsFromWire } from "./steps";
-import { activeWork, confirmsNow, countWork, groupWork, progressOf, reachOfMove, workOfMember, workStateOf } from "./work";
+import { activeWork, confirmsNow, countWork, decisionsOf, descriptionToSend, groupWork, progressOf, reachOfMove, titleToSend, workOfMember, workStateOf } from "./work";
 
 // 서버의 목록 응답 그대로의 줄(#8191 `project_work_items_pg.rs` · `WorkItemListRowDto`): 우선순위 「없음」과 제안이 아님은 칸이 없고,
 // 연결이 만든 업무의 `createdAtMs`는 그 주인이 아니면 오지 않는다.
@@ -68,6 +68,21 @@ describe("프로젝트 업무 (#8202)", () => {
     const items = read(begun(1, {}), begun(2, { assigneeAccepted: true }), begun(3, { held: true }), begun(4, { stepId: "x", reviewerMemberId: PEER, reviewerAvailable: true }));
     const { now, next } = workOfMember(items, ME, "human", ME);
     expect([now.map((i) => i.number).sort(), next.map((i) => i.number)]).toEqual([[2, 3, 4], [1]]);
+  });
+
+  it("결정 대기: 답할 것이 먼저, 받을 것이 그 뒤다. 받을 것은 응답 필요로 세지 않는다", () => {
+    const items = read(
+      row(1, { priority: "urgent", ...flow({ assigneeAccepted: false }) }), row(2, flow({ stepId: "x", reviewerMemberId: ME, reviewerAvailable: true })),
+      row(3, flow()), row(4, { assigneeMemberId: PEER, ...flow({ assigneeAccepted: false }) }),
+    );
+    expect(decisionsOf(items, ME).map((i) => i.number)).toEqual([2, 1]);
+    expect(countWork(items, ME).needsReply).toBe(1);
+  });
+
+  it("보낼 글: 서버가 거절하는 보이지 않는 글자를 걷고, 제목은 한 줄로, 빈 설명은 없음으로", () => {
+    expect(titleToSend("  카드\r\n등록\u200b\t화면\u0007 ")).toBe("카드 등록 화면");
+    expect(descriptionToSend("\ufeff첫 줄\r\n\t둘째 줄\u2028고마워요 \u2764\ufe0f\u3164\n\n")).toBe("첫 줄\n  둘째 줄\n고마워요 \u2764");
+    expect(descriptionToSend(" \n\u200b ")).toBeNull();
   });
 
   it("막힘은 서버가 단계를 줄 때만 센다", () => {

@@ -3,7 +3,7 @@ import { CornerDownRight } from "lucide-react";
 import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
 import type { ProjectDetail, ProjectStage, StageHandler } from "@momo/core/features/projects/model";
 import type { WorkNeed } from "@momo/core/features/projects/steps";
-import { awaitsTaking, confirmsNow, workStateOf } from "@momo/core/features/projects/work";
+import { awaitsTaking, confirmsNow, untakenByOther, workStateOf } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
@@ -35,6 +35,8 @@ export function useNowWords({ me, directory }: { me: string; directory: Director
       if (flow?.halt === "flow") return formatMessage("workItems.flow.flowChanged");
       if (flow?.halt === "returns") return formatMessage("workItems.flow.returnsStopped");
       if (item.dots.approvalRequested) return formatMessage("workItems.row.awaitingApproval");
+      // 앞 업무보다 먼저다: 맡긴 사람이 이것을 아는 자리는 여기뿐이고, 앞 업무의 이름은 판에 따로 선다.
+      if (untakenByOther(item, me)) return formatMessage("workItems.flow.notTakenBy", { name: nameOf(item.assigneeMemberId) });
       if (state === "waiting" && flow?.blocked) {
         return waits.length === 0 ? formatMessage("workItems.flow.waitsWork")
           : <><CornerDownRight aria-hidden="true" className="work-now-after" />{formatMessage("workItems.flow.after", { names: waits.join(", ") })}</>;

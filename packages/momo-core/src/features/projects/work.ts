@@ -39,6 +39,26 @@ const mine = (item: WorkItem, me: string) => item.assigneeMemberId !== null && u
 export const awaitsTaking = (item: WorkItem, me: string) =>
   item.proposal !== true && item.status !== "done" && item.status !== "cancelled" && mine(item, me) && item.flow?.assigneeAccepted === false && item.flow.textVersion !== null;
 
+/**
+ * 남에게 맡긴 업무를 그 사람이 아직 받지 않았나. 맡긴 사람은 이것으로 기다릴지 다른 사람에게 맡길지 정한다. 누가 맡겼는지는 서버가 주지
+ * 않아서 프로젝트에 든 사람이 함께 본다.
+ */
+export const untakenByOther = (item: WorkItem, me: string) =>
+  item.proposal !== true && item.status !== "done" && item.status !== "cancelled" && item.assigneeMemberId !== null && !mine(item, me) && item.flow?.assigneeAccepted === false;
+
+/** 제목과 설명을 고칠 수 있나: 이끄는 사람 · 담당 · 등록한 사람 (ADR-0236 D13). 닫힌 업무와 받기 전의 제안은 고치지 않는다. */
+export const mayReword = (item: WorkItem, me: string, lead: boolean) =>
+  item.proposal !== true && item.status !== "done" && item.status !== "cancelled"
+  && (lead || mine(item, me) || (item.createdByMemberId !== undefined && uuidEq(item.createdByMemberId, me)));
+
+export const TITLE_MAX = 200;
+export const DESCRIPTION_MAX = 4000;
+/** 서버는 눈에 보이지 않는 글자(`report_text.rs` is_unsafe_char: 제어 · 서식 · 이모지의 모양 고르기)가 하나라도 있으면 글 전체를 거절한다. 붙여 넣은 글과 이모지에 흔해서 보내기 전에 걷는다. */
+const seen = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, (c) => (c === "\n" ? c : ""));
+export const titleToSend = (raw: string) => seen(raw.replace(/\s+/g, " ")).trim();
+/** 비었으면 null이고, 서버는 그것을 「설명 없음」으로 읽는다. */
+export const descriptionToSend = (raw: string): string | null => seen(raw.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/\t/g, "  ")).trim() || null;
+
 export const priorityOf = (item: WorkItem): WorkPriority => item.priority ?? "none";
 
 /** 차례: 우선순위, 그다음 상태, 그다음 만든 차례(새로 만든 줄은 맨 뒤). */
@@ -62,8 +82,15 @@ export function countWork(items: readonly WorkItem[], me: string): { needsReply:
   return { needsReply: of("needsReply"), doing: of("doing"), ...(knowsFlow(work) ? { blocked: of("blocked") } : {}) };
 }
 
-/** 첫 화면의 「결정 대기」: 내가 답해야 이어지는 업무. */
-export const decisionsOf = (items: readonly WorkItem[], me: string) => sortWork(splitProposals(items).work.filter((i) => workStateOf(i, me) === "needsReply"), me);
+/** 첫 화면의 「결정 대기」에 서나: 내가 답해야 이어지거나, 남이 맡겨서 내가 받아야 한다. */
+export const waitsForMe = (item: WorkItem, me: string) => workStateOf(item, me) === "needsReply" || awaitsTaking(item, me);
+
+/** 첫 화면의 「결정 대기」. 답할 것이 먼저고 받을 것이 그 뒤다. 받을 것은 「응답 필요」로 세지 않는다(ADR-0236 D10). */
+export function decisionsOf(items: readonly WorkItem[], me: string): WorkItem[] {
+  const asked = sortWork(splitProposals(items).work.filter((i) => waitsForMe(i, me)), me);
+  const replies = (i: WorkItem) => workStateOf(i, me) === "needsReply";
+  return [...asked.filter(replies), ...asked.filter((i) => !replies(i))];
+}
 
 /** 덩어리마다 전체와 끝난 수. 받은 업무만 세고 취소한 것은 세지 않는다. 열쇠는 소문자 ID이고 덩어리가 없으면 `""`다. */
 export function progressOf(open: readonly WorkItem[], done: readonly WorkItem[]): ReadonlyMap<string, { done: number; total: number }> {
