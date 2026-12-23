@@ -78,6 +78,12 @@ ignore = [
     # the Secure Enclave and `SigningKey` appears only under #[cfg(test)] (device_key/tests.rs).
     { id = "RUSTSEC-2026-0387", reason = "desktop p256 0.13 -> crypto-bigint 0.5.5 timing issue; p256 only verifies public data in production (signing is Secure Enclave, SigningKey only in cfg(test)); fix = p256 0.14 migration (follow-up); expires=2027-01-22" },
 
+    # tao 0.35.3 (RUSTSEC-2026-0717, issued 2026-12-23, "unsound", informational): a null pointer when no X11 display can be
+    # opened. The advisory names Linux and the BSDs as the only affected systems; the only bundles we ship are macOS app and
+    # dmg, so the code is not compiled into them. Patched in tao 0.37.2, which needs a newer tauri minor: a desktop runtime
+    # change with its own rehearsal, not a lockfile repair.
+    { id = "RUSTSEC-2026-0717", reason = "tao unsound on Linux/BSD X11 only, not compiled into the macOS bundles we ship; fix = tauri minor with tao >=0.37.2 (#4748); expires=2027-01-22" },
+
     # curve25519-dalek 4.1.3 (RUSTSEC-2026-0620, issued 2026-11-29: wrong scalar-multiplication
     # results in the AVX-512 backend only; serial, fiat and AVX2 backends are unaffected). The
     # patched line is >=5.1.0, which ed25519-dalek 2.x cannot select (it pins curve25519-dalek 4),

@@ -227,7 +227,7 @@ export const catalog: MessageCatalog = {
   "onboarding.flow.shortcutSearch": [
     {
       "type": 0,
-      "value": "Buscar e ir"
+      "value": "Buscar o pedir"
     }
   ],
   "onboarding.flow.shortcutSidebar": [

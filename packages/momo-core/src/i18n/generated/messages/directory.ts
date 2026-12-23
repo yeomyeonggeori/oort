@@ -8,6 +8,24 @@ export const messageKeys = [
   "directory.agentLifecycle.unreadable",
   "directory.agentPause.adminPausedReason",
   "directory.agentPause.unverifiedReason",
+  "directory.callCometto.adopted",
+  "directory.callCometto.again",
+  "directory.callCometto.already",
+  "directory.callCometto.askRemoved",
+  "directory.callCometto.askStopped",
+  "directory.callCometto.attach",
+  "directory.callCometto.attachDetail",
+  "directory.callCometto.call",
+  "directory.callCometto.calling",
+  "directory.callCometto.failed",
+  "directory.callCometto.missing",
+  "directory.callCometto.refusedArchived",
+  "directory.callCometto.refusedBanned",
+  "directory.callCometto.refusedHandle",
+  "directory.callCometto.refusedRole",
+  "directory.callCometto.refusedSuspended",
+  "directory.callCometto.returned",
+  "directory.callCometto.seated",
   "directory.count.summary",
   "directory.defaultIdentity.asleep",
   "directory.hubDetail.model",
@@ -190,6 +208,26 @@ export const argumentSpecs = {
   "directory.agentLifecycle.unreadable": {},
   "directory.agentPause.adminPausedReason": {},
   "directory.agentPause.unverifiedReason": {},
+  "directory.callCometto.adopted": {
+    "name": "string"
+  },
+  "directory.callCometto.again": {},
+  "directory.callCometto.already": {},
+  "directory.callCometto.askRemoved": {},
+  "directory.callCometto.askStopped": {},
+  "directory.callCometto.attach": {},
+  "directory.callCometto.attachDetail": {},
+  "directory.callCometto.call": {},
+  "directory.callCometto.calling": {},
+  "directory.callCometto.failed": {},
+  "directory.callCometto.missing": {},
+  "directory.callCometto.refusedArchived": {},
+  "directory.callCometto.refusedBanned": {},
+  "directory.callCometto.refusedHandle": {},
+  "directory.callCometto.refusedRole": {},
+  "directory.callCometto.refusedSuspended": {},
+  "directory.callCometto.returned": {},
+  "directory.callCometto.seated": {},
   "directory.count.summary": {
     "agents": "number",
     "people": "number"
@@ -463,6 +501,24 @@ export interface MessageArgs {
   "directory.agentLifecycle.unreadable": Record<string, never>;
   "directory.agentPause.adminPausedReason": Record<string, never>;
   "directory.agentPause.unverifiedReason": Record<string, never>;
+  "directory.callCometto.adopted": { name: string };
+  "directory.callCometto.again": Record<string, never>;
+  "directory.callCometto.already": Record<string, never>;
+  "directory.callCometto.askRemoved": Record<string, never>;
+  "directory.callCometto.askStopped": Record<string, never>;
+  "directory.callCometto.attach": Record<string, never>;
+  "directory.callCometto.attachDetail": Record<string, never>;
+  "directory.callCometto.call": Record<string, never>;
+  "directory.callCometto.calling": Record<string, never>;
+  "directory.callCometto.failed": Record<string, never>;
+  "directory.callCometto.missing": Record<string, never>;
+  "directory.callCometto.refusedArchived": Record<string, never>;
+  "directory.callCometto.refusedBanned": Record<string, never>;
+  "directory.callCometto.refusedHandle": Record<string, never>;
+  "directory.callCometto.refusedRole": Record<string, never>;
+  "directory.callCometto.refusedSuspended": Record<string, never>;
+  "directory.callCometto.returned": Record<string, never>;
+  "directory.callCometto.seated": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
   "directory.defaultIdentity.asleep": Record<string, never>;
   "directory.hubDetail.model": Record<string, never>;

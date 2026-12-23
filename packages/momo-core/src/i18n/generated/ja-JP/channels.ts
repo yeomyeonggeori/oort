@@ -2,6 +2,126 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "channels.archive.action": [
+    {
+      "type": 0,
+      "value": "チャンネルをアーカイブ"
+    }
+  ],
+  "channels.archive.body": [
+    {
+      "type": 0,
+      "value": "新しいメッセージは送れません。過去のメッセージはそのまま読んで検索でき、いつでも復元できます。"
+    }
+  ],
+  "channels.archive.busy": [
+    {
+      "type": 0,
+      "value": "アーカイブ中…"
+    }
+  ],
+  "channels.archive.confirm": [
+    {
+      "type": 0,
+      "value": "アーカイブ"
+    }
+  ],
+  "channels.archive.defaultLocked": [
+    {
+      "type": 0,
+      "value": "既定のチャンネルはアーカイブできません。"
+    }
+  ],
+  "channels.archive.forbidden": [
+    {
+      "type": 0,
+      "value": "チャンネルのアーカイブと復元ができるのはオーナーと管理者だけです。"
+    }
+  ],
+  "channels.archive.generic": [
+    {
+      "type": 0,
+      "value": "完了できませんでした。もう一度お試しください。"
+    }
+  ],
+  "channels.archive.named": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · アーカイブ済み"
+    }
+  ],
+  "channels.archive.network": [
+    {
+      "type": 0,
+      "value": "完了できませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "channels.archive.networkFixed": [
+    {
+      "type": 0,
+      "value": "完了できませんでした。サーバーに接続できません。アドレスとネットワークを確認して、もう一度お試しください。"
+    }
+  ],
+  "channels.archive.note": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みのチャンネルです"
+    }
+  ],
+  "channels.archive.restore": [
+    {
+      "type": 0,
+      "value": "復元"
+    }
+  ],
+  "channels.archive.restoreBusy": [
+    {
+      "type": 0,
+      "value": "復元中…"
+    }
+  ],
+  "channels.archive.restoreDescription": [
+    {
+      "type": 0,
+      "value": "同じ名前のチャンネルがすでにあります。"
+    }
+  ],
+  "channels.archive.restoreTitle": [
+    {
+      "type": 0,
+      "value": "新しい名前で復元"
+    }
+  ],
+  "channels.archive.section": [
+    {
+      "type": 0,
+      "value": "アーカイブ済み"
+    }
+  ],
+  "channels.archive.title": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " チャンネルをアーカイブしますか？"
+    }
+  ],
+  "channels.archive.unavailable": [
+    {
+      "type": 0,
+      "value": "今はこのチャンネルをアーカイブも復元もできません。"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,

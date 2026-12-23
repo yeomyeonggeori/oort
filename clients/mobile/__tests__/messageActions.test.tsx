@@ -136,6 +136,11 @@ function longPress(jitterPx = 0) {
   fireEvent(screen.getByTestId('message-press'), 'longPress');
 }
 
+/** 지우기와 고정(내 글)은 「더 보기」 뒤에 있다(#8126). 같은 자리에서 줄만 바뀐다. */
+function openMore() {
+  fireEvent.press(screen.getByTestId('sheet-more'));
+}
+
 afterEach(cleanup);
 
 describe('길게 누르기 — 스크롤은 누르기가 아니다', () => {
@@ -214,6 +219,8 @@ describe('행이 내놓는 것 — 서버 규칙을 화면이 되풀이하지 �
     longPress();
     expect(screen.queryByTestId('sheet-edit')).toBeNull();
     expect(screen.queryByTestId('sheet-delete')).toBeNull();
+    // 「더 보기」가 없으니 그 뒤에 숨은 것도 없다.
+    expect(screen.queryByTestId('sheet-more')).toBeNull();
     // 반응은 채널 멤버 누구나 할 수 있다.
     expect(screen.getByTestId('quick-reactions')).toBeTruthy();
   });
@@ -225,19 +232,12 @@ describe('행이 내놓는 것 — 서버 규칙을 화면이 되풀이하지 �
     expect(screen.getByTestId('tombstone')).toBeTruthy();
   });
 
-  it('시트에는 보이는 닫기 경로가 있다', () => {
-    renderRow();
-    longPress();
-    expect(screen.getByTestId('sheet-close')).toBeTruthy();
-  });
-
-  it('닫기는 글자 줄이 아니라 머리의 원형 X 이고, 누르면 시트가 닫힌다 (#4318)', async () => {
+  it('메뉴 밖을 누르면 닫힌다 — 그 자리는 이름이 있는 단추다 (#8126)', async () => {
     renderRow();
     longPress();
     expect(screen.queryByText('닫기')).toBeNull();
-    expect(screen.getByTestId('sheet-close').props.accessibilityLabel).toBe('메시지 액션 닫기');
-    fireEvent.press(screen.getByTestId('sheet-close'));
-    // 미끄러져 나간 뒤에 사라진다(공용 그릇 `PageSheet`).
+    expect(screen.getByTestId('sheet-backdrop').props.accessibilityLabel).toBe('메시지 액션 닫기');
+    fireEvent.press(screen.getByTestId('sheet-backdrop'));
     await waitFor(() => expect(screen.queryByTestId('message-action-sheet')).toBeNull(), {
       timeout: 8000,
     });
@@ -332,6 +332,7 @@ describe('낙관적 되돌림은 그 행에서 보인다', () => {
     });
     renderRow({rowActions});
     longPress();
+    openMore();
     fireEvent.press(screen.getByTestId('sheet-delete'));
     await armedPress('delete-confirm-button');
     expect(screen.queryByTestId('message-action-sheet')).toBeNull();
@@ -339,23 +340,26 @@ describe('낙관적 되돌림은 그 행에서 보인다', () => {
   });
 });
 
-describe('삭제는 확인을 거치고, 무엇이 남는지 먼저 말한다', () => {
+describe('삭제는 확인을 거치고, 되돌릴 수 없다고 먼저 말한다', () => {
   it('「지우기」는 바로 지우지 않는다', () => {
     const rowActions = actions();
     renderRow({rowActions});
     longPress();
+    openMore();
     fireEvent.press(screen.getByTestId('sheet-delete'));
     expect(rowActions.onDelete).not.toHaveBeenCalled();
     expect(screen.getByTestId('delete-confirm')).toBeTruthy();
-    // 누르기 전에 알아야 하는 두 가지.
-    expect(screen.getByText(/되돌릴 수 없어요/)).toBeTruthy();
-    expect(screen.getByText(/반응도 함께 지워져요/)).toBeTruthy();
+    // 확정 시안의 문장 그대로다(owner 2026-12-23): 물음 한 줄, 사실 한 줄, 단추 둘.
+    for (const text of ['이 글을 지울까요?', '되돌릴 수 없어요.', '그만두기', '지우기']) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
   });
 
   it('확인 단계가 선 직후의 누름(더블탭)은 무시하고, 500ms 뒤에 눌러야 지워진다 (#5913)', async () => {
     const rowActions = actions();
     renderRow({rowActions});
     longPress();
+    openMore();
     fireEvent.press(screen.getByTestId('sheet-delete'));
     // 서자마자 눌린 확정은 무시된다(음성 대조).
     await act(async () => {
@@ -444,6 +448,7 @@ describe('고정 — 낱말이 상태를 따라 뒤집힌다', () => {
   it('고정되지 않은 행은 「고정하기」라고 말한다', () => {
     renderPinRow({pinned: false});
     longPress();
+    openMore();
     expect(screen.getByTestId('sheet-pin').props.accessibilityLabel).toBe(
       '고정하기',
     );
@@ -452,6 +457,7 @@ describe('고정 — 낱말이 상태를 따라 뒤집힌다', () => {
   it('고정된 행은 「고정 해제하기」라고 말한다', () => {
     renderPinRow({pinned: true});
     longPress();
+    openMore();
     expect(screen.getByTestId('sheet-pin').props.accessibilityLabel).toBe(
       '고정 해제하기',
     );
@@ -465,7 +471,9 @@ describe('고정 — 낱말이 상태를 따라 뒤집힌다', () => {
   it('남의 메시지에도 항목이 선다 — 고치기·지우기와 다른 축이다', () => {
     renderPinRow({msg: message({authorMemberId: OTHER})});
     longPress();
+    // 더 볼 것이 고정 하나뿐이면 「더 보기」 없이 바로 선다(#8126).
     expect(screen.queryByTestId('sheet-pin')).not.toBeNull();
+    expect(screen.queryByTestId('sheet-more')).toBeNull();
     expect(screen.queryByTestId('sheet-edit')).toBeNull();
     expect(screen.queryByTestId('sheet-delete')).toBeNull();
   });
@@ -486,6 +494,8 @@ describe('고정 — 낱말이 상태를 따라 뒤집힌다', () => {
   it('핸들러가 없으면 항목도 없다', () => {
     renderRow();
     longPress();
+    openMore();
+    expect(screen.getByTestId('sheet-delete')).toBeTruthy();
     expect(screen.queryByTestId('sheet-pin')).toBeNull();
   });
 });
@@ -525,6 +535,7 @@ describe('고정 — 로터와 되돌림', () => {
     });
     renderPinRow({rowActions});
     longPress();
+    openMore();
     fireEvent.press(screen.getByTestId('sheet-pin'));
     // 고정은 시트가 미끄러져 내린 뒤에 불린다(#4318) - 거절은 그 뒤에 행에 선다.
     await waitFor(() => expect(screen.getByTestId('message-action-error')).toBeTruthy());
@@ -565,6 +576,7 @@ describe('메시지 사건 햅틱 (#4298)', () => {
     renderRow();
     longPress();
     pulse.mockClear();
+    openMore();
     fireEvent.press(screen.getByTestId('sheet-delete'));
     expect(pulse).not.toHaveBeenCalled();
     await armedPress('delete-confirm-button');

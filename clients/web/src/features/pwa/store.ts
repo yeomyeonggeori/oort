@@ -18,15 +18,13 @@ import { IS_TAURI } from "@/lib/env";
 //   display: standalone   주소창 없이 뜬다. 이 티켓의 전부다.
 //   start_url/scope: "/"  라우팅은 해시(HashRouter)라 경로는 언제나 "/"다.
 //   theme_color           tokens.css 다크 --surface 값 하나. 매니페스트의 색은
-//   background_color      한 벌뿐이라 스킴을 따라갈 수 없고, 마크 타일
-//                         (favicon.svg)이 두 스킴 모두에서 어두운 판으로 고정돼
-//                         있으므로(B4.4) 그 판과 같은 어둠을 쓴다. 스킴을
+//   background_color      한 벌뿐이라 스킴을 따라갈 수 없고, 앱 아이콘이
+//                         두 스킴 모두에서 밤하늘이므로 어두운 쪽을 쓴다. 스킴을
 //                         따라가는 색은 index.html의 theme-color 두 줄이 계속
 //                         담당한다.
 //   icons                 192(런처)·512(스플래시)·512 maskable(런처가 자기
-//                         모양으로 잘라내는 판). 폰 앱 아이콘과 같은 전면판
-//                         (docs/brand/mark/oort-app-icon.svg)에서 떠낸다
-//                         (scripts/render-brand-icons.mjs, #2650).
+//                         모양으로 잘라내는 판). 폰 앱 아이콘과 같은 그림이다
+//                         (scripts/desktop/render_app_icons.sh, #8158).
 // =============================================================================
 
 /** 한 번 권했다는 기억. 값이 아니라 존재 여부만 읽는다. */

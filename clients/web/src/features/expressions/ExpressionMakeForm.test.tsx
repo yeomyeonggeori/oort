@@ -19,6 +19,7 @@ import { ExpressionStore } from "./ExpressionStore";
 import { createExpressionFixtureTransport } from "./transport";
 import { ExpressionsContext } from "./context";
 import { ExpressionMakeForm } from "./ExpressionMakeForm";
+import { forgetWordsRefusedForTest } from "./makeFlow";
 import { TeamExpressionsPanel } from "./TeamExpressionsPanel";
 import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
 import { MAKE_FIXTURE_AGENT, MAKE_FIXTURE_AGENT_B, MAKE_FIXTURE_AGENT_B_ID, MAKE_FIXTURE_AGENT_ID, makeFixtureAgent, makeFixturePhoto } from "./makeFixtures";
@@ -50,6 +51,7 @@ const BANNED = [["그", "리기"], ["그", "려"], ["그", "리는"]].map((parts
 const hasBanned = (text: string) => BANNED.some((word) => text.includes(word));
 
 function setup(roster: RosterMember[] = [MAKE_FIXTURE_AGENT]) {
+  forgetWordsRefusedForTest();
   order.length = 0;
   api.fetchRoster.mockReset().mockResolvedValue(roster);
   api.openDirectMessage.mockReset().mockImplementation(async (_workspace: string, memberId: string) => { order.push("dm"); return { channel: dmFor(memberId === MAKE_FIXTURE_AGENT_B_ID ? DM_B_ID : DM_ID), created: true }; });
@@ -102,18 +104,37 @@ afterAll(() => { delete (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRO
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Reflect.deleteProperty(URL, "createObjectURL"); });
 
 describe("원본 사진 검사", () => {
-  it("사진이 없으면 보내지 않고 사진 칸에 줄을 띄우고 초점을 옮겨요", async () => {
+  it("사진은 선택이에요: 사진도 메모도 없으면 막고, 메모만 있으면 올리는 것 없이 말로 부탁해요 (#8136)", async () => {
     const { view } = mount(form());
     await waitFor(() => expect(agentSelect(view).value).toBe(MAKE_FIXTURE_AGENT_ID));
     fireEvent.click(view.getByTestId(chip("bounce")));
     send(view);
-    expect(view.getByTestId("expression-make-photo-error").textContent).toBe("원본 사진을 골라 주세요.");
-    expect(document.activeElement).toBe(photoInput(view));
+    expect(view.getByTestId("expression-make-form").textContent).toContain("사진이 없으면 무엇을 만들지 적어 주세요.");
+    expect(document.activeElement).toBe(view.getByTestId("expression-make-note"));
     expect(api.openDirectMessage).not.toHaveBeenCalled();
-    // 사진을 고르면 그 줄은 걷힌다.
+    fireEvent.change(view.getByTestId("expression-make-note"), { target: { value: "졸린 고양이" } });
+    send(view);
+    await view.findByTestId("expression-make-sent");
+    expect(order).toEqual(["dm", "send"]);
+    expect(api.sendMessage.mock.calls[0].slice(3)).toEqual([buildMakeRequest({ photo: false, presets: ["bounce"], note: "졸린 고양이" }), { expressionMake: true }]);
+  });
+  it("말로 부탁하는 길을 모르는 서버(422)면 그렇다고 말하고, 다시 눌러도 또 보내 보지 않아요. 사진을 붙이면 보내요", async () => {
+    api.sendMessage.mockRejectedValueOnce(new ApiError(422, "unknown field"));
+    const { view } = mount(form());
+    await waitFor(() => expect(agentSelect(view).value).toBe(MAKE_FIXTURE_AGENT_ID));
+    fireEvent.click(view.getByTestId(chip("bounce")));
+    fireEvent.change(view.getByTestId("expression-make-note"), { target: { value: "졸린 고양이" } });
+    send(view);
+    await view.findByTestId("expression-make-error");
+    expect(errorText(view)).toBe("이 서버는 아직 말만으로 만들 수 없어요. 사진을 붙여 주세요.");
+    send(view);
+    expect(view.getByTestId("expression-make-photo-error").textContent).toBe("이 서버는 아직 말만으로 만들 수 없어요. 사진을 붙여 주세요.");
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
     choose(view, makeFixturePhoto());
     await view.findByTestId("expression-make-photo-preview");
-    expect(view.getByTestId("expression-make-photo-error").textContent).toBe("");
+    send(view);
+    await view.findByTestId("expression-make-sent");
+    expect(api.sendMessage.mock.calls[1][4]).toEqual({ attachmentIds: [ATTACHMENT_ID] });
   });
   it("형식이 틀린 파일은 미리보기 없이 막아요", async () => {
     const { view } = mount(form());

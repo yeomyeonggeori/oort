@@ -59,7 +59,7 @@ export const catalog: MessageCatalog = {
   "app.shortcut.openQuickSwitcher": [
     {
       "type": 0,
-      "value": "Ouvrir la recherche et la navigation"
+      "value": "Ouvrir « Chercher ou demander »"
     }
   ],
   "app.shortcut.openSettings": [

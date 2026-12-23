@@ -280,6 +280,16 @@ export const catalog: MessageCatalog = {
       "value": "View"
     }
   ],
+  "memory.byChannel.moreAria": [
+    {
+      "type": 0,
+      "value": "More memory in "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "memory.channel.adminOnly": [
     {
       "type": 0,

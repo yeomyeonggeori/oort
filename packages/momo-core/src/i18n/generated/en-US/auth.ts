@@ -1610,6 +1610,24 @@ export const catalog: MessageCatalog = {
       "value": "Read and send · chosen channels only"
     }
   ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "View and suggest work · one project only"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "View work · one project only"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "Work on tasks & hand off · one project only"
+    }
+  ],
   "auth.devAccessTool.antigravity": [
     {
       "type": 0,

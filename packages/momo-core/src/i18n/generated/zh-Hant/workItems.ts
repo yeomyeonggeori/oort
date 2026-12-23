@@ -492,6 +492,583 @@ export const catalog: MessageCatalog = {
       "value": "本週"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "新增說明"
+    }
+  ],
+  "workItems.flow.after": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 之後"
+    }
+  ],
+  "workItems.flow.already": [
+    {
+      "type": 0,
+      "value": "已經決定了"
+    }
+  ],
+  "workItems.flow.alsoNeeds": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 也需要完成"
+    }
+  ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "任何人"
+    }
+  ],
+  "workItems.flow.approve": [
+    {
+      "type": 0,
+      "value": "核准"
+    }
+  ],
+  "workItems.flow.approved": [
+    {
+      "type": 0,
+      "value": "已核准"
+    }
+  ],
+  "workItems.flow.askOther": [
+    {
+      "type": 0,
+      "value": "等待 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 繼續"
+    }
+  ],
+  "workItems.flow.askYou": [
+    {
+      "type": 0,
+      "value": "要繼續嗎？"
+    }
+  ],
+  "workItems.flow.byFlow": [
+    {
+      "type": 0,
+      "value": "依流程"
+    }
+  ],
+  "workItems.flow.cancelledNeed": [
+    {
+      "type": 0,
+      "value": "此工作項已取消。移除後才能開始。"
+    }
+  ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "有更動"
+    }
+  ],
+  "workItems.flow.confirmDecides": [
+    {
+      "type": 0,
+      "value": "由確認決定"
+    }
+  ],
+  "workItems.flow.confirmFirst": [
+    {
+      "type": 0,
+      "value": "需要先確認"
+    }
+  ],
+  "workItems.flow.cycle": [
+    {
+      "type": 0,
+      "value": "兩者會互相等待"
+    }
+  ],
+  "workItems.flow.decisions": [
+    {
+      "type": 0,
+      "value": "等待決定"
+    }
+  ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "編輯標題和說明"
+    }
+  ],
+  "workItems.flow.ended": [
+    {
+      "type": 0,
+      "value": "已完成 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 項"
+    }
+  ],
+  "workItems.flow.flowChanged": [
+    {
+      "type": 0,
+      "value": "流程已變更，因此停止"
+    }
+  ],
+  "workItems.flow.following": [
+    {
+      "type": 0,
+      "value": "後續工作項"
+    }
+  ],
+  "workItems.flow.history": [
+    {
+      "type": 0,
+      "value": "交接記錄"
+    }
+  ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "還不知道由誰在做"
+    }
+  ],
+  "workItems.flow.narrow": [
+    {
+      "type": 0,
+      "value": "縮窄"
+    }
+  ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "前置工作項仍是建議。請先接受它。"
+    }
+  ],
+  "workItems.flow.needLimit": [
+    {
+      "type": 0,
+      "value": "前置工作項最多 20 個"
+    }
+  ],
+  "workItems.flow.next": [
+    {
+      "type": 0,
+      "value": "繼續"
+    }
+  ],
+  "workItems.flow.noMilestone": [
+    {
+      "type": 0,
+      "value": "沒有里程碑"
+    }
+  ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "沒有交接記錄"
+    }
+  ],
+  "workItems.flow.noStage": [
+    {
+      "type": 0,
+      "value": "沒有階段"
+    }
+  ],
+  "workItems.flow.notAllowed": [
+    {
+      "type": 0,
+      "value": "目前無法變更"
+    }
+  ],
+  "workItems.flow.noteCaution": [
+    {
+      "type": 0,
+      "value": "注意事項"
+    }
+  ],
+  "workItems.flow.noteDone": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "無法載入記錄"
+    }
+  ],
+  "workItems.flow.noteLeft": [
+    {
+      "type": 0,
+      "value": "剩餘"
+    }
+  ],
+  "workItems.flow.noteResults": [
+    {
+      "type": 0,
+      "value": "成果"
+    }
+  ],
+  "workItems.flow.notReviewer": [
+    {
+      "type": 0,
+      "value": "你現在不是確認人"
+    }
+  ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "你還沒有接受此工作項"
+    }
+  ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 還沒有接受此工作項"
+    }
+  ],
+  "workItems.flow.openInChannel": [
+    {
+      "type": 0,
+      "value": "在頻道工作中檢視"
+    }
+  ],
+  "workItems.flow.outHanded": [
+    {
+      "type": 0,
+      "value": "已交接"
+    }
+  ],
+  "workItems.flow.outMoved": [
+    {
+      "type": 0,
+      "value": "已移動"
+    }
+  ],
+  "workItems.flow.outReturned": [
+    {
+      "type": 0,
+      "value": "已退回"
+    }
+  ],
+  "workItems.flow.outSkipped": [
+    {
+      "type": 0,
+      "value": "已略過"
+    }
+  ],
+  "workItems.flow.progress": [
+    {
+      "type": 0,
+      "value": "進度"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "尚未接受的建議"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "閱讀後接受"
+    }
+  ],
+  "workItems.flow.redact": [
+    {
+      "type": 0,
+      "value": "隱藏文字"
+    }
+  ],
+  "workItems.flow.redactBody": [
+    {
+      "type": 0,
+      "value": "無法復原。如果其中有機密，請更換它。"
+    }
+  ],
+  "workItems.flow.redactedNote": [
+    {
+      "type": 0,
+      "value": "已隱藏的記錄"
+    }
+  ],
+  "workItems.flow.redactTitle": [
+    {
+      "type": 0,
+      "value": "隱藏此記錄的文字？"
+    }
+  ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "釋出"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "正在處理的工具將無法再移交，其他工具可以接手。"
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "釋出此工作？"
+    }
+  ],
+  "workItems.flow.requestChange": [
+    {
+      "type": 0,
+      "value": "要求修改"
+    }
+  ],
+  "workItems.flow.returned": [
+    {
+      "type": 0,
+      "value": "已要求修改"
+    }
+  ],
+  "workItems.flow.returnFrom": [
+    {
+      "type": 0,
+      "value": "從「"
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": "」開始"
+    }
+  ],
+  "workItems.flow.returnsStopped": [
+    {
+      "type": 0,
+      "value": "多次退回後停止"
+    }
+  ],
+  "workItems.flow.returnTo": [
+    {
+      "type": 0,
+      "value": "退回到哪個階段"
+    }
+  ],
+  "workItems.flow.returnWhat": [
+    {
+      "type": 0,
+      "value": "需要修改什麼？"
+    }
+  ],
+  "workItems.flow.reviewer": [
+    {
+      "type": 0,
+      "value": "確認人"
+    }
+  ],
+  "workItems.flow.reviewerChanged": [
+    {
+      "type": 0,
+      "value": "確認人已變更"
+    }
+  ],
+  "workItems.flow.sendFailed": [
+    {
+      "type": 0,
+      "value": "無法傳送"
+    }
+  ],
+  "workItems.flow.steersOnly": [
+    {
+      "type": 0,
+      "value": "只有負責人和專案負責人可以變更"
+    }
+  ],
+  "workItems.flow.tab": [
+    {
+      "type": 0,
+      "value": "流程"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "接受"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "全部接受"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "已接受"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 0,
+      "value": "要接受 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則建議嗎？"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "內容剛剛有更動。請重新閱讀後再接受。"
+    }
+  ],
+  "workItems.flow.then": [
+    {
+      "type": 0,
+      "value": "完成後開始"
+    }
+  ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
+  "workItems.flow.toolOwner": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的工具"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "工具 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.waitsFor": [
+    {
+      "type": 0,
+      "value": "等待 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 確認"
+    }
+  ],
+  "workItems.flow.waitsWork": [
+    {
+      "type": 0,
+      "value": "等待前置工作項"
+    }
+  ],
+  "workItems.flow.wentOn": [
+    {
+      "type": 0,
+      "value": "已繼續"
+    }
+  ],
+  "workItems.flow.widen": [
+    {
+      "type": 0,
+      "value": "加寬"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "說明"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "儲存後，"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 需要重新接受"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "說明已被清空"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "期間內容已改成這樣。儲存後會取代為你的內容。"
+    }
+  ],
+  "workItems.flow.yourTurn": [
+    {
+      "type": 0,
+      "value": "輪到你確認了"
+    }
+  ],
+  "workItems.group.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
   "workItems.group.done": [
     {
       "type": 0,
@@ -508,6 +1085,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "計畫中"
+    }
+  ],
+  "workItems.group.progress": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個中已完成 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
     }
   ],
   "workItems.handoff.assigneeLeft": [
@@ -1058,6 +1655,698 @@ export const catalog: MessageCatalog = {
       "value": " · 工作計畫草稿"
     }
   ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "加入並交辦"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "新增人員"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "目前無法使用"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "誰有空誰來"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "封存"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "所有人都只能檢視，且無法復原。"
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個已封存專案"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "此專案已封存"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "已封存"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "封存此專案？"
+    }
+  ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "返回工作項"
+    }
+  ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 等另外 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 項"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "目前無法加入"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "頻道工作項"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "清除日期"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "新增專案"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "無法建立專案"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今天"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "明天"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "還剩 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 天"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "開發"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "還沒有工作項"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "顯示所有代理"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "顯示所有人"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "專案人數已滿"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "目標"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "用一句話"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "依專案"
+    }
+  ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "閒置"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "工作項的負責人"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "類型"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "至少需要一位負責人"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "負責人"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "只有負責人可以變更"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "退出"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "你將無法再檢視此專案的工作項。"
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "專案已封存，無法再次加入。"
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "退出此專案？"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "設為負責人"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "改為成員"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "新增里程碑"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "里程碑名稱"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "合併"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "顯示更多"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的更多操作"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "下移"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "上移"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "下個日期"
+    }
+  ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "目前沒有可確認的人"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "目前沒有可負責的一方"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "沒有符合的工作項"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "目前沒有"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "沒有規劃中的工作項"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "還沒有專案"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "專案已封存，無法再次加入。"
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "找不到這個專案"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "沒有進行中的工作項"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "不在此專案中"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "現在"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "正在進行"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "可以交辦"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "部分內容無法載入"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "已全部暫停"
+    }
+  ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "僅限人員"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "目前無法檢視此專案"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則建議"
+    }
+  ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "此人將無法再檢視此專案的工作項。"
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 0,
+      "value": "移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "正在儲存"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "專案設定"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "製作"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "選題"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "確認"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "確定"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "潤飾"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "發布"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "檢查"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "各階段由誰負責"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "傳送"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "撰寫"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "總覽"
+    }
+  ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "人員"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "人員與代理"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "專案"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 0,
+      "value": "使用 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "寫作"
+    }
+  ],
+  "workItems.property.agent": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "workItems.property.choose": [
+    {
+      "type": 0,
+      "value": "選擇"
+    }
+  ],
+  "workItems.property.date": [
+    {
+      "type": 0,
+      "value": "日期"
+    }
+  ],
+  "workItems.property.empty": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "workItems.property.milestone": [
+    {
+      "type": 0,
+      "value": "里程碑"
+    }
+  ],
+  "workItems.property.predecessors": [
+    {
+      "type": 0,
+      "value": "前置工作項"
+    }
+  ],
+  "workItems.property.priority": [
+    {
+      "type": 0,
+      "value": "優先順序"
+    }
+  ],
+  "workItems.property.saveFailed": [
+    {
+      "type": 0,
+      "value": "無法變更："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.property.stage": [
+    {
+      "type": 0,
+      "value": "階段"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
@@ -1233,6 +2522,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "團隊工作"
+    }
+  ],
+  "workItems.viewBar.byTime": [
+    {
+      "type": 0,
+      "value": "依時間檢視"
+    }
+  ],
+  "workItems.viewBar.clear": [
+    {
+      "type": 0,
+      "value": "清除篩選"
+    }
+  ],
+  "workItems.viewBar.find": [
+    {
+      "type": 0,
+      "value": "尋找工作項"
+    }
+  ],
+  "workItems.viewBar.groupBy": [
+    {
+      "type": 0,
+      "value": "分組"
+    }
+  ],
+  "workItems.viewBar.label": [
+    {
+      "type": 0,
+      "value": "檢視"
+    }
+  ],
+  "workItems.viewBar.time": [
+    {
+      "type": 0,
+      "value": "時間"
+    }
+  ],
+  "workItems.workPriority.high": [
+    {
+      "type": 0,
+      "value": "高"
+    }
+  ],
+  "workItems.workPriority.low": [
+    {
+      "type": 0,
+      "value": "低"
+    }
+  ],
+  "workItems.workPriority.none": [
+    {
+      "type": 0,
+      "value": "無"
+    }
+  ],
+  "workItems.workPriority.normal": [
+    {
+      "type": 0,
+      "value": "中"
+    }
+  ],
+  "workItems.workPriority.urgent": [
+    {
+      "type": 0,
+      "value": "緊急"
+    }
+  ],
+  "workItems.workState.blocked": [
+    {
+      "type": 0,
+      "value": "受阻"
+    }
+  ],
+  "workItems.workState.doing": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.workState.done": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "workItems.workState.ready": [
+    {
+      "type": 0,
+      "value": "可以交辦"
+    }
+  ],
+  "workItems.workState.waiting": [
+    {
+      "type": 0,
+      "value": "等待中"
     }
   ],
   "workItems.write.closed": [

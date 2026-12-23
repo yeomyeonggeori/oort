@@ -1634,3 +1634,93 @@ describe("#7457 연결 안내에서 코딩 도구별 명령과 프롬프트 복�
     expect(enBlocks).toContain(formatDevGuidePrompt(enSvc.formatMessage, "without_cli", "<server-url>"));
   });
 });
+
+// ===========================================================================================
+
+describe("명령줄·AI 도구: 프로젝트 하나로 좁히기 (ADR-0236 D9)", () => {
+  // 모양은 서버의 시험(`project_connection_pg.rs`)과 DTO에서 옮겼다.
+  const PAY = "00000000-0000-7000-8000-000000000301";
+  const WORK = ["dev:identity", "dev:work:read", "dev:work:write"];
+  const project = (id: string, name: string) => ({
+    id, name, goal: null, state: "active", maxActiveSteps: 3, paused: false, myRole: "member", createdByMemberId: ME, createdAtMs: 1, archivedAtMs: null,
+  });
+  function withProjects(allowedScopes: string[] = [...DEV_READ_WRITE_SCOPES, "dev:work:read", "dev:work:write"]) {
+    routes[`GET ${ROOT}`] = () => json(policy({ canManageAll: true, allowedScopes, guestsAllowed: true }));
+    routes[`GET /v1/workspaces/${WS}/projects`] = ({ search }) => json({ projects: search.includes("archived") ? [] : [project(PAY, "결제 새로 짓기")], nextCursor: null });
+  }
+
+  it("프로젝트를 고르면 앞서 고른 보내기와 채널은 실리지 않고 업무 범위만 간다", async () => {
+    withProjects();
+    routes[`POST ${CREDENTIALS}`] = () => json(created({ scopes: WORK, projectId: PAY }), 201);
+    await mountReady();
+    pick("dev-access-preset-read_write");
+    fireEvent.click(byId("dev-access-restrict"));
+    await screen.findByTestId("dev-access-channels");
+    pick(`dev-access-channels-${CH_GENERAL}`);
+    chooseListbox(await screen.findByTestId("dev-access-project"), PAY);
+    expect(maybe("dev-access-preset")).toBeNull();
+    await submitWith();
+    const reveal = await screen.findByTestId("dev-access-reveal");
+    expect(createCalls()[0].body).toEqual({ name: devToolLabel("claude_code"), tool: "claude_code", projectId: PAY, scopes: WORK, currentPassword: PASSWORD });
+    expect(within(reveal).getByTestId("dev-access-reveal-facts").textContent).toContain("결제 새로 짓기");
+  });
+
+  it("진행하고 넘기는 범위를 아는 서버에는 그 범위까지 싣고, 이름도 그렇게 선다", async () => {
+    const all = [...WORK, "dev:work:report"];
+    withProjects([...DEV_READ_WRITE_SCOPES, ...all.slice(1)]);
+    routes[`POST ${CREDENTIALS}`] = () => json(created({ scopes: all, projectId: PAY }), 201);
+    await mountReady();
+    chooseListbox(await screen.findByTestId("dev-access-project"), PAY);
+    await submitWith();
+    expect((await screen.findByTestId("dev-access-reveal-facts")).textContent).toContain("업무 진행하고 넘기기");
+    expect(createCalls()[0].body?.scopes).toEqual(all);
+  });
+
+  it("고른 프로젝트를 잃으면 다시 고를 때까지 아무것도 보내지 않는다", async () => {
+    withProjects();
+    routes[`POST ${CREDENTIALS}`] = () => errorBody(null, 404);
+    await mountReady();
+    chooseListbox(await screen.findByTestId("dev-access-project"), PAY);
+    await submitWith();
+    await screen.findByRole("alert");
+    expect(maybe("dev-access-create-error")).toBeNull();
+    expect(maybe("dev-access-preset")).toBeNull();
+    await submitWith();
+    await flushMacrotask();
+    expect(createCalls()).toHaveLength(1);
+    // 고르지 않기로 스스로 정하면 지금까지의 연결이다.
+    routes[`POST ${CREDENTIALS}`] = () => json(created(), 201);
+    chooseListbox(byId("dev-access-project"), "none");
+    await submitWith();
+    await screen.findByTestId("dev-access-reveal");
+    expect(createCalls()[1].body).toEqual({ name: devToolLabel("claude_code"), tool: "claude_code", currentPassword: PASSWORD });
+  });
+
+  it("업무 범위가 막혀 있으면 묻지 않고, 만들기만 막혔으면 보기만 싣는다", async () => {
+    withProjects([...DEV_READ_WRITE_SCOPES]);
+    await mountReady();
+    await flushMacrotask();
+    expect(maybe("dev-access-project")).toBeNull();
+    cleanup();
+    withProjects([...DEV_READ_SCOPES, "dev:work:read"]);
+    routes[`POST ${CREDENTIALS}`] = () => json(created({ scopes: WORK.slice(0, 2), projectId: PAY }), 201);
+    await mountReady();
+    chooseListbox(await screen.findByTestId("dev-access-project"), PAY);
+    await submitWith();
+    await screen.findByTestId("dev-access-reveal");
+    expect(createCalls()[0].body?.scopes).toEqual(["dev:identity", "dev:work:read"]);
+  });
+
+  it("내 줄에는 프로젝트 이름이, 남의 줄에는 한정이 있다는 것까지만 선다", async () => {
+    withProjects();
+    const mine = wireCredential({ id: "c1", scopes: WORK, projectRestricted: true, projectId: PAY });
+    const theirs = wireCredential({ id: "c2", memberId: OTHER, scopes: WORK, projectRestricted: true });
+    routes[`GET ${CREDENTIALS}`] = ({ search }) => json({ credentials: search.includes("all") ? [mine, theirs] : [mine] });
+    await mountReady();
+    fireEvent.click(await screen.findByTestId("dev-credentials-scope-all"));
+    const row = await screen.findByTestId("dev-credential-row-c2");
+    await waitFor(() => expect(byId("dev-credential-row-c1").textContent).toContain("결제 새로 짓기"));
+    expect(row.textContent).toContain("한 프로젝트만");
+    expect(row.textContent).not.toContain("결제 새로 짓기");
+  });
+});

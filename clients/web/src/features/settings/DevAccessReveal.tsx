@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Clock, ExternalLink, KeyRound, ShieldCheck, Tag, Wrench } from "lucide-react";
+import { Clock, ExternalLink, Folder, KeyRound, ShieldCheck, Tag, Wrench } from "lucide-react";
 import type { FilterTabsSpec } from "@momo/core/features/common/filterTabs";
 import { formatDay } from "@momo/core/features/settings/model";
 import type { CreatedDevCredential, DevTool } from "@momo/core/features/auth/devAccess";
@@ -16,6 +16,7 @@ import {
   DEV_ONE_TIME_COPY,
   DEV_TERMINAL_LABEL_KEY,
   devExpiry,
+  devProjectScopeLabelKey,
   devScopeDetail,
   devScopeKind,
   devScopeLabelKey,
@@ -88,12 +89,15 @@ function initialTool(tool: DevTool): DevTool {
 
 export function DevAccessReveal({
   created,
+  projectName,
   workspaceId,
   opener,
   onDone,
   cliVerified = OORT_CLI_VERIFIED,
 }: {
   created: CreatedDevCredential;
+  /** 서버가 좁혔다고 답한 프로젝트의 이름. 답에 없으면 좁혔다고 말하지 않는다. */
+  projectName?: string;
   workspaceId: string;
   /** 닫힐 때 초점을 돌려줄 곳(「연결 만들기」 버튼). */
   opener: DialogFocusTarget | null;
@@ -145,9 +149,10 @@ export function DevAccessReveal({
 
   const restricted = created.channelIds !== undefined;
   const expiry = devExpiry(created.expiresAtMs, Date.now());
-  const scopeLabel = formatMessage(devScopeLabelKey(created.scopes, restricted));
+  const narrowed = created.projectId !== undefined;
+  const scopeLabel = formatMessage(narrowed ? devProjectScopeLabelKey(created.scopes) : devScopeLabelKey(created.scopes, restricted));
   const scope =
-    devScopeKind(created.scopes) === "custom"
+    !narrowed && devScopeKind(created.scopes) === "custom"
       ? formatMessage("auth.devAccessReveal.scopeWithDetail", {
           label: scopeLabel,
           detail: devScopeDetail(formatMessage, created.scopes),
@@ -197,6 +202,12 @@ export function DevAccessReveal({
                 label: formatMessage("settings.devAccess.fieldTool"),
                 value: formatMessage(devToolLabelKey(created.tool)),
               },
+              ...(projectName === undefined ? [] : [{
+                key: "project",
+                icon: <Folder aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldProject"),
+                value: projectName,
+              }]),
               {
                 key: "scope",
                 icon: <ShieldCheck aria-hidden="true" />,

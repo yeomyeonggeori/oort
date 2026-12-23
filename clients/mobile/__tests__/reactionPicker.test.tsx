@@ -17,6 +17,7 @@ import {ExpressionKeyboardPanel, resetPanelTab} from '../src/features/expression
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {createPhoneExpressionStore, type PhoneExpressionStore} from '../src/features/expressions/store';
 import {__setNonSecretStore, type NonSecretStore} from '../src/storage/kv';
+import {openReactionPicker} from './fixtures/nativeDismiss';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 
 jest.mock('../src/features/emoji/catalog', () => ({loadPhoneEmojiCatalog: jest.fn()}));
@@ -125,9 +126,7 @@ const settle = async () => {
   });
 };
 async function openPicker() {
-  await act(async () => {
-    fireEvent.press(screen.getByTestId('all-reactions'));
-  });
+  await openReactionPicker();
   await screen.findByTestId('expression-panel');
 }
 const selectedTab = () =>

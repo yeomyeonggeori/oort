@@ -30,10 +30,16 @@ export const catalog: MessageCatalog = {
       "value": "Delete"
     }
   ],
+  "chat.actionSheet.deleteCancel": [
+    {
+      "type": 0,
+      "value": "Keep it"
+    }
+  ],
   "chat.actionSheet.deleteDetail": [
     {
       "type": 0,
-      "value": "Deleted messages can't be restored. A Deleted message marker will remain, and all reactions will also be removed."
+      "value": "You can't undo this."
     }
   ],
   "chat.actionSheet.deleteTitle": [
@@ -66,12 +72,6 @@ export const catalog: MessageCatalog = {
       "value": "Message has no text"
     }
   ],
-  "chat.actionSheet.quickReactions": [
-    {
-      "type": 0,
-      "value": "Quick reactions"
-    }
-  ],
   "chat.actionSheet.removeReaction": [
     {
       "type": 0,
@@ -84,12 +84,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " reaction"
-    }
-  ],
-  "chat.actionSheet.reply": [
-    {
-      "type": 0,
-      "value": "Reply"
     }
   ],
   "chat.actionSheet.title": [
@@ -1922,6 +1916,36 @@ export const catalog: MessageCatalog = {
       "value": ", open original"
     }
   ],
+  "chat.pressMenu.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "chat.pressMenu.copy": [
+    {
+      "type": 0,
+      "value": "Copy"
+    }
+  ],
+  "chat.pressMenu.more": [
+    {
+      "type": 0,
+      "value": "More"
+    }
+  ],
+  "chat.pressMenu.reply": [
+    {
+      "type": 0,
+      "value": "Reply"
+    }
+  ],
+  "chat.pressMenu.thread": [
+    {
+      "type": 0,
+      "value": "Thread"
+    }
+  ],
   "chat.quote.attachments": [
     {
       "type": 6,
@@ -2781,6 +2805,16 @@ export const catalog: MessageCatalog = {
       "value": "Close thread"
     }
   ],
+  "chat.thread.inDm": [
+    {
+      "type": 0,
+      "value": "Conversation with "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "chat.thread.loadFailed": [
     {
       "type": 0,
@@ -2797,6 +2831,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Write a reply"
+    }
+  ],
+  "chat.thread.replies": [
+    {
+      "type": 0,
+      "value": "Replies"
     }
   ],
   "chat.thread.send": [

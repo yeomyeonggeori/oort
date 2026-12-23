@@ -4,7 +4,7 @@
   "app.shortcutHelp.tooltip": "Aide des raccourcis (?)",
   "app.runtimeBadge.desktopTitle": "Exécuté dans l'application de bureau oort (shell Tauri)",
   "app.runtimeBadge.webTitle": "Exécuté dans un onglet du navigateur",
-  "app.shortcut.openQuickSwitcher": "Ouvrir la recherche et la navigation",
+  "app.shortcut.openQuickSwitcher": "Ouvrir « Chercher ou demander »",
   "app.shortcut.openNewDm": "Démarrer un nouveau message direct",
   "app.shortcut.openSettings": "Ouvrir les paramètres",
   "app.shortcut.openInbox": "Ouvrir la boîte de réception",

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   devAccessError,
+  devProjectScopes,
+  type DevAccessPolicy,
   type DevPresetId,
   type DevTool,
 } from "@momo/core/features/auth/devAccess";
@@ -41,6 +43,7 @@ import {
   purgeDevCredentials,
   type CreateDevCredentialVariables,
 } from "./devAccessQuery";
+import { ProjectScopeField, useProjectChoice } from "./ProjectScopeField";
 import { SecretInput } from "./SecretInput";
 import { ChoiceRadios, Field, SelectField, SettingsToggleRow } from "./SettingsFields";
 import { SettingsSection } from "./shell/SettingsSection";
@@ -71,6 +74,7 @@ const OFFLINE_CREATE_REASON: BlockedFrame = "createDevAccess";
 
 const DAYS_FIELD_ID = "dev-access-days";
 const PASSWORD_FIELD_ID = "dev-access-password";
+const PROJECT_FIELD_ID = "dev-access-project";
 const CHANNEL_ERROR_ID = "dev-access-channels-error-text";
 
 /** 만료 선택칸의 마지막 항목. 고르면 일수를 직접 쓰는 칸이 선다. */
@@ -91,6 +95,7 @@ export function DevAccessCreateForm({
   memberId,
   offline,
   gateText,
+  policy,
   nameFieldId,
   onSaved,
   onRevealChange,
@@ -101,6 +106,8 @@ export function DevAccessCreateForm({
   offline: boolean;
   /** 이 스위치에서 누가 만들 수 있는지 한 문장(코어). 카드 설명으로 선다. */
   gateText: string;
+  /** 지금 허용된 범위. 업무 범위가 열려 있을 때만 프로젝트를 묻는다. */
+  policy: DevAccessPolicy | undefined;
   nameFieldId: string;
   /** 「저장했어요」 뒤. 이름만 건넨다. 값은 이미 지워졌다. */
   onSaved: (name: string) => void;
@@ -129,6 +136,10 @@ export function DevAccessCreateForm({
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
 
+  const projectScopes = devProjectScopes(policy);
+  const project = useProjectChoice(workspaceId, projectScopes.length > 0);
+  const narrowed = project.projectId !== null;
+
   const create = useMutation({
     ...DEV_CREDENTIAL_MUTATION_SCOPE,
     // 이 모듈 밖(`devAccessQuery`)에서 만든 함수다: 렌더 안의 클로저는 방금 친 비밀번호를 붙잡는다.
@@ -145,6 +156,16 @@ export function DevAccessCreateForm({
   useEffect(() => () => onRevealChange(false), [onRevealChange]);
 
   const failure = create.isError ? devAccessError(create.error) : null;
+  // 프로젝트를 고른 만들기의 404는 「이 서버에 기능이 없음」이 아니라 「그 프로젝트를 쓸 수 없음」이다.
+  const projectGone = failure?.kind === "not_found" && create.variables?.input.projectId !== undefined;
+  const { refuse } = project;
+  const latestRefuse = useRef(refuse);
+  latestRefuse.current = refuse;
+  useEffect(() => {
+    if (!projectGone) return;
+    latestRefuse.current();
+    document.getElementById(PROJECT_FIELD_ID)?.focus();
+  }, [projectGone, create.error]);
 
   // 틀린 비밀번호만 칸에 묶인다. 나머지 실패는 아래 배너다(종류마다 문장이 다르다).
   useEffect(() => {
@@ -172,6 +193,7 @@ export function DevAccessCreateForm({
     setPreset(DEV_DEFAULT_PRESET);
     setRestrict(false);
     setChannelIds([]);
+    project.pick(null);
     setExpiry(String(DEV_EXPIRY_DEFAULT_DAYS));
     setCustomDays("");
     setPassword("");
@@ -183,11 +205,16 @@ export function DevAccessCreateForm({
     // `aria-disabled`는 클릭도 Enter도 막지 않으므로(초점을 잃지 않는 것이 요점이다) 거절은 여기서
     // 한다. 이름 칸에서 누른 Enter(암묵적 제출)도 같은 길이라 `onClick`이 아니라 폼이 가드를 진다.
     if (offline || create.isPending) return;
+    // 고른 프로젝트를 잃었으면 보내지 않는다. 고르지 않은 것으로 바꿔 보내면 좁히려던 연결이 넓은 연결이 된다.
+    if (project.lost) {
+      document.getElementById(PROJECT_FIELD_ID)?.focus();
+      return;
+    }
 
     const nameCheck = validateDevName(name);
     const daysCheck =
       expiry === CUSTOM_EXPIRY ? validateExpiryDays(customDays) : validateExpiryDays(Number(expiry));
-    const channelCheck = restrict ? validateChannelSelection(channelIds) : null;
+    const channelCheck = restrict && !narrowed ? validateChannelSelection(channelIds) : null;
     const passwordCheck = validatePassword(password);
 
     const found: FieldErrors = {
@@ -220,6 +247,7 @@ export function DevAccessCreateForm({
         tool,
         preset,
         ...(channelCheck?.ok ? { channelIds: channelCheck.value } : {}),
+        ...(project.projectId === null ? {} : { projectId: project.projectId, policy }),
         expiresInDays: daysCheck.value,
       },
       password: box,
@@ -239,7 +267,7 @@ export function DevAccessCreateForm({
   }
 
   const bannerMessage =
-    failure !== null && failure.kind !== "password_incorrect"
+    failure !== null && failure.kind !== "password_incorrect" && !projectGone
       ? devAccessErrorMessage(failure, "create")
       : null;
   const bannerText =
@@ -319,6 +347,14 @@ export function DevAccessCreateForm({
             </p>
           </div>
 
+          {project.offered && (
+            <div className="px-4 py-3">
+              <ProjectScopeField id={PROJECT_FIELD_ID} choice={project} scopes={projectScopes} busy={create.isPending} />
+            </div>
+          )}
+
+          {/* 프로젝트로 좁힌 연결은 업무만 쓴다. 메시지의 범위와 채널은 함께 고를 수 없다(ADR-0236 D9). */}
+          {!narrowed && (
           <div className="p-4">
             <ChoiceRadios
               name="dev-access-preset"
@@ -330,7 +366,9 @@ export function DevAccessCreateForm({
               testId="dev-access-preset"
             />
           </div>
+          )}
 
+          {!narrowed && (
           <div className="flex min-w-0 flex-col gap-3 p-4">
             <div className="overflow-hidden rounded-md border border-line">
               <SettingsToggleRow
@@ -369,6 +407,7 @@ export function DevAccessCreateForm({
               </div>
             )}
           </div>
+          )}
 
           <div className="flex min-w-0 flex-col gap-3 px-4 py-3">
             <SelectField
@@ -481,6 +520,7 @@ export function DevAccessCreateForm({
       {create.data !== undefined && (
         <DevAccessReveal
           created={create.data}
+          projectName={project.nameOf(create.data.projectId)}
           workspaceId={workspaceId}
           opener={createButtonRef.current}
           onDone={done}

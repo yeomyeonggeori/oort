@@ -37,6 +37,13 @@ vi.mock("@/features/channels/useChannelBrowse", () => ({
   useChannelBrowseOpen: () => false,
 }));
 
+const archive = vi.hoisted(() => ({ channels: [] as unknown[], state: "off" }));
+vi.mock("@/features/channels/useChannelArchive", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/channels/useChannelArchive")>()),
+  useArchivedChannels: () => ({ channels: archive.channels, pending: false }),
+  useChannelArchiveSwitch: (_ws: string, wanted: boolean) => (wanted ? archive.state : "checking"),
+}));
+
 vi.mock("@/features/directory/useNewDm", () => ({
   useOpenNewDm: () => () => undefined,
   useNewDmOpen: () => false,
@@ -260,6 +267,25 @@ afterEach(() => {
   mountedHost = null;
   self.role = "owner";
   vi.unstubAllGlobals();
+});
+
+describe("사이드바 「보관됨」 (#8126, v0.1.50 화면 검수 H1)", () => {
+  afterEach(() => {
+    archive.channels = [];
+  });
+
+  // 끊김처럼 답을 못 받은 것은 꺼짐이 아니다: 읽는 길은 남긴다.
+  it.each([
+    ["off", 0],
+    ["checking", 0],
+    ["on", 1],
+    ["unknown", 1],
+  ] as const)("보관된 채널이 있어도 스위치가 %s 이면 구역은 %i 개다", async (state, count) => {
+    archive.channels = [{ ...general, id: "00000000-0000-7000-8000-000000000203", name: "옛-채널", archivedAtMs: 1 }];
+    archive.state = state;
+    const host = await mount();
+    expect(host.querySelectorAll('[data-testid="sidebar-section-archived-header"]')).toHaveLength(count);
+  });
 });
 
 describe("사이드바 「채널」 머리의 + (채널 둘러보기 문)", () => {

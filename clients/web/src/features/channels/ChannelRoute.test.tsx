@@ -44,6 +44,7 @@ const core = vi.hoisted(() => ({
   joinChannel: vi.fn(),
   browseChannels: vi.fn(),
   listChannels: vi.fn(),
+  listArchivedChannels: vi.fn(),
   fetchRoster: vi.fn(),
 }));
 vi.mock("@momo/core/features/channels/browse", async (importOriginal) => ({
@@ -55,6 +56,7 @@ vi.mock("@momo/core/features/channels/browse", async (importOriginal) => ({
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
   listChannels: (...args: unknown[]) => core.listChannels(...args),
+  listArchivedChannels: (...args: unknown[]) => core.listArchivedChannels(...args),
   fetchRoster: (...args: unknown[]) => core.fetchRoster(...args),
 }));
 
@@ -154,6 +156,8 @@ beforeEach(() => {
   core.browseChannels.mockReset();
   core.browseChannels.mockResolvedValue({ channels: [] });
   core.listChannels.mockReset();
+  core.listArchivedChannels.mockReset();
+  core.listArchivedChannels.mockResolvedValue([]);
   core.fetchRoster.mockReset();
   core.fetchRoster.mockResolvedValue([]);
   core.listChannels.mockResolvedValue([MINE]);
@@ -198,6 +202,13 @@ describe("공개 채널 미리 보기 — /c/{id} 의 자리", () => {
     await mountAt(id(1), [MINE]);
     expect(q("chat-shell")).not.toBeNull();
     expect(q("channel-preview")).toBeNull();
+    expect(core.previewChannel).not.toHaveBeenCalled();
+  });
+
+  it("내가 멤버인 보관된 채널은 미리 보기가 아니라 대화로 열린다 (#8100)", async () => {
+    core.listArchivedChannels.mockResolvedValue([{ ...JOINED, archivedAtMs: 1 }]);
+    await mountAt(id(11), [MINE]);
+    expect(q("chat-shell")).not.toBeNull();
     expect(core.previewChannel).not.toHaveBeenCalled();
   });
 

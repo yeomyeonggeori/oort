@@ -77,3 +77,23 @@
 [data-gallery-root] .gallery-dialog-scroll-panel [data-dialog-scrollport] {
   max-block-size: 180px;
 }
+
+/* 업무 상세 판의 안쪽 폭 406(확정 화면 3판, #8146)과 여백 16 둘. 속성 표의 두 열이 이 폭에서 선다. */
+[data-gallery-root] .work-parts-detail {
+  inline-size: 438px;
+  max-inline-size: 100%;
+}
+/* 폰(폭 390)에서 업무 화면의 좌우 여백은 10이다. 견본의 여백 밖으로 나가 실제 폭 370으로 선다. */
+@media (width < 600px) {
+  [data-gallery-root] .work-parts-phone {
+    inline-size: 370px;
+    max-inline-size: calc(100vw - 20px);
+    margin-inline: calc((100% - min(370px, 100vw - 20px)) / 2);
+    padding-inline: 0;
+    border-radius: 0;
+  }
+}
+/* 위의 초점 견본 규칙은 제품의 특정도보다 세다. 고리를 둘레가 두르는 찾기 칸에서는 제품처럼 안쪽 고리를 비운다. */
+[data-gallery-root] :is(.picker-find, .work-view-find) > input:focus-visible {
+  outline: none;
+}

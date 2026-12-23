@@ -76,7 +76,7 @@
   "cliLogin.custom.capped": "워크스페이스 관리자가 막아 둔 범위라 고를 수 없어요.",
   "cliLogin.custom.roleDenied": "현재 역할에서는 고를 수 없어요.",
   "cliLogin.custom.channelRestricted": "고른 채널만 쓰는 요청에서는 선택할 수 없어요.",
-  "cliLogin.custom.workUnavailable": "업무 계약 전에는 선택할 수 없어요.",
+  "cliLogin.custom.workUnavailable": "프로젝트를 골라야 쓸 수 있어요.",
   "cliLogin.failure.frame": "{lead} {detail}",
   "cliLogin.failure.previewLead": "로그인 요청을 불러오지 못했어요.",
   "cliLogin.failure.approveLead": "허용을 저장하지 못했어요.",
@@ -100,5 +100,6 @@
   "cliLogin.terminal.redirectRefusedDetail": "서버 응답에서 이 기기의 터미널(127.0.0.1)로 돌아가는 주소를 확인하지 못해서 따라가지 않았어요. 터미널에서 oort login을 다시 실행해 주세요.",
   "cliLogin.expiry.expired": "만료됨",
   "cliLogin.expiry.underMinute": "1분 안에 만료",
-  "cliLogin.expiry.inMinutes": "약 {minutes, number}분 뒤 만료"
+  "cliLogin.expiry.inMinutes": "약 {minutes, number}분 뒤 만료",
+  "cliLogin.consent.pickProject": "프로젝트를 골라야 허용할 수 있어요."
 }

@@ -28,6 +28,7 @@ import {__setNonSecretStore, type NonSecretStore} from '../src/storage/kv';
 import {EdgeSwipeBack} from '../src/nav/EdgeSwipeBack';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 import {finger, pane} from './fixtures/finger';
+import {pressLifted} from './fixtures/liftedFinger';
 import {FRESH_MS, suggestCellSize, SWIPE_DISMISS_PT} from '../src/features/expressions/ComposerExpressionSuggest';
 import {resetSuggestMemoryForTest} from '../src/features/expressions/suggestMemory';
 import {SUGGEST_UNDO_MS} from '../src/features/expressions/useExpressionSuggest';
@@ -460,6 +461,21 @@ describe('꾹 눌러 크게 보기', () => {
     act(() => responder().onResponderMove(event(41)));
     act(() => responder().onResponderRelease(event(41)));
     expect(preview()).toBeTruthy();
+  });
+
+  it('「되돌리기」 · 미리 보기 ✕ · ☺ 도 떨리는 손가락에 눌린다 (#8185)', async () => {
+    const {store} = await loadedStore();
+    mount(store);
+    typeAndPause('ㅋㅋㅋ');
+    fireEvent.press(mute());
+    pressLifted('composer-expression-suggest-unmute', 4);
+    expect(undo()).toBeNull();
+    fireEvent.press(cellOf('laugh_a'));
+    expect(preview()).toBeTruthy();
+    pressLifted('composer-expression-preview-clear', 4);
+    expect(preview()).toBeNull();
+    pressLifted('composer-expression', 4);
+    expect(screen.getByTestId('composer-expression').props.accessibilityState.selected).toBe(true);
   });
 
   it('누른 채 칸 밖으로 나가 뗀 손가락은 고르지 않는다', async () => {

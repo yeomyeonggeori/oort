@@ -16,6 +16,7 @@ import {font, line, radius, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {Avatar, useAvatarSource} from './Avatar';
+import {HELD_HIDDEN, useHeldMessage} from './rowContexts';
 
 // =============================================================================
 // 메시지 아래 스레드 요약 줄 — 폰 (#4878, owner 10-31, Buzz식).
@@ -96,8 +97,9 @@ export function ThreadSummaryContent({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {summary, copy} = view;
+  const held = useHeldMessage();
   return (
-    <View style={styles.line}>
+    <View style={[styles.line, held && HELD_HIDDEN]}>
       {summary.faces.length > 0 ? (
         <View
           accessibilityElementsHidden

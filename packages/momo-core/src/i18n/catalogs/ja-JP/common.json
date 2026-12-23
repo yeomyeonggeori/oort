@@ -94,5 +94,7 @@
   "common.dialogGallery.sampleChannelName": "deploy",
   "common.dialogGallery.blockedReason": "管理者が制限中: リアクション。再許可するとすぐ使えます。",
   "common.dialogGallery.unselectedSample": "メンバー表示 · 新規DM開始 · 既読処理",
-  "common.dialogGallery.longBodyHint": "長い本文をスクロールすると隠れた側だけに1pxの線が表示され、ヘッダーとフッターは動きません。"
+  "common.dialogGallery.longBodyHint": "長い本文をスクロールすると隠れた側だけに1pxの線が表示され、ヘッダーとフッターは動きません。",
+  "common.picker.empty": "一致するものがありません",
+  "common.picker.create": "「{name}」を作成"
 }

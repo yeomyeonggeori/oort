@@ -2610,6 +2610,12 @@ export const catalog: MessageCatalog = {
       "value": "名前"
     }
   ],
+  "settings.devAccess.fieldProject": [
+    {
+      "type": 0,
+      "value": "プロジェクト"
+    }
+  ],
   "settings.devAccess.fieldScope": [
     {
       "type": 0,
@@ -2718,10 +2724,64 @@ export const catalog: MessageCatalog = {
       "value": "接続を作成するたびに確認します。この値は保存されません。"
     }
   ],
+  "settings.devAccess.pickTool": [
+    {
+      "type": 0,
+      "value": "どのツールで使うか選んでください。"
+    }
+  ],
   "settings.devAccess.policyLoading": [
     {
       "type": 0,
       "value": "接続権限を読み込んでいます。"
+    }
+  ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。メッセージは使えません。"
+    }
+  ],
+  "settings.devAccess.projectHint": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見て、新しい業務を提案します。メッセージは使えません。"
+    }
+  ],
+  "settings.devAccess.projectLost": [
+    {
+      "type": 0,
+      "value": "このプロジェクトはもう使えません。選び直してください。"
+    }
+  ],
+  "settings.devAccess.projectNone": [
+    {
+      "type": 0,
+      "value": "選ばない"
+    }
+  ],
+  "settings.devAccess.projectNoneHint": [
+    {
+      "type": 0,
+      "value": "選ばないと、プロジェクトの業務は使えません。"
+    }
+  ],
+  "settings.devAccess.projectReadHint": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見るだけです。メッセージは使えません。"
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見て、担当の段階を進めて引き継ぎます。メッセージは使えません。"
+    }
+  ],
+  "settings.devAccess.projectsFailed": [
+    {
+      "type": 0,
+      "value": "プロジェクトを読み込めませんでした。"
     }
   ],
   "settings.devAccess.removedNotice": [

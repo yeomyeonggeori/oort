@@ -161,6 +161,7 @@ export function DevAccessSection({
           memberId={memberId}
           offline={offline}
           gateText={gate?.state === "open" ? gateText : ""}
+          policy={policy.data}
           nameFieldId={NAME_FIELD_ID}
           onSaved={onSaved}
           onRevealChange={setRevealUp}

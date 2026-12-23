@@ -1236,6 +1236,12 @@ export const catalog: MessageCatalog = {
       "value": "Sign-in"
     }
   ],
+  "aiHub.hermes.loginUnread": [
+    {
+      "type": 0,
+      "value": "Sign-in not checked"
+    }
+  ],
   "aiHub.hermes.loginWith": [
     {
       "type": 0,

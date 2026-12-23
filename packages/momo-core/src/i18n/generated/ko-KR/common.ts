@@ -635,6 +635,26 @@ export const catalog: MessageCatalog = {
       "value": "소유자·관리자만 바꿔요"
     }
   ],
+  "common.picker.create": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 만들기"
+    }
+  ],
+  "common.picker.empty": [
+    {
+      "type": 0,
+      "value": "맞는 것이 없어요"
+    }
+  ],
   "common.state.checking": [
     {
       "type": 0,

@@ -512,6 +512,24 @@ export const catalog: MessageCatalog = {
       "value": "创建和关闭任务"
     }
   ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "查看和建议工作项 · 仅限一个项目"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "查看工作项 · 仅限一个项目"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "推进并交接任务 · 仅限一个项目"
+    }
+  ],
   "auth.devAccessTool.antigravity": [
     {
       "type": 0,
