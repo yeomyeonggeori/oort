@@ -1,6 +1,7 @@
 {
   "quickAsk.box.label": "尋找或交辦",
   "quickAsk.box.followUp": "繼續交辦",
+  "quickAsk.box.task": "想交辦的事",
   "quickAsk.door.ask": "交辦",
   "quickAsk.door.find": "尋找",
   "quickAsk.ask.row": "交給 {name}",

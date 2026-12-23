@@ -242,6 +242,7 @@ import {AvatarApprovalSurface} from './avatarApproval';
 import {PinApprovalSurface} from './pinApproval';
 import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
+import {ASK_RAIL, seedQuickAsk} from './quickAsk';
 import {ShareAttachSurface} from './shareAttachment';
 
 import TeamBoardScreen from '../src/screens/TeamBoardScreen';
@@ -5039,6 +5040,15 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     // 시뮬레이터는 누를 수 없으므로(하네스 머리 주석). 캡션을 달지 않는다: 시안과
     // 나란히 놓는 사진이라 화면 위에 글자가 한 줄이라도 더 서면 대조가 흐려진다.
     // #5846 `shell-home-browse`: 정식 멤버(역할 member)의 홈 — 「채널」 섹션 ⋯ 메뉴에 「채널 둘러보기」가 선다(기본 명부에는 역할 칸이 없어 문이 없다).
+    case 'shell-ask':
+    case 'shell-ask-waiting':
+    case 'shell-ask-two':
+    case 'shell-ask-offline':
+      return (
+        <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: ASK_RAIL}}>
+          <Shell />
+        </RealtimeContext.Provider>
+      );
     case 'shell-home':
     case 'shell-home-idle':
     case 'shell-home-browse':
@@ -7696,6 +7706,11 @@ function seedShell(surface: string): void {
     harnessClient.setQueryData(SIGNING_REQUIRED_QUERY_KEY(ADE_WS), false);
   }
 
+  if (surface.startsWith('shell-ask')) {
+    seedQuickAsk(harnessClient, surface, ADE_WS, SELF);
+    forceNetwork(true);
+    return;
+  }
   if (surface === 'shell-home-idle') return;
   if (surface === 'shell-home-browse' || surface === 'shell-home-browse-empty' || surface === 'shell-home-browse-search') {
     harnessClient.setQueryData(

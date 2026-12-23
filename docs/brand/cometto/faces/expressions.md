@@ -1,6 +1,6 @@
 # 코메토 — 앱 안의 그림 · 크기 · 움직임 · 표정 (#8179)
 
-코메토가 앱 안에서 어떤 모습으로 서는지의 정본이다. owner가 2026-12-22에 고른 투명한 몸 · 하얀 테 없는 얼굴이다. 웹 · 데스크탑에 적용됐고, **폰은 아직 옛 그림이다**(6절).
+코메토가 앱 안에서 어떤 모습으로 서는지의 정본이다. owner가 2026-12-22에 고른 투명한 몸 · 하얀 테 없는 얼굴이다. 웹 · 데스크탑에 적용됐고, 폰은 멈춘 얼굴만 새 그림이다(6절).
 
 앱 아이콘은 이 문서의 것이 아니다(`docs/brand/mark/README.md`). 새 자세를 그리는 법은 [new-pose.md](../new-pose.md)에 있다.
 
@@ -101,13 +101,15 @@
 - 대화 줄 · 목록의 얼굴을 움직이거나 상태마다 바꾸기
 - 층 자리를 CSS에서 손으로 옮기기. `render-web.py`가 출력하는 값을 쓴다
 
-## 6. 폰이 아직 쓰는 옛 그림
+## 6. 폰
 
-폰은 같은 층 그림으로 따로 옮긴다. 그때까지는 K6 플랫 표정 여섯 장(`clients/mobile/src/design/brand/cometto-faces/{id}.png`, 600×600)과 홈 배지(`cometto-badge*.png`)를 쓴다.
+멈춘 얼굴은 새 그림이다(#8125): 대화 줄 · 목록 · 홈 머리 · 코메토 단추는 얼굴(`cometto-face*.png`, 56pt까지), 프로필 시트의 큰 얼굴은 가슴 위(`cometto-portrait.png`). `../render-phone.py`가 같은 층 그림에서 떠낸다.
+
+표정이 있는 자리(온보딩 · 연결 화면)와 잠금 화면의 실시간 현황은 아직 옛 그림이다. K6 플랫 표정 여섯 장(`clients/mobile/src/design/brand/cometto-faces/{id}.png`, 600×600)과 배지를 쓰고, 같은 층 그림으로 따로 옮긴다.
 
 - 원본은 `../K6-flat-dark.png`와 눈만 바꾼 생성 크롭 `src/cometto-{id}-gen.png`이고 sha256으로 고정돼 있다.
 - `node clients/web/scripts/render-brand-icons.mjs --faces-only --check-only`가 폰 그림이 그 원본에서 나왔는지 검사한다.
-- 옛 규칙(32px 미만에서는 작은 고리 마크)은 폰에서만 유효하다. 폰이 옮기면 이 절과 `src/` · `cometto-faces.mjs`를 지운다.
+- 폰이 표정까지 옮기면 이 절과 `src/` · `cometto-faces.mjs`를 지운다.
 
 ## 7. 라이선스 · 귀속
 

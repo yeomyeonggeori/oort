@@ -7,15 +7,13 @@ import {
   defaultIdentityFace,
   type AgentBrand,
   type AvatarIdentity,
-  type BrandFace,
 } from '@momo/core/features/workspace/avatar';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import React, {useMemo, useState} from 'react';
 import {Image, StyleSheet, Text, View, type ImageSourcePropType, type TextStyle} from 'react-native';
-import {OortLoader} from '../../design/brand/OortLoader';
 import {AVATAR_INITIAL_MAX_SCALE} from '../../design/atoms';
 import {AGENT_BRAND_PLATE, font, radius, space, type Palette} from '../../design/tokens';
-import {usePalette, useStyles} from '../../design/theme';
+import {useStyles} from '../../design/theme';
 import {apiBase} from '../../storage/serverBase';
 import {useMemberAvatarUri} from './memberAvatarImage';
 
@@ -90,47 +88,39 @@ export function avatarImageSource(
  * 베어러로 받아 오고, 받는 중·실패에는 `null` 이라 이니셜이 같은 크기로 서 있다. 옛 `avatarUrl` 은 기존 길 그대로.
  */
 // =============================================================================
-// 기본 신원(코메토)의 얼굴 (#6826, ADR-0201 증보 2026-12-10 KM14)
+// 기본 신원(코메토)의 얼굴 (#6826, ADR-0201 증보 2026-12-10 KM14 · 새 그림 #8125)
 //
-// 어느 그림인지는 코어 `defaultIdentityFace`가 이 상자의 한 변(`size`)으로 정한다: 32 이상은 K6 배지,
-// 미만은 C2-04 작은 마크. 상자(크기 · 둥근 사각 틀 · agent 채움)는 지금 그대로이고 안쪽만 그림이다.
+// 웹 · 데스크탑과 같은 새 코메토다(투명한 몸 · 하얀 테 없음, 정본 `docs/brand/cometto/faces/expressions.md`). 상자(크기 · 둥근
+// 사각 틀 · agent 채움)는 그대로이고 안쪽만 그림이다. 칸 안을 채우는 자리라 63 까지는 얼굴, 그보다 크면 가슴 위다.
 //
-//   배지  44pt 이하는 홈 머리 배지 세트(`cometto-badge[@2x|@3x].png`, 132px까지)를, 그보다 큰 얼굴(프로필
-//         시트)은 같은 그림의 600px 판(`cometto-faces/idle.png` — 「대기」는 K6 원본 그대로이고 웹의
-//         `cometto-faces.mjs` 검사가 배지와 같은 그림임을 잰다)을 싣는다. 작은 래스터를 키우지 않는다.
-//         못 뜨면 지금의 이니셜이 같은 상자에 선다.
-//   마크  폰에는 `react-native-svg`가 없어 오르트 로더의 정지 판(`OortLoader still` — 정본 링 PNG + 위성 원)을
-//         쓴다. 새 그림 파일 0.
+//   얼굴      56pt 의 1 · 2 · 3배(`cometto-face`) — 대화 줄 · 목록 · 홈 머리 · 코메토 단추
+//   가슴 위   336px 한 장(`cometto-portrait`) — 프로필 시트의 112
+//
+// 파일은 `docs/brand/cometto/render-phone.py` 가 떠낸다. 못 뜨면 지금의 이니셜이 같은 상자에 선다.
 // =============================================================================
 
-/** 홈 머리 배지 세트가 키우지 않고 채우는 가장 큰 한 변(pt): @3x 132px. */
-export const BADGE_SET_MAX = 44;
-const BADGE_SMALL = require('../../design/brand/cometto-badge.png') as ImageSourcePropType;
-const BADGE_LARGE = require('../../design/brand/cometto-faces/idle.png') as ImageSourcePropType;
+/** 얼굴 세트가 키우지 않고 채우는 가장 큰 한 변(pt): @3x 168px. */
+export const FACE_SET_MAX = 56;
+export const COMETTO_FACE = require('../../design/brand/cometto-face.png') as ImageSourcePropType;
+const COMETTO_PORTRAIT = require('../../design/brand/cometto-portrait.png') as ImageSourcePropType;
 
-/** 이 한 변에서 싣는 배지 래스터. */
-export function badgeSourceFor(size: number): ImageSourcePropType {
-  return size <= BADGE_SET_MAX ? BADGE_SMALL : BADGE_LARGE;
+/** 이 한 변에서 싣는 그림. */
+export function comettoSourceFor(size: number): ImageSourcePropType {
+  return size <= FACE_SET_MAX ? COMETTO_FACE : COMETTO_PORTRAIT;
 }
 
 function DefaultIdentityFace({
-  face,
   size,
   fallback,
 }: {
-  face: BrandFace;
   size: number;
   fallback: React.ReactNode;
 }): React.JSX.Element {
-  const palette = usePalette();
   const [failed, setFailed] = useState(false);
-  if (face === 'mark') {
-    return <OortLoader still size={size} color={palette.agent} testID="avatar-default-identity-mark" />;
-  }
   if (failed) return <>{fallback}</>;
   return (
     <Image
-      source={badgeSourceFor(size)}
+      source={comettoSourceFor(size)}
       // 늘이지 않는다(1:1 정사각 래스터를 정사각 상자에 `contain`).
       resizeMode="contain"
       style={{width: size, height: size}}
@@ -287,7 +277,7 @@ export function Avatar({
       testID={`avatar-${identity.kind}`}>
       {brandFace !== null ? (
         // 기본 신원(코메토)의 얼굴 — 사진이 없을 때만 온다(코어 판정). 못 뜨면 지금의 이니셜(#6826).
-        <DefaultIdentityFace face={brandFace} size={size} fallback={initialNode} />
+        <DefaultIdentityFace size={size} fallback={initialNode} />
       ) : officialMark !== null ? (
         <AgentBrandFace brand={officialMark} size={size} fallback={initialNode} />
       ) : source !== null ? (

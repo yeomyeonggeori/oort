@@ -167,11 +167,14 @@ export function useTabBarClearance(): number {
 
 export function TabBarClearanceProvider({
   children,
+  extra = 0,
 }: {
   children: React.ReactNode;
+  /** 탭바 위에 따로 선 단추(코메토 단추, #8125)만큼 더 비운다. */
+  extra?: number;
 }): React.JSX.Element {
   return (
-    <TabBarClearance.Provider value={SHELL.clearance}>{children}</TabBarClearance.Provider>
+    <TabBarClearance.Provider value={SHELL.clearance + extra}>{children}</TabBarClearance.Provider>
   );
 }
 

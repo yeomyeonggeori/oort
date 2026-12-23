@@ -1,6 +1,7 @@
 {
   "quickAsk.box.label": "찾거나 시키기",
   "quickAsk.box.followUp": "이어서 시키기",
+  "quickAsk.box.task": "시킬 일",
   "quickAsk.door.ask": "시키기",
   "quickAsk.door.find": "찾기",
   "quickAsk.ask.row": "{name}에게 시키기",

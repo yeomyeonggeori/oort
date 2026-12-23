@@ -86,7 +86,9 @@ import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
 import {workItemLayerShown} from '../features/workItemDetail/detailModel';
 import {SessionProvider, useSession} from '../session/useSession';
+import {QuickAskSheet} from '../features/quickAsk/QuickAskSheet';
 import {AiSheet} from './AiSheet';
+import {ASK_CLEARANCE, AskButton, useAskAgent} from './AskButton';
 import {AskMacSheet} from './AskMacSheet';
 import {haptics} from '../lib/haptics';
 import type {HarnessKey} from '../features/work/ask/model';
@@ -230,6 +232,10 @@ export function Shell({
   // + 가 여는 것: 메뉴, 또는 메뉴에서 고른 무거운 시트 하나. 한 번에 하나만 선다.
   const [create, setCreate] = useState<CreateStep>(initialCreate);
   const closeCreate = useCallback(() => setCreate(null), []);
+  // 코메토 단추(#8125)가 여는 「시키기」 시트.
+  const [asking, setAsking] = useState(false);
+  const closeAsk = useCallback(() => setAsking(false), []);
+  const canAsk = useAskAgent() !== null;
   // + 메뉴가 바깥 누름·escape로 실행 없이 닫히면 VoiceOver 초점을 + 로 되돌린다(#7514 IFS-4).
   const plusButtonRef = useRef<View>(null);
   const wasMenuOpenRef = useRef(false);
@@ -652,7 +658,7 @@ export function Shell({
           Android `no-hide-descendants`)이다. 층은 셸을 덮는 불투명한 판이라 눈에는 판만 보이는데, 탭 위에 바로 연 대화는 모달이 아니어서(아래
           `layerUnderConversation`) 안 빼면 낭독이 판 뒤의 홈 목록 행·업데이트 단추·내 얼굴에 닿는다. 숨김은 언마운트가 아니다 — 층이 걷히면
           (`covered` 가 거짓) 펼치는 것이 없어져 같은 자리 그대로 낭독에 돌아온다. */}
-      <TabBarClearanceProvider>
+      <TabBarClearanceProvider extra={canAsk ? ASK_CLEARANCE : 0}>
         <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
             <TopBandSurfaceScope surfaceId="tab:home">
@@ -714,6 +720,7 @@ export function Shell({
         plusRef={plusButtonRef}
         covered={covered}
       />
+      <AskButton onPress={() => setAsking(true)} hidden={create === 'menu'} covered={covered} />
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는
           순간(행을 고른 순간)에는 이미 닫혀 있다. */}
       {create === 'menu' && !covered ? (
@@ -1075,6 +1082,7 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
+      {asking ? <QuickAskSheet onOpenConversation={onOpenConversation} onClose={closeAsk} /> : null}
       {create === 'dm' ? (
         <NewMessageSheet
           onOpenConversation={onOpenConversation}
@@ -1156,7 +1164,7 @@ export function Shell({
       />
       {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 올린다(#4937). 셸이 한가할 때만(층·다른 시트가 없을 때) 선다. */}
       <ReleaseNotesLaunchHost
-        idle={!covered && create === null && !ai && !askMac && delegate === null}
+        idle={!covered && create === null && !asking && !ai && !askMac && delegate === null}
         onOpenDetails={onOpenReleaseNotes}
       />
     </Canvas>

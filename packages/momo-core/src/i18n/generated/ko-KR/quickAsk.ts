@@ -34,6 +34,12 @@ export const catalog: MessageCatalog = {
       "value": "찾거나 시키기"
     }
   ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "시킬 일"
+    }
+  ],
   "quickAsk.chat.open": [
     {
       "type": 1,

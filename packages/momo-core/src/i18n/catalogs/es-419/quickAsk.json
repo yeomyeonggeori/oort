@@ -1,6 +1,7 @@
 {
   "quickAsk.box.label": "Buscar o pedir",
   "quickAsk.box.followUp": "Seguir pidiendo",
+  "quickAsk.box.task": "¿Qué hago?",
   "quickAsk.door.ask": "Pedir",
   "quickAsk.door.find": "Buscar",
   "quickAsk.ask.row": "Pedir a {name}",

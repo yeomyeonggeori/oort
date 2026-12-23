@@ -34,6 +34,12 @@ export const catalog: MessageCatalog = {
       "value": "查找或交办"
     }
   ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "想交办的事"
+    }
+  ],
   "quickAsk.chat.open": [
     {
       "type": 0,
