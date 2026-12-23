@@ -560,6 +560,9 @@ describe("컴포넌트는 스타일을 짓지 않는다 — 런타임 몫", () =
     // #8109: 추천 줄은 뜬 뒤 폭이 줄지 않게 지금까지 선 폭을 재어 바닥으로 두고, 크게 미리 보기는 가리킨 칸의 잰 사각형 위에 선다.
     // 폭 · 자리가 모두 잰 값이고 지어낸 값이 없다.
     "features/expressions/ComposerExpressionSuggest.tsx",
+    // #8097: 첫 화면 코메토의 눈과 반짝임은 프레임마다 셈한 자세(머리 · 시선 · 꼬리)를 따라 움직인다. 자리 · 기울기 · 투명도가 모두
+    // 그 자세에서 나온 값이고, 멈추면 지운다.
+    "features/auth/scene/perchStage.ts",
     // #8183: 제품이 아니라 시험이다. 이 기기의 막대 폭을 재려고 안 보이는 상자 하나를 잠깐 세웠다가 걷는다.
     "features/sidebar/sidebarOneScroller.browser.test.ts",
   ];

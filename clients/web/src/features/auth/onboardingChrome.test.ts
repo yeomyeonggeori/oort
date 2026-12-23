@@ -76,7 +76,7 @@ describe("첫 화면의 장면 (#8155, owner 확정 「나」)", () => {
     // 주석의 이슈 번호(#8155)는 색이 아니다.
     expect(sceneCss.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
     const still = sceneCss.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/)?.[0] ?? "";
-    for (const part of [".entry-cometto-body", ".entry-cometto-eyes", ".entry-cometto-spark"]) expect(still).toContain(part);
+    expect(still).toContain(".entry-cometto-eyes");
     expect(still).toContain("animation: none");
   });
 });
