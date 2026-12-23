@@ -19,8 +19,8 @@ import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl"
 //   · 셸(마커 `data-desktop-shell`): 띠 40 · 판 위쪽 40(= 띠 아래) · 사이드바 위쪽 40(판과 같은 높이) · 오른쪽·아래 인셋 8
 //   · 웹(마커 없음): 판 위쪽 8 — 띠가 없다. 판이 첫 행까지 올라가 상단 줄 위에 걸친다
 //   · 접힘·좁은 창(720)에서도 셸의 판은 띠 아래다
-//   · 머리: 아래 선 0 · 그림자는 `--head-edge` 값 그대로이고 라이트와 다크가 다르다 · 고대비에서는 3:1 선이 돌아온다
-//   · 머리 단추: 1px 연한 선(`--line`) · 호버 면 · 켜짐은 투명 선 + 신호 면 · 고대비 선
+//   · 머리(#8126 B): 선 · 그림자 · 바탕이 없다. 대화가 뒤로 지나간다
+//   · 머리 단추: 40 맑은 유리 알약(`glass-clear` 견본과 같은 면 · 테 · 흐림) · 올림 · 켜짐은 유리 위에 한 겹 · 고대비는 불투명 + 3:1 선
 //   · 툴팁: 연회색 알약(`--muted-soft`), 선·그림자 없음
 //   · 토글 중심 = 띠 가운데(20.0): 아래 테두리가 없다(신호등 y 22와 한 쌍, desktopShellContract.test.ts)
 //   · 전체 화면(`:root[data-window-fullscreen]`): 토글이 신호등 자리 80이 아니라 12에 선다
@@ -52,6 +52,8 @@ const CANDIDATES = [
   "bg-surface-hover",
   "bg-accent-soft",
   "bg-muted-soft",
+  "glass-clear",
+  "admin-head-edge",
   ...split(BUTTON),
   ...split(BUTTON_ON),
   ...split(BUTTON_WIDE),
@@ -120,7 +122,8 @@ ${scene.hidePane ? "#pane { visibility: hidden; }" : ""}
 <div id="ref-hover" class="bg-surface-hover" style="height:4px"></div>
 <div id="ref-accent-soft" class="bg-accent-soft" style="height:4px"></div>
 <div id="ref-muted-soft" class="bg-muted-soft" style="height:4px"></div>
-<div id="ref-head-edge" style="height:4px;box-shadow:var(--head-edge)"></div>
+<div id="ref-head-edge" class="admin-head-edge" style="height:4px"></div>
+<div id="ref-glass" class="glass-clear" style="height:4px"></div>
 <div id="ref-band" style="height:4px;background:var(--band)"></div>
 <div style="position:relative;margin:40px;width:120px">
   <span id="tip" class="${TOOLTIP_CLASS} ${TOOLTIP_SIDE_CLASS.bottom}">채널 메뉴</span>
@@ -183,6 +186,7 @@ async function styles(page: Page) {
       head: {
         borderBottomWidth: g("head").borderBottomWidth,
         boxShadow: g("head").boxShadow,
+        background: bg("head"),
         position: g("head").position,
         zIndex: g("head").zIndex,
       },
@@ -191,15 +195,13 @@ async function styles(page: Page) {
         h: r("btn").height,
         radius: g("btn").borderTopLeftRadius,
         borderWidth: g("btn").borderTopWidth,
-        borderColor: g("btn").borderTopColor,
         background: bg("btn"),
+        boxShadow: g("btn").boxShadow,
+        backdrop: g("btn").backdropFilter,
+        layer: g("btn").backgroundImage,
       },
-      wide: { h: r("btn-wide").height, borderWidth: g("btn-wide").borderTopWidth },
-      on: {
-        borderColor: g("btn-on").borderTopColor,
-        borderWidth: g("btn-on").borderTopWidth,
-        background: bg("btn-on"),
-      },
+      wide: { h: r("btn-wide").height, background: bg("btn-wide") },
+      on: { background: bg("btn-on"), layer: g("btn-on").backgroundImage },
       tip: {
         background: bg("tip"),
         boxShadow: g("tip").boxShadow,
@@ -213,6 +215,7 @@ async function styles(page: Page) {
         accentSoft: bg("ref-accent-soft"),
         mutedSoft: bg("ref-muted-soft"),
         headEdge: g("ref-head-edge").boxShadow,
+        glass: { background: bg("ref-glass"), boxShadow: g("ref-glass").boxShadow, backdrop: g("ref-glass").backdropFilter },
       },
     };
   });
@@ -220,6 +223,11 @@ async function styles(page: Page) {
 
 const near = (actual: number, want: number, tol = 0.51) =>
   Math.abs(actual - want) <= tol;
+/** 계산된 색의 불투명도. */
+const alphaOf = (color: string): number => {
+  const parts = color.match(/-?\d*\.?\d+/g) ?? [];
+  return parts.length >= 4 ? Number(parts[parts.length - 1]) : color === "transparent" ? 0 : 1;
+};
 
 describe("창 맨 위 잡기 띠: 엔진이 계산한 기하 (#4591)", () => {
   it.skipIf(ENGINES.length === 0)(
@@ -300,7 +308,7 @@ describe("창 맨 위 잡기 띠: 엔진이 계산한 기하 (#4591)", () => {
 
 describe("대화 머리와 머리 단추: 엔진이 계산한 값 (#4591)", () => {
   it.skipIf(ENGINES.length === 0)(
-    "머리는 선 대신 --head-edge 그림자, 단추는 1px 연한 선, 툴팁은 연회색 알약이다",
+    "머리는 띠가 아니고, 단추는 40 맑은 유리 알약, 툴팁은 연회색 알약이다",
     async () => {
       const css = await compileTokensCss(CANDIDATES);
       const playwright = await import("playwright");
@@ -321,39 +329,39 @@ describe("대화 머리와 머리 단추: 엔진이 계산한 값 (#4591)", () =
               const at = `${engine} ${colorScheme}`;
               const s = await styles(page);
 
-              // 머리: 선 0, 그림자는 토큰 값 그대로(없음이 아니다), 형제 위에 그려지는 층.
+              // 머리: 선 · 그림자 · 바탕이 없고, 형제 위에 그려지는 층이다.
               if (s.head.borderBottomWidth !== "0px") {
                 problems.push(`${at} 머리 아래 선: ${s.head.borderBottomWidth}`);
               }
-              if (s.head.boxShadow === "none" || s.head.boxShadow === "") {
-                problems.push(`${at} 머리 그림자 없음`);
-              }
-              if (s.head.boxShadow !== s.ref.headEdge) {
-                problems.push(`${at} 머리 그림자가 --head-edge가 아니다: ${s.head.boxShadow} ≠ ${s.ref.headEdge}`);
-              }
+              if (s.head.boxShadow !== "none") problems.push(`${at} 머리 그림자: ${s.head.boxShadow}`);
+              if (alphaOf(s.head.background) !== 0) problems.push(`${at} 머리 바탕: ${s.head.background}`);
               if (s.head.position !== "relative" || s.head.zIndex !== "100") {
                 problems.push(`${at} 머리 층: ${s.head.position} z=${s.head.zIndex}`);
               }
-              shadows[at] = s.head.boxShadow;
+              // 관리 화면 머리의 구분 그림자(`--head-edge`)는 그대로 있다.
+              shadows[at] = s.ref.headEdge;
 
-              // 단추: 34 둥근 사각(반경 10), 1px 연한 선.
-              if (!near(s.btn.w, 34) || !near(s.btn.h, 34)) {
+              // 단추: 40 알약, 면 · 테 · 흐림은 맑은 유리 견본과 같다. 자기 테두리는 없다.
+              if (!near(s.btn.w, 40) || !near(s.btn.h, 40)) {
                 problems.push(`${at} 단추 크기 ${s.btn.w}×${s.btn.h}`);
               }
-              if (s.btn.radius !== "10px") problems.push(`${at} 단추 반경 ${s.btn.radius}`);
-              if (s.btn.borderWidth !== "1px") problems.push(`${at} 단추 선 두께 ${s.btn.borderWidth}`);
-              if (s.btn.borderColor !== s.ref.line) {
-                problems.push(`${at} 단추 선 색 ${s.btn.borderColor} ≠ --line ${s.ref.line}`);
+              if (Number.parseFloat(s.btn.radius) < 20) problems.push(`${at} 단추 반경 ${s.btn.radius}`);
+              if (s.btn.borderWidth !== "0px") problems.push(`${at} 단추 선 두께 ${s.btn.borderWidth}`);
+              if (alphaOf(s.ref.glass.background) >= 1) problems.push(`${at} 유리 견본이 불투명하다: ${s.ref.glass.background}`);
+              if (!/blur\(12px\)/.test(s.ref.glass.backdrop)) problems.push(`${at} 유리 견본의 흐림: ${s.ref.glass.backdrop}`);
+              for (const part of ["background", "boxShadow", "backdrop"] as const) {
+                if (s.btn[part] !== s.ref.glass[part]) {
+                  problems.push(`${at} 단추 ${part} ${s.btn[part]} ≠ 유리 견본 ${s.ref.glass[part]}`);
+                }
               }
-              if (s.btn.background === s.ref.hover) problems.push(`${at} 쉼 상태가 호버 면이다`);
-              if (!near(s.wide.h, 34)) problems.push(`${at} 숫자 단추 높이 ${s.wide.h}`);
-              if (s.wide.borderWidth !== "1px") problems.push(`${at} 숫자 단추 선 ${s.wide.borderWidth}`);
+              if (s.btn.layer.includes(s.ref.hover)) problems.push(`${at} 쉼 상태에 호버 겹이 있다`);
+              if (!near(s.wide.h, 40)) problems.push(`${at} 숫자 단추 높이 ${s.wide.h}`);
+              if (s.wide.background !== s.ref.glass.background) problems.push(`${at} 숫자 단추 면 ${s.wide.background}`);
 
-              // 켜짐: 선은 투명(신호 면이 구분을 맡는다)이되 두께 1px는 자리를 지킨다.
-              if (s.on.borderWidth !== "1px") problems.push(`${at} 켜짐 선 두께 ${s.on.borderWidth}`);
-              if (s.on.borderColor === s.ref.line) problems.push(`${at} 켜진 단추에 연한 선이 남았다`);
-              if (s.on.background !== s.ref.accentSoft) {
-                problems.push(`${at} 켜짐 면 ${s.on.background} ≠ --accent-soft ${s.ref.accentSoft}`);
+              // 켜짐: 유리는 그대로이고 그 위에 신호 면 한 겹이 얹힌다.
+              if (s.on.background !== s.ref.glass.background) problems.push(`${at} 켜진 단추가 유리를 잃었다: ${s.on.background}`);
+              if (!s.on.layer.includes(s.ref.accentSoft)) {
+                problems.push(`${at} 켜짐 겹 ${s.on.layer} ≠ --accent-soft ${s.ref.accentSoft}`);
               }
 
               // 툴팁: 연회색 알약. 선도 그림자도 없다.
@@ -364,21 +372,21 @@ describe("대화 머리와 머리 단추: 엔진이 계산한 값 (#4591)", () =
               if (s.tip.borderWidth !== "0px") problems.push(`${at} 툴팁 선 ${s.tip.borderWidth}`);
               if (s.tip.radius !== "10px") problems.push(`${at} 툴팁 반경 ${s.tip.radius}`);
 
-              // 호버: 마우스를 올리면 호버 면(상태 토큰)이다.
+              // 호버: 마우스를 올리면 유리 위에 호버 면(상태 토큰) 한 겹이 얹힌다.
               await page.hover("#btn");
               await page.waitForTimeout(300);
               const hovered = await page.evaluate(
-                () => getComputedStyle(document.getElementById("btn")!).backgroundColor
+                () => getComputedStyle(document.getElementById("btn")!).backgroundImage
               );
-              if (hovered !== s.ref.hover) {
-                problems.push(`${at} 호버 면 ${hovered} ≠ --surface-hover ${s.ref.hover}`);
+              if (!hovered.includes(s.ref.hover)) {
+                problems.push(`${at} 호버 겹 ${hovered} ≠ --surface-hover ${s.ref.hover}`);
               }
             } finally {
               await ctx.close();
             }
           }
 
-          // 고대비: 그림자가 경계를 말하지 못하므로 3:1 선이 돌아오고, 단추 선은 --line-strong이 된다.
+          // 고대비: 단추가 불투명해지고 3:1 선(--line-strong)을 두른다.
           const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 } });
           try {
             const page = await ctx.newPage();
@@ -386,12 +394,11 @@ describe("대화 머리와 머리 단추: 엔진이 계산한 값 (#4591)", () =
             await page.setContent(html(css, { shell: true }));
             const s = await styles(page);
             const at = `${engine} 고대비`;
-            if (s.head.borderBottomWidth !== "1px") {
-              problems.push(`${at} 머리 아래 선 ${s.head.borderBottomWidth}`);
+            if (alphaOf(s.btn.background) !== 1 || s.btn.backdrop !== "none") {
+              problems.push(`${at} 단추가 비친다: ${s.btn.background} · ${s.btn.backdrop}`);
             }
-            if (s.head.boxShadow !== "none") problems.push(`${at} 머리 그림자가 남았다: ${s.head.boxShadow}`);
-            if (s.btn.borderColor !== s.ref.lineStrong) {
-              problems.push(`${at} 단추 선 ${s.btn.borderColor} ≠ --line-strong ${s.ref.lineStrong}`);
+            if (!s.btn.boxShadow.includes(s.ref.lineStrong) || !/inset/.test(s.btn.boxShadow)) {
+              problems.push(`${at} 단추 선 ${s.btn.boxShadow} ≠ --line-strong ${s.ref.lineStrong}`);
             }
           } finally {
             await ctx.close();
@@ -404,7 +411,7 @@ describe("대화 머리와 머리 단추: 엔진이 계산한 값 (#4591)", () =
       // 라이트와 다크가 같은 그림자면 다크가 층을 나누지 못한다(어두운 판 위의 어두운 그림자는 보이지 않는다).
       for (const engine of ENGINES) {
         if (shadows[`${engine} light`] === shadows[`${engine} dark`]) {
-          problems.push(`${engine}: 머리 그림자가 라이트와 다크에서 같다`);
+          problems.push(`${engine}: --head-edge가 라이트와 다크에서 같다`);
         }
       }
       expect(problems).toEqual([]);

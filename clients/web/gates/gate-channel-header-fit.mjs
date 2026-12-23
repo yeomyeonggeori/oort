@@ -95,8 +95,9 @@ const WIDTHS = [320, 390, 600, 720, 744, 768, 900, 1440];
 const SWEEP_WIDTHS = Array.from({ length: (1440 - 320) / 16 + 1 }, (_, index) => 320 + index * 16);
 const HEIGHT = 800;
 /**
- * 제목 칸의 바닥. `tokens.css` `channel-head-body`: 폰 폭(600 미만)은 `3rem`(루트 16px), 넓은 창(600 이상)은
- * `--text-heading` × 8(제목 글자 8자 몫, 글자 크기 설정을 따른다). 넓은 창의 바닥은 제목의 계산된 글자 크기(px) × 8로 읽는다.
+ * 제목 칸의 바닥. `tokens.css`: 폰 폭(600 미만)은 `channel-head-body`의 `3rem`(루트 16px), 넓은 창(600 이상)은 이름 알약
+ * (`channel-head-main`)의 기본 폭에 든 `--text-heading` × 8(제목 글자 8자 몫, 글자 크기 설정을 따른다). 넓은 창의 바닥은 제목의 계산된
+ * 글자 크기(px) × 8로 읽는다. 알약은 글 폭만큼만 서므로(#8126) 전문이 다 보이는 짧은 이름은 바닥보다 좁아도 된다.
  */
 const TITLE_FLOOR_PHONE = 48;
 const TITLE_FLOOR_EM = 8;
@@ -106,13 +107,13 @@ const titleFloor = (viewportWidth, fontPx) =>
 const TWO_LINE_WIDTHS = [390, 720, 744, 768, 900];
 /**
  * 두 줄 머리의 높이 상한(px). 줄 수를 컨트롤의 세로 위치로만 세면 줄 수 계산이 틀어질 때 놓치므로 머리의 실제 높이도 잰다.
- * 실측: 두 줄은 폰 폭 95(서랍 단추 44 + 틈 4 + 컨트롤 34 + 여백 12, 글자 크게 약 97), 넓은 창 72(제목 22 + 4 + 34 + 12, 크게 약 74),
- * 세 줄은 110 이상. 둘 사이의 105에서 가른다.
+ * 폰 폭: 두 줄은 95(서랍 단추 44 + 틈 4 + 컨트롤 34 + 여백 12, 글자 크게 약 97), 세 줄은 110 이상이라 105에서 가른다.
+ * 넓은 창(#8126, 알약 40): 두 줄은 112(여백 12 + 40 + 틈 8 + 40 + 12), 세 줄은 160이라 130에서 가른다.
  */
-const MAX_TWO_LINE_HEADER_PX = 105;
+const maxTwoLineHeaderPx = (viewportWidth) => (viewportWidth >= 600 ? 130 : 105);
 /**
- * 참가자 이름 글이 서는 꼬리 칸의 문턱(`channel-head-names`: 꼬리 칸이 8rem 이상일 때만 선다)에서 토픽의 왼쪽 여백(`ms-1`, 4px)을 뺀 값.
- * 이름 글과 토픽이 한 꼬리에 서면 토픽의 여백 4px이 이름 글 몫에서 빠진다. 보이는 이름 글은 이보다 좁은 조각이 아니다.
+ * 참가자 이름 글의 문턱(`channel-head-names`: 8rem이 꼬리 칸에 들어갈 때만 선다)에서 토픽의 왼쪽 여백(`ms-1`, 4px)을 뺀 값.
+ * 보이는 이름 글은 이보다 좁은 조각이 아니다.
  */
 const NAMES_MIN_PX = 8 * 16 - 4;
 /** 줄바꿈한 툴팁의 줄 수 상한. 긴 영문 이름(85자)이 폰 320에서 세 줄이다: 판에 맞추려고 폭을 너무 좁혀 길쭉해지면 넘는다. */
@@ -586,6 +587,7 @@ function measureInPage() {
   const handle = header.querySelector('[data-testid="channel-handle"]');
   const handleSlot = header.querySelector('[data-testid="channel-handle-slot"]');
   const names = header.querySelector('[data-testid="huddle-participants"]');
+  const tail = header.querySelector(".channel-head-tail");
   const chip = header.querySelector('[data-testid="huddle-live"]');
   const main = header.querySelector(".channel-head-main");
   const body = header.querySelector(".channel-head-body");
@@ -630,6 +632,8 @@ function measureInPage() {
           rect: rect(names),
           title: names.getAttribute("title"),
           display: getComputedStyle(names).display,
+          // 자리가 모자라면 이름 글은 꼬리 칸 밖 둘째 줄로 가서 잘린다(핸들과 같다): DOM에 있어도 보이는 것이 아니다.
+          inTail: tail !== null && names.getBoundingClientRect().top < tail.getBoundingClientRect().bottom - 1,
           scrollWidth: names.scrollWidth,
           clientWidth: names.clientWidth,
         }
@@ -771,7 +775,7 @@ function judge(m, ctx) {
   }
 
   // 2. 겹침: 컨트롤끼리, 그리고 컨트롤과 아이콘·제목·토픽·핸들·칩·이름 글.
-  const namesShown = m.names !== null && m.names.display !== "none" && m.names.rect.width > 0.5;
+  const namesShown = m.names !== null && m.names.display !== "none" && m.names.inTail && m.names.rect.width > 0.5;
   const boxes = [
     ...m.controls.map((control) => ({ id: control.id, rect: control.rect })),
     ...(m.chip ? [{ id: "huddle-live", rect: m.chip.rect }] : []),
@@ -816,12 +820,14 @@ function judge(m, ctx) {
     add("scene", "머리 칸(channel-head-main·body·tools)이 없다");
   } else {
     separate = m.tools.top >= m.main.bottom - 0.5;
+    // 제목 칸 말고 이름 묶음이 쓰는 것: 폰 폭은 서랍 단추 · 아이콘 · 틈, 넓은 창은 알약의 안쪽 여백까지.
     const room =
-      m.headerInnerRight - m.headerInnerLeft - m.tools.width - m.columnGap - (m.body.left - m.headerInnerLeft);
+      m.headerInnerRight - m.headerInnerLeft - m.tools.width - m.columnGap - (m.main.width - m.body.width);
+    const titleCut = m.h1 !== null && m.h1.scrollWidth > m.h1.clientWidth + 1;
     if (separate && room >= floor + 0.5) {
       add("wrap", `컨트롤이 제목 아랫줄로 내려갔는데 옆에 제목 몫 ${room.toFixed(1)}px(바닥 ${floor.toFixed(1)} 이상)이 있었다: 필요 없이 줄을 바꿨다`);
     }
-    if (!separate && m.body.width < floor - 0.5) {
+    if (!separate && m.body.width < floor - 0.5 && (m.vw < 600 || titleCut)) {
       add("wrap", `컨트롤이 제목 옆에 섰는데 제목 칸이 바닥 밑이다: ${m.body.width.toFixed(1)}px < ${floor.toFixed(1)}`);
     }
   }
@@ -910,8 +916,8 @@ function judge(m, ctx) {
     if (TWO_LINE_WIDTHS.includes(width) && lines > 2) {
       add("lines", `허들 장면의 머리가 ${lines}줄이다(높이 ${m.header.height.toFixed(1)}px): ${width}에서는 두 줄 이내여야 한다`);
     }
-    if (TWO_LINE_WIDTHS.includes(width) && m.header.height > MAX_TWO_LINE_HEADER_PX) {
-      add("lines", `허들 장면의 머리 높이가 ${m.header.height.toFixed(1)}px다(두 줄은 ${MAX_TWO_LINE_HEADER_PX} 이하): ${width}에서는 두 줄 이내여야 한다`);
+    if (TWO_LINE_WIDTHS.includes(width) && m.header.height > maxTwoLineHeaderPx(m.vw)) {
+      add("lines", `허들 장면의 머리 높이가 ${m.header.height.toFixed(1)}px다(두 줄은 ${maxTwoLineHeaderPx(m.vw)} 이하): ${width}에서는 두 줄 이내여야 한다`);
     }
     if (m.chip && m.chip.scrollWidth > m.chip.clientWidth + 1) {
       add("chip", `Live 칩이 조각났다(scrollWidth ${m.chip.scrollWidth} > clientWidth ${m.chip.clientWidth})`);

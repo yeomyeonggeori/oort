@@ -48,6 +48,9 @@ const TEXT_ROLES = ["timestamp", "meta", "code", "label", "body", "heading", "ti
  * "later class wins" hold wherever a named measure can appear.
  */
 export const NAMED_MEASURES = [
+  "float-bar",
+  "float-pill",
+  "conversation-card",
   "marker",
   "meter",
   "row",

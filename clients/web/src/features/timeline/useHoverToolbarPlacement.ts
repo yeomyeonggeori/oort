@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { openBox, talkSpaces } from "./talkInsets";
 import {
   applyToolbarPlacement,
   clampToolbarNudge,
@@ -52,7 +53,7 @@ export function useHoverToolbarPlacement(frozen: boolean) {
       const rowRect = box ? box.getBoundingClientRect() : null;
       const neighbors = row ? toolbarNeighbors(row, scroller) : null;
       const rest = rowRect ? restToolbarRect({ bar: bar.getBoundingClientRect(), row: rowRect, placed }) : bar.getBoundingClientRect();
-      const scrollerRect = scroller.getBoundingClientRect();
+      const scrollerRect = openBox(scroller);
       // 창 끝 안으로 비끼는 값을 먼저 정하고 비낀 상자로 겹침 · 뒤집기를 판정한다(#6986, #6966 검수 M1): 판정한 자리가 실제로 서는 자리다 — 판정이 더한 1~2px 비끼기가 창 끝을 넘으면 아래 줄이 창 안으로 다시 묶어, 서는 자리가 판정한 자리보다 그만큼 안쪽일 수 있다.
       const inset = clampToolbarNudge(rest, scrollerRect, 0);
       const placement = placeToolbar({
@@ -86,10 +87,10 @@ export function useHoverToolbarPlacement(frozen: boolean) {
     const observed = new Set<Element>();
     const observer = new Observer(() => remeasure());
 
-    /** 지켜볼 칸: 스크롤러(작업 띠가 서면 줄어든다), 포인터 행, 앞·뒤 이웃(그림이 불러와지거나 글이 고쳐져 높이가 바뀐다). 이웃은 잴 때마다 다시 센다. */
+    /** 지켜볼 칸: 스크롤러와 입력칸이 덮은 칸(작업 띠가 서면 바뀐다), 포인터 행, 앞·뒤 이웃(그림이 불러와지거나 글이 고쳐져 높이가 바뀐다). 이웃은 잴 때마다 다시 센다. */
     function watch(): void {
       const next = toolbarNeighbors(rowEl, scrollerEl);
-      const wanted = new Set<Element>([scrollerEl, rowEl]);
+      const wanted = new Set<Element>([scrollerEl, rowEl, ...talkSpaces(scrollerEl)]);
       if (next.prev) wanted.add(next.prev);
       if (next.next) wanted.add(next.next);
       for (const element of Array.from(observed)) {
