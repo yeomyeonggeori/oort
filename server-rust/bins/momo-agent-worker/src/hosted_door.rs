@@ -24,10 +24,14 @@
 //!    picture or the motion failed — a failure card with a closed code. The cleaned text is the only text
 //!    ever committed: no picture, no `MEDIA:` line, no request block.
 
+use momo_agent::drawing::{
+    close_drawings_in_tx, record_drawing_in_tx, workspaces_with_drawings, DrawingOutcome,
+    DrawingPurpose,
+};
 use momo_agent::{
     finish_run_in_tx, lock_gateway_run_in_tx, record_run_usage_in_tx, RunStatus, RunUsageReport,
 };
-use momo_db::with_tenant_tx;
+use momo_db::{with_tenant_tx, DbError};
 use momo_workspace_actions::hosted_expression::{
     self as door, Block, DoorRequest, DoorRun, FailureCard, Gate, Prepared, Raised, Refusal,
 };
@@ -224,6 +228,44 @@ impl AgentWorker {
         }
     }
 
+    /// ADR-0240 D1 (#8158) — remember whether this turn's request came back with a picture. What people are told about
+    /// an agent, never a part of the turn: a transaction of its own, and a failure is a log line.
+    async fn note_drawing(&self, workspace_id: Uuid, run_id: Uuid, outcome: DrawingOutcome) {
+        let noted = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(record_drawing_in_tx(
+                conn,
+                workspace_id,
+                run_id,
+                DrawingPurpose::Expression,
+                outcome,
+            ))
+        })
+        .await;
+        if let Err(error) = noted {
+            tracing::warn!(run_id = %run_id, error = %error, "the drawing outcome was not written");
+        }
+    }
+
+    /// The door of a purpose is shut in this process: no agent is said to draw for it any more (ADR-0240 D1). One tenant
+    /// transaction per workspace. Runs when the worker starts; the door is an environment value, so it cannot shut later.
+    pub async fn close_shut_drawing_doors_once(&self) -> Result<u64, DbError> {
+        if self.config.hosted_media_strict {
+            return Ok(0);
+        }
+        let purpose = DrawingPurpose::Expression;
+        let mut conn = self.pool.acquire().await?;
+        let workspaces = workspaces_with_drawings(&mut conn, purpose).await?;
+        drop(conn);
+        let mut closed = 0;
+        for workspace_id in workspaces {
+            closed += with_tenant_tx(&self.pool, workspace_id, move |conn| {
+                Box::pin(close_drawings_in_tx(conn, workspace_id, purpose))
+            })
+            .await?;
+        }
+        Ok(closed)
+    }
+
     /// End the turn with one ordinary answer made of a fixed sentence (no model was called, so there
     /// is no usage to record).
     async fn hosted_door_sentence(
@@ -357,6 +399,11 @@ impl AgentWorker {
             }
         })
         .await;
+        // Another code is a picture that came and could not be used: that says nothing against the agent.
+        if card.code == generation_failed().code && finished.is_ok() {
+            self.note_drawing(workspace_id, run_id, DrawingOutcome::NoPicture)
+                .await;
+        }
         match finished {
             Ok(Finished::Card(raised)) => {
                 tracing::info!(
@@ -410,6 +457,14 @@ impl AgentWorker {
         endpoint: &ProviderEndpoint,
     ) -> Landed {
         let opened = door::open(answer);
+        // Asked for a picture and answered in words. A photo without a request may be just talk about the photo.
+        if turn == DoorTurn::Words
+            && opened.picture == door::Picture::None
+            && !matches!(opened.block, Block::Request(_))
+        {
+            self.note_drawing(job.workspace_id, run_id, DrawingOutcome::NoPicture)
+                .await;
+        }
         let request: DoorRequest = match opened.block {
             Block::Request(request) => *request,
             Block::Absent => {
@@ -544,6 +599,8 @@ impl AgentWorker {
                     approval_id = %raised.approval_id,
                     "hosted expression card raised"
                 );
+                self.note_drawing(workspace_id, run_id, DrawingOutcome::Drew)
+                    .await;
                 self.settle_done(job.id, Some("awaiting approval")).await;
                 Landed::Settled(Settlement::Skipped)
             }
@@ -598,6 +655,8 @@ impl AgentWorker {
         endpoint: &ProviderEndpoint,
     ) -> Option<Settlement> {
         use crate::provider::ProviderError;
+        self.note_drawing(job.workspace_id, run_id, DrawingOutcome::NoPicture)
+            .await;
         let run = self.door_run(job, payload, run_id);
         match error {
             ProviderError::BodyTooLarge { .. } => {

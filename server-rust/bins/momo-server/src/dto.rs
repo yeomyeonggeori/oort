@@ -3937,6 +3937,28 @@ pub struct UpdateSidebarPrefsRequest {
     pub prefs: SidebarPrefs,
 }
 
+/// `GET …/agents/makers` (ADR-0240 D1, #8158).
+#[derive(Debug, Serialize)]
+pub struct PictureMakersResponse {
+    pub agents: Vec<PictureMakerDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PictureMakerDto {
+    pub agent_member_id: String,
+    pub makes: Makes,
+}
+
+/// What this server can honestly say about an agent and a kind of picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Makes {
+    Yes,
+    No,
+    Unknown,
+}
+
 /// `GET/PUT …/members/me/sidebar-prefs` response (ADR-0177 D3).
 ///
 /// `updatedAtMs` is omitted for a member who has never saved — the same

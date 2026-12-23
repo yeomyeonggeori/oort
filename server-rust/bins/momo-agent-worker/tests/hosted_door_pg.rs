@@ -43,6 +43,7 @@
 //! | `a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_drew` | ADR-0218 §22 R9–R11: assemble with the plain entry (no ladder, no cut-out) / park the run without the mark |
 //! | `two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else` | ADR-0218 §22 R11: count the agent's cards only / count every person's cards for one / skip the count in the gate or in the proposal |
 //! | `a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a_decision` | #8197: leave the deadline to a notifier that is not there / sweep without the grace / settle without the row lock / close without taking the pictures and words back |
+//! | `the_drawing_signal_is_what_happened_to_the_last_request` | #8158 (ADR-0240 D1): date the row by when the run ended / write it for a photo that was only talked about / leave a shut door's `drew` standing / let the api's role write |
 //! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
@@ -56,6 +57,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use base64::Engine as _;
+use momo_agent::drawing::{record_drawing_in_tx, DrawingOutcome, DrawingPurpose};
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
 use momo_agent_worker::provider::{
     ChatCompletion, ChatMessage, ChatProvider, ChatRequest, ChatUsage, ProviderEndpoint,
@@ -3195,6 +3197,165 @@ async fn a_persons_words_only_make_request_opens_the_door_without_a_photo() {
             .and_then(|m| m.body.clone()),
         Some("승인을 기다리는 카드가 이미 많아요. 먼저 처리해 주세요.".to_string())
     );
+}
+
+/// `(outcome, dated by this run)` of the tenant's agent, read as the api reads it.
+async fn drawing_of(app: &PgPool, t: &Tenant, run: Uuid) -> Option<(String, bool)> {
+    let (ws, agent) = (t.workspace_id, t.agent_id);
+    with_tenant_tx(app, ws, move |conn| {
+        Box::pin(async move {
+            Ok(sqlx::query_as(
+                "SELECT d.outcome, d.asked_at = r.started_at FROM agent_drawing d, agent_run r \
+                  WHERE d.workspace_id = $1 AND d.agent_member_id = $2 AND d.purpose = 'expression' AND r.id = $3",
+            )
+            .bind(ws)
+            .bind(agent)
+            .bind(run)
+            .fetch_optional(&mut *conn)
+            .await?)
+        })
+    })
+    .await
+    .expect("read the signal")
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_drawing_signal_is_what_happened_to_the_last_request() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    let other = seed(&su).await;
+    make_it_a_dm(&su, &t).await;
+    pin_env(&su, &t).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let open = Opts {
+        origin: Some(ORIGIN),
+        strict: true,
+        ..Opts::default()
+    };
+    let w = worker(&provider, &open).await;
+    let drew = |ours: bool| Some(("drew".to_string(), ours));
+    let none = |ours: bool| Some(("no_picture".to_string(), ours));
+    let ask = async |words: &str| -> Uuid {
+        let (run, message, _) =
+            enqueue_mention(&su, &worker_pool, &t, &make_body(words), None).await;
+        mark(&su, message, json!(true)).await;
+        drain(&w).await;
+        run
+    };
+
+    // An ordinary answer is no request for a picture.
+    let (talk, _, _) = enqueue_mention(&su, &worker_pool, &t, "안녕", None).await;
+    drain(&w).await;
+    assert_eq!(drawing_of(&app, &t, talk).await, None);
+    // A picture came.
+    provider.say(answer(
+        "그렸어요!",
+        Some(&picture(300, 200)),
+        Some(&still_request()),
+    ));
+    let first = ask("signal-1").await;
+    assert_eq!(drawing_of(&app, &t, first).await, drew(true));
+    // Talking about a photo changes nothing.
+    provider.say(answer("예쁜 사진이네요.", None, None));
+    enqueue_mention(&su, &worker_pool, &t, "이 사진 어때", Some(PHOTO)).await;
+    drain(&w).await;
+    assert_eq!(drawing_of(&app, &t, first).await, drew(true));
+    // A picture that came and could not be given a motion says nothing against the agent.
+    provider.say(answer(
+        "그렸어요!",
+        Some(b"not a picture at all"),
+        Some(&preset_request(
+            &["bounce"],
+            360,
+            &[("happy-cat", "기쁜 고양이")],
+        )),
+    ));
+    ask("signal-2").await;
+    let messages = agent_messages(&app, &t).await;
+    assert_eq!(
+        messages.last().and_then(|last| last.body.as_deref()),
+        Some(golden_line("assembly_source_invalid")),
+        "the failure card stands"
+    );
+    assert_eq!(drawing_of(&app, &t, first).await, drew(true));
+    // Words instead of a picture.
+    provider.say(answer("지금은 그릴 수 없어요.", None, None));
+    let words = ask("signal-3").await;
+    assert_eq!(drawing_of(&app, &t, words).await, none(true));
+    // A request block with no picture in the answer.
+    sqlx::query(
+        "UPDATE agent_drawing SET outcome = 'drew', asked_at = asked_at - interval '1 hour'",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
+    provider.say(answer("그렸어요!", None, Some(&still_request())));
+    let empty = ask("signal-4").await;
+    assert_eq!(drawing_of(&app, &t, empty).await, none(true));
+
+    // Of two requests the later one stands, whichever ends last.
+    let write = async |run: Uuid, outcome: DrawingOutcome| {
+        let ws = t.workspace_id;
+        with_tenant_tx(&worker_pool, ws, move |conn| {
+            Box::pin(record_drawing_in_tx(
+                conn,
+                ws,
+                run,
+                DrawingPurpose::Expression,
+                outcome,
+            ))
+        })
+        .await
+        .expect("write the signal")
+    };
+    write(first, DrawingOutcome::Drew).await;
+    assert_eq!(drawing_of(&app, &t, empty).await, none(true));
+    write(empty, DrawingOutcome::Drew).await;
+    assert_eq!(drawing_of(&app, &t, empty).await, drew(true));
+
+    // The api's role reads and never writes; another workspace sees nothing.
+    let ws = t.workspace_id;
+    let refused = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(record_drawing_in_tx(
+            conn,
+            ws,
+            empty,
+            DrawingPurpose::Expression,
+            DrawingOutcome::Drew,
+        ))
+    })
+    .await;
+    assert!(refused.is_err());
+    let elsewhere = Tenant {
+        agent_id: t.agent_id,
+        ..other.clone()
+    };
+    assert_eq!(drawing_of(&app, &elsewhere, empty).await, None);
+
+    // A worker whose door is open leaves it; one that starts with the door shut closes it, once.
+    assert_eq!(w.close_shut_drawing_doors_once().await.unwrap(), 0);
+    let shut = worker(&provider, &Opts::default()).await;
+    assert!(shut.close_shut_drawing_doors_once().await.unwrap() >= 1);
+    assert_eq!(
+        drawing_of(&app, &t, empty).await,
+        Some(("closed".to_string(), true))
+    );
+    assert_eq!(shut.close_shut_drawing_doors_once().await.unwrap(), 0);
+
+    // It goes with the agent, and a request that ends after it left writes nothing.
+    sqlx::query("DELETE FROM workspace_membership WHERE member_id = $1")
+        .bind(t.agent_id)
+        .execute(&su)
+        .await
+        .unwrap();
+    assert_eq!(drawing_of(&app, &t, empty).await, None);
+    write(empty, DrawingOutcome::Drew).await;
+    assert_eq!(drawing_of(&app, &t, empty).await, None);
 }
 
 /// Colour noise in the middle of a flat 640 px picture: too heavy for 1 MiB at 360, not at 240.

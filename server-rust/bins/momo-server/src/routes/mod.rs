@@ -102,6 +102,8 @@ pub mod join;
 /// ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status reduction.
 pub mod live_activity;
 pub mod login_relay;
+/// ADR-0240 D1 (#8158) — which agents have come back with a picture.
+pub mod makers;
 /// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document
 /// (human app session only, closed values <= 16KB, optimistic rev CAS, no outbox/audit).
 pub mod member_appearance;

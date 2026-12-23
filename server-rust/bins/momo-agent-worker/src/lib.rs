@@ -7996,6 +7996,23 @@ impl AgentWorker {
         }
     }
 
+    /// [`Self::close_shut_drawing_doors_once`] until it has been done once (ADR-0240 D1): what an agent did behind a door
+    /// that is now shut must not go on being said.
+    async fn close_shut_drawing_doors(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        loop {
+            match self.close_shut_drawing_doors_once().await {
+                Ok(_) => return,
+                Err(error) => {
+                    tracing::warn!(error = %error, "closing the drawing signal of a shut door failed");
+                }
+            }
+            tokio::select! {
+                _ = stop.wait_for(|stopped| *stopped) => return,
+                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+            }
+        }
+    }
+
     async fn run_heartbeat_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
         let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -8032,6 +8049,7 @@ impl AgentWorker {
             jobs,
             self.run_heartbeat_loop(stop_rx.clone()),
             self.run_approval_expiry_loop(stop_rx.clone()),
+            self.close_shut_drawing_doors(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_read_scope_retention_loop(stop_rx.clone()),

@@ -3033,6 +3033,12 @@ pub fn build_app(state: AppState) -> Router {
         // #7659 (ADR-0229 D1-2 · ADR-0198 증보 3 D8) — list and jointly confirm
         // pending legacy agent classifications. Full human app session only;
         // absent from agent, dev-token, and work-host allow-lists.
+        // ADR-0240 D1 (#8158) — which agents have come back with a picture. In no agent, developer-token, signed-host or
+        // push route table; the handler asks for FullPersonSession too.
+        .route(
+            "/v1/workspaces/{ws}/agents/makers",
+            get(routes::makers::list),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/pending-classifications",
             get(routes::agent_classification::list_pending),

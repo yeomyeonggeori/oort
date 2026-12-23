@@ -8667,6 +8667,25 @@
         prefs:
           $ref: "#/components/schemas/SidebarPrefs"
 
+    PictureMakersResponse:
+      type: object
+      required: [agents]
+      properties:
+        agents:
+          type: array
+          items:
+            type: object
+            required: [agentMemberId, makes]
+            properties:
+              agentMemberId: {type: string, format: uuid}
+              makes:
+                type: string
+                enum: ["yes", "no", unknown]
+                description: >
+                  `yes`: its last request of this kind came back with a picture, within 30 days and over the
+                  connection it has now. Not a promise for the next one. `no`: there is no road by which it could
+                  answer with a card here; it may still draw elsewhere. `unknown`: everything else, a new
+                  connection and a failed last request included.
     SidebarPrefsResponse:
       type: object
       required: [prefs]
