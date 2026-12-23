@@ -62,13 +62,11 @@
   "chat.actionSheet.title": "Message actions",
   "chat.actionSheet.dismiss": "Close message actions",
   "chat.actionSheet.edit": "Edit",
-  "chat.actionSheet.reply": "Reply",
   "chat.actionSheet.empty": "Message has no text",
   "chat.actionSheet.deleteTitle": "Delete this message?",
   "chat.actionSheet.deleteDetail": "Deleted messages can't be restored. A Deleted message marker will remain, and all reactions will also be removed.",
   "chat.actionSheet.delete": "Delete",
   "chat.actionSheet.deleting": "Deleting…",
-  "chat.actionSheet.quickReactions": "Quick reactions",
   "chat.actionSheet.removeReaction": "Remove {emoji} reaction",
   "chat.actionSheet.addReaction": "React with {emoji}",
   "chat.actionSheet.allEmoji": "Choose from all emoji",
@@ -284,5 +282,12 @@
   "chat.row.reactionCollapseLabel": "Collapse reactions",
   "chat.menu.media": "Photos & videos",
   "chat.menu.openMediaHint": "Opens photos and videos from this conversation.",
-  "chat.info.mediaHint": "View all photos and videos from this conversation."
+  "chat.info.mediaHint": "View all photos and videos from this conversation.",
+  "chat.pressMenu.reply": "Reply",
+  "chat.pressMenu.thread": "Thread",
+  "chat.pressMenu.copy": "Copy",
+  "chat.pressMenu.more": "More",
+  "chat.pressMenu.back": "Back",
+  "chat.thread.replies": "Replies",
+  "chat.thread.inDm": "Conversation with {name}"
 }

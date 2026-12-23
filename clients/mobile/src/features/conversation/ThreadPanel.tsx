@@ -7,8 +7,8 @@ import {
 import {readSignalSeq} from '@momo/core/features/timeline/threadSummary';
 import {THREAD_COMPOSER_PLACEHOLDER_KEY} from '@momo/core/features/chat/composerCopy';
 import type {Directory} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
-import {StyleSheet, View, type LayoutChangeEvent} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef} from 'react';
+import {AccessibilityInfo, StyleSheet, type TextInput, View, type LayoutChangeEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ErrorState, NoticeBlock, Screen} from '../../design/atoms';
 import type {Palette} from '../../design/tokens';
@@ -16,6 +16,7 @@ import {useStyles} from '../../design/theme';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {Composer, type ComposerSendOptions} from './Composer';
 import {ConversationHeader} from './ConversationHeader';
+import {conversationFloor} from './bubble';
 import {CONV} from './convDesign';
 import {ConversationLayout} from './ConversationLayout';
 import {readDraft, seedDraft, threadDraftKey, useDraftFilled} from './drafts';
@@ -75,6 +76,7 @@ export function ThreadPanel({
   channelId,
   channelKind, dmGroup,
   landOn,
+  place,
   notice,
   timeline,
   directory,
@@ -131,6 +133,8 @@ export function ThreadPanel({
    * `loadReplies` 가 끝나기 전의 목록에는 루트 하나뿐이라, 그때 쏘면 빗나간다.
    */
   landOn?: {messageId: string; token: number};
+  /** 이 스레드가 있는 대화의 이름(#8126). 머리의 이름 알약에 함께 선다. */
+  place?: string;
   /**
    * 그 착지가 무엇에 내려앉았는지의 한 문장 (#2584 리뷰 N-2) — 지금은 「이 알림의
    * 메시지는 삭제됐습니다」 하나다. 채널과 같은 상자·같은 testID 를 쓴다: 같은 사실을
@@ -444,6 +448,23 @@ export function ThreadPanel({
   // 입력창을 막았을 때 위 한 줄이 말하는 원인 문장. 모델이 없으면 undefined 라 입력창의 기존 문장이 선다.
   const composerNote =
     gates.composerNote === null ? undefined : formatMessage(gates.composerNote);
+  // 답글이 없는 스레드를 사람이 열었으면 다음 일은 첫 답글이다(#8126, 확정 시안): 자판이 함께 올라온다. 알림이 연 스레드와, 화면을 듣는
+  // 사람에게는 하지 않는다 — 원글을 읽기 전에 초점이 입력칸으로 간다.
+  const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const begun = useRef<string | null>(null);
+  const starts = ready && gates.canSend && liveRoot !== undefined && liveRoot.state !== 'deleted' && replies.length === 0 && pending.length === 0 && landOn === undefined && pencilClientMsgId === undefined;
+  useEffect(() => {
+    if (!ready || begun.current === root.id) return undefined;
+    begun.current = root.id;
+    if (!starts) return undefined;
+    let alive = true;
+    void AccessibilityInfo.isScreenReaderEnabled().then(listening => {
+      if (alive && !listening) inputRef.current?.focus();
+    }, () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [ready, starts, root.id]);
   const {sendReply} = timeline;
   // A reply is my own send, and the same rule applies here as in the channel:
   // it comes to me regardless of where I had scrolled to.
@@ -522,6 +543,7 @@ export function ThreadPanel({
         <Screen style={styles.screen}>
           <ThreadHeader
             title={formatMessage('chat.thread.title')}
+            place={place}
             kind={undefined}
             directory={directory}
             railStatus="connected"
@@ -570,6 +592,7 @@ export function ThreadPanel({
         <View pointerEvents="box-none" style={styles.headerOverlay} onLayout={onHeaderLayout} testID="thread-header-overlay">
           <ThreadHeader
             title={formatMessage('chat.thread.title')}
+            place={place}
             kind={undefined}
             directory={directory}
             railStatus="connected"
@@ -596,6 +619,7 @@ export function ThreadPanel({
                 dmGroup={dmGroup}
                 headerContent={topNotice}
                 contentTopInset={headerInset}
+                bottomInset={insets.bottom}
                 messages={messages}
                 directory={directory}
                 status={missingRoot && !ready ? 'loading' : 'ready'}
@@ -680,6 +704,7 @@ export function ThreadPanel({
               placeholder={formatMessage(THREAD_COMPOSER_PLACEHOLDER_KEY)}
               sendLabel={formatMessage('chat.thread.send')}
               onSend={onSend}
+              inputRef={inputRef}
               // 스레드 입력창도 대화 입력창처럼 이모티콘·GIF 를 미리 보기에 올려 글과 함께 보낸다(#5490, 웹 스레드 입력창 #5487 의 짝).
               expressionBundle
             />
@@ -701,7 +726,13 @@ function ThreadHeader({onBack, ...header}: React.ComponentProps<typeof Conversat
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
-  screen: {paddingTop: 0},
+  // 대화 화면과 같은 바닥이다(#8126): 스레드는 그 대화의 한 겹이고, 원글과 얼굴이 옅은 회색 판이 아니라 글을 읽는 바닥 위에 선다.
+  screen: {
+    paddingTop: 0,
+    ...(color.backdrop === 'image'
+      ? {backgroundColor: color.bg}
+      : {experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0%, ${conversationFloor(color)} 25%)`}),
+  },
   headerOverlay: {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1},
   overlay: {
     position: 'absolute',

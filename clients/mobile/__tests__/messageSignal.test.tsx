@@ -204,6 +204,7 @@ describe('Phone signal message UI (#7468 wh-U1)', () => {
       </FixedScheme>,
     );
 
+    fireEvent.press(screen.getByTestId('sheet-more'));
     expect(screen.getByTestId('sheet-signal-pause')).toBeTruthy();
     expect(screen.getByTestId('sheet-signal-take-over')).toBeTruthy();
     expect(screen.getByTestId('sheet-signal-revert')).toBeTruthy();
@@ -238,6 +239,7 @@ describe('Phone signal message UI (#7468 wh-U1)', () => {
         />
       </FixedScheme>,
     );
+    fireEvent.press(screen.getByTestId('sheet-more'));
     expect(screen.queryByTestId('sheet-signal-pause')).toBeNull();
     expect(screen.queryByTestId('sheet-signal-take-over')).toBeNull();
     expect(screen.queryByTestId('sheet-signal-revert')).toBeNull();
@@ -335,6 +337,8 @@ describe('Phone signal message UI (#7468 wh-U1)', () => {
     };
     fireEvent(screen.getByTestId('message-row'), 'touchStart', point);
     fireEvent(screen.getByTestId('message-press'), 'longPress');
+    // 신호 글의 조작은 「더 보기」 뒤에 있다(#8126).
+    fireEvent.press(screen.getByTestId('sheet-more'));
   };
 
   it('High 1: fails closed on unloaded roster even when assignee ID and handlers are provided', () => {
