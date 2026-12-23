@@ -1506,7 +1506,7 @@ async fn group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_an
         .await;
 
         let cand = mem::with_memory_tx(&wp, fx.ws, move |conn| {
-            Box::pin(async move { mem::serve_candidates(conn, run_id, None, 12, 3000).await })
+            Box::pin(async move { mem::serve_candidates(conn, run_id, None, 12, 3000, true).await })
         })
         .await
         .expect("serve_candidates");
@@ -1516,7 +1516,7 @@ async fn group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_an
         );
 
         let query = mem::with_memory_tx(&wp, fx.ws, move |conn| {
-            Box::pin(async move { mem::serve_query(conn, run_id).await })
+            Box::pin(async move { mem::serve_query(conn, run_id, true).await })
         })
         .await
         .expect("serve_query");
@@ -1526,7 +1526,7 @@ async fn group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_an
         );
 
         let items = mem::with_memory_tx(&wp, fx.ws, move |conn| {
-            Box::pin(async move { mem::serve_items(conn, run_id, 8, 600).await })
+            Box::pin(async move { mem::serve_items(conn, run_id, 8, 600, true).await })
         })
         .await
         .expect("serve_items");
@@ -1544,7 +1544,7 @@ async fn group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_an
                     min_similarity: 0.3,
                     margin: 0.5,
                 };
-                mem::serve_items_fused(conn, run_id, 8, 600, &fq).await
+                mem::serve_items_fused(conn, run_id, 8, 600, &fq, true).await
             })
         })
         .await
@@ -1558,7 +1558,7 @@ async fn group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_an
         let req = fx.member_a;
         let rec_digest = mem::with_memory_tx(&wp, fx.ws, move |conn| {
             Box::pin(async move {
-                mem::record_serving(conn, run_id, req, &[pub_digest], &[], 0, 6000, 100).await
+                mem::record_serving(conn, run_id, req, &[pub_digest], &[], 0, 6000, 100, true).await
             })
         })
         .await
@@ -1567,7 +1567,7 @@ async fn group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_an
 
         let rec_item = mem::with_memory_tx(&wp, fx.ws, move |conn| {
             Box::pin(async move {
-                mem::record_serving(conn, run_id, req, &[], &[pub_item], 0, 6000, 100).await
+                mem::record_serving(conn, run_id, req, &[], &[pub_item], 0, 6000, 100, true).await
             })
         })
         .await
@@ -1648,7 +1648,7 @@ async fn group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_an
                 min_similarity: 0.3,
                 margin: 0.5,
             };
-            mem::serve_items_fused(conn, dm_sql_run, 8, 600, &fq).await
+            mem::serve_items_fused(conn, dm_sql_run, 8, 600, &fq, true).await
         })
     })
     .await

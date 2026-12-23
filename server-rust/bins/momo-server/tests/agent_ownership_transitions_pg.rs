@@ -1256,7 +1256,7 @@ async fn transitions_preserve_member_and_grants_mask_invisible_channels_and_roll
     // 1. Atomic rollback proof: if a record write fails in the same tx, revert rolls back 100%.
     let rollback_err: Result<(), momo_db::DbError> = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            let outcome = revert_agent_to_personal_in_tx(conn, ws, agent, owner)
+            let outcome = revert_agent_to_personal_in_tx(conn, ws, agent, owner, true)
                 .await?
                 .expect("revert inside tx before induced failure");
             assert_eq!(
@@ -2190,6 +2190,7 @@ async fn ownership_transition_tables_enforce_cross_workspace_rls_isolation() {
                 agent_a,
                 owner_a,
                 momo_agent::TransferRetentionInput::default(),
+                true,
             )
             .await?
             .expect("transfer in ws_a");

@@ -625,6 +625,7 @@ async fn untouched_workspace_defaults_to_members_uncapped_and_switch_applies_on_
     for scopes in [
         &["dev:work:read"][..],
         &["dev:work:read", "dev:work:write"][..],
+        &["dev:work:read", "dev:work:report"][..],
     ] {
         expect_code(
             &w.issue_card(&guest, "work", scopes).await,
@@ -1282,7 +1283,8 @@ async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_wide
             "dev:read-state:write",
             "dev:members:read",
             "dev:work:read",
-            "dev:work:write"
+            "dev:work:write",
+            "dev:work:report"
         ])
     );
 
@@ -2070,6 +2072,10 @@ async fn scope_combinations_are_judged_at_issuance() {
         (
             "work write without work read",
             json!({"scopes": ["dev:work:write"]}),
+        ),
+        (
+            "work report without work read",
+            json!({"scopes": ["dev:work:report"]}),
         ),
         ("search alone", json!({"scopes": ["dev:search"]})),
         (

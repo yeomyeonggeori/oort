@@ -71,6 +71,7 @@
 
 pub mod agent_bearer;
 pub mod agent_credential;
+pub mod agent_invite;
 pub mod agent_scope;
 pub mod channel_open;
 pub mod dev_login;
@@ -87,6 +88,7 @@ pub mod issue;
 pub mod jwt;
 pub mod owner_claim;
 pub mod password_rules;
+pub mod project_seat;
 pub mod push_action_token;
 pub mod push_fetch_token;
 pub mod realtime;
@@ -94,6 +96,7 @@ pub mod refresh_proof;
 pub mod token_store;
 pub mod work_host_request;
 pub mod work_host_store;
+pub mod work_step;
 pub mod workhost;
 pub mod workspace_authorization;
 
@@ -116,6 +119,12 @@ pub use agent_credential::{
     DEFAULT_AGENT_CREDENTIAL_LABEL, DEFAULT_AGENT_CREDENTIAL_SCOPES,
     DEFAULT_ROTATION_GRACE_SECONDS, HOSTED_CONNECTION_MANAGED_CODE, MAXIMUM_ROTATION_GRACE_SECONDS,
 };
+pub use agent_invite::{
+    agent_invite_code_workspace_id, connection_is_invite_managed_in_tx,
+    newest_invites_of_connections_in_tx, AgentInvite, AgentInviteClosedReason, AgentInviteEnd,
+    AgentInviteParty, AgentInviteStatus, AGENT_INVITE_CODE_PREFIX, AGENT_INVITE_DAILY_AGENT_LIMIT,
+    AGENT_INVITE_DIRECT_SCOPES, AGENT_INVITE_OPEN_LIMIT,
+};
 pub use agent_scope::{
     is_gateway_callback_route, required_agent_scope, SCOPE_AGENT_INBOX_READ, SCOPE_AGENT_JOBS_READ,
     SCOPE_AGENT_PORT_CONNECT, SCOPE_AGENT_RUNS_CALLBACK, SCOPE_MESSAGES_READ, SCOPE_MESSAGES_WRITE,
@@ -130,17 +139,18 @@ pub use dev_login::{
     invalidate_pending_dev_logins_in_tx, lock_dev_login_code_in_tx, redeem_dev_login_code_in_tx,
     redeem_dev_login_code_with_policy_in_tx, resolve_dev_login_revocation_target_in_tx,
     revoke_dev_login_lineage_in_tx, sign_dev_login_request, verify_dev_login_request,
-    DevLoginApproval, DevLoginCodeLock, DevLoginRedeem, DevLoginRefusal, DevLoginRequestClaims,
-    DevLoginRequestSeed, DevLoginRevocationTarget, DEV_LOGIN_CODE_PREFIX,
+    DevLoginApproval, DevLoginChoice, DevLoginCodeLock, DevLoginRedeem, DevLoginRefusal,
+    DevLoginRequestClaims, DevLoginRequestSeed, DevLoginRevocationTarget, DEV_LOGIN_CODE_PREFIX,
     DEV_LOGIN_CODE_TTL_SECONDS, DEV_LOGIN_LABEL, DEV_LOGIN_REQUEST_TTL_SECONDS,
     DEV_LOGIN_REQUEST_TYP,
 };
 pub use dev_token::{
     classify_dev_connection_impact, count_live_dev_lineages_in_tx, dev_credential_owner_in_tx,
     dev_refresh_workspace_id, dev_role_allows_scope, dev_role_allows_scopes,
-    dev_scope_combination_error, dev_token_workspace_id, finalize_dev_use_in_tx,
-    finalize_dev_use_with_policy_in_tx, issue_dev_card_in_tx, issue_dev_card_with_policy_in_tx,
-    issue_dev_login_in_tx, issue_dev_login_with_policy_in_tx, list_dev_credentials_in_tx,
+    dev_scope_combination_error, dev_scopes_fit_project, dev_token_workspace_id,
+    finalize_dev_use_in_tx, finalize_dev_use_with_policy_in_tx, issue_dev_card_in_tx,
+    issue_dev_card_scoped_in_tx, issue_dev_card_with_policy_in_tx, issue_dev_login_in_tx,
+    issue_dev_login_scoped_in_tx, issue_dev_login_with_policy_in_tx, list_dev_credentials_in_tx,
     load_workspace_dev_access_policy_in_tx, mint_dev_envelope, normalized_dev_channel_ids,
     normalized_dev_client, normalized_dev_device_name, normalized_dev_label,
     normalized_dev_scope_cap, normalized_dev_scopes, preview_workspace_dev_access_policy_in_tx,
@@ -156,15 +166,15 @@ pub use dev_token::{
     IssuedDevCard, IssuedDevLogin, NewDevCard, NewDevLogin, PasswordCheck, RevokedDevAccess,
     WorkspaceDevAccessPolicy, ACCESS_TTL_SECONDS as DEV_ACCESS_TTL_SECONDS,
     DEFAULT_CARD_DAYS as DEV_DEFAULT_CARD_DAYS, DEV_CREDENTIAL_KIND_CARD,
-    DEV_CREDENTIAL_KIND_SESSION, DEV_GUEST_SCOPES, DEV_READ_DEPENDENT_SCOPES, DEV_READ_ONLY_SCOPES,
-    DEV_READ_SCOPES, DEV_REFRESH_PREFIX, DEV_ROUTE_TABLE, DEV_SCOPES, DEV_TOKEN_PREFIX,
-    DEV_UNRESTRICTED_ONLY_SCOPES, FIXED_POLICY as DEV_FIXED_POLICY,
+    DEV_CREDENTIAL_KIND_SESSION, DEV_GUEST_SCOPES, DEV_PROJECT_SCOPES, DEV_READ_DEPENDENT_SCOPES,
+    DEV_READ_ONLY_SCOPES, DEV_READ_SCOPES, DEV_REFRESH_PREFIX, DEV_ROUTE_TABLE, DEV_SCOPES,
+    DEV_TOKEN_PREFIX, DEV_UNRESTRICTED_ONLY_SCOPES, FIXED_POLICY as DEV_FIXED_POLICY,
     MAX_CHANNEL_IDS as DEV_MAX_CHANNEL_IDS, MAX_LIFETIME_DAYS as DEV_MAX_LIFETIME_DAYS,
     MAX_LIVE_CARDS as DEV_MAX_LIVE_CARDS, MAX_LIVE_LINEAGES as DEV_MAX_LIVE_LINEAGES,
     REFRESH_IDLE_DAYS as DEV_REFRESH_IDLE_DAYS, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_DMS_OPEN,
     SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ, SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_READ,
     SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE,
-    SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_REPORT, SCOPE_DEV_WORK_WRITE,
 };
 pub use device_link::{
     confirm_device_link_sas_in_tx, consume_device_link_in_tx, device_link_status_in_tx,
@@ -192,11 +202,11 @@ pub use hosted_connection::{
     latest_hosted_connection_for_agent_in_tx, list_hosted_connections_in_tx,
     lock_active_hosted_connection_in_tx, lock_hosted_connection_auth_mode_in_tx,
     lock_hosted_connection_in_tx, pairing_workspace_id, prove_hosted_binding_in_tx,
-    regenerate_pairing_in_tx, resolve_hosted_tool_identity_in_tx, resolve_pairing_in_tx,
-    validate_channel_ids, validate_hosted_scopes, ExpiredOauthConnection, HostedActionConnection,
-    HostedActivationIssuance, HostedConnection, HostedConnectionApproval, HostedInputError,
-    HostedMutation, HostedOauthPendingIssuance, HostedPairingIssuance, HostedProof,
-    HostedToolIdentity, HOSTED_AGENT_INERT_BASE_URL, HOSTED_AGENT_MODEL,
+    prove_invited_binding_in_tx, regenerate_pairing_in_tx, resolve_hosted_tool_identity_in_tx,
+    resolve_pairing_in_tx, validate_channel_ids, validate_hosted_scopes, ExpiredOauthConnection,
+    HostedActionConnection, HostedActivationIssuance, HostedConnection, HostedConnectionApproval,
+    HostedInputError, HostedMutation, HostedOauthPendingIssuance, HostedPairingIssuance,
+    HostedProof, HostedToolIdentity, HOSTED_AGENT_INERT_BASE_URL, HOSTED_AGENT_MODEL,
     HOSTED_AGENT_PORT_AUDIENCE, HOSTED_AGENT_SCOPES, HOSTED_OAUTH_NO_PAIRING_CODE,
     HOSTED_OAUTH_PENDING_TTL_SECONDS, HOSTED_PAIRING_PREFIX, HOSTED_PAIRING_TTL_SECONDS,
     MAX_HOSTED_APPROVED_CHANNELS,

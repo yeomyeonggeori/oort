@@ -81,16 +81,17 @@ use momo_auth::{
     active_workspace_role, approve_dev_login_request_with_policy_in_tx,
     count_live_dev_lineages_in_tx, deny_dev_login_request_in_tx, dev_login_code_workspace_id,
     dev_login_request_key, dev_refresh_workspace_id, dev_role_allows_scopes,
-    dev_scope_combination_error, dev_token_workspace_id, has_active_realtime_credential,
-    load_workspace_dev_access_policy_in_tx, lock_dev_login_code_in_tx, normalized_current_password,
-    normalized_dev_device_name, normalized_dev_scopes, redeem_dev_login_code_with_policy_in_tx,
+    dev_scope_combination_error, dev_scopes_fit_project, dev_token_workspace_id,
+    has_active_realtime_credential, load_workspace_dev_access_policy_in_tx,
+    lock_dev_login_code_in_tx, normalized_current_password, normalized_dev_device_name,
+    normalized_dev_scopes, redeem_dev_login_code_with_policy_in_tx,
     resolve_dev_login_revocation_target_in_tx, revoke_dev_credential_in_tx,
     revoke_dev_login_lineage_in_tx, sign_dev_login_request, verify_current_password_in_tx,
-    verify_dev_login_request, DevLoginApproval, DevLoginRedeem, DevLoginRefusal,
-    DevLoginRequestClaims, DevLoginRequestSeed, DevRotation, IssuedDevLogin, PasswordCheck,
-    Principal, WorkspaceDevAccessPolicy, WorkspaceRole, DEV_ACCESS_TTL_SECONDS, DEV_LOGIN_LABEL,
-    DEV_MAX_LIFETIME_DAYS, DEV_MAX_LIVE_LINEAGES, DEV_READ_ONLY_SCOPES, DEV_REFRESH_IDLE_DAYS,
-    DEV_SCOPES,
+    verify_dev_login_request, DevLoginApproval, DevLoginChoice, DevLoginRedeem, DevLoginRefusal,
+    DevLoginRequestClaims, DevLoginRequestSeed, DevRotation, DevTool, IssuedDevLogin,
+    PasswordCheck, Principal, WorkspaceDevAccessPolicy, WorkspaceRole, DEV_ACCESS_TTL_SECONDS,
+    DEV_LOGIN_LABEL, DEV_MAX_LIFETIME_DAYS, DEV_MAX_LIVE_LINEAGES, DEV_READ_ONLY_SCOPES,
+    DEV_REFRESH_IDLE_DAYS, DEV_SCOPES,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError, PgConnection};
@@ -119,12 +120,12 @@ use crate::dto::{
 use crate::error::ApiError;
 use crate::routes::auth_routes::MEMBERSHIP_BUSY_RETRY_SECONDS;
 use crate::routes::dev_access::{
-    log_password_budget_full, password_recheck_exhausted, password_recheck_key,
-    password_recheck_window, refund_password_recheck, refuse_developer_token,
-    reserve_password_recheck, role_scope_denied_bad_request, scope_capped_bad_request,
-    scope_combination_bad_request, too_many_password_failures, AUDIT_REVOKED, AUDIT_TARGET,
-    CODE_ACCESS_DENIED, CODE_CREDENTIAL_LIMIT, CODE_PASSWORD_INCORRECT, CODE_PASSWORD_UNAVAILABLE,
-    SCHEMA_REVOKED,
+    chosen_project, log_password_budget_full, password_recheck_exhausted, password_recheck_key,
+    password_recheck_window, project_not_found, project_open_to_caller_in_tx,
+    refund_password_recheck, refuse_developer_token, reserve_password_recheck,
+    role_scope_denied_bad_request, scope_capped_bad_request, scope_combination_bad_request,
+    too_many_password_failures, AUDIT_REVOKED, AUDIT_TARGET, CODE_ACCESS_DENIED,
+    CODE_CREDENTIAL_LIMIT, CODE_PASSWORD_INCORRECT, CODE_PASSWORD_UNAVAILABLE, SCHEMA_REVOKED,
 };
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, require_human, settle_db, workspace_scope, DbRejectable,
@@ -681,8 +682,22 @@ async fn approve_inner(
     // A body check, before any slot is spent: an approval outside the request never gets
     // a password comparison. The ledger refuses it again as the second wall.
     let approved = resolve_approved_scopes(&claims.scp, &request.approved_scopes)?;
+    // ADR-0236 D9: the project and the tool are the person's own words, in this body. The signed request
+    // the connecting side sent has neither.
+    let choice = DevLoginChoice {
+        project: chosen_project(&request.project_id)?,
+        tool: match &request.tool {
+            OptionalPatch::Absent => None,
+            OptionalPatch::Set(Some(raw)) => {
+                Some(DevTool::from_db_label(raw).ok_or_else(|| invalid_field("tool"))?)
+            }
+            OptionalPatch::Set(None) => return Err(invalid_field("tool")),
+        },
+    };
     // 증보 D15: the approval is a lineage's whole scope set (never channel-restricted).
-    if dev_scope_combination_error(&approved, false).is_some() {
+    if dev_scope_combination_error(&approved, false).is_some()
+        || (choice.project.is_some() && !dev_scopes_fit_project(&approved))
+    {
         return Err(scope_combination_bad_request());
     }
     // The session this request came in on; a person's access token always has its row.
@@ -693,6 +708,7 @@ async fn approve_inner(
     let rate_limit = state.rate_limit.clone();
     let claims_for_tx = claims.clone();
 
+    let projects_enabled = state.projects_enabled;
     let outcome: DbRejectable<DevLoginApproval> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -740,6 +756,17 @@ async fn approve_inner(
                 }
                 if !ws_policy.capped_scopes_for(&approved).is_empty() {
                     return Ok(Err(scope_capped_bad_request()));
+                }
+                if let Err(refusal) = project_open_to_caller_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    choice.project,
+                    projects_enabled,
+                )
+                .await?
+                {
+                    return Ok(Err(refusal));
                 }
                 // (4) The lineage limit, as a courtesy look before a password attempt is
                 //     spent on a login the exchange could not open. Judged again, under
@@ -815,6 +842,7 @@ async fn approve_inner(
                     member_id,
                     &claims_for_tx,
                     &approved,
+                    choice,
                     &ws_policy,
                 )
                 .await?
@@ -828,7 +856,11 @@ async fn approve_inner(
                                 .target(TARGET_REQUEST, approval.request_id)
                                 .with_schema(
                                     SCHEMA_CONSENT_GRANTED,
-                                    json!({ "decision": "approved", "scopes": approved }),
+                                    json!({
+                                        "decision": "approved",
+                                        "scopes": approved,
+                                        "project_restricted": choice.project.is_some(),
+                                    }),
                                 ),
                         )
                         .await?;
@@ -840,6 +872,10 @@ async fn approve_inner(
                         Ok(Err(invalid_field("approvedScopes")))
                     }
                     Err(DevLoginRefusal::ScopeCapped) => Ok(Err(scope_capped_bad_request())),
+                    Err(DevLoginRefusal::ScopeCombination) => {
+                        Ok(Err(scope_combination_bad_request()))
+                    }
+                    Err(DevLoginRefusal::ProjectNotFound) => Ok(Err(project_not_found())),
                 }
             })
         })
@@ -942,7 +978,9 @@ async fn deny_inner(
                 Err(
                     DevLoginRefusal::NotFound
                     | DevLoginRefusal::InvalidApproval
-                    | DevLoginRefusal::ScopeCapped,
+                    | DevLoginRefusal::ScopeCapped
+                    | DevLoginRefusal::ScopeCombination
+                    | DevLoginRefusal::ProjectNotFound,
                 ) => Ok(Err(request_not_found())),
             }
         })
@@ -2009,6 +2047,8 @@ mod tests {
             request: request.to_string(),
             current_password: PASSWORD_MARKER.to_string(),
             approved_scopes: OptionalPatch::Absent,
+            project_id: OptionalPatch::Absent,
+            tool: OptionalPatch::Absent,
         }
     }
 

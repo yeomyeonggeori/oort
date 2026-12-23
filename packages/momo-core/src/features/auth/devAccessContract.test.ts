@@ -11,7 +11,7 @@ import {
 } from "./devAccess";
 import { DEV_PRESETS } from "./devAccessModel";
 
-const work = ["dev:work:read", "dev:work:write"];
+const work = ["dev:work:read", "dev:work:write", "dev:work:report"];
 const read = ["dev:channels:read", "dev:messages:read", "dev:inbox:read"];
 
 describe("developer access across server generations (ADR-0216 D15–16)", () => {

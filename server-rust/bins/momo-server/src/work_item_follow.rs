@@ -869,7 +869,6 @@ async fn join_or_make_in_tx(
         workspace_id,
         item,
         number,
-        run.channel,
         CODE_RUN_IN_PROGRESS,
         Some(run_id),
     )
@@ -956,9 +955,11 @@ async fn move_item_in_tx(
     // The item first, the facts after: whoever comes second reads newer facts, so an old reading can
     // never be written over a new one.
     let row = sqlx::query(
+        // An item of a project follows no run (ADR-0236 D6): its stages move it.
         "SELECT number, home_channel_id, assignee_member_id, state, closed_at, created_via, \
                 closed_via, status_set_at IS NOT NULL AS set_by_a_person \
-           FROM work_item WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
+           FROM work_item \
+          WHERE workspace_id = $1 AND id = $2 AND home_channel_id IS NOT NULL FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(item_id)
@@ -983,14 +984,7 @@ async fn move_item_in_tx(
         done.moved = apply_in_tx(conn, workspace_id, item_id, &item, &runs, verdict, cause).await?;
     }
     if done.created || done.moved {
-        emit_work_item_changed_frame_in_tx(
-            conn,
-            workspace_id,
-            item.home_channel,
-            item_id,
-            item.number,
-        )
-        .await?;
+        emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item.number).await?;
     }
     Ok(look_again)
 }
@@ -1147,16 +1141,7 @@ async fn apply_in_tx(
         );
     audit.run_id = cause;
     write_audit(conn, &audit).await?;
-    record_run_follow_in_tx(
-        conn,
-        workspace_id,
-        item_id,
-        item.number,
-        item.home_channel,
-        code,
-        cause,
-    )
-    .await?;
+    record_run_follow_in_tx(conn, workspace_id, item_id, item.number, code, cause).await?;
     Ok(true)
 }
 
