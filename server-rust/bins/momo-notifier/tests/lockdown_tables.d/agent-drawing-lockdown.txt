@@ -1,0 +1,5 @@
+# agent-drawing-lockdown (#8158; ADR-0240 D1): momo_app holds SELECT, momo_worker holds
+# SELECT/INSERT/UPDATE; every other role holds nothing.
+agent_drawing
+allow agent_drawing momo_app SELECT
+allow agent_drawing momo_worker SELECT,INSERT,UPDATE

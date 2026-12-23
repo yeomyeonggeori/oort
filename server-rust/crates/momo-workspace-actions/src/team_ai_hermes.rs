@@ -99,18 +99,36 @@ pub const CONCURRENT_MAX: i64 = 2;
 pub enum HermesKind {
     /// One still picture (P6). Never animated: the subscription path refuses a GIF (F11).
     Image,
+    /// Candidates for the asker's own app icon: one drawing of 2x2 cells the api cuts in four (ADR-0240 D2 · D3).
+    /// Passes every door `Image` passes ([`HermesKind::draws`]), and only in a conversation of two.
+    AppIcon,
     /// A web search, **only** where the helper's own wire cannot search or its non-zero allowance is
     /// spent (P2 「종류 배타」).
     WebSearch,
 }
 
 impl HermesKind {
-    pub const ALL: [HermesKind; 2] = [HermesKind::Image, HermesKind::WebSearch];
+    pub const ALL: [HermesKind; 3] = [
+        HermesKind::Image,
+        HermesKind::AppIcon,
+        HermesKind::WebSearch,
+    ];
+
+    /// Does Hermes come back with a picture? **The one place that says so**: the writer, the strict media attestation, the
+    /// size of an answer, the estimate of its words and the picture's extraction all ask this, so a new kind that draws
+    /// cannot walk past one of them (security review M1 of ADR-0240). No wildcard: a new kind says which it is.
+    pub const fn draws(self) -> bool {
+        match self {
+            HermesKind::Image | HermesKind::AppIcon => true,
+            HermesKind::WebSearch => false,
+        }
+    }
 
     /// The wire name — the tool's `kind` enum value.
     pub fn as_str(self) -> &'static str {
         match self {
             HermesKind::Image => "image",
+            HermesKind::AppIcon => "app_icon",
             HermesKind::WebSearch => "web_search",
         }
     }
@@ -189,7 +207,7 @@ impl HermesDeclarations {
     /// Did the operator declare this kind?
     pub fn declares(&self, kind: HermesKind) -> bool {
         match kind {
-            HermesKind::Image => self.image_tool,
+            HermesKind::Image | HermesKind::AppIcon => self.image_tool,
             HermesKind::WebSearch => self.search_tool,
         }
     }
@@ -615,6 +633,9 @@ pub struct DoorFacts {
     pub web: WebSearch,
     /// [`ATTACHMENT_WRITE_PATH_READY`] — a parameter, so the day it flips is a test, not a surprise.
     pub image_path_ready: bool,
+    /// App icons are made here: the feature is on, this process can post a picture and take one safely, and the
+    /// conversation is of two (ADR-0240 D2).
+    pub app_icon_here: bool,
 }
 
 impl DoorFacts {
@@ -672,6 +693,7 @@ impl DoorFacts {
             .filter(|kind| self.declarations.declares(*kind))
             .filter(|kind| match kind {
                 HermesKind::Image => self.image_path_ready,
+                HermesKind::AppIcon => self.image_path_ready && self.app_icon_here,
                 HermesKind::WebSearch => web_search_goes_to_hermes(self.web),
             })
             .collect();
@@ -803,6 +825,7 @@ impl SettingsDoorFacts {
             delegated: false,
             web: WebSearch::NotSupported,
             image_path_ready: true,
+            app_icon_here: false,
         }
         .judge(false)
         .closed()
@@ -843,6 +866,9 @@ pub enum HermesPrompt {
 fn kind_sentence(kind: HermesKind) -> &'static str {
     match kind {
         HermesKind::Image => "그림은 `image`로 맡겨(정지 그림 한 장).",
+        HermesKind::AppIcon => {
+            "이 사람의 앱 아이콘을 만들거나 바꿔 달라는 부탁은 `app_icon`으로 맡겨."
+        }
         HermesKind::WebSearch => "네 웹 검색이 안 되는 지금, 최신 웹 정보는 `web_search`로 맡겨.",
     }
 }
@@ -1043,6 +1069,7 @@ mod tests {
             delegated: false,
             web: WebSearch::NotSupported,
             image_path_ready: false,
+            app_icon_here: false,
         }
     }
 
@@ -1076,6 +1103,28 @@ mod tests {
         assert!(std::hint::black_box(ATTACHMENT_WRITE_PATH_READY));
         assert_eq!(ASK_HERMES_KINDS, HermesKind::ALL.map(HermesKind::as_str));
         assert_eq!(ASK_HERMES, "ask_hermes");
+    }
+
+    /// ADR-0240 D2 (#8158): an app icon needs everything a picture needs and one thing more.
+    #[test]
+    fn an_app_icon_is_offered_only_where_a_picture_is_and_it_is_made_here() {
+        let mut here = open_facts();
+        here.app_icon_here = true;
+        assert_eq!(here.judge(false), search_only(), "no picture path, no icon");
+        here.image_path_ready = true;
+        assert_eq!(
+            here.judge(false),
+            DoorVerdict::Open {
+                kinds: HermesKind::ALL.to_vec()
+            }
+        );
+        here.declarations.image_tool = false;
+        assert_eq!(
+            here.judge(false),
+            search_only(),
+            "the operator's declaration"
+        );
+        assert_eq!(HermesKind::ALL.map(HermesKind::draws), [true, true, false]);
     }
 
     /// P15-A1: each gate, broken ALONE from a baseline that is open, shuts the door — and the word names

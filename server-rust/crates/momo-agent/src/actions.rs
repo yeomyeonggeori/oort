@@ -1849,6 +1849,8 @@ pub const MESSAGE_PIN_CHANNEL_LIMIT: i64 = 100;
 /// **as written**, because that is the number the approver weighs the quote against.
 pub fn pin_card_excerpt(body: &str) -> (String, usize, bool) {
     let total = body.chars().count();
+    // The card is a copy in another place: no invite link rides on it (#4965).
+    let body = momo_wire::invite_link::mask_links(body);
     let mut cleaned = String::with_capacity(body.len().min(512));
     let mut previous_space = true;
     for ch in body.chars() {
@@ -5074,6 +5076,13 @@ mod tests {
                 .count()
         );
         assert!(!truncated);
+
+        // An invite link does not ride on the card, and the length stays the message's (#4965).
+        let linked = "들어와요 https://oort.example/join?code=Ab3";
+        assert_eq!(
+            pin_card_excerpt(linked),
+            ("들어와요 [초대 링크]".into(), linked.chars().count(), false)
+        );
 
         // Exactly at the limit is whole; one more is cut and says so.
         let exact = "가".repeat(PIN_CARD_EXCERPT_CHARS);
