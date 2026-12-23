@@ -82,6 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         memory_read_tools_enabled = config.memory_operator_switches.read_tools_enabled,
         memory_off_server_delivery_enabled =
             config.memory_operator_switches.off_server_delivery_enabled,
+        agent_memory_default_enabled = config.memory_operator_switches.agent_default_enabled,
         // ADR-0234 D3 (#6857): whether GET /metrics is mounted. A boolean — never the token.
         metrics_enabled = config.status.metrics_mounted(),
         status_token_configured = config.status.token.is_some(),

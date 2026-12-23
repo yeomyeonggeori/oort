@@ -53,7 +53,11 @@ fn openapi_keeps_the_request_key_optional_and_both_origins_response_only() {
     assert!(create.contains("        clientRequestId:\n          type: string"));
     let close = block("CloseWorkItemRequest");
     let item = block("WorkItem");
-    for field in ["createdVia", "closedVia"] {
+    // `flow`: a project's item that passed its last stage (ADR-0236 D6); nothing is made that way.
+    for (field, origins) in [
+        ("createdVia", "enum: [dev, run, null]"),
+        ("closedVia", "enum: [dev, run, flow, null]"),
+    ] {
         for body in [&create, &close] {
             assert!(body.contains("additionalProperties: false"));
             assert!(!body.contains(&format!("{field}:")));
@@ -67,12 +71,7 @@ fn openapi_keeps_the_request_key_optional_and_both_origins_response_only() {
             .take_while(|line| line.starts_with("          "))
             .map(str::trim)
             .collect::<Vec<_>>();
-        for constraint in [
-            "type: string",
-            "nullable: true",
-            "enum: [dev, run, null]",
-            "readOnly: true",
-        ] {
+        for constraint in ["type: string", "nullable: true", origins, "readOnly: true"] {
             assert!(property.contains(&constraint), "{field} needs {constraint}");
         }
     }
@@ -124,6 +123,14 @@ async fn mounted(
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/close",
             post(routes::work_items::close),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/take",
+            post(routes::work_item_take::take),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+            post(routes::work_item_take::hand_off),
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
@@ -201,6 +208,7 @@ fn work_identity() -> (Principal, DevIdentity) {
         role: "admin".into(),
         form: DevForm::Card,
         channel_ids: Some(vec![CHANNEL]),
+        project_id: None,
         session_id: None,
         label: String::new(),
         tool: None,
@@ -319,6 +327,66 @@ async fn only_the_owners_effective_work_scopes_or_an_app_session_pass_the_four_h
         http.post(format!("{base}/1/links/{MEMBER}/confirm")),
     ] {
         assert_eq!(answer(request).await.0, 403);
+    }
+}
+
+/// #8191 (ADR-0236 D8 · D9): the two handlers' own wall, with no middleware in front — a connection with both
+/// `dev:work:read` and `dev:work:report`, in its grant and in what is left of it now, and nobody else. Without
+/// a project it is told what an unknown number is told, before its body is read.
+#[tokio::test]
+async fn only_a_taking_connection_passes_the_take_and_the_hand_off() {
+    let http = Client::new();
+    let ask = async |base: &str| {
+        let mut got = Vec::new();
+        for path in ["take", "1/hand-off"] {
+            let request = http.post(format!("{base}/{path}")).json(&json!({"x": 1}));
+            got.push(answer(request).await.0.as_u16());
+        }
+        (got[0], got[1])
+    };
+    let taking = |scopes: [&str; 3]| {
+        let (mut person, mut dev) = work_identity();
+        person.scopes = scopes.map(String::from).to_vec();
+        dev.scopes = person.scopes.clone();
+        (person, dev)
+    };
+    const TAKES: [&str; 3] = ["dev:identity", "dev:work:read", "dev:work:report"];
+    // This server has projects switched off, so even a narrowed one stops at the 404 past the wall.
+    let (person, mut dev) = taking(TAKES);
+    dev.project_id = Some(Uuid::new_v4());
+    let base = mounted(person, false, Some(dev), None).await;
+    assert_eq!(ask(&base).await, (404, 404));
+    check_four(&base, 500, 403).await;
+
+    for scopes in [
+        ["dev:identity", "dev:work:read", "dev:work:write"],
+        ["dev:identity", "dev:work:report", "dev:work:write"],
+    ] {
+        let (person, dev) = taking(scopes);
+        let base = mounted(person, false, Some(dev), None).await;
+        assert_eq!(ask(&base).await, (403, 403), "{scopes:?}");
+    }
+    for case in ["grant", "effective", "owner", "guest", "app too", "agent"] {
+        let (mut person, mut dev) = taking(TAKES);
+        match case {
+            "grant" => dev.scopes.retain(|s| s != "dev:work:report"),
+            "effective" => person.scopes.retain(|s| s != "dev:work:report"),
+            "owner" => dev.member_id = Uuid::new_v4(),
+            "guest" => dev.role = "guest".into(),
+            "agent" => person.kind = PrincipalKind::Agent,
+            _ => {}
+        }
+        let base = mounted(person, case == "app too", Some(dev), None).await;
+        assert_eq!(ask(&base).await, (403, 403), "{case}");
+    }
+    for (kind, session) in [
+        (PrincipalKind::Human, true),
+        (PrincipalKind::Human, false),
+        (PrincipalKind::Agent, false),
+        (PrincipalKind::WorkHost, true),
+    ] {
+        let base = handlers_only(principal(kind), session).await;
+        assert_eq!(ask(&base).await, (403, 403), "{kind:?} {session}");
     }
 }
 

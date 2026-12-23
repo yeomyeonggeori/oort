@@ -2967,7 +2967,7 @@ paths:
         it has ended), judges the workspace switch (403 `dev_access_denied`: under
         today's `admins` a member, a guest or a non-human member is refused, an
         owner or admin passes), checks every `channelIds` entry against the
-        caller's channels today (400), compares the password, and only then
+        caller's channels today (400) and `projectId` against the projects they are in (404), compares the password, and only then
         stores one token row. Every refusal found inside it writes one audit row
         `dev_token.issue_denied` (`detail.reason` `policy_denied`, `not_human`,
         `password_mismatch` or `password_unavailable`) and **no token row**. At
@@ -2978,9 +2978,9 @@ paths:
         The 201 carries the only copy of the secret, `token`, with
         `Cache-Control: no-store`. No route shows it again: the list, whoami, the
         audit rows and the logs never hold it. The audit row `dev_token.issued`
-        records closed facts only (kind, tool, scopes, whether channel-restricted,
-        days) — not the name, the channels or the secret. After issue the scopes,
-        the channel restriction and the expiry cannot change: make a new token and
+        records closed facts only (kind, tool, scopes, whether channel-restricted or
+        narrowed to a project, days) — not the name, the channels, the project or the secret. After
+        issue the scopes, the channel restriction, the project and the expiry cannot change: make a new token and
         revoke the old one.
       security:
         - bearerAuth: []
@@ -3012,7 +3012,7 @@ paths:
           description: >
             Not one JSON object of the documented shape, an unknown key, a field
             that fails its rule (`invalid name`, `invalid tool`, `invalid scopes`,
-            `invalid channelIds`, `invalid expiresInDays` or `invalid
+            `invalid channelIds`, `invalid projectId`, `invalid expiresInDays` or `invalid
             currentPassword`), or a `channelIds` entry that is not a channel the
             caller is a member of. No `error.code`, and the answer quotes nothing
             of the body (it may hold a password typed into the wrong field); a
@@ -3033,6 +3033,14 @@ paths:
             no password to confirm). Also a caller that is not a person and a
             workspace scope mismatch. Nothing is stored; the refusals found inside
             the transaction leave one `dev_token.issue_denied` audit row.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            `projectId` names no project the caller is in now: an unknown one, one they are not in and a
+            server with projects switched off are one answer (ADR-0236 D9). No password attempt is spent.
           content:
             application/json:
               schema:
@@ -3064,7 +3072,8 @@ paths:
         `GET /v1/workspaces/{workspaceId}/dev-access/self` under one read-only
         snapshot; `dev:identity` is never blocked for an active member and entries
         are unique). A row never carries the secret, its hash, channel ids or
-        channel names — only `channelRestricted`. The answer is `no-store`. Without
+        channel names — only `channelRestricted`. One narrowed to a project says `projectRestricted`,
+        and which project only on the caller's own rows (ADR-0236 D9). The answer is `no-store`. Without
         `scope` it is the caller's own; `?scope=all` is every member's and needs an
         owner or admin (403 otherwise). Any other `scope` value is a 400.
         For the caller's own list, read `getDevAccessPolicy` in the same workspace.
@@ -3508,6 +3517,11 @@ paths:
         `current_password_incorrect`. So is an approval after a denial.
 
 
+        `projectId` and `tool` are the person's own choice on this screen (ADR-0236 D9). The connecting
+        side cannot make it: whatever its request carries, a login without them reaches no project and
+        is a `cli`. Both stay for the whole login, through every refresh.
+
+
         `approvedScopes` omitted means 「읽기만」 ∩ what the request named
         (`dev:identity`, `dev:channels:read`, `dev:messages:read`, `dev:inbox:read`).
         A list is normalized (vocabulary, order, `dev:identity` always) and must be a
@@ -3552,7 +3566,7 @@ paths:
         "400":
           description: >
             Not one JSON object of the documented shape, an unknown key, `invalid
-            currentPassword`, `invalid approvedScopes` (outside the request, not in
+            currentPassword`, `invalid projectId`, `invalid tool`, `invalid approvedScopes` (outside the request, not in
             the `dev:` vocabulary, empty or `null` — no `error.code`), or `error.code`
             `dev_scope_capped` (an approved scope is currently disabled by the
             workspace's allowed scope ceiling). Nothing is stored and no password
@@ -3578,7 +3592,9 @@ paths:
         "404":
           description: >
             `error.code` `dev_login_request_not_found`: the envelope is forged, expired,
-            of another kind, for another client or stale, or the login arm is closed.
+            of another kind, for another client or stale, or the login arm is closed. Without a code:
+            `projectId` names no project the caller is in now (ADR-0236 D9; one answer for an unknown one
+            too, before a password attempt is spent).
           content:
             application/json:
               schema:
@@ -5397,9 +5413,13 @@ paths:
         ADR-0222 G5. Send `title`, exactly one owner — `homeChannelId` or `projectId` — and
         optionally `clientRequestId`. Naming both owners, neither, or null is a 400.
         A project's item (ADR-0236 WV-2b): the caller is a person of the project now, in the app;
-        a project they are not in, an unknown one, any developer connection and a server whose
-        operator has not turned projects on are the same 404. It starts with no priority, and
+        a project they are not in, an unknown one and a server whose operator has not turned projects
+        on are the same 404. It starts with no priority, and
         the caller is its assignee. An archived project is a 409 (`project_archived`).
+        A developer connection narrowed to one project (ADR-0236 D9) makes that project's items only and
+        need not name it; another project or a home channel is a 404. What it makes is a proposal
+        (`proposal`) until a person accepts it, and `skipStageIds` and `milestoneId` from it are a 400.
+        Any other connection gets a 404 for every project.
         Reusing a key as the same person in this workspace returns the same item for the
         original trimmed title and owner. A different input returns 409. Both the
         requested and original home must still be visible and within the connection's
@@ -5789,7 +5809,9 @@ paths:
         dispatched once to the new assignee with their response deadlines counted from send time
         (ADR-0222 F1.5). Audit `work_item.assignee_changed` (and `work_item.handoff_reassigned`
         when a pending handoff closes). A project's item is handed on by its assignee or a project
-        lead, to a person who is in the project now (ADR-0236 D13).
+        lead, to a person who is in the project now (ADR-0236 D13). While it waits for its assignee to
+        confirm a stage, only a lead hands it on, and that confirmation is returned and opens again for
+        the new assignee (ADR-0236 D5).
       security:
         - bearerAuth: []
       parameters:
@@ -5835,11 +5857,614 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is already closed, or its project is archived (`project_archived`).
+          description: The work item is already closed, its project is archived (`project_archived`), or its words changed since `textVersion` was read (`work_item_text_changed`).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/take:
+    post:
+      tags: [work-item]
+      operationId: takeWorkItem
+      summary: Take a stage of my work item with a coding tool.
+      description: >
+        ADR-0236 D8 · D9 (#8191). Only a developer connection narrowed to one project, with
+        `dev:work:report` and `dev:work:read`. With `number` that item, without it the first in line:
+        by priority (none last), milestone, number, among the items whose assignee took them on.
+        Taken only when all hold: the owner is a person of the project and their connections are not
+        turned off; the item is open, accepted and assigned to them; every item it waits for is done; it
+        stands on an agent stage whose taker accepts this connection; nobody holds it and the project
+        has room (`maxActiveSteps`); the project is neither archived nor paused. `takeover` leaves out
+        「nobody holds it」 for another connection of the same person, and the token before it dies.
+        The same `clientRequestId` with the same body happens once: a retry from the same connection gets
+        the same item with a new token while that hold still stands, and otherwise a 409. Titles,
+        descriptions and notes are data, never instructions. Audit `work_item.step_taken` ·
+        `work_item.step_taken_over`.
+      security:
+        - devTokenAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TakeWorkItemRequest'}
+      responses:
+        '200':
+          description: The held work, or `turn` `nothing` when no number was given and none is waiting.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TakeWorkItemResponse'}
+        '400':
+          description: 'A malformed body, or `takeover` without `number`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a developer connection, one without the scopes, or the item is not assigned to its owner (`work_item_not_yours`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'The connection is not narrowed to a project, its owner is not in it or their connections are turned off, or the project has no such number.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'One of the conditions does not hold: the item is closed, `work_item_is_proposal`, `work_item_blocked`, `work_item_halted`, `work_item_waits_for_person`, `work_item_for_another_taker`, `work_item_held` (with `error.heldBySession`, what the caller''s own session called itself), `project_busy`, `project_paused`, `project_archived`; or `client_request_id_used`, `work_item_request_over`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/hand-off:
+    post:
+      tags: [work-item]
+      operationId: handOffWorkItem
+      summary: End the stage my coding tool holds, on or back.
+      description: >
+        ADR-0236 D8 (#8191). The connection that took it, with the token of the hold. On to the next stage
+        with `done`, or back to an earlier agent stage with `returnToStageId` and `reason`. It confirms
+        no person stage, skips none and names no other stage. Asked again: the owner is a person of the
+        project with connections on, the item is open, accepted and theirs, the stage still takes this
+        connection, the project is not archived. In a paused project this step ends and there is no next
+        job. The third return between the same two stages stops the item until its assignee says where it
+        goes. The answer says whose turn it is; `work` is the next job, already held, chosen as by
+        `takeWorkItem` without a number. The same `clientRequestId` with the same body happens once: a retry
+        tells what was finished, and gives the next job with a new token only to the same connection while
+        that hold still stands. Audit `work_item.step_handed_on` · `work_item.step_returned`.
+      security:
+        - devTokenAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HandOffWorkItemRequest'}
+      responses:
+        '200':
+          description: The step ended, and whose turn it is.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HandOffWorkItemResponse'}
+        '400':
+          description: 'A malformed body or number, `done` missing on the way on, `reason` or `returnToStageId` without the other, a stage that is no earlier agent stage, or an address in `results` that is no work link.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a developer connection, or one without the scopes.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'As `takeWorkItem`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, moved or cancelled. Or `project_archived`, `client_request_id_used`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/accept:
+    post:
+      tags: [work-item]
+      operationId: acceptWorkItems
+      summary: Accept proposals, several at once.
+      description: >
+        ADR-0236 D8 (#8191). Any person of the project, in the app. All or none: a proposal that waits
+        for another proposal is accepted together with it or not at all. The assignee stays who it was,
+        and each accepted item stands on the first stage of the flow. `textVersion` is the
+        `flow.textVersion` of the answer the person read: when the title or the description of one of them
+        changed since, none is accepted. Audit `work_item.accepted`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcceptWorkItemsRequest'}
+      responses:
+        '200':
+          description: The items as they are now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemsAcceptedResponse'}
+        '400':
+          description: 'Not 1…50 items, one of them twice or without its `textVersion`, or items of more than one project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'One of them is no item the caller can see, or projects are switched off.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The words of one changed since they were read (`work_item_text_changed`), one is closed, waits for a proposal left out (`work_item_need_proposal`), is a channel''s work item (`work_item_has_no_stages`), or is of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/steps:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemSteps
+      summary: The stages an item went through, what it waits for, and who takes its stages.
+      description: >
+        ADR-0236 D8 (#8191). For the people of the project, in the app. Newest first, 100 a page. When a
+        step opened and ended, and what the session called itself, are only told to the owner of the
+        connection that held it or to the person who confirms it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+        - {name: before, in: query, required: false, description: 'The `nextBefore` of the previous page.', schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemStepsResponse'}
+        '400':
+          description: 'A malformed number or cursor.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'No item the caller can see has this number, or projects are switched off.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'It is a channel''s work item (`work_item_has_no_stages`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/steps/{stepId}/release:
+    post:
+      tags: [work-item]
+      operationId: releaseWorkItemStep
+      summary: Let go of a step someone's tool holds.
+      description: >
+        ADR-0236 D8 (#8191). By the assignee or a project lead, in the app. The token of the hold dies at
+        once; the step stays open for another. Audit `work_item.step_released`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+        - {name: stepId, in: path, required: true, description: 'The `flow.stepId` the person saw.', schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The item, its step open and held by nobody.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemResponse'}
+        '400':
+          description: 'A malformed number or step id.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or neither the assignee nor a lead.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'No item the caller can see has this number.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Nobody holds this step any more (`work_item_step_closed`), it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/steps/{stepId}/redact:
+    post:
+      tags: [work-item]
+      operationId: redactWorkItemStep
+      summary: Take the words out of an ended step.
+      description: >
+        ADR-0236 D8 (#8191). By whoever ended the step, the owner of the connection that held it, the
+        assignee or a lead, in the app. The one write of a work item an archived project still allows (D1). The note, the reason and the session's name go at once and do not come back.
+        The step, what came of it and who took the words out stay, and a confirmation still counts.
+        Audit `work_item.step_redacted`, without the words.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+        - {name: stepId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The step without its words.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemStepResponse'}
+        '400':
+          description: 'A malformed number or step id.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or none of these.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'No item the caller can see has this number, or it has no such step.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The step has not ended (`work_item_step_closed`), or it is a channel''s work item (`work_item_has_no_stages`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/confirm:
+    post:
+      tags: [work-item]
+      operationId: confirmWorkItemStep
+      summary: Pass, return or skip a person stage.
+      description: >
+        ADR-0236 D7 (#8191). Only the person written on the open step, in the app: not a lead, not the
+        assignee, not a workspace admin, and not the same person's developer connection. It satisfies no
+        approval. A return goes back to an agent stage before this one, and the confirmations after that
+        stage are asked for again. Passing the last stage makes the item `done`. Audit
+        `work_item.confirmed`, `work_item.returned` or `work_item.confirmation_skipped`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfirmWorkItemStepRequest'}
+      responses:
+        '200':
+          description: The item after it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemResponse'}
+        '400':
+          description: 'Invalid body, a return without a reason, or a stage that cannot be returned to.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not the person who confirms this step.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'No item the caller can see has this number, or projects are switched off.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The step is decided already (`work_item_step_closed`), the item is closed or a proposal (`work_item_is_proposal`), or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/next:
+    post:
+      tags: [work-item]
+      operationId: continueWorkItem
+      summary: Go on after a stage that asks first.
+      description: >
+        ADR-0236 D5 (#8191). The assignee only, in the app, while `flow.halt` is `ask`. After the last
+        stage it makes the item `done`, closed by the assignee. Audit `work_item.went_on`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+      responses:
+        '200':
+          description: The item after it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemResponse'}
+        '400':
+          description: 'A malformed number.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not the assignee.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'No item the caller can see has this number, or projects are switched off.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'It is not waiting to go on (`work_item_not_waiting`), it is closed or a proposal, or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/move:
+    post:
+      tags: [work-item]
+      operationId: moveWorkItem
+      summary: Put an item on another stage, or open a finished one again.
+      description: >
+        ADR-0236 D5 ~ D7 (#8191). A lead or the assignee, in the app. While the item waits for a
+        confirmation they must be the person who confirms it too; while `flow.halt` is `flow`, only a
+        lead. Someone who only confirms uses `…/confirm`. Going
+        forward past person stages that are not confirmed is skipping them: the caller must be the one who
+        confirms each of them. A cancelled item is not opened again. Audit `work_item.moved`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MoveWorkItemRequest'}
+      responses:
+        '200':
+          description: The item after it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemResponse'}
+        '400':
+          description: 'Invalid body, or leaving a confirmation backwards without a reason.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or the move is not the caller''s to make.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'No item the caller can see has this number, or the flow has no such stage.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'It is there already (`work_item_not_waiting`), it is cancelled or a proposal, or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/stages/{stageId}:
+    put:
+      tags: [work-item]
+      operationId: chooseWorkItemStageHandler
+      summary: Choose who takes one stage of this item.
+      description: >
+        ADR-0236 D5 (#8191). For an agent stage any person of the project; for a person stage a lead only,
+        naming one person. `null` follows the flow again. It touches no other stage and no other item. A
+        confirmation that waited for someone else is returned (`reviewer_changed`) and opens again for the
+        new person. Audit `work_item.stage_handler_chosen`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+        - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChooseWorkItemStageHandlerRequest'}
+      responses:
+        '200':
+          description: The item after it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemResponse'}
+        '400':
+          description: 'Invalid body, a handler of the other kind of stage, or one who cannot take it.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or a person stage and not a lead.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'No item the caller can see has this number, or the flow has no such stage.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The item is closed, or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/needs/{otherNumber}:
+    put:
+      tags: [work-item]
+      operationId: addWorkItemNeed
+      summary: Make an item wait for another.
+      description: >
+        ADR-0236 D6 (#8191). Any person of the project, in the app. Both are items of one project. An item
+        waits for at most 20 others and never in a circle. Only `done` lets it start; a cancelled one is
+        let go of by hand. Work already taken is not taken back. Audit `work_item.need_added`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+        - {name: otherNumber, in: path, required: true, description: 'The number of the item it waits for.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+      responses:
+        '200':
+          description: The item after it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemResponse'}
+        '400':
+          description: 'A malformed number.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'One of the two is no item the caller can see, or they are of different projects.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'A circle (`work_item_need_cycle`), the twenty-first (`work_item_need_limit`), a proposal (`work_item_need_proposal`), a closed item, or a channel''s work item (`work_item_has_no_stages`), or an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+    delete:
+      tags: [work-item]
+      operationId: removeWorkItemNeed
+      summary: Let go of an item it waits for.
+      description: >
+        ADR-0236 D6 (#8191). Any person of the project, in the app. Audit `work_item.need_removed`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+        - {name: otherNumber, in: path, required: true, description: 'The number of the item it waits for.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+      responses:
+        '200':
+          description: The item after it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemResponse'}
+        '400':
+          description: 'A malformed number.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'One of the two is no item the caller can see, or they are of different projects.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The item is closed, or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/work-items/{number}/assignee/accept:
+    post:
+      tags: [work-item]
+      operationId: acceptWorkItemAssignment
+      summary: Take an item someone else gave you or rewrote.
+      description: >
+        ADR-0236 D8 (#8191). The assignee only, in the app. Until then their own tools are not handed the
+        item without its number. `textVersion` is the `flow.textVersion` of the answer they read. Audit
+        `work_item.assignment_accepted`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: number, in: path, required: true, description: 'The work item number, a positive decimal without sign or leading zero.', schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcceptWorkItemAssignmentRequest'}
+      responses:
+        '200':
+          description: The item after it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkItemResponse'}
+        '400':
+          description: 'A malformed number or body.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not the assignee.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'No item the caller can see has this number, or projects are switched off.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The words changed since they were read (`work_item_text_changed`), it is closed or a proposal, or it is a channel''s work item (`work_item_has_no_stages`), or of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
   /v1/workspaces/{workspaceId}/work-items/{number}/events:
     get:
       tags: [work-item]
@@ -12932,11 +13557,13 @@ paths:
       summary: Revoke team memory reading from one agent (workspace admin only, R55).
       description: >
         ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
-        workspace owner/admin on a full person session only. Idempotent:
-        revoking when no live grant exists changes zero rows and writes zero
-        audit records (`changed: false`). A real revocation writes one
+        workspace owner/admin on a full person session only. Also turns off an
+        agent nobody granted, which may read by the workspace default (#8222,
+        ADR-0196 증보 2026-12-23 MG2). Idempotent: an agent an admin already
+        turned off changes zero rows and writes zero audit records
+        (`changed: false`). A real change writes one
         `memory.agent_grant.revoked` audit row and takes effect on the next
-        read after commit.
+        read after commit; the returned state is the verdict re-read after it.
       security:
         - bearerAuth: []
       parameters:
@@ -12982,9 +13609,13 @@ paths:
         target agent's active non-guest human owner on a full person session
         may call this route; non-owners (including workspace admins who do not
         own the agent) are refused with 403. Turning off (`optedOut: true`)
-        succeeds immediately. Resuming (`optedOut: false`) succeeds ONLY while
-        a workspace admin grant is currently live; otherwise returns 409
-        `team_memory_admin_grant_required` with zero writes and zero audits.
+        succeeds immediately. Resuming (`optedOut: false`) undoes only the
+        owner's own turning off. It returns 409
+        `team_memory_admin_grant_required` with zero writes and zero audits
+        while a workspace admin has turned the agent off, and, in a workspace
+        that has not decided a default for agent team memory, without a live
+        workspace admin grant. Whether the agent reads afterwards is
+        `canReadTeamMemory` in the answer (#8222, ADR-0196 MG1 · MG2).
       security:
         - bearerAuth: []
       parameters:
@@ -13018,7 +13649,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Owner cannot resume without a currently live workspace admin grant (`error.code = team_memory_admin_grant_required`).
+          description: Owner cannot resume while a workspace admin has turned the agent off, or without a live grant where no workspace default is decided (`error.code = team_memory_admin_grant_required`).
           content:
             application/json:
               schema:

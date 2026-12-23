@@ -2,7 +2,7 @@
 """ADR-0229 D2 (#6645 권1) permission matrix & verification ledger checker.
 
 Verifies `docs/api/permission-matrix.golden.json` against `docs/adr/0229-who-can-do-what.md`:
-  - Exactly 108 rows (R01..R99 and R107..R115), 7 fixed roles, 756 cells in BOTH ADR-0229 D2 and the
+  - Exactly 117 rows (R01..R99 and R107..R124), 7 fixed roles, 819 cells in BOTH ADR-0229 D2 and the
     golden matrix file; 0 missing, 0 extra rows, 0 duplicates on either side.
   - Every row's section, ADR action/condition text, and all 7 role verdicts (○ / ◐ / ×)
     match ADR-0229 D2 verbatim. Changing any single cell turns this check red.
@@ -49,7 +49,7 @@ VALID_VERDICTS = ("○", "◐", "×")
 # R100..R105 are held by the ADR-0196 amendment (agent memo) and R106 by #8080 until their own cells
 # add them, so a row there is an extra row. Take a number out of RESERVED_ROW_NUMBERS in the PR that
 # adds it.
-LAST_ROW_NUMBER = 115
+LAST_ROW_NUMBER = 124
 RESERVED_ROW_NUMBERS = frozenset(range(100, 107))
 EXPECTED_ROW_IDS = [
     f"R{i:02d}" for i in range(1, LAST_ROW_NUMBER + 1) if i not in RESERVED_ROW_NUMBERS
@@ -601,7 +601,7 @@ def validate_matrix(root: Path, adr_path: Path, matrix_path: Path) -> tuple[list
     if missing_ids:
         errors.append(f"누락된 줄 ID가 있어요: {', '.join(missing_ids)}")
     if len(actual_ids) == EXPECTED_ROW_COUNT and actual_ids != expected_ids:
-        errors.append("줄 ID 순서가 R01..R99 · R107..R115와 달라요.")
+        errors.append("줄 ID 순서가 R01..R99 · R107..R124와 달라요.")
 
     if total_cells != EXPECTED_CELL_COUNT:
         errors.append(f"전체 칸 수가 {EXPECTED_CELL_COUNT}개가 아니에요 (현재: {total_cells}).")

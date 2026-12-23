@@ -1,11 +1,11 @@
 //! ADR-0216 D5 / #4661 — the **human MCP**: `POST /v1/mcp/me`.
 //!
 //! A developer token's (`momo_dev_v1…`) MCP door. The Agent Port (`/v1/mcp/agent-port`) is
-//! an agent member's; this is a *person's own credential*, narrowed to fifteen tools —
+//! an agent member's; this is a *person's own credential*, narrowed to seventeen tools —
 //! `oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`,
 //! `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`,
-//! `oort_me_mark_read`, `oort_me_inbox_mark_read` and the four `oort_me_work_*` tools — that are thin shells
-//! over the REST rows L1, L3–L7 (D4) and L9–L19 (ADR-0216 증보 D17). The two
+//! `oort_me_mark_read`, `oort_me_inbox_mark_read` and the six `oort_me_work_*` tools — that are thin shells
+//! over the REST rows L1, L3–L7 (D4), L9–L19 (ADR-0216 증보 D17), L21 and L22 (ADR-0236 D8). The two
 //! servers share the JSON-RPC wire core and nothing else: not the credential class, not the
 //! catalog, not the `serverInfo`.
 //!
@@ -74,7 +74,7 @@ use momo_auth::Principal;
 use momo_mcp::human::{
     human_view, TOOL_CHANNELS, TOOL_DM_OPEN, TOOL_INBOX, TOOL_INBOX_MARK_READ, TOOL_MARK_READ,
     TOOL_MEMBERS, TOOL_POST, TOOL_REACT, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI, TOOL_WORK_CLOSE,
-    TOOL_WORK_CREATE, TOOL_WORK_GET, TOOL_WORK_LIST,
+    TOOL_WORK_CREATE, TOOL_WORK_GET, TOOL_WORK_HAND_OFF, TOOL_WORK_LIST, TOOL_WORK_TAKE,
 };
 use momo_mcp::{HttpRequest, Outcome, ToolCall, ToolFailure};
 use serde_json::{json, Value};
@@ -366,6 +366,9 @@ fn refusal_body(error: &ApiError) -> Value {
     if let Some(code) = error.code {
         detail["code"] = json!(code);
     }
+    if let Some(session) = &error.held_by_session {
+        detail["heldBySession"] = json!(session);
+    }
     json!({ "status": error.status.as_u16(), "error": detail })
 }
 
@@ -544,6 +547,8 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 apps: None,
                 // ADR-0170 증보 2026-11-01 (#4884): not one of the five arguments either.
                 suppress_unfurl: None,
+                // ADR-0218 §22 (#8136): the app's 「만들기」 form, not a tool argument.
+                expression_make: None,
             };
             let (_created, Json(message)) = crate::routes::messages::send(
                 State(state.clone()),
@@ -804,13 +809,20 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             encode(&row)
         }
         TOOL_WORK_CREATE => {
-            let request: CreateWorkItemRequest = serde_json::from_value(arguments.clone())
-                .map_err(|_| ToolError::InvalidArguments)?;
-            // The tool makes channel items only: a connection does not reach projects (ADR-0236 D9).
-            if request.client_request_id.is_none()
-                || request.home_channel_id.is_none()
-                || request.project_id.is_some()
-            {
+            // An optional argument may be `null` in a tool call; over REST a `null` owner is a 400.
+            let mut arguments = arguments.clone();
+            if let Some(named) = arguments.as_object_mut() {
+                named.retain(|_, value| !value.is_null());
+            }
+            let request: CreateWorkItemRequest =
+                serde_json::from_value(arguments).map_err(|_| ToolError::InvalidArguments)?;
+            // A connection narrowed to a project makes that project's items and needs to name nothing; any
+            // other names a home channel, and none reaches a project it is not narrowed to (ADR-0236 D9).
+            let names_its_owner = match caller.identity.project_id {
+                Some(_) => true,
+                None => request.home_channel_id.is_some() && request.project_id.is_none(),
+            };
+            if request.client_request_id.is_none() || !names_its_owner {
                 return Err(ToolError::InvalidArguments);
             }
             work_budget()?;
@@ -849,6 +861,43 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             )
             .await?;
             encode(&row)
+        }
+
+        // L21 · L22 — the arguments are the REST body, and for a hand-over the number beside it.
+        TOOL_WORK_TAKE => {
+            let request = serde_json::from_value(arguments.clone())
+                .map_err(|_| ToolError::InvalidArguments)?;
+            work_budget()?;
+            let Json(answer) = crate::routes::work_item_take::take(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path(workspace),
+                Ok(Json(request)),
+            )
+            .await?;
+            encode(&answer)
+        }
+        TOOL_WORK_HAND_OFF => {
+            let number = number()?;
+            let mut arguments = arguments.clone();
+            if let Some(named) = arguments.as_object_mut() {
+                named.remove("number");
+            }
+            let request =
+                serde_json::from_value(arguments).map_err(|_| ToolError::InvalidArguments)?;
+            work_budget()?;
+            let Json(answer) = crate::routes::work_item_take::hand_off(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path((workspace, number)),
+                Ok(Json(request)),
+            )
+            .await?;
+            encode(&answer)
         }
 
         // The view only lets a catalog tool through, and the match above names every one of
@@ -1004,6 +1053,16 @@ mod tests {
                 TOOL_WORK_CLOSE,
                 "POST",
                 "/v1/workspaces/{ws}/work-items/{number}/close",
+            ),
+            (
+                TOOL_WORK_TAKE,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/take",
+            ),
+            (
+                TOOL_WORK_HAND_OFF,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/hand-off",
             ),
             (TOOL_WHOAMI, "GET", "/v1/workspaces/{ws}/dev-access/self"),
             (TOOL_CHANNELS, "GET", "/v1/workspaces/{ws}/channels"),

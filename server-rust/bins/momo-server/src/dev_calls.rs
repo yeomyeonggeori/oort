@@ -9,6 +9,14 @@ use uuid::Uuid;
 
 use crate::AppState;
 
+/// Never recorded: what this scope opens — taking a work item and handing it on (L21 · L22 and their two
+/// tools). An admin reads a connection's recent calls down the ladder, and when — or how often — a person's
+/// tool took or handed on work is that person's alone (ADR-0236 D8 「시각」). The table's own list of names
+/// (migration 266) refuses them too.
+fn is_recorded(scope: &str) -> bool {
+    scope != momo_auth::SCOPE_DEV_WORK_REPORT
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CallResult {
     Success,
@@ -54,6 +62,7 @@ pub(crate) async fn route(
     if let Some(row) = DEV_ROUTE_TABLE
         .iter()
         .find(|r| r.method == method && r.template == template)
+        .filter(|r| is_recorded(r.scope))
     {
         let name = format!("{} {}", row.method, row.template);
         record(state, workspace, credential, &name, result).await;
@@ -66,6 +75,9 @@ pub(crate) async fn tool(
     tool: &'static momo_mcp::ToolDescriptor,
     result: CallResult,
 ) {
+    if !is_recorded(tool.required_scope) {
+        return;
+    }
     record(
         state,
         identity.workspace_id,
@@ -120,6 +132,30 @@ mod tests {
 
     use super::*;
 
+    /// ADR-0236 D8 「시각」: the two rows and the two tools that take and hand on work, and nothing else.
+    #[test]
+    fn taking_and_handing_on_are_never_recorded() {
+        let rows: Vec<&str> = DEV_ROUTE_TABLE
+            .iter()
+            .filter(|row| !is_recorded(row.scope))
+            .map(|row| row.template)
+            .collect();
+        let of_items = "/v1/workspaces/{ws}/work-items";
+        assert_eq!(
+            rows,
+            [
+                format!("{of_items}/take"),
+                format!("{of_items}/{{number}}/hand-off")
+            ]
+        );
+        let tools: Vec<&str> = momo_mcp::human::HUMAN_TOOL_CATALOG
+            .iter()
+            .filter(|tool| !is_recorded(tool.required_scope))
+            .map(|tool| tool.name)
+            .collect();
+        assert_eq!(tools, ["oort_me_work_take", "oort_me_work_hand_off"]);
+    }
+
     fn sample_identity(role: &str, scopes: &[&str]) -> DevIdentity {
         DevIdentity {
             token_id: Uuid::from_u128(1),
@@ -128,6 +164,7 @@ mod tests {
             form: DevForm::Card,
             scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
             channel_ids: None,
+            project_id: None,
             role: role.to_owned(),
             session_id: None,
             label: "card".to_owned(),

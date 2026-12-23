@@ -496,6 +496,12 @@ export const catalog: MessageCatalog = {
       "value": "Voir les tâches"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Avancer et transmettre des tâches"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,

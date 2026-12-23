@@ -183,7 +183,9 @@ pub struct Config {
     pub turn_ttl_clamped_from: Option<i64>,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
-    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`), both **off (`false`)** at first, and the switch that
+    /// closes the workspace default for agent team memory (`MOMO_AGENT_MEMORY_DEFAULT`, on at first,
+    /// #8222). Read through
     /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
     pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
     /// ADR-0162 증보 17 OD-Q4 (#7505) — operator switch for admin channel quick-add

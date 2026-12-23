@@ -80,6 +80,8 @@ pub mod ephemeral;
 /// #1222 — 이벤트 구독: what leaves the workspace, and who said it could.
 pub mod event_subscriptions;
 pub mod expression_grants;
+/// ADR-0218 §22 (#8136) — the send's `expressionMake` field: a words-only 「만들기」 request.
+pub(crate) mod expression_make;
 pub mod expression_photo;
 pub mod expressions;
 /// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
@@ -201,6 +203,8 @@ pub mod work_hosts;
 pub mod work_instructions;
 /// #6070 (ADR-0222 원장-2) — work item progress log, D3 run-ledger merge, thin frame and R1 retry.
 pub mod work_item_events;
+/// #8191 (ADR-0236 WV-3a) — how a project's item moves along its stages; no route lives here.
+pub mod work_item_flow;
 /// #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — departure handoff queue, home-channel manager notifications, and held question cards.
 pub mod work_item_handoffs;
 /// #7265 (ADR-0222 원장-3) — work item links (PR · issue), human confirm.
@@ -209,6 +213,9 @@ pub mod work_item_links;
 pub mod work_item_list;
 pub mod work_item_participants;
 /// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
+/// #8191 (ADR-0236 WV-3a) — confirm · move · needs · accept · redact (app session only).
+pub mod work_item_steps;
+pub mod work_item_take;
 pub mod work_items;
 pub mod work_kill;
 pub mod work_permissions;

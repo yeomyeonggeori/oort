@@ -569,7 +569,9 @@ pub struct MemoryConfig {
     pub embed_min_memory_mb: u64,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
-    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`), both **off (`false`)** at first, and the switch that
+    /// closes the workspace default for agent team memory (`MOMO_AGENT_MEMORY_DEFAULT`, on at first,
+    /// #8222). Read through
     /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
     pub operator_switches: momo_agent::MemoryOperatorSwitches,
     /// The topic index follows the topic screen switch (ADR-0196).
@@ -2276,6 +2278,7 @@ mod tests {
             momo_agent::MemoryOperatorSwitches {
                 read_tools_enabled: false,
                 off_server_delivery_enabled: false,
+                agent_default_enabled: false,
             }
         );
 

@@ -81,6 +81,8 @@ pub mod dm_closure;
 /// ADR-0177 증보 2026-11-14 D15~D17 / #5822 — 1:1 「대화 나가기」: the requester's own read floor.
 pub mod dm_leave;
 pub mod error;
+/// ADR-0218 §22 (#8136) — the marker of a words-only 「만들기」 request, and who may be believed about it.
+pub mod expression_make;
 /// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
 pub mod file_collection;
 /// ADR-0231 D2 · D4 · D5 · D7 (#7679) — per-channel file policy storage, defaults, and authority.
@@ -271,6 +273,9 @@ pub use dm_leave::{
     DmLeaveCleanup,
 };
 pub use error::{MessagingError, ProvenanceRejected};
+pub use expression_make::{
+    message_is_make_request_in_tx, trigger_make_request_in_tx, PROP_EXPRESSION_MAKE,
+};
 pub use file_collection::{
     add_file_collection_item_in_tx, check_vault_original_deletion_in_tx, clamp_file_list_limit,
     decode_channel_file_cursor, decode_file_collection_cursor, decode_vault_original_cursor,
