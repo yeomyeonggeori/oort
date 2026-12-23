@@ -15,6 +15,7 @@ import { assertDialogKeyboard } from "@/testkit/keyboard.browser";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(HERE, "../../..");
 const SRC = join(WEB_ROOT, "src");
+const CORE_SRC = join(WEB_ROOT, "../../packages/momo-core/src");
 
 function collectSourceClasses(): string[] {
   const files = [
@@ -252,9 +253,7 @@ async function buildHarnessJs(): Promise<string> {
     format: "iife",
     write: false,
     jsx: "automatic",
-    alias: {
-      "@": SRC,
-    },
+    alias: { "@": SRC, "@momo/core": CORE_SRC },
     define: {
       "process.env.NODE_ENV": '"production"',
       "import.meta.env": "{}",

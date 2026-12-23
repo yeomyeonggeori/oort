@@ -16,6 +16,7 @@ import {
 import React, {useMemo} from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
+import {LiftedPressable} from '../../design/LiftedPress';
 import {usePalette, useStyles} from '../../design/theme';
 import {font, line, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -359,7 +360,7 @@ export function QuoteDraftBar({
           {preview}
         </Text>
       </View>
-      <Pressable
+      <LiftedPressable
         accessibilityRole="button"
         accessibilityLabel={formatMessage(QUOTE_CANCEL_KEY)}
         onPress={onCancel}
@@ -369,7 +370,7 @@ export function QuoteDraftBar({
           source={CONV_ICONS.cross}
           style={[styles.cross, {tintColor: palette.textMuted}]}
         />
-      </Pressable>
+      </LiftedPressable>
     </View>
   );
 }

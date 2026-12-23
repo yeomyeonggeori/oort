@@ -176,6 +176,7 @@ export const messageKeys = [
   "aiHub.hermes.loginNotCohosted",
   "aiHub.hermes.loginOffline",
   "aiHub.hermes.loginTitle",
+  "aiHub.hermes.loginUnread",
   "aiHub.hermes.loginWith",
   "aiHub.hermes.make",
   "aiHub.hermes.makeNeedsChatgpt",
@@ -634,6 +635,7 @@ export const argumentSpecs = {
   "aiHub.hermes.loginNotCohosted": {},
   "aiHub.hermes.loginOffline": {},
   "aiHub.hermes.loginTitle": {},
+  "aiHub.hermes.loginUnread": {},
   "aiHub.hermes.loginWith": {
     "plan": "string"
   },
@@ -1165,6 +1167,7 @@ export interface MessageArgs {
   "aiHub.hermes.loginNotCohosted": Record<string, never>;
   "aiHub.hermes.loginOffline": Record<string, never>;
   "aiHub.hermes.loginTitle": Record<string, never>;
+  "aiHub.hermes.loginUnread": Record<string, never>;
   "aiHub.hermes.loginWith": { plan: string };
   "aiHub.hermes.make": Record<string, never>;
   "aiHub.hermes.makeNeedsChatgpt": Record<string, never>;

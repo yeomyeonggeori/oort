@@ -1,6 +1,6 @@
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { EXPRESSION_FILE_ACCEPT, validExpressionFile } from "./media";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { expressionChoice, expressionDraftCard, expressionLinkChoice } from "@momo/core/features/expressions/cards";
 import type { MessageKey } from "@momo/core/i18n";
@@ -25,8 +25,13 @@ const KIND_HINT = { emoji: "expressions.kind.hintEmoji", sticker: "expressions.k
  */
 export type ExpressionDecisionNote = "link_failed" | "link_busy";
 
-export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false, pending = true, promptLabel, decidable = true, failureSpokenAbove = false, siteOnlySource = false }: {
+export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false, pending = true, promptLabel, decidable = true, failureSpokenAbove = false, siteOnlySource = false, compact }: {
   draft: ExpressionDraft;
+  /**
+   * 승인 카드의 짧은 짜임(#8136): 그림 · 이름 · 할 일만 앞에 서고, 에이전트가 쓴 설명과 종류는 「자세히」에 접힌다.
+   * `actions`는 등록 옆의 다른 할 일, `more`는 접힌 칸에 함께 넣을 것. 등록할 그림이 있을 때만 쓰인다.
+   */
+  compact?: { actions?: ReactNode; more?: ReactNode };
   /**
    * 「출처」 링크가 사이트 첫 화면만 가리킨다(#5966, 시안 11 X5-나). 에이전트가 낸 후보의 카드가 켠다: 서버가 이미 호스트만 싣지만
    * 화면도 스스로 경로 · 쿼리를 `href`에 싣지 않는다. 사람이 자기 가져오기에 붙인 주소는 끈 채로 그대로다.
@@ -118,27 +123,59 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
     catch { if (!failureSpokenAbove) setError("expressions.draft.approveFailed"); }
     finally { lock.current = false; setFetching(false); }
   }
+  const kindPicker = <>
+    <div className="flex items-center gap-2">
+      <span aria-hidden="true" className="text-meta">{formatMessage("expressions.kind.legend")}</span>
+      <SegmentedControl legend={formatMessage("expressions.kind.legend")} className="min-w-0 flex-1" testId="expression-draft-kind" disabled={blocked} value={kind} onValueChange={(next) => { if (pin) setChosen({ pin, kind: next }); }}
+        options={EXPRESSION_KINDS.map((value) => ({ value, label: formatMessage(KIND_LABEL[value]) }))} />
+    </div>
+    <p className="text-meta text-ink-muted" data-testid="expression-draft-kind-hint">{formatMessage(KIND_HINT[kind])}</p>
+    {explicit === null && <p className="text-meta text-ink-muted" data-testid="expression-draft-kind-auto">{formatMessage("expressions.kind.autoNote")}</p>}
+  </>;
+  const picture = card.preview && <ExpressionImage key={`${draft.draftId}:${draft.revision}`} item={draft} size="large" onReady={() => setViewed(pin)} />;
+  const agentText = draft.origin.prompt && <p className="break-words text-meta text-ink-muted" data-testid="expression-draft-prompt">{promptLabel === undefined ? formatMessage("expressions.set.agentText", { prompt: draft.origin.prompt }) : `${promptLabel} ${draft.origin.prompt}`}</p>;
+  const rightsCheck = (key: PlainMessageKey) => <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 focus-visible:focus-ring" />{formatMessage(key)}</label>;
+  const failures = <>
+    {offline && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.import.offline")}</p>}
+    {error && <p role="alert" className="text-meta text-danger">{formatMessage(error)}</p>}
+  </>;
+  if (compact && card.canApprove) return <section className="flex flex-col gap-2 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0" aria-label={draft.displayName} data-testid="expression-draft" data-state={card.state}>
+    <div>{picture}</div>
+    <p className="text-body font-semibold">{draft.displayName}</p>
+    {/* 얼굴이 있는 그림은 누가 승인하는지까지 말하는 긴 문장을 그대로 쓴다(ADR-0218 D6). */}
+    {decidable && rightsCheck(draft.subjectMemberId === null ? "expressions.ask.rights" : "expressions.draft.rights")}
+    {(decidable || compact.actions) && <div className="flex flex-wrap items-center gap-2">
+      {decidable && <Button type="button" size="sm" disabled={blocked || !rights || !pin || viewed !== pin} onClick={() => void approve()}>{formatMessage(working ? "expressions.draft.approving" : "expressions.ask.register")}</Button>}
+      {compact.actions}
+    </div>}
+    {/* 등록하려는데 그림이 아직 안 섰을 때만 그 까닭을 말한다. */}
+    {decidable && rights && viewed !== pin && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.draft.waiting")}</p>}
+    {failures}
+    <details data-testid="expression-draft-more">
+      <summary className="-mx-1 w-fit cursor-pointer rounded-sm px-1 py-1 text-meta text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">{formatMessage("expressions.card.more")}</summary>
+      <div className="flex flex-col gap-2 pt-2">
+        <p className="text-meta text-ink-muted"><span className="font-mono">:{draft.name}:</span> {draft.tags.join(" · ")}</p>
+        {agentText}
+        {decidable && kindPicker}
+        {compact.more}
+      </div>
+    </details>
+  </section>;
   return <section className="flex flex-col gap-2 border-t border-line py-3" aria-label={draft.displayName} data-testid="expression-draft" data-state={card.state} data-link-state={card.canFetch ? (fetching ? "fetching" : linkBusy ? "busy" : "awaiting") : undefined}>
     <p className="text-body font-semibold">{draft.displayName} <span className="font-mono text-meta text-ink-muted">:{draft.name}:</span></p>
     <p className="text-meta text-ink-muted">{draft.tags.join(" · ")}</p>
     <p className="text-body" role="status" id={lineId}>{card.canFetch && card.linkHost !== null ? formatMessage("expressions.draft.linkFrom", { host: card.linkHost }) : formatMessage(card.lineKey)}</p>
     {sourceHref && !card.canFetch && <GithubExternalLink href={sourceHref} className="text-signal-text underline focus-visible:focus-ring">{formatMessage("expressions.draft.source", { host: new URL(sourceHref).hostname })}</GithubExternalLink>}
-    {draft.origin.prompt && <p className="break-words text-meta text-ink-muted" data-testid="expression-draft-prompt">{promptLabel === undefined ? formatMessage("expressions.set.agentText", { prompt: draft.origin.prompt }) : `${promptLabel} ${draft.origin.prompt}`}</p>}
-    {card.preview && <ExpressionImage key={`${draft.draftId}:${draft.revision}`} item={draft} size="large" onReady={() => setViewed(pin)} />}
+    {agentText}
+    {picture}
     {card.canApprove && decidable && <>
-      <div className="flex items-center gap-2">
-        <span aria-hidden="true" className="text-meta">{formatMessage("expressions.kind.legend")}</span>
-        <SegmentedControl legend={formatMessage("expressions.kind.legend")} className="min-w-0 flex-1" testId="expression-draft-kind" disabled={blocked} value={kind} onValueChange={(next) => { if (pin) setChosen({ pin, kind: next }); }}
-          options={EXPRESSION_KINDS.map((value) => ({ value, label: formatMessage(KIND_LABEL[value]) }))} />
-      </div>
-      <p className="text-meta text-ink-muted" data-testid="expression-draft-kind-hint">{formatMessage(KIND_HINT[kind])}</p>
-      {explicit === null && <p className="text-meta text-ink-muted" data-testid="expression-draft-kind-auto">{formatMessage("expressions.kind.autoNote")}</p>}
-      <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 focus-visible:focus-ring" />{formatMessage("expressions.draft.rights")}</label>
+      {kindPicker}
+      {rightsCheck("expressions.draft.rights")}
       <Button type="button" disabled={blocked || !rights || !pin || viewed !== pin} onClick={() => void approve()} className="self-end">{formatMessage(working ? "expressions.draft.approving" : "expressions.draft.approve")}</Button>
       {viewed !== pin && <p className="text-meta text-ink-muted">{formatMessage("expressions.draft.waiting")}</p>}
     </>}
     {card.canFetch && decidable && <>
-      <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 focus-visible:focus-ring" />{formatMessage("expressions.draft.rights")}</label>
+      {rightsCheck("expressions.draft.rights")}
       {/* While its own fetch runs the button stays focusable (aria-disabled) so focus and the spoken state stay put; the lock stops a second press. */}
       <Button type="button" className="self-end" data-testid="expression-draft-link-approve" aria-describedby={`${lineId} ${linkNoteId}`}
         aria-disabled={fetching || undefined} disabled={!fetching && (blocked || !rights)} onClick={() => void fetchLink()}>
@@ -151,7 +188,6 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
       <input ref={fileRef} type="file" accept={EXPRESSION_FILE_ACCEPT} className="sr-only" tabIndex={-1} aria-label={formatMessage("expressions.draft.replaceInput")} onChange={(event) => { const file = event.target.files?.item(0); event.target.value = ""; if (file) void upload(file); }} />
       <Button ref={uploadRef} type="button" variant="secondary" className="self-start" disabled={blocked} onClick={() => fileRef.current?.click()}>{formatMessage(working ? "expressions.draft.replacing" : card.uploadLabelKey)}</Button>
     </>}
-    {offline && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.import.offline")}</p>}
-    {error && <p role="alert" className="text-meta text-danger">{formatMessage(error)}</p>}
+    {failures}
   </section>;
 }

@@ -50,6 +50,118 @@ export const catalog: MessageCatalog = {
       "value": "Ce serveur n'a pas indiqué si un administrateur a mis cet agent en pause ; la reprise reste verrouillée jusqu'à confirmation."
     }
   ],
+  "directory.callCometto.adopted": [
+    {
+      "type": 0,
+      "value": "L’IA de l’équipe est conservée · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "directory.callCometto.again": [
+    {
+      "type": 0,
+      "value": "Rappeler"
+    }
+  ],
+  "directory.callCometto.already": [
+    {
+      "type": 0,
+      "value": "cometto est déjà là."
+    }
+  ],
+  "directory.callCometto.askRemoved": [
+    {
+      "type": 0,
+      "value": "Il avait été retiré. Le rappeler ?"
+    }
+  ],
+  "directory.callCometto.askStopped": [
+    {
+      "type": 0,
+      "value": "Il avait été désactivé. Le rappeler ?"
+    }
+  ],
+  "directory.callCometto.attach": [
+    {
+      "type": 0,
+      "value": "Connecter une IA"
+    }
+  ],
+  "directory.callCometto.attachDetail": [
+    {
+      "type": 0,
+      "value": "Connectez une IA pour lui confier du travail."
+    }
+  ],
+  "directory.callCometto.call": [
+    {
+      "type": 0,
+      "value": "Appeler cometto"
+    }
+  ],
+  "directory.callCometto.calling": [
+    {
+      "type": 0,
+      "value": "Appel en cours"
+    }
+  ],
+  "directory.callCometto.failed": [
+    {
+      "type": 0,
+      "value": "Appel impossible. Réessayez."
+    }
+  ],
+  "directory.callCometto.missing": [
+    {
+      "type": 0,
+      "value": "cometto n’est pas encore là."
+    }
+  ],
+  "directory.callCometto.refusedArchived": [
+    {
+      "type": 0,
+      "value": "L’IA de l’équipe est archivée et ne peut pas être appelée."
+    }
+  ],
+  "directory.callCometto.refusedBanned": [
+    {
+      "type": 0,
+      "value": "Il est banni. Levez d’abord le bannissement."
+    }
+  ],
+  "directory.callCometto.refusedHandle": [
+    {
+      "type": 0,
+      "value": "Un autre membre utilise @cometto."
+    }
+  ],
+  "directory.callCometto.refusedRole": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et les admins peuvent l’appeler."
+    }
+  ],
+  "directory.callCometto.refusedSuspended": [
+    {
+      "type": 0,
+      "value": "Son accès est suspendu. Rétablissez-le d’abord."
+    }
+  ],
+  "directory.callCometto.returned": [
+    {
+      "type": 0,
+      "value": "cometto est de retour."
+    }
+  ],
+  "directory.callCometto.seated": [
+    {
+      "type": 0,
+      "value": "cometto est là."
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,

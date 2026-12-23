@@ -40,6 +40,8 @@ export interface ExpressionSuggest {
   /** ✕: 이 대화에서 이 뜻(비슷한 말까지)을 끈다. */
   mute: () => void;
   unmute: () => void;
+  /** 보관함에 새 그림이 들어왔다: 방금 친 글을 한 번 더 읽어, 그 말에 맞으면 줄을 세운다. */
+  reread: () => void;
 }
 
 export function useExpressionSuggest({
@@ -130,6 +132,16 @@ export function useExpressionSuggest({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 보관함이 바뀐 때에만
   }, [active, cache.items]);
 
+  // 만든 그림이 방금 등록됐다(#8136). 글은 그대로라 새로 칠 때까지 기다리면 부탁한 말에 그 그림이 안 뜬다.
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    if (again === 0 || !active) return;
+    const { state } = live.current;
+    live.current = { state: { ...state, text: "", shown: null, held: null }, typed: true };
+    feed(state.text, state.caret);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 부른 때에만
+  }, [again]);
+
   useEffect(() => {
     if (undo === null) return undefined;
     const gone = window.setTimeout(() => setUndo(null), SUGGEST_UNDO_MS);
@@ -164,5 +176,6 @@ export function useExpressionSuggest({
       setUndo(null);
       step({ type: "unmute", now: performance.now() });
     },
+    reread: () => setAgain((count) => count + 1),
   };
 }

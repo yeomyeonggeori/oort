@@ -129,7 +129,9 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
     const node = root.current;
     if (!node) return;
     if (typeof IntersectionObserver === "undefined") { setVisible(true); return; }
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    // 화면이 바쁘면 한 번에 여러 기록이 온다(밖에 있었다 · 들어왔다). 지금의 답은 마지막 것이다: 첫 것을 읽으면 보이는 그림을 안 보인다고 여겨
+    // 첫 장면에 멈춰 있고, 카드는 그림이 보이는데도 「그림을 불러오는 중」이라고 했다(#8136).
+    const observer = new IntersectionObserver((entries) => setVisible(entries[entries.length - 1].isIntersecting));
     observer.observe(node);
     return () => observer.disconnect();
   }, []);

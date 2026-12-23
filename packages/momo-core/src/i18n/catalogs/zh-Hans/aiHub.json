@@ -48,6 +48,7 @@
   "aiHub.hermes.make": "制作",
   "aiHub.hermes.makeNeedsChatgpt": "用 ChatGPT 订阅登录后即可制作。",
   "aiHub.hermes.loginNeeded": "需要登录",
+  "aiHub.hermes.loginUnread": "未能确认登录",
   "aiHub.hermes.loginTitle": "登录",
   "aiHub.hermes.planChatgpt": "ChatGPT 订阅",
   "aiHub.hermes.planClaude": "Claude 订阅",

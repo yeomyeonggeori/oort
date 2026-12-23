@@ -94,5 +94,7 @@
   "common.dialogGallery.sampleChannelName": "deploy",
   "common.dialogGallery.blockedReason": "管理員已封鎖: 回應。重新允許後會立即開放。",
   "common.dialogGallery.unselectedSample": "檢視成員 · 發起私訊 · 標記已讀",
-  "common.dialogGallery.longBodyHint": "長內文捲動時僅在被遮住的一側顯示 1px 邊線，頁首與頁尾不會移動。"
+  "common.dialogGallery.longBodyHint": "長內文捲動時僅在被遮住的一側顯示 1px 邊線，頁首與頁尾不會移動。",
+  "common.picker.empty": "沒有相符的項目",
+  "common.picker.create": "建立「{name}」"
 }

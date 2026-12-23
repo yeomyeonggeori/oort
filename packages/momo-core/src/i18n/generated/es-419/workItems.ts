@@ -492,6 +492,13 @@ export const catalog: MessageCatalog = {
       "value": "Esta semana"
     }
   ],
+  "workItems.group.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "workItems.group.done": [
     {
       "type": 0,
@@ -508,6 +515,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Planificado"
+    }
+  ],
+  "workItems.group.progress": [
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " terminados"
     }
   ],
   "workItems.handoff.assigneeLeft": [
@@ -1050,6 +1077,76 @@ export const catalog: MessageCatalog = {
       "value": " · Borrador del plan"
     }
   ],
+  "workItems.property.agent": [
+    {
+      "type": 0,
+      "value": "Agente"
+    }
+  ],
+  "workItems.property.choose": [
+    {
+      "type": 0,
+      "value": "Elegir"
+    }
+  ],
+  "workItems.property.date": [
+    {
+      "type": 0,
+      "value": "Fecha"
+    }
+  ],
+  "workItems.property.empty": [
+    {
+      "type": 0,
+      "value": "Vacío"
+    }
+  ],
+  "workItems.property.milestone": [
+    {
+      "type": 0,
+      "value": "Hito"
+    }
+  ],
+  "workItems.property.predecessors": [
+    {
+      "type": 0,
+      "value": "Va después de"
+    }
+  ],
+  "workItems.property.priority": [
+    {
+      "type": 0,
+      "value": "Prioridad"
+    }
+  ],
+  "workItems.property.saveFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cambiar: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.property.stage": [
+    {
+      "type": 0,
+      "value": "Etapa"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
@@ -1221,6 +1318,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajo del equipo"
+    }
+  ],
+  "workItems.viewBar.byTime": [
+    {
+      "type": 0,
+      "value": "Ver por momento"
+    }
+  ],
+  "workItems.viewBar.clear": [
+    {
+      "type": 0,
+      "value": "Quitar filtros"
+    }
+  ],
+  "workItems.viewBar.find": [
+    {
+      "type": 0,
+      "value": "Buscar trabajos"
+    }
+  ],
+  "workItems.viewBar.groupBy": [
+    {
+      "type": 0,
+      "value": "Agrupar"
+    }
+  ],
+  "workItems.viewBar.label": [
+    {
+      "type": 0,
+      "value": "Vista"
+    }
+  ],
+  "workItems.viewBar.time": [
+    {
+      "type": 0,
+      "value": "Momento"
+    }
+  ],
+  "workItems.workPriority.high": [
+    {
+      "type": 0,
+      "value": "Alta"
+    }
+  ],
+  "workItems.workPriority.low": [
+    {
+      "type": 0,
+      "value": "Baja"
+    }
+  ],
+  "workItems.workPriority.none": [
+    {
+      "type": 0,
+      "value": "Ninguna"
+    }
+  ],
+  "workItems.workPriority.normal": [
+    {
+      "type": 0,
+      "value": "Normal"
+    }
+  ],
+  "workItems.workPriority.urgent": [
+    {
+      "type": 0,
+      "value": "Urgente"
+    }
+  ],
+  "workItems.workState.blocked": [
+    {
+      "type": 0,
+      "value": "Bloqueado"
+    }
+  ],
+  "workItems.workState.doing": [
+    {
+      "type": 0,
+      "value": "En curso"
+    }
+  ],
+  "workItems.workState.done": [
+    {
+      "type": 0,
+      "value": "Terminado"
+    }
+  ],
+  "workItems.workState.ready": [
+    {
+      "type": 0,
+      "value": "Listo para asignar"
+    }
+  ],
+  "workItems.workState.waiting": [
+    {
+      "type": 0,
+      "value": "En espera"
     }
   ],
   "workItems.write.closed": [
