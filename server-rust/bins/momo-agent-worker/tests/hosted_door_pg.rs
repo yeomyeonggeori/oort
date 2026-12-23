@@ -39,6 +39,11 @@
 //! | `an_ordinary_answer_with_a_picture_address_commits_a_sentence_in_its_place_and_no_base64` | #4908: commit the raw answer / drop the cut / one sentence for all instead of one for each / break one rule of the cut the door shares |
 //! | `an_ordinary_answer_without_a_picture_address_is_committed_byte_for_byte` | #4908: tidy, trim or re-line an answer that has no address / cut a `MEDIA:` line, a request block or a `data:` address that is not an image |
 //! | `a_picture_address_inside_a_completion_report_does_not_ride_the_card` | #4908: cut after the report is read (the address rides `props`) |
+//! | `a_persons_words_only_make_request_opens_the_door_without_a_photo` | #8136: ask for the photo only / hand the photo's instruction to a words turn / judge the ceiling after the model |
+//! | `a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_drew` | ADR-0218 §22 R9–R11: assemble with the plain entry (no ladder, no cut-out) / park the run without the mark |
+//! | `two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else` | ADR-0218 §22 R11: count the agent's cards only / count every person's cards for one / skip the count in the gate or in the proposal |
+//! | `a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a_decision` | #8197: leave the deadline to a notifier that is not there / sweep without the grace / settle without the row lock / close without taking the pictures and words back |
+//! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
 mod expression_children;
@@ -919,7 +924,12 @@ fn is_card(msg: &Msg) -> bool {
 /// One more `expression.create` card of the agent that waits for a decision: the requester's message,
 /// a finished earlier run of the agent and its pending approval (what the agent's ceiling of three
 /// counts).
+/// Another proposal of the agent, not a picture: it takes one of the agent's three places only.
 async fn add_waiting_card(worker_pool: &PgPool, t: &Tenant, words: &str) {
+    add_waiting_card_of(worker_pool, t, words, "channel.create").await;
+}
+
+async fn add_waiting_card_of(worker_pool: &PgPool, t: &Tenant, words: &str, action: &'static str) {
     let (workspace_id, channel_id, human, agent) =
         (t.workspace_id, t.channel_id, t.human_id, t.agent_id);
     let words = words.to_string();
@@ -963,7 +973,7 @@ async fn add_waiting_card(worker_pool: &PgPool, t: &Tenant, words: &str) {
                     channel_id,
                     requested_by: agent,
                     action_type: "workspace_action".to_string(),
-                    payload: json!({"action": {"id": "expression.create"}}),
+                    payload: json!({"action": {"id": action}}),
                     expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
                 },
             )
@@ -3070,4 +3080,579 @@ async fn a_picture_address_inside_a_completion_report_does_not_ride_the_card() {
     );
     assert_eq!(run_status(&su, run).await, "succeeded");
     assert_no_data_picture_anywhere(&su, &t, &[&head]).await;
+}
+
+// --- #8136 (ADR-0218 §22): a words-only 「만들기」 request ------------------------------
+
+/// The body the 「만들기」 form writes, with a tag of the test's own.
+fn make_body(tag: &str) -> String {
+    format!("움직이는 팀 이모티콘을 만들어 주세요.\n- 움직임: 없음(정지)\n- 크기: 360\n- 요청: 배고파 ({tag})")
+}
+
+/// Turn the seeded channel into the 1:1 DM the form opens.
+async fn make_it_a_dm(su: &PgPool, t: &Tenant) {
+    sqlx::query("UPDATE channel SET kind = 'dm', name = NULL, dm_key = $2 WHERE id = $1")
+        .bind(t.channel_id)
+        .bind(format!("dm-{}", t.channel_id.simple()))
+        .execute(su)
+        .await
+        .expect("a DM");
+}
+
+/// What the send route stamps on the trigger (or a forgery of it).
+async fn mark(su: &PgPool, message: Uuid, value: Value) {
+    sqlx::query("UPDATE message SET props = COALESCE(props, '{}'::jsonb) || $2 WHERE id = $1")
+        .bind(message)
+        .bind(json!({ "expressionMake": value }))
+        .execute(su)
+        .await
+        .expect("mark the trigger");
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_persons_words_only_make_request_opens_the_door_without_a_photo() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    make_it_a_dm(&su, &t).await;
+    pin_env(&su, &t).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let w = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            ..Opts::default()
+        },
+    )
+    .await;
+    // The same words without the marker are an ordinary, streamed turn: the text opens nothing.
+    enqueue_mention(&su, &worker_pool, &t, &make_body("unmarked-8136"), None).await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), (0, 1));
+    assert!(drafts_of(&app, &t).await.is_empty());
+
+    provider.say(answer(
+        "그렸어요!\nMEDIA:/opt/data/cache/images/abc.png",
+        Some(&picture(300, 200)),
+        Some(&still_request()),
+    ));
+    // Marked: one plain call, one pending card, one candidate made of words (no source photo).
+    let (run, message, _) =
+        enqueue_mention(&su, &worker_pool, &t, &make_body("marked-8136"), None).await;
+    mark(&su, message, json!(true)).await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), (1, 1));
+    let approvals = approvals_of(&app, &t, run).await;
+    assert_eq!(approvals.len(), 1);
+    assert_eq!(approvals[0].status, "pending");
+    let drafts = drafts_of(&app, &t).await;
+    assert_eq!(drafts.len(), 1, "one request, one picture: {drafts:?}");
+    assert_eq!(drafts[0].state, "ready");
+    assert_eq!(drafts[0].pointer, None, "no photo was given");
+    let messages = agent_messages(&app, &t).await;
+    let card = messages.last().expect("the card");
+    assert!(is_card(card), "{messages:?}");
+    assert_eq!(
+        card.props["action"]["expression"]["candidates"][0]["origin"]["kind"],
+        "generated"
+    );
+    assert_eq!(run_status(&su, run).await, "awaiting_approval");
+    assert_no_picture_anywhere(&su, &t).await;
+    // The words instruction rode the turn, and nothing about a photo did.
+    let requests = provider.requests();
+    let request = requests.last().expect("the door call");
+    let directive = momo_workspace_actions::hosted_expression::DIRECTIVE_WORDS;
+    assert_eq!(
+        request.iter().filter(|m| m.content == directive).count(),
+        1,
+        "exactly one instruction block"
+    );
+    assert!(request
+        .iter()
+        .all(|m| !m.content.contains("/v1/self-media/")
+            && m.content != momo_workspace_actions::hosted_expression::DIRECTIVE));
+
+    // The ceiling of waiting cards holds here too, before the model.
+    for n in 0..2 {
+        add_waiting_card(&worker_pool, &t, &format!("앞선 요청 {n}")).await;
+    }
+    let before = provider.calls();
+    let (capped, message, _) =
+        enqueue_mention(&su, &worker_pool, &t, &make_body("capped-8136"), None).await;
+    mark(&su, message, json!(true)).await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), before, "the model was never called");
+    assert!(approvals_of(&app, &t, capped).await.is_empty());
+    assert_eq!(
+        agent_messages(&app, &t)
+            .await
+            .last()
+            .and_then(|m| m.body.clone()),
+        Some("승인을 기다리는 카드가 이미 많아요. 먼저 처리해 주세요.".to_string())
+    );
+}
+
+/// Colour noise in the middle of a flat 640 px picture: too heavy for 1 MiB at 360, not at 240.
+fn heavy_on_a_flat_background() -> Vec<u8> {
+    let mut state = 0x9E37_79B9u32;
+    let image = image::RgbaImage::from_fn(640, 640, |x, y| {
+        if !(80..560).contains(&x) || !(80..560).contains(&y) {
+            return image::Rgba([250, 250, 250, 255]);
+        }
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let b = state.to_le_bytes();
+        image::Rgba([b[1] % 200, b[2] % 200, b[3] % 200, 255])
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
+/// §22 R9 · R10 · R11: the motion is too large at the size the model named, so the **same** picture is
+/// made again smaller (one model call, one card, no failure card), the card says the size it really is,
+/// the flat background is gone, and the run is marked as finished behind its card.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_motion_over_the_cap_is_made_smaller_from_the_one_picture_the_model_drew() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    make_it_a_dm(&su, &t).await;
+    pin_env(&su, &t).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let w = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            ..Opts::default()
+        },
+    )
+    .await;
+    provider.say(answer(
+        "움직이게 했어요",
+        Some(&heavy_on_a_flat_background()),
+        Some(&preset_request(&["bounce"], 360, &[("jump-me", "통통")])),
+    ));
+    let (run, message, _) =
+        enqueue_mention(&su, &worker_pool, &t, &make_body("heavy-8136"), None).await;
+    mark(&su, message, json!(true)).await;
+    drain(&w).await;
+    assert_eq!(
+        provider.calls(),
+        (1, 0),
+        "the picture is never asked for twice"
+    );
+    let approvals = approvals_of(&app, &t, run).await;
+    assert_eq!(approvals.len(), 1);
+    assert_eq!(approvals[0].status, "pending");
+    let cards: Vec<Msg> = agent_messages(&app, &t)
+        .await
+        .into_iter()
+        .filter(is_card)
+        .collect();
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    let large = &cards[0].props["action"]["expression"]["candidates"][0]["media"]["large"];
+    assert_eq!(
+        (large["width"].as_u64(), large["height"].as_u64()),
+        (Some(240), Some(240))
+    );
+    assert_eq!(
+        (large["frameCount"].as_u64(), large["durationMs"].as_u64()),
+        (Some(16), Some(640))
+    );
+    assert!(
+        large["bytes"]
+            .as_u64()
+            .is_some_and(|bytes| bytes <= 1024 * 1024),
+        "{large}"
+    );
+    let stored: Vec<u8> = sqlx::query_scalar(
+        "SELECT i.bytes FROM expression_draft_image i WHERE i.workspace_id = $1 AND i.variant = 'large'",
+    )
+    .bind(t.workspace_id)
+    .fetch_one(&su)
+    .await
+    .expect("the stored picture");
+    assert_eq!(large["bytes"].as_u64(), Some(stored.len() as u64));
+    let first = image::load_from_memory(&stored).expect("a GIF").to_rgba8();
+    assert_eq!(first.get_pixel(120, 4).0[3], 0, "no background is left");
+    assert_eq!(first.get_pixel(120, 120).0[3], 255);
+    assert_eq!(run_status(&su, run).await, "awaiting_approval");
+    let hold: Option<String> =
+        sqlx::query_scalar("SELECT input->>'hold' FROM agent_run WHERE id = $1")
+            .bind(run)
+            .fetch_one(&su)
+            .await
+            .expect("the run");
+    assert_eq!(hold.as_deref(), Some("expression_card"));
+}
+
+/// §22 R11: two unanswered pictures of one person are that person's limit, found before the model and
+/// again by the proposal; a teammate of the same agent is not held up by them.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let w = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            ..Opts::default()
+        },
+    )
+    .await;
+    provider.say(answer(
+        "만들었어요",
+        Some(&picture(32, 32)),
+        Some(&still_request()),
+    ));
+    const FIRST: &str = "먼저 온 그림부터 골라 주세요. 그러면 새로 만들게요.";
+    let last_words = |messages: Vec<Msg>| messages.last().and_then(|m| m.body.clone());
+
+    let t = seed(&su).await;
+    pin_env(&su, &t).await;
+    for n in 0..2 {
+        add_waiting_card_of(
+            &worker_pool,
+            &t,
+            &format!("앞 그림 {n}"),
+            "expression.create",
+        )
+        .await;
+    }
+    let (held, _, _) = enqueue_mention(
+        &su,
+        &worker_pool,
+        &t,
+        "@hermes 하나 더 (own-8136)",
+        Some(PHOTO),
+    )
+    .await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), (0, 0), "the model was never called");
+    assert!(approvals_of(&app, &t, held).await.is_empty());
+    assert_eq!(
+        last_words(agent_messages(&app, &t).await).as_deref(),
+        Some(FIRST)
+    );
+
+    // The same agent, the same moment, another person.
+    let teammate = Tenant {
+        human_id: Uuid::new_v4(),
+        ..t
+    };
+    sqlx::query(
+        "WITH m AS (INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+                    VALUES ($1, $2, 'human', 'active', '멤버 B', $1::text) RETURNING id, workspace_id), \
+              w AS (INSERT INTO workspace_membership (workspace_id, member_id, role) \
+                    SELECT workspace_id, id, 'member' FROM m) \
+         INSERT INTO membership (workspace_id, channel_id, member_id) \
+         SELECT workspace_id, $3, id FROM m",
+    )
+    .bind(teammate.human_id)
+    .bind(t.workspace_id)
+    .bind(t.channel_id)
+    .execute(&su)
+    .await
+    .expect("a teammate");
+    let (theirs, _, _) = enqueue_mention(
+        &su,
+        &worker_pool,
+        &teammate,
+        "@hermes 나도 (teammate-8136)",
+        Some(PHOTO),
+    )
+    .await;
+    drain(&w).await;
+    assert_eq!(provider.calls(), (1, 0));
+    assert_eq!(
+        approvals_of(&app, &t, theirs).await.len(),
+        1,
+        "the third place"
+    );
+
+    // The second picture lands while the model works on a request the gate let through.
+    let t = seed(&su).await;
+    pin_env(&su, &t).await;
+    add_waiting_card_of(&worker_pool, &t, "앞 그림", "expression.create").await;
+    let (run, _, _) = enqueue_mention(
+        &su,
+        &worker_pool,
+        &t,
+        "@hermes 또 (landing-8136)",
+        Some(PHOTO),
+    )
+    .await;
+    let hold = Arc::new(Hold::default());
+    provider.hold_next_call(&hold);
+    let landing = async {
+        hold.entered.notified().await;
+        add_waiting_card_of(&worker_pool, &t, "끼어든 그림", "expression.create").await;
+        hold.release.notify_one();
+    };
+    tokio::join!(drain(&w), landing);
+    assert_eq!(provider.calls(), (2, 0));
+    assert!(
+        approvals_of(&app, &t, run).await.is_empty(),
+        "refused by the proposal"
+    );
+    assert_eq!(
+        last_words(agent_messages(&app, &t).await).as_deref(),
+        Some(FIRST)
+    );
+}
+
+/// #8197: an installation without a notifier. The worker closes a card nobody answered — approval, run and
+/// card together, as its own role — a minute after the deadline, and a decision at the same moment wins
+/// or loses whole.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a_decision() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    let w = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            ..Opts::default()
+        },
+    )
+    .await;
+    provider.say(answer(
+        "만들었어요",
+        Some(&picture(32, 32)),
+        Some(&still_request()),
+    ));
+    let mut cards = Vec::new();
+    for _ in 0..2 {
+        let t = seed(&su).await;
+        pin_env(&su, &t).await;
+        let (run, _, _) = enqueue_mention(
+            &su,
+            &worker_pool,
+            &t,
+            "@hermes 하나 (late-8197)",
+            Some(PHOTO),
+        )
+        .await;
+        drain(&w).await;
+        assert_eq!(run_status(&su, run).await, "awaiting_approval");
+        cards.push((t, run));
+    }
+    let lapse = |run: Uuid, ago: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query(
+                "WITH a AS (UPDATE approval SET expires_at = now() - $2::text::interval WHERE run_id = $1) \
+                 UPDATE agent_run SET deadline_at = now() - $2::text::interval WHERE id = $1",
+            )
+            .bind(run)
+            .bind(ago)
+            .execute(&su)
+            .await
+            .expect("lapse");
+        }
+    };
+    let expired = || async {
+        w.expire_overdue_approvals_once()
+            .await
+            .expect("sweep")
+            .expired
+    };
+
+    // Just past the deadline is a notifier's, where one runs.
+    let (t, run) = &cards[0];
+    lapse(*run, "5 seconds").await;
+    assert_eq!(expired().await, 0);
+    lapse(*run, "2 minutes").await;
+    assert_eq!(expired().await, 1);
+    let approvals = approvals_of(&app, t, *run).await;
+    assert_eq!(
+        (approvals[0].status.as_str(), approvals[0].decided_by),
+        ("expired", None)
+    );
+    assert_eq!(run_status(&su, *run).await, "timed_out");
+    let card = agent_messages(&app, t)
+        .await
+        .into_iter()
+        .find(is_card)
+        .expect("the card");
+    assert_eq!(card.props["status"], "expired");
+    assert_eq!(card.props["code"], "approval_expired");
+    // The offer went with it: no picture bytes and no words of the agent stay behind.
+    let left = |t: &Tenant| {
+        let (su, workspace) = (su.clone(), t.workspace_id);
+        async move {
+            sqlx::query_as::<_, (i64, i64, i64)>(
+                "SELECT (SELECT count(*) FROM expression_draft_image WHERE workspace_id = $1), \
+                        count(*) FILTER (WHERE origin->>'prompt' IS NOT NULL), \
+                        count(*) FILTER (WHERE state = 'expired') \
+                   FROM expression_draft WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .fetch_one(&su)
+            .await
+            .expect("drafts")
+        }
+    };
+    assert_eq!(left(t).await, (0, 0, 1));
+    assert_eq!(expired().await, 0, "once");
+
+    // A person's decision holds the row: the sweep passes it by, and finds nothing after.
+    let (t, run) = &cards[1];
+    lapse(*run, "2 minutes").await;
+    let mut decision = su.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM approval WHERE run_id = $1 FOR UPDATE")
+        .bind(run)
+        .execute(&mut *decision)
+        .await
+        .expect("lock");
+    assert_eq!(expired().await, 0);
+    assert_eq!(
+        left(t).await,
+        (3, 1, 0),
+        "a passed-over card keeps its offer"
+    );
+    sqlx::query(
+        "UPDATE approval SET status = 'rejected', decided_by = $2, decided_at = now() WHERE run_id = $1",
+    )
+    .bind(run)
+    .bind(t.human_id)
+    .execute(&mut *decision)
+    .await
+    .expect("decide");
+    decision.commit().await.expect("commit");
+    assert_eq!(expired().await, 0);
+    assert_eq!(approvals_of(&app, t, *run).await[0].status, "rejected");
+}
+
+/// Every row here carries a marker and differs from the request that opens the door in one fact.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+    provider.say(answer(
+        "그렸어요!",
+        Some(&picture(32, 32)),
+        Some(&still_request()),
+    ));
+    let opts = |strict| Opts {
+        origin: Some(ORIGIN),
+        strict,
+        ..Opts::default()
+    };
+    let open = worker(&provider, &opts(true)).await;
+    let shut = worker(&provider, &opts(false)).await;
+
+    for case in [
+        "control",
+        "switch off",
+        "a string marker",
+        "a public channel",
+        "an admitted DM",
+        "a third member",
+        "an agent wrote it",
+        "the request was deleted",
+        "a child run",
+    ] {
+        let t = seed(&su).await;
+        if case != "a public channel" {
+            make_it_a_dm(&su, &t).await;
+        }
+        pin_env(&su, &t).await;
+        let (run, message, _) =
+            enqueue_mention(&su, &worker_pool, &t, &make_body(case), None).await;
+        let marker = if case == "a string marker" {
+            json!("true")
+        } else {
+            json!(true)
+        };
+        mark(&su, message, marker).await;
+        let twist = match case {
+            "an admitted DM" => Some(format!(
+                "UPDATE channel SET dm_key = 'admitted:' || id::text WHERE id = '{}'",
+                t.channel_id
+            )),
+            "a third member" => {
+                let third = Uuid::new_v4();
+                sqlx::query(
+                    "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+                     VALUES ($1, $2, 'human', 'active', '멤버 B', $3)",
+                )
+                .bind(third)
+                .bind(t.workspace_id)
+                .bind(third.to_string())
+                .execute(&su)
+                .await
+                .expect("third member");
+                Some(format!(
+                    "INSERT INTO membership (workspace_id, channel_id, member_id) \
+                     VALUES ('{}', '{}', '{third}')",
+                    t.workspace_id, t.channel_id
+                ))
+            }
+            "an agent wrote it" => Some(format!(
+                "UPDATE message SET author_member_id = '{}' WHERE id = '{message}'",
+                t.agent_id
+            )),
+            "the request was deleted" => Some(format!(
+                "UPDATE message SET state = 'deleted', deleted_at = now() WHERE id = '{message}'"
+            )),
+            "a child run" => {
+                let (parent, _, _) =
+                    enqueue_mention(&su, &worker_pool, &t, &make_body("parent-8136"), None).await;
+                Some(format!(
+                    "UPDATE agent_run SET parent_run_id = '{parent}' WHERE id = '{run}'"
+                ))
+            }
+            _ => None,
+        };
+        if let Some(sql) = twist {
+            sqlx::query(&sql).execute(&su).await.expect(case);
+        }
+        let before = provider.calls();
+        drain(if case == "switch off" { &shut } else { &open }).await;
+        let after = provider.calls();
+        let doors = after.0 - before.0;
+        let cards = agent_messages(&app, &t)
+            .await
+            .iter()
+            .filter(|m| is_card(m))
+            .count();
+        if case == "control" {
+            assert_eq!((doors, cards), (1, 1), "the control opens the door");
+        } else {
+            assert_eq!((doors, cards), (0, 0), "{case}: the door stays shut");
+            assert!(drafts_of(&app, &t).await.is_empty(), "{case}");
+            // Not a vacuous zero: the turn ran, as an ordinary streamed one.
+            assert!(after.1 > before.1, "{case}: an ordinary turn answered");
+        }
+    }
 }

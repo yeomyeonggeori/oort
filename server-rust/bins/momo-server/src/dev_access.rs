@@ -412,7 +412,12 @@ pub(crate) async fn require_dev_principal(
                 form: identity.form,
                 scopes: effective_scopes,
                 capped_scopes,
-                channel_ids: identity.channel_ids.clone(),
+                // A connection narrowed to a project carries no message scope (ADR-0236 D9). Were a route
+                // to let one through, it is in no channel rather than in all of them.
+                channel_ids: identity
+                    .channel_ids
+                    .clone()
+                    .or_else(|| identity.project_id.map(|_| Vec::new())),
             });
             let member_id = identity.member_id;
             let credential = connection_id(&identity);
@@ -1208,6 +1213,7 @@ mod tests {
             form: momo_auth::dev_token::DevForm::Access,
             scopes: Vec::new(),
             channel_ids: None,
+            project_id: None,
             role: "member".to_string(),
             session_id: Some(session),
             label: String::new(),
@@ -1426,6 +1432,7 @@ mod tests {
             form: DevForm::Card,
             scopes: DEV_SCOPES.iter().map(|s| (*s).to_string()).collect(),
             channel_ids: None,
+            project_id: None,
             role: "owner".to_string(),
             session_id: None,
             label: "노트북".to_string(),
@@ -1545,6 +1552,7 @@ mod tests {
             form: DevForm::Card,
             scopes: DEV_SCOPES.iter().map(|s| (*s).to_string()).collect(),
             channel_ids: None,
+            project_id: None,
             role: "member".to_string(),
             session_id: None,
             label: "노트북".to_string(),
@@ -1794,6 +1802,7 @@ mod tests {
             form: DevForm::Card,
             scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
             channel_ids: None,
+            project_id: None,
             role: role.to_owned(),
             session_id: None,
             label: "card".to_owned(),

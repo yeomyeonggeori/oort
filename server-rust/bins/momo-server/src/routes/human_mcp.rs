@@ -544,6 +544,8 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 apps: None,
                 // ADR-0170 증보 2026-11-01 (#4884): not one of the five arguments either.
                 suppress_unfurl: None,
+                // ADR-0218 §22 (#8136): the app's 「만들기」 form, not a tool argument.
+                expression_make: None,
             };
             let (_created, Json(message)) = crate::routes::messages::send(
                 State(state.clone()),
@@ -804,13 +806,22 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             encode(&row)
         }
         TOOL_WORK_CREATE => {
-            let request: CreateWorkItemRequest = serde_json::from_value(arguments.clone())
-                .map_err(|_| ToolError::InvalidArguments)?;
-            // The tool makes channel items only: a connection does not reach projects (ADR-0236 D9).
-            if request.client_request_id.is_none()
-                || request.home_channel_id.is_none()
-                || request.project_id.is_some()
-            {
+            // An optional argument may be `null` in a tool call; over REST a `null` owner is a 400.
+            let mut arguments = arguments.clone();
+            if arguments.get("homeChannelId").is_some_and(Value::is_null) {
+                if let Some(named) = arguments.as_object_mut() {
+                    named.remove("homeChannelId");
+                }
+            }
+            let request: CreateWorkItemRequest =
+                serde_json::from_value(arguments).map_err(|_| ToolError::InvalidArguments)?;
+            // A connection narrowed to a project makes that project's items and needs to name nothing; any
+            // other names a home channel, and none reaches a project it is not narrowed to (ADR-0236 D9).
+            let names_its_owner = match caller.identity.project_id {
+                Some(_) => true,
+                None => request.home_channel_id.is_some() && request.project_id.is_none(),
+            };
+            if request.client_request_id.is_none() || !names_its_owner {
                 return Err(ToolError::InvalidArguments);
             }
             work_budget()?;

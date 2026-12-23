@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+use crate::cutout;
 use crate::media::{self, Processed, Rejected, Rendition, ALLOCATION_LIMIT};
 use crate::{ImageInfo, INPUT_BYTES};
 use render::{Canvas, Pose, Tile};
@@ -136,6 +137,22 @@ impl SourceFrom {
             SourceFrom::Server => INPUT_BYTES,
         }
     }
+}
+
+/// What the assembler may do beyond the request's own values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Finish {
+    /// Exactly what was asked: the picture as it is, at the size of the request. A result over a cap
+    /// is that candidate's failure (G3.8). The Agent Port tool, whose caller chose the size and can
+    /// ask again with the same picture.
+    #[default]
+    AsAsked,
+    /// ADR-0218 §22 R9 · R10, the hosted door only: the one picture of an answer becomes a sticker.
+    /// A flat background is taken off and the subject fills the picture box; a candidate over a cap is
+    /// assembled again **from the same picture** at the next smaller size. Frames, delays and the four
+    /// plays never change.
+    Sticker,
 }
 
 impl AssembleRequest {
@@ -254,7 +271,8 @@ pub enum AssembleError {
     #[serde(rename = "assembly_source_too_large")]
     #[error("the picture is too large")]
     SourceTooLarge,
-    /// The measured size of the assembled GIF, never shrunk and retried (G3.8). Normally it is
+    /// The measured size of the assembled GIF (G3.8): never cut down to fit, and tried at a smaller
+    /// size only under [`Finish::Sticker`], whose last measured size this then is. Normally it is
     /// over 1 MiB. The D3 path that follows also caps the small rendition (256 KiB): a GIF that
     /// fits 1 MiB but not that cap ends here too, and then `bytes` is the assembled size, which
     /// can be below 1 MiB.
@@ -410,28 +428,41 @@ impl Scene {
     fn build(
         request: &AssembleRequest,
         source: &[u8],
+        finish: Finish,
         end: Instant,
         allocation: u64,
     ) -> Result<Scene, AssembleError> {
-        let (mut rgba, fill) = decode_source(source, end, allocation)?;
+        let Source {
+            mut rgba,
+            fill,
+            bare,
+        } = decode_source(source, finish, end, allocation)?;
         render::premultiply(&mut rgba);
         let (w, h) = rgba.dimensions();
         let box_px = render::box_px(request.size);
-        let mut tiles: Vec<Option<Tile>> = (0..4).map(|_| None).collect();
+        // The parts of the picture this request shows, by tile.
+        let mut cells: Vec<(usize, Rect)> = Vec::new();
         match &request.motion {
-            Motion::Preset { .. } => tiles[0] = Some(render::fit_tile(&rgba, 0, 0, w, h, box_px)),
+            Motion::Preset { .. } => cells.push((0, (0, 0, w, h))),
             Motion::Sprite {
                 frames, sequence, ..
             } => {
                 for &cell in sequence {
-                    if tiles[cell as usize].is_none() {
-                        expire(end)?;
-                        let (x, y, cw, ch) = render::cell_rect(w, h, *frames, cell)
+                    if cells.iter().all(|(known, _)| *known != cell as usize) {
+                        let rect = render::cell_rect(w, h, *frames, cell)
                             .ok_or(AssembleError::SourceInvalid)?;
-                        tiles[cell as usize] = Some(render::fit_tile(&rgba, x, y, cw, ch, box_px));
+                        cells.push((cell as usize, rect));
                     }
                 }
             }
+        }
+        if bare {
+            trim(&rgba, &mut cells);
+        }
+        let mut tiles: Vec<Option<Tile>> = (0..4).map(|_| None).collect();
+        for (cell, (x, y, cw, ch)) in cells {
+            expire(end)?;
+            tiles[cell] = Some(render::fit_tile(&rgba, x, y, cw, ch, box_px));
         }
         Ok(Scene {
             size: request.size,
@@ -457,7 +488,34 @@ impl Scene {
     }
 }
 
+/// A part of the picture: `x, y, w, h`.
+type Rect = (u32, u32, u32, u32);
+
+/// Cut the empty room around the subject off every cell. All cells lose the **same** room (what is
+/// empty in every one of them), so the poses of a sheet keep their places and sizes to each other.
+fn trim(rgba: &RgbaImage, cells: &mut [(usize, Rect)]) {
+    let shared = cells
+        .iter()
+        .filter_map(|(_, rect)| cutout::subject_box(rgba, *rect))
+        .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
+    let Some((x0, y0, x1, y1)) = shared else {
+        return;
+    };
+    for (_, rect) in cells {
+        *rect = (rect.0 + x0, rect.1 + y0, x1 - x0 + 1, y1 - y0 + 1);
+    }
+}
+
 // ---- source -----------------------------------------------------------------------------
+/// The picture, decoded.
+struct Source {
+    rgba: RgbaImage,
+    /// The colour of the margin (edge median); `None` is transparent.
+    fill: Option<[u8; 3]>,
+    /// The picture stands on nothing: its background was taken off, or it came without one.
+    bare: bool,
+}
+
 struct TimedReader<'a> {
     input: Cursor<&'a [u8]>,
     end: Instant,
@@ -498,9 +556,10 @@ fn late(error: AssembleError, end: Instant) -> AssembleError {
 /// full-resolution decode under the same limits as every other decode of this crate.
 fn decode_source(
     bytes: &[u8],
+    finish: Finish,
     end: Instant,
     allocation: u64,
-) -> Result<(RgbaImage, Option<[u8; 3]>), AssembleError> {
+) -> Result<Source, AssembleError> {
     let (format, claimed) = input::check(bytes).map_err(|_| AssembleError::SourceInvalid)?;
     expire(end)?;
     let mut reader = ImageReader::with_format(
@@ -553,9 +612,18 @@ fn decode_source(
     let mut image =
         DynamicImage::from_decoder(decoder).map_err(|_| late(AssembleError::SourceInvalid, end))?;
     image.apply_orientation(orientation);
-    let rgba = image.into_rgba8();
+    let mut rgba = image.into_rgba8();
+    let mut bare = false;
+    if finish == Finish::Sticker {
+        expire(end)?;
+        // At most 2048 x 2048 is worked on, so the copy and the visited marks (20 MiB) stand where
+        // the codec's buffers stood; anything the function is not sure of comes back as it was.
+        let cut = cutout::erase(&rgba);
+        bare = cut.outcome != cutout::Outcome::Untouched;
+        rgba = cut.image;
+    }
     let fill = render::edge_fill(&rgba);
-    Ok((rgba, fill))
+    Ok(Source { rgba, fill, bare })
 }
 
 /// The native buffer, its RGBA copy, the codec scratch and the source bytes must fit the 192 MiB
@@ -681,13 +749,39 @@ pub fn assemble_in_process(
     from: SourceFrom,
     end: Instant,
 ) -> Result<Vec<Outcome>, AssembleError> {
-    assemble_within(request, source, from, end, ALLOCATION_LIMIT)
+    assemble_within(
+        request,
+        source,
+        from,
+        Finish::AsAsked,
+        end,
+        ALLOCATION_LIMIT,
+    )
+}
+
+/// [`assemble_in_process`] as the hosted door finishes a picture ([`Finish::Sticker`]).
+#[doc(hidden)]
+pub fn assemble_sticker_in_process(
+    request: &AssembleRequest,
+    source: &[u8],
+    from: SourceFrom,
+    end: Instant,
+) -> Result<Vec<Outcome>, AssembleError> {
+    assemble_within(
+        request,
+        source,
+        from,
+        Finish::Sticker,
+        end,
+        ALLOCATION_LIMIT,
+    )
 }
 
 fn assemble_within(
     request: &AssembleRequest,
     source: &[u8],
     from: SourceFrom,
+    finish: Finish,
     end: Instant,
     allocation: u64,
 ) -> Result<Vec<Outcome>, AssembleError> {
@@ -696,19 +790,60 @@ fn assemble_within(
         return Err(AssembleError::SourceTooLarge);
     }
     expire(end)?;
-    let scene = Scene::build(request, source, end, allocation)?;
-    collect(Plan::of(request), |plan| candidate(&scene, plan, end))
+    let plans = Plan::of(request);
+    let mut outcomes = {
+        let scene = Scene::build(request, source, finish, end, allocation)?;
+        collect(&plans, |plan| candidate(&scene, plan, end))?
+    };
+    if finish == Finish::Sticker {
+        let mut smaller: Option<Scene> = None;
+        refit(request.size, &mut outcomes, |size, slot| {
+            if smaller.as_ref().is_none_or(|scene| scene.size != size) {
+                let request = AssembleRequest {
+                    size,
+                    ..request.clone()
+                };
+                smaller = Some(Scene::build(&request, source, finish, end, allocation)?);
+            }
+            let scene = smaller.as_ref().ok_or(AssembleError::Unavailable)?;
+            candidate(scene, &plans[slot], end)
+        });
+    }
+    Ok(outcomes)
+}
+
+/// ADR-0218 §22 R9: assemble the candidates that came out too large again, one size of [`SIZES`] down
+/// at a time, so a candidate is assembled at most `SIZES.len()` times. The others keep the size that was
+/// asked for. All of it is inside the call's one child, one slot and one clock: when that runs out (or
+/// anything else breaks) **what stands stays**, and a candidate that never fitted keeps the size it was
+/// last measured at.
+fn refit(
+    asked: u32,
+    outcomes: &mut [Outcome],
+    mut again: impl FnMut(u32, usize) -> Result<Candidate, AssembleError>,
+) {
+    for size in SIZES.into_iter().rev().filter(|size| *size < asked) {
+        for (slot, outcome) in outcomes.iter_mut().enumerate() {
+            if outcome.is_ok() {
+                continue;
+            }
+            match again(size, slot) {
+                made @ (Ok(_) | Err(AssembleError::OutputTooLarge { .. })) => *outcome = made,
+                Err(_) => return,
+            }
+        }
+    }
 }
 
 /// One outcome per plan, in order. Too large is a property of that candidate and stays in its own
 /// place; running out of time or a broken invariant ends the whole call (nothing is half done).
 fn collect(
-    plans: Vec<Plan>,
+    plans: &[Plan],
     mut build: impl FnMut(&Plan) -> Result<Candidate, AssembleError>,
 ) -> Result<Vec<Outcome>, AssembleError> {
     let mut outcomes = Vec::new();
     for plan in plans {
-        match build(&plan) {
+        match build(plan) {
             Ok(done) => outcomes.push(Ok(done)),
             Err(e @ AssembleError::OutputTooLarge { .. }) => outcomes.push(Err(e)),
             Err(e) => return Err(e),
@@ -801,6 +936,8 @@ fn from_wire(wire: WireResult) -> Result<Vec<Outcome>, AssembleError> {
 struct Job {
     request: AssembleRequest,
     from: SourceFrom,
+    #[serde(default)]
+    finish: Finish,
     budget_ms: u64,
 }
 
@@ -824,7 +961,14 @@ pub fn child_main() -> i32 {
             serde_json::from_slice(&input[4..4 + len]).map_err(|_| AssembleError::Unavailable)?;
         // Finish a little before the parent's kill so the answer is a clean `Timeout`.
         let budget = Duration::from_millis(job.budget_ms / 10 * 9);
-        assemble_in_process(&job.request, &input[4 + len..], job.from, started + budget)
+        assemble_within(
+            &job.request,
+            &input[4 + len..],
+            job.from,
+            job.finish,
+            started + budget,
+            ALLOCATION_LIMIT,
+        )
     })();
     match serde_json::to_writer(io::stdout().lock(), &to_wire(result)) {
         Ok(()) => 0,
@@ -892,6 +1036,33 @@ pub async fn try_assemble_with_program(
     assemble_with_program(program, deadline, request, source, from, permit).await
 }
 
+/// [`try_assemble_with_program`] as the hosted door finishes a picture ([`Finish::Sticker`]). The slot,
+/// the child and the clock are the same **one** of each, however many sizes are tried.
+pub async fn try_assemble_sticker_with_program(
+    program: &Path,
+    deadline: Duration,
+    request: &AssembleRequest,
+    source: Vec<u8>,
+    from: SourceFrom,
+    slots: &Arc<Semaphore>,
+) -> Result<Vec<Outcome>, AssembleError> {
+    request.validate()?;
+    let permit = slots
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| AssembleError::Busy)?;
+    run_job(
+        program,
+        deadline,
+        request,
+        source,
+        from,
+        Finish::Sticker,
+        permit,
+    )
+    .await
+}
+
 #[doc(hidden)]
 pub async fn assemble_with_program(
     program: &Path,
@@ -899,6 +1070,27 @@ pub async fn assemble_with_program(
     request: &AssembleRequest,
     source: Vec<u8>,
     from: SourceFrom,
+    permit: OwnedSemaphorePermit,
+) -> Result<Vec<Outcome>, AssembleError> {
+    run_job(
+        program,
+        deadline,
+        request,
+        source,
+        from,
+        Finish::AsAsked,
+        permit,
+    )
+    .await
+}
+
+async fn run_job(
+    program: &Path,
+    deadline: Duration,
+    request: &AssembleRequest,
+    source: Vec<u8>,
+    from: SourceFrom,
+    finish: Finish,
     permit: OwnedSemaphorePermit,
 ) -> Result<Vec<Outcome>, AssembleError> {
     // Everything that needs no child is answered before one starts.
@@ -909,6 +1101,7 @@ pub async fn assemble_with_program(
     let job = Job {
         request: request.clone(),
         from,
+        finish,
         budget_ms: u64::try_from(deadline.as_millis()).unwrap_or(u64::MAX),
     };
     let header = serde_json::to_vec(&job).map_err(|_| AssembleError::Unavailable)?;
@@ -1282,7 +1475,7 @@ mod tests {
         let script = |results: Vec<Result<Candidate, AssembleError>>| {
             let mut calls = 0;
             let mut results = results.into_iter();
-            let out = collect(plans(), |_| {
+            let out = collect(&plans(), |_| {
                 calls += 1;
                 results.next().expect("one result per call")
             });
@@ -1312,6 +1505,69 @@ mod tests {
         assert_eq!((out.err(), calls), (Some(AssembleError::Timeout), 2));
         let (out, calls) = script(vec![Err(AssembleError::Unavailable)]);
         assert_eq!((out.err(), calls), (Some(AssembleError::Unavailable), 1));
+    }
+
+    #[test]
+    fn a_candidate_that_is_too_large_goes_down_one_size_at_a_time_and_nothing_made_is_lost() {
+        let big = |bytes| AssembleError::OutputTooLarge { bytes };
+        let start = || -> Vec<Outcome> {
+            vec![
+                Err(big(3)),
+                Ok(dummy(MotionKind::Wobble)),
+                Err(big(3_000_000)),
+            ]
+        };
+        let run = |asked, script: Vec<Result<Candidate, AssembleError>>| {
+            let (mut outcomes, mut calls) = (start(), Vec::new());
+            let mut script = script.into_iter();
+            refit(asked, &mut outcomes, |size, slot| {
+                calls.push((size, slot));
+                script.next().expect("one answer per call")
+            });
+            let shape: Vec<Result<MotionKind, AssembleError>> =
+                outcomes.into_iter().map(|o| o.map(|c| c.motion)).collect();
+            (shape, calls)
+        };
+        // Only what missed is made again; what fitted at 360 is not tried at 240.
+        let (out, calls) = run(
+            480,
+            vec![
+                Ok(dummy(MotionKind::Bounce)),
+                Err(big(2_000_000)),
+                Ok(dummy(MotionKind::Pulse)),
+            ],
+        );
+        assert_eq!(calls, [(360, 0), (360, 2), (240, 2)]);
+        assert_eq!(
+            out,
+            [
+                Ok(MotionKind::Bounce),
+                Ok(MotionKind::Wobble),
+                Ok(MotionKind::Pulse)
+            ]
+        );
+        // Never fitted: the last measured size, not the first.
+        let (out, calls) = run(360, vec![Err(big(1)), Err(big(1_500_000))]);
+        assert_eq!(calls, [(240, 0), (240, 2)]);
+        assert_eq!(
+            out,
+            [Err(big(1)), Ok(MotionKind::Wobble), Err(big(1_500_000))]
+        );
+        // The smallest size has nowhere to go.
+        assert_eq!(run(240, vec![]).1, []);
+        // Out of time or broken on the way down: what stands stays, and nothing more is started.
+        for stop in [AssembleError::Timeout, AssembleError::Unavailable] {
+            let (out, calls) = run(480, vec![Ok(dummy(MotionKind::Bounce)), Err(stop)]);
+            assert_eq!(calls, [(360, 0), (360, 2)]);
+            assert_eq!(
+                out,
+                [
+                    Ok(MotionKind::Bounce),
+                    Ok(MotionKind::Wobble),
+                    Err(big(3_000_000))
+                ]
+            );
+        }
     }
 }
 
@@ -1411,6 +1667,140 @@ mod in_process {
     }
     const LONG: Duration = Duration::from_secs(60);
 
+    fn sticker(request: &AssembleRequest, source: &[u8]) -> Vec<Outcome> {
+        let end = Instant::now() + LONG;
+        assemble_sticker_in_process(request, source, SourceFrom::Server, end).unwrap()
+    }
+    fn frames(candidate: &Candidate) -> Vec<RgbaImage> {
+        use image::AnimationDecoder;
+        image::codecs::gif::GifDecoder::new(Cursor::new(candidate.gif()))
+            .unwrap()
+            .into_frames()
+            .map(|frame| frame.unwrap().into_buffer())
+            .collect()
+    }
+    /// The visible part of a frame: `(x0, y0, x1, y1)`.
+    fn seen(frame: &RgbaImage) -> (u32, u32, u32, u32) {
+        cutout::subject_box(frame, (0, 0, frame.width(), frame.height())).unwrap()
+    }
+
+    #[test]
+    fn a_sticker_stands_on_nothing_and_fills_its_box_while_the_plain_call_keeps_the_picture() {
+        // A block of 512 x 256 in the middle of a 1024 px picture on one flat colour.
+        let mut img = RgbaImage::from_pixel(1024, 1024, Rgba([240, 240, 240, 255]));
+        for y in 384..640 {
+            for x in 256..768 {
+                img.put_pixel(x, y, Rgba([200, 30, 30, 255]));
+            }
+        }
+        let source = encoded(DynamicImage::ImageRgba8(img));
+        let asked = request(Preset::Sparkle, 240);
+        let made = sticker(&asked, &source);
+        let made = made[0].as_ref().unwrap();
+        for frame in frames(made) {
+            // Row 40 is above the block and clear of the corner stars.
+            assert_eq!(frame.get_pixel(120, 40).0[3], 0, "no background is left");
+            let row: Vec<u32> = (0..240)
+                .filter(|x| frame.get_pixel(*x, 120).0[3] > 0)
+                .collect();
+            let (first, last) = (row[0], *row.last().unwrap());
+            assert!(
+                (23..=25).contains(&first),
+                "the subject fills the 80% box: {first}"
+            );
+            assert!((214..=216).contains(&last), "{last}");
+        }
+        assert_eq!((made.frames(), made.duration_ms()), (20, 1_000));
+        assert_eq!(made.media.small.info.width, 128);
+
+        let end = Instant::now() + LONG;
+        let plain = assemble_in_process(&asked, &source, SourceFrom::Server, end).unwrap();
+        let first = &frames(plain[0].as_ref().unwrap())[0];
+        assert_eq!(first.get_pixel(120, 40).0, [240, 240, 240, 255]);
+        assert_eq!(
+            first.get_pixel(40, 120).0,
+            [240, 240, 240, 255],
+            "the block starts at 72"
+        );
+    }
+
+    #[test]
+    fn a_picture_with_a_scene_behind_it_is_left_exactly_as_the_plain_call_makes_it() {
+        let scene = RgbImage::from_fn(200, 200, |x, y| Rgb([x as u8, y as u8, 90]));
+        let source = encoded(DynamicImage::ImageRgb8(scene));
+        let asked = request(Preset::Wobble, 240);
+        let end = Instant::now() + LONG;
+        let plain = assemble_in_process(&asked, &source, SourceFrom::Server, end).unwrap();
+        assert_eq!(
+            sticker(&asked, &source)[0].as_ref().unwrap().sha256(),
+            plain[0].as_ref().unwrap().sha256()
+        );
+    }
+
+    #[test]
+    fn the_poses_of_a_sheet_keep_their_places_to_each_other() {
+        // Two cells of 200 x 200: the same 60 px square, 50 px higher in the second.
+        let mut sheet = RgbaImage::from_pixel(400, 200, Rgba([20, 200, 90, 255]));
+        for (left, top) in [(70, 110), (270, 60)] {
+            for y in top..top + 60 {
+                for x in left..left + 60 {
+                    sheet.put_pixel(x, y, Rgba([200, 30, 30, 255]));
+                }
+            }
+        }
+        let asked = AssembleRequest {
+            motion: Motion::Sprite {
+                frames: 2,
+                sequence: vec![0, 1],
+                frame_ms: 100,
+            },
+            size: 240,
+        };
+        let source = encoded(DynamicImage::ImageRgba8(sheet));
+        let made = sticker(&asked, &source);
+        let made = frames(made[0].as_ref().unwrap());
+        let (low, high) = (seen(&made[0]), seen(&made[1]));
+        assert_eq!((low.0, low.2), (high.0, high.2), "the same column");
+        assert_eq!(low.1 - high.1, 50, "still 50 px apart");
+        assert_eq!(
+            (low.2 - low.0 + 1, low.3 - low.1 + 1),
+            (60, 60),
+            "never enlarged"
+        );
+    }
+
+    /// Colour noise inside a flat frame: heavy at every size, and the frame comes off.
+    fn heavy(side: u32) -> Vec<u8> {
+        let mut state = 0x9E37_79B9u32;
+        let room = side / 8;
+        let img = RgbaImage::from_fn(side, side, |x, y| {
+            if x < room || y < room || x >= side - room || y >= side - room {
+                return Rgba([250, 250, 250, 255]);
+            }
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let b = state.to_le_bytes();
+            Rgba([b[1] % 200, b[2] % 200, b[3] % 200, 255])
+        });
+        encoded(DynamicImage::ImageRgba8(img))
+    }
+
+    #[test]
+    fn a_result_over_the_cap_is_made_again_smaller_from_the_same_picture_and_says_its_real_size() {
+        let source = heavy(640);
+        let asked = request(Preset::Bounce, 360);
+        let end = Instant::now() + LONG;
+        let plain = assemble_in_process(&asked, &source, SourceFrom::Server, end).unwrap();
+        assert!(
+            matches!(plain[0], Err(AssembleError::OutputTooLarge { .. })),
+            "the plain call never shrinks: {plain:?}"
+        );
+        let made = sticker(&asked, &source);
+        let made = made[0].as_ref().unwrap();
+        assert_eq!((made.info().width, made.info().height), (240, 240));
+        assert_eq!((made.frames(), made.duration_ms()), (16, 640));
+        assert!(made.bytes() <= MAX_CANDIDATE_BYTES);
+    }
+
     #[test]
     fn checks_that_need_no_work_come_first_and_in_a_fixed_order() {
         let png = bar(64);
@@ -1440,7 +1830,14 @@ mod in_process {
     #[test]
     fn the_frame_loop_stops_at_the_deadline_instead_of_finishing_every_frame() {
         let req = request(Preset::Sparkle, 480);
-        let scene = Scene::build(&req, &bar(384), Instant::now() + LONG, ALLOCATION_LIMIT).unwrap();
+        let scene = Scene::build(
+            &req,
+            &bar(384),
+            Finish::AsAsked,
+            Instant::now() + LONG,
+            ALLOCATION_LIMIT,
+        )
+        .unwrap();
         let plan = Plan::of(&req).remove(0);
         let started = Instant::now();
         let result = candidate(&scene, &plan, Instant::now() + Duration::from_millis(30));
@@ -1461,9 +1858,9 @@ mod in_process {
             Rgb([9, 9, 9]),
         )));
         let need = 3_000_000 + 4_000_000 + SCRATCH + rgb.len() as u64;
-        assert!(decode_source(&rgb, end, need).is_ok());
+        assert!(decode_source(&rgb, Finish::AsAsked, end, need).is_ok());
         assert_eq!(
-            decode_source(&rgb, end, need - 1).err(),
+            decode_source(&rgb, Finish::AsAsked, end, need - 1).err(),
             Some(AssembleError::Timeout)
         );
         // RGBA8 is already the working format: no second copy is budgeted.
@@ -1473,15 +1870,23 @@ mod in_process {
             Rgba([9, 9, 9, 255]),
         )));
         let need = 4_000_000 + SCRATCH + rgba.len() as u64;
-        assert!(decode_source(&rgba, end, need).is_ok());
+        assert!(decode_source(&rgba, Finish::AsAsked, end, need).is_ok());
         assert_eq!(
-            decode_source(&rgba, end, need - 1).err(),
+            decode_source(&rgba, Finish::AsAsked, end, need - 1).err(),
             Some(AssembleError::Timeout)
         );
         // And the whole call carries the limit it was given down to that check.
         let req = request(Preset::Pulse, 240);
         assert_eq!(
-            assemble_within(&req, &rgb, SourceFrom::Request, end, 20 * 1024 * 1024).err(),
+            assemble_within(
+                &req,
+                &rgb,
+                SourceFrom::Request,
+                Finish::AsAsked,
+                end,
+                20 * 1024 * 1024
+            )
+            .err(),
             Some(AssembleError::Timeout)
         );
     }
@@ -1534,11 +1939,11 @@ mod in_process {
             let bytes = jpeg_turned(&image, orientation);
             let need = native + turned + copy + SCRATCH + bytes.len() as u64;
             assert!(
-                decode_source(&bytes, end, need).is_ok(),
+                decode_source(&bytes, Finish::AsAsked, end, need).is_ok(),
                 "orientation {orientation} fits the budget it is owed"
             );
             assert_eq!(
-                decode_source(&bytes, end, need - 1).err(),
+                decode_source(&bytes, Finish::AsAsked, end, need - 1).err(),
                 Some(AssembleError::Timeout),
                 "orientation {orientation}: one byte under that budget"
             );
@@ -1623,7 +2028,14 @@ mod in_process {
         // The D3 re-encode writes its own loop count, so this is the only place the assembled
         // GIF's own header, loop, delays and extensions can be seen.
         let req = request(Preset::Pulse, 240);
-        let scene = Scene::build(&req, &bar(192), Instant::now() + LONG, ALLOCATION_LIMIT).unwrap();
+        let scene = Scene::build(
+            &req,
+            &bar(192),
+            Finish::AsAsked,
+            Instant::now() + LONG,
+            ALLOCATION_LIMIT,
+        )
+        .unwrap();
         let gif = first_pass(&scene, &Plan::of(&req).remove(0), Instant::now() + LONG).unwrap();
         let g = blocks(&gif);
         assert_eq!(g.version, b"GIF89a");

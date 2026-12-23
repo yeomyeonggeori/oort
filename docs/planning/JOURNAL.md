@@ -3,6 +3,13 @@
 > 세션 종료 시 공용 계약에 따라 짧은 항목을 맨 위에 추가한다.
 > **로테이션(2026-09-01 재편):** 이 파일은 최근 20항목만 담는다. 갱신할 때 초과분은 지운다 — 지난 항목의 정본은 git 이력이다(2026-12-04, 보관 폴더를 내림).
 
+## 2026-12-23 · Opus 5.6 planner(+워커) · ★v0.1.49 승격·서버 배포(migration 308·320), 앱은 뒤따라
+
+- v0.1.48 서버 배포(12-22 12:03~12:06, 원장 186 → 307) 다음 날 새벽에 작은 판으로 올렸다. 승격 #8215 · #8224, 빌드 `93e230c65`, 발행 런 51153185865 시도 1 success, `ort-payload: source=` 두 아키 모두 `own-image@sha256:90de32c2…`, SLSA v1은 list 둘 확인.
+- oort-team 7건 SUCCESS(05:02~05:08 KST). **relay 먼저 → 옛 relay 꺼짐 확인 → api**(#5393) → agent-worker · notifier → webhook-sender → caddy. `applied=2 skipped=307 total=309`, 원장 309. 변수 차이는 공유 이미지 하나, 새 프로젝트 길 셋이 404 → 401, 무인증 GET 5xx 0, Hermes · Centrifugo · postgres 불변. 05:16까지 오류 0.
+- 태그와 Release는 owner 승인 뒤 같은 날 10:09(KST)에 게시하고 pin을 맞췄다. 맥 · 폰 앱은 서버 배포 승인에 들어 있지 않아 따로 승인받아 만드는 중이다. 로그인이 필요한 화면과 쓰기는 운영에서 보지 않았다(미검증).
+- 교훈: ① 시험이 모두 초록이어도 배포 빌드가 하얀 화면일 수 있어, 배포 빌드를 실제로 여는 `gate:app-opens`를 더했다(#8207). ② 같은 커밋이 한 번 빨갛다 초록이면 다시 돌리기 전에 까닭을 잰다 — 여덟 번에 한 번 깨지던 해시 비교 시험(#8218)도, 안내가 가려지던 진짜 버그(#8225)도 그렇게 찾았다. ③ `scripts/oort upgrade`는 서비스를 한꺼번에 `up -d` 하므로 relay 먼저를 보장하지 않는다(실제로 겹치는지는 재지 않음). CHANGELOG에 차례를 따로 적었다.
+
 ## 2026-12-04~05 · Fable planner(+Gemini 4 Neon 워커 · Sonnet 5.5 검수) · ★정리 물결 — 본 작업 전에 저장소·게이트·시험을 줄임 (#6287)
 
 - 12-04 오후에 새 기능 칸을 멈추고 정리를 먼저 했다. 정리 PR 36건 가운데 35건 착륙(지운 줄 약 16만 · 더한 줄 약 1만 6천, 화면·동작 변화 0). 구역: 게이트·CI 다이어트 · DB 시험 준비 코드 한곳으로 · 낡은 문서·스크립트 내림 · 웹·폰의 죽은 코드와 겹치는 시험 · 야간 보안 잡 수리. 꼬리는 #6354(PR #6375).
@@ -222,14 +229,3 @@
 - **레인**: grok 리뷰어 C 사보타주가 실구멍 4건을 잡음(sweep GRANT 누락·bash -n 파일 인자·잠금 문자열·트리거 읽기 테이블). 기계 수면(02:30~09:30)·네트워크 중단(10:00~14:30)으로 grok 세션 3회 정지 → `-c` 재개/재스폰. 성재 질의 「grok 네이티브 서브에이전트?」 → Claude 모델 한정으로 불가, 하이브리드 결정(메모리·PIPELINE 후속).
 - **다음**: E2E-A 그록봇(발행 이미지) → SH-11a → v0.1.6 편성.
 - **19:1x 보강**: 배치 ct(v0.1.5 매니페스트 #2469)·cu(스냅샷 98 #2470)·cv(ADR-0004 증보 4 Proposed #2473 — webhook 마스터키 분리·D2 택일 (a) 이행 복사 권고·rate 예산, **성재 결재 대기**)·cw(#2468 기기 목록·해제 라우트 → #2029 closed, uxui 후속 #2476) main. uxui 워커: PR #2485(오버레이 층 이름표) 완료·#2476 진행 중. Docker 스크래치 9.5GB 회수. 다음 세션 진입점: `claudedocs/resume-2026-09-07/RESUME.md` 맨 끝 「재개 체크리스트」.
-
-## 2026-09-10 (낮) · Fable · ★ADR-0185 Accepted 집행 — SH-12 온보딩 5/6 main + SH-11 플랫폼 중립화(e·e-2·b·c·host-network) main + 워커 레인 Grok Build 복귀 — 스냅샷 97
-
-- **성재 결재(09-10)**: ①「결정 없이 재개, 다음 순서 진행」 ②**ADR-0185 권고안 그대로 Accept**(D-A (3) 절충 · D-B (b) 시드 유지+온보딩 덮어쓰기(v0.1.5) · D-C (iii) 첫 에이전트 연결) → #2330 ③「다시 fable orchestrator 모드, **grok build grok 4.6 적극 활용**」 → PIPELINE §1/§3/§5 갱신 #2357(Grok Build CLI 워커·리뷰어 C, Cursor CLI 폴백).
-- **SH-12 제로베이스 온보딩(ADR-0185)**: SH-12a #2301(claim 뒤 first-run 복원) · **SH-12b-e #2331**(E1 워크스페이스 rename PATCH·E2 오너 핸들, ban 검사·fan-out, R2) · **SH-12c #2333**(S2 팀원 초대·skip 탈출구, design-review R1 FAIL B1·H1→R2 PASS: claim→S2 세션 복원 hold 순서·마커 선기록) · **SH-12d-e #2334**(첫 에이전트 활성 킥오프, R2: hosted 오프너 게이트웨이 레일·advisory lock) · **SH-12d-w #2335**(no-active-agent hold 해제) — 전부 main. **SH-12b-w #2332(S1 내 워크스페이스·내 이름)**: design-review R1 FAIL(H3: 영문 오류 카피·세션 정체성 미갱신·실패 출구/설정 컨트롤 부재) → R2 FAIL(H2: S2 skip이 S1 pending 소거·설정 stale 409) → **R3 진행**. SH-12e #2336 = S1 뒤.
-- **SH-11 플랫폼 중립화(ADR-0184)**: **SH-11e #2325**(day-2 v2 T2: oort_tier()·backup/restore over URL·doctor SQL-over-URL·/healthz schema; R2: T2 오리진 선택기 스킵리스트·스탬프 없으면 명시 --tier) · **SH-11e-2 #2346**(런타임 이미지 PGDG client 18 + python3, in-image T2 doctor/backup 실측 +12.4 MB) · **host-network 행 #2340**(127.0.0.1 파생 + network_mode: host 오버레이 — E2E-A A3/A4 재현성) · **SH-11c #2377**(AWS Lightsail/EC2 T1 terraform·cloud-init·IAM·비용 가드, R2: 클론 핀 fail-closed) · **SH-11b #2379**(Fly T1 fly.toml·entrypoint, R2: compose 세트에 web 서비스 = doctor 정합) — 전부 main(감사 랜딩). **SH-11d #2386**(Cloudflare T3 엣지, R2: 시험 가드 3 강화) main. 잔여 nits #2328(T2 스탬프 emit·키 42·앵커 grep 등 8항목)·#2347(origin 폴백·id 핀·pg_dump rc·python3 핀) main. SH-11a(Railway 실배포)는 최종 단계. E2E-A 문서 정정 #2326 main. 잔여 nits #2328·#2347(T2 스탬프 emit·앵커 grep·python3 핀 등).
-- **A6 #2327**: momo-core `approvalConsequence` 빈 이름 조사 결함 재현·수리 — design-review R1 FAIL(H2: 사실 행 동어반복·재개 행 `??`) → R2 FAIL(H1: 재발급 런치 시드에 폴백 문구) → R3 PASS → main. SH-12c 잔여 #2356 main. hostedRoutineLabel 빈 핸들 식별자 #2395 main.
-- **레인 실측**: Grok Build CLI 워커 8기·리뷰어 C 7기 — PR 전부 산출, 리뷰 판정은 사보타주·PG 실측·감사 문서까지 구체적(planner 재판정으로 수용). 연결 끊김 시 `-c` 재개 유효. 워크트리별 FETCH_HEAD 함정(리뷰어를 옛 헤드에서 시작 → 재발사). 병렬 랜딩은 STATUS.md·SH-11f 표·local_gate 케이스가 매번 충돌 → planner union 규칙(행 둘 다·notes 병합·README 링크 행) + 게이트 전수 재검.
-- **교훈**: ①UI 스테이지는 실빌드 세션 복원과 함께 검증해야 한다(S2 hold 순서, S1 정체성/펜딩 분리 — RTL 단독은 못 본다) ②hosted 에이전트 경로는 outbox 행이 아니라 배달(run·inbox event)까지 단정해야 한다(#2355 R1) ③레시피는 doctor 정합(서비스 이름·compose 세트)까지 시험에 못박아야 한다 ④gitleaks는 sha256 상수도 잡는다 — 허용은 fingerprint 한 줄 + 사유.
-- **운영 교훈(추가)**: 병렬 랜딩은 STATUS.md 충돌이 상수 → `fix-conflict.sh`(union) · 체인 merge 직전 「체크 미보고」 레이스 → promote-lib에 대기·재시도 추가 · 네트워크 단절·세션 한도(19:10~20:30) 중 체인/워커 정지 → 재개 시 라벨·감사 코멘트 상태부터 확인 · Fable 한도 시 design-review도 grok 리뷰어 C + 기존 캡처 하네스로 대체 가능(근거 구체성으로 재판정).
-- **잔여 후보**: #2418(S1 nits) · v0.1.5 발행(노트 초안 `claudedocs/release-v0.1.5-notes-draft.md`; S1·S2 랜딩 뒤 성재 dispatch) · 제로베이스 온보딩 E2E 재실측(A·B) · SH-11a Railway 실배포(최종) · APNs(데스크톱 뒤) · #2262 M-1·M-2·N3 · 캡처 레인 게이트 · D4 · #2157·#2181·#2193.
