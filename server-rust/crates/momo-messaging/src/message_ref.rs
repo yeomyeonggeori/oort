@@ -229,7 +229,8 @@ pub fn make_ref_excerpt(message_type: MessageType, body: Option<&str>) -> Option
     if message_type != MessageType::Text {
         return None;
     }
-    let collapsed: String = body?.split_whitespace().collect::<Vec<_>>().join(" ");
+    let masked = crate::invite_link::mask_links(body?);
+    let collapsed: String = masked.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.is_empty() {
         return None;
     }
@@ -838,6 +839,12 @@ mod tests {
         );
         assert_eq!(make_ref_excerpt(MessageType::Text, Some("   \n\t ")), None);
         assert_eq!(make_ref_excerpt(MessageType::Text, None), None);
+        // An invite link is masked before the cut, wherever the cut falls on it (#4965).
+        for before in 0..=MESSAGE_REF_EXCERPT_CHARS {
+            let body = format!("{} https://oort.example/join?code=Ab3", "가".repeat(before));
+            let excerpt = make_ref_excerpt(MessageType::Text, Some(&body)).expect("words");
+            assert!(!excerpt.contains("http"), "{before}: {excerpt}");
+        }
 
         let exact_80 = "가".repeat(80);
         assert_eq!(

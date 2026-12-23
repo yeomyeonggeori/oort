@@ -770,7 +770,13 @@ pub fn trigger_summary(input: &Value) -> Option<String> {
     };
     raw.map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(|value| value.chars().take(TRIGGER_SUMMARY_LIMIT).collect())
+        // Masked before the cut: an invite link is not in the summary, whole or in part (#4965).
+        .map(|value| {
+            momo_wire::invite_link::mask_links(value)
+                .chars()
+                .take(TRIGGER_SUMMARY_LIMIT)
+                .collect()
+        })
 }
 
 /// `?limit=` for both history reads (Swift `validatedLimit`, :614-616).
@@ -3152,6 +3158,11 @@ mod tests {
             trigger_summary(&serde_json::json!({"surface": "mention", "prompt": "이거 고쳐줘"})),
             Some("이거 고쳐줘".to_string())
         );
+        for before in [0, TRIGGER_SUMMARY_LIMIT - 10] {
+            let prompt = format!("{} https://oort.example/join?code=Ab3", "가".repeat(before));
+            let run = serde_json::json!({"surface": "mention", "prompt": prompt});
+            assert!(!trigger_summary(&run).expect("words").contains("http"));
+        }
     }
 
     /// An unrecognized input shape summarizes to **nothing**, and that is the
