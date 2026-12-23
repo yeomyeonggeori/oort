@@ -1,4 +1,5 @@
 import {contrast} from '@momo/core/design/color';
+import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import type {ChannelActionItem} from '@momo/core/features/channels/actionModel';
 import {channelLeaveFailure} from '@momo/core/features/channels/model';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
@@ -28,7 +29,7 @@ import {
   Text,
 } from 'react-native';
 
-import {REACTION_GLYPH_MAX_SCALE, ROW_GLYPH_MAX_SCALE} from '../src/design/atoms';
+import {ROW_GLYPH_MAX_SCALE, STRIP_GLYPH_MAX_SCALE} from '../src/design/atoms';
 import {
   HANDOFF_WATCHDOG_MS,
   PageSheet,
@@ -55,13 +56,13 @@ import {
   SAFE_GUTTER,
   SHEET,
   space,
-  TOUCH_TARGET,
 } from '../src/design/tokens';
 import {DEVICE_KEY_TITLE_KEY} from '../src/features/deviceKey/copy';
 import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {DeviceKeyPanel} from '../src/features/deviceKey/DeviceKeyPanel';
 import {LinkSheetBody} from '../src/features/deviceKey/DeviceKeyLinkSheet';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
+import {emojiCell, PRESS_MENU} from '../src/features/conversation/pressMenuLayout';
 import {ChannelActionSheet} from '../src/features/sidebar/ChannelActionSheet';
 import {retainReduceMotion} from '../src/lib/useReduceMotion';
 import {captureNativeDismiss, isModalDown} from './fixtures/nativeDismiss';
@@ -1211,24 +1212,27 @@ function messageSheet(calls: string[]) {
   return {handlers, ui};
 }
 
-describe('메시지 행동 시트: 고르면 곧 닫히는 행동은 슬라이드 뒤에 불린다', () => {
+describe('메시지 메뉴: 고르면 곧 닫히는 행동은 메뉴가 걷힌 뒤에 불린다 (#8126)', () => {
+  /** 고정과 지우기는 「더 보기」 뒤에 있다. */
+  const toFar = (testID: string) => {
+    if (testID === 'sheet-pin' || testID === 'sheet-delete') fireEvent.press(screen.getByTestId('sheet-more'));
+  };
   const CLOSING: [label: string, testID: string, handler: keyof ReturnType<typeof messageSheet>['handlers'], name: string][] = [
-    ['답글 달기', 'sheet-reply', 'onReply', 'reply'],
-    ['인용하기', 'sheet-quote', 'onQuote', 'quote'],
-    ['복사하기', 'sheet-copy', 'onCopy', 'copy'],
+    ['스레드', 'sheet-reply', 'onReply', 'reply'],
+    ['답장', 'sheet-quote', 'onQuote', 'quote'],
+    ['복사', 'sheet-copy', 'onCopy', 'copy'],
     ['고정하기', 'sheet-pin', 'onPin', 'pin'],
     ['빠른 반응', `quick-reaction-${QUICK_REACTIONS[0]}`, 'onToggleReaction', 'react'],
   ];
 
-  it.each(CLOSING)('%s: 누른 순간엔 아무것도 안 불리고, 슬라이드가 끝나면 onClose → 행동이 한 번', async (_label, testID, handler, name) => {
+  it.each(CLOSING)('%s: 누른 순간엔 아무것도 안 불리고, 메뉴가 걷히면 onClose → 행동이 한 번', async (_label, testID, handler, name) => {
     const calls: string[] = [];
     const {handlers, ui} = messageSheet(calls);
-    const timing = jest.spyOn(Animated, 'timing');
     await mount(ui, false);
+    toFar(testID);
     fireEvent.press(screen.getByTestId(testID));
     expect(handlers[handler]).not.toHaveBeenCalled();
     expect(handlers.onClose).not.toHaveBeenCalled();
-    expect(timing.mock.calls.at(-1)?.[1]).toMatchObject({toValue: BASE_WINDOW.height});
     await waitFor(() => expect(handlers[handler]).toHaveBeenCalledTimes(1), {timeout: 8000});
     expect(handlers.onClose).toHaveBeenCalledTimes(1);
     expect(calls).toEqual(['close', name]);
@@ -1238,6 +1242,7 @@ describe('메시지 행동 시트: 고르면 곧 닫히는 행동은 슬라이�
     const calls: string[] = [];
     const {handlers, ui} = messageSheet(calls);
     await mount(ui, true);
+    toFar(testID);
     fireEvent.press(screen.getByTestId(testID));
     expect(handlers[handler]).toHaveBeenCalledTimes(1);
     expect(calls).toEqual(['close', name]);
@@ -1257,11 +1262,11 @@ describe('메시지 행동 시트: 고르면 곧 닫히는 행동은 슬라이�
     expect(calls).toEqual(['close', 'edit']);
   }, 15000);
 
-  it('미리보기와 삭제 확인의 머리말·설명이 `hangul-word` 줄바꿈 전략을 든다 (렌더된 줄바꿈과 조사 고아는 캡처와 아래 문구 훑기가 잰다)', async () => {
+  it('삭제 확인의 머리말·설명이 `hangul-word` 줄바꿈 전략을 든다 (렌더된 줄바꿈과 조사 고아는 캡처와 아래 문구 훑기가 잰다)', async () => {
     const calls: string[] = [];
     const {ui} = messageSheet(calls);
     await mount(ui, true);
-    expect(screen.getByTestId('sheet-preview-body').props.lineBreakStrategyIOS).toBe('hangul-word');
+    toFar('sheet-delete');
     fireEvent.press(screen.getByTestId('sheet-delete'));
     expect(screen.getByTestId('delete-confirm-headline').props.lineBreakStrategyIOS).toBe('hangul-word');
     expect(screen.getByTestId('delete-confirm-detail').props.lineBreakStrategyIOS).toBe('hangul-word');
@@ -1271,6 +1276,7 @@ describe('메시지 행동 시트: 고르면 곧 닫히는 행동은 슬라이�
     const calls: string[] = [];
     const {handlers, ui} = messageSheet(calls);
     await mount(ui, false);
+    toFar('sheet-delete');
     fireEvent.press(screen.getByTestId('sheet-delete'));
     expect(screen.getByTestId('delete-confirm')).toBeTruthy();
     expect(handlers.onClose).not.toHaveBeenCalled();
@@ -1281,6 +1287,7 @@ describe('메시지 행동 시트: 고르면 곧 닫히는 행동은 슬라이�
     const calls: string[] = [];
     const {handlers, ui} = messageSheet(calls);
     await mount(ui, false);
+    toFar('sheet-delete');
     fireEvent.press(screen.getByTestId('sheet-delete'));
     // 서자마자 눌린 확정은 무시된다(음성 대조).
     fireEvent.press(screen.getByTestId('delete-confirm-button'));
@@ -1294,20 +1301,19 @@ describe('메시지 행동 시트: 고르면 곧 닫히는 행동은 슬라이�
   });
 });
 
-describe('메시지 시트의 빠른 반응은 접근성 가장 큰 글씨에서도 한 줄에 닿는다', () => {
-  it('이모지 글리프가 배율 상한을 갖고, 그 상한에서 여섯이 SE 카드 안쪽 폭에 들어간다', async () => {
+describe('메시지 메뉴의 반응 띠는 접근성 가장 큰 글씨에서도 한 줄에 닿는다', () => {
+  it('이모지 글리프가 배율 상한을 갖고, 그 상한에서 이웃 칸을 넘지 않으며 일곱 칸이 폭 320 에 들어간다', async () => {
     const {ui} = messageSheet([]);
     await mount(ui, true);
     for (const emoji of QUICK_REACTIONS) {
       const glyph = within(screen.getByTestId(`quick-reaction-${emoji}`)).getByText(emoji);
-      expect(glyph.props.maxFontSizeMultiplier).toBe(REACTION_GLYPH_MAX_SCALE);
+      expect(glyph.props.maxFontSizeMultiplier).toBe(STRIP_GLYPH_MAX_SCALE);
+      const size = (StyleSheet.flatten(glyph.props.style) as {fontSize: number}).fontSize;
+      // 이모지의 폭은 글리프 크기의 1.25배쯤이다(어림이고, 상한을 올리면 이 부등식이 먼저 깨진다).
+      expect(Math.ceil(size * STRIP_GLYPH_MAX_SCALE * 1.25)).toBeLessThanOrEqual(emojiCell(320, QUICK_REACTIONS.length + 1));
     }
-    // AX5 캡처에서 상한이 없던 때 5·6번째가 카드 밖으로 밀려 닿지 않았다. 이모지의 폭은 글리프 크기의 1.25배쯤이다
-    // (어림이고, 상한을 올리면 아래 부등식이 먼저 깨진다). 눌림 상자는 44 아래로 줄지 않는다.
-    const glyphWidth = Math.ceil(font.title * REACTION_GLYPH_MAX_SCALE * 1.25);
-    const buttonWidth = Math.max(TOUCH_TARGET, glyphWidth);
-    const seCardInner = 375 - 2 * SAFE_GUTTER - 2 * space.sm;
-    expect(QUICK_REACTIONS.length * buttonWidth).toBeLessThanOrEqual(seCardInner);
+    const cells = QUICK_REACTIONS.length + 1;
+    expect(emojiCell(320, cells) * cells + 2 * PRESS_MENU.stripPadX).toBeLessThanOrEqual(320 - 2 * PRESS_MENU.edge);
   });
 });
 
@@ -1460,6 +1466,7 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
     const listing = sentencesOf(screen);
     expect(listing.length).toBeGreaterThan(3);
     expect(listing.filter(text => BRACKET_PARTICLE.test(text))).toEqual([]);
+    fireEvent.press(screen.getByTestId('sheet-more'));
     fireEvent.press(screen.getByTestId('sheet-delete'));
     const confirm = sentencesOf(within(screen.getByTestId('delete-confirm')));
     // 머리말·설명·「취소」·「지우기」 - 훑은 문장에 설명이 실제로 들어 있다.
@@ -1512,23 +1519,30 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
 });
 
 // =============================================================================
-// 이 파일이 마운트하는 시트 셋의 닫는 길·끌기 계약 (#4458 의 공용 계약에 #4612 의 머리·본문 끌기를 더해 시트마다 같은 코드로 잰다).
-// `describeCloseContract` 는 시트 열 개가 시험 파일마다 부르고, 이 셋(메시지 행동·대화 행 행동·지시 기기)은 여기서 마운트하므로 여기서 부른다.
+// 이 파일이 마운트하는 시트 둘과 메시지 메뉴의 닫는 길·끌기 계약 (#4458 의 공용 계약에 #4612 의 머리·본문 끌기를 더해 시트마다 같은 코드로 잰다).
+// `describeCloseContract` 는 시트 열 개가 시험 파일마다 부르고, 이 둘(대화 행 행동·지시 기기)은 여기서 마운트하므로 여기서 부른다.
+// 메시지 메뉴(#8126)는 시트가 아니라 누른 글 곁에 서므로 머리 X · 끌어내리기가 없고, 나머지 약속은 같다.
 // =============================================================================
 
-let messageCalls: string[] = [];
-describeCloseContract({
-  name: 'MessageActionSheet',
-  open: async () => {
-    messageCalls = [];
-    render(<FixedScheme scheme="light">{messageSheet(messageCalls).ui}</FixedScheme>);
-    await act(async () => {});
-  },
-  closedCount: () => messageCalls.filter(name => name === 'close').length,
-  closeTestID: 'sheet-close',
-  closeLabel: '메시지 액션 닫기',
-  scrimTestID: 'sheet-backdrop',
-  scrimLabel: '메시지 액션 닫기',
+describe('메시지 메뉴 — 닫는 길 (#8126)', () => {
+  it.each([
+    ['메뉴 밖을 누르면', () => fireEvent.press(screen.getByTestId('sheet-backdrop'))],
+    ['VoiceOver 두 손가락 문지르기(escape)로', () => act(() => screen.getByLabelText('메시지 액션').props.onAccessibilityEscape())],
+    ['안드로이드 뒤로 가기로', () => act(() => screen.getByTestId('message-action-sheet').props.onRequestClose())],
+    ['알림이 새 입구로 들어오면', () => act(() => dismissTemporarySurfaces())],
+  ])('%s 한 번 닫힌다', async (_name, leave) => {
+    const calls: string[] = [];
+    await mount(messageSheet(calls).ui, true);
+    expect(calls).toEqual([]);
+    leave();
+    expect(calls).toEqual(['close']);
+  });
+
+  it('닫는 자리의 이름은 옛 시트의 것을 이어받았고 글자 「닫기」 단추는 없다', async () => {
+    await mount(messageSheet([]).ui, true);
+    expect(screen.getByTestId('sheet-backdrop').props.accessibilityLabel).toBe('메시지 액션 닫기');
+    expect(screen.queryByText('닫기')).toBeNull();
+  });
 });
 
 let channelHandlers = {onRun: jest.fn(), onClose: jest.fn()};

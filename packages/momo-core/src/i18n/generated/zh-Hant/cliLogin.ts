@@ -8,6 +8,12 @@ export const catalog: MessageCatalog = {
       "value": "請求的所有範圍皆受工作區上限限制，目前無法允許。請聯絡管理員或拒絕此請求。"
     }
   ],
+  "cliLogin.consent.pickProject": [
+    {
+      "type": 0,
+      "value": "選擇專案後才能允許。"
+    }
+  ],
   "cliLogin.consent.recheckAction": [
     {
       "type": 0,
@@ -155,7 +161,7 @@ export const catalog: MessageCatalog = {
   "cliLogin.custom.workUnavailable": [
     {
       "type": 0,
-      "value": "工作功能啟用前無法選擇。"
+      "value": "僅在選擇專案後可用。"
     }
   ],
   "cliLogin.custom.workWriteLabel": [

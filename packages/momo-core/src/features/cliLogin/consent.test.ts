@@ -119,6 +119,7 @@ describe("parseCliConsentPreview", () => {
   it("서버 사실을 이름 붙은 필드로 다시 짓는다", () => {
     const parsed = parseCliConsentPreview(wirePreview());
     expect(parsed).toEqual({
+      workScopes: [],
       clientName: "oort CLI",
       serverHost: "oort.dalmuri.example",
       workspaceName: "달무리 스튜디오",

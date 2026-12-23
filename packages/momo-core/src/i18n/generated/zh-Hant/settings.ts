@@ -2630,6 +2630,12 @@ export const catalog: MessageCatalog = {
       "value": "名稱"
     }
   ],
+  "settings.devAccess.fieldProject": [
+    {
+      "type": 0,
+      "value": "專案"
+    }
+  ],
   "settings.devAccess.fieldScope": [
     {
       "type": 0,
@@ -2738,10 +2744,64 @@ export const catalog: MessageCatalog = {
       "value": "每次建立連線時都會再次確認。此值不會被儲存。"
     }
   ],
+  "settings.devAccess.pickTool": [
+    {
+      "type": 0,
+      "value": "請選擇用於哪個工具。"
+    }
+  ],
   "settings.devAccess.policyLoading": [
     {
       "type": 0,
       "value": "正在載入連線權限。"
+    }
+  ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "可以檢視此專案的工作項、提出建議，並推進、交接階段。無法使用訊息。"
+    }
+  ],
+  "settings.devAccess.projectHint": [
+    {
+      "type": 0,
+      "value": "可以檢視此專案的工作項並建議新的工作項。無法使用訊息。"
+    }
+  ],
+  "settings.devAccess.projectLost": [
+    {
+      "type": 0,
+      "value": "此專案已無法使用。請重新選擇。"
+    }
+  ],
+  "settings.devAccess.projectNone": [
+    {
+      "type": 0,
+      "value": "不選擇"
+    }
+  ],
+  "settings.devAccess.projectNoneHint": [
+    {
+      "type": 0,
+      "value": "不選擇時，無法使用任何專案的工作項。"
+    }
+  ],
+  "settings.devAccess.projectReadHint": [
+    {
+      "type": 0,
+      "value": "只能檢視此專案的工作項。無法使用訊息。"
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "可以檢視此專案的工作項，並推進、交接階段。無法使用訊息。"
+    }
+  ],
+  "settings.devAccess.projectsFailed": [
+    {
+      "type": 0,
+      "value": "無法載入專案。"
     }
   ],
   "settings.devAccess.removedNotice": [

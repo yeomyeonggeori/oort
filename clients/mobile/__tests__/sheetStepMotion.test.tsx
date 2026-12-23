@@ -31,6 +31,7 @@ import {MessageActionSheet} from '../src/features/conversation/MessageActionShee
 import {StatusSheet} from '../src/features/profile/StatusSheet';
 import * as phoneEmojiCatalog from '../src/features/emoji/catalog';
 import {retainReduceMotion} from '../src/lib/useReduceMotion';
+import {openReactionPicker} from './fixtures/nativeDismiss';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 // =============================================================================
@@ -444,7 +445,7 @@ describe('고르개 찾기 칸 키보드 올림(어긋남 0pt)과 메시지 액�
     createdAtMs: 1_700_000_000_000,
   };
 
-  it('메시지 액션 시트: + 로 고르개를 열면 260ms · 180ms 가 돌고, 키보드가 올라와도 시트 바닥·목록 어긋남이 0pt 다', async () => {
+  it('메시지 메뉴: + 로 연 고르개는 큰 단으로 서고, 키보드가 올라와도 시트 바닥·목록 어긋남이 0pt 다', async () => {
     setWindow(402, 874);
     useInsets(62, 34);
     jest.spyOn(phoneEmojiCatalog, 'loadPhoneEmojiCatalog').mockResolvedValue([
@@ -464,21 +465,12 @@ describe('고르개 찾기 칸 키보드 올림(어긋남 0pt)과 메시지 액�
         onDelete={jest.fn()}
       />,
     );
-    const timing = jest.spyOn(Animated, 'timing');
-    fireEvent(screen.getByTestId('page-sheet'), 'layout', {nativeEvent: {layout: {height: 360}}});
-    timing.mockClear();
-
-    fireEvent.press(screen.getByTestId('all-reactions'));
-    await act(async () => {});
-
-    const durations = timing.mock.calls.map(c => (c[1] as {duration?: number}).duration);
-    expect(durations).toContain(260);
-    expect(durations.filter(d => d === 180)).toHaveLength(2);
-    expect(scrimAlpha('sheet-backdrop-fade')).toBe(1);
-
+    // 메뉴(#8126)가 다 내려간 뒤 고르개가 처음부터 큰 단으로 선다 — 같은 시트의 단이 바뀌는 것이 아니다.
+    await openReactionPicker();
     act(() => {
       jest.advanceTimersByTime(SHEET_STEP_MS + 20);
     });
+    const timing = jest.spyOn(Animated, 'timing');
 
     // 고르개 찾기 칸이 키보드를 올릴 때: 단 전환은 오작동하지 않고 시트 바닥·목록 어긋남 0pt.
     timing.mockClear();

@@ -44,6 +44,36 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir Réglages › Appareils"
     }
   ],
+  "chat.pressMenu.back": [
+    {
+      "type": 0,
+      "value": "Retour"
+    }
+  ],
+  "chat.pressMenu.copy": [
+    {
+      "type": 0,
+      "value": "Copier"
+    }
+  ],
+  "chat.pressMenu.more": [
+    {
+      "type": 0,
+      "value": "Plus"
+    }
+  ],
+  "chat.pressMenu.reply": [
+    {
+      "type": 0,
+      "value": "Répondre"
+    }
+  ],
+  "chat.pressMenu.thread": [
+    {
+      "type": 0,
+      "value": "Fil"
+    }
+  ],
   "chat.row.reactionCollapse": [
     {
       "type": 0,
@@ -126,6 +156,22 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "chat.thread.inDm": [
+    {
+      "type": 0,
+      "value": "Conversation avec "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.thread.replies": [
+    {
+      "type": 0,
+      "value": "Réponses"
     }
   ],
   "chat.timeline.agentFallback": [

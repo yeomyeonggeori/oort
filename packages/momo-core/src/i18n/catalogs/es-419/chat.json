@@ -11,5 +11,12 @@
   "chat.timeline.agentFallback": "Agente",
   "chat.menu.media": "Fotos y videos",
   "chat.menu.openMediaHint": "Abre la lista de fotos y videos de esta conversación.",
-  "chat.info.mediaHint": "Ver todas las fotos y videos de esta conversación."
+  "chat.info.mediaHint": "Ver todas las fotos y videos de esta conversación.",
+  "chat.pressMenu.reply": "Responder",
+  "chat.pressMenu.thread": "Hilo",
+  "chat.pressMenu.copy": "Copiar",
+  "chat.pressMenu.more": "Más",
+  "chat.pressMenu.back": "Atrás",
+  "chat.thread.replies": "Respuestas",
+  "chat.thread.inDm": "Conversación con {name}"
 }

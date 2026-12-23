@@ -32,6 +32,140 @@ export const catalog: MessageCatalog = {
       "value": "Les invités ne peuvent pas trancher cette demande."
     }
   ],
+  "expressions.ask.answered": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a répondu dans la conversation"
+    }
+  ],
+  "expressions.ask.arrived": [
+    {
+      "type": 0,
+      "value": "L’image de « "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » est dans la conversation"
+    }
+  ],
+  "expressions.ask.dismiss": [
+    {
+      "type": 0,
+      "value": "Fermer"
+    }
+  ],
+  "expressions.ask.ended": [
+    {
+      "type": 0,
+      "value": "Aucune image reçue pour « "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "expressions.ask.facts": [
+    {
+      "type": 0,
+      "value": "Image d’IA, sans visage humain"
+    }
+  ],
+  "expressions.ask.label": [
+    {
+      "type": 0,
+      "value": "Émoticône demandée"
+    }
+  ],
+  "expressions.ask.making": [
+    {
+      "type": 0,
+      "value": "Création de « "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "expressions.ask.open": [
+    {
+      "type": 0,
+      "value": "Voir la conversation"
+    }
+  ],
+  "expressions.ask.register": [
+    {
+      "type": 0,
+      "value": "Enregistrer"
+    }
+  ],
+  "expressions.ask.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "expressions.ask.rights": [
+    {
+      "type": 0,
+      "value": "Cette image peut être enregistrée"
+    }
+  ],
+  "expressions.ask.sent": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » demandée"
+    }
+  ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » commencera après la demande précédente"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "Le délai est dépassé"
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "Détails"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -64,6 +198,156 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
+    }
+  ],
+  "expressions.make.ask": [
+    {
+      "type": 0,
+      "value": "Demander à "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "expressions.make.askAnyone": [
+    {
+      "type": 0,
+      "value": "Demander"
+    }
+  ],
+  "expressions.make.introWords": [
+    {
+      "type": 0,
+      "value": "L’agent crée une émoticône d’équipe et le résultat arrive dans la conversation sous forme de carte d’approbation."
+    }
+  ],
+  "expressions.make.name": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "expressions.make.nameMissing": [
+    {
+      "type": 0,
+      "value": "Saisissez un nom."
+    }
+  ],
+  "expressions.make.noPictureAgent": [
+    {
+      "type": 0,
+      "value": "Aucun agent ne peut créer d’image"
+    }
+  ],
+  "expressions.make.noPictureAgentDetail": [
+    {
+      "type": 0,
+      "value": "Connectez le Hermes de ce serveur dans les réglages d’IA pour en demander une."
+    }
+  ],
+  "expressions.make.photoOptional": [
+    {
+      "type": 0,
+      "value": "Photo d’origine (facultatif)"
+    }
+  ],
+  "expressions.make.tagRemove": [
+    {
+      "type": 0,
+      "value": "Retirer "
+    },
+    {
+      "type": 1,
+      "value": "tag"
+    }
+  ],
+  "expressions.make.tags": [
+    {
+      "type": 0,
+      "value": "Étiquettes"
+    }
+  ],
+  "expressions.make.withPhoto": [
+    {
+      "type": 0,
+      "value": "Créer à partir d’une photo"
+    }
+  ],
+  "expressions.make.word": [
+    {
+      "type": 0,
+      "value": "Créer « "
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "expressions.make.wordsMissing": [
+    {
+      "type": 0,
+      "value": "Sans photo, indiquez ce qu’il faut créer."
+    }
+  ],
+  "expressions.make.wordsUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas encore créer à partir de mots seuls. Ajoutez une photo."
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "Ce que vous aimeriez changer (facultatif)"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "Refaire"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "Votre demande est dans la zone de message. Joignez la photo et envoyez-la."
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "Redemander"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "Demande renvoyée"
+    }
+  ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "Créez une émoticône « "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "Créez une émoticône"
     }
   ],
   "expressions.suggest.muted": [

@@ -146,6 +146,11 @@ export function restingBottomPadding(bottomInset: number): number {
   return Math.max(bottomInset, KEYBOARD_GAP);
 }
 
+/** 자판이 올라와 있을 때 대화 칸이 들려 있는 높이. 네이티브 변환이라 JS 가 잰 자리에는 들어 있지 않다. */
+export function keyboardPaneLift(keyboardHeight: number, bottomInset: number): number {
+  return Math.max(0, keyboardHeight - Math.max(0, restingBottomPadding(bottomInset) - KEYBOARD_GAP));
+}
+
 export function ConversationLayout({
   list,
   composer,

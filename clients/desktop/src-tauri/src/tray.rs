@@ -22,17 +22,18 @@
 //     bidi characters, runs of blanks) and cut at `MAX_TITLE_CHARS`, so one odd name cannot widen the
 //     menu or reorder its text.
 //
-// Nothing unread: the mark as a macOS TEMPLATE image — only its alpha counts and AppKit tints it for a
+// Nothing unread: Cometto's face as a macOS TEMPLATE image — only its alpha counts and AppKit tints it for a
 // light or a dark menu bar. Unread means "the Dock badge would show a number": the page sends the very
 // number it gives `dock_badge_set`, and this module only reads `> 0`. Then (#5358) the icon is a COLOR
-// image, not a template: the same mark with only its upper-right planet in the signal orange and no dot
-// added. AppKit does not tint a color image, so there are two of them, a dark ring for a light bar and a
-// light ring for a dark bar, and `icon_kind` picks the pair by how the bar looks. That look is read from
+// image, not a template: the same face with only the ball on the hood's tip in the signal orange and no dot
+// added. AppKit does not tint a color image, so there are two of them, a dark face for a light bar and a
+// light face for a dark bar, and `icon_kind` picks the pair by how the bar looks. That look is read from
 // the status item's own button (`bar_look_macos`) and watched, so a bar that turns dark swaps the bitmap
 // at once. When the look cannot be read the unread icon falls back to the safe one, which is right on
-// either bar: the template mark with a dot. All four bitmaps are in `icons/tray/`, made from the brand
-// mark by `scripts/desktop/render_tray_icons.sh`. tray-icon takes one bitmap and fixes the image height
-// to 18pt, so the @2x (36x36) files are the ones embedded.
+// either bar: the template face with a dot. All four bitmaps are in `icons/tray/`, made from the app
+// icon's one-color face (`docs/brand/cometto/app-icon/menubar.svg`, #8158) by
+// `scripts/desktop/render_tray_icons.sh`. tray-icon takes one bitmap and fixes the image height to
+// 18pt, so the @2x (36x36) files are the ones embedded.
 //
 // Why the button's look and not the window's theme: `app_theme_set` (`window_vibrancy.rs`) pins the APP's
 // appearance to the scheme the page shows, and tauri's `Window::theme()` and `ThemeChanged` follow that
@@ -405,20 +406,20 @@ pub enum BarLook {
 /// The four bitmaps (`icons/tray/`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IconKind {
-    /// Nothing unread: the mark, a template image (AppKit paints it for the bar).
+    /// Nothing unread: the face, a template image (AppKit paints it for the bar).
     Plain,
-    /// Unread and the bar's look is not known: the template mark with a dot. A template is right on
+    /// Unread and the bar's look is not known: the template face with a dot. A template is right on
     /// either bar, which is what makes this the safe side.
     UnreadDot,
-    /// Unread on a light bar: dark ring, orange planet. A color image.
+    /// Unread on a light bar: dark face, orange ball. A color image.
     UnreadOnLight,
-    /// Unread on a dark bar: light ring, orange planet. A color image.
+    /// Unread on a dark bar: light face, orange ball. A color image.
     UnreadOnDark,
 }
 
 impl IconKind {
     /// Whether AppKit tints the bitmap (alpha only) instead of drawing its colors. A color image marked as
-    /// a template would be painted one flat ink and lose its orange planet.
+    /// a template would be painted one flat ink and lose its orange ball.
     pub fn is_template(self) -> bool {
         matches!(self, IconKind::Plain | IconKind::UnreadDot)
     }
@@ -534,8 +535,8 @@ pub fn tray_status_set(
 #[cfg(target_os = "macos")]
 const TRAY_ID: &str = "oort";
 
-// The four bitmaps (36x36). The two templates are black + alpha, the two color ones are the mark with its
-// planet in the signal orange. `icon_tests` also reads the 18x18 files.
+// The four bitmaps (36x36). The two templates are black + alpha, the two color ones are the face with its
+// ball in the signal orange. `icon_tests` also reads the 18x18 files.
 #[cfg(target_os = "macos")]
 const ICON_PLAIN: &[u8] = include_bytes!("../icons/tray/oort-tray@2x.png");
 #[cfg(target_os = "macos")]
@@ -1559,8 +1560,8 @@ mod icon_tests {
     const ON_DARK_1X: &[u8] = include_bytes!("../icons/tray/oort-tray-unread-on-dark.png");
     const ON_DARK_2X: &[u8] = include_bytes!("../icons/tray/oort-tray-unread-on-dark@2x.png");
 
-    // The colors the script paints (`render_tray_icons.sh`): the ring is the mark's own ink on a light bar
-    // and white on a dark one; the planet is `--signal` from the web tokens, its light value on a light bar
+    // The colors the script paints (`render_tray_icons.sh`): the face is the source's own ink on a light bar
+    // and white on a dark one; the ball is `--signal` from the web tokens, its light value on a light bar
     // and its dark value on a dark one.
     const INK: [u8; 3] = [0x17, 0x16, 0x1a];
     const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
@@ -1597,7 +1598,7 @@ mod icon_tests {
             .collect()
     }
 
-    /// A template image is read by its alpha alone, and the mark must be there at all: black ink
+    /// A template image is read by its alpha alone, and the face must be there at all: black ink
     /// (RGB 0 wherever there is any), some of the canvas covered and some left clear. The two template
     /// bitmaps only: the color ones are not black ink by design (the next tests measure those).
     #[test]
@@ -1615,7 +1616,7 @@ mod icon_tests {
             let total = px.len();
             assert!(
                 opaque > total / 8,
-                "the mark is there ({side}px: {opaque}/{total})"
+                "the face is there ({side}px: {opaque}/{total})"
             );
             assert!(
                 inked < total * 3 / 4,
@@ -1624,8 +1625,8 @@ mod icon_tests {
         }
     }
 
-    /// The dot is an addition: nothing the plain mark inks is lost in the unread one, and what is
-    /// added sits in the bottom-right corner the mark leaves free — so the mark does not move or
+    /// The dot is an addition: nothing the plain face inks is lost in the unread one, and what is
+    /// added sits in the bottom-right corner the face leaves free — so the face does not move or
     /// change when the dot comes and goes.
     #[test]
     fn the_unread_icon_is_the_plain_mark_plus_a_dot_in_the_free_corner() {
@@ -1644,7 +1645,7 @@ mod icon_tests {
                 "{side}px: a dot has some area ({} px)",
                 added.len()
             );
-            // Bottom-right quadrant, nearer the corner than the ring's own bounding box.
+            // Bottom-right quadrant, nearer the corner than the face's own bounding box.
             let from = side * 2 / 3;
             assert!(
                 added.iter().all(|&(x, y)| x >= from && y >= from),
@@ -1653,15 +1654,15 @@ mod icon_tests {
         }
     }
 
-    /// The color icons are the mark itself with colors changed, nothing drawn: the alpha channel is
-    /// byte for byte the plain mark's (so no dot, nothing added, nothing lost), the fully covered pixels
-    /// carry exactly two colors (the ring's and the planet's), and the planet's color is only inside the
-    /// planet's disc (24 grid: center (18, 6), radius 3) while the ring's never is. Only fully covered
+    /// The color icons are the face itself with colors changed, nothing drawn: the alpha channel is
+    /// byte for byte the plain face's (so no dot, nothing added, nothing lost), the fully covered pixels
+    /// carry exactly two colors (the face's and the ball's), and the ball's color is only inside the
+    /// ball's disc (24 grid: center (21.3333, 4), radius 1.9) while the face's never is. Only fully covered
     /// pixels are judged by color: the edge pixels' RGB is rounded by the renderer.
     #[test]
-    fn the_color_icons_are_the_marks_shape_with_only_the_upper_right_planet_orange() {
+    fn the_color_icons_are_the_faces_shape_with_only_the_ball_orange() {
         let (signal_light, signal_dark) = signal();
-        for (name, color, plain, side, ring, planet) in [
+        for (name, color, plain, side, face, ball) in [
             (
                 "on-light 1x",
                 ON_LIGHT_1X,
@@ -1680,32 +1681,29 @@ mod icon_tests {
                 assert_eq!(p[3], c[3], "{name}: alpha differs at pixel {i}");
             }
             let scale = side as f64 / 24.0;
-            let (cx, cy, r) = (18.0 * scale, 6.0 * scale, 3.0 * scale);
+            let (cx, cy, r) = (21.3333 * scale, 4.0 * scale, 1.9 * scale);
             let mut colors = std::collections::BTreeSet::new();
-            let mut planet_pixels = 0u32;
+            let mut ball_pixels = 0u32;
             for (i, c) in color.iter().enumerate().filter(|(_, c)| c[3] == 255) {
                 let rgb = [c[0], c[1], c[2]];
                 colors.insert(rgb);
                 let (x, y) = ((i % side) as f64 + 0.5, (i / side) as f64 + 0.5);
-                let from_planet = (x - cx).hypot(y - cy);
-                if rgb == planet {
-                    assert!(
-                        from_planet <= r,
-                        "{name}: orange outside the planet at {x},{y}"
-                    );
-                    planet_pixels += 1;
+                let from_ball = (x - cx).hypot(y - cy);
+                if rgb == ball {
+                    assert!(from_ball <= r, "{name}: orange outside the ball at {x},{y}");
+                    ball_pixels += 1;
                 } else {
-                    assert_eq!(rgb, ring, "{name}: a third color at {x},{y}");
+                    assert_eq!(rgb, face, "{name}: a third color at {x},{y}");
                     assert!(
-                        from_planet >= r,
-                        "{name}: ring ink inside the planet at {x},{y}"
+                        from_ball >= r,
+                        "{name}: face ink inside the ball at {x},{y}"
                     );
                 }
             }
-            assert_eq!(colors, [ring, planet].into(), "{name}: the two colors");
+            assert_eq!(colors, [face, ball].into(), "{name}: the two colors");
             assert!(
-                f64::from(planet_pixels) >= std::f64::consts::PI * r * r / 3.0,
-                "{name}: the planet is there ({planet_pixels} px)"
+                f64::from(ball_pixels) >= std::f64::consts::PI * r * r / 3.0,
+                "{name}: the ball is there ({ball_pixels} px)"
             );
         }
     }

@@ -1,0 +1,11 @@
+/* 움직임을 줄였거나 스크립트가 꺼졌을 때: 붙박이 장면 대신 위에서 아래로 그냥 읽힌다(build.py 가 두 자리에 넣는다) */
+.trip { height: auto; }
+.stage { position: relative; height: auto; overflow: hidden; container-type: inline-size; }
+.art, .planet, .say { --flat: 1; }
+.art { height: 100vh; height: 100svh; bottom: auto; }
+.stage::after { display: none; }
+.first { position: relative; height: 100vh; height: 100svh; overflow: hidden; container-type: size; }
+.land { position: relative; inset: auto; transform: none; padding: 12vh 0; gap: 32px; }
+.win { width: min(1180px, 88cqw); }
+.sit > div, .sit i { animation: none; }
+.win img { transition: none; }

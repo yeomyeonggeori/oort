@@ -50,6 +50,118 @@ export const catalog: MessageCatalog = {
       "value": "This server did not report whether an admin paused this agent, so resume stays locked until confirmed."
     }
   ],
+  "directory.callCometto.adopted": [
+    {
+      "type": 0,
+      "value": "Kept your team AI · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "directory.callCometto.again": [
+    {
+      "type": 0,
+      "value": "Call again"
+    }
+  ],
+  "directory.callCometto.already": [
+    {
+      "type": 0,
+      "value": "cometto is already here."
+    }
+  ],
+  "directory.callCometto.askRemoved": [
+    {
+      "type": 0,
+      "value": "It was removed. Call it back?"
+    }
+  ],
+  "directory.callCometto.askStopped": [
+    {
+      "type": 0,
+      "value": "It was turned off. Call it back?"
+    }
+  ],
+  "directory.callCometto.attach": [
+    {
+      "type": 0,
+      "value": "Connect AI"
+    }
+  ],
+  "directory.callCometto.attachDetail": [
+    {
+      "type": 0,
+      "value": "Connect AI to give it work."
+    }
+  ],
+  "directory.callCometto.call": [
+    {
+      "type": 0,
+      "value": "Call cometto"
+    }
+  ],
+  "directory.callCometto.calling": [
+    {
+      "type": 0,
+      "value": "Calling"
+    }
+  ],
+  "directory.callCometto.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t call it. Try again."
+    }
+  ],
+  "directory.callCometto.missing": [
+    {
+      "type": 0,
+      "value": "No cometto here yet."
+    }
+  ],
+  "directory.callCometto.refusedArchived": [
+    {
+      "type": 0,
+      "value": "Your team AI is archived, so it can’t be called."
+    }
+  ],
+  "directory.callCometto.refusedBanned": [
+    {
+      "type": 0,
+      "value": "It’s banned. Lift the ban first."
+    }
+  ],
+  "directory.callCometto.refusedHandle": [
+    {
+      "type": 0,
+      "value": "Another member uses @cometto."
+    }
+  ],
+  "directory.callCometto.refusedRole": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can call it."
+    }
+  ],
+  "directory.callCometto.refusedSuspended": [
+    {
+      "type": 0,
+      "value": "Its access is suspended. Restore access first."
+    }
+  ],
+  "directory.callCometto.returned": [
+    {
+      "type": 0,
+      "value": "cometto is back."
+    }
+  ],
+  "directory.callCometto.seated": [
+    {
+      "type": 0,
+      "value": "cometto is here."
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 6,
