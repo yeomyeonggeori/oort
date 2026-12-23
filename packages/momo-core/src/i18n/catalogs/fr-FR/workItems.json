@@ -337,6 +337,7 @@
   "workItems.flow.takeTitle": "{count, plural, one {Accepter # suggestion ?} many {Accepter # suggestions ?} other {Accepter # suggestions ?}}",
   "workItems.flow.proposed": "Suggestion pas encore acceptée",
   "workItems.flow.notTaken": "Vous n'avez pas encore accepté cette tâche",
+  "workItems.flow.notTakenBy": "{name} n'a pas encore accepté cette tâche",
   "workItems.flow.taken": "Accepté",
   "workItems.flow.changed": "Modifié",
   "workItems.flow.textChanged": "Le texte a changé entre-temps. Relisez-le avant d'accepter.",

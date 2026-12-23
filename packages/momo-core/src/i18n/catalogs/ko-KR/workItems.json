@@ -337,6 +337,7 @@
   "workItems.flow.takeTitle": "제안 {count, number}개를 받을까요?",
   "workItems.flow.proposed": "아직 받지 않은 제안이에요",
   "workItems.flow.notTaken": "아직 받지 않은 업무예요",
+  "workItems.flow.notTakenBy": "{name} 님이 아직 받지 않았어요",
   "workItems.flow.taken": "받았어요",
   "workItems.flow.changed": "바뀌었어요",
   "workItems.flow.textChanged": "그 사이 글이 바뀌었어요. 다시 읽고 받아 주세요.",

@@ -376,6 +376,15 @@ describe("팀 기억 관리자 알림 (InboxPage.teamMemoryNotices, #7381 · #73
     expect(withNotices?.teamMemoryNotices?.[0]?.id).toBe(NOTICE_ID);
   });
 
+  it("「내 확인 차례」는 있을 때만 싣고, 답할 단계를 모르는 줄은 버린다 (#8202)", () => {
+    const row = { number: 12, title: "배너 글자", projectId: "p", projectName: "랜딩", stageName: "확인", stepId: "s", requestedAt: "2026-12-23T01:00:00.123456Z" };
+    const page = parseInboxPage({ items: [], nextCursor: null, unreadCount: 0, todoCount: 2, workConfirmationsPending: [row, { ...row, stepId: undefined }] });
+    expect(page?.workConfirmations).toEqual([
+      { number: 12, title: "배너 글자", projectId: "p", projectName: "랜딩", stageName: "확인", stepId: "s", requestedAtMs: Date.UTC(2026, 11, 23, 1, 0, 0, 123) },
+    ]);
+    expect("workConfirmations" in parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 })!).toBe(false);
+  });
+
   it("개인 채널의 memory.agent_grant.admin_notified 신호만 참으로 가른다", () => {
     expect(isTeamMemoryAdminNotifiedSignal({ type: TEAM_MEMORY_ADMIN_NOTIFIED_EVENT })).toBe(true);
     expect(isTeamMemoryAdminNotifiedSignal({ type: "inbox_item.created" })).toBe(false);

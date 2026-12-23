@@ -1400,6 +1400,18 @@
   }
 }
 
+/* 인박스의 「결정 대기」. 목록 칸(352px)은 늘 좁은 꼴이다. */
+.inbox-asks {
+  container: work-home / inline-size;
+  .work-return {
+    grid-column: 1 / -1;
+  }
+  /* 넘긴 에이전트가 없으면 얼굴도 없다. 제목이 왼쪽 끝에서 시작한다. */
+  .work-ask:not(:has(> .member-faces)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
 /* ── 흐름 ── 단계가 열이다. 열의 수는 프로젝트마다 다르다. */
 .work-lane {
   display: grid;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ChevronRight, TriangleAlert } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { handedNote } from "@momo/core/features/projects/steps";
@@ -24,6 +24,30 @@ import { stageOf, useNowWords } from "./workWords";
 // 뒤에도 이 화면을 떠날 때까지 제자리에 남는다: 줄이 빠지면 다음 줄의 「승인」이 방금 누른 자리로 올라온다. 에이전트의 승인 요청은 확인이 아니라서 여기서 누르지 못하고, 답하는 자리로 보낸다.
 
 const FEW = 6;
+
+/** 「결정 대기」의 한 줄. 업무의 첫 화면과 인박스가 함께 쓴다. 줄을 누르면 업무가 열리고, 답하는 단추는 `children`이다. */
+export function AskRow({ number, title, whole = false, project, to, pending, faces, words, children }: {
+  number: number; title: string;
+  /** 제목을 줄이지 않는다. 받는 것은 화면에 있던 글이다. */
+  whole?: boolean;
+  project: string; to: string;
+  /** 아직 내 답을 기다린다. */
+  pending: boolean;
+  faces: readonly ComponentProps<typeof MemberAvatar>["member"][]; words: ReactNode; children: ReactNode;
+}) {
+  return (
+    <li className="work-ask" data-work-item={number} data-settled={pending ? undefined : ""}>
+      <Link to={to} aria-label={[title, project].join(", ")} data-work-open={number} className="project-open press-instant-fill focus-visible:focus-ring" />
+      {faces.length === 0 ? null : <span className="member-faces" aria-hidden="true">{faces.map((member, i) => <MemberAvatar key={i} member={member} size="pair" />)}</span>}
+      <span className="work-ask-name">
+        <b className={whole ? undefined : "truncate"}>{title}</b>
+        <span className="truncate">{words}</span>
+      </span>
+      <span className="work-tag">{project}</span>
+      {children}
+    </li>
+  );
+}
 
 export function Decisions({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListContext }) {
   const formatMessage = useFormatMessage();
@@ -91,18 +115,17 @@ export function Decisions({ views, ctx }: { views: readonly ProjectView[]; ctx: 
             const approval = pending && !taking && item.flow?.reviewerMemberId == null && item.flow?.halt !== "ask";
             const path = ctx.itemPath(item.number);
             return (
-              <li key={item.number} className="work-ask" data-work-item={item.number} data-settled={pending ? undefined : ""}>
-                <Link to={path} aria-label={[item.title, view.project.name].join(", ")} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
-                <span className="member-faces" aria-hidden="true">
-                  <MemberAvatar member={item.assigneeMemberId ? memberFor(ctx.directory, item.assigneeMemberId) : null} size="pair" />
-                  {agent ? <MemberAvatar member={memberFor(ctx.directory, agent)} size="pair" /> : null}
-                </span>
-                <span className="work-ask-name">
-                  {/* 받는 것은 화면에 있던 글이다. 받을 줄의 제목은 줄이지 않는다. */}
-                  <b className={taking ? undefined : "truncate"}>{item.title}</b>
-                  <span className="truncate">{settled ? formatMessage(SETTLED_KEY[settled]) : !pending && item.status === "done" ? formatMessage("workItems.workState.done") : taking ? formatMessage("workItems.flow.notTaken") : [item.flow?.reviewerMemberId ? undefined : stage?.name, nowWords(item, { plain: true })].filter(Boolean).join(", ")}</span>
-                </span>
-                <span className="work-tag">{view.project.name}</span>
+              <AskRow
+                key={item.number}
+                number={item.number}
+                title={item.title}
+                whole={taking}
+                project={view.project.name}
+                to={path}
+                pending={pending}
+                faces={[item.assigneeMemberId, ...(agent ? [agent] : [])].map((id) => (id ? memberFor(ctx.directory, id) : null))}
+                words={settled ? formatMessage(SETTLED_KEY[settled]) : !pending && item.status === "done" ? formatMessage("workItems.workState.done") : taking ? formatMessage("workItems.flow.notTaken") : [item.flow?.reviewerMemberId ? undefined : stage?.name, nowWords(item, { plain: true })].filter(Boolean).join(", ")}
+              >
                 {!pending ? (
                   settled === null ? null : <span className="work-ask-after"><WorkStateMark state={item.status === "done" ? "done" : workStateOf(item, ctx.me)} /><span className="work-now">{item.status === "done" ? formatMessage("workItems.workState.done") : nowWords(item, { plain: true })}</span></span>
                 ) : (
@@ -113,7 +136,7 @@ export function Decisions({ views, ctx }: { views: readonly ProjectView[]; ctx: 
                       : <DecideButtons key={`${item.flow?.stepId ?? "ask"} ${known}`} item={item} projectId={view.project.id} ctx={ctx} size="sm" onReturn={() => navigate(path, { state: returningState })} />}
                   </>
                 )}
-              </li>
+              </AskRow>
             );
           })}
           {rows.length > shown.length ? (

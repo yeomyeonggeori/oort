@@ -337,6 +337,7 @@
   "workItems.flow.takeTitle": "要接受 {count, number} 条建议吗？",
   "workItems.flow.proposed": "尚未接受的建议",
   "workItems.flow.notTaken": "你还没有接受此工作项",
+  "workItems.flow.notTakenBy": "{name} 还没有接受此工作项",
   "workItems.flow.taken": "已接受",
   "workItems.flow.changed": "有改动",
   "workItems.flow.textChanged": "内容刚刚有改动。请重新阅读后再接受。",

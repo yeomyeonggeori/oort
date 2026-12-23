@@ -337,6 +337,7 @@
   "workItems.flow.takeTitle": "提案{count, number}件を受け取りますか？",
   "workItems.flow.proposed": "まだ受け取っていない提案です",
   "workItems.flow.notTaken": "まだ受け取っていない業務です",
+  "workItems.flow.notTakenBy": "{name}さんがまだ受け取っていません",
   "workItems.flow.taken": "受け取りました",
   "workItems.flow.changed": "変更あり",
   "workItems.flow.textChanged": "その間に内容が変わりました。もう一度読んでから受け取ってください。",

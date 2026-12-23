@@ -743,6 +743,16 @@ export const catalog: MessageCatalog = {
       "value": "Vous n'avez pas encore accepté cette tâche"
     }
   ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " n'a pas encore accepté cette tâche"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,

@@ -719,6 +719,16 @@ export const catalog: MessageCatalog = {
       "value": "你还没有接受此工作项"
     }
   ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 还没有接受此工作项"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,

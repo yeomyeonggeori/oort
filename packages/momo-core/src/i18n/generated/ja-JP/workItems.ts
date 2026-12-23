@@ -707,6 +707,16 @@ export const catalog: MessageCatalog = {
       "value": "まだ受け取っていない業務です"
     }
   ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがまだ受け取っていません"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,

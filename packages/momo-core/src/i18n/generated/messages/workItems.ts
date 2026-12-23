@@ -103,6 +103,7 @@ export const messageKeys = [
   "workItems.flow.noteResults",
   "workItems.flow.notReviewer",
   "workItems.flow.notTaken",
+  "workItems.flow.notTakenBy",
   "workItems.flow.openInChannel",
   "workItems.flow.outHanded",
   "workItems.flow.outMoved",
@@ -486,6 +487,9 @@ export const argumentSpecs = {
   "workItems.flow.noteResults": {},
   "workItems.flow.notReviewer": {},
   "workItems.flow.notTaken": {},
+  "workItems.flow.notTakenBy": {
+    "name": "string"
+  },
   "workItems.flow.openInChannel": {},
   "workItems.flow.outHanded": {},
   "workItems.flow.outMoved": {},
@@ -940,6 +944,7 @@ export interface MessageArgs {
   "workItems.flow.noteResults": Record<string, never>;
   "workItems.flow.notReviewer": Record<string, never>;
   "workItems.flow.notTaken": Record<string, never>;
+  "workItems.flow.notTakenBy": { name: string };
   "workItems.flow.openInChannel": Record<string, never>;
   "workItems.flow.outHanded": Record<string, never>;
   "workItems.flow.outMoved": Record<string, never>;

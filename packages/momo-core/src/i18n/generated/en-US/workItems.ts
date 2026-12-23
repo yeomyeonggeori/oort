@@ -753,6 +753,16 @@ export const catalog: MessageCatalog = {
       "value": "You haven't accepted this yet"
     }
   ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hasn't accepted this yet"
+    }
+  ],
   "workItems.flow.openInChannel": [
     {
       "type": 0,

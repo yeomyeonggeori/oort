@@ -39,6 +39,13 @@ const mine = (item: WorkItem, me: string) => item.assigneeMemberId !== null && u
 export const awaitsTaking = (item: WorkItem, me: string) =>
   item.proposal !== true && item.status !== "done" && item.status !== "cancelled" && mine(item, me) && item.flow?.assigneeAccepted === false && item.flow.textVersion !== null;
 
+/**
+ * 남에게 맡긴 업무를 그 사람이 아직 받지 않았나. 맡긴 사람은 이것으로 기다릴지 다른 사람에게 맡길지 정한다. 누가 맡겼는지는 서버가 주지
+ * 않아서 프로젝트에 든 사람이 함께 본다.
+ */
+export const untakenByOther = (item: WorkItem, me: string) =>
+  item.proposal !== true && item.status !== "done" && item.status !== "cancelled" && item.assigneeMemberId !== null && !mine(item, me) && item.flow?.assigneeAccepted === false;
+
 /** 제목과 설명을 고칠 수 있나: 이끄는 사람 · 담당 · 등록한 사람 (ADR-0236 D13). 닫힌 업무와 받기 전의 제안은 고치지 않는다. */
 export const mayReword = (item: WorkItem, me: string, lead: boolean) =>
   item.proposal !== true && item.status !== "done" && item.status !== "cancelled"

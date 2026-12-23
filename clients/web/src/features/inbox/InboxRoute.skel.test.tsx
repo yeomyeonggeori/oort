@@ -146,6 +146,13 @@ vi.mock("@/features/timeline/MessageRow", () => ({
   Avatar: () => null,
 }));
 
+// 내 확인을 기다리는 업무(#8202)는 `InboxRoute.confirm.test.tsx`가 진짜 읽기로 잰다.
+vi.mock("./useWorkConfirmations", () => ({
+  useWorkConfirmations: () => ({ rows: [], isPending: false, isError: false, refetch: () => undefined }),
+}));
+
+vi.mock("./workConfirmMoves", () => ({ useWorkConfirmMoves: () => ({}) }));
+
 vi.mock("./InboxDetail", () => ({
   InboxDetail: ({ entry: e }: { entry: MailboxEntry }) =>
     createElement("section", { "data-testid": "inbox-detail", "data-key": e.key }, e.typeLabel),

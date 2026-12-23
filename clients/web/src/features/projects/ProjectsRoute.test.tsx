@@ -541,6 +541,27 @@ describe("프로젝트 화면 (#8202)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("남에게 맡긴 업무는 그 사람이 받을 때까지 목록과 판에서 아직 받지 않았다고 말한다", async () => {
+    server.items[P1] = [
+      { ...work(1, P1, "카드 등록 화면"), assigneeMemberId: PEER, flow: flowOf("v1", false) },
+      { ...work(2, P1, "결제 승인 서버"), assigneeMemberId: PEER, flow: flowOf("w1", true) },
+      { ...work(3, P1, "앞 업무를 기다리는 것"), assigneeMemberId: PEER, flow: { ...flowOf("z1", false), blocked: true } },
+    ];
+    open(`/work?project=${P1}&item=1`);
+    const said = /이서연 hasn't accepted this yet/;
+    await screen.findByTestId("work-detail");
+    await waitFor(() => expect(screen.getByTestId("work-detail").textContent).toMatch(said));
+    const row = (number: number) => document.querySelector(`.work-row[data-work-item="${number}"]`)!.textContent;
+    expect(row(1)).toMatch(said);
+    expect(row(2)).not.toMatch(said);
+    expect(row(3)).toMatch(said);
+    // 그 사람이 받았다.
+    server.items[P1]![0]!.flow = flowOf("v1", true);
+    server.items[P1]![2]!.flow = { ...flowOf("z1", true), blocked: true };
+    act(() => personal.onFrame({ type: "work_item.changed", v: 1, payload: { project_id: P1, work_item_id: "x", work_item_number: 1 } }));
+    await waitFor(() => expect(document.body.textContent).not.toMatch(said));
+  });
+
   const heldBy = (assigneeMemberId: string, stepId = "x") => ({ ...work(1, P1, "카드 등록 화면"), assigneeMemberId, flow: { ...flowOf("v1", true), stepId, held: true } });
   /** 확정은 창이 선 뒤 잠깐 눌림을 받지 않는다(`CONFIRM_ARM_MS`). */
   const confirmRelease = async () => {
