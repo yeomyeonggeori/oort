@@ -78,7 +78,7 @@ fn code(text: &str) -> String {
 /// `agent_picture::` is the messaging module's own path. The module is private now (review L-1), so no
 /// other crate can write it; the needle is the second lock — it turns a regression to `pub mod` plus a
 /// call by module path red, where the names alone would not see it.
-const WRITE_PATH_ENTRIES: [(&str, &[&str]); 9] = [
+const WRITE_PATH_ENTRIES: [(&str, &[&str]); 10] = [
     (
         "mint_agent_picture",
         &[
@@ -100,6 +100,10 @@ const WRITE_PATH_ENTRIES: [(&str, &[&str]); 9] = [
             "bins/momo-agent-worker/src/agent_picture.rs",
             // S4: the delegation step writes the picture of an `image` delegation, once
             "bins/momo-agent-worker/src/team_ai/delegate.rs",
+            // #8158 (ADR-0240 D3): the sheet of a person's own request to the co-hosted Hermes, once; and whether this
+            // process can write at all
+            "bins/momo-agent-worker/src/hosted_door.rs",
+            "bins/momo-agent-worker/src/config.rs",
         ],
     ),
     (
@@ -108,6 +112,8 @@ const WRITE_PATH_ENTRIES: [(&str, &[&str]); 9] = [
             "bins/momo-agent-worker/src/agent_picture.rs",
             // S4: the finishing transaction of a delegation that wrote a picture
             "bins/momo-agent-worker/src/team_ai.rs",
+            // #8158: the ordinary commit, for app icon candidates and nothing else
+            "bins/momo-agent-worker/src/lib.rs",
         ],
     ),
     (
@@ -124,6 +130,14 @@ const WRITE_PATH_ENTRIES: [(&str, &[&str]); 9] = [
             "crates/momo-messaging/src/agent_picture.rs",
             "bins/momo-server/src/routes/agent_media.rs",
             "bins/momo-agent-worker/src/agent_picture.rs",
+        ],
+    ),
+    (
+        // #8158: the same write for what one upload became, a sheet's four included
+        "write_pictures_in_tx",
+        &[
+            "crates/momo-messaging/src/lib.rs",
+            "bins/momo-server/src/routes/agent_media.rs",
         ],
     ),
     (
@@ -150,31 +164,43 @@ const WRITE_PATH_ENTRIES: [(&str, &[&str]); 9] = [
             // use which name; this row only keeps the module path from appearing anywhere new.
             "bins/momo-agent-worker/src/team_ai/delegate.rs",
             "bins/momo-agent-worker/src/team_ai.rs",
+            "bins/momo-agent-worker/src/hosted_door.rs",
+            "bins/momo-agent-worker/src/config.rs",
+            "bins/momo-agent-worker/src/lib.rs",
         ],
     ),
 ];
 
-/// Functions the messaging crate exports at its root that are not entries of the write path: a pure name
-/// builder. Anything else exported must be in [`WRITE_PATH_ENTRIES`].
-const PURE_EXPORTS: [&str; 1] = ["picture_name"];
+/// Functions the messaging crate exports at its root that are not entries of the write path: the pure name
+/// builders. Anything else exported must be in [`WRITE_PATH_ENTRIES`].
+const PURE_EXPORTS: [&str; 2] = ["picture_name", "icon_name"];
 
 /// Who in the **worker** may name each entry of the write path. The worker's own module
 /// (`agent_picture.rs`) is always allowed; the rest is the table. `crate::agent_picture` is the worker's own
 /// module path (the delegation reaches `PictureWriter` through it); `momo_messaging::agent_picture` is the
 /// messaging module's, which only the worker's own module may spell (it is private, review L-1, so nothing
 /// else could — the needle is the second lock).
-const WORKER_ALLOWANCES: [(&str, &[&str]); 10] = [
+const WORKER_ALLOWANCES: [(&str, &[&str]); 11] = [
     (
         "PictureWriter",
-        &["bins/momo-agent-worker/src/team_ai/delegate.rs"],
+        &[
+            "bins/momo-agent-worker/src/team_ai/delegate.rs",
+            "bins/momo-agent-worker/src/hosted_door.rs",
+            "bins/momo-agent-worker/src/config.rs",
+        ],
     ),
     (
         "send_answer_with_run_pictures_in_tx",
-        &["bins/momo-agent-worker/src/team_ai.rs"],
+        &[
+            "bins/momo-agent-worker/src/team_ai.rs",
+            "bins/momo-agent-worker/src/lib.rs",
+        ],
     ),
     (
         "crate::agent_picture",
         &[
+            "bins/momo-agent-worker/src/hosted_door.rs",
+            "bins/momo-agent-worker/src/config.rs",
             "bins/momo-agent-worker/src/team_ai/delegate.rs",
             "bins/momo-agent-worker/src/team_ai.rs",
         ],
@@ -183,6 +209,7 @@ const WORKER_ALLOWANCES: [(&str, &[&str]); 10] = [
     ("send_thread_notice_with_run_pictures_in_tx", &[]),
     ("run_picture_ids_in_tx", &[]),
     ("write_picture_in_tx", &[]),
+    ("write_pictures_in_tx", &[]),
     ("redeem_agent_picture", &[]),
     ("record_picture_refused_in_tx", &[]),
     ("momo_messaging::agent_picture", &[]),

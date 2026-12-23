@@ -1,7 +1,7 @@
 //! Single-job codec subprocess. Binary stdin only; no URL/path/env/DB input. Its arguments are a fixed
 //! mode the parent chooses: none (the renditions of any picture), `--prepare` (a member's photo,
-//! made ready to leave for an image model) or `--cutout` (a picture an image model drew, as a
-//! cut-out); the renditions and the cut-out may be followed by `--wide` (the ADR-0218 §20 size
+//! made ready to leave for an image model), `--sheet` (one picture of 2x2 cells, as four, ADR-0240 D3)
+//! or `--cutout` (a picture an image model drew, as a cut-out); the renditions and the cut-out may be followed by `--wide` (the ADR-0218 §20 size
 //! table, #6071). Anything else is refused before stdin is read.
 #[cfg(target_os = "linux")]
 use momo_expressions::media::ALLOCATION_LIMIT;
@@ -19,6 +19,7 @@ fn main() {
         [] => (None, RenditionTable::Legacy),
         ["--wide"] => (None, RenditionTable::Wide),
         ["--prepare"] => (Some("--prepare"), RenditionTable::Legacy),
+        ["--sheet"] => (Some("--sheet"), RenditionTable::Legacy),
         ["--cutout"] => (Some("--cutout"), RenditionTable::Legacy),
         ["--cutout", "--wide"] => (Some("--cutout"), RenditionTable::Wide),
         _ => std::process::exit(2),
@@ -52,6 +53,7 @@ fn main() {
         let end = Instant::now() + Duration::from_secs(10);
         match mode {
             Some("--prepare") => serde_json::to_vec(&media::prepare(&bytes, end)),
+            Some("--sheet") => serde_json::to_vec(&media::cut_sheet(&bytes, end)),
             Some("--cutout") => serde_json::to_vec(&media::decode_cutout_with(&bytes, end, table)),
             _ => serde_json::to_vec(&media::decode_with(&bytes, end, table)),
         }
