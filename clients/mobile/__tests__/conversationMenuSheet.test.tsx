@@ -9,15 +9,12 @@ import {
   DM_CLOSE_KEY,
   channelCopyIdKey,
   channelCopyNameKey,
-  channelLeaveConfirmBodyKey,
-  channelMuteToggleKey,
 } from '@momo/core/features/channels/model';
 import {channelShareUrlFromServerBase} from '@momo/core/features/channels/shareLink';
 import {copyLinkActionKey} from '@momo/core/features/timeline/copyLabels';
 import type {ChannelActionItem} from '@momo/core/features/channels/actionModel';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
-import {pinListHeaderLabel as pinListHeaderRef} from '@momo/core/features/timeline/pins';
 import type {Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
@@ -31,20 +28,19 @@ import {
 } from '@testing-library/react-native';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import React from 'react';
-import {AccessibilityInfo, Dimensions, Image, Keyboard, PixelRatio, StyleSheet} from 'react-native';
+import {AccessibilityInfo, Dimensions, Image, Keyboard, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
-import {CONV_ICONS, SHEET_ICONS} from '../src/design/icons';
+import {CONV_ICONS} from '../src/design/icons';
 import {COPY_RECEIPT_MS, copyText} from '../src/features/conversation/copy';
 import {TOUCH_TARGET} from '../src/design/tokens';
-import {ConversationMenuSheet} from '../src/features/conversation/ConversationMenuSheet';
+import {ConversationMoreMenu} from '../src/features/conversation/ConversationMoreMenu';
 import {
   CONVERSATION_MENU_ACTION_KEYS,
   conversationMenuAccessibleLabel as base_conversationMenuAccessibleLabel,
   conversationMenuActionItems as base_conversationMenuActionItems,
-  conversationMenuTitle,
 } from '../src/features/conversation/conversationMenu';
 import {
   PHONE_CHANNEL_ACTION_KEYS,
@@ -58,11 +54,10 @@ import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {openConversationMenu} from './fixtures/conversationMenu';
-import {endGlyphInk} from './fixtures/endGlyphInk';
 import {finger, pane} from './fixtures/finger';
 import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock';
+import {menuRow, menuRowKeys, modalLowered, pressMenuBackdrop} from './fixtures/moreMenu';
 import {pinReduceMotion} from './fixtures/reduceMotion';
-import {describeCloseContract} from './fixtures/sheetContract';
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 같은 문장을 그대로 단정한다.
 const koFormat = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 const conversationMenuActionItems = (target: Parameters<typeof base_conversationMenuActionItems>[0], f: typeof koFormat = koFormat) => base_conversationMenuActionItems(target, f);
@@ -85,12 +80,6 @@ async function armedPress(testID: string, options?: Parameters<typeof screen.get
   }
   fireEvent.press(screen.getByTestId(testID, options));
 }
-
-// 문장은 사전에 있다(#6044): 한국어 생성물로 키를 풀어 한국어 그대로 단정한다.
-const pinListHeaderLabel = (count: number, status: Parameters<typeof pinListHeaderRef>[1]) => {
-  const ref = pinListHeaderRef(count, status);
-  return createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage(ref.key, ref.values as never);
-};
 
 // =============================================================================
 // 대화 머리 ⋮ 가 여는 공용 행동 시트 (#4319, owner 10-27). 옛 ⋮ 는 시스템 액션 시트(제목 + 「취소」 + 「고정한 메시지」)였다.
@@ -156,38 +145,38 @@ const dmTarget = (over: Partial<ChannelRowTarget> = {}): ChannelRowTarget =>
 const keysOf = (items: ChannelActionItem[]) => items.map(item => item.key);
 
 describe('항목은 코어 표의 답에서 거른다 — 새로 짓지 않는다 (#4319)', () => {
-  it('채널: 알림 · 채널 나가기. 복사·읽음 같은 사이드바 행의 항목은 이 시트의 것이 아니다', () => {
-    expect(keysOf(conversationMenuActionItems(target()))).toEqual(['mute', 'leave']);
+  it('채널: 링크 복사 · 알림 · 채널 나가기. 이름 · ID 복사와 읽음 같은 사이드바 행의 항목은 이 메뉴의 것이 아니다', () => {
+    expect(keysOf(conversationMenuActionItems(target()))).toEqual(['copy-link', 'mute', 'leave']);
   });
 
   it('채널 나가기는 역할과 무관하게 선다(`canLeaveChannel`) — 본인 나가기 길이다 (#5778)', () => {
     for (const selfRole of ['member', 'guest', 'owner', 'admin'] as const) {
       expect([selfRole, keysOf(conversationMenuActionItems(target({selfRole})))]).toEqual([
         selfRole,
-        ['mute', 'leave'],
+        ['copy-link', 'mute', 'leave'],
       ]);
     }
     // 역할을 아직 모르면 내놓고 서버가 마지막 말을 한다(코어 규칙).
-    expect(keysOf(conversationMenuActionItems(target({selfRole: undefined})))).toEqual(['mute', 'leave']);
+    expect(keysOf(conversationMenuActionItems(target({selfRole: undefined})))).toEqual(['copy-link', 'mute', 'leave']);
   });
 
   it('DM: 닫기를 내밀 때만 「목록에서 숨기기」가 서고, 나가기는 DM 에 없다 — 역할이 관리자여도', () => {
-    expect(keysOf(conversationMenuActionItems(dmTarget({closeOffered: true})))).toEqual(['mute', 'close-dm']);
-    expect(keysOf(conversationMenuActionItems(dmTarget({closeOffered: false})))).toEqual(['mute']);
-    expect(keysOf(conversationMenuActionItems(dmTarget()))).toEqual(['mute']);
+    expect(keysOf(conversationMenuActionItems(dmTarget({closeOffered: true})))).toEqual(['copy-link', 'mute', 'close-dm']);
+    expect(keysOf(conversationMenuActionItems(dmTarget({closeOffered: false})))).toEqual(['copy-link', 'mute']);
+    expect(keysOf(conversationMenuActionItems(dmTarget()))).toEqual(['copy-link', 'mute']);
     expect(
       keysOf(conversationMenuActionItems(dmTarget({closeOffered: true, selfRole: 'owner'}))),
-    ).toEqual(['mute', 'close-dm']);
+    ).toEqual(['copy-link', 'mute', 'close-dm']);
   });
 
   it('채널에는 닫기를 내밀지 않는다 — `closeOffered` 가 참이어도', () => {
-    expect(keysOf(conversationMenuActionItems(target({closeOffered: true})))).toEqual(['mute', 'leave']);
+    expect(keysOf(conversationMenuActionItems(target({closeOffered: true})))).toEqual(['copy-link', 'mute', 'leave']);
   });
 
   it('낱말·위험색·진행 낱말은 코어 표의 것 그대로다 — 알림은 상태로 뒤집히고, 나가기만 위험색이다', () => {
-    const [off] = conversationMenuActionItems(target({muted: false}));
+    const [, off] = conversationMenuActionItems(target({muted: false}));
     expect([off.label, off.busyLabel]).toEqual(['알림 켜짐', undefined]);
-    const [on] = conversationMenuActionItems(target({muted: true}));
+    const [, on] = conversationMenuActionItems(target({muted: true}));
     expect([on.label, on.busyLabel]).toEqual(['알림 꺼짐', undefined]);
     const leave = conversationMenuActionItems(target()).find(item => item.key === 'leave');
     expect([leave?.label, leave?.tone]).toEqual([koFormat(CHANNEL_LEAVE_KEY), 'danger']);
@@ -198,14 +187,7 @@ describe('항목은 코어 표의 답에서 거른다 — 새로 짓지 않는�
 
   it('이 시트가 거르는 열쇠는 폰이 실행할 줄 아는 열쇠의 부분집합이다 — 실행 못 하는 항목을 내밀지 않는다', () => {
     for (const key of CONVERSATION_MENU_ACTION_KEYS) expect([key, PHONE_CHANNEL_ACTION_KEYS.has(key)]).toEqual([key, true]);
-    expect([...CONVERSATION_MENU_ACTION_KEYS].sort()).toEqual(['close-dm', 'leave', 'leave-dm', 'mute', 'rename']);
-  });
-
-  it('머리 제목: DM 은 상대 이름, 채널은 `# 이름`, 종류를 모르는 동안은 이름만 — 모르는 것을 채널이라 부르지 않는다', () => {
-    expect(conversationMenuTitle('박서연', 'dm')).toBe('박서연');
-    expect(conversationMenuTitle('general', 'public')).toBe('# general');
-    expect(conversationMenuTitle('secret', 'private')).toBe('# secret');
-    expect(conversationMenuTitle('general', undefined)).toBe('general');
+    expect([...CONVERSATION_MENU_ACTION_KEYS].sort()).toEqual(['close-dm', 'copy-link', 'leave', 'leave-dm', 'mute', 'rename']);
   });
 
   it('시트가 보조기술에 자기를 부르는 이름은 사이드바 행 시트와 같은 코어 문장이다', () => {
@@ -217,13 +199,14 @@ describe('항목은 코어 표의 답에서 거른다 — 새로 짓지 않는�
 
 // ---- 2. 시트 하나 ---------------------------------------------------------------
 
-type SheetProps = React.ComponentProps<typeof ConversationMenuSheet>;
+type SheetProps = React.ComponentProps<typeof ConversationMoreMenu>;
 
 function sheetProps(over: Partial<SheetProps> = {}): SheetProps {
   return {
+    open: true,
     title: '박서연',
     kind: 'dm',
-    pinLabel: '고정한 메시지',
+    pinCount: null,
     onOpenPins: jest.fn(),
     items: [],
     confirmingLeave: false,
@@ -233,6 +216,10 @@ function sheetProps(over: Partial<SheetProps> = {}): SheetProps {
     onRun: jest.fn(),
     onConfirmLeave: jest.fn(),
     onCancelLeave: jest.fn(),
+    onConfirmDmLeave: jest.fn(),
+    onCancelDmLeave: jest.fn(),
+    onConfirmRename: jest.fn(),
+    onClearRenameFailure: jest.fn(),
     onClose: jest.fn(),
     ...over,
   };
@@ -244,7 +231,7 @@ let mountedSheet: ReturnType<typeof render> | null = null;
 function renderSheet(over: Partial<SheetProps> = {}): SheetProps {
   const props = sheetProps(over);
   mountedSheet?.unmount();
-  mountedSheet = render(<ConversationMenuSheet {...props} />);
+  mountedSheet = render(<ConversationMoreMenu {...props} />);
   return props;
 }
 
@@ -252,13 +239,13 @@ afterEach(() => {
   mountedSheet = null;
 });
 
-/** 시트가 **그린 순서대로**의 행 이름(`conversation-menu-` 뒤). */
-const rowKeys = () =>
-  screen
-    .queryAllByTestId(/^conversation-menu-(info|pins|delegate|mute-toggle|close-dm|leave)$/)
-    .map(node => String(node.props.testID).replace('conversation-menu-', ''));
+/** 두 장에 서는 줄 이름(`conversation-menu-` 뒤)을 차례대로. */
+const rowKeys = () => menuRowKeys('conversation-menu', /^conversation-menu-(info|pins|delegate|mute-toggle|rename|copy-link|close-dm|leave)$/);
 
-const MUTE_OFF = conversationMenuActionItems(target({muted: false}))[0];
+const muteItem = (muted: boolean) =>
+  conversationMenuActionItems(target({muted})).find(item => item.key === 'mute') as ChannelActionItem;
+const MUTE_OFF = muteItem(false);
+const COPY_LINK = conversationMenuActionItems(target()).find(item => item.key === 'copy-link') as ChannelActionItem;
 const LEAVE = conversationMenuActionItems(target()).find(item => item.key === 'leave') as ChannelActionItem;
 const CLOSE_DM = conversationMenuActionItems(dmTarget({closeOffered: true})).find(
   item => item.key === 'close-dm',
@@ -276,28 +263,32 @@ function motionOff() {
   });
 }
 
-describe('시트 — 카드와 행의 차례 (#4319)', () => {
+describe('메뉴 — 두 장과 줄의 차례 (#8126)', () => {
   motionOff();
 
-  it('에이전트 DM: 문 셋(정보 · 고정 · 작업 맡기기)은 한 카드, 알림과 닫기는 각자 카드 — 구분선은 첫 카드 안의 둘뿐이다', () => {
-    renderSheet({
-      onOpenInfo: jest.fn(),
-      onDelegateWork: jest.fn(),
-      items: [MUTE_OFF, CLOSE_DM],
-    });
-    expect(rowKeys()).toEqual(['info', 'pins', 'delegate', 'mute-toggle', 'close-dm']);
-    // 카드 하나가 자식 사이에만 구분선을 세운다: 한 카드에 다 담겼다면 넷, 셋으로 갈렸으니 첫 카드의 둘뿐이다.
-    expect(screen.getAllByTestId('group-divider')).toHaveLength(2);
-    const doors = within(screen.getByTestId('conversation-menu-doors'));
-    for (const key of ['info', 'pins', 'delegate']) expect(doors.getByTestId(`conversation-menu-${key}`)).toBeTruthy();
-    expect(doors.queryByTestId('conversation-menu-mute-toggle')).toBeNull();
+  it('첫 장은 정보 · 고정 · 알림 · 작업 맡기기이고, 나머지는 「더 보기」 뒤다', () => {
+    renderSheet({onOpenInfo: jest.fn(), onDelegateWork: jest.fn(), items: [COPY_LINK, MUTE_OFF, CLOSE_DM]});
+    expect(rowKeys()).toEqual(['info', 'pins', 'mute-toggle', 'delegate', 'copy-link', 'close-dm']);
+    expect(screen.queryByTestId('conversation-menu-close-dm')).toBeNull();
+    fireEvent.press(screen.getByTestId('conversation-menu-more'));
+    expect(screen.queryByTestId('conversation-menu-info')).toBeNull();
+    fireEvent.press(screen.getByTestId('conversation-menu-back'));
+    expect(menuRow('conversation-menu-info', 'conversation-menu')).toBeTruthy();
+  });
+
+  it('뒤에 하나뿐이면 「더 보기」 없이 바로 선다 — 위험한 줄은 하나여도 뒤에 둔다', () => {
+    renderSheet({items: [MUTE_OFF, CLOSE_DM]});
+    expect(screen.queryByTestId('conversation-menu-more')).toBeNull();
+    expect(screen.getByTestId('conversation-menu-close-dm')).toBeTruthy();
+    renderSheet({kind: 'public', title: 'general', items: [MUTE_OFF, LEAVE]});
+    expect(screen.queryByTestId('conversation-menu-leave')).toBeNull();
+    expect(screen.getByTestId('conversation-menu-more')).toBeTruthy();
   });
 
   it('고정한 메시지는 늘 서고, 정보·작업 맡기기·알림·닫기는 줄 때만 선다 — 눌러도 아무 일 없는 행은 없다', () => {
     renderSheet();
     expect(rowKeys()).toEqual(['pins']);
-    // 카드 하나, 행 하나 — 구분선이 없다.
-    expect(screen.queryAllByTestId('group-divider')).toHaveLength(0);
+    expect(screen.queryByTestId('conversation-menu-more')).toBeNull();
   });
 
   it('정보 행: `onOpenInfo` 가 없으면 서지 않고(문이 없다), 있으면 DM 은 「대화 정보」, 채널은 「채널 정보」다', () => {
@@ -305,20 +296,10 @@ describe('시트 — 카드와 행의 차례 (#4319)', () => {
     expect(screen.queryByTestId('conversation-menu-info')).toBeNull();
 
     renderSheet({kind: 'dm', onOpenInfo: jest.fn()});
-    expect(screen.getByTestId('conversation-menu-info')).toHaveTextContent('대화 정보');
+    expect(menuRow('conversation-menu-info', 'conversation-menu')).toHaveTextContent('대화 정보');
 
     renderSheet({kind: 'public', title: 'general', onOpenInfo: jest.fn()});
-    expect(screen.getByTestId('conversation-menu-info')).toHaveTextContent('채널 정보');
-  });
-
-  it('내용 맞춤 단이다 — 높이를 고정하지 않고, 화면의 85% 위로는 안에서 스크롤한다(큰 글씨·SE 의 안전망)', () => {
-    renderSheet({items: [MUTE_OFF]});
-    const frame = flatten(screen.getByTestId('page-sheet').props.style);
-    const windowHeight = Dimensions.get('window').height;
-    // 큰 단은 `top`, 중간 단은 `height` 를 갖는다 — 내용 맞춤은 둘 다 없고 최대 높이만 갖는다.
-    expect([frame.top, frame.height]).toEqual([undefined, undefined]);
-    expect(Number(frame.maxHeight)).toBeLessThanOrEqual(Math.floor(windowHeight * 0.85));
-    expect(Number(frame.maxHeight)).toBeGreaterThan(windowHeight / 2);
+    expect(menuRow('conversation-menu-info', 'conversation-menu')).toHaveTextContent('채널 정보');
   });
 
   it('종류를 모르는 동안(채널 목록이 오기 전)에는 `onOpenInfo` 가 있어도 정보 행이 서지 않는다 — 무엇이라 부를지 모른다', () => {
@@ -327,81 +308,48 @@ describe('시트 — 카드와 행의 차례 (#4319)', () => {
     expect(rowKeys()).toEqual(['pins']);
   });
 
-  it('고정 행의 낱말은 부른 쪽이 코어 `pinListHeaderLabel` 로 정한 것이다', () => {
-    renderSheet({pinLabel: pinListHeaderLabel(3, 'ready')});
-    expect(screen.getByTestId('conversation-menu-pins')).toHaveTextContent('고정 3개');
+  it('고정한 메시지의 수는 셀 수 있을 때만 줄 끝에 선다', () => {
+    renderSheet({pinCount: 3});
+    expect(screen.getByTestId('conversation-menu-pins')).toHaveTextContent('고정한 메시지3');
+    for (const pinCount of [null, 0]) {
+      renderSheet({pinCount});
+      expect(screen.getByTestId('conversation-menu-pins')).toHaveTextContent('고정한 메시지');
+    }
   });
 
-  it('머리 제목과 시트 이름: DM 은 상대 이름 · 채널은 `# 이름`', () => {
+  it('메뉴의 이름은 어느 대화인지 말한다', () => {
     renderSheet({kind: 'dm', title: '박서연'});
-    expect(screen.getByTestId('conversation-menu-title')).toHaveTextContent('박서연');
-    expect(screen.getByTestId('page-sheet').props.accessibilityLabel).toBe('박서연 다이렉트 메시지 메뉴');
+    expect(screen.getByLabelText('박서연 다이렉트 메시지 메뉴')).toBeTruthy();
     renderSheet({kind: 'public', title: 'general'});
-    expect(screen.getByTestId('conversation-menu-title')).toHaveTextContent('# general');
-    expect(screen.getByTestId('page-sheet').props.accessibilityLabel).toBe('general 채널 메뉴');
+    expect(screen.getByLabelText('general 채널 메뉴')).toBeTruthy();
   });
 
-  it('행은 공용 부품이다 — 앞 아이콘이 없고, 눌림 높이가 44 이상이며, 제목은 어절 단위로 줄바꿈하고 잘리지 않는다', () => {
-    renderSheet({
-      onOpenInfo: jest.fn(),
-      onDelegateWork: jest.fn(),
-      items: [MUTE_OFF, CLOSE_DM],
-    });
+  it('줄마다 20pt 아이콘 하나와 44 이상의 높이를 갖고, 제목은 어절 단위로 줄바꿈하고 잘리지 않는다', () => {
+    renderSheet({onOpenInfo: jest.fn(), onDelegateWork: jest.fn(), items: [MUTE_OFF, CLOSE_DM]});
     for (const key of ['info', 'pins', 'delegate', 'mute-toggle', 'close-dm']) {
-      const id = `conversation-menu-${key}`;
-      const row = screen.getByTestId(id);
-      // 요소 자체를 비교하지 않는다 — 실패하면 렌더 트리 통째가 출력돼 시험 프로세스가 죽는다. 있는가 없는가만 비교한다.
-      expect([key, screen.queryByTestId(`${id}-lead`) === null]).toEqual([key, true]);
+      const row = screen.getByTestId(`conversation-menu-${key}`);
       expect([key, Number(flatten(row.props.style).minHeight) >= TOUCH_TARGET]).toEqual([key, true]);
+      expect([key, within(row).UNSAFE_queryAllByType(Image).length]).toEqual([key, 1]);
       const title = within(row).getAllByText(/\S/)[0];
       expect([key, title.props.numberOfLines]).toEqual([key, undefined]);
       expect([key, title.props.lineBreakStrategyIOS]).toEqual([key, 'hangul-word']);
     }
   });
 
-  it('문 셋에는 ›(chevron) 가 서고, 알림·닫기에는 서지 않는다 — 가는 곳이 있는 행과 하는 일이 갈린다', () => {
-    renderSheet({onOpenInfo: jest.fn(), onDelegateWork: jest.fn(), items: [MUTE_OFF, CLOSE_DM]});
-    const chevrons = (key: string) =>
-      within(screen.getByTestId(`conversation-menu-${key}`))
-        .UNSAFE_queryAllByType(Image)
-        .filter(node => node.props.source === SHEET_ICONS.chevron).length;
-    for (const key of ['info', 'pins', 'delegate']) expect([key, chevrons(key)]).toEqual([key, 1]);
-    for (const key of ['mute-toggle', 'close-dm']) expect([key, chevrons(key)]).toEqual([key, 0]);
-  });
-});
-
-describe('시트 — 알림 줄의 끝 표지는 종 아이콘이다 (#5776)', () => {
-  motionOff();
-
-  it('켜짐은 bell·꺼짐은 bell-off, 이모지 없이 20pt 로 서고 위 줄들의 셰브론과 잉크가 한 열에 선다 — 2배·3배 (#5791)', () => {
-    const muteOn = conversationMenuActionItems(target({muted: true}))[0];
-    for (const scale of [2, 3] as const) {
-      const ratio = jest.spyOn(PixelRatio, 'get').mockReturnValue(scale);
-      for (const [item, source] of [
-        [MUTE_OFF, CONV_ICONS.bell],
-        [muteOn, CONV_ICONS.bellOff],
-      ] as const) {
-        renderSheet({onOpenInfo: jest.fn(), onDelegateWork: jest.fn(), items: [item]});
-        const row = screen.getByTestId('conversation-menu-mute-toggle');
-        const glyphs = within(row).UNSAFE_queryAllByType(Image);
-        expect(glyphs.map(node => node.props.source)).toEqual([source]);
-        const style = StyleSheet.flatten(glyphs[0].props.style);
-        expect([style.width, style.height]).toEqual([20, 20]);
-        expect(row).not.toHaveTextContent(/🔔|🔕/);
-        // 그린 그림 파일을 디스크에서 읽어 잰 잉크 끝 — 문 셋의 셰브론과 알림 종이 같은 화소에 선다(부르는 쪽은 이웃을 모른다).
-        const keys = ['info', 'pins', 'delegate', 'mute-toggle'];
-        const insets = keys.map(key => endGlyphInk(screen.getByTestId(`conversation-menu-${key}`), scale).insetPx);
-        expect([scale, source, insets]).toEqual([scale, source, keys.map(() => insets[0])]);
-      }
-      ratio.mockRestore();
+  it('알림 줄은 하는 일을 말하고, 지금 상태는 종 모양이 말한다', () => {
+    for (const [muted, word, source] of [[false, '알림 끄기', CONV_ICONS.bell], [true, '알림 켜기', CONV_ICONS.bellOff]] as const) {
+      renderSheet({items: [muteItem(muted)]});
+      const row = screen.getByTestId('conversation-menu-mute-toggle');
+      expect(row).toHaveTextContent(word);
+      expect(within(row).UNSAFE_queryAllByType(Image).map(node => node.props.source)).toEqual([source]);
     }
   });
 });
 
-describe('시트 — 닫는 길: 문은 시트를 먼저 내리고, 행동은 시트가 진행을 보인다 (#4319)', () => {
+describe('메뉴 — 닫는 길: 문은 시트를 먼저 내리고, 행동은 시트가 진행을 보인다 (#4319)', () => {
   motionOff();
 
-  it('고정 · 정보 · 작업 맡기기는 `closesSheet` 다 — 시트가 먼저 닫히고(onClose) 그 뒤에 문이 한 번 열린다', () => {
+  it('고정 · 정보 · 작업 맡기기는 메뉴가 먼저 닫히고(onClose) 그 뒤에 문이 한 번 열린다', () => {
     const calls: string[] = [];
     const over: Partial<SheetProps> = {
       onOpenInfo: jest.fn(() => calls.push('info')),
@@ -414,21 +362,23 @@ describe('시트 — 닫는 길: 문은 시트를 먼저 내리고, 행동은 �
       renderSheet(over);
       calls.length = 0;
       fireEvent.press(screen.getByTestId(`conversation-menu-${key}`));
+      // 작업 맡기기는 다른 Modal 을 세운다 — iOS 가 이 Modal 을 다 내렸다고 알린 뒤다(#5417).
+      if (key === 'delegate') modalLowered();
       // 순서가 약속이다: 닫기가 먼저, 문이 나중, 각각 한 번.
       expect([key, calls]).toEqual([key, ['close', key]]);
     }
   });
 
-  it('알림 · 목록에서 숨기기 · 채널 나가기는 `closesSheet` 가 아니다 — 시트를 닫지 않고 바로 실행을 부탁한다', () => {
+  it('알림 · 목록에서 숨기기 · 채널 나가기는 메뉴를 닫지 않고 바로 실행을 부탁한다', () => {
     const dm = renderSheet({items: [MUTE_OFF, CLOSE_DM]});
     fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
-    fireEvent.press(screen.getByTestId('conversation-menu-close-dm'));
+    fireEvent.press(menuRow('conversation-menu-close-dm', 'conversation-menu'));
     expect(dm.onRun).toHaveBeenNthCalledWith(1, 'mute');
     expect(dm.onRun).toHaveBeenNthCalledWith(2, 'close-dm');
     expect(dm.onClose).not.toHaveBeenCalled();
 
     const channel = renderSheet({kind: 'public', title: 'general', items: [LEAVE]});
-    fireEvent.press(screen.getByTestId('conversation-menu-leave'));
+    fireEvent.press(menuRow('conversation-menu-leave', 'conversation-menu'));
     expect(channel.onRun).toHaveBeenCalledWith('leave');
     expect(channel.onClose).not.toHaveBeenCalled();
   });
@@ -436,21 +386,22 @@ describe('시트 — 닫는 길: 문은 시트를 먼저 내리고, 행동은 �
   it('왕복 중에도 현재 알림 상태를 유지하고 busy 를 말한다 — 잠그거나 흐리게 하지 않는다', () => {
     renderSheet({items: [MUTE_OFF, CLOSE_DM], isPending: key => key === 'mute'});
     const mute = screen.getByTestId('conversation-menu-mute-toggle');
-    expect(mute).toHaveTextContent(/알림 켜짐/);
+    expect(mute).toHaveTextContent('알림 끄기');
     expect(mute.props.accessibilityState).toMatchObject({busy: true, disabled: false});
-    const close = screen.getByTestId('conversation-menu-close-dm');
-    expect(close.props.accessibilityState).toMatchObject({busy: false});
+    const close = menuRow('conversation-menu-close-dm', 'conversation-menu');
+    expect(close.props.accessibilityState?.busy ?? false).toBe(false);
   });
 
   it('위험색은 코어 표가 정한 행에만 선다 — 채널 나가기는 위험색, 알림·목록에서 숨기기는 아니다', () => {
     renderSheet({kind: 'public', title: 'general', items: [MUTE_OFF, LEAVE]});
     const titleOf = (key: string) =>
-      flatten(within(screen.getByTestId(`conversation-menu-${key}`)).getByText(/\S/).props.style);
+      flatten(within(menuRow(`conversation-menu-${key}`, 'conversation-menu')).getByText(/\S/).props.style);
+    const muteColor = titleOf('mute-toggle').color;
     const leaveColor = titleOf('leave').color;
-    expect(titleOf('mute-toggle').color).not.toBe(leaveColor);
+    expect(muteColor).not.toBe(leaveColor);
     renderSheet({items: [MUTE_OFF, CLOSE_DM]});
     expect(
-      flatten(within(screen.getByTestId('conversation-menu-close-dm')).getByText(/\S/).props.style).color,
+      flatten(within(menuRow('conversation-menu-close-dm', 'conversation-menu')).getByText(/\S/).props.style).color,
     ).not.toBe(leaveColor);
   });
 
@@ -467,7 +418,7 @@ describe('시트 — 닫는 길: 문은 시트를 먼저 내리고, 행동은 �
   });
 });
 
-describe('시트 — 채널 나가기의 확인 단계 (#4319)', () => {
+describe('메뉴 — 채널 나가기의 확인 단계 (#4319)', () => {
   motionOff();
 
   // 제공자 없이 세운 시트는 한국어 사전으로 읽는다(`useFormatMessage` 의 대체) — 같은 사전으로 기대값을 짓는다.
@@ -475,16 +426,17 @@ describe('시트 — 채널 나가기의 확인 단계 (#4319)', () => {
   const channelSheet = (over: Partial<SheetProps> = {}) =>
     renderSheet({kind: 'public', title: 'general', items: [MUTE_OFF, LEAVE], confirmingLeave: true, ...over});
 
-  it('확인 단계는 코어 문장 그대로이고, 항목 카드는 사라진다', () => {
+  it('확인은 물음 하나 · 한 줄 · 단추 둘이고, 줄은 사라진다', () => {
     channelSheet();
     expect(screen.getByTestId('conversation-menu-leave-confirm-headline')).toHaveTextContent(ko.formatMessage('timeline.channelLeave.title'));
-    expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(
-      ko.formatMessage(channelLeaveConfirmBodyKey('public'), {name: 'general'}),
-    );
+    expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(ko.formatMessage('mobile.moreMenu.leavePublic'));
     expect(screen.getByTestId('conversation-menu-leave-confirm-button')).toHaveTextContent(koFormat(CHANNEL_LEAVE_KEY));
     for (const key of ['pins', 'mute-toggle', 'leave']) {
       expect([key, screen.queryByTestId(`conversation-menu-${key}`) === null]).toEqual([key, true]);
     }
+    // 비공개 채널은 다시 초대받아야 돌아온다 — 짧아도 그 사실은 남는다.
+    channelSheet({kind: 'private'});
+    expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(ko.formatMessage('mobile.moreMenu.leavePrivate'));
   });
 
   it('「취소」와 「채널 나가기」가 제 일을 한 번씩 부른다', async () => {
@@ -516,19 +468,19 @@ describe('시트 — 채널 나가기의 확인 단계 (#4319)', () => {
   });
 });
 
-const closes = jest.fn();
+describe('메뉴 — 바깥 닫는 길 (#8126)', () => {
+  motionOff();
 
-describeCloseContract({
-  name: 'ConversationMenuSheet',
-  open: () => {
-    closes.mockReset();
-    renderSheet({onClose: closes, items: [MUTE_OFF, CLOSE_DM]});
-  },
-  closedCount: () => closes.mock.calls.length,
-  closeTestID: 'conversation-menu-close',
-  closeLabel: '대화 메뉴 닫기',
-  scrimTestID: 'conversation-menu-backdrop',
-  scrimLabel: '대화 메뉴 닫기',
+  const ways: [string, () => void][] = [
+    ['메뉴 밖을 누르면', () => pressMenuBackdrop('conversation-menu')],
+    ['VoiceOver 두 손가락 문지르기(escape)로', () => act(() => screen.getByLabelText('박서연 다이렉트 메시지 메뉴').props.onAccessibilityEscape())],
+    ['안드로이드 뒤로 가기로', () => act(() => screen.getByTestId('conversation-menu-sheet').props.onRequestClose?.())],
+  ];
+  it.each(ways)('%s 한 번 닫힌다', (_name, leave) => {
+    const props = renderSheet({items: [MUTE_OFF, CLOSE_DM]});
+    leave();
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 // ---- 3. 셸 안에서 끝까지 ----------------------------------------------------------
@@ -854,41 +806,41 @@ describe('셸 — ⋮ 시트의 항목은 대화마다 다르다 (#4319)', () =>
     await mountShell();
     await openConversation(ROW.general);
     await openConversationMenu();
-    expect(screen.getByTestId('conversation-menu-title')).toHaveTextContent('# general');
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'leave']);
-    expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent(/알림 켜짐/);
-    expect(screen.getByTestId('conversation-menu-leave')).toHaveTextContent(koFormat(CHANNEL_LEAVE_KEY));
+    expect(screen.getByLabelText('general 채널 메뉴')).toBeTruthy();
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link', 'leave']);
+    expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent('알림 끄기');
+    expect(menuRow('conversation-menu-leave', 'conversation-menu')).toHaveTextContent(koFormat(CHANNEL_LEAVE_KEY));
   });
 
   it('일반 멤버에게도 채널 나가기가 선다 (#5778)', async () => {
     await mountShell({selfRole: 'member'});
     await openConversation(ROW.general);
     await openConversationMenu();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'leave']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link', 'leave']);
   });
 
   it('알림이 꺼진 채널은 「알림 켜기」다', async () => {
     await mountShell();
     await openConversation(ROW.quiet);
     await openConversationMenu();
-    expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent(/알림 꺼짐/);
+    expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent('알림 켜기');
   });
 
   it('사람 DM(서버가 닫기를 싣고 다 읽음): 고정 · 알림 · 목록에서 숨기기 — 머리는 상대 이름이고 나가기는 없다', async () => {
     await mountShell({serverClosure: true});
     await openConversation(ROW.human);
     await openConversationMenu();
-    expect(screen.getByTestId('conversation-menu-title')).toHaveTextContent('박서연');
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'close-dm']);
-    expect(screen.getByTestId('conversation-menu-close-dm')).toHaveTextContent(koFormat(DM_CLOSE_KEY));
+    expect(screen.getByLabelText('박서연 다이렉트 메시지 메뉴')).toBeTruthy();
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link', 'close-dm']);
+    expect(menuRow('conversation-menu-close-dm', 'conversation-menu')).toHaveTextContent(koFormat(DM_CLOSE_KEY));
   });
 
   it('에이전트 DM: 작업 맡기기가 고정 다음에 서고, 사람 DM 에는 서지 않는다', async () => {
     await mountShell({serverClosure: true});
     await openConversation(ROW.agent);
     await openConversationMenu();
-    expect(menuKeys()).toEqual(['info', 'pins', 'delegate', 'mute-toggle', 'close-dm']);
-    fireEvent.press(screen.getByTestId('conversation-menu-close'));
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'delegate', 'copy-link', 'close-dm']);
+    pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
     fireEvent.press(screen.getByTestId('header-back'));
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
@@ -901,54 +853,51 @@ describe('셸 — ⋮ 시트의 항목은 대화마다 다르다 (#4319)', () =>
     await mountShell({serverClosure: true, dmUnread: true});
     await openConversation(ROW.human);
     await openConversationMenu();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link']);
   });
 
   it('멘션이 있는 DM 에도 닫기를 내밀지 않는다 — 안 읽은 수가 0 이어도', async () => {
     await mountShell({serverClosure: true, dmMention: true});
     await openConversation(ROW.human);
     await openConversationMenu();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link']);
   });
 
   it('「여기부터 안 읽음」 표시가 있는 DM 에도 내밀지 않는다 — wire 의 안 읽음이 0 이어도 코어 합성(ADR-0178 D3)으로 읽는다', async () => {
     await mountShell({serverClosure: true, dmMarkedUnread: true});
     await openConversation(ROW.human);
     await openConversationMenu();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link']);
   });
 
   it('읽음 투영 행이 없는 DM(메시지가 한 번도 없다)에는 내밀지 않는다 — 눌러도 아무 일도 못 하는 행은 없다', async () => {
     await mountShell({serverClosure: true, noDmRow: true});
     await openConversation(ROW.human);
     await openConversationMenu();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link']);
   });
 
   it('서버가 닫기를 싣지 않는 옛 서버에서는 닫기를 내밀지 않는다 — 폰에 기기 로컬 닫기는 없다', async () => {
     await mountShell({serverClosure: false});
     await openConversation(ROW.human);
     await openConversationMenu();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link']);
   });
 
   it('채널에는 서버가 닫기를 실어도 닫기가 없다 — 일반 멤버도(표의 차례가 닫기 → 나가기라, 새면 닫기가 나가기 자리를 먼저 차지한다)', async () => {
     await mountShell({serverClosure: true, selfRole: 'member'});
     await openConversation(ROW.general);
     await openConversationMenu();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'leave']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link', 'leave']);
     expect(screen.queryByTestId('conversation-menu-close-dm')).toBeNull();
   });
 
-  it('고정 행의 낱말은 고정 읽기가 끝나면 개수를 말한다 — 코어 `pinListHeaderLabel`', async () => {
+  it('고정 줄은 고정 읽기가 끝나면 개수를 말한다', async () => {
     await mountShell({pins: [PINNED_WIRE]});
     await openConversation(ROW.general);
     await openConversationMenu();
     // 읽기가 오기 전에는 이름만(「고정한 메시지」) — 모르는 개수를 말하지 않는다. 끝나면 시트가 열린 채로 개수를 말한다.
-    await waitFor(() =>
-      expect(screen.getByTestId('conversation-menu-pins')).toHaveTextContent(pinListHeaderLabel(1, 'ready')),
-    );
-    expect(pinListHeaderLabel(1, 'ready')).toBe('고정 1개');
+    await waitFor(() => expect(screen.getByTestId('conversation-menu-pins')).toHaveTextContent('고정한 메시지1'));
   });
 });
 
@@ -971,6 +920,7 @@ describe('셸 — 문은 시트를 먼저 내린다 (#4319)', () => {
     await openConversationMenu();
     expect(screen.queryByTestId('delegate-sheet')).toBeNull();
     fireEvent.press(screen.getByTestId('conversation-menu-delegate'));
+    modalLowered();
     await waitFor(() => expect(screen.getByTestId('delegate-sheet')).toBeTruthy());
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
   });
@@ -1006,7 +956,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     // 서버가 진실이다: 채널 목록을 다시 읽어 새 값이 흘러 내려온다.
     await openConversationMenu();
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent(/알림 꺼짐/),
+      expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent('알림 켜기'),
     );
   });
 
@@ -1029,7 +979,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await openConversationMenu();
     fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent(/알림 꺼짐/),
+      expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent('알림 켜기'),
     );
     expect(screen.getByTestId('conversation-menu-mute-toggle').props.accessibilityState).toMatchObject({
       busy: true,
@@ -1045,7 +995,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await openConversationMenu();
     fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent(/알림 꺼짐/),
+      expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent('알림 켜기'),
     );
     fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
     fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
@@ -1064,7 +1014,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     expect(screen.getByTestId('conversation-menu-error')).toHaveTextContent(koFormat(CHANNEL_MUTE_FAILURE_KEY));
     expect(spoken).toHaveBeenCalledWith(koFormat(CHANNEL_MUTE_FAILURE_KEY));
     expect(screen.getByTestId('conversation-menu-sheet')).toBeTruthy();
-    expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent(/알림 켜짐/);
+    expect(screen.getByTestId('conversation-menu-mute-toggle')).toHaveTextContent('알림 끄기');
     expect(muted.has('ch-general')).toBe(false);
   });
 
@@ -1075,7 +1025,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await openConversationMenu();
     fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
     await waitFor(() => expect(callsTo('/notification-pref')).toHaveLength(1));
-    fireEvent.press(screen.getByTestId('conversation-menu-close'));
+    pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
     await act(async () => releaseHeld());
     await waitFor(() => expect(screen.getByTestId('conversation-menu-error')).toBeTruthy());
@@ -1089,7 +1039,7 @@ describe('셸 — 알림 끄기·켜기 (#4319)', () => {
     await openConversationMenu();
     fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
     await waitFor(() => expect(screen.getByTestId('conversation-menu-error')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('conversation-menu-close'));
+    pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
     await openConversationMenu();
     expect(screen.queryByTestId('conversation-menu-error')).toBeNull();
@@ -1103,7 +1053,7 @@ describe('셸 — 채널 나가기는 확인 단계를 지난다 (#4319)', () =>
     await mountShell(routes);
     await openConversation(ROW.general);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-leave'));
+    fireEvent.press(menuRow('conversation-menu-leave', 'conversation-menu'));
   }
 
   it('누르면 DELETE 가 아니라 확인이 먼저다 — 취소하면 항목으로 돌아온다', async () => {
@@ -1113,7 +1063,7 @@ describe('셸 — 채널 나가기는 확인 단계를 지난다 (#4319)', () =>
     expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
     fireEvent.press(screen.getByTestId('conversation-menu-leave-cancel'));
     expect(screen.queryByTestId('conversation-menu-leave-confirm')).toBeNull();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'leave']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link', 'leave']);
     expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
   });
 
@@ -1154,11 +1104,11 @@ describe('셸 — 채널 나가기는 확인 단계를 지난다 (#4319)', () =>
 
   it('확인 단계에서 X 로 닫으면 시트가 걷히고, 다시 열면 항목 목록이다', async () => {
     await toConfirm();
-    fireEvent.press(screen.getByTestId('conversation-menu-close'));
+    pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
     await openConversationMenu();
     expect(screen.queryByTestId('conversation-menu-leave-confirm')).toBeNull();
-    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'leave']);
+    expect(menuKeys()).toEqual(['info', 'pins', 'mute-toggle', 'copy-link', 'leave']);
     expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
   });
 
@@ -1182,7 +1132,7 @@ describe('셸 — DM 의 「목록에서 숨기기」 (#4319, ADR-0177 증보 D7
     await mountShell({serverClosure: true});
     await openConversation(ROW.human);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId(closeRow));
+    fireEvent.press(menuRow(closeRow, 'conversation-menu'));
     await waitFor(() => expect(callsTo('/closure')).toHaveLength(1));
     const put = callsTo('/closure')[0];
     expect(put.method).toBe('PUT');
@@ -1199,7 +1149,7 @@ describe('셸 — DM 의 「목록에서 숨기기」 (#4319, ADR-0177 증보 D7
     await mountShell({serverClosure: true});
     await openConversation(ROW.human);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId(closeRow));
+    fireEvent.press(menuRow(closeRow, 'conversation-menu'));
     expect(screen.queryByTestId('conversation-menu-leave-confirm')).toBeNull();
     await waitFor(() => expect(callsTo('/closure')).toHaveLength(1));
   });
@@ -1209,7 +1159,7 @@ describe('셸 — DM 의 「목록에서 숨기기」 (#4319, ADR-0177 증보 D7
     await mountShell({serverClosure: true, closeStatus: 500});
     await openConversation(ROW.human);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId(closeRow));
+    fireEvent.press(menuRow(closeRow, 'conversation-menu'));
     await waitFor(() => expect(screen.getByTestId('conversation-menu-error')).toBeTruthy());
     expect(screen.getByTestId('conversation-menu-error')).toHaveTextContent(koFormat(DM_CLOSE_FAILURE_KEY));
     expect(spoken).toHaveBeenCalledWith(koFormat(DM_CLOSE_FAILURE_KEY));
@@ -1222,10 +1172,10 @@ describe('셸 — DM 의 「목록에서 숨기기」 (#4319, ADR-0177 증보 D7
     await mountShell({serverClosure: true, hold: ['close']});
     await openConversation(ROW.human);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId(closeRow));
+    fireEvent.press(menuRow(closeRow, 'conversation-menu'));
     await waitFor(() => expect(callsTo('/closure')).toHaveLength(1));
-    fireEvent.press(screen.getByTestId(closeRow));
-    fireEvent.press(screen.getByTestId(closeRow));
+    fireEvent.press(menuRow(closeRow, 'conversation-menu'));
+    fireEvent.press(menuRow(closeRow, 'conversation-menu'));
     await act(async () => releaseHeld());
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
     expect(callsTo('/closure')).toHaveLength(1);
@@ -1238,9 +1188,9 @@ describe('셸 — DM 의 「목록에서 숨기기」 (#4319, ADR-0177 증보 D7
     await mountShell({serverClosure: true, hold: ['close']});
     await openConversation(ROW.human);
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId(closeRow));
+    fireEvent.press(menuRow(closeRow, 'conversation-menu'));
     await waitFor(() => expect(callsTo('/closure')).toHaveLength(1));
-    fireEvent.press(screen.getByTestId('conversation-menu-close'));
+    pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
     expect(screen.getByTestId('conversation-pane')).toBeTruthy();
     await act(async () => releaseHeld());
@@ -1257,7 +1207,7 @@ const clipboardBox = (jest.requireMock('expo-clipboard') as {__box: {value: stri
 /** 정보 페이지의 행 이름(`conversation-info-` 뒤)을 그려진 순서로. */
 const infoKeys = () =>
   screen
-    .queryAllByTestId(/^conversation-info-(mute-toggle|copy-name|copy-link|copy-id|close-dm|leave|agent-open|owner)$/)
+    .queryAllByTestId(/^conversation-info-(mute-toggle|copy-name|copy-link|copy-id|close-dm|leave|agent-open|owner)$/, {includeHiddenElements: true})
     .map(node => String(node.props.testID).replace('conversation-info-', ''));
 
 /** 머리 알약을 눌러 정보 페이지를 연다. */
@@ -1265,6 +1215,21 @@ async function openInfoPage(): Promise<void> {
   fireEvent.press(screen.getByTestId('conversation-info-button'));
   await screen.findByTestId('conversation-info-page');
 }
+
+/** 「더 보기」 — 복사와 떠나는 행동이 그 안에 있다(#8126). */
+function openInfoMore(): void {
+  fireEvent.press(screen.getByTestId('conversation-info-more'));
+}
+
+/** 「더 보기」에서 떠나는 행동을 고른다 — 확인도 같은 메뉴 안에 선다. */
+async function leaveFromInfo(testID: string): Promise<void> {
+  openInfoMore();
+  fireEvent.press(screen.getByTestId(testID));
+}
+
+/** 알림 스위치가 켜져 있는가(보조기술이 읽는 상태). */
+const infoMuted = () =>
+  screen.getByTestId('conversation-info-mute-toggle', {includeHiddenElements: true}).props.accessibilityState.checked === false;
 
 describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페이지를 연다 (#4319)', () => {
   liveWorld();
@@ -1274,7 +1239,6 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     await openConversation(ROW.general);
     expect(screen.queryByTestId('conversation-info-page')).toBeNull();
     await openInfoPage();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('채널 정보');
     expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('general');
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
   });
@@ -1283,7 +1247,6 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     await mountShell();
     await openConversation(ROW.human);
     await openInfoPage();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('대화 정보');
     expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('박서연');
     expect(screen.getByTestId('conversation-info-handle')).toHaveTextContent('@seoyeon');
     // 얼굴은 알약·사이드바에도 있다 — 이 페이지의 큰 얼굴만 본다.
@@ -1305,22 +1268,22 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     await mountShell();
     await openConversation(ROW.general);
     await openConversationMenu();
-    expect(screen.getByTestId('conversation-menu-info')).toHaveTextContent('채널 정보');
-    fireEvent.press(screen.getByTestId('conversation-menu-info'));
+    expect(menuRow('conversation-menu-info', 'conversation-menu')).toHaveTextContent('채널 정보');
+    fireEvent.press(menuRow('conversation-menu-info', 'conversation-menu'));
     await waitFor(() => expect(screen.getByTestId('conversation-info-page')).toBeTruthy());
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('채널 정보');
+    expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('general');
   });
 
   it('⋮ 시트의 「대화 정보」 행(DM): 같은 길로 페이지가 선다', async () => {
     await mountShell();
     await openConversation(ROW.human);
     await openConversationMenu();
-    expect(screen.getByTestId('conversation-menu-info')).toHaveTextContent('대화 정보');
-    fireEvent.press(screen.getByTestId('conversation-menu-info'));
+    expect(menuRow('conversation-menu-info', 'conversation-menu')).toHaveTextContent('대화 정보');
+    fireEvent.press(menuRow('conversation-menu-info', 'conversation-menu'));
     await waitFor(() => expect(screen.getByTestId('conversation-info-page')).toBeTruthy());
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('대화 정보');
+    expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('박서연');
   });
 
   it('‹ 를 누르면 대화로 돌아온다 — 대화는 그대로이고 알약으로 다시 열 수 있다', async () => {
@@ -1407,6 +1370,7 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-name'));
     await waitFor(() =>
       expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(true))),
@@ -1420,7 +1384,7 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await act(async () => {
       await jest.advanceTimersByTimeAsync(COPY_RECEIPT_MS + 50);
     });
-    expect(screen.getByTestId('conversation-info-page')).toBeTruthy();
+    expect(screen.getByTestId('conversation-info-page', {includeHiddenElements: true})).toBeTruthy();
     expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(false)));
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
   });
@@ -1429,6 +1393,7 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-link'));
     await waitFor(() =>
       expect(screen.getByTestId('conversation-info-copy-link')).toHaveTextContent(koFormat(copyLinkActionKey(true))),
@@ -1447,19 +1412,21 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await mountShell();
     await openConversation(ROW.human);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-name'));
     await waitFor(() => expect(clipboardBox.value).toBe('박서연'));
   });
 
-  it('클립보드가 거절하면 페이지 안에서 이유를 말하고 낭독한다 — ⋮ 시트가 대신 서지 않고 「복사됨」도 없다', async () => {
+  it('클립보드가 거절하면 「더 보기」 안에서 이유를 말하고 낭독한다 — ⋮ 시트가 대신 서지 않고 「복사됨」도 없다', async () => {
     const spoken = announce();
     (copyText as jest.Mock).mockResolvedValueOnce(false);
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-name'));
-    await waitFor(() => expect(screen.getByTestId('conversation-info-error')).toBeTruthy());
-    expect(screen.getByTestId('conversation-info-error')).toHaveTextContent(koFormat(CHANNEL_COPY_FAILURE_KEY));
+    await waitFor(() => expect(screen.getByTestId('conversation-info-more-error')).toBeTruthy());
+    expect(screen.getByTestId('conversation-info-more-error')).toHaveTextContent(koFormat(CHANNEL_COPY_FAILURE_KEY));
     expect(spoken).toHaveBeenCalledWith(koFormat(CHANNEL_COPY_FAILURE_KEY));
     expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(false)));
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
@@ -1470,13 +1437,17 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-name'));
     await waitFor(() =>
       expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(true))),
     );
+    pressMenuBackdrop('conversation-info-more');
+    await waitFor(() => expect(screen.queryByTestId('conversation-info-more-sheet')).toBeNull());
     fireEvent.press(screen.getByTestId('conversation-info-back'));
     await waitFor(() => expect(screen.queryByTestId('conversation-info-page')).toBeNull());
     await openInfoPage();
+    openInfoMore();
     expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(false)));
   });
 });
@@ -1489,14 +1460,14 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
-    expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(false))));
+    expect(infoMuted()).toBe(false);
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     await waitFor(() => expect(callsTo('/notification-pref')).toHaveLength(1));
     expect(callsTo('/notification-pref')[0].url).toContain('/channels/ch-general/notification-pref');
     expect(callsTo('/notification-pref')[0].body).toEqual({muted: true});
     // 서버가 진실이다: 채널 목록을 다시 읽어 새 값이 흘러 내려오면 같은 행이 다른 낱말을 말한다.
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(true)))),
+      expect(infoMuted()).toBe(true),
     );
     expect(spoken).toHaveBeenCalledWith('알림을 껐어요.');
     // 시트였다면 성공에서 걷히는 자리다 — 페이지는 남고, ⋮ 시트는 서지 않는다.
@@ -1508,12 +1479,12 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await mountShell();
     await openConversation(ROW.quiet);
     await openInfoPage();
-    expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(true))));
+    expect(infoMuted()).toBe(true);
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     await waitFor(() => expect(callsTo('/notification-pref')).toHaveLength(1));
     expect(callsTo('/notification-pref')[0].body).toEqual({muted: false});
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(false)))),
+      expect(infoMuted()).toBe(false),
     );
   });
 
@@ -1523,14 +1494,14 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await openInfoPage();
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(/알림 꺼짐/),
+      expect(infoMuted()).toBe(true),
     );
     expect(screen.getByTestId('conversation-info-mute-toggle').props.accessibilityState).toMatchObject({busy: true});
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     await act(async () => releaseHeld());
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(true)))),
+      expect(infoMuted()).toBe(true),
     );
     expect(callsTo('/notification-pref')).toHaveLength(1);
   });
@@ -1546,7 +1517,7 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     expect(spoken).toHaveBeenCalledWith(koFormat(CHANNEL_MUTE_FAILURE_KEY));
     // 훅의 `failed` 는 시트를 다시 세우는 길(`setActive`)이다 — 정보 페이지는 둘째 인스턴스를 읽어서 ⋮ 시트가 서지 않는다.
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
-    expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(false))));
+    expect(infoMuted()).toBe(false);
     expect(muted.has('ch-general')).toBe(false);
   });
 
@@ -1568,7 +1539,7 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await openConversationMenu();
     fireEvent.press(screen.getByTestId('conversation-menu-mute-toggle'));
     await waitFor(() => expect(screen.getByTestId('conversation-menu-error')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('conversation-menu-close'));
+    pressMenuBackdrop('conversation-menu');
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
     await openInfoPage();
     expect(screen.queryByTestId('conversation-info-error')).toBeNull();
@@ -1582,13 +1553,13 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     await mountShell(routes);
     await openConversation(ROW.general);
     await openInfoPage();
-    fireEvent.press(screen.getByTestId('conversation-info-leave'));
+    await leaveFromInfo('conversation-info-leave');
   }
 
   it('누르면 DELETE 가 아니라 확인이 먼저다 — 취소하면 항목으로 돌아온다', async () => {
     await toConfirm();
     expect(screen.getByTestId('conversation-info-leave-confirm')).toBeTruthy();
-    expect(infoKeys()).toEqual([]);
+    expect(infoKeys()).toEqual(['mute-toggle']);
     expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
     fireEvent.press(screen.getByTestId('conversation-info-leave-cancel'));
@@ -1637,6 +1608,7 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     await waitFor(() => expect(screen.queryByTestId('conversation-info-page')).toBeNull());
     await openInfoPage();
     expect(screen.queryByTestId('conversation-info-leave-confirm')).toBeNull();
+    openInfoMore();
     expect(infoKeys()).toContain('leave');
     expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
   });
@@ -1645,8 +1617,7 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     await mountShell({selfRole: 'member'});
     await openConversation(ROW.general);
     await openInfoPage();
-    expect(infoKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'leave']);
-    fireEvent.press(screen.getByTestId('conversation-info-leave'));
+    await leaveFromInfo('conversation-info-leave');
     await armedPress('conversation-info-leave-confirm-button');
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
     expect(screen.queryByTestId('conversation-info-leave-error')).toBeNull();
@@ -1664,6 +1635,7 @@ describe('셸 — 정보 페이지의 DM 「목록에서 숨기기」 (#4319)', 
     await mountShell({serverClosure: true});
     await openConversation(ROW.human);
     await openInfoPage();
+    openInfoMore();
     expect(infoKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'close-dm']);
     expect(screen.getByTestId('conversation-info-close-dm')).toHaveTextContent(koFormat(DM_CLOSE_KEY));
     fireEvent.press(screen.getByTestId('conversation-info-close-dm'));
@@ -1680,6 +1652,7 @@ describe('셸 — 정보 페이지의 DM 「목록에서 숨기기」 (#4319)', 
     await mountShell({serverClosure: true, dmUnread: true});
     await openConversation(ROW.human);
     await openInfoPage();
+    openInfoMore();
     expect(infoKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id']);
   });
 
@@ -1687,12 +1660,51 @@ describe('셸 — 정보 페이지의 DM 「목록에서 숨기기」 (#4319)', 
     await mountShell({serverClosure: true, closeStatus: 500});
     await openConversation(ROW.human);
     await openInfoPage();
-    fireEvent.press(screen.getByTestId('conversation-info-close-dm'));
-    await waitFor(() => expect(screen.getByTestId('conversation-info-error')).toBeTruthy());
-    expect(screen.getByTestId('conversation-info-error')).toHaveTextContent(koFormat(DM_CLOSE_FAILURE_KEY));
+    await leaveFromInfo('conversation-info-close-dm');
+    await waitFor(() => expect(screen.getByTestId('conversation-info-more-error')).toBeTruthy());
+    expect(screen.getByTestId('conversation-info-more-error')).toHaveTextContent(koFormat(DM_CLOSE_FAILURE_KEY));
     expect(screen.getByTestId('conversation-pane')).toBeTruthy();
     expect(screen.getByTestId('conversation-info-page')).toBeTruthy();
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
+  });
+});
+
+describe('셸 — 프로필의 빠른 동작과 줄이 대화로 이어진다 (#8126)', () => {
+  liveWorld();
+
+  it('검색 · 고정한 메시지: 정보 페이지가 걷히고 대화의 검색 줄 · 고정 목록이 선다. 허들은 통화 부품이 없는 판이라 없다', async () => {
+    await mountShell();
+    await openConversation(ROW.human);
+    await openInfoPage();
+    expect(screen.queryByTestId('conversation-info-huddle')).toBeNull();
+    fireEvent.press(screen.getByTestId('conversation-info-pins'));
+    await screen.findByTestId('pin-list-pane');
+    expect(screen.queryByTestId('conversation-info-page')).toBeNull();
+    fireEvent.press(screen.getByTestId('header-back', {includeHiddenElements: false}));
+    await waitFor(() => expect(screen.queryByTestId('pin-list-pane')).toBeNull());
+    await openInfoPage();
+    fireEvent.press(screen.getByTestId('conversation-info-search'));
+    await waitFor(() => expect(screen.queryByTestId('conversation-info-page')).toBeNull());
+    expect(screen.getByTestId('conversation-search-input')).toBeTruthy();
+  });
+
+  it('에이전트 추가: 고르면 대화로 돌아가 입력창에 「@핸들 」이 들어가 있다 — 보내는 것은 사람이다', async () => {
+    await mountShell();
+    await openConversation(ROW.human);
+    await openInfoPage();
+    fireEvent.press(await screen.findByTestId('conversation-info-add-agent'));
+    const [first] = screen.getAllByTestId(/^dm-agent-add-(?!sheet|scroll|lead|list|close|backdrop)/);
+    fireEvent.press(first);
+    await waitFor(() => expect(screen.queryByTestId('conversation-info-page')).toBeNull());
+    expect(String(screen.getByTestId('composer-input').props.value)).toMatch(/^@\S+ $/);
+    expect(calls.filter(call => call.method === 'POST' && call.url.includes('/messages'))).toHaveLength(0);
+  });
+
+  it('에이전트와의 1:1 에는 「에이전트 추가」가 없다 — 허락할 다른 사람이 없다', async () => {
+    await mountShell();
+    await openConversation(ROW.agent);
+    await openInfoPage();
+    expect(screen.queryByTestId('conversation-info-add-agent')).toBeNull();
   });
 });
 
@@ -1846,7 +1858,7 @@ describe('화면 — 채널 목록을 모르는 동안과 대화가 바뀔 때 (
     expect(menuKeys()).toEqual(['pins']);
     expect(screen.queryByTestId('conversation-info-button')).toBeNull();
     expect(screen.getByTestId('conversation-title')).toHaveTextContent('general');
-    expect(screen.getByTestId('conversation-menu-title')).toHaveTextContent(/^general$/);
+    expect(screen.getByLabelText('general 메뉴')).toBeTruthy();
     // 고정 목록은 채널 없이도 열린다.
     fireEvent.press(screen.getByTestId('conversation-menu-pins'));
     await waitFor(() => expect(screen.getByTestId('pin-list-pane')).toBeTruthy());
@@ -1857,7 +1869,7 @@ describe('화면 — 채널 목록을 모르는 동안과 대화가 바뀔 때 (
     const {view, tree} = mountScreen(jest.fn());
     await screen.findByTestId('conversation-menu');
     await openConversationMenu();
-    expect(screen.getByTestId('conversation-menu-title')).toHaveTextContent('# general');
+    expect(screen.getByLabelText('general 채널 메뉴')).toBeTruthy();
     view.rerender(tree(WORLD.other));
     await waitFor(() => expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull());
   });
@@ -1879,8 +1891,8 @@ describe('화면 — 채널 목록을 모르는 동안과 대화가 바뀔 때 (
     mountScreen(onBack, WORLD.other);
     await screen.findByTestId('conversation-menu');
     await openConversationMenu();
-    await waitFor(() => expect(screen.getByTestId('conversation-menu-close-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('conversation-menu-close-dm'));
+    await waitFor(() => expect(menuRow('conversation-menu-close-dm', 'conversation-menu')).toBeTruthy());
+    fireEvent.press(menuRow('conversation-menu-close-dm', 'conversation-menu'));
     await waitFor(() => expect(callsTo('/closure')).toHaveLength(1));
     expect(onBack).not.toHaveBeenCalled();
     await act(async () => releaseHeld());
@@ -1893,8 +1905,8 @@ describe('화면 — 채널 목록을 모르는 동안과 대화가 바뀔 때 (
     const {view, tree} = mountScreen(onBack, WORLD.other);
     await screen.findByTestId('conversation-menu');
     await openConversationMenu();
-    await waitFor(() => expect(screen.getByTestId('conversation-menu-close-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('conversation-menu-close-dm'));
+    await waitFor(() => expect(menuRow('conversation-menu-close-dm', 'conversation-menu')).toBeTruthy());
+    fireEvent.press(menuRow('conversation-menu-close-dm', 'conversation-menu'));
     await waitFor(() => expect(callsTo('/closure')).toHaveLength(1));
     // 같은 화면이 다른 방을 그린다(언마운트 없음) — 알림 탭·ADE 카드의 「대화로」 가 하는 일.
     view.rerender(tree(WORLD.general));

@@ -118,7 +118,7 @@ describe("ConfirmDialog", () => {
     expect(desc.className).not.toMatch(/\bbg-|\bborder\b|\bborder-|\brounded-/);
 
     // 취소는 secondary 채움 알약 1개, ghost 취소 0개, 닫기 X 0개.
-    expect(cancel.className).toContain("bg-surface-muted");
+    expect(cancel.className).toContain("bg-control");
     expect(cancel.className).toContain("rounded-button");
     expect(cancel.className).toContain("h-pill");
     expect(dialog.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
@@ -322,7 +322,7 @@ describe("ConfirmStage", () => {
     expect(document.getElementById(stage.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(COPY.title);
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("c-cancel")));
     const cancel = screen.getByTestId("c-cancel");
-    expect(cancel.className).toContain("bg-surface-muted");
+    expect(cancel.className).toContain("bg-control");
     expect(cancel.className).toContain("rounded-button");
     const confirm = screen.getByTestId("c-confirm");
     expect(confirm.dataset.tone).toBe("default");
@@ -503,7 +503,7 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
     const matches = (dialog.textContent ?? "").match(/design-review-room/g) ?? [];
     expect(matches).toHaveLength(1);
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("leave-target-check-cancel")));
-    expect(screen.getByTestId("leave-target-check-cancel").className).toContain("bg-surface-muted");
+    expect(screen.getByTestId("leave-target-check-cancel").className).toContain("bg-control");
     fireEvent.click(screen.getByTestId("leave-target-check-cancel"));
     expect(close).toHaveBeenCalledTimes(1);
   });

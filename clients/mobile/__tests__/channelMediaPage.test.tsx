@@ -46,7 +46,6 @@ import {
   ConversationInfoPage,
   type ConversationInfoPageProps,
 } from '../src/features/conversation/ConversationInfoPage';
-import {ConversationMenuSheet} from '../src/features/conversation/ConversationMenuSheet';
 import {RealtimeProvider} from '../src/realtime/RealtimeProvider';
 import ConversationScreen from '../src/screens/ConversationScreen';
 import {SessionProvider} from '../src/session/useSession';
@@ -244,7 +243,7 @@ describe('순수 모델 — 글 안 차례 복원 · 형식 분류 · 날짜 계
     const files = [
       path.resolve(__dirname, '../src/features/attachments/ChannelMediaPage.tsx'),
       path.resolve(__dirname, '../src/features/attachments/channelMediaModel.ts'),
-      path.resolve(__dirname, '../src/features/attachments/ChannelMediaPreviewRow.tsx'),
+      path.resolve(__dirname, '../src/features/attachments/MediaGridTile.tsx'),
     ];
     for (const file of files) {
       const source = fs
@@ -290,54 +289,9 @@ describe('순수 모델 — 글 안 차례 복원 · 형식 분류 · 날짜 계
   });
 });
 
-// ---- 2. AC 1: ⋮ 시트 문 위치 · 순서 · 시트 내려간 뒤 열림 --------------------
-
-describe('AC 1: ⋮ 시트의 「사진 · 동영상」 문', () => {
-  it('「대화 정보」 바로 아래, 「고정한 메시지」 위에 서고 누르면 시트가 내려간 뒤 열린다', () => {
-    const calls: string[] = [];
-    render(
-      <FixedScheme scheme="light">
-        <ConversationMenuSheet
-          title="박서연"
-          kind="dm"
-          pinLabel="고정한 메시지"
-          onOpenInfo={() => calls.push('info')}
-          onOpenMedia={() => calls.push('media')}
-          onOpenPins={() => calls.push('pins')}
-          onDelegateWork={() => calls.push('delegate')}
-          items={[]}
-          confirmingLeave={false}
-          isPending={() => false}
-          error={null}
-          leave={{pending: false, error: null}}
-          onRun={jest.fn()}
-          onConfirmLeave={jest.fn()}
-          onCancelLeave={jest.fn()}
-          onClose={() => calls.push('close')}
-        />
-      </FixedScheme>,
-    );
-
-    const doors = within(screen.getByTestId('conversation-menu-doors'))
-      .queryAllByTestId(/^conversation-menu-(info|media|pins|delegate)$/)
-      .map(node => String(node.props.testID).replace('conversation-menu-', ''));
-    expect(doors).toEqual(['info', 'media', 'pins', 'delegate']);
-
-    const mediaRow = screen.getByTestId('conversation-menu-media');
-    expect(mediaRow).toHaveTextContent('사진 · 동영상');
-    expect(Number(flatten(mediaRow.props.style).minHeight)).toBeGreaterThanOrEqual(
-      TOUCH_TARGET,
-    );
-
-    fireEvent.press(mediaRow);
-    // 시트 닫기(onClose)가 먼저, 페이지 열기(onOpenMedia)가 그다음.
-    expect(calls).toEqual(['close', 'media']);
-  });
-});
-
 // ---- 3. AC 2: 대화 정보 「사진 · 동영상」 줄 ----------------------------------
 
-describe('AC 2: 대화 정보의 「사진 · 동영상」 줄', () => {
+describe('AC 2: 대화 정보의 「사진 · 동영상」 격자', () => {
   function infoProps(
     over: Partial<ConversationInfoPageProps> = {},
   ): ConversationInfoPageProps {
@@ -361,14 +315,14 @@ describe('AC 2: 대화 정보의 「사진 · 동영상」 줄', () => {
     };
   }
 
-  it('목록 요청 1번(limit=6)으로 최근 6장과 개수를 함께 얻고, 줄과 미리보기 모두 같은 페이지를 연다', async () => {
-    const items = [1, 2, 3, 4, 5, 6].map(n =>
+  it('제목이 개수를 말하고 날짜별 페이지를 연다. 칸을 누르면 그 자리에서 전체 보기가 열린다', async () => {
+    const items = [1, 2, 3, 4].map(n =>
       mediaItem(`p-${n}`, {seq: 10 - n, messageId: `m-${n}`}),
     );
     const fetchMock = jest.fn(async (_url: string) =>
       jsonResponse(200, {
         items,
-        nextCursor: 'cur-2',
+        nextCursor: null,
         total: 42,
         totalCapped: false,
       }),
@@ -392,23 +346,17 @@ describe('AC 2: 대화 정보의 「사진 · 동영상」 줄', () => {
       ),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const url = String(fetchMock.mock.calls[0][0]);
-    expect(url).toContain('kind=media');
-    expect(url).toContain('limit=6');
-
-    const strip = screen.getByTestId('conversation-info-media-strip');
-    for (const item of items) {
-      expect(
-        within(strip).getByTestId(`conversation-info-media-thumb-${item.attachment.id}`),
-      ).toBeTruthy();
-    }
-    expect(Number(flatten(strip.props.style).minHeight)).toBeGreaterThanOrEqual(
-      TOUCH_TARGET,
-    );
+    expect(String(fetchMock.mock.calls[0][0])).toContain('kind=media');
+    // 세 칸씩 — 넷째는 둘째 줄이다.
+    expect(within(screen.getByTestId('conversation-info-media-row-0')).getAllByRole('button')).toHaveLength(3);
+    expect(within(screen.getByTestId('conversation-info-media-row-1')).getAllByRole('button')).toHaveLength(1);
 
     fireEvent.press(screen.getByTestId('conversation-info-media-row'));
-    fireEvent.press(strip);
-    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByTestId('channel-media-tile-p-4'));
+    expect(await screen.findByTestId('attachment-viewer-modal', {includeHiddenElements: true})).toBeTruthy();
+    // 파일 · 링크는 서버에 목록이 없어 자리도 없다.
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
 
   it('개수가 상한에 닿으면(totalCapped: true) 「5,000+」, 정확히 5,000개면(totalCapped: false) 「5,000」이다', async () => {
@@ -946,16 +894,13 @@ describe('AC 9: 문 두 곳의 숨김 · 유지 경계 (보관 · 404/405/501 ·
     );
   }
 
-  it('보관된 대화에서는 ⋮ 시트와 대화 정보 두 곳 모두 「사진 · 동영상」 문이 안 보인다', async () => {
+  it('보관된 대화에서는 대화 정보의 「사진 · 동영상」이 안 보인다', async () => {
     const archivedChannel = {archivedAtMs: at(2026, 12, 1, 9, 0)};
     expect(canOfferChannelMedia(archivedChannel, true)).toBe(false);
 
-    // 1) ConversationScreen에서 보관된 채널: ⋮ 시트에 문 없음, 정보 페이지 문도 없음
+    // 1) ConversationScreen에서 보관된 채널: 정보 페이지 문이 없음
     const first = renderConversation({archived: true});
     await screen.findByTestId('conversation-menu');
-    fireEvent.press(screen.getByTestId('conversation-menu'));
-    await screen.findByTestId('conversation-menu-sheet');
-    expect(screen.queryByTestId('conversation-menu-media')).toBeNull();
     expect(screen.queryByTestId('conversation-info-button')).toBeNull();
 
     // 2) 보관된 채널 판정을 정보 페이지에 직접 연결해도 문 없음
@@ -984,26 +929,13 @@ describe('AC 9: 문 두 곳의 숨김 · 유지 경계 (보관 · 404/405/501 ·
     expect(screen.queryByTestId('conversation-info-media')).toBeNull();
   });
 
-  it('정상 대화에서는 두 문(⋮ 시트 · 대화 정보) 모두 같은 「사진 · 동영상」 페이지를 연다', async () => {
+  it('정상 대화에서는 대화 정보에서 「사진 · 동영상」 페이지를 연다', async () => {
     renderConversation({mediaStatus: 200});
     await waitFor(() =>
       expect(screen.getByTestId('conversation-info-button')).toBeTruthy(),
     );
 
-    // 문 1: ⋮ 시트 -> 시트 내려간 뒤 페이지 열림 -> ‹ 로 닫힘
-    fireEvent.press(screen.getByTestId('conversation-menu'));
-    await screen.findByTestId('conversation-menu-sheet');
-    fireEvent.press(screen.getByTestId('conversation-menu-media'));
-    await waitFor(() =>
-      expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull(),
-    );
-    await screen.findByTestId('channel-media-page');
-    fireEvent.press(screen.getByTestId('channel-media-back'));
-    await waitFor(() =>
-      expect(screen.queryByTestId('channel-media-page')).toBeNull(),
-    );
-
-    // 문 2: 대화 정보 -> 「사진 · 동영상」 줄 -> 페이지 열림 -> ‹ 로 정보 페이지 복귀
+    // 대화 정보 -> 「사진 · 동영상」 줄 -> 페이지 열림 -> ‹ 로 정보 페이지 복귀
     fireEvent.press(screen.getByTestId('conversation-info-button'));
     await screen.findByTestId('conversation-info-page');
     await screen.findByTestId('conversation-info-media-row');
@@ -1017,29 +949,20 @@ describe('AC 9: 문 두 곳의 숨김 · 유지 경계 (보관 · 404/405/501 ·
   });
 
   it.each([404, 405, 501] as const)(
-    '서버가 %i를 돌려주면 코어 표면 열쇠가 접히고 두 곳 문이 모두 숨는다',
+    '서버가 %i를 돌려주면 코어 표면 열쇠가 접히고 대화 정보의 문이 숨는다',
     async absentStatus => {
       renderConversation({mediaStatus: absentStatus});
       await waitFor(() =>
         expect(screen.getByTestId('conversation-info-button')).toBeTruthy(),
       );
 
-      // 대화 정보를 열어 목록 요청이 404/405/501을 받으면 두 문이 모두 숨는다.
+      // 대화 정보를 열어 목록 요청이 404/405/501을 받으면 문이 숨는다.
       fireEvent.press(screen.getByTestId('conversation-info-button'));
       await screen.findByTestId('conversation-info-page');
       await waitFor(() =>
         expect(screen.queryByTestId('conversation-info-media')).toBeNull(),
       );
       expect(isChannelMediaSurfaceEnabled(WS)).toBe(false);
-
-      fireEvent.press(screen.getByTestId('conversation-info-back'));
-      await waitFor(() =>
-        expect(screen.queryByTestId('conversation-info-page')).toBeNull(),
-      );
-
-      fireEvent.press(screen.getByTestId('conversation-menu'));
-      await screen.findByTestId('conversation-menu-sheet');
-      expect(screen.queryByTestId('conversation-menu-media')).toBeNull();
     },
   );
 
@@ -1050,7 +973,7 @@ describe('AC 9: 문 두 곳의 숨김 · 유지 경계 (보관 · 404/405/501 ·
     ['503', {mediaStatus: 503}],
     ['연결 실패', {mediaNetworkError: true}],
   ] as const)(
-    '양성 대조: %s 는 표면 열쇠를 끄지 않고 두 곳 문이 그대로 남는다',
+    '양성 대조: %s 는 표면 열쇠를 끄지 않고 문이 그대로 남는다',
     async (_label, route) => {
       renderConversation(route);
       await waitFor(() =>
@@ -1069,15 +992,6 @@ describe('AC 9: 문 두 곳의 숨김 · 유지 경계 (보관 · 404/405/501 ·
       // 403 · 429 · 5xx · 연결 실패는 문을 숨기지 않는다.
       expect(isChannelMediaSurfaceEnabled(WS)).toBe(true);
       expect(screen.getByTestId('conversation-info-media')).toBeTruthy();
-
-      fireEvent.press(screen.getByTestId('conversation-info-back'));
-      await waitFor(() =>
-        expect(screen.queryByTestId('conversation-info-page')).toBeNull(),
-      );
-
-      fireEvent.press(screen.getByTestId('conversation-menu'));
-      await screen.findByTestId('conversation-menu-sheet');
-      expect(screen.getByTestId('conversation-menu-media')).toBeTruthy();
     },
   );
 });

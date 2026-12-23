@@ -200,5 +200,9 @@
   "sidebar.turn.staleAccessible": "{label} {stale}",
   "sidebar.turn.activityApprovalSuffix": " is waiting for approval{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " is replying{josa, select, final {} other {}}",
-  "sidebar.turn.activityQueuedSuffix": " is queued{josa, select, final {} other {}}"
+  "sidebar.turn.activityQueuedSuffix": " is queued{josa, select, final {} other {}}",
+  "sidebar.latest.videos": "{count, plural, one {# video} other {# videos}}",
+  "sidebar.latest.approval": "Approval request",
+  "sidebar.latest.inviteLink": "Invite link",
+  "sidebar.latest.card": "Card"
 }

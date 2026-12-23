@@ -203,7 +203,7 @@ describe("세팅 입어 보기 · 되돌리기 · 출처 (#6245)", () => {
     expect(screen.getByTestId("theme-try-on-remaining").textContent).toContain("입어 보는 중 ·");
   });
 
-  it("초점 순서 · 빛줄기 세 변(위 변 없음) · 떠 있는 dock 없음: 제목 → 알약(적용 → 되돌리기) → 머리 단추", async () => {
+  it("초점 순서 · 빛줄기 세 변(위 변 없음) · 떠 있는 dock 없음: 제목 → 알약(되돌리기 → 적용) → 머리 단추", async () => {
     const inspected = inspectThemeText(SAMPLE_FILE, "sea.oort-theme.json", SAMPLE_FILE.length, { keepFontSize: true });
     if (inspected.kind !== "ready") throw new Error("expected ready");
 
@@ -252,13 +252,13 @@ describe("세팅 입어 보기 · 되돌리기 · 출처 (#6245)", () => {
       });
     });
 
-    // 첫 Tab은 빛줄기, 머리 차례는 제목 → 알약(적용 → 되돌리기) → 머리 단추.
+    // 첫 Tab은 빛줄기, 머리 차례는 제목 → 알약(되돌리기 → 적용) → 머리 단추.
     expect(focusableIds()).toEqual([
       "theme-try-on-beam",
       "ade-summary",
       "head-title-btn",
-      "theme-try-on-apply",
       "theme-try-on-revert",
+      "theme-try-on-apply",
       "head-search",
     ]);
 

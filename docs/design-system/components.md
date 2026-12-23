@@ -63,31 +63,31 @@
 
 ### 결정 쌍의 차례
 
-**결정 쌍의 차례:** 같은 자리의 긍정 · 부정 결정은 긍정이 먼저다(승인 → 거부, 허용 → 거절, 수락 → 거절). 보이는 차례, 키보드 초점 차례, 보조 기술의 읽기 · 동작 차례를 모두 같게 둔다. 삭제처럼 짝이 없는 위험 단추는 이 규칙의 대상이 아니다.
+**결정 쌍의 차례(ADR-0189 증보 9, 2026-12-24):** 나란히 선 단추는 조용한 → 보조 → 주(또는 위험) 차례이고, **주 단추는 언제나 오른쪽 끝**이다. 그래서 같은 자리의 결정 쌍은 부정이 왼쪽, 긍정이 오른쪽이다(거부 → 승인, 거절 → 허용, 안 함 → 등록). 앞선 「긍정이 먼저」 규칙을 이 줄이 대신한다. 보이는 차례, 키보드 초점 차례, 보조 기술의 읽기 · 동작 차례는 모두 같다. 세로로 쌓는 자리는 주 단추가 맨 위다. 잠금 화면 알림의 단추는 iOS가 세로로 쌓으므로 승인이 먼저다. 폰의 화면 파일(인박스 · 대화 카드)은 부품보다 한 칸 뒤에 옮긴다.
 
 | 자리 | 웹 · 데스크탑 | 폰 | 차례 | 잠그는 시험 |
 |---|---|---|---|---|
-| 일반 승인(대화 카드 · 인박스 · 결정 무대 · 스레드 요약) | `ApprovalActions` | `ApprovalDecision` | 승인 → 거부 | 웹 `WorkJobsRoute.needsMe.test.tsx` / 폰 `approvalRotor.test.tsx` |
-| 「작업」의 표 · 그리드 | `WorkJobResult`가 `ApprovalActions`를 그대로 씀 | 승인 단추 없음(카드가 있는 자리로 이동) | 승인 → 거부 | 웹 `WorkJobsRoute.needsMe.test.tsx` |
-| 터미널 로그인 동의 | `CliConsentRoute` | 해당 없음 | 허용 → 거절 | 웹 `CliConsentRoute.test.tsx` |
-| 호스티드 앱 OAuth 동의 | `OAuthConsentRoute` | 해당 없음 | 허용 → 거절 | 웹 `OAuthConsentRoute.lock.test.tsx` |
-| 작업 권한 요청 | `AgentProgressView` | `SignedWorkControls` | 한 번 허락 → 세션 허락 → 거부 | 웹 `AgentProgressView.test.tsx` / 폰 `workPermissionLanding.test.tsx` |
-| 기억 제안 | `ProposalCard` | `MemoryProposalCard` | 기억하기(수락) → 기억하지 않기(거절) | 웹 `ProposalCard.test.tsx` / 폰 `memoryProposal.test.tsx` |
-| 그림 세트 승인 | `ExpressionSetApprovalCard` | `ExpressionSetApprovalCard` | 등록 → 안 함 | 웹 `ExpressionSetApprovalCard.test.tsx` / 폰 `expressionSetCards.test.tsx` |
+| 일반 승인(대화 카드 · 인박스 · 결정 무대 · 스레드 요약) | `ApprovalActions` | `ApprovalDecision` | 웹 거부 → 승인 · 폰은 옮기는 칸까지 승인 → 거부 | 웹 `WorkJobsRoute.needsMe.test.tsx` / 폰 `approvalRotor.test.tsx` |
+| 「작업」의 표 · 그리드 | `WorkJobResult`가 `ApprovalActions`를 그대로 씀 | 승인 단추 없음(카드가 있는 자리로 이동) | 거부 → 승인 | 웹 `WorkJobsRoute.needsMe.test.tsx` |
+| 터미널 로그인 동의 | `CliConsentRoute` | 해당 없음 | 거절 → 허용 | 웹 `CliConsentRoute.test.tsx` |
+| 호스티드 앱 OAuth 동의 | `OAuthConsentRoute` | 해당 없음 | 거절 → 허용 | 웹 `OAuthConsentRoute.lock.test.tsx` |
+| 작업 권한 요청 | `AgentProgressView` | `SignedWorkControls` | 웹 거부 → 세션 허락 → 한 번 허락 · 폰(세로) 한 번 허락 → 세션 허락 → 거부 | 웹 `AgentProgressView.test.tsx` / 폰 `workPermissionLanding.test.tsx` |
+| 기억 제안 | `ProposalCard` | `MemoryProposalCard` | 웹 기억하지 않기(거절) → 기억하기(수락) · 폰은 옮기는 칸까지 반대 | 웹 `ProposalCard.test.tsx` / 폰 `memoryProposal.test.tsx` |
+| 그림 세트 승인 | `ExpressionSetApprovalCard` | `ExpressionSetApprovalCard` | 웹 안 함 → 등록 · 폰은 옮기는 칸까지 반대 | 웹 `ExpressionSetApprovalCard.test.tsx` / 폰 `expressionSetCards.test.tsx` |
 | 잠금 화면 승인 | 해당 없음 | `PUSH_CATEGORY_ACTIONS` | 승인 → 거부 | 폰 `pushCategories.test.ts` |
 
 ## 단추 — 웹 규격 (DS-05, [#6074](https://github.com/yeomyeonggeori/oort/issues/6074))
 
-부품은 `clients/web/src/design/ui/button.tsx`의 `Button` 하나다(데스크탑은 같은 번들). 2026-11-20 시안 장면 4의 추천안을 따른다. 아래 값은 **지금 모양을 그대로 적은 것**이고, 새로 정한 것은 「진행 중」 상태 하나다. 값은 Chromium(배율 2)에서 잰 계산 값이다. 종류 · 크기 표의 코드 이름은 `buttonSpec.test.tsx`가 `button.tsx`의 변형 표와 맞춰 본다. 이름이 한쪽에만 있으면 그 시험이 빨개진다.
+부품은 `clients/web/src/design/ui/button.tsx`의 `Button` 하나다(데스크탑은 같은 번들). 2026-11-20 시안 장면 4의 추천안을 따른다. 보조 단추의 면 · 테두리, 가로 여백, 작은 크기, 나란히 선 차례는 ADR-0189 증보 9(owner 2026-12-24)가 정한 값이다. 값은 Chromium(배율 2)에서 잰 계산 값이다. 종류 · 크기 표의 코드 이름은 `buttonSpec.test.tsx`가 `button.tsx`의 변형 표와 맞춰 본다. 이름이 한쪽에만 있으면 그 시험이 빨개진다.
 
 ### 종류
 
-모든 종류가 알약 모서리에 글자 14 굵게(700)를 쓴다. 테두리 없이 **채움**으로 위계를 말한다(README §2.2 · §3).
+모든 종류가 알약 모서리에 글자 14 · 600을 쓴다. 위계는 **채움**이 말하고, 보조만 옅은 테두리를 함께 두른다(README §2.2 · §3).
 
 | 종류 | 코드 이름 | 채움 · 글자 | 쓰는 자리 |
 |---|---|---|---|
 | 주 | `default` | 잉크 채움 `--primary` · `--on-primary` | 그 묶음의 1급 행동 하나 |
-| 보조 | `secondary` | `--surface-muted` · `--ink` | 주 옆의 취소, 줄 안 행동 |
+| 보조 | `secondary` | `--control-fill` 면 + `--control-line` 1px 테두리(`control-edge`) · `--ink` | 주 옆의 취소, 줄 안 행동 |
 | 조용한 | `ghost` | 채움 없음 · `--ink` | 툴바, 「더 보기」 같은 가벼운 행동 |
 | 위험 | `destructive` | `--danger-fill` · `--on-danger-fill` | 파괴를 확정하는 단추(지우기 · 나가기) |
 | (옛 이름) | `outline` | `secondary`와 같다 | **새 코드에 쓰지 않는다. `secondary`를 쓴다.** 남은 쓰임을 걷는 일은 DS-13 |
@@ -96,12 +96,12 @@
 
 | 크기 | 코드 이름 | 높이 | 가로 여백 | 글자 |
 |---|---|---|---|---|
-| 작게 | `sm` | 28 (`h-control-sm`) | 12 | 12 굵게 (`text-meta`) |
-| 기본 | `default` | 38 (`h-pill`) | 15 (`px-pill-inline`) | 14 굵게 (`text-label`) |
-| 크게 | `lg` | 40 (`h-control-lg`) | 24 | 14 굵게 |
+| 작게 | `sm` | 32 (`h-control`) | 16 (조용한 단추는 12) | 13 · 600 (`button-text-sm`) |
+| 기본 | `default` | 38 (`h-pill`) | 18 (`px-pill-inline`) | 14 · 600 (`text-label`) |
+| 크게 | `lg` | 40 (`h-control-lg`) | 24 | 14 · 600 |
 | 원형 | `icon` | 34 × 34 (`size-icon-button`) | 0 | 글리프 16 |
 
-`default` · `lg`는 폭 600 미만에서 `tap-target`으로 44까지 자란다(README §2.7). `sm` · `icon`은 자라지 않는다. 손가락 자리가 필요하면 그 자리에서 `tap-target`을 단다. 글리프 · 돌림 표시는 모든 크기에서 16이고, 글자와의 사이는 8이다.
+`default` · `lg`는 폭 600 미만에서 `tap-target`으로 44까지 자라고, 그때 「닫기」처럼 두 글자 단추가 동그라미가 되지 않게 폭은 66 아래로 내려가지 않는다(README §2.7). `sm` · `icon`은 자라지 않는다. 손가락 자리가 필요하면 그 자리에서 `tap-target`을 단다. 글리프 · 돌림 표시는 모든 크기에서 16이고, 글자와의 사이는 8이다.
 
 ### 모양
 
@@ -118,13 +118,13 @@
 | 상태 | 모양 | 부품에서 |
 |---|---|---|
 | 쉼 | 위 두 표 그대로 | — |
-| 올림 | 주 · 위험은 흐림 90%(`hover:opacity-90`), 보조 · 조용한은 `--surface-hover` 채움. 포인터가 올라가는 기기에서만 | 변형의 `hover:*` |
+| 올림 | 주 · 위험은 흐림 90%(`hover:opacity-90`), 보조는 `--control-fill-hover`, 조용한은 `--surface-hover` 채움. 포인터가 올라가는 기기에서만 | 변형의 `hover:*` |
 | 눌림 | 98%로 줄어든다(`press`, `--motion-instant` 0.12s) | 바탕 줄의 `press` |
 | 초점 | 키보드 초점에서만(`:focus-visible`) 2px 인셋 링. 채움 단추(주 `focus-ring-on-primary` · 위험 `focus-ring-on-fill`)는 바깥 2px 채움을 남기고 안쪽으로 더 당겨(`-4px`) 알약이 작아져 보이지 않게 하며, 보조 · 조용한 단추는 신호색(`-2px`)이다 | `focus-visible:focus-ring` |
 | 잠김 | 흐림 50%, 포인터가 닿지 않고 초점에서 빠진다 | `disabled` |
 | 진행 중 | 글자 앞에 돌림 표시(`Loader2` 16, `spinner-busy` — 동작 줄이기에서는 8단으로 끊어 돈다) + 부르는 쪽이 넘긴 낱말(「저장 중」). **흐려지지 않고**, 올림 · 눌림 시각이 서지 않으며, 누름이 전달되지 않는다(마우스 · Enter · Space · 폼의 암묵 제출 모두 0회, 위로도 퍼지지 않는다). `aria-busy="true"` · `aria-disabled="true"`가 서고, `disabled`가 아니라서 초점은 그 자리에 남는다 | `busy` (새로) |
 
-**진행 중의 폭과 높이.** 높이는 바뀌지 않는다(잰 값: 기본 38 → 38, 작게 28 → 28, 크게 40 → 40, 원형 34 → 34). 폭은 내용을 따른다. 같은 낱말이면 쉼 폭에 24(돌림 표시 16 + 사이 8)가 더해지고, 낱말이 바뀌면 그 길이 차이도 더해진다(잰 값: 기본 크기 「저장」 54.2 → 「저장 중」 93.8). 원형은 글리프 자리를 돌림 표시가 대신해서 34 그대로다. 옆 단추가 밀리면 안 되는 자리라면 부르는 쪽이 `min-w-*`를 준다.
+**진행 중의 폭과 높이.** 높이는 바뀌지 않는다(잰 값: 기본 38 → 38, 작게 32 → 32, 크게 40 → 40, 원형 34 → 34). 폭은 내용을 따른다. 같은 낱말이면 쉼 폭에 24(돌림 표시 16 + 사이 8)가 더해지고, 낱말이 바뀌면 그 길이 차이도 더해진다(가로 여백이 15이던 때의 잰 값: 기본 크기 「저장」 54.2 → 「저장 중」 93.8). 원형은 글리프 자리를 돌림 표시가 대신해서 34 그대로다. 옆 단추가 밀리면 안 되는 자리라면 부르는 쪽이 `min-w-*`를 준다.
 
 **낱말은 부르는 쪽 몫이다.** 부품은 글을 박지 않는다. `<Button busy={saving}>{saving ? t("common.state.saving") : t("common.action.save")}</Button>`처럼 쉼 · 진행 중 낱말을 사전 키로 넘긴다. 진행 낱말은 「명사 + 중」으로 쓴다. `busy`와 `disabled`를 같이 주면 잠김으로 보인다(흐림 50%). 진행 중을 보이려면 `disabled`를 빼고 `busy`만 준다. 화면마다 손으로 `Loader2` + `aria-busy`를 단 자리를 이 상태로 옮기는 일은 그 화면을 고치는 칸에서 한다.
 
@@ -137,6 +137,12 @@
 | 툴바 | 조용한 · 작게. 글자 없는 아이콘만이면 원형 `icon` + 조용한 |
 | 파괴 확인(지우기 · 나가기를 확정) | 위험 · 기본. 옆의 취소는 보조 · 기본 |
 
+### 나란히 선 단추
+
+단추 둘 이상이 한 줄에 서면 `ButtonRow`(`clients/web/src/design/ui/button-row.tsx`)로 묶는다. 자식 단추의 종류를 읽어 조용한 → 보조 → 주(또는 위험) 차례로 DOM을 세우므로 보이는 차례와 Tab 차례가 같다. 대화 상자의 `DialogFooter`도 같은 함수를 쓴다. 부르는 쪽은 차례를 외우지 않는다.
+
+부르는 쪽은 공용 단추에 면 · 그림자 · 테두리를 다시 입히지 않는다. 까닭이 있는 자리(고른 칸 · 허들 초록 · 반응 알약 따위)는 `buttonRules.test.ts`의 목록에 이름을 적는다. 링크처럼 부품을 쓰지 못하는 자리는 `bg-control control-edge hover:bg-control-hover`를 쓴다. 눌리지 않는 꼬리표는 테두리 없이 채움(업무 화면의 `.work-tag`는 `--tag-fill`, 나머지는 `--muted-soft` · `--warn-soft`)으로만 그린다.
+
 ### 단추로 그리지 않는 것
 
 | 일 | 갈 부품 |
@@ -148,7 +154,7 @@
 ### 견본과 시험
 
 - 견본: 웹 `#/design` 갤러리의 「Button 종류 × 상태」(종류 4 × 상태 6 = 24칸)와 「Button size」 줄.
-- 시험: `buttonShape.test.ts`(저장 값 셋 · 테마와 따로 · 컴파일된 모서리 값) · `buttonShape.browser.test.ts`(모양 셋 × 종류 넷 × 크기 넷의 계산된 반경 · 크기 · 글자 자리, 온보딩 틀), `buttonSpec.test.tsx`(문서 표 ↔ 변형 표, 진행 중의 누름 0 · `aria-busy`), `gallery.test.tsx`(24칸), `pressLedger.test.ts` · `motion.test.ts` · `focusRing.test.ts` · `controlBorders.test.ts`(바탕 줄의 눌림 · 초점 · 테두리).
+- 시험: `buttonShape.test.ts`(저장 값 셋 · 테마와 따로 · 컴파일된 모서리 값) · `buttonShape.browser.test.ts`(모양 셋 × 종류 넷 × 크기 넷의 계산된 반경 · 크기 · 글자 자리, 온보딩 틀), `buttonRules.test.ts`(테두리 세기 · 덧칠 · 주 단추의 자리 · 꼬리표 테두리) · `buttonRow.test.tsx`(차례), `buttonSpec.test.tsx`(문서 표 ↔ 변형 표, 진행 중의 누름 0 · `aria-busy`), `gallery.test.tsx`(24칸), `pressLedger.test.ts` · `motion.test.ts` · `focusRing.test.ts` · `controlBorders.test.ts`(바탕 줄의 눌림 · 초점 · 테두리).
 
 ## 아이콘 단추 — 웹 규격 (DS-12, [#6080](https://github.com/yeomyeonggeori/oort/issues/6080))
 
@@ -178,7 +184,7 @@
 |---|---|---|---|
 | 조용한(기본) | `ghost` | 채움 없음 · `--ink` | 툴바 · 줄 끝 행동 · 닫기 |
 | 주 | `default` | 잉크 채움 `--primary` · `--on-primary` | 보내기처럼 그 자리의 유일한 주 아이콘 행동 |
-| 보조 | `secondary` | `--surface-muted` · `--ink` | 바닥과 구분이 필요한 보조 아이콘 |
+| 보조 | `secondary` | `--control-fill` + `control-edge` · `--ink` | 바닥과 구분이 필요한 보조 아이콘 |
 | 위험 | `destructive` | `--danger-fill` · `--on-danger-fill` | 파괴를 즉시 확정하는 아이콘 행동 |
 
 ### 상태
@@ -317,7 +323,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 |---|---|---|---|
 | 카드 머리 | `clients/web/src/design/ui/card-head.tsx` (`CardHead`) | 아이콘 칸 36 × 36(`size-admin-tile`, 모서리 10 `rounded-md`, 면 `--surface-muted`, 개인/에이전트 강조는 `--agent-soft`) · 칸과 이름 사이 8(`gap-2`) · 이름 15 / 600(`text-body font-semibold`) · 수 칩(`StatusChip`) · 오른쪽 끝 권한 표시나 단추 하나(`trailing`) | 구획 카드의 첫 줄. 아이콘은 `lucide-react` 16px 정적 import만 |
 | 상태 칩 | `clients/web/src/design/ui/status-chip.tsx` (`StatusChip`, `features/common/chip.ts` 재수출) | 높이 20(`min-h-admin-chip`) · 좌우 안쪽 8(`px-2`) · 모서리 10(`rounded-md`) · 글자 12 / 500(`text-meta font-medium`) · 테두리 없음 | 다섯 뜻: `ok`(좋음, `--ok-soft`/`--ok`) · `warn`(챙길 것, `--warn-soft`/`--warn`) · `neutral`(보통, `--muted-soft`/`--ink-muted`) · `agent`(나만/에이전트, `--agent-soft`/`--agent`) · `danger`(위험, `--danger-soft`/`--danger`). 색만이 아니라 낱말로도 뜻이 읽힌다. 기존 타임라인·워크스트림의 `CHIP_CLASS`(모서리 6 `rounded-sm` · 좌우 8 · 위아래 1 · 글자 11/500)는 기존 화면 시각 유지용으로 남기고 `chipVessel.test.ts`가 계속 지킨다 |
-| 안내 띠 | `clients/web/src/features/common/States.tsx` (`InlineBanner variant="band"`) | 모서리 14(`rounded-lg`) · 안쪽 10 × 12(`py-admin-band-y px-3`) · 아이콘 16(`size-4`) · 글 14(`text-label`) + 보조 글 12 흐림(`detail`, `text-meta text-ink-muted`) · 테두리 없음 · 오른쪽 끝 행동 하나(`Button variant="secondary" size="sm" bg-surface shadow-sm`) | `tone="warn"`(챙길 것, `--warn-soft`, 아이콘 `--warn`) · `tone="neutral"`(알림, `--surface-muted`, 아이콘 `--ink-muted`). 기본 `variant="bar"`는 기존 판 폭 띠 그대로 |
+| 안내 띠 | `clients/web/src/features/common/States.tsx` (`InlineBanner variant="band"`) | 모서리 14(`rounded-lg`) · 안쪽 10 × 12(`py-admin-band-y px-3`) · 아이콘 16(`size-4`) · 글 14(`text-label`) + 보조 글 12 흐림(`detail`, `text-meta text-ink-muted`) · 테두리 없음 · 오른쪽 끝 행동 하나(`Button variant="secondary" size="sm"`) | `tone="warn"`(챙길 것, `--warn-soft`, 아이콘 `--warn`) · `tone="neutral"`(알림, `--surface-muted`, 아이콘 `--ink-muted`). 기본 `variant="bar"`는 기존 판 폭 띠 그대로 |
 | 권한 표시 | `clients/web/src/design/ui/permission-indicator.tsx` (`PermissionIndicator`) | 자물쇠 12(`Lock size-3`) + 글 12 흐림(`text-meta text-ink-muted`) | `scope` 열거형으로 두 낱말만 허용하고 섞지 않는다: `operator`(「운영자만 바꿔요」 — 서버 몫: 키 · Hermes · 팀의 기본 AI) / `workspaceAdmin`(「소유자·관리자만 바꿔요」 — 워크스페이스 몫: 에이전트 만들기 · 외부 연결 · 팀 기억 스위치) |
 
 ### 견본과 시험
@@ -442,14 +448,14 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 종류 | 부품 | 채움 | 글자색 | 언제 |
 |---|---|---|---|---|
 | 주 | `PrimaryButton` | 잉크 `primary` | `onPrimary` | 화면의 주 행동 하나. 신호색(`accent`) · 커스텀 강조색은 칠하지 않는다(ADR-0189 D3) |
-| 보조 | `OutlineButton` | 카드 위(`onCard`)는 `surfaceMuted`. 바닥·시트 위는 `circleLook`(라이트 `surface` + 쉼 그림자, 다크 `surfaceMuted` + 가장자리 한 줄) | `text` | 주 행동 곁의 다른 길. 목록 줄의 「참여 · 참여 중」은 보조 · 작게 |
+| 보조 | `OutlineButton` | `controlLook` 면 + 1px 테두리(웹 `--control-fill` · `--control-line`과 같은 수, core `CONTROL_LOOK`). 카드 · 바닥 · 시트 어디서나 한 모양 | `text` | 주 행동 곁의 다른 길. 목록 줄의 「참여 · 참여 중」은 보조 · 작게 |
 | 조용한 | `QuietButton` | 없음 | `text` | 막대 끝의 「뒤로」 · 「취소」 · 언어 칩. 막대 끝에서는 `flush` |
 | 위험 | `DangerButton` | `dangerFill` | `onDangerFill` | 되돌리기 어려운 행동의 확인(「멈추기」 · 「거부 보내기」) |
 
 | 치수 | 기본 | 작게 | 이름 |
 |---|---|---|---|
 | 높이 | 44 | 38 — 누르는 자리는 위아래 슬롭(`slopTo(38)` = 3)으로 44 | `BUTTON.height` · `BUTTON.smallHeight` |
-| 옆 여백 | 20(시안 제안 값 — 이 절에서 확정) | 16 | `BUTTON.padX` · `BUTTON.smallPadX` |
+| 옆 여백 | 22 | 18 | `BUTTON.padX` · `BUTTON.smallPadX` |
 | 모서리 | 알약 | 알약 | `radius.pill` |
 | 낱말 | `font.body` 16 · 600 · 줄 `line.body` | `font.label` 13 · 600 · 줄 `line.label` | 시안의 작게 14는 역할 표에 없어 가장 가까운 역할(13)로 둔다 |
 | 표시기 · 아이콘과 낱말 사이 | 8 | 8 | `BUTTON.gap` |
@@ -465,7 +471,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 - **막대 끝(`flush`)**: 조용한 단추가 막대의 여백 선에 낱말을 맞춘다 — 옆 여백을 걷고 `justifyContent`를 그쪽 끝으로, 상자는 `TOUCH_TARGET` 아래로 좁아지지 않는다. 채움이 없어 걷은 여백은 보이지 않는다.
 - **잠긴 낱말**은 글자와 채움을 각각 같은 바탕에 합성해 대비 3:1 이상을 지킨다. `buttonFamily.test.tsx`가 테마 3종의 밝은 모드와 어두운 모드에서 카드·바닥·시트 위 대비를 잰다.
-- **보조 채움**은 바탕과 1.05:1 이상 갈린다. 카드 위에서는 `onCard`로 옅은 채움만 그린다. 바닥·시트 위에서는 시트 위 알약 문법([폰 시트 §4](phone-sheets.md))을 쓴다.
+- **보조 단추의 테두리**는 어느 바탕 위에서도 1.7:1 이상이다(ADR-0189 증보 9). `onCard` · `onMuted`는 받지만 모양을 바꾸지 않는다. 남은 호출은 화면 파일을 옮길 때 걷는다.
 
 **화면이 따로 만든 단추 6종**(공용 아님, 다음 옮기기 칸 DS-14의 몫): `GlassButton` · `PillButton` · `TabButton` · `PlusButton` · `CodeCopyButton` · `ProfileAvatarButton`. 옮긴 것(#6075): `OnboardingButton` · `OnboardingGhostButton`(온보딩) · `SecondaryButton`(AI 연결 · 작업, 두 파일) · `DangerButton`(작업)과 작업 멈추기의 손 단추 셋.
 

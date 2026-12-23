@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { formatDay } from "@momo/core/features/settings/model";
@@ -131,7 +132,7 @@ export function WebhookDetailPanel({
                 })}
               </p>
               {canAccept && (
-                <div className="flex flex-wrap items-center gap-2">
+                <ButtonRow>
                   <Button
                     type="button"
                     size="sm"
@@ -159,7 +160,7 @@ export function WebhookDetailPanel({
                   >
                     {formatMessage("inboundWebhooks.row.assigneeDeclineAction")}
                   </Button>
-                </div>
+                </ButtonRow>
               )}
             </div>
           )}

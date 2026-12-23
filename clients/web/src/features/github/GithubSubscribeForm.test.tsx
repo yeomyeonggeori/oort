@@ -159,7 +159,7 @@ describe("비공개 저장소 확인 (ADR-0205 수용 11)", () => {
     expect(stage?.getAttribute("role")).toBe("group");
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(document.activeElement).toBe(q("github-private-cancel"));
-    expect(q("github-private-cancel")?.className).toContain("bg-surface-muted");
+    expect(q("github-private-cancel")?.className).toContain("bg-control");
     expect(q("github-private-accept")?.className).not.toContain("bg-danger-fill");
 
     // Esc로 확인 단계에서 폼으로 돌아오며 제출 단추에 초점이 간다(요청 0회).

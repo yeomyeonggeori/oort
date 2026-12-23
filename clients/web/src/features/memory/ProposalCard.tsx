@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import type { Message } from "@momo/core/lib/api";
 import type { MemoryProposal } from "@momo/core/features/memory/model";
@@ -262,7 +263,7 @@ export function ProposalCard({
 
       {showButtons && (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonRow>
             <Button
               size="sm"
               className="tap-target"
@@ -288,7 +289,7 @@ export function ProposalCard({
               )}
               {PROPOSAL_REJECT_LABEL}
             </Button>
-          </div>
+          </ButtonRow>
           <p className="break-keep text-meta text-ink-muted">
             {decision.isPending ? PROPOSAL_BUSY : PROPOSAL_NOT_SAVED_YET}
           </p>
@@ -319,7 +320,7 @@ export function ProposalCard({
           {outcome.itemId !== undefined && (
             <Link
               to={`/memory?item=${encodeURIComponent(outcome.itemId)}`}
-              className="inline-flex h-control-sm tap-target items-center rounded-md bg-surface-muted px-3 text-meta text-ink press hover:bg-surface-hover focus-visible:focus-ring"
+              className="inline-flex h-control-sm tap-target items-center rounded-md bg-control control-edge px-3 text-meta text-ink press hover:bg-control-hover focus-visible:focus-ring"
               data-testid="memory-proposal-open"
             >
               {PROPOSAL_OPEN_MEMORY}

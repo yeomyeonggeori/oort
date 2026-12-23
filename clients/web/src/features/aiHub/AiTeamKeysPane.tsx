@@ -398,12 +398,12 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                         {!legacy && (
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="secondary"
                             size="sm"
                             aria-disabled={checkLocked || undefined}
                             aria-busy={check.isPending || undefined}
                             aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
-                            className={cn("tap-target bg-surface shadow-sm", checkLocked && "opacity-50")}
+                            className={cn("tap-target", checkLocked && "opacity-50")}
                             onClick={() => {
                               if (checkLocked || check.isPending) return;
                               setJustSaved(false);

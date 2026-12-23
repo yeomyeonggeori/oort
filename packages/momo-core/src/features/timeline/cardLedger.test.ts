@@ -62,6 +62,7 @@ it("matches every server-only props.kind reserved in Rust", () => {
     "crate::routes::agent_runs::CANCEL_PROPS_KIND": "server-rust/bins/momo-server/src/routes/agent_runs.rs",
     "momo_t3::work_notice::PROPS_KIND": "server-rust/crates/momo-t3/src/work_notice.rs",
     "momo_agent::HOSTED_SKIP_NOTICE_KIND": `${agentSource}hosted_notice.rs`,
+    "momo_agent::app_icon::CARD_KIND": `${agentSource}app_icon.rs`,
     "momo_messaging::huddle::HUDDLE_RECORD_KIND": "server-rust/crates/momo-messaging/src/huddle.rs",
     "momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND": "server-rust/crates/momo-webhook/src/subscriptions.rs",
     "momo_webhook::WEBHOOK_SETTINGS_NOTICE_KIND": "server-rust/crates/momo-webhook/src/installations.rs",

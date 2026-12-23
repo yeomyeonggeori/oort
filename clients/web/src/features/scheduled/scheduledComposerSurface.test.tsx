@@ -26,7 +26,6 @@ import {
   THREAD_SCHEDULE_MENU_ALIGN_OFFSET,
 } from "./ScheduleSendMenu";
 import {
-  SCHEDULED_BANNER_ACTION_CLASS,
   SCHEDULED_BANNER_BASE_CLASS,
   SCHEDULED_BANNER_FAILED_CLASS,
   SCHEDULED_BANNER_PENDING_CLASS,
@@ -35,7 +34,7 @@ import { ScheduledRow } from "./ScheduledRow";
 
 // =============================================================================
 // #6586 (시안 7 D4 · D5 · D6 · D8): 보내기 원 · 시계 예약 단추 · 예약 메뉴 ·
-// 막힌 까닭 툴팁(228) · 입력창 위 띠(카드 세로줄 0px · 위 8 · 높이 36 · 모서리 14) ·
+// 막힌 까닭 툴팁(228) · 입력창 위 띠(카드 세로줄 0px · 위 8 · 높이 40 · 모서리 14) ·
 // 예약 목록 ⋯ 메뉴 줄마다 아이콘 1개 · 명세 다섯 절.
 //
 // 변조 증명: `Composer.tsx`에서 `<ScheduledBanner>`를 `<form>` 밖(카드 패딩 밖)으로
@@ -241,7 +240,6 @@ describe("토큰 · 컴파일 CSS · 대비 (시안 7 D4 · D5 · D6 · D8)", ()
       ...SCHEDULED_BANNER_BASE_CLASS.split(/\s+/),
       ...SCHEDULED_BANNER_PENDING_CLASS.split(/\s+/),
       ...SCHEDULED_BANNER_FAILED_CLASS.split(/\s+/),
-      ...SCHEDULED_BANNER_ACTION_CLASS.split(/\s+/),
       "tooltip-surface",
       "mb-2",
     ]);
@@ -647,7 +645,7 @@ describe("명세 문서 일대일 대조 (docs/design-system/scheduled-messages-
     expect(s11).toContain("폭 272");
     expect(s11).toContain("높이 44");
     expect(s11).toContain("폭 228");
-    expect(s11).toContain("높이 36");
+    expect(s11).toContain("높이 40");
     expect(s11).toContain("모서리 14");
     expect(s11).toContain("--danger-soft");
 
@@ -668,7 +666,7 @@ describe("명세 문서 일대일 대조 (docs/design-system/scheduled-messages-
 
     expect(s16).toContain("차이 0px");
     expect(s16).toContain("카드 위 8px");
-    expect(s16).toContain("높이 36");
+    expect(s16).toContain("높이 40");
     expect(s16).toContain("모서리 14");
     expect(s16).toContain("--danger-soft");
     expect(s16).toContain("banner.pendingNarrow");
@@ -693,9 +691,8 @@ describe("명세 문서 일대일 대조 (docs/design-system/scheduled-messages-
     expect(s218).toContain("입력창 위 띠 한 벌 규격");
     expect(s218).toContain("text-meta");
     expect(s218).toContain('Button size="sm"');
-    expect(s218).toContain("높이 **36**");
-    expect(s218).toContain("어둡게에서는 `--surface`");
-    expect(s218).toContain("안쪽 1px 하이라이트");
+    expect(s218).toContain("높이 **40**");
+    expect(s218).toContain("`control-edge`");
     expect(s218).toContain("InlineBanner");
   });
 });

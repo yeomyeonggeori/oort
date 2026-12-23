@@ -174,7 +174,7 @@
   "workItems.property.priority": "Priorité",
   "workItems.property.milestone": "Jalon",
   "workItems.property.date": "Date",
-  "workItems.property.predecessors": "Vient après",
+  "workItems.property.predecessors": "À faire avant",
   "workItems.property.choose": "Choisir",
   "workItems.property.empty": "Vide",
   "workItems.property.saveFailed": "Modification impossible : {name}{josa, select, final {} other {}}",
@@ -303,7 +303,7 @@
   "workItems.flow.alsoNeeds": "{names} doit aussi être terminé",
   "workItems.flow.then": "Commence ensuite",
   "workItems.flow.following": "La suite",
-  "workItems.flow.history": "Notes de passage",
+  "workItems.flow.history": "Notes d’étape",
   "workItems.flow.noteDone": "Fait",
   "workItems.flow.noteResults": "Résultats",
   "workItems.flow.noteLeft": "Reste à faire",
@@ -342,9 +342,9 @@
   "workItems.flow.changed": "Modifié",
   "workItems.flow.textChanged": "Le texte a changé entre-temps. Relisez-le avant d'accepter.",
   "workItems.flow.needFirst": "La tâche précédente est encore une suggestion. Acceptez-la d'abord.",
-  "workItems.flow.release": "Libérer",
-  "workItems.flow.releaseTitle": "Libérer ce travail ?",
-  "workItems.flow.releaseBody": "L’outil en cours ne pourra plus le transmettre. Un autre outil pourra le reprendre.",
+  "workItems.flow.release": "Arrêter",
+  "workItems.flow.releaseTitle": "Arrêter ce travail ?",
+  "workItems.flow.releaseBody": "Un autre outil pourra le reprendre.",
   "workItems.flow.readAndTake": "Lire et accepter",
   "workItems.flow.editWords": "Modifier le titre et la description",
   "workItems.flow.words": "Description",
@@ -357,5 +357,5 @@
   "workItems.flow.anyShort": "Libre",
   "workItems.flow.holderUnread": "On ne sait pas encore qui s’en occupe",
   "workItems.flow.noteFailed": "Impossible de charger la note",
-  "workItems.flow.noNote": "Aucune note de passage"
+  "workItems.flow.noNote": "Aucune note d’étape"
 }

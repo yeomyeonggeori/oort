@@ -2,10 +2,13 @@ import type {SignalChoice} from '@momo/core/design/appearance';
 import {contrast, fromOklch, mixOklab, parseHex, toOklch} from '@momo/core/design/color';
 import {
   BUBBLE_TEXT_MIN_CONTRAST,
+  bubbleFlowAt,
+  bubbleFlowFor,
   matchBubbleMineToken,
   matchBubbleOtherToken,
   resolveBubbleMine,
   resolveBubbleOther,
+  type BubbleFlowStops,
   type BubbleMineRejection,
   type BubbleMineTokenColors,
   type BubbleOtherRejection,
@@ -53,6 +56,8 @@ export interface BubbleOverrides {
 
 interface BubbleTokens {
   mine: {bg: string; fg: string};
+  /** 내 말풍선의 색 흐름(#8126). 말풍선 색을 직접 고른 사람은 `null` — 고른 한 색 그대로다. */
+  mineFlow: BubbleFlowStops | null;
   other: {bg: string; fg: string};
   radius: number;
   layout: BubbleLayout;
@@ -247,6 +252,7 @@ export function resolveBubbleTokens(
   return {
     tokens: {
       mine,
+      mineFlow: mine === mineBase ? bubbleFlowFor(mine.bg, mine.fg) : null,
       other,
       radius:
         overrides?.radius !== undefined && overrides.radius >= 0 && overrides.radius <= 28
@@ -332,6 +338,30 @@ export function quoteHeadFor(
   // 띠가 서지 못한다: 말풍선 그대로. 글자는 말풍선 위에서 4.5:1 을 지키는 첫 잉크, 없으면 말풍선 본래 글자색.
   const ink = inks.find(candidate => contrast(candidate, tone.bg) >= BUBBLE_MIN_CONTRAST) ?? tone.fg;
   return {fill: tone.bg, line: line(tone.bg), label: ink, excerpt: ink};
+}
+
+/** 흐름 위 머리 띠의 짙기(#8126). 작은 쪽부터 본다. */
+const FLOW_BAND_ALPHAS = ['14', '1f', '2b', '3d'] as const;
+
+/**
+ * 색이 흐르는 말풍선의 인용 머리(#8126). 띠를 한 색으로 칠하면 위쪽 말풍선에서 다른 색 조각이 되므로 말풍선의 짙은 그늘을 비치게 얹는다. 흐름의 어느
+ * 높이에서도 띠가 보이고 글자가 4.5:1 을 지키는 첫 짙기를 쓰고, 없으면 띠 없이 선만 남긴다.
+ */
+export function quoteHeadOnFlow(stops: BubbleFlowStops, tone: {bg: string; fg: string}): QuoteHeadColors {
+  const shade = darken(tone.bg, 0.72);
+  const heights = [0, 0.25, 0.5, 0.75, 1].map(at => bubbleFlowAt(stops, at));
+  const alpha = FLOW_BAND_ALPHAS.find(hex =>
+    heights.every(bg => {
+      const band = compositeHexOver(shade, parseInt(hex, 16) / 255, bg);
+      return contrast(band, bg) >= QUOTE_HEAD_VISIBLE_STEP && contrast(tone.fg, band) >= BUBBLE_MIN_CONTRAST;
+    }),
+  );
+  return {fill: alpha === undefined ? 'transparent' : shade + alpha, line: tone.fg + '33', label: tone.fg, excerpt: tone.fg};
+}
+
+/** 흐름에서 글자 대비가 가장 낮은 높이의 채움. 이 위에서 읽히는 칩은 흐름 어디서나 읽힌다. */
+export function weakestFlowFill(stops: BubbleFlowStops, fg: string): string {
+  return stops.reduce((least, stop) => (contrast(stop, fg) < contrast(least, fg) ? stop : least));
 }
 
 // =============================================================================

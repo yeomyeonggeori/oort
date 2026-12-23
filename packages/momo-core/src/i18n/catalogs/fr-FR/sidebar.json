@@ -28,5 +28,9 @@
   "sidebar.turn.activityApprovalSuffix": " attend une approbation{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " répond{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": " est en file{josa, select, final {} other {}}",
-  "sidebar.now.stepWaiting": "En attente d’une décision"
+  "sidebar.now.stepWaiting": "En attente d’une décision",
+  "sidebar.latest.videos": "{count, plural, one {# vidéo} other {# vidéos}}",
+  "sidebar.latest.approval": "Demande d’approbation",
+  "sidebar.latest.inviteLink": "Lien d’invitation",
+  "sidebar.latest.card": "Carte"
 }

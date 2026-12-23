@@ -18,7 +18,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
 
 export const EVIDENCE_LINK_CLASS =
-  "inline-flex h-control-sm tap-target items-center rounded-md bg-surface-muted px-3 text-meta text-ink press hover:bg-surface-hover focus-visible:focus-ring";
+  "inline-flex h-control-sm tap-target items-center rounded-md bg-control control-edge px-3 text-meta text-ink press hover:bg-control-hover focus-visible:focus-ring";
 
 export function EvidenceLinks({
   evidence,

@@ -17,6 +17,7 @@ import {
 } from "@momo/core/features/settings/loginRelay";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AiLineRow, AiPill } from "./aiAccountsParts";
@@ -361,7 +362,7 @@ export function ModelLoginPanel({
         {confirmClaude && active === null && (
           <span className="flex flex-col items-start gap-2 pt-1" data-testid="model-login-claude-terms">
             <span className="text-body text-ink">{formatMessage("aiHub.hermes.claudeTerms")}</span>
-            <span className="flex flex-wrap items-center gap-2">
+            <ButtonRow as="span">
               <Button
                 ref={confirmRef}
                 type="button"
@@ -388,7 +389,7 @@ export function ModelLoginPanel({
               >
                 {formatMessage("common.action.cancel")}
               </Button>
-            </span>
+            </ButtonRow>
           </span>
         )}
       </AiLineRow>

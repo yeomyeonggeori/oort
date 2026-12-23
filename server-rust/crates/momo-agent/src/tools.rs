@@ -224,7 +224,7 @@ pub const ASK_HERMES: &str = "ask_hermes";
 /// The two kinds of work the helper may delegate (P1: a closed enum). `image` is a still picture
 /// (P6/F11: no animation is ever promised), `web_search` is the search that the helper's own wire
 /// cannot do (P2 "종류 배타").
-pub const ASK_HERMES_KINDS: [&str; 2] = ["image", "web_search"];
+pub const ASK_HERMES_KINDS: [&str; 3] = ["image", "app_icon", "web_search"];
 /// The bounds of `request` (P1: 문자열 2~1,200자). The schema below and
 /// `momo_workspace_actions::team_ai_hermes_request` read the same numbers.
 pub const ASK_HERMES_REQUEST_CHARS_MIN: usize = 2;

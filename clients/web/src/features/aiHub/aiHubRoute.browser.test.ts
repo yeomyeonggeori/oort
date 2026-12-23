@@ -903,7 +903,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               expect(paneSnap.underlinedCount, `${mode} underlinedCount`).toBe(0);
               expect(paneSnap.switchCount, `${mode} switchCount`).toBe(0);
               expect(paneSnap.viewBtnHeight, `${mode} viewBtnHeight`).toBe(38);
-              expect(paneSnap.viewBtnWeight, `${mode} viewBtnWeight`).toBe("700");
+              expect(paneSnap.viewBtnWeight, `${mode} viewBtnWeight`).toBe("600");
               expect(paneSnap.settingsBtnHeight, `${mode} settingsBtnHeight`).toBe(38);
               expect(paneSnap.docOverflow, `${mode} overflow`).toBe(false);
               await ctx.close();

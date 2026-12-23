@@ -2,6 +2,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { ComettoFace } from "@/features/onboarding/guide/ComettoFace";
 import { ObjetSlot } from "@/design/objet/ObjetSlot";
 import { cn } from "@/design/lib/cn";
@@ -192,7 +193,7 @@ export function PhoneLinkChannelCard({
           <p className="text-body font-semibold text-ink">{formatMessage(title)}</p>
           {detail && <p className="text-meta text-ink-muted">{formatMessage(detail)}</p>}
         </div>
-        <div className="cometto-band-actions flex shrink-0 items-center gap-2">
+        <ButtonRow className="cometto-band-actions shrink-0">
           {linked ? (
             <Button
               ref={closeRef}
@@ -230,7 +231,7 @@ export function PhoneLinkChannelCard({
               </Button>
             </>
           )}
-        </div>
+        </ButtonRow>
       </div>
       {open && !linked && (
         <div

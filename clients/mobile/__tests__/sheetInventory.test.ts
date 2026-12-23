@@ -134,7 +134,7 @@ describe('sheetInventory (#4458)', () => {
       expect(sheetFiles.length).toBeGreaterThanOrEqual(12);
     });
 
-    it('`*Sheet.tsx` 는 `PageSheet` + `SheetHeader` 를 쓴다 — 면제는 이유가 있는 둘뿐이고 지금 있는 파일이다(다른 사람 프로필 시트는 이제 면제가 아니다)', () => {
+    it('`*Sheet.tsx` 는 `PageSheet` + `SheetHeader` 를 쓴다 — 면제는 이유가 있는 둘뿐이고 지금 있는 파일이다', () => {
       for (const name of Object.keys(NOT_PAGE_SHEET)) expect([name, exists(name)]).toEqual([name, true]);
       const offenders: string[] = [];
       for (const file of sheetFiles) {
@@ -158,7 +158,7 @@ describe('sheetInventory (#4458)', () => {
         'design/PageSheet.tsx',
         'design/ThemePickerPage.tsx', // AP-6 테마 고르기: 완료로 돌아오는 전체 화면 페이지
         'features/deviceLink/QrScannerSheet.tsx', // 전체 화면 카메라
-        'features/conversation/PressMenu.tsx', // 누른 글 곁에 서는 메뉴(#8126) — 시트가 아니다
+        'features/conversation/pressLayer.tsx', // 누른 것 곁에 서는 메뉴와 얼굴 카드의 바탕(#8126) — 시트가 아니다
         'features/attachments/AttachMenu.tsx', // 앵커 팝오버 — 시트가 아니다
         'features/attachments/AttachmentViewer.tsx', // 전체 화면 사진 뷰어
         'features/decisionStage/DecisionStage.tsx', // #4827 전체 화면 결정 무대 — S1 hero로 열고 닫으며 바텀시트가 아니다
@@ -288,12 +288,10 @@ describe('sheetDragInventory (#4612)', () => {
     /** `<PageSheet` 를 세우는 소스 — 시트의 몸이 거기 있다(몸을 다른 파일에서 가져오는 시트는 시트별 계약 시험이 잰다). */
     const sheetFiles = sources().filter(file => /<PageSheet\b/.test(code(file)));
 
-    it('시트 파일이 열일곱 개 넘게 있다(점검이 빈 목록을 훑고 통과하지 않는다) — 다른 사람 프로필 시트(#4319)가 열여섯째, 대화 머리 ⋮ 시트(#4319)가 열일곱째다', () => {
-      expect(sheetFiles.length).toBeGreaterThanOrEqual(17);
-      // 끌기 영역이 없던 자체 Modal 시트가 이 점검 안으로 들어왔다 — 빠지면 그 시트의 본문 스크롤이 시트에 자기를 알리는지 아무도 세지 않는다.
-      expect(sheetFiles.map(rel)).toContain('features/directory/MemberProfileSheet.tsx');
-      // 시스템 액션 시트(`ActionSheetIOS`)이던 대화 머리 ⋮ 가 공용 시트가 됐다 — 이 시트도 같은 점검 안에 있다.
-      expect(sheetFiles.map(rel)).toContain('features/conversation/ConversationMenuSheet.tsx');
+    it('시트 파일이 열여섯 개 넘게 있다(점검이 빈 목록을 훑고 통과하지 않는다)', () => {
+      expect(sheetFiles.length).toBeGreaterThanOrEqual(16);
+      // 채널 이름 바꾸기는 메뉴(#8126)가 내려간 뒤 서는 시트다 — 이 점검 안에 있다.
+      expect(sheetFiles.map(rel)).toContain('features/sidebar/RenameChannelSheet.tsx');
     });
 
     it('시트 파일의 세로 스크롤은 `SheetScroll` 이거나 `usePageSheetScrollProps` 를 펼친 것뿐이다', () => {

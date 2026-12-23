@@ -12,7 +12,7 @@ import {AccessibilityInfo, StyleSheet, type TextInput, View, type LayoutChangeEv
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ErrorState, NoticeBlock, Screen} from '../../design/atoms';
 import type {Palette} from '../../design/tokens';
-import {useStyles} from '../../design/theme';
+import {usePalette, useStyles} from '../../design/theme';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {Composer, type ComposerSendOptions} from './Composer';
 import {ConversationHeader} from './ConversationHeader';
@@ -86,6 +86,7 @@ export function ThreadPanel({
   onClose,
   onReplySent,
   onOpenProfile,
+  covered = false,
   onReaderTookList,
   memory,
   approvalGates,
@@ -148,6 +149,8 @@ export function ThreadPanel({
   nowMs: number;
   onClose: () => void;
   onOpenProfile?: (memberId: string) => void;
+  /** 이 스레드에서 연 프로필이나 첫 글 장이 위에 섰다 — 낭독의 경계를 윗장에 넘긴다. */
+  covered?: boolean;
   /**
    * A reply was just issued. The channel underneath uses it to follow its own
    * tail, so that closing this panel lands on the thing that was just written
@@ -173,6 +176,7 @@ export function ThreadPanel({
   };
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const palette = usePalette();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 403 | 404>('loading');
   const [reloadNonce, setReloadNonce] = useState(0);
   // 루트가 바뀌면 판정도 새로 한다 — **렌더 중에** (#2584 design-review R2 N-A).
@@ -534,7 +538,7 @@ export function ThreadPanel({
     return (
       // 실패 화면도 대화를 통째로 덮는다 — 낭독 경계는 아래 본 화면과 같다(#5544).
       <EdgeSwipeBack
-        accessibilityViewIsModal
+        accessibilityViewIsModal={!covered}
         style={styles.overlay}
         onBack={onClose}
         enter="push"
@@ -582,7 +586,7 @@ export function ThreadPanel({
     // (`ThreadHeader`). 알림이 연 스레드(`landOn`)는 밀려 들어오지 않고 처음부터 자리에 선다. 다른 스레드로 바뀌면(`enterKey`)
     // 들어옴을 다시 돌린다. 위 실패 화면과 **같은 자리·같은 props** 다 — 다시 시도로 갈려도 같은 층이라 들어옴이 다시 돌지 않는다.
     <EdgeSwipeBack
-      accessibilityViewIsModal
+      accessibilityViewIsModal={!covered}
       style={styles.overlay}
       onBack={onClose}
       enter="push"
@@ -612,6 +616,7 @@ export function ThreadPanel({
           />
         </View>
         <ConversationLayout
+          floor={palette.backdrop === 'canvas' ? conversationFloor(palette) : undefined}
           list={
             <>
               <Timeline

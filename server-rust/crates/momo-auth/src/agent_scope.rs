@@ -357,6 +357,18 @@ mod tests {
         );
     }
 
+    /// The default grant carries `realtime:subscribe`, and no row of this table spends it. A row here is a decision
+    /// of its own (ADR-0201 B13-I2): what a history read projects for an agent, the room's frames do not (#4965).
+    #[test]
+    fn no_agent_credential_gets_a_realtime_connection_token() {
+        for method in ["POST", "GET"] {
+            assert_eq!(
+                required_agent_scope(method, "/v1/auth/realtime-token"),
+                None
+            );
+        }
+    }
+
     /// ADR-0198 N4 (#3628): the owner's stop is not a door an agent bearer has.
     #[test]
     fn the_owners_kill_route_is_closed_to_agents() {

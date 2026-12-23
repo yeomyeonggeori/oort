@@ -170,7 +170,8 @@ pub async fn preview_channel_in_tx(
         .map(|row| {
             Ok(PreviewMessage {
                 id: row.try_get("id")?,
-                body: row.try_get("body")?,
+                // A copy outside the conversation: an invite link is masked (#4965).
+                body: crate::invite_link::mask_body(row.try_get("body")?),
                 author_display_name: row.try_get("author_display_name")?,
                 author_kind: row.try_get("author_kind")?,
                 created_at_ms: row.try_get("created_at_ms")?,

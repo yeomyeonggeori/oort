@@ -18,6 +18,9 @@
 //! | `read_all_marks_only_what_is_visible_and_says_so_once` | drop the visibility join from read-all, or publish on a zero count |
 //! | `deleted_and_lost_and_muted_items_are_re_judged_at_read_time` | store a body snapshot, drop the membership / muted joins |
 //! | `a_quote_reply_publishes_one_created_event_in_the_senders_transaction` | drop `inbox_item_publish_created_trg` |
+//! | `the_created_signal_says_which_message_and_every_reason` | ADR-0199 증보 4 N1: publish at the INSERT again (a DM that names me says `dm`), add a key, take the root from elsewhere, or cap the thread's participants |
+//! | `the_created_signal_is_judged_at_commit_and_never_costs_the_message` | N2: drop the re-read (read / deleted), the workspace comparison (an emptied one rolls the message back) or the function's settings |
+//! | `the_message_behind_a_signal_is_read_with_todays_right` | N3 / acceptance 7: filter tombstones out of the page, or drop its membership check or floor |
 //! | `pending_approvals_are_merged_on_the_first_page_only` | store/merge approvals on later pages |
 //! | `retention_deletes_only_old_read_items_and_is_idempotent` | delete unread rows, touch `message`, or use the wrong clock |
 //! | `a_bad_filter_cursor_or_muted_value_is_a_400` | loosen the parsers or drop the cursor range check |
@@ -998,4 +1001,311 @@ async fn the_unread_count_stops_at_one_thousand() {
     let page = w.inbox(&alice, "?limit=1").await;
     assert_eq!(page["unreadCount"], 1000, "capped, not 1005");
     assert_eq!(page["items"].as_array().unwrap().len(), 1);
+}
+
+/// The payloads of `member`'s `inbox_item.created` signals, oldest first.
+async fn signals(w: &World, member: Uuid) -> Vec<Value> {
+    sqlx::query_scalar(
+        "SELECT payload #> '{data,payload}' FROM outbox WHERE kind = 'broadcast' \
+            AND partition_key = $1 AND payload #>> '{data,type}' = 'inbox_item.created' ORDER BY id",
+    )
+    .bind(member)
+    .fetch_all(&w.su)
+    .await
+    .expect("signals")
+}
+
+impl World {
+    /// A real send; returns the echoed message.
+    async fn send(&self, who: &Human, ch: Uuid, body: &str, root: Option<&str>) -> Value {
+        let mut request = json!({"clientMsgId": Uuid::new_v4(), "body": body});
+        if let Some(root) = root {
+            request["rootId"] = json!(root);
+        }
+        let response = self
+            .http
+            .post(self.url(&format!("channels/{ch}/messages")))
+            .bearer_auth(&who.token)
+            .json(&request)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 201);
+        response.json().await.unwrap()
+    }
+
+    async fn at(&self, who: &Human) -> String {
+        let handle: String = sqlx::query_scalar("SELECT handle FROM member WHERE id = $1")
+            .bind(who.id)
+            .fetch_one(&self.su)
+            .await
+            .unwrap();
+        format!("@{handle}")
+    }
+}
+
+/// ADR-0199 증보 4 N1 (#8126): one signal a recipient, made of what the item is when the send ends.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
+async fn the_created_signal_says_which_message_and_every_reason() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let (alice, bob) = (w.human("alice").await, w.human("bob").await);
+    let dm = w.channel("dm", "dm", &[alice.id, bob.id]).await;
+    let ch = w.channel("general", "public", &[alice.id, bob.id]).await;
+    let me = w.at(&alice).await;
+
+    let plain = w.send(&bob, dm, "비밀 이야기", None).await;
+    let named = w.send(&bob, dm, &format!("{me} 비밀 이야기"), None).await;
+    let root = w.send(&alice, ch, "첫 글", None).await;
+    let root_id = root["id"].as_str().unwrap();
+    let reply = w
+        .send(&bob, ch, &format!("{me} 비밀 이야기"), Some(root_id))
+        .await;
+
+    let seen = signals(&w, alice.id).await;
+    let told = |signal: &Value| (signal["kind"].clone(), signal["reasons"].clone());
+    assert_eq!(
+        seen.iter().map(told).collect::<Vec<_>>(),
+        [
+            (json!("dm"), json!(["dm"])),
+            (json!("mention"), json!(["mention", "dm"])),
+            (json!("mention"), json!(["mention", "thread_reply"])),
+        ],
+        "one signal a message, with every reason"
+    );
+    for (signal, message) in seen.iter().zip([&plain, &named, &reply]) {
+        let mut keys: Vec<&str> = signal
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "channel_id",
+                "created_at",
+                "item_id",
+                "kind",
+                "member_id",
+                "message_id",
+                "reasons",
+                "root_id",
+                "seq",
+                "workspace_id"
+            ],
+            "ids, times and closed words: a key more is a decision (N1)"
+        );
+        let id = message["id"].as_str().unwrap().to_uppercase();
+        assert_eq!(signal["message_id"], json!(id));
+        assert_eq!(signal["seq"], message["seq"]);
+        assert!(!signal.to_string().contains("비밀"), "{signal}");
+        assert!(!signal.to_string().contains("bob"), "{signal}");
+    }
+    assert_eq!(seen[0]["root_id"], Value::Null);
+    assert_eq!(seen[2]["root_id"], json!(root_id.to_uppercase()));
+    assert!(signals(&w, bob.id).await.is_empty(), "never the author");
+
+    // Everybody who wrote in a thread is told, however many they are: 200 is the mentions' cap, not the thread's.
+    let crowd = w.channel("crowd", "public", &[alice.id, bob.id]).await;
+    let (first, _) = w.say(crowd, alice.id, "첫 글", None, None, None).await;
+    for sql in [
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         SELECT gen_random_uuid(), workspace_id, 'human', 'crowd', 'crowd' || g \
+           FROM channel, generate_series(1, 205) g WHERE id = $1",
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         SELECT m.workspace_id, c.id, m.id, 'member' FROM member m JOIN channel c USING (workspace_id) \
+          WHERE c.id = $1 AND m.display_name = 'crowd'",
+        "INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body, root_id) \
+         SELECT gen_random_uuid(), m.workspace_id, r.channel_id, 1 + row_number() OVER (), 0, 0, m.id, 'text', 'x', r.id \
+           FROM message r JOIN member m USING (workspace_id) \
+          WHERE r.channel_id = $1 AND r.root_id IS NULL AND m.display_name = 'crowd'",
+        "UPDATE channel_seq SET last_seq = 206 WHERE channel_id = $1",
+    ] {
+        sqlx::query(sql).bind(crowd).execute(&w.su).await.expect(sql);
+    }
+    let last = w
+        .send(&bob, crowd, "모두에게", Some(&first.to_string()))
+        .await;
+    let told: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT partition_key) FROM outbox \
+          WHERE payload #>> '{data,type}' = 'inbox_item.created' AND payload #>> '{data,payload,message_id}' = $1",
+    )
+    .bind(last["id"].as_str().unwrap().to_uppercase())
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(told, 206);
+}
+
+/// ADR-0199 증보 4 N2: the signal is made at commit from what stands then, and nothing that is wrong with it takes the
+/// message with it.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
+async fn the_created_signal_is_judged_at_commit_and_never_costs_the_message() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let elsewhere = Uuid::new_v4();
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $1::text, $1::text)")
+        .bind(elsewhere)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    let (alice, bob) = (w.human("alice").await, w.human("bob").await);
+    let dm = w.channel("dm", "dm", &[alice.id, bob.id]).await;
+    let read = format!(
+        "INSERT INTO read_state (workspace_id, channel_id, member_id, last_read_seq) \
+         VALUES ('{}', '{dm}', '{}', 1000)",
+        w.ws, alice.id
+    );
+    let unread = "DELETE FROM read_state WHERE channel_id = $1";
+    let bind = |to: &str| format!("SELECT set_config('app.workspace_id', '{to}', true)");
+    let cases = [
+        ("as it is", String::new(), true),
+        // PostgreSQL 18 runs it as the role that wrote the item, not the one that commits: this one may write no outbox.
+        ("another role commits", "SET LOCAL ROLE momo_helper_read".into(), true),
+        ("read in the same transaction", read, false),
+        ("deleted in the same transaction", "UPDATE message SET deleted_at = now(), state = 'deleted', body = NULL WHERE id = '{id}'".into(), false),
+        ("another workspace is bound", bind(&elsewhere.to_string()), false),
+        ("no workspace is bound", bind(""), false),
+    ];
+    for (seq, (label, then, told)) in (1i64..).zip(cases) {
+        let id = Uuid::new_v4();
+        let before = signals(&w, alice.id).await.len();
+        let mut tx = w.su.begin().await.unwrap();
+        for statement in [
+            "SET LOCAL ROLE momo_app".to_string(),
+            bind(&w.ws.to_string()),
+            format!(
+                "INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+                 VALUES ('{id}', '{}', '{dm}', {seq}, 0, 0, '{}', 'text', 'x')",
+                w.ws, bob.id
+            ),
+            then.replace("{id}", &id.to_string()),
+        ] {
+            sqlx::raw_sql(&statement)
+                .execute(&mut *tx)
+                .await
+                .unwrap_or_else(|error| panic!("{label}: {statement}: {error}"));
+        }
+        tx.commit()
+            .await
+            .unwrap_or_else(|error| panic!("{label}: {error}"));
+        let saved: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM message WHERE id = $1)")
+            .bind(id)
+            .fetch_one(&w.su)
+            .await
+            .unwrap();
+        assert!(saved, "{label}: the message stands");
+        let after = signals(&w, alice.id).await.len();
+        assert_eq!(after - before, usize::from(told), "{label}");
+        sqlx::query(unread).bind(dm).execute(&w.su).await.unwrap();
+    }
+
+    // The agent worker's role is past the policies and binds what it likes: its messages are told all the same.
+    let before = signals(&w, alice.id).await.len();
+    let worker = momo_test_support::momo_worker_pool().await;
+    sqlx::query(
+        "INSERT INTO message (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body) \
+         VALUES ($1, $2, 100, 0, 0, $3, 'text', 'x')",
+    )
+    .bind(w.ws)
+    .bind(dm)
+    .bind(bob.id)
+    .execute(&worker)
+    .await
+    .unwrap();
+    assert_eq!(signals(&w, alice.id).await.len(), before + 1);
+
+    // Whose right it runs with, whose tables it names, and that its two reads never scan a table while the room's next
+    // message waits (an empty, analysed inbox once fixed a plan that did).
+    let (definer, settings, public): (bool, Vec<String>, bool) = sqlx::query_as(
+        "SELECT p.prosecdef, p.proconfig, has_function_privilege('public', p.oid, 'EXECUTE') \
+           FROM pg_proc p WHERE p.oid = 'public.inbox_item_publish_created()'::regprocedure",
+    )
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert!(!definer && !public);
+    assert_eq!(
+        settings,
+        ["search_path=public, pg_temp", "enable_seqscan=off"]
+    );
+}
+
+/// ADR-0199 증보 4 N3: the signal is no permission. What it points at is read like any message, with the right the
+/// reader has then.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
+async fn the_message_behind_a_signal_is_read_with_todays_right() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let (alice, bob) = (w.human("alice").await, w.human("bob").await);
+    let dm = w.channel("dm", "dm", &[alice.id, bob.id]).await;
+    let sent = w.send(&bob, dm, "하나", None).await;
+    w.send(&bob, dm, "둘", None).await;
+    let signal = signals(&w, alice.id).await[0].clone();
+    let one = format!(
+        "channels/{}/messages?after={}&limit=1",
+        signal["channel_id"].as_str().unwrap(),
+        signal["seq"].as_i64().unwrap() - 1
+    );
+    let read = async || {
+        let (status, body) = w.get(&alice, &one).await;
+        (status, body["messages"][0].clone())
+    };
+    let (status, message) = read().await;
+    assert_eq!(
+        (status, &message["body"]),
+        (200, &json!("하나")),
+        "{message}"
+    );
+    let pointed = signal["message_id"].as_str().unwrap();
+    assert!(message["id"]
+        .as_str()
+        .unwrap()
+        .eq_ignore_ascii_case(pointed));
+
+    // Deleted: the same id comes back as a tombstone, so the id alone does not say that there is something to show.
+    let gone = w
+        .http
+        .delete(w.url(&format!("messages/{}", sent["id"].as_str().unwrap())))
+        .bearer_auth(&bob.token)
+        .send()
+        .await
+        .unwrap();
+    assert!(gone.status().is_success(), "{}", gone.status());
+    let (status, message) = read().await;
+    assert_eq!(status, 200);
+    assert!(message["id"]
+        .as_str()
+        .unwrap()
+        .eq_ignore_ascii_case(pointed));
+    assert_eq!(message["state"], "deleted", "{message}");
+    assert!(message["body"].is_null(), "{message}");
+
+    // Below the floor of somebody who left the conversation and came back: the next message, not this one.
+    let floor = |to: &str| {
+        format!(
+            "UPDATE membership SET {to} WHERE channel_id = '{dm}' AND member_id = '{}'",
+            alice.id
+        )
+    };
+    sqlx::query(&floor("history_from_seq = 2"))
+        .execute(&w.su)
+        .await
+        .unwrap();
+    let (_, message) = read().await;
+    assert!(!message["id"]
+        .as_str()
+        .unwrap()
+        .eq_ignore_ascii_case(pointed));
+    // Gone from the conversation: refused.
+    sqlx::query(&floor("left_at = now()"))
+        .execute(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(read().await.0, 403);
 }

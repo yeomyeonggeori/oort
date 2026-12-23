@@ -3,7 +3,7 @@ import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 
 import {HEADER_CELL_COUNT_MAX_SCALE} from './atoms';
 import {GlassSurface} from './glass';
-import {CONV_ICONS, CONV_ICON_SIZE, type ConvIconName} from './icons';
+import {CONV_ICONS, type ConvIconName} from './icons';
 import {usePalette, useStyles} from './theme';
 import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from './tokens';
 import {formatHuddleCount, HEADER_PARTS} from './headerParts';
@@ -11,14 +11,14 @@ import {formatHuddleCount, HEADER_PARTS} from './headerParts';
 // =============================================================================
 // 머리 오른쪽의 단추 묶음 — 폰 대화 · 스레드 머리의 **한 부품** (#6423, 시안 19 U9-1 · U9-7 · 정할 것 29).
 //
-//   단추가 하나면 **원**(`circle` 42), 둘 이상이면 **알약 하나**(칸 44 · 높이 42, 칸 사이 가름선 없음 — 정할 것 22).
+//   단추가 하나면 **원**(`circle` 36), 둘 이상이면 **알약 하나**(칸 44 · 높이 36, 칸 사이 가름선 없음 — 정할 것 22).
 //   차례는 부르는 쪽이 정한다(대화 머리: 허들 → 찾기 → ⋮, 스레드 머리: 따라가기 하나). 넷이 서는 화면은 지금 없다 — 생기면 셋째부터
 //   ⋮ 시트로 보내는 것이 규칙(시안 U9-7)이고 이 부품은 칸 수를 막지 않는다.
 //
 // 만드는 길에서 지킨 것:
 //   · **칸마다 따로 눌리고 따로 읽힌다.** 묶음 껍데기는 `accessible` 이 아니다 — 껍데기가 낭독 요소가 되면 iOS 가 칸을 한 덩어리로 접는다.
-//   · **누르는 자리 44 × 44 를 칸 자신이 진다.** 유리 면(높이 42)은 칸 줄 **안쪽의** 바탕 층이지 부모가 아니다 — `hitSlop` 은 부모 경계를 넘지 못해서
-//     (RN 문서, `features/conversation/ConversationHeader` 의 `BANNER_SLOP` 주석과 같은 사정) 알약이 부모면 칸이 42 에서 멈춘다. 원 하나일 때는 옛 모양 그대로(`hitSlop`).
+//   · **누르는 자리 44 × 44 를 칸 자신이 진다.** 유리 면(높이 36)은 칸 줄 **안쪽의** 바탕 층이지 부모가 아니다 — `hitSlop` 은 부모 경계를 넘지 못해서
+//     (RN 문서, `features/conversation/ConversationHeader` 의 `BANNER_SLOP` 주석과 같은 사정) 알약이 부모면 칸이 36 에서 멈춘다. 원 하나일 때는 `hitSlop` 이 네 변 4 를 채운다.
 //   · 눌리면 **그 칸 안에만** 둥근 눌림 면이 선다(원일 때는 옛 테두리 색).
 //   · 허들이 열렸지만 내가 안 들어갔을 때(`live`)는 칸 안쪽에 초록 바탕 + 작은 인원 수(U9-2). 색만으로 말하지 않도록 수가 같이 선다.
 // =============================================================================
@@ -54,7 +54,7 @@ function actionAccessibilityState(action: Pick<HeaderAction, 'busy' | 'disabled'
   };
 }
 
-/** 42 원을 44 로 만드는 여유 — 한 변에 1(원 하나일 때). */
+/** 원(36)과 누르는 자리(44)의 차이 — 한 변에 4. */
 const CIRCLE_SLOP = (TOUCH_TARGET - HEADER_PARTS.circle) / 2;
 
 export function HeaderActionGroup({
@@ -90,7 +90,7 @@ export function HeaderActionGroup({
             <View pointerEvents="none" style={styles.cellBody}>
               <Image
                 source={CONV_ICONS[only.icon]}
-                style={[iconBox(only.icon), {tintColor: palette.ok}]}
+                style={[ICON_BOX, {tintColor: palette.ok}]}
                 testID={only.iconTestID}
               />
               <Text
@@ -105,7 +105,7 @@ export function HeaderActionGroup({
         ) : (
           <Image
             source={CONV_ICONS[only.icon]}
-            style={[iconBox(only.icon), {tintColor: only.dim ? palette.textMuted : palette.text}]}
+            style={[ICON_BOX, {tintColor: only.dim ? palette.textMuted : palette.text}]}
             testID={only.iconTestID}
           />
         )}
@@ -115,7 +115,7 @@ export function HeaderActionGroup({
 
   return (
     <View pointerEvents="box-none" style={styles.group} testID={testID}>
-      {/* 유리 면은 칸 줄 안쪽의 바탕 층(높이 42)이다 — 부모가 아니라서 칸이 44 를 지킨다. */}
+      {/* 유리 면은 칸 줄 안쪽의 바탕 층(높이 36)이다 — 부모가 아니라서 칸이 44 를 지킨다. */}
       <View pointerEvents="none" style={styles.face} testID={`${testID}-face`}>
         <GlassSurface radius={HEADER_PARTS.circle / 2} style={StyleSheet.absoluteFill} testID={`${testID}-glass`} />
       </View>
@@ -144,7 +144,7 @@ export function HeaderActionGroup({
                 <Image
                   source={CONV_ICONS[action.icon]}
                   style={[
-                    iconBox(action.icon),
+                    ICON_BOX,
                     {tintColor: action.live !== undefined ? palette.ok : action.dim ? palette.textMuted : palette.text},
                   ]}
                   testID={action.iconTestID}
@@ -167,9 +167,7 @@ export function HeaderActionGroup({
   );
 }
 
-function iconBox(icon: ConvIconName) {
-  return {width: CONV_ICON_SIZE[icon], height: CONV_ICON_SIZE[icon]};
-}
+const ICON_BOX = {width: HEADER_PARTS.glyph, height: HEADER_PARTS.glyph} as const;
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
@@ -185,7 +183,7 @@ const buildStyles = (color: Palette) =>
       boxShadow: color.elevationRest,
     },
     circlePressed: {borderColor: color.textFaint},
-    // 묶음 — 칸 줄은 세로 44(누르는 자리), 유리 면은 그 안쪽 42.
+    // 묶음 — 칸 줄은 세로 44(누르는 자리), 유리 면은 그 안쪽 36.
     group: {flexDirection: 'row', alignItems: 'center', height: TOUCH_TARGET},
     face: {
       position: 'absolute',

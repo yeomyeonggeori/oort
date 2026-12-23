@@ -155,7 +155,6 @@ const PRESSABLE_CEILING: Readonly<Counts> = {
   'features/ade': 3,
   'features/agents': 9,
   'features/aiConnect': 2,
-  'features/appUpdate': 1,
   'features/attachments': 24,
   'features/connection': 1,
   // #6838: 보내지 못한 글의 말풍선 옆 아이콘(연필 포함) · 눌러 이유를 펼치는 말풍선 · 알약의 「모두 지우기」(owner 확정 2026-12-11 시안 3판 P-6 ~ P-8).
@@ -195,7 +194,8 @@ const TEXT_INPUT_CEILING: Readonly<Counts> = {
 const SPACE_CONSTANT_CEILING: Readonly<Counts> = {
   'features/attachments': 18,
   // #6838: 보내기 표시의 확정 간격(점 사이 2 · 시계와 점 4 · 말풍선 아래 틈 2 · 알약 누르는 자리 덧댐 6 — owner 확정 2026-12-11)을 이름 상수로.
-  'features/conversation': 77,
+  // #8126: 목록이 입력창 밑으로 들어가는 몫(`UNDER_DOCK`) 한 자리. 여백이 아니라 겹침이라 간격 사다리에 없다.
+  'features/conversation': 78,
   'features/expressions': 4,
   'features/onboarding': 20,
   'features/profile': 1,
@@ -221,7 +221,6 @@ const RADIUS_CONSTANT_CEILING: Readonly<Counts> = {
 const OPACITY_CEILING: Readonly<Counts> = {
   'design': 7,
   'features/agents': 1,
-  'features/appUpdate': 1,
   'features/attachments': 4,
   'features/conversation': 5,
   'features/directory': 1,

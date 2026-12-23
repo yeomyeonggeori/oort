@@ -212,6 +212,7 @@ import {FixedScheme, useStyles, type ColorScheme} from '../src/design/theme';
 import {PullProbe} from './pullProbe';
 import {PullHold} from './pullHold';
 import {PullRefreshSurface} from './pullRefresh';
+import {BubbleFlowSurface} from './bubbleFlow';
 import {DmConversationSurface} from './dmConversation';
 import {SideLayoutSurface} from './sideLayout';
 import {JumpSeekSurface} from './jumpSeek';
@@ -242,6 +243,9 @@ import {AvatarApprovalSurface} from './avatarApproval';
 import {PinApprovalSurface} from './pinApproval';
 import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
+import {ASK_RAIL, seedQuickAsk} from './quickAsk';
+import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
+import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {ShareAttachSurface} from './shareAttachment';
 
 import TeamBoardScreen from '../src/screens/TeamBoardScreen';
@@ -2344,6 +2348,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     return <SideLayoutSurface which={name.slice('side'.length).replace(/^-/, '')} />;
   }
   // #4016: DM 대화 화면(실제 머리·레이아웃·타임라인·컴포저).
+  if (name.startsWith('tint-list')) return <BubbleFlowSurface flags={name.slice('tint-list'.length)} />;
   if (name.startsWith('dm-conversation')) {
     return <DmConversationSurface which={name.slice('dm-conversation'.length).replace(/^-/, '')} />;
   }
@@ -5039,6 +5044,43 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     // 시뮬레이터는 누를 수 없으므로(하네스 머리 주석). 캡션을 달지 않는다: 시안과
     // 나란히 놓는 사진이라 화면 위에 글자가 한 줄이라도 더 서면 대조가 흐려진다.
     // #5846 `shell-home-browse`: 정식 멤버(역할 member)의 홈 — 「채널」 섹션 ⋯ 메뉴에 「채널 둘러보기」가 선다(기본 명부에는 역할 칸이 없어 문이 없다).
+    case 'shell-ask':
+    case 'shell-ask-waiting':
+    case 'shell-ask-two':
+    case 'shell-ask-offline':
+    case 'shell-ask-resting':
+      return (
+        <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: ASK_RAIL}}>
+          <Shell />
+        </RealtimeContext.Provider>
+      );
+    // #8126: 첫 화면 2판(마지막 글이 있는 서버).
+    case 'shell-latest':
+    case 'shell-latest-live':
+    case 'shell-latest-few':
+    case 'shell-latest-read':
+    case 'shell-latest-busy':
+    case 'shell-latest-fail':
+    case 'shell-latest-vivid':
+    case 'shell-latest-off':
+    case 'shell-latest-off-vivid':
+      // 앱과 같은 언어 시작을 거친다: Hermes 에는 복수형 도구가 없어, 이 단계를 건너뛰면 수가 든 문장이 안전 문구로 떨어진다.
+      return (
+        <MobileLocaleProvider createController={releaseNotesKo}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <Shell />
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
+    // 폰에 실린 다른 언어: 알약 넷 · 제목 · 밀기 단추가 자리에 드는가.
+    case 'shell-latest-en':
+      return (
+        <MobileLocaleProvider createController={releaseNotesEn}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <Shell />
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
     case 'shell-home':
     case 'shell-home-idle':
     case 'shell-home-browse':
@@ -5211,6 +5253,15 @@ export function Surface({name}: {name: string}): React.JSX.Element {
         <View style={styles.fill}>
           <Shell />
         </View>
+      );
+    // 폰에 실린 다른 언어에서 배너 한 줄과 시트가 서는가.
+    case 'shell-update-home-en':
+      return (
+        <MobileLocaleProvider createController={releaseNotesEn}>
+          <View style={styles.fill}>
+            <Shell />
+          </View>
+        </MobileLocaleProvider>
       );
     // #3905: 프로필 시트의 「내 상태」 위 배너.
     case 'shell-update-profile':
@@ -6107,12 +6158,14 @@ export default function SurfacesHarness({
     <FixedScheme
       scheme={scheme}
       theme={c6Theme}
+      background={name.startsWith('tint-list') && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
       bubble={
         c6Bubble ??
         (name.startsWith('bubble-row') ||
         name.startsWith('bubble-arrive-row') ||
         name.startsWith('bubble-clip-row') ||
-        name.startsWith('side-row-')
+        name.startsWith('side-row-') ||
+        (name.startsWith('tint-list') && name.includes('+row'))
           ? {layout: 'row'}
           : undefined)
       }>
@@ -7696,6 +7749,23 @@ function seedShell(surface: string): void {
     harnessClient.setQueryData(SIGNING_REQUIRED_QUERY_KEY(ADE_WS), false);
   }
 
+  if (surface.startsWith('shell-latest')) {
+    LATEST_HOME.on = !surface.includes('-off');
+    seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
+    if (!LATEST_HOME.on) {
+      const asked = Date.now() - 5 * 3_600_000;
+      markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
+    }
+    markAgentWorking({memberId: 'a-route', channelId: 'ch-ship', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    if (!surface.endsWith('-few')) markAgentWorking({memberId: 'a-recipe', channelId: 'ch-recipe', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    forceNetwork(true);
+    return;
+  }
+  if (surface.startsWith('shell-ask')) {
+    seedQuickAsk(harnessClient, surface, ADE_WS, SELF);
+    forceNetwork(true);
+    return;
+  }
   if (surface === 'shell-home-idle') return;
   if (surface === 'shell-home-browse' || surface === 'shell-home-browse-empty' || surface === 'shell-home-browse-search') {
     harnessClient.setQueryData(

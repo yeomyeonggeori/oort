@@ -22,6 +22,7 @@ import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { SecretInput } from "@/design/ui/secret-input";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import {
@@ -643,7 +644,7 @@ function ThisMacRoot({
               data-testid="device-key-root-password"
             />
           </Field>
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonRow>
             <Button
               type="submit"
               size="sm"
@@ -669,7 +670,7 @@ function ThisMacRoot({
             >
               {formatMessage("common.action.cancel")}
             </Button>
-          </div>
+          </ButtonRow>
         </form>
       ) : (
         <div className="flex flex-col gap-2">
@@ -1071,7 +1072,7 @@ function PhoneKeyRow({
           <p className="break-keep text-meta text-ink-muted">
             {formatMessage("settings.deviceKeys.endorseTouchId")}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonRow>
             <Button
               size="sm"
               aria-busy={endorse.isPending || undefined}
@@ -1093,7 +1094,7 @@ function PhoneKeyRow({
             <Button size="sm" variant="ghost" onClick={close}>
               {formatMessage("common.action.cancel")}
             </Button>
-          </div>
+          </ButtonRow>
         </div>
       )}
       {error && (
