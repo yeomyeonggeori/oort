@@ -375,13 +375,6 @@ function TierPolicyScope({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <SaveButton
-          label={saveLabel}
-          canSave={dirty && !needsTarget && !offline}
-          busy={save.isPending}
-          onSave={commit}
-          testId={`work-tier-save-${scope}`}
-        />
         {/* 되돌리기 규칙 (#1559 회전 1 · #1595 M5):
             저장 중에는 잠기고, 잠긴 사실은 흐림과 `aria-disabled` 로 말하며,
             사유는 이 그룹이 이미 세워 둔 「정책을 저장하는 중이에요」를 가리킨다.
@@ -406,6 +399,13 @@ function TierPolicyScope({
             {formatMessage("settings.workTier.revert")}
           </Button>
         )}
+        <SaveButton
+          label={saveLabel}
+          canSave={dirty && !needsTarget && !offline}
+          busy={save.isPending}
+          onSave={commit}
+          testId={`work-tier-save-${scope}`}
+        />
       </div>
     </div>
   );

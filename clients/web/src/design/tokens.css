@@ -726,13 +726,12 @@
   --spacing-avatar-preview: 80px;
 
   /* 자격 행 액션 띠 (#2204 R7). `--spacing-action`(144) 은 다이얼로그 주 버튼
-   * 최소 폭이고 `--spacing-action-sm`(96) 은 짧은 푸터 짝이다. 이 칸은 설정 ›
-   * 연결 목록에서 size="sm" 아웃라인 세 개(해제 · 도어벨 설정 · 재발급)를 **한 줄**
-   * 에 담는 고정 열이다. 실측(Chromium, 빌드된 CSS, size="sm"): 해제 46.77 ·
-   * 도어벨 설정 81.19 · 재발급 57.14 = 185.09. gap-1×2 8 + px-2×2 16 = 209.09.
-   * 옛 값 240 은 긴 라벨 몫으로 31px 를 남겼는데, AI 화면으로 옮긴 뒤 1024 창에서 그 몫이 이름을 이름-바닥(144) 아래로
-   * 눌렀다(실측 123). 이제 라벨이 더 긴 언어에서는 넘치는 단추가 띠 안에서 다음 줄로 접힌다(#8057). */
-  --spacing-action-band: 216px;
+   * 최소 폭이고 `--spacing-action-sm`(96) 은 짧은 푸터 짝이다. 이 칸은 AI › 외부 연결의
+   * 목록에서 size="sm" 보조 단추 세 개(해제 · 초인종 설정 · 재발급)를 **한 줄**에 담는 고정 열이다.
+   * 작은 단추가 커진 뒤(ADR-0189 증보 9: 가로 여백 16 · 글자 13) 한국어 세 단추에는 틈 · 안쪽 여백 · 선까지 237이 든다.
+   * 240 을 늘 쓰면 1024 창에서 이름이 이름-바닥(144) 아래로 눌리므로(#8057), 창이 1060 이 될 때까지만 216 에서 240 으로 넓힌다.
+   * 그보다 좁은 창과 라벨이 더 긴 언어에서는 넘치는 단추가 띠 안에서 다음 줄로 접힌다. */
+  --spacing-action-band: clamp(216px, 100vw - 820px, 240px);
 
   /* Panes are a third dimension: a secondary column is wider than any rhythm
    * step, so it gets a NAME rather than an off-grid number. Keeping them here

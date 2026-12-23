@@ -29,7 +29,7 @@ const TEXT_ROLES = ["timestamp", "meta", "code", "label", "body", "heading", "ti
  * not numbers: marker(2) · row(6) · row-fixed(6, 밀도를 안 따르는 쌍둥이) · 대화 밀도 4종
  * row-head/message-avatar/prose/list-item (AP-2a #4189) · thread-face/thread-face-overlap (#4878) ·
  * control-sm/control/control-lg(28/32/40) ·
- * action-sm/action/action-band(96/144/216) · chat-min · rail 3종 · pane 5종 ·
+ * action-sm/action/action-band(96/144/216~240) · chat-min · rail 3종 · pane 5종 ·
  * diff-body · terminal-body · terminal-dock 3종 · terminal-floor · theme-tile-min ·
  * timeline-strip · preview-frame · unfurl-hero · unfurl-tile · unfurl-thumb · tray-max · tray-thumb · tray-card · tray-card-wide · inline-image-* · onboarding-mark ·
  * onboarding-copy · overflow-bowl · 새벽하늘 프리미티브(ADR-0189, DS2-1) pill ·

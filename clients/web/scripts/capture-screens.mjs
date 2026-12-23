@@ -11741,6 +11741,9 @@ async function captureAgentCredentialsScenes(browser, scheme) {
       );
       const row = await page.evaluate((w) => {
         const parseRgb = (css) => {
+          // color-mix로 만든 면(어두운 화면의 보조 단추)은 `color(srgb 0.18 0.19 0.22)` 꼴로 온다.
+          const mixed = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(css);
+          if (mixed) return mixed.slice(1, 4).map((part) => Number(part) * 255);
           const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(css);
           return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
         };
@@ -11987,8 +11990,10 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           ? Math.round(list.getBoundingClientRect().height)
           : null;
         const wide = w >= 1024;
+        // 단추 열(`--spacing-action-band`)은 창 1060부터 240이라 한국어 세 단추가 한 줄이다. 그보다 좁으면 둘째 줄을 낸다(#8126).
+        const fullBand = w >= 1060;
         const tripleRows = actionCells.filter((cell) => cell.buttonCount >= 3);
-        const threeButtonOneLine = wide
+        const threeButtonOneLine = fullBand
           ? tripleRows.length === 0
             ? null
             : tripleRows.every((cell) => cell.oneLine === true)
@@ -12004,8 +12009,8 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           // DS2-1(#2713)의 700 굵기 채움 알약은 글자가 넓어, 600~620 폭에서
           // 세 행동(해제·도어벨 설정·재발급)의 행동 띠가 `flex-wrap`으로 둘째
           // 줄을 낸다(띠 안쪽 폭 166 < 세 알약 187). 이는 의도된 접힘이므로
-          // 행동 줄 하나가 늘 때마다 한 줄 높이(알약 28 + gap 4 = 32)만 더
-          // 허용하되, 두 줄을 넘으면 실패한다. 상한 자체(76)는 낮추지 않았다.
+          // 행동 줄 하나가 늘 때마다 한 줄 높이(단추 32 + gap 4 = 36)만 더
+          // 허용하되, 두 줄을 넘으면 실패한다. 작은 단추가 28에서 32로 커진 만큼(ADR-0189 증보 9) 아래 상한도 4씩 올렸다.
           const actionTops = new Set(
             [...li.querySelectorAll(
               '[data-testid="agent-credentials-row-actions"] button'
@@ -12024,25 +12029,25 @@ async function captureAgentCredentialsScenes(browser, scheme) {
             factsEl &&
             factsEl.getBoundingClientRect().top >=
               nameEl.getBoundingClientRect().bottom - 1;
-          const extra = wide
+          const extra = fullBand
             ? 0
-            : (actionLines - 1) * 32 + (factsWrapped ? 28 : 0);
+            : (actionLines - 1) * 36 + (factsWrapped ? 28 : 0);
           // 줄 머리가 이름 한 줄(26)에서 36 타일 + 이름 · @별칭 두 줄(36)로 바뀌었다(#6891 시안 X-6): 상한도 그 10만큼만 올린다.
-          const cap = (offline ? (wide ? 74 : 134) : wide ? 50 : 86) + extra;
-          return h <= cap && (wide || actionLines <= 2);
+          const cap = (offline ? (wide ? 74 : 138) : wide ? 50 : 90) + extra;
+          return h <= cap && (fullBand || actionLines <= 2);
         });
         const list20HeightOk =
-          wide && rows.length >= 20
+          fullBand && rows.length >= 20
             ? listH !== null && listH <= 1000
             : null;
         // 720 이하: 줄이 화면에 드는지가 아니라 앞 네 줄 높이의 합으로 잰다. 줄을 키운 것은 의도라(#6891) 스무 줄 표처럼
-        // 줄 상한을 따라간다: 4 × (줄 86 + 접힌 사실 묶음 28) = 456. 그보다 넓으면 「800 높이 한 화면에 넷」 그대로다.
+        // 줄 상한을 따라간다: 4 × (줄 90 + 접힌 사실 묶음 28) + 단추가 두 줄인 행 둘 × 36 = 544. 그보다 넓으면 「800 높이 한 화면에 넷」 그대로다.
         const firstFour = rowRects.slice(0, 4);
         const fourFit =
           rows.length < 4
             ? null
             : w <= 720
-              ? firstFour.reduce((sum, r) => sum + r.h, 0) <= 456
+              ? firstFour.reduce((sum, r) => sum + r.h, 0) <= 544
               : firstFour.every((r) => r.bottom <= 800);
         const contrastOk =
           controls.length === 0
@@ -12131,7 +12136,13 @@ async function captureAgentCredentialsScenes(browser, scheme) {
             fc &&
             fc.getBoundingClientRect().top >=
               nm.getBoundingClientRect().bottom - 1;
-          const cap = (wide ? 74 : 134) + (folded ? 28 : 0);
+          const actionTops = new Set(
+            [...li.querySelectorAll('[data-testid="agent-credentials-row-actions"] button')].map((btn) =>
+              Math.round(btn.getBoundingClientRect().top)
+            )
+          );
+          // 단추 줄이 하나 늘 때마다 36을 더 허용하는 것도 위 규칙과 같다.
+          const cap = (wide ? 74 : 138) + (folded ? 28 : 0) + (Math.max(1, actionTops.size) - 1) * 36;
           const rowH = li.getBoundingClientRect().height;
           return {
             width: Number(r.width.toFixed(2)),
@@ -12630,6 +12641,9 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           return rgb;
         };
         const parseRgb = (css) => {
+          // color-mix로 만든 면(어두운 화면의 보조 단추)은 `color(srgb 0.18 0.19 0.22)` 꼴로 온다.
+          const mixed = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(css);
+          if (mixed) return mixed.slice(1, 4).map((part) => Number(part) * 255);
           const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(css);
           return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
         };

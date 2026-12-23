@@ -132,14 +132,6 @@ export function OneTimeSecretCard({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {prompt && (
-          <CopyButton
-            value={prompt.value}
-            words={copyWords(headline)}
-            variant="default"
-            testId={prompt.testId}
-          />
-        )}
         <Button
           type="button"
           size="sm"
@@ -149,6 +141,14 @@ export function OneTimeSecretCard({
         >
           {formatMessage("hostedAgents.oauthAddress.pasted")}
         </Button>
+        {prompt && (
+          <CopyButton
+            value={prompt.value}
+            words={copyWords(headline)}
+            variant="default"
+            testId={prompt.testId}
+          />
+        )}
       </div>
 
       {/* 글로 전할 수 없는 상대를 위한 보조. 접혀 있다. */}
