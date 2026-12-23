@@ -2153,11 +2153,13 @@
         `dev:read-state:write` and `dev:members:read` can be issued (amendment
         D15). `dev:work:read` opens the list and single item. `dev:work:write`
         opens creation and closing assigned work and requires `dev:work:read`,
-        including in an explicit scope cap. `dev:work:report` takes a project's work item
-        assigned to the connection's owner and hands it on (ADR-0236 D8, only on a connection
-        narrowed to that project); it is not part of `dev:work:write`, requires `dev:work:read`
-        in the same way, and stays closed in a workspace whose cap was saved without it. No
-        work scope is available to guests.
+        including in an explicit scope cap. `dev:work:report` leaves progress on work assigned to
+        the connection's owner: on a channel's item it moves it between planned and in progress and
+        leaves a line and a link (ADR-0222 addendum 2026-12-22 K5); on a project's item, only on a
+        connection narrowed to that project, it takes it, hands it on and leaves a line and a link
+        (ADR-0236 D8). It is not part of `dev:work:write`, requires `dev:work:read` in the same way,
+        and stays closed in a workspace whose cap was saved without it. No work scope is available
+        to guests.
         Combination
         rules (400 `dev_scope_combination`): `dev:messages:write`, `dev:search`,
         `dev:reactions:write`, `dev:dms:open` and `dev:read-state:write` each need
@@ -4589,6 +4591,8 @@
           description: Plain text a person wrote; line breaks allowed (ADR-0222 amendment H7).
         pendingHandoff:
           $ref: "#/components/schemas/WorkItemPendingHandoff"
+        toolReport:
+          $ref: "#/components/schemas/WorkItemToolReport"
         milestoneId:
           type: string
           format: uuid
@@ -4604,6 +4608,46 @@
             channel the caller is in; else `working` while an unfinished run bound to
             the item is in a channel the caller is in; else `none`. A closed item is
             `none`.
+    WorkItemToolReport:
+      type: object
+      description: >
+        The latest line the current assignee's coding tool left (ADR-0222 addendum 2026-12-22 K5) — on list
+        rows, one item and the report's own answer. Show it as an agent's report, never as the
+        person's word. A developer connection gets only its own owner's line.
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 200
+        reportedAtMs:
+          type: integer
+          format: int64
+          description: Only for the person who left it.
+    ReportWorkItemRequest:
+      type: object
+      additionalProperties: false
+      description: At least one of `openStatus`, `text` and `linkUrl`.
+      required: [clientRequestId]
+      properties:
+        clientRequestId:
+          type: string
+          format: uuid
+          description: A new random one for every report; the same again only to retry.
+        openStatus:
+          type: string
+          nullable: true
+          enum: [planned, in_progress, null]
+          description: Not on a project's item (409 `work_item_state_from_stages`); taking it and handing it on say that.
+        text:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: One line without control or invisible characters.
+        linkUrl:
+          type: string
+          nullable: true
+          maxLength: 512
+          description: The same links as `AttachWorkItemLinkRequest.url`.
     WorkItemFlow:
       type: object
       description: >
@@ -5071,7 +5115,7 @@
           description: Agent only; a person sending it is 400.
     WorkItemLink:
       type: object
-      required: [id, system, kind, url, attachedByKind, attachedByMemberId, countsForSignal, createdAtMs]
+      required: [id, system, kind, url, attachedByKind, attachedByMemberId, countsForSignal]
       properties:
         id:
           type: string
@@ -5090,6 +5134,12 @@
         attachedByMemberId:
           type: string
           format: uuid
+        attachedVia:
+          type: string
+          enum: [dev]
+          description: >
+            A person's own coding tool attached it (ADR-0222 addendum 2026-12-22 K5). Until a person confirms it
+            in the app, treat it like a link an agent attached. Absent for every other link.
         confirmedByMemberId:
           type: string
           format: uuid
@@ -5107,10 +5157,11 @@
           format: int64
         countsForSignal:
           type: boolean
-          description: Whether this link may move the item's server signal (a person attached or confirmed it).
+          description: Whether this link may move the item's server signal (a person attached it in the app, or confirmed it).
         createdAtMs:
           type: integer
           format: int64
+          description: Absent on a link with `attachedVia` for everyone but the person who attached it.
     WorkItemLinkSignal:
       type: object
       required: [linkId, state, stateOrigin]
@@ -5398,6 +5449,32 @@
           type: array
           items:
             $ref: "#/components/schemas/WorkItemSubworkPlan"
+        toolReports:
+          type: array
+          description: >
+            First page only: the lines the caller's own coding tool left on the item, oldest first
+            (ADR-0222 addendum 2026-12-22 K6). Absent when there is none; another person's are never listed or
+            counted here.
+          items:
+            type: object
+            required: [id, kind, createdAtMs]
+            properties:
+              id:
+                type: string
+                format: uuid
+                description: Names a `note` to `removeWorkItemToolReportLine`.
+              kind:
+                type: string
+                enum: [status, note, link]
+              text:
+                type: string
+                maxLength: 200
+              linkId:
+                type: string
+                format: uuid
+              createdAtMs:
+                type: integer
+                format: int64
         nextCursor:
           type: string
           description: Server-sealed opaque cursor; present only when more rows follow.

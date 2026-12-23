@@ -88,8 +88,8 @@ pub const SCOPE_DEV_READ_STATE_WRITE: &str = "dev:read-state:write";
 pub const SCOPE_DEV_MEMBERS_READ: &str = "dev:members:read";
 pub const SCOPE_DEV_WORK_READ: &str = "dev:work:read";
 pub const SCOPE_DEV_WORK_WRITE: &str = "dev:work:write";
-/// Taking and handing on one's own work items (ADR-0236 D8, L21 · L22), and leaving progress on them (ADR-0222
-/// 증보 2026-12-22 K5, L20, its own cell).
+/// Leaving progress on one's own work items (ADR-0222 증보 2026-12-22 K5, L20), and taking a project's and handing
+/// them on (ADR-0236 D8, L21 · L22).
 /// Not part of `dev:work:write`: a connection issued before it existed does not gain it.
 pub const SCOPE_DEV_WORK_REPORT: &str = "dev:work:report";
 
@@ -899,10 +899,10 @@ pub struct DevRoute {
     pub scope: &'static str,
 }
 
-/// L1–L8 (ADR-0216 D4), L9–L19 (증보 D17), L21 and L22 (ADR-0236 D8; L20 is the progress report's, ADR-0222
-/// 증보 2026-12-22 K5). The ONLY REST a developer token reaches; a pair not in this table is refused before any DB work. Keys are the route
+/// L1–L8 (ADR-0216 D4), L9–L19 (증보 D17), L20 (ADR-0222 증보 2026-12-22 K5), L21 and L22 (ADR-0236 D8).
+/// The ONLY REST a developer token reaches; a pair not in this table is refused before any DB work. Keys are the route
 /// template the router resolved, never the raw request path.
-pub const DEV_ROUTE_TABLE: [DevRoute; 21] = [
+pub const DEV_ROUTE_TABLE: [DevRoute; 22] = [
     // L1 whoami
     DevRoute {
         method: "GET",
@@ -1011,6 +1011,13 @@ pub const DEV_ROUTE_TABLE: [DevRoute; 21] = [
         method: "GET",
         template: "/v1/workspaces/{ws}/roster",
         scope: SCOPE_DEV_MEMBERS_READ,
+    },
+    // L20 progress on one's own work item (ADR-0222 증보 K5). The app's edit, progress and link
+    // routes stay off the table.
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/work-items/{number}/report",
+        scope: SCOPE_DEV_WORK_REPORT,
     },
     // L21 · L22 taking a project's work item and handing it on (ADR-0236 D8). The app's confirm, move,
     // release and stage routes stay off the table.
@@ -3202,6 +3209,11 @@ mod tests {
             ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
             (
                 "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/report",
+                "dev:work:report",
+            ),
+            (
+                "POST",
                 "/v1/workspaces/{ws}/work-items/take",
                 "dev:work:report",
             ),
@@ -3221,7 +3233,7 @@ mod tests {
         assert_eq!(
             DEV_ROUTE_TABLE.len(),
             rows.len(),
-            "the table is L1-L19, L21 and L22, no more"
+            "the table is L1-L22, no more"
         );
         // The roster's alias, the DM list and the group DM rows stay closed (증보 D17).
         for (method, template) in [
@@ -4201,19 +4213,21 @@ mod tests {
         assert!(!dev_scopes_fit_project(&mixed));
     }
 
-    /// ADR-0222 G1–G3 · ADR-0236 D8: exactly six work routes, checked verb by verb.
+    /// ADR-0222 G1–G3 · 증보 K5 · ADR-0236 D8: exactly seven work routes, checked verb by verb.
     #[test]
-    fn a_developer_token_reaches_only_six_work_routes() {
+    fn a_developer_token_reaches_only_seven_work_routes() {
         for path in [
             "/v1/workspaces/{ws}/work-items",
             "/v1/workspaces/{ws}/work-items/{number}",
             "/v1/workspaces/{ws}/work-items/{number}/close",
+            "/v1/workspaces/{ws}/work-items/{number}/report",
             "/v1/workspaces/{ws}/work-items/take",
             "/v1/workspaces/{ws}/work-items/{number}/hand-off",
             "/v1/workspaces/{ws}/work-items/{number}/release",
             "/v1/workspaces/{ws}/work-items/{number}/confirm",
             "/v1/workspaces/{ws}/work-items/{number}/next",
             "/v1/workspaces/{ws}/work-items/{number}/move",
+            "/v1/workspaces/{ws}/work-items/{number}/tool-reports/{line}",
             "/v1/workspaces/{ws}/work-items/{number}/reopen",
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             "/v1/workspaces/{ws}/work-items/{number}/events",
@@ -4244,7 +4258,8 @@ mod tests {
                     ("POST", "/v1/workspaces/{ws}/work-items/{number}/close") => {
                         Some("dev:work:write")
                     }
-                    ("POST", "/v1/workspaces/{ws}/work-items/take")
+                    ("POST", "/v1/workspaces/{ws}/work-items/{number}/report")
+                    | ("POST", "/v1/workspaces/{ws}/work-items/take")
                     | ("POST", "/v1/workspaces/{ws}/work-items/{number}/hand-off") => {
                         Some("dev:work:report")
                     }

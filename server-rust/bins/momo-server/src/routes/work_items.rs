@@ -11,9 +11,9 @@
 //!
 //! Decisions a reader will look for:
 //!
-//! * **Two layers** (ADR-0216 D19). Only list, get, create and close admit a verified
-//!   developer connection for this person with the effective work scopes. Every other
-//!   operation still requires the full app session. See `tests/work_item_gates.rs`.
+//! * **Two layers** (ADR-0216 D19). Only list, get, create and close here — and the one report route of
+//!   `work_item_reports` (#8080) — admit a verified developer connection for this person with the
+//!   effective work scopes. Every other operation still requires the full app session. See `tests/work_item_gates.rs`.
 //! * **The server names the requester.** The create body is closed (`deny_unknown_fields`):
 //!   `requestedBy`, `onBehalfOf`, `assignee` or an actor field is a 400 before any
 //!   connection. Requester, on-behalf-of, creator and assignee are all the authenticated caller
@@ -102,6 +102,7 @@ use crate::routes::work_item_handoffs::{
     lock_member_for_handoff_serialization_in_tx, lock_pending_handoff_for_item_in_tx,
     may_reassign_work_item, resolve_handoff_and_release_questions_in_tx, settle_work_item_db,
 };
+use crate::routes::work_item_reports::load_tool_reports_in_tx;
 use crate::AppState;
 
 /// `GET …/work-items` lives with its filters (#7266); the route table and the gate tests keep this path.
@@ -405,6 +406,7 @@ pub(crate) fn dto(
         pending_handoff,
         milestone_id: flow.and_then(|flow| flow.milestone.map(|id| id.to_string())),
         flow: flow_now,
+        tool_report: None,
     }
 }
 
@@ -524,8 +526,8 @@ pub(crate) fn work_session(
     Ok(Some(identity))
 }
 
-/// Taking work and handing it on (L21 · L22, ADR-0236 D9): a developer connection only, with `dev:work:report`.
-/// A person's app session does neither, whoever they are.
+/// Leaving progress on work, taking it and handing it on (L20 ~ L22, ADR-0222 증보 K5 · ADR-0236 D9): a developer
+/// connection only, with `dev:work:report`. A person's app session does none of them, whoever they are.
 pub(crate) fn work_connection(
     principal: &Principal,
     full: Option<Extension<FullPersonSession>>,
@@ -823,7 +825,7 @@ pub(crate) async fn item_for_write_in_tx(
 }
 
 /// The same for taking the words out of a step, which an archived project still allows (ADR-0236 D1 · D8).
-/// Nothing but that route calls it.
+/// Taking back a line one's own tool left (`work_item_reports::remove_line`) is the other one; nothing else calls it.
 pub(crate) async fn item_for_redaction_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1406,26 +1408,30 @@ pub async fn get_one(
                     return Ok(Ok(None));
                 };
                 let flow = flow_view_in_tx(conn, workspace_id, &item).await?;
+                let report =
+                    load_tool_reports_in_tx(conn, workspace_id, viewer, dev.is_some(), &[item.0])
+                        .await?
+                        .remove(&item.0);
                 if dev.is_some() {
-                    return Ok(Ok(Some((item, None, flow))));
+                    return Ok(Ok(Some((item, None, flow, report))));
                 }
                 let mut handoffs =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[item.0]).await?;
                 let pending = handoffs.remove(&item.0);
-                Ok(Ok(Some((item, pending, flow))))
+                Ok(Ok(Some((item, pending, flow, report))))
             })
         })
         .await,
     )?;
-    row.map(|(row, pending, flow)| {
-        Json(WorkItemResponse {
-            work_item: dto(
-                withhold_message_title(row, &principal, connection.as_ref()),
-                pending,
-                flow.as_ref(),
-                viewer,
-            ),
-        })
+    row.map(|(row, pending, flow, report)| {
+        let mut work_item = dto(
+            withhold_message_title(row, &principal, connection.as_ref()),
+            pending,
+            flow.as_ref(),
+            viewer,
+        );
+        work_item.tool_report = report;
+        Json(WorkItemResponse { work_item })
     })
     .ok_or_else(|| ApiError::not_found(NOT_FOUND))
 }

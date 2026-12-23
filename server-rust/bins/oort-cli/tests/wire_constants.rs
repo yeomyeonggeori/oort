@@ -5,7 +5,7 @@
 //! | test | proves | goes red if |
 //! |---|---|---|
 //! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
-//! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the twenty (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining work-item close row | the server renames or closes a row, or the CLI calls a route off the table |
+//! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the twenty-one (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining work-item close row | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
 //! | `the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free` | `tests/fixtures/dev-access-screen-contract.md` (in-crate mirror of the screen contract) preserves the #7450 baseline, matches `DEV_ROUTE_TABLE`/`DEV_SCOPES`/`Route::ALL`/`NOT_YET_A_COMMAND`/`REQUESTED_SCOPES`, keeps relative links valid (`server-rust/` targets checked on disk), and carries zero credential examples | either side drifts from the contract fixture, a link breaks, or a credential envelope appears in the fixture |
 
@@ -76,7 +76,7 @@ const NOT_YET_A_COMMAND: [(&str, &str); 1] =
 
 #[test]
 fn the_routes_the_cli_calls_are_exactly_the_closed_table() {
-    assert_eq!(Route::ALL.len(), 20);
+    assert_eq!(Route::ALL.len(), 21);
     assert_eq!(NOT_YET_A_COMMAND.len(), 1);
     let ours: BTreeSet<(&str, &str)> = Route::ALL
         .iter()
@@ -204,6 +204,7 @@ fn the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free() {
             ("POST", "/v1/workspaces/{ws}/work-items"),
             ("POST", "/v1/workspaces/{ws}/work-items/{number}/close"),
             // Did not exist at PR #7846.
+            ("POST", "/v1/workspaces/{ws}/work-items/{number}/report"),
             ("POST", "/v1/workspaces/{ws}/work-items/take"),
             ("POST", "/v1/workspaces/{ws}/work-items/{number}/hand-off"),
         ])

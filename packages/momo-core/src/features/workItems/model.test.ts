@@ -239,6 +239,12 @@ describe("remaining paths (#7283)", () => {
     expect(label(workItemLinkTagKey({ ...base, confirmedByMemberId: "h" }))).toBe("GitHub 기준");
     expect(label(workItemLinkTagKey({ ...base, attachedByKind: "human", stateOrigin: "agent", state: "deployed" }))).toBe("에이전트 보고");
     expect(workItemLinkTagKey({ ...base, attachedByKind: "human", state: null, stateOrigin: null })).toBeNull();
+    // 사람의 코딩 도구가 붙인 링크(ADR-0222 증보 K5): 확인 전까지 같은 꼬리표이고, 시각이 없어도 줄이 남는다.
+    const { createdAtMs: _when, ...untimed } = base;
+    const byTool = workItemLinkFromWire({ ...untimed, attachedByKind: "human", attachedVia: "dev" }) as WorkItemLink;
+    expect([byTool.attachedVia, byTool.createdAtMs]).toEqual(["dev", null]);
+    expect(label(workItemLinkTagKey(byTool))).toBe("에이전트가 붙인 링크");
+    expect(label(workItemLinkTagKey({ ...byTool, confirmedByMemberId: "h" }))).toBe("GitHub 기준");
     expect(workItemLinkFromWire({ ...base, kind: "wiki" })).toBeNull();
     expect(workItemLinkFromWire({ ...base, state: "shipped" })?.state).toBeNull();
   });

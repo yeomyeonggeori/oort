@@ -43,6 +43,7 @@ use crate::routes::work_item_flow::load_flow_views_in_tx;
 use crate::routes::work_item_handoffs::{
     load_pending_handoffs_for_items_in_tx, settle_work_item_db,
 };
+use crate::routes::work_item_reports::load_tool_reports_in_tx;
 use crate::routes::work_items::{
     dto, parse_number, project_of, visible_item_sql, withhold_message_title, work_session, ItemRow,
     Reach, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE,
@@ -330,7 +331,7 @@ pub async fn list(
     let task_filter = filter.clone();
     let connection = dev.clone();
     let projects = state.projects_enabled;
-    let (rows, counts, mut pending, flows) = settle_work_item_db(
+    let (rows, counts, mut pending, flows, mut reports) = settle_work_item_db(
         "work_items.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -354,13 +355,16 @@ pub async fn list(
                     .map(|row| row.0)
                     .collect();
                 let flows = load_flow_views_in_tx(conn, workspace_id, &of_projects).await?;
-                if dev.is_some() {
-                    return Ok(Ok((rows, counts, Default::default(), flows)));
-                }
                 let ids: Vec<Uuid> = shown().map(|row| row.0).collect();
+                let reports =
+                    load_tool_reports_in_tx(conn, workspace_id, viewer, dev.is_some(), &ids)
+                        .await?;
+                if dev.is_some() {
+                    return Ok(Ok((rows, counts, Default::default(), flows, reports)));
+                }
                 let pending =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &ids).await?;
-                Ok(Ok((rows, counts, pending, flows)))
+                Ok(Ok((rows, counts, pending, flows, reports)))
             })
         })
         .await,
@@ -372,15 +376,15 @@ pub async fn list(
         .map(|(row, activity)| {
             let handoff = pending.remove(&row.0);
             let flow = flows.get(&row.0);
-            WorkItemListRowDto {
-                item: dto(
-                    withhold_message_title(row, &principal, connection.as_ref()),
-                    handoff,
-                    flow,
-                    viewer,
-                ),
-                activity,
-            }
+            let report = reports.remove(&row.0);
+            let mut item = dto(
+                withhold_message_title(row, &principal, connection.as_ref()),
+                handoff,
+                flow,
+                viewer,
+            );
+            item.tool_report = report;
+            WorkItemListRowDto { item, activity }
         })
         .collect();
     let next_cursor = more
@@ -501,6 +505,10 @@ mod tests {
             pending_handoff: None,
             milestone_id: None,
             flow: None,
+            tool_report: Some(crate::dto::WorkItemToolReportDto {
+                text: "r".into(),
+                reported_at_ms: None,
+            }),
         };
         let page = serde_json::to_value(WorkItemListResponse {
             work_items: vec![WorkItemListRowDto {
@@ -539,8 +547,11 @@ mod tests {
                 "openStatus",
                 "dueDate",
                 "description",
+                "toolReport",
                 "activity",
             ])
         );
+        // #8080 (ADR-0222 증보 K5): what someone else's coding tool last said, never when.
+        assert_eq!(keys(&page["workItems"][0]["toolReport"]), expect(&["text"]));
     }
 }

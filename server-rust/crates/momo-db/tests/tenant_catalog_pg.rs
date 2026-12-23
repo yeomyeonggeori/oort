@@ -383,6 +383,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
         &["SELECT", "INSERT", "UPDATE"],
         "#8191",
     ),
+    ("work_item_tool_report", &["SELECT", "INSERT", "DELETE"], "#8080"),
 ];
 
 /// Functions only `momo_app` may execute (PUBLIC and every other runtime role may not):
