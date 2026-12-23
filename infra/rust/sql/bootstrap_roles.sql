@@ -4406,4 +4406,45 @@ BEGIN
 END $$;
 -- END work-step-request-lockdown
 
+-- BEGIN member-main-agent-lockdown (#8125; ADR-0239 D7). Identical in 328_member_main_agent.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. Which agent a person put on their button is
+-- that person's own, and the BYPASSRLS roles skip RLS, so table privileges are what keeps the rows from everyone else.
+-- Only the api uses it: momo_app reads, writes and clears it (SELECT, INSERT, UPDATE, DELETE) under a policy that binds the
+-- owner. Nobody else holds anything, PUBLIC included. The cascade that clears a row when someone leaves the workspace
+-- runs as the table owner and is not affected. Idempotent and order-proof (a pass before the table or the roles exist
+-- finishes what it can, the pass after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text := 'member_main_agent';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END member-main-agent-lockdown
+
 COMMIT;
