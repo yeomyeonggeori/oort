@@ -872,6 +872,150 @@ export const catalog: MessageCatalog = {
       "value": "Écrivez un mot qui exprime une émotion et ouvrez la fenêtre des émoticônes. Hermes, sur le même serveur, doit être configuré pour créer des images."
     }
   ],
+  "releaseNotes.v0151.askOnPhoneChanged": [
+    {
+      "type": 0,
+      "value": "Touchez le visage au centre de la barre du bas et demandez sur place. La réponse et les cartes d’approbation arrivent au même endroit."
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTitle": [
+    {
+      "type": 0,
+      "value": "Confiez du travail à cometto depuis votre téléphone"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTryIt": [
+    {
+      "type": 0,
+      "value": "Touchez le visage au centre et écrivez en une phrase ce que vous voulez. Une IA doit d’abord être connectée à cometto."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestChanged": [
+    {
+      "type": 0,
+      "value": "Si un agent n’a pas encore commencé, maintenez cette conversation appuyée sur l’accueil du téléphone pour retirer la demande. Une confirmation vous est demandée avant l’annulation."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTitle": [
+    {
+      "type": 0,
+      "value": "Annulez une demande depuis votre téléphone"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTryIt": [
+    {
+      "type": 0,
+      "value": "Une demande envoyée par erreur ? Maintenez cette conversation appuyée sur l’accueil et choisissez « Annuler la demande »."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsChanged": [
+    {
+      "type": 0,
+      "value": "Les boutons secondaires ont maintenant un contour et, côte à côte, le bouton principal est toujours à droite. Les étiquettes n’ont plus de contour pour ne pas ressembler à des boutons."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTitle": [
+    {
+      "type": 0,
+      "value": "Des boutons plus faciles à distinguer"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez dans la boîte de réception une carte en attente d’approbation."
+    }
+  ],
+  "releaseNotes.v0151.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, « Plus » et la fiche d’une personne s’ouvrent là où vous touchez."
+    }
+  ],
+  "releaseNotes.v0151.infoPageChanged": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, touchez le nom en haut d’une conversation pour retrouver sur un seul écran les actions courantes, les messages épinglés et les photos. Une photo s’agrandit là où vous la touchez et y revient à la fermeture."
+    }
+  ],
+  "releaseNotes.v0151.infoPageTitle": [
+    {
+      "type": 0,
+      "value": "Photos et messages épinglés dans les infos de la conversation"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTryIt": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, touchez le nom en haut d’une conversation."
+    }
+  ],
+  "releaseNotes.v0151.lookLine1": [
+    {
+      "type": 0,
+      "value": "En haut à gauche et dans les petits emplacements, cometto apparaît maintenant en entier, jusqu’au bout de la capuche."
+    }
+  ],
+  "releaseNotes.v0151.lookLine2": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, la conversation avec vous-même n’a plus de visage vide."
+    }
+  ],
+  "releaseNotes.v0151.lookTopic": [
+    {
+      "type": 0,
+      "value": "Apparence"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsChanged": [
+    {
+      "type": 0,
+      "value": "Avec énormément de canaux et de messages directs, certaines alertes manquaient sur l’ordinateur et sur le web avec les alertes activées. Elles arrivent maintenant même depuis une conversation que vous n’avez pas ouverte depuis longtemps."
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTitle": [
+    {
+      "type": 0,
+      "value": "Les alertes de mention arrivent même avec énormément de conversations"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "Dans les réglages des notifications, regardez si les alertes sont activées sur cet appareil."
+    }
+  ],
+  "releaseNotes.v0151.settingsLine1": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, l’annonce d’une nouvelle version tient en une ligne et permet d’ouvrir TestFlight."
+    }
+  ],
+  "releaseNotes.v0151.summary": [
+    {
+      "type": 0,
+      "value": "Confiez du travail à cometto depuis votre téléphone, dans des conversations plus aérées. Sur le web et l’ordinateur, moins d’alertes manquées quand on vous mentionne."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkChanged": [
+    {
+      "type": 0,
+      "value": "Quand vous ouvrez une conversation, la barre du bas s’efface, et le nom et les boutons du haut flottent comme du verre au-dessus des messages. La couleur de vos messages suit aussi l’écran."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTitle": [
+    {
+      "type": 0,
+      "value": "Plus de place pour les conversations sur téléphone"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez une longue conversation sur votre téléphone et faites défiler."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,
