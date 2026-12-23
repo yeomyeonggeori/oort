@@ -477,7 +477,8 @@ describe('행 시트 — 확인 단계 (D21)', () => {
     });
     fireEvent.press(screen.getByTestId('conversation-menu-info'));
     await screen.findByTestId('conversation-info-page');
-    fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
+    fireEvent.press(screen.getByTestId('conversation-info-more'));
+      fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
     // 셈이 도는 중(예약 응답이 안 왔다) - 사람이 페이지를 닫는다.
     fireEvent.press(screen.getByTestId('conversation-info-back'));
     await waitFor(() => expect(screen.queryByTestId('conversation-info-page')).toBeNull());
@@ -489,6 +490,7 @@ describe('행 시트 — 확인 단계 (D21)', () => {
     fireEvent.press(screen.getByTestId('conversation-menu-info'));
     await screen.findByTestId('conversation-info-page');
     expect(screen.queryByTestId('conversation-info-dm-leave-confirm')).toBeNull();
+    fireEvent.press(screen.getByTestId('conversation-info-more'));
     expect(screen.getByTestId('conversation-info-leave-dm')).toBeTruthy();
   });
 });
@@ -815,7 +817,8 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     });
     fireEvent.press(screen.getByTestId('conversation-menu-info'));
     await screen.findByTestId('conversation-info-page');
-    fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
+    fireEvent.press(screen.getByTestId('conversation-info-more'));
+      fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
     await screen.findByTestId('conversation-info-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('conversation-info-dm-leave-confirm-button'));
@@ -883,7 +886,8 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     fireEvent.press(screen.getByTestId('conversation-menu-info'));
     await screen.findByTestId('conversation-info-page');
     scrollTo.mockClear();
-    fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
+    fireEvent.press(screen.getByTestId('conversation-info-more'));
+      fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
     await screen.findByTestId('conversation-info-dm-leave-confirm');
     expect(scrollTo).toHaveBeenCalledWith({y: 0, animated: false});
   });
@@ -950,6 +954,7 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     });
     fireEvent.press(screen.getByTestId('conversation-menu-info'));
     await screen.findByTestId('conversation-info-page');
+    fireEvent.press(screen.getByTestId('conversation-info-more'));
     expect(screen.getByTestId('conversation-info-leave-dm')).toHaveTextContent(ko(DM_LEAVE_KEYS.action));
     fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
     await screen.findByTestId('conversation-info-dm-leave-confirm');
@@ -994,6 +999,7 @@ async function openLeaveStep(site: LeaveSite): Promise<string> {
     } else {
       fireEvent.press(screen.getByTestId('conversation-menu-info'));
       await screen.findByTestId('conversation-info-page');
+      fireEvent.press(screen.getByTestId('conversation-info-more'));
       fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
     }
   }

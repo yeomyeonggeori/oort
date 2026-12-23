@@ -211,5 +211,14 @@
   "mobile.fileCard.failNoApp": "이 파일을 열 수 있는 앱이 없어요",
   "mobile.fileCard.failShare": "공유 창을 열지 못했어요",
   "mobile.fileCard.failSaveFiles": "파일에 저장하지 못했어요",
-  "mobile.fileCard.failSavePhotos": "사진에 저장하지 못했어요"
+  "mobile.fileCard.failSavePhotos": "사진에 저장하지 못했어요",
+  "mobile.profile.huddle": "허들",
+  "mobile.profile.search": "검색",
+  "mobile.profile.notifications": "알림",
+  "mobile.profile.notificationsOff": "꺼짐",
+  "mobile.profile.more": "더 보기",
+  "mobile.profile.moreClose": "더 보기 닫기",
+  "mobile.profile.addAgentClose": "에이전트 추가 닫기",
+  "mobile.profile.addAgentLead": "고르면 입력창에 이름이 들어가요. 메시지를 보내면 상대에게 먼저 물어봐요.",
+  "mobile.profile.addAgentBlocked": "쓰던 글이 있어요. 보내거나 지운 뒤 다시 골라 주세요."
 }

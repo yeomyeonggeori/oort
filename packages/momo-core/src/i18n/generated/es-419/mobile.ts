@@ -578,5 +578,59 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Cancelar"
     }
+  ],
+  "mobile.profile.addAgentBlocked": [
+    {
+      "type": 0,
+      "value": "Tienes un mensaje sin enviar. Envíalo o bórralo y elige de nuevo."
+    }
+  ],
+  "mobile.profile.addAgentClose": [
+    {
+      "type": 0,
+      "value": "Cerrar Agregar agente"
+    }
+  ],
+  "mobile.profile.addAgentLead": [
+    {
+      "type": 0,
+      "value": "Elige uno y su nombre aparecerá en el cuadro de mensaje. Al enviar, primero se le pregunta a la otra persona."
+    }
+  ],
+  "mobile.profile.huddle": [
+    {
+      "type": 0,
+      "value": "Huddle"
+    }
+  ],
+  "mobile.profile.more": [
+    {
+      "type": 0,
+      "value": "Más"
+    }
+  ],
+  "mobile.profile.moreClose": [
+    {
+      "type": 0,
+      "value": "Cerrar Más"
+    }
+  ],
+  "mobile.profile.notifications": [
+    {
+      "type": 0,
+      "value": "Notificaciones"
+    }
+  ],
+  "mobile.profile.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Desactivadas"
+    }
+  ],
+  "mobile.profile.search": [
+    {
+      "type": 0,
+      "value": "Buscar"
+    }
   ]
 };

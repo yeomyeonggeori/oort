@@ -1583,6 +1583,60 @@ export const catalog: MessageCatalog = {
       "value": "언어를 적용하는 중이에요."
     }
   ],
+  "mobile.profile.addAgentBlocked": [
+    {
+      "type": 0,
+      "value": "쓰던 글이 있어요. 보내거나 지운 뒤 다시 골라 주세요."
+    }
+  ],
+  "mobile.profile.addAgentClose": [
+    {
+      "type": 0,
+      "value": "에이전트 추가 닫기"
+    }
+  ],
+  "mobile.profile.addAgentLead": [
+    {
+      "type": 0,
+      "value": "고르면 입력창에 이름이 들어가요. 메시지를 보내면 상대에게 먼저 물어봐요."
+    }
+  ],
+  "mobile.profile.huddle": [
+    {
+      "type": 0,
+      "value": "허들"
+    }
+  ],
+  "mobile.profile.more": [
+    {
+      "type": 0,
+      "value": "더 보기"
+    }
+  ],
+  "mobile.profile.moreClose": [
+    {
+      "type": 0,
+      "value": "더 보기 닫기"
+    }
+  ],
+  "mobile.profile.notifications": [
+    {
+      "type": 0,
+      "value": "알림"
+    }
+  ],
+  "mobile.profile.notificationsOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "mobile.profile.search": [
+    {
+      "type": 0,
+      "value": "검색"
+    }
+  ],
   "mobile.pushReply.drafted": [
     {
       "type": 0,

@@ -201,6 +201,15 @@ export const messageKeys = [
   "mobile.linkPreview.title",
   "mobile.locale.backToSettings",
   "mobile.locale.saving",
+  "mobile.profile.addAgentBlocked",
+  "mobile.profile.addAgentClose",
+  "mobile.profile.addAgentLead",
+  "mobile.profile.huddle",
+  "mobile.profile.more",
+  "mobile.profile.moreClose",
+  "mobile.profile.notifications",
+  "mobile.profile.notificationsOff",
+  "mobile.profile.search",
   "mobile.pushReply.drafted",
   "mobile.pushReply.notSentBody",
   "mobile.pushReply.notSentTitle",
@@ -529,6 +538,15 @@ export const argumentSpecs = {
   "mobile.linkPreview.title": {},
   "mobile.locale.backToSettings": {},
   "mobile.locale.saving": {},
+  "mobile.profile.addAgentBlocked": {},
+  "mobile.profile.addAgentClose": {},
+  "mobile.profile.addAgentLead": {},
+  "mobile.profile.huddle": {},
+  "mobile.profile.more": {},
+  "mobile.profile.moreClose": {},
+  "mobile.profile.notifications": {},
+  "mobile.profile.notificationsOff": {},
+  "mobile.profile.search": {},
   "mobile.pushReply.drafted": {},
   "mobile.pushReply.notSentBody": {},
   "mobile.pushReply.notSentTitle": {},
@@ -747,6 +765,15 @@ export interface MessageArgs {
   "mobile.linkPreview.title": Record<string, never>;
   "mobile.locale.backToSettings": Record<string, never>;
   "mobile.locale.saving": Record<string, never>;
+  "mobile.profile.addAgentBlocked": Record<string, never>;
+  "mobile.profile.addAgentClose": Record<string, never>;
+  "mobile.profile.addAgentLead": Record<string, never>;
+  "mobile.profile.huddle": Record<string, never>;
+  "mobile.profile.more": Record<string, never>;
+  "mobile.profile.moreClose": Record<string, never>;
+  "mobile.profile.notifications": Record<string, never>;
+  "mobile.profile.notificationsOff": Record<string, never>;
+  "mobile.profile.search": Record<string, never>;
   "mobile.pushReply.drafted": Record<string, never>;
   "mobile.pushReply.notSentBody": Record<string, never>;
   "mobile.pushReply.notSentTitle": Record<string, never>;

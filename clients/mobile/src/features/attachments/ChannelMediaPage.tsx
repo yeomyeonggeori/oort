@@ -1,11 +1,9 @@
 import {
-  channelMediaVideoDuration,
   formatChannelMediaTotal,
   groupChannelMediaByDay,
   type ChannelMediaDayGroup,
   type ChannelMediaItem,
 } from '@momo/core/features/attachments/channelMedia';
-import {attachmentDisplayName} from '@momo/core/features/attachments/model';
 import {
   memberNameParts,
   missingMemberLabelKey,
@@ -15,8 +13,6 @@ import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 're
 import {
   AccessibilityInfo,
   FlatList,
-  Image,
-  Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -26,8 +22,6 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
-  AVATAR_INITIAL_MAX_SCALE,
-  BAR_CONTROL_MAX_SCALE,
   EmptyState,
   ErrorState,
   NoticeBlock,
@@ -37,18 +31,13 @@ import {
   Screen,
   Sentence,
 } from '../../design/atoms';
-import {CONV_ICONS, CONV_ICON_SIZE, VIDEO_ICON_SIZE, VIDEO_ICONS} from '../../design/icons';
 import {PageHeader} from '../../design/SheetChrome';
 import {useStyles} from '../../design/theme';
 import {
-  ds2Radius,
   font,
   line,
-  PRESSED_OPACITY,
-  radius,
   SAFE_GUTTER,
   space,
-  TOUCH_TARGET,
   type Palette,
 } from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -56,17 +45,17 @@ import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {useOnline} from '../inbox/useOnline';
 import {AttachmentViewer, type AttachmentViewerItemMeta} from './AttachmentViewer';
 import {
-  buildChannelMediaRows, CHANNEL_MEDIA_GRID_COLUMNS, channelMediaCellSize,
-  channelMediaInitialVisibleRows, classifyChannelMediaTile, mediaFormatLabel, type ChannelMediaListRow,
+  buildChannelMediaRows, channelMediaCellSize,
+  channelMediaInitialVisibleRows, classifyChannelMediaTile, type ChannelMediaListRow,
   CHANNEL_MEDIA_SELECTION_MAX_COUNT, channelMediaSelectionOrderOf, enterChannelMediaSelection,
   exitChannelMediaSelection, reconcileChannelMediaSelection, toggleChannelMediaItem, type ChannelMediaSelectionState,
 } from './channelMediaModel';
-import {createFreshSaveDownloader, forgetChannelAttachmentContent, useAttachmentPreview} from './content';
+import {createFreshSaveDownloader, forgetChannelAttachmentContent} from './content';
+import {useGridStage} from './heroSource';
+import {MediaGridTile, MediaSkeletonGrid} from './MediaGridTile';
 import {createBatchSave, type BatchSaveJob, type BatchSaveResult, type SavePorts} from './saveAttachment';
 import {nativeSavePorts} from './saveNative';
 import {useChannelMediaFeed} from './useChannelMedia';
-import {useAttachmentPoster} from './videoContent';
-import {VIEWER_GLASS_TONE, VIEWER_STAGE} from './viewerDesign';
 
 // =============================================================================
 // 대화의 「사진 · 동영상」 페이지 (#7678, 시안 1 P3 · 시안 11 X12 · ADR-0151 증보 11).
@@ -123,189 +112,6 @@ const MediaDayHeader = memo(function MediaDayHeaderInner({
     </View>
   );
 });
-
-const MediaGridTile = memo(function MediaGridTileInner({
-  workspaceId,
-  channelId,
-  item,
-  size,
-  visible,
-  selectionOrder,
-  selectionLocked,
-  onPress,
-}: {
-  workspaceId: string;
-  channelId: string;
-  item: ChannelMediaItem;
-  size: number;
-  visible: boolean;
-  selectionOrder?: number | null;
-  selectionLocked?: boolean;
-  onPress: () => void;
-}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  const formatMessage = useFormatMessage();
-  const kind = classifyChannelMediaTile(item.attachment);
-  const duration = channelMediaVideoDuration(item.attachment);
-  const preview = useAttachmentPreview(
-    workspaceId,
-    channelId,
-    item.attachment,
-    visible && kind === 'image',
-  );
-  const posterUri = useAttachmentPoster(
-    workspaceId,
-    channelId,
-    item.attachment,
-    visible && kind === 'video',
-  );
-  const format = kind === 'unsupported' ? mediaFormatLabel(item.attachment) : null;
-  const name = attachmentDisplayName(formatMessage, item.attachment);
-  const label =
-    kind === 'video'
-      ? duration !== null
-        ? formatMessage('attachments.mediaList.tileVideo', {name, duration})
-        : formatMessage('attachments.mediaList.tileVideoNoDuration', {name})
-      : kind === 'unsupported'
-        ? formatMessage('attachments.mediaList.tileUnsupported', {
-            name,
-            format: format ?? '',
-          })
-        : formatMessage('attachments.mediaList.tilePhoto', {name});
-
-  const imageUri =
-    kind === 'video'
-      ? posterUri
-      : kind === 'image' && preview.status === 'ready'
-        ? preview.uri
-        : null;
-
-  const selecting = selectionOrder !== undefined;
-  const selected = typeof selectionOrder === 'number';
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={selecting ? {selected, disabled: selectionLocked === true} : undefined}
-      accessibilityValue={selected ? {text: formatMessage('attachments.mediaList.tileOrder', {order: selectionOrder})} : undefined}
-      disabled={selecting && selectionLocked === true}
-      onPress={onPress}
-      style={({pressed}) => [
-        styles.tile,
-        {width: size, height: size},
-        pressed && styles.pressed,
-      ]}
-      testID={`channel-media-tile-${item.attachment.id}`}>
-      {imageUri !== null ? (
-        <Image
-          source={{uri: imageUri}}
-          resizeMode="cover"
-          style={styles.tileImage}
-          testID={`channel-media-image-${item.attachment.id}`}
-        />
-      ) : kind === 'unsupported' ? (
-        <View
-          style={styles.unsupportedTile}
-          testID={`channel-media-placeholder-${item.attachment.id}`}>
-          <Image
-            source={CONV_ICONS.file}
-            style={styles.unsupportedIcon}
-            accessibilityElementsHidden
-          />
-          <Text
-            numberOfLines={1}
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            style={styles.unsupportedFormat}
-            testID="channel-media-format-label">
-            {format}
-          </Text>
-        </View>
-      ) : kind === 'video' ? (
-        <View pointerEvents="none" style={styles.videoFallback}>
-          <Image source={VIDEO_ICONS.video} style={styles.videoFallbackGlyph} />
-        </View>
-      ) : null}
-
-      {kind === 'video' && duration !== null ? (
-        <View
-          pointerEvents="none"
-          style={styles.durationChip}
-          testID={`channel-media-duration-${item.attachment.id}`}>
-          <Text
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            style={styles.durationText}>
-            {duration}
-          </Text>
-        </View>
-      ) : kind === 'video' ? (
-        <View
-          pointerEvents="none"
-          style={styles.durationChip}
-          testID={`channel-media-video-badge-${item.attachment.id}`}>
-          <Image source={VIDEO_ICONS.video} style={styles.durationGlyph} />
-        </View>
-      ) : kind === 'unsupported' && duration !== null ? (
-        <View
-          pointerEvents="none"
-          style={styles.durationChip}
-          testID={`channel-media-duration-${item.attachment.id}`}>
-          <Text
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            style={styles.durationText}>
-            {duration}
-          </Text>
-        </View>
-      ) : null}
-      {selecting && selected ? (
-        <>
-          <View pointerEvents="none" style={styles.selectedRing} testID={`channel-media-ring-${item.attachment.id}`} />
-          <View pointerEvents="none" style={styles.orderBadge}>
-            <Text maxFontSizeMultiplier={AVATAR_INITIAL_MAX_SCALE} style={styles.orderBadgeText} testID={`channel-media-order-${item.attachment.id}`}>{selectionOrder}</Text>
-          </View>
-        </>
-      ) : selecting ? <View pointerEvents="none" style={styles.unselectedBadge} /> : null}
-    </Pressable>
-  );
-});
-
-function MediaSkeletonGrid({
-  cellSize,
-  rowCount,
-  label,
-  testID,
-}: {
-  cellSize: number;
-  rowCount: number;
-  label?: string;
-  testID: string;
-}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  return (
-    <View
-      accessible={label !== undefined}
-      accessibilityLabel={label}
-      accessibilityState={label !== undefined ? {busy: true} : undefined}
-      style={styles.skeletonWrap}
-      testID={testID}>
-      {label !== undefined ? (
-        <View style={styles.skeletonDayHeader}>
-          <View style={styles.skeletonDayBar} />
-        </View>
-      ) : null}
-      {Array.from({length: rowCount}, (_row, rowIndex) => (
-        <View key={rowIndex} style={styles.gridRow}>
-          {Array.from({length: CHANNEL_MEDIA_GRID_COLUMNS}, (_col, colIndex) => (
-            <View
-              key={colIndex}
-              style={[styles.skeletonTile, {width: cellSize, height: cellSize}]}
-              testID="channel-media-skeleton-cell"
-            />
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
 
 export function ChannelMediaPage({
   onClose,
@@ -396,11 +202,11 @@ function ChannelMediaBody({
     },
   ).current;
 
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-  const closeViewer = useCallback(() => setViewerIndex(null), []);
+  // 전체 보기는 누른 칸에서 자라고 보던 장의 칸으로 돌아간다(`useGridStage`).
+  const {viewing, open: openViewer, close: closeViewer, register, measureSource, windowRef} = useGridStage();
   useEffect(() => {
-    setViewerIndex(null);
-  }, [workspaceId, channelId]);
+    closeViewer();
+  }, [workspaceId, channelId, closeViewer]);
 
   const accessRevoked = feed.accessRevoked;
   const revokeFeed = feed.revoke;
@@ -416,10 +222,10 @@ function ChannelMediaBody({
   useEffect(() => { stopBatch(); announcedRevokedRef.current = false; setLimitNotice(null); setBatch({phase: 'idle'}); setSelection({workspaceId, channelId, active: false, items: [], totalBytes: 0}); }, [workspaceId, channelId, stopBatch]);
   useEffect(() => {
     if (!accessRevoked) return;
-    stopBatch(); forgetChannelAttachmentContent(workspaceId, channelId); setViewerIndex(null); setLimitNotice(null);
+    stopBatch(); forgetChannelAttachmentContent(workspaceId, channelId); closeViewer(); setLimitNotice(null);
     setBatch({phase: 'idle'}); setSelection(p => exitChannelMediaSelection(p));
     if (!announcedRevokedRef.current) { announcedRevokedRef.current = true; AccessibilityInfo.announceForAccessibility(formatMessage('mobile.fileCard.failUnavailable')); }
-  }, [accessRevoked, workspaceId, channelId, stopBatch, formatMessage]);
+  }, [accessRevoked, workspaceId, channelId, stopBatch, formatMessage, closeViewer]);
   useEffect(() => {
     if (!readable) { stopBatch(); setLimitNotice(null); setBatch({phase: 'idle'}); }
     const prev = selectionRef.current; const next = reconcileChannelMediaSelection(prev, scope, rows);
@@ -442,7 +248,7 @@ function ChannelMediaBody({
       setBatch(next); AccessibilityInfo.announceForAccessibility(msg);
     };
     if (r.revoked === true) {
-      jobRef.current = null; forgetChannelAttachmentContent(workspaceId, channelId); setViewerIndex(null);
+      jobRef.current = null; forgetChannelAttachmentContent(workspaceId, channelId); closeViewer();
       setSelection(p => exitChannelMediaSelection(p)); setBatch({phase: 'idle'}); revokeFeed();
     } else if (r.status === 'denied') done({phase: 'denied'}, formatMessage('mobile.fileCard.photosDenied'));
     else if (r.status === 'stopped') done({phase: 'stopped'}, formatMessage('attachments.mediaList.saveStopped'), true);
@@ -451,7 +257,7 @@ function ChannelMediaBody({
       else done({phase: 'stopped'}, formatMessage('attachments.mediaList.saveStopped'), true);
     } else if (r.failedCount > 0) done({phase: 'partial', succeeded: r.succeededCount, failed: r.failedCount}, formatMessage('attachments.mediaList.savedPartial', {succeeded: r.succeededCount, failed: r.failedCount}));
     else done({phase: 'done', count: r.succeededCount}, formatMessage('attachments.mediaList.savedDone', {count: r.succeededCount}), true, true);
-  }, [workspaceId, channelId, revokeFeed, formatMessage]);
+  }, [workspaceId, channelId, revokeFeed, formatMessage, closeViewer]);
   const runBatch = useCallback((retry: boolean) => {
     if (savingRef.current || !readable) return;
     const prev = jobRef.current;
@@ -467,14 +273,14 @@ function ChannelMediaBody({
   }, [readable, selection.items, savePorts, workspaceId, channelId, batch, settleBatch]);
   const handleTilePress = useCallback((entry: ChannelMediaItem, flatIndex: number) => {
     if (accessRevoked || feed.surfaceDisabled || feed.status === 'error') return;
-    if (!selection.active) { if (batch.phase !== 'idle') setBatch({phase: 'idle'}); setViewerIndex(flatIndex); return; }
+    if (!selection.active) { if (batch.phase !== 'idle') setBatch({phase: 'idle'}); openViewer(flatIndex, entry.attachment.id, classifyChannelMediaTile(entry.attachment) === 'image'); return; }
     if (!readable || savingRef.current) return;
     const res = toggleChannelMediaItem(selection, scope, rows, entry.attachment.id); setSelection(res.state);
     if (res.rejected === 'count-limit' || res.rejected === 'bytes-limit') {
       setLimitNotice(res.rejected);
       AccessibilityInfo.announceForAccessibility(res.rejected === 'count-limit' ? formatMessage('attachments.mediaList.limitCount', {max: CHANNEL_MEDIA_SELECTION_MAX_COUNT}) : formatMessage('attachments.mediaList.limitBytes'));
     } else { setLimitNotice(null); if (batch.phase !== 'idle') { jobRef.current = null; setBatch({phase: 'idle'}); } }
-  }, [accessRevoked, feed.surfaceDisabled, feed.status, readable, selection, scope, rows, batch.phase, formatMessage]);
+  }, [accessRevoked, feed.surfaceDisabled, feed.status, readable, selection, scope, rows, batch.phase, formatMessage, openViewer]);
 
   const viewerImages = useMemo(
     () => feed.items.map(entry => entry.attachment),
@@ -522,6 +328,7 @@ function ChannelMediaBody({
               selectionOrder={selection.active ? channelMediaSelectionOrderOf(selection, entry.attachment.id) : undefined}
               selectionLocked={batch.phase === 'saving'}
               onPress={() => handleTilePress(entry, row.startIndex + colIndex)}
+              registerSource={register}
             />
           ))}
         </View>
@@ -534,7 +341,7 @@ function ChannelMediaBody({
       workspaceId,
       channelId,
       cellSize,
-      selection, batch.phase, handleTilePress,
+      selection, batch.phase, handleTilePress, register,
     ],
   );
 
@@ -617,6 +424,7 @@ function ChannelMediaBody({
             testID="channel-media-empty"
           />
         ) : (
+          <View ref={windowRef} collapsable={false} style={styles.root}>
           <FlatList
             data={rows}
             extraData={listExtraData}
@@ -669,6 +477,7 @@ function ChannelMediaBody({
             }
             testID="channel-media-grid"
           />
+          </View>
         )}
         {showSelectionBar ? (
           <View style={[styles.selectionBar, {paddingBottom: Math.max(insets.bottom, space.sm)}]} testID="channel-media-selection-bar">
@@ -684,12 +493,15 @@ function ChannelMediaBody({
         ) : null}
       </Screen>
 
-      {!accessRevoked && viewerIndex !== null && viewerImages.length > 0 ? (
+      {!accessRevoked && viewing !== null && viewerImages.length > 0 ? (
         <AttachmentViewer
           workspaceId={workspaceId}
           channelId={channelId}
           images={viewerImages}
-          startIndex={viewerIndex}
+          startIndex={viewing.index}
+          origin={viewing.origin}
+          originPending={viewing.pending}
+          measureSource={measureSource}
           itemMeta={viewerMeta}
           positionFormat="fraction"
           totalCount={feed.total ?? viewerImages.length}
@@ -741,88 +553,6 @@ const buildStyles = (color: Palette) =>
       gap: space.xs / 2,
       marginBottom: space.xs / 2,
     },
-    tile: {
-      minWidth: TOUCH_TARGET,
-      minHeight: TOUCH_TARGET,
-      backgroundColor: color.surfaceMuted,
-      overflow: 'hidden',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    pressed: {
-      opacity: PRESSED_OPACITY,
-    },
-    tileImage: {
-      width: '100%',
-      height: '100%',
-    },
-    unsupportedTile: {
-      flex: 1,
-      width: '100%',
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: space.sm,
-      gap: space.xs,
-    },
-    unsupportedIcon: {
-      width: CONV_ICON_SIZE.file,
-      height: CONV_ICON_SIZE.file,
-      tintColor: color.textMuted,
-    },
-    unsupportedFormat: {
-      fontSize: font.meta,
-      lineHeight: line.meta,
-      fontWeight: '600',
-      color: color.textMuted,
-    },
-    videoFallback: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    videoFallbackGlyph: {
-      width: VIDEO_ICON_SIZE.video,
-      height: VIDEO_ICON_SIZE.video,
-      tintColor: color.textMuted,
-    },
-    durationChip: {
-      position: 'absolute',
-      right: space.xs,
-      bottom: space.xs,
-      paddingHorizontal: space.xs + space.xs / 2,
-      paddingVertical: space.xs / 2,
-      borderRadius: radius.pill,
-      backgroundColor: VIEWER_GLASS_TONE.fallback,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    durationText: {
-      fontSize: font.meta,
-      lineHeight: line.meta,
-      color: VIEWER_STAGE.ink,
-      fontVariant: ['tabular-nums'],
-    },
-    durationGlyph: {
-      width: VIDEO_ICON_SIZE.video / 1.5,
-      height: VIDEO_ICON_SIZE.video / 1.5,
-      tintColor: VIEWER_STAGE.ink,
-    },
-    skeletonWrap: {
-      flex: 1,
-    },
-    skeletonDayHeader: {
-      paddingHorizontal: SAFE_GUTTER,
-      paddingTop: space.lg,
-      paddingBottom: space.sm,
-    },
-    skeletonDayBar: {
-      width: TOUCH_TARGET + space.xl,
-      height: font.label,
-      borderRadius: ds2Radius.badge,
-      backgroundColor: color.surfaceMuted,
-    },
-    skeletonTile: {
-      backgroundColor: color.surfaceMuted,
-    },
     footerLoading: {
       paddingTop: space.xs / 2,
     },
@@ -838,10 +568,6 @@ const buildStyles = (color: Palette) =>
       color: color.textMuted,
       textAlign: 'center',
     },
-    selectedRing: {...StyleSheet.absoluteFill, borderWidth: 3, borderColor: color.accent},
-    orderBadge: {position: 'absolute', top: space.xs, right: space.xs, width: space.xl, height: space.xl, borderRadius: radius.pill, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center'},
-    orderBadgeText: {fontSize: font.meta, lineHeight: line.meta, fontWeight: '700', color: color.onAccent, fontVariant: ['tabular-nums']},
-    unselectedBadge: {position: 'absolute', top: space.xs, right: space.xs, width: space.xl, height: space.xl, borderRadius: radius.pill, borderWidth: 2, borderColor: VIEWER_STAGE.ink, backgroundColor: VIEWER_GLASS_TONE.fallback},
     selectionBar: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: SAFE_GUTTER, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border, backgroundColor: color.surface},
     selectionCopy: {flex: 1, minWidth: 0, gap: space.xs / 2},
     selectionTitle: {fontSize: font.body, lineHeight: line.body, fontWeight: '600', color: color.text, fontVariant: ['tabular-nums']},

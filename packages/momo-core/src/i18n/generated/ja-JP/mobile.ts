@@ -570,5 +570,59 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "キャンセル"
     }
+  ],
+  "mobile.profile.addAgentBlocked": [
+    {
+      "type": 0,
+      "value": "書きかけのメッセージがあります。送信するか消してから、もう一度選んでください。"
+    }
+  ],
+  "mobile.profile.addAgentClose": [
+    {
+      "type": 0,
+      "value": "エージェントの追加を閉じる"
+    }
+  ],
+  "mobile.profile.addAgentLead": [
+    {
+      "type": 0,
+      "value": "選ぶと入力欄に名前が入ります。送信すると、先に相手に確認します。"
+    }
+  ],
+  "mobile.profile.huddle": [
+    {
+      "type": 0,
+      "value": "ハドル"
+    }
+  ],
+  "mobile.profile.more": [
+    {
+      "type": 0,
+      "value": "その他"
+    }
+  ],
+  "mobile.profile.moreClose": [
+    {
+      "type": 0,
+      "value": "その他を閉じる"
+    }
+  ],
+  "mobile.profile.notifications": [
+    {
+      "type": 0,
+      "value": "通知"
+    }
+  ],
+  "mobile.profile.notificationsOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "mobile.profile.search": [
+    {
+      "type": 0,
+      "value": "検索"
+    }
   ]
 };

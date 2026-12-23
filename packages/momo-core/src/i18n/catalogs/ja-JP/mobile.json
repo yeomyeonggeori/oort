@@ -70,5 +70,14 @@
   "mobile.convSearch.dateRangeEndHint": "終了日を選んでください",
   "mobile.convSearch.emptyFilterGuide": "条件（{filters}）に一致する結果はありません。",
   "mobile.convSearch.emptyQueryGuide": "別の言葉で探してみてください。",
-  "mobile.convSearch.clearFilters": "条件をクリア"
+  "mobile.convSearch.clearFilters": "条件をクリア",
+  "mobile.profile.huddle": "ハドル",
+  "mobile.profile.search": "検索",
+  "mobile.profile.notifications": "通知",
+  "mobile.profile.notificationsOff": "オフ",
+  "mobile.profile.more": "その他",
+  "mobile.profile.moreClose": "その他を閉じる",
+  "mobile.profile.addAgentClose": "エージェントの追加を閉じる",
+  "mobile.profile.addAgentLead": "選ぶと入力欄に名前が入ります。送信すると、先に相手に確認します。",
+  "mobile.profile.addAgentBlocked": "書きかけのメッセージがあります。送信するか消してから、もう一度選んでください。"
 }

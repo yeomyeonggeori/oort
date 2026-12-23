@@ -70,5 +70,14 @@
   "mobile.convSearch.dateRangeEndHint": "請選擇結束日期",
   "mobile.convSearch.emptyFilterGuide": "沒有符合條件（{filters}）的結果。",
   "mobile.convSearch.emptyQueryGuide": "試試其他關鍵字。",
-  "mobile.convSearch.clearFilters": "清除條件"
+  "mobile.convSearch.clearFilters": "清除條件",
+  "mobile.profile.huddle": "群語音",
+  "mobile.profile.search": "搜尋",
+  "mobile.profile.notifications": "通知",
+  "mobile.profile.notificationsOff": "已關閉",
+  "mobile.profile.more": "更多",
+  "mobile.profile.moreClose": "關閉更多",
+  "mobile.profile.addAgentClose": "關閉新增代理",
+  "mobile.profile.addAgentLead": "選擇後名稱會填入輸入框。傳送訊息時會先徵求對方同意。",
+  "mobile.profile.addAgentBlocked": "有尚未傳送的訊息。請傳送或清除後再選擇。"
 }

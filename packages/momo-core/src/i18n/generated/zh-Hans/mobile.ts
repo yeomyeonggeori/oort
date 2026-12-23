@@ -578,5 +578,59 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "取消"
     }
+  ],
+  "mobile.profile.addAgentBlocked": [
+    {
+      "type": 0,
+      "value": "有尚未发送的消息。请发送或清除后再选择。"
+    }
+  ],
+  "mobile.profile.addAgentClose": [
+    {
+      "type": 0,
+      "value": "关闭添加智能体"
+    }
+  ],
+  "mobile.profile.addAgentLead": [
+    {
+      "type": 0,
+      "value": "选择后名称会填入输入框。发送消息时会先征求对方同意。"
+    }
+  ],
+  "mobile.profile.huddle": [
+    {
+      "type": 0,
+      "value": "群语音"
+    }
+  ],
+  "mobile.profile.more": [
+    {
+      "type": 0,
+      "value": "更多"
+    }
+  ],
+  "mobile.profile.moreClose": [
+    {
+      "type": 0,
+      "value": "关闭更多"
+    }
+  ],
+  "mobile.profile.notifications": [
+    {
+      "type": 0,
+      "value": "通知"
+    }
+  ],
+  "mobile.profile.notificationsOff": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
+  "mobile.profile.search": [
+    {
+      "type": 0,
+      "value": "搜索"
+    }
   ]
 };

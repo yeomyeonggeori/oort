@@ -20,9 +20,9 @@ import {font, radius, space, type Palette} from '../../design/tokens';
 import {Avatar, useAvatarSource} from '../conversation/Avatar';
 import {StatusDot} from '../presence/StatusDot';
 import {
+  faceSquareRadius,
+  faceSquareRingRadius,
   PROFILE_FACE,
-  PROFILE_FACE_SQUARE_RADIUS,
-  PROFILE_FACE_SQUARE_RING_RADIUS,
   useFaceRing,
 } from '../profile/ProfileFace';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -87,12 +87,15 @@ export function BigFace({
   directory,
   isAgent,
   onEnlarge,
+  size = PROFILE_FACE,
   testID = 'profile-face',
 }: {
   member: RosterMember;
   directory: Directory;
   isAgent: boolean;
   onEnlarge?: (photo: ProfilePhoto) => void;
+  /** 얼굴의 한 변(pt). 대화 정보는 빠른 동작과 사진이 한 화면에 들어오게 한 단 작다. */
+  size?: number;
   testID?: string;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -100,13 +103,13 @@ export function BigFace({
   const faceRing = useFaceRing();
   const afterClose = usePageSheetAction();
   const {source} = useAvatarSource(directory, member.id);
-  const ring = [faceRing, isAgent && styles.ringSquare];
+  const ring = [faceRing, isAgent && {borderRadius: faceSquareRingRadius(size)}];
   const face = (
     <Avatar
       directory={directory}
       memberId={member.id}
-      size={PROFILE_FACE}
-      squareRadius={isAgent ? PROFILE_FACE_SQUARE_RADIUS : undefined}
+      size={size}
+      squareRadius={isAgent ? faceSquareRadius(size) : undefined}
     />
   );
   if (source === null || onEnlarge === undefined) {
@@ -208,19 +211,26 @@ export function ProfileHero({
   nameTestID,
   meta,
   chips,
+  heading = false,
 }: {
   face: React.ReactNode;
   name: string;
   nameTestID: string;
   meta?: React.ReactNode;
   chips?: React.ReactNode;
+  /** 이름이 이 화면의 제목이다 — 머리에 글자 제목이 없는 페이지(대화 정보)에서 보조기술이 제목으로 읽는다. */
+  heading?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.hero}>
       {face}
       <View style={styles.heroText}>
-        <Sentence style={styles.name} numberOfLines={2} testID={nameTestID}>
+        <Sentence
+          accessibilityRole={heading ? 'header' : undefined}
+          style={styles.name}
+          numberOfLines={2}
+          testID={nameTestID}>
           {name}
         </Sentence>
         {meta}
@@ -241,7 +251,6 @@ const buildStyles = (color: Palette) =>
       textAlign: 'center',
     },
     meta: {fontSize: font.label, color: color.textMuted, textAlign: 'center'},
-    ringSquare: {borderRadius: PROFILE_FACE_SQUARE_RING_RADIUS},
     facePressed: {opacity: 0.7},
     pills: {
       flexDirection: 'row',

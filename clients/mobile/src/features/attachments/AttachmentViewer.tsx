@@ -1041,6 +1041,9 @@ function ViewerFrame({
   // The retained native Modal paints only an inaccessible exit stage after close.
   const exiting = (origin !== null || measureSource !== undefined) &&
     (transition.phase === 'fitting' || transition.phase === 'closing' || transition.phase === 'closed');
+  // 쪽을 숨기는 때: 사진이 칸과 맞춤 자리 사이를 나는 동안, 누른 칸을 재는 첫 프레임, 다 돌아간 뒤 창이 걷히기까지의 마지막 프레임. 앞뒤 두 때를
+  // 비우면 맞춘 사진이 제자리에서 한 번 번쩍인다(#8126, 격자에서 열고 닫는 녹화로 봄).
+  const pagerHidden = heroActive || (originPending && transition.phase === 'opening') || transition.phase === 'closed';
   return (
     <View
       accessibilityViewIsModal={!exiting}
@@ -1068,7 +1071,7 @@ function ViewerFrame({
         testID="attachment-viewer-backdrop"
       />
       <Animated.View
-        style={[styles.pager, heroActive && styles.heroHidden, {transform: [{ translateY: drag }, { scale }] }]}
+        style={[styles.pager, pagerHidden && styles.heroHidden, {transform: [{ translateY: drag }, { scale }] }]}
         pointerEvents={transition.phase === 'open' ? 'auto' : 'none'}
         testID="attachment-viewer-pager"
       >

@@ -244,7 +244,7 @@ describe('순수 모델 — 글 안 차례 복원 · 형식 분류 · 날짜 계
     const files = [
       path.resolve(__dirname, '../src/features/attachments/ChannelMediaPage.tsx'),
       path.resolve(__dirname, '../src/features/attachments/channelMediaModel.ts'),
-      path.resolve(__dirname, '../src/features/attachments/ChannelMediaPreviewRow.tsx'),
+      path.resolve(__dirname, '../src/features/attachments/MediaGridTile.tsx'),
     ];
     for (const file of files) {
       const source = fs
@@ -337,7 +337,7 @@ describe('AC 1: ⋮ 시트의 「사진 · 동영상」 문', () => {
 
 // ---- 3. AC 2: 대화 정보 「사진 · 동영상」 줄 ----------------------------------
 
-describe('AC 2: 대화 정보의 「사진 · 동영상」 줄', () => {
+describe('AC 2: 대화 정보의 「사진 · 동영상」 격자', () => {
   function infoProps(
     over: Partial<ConversationInfoPageProps> = {},
   ): ConversationInfoPageProps {
@@ -361,14 +361,14 @@ describe('AC 2: 대화 정보의 「사진 · 동영상」 줄', () => {
     };
   }
 
-  it('목록 요청 1번(limit=6)으로 최근 6장과 개수를 함께 얻고, 줄과 미리보기 모두 같은 페이지를 연다', async () => {
-    const items = [1, 2, 3, 4, 5, 6].map(n =>
+  it('제목이 개수를 말하고 날짜별 페이지를 연다. 칸을 누르면 그 자리에서 전체 보기가 열린다', async () => {
+    const items = [1, 2, 3, 4].map(n =>
       mediaItem(`p-${n}`, {seq: 10 - n, messageId: `m-${n}`}),
     );
     const fetchMock = jest.fn(async (_url: string) =>
       jsonResponse(200, {
         items,
-        nextCursor: 'cur-2',
+        nextCursor: null,
         total: 42,
         totalCapped: false,
       }),
@@ -392,23 +392,17 @@ describe('AC 2: 대화 정보의 「사진 · 동영상」 줄', () => {
       ),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const url = String(fetchMock.mock.calls[0][0]);
-    expect(url).toContain('kind=media');
-    expect(url).toContain('limit=6');
-
-    const strip = screen.getByTestId('conversation-info-media-strip');
-    for (const item of items) {
-      expect(
-        within(strip).getByTestId(`conversation-info-media-thumb-${item.attachment.id}`),
-      ).toBeTruthy();
-    }
-    expect(Number(flatten(strip.props.style).minHeight)).toBeGreaterThanOrEqual(
-      TOUCH_TARGET,
-    );
+    expect(String(fetchMock.mock.calls[0][0])).toContain('kind=media');
+    // 세 칸씩 — 넷째는 둘째 줄이다.
+    expect(within(screen.getByTestId('conversation-info-media-row-0')).getAllByRole('button')).toHaveLength(3);
+    expect(within(screen.getByTestId('conversation-info-media-row-1')).getAllByRole('button')).toHaveLength(1);
 
     fireEvent.press(screen.getByTestId('conversation-info-media-row'));
-    fireEvent.press(strip);
-    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByTestId('channel-media-tile-p-4'));
+    expect(await screen.findByTestId('attachment-viewer-modal', {includeHiddenElements: true})).toBeTruthy();
+    // 파일 · 링크는 서버에 목록이 없어 자리도 없다.
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
 
   it('개수가 상한에 닿으면(totalCapped: true) 「5,000+」, 정확히 5,000개면(totalCapped: false) 「5,000」이다', async () => {

@@ -5,7 +5,6 @@ import {
   channelCopyIdKey,
   channelCopyNameKey,
   channelLeaveConfirmBodyKey,
-  channelMuteToggleKey,
 } from '@momo/core/features/channels/model';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
@@ -17,7 +16,7 @@ import type {RosterMember} from '@momo/core/lib/api';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import React from 'react';
-import {Animated, Dimensions, Image, PixelRatio, StyleSheet} from 'react-native';
+import {Animated, Dimensions, Image, StyleSheet} from 'react-native';
 
 import {CONV_ICONS, SHEET_ICONS} from '../src/design/icons';
 import {EASE_OUT, LAYER_POP_MS, LAYER_PUSH_MS} from '../src/design/motion';
@@ -33,9 +32,8 @@ import {
   CONVERSATION_INFO_ACTION_KEYS,
   conversationInfoActionItems as base_conversationInfoActionItems,
 } from '../src/features/conversation/conversationMenu';
-import {PROFILE_FACE_SQUARE_RING_RADIUS} from '../src/features/profile/ProfileFace';
+import {faceSquareRingRadius} from '../src/features/profile/ProfileFace';
 import type {ChannelRowTarget} from '../src/features/sidebar/channelRowActions';
-import {endGlyphInk} from './fixtures/endGlyphInk';
 import {finger, pane} from './fixtures/finger';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 import {releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
@@ -173,7 +171,13 @@ function motionOff() {
   });
 }
 
-/** 페이지가 **그린 순서대로**의 행 이름(`conversation-info-` 뒤). */
+/** 정보 페이지의 큰 얼굴(시안 가 `.hero`). */
+const INFO_FACE = 92;
+
+/** 「더 보기」 시트를 연다 — 복사 셋과 떠나는 행동이 그 안에 있다(#8126). */
+const openMore = () => fireEvent.press(screen.getByTestId('conversation-info-more'));
+
+/** 페이지와 「더 보기」가 **그린 순서대로**의 행 이름(`conversation-info-` 뒤). */
 const rowKeys = () =>
   screen
     .queryAllByTestId(/^conversation-info-(mute-toggle|copy-name|copy-link|copy-id|close-dm|leave|agent-open|owner)$/)
@@ -184,9 +188,12 @@ const rowKeys = () =>
 describe('정보 페이지 — 바깥틀: ‹ 머리 · 층 · 닫는 길 셋 (#4319)', () => {
   motionOff();
 
-  it('머리는 ‹ 뒤로(「대화로 돌아가기」)이고 X 가 없다 — 대화 위에 쌓인 안쪽 장이다. 제목은 DM 「대화 정보」·채널 「채널 정보」', () => {
+  it('머리는 ‹ 뒤로(「대화로 돌아가기」)이고 X 가 없다 — 대화 위에 쌓인 안쪽 장이다. 이 화면의 제목은 큰 이름이다', () => {
     renderPage();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('대화 정보');
+    expect(screen.getByTestId('conversation-info-name').props.accessibilityRole).toBe('header');
+    // 내려 읽을 때 머리에 서는 작은 이름은 눈으로만 보는 것이다 — 같은 이름을 두 번 읽지 않는다.
+    expect(screen.queryByTestId('conversation-info-bar-name')).toBeNull();
+    expect(within(screen.getByTestId('conversation-info-bar-name', HIDDEN)).getByText('박서연', HIDDEN)).toBeTruthy();
     const back = screen.getByTestId('conversation-info-back');
     expect(back.props.accessibilityLabel).toBe('대화로 돌아가기');
     expect(back.props.accessibilityRole).toBe('button');
@@ -194,8 +201,8 @@ describe('정보 페이지 — 바깥틀: ‹ 머리 · 층 · 닫는 길 셋 (#
     const headerButtons = within(screen.getByTestId('conversation-info-header')).getAllByRole('button');
     expect(headerButtons.map(node => node.props.accessibilityLabel)).toEqual(['대화로 돌아가기']);
     renderPage({kind: 'public', title: 'general', items: conversationInfoActionItems(channelTarget()), peer: null});
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('채널 정보');
-    expect(screen.getByTestId('conversation-info-title').props.accessibilityRole).toBe('header');
+    expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('general');
+    expect(screen.getByTestId('conversation-info-name').props.accessibilityRole).toBe('header');
   });
 
   it('층이다 — 밑의 대화를 VoiceOver 가 못 읽게 모달 경계이고, 대화를 덮는 한 겹이다', () => {
@@ -249,7 +256,7 @@ describe('정보 페이지 — 히어로 (#4319)', () => {
   describe('DM — 사람', () => {
     it('큰 얼굴 · 이름 · 「@핸들 · 역할」', () => {
       renderPage();
-      expect(screen.getByTestId('avatar-human', HIDDEN)).toBeTruthy();
+      expect(within(screen.getByTestId('conversation-info-face')).getByTestId('avatar-human', HIDDEN)).toBeTruthy();
       expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('박서연');
       expect(screen.getByTestId('conversation-info-handle')).toHaveTextContent('@seoyeon');
       expect(screen.getByTestId('conversation-info-role')).toHaveTextContent('멤버');
@@ -326,20 +333,20 @@ describe('정보 페이지 — 히어로 (#4319)', () => {
 
     it('얼굴은 둥근 사각이다(사람은 원) — 설정 페이지의 큰 얼굴과 같은 링', () => {
       agentPage();
-      expect(screen.getByTestId('avatar-agent', HIDDEN)).toBeTruthy();
+      expect(within(screen.getByTestId('conversation-info-face')).getByTestId('avatar-agent', HIDDEN)).toBeTruthy();
       expect(flatten(screen.getByTestId('conversation-info-face').props.style).borderRadius).toBe(
-        PROFILE_FACE_SQUARE_RING_RADIUS,
+        faceSquareRingRadius(INFO_FACE),
       );
       renderPage();
       expect(flatten(screen.getByTestId('conversation-info-face').props.style).borderRadius).not.toBe(
-        PROFILE_FACE_SQUARE_RING_RADIUS,
+        faceSquareRingRadius(INFO_FACE),
       );
     });
 
     it('「○○님이 관리」 줄과 「에이전트 정보 ›」 행이 선다 — 행을 누르면 상세 화면을 한 번 연다', () => {
       const props = agentPage();
       expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현님이 관리');
-      expect(rowKeys().slice(0, 2)).toEqual(['owner', 'agent-open']);
+      expect(rowKeys()).toEqual(['mute-toggle', 'owner', 'agent-open']);
       fireEvent.press(screen.getByTestId('conversation-info-agent-open'));
       expect(props.onOpenAgent).toHaveBeenCalledTimes(1);
     });
@@ -360,9 +367,10 @@ describe('정보 페이지 — 히어로 (#4319)', () => {
       expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('관리자 정보 없음');
     });
 
-    it('사람 DM 에는 에이전트 카드가 없다', () => {
-      renderPage();
-      expect(screen.queryByTestId('conversation-info-agent')).toBeNull();
+    it('사람 DM 에는 에이전트의 줄이 없다', () => {
+      renderPage({onOpenAgent: jest.fn()});
+      expect(screen.queryByTestId('conversation-info-owner')).toBeNull();
+      expect(screen.queryByTestId('conversation-info-agent-open')).toBeNull();
     });
   });
 
@@ -414,10 +422,11 @@ describe('정보 페이지 — 히어로 (#4319)', () => {
 describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
   motionOff();
 
-  it('DM(닫기를 내밂): 알림 → 복사 셋 → 목록에서 숨기기, 낱말은 코어 것이다', () => {
+  it('DM(닫기를 내밂): 알림은 빠른 동작, 「더 보기」에 복사 셋 → 목록에서 숨기기, 낱말은 코어 것이다', () => {
     renderPage();
+    expect(rowKeys()).toEqual(['mute-toggle']);
+    openMore();
     expect(rowKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'close-dm']);
-    expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(false))));
     expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(false)));
     expect(screen.getByTestId('conversation-info-copy-link')).toHaveTextContent(koFormat(copyLinkActionKey(false)));
     expect(screen.getByTestId('conversation-info-copy-id')).toHaveTextContent(koFormat(channelCopyIdKey(false)));
@@ -428,22 +437,33 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
 
   it('DM: 닫기를 내밀지 않으면(`closeOffered` 거짓) 「목록에서 숨기기」가 없다 — 나머지는 그대로다', () => {
     renderPage({items: conversationInfoActionItems(dmTarget({closeOffered: false}))});
+    openMore();
     expect(rowKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id']);
   });
 
-  it('알림이 꺼진 대화는 「알림 켜기」다', () => {
-    renderPage({items: conversationInfoActionItems(dmTarget({muted: true}))});
-    expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(true))));
+  it('알림은 스위치다 — 이름은 늘 「알림」이고 켜짐 · 꺼짐은 상태가, 눈에는 종과 「꺼짐」이 말한다', () => {
+    for (const muted of [false, true]) {
+      renderPage({items: conversationInfoActionItems(dmTarget({muted}))});
+      const toggle = screen.getByTestId('conversation-info-mute-toggle');
+      expect(toggle.props.accessibilityRole).toBe('switch');
+      expect(toggle.props.accessibilityLabel).toBe('알림');
+      expect(toggle.props.accessibilityState).toMatchObject({checked: !muted});
+      expect(toggle).toHaveTextContent(muted ? '꺼짐' : '알림');
+      expect(within(toggle).UNSAFE_queryAllByType(Image).map(node => node.props.source)).toEqual([
+        muted ? CONV_ICONS.bellOff : CONV_ICONS.bell,
+      ]);
+    }
   });
 
   it('채널: 소유자·관리자에게는 「채널 나가기」가 선다 — 위험색이고 DM 의 「목록에서 숨기기」는 없다', () => {
     renderPage({kind: 'public', title: 'general', peer: null, items: conversationInfoActionItems(channelTarget())});
+    openMore();
     expect(rowKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'leave']);
     const leave = screen.getByTestId('conversation-info-leave');
     expect(leave).toHaveTextContent(koFormat(CHANNEL_LEAVE_KEY));
     const color = (id: string) =>
       flatten(within(screen.getByTestId(id)).getAllByText(/\S/)[0].props.style).color;
-    expect(color('conversation-info-leave')).not.toBe(color('conversation-info-mute-toggle'));
+    expect(color('conversation-info-leave')).not.toBe(color('conversation-info-copy-name'));
   });
 
   it('채널: 일반 멤버·손님에게도 「채널 나가기」가 선다(`canLeaveChannel`) — 본인 나가기 길은 역할을 보지 않는다 (#5778)', () => {
@@ -454,6 +474,7 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
         peer: null,
         items: conversationInfoActionItems(channelTarget({selfRole})),
       });
+      openMore();
       expect([selfRole, rowKeys()]).toEqual([selfRole, ['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'leave']]);
     }
   });
@@ -501,23 +522,29 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     const props = renderPage();
     const pressed: ChannelActionKey[] = [];
     (props.onRun as jest.Mock).mockImplementation((key: ChannelActionKey) => pressed.push(key));
-    for (const key of ['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'close-dm']) {
+    fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
+    openMore();
+    for (const key of ['copy-name', 'copy-link', 'copy-id', 'close-dm']) {
       fireEvent.press(screen.getByTestId(`conversation-info-${key}`));
     }
     expect(pressed).toEqual(['mute', 'copy-name', 'copy-link', 'copy-id', 'close-dm']);
     expect(props.onClose).not.toHaveBeenCalled();
+    // 복사는 시트가 남아 영수증을 말하고, 떠나는 행동은 시트가 먼저 내려간다 — 확인과 실패는 페이지가 말한다.
+    expect(screen.queryByTestId('conversation-info-more-sheet')).toBeNull();
   });
 
   it('왕복 중에도 현재 알림 상태를 유지하고 busy 를 말한다 — 잠그거나 흐리게 하지 않는다', () => {
     renderPage({isPending: key => key === 'mute'});
     const mute = screen.getByTestId('conversation-info-mute-toggle');
-    expect(mute).toHaveTextContent(/알림 켜짐/);
+    expect(mute.props.accessibilityState).toMatchObject({checked: true});
     expect(mute.props.accessibilityState).toMatchObject({busy: true, disabled: false});
+    openMore();
     expect(screen.getByTestId('conversation-info-close-dm').props.accessibilityState).toMatchObject({busy: false});
   });
 
   it('복사 영수증은 코어의 「복사됨」 낱말이고 그 줄만 바뀐다 — 페이지는 그대로다', () => {
     const props = renderPage({items: conversationInfoActionItems(dmTarget(), {name: true, link: false, id: false})});
+    openMore();
     expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(true)));
     expect(screen.getByTestId('conversation-info-copy-link')).toHaveTextContent(koFormat(copyLinkActionKey(false)));
     expect(screen.getByTestId('conversation-info-copy-id')).toHaveTextContent(koFormat(channelCopyIdKey(false)));
@@ -535,15 +562,19 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     expect(screen.queryByTestId('conversation-info-error')).toBeNull();
   });
 
-  it('모든 카드가 앞 아이콘이 없다 — 한 표면의 카드는 모두 앞 칸을 갖거나 모두 갖지 않는다(§4). 복사 행은 오른쪽에 복사 글리프다', () => {
+  it('페이지의 카드는 모두 앞 아이콘을 갖고 「더 보기」의 카드는 모두 갖지 않는다 — 한 표면 안에서 섞지 않는다(§4)', () => {
     renderPage({
       peer: AGENT_MEMBER,
       title: '달무리 도우미',
       onOpenAgent: jest.fn(),
+      pins: {count: 3, onOpen: jest.fn()},
     });
-    for (const key of rowKeys()) {
-      const id = `conversation-info-${key}`;
-      expect([key, screen.queryByTestId(`${id}-lead`) === null]).toEqual([key, true]);
+    for (const key of ['owner', 'agent-open', 'pins']) {
+      expect([key, screen.queryByTestId(`conversation-info-${key}-lead`) !== null]).toEqual([key, true]);
+    }
+    openMore();
+    for (const key of ['copy-name', 'copy-link', 'copy-id', 'close-dm']) {
+      expect([key, screen.queryByTestId(`conversation-info-${key}-lead`) === null]).toEqual([key, true]);
     }
     for (const key of ['copy-name', 'copy-link', 'copy-id']) {
       const glyphs = within(screen.getByTestId(`conversation-info-${key}`))
@@ -553,48 +584,57 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     }
   });
 
-  it('알림 줄의 끝 표지는 종 아이콘이다 — 켜짐은 bell·꺼짐은 bell-off, 이모지가 없고 20pt 그대로 줄 끝에 선다 (#5776)', () => {
-    for (const muted of [false, true]) {
-      renderPage({items: conversationInfoActionItems(dmTarget({muted}))});
-      const row = screen.getByTestId('conversation-info-mute-toggle');
-      const glyphs = within(row).UNSAFE_queryAllByType(Image);
-      expect([muted, glyphs.length]).toEqual([muted, 1]);
-      expect(glyphs[0].props.source).toBe(muted ? CONV_ICONS.bellOff : CONV_ICONS.bell);
-      const style = StyleSheet.flatten(glyphs[0].props.style);
-      expect([style.width, style.height]).toEqual([20, 20]);
-      expect(row).not.toHaveTextContent(/🔔|🔕/);
-    }
-  });
-
-  it('에이전트 DM 의 줄 끝(「에이전트 정보 ›」·알림 종·복사 셋)은 그림에서 잰 잉크가 한 열에 선다 — 2배·3배 (#5791)', () => {
-    const KEYS = ['agent-open', 'mute-toggle', 'copy-name', 'copy-link', 'copy-id'];
-    for (const scale of [2, 3] as const) {
-      const ratio = jest.spyOn(PixelRatio, 'get').mockReturnValue(scale);
-      for (const muted of [false, true]) {
-        renderPage({
-          peer: AGENT_MEMBER,
-          title: '달무리 도우미',
-          onOpenAgent: jest.fn(),
-          items: conversationInfoActionItems(dmTarget({muted})),
-        });
-        // 그린 그림 파일을 디스크에서 읽어 잰 잉크 끝(줄 안쪽 여백 끝에서 몇 화소 안쪽인가). 셰브론은 칸 안에 6pt 들어가 앉는 그림이라
-        // 칸 끝을 맞추면 5pt 안쪽에 섰다(#5776 검수 M4).
-        const insets = KEYS.map(key => endGlyphInk(screen.getByTestId(`conversation-info-${key}`), scale).insetPx);
-        expect([scale, muted, insets]).toEqual([scale, muted, KEYS.map(() => insets[0])]);
-      }
-      ratio.mockRestore();
-    }
-  });
-
-  it('행은 엄지에 닿는다(44 이상) — 제목은 어절 단위로 줄바꿈하고 잘리지 않는다', () => {
-    renderPage();
-    for (const key of rowKeys()) {
+  it('빠른 동작과 행은 엄지에 닿는다(44 이상) — 이름은 어절 단위로 줄바꿈하고 잘리지 않는다', () => {
+    renderPage({onOpenSearch: jest.fn()});
+    openMore();
+    for (const key of rowKeys().filter(name => name !== 'mute-toggle')) {
       const row = screen.getByTestId(`conversation-info-${key}`);
       expect([key, Number(flatten(row.props.style).minHeight) >= TOUCH_TARGET]).toEqual([key, true]);
       const title = within(row).getAllByText(/\S/)[0];
       expect([key, title.props.numberOfLines]).toEqual([key, undefined]);
       expect([key, title.props.lineBreakStrategyIOS]).toEqual([key, 'hangul-word']);
     }
+    for (const key of ['search', 'mute-toggle', 'more']) {
+      const action = screen.getByTestId(`conversation-info-${key}`, HIDDEN);
+      expect([key, Number(flatten(action.props.style).minWidth) >= TOUCH_TARGET]).toEqual([key, true]);
+      expect([key, within(action).getByText(/\S/, HIDDEN).props.numberOfLines]).toEqual([key, undefined]);
+    }
+  });
+
+  it('길이 없는 동작은 서지 않는다 — 검색 · 고정한 메시지 · 에이전트 추가는 줄 때만, 허들은 통화 부품이 있을 때만', () => {
+    renderPage({huddle: {channelId: 'ch-dm', selfMemberId: SELF}});
+    for (const key of ['huddle', 'search', 'pins', 'add-agent', 'media']) {
+      expect([key, screen.queryByTestId(`conversation-info-${key}`)]).toEqual([key, null]);
+    }
+    const onOpenSearch = jest.fn();
+    const onOpenPins = jest.fn();
+    renderPage({
+      onOpenSearch,
+      pins: {count: 3, onOpen: onOpenPins},
+      dmAgentAdd: {candidates: [], onPick: jest.fn(), onPicked: jest.fn()},
+    });
+    // 부를 수 있는 에이전트가 없으면 눌러도 빈 목록뿐인 줄을 세우지 않는다.
+    expect(screen.queryByTestId('conversation-info-add-agent')).toBeNull();
+    fireEvent.press(screen.getByTestId('conversation-info-search'));
+    fireEvent.press(screen.getByTestId('conversation-info-pins'));
+    expect([onOpenSearch.mock.calls.length, onOpenPins.mock.calls.length]).toEqual([1, 1]);
+    expect(screen.getByTestId('conversation-info-pins').props.accessibilityLabel).toBe('고정한 메시지, 3');
+    // 개수를 아직 모르면 세지 않는다.
+    renderPage({pins: {count: null, onOpen: jest.fn()}});
+    expect(screen.getByTestId('conversation-info-pins').props.accessibilityLabel).toBe('고정한 메시지');
+  });
+
+  it('에이전트 추가: 고르면 시트가 내려간 뒤 대화로 돌아가고, 쓰던 글이 있으면 시트가 남아 까닭을 말한다', () => {
+    const onPicked = jest.fn();
+    const onPick = jest.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    renderPage({dmAgentAdd: {candidates: [AGENT_MEMBER], onPick, onPicked}});
+    fireEvent.press(screen.getByTestId('conversation-info-add-agent'));
+    fireEvent.press(screen.getByTestId(`dm-agent-add-${AGENT}`));
+    expect(screen.getByTestId('dm-agent-add-blocked')).toHaveTextContent(/쓰던 글이 있어요/);
+    expect(onPicked).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId(`dm-agent-add-${AGENT}`));
+    expect(onPicked).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('dm-agent-add-sheet')).toBeNull();
   });
 });
 

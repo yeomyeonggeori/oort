@@ -70,5 +70,14 @@
   "mobile.convSearch.dateRangeEndHint": "Elige una fecha de fin",
   "mobile.convSearch.emptyFilterGuide": "No hay resultados para {filters}.",
   "mobile.convSearch.emptyQueryGuide": "Prueba con otras palabras.",
-  "mobile.convSearch.clearFilters": "Borrar filtros"
+  "mobile.convSearch.clearFilters": "Borrar filtros",
+  "mobile.profile.huddle": "Huddle",
+  "mobile.profile.search": "Buscar",
+  "mobile.profile.notifications": "Notificaciones",
+  "mobile.profile.notificationsOff": "Desactivadas",
+  "mobile.profile.more": "Más",
+  "mobile.profile.moreClose": "Cerrar Más",
+  "mobile.profile.addAgentClose": "Cerrar Agregar agente",
+  "mobile.profile.addAgentLead": "Elige uno y su nombre aparecerá en el cuadro de mensaje. Al enviar, primero se le pregunta a la otra persona.",
+  "mobile.profile.addAgentBlocked": "Tienes un mensaje sin enviar. Envíalo o bórralo y elige de nuevo."
 }

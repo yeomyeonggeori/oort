@@ -10,7 +10,6 @@ import {
   channelCopyIdKey,
   channelCopyNameKey,
   channelLeaveConfirmBodyKey,
-  channelMuteToggleKey,
 } from '@momo/core/features/channels/model';
 import {channelShareUrlFromServerBase} from '@momo/core/features/channels/shareLink';
 import {copyLinkActionKey} from '@momo/core/features/timeline/copyLabels';
@@ -1257,7 +1256,7 @@ const clipboardBox = (jest.requireMock('expo-clipboard') as {__box: {value: stri
 /** 정보 페이지의 행 이름(`conversation-info-` 뒤)을 그려진 순서로. */
 const infoKeys = () =>
   screen
-    .queryAllByTestId(/^conversation-info-(mute-toggle|copy-name|copy-link|copy-id|close-dm|leave|agent-open|owner)$/)
+    .queryAllByTestId(/^conversation-info-(mute-toggle|copy-name|copy-link|copy-id|close-dm|leave|agent-open|owner)$/, {includeHiddenElements: true})
     .map(node => String(node.props.testID).replace('conversation-info-', ''));
 
 /** 머리 알약을 눌러 정보 페이지를 연다. */
@@ -1265,6 +1264,22 @@ async function openInfoPage(): Promise<void> {
   fireEvent.press(screen.getByTestId('conversation-info-button'));
   await screen.findByTestId('conversation-info-page');
 }
+
+/** 「더 보기」 — 복사와 떠나는 행동이 그 안에 있다(#8126). */
+function openInfoMore(): void {
+  fireEvent.press(screen.getByTestId('conversation-info-more'));
+}
+
+/** 「더 보기」에서 떠나는 행동을 고른다 — 시트가 내려간 뒤에 페이지가 받는다. */
+async function leaveFromInfo(testID: string): Promise<void> {
+  openInfoMore();
+  fireEvent.press(screen.getByTestId(testID));
+  await waitFor(() => expect(screen.queryByTestId('conversation-info-more-sheet')).toBeNull());
+}
+
+/** 알림 스위치가 켜져 있는가(보조기술이 읽는 상태). */
+const infoMuted = () =>
+  screen.getByTestId('conversation-info-mute-toggle', {includeHiddenElements: true}).props.accessibilityState.checked === false;
 
 describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페이지를 연다 (#4319)', () => {
   liveWorld();
@@ -1274,7 +1289,6 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     await openConversation(ROW.general);
     expect(screen.queryByTestId('conversation-info-page')).toBeNull();
     await openInfoPage();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('채널 정보');
     expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('general');
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
   });
@@ -1283,7 +1297,6 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     await mountShell();
     await openConversation(ROW.human);
     await openInfoPage();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('대화 정보');
     expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('박서연');
     expect(screen.getByTestId('conversation-info-handle')).toHaveTextContent('@seoyeon');
     // 얼굴은 알약·사이드바에도 있다 — 이 페이지의 큰 얼굴만 본다.
@@ -1309,7 +1322,7 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     fireEvent.press(screen.getByTestId('conversation-menu-info'));
     await waitFor(() => expect(screen.getByTestId('conversation-info-page')).toBeTruthy());
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('채널 정보');
+    expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('general');
   });
 
   it('⋮ 시트의 「대화 정보」 행(DM): 같은 길로 페이지가 선다', async () => {
@@ -1320,7 +1333,7 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     fireEvent.press(screen.getByTestId('conversation-menu-info'));
     await waitFor(() => expect(screen.getByTestId('conversation-info-page')).toBeTruthy());
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
-    expect(screen.getByTestId('conversation-info-title')).toHaveTextContent('대화 정보');
+    expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('박서연');
   });
 
   it('‹ 를 누르면 대화로 돌아온다 — 대화는 그대로이고 알약으로 다시 열 수 있다', async () => {
@@ -1407,6 +1420,7 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-name'));
     await waitFor(() =>
       expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(true))),
@@ -1420,7 +1434,7 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await act(async () => {
       await jest.advanceTimersByTimeAsync(COPY_RECEIPT_MS + 50);
     });
-    expect(screen.getByTestId('conversation-info-page')).toBeTruthy();
+    expect(screen.getByTestId('conversation-info-page', {includeHiddenElements: true})).toBeTruthy();
     expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(false)));
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
   });
@@ -1429,6 +1443,7 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-link'));
     await waitFor(() =>
       expect(screen.getByTestId('conversation-info-copy-link')).toHaveTextContent(koFormat(copyLinkActionKey(true))),
@@ -1447,19 +1462,21 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await mountShell();
     await openConversation(ROW.human);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-name'));
     await waitFor(() => expect(clipboardBox.value).toBe('박서연'));
   });
 
-  it('클립보드가 거절하면 페이지 안에서 이유를 말하고 낭독한다 — ⋮ 시트가 대신 서지 않고 「복사됨」도 없다', async () => {
+  it('클립보드가 거절하면 「더 보기」 안에서 이유를 말하고 낭독한다 — ⋮ 시트가 대신 서지 않고 「복사됨」도 없다', async () => {
     const spoken = announce();
     (copyText as jest.Mock).mockResolvedValueOnce(false);
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-name'));
-    await waitFor(() => expect(screen.getByTestId('conversation-info-error')).toBeTruthy());
-    expect(screen.getByTestId('conversation-info-error')).toHaveTextContent(koFormat(CHANNEL_COPY_FAILURE_KEY));
+    await waitFor(() => expect(screen.getByTestId('conversation-info-more-error')).toBeTruthy());
+    expect(screen.getByTestId('conversation-info-more-error')).toHaveTextContent(koFormat(CHANNEL_COPY_FAILURE_KEY));
     expect(spoken).toHaveBeenCalledWith(koFormat(CHANNEL_COPY_FAILURE_KEY));
     expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(false)));
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
@@ -1470,13 +1487,17 @@ describe('셸 — 정보 페이지의 복사: 영수증이 서도 페이지는 �
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
+    openInfoMore();
     fireEvent.press(screen.getByTestId('conversation-info-copy-name'));
     await waitFor(() =>
       expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(true))),
     );
+    fireEvent.press(screen.getByTestId('conversation-info-more-close'));
+    await waitFor(() => expect(screen.queryByTestId('conversation-info-more-sheet')).toBeNull());
     fireEvent.press(screen.getByTestId('conversation-info-back'));
     await waitFor(() => expect(screen.queryByTestId('conversation-info-page')).toBeNull());
     await openInfoPage();
+    openInfoMore();
     expect(screen.getByTestId('conversation-info-copy-name')).toHaveTextContent(koFormat(channelCopyNameKey(false)));
   });
 });
@@ -1489,14 +1510,14 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await mountShell();
     await openConversation(ROW.general);
     await openInfoPage();
-    expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(false))));
+    expect(infoMuted()).toBe(false);
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     await waitFor(() => expect(callsTo('/notification-pref')).toHaveLength(1));
     expect(callsTo('/notification-pref')[0].url).toContain('/channels/ch-general/notification-pref');
     expect(callsTo('/notification-pref')[0].body).toEqual({muted: true});
     // 서버가 진실이다: 채널 목록을 다시 읽어 새 값이 흘러 내려오면 같은 행이 다른 낱말을 말한다.
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(true)))),
+      expect(infoMuted()).toBe(true),
     );
     expect(spoken).toHaveBeenCalledWith('알림을 껐어요.');
     // 시트였다면 성공에서 걷히는 자리다 — 페이지는 남고, ⋮ 시트는 서지 않는다.
@@ -1508,12 +1529,12 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await mountShell();
     await openConversation(ROW.quiet);
     await openInfoPage();
-    expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(true))));
+    expect(infoMuted()).toBe(true);
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     await waitFor(() => expect(callsTo('/notification-pref')).toHaveLength(1));
     expect(callsTo('/notification-pref')[0].body).toEqual({muted: false});
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(false)))),
+      expect(infoMuted()).toBe(false),
     );
   });
 
@@ -1523,14 +1544,14 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     await openInfoPage();
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(/알림 꺼짐/),
+      expect(infoMuted()).toBe(true),
     );
     expect(screen.getByTestId('conversation-info-mute-toggle').props.accessibilityState).toMatchObject({busy: true});
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     fireEvent.press(screen.getByTestId('conversation-info-mute-toggle'));
     await act(async () => releaseHeld());
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(true)))),
+      expect(infoMuted()).toBe(true),
     );
     expect(callsTo('/notification-pref')).toHaveLength(1);
   });
@@ -1546,7 +1567,7 @@ describe('셸 — 정보 페이지의 알림 끄기·켜기 (#4319)', () => {
     expect(spoken).toHaveBeenCalledWith(koFormat(CHANNEL_MUTE_FAILURE_KEY));
     // 훅의 `failed` 는 시트를 다시 세우는 길(`setActive`)이다 — 정보 페이지는 둘째 인스턴스를 읽어서 ⋮ 시트가 서지 않는다.
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
-    expect(screen.getByTestId('conversation-info-mute-toggle')).toHaveTextContent(new RegExp(koFormat(channelMuteToggleKey(false))));
+    expect(infoMuted()).toBe(false);
     expect(muted.has('ch-general')).toBe(false);
   });
 
@@ -1582,7 +1603,7 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     await mountShell(routes);
     await openConversation(ROW.general);
     await openInfoPage();
-    fireEvent.press(screen.getByTestId('conversation-info-leave'));
+    await leaveFromInfo('conversation-info-leave');
   }
 
   it('누르면 DELETE 가 아니라 확인이 먼저다 — 취소하면 항목으로 돌아온다', async () => {
@@ -1593,6 +1614,7 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     expect(screen.queryByTestId('conversation-menu-sheet')).toBeNull();
     fireEvent.press(screen.getByTestId('conversation-info-leave-cancel'));
     expect(screen.queryByTestId('conversation-info-leave-confirm')).toBeNull();
+    openInfoMore();
     expect(infoKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'leave']);
     expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
   });
@@ -1637,6 +1659,7 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     await waitFor(() => expect(screen.queryByTestId('conversation-info-page')).toBeNull());
     await openInfoPage();
     expect(screen.queryByTestId('conversation-info-leave-confirm')).toBeNull();
+    openInfoMore();
     expect(infoKeys()).toContain('leave');
     expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
   });
@@ -1645,8 +1668,7 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     await mountShell({selfRole: 'member'});
     await openConversation(ROW.general);
     await openInfoPage();
-    expect(infoKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'leave']);
-    fireEvent.press(screen.getByTestId('conversation-info-leave'));
+    await leaveFromInfo('conversation-info-leave');
     await armedPress('conversation-info-leave-confirm-button');
     await waitFor(() => expect(screen.queryByTestId('conversation-pane')).toBeNull());
     expect(screen.queryByTestId('conversation-info-leave-error')).toBeNull();
@@ -1664,6 +1686,7 @@ describe('셸 — 정보 페이지의 DM 「목록에서 숨기기」 (#4319)', 
     await mountShell({serverClosure: true});
     await openConversation(ROW.human);
     await openInfoPage();
+    openInfoMore();
     expect(infoKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id', 'close-dm']);
     expect(screen.getByTestId('conversation-info-close-dm')).toHaveTextContent(koFormat(DM_CLOSE_KEY));
     fireEvent.press(screen.getByTestId('conversation-info-close-dm'));
@@ -1680,6 +1703,7 @@ describe('셸 — 정보 페이지의 DM 「목록에서 숨기기」 (#4319)', 
     await mountShell({serverClosure: true, dmUnread: true});
     await openConversation(ROW.human);
     await openInfoPage();
+    openInfoMore();
     expect(infoKeys()).toEqual(['mute-toggle', 'copy-name', 'copy-link', 'copy-id']);
   });
 
@@ -1687,7 +1711,7 @@ describe('셸 — 정보 페이지의 DM 「목록에서 숨기기」 (#4319)', 
     await mountShell({serverClosure: true, closeStatus: 500});
     await openConversation(ROW.human);
     await openInfoPage();
-    fireEvent.press(screen.getByTestId('conversation-info-close-dm'));
+    await leaveFromInfo('conversation-info-close-dm');
     await waitFor(() => expect(screen.getByTestId('conversation-info-error')).toBeTruthy());
     expect(screen.getByTestId('conversation-info-error')).toHaveTextContent(koFormat(DM_CLOSE_FAILURE_KEY));
     expect(screen.getByTestId('conversation-pane')).toBeTruthy();

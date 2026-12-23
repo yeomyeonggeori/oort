@@ -1591,6 +1591,60 @@ export const catalog: MessageCatalog = {
       "value": "Applying language…"
     }
   ],
+  "mobile.profile.addAgentBlocked": [
+    {
+      "type": 0,
+      "value": "You have an unsent message. Send or clear it, then pick again."
+    }
+  ],
+  "mobile.profile.addAgentClose": [
+    {
+      "type": 0,
+      "value": "Close Add agent"
+    }
+  ],
+  "mobile.profile.addAgentLead": [
+    {
+      "type": 0,
+      "value": "Pick one to put its name in the message box. When you send, the other person is asked first."
+    }
+  ],
+  "mobile.profile.huddle": [
+    {
+      "type": 0,
+      "value": "Huddle"
+    }
+  ],
+  "mobile.profile.more": [
+    {
+      "type": 0,
+      "value": "More"
+    }
+  ],
+  "mobile.profile.moreClose": [
+    {
+      "type": 0,
+      "value": "Close More"
+    }
+  ],
+  "mobile.profile.notifications": [
+    {
+      "type": 0,
+      "value": "Notifications"
+    }
+  ],
+  "mobile.profile.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "mobile.profile.search": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
   "mobile.pushReply.drafted": [
     {
       "type": 0,

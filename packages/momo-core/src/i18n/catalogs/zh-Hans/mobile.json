@@ -70,5 +70,14 @@
   "mobile.convSearch.dateRangeEndHint": "请选择结束日期",
   "mobile.convSearch.emptyFilterGuide": "没有符合条件（{filters}）的结果。",
   "mobile.convSearch.emptyQueryGuide": "试试其他关键词。",
-  "mobile.convSearch.clearFilters": "清除条件"
+  "mobile.convSearch.clearFilters": "清除条件",
+  "mobile.profile.huddle": "群语音",
+  "mobile.profile.search": "搜索",
+  "mobile.profile.notifications": "通知",
+  "mobile.profile.notificationsOff": "已关闭",
+  "mobile.profile.more": "更多",
+  "mobile.profile.moreClose": "关闭更多",
+  "mobile.profile.addAgentClose": "关闭添加智能体",
+  "mobile.profile.addAgentLead": "选择后名称会填入输入框。发送消息时会先征求对方同意。",
+  "mobile.profile.addAgentBlocked": "有尚未发送的消息。请发送或清除后再选择。"
 }
