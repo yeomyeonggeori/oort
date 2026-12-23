@@ -2469,13 +2469,13 @@ fn worker_migration_path() -> PathBuf {
         .filter(|path| {
             path.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with("_mem_run_tools.sql"))
+                .is_some_and(|n| n.ends_with("_mem_workspace_agent_default.sql"))
         })
         .collect();
     matches.sort();
     matches.pop().unwrap_or_else(|| {
         panic!(
-            "expected a *_mem_run_tools.sql migration in {}",
+            "expected a *_mem_workspace_agent_default.sql migration in {}",
             dir.display()
         )
     })
@@ -2658,12 +2658,13 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 98] = [
+const DEFINER_ALLOW_LIST: [&str; 110] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
     "mem_advance_cursor(uuid,bigint,uuid,timestamp with time zone)",
     "mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)",
+    "mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean,boolean)",
     "mem_apply_digest(uuid,uuid,text,bigint,bigint,text,uuid[],text,text,text,uuid[],timestamp with time zone[],timestamp with time zone)",
     "mem_channel_eligible(uuid)",
     "mem_channel_switch(uuid)",
@@ -2719,25 +2720,35 @@ const DEFINER_ALLOW_LIST: [&str; 98] = [
     "mem_record_run_tool_reads(uuid,text,uuid[])",
     "mem_record_run_window_reads(uuid,uuid[])",
     "mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer)",
+    "mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer,boolean)",
     "mem_reject_proposal(uuid)",
-    "mem_reset_workspace(bigint)",
     "mem_reserve_tokens(bigint,bigint)",
+    "mem_reset_workspace(bigint)",
     "mem_revert_consolidation(uuid)",
     "mem_run_read_outside_answer(uuid)",
     "mem_run_read_scope_valid(uuid,uuid)",
+    "mem_run_read_scope_valid(uuid,uuid,boolean)",
     "mem_run_read_tools_gate(uuid,boolean,boolean,uuid)",
+    "mem_run_read_tools_gate(uuid,boolean,boolean,uuid,boolean)",
     "mem_search_items(text,integer,uuid,text)",
     "mem_search_items_core(uuid,text,integer,uuid,boolean,uuid,text)",
     "mem_search_items_for(uuid,text,integer,uuid)",
     "mem_search_items_fused(uuid,text,integer,uuid,text,text,real,real)",
     "mem_serve_candidates(uuid,bigint,integer,integer)",
+    "mem_serve_candidates(uuid,bigint,integer,integer,boolean)",
     "mem_serve_gate(uuid)",
+    "mem_serve_gate(uuid,boolean)",
     "mem_serve_items(uuid,integer,integer)",
+    "mem_serve_items(uuid,integer,integer,boolean)",
     "mem_serve_items_fused(uuid,integer,integer,text,text,real,real)",
+    "mem_serve_items_fused(uuid,integer,integer,text,text,real,real,boolean)",
     "mem_serve_query(uuid)",
+    "mem_serve_query(uuid,boolean)",
     "mem_serve_requester(uuid)",
     "mem_serve_topic_evidence(uuid,uuid,uuid,uuid,boolean)",
+    "mem_serve_topic_evidence(uuid,uuid,uuid,uuid,boolean,boolean)",
     "mem_serve_topics(uuid,integer,boolean)",
+    "mem_serve_topics(uuid,integer,boolean,boolean)",
     "mem_serving_of(uuid)",
     "mem_serving_record_of(uuid)",
     "mem_set_item_embedding(uuid,text,text)",
@@ -2746,6 +2757,7 @@ const DEFINER_ALLOW_LIST: [&str; 98] = [
     "mem_suppressed_messages(uuid,uuid[])",
     "mem_token_budget(bigint)",
     "mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)",
+    "mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer,boolean)",
     "mem_topic_assign(uuid,uuid,text,integer)",
     "mem_topic_gc(uuid)",
     "mem_topic_item_visible(uuid,uuid,uuid,boolean,boolean)",

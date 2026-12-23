@@ -3,6 +3,7 @@
 
 pub mod action_resolve;
 pub mod card_suggest;
+pub mod closed_card;
 pub mod cometto_persona;
 pub mod cometto_scripted;
 pub mod hosted_expression;

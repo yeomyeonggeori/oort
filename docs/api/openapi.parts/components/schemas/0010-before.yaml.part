@@ -9701,6 +9701,9 @@
         grantState:
           type: string
           enum: [not_granted, granted, revoked, owner_opted_out]
+          description: >
+            An agent that reads by the workspace default is `granted` with
+            `adminGranted: false` and no `grantedByMemberId` (#8222).
         adminGranted: {type: boolean}
         grantedByMemberId: {type: string, format: uuid}
         grantedAtMs: {type: integer, format: int64}

@@ -466,8 +466,9 @@ pub async fn read_topics(
     limit: i32,
 ) -> Result<Option<mem::ServeTopics>, momo_db::DbError> {
     let (lock_ms, stmt_ms) = tx_bounds(cfg);
+    let agent_default_ok = cfg.operator_switches.agent_default_enabled;
     mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
-        Box::pin(async move { mem::serve_topics(conn, run_id, limit).await })
+        Box::pin(async move { mem::serve_topics(conn, run_id, limit, agent_default_ok).await })
     })
     .await
 }
@@ -752,13 +753,22 @@ async fn prepare(
 ) -> Result<Option<Prepared>, momo_db::DbError> {
     let (lock_ms, stmt_ms) = tx_bounds(cfg);
     let max_digests = cfg.serve_max_digests;
+    let agent_default_ok = cfg.operator_switches.agent_default_enabled;
     // The body cap in SQL: a single row never needs to be bigger than the whole budget.
     let body_max = i32::try_from(cfg.serve_budget_chars).unwrap_or(20_000);
 
     let candidates =
         mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
             Box::pin(async move {
-                mem::serve_candidates(conn, run_id, window_from_seq, max_digests, body_max).await
+                mem::serve_candidates(
+                    conn,
+                    run_id,
+                    window_from_seq,
+                    max_digests,
+                    body_max,
+                    agent_default_ok,
+                )
+                .await
             })
         })
         .await?;
@@ -841,11 +851,12 @@ async fn read_items(
 ) -> Result<Option<mem::ServeItems>, momo_db::DbError> {
     let (lock_ms, stmt_ms) = tx_bounds(cfg);
     let limit = cfg.serve_max_items;
+    let agent_default_ok = cfg.operator_switches.agent_default_enabled;
     if embed.ready().is_some() {
         // The text to embed is the one the database searches with, from the same gate.
         let query =
             mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
-                Box::pin(async move { mem::serve_query(conn, run_id).await })
+                Box::pin(async move { mem::serve_query(conn, run_id, agent_default_ok).await })
             })
             .await?;
         let Some(query) = query else {
@@ -862,7 +873,8 @@ async fn read_items(
                             min_similarity,
                             margin,
                         };
-                        mem::serve_items_fused(conn, run_id, limit, 600, &query).await
+                        mem::serve_items_fused(conn, run_id, limit, 600, &query, agent_default_ok)
+                            .await
                     })
                 })
                 .await;
@@ -879,7 +891,7 @@ async fn read_items(
         }
     }
     mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
-        Box::pin(async move { mem::serve_items(conn, run_id, limit, 600).await })
+        Box::pin(async move { mem::serve_items(conn, run_id, limit, 600, agent_default_ok).await })
     })
     .await
 }
@@ -907,6 +919,7 @@ async fn record(
     let budget = i32::try_from(budget_total).unwrap_or(i32::MAX);
     let used = i32::try_from(used).unwrap_or(i32::MAX);
     let (requester, withheld) = (prepared.requester, prepared.withheld);
+    let agent_default_ok = cfg.operator_switches.agent_default_enabled;
     let (recorded_ids, recorded_items) = (ids.clone(), item_ids.clone());
     let recorded = mem::with_memory_tx_bounded(pool, workspace_id, lock_ms, stmt_ms, move |conn| {
         Box::pin(async move {
@@ -919,6 +932,7 @@ async fn record(
                 withheld,
                 budget,
                 used,
+                agent_default_ok,
             )
             .await
         })
