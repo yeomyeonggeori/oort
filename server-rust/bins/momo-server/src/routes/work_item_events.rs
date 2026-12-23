@@ -1640,11 +1640,12 @@ pub(crate) async fn record_run_follow_in_tx(
 /// durable cap counts them with the person's lines, not with the agent and server lines' share, so a
 /// person moving an item back and forth cannot use up the agents' room and a busy agent cannot stop a
 /// person's edit (#7264 security review r1 M1). Only [`record_work_item_field_change_in_tx`] writes them.
-pub const HUMAN_EDIT_CODES: [&str; 6] = [
+pub const HUMAN_EDIT_CODES: [&str; 7] = [
     "work_item_title_changed",
     "work_item_description_changed",
     "work_item_due_date_changed",
     "work_item_priority_changed",
+    "work_item_milestone_changed",
     "work_item_status_planned",
     "work_item_status_in_progress",
 ];

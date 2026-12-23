@@ -84,6 +84,10 @@
 pub mod a2a;
 pub mod agent_picture;
 pub mod anthropic;
+/// The notifier's own approval expiry sweep, compiled into this process too (#8197): one source, so an
+/// approval settles the same way whoever gets to it. See [`AgentWorker::expire_overdue_approvals_once`].
+#[path = "../../momo-notifier/src/approval_sweep.rs"]
+pub mod approval_sweep;
 pub mod attachment_image;
 mod attachment_lockdown;
 pub mod attachment_text;
@@ -387,6 +391,8 @@ fn redact_url_userinfo(text: &str) -> String {
     out
 }
 
+/// How long past its deadline an approval waits for a notifier before this process closes it (#8197).
+const APPROVAL_EXPIRY_GRACE_SECONDS: i64 = 60;
 /// Short-TTL poll interval before checking `provider_link.updated_at` again.
 const PROVIDER_LINK_CACHE_TTL: Duration = Duration::from_millis(2_000);
 
@@ -2123,12 +2129,12 @@ impl AgentWorker {
             }
         }
 
-        // #4820 C2b 2부 — the hosted expression door. A photo turn of the co-hosted Hermes (not a welcome,
-        // not a resume) is decided here, **before** anything costs: first the operator's strict-media
-        // attestation (3부: absent, the door is shut and this is an ordinary turn — the `NotAPhotoTurn` arm,
-        // not even a photo lookup), then the run's state, the requester and the agent's ceiling of waiting
+        // #4820 C2b 2부 — the hosted expression door. A photo turn of the co-hosted Hermes, or a person's
+        // words-only 「만들기」 request to it (#8136, ADR-0218 §22) — not a welcome, not a resume — is decided
+        // here, **before** anything costs: first the operator's strict-media attestation (3부: absent, the door is shut and this is an ordinary turn — the `Ordinary` arm,
+        // not even a photo or marker lookup), then the run's state, the requester and the agent's ceiling of waiting
         // cards (#4829's cheap refusals), and a refusal ends the turn without a model call.
-        // Every other turn takes the `NotAPhotoTurn` arm and is untouched.
+        // Every other turn takes the `Ordinary` arm and is untouched.
         let door_turn = if cohosted_pin
             && !payload.is_welcome()
             && !payload.is_resume()
@@ -2138,7 +2144,7 @@ impl AgentWorker {
                 .hosted_door_open(&job, &payload, run_id, &transport.endpoint)
                 .await
             {
-                hosted_door::DoorOpen::NotAPhotoTurn => None,
+                hosted_door::DoorOpen::Ordinary => None,
                 hosted_door::DoorOpen::Turn(turn) => Some(turn),
                 hosted_door::DoorOpen::Settled(settlement) => return settlement,
             }
@@ -2251,8 +2257,7 @@ impl AgentWorker {
                 cite_seq: momo_agent::memory_suggest::is_offered(&momo_tools),
                 self_media: self_media_line.as_deref(),
                 // #4820 C2b 2부 (G6): the door's instruction rides a door turn and no other.
-                hosted_expression: door_turn
-                    .map(|_| momo_workspace_actions::hosted_expression::DIRECTIVE),
+                hosted_expression: door_turn.map(hosted_door::DoorTurn::directive),
                 memory: served_memory.block.as_deref(),
             },
             self.config.max_context_chars,
@@ -3575,8 +3580,9 @@ impl AgentWorker {
         // `RESPONSE_BODY_MAX_BYTES` (12 MiB) to get here, so that limit always comes first and this cut
         // cannot be ordered before it; the message write (`insert_message_in_tx`, `message.body`) has no
         // limit of its own — so the cut is before the only write that could carry the picture.
-        let answer_text = if door_turn.is_some() {
+        let answer_text = if let Some(door_turn) = door_turn {
             match Box::pin(self.hosted_door_land(
+                door_turn,
                 &job,
                 &payload,
                 run_id,
@@ -7950,6 +7956,46 @@ impl AgentWorker {
         Ok(update)
     }
 
+    /// Close the approvals whose deadline passed and that nobody closed (#8197): approval, run and card in
+    /// one transaction, a person's decision at the same moment winning or losing whole. What the card
+    /// offered goes with it, by the decision route's own code: pictures, the agent's words, a staged avatar.
+    ///
+    /// The notifier does this within a second of the deadline. The base self-hosted stack runs **no
+    /// notifier** (it belongs to the push overlay), and there a card nobody answered stayed `pending` with
+    /// its run parked for good. This process is in every installation that has agents, so it stands in,
+    /// [`APPROVAL_EXPIRY_GRACE_SECONDS`] late: where a notifier runs there is nothing left to do.
+    pub async fn expire_overdue_approvals_once(
+        &self,
+    ) -> Result<approval_sweep::ApprovalSweepStats, DbError> {
+        approval_sweep::sweep_approvals_overdue_by(
+            &self.pool,
+            self.config.claim_batch_size,
+            APPROVAL_EXPIRY_GRACE_SECONDS,
+            |conn, approval| {
+                Box::pin(momo_workspace_actions::closed_card::reclaim_in_tx(
+                    conn,
+                    approval,
+                    momo_expressions::set::Retire::Expired,
+                ))
+            },
+        )
+        .await
+    }
+
+    async fn run_approval_expiry_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(Duration::from_secs(60));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                _ = stop.wait_for(|stopped| *stopped) => return,
+                _ = ticker.tick() => {}
+            }
+            if let Err(error) = self.expire_overdue_approvals_once().await {
+                tracing::warn!(error = %error, "approval expiry stand-in sweep failed");
+            }
+        }
+    }
+
     async fn run_heartbeat_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
         let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -7985,6 +8031,7 @@ impl AgentWorker {
         tokio::join!(
             jobs,
             self.run_heartbeat_loop(stop_rx.clone()),
+            self.run_approval_expiry_loop(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_read_scope_retention_loop(stop_rx.clone()),

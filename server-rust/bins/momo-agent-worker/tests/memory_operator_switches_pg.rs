@@ -403,6 +403,7 @@ async fn turning_operator_switches_on_or_off_produces_byte_identical_reply_servi
             let switches = MemoryOperatorSwitches {
                 read_tools_enabled,
                 off_server_delivery_enabled,
+                agent_default_enabled: true,
             };
             let run_id = enqueue_turn(&wp, &fx, "@hermes 배포 일정 결정이 뭐였지?").await;
 
@@ -529,6 +530,7 @@ async fn without_a_team_memory_grant_no_serving_block_and_no_receipt_under_any_s
             let switches = MemoryOperatorSwitches {
                 read_tools_enabled,
                 off_server_delivery_enabled,
+                agent_default_enabled: true,
             };
             let run_id = enqueue_turn(&wp, &fx, "@hermes 배포 일정 결정이 뭐였지?").await;
             let provider = Arc::new(MockChatProvider::scripted([(

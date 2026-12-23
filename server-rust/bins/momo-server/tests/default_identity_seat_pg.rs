@@ -1599,7 +1599,7 @@ async fn live_grants(su: &PgPool, workspace: Uuid, agent: Uuid) -> [i64; 3] {
 async fn reads_team_memory(app: &PgPool, workspace: Uuid, agent: Uuid) -> bool {
     with_tenant_tx(app, workspace, move |conn| {
         Box::pin(async move {
-            momo_agent::can_agent_read_team_memory_in_tx(conn, workspace, agent).await
+            momo_agent::can_agent_read_team_memory_in_tx(conn, workspace, agent, false).await
         })
     })
     .await

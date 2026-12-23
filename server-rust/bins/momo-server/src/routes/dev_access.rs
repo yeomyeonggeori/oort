@@ -82,11 +82,12 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{
     active_workspace_role, dev_credential_owner_in_tx, dev_role_allows_scopes,
-    dev_scope_combination_error, has_active_realtime_credential, issue_dev_card_with_policy_in_tx,
-    list_dev_credentials_in_tx, load_workspace_dev_access_policy_in_tx,
-    normalized_current_password, normalized_dev_channel_ids, normalized_dev_label,
-    normalized_dev_scope_cap, normalized_dev_scopes, preview_workspace_dev_access_policy_in_tx,
-    revoke_dev_credential_in_tx, revoke_dev_self_in_tx, revoke_member_dev_access_in_tx,
+    dev_scope_combination_error, dev_scopes_fit_project, has_active_realtime_credential,
+    issue_dev_card_scoped_in_tx, list_dev_credentials_in_tx,
+    load_workspace_dev_access_policy_in_tx, normalized_current_password,
+    normalized_dev_channel_ids, normalized_dev_label, normalized_dev_scope_cap,
+    normalized_dev_scopes, preview_workspace_dev_access_policy_in_tx, revoke_dev_credential_in_tx,
+    revoke_dev_self_in_tx, revoke_member_dev_access_in_tx,
     update_workspace_dev_access_policy_in_tx, validated_dev_card_days,
     verify_current_password_in_tx, DevAccessPolicy, DevAccessPolicyImpactSummary,
     DevCredentialRecord, DevForm, DevIdentity, DevIssueError, DevListScope, DevScopeCapError,
@@ -115,6 +116,7 @@ use crate::dto::{
 use crate::error::ApiError;
 use crate::rate_limit::{SlidingWindowRateLimiter, Verdict};
 use crate::routes::auth_routes::MEMBERSHIP_BUSY_RETRY_SECONDS;
+use crate::routes::projects::NOT_FOUND as PROJECT_NOT_FOUND;
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
     DbRejectable,
@@ -220,6 +222,44 @@ pub(crate) fn scope_combination_bad_request() -> ApiError {
     )
 }
 
+/// The project a connection is narrowed to, named by the person making or approving it. An explicit
+/// `null` is a 400: it would otherwise read as a connection that is not narrowed.
+pub(crate) fn chosen_project(raw: &OptionalPatch<String>) -> Result<Option<Uuid>, ApiError> {
+    match raw {
+        OptionalPatch::Absent => Ok(None),
+        OptionalPatch::Set(Some(raw)) => Uuid::parse_str(raw)
+            .map(Some)
+            .map_err(|_| invalid_field("projectId")),
+        OptionalPatch::Set(None) => Err(invalid_field("projectId")),
+    }
+}
+
+/// ADR-0236 D9: an unknown project, one the caller is not in and projects switched off are one 404. Asked
+/// before the password is compared; the issuance asks again.
+pub(crate) async fn project_open_to_caller_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    project: Option<Uuid>,
+    projects_enabled: bool,
+) -> DbRejectable<()> {
+    let Some(project) = project else {
+        return Ok(Ok(()));
+    };
+    let open = projects_enabled
+        && momo_auth::project_seat::sees_project_in_tx(conn, workspace_id, project, member_id)
+            .await?;
+    Ok(if open {
+        Ok(())
+    } else {
+        Err(project_not_found())
+    })
+}
+
+pub(crate) fn project_not_found() -> ApiError {
+    ApiError::not_found(PROJECT_NOT_FOUND)
+}
+
 /// 400 `dev_scope_denied` — a scope above the caller's role ceiling (a guest's connection
 /// reads only, ADR-0216 증보 D29).
 pub(crate) fn role_scope_denied_bad_request() -> ApiError {
@@ -318,6 +358,7 @@ impl IssueDenial {
 /// password.
 struct ValidatedIssue {
     card: NewDevCard,
+    project: Option<Uuid>,
     current_password: String,
 }
 
@@ -326,6 +367,7 @@ impl std::fmt::Debug for ValidatedIssue {
         formatter
             .debug_struct("ValidatedIssue")
             .field("card", &self.card)
+            .field("project", &self.project)
             .field("current_password", &"<redacted>")
             .finish()
     }
@@ -356,7 +398,10 @@ fn validated_issue(request: CreateDevCredentialRequest) -> Result<ValidatedIssue
         // `null` would otherwise read as "every channel".
         OptionalPatch::Set(_) => return Err(invalid_field("channelIds")),
     };
-    if dev_scope_combination_error(&scopes, channel_ids.is_some()).is_some() {
+    let project = chosen_project(&request.project_id)?;
+    if dev_scope_combination_error(&scopes, channel_ids.is_some()).is_some()
+        || (project.is_some() && (channel_ids.is_some() || !dev_scopes_fit_project(&scopes)))
+    {
         return Err(scope_combination_bad_request());
     }
     let expires_in_days = match request.expires_in_days {
@@ -376,6 +421,7 @@ fn validated_issue(request: CreateDevCredentialRequest) -> Result<ValidatedIssue
             channel_ids,
             expires_in_days,
         },
+        project,
         current_password,
     })
 }
@@ -571,13 +617,16 @@ fn issued_response(issued: IssuedDevCard) -> CreateDevCredentialResponse {
         channel_ids: issued
             .channel_ids
             .map(|ids| ids.iter().map(Uuid::to_string).collect()),
+        project_id: issued.project_id.map(|id| id.to_string()),
         created_at_ms: issued.created_at_ms,
         expires_at_ms: issued.expires_at_ms,
         token: issued.secret,
     }
 }
 
-fn credential_dto(record: &DevCredentialRecord) -> DevCredentialDto {
+/// `viewer` is told which project their own connection reaches, and of anyone else's only that it reaches
+/// one (ADR-0236 D9): the manager's list must not show a project to someone who is not in it.
+fn credential_dto(record: &DevCredentialRecord, viewer: Uuid) -> DevCredentialDto {
     DevCredentialDto {
         id: record.id.to_string(),
         member_id: record.member_id.to_string(),
@@ -587,6 +636,11 @@ fn credential_dto(record: &DevCredentialRecord) -> DevCredentialDto {
         scopes: record.scopes.clone(),
         capped_scopes: record.capped_scopes.clone(),
         channel_restricted: record.channel_restricted,
+        project_restricted: record.project_id.is_some(),
+        project_id: record
+            .project_id
+            .filter(|_| record.member_id == viewer)
+            .map(|id| id.to_string()),
         device_name: record.device_name.clone(),
         created_at_ms: record.created_at_ms,
         last_used_at_ms: record.last_used_at_ms,
@@ -617,6 +671,7 @@ pub(crate) fn self_response(
         scopes: identity.scopes.clone(),
         capped_scopes: capped_scopes.to_vec(),
         channel_restricted: identity.channel_ids.is_some(),
+        project_id: identity.project_id.map(|id| id.to_string()),
         device_name: identity.device_name.clone(),
         created_at_ms,
         expires_at_ms: identity.expires_at_ms,
@@ -1037,6 +1092,7 @@ pub async fn issue(
         .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
     let via_token = audit_via_token_id(&principal);
     let rate_limit = state.rate_limit.clone();
+    let projects_enabled = state.projects_enabled;
 
     let outcome: DbRejectable<IssuedDevCard> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -1092,6 +1148,18 @@ pub async fn issue(
                         }
                     }
                 }
+                //     And the project: one the caller is in now (ADR-0236 D9).
+                if let Err(refusal) = project_open_to_caller_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    issue.project,
+                    projects_enabled,
+                )
+                .await?
+                {
+                    return Ok(Err(refusal));
+                }
                 // (5) The current password (D6-가 2), under the failure budget's atomic slot.
                 let slot = match reserve_password_recheck(
                     &rate_limit.limiter,
@@ -1144,11 +1212,12 @@ pub async fn issue(
                 }
                 // (6) The card. The domain judges human/active/policy/cap and the 20-card
                 //     limit again, under its own per-member issuance lock.
-                match issue_dev_card_with_policy_in_tx(
+                match issue_dev_card_scoped_in_tx(
                     conn,
                     workspace_id,
                     member_id,
                     &issue.card,
+                    issue.project,
                     &ws_policy,
                 )
                 .await?
@@ -1167,6 +1236,7 @@ pub async fn issue(
                                         "tool": issued.tool.as_db_label(),
                                         "scopes": issued.scopes,
                                         "channel_restricted": issued.channel_ids.is_some(),
+                                        "project_restricted": issued.project_id.is_some(),
                                         "expires_in_days": issue.card.expires_in_days,
                                     }),
                                 ),
@@ -1204,6 +1274,7 @@ pub async fn issue(
                         Ok(Err(scope_combination_bad_request()))
                     }
                     Err(DevIssueError::RoleScopeDenied) => Ok(Err(role_scope_denied_bad_request())),
+                    Err(DevIssueError::ProjectNotFound) => Ok(Err(project_not_found())),
                     Err(DevIssueError::InvalidInput(field)) => {
                         Ok(Err(invalid_field(wire_field(field))))
                     }
@@ -1275,7 +1346,10 @@ pub async fn list(
     let records = settle_db("dev_access.list", outcome)?;
     Ok(no_store(
         Json(DevCredentialListResponse {
-            credentials: records.iter().map(credential_dto).collect(),
+            credentials: records
+                .iter()
+                .map(|record| credential_dto(record, member_id))
+                .collect(),
         })
         .into_response(),
     ))
@@ -1637,6 +1711,7 @@ mod tests {
             tool: DevTool::ClaudeCode,
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
             channel_ids,
+            project_id: None,
             created_at_ms: 1_000,
             expires_at_ms: 2_000,
         }
@@ -1654,6 +1729,7 @@ mod tests {
             form,
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
             channel_ids: channels,
+            project_id: None,
             role: "admin".to_string(),
             session_id,
             label: "달무리 노트북".to_string(),
@@ -1943,13 +2019,14 @@ mod tests {
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
             capped_scopes: Vec::new(),
             channel_restricted: true,
+            project_id: None,
             device_name: None,
             created_at_ms: 1_000,
             last_used_at_ms: Some(1_500),
             expires_at_ms: 2_000,
             lineage_expires_at_ms: None,
         };
-        let listed = serde_json::to_value(credential_dto(&record)).expect("serializes");
+        let listed = serde_json::to_value(credential_dto(&record, MEMBER)).expect("serializes");
         let keys: BTreeSet<&str> = listed
             .as_object()
             .expect("an object")
@@ -1974,6 +2051,20 @@ mod tests {
         assert_eq!(keys, expected, "no token, no hash, no channel ids");
         assert_eq!(listed["cappedScopes"], json!([]));
         assert_eq!(listed["channelRestricted"], true);
+        // Which project is the owner's to read; a manager is told that there is one (ADR-0236 D9).
+        let project = Uuid::from_u128(9);
+        let narrowed = DevCredentialRecord {
+            project_id: Some(project),
+            ..record
+        };
+        for (viewer, told) in [
+            (MEMBER, json!(project)),
+            (Uuid::from_u128(1), serde_json::Value::Null),
+        ] {
+            let row = serde_json::to_value(credential_dto(&narrowed, viewer)).expect("serializes");
+            assert_eq!(row["projectRestricted"], true);
+            assert_eq!(row["projectId"], told);
+        }
     }
 
     #[test]
@@ -2050,6 +2141,7 @@ mod tests {
                 scopes: granted.clone(),
                 capped_scopes: policy.blocked_scopes_for_role(&granted, "member"),
                 channel_restricted: true,
+                project_id: None,
                 device_name: None,
                 created_at_ms: 1_000,
                 last_used_at_ms: None,
@@ -2059,7 +2151,7 @@ mod tests {
             let mut card = identity(DevForm::Card, None, Some(vec![Uuid::from_u128(7)]));
             card.scopes = granted.clone();
 
-            let listed = serde_json::to_value(credential_dto(&record)).expect("serializes");
+            let listed = serde_json::to_value(credential_dto(&record, MEMBER)).expect("serializes");
             let whoami = serde_json::to_value(self_response(&card, &capped)).expect("serializes");
 
             assert_eq!(

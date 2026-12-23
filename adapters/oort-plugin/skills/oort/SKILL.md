@@ -142,10 +142,10 @@ description: >-
 ### `oort_me_work_create`
 
 - Scope: `dev:work:write` (write)
-- When to use: 본인이 요청자 · 담당자 · 작성자인 업무를 만들 때 써요. 업무 보기 범위도 필요해요.
+- When to use: 본인이 요청자 · 담당자 · 작성자인 업무를 만들 때 써요. 업무 보기 범위도 필요해요. 프로젝트 하나로 좁힌 연결이면 `homeChannelId`를 비워요. 그 프로젝트의 **제안**이 되고, 사람이 앱에서 받아야 시작해요.
 - Inputs:
   - `title` (required, string, `1..800` UTF-8 bytes): 업무 제목 1~200자.
-  - `homeChannelId` (required, UUID): 집 채널 ID.
+  - `homeChannelId` (optional, UUID): 집 채널 ID. 프로젝트로 좁히지 않은 연결에는 꼭 있어야 해요.
   - `clientRequestId` (required, string, `1..128` UTF-8 bytes): 영문자, 숫자, 밑줄, 하이픈으로 만든 새 키 1~128자. 같은 요청을 다시 보낼 때만 같은 키를 써요.
 
 ### `oort_me_work_close`
