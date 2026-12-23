@@ -4,7 +4,7 @@
 
 | 부품 | 코드 |
 |---|---|
-| 얼굴 | `features/common/MemberAvatar.tsx` (`MemberAvatar` · `EmptyMemberFace` · `MemberFaces`) |
+| 얼굴 | `features/common/MemberAvatar.tsx` (`MemberAvatar`) · `features/common/MemberFaces.tsx` (`EmptyMemberFace` · `MemberFaces`) |
 | 상태 표시 | `design/ui/work-state-mark.tsx`, 뜻과 이름은 코어 `features/workItems/workState.ts` |
 | 고르는 창 | `design/ui/picker.tsx` (`Picker` · `PickerList`), 거르는 규칙은 코어 `lib/pickerSearch.ts` |
 | 묶음 머리와 진척 막대 | `design/ui/group-head.tsx` (`GroupHead` · `ProgressBar`) |

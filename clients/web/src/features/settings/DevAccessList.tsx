@@ -30,6 +30,7 @@ import {
   devCredentialsQueryPrefix,
   type DevListScope,
 } from "./devAccessQuery";
+import { useConnectionProjects } from "./ProjectScopeField";
 import { ConfirmButton } from "./SettingsFields";
 import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
@@ -95,6 +96,7 @@ export function DevAccessList({
   const emptyRef = useRef<HTMLParagraphElement | null>(null);
 
   const credentials: DevCredential[] = list.data ?? [];
+  const projects = useConnectionProjects(workspaceId, credentials.some((row) => row.projectId !== undefined));
   const now = Date.now();
   const rows = credentials.map((credential) => {
     const own = isOwnDevCredential(credential, memberId);
@@ -266,6 +268,7 @@ export function DevAccessList({
                 key={row.id}
                 row={row}
                 own={own}
+                projectName={own ? projects.nameOf(row.projectId) : undefined}
                 offline={offline}
                 busy={busy}
                 revoking={revokingId === row.id}
@@ -338,6 +341,7 @@ function memberLabel(
 function CredentialRow({
   row,
   own,
+  projectName,
   offline,
   busy,
   revoking,
@@ -346,6 +350,8 @@ function CredentialRow({
 }: {
   row: DevCredentialRow;
   own: boolean;
+  /** 내 줄에만. 남의 줄은 범위의 이름이 「한 프로젝트만」이라고만 말한다(ADR-0236 D9). */
+  projectName: string | undefined;
   offline: boolean;
   busy: boolean;
   revoking: boolean;
@@ -382,6 +388,9 @@ function CredentialRow({
             )}
             {row.toolLabel !== undefined && (
               <Fact label={formatMessage("settings.devAccess.factTool")} value={row.toolLabel} testId="dev-credential-tool" />
+            )}
+            {projectName !== undefined && (
+              <Fact label={formatMessage("settings.devAccess.fieldProject")} value={projectName} testId="dev-credential-project" />
             )}
             <Fact label={formatMessage("settings.devAccess.fieldScope")} value={row.scopeLabel} testId="dev-credential-scope" />
             {row.memberName !== undefined && (

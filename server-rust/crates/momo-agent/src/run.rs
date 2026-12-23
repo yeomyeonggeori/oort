@@ -1159,6 +1159,12 @@ pub async fn find_agent_run_by_trigger_in_tx(
 /// (`input.hold = "agent_initiated"`, ADR-0186 증보 v5 U-a): it waits up to a day for its
 /// owner, and without this one unanswered card would answer 409 to every work request.
 ///
+/// Nor is the run behind a hosted expression card ([`RUN_HOLD_EXPRESSION_CARD`], ADR-0218 §22 R11): its
+/// turn is over, the picture is on the card, and the decision ends the run without another job.
+///
+/// Nor is any hold whose deadline has passed: nobody can answer it any more, and it only waits to be
+/// closed (the notifier's sweep, or the agent-worker's a minute later, #8197).
+///
 /// `COALESCE`, not a bare `IN`: an ordinary approval-held run has **no** `hold` key, `NULL IN (…)` is
 /// `NULL`, and `NOT (TRUE AND NULL)` is `NULL` — which `WHERE` drops, so every plain
 /// `awaiting_approval` run would have silently left the cap (the original `IS NOT DISTINCT FROM`
@@ -1182,7 +1188,8 @@ pub async fn live_run_count_in_tx(
           WHERE workspace_id = $1 AND agent_member_id = $2 \
             AND status IN ('queued','running','awaiting_approval','paused') \
             AND NOT (status = 'awaiting_approval' \
-                     AND COALESCE(input->>'hold', '') IN ('channel_grant', 'agent_initiated')) \
+                     AND (COALESCE(input->>'hold', '') IN ('channel_grant', 'agent_initiated', 'expression_card') \
+                          OR COALESCE(deadline_at <= now(), false))) \
             AND NOT EXISTS (SELECT 1 FROM team_ai_task t \
                              WHERE t.workspace_id = agent_run.workspace_id \
                                AND t.run_id = agent_run.id)",
@@ -1957,6 +1964,33 @@ pub async fn park_run_for_approval_in_tx(
     .execute(&mut *conn)
     .await?;
     Ok(updated.rows_affected() > 0)
+}
+
+/// `agent_run.input.hold` of a run whose turn is **finished** and whose hosted expression card waits for
+/// a person (ADR-0218 §22 R11, #8136). Approving stores the picture and ends the run in the same
+/// transaction; declining and lapsing end it too. No job ever follows, so the run holds neither the
+/// agent's concurrency slot ([`live_run_count_in_tx`]) nor its requester's turn on a team subscription
+/// (the claim gates of `momo_outbox`, `team_subscription::recheck_and_acquire_team_subscription_turn_in_tx`).
+/// Any other parked run resumes with work to do and keeps holding both.
+pub const RUN_HOLD_EXPRESSION_CARD: &str = "expression_card";
+
+/// [`park_run_for_approval_in_tx`] for a turn that is over: the same guard and the same deadline, plus
+/// the mark that says nothing resumes behind this card.
+pub async fn park_finished_run_on_expression_card_in_tx(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    deadline_at: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    if !park_run_for_approval_in_tx(conn, run_id, deadline_at).await? {
+        return Ok(false);
+    }
+    sqlx::query("UPDATE agent_run SET input = input || jsonb_build_object($2::text, $3::text) WHERE id = $1")
+        .bind(run_id)
+        .bind(crate::in_place_grant::RUN_HOLD_KEY)
+        .bind(RUN_HOLD_EXPRESSION_CARD)
+        .execute(&mut *conn)
+        .await?;
+    Ok(true)
 }
 
 /// `awaiting_approval` → `queued` (Swift `enqueueResume` :704-714).

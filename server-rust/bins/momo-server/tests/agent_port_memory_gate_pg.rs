@@ -43,6 +43,7 @@ const FULL_SCOPES: &[&str] = &[
 const BOTH_ON: MemoryOperatorSwitches = MemoryOperatorSwitches {
     read_tools_enabled: true,
     off_server_delivery_enabled: true,
+    agent_default_enabled: true,
 };
 
 fn sqlstate(err: &sqlx::Error) -> String {
@@ -817,17 +818,31 @@ async fn ac2_ac4_ac7_signature_search_path_allowlist_and_response_shape() {
                 pg_get_functiondef(p.oid) AS def_src \
            FROM pg_proc p \
            JOIN pg_namespace n ON n.oid = p.pronamespace \
-          WHERE n.nspname = 'public' AND p.proname = 'mem_agent_port_gate'",
+          WHERE n.nspname = 'public' AND p.proname = 'mem_agent_port_gate' \
+          ORDER BY p.pronargs DESC",
     )
     .fetch_all(&su)
     .await
     .expect("pg_proc lookup");
 
+    // The one a server calls today, and the shell an older server still calls: it hands over "the
+    // workspace default may not count" and decides nothing itself (#8222, ADR-0196 MG9).
     assert_eq!(
-        row.len(),
-        1,
-        "exactly one mem_agent_port_gate overload must exist"
+        row.iter()
+            .map(|r| r.get::<String, _>("regproc"))
+            .collect::<Vec<_>>(),
+        [
+            MEM_AGENT_PORT_GATE_SIGNATURE,
+            "mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)",
+        ],
+        "exactly these mem_agent_port_gate overloads must exist"
     );
+    assert!(row[1].get::<bool, _>("prosecdef"));
+    assert_eq!(row[1].get::<String, _>("owner_name"), "mem_definer");
+    assert!(row[1].get::<String, _>("def_src").contains(
+        "SELECT * FROM public.mem_agent_port_gate(p_job_id, p_lease_owner, p_token_id, \
+         p_read_tools_enabled, p_off_server_delivery_enabled, false)"
+    ));
     let r = &row[0];
     let regproc: String = r.try_get("regproc").unwrap();
     let full_args: String = r.try_get("full_args").unwrap();
@@ -1475,6 +1490,7 @@ async fn ac6_grant_switches_and_scopes_each_removed_individually() {
             MemoryOperatorSwitches {
                 read_tools_enabled: false,
                 off_server_delivery_enabled: true,
+                agent_default_enabled: true,
             },
         )
         .await,
@@ -1492,6 +1508,7 @@ async fn ac6_grant_switches_and_scopes_each_removed_individually() {
             MemoryOperatorSwitches {
                 read_tools_enabled: true,
                 off_server_delivery_enabled: false,
+                agent_default_enabled: true,
             },
         )
         .await,
@@ -1754,7 +1771,7 @@ async fn ac9_removing_each_negative_guard_breaks_its_negative_sample() {
     let w = seed_world(&su).await;
 
     let orig_def: String = sqlx::query_scalar(
-        "SELECT pg_get_functiondef('public.mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)'::regprocedure)",
+        "SELECT pg_get_functiondef('public.mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean,boolean)'::regprocedure)",
     )
     .fetch_one(&su)
     .await
@@ -2048,6 +2065,7 @@ async fn ac9_removing_each_negative_guard_breaks_its_negative_sample() {
             switches: MemoryOperatorSwitches {
                 read_tools_enabled: false,
                 off_server_delivery_enabled: true,
+                agent_default_enabled: true,
             },
             expected_real_code: AgentPortMemoryGateCode::ReadToolsDisabled,
         },
@@ -2061,6 +2079,7 @@ async fn ac9_removing_each_negative_guard_breaks_its_negative_sample() {
             switches: MemoryOperatorSwitches {
                 read_tools_enabled: true,
                 off_server_delivery_enabled: false,
+                agent_default_enabled: true,
             },
             expected_real_code: AgentPortMemoryGateCode::OffServerDeliveryDisabled,
         },
@@ -2179,13 +2198,13 @@ async fn t7430_personal_predicate_parity_and_unconfirmed_classification_closed()
 
     // 0) Both gates share the exact same personal-agent predicate in live pg_proc source.
     let port_def: String = sqlx::query_scalar(
-        "SELECT pg_get_functiondef('public.mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)'::regprocedure)",
+        "SELECT pg_get_functiondef('public.mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean,boolean)'::regprocedure)",
     )
     .fetch_one(&su)
     .await
     .expect("mem_agent_port_gate def");
     let worker_def: String = sqlx::query_scalar(
-        "SELECT pg_get_functiondef('public.mem_run_read_tools_gate(uuid,boolean,boolean,uuid)'::regprocedure)",
+        "SELECT pg_get_functiondef('public.mem_run_read_tools_gate(uuid,boolean,boolean,uuid,boolean)'::regprocedure)",
     )
     .fetch_one(&su)
     .await
@@ -2601,7 +2620,7 @@ async fn t7430_reverting_personal_predicate_or_classification_guard_turns_red() 
     let w = seed_world(&su).await;
 
     let orig_def: String = sqlx::query_scalar(
-        "SELECT pg_get_functiondef('public.mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)'::regprocedure)",
+        "SELECT pg_get_functiondef('public.mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean,boolean)'::regprocedure)",
     )
     .fetch_one(&su)
     .await

@@ -848,6 +848,22 @@ describe("the personal channel carries scheduled-message signals (ADR-0208 D12)"
   });
 });
 
+describe("personal channel, unread (#8202)", () => {
+  it("hands over a frame without a time, on the member's own channel, and stops when released", async () => {
+    const handle = await openRealtime("ws://personal.invalid/connection/websocket");
+    const seen: unknown[] = [];
+    const stop = handle.subscribePersonal?.("m-1", { onFrame: (frame) => seen.push(frame), onResync: () => {} });
+    expect(mocks.channels).toEqual(["user:read-state#M-1"]);
+    // 서버가 프로젝트 업무의 변화에 보내는 그대로다(ADR-0236 D10): `ts`가 없다.
+    const frame = { type: "work_item.changed", v: 1, payload: { project_id: "p", work_item_id: "i", work_item_number: 3 } };
+    for (const emit of mocks.publication) emit({ data: frame });
+    expect(seen).toEqual([frame]);
+    stop?.();
+    for (const emit of mocks.publication) emit({ data: frame });
+    expect(seen).toHaveLength(1);
+  });
+});
+
 describe("channel unfurl rail", () => {
   it("delivers both the live projection and its removal", async () => {
     const handle = await openRealtime("ws://unfurl.invalid/connection/websocket");

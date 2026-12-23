@@ -500,10 +500,34 @@ export const catalog: MessageCatalog = {
       "value": "檢視工作"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "推進並交接工作"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
       "value": "建立與關閉工作"
+    }
+  ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "檢視和建議工作項 · 僅限一個專案"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "檢視工作項 · 僅限一個專案"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "推進並交接工作 · 僅限一個專案"
     }
   ],
   "auth.devAccessTool.antigravity": [

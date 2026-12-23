@@ -3158,6 +3158,7 @@ mod tests {
                 let switches = momo_agent::MemoryOperatorSwitches {
                     read_tools_enabled,
                     off_server_delivery_enabled,
+                    agent_default_enabled: true,
                 };
 
                 // Positive controls: workspace Owner and Admin receive only the two boolean flags.

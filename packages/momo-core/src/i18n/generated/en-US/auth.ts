@@ -1472,6 +1472,18 @@ export const catalog: MessageCatalog = {
       "value": "Not used yet"
     }
   ],
+  "auth.devAccessRow.unusedOver30Days": [
+    {
+      "type": 0,
+      "value": "over 30 days ago"
+    }
+  ],
+  "auth.devAccessRow.usedWithin30Days": [
+    {
+      "type": 0,
+      "value": "within 30 days"
+    }
+  ],
   "auth.devAccessScope.channelsRead": [
     {
       "type": 0,
@@ -1550,6 +1562,12 @@ export const catalog: MessageCatalog = {
       "value": "View work"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Work on tasks & hand off"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
@@ -1590,6 +1608,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Read and send · chosen channels only"
+    }
+  ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "View and suggest work · one project only"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "View work · one project only"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "Work on tasks & hand off · one project only"
     }
   ],
   "auth.devAccessTool.antigravity": [

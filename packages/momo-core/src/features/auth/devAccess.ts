@@ -14,7 +14,7 @@
 //          { current, proposed, totalConnections, unchangedConnections, partiallyBlockedConnections,
 //            suspendedConnections, revokedConnections, revokedTokens, revokedPendingLogins }
 // POST   /v1/workspaces/{ws}/dev-access/credentials
-//          201 { id, kind: "card", name, tool, scopes, channelIds?, createdAtMs,
+//          201 { id, kind: "card", name, tool, scopes, channelIds?, projectId?, createdAtMs,
 //                expiresAtMs, token }
 // GET    /v1/workspaces/{ws}/dev-access/credentials[?scope=all]
 //          { credentials: DevCredential[] }   (live ones only, newest first)
@@ -108,10 +108,13 @@ export const DEV_BASE_SCOPES = [
   "dev:members:read",
 ] as const;
 
-/** Two work scopes added when the work surface ships (ADR-0216 D15 / D19, making nine selectable groups). */
-export const DEV_WORK_SCOPES = ["dev:work:read", "dev:work:write"] as const;
+/** Three work scopes added when the work surface ships (ADR-0216 D15 / D19 · ADR-0222 증보 K5, making ten selectable groups). */
+export const DEV_WORK_SCOPES = ["dev:work:read", "dev:work:write", "dev:work:report"] as const;
 
-/** All known wire scopes across the base seven and work-enabled nine selectable groups. */
+/** Work scopes that need `dev:work:read` beside them. */
+const DEV_WORK_READ_DEPENDENT_SCOPES = ["dev:work:write", "dev:work:report"] as const satisfies readonly DevWorkScope[];
+
+/** All known wire scopes across the base seven and work-enabled ten selectable groups. */
 export const DEV_ALL_KNOWN_SCOPES = [...DEV_BASE_SCOPES, ...DEV_WORK_SCOPES] as const;
 export type DevBaseScope = (typeof DEV_BASE_SCOPES)[number];
 export type DevWorkScope = (typeof DEV_WORK_SCOPES)[number];
@@ -228,7 +231,7 @@ export function allowedDevScopesForPolicy(
   const hasAllReads = DEV_REQUIRED_READ_SCOPES.every((s) => set.has(s));
   const hasWorkRead = set.has("dev:work:read");
   return candidates.filter(
-    (s) => (hasAllReads || !inList(DEV_READ_DEPENDENT_SCOPES, s)) && (hasWorkRead || s !== "dev:work:write")
+    (s) => (hasAllReads || !inList(DEV_READ_DEPENDENT_SCOPES, s)) && (hasWorkRead || !inList(DEV_WORK_READ_DEPENDENT_SCOPES, s))
   );
 }
 
@@ -255,7 +258,7 @@ export function validateDevCustomScopes(
     const missing = DEV_REQUIRED_READ_SCOPES.filter((s) => !selected.has(s));
     if (missing.length > 0) return { ok: false, reason: "missing_read_scopes", scopes: missing };
   }
-  if (selected.has("dev:work:write") && !selected.has("dev:work:read")) {
+  if (DEV_WORK_READ_DEPENDENT_SCOPES.some((s) => selected.has(s)) && !selected.has("dev:work:read")) {
     return { ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] };
   }
   if (options.channelRestricted === true) {
@@ -275,6 +278,20 @@ export function validateDevCustomScopes(
     if (capped.length > 0) return { ok: false, reason: "scope_capped", scopes: capped };
   }
   return { ok: true, scopes: canonical };
+}
+
+/**
+ * What a connection narrowed to one project may hold (ADR-0236 D9): work scopes only, never beside a
+ * message scope or a channel restriction. Without a project a connection reaches no project's work, and
+ * the presets still carry no work scope.
+ *
+ * The scopes to ask for under this workspace's ceiling. Empty means a project cannot be offered: the
+ * ceiling closes work, the caller is a guest, or the server is too old to say what it allows.
+ */
+export function devProjectScopes(policy: DevAccessPolicy | undefined, isGuest = false): DevKnownScope[] {
+  if (policy?.allowedScopes === undefined || isGuest || !policy.canCreate) return [];
+  const allowed = DEV_WORK_SCOPES.filter((scope) => inList(policy.allowedScopes ?? [], scope));
+  return allowed.includes("dev:work:read") ? ["dev:identity", ...allowed] : [];
 }
 
 /** The server's default lifetime. Omitting `expiresInDays` is how a caller asks for it. */
@@ -386,11 +403,17 @@ export interface DevCredential {
   /** Scopes currently blocked by workspace ceiling or role cap (mcp-E3 #7446). Absent on older servers. */
   cappedScopes?: string[];
   channelRestricted: boolean;
+  /** Narrowed to one project (ADR-0236 D9). Anyone who sees the row is told this much. */
+  projectRestricted?: true;
+  /** Which project. The server sends it on the caller's own rows only. */
+  projectId?: string;
   /** A login session's device name, a label the connecting side chose. Never on a card. */
   deviceName?: string;
   createdAtMs: number;
-  /** Absent means the token was never used. */
+  /** Absent means the token was never used, unless `unusedOver30Days` is there. */
   lastUsedAtMs?: number;
+  /** On someone else's connection to a project, instead of the time (ADR-0236 D8). */
+  unusedOver30Days?: boolean;
   expiresAtMs: number;
   /** A login session's absolute cap. Absent on a card. */
   lineageExpiresAtMs?: number;
@@ -407,10 +430,12 @@ export interface CreateDevCredentialInput {
   policy?: DevAccessPolicy;
   /** Caller is a workspace guest (ADR-0216 D29: read scopes only). */
   isGuest?: boolean;
-  /** Allow `DEV_WORK_SCOPES` (nine selectable groups) for custom selection. Defaults to `false`. */
+  /** Allow `DEV_WORK_SCOPES` (ten selectable groups) for custom selection. Defaults to `false`. */
   includeWorkScopes?: boolean;
   /** Empty or absent means no channel restriction. */
   channelIds?: readonly string[];
+  /** Narrow to this project: the scopes then come from `devProjectScopes(policy)`, not from `preset`. */
+  projectId?: string;
   /** Absent or the default means the server's default lifetime. */
   expiresInDays?: number;
   /** Typed again on every create. Never trimmed, never kept after the call. */
@@ -423,6 +448,7 @@ export interface CreateDevCredentialBody {
   tool: DevTool;
   scopes?: DevKnownScope[];
   channelIds?: string[];
+  projectId?: string;
   expiresInDays?: number;
   currentPassword: string;
 }
@@ -436,6 +462,8 @@ export interface CreatedDevCredential {
   scopes: string[];
   /** The caller's own choice, echoed once. Absent when there is no restriction. */
   channelIds?: string[];
+  /** The project it was narrowed to. Absent means the server did not narrow it. */
+  projectId?: string;
   createdAtMs: number;
   expiresAtMs: number;
   token: string;
@@ -637,7 +665,10 @@ export function parseDevCredential(value: unknown): DevCredential {
   const expiresAtMs = requiredNumber(source, "expiresAtMs");
   const tool = readTool(source);
   const deviceName = optionalString(source, "deviceName");
+  const projectId = optionalString(source, "projectId");
+  const projectRestricted = bool(source, "projectRestricted") === true || projectId !== undefined;
   const lastUsedAtMs = optionalNumber(source, "lastUsedAtMs");
+  const unusedOver30Days = bool(source, "unusedOver30Days");
   const lineageExpiresAtMs = optionalNumber(source, "lineageExpiresAtMs");
   return {
     id,
@@ -648,9 +679,12 @@ export function parseDevCredential(value: unknown): DevCredential {
     scopes,
     ...(cappedScopes === undefined ? {} : { cappedScopes }),
     channelRestricted,
+    ...(projectRestricted ? { projectRestricted } : {}),
+    ...(projectId === undefined ? {} : { projectId }),
     ...(deviceName === undefined ? {} : { deviceName }),
     createdAtMs,
     ...(lastUsedAtMs === undefined ? {} : { lastUsedAtMs }),
+    ...(unusedOver30Days === undefined ? {} : { unusedOver30Days }),
     expiresAtMs,
     ...(lineageExpiresAtMs === undefined ? {} : { lineageExpiresAtMs }),
   };
@@ -676,6 +710,8 @@ export function parseCreatedDevCredential(value: unknown): CreatedDevCredential 
   const createdAtMs = requiredNumber(source, "createdAtMs");
   const expiresAtMs = requiredNumber(source, "expiresAtMs");
   const token = required(source, "token");
+  // Read leniently: a broken echo must not lose the only copy of the token.
+  const projectId = str(source, "projectId") || undefined;
   let channelIds: string[] | undefined;
   const rawChannels = record(source)?.["channelIds"];
   if (rawChannels !== undefined && rawChannels !== null) {
@@ -690,6 +726,7 @@ export function parseCreatedDevCredential(value: unknown): CreatedDevCredential 
     tool,
     scopes,
     ...(channelIds === undefined ? {} : { channelIds }),
+    ...(projectId === undefined ? {} : { projectId }),
     createdAtMs,
     expiresAtMs,
     token,
@@ -757,7 +794,9 @@ export function parseRevokeMemberDevCredentials(
  *   - 「읽기만」 sends no `scopes` (the server's default is exactly that preset);
  *   - 「읽기 + 보내기」 sends the five scopes, spelled out;
  *   - no channel restriction sends no `channelIds`;
- *   - the default lifetime sends no `expiresInDays`.
+ *   - the default lifetime sends no `expiresInDays`;
+ *   - a project sends `projectId` with its work scopes spelled out and no `channelIds`, because the
+ *     omitted-scopes default is a set the server refuses beside a project.
  * Input is assumed to have passed the model's validators already.
  */
 export function buildCreateDevCredentialBody(
@@ -768,8 +807,14 @@ export function buildCreateDevCredentialBody(
     tool: input.tool,
     currentPassword: input.currentPassword,
   };
-  const channelIds = uniqueIds(input.channelIds ?? []);
-  if (input.preset === "read_write") {
+  // A project's scopes are its own: neither a preset nor a channel choice is read beside it.
+  const channelIds = input.projectId === undefined ? uniqueIds(input.channelIds ?? []) : [];
+  if (input.projectId !== undefined) {
+    const scopes = devProjectScopes(input.policy, input.isGuest);
+    if (scopes.length === 0) throw new DevCustomScopesError("work_unavailable", [...DEV_WORK_SCOPES]);
+    body.projectId = input.projectId;
+    body.scopes = scopes;
+  } else if (input.preset === "read_write") {
     body.scopes = [...DEV_READ_WRITE_SCOPES];
   } else if (input.preset === "custom") {
     const checked = validateDevCustomScopes(input.scopes ?? [], {

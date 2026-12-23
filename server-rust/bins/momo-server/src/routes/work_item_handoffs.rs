@@ -1814,9 +1814,10 @@ pub async fn submit_work_item_question_in_tx(
         lock_member_for_handoff_serialization_in_tx(&mut sp, workspace_id, candidate).await?;
 
         let item: Option<(i64, Uuid, String, Uuid)> = sqlx::query_as(
+            // A question is posted in the home channel; an item of a project has none (ADR-0236 D1).
             "SELECT number, home_channel_id, state, assignee_member_id \
                FROM work_item \
-              WHERE workspace_id = $1 AND id = $2 \
+              WHERE workspace_id = $1 AND id = $2 AND home_channel_id IS NOT NULL \
               FOR NO KEY UPDATE",
         )
         .bind(workspace_id)
@@ -2066,6 +2067,10 @@ fn parse_limit(raw: Option<&str>) -> Result<i64, ApiError> {
 /// Full person app session only. Re-verifies current active membership in each non-archived home
 /// channel on every read (ADR-0222 F1.3 · Acceptance #6) and works even while the dispatch switch
 /// is turned off so pre-existing handoffs remain readable (Acceptance #9).
+///
+/// The row names the item's title, so it is shown only while the item still lives in the channel the
+/// handoff was opened in: an item that moved to a project is that project's people's to see, and its old
+/// handoffs are in no list and no count (ADR-0236 「데이터 계약」, #8191).
 pub async fn list_handoffs(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -2099,6 +2104,7 @@ pub async fn list_handoffs(
                        FROM work_item_handoff h \
                        JOIN work_item w \
                          ON w.workspace_id = h.workspace_id AND w.id = h.work_item_id \
+                        AND w.home_channel_id = h.home_channel_id \
                        JOIN channel c \
                          ON c.workspace_id = h.workspace_id AND c.id = h.home_channel_id \
                         AND c.archived_at IS NULL \
@@ -2187,7 +2193,8 @@ pub async fn list_handoffs(
 ///
 /// Full person app session only. Re-verifies active membership in the non-archived home channel
 /// on every read (ADR-0222 F1.3 · F1.4 · Acceptance #3 · #6): if a recipient loses membership in
-/// `home_channel_id` after being notified, that item disappears with 0 bytes of title exposed.
+/// `home_channel_id` after being notified, that item disappears with 0 bytes of title exposed. So does an
+/// item that no longer lives in that channel (see [`list_handoffs`]).
 pub async fn list_notifications(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -2222,6 +2229,7 @@ pub async fn list_notifications(
                          ON h.workspace_id = n.workspace_id AND h.id = n.handoff_id \
                        JOIN work_item w \
                          ON w.workspace_id = n.workspace_id AND w.id = n.work_item_id \
+                        AND w.home_channel_id = n.home_channel_id \
                        JOIN channel c \
                          ON c.workspace_id = n.workspace_id AND c.id = n.home_channel_id \
                         AND c.archived_at IS NULL \

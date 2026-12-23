@@ -753,7 +753,7 @@ async fn acc3_granted_rows_arise_only_through_admin_grant_with_audit_pair() {
 
     for (label, ag) in [("new personal", personal_id), ("new team", team_id)] {
         let allowed = with_tenant_tx(&app, ws, move |conn| {
-            Box::pin(async move { can_agent_read_team_memory_in_tx(conn, ws, ag).await })
+            Box::pin(async move { can_agent_read_team_memory_in_tx(conn, ws, ag, true).await })
         })
         .await
         .expect("verdict");

@@ -535,16 +535,123 @@ fn d7_memory_serving_reads_the_grant_only_through_the_sql_verdict() {
             && !memory_src.contains("can_agent_read_team_memory"),
         "the worker's serving module must not read the grant table or the Rust verdict itself"
     );
-    let migrations = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../server/Migrations");
-    let wired = std::fs::read_dir(&migrations)
-        .expect("migrations dir")
-        .filter_map(|e| std::fs::read_to_string(e.expect("entry").path()).ok())
-        .any(|sql| {
-            sql.contains("CREATE OR REPLACE FUNCTION mem_run_team_memory_ok(")
-                && sql.contains("IF NOT public.mem_run_team_memory_ok(p_run_id) THEN")
-        });
+    // The entries of today (migration 324) ask the verdict, and pass on whether the workspace default may
+    // count.
+    let sql = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../server/Migrations/324_mem_workspace_agent_default.sql"),
+    )
+    .expect("migration 324");
     assert!(
-        wired,
-        "a migration defines the SQL verdict and calls it at the serving entries (#7353)"
+        sql.contains("CREATE OR REPLACE FUNCTION public.mem_agent_memory_verdict(")
+            && sql
+                .matches("IF NOT public.mem_run_team_memory_ok(p_run_id, p_default_ok) THEN")
+                .count()
+                == 6,
+        "migration 324 defines the SQL verdict and calls it at the serving entries (#7353, #8222)"
+    );
+}
+
+/// #8222 (ADR-0196 MG9, MG-A14): only the verdict function decides who may read, so outside the write
+/// paths no Rust statement may name the grant table. The bare table name is what counts, not
+/// `FROM …`: the statements here are split over lines. A new entry in this list is a second verdict
+/// until a reviewer says otherwise. (The database side is `workspace_agent_memory_default_pg`.)
+#[test]
+fn no_rust_statement_outside_the_write_paths_names_the_grant_table() {
+    fn rust_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("read dir") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                rust_files(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    /// `fn` names of every non-comment line of `source` that names the table as a whole word.
+    fn functions_naming_the_table(source: &str) -> std::collections::BTreeSet<String> {
+        const TABLE: &str = "agent_team_memory_grant";
+        let word = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
+        let mut current = "(outside any function)".to_string();
+        let mut found = std::collections::BTreeSet::new();
+        for line in source.lines() {
+            let code = line.trim_start();
+            if code.starts_with("//") {
+                continue;
+            }
+            if let Some((before, after)) = code.split_once("fn ") {
+                if before.split_whitespace().all(|w| {
+                    matches!(w, "pub" | "async" | "const" | "unsafe") || w.starts_with("pub(")
+                }) {
+                    current = after.chars().take_while(|ch| word(*ch)).collect();
+                }
+            }
+            if code.match_indices(TABLE).any(|(at, _)| {
+                !code[..at].ends_with(word) && !code[at + TABLE.len()..].starts_with(word)
+            }) {
+                found.insert(current.clone());
+            }
+        }
+        found
+    }
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut found = std::collections::BTreeSet::new();
+    let mut files = 0;
+    for group in ["crates", "bins"] {
+        for member in std::fs::read_dir(root.join(group)).expect("workspace group") {
+            let src = member.expect("member").path().join("src");
+            if !src.is_dir() {
+                continue;
+            }
+            let mut paths = Vec::new();
+            rust_files(&src, &mut paths);
+            files += paths.len();
+            for path in paths {
+                let source = std::fs::read_to_string(&path).expect("read source");
+                let file = path
+                    .strip_prefix(&root)
+                    .expect("under server-rust")
+                    .to_string_lossy()
+                    .into_owned();
+                for function in functions_naming_the_table(&source) {
+                    found.insert(format!("{file}::{function}"));
+                }
+            }
+        }
+    }
+    assert!(files > 200, "the scan saw only {files} source files");
+    let expected: std::collections::BTreeSet<String> = [
+        "apply_admin_team_memory_grant_in_tx",
+        "apply_admin_teammate_device_delivery_in_tx",
+        "apply_owner_team_memory_opt_out_in_tx",
+        // Reads the stored row for the three writers above; private to the module.
+        "load_team_memory_grant_in_tx",
+    ]
+    .iter()
+    .map(|function| format!("crates/momo-agent/src/team_memory_grant.rs::{function}"))
+    // The seeding helper of the tests.
+    .chain(["crates/momo-test-support/src/lib.rs::grant_agent_team_memory".to_string()])
+    .collect();
+    assert_eq!(
+        found, expected,
+        "ask momo_agent::agent_memory_verdict_in_tx instead of reading agent_team_memory_grant"
+    );
+
+    // The scan itself sees a statement split over lines, and is not fooled by longer names.
+    let split = "pub async fn sneaky(\n) {\n    sqlx::query(\n        \"SELECT 1 FROM \\\n           agent_team_memory_grant g\");\n}\n// fn x agent_team_memory_grant\nfn fine() { get_agent_team_memory_grant_view(); }\n";
+    assert_eq!(
+        functions_naming_the_table(split).into_iter().collect::<Vec<_>>(),
+        ["sneaky"]
+    );
+
+    let source = include_str!("../../../../crates/momo-agent/src/team_memory_grant.rs");
+    assert!(source.contains("\nasync fn load_team_memory_grant_in_tx("));
+    assert_eq!(
+        source
+            .matches("load_team_memory_grant_in_tx(conn, workspace_id, agent_member_id)")
+            .count(),
+        3,
+        "only the three write paths read the stored row"
     );
 }

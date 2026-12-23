@@ -1260,6 +1260,18 @@ export const catalog: MessageCatalog = {
       "value": "아직 안 썼어요"
     }
   ],
+  "auth.devAccessRow.unusedOver30Days": [
+    {
+      "type": 0,
+      "value": "30일 넘음"
+    }
+  ],
+  "auth.devAccessRow.usedWithin30Days": [
+    {
+      "type": 0,
+      "value": "30일 안"
+    }
+  ],
   "auth.devAccessScope.channelsRead": [
     {
       "type": 0,
@@ -1338,6 +1350,12 @@ export const catalog: MessageCatalog = {
       "value": "업무 보기"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "업무 진행하고 넘기기"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
@@ -1378,6 +1396,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "읽기 + 보내기 · 고른 채널만"
+    }
+  ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "업무 보기와 제안 · 한 프로젝트만"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "업무 보기 · 한 프로젝트만"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "업무 진행하고 넘기기 · 한 프로젝트만"
     }
   ],
   "auth.devAccessTool.antigravity": [

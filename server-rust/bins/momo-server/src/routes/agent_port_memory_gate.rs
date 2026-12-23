@@ -350,8 +350,7 @@ mod tests {
         let runtime =
             std::fs::read_to_string(root.join("infra/rust/sql/bootstrap_runtime_roles.sql"))
                 .unwrap();
-        let marker = "-- #7382 (바깥 연결 기억 진입 함수 ①):";
-        let extract = |src: &str, name: &str| {
+        let extract = |src: &str, name: &str, marker: &str| {
             let start = src
                 .find(marker)
                 .unwrap_or_else(|| panic!("{name} missing {marker}"));
@@ -362,15 +361,27 @@ mod tests {
                 + "END $$;".len();
             rest[..end].to_string()
         };
-        let b1 = extract(&roles, "bootstrap_roles.sql");
-        let b2 = extract(&runtime, "bootstrap_runtime_roles.sql");
-        assert_eq!(
-            b1, b2,
-            "bootstrap role files must carry identical #7382 gate blocks"
-        );
-        assert!(b1.contains(momo_agent::MEM_AGENT_PORT_GATE_SIGNATURE));
-        assert!(b1.contains("FROM PUBLIC"));
-        assert!(b1.contains("TO momo_app"));
-        assert!(b1.contains("'momo_memory'"));
+        // The gate a server calls today, and the signature an older server still calls (#8222).
+        for (marker, signature) in [
+            (
+                "-- BEGIN workspace-agent-memory-default-lockdown",
+                momo_agent::MEM_AGENT_PORT_GATE_SIGNATURE,
+            ),
+            (
+                "-- #7382 (바깥 연결 기억 진입 함수 ①):",
+                "mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)",
+            ),
+        ] {
+            let b1 = extract(&roles, "bootstrap_roles.sql", marker);
+            let b2 = extract(&runtime, "bootstrap_runtime_roles.sql", marker);
+            assert_eq!(
+                b1, b2,
+                "bootstrap role files must carry identical gate blocks after {marker}"
+            );
+            assert!(b1.contains(signature), "{marker}: {signature}");
+            assert!(b1.contains("FROM PUBLIC"));
+            assert!(b1.contains("TO momo_app"));
+            assert!(b1.contains("'momo_memory'"));
+        }
     }
 }

@@ -121,6 +121,7 @@ const SCOPE_NAME_KEYS = {
   "dev:members:read": "auth.devAccessScope.membersRead",
   "dev:work:read": "auth.devAccessScope.workRead",
   "dev:work:write": "auth.devAccessScope.workWrite",
+  "dev:work:report": "auth.devAccessScope.workReport",
 } as const satisfies Record<DevKnownScope, PlainMessageKey>;
 
 const READ_DATA_SCOPES: readonly DevKnownScope[] = [
@@ -148,11 +149,12 @@ export const DEV_SCOPE_GROUPS_BASE: readonly DevScopeGroup[] = [
   { id: "members_read", labelKey: SCOPE_NAME_KEYS["dev:members:read"], scopes: ["dev:members:read"] },
 ];
 
-/** Nine selectable scope groups once work scopes are enabled (ADR-0216 D15 / D19). */
+/** Ten selectable scope groups once work scopes are enabled (ADR-0216 D15 / D19 · ADR-0222 증보 K5). */
 export const DEV_SCOPE_GROUPS_WITH_WORK: readonly DevScopeGroup[] = [
   ...DEV_SCOPE_GROUPS_BASE,
   { id: "work_read", labelKey: SCOPE_NAME_KEYS["dev:work:read"], scopes: ["dev:work:read"] },
   { id: "work_write", labelKey: SCOPE_NAME_KEYS["dev:work:write"], scopes: ["dev:work:write"] },
+  { id: "work_report", labelKey: SCOPE_NAME_KEYS["dev:work:report"], scopes: ["dev:work:report"] },
 ];
 
 const UNKNOWN_SCOPE_KEY = "auth.devAccessScope.unknown" satisfies PlainMessageKey;
@@ -227,6 +229,20 @@ const SCOPE_LABEL_CHANNEL_KEYS = {
   read_write: "auth.devAccessScopeLabel.readWriteChannelOnly",
   custom: "auth.devAccessScopeLabel.customChannelOnly",
 } as const satisfies Record<DevScopeKind, PlainMessageKey>;
+
+/** Whether a narrowed connection's scopes are all ones the project label names (`dev:identity` and the work scopes). */
+function projectLabelSaysAll(scopes: readonly string[]): boolean {
+  return scopes.every((scope) => scope === "dev:identity" || (DEV_WORK_SCOPES as readonly string[]).includes(scope));
+}
+
+/**
+ * The key for a connection narrowed to one project: what it does with that project's work, plus 「한 프로젝트만」.
+ * It never names the project, because a manager sees this label on other people's rows (ADR-0236 D9).
+ */
+export function devProjectScopeLabelKey(scopes: readonly string[]): PlainMessageKey {
+  if (scopes.includes("dev:work:report")) return "auth.devAccessScopeLabel.workReportProjectOnly";
+  return scopes.includes("dev:work:write") ? "auth.devAccessScopeLabel.workProjectOnly" : "auth.devAccessScopeLabel.workReadProjectOnly";
+}
 
 /**
  * The key of 「읽기만」 or 「읽기 + 보내기」, plus 「 · 고른 채널만」 when the token is limited to chosen
@@ -449,6 +465,8 @@ export interface DevCredentialRow {
   /** Single-line amber notice text for blocked scopes. Absent when none. */
   cappedScopesLabel?: string;
   channelRestricted: boolean;
+  /** The project's id, on the caller's own rows only. The screen turns it into a name or says nothing. */
+  projectId?: string;
   /** Only a login session has a device name. A card row has none and never gets an invented one. */
   deviceName?: string;
   /** 「아직 안 썼어요」, or how long ago. */
@@ -478,7 +496,9 @@ export function devCredentialRow(
       ? formatMessage("auth.devAccessRow.cappedScopes", { scopes: cappedScopeNames.join(", ") })
       : undefined;
   const expiry = devExpiry(credential.expiresAtMs, options.now);
-  const neverUsed = credential.lastUsedAtMs === undefined;
+  // A connection to someone else's project says only whether it lies unused.
+  const { unusedOver30Days } = credential;
+  const neverUsed = credential.lastUsedAtMs === undefined && unusedOver30Days === undefined;
   return {
     id: credential.id,
     kind: credential.kind,
@@ -487,16 +507,27 @@ export function devCredentialRow(
     ...(credential.tool === undefined
       ? {}
       : { toolLabel: formatMessage(devToolLabelKey(credential.tool)) }),
-    scopeLabel: formatMessage(devScopeLabelKey(credential.scopes, credential.channelRestricted)),
-    ...(scopeKind === "custom"
+    scopeLabel: formatMessage(
+      credential.projectRestricted
+        ? devProjectScopeLabelKey(credential.scopes)
+        : devScopeLabelKey(credential.scopes, credential.channelRestricted)
+    ),
+    ...(scopeKind === "custom" && !(credential.projectRestricted && projectLabelSaysAll(credential.scopes))
       ? { scopeDetail: devScopeDetail(formatMessage, credential.scopes) }
       : {}),
     ...(cappedScopeNames.length > 0 ? { cappedScopeNames, cappedScopesLabel } : {}),
     channelRestricted: credential.channelRestricted,
+    ...(credential.projectId === undefined ? {} : { projectId: credential.projectId }),
     ...(credential.deviceName === undefined ? {} : { deviceName: credential.deviceName }),
     lastUsedLabel:
       credential.lastUsedAtMs === undefined
-        ? formatMessage("auth.devAccessRow.neverUsed")
+        ? formatMessage(
+            unusedOver30Days === undefined
+              ? "auth.devAccessRow.neverUsed"
+              : unusedOver30Days
+                ? "auth.devAccessRow.unusedOver30Days"
+                : "auth.devAccessRow.usedWithin30Days"
+          )
         : relativeLabel(formatMessage, credential.lastUsedAtMs, options.now),
     neverUsed,
     expiryLabel: formatMessage(expiry.message.key, expiry.message.values as never),
