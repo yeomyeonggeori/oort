@@ -289,6 +289,124 @@ paths:
                 - $ref: '#/components/schemas/PublicStatusResponse'
                 - $ref: '#/components/schemas/DetailedStatusResponse'
 
+  # ADR-0238 (#8174): how often the app was used and went down (default off behind MOMO_APP_RUNS=true).
+  /v1/app-runs:
+    post:
+      operationId: sendAppRuns
+      summary: Counts of how often this app was used and how often it went down
+      description: >
+        ADR-0238 D3. Default off: `404` unless the operator set `MOMO_APP_RUNS` to exactly `true`
+        (`WorkspaceDto.appRunsEnabled` says so beforehand). A person's full app session only; an agent, a
+        developer connection and the narrow push tokens are refused. The server keeps the counts and never
+        who sent them. `204` is the whole answer, for a new batch, for one that came before (it is not
+        counted again, even with other content) and for one whose new versions were over the day's limit
+        (they are counted in the row `other`, for that day and surface). A body that breaks one rule is
+        refused whole. `429` keeps nothing: send the same batch again after `Retry-After`.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        description: At most 4 KiB.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppRunBatch'
+      responses:
+        '204':
+          description: Counted, now or before.
+        '400':
+          description: A field nobody knows, a value outside its limits, a day too far away, or more than 200 sessions over the lines.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: This server does not take them (`MOMO_APP_RUNS` is off).
+        '413':
+          description: The body is larger than 4 KiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >
+            More than 12 sends in an hour, or more than 200 sessions on this UTC day. `Retry-After` is the
+            seconds until the hour or the next UTC day lets it through.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Busy; try the same batch again after `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ADR-0238 D5 (#8174): the operator's read. Needs OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN too.
+  /v1/status/app-runs:
+    get:
+      operationId: getAppRunsOfWeek
+      summary: One finished week of app runs, for the installation operator
+      description: >
+        ADR-0238 D5. Sums per surface, version and build over one finished UTC week, Monday to Sunday. Any
+        other period is `400`: an unfinished week, another first day, one day, two weeks. Opened by the
+        read-only operator status token of ADR-0234 only; no person's session opens it, a workspace owner's
+        included. `404` unless both `MOMO_APP_RUNS` and `OORT_STATUS_ENABLED` are `true`. The row with
+        `app_version` and `build` `other` holds what was over the day's limit of new versions: the store gate
+        uses only weeks that have none.
+      security: []
+      parameters:
+      - in: header
+        name: X-Oort-Status-Token
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: from
+        required: true
+        description: The Monday.
+        schema: {type: string, format: date}
+      - in: query
+        name: to
+        required: true
+        description: The Sunday of the same week, already over in UTC.
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: The week. No rows when nothing was counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppRunWeek'
+        '400':
+          description: Not one finished UTC week from Monday to Sunday.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No or a wrong `X-Oort-Status-Token`, or an `Authorization` header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Route closed.
+        '429':
+          description: Too many wrong tokens from this address (`Retry-After` header set).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   # ADR-0218: direct expression storage. Import/actions are #4829.
   /v1/workspaces/{ws}/expressions:
     parameters:
@@ -40110,6 +40228,12 @@ components:
           description: >
             ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
             MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
+        appRunsEnabled:
+          type: boolean
+          description: >
+            ADR-0238 증보 1 (#8174). true only while the operator's MOMO_APP_RUNS is true: this
+            server takes POST /v1/app-runs. An app shows its notice and sends only when this is
+            true. Absent on older servers, and absent means the same as false.
 
     WorkspaceResponse:
       type: object
@@ -45188,6 +45312,63 @@ components:
           items:
             $ref: "#/components/schemas/TeamSubscriptionAdminNotification"
 
+    # ADR-0238 D3 · D5 (#8174): app run counts.
+    AppRunBatch:
+      type: object
+      additionalProperties: false
+      required: [batch, lines]
+      description: >
+        ADR-0238 D3 (#8174), and all of it: a new field needs that ADR first. The `sessions` of all lines add up
+        to 200 at most.
+      properties:
+        batch:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          description: A random UUIDv4 made for this batch and kept for its resends only.
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 14
+          items: {$ref: '#/components/schemas/AppRunLine'}
+    AppRunLine:
+      type: object
+      additionalProperties: false
+      required: [day, surface, app_version, build, sessions, crashed, ended_unknown, screen_lost]
+      description: The three reasons together are never more than `sessions`.
+      properties:
+        day:
+          type: string
+          format: date
+          description: The UTC day, no time. From 14 days before to one day after the server's today.
+        surface: {type: string, enum: [ios, macos]}
+        app_version: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
+        build: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
+        sessions: {type: integer, minimum: 0, maximum: 200}
+        crashed: {type: integer, minimum: 0}
+        ended_unknown: {type: integer, minimum: 0}
+        screen_lost: {type: integer, minimum: 0}
+    AppRunWeek:
+      type: object
+      additionalProperties: false
+      required: [from, to, rows]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [surface, app_version, build, sessions, crashed, ended_unknown, screen_lost]
+            properties:
+              surface: {type: string, enum: [ios, macos]}
+              app_version: {type: string, description: Digits and dots or the word other}
+              build: {type: string, description: Digits and dots or the word other}
+              sessions: {type: integer, format: int64, minimum: 0}
+              crashed: {type: integer, format: int64, minimum: 0}
+              ended_unknown: {type: integer, format: int64, minimum: 0}
+              screen_lost: {type: integer, format: int64, minimum: 0}
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:
       type: object

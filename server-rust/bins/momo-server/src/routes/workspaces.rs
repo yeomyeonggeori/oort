@@ -62,6 +62,7 @@ fn workspace_dto(
     workspace: &WorkspaceIdentity,
     subscription_agents_enabled: bool,
     agent_invites_enabled: bool,
+    app_runs_enabled: bool,
 ) -> WorkspaceDto {
     WorkspaceDto {
         id: workspace.id.to_string(),
@@ -85,6 +86,7 @@ fn workspace_dto(
             .unwrap_or_else(|| momo_agent::DEFAULT_WELCOME_PROMPT.to_string()),
         subscription_agents_enabled,
         agent_invites_enabled,
+        app_runs_enabled,
         default_appearance: workspace.default_appearance.clone(),
     }
 }
@@ -118,6 +120,7 @@ pub async fn get(
             &workspace,
             state.agent_port.config.subscription_agents_enabled,
             state.agent_invites_open(),
+            state.app_runs_enabled,
         ),
     }))
 }
@@ -206,6 +209,7 @@ pub async fn rename(
             &workspace,
             state.agent_port.config.subscription_agents_enabled,
             state.agent_invites_open(),
+            state.app_runs_enabled,
         ),
     }))
 }
@@ -547,6 +551,7 @@ mod tests {
                 },
                 false,
                 false,
+                false,
             ),
         })
         .expect("serialize");
@@ -577,6 +582,38 @@ mod tests {
         // ADR-0193 D6 (#2815): the operator's switch is served, never omitted,
         // so a client can tell "off" from "an older server".
         assert_eq!(json["workspace"]["subscriptionAgentsEnabled"], false);
+        // ADR-0238 증보 1 (#8174): off is said out loud too.
+        assert_eq!(json["workspace"]["appRunsEnabled"], false);
+    }
+
+    /// ADR-0238 증보 1 (#8174): an app may meet a server that is older than the field. The contract
+    /// must not promise the field, and must say how its absence is read.
+    #[test]
+    fn the_contract_reads_a_missing_app_runs_switch_as_off() {
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+        let (_, schema) = spec
+            .split_once("\n    WorkspaceDto:\n")
+            .expect("WorkspaceDto");
+        let (schema, _) = schema
+            .split_once("\n    WorkspaceResponse:\n")
+            .expect("the end of WorkspaceDto");
+        let required = schema
+            .lines()
+            .find(|line| line.trim_start().starts_with("required:"))
+            .expect("required fields");
+        assert!(!required.contains("appRunsEnabled"), "{required}");
+        let (_, field) = schema
+            .split_once("\n        appRunsEnabled:\n")
+            .expect("the field is documented");
+        let said = field.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            said.contains("Absent on older servers, and absent means the same as false."),
+            "{said}"
+        );
     }
 
     /// A set avatar surfaces as a versioned content path — the `?v={media}` is
@@ -601,6 +638,7 @@ mod tests {
             },
             true,
             false,
+            true,
         );
         let url = dto.avatar_url.as_deref().expect("avatar url present");
         assert!(url.starts_with("/v1/workspaces/"), "{url}");
@@ -616,6 +654,7 @@ mod tests {
                 "wallpaper": "saebyeok"
             })
         );
+        assert_eq!(serialized["appRunsEnabled"], true);
         assert!(serialized.get("settings").is_none(), "{serialized}");
     }
 }

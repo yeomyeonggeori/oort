@@ -30,6 +30,8 @@ pub mod agent_team_memory_grants;
 pub mod agent_uploads;
 pub mod agents;
 pub mod app_notice;
+/// ADR-0238 (#8174) — how often the app was used and went down: the send and the operator's read of one week.
+pub mod app_runs;
 /// ADR-0113 증보 3 F8 / #4313 — `GET …/members/me/app-runtimes`: which of my agents run my
 /// apps, and whether a message to each would be delivered right now (owner-only read).
 pub mod app_runtimes;
