@@ -3523,10 +3523,11 @@
           type: boolean
           enum: [true]
           description: >
-            #6772. `true` on exactly one row: the team AI member the server seated as the
-            workspace's default identity when the workspace was born. Read from server-written
-            settings, never from a name or handle. Absent on every other row, including a team AI
-            turned on through the settings switch and every workspace born before #6772.
+            #6772. `true` on at most one row: the team AI member that is the workspace's default
+            identity — seated when the workspace was born, or later at an owner's or admin's
+            request (#8164, `POST /v1/workspaces/{workspaceId}/default-identity`). Read from
+            server-written settings, never from a name or handle. Absent on every other row,
+            including a team AI turned on through the settings switch and never seated.
         asleep:
           type: boolean
           description: >
@@ -4323,7 +4324,8 @@
     CreateWorkItemRequest:
       type: object
       additionalProperties: false
-      required: [title, homeChannelId]
+      required: [title]
+      description: Exactly one of `homeChannelId` and `projectId` (ADR-0236 D1).
       properties:
         title:
           type: string
@@ -4331,6 +4333,10 @@
         homeChannelId:
           type: string
           format: uuid
+        projectId:
+          type: string
+          format: uuid
+          description: App sessions only.
         clientRequestId:
           type: string
           minLength: 1
@@ -4358,8 +4364,8 @@
       additionalProperties: false
       minProperties: 1
       description: >
-        ADR-0222 amendment H5 · H7. Only these four fields; any other field (the assignee, the
-        requester, the doer, the state) is a 400. null clears description and dueDate.
+        ADR-0222 amendment H5 · H7. Only these five fields; any other field (the assignee, the
+        requester, the doer, the state) is a 400. null clears description, dueDate and priority.
       properties:
         title:
           type: string
@@ -4376,23 +4382,27 @@
           type: string
           nullable: true
           format: date
+        priority:
+          type: string
+          nullable: true
+          enum: [urgent, high, normal, low, null]
+          description: A project's item only (ADR-0236 D6); on a channel's item it is a 400.
     WorkItem:
       type: object
       description: >
         ADR-0222 D2. The assignee and the on-behalf-of are always people; the
         requester is set when the item is created and never changes. Member ids
-        only — names come from the roster.
+        only — names come from the roster. An item belongs to a home channel or to a project:
+        exactly one of `homeChannelId` and `projectId` is there (ADR-0236 D1).
       required:
         - id
         - number
         - title
-        - homeChannelId
         - state
         - assigneeMemberId
         - requestedByMemberId
         - onBehalfOfMemberId
         - createdByMemberId
-        - createdAtMs
         - createdVia
         - closedVia
       properties:
@@ -4437,6 +4447,20 @@
         homeChannelId:
           type: string
           format: uuid
+          description: Absent on a project's item.
+        projectId:
+          type: string
+          format: uuid
+          description: The project that owns the item; absent on a channel's.
+        priority:
+          type: string
+          enum: [urgent, high, normal, low]
+          description: A project's item only; absent means none.
+        proposal:
+          type: boolean
+          description: >
+            Present and true while no person has accepted a project's item (ADR-0236 D8). What a
+            person makes in the app is accepted from the start.
         state:
           type: string
           enum: [open, done, cancelled]
@@ -4459,6 +4483,9 @@
         createdAtMs:
           type: integer
           format: int64
+          description: >
+            Absent on a project's item a developer connection made, unless the reader is that
+            connection's owner (ADR-0236 D8). Always there on a channel's item.
         closedAtMs:
           type: integer
           format: int64
@@ -5423,7 +5450,10 @@
         actorMemberId: {type: string, format: uuid}
         action:
           type: string
-          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed]
+          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed, invite_entered, invite_reused]
+          description: >
+            `invite_entered` and `invite_reused` (ADR-0162 증보 18) are listed only when the request
+            says `include=invite`.
         auditLogId: {type: string, format: uuid}
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
@@ -5449,6 +5479,38 @@
         archivedAtMs: {type: integer, format: int64, nullable: true}
         restoredAtMs: {type: integer, format: int64, nullable: true}
         changed: {type: boolean}
+
+    SeatDefaultIdentityRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          default: false
+          description: >
+            The person was told the team AI had been turned off or removed here, and asked for it
+            again.
+
+    SeatDefaultIdentityResponse:
+      type: object
+      additionalProperties: false
+      required: [outcome, agentMemberId, displayName, handle, teamKey]
+      properties:
+        outcome:
+          type: string
+          enum: [seated, adopted, returned, already_seated]
+          description: >
+            `seated` = a new member. `adopted` = the team AI that was already here. `returned` = a
+            stopped or removed one, brought back with `confirm`. `already_seated` = it was already here and running.
+        agentMemberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        teamKey:
+          type: string
+          enum: [ready, missing, unknown]
+          description: >
+            Whether the team AI key opens. `missing` = an API key still has to be added before it
+            can answer with a model. `unknown` = the server could not tell; do not call it missing.
 
     AgentOwnerNotificationListResponse:
       type: object
@@ -6398,6 +6460,12 @@
             (pending included) and every oauth row past waiting (detected,
             active, expired, cleanup_pending, disconnected). It is read by
             whoever may read the row; it adds no reader.
+        inviteId:
+          type: string
+          format: uuid
+          description: >
+            The newest agent invite of this connection (ADR-0162 증보 18). Present only on a connection
+            made by an invite; such a connection has no pairing doors (`409 agent_invite_managed`).
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}

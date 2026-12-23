@@ -3207,6 +3207,45 @@ BEGIN
 END $$;
 -- END hosted-quick-add-preview-lockdown
 
+-- BEGIN agent-invite-lockdown (#8079; ADR-0162 증보 18). Identical in the agent_invites migration,
+-- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql.
+-- Only the api (momo_app, RLS-bound) reads, creates and updates agent_invite (no DELETE: the row is
+-- the record of who approved what). PUBLIC and every other runtime role hold no privilege.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_invite'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+      'momo_platform_admin', 'momo_helper_read', 'momo_memory',
+      'momo_key_ledger_worker', 'momo_workspace_key_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-invite-lockdown
+
 -- BEGIN mention-renotify-lockdown (#7508; ADR-0199 증보 3 R5).
 -- Identical in the mention_renotify_request migration, infra/rust/sql/bootstrap_roles.sql
 -- and infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers.

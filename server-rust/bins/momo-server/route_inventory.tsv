@@ -52,6 +52,7 @@ GET	/.well-known/oauth-protected-resource/v1/mcp/agent-port	routes::agent_port_o
 GET	/health	routes::health::health	-	-
 GET	/healthz	routes::health::health	-	-
 GET	/metrics	routes::metrics::metrics	-	-
+GET	/v1/agent-invites/{invite}	routes::agent_invites::instructions	routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/agent-media/config	routes::agent_media::config	-	-
 GET	/v1/auth/device-link/{id}	routes::device_link::status	auth::require_principal	-
 GET	/v1/auth/devices	routes::device_link::list_devices	auth::require_principal	-
@@ -70,6 +71,8 @@ GET	/v1/self-media/{ws}/{token}	routes::self_media::serve	-	rate_limit::per_ip_s
 GET	/v1/status	routes::status::status	-	-
 GET	/v1/workspaces/{ws}	routes::workspaces::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/actions	routes::actions::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/agent-invites	routes::agent_invites::list	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
+GET	/v1/workspaces/{ws}/agent-invites/{invite}	routes::agent_invites::get	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/workspaces/{ws}/agent-owner-notifications	routes::agent_owner_notifications::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-ownership-notifications	routes::agent_promotion::list_ownership_notifications	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-port-events	routes::agent_port_events::get_switch	auth::require_principal	-
@@ -275,6 +278,7 @@ PATCH	/v1/workspaces/{ws}/work-sessions/{session}	routes::work_sessions::end	aut
 PATCH	/v1/workspaces/{ws}/work-sessions/{session}/share	routes::work_session_share::share	auth::require_principal	-
 POST	/hooks/{token}	routes::webhook_ingress::receive_slack	-	-
 POST	/v1/admin/workspaces/{ws}/credits/topups	routes::credits::topup	auth::require_principal	-
+POST	/v1/agent-invites/{invite}/redeem	routes::agent_invites::redeem	routes::hosted_team_quick_add::no_store_middleware	rate_limit::per_ip_agent_invite
 POST	/v1/agent-runs/{run}/approval-decisions	routes::approvals::decide_by_run	auth::require_principal	-
 POST	/v1/auth/device-link	routes::device_link::issue	auth::require_principal	-
 POST	/v1/auth/device-link/redeem	routes::device_link::redeem	-	rate_limit::per_ip_device_link
@@ -298,6 +302,8 @@ POST	/v1/oauth/token	routes::agent_port_oauth::token	-	-
 POST	/v1/provider/link/test	routes::provider_link::test	auth::require_principal	-
 POST	/v1/webhooks/{ws}/{installation}	routes::webhook_ingress::receive_native	-	-
 POST	/v1/workspaces	routes::workspaces::create	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agent-invites/{invite}/cancel	routes::agent_invites::cancel	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
+POST	/v1/workspaces/{ws}/agent-invites/{invite}/renew	routes::agent_invites::renew	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/cancel	routes::agent_runs::cancel	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/complete	routes::agent_gateway::complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/events	routes::agent_gateway::event	auth::require_principal	-
@@ -326,6 +332,7 @@ POST	/v1/workspaces/{ws}/avatar/{id}/complete	routes::workspace_avatar::avatar_c
 POST	/v1/workspaces/{ws}/bans	routes::member_lifecycle::create_ban	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channel-access-requests/{request}/decision	routes::channel_access_requests::decide_access_request	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels	routes::channels::create	auth::require_principal	-
+POST	/v1/workspaces/{ws}/channels/{channel}/agent-invites	routes::agent_invites::create	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/{connection}/approve	routes::hosted_team_quick_add::approve	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/channels/{ch}/agent-runs	routes::agent_runs::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/access-requests	routes::channel_access_requests::create_access_request	auth::require_principal	-
@@ -354,6 +361,7 @@ POST	/v1/workspaces/{ws}/cloud-boxes/{box}/start	routes::cloud_boxes::start	auth
 POST	/v1/workspaces/{ws}/cloud-boxes/{box}/stop	routes::cloud_boxes::stop	auth::require_principal	-
 POST	/v1/workspaces/{ws}/cohosted-agent/connect	routes::cohosted_agent::connect	auth::require_principal	-
 POST	/v1/workspaces/{ws}/cohosted-agent/probe	routes::cohosted_agent::probe	auth::require_principal	-
+POST	/v1/workspaces/{ws}/default-identity	routes::default_identity::seat	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/authorization-requests/approve	routes::dev_login_oauth::approve	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/authorization-requests/deny	routes::dev_login_oauth::deny	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/credentials	routes::dev_access::issue	auth::require_principal	-

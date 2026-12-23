@@ -2522,6 +2522,49 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429": {$ref: "#/components/responses/RateLimited"}
 
+  /v1/workspaces/{workspaceId}/default-identity:
+    post:
+      tags: [workspaces]
+      operationId: seatDefaultIdentity
+      summary: Seat the default identity (코메토) in a workspace that already exists (workspace owner or admin, full human app session only).
+      description: >
+        #8164, ADR-0201 amendment 2026-12-22. A new workspace seats it by itself; this is for one
+        that was created before, or that has none. A workspace holds one team AI: when it already
+        has one, **that member** becomes the default identity (`adopted`) — its handle, owner and
+        photo stay, and its name changes only while it is still the default name, it has no photo of
+        its own and nobody else goes by the new name. Repeating the request leaves the
+        member as it is (`already_seated`) and judges `teamKey` again.
+        When the team AI was turned off, paused, or removed here, nothing is written and the answer
+        is 409 `default_identity_stopped` or `default_identity_removed`: ask the person, then send
+        `confirm: true`, which brings the same member back (`returned`). One
+        that had been removed starts over: its team memory, channel read and own-expression
+        allowances are ended in the same transaction. One that was only stopped keeps them. A suspended
+        (`default_identity_suspended`), archived (`team_agent_archived`) or banned
+        (`default_identity_banned`) one is refused with or without `confirm`; each has its own way
+        back. When the workspace has no team AI and another member holds the handle `cometto`, that
+        member keeps it (409 `default_identity_handle_taken`).
+        `teamKey` says at once whether the team AI key is missing. Without a key the default
+        identity still answers, with its fixed lines and no model call.
+        Refused for agents, developer tokens, members, guests, and an installation operator who is
+        not an owner or admin of this workspace.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SeatDefaultIdentityRequest"}
+      responses:
+        "200":
+          description: The default identity is seated and running.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SeatDefaultIdentityResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {description: "Nothing was seated; `error.code` says why: `default_identity_stopped`, `default_identity_removed` (both: ask, then send `confirm`), `default_identity_suspended`, `default_identity_banned`, `team_agent_archived`, `default_identity_handle_taken`", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
   /v1/workspaces/{workspaceId}/agents/{agentId}:
     patch:
       tags: [agents]
@@ -5590,9 +5633,14 @@ paths:
       operationId: createWorkItem
       summary: Create a work item (a person only).
       description: >
-        ADR-0222 G5. Send `title`, `homeChannelId` and optionally `clientRequestId`.
+        ADR-0222 G5. Send `title`, exactly one owner — `homeChannelId` or `projectId` — and
+        optionally `clientRequestId`. Naming both owners, neither, or null is a 400.
+        A project's item (ADR-0236 WV-2b): the caller is a person of the project now, in the app;
+        a project they are not in, an unknown one, any developer connection and a server whose
+        operator has not turned projects on are the same 404. It starts with no priority, and
+        the caller is its assignee. An archived project is a 409 (`project_archived`).
         Reusing a key as the same person in this workspace returns the same item for the
-        original trimmed title and channel. A different input returns 409. Both the
+        original trimmed title and owner. A different input returns 409. Both the
         requested and original home must still be visible and within the connection's
         channels, otherwise the request returns 404 before revealing any match.
         A body that names the origin, a requester, an on-behalf-of, an assignee or an
@@ -5645,13 +5693,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: The requested or original home channel is missing, archived or outside the caller’s current visibility.
+          description: The requested or original home channel or project is missing or outside the caller’s current visibility, or the channel is archived.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The request key already names a different creation request.
+          description: The request key already names a different creation request, or the project is archived.
           content:
             application/json:
               schema:
@@ -5666,7 +5714,8 @@ paths:
         A connection with `dev:work:read` accepts only `limit` and `cursor`.
         Its channel restriction applies before paging, activity and counts.
         Handoff details are available only in the app.
-        Only items whose home channel the caller is an active member of. No total;
+        Only items whose home channel the caller is an active member of and, in the app, items
+        of a project the caller is a person of now (ADR-0236). No total;
         `nextCursor` appears only when more rows follow. An unknown query parameter
         or an unknown value is a 400 (#7266, ADR-0222 증보 2026-12-14 H6 · H9). Every
         filter is applied inside the visibility predicate, so the page size, the
@@ -5678,7 +5727,8 @@ paths:
         another person's assignee the done count is left out and `group=done` is
         a 400. On a list row the caller is neither assigned to nor registered,
         `closedAtMs` and `closedByMemberId` are left out unless the caller is a
-        workspace admin.
+        workspace admin; on a project's item being an admin does not change that.
+        A `proposal` row is listed and is in neither count.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5702,6 +5752,15 @@ paths:
           in: query
           required: false
           description: A home channel id.
+          schema:
+            type: string
+            format: uuid
+        - name: project
+          in: query
+          required: false
+          description: >
+            A project id. One the caller is not in reads like one that does not exist: no row and
+            zero counts. App sessions only.
           schema:
             type: string
             format: uuid
@@ -5771,6 +5830,9 @@ paths:
         handoff details, and a home outside its channel selection is invisible.
         A number the caller cannot see, a number that does not exist and a number
         that exists only in another workspace are the same 404 with the same body.
+        An item of a project is there for the project's people in the app only: a workspace
+        admin who is not one of them, every developer connection and every agent get that 404
+        (ADR-0236 D2 · D4 · D9).
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5813,7 +5875,7 @@ paths:
     patch:
       tags: [work-item]
       operationId: updateWorkItem
-      summary: Edit a work item's title, description, open status or due date.
+      summary: Edit a work item's title, description, open status, due date or priority.
       description: >
         ADR-0222 amendment H5 · H7 (#7264). Visibility first (the same 404 as
         `getWorkItem`), then authority: moving between planned and in_progress is open to
@@ -5823,6 +5885,11 @@ paths:
         `…/assignee`). Each changed field leaves one server action line in the
         progress log naming the field (not its text), and the home channel gets one
         thin `work_item.changed` frame (id and number only). Audit `work_item.updated`.
+        On a project's item (ADR-0236 D6 · D13) the priority and the due date are any person's
+        of the project, the title and the description the assignee's, the creator's or a
+        project lead's, and `openStatus` is a 409 (`work_item_state_from_stages`). Its frame goes
+        to each of the project's people on their personal channel, with ids and the number and
+        no time. `priority` on a channel's item is a 400.
       security:
         - bearerAuth: []
       parameters:
@@ -5856,7 +5923,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a person's app session, a workspace guest, or a text edit by someone other than the assignee, the creator or a workspace owner/admin.
+          description: Not a person's app session, a workspace guest, or a text edit by someone other than the assignee, the creator or a workspace owner/admin (on a project's item, a project lead).
           content:
             application/json:
               schema:
@@ -5868,7 +5935,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The item is closed, or its progress log is full.
+          description: The item is closed, its progress log is full, its project is archived (`project_archived`), or `openStatus` was sent for a project's item (`work_item_state_from_stages`).
           content:
             application/json:
               schema:
@@ -5886,6 +5953,9 @@ paths:
         workspace owner/admin (ADR-0222 amendment F1.1); any other person who can
         see the item — an assignee since demoted to guest too — gets 403 and
         nothing changes. There is no reopen. Audit `work_item.closed`.
+        A project's item is cancelled by its assignee or a project lead, in the app; `done` is a
+        409 (`work_item_state_from_stages`) for everyone, because it is done by passing its last
+        stage (ADR-0236 D6).
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5932,7 +6002,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The item is already closed.
+          description: The item is already closed, it is a project's item asked to be `done` (`work_item_state_from_stages`), or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -5957,7 +6027,8 @@ paths:
         pending departure handoff is closed by reassignment, any held E6 question cards are
         dispatched once to the new assignee with their response deadlines counted from send time
         (ADR-0222 F1.5). Audit `work_item.assignee_changed` (and `work_item.handoff_reassigned`
-        when a pending handoff closes).
+        when a pending handoff closes). A project's item is handed on by its assignee or a project
+        lead, to a person who is in the project now (ADR-0236 D13).
       security:
         - bearerAuth: []
       parameters:
@@ -6003,7 +6074,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is already closed.
+          description: The work item is already closed, or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6019,7 +6090,8 @@ paths:
         `subworkPlans` with `origin: agent`) on read without copying, projected through the
         ADR-0222 D3 table in strict chronological order `(created_at, source, id, seq)`.
         Visibility is identical to `getWorkItem`: a hidden item, unknown number, archived or
-        left home channel, and another workspace's number all answer the same 404 body.
+        left home channel, and another workspace's number all answer the same 404 body. So does an
+        item of a project the caller is not a person of (ADR-0236).
         Approvals raised in a channel the viewer is not an active member of are redacted
         (#5007). Run references (`runId`, and on retry rows `retry.previousRunId`,
         `retry.transientReason`, `retry.counted`, `retry.changed`, `retry.attempt`, and
@@ -6110,6 +6182,9 @@ paths:
         (such as R1 retry lines) and signed webhook ingress. Emits one thin `work_item.event`
         realtime frame on the home channel in the same transaction (intermediate frames
         rate-limited to 1 per 2 s per work item).
+        On a project's item (ADR-0236) any person of the project writes, an agent gets the 404 of
+        an unknown number whatever it does or leases, `refMessageId` is always a 400 (there is no
+        home channel), and no frame is sent.
       security:
         - bearerAuth: []
       parameters:
@@ -6166,8 +6241,8 @@ paths:
             the write transaction exceeded `lock_timeout` or the write transaction was chosen as a
             deadlock victim, or `work_item_event_statement_timeout` when a statement inside the
             write transaction exceeded `statement_timeout` or was canceled; both carry `Retry-After`
-            and are safe to retry, #6463 · #6482). Nothing is written and 0 realtime frames are
-            emitted.
+            and are safe to retry, #6463 · #6482), or an archived project (`project_archived`).
+            Nothing is written and 0 realtime frames are emitted.
           headers:
             Retry-After:
               description: >
@@ -6241,6 +6316,8 @@ paths:
         `state`, which is stored with origin `agent` (the only way `deployed` enters); a
         person sending `state` is 400. `external` is written only by the signed GitHub receiver,
         never by this route. Writes one progress row and one thin `work_item.changed` frame.
+        On a project's item (ADR-0236) any person of the project attaches, detaches and confirms, and
+        an agent gets the 404 of an unknown number even as its doer.
       security:
         - bearerAuth: []
       parameters:
@@ -6286,7 +6363,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The item already holds this link (`work_item_link_exists`), or its progress-log cap for this origin is reached.
+          description: The item already holds this link (`work_item_link_exists`), its progress-log cap for this origin is reached, or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6342,7 +6419,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The progress-log cap for this origin is reached.
+          description: The progress-log cap for this origin is reached, or the project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6403,7 +6480,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The progress-log cap for this origin is reached.
+          description: The progress-log cap for this origin is reached, or the project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6465,7 +6542,9 @@ paths:
         answers the same 404. Adding an agent makes the server post one fixed call in the caller's
         name in the home channel (`Message.sentVia: server_template`, `props.serverTemplate:
         work_item_participant_call`); the root run that call wakes carries the item
-        (`runId`), and its requester is none. Adding a member who is already a participant
+        (`runId`), and its requester is none. On a project's item (ADR-0236 D1) the caller is any
+        person of the project and the target must be one too; an agent is never added to it and
+        answers that 404. Its people get `work_item.changed` on their personal channels. Adding a member who is already a participant
         writes and sends nothing and answers 200 with `created: false`. Each add writes one
         `origin: server` progress-log line (`code: participant_added`).
       security:
@@ -6523,7 +6602,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is closed.
+          description: The work item is closed, or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6570,7 +6649,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The work item is closed.
+          description: The work item is closed, or its project is archived (`project_archived`).
           content:
             application/json:
               schema:
@@ -6722,6 +6801,14 @@ paths:
             type: integer
             minimum: 1
             maximum: 200
+        - name: include
+          in: query
+          required: false
+          description: >
+            `invite` also lists `invite_entered` and `invite_reused` (ADR-0162 증보 18). Without it they
+            are left out before `limit` is applied. Any other value is ignored.
+          schema:
+            type: string
       responses:
         "200":
           description: Notifications addressed to the authenticated personal-agent owner.
@@ -7494,7 +7581,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`); a connection made by an agent invite has no pairing doors (`agent_invite_managed`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/confirm:
     post:
@@ -7519,7 +7606,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Connection has not been detected or was already confirmed, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Connection has not been detected or was already confirmed, or it was made by an agent invite (`agent_invite_managed`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/teammate-calls:
     get:
@@ -13959,6 +14046,291 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/agent-invites:
+    post:
+      tags: [agents]
+      operationId: createAgentInvite
+      summary: Create a pre-approved agent invite for this channel (ADR-0162 증보 18, #8079).
+      description: >
+        Creating the invite **is** the approval. Full human app session of an active workspace
+        `owner`/`admin` who is also an active member of `{channelId}`; anyone else gets
+        `403 forbidden`, an admin outside the channel `404 not_found`. One transaction creates a
+        paused team agent, a `pairing_pending` connection and the invite. `code` is returned only
+        here, works once, and expires after one hour. The screen builds the address as
+        `<API base>/v1/agent-invites/{invite.id}#<code>`; the server does not know its own public
+        address. Order of refusals: permission, switch, content. Off unless both
+        `MOMO_AGENT_INVITES_ENABLED` and `MOMO_HOSTED_DELIVERY_ENABLED` are `true`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: channelId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateAgentInviteRequest"}
+      responses:
+        "201":
+          description: The invite and its one-time code.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteWithCodeResponse"}
+        "400":
+          description: "`invalid_request`, `display_name_invalid`, `handle_invalid` or `agent_invite_scope_not_open`. Nothing is created."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden` — not an active workspace admin on a full app session."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`not_found` — no such channel, or the caller is not in it."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `agent_invites_disabled`, `hosted_delivery_disabled`, `channel_not_eligible` (with
+            `reason`), `agent_handle_taken` or `agent_invite_limit_reached`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteConflictResponse"}
+  /v1/workspaces/{workspaceId}/agent-invites:
+    get:
+      tags: [agents]
+      operationId: listAgentInvites
+      summary: List agent invites the caller may manage (ADR-0162 증보 18, #8079).
+      description: >
+        Active workspace admins only. Newest first, at most 50: invites the caller made, invites to
+        channels the caller is an active member of, and invites the caller was sent an
+        `invite_entered` / `invite_reused` notification about. Never carries a code or credential.
+        Works while the switch is off.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: channelId, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Visible invites.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteListResponse"}
+        "400":
+          description: "`invalid_request`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+  /v1/workspaces/{workspaceId}/agent-invites/{inviteId}:
+    get:
+      tags: [agents]
+      operationId: getAgentInvite
+      summary: Read one agent invite (ADR-0162 증보 18, #8079).
+      description: >
+        Same visibility as the list; an invite the caller may not see is `404 not_found`. The
+        waiting screen polls this every five seconds. An invite past its deadline already reads as
+        `expired` or `closed` before its row is moved.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: inviteId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The invite.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`not_found`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+  /v1/workspaces/{workspaceId}/agent-invites/{inviteId}/cancel:
+    post:
+      tags: [agents]
+      operationId: cancelAgentInvite
+      summary: Cancel an agent invite that has not been entered (ADR-0162 증보 18, #8079).
+      description: >
+        Whoever can read the invite. Revokes a credential that was already handed out. An invite that
+        already ended answers the same `200` and writes nothing; an entered one is
+        `409 agent_invite_already_used` (disconnect its connection instead). Works while the switch
+        is off. No body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: inviteId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The ended invite.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteResponse"}
+        "400":
+          description: "`invalid_request` — a body was sent."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`not_found`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: "`agent_invite_already_used`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteConflictResponse"}
+  /v1/workspaces/{workspaceId}/agent-invites/{inviteId}/renew:
+    post:
+      tags: [agents]
+      operationId: renewAgentInvite
+      summary: Copy a new invite for the same agent, channel and permissions (ADR-0162 증보 18, #8079).
+      description: >
+        Only the inviter, who must still be a workspace admin and a member of the channel. Ends the
+        previous invite and returns a new id and code for the same agent. Refused with
+        `409 agent_invite_already_used` once the invite was entered or its connection disconnected.
+        No body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: inviteId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "201":
+          description: The new invite and its one-time code.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteWithCodeResponse"}
+        "400":
+          description: "`invalid_request` — a body was sent."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`forbidden` — not the inviter, or no longer an admin."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: "`not_found`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `agent_invites_disabled`, `hosted_delivery_disabled`, `channel_not_eligible`,
+            `agent_invite_limit_reached` or `agent_invite_already_used`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentInviteConflictResponse"}
+  /v1/agent-invites/{inviteId}:
+    get:
+      tags: [agents]
+      operationId: readAgentInviteInstructions
+      summary: Fixed instructions for the invited agent (ADR-0162 증보 18, #8079).
+      description: >
+        Public. The same bytes for every id, whether or not it exists; reads and writes no database.
+        Names no workspace, channel, person, code or address. A request with an untrusted `Origin` is
+        refused like the Agent Port. `404` with no body while the switch is off.
+      security: []
+      parameters:
+        - {name: inviteId, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Plain-text instructions in English.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            text/plain:
+              schema: {type: string}
+        "403":
+          description: Untrusted `Origin`.
+        "404":
+          description: The switch is off.
+  /v1/agent-invites/{inviteId}/redeem:
+    post:
+      tags: [agents]
+      operationId: redeemAgentInvite
+      summary: Exchange a one-time invite code for the agent's credential (ADR-0162 증보 18, #8079).
+      description: >
+        Public; the code in the body is the only authority. `Authorization` is not read. The body
+        accepts `code` alone (4 KiB). Grants exactly the stored approval: the credential is returned
+        once and must make its first Agent Port connection before `connectBeforeMs` (ten minutes).
+        Using the code a second time before that connection revokes the credential and ends the
+        invite. Every refusal of a well-formed request is the same `404` bytes.
+      security: []
+      parameters:
+        - {name: inviteId, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RedeemAgentInviteRequest"}
+      responses:
+        "200":
+          description: The credential, once.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RedeemAgentInviteResponse"}
+        "400":
+          description: "`invalid_request` — unknown key, wrong shape or a query string."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "403":
+          description: Untrusted `Origin`. No body.
+        "404":
+          description: "`agent_invite_unavailable` for every reason, the switch being off included."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "429":
+          description: Too many refusals from this address. A right code is never refused here.
+          headers:
+            Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "503":
+          description: "`agent_invite_busy` — the code was not used; retry after `Retry-After`."
+          headers:
+            Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
 
   /v1/workspaces/{workspaceId}/device-keys:
     post:
@@ -23679,10 +24051,11 @@ paths:
     get:
       tags: [project]
       operationId: listLeaderlessProjects
-      summary: Open projects with no active lead, for a workspace admin.
+      summary: Projects with no active lead, for a workspace admin.
       description: >
         ADR-0236 D3 (#8123). The one exception to member-only reading: the name and the remaining people,
-        nothing about the work.
+        nothing about the work. An archived project is listed too while a person still holds a seat, so
+        that someone can take people out of it (#8191); with nobody left it is not named.
       security:
         - bearerAuth: []
       parameters:
@@ -23787,7 +24160,9 @@ paths:
         ADR-0236 D3 (#8123). A workspace admin only, and only while the project has no active lead. The
         admin names one of the remaining active people. They may name themselves only when they are the
         one active person left, or when nobody holds a seat any more; a suspended person or a guest still
-        holds one. A project that has an active lead answers the same 404 as an unknown id.
+        holds one. A project that has an active lead answers the same 404 as an unknown id. An archived
+        project gets a remaining person the same way, but an admin never steps into one nobody is left in:
+        that is the 404 too (#8191).
       security:
         - bearerAuth: []
       parameters:
@@ -23928,7 +24303,8 @@ paths:
       summary: Remove a member, or leave.
       description: >
         ADR-0236 D3 (#8123). A lead removes anyone; a person may remove themselves. A stage that named the
-        member keeps the name and reads `available: false`.
+        member keeps the name and reads `available: false`. Both still work on an archived project, for
+        people (#8191); nobody can be added back to one.
       security:
         - bearerAuth: []
       parameters:
@@ -23949,7 +24325,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'Archived (`project_archived`), or the last active lead (`project_last_lead`).'
+          description: 'The last active lead (`project_last_lead`), or an agent of an archived project (`project_archived`).'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -28327,10 +28703,11 @@ components:
           type: boolean
           enum: [true]
           description: >
-            #6772. `true` on exactly one row: the team AI member the server seated as the
-            workspace's default identity when the workspace was born. Read from server-written
-            settings, never from a name or handle. Absent on every other row, including a team AI
-            turned on through the settings switch and every workspace born before #6772.
+            #6772. `true` on at most one row: the team AI member that is the workspace's default
+            identity — seated when the workspace was born, or later at an owner's or admin's
+            request (#8164, `POST /v1/workspaces/{workspaceId}/default-identity`). Read from
+            server-written settings, never from a name or handle. Absent on every other row,
+            including a team AI turned on through the settings switch and never seated.
         asleep:
           type: boolean
           description: >
@@ -29127,7 +29504,8 @@ components:
     CreateWorkItemRequest:
       type: object
       additionalProperties: false
-      required: [title, homeChannelId]
+      required: [title]
+      description: Exactly one of `homeChannelId` and `projectId` (ADR-0236 D1).
       properties:
         title:
           type: string
@@ -29135,6 +29513,10 @@ components:
         homeChannelId:
           type: string
           format: uuid
+        projectId:
+          type: string
+          format: uuid
+          description: App sessions only.
         clientRequestId:
           type: string
           minLength: 1
@@ -29162,8 +29544,8 @@ components:
       additionalProperties: false
       minProperties: 1
       description: >
-        ADR-0222 amendment H5 · H7. Only these four fields; any other field (the assignee, the
-        requester, the doer, the state) is a 400. null clears description and dueDate.
+        ADR-0222 amendment H5 · H7. Only these five fields; any other field (the assignee, the
+        requester, the doer, the state) is a 400. null clears description, dueDate and priority.
       properties:
         title:
           type: string
@@ -29180,23 +29562,27 @@ components:
           type: string
           nullable: true
           format: date
+        priority:
+          type: string
+          nullable: true
+          enum: [urgent, high, normal, low, null]
+          description: A project's item only (ADR-0236 D6); on a channel's item it is a 400.
     WorkItem:
       type: object
       description: >
         ADR-0222 D2. The assignee and the on-behalf-of are always people; the
         requester is set when the item is created and never changes. Member ids
-        only — names come from the roster.
+        only — names come from the roster. An item belongs to a home channel or to a project:
+        exactly one of `homeChannelId` and `projectId` is there (ADR-0236 D1).
       required:
         - id
         - number
         - title
-        - homeChannelId
         - state
         - assigneeMemberId
         - requestedByMemberId
         - onBehalfOfMemberId
         - createdByMemberId
-        - createdAtMs
         - createdVia
         - closedVia
       properties:
@@ -29241,6 +29627,20 @@ components:
         homeChannelId:
           type: string
           format: uuid
+          description: Absent on a project's item.
+        projectId:
+          type: string
+          format: uuid
+          description: The project that owns the item; absent on a channel's.
+        priority:
+          type: string
+          enum: [urgent, high, normal, low]
+          description: A project's item only; absent means none.
+        proposal:
+          type: boolean
+          description: >
+            Present and true while no person has accepted a project's item (ADR-0236 D8). What a
+            person makes in the app is accepted from the start.
         state:
           type: string
           enum: [open, done, cancelled]
@@ -29263,6 +29663,9 @@ components:
         createdAtMs:
           type: integer
           format: int64
+          description: >
+            Absent on a project's item a developer connection made, unless the reader is that
+            connection's owner (ADR-0236 D8). Always there on a channel's item.
         closedAtMs:
           type: integer
           format: int64
@@ -30227,7 +30630,10 @@ components:
         actorMemberId: {type: string, format: uuid}
         action:
           type: string
-          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed]
+          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed, invite_entered, invite_reused]
+          description: >
+            `invite_entered` and `invite_reused` (ADR-0162 증보 18) are listed only when the request
+            says `include=invite`.
         auditLogId: {type: string, format: uuid}
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
@@ -30253,6 +30659,38 @@ components:
         archivedAtMs: {type: integer, format: int64, nullable: true}
         restoredAtMs: {type: integer, format: int64, nullable: true}
         changed: {type: boolean}
+
+    SeatDefaultIdentityRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          default: false
+          description: >
+            The person was told the team AI had been turned off or removed here, and asked for it
+            again.
+
+    SeatDefaultIdentityResponse:
+      type: object
+      additionalProperties: false
+      required: [outcome, agentMemberId, displayName, handle, teamKey]
+      properties:
+        outcome:
+          type: string
+          enum: [seated, adopted, returned, already_seated]
+          description: >
+            `seated` = a new member. `adopted` = the team AI that was already here. `returned` = a
+            stopped or removed one, brought back with `confirm`. `already_seated` = it was already here and running.
+        agentMemberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        teamKey:
+          type: string
+          enum: [ready, missing, unknown]
+          description: >
+            Whether the team AI key opens. `missing` = an API key still has to be added before it
+            can answer with a model. `unknown` = the server could not tell; do not call it missing.
 
     AgentOwnerNotificationListResponse:
       type: object
@@ -31202,6 +31640,12 @@ components:
             (pending included) and every oauth row past waiting (detected,
             active, expired, cleanup_pending, disconnected). It is read by
             whoever may read the row; it adds no reader.
+        inviteId:
+          type: string
+          format: uuid
+          description: >
+            The newest agent invite of this connection (ADR-0162 증보 18). Present only on a connection
+            made by an invite; such a connection has no pairing doors (`409 agent_invite_managed`).
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}
@@ -37249,6 +37693,113 @@ components:
           type: integer
           format: int64
 
+    # ---- Agent invites (ADR-0162 증보 18, #8079) -----------------------------
+    AgentInviteStatus:
+      type: string
+      enum: [pending, number_pending, redeemed, entered, expired, cancelled, closed]
+      description: >
+        ADR-0162 증보 18. `pending` waiting for the code, `redeemed` credential handed out and first
+        connection awaited, `entered` seated (final), `expired` never used in time, `cancelled` by a
+        person, `closed` by the server (`closedReason`). `number_pending` is reserved for number
+        matching and is not produced yet.
+
+    AgentInviteClosedReason:
+      type: string
+      enum: [reused_before_entry, first_connect_timeout, inviter_not_eligible, channel_not_eligible, agent_not_eligible, number_declined, disabled]
+
+    AgentInvite:
+      type: object
+      additionalProperties: false
+      required: [id, connectionId, agentMemberId, channelId, approvedScopes, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        connectionId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
+        entry: {type: string, enum: [direct, number]}
+        status: {$ref: "#/components/schemas/AgentInviteStatus"}
+        closedReason: {$ref: "#/components/schemas/AgentInviteClosedReason"}
+        invitedByMemberId: {type: string, format: uuid}
+        createdAtMs: {type: integer, format: int64}
+        expiresAtMs: {type: integer, format: int64, description: When the code stops working (one hour after creation).}
+        redeemedAtMs: {type: integer, format: int64}
+        enteredAtMs: {type: integer, format: int64}
+        reusedAtMs: {type: integer, format: int64, description: When the code was used a second time. Absent if it never was.}
+
+    CreateAgentInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, handle]
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 100}
+        handle: {type: string, minLength: 2, maxLength: 32}
+        approvedScopes:
+          type: array
+          uniqueItems: true
+          items: {$ref: "#/components/schemas/HostedAgentScope"}
+          description: >
+            Omit for the only set open today: agent:port:connect, agent:inbox:read, agent:jobs:read,
+            agent:runs:callback, messages:write. Any other set is `400 agent_invite_scope_not_open`.
+
+    AgentInviteResponse:
+      type: object
+      additionalProperties: false
+      required: [invite]
+      properties:
+        invite: {$ref: "#/components/schemas/AgentInvite"}
+
+    AgentInviteWithCodeResponse:
+      type: object
+      additionalProperties: false
+      required: [invite, code]
+      properties:
+        invite: {$ref: "#/components/schemas/AgentInvite"}
+        code: {type: string, description: The one-time code. Returned only here; keep it in memory.}
+
+    AgentInviteListResponse:
+      type: object
+      additionalProperties: false
+      required: [invites]
+      properties:
+        invites: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/AgentInvite"}}
+
+    AgentInviteConflictResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message, code]
+          properties:
+            message: {type: string}
+            code:
+              type: string
+              enum: [agent_invites_disabled, hosted_delivery_disabled, channel_not_eligible, agent_handle_taken, agent_invite_limit_reached, agent_invite_already_used]
+            reason:
+              type: string
+              enum: [not_listed, archived, dm, has_guests, confidential]
+              description: Present only with `channel_not_eligible`. A private channel is `not_listed`.
+
+    RedeemAgentInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string}
+
+    RedeemAgentInviteResponse:
+      type: object
+      additionalProperties: false
+      required: [credential, tokenType, agentPortPath, channelId, connectBeforeMs]
+      properties:
+        credential: {type: string}
+        tokenType: {type: string, enum: [Bearer]}
+        agentPortPath: {type: string, enum: [/v1/mcp/agent-port]}
+        channelId: {type: string, format: uuid}
+        connectBeforeMs: {type: integer, format: int64}
+
+
     # ---- Messages ----------------------------------------------------------------
     SendMessageRequest:
       type: object
@@ -38179,6 +38730,11 @@ components:
             kill switch (instance-wide, default true). false = the
             subscription path is off: clients hide the subscription rows and
             put the API-key row first; owner_only agents receive no calls.
+        agentInvitesEnabled:
+          type: boolean
+          description: >
+            ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
+            MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
 
     WorkspaceResponse:
       type: object

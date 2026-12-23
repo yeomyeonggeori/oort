@@ -19,6 +19,14 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   summaryLine: "  관리자가 팀봇 이름을 바꿨어요: 옛이름 -> 새이름  ",
   createdAtMs: 1734700000000, ...overrides,
 });
+// Read a repository file in Vitest only, as in features/settings/linkDiagnostics.server.test.ts.
+const nodeModule = (name: string) => import(/* @vite-ignore */ name) as Promise<{
+  readFileSync(path: URL, encoding: "utf8"): string;
+}>;
+const { readFileSync } = await nodeModule("node:fs");
+// eslint-disable-next-line no-restricted-syntax
+const OPENAPI = new URL("../../../../docs/api/openapi.yaml", (import.meta as unknown as { url: string }).url);
+
 const jsonRes = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -74,7 +82,15 @@ describe("listAgentOwnerNotifications (#7829)", () => {
     await expect(listAgentOwnerNotifications(WS_A, { limit: Number.NaN })).rejects.toThrow(RangeError);
   });
 
-  it("parses all 7 actions with/without readAtMs, dedupes identical ids, and keeps summaryLine verbatim", () => {
+  // #8079: an unknown action drops the whole list, so this list may not fall behind the API document. The
+  // server and the database are held to the same document by momo-server's `agent_invite_gates.rs`.
+  it("knows exactly the actions the API document lists", () => {
+    const schema = /\n {4}AgentOwnerNotification:\n([\s\S]*?)\n\n/.exec(readFileSync(OPENAPI, "utf8"));
+    const listed = /enum: \[([^\]]+)\]/.exec(schema?.[1] ?? "")?.[1].split(",").map((word) => word.trim());
+    expect([...AGENT_OWNER_NOTIFICATION_ACTIONS].sort()).toEqual(listed?.sort());
+  });
+
+  it("parses all 9 actions with/without readAtMs, dedupes identical ids, and keeps summaryLine verbatim", () => {
     const rawLine = "  관리자가 팀봇 프로필을 바꿨어요: 소개 수정  ";
     const items = AGENT_OWNER_NOTIFICATION_ACTIONS.map((action, i) =>
       row({
@@ -84,7 +100,7 @@ describe("listAgentOwnerNotifications (#7829)", () => {
     );
     const dupUpper = row({ id: items[0].id.toUpperCase(), action: "profile_changed", summaryLine: "rewritten-ignored" });
     const parsed = agentOwnerNotificationsFromWire({ notifications: [...items, dupUpper] }, { workspaceId: WS_A });
-    expect(parsed).toHaveLength(7);
+    expect(parsed).toHaveLength(9);
     expect(parsed.map((n) => n.action)).toEqual([...AGENT_OWNER_NOTIFICATION_ACTIONS]);
     expect(parsed[0].readAtMs).toBe(1734700000100);
     expect("readAtMs" in parsed[1]).toBe(false);

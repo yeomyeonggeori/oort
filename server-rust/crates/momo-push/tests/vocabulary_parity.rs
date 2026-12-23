@@ -100,6 +100,39 @@ fn push_category_variants_from_server(source: &str) -> Vec<String> {
     out
 }
 
+/// Reasons the server and the relay know and the phone app does not yet (ADR-0162 증보 18 IV7: the
+/// phone's list is AO-5's). An app that meets one shows the relay's fixed sentence. **AO-5 empties this
+/// list**; the test below fails while a name here is already in the app, so it cannot be forgotten.
+const PHONE_LEARNS_LATER: [&str; 2] = ["agent_invite_entered", "agent_invite_reused"];
+
+/// The `push_system` reasons a producer may write, the notifier's vocabulary and the relay's agree
+/// (ADR-0162 증보 18 IV-T21).
+#[test]
+fn every_system_push_reason_is_known_to_the_notifier_and_the_relay() {
+    let server: BTreeSet<String> = push_reason_variants_from_server(&read_repo_file(
+        "server-rust/crates/momo-push/src/dispatch.rs",
+    ))
+    .into_iter()
+    .collect();
+    let relay_src = read_repo_file("server-rust/bins/momo-push-relay/src/dispatch.rs");
+    let relay = quoted_literals(
+        between(&relay_src, "const ALLOWED_REASONS: &[&str] = &[", "];"),
+        '"',
+    );
+    for reason in momo_outbox::PushSystemReason::ALL {
+        let name = reason.as_str();
+        assert_eq!(
+            momo_outbox::PushSystemReason::from_label(name),
+            Some(reason)
+        );
+        assert!(server.contains(name), "PushReason lacks {name}");
+        assert!(
+            relay.iter().any(|known| known == name),
+            "the relay lacks {name}"
+        );
+    }
+}
+
 /// HN7: relay allow-list, server `PushReason`, mobile JS `PUSH_REASONS`, Swift NSE parser,
 /// Swift push-action core, and sim-check must spell the exact same closed reason vocabulary
 /// (including `huddle_start`).
@@ -156,8 +189,26 @@ fn push_reasons_match_across_server_relay_and_mobile() {
         "badge_sync must be registered in server PushReason"
     );
 
+    let relay_set: BTreeSet<&str> = relay.iter().map(String::as_str).collect();
+    assert_eq!(relay_set.len(), relay.len(), "duplicate relay reason");
+    assert_eq!(
+        relay_set, server_set,
+        "relay drifted from server PushReason"
+    );
+    for name in PHONE_LEARNS_LATER {
+        assert!(server_set.contains(name), "{name} is no server reason");
+        assert!(
+            !js.iter().any(|known| known == name),
+            "the phone knows {name} now: take it out of PHONE_LEARNS_LATER"
+        );
+    }
+    let phone_set: BTreeSet<&str> = server_set
+        .iter()
+        .copied()
+        .filter(|name| !PHONE_LEARNS_LATER.contains(name))
+        .collect();
+
     for (label, list) in [
-        ("relay ALLOWED_REASONS", &relay),
         ("mobile PUSH_REASONS", &js),
         ("Swift PushNotification.swift", &nse),
         ("Swift MomoPushActionCore.swift", &action),
@@ -166,7 +217,7 @@ fn push_reasons_match_across_server_relay_and_mobile() {
         let set: BTreeSet<&str> = list.iter().map(String::as_str).collect();
         assert_eq!(set.len(), list.len(), "duplicate entry in {label}");
         assert_eq!(
-            set, server_set,
+            set, phone_set,
             "{label} drifted from server PushReason ({list:?} vs {server:?})"
         );
     }

@@ -22,9 +22,16 @@
 //!   per-workspace counter row inside the insert, so no request can choose a number, and a refused
 //!   or failed insert rolls the counter back with it: every refusal below is returned before the
 //!   insert, so a refusal never burns a number.
+//! * **One owner (#8191, ADR-0236 D1).** A work item belongs to its home channel or to a project,
+//!   exactly one of the two (`work_item_owner_ck`). What this page says of a home channel is unchanged;
+//!   a project's item is judged by the project instead: seen by its current people only, edited and
+//!   reassigned by the project's roles (ADR-0236 D13 — being a workspace admin adds nothing), closed as
+//!   done by no one here (its stages will), and written only under [`item_for_write_in_tx`].
+//! * **The credential's reach is named by every caller** ([`Reach`]). A project's item exists for a
+//!   person's app session only; an agent and a developer connection get the 404 of an unknown number.
 //! * **One visibility predicate, one 404.** A work item is visible to an active member of its
 //!   home channel (not archived) — ADR-0222 D2, the same rule as the team board. Every read and
-//!   every write starts from [`VISIBLE_ITEM`]; a number the caller cannot see, a number that
+//!   every write starts from [`visible_item_sql`]; a number the caller cannot see, a number that
 //!   does not exist and another workspace's number (RLS) are the same 404 with the same body.
 //!   Authority (close, reassign) is judged only after visibility: the assignee while not a workspace
 //!   guest, or a workspace owner/admin (ADR-0222 증보 F1.1 「홈 채널 안의 활성 비게스트 사람인 현재
@@ -41,12 +48,17 @@
 //!   trigger (`work_item_people_guard`) refuses an agent assignee even without this check.
 //! * **One thin frame per change (#7264, ADR-0222 증보 H10).** Create, edit, close and reassign each
 //!   put one `work_item.changed` frame on the home channel's room in the same transaction — the id
-//!   and the number only, never the title or the description; the screen reads the item again.
+//!   and the number only, never the title or the description; the screen reads the item again. A
+//!   project's item puts it on each of its people's personal channels and on no room, without a time
+//!   (ADR-0236 D10). The emitter reads the owner itself ([`item_owner_in_tx`]).
 //! * **Editing (#7264, ADR-0222 증보 H5 · H7).** `PATCH` takes title, description, open status and due
 //!   date only (`deny_unknown_fields`); it neither closes nor reassigns. Moving 예정 ↔ 진행 중 is open to
 //!   any active non-guest person who sees the item; title, description and due date to the assignee,
 //!   the creator (등록한 사람) and a workspace admin who sees it. Each changed field leaves one
-//!   `server` line in the progress log naming the field, not its new text.
+//!   `server` line in the progress log naming the field, not its new text. A project's item also takes a
+//!   priority, and follows the project's own roles (above); its open status is not set by hand (409).
+
+use std::sync::LazyLock;
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
@@ -58,7 +70,7 @@ use momo_auth::dev_token::{
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
-use momo_db::PgConnection;
+use momo_db::{DbError, PgConnection};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -68,6 +80,10 @@ use crate::dto::{
     WorkItemDto, WorkItemPendingHandoffDto, WorkItemResponse,
 };
 use crate::error::ApiError;
+use crate::routes::projects::{
+    self, hold_project_for_work_in_tx, project_people_in_tx, project_role_in_tx,
+    visible_project_sql, ProjectRole,
+};
 use crate::routes::shared::{
     agent_tenant_tx, epoch_ms, require_human, workspace_scope, DbRejectable,
 };
@@ -96,6 +112,14 @@ const BAD_DESCRIPTION: &str =
 const BAD_UPDATE: &str =
     "body must be {title, description, openStatus: planned|in_progress, dueDate: YYYY-MM-DD} and nothing else";
 const NOT_ALLOWED_EDIT: &str = "only the assignee, the creator or a workspace admin can do this";
+const BAD_CREATE: &str = "body must be {title, homeChannelId, clientRequestId?} and nothing else";
+const ONE_OWNER: &str = "name either homeChannelId or projectId, not both";
+const NOT_ALLOWED_IN_PROJECT: &str = "only the assignee or a project lead can do this";
+const NOT_ALLOWED_EDIT_IN_PROJECT: &str =
+    "only the assignee, the creator or a project lead can do this";
+const BAD_ASSIGNEE_IN_PROJECT: &str = "assignee must be a person in the project";
+/// 409: the state of a project's item is not set by hand (ADR-0236 D6).
+pub const CODE_STATE_FROM_STAGES: &str = "work_item_state_from_stages";
 const NOT_ALLOWED_STATUS: &str = "only a workspace member in the channel can do this";
 /// Room frame type for one changed work item (`momo-relay` `ROOM_EVENTS`).
 const WORK_ITEM_CHANGED_FRAME_TYPE: &str = "work_item.changed";
@@ -107,7 +131,7 @@ pub const TITLE_MAX_CHARS: usize = 200;
 pub const DEFAULT_PAGE: i64 = 50;
 pub const MAX_PAGE: i64 = 100;
 
-/// See [`VISIBLE_ITEM`]; a macro only so that both constants are one text.
+/// See [`visible_item_sql`]; a macro only so that both constants are one text.
 macro_rules! title_above_floor {
     () => {
         "(w.title_message_seq IS NULL OR ms.history_from_seq IS NULL \
@@ -115,28 +139,85 @@ macro_rules! title_above_floor {
     };
 }
 
-/// The visibility predicate every route here starts from. `$1` is the workspace, `$2` the
-/// viewer. Same shape as the team board's (`momo_t3::work_board`): the home channel is not
-/// archived, the viewer sits in it, and the viewer is an active member — and, when the title came from
-/// a message (#8071, ADR-0222 증보 K2-4), the viewer's history starts at or before that message. A member
-/// who may not read the message gets the same answer as for an item that does not exist. The seq stays
-/// after the message is deleted, so deleting it opens nothing. [`TITLE_ABOVE_FLOOR`] is the same
-/// condition for the two handoff reads that name the title on their own.
-pub(crate) const VISIBLE_ITEM: &str = concat!(
-    "FROM work_item w \
-    JOIN channel c \
-      ON c.workspace_id = w.workspace_id AND c.id = w.home_channel_id AND c.archived_at IS NULL \
-    JOIN membership ms \
-      ON ms.workspace_id = w.workspace_id AND ms.channel_id = w.home_channel_id \
-     AND ms.member_id = $2 AND ms.left_at IS NULL \
-    JOIN member v \
-      ON v.workspace_id = w.workspace_id AND v.id = ms.member_id \
-     AND v.status = 'active' AND v.deleted_at IS NULL \
-   WHERE w.workspace_id = $1 AND ",
-    title_above_floor!()
+/// The channel half of [`visible_item_sql`]. Same shape as the team board's
+/// (`momo_t3::work_board`): the home channel is not archived, the viewer sits in it, and the viewer is
+/// an active member — and, when the title came from a message (#8071, ADR-0222 증보 K2-4), the viewer's
+/// history starts at or before that message. A member who may not read the message gets the same answer
+/// as for an item that does not exist. The seq stays after the message is deleted, so deleting it opens
+/// nothing. [`TITLE_ABOVE_FLOOR`] is the same condition for the two handoff reads that name the title on
+/// their own.
+const IN_HOME_CHANNEL: &str = concat!(
+    "(w.project_id IS NULL AND EXISTS ( \
+       SELECT 1 FROM channel c \
+         JOIN membership ms \
+           ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
+          AND ms.member_id = $2 AND ms.left_at IS NULL \
+         JOIN member v \
+           ON v.workspace_id = c.workspace_id AND v.id = ms.member_id \
+          AND v.status = 'active' AND v.deleted_at IS NULL \
+        WHERE c.workspace_id = w.workspace_id AND c.id = w.home_channel_id \
+          AND c.archived_at IS NULL AND ",
+    title_above_floor!(),
+    "))"
 );
 
-/// [`VISIBLE_ITEM`]'s history condition on its own, over the same aliases (`w` the item, `ms` the
+/// What the caller's credential reaches, on top of what the person sees. Every read and write of a work
+/// item names one, so a door that does not reach projects cannot leave it unsaid (ADR-0236 D4 · D9).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Reach<'a> {
+    /// A person's app session. `projects` is the operator's switch: off, a project's item is not there.
+    App { projects: bool },
+    /// An agent's bearer: channel items only, whatever seat, doer column or live lease it holds (D4).
+    Agent,
+    /// A developer connection: channel items only, inside its channels when it was narrowed to some (D9).
+    Connection { channels: Option<&'a [Uuid]> },
+}
+
+impl<'a> Reach<'a> {
+    pub(crate) fn of(projects: bool, dev: Option<&'a DevIdentity>) -> Self {
+        match dev {
+            None => Reach::App { projects },
+            Some(id) => Reach::Connection {
+                channels: id.channel_ids.as_deref(),
+            },
+        }
+    }
+
+    pub(crate) fn channels(self) -> Option<&'a [Uuid]> {
+        match self {
+            Reach::Connection { channels } => channels,
+            Reach::App { .. } | Reach::Agent => None,
+        }
+    }
+
+    fn projects(self) -> bool {
+        matches!(self, Reach::App { projects: true })
+    }
+}
+
+/// The visibility predicate every route here starts from: `FROM work_item w WHERE …`. `$1` is the
+/// workspace, `$2` the viewer. An item of a channel is judged by its home channel and an item of a
+/// project by [`visible_project_sql`]; each half names its own owner column, so a row reaches exactly
+/// one of them. Without the project half (every [`Reach`] but an app session's) such an item is not there.
+pub(crate) fn visible_item_sql(reach: Reach<'_>) -> &'static str {
+    static CHANNELS: LazyLock<String> = LazyLock::new(|| {
+        format!("FROM work_item w WHERE w.workspace_id = $1 AND {IN_HOME_CHANNEL}")
+    });
+    static CHANNELS_AND_PROJECTS: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "FROM work_item w WHERE w.workspace_id = $1 AND ({IN_HOME_CHANNEL} \
+               OR (w.home_channel_id IS NULL AND EXISTS (SELECT 1 {} AND p.id = w.project_id)))",
+            visible_project_sql()
+        )
+    });
+    if reach.projects() {
+        &CHANNELS_AND_PROJECTS
+    } else {
+        &CHANNELS
+    }
+}
+
+/// [`visible_item_sql`]'s history condition on its own, over the same aliases (`w` the item, `ms` the
 /// viewer's membership of its home channel).
 pub(crate) const TITLE_ABOVE_FLOOR: &str = title_above_floor!();
 
@@ -153,14 +234,16 @@ pub(crate) const ITEM_COLUMNS: &str = "w.id, w.number, w.title, w.home_channel_i
     w.on_behalf_of_member_id, w.created_by_member_id, w.created_at, w.closed_at, \
     w.closed_by_member_id, \
     CASE WHEN w.state = 'open' THEN COALESCE(w.open_status, 'planned') END, w.due_on, \
-    ROW(w.description, w.created_via, w.closed_via, w.title_source)";
+    ROW(w.description, w.created_via, w.closed_via, w.title_source, w.project_id, w.priority, \
+        w.accepted_at IS NOT NULL)";
 
-// SQLx maps tuples up to 16 columns. The last column groups four nullable texts.
+// SQLx maps tuples up to 16 columns. The last column groups the four nullable texts, then the owning
+// project, its priority and whether a person accepted it.
 pub(crate) type ItemRow = (
     Uuid,
     i64,
     String,
-    Uuid,
+    Option<Uuid>,
     String,
     Uuid,
     Option<Uuid>,
@@ -177,8 +260,16 @@ pub(crate) type ItemRow = (
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<Uuid>,
+        Option<String>,
+        bool,
     ),
 );
+
+/// The project that owns the item; `None` for a channel's.
+pub(crate) fn project_of(row: &ItemRow) -> Option<Uuid> {
+    row.15 .4
+}
 
 /// ADR-0222 증보 K2-6: a title that came from a channel message is message text. A developer connection
 /// gets it only while its own reach includes reading messages (scope, workspace cap and role cap, all
@@ -202,7 +293,15 @@ pub(crate) fn withhold_message_title(
     row
 }
 
-pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDto>) -> WorkItemDto {
+/// The answer to `viewer`. A time that would tell when a person's connection worked is left out for
+/// everyone else — the assignee, a lead and a workspace admin too (ADR-0236 D8 「시각」). An allow list: only
+/// what a person made in the app shows its time to all. (A project's item also gets an id that carries no
+/// time, see `create_in_tx`.)
+pub(crate) fn dto(
+    row: ItemRow,
+    pending_handoff: Option<WorkItemPendingHandoffDto>,
+    viewer: Uuid,
+) -> WorkItemDto {
     let (
         id,
         number,
@@ -219,20 +318,24 @@ pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDt
         closed_by,
         open_status,
         due_on,
-        (description, created_via, closed_via, title_source),
+        (description, created_via, closed_via, title_source, project_id, priority, accepted),
     ) = row;
+    let shows_created_at = project_id.is_none() || created_via.is_none() || created_by == viewer;
     WorkItemDto {
         id: id.to_string(),
         number,
         title,
-        home_channel_id: home_channel_id.to_string(),
+        home_channel_id: home_channel_id.map(|id| id.to_string()),
+        project_id: project_id.map(|id| id.to_string()),
+        priority,
+        proposal: project_id.is_some() && !accepted,
         state,
         assignee_member_id: assignee.to_string(),
         doer_member_id: doer.map(|id| id.to_string()),
         requested_by_member_id: requested_by.to_string(),
         on_behalf_of_member_id: on_behalf_of.to_string(),
         created_by_member_id: created_by.to_string(),
-        created_at_ms: epoch_ms(created_at),
+        created_at_ms: shows_created_at.then(|| epoch_ms(created_at)),
         closed_at_ms: closed_at.map(epoch_ms),
         closed_by_member_id: closed_by.map(|id| id.to_string()),
         open_status,
@@ -359,34 +462,70 @@ pub(crate) fn checked_due_date(raw: &str) -> Result<chrono::NaiveDate, ApiError>
         .ok_or_else(|| ApiError::bad_request(BAD_UPDATE))
 }
 
-/// The seq of the message an item's title came from, `None` for every other item. Read by the two frame
-/// emitters themselves, so no caller can send a floored item to the whole room by leaving it out.
-pub(crate) async fn title_message_seq_in_tx(
+/// Who owns an item, as the two frame emitters need it.
+pub(crate) enum ItemOwner {
+    Channel {
+        home_channel_id: Uuid,
+        /// The seq of the message the title came from, `None` for every other item.
+        title_message_seq: Option<i64>,
+    },
+    Project(Uuid),
+}
+
+/// Read by the frame emitters themselves, so no caller can send a project's item or a floored one to a
+/// room by leaving something out.
+pub(crate) async fn item_owner_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     work_item_id: Uuid,
-) -> Result<Option<i64>, sqlx::Error> {
-    let seq: Option<Option<i64>> = sqlx::query_scalar(
-        "SELECT title_message_seq FROM work_item WHERE workspace_id = $1 AND id = $2",
+) -> Result<Option<ItemOwner>, sqlx::Error> {
+    let row: Option<(Option<Uuid>, Option<Uuid>, Option<i64>)> = sqlx::query_as(
+        "SELECT home_channel_id, project_id, title_message_seq FROM work_item \
+          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace_id)
     .bind(work_item_id)
     .fetch_optional(&mut *conn)
     .await?;
-    Ok(seq.flatten())
+    Ok(match row {
+        Some((Some(home_channel_id), None, title_message_seq)) => Some(ItemOwner::Channel {
+            home_channel_id,
+            title_message_seq,
+        }),
+        Some((None, Some(project), _)) => Some(ItemOwner::Project(project)),
+        // work_item_owner_ck refuses every other shape.
+        _ => None,
+    })
 }
 
-/// One thin `work_item.changed` room frame on the home channel, in the caller's transaction: the id
-/// and the number only (no title, no description). Listed in `momo-relay/tests/room_event_inventory.rs`.
+/// One thin `work_item.changed` in the caller's transaction, to whoever may see the item: the home
+/// channel's room, or the personal channel of each person in the project. The id and the number only (no
+/// title, no description). Listed in `momo-relay/tests/room_event_inventory.rs`.
 pub(crate) async fn emit_work_item_changed_frame_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    home_channel_id: Uuid,
     work_item_id: Uuid,
     work_item_number: i64,
-) -> Result<(), sqlx::Error> {
+) -> Result<(), DbError> {
+    let (home_channel_id, title_seq) =
+        match item_owner_in_tx(conn, workspace_id, work_item_id).await? {
+            Some(ItemOwner::Channel {
+                home_channel_id,
+                title_message_seq,
+            }) => (home_channel_id, title_message_seq),
+            Some(ItemOwner::Project(project)) => {
+                return emit_project_item_changed_frames_in_tx(
+                    conn,
+                    workspace_id,
+                    project,
+                    work_item_id,
+                    work_item_number,
+                )
+                .await;
+            }
+            None => return Ok(()),
+        };
     let channel = momo_messaging::cent_channel(workspace_id, home_channel_id);
-    let title_seq = title_message_seq_in_tx(conn, workspace_id, work_item_id).await?;
     let mut payload = json!({
         "channel": channel,
         "data": {
@@ -418,63 +557,168 @@ pub(crate) async fn emit_work_item_changed_frame_in_tx(
     Ok(())
 }
 
+/// ADR-0236 D10: a project has no room, so its frame goes to each person who sees the project in this
+/// transaction. Ids and the number, and no `ts`: the frame says that something changed, not when.
+async fn emit_project_item_changed_frames_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+) -> Result<(), DbError> {
+    let change = Uuid::new_v4();
+    for person in project_people_in_tx(conn, workspace_id, project_id).await? {
+        let channel = momo_messaging::read_state_channel(person);
+        let payload = json!({
+            "channel": channel,
+            "data": {
+                "type": WORK_ITEM_CHANGED_FRAME_TYPE,
+                "v": 1,
+                "payload": {
+                    "work_item_id": work_item_id.to_string(),
+                    "work_item_number": work_item_number,
+                    "project_id": project_id.to_string(),
+                }
+            },
+            "idempotency_key": format!(
+                "{channel}:{WORK_ITEM_CHANGED_FRAME_TYPE}:{work_item_id}:{change}"
+            ),
+        });
+        momo_outbox::emit_outbox(
+            &mut *conn,
+            workspace_id,
+            momo_outbox::OutboxKind::Broadcast,
+            "publish",
+            &payload,
+            None,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 fn body_error(message: &'static str) -> impl FnOnce(JsonRejection) -> ApiError {
     move |_rejection| ApiError::bad_request(message)
 }
 
-/// The visible item, locked for an update when `for_update`. `None` is every case the caller may
-/// not tell apart: no such number, not visible, another workspace (RLS).
+/// The visible item, for a read. `None` is every case the caller may not tell apart: no such number, not
+/// visible, out of the credential's reach, another workspace (RLS). A write takes
+/// [`item_for_write_in_tx`] instead.
 pub(crate) async fn visible_item_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    reach: Reach<'_>,
     viewer: Uuid,
     number: i64,
-    for_update: bool,
 ) -> Result<Option<ItemRow>, sqlx::Error> {
-    scoped_item_in_tx(conn, workspace_id, viewer, number, for_update, None).await
+    fetch_item_in_tx(conn, workspace_id, reach, viewer, number, "").await
 }
 
-async fn scoped_item_in_tx(
+async fn fetch_item_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    reach: Reach<'_>,
     viewer: Uuid,
     number: i64,
-    for_update: bool,
-    channels: Option<&[Uuid]>,
+    lock: &str,
 ) -> Result<Option<ItemRow>, sqlx::Error> {
-    // `NO KEY`: every writer of the item still waits its turn, but a child run's foreign key does not —
-    // see `lock_work_item_row_in_tx` (#8071, ADR-0222 증보 K7).
-    let lock = if for_update {
-        " FOR NO KEY UPDATE OF w"
-    } else {
-        ""
-    };
     let sql = format!(
-        "SELECT {ITEM_COLUMNS} {VISIBLE_ITEM} AND w.number = $3 \
-         AND ($4::uuid[] IS NULL OR w.home_channel_id = ANY($4)){lock}"
+        "SELECT {ITEM_COLUMNS} {} AND w.number = $3 \
+         AND ($4::uuid[] IS NULL OR w.home_channel_id = ANY($4)){lock}",
+        visible_item_sql(reach)
     );
     sqlx::query_as::<_, ItemRow>(&sql)
         .bind(workspace_id)
         .bind(viewer)
         .bind(number)
-        .bind(channels)
+        .bind(reach.channels())
         .fetch_optional(&mut *conn)
         .await
 }
 
-/// Close and reassign: the assignee while an active non-guest member, or a workspace owner/admin
-/// (ADR-0222 증보 F1.1). The caller's role is read on this request, so an assignee demoted to guest
-/// (or with no active role) is refused from the next request on (F1.2).
+/// The visible item, locked for a write: the one way every write route takes an item. A project's item
+/// is written only while its project is held and still active — the project's row comes before the
+/// item's in the lock order (ADR-0236 「잠금 순서」), so its owner is read first without a lock. An archived
+/// project is a 409.
+pub(crate) async fn item_for_write_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    reach: Reach<'_>,
+    caller: Uuid,
+    number: i64,
+) -> DbRejectable<ItemRow> {
+    let not_found = || Ok(Err(ApiError::not_found(NOT_FOUND)));
+    let mut project = None;
+    if reach.projects() {
+        let Some(item) = visible_item_in_tx(conn, workspace_id, reach, caller, number).await?
+        else {
+            return not_found();
+        };
+        project = project_of(&item);
+    }
+    if let Some(project) = project {
+        match hold_project_for_work_in_tx(conn, workspace_id, caller, project).await? {
+            Ok(()) => {}
+            Err(refusal) if refusal.status == StatusCode::NOT_FOUND => return not_found(),
+            Err(refusal) => return Ok(Err(refusal)),
+        }
+    }
+    // `NO KEY`: every writer of the item still waits its turn, but a child run's foreign key does not —
+    // see `lock_work_item_row_in_tx` (#8071, ADR-0222 증보 K7).
+    let item = fetch_item_in_tx(
+        conn,
+        workspace_id,
+        reach,
+        caller,
+        number,
+        " FOR NO KEY UPDATE OF w",
+    )
+    .await?;
+    match item {
+        // An owner other than the one held is a move between the two reads: closed, the caller asks again.
+        Some(item) if project_of(&item) == project => Ok(Ok(item)),
+        _ => not_found(),
+    }
+}
+
+/// Close and reassign. A channel's item: the assignee while an active non-guest member, or a workspace
+/// owner/admin (ADR-0222 증보 F1.1); the caller's role is read on this request, so an assignee demoted to
+/// guest (or with no active role) is refused from the next request on (F1.2). A project's item: the
+/// assignee or a lead of the project, both as they are now (ADR-0236 D13).
 async fn may_steer_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     caller: Uuid,
-    assignee: Uuid,
-) -> Result<bool, sqlx::Error> {
+    item: &ItemRow,
+) -> Result<bool, DbError> {
+    if let Some(project) = project_of(item) {
+        let role = project_role_in_tx(conn, workspace_id, project, caller).await?;
+        return Ok(match role {
+            Some(ProjectRole::Lead) => true,
+            Some(ProjectRole::Member) => caller == item.5,
+            None => false,
+        });
+    }
     let Some(role) = momo_auth::active_workspace_role(conn, workspace_id, caller).await? else {
         return Ok(false);
     };
-    Ok(role.is_admin() || (caller == assignee && role != momo_auth::WorkspaceRole::Guest))
+    Ok(role.is_admin() || (caller == item.5 && role != momo_auth::WorkspaceRole::Guest))
+}
+
+fn not_allowed_to_steer(item: &ItemRow) -> ApiError {
+    ApiError::forbidden(if project_of(item).is_some() {
+        NOT_ALLOWED_IN_PROJECT
+    } else {
+        NOT_ALLOWED
+    })
+}
+
+fn state_from_stages() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        CODE_STATE_FROM_STAGES,
+        "a project's work item moves with its stages",
+    )
 }
 
 /// `POST /v1/workspaces/{ws}/work-items` → 201.
@@ -488,22 +732,43 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<WorkItemResponse>), ApiError> {
     let dev = work_session(&principal, full, dev, true)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    let Json(request) = body.map_err(body_error(
-        "body must be {title, homeChannelId, clientRequestId?} and nothing else",
-    ))?;
+    let Json(request) = body.map_err(body_error(BAD_CREATE))?;
+    // Both answers a channel request can get here stay the ones it got before projects.
+    if request.home_channel_id.is_none() && request.project_id.is_none() {
+        return Err(ApiError::bad_request(BAD_CREATE));
+    }
     let title = checked_title(&request.title)?;
-    let home_channel_id = Uuid::parse_str(&request.home_channel_id)
-        .map_err(|_| ApiError::bad_request("invalid homeChannelId"))?;
+    let owner = match (&request.home_channel_id, &request.project_id) {
+        (Some(home), None) => NewOwner::Channel(
+            Uuid::parse_str(home).map_err(|_| ApiError::bad_request("invalid homeChannelId"))?,
+        ),
+        (None, Some(project)) => NewOwner::Project(
+            Uuid::parse_str(project).map_err(|_| ApiError::bad_request("invalid projectId"))?,
+        ),
+        _ => return Err(ApiError::bad_request(ONE_OWNER)),
+    };
     if let Some(key) = &request.client_request_id {
         momo_messaging::validate_client_request_id(key)
             .map_err(|_| ApiError::bad_request("invalid clientRequestId"))?;
     }
-    if dev
-        .as_ref()
-        .and_then(|id| id.channel_ids.as_ref())
-        .is_some_and(|ids| !ids.contains(&home_channel_id))
-    {
-        return Err(ApiError::not_found(CHANNEL_NOT_FOUND));
+    let projects = state.projects_enabled;
+    match owner {
+        NewOwner::Channel(home_channel_id) => {
+            if dev
+                .as_ref()
+                .and_then(|id| id.channel_ids.as_ref())
+                .is_some_and(|ids| !ids.contains(&home_channel_id))
+            {
+                return Err(ApiError::not_found(CHANNEL_NOT_FOUND));
+            }
+        }
+        // Before the request key is looked at, and the answer an unknown project gets: a connection does
+        // not reach projects (ADR-0236 D9; WV-2c opens the one it is narrowed to), and off is off.
+        NewOwner::Project(_) => {
+            if dev.is_some() || !projects {
+                return Err(ApiError::not_found(projects::NOT_FOUND));
+            }
+        }
     }
     let caller = principal.member_id;
     let via_token = principal.token_id;
@@ -518,11 +783,12 @@ pub async fn create(
                     workspace_id,
                     caller,
                     via_token,
-                    home_channel_id,
+                    owner,
                     title,
                     CreateOrigin {
                         dev,
                         key: request.client_request_id,
+                        projects,
                     },
                 )
                 .await
@@ -536,14 +802,33 @@ pub async fn create(
             work_item: dto(
                 withhold_message_title(row, &principal, connection.as_ref()),
                 None,
+                caller,
             ),
         }),
     ))
 }
 
+/// The one owner a create names.
+#[derive(Clone, Copy)]
+enum NewOwner {
+    Channel(Uuid),
+    Project(Uuid),
+}
+
+impl NewOwner {
+    fn owns(self, row: &ItemRow) -> bool {
+        match self {
+            NewOwner::Channel(home) => row.3 == Some(home),
+            NewOwner::Project(project) => project_of(row) == Some(project),
+        }
+    }
+}
+
 struct CreateOrigin {
     dev: Option<DevIdentity>,
     key: Option<String>,
+    /// The operator's projects switch, for the [`Reach`] of a replay.
+    projects: bool,
 }
 
 async fn create_in_tx(
@@ -551,7 +836,7 @@ async fn create_in_tx(
     workspace_id: Uuid,
     caller: Uuid,
     via_token: Option<Uuid>,
-    home_channel_id: Uuid,
+    owner: NewOwner,
     title: String,
     origin: CreateOrigin,
 ) -> DbRejectable<ItemRow> {
@@ -575,28 +860,39 @@ async fn create_in_tx(
         None => return Ok(Err(ApiError::forbidden(NOT_A_MEMBER))),
         Some(_) => {}
     }
-    let channel_visible: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-           SELECT 1 FROM channel c \
-             JOIN membership ms \
-               ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
-              AND ms.member_id = $3 AND ms.left_at IS NULL \
-             JOIN member v \
-               ON v.workspace_id = c.workspace_id AND v.id = ms.member_id \
-              AND v.status = 'active' AND v.deleted_at IS NULL \
-            WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL)",
-    )
-    .bind(workspace_id)
-    .bind(home_channel_id)
-    .bind(caller)
-    .fetch_one(&mut *conn)
-    .await?;
-    if !channel_visible {
-        return Ok(Err(ApiError::not_found(CHANNEL_NOT_FOUND)));
+    match owner {
+        NewOwner::Project(project) => {
+            if let Err(refusal) =
+                hold_project_for_work_in_tx(conn, workspace_id, caller, project).await?
+            {
+                return Ok(Err(refusal));
+            }
+        }
+        NewOwner::Channel(home_channel_id) => {
+            let channel_visible: bool = sqlx::query_scalar(
+                "SELECT EXISTS ( \
+                   SELECT 1 FROM channel c \
+                     JOIN membership ms \
+                       ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
+                      AND ms.member_id = $3 AND ms.left_at IS NULL \
+                     JOIN member v \
+                       ON v.workspace_id = c.workspace_id AND v.id = ms.member_id \
+                      AND v.status = 'active' AND v.deleted_at IS NULL \
+                    WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL)",
+            )
+            .bind(workspace_id)
+            .bind(home_channel_id)
+            .bind(caller)
+            .fetch_one(&mut *conn)
+            .await?;
+            if !channel_visible {
+                return Ok(Err(ApiError::not_found(CHANNEL_NOT_FOUND)));
+            }
+        }
     }
 
     // The title can be edited later. Match the original normalized title digest and the
-    // immutable home, after checking visibility of both the request and any earlier item.
+    // immutable owner, after checking visibility of both the request and any earlier item.
     // Serialize before INSERT: even an ON CONFLICT attempt would run the numbering trigger.
     let digest = origin
         .key
@@ -617,13 +913,12 @@ async fn create_in_tx(
         .fetch_optional(&mut *conn)
         .await?;
         if let Some((number, hash)) = previous {
-            let channels = origin.dev.as_ref().and_then(|id| id.channel_ids.as_deref());
-            let Some(row) =
-                scoped_item_in_tx(conn, workspace_id, caller, number, false, channels).await?
+            let reach = Reach::of(origin.projects, origin.dev.as_ref());
+            let Some(row) = visible_item_in_tx(conn, workspace_id, reach, caller, number).await?
             else {
                 return Ok(Err(ApiError::not_found(NOT_FOUND)));
             };
-            if row.3 != home_channel_id || digest.as_ref() != Some(&hash) {
+            if !owner.owns(&row) || digest.as_ref() != Some(&hash) {
                 return Ok(Err(ApiError::new(
                     StatusCode::CONFLICT,
                     "clientRequestId already used",
@@ -634,13 +929,23 @@ async fn create_in_tx(
     }
 
     // ---- write: the number is the trigger's, every person column is the caller ----
+    let (home_channel_id, project_id) = match owner {
+        NewOwner::Channel(home) => (Some(home), None),
+        NewOwner::Project(project) => (None, Some(project)),
+    };
+    // A project's item gets a random id: the table's default is a v7, which spells the time it was made,
+    // and that time is not everyone's to know (see `dto`). What a person makes in the app is accepted from
+    // the start; anything else in a project is a proposal until a person takes it (ADR-0236 D8).
     let sql = format!(
         "WITH w AS ( \
-           INSERT INTO work_item (workspace_id, number, home_channel_id, title, \
+           INSERT INTO work_item (id, workspace_id, number, home_channel_id, title, \
                                   assignee_member_id, requested_by_member_id, \
                                   on_behalf_of_member_id, created_by_member_id, \
-                                  created_via, client_request_id, client_request_title_hash) \
-           VALUES ($1, 0, $2, $3, $4, $4, $4, $4, $5, $6, $7) \
+                                  created_via, client_request_id, client_request_title_hash, \
+                                  project_id, accepted_at) \
+           VALUES (CASE WHEN $8::uuid IS NULL THEN uuidv7() ELSE gen_random_uuid() END, \
+                   $1, 0, $2, $3, $4, $4, $4, $4, $5, $6, $7, $8, \
+                   CASE WHEN $8::uuid IS NOT NULL AND $5::text IS NULL THEN now() END) \
            RETURNING * ) \
          SELECT {ITEM_COLUMNS} FROM w"
     );
@@ -652,6 +957,7 @@ async fn create_in_tx(
         .bind(origin.dev.as_ref().map(|_| "dev"))
         .bind(origin.key)
         .bind(digest)
+        .bind(project_id)
         .fetch_one(&mut *conn)
         .await?;
     write_audit(
@@ -662,16 +968,19 @@ async fn create_in_tx(
             .target("work_item", row.0)
             .with_schema(
                 "momo.work_item.created.v1",
-                match &origin.dev {
-                    Some(id) => json!({"connection_id": crate::dev_access::connection_id(id)}),
-                    None => {
-                        json!({ "number": row.1, "home_channel_id": home_channel_id.to_string() })
+                match (&origin.dev, owner) {
+                    (Some(id), _) => json!({"connection_id": crate::dev_access::connection_id(id)}),
+                    (None, NewOwner::Channel(home)) => {
+                        json!({ "number": row.1, "home_channel_id": home.to_string() })
+                    }
+                    (None, NewOwner::Project(project)) => {
+                        json!({ "number": row.1, "project_id": project.to_string() })
                     }
                 },
             ),
     )
     .await?;
-    emit_work_item_changed_frame_in_tx(conn, workspace_id, home_channel_id, row.0, row.1).await?;
+    emit_work_item_changed_frame_in_tx(conn, workspace_id, row.0, row.1).await?;
     Ok(Ok(row))
 }
 
@@ -687,20 +996,15 @@ pub async fn get_one(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let viewer = principal.member_id;
+    let projects = state.projects_enabled;
     let connection = dev.clone();
     let row = settle_work_item_db(
         "work_items.get",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let Some(item) = scoped_item_in_tx(
-                    conn,
-                    workspace_id,
-                    viewer,
-                    number,
-                    false,
-                    dev.as_ref().and_then(|id| id.channel_ids.as_deref()),
-                )
-                .await?
+                let reach = Reach::of(projects, dev.as_ref());
+                let Some(item) =
+                    visible_item_in_tx(conn, workspace_id, reach, viewer, number).await?
                 else {
                     return Ok(Ok(None));
                 };
@@ -720,6 +1024,7 @@ pub async fn get_one(
             work_item: dto(
                 withhold_message_title(row, &principal, connection.as_ref()),
                 pending,
+                viewer,
             ),
         })
     })
@@ -750,24 +1055,30 @@ pub async fn close(
     };
     let caller = principal.member_id;
     let via_token = principal.token_id;
+    let projects = state.projects_enabled;
     let connection = dev.clone();
     let row = settle_work_item_db(
         "work_items.close",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let channels = dev.as_ref().and_then(|id| id.channel_ids.as_deref());
-                let Some(item) =
-                    scoped_item_in_tx(conn, workspace_id, caller, number, true, channels).await?
-                else {
-                    return Ok(Err(ApiError::not_found(NOT_FOUND)));
-                };
+                let reach = Reach::of(projects, dev.as_ref());
+                let item =
+                    match item_for_write_in_tx(conn, workspace_id, reach, caller, number).await? {
+                        Ok(item) => item,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
+                // ADR-0236 D6: a project's item is done by passing its last stage and by nothing else, and a
+                // connection does not cancel one either.
+                if project_of(&item).is_some() && (dev.is_some() || target_state == "done") {
+                    return Ok(Err(state_from_stages()));
+                }
                 if dev.is_some() && caller != item.5 {
                     return Ok(Err(ApiError::forbidden(
                         "only the assignee can close via a developer connection",
                     )));
                 }
-                if !may_steer_in_tx(conn, workspace_id, caller, item.5).await? {
-                    return Ok(Err(ApiError::forbidden(NOT_ALLOWED)));
+                if !may_steer_in_tx(conn, workspace_id, caller, &item).await? {
+                    return Ok(Err(not_allowed_to_steer(&item)));
                 }
                 if item.4 != "open" {
                     return Ok(Err(ApiError::new(
@@ -815,8 +1126,7 @@ pub async fn close(
                         ),
                 )
                 .await?;
-                emit_work_item_changed_frame_in_tx(conn, workspace_id, item.3, item.0, item.1)
-                    .await?;
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item.0, item.1).await?;
                 Ok(Ok(row))
             })
         })
@@ -826,6 +1136,7 @@ pub async fn close(
         work_item: dto(
             withhold_message_title(row, &principal, connection.as_ref()),
             None,
+            caller,
         ),
     }))
 }
@@ -846,6 +1157,7 @@ pub async fn set_assignee(
         Uuid::parse_str(&request.member_id).map_err(|_| ApiError::bad_request(BAD_ASSIGNEE))?;
     let caller = principal.member_id;
     let via_token = principal.token_id;
+    let projects = state.projects_enabled;
     let row = settle_work_item_db(
         "work_items.set_assignee",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -860,29 +1172,34 @@ pub async fn set_assignee(
                 // a pending handoff.
                 lock_member_for_handoff_serialization_in_tx(conn, workspace_id, new_assignee)
                     .await?;
-                let Some(item) =
-                    visible_item_in_tx(conn, workspace_id, caller, number, true).await?
-                else {
-                    return Ok(Err(ApiError::not_found(NOT_FOUND)));
-                };
+                let reach = Reach::App { projects };
+                let item =
+                    match item_for_write_in_tx(conn, workspace_id, reach, caller, number).await? {
+                        Ok(item) => item,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
                 // Lock ordering: work_item (above) -> work_item_handoff -> work_item_held_question.
                 let pending_handoff =
                     lock_pending_handoff_for_item_in_tx(conn, workspace_id, item.0).await?;
-                let ws_role = momo_auth::active_workspace_role(conn, workspace_id, caller).await?;
-                let ch_role = active_channel_role_in_tx(conn, workspace_id, item.3, caller).await?;
                 let item_is_open = item.4 == "open";
                 // ADR-0222 F1.1 · F1.4 · ADR-0229 R61 · R71:
                 // workspace admin or active non-guest current assignee may steer, and while a
                 // departure handoff is pending on an open item, a non-guest home-channel admin may
-                // also reassign it to an active non-guest human in the same home channel.
-                if !may_reassign_work_item(
-                    ws_role,
-                    ch_role,
-                    caller == item.5,
-                    item_is_open,
-                    pending_handoff.is_some(),
-                ) {
-                    return Ok(Err(ApiError::forbidden(NOT_ALLOWED)));
+                // also reassign it to an active non-guest human in the same home channel. A project's
+                // item has no handoff: its lead or its assignee hands it on (ADR-0236 D3 · D13).
+                let allowed = match item.3 {
+                    Some(home_channel_id) => may_reassign_work_item(
+                        momo_auth::active_workspace_role(conn, workspace_id, caller).await?,
+                        active_channel_role_in_tx(conn, workspace_id, home_channel_id, caller)
+                            .await?,
+                        caller == item.5,
+                        item_is_open,
+                        pending_handoff.is_some(),
+                    ),
+                    None => may_steer_in_tx(conn, workspace_id, caller, &item).await?,
+                };
+                if !allowed {
+                    return Ok(Err(not_allowed_to_steer(&item)));
                 }
                 if !item_is_open {
                     return Ok(Err(ApiError::new(
@@ -890,10 +1207,12 @@ pub async fn set_assignee(
                         "work item is already closed",
                     )));
                 }
-                if !is_eligible_work_item_assignee_in_tx(conn, workspace_id, item.3, new_assignee)
-                    .await?
-                {
-                    return Ok(Err(ApiError::bad_request(BAD_ASSIGNEE)));
+                if !may_own_work_in_tx(conn, workspace_id, &item, new_assignee).await? {
+                    return Ok(Err(ApiError::bad_request(if project_of(&item).is_some() {
+                        BAD_ASSIGNEE_IN_PROJECT
+                    } else {
+                        BAD_ASSIGNEE
+                    })));
                 }
                 let sql = format!(
                     "WITH w AS ( \
@@ -921,30 +1240,50 @@ pub async fn set_assignee(
                         ),
                 )
                 .await?;
-                if let Some(pending) = pending_handoff {
+                if let (Some(pending), Some(home_channel_id)) = (pending_handoff, item.3) {
                     resolve_handoff_and_release_questions_in_tx(
                         conn,
                         workspace_id,
                         pending.id,
                         item.0,
                         item.1,
-                        item.3,
+                        home_channel_id,
                         new_assignee,
                         caller,
                         via_token,
                     )
                     .await?;
                 }
-                emit_work_item_changed_frame_in_tx(conn, workspace_id, item.3, item.0, item.1)
-                    .await?;
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item.0, item.1).await?;
                 Ok(Ok(row))
             })
         })
         .await,
     )?;
     Ok(Json(WorkItemResponse {
-        work_item: dto(row, None),
+        work_item: dto(row, None, caller),
     }))
+}
+
+/// Whether `member` may be the item's assignee, or be on it with the others: an active non-guest person
+/// of its home channel, or of its project (ADR-0236 D1). The caller holds the item, and the project with it.
+pub(crate) async fn may_own_work_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    item: &ItemRow,
+    member: Uuid,
+) -> Result<bool, DbError> {
+    if let Some(project) = project_of(item) {
+        return Ok(project_role_in_tx(conn, workspace_id, project, member)
+            .await?
+            .is_some());
+    }
+    match item.3 {
+        Some(home_channel_id) => {
+            is_eligible_work_item_assignee_in_tx(conn, workspace_id, home_channel_id, member).await
+        }
+        None => Ok(false),
+    }
 }
 
 /// A `PATCH` body after its own checks, before any connection.
@@ -953,7 +1292,11 @@ struct WorkItemEdit {
     description: Option<Option<String>>,
     open_status: Option<&'static str>,
     due_on: Option<Option<chrono::NaiveDate>>,
+    priority: Option<Option<&'static str>>,
 }
+
+/// ADR-0236 D6; 없음 is no value.
+const PRIORITIES: [&str; 4] = ["urgent", "high", "normal", "low"];
 
 fn checked_edit(request: UpdateWorkItemRequest) -> Result<WorkItemEdit, ApiError> {
     let open_status = match request.open_status.as_deref() {
@@ -973,11 +1316,24 @@ fn checked_edit(request: UpdateWorkItemRequest) -> Result<WorkItemEdit, ApiError
             .due_date
             .map(|d| d.as_deref().map(checked_due_date).transpose())
             .transpose()?,
+        priority: request
+            .priority
+            .map(|p| {
+                p.map(|raw| {
+                    PRIORITIES
+                        .into_iter()
+                        .find(|known| *known == raw)
+                        .ok_or_else(|| ApiError::bad_request(BAD_UPDATE))
+                })
+                .transpose()
+            })
+            .transpose()?,
     };
     if edit.title.is_none()
         && edit.description.is_none()
         && edit.open_status.is_none()
         && edit.due_on.is_none()
+        && edit.priority.is_none()
     {
         return Err(ApiError::bad_request(BAD_UPDATE));
     }
@@ -999,16 +1355,20 @@ pub async fn update(
     let edit = checked_edit(request)?;
     let caller = principal.member_id;
     let via_token = principal.token_id;
+    let reach = Reach::App {
+        projects: state.projects_enabled,
+    };
     let row = settle_work_item_db(
         "work_items.update",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let row = match update_in_tx(conn, workspace_id, caller, via_token, number, edit)
-                    .await?
-                {
-                    Ok(row) => row,
-                    Err(refusal) => return Ok(Err(refusal)),
-                };
+                let row =
+                    match update_in_tx(conn, workspace_id, reach, caller, via_token, number, edit)
+                        .await?
+                    {
+                        Ok(row) => row,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
                 let mut handoffs =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[row.0]).await?;
                 let pending = handoffs.remove(&row.0);
@@ -1019,22 +1379,32 @@ pub async fn update(
     )?;
     let (row, pending) = row;
     Ok(Json(WorkItemResponse {
-        work_item: dto(row, pending),
+        work_item: dto(row, pending, caller),
     }))
 }
 
 async fn update_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    reach: Reach<'_>,
     caller: Uuid,
     via_token: Option<Uuid>,
     number: i64,
     edit: WorkItemEdit,
 ) -> DbRejectable<ItemRow> {
     use momo_db::sqlx::Connection as _;
-    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, true).await? else {
-        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    let item = match item_for_write_in_tx(conn, workspace_id, reach, caller, number).await? {
+        Ok(item) => item,
+        Err(refusal) => return Ok(Err(refusal)),
     };
+    let project = project_of(&item);
+    if project.is_none() && edit.priority.is_some() {
+        // A channel's item has no priority (ADR-0222 증보 H7): the answer the unknown field always got.
+        return Ok(Err(ApiError::bad_request(BAD_UPDATE)));
+    }
+    if project.is_some() && edit.open_status.is_some() {
+        return Ok(Err(state_from_stages()));
+    }
     // ADR-0222 증보 H5: 예정 ↔ 진행 중 — an active non-guest person who sees the item. H7: title,
     // description and due date — also the assignee, the creator or a workspace admin. The role is
     // read on this request, like close and reassign.
@@ -1042,8 +1412,20 @@ async fn update_in_tx(
     let Some(role) = role.filter(|r| *r != momo_auth::WorkspaceRole::Guest) else {
         return Ok(Err(ApiError::forbidden(NOT_ALLOWED_STATUS)));
     };
-    let edits_text = edit.title.is_some() || edit.description.is_some() || edit.due_on.is_some();
-    if edits_text && !(role.is_admin() || caller == item.5 || caller == item.9) {
+    let edits_text = edit.title.is_some() || edit.description.is_some();
+    if let Some(project) = project {
+        // ADR-0236 D13: the due date and the priority are any person's of the project, the words the
+        // assignee's, the creator's and a lead's. A workspace admin has no say of their own here.
+        if edits_text
+            && !(caller == item.5 || caller == item.9)
+            && project_role_in_tx(conn, workspace_id, project, caller).await?
+                != Some(ProjectRole::Lead)
+        {
+            return Ok(Err(ApiError::forbidden(NOT_ALLOWED_EDIT_IN_PROJECT)));
+        }
+    } else if (edits_text || edit.due_on.is_some())
+        && !(role.is_admin() || caller == item.5 || caller == item.9)
+    {
         return Ok(Err(ApiError::forbidden(NOT_ALLOWED_EDIT)));
     }
     if item.4 != "open" {
@@ -1056,7 +1438,7 @@ async fn update_in_tx(
     if edit.title.as_ref().is_some_and(|t| *t != item.2) {
         changed.push("work_item_title_changed");
     }
-    let (description, _, _, _) = &item.15;
+    let (description, _, _, _, _, priority, _) = &item.15;
     if edit.description.as_ref().is_some_and(|d| d != description) {
         changed.push("work_item_description_changed");
     }
@@ -1070,6 +1452,9 @@ async fn update_in_tx(
     }
     if edit.due_on.is_some_and(|d| d != item.14) {
         changed.push("work_item_due_date_changed");
+    }
+    if edit.priority.is_some_and(|p| p != priority.as_deref()) {
+        changed.push("work_item_priority_changed");
     }
     if changed.is_empty() {
         return Ok(Ok(item));
@@ -1090,6 +1475,7 @@ async fn update_in_tx(
                   description = CASE WHEN $4::boolean THEN $5::text ELSE description END, \
                   open_status = COALESCE($6::text, open_status), \
                   due_on = CASE WHEN $7::boolean THEN $8::date ELSE due_on END, \
+                  priority = CASE WHEN $11::boolean THEN $12::text ELSE priority END, \
                   title_source = CASE WHEN $9::boolean THEN NULL ELSE title_source END, \
                   title_message_id = CASE WHEN $9::boolean THEN NULL ELSE title_message_id END, \
                   title_message_seq = CASE WHEN $9::boolean THEN NULL ELSE title_message_seq END, \
@@ -1111,6 +1497,8 @@ async fn update_in_tx(
         .bind(edit.due_on.flatten())
         .bind(sets_title)
         .bind(sets_status)
+        .bind(edit.priority.is_some())
+        .bind(edit.priority.flatten())
         .fetch_one(&mut *sp)
         .await?;
     for code in &changed {
@@ -1119,7 +1507,6 @@ async fn update_in_tx(
             workspace_id,
             item.0,
             item.1,
-            item.3,
             caller,
             code,
         )
@@ -1141,7 +1528,7 @@ async fn update_in_tx(
             ),
     )
     .await?;
-    emit_work_item_changed_frame_in_tx(&mut sp, workspace_id, item.3, item.0, item.1).await?;
+    emit_work_item_changed_frame_in_tx(&mut sp, workspace_id, item.0, item.1).await?;
     sp.commit().await?;
     Ok(Ok(row))
 }

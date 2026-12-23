@@ -2531,7 +2531,9 @@ pub(crate) fn sanitized_gateway_error(raw: Option<&str>, gateway_secret: &str) -
     if value.is_empty() {
         return None;
     }
-    let mut value = value.to_string();
+    // Every oort envelope, whatever its name and wherever it starts in a token (an invite address
+    // carries its code after a `#`): ADR-0162 증보 18 「가리는 자리」.
+    let mut value = momo_wire::oort_envelope::mask_oort_envelopes(value, "[redacted-agent-token]");
     if gateway_secret.chars().count() >= MIN_REDACTABLE_SECRET_CHARS {
         value = value.replace(gateway_secret, "[redacted]");
     }
@@ -2589,9 +2591,6 @@ pub(crate) fn sanitized_gateway_error(raw: Option<&str>, gateway_secret: &str) -
 /// One token's redaction verdict (Swift's three regexes, :1561-1575).
 fn redact_token(token: &str) -> String {
     let trimmed = token.trim_matches(|c: char| matches!(c, '.' | ':' | '=' | '!' | '?'));
-    if trimmed.starts_with("momo_agent_v1.") && trimmed.matches('.').count() >= 2 {
-        return token.replace(trimmed, "[redacted-agent-token]");
-    }
     let lowered = trimmed.to_ascii_lowercase();
     let provider_shaped = ["sk-", "ghp_", "github_pat_", "ya29."]
         .iter()
@@ -3380,6 +3379,18 @@ mod tests {
             (
                 "auth failed for momo_agent_v1.5b1f4a2e-0000-4000-8000-000000000001.AAAAbbbb",
                 "[redacted-agent-token]",
+            ),
+            (
+                "opened https://x.test/v1/agent-invites/1#momo_ainv_v1.5b1f4a2e-0000-4000-8000-000000000001.AAAAbbbb",
+                "/1#[redacted-agent-token]",
+            ),
+            (
+                "ticket=momo_aclm_v1.5b1f4a2e-0000-4000-8000-000000000001.AAAAbbbb",
+                "ticket=[redacted-agent-token]",
+            ),
+            (
+                "pairing momo_pair_v1.5b1f4a2e-0000-4000-8000-000000000001.AAAAbbbb used",
+                "pairing [redacted-agent-token] used",
             ),
             (
                 "provider said sk-abcdefghijklmnop is bad",
