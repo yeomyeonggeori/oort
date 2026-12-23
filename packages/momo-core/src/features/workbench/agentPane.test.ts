@@ -169,6 +169,39 @@ describe("sanitizeDisplayText (D5)", () => {
     expect(out.masked).toBe(4);
   });
 
+  // #8153 · ADR-0162 증보 18 A15. 초대가 열리면 만료 없는 에이전트 자격이 이 화면을 지날 수 있다.
+  it("masks every oort credential whole, wherever it starts and before other shapes take a bite", () => {
+    const body = (tail: string) => ["00000000-0000-7000-8000-000000000001", tail].join(".");
+    const secret = ["AAAA", "sk", "abcdefghijklmnopqrstuvwxyz"].join("-");
+    for (const name of ["agent", "pair", "ainv", "aclm", "oauth_at", "devr", "someday"]) {
+      const value = `momo_${name}_v1.${body(secret)}`;
+      for (const [before, after] of [
+        ["curl -d ", " done"],
+        ["https://team.example.test/v1/agent-invites/1#", "\n"],
+        ['{"credential":"', '"}'],
+      ] as const) {
+        expect(sanitizeDisplayText(`${before}${value}${after}`)).toMatchObject({
+          text: `${before}${CREDENTIAL_MASK}${after}`,
+          masked: 1,
+        });
+      }
+      expect(sanitizeDisplayText(`Authorization: Bearer ${value}/more+text`)).toMatchObject({
+        text: `Authorization: Bearer ${CREDENTIAL_MASK}`,
+        masked: 1,
+      });
+    }
+    const words = "momo_app.agent_invite · momo_agent_v1 · momo_notifier 역할";
+    expect(sanitizeDisplayText(words)).toMatchObject({ text: words, masked: 0 });
+  });
+
+  it("masks before it cuts, so a credential on the cut never shows a half", () => {
+    const value = `momo_agent_v1.00000000-0000-7000-8000-000000000001.${"Z".repeat(43)}`;
+    const out = sanitizeDisplayText(`${"a".repeat(SANITIZE_FIELD_MAX / 2 - 20)}${value} ${"b".repeat(SANITIZE_FIELD_MAX)}`);
+    expect(out.truncated).toBe(true);
+    expect(out.text).not.toContain("momo_agent");
+    expect(out.text).not.toContain("ZZZ");
+  });
+
   it("returns empty text for non-strings", () => {
     expect(sanitizeDisplayText({ html: "<b>" }).text).toBe("");
   });
@@ -199,6 +232,29 @@ describe("agentPaneModel", () => {
     const cards = model.feed.filter((f) => f.type === "tool");
     expect(cards.map((c) => (c.type === "tool" ? c.card.kind : null))).toEqual(["read", "edit"]);
     expect(model.skipped).toBe(5);
+  });
+
+  it("shows no oort credential in any part of the pane", () => {
+    const value = `momo_agent_v1.00000000-0000-7000-8000-000000000001.${"Q".repeat(43)}`;
+    const half = Math.floor(value.length / 2);
+    const events = [
+      ev("agent.status", { phase: "thinking", run_status: "running", plan: [{ content: `계획 ${value}`, status: "pending" }] }),
+      // 글은 조각으로 온다. 나뉘어 와도 이어 붙인 뒤에 가린다.
+      ev("agent.partial", { text_delta: `자격은 ${value.slice(0, half)}` }),
+      ev("agent.partial", { text_delta: `${value.slice(half)} 이에요` }),
+      tool("bash", `curl -H 'X: ${value}'`),
+      ev("approval.requested", { options: [] }),
+    ];
+    const model = agentPaneModel({
+      session: session({ label: `일 ${value}`, tool: value }),
+      events,
+      truncated: false,
+      viewerMemberId: OWNER,
+      hostName: value,
+    });
+    expect(model.permission?.preview?.masked).toBe(1);
+    expect(model.feed.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(model)).not.toMatch(/momo_agent_v1|QQQ/);
   });
 
   it("ignores events of another session", () => {

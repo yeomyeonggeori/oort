@@ -166,6 +166,8 @@ function AgentInvitePanel({
     launch.mode === "open" ? { invite: launch.invite, code: null } : null
   );
   const [issuedName, setIssuedName] = useState("");
+  /** 내보내고 다시 초대하는 에이전트의 이름. 새 장의 제목이 그 이름을 이어 부른다. */
+  const [reinvited, setReinvited] = useState<string | null>(null);
   const [issuing, setIssuing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -375,6 +377,7 @@ function AgentInvitePanel({
     }
     const seed = agentInviteSeed("generic", formatMessage, directory.members);
     setKind("generic");
+    setReinvited(agent?.displayName ?? null);
     setDraft(agent === null ? seed : nextAgentInviteDraft({ displayName: agent.displayName, handle: agent.handle }));
     setLive(null);
     setCopyFailed(false);
@@ -416,7 +419,7 @@ function AgentInvitePanel({
     );
     return (
       <>
-        <DialogHeader icon={<Bot aria-hidden="true" />} iconTone="agent" title={formatMessage("hostedAgents.invite.title", { name: kindName })} />
+        <DialogHeader icon={<Bot aria-hidden="true" />} iconTone="agent" title={formatMessage("hostedAgents.invite.title", { name: reinvited ?? kindName })} />
         <DialogBody>
           <div className="flex flex-col gap-1">
             <label htmlFor="agent-invite-name" className="text-label text-ink-muted">

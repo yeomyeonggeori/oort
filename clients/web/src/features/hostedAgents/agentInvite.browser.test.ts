@@ -555,6 +555,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         await press(page, "agent-invite-evict-and-invite");
         await page.getByTestId("agent-invite-copy").waitFor();
         expect(backend.disconnects).toEqual([connectionId(1)]);
+        expect(await page.getByTestId("agent-invite-dialog").innerText()).toContain("Hermes 초대");
         expect(backend.creates).toEqual([]);
         await press(page, "agent-invite-copy");
         await page.getByTestId("agent-invite-preview").waitFor();
