@@ -5749,6 +5749,10 @@ paths:
         `closedAtMs` and `closedByMemberId` are left out unless the caller is a
         workspace admin; on a project's item being an admin does not change that.
         A `proposal` row is listed and is in neither count.
+        `view=mine_or_confirm` (#8202, ADR-0236 D7 · D10) is the caller's own work in one read: what
+        `view=mine` lists, and what waits for the caller's confirmation now whoever it is assigned to.
+        `counts` are of the same rows. Only its rows carry `now`. What waits in an archived project is not
+        answered there, so it is listed only when it is assigned to the caller.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5757,14 +5761,16 @@ paths:
         - name: view
           in: query
           required: false
-          description: "`mine` (assigned to the caller) or `team` (default)."
+          description: >
+            `mine` (assigned to the caller), `mine_or_confirm` (that, and what the caller is the one to
+            confirm now) or `team` (default). App sessions only.
           schema:
             type: string
-            enum: [mine, team]
+            enum: [mine, mine_or_confirm, team]
         - name: assignee
           in: query
           required: false
-          description: A member id. The team view only; with `view=mine` it is a 400.
+          description: A member id. The team view only; with another `view` it is a 400.
           schema:
             type: string
             format: uuid
@@ -30847,6 +30853,40 @@ components:
             channel the caller is in; else `working` while an unfinished run bound to
             the item is in a channel the caller is in; else `none`. A closed item is
             `none`.
+        now:
+          $ref: "#/components/schemas/WorkItemNow"
+    WorkItemNow:
+      type: object
+      description: >
+        On every row of `listWorkItems` with `view=mine_or_confirm`, and nowhere else (#8202, ADR-0236
+        D6 · D7 · D10): what one row of a person's own work says beside the item. It has no time in it. On a
+        channel's item `waitsFor` is empty, `yourTurn` is false and the rest is absent.
+      required: [waitsFor, yourTurn]
+      properties:
+        stageName: {type: string, description: 'What the stage `flow.stageId` is called now; absent on a proposal.'}
+        holderMemberId: {type: string, format: uuid, description: 'Who holds the open step: an agent, or the person whose tool does. Absent when nobody does and on a person''s stage (`flow.reviewerMemberId`).'}
+        waitsFor:
+          type: array
+          maxItems: 20
+          description: 'The items it waits for that are not done, by number: those the caller can see.'
+          items:
+            type: object
+            required: [number, title, state]
+            properties:
+              number: {type: integer, format: int64}
+              title: {type: string}
+              state: {type: string, enum: [open, cancelled]}
+        waitsForHidden:
+          type: boolean
+          description: >
+            Present and true when it also waits for an item the caller cannot see. Neither which nor how many is
+            told, and `flow.needs` of this view leaves it out too.
+        yourTurn:
+          type: boolean
+          description: >
+            It goes on when the caller answers: the open step is theirs to confirm (`confirmWorkItemStep`), or they
+            are the assignee and it waits for them to go on (`flow.halt` = `ask`). False in an archived
+            project. An approval card is not in this: `activity` tells of one.
     WorkItemToolReport:
       type: object
       description: >
@@ -30910,7 +30950,7 @@ components:
         needs:
           type: array
           maxItems: 20
-          description: 'Every item it waits for, by number. The titles are in `listWorkItemSteps`.'
+          description: 'Every item it waits for, by number. The titles are in `listWorkItemSteps`, and in `WorkItemNow` for what is not done.'
           items:
             type: object
             required: [number, state]

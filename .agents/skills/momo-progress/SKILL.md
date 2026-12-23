@@ -10,7 +10,7 @@ description: oort의 진척을 세거나 보고하기 전에 사용한다 — �
 ## 정본
 | 물음 | 정본 |
 |---|---|
-| 방향 · 이정표 | [ROADMAP](../../../ROADMAP.md) |
+| 방향 · 이정표 | [ROADMAP](../../../docs/planning/ROADMAP.md) |
 | 묶음(이번 승격에 든 것) | GitHub 마일스톤 — 승격 묶음마다 하나([PIPELINE](../../../docs/planning/PIPELINE.md) §5) |
 | 칸 하나의 계약 · 상태 | 이슈. 본문 머리의 `Cell:` 줄이 칸의 표시다 |
 | 지금 · 다음 | [CURRENT_STATE](../../../docs/planning/CURRENT_STATE.md) |

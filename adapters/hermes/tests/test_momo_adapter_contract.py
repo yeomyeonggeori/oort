@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-FIXTURE_DIR = REPO_ROOT / "research" / "11-agent-runtime" / "fixtures" / "hermes-adapter-contract-v0"
+FIXTURE_DIR = REPO_ROOT / "docs" / "research" / "11-agent-runtime" / "fixtures" / "hermes-adapter-contract-v0"
 sys.path.insert(0, str(REPO_ROOT / "adapters" / "hermes"))
 
 # The repo's static gate may run with a Python that can py_compile the adapter

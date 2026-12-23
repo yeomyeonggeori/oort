@@ -22,7 +22,7 @@ Use a fresh context under the approved orchestrator model (PIPELINE.md). Identif
 
 OmD's `omd-designer-review`, `omd-feel`, and `omd-final-qa` are supplementary generic
 checks. They do not replace this fresh-context reviewer, the oort rubric, or the local
-pre-flight. The root `DESIGN.md` is a non-authoritative Core v2 mirror; findings still cite
+pre-flight. `docs/design-system/DESIGN.md` is a non-authoritative Core v2 mirror; findings still cite
 `docs/design-system/README.md`. See `docs/design-system/OMD.md` for the boundary.
 
 Process:

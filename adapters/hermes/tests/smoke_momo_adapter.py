@@ -21,6 +21,7 @@ from typing import Any, Optional
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURE_PATH = (
     REPO_ROOT
+    / "docs"
     / "research"
     / "11-agent-runtime"
     / "fixtures"

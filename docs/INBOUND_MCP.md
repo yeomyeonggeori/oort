@@ -1,7 +1,7 @@
 # Inbound MCP v0 Runtime Skeleton
 
 > Status: MOMO-172 / GitHub #80 skeleton. Compile verified; runtime e2e is `runtime-unverified`.
-> Normative spec: [`research/11-agent-runtime/09-inbound-mcp-server-v0.md`](../research/11-agent-runtime/09-inbound-mcp-server-v0.md).
+> Normative spec: [`docs/research/11-agent-runtime/09-inbound-mcp-server-v0.md`](research/11-agent-runtime/09-inbound-mcp-server-v0.md).
 
 This document describes the server-side runtime shape added after the MOMO-163 spec/fixture ticket.
 It is not a complete MCP JSON-RPC server yet. The current code is a spec-to-code bridge inside

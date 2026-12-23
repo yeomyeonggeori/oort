@@ -1,8 +1,9 @@
 //! 업무 목록 거르기 (#7266, ADR-0222 증보 2026-12-14 H6 · H9 · D6) — `GET /v1/workspaces/{ws}/work-items`.
 //!
 //! ```text
-//! GET …/work-items?view=mine|team&assignee=&channel=&project=&doer=person|agent&dot=none|working|approval
-//!                 &group=open|done&cursor=&limit=   → 200 {workItems: [{…, activity}], counts, nextCursor?}
+//! GET …/work-items?view=mine|mine_or_confirm|team&assignee=&channel=&project=&doer=person|agent
+//!                 &dot=none|working|approval&group=open|done&cursor=&limit=
+//!                 → 200 {workItems: [{…, activity, now?}], counts, nextCursor?}
 //! ```
 //!
 //! * **Every filter is SQL inside [`visible_item_sql`].** The page, the cursor and the counts are read by the
@@ -24,19 +25,28 @@
 //!   `project=` asks for one project's. One the caller cannot see reads like an unknown id: no row, no
 //!   count. A proposal is listed and marked, and is in no count (D8). Who closed a project's item stays
 //!   with its assignee and creator: a workspace admin has no wider view of a project.
+//! * **「내 업무」 of the phone** (#8202, ADR-0236 D7 · D10) is `view=mine_or_confirm`: what is assigned to the
+//!   viewer, and what waits for the viewer's own confirmation whoever it is assigned to. `mine` and `team`
+//!   answer what they did. Only this view gives a row its [`WorkItemNowDto`], read in two statements however
+//!   many rows the page has. A title in it comes through [`visible_item_sql`]; of an item the viewer cannot
+//!   see, only that there is one is told, and its number goes out of `flow.needs` as well.
 //! * One entry point, [`list_in_tx`], so the developer-connection list (ADR-0216 L15) passes the same
 //!   predicate instead of a copy.
+
+use std::collections::{HashMap, HashSet};
 
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use momo_auth::{DevIdentity, Principal};
 use momo_db::sqlx::{self, Row as _};
-use momo_db::PgConnection;
+use momo_db::{DbError, PgConnection};
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
-use crate::dto::{WorkItemCountsDto, WorkItemListQuery, WorkItemListResponse, WorkItemListRowDto};
+use crate::dto::{
+    WorkItemCountsDto, WorkItemListQuery, WorkItemListResponse, WorkItemListRowDto, WorkItemNowDto,
+};
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, workspace_scope, DbRejectable};
 use crate::routes::work_item_flow::load_flow_views_in_tx;
@@ -44,6 +54,7 @@ use crate::routes::work_item_handoffs::{
     load_pending_handoffs_for_items_in_tx, settle_work_item_db,
 };
 use crate::routes::work_item_reports::load_tool_reports_in_tx;
+use crate::routes::work_item_steps::WorkItemNeedDto;
 use crate::routes::work_items::{
     dto, parse_number, project_of, visible_item_sql, withhold_message_title, work_session, ItemRow,
     Reach, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE,
@@ -83,11 +94,27 @@ const BY_AGENT: &str = "EXISTS (SELECT 1 FROM agent_run r \
 /// A project's item no person has accepted yet (ADR-0236 D8). Always false on a channel's item.
 const PROPOSAL: &str = "(w.project_id IS NOT NULL AND w.accepted_at IS NULL)";
 
-/// The filters, shared by the page and the counts. `$3` mine, `$4` assignee, `$5` channel, `$6` doer,
+/// The project of the item `w` is not archived: nothing is answered in one that is.
+const PROJECT_OPEN: &str = "EXISTS (SELECT 1 FROM project op \
+   WHERE op.workspace_id = w.workspace_id AND op.id = w.project_id AND op.archived_at IS NULL)";
+
+/// The open step of the item `w` waits for the viewer `$2` to confirm it (ADR-0236 D7): the rows of the
+/// inbox's 「내 확인 차례」. Only beside [`visible_item_sql`], which judges the seat.
+fn confirms_now() -> String {
+    format!(
+        "({PROJECT_OPEN} AND EXISTS (SELECT 1 FROM work_item_step cs \
+            WHERE cs.workspace_id = w.workspace_id AND cs.work_item_id = w.id AND cs.ended_at IS NULL \
+              AND cs.actor = 'person' AND cs.reviewer_member_id = $2))"
+    )
+}
+
+/// The filters, shared by the page and the counts. `$3` view, `$4` assignee, `$5` channel, `$6` doer,
 /// `$7` dot, `$8` connection channel restriction, `$9` project. 「내 작업」 is the assignee today; the participants join it with W9-A1's table.
 fn filters() -> String {
+    let confirms_now = confirms_now();
     format!(
-        " AND (NOT $3 OR w.assignee_member_id = $2) \
+        " AND ($3 = 'team' OR w.assignee_member_id = $2 \
+               OR ($3 = 'mine_or_confirm' AND {confirms_now})) \
           AND ($4::uuid IS NULL OR w.assignee_member_id = $4) \
           AND ($5::uuid IS NULL OR w.home_channel_id = $5) \
           AND ($6::text IS NULL OR ({BY_AGENT}) = ($6 = 'agent')) \
@@ -97,10 +124,34 @@ fn filters() -> String {
     )
 }
 
+/// Whose items the list is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum View {
+    /// Every item the viewer sees.
+    Team,
+    /// Assigned to the viewer.
+    Mine,
+    /// ... or waiting for the viewer's confirmation now.
+    MineOrConfirm,
+}
+
+impl View {
+    const ALL: [&'static str; 3] = ["mine", "mine_or_confirm", "team"];
+
+    /// The word of the query, of the cursor's fingerprint and of `$3` in [`filters`].
+    fn name(self) -> &'static str {
+        match self {
+            View::Team => "team",
+            View::Mine => "mine",
+            View::MineOrConfirm => "mine_or_confirm",
+        }
+    }
+}
+
 /// A checked list query. Built only by [`parse_list_query`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ListFilter {
-    pub mine: bool,
+    pub view: View,
     pub assignee: Option<Uuid>,
     pub channel: Option<Uuid>,
     pub project: Option<Uuid>,
@@ -113,7 +164,7 @@ pub(crate) struct ListFilter {
 
 impl ListFilter {
     fn is_default(&self) -> bool {
-        !self.mine
+        self.view == View::Team
             && self.assignee.is_none()
             && self.channel.is_none()
             && self.project.is_none()
@@ -126,7 +177,7 @@ impl ListFilter {
     fn fingerprint(&self) -> String {
         let mut canonical = format!(
             "v1|{}|{}|{}|{}|{}|{}",
-            if self.mine { "mine" } else { "team" },
+            self.view.name(),
             self.assignee.map(|id| id.to_string()).unwrap_or_default(),
             self.channel.map(|id| id.to_string()).unwrap_or_default(),
             self.doer.unwrap_or(""),
@@ -193,9 +244,13 @@ pub(crate) fn parse_list_query(
     query: &WorkItemListQuery,
     viewer: Uuid,
 ) -> Result<ListFilter, ApiError> {
-    let mine = one_of(query.view.as_deref(), &["mine", "team"], "view")? == Some("mine");
+    let view = match one_of(query.view.as_deref(), &View::ALL, "view")? {
+        Some("mine") => View::Mine,
+        Some("mine_or_confirm") => View::MineOrConfirm,
+        _ => View::Team,
+    };
     let assignee = uuid_param(query.assignee.as_deref(), "assignee")?;
-    if mine && assignee.is_some() {
+    if view != View::Team && assignee.is_some() {
         return Err(ApiError::bad_request(MINE_WITH_ASSIGNEE));
     }
     let done = one_of(query.group.as_deref(), &["open", "done"], "group")? == Some("done");
@@ -204,7 +259,7 @@ pub(crate) fn parse_list_query(
         return Err(ApiError::bad_request(DONE_OF_OTHERS));
     }
     Ok(ListFilter {
-        mine,
+        view,
         assignee,
         channel: uuid_param(query.channel.as_deref(), "channel")?,
         project: uuid_param(query.project.as_deref(), "project")?,
@@ -240,7 +295,7 @@ pub(crate) async fn list_in_tx(
     let rows = sqlx::query(&page_sql)
         .bind(workspace_id)
         .bind(viewer)
-        .bind(filter.mine)
+        .bind(filter.view.name())
         .bind(filter.assignee)
         .bind(filter.channel)
         .bind(filter.doer)
@@ -274,7 +329,7 @@ pub(crate) async fn list_in_tx(
     let (open, done): (i64, i64) = sqlx::query_as(&count_sql)
         .bind(workspace_id)
         .bind(viewer)
-        .bind(filter.mine)
+        .bind(filter.view.name())
         .bind(filter.assignee)
         .bind(filter.channel)
         .bind(filter.doer)
@@ -288,6 +343,95 @@ pub(crate) async fn list_in_tx(
         done: filter.done_countable.then_some(done),
     };
     Ok(Ok((page, counts)))
+}
+
+/// What one row of 「내 업무」 says beside its item, and the numbers in its `flow.needs` the viewer may read.
+#[derive(Debug, Default)]
+struct Now {
+    row: WorkItemNowDto,
+    seen_needs: HashSet<i64>,
+}
+
+/// [`Now`] of these project items of one page, all of them seen by `viewer`: two statements for all of them.
+async fn load_now_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    reach: Reach<'_>,
+    items: &[Uuid],
+) -> Result<HashMap<Uuid, Now>, DbError> {
+    if items.is_empty() {
+        return Ok(HashMap::new());
+    }
+    // An approval card is not a turn here: who decides one is judged card by card, and `activity` says that
+    // one waits (ADR-0222 H6).
+    let sql = format!(
+        "SELECT w.id, st.name AS stage_name, s.holder_member_id, \
+                (w.state = 'open' AND ({} \
+                   OR (w.halt IS NOT DISTINCT FROM 'ask' AND w.assignee_member_id = $2 AND {PROJECT_OPEN}))) AS your_turn \
+           FROM work_item w \
+           LEFT JOIN project_stage st ON st.workspace_id = w.workspace_id AND st.id = w.stage_id \
+           LEFT JOIN work_item_step s \
+             ON s.workspace_id = w.workspace_id AND s.work_item_id = w.id AND s.ended_at IS NULL \
+          WHERE w.workspace_id = $1 AND w.id = ANY($3)",
+        confirms_now()
+    );
+    let mut found = HashMap::with_capacity(items.len());
+    for row in sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(viewer)
+        .bind(items)
+        .fetch_all(&mut *conn)
+        .await?
+    {
+        let holder: Option<Uuid> = row.try_get("holder_member_id")?;
+        let now = Now {
+            row: WorkItemNowDto {
+                stage_name: row.try_get("stage_name")?,
+                holder_member_id: holder.map(|id| id.to_string()),
+                your_turn: row.try_get("your_turn")?,
+                ..WorkItemNowDto::default()
+            },
+            ..Now::default()
+        };
+        found.insert(row.try_get::<Uuid, _>("id")?, now);
+    }
+    let sql = format!(
+        "SELECT n.work_item_id, b.state, seen.number, seen.title \
+           FROM work_item_need n \
+           JOIN work_item b ON b.workspace_id = n.workspace_id AND b.id = n.needs_work_item_id \
+           LEFT JOIN LATERAL (SELECT w.number, w.title {} AND w.id = b.id) seen ON true \
+          WHERE n.workspace_id = $1 AND n.work_item_id = ANY($3) AND n.removed_at IS NULL \
+          ORDER BY n.work_item_id, b.number",
+        visible_item_sql(reach)
+    );
+    for row in sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(viewer)
+        .bind(items)
+        .fetch_all(&mut *conn)
+        .await?
+    {
+        let Some(now) = found.get_mut(&row.try_get::<Uuid, _>("work_item_id")?) else {
+            continue;
+        };
+        let state: String = row.try_get("state")?;
+        let waits = state != "done";
+        match (row.try_get("number")?, row.try_get("title")?) {
+            (Some(number), Some(title)) => {
+                now.seen_needs.insert(number);
+                if waits {
+                    now.row.waits_for.push(WorkItemNeedDto {
+                        number,
+                        title,
+                        state,
+                    });
+                }
+            }
+            _ => now.row.waits_for_hidden |= waits,
+        }
+    }
+    Ok(found)
 }
 
 /// `GET /v1/workspaces/{ws}/work-items` — app or work read scope (L15).
@@ -331,16 +475,17 @@ pub async fn list(
     let task_filter = filter.clone();
     let connection = dev.clone();
     let projects = state.projects_enabled;
-    let (rows, counts, mut pending, flows, mut reports) = settle_work_item_db(
+    let (rows, counts, mut pending, flows, mut reports, mut now) = settle_work_item_db(
         "work_items.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                let reach = Reach::of(projects, dev.as_ref());
                 let (rows, counts) = match list_in_tx(
                     conn,
                     workspace_id,
                     viewer,
                     &task_filter,
-                    Reach::of(projects, dev.as_ref()),
+                    reach,
                     before,
                     limit,
                 )
@@ -354,17 +499,29 @@ pub async fn list(
                     .filter(|row| project_of(row).is_some())
                     .map(|row| row.0)
                     .collect();
-                let flows = load_flow_views_in_tx(conn, workspace_id, &of_projects).await?;
+                let mut flows = load_flow_views_in_tx(conn, workspace_id, &of_projects).await?;
+                let now = if dev.is_none() && task_filter.view == View::MineOrConfirm {
+                    let now =
+                        load_now_in_tx(conn, workspace_id, viewer, reach, &of_projects).await?;
+                    for (item, flow) in &mut flows {
+                        let seen = now.get(item).map(|now| &now.seen_needs);
+                        flow.needs
+                            .retain(|(number, _)| seen.is_some_and(|seen| seen.contains(number)));
+                    }
+                    Some(now)
+                } else {
+                    None
+                };
                 let ids: Vec<Uuid> = shown().map(|row| row.0).collect();
                 let reports =
                     load_tool_reports_in_tx(conn, workspace_id, viewer, dev.is_some(), &ids)
                         .await?;
                 if dev.is_some() {
-                    return Ok(Ok((rows, counts, Default::default(), flows, reports)));
+                    return Ok(Ok((rows, counts, Default::default(), flows, reports, None)));
                 }
                 let pending =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &ids).await?;
-                Ok(Ok((rows, counts, pending, flows, reports)))
+                Ok(Ok((rows, counts, pending, flows, reports, now)))
             })
         })
         .await,
@@ -377,6 +534,10 @@ pub async fn list(
             let handoff = pending.remove(&row.0);
             let flow = flows.get(&row.0);
             let report = reports.remove(&row.0);
+            // A channel's item stands in no flow: it is in the view, and there is nothing to say.
+            let now = now
+                .as_mut()
+                .map(|now| now.remove(&row.0).unwrap_or_default().row);
             let mut item = dto(
                 withhold_message_title(row, &principal, connection.as_ref()),
                 handoff,
@@ -384,7 +545,11 @@ pub async fn list(
                 viewer,
             );
             item.tool_report = report;
-            WorkItemListRowDto { item, activity }
+            WorkItemListRowDto {
+                item,
+                activity,
+                now,
+            }
         })
         .collect();
     let next_cursor = more
@@ -417,13 +582,15 @@ mod tests {
         parsed(&raw).expect("a known key")
     }
 
-    /// 담당 거르기는 「팀 작업」에서만: `mine` + `assignee` is a 400, `team` + `assignee` is not.
+    /// 담당 거르기는 「팀 작업」에서만: `mine` · `mine_or_confirm` + `assignee` is a 400, `team` + `assignee` is not.
     #[test]
     fn the_assignee_filter_is_refused_in_my_view() {
         let me = Uuid::new_v4();
         let other = Uuid::new_v4().to_string();
-        let mine = parse_list_query(&query(&[("view", "mine"), ("assignee", &other)]), me);
-        assert_eq!(mine.unwrap_err().message, MINE_WITH_ASSIGNEE);
+        for view in ["mine", "mine_or_confirm"] {
+            let mine = parse_list_query(&query(&[("view", view), ("assignee", &other)]), me);
+            assert_eq!(mine.unwrap_err().message, MINE_WITH_ASSIGNEE, "{view}");
+        }
         let team = parse_list_query(&query(&[("view", "team"), ("assignee", &other)]), me).unwrap();
         assert_eq!(team.assignee, Some(other.parse().unwrap()));
         assert!(
@@ -470,12 +637,33 @@ mod tests {
             .is_err());
     }
 
+    /// The cursors handed out before `mine_or_confirm` existed still read, and it takes none of them (#8202).
+    #[test]
+    fn the_new_view_leaves_the_old_cursors_alone() {
+        let me = Uuid::new_v4();
+        let of = |raw: &[(&str, &str)]| parse_list_query(&query(raw), me).unwrap();
+        let mine = of(&[("view", "mine")]);
+        assert_eq!(mine.cursor_for(7), "72729e8cbd9e0b55.7");
+        let working = of(&[("view", "team"), ("dot", "working")]);
+        assert_eq!(working.cursor_for(7), "fdb260e814864e94.7");
+        let confirm = of(&[("view", "mine_or_confirm")]);
+        assert_eq!(
+            confirm.parse_cursor(&confirm.cursor_for(7)).unwrap(),
+            7,
+            "its own"
+        );
+        for other in ["7".to_string(), mine.cursor_for(7)] {
+            assert!(confirm.parse_cursor(&other).is_err(), "{other}");
+        }
+        assert!(mine.parse_cursor(&confirm.cursor_for(7)).is_err());
+    }
+
     fn keys(value: &serde_json::Value) -> BTreeSet<String> {
         value.as_object().unwrap().keys().cloned().collect()
     }
 
     /// D6 · H9 · ADR-0220 P4: the list hands out these fields and no other — no elapsed time, no
-    /// handled count, no rank, no last-activity time, nothing counted per person.
+    /// handled count, no rank, no last-activity time, nothing counted per person. `now` is held to the same.
     #[test]
     fn the_list_response_carries_no_time_count_or_rank_per_person() {
         let id = Uuid::new_v4().to_string();
@@ -514,6 +702,17 @@ mod tests {
             work_items: vec![WorkItemListRowDto {
                 item,
                 activity: "none".into(),
+                now: Some(WorkItemNowDto {
+                    stage_name: Some("확인".into()),
+                    holder_member_id: Some(id.clone()),
+                    waits_for: vec![WorkItemNeedDto {
+                        number: 2,
+                        title: "t".into(),
+                        state: "open".into(),
+                    }],
+                    waits_for_hidden: true,
+                    your_turn: true,
+                }),
             }],
             counts: WorkItemCountsDto {
                 open: 1,
@@ -525,6 +724,21 @@ mod tests {
         let expect = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
         assert_eq!(keys(&page), expect(&["workItems", "counts", "nextCursor"]));
         assert_eq!(keys(&page["counts"]), expect(&["open", "done"]));
+        let now = &page["workItems"][0]["now"];
+        assert_eq!(
+            keys(now),
+            expect(&[
+                "stageName",
+                "holderMemberId",
+                "waitsFor",
+                "waitsForHidden",
+                "yourTurn",
+            ])
+        );
+        assert_eq!(
+            keys(&now["waitsFor"][0]),
+            expect(&["number", "title", "state"])
+        );
         assert_eq!(
             keys(&page["workItems"][0]),
             expect(&[
@@ -549,6 +763,7 @@ mod tests {
                 "description",
                 "toolReport",
                 "activity",
+                "now",
             ])
         );
         // #8080 (ADR-0222 증보 K5): what someone else's coding tool last said, never when.
