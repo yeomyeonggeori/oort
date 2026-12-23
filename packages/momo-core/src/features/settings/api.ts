@@ -578,6 +578,8 @@ export interface WorkspaceIdentity {
    * 생긴다(D4 위반). 그래서 참으로 명시된 경우만 켬이다.
    */
   subscriptionAgentsEnabled: boolean;
+  /** 미리 승인한 에이전트 초대를 이 서버가 받는가(ADR-0162 증보 18). 참으로 명시된 때만 켬이다. */
+  agentInvitesEnabled?: boolean;
   /**
    * Member-readable projection of `workspace.settings.default_appearance`
    * (ADR-0174 증보 2026-11-30 W2, #6656). Omitted when unset or empty.
@@ -610,6 +612,7 @@ export async function fetchWorkspace(
     welcomeAgentMemberId?: unknown;
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
+    agentInvitesEnabled?: unknown;
     defaultAppearance?: unknown;
   };
   const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
@@ -621,6 +624,8 @@ export async function fetchWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
+  else delete normalized.agentInvitesEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
   else delete normalized.defaultAppearance;
   return normalized;
@@ -648,6 +653,7 @@ export async function renameWorkspace(
     welcomeAgentMemberId?: unknown;
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
+    agentInvitesEnabled?: unknown;
     defaultAppearance?: unknown;
   };
   const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
@@ -659,6 +665,8 @@ export async function renameWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
+  else delete normalized.agentInvitesEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
   else delete normalized.defaultAppearance;
   return normalized;

@@ -58,6 +58,14 @@ describe("permission preview hash (#3118)", () => {
       ok: false,
       reason: "display_altered",
     });
+    const withOort = { ...honest, input: `momo_ainv_v1.00000000-0000-7000-8000-000000000001.${"A".repeat(43)}` };
+    expect(checkPermissionPreview(withOort, permissionPreviewSha256(withOort))).toEqual({
+      ok: false,
+      reason: "display_altered",
+    });
+    // host가 이미 가린 글(`momo-workd` `redact.rs`)은 화면이 더 바꾸지 않으므로 그대로 서명할 수 있다.
+    const hostMasked = { ...honest, input: "curl -d [redacted credential]" };
+    expect(checkPermissionPreview(hostMasked, permissionPreviewSha256(hostMasked)).ok).toBe(true);
     const cut = { ...honest, truncated: true };
     expect(checkPermissionPreview(cut, permissionPreviewSha256(cut))).toEqual({
       ok: false,

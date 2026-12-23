@@ -54,7 +54,7 @@ describe("listChannelAccessNotifications (#7892)", () => {
       `/v1/workspaces/${WS_A}/channel-access-notifications`, `/v1/workspaces/${WS_A}/channel-access-notifications?limit=1`,
       `/v1/workspaces/${WS_A}/channel-access-notifications?limit=200`, `/v1/workspaces/${WS_A}/channel-access-notifications?limit=1`,
       `/v1/workspaces/${WS_A}/channel-access-notifications?limit=200`, `/v1/workspaces/${WS_A}/channel-access-notifications`,
-      `/v1/workspaces/${WS_A}/agent-owner-notifications`,
+      `/v1/workspaces/${WS_A}/agent-owner-notifications?include=invite`,
     ]);
     for (const c of calls.slice(0, 6)) {
       expect(c).toMatchObject({ method: "GET", cache: "no-store", body: undefined });

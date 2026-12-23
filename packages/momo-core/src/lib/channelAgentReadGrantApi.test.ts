@@ -38,7 +38,7 @@ describe("getChannelAgentReadGrant (#7887)", () => {
     await listAgentOwnerNotifications(WS_A);
     expect(calls).toEqual([
       { path: `/v1/workspaces/${WS_A}/channels/${CH_1}/agents/${AGENT_1}/read-grant`, search: "", method: "GET", cache: "no-store" },
-      { path: `/v1/workspaces/${WS_A}/agent-owner-notifications`, search: "", method: "GET", cache: undefined },
+      { path: `/v1/workspaces/${WS_A}/agent-owner-notifications`, search: "?include=invite", method: "GET", cache: undefined },
     ]);
     expect(direct).toMatchObject({ channelId: CH_1, agentMemberId: AGENT_1, effectiveTier: "mention_thread", grant: { tier: "history", approvedByMemberId: null }, lastRevokedAtMs: null });
     expect(JSON.stringify(direct)).not.toContain("hidden-room");
