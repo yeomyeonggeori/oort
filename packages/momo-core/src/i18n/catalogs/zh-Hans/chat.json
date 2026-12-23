@@ -11,5 +11,12 @@
   "chat.timeline.agentFallback": "智能体",
   "chat.menu.media": "照片和视频",
   "chat.menu.openMediaHint": "打开此对话的照片和视频列表。",
-  "chat.info.mediaHint": "查看此对话的所有照片和视频。"
+  "chat.info.mediaHint": "查看此对话的所有照片和视频。",
+  "chat.pressMenu.reply": "回复",
+  "chat.pressMenu.thread": "话题",
+  "chat.pressMenu.copy": "复制",
+  "chat.pressMenu.more": "更多",
+  "chat.pressMenu.back": "返回",
+  "chat.thread.replies": "回复",
+  "chat.thread.inDm": "与{name}的对话"
 }

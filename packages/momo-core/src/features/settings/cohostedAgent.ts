@@ -163,7 +163,9 @@ export function probeFromWire(value: unknown): CohostedProbe | null {
 export type CohostedRead =
   | { readonly kind: "ready"; readonly status: CohostedStatus }
   | { readonly kind: "hidden" }
-  | { readonly kind: "unknown" };
+  | { readonly kind: "unknown" }
+  /** 아무도 답하지 않았다(늦음 · 끊김). 운영자인지도 모르므로 「없음」도 「오류」도 아니다(#8182). */
+  | { readonly kind: "unreachable" };
 
 function path(workspaceId: string, tail = ""): string {
   return `/v1/workspaces/${encodeURIComponent(workspaceId)}/cohosted-agent${tail}`;
@@ -179,9 +181,9 @@ export async function fetchCohostedStatus(workspaceId: string): Promise<Cohosted
     if (error instanceof ApiError && (error.status === 403 || error.status === 404 || error.status === 405)) {
       return { kind: "hidden" };
     }
-    // 서버가 답하지 못한 경우(연결 끊김·시간 초과)는 이 카드의 일이 아니다: 페이지의 다른 절이 말한다.
-    // 서버가 답했는데 읽을 수 없거나 5xx 이면 운영자에게 보이는 오류다.
-    return error instanceof ApiError ? { kind: "unknown" } : { kind: "hidden" };
+    // 서버가 답했는데 읽을 수 없거나 5xx 이면 운영자에게 보이는 오류다. 답이 없었으면(연결 끊김·시간 초과) 모른다고 말한다:
+    // 「없음」으로 접으면 이미 보이던 카드와 로그인 단추가 느린 답 하나에 사라진다(#8182).
+    return { kind: error instanceof ApiError ? "unknown" : "unreachable" };
   }
 }
 

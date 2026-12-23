@@ -386,6 +386,40 @@ export const messageKeys = [
   "releaseNotes.v0149.vaultViewChanged",
   "releaseNotes.v0149.vaultViewTitle",
   "releaseNotes.v0149.vaultViewTryIt",
+  "releaseNotes.v0150.agentsLine1",
+  "releaseNotes.v0150.channelArchiveChanged",
+  "releaseNotes.v0150.channelArchiveTitle",
+  "releaseNotes.v0150.channelArchiveTryIt",
+  "releaseNotes.v0150.conversationsLine1",
+  "releaseNotes.v0150.conversationsLine2",
+  "releaseNotes.v0150.conversationsLine3",
+  "releaseNotes.v0150.dmAlertsChanged",
+  "releaseNotes.v0150.dmAlertsTitle",
+  "releaseNotes.v0150.dmAlertsTryIt",
+  "releaseNotes.v0150.emoticonsLine1",
+  "releaseNotes.v0150.emoticonsLine2",
+  "releaseNotes.v0150.emoticonsTopic",
+  "releaseNotes.v0150.findOrAskChanged",
+  "releaseNotes.v0150.findOrAskTitle",
+  "releaseNotes.v0150.findOrAskTryIt",
+  "releaseNotes.v0150.lookLine1",
+  "releaseNotes.v0150.lookTopic",
+  "releaseNotes.v0150.memoryByChannelChanged",
+  "releaseNotes.v0150.memoryByChannelTitle",
+  "releaseNotes.v0150.memoryByChannelTryIt",
+  "releaseNotes.v0150.nightIconChanged",
+  "releaseNotes.v0150.nightIconTitle",
+  "releaseNotes.v0150.nightIconTryIt",
+  "releaseNotes.v0150.pressMenuChanged",
+  "releaseNotes.v0150.pressMenuTitle",
+  "releaseNotes.v0150.pressMenuTryIt",
+  "releaseNotes.v0150.rightPlaceChanged",
+  "releaseNotes.v0150.rightPlaceTitle",
+  "releaseNotes.v0150.rightPlaceTryIt",
+  "releaseNotes.v0150.summary",
+  "releaseNotes.v0150.wordEmoticonChanged",
+  "releaseNotes.v0150.wordEmoticonTitle",
+  "releaseNotes.v0150.wordEmoticonTryIt",
   "releaseNotes.version.current",
   "releaseNotes.version.label",
   "releaseNotes.version.releasedOn"
@@ -778,6 +812,40 @@ export const argumentSpecs = {
   "releaseNotes.v0149.vaultViewChanged": {},
   "releaseNotes.v0149.vaultViewTitle": {},
   "releaseNotes.v0149.vaultViewTryIt": {},
+  "releaseNotes.v0150.agentsLine1": {},
+  "releaseNotes.v0150.channelArchiveChanged": {},
+  "releaseNotes.v0150.channelArchiveTitle": {},
+  "releaseNotes.v0150.channelArchiveTryIt": {},
+  "releaseNotes.v0150.conversationsLine1": {},
+  "releaseNotes.v0150.conversationsLine2": {},
+  "releaseNotes.v0150.conversationsLine3": {},
+  "releaseNotes.v0150.dmAlertsChanged": {},
+  "releaseNotes.v0150.dmAlertsTitle": {},
+  "releaseNotes.v0150.dmAlertsTryIt": {},
+  "releaseNotes.v0150.emoticonsLine1": {},
+  "releaseNotes.v0150.emoticonsLine2": {},
+  "releaseNotes.v0150.emoticonsTopic": {},
+  "releaseNotes.v0150.findOrAskChanged": {},
+  "releaseNotes.v0150.findOrAskTitle": {},
+  "releaseNotes.v0150.findOrAskTryIt": {},
+  "releaseNotes.v0150.lookLine1": {},
+  "releaseNotes.v0150.lookTopic": {},
+  "releaseNotes.v0150.memoryByChannelChanged": {},
+  "releaseNotes.v0150.memoryByChannelTitle": {},
+  "releaseNotes.v0150.memoryByChannelTryIt": {},
+  "releaseNotes.v0150.nightIconChanged": {},
+  "releaseNotes.v0150.nightIconTitle": {},
+  "releaseNotes.v0150.nightIconTryIt": {},
+  "releaseNotes.v0150.pressMenuChanged": {},
+  "releaseNotes.v0150.pressMenuTitle": {},
+  "releaseNotes.v0150.pressMenuTryIt": {},
+  "releaseNotes.v0150.rightPlaceChanged": {},
+  "releaseNotes.v0150.rightPlaceTitle": {},
+  "releaseNotes.v0150.rightPlaceTryIt": {},
+  "releaseNotes.v0150.summary": {},
+  "releaseNotes.v0150.wordEmoticonChanged": {},
+  "releaseNotes.v0150.wordEmoticonTitle": {},
+  "releaseNotes.v0150.wordEmoticonTryIt": {},
   "releaseNotes.version.current": {},
   "releaseNotes.version.label": {
     "version": "string"
@@ -1174,6 +1242,40 @@ export interface MessageArgs {
   "releaseNotes.v0149.vaultViewChanged": Record<string, never>;
   "releaseNotes.v0149.vaultViewTitle": Record<string, never>;
   "releaseNotes.v0149.vaultViewTryIt": Record<string, never>;
+  "releaseNotes.v0150.agentsLine1": Record<string, never>;
+  "releaseNotes.v0150.channelArchiveChanged": Record<string, never>;
+  "releaseNotes.v0150.channelArchiveTitle": Record<string, never>;
+  "releaseNotes.v0150.channelArchiveTryIt": Record<string, never>;
+  "releaseNotes.v0150.conversationsLine1": Record<string, never>;
+  "releaseNotes.v0150.conversationsLine2": Record<string, never>;
+  "releaseNotes.v0150.conversationsLine3": Record<string, never>;
+  "releaseNotes.v0150.dmAlertsChanged": Record<string, never>;
+  "releaseNotes.v0150.dmAlertsTitle": Record<string, never>;
+  "releaseNotes.v0150.dmAlertsTryIt": Record<string, never>;
+  "releaseNotes.v0150.emoticonsLine1": Record<string, never>;
+  "releaseNotes.v0150.emoticonsLine2": Record<string, never>;
+  "releaseNotes.v0150.emoticonsTopic": Record<string, never>;
+  "releaseNotes.v0150.findOrAskChanged": Record<string, never>;
+  "releaseNotes.v0150.findOrAskTitle": Record<string, never>;
+  "releaseNotes.v0150.findOrAskTryIt": Record<string, never>;
+  "releaseNotes.v0150.lookLine1": Record<string, never>;
+  "releaseNotes.v0150.lookTopic": Record<string, never>;
+  "releaseNotes.v0150.memoryByChannelChanged": Record<string, never>;
+  "releaseNotes.v0150.memoryByChannelTitle": Record<string, never>;
+  "releaseNotes.v0150.memoryByChannelTryIt": Record<string, never>;
+  "releaseNotes.v0150.nightIconChanged": Record<string, never>;
+  "releaseNotes.v0150.nightIconTitle": Record<string, never>;
+  "releaseNotes.v0150.nightIconTryIt": Record<string, never>;
+  "releaseNotes.v0150.pressMenuChanged": Record<string, never>;
+  "releaseNotes.v0150.pressMenuTitle": Record<string, never>;
+  "releaseNotes.v0150.pressMenuTryIt": Record<string, never>;
+  "releaseNotes.v0150.rightPlaceChanged": Record<string, never>;
+  "releaseNotes.v0150.rightPlaceTitle": Record<string, never>;
+  "releaseNotes.v0150.rightPlaceTryIt": Record<string, never>;
+  "releaseNotes.v0150.summary": Record<string, never>;
+  "releaseNotes.v0150.wordEmoticonChanged": Record<string, never>;
+  "releaseNotes.v0150.wordEmoticonTitle": Record<string, never>;
+  "releaseNotes.v0150.wordEmoticonTryIt": Record<string, never>;
   "releaseNotes.version.current": Record<string, never>;
   "releaseNotes.version.label": { version: string };
   "releaseNotes.version.releasedOn": { date: string };

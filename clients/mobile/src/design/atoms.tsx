@@ -8,7 +8,6 @@ import {
   Text,
   View,
   type GestureResponderEvent,
-  type PressableProps,
   type RefreshControlProps,
   type StyleProp,
   type ViewStyle,
@@ -29,6 +28,7 @@ import {
   TOUCH_TARGET,
   type Palette,
 } from './tokens';
+import {LiftedPressable} from './LiftedPress';
 import {circleLook} from './sheetModel';
 import {HOME_ICON_SIZE, HOME_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
 import {useButtonShape, usePalette, useStyles} from './theme';
@@ -100,7 +100,12 @@ export const SAS_MAX_SCALE = 1.35;
 /** 아바타 이니셜 — 32 상자에 13pt 한 글자가 여백을 지키는 끝. */
 export const AVATAR_INITIAL_MAX_SCALE = 1.3;
 /**
- * 빠른 반응 이모지(`MessageActionSheet`) — 여섯 개가 한 줄에 서는 끝(#4318). 이모지는 읽는 글자가 아니라 표식이다.
+ * 누른 글 곁 반응 띠의 이모지(`PressMenu`, #8126) — 일곱 칸이 한 줄에 서는 끝이다. 칸은 43(폭 320 에서 42)이고 이모지는 26 이라 그 위로
+ * 자라면 이웃과 붙는다: 26 × 1.25 = 32.5pt, 글리프 폭 약 41.
+ */
+export const STRIP_GLYPH_MAX_SCALE = 1.25;
+/**
+ * 이모지 격자(`EmojiPicker`)의 이모지 — 여섯 개가 한 줄에 서는 끝(#4318). 이모지는 읽는 글자가 아니라 표식이다.
  * 이 위로 자라면 SE 폭(카드 안쪽 327)에서 5·6번째가 카드 밖으로 밀려 닿지 않았다(AX5 캡처): 22 × 1.5 = 33pt 글리프
  * 여섯이 눌림 44 상자에 들어가 264 로 선다.
  */
@@ -296,8 +301,6 @@ export interface ButtonProps {
   onLongPress?: () => void;
   delayLongPress?: number;
   unstable_pressDelay?: number;
-  /** 누른 손가락을 놓아주는 거리. 키보드가 띄운 도크 위의 단추가 넓혀 쓴다(이모티콘 추천의 「되돌리기」, #8110). */
-  pressRetentionOffset?: PressableProps['pressRetentionOffset'];
   /** 진행 중에 낱말 자리에 서는 말(맨몸 — 위 주석). 없으면 `label` 이 표시기 곁에 남는다. */
   busyLabel?: string;
   busy?: boolean;
@@ -332,7 +335,6 @@ function ButtonFace({
   onLongPress,
   delayLongPress,
   unstable_pressDelay,
-  pressRetentionOffset,
   busyLabel,
   busy,
   disabled,
@@ -357,7 +359,7 @@ function ButtonFace({
   const ink = buttonInk(palette, kind);
   const shown = working && busyLabel ? busyLabel : label;
   return (
-    <Pressable
+    <LiftedPressable
       accessibilityRole="button"
       accessibilityLabel={working && busyLabel ? busyLabel : accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -369,7 +371,6 @@ function ButtonFace({
       disabled={inert}
       delayLongPress={delayLongPress}
       unstable_pressDelay={unstable_pressDelay}
-      pressRetentionOffset={pressRetentionOffset}
       onLongPress={onLongPress}
       onPress={onPress}
       hitSlop={small ? SMALL_SLOP : undefined}
@@ -402,7 +403,7 @@ function ButtonFace({
           testID={testID ? `${testID}-expand` : undefined}
         />
       ) : null}
-    </Pressable>
+    </LiftedPressable>
   );
 }
 

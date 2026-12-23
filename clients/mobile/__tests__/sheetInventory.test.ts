@@ -123,6 +123,7 @@ describe('sheetInventory (#4458)', () => {
     /** `*Sheet.tsx` 중 바텀시트가 아닌 것 / 다른 이슈가 옮기는 것. */
     const NOT_PAGE_SHEET: Record<string, string> = {
       'features/deviceLink/QrScannerSheet.tsx': '전체 화면 카메라 모달 — 바텀시트가 아니다',
+      'features/conversation/MessageActionSheet.tsx': '누른 글 곁에 서는 메뉴(#8126) — 머리가 없다. 「＋」의 반응 고르개만 PageSheet 다',
     };
 
     const sheetFiles = sources().filter(
@@ -133,7 +134,7 @@ describe('sheetInventory (#4458)', () => {
       expect(sheetFiles.length).toBeGreaterThanOrEqual(12);
     });
 
-    it('`*Sheet.tsx` 는 `PageSheet` + `SheetHeader` 를 쓴다 — 면제는 이유가 있는 하나뿐이고 지금 있는 파일이다(다른 사람 프로필 시트는 이제 면제가 아니다)', () => {
+    it('`*Sheet.tsx` 는 `PageSheet` + `SheetHeader` 를 쓴다 — 면제는 이유가 있는 둘뿐이고 지금 있는 파일이다(다른 사람 프로필 시트는 이제 면제가 아니다)', () => {
       for (const name of Object.keys(NOT_PAGE_SHEET)) expect([name, exists(name)]).toEqual([name, true]);
       const offenders: string[] = [];
       for (const file of sheetFiles) {
@@ -157,6 +158,7 @@ describe('sheetInventory (#4458)', () => {
         'design/PageSheet.tsx',
         'design/ThemePickerPage.tsx', // AP-6 테마 고르기: 완료로 돌아오는 전체 화면 페이지
         'features/deviceLink/QrScannerSheet.tsx', // 전체 화면 카메라
+        'features/conversation/PressMenu.tsx', // 누른 글 곁에 서는 메뉴(#8126) — 시트가 아니다
         'features/attachments/AttachMenu.tsx', // 앵커 팝오버 — 시트가 아니다
         'features/attachments/AttachmentViewer.tsx', // 전체 화면 사진 뷰어
         'features/decisionStage/DecisionStage.tsx', // #4827 전체 화면 결정 무대 — S1 hero로 열고 닫으며 바텀시트가 아니다

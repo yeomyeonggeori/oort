@@ -94,5 +94,7 @@
   "common.dialogGallery.sampleChannelName": "deploy",
   "common.dialogGallery.blockedReason": "Bloqueado por administración: Reacciones. Se abre de inmediato al volver a permitirlo.",
   "common.dialogGallery.unselectedSample": "Ver miembros · Iniciar MD · Marcar leído",
-  "common.dialogGallery.longBodyHint": "Al desplazar un cuerpo largo aparece una línea de 1px solo en el lado oculto y el encabezado y el pie no se mueven."
+  "common.dialogGallery.longBodyHint": "Al desplazar un cuerpo largo aparece una línea de 1px solo en el lado oculto y el encabezado y el pie no se mueven.",
+  "common.picker.empty": "Sin coincidencias",
+  "common.picker.create": "Crear “{name}”"
 }

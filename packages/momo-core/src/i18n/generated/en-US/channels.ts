@@ -8,6 +8,130 @@ export const catalog: MessageCatalog = {
       "value": "Close conversation actions"
     }
   ],
+  "channels.archive.action": [
+    {
+      "type": 0,
+      "value": "Archive channel"
+    }
+  ],
+  "channels.archive.body": [
+    {
+      "type": 0,
+      "value": "No new messages can be posted. Everyone can still read and search past messages, and you can restore it anytime."
+    }
+  ],
+  "channels.archive.busy": [
+    {
+      "type": 0,
+      "value": "Archiving…"
+    }
+  ],
+  "channels.archive.confirm": [
+    {
+      "type": 0,
+      "value": "Archive"
+    }
+  ],
+  "channels.archive.defaultLocked": [
+    {
+      "type": 0,
+      "value": "A default channel can’t be archived."
+    }
+  ],
+  "channels.archive.forbidden": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can archive or restore channels."
+    }
+  ],
+  "channels.archive.generic": [
+    {
+      "type": 0,
+      "value": "Couldn’t finish. Try again."
+    }
+  ],
+  "channels.archive.named": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · Archived"
+    }
+  ],
+  "channels.archive.network": [
+    {
+      "type": 0,
+      "value": "Couldn’t finish. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "channels.archive.networkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn’t finish. The server couldn’t be reached. Check the address and your network, then try again."
+    }
+  ],
+  "channels.archive.note": [
+    {
+      "type": 0,
+      "value": "This channel is archived"
+    }
+  ],
+  "channels.archive.restore": [
+    {
+      "type": 0,
+      "value": "Restore"
+    }
+  ],
+  "channels.archive.restoreBusy": [
+    {
+      "type": 0,
+      "value": "Restoring…"
+    }
+  ],
+  "channels.archive.restoreDescription": [
+    {
+      "type": 0,
+      "value": "A channel with this name already exists."
+    }
+  ],
+  "channels.archive.restoreTitle": [
+    {
+      "type": 0,
+      "value": "Restore with a new name"
+    }
+  ],
+  "channels.archive.section": [
+    {
+      "type": 0,
+      "value": "Archived"
+    }
+  ],
+  "channels.archive.title": [
+    {
+      "type": 0,
+      "value": "Archive "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "channels.archive.unavailable": [
+    {
+      "type": 0,
+      "value": "This channel can’t be archived or restored right now."
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,

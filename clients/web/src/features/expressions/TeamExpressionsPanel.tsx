@@ -4,10 +4,11 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { fetchRoster } from "@momo/core/lib/api";
 import type { MessageKey } from "@momo/core/i18n";
 import { isExpressionFavorite } from "@momo/core/features/expressions/favorites";
-import { buildExpressionSections, EXPRESSION_GRID_ENTRY_SELECTOR, isGridEntryKey } from "@momo/core/features/expressions/gridSections";
+import { buildExpressionSections, EXPRESSION_GRID_ENTRY_SELECTOR, isGridEntryKey, RESULTS_SECTION } from "@momo/core/features/expressions/gridSections";
 import { matchesExpressionContract } from "@momo/core/features/expressions/contracts";
 import { expressionToken } from "@momo/core/features/expressions/message";
 import { firstFilledView, type ExpressionView } from "@momo/core/features/expressions/kind";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import type { Expression, ExpressionDraft, ExpressionMetadata } from "@momo/core/features/expressions/types";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -23,15 +24,25 @@ import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { loadCatalog } from "@/features/emoji/catalog";
+import { useHoverNone } from "@/features/emoji/useHoverNone";
 import { ExpressionDraftCard } from "./ExpressionDraftCard";
 import { ExpressionMakeEntry } from "./ExpressionMakeEntry";
+import { ExpressionWordForm } from "./ExpressionWordForm";
+import type { MakeAsk } from "./makeAsks";
+import { suggestIndexOf } from "./suggestMemory";
+import { expressionsForWord } from "@momo/core/features/expressions/suggestMeaning";
 import { EXPRESSION_FILE_ACCEPT, validExpressionFile } from "./media";
 import { ExpressionGrid } from "./ExpressionGrid";
 import { useExpressions } from "./context";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // 「＋」는 메뉴다: 가져오기(직접 올리기·출처 링크)와 AI와 만들기. 두 길은 권한(canAdd)과 오프라인 규칙이 같다.
-type PanelMode = "list" | "import" | "make";
+// 찾는 말이 없을 때의 「‘배고파’ 만들기」(#8136)는 그 말을 쥔 세 번째 길이다.
+type PanelMode = "list" | "import" | "make" | "word";
+/** 입력창이 주는 것: 방금 친 말(검색칸에 채워 연다)과, 부탁한 결과를 돌려받을 자리. */
+export interface ExpressionWordSeed { word: string; onAsked: (ask: MakeAsk) => void }
+/** 이름이 되는 말의 길이. 이보다 긴 검색어는 낱말이 아니라 문장이다. */
+const WORD_MAX = 16;
 // 잠금의 흐림은 잠금과 한 식이 켠다(#1486 문법). 클래스 글자는 상수로 둬서 JSX 식 안의 문자열로 세지 않는다.
 const DIM = "opacity-50";
 // 머리 줄의 정렬도 상수다(같은 이유): 호스트가 보기를 정해 주면 「우리 팀」 머리글이 없어 「목록으로」(양식이 열린 동안)만 오른쪽 끝에 선다. 「추가하기」는 이 줄이 아니라 세트 띠 끝의 ＋다.
@@ -46,7 +57,7 @@ const VIEW_OPTIONS = [
   { value: "gif", name: "expressions.panel.viewGif" },
 ] as const satisfies readonly { value: ExpressionView; name: MessageKey }[];
 
-export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClose, escapeClaim, view: fixedView }: { onPick: (token: string) => void;
+export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClose, escapeClaim, view: fixedView, seed }: { onPick: (token: string) => void;
   /**
    * 입력창 위 미리 보기로 고르는 호스트(메인 컴포저, #5453)가 준다. 주면 고른 표현을 `:이름:` 글로 넣지 않고 표현 자체를 넘긴다 - 호스트가 입력창 위에 미리
    * 보여 주고 보내기 한 번에 글과 함께 보낸다. 주지 않으면 예전 그대로 `onPick(토큰)`이다(스레드 입력칸·반응).
@@ -57,6 +68,8 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
    * 주지 않으면(단독으로 쓸 때) 이모티콘·GIF 고르기를 스스로 그리고, 사람이 고르기 전에는 등록이 있는 첫 보기를 연다.
    */
   view?: ExpressionView;
+  /** 입력창에서 연 고르개만 준다(#8136). 없으면 검색칸은 비어 열리고, 찾는 말이 없을 때 만들기를 권하지 않는다. */
+  seed?: ExpressionWordSeed;
   /**
    * 확인 단계가 서 있는 동안 Esc의 임자가 되는 자리. 고르개(Radix 팝오버)가 Esc를 문서 캡처 단계에서 먼저 가져가므로, 고르개가
    * 이 ref를 읽어 확인 단계 취소를 부른다. 확인이 없으면 null이다. 확인 단계에서 Esc가 고르개 통째로 닫으면 안 된다(#4986).
@@ -64,7 +77,7 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
   escapeClaim?: MutableRefObject<(() => void) | null> }) {
   const { store, cache, usage, favorites, status, offline, failure } = useExpressions();
   const formatMessage = useFormatMessage();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(seed?.word ?? "");
   // 창을 여는 순간의 사용 기록과 시각을 한 번 쥔다(#5503): 이모티콘 탭 맨 위 「자주·최근」 칸의 차례는 열려 있는 동안 보내기가 성공해 기록이 바뀌어도 흔들리지 않고,
   // 고르개를 다시 열 때(이 패널이 새로 설 때)만 새로 계산한다. 그림 목록(`cache.items`)은 계속 실시간이라 지워지거나 숨겨진 그림은 바로 빠진다.
   const [opened] = useState(() => ({ usage, nowMs: Date.now() }));
@@ -102,11 +115,17 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
     }, () => {});
     return () => { live = false; };
   }, [store]);
+  // 친 말이 채워진 채 열리면 초점은 검색칸이다: 고쳐 치거나 Enter 로 이어 간다. 손가락 기기에서는 자판이 창을 덮으므로 두지 않는다.
+  const touch = useHoverNone();
+  useEffect(() => {
+    if (seed !== undefined && seed.word !== "" && !touch) searchRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 열릴 때 한 번
+  }, []);
   // 메뉴가 닫히며 트리거가 사라지므로(양식 모드에서는 「목록으로」가 그 자리다) 초점을 직접 옮긴다.
   // 양식이 열리면 「목록으로」, 목록으로 돌아오면 「추가하기」다.
   useLayoutEffect(() => {
     if (mode !== "list") backButton.current?.focus();
-    else if (focusTrigger.current) { focusTrigger.current = false; addTrigger.current?.focus(); }
+    else if (focusTrigger.current) { focusTrigger.current = false; (addTrigger.current ?? searchRef.current)?.focus(); }
   }, [mode]);
   // 확인 단계가 서면 초점은 「취소」로 간다(되돌릴 수 없는 쪽이 아니라 안전한 쪽). 닫히면 그 항목의 「관리」로 돌아가고,
   // 항목이 사라졌으면(지움·신고로 숨김) 목록의 검색 칸으로 간다 — 초점이 문서 처음(body)으로 떨어지지 않게.
@@ -137,7 +156,16 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
   function backToList() { focusTrigger.current = true; setMode("list"); }
   // 그림 격자의 구역(코어 `buildExpressionSections`): 최근 -> 즐겨찾기 -> 세트별 -> 기타, 검색어가 있으면 관련도 차례의 결과 하나. 보기 이름이 곧 탭 이름이다.
   // 이모티콘 보기의 「최근」 칸은 정지 그림과 GIF 를 섞은 「자주·최근」이다(열 때 쥔 `opened` 로 센다).
-  const sections = buildExpressionSections(cache.items, view, { query, usage: opened.usage, favorites, nowMs: opened.nowMs });
+  const found = buildExpressionSections(cache.items, view, { query, usage: opened.usage, favorites, nowMs: opened.nowMs });
+  // 이 탭에 없다고 없는 것이 아니다: 다른 탭의 그림과 뜻이 같은 그림(배고프네 → 배고파)까지 본 뒤에야 「없다」고 말한다.
+  const typed = query.trim();
+  const elsewhere = found.length === 0 && typed !== "" ? elsewhereFor(typed, view) : [];
+  const sections = elsewhere.length > 0 ? [{ id: RESULTS_SECTION, kind: "results" as const, label: null, items: elsewhere }] : found;
+  function elsewhereFor(text: string, here: ExpressionView): Expression[] {
+    const other = VIEW_OPTIONS.filter((option) => option.value !== here).flatMap((option) => buildExpressionSections(cache.items, option.value, { query: text, usage: opened.usage, favorites, nowMs: opened.nowMs }).flatMap((section) => section.items));
+    return [...new Set([...other, ...expressionsForWord(suggestIndexOf(cache.items), text)])];
+  }
+  const makesWord = sections.length === 0 && seed !== undefined && canAdd && !offline && status === "ready" && typed !== "" && [...typed].length <= WORD_MAX;
   async function confirm() {
     if (!store || !target || lock.current || offline) return;
     lock.current = true; setBusy(true); setError(null);
@@ -150,6 +178,12 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
   }
   // 검색 칸에서 아래 화살표 = 격자로 들어간다(탭 순서에 있는 한 칸으로). 격자가 없으면(비었거나 불러오는 중) 아무 일도 없다.
   function enterGrid(event: KeyboardEvent<HTMLInputElement>) {
+    // 찾는 말이 없어 단추 하나만 서 있으면 Enter 가 그 단추다. 한글 조합을 끝내는 Enter 는 아니다.
+    if (event.key === "Enter" && !isComposingEvent(event.nativeEvent) && makesWord) {
+      event.preventDefault();
+      setMode("word");
+      return;
+    }
     if (!isGridEntryKey(event.key)) return;
     const cell = listRef.current?.querySelector<HTMLElement>(EXPRESSION_GRID_ENTRY_SELECTOR);
     if (!cell) return;
@@ -189,13 +223,15 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
           그 진행 때문에 잠기므로 aria-disabled + 흐림 + 가드(closeConfirm)다. 둘 다 네이티브 disabled가 아니라서 초점을 쥔 단추가
           disabled가 되어 초점이 body로 떨어지는 일이 없다(#4986). 연결이 없을 때만 보내는 단추도 잠긴다. */}
       <div className="flex justify-end gap-2"><Button ref={cancelRef} type="button" variant="secondary" aria-disabled={busy || undefined} className={cn(busy && DIM)} onClick={closeConfirm}>{formatMessage("expressions.panel.cancel")}</Button><Button type="button" variant="destructive" aria-busy={busy || undefined} aria-disabled={offline || undefined} className={cn(offline && DIM)} onClick={() => void confirm()}>{busy ? formatMessage("expressions.panel.processing") : target.action === "delete" ? formatMessage("expressions.panel.delete") : formatMessage("expressions.panel.reportAndHide")}</Button></div>
-    </div> : mode === "import" ? <ExpressionUploadForm onDone={backToList} /> : mode === "make" ? <ExpressionMakeEntry onImport={() => setMode("import")} onDone={backToList} onClose={onClose} /> : <>
+    </div> : mode === "import" ? <ExpressionUploadForm onDone={backToList} /> : mode === "make" ? <ExpressionMakeEntry onImport={() => setMode("import")} onDone={backToList} onClose={onClose} /> : mode === "word" && seed ? <ExpressionWordForm word={typed} onPhoto={() => setMode("make")} onAsked={seed.onAsked} onClose={onClose} /> : <>
       {fixedView ? null : <SegmentedControl legend={formatMessage("expressions.panel.viewsLegend")} value={view} onValueChange={setPicked} options={VIEW_OPTIONS.map(({ value, name }) => ({ value, label: formatMessage(name) }))} />}
       <Input ref={searchRef} type="search" className="shrink-0" aria-label={formatMessage(view === "gif" ? "expressions.sheet.searchGif" : "expressions.sheet.searchEmoticon")} placeholder={formatMessage("expressions.panel.searchPlaceholder")} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={enterGrid} />
       {/* 다시 읽기가 실패해도 이미 받아 둔 목록은 지우지 않는다(#5279 C, #5242 규칙): 한 줄이 위에서 원인과 함께 말하고 목록은 그대로 서 있다. 받아 둔 것이 없을 때만 한 줄뿐이다. */}
       {status === "error" && <LoadFailureNote titleKey={CONNECTION_KEYS.loadTeamExpressionsTitle} cause={loadCauseOf(failure)} onRetry={() => void store.refresh()} separator={false} testId="team-expressions-error" />}
       {/* 격자는 어느 상태에서도 서고(띠의 ＋가 늘 닿는다 - 예전 머리 줄의 「추가하기」처럼), 격자 자리는 상태가 정한다: 불러오는 중 = 스켈레톤, 받아 둔 것 없이 실패 = 위 한 줄뿐, 비어 있음 = 안내. */}
-      <ExpressionGrid
+      {/* 찾는 말이 정말 없으면 그 말로 만들기 하나만 선다(#8136, 시안 「없을 때」): 빈 띠도 안내 글도 없다. */}
+      {/* 전폭 줄은 눌림이 채움뿐이다(README §2.6): 공용 단추는 눌릴 때 줄어들어 전폭에 쓰지 않는다. 입력창 멘션 목록의 「에이전트 추가」 줄과 같은 꼴이다. */}
+      {makesWord ? <button type="button" className="tap-target flex w-full items-center justify-center gap-2 rounded-lg bg-surface-muted px-3 py-2 text-body font-semibold text-ink hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring" onClick={() => setMode("word")} data-testid="expression-make-word"><Plus className="size-4 shrink-0" aria-hidden="true" /><span className="min-w-0 truncate">{formatMessage("expressions.make.word", { word: typed })}</span></button> : <ExpressionGrid
           sections={sections}
           empty={status === "loading" ? <Skeleton ready={false} rows={4} /> : status === "error" && cache.items.length === 0 ? null : <EmptyInvite headline={query ? formatMessage("expressions.panel.noMatch") : cache.items.length > 0 ? formatMessage("expressions.panel.viewEmpty") : formatMessage("expressions.panel.emptyTeam")} actions={<Button type="button" variant="secondary" disabled={!canAdd || offline} onClick={() => query ? setQuery("") : setMode("import")}>{query ? formatMessage("expressions.panel.clearSearch") : formatMessage("expressions.panel.firstUpload")}</Button>} />}
           containerRef={listRef}
@@ -205,7 +241,7 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
           menu={cellMenu}
           onMenuCloseAutoFocus={keepConfirmFocus}
           trailing={addMenu}
-        />
+        />}
     </>}
   </div>;
 }

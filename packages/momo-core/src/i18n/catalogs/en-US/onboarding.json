@@ -331,7 +331,7 @@
   "onboarding.flow.welcomeAgent": "Connect an agent",
   "onboarding.flow.doneTitle": "You're all set",
   "onboarding.flow.doneDetail": "A few shortcuts worth knowing.",
-  "onboarding.flow.shortcutSearch": "Search and jump",
+  "onboarding.flow.shortcutSearch": "Find or ask",
   "onboarding.flow.shortcutSidebar": "Collapse or expand the sidebar",
   "onboarding.flow.shortcutTerminal": "Open the terminal",
   "onboarding.flow.connectedChip": "Connected · @{handle}",

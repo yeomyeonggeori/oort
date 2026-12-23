@@ -140,10 +140,144 @@ export const catalog: MessageCatalog = {
       "value": "Could not read the picture candidates. Ask the agent to propose them again."
     }
   ],
+  "expressions.ask.answered": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " replied in the conversation"
+    }
+  ],
+  "expressions.ask.arrived": [
+    {
+      "type": 0,
+      "value": "The picture for “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” is in the conversation"
+    }
+  ],
+  "expressions.ask.dismiss": [
+    {
+      "type": 0,
+      "value": "Close"
+    }
+  ],
+  "expressions.ask.ended": [
+    {
+      "type": 0,
+      "value": "No picture came for “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "expressions.ask.facts": [
+    {
+      "type": 0,
+      "value": "AI picture, no human face"
+    }
+  ],
+  "expressions.ask.label": [
+    {
+      "type": 0,
+      "value": "Requested emoticon"
+    }
+  ],
+  "expressions.ask.making": [
+    {
+      "type": 0,
+      "value": "Making “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "expressions.ask.open": [
+    {
+      "type": 0,
+      "value": "Open conversation"
+    }
+  ],
+  "expressions.ask.register": [
+    {
+      "type": 0,
+      "value": "Register"
+    }
+  ],
+  "expressions.ask.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "expressions.ask.rights": [
+    {
+      "type": 0,
+      "value": "This picture is OK to register"
+    }
+  ],
+  "expressions.ask.sent": [
+    {
+      "type": 0,
+      "value": "Asked for “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” starts when the earlier request is done"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "The time to decide has passed"
+    }
+  ],
   "expressions.card.manualFallback": [
     {
       "type": 0,
       "value": "The picture is not ready. Please upload one yourself."
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "Details"
     }
   ],
   "expressions.card.pictureCount": [
@@ -604,6 +738,22 @@ export const catalog: MessageCatalog = {
       "value": "Choose an agent"
     }
   ],
+  "expressions.make.ask": [
+    {
+      "type": 0,
+      "value": "Ask "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "expressions.make.askAnyone": [
+    {
+      "type": 0,
+      "value": "Ask"
+    }
+  ],
   "expressions.make.chipLabel": [
     {
       "type": 1,
@@ -682,6 +832,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "An agent makes a team emoji from the photo you pick, and the result arrives in the conversation as an approval card."
+    }
+  ],
+  "expressions.make.introWords": [
+    {
+      "type": 0,
+      "value": "The agent makes a team emoticon, and the result arrives in the conversation as an approval card."
     }
   ],
   "expressions.make.motion": [
@@ -772,6 +928,18 @@ export const catalog: MessageCatalog = {
       "value": "That motion is not known. Choose again."
     }
   ],
+  "expressions.make.name": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "expressions.make.nameMissing": [
+    {
+      "type": 0,
+      "value": "Enter a name."
+    }
+  ],
   "expressions.make.noAgents": [
     {
       "type": 0,
@@ -782,6 +950,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You need an agent to make with AI. For now you can import from a photo or a link."
+    }
+  ],
+  "expressions.make.noPictureAgent": [
+    {
+      "type": 0,
+      "value": "No agent can make pictures"
+    }
+  ],
+  "expressions.make.noPictureAgentDetail": [
+    {
+      "type": 0,
+      "value": "Connect this server’s Hermes in AI settings to ask for one."
     }
   ],
   "expressions.make.note": [
@@ -883,6 +1063,12 @@ export const catalog: MessageCatalog = {
       "value": "Choose an original photo."
     }
   ],
+  "expressions.make.photoOptional": [
+    {
+      "type": 0,
+      "value": "Original photo (optional)"
+    }
+  ],
   "expressions.make.photoPick": [
     {
       "type": 0,
@@ -981,6 +1167,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Send request"
+    }
+  ],
+  "expressions.make.tagRemove": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "tag"
+    }
+  ],
+  "expressions.make.tags": [
+    {
+      "type": 0,
+      "value": "Tags"
+    }
+  ],
+  "expressions.make.withPhoto": [
+    {
+      "type": 0,
+      "value": "Make from a photo"
+    }
+  ],
+  "expressions.make.word": [
+    {
+      "type": 0,
+      "value": "Make “"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "expressions.make.wordsMissing": [
+    {
+      "type": 0,
+      "value": "Without a photo, write what to make."
+    }
+  ],
+  "expressions.make.wordsUnsupported": [
+    {
+      "type": 0,
+      "value": "This server can’t make one from words alone yet. Attach a photo."
     }
   ],
   "expressions.manual.sourceBlocked": [
@@ -1995,6 +2229,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Emoticon to send"
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "Anything to change (optional)"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "Make again"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "Your request is in the message box. Attach the photo and send it."
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "Ask again"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "Asked again"
+    }
+  ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "Please make a “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” emoticon"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "Please make an emoticon"
     }
   ],
   "expressions.set.agentText": [

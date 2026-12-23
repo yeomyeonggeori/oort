@@ -123,6 +123,7 @@ export type ChannelActionKey =
   | "copy-name"
   | "copy-id"
   | "close-dm"
+  | "archive"
   | "leave"
   | "leave-dm";
 
@@ -134,7 +135,7 @@ export type ChannelActionKey =
  *   place  섹션으로 이동 (행 전용, 채널만)
  *   state  읽음 · 읽지 않음 · 알림 · 기억 · 별표
  *   close  목록에서 숨기기 (행 전용, DM 만)
- *   danger 채널 나가기 · 대화 나가기(DM, D21)
+ *   danger 채널 보관 · 채널 나가기 · 대화 나가기(DM, D21)
  */
 export type ChannelActionCluster =
   | "info"
@@ -161,6 +162,7 @@ const CLUSTER_OF: Record<ChannelActionKey, ChannelActionCluster> = {
   "default-channel": "state",
   star: "state",
   "close-dm": "close",
+  archive: "danger",
   leave: "danger",
   "leave-dm": "danger",
 };
@@ -200,6 +202,7 @@ export type ChannelActionIcon =
   | "star"
   | "unstar"
   | "hide"
+  | "archive"
   | "leave";
 
 /** 알림 상태의 두 낱말인가. 폰이 줄 끝 상태 표지(`RowStatusIcon`)로 그리는 것은 이 둘뿐이다. */
@@ -349,6 +352,8 @@ export interface ChannelActionAvailability {
   copyId: boolean;
   /** DM 을 이 기기의 사이드바에서 닫는다 (#3963). DM 이고 닫을 손이 있을 때만. */
   closeDm: boolean;
+  /** 「채널 보관」(ADR-0229 R19, #8100). 선택 칸이다: `canArchiveChannel` 이 참이고 확인 창을 세울 손이 있을 때만. */
+  archive?: boolean;
   leave: boolean;
   /**
    * 사람끼리의 1:1 에서 「대화 나가기」(ADR-0177 증보 2026-11-14 D21). DM 이고 호출부가 `dmLeaveOffered` 로 내민다고 했을 때만.
@@ -423,6 +428,10 @@ export function channelActionAvailability(input: {
    * 넘길 손이 있을 때만 참으로 넘긴다. 역할을 모르면 거짓이다.
    */
   canRename?: boolean;
+  /** 이 채널에 「채널 보관」을 내미는가(#8100): `canArchiveChannel` 이 참이고 확인 창을 세울 손이 있을 때만 참으로 넘긴다. */
+  canArchive?: boolean;
+  /** 보관된 채널인가(#8100). 읽는 일(주제 · 복사)만 남고 살아 있는 채널의 일은 서지 않는다. 채워 넣지 않은 호출부는 예전 그대로다. */
+  archived?: boolean;
   /**
    * 「읽지 않음으로 표시」를 받을 수 있는 채널인가 (#3963): 서버 투영이 있고 다 읽었고
    * 메시지가 하나라도 있다. 판정은 투영을 든 호출부가 한다(`composedUnreadCount`). 여기서는
@@ -438,6 +447,17 @@ export function channelActionAvailability(input: {
   canLeaveDm?: boolean;
 }): ChannelActionAvailability {
   const isDm = input.channel.kind === "dm";
+  const all = availabilityOf(input, isDm);
+  if (input.archived !== true) return all;
+  return { ...NOTHING, topic: all.topic, copyLink: all.copyLink, copyName: all.copyName, copyId: all.copyId };
+}
+
+const NOTHING: ChannelActionAvailability = {
+  topic: false, markRead: false, markUnread: false, mute: false, star: false, moveToSection: false,
+  copyLink: false, copyName: false, copyId: false, closeDm: false, leave: false,
+};
+
+function availabilityOf(input: Parameters<typeof channelActionAvailability>[0], isDm: boolean): ChannelActionAvailability {
   return {
     topic: !isDm && normalizeChannelTopic(input.channel.topic ?? "") !== "",
     // 이미 다 읽은 채널에 「읽음 처리」는 아무 일도 하지 않는 항목이다.
@@ -467,6 +487,7 @@ export function channelActionAvailability(input: {
     copyName: true,
     copyId: true,
     closeDm: isDm && (input.canCloseDm ?? false),
+    archive: !isDm && (input.canArchive ?? false),
     // 본인 나가기 길은 역할을 보지 않는다(#5778). DM 만 빠진다(DM 은 아래 `leaveDm`).
     leave: canLeaveChannel(input.channel.kind),
     leaveDm: isDm && (input.canLeaveDm ?? false),
@@ -623,6 +644,9 @@ export function channelActionItems(
   if (available.closeDm) {
     push({ key: "close-dm", testKey: "close-dm", label: formatMessage(DM_CLOSE_KEY), icon: "hide" });
   }
+  if (available.archive === true) {
+    push({ key: "archive", testKey: "archive", label: formatMessage("channels.archive.action"), icon: "archive" });
+  }
   if (available.leave) {
     push({
       key: "leave",
@@ -653,7 +677,7 @@ const SURFACE_KEYS: Record<ChannelActionSurface, ReadonlySet<ChannelActionKey>> 
   // 헤더 ⋮ 는 BZ-2 가 세운 그대로다. 이 티켓은 헤더의 항목을 늘리지 않는다:
   // 채널을 열어 둔 사람에게 「읽음 처리」와 「이름 복사」는 다른 물음이다.
   // 「대화 나가기」(D21)는 대화 머리 메뉴에도 선다(DM 의 머리 메뉴를 세우는 것은 화면 칸의 일이다).
-  header: new Set<ChannelActionKey>(["topic", "rename", "mute", "memory", "github", "browse-listed", "default-channel", "leave", "leave-dm"]),
+  header: new Set<ChannelActionKey>(["topic", "rename", "mute", "memory", "github", "browse-listed", "default-channel", "archive", "leave", "leave-dm"]),
   // 행 우클릭은 「열지 않고 조작한다」가 전부다. BT-4 의 섹션 배치가 여기 사는
   // 이유도 그것이다 - 채널을 어디에 둘지는 그 채널을 **보지 않고** 정하는 일이고,
   // 헤더 ⋮ 는 정의상 이미 그 안에 들어와 있는 사람의 것이다. 복사 셋과 DM 닫기(#3963)도
@@ -714,6 +738,7 @@ export function channelActionKeepsMenuOpen(key: ChannelActionKey): boolean {
   return (
     key !== "leave" &&
     key !== "leave-dm" &&
+    key !== "archive" &&
     key !== "topic" &&
     key !== "rename" &&
     key !== "memory" &&

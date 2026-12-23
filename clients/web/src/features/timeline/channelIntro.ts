@@ -94,6 +94,8 @@ export function buildChannelIntro(input: {
   canConnectAgent?: boolean;
   /** Message count is 0. Actions and "첫…" copy only then. */
   empty: boolean;
+  /** 보관된 채널. 새 글을 쓸 수 없으므로 빈 채널의 권유 문장을 하지 않는다(주제는 그대로 보인다). */
+  archived?: boolean;
 }): ChannelIntroView {
   const { formatMessage } = input;
   const copy = emptyChannelCopy(formatMessage, input.kind, input.peer, input.dmGroup, input.peerOnlyMine);
@@ -143,7 +145,7 @@ export function buildChannelIntro(input: {
     title,
     body: topic === ""
       ? input.empty
-        ? copy.detail
+        ? input.archived === true ? "" : copy.detail
         : formatMessage("timeline.channelIntro.channelStarted")
       : topic,
     isAgent: false,

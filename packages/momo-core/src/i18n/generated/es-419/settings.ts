@@ -2634,6 +2634,12 @@ export const catalog: MessageCatalog = {
       "value": "Nombre"
     }
   ],
+  "settings.devAccess.fieldProject": [
+    {
+      "type": 0,
+      "value": "Proyecto"
+    }
+  ],
   "settings.devAccess.fieldScope": [
     {
       "type": 0,
@@ -2742,10 +2748,64 @@ export const catalog: MessageCatalog = {
       "value": "Se confirma cada vez que creas una conexión. Este valor no se guarda."
     }
   ],
+  "settings.devAccess.pickTool": [
+    {
+      "type": 0,
+      "value": "Elige para qué herramienta es."
+    }
+  ],
   "settings.devAccess.policyLoading": [
     {
       "type": 0,
       "value": "Cargando permisos de conexión."
+    }
+  ],
+  "settings.devAccess.projectAllHint": [
+    {
+      "type": 0,
+      "value": "Puede ver las tareas de este proyecto, sugerir otras nuevas y avanzar sus etapas. No puede usar mensajes."
+    }
+  ],
+  "settings.devAccess.projectHint": [
+    {
+      "type": 0,
+      "value": "Puede ver las tareas de este proyecto y sugerir otras nuevas. No puede usar mensajes."
+    }
+  ],
+  "settings.devAccess.projectLost": [
+    {
+      "type": 0,
+      "value": "Este proyecto ya no está disponible. Elige de nuevo."
+    }
+  ],
+  "settings.devAccess.projectNone": [
+    {
+      "type": 0,
+      "value": "Ninguno"
+    }
+  ],
+  "settings.devAccess.projectNoneHint": [
+    {
+      "type": 0,
+      "value": "Sin elegir uno, la conexión no puede usar las tareas de ningún proyecto."
+    }
+  ],
+  "settings.devAccess.projectReadHint": [
+    {
+      "type": 0,
+      "value": "Solo puede ver las tareas de este proyecto. No puede usar mensajes."
+    }
+  ],
+  "settings.devAccess.projectReportHint": [
+    {
+      "type": 0,
+      "value": "Puede ver las tareas de este proyecto y avanzar sus etapas. No puede usar mensajes."
+    }
+  ],
+  "settings.devAccess.projectsFailed": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar los proyectos."
     }
   ],
   "settings.devAccess.removedNotice": [

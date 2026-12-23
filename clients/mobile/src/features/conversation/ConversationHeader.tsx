@@ -80,6 +80,7 @@ interface FollowSlot {
 
 export function ConversationHeader({
   title,
+  place,
   memberCount,
   kind,
   peerId,
@@ -102,6 +103,8 @@ export function ConversationHeader({
   titleTestID = 'conversation-title',
 }: {
   title: string;
+  /** 이 화면이 **어느 대화의** 것인가(스레드 머리, #8126). 이름 알약의 보조 글로 서고, 모자라면 숨지 않고 줄어든다. */
+  place?: string;
   /** 채널 알약의 보조 글 — 짧은 멤버 수(「6명」). 긴 부제(「6명 · 김인턴 참여 중」)는 정보 페이지의 것이다. 모르면 없다. */
   memberCount?: string;
   kind: 'public' | 'private' | 'dm' | undefined;
@@ -331,7 +334,7 @@ export function ConversationHeader({
   }
   const endWidth = headerEndWidth({cells: actions.length, chipWidth: activeChipWidth});
   // 보조 글: DM 은 상태 낱말, 채널은 멤버 수. 줄이 모자라면 이름이 이기고 보조 글이 통째로 숨는다(`headerPill.ts`).
-  const secondaryText = isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
+  const secondaryText = place !== undefined ? place : isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
   const leading = isDm ? CONV.titleFace : CONV.titleGlyph;
   // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
   const {startWidth, showSecondary} = headerLayout({
@@ -389,19 +392,19 @@ export function ConversationHeader({
         accessibilityLabel={
           peerStatusTone !== null && peerStatusLabel ? `${title}, ${peerStatusLabel}` : undefined
         }
-        style={styles.title}
+        style={[styles.title, place !== undefined && styles.titleWhole]}
         numberOfLines={1}
         ellipsizeMode="tail"
         maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
         testID={titleTestID}>
         {title}
       </Text>
-      {showSecondary ? (
+      {showSecondary || place !== undefined ? (
         <Text
-          style={styles.secondary}
+          style={[styles.secondary, place !== undefined && styles.place]}
           numberOfLines={1}
           maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-          testID={isDm ? 'conversation-title-status' : 'conversation-member-count'}>
+          testID={place !== undefined ? 'conversation-title-place' : isDm ? 'conversation-title-status' : 'conversation-member-count'}>
           {secondaryText}
         </Text>
       ) : null}
@@ -668,6 +671,9 @@ const buildStyles = (color: Palette) =>
     },
     // 보조 글은 줄어들지 않는다(`flexShrink: 0`) — 줄어드는 것은 이름이다. 모자라면 규칙(`pillShowsSecondary`)이 통째로 숨긴다.
     secondary: {flexShrink: 0, fontSize: font.meta, color: color.textMuted},
+    // 스레드 머리는 거꾸로다: 「스레드」는 짧고 늘 온전하며, 긴 대화 이름이 줄어든다.
+    place: {flexShrink: 1},
+    titleWhole: {flexShrink: 0},
     // 머리 뿌리: 뒤 형제(목록)보다 위에 그려져야 매달린 띠가 목록 밑으로 숨지 않는다. 뿌리의 크기는 띠가
     // 서든 말든 같다(띠는 아래 `bannerLayer` 가 흐름 밖에서 진다).
     // **이 `zIndex` 는 호출자가 틀로 봉인해야 한다**: RN 새 아키텍처에서 `zIndex` 는 형제의 그리기·누르기 순서를 트리 순서보다 앞세우므로,

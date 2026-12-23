@@ -37,7 +37,7 @@ describe("work item wire", () => {
     expect(items.map((i) => [i.number, i.homeChannelId])).toEqual([[4, null], [3, null], [2, null], [1, "AbC"]]);
     expect(items[3]).toEqual({
       id: "00000000-0000-7000-8000-000000000001", number: 1, title: "t1", homeChannelId: "AbC", status: "planned",
-      assigneeMemberId: "a", doerMemberId: null, requestedByMemberId: "a", onBehalfOfMemberId: "a", createdAtMs: 1, closedAtMs: null,
+      assigneeMemberId: "a", doerMemberId: null, requestedByMemberId: "a", onBehalfOfMemberId: "a", createdByMemberId: "a", createdAtMs: 1, closedAtMs: null,
       pendingHandoff: false, participants: [], dots: { inProgress: false, approvalRequested: false },
       dueDate: null, description: null, startedFrom: null, createdVia: null,
     });

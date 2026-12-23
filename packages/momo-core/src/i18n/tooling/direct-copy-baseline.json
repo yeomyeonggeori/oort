@@ -733,6 +733,7 @@
     "clients/mobile/src/shell/NewChannelSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/shell/NewMessageSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/shell/ShellChrome.tsx": {"ko": 0, "en": 0},
+    "clients/web/src/app/QuickSwitcher.tsx": {"ko": 0, "en": 0},
     "clients/web/src/app/RuntimeBadge.tsx": {"ko": 0, "en": 3},
     "clients/web/src/app/ShortcutHelpDialog.tsx": {"ko": 0, "en": 0},
     "clients/web/src/app/SidebarDrawerToggle.tsx": {"ko": 0, "en": 0},
@@ -1103,6 +1104,7 @@
     {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 2766, "ko": 2, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"},
     {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 6616, "ko": 1, "reason": "메신저 지도 추출기가 STATIC_COMMANDS의 고정 title 문자열을 직접 읽으므로 사전 키(titleKey)와 함께 기본 이름을 두며 P1 추출기 사전 키 지원을 기다린다"},
     {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 6455, "ko": 11, "reason": "Ten appearance.* command titles and one shared appearance-settings navigation label (openAppearanceSettings) for the agent-suggestable entries added by #6455 (keywords emptied in #6481); the command registry has no formatMessage path yet and waits for the commands namespace."},
-    {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 6676, "ko": 1, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"}
+    {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 6676, "ko": 1, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"},
+    {"file": "clients/web/src/app/QuickSwitcherPalette.tsx", "issue": 8125, "ko": 3, "reason": "⌘K 칸의 속을 따로 받게 나누며 QuickSwitcher.tsx의 옛 문구 14개가 그대로 옮겨 왔다. 새로 쓴 문구는 없고 합은 같다"}
   ]
 }

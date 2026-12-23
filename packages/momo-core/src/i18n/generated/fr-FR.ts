@@ -35,6 +35,7 @@ import { catalog as onboardingCatalog } from "./fr-FR/onboarding";
 import { catalog as outboundNotificationsCatalog } from "./fr-FR/outboundNotifications";
 import { catalog as presenceCatalog } from "./fr-FR/presence";
 import { catalog as pwaCatalog } from "./fr-FR/pwa";
+import { catalog as quickAskCatalog } from "./fr-FR/quickAsk";
 import { catalog as readStateCatalog } from "./fr-FR/readState";
 import { catalog as recoveryCatalog } from "./fr-FR/recovery";
 import { catalog as releaseNotesCatalog } from "./fr-FR/releaseNotes";
@@ -85,6 +86,7 @@ export const catalog: MessageCatalog = {
   ...outboundNotificationsCatalog,
   ...presenceCatalog,
   ...pwaCatalog,
+  ...quickAskCatalog,
   ...readStateCatalog,
   ...recoveryCatalog,
   ...releaseNotesCatalog,

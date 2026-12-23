@@ -15,6 +15,7 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { QuickSwitcher } from "./QuickSwitcher";
 
 /** `useMessageSearch`의 디바운스와 같은 값. */
@@ -177,6 +178,7 @@ function makeHit(
 }
 
 beforeAll(async () => {
+  await quickSwitcherPart.preload();
   ko = await koreanLocale();
   if (typeof globalThis.ResizeObserver === "undefined") {
     globalThis.ResizeObserver = class {

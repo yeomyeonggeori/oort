@@ -48,6 +48,7 @@
   "aiHub.hermes.make": "Créer",
   "aiHub.hermes.makeNeedsChatgpt": "Connectez-vous avec un abonnement ChatGPT pour en créer une.",
   "aiHub.hermes.loginNeeded": "Connexion requise",
+  "aiHub.hermes.loginUnread": "Connexion non vérifiée",
   "aiHub.hermes.loginTitle": "Connexion",
   "aiHub.hermes.planChatgpt": "Abonnement ChatGPT",
   "aiHub.hermes.planClaude": "Abonnement Claude",
