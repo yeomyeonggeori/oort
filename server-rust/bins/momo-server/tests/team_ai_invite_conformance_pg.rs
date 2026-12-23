@@ -33,6 +33,8 @@
 //! | `i13_a_members_forged_link_marker_is_stripped_by_the_route` | r1 Low-1 | drop `is_server_owned_props_entry` from `props_value` |
 //! | `i14_the_helper_raises_no_admin_link_and_a_card_that_says_admin_is_refused_at_the_decision` | r1 admin link | drop the role check from the proposal, or from `team_ai_card_gate_in_tx` |
 //! | `i15_a_link_the_helper_makes_without_numbers_is_one_use_for_one_day` | r1 default numbers | drop `team_ai_door_args` from the proposal |
+//! | `i17_an_agent_credential_gets_no_realtime_connection_token` | B13-I2 | give `/v1/auth/realtime-token` a row in `required_agent_scope` |
+//! | `i16_the_link_stays_on_its_message_and_on_no_copy_of_it` | B4-2, B13-I2 | drop the mask from any one read: inbox (message, quote), search, pins, quoted line, channel preview, agent or developer-token history |
 
 mod common;
 
@@ -1760,4 +1762,286 @@ async fn i15_a_link_the_helper_makes_without_numbers_is_one_use_for_one_day() {
         (seconds - 7.0 * 86_400.0).abs() < 120.0,
         "a named expiry is kept: {seconds}s"
     );
+}
+
+/// Every read that hands out a **copy** of a message says that a link was there and not what it was; the
+/// message itself, read by a person in its conversation, still holds it (the control). Two links: the one the
+/// helper posted, and one a person pasted in the middle of a sentence.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn i16_the_link_stays_on_its_message_and_on_no_copy_of_it() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = app_pool().await;
+    let h = harness(None, &app, &su).await;
+    let (ws, channel) = (h.workspace, h.channel);
+    let api = format!("{}/v1/workspaces/{ws}", h.base);
+    let get = |token: String, path: String| {
+        let request = h.http.get(format!("{api}{path}")).bearer_auth(token);
+        async move {
+            let response = request.send().await.expect("get");
+            assert_eq!(response.status(), 200, "{path}");
+            response.json::<Value>().await.expect("json")
+        }
+    };
+    const PASTED: &str = "PaStEd-4965_code";
+
+    // The helper's link, in the channel and in a DM (where it is an inbox item).
+    let dm = seed_dm(&su, ws, h.owner, &[h.owner, h.helper]).await;
+    let mut posted = Vec::new();
+    for room in [channel, dm] {
+        let args = json!({"role": "member", "maxUses": 5, "expiresInDays": 7});
+        let card = h.raise_in(room, h.owner, INVITE, args, &[], 0).await;
+        let decided = h
+            .decide(&h.owner_token, card.expect("a card").approval_id, true)
+            .await;
+        assert_eq!(decided.status, 200, "{}", decided.body);
+        let (id, _, body, _) = h.helper_texts_in(room).await.pop().expect("the link");
+        posted.push((id, code_of(&body)));
+    }
+    let codes = [posted[0].1.clone(), posted[1].1.clone(), PASTED.to_string()];
+    let assert_masked = |label: &str, page: &Value, codes: &[String]| {
+        let text = page.to_string();
+        assert!(
+            text.contains("[초대 링크]"),
+            "{label} read the message: {text}"
+        );
+        for code in codes {
+            assert!(
+                !text.contains(code.as_str()),
+                "{label} holds {code}: {text}"
+            );
+        }
+    };
+
+    // A person pastes one; the other answers it and the helper's, so both are quoted.
+    let pasted = h
+        .post(
+            &h.owner_token,
+            // The link as the app copies it, and the invite card's line with the bare code.
+            &format!(
+                "가운데 oort://join?server=https%3A%2F%2Fteam.example.com&code={PASTED} 끝말이에요\n초대 코드: {PASTED}"
+            ),
+        )
+        .await;
+    for target in [pasted["id"].clone(), json!(posted[0].0)] {
+        let sent = h
+            .http
+            .post(format!("{api}/channels/{channel}/messages"))
+            .bearer_auth(&h.member_token)
+            .json(&json!({"clientMsgId": Uuid::new_v4(), "body": "고마워요", "replyToId": target}))
+            .send()
+            .await
+            .expect("reply");
+        assert_eq!(sent.status(), 201);
+    }
+
+    // The control: the message itself, for a person in the conversation. Its quoted copies are masked.
+    let page = get(
+        h.member_token.clone(),
+        format!("/channels/{channel}/messages?limit=50"),
+    )
+    .await;
+    let messages = page["messages"].as_array().expect("messages");
+    for code in [&codes[0], &codes[2]] {
+        let holders = messages.iter().filter(|m| {
+            m["body"]
+                .as_str()
+                .is_some_and(|body| body.contains(code.as_str()))
+        });
+        assert_eq!(holders.count(), 1, "people still see {code}");
+    }
+    let quotes: Vec<&Value> = messages
+        .iter()
+        .map(|m| &m["replyTo"])
+        .filter(|quote| quote.is_object())
+        .collect();
+    assert_eq!(quotes.len(), 2, "{page}");
+    for quote in quotes {
+        assert_masked("a quoted line", quote, &codes);
+    }
+
+    // The inbox: the helper's link in the DM and in the owner's thread, and the pasted one as what a reply quotes.
+    let inbox = get(h.owner_token.clone(), "/inbox?limit=50".into()).await;
+    let items = inbox["items"].as_array().expect("items");
+    let copies = |key: &str| -> Vec<&Value> {
+        let copies = items.iter().map(|item| &item[key]["preview"]);
+        copies
+            .filter(|p| p.to_string().contains("[초대 링크]"))
+            .collect()
+    };
+    assert_eq!(copies("message").len(), 2, "{inbox}");
+    assert_eq!(copies("quotedMessage").len(), 1, "{inbox}");
+    assert_masked("the inbox", &inbox, &codes);
+
+    // Search: words in front of the link, after it, in it, and the code itself.
+    for (words, hits) in [
+        ("링크를 올렸어요", 2),
+        ("가운데", 1),
+        ("끝말", 1),
+        ("team.example.com", 1),
+        ("초대 코드: Pa", 1),
+        (PASTED, 1),
+        (codes[0].as_str(), 1),
+    ] {
+        let found: Value = h
+            .http
+            .get(format!("{api}/search/messages"))
+            .query(&[("q", words)])
+            .bearer_auth(&h.owner_token)
+            .send()
+            .await
+            .expect("search")
+            .json()
+            .await
+            .expect("search body");
+        assert_eq!(
+            found["hits"].as_array().map(Vec::len),
+            Some(hits),
+            "{words}: {found}"
+        );
+        assert_masked(&format!("search {words}"), &found, &codes);
+    }
+
+    // The pin list, and what the pin answered.
+    for id in [
+        posted[0].0.to_string(),
+        pasted["id"].as_str().unwrap().into(),
+    ] {
+        let pinned = h
+            .http
+            .put(format!("{api}/messages/{id}/pin"))
+            .bearer_auth(&h.owner_token)
+            .send()
+            .await
+            .expect("pin");
+        assert_eq!(pinned.status(), 200);
+        assert_masked("the pin", &pinned.json().await.expect("pin body"), &codes);
+    }
+    let pins = get(h.owner_token.clone(), format!("/channels/{channel}/pins")).await;
+    assert_masked("the pin list", &pins, &codes);
+    let frames: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox WHERE workspace_id = $1 AND payload::text LIKE '%message.pinned%'",
+    )
+    .bind(ws)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(frames.len(), 2);
+    assert_masked("the pin frame", &json!(frames), &codes);
+
+    // A public channel read before joining it.
+    sqlx::query("UPDATE channel SET browse_listed = true WHERE id = $1")
+        .bind(channel)
+        .execute(&su)
+        .await
+        .unwrap();
+    let before = get(
+        h.member_token.clone(),
+        format!("/channels/{channel}/preview"),
+    )
+    .await;
+    assert_masked("the channel preview", &before, &codes);
+
+    // An agent and a developer token read the conversation; the helper's link is a placeholder there.
+    let bearer = format!("momo_agent_v1.{}.{}", ws.hyphenated(), "B".repeat(43));
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), \
+                 ARRAY['messages:read']::text[], 'invite-conformance')",
+    )
+    .bind(ws)
+    .bind(h.helper)
+    .bind(&bearer)
+    .execute(&su)
+    .await
+    .expect("an agent bearer");
+    let owner = h.owner;
+    let card = momo_auth::dev_token::NewDevCard {
+        label: "invite-conformance".into(),
+        tool: momo_auth::dev_token::DevTool::Cli,
+        scopes: momo_auth::dev_token::DEV_SCOPES
+            .iter()
+            .map(|scope| scope.to_string())
+            .collect(),
+        channel_ids: None,
+        expires_in_days: 30,
+    };
+    let developer = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            momo_auth::dev_token::issue_dev_card_in_tx(
+                conn,
+                ws,
+                owner,
+                &card,
+                momo_auth::dev_token::FIXED_POLICY,
+            )
+            .await
+            .map_err(momo_db::DbError::from)
+        })
+    })
+    .await
+    .expect("the issuing transaction")
+    .expect("a card")
+    .secret;
+    // A thread whose reply is the link: the helper's own message, moved under a root.
+    let root = Uuid::parse_str(pasted["id"].as_str().unwrap()).unwrap();
+    for (label, token) in [("an agent", bearer), ("a developer token", developer)] {
+        for path in [
+            format!("/channels/{channel}/messages?limit=50"),
+            format!("/channels/{channel}/messages/{root}/replies?limit=50"),
+        ] {
+            let threaded = path.contains("/replies");
+            sqlx::query("UPDATE message SET root_id = $2 WHERE id = $1")
+                .bind(posted[0].0)
+                .bind(threaded.then_some(root))
+                .execute(&su)
+                .await
+                .expect("place the link message");
+            let page = get(token.clone(), path.clone()).await;
+            assert_masked(&format!("{label} {path}"), &page, &codes[..1]);
+        }
+    }
+}
+
+/// The realtime connection token is not an agent credential's to ask for, although its default grant names
+/// `realtime:subscribe` and the handler would accept it: the middleware's table refuses it first.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn i17_an_agent_credential_gets_no_realtime_connection_token() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = app_pool().await;
+    let h = harness(None, &app, &su).await;
+    let scopes = momo_auth::DEFAULT_AGENT_CREDENTIAL_SCOPES;
+    assert!(scopes.contains(&"realtime:subscribe"));
+    let bearer = format!(
+        "momo_agent_v1.{}.{}",
+        h.workspace.hyphenated(),
+        "R".repeat(43)
+    );
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), $4, 'invite-conformance')",
+    )
+    .bind(h.workspace)
+    .bind(h.helper)
+    .bind(&bearer)
+    .bind(scopes.map(String::from).to_vec())
+    .execute(&su)
+    .await
+    .expect("an agent bearer with the default grant");
+    let ask = |token: String| {
+        h.http
+            .post(format!("{}/v1/auth/realtime-token", h.base))
+            .bearer_auth(token)
+            .send()
+    };
+    let refused = ask(bearer).await.expect("the agent asks");
+    assert_eq!(refused.status(), 403);
+    let why = refused.text().await.expect("a refusal");
+    assert!(why.contains("not allowed for this route"), "{why}");
+    // The control: a person reaches the handler, which has no broker to sign for in this harness.
+    let person = ask(h.owner_token.clone()).await.expect("a person asks");
+    assert_eq!(person.status(), 503);
 }

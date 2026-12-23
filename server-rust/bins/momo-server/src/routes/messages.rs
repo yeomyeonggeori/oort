@@ -1398,6 +1398,8 @@ pub async fn replies(
             .map(|Extension(credential)| credential),
     )
     .admits(channel_id);
+    // Anyone but a person's full app session (an agent, a developer token): a model may be reading (B13-I2).
+    let model_reads = full_person_session.is_none();
     let root_id =
         Uuid::parse_str(&root).map_err(|_| ApiError::bad_request("invalid thread root id"))?;
     let limit = clamp_replies_limit(query.limit.as_deref().and_then(|raw| raw.parse().ok()));
@@ -1508,6 +1510,9 @@ pub async fn replies(
             {
                 momo_messaging::redact_paged_messages_for_guest(&mut page.messages);
             }
+            if model_reads {
+                momo_messaging::redact_paged_messages_for_model(&mut page.messages);
+            }
             // #1166 — same transaction as the page it annotates. A thread is
             // read after a reload exactly as a channel is, and a reader who
             // gets the defensive tail on the main timeline but not inside a
@@ -1569,6 +1574,8 @@ pub async fn history(
             .map(|Extension(credential)| credential),
     )
     .admits(channel_id);
+    // Anyone but a person's full app session (an agent, a developer token): a model may be reading (B13-I2).
+    let model_reads = full_person_session.is_none();
     let limit = clamp_history_limit(query.limit());
     let cursor = HistoryCursor::from_query(query.before(), query.after());
     let message_refs_enabled = state.message_refs_enabled;
@@ -1627,6 +1634,9 @@ pub async fn history(
                 .await?
             {
                 momo_messaging::redact_paged_messages_for_guest(&mut messages);
+            }
+            if model_reads {
+                momo_messaging::redact_paged_messages_for_model(&mut messages);
             }
             // #4889 stage 2 — how many replies the reader has not read, under each thread root on
             // the page they follow. Same transaction as the page it annotates; a page with no
