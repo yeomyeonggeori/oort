@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { Switch } from "@/design/ui/switch";
 import { cn } from "@/design/lib/cn";
@@ -77,7 +78,7 @@ export function WebhookConfirmCard({
         <p className="break-keep text-meta text-ink-muted">
           {formatMessage("inboundWebhooks.confirm.externalAuditNote")}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <ButtonRow>
           <Button
             type="button"
             size="sm"
@@ -109,7 +110,7 @@ export function WebhookConfirmCard({
           >
             {formatMessage("inboundWebhooks.confirm.cancel")}
           </Button>
-        </div>
+        </ButtonRow>
       </div>
     );
   }
@@ -174,7 +175,7 @@ export function WebhookConfirmCard({
       <p className="break-keep text-meta text-ink-muted">
         {formatMessage("inboundWebhooks.confirm.prAuditNote")}
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      <ButtonRow>
         <Button
           type="button"
           size="sm"
@@ -210,7 +211,7 @@ export function WebhookConfirmCard({
         >
           {formatMessage("inboundWebhooks.confirm.cancel")}
         </Button>
-      </div>
+      </ButtonRow>
     </div>
   );
 }

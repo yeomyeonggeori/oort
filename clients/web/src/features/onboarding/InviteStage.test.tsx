@@ -410,7 +410,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
     expect(continueBtn?.className).toContain("bg-primary");
     expect(continueBtn?.className).toContain("text-on-primary");
     expect(continueBtn?.className.split(/\s+/)).toContain("h-pill");
-    expect(copyBtn?.className).toContain("bg-surface-muted"); // ADR-0189 D6: 보조는 채움 알약
+    expect(copyBtn?.className).toContain("bg-control"); // ADR-0189 D6: 보조는 채움 알약
     expect(copyBtn?.className).not.toContain("bg-primary");
     expect(copyBtn?.className.split(/\s+/)).toContain("h-pill");
     expect(copyBtn?.className.split(/\s+/)).not.toContain("h-control-sm");

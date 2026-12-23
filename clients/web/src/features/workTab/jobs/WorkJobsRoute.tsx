@@ -573,7 +573,7 @@ export function WorkJobsRoute() {
       variant="secondary"
       className={cn(
         "tap-target",
-        grid && "ms-auto h-auto min-h-control-sm max-w-full whitespace-normal wrap-anywhere",
+        grid && "ms-auto h-auto min-h-control max-w-full whitespace-normal wrap-anywhere",
         pending === 0 && "invisible"
       )}
       disabled={pending === 0}

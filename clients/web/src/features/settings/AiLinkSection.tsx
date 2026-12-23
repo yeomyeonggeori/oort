@@ -713,12 +713,12 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
                     {/* 낱말꼴은 「명사 + 중」: 확인은 한자어 동작명사다 (#1501). */}
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="secondary"
                       size="sm"
                       aria-disabled={checkLocked || undefined}
                       aria-busy={checking || undefined}
                       aria-describedby={lockReason(checking)}
-                      className={cn("tap-target bg-surface shadow-sm", checkLocked && "opacity-50")}
+                      className={cn("tap-target", checkLocked && "opacity-50")}
                       onClick={() => {
                         if (checkLocked || checking) return;
                         setJustSaved(false);
@@ -734,11 +734,11 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
                     </Button>
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="secondary"
                       size="sm"
                       aria-disabled={offline || undefined}
                       aria-describedby={offline ? LINK_OFFLINE_NOTE_ID : undefined}
-                      className={cn("tap-target bg-surface shadow-sm", offline && "opacity-50")}
+                      className={cn("tap-target", offline && "opacity-50")}
                       onClick={() => {
                         if (offline) return;
                         startEditing();
@@ -758,12 +758,12 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
                   <Button
                     ref={unlinkRef}
                     type="button"
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     aria-disabled={unlinkLocked || undefined}
                     aria-describedby={lockReason(unlinking)}
                     aria-haspopup="dialog"
-                    className={cn("tap-target bg-surface text-danger shadow-sm", unlinkLocked && "opacity-50")}
+                    className={cn("tap-target text-danger", unlinkLocked && "opacity-50")}
                     onClick={() => {
                       if (unlinkLocked) return;
                       unlink.reset();

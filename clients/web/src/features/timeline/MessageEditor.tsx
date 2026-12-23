@@ -7,6 +7,7 @@ import {
   messageEditorKeyIntent,
 } from "@momo/core/features/chat/composerKeys";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAutoGrow } from "./useAutoGrow";
@@ -138,7 +139,7 @@ export function MessageEditor({
       {/* 폰에서 이 두 버튼은 시트의 「고치기」가 착지하는 자리다. R1은 28px
           짜리였다 (R2 H3): 손가락으로 열린 흐름이 손가락으로 누를 수 없는
           컨트롤에서 끝났다. `tap-target`은 폰에서만 44px로 자란다. */}
-      <div className="flex flex-wrap items-center gap-2">
+      <ButtonRow>
         <Button
           size="sm"
           className="tap-target"
@@ -166,7 +167,7 @@ export function MessageEditor({
         <span className="wide-only text-meta text-ink-muted">
           {formatMessage(MESSAGE_EDITOR_KEYS_HINT_KEY)}
         </span>
-      </div>
+      </ButtonRow>
     </div>
   );
 }

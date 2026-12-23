@@ -4,6 +4,7 @@ import { renameAgent, type RosterMember } from "@momo/core/lib/api";
 import { visibleCustomStatus } from "@momo/core/features/presence/customStatus";
 import { AI_AGENTS_PANE_KEYS } from "@momo/core/features/ai/aiHubModel";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Input } from "@/design/ui/input";
 import { useSession } from "@/app/session";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -136,7 +137,7 @@ export function AgentIdentityCard({
                   testId="agent-identity-error"
                 />
               )}
-              <div className="flex gap-2">
+              <ButtonRow>
                 <Button
                   type="submit"
                   size="sm"
@@ -159,7 +160,7 @@ export function AgentIdentityCard({
                 >
                   취소
                 </Button>
-              </div>
+              </ButtonRow>
             </form>
           ) : (
             <>

@@ -383,11 +383,11 @@ export function PanelHeader({
               railLive &&
                 liveness === "live" &&
                 turnState === "awaiting_approval" &&
-                "border border-warn text-warn",
+                "bg-warn-soft text-warn",
               railLive &&
                 liveness === "live" &&
                 turnState === "queued" &&
-                "border border-line-strong text-ink-muted",
+                "bg-muted-soft text-ink-muted",
               // 「신호 소실」(서버가 알렸을 때만)과 「조용함」(서버가 모르는 run일 때만)은
               // 사람이 할 일이 아니라 끝난 일·모르는 일의 사실이다. 경고색은 「승인
               // 대기」처럼 사람의 행동을 부르는 낱말의 색이라 쓰지 않는다
@@ -395,7 +395,7 @@ export function PanelHeader({
               railLive &&
                 ((server !== null && isSignalLostByServer(server)) ||
                   liveness === "quiet") &&
-                "border border-line-strong text-ink-muted"
+                "bg-muted-soft text-ink-muted"
             )}
             data-testid="agent-work-panel-state"
             data-state={liveness === "live" ? (turnState ?? log.state) : liveness}

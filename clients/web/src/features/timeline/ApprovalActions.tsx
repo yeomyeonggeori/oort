@@ -2,6 +2,7 @@ import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent, typ
 import { QueryClientContext } from "@tanstack/react-query";
 import { refreshProfileAfterApproval } from "@momo/core/features/approvals/profileChange";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { cn } from "@/design/lib/cn";
 import { currentAccountKey } from "@/app/queryClient";
 import { useSession } from "@/app/session";
@@ -437,9 +438,7 @@ export function ApprovalActions({
           // 오른쪽에 붙는다(`justify-between`).
           <span />
         )}
-        <span className="flex shrink-0 items-center gap-2">
-          {approveButton}
-          {beforeReject}
+        <ButtonRow as="span" className="shrink-0 flex-nowrap">
           <Button
             variant="secondary"
             size="sm"
@@ -453,7 +452,9 @@ export function ApprovalActions({
           >
             {sending === "reject" ? formatMessage("timeline.approval.sending") : decisionVerbs.reject}
           </Button>
-        </span>
+          {beforeReject}
+          {approveButton}
+        </ButtonRow>
         {errorCopy !== null && errorBeside && (
           <p
             role={errorTone === "error" ? "alert" : "status"}

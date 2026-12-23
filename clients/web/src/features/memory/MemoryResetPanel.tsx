@@ -1,6 +1,7 @@
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Input } from "@/design/ui/input";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { InlineBanner } from "@/features/common/States";
@@ -162,7 +163,7 @@ export function MemoryResetPanel({
               data-testid="memory-reset-word"
             />
           </Field>
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonRow>
             <Button
               type="submit"
               variant="destructive"
@@ -187,7 +188,7 @@ export function MemoryResetPanel({
             >
               {formatMessage("common.action.cancel")}
             </Button>
-          </div>
+          </ButtonRow>
         </form>
       )}
       {/* Under the controls it belongs to, so a retry never has to look upward for the reason. */}

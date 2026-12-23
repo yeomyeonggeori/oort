@@ -5,6 +5,7 @@ import { Bot, Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import {
   Dialog,
   DialogBody,
@@ -1707,7 +1708,7 @@ function ActivationStep({
             : formatMessage("hostedAgents.oauthConnected.noChannelDetail")}
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <ButtonRow>
         {callable && (
           <Button size="sm" asChild>
             <Link
@@ -1731,7 +1732,7 @@ function ActivationStep({
         >
           {formatMessage("settings.doorbell.wizardOpenButton")}
         </Button>
-      </div>
+      </ButtonRow>
     </div>
   );
 }

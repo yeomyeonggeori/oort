@@ -13,6 +13,7 @@ import {
 } from "@/design/themeTryOn";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import {
   Dialog,
   DialogContent,
@@ -314,7 +315,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
                 {statusShort}
               </span>
             </span>
-            <span className="flex shrink-0 items-center gap-1">
+            <ButtonRow as="span" className="shrink-0 gap-1">
               <Button
                 type="button"
                 size="sm"
@@ -337,7 +338,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
               >
                 {t("settings.thisSetting.revert")}
               </Button>
-            </span>
+            </ButtonRow>
           </div>
           {error ? (
             <p
@@ -494,7 +495,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
                 {error}
               </p>
             ) : null}
-            <div className="flex items-center gap-2 pt-1">
+            <ButtonRow className="pt-1">
               <Button
                 ref={primaryActionRef}
                 type="button"
@@ -518,7 +519,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
               >
                 {t("settings.thisSetting.revert")}
               </Button>
-            </div>
+            </ButtonRow>
           </PopoverContent>
         </Popover>
       </div>

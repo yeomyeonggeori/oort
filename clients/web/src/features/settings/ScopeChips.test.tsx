@@ -270,9 +270,8 @@ describe("ScopeChips (#7489 · D4 기능 칩)", () => {
       expect(classes).toContain("rounded-md");
       expect(classes).toContain("text-label");
       expect(classes).toContain("font-medium");
-      expect(classes).toContain("bg-surface");
-      expect(classes).toContain("border");
-      expect(classes).toContain("border-line");
+      expect(classes).toContain("bg-muted-soft");
+      expect(classes).not.toContain("border");
       expect(classes).toContain("text-ink");
       expect(classes).not.toContain("bg-warn-soft");
       const iconWrap = chip.querySelector('[data-scope-chip-icon="enabled"]');

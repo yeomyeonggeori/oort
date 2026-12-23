@@ -12,6 +12,7 @@ import {
 import { AI_HUB_DESKTOP_APP, aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Card } from "@/design/ui/card";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -158,7 +159,7 @@ export function MyToolsPane({
             message={formatMessage("myTools.web.loginBand")}
             testId="my-tools-web-band"
           />
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonRow>
             <Button asChild size="sm" className="tap-target">
               <a href={AI_HUB_DESKTOP_APP.downloadUrl} target="_blank" rel="noreferrer" data-testid="ai-accounts-get-app">
                 {formatMessage(TOOLS_KEYS.webGetApp)}
@@ -169,7 +170,7 @@ export function MyToolsPane({
                 {formatMessage(TOOLS_KEYS.webOpenApp)}
               </a>
             </Button>
-          </div>
+          </ButtonRow>
         </div>
       )}
 
