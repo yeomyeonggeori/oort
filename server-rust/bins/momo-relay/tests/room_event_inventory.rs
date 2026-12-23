@@ -331,7 +331,10 @@ fn quoted_after(body: &str, marker: &str) -> BTreeSet<String> {
 }
 
 fn sql_site(body: &str) -> Option<SqlSite> {
-    let lower = body.to_ascii_lowercase();
+    // A schema-qualified insert is the same insert (331, #8126).
+    let lower = body
+        .to_ascii_lowercase()
+        .replace("insert into public.outbox", "insert into outbox");
     if !lower.contains("insert into outbox") || !lower.contains("'broadcast'") {
         return None;
     }

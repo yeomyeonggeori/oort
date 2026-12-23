@@ -72,9 +72,10 @@ fn claim_secs_for(
     job: &ClaimedAgentJob,
     now: chrono::DateTime<chrono::Utc>,
 ) -> i64 {
-    let upload = match kind {
-        HermesKind::Image => crate::agent_picture::WRITE_DEADLINE.as_secs(),
-        HermesKind::WebSearch => 0,
+    let upload = if kind.draws() {
+        crate::agent_picture::WRITE_DEADLINE.as_secs()
+    } else {
+        0
     };
     let worst = config.hermes_deadlines.of(kind).as_secs()
         + 2 * config.team_ai_model_timeout.as_secs()
@@ -87,12 +88,9 @@ fn claim_secs_for(
         .max(1)
 }
 
-/// The word of a kind (`web_search` / `image`) as a `&'static str`.
+/// The word of a stored kind as a `&'static str`: a kind's own name, or that this code does not know it.
 pub(super) fn kind_word(kind: &str) -> &'static str {
-    match kind {
-        "image" => "image",
-        _ => "web_search",
-    }
+    HermesKind::parse(kind).map_or("unknown", HermesKind::as_str)
 }
 
 /// What the first turn hands to [`AgentWorker::team_ai_delegation_begin`]: the accepted call.
@@ -262,7 +260,7 @@ enum Called {
 }
 
 /// What came back from the one request to Hermes.
-enum HermesReply {
+pub(crate) enum HermesReply {
     Answer {
         text: String,
         usage: Option<ChatUsage>,
@@ -308,9 +306,7 @@ fn closed_code(code: DelegateCode) -> &'static str {
 /// over the limit is `picture_failed`); for a search it is a plain `failed`.
 fn reply_code(error: &ProviderError, kind: HermesKind) -> DelegateCode {
     match error {
-        ProviderError::BodyTooLarge { .. } if kind == HermesKind::Image => {
-            DelegateCode::PictureFailed
-        }
+        ProviderError::BodyTooLarge { .. } if kind.draws() => DelegateCode::PictureFailed,
         ProviderError::TimedOut(_) => DelegateCode::Timeout,
         // A busy Hermes says so with 429/503 (T5): "a moment later", not "it broke".
         ProviderError::HttpStatus(429 | 503, _) => DelegateCode::Busy,
@@ -721,20 +717,23 @@ impl AgentWorker {
         // nobody can post is not made: the delegation ends `unavailable`, no `called`, no ledger row, no
         // count. (A missing origin is not a closed door at the advertisement: it is an operator's mistake
         // this step turns into a fixed sentence instead of a wasted picture.)
-        let writer: Option<PictureWriter> = (kind == HermesKind::Image)
+        let writer: Option<PictureWriter> = kind
+            .draws()
             .then(|| PictureWriter::new(self.config.api_internal_origin.as_deref()))
             .flatten();
         let gates_hold = self.config.hermes.g4().is_ok()
             && self.config.hermes.declares(kind)
             // `image` needs the code constant (S4 turned it on) and a writer: it is never callable without
-            && (kind != HermesKind::Image
+            && (!kind.draws()
                 || (team_ai_hermes::ATTACHMENT_WRITE_PATH_READY && writer.is_some()))
             // …and the operator's oort-side attestation that Hermes delivers media strictly — the very one the
             // hosted expression door opens on (security review M1 of #5372). Without it a `MEDIA:` line the
             // model names could be turned into any file Hermes can read, on a volume every workspace shares;
             // Hermes's own boot gate is the first lock, this is the second, and a worker that cannot see the
             // first does not call on its word alone. Judged here, like the writer: not an advertisement switch
-            && (kind != HermesKind::Image || self.config.hosted_media_strict)
+            && (!kind.draws() || self.config.hosted_media_strict)
+            // ADR-0240 D3: and an app icon needs the feature itself
+            && (kind != HermesKind::AppIcon || self.config.app_icons)
             // T14: the administrator's search switch and the operator's `0` close Hermes's search too,
             // also for a request that was already on its way when they were thrown
             && (kind != HermesKind::WebSearch
@@ -771,6 +770,7 @@ impl AgentWorker {
                 pre_target,
                 claim_secs,
                 &caps,
+                kind,
             )
             .await;
         let (request, target, display_name) = match called {
@@ -864,6 +864,14 @@ impl AgentWorker {
         let mut picture: Option<exec::PictureBytes> = None;
         let (code, to, usage_row, merge_input) = match reply {
             HermesReply::Failed { code, ms, label } => {
+                if kind == HermesKind::AppIcon {
+                    self.note_icon_drawing(
+                        workspace_id,
+                        run_id,
+                        momo_agent::drawing::DrawingOutcome::NoPicture,
+                    )
+                    .await;
+                }
                 let settle = HermesSettlement {
                     kind: kind.as_str(),
                     target,
@@ -912,7 +920,7 @@ impl AgentWorker {
                     None => {
                         // an estimate of what Hermes SAID: a picture's base64 is millions of characters and
                         // no tokens, so for an image only the words count
-                        let spoken = if kind == HermesKind::Image {
+                        let spoken = if kind.draws() {
                             answer.text.chars().count()
                         } else {
                             text.chars().count()
@@ -932,6 +940,15 @@ impl AgentWorker {
                     ms,
                 );
                 if let Err(code) = drew {
+                    // Nothing says a picture was made. (One that came and could not be used says nothing against it.)
+                    if kind == HermesKind::AppIcon && code == DelegateCode::Failed {
+                        self.note_icon_drawing(
+                            workspace_id,
+                            run_id,
+                            momo_agent::drawing::DrawingOutcome::NoPicture,
+                        )
+                        .await;
+                    }
                     // an image delegation whose answer holds no usable picture: `picture_failed` when
                     // Hermes handed something over that cannot be used (or said it drew one), `failed` when
                     // nothing says a picture was made — no merging call either way (P6, P9, A10)
@@ -1028,8 +1045,11 @@ impl AgentWorker {
                 .await;
         }
         let mut spend: Option<Spend> = None;
-        let merged = self
-            .delegation_merge(
+        // An app icon has nothing to write up: one fixed sentence, and no model reads what Hermes said (ADR-0240 D2).
+        let merged = if kind == HermesKind::AppIcon {
+            Merged::Text(momo_agent::app_icon::CARD_SENTENCE.to_string())
+        } else {
+            self.delegation_merge(
                 transport,
                 &model,
                 &gathered.trigger_text,
@@ -1037,7 +1057,8 @@ impl AgentWorker {
                 &mut trace,
                 &mut spend,
             )
-            .await;
+            .await
+        };
         trace.latency_ms = millis(started);
         // What the person is told. A write-up that failed (a tool call, two empty answers) loses nothing
         // when the picture is in hand: the picture goes up with the fixed sentence (P16-D ⑪). A write-up
@@ -1108,6 +1129,16 @@ impl AgentWorker {
                 // unreachable by the gate above (an image step without a writer ended `unavailable`)
                 None => Err(PictureRefusal::NoToken),
             };
+            // An icon card is four pictures or no card (ADR-0240 D4).
+            let written = written.and_then(|written| {
+                if kind == HermesKind::AppIcon
+                    && written.pictures != momo_messaging::AGENT_ICON_SHEET_PICTURES
+                {
+                    Err(PictureRefusal::Failed("not_a_sheet"))
+                } else {
+                    Ok(written)
+                }
+            });
             match written {
                 Ok(written) => picture_bytes = Some(written.size_bytes),
                 Err(refusal) => {
@@ -1151,11 +1182,26 @@ impl AgentWorker {
         }
         // P8: the chip. A key only the server writes (`DELEGATED_PROPS_KEY` is stripped from every
         // person's and webhook's props).
-        let props = json!({
+        let mut props = json!({
             momo_agent::team_ai_task::DELEGATED_PROPS_KEY: [
                 {"kind": kind.as_str(), "agent_member_id": target}
             ]
         });
+        if kind == HermesKind::AppIcon {
+            // the card's three keys, all the server's own; whose it is comes from the run
+            if let (Some(props), Value::Object(card)) = (
+                props.as_object_mut(),
+                momo_agent::app_icon::card_props(requester.member_id),
+            ) {
+                props.extend(card);
+            }
+            self.note_icon_drawing(
+                workspace_id,
+                run_id,
+                momo_agent::drawing::DrawingOutcome::Drew,
+            )
+            .await;
+        }
         self.team_ai_finish(
             job,
             payload,
@@ -1213,8 +1259,10 @@ impl AgentWorker {
         pre_target: Uuid,
         claim_secs: i64,
         caps: &team_ai_limits::OperatorCaps,
+        kind: HermesKind,
     ) -> Result<Called, DbError> {
         let requester_id = requester.member_id;
+        let channel_id = requester.channel_id;
         let caps = *caps;
         let bounds_base = (
             team_ai_hermes::REQUESTER_WINDOW_MAX,
@@ -1260,6 +1308,35 @@ impl AgentWorker {
                     tasks_workspace_max: bounds_base.2,
                     tasks_requester_max: bounds_base.3,
                 };
+                // ADR-0240 D2 · D6: an app icon is drawn for a member who is no guest, in a conversation that is still of
+                // two, and every call is counted for that person over both roads. Judged and written in this commit, so a
+                // refusal calls nothing and a commit that is lost counts nothing.
+                if kind == HermesKind::AppIcon {
+                    if !momo_messaging::is_one_to_one_in_tx(conn, workspace_id, channel_id).await?
+                        || momo_agent::is_guest_in_channel_in_tx(
+                            conn,
+                            workspace_id,
+                            channel_id,
+                            requester_id,
+                        )
+                        .await?
+                    {
+                        return Ok(Called::Unavailable);
+                    }
+                    if let Err(refused) = crate::hosted_door::take_icon_call_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                        requester_id,
+                    )
+                    .await?
+                    {
+                        return Ok(Called::Limit(match refused {
+                            momo_agent::app_icon::IconRefused::Window => DelegateCode::RateLimited,
+                            _ => DelegateCode::CapReached,
+                        }));
+                    }
+                }
                 let committed = store::commit_called_in_tx(
                     conn,
                     workspace_id,
@@ -1289,6 +1366,9 @@ impl AgentWorker {
                     },
                 )
                 .await?;
+                if kind == HermesKind::AppIcon && !matches!(committed, store::CalledCommit::Go(_)) {
+                    momo_agent::app_icon::give_call_back_in_tx(conn, workspace_id, run_id).await?;
+                }
                 // A retried attempt left the run reading `failed` (the worker's retry path marks a run
                 // between attempts); a delegation that is going to call Hermes is `running` while it does —
                 // the state a picture write (S4) and the run's own reads judge by.
@@ -1316,7 +1396,10 @@ impl AgentWorker {
     /// `user` field, no session header — the shipped chat/completions body of an empty-tools request, plus
     /// the pin's `provider` when it chose one. Under its own deadline (kind-wise), once: no retry, whatever
     /// the failure (I5: a repeat is a second picture, a second search, a second charge on the subscription).
-    async fn delegation_call(
+    ///
+    /// The co-hosted Hermes asked directly for app icon candidates goes through here too, as its own target
+    /// (ADR-0240 D2, `hosted_door`): the same body, the same mark, the same deadline.
+    pub(crate) async fn delegation_call(
         &self,
         workspace_id: Uuid,
         target: Uuid,
@@ -1577,6 +1660,13 @@ impl AgentWorker {
         code: DelegateCode,
     ) -> Settlement {
         let target = mark.target;
+        // An icon's limits are the person's own and the day's pictures: no administrator can raise them.
+        let sentence = match (kind, code) {
+            (HermesKind::AppIcon, DelegateCode::CapReached | DelegateCode::RateLimited) => {
+                crate::hosted_door::ICON_LIMIT_SENTENCE
+            }
+            _ => exec::fixed_sentence(code),
+        };
         trace.hermes = Some(HermesTrace {
             offered: vec![kind.as_str()],
             results: vec![code.as_str()],
@@ -1600,7 +1690,7 @@ impl AgentWorker {
             job,
             payload,
             run_id,
-            Some(exec::fixed_sentence(code).to_string()),
+            Some(sentence.to_string()),
             json!({}),
             None,
             model,
