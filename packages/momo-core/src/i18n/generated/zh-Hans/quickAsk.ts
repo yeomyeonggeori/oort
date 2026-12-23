@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "未能更换，请重新选择。"
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "查找或交办"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "想交办的事"
     }
   ],
   "quickAsk.chat.open": [

@@ -1,10 +1,12 @@
 {
   "quickAsk.box.label": "查找或交办",
   "quickAsk.box.followUp": "继续交办",
+  "quickAsk.box.task": "想交办的事",
   "quickAsk.door.ask": "交办",
   "quickAsk.door.find": "查找",
   "quickAsk.ask.row": "交给 {name}",
   "quickAsk.agent.choose": "选择交给谁 · 当前 {name}",
+  "quickAsk.agent.chooseFailed": "未能更换，请重新选择。",
   "quickAsk.turn.label": "交给 {name} 的事",
   "quickAsk.turn.waiting": "正在回复",
   "quickAsk.turn.slow": "仍在回复。关闭后，回复会留在对话中。",

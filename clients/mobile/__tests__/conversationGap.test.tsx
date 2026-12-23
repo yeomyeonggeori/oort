@@ -959,6 +959,7 @@ describe('측정 하네스의 대화 꼬리 높이와 사진 측정 준비물 (#
     expect(literalTailGaps).toEqual([]);
     expect(missingFnFiles).toEqual([]);
     expect(tailGapFiles).toEqual([
+      'bubbleFlow.tsx',
       'conversationSearchLive.tsx',
       'dockGap.tsx',
       'editLive.tsx',

@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 골라 주세요."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 1,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "찾거나 시키기"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "시킬 일"
     }
   ],
   "quickAsk.chat.open": [

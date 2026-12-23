@@ -1,5 +1,4 @@
 import {BAR_CONTROL_MAX_SCALE, STACK_PILL_SCALE} from '../../design/atoms';
-import {CONV_ICON_SIZE} from '../../design/icons';
 import {estimateTextWidth, textEm} from '../../design/textEstimate';
 import {font} from '../../design/tokens';
 import {CONV} from './convDesign';
@@ -22,7 +21,7 @@ const PILL_NAME_FLOOR_CHARS = 5;
 const PILL_STATUS_WORD_MAX_EM = 8;
 
 /**
- * 머리 오른쪽의 단추 묶음 가로 (#6423, 시안 19 U9). 칸이 하나면 원(`circle` 42), 둘 이상이면 칸 44 를 이은 알약이다(칸 사이 간격 없음 —
+ * 머리 오른쪽의 단추 묶음 가로 (#6423, 시안 19 U9). 칸이 하나면 원(`circle` 36), 둘 이상이면 칸 44 를 이은 알약이다(칸 사이 간격 없음 —
  * 정할 것 22 「가름선 없음」: 아이콘 사이 빈자리가 칸을 나눈다). 칸이 없으면 0.
  */
 export function actionGroupWidth(cells: number): number {
@@ -38,7 +37,7 @@ function chipTextScale(fontScale: number): number {
 
 /**
  * 허들 칩의 가로(pt) — **정해서 칩에 박는다**(내용으로 늘어나게 두지 않는다). 이 값이 오른쪽 칸의 폭 → 이름 알약의 자리 규칙(`headerLayout`)과
- * 나오는 움직임의 시작 기하(묶음 안 칸 44 에서 이 폭까지 늘어난다)를 한꺼번에 먹이므로 한 곳에서만 센다. 안쪽: 좌우 여백 + 헤드폰 20 + 수(두 자리까지
+ * 나오는 움직임의 시작 기하(묶음 안 칸 44 에서 이 폭까지 늘어난다)를 한꺼번에 먹이므로 한 곳에서만 센다. 안쪽: 좌우 여백 + 헤드폰 19 + 수(두 자리까지
  * 자란다) + 마이크 꺼짐 표지(켜져 있을 때만).
  */
 export function huddleChipWidth({
@@ -51,7 +50,7 @@ export function huddleChipWidth({
   micOff: boolean;
   fontScale: number;
 }): number {
-  const iconPt = CONV_ICON_SIZE.headphones;
+  const iconPt = CONV.glyph;
   const textWidth = estimateTextWidth(text, font.meta, chipTextScale(fontScale));
   const mic = micOff ? CONV.chipInnerGap + CONV.chipMicOff : 0;
   return Math.ceil(2 * CONV.chipPadX + iconPt + CONV.chipInnerGap + textWidth + mic);
@@ -114,8 +113,8 @@ export function pillShowsSecondary({
   const container = pillContainerWidth(windowWidth, startWidth, endWidth);
   const chrome = 2 * CONV.headPillPadX + leading + CONV.headPillGap;
   const secondaryWidth = estimateTextWidth(secondary, font.meta, scale);
-  const nameWidth = estimateTextWidth(name, font.heading, scale);
-  const nameFloor = Math.min(nameWidth, PILL_NAME_FLOOR_CHARS * font.heading * scale);
+  const nameWidth = estimateTextWidth(name, CONV.titleSize, scale);
+  const nameFloor = Math.min(nameWidth, PILL_NAME_FLOOR_CHARS * CONV.titleSize * scale);
   return container - chrome - CONV.headPillGap - secondaryWidth >= nameFloor;
 }
 
@@ -135,7 +134,7 @@ export function pillNaturalWidth({
   const chrome = 2 * CONV.headPillPadX + leading + CONV.headPillGap;
   return (
     chrome +
-    estimateTextWidth(name, font.heading, scale) +
+    estimateTextWidth(name, CONV.titleSize, scale) +
     (secondary !== null ? CONV.headPillGap + estimateTextWidth(secondary, font.meta, scale) : 0)
   );
 }
@@ -145,7 +144,7 @@ export function pillNaturalWidth({
  * 가운데에 서게 했지만(그래서 오른쪽에 단추가 늘면 이름이 두 배로 줄었다), 묶음 + 칩이 서면 폭 390 에서 이름이 1글자까지 줄었다.
  *
  *   · 이름(과 설 수 있는 보조 글)이 **양쪽 같은 폭**(= 오른쪽 칸)으로도 들어가면 → 뒤로 칸도 그 폭 → 알약은 화면 가운데.
- *   · 안 들어가면 → 뒤로 칸은 **뒤로 단추만큼만**(`circle` 42) → 비운 폭이 알약에 돌아가 알약은 남는 칸의 가운데로, 곧 왼쪽으로 비킨다.
+ *   · 안 들어가면 → 뒤로 칸은 **뒤로 단추만큼만**(`circle` 36) → 비운 폭이 알약에 돌아가 알약은 남는 칸의 가운데로, 곧 왼쪽으로 비킨다.
  *
  * 순수 함수다 — Jest 에는 레이아웃 엔진이 없어 값으로 시험한다. 실제 폭이 어림보다 좁으면 이름이 `flexShrink` 로 줄어 말줄임이 되고(보조 글은 줄지
  * 않는다) 그것이 마지막 안전망이다.

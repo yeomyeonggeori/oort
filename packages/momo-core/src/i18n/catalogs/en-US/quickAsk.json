@@ -1,10 +1,12 @@
 {
   "quickAsk.box.label": "Find or ask",
   "quickAsk.box.followUp": "Ask a follow-up",
+  "quickAsk.box.task": "What should I do?",
   "quickAsk.door.ask": "Ask",
   "quickAsk.door.find": "Find",
   "quickAsk.ask.row": "Ask {name}",
   "quickAsk.agent.choose": "Choose who to ask · now {name}",
+  "quickAsk.agent.chooseFailed": "Couldn’t switch. Choose again.",
   "quickAsk.turn.label": "What you asked {name}",
   "quickAsk.turn.waiting": "Answering",
   "quickAsk.turn.slow": "Still answering. You can close this and find the answer in the chat.",

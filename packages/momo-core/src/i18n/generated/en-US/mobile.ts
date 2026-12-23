@@ -640,6 +640,36 @@ export const catalog: MessageCatalog = {
       "value": "2+ chars"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "Delegate"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "Mention"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "Message"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "Profile"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "Settings"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 0,
@@ -935,6 +965,356 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Opening share sheet"
+    }
+  ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "See all "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " channels"
+    }
+  ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "Cancel this request?"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "Canceling…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "You can ask for the same thing again."
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t cancel. Try again."
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "Only members of this conversation can cancel it."
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "Keep it"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "That request has already ended"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "Cancel request"
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "Channels"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "Request canceled"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "Muted"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "Pinned to the top"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "Marked as read"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "Unmuted"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "Unpinned"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "Marked as unread"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "Nothing here yet"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "All caught up"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "That didn’t work. Try again."
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "label"
+            },
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unread conversation"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "label"
+            },
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unread conversations"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "Filter conversations"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "Jump by letter"
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "Open"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "No messages yet"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load messages"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "People"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "Pin"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "Pinned conversations"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "You can’t pin any more."
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "Read"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "Show all"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "Unread"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "Unread agents"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "Unread channels"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "Unread people"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "Unpin"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "Unread"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "Waiting on you: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is working"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "Yesterday"
     }
   ],
   "mobile.huddleBand.alone": [
@@ -1591,6 +1971,84 @@ export const catalog: MessageCatalog = {
       "value": "Applying language…"
     }
   ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "You’ll need a new invite. If you’re the last member, the channel is archived."
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "An admin has to add you back."
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "Mute"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "Unmute"
+    }
+  ],
+  "mobile.profile.addAgentBlocked": [
+    {
+      "type": 0,
+      "value": "You have an unsent message. Send or clear it, then pick again."
+    }
+  ],
+  "mobile.profile.addAgentClose": [
+    {
+      "type": 0,
+      "value": "Close Add agent"
+    }
+  ],
+  "mobile.profile.addAgentLead": [
+    {
+      "type": 0,
+      "value": "Pick one to put its name in the message box. When you send, the other person is asked first."
+    }
+  ],
+  "mobile.profile.huddle": [
+    {
+      "type": 0,
+      "value": "Huddle"
+    }
+  ],
+  "mobile.profile.more": [
+    {
+      "type": 0,
+      "value": "More"
+    }
+  ],
+  "mobile.profile.moreClose": [
+    {
+      "type": 0,
+      "value": "Close More"
+    }
+  ],
+  "mobile.profile.notifications": [
+    {
+      "type": 0,
+      "value": "Notifications"
+    }
+  ],
+  "mobile.profile.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "mobile.profile.search": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
   "mobile.pushReply.drafted": [
     {
       "type": 0,
@@ -1613,6 +2071,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Your reply will be sent when you open oort"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "Update"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "Update, new version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "Close update"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "Update"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "Update oort in the App Store."
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t open the App Store. Open the App Store app from your Home Screen."
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "Open App Store"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "Tap Update in the TestFlight app."
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t open TestFlight. Open the TestFlight app from your Home Screen."
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "Open TestFlight"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "New version "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "mobile.workPermission.elsewhereOnHost": [

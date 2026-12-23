@@ -24,7 +24,7 @@ import {
   type Palette,
 } from '../design/tokens';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {PLUS_LABEL_KEY, SHELL, shellGeometry} from './ShellChrome';
+import {PLUS_LABEL_KEY, SHELL, shellGeometry, type BarSlots} from './ShellChrome';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
@@ -73,7 +73,7 @@ export const PLUS_MENU = PLUS_MENU_CHROME;
  * 390pt에서 `left = 96`, `right = 58`, `bottom = 92`. 창이 좁아도 양옆 최소 여백
  * (`SAFE_GUTTER` 16) 안에 들어온다.
  */
-export function plusMenuGeometry(windowWidth: number): {
+export function plusMenuGeometry(windowWidth: number, slots: BarSlots = 3): {
   width: number;
   left: number;
   right: number;
@@ -81,7 +81,7 @@ export function plusMenuGeometry(windowWidth: number): {
 } {
   const maxWidth = Math.max(TOUCH_TARGET, windowWidth - SAFE_GUTTER * 2);
   const width = Math.min(PLUS_MENU.width, maxWidth);
-  const anchorRight = shellGeometry(windowWidth).plusRight;
+  const anchorRight = shellGeometry(windowWidth, slots).plusRight;
   const left = Math.max(
     SAFE_GUTTER,
     Math.min(anchorRight - width, windowWidth - SAFE_GUTTER - width),
@@ -96,16 +96,19 @@ export function plusMenuGeometry(windowWidth: number): {
 
 export function PlusMenu({
   items,
+  slots = 3,
   onClose,
 }: {
   items: readonly PlusMenuItem[];
+  /** 하단 칸의 수 — + 원의 자리가 함께 움직인다. */
+  slots?: BarSlots;
   onClose: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const {width: windowWidth, fontScale} = useWindowDimensions();
-  const frame = plusMenuGeometry(windowWidth);
+  const frame = plusMenuGeometry(windowWidth, slots);
   const reduceMotion = useReduceMotionRef();
   const appear = useRef(new Animated.Value(0)).current;
   // 기본 글자(1.0)에서 16/22, 큰 글자(AX5)에서는 상한(1.6)까지 줄 높이도 비례해 잘리지 않는다.

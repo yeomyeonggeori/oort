@@ -22,6 +22,7 @@ import {
   markAgentWorking,
   resetAgentWorking,
 } from '../src/features/agents/workingSignal';
+import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {space} from '../src/design/tokens';
 import {railSlotHeight} from '../src/features/agents/railClock';
 import AppShell from '../src/shell/AppShell';
@@ -323,6 +324,42 @@ describe('홈 카드: 아직 받지 않았어요', () => {
     expect(screen.getByTestId('home-working-card')).toHaveTextContent(/달무리봇/);
     expect(screen.getByTestId('home-working-card')).not.toHaveTextContent(/모래시계봇/);
     expect(screen.getByTestId('home-working-line')).not.toHaveTextContent('그 밖에');
+  });
+});
+
+describe('줄을 꾹 누른 메뉴의 「요청 취소」 (#8126)', () => {
+  const hold = (id: string) => {
+    const row = screen.getByTestId(id);
+    fireEvent(row, 'touchStart', {nativeEvent: {pageX: 100, pageY: 300}});
+    fireEvent(row, 'longPress');
+  };
+
+  it('카드가 보이지 않는 방의 요청도 그 줄에서 거두고, 무엇이 됐는지 말한다', async () => {
+    const log = await mountHome();
+    const other = '99999999-1111-4111-8111-999999999999';
+    act(() => {
+      markAgentWorking(waiting());
+      markAgentWorking(waiting({memberId: OTHER_BOT_ID, channelId: 'ch-design', runId: other}, 3 * HOUR));
+    });
+    hold('sidebar-row-channel:ch-design');
+    fireEvent.press(await screen.findByTestId('channel-sheet-cancel-request'));
+    await screen.findByTestId('channel-request-cancel-go');
+    expect(log.cancelCalls()).toHaveLength(0);
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, CONFIRM_ARM_MS + 40));
+    });
+    fireEvent.press(screen.getByTestId('channel-request-cancel-go'));
+    expect(await screen.findByTestId('home-toast')).toHaveTextContent('요청을 취소했어요');
+    expect(log.cancelCalls()).toHaveLength(1);
+    expect(String(log.cancelCalls()[0]?.[0])).toContain(other);
+  });
+
+  it('거둘 요청이 없는 방의 메뉴에는 서지 않는다', async () => {
+    await mountHome();
+    act(() => markAgentWorking(waiting()));
+    hold('sidebar-row-channel:ch-design');
+    expect(await screen.findByTestId('channel-sheet-mute-toggle')).toBeTruthy();
+    expect(screen.queryByTestId('channel-sheet-cancel-request')).toBeNull();
   });
 });
 

@@ -397,6 +397,81 @@ export function resolveBubbleOther(input: string, context: BubbleOtherContext): 
   return { ok: false, reason: "unreachable" };
 }
 
+// ---- 색 흐름 (폰 확정 시안 「가」 ⑤, #8126) ----------------------------------------
+//
+// 내 말풍선의 색은 화면 높이에 붙는다: 맨 아래가 지금 신호색 그대로이고 위로 갈수록 색상각이 돈다. 세 값은 위 · 가운데 · 아래다.
+// 새벽하늘의 기본 신호색은 「호박」(owner 확정)이고, 다른 테마와 고른 강조색은 한 규칙으로 저절로 흐른다. 말풍선 색을 직접 고른 사람에게는
+// 부르지 않는다(고른 한 색 그대로). 보라로 가지 않게 도는 쪽을 정한다: 초록은 청록 쪽, 나머지는 빼는 쪽.
+
+export type BubbleFlowStops = readonly [top: string, middle: string, bottom: string];
+
+/** 흐름 전체에서 글자가 지켜야 하는 대비. 화면이 섞는 중간색의 반올림까지 하한(4.5) 위에 남긴다. */
+const FLOW_TARGET_CONTRAST = 4.6;
+const FLOW_HUE = 28;
+const FLOW_CHROMA_MAX = 0.19;
+/** 흰 글자일 때 맨 위를 어둡히는 정도 — 위험 색과 갈리게 한다. */
+const FLOW_TOP_DARKEN = 0.065;
+const FLOW_SAMPLES = 40;
+/** 새벽하늘 신호색과 이만큼(도) 안의 색조는 「호박」으로 흐른다. 다른 테마 · 강조색 프리셋은 이 안에 없다. */
+const FLOW_AMBER_HUE_REACH = 10;
+
+/** 호박: [색상각 더하기, 명도 더하기, 채도 배] — 위 · 가운데. */
+const AMBER = {
+  light: [[18, 0, 1.05], [9, 0, 1]],
+  dark: [[20, 0.05, 0.9], [10, 0, 1]],
+} as const;
+
+/** 두 색을 화면이 섞는 방식(sRGB 직선)으로 섞는다. */
+function mixSrgb(from: string, to: string, t: number): string {
+  const [a, b] = [parseHex(from), parseHex(to)];
+  if (!a || !b) return to;
+  return "#" + a.map((v, i) => Math.round(v + (b[i]! - v) * t).toString(16).padStart(2, "0")).join("");
+}
+
+/** 흐름 위의 한 점(0 = 맨 위, 1 = 맨 아래)의 색. */
+export function bubbleFlowAt(stops: BubbleFlowStops, at: number): string {
+  const t = Math.min(1, Math.max(0, at)) * 2;
+  return t <= 1 ? mixSrgb(stops[0], stops[1], t) : mixSrgb(stops[1], stops[2], t - 1);
+}
+
+/** 흐름 전체에서 가장 낮은 글자 대비. */
+export function bubbleFlowContrast(stops: BubbleFlowStops, fg: string): number {
+  let least = Infinity;
+  for (let i = 0; i <= FLOW_SAMPLES; i += 1) least = Math.min(least, contrast(bubbleFlowAt(stops, i / FLOW_SAMPLES), fg));
+  return least;
+}
+
+/** 색조와 채도를 지키며 글자 대비가 설 때까지 글자 반대쪽으로 명도를 옮긴다. */
+function fitForInk(L: number, C: number, h: number, fg: string): string | null {
+  const step = toOklch(fg).L < L ? 0.005 : -0.005;
+  for (let i = 0, at = L; i < 80; i += 1, at += step) {
+    const hex = fromOklch({ L: at, C, h: (h + 360) % 360 });
+    if (contrast(hex, fg) >= FLOW_TARGET_CONTRAST) return hex;
+  }
+  return null;
+}
+
+/**
+ * 내 말풍선 채움(`bg`)과 글자색(`fg`)에서 색 흐름을 만든다. 글자 대비를 흐름 전체에서 지키지 못하면 `null`(한 색으로 남는다).
+ */
+export function bubbleFlowFor(bg: string, fg: string): BubbleFlowStops | null {
+  if (!parseHex(bg) || !parseHex(fg)) return null;
+  const { L, C, h } = toOklch(bg);
+  const base = normalizeHex(bg);
+  const lightInk = toOklch(fg).L > L;
+  // 배경 사진 위에서는 신호색이 대비 때문에 보정돼 값이 달라진다. 그래서 값이 아니라 색조로 새벽하늘을 알아본다.
+  const dawn = toOklch(THEMES.dawnsky[lightInk ? "light" : "dark"].color.signal);
+  const mode = C >= dawn.C / 2 && Math.abs(h - dawn.h) <= FLOW_AMBER_HUE_REACH ? (lightInk ? "light" : "dark") : undefined;
+  const turn = h >= 90 && h < 200 ? 1 : -1;
+  const shades = mode
+    ? AMBER[mode].map(([hue, lift, chroma]) => fitForInk(L + lift, Math.min(C * chroma, FLOW_CHROMA_MAX), h + hue, fg))
+    : [1, 0.5].map((part) =>
+        fitForInk(L - (lightInk ? FLOW_TOP_DARKEN * part : 0), Math.min(C, FLOW_CHROMA_MAX), h + turn * FLOW_HUE * part, fg)
+      );
+  const stops: BubbleFlowStops = [shades[0] ?? base, shades[1] ?? base, base];
+  return bubbleFlowContrast(stops, fg) >= BUBBLE_TEXT_MIN_CONTRAST ? stops : null;
+}
+
 // ---- 폰 설정 저장 정규화 (모서리 셋 22·18·8 외 저장 0, layout 불변) ----------
 
 /**

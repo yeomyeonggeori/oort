@@ -21,7 +21,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {AccessibilityInfo, Animated, findNodeHandle, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, Animated, findNodeHandle, Keyboard, StyleSheet, View} from 'react-native';
 import {LiquidGlassAllowed} from '../design/glass';
 import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset';
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
@@ -35,7 +35,7 @@ import {ShellStripAnnouncer} from '../features/connection/ShellStripAnnouncer';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
-import {EdgeSwipeBack} from '../nav/EdgeSwipeBack';
+import {EdgeSwipeBack, useLayerTrack} from '../nav/EdgeSwipeBack';
 import {ShareSheetTouchShield} from '../lib/ShareSheetTouchShield';
 import {
   INITIAL_NAV,
@@ -78,6 +78,7 @@ import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/mode
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
 import SidebarScreen from '../screens/SidebarScreen';
+import {createHomeDock, HomeDockHost, HomeDockProvider} from './HomeDock';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
 import WorkItemsScreen from '../screens/WorkItemsScreen';
 import {WORK_ITEMS_LEDGER_ENABLED} from '@momo/core/features/workItems/model';
@@ -86,6 +87,8 @@ import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
 import {workItemLayerShown} from '../features/workItemDetail/detailModel';
 import {SessionProvider, useSession} from '../session/useSession';
+import {QuickAskSheet} from '../features/quickAsk/QuickAskSheet';
+import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
 import {AiSheet} from './AiSheet';
 import {AskMacSheet} from './AskMacSheet';
 import {haptics} from '../lib/haptics';
@@ -97,8 +100,8 @@ import {NewMessageSheet} from './NewMessageSheet';
 import {PlusMenu, type PlusMenuItem} from './PlusMenu';
 import {
   Canvas,
+  BottomChrome,
   coveredProps,
-  ScrollFade,
   ShellBottomBar,
   TabBarClearanceProvider,
 } from './ShellChrome';
@@ -230,6 +233,15 @@ export function Shell({
   // + 가 여는 것: 메뉴, 또는 메뉴에서 고른 무거운 시트 하나. 한 번에 하나만 선다.
   const [create, setCreate] = useState<CreateStep>(initialCreate);
   const closeCreate = useCallback(() => setCreate(null), []);
+  // 하단 줄의 부르기 칸(#8125 · #8126)이 여는 「시키기」 시트.
+  const [asking, setAsking] = useState(false);
+  const closeAsk = useCallback(() => setAsking(false), []);
+  const openAsk = useCallback(() => {
+    Keyboard.dismiss();
+    setCreate(null);
+    setAsking(true);
+  }, []);
+  const summon = useSummonAgent(openAsk);
   // + 메뉴가 바깥 누름·escape로 실행 없이 닫히면 VoiceOver 초점을 + 로 되돌린다(#7514 IFS-4).
   const plusButtonRef = useRef<View>(null);
   const wasMenuOpenRef = useRef(false);
@@ -335,10 +347,16 @@ export function Shell({
     [],
   );
   // 탭 하나를 고른다. + 메뉴가 열려 있었다면 함께 접는다.
+  const coveredRef = useRef(false);
+  const [homeTap, setHomeTap] = useState(0);
+  const [homeDock] = useState(createHomeDock);
+  const atHome = nav.tab === 'home';
   const selectTab = useCallback((tab: Tab) => {
     setCreate(null);
+    // 홈에서 홈을 다시 누른 것이다. 대화 안의 하단 줄에서 누른 홈은 돌아가는 것이라 세지 않는다.
+    if (tab === 'home' && atHome && !coveredRef.current) setHomeTap(count => count + 1);
     dispatch({type: 'selectTab', tab});
-  }, []);
+  }, [atHome]);
   const onOpenAgentList = useCallback(
     () => dispatch({type: 'openAgentList'}),
     [],
@@ -542,6 +560,7 @@ export function Shell({
     nav.channelBrowse !== null ||
     nav.channelPreview !== null ||
     nav.teamMemoryGrants;
+  coveredRef.current = covered;
   // 설정 위에 다른 층이 얹히면(알림 입구 등) 설정은 더 이상 VoiceOver 의 모달 경계가 아니다.
   const settingsOnTop =
     nav.settings &&
@@ -612,6 +631,9 @@ export function Shell({
     wasMenuOpenRef.current = menuOpen;
   }, [menuOpen, create, ai, covered, nav.tab]);
 
+  // 하단 줄이 대화 층을 따라 내려가고 올라온다(#8126).
+  const conversationTrack = useLayerTrack(nav.conversation !== null);
+
   const huddle = useOptionalHuddleCall();
   const [headerHeights, setHeaderHeights] = useState<Record<string, number>>({});
   const onSurfaceHeaderHeight = useCallback((surfaceId: string, height: number) => {
@@ -655,9 +677,12 @@ export function Shell({
       <TabBarClearanceProvider>
         <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
+            <HomeDockProvider value={homeDock}>
             <TopBandSurfaceScope surfaceId="tab:home">
               <SidebarScreen
                 active={nav.tab === 'home'}
+                visible={nav.tab === 'home' && !covered}
+                homeTap={homeTap}
                 openChannelId={nav.conversation?.channelId ?? null}
                 onOpenConversation={onOpenConversation}
                 onOpenSearch={onOpenSearch}
@@ -673,6 +698,7 @@ export function Shell({
                 onDismissNotificationNotice={dismissCombinedNotificationNotice}
               />
             </TopBandSurfaceScope>
+            </HomeDockProvider>
           </TabPane>
           <TabPane active={nav.tab === 'inbox'}>
             <TopBandSurfaceScope surfaceId="tab:inbox">
@@ -703,7 +729,8 @@ export function Shell({
         </View>
       </TabBarClearanceProvider>
 
-      <ScrollFade />
+      <BottomChrome track={conversationTrack} over={nav.conversation !== null && !layerUnderConversation} covered={covered}>
+      <HomeDockHost dock={homeDock} active={nav.tab === 'home'} covered={covered} />
       <ShellBottomBar
         current={nav.tab}
         inboxCount={needsMe.total}
@@ -712,12 +739,14 @@ export function Shell({
         onPlus={() => setCreate(open => (open === 'menu' ? null : 'menu'))}
         plusOpen={create === 'menu'}
         plusRef={plusButtonRef}
+        summon={summon}
         covered={covered}
       />
+      </BottomChrome>
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는
           순간(행을 고른 순간)에는 이미 닫혀 있다. */}
       {create === 'menu' && !covered ? (
-        <PlusMenu items={plusItems} onClose={closeCreate} />
+        <PlusMenu items={plusItems} slots={summon === null ? 3 : 4} onClose={closeCreate} />
       ) : null}
 
       {/* 「설정」 — 홈 머리의 내 얼굴이 여는 전체 화면(#4457). 층 중 가장 아래라 다른 층보다 먼저
@@ -1047,6 +1076,7 @@ export function Shell({
             nav.conversation.liveActivityRun !== undefined
           }
           enterKey={nav.conversation.channelId}
+          track={conversationTrack}
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
             <ConversationScreen
@@ -1075,6 +1105,7 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
+      {asking ? <QuickAskSheet onOpenConversation={onOpenConversation} onOpenAi={() => setAi(true)} onClose={closeAsk} /> : null}
       {create === 'dm' ? (
         <NewMessageSheet
           onOpenConversation={onOpenConversation}
@@ -1156,7 +1187,7 @@ export function Shell({
       />
       {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 올린다(#4937). 셸이 한가할 때만(층·다른 시트가 없을 때) 선다. */}
       <ReleaseNotesLaunchHost
-        idle={!covered && create === null && !ai && !askMac && delegate === null}
+        idle={!covered && create === null && !asking && !ai && !askMac && delegate === null}
         onOpenDetails={onOpenReleaseNotes}
       />
     </Canvas>

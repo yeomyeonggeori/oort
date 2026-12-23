@@ -20,6 +20,10 @@
  *                높이 맞춤으로 키우면 번호가 읽힌다)
  *   photo-narrow 세로 110×2072 — 세로로 엄청 긴 캡처. 같은 칸 번호가 세로로 놓인다
  *
+ *   photo-d ~ photo-h  대화 · 채널 정보의 격자용(#8126)
+ *
+ * `GET …/attachments?kind=media` 에는 이 그림들로 만든 목록 한 쪽을 답한다(#8126, 채널 id 가 `empty` 로 끝나면 빈 목록).
+ *
  * 그 밖의 id 는 404 다 — 실패 상태를 찍을 때 쓴다.
  *
  * Run:  node clients/mobile/measure/photo-stub.mjs   (포트 18993, `PHOTO_STUB_PORT` 로 바꾼다)
@@ -36,6 +40,12 @@ export const PICTURES = {
   'photo-a': {width: 1200, height: 900, rgb: [217, 123, 79]},
   'photo-b': {width: 1200, height: 900, rgb: [108, 123, 217]},
   'photo-c': {width: 1200, height: 900, rgb: [201, 180, 88]},
+  // 대화 · 채널 정보의 격자(#8126)가 쓰는 다섯 장 — 색과 비율이 다 달라 열림 · 닫힘에서 어느 칸인지 읽힌다.
+  'photo-d': {width: 900, height: 1200, rgb: [196, 92, 118]},
+  'photo-e': {width: 1200, height: 900, rgb: [92, 158, 96]},
+  'photo-f': {width: 1000, height: 1000, rgb: [138, 104, 186]},
+  'photo-g': {width: 1200, height: 800, rgb: [74, 134, 196]},
+  'photo-h': {width: 900, height: 1200, rgb: [190, 140, 92]},
   'photo-tall': {width: 900, height: 1950, rgb: [226, 206, 168]},
   'photo-wide': {width: 2072, height: 110, rgb: [217, 123, 79], ticks: 'x', ink: [30, 26, 70]},
   'photo-narrow': {width: 110, height: 2072, rgb: [108, 123, 217], ticks: 'y', ink: [250, 250, 250]},
@@ -131,6 +141,37 @@ export function picturePng({width, height, rgb, ticks, ink}) {
   ]);
 }
 
+/** 격자 한 쪽 — 사진 여덟과 앱 안에서 재생하는 영상 하나, 그리지 못하는 형식 하나. 보낸 사람은 하네스 명부의 두 사람이다. */
+const MEDIA_AUTHORS = ['00000000-0000-7000-8000-000000004c02', '00000000-0000-7000-8000-000000004c01'];
+const MEDIA_FILES = [
+  ['photo-d', '포스터.png', 'image/png'],
+  ['clip-a', '손 흔들기.mp4', 'video/mp4'],
+  ['photo-g', '바다.png', 'image/png'],
+  ['photo-a', '입구.png', 'image/png'],
+  ['photo-f', '패턴.png', 'image/png'],
+  ['photo-solo', '화분.png', 'image/png'],
+  ['photo-e', '들판.png', 'image/png'],
+  ['clip-b', '녹화.webm', 'video/webm'],
+  ['photo-c', '책상.png', 'image/png'],
+  ['photo-h', '계단.png', 'image/png'],
+  ['photo-b', '회의실.png', 'image/png'],
+];
+export const MEDIA_ITEMS = MEDIA_FILES.map(([id, name, mime], index) => ({
+  attachment: {
+    id,
+    name,
+    mime,
+    sizeBytes: 48_000,
+    ...(mime === 'video/mp4' ? {media: {kind: 'video', durationMs: 3_000, width: 720, height: 1280, hasPoster: false}} : {}),
+  },
+  message: {
+    id: `00000000-0000-7000-8000-00000000e${String(100 + index)}`,
+    seq: 40 - index,
+    authorMemberId: MEDIA_AUTHORS[index % 2],
+    createdAtMs: Date.UTC(2026, 9, 27, 2, 0) - index * 5_400_000,
+  },
+}));
+
 const CONTENT = /\/attachments\/([^/]+)\/content$/;
 const MAX_LOG_BYTES = 16 * 1024;
 
@@ -153,6 +194,14 @@ export function handlePhotoStubRequest(
       log(`LOG ${body}`);
       response.writeHead(204).end();
     });
+    return;
+  }
+
+  if (/\/attachments$/.test(url.pathname) && url.searchParams.get('kind') === 'media') {
+    const items = url.pathname.includes('empty/') ? [] : MEDIA_ITEMS;
+    log(`200 ${url.pathname} (media ${items.length})`);
+    response.writeHead(200, {'Content-Type': 'application/json'});
+    response.end(JSON.stringify({items, nextCursor: null, total: items.length, totalCapped: false}));
     return;
   }
 

@@ -290,7 +290,7 @@ export function TapRow({
 // =============================================================================
 
 export type ButtonKind = 'primary' | 'secondary' | 'quiet' | 'danger';
-export type ButtonSize = 'regular' | 'small';
+export type ButtonSize = 'regular' | 'small' | 'large';
 
 /** 네 종류가 같이 받는 props. 지금 있던 `PrimaryButton` · `OutlineButton` 의 이름은 그대로이고, 나머지는 덧붙인 선택지다. */
 export interface ButtonProps {
@@ -304,7 +304,7 @@ export interface ButtonProps {
   busyLabel?: string;
   busy?: boolean;
   disabled?: boolean;
-  /** 기본 44 · 작게 38(누르는 자리는 44). */
+  /** 기본 44 · 작게 38(누르는 자리는 44) · 크게 52(시트에 하나뿐인 폭 가득한 단추). */
   size?: ButtonSize;
   /** 낱말 앞의 글리프(QR 모서리 · 새로 고침). 색은 부르는 쪽이 그 종류의 글자색으로 칠한다. 진행 중이면 표시기가 이 자리에 선다. */
   icon?: React.ReactNode;
@@ -374,6 +374,7 @@ function ButtonFace({
       style={({pressed}) => [
         styles.btn,
         small && styles.btnSmall,
+        size === 'large' && styles.btnLarge,
         {borderRadius},
         styles[BUTTON_FILL[kind]],
         flush === 'start' && styles.btnFlushStart,
@@ -919,6 +920,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   btnPressed: {opacity: PRESSED_OPACITY},
   btnLabel: {fontSize: font.body, lineHeight: line.body, fontWeight: '600', textAlign: 'center', flexShrink: 1},
   btnLabelSmall: {fontSize: font.label, lineHeight: line.label},
+  btnLarge: {minHeight: BUTTON.largeHeight},
   btnGlyph: {width: HOME_ICON_SIZE.down, height: HOME_ICON_SIZE.down},
   badge: {
     minWidth: 22,
