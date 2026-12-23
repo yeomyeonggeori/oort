@@ -351,5 +351,11 @@
   "workItems.flow.addWords": "Add a description",
   "workItems.flow.wordsMoved": "It changed to this in the meantime. Saving replaces it with yours.",
   "workItems.flow.wordsEmptied": "The description was removed",
-  "workItems.flow.wordsAskAgain": "{name} will need to accept it again after you save"
+  "workItems.flow.wordsAskAgain": "{name} will need to accept it again after you save",
+  "workItems.flow.toolMine": "My tool",
+  "workItems.flow.toolShort": "Tool · {name}",
+  "workItems.flow.anyShort": "Anyone",
+  "workItems.flow.holderUnread": "Not sure yet who has it",
+  "workItems.flow.noteFailed": "Couldn't load the note",
+  "workItems.flow.noNote": "No handover note"
 }

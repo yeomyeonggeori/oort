@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { projectQueryKeys } from "@momo/core/features/projects/api";
 import type { ServerWorkConfirmation } from "@momo/core/features/inbox/serverInbox";
-import { handedNote } from "@momo/core/features/projects/steps";
+import { evidenceFor } from "@momo/core/features/projects/steps";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
 import { AskRow } from "@/features/projects/Decisions";
@@ -28,7 +30,19 @@ export function WorkConfirmSection({ rows, moves, directory, onLeft }: {
   const ctx = { workspaceId, moves };
   const [returning, setReturning] = useState<string | null>(null);
   const items = rows.map((row) => movedOf(row, session.member.id));
-  const { steps } = useWorkSteps(items);
+  const { steps, reading, failed } = useWorkSteps(items);
+  // 같은 업무의 앞 확인 때 읽은 줄이 남아 있으면 이 확인의 근거가 아니다. 확인마다 한 번 다시 읽고, 그래도 없으면 못 읽었다고 말한다.
+  const client = useQueryClient();
+  const reread = useRef(new Set<string>());
+  const evidence = rows.map((row) => evidenceFor(steps.get(row.number), row.stepId));
+  const unread = rows.map((row, i) => failed.has(row.number) || (evidence[i] === undefined && !reading.has(row.number) && reread.current.has(row.stepId)));
+  useEffect(() => {
+    rows.forEach((row, i) => {
+      if (evidence[i] !== undefined || !steps.has(row.number) || reading.has(row.number) || reread.current.has(row.stepId)) return;
+      reread.current.add(row.stepId);
+      void client.invalidateQueries({ queryKey: projectQueryKeys.steps(workspaceId, row.number, row.projectId) });
+    });
+  });
 
   const answers = rows.map((_, i) => moves.settled(items[i]!));
   // 줄이 사라지면 초점은 그 자리의 다음 줄로, 없으면 앞 줄로, 다 없으면 목록으로 간다. 단추가 아니라 줄에 앉는다.
@@ -64,8 +78,8 @@ export function WorkConfirmSection({ rows, moves, directory, onLeft }: {
       >
         {rows.map((row, i) => {
           const item = items[i]!;
-          const mine = steps.get(row.number);
-          const holder = mine ? handedNote(mine.steps)?.holderMemberId : null;
+          const note = evidence[i] ?? null;
+          const holder = note?.holderMemberId;
           const settled = answers[i] ?? null;
           return (
             <AskRow
@@ -80,7 +94,7 @@ export function WorkConfirmSection({ rows, moves, directory, onLeft }: {
             >
               {settled !== null ? null : (
                 <>
-                  <span className="work-ask-why"><ShortEvidence steps={mine} /></span>
+                  <span className="work-ask-why"><ShortEvidence note={note} failed={unread[i]!} /></span>
                   {returning === row.stepId ? (
                     <ReturnForm item={item} projectId={row.projectId} detail={undefined} ctx={ctx} onClose={() => setReturning(null)} />
                   ) : (

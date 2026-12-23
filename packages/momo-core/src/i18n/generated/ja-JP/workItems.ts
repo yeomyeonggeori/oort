@@ -520,6 +520,12 @@ export const catalog: MessageCatalog = {
       "value": "も終わる必要があります"
     }
   ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "誰でも"
+    }
+  ],
   "workItems.flow.approve": [
     {
       "type": 0,
@@ -629,6 +635,12 @@ export const catalog: MessageCatalog = {
       "value": "引き継ぎメモ"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "誰が担当中かまだわかりません"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -659,6 +671,12 @@ export const catalog: MessageCatalog = {
       "value": "まとまりなし"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "引き継ぎメモはありません"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -681,6 +699,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "やったこと"
+    }
+  ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "メモを読み込めませんでした"
     }
   ],
   "workItems.flow.noteLeft": [
@@ -922,6 +946,12 @@ export const catalog: MessageCatalog = {
       "value": "終わったら開始"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "自分のツール"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 1,
@@ -930,6 +960,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "さんのツール"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "ツール · "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workItems.flow.waitsFor": [

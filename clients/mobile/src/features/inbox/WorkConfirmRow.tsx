@@ -1,9 +1,10 @@
 import type {ServerWorkConfirmation} from '@momo/core/features/inbox/serverInbox';
 import {relativeLabel} from '@momo/core/features/inbox/model';
-import {passStep, RETURN_REASON_MAX, returnStep} from '@momo/core/features/projects/steps';
+import {NOTE_FIELDS, passStep, RETURN_REASON_MAX, returnStep, type NoteField, type WorkStep} from '@momo/core/features/projects/steps';
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {ApiError} from '@momo/core/lib/api';
-import React, {useRef, useState} from 'react';
-import {AccessibilityInfo, StyleSheet, View} from 'react-native';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {AccessibilityInfo, Keyboard, StyleSheet, Text, View} from 'react-native';
 
 import {OutlineButton, PrimaryButton, Sentence} from '../../design/atoms';
 import {FEED_ROW, font, line, radius, space, type Palette} from '../../design/tokens';
@@ -12,24 +13,72 @@ import {useStyles} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
 import {Field} from '../../shell/sheetForm';
+import {useWorkEvidence} from './useWorkEvidence';
 
 // =============================================================================
 // 인박스의 「내 확인 차례」 한 줄 (#8202). 업무 첫 화면과 웹 인박스의 「결정 대기」와 같은 말이고, 같은 확인(`POST …/confirm`)을 보낸다.
 //
 // - 승인은 이 화면의 다른 승인처럼 한 번 더 묻고 보낸다(#7512). 수정 요청은 까닭 한 줄을 쓰는 것이 곧 그 확인이다.
 // - 본 단계(`stepId`)로만 보낸다: 그 사이 다른 확인으로 넘어갔으면 서버가 「이미 끝난 줄」로 답하고, 그것은 실패가 아니라 정해진 것이다.
-// - 폰에는 아직 프로젝트의 업무 화면이 없어서 줄을 눌러도 열 곳이 없다. 그래서 누르는 줄로 그리지 않는다.
+// - 폰에는 아직 프로젝트의 업무 화면이 없어서 줄을 눌러도 열 곳이 없다. 그래서 누르는 줄로 그리지 않고, **근거가 이 줄 안에 다 선다**: 평소에는 조심할
+//   것과 한 일을 짧게, 답하려고 누르면 쪽지 전부를. 근거를 읽지 못했으면 답하는 단추 대신 그 사실과 다시 하기가 선다.
 // =============================================================================
 
 type Step = 'ask' | 'approve' | 'return';
 
-export function WorkConfirmRow({row, nowMs, online, receipt, onSettled}: {
+const NOTE_KEY = {
+  done: 'workItems.flow.noteDone',
+  results: 'workItems.flow.noteResults',
+  left: 'workItems.flow.noteLeft',
+  caution: 'workItems.flow.noteCaution',
+} as const satisfies Record<NoteField, PlainMessageKey>;
+
+/** 근거. 짧은 꼴은 웹 「결정 대기」의 한 줄과 같다: 조심할 것(없으면 남은 것)이 먼저, 그다음 한 일(없으면 결과물). */
+function Evidence({note, whole, id}: {note: WorkStep | null; whole: boolean; id: string}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  if (note === null || note.redacted) {
+    return <Sentence style={styles.quiet} testID={`work-confirm-note-${id}`}>{formatMessage(note === null ? 'workItems.flow.noNote' : 'workItems.flow.redactedNote')}</Sentence>;
+  }
+  if (whole) {
+    return (
+      <View style={styles.note} testID={`work-confirm-note-${id}`}>
+        <Sentence style={styles.noteName}>{formatMessage('workItems.origin.agentReport')}</Sentence>
+        {NOTE_FIELDS.filter(field => note.note[field] !== undefined).map(field => (
+          <View key={field}>
+            <Sentence style={[styles.noteName, field === 'caution' && styles.warnName]}>{formatMessage(NOTE_KEY[field])}</Sentence>
+            <Sentence style={styles.noteText}>{note.note[field]}</Sentence>
+          </View>
+        ))}
+      </View>
+    );
+  }
+  const {caution, left, done, results} = note.note;
+  const warn = caution ?? left;
+  const main = done ?? results;
+  return (
+    <View style={styles.brief} testID={`work-confirm-note-${id}`}>
+      {warn ? (
+        <Sentence style={styles.noteText} numberOfLines={2}>
+          <Text style={styles.warnName}>{formatMessage(NOTE_KEY[caution ? 'caution' : 'left'])}</Text>
+          {'\u00A0\u00A0'}
+          {warn}
+        </Sentence>
+      ) : null}
+      {main ? <Sentence style={styles.quiet} numberOfLines={2}>{main}</Sentence> : null}
+    </View>
+  );
+}
+
+export function WorkConfirmRow({row, nowMs, online, receipt, onSettled, onReveal}: {
   row: ServerWorkConfirmation;
   nowMs: number;
   online: boolean;
   /** 방금 정해진 것. 있으면 단추 대신 이 문장이 선다. */
   receipt?: string | undefined;
   onSettled: (note: string) => void;
+  /** 자판 위로 보여야 할 아래 끝과 자판의 위 끝(창 좌표). 목록이 모자란 만큼 밀어 올린다. */
+  onReveal?: (bottom: number, keyboardTop: number) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -40,6 +89,21 @@ export function WorkConfirmRow({row, nowMs, online, receipt, onSettled}: {
   const [failure, setFailure] = useState<string | null>(null);
   const sending = useRef(false);
   const id = row.stepId;
+  const evidence = useWorkEvidence(row, receipt === undefined);
+  const reasoning = step === 'return' && evidence.state === 'read';
+
+  // 목록은 글 칸만 자판 위로 올린다. 그 아래의 「수정 요청」까지 보이게 한다: 자판이 다 선 뒤와, 이미 선 채로 이 상자의 높이가 바뀔 때.
+  const answerRef = useRef<View>(null);
+  const reveal = useCallback(() => {
+    const keyboardTop = Keyboard.metrics()?.screenY;
+    if (onReveal === undefined || !Keyboard.isVisible() || keyboardTop === undefined) return;
+    answerRef.current?.measureInWindow((_x, y, _width, height) => onReveal(y + height, keyboardTop));
+  }, [onReveal]);
+  useEffect(() => {
+    if (!reasoning) return undefined;
+    const shown = Keyboard.addListener('keyboardDidShow', reveal);
+    return () => shown.remove();
+  }, [reasoning, reveal]);
 
   const send = async (pass: boolean) => {
     const text = reason.trim();
@@ -76,8 +140,17 @@ export function WorkConfirmRow({row, nowMs, online, receipt, onSettled}: {
     <Sentence style={styles.said} testID={`work-confirm-receipt-${id}`}>{receipt}</Sentence>
   ) : !online ? (
     <Sentence style={styles.quiet} testID={`work-confirm-offline-${id}`}>{formatMessage('workItems.offline.writeLater')}</Sentence>
-  ) : (
+  ) : evidence.state === 'reading' ? (
+    <Sentence style={styles.quiet} testID={`work-confirm-reading-${id}`}>{formatMessage('common.state.loading')}</Sentence>
+  ) : evidence.state === 'failed' ? (
     <View style={styles.answer}>
+      <Sentence style={styles.failed} testID={`work-confirm-unread-${id}`}>{formatMessage('workItems.flow.noteFailed')}</Sentence>
+      <View style={styles.buttons}>
+        <OutlineButton size="small" onCard label={formatMessage('workItems.error.retry')} onPress={evidence.retry} testID={`work-confirm-reread-${id}`} />
+      </View>
+    </View>
+  ) : (
+    <View ref={answerRef} style={styles.answer} onLayout={reasoning ? reveal : undefined}>
       {step === 'ask' ? (
         <View style={styles.buttons}>
           <OutlineButton size="small" onCard label={formatMessage('workItems.flow.requestChange')} onPress={() => go('return')} testID={`work-confirm-return-${id}`} />
@@ -122,12 +195,13 @@ export function WorkConfirmRow({row, nowMs, online, receipt, onSettled}: {
   const time = relativeLabel(formatMessage, row.requestedAtMs, nowMs);
   return (
     <FeedListRow
-      lead={{kind: 'fallback', initial: Array.from(row.projectName.trim())[0] ?? ''}}
+      lead={{kind: 'tile', icon: 'work', tone: 'warn'}}
       title={row.title}
       source={row.projectName}
       time={time}
       preview={turn}
       unread
+      footnote={evidence.state === 'read' && receipt === undefined ? <Evidence note={evidence.note} whole={online && step !== 'ask'} id={id} /> : undefined}
       actions={actions}
       accessibilityLabel={[row.title, row.projectName, turn, time].join(', ')}
       testID={`work-confirm-row-${id}`}
@@ -137,6 +211,11 @@ export function WorkConfirmRow({row, nowMs, online, receipt, onSettled}: {
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   answer: {width: '100%', gap: space.sm},
+  brief: {gap: FEED_ROW.bodyGap},
+  note: {gap: space.sm, paddingTop: space.xs},
+  noteName: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
+  noteText: {fontSize: font.label, lineHeight: line.label, color: color.text},
+  warnName: {fontWeight: '600', color: color.warn},
   buttons: {flexDirection: 'row', flexWrap: 'wrap', gap: FEED_ROW.actionsGap},
   box: {gap: space.sm, padding: space.md, borderRadius: radius.row, backgroundColor: color.surfaceMuted},
   prompt: {fontSize: font.label, lineHeight: line.label, color: color.text},

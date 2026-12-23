@@ -524,6 +524,12 @@ export const catalog: MessageCatalog = {
       "value": " doit aussi être terminé"
     }
   ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "Libre"
+    }
+  ],
   "workItems.flow.approve": [
     {
       "type": 0,
@@ -665,6 +671,12 @@ export const catalog: MessageCatalog = {
       "value": "Notes de passage"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "On ne sait pas encore qui s’en occupe"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -695,6 +707,12 @@ export const catalog: MessageCatalog = {
       "value": "Sans jalon"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "Aucune note de passage"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -717,6 +735,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Fait"
+    }
+  ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la note"
     }
   ],
   "workItems.flow.noteLeft": [
@@ -998,10 +1022,26 @@ export const catalog: MessageCatalog = {
       "value": "Commence ensuite"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "Mon outil"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 0,
       "value": "Outil de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "Outil · "
     },
     {
       "type": 1,

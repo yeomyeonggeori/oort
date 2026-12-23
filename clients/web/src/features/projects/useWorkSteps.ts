@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
-import { getWorkLinks, getWorkSteps, type WorkSteps } from "@momo/core/features/projects/steps";
+import { getWorkLinks, getWorkSteps, type StepsByNumber } from "@momo/core/features/projects/steps";
 import type { WorkFlow, WorkItem, WorkItemLink } from "@momo/core/features/workItems/model";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { ApiError } from "@momo/core/lib/api";
@@ -16,19 +16,29 @@ const isGone = (error: unknown) => error instanceof ApiError && (error.status ==
 
 /** 목록이 앞 업무의 번호와 쥔 쪽을 주지 않아서, 그것이 필요한 줄만 따로 읽는다. 한 번에 읽는 수의 끝이다. */
 const READ_AT_ONCE = 40;
-/** 앞 업무를 기다리거나 누가 쥔 업무. 기다리는 것이 먼저다. */
+/** 누가 쥔 업무. 쥔 쪽은 단계 줄에만 있다. */
+export const heldSteps = (items: readonly WorkItem[]) => items.filter((i) => i.flow?.held === true).slice(0, READ_AT_ONCE);
+/** 누가 쥐었거나 앞 업무를 기다리는 업무. 쥔 것이 먼저다: 못 읽으면 누가 하는지를 말할 수 없고, 한 번에 도는 단계는 몇 개뿐이다. */
 export const needsSteps = (items: readonly WorkItem[]) => [
-  ...items.filter((i) => i.flow?.blocked === true),
-  ...items.filter((i) => i.flow?.held === true && !i.flow.blocked),
+  ...items.filter((i) => i.flow?.held === true),
+  ...items.filter((i) => i.flow?.blocked === true && !i.flow.held),
 ].slice(0, READ_AT_ONCE);
 
-export type StepsOf = ReadonlyMap<number, WorkSteps>;
+export type StepsOf = StepsByNumber;
+export interface StepsRead {
+  steps: StepsOf;
+  /** 읽지 못했고 받아 둔 것도 없는 업무. */
+  failed: ReadonlySet<number>;
+  /** 지금 읽는 중인 업무. */
+  reading: ReadonlySet<number>;
+  retry: () => void;
+}
 
 /** 단계를 움직이는 데 드는 것만. 인박스의 「내 확인 차례」는 업무 전체가 아니라 이만큼을 준다. */
 export type Moved = Pick<WorkItem, "number" | "projectId"> & { flow?: Pick<WorkFlow, "stepId" | "reviewerMemberId" | "halt"> };
 
 /** 업무마다의 단계 줄. 프로젝트를 잃으면 `useProjects`가 함께 지운다. 하나 읽기의 404는 그 프로젝트를 다시 물어 가린다. */
-export function useWorkSteps(items: readonly Moved[]): { steps: StepsOf; failed: ReadonlySet<number>; retry: () => void } {
+export function useWorkSteps(items: readonly Moved[]): StepsRead {
   const { workspaceId } = useSession();
   const client = useQueryClient();
   const asked = items.filter((i) => i.flow !== undefined && i.projectId !== undefined);
@@ -47,6 +57,7 @@ export function useWorkSteps(items: readonly Moved[]): { steps: StepsOf; failed:
   return {
     steps: new Map(asked.flatMap((i, at) => (reads[at]?.data && !isGone(reads[at]!.error) ? [[i.number, reads[at]!.data!] as const] : []))),
     failed: new Set(asked.filter((_, at) => reads[at]?.isError && reads[at]!.data === undefined).map((i) => i.number)),
+    reading: new Set(asked.filter((_, at) => reads[at]?.isFetching).map((i) => i.number)),
     retry: () => { for (const read of reads) if (read.isError) void read.refetch(); },
   };
 }

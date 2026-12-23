@@ -351,5 +351,11 @@
   "workItems.flow.addWords": "説明を書く",
   "workItems.flow.wordsMoved": "その間にこのように変わりました。保存すると自分の文に置き換わります。",
   "workItems.flow.wordsEmptied": "説明が削除されました",
-  "workItems.flow.wordsAskAgain": "保存すると{name}さんがもう一度受け取る必要があります"
+  "workItems.flow.wordsAskAgain": "保存すると{name}さんがもう一度受け取る必要があります",
+  "workItems.flow.toolMine": "自分のツール",
+  "workItems.flow.toolShort": "ツール · {name}",
+  "workItems.flow.anyShort": "誰でも",
+  "workItems.flow.holderUnread": "誰が担当中かまだわかりません",
+  "workItems.flow.noteFailed": "メモを読み込めませんでした",
+  "workItems.flow.noNote": "引き継ぎメモはありません"
 }

@@ -528,6 +528,12 @@ export const catalog: MessageCatalog = {
       "value": " 也需要完成"
     }
   ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "任何人"
+    }
+  ],
   "workItems.flow.approve": [
     {
       "type": 0,
@@ -641,6 +647,12 @@ export const catalog: MessageCatalog = {
       "value": "交接记录"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "还不知道由谁在做"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -671,6 +683,12 @@ export const catalog: MessageCatalog = {
       "value": "没有里程碑"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "没有交接记录"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -693,6 +711,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "已完成"
+    }
+  ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "无法加载记录"
     }
   ],
   "workItems.flow.noteLeft": [
@@ -938,6 +962,12 @@ export const catalog: MessageCatalog = {
       "value": "完成后开始"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 1,
@@ -946,6 +976,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 的工具"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "工具 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workItems.flow.waitsFor": [

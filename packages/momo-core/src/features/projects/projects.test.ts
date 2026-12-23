@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { workItemListFromWire } from "../workItems/model";
 import { projectOfWorkFrame } from "./api";
 import { nextMilestone } from "./model";
-import { handedNote, workStepsFromWire } from "./steps";
-import { activeWork, confirmsNow, countWork, decisionsOf, descriptionToSend, groupWork, progressOf, reachOfMove, titleToSend, workOfMember, workStateOf } from "./work";
+import { evidenceFor, handedNote, workStepsFromWire } from "./steps";
+import { activeWork, confirmsNow, countWork, decisionsOf, descriptionToSend, filterWork, groupWork, HOLDER_UNREAD, pickOf, progressOf, reachOfMove, titleToSend, workOfMember, workStateOf } from "./work";
 
 // 서버의 목록 응답 그대로의 줄(#8191 `project_work_items_pg.rs` · `WorkItemListRowDto`): 우선순위 「없음」과 제안이 아님은 칸이 없고,
 // 연결이 만든 업무의 `createdAtMs`는 그 주인이 아니면 오지 않는다.
@@ -28,7 +28,7 @@ describe("프로젝트 업무 (#8202)", () => {
   it("승인 요청은 내가 담당일 때만 응답 필요이고 남의 것은 기다림이다(ID의 글자 크기는 가리지 않는다)", () => {
     const items = read(row(1, { activity: "approval" }), row(2, { activity: "approval", assigneeMemberId: PEER }));
     expect(countWork(items, ME.toUpperCase())).toEqual({ needsReply: 1, doing: 0 });
-    expect(groupWork(items, "state", ME).map((g) => g.key)).toEqual(["needsReply", "waiting"]);
+    expect(groupWork(items, "state", ME, new Map()).map((g) => g.key)).toEqual(["needsReply", "waiting"]);
   });
 
   it("내 개인 채널의 프레임은 시각이 없어도 읽는다", () => {
@@ -66,7 +66,7 @@ describe("프로젝트 업무 (#8202)", () => {
   it("담당이 바뀌어 아직 받지 않은 업무는 앞사람이 시작했어도 예정이다. 쥐었거나 확인을 기다리면 지금이다", () => {
     const begun = (number: number, extra: Record<string, unknown>) => row(number, { openStatus: "in_progress", ...flow({ assigneeAccepted: false, ...extra }) });
     const items = read(begun(1, {}), begun(2, { assigneeAccepted: true }), begun(3, { held: true }), begun(4, { stepId: "x", reviewerMemberId: PEER, reviewerAvailable: true }));
-    const { now, next } = workOfMember(items, ME, "human", ME);
+    const { now, next } = workOfMember(items, ME, "human", ME, new Map());
     expect([now.map((i) => i.number).sort(), next.map((i) => i.number)]).toEqual([[2, 3, 4], [1]]);
   });
 
@@ -102,6 +102,37 @@ describe("프로젝트 업무 (#8202)", () => {
     expect(reach({})).toEqual({ stages: 3, end: false });
     expect(reach({ stageId: "z" })).toEqual({ stages: 4, end: true });
     expect(reach({ stageId: "p", halt: "ask" })).toEqual({ stages: 4, end: true });
+  });
+
+  // 서버 목록은 쥐었다는 것만 주고(`WorkItemFlowDto.held`), 누구인지는 단계 줄에만 있다. `doerMemberId`는 프로젝트 업무에서 비어 온다.
+  it("누가 하는지는 묶기 · 거르기 · 사람마다 보기가 한 판정이다. 읽지 못한 것은 「없음」이 아니다", () => {
+    const AGENT = "0190aaaa-0000-7000-8000-000000000003";
+    const held = (holderMemberId?: string) => workStepsFromWire({ steps: [{ id: "x", seq: 1, stageId: "s", stageName: "만들기", actor: "agent", outcome: "open", agentReport: false, note: {}, holderMemberId }], needs: [], stageChoices: [] });
+    const items = read(row(1, flow({ held: true })), row(2, flow({ held: true })), row(3, flow()), row(4, flow({ stepId: "x", reviewerMemberId: PEER, reviewerAvailable: true })));
+    const look = { quick: null, query: "", picked: [pickOf("agent", AGENT)] };
+    const all = (steps: Parameters<typeof filterWork>[3]) => ({
+      groups: groupWork(items, "agent", ME, steps).map((g) => [g.key, g.items.map((i) => i.number)]),
+      picked: filterWork(items, look, ME, steps).map((i) => i.number),
+      now: workOfMember(items, AGENT.toUpperCase(), "agent", ME, steps).now.map((i) => i.number),
+      unread: workOfMember(items, AGENT, "agent", ME, steps).unread,
+    });
+    expect(all(new Map([[1, held(AGENT)], [2, held(ME)]]))).toEqual({ groups: [[AGENT, [1]], [ME, [2]], ["", [4, 3]]], picked: [1], now: [1], unread: false });
+    expect(all(new Map([[1, held(AGENT)]]))).toEqual({ groups: [[AGENT, [1]], ["", [4, 3]], [HOLDER_UNREAD, [2]]], picked: [1], now: [1], unread: true });
+    // 받아 둔 줄이 쥐기 전의 것이어도 모르는 것이다.
+    expect(all(new Map([[1, held()], [2, held(ME)]]))).toMatchObject({ picked: [], now: [], unread: true });
+    // 사람의 자리는 담당이라 단계 줄이 없어도 안다.
+    expect(workOfMember(items, ME, "human", ME, new Map()).unread).toBe(false);
+  });
+
+  it("앞 확인 때 읽은 쪽지는 이번 확인의 근거가 아니다", () => {
+    const steps = workStepsFromWire({ steps: [
+      { id: "B", seq: 2, stageId: "s", stageName: "확인", actor: "person", outcome: "open", reviewerMemberId: ME, agentReport: false, note: {} },
+      { id: "a", seq: 1, stageId: "s", stageName: "만들기", actor: "agent", outcome: "handed_on", holderMemberId: PEER, agentReport: true, note: { done: "옮겼어요" } },
+    ], needs: [], stageChoices: [] });
+    expect(evidenceFor(steps, "b")).toMatchObject({ note: { done: "옮겼어요" } });
+    expect(evidenceFor(steps, "c")).toBeUndefined();
+    expect(evidenceFor(undefined, "b")).toBeUndefined();
+    expect(evidenceFor({ ...steps, steps: steps.steps.slice(0, 1) }, "b")).toBeNull();
   });
 
   it("쪽지는 에이전트 보고로 읽고, 남의 줄에는 시각이 없고, 사람이 옮겨 온 확인에는 옛 쪽지를 근거로 대지 않는다", () => {

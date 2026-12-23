@@ -12,10 +12,11 @@ import { WorkStateMark } from "@/design/ui/work-state-mark";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
+import { HolderShort } from "./HolderShort";
 import type { ProjectView } from "./useProjects";
 import type { StepsOf } from "./useWorkSteps";
 import type { WorkListContext } from "./WorkList";
-import { isPersonStage, useHandlerName, useHolderName, useNames, useNowWords } from "./workWords";
+import { isPersonStage, useHandlerName, useNames, useNowWords } from "./workWords";
 
 // Reading this as: every running item on its way through the project's stages, and what starts after it, for internal team users on
 // web + Tauri, density 7/10, motion 0/10.
@@ -40,7 +41,6 @@ export function WorkFlowTab({ view, items, steps, ctx, filtered }: {
   const nowWords = useNowWords(ctx);
   const handlerName = useHandlerName(ctx.directory);
   const nameOf = useNames(ctx.directory);
-  const holderName = useHolderName(ctx.directory);
   const { stages, milestones } = view.detail;
   const needs = new Map([...steps].map(([n, s]) => [n, s.needs]));
   const after = followersOf(items, needs);
@@ -56,7 +56,7 @@ export function WorkFlowTab({ view, items, steps, ctx, filtered }: {
   }
   const lanes = items.filter((i) => !under.has(i.number) || running.includes(i));
   const progress = progressOf(view.work ?? [], view.done ?? []);
-  const groups = groupWork(lanes, "milestone", ctx.me, milestones.map((m) => m.id));
+  const groups = groupWork(lanes, "milestone", ctx.me, steps, milestones.map((m) => m.id));
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || !(event.target instanceof Element)) return;
     const by = event.code === "ArrowDown" || event.code === "KeyJ" ? 1 : event.code === "ArrowUp" || event.code === "KeyK" ? -1 : 0;
@@ -90,7 +90,7 @@ export function WorkFlowTab({ view, items, steps, ctx, filtered }: {
         <span />
         <span>{formatMessage("workItems.project.now")}</span>
         <span className="work-track">
-          {stages.map((s) => <span key={s.id} className="work-stop"><b className="truncate">{s.name}</b><span className="truncate">{handlerName(s.handler)}</span></span>)}
+          {stages.map((s) => <span key={s.id} className="work-stop"><b className="truncate">{s.name}</b><span className="truncate">{handlerName(s.handler, true)}</span></span>)}
         </span>
         <span>{formatMessage("workItems.flow.then")}</span>
       </div>
@@ -126,7 +126,7 @@ export function WorkFlowTab({ view, items, steps, ctx, filtered }: {
                         const now = i === at && !stopped;
                         return (
                           <span key={s.id} className="work-stop" data-at={i < at || (i === at && stopped) ? "past" : now ? "now" : undefined} data-person={isPersonStage(s) ? "" : undefined}>
-                            {now && holder ? <><MemberAvatar member={memberFor(ctx.directory, holder)} size="sm" /><span className="truncate">{item.flow?.reviewerMemberId ? nameOf(holder) : holderName(holder)}</span></> : <i />}
+                            {now && holder ? <><MemberAvatar member={memberFor(ctx.directory, holder)} size="sm" />{item.flow?.reviewerMemberId ? <span className="truncate">{nameOf(holder)}</span> : <HolderShort id={holder} me={ctx.me} directory={ctx.directory} />}</> : <i />}
                           </span>
                         );
                       })}

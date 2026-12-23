@@ -683,7 +683,7 @@ function ApprovalBody({
             approvalId={card.approvalId}
             decisionLabel={bundle?.headline}
             lead={bundle ? "" : undefined}
-            className="border-t border-line"
+            className="decision-pills border-t border-line"
             execution={card.execution}
             forbiddenCopy={
               card.action?.requiredRole
@@ -982,7 +982,7 @@ function LoginHandoffBody({
         ) : card.approvalId !== null && !settled ? (
           <ApprovalActions
             approvalId={card.approvalId}
-            className="border-t border-line"
+            className="decision-pills border-t border-line"
             testIdPrefix="handoff"
             lead={formatMessage(LOGIN_HANDOFF_DECISION_KEY.lead)}
             verbs={{

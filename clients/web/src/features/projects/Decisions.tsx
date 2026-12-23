@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { ChevronRight, TriangleAlert } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { handedNote } from "@momo/core/features/projects/steps";
 import { confirmsNow, decisionsOf, waitsForMe, workStateOf } from "@momo/core/features/projects/work";
@@ -130,7 +130,7 @@ export function Decisions({ views, ctx }: { views: readonly ProjectView[]; ctx: 
                   settled === null ? null : <span className="work-ask-after"><WorkStateMark state={item.status === "done" ? "done" : workStateOf(item, ctx.me)} /><span className="work-now">{item.status === "done" ? formatMessage("workItems.workState.done") : nowWords(item, { plain: true })}</span></span>
                 ) : (
                   <>
-                    <span className="work-ask-why">{taking ? (item.description ? <span className="work-now">{item.description}</span> : null) : approval ? null : failed.has(item.number) ? <span className="work-proof"><TriangleAlert aria-hidden="true" /><span className="truncate">{formatMessage("workItems.project.partial")}</span></span> : <ShortEvidence steps={mine} />}</span>
+                    <span className="work-ask-why">{taking ? (item.description ? <span className="work-now">{item.description}</span> : null) : approval ? null : <ShortEvidence note={note} failed={failed.has(item.number)} />}</span>
                     {/* 다 와서 차례가 굳으면 단추를 새로 세운다. 자리가 옮겨진 줄로 내려오던 누름은 받지 않는다. */}
                     {taking ? <TakeHere key={String(known)} item={item} projectId={view.project.id} ctx={ctx} /> : approval ? <Button asChild size="sm" variant="ghost" className="tap-target justify-self-end"><Link to={CHANNEL_WORK_PATH}>{formatMessage("workItems.flow.openInChannel")}</Link></Button>
                       : <DecideButtons key={`${item.flow?.stepId ?? "ask"} ${known}`} item={item} projectId={view.project.id} ctx={ctx} size="sm" onReturn={() => navigate(path, { state: returningState })} />}

@@ -102,10 +102,10 @@ export function WorkLinks({ links }: { links: readonly WorkItemLink[] }) {
   );
 }
 
-/** 첫 화면 한 줄의 근거: 조심할 것이 먼저, 없으면 한 일. 두 줄까지다. */
-export function ShortEvidence({ steps }: { steps: WorkSteps | undefined }) {
+/** 한 줄의 근거: 조심할 것이 먼저, 없으면 한 일. 두 줄까지다. 업무의 첫 화면과 인박스가 함께 쓴다. 읽지 못했으면 근거가 없는 것처럼 두지 않고 말한다. */
+export function ShortEvidence({ note, failed }: { note: WorkStep | null; failed: boolean }) {
   const formatMessage = useFormatMessage();
-  const note = steps === undefined ? null : handedNote(steps.steps);
+  if (failed) return <span className="work-proof"><TriangleAlert aria-hidden="true" /><span className="truncate">{formatMessage("workItems.project.partial")}</span></span>;
   if (note === null) return null;
   if (note.redacted) return <span className="work-now">{formatMessage("workItems.flow.redactedNote")}</span>;
   const { caution, left, done, results } = note.note;
@@ -136,7 +136,7 @@ export function DecideButtons({ item, projectId, ctx, size, onReturn }: {
     <span className="work-decide">
       {moves.offline ? <span className="text-meta text-ink-muted">{formatMessage("workItems.offline.writeLater")}</span>
         : failed ? <span role="alert" className="text-meta text-danger">{formatMessage(failed)}</span> : null}
-      <span className="work-decide-buttons" onPointerDownCapture={guard.onPointerDownCapture} onClickCapture={guard.onClickCapture}>
+      <span className="work-decide-buttons decision-pills" onPointerDownCapture={guard.onPointerDownCapture} onClickCapture={guard.onClickCapture}>
         {asks ? (
           <Button size={size} data-decision="yes" className="tap-target" disabled={moves.offline} busy={busy === "next"} onClick={() => void moves.run(owned, "next", () => goToNextStage(workspaceId, item.number))}>
             {formatMessage("workItems.flow.next")}
