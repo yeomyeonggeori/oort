@@ -16,6 +16,7 @@
 //! | `ac4_waiting_turn_pre_execution_recheck_blocks_departed_lost_permission_and_archived_agent` | AC4 | remove `if !facts.requester_eligible` in `decide_pre_execution` (departure test turns red) |
 //! | `ac5_login_owner_departure_or_suspension_stops_runs_notifies_admins_and_reconnect_reopens` | AC5 | drop departure/suspend stop hook, omit admin notification, or fail to reopen after reconnect |
 //! | `ac6_personal_subscription_and_personal_agents_are_never_limited` | AC6 | apply team subscription turn limits to a classified personal agent |
+//! | `n8096_a_person_who_only_replied_never_spends_a_team_subscription_through_an_agent` | #8096 N5 | read the first person instead of `on_behalf_of_member_id` in the A2A subscription gate, or fill that column for a thread reply |
 //! | `rls_and_role_lockdown_enforced_across_workspaces` | 테넌트 격리 | drop FORCE RLS or `ws_isolation` on any of the 4 new tables |
 
 mod common;
@@ -1785,5 +1786,106 @@ async fn rls_and_role_lockdown_enforced_across_workspaces() {
     assert!(
         worker_notif_err.is_err(),
         "momo_worker must be denied SELECT on team_subscription_admin_notification"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// #8096 (ADR-0222 증보 2026-12-23 N5): the audit row may name a person this gate may not read
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18+pgvector DB"]
+async fn n8096_a_person_who_only_replied_never_spends_a_team_subscription_through_an_agent() {
+    use momo_agent::{create_agent_run_in_tx, A2aLimits, NewAgentRun, RunTrigger};
+    use momo_agent_worker::a2a::{route_a2a_mentions_in_tx, A2aSend};
+
+    let _guard = test_lock().await;
+    let su = superuser_pool().await;
+    ensure_schema_and_roles();
+    let ws = seed_workspace(&su, "n8096").await;
+    let (owner, _) = seed_human(&su, ws, "owner", "owner").await;
+    let (teammate, _) = seed_human(&su, ws, "member", "teammate").await;
+    let ch = seed_channel(&su, ws, owner, &[owner, teammate]).await;
+    let caller = seed_team_subscription_agent(&su, ws, ch, owner, "caller", None).await;
+    let target = seed_team_subscription_agent(&su, ws, ch, owner, "target", None).await;
+    let worker = momo_worker_pool().await;
+
+    for (called_directly, delegated) in [(true, 1_usize), (false, 0)] {
+        let routing = with_tenant_tx(&worker, ws, move |conn| {
+            Box::pin(async move {
+                let asked = NewMessage::text(ch, teammate, "정리해 주세요");
+                let message_id = send_message_in_tx(conn, ws, asked).await?.message.id;
+                let trigger = if called_directly {
+                    RunTrigger::Mention {
+                        message_id,
+                        agent_member_id: caller,
+                    }
+                } else {
+                    RunTrigger::ThreadReply {
+                        message_id,
+                        agent_member_id: caller,
+                    }
+                };
+                let source = create_agent_run_in_tx(
+                    conn,
+                    ws,
+                    NewAgentRun {
+                        channel_id: ch,
+                        trigger,
+                        parent_run_id: None,
+                        max_steps: 50,
+                        depth: 0,
+                        input: json!({}),
+                    },
+                )
+                .await?;
+                let body = "@target 이어서 부탁해요";
+                let answer = NewMessage::text(ch, caller, body);
+                let answer = send_message_in_tx(conn, ws, answer).await?.message;
+                route_a2a_mentions_in_tx(
+                    conn,
+                    A2aSend {
+                        workspace_id: ws,
+                        channel_id: ch,
+                        message_id: answer.id,
+                        message_seq: answer.seq,
+                        root_id: None,
+                        author_agent_member_id: caller,
+                        source_run_id: source.id,
+                        body,
+                        hlc_ts: answer.hlc_ts,
+                        gateway_enabled: false,
+                        context_max_messages: 20,
+                        limits: A2aLimits::default(),
+                    },
+                )
+                .await
+            })
+        })
+        .await
+        .expect("route the answer");
+        assert_eq!(routing.delegated.len(), delegated, "{routing:?}");
+    }
+    let turns: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM team_subscription_turn WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(target)
+    .fetch_one(&su)
+    .await
+    .expect("count turns");
+    assert_eq!(turns, 1, "only the direct call took a turn");
+    let reason: String = sqlx::query_scalar(
+        "SELECT detail->>'reason' FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'agent.mention.skipped' AND subject_member_id = $2",
+    )
+    .bind(ws)
+    .bind(target)
+    .fetch_one(&su)
+    .await
+    .expect("the refusal");
+    assert_eq!(
+        reason, "a2a_source_run_unavailable",
+        "the person is in the channel, so it is this gate that refused"
     );
 }
