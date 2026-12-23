@@ -8,5 +8,6 @@
   "memory.topics.itemCount": "至少 {count, number, ::group-off} 條已確認記憶",
   "memory.topics.noSummaryHeadline": "在設定摘要 AI 之前不會建立主題。",
   "memory.topics.offHeadline": "團隊記憶已關閉。",
-  "memory.topics.pausedHeadline": "團隊記憶已暫停。"
+  "memory.topics.pausedHeadline": "團隊記憶已暫停。",
+  "memory.byChannel.moreAria": "查看 {name} 的更多記憶"
 }

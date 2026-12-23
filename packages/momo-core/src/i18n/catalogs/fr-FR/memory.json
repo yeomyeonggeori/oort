@@ -8,5 +8,6 @@
   "memory.topics.itemCount": "{count, plural, one {Au moins # souvenir confirmé} other {Au moins # souvenirs confirmés}}",
   "memory.topics.noSummaryHeadline": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée.",
   "memory.topics.offHeadline": "La mémoire d’équipe est désactivée.",
-  "memory.topics.pausedHeadline": "La mémoire d’équipe est en pause."
+  "memory.topics.pausedHeadline": "La mémoire d’équipe est en pause.",
+  "memory.byChannel.moreAria": "Plus de mémoire dans {name}"
 }

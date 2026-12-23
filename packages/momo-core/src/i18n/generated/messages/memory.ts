@@ -40,6 +40,7 @@ export const messageKeys = [
   "memory.browser.title",
   "memory.browser.unknownEditor",
   "memory.browser.view",
+  "memory.byChannel.moreAria",
   "memory.channel.adminOnly",
   "memory.channel.exclude",
   "memory.channel.excludeHint",
@@ -309,6 +310,9 @@ export const argumentSpecs = {
   "memory.browser.title": {},
   "memory.browser.unknownEditor": {},
   "memory.browser.view": {},
+  "memory.byChannel.moreAria": {
+    "name": "string"
+  },
   "memory.channel.adminOnly": {},
   "memory.channel.exclude": {},
   "memory.channel.excludeHint": {},
@@ -631,6 +635,7 @@ export interface MessageArgs {
   "memory.browser.title": Record<string, never>;
   "memory.browser.unknownEditor": Record<string, never>;
   "memory.browser.view": Record<string, never>;
+  "memory.byChannel.moreAria": { name: string };
   "memory.channel.adminOnly": Record<string, never>;
   "memory.channel.exclude": Record<string, never>;
   "memory.channel.excludeHint": Record<string, never>;
