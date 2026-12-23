@@ -4288,3 +4288,171 @@ async fn control_hanging_up_drops_an_ordinary_handler_which_is_why_the_work_runs
         flags.finished.load(Ordering::SeqCst)
     );
 }
+
+// --- #8158 (ADR-0240 D3): an app icon's upload is a sheet ------------------------------------
+
+/// Make the tenant's conversation the 1:1 of its person and its agent, asked with the 「만들기」 marker.
+async fn ask_for_an_icon(w: &World, t: &Tenant) {
+    for (sql, id) in [
+        ("UPDATE channel SET kind = 'dm', name = NULL, dm_key = 'dm-' || id::text WHERE id = $1", t.channel),
+        (
+            "UPDATE message SET props = COALESCE(props, '{}'::jsonb) || '{\"appIconMake\": true}' WHERE id = $1",
+            t.trigger,
+        ),
+    ] {
+        sqlx::query(sql).bind(id).execute(&w.su).await.unwrap();
+    }
+    sqlx::query("DELETE FROM membership WHERE channel_id = $1 AND member_id NOT IN ($2, $3)")
+        .bind(t.channel)
+        .bind(t.alice)
+        .bind(t.agent)
+        .execute(&w.su)
+        .await
+        .unwrap();
+}
+
+/// One upload, one token and one decoder become four attachments, in one transaction or not at all. Whether it is a
+/// sheet is read from the run's rows: the same bytes for any other run are one picture, whatever the request says.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to a disposable PG18"]
+async fn an_app_icon_upload_becomes_four_pictures_or_none() {
+    let (_gate, logs) = begin().await;
+    let w = boot().await;
+    let sheet = gradient_png_rgba(1024, 1024);
+
+    let t = seed_tenant(&w).await;
+    ask_for_an_icon(&w, &t).await;
+    let marks = Marks::now();
+    let token = mint_for(&w, &t, t.run).await;
+    let seen = put(&w, t.ws, &token, sheet.clone()).await;
+    let (first, mime, _) = expect_201(&seen);
+    assert_eq!(
+        (mime.as_str(), seen.json()["pictures"].as_i64()),
+        ("image/png", Some(4))
+    );
+    assert_eq!(
+        (marks.children(), marks.in_process()),
+        (1, 0),
+        "one child for the four"
+    );
+    let recorded: (Uuid, Vec<Uuid>) = sqlx::query_as(
+        "SELECT attachment_id, sheet_attachment_ids FROM attachment_write_token WHERE run_id = $1",
+    )
+    .bind(t.run)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!((recorded.0, recorded.1.len()), (first, 3));
+    // Recorded once: not even the owner of the table changes it.
+    let changed = sqlx::query(
+        "UPDATE attachment_write_token SET sheet_attachment_ids = NULL WHERE run_id = $1",
+    )
+    .bind(t.run)
+    .execute(&w.su)
+    .await;
+    assert!(changed.is_err());
+    let mut corners = Vec::new();
+    for (index, id) in std::iter::once(first).chain(recorded.1).enumerate() {
+        let row = attachment_row(&w, id).await;
+        assert_eq!(row.name, format!("app-icon-{}.png", index + 1));
+        assert_eq!((row.uploader, row.channel_id), (t.agent, t.channel));
+        assert_eq!((row.mime.as_str(), row.message_id), ("image/png", None));
+        let cell = image::load_from_memory(&w.files.read(&row.drive_file_id).await)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(cell.dimensions(), (512, 512));
+        let corner = cell.get_pixel(0, 0).0;
+        corners.push((corner[0] > 100, corner[1] > 100));
+    }
+    assert_eq!(
+        corners,
+        [(false, false), (true, false), (false, true), (true, true)]
+    );
+    let marked = "SELECT count(*) FROM agent_picture_mark WHERE run_id = $1";
+    assert_eq!(
+        count(&w, marked, t.run).await,
+        4,
+        "each counts against the day"
+    );
+    assert_eq!(
+        audits(&w, t.ws, "attachment.agent_picture_written")
+            .await
+            .len(),
+        4
+    );
+    assert!(
+        try_mint(&w, t.ws, t.run, t.agent).await.is_none(),
+        "one upload a run"
+    );
+
+    // The same bytes for a run that asked for no icon, and for one whose conversation is not of two.
+    let plain = seed_tenant(&w).await;
+    ask_for_an_icon(&w, &plain).await;
+    sqlx::query("UPDATE message SET props = '{\"appIconMake\": \"true\"}' WHERE id = $1")
+        .bind(plain.trigger)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    let public = seed_tenant(&w).await;
+    ask_for_an_icon(&w, &public).await;
+    sqlx::query(
+        "UPDATE channel SET kind = 'public', name = 'c-' || id::text, dm_key = NULL WHERE id = $1",
+    )
+    .bind(public.channel)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    for t in [&plain, &public] {
+        let token = mint_for(&w, t, t.run).await;
+        let path = format!("{}?pictures=4&kind=app_icon", address(t.ws, &token));
+        let seen = put_with(&w, &path, &[("x-kind", "app_icon")], sheet.clone()).await;
+        expect_201(&seen);
+        assert!(seen.json().get("pictures").is_none());
+        assert_eq!(agent_rows(&w, t).await.len(), 1);
+    }
+
+    // What is no sheet leaves nothing, and neither does a day with room for three.
+    for (width, height) in [(1200, 1000), (400, 400)] {
+        let t = seed_tenant(&w).await;
+        ask_for_an_icon(&w, &t).await;
+        let (before, token) = (w.files.puts(), mint_for(&w, &t, t.run).await);
+        let seen = put(&w, t.ws, &token, gradient_png_rgba(width, height)).await;
+        assert_eq!(seen.status, 422, "{width}x{height}: {}", seen.text());
+        assert_eq!(w.files.puts(), before);
+        assert!(agent_rows(&w, &t).await.is_empty());
+    }
+    let objects = w.files.objects().len();
+    let full = seed_tenant(&w).await;
+    ask_for_an_icon(&w, &full).await;
+    for _ in 0..197 {
+        seed_mark_row(&w, full.ws, "1 hour").await;
+    }
+    let token = mint_for(&w, &full, full.run).await;
+    expect_refused(
+        &put(&w, full.ws, &token, sheet.clone()).await,
+        429,
+        "cap_reached",
+    );
+    // …nor a run that ends, or a third person who comes, while the four are being stored.
+    for sql in [
+        "UPDATE agent_run SET status = 'cancelled' WHERE channel_id = $1",
+        "UPDATE channel SET kind = 'public', name = 'c-' || id::text, dm_key = NULL WHERE id = $1",
+    ] {
+        let t = seed_tenant(&w).await;
+        ask_for_an_icon(&w, &t).await;
+        let token = mint_for(&w, &t, t.run).await;
+        w.files
+            .set_after_put(Some(sql_hook(&w.su, sql, vec![t.channel])));
+        let seen = put(&w, t.ws, &token, sheet.clone()).await;
+        w.files.set_after_put(None);
+        expect_refused(&seen, 409, "run_over");
+        assert!(agent_rows(&w, &t).await.is_empty(), "{sql}");
+    }
+    assert!(agent_rows(&w, &full).await.is_empty());
+    assert_eq!(
+        w.files.objects().len(),
+        objects,
+        "every stored cell was taken back"
+    );
+    w.assert_no_leak(&[], &logs).await;
+}

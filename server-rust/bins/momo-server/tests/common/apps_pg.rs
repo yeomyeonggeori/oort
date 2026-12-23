@@ -134,6 +134,8 @@ pub struct ServerOptions {
     pub oauth: AgentPortOauthConfig,
     /// `MOMO_PROJECTS_ENABLED` (ADR-0236). Off is the default server.
     pub projects: bool,
+    /// App icon candidates (ADR-0240 D3). Off is the default server.
+    pub app_icons: bool,
 }
 
 impl ServerOptions {
@@ -182,6 +184,7 @@ pub async fn start_server(pool: PgPool, options: ServerOptions) -> String {
     )
     .with_settings(SettingsConfig::default())
     .with_projects_enabled(options.projects)
+    .with_app_icons(options.app_icons)
     .with_cohosted(
         options.cohosted,
         std::sync::Arc::new(momo_provider_probe::GuardedProviderProbe::new(

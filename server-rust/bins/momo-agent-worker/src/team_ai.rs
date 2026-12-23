@@ -44,6 +44,7 @@
 //! [`AgentWorker::run_team_ai_turn`].
 
 mod delegate;
+pub(crate) use delegate::HermesReply;
 mod task;
 
 use std::time::Instant;
@@ -100,6 +101,8 @@ struct Gathered {
     /// the operator opened the delegation on this process, the `hermes` bundle is on and a human asked
     /// ([`HermesGather::wanted`]). `None` is a closed door that was not even looked at.
     hermes: Option<HermesGather>,
+    /// ADR-0240 D2 (#8158): the trigger is a person's marked request for app icon candidates. No model is asked anything.
+    icon_request: bool,
     /// ADR-0201 증보 2026-12-10 KM12 (#6794): is this team AI the workspace's default identity
     /// (KM-V1)? Judged from the `workspace.settings` row this transaction already read for [`Self::state`].
     default_identity: bool,
@@ -117,6 +120,8 @@ struct HermesGather {
     pinned: Vec<PinnedAgent>,
     /// The requester is a guest of the workspace or of the channel (G2).
     guest: bool,
+    /// The conversation is of two: the only place an app icon is drawn in (ADR-0240 D2).
+    one_to_one: bool,
     /// The workspace's own name, for the identity filter's list of names that only the context holds.
     workspace_name: String,
     /// What the requester **wrote** — the raw message body, without the lines the server appends to the
@@ -150,6 +155,8 @@ impl HermesGather {
             requester.member_id,
         )
         .await?;
+        let one_to_one =
+            momo_messaging::is_one_to_one_in_tx(conn, workspace_id, requester.channel_id).await?;
         let workspace_name: String =
             momo_db::sqlx::query_scalar("SELECT name FROM workspace WHERE id = $1")
                 .bind(workspace_id)
@@ -185,6 +192,7 @@ impl HermesGather {
         Ok(HermesGather {
             pinned,
             guest,
+            one_to_one,
             workspace_name,
             trigger_body,
             tasks_workspace,
@@ -391,6 +399,7 @@ impl AgentWorker {
         // ADR-0201 증보 v4 (#5369): has the operator opened the delegation on this process? Without it the
         // door is shut whatever the database says, so nothing of it is read.
         let hermes_delegation_opened = self.config.hermes_delegation_opened();
+        let app_icons = self.config.app_icons;
         let gathered = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 // One read of the settings row: the team AI state and the default-identity keys (#6794).
@@ -492,7 +501,17 @@ impl AgentWorker {
                     }
                     _ => None,
                 };
+                let icon_request = app_icons
+                    && momo_messaging::trigger_make_request_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                        agent,
+                        momo_messaging::MakeRequest::AppIcon,
+                    )
+                    .await?;
                 Ok(Some(Gathered {
+                    icon_request,
                     searches_today,
                     recent_requests,
                     state,
@@ -637,6 +656,15 @@ impl AgentWorker {
                     "",
                 )
                 .await,
+            );
+        }
+
+        // ADR-0240 D2 (#8158): a person asked for app icon candidates with the form. It is handed on as they wrote it and
+        // no model of the team's is called, here or in the step that follows.
+        if gathered.icon_request {
+            return Some(
+                self.team_ai_icon_request(job, payload, run_id, &requester, &gathered, &caps)
+                    .await,
             );
         }
 
@@ -1963,7 +1991,125 @@ impl AgentWorker {
             delegated: false,
             web,
             image_path_ready: team_ai_hermes::ATTACHMENT_WRITE_PATH_READY,
+            app_icon_here: self.config.app_icons
+                && self.config.picture_road_open()
+                && gather.one_to_one,
         }
+    }
+
+    /// A marked request for app icon candidates (ADR-0240 D2, #8158): the same ten doors a model's call passes, and the
+    /// person's own words as the sentence. Everything that does not pass is one fixed sentence, at once: a person who
+    /// asked for pictures is not left waiting behind an answer in words.
+    async fn team_ai_icon_request(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        requester: &momo_agent::card_suggest::SuggestionRequester,
+        gathered: &Gathered,
+        caps: &team_ai_limits::OperatorCaps,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let model = payload.model_or(&self.config.default_model).to_string();
+        let trace = TurnTrace {
+            model: model.clone(),
+            wire: "none",
+            requester_member_id: Some(requester.member_id),
+            ..TurnTrace::default()
+        };
+        let door = match &gathered.hermes {
+            Some(hermes) => Some((
+                hermes,
+                self.hermes_door_facts(
+                    workspace_id,
+                    &gathered.state,
+                    caps,
+                    requester,
+                    hermes,
+                    WebSearch::Off,
+                )
+                .await,
+            )),
+            None => None,
+        };
+        let refused = |sentence: &'static str, code: &'static str| {
+            self.team_ai_finish(
+                job,
+                payload,
+                run_id,
+                Some(sentence.to_string()),
+                json!({}),
+                None,
+                &model,
+                Ending::Refused(code),
+                Some(trace.clone()),
+            )
+        };
+        let open = door.as_ref().and_then(|(hermes, facts)| {
+            let kinds = facts.judge(false);
+            let target = facts.target_member_id()?;
+            kinds
+                .kinds()
+                .contains(&HermesKind::AppIcon)
+                .then_some((*hermes, target))
+        });
+        let Some((hermes, target)) = open else {
+            let closed = door
+                .as_ref()
+                .and_then(|(_, facts)| facts.judge(false).closed());
+            if let Some(team_ai_hermes::DoorClosed::Limit(_)) = closed {
+                return refused(crate::hosted_door::ICON_LIMIT_SENTENCE, "app_icon_limit").await;
+            }
+            // A door shut for this person, or for how they wrote it, is not shut for the workspace.
+            if !matches!(
+                closed,
+                Some(
+                    team_ai_hermes::DoorClosed::GuestRequester
+                        | team_ai_hermes::DoorClosed::DirectMention
+                )
+            ) {
+                self.note_icon_drawing(
+                    workspace_id,
+                    run_id,
+                    momo_agent::drawing::DrawingOutcome::Closed,
+                )
+                .await;
+            }
+            return refused(crate::hosted_door::ICON_CLOSED_SENTENCE, "app_icon_closed").await;
+        };
+        let identity = IdentityContext::from_roster(&gathered.roster, &hermes.workspace_name);
+        let verdict = team_ai_request_judge(
+            &[HermesKind::AppIcon],
+            false,
+            &json!({"kind": HermesKind::AppIcon.as_str(), "request": hermes.trigger_body}),
+            &hermes.trigger_body,
+            &identity,
+        );
+        let CallVerdict::Accepted { kind, request } = verdict else {
+            return refused(crate::hosted_door::ICON_WORDS_SENTENCE, "app_icon_words").await;
+        };
+        let display_name = hermes
+            .pinned
+            .iter()
+            .find(|pinned| pinned.member_id == target)
+            .map(|pinned| pinned.display_name.clone())
+            .unwrap_or_default();
+        self.team_ai_delegation_begin(
+            job,
+            payload,
+            run_id,
+            requester,
+            &gathered.candidates,
+            delegate::DelegationStart {
+                kind,
+                request,
+                display_name,
+            },
+            None,
+            &model,
+            &trace,
+        )
+        .await
     }
 
     /// One transaction: the message (if any), the run's end, the ledger row (if
@@ -1986,6 +2132,7 @@ impl AgentWorker {
         let agent = payload.agent_member_id;
         let channel_id = payload.channel_id;
         let model = model.to_string();
+        let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
         let ledger = usage.map(|usage| ledger_report(Some(usage), &model, payload));
         // B13-I5 + #6543 for a suggestion: the validated suggestion carried into the transaction
         // so the switches are re-read and props go through `command_suggest_props_in_tx`.
@@ -2185,6 +2332,12 @@ impl AgentWorker {
                 // passes both audience/membership/liveness checks and stored channel read approval.
                 let mut publish_revoked =
                     momo_messaging::channel_archived_in_tx(conn, channel_id).await?;
+                // ADR-0240 D2: an app icon's card goes to a conversation of two and to no other.
+                if !publish_revoked && icon_card {
+                    publish_revoked =
+                        !momo_messaging::is_one_to_one_in_tx(conn, workspace_id, channel_id)
+                            .await?;
+                }
                 // #8022: the workspace's member names belong to no channel above, so a turn that read
                 // them asks the room itself again (a guest came in, the 1:1 DM is one no more).
                 if !publish_revoked && body.is_some() {

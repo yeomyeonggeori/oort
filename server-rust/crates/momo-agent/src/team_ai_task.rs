@@ -1530,6 +1530,7 @@ pub async fn record_progress_in_tx(
 fn delegation_kind_word(kind: &str) -> &'static str {
     match kind {
         "image" => "그림",
+        "app_icon" => "앱 아이콘",
         _ => "검색",
     }
 }
