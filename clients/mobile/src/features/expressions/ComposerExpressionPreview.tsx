@@ -1,8 +1,9 @@
 import {expressionAltText} from '@momo/core/features/expressions/message';
 import type {Expression} from '@momo/core/features/expressions/types';
 import React from 'react';
-import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Image, StyleSheet, Text, View} from 'react-native';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
+import {LiftedPressable} from '../../design/LiftedPress';
 import {useStyles} from '../../design/theme';
 import {WORD} from '../../lib/techWords';
 import {font, line, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
@@ -45,7 +46,7 @@ export function ComposerExpressionPreview({
           <ExpressionImage expression={expression} size="large" visible />
         </View>
       </View>
-      <Pressable
+      <LiftedPressable
         accessibilityRole="button"
         accessibilityLabel={formatMessage('expressions.preview.cancel', {name})}
         hitSlop={space.sm}
@@ -53,7 +54,7 @@ export function ComposerExpressionPreview({
         style={({pressed}) => [styles.clear, pressed && styles.pressed]}
         testID="composer-expression-preview-clear">
         <Image source={CONV_ICONS.cross} style={styles.glyph} importantForAccessibility="no" />
-      </Pressable>
+      </LiftedPressable>
       {unavailable ? (
         <Text accessibilityRole="alert" style={styles.alert} testID="composer-expression-unavailable">
           {formatMessage('expressions.sheet.unavailable')}

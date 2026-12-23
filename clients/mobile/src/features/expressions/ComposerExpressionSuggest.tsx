@@ -160,7 +160,6 @@ export function ComposerExpressionSuggest({
   const formatMessage = useExpressionMessages();
   const styles = useStyles(buildStyles);
   const reduceMotion = useReduceMotionRef();
-  const {height: windowHeight} = useWindowDimensions(); // `Tray` 의 `retention` 과 같은 까닭
   const open = items.length > 0;
   const [held, setHeld] = useState(items);
   if (open && items !== held) setHeld(items);
@@ -212,7 +211,6 @@ export function ComposerExpressionSuggest({
           <QuietButton
             size="small"
             label={formatMessage('expressions.suggest.unmute')}
-            pressRetentionOffset={{top: windowHeight, bottom: windowHeight}}
             onPress={() => onUnmute()}
             testID="composer-expression-suggest-unmute"
           />
