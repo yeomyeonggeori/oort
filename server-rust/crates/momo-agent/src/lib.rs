@@ -157,6 +157,7 @@ pub mod decider;
 pub mod dm;
 pub mod effort;
 pub mod error;
+pub mod first_person;
 pub mod hosted_cadence;
 pub mod hosted_dm;
 pub mod hosted_liveness;
@@ -340,8 +341,8 @@ pub use memory_read_tools_gate::{
     MEM_RUN_READ_TOOLS_GATE_BOOTSTRAP_SIGNATURE, MEM_RUN_READ_TOOLS_GATE_SIGNATURE,
 };
 pub use memory_switches::{
-    MemoryOperatorSwitchError, MemoryOperatorSwitches, MEMORY_OFF_SERVER_DELIVERY_ENV,
-    MEMORY_READ_TOOLS_ENV,
+    MemoryOperatorSwitchError, MemoryOperatorSwitches, AGENT_MEMORY_DEFAULT_ENV,
+    MEMORY_OFF_SERVER_DELIVERY_ENV, MEMORY_READ_TOOLS_ENV,
 };
 pub use team_lifecycle::{
     apply_team_agent_archive_in_tx, apply_team_agent_restore_in_tx, decide_team_agent_lifecycle,
@@ -353,18 +354,17 @@ pub use team_lifecycle::{
     TEAM_AGENT_ARCHIVED_RUN_CODE,
 };
 pub use team_memory_grant::{
-    apply_admin_team_memory_grant_in_tx, apply_admin_teammate_device_delivery_in_tx,
-    apply_owner_team_memory_opt_out_in_tx, authorize_team_memory_admin,
-    authorize_team_memory_owner, authorize_team_memory_status_read, can_agent_read_team_memory,
+    agent_memory_verdict_in_tx, apply_admin_team_memory_grant_in_tx,
+    apply_admin_teammate_device_delivery_in_tx, apply_owner_team_memory_opt_out_in_tx,
+    authorize_team_memory_admin, authorize_team_memory_owner, authorize_team_memory_status_read,
     can_agent_read_team_memory_in_tx, decide_admin_grant_change,
     decide_admin_grant_change_for_site, decide_owner_opt_out_change,
     decide_teammate_call_grant_notice, decide_teammate_device_delivery_change,
     decide_teammate_device_delivery_change_for_site, emit_team_memory_rollout_notices_in_tx,
-    evaluate_agent_team_memory_read_in_tx, evaluate_team_memory_read,
-    get_agent_team_memory_grant_view_in_tx, get_agent_team_memory_grant_view_with_policy_in_tx,
-    is_placeholder_model_name, list_agent_team_memory_grants_in_tx,
-    list_agent_team_memory_grants_with_policy_in_tx, list_team_memory_admin_notices_in_tx,
-    load_live_execution_site_binding_in_tx, load_team_memory_grant_in_tx,
+    evaluate_agent_team_memory_read_in_tx, get_agent_team_memory_grant_view_in_tx,
+    get_agent_team_memory_grant_view_with_policy_in_tx, is_placeholder_model_name,
+    list_agent_team_memory_grants_in_tx, list_agent_team_memory_grants_with_policy_in_tx,
+    list_team_memory_admin_notices_in_tx, load_live_execution_site_binding_in_tx,
     lock_team_memory_agent_in_tx, mark_all_team_memory_admin_notices_read_in_tx,
     mark_team_memory_admin_notice_read_in_tx, notify_granter_on_teammate_call_enabled_in_tx,
     read_workspace_admin_team_agent_default_model_in_tx, resolve_callable_by,
@@ -372,18 +372,19 @@ pub use team_memory_grant::{
     resolve_team_memory_grant_model, resolve_team_memory_grant_model_with_policy,
     rollout_admin_notice_line, team_memory_admin_notification_broadcast_payload,
     teammate_call_enabled_admin_notice_line, unread_team_memory_admin_notice_count_in_tx,
-    workspaces_pending_team_memory_rollout, AdminGrantTransition, AgentTeamMemoryGrant,
-    AgentTeamMemoryGrantView, LiveExecutionSiteBinding, LockedTeamMemoryAgent, ModelLicenseOwner,
-    OwnerOptOutTransition, TeamMemoryAdminCaller, TeamMemoryAdminNotice, TeamMemoryCallableBy,
-    TeamMemoryGrantAuditKind, TeamMemoryGrantModel, TeamMemoryGrantModelInput,
-    TeamMemoryGrantModelPolicy, TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal,
-    TeamMemoryGrantState, TeamMemoryModelUnknownReason, TeamMemoryOwnerCaller,
-    TeamMemoryReadDenyReason, TeamMemoryReadVerdict, TeammateDeviceDeliveryTransition,
-    AUDIT_AGENT_TEAM_MEMORY_GRANTED, AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT,
-    AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED, AUDIT_AGENT_TEAM_MEMORY_REVOKED,
-    AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY, AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT,
-    CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED, CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE,
-    PLACEHOLDER_MODEL_NAMES, TEAM_MEMORY_ADMIN_NOTIFIED_EVENT, TEAM_MEMORY_NOTIF_KIND_ROLLOUT,
+    workspaces_pending_team_memory_rollout, AdminGrantTransition, AgentMemoryVerdict,
+    AgentMemoryVerdictReason, AgentTeamMemoryGrant, AgentTeamMemoryGrantView,
+    LiveExecutionSiteBinding, LockedTeamMemoryAgent, ModelLicenseOwner, OwnerOptOutTransition,
+    TeamMemoryAdminCaller, TeamMemoryAdminNotice, TeamMemoryCallableBy, TeamMemoryGrantAuditKind,
+    TeamMemoryGrantModel, TeamMemoryGrantModelInput, TeamMemoryGrantModelPolicy,
+    TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal, TeamMemoryGrantState,
+    TeamMemoryModelUnknownReason, TeamMemoryOwnerCaller, TeamMemoryReadDenyReason,
+    TeamMemoryReadVerdict, TeammateDeviceDeliveryTransition, AUDIT_AGENT_TEAM_MEMORY_GRANTED,
+    AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT, AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED,
+    AUDIT_AGENT_TEAM_MEMORY_REVOKED, AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY,
+    AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT, CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
+    CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE, PLACEHOLDER_MODEL_NAMES,
+    TEAM_MEMORY_ADMIN_NOTIFIED_EVENT, TEAM_MEMORY_NOTIF_KIND_ROLLOUT,
     TEAM_MEMORY_NOTIF_KIND_TEAMMATE_CALL, TEAM_MEMORY_ROLLOUT_DEDUP_KEY,
 };
 pub use tools::{
@@ -427,6 +428,9 @@ pub use effort::{
     MAX_EFFORT_LENGTH,
 };
 pub use error::AgentError;
+pub use first_person::{
+    chain_origin_in_tx, first_person_is_present_in_tx, ChainOrigin, FirstPerson,
+};
 // ADR-0200 증보 6 (#4621) — how often a hosted agent comes to the Agent Port.
 pub use hosted_cadence::{
     derive_cadence, load_agent_call_times_in_tx, Cadence, CadenceKind, CadenceParams,

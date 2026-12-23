@@ -50,7 +50,7 @@
   "onboarding.flow.welcomeAgent": "Conectar un agente",
   "onboarding.flow.doneTitle": "Todo listo",
   "onboarding.flow.doneDetail": "Algunos atajos que conviene conocer.",
-  "onboarding.flow.shortcutSearch": "Buscar e ir",
+  "onboarding.flow.shortcutSearch": "Buscar o pedir",
   "onboarding.flow.shortcutSidebar": "Contraer o expandir la barra lateral",
   "onboarding.flow.shortcutTerminal": "Abrir la terminal",
   "onboarding.flow.connectedChip": "Conectado · @{handle}",

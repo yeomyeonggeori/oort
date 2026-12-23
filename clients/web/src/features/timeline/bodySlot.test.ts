@@ -62,8 +62,10 @@ describe("행이 그 판정을 실제로 쓴다", () => {
   it("본문 갈래가 `hasBody` 뒤에 선다", () => {
     expect(ROW_CODE).toContain("hasRenderableBody(message.body)");
     expect(ROW_CODE).toMatch(
-      /\) : hasBody \? \(\s*<MessageBody body=\{message\.body \?\? ""\}/
+      /\) : hasBody \? \(\s*<MessageBody body=\{shownBody\}/
     );
+    // 보이는 글은 부탁 한 줄이 아니면 보낸 본문 그대로다 (#8136).
+    expect(ROW_CODE).toContain('makeRequestLine(formatMessage, message) ?? message.body ?? ""');
   });
 
   it("판정은 코어에서 온다 — 로컬 사본이 다시 서면 실패한다", () => {

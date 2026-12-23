@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KEYWORD_ENDING_TABLE, planExpressionSuggest, type ExpressionSuggestCandidate } from "./suggest";
-import { expressionSuggestItems, indexExpressionSuggest, keyJamo, readExpressionSuggestText } from "./suggestMeaning";
+import { expressionsForWord, expressionSuggestItems, expressionTagsForName, expressionWordAt, indexExpressionSuggest, keyJamo, readExpressionSuggestText } from "./suggestMeaning";
 import replay from "./suggestReplay.json";
 
 const made = (id: string, tags: string[], over: Partial<ExpressionSuggestCandidate> = {}): ExpressionSuggestCandidate => ({ id, name: id, displayName: id, tags, ...over });
@@ -93,5 +93,25 @@ describe("expressionSuggestItems: 어느 그림을 어떤 차례로", () => {
   it("작은 팀 이모지와 숨긴 그림은 없고, 같은 그림은 한 번, 다섯 개까지다", () => {
     const catalog = [made("tiny", ["웃겨"], { kind: "emoji" }), made("gone", ["웃겨"], { status: "hidden" }), ...[..."abcdefg"].map((id) => made(id, ["웃겨", "ㅋㅋ"]))];
     expect(expressionSuggestItems(indexExpressionSuggest(catalog), word).map((item) => item.id)).toEqual([..."abcde"]);
+  });
+});
+
+describe("없는 말로 만들기 (#8136)", () => {
+  const index = indexExpressionSuggest([made("bear", ["배고파"]), made("party", ["회식"])]);
+  it("검색칸에 채울 말은 방금 친 낱말이고, 이모티콘이 될 말이 아니면 없다", () => {
+    expect(expressionWordAt("아 배고파ㅠㅠ", null, index)).toBe("배고파");
+    expect(expressionWordAt("오늘 회식", null, index)).toBe("회식");
+    expect(expressionWordAt("배고파 그런데", 3, index)).toBe("배고파");
+    for (const text of ["", "회의록 올렸어요", "안 웃겨", "@졸려"]) expect(expressionWordAt(text, null, index), text).toBeNull();
+  });
+  it("이름이 달라도 뜻이 같으면 있는 그림이다", () => {
+    expect(expressionsForWord(index, "배고프네").map((item) => item.id)).toEqual(["bear"]);
+    expect(expressionsForWord(index, "졸려")).toEqual([]);
+  });
+  it("꼬리표 제안은 이름이 맨 앞이고 다섯 개까지, 모르는 말이면 이름뿐이고, 한도보다 긴 것은 없다", () => {
+    expect(expressionTagsForName("배고파")).toEqual(["배고파", "배고파요", "배고프다", "배고프네", "꼬르륵"]);
+    expect(expressionTagsForName("칼퇴 요정")).toEqual(["칼퇴요정"]);
+    expect(expressionTagsForName("가".repeat(17))).toEqual([]);
+    for (const tag of expressionTagsForName("고마워")) expect(expressionsForWord(indexExpressionSuggest([made("x", [tag])]), "고마워"), tag).toHaveLength(1);
   });
 });

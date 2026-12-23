@@ -2,8 +2,8 @@
 // =============================================================================
 // oort 마크 C2-04 Bubble — 기하 정본과 SVG 생성 (#2650).
 //
-//   npm run icons:mark            -> docs/brand/mark/*.svg, public/favicon.svg,
-//                                    public/oort-mark.svg 를 다시 쓴다
+//   npm run icons:mark            -> docs/brand/mark/*.svg, public/oort-mark.svg 를
+//                                    다시 쓴다
 //   npm run icons:mark -- --check -> 다시 쓰지 않고, 커밋된 파일이 이 기하와
 //                                    같은지만 본다(다르면 exit 1)
 //
@@ -37,9 +37,9 @@ const PUBLIC_DIR = resolve(WEB_ROOT, "public");
 
 // ---- 치수 ------------------------------------------------------------------
 //
-// regular: 64 격자. 앱 아이콘(1024)과 32px 초과 크기의 정본.
-// small:   24 격자. 16~32px 광학 보정판. 앱 안 OortMark(size-4·size-6)와
-//          탭 파비콘. regular를 24/64로 줄이면 틈이 16px에서 0.5px이 되어
+// regular: 64 격자. 32px 초과 크기의 정본.
+// small:   24 격자. 16~32px 광학 보정판. 앱 안 OortMark(size-4·size-6).
+//          regular를 24/64로 줄이면 틈이 16px에서 0.5px이 되어
 //          사라지므로, 틈·위성·구멍을 키우고 링을 조금 두껍게 했다.
 //
 // cx,cy  링 중심            R  바깥 반지름     r  구멍 반지름
@@ -83,7 +83,6 @@ export const PARAMS = {
 // 전부 src/design/tokens.css에 있는 값이다. 팔레트가 바뀌면 여기도 바뀐다.
 export const COLORS = {
   ink: "#17161a", // --surface 다크. 단색 검정, 앱 아이콘 바탕
-  paper: "#f7f6f3", // --surface 라이트. 앱 아이콘 링(오프화이트)
   white: "#ffffff", // 단색 흰색
   amber: "#f0a850", // --accent 다크. 단색 호박, 앱 아이콘 위성
 };
@@ -266,35 +265,8 @@ function monoSvg(geo, grid, color, what) {
 `;
 }
 
-// 앱 아이콘(iOS·macOS·PWA)은 #2732부터 이 마크가 아니라 owner가 고른 코메토 K6
-// 플랫 레퍼런스 래스터에서 떠낸다(render-brand-icons.mjs, docs/brand/mark/README.md).
-// 이 파일은 C2-04 마크(단색판·파비콘·배경 없는 판)만 쓴다.
-
-/** 탭 파비콘: 어두운 둥근 타일 + small 기하. 24 격자를 1.25배(30)로 키워 타일에 1 여백으로 앉힌다.
- *  마크 경계 상자가 타일의 약 70%를 차지한다. 16px 탭에서 틈이 1px에 가깝게 남도록 여백을 줄였다(#2650 리뷰 M3). */
-function faviconSvg(geo) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <!--
-    oort 탭 아이콘 (#2650, C2-04 Bubble). 생성물: clients/web/scripts/brand-mark.mjs가
-    쓴다. 손으로 고치지 않는다. 기하는 small(24 격자, 16~32px 광학 보정판)이고
-    src/design/brand/OortMark.tsx와 같은 path다.
-    icon-system-exception(ADR-0172): 브라우저가 직접 읽는 oort 브랜드 파비콘이라
-    Lucide 기능 아이콘으로 바꾸지 않고 로컬 SVG로 남긴다.
-
-    색은 토큰이 아니라 리터럴이다(CSS 캐스케이드 밖에서 탭이 직접 읽는다).
-    바탕 ${COLORS.ink}(surface 토큰 다크), 링 ${COLORS.paper}(surface 토큰 라이트),
-    위성 ${COLORS.amber}(accent 토큰 다크). XML 주석 안에는 하이픈 두 개를 쓸 수
-    없어 토큰 이름을 풀어 적었다. 스킴을 따라가지 않는다. 앱 아이콘(코메토
-    레퍼런스, #2732)이 32px 미만에서 읽히지 않는 자리를 이 타일이 맡는다.
-  -->
-  <rect width="32" height="32" rx="7" fill="${COLORS.ink}"/>
-  <g transform="translate(1 1) scale(1.25)" fill-rule="evenodd">
-    <path fill="${COLORS.paper}" d="${geo.ring}"/>
-    <path fill="${COLORS.amber}" d="${geo.satellite}"/>
-  </g>
-</svg>
-`;
-}
+// 앱 아이콘·탭 아이콘은 이 마크가 아니라 코메토 얼굴이다(scripts/desktop/render_app_icons.sh, #8158).
+// 이 파일은 C2-04 마크(단색판·배경 없는 판)만 쓴다.
 
 /** 배경 없는 판(앱 밖 문서·배포 페이지용). 한 색, 스킴을 따라간다. */
 function publicMarkSvg(geo) {
@@ -336,7 +308,6 @@ export function outputs() {
       [resolve(MARK_DIR, "oort-mark-white.svg")]: monoSvg(regular, g, COLORS.white, "단색 흰색"),
       [resolve(MARK_DIR, "oort-mark-amber.svg")]: monoSvg(regular, g, COLORS.amber, "단색 호박"),
       [resolve(MARK_DIR, "oort-mark-small-black.svg")]: monoSvg(small, gs, COLORS.ink, "16~32px 광학 보정판, 단색 검정"),
-      [resolve(PUBLIC_DIR, "favicon.svg")]: faviconSvg(small),
       [resolve(PUBLIC_DIR, "oort-mark.svg")]: publicMarkSvg(small),
     },
   };

@@ -171,6 +171,8 @@ import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecisio
 import type {ApprovalGate, ApprovalReceipt} from './approvalGate';
 import {buildThreadContext, parentOf, rollupFor} from './threadContext';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {ListScrollLockContext} from './rowContexts';
+import {leadFirst, ThreadLead, useLeadRoom} from './ThreadLead';
 import {phoneMainFlowMessages} from '@momo/core/features/timeline/threadHome';
 // 접기는 이제 **코어 정본**이다 (U4-6, #1102). 이 파일이 부르던 폰 로컬 판은
 // 자기 머리말에 「정본 자리는 코어다」라고 적어 두고 폰에 있는 이유가 설계가
@@ -1045,6 +1047,7 @@ function TimelineInner({
   headerContent,
   bottomOverlay,
   contentTopInset = 0,
+  bottomInset = 0,
   topPillInset = 0,
   metricsRef,
   scrollLogRef,
@@ -1326,6 +1329,8 @@ function TimelineInner({
   bottomOverlay?: React.ReactNode;
   /** 떠 있는 머리의 실제 높이 + 위 안전 영역. 스크롤 안쪽 여백이라 목록은 머리 뒤로 흐른다. */
   contentTopInset?: number;
+  /** 화면 아래 안전 영역. 스레드 화면만 준다(`useLeadRoom`). */
+  bottomInset?: number;
   /**
    * Same seam, for the geometry: the list's own last scroll report, written
    * without a re-render. What a harness wants to know after a send is how far
@@ -1569,7 +1574,7 @@ function TimelineInner({
   // 묶음의 마지막 줄(#6187): 내 글은 그 줄에만 시각이 선다. 값이 그대로인 항목은 같은 객체로 돌려받는다(`groupEnds.ts`).
   // 남의 글은 묶음에서 덩어리를 가진 맨 아래 줄 — 없으면 머리 줄의 이름 줄 끝(#6188, `sideTime`).
   const groupEndCache = useRef<GroupEndCache>(new WeakMap());
-  const folded = useMemo(
+  const folds = useMemo(
     () =>
       foldDeletedRuns(stream, item => ({
         // `showRollup` 이 거짓인 표면(스레드 패널)은 롤업을 아예 안 그리므로,
@@ -1582,6 +1587,7 @@ function TimelineInner({
       })),
     [stream, threads, reactions, myMemberId, showRollup],
   );
+  const folded = useMemo(() => (threadRootId === undefined ? folds : leadFirst(folds, threadRootId)), [folds, threadRootId]);
 
   // 각 메시지 바로 위에 **그려진** 메시지(#5357). 접기를 다 거친 목록에서 한 번 센다 — 메시지 배열에서 세면 화면이 가린 행과 접은 묘비를
   // 잘못 센다. 에이전트의 답이 이 표의 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 웹과 같은 함수).
@@ -1649,6 +1655,8 @@ function TimelineInner({
       if (kind !== 'message') return {kind};
       const {message, startsGroup} = item;
       if (isSystemLineMessage(message)) return {kind: 'system'};
+      // 스레드의 원글은 말풍선이 아니라서 답글의 묶음 모양에 끼지 않는다(#8126).
+      if (threadRootId !== undefined && uuidEq(message.id, threadRootId)) return {kind: 'system'};
       const {authorMemberId, createdAtMs, id} = message;
       const {card, artifact} = rowPresentation(message, memberFor(directory, authorMemberId)?.kind);
       return {
@@ -1667,7 +1675,7 @@ function TimelineInner({
     });
     return withGroupEnds(folded, groupEndCache.current, chunk, {rows, shapes, conversation, myMemberId});
   }, [folded, directory, quoteFor, choice, expressions, serverOffsetMs, reactions, myMemberId,
-    showRollup, threads, viewingThreadId, channelKind, dmGroup, palette]);
+    showRollup, threads, viewingThreadId, channelKind, dmGroup, palette, threadRootId]);
 
   // ===========================================================================
   // 점프 필의 상태 (#1892 — 웹 `Timeline.tsx` 「항법 상태」의 폰판)
@@ -3379,6 +3387,7 @@ function TimelineInner({
     [onResendAll, pending, failures],
   );
 
+  const replyCount = threadRootId === undefined ? 0 : messages.filter(m => !uuidEq(m.id, threadRootId) && m.state !== 'deleted').length + (pending?.length ?? 0);
   const renderItem = useCallback(
     ({item}: {item: WithGroupEnd<FoldedTimelineItem>}) => {
       renderItemCalls += 1;
@@ -3511,14 +3520,15 @@ function TimelineInner({
         Date.now() - item.message.createdAtMs < 15_000) reservedRequests.current.add(requestKey);
       const thinking = requestThoughts && (requestRuns.length > 0 || requestRootId === item.message.id || reservedRequests.current.has(requestKey));
       const rowSignalState = lookupMessageSignalState(item.message, signalStates);
+      const isLead = threadRootId !== undefined && uuidEq(item.message.id, threadRootId);
       const row = (
         <MessageRow
           message={item.message}
           signalState={rowSignalState}
-          startsGroup={item.startsGroup}
-          shape={item.shape}
+          startsGroup={isLead ? false : item.startsGroup}
+          shape={isLead ? undefined : item.shape}
           endsGroup={item.endsGroup}
-          sideTime={item.sideTime}
+          sideTime={isLead ? null : item.sideTime}
           directory={directory}
           chips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)}
           pinned={isPinned(pins ?? NO_PINS, item.message.id)}
@@ -3587,7 +3597,12 @@ function TimelineInner({
           standby={isStandbyItem(item) ? true : undefined}
         />
       );
-      return anchored(item.message.seq, row);
+      return anchored(
+        item.message.seq,
+        isLead ? (
+          <ThreadLead message={item.message} directory={directory} nowMs={nowMs} replyCount={replyCount} hasChips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId).length > 0} actions={actions}>{row}</ThreadLead>
+        ) : row,
+      );
     },
     [
       directory,
@@ -3647,6 +3662,8 @@ function TimelineInner({
       // 둘 다 마운트 동안 바뀌지 않는다(`jumpPills` 는 규약, 등록 함수는 빈 의존성).
       jumpPills,
       registerRowNode,
+      threadRootId,
+      replyCount,
     ],
   );
 
@@ -3932,18 +3949,24 @@ function TimelineInner({
   // 되고, `FlatList` 의 `PureComponent` 비교는 거기서 언제나 실패한다. 즉 이 목록은
   // "무엇 하나 바뀌지 않았다"를 말할 방법이 없었다. 머리는 자기가 그리는 세 값에만,
   // 꼬리는 아무것에도 매이지 않는다.
-  const contentStyle = useMemo(
-    () => contentTopInset > 0 ? [CONTENT_ALIGNMENT, {paddingTop: contentTopInset}] : CONTENT_ALIGNMENT,
-    [contentTopInset],
-  );
+  const contentStyle = useMemo(() => {
+    // 스레드는 원글이 위에서 시작한다(#8126). 자판이 오를 때의 자리는 `useLeadRoom` 이 지킨다.
+    const alignment = threadRootId === undefined ? CONTENT_ALIGNMENT : null;
+    return contentTopInset > 0 ? [alignment, {paddingTop: contentTopInset}] : alignment;
+  }, [contentTopInset, threadRootId]);
+  const leadRoom = useLeadRoom(threadRootId !== undefined, bottomInset, geometryRef, () => {
+    // 목록의 `scrollToEnd` 는 안 잰 칸을 어림해 모자라게 앉는다 — 위 창 보고와 같은 네이티브 길로 간다.
+    if (followingRef.current && !readerHoldsList() && scrollToNativeEnd()) armSettle();
+  });
+  const lockScroll = useCallback((locked: boolean) => listRef.current?.setNativeProps?.({scrollEnabled: !locked}), [listRef]);
   const listHeader = useMemo(
     () => (
       <>
         {headerContent}
-        <View style={styles.header} testID="timeline-header">
+        <View style={threadRootId === undefined ? styles.header : null} testID="timeline-header">
           {loadingOlder ? (
             <ActivityIndicator color={palette.accentText} />
-          ) : reachedStart && items.length > 0 ? (
+          ) : reachedStart && items.length > 0 && threadRootId === undefined ? (
             <Text style={styles.headerLabel}>{formatMessage('chat.timeline.start')}</Text>
           ) : null}
         </View>
@@ -3952,7 +3975,7 @@ function TimelineInner({
     // 스킴이 바뀌면 `styles` 는 **다른 객체**가 되고, 그때 이 메모도 다시 계산되어야
     // 한다 (U2). `useStyles` 의 캐시가 (팩토리 × 스킴) 당 하나이므로 같은 스킴이
     // 이어지는 동안 이 참조는 변하지 않고, 메모는 스킴이 실제로 바뀔 때만 깨진다.
-    [headerContent, loadingOlder, reachedStart, items.length, palette, styles, formatMessage],
+    [headerContent, loadingOlder, reachedStart, items.length, palette, styles, formatMessage, threadRootId],
   );
 
   // 정리(cleanup) 형식의 ref — `renderItem` 안의 앵커 래퍼와 같은 이유다: 떼어내는
@@ -4066,7 +4089,7 @@ function TimelineInner({
       // the bottom, because the keyboard lifts this list's top edge out of sight.
       contentContainerStyle={contentStyle}
       // 진입이 앉기 전의 목록은 그리지 않는다(진입 베일, 위 `entryVeiled`).
-      style={entryVeiled ? ENTRY_VEILED_STYLE : undefined}
+      style={leadRoom > 0 ? {marginTop: leadRoom} : entryVeiled ? ENTRY_VEILED_STYLE : undefined}
       // `renderItem` closes over these, and a `FlatList` cell will happily keep
       // rendering with a stale closure otherwise. The measurement seam found
       // this the hard way: moving `anchorSeq` to another row left the wrapper on
@@ -4165,8 +4188,10 @@ function TimelineInner({
       <RowViewabilityContext.Provider value={jumpPills ? rowViewability : null}>
         {/* 실시간으로 온 반응은 손가락이 끈 스크롤 중에 움직이지 않는다(#8030). ref 라 스크롤이 줄을 다시 그리지 않는다. */}
         <ListScrollingRefContext.Provider value={dragOwnsScrollRef}>
-          {notice}
-          {list}
+          <ListScrollLockContext.Provider value={lockScroll}>
+            {notice}
+            {list}
+          </ListScrollLockContext.Provider>
         </ListScrollingRefContext.Provider>
       </RowViewabilityContext.Provider>
     </ReduceMotionRefContext.Provider>

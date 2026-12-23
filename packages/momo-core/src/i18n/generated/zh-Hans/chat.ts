@@ -44,6 +44,36 @@ export const catalog: MessageCatalog = {
       "value": "打开设置 › 设备"
     }
   ],
+  "chat.pressMenu.back": [
+    {
+      "type": 0,
+      "value": "返回"
+    }
+  ],
+  "chat.pressMenu.copy": [
+    {
+      "type": 0,
+      "value": "复制"
+    }
+  ],
+  "chat.pressMenu.more": [
+    {
+      "type": 0,
+      "value": "更多"
+    }
+  ],
+  "chat.pressMenu.reply": [
+    {
+      "type": 0,
+      "value": "回复"
+    }
+  ],
+  "chat.pressMenu.thread": [
+    {
+      "type": 0,
+      "value": "话题"
+    }
+  ],
   "chat.row.reactionCollapse": [
     {
       "type": 0,
@@ -100,6 +130,26 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "chat.thread.inDm": [
+    {
+      "type": 0,
+      "value": "与"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的对话"
+    }
+  ],
+  "chat.thread.replies": [
+    {
+      "type": 0,
+      "value": "回复"
     }
   ],
   "chat.timeline.agentFallback": [

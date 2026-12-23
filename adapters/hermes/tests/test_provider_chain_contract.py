@@ -453,6 +453,18 @@ class RedactionTests(unittest.TestCase):
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.SIGSIGSIGSIG",
         )
 
+    def test_every_oort_envelope_is_redacted_by_shape(self):
+        secret = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE"
+        for name in ("ainv", "aclm", "agent", "pair", "oauth_at"):
+            envelope = f"momo_{name}_v1.00000000-0000-7000-8000-000000000001.{secret}"
+            for text in (
+                f"answer {envelope} end",
+                f"opened https://x.test/v1/agent-invites/1#{envelope}",
+            ):
+                with self.subTest(text=text):
+                    self.assertFullyRedacted(text, envelope)
+                    self.assertNotIn(secret, momo_adapter._redact_credential_text(text))
+
     def test_snapshot_screening_still_catches_every_pattern(self):
         base = {
             "provider_ref": "primary",

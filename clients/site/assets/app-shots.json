@@ -1,1 +1,32 @@
-{"width":1600,"height":1013}
+{
+  "width": 2400,
+  "height": 1520,
+  "view": {
+    "width": 1200,
+    "height": 760
+  },
+  "marks": {
+    "ko": {
+      "card": {
+        "x": 632,
+        "y": 323,
+        "width": 470,
+        "height": 116
+      },
+      "approve": {
+        "x": 991,
+        "y": 398,
+        "width": 45,
+        "height": 28
+      }
+    },
+    "en": {
+      "card": {
+        "x": 632,
+        "y": 323,
+        "width": 470,
+        "height": 116
+      }
+    }
+  }
+}

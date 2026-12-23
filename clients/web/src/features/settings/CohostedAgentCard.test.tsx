@@ -66,6 +66,7 @@ function sessionValue(): SessionContextValue {
 const flags = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+let queryClient: QueryClient;
 
 function LocationProbe() {
   return createElement("output", { "data-testid": "probe-path" }, useLocation().pathname);
@@ -75,6 +76,7 @@ let ko: AppLocale;
 /** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). */
 function mount(offline = false, korean = false, variant: "default" | "overview" = "default"): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient = client;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -560,6 +562,79 @@ describe("CohostedAgentCard", () => {
       expect(q("ai-cohosted-open-dm")).not.toBeNull();
       // 이모티콘 보관함이 없는 화면이고 그림을 못 만드는 구독이다: 막다른 단추를 세우지 않는다.
       expect(q("ai-cohosted-make")).toBeNull();
+    });
+
+    it("모델 목록을 못 읽어도 로그인 단추가 서고, 모르는 동안 「연결됨」이라고 하지 않는다 (#8182)", async () => {
+      const answer = server({ providers: [], current: null });
+      let models: "fail" | "ok" = "fail";
+      api.request.mockImplementation((path: string, init?: RequestInit) =>
+        path.endsWith("/models") && models === "fail"
+          ? Promise.reject(new ApiError(502, "busy", "cohosted_models_unavailable"))
+          : answer(path, init)
+      );
+      mount(false, true, "overview");
+      await until("model-login-start-openai-codex");
+      await waitFor(() => expect(q("ai-cohosted-status-chip")?.textContent).toBe("로그인 필요"));
+      const error = await until("ai-cohosted-model-error");
+      expect(error.textContent).toContain("모델 목록을 주지 않았어요");
+      // 「대화 열기」도 그대로다: 못 읽은 것은 목록뿐이다.
+      expect(q("ai-cohosted-open-dm")).not.toBeNull();
+      models = "ok";
+      await act(async () => error.querySelector("button")?.click());
+      await waitFor(() => expect(q("ai-cohosted-model-error")).toBeNull());
+      expect(q("model-login-start-openai-codex")).not.toBeNull();
+    });
+
+    it("모델 목록이 답하지 않고 늦기만 해도 3초 뒤에는 로그인 단추가 선다 (#8182)", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+      try {
+        const answer = server({ providers: [], current: null });
+        api.request.mockImplementation((path: string, init?: RequestInit) =>
+          path.endsWith("/models") ? new Promise(() => undefined) : answer(path, init)
+        );
+        mount(false, true, "overview");
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(q("ai-cohosted-status-chip")?.textContent).toBe("확인 중");
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(3_100);
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(q("model-login-start-openai-codex")).not.toBeNull();
+        expect(q("ai-cohosted-status-chip")?.textContent).toBe("로그인 필요");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("한 번 보인 뒤에는 어느 읽기가 늦거나 실패해도 로그인 단추를 치우지 않는다 (#8182)", async () => {
+      const answer = server({ providers: [], current: null });
+      let down = false;
+      api.request.mockImplementation((path: string, init?: RequestInit) =>
+        down ? Promise.reject(new TypeError("Failed to fetch")) : answer(path, init)
+      );
+      mount(false, true, "overview");
+      const button = await until("model-login-start-openai-codex");
+      down = true;
+      await act(async () => {
+        await queryClient.invalidateQueries();
+      });
+      await until("model-login-error");
+      expect(q("model-login-start-openai-codex")).toBe(button);
+      expect(q("ai-cohosted-status-chip")?.textContent).toBe("로그인 필요");
+    });
+
+    it("로그인 상태도 목록도 못 읽으면 모른다고 말한다 (#8182)", async () => {
+      const answer = server({ providers: [], current: null });
+      api.request.mockImplementation((path: string, init?: RequestInit) =>
+        /\/(models|model-login)$/.test(path) ? Promise.reject(new TypeError("Failed to fetch")) : answer(path, init)
+      );
+      mount(false, true, "overview");
+      await until("model-login-start-openai-codex");
+      expect(q("ai-cohosted-status-chip")?.textContent).toBe("로그인 확인 못 함");
     });
 
     it("대화 기록을 지우는 곳은 서버가 말한 배포 자리로만 말한다", async () => {

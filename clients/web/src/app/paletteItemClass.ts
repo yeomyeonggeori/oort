@@ -6,7 +6,7 @@
 // same state; and dimmed text below AA is what WCAG 1.4.3 exempts inactive
 // controls for, which is exactly what this row is.
 export const itemClass =
-  "flex cursor-default items-center gap-2 rounded-sm px-2 py-1 text-body " +
+  "flex min-h-control-lg cursor-default items-center gap-3 rounded-lg px-3 py-1 text-body " +
   "text-ink data-[selected=true]:bg-accent-soft " +
   "data-[selected=true]:active:bg-surface-pressed " +
   "data-[selected=true]:text-ink data-[disabled=true]:opacity-50";

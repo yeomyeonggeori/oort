@@ -33,6 +33,12 @@ describe("needsMe (#3337 단일 출처)", () => {
     expect(n).toEqual({ approvals: 1, panes: 1, mentions: 0, total: 2 });
   });
 
+  it("내 확인을 기다리는 업무는 결정 대기로 함께 센다 (#8202)", () => {
+    expect(
+      needsMe({ decidableApprovalIds: ["a1"], workConfirmationIds: ["s1", "s2", "s2"], waitingPaneIds: [], unreadMentions: 1 })
+    ).toEqual({ approvals: 3, panes: 0, mentions: 1, total: 4 });
+  });
+
   it("음수·NaN 멘션 수는 0으로 접는다", () => {
     expect(needsMe({ decidableApprovalIds: [], waitingPaneIds: [], unreadMentions: -2 }).total).toBe(0);
     expect(needsMe({ decidableApprovalIds: [], waitingPaneIds: [], unreadMentions: NaN }).total).toBe(0);

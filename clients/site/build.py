@@ -7,7 +7,7 @@
 
 배포는 Vercel 프로젝트 oort 가 저장소 루트에서 이 스크립트를 돌리고 clients/site/dist 를 올린다(설치 명령·프레임워크 없음).
 
-src/index.html 하나에 언어별 문구(i18n/<lang>.json)와 값(values.json)을 채워 언어마다 정적 페이지를 만든다.
+src/index.html(모양 src/home.css · src/flat.css, 움직임 src/home.js) 하나에 언어별 문구(i18n/<lang>.json)와 값(values.json)을 채워 언어마다 정적 페이지를 만든다.
 문서는 docs/<lang>/<쪽>.md(ko·en)를 아래 「문서 마크다운」 문법만으로 HTML 로 바꿔 src/docs.html 틀에 채운다(/docs/...).
 CSS·스크립트는 페이지 안에 담는다(요청 하나). 다음 중 하나라도 있으면 빌드가 실패한다(exit 1):
   - 어느 언어에 키가 빠졌거나 남는 키가 있다(기준: 모든 언어 키의 합집합) · 값이 비었다
@@ -42,8 +42,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 LANGS = ["ko", "en", "ja", "zh-Hans", "zh-Hant", "es", "fr"]
 APP_LANGS = {"ko", "en"}  # 앱 화면이 나오는 언어. 나머지 언어 페이지는 영어 화면을 쓴다.
-# 앱의 영어는 아직 일부 화면만 있다(clients/web 의 직접 문구). 그래서 한국어 페이지 말고는 모두 안내 한 줄을 단다.
-NO_NOTE = {"ko"}
+# 앱이 나오지 않는 언어의 페이지에는 「앱은 한국어와 영어로 나와요」 한 줄을 단다.
+SHOT_STATES = ["work", "turn", "done"]  # 앱 화면 셋(scripts/capture-app.mjs): 진행 · 그다음(한국어는 승인 물음) · 완료. 처음에는 가운데 것이 보인다.
+INSTALL_LINES = "git clone https://github.com/yeomyeonggeori/oort.git\ncd oort && scripts/self_host_env.sh"
 ROOT_LANG = "en"  # 루트(/)는 영어 페이지이고, 첫 방문이면 브라우저 언어로 옮긴다.
 VALUE_KEYS = ["DMG_ARM_URL", "DMG_X64_URL", "VERSION", "MIN_MACOS", "WEB_URL", "SITE_HOST"]
 STORE_KEY = "oort.site.lang"
@@ -170,7 +171,15 @@ def render(lang, is_root, template, cats, values, parts, shot_size):
         items.append(f'        <li><a {attrs}>{name}<svg class="i tick" aria-hidden="true"><use href="#i-check"/></svg></a></li>')
         foot.append(f"    <a {attrs}>{name}</a>")
     shot = lang if lang in APP_LANGS else "en"
-    note = "" if lang in NO_NOTE else ' <span class="note">{{t.app_lang_note}}</span>'
+    note = "" if lang in APP_LANGS else "{{t.app_lang_note}} "
+    shots = []
+    for state in SHOT_STATES:
+        on = ' class="on"' if state == "turn" else ""
+        name = f"{base}assets/app-{shot}-{state}"
+        shots.append(
+            f'          <picture{on}><source media="(prefers-color-scheme: dark)" srcset="{name}-dark.webp">'
+            f'<img src="{name}-light.webp" width="{shot_size["width"]}" height="{shot_size["height"]}" alt="" loading="lazy" decoding="async"></picture>'
+        )
     page = template
     fills = {
         "{{lang}}": lang,
@@ -180,12 +189,16 @@ def render(lang, is_root, template, cats, values, parts, shot_size):
         "{{foot_langs}}": "\n".join(foot),
         "{{app_lang_note}}": note,
         "{{docs_lang}}": docs_lang_for(lang),
-        "{{shot}}": shot,
-        "{{shot_w}}": str(shot_size["width"]),
-        "{{shot_h}}": str(shot_size["height"]),
-        "{{css}}": parts["css"],
+        "{{shots}}": "\n".join(shots),
+        "{{repo}}": REPO_WEB,
+        "{{install_html}}": esc(INSTALL_LINES).replace("/", "/<wbr>"),  # 좁은 폭에서 주소가 / 뒤에서만 갈리게
+        "{{install_attr}}": esc(INSTALL_LINES).replace("\n", "&#10;"),
+        "{{css}}": parts["home_css"],
+        "{{flat}}": parts["flat_css"],
+        "{{sky.svg}}": parts["sky_svg"],
+        "{{word.svg}}": parts["word_svg"],
         "{{js}}": parts["js"],
-        "{{sky}}": parts["sky"],
+        "{{home}}": parts["home_js"],
     }
     for k, v in fills.items():
         page = page.replace(k, v)
@@ -198,7 +211,7 @@ def render(lang, is_root, template, cats, values, parts, shot_size):
     return page
 
 
-LOCAL_REF = re.compile(r'(?:src|href|srcset)="([^"#][^"]*)"')
+LOCAL_REF = re.compile(r'(?:(?:src|href|srcset)="|url\()([^"#)][^")]*)[")]')
 
 
 def check_refs(out, page_path, html):
@@ -779,10 +792,13 @@ def main(argv):
     shot_size = load_json(HERE / "assets" / "app-shots.json")
     site_css = strip_css((HERE / "src" / "site.css").read_text(encoding="utf-8"))
     parts = {
-        "css": site_css,
+        "home_css": strip_css((HERE / "src" / "home.css").read_text(encoding="utf-8")),
+        "flat_css": strip_css((HERE / "src" / "flat.css").read_text(encoding="utf-8")),
+        "home_js": strip_js((HERE / "src" / "home.js").read_text(encoding="utf-8")),
+        "sky_svg": (HERE / "src" / "sky.svg").read_text(encoding="utf-8").strip(),
+        "word_svg": (HERE / "src" / "word.svg").read_text(encoding="utf-8").strip(),
         "docs_css": site_css + "\n" + strip_css((HERE / "src" / "docs.css").read_text(encoding="utf-8")),
         "js": strip_js((HERE / "src" / "site.js").read_text(encoding="utf-8")),
-        "sky": strip_js((HERE / "src" / "sky.js").read_text(encoding="utf-8")),
     }
     # 폴더는 두고 안만 비운다(미리 보기 서버가 이 폴더를 띄운 채로 다시 빌드해도 된다).
     out.mkdir(parents=True, exist_ok=True)
@@ -810,12 +826,12 @@ def main(argv):
     if broken:
         fail("결과 폴더에 없는 파일을 가리켜요\n  " + "\n  ".join(sorted(set(broken))))
 
-    script_bytes = len(parts["js"].encode("utf-8")) + len(parts["sky"].encode("utf-8"))
+    script_bytes = len(parts["js"].encode("utf-8")) + len(parts["home_js"].encode("utf-8"))
     asset_bytes = sum(p.stat().st_size for p in (out / "assets").rglob("*") if p.is_file())
     print(f"build.py: {len(pages)} pages + {len(doc_paths)} docs pages -> {out}")
     for name, size in report:
         print(f"  {name:<30} {size:>7} B")
-    print(f"  inline script (site.js + sky.js) {script_bytes} B · css {len(parts['css'].encode('utf-8'))} B · docs css {len(parts['docs_css'].encode('utf-8'))} B · assets {asset_bytes} B")
+    print(f"  inline script (site.js + home.js) {script_bytes} B · css {len(parts['home_css'].encode('utf-8'))} B · docs css {len(parts['docs_css'].encode('utf-8'))} B · assets {asset_bytes} B")
 
 
 if __name__ == "__main__":

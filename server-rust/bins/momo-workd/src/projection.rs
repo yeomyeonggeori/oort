@@ -717,6 +717,25 @@ mod tests {
         assert!(clean.ends_with("\nafter"));
     }
 
+    /// ADR-0162 증보 18, IV-T27 (`every_redactor_masks_every_oort_envelope`): the invite code, the
+    /// ticket, the credential, the pairing value, and the code inside an invite address.
+    #[test]
+    fn every_oort_envelope_is_masked() {
+        let secret = ["AbCdEfGhIjKlMnOp", "QrStUvWxYz0123456789", "-_AbCdE"].concat();
+        for name in ["ainv", "aclm", "agent", "pair", "oauth_at"] {
+            let envelope = format!("momo_{name}_v1.00000000-0000-7000-8000-000000000001.{secret}");
+            for text in [
+                envelope.clone(),
+                format!("초대: https://x.test/v1/agent-invites/1#{envelope} 받았어요"),
+                format!("{{\"credential\":\"{envelope}\"}}"),
+            ] {
+                assert!(!redact_credentials(&text).contains(&secret), "{text}");
+                let (shown, _) = preview_field(&text);
+                assert!(!shown.contains(&secret), "{shown}");
+            }
+        }
+    }
+
     #[test]
     fn words_that_merely_contain_a_prefix_are_left_alone() {
         for text in [

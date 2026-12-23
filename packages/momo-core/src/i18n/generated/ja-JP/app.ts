@@ -59,7 +59,7 @@ export const catalog: MessageCatalog = {
   "app.shortcut.openQuickSwitcher": [
     {
       "type": 0,
-      "value": "検索と移動を開く"
+      "value": "「探す・頼む」を開く"
     }
   ],
   "app.shortcut.openSettings": [

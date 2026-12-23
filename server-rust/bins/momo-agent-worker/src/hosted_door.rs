@@ -1,10 +1,11 @@
 //! #4820 C2b 2부 — the worker's half of the hosted expression door (ADR-0218 증보 G3.7 (b), G3.8, G4, G6).
 //!
 //! A turn of an agent pinned to the co-hosted Hermes **whose trigger message carries the requester's own
-//! photo** is a *door turn*: the model is called without streaming (Hermes turns a `MEDIA:` line into the
+//! photo**, or is **the words-only request a person sent from the 「만들기」 form** (ADR-0218 §22, #8136:
+//! the server's own marker in a 1:1 DM, never the text), is a *door turn*: the model is called without streaming (Hermes turns a `MEDIA:` line into the
 //! `data:image/…` address only in a final, non-streamed answer), and the one answer is taken apart by
 //! [`momo_workspace_actions::hosted_expression`] — its picture and its one request block — into a card.
-//! Every other turn (no photo, a welcome, a resume, any other agent) never reaches this module and is
+//! Every other turn (neither of the two, a welcome, a resume, any other agent) never reaches this module and is
 //! byte-for-byte what it was — its answer text alone excepted: a `data:image/…` address in it is cut by
 //! the same rule and a sentence stands in its place (`crate::PICTURE_REMOVED_SENTENCE`, #4908).
 //!
@@ -13,7 +14,8 @@
 //! 1. **[`AgentWorker::hosted_door_open`], before the model.** Did the operator attest strict media
 //!    delivery (`OORT_HOSTED_MEDIA_STRICT` exactly `1`)? **Without it the door is shut and the turn is an
 //!    ordinary one** — not even the photo is looked for (no read, no card, the model is called the way it
-//!    always was). With it: is there a photo (the one definition the address mint also asks)? Is the run
+//!    always was). With it: is there a photo (the one definition the address mint also asks), or the
+//!    marker ([`momo_messaging::trigger_make_request_in_tx`])? Is the run
 //!    still running, did a live person ask, is the agent under its ceiling of waiting cards? These are the
 //!    cheap refusals (#4829): none of them costs a model call, a picture or a decoder slot.
 //! 2. **The model, non-streaming**, in `process()`.
@@ -42,6 +44,8 @@ use crate::{
 /// What the person is told when the agent already has all its cards waiting. Said **before** the
 /// model is called, so it is the whole answer.
 pub(crate) const CAPPED_SENTENCE: &str = "승인을 기다리는 카드가 이미 많아요. 먼저 처리해 주세요.";
+/// …when the person's own unanswered pictures already fill their places (ADR-0218 §22 R11).
+const REQUESTER_CAPPED_SENTENCE: &str = "먼저 온 그림부터 골라 주세요. 그러면 새로 만들게요.";
 /// …when the same person already has a card of this kind waiting.
 const TARGET_BUSY_SENTENCE: &str =
     "같은 사람에게 승인을 기다리는 카드가 있어요. 그 카드를 먼저 처리해 주세요.";
@@ -50,16 +54,35 @@ const TARGET_BUSY_SENTENCE: &str =
 const NOT_RAISED_SENTENCE: &str =
     "이 요청으로는 카드를 만들 수 없었어요. 사진에 나온 사람이 이 대화의 멤버인지 확인해 주세요.";
 
-/// A turn that opens the door.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct DoorTurn;
+/// …the same for a request made of words alone: there is no photo to check.
+const NOT_RAISED_WORDS_SENTENCE: &str =
+    "이 요청으로는 카드를 만들 수 없었어요. 내용을 바꿔서 다시 부탁해 주세요.";
+
+/// A turn that opens the door, and what opened it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DoorTurn {
+    /// The requester's own photo is on the trigger.
+    Photo,
+    /// The trigger is a person's words-only 「만들기」 request (ADR-0218 §22, #8136).
+    Words,
+}
+
+impl DoorTurn {
+    /// The one instruction block this turn carries (G6).
+    pub(crate) fn directive(self) -> &'static str {
+        match self {
+            DoorTurn::Photo => door::DIRECTIVE,
+            DoorTurn::Words => door::DIRECTIVE_WORDS,
+        }
+    }
+}
 
 /// What [`AgentWorker::hosted_door_open`] decided before the model.
 pub(crate) enum DoorOpen {
-    /// Not a door turn — no photo on the trigger, or the operator has not attested strict media
-    /// delivery (the door is shut): nothing about this turn changes.
-    NotAPhotoTurn,
-    /// A photo turn with the door open: call the model without streaming and land the answer.
+    /// Not a door turn — neither a photo nor a 「만들기」 marker on the trigger, or the operator has not
+    /// attested strict media delivery (the door is shut): nothing about this turn changes.
+    Ordinary,
+    /// A photo or a words-only 「만들기」 turn with the door open: call the model without streaming and land the answer.
     Turn(DoorTurn),
     /// The turn is over (a card, a sentence, a retry, a suppression).
     Settled(Settlement),
@@ -119,7 +142,7 @@ impl AgentWorker {
     ///
     /// The operator's attestation is the **first** thing asked and costs nothing: when
     /// `OORT_HOSTED_MEDIA_STRICT` is not exactly `1` the door is shut and the turn goes on as an ordinary
-    /// one (planner 10-31). The photo is not even looked for — a shut door reads nothing from the
+    /// one (planner 10-31). Neither the photo nor the marker is even looked for — a shut door reads nothing from the
     /// database — and no failure card is raised, so an operator who has not set the value loses nothing
     /// of the ordinary conversation about a photo.
     pub(crate) async fn hosted_door_open(
@@ -130,11 +153,12 @@ impl AgentWorker {
         endpoint: &ProviderEndpoint,
     ) -> DoorOpen {
         if !self.config.hosted_media_strict {
-            return DoorOpen::NotAPhotoTurn;
+            return DoorOpen::Ordinary;
         }
         let run = self.door_run(job, payload, run_id);
         let workspace_id = job.workspace_id;
-        // One read: is there a photo on the trigger, and do the cheap refusals pass. A database error
+        // One read: is there a photo on the trigger or a person's words-only 「만들기」, and do the cheap
+        // refusals pass. A database error
         // is transient: the turn is retried.
         let probed = with_tenant_tx(&self.pool, workspace_id, {
             let run = run.clone();
@@ -148,17 +172,28 @@ impl AgentWorker {
                         run.agent_member_id,
                     )
                     .await?;
-                    if photo.is_none() {
+                    let turn = if photo.is_some() {
+                        DoorTurn::Photo
+                    } else if momo_messaging::trigger_make_request_in_tx(
+                        conn,
+                        run.workspace_id,
+                        run.run_id,
+                        run.agent_member_id,
+                    )
+                    .await?
+                    {
+                        DoorTurn::Words
+                    } else {
                         return Ok(None);
-                    }
-                    Ok(Some(door::gate_in_tx(conn, &run).await?))
+                    };
+                    Ok(Some((turn, door::gate_in_tx(conn, &run).await?)))
                 })
             }
         })
         .await;
-        let gate = match probed {
-            Ok(None) => return DoorOpen::NotAPhotoTurn,
-            Ok(Some(gate)) => gate,
+        let (turn, gate) = match probed {
+            Ok(None) => return DoorOpen::Ordinary,
+            Ok(Some(judged)) => judged,
             Err(error) => {
                 return DoorOpen::Settled(
                     self.settle_retryable(
@@ -171,9 +206,13 @@ impl AgentWorker {
             }
         };
         match gate {
-            Gate::Open => DoorOpen::Turn(DoorTurn),
+            Gate::Open => DoorOpen::Turn(turn),
             Gate::Capped => DoorOpen::Settled(
                 self.hosted_door_sentence(job, payload, run_id, CAPPED_SENTENCE)
+                    .await,
+            ),
+            Gate::RequesterCapped => DoorOpen::Settled(
+                self.hosted_door_sentence(job, payload, run_id, REQUESTER_CAPPED_SENTENCE)
                     .await,
             ),
             Gate::RunNotUsable | Gate::NoRequester => {
@@ -361,6 +400,7 @@ impl AgentWorker {
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn hosted_door_land(
         &self,
+        turn: DoorTurn,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
@@ -511,8 +551,12 @@ impl AgentWorker {
                 tracing::info!(run_id = %run_id, refusal = ?refusal, "hosted expression proposal refused; answering as an ordinary turn");
                 Landed::Answer(match refusal {
                     Refusal::TooManyPending => CAPPED_SENTENCE.to_string(),
+                    Refusal::RequesterCapped => REQUESTER_CAPPED_SENTENCE.to_string(),
                     Refusal::TargetBusy => TARGET_BUSY_SENTENCE.to_string(),
-                    Refusal::InvalidArguments => NOT_RAISED_SENTENCE.to_string(),
+                    Refusal::InvalidArguments => match turn {
+                        DoorTurn::Photo => NOT_RAISED_SENTENCE.to_string(),
+                        DoorTurn::Words => NOT_RAISED_WORDS_SENTENCE.to_string(),
+                    },
                     // The run is gone or not ours any more: the ordinary commit decides what that means.
                     Refusal::NoHumanRequester | Refusal::RunNotUsable | Refusal::RunNotParkable => {
                         opened.clean

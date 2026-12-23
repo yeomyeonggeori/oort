@@ -1,6 +1,5 @@
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import {
-  QUOTE_ACTION_KEY,
   QUOTE_DELETED_KEY,
   QUOTE_NESTED_KEY,
   quoteDraftFor as buildQuoteDraftFor,
@@ -29,7 +28,6 @@ import {
 const quoteFormat = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 const quoteDraftFor = (...args: Parameters<typeof buildQuoteDraftFor> extends [unknown, ...infer Rest] ? Rest : never) =>
   buildQuoteDraftFor(quoteFormat, ...args);
-const QUOTE_ACTION_LABEL = quoteFormat(QUOTE_ACTION_KEY);
 const QUOTE_DELETED_TEXT = quoteFormat(QUOTE_DELETED_KEY);
 const QUOTE_NESTED_MARK = quoteFormat(QUOTE_NESTED_KEY);
 
@@ -633,13 +631,13 @@ describe('인용 진입 — 액션 시트', () => {
     expect(screen.getByTestId('message-action-sheet')).toBeTruthy();
   }
 
-  it('낱말은 코어의 것이고, 답글과 나란히 선다', async () => {
+  it('「답장」은 「스레드」와 나란히 서고, 스레드를 열지 않는다 (#8126)', async () => {
     const onQuote = jest.fn();
     const onOpenThread = jest.fn();
     openSheet({onQuote, onOpenThread});
     expect(screen.getByTestId('sheet-reply')).toBeTruthy();
     const quoteRow = screen.getByTestId('sheet-quote');
-    expect(quoteRow.props.accessibilityLabel).toBe(QUOTE_ACTION_LABEL);
+    expect(quoteRow.props.accessibilityLabel).toBe('답장');
     fireEvent.press(quoteRow);
     // 행동은 시트가 미끄러져 내린 뒤에 불린다(#4318).
     await waitFor(() => expect(onQuote).toHaveBeenCalledTimes(1));

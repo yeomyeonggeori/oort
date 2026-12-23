@@ -88,7 +88,9 @@ function tokenPx(name: string): number {
 describe("each face part: its real size decides face vs bust", () => {
   it("the size tables agree with the size classes they stand for", () => {
     // size-6 · size-8 are the 4px grid (6·4, 8·4); the named ones come from tokens.css.
-    expect(MEMBER_AVATAR_PX).toEqual({ sm: 6 * 4, md: 8 * 4, lg: tokenPx("control-lg"), xl: tokenPx("admin-hero-avatar") });
+    expect(MEMBER_AVATAR_PX).toEqual({
+      "2xs": 4 * 4, xs: tokenPx("thread-face"), sm: 6 * 4, pair: tokenPx("control-sm"), md: 8 * 4, lg: tokenPx("control-lg"), xl: tokenPx("admin-hero-avatar"),
+    });
     expect(DM_AVATAR_PX).toBe(6 * 4);
     expect(PROFILE_AVATAR_PX).toEqual({ row: 8 * 4, hero: tokenPx("avatar-hero") });
     expect(THREAD_FACE_SIZE.web).toBe(tokenPx("thread-face"));
@@ -116,7 +118,7 @@ describe("each face part: its real size decides face vs bust", () => {
   });
 
   it("MemberAvatar: every size (24 to 44) is the face", () => {
-    for (const size of ["sm", "md", "lg", "xl"] as const) {
+    for (const size of ["2xs", "xs", "sm", "pair", "md", "lg", "xl"] as const) {
       const el = render(createElement(MemberAvatar, { member: COMETTO, size }));
       const box = el.querySelector('[data-testid="member-avatar"]');
       expect(drawn(box), size).toBe("face");

@@ -1,4 +1,4 @@
-import {act, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, screen, waitFor} from '@testing-library/react-native';
 
 // =============================================================================
 // iOS 가 하는 일을 시험 안에서 대신한다 (#5417).
@@ -28,4 +28,13 @@ export async function finishNativeDismiss(modalTestID: string): Promise<void> {
   const signal = captureNativeDismiss(modalTestID);
   await waitFor(() => expect(isModalDown(modalTestID)).toBe(true), {timeout: 8000});
   signal();
+}
+
+/** 꾹 누르기 메뉴(#8126)의 「＋」: 메뉴의 Modal 이 다 내려간 뒤 반응 고르개 시트가 선다. */
+export async function openReactionPicker(): Promise<void> {
+  const signal = captureNativeDismiss('message-action-sheet');
+  fireEvent.press(screen.getByTestId('all-reactions'));
+  await waitFor(() => expect(isModalDown('message-action-sheet')).toBe(true), {timeout: 8000});
+  signal();
+  await act(async () => {});
 }

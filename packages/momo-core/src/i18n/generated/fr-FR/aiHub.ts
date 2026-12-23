@@ -588,6 +588,12 @@ export const catalog: MessageCatalog = {
       "value": "Connexion"
     }
   ],
+  "aiHub.hermes.loginUnread": [
+    {
+      "type": 0,
+      "value": "Connexion non vérifiée"
+    }
+  ],
   "aiHub.hermes.loginWith": [
     {
       "type": 0,

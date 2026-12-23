@@ -148,10 +148,13 @@ import {useBubbleChoice, usePalette, useStyles, useTheme} from '../../design/the
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {threadDraftKey, useDraftFilled} from './drafts';
+import {makeRequestLine} from '@momo/core/features/expressions/makeRequestLine';
 import {BubblePress, MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
 import {bodyHasBubble, holdsSideChunk, mineTimeHost, standaloneQuoteHead, samePhoneShape, type PhoneShape, type SideTimeSpot} from './groupEnds';
 import {BubbleSideMeta, otherChunkMaxWidth} from './BubbleSideMeta';
 import {MessageActionSheet, timeLabel} from './MessageActionSheet';
+import {holdDim} from './holdDim';
+import {HELD_HIDDEN, LeadReactContext, ListScrollLockContext, ThreadLeadContext, useHeldMessage} from './rowContexts';
 import {LinkActionSheet} from './LinkActionSheet';
 import {
   cardModelsFor,
@@ -329,7 +332,7 @@ import {
   type CompletionTone,
 } from '@momo/core/features/timeline/completionReportCard';
 import {quoteAccessibilityPhrase} from './Quote';
-import {useLongPress} from './useLongPress';
+import {useLongPress, type PressDragSink} from './useLongPress';
 import {turnRecordRunId} from '@momo/core/features/timeline/cascadeModel';
 import {MemoryProposalCards} from '../memory/MemoryProposalCard';
 import {MemoryReceiptChip} from '../memory/MemoryReceiptChip';
@@ -839,6 +842,7 @@ function Author({
   holdTime?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const held = useHeldMessage();
   const formatMessage = useFormatMessage();
   const member = memberFor(directory, memberId);
   const parts = memberNameParts(
@@ -926,6 +930,7 @@ function Author({
         compact && styles.bubbleAuthorRow,
         chipHead ? styles.authorRowChip : null,
         timeAtEnd && time !== undefined ? styles.authorRowNoWrap : null,
+        held && HELD_HIDDEN,
       ]}>
       {content}
     </View>
@@ -996,6 +1001,7 @@ function Chips({
   const formatMessage = useFormatMessage();
   const expressions = useExpressionItems();
   const {palette, bubble, signal} = useTheme();
+  const leadReact = useContext(LeadReactContext);
   const label = (value: string) => {
     const token = tokenizeExpressionReaction(value, expressions);
     return token.type === 'expression' ? expressionAltText(token.expression) : value;
@@ -1070,6 +1076,7 @@ function Chips({
       ) : (
         <ReactionChipSlot key={chip.emoji} bare play={play}>{renderChip(chip, undefined, undefined, play)}</ReactionChipSlot>
       ))}
+      {leadReact}
     </View>
   );
   let index = 0;
@@ -2874,7 +2881,8 @@ function delegateSourceBody(
   return null;
 }
 
-function MessageRowInner({
+function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
+  const {
   message,
   startsGroup,
   shape,
@@ -2914,10 +2922,13 @@ function MessageRowInner({
   signalState,
   channels,
   resolvedOriginRefs,
-}: MessageRowProps): React.JSX.Element {
+  } = rowProps;
   const styles = useStyles(buildStyles);
+  /** 꾹 눌러 떠 있는 사본인가(#8126) · 스레드 화면의 원글인가. */
+  const isHeld = useHeldMessage(), isLead = useContext(ThreadLeadContext);
   // 좌우 배치(#6187)는 말풍선 배치에서만이다 — 줄 보기 배치(`layout: 'row'`)에서는 모든 글이 예전처럼 왼쪽이다.
-  const rowLayout = useBubbleChoice()?.layout === 'row';
+  const bubbleChoice = useBubbleChoice();
+  const rowLayout = isLead || bubbleChoice?.layout === 'row';
   const {width: windowWidth, fontScale} = useWindowDimensions();
   const expressions = useExpressionItems();
   const spokenExpression = (value: string) => expressionMessageModel(value, expressions).tokens
@@ -2927,11 +2938,14 @@ function MessageRowInner({
   const openDecisionStage = useOpenDecisionStage();
   // 정리(cleanup) 형식의 ref — 떼는 쪽이 자기가 붙인 노드를 지목한다(R1 M-3).
   const messageId = message.id;
+  const hostRef = useRef<View | null>(null);
   const rowNodeRef = useCallback(
-    (node: View | null) =>
-      node !== null && registerRowNode !== undefined
+    (node: View | null) => {
+      if (node !== null) hostRef.current = node;
+      return node !== null && registerRowNode !== undefined
         ? registerRowNode(messageId, node)
-        : undefined,
+        : undefined;
+    },
     [registerRowNode, messageId],
   );
   // 이 행이 **그리고 말하는** 인용. 걸러지기 전의 `quote` 는 위임 줄의 원문 읽기(`delegateSourceBody`)만 쓴다 — 이유는 `quoteRedundant` 의 prop 주석.
@@ -3101,7 +3115,8 @@ function MessageRowInner({
     (requestChip.kind === 'working' || requestChip.kind === 'claimed') ? (
       <RequestStatusChip chip={requestChip} reserve={false} testID="thread-work-chip" />
     ) : undefined;
-  const body = message.body ?? '';
+  // 화면에 서는 글(#8136): 양식으로 부탁한 이모티콘은 사람에게 한 줄이다(웹과 같은 코어 함수). 낭독 · 복사도 보이는 그 글이다.
+  const body = makeRequestLine(formatMessage, message) ?? message.body ?? '';
   // 살릴 본문이 실제로 있는가 (#1465 → #1478). 자격(`presentation.keepsBody`)과
   // 다른 물음이고, 웹의 같은 이름과 **같은 함수**다 — 이 행이 답을 세 곳에서 쓰기
   // 때문에(본문 칸 · 「내용 없는 메시지」 · 시트의 복사) 이름을 한 번만 짓는다.
@@ -3114,6 +3129,11 @@ function MessageRowInner({
     replyParent !== undefined && message.rootId !== undefined;
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [pressAt, setPressAt] = useState<React.ComponentProps<typeof MessageActionSheet>['anchor']>(null);
+  /** 떠 있는 사본이 서서 목록의 줄은 비켜 있다. */
+  const [lifted, setLifted] = useState(false);
+  const pressDrag = useRef<PressDragSink | null>(null);
+  const lockScroll = useContext(ListScrollLockContext);
   // 꼬리의 「수정됨」을 눌러 고친 시각 문장을 펼쳤는가(#5326). 행이 가진 화면 상태 하나이고 서버에는 가지 않는다.
   const [anchor, setAnchor] = useState<{width: number; emojiOnly: boolean}>();
   const [expanded, setExpanded] = useState(false);
@@ -3206,7 +3226,7 @@ function MessageRowInner({
       : null;
   const lastAnnouncedRenotify = useRef<string | null>(null);
   useEffect(() => {
-    if (renotifyInline === null || renotifyState.notice === null) {
+    if (isHeld || renotifyInline === null || renotifyState.notice === null) {
       lastAnnouncedRenotify.current = null;
       return;
     }
@@ -3214,7 +3234,7 @@ function MessageRowInner({
     if (lastAnnouncedRenotify.current === key) return;
     lastAnnouncedRenotify.current = key;
     AccessibilityInfo.announceForAccessibility(renotifyInline.text);
-  }, [renotifyInline, renotifyState.notice]);
+  }, [isHeld, renotifyInline, renotifyState.notice]);
   // 한 접근성 원소가 읽는 답글 머리(「○○님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
   const replyToSpoken =
     isMarkedReply && !deleted && message.rootId !== undefined
@@ -3317,11 +3337,24 @@ function MessageRowInner({
     setRowError(null);
     if (!sheetOpen) haptics.event(MESSAGE_MENU_HAPTIC);
     if (swipeGuard !== null) swipeGuard.current = true;
+    // 메뉴는 이 줄이 선 자리 곁에 선다(#8126). 재기는 바로 답한다 — 답하지 않으면 메뉴만 선다.
+    setPressAt(null);
+    hostRef.current?.measureInWindow?.((x, y, width, height) => {
+      if (height > 0) setPressAt({x, y, width, height});
+    });
+    lockScroll?.(true);
     setSheetOpen(true);
     actions?.onLongPressUsed?.();
-  }, [actions, sheetOpen, swipeGuard]);
+  }, [actions, sheetOpen, swipeGuard, lockScroll]);
+  const closeSheet = useCallback(() => {
+    lockScroll?.(false);
+    setLifted(false);
+    setSheetOpen(false);
+  }, [lockScroll]);
+  // 메뉴가 선 채 줄이 사라져도 목록은 다시 밀린다.
+  useEffect(() => (sheetOpen ? () => lockScroll?.(false) : undefined), [sheetOpen, lockScroll]);
 
-  const longPress = useLongPress({enabled: actionable, onFire: openSheet});
+  const longPress = useLongPress({enabled: actionable, onFire: openSheet, onHold: holdDim, dragRef: pressDrag});
   const attachmentGesture = useMemo(
     () => ({
       onLongPress: longPress.onLongPress,
@@ -3894,7 +3927,7 @@ function MessageRowInner({
       formatMessage,
       message: {
         ...message,
-        body: signalSummarySpoken ?? spokenExpression(message.body ?? ''),
+        body: signalSummarySpoken ?? spokenExpression(body),
       },
       authorLabel,
       authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',
@@ -3989,8 +4022,9 @@ function MessageRowInner({
       style={[
         styles.row,
         // 대기 중인 서버 사본은 위 여백도 지지 않는다 — 레이아웃에 0 을 낸다(메아리가 아직 그 자리를 지킨다).
-        !standby && startsShape(startsGroup, shape) && styles.rowStartsGroup,
+        !standby && !isHeld && startsShape(startsGroup, shape) && styles.rowStartsGroup,
         standby && styles.rowStandby,
+        sheetOpen && lifted && HELD_HIDDEN,
         // 착지 틴트는 **그릇**이 입는다. 그릇 상자가 곧 강조 면이다 — 화면 끝에서
         // `ROW_FACE.outer` 떨어지고 모서리가 둥글다(눌림 면·물러나는 덮개와 같은 상자,
         // `rowFace.ts`). 옛 근거(「안쪽에 걸면 좌우가 안 물든다」)는 전체 폭 사각형 강조의
@@ -4020,14 +4054,14 @@ function MessageRowInner({
           // 칸의 예약은 **여기 한 곳**이다 (design-review M-1) — 아래
           // `rowAvatarReserve` 주석이 왜 자식이 아니라 그릇인지 든다. DS2-4 에서
           // 오른쪽 시각 칸이 사라지고 아바타 칸 하나가 남았다(연속 행 시각은 #3386 에서 접었다).
-          sideOther && shape ? {paddingLeft: avatarColumn + ROW_FACE.inner} : styles.rowAvatarReserve,
+          sideOther && shape ? {paddingLeft: avatarColumn + ROW_FACE.inner} : isLead ? null : styles.rowAvatarReserve,
           pressed && actions !== undefined && styles.rowPressed,
         ]}
         testID="message-press">
         {/* 반응·답글은 사진을 아래로 밀지 않는다. 사진과 본문의 아래 끝을 같은 그릇에서 잰다. */}
         {wrapGroup(<>
         {avatarSize ? (
-          <View style={grouped ? styles.bubbleFace : styles.rowAvatar} testID="message-avatar-slot">
+          <View style={[grouped ? styles.bubbleFace : styles.rowAvatar, isHeld && HELD_HIDDEN]} testID="message-avatar-slot">
             {actions?.onOpenProfile ? (
               <Pressable
                 accessibilityRole="button"
@@ -4076,7 +4110,7 @@ function MessageRowInner({
             requestChip={requestChipNode}
           />
         ) : otherHeadTime ? (
-          <Text style={[styles.authorTime, styles.authorTimeEnd]} testID="row-time" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.authorTime, styles.authorTimeEnd, isHeld && HELD_HIDDEN]} testID="row-time" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {timeLabel(message.createdAtMs)}
           </Text>
         ) : null}
@@ -4638,16 +4672,23 @@ function MessageRowInner({
           authorLabel={authorLabel}
           deletePending={deletePending}
           nowMs={nowMs}
-          onClose={() => setSheetOpen(false)}
+          anchor={pressAt}
+          end={sideMine}
+          start={sideOther && shape ? avatarColumn + ROW_FACE.inner : isLead ? ROW_FACE.inner : ROW_FACE.inner + CONV.avatar + CONV.avatarGap}
+          held={<MessageRowInner {...rowProps} landed={false} registerRowNode={undefined} />}
+          dragRef={pressDrag}
+          onLifted={setLifted}
+          onClose={closeSheet}
           onToggleReaction={emoji => {
-            setSheetOpen(false);
+            closeSheet();
             toggleReaction(emoji);
           }}
           onReply={() => {
-            setSheetOpen(false);
-            // 같은 입력칸을 연다(VoiceOver 의 길). 닫힌 행·표면에서는 예전처럼 스레드를 연다.
-            if (replyInline) actions.onReplyInline?.(message);
-            else actions.onOpenThread?.(message);
+            closeSheet();
+            // 「스레드」는 그 글의 스레드로 간다(#8126, 확정 시안). 그 자리에서 답글을 거는 길은 밀기다. 이미 답글인 줄은 제 스레드를 열 수
+            // 없어 예전처럼 그 자리에서 건다.
+            if (replyThread) actions.onOpenThread?.(message);
+            else actions.onReplyInline?.(message);
           }}
           onCopy={
             // 묘비에는 꺼낼 내용이 없다. `body` 가 비었을 때도 마찬가지 —
@@ -4655,7 +4696,7 @@ function MessageRowInner({
             // 있는 본문도 같은 거짓말이라 같은 판정을 쓴다 (#1478).
             !deleted && hasBody
               ? () => {
-                  setSheetOpen(false);
+                  closeSheet();
                   setRowError(null);
                   void copyText(body).then(ok => {
                     if (ok) showReceipt(formatMessage('chat.copy.copied'));
@@ -4667,7 +4708,7 @@ function MessageRowInner({
           onQuote={
             available.quote
               ? () => {
-                  setSheetOpen(false);
+                  closeSheet();
                   actions.onQuote?.(message);
                 }
               : undefined
@@ -4675,7 +4716,7 @@ function MessageRowInner({
           onPin={
             available.pin
               ? () => {
-                  setSheetOpen(false);
+                  closeSheet();
                   togglePin();
                 }
               : undefined
@@ -4684,7 +4725,7 @@ function MessageRowInner({
           onRenotify={
             renotifyMenuItem && !renotifyMenuItem.disabled
               ? () => {
-                  setSheetOpen(false);
+                  closeSheet();
                   void renotifyState.submit();
                 }
               : undefined
@@ -4692,7 +4733,7 @@ function MessageRowInner({
           onEdit={() => {
             // 이 행동은 행동 시트의 Modal 이 iOS 에서 **다 내려간 뒤에** 불린다(`MessageActionSheet` 의 `usePageSheetHandoff`, #5417). 그래서 같은 화면 갱신에서
             // 편집 시트(다른 Modal)를 세워도 겹치지 않는다. 시간을 늦춰 여는 길(`setTimeout`)로 되돌리지 말 것 - 기기·부하에 따라 다시 깨진다.
-            setSheetOpen(false);
+            closeSheet();
             setEditError(null);
             setEditing(true);
           }}
@@ -4722,7 +4763,7 @@ function MessageRowInner({
                   ) => {
                     const scopeAtStart = signalScopeKey;
                     const stateAtStart = effectiveSignalState;
-                    setSheetOpen(false);
+                    closeSheet();
                     setRowError(null);
                     void Promise.resolve()
                       .then(() => fn(signal.id))
@@ -4764,7 +4805,7 @@ function MessageRowInner({
                     onJumpToEarlierSignal:
                       sigActions.earlierSignalMessageId !== null && actions.onOpenMessage
                         ? (earlierId: string) => {
-                            setSheetOpen(false);
+                            closeSheet();
                             actions.onOpenMessage?.(message.channelId, earlierId);
                           }
                         : undefined,
@@ -4778,10 +4819,10 @@ function MessageRowInner({
             setRowError(null);
             void actions
               .onDelete(message)
-              .then(() => setSheetOpen(false))
+              .then(() => closeSheet())
               .catch((error: unknown) => {
                 setRowError(formatMessage(deleteFailureKey(error)));
-                setSheetOpen(false);
+                closeSheet();
               })
               .finally(() => setDeletePending(false));
           }}

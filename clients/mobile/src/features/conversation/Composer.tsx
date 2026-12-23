@@ -78,6 +78,7 @@ import {
   type TextLayoutEventData,
 } from 'react-native';
 import {Sentence, STACK_PILL_SCALE} from '../../design/atoms';
+import {LiftedArea, LiftedPressable} from '../../design/LiftedPress';
 import {buttonShapeRadius} from '@momo/core/design/buttonShape';
 import {font, line, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useButtonShape, useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
@@ -2541,6 +2542,7 @@ export function Composer({
   return (
     // `box-none`: 위 빈 여백(`composerTopAir` 8pt)의 탭만 바로 위 레일(`RAIL_HIT_SLOP.bottom`)로 흘려 보내고,
     // 알약과 모든 컴포저 자식은 그대로 터치를 받는다(#6149).
+    <LiftedArea>
     <View pointerEvents="box-none" style={styles.root} testID="composer-root">
       {showSlash ? (
         <View style={styles.mentions} testID="slash-list">
@@ -2552,7 +2554,7 @@ export function Composer({
             keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator>
             {slashRows.map((row, index) => (
-              <Pressable
+              <LiftedPressable
                 key={row.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${row.label} ${row.hint}`}
@@ -2589,7 +2591,7 @@ export function Composer({
                     {row.hint}
                   </Text>
                 </View>
-              </Pressable>
+              </LiftedPressable>
             ))}
           </ScrollView>
         </View>
@@ -2637,7 +2639,7 @@ export function Composer({
               const locked = note?.locked === true;
               const showBadge = badge !== null && fontScale <= MENTION_BADGE_MAX_SCALE;
               return (
-                <Pressable
+                <LiftedPressable
                   key={member.id}
                   accessibilityRole="button"
                   // 잠긴 행은 `accessibilityState.disabled` 가 아니라 **힌트**로 말한다: 이 행은
@@ -2741,7 +2743,7 @@ export function Composer({
                   ) : null}
                     </>
                   )}
-                </Pressable>
+                </LiftedPressable>
               );
             })}
             {!onOpenAgentInvite ? (
@@ -2754,7 +2756,7 @@ export function Composer({
             ) : null}
             {phoneEntry.row}
             {onOpenAgentInvite ? (
-              <Pressable
+              <LiftedPressable
                 accessibilityRole="button"
                 accessibilityLabel={formatMessage('hostedAgents.quickAdd.mentionAddRow')}
                 onPress={() =>
@@ -2791,7 +2793,7 @@ export function Composer({
                   style={styles.mentionAddChevron}
                   accessibilityElementsHidden
                 />
-              </Pressable>
+              </LiftedPressable>
             ) : null}
           </ScrollView>
           {sheetHasMore && !sheetAtEnd ? (
@@ -2972,7 +2974,7 @@ export function Composer({
         onTouchEnd={onDragEnd}
         onTouchCancel={onDragEnd}>
         {stableAttachmentTarget === null ? null : (
-          <Pressable
+          <LiftedPressable
             ref={attachRef}
             accessibilityRole="button"
             accessibilityLabel={formatMessage(ATTACH_COPY.attach)}
@@ -3002,7 +3004,7 @@ export function Composer({
                 {tintColor: canAttach ? palette.text : palette.textFaint},
               ]}
             />
-          </Pressable>
+          </LiftedPressable>
         )}
         <Animated.View
           style={[{marginLeft: inputInset, marginRight: inputInsetRight}, restClipStyle]}
@@ -3145,7 +3147,7 @@ export function Composer({
             pointerEvents="box-none"
             testID="composer-tools">
             {TOOL_SLOTS.includes('mention') ? (
-              <Pressable
+              <LiftedPressable
                 accessibilityRole="button"
                 accessibilityLabel={formatMessage(TOOL_COPY.mention)}
                 hitSlop={ATTACH_SLOP}
@@ -3154,13 +3156,13 @@ export function Composer({
                 testID="composer-tool-mention">
                 <Text allowFontScaling={false} style={styles.toolGlyph}>@
                   </Text>
-              </Pressable>
+              </LiftedPressable>
             ) : null}
           </Animated.View>
         ) : null}
         {/* 표현 단추 (#4942) — **보내기 바로 왼쪽**, 접힘·펼침·입력 중 모두 선다. 두 원과 같은 지름의 칸이고 글리프만
             그린다(원 채움 없음 — 채운 원은 보내기 하나다). 도구 줄이 아니라 알약 바닥에 절대 배치라 도구 줄이 접혀도 안 움직인다. */}
-        <Pressable
+        <LiftedPressable
           accessibilityRole="button"
           // 창이 서 있는 동안 이 단추는 키보드로 돌아가는 단추다(#5452) - 눌린 모양(채움)과 낭독 이름이 함께 바뀐다. 글리프는 그대로 ☺ 다(키보드 글리프는 아직 기존 묶음에 없다).
           accessibilityLabel={expressionCopy(panelOpen ? KEYBOARD_KEY : 'expressions.sheet.open')}
@@ -3177,8 +3179,8 @@ export function Composer({
               {tintColor: offline ? palette.textFaint : palette.icon},
             ]}
           />
-        </Pressable>
-        <Pressable
+        </LiftedPressable>
+        <LiftedPressable
           accessibilityRole="button"
           accessibilityLabel={sendLabel}
           // 흐려진 버튼 앞에서 **왜** 흐린지는 화면을 보지 않는 사람에게 특히
@@ -3206,7 +3208,7 @@ export function Composer({
             source={CONV_ICONS.up}
             style={[styles.sendGlyph, {tintColor: palette.onPrimary}]}
           />
-        </Pressable>
+        </LiftedPressable>
       </View>
       </GlassSurface>
       <AttachMenu
@@ -3221,6 +3223,7 @@ export function Composer({
         paste={pasteMenu}
       />
     </View>
+    </LiftedArea>
   );
 }
 

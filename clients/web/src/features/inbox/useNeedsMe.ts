@@ -3,6 +3,7 @@ import type { AgentRunProgress } from "@momo/core/lib/api";
 import { uuidEq } from "@momo/core/lib/api";
 import { needsMe, type NeedsMe } from "@momo/core/features/inbox/needsMe";
 import type { FeedItem } from "@momo/core/features/inbox/model";
+import type { ServerWorkConfirmation } from "@momo/core/features/inbox/serverInbox";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { runBundleCanDecide, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { runProgressSnapshot, subscribeRunProgress } from "@/features/agents/agentRunProgressStore";
@@ -13,12 +14,13 @@ import {
 import { isDesktop } from "@/lib/tauri";
 import { approvalRowControl, awaitedApprovalId } from "./approvalsPanel";
 import { useMentionCount, useNeedsAction } from "./useInbox";
+import { useWorkConfirmations } from "./useWorkConfirmations";
 
 // =============================================================================
 // 「나에게 필요한 일」 수의 웹 단일 출처 (#3337). 레일 인박스 배지, 인박스 머리·
 // 탭 배지, 이후의 독 배지·접힘 합산 알약은 전부 이 훅 하나를 읽는다.
 // 정의와 중복 제거는 core `needsMe`가 갖고, 여기는 웹의 세 원천을 그 입력으로
-// 옮기는 일만 한다.
+// 옮기는 일만 한다. 네 번째는 내 확인을 기다리는 업무다(#8202).
 // =============================================================================
 
 /** 내가 결정할 대기 승인 하나: 배지가 세는 id와, 그 승인을 요청한 run(있을 때). */
@@ -93,12 +95,15 @@ export function decidableApprovalRunIds(
  */
 export function needsMeFrom(sources: {
   approvalItems: readonly FeedItem[];
+  /** 내 확인을 기다리는 업무(#8202). 인박스의 줄과 같은 읽기다. */
+  confirmations?: readonly ServerWorkConfirmation[];
   paneEntries: readonly PaneAttentionEntry[];
   unreadMentions: number;
   desktop: boolean;
 }): NeedsMe {
   return needsMe({
     decidableApprovalIds: decidableApprovals(sources.approvalItems).map((a) => a.approvalId),
+    workConfirmationIds: sources.confirmations?.map((c) => c.stepId),
     waitingPaneIds: sources.desktop
       ? sources.paneEntries.filter((e) => e.status === "waiting").map((e) => e.paneId)
       : [],
@@ -120,15 +125,17 @@ export function useNeedsMe(): NeedsMe {
   const paneEntries = useLocalPaneAttention();
   const unreadMentions = useMentionCount();
   const desktop = isDesktop();
+  const { rows: confirmations } = useWorkConfirmations();
   return useMemo(
     () =>
       needsMeFrom({
         approvalItems: needsAction.items,
+        confirmations,
         paneEntries,
         unreadMentions,
         desktop,
       }),
-    [needsAction.items, paneEntries, unreadMentions, desktop]
+    [needsAction.items, confirmations, paneEntries, unreadMentions, desktop]
   );
 }
 

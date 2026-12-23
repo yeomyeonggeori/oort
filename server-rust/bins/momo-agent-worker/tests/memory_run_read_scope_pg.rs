@@ -1487,7 +1487,7 @@ async fn sabotage_dropping_recording_or_guards_turns_checks_red() {
     // (1) Sabotage: strip `mem_record_auto_serve_reads` call from `mem_record_serving` ->
     //     mem_serving succeeds, but mem_run_read_scope records 0 rows (RED).
     let orig_record: String = sqlx::query_scalar(
-        "SELECT pg_get_functiondef('public.mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer)'::regprocedure)",
+        "SELECT pg_get_functiondef('public.mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer, boolean)'::regprocedure)",
     )
     .fetch_one(&su)
     .await

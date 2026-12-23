@@ -50,7 +50,7 @@
   "onboarding.flow.welcomeAgent": "連接智慧代理",
   "onboarding.flow.doneTitle": "一切就緒",
   "onboarding.flow.doneDetail": "幾個值得記住的快速鍵。",
-  "onboarding.flow.shortcutSearch": "搜尋與跳轉",
+  "onboarding.flow.shortcutSearch": "尋找或交辦",
   "onboarding.flow.shortcutSidebar": "收合或展開側邊欄",
   "onboarding.flow.shortcutTerminal": "開啟終端機",
   "onboarding.flow.connectedChip": "已連接 · @{handle}",

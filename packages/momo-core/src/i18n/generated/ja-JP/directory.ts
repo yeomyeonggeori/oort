@@ -50,6 +50,118 @@ export const catalog: MessageCatalog = {
       "value": "このサーバーは管理者による一時停止かどうかを返していないため、確認できるまで再開できません。"
     }
   ],
+  "directory.callCometto.adopted": [
+    {
+      "type": 0,
+      "value": "今のチームAIを引き続き使います · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "directory.callCometto.again": [
+    {
+      "type": 0,
+      "value": "もう一度呼ぶ"
+    }
+  ],
+  "directory.callCometto.already": [
+    {
+      "type": 0,
+      "value": "comettoはすでにいます。"
+    }
+  ],
+  "directory.callCometto.askRemoved": [
+    {
+      "type": 0,
+      "value": "以前外しました。もう一度呼びますか？"
+    }
+  ],
+  "directory.callCometto.askStopped": [
+    {
+      "type": 0,
+      "value": "以前オフにしました。もう一度呼びますか？"
+    }
+  ],
+  "directory.callCometto.attach": [
+    {
+      "type": 0,
+      "value": "AIをつなぐ"
+    }
+  ],
+  "directory.callCometto.attachDetail": [
+    {
+      "type": 0,
+      "value": "AIをつなぐと仕事を頼めます。"
+    }
+  ],
+  "directory.callCometto.call": [
+    {
+      "type": 0,
+      "value": "comettoを呼ぶ"
+    }
+  ],
+  "directory.callCometto.calling": [
+    {
+      "type": 0,
+      "value": "呼んでいます"
+    }
+  ],
+  "directory.callCometto.failed": [
+    {
+      "type": 0,
+      "value": "呼べませんでした。もう一度お試しください。"
+    }
+  ],
+  "directory.callCometto.missing": [
+    {
+      "type": 0,
+      "value": "comettoはまだいません。"
+    }
+  ],
+  "directory.callCometto.refusedArchived": [
+    {
+      "type": 0,
+      "value": "チームAIがアーカイブされているため呼べません。"
+    }
+  ],
+  "directory.callCometto.refusedBanned": [
+    {
+      "type": 0,
+      "value": "ブロックされています。先に解除してください。"
+    }
+  ],
+  "directory.callCometto.refusedHandle": [
+    {
+      "type": 0,
+      "value": "ほかのメンバーが@comettoを使っています。"
+    }
+  ],
+  "directory.callCometto.refusedRole": [
+    {
+      "type": 0,
+      "value": "呼べるのはオーナーと管理者だけです。"
+    }
+  ],
+  "directory.callCometto.refusedSuspended": [
+    {
+      "type": 0,
+      "value": "利用が停止されています。先に再開してください。"
+    }
+  ],
+  "directory.callCometto.returned": [
+    {
+      "type": 0,
+      "value": "comettoが戻りました。"
+    }
+  ],
+  "directory.callCometto.seated": [
+    {
+      "type": 0,
+      "value": "comettoが来ました。"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
