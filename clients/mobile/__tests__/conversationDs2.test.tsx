@@ -1038,8 +1038,8 @@ describe('에이전트 카드 — 단계 표지(완료·진행·실패)는 있�
   });
 });
 
-describe('승인 결정 — 대화 카드에서만 알약, 인박스는 그대로', () => {
-  it('shape="pill" 이 아니면 옛 상자다', () => {
+describe('승인 결정 — 대화 카드와 인박스가 같은 알약', () => {
+  it('어느 꼴이든 알약이다 (ADR-0189 증보 9)', () => {
     const ME = {id: HUMAN, workspaceId: 'ws', displayName: '이도현'} as Member;
     const tree = (shape?: 'pill') => (
       <QueryClientProvider client={new QueryClient()}>
@@ -1055,12 +1055,12 @@ describe('승인 결정 — 대화 카드에서만 알약, 인박스는 그대�
     );
     const {rerender} = render(tree());
     const box = flatten(screen.getByTestId('x-approve').props.style);
-    expect(box.borderRadius).not.toBe(999);
+    expect(box.borderRadius).toBe(999);
     rerender(tree('pill'));
     const pill = flatten(screen.getByTestId('x-approve').props.style);
     expect(pill.borderRadius).toBe(999);
-    // 보조(거부)는 테두리 없는 surface2 알약이고, 주(승인)는 채움 알약이다(#3819).
-    expect(flatten(screen.getByTestId('x-reject').props.style).borderWidth).toBe(0);
+    // 보조(거부)는 면 + 테두리이고, 주(승인)는 채움 알약이다.
+    expect(flatten(screen.getByTestId('x-reject').props.style).borderWidth).toBe(1);
   });
 });
 

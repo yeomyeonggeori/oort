@@ -1,7 +1,7 @@
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text} from 'react-native';
-import {font, PRESSED_OPACITY, radius, slopTo, space, type Palette} from '../../design/tokens';
+import {controlLook, font, PRESSED_OPACITY, radius, slopTo, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {
   receiptChipA11y,
@@ -98,8 +98,8 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
       borderRadius: radius.pill,
       borderWidth: 1,
-      borderColor: color.border,
-      backgroundColor: color.agentSurface,
+      borderColor: controlLook(color).line,
+      backgroundColor: controlLook(color).fill,
     },
     pressed: {opacity: PRESSED_OPACITY},
     label: {fontSize: font.meta, color: color.text, fontWeight: '600'},

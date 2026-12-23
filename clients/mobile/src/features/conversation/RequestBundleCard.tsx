@@ -36,7 +36,7 @@ import {
   TOUCH_TARGET,
   type Palette,
 } from '../../design/tokens';
-import {OutlineButton, Sentence, STACK_PILL_SCALE} from '../../design/atoms';
+import {OutlineButton, PrimaryButton, Sentence, STACK_PILL_SCALE} from '../../design/atoms';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useStyles} from '../../design/theme';
 import {
@@ -324,14 +324,10 @@ export function RequestBundleCard({
       ) : null}
       {model.canDecide && gate !== null ? (
         model.decisionMode === 'open' && openDecision ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={formatMessage('chat.request.openDecision')}
+          <PrimaryButton
+            label={formatMessage('chat.request.openDecision')}
             onPress={() => openDecision(gate.approvalId)}
-            style={styles.open}
-          >
-            <Text style={styles.openLabel}>{formatMessage('chat.request.openDecision')}</Text>
-          </Pressable>
+          />
         ) : (
           <ApprovalDecision
             approvalId={gate.approvalId}
@@ -469,17 +465,4 @@ const buildStyles = (color: Palette) =>
     details: {gap: space.sm},
     // 웹의 `self-start` 작은 윤곽 단추처럼 왼쪽에 붙고, 누른 뒤의 한 줄(넣었어요/못 넣었어요)이 그 아래에 선다.
     closedNext: {alignItems: 'flex-start', gap: space.xs},
-    open: {
-      minHeight: TOUCH_TARGET,
-      borderRadius: radius.pill,
-      backgroundColor: color.primary,
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingHorizontal: space.md,
-    },
-    openLabel: {
-      fontSize: font.label,
-      color: color.onPrimary,
-      fontWeight: '600',
-    },
   });

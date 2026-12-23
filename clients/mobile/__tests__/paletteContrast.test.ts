@@ -181,6 +181,22 @@ describe.each(SCHEMES)('%s 팔레트', (_name, palette) => {
     expect(contrast(palette[ink], palette[surface])).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('무채색 꼬리표는 바닥 · 카드 · 시트 위에서 한 단 짙고, 글자는 4.5:1 을 넘는다', () => {
+    // 반투명 채움이라 놓이는 면에 합성해서 잰다. `surfaceMuted` 로 칠하던 때에는 밝은 바닥과 거의 같은 값이라 묻혔다.
+    const over = (host: string) => {
+      const [r, g, b, a] = [1, 3, 5, 7].map(at => parseInt(palette.tagFill.slice(at, at + 2), 16));
+      const under = [1, 3, 5].map(at => parseInt(host.slice(at, at + 2), 16));
+      return '#' + [r!, g!, b!].map((c, i) => Math.round(c * (a! / 255) + under[i]! * (1 - a! / 255)).toString(16).padStart(2, '0')).join('');
+    };
+    for (const host of ['bg', 'surface', 'sheet'] as const) {
+      const fill = over(palette[host]);
+      expect([host, contrast(fill, palette[host]) >= 1.08]).toEqual([host, true]);
+      for (const inkRole of ['text', 'textMuted'] as const) {
+        expect([host, inkRole, contrast(palette[inkRole], fill) >= 4.5]).toEqual([host, inkRole, true]);
+      }
+    }
+  });
+
   it('3단 회색이 세 단으로 남는다', () => {
     // 순서가 곧 위계다. 같은 값이 두 자리에 앉으면 화면에는 두 단만 남는다.
     const [text, muted, faint] = [
