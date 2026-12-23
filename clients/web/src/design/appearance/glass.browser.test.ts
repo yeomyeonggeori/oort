@@ -9,6 +9,7 @@ import { blend } from "@momo/core/design/scrim";
 import { firstPartyGlassSources, glassChrome, glassFloor, glassVariables } from "@momo/core/design/glass";
 import { THEMES, type Mode, type ThemeId } from "@momo/core/design/themes";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
+import { captureShot } from "@/testing/screenshot";
 
 /**
  * 유리 CSS가 **실제로 그리는 것**을 엔진이 계산한 픽셀로 잰다 (AP-3 #4190, AC 3·5·6).
@@ -154,7 +155,7 @@ type Rgba = [number, number, number, number];
 
 /** 웹이 칠한 한 픽셀(투명한 캔버스 위). 알파가 0이면 웹이 아무것도 칠하지 않은 자리(네이티브 층이 그대로 보인다)다. */
 async function pixel(page: Page, x: number, y: number): Promise<Rgba> {
-  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, omitBackground: true });
+  const png = await captureShot(page, { clip: { x, y, width: 1, height: 1 }, omitBackground: true });
   return page.evaluate(async (b64) => {
     const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
     const bitmap = await createImageBitmap(blob);

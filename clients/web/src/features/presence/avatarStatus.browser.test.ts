@@ -15,6 +15,7 @@ import {
 } from "@momo/core/features/presence/statusBadge";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
 import { AvatarStatus } from "./AvatarStatus";
+import { captureShot } from "@/testing/screenshot";
 
 /**
  * 아바타 상태 점: 도려낸 틈을 **그려진 픽셀**로 잰다 (#5786, owner 2026-11-13 QA 15).
@@ -391,7 +392,7 @@ describe("아바타 상태 점 — 도려낸 틈을 픽셀로 (#5786)", () => {
           }
           const cell = layout().find((c) => c.face === 24 && c.tone === "warn" && c.backdrop === "surface")!;
           await page.setContent(pageHtml(css, [cell]));
-          const img = decodePng(await page.locator("[data-avatar-status-dot]").screenshot());
+          const img = decodePng(await captureShot(page.locator("[data-avatar-status-dot]")));
           expect(img.width).toBe(8);
           const ground = px(img, 2, 2, 1);
           // 지름 8의 가로 가운데 줄에서 덜어 낸 쪽 다음으로 연속 세 픽셀 이상 표식이 읽힌다.
@@ -436,7 +437,7 @@ describe("아바타 상태 점 — 도려낸 틈을 픽셀로 (#5786)", () => {
               const band = await page.evaluate(() => getComputedStyle(document.querySelector(".bd-band")!).backgroundColor);
               const surface = await page.evaluate(() => getComputedStyle(document.querySelector(".bd-surface")!).backgroundColor);
               expect(band, `${engine} ${scheme} 띠`).not.toBe(surface);
-              const img = decodePng(await page.screenshot({ fullPage: true, animations: "disabled" }));
+              const img = decodePng(await captureShot(page, { fullPage: true, animations: "disabled" }));
               for (const cell of cells) {
                 problems.push(
                   ...measureCell(img, cell, `${engine} ${scheme} ${cell.backdrop} ${cell.face} ${cell.subject} ${cell.tone ?? "점 없음"}`)
