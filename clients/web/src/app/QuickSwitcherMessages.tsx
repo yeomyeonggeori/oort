@@ -60,19 +60,19 @@ export function MessageHitsGroup({
       {/* 한 겹 싼다: cmdk는 묶음의 **직계 자식**을 점수대로 다시 놓는다. 안의 차례(최근 순 · 끝에 전체 보기)는 서버와 이 파일의 것이다. */}
       <div>
         {phase === "searching" && (
-          <div role="status" className="flex flex-col gap-2 px-2 py-2" data-testid="switcher-messages-loading">
+          <div role="status" className="flex flex-col gap-2 px-3 py-2" data-testid="switcher-messages-loading">
             <span className="sr-only">{formatMessage("search.find.loading")}</span>
             <span aria-hidden="true" className="h-3 w-1/3 rounded-sm bg-surface-muted" />
             <span aria-hidden="true" className="h-3 w-full rounded-sm bg-surface-muted" />
           </div>
         )}
         {phase === "empty" && (
-          <p role="status" className="px-2 py-1 text-meta text-ink-muted" data-testid="switcher-messages-empty">
+          <p role="status" className="px-3 py-1 text-meta text-ink-muted" data-testid="switcher-messages-empty">
             {formatMessage("search.palette.noMessages")}
           </p>
         )}
         {phase === "error" && (
-          <div role="status" className="flex items-center gap-2 px-2 py-1 text-meta text-ink-muted" data-testid="switcher-messages-error">
+          <div role="status" className="flex items-center gap-2 px-3 py-1 text-meta text-ink-muted" data-testid="switcher-messages-error">
             {formatMessage("search.find.error")}
             <Button variant="secondary" size="sm" onClick={search.retry} data-testid="switcher-messages-retry">
               {formatMessage("search.find.retry")}
@@ -98,7 +98,9 @@ export function MessageHitsGroup({
                 >
                   <span className="flex min-w-0 items-baseline gap-2 text-meta text-ink-muted">
                     <span className="min-w-0 truncate font-medium text-ink">
-                      {place
+                      {place?.archivedAtMs !== undefined
+                        ? formatMessage("channels.archive.named", { name: place.name ?? "" })
+                        : place
                         ? channelLabel(formatMessage, place, directory, selfMemberId)
                         : formatMessage("search.palette.conversation")}
                     </span>

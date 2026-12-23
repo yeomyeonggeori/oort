@@ -63,6 +63,7 @@ import { MemberProfileProvider } from "@/features/directory/MemberProfileDialog"
 import { InboxHotkeys } from "@/features/inbox/InboxHotkeys";
 import { DesktopNotifications } from "@/features/notifications/DesktopNotifications";
 import { ApprovalsLiveSync } from "@/features/inbox/ApprovalsLiveSync";
+import { WorkConfirmationsLiveSync } from "@/features/inbox/useWorkConfirmations";
 import { ReadStateLiveSync } from "@/features/workspace/ReadStateLiveSync";
 import { WorkspaceDefaultAppearanceSync } from "@/features/workspace/WorkspaceDefaultAppearanceSync";
 import { HuddleChannelListSync } from "@/features/huddles/HuddleChannelListSync";
@@ -605,6 +606,8 @@ export function AppShell({
           {!stress && <DesktopNotifications />}
           {/* 새 승인 카드가 올라오면 처리할 일 목록을 바로 다시 읽는다(#3738). */}
           {!stress && <ApprovalsLiveSync />}
+          {/* 내 확인을 기다리는 업무가 생기거나 끝나면 인박스의 줄과 수를 바로 다시 읽는다(#8202). */}
+          {!stress && <WorkConfirmationsLiveSync />}
           {/* 나를 부른 새 글이 오면 읽음 투영(독 배지·메뉴 막대 점·탭 제목의 수)을 바로 다시 읽는다(#5660). */}
           {!stress && <ReadStateLiveSync />}
           <WorkspaceDefaultAppearanceSync workspaceId={session.member.workspaceId} />

@@ -35,6 +35,7 @@ import { catalog as onboardingCatalog } from "./zh-Hant/onboarding";
 import { catalog as outboundNotificationsCatalog } from "./zh-Hant/outboundNotifications";
 import { catalog as presenceCatalog } from "./zh-Hant/presence";
 import { catalog as pwaCatalog } from "./zh-Hant/pwa";
+import { catalog as quickAskCatalog } from "./zh-Hant/quickAsk";
 import { catalog as readStateCatalog } from "./zh-Hant/readState";
 import { catalog as recoveryCatalog } from "./zh-Hant/recovery";
 import { catalog as releaseNotesCatalog } from "./zh-Hant/releaseNotes";
@@ -85,6 +86,7 @@ export const catalog: MessageCatalog = {
   ...outboundNotificationsCatalog,
   ...presenceCatalog,
   ...pwaCatalog,
+  ...quickAskCatalog,
   ...readStateCatalog,
   ...recoveryCatalog,
   ...releaseNotesCatalog,

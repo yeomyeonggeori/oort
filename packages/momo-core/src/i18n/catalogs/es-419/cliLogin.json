@@ -37,8 +37,9 @@
   "cliLogin.custom.capped": "Bloqueado por el límite de permisos del administrador.",
   "cliLogin.custom.roleDenied": "No está disponible para tu rol actual.",
   "cliLogin.custom.channelRestricted": "No se puede agregar a una solicitud limitada a canales elegidos.",
-  "cliLogin.custom.workUnavailable": "No disponible hasta que se habiliten las tareas.",
+  "cliLogin.custom.workUnavailable": "Disponible solo al elegir un proyecto.",
   "cliLogin.expiry.expired": "Expirado",
   "cliLogin.expiry.underMinute": "Expira en menos de 1 min",
-  "cliLogin.expiry.inMinutes": "Expira en aprox. {minutes, number} min"
+  "cliLogin.expiry.inMinutes": "Expira en aprox. {minutes, number} min",
+  "cliLogin.consent.pickProject": "Elige un proyecto para poder permitirlo."
 }

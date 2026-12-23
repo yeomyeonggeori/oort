@@ -118,6 +118,7 @@ async function bootAppModules() {
   const expressionDiskGen = await import("@/features/expressions/disk/generation");
   const expressionDiskSignOut = await import("@/features/expressions/disk/signOut");
   const expressionSuggest = await import("@/features/expressions/suggestSetting");
+  const askAgent = await import("@/features/quickAsk/askAgentStore");
   const firstMention = await import("@/features/hostedAgents/firstMentionStore");
   const durableSlot = await import("@/features/onboarding/durableSlot");
   const aiDefaults = await import("@/features/settings/aiDefaultsStore");
@@ -128,6 +129,7 @@ async function bootAppModules() {
   const dmClosureCache = await import("@/features/sidebar/dmClosureCache");
   const sidebarSection = await import("@/features/sidebar/sidebarSectionPreference");
   const watermark = await import("@/features/reminders/watermark");
+  const projectMemory = await import("@/features/projects/projectMemory");
   const notifPref = await import("@/features/notifications/preference");
   const firstAgent = await import("@/features/welcome/firstAgentStore");
   const phoneLink = await import("@/features/welcome/phoneLinkCardStore");
@@ -148,6 +150,7 @@ async function bootAppModules() {
     expressionDiskGen,
     expressionDiskSignOut,
     expressionSuggest,
+    askAgent,
     firstMention,
     durableSlot,
     aiDefaults,
@@ -158,6 +161,7 @@ async function bootAppModules() {
     dmClosureCache,
     sidebarSection,
     watermark,
+    projectMemory,
     notifPref,
     firstAgent,
     phoneLink,
@@ -291,6 +295,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
       expressionDiskGen,
       expressionDiskSignOut,
       expressionSuggest,
+      askAgent,
       firstMention,
       durableSlot,
       aiDefaults,
@@ -301,6 +306,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
       dmClosureCache,
       sidebarSection,
       watermark,
+      projectMemory,
       notifPref,
       firstAgent,
       phoneLink,
@@ -326,6 +332,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     localStorage.setItem(expressionStore.expressionFavoritesKey(WS2, M2, 2), JSON.stringify(["e1"]));
     const gen2Before = expressionDiskGen.ensureSessionGeneration(2);
     expressionSuggest.writeExpressionSuggestOn(WS2, M2, false);
+    localStorage.setItem(askAgent.askAgentKey(WS2, M2), AGENT);
     firstMention.writeFirstMentionRecord(WS2, CH, AGENT, "complete");
     durableSlot.writeDurable("momo.web.ownerOnboarding.v1", "stage-2", now);
     aiDefaults.writeAiDefaults({ appCommand: { kind: "teamKey" } });
@@ -338,6 +345,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     dmClosureCache.dmMigrationStorage(2)?.setItem("momo.web.dm-closure-migrated.v1", JSON.stringify([WS2]));
     sidebarSection.setSidebarSectionCollapsed("channels", true);
     watermark.writeReminderWatermark(WS2, 200);
+    projectMemory.writeProjectHint(WS2, true);
+    projectMemory.writeProjectLook("p2", { quick: "doing" });
     notifPref.setDesktopNotificationKind("mention", false);
     firstAgent.markFirstAgentPending(WS2);
     firstAgent.writeFirstAgentMarker(WS2, "done");
@@ -364,6 +373,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     localStorage.setItem(expressionStore.expressionFavoritesKey(WS1, M1, 1), JSON.stringify(["e9"]));
     const gen1Before = expressionDiskGen.ensureSessionGeneration(1);
     expressionSuggest.writeExpressionSuggestOn(WS1, M1, false);
+    localStorage.setItem(askAgent.askAgentKey(WS1, M1), AGENT);
     firstMention.writeFirstMentionRecord(WS1, CH, AGENT, "complete");
     durableSlot.writeDurable("momo.web.ownerOnboarding.v1", "stage-1", now);
     aiDefaults.writeAiDefaults({ appCommand: { kind: "teamKey" } });
@@ -376,6 +386,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     dmClosureCache.dmMigrationStorage(1)?.setItem("momo.web.dm-closure-migrated.v1", JSON.stringify([WS1]));
     sidebarSection.setSidebarSectionCollapsed("dms", true);
     watermark.writeReminderWatermark(WS1, 100);
+    projectMemory.writeProjectHint(WS1, true);
+    projectMemory.writeProjectLook("p1", { quick: "blocked" });
     notifPref.setDesktopNotificationKind("thread-reply", false);
     firstAgent.markFirstAgentPending(WS1);
     firstAgent.writeFirstAgentMarker(WS1, "done");
@@ -414,6 +426,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(expressionStore.expressionFavoritesKey(WS2, M2, 2))).toBeNull();
     expect(expressionDiskGen.readSessionGeneration(2)).not.toBe(gen2Before);
     expect(expressionSuggest.readExpressionSuggestOn(WS2, M2, 2)).toBe(true); // 기본값으로 복귀(저장 키 0건)
+    expect(localStorage.getItem(askAgent.askAgentKey(WS2, M2, 2))).toBeNull();
     expect(firstMention.readFirstMentionRecord(WS2, CH, AGENT, 2)).toBeNull();
     expect(Object.keys(localStorage).filter((k) => k.includes(`momo.web.ownerOnboarding.v1.slot2`))).toEqual([]);
     expect(localStorage.getItem("oort.aiDefaults.v1.slot2")).toBeNull();
@@ -425,6 +438,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(dmClosureCache.dmClosureMigratedKey(2))).toBeNull();
     expect(localStorage.getItem(sidebarSection.sidebarSectionPreferenceKey(2))).toBeNull();
     expect(localStorage.getItem(watermark.reminderWatermarkKey(2))).toBeNull();
+    expect(localStorage.getItem(projectMemory.projectHintKey(WS2, 2))).toBeNull();
+    expect(localStorage.getItem(projectMemory.projectLooksKey(2))).toBeNull();
     expect(localStorage.getItem(notifPref.desktopNotificationStorageKey(2))).toBeNull();
     expect(localStorage.getItem(firstAgent.firstAgentMarkerKey(WS2, 2))).toBeNull();
     expect(sessionStorage.getItem(slotScopedName("momo.web.firstAgentPending.v1", 2))).toBeNull();
@@ -447,6 +462,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(expressionStore.expressionFavoritesKey(WS1, M1, 1))).not.toBeNull();
     expect(expressionDiskGen.readSessionGeneration(1)).toBe(gen1Before);
     expect(expressionSuggest.readExpressionSuggestOn(WS1, M1)).toBe(false);
+    expect(localStorage.getItem(askAgent.askAgentKey(WS1, M1, 1))).toBe(AGENT);
     expect(firstMention.readFirstMentionRecord(WS1, CH, AGENT)).toBe("complete");
     expect(durableSlot.readDurable("momo.web.ownerOnboarding.v1", now)).toBe("stage-1");
     expect(Object.keys(aiDefaults.readAiDefaults())).not.toHaveLength(0);
@@ -457,6 +473,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(dmClosureCache.readDmClosureCache(WS1)).not.toBeNull();
     expect(sidebarSection.sidebarSectionsCollapsed().dms).toBe(true);
     expect(watermark.readReminderWatermark(WS1)).toBe(100);
+    expect(projectMemory.readProjectHint(WS1)).toBe(true);
+    expect(projectMemory.readProjectLook("p1")).toEqual({ quick: "blocked" });
     expect(notifPref.desktopNotificationKinds()["thread-reply"]).toBe(false);
     expect(firstAgent.readFirstAgentMarker(WS1)).toBe("done");
     expect(phoneLink.readPhoneLinkCard(WS1)).toBe("dismissed");
@@ -479,6 +497,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(sidebarSection.sidebarSectionPreferenceKey(1))).toBeNull();
     expect(localStorage.getItem(notifPref.desktopNotificationStorageKey(1))).toBeNull();
     expect(localStorage.getItem(agentPanes.agentPaneStorageKey(1))).toBeNull();
+    expect(localStorage.getItem(askAgent.askAgentKey(WS1, M1, 1))).toBeNull();
     expect(localStorage.getItem("oort.aiDefaults.v1")).toBeNull();
     expect(localStorage.getItem(hiddenDefaults.hiddenDefaultsKey(1))).toBeNull();
     expect(sessionStorage.getItem(deviceLink.deviceLinkLiveKey(1))).toBeNull();

@@ -1,5 +1,5 @@
 import { ExpressionApprovalCard } from "@/features/expressions/ExpressionApprovalCard";
-import { expressionApprovalPayload, expressionResultPayload } from "@/features/expressions/cards";
+import { expressionApprovalPayload, expressionResultPayload, expressionRunOf } from "@/features/expressions/cards";
 import { ExpressionPlanCard } from "@/features/expressions/ExpressionPlanCard";
 import { ExpressionSetApprovalCard } from "@/features/expressions/ExpressionSetApprovalCard";
 import { EXPRESSION_SET_ACTION_ID } from "@momo/core/features/expressions/set";
@@ -683,7 +683,7 @@ function ApprovalBody({
             approvalId={card.approvalId}
             decisionLabel={bundle?.headline}
             lead={bundle ? "" : undefined}
-            className="border-t border-line"
+            className="decision-pills border-t border-line"
             execution={card.execution}
             forbiddenCopy={
               card.action?.requiredRole
@@ -982,7 +982,7 @@ function LoginHandoffBody({
         ) : card.approvalId !== null && !settled ? (
           <ApprovalActions
             approvalId={card.approvalId}
-            className="border-t border-line"
+            className="decision-pills border-t border-line"
             testIdPrefix="handoff"
             lead={formatMessage(LOGIN_HANDOFF_DECISION_KEY.lead)}
             verbs={{
@@ -1552,7 +1552,7 @@ export function AgentCard({
 }) {
   const formatMessage = useFormatMessage();
   if (card.kind === "approval") {
-    if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} directory={directory} />;
+    if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} run={expressionRunOf(expressionProps)} directory={directory} />;
     // ADR-0218 §12: 세트 제안의 두 카드(계획 L2.5, 세트 L5)도 같은 행동 승인 카드의 길이다. 새 경로는 없다.
     if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} />;
     if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} />;

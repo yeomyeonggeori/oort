@@ -260,5 +260,6 @@
   "memory.topics.itemCount": "확인된 기억 {count, number, ::group-off}개 이상",
   "memory.topics.noSummaryHeadline": "요약 AI를 정하기 전에는 주제를 만들지 않아요.",
   "memory.topics.offHeadline": "팀 기억이 꺼져 있어요.",
-  "memory.topics.pausedHeadline": "팀 기억이 잠시 멈춰 있어요."
+  "memory.topics.pausedHeadline": "팀 기억이 잠시 멈춰 있어요.",
+  "memory.byChannel.moreAria": "{name} 기억 더 보기"
 }

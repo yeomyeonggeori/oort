@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { QuickSwitcher } from "./QuickSwitcher";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -108,7 +109,8 @@ function Host({ initialOpen }: { initialOpen: boolean }) {
   );
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  await quickSwitcherPart.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   HTMLElement.prototype.hasPointerCapture = () => false;

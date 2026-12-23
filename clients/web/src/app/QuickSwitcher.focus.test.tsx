@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { QuickSwitcher } from "./QuickSwitcher";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -131,7 +132,8 @@ async function mount(): Promise<HTMLElement> {
   return host;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  await quickSwitcherPart.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -217,7 +219,7 @@ describe("QuickSwitcher restoreRef owns opener focus (#1997 H-2)", () => {
     });
 
     const inbox = Array.from(document.querySelectorAll("[cmdk-item]")).find(
-      (node) => (node.textContent ?? "").includes("인박스")
+      (node) => node.getAttribute("data-command-id") === "nav.inbox"
     ) as HTMLElement | undefined;
     expect(inbox).toBeDefined();
     await act(async () => {

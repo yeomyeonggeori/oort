@@ -99,6 +99,7 @@ export const NAMED_MEASURES = [
   "pane-lg",
   "pane-picker",
   "pane-command",
+  "pane-ask",
   "calendar-day",
   "calendar-list",
   "qr-module",

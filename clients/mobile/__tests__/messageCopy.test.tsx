@@ -144,6 +144,28 @@ describe('BL-2 — 메시지에서 텍스트가 나온다', () => {
     await waitFor(() => expect(clipboard.__box.value).toBe(ANSWER));
   });
 
+  it('양식으로 부탁한 이모티콘은 한 줄로 서고, 복사도 보이는 그 줄이다 (#8136)', async () => {
+    const body = '움직이는 팀 이모티콘을 만들어 주세요.\n- 움직임: 통통(bounce)\n- 크기: 240\n- 이름(그대로 써 주세요): 야근\n- 꼬리표(그대로 써 주세요): 야근, 야근해';
+    render(
+      <MessageRow
+        message={message({authorMemberId: SELF, body, props: {expressionMake: true}})}
+        startsGroup
+        directory={DIRECTORY}
+        chips={[]}
+        nowMs={BASE_MS}
+        actions={actions()}
+      />,
+    );
+    const tree = JSON.stringify(screen.toJSON());
+    expect(tree).toContain('야근');
+    expect(tree).not.toContain('bounce');
+    expect(tree).not.toContain('그대로 써 주세요');
+    longPress();
+    fireEvent.press(screen.getByTestId('sheet-copy'));
+    await waitFor(() => expect(clipboard.__box.value).toContain('야근'));
+    expect(clipboard.__box.value).not.toContain('\n');
+  });
+
   it('묘비는 복사를 제안하지 않는다 — 꺼낼 내용이 없다', () => {
     render(
       <MessageRow

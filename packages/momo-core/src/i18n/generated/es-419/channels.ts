@@ -2,6 +2,130 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "channels.archive.action": [
+    {
+      "type": 0,
+      "value": "Archivar canal"
+    }
+  ],
+  "channels.archive.body": [
+    {
+      "type": 0,
+      "value": "No se podrán enviar mensajes nuevos. Los mensajes anteriores se pueden seguir leyendo y buscando, y puedes restaurarlo cuando quieras."
+    }
+  ],
+  "channels.archive.busy": [
+    {
+      "type": 0,
+      "value": "Archivando…"
+    }
+  ],
+  "channels.archive.confirm": [
+    {
+      "type": 0,
+      "value": "Archivar"
+    }
+  ],
+  "channels.archive.defaultLocked": [
+    {
+      "type": 0,
+      "value": "No se puede archivar un canal predeterminado."
+    }
+  ],
+  "channels.archive.forbidden": [
+    {
+      "type": 0,
+      "value": "Solo los propietarios y administradores pueden archivar o restaurar canales."
+    }
+  ],
+  "channels.archive.generic": [
+    {
+      "type": 0,
+      "value": "No se pudo completar. Vuelve a intentarlo."
+    }
+  ],
+  "channels.archive.named": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · Archivado"
+    }
+  ],
+  "channels.archive.network": [
+    {
+      "type": 0,
+      "value": "No se pudo completar. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "channels.archive.networkFixed": [
+    {
+      "type": 0,
+      "value": "No se pudo completar. No se pudo conectar con el servidor. Revisa la dirección y la red, y vuelve a intentarlo."
+    }
+  ],
+  "channels.archive.note": [
+    {
+      "type": 0,
+      "value": "Este canal está archivado"
+    }
+  ],
+  "channels.archive.restore": [
+    {
+      "type": 0,
+      "value": "Restaurar"
+    }
+  ],
+  "channels.archive.restoreBusy": [
+    {
+      "type": 0,
+      "value": "Restaurando…"
+    }
+  ],
+  "channels.archive.restoreDescription": [
+    {
+      "type": 0,
+      "value": "Ya existe un canal con este nombre."
+    }
+  ],
+  "channels.archive.restoreTitle": [
+    {
+      "type": 0,
+      "value": "Restaurar con otro nombre"
+    }
+  ],
+  "channels.archive.section": [
+    {
+      "type": 0,
+      "value": "Archivados"
+    }
+  ],
+  "channels.archive.title": [
+    {
+      "type": 0,
+      "value": "¿Archivar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "channels.archive.unavailable": [
+    {
+      "type": 0,
+      "value": "Ahora no se puede archivar ni restaurar este canal."
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,

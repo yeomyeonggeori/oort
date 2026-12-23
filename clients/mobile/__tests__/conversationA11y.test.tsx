@@ -1,6 +1,5 @@
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import {quoteDraftFor as buildQuoteDraftFor} from '@momo/core/features/timeline/quote';
-import {COPY_MESSAGE_ACTION_KEY} from '@momo/core/features/timeline/copyLabels';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -365,7 +364,7 @@ describe('M-8·M-9 — 엄지에게 44pt', () => {
 });
 
 describe('M-2 — 목록의 결', () => {
-  it('시트 항목이 전부 동사형이다', () => {
+  it('대화를 잇는 줄들은 짧은 이름씨로 결이 같다', () => {
     render(
       <MessageRow
         message={message()}
@@ -381,17 +380,13 @@ describe('M-2 — 목록의 결', () => {
     };
     fireEvent(screen.getByTestId('message-row'), 'touchStart', point);
     fireEvent(screen.getByTestId('message-press'), 'longPress');
-    // 제공자 없이 세운 시트는 한국어 사전으로 읽는다 — 같은 사전으로 기대값을 짓는다.
-    const copyLabel = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage(COPY_MESSAGE_ACTION_KEY);
-    expect(copyLabel).toBe('메시지 복사하기');
-    expect(screen.getByTestId('sheet-copy').props.accessibilityLabel).toBe(copyLabel);
+    // 누른 글이 곁에 떠 있으니 무엇을 복사하는지 다시 말하지 않는다(#8126 확정 시안). 답장 · 스레드 · 복사는 짧은 이름씨다.
+    expect(['sheet-quote', 'sheet-reply', 'sheet-copy'].map(id => String(screen.getByTestId(id).props.accessibilityLabel))).toEqual(['답장', '스레드', '복사']);
   });
 });
 
-describe('M-7 — 접근성 글꼴에서도 「닫기」에 닿는다', () => {
-  it('시트가 스크롤하고 최대 높이를 갖는다', () => {
-    // 실측(코드에서 도출): 기본 ≈482pt · AX5 ≈850pt. SE(667pt)에서 넘치고,
-    // 넘치면 잘리는 것은 목록의 **끝** — 이 시트의 끝은 「닫기」다.
+describe('M-7 — 접근성 글꼴에서도 닫는 길에 닿는다', () => {
+  it('메뉴가 넘치면 안에서 밀리고, 닫는 자리는 그 밖에 있다', () => {
     render(
       <MessageRow
         message={message()}
@@ -408,9 +403,8 @@ describe('M-7 — 접근성 글꼴에서도 「닫기」에 닿는다', () => {
     fireEvent(screen.getByTestId('message-row'), 'touchStart', point);
     fireEvent(screen.getByTestId('message-press'), 'longPress');
     expect(screen.getByTestId('sheet-scroll')).toBeTruthy();
-    // 닫기(원형 X, #4318)는 스크롤 **밖의 머리**에 고정이다 — 큰 글씨로 내용이 길어져 스크롤이 생겨도
-    // 밀려나지 않는다. 예전에는 「닫기」 줄이 스크롤 안의 맨 끝이라 스크롤이 데려와야만 닿았다.
-    expect(screen.getByTestId('sheet-close')).toBeTruthy();
-    expect(within(screen.getByTestId('sheet-scroll')).queryByTestId('sheet-close')).toBeNull();
+    // 닫는 자리는 메뉴 밖 전부다(#8126) — 큰 글씨로 줄이 길어져 스크롤이 생겨도 밀려나지 않는다.
+    expect(screen.getByTestId('sheet-backdrop').props.accessibilityLabel).toBe('메시지 액션 닫기');
+    expect(within(screen.getByTestId('sheet-scroll')).queryByTestId('sheet-backdrop')).toBeNull();
   });
 });

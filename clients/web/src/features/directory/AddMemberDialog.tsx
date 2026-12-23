@@ -8,6 +8,7 @@ import {
   IDENTITY_NAME_KEY,
   numberedIdentitySeed,
 } from "@momo/core/features/hostedAgents/externalPresets";
+import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { Button } from "@/design/ui/button";
@@ -26,6 +27,9 @@ import { cn } from "@/design/lib/cn";
 import { ToolMarkTile } from "@/features/aiHub/tools/toolCardParts";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { useOffline } from "@/features/common/useOffline";
+import { CallComettoBand } from "@/features/defaultIdentity/CallComettoBand";
+import { ComettoTile } from "@/features/defaultIdentity/ComettoTile";
+import { useCallCometto } from "@/features/defaultIdentity/useCallCometto";
 import { AgentBrandTile } from "@/features/hostedAgents/AgentBrandTile";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
@@ -42,7 +46,7 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 //
 // 새 길을 만들지 않고 지금 있는 길로 잇는다.
 //   사람      초대 링크(설정 › 멤버와 초대와 같은 발급). 멤버 역할, 7일, 열 명까지. 소유자 · 관리자만.
-//   에이전트  내 컴퓨터의 Claude Code → 에이전트 연결 장 / 그록봇 · 다른 에이전트 → 연결 창(소유자 · 관리자만).
+//   에이전트  코메토 부르기(없는 곳의 소유자 · 관리자에게만, #8182) / 내 컴퓨터의 Claude Code → 에이전트 연결 장 / 그록봇 · 다른 에이전트 → 연결 창(소유자 · 관리자만).
 //
 // 시안의 Hermes 줄은 여기 없다: 채널을 고르지 않고 Hermes를 부르는 초대가 이 서버에 아직 없다(#8079).
 // =============================================================================
@@ -250,9 +254,29 @@ function AgentsPane({
     { id: "generic", badge: null, label: t("hostedAgents.quickAdd.guideGenericName") },
   ] as const;
   const chevron = <ChevronRight className="size-4 shrink-0 text-icon" aria-hidden="true" />;
+  const call =
+    useCallCometto({
+      onAttach: () => {
+        onClose();
+        navigate(aiHubSection("teamKeys").path);
+      },
+    }) ?? null;
+  const [called, setCalled] = useState(false);
   return (
     <div className="flex flex-col gap-2">
+      {call !== null && called ? <CallComettoBand call={call} takeFocus /> : null}
       <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-lg bg-sheet">
+        {call !== null && !called ? (
+          <ListRow
+            leading={<ComettoTile className="size-admin-tile" />}
+            title={<span className="min-w-0 truncate font-semibold">{t("directory.callCometto.call")}</span>}
+            onClick={() => {
+              setCalled(true);
+              call.act();
+            }}
+            data-testid="add-member-call-cometto"
+          />
+        ) : null}
         <ListRow
           leading={<ToolMarkTile tool="claude" mark="C" />}
           title={<span className="min-w-0 truncate font-semibold">{LOCAL_TOOL_NAME.claude}</span>}

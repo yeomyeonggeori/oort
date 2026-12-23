@@ -173,6 +173,9 @@ export const messageKeys = [
   "auth.devAccessScopeLabel.readChannelOnly",
   "auth.devAccessScopeLabel.readWrite",
   "auth.devAccessScopeLabel.readWriteChannelOnly",
+  "auth.devAccessScopeLabel.workProjectOnly",
+  "auth.devAccessScopeLabel.workReadProjectOnly",
+  "auth.devAccessScopeLabel.workReportProjectOnly",
   "auth.devAccessTool.antigravity",
   "auth.devAccessTool.claudeCode",
   "auth.devAccessTool.cli",
@@ -672,6 +675,9 @@ export const argumentSpecs = {
   "auth.devAccessScopeLabel.readChannelOnly": {},
   "auth.devAccessScopeLabel.readWrite": {},
   "auth.devAccessScopeLabel.readWriteChannelOnly": {},
+  "auth.devAccessScopeLabel.workProjectOnly": {},
+  "auth.devAccessScopeLabel.workReadProjectOnly": {},
+  "auth.devAccessScopeLabel.workReportProjectOnly": {},
   "auth.devAccessTool.antigravity": {},
   "auth.devAccessTool.claudeCode": {},
   "auth.devAccessTool.cli": {},
@@ -1150,6 +1156,9 @@ export interface MessageArgs {
   "auth.devAccessScopeLabel.readChannelOnly": Record<string, never>;
   "auth.devAccessScopeLabel.readWrite": Record<string, never>;
   "auth.devAccessScopeLabel.readWriteChannelOnly": Record<string, never>;
+  "auth.devAccessScopeLabel.workProjectOnly": Record<string, never>;
+  "auth.devAccessScopeLabel.workReadProjectOnly": Record<string, never>;
+  "auth.devAccessScopeLabel.workReportProjectOnly": Record<string, never>;
   "auth.devAccessTool.antigravity": Record<string, never>;
   "auth.devAccessTool.claudeCode": Record<string, never>;
   "auth.devAccessTool.cli": Record<string, never>;

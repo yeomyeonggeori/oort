@@ -668,6 +668,210 @@ export const catalog: MessageCatalog = {
       "value": "「設定 › セキュリティ」を開いて、一番下の「確認すること」を見てみてください。"
     }
   ],
+  "releaseNotes.v0150.agentsLine1": [
+    {
+      "type": 0,
+      "value": "以前のワークスペースにcomettoがいなければ、ウェブとデスクトップで所有者と管理者が「comettoを呼ぶ」で呼べます。"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、所有者と管理者がチャンネルをアーカイブできます。アーカイブしたチャンネルは左の一覧のいちばん下の「アーカイブ済み」に集まり、新しい投稿はできませんが、過去のメッセージは引き続き読んだり検索したりできます。"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTitle": [
+    {
+      "type": 0,
+      "value": "使い終わったチャンネルを保管し、復元できます"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTryIt": [
+    {
+      "type": 0,
+      "value": "チャンネル上部の⋮メニューで「チャンネルをアーカイブ」を選んでみてください。復元するには「アーカイブ済み」から開きます。サーバーでこの機能をオンにしておく必要があります。"
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "スマホのスレッドのいちばん上に元のメッセージが大きく表示され、どの会話のスレッドかもわかります。"
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "スマホでキーボードが出ているとき、指が少し動いても送信や入力欄のボタンが押せます。"
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、ほかのワークスペースの未読表示が確認中のまま残る問題を直しました。"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsChanged": [
+    {
+      "type": 0,
+      "value": "チャンネルが30個を超えると、デスクトップと通知をオンにしたウェブでDMの通知が出ない問題を直しました。DMと自分が呼ばれた会話を優先して通知します。"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTitle": [
+    {
+      "type": 0,
+      "value": "チャンネルが多くてもDMの通知が出ます"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "設定の通知で、このデバイスの通知がオンになっているか確認してみてください。"
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine1": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、AIにスタンプを頼むとき、写真がなくても言葉だけで頼めます。"
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine2": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、エージェントが作った絵が気に入らなければ「作り直す」で希望を伝えられます。"
+    }
+  ],
+  "releaseNotes.v0150.emoticonsTopic": [
+    {
+      "type": 0,
+      "value": "スタンプ"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで⌘K（WindowsはCtrl+K）を押し、名前を入れるとそこへ移動し、「デザインのチャンネルを作って」のように頼むとcomettoが引き受けます。答えと承認カードも同じ欄に続きます。"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTitle": [
+    {
+      "type": 0,
+      "value": "探すのも頼むのも1つの欄で"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTryIt": [
+    {
+      "type": 0,
+      "value": "⌘Kを押して、頼みたいことを文で入れてみてください。先にcomettoへAIをつないでおく必要があります。"
+    }
+  ],
+  "releaseNotes.v0150.lookLine1": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップのログイン画面で、comettoが周りを見回し、しっぽと足を動かします。"
+    }
+  ],
+  "releaseNotes.v0150.lookTopic": [
+    {
+      "type": 0,
+      "value": "画面の見た目"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップのAI画面で記憶のタブを開くと、自分が見られる記憶がチャンネルごとに整理されてすぐ表示されます。サーバーでトピック表示をオンにしていれば、トピックと要約にまとまります。"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTitle": [
+    {
+      "type": 0,
+      "value": "チームの記憶をチャンネルごとに見られます"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTryIt": [
+    {
+      "type": 0,
+      "value": "AI画面の記憶のタブで、チャンネルの記憶を1つ押して詳しく見てみてください。"
+    }
+  ],
+  "releaseNotes.v0150.nightIconChanged": [
+    {
+      "type": 0,
+      "value": "デスクトップとiPhoneのアプリのアイコンが、夜空のcomettoに変わりました。Macのメニューバーとウェブのタブにもcomettoが表示されます。"
+    }
+  ],
+  "releaseNotes.v0150.nightIconTitle": [
+    {
+      "type": 0,
+      "value": "アプリのアイコンが夜空のcomettoになりました"
+    }
+  ],
+  "releaseNotes.v0150.nightIconTryIt": [
+    {
+      "type": 0,
+      "value": "Dockやホーム画面で新しいアイコンを探してみてください。"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuChanged": [
+    {
+      "type": 0,
+      "value": "スマホでメッセージを長押しすると、メッセージはその場に残り、リアクション、返信、スレッド、コピーがすぐそばに出ます。指を離さずにすべらせて選ぶこともできます。"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTitle": [
+    {
+      "type": 0,
+      "value": "長押しすると、そのすぐそばで選べます"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTryIt": [
+    {
+      "type": 0,
+      "value": "メッセージを長押ししたまま、使いたいリアクションまで指をすべらせてみてください。残りのメニューは「その他」にあります。"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで長い会話を開くと、途中で止まることがある問題を直しました。検索結果や通知から開くと、最初からそのメッセージが表示されます。"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTitle": [
+    {
+      "type": 0,
+      "value": "会話が見たい場所で開きます"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTryIt": [
+    {
+      "type": 0,
+      "value": "⌘Kで前のメッセージを探して開いてみてください。"
+    }
+  ],
+  "releaseNotes.v0150.summary": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップでは、⌘Kの1つの欄で探すことも頼むこともできます。スマホでは、メッセージを長押しするとすぐそばにメニューが出ます。"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、入力した言葉に合うスタンプがないと、スタンプの画面にその言葉で作るボタンが出ます。写真なしでエージェントに頼み、絵が届いたら入力欄の上ですぐ登録できます。"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTitle": [
+    {
+      "type": 0,
+      "value": "見つからないスタンプは言葉で頼めます"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTryIt": [
+    {
+      "type": 0,
+      "value": "入力欄に気持ちを表す言葉を入れて、スタンプの画面を開いてみてください。同じサーバーのHermesが絵を作れるように設定されている必要があります。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

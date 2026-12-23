@@ -2,6 +2,130 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "channels.archive.action": [
+    {
+      "type": 0,
+      "value": "封存頻道"
+    }
+  ],
+  "channels.archive.body": [
+    {
+      "type": 0,
+      "value": "封存後不能再發新訊息。以前的訊息仍可閱讀和搜尋，也可以隨時還原。"
+    }
+  ],
+  "channels.archive.busy": [
+    {
+      "type": 0,
+      "value": "正在封存…"
+    }
+  ],
+  "channels.archive.confirm": [
+    {
+      "type": 0,
+      "value": "封存"
+    }
+  ],
+  "channels.archive.defaultLocked": [
+    {
+      "type": 0,
+      "value": "預設頻道不能封存。"
+    }
+  ],
+  "channels.archive.forbidden": [
+    {
+      "type": 0,
+      "value": "只有擁有者和管理員可以封存或還原頻道。"
+    }
+  ],
+  "channels.archive.generic": [
+    {
+      "type": 0,
+      "value": "未能完成。請再試一次。"
+    }
+  ],
+  "channels.archive.named": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · 已封存"
+    }
+  ],
+  "channels.archive.network": [
+    {
+      "type": 0,
+      "value": "未能完成。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "channels.archive.networkFixed": [
+    {
+      "type": 0,
+      "value": "未能完成。無法連線到伺服器。請檢查位址和網路後再試一次。"
+    }
+  ],
+  "channels.archive.note": [
+    {
+      "type": 0,
+      "value": "此頻道已封存"
+    }
+  ],
+  "channels.archive.restore": [
+    {
+      "type": 0,
+      "value": "還原"
+    }
+  ],
+  "channels.archive.restoreBusy": [
+    {
+      "type": 0,
+      "value": "正在還原…"
+    }
+  ],
+  "channels.archive.restoreDescription": [
+    {
+      "type": 0,
+      "value": "已有同名頻道。"
+    }
+  ],
+  "channels.archive.restoreTitle": [
+    {
+      "type": 0,
+      "value": "用新名稱還原"
+    }
+  ],
+  "channels.archive.section": [
+    {
+      "type": 0,
+      "value": "已封存"
+    }
+  ],
+  "channels.archive.title": [
+    {
+      "type": 0,
+      "value": "要封存 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 頻道嗎？"
+    }
+  ],
+  "channels.archive.unavailable": [
+    {
+      "type": 0,
+      "value": "現在無法封存或還原此頻道。"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,

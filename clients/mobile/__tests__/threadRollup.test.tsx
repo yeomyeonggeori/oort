@@ -1,7 +1,8 @@
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import {act, cleanup, render, screen} from '@testing-library/react-native';
+import {act, cleanup, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
+import {AccessibilityInfo} from 'react-native';
 
 import {ThreadPanel} from '../src/features/conversation/ThreadPanel';
 import {Timeline} from '../src/features/conversation/Timeline';
@@ -229,14 +230,36 @@ async function renderPanel(messages: Message[]) {
   });
 }
 
-describe('스레드 화면 전체에서 개수가 사라진다', () => {
-  it('루트 행에도, 헤더 부제에도 「답글 N개」가 없다', async () => {
+describe('스레드 화면에서 개수는 원글과 답글 사이 한 줄에만 있다 (#8126)', () => {
+  it('루트 행의 롤업도, 헤더 부제의 개수도 없다', async () => {
     // 부제는 롤업과 **같은 결함이고 더 눈에 띄는 쪽**이었다: 답글을 하나 달 때마다
     // 화면 맨 위의 숫자가 올랐다. 스레드 헤더에 올라가던 「답글 1개」가 글자 그대로
     // 이 부제다.
     await renderPanel([SERVED_ROOT, REPLY]);
     expect(screen.queryByTestId('thread-rollup')).toBeNull();
-    expect(screen.queryByText(/답글 \d+개/)).toBeNull();
+    expect(within(screen.getByTestId('thread-header-overlay')).queryByText(/답글 \d+개/)).toBeNull();
+    // 원글과 답글을 가르는 줄이 한 번 말한다(owner 확정 시안).
+    expect(screen.getAllByText(/답글 \d+개/)).toHaveLength(1);
+    expect(screen.getByTestId('thread-lead-count')).toHaveTextContent('답글 1개');
+  });
+
+  it('답글이 없으면 숫자 없이 「답글」이다', async () => {
+    await renderPanel([SERVED_ROOT]);
+    expect(screen.getByTestId('thread-lead-count')).toHaveTextContent('답글');
+  });
+
+  it.each([
+    ['답글이 없으면 입력칸에 초점이 간다', [SERVED_ROOT], false, 1],
+    ['답글이 있으면 읽는 자리로 연다', [SERVED_ROOT, REPLY], false, 0],
+    ['화면 낭독 중이면 원글부터 읽게 둔다', [SERVED_ROOT], true, 0],
+  ])('%s (#8126)', async (_name, messages, listening, focused) => {
+    const {default: native} = jest.requireActual('@react-native/jest-preset/jest/MockNativeMethods') as {default: {focus: jest.Mock}};
+    (AccessibilityInfo.isScreenReaderEnabled as jest.Mock).mockResolvedValue(listening);
+    native.focus.mockClear();
+    await renderPanel(messages);
+    await act(async () => {});
+    expect(native.focus).toHaveBeenCalledTimes(focused);
+    (AccessibilityInfo.isScreenReaderEnabled as jest.Mock).mockResolvedValue(false);
   });
 
   it('화면 제목은 그대로 「스레드」다 — 여기가 어디인지는 계속 말한다', async () => {

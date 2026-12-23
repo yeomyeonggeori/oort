@@ -37,8 +37,9 @@
   "cliLogin.custom.capped": "已被工作區管理員限制，因此無法選擇。",
   "cliLogin.custom.roleDenied": "目前角色無法選擇此範圍。",
   "cliLogin.custom.channelRestricted": "僅限所選頻道的請求無法加入此範圍。",
-  "cliLogin.custom.workUnavailable": "工作功能啟用前無法選擇。",
+  "cliLogin.custom.workUnavailable": "僅在選擇專案後可用。",
   "cliLogin.expiry.expired": "已過期",
   "cliLogin.expiry.underMinute": "1分鐘內過期",
-  "cliLogin.expiry.inMinutes": "約 {minutes, number} 分鐘後過期"
+  "cliLogin.expiry.inMinutes": "約 {minutes, number} 分鐘後過期",
+  "cliLogin.consent.pickProject": "選擇專案後才能允許。"
 }
