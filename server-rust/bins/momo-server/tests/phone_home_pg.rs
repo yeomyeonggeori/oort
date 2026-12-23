@@ -12,6 +12,7 @@
 //! | `only_a_text_message_gives_words` | approval cards, questions, cards and invite links give no words; a guest of the workspace or of one channel reads no owner's name | `type = 'text'`, `line_text` |
 //! | `only_a_persons_app_session_is_let_in` | an agent and a developer connection with every scope are 403 on all three routes | a row in a route table |
 //! | `a_slow_read_is_a_503_and_other_reads_go_on` | the statement's own time limit | `statement_timeout` |
+//! | `the_reads_settings_do_not_stay_on_the_connection` | the pool's next user finds the connection as it was, after a good read and a late one | `true` (local) in `set_config` |
 //! | `a_long_room_is_read_from_its_end` | four lines out of 20,000 messages touch a handful of rows, not all of them | `enable_sort` off |
 //! | `the_choice_is_its_owners_and_is_judged_on_every_read` | who may be chosen, one 404, and every way it reads as the default | `shown_to` |
 //! | `leaving_the_workspace_forgets_the_choice` | an agent that comes back is not chosen; the database keeps the kinds and the owner | migration 328 |
@@ -36,6 +37,7 @@ use axum::{Extension, Json};
 use momo_auth::{
     issue_dev_card_in_tx, DevTool, NewDevCard, Principal, PrincipalKind, DEV_FIXED_POLICY,
 };
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::tenant::REQUEST_HUMAN_MEMBER;
 use momo_db::{sqlx, with_tenant_tx, DbError, PgPool};
 use momo_server::auth::FullPersonSession;
@@ -611,6 +613,23 @@ async fn only_a_text_message_gives_words() {
     let line = w.line(&w.me.jwt, room).await;
     assert_eq!(line["cardKind"], "completion_report");
     assert!(!line.to_string().contains("비밀"), "{line}");
+    // Anybody may put any other `kind` on what they send: only a short plain name is passed on.
+    for (kind, passed) in [
+        ("deploy_notice".to_string(), true),
+        ("k".repeat(64), true),
+        ("k".repeat(65), false),
+        ("비밀 종류".to_string(), false),
+        ("k\n".to_string(), false),
+        ("k".repeat(100_000), false),
+    ] {
+        let props = json!({"props": {"kind": kind, "source": kind}});
+        w.say(&w.other, room, "글", props).await;
+        let line = w.line(&w.me.jwt, room).await;
+        assert_eq!(line["text"], "글");
+        let expected = if passed { json!(kind) } else { Value::Null };
+        assert_eq!(line["cardKind"], expected);
+        assert!(line.to_string().len() < 500);
+    }
     // A pasted link is masked, also when the cut falls on it.
     for before in ["", &"가".repeat(70)] {
         w.say(
@@ -730,6 +749,59 @@ async fn a_slow_read_is_a_503_and_other_reads_go_on() {
         1,
         "and again once it is free"
     );
+}
+
+/// The time limit and the two planner switches are the transaction's. One connection stands for the pool: whoever gets it
+/// next finds it as it was, after a read that ended well and after one that ran out of time.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0239 D4)"]
+async fn the_reads_settings_do_not_stay_on_the_connection() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let room = seed_channel(&w.su, w.ws, "public", &[w.me.id]).await;
+    w.say(&w.me, room, "글", Value::Null).await;
+    let options = (*w.app.connect_options()).clone();
+    let one = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .expect("one connection");
+    let settings = async || -> (i32, String, String, String) {
+        sqlx::query_as(
+            "SELECT pg_backend_pid(), current_setting('enable_sort'), current_setting('jit'), \
+                    current_setting('statement_timeout')",
+        )
+        .fetch_one(&one)
+        .await
+        .expect("settings")
+    };
+    let (ws, me) = (w.ws, w.me.id);
+    let read = async || {
+        let inside = with_tenant_tx(&one, ws, move |conn| {
+            Box::pin(async move {
+                let lines = momo_messaging::latest_lines_in_tx(conn, ws, me, 500).await?;
+                let sort = sqlx::query_scalar::<_, String>("SELECT current_setting('enable_sort')");
+                Ok::<_, DbError>((lines.len(), sort.fetch_one(&mut *conn).await?))
+            })
+        });
+        REQUEST_HUMAN_MEMBER.scope(me, inside).await
+    };
+    let before = settings().await;
+    assert_eq!(before.1, "on");
+    let inside = read().await.expect("the read ends well");
+    assert_eq!(inside, (1, "off".to_string()), "they are on while it reads");
+    assert_eq!(settings().await, before);
+
+    let mut held = w.su.begin().await.unwrap();
+    sqlx::query("LOCK TABLE attachment IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let late = tokio::time::timeout(Duration::from_secs(10), read()).await;
+    held.rollback().await.unwrap();
+    late.expect("the read gave up by itself")
+        .expect_err("out of time");
+    assert_eq!(settings().await, before);
 }
 
 #[tokio::test]

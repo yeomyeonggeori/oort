@@ -38,7 +38,8 @@ pub struct LatestLine {
     pub author_member_id: Uuid,
     /// `message.type`, as the history spells it.
     pub message_type: String,
-    /// `props.kind` when it is a card's: that and nothing else of the card.
+    /// `props.kind` when it is a card's: that and nothing else of the card. A sender may put any string there, so only a
+    /// short plain name (`[a-z0-9_.]`, 64 characters) leaves the database, and nothing longer weighs on the answer.
     pub card_kind: Option<String>,
     /// Only a `text` message's own words. An approval card has a body too, and it is not shown here.
     pub text: Option<String>,
@@ -70,8 +71,10 @@ SELECT c.id AS channel_id, last.*, \
  CROSS JOIN LATERAL ( \
        SELECT m.id AS message_id, m.seq, m.author_member_id, m.type::text AS message_type, \
               CASE WHEN m.type = 'text' THEN left(m.body, $4) END AS body, \
-              jsonb_build_object('kind', m.props->'kind', 'source', m.props->'source', \
-                                 'subscription_notice', m.props->'subscription_notice') AS props, \
+              jsonb_build_object( \
+                'kind', CASE WHEN m.props->>'kind' ~ '^[a-z0-9_.]{1,64}$' THEN m.props->'kind' END, \
+                'source', left(m.props->>'source', 65), \
+                'subscription_notice', left(m.props->>'subscription_notice', 65)) AS props, \
               (m.edited_at IS NOT NULL) AS edited, m.created_at \
          FROM message m \
         WHERE m.workspace_id = c.workspace_id AND m.channel_id = c.id \
@@ -99,6 +102,8 @@ SELECT c.id AS channel_id, last.*, \
 ///   would rather read and sort every message of the room (300 rooms: seconds, not milliseconds) than walk
 ///   `message_channel_seq_idx` from its end and stop at the first. The one sort left, of the lines themselves, has no
 ///   index to come from and stays.
+///
+/// They hold until the transaction ends, so call this as its **last** statement.
 pub async fn latest_lines_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -135,10 +140,7 @@ fn decode_line(row: &sqlx::postgres::PgRow) -> Result<LatestLine, sqlx::Error> {
         seq: row.try_get("seq")?,
         author_member_id: row.try_get("author_member_id")?,
         message_type: row.try_get("message_type")?,
-        card_kind: props["kind"]
-            .as_str()
-            .filter(|kind| !kind.is_empty())
-            .map(str::to_string),
+        card_kind: props["kind"].as_str().map(str::to_string),
         text: line_text(body.as_deref(), &props, row.try_get("viewer_is_guest")?),
         edited: row.try_get("edited")?,
         created_at: row.try_get("created_at")?,
