@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 
 use momo_db::with_tenant_tx;
 use momo_messaging::{
-    picture_name, redeem_agent_picture_in_tx, write_picture_in_tx, PictureWriteRefused,
+    icon_name, picture_name, redeem_agent_picture_in_tx, write_pictures_in_tx, PictureWriteRefused,
     StoredPicture, AGENT_MEDIA_PATH_PREFIX, AGENT_PICTURES_DAILY_CEILING,
 };
 use sqlx::PgPool;
@@ -220,21 +220,30 @@ async fn store(
         return (404, "{}".to_string());
     };
     let size = body.len() as i64;
-    let stored = StoredPicture {
-        drive_file_id: format!("fake-drive-{}", Uuid::new_v4()),
-        name: picture_name(target.slot, "image/png"),
-        mime: "image/png".to_string(),
-        size_bytes: size,
-        sha256: momo_drive::sha256_bytes(body),
-        mime_in: "image/png",
-        bytes_in: size,
-        decode_ms: 0,
-        backend: "stub",
+    // An app icon's upload is a sheet: the api cuts four of it (ADR-0240 D3). The cutting is the api's own tests'.
+    let names: Vec<String> = if target.sheet {
+        (0..4).map(icon_name).collect()
+    } else {
+        vec![picture_name(target.slot, "image/png")]
     };
+    let stored: Vec<StoredPicture> = names
+        .into_iter()
+        .map(|name| StoredPicture {
+            drive_file_id: format!("fake-drive-{}", Uuid::new_v4()),
+            name,
+            mime: "image/png".to_string(),
+            size_bytes: size,
+            sha256: momo_drive::sha256_bytes(body),
+            mime_in: "image/png",
+            bytes_in: size,
+            decode_ms: 0,
+            backend: "stub",
+        })
+        .collect();
     let written = with_tenant_tx(app, workspace_id, move |conn| {
         let stored = stored.clone();
         Box::pin(async move {
-            write_picture_in_tx(
+            write_pictures_in_tx(
                 conn,
                 workspace_id,
                 &target,
@@ -247,7 +256,8 @@ async fn store(
     .await;
     let mut stored_id: Option<Uuid> = None;
     let (code, text) = match written {
-        Ok(Ok(attachment_id)) => {
+        Ok(Ok(ids)) => {
+            let attachment_id = ids[0];
             stored_id = Some(attachment_id);
             (
                 201,
@@ -255,6 +265,7 @@ async fn store(
                     "attachmentId": attachment_id.to_string(),
                     "mime": "image/png",
                     "sizeBytes": size,
+                    "pictures": ids.len(), // (the route says it of a sheet alone; absent reads as one)
                 })
                 .to_string(),
             )

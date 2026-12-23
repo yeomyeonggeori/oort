@@ -1194,6 +1194,10 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
         "inbox trigger, runs as the writer",
     ),
     (
+        "inbox_item_publish_created",
+        "inbox signal, runs as the writer at commit: the thread's root id and whether the message still stands, never content (#8126)",
+    ),
+    (
         "inbox_item_reasons_consistent",
         "inbox check, runs as the writer",
     ),

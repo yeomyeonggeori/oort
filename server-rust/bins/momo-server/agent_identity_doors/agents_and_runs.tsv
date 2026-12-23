@@ -3,6 +3,7 @@
 # Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
 route	GET /v1/workspaces/{ws}/agents/{agent}/runs	routes::agent_runs::list_by_agent	reader:members_visible_to_viewer_in_tx
 route	GET /v1/workspaces/{ws}/agents/{agent}/allowed-models	routes::agents::allowed_models	reader:members_visible_to_viewer_in_tx
+route	GET /v1/workspaces/{ws}/agents/makers	routes::makers::list	reader:members_visible_to_viewer_in_tx
 route	GET /v1/workspaces/{ws}/agents/{agent}/profile	routes::agents::get_profile	owner:require_profile_editor_in_tx
 route	GET /v1/workspaces/{ws}/agents/{agent}/liveness	routes::hosted_agent_connections::agent_liveness	owner:agent_connection_manager_authorizes
 route	GET /v1/workspaces/{ws}/agents/{agent}/credentials	routes::agent_credentials::list	owner:require_agent_credential_manager_in_tx
@@ -26,6 +27,7 @@ route	GET /v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}	routes::login_
 call	-	bins/momo-server/src/routes/agent_runs.rs::list_by_agent	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agents.rs::allowed_models	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/app_runtimes.rs::list	deferred:caller's own app runtimes
+call	-	bins/momo-server/src/routes/makers.rs::list	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/hosted_dm_approvals.rs::dm_delivery	deferred:channel DM delivery state
 call	-	bins/momo-server/src/routes/hosted_agent_connections.rs::attach_invocation_scopes	deferred:connection list rows
 call	-	bins/momo-server/src/routes/channel_access_requests.rs::create_access_request	owner:is_human_callable_agent_in_channel

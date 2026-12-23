@@ -549,6 +549,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 suppress_unfurl: None,
                 // ADR-0218 §22 (#8136): the app's 「만들기」 form, not a tool argument.
                 expression_make: None,
+                app_icon_make: None,
             };
             let (_created, Json(message)) = crate::routes::messages::send(
                 State(state.clone()),

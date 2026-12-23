@@ -89,6 +89,13 @@ pub struct WrittenPicture {
     pub attachment_id: Uuid,
     pub mime: String,
     pub size_bytes: i64,
+    /// How many attachments the one upload became: 1, or the cells of an app icon's sheet (ADR-0240 D3).
+    pub pictures: usize,
+}
+
+/// An api from before sheets does not say it: one.
+fn one() -> usize {
+    1
 }
 
 #[derive(serde::Deserialize)]
@@ -97,6 +104,8 @@ struct Wire {
     attachment_id: String,
     mime: String,
     size_bytes: i64,
+    #[serde(default = "one")]
+    pictures: usize,
 }
 
 /// The one client the write is made with: **no redirect** (a 3xx is an answer, not a place to go), **no
@@ -239,6 +248,7 @@ impl PictureWriter {
             attachment_id,
             mime: wire.mime,
             size_bytes: wire.size_bytes,
+            pictures: wire.pictures,
         })
     }
 }
@@ -277,6 +287,14 @@ pub async fn send_answer_with_run_pictures_in_tx(
                 .execute(&mut *conn)
                 .await?;
             let mut plain = input;
+            // Without its pictures it is no icon card either (ADR-0240 D4): the sentence below is all that is left.
+            if let Some(props) = plain.props.as_object_mut() {
+                if props.remove(momo_agent::app_icon::PROP_CARD).is_some() {
+                    props.remove("kind");
+                    // (its one sentence says that the pictures are here)
+                    plain.body = None;
+                }
+            }
             plain.body = Some(match plain.body.take() {
                 Some(text) if !text.trim().is_empty() => {
                     format!("{text}\n\n{PICTURE_UPLOAD_FAILED_SENTENCE}")

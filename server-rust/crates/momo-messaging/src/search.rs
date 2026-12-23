@@ -393,7 +393,15 @@ const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
      substring(effective.body FROM greatest(strpos(lower(effective.body), lower($4)) - 80, 1) \
                        FOR char_length($4) + 160) AS snippet, \
      (strpos(lower(effective.body), lower($4)) \
-        - greatest(strpos(lower(effective.body), lower($4)) - 80, 1))::int AS match_offset";
+        - greatest(strpos(lower(effective.body), lower($4)) - 80, 1))::int AS match_offset, \
+     strpos(lower(effective.body), lower($4)) AS match_at, \
+     CASE WHEN strpos(lower(effective.body COLLATE \"C\"), 'join') > 0 \
+           AND strpos(lower(effective.body COLLATE \"C\"), 'code') > 0 \
+          THEN effective.body END AS link_body";
+
+/// Characters of a body in front of the match, and around it, that a snippet carries ([`SEARCH_COLS`]).
+const SNIPPET_LEAD: usize = 80;
+const SNIPPET_AROUND: usize = 160;
 
 /// The membership-scoped visible channel CTE shared by both cursored and
 /// un-cursored search queries.
@@ -568,15 +576,36 @@ fn bind_filters<'q>(
     Ok(stmt)
 }
 
-fn decode_hit(row: &sqlx::postgres::PgRow) -> Result<SearchHit, sqlx::Error> {
+/// The snippet of a body that may spell an invite link (#4965): the same window, cut from the **masked** body.
+/// The database's own window may begin inside a link, where nothing says any more that it is one. The statement
+/// sends every body with the two words no link is without (`momo_wire::invite_link` judges it).
+/// `match_at` is `strpos`'s: 1-based, 0 for none.
+fn masked_snippet(body: &str, match_at: i32, query_chars: usize) -> (String, i32) {
+    let at = usize::try_from(match_at - 1).unwrap_or(0);
+    let (masked, at) = crate::invite_link::mask_links_at(body, at);
+    let from = at.saturating_sub(SNIPPET_LEAD);
+    let snippet = masked
+        .chars()
+        .skip(from)
+        .take(query_chars + SNIPPET_AROUND)
+        .collect();
+    let offset = if match_at > 0 { (at - from) as i32 } else { -1 };
+    (snippet, offset)
+}
+
+fn decode_hit(row: &sqlx::postgres::PgRow, query_chars: usize) -> Result<SearchHit, sqlx::Error> {
+    let (snippet, match_offset) = match row.try_get::<Option<String>, _>("link_body")? {
+        Some(body) => masked_snippet(&body, row.try_get("match_at")?, query_chars),
+        None => (row.try_get("snippet")?, row.try_get("match_offset")?),
+    };
     Ok(SearchHit {
         channel_id: row.try_get("channel_id")?,
         message_id: row.try_get("message_id")?,
         seq: row.try_get("seq")?,
         author_member_id: row.try_get("author_member_id")?,
         created_at_micros: row.try_get("created_at_micros")?,
-        snippet: row.try_get("snippet")?,
-        match_offset: row.try_get("match_offset")?,
+        snippet,
+        match_offset,
     })
 }
 
@@ -670,7 +699,7 @@ pub async fn search_messages_within(
 
     let decoded: Vec<SearchHit> = rows
         .iter()
-        .map(decode_hit)
+        .map(|row| decode_hit(row, query.chars().count()))
         .collect::<Result<_, _>>()
         .map_err(DbError::from)?;
     let has_more = decoded.len() as i64 > limit;
@@ -715,6 +744,32 @@ mod tests {
         assert_eq!(clamp_search_limit(Some(-3)), 1);
         assert_eq!(clamp_search_limit(Some(30)), 30);
         assert_eq!(clamp_search_limit(Some(9_000)), 50);
+    }
+
+    #[test]
+    fn a_snippet_holds_no_part_of_an_invite_link_wherever_the_match_is() {
+        let link = format!(
+            "https://oort.example/join?code=Ab3-_xQ7zK9&server={}",
+            "s".repeat(120)
+        );
+        let body = format!("초대 링크예요 {link} 끝말 {}", "가".repeat(200));
+        let length = body.chars().count();
+        for at in 0..length {
+            let (snippet, offset) = masked_snippet(&body, at as i32 + 1, 2);
+            for part in ["Ab3", "zK9", "code", "ssss"] {
+                assert!(!snippet.contains(part), "{at}: {snippet}");
+            }
+            assert!(snippet.chars().count() <= 2 + SNIPPET_AROUND);
+            assert!(
+                (0..=SNIPPET_LEAD as i32).contains(&offset),
+                "{at}: {offset}"
+            );
+        }
+        let at = body[..body.find("끝말").unwrap()].chars().count();
+        let (snippet, offset) = masked_snippet(&body, at as i32 + 1, 2);
+        let matched: String = snippet.chars().skip(offset as usize).take(2).collect();
+        assert_eq!(matched, "끝말");
+        assert_eq!(masked_snippet(&body, 0, 2).1, -1);
     }
 
     /// A user searching for `100%` or `foo_bar` is searching for text, not
