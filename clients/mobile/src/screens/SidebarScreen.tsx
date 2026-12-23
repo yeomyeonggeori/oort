@@ -1286,7 +1286,7 @@ export const AGENT_LIST_ACTION_KEY = 'sidebar.section.phoneAgentList';
 // ---- 머리 ---------------------------------------------------------------------
 
 /**
- * 로고 자리 (시안 `.a-top .logo`, 44 원). 무엇을 그릴지는 `workspaceHeading` 이
+ * 로고 자리 (44 둥근 사각, #8126 확정 시안 b2). 기본은 코메토이고 워크스페이스 이미지가 있으면 그것이다. 무엇을 그릴지는 `workspaceHeading` 이
  * 정했다. 옆의 큰 제목이 이름을 말하므로 이 그림은 보조기술에서 숨는다.
  */
 function WorkspaceLogoSlot({logo}: {logo: WorkspaceLogo}): React.JSX.Element {
@@ -2045,13 +2045,14 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   logo: {
     width: HOME.logo,
     height: HOME.logo,
-    borderRadius: HOME.logo / 2,
+    // 워크스페이스는 사람(원)도 에이전트(작은 사각)도 아니다 — 확정 시안 b2 의 둥근 사각.
+    borderRadius: radius.row,
     backgroundColor: color.surface,
     boxShadow: color.elevationRest,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoImage: {width: HOME.logo, height: HOME.logo, borderRadius: HOME.logo / 2},
+  logoImage: {width: HOME.logo, height: HOME.logo, borderRadius: radius.row},
   largeTitle: {
     flex: 1,
     fontSize: font.display,

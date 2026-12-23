@@ -2760,6 +2760,24 @@ export interface OpenedDirectMessage {
 }
 
 /** Open (or reuse) the 1:1 DM channel with another member. */
+/**
+ * 부르기 칸에 둔 내 에이전트 (ADR-0239 D7). `null` 은 공간의 기본(코메토)이다. 읽을 때마다 서버가 지금도 고를 수 있는 에이전트인지 다시 보므로 떠난 ·
+ * 보관된 에이전트는 `null` 로 온다. 길이 없는 옛 서버는 404 다.
+ */
+export function fetchMainAgent(workspaceId: string): Promise<string | null> {
+  return request<{ agentMemberId: string | null }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/main-agent`
+  ).then((answer) => answer.agentMemberId ?? null);
+}
+
+/** 고른다. 지금 고를 수 없는 에이전트는 404 다. */
+export function setMainAgent(workspaceId: string, agentMemberId: string | null): Promise<string | null> {
+  return request<{ agentMemberId: string | null }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/main-agent`,
+    { method: "PUT", body: JSON.stringify({ agentMemberId }) }
+  ).then((answer) => answer.agentMemberId ?? null);
+}
+
 export function openDirectMessage(
   workspaceId: string,
   memberId: string

@@ -6,6 +6,7 @@
   "quickAsk.door.find": "찾기",
   "quickAsk.ask.row": "{name}에게 시키기",
   "quickAsk.agent.choose": "누구에게 시킬지 고르기 · 지금 {name}",
+  "quickAsk.agent.chooseFailed": "바꾸지 못했어요. 다시 골라 주세요.",
   "quickAsk.turn.label": "{name}에게 시킨 일",
   "quickAsk.turn.waiting": "답하는 중",
   "quickAsk.turn.slow": "아직 답하는 중이에요. 닫아도 답은 대화에 남아요.",

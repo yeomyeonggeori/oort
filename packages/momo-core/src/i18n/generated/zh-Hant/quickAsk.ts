@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "無法更換，請重新選擇。"
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,

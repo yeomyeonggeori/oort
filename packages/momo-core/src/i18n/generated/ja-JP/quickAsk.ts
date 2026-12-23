@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度選んでください。"
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 1,

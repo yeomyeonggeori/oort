@@ -396,8 +396,11 @@ export default function ConversationScreen({
   onOpenSearch,
   onDmLeftReceipt,
   onOpenMemberAdd,
+  bottomTabs,
 }: {
   channelId: string;
+  /** 입력창 아래에 남는 셸의 하단 줄(홈 · 인박스 · 부르기 · 검색, #8126). 셸 밖(하네스)에서는 없다. */
+  bottomTabs?: React.ReactNode;
   title: string;
   /**
    * A message this conversation was opened to show (a search result).
@@ -2711,6 +2714,7 @@ export default function ConversationScreen({
         testID="conversation-layout-wrap">
       <ConversationLayout
         resetPanel={convSearch.active}
+        footer={bottomTabs}
         list={
           <>
             <Timeline

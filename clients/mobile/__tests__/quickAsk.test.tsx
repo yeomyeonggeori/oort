@@ -9,15 +9,14 @@ import '../src/boot/coreHost';
 
 import {stopSendLine} from '../src/features/conversation/sendLine';
 import AppShell from '../src/shell/AppShell';
-import {ASK_BUTTON, askButtonFrame} from '../src/shell/AskButton';
 import {plusMenuGeometry} from '../src/shell/PlusMenu';
-import {SHELL, shellGeometry} from '../src/shell/ShellChrome';
+import {SHELL, shellGeometry, tabWidthFor} from '../src/shell/ShellChrome';
 import {__setNonSecretStore} from '../src/storage/kv';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock';
 
-// 폰의 「코메토에게 시키기」 (#8125, 확정 시안 폰 「가」): + 바로 위의 단추 → 시트 → 1:1 로 보내기 → 답과 승인이 그 시트 안에.
+// 폰의 「코메토에게 시키기」 (#8125 · #8126, 확정 시안 b2): 하단 줄의 부르기 칸 → 시트 → 1:1 로 보내기 → 답과 승인이 그 시트 안에.
 // 셸 · 보내기 줄 · 타임라인 · 승인 카드는 제품의 것이고 서버만 가짜다.
 
 const WS = '22222222-2222-4222-8222-222222222222';
@@ -37,6 +36,10 @@ interface World {
   opened: number;
   dmFails: boolean;
   answer: ((seq: number) => Record<string, unknown>) | null;
+  /** 서버에 적힌 내 에이전트. `absent` 는 길이 없는 옛 서버다. */
+  mainAgent: string | null | 'absent';
+  mainAgentPuts: (string | null)[];
+  mainAgentPutStatus: number;
 }
 let world: World;
 
@@ -60,6 +63,16 @@ function installFetch(): void {
   globalThis.fetch = jest.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
+    if (url.endsWith('/members/me/main-agent')) {
+      if (world.mainAgent === 'absent') return json(404, {error: {code: 'not_found', message: 'not found'}});
+      if (method === 'PUT') {
+        const {agentMemberId} = JSON.parse(String(init?.body)) as {agentMemberId: string | null};
+        world.mainAgentPuts.push(agentMemberId);
+        if (world.mainAgentPutStatus !== 200) return json(world.mainAgentPutStatus, {error: {message: 'nope'}});
+        world.mainAgent = agentMemberId;
+      }
+      return json(200, {agentMemberId: world.mainAgent});
+    }
     if (url.endsWith('/dms') && method === 'POST') {
       world.opened += 1;
       if (world.dmFails) throw new TypeError('Network request failed');
@@ -134,7 +147,7 @@ beforeEach(() => {
     set: (key: string, value: string) => void map.set(key, String(value)),
     remove: (key: string) => map.delete(key),
   });
-  world = {members: [cometto()], rows: [], sent: [], decided: [], opened: 0, dmFails: false, answer: null};
+  world = {members: [cometto()], rows: [], sent: [], decided: [], opened: 0, dmFails: false, answer: null, mainAgent: null, mainAgentPuts: [], mainAgentPutStatus: 200};
   installFetch();
   __resetServerBaseCache();
   setServerBase('https://api.example.com');
@@ -153,31 +166,59 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-describe('코메토 단추의 자리', () => {
-  it.each([320, 375, 390, 430])('%i 폭에서 + 바로 위 같은 줄에 서고 겹치지 않는다', width => {
-    const frame = askButtonFrame(width);
-    expect(frame.left).toBe(shellGeometry(width).plusLeft);
-    expect(frame.bottom).toBeGreaterThanOrEqual(SHELL.bottom + SHELL.barHeight);
-    expect(ASK_BUTTON.size).toBe(SHELL.plus);
-    // + 메뉴는 이 자리에 뜬다 — 그래서 메뉴가 열린 동안 단추가 물러난다.
-    expect(plusMenuGeometry(width).bottom).toBeLessThan(frame.bottom + ASK_BUTTON.size);
+describe('부르기 칸의 자리', () => {
+  it.each([320, 375, 390, 430])('%i 폭에서 네 칸과 + 가 한 묶음으로 가운데에 서고 넘치지 않는다', width => {
+    const bar = shellGeometry(width, 4);
+    expect(bar.barLeft).toBeCloseTo(width - bar.plusRight);
+    expect(bar.barLeft).toBeGreaterThanOrEqual(16);
+    expect(bar.gap).toBe(SHELL.plusGap);
+    expect(tabWidthFor(width, 4)).toBeGreaterThanOrEqual(44);
+    // + 메뉴의 오른쪽 끝은 옮겨 간 + 를 따라간다.
+    expect(plusMenuGeometry(width, 4).right).toBeCloseTo(width - bar.plusRight);
   });
 
-  it('+ 메뉴가 열리면 물러나고 닫히면 돌아온다. 목록 끝은 단추만큼 더 비운다', async () => {
+  it('인박스와 검색 사이의 단추다 — 탭이 아니고, 눌러도 탭이 바뀌지 않는다', async () => {
     await renderShell();
-    await screen.findByTestId('shell-ask');
-    const pad = StyleSheet.flatten(screen.getByTestId('sidebar-list').props.contentContainerStyle).paddingBottom;
-    expect(pad).toBeGreaterThan(askButtonFrame(390).bottom + ASK_BUTTON.size);
-    fireEvent.press(screen.getByTestId('shell-plus'));
-    expect(screen.queryByTestId('shell-ask')).toBeNull();
-    fireEvent.press(screen.getByTestId('plus-menu-scrim', HIDDEN));
-    expect(await screen.findByTestId('shell-ask')).toBeTruthy();
+    const slot = await screen.findByTestId('shell-ask');
+    expect(slot.props.accessibilityRole).toBe('button');
+    const style = StyleSheet.flatten(slot.props.style);
+    const step = tabWidthFor(750, 4) + SHELL.barGap;
+    expect(style.left).toBe(SHELL.barPadding + 2 * step);
+    expect(StyleSheet.flatten(screen.getByTestId('tab-search').props.style).marginLeft).toBe(step);
+    fireEvent.press(slot);
+    await screen.findByTestId('quick-ask-sheet');
+    expect(screen.getByTestId('tab-home', HIDDEN).props.accessibilityState).toEqual({selected: true});
   });
 
-  it('시킬 상대가 없거나 코메토가 잠들어 있으면 단추가 없다', async () => {
-    world.members = [cometto({asleep: true})];
+  it('부를 에이전트가 없는 공간에는 칸이 없고 탭은 예전 폭이다', async () => {
+    world.members = [];
     await renderShell();
     expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId('tab-search').props.style).marginLeft).toBe(0);
+  });
+
+  it('쉬는 코메토는 칸에 남고, 시트가 까닭을 말하며 관리자에게는 AI 시트로 가는 문이다', async () => {
+    world.members = [cometto({asleep: true})];
+    await renderShell();
+    fireEvent.press(await screen.findByTestId('shell-ask'));
+    const rest = await screen.findByTestId('quick-ask-resting');
+    expect(rest).toHaveTextContent('AI를 붙이면 코메토에게 시킬 수 있어요');
+    fireEvent.press(rest);
+    await waitFor(() => expect(screen.queryByTestId('quick-ask-sheet')).toBeNull(), {timeout: 8000});
+    expect(await screen.findByTestId('ai-sheet', {}, {timeout: 8000})).toBeTruthy();
+  });
+});
+
+describe('대화 안의 하단 줄', () => {
+  it('입력창 아래에 네 칸이 남고, 부르기는 대화를 걷지 않고 홈은 걷는다', async () => {
+    await renderShell();
+    fireEvent.press(await screen.findByTestId(`sidebar-row-channel:${GENERAL}`));
+    const footer = within(await screen.findByTestId('conversation-footer'));
+    fireEvent.press(footer.getByTestId('shell-ask'));
+    expect(await screen.findByTestId('quick-ask-sheet')).toBeTruthy();
+    expect(screen.getByTestId('conversation-pane', HIDDEN)).toBeTruthy();
+    fireEvent.press(footer.getByTestId('conversation-tab-home'));
+    await waitFor(() => expect(screen.queryByTestId('conversation-pane', HIDDEN)).toBeNull());
   });
 });
 
@@ -229,6 +270,40 @@ describe('시키기', () => {
     fireEvent.press(screen.getByTestId('quick-ask-choose'));
     fireEvent.press(screen.getByTestId('quick-ask-agent-hermes'));
     expect(screen.queryByTestId('quick-ask-starter-channel')).toBeNull();
-    expect(screen.getByTestId('shell-ask', HIDDEN).props.accessibilityLabel).toContain('Hermes');
+    await waitFor(() => expect(screen.getByTestId('shell-ask', HIDDEN).props.accessibilityLabel).toContain('Hermes'));
+    // 서버에 남아 맥과 같은 얼굴이다(ADR-0239 D7).
+    await waitFor(() => expect(world.mainAgentPuts).toEqual([HELPER]));
+  });
+
+  it('서버에 적힌 상대로 서고, 적지 못하면 앞의 얼굴로 돌아가 그렇게 말한다', async () => {
+    world.members = [cometto(), helper];
+    world.mainAgent = HELPER;
+    world.mainAgentPutStatus = 500;
+    await openSheet();
+    const name = () => String(screen.getByTestId('shell-ask', HIDDEN).props.accessibilityLabel);
+    await waitFor(() => expect(name()).toContain('Hermes'));
+    fireEvent.press(screen.getByTestId('quick-ask-choose'));
+    fireEvent.press(screen.getByTestId('quick-ask-agent-cometto'));
+    expect(await screen.findByTestId('quick-ask-error')).toHaveTextContent(/바꾸지 못했어요/);
+    expect(world.mainAgentPuts).toEqual([COMETTO]);
+    await waitFor(() => expect(name()).toContain('Hermes'));
+  });
+
+  it('길이 없는 서버에서는 이 폰의 선택으로 남고, 서버가 갖춰지면 비어 있을 때 한 번 올린다', async () => {
+    world.members = [cometto(), helper];
+    world.mainAgent = 'absent';
+    await openSheet();
+    fireEvent.press(screen.getByTestId('quick-ask-choose'));
+    fireEvent.press(screen.getByTestId('quick-ask-agent-hermes'));
+    await act(async () => {});
+    const name = () => String(screen.getByTestId('shell-ask', HIDDEN).props.accessibilityLabel);
+    await waitFor(() => expect(name()).toContain('Hermes'));
+    expect(screen.queryByTestId('quick-ask-error')).toBeNull();
+    world.mainAgent = null;
+    await act(async () => void (await client?.refetchQueries({queryKey: ['main-agent']})));
+    expect(world.mainAgentPuts).toEqual([HELPER]);
+    await act(async () => void (await client?.refetchQueries({queryKey: ['main-agent']})));
+    expect(world.mainAgentPuts).toEqual([HELPER]);
+    expect(name()).toContain('Hermes');
   });
 });

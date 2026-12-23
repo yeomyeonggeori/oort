@@ -10,7 +10,9 @@ import type {ChannelRail} from '../src/realtime/channelRail';
 //   `shell-ask-two`       시킬 상대가 둘(얼굴을 눌러 고른다)
 //   `shell-ask-offline`   대화를 열지 못한다
 //
-// 띄운 뒤 코메토 단추(`shell-ask`)부터 손이나 Maestro 로 누른다. 글자는 `quick-ask-input` · 보내기는 `quick-ask-send` 다.
+//   `shell-ask-resting`   코메토가 쉰다(쓸 AI 가 없다)
+//
+// 띄운 뒤 하단 줄의 부르기 칸(`shell-ask`)부터 손이나 Maestro 로 누른다. 글자는 `quick-ask-input` · 보내기는 `quick-ask-send` 다.
 // =============================================================================
 
 /** 구독한 화면에 새 글을 건네는 가짜 실시간. 나머지 구독은 아무것도 보내지 않는다. */
@@ -53,7 +55,7 @@ export function seedQuickAsk(client: QueryClient, surface: string, workspaceId: 
   });
   client.setQueryData(['roster', workspaceId], [
     ...roster.map(member => (member.id === selfId ? {...member, role: 'owner'} : member)),
-    agent(COMETTO, {displayName: '코메토', handle: 'cometto', defaultIdentity: true, asleep: false}),
+    agent(COMETTO, {displayName: '코메토', handle: 'cometto', defaultIdentity: true, asleep: surface === 'shell-ask-resting'}),
     ...(surface === 'shell-ask-two' ? [agent('measure-agent-hermes', {displayName: 'Hermes', handle: 'hermes'})] : []),
   ]);
   client.setQueryData<{memberIds?: string[]}[]>(['channels', workspaceId], known =>
@@ -87,6 +89,9 @@ export function seedQuickAsk(client: QueryClient, surface: string, workspaceId: 
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url.includes('generate_204')) return answer(204, '');
+    if (url.endsWith('/members/me/main-agent')) {
+      return answer(200, method === 'PUT' ? JSON.parse(String(init?.body)) : {agentMemberId: null});
+    }
     if (url.endsWith('/dms') && method === 'POST') {
       if (surface === 'shell-ask-offline') throw new TypeError('Network request failed');
       return answer(200, {created: false, channel: {id: DM, workspaceId, kind: 'dm', muted: false, memberIds: [selfId, COMETTO]}});

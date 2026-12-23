@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t switch. Choose again."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,

@@ -6,6 +6,7 @@
   "quickAsk.door.find": "探す",
   "quickAsk.ask.row": "{name} に頼む",
   "quickAsk.agent.choose": "頼む相手を選ぶ · 今は {name}",
+  "quickAsk.agent.chooseFailed": "変更できませんでした。もう一度選んでください。",
   "quickAsk.turn.label": "{name} に頼んだこと",
   "quickAsk.turn.waiting": "返信中",
   "quickAsk.turn.slow": "まだ返信中です。閉じても返信は会話に残ります。",

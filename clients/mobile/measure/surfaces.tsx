@@ -5044,6 +5044,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'shell-ask-waiting':
     case 'shell-ask-two':
     case 'shell-ask-offline':
+    case 'shell-ask-resting':
       return (
         <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: ASK_RAIL}}>
           <Shell />

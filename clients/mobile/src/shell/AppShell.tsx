@@ -21,7 +21,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {AccessibilityInfo, Animated, findNodeHandle, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, Animated, findNodeHandle, Keyboard, StyleSheet, View} from 'react-native';
 import {LiquidGlassAllowed} from '../design/glass';
 import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset';
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
@@ -87,8 +87,8 @@ import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
 import {workItemLayerShown} from '../features/workItemDetail/detailModel';
 import {SessionProvider, useSession} from '../session/useSession';
 import {QuickAskSheet} from '../features/quickAsk/QuickAskSheet';
+import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
 import {AiSheet} from './AiSheet';
-import {ASK_CLEARANCE, AskButton, useAskAgent} from './AskButton';
 import {AskMacSheet} from './AskMacSheet';
 import {haptics} from '../lib/haptics';
 import type {HarnessKey} from '../features/work/ask/model';
@@ -99,6 +99,7 @@ import {NewMessageSheet} from './NewMessageSheet';
 import {PlusMenu, type PlusMenuItem} from './PlusMenu';
 import {
   Canvas,
+  ConversationTabs,
   coveredProps,
   ScrollFade,
   ShellBottomBar,
@@ -232,10 +233,15 @@ export function Shell({
   // + 가 여는 것: 메뉴, 또는 메뉴에서 고른 무거운 시트 하나. 한 번에 하나만 선다.
   const [create, setCreate] = useState<CreateStep>(initialCreate);
   const closeCreate = useCallback(() => setCreate(null), []);
-  // 코메토 단추(#8125)가 여는 「시키기」 시트.
+  // 하단 줄의 부르기 칸(#8125 · #8126)이 여는 「시키기」 시트.
   const [asking, setAsking] = useState(false);
   const closeAsk = useCallback(() => setAsking(false), []);
-  const canAsk = useAskAgent() !== null;
+  const openAsk = useCallback(() => {
+    Keyboard.dismiss();
+    setCreate(null);
+    setAsking(true);
+  }, []);
+  const summon = useSummonAgent(openAsk);
   // + 메뉴가 바깥 누름·escape로 실행 없이 닫히면 VoiceOver 초점을 + 로 되돌린다(#7514 IFS-4).
   const plusButtonRef = useRef<View>(null);
   const wasMenuOpenRef = useRef(false);
@@ -618,6 +624,12 @@ export function Shell({
     wasMenuOpenRef.current = menuOpen;
   }, [menuOpen, create, ai, covered, nav.tab]);
 
+  // 대화 안의 하단 줄(#8126). 대화 화면이 그릴 때마다 새로 만들지 않게 붙들어 둔다.
+  const conversationTabs = useMemo(
+    () => <ConversationTabs inboxCount={needsMe.total} homeUnread={needsMe.homeUnread} onSelect={selectTab} summon={summon} />,
+    [needsMe.total, needsMe.homeUnread, selectTab, summon],
+  );
+
   const huddle = useOptionalHuddleCall();
   const [headerHeights, setHeaderHeights] = useState<Record<string, number>>({});
   const onSurfaceHeaderHeight = useCallback((surfaceId: string, height: number) => {
@@ -658,7 +670,7 @@ export function Shell({
           Android `no-hide-descendants`)이다. 층은 셸을 덮는 불투명한 판이라 눈에는 판만 보이는데, 탭 위에 바로 연 대화는 모달이 아니어서(아래
           `layerUnderConversation`) 안 빼면 낭독이 판 뒤의 홈 목록 행·업데이트 단추·내 얼굴에 닿는다. 숨김은 언마운트가 아니다 — 층이 걷히면
           (`covered` 가 거짓) 펼치는 것이 없어져 같은 자리 그대로 낭독에 돌아온다. */}
-      <TabBarClearanceProvider extra={canAsk ? ASK_CLEARANCE : 0}>
+      <TabBarClearanceProvider>
         <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
             <TopBandSurfaceScope surfaceId="tab:home">
@@ -718,13 +730,13 @@ export function Shell({
         onPlus={() => setCreate(open => (open === 'menu' ? null : 'menu'))}
         plusOpen={create === 'menu'}
         plusRef={plusButtonRef}
+        summon={summon}
         covered={covered}
       />
-      <AskButton onPress={() => setAsking(true)} hidden={create === 'menu'} covered={covered} />
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는
           순간(행을 고른 순간)에는 이미 닫혀 있다. */}
       {create === 'menu' && !covered ? (
-        <PlusMenu items={plusItems} onClose={closeCreate} />
+        <PlusMenu items={plusItems} slots={summon === null ? 3 : 4} onClose={closeCreate} />
       ) : null}
 
       {/* 「설정」 — 홈 머리의 내 얼굴이 여는 전체 화면(#4457). 층 중 가장 아래라 다른 층보다 먼저
@@ -1077,12 +1089,13 @@ export function Shell({
               onOpenSearch={onOpenSearch}
               onDmLeftReceipt={setDmLeftReceipt}
               onOpenMemberAdd={setAddMembersTo}
+              bottomTabs={conversationTabs}
             />
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
 
-      {asking ? <QuickAskSheet onOpenConversation={onOpenConversation} onClose={closeAsk} /> : null}
+      {asking ? <QuickAskSheet onOpenConversation={onOpenConversation} onOpenAi={() => setAi(true)} onClose={closeAsk} /> : null}
       {create === 'dm' ? (
         <NewMessageSheet
           onOpenConversation={onOpenConversation}

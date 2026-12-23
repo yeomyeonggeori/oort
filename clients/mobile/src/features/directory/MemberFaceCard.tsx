@@ -92,7 +92,7 @@ function Card({
 
   // ---- 자리 -------------------------------------------------------------------
   // 자판이 올린 만큼은 네이티브 변환이라 잰 자리에 들어 있지 않다. 열린 순간의 값이다.
-  const [lift] = useState(() => (Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, insets.bottom) : 0));
+  const [lift] = useState(() => (Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, insets.bottom, from?.footer) : 0));
   const [tall, setTall] = useState(CARD_ESTIMATE);
   const width = Math.min(CARD_WIDTH, screen.width - 2 * space.lg);
   const left = (screen.width - width) / 2;

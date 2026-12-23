@@ -6,6 +6,7 @@
   "quickAsk.door.find": "Chercher",
   "quickAsk.ask.row": "Demander à {name}",
   "quickAsk.agent.choose": "Choisir à qui demander · {name}",
+  "quickAsk.agent.chooseFailed": "Le changement a échoué. Choisissez à nouveau.",
   "quickAsk.turn.label": "Vos demandes à {name}",
   "quickAsk.turn.waiting": "Répond",
   "quickAsk.turn.slow": "Réponse en cours. Si vous fermez, elle restera dans la conversation.",
