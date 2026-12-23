@@ -55,6 +55,7 @@
 | [`infra/rust/README.md`](../infra/rust/README.md) | 이미지+compose 심화 |
 | [`docs/runbooks/pgbackrest-pitr.md`](runbooks/pgbackrest-pitr.md) | pgBackRest PITR 폐곡선 |
 | [`docs/runbooks/selfhost-pg-dump-restore.md`](runbooks/selfhost-pg-dump-restore.md) | 셀프호스터 `pg_dump` 백업·복원 |
+| [`docs/runbooks/coding-tool-work-progress.md`](runbooks/coding-tool-work-progress.md) | 코딩 도구가 업무에 진행을 남기게 하기 — 연결 · 저장소마다 한 줄 설치 · 남기는 네 때 |
 | [`docs/runbooks/local-resource-reclaim.md`](runbooks/local-resource-reclaim.md) | 로컬 리소스 회수 |
 | [`docs/runbooks/account-removal-device-data.md`](runbooks/account-removal-device-data.md) | 계정 제거 뒤 이 기기에 지워지는 것 · 남는 것(웹 · 데스크탑) |
 | [`docs/runbooks/cubesandbox-host-install.md`](runbooks/cubesandbox-host-install.md) | CubeSandbox 호스트 설치 |

@@ -1,0 +1,4 @@
+# work-item-tool-report-lockdown (#8080; ADR-0222 증보 K5): momo_app alone holds SELECT/INSERT/DELETE
+# on work_item_tool_report (no UPDATE: a line is never rewritten; DELETE rolls the oldest requests).
+work_item_tool_report
+allow work_item_tool_report momo_app SELECT,INSERT,DELETE

@@ -334,15 +334,18 @@ export interface WorkItemLink {
   url: string;
   attachedByKind: "human" | "agent";
   attachedByMemberId: string;
+  /** `dev`: 사람의 코딩 도구가 붙였다(ADR-0222 증보 K5). 사람이 확인하기 전까지 에이전트가 붙인 링크처럼 그린다. */
+  attachedVia: "dev" | null;
   confirmedByMemberId: string | null;
   confirmedAtMs: number | null;
   /** 모르는 상태 값은 null(상태 없이 링크만 그린다). */
   state: WorkItemLinkState | null;
   stateOrigin: "agent" | "external" | null;
   stateAtMs: number | null;
-  /** 서버가 정한 「이 링크가 업무 신호를 움직이나」(사람이 붙였거나 사람이 확인함). */
+  /** 서버가 정한 「이 링크가 업무 신호를 움직이나」(사람이 앱에서 붙였거나 사람이 확인함). */
   countsForSignal: boolean;
-  createdAtMs: number;
+  /** 코딩 도구가 붙인 링크는 붙인 본인에게만 시각이 온다. 없으면 null이고 줄은 그대로 그린다. */
+  createdAtMs: number | null;
 }
 
 export function workItemLinkFromWire(value: unknown): WorkItemLink | null {
@@ -353,13 +356,14 @@ export function workItemLinkFromWire(value: unknown): WorkItemLink | null {
   const attachedByKind = str(value, "attachedByKind");
   const attachedByMemberId = str(value, "attachedByMemberId");
   const countsForSignal = bool(value, "countsForSignal");
-  const createdAtMs = num(value, "createdAtMs");
   if (id === undefined || (system !== "github" && system !== "linear") || kind === undefined || url === undefined
     || (attachedByKind !== "human" && attachedByKind !== "agent") || attachedByMemberId === undefined
-    || countsForSignal === undefined || createdAtMs === undefined) return null;
+    || countsForSignal === undefined) return null;
   const stateOrigin = str(value, "stateOrigin");
   return {
-    id, system, kind, url, attachedByKind, attachedByMemberId, countsForSignal, createdAtMs,
+    id, system, kind, url, attachedByKind, attachedByMemberId, countsForSignal,
+    createdAtMs: num(value, "createdAtMs") ?? null,
+    attachedVia: str(value, "attachedVia") === "dev" ? "dev" : null,
     confirmedByMemberId: str(value, "confirmedByMemberId") ?? null,
     confirmedAtMs: num(value, "confirmedAtMs") ?? null,
     state: LINK_STATES.find((s) => s === str(value, "state")) ?? null,
@@ -383,7 +387,7 @@ export function workItemLinksFromWire(value: unknown): { links: WorkItemLink[]; 
 
 /** 링크 한 줄의 꼬리표: 확인 전 에이전트 링크는 「에이전트가 붙인 링크」, 상태가 없으면 꼬리표 없음, 그 밖은 상태 출처. */
 export function workItemLinkTagKey(link: WorkItemLink): MessageKey | null {
-  const attachedByAgent = link.attachedByKind === "agent";
+  const attachedByAgent = link.attachedByKind === "agent" || link.attachedVia === "dev";
   const confirmed = link.confirmedByMemberId !== null;
   if (link.state === null && !(attachedByAgent && !confirmed)) return null;
   return linkTagKey({ attachedByAgent, confirmed, statusOrigin: link.stateOrigin });

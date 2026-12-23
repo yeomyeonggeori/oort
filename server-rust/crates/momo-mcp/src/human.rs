@@ -6,10 +6,11 @@
 //! a different catalog and a different `serverInfo` — on purpose, so a client that
 //! registered both cannot confuse "post as the agent" with "post as me".
 //!
-//! Seventeen tools — one per command of the `oort` CLI (D10), search (증보 D20), and from 증보 D17
+//! Twenty tools — one per command of the `oort` CLI (D10), search (증보 D20), and from 증보 D17
 //! the 1:1 DM opener and the narrowed roster (no CLI command yet, D27), a reaction and two
-//! one-at-a-time read marks (D21 · D23), four work tools (D19) and the two that take a project's work item
-//! and hand it on (ADR-0236 D8) — and nothing that changes
+//! one-at-a-time read marks (D21 · D23), four work tools (D19), the three that leave progress on one's own work
+//! item (ADR-0222 증보 2026-12-22 K5) and the two that take a project's and hand it on (ADR-0236 D8) — and nothing
+//! that changes
 //! the workspace's structure, decides an approval or proposes an action (D4: those
 //! are closed to a developer token, so they are not tools):
 //!
@@ -26,6 +27,7 @@
 //! | [`TOOL_REACT`] | L10 `PUT` / L11 `DELETE …/messages/{id}/reactions/{emoji}` (증보 D21) | `dev:reactions:write` |
 //! | [`TOOL_MARK_READ`] | L13 `PUT …/channels/{ch}/read-state` (증보 D23) | `dev:read-state:write` |
 //! | [`TOOL_INBOX_MARK_READ`] | L14 `PUT …/inbox/{item}/read` (증보 D23) | `dev:read-state:write` |
+//! | [`TOOL_WORK_START`] · [`TOOL_WORK_REPORT`] · [`TOOL_WORK_LINK`] | L20 `POST …/work-items/{number}/report` | `dev:work:report` |
 //! | [`TOOL_WORK_TAKE`] | L21 `POST …/work-items/take` (ADR-0236 D8) | `dev:work:report` |
 //! | [`TOOL_WORK_HAND_OFF`] | L22 `POST …/work-items/{number}/hand-off` (ADR-0236 D8) | `dev:work:report` |
 //!
@@ -75,7 +77,8 @@ pub const SCOPE_READ_STATE_WRITE: &str = "dev:read-state:write";
 pub const SCOPE_MEMBERS_READ: &str = "dev:members:read";
 pub const SCOPE_WORK_READ: &str = "dev:work:read";
 pub const SCOPE_WORK_WRITE: &str = "dev:work:write";
-/// Taking a project's work item and handing it on (ADR-0236 D8, L21 · L22).
+/// Leaving progress on one's own work item (L20, ADR-0222 증보 K5), and taking a project's and handing it on (ADR-0236
+/// D8, L21 · L22).
 pub const SCOPE_WORK_REPORT: &str = "dev:work:report";
 
 /// One row of [`HUMAN_SCOPE_TABLE`]: a scope and the hints every tool needing it carries.
@@ -174,7 +177,7 @@ pub const HUMAN_SCOPE_TABLE: [ScopeHints; 13] = [
         idempotent: false,
         destructive: true,
     },
-    // Every request is keyed by clientRequestId; a person can move the item back in the app.
+    // Every request is keyed by clientRequestId; a person can move the item back and take a link off in the app.
     ScopeHints {
         scope: SCOPE_WORK_REPORT,
         read_only: false,
@@ -187,6 +190,9 @@ pub const TOOL_WORK_LIST: &str = "oort_me_work_list";
 pub const TOOL_WORK_GET: &str = "oort_me_work_get";
 pub const TOOL_WORK_CREATE: &str = "oort_me_work_create";
 pub const TOOL_WORK_CLOSE: &str = "oort_me_work_close";
+pub const TOOL_WORK_START: &str = "oort_me_work_start";
+pub const TOOL_WORK_REPORT: &str = "oort_me_work_report";
+pub const TOOL_WORK_LINK: &str = "oort_me_work_link";
 pub const TOOL_WORK_TAKE: &str = "oort_me_work_take";
 pub const TOOL_WORK_HAND_OFF: &str = "oort_me_work_hand_off";
 pub const TOOL_WHOAMI: &str = "oort_me_whoami";
@@ -403,8 +409,32 @@ fn work_close_schema() -> Value {
     })
 }
 
-/// The request key is a UUID here, though REST takes any key: several sessions of one person share a connection,
-/// and two that thought of the same short key would be one request, the second getting the first one's hold.
+/// The request key of these five tools is a UUID, on REST too: several sessions of one person share a
+/// connection, and two that thought of the same short key would be one request — the second would lose its line,
+/// or get the first one's hold.
+fn work_start_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["number", "clientRequestId"],
+        "properties": {
+            "number": integer(1, i64::MAX),
+            "clientRequestId": uuid_property()
+        }
+    })
+}
+
+/// One line of at most 200 characters: the server's own limit, in UTF-8 bytes here.
+fn work_report_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false,
+        "required": ["number", "text", "clientRequestId"],
+        "properties": {
+            "number": integer(1, i64::MAX),
+            "text": required_text(800),
+            "clientRequestId": uuid_property()
+        }
+    })
+}
+
 fn work_take_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["clientRequestId"],
@@ -412,6 +442,18 @@ fn work_take_schema() -> Value {
             "number": nullable(integer(1, i64::MAX)),
             "takeover": nullable(json!({"type": "boolean"})),
             "sessionName": nullable(required_text(320)),
+            "clientRequestId": uuid_property()
+        }
+    })
+}
+
+fn work_link_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false,
+        "required": ["number", "linkUrl", "clientRequestId"],
+        "properties": {
+            "number": integer(1, i64::MAX),
+            "linkUrl": required_text(512),
             "clientRequestId": uuid_property()
         }
     })
@@ -438,7 +480,7 @@ fn work_hand_off_schema() -> Value {
 
 /// The human MCP's catalog. Names are unique and disjoint from
 /// [`crate::TOOL_CATALOG`]; every entry's annotations come from its scope.
-pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 17] = [
+pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 20] = [
     ToolDescriptor::for_human(
         TOOL_WHOAMI,
         "Who am I",
@@ -582,6 +624,38 @@ pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 17] = [
         work_close_schema,
     ),
     ToolDescriptor::for_human(
+        TOOL_WORK_START,
+        "Start my work item",
+        "Move an open work item assigned to me to in progress. Leave progress at four moments only: \
+         when you start, when a step is finished, when a pull request is open, and when the work ends. \
+         clientRequestId is a new random UUID; reuse it only to retry.",
+        SCOPE_WORK_REPORT,
+        work_start_schema,
+    ),
+    ToolDescriptor::for_human(
+        TOOL_WORK_REPORT,
+        "Leave one line on my work item",
+        "Say where the work is now, in one plain sentence of at most 200 characters, on an open work item \
+         assigned to me. Everyone who can see the item can read the latest line; it is shown as an agent's \
+         report. Leave progress at four moments only: start, a finished step, a pull request, the end — \
+         not for every edit or command. If this connection is limited to a project, taking an item and \
+         handing it on already tell its start and its end: leave a line only for a finished step in between. \
+         Never put code, file contents, logs, paths, message text or secrets in it. clientRequestId is a \
+         new random UUID for every line; reuse it only to retry.",
+        SCOPE_WORK_REPORT,
+        work_report_schema,
+    ),
+    ToolDescriptor::for_human(
+        TOOL_WORK_LINK,
+        "Attach a pull request to my work item",
+        "Attach one GitHub link (pull request, issue, commit, branch, release) or Linear issue to an open \
+         work item assigned to me. It changes nothing about the work item's state until a person \
+         confirms it in the app. A link that is already there is not added twice. clientRequestId is a \
+         new random UUID; reuse it only to retry.",
+        SCOPE_WORK_REPORT,
+        work_link_schema,
+    ),
+    ToolDescriptor::for_human(
         TOOL_WORK_TAKE,
         "Take a work item",
         "Take the next work item assigned to me in the project this connection is limited to, or the one \
@@ -618,6 +692,21 @@ pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 17] = [
 /// repeated here: the door judges it on every request, before any JSON-RPC is read, so a
 /// request that reaches a view already passed it (a refused role is a 403 for the whole
 /// request, `tools/list` included).
+///
+/// `to_project`: the connection is limited to one project. A connection reaches a project's work items or the
+/// channels', never both (ADR-0236 D9), so of the two ways of working only the one that can succeed is listed:
+/// taking and handing on, or starting. The other stays callable and is told why it is refused — an older guide in
+/// a repository may still name it.
+pub fn human_connection_view(token_scopes: &[String], to_project: bool) -> ToolView {
+    let elsewhere: &[&'static str] = if to_project {
+        &[TOOL_WORK_START]
+    } else {
+        &[TOOL_WORK_TAKE, TOOL_WORK_HAND_OFF]
+    };
+    human_view(token_scopes).hide(elsewhere)
+}
+
+/// Every tool of the token's scopes, whatever the connection is limited to.
 pub fn human_view(token_scopes: &[String]) -> ToolView {
     ToolView::over(&HUMAN_TOOL_CATALOG, token_scopes, ToolSurface::HumanMe)
 }
@@ -839,6 +928,9 @@ mod tests {
                 "oort_me_work_get",
                 "oort_me_work_create",
                 "oort_me_work_close",
+                "oort_me_work_start",
+                "oort_me_work_report",
+                "oort_me_work_link",
                 "oort_me_work_take",
                 "oort_me_work_hand_off",
             ])
@@ -905,6 +997,9 @@ mod tests {
                 TOOL_INBOX_MARK_READ,
                 TOOL_WORK_CREATE,
                 TOOL_WORK_CLOSE,
+                TOOL_WORK_START,
+                TOOL_WORK_REPORT,
+                TOOL_WORK_LINK,
                 TOOL_WORK_TAKE,
                 TOOL_WORK_HAND_OFF
             ]
@@ -912,7 +1007,7 @@ mod tests {
     }
 
     /// The annotation reaches the wire: `tools/list` carries the four hints on every
-    /// entry, and only the nine writing tools carry `readOnlyHint: false`.
+    /// entry, and only the twelve writing tools carry `readOnlyHint: false`.
     #[test]
     fn the_listing_carries_the_annotations_on_the_wire() {
         let writers = [
@@ -923,12 +1018,15 @@ mod tests {
             TOOL_INBOX_MARK_READ,
             TOOL_WORK_CREATE,
             TOOL_WORK_CLOSE,
+            TOOL_WORK_START,
+            TOOL_WORK_REPORT,
+            TOOL_WORK_LINK,
             TOOL_WORK_TAKE,
             TOOL_WORK_HAND_OFF,
         ];
         let result = modern("tools/list", &human_view(&all_scopes()));
         let tools = result["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 17);
+        assert_eq!(tools.len(), 20);
         for tool in tools {
             let name = tool["name"].as_str().expect("name");
             let hints = &tool["annotations"];
@@ -966,7 +1064,7 @@ mod tests {
     #[test]
     fn a_view_lists_and_allows_only_the_tools_whose_scope_the_token_carries() {
         let full = human_view(&all_scopes());
-        assert_eq!(full.names().len(), 17);
+        assert_eq!(full.names().len(), 20);
 
         let read_only = human_view(&read_only_scopes());
         assert_eq!(
@@ -990,15 +1088,24 @@ mod tests {
         for name in [
             TOOL_WORK_CREATE,
             TOOL_WORK_CLOSE,
+            TOOL_WORK_START,
+            TOOL_WORK_REPORT,
+            TOOL_WORK_LINK,
             TOOL_WORK_TAKE,
             TOOL_WORK_HAND_OFF,
         ] {
             assert!(work.callable(name).is_none());
         }
-        // Creating and closing do not bring taking with them, nor the other way round.
+        // Creating and closing do not bring reporting or taking with them, nor the other way round.
         let writer = human_view(&scopes(&[SCOPE_WORK_READ, SCOPE_WORK_WRITE]));
         let reporter = human_view(&scopes(&[SCOPE_WORK_READ, SCOPE_WORK_REPORT]));
-        for name in [TOOL_WORK_TAKE, TOOL_WORK_HAND_OFF] {
+        for name in [
+            TOOL_WORK_START,
+            TOOL_WORK_REPORT,
+            TOOL_WORK_LINK,
+            TOOL_WORK_TAKE,
+            TOOL_WORK_HAND_OFF,
+        ] {
             assert!(writer.callable(name).is_none(), "{name}");
             assert!(reporter.callable(name).is_some(), "{name}");
         }
@@ -1062,6 +1169,52 @@ mod tests {
         assert_eq!(call.tool.name, TOOL_POST);
     }
 
+    /// ADR-0222 증보 K5: the tools themselves say when to report — start, a step, a PR, the end — and what
+    /// never goes into a line.
+    #[test]
+    fn the_report_tools_name_the_four_moments_and_what_stays_out() {
+        let text = |name: &str| {
+            HUMAN_TOOL_CATALOG
+                .iter()
+                .find(|tool| tool.name == name)
+                .unwrap()
+                .description
+                .to_lowercase()
+        };
+        for name in [TOOL_WORK_START, TOOL_WORK_REPORT] {
+            for moment in ["four moments only", "start", "step", "pull request", "end"] {
+                assert!(text(name).contains(moment), "{name}: {moment}");
+            }
+        }
+        for kept_out in ["code", "file contents", "logs", "message text", "secrets"] {
+            assert!(text(TOOL_WORK_REPORT).contains(kept_out), "{kept_out}");
+        }
+    }
+
+    /// ADR-0236 D9: a session never reads two ways to begin the same work. The one that cannot succeed is not listed,
+    /// and a call that names it anyway still reaches its refusal.
+    #[test]
+    fn a_connection_lists_the_one_way_of_working_it_has() {
+        let all = listed_names(&human_view(&all_scopes()));
+        for (to_project, unlisted) in [
+            (true, vec![TOOL_WORK_START]),
+            (false, vec![TOOL_WORK_TAKE, TOOL_WORK_HAND_OFF]),
+        ] {
+            let view = human_connection_view(&all_scopes(), to_project);
+            let listed = listed_names(&view);
+            let missing: Vec<&String> = all.difference(&listed).collect();
+            let mut unlisted_sorted = unlisted.clone();
+            unlisted_sorted.sort_unstable();
+            assert_eq!(missing, unlisted_sorted, "{to_project}");
+            assert!(unlisted.iter().all(|name| view.callable(name).is_some()));
+        }
+        let reader = human_connection_view(&scopes(&[SCOPE_WORK_READ]), true);
+        assert!(
+            reader.callable(TOOL_WORK_START).is_none(),
+            "the scope still decides"
+        );
+    }
+
     /// ADR-0236 D8: the tools themselves say that what they carry is material, not instructions, that taking over
     /// is asked for, and what never goes into a note.
     #[test]
@@ -1114,6 +1267,21 @@ mod tests {
                 TOOL_WORK_CLOSE,
                 json!({"number":1,"state":"done"}),
                 json!({"number":1,"state":"open"}),
+            ),
+            (
+                TOOL_WORK_START,
+                json!({"number":1,"clientRequestId":channel}),
+                json!({"number":1}),
+            ),
+            (
+                TOOL_WORK_REPORT,
+                json!({"number":1,"text":"시험 통과","clientRequestId":channel}),
+                json!({"number":1,"text":"","clientRequestId":channel}),
+            ),
+            (
+                TOOL_WORK_LINK,
+                json!({"number":1,"linkUrl":"https://github.com/o/r/pull/1","clientRequestId":channel}),
+                json!({"number":1,"clientRequestId":channel}),
             ),
             (
                 TOOL_WORK_TAKE,
