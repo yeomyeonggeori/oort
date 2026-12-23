@@ -61,6 +61,7 @@ export function BubbleFlowSurface({flags}: {flags: string}): React.JSX.Element {
       setFrom(at => Math.max(0, at - 50));
       setTimeout(() => (busy.current = false), 250);
     }, 120);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 재는 조건(flags)은 화면이 서 있는 동안 바뀌지 않는다
   }, []);
   useEffect(() => {
     const at = num('scroll', 0);
@@ -70,6 +71,7 @@ export function BubbleFlowSurface({flags}: {flags: string}): React.JSX.Element {
       list?.scrollToOffset({offset: Math.max(0, (list._listRef?._scrollMetrics?.offset ?? 0) - at), animated: false});
     }, 1800);
     return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 재는 조건(flags)은 화면이 서 있는 동안 바뀌지 않는다
   }, []);
   useEffect(() => {
     if (!has('run')) return undefined;
@@ -102,6 +104,7 @@ export function BubbleFlowSurface({flags}: {flags: string}): React.JSX.Element {
       clearTimeout(start);
       cancelAnimationFrame(frame);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 재는 조건(flags)은 화면이 서 있는 동안 바뀌지 않는다
   }, []);
   useEffect(() => {
     if (!has('where')) return undefined;
@@ -111,6 +114,7 @@ export function BubbleFlowSurface({flags}: {flags: string}): React.JSX.Element {
       void fetch(`http://${String(sink)}/where`, {method: 'POST', body: JSON.stringify({flags, m, left: m ? Math.round(m.contentHeight - m.viewportHeight - m.offsetY) : null})}).catch(noop);
     }, 4000);
     return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 재는 조건(flags)은 화면이 서 있는 동안 바뀌지 않는다
   }, []);
   const inset = insets.top + CONV.headHeight;
   return (
