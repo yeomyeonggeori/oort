@@ -978,7 +978,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                   // 머리 계산 값
                   expect(m.header.h1FontSize, `${tag} h1 fs`).toBe("17px");
                   expect(m.header.h1FontWeight, `${tag} h1 fw`).toBe("600");
-                  expect(m.header.titleRowHeight, `${tag} titleRow h`).toBe(28);
+                  expect(m.header.titleRowHeight, `${tag} titleRow h`).toBe(32);
                   expect(m.header.titleToTabsGap, `${tag} gap`).toBe(6);
                   expect(m.header.paddingTop, `${tag} pt`).toBe("12px");
                   expect(m.header.paddingLeft, `${tag} pl`).toBe("20px");
@@ -1017,7 +1017,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
 
                   if (role === "operator") {
                     expect(m.primaryButtonCount, `${tag} primary`).toBe(1);
-                    expect(m.header.createBtnHeight, `${tag} create h`).toBe(28);
+                    expect(m.header.createBtnHeight, `${tag} create h`).toBe(32);
                     expect(m.cohostedCount, `${tag} cohosted`).toBe(1);
                     expect(m.heroAvatarSize, `${tag} hero avatar`).toEqual([44, 44]);
                     expect(m.otherAvatarSize, `${tag} other avatar`).toEqual([24, 24]);

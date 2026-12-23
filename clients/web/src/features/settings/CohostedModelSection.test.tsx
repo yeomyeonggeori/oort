@@ -279,15 +279,15 @@ describe("CohostedModelSection", () => {
     expect(restClasses).not.toContain("underline");
     expect(restClasses).not.toContain("-ml-3");
     expect(restClasses).toContain("press");
-    expect(restClasses).not.toContain("bg-surface-muted");
+    expect(restClasses).not.toContain("bg-control");
     expect(toggle?.getAttribute("aria-pressed")).toBe("false");
 
-    // 고른 상태(aria-pressed="true")에서는 공용 단추 secondary 채움(bg-surface-muted)과 눌림(press)이 선다(#6624).
+    // 고른 상태(aria-pressed="true")에서는 공용 단추 secondary 채움(bg-control)과 눌림(press)이 선다(#6624).
     await act(async () => toggle?.click());
     const activeClasses = (q("ai-cohosted-model-toggle")?.className ?? "").split(/\s+/);
     expect(q("ai-cohosted-model-toggle")?.getAttribute("aria-pressed")).toBe("true");
     expect(activeClasses).toContain("press");
-    expect(activeClasses).toContain("bg-surface-muted");
+    expect(activeClasses).toContain("bg-control");
     expect(activeClasses).not.toContain("underline");
     await act(async () => q("ai-cohosted-model-toggle")?.click());
 
@@ -305,11 +305,11 @@ describe("CohostedModelSection", () => {
     expect(toggle).not.toBeNull();
     expect(toggle?.getAttribute("aria-pressed")).toBe("false");
     expect((toggle?.className ?? "").split(/\s+/)).toContain("press");
-    expect((toggle?.className ?? "").split(/\s+/)).not.toContain("bg-surface-muted");
+    expect((toggle?.className ?? "").split(/\s+/)).not.toContain("bg-control");
 
     await act(async () => toggle?.click());
     expect(q("ai-cohosted-model-toggle")?.getAttribute("aria-pressed")).toBe("true");
     expect((q("ai-cohosted-model-toggle")?.className ?? "").split(/\s+/)).toContain("press");
-    expect((q("ai-cohosted-model-toggle")?.className ?? "").split(/\s+/)).toContain("bg-surface-muted");
+    expect((q("ai-cohosted-model-toggle")?.className ?? "").split(/\s+/)).toContain("bg-control");
   });
 });

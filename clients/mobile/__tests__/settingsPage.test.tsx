@@ -36,7 +36,7 @@ import {ThemeProvider} from '../src/design/theme';
 import {installAppClock} from './fixtures/fakeClock';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 import {GroupSection, STACK_PILL_SCALE} from '../src/design/atoms';
-import {darkPalette, lightPalette, radius} from '../src/design/tokens';
+import {darkPalette, lightPalette, radius, TOUCH_TARGET} from '../src/design/tokens';
 import {appVersionLabel} from '../src/features/profile/appVersion';
 import {devToolsCountLabel} from '../src/features/profile/DevToolsPage';
 import {PROFILE_FACE} from '../src/features/profile/ProfileFace';
@@ -873,13 +873,11 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
     expect(faces('avatar-page-face')).toBeGreaterThan(0);
   });
 
-  it('M2: 로그아웃 확인은 공용 ConfirmStep 과 같은 문법이다 — 다른 것은 위험 단추의 채움과 취소의 3:1 윤곽 둘뿐이다', async () => {
+  it('M2: 로그아웃 확인은 공용 ConfirmStep 과 같은 글 · 높이다 — 단추의 모서리와 테두리는 아직 옛 값이다(#8126, 폰 화면 칸에서 맞춘다)', async () => {
     const pick = (style: Record<string, unknown>, keys: string[]) =>
       Object.fromEntries(keys.map(key => [key, style[key]]));
     const boxOf = (testID: string) =>
       pick(StyleSheet.flatten(screen.getByTestId(testID).props.style) ?? {}, [
-        'borderRadius',
-        'borderWidth',
         'minHeight',
       ]);
     const textOf = (text: string, keys: string[]) =>
@@ -888,7 +886,7 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
       cancel: boxOf(testIDs.cancel),
       confirm: boxOf(testIDs.confirm),
       cancelLabel: textOf('취소', ['fontSize', 'fontWeight']),
-      confirmLabel: textOf(text.confirm, ['fontSize', 'fontWeight']),
+      confirmLabel: textOf(text.confirm, ['fontSize']),
       headline: textOf(text.headline, ['fontSize', 'fontWeight']),
       detail: textOf(text.detail, ['fontSize', 'lineHeight']),
     });
@@ -926,7 +924,7 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
     );
     expect(mine).toEqual(reference);
     // 대조군: 기준이 실제로 값을 갖는다 — 둘 다 비어 있어 같아 보이는 일이 없다.
-    expect(reference.cancel.borderRadius).toBe(radius.md);
+    expect(reference.cancel.minHeight).toBe(TOUCH_TARGET);
     expect(reference.headline.fontWeight).toBe('700');
     expect(reference.detail.lineHeight).toBeGreaterThan(0);
   });

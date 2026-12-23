@@ -16,6 +16,7 @@ import {buttonShapeRadius} from '@momo/core/design/buttonShape';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   BUTTON,
+  controlLook,
   DANGER_DISABLED_OPACITY,
   DISABLED_OPACITY,
   font,
@@ -29,7 +30,6 @@ import {
   type Palette,
 } from './tokens';
 import {LiftedPressable} from './LiftedPress';
-import {circleLook} from './sheetModel';
 import {HOME_ICON_SIZE, HOME_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
 import {useButtonShape, usePalette, useStyles} from './theme';
 import {PULL_FILL} from './pullRefresh';
@@ -269,8 +269,7 @@ export function TapRow({
 //
 //   주      `PrimaryButton`  잉크 채움(`primary` · `onPrimary`). 주 행동은 잉크다 — 커스텀 강조색(ADR-0174)이 칠하지
 //                             않는다(ADR-0189 D3 「주 버튼 검정」, #5100). 신호색(`accent`)은 안 읽음·경계·커서이지 주 행동이 아니다.
-//   보조    `OutlineButton`  카드 위는 `surfaceMuted`, 바닥·시트 위는 알약 문법(`circleLook`: 라이트 `surface` + 쉼 그림자, 다크 `surfaceMuted` + 가장자리)
-//                             · `text`. 이름은 옛 모양(테두리)에서 왔고 호출 모양을 지키려고 둔다.
+//   보조    `OutlineButton`  `controlLook` 면 + 1px 테두리(ADR-0189 증보 9) · `text`. 바닥 · 시트 · 카드 · 옅은 상자에서 한 모양이다.
 //   조용한  `QuietButton`    채움 없음(`text`). 막대 끝의 「뒤로」·「취소」·언어 칩.
 //   위험    `DangerButton`   빨강 채움(`dangerFill` · `onDangerFill`). 되돌리기 어려운 행동의 확인.
 //
@@ -328,8 +327,6 @@ const SMALL_SLOP = {top: slopTo(BUTTON.smallHeight), bottom: slopTo(BUTTON.small
 
 function ButtonFace({
   kind,
-  onCard,
-  onMuted,
   label,
   onPress,
   onLongPress,
@@ -346,7 +343,7 @@ function ButtonFace({
   accessibilityHint,
   expanded,
   testID,
-}: ButtonProps & {kind: ButtonKind; onCard?: boolean; onMuted?: boolean}): React.JSX.Element {
+}: ButtonProps & {kind: ButtonKind}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const buttonShape = useButtonShape();
@@ -379,11 +376,7 @@ function ButtonFace({
         small && styles.btnSmall,
         size === 'large' && styles.btnLarge,
         {borderRadius},
-        onMuted
-          ? styles.btnSecondaryOnMuted
-          : onCard
-            ? styles.btnSecondaryOnCard
-            : styles[BUTTON_FILL[kind]],
+        styles[BUTTON_FILL[kind]],
         flush === 'start' && styles.btnFlushStart,
         flush === 'end' && styles.btnFlushEnd,
         locked && (kind === 'danger' ? styles.btnDangerLocked : styles.btnLocked),
@@ -546,13 +539,12 @@ export function ErrorState({
       </Text>
       {detail ? <Text style={styles.stateDetail}>{detail}</Text> : null}
       {onRetry ? (
-        <Pressable
-          accessibilityRole="button"
+        <OutlineButton
+          label={retryLabel}
+          size="small"
           onPress={onRetry}
-          style={({pressed}) => [styles.retry, pressed && styles.pressed]}
-          testID={testID ? `${testID}-retry` : undefined}>
-          <Text style={styles.retryLabel}>{retryLabel}</Text>
-        </Pressable>
+          testID={testID ? `${testID}-retry` : undefined}
+        />
       ) : null}
     </View>
   );
@@ -655,7 +647,10 @@ export function Sentence(
   return <Text lineBreakStrategyIOS="hangul-word" {...rest} style={withLineHeadroom(style)} />;
 }
 
-/** 보조 — 옅은 채움. 주 행동 곁의 다른 길(「취소」·「다시 불러오기」). */
+/**
+ * 보조 — 면 + 옅은 테두리. 주 행동 곁의 다른 길(「취소」·「다시 불러오기」). 주 단추와 나란하면 왼쪽에 둔다(주 단추는 오른쪽 끝).
+ * `onCard` · `onMuted` 는 바탕마다 모양이 다르던 때의 이름이다. 이제 어디서나 한 모양이라 아무것도 바꾸지 않는다(ADR-0189 증보 9). 새로 쓰지 않는다.
+ */
 export function OutlineButton(
   buttonProps: ButtonProps & {onCard?: boolean; onMuted?: boolean},
 ): React.JSX.Element {
@@ -692,13 +687,14 @@ export function FailureBanner({
       testID={testID}>
       <Sentence style={styles.failureText}>{message}</Sentence>
       {onRetry ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onRetry}
-          style={({pressed}) => [styles.retry, pressed && styles.pressed]}
-          testID={testID ? `${testID}-retry` : undefined}>
-          <Text style={styles.retryLabel}>{retryLabel}</Text>
-        </Pressable>
+        <View style={styles.retryRow}>
+          <OutlineButton
+            label={retryLabel}
+            size="small"
+            onPress={onRetry}
+            testID={testID ? `${testID}-retry` : undefined}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -909,22 +905,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   btnSmall: {minHeight: BUTTON.smallHeight, paddingHorizontal: BUTTON.smallPadX},
   btnPrimary: {backgroundColor: color.primary},
-  // 바닥·시트에서는 시트 위 알약 문법을 쓴다(`circleLook`, phone-sheets §4): 라이트는 `surface` + 쉼 그림자, 다크는 한 단 위
-  // `surfaceMuted` + 가장자리 한 줄. 시안이 적은 `surfaceMuted` 만으로는 라이트의 바닥·시트와 같은 색이 되어(흑연·노을 1.000:1, 새벽하늘
-  // 시트 위 1.009:1) 보조 단추가 조용한 단추와 갈리지 않았다 — #5170 L1 이 잠긴 주 단추에서 잰 것과 같은 함정이다.
   btnSecondary: {
-    backgroundColor: circleLook(color).fill,
-    borderColor: circleLook(color).ring,
-    borderWidth: StyleSheet.hairlineWidth,
-    boxShadow: color.elevationRest,
-  },
-  btnSecondaryOnCard: {backgroundColor: color.surfaceMuted},
-  // 옅은 상자(`surfaceMuted`, 예: 승인 확인 상자) 위 보조 단추: 바탕과 갈리는 `surface` 채움 +
-  // 3:1 컨트롤 경계선(`textFaint`)으로 밝게·어둡게 모두 경계를 구분하되 주·위험 단추보다 약한 위계를 지킨다(#7512).
-  btnSecondaryOnMuted: {
-    backgroundColor: color.surface,
+    backgroundColor: controlLook(color).fill,
+    borderColor: controlLook(color).line,
     borderWidth: 1,
-    borderColor: color.textFaint,
   },
   btnQuiet: {},
   btnDanger: {backgroundColor: color.dangerFill},
@@ -958,15 +942,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   stateHeadline: {fontSize: font.body, color: color.text, fontWeight: '600'},
   stateHeadlineDanger: {color: color.danger},
   stateDetail: {fontSize: font.label, color: color.textMuted, lineHeight: 20},
-  retry: {
-    ...hitStyle,
-    paddingHorizontal: space.md,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: color.border,
-    alignSelf: 'flex-start',
-  },
-  retryLabel: {color: color.accentText, fontSize: font.label, fontWeight: '600'},
   notice: {
     marginHorizontal: SAFE_GUTTER,
     marginVertical: space.md,
@@ -1002,6 +977,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderColor: color.dangerBorder,
     gap: space.sm,
   },
+  retryRow: {flexDirection: 'row'},
   failureText: {color: color.dangerText, fontSize: font.label, lineHeight: 20},
   sectionLabel: {
     paddingHorizontal: SAFE_GUTTER,

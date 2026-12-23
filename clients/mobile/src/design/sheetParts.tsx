@@ -34,6 +34,8 @@ import {
   radius,
   SAFE_GUTTER,
   SHEET,
+  controlLook,
+  DANGER_DISABLED_OPACITY,
   space,
   TOUCH_TARGET,
   type Palette,
@@ -706,7 +708,7 @@ export function ActionTileRow({children}: {children: React.ReactNode}): React.JS
 /**
  * 시트 안의 **확인 단계** — 되돌릴 수 없는 일(지우기·나가기) 앞의 한 번 더 (#4318).
  *
- * 카드(머리말 + 설명 + 실패 한 줄) 아래에 「취소」와 위험 단추가 한 줄로 선다. 두 시트(메시지 행동·대화 행 행동)에
+ * 카드(머리말 + 설명 + 실패 한 줄) 아래에 「취소」(보조)와 위험 단추(빨강 채움, 오른쪽)가 한 줄로 선다. 두 시트(메시지 행동·대화 행 행동)에
  * 같은 블록이 복사돼 있던 것을 부품으로 모았다 — 확인 단계는 #4458 이 더 만난다. 규칙:
  *   - **실패는 확인 단계 안에서 말한다**(`error`, 시트를 닫지 않는다). 토스트가 아니다. 새로 서면 보조기술이 읽어
  *     준다(iOS 는 `alert` 역할만으로는 나타날 때 낭독하지 않는다).
@@ -774,8 +776,8 @@ export function ConfirmStep({
   detailReserve?: readonly string[];
   cancelLabel?: string;
   /**
-   * 이미 떠 있는 판(꾹 누르기 메뉴) 안에 선다(#8126, 확정 시안 phone-ui-a). 판이 곧 카드라 카드를 한 겹 더 두지 않고, 단추는 테두리 없는 알약
-   * 둘이다. 큰 글자에서는 좁은 판에 나란히 들어가지 않아 위아래로 선다.
+   * 이미 떠 있는 판(꾹 누르기 메뉴) 안에 선다(#8126, 확정 시안 phone-ui-a). 판이 곧 카드라 카드를 한 겹 더 두지 않고, 단추는 다른 확인과
+   * 같은 알약 둘이다. 큰 글자에서는 좁은 판에 나란히 들어가지 않아 위아래로 선다.
    */
   inMenu?: boolean;
   onCancel: () => void;
@@ -860,7 +862,6 @@ export function ConfirmStep({
           onPress={onCancel}
           style={({pressed}) => [
             styles.secondary,
-            inMenu && styles.menuSecondary,
             stacked && styles.menuStackButton,
             pressed && styles.confirmPressed,
             cancelDisabled && styles.rowDisabled,
@@ -879,13 +880,12 @@ export function ConfirmStep({
           }}
           style={({pressed}) => [
             styles.destructive,
-            inMenu && styles.menuDestructive,
             stacked && styles.menuStackButton,
             pressed && styles.confirmPressed,
-            confirmDisabled && !pending && styles.rowDisabled,
+            confirmDisabled && !pending && styles.destructiveLocked,
           ]}
           testID={confirmTestID}>
-          <Sentence style={[styles.destructiveLabel, inMenu && styles.menuDestructiveLabel]}>{pending ? pendingLabel : confirmLabel}</Sentence>
+          <Sentence style={styles.destructiveLabel}>{pending ? pendingLabel : confirmLabel}</Sentence>
         </Pressable>
       </View>
     </>
@@ -1169,9 +1169,10 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
       // r6-M2: 라벨이 테두리에 붙지 않게 가로 여백을 준다(큰 글씨에서 두 줄이 될 때).
       paddingHorizontal: space.sm,
-      borderRadius: radius.md,
+      borderRadius: radius.pill,
       borderWidth: 1,
-      borderColor: color.border,
+      borderColor: controlLook(color).line,
+      backgroundColor: controlLook(color).fill,
     },
     // r6-M2: `Sentence`(hangul-word)라 AX5 에서 「채널 나 / 가기」가 아니라 「채널 / 나가기」로 어절 단위로 접는다.
     secondaryLabel: {fontSize: font.label, color: color.text, fontWeight: '600', textAlign: 'center'},
@@ -1181,21 +1182,18 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: space.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: color.dangerBorder,
-      backgroundColor: color.dangerSurface,
+      borderRadius: radius.pill,
+      backgroundColor: color.dangerFill,
     },
-    destructiveLabel: {fontSize: font.label, color: color.danger, fontWeight: '700', textAlign: 'center'},
+    // 채움과 낱말이 함께 흐려져도 낱말 대비 3:1 을 지킨다(`DangerButton` 의 잠김과 같은 값).
+    destructiveLocked: {opacity: DANGER_DISABLED_OPACITY},
+    destructiveLabel: {fontSize: font.label, color: color.onDangerFill, fontWeight: '600', textAlign: 'center'},
     confirmPressed: {opacity: 0.6},
     // 판 안의 확인(`inMenu`): 여백은 메뉴 줄의 글자 열(`space.lg`)에 맞춘다.
     menuBody: {gap: space.xs, paddingHorizontal: space.lg, paddingTop: space.lg},
     menuRow: {paddingHorizontal: space.md, paddingBottom: space.md},
     menuStack: {flexDirection: 'column'},
     menuStackButton: {flex: 0, paddingVertical: space.sm},
-    menuSecondary: {borderWidth: 0, borderRadius: radius.pill, backgroundColor: color.surfaceMuted},
-    menuDestructive: {borderWidth: 0, borderRadius: radius.pill, backgroundColor: color.dangerFill},
-    menuDestructiveLabel: {color: color.onDangerFill},
     scrollContent: {
       paddingHorizontal: SAFE_GUTTER,
       // 머리 줄 아래 숨 쉴 틈 — 원 아래 끝에서 첫 내용까지 6 + 12 = 18(`SHEET.bodyTop`).

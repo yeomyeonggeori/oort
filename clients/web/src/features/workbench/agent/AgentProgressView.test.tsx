@@ -167,7 +167,7 @@ describe("approval.auto_allowed line (#3152)", () => {
       [...host!.querySelectorAll<HTMLButtonElement>('button[data-testid^="agent-permission-"]')]
         .map((button) => button.dataset.testid)
         .filter((testId) => testId === "agent-permission-allow" || testId === "agent-permission-reject")
-    ).toEqual(["agent-permission-allow", "agent-permission-reject"]);
+    ).toEqual(["agent-permission-reject", "agent-permission-allow"]);
     expect(decide).not.toHaveBeenCalled();
   });
 });

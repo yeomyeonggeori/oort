@@ -644,7 +644,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.history": [
     {
       "type": 0,
-      "value": "交接记录"
+      "value": "阶段记录"
     }
   ],
   "workItems.flow.holderUnread": [
@@ -686,7 +686,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.noNote": [
     {
       "type": 0,
-      "value": "没有交接记录"
+      "value": "没有阶段记录"
     }
   ],
   "workItems.flow.noStage": [
@@ -828,19 +828,19 @@ export const catalog: MessageCatalog = {
   "workItems.flow.release": [
     {
       "type": 0,
-      "value": "释放"
+      "value": "停止处理"
     }
   ],
   "workItems.flow.releaseBody": [
     {
       "type": 0,
-      "value": "正在处理的工具将无法再移交，其他工具可以接手。"
+      "value": "其他工具可以接手。"
     }
   ],
   "workItems.flow.releaseTitle": [
     {
       "type": 0,
-      "value": "释放此工作？"
+      "value": "停止处理此工作？"
     }
   ],
   "workItems.flow.requestChange": [
@@ -2196,7 +2196,7 @@ export const catalog: MessageCatalog = {
   "workItems.project.stageReview": [
     {
       "type": 0,
-      "value": "检查"
+      "value": "审阅"
     }
   ],
   "workItems.project.stages": [

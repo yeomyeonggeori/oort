@@ -12,9 +12,9 @@ import { Tooltip } from "@/design/ui/tooltip";
  *   · 가득 참   — 공용 `Button` 중립 종류(`variant="secondary"`) + `aria-disabled="true"`(초점 · 툴팁 유지, 이유 낭독) ·
  *                 자물쇠 + 「가득 찼어요」.
  *
- * 글자 크기는 공용 `Button size="sm"`의 뜻에 맞는 `text-meta`(12px)를 그대로 쓴다(코드용 `text-code` 금지).
+ * 글자 크기는 공용 `Button size="sm"`의 글자(`button-text-sm`, 13px)를 그대로 쓴다(코드용 `text-code` 금지).
  * `placement="header"`는 칩과 같은 높이(`h-control`, 32px)와 좁은 머리(`< 29rem`) 원형 아이콘 접힘(`channel-head-join-pill`)을 얹고,
- * `placement="card"`는 카드 줄 높이(`h-control-sm`, 28px) 그대로 선다.
+ * `placement="card"`는 공용 작은 단추 높이(32px) 그대로 선다.
  */
 export function HuddleJoinPill({
   testId,
@@ -49,7 +49,7 @@ export function HuddleJoinPill({
           data-testid={testId}
           data-huddle-locked="true"
           className={cn(
-            "shrink-0 cursor-not-allowed gap-1 font-semibold text-ink-muted hover:bg-surface-muted aria-disabled:active:transform-none",
+            "shrink-0 cursor-not-allowed gap-1 font-semibold text-ink-muted hover:bg-control aria-disabled:active:transform-none",
             headerClass
           )}
         >

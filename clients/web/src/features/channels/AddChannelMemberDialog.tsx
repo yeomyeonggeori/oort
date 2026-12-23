@@ -167,9 +167,8 @@ function CandidateRow({
           // 오프라인만 진짜 disabled다 — 이유는 위 배너가 이미 말한다.
           <Button
             size="sm"
-            variant="ghost"
-            // 묶음 바탕(`bg-sheet`) 위에서는 보조 채움이 묻힌다(밝게 약 1.01): 시트 위 문법(면 + rest 그림자)으로 선다.
-            className="shrink-0 bg-surface shadow-sm"
+            variant="secondary"
+            className="shrink-0"
             disabled={offline}
             aria-busy={pending || undefined}
             aria-label={formatMessage("channels.memberAdd.addAria", {

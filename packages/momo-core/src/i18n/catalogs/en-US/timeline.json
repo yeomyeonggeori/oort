@@ -320,7 +320,7 @@
   "timeline.workTool.jobsClaim": "Claim work",
   "timeline.workTool.jobStart": "Report work started",
   "timeline.workTool.jobRenew": "Extend the claim",
-  "timeline.workTool.jobRelease": "Release work",
+  "timeline.workTool.jobRelease": "Stop work",
   "timeline.workTool.runEvent": "Report progress",
   "timeline.workTool.runComplete": "Report completion",
   "timeline.workTool.actionPropose": "Request approval",

@@ -302,7 +302,7 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
                   lineStrongColor: probe("border border-line-strong", "borderTopColor"),
                   btnHeight: Math.round(bRect.height),
                   btnBg: bCs.backgroundColor,
-                  surfaceMutedBg: probe("bg-surface-muted", "backgroundColor"),
+                  surfaceMutedBg: probe("bg-control", "backgroundColor"),
                   activeTestId: (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null,
                 };
               });
@@ -323,7 +323,7 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
               expect(collapsed.whenBorderColor, `${label} collapsed row border --line-strong`).toBe(
                 collapsed.lineStrongColor
               );
-              expect(collapsed.btnHeight, `${label} change-time button height 28`).toBe(28);
+              expect(collapsed.btnHeight, `${label} change-time button height 32`).toBe(32);
               expect(collapsed.btnBg, `${label} change-time button secondary fill`).toBe(
                 collapsed.surfaceMutedBg
               );

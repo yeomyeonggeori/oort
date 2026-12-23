@@ -44,7 +44,7 @@ const JIHU = member(humanId(2), "한지후", { kind: "human" });
 const SEOYEON = member(humanId(0), "이서연", { kind: "human" });
 const JIHUN = member(uuid(0xb1), "박지훈", { kind: "human", avatarUrl: photo });
 
-const STAGES = [{ name: "정하기" }, { name: "만들기" }, { name: "살펴보기" }, { name: "확인", person: true }, { name: "내보내기" }];
+const STAGES = [{ name: "정하기" }, { name: "만들기" }, { name: "검토" }, { name: "확인", person: true }, { name: "출시" }];
 const face = (of: RosterMember, off = false) => <MemberAvatar member={of} size="sm" off={off} />;
 const agent = (of: RosterMember, group: string, rest: Partial<PickerItem>): PickerItem => ({
   id: of.id, label: of.displayName, lead: face(of, rest.locked !== undefined), group, ...rest,
@@ -179,7 +179,7 @@ function Properties({ mode = "filled" }: { mode?: "filled" | "empty" | "states" 
       <WorkProperty name={name.agent} value={filled ? "모아" : undefined} lead={<MemberAvatar member={MOA} size="xs" />} busy={mode === "states"}>
         {plain(AGENT_ITEMS, name.agent, [MOA.id])}
       </WorkProperty>
-      <WorkProperty name={name.stage} value={filled ? "살펴보기" : undefined} locked={mode === "states" ? "터미널에서 정하는 프로젝트예요" : undefined}>
+      <WorkProperty name={name.stage} value={filled ? "검토" : undefined} locked={mode === "states" ? "터미널에서 정하는 프로젝트예요" : undefined}>
         {plain(STAGE_ITEMS, name.stage, ["2"], "sm")}
       </WorkProperty>
       <WorkProperty name={name.priority} value={filled ? formatMessage("workItems.workPriority.high") : undefined} lead={<PriorityMark priority="high" />}>

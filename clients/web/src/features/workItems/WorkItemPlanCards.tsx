@@ -96,7 +96,7 @@ function PlanView({ workspaceId, number, card, nameOf }: { workspaceId: string; 
       {part("workItems.plan.deliverables", card.deliverables)}
       {part("workItems.plan.ifBlocked", card.ifBlocked)}
       {actions.length > 0 && (
-        // 차례는 「진행 · 고치기 · 그만」(시안 W1d): 고치기는 결정 부품이 두 결정 단추 사이에 내준 자리에 선다.
+        // 차례는 「그만 · 고치기 · 진행」(ADR-0189 증보 9 — 주 단추는 오른쪽 끝): 고치기는 결정 부품이 두 결정 단추 사이에 내준 자리에 선다.
         <ApprovalActions approvalId={card.approvalId} lead="" className="px-0 pt-2" testIdPrefix="work-item-plan"
           verbs={{ approve: formatMessage("workItems.plan.proceed"), reject: formatMessage("workItems.plan.stop") }}
           onSettled={() => void client.invalidateQueries({ queryKey: eventsKey })}

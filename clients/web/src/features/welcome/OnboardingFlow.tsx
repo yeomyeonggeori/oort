@@ -478,9 +478,9 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
             {canGoBack && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 size="icon"
-                className="tap-target bg-surface shadow-sm"
+                className="tap-target"
                 aria-label={formatMessage("onboarding.flow.back")}
                 onClick={back}
                 data-testid="onboarding-flow-back"

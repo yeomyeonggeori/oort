@@ -39,6 +39,7 @@ import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import { assertOwnOrigin, bindCredential } from "@momo/core/lib/requestBinding";
 import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Card } from "@/design/ui/card";
 import { Input } from "@/design/ui/input";
 import { SecretInput } from "@/design/ui/secret-input";
@@ -699,7 +700,7 @@ export function OnboardingReadinessCard({
   const renderRecheckOnly = (testId: string, detailKey: (typeof ONBOARDING_READINESS_KEYS)[keyof typeof ONBOARDING_READINESS_KEYS]) => (
     <div className="flex min-w-0 flex-col gap-3" data-testid={testId}>
       <p className="onboarding-readiness-detail">{formatMessage(detailKey)}</p>
-      <div className="onboarding-readiness-actions">
+      <ButtonRow className="onboarding-readiness-actions">
         <Button
           type="button"
           size="sm"
@@ -721,7 +722,7 @@ export function OnboardingReadinessCard({
         >
           {formatMessage(ONBOARDING_READINESS_KEYS.later)}
         </Button>
-      </div>
+      </ButtonRow>
     </div>
   );
 
@@ -1014,7 +1015,7 @@ export function OnboardingReadinessCard({
                     {signingError}
                   </p>
                 )}
-                <div className="onboarding-readiness-actions">
+                <ButtonRow className="onboarding-readiness-actions">
                   <Button
                     type="submit"
                     size="sm"
@@ -1041,7 +1042,7 @@ export function OnboardingReadinessCard({
                   >
                     {formatMessage(ONBOARDING_READINESS_KEYS.later)}
                   </Button>
-                </div>
+                </ButtonRow>
               </form>
             ))}
 
@@ -1082,7 +1083,7 @@ export function OnboardingReadinessCard({
                     {hostError}
                   </p>
                 )}
-                <div className="onboarding-readiness-actions">
+                <ButtonRow className="onboarding-readiness-actions">
                   <Button
                     type="button"
                     size="sm"
@@ -1106,7 +1107,7 @@ export function OnboardingReadinessCard({
                   >
                     {formatMessage(ONBOARDING_READINESS_KEYS.later)}
                   </Button>
-                </div>
+                </ButtonRow>
               </div>
             ))}
 
@@ -1138,7 +1139,7 @@ export function OnboardingReadinessCard({
                     {hostError}
                   </p>
                 )}
-                <div className="onboarding-readiness-actions">
+                <ButtonRow className="onboarding-readiness-actions">
                   {currentStep === "host_offline" && localHost?.running === false ? (
                     <Button
                       type="button"
@@ -1174,7 +1175,7 @@ export function OnboardingReadinessCard({
                   >
                     {formatMessage(ONBOARDING_READINESS_KEYS.later)}
                   </Button>
-                </div>
+                </ButtonRow>
               </div>
             ))}
 
@@ -1192,7 +1193,7 @@ export function OnboardingReadinessCard({
                 <code className="onboarding-readiness-code" data-testid="readiness-adapter-command">
                   {ACP_ADAPTER_INSTALL_COMMAND[harness]}
                 </code>
-                <div className="onboarding-readiness-actions">
+                <ButtonRow className="onboarding-readiness-actions">
                   <Button
                     type="button"
                     size="sm"
@@ -1229,7 +1230,7 @@ export function OnboardingReadinessCard({
                   >
                     {formatMessage(ONBOARDING_READINESS_KEYS.later)}
                   </Button>
-                </div>
+                </ButtonRow>
               </div>
             ))}
 
@@ -1244,7 +1245,7 @@ export function OnboardingReadinessCard({
                 <p className="onboarding-readiness-detail">
                   {formatMessage(ONBOARDING_READINESS_KEYS.allowlistDetail)}
                 </p>
-                <div className="onboarding-readiness-actions">
+                <ButtonRow className="onboarding-readiness-actions">
                   <Button
                     type="button"
                     size="sm"
@@ -1266,7 +1267,7 @@ export function OnboardingReadinessCard({
                   >
                     {formatMessage(ONBOARDING_READINESS_KEYS.later)}
                   </Button>
-                </div>
+                </ButtonRow>
               </div>
             ))}
 
@@ -1281,7 +1282,7 @@ export function OnboardingReadinessCard({
                     : ONBOARDING_READINESS_KEYS.toolLoginUnknown
                 )}
               </p>
-              <div className="onboarding-readiness-actions">
+              <ButtonRow className="onboarding-readiness-actions">
                 {harness === "claude" && currentStatus === "missing" && onOpenToolLogin ? (
                   <>
                     <Button
@@ -1329,7 +1330,7 @@ export function OnboardingReadinessCard({
                 >
                   {formatMessage(ONBOARDING_READINESS_KEYS.later)}
                 </Button>
-              </div>
+              </ButtonRow>
             </div>
           )}
         </div>

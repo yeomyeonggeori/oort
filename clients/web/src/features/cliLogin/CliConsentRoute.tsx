@@ -11,6 +11,7 @@ import { Loader2 } from "lucide-react";
 import type { LoginResponse } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { SecretInput } from "@/design/ui/secret-input";
 import { ConnectPage } from "@/features/auth/ConnectPage";
 import { LoginNoticeRow } from "@/features/auth/connectParts";
@@ -703,7 +704,7 @@ function ConsentBody({
         aria-disabled+opacity-50 은 disabled 로 포커스를 떨구지 않고 사유를 화면에
         남기기 위해서다. 거절은 비밀번호 없이도 눌린다(아무 권한도 열지 않는다).
       */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <ButtonRow className="justify-end">
         <Button
           type="submit"
           aria-disabled={!canApprove || undefined}
@@ -730,7 +731,7 @@ function ConsentBody({
             deny.isPending ? CLI_CONSENT_DENY_BUSY_KEY : CLI_CONSENT_DENY_LABEL_KEY
           )}
         </Button>
-      </div>
+      </ButtonRow>
     </form>
   );
 }

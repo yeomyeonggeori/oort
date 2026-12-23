@@ -199,7 +199,7 @@ describe("띠 위 규칙 (노을띠 `band`, themes-2.0 §3)", () => {
   });
 
   it("흰 면 채움 클래스를 든 사이드바 자식은 band-surface 없이도 같은 역할을 되찾는다", () => {
-    const fills = rule(".sidebar-drawer :is(.bg-surface, .bg-surface-muted, .bg-surface-raised) {");
+    const fills = rule(".sidebar-drawer :is(.bg-surface, .bg-surface-muted, .bg-surface-raised, .bg-control) {");
     const body = (text: string) =>
       [...text.matchAll(/--([a-z-]+): var\(--\1-base\);/g)].map((m) => m[1]).sort();
     expect(body(fills)).toEqual(body(utility("band-surface")));

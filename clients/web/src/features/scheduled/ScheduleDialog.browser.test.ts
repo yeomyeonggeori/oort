@@ -231,7 +231,7 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                   return val;
                 };
                 const primaryBg = probe("bg-primary", "backgroundColor");
-                const surfaceMutedBg = probe("bg-surface-muted", "backgroundColor");
+                const surfaceMutedBg = probe("bg-control", "backgroundColor");
                 const surfaceHoverBg = probe("bg-surface-hover", "backgroundColor");
                 const lineStrongColor = probe("border border-line-strong", "borderTopColor");
                 const signalColor = probe("text-signal", "color");
@@ -328,7 +328,7 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
               expect(metrics.inkSelected, `${label} ink fill 1`).toBe(1);
               // H4: 고른 빠른 시각 칩은 잉크 채움, 안 고른 칩과 배경색이 뚜렷이 다름.
               expect(metrics.activeChipBg, `${label} active chip bg-primary`).toBe(metrics.primaryBg);
-              expect(metrics.inactiveChipBg, `${label} inactive chip bg-surface-muted`).toBe(metrics.surfaceMutedBg);
+              expect(metrics.inactiveChipBg, `${label} inactive chip bg-control`).toBe(metrics.surfaceMutedBg);
               expect(metrics.activeChipBg, `${label} active != inactive chip`).not.toBe(metrics.inactiveChipBg);
               // 결과 문장 굵기 600+ · 발치 위 틈 16 · 시각 칸 오른쪽 시계 아이콘.
               expect(metrics.resultWeight, `${label} result bold`).toBeGreaterThanOrEqual(600);
