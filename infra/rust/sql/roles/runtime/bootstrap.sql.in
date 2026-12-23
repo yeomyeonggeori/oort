@@ -132,18 +132,27 @@ DECLARE
     'mem_record_run_tool_reads(uuid, text, uuid[])',
     'mem_record_run_window_reads(uuid, uuid[])',
     'mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer)',
+    'mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer, boolean)',
     'mem_reserve_tokens(bigint, bigint)',
     'mem_run_read_outside_answer(uuid)',
     'mem_run_read_scope_valid(uuid, uuid)',
+    'mem_run_read_scope_valid(uuid, uuid, boolean)',
     'mem_run_read_tools_gate(uuid, boolean, boolean, uuid)',
+    'mem_run_read_tools_gate(uuid, boolean, boolean, uuid, boolean)',
     'mem_search_items_for(uuid, text, integer, uuid)',
     'mem_serve_candidates(uuid, bigint, integer, integer)',
+    'mem_serve_candidates(uuid, bigint, integer, integer, boolean)',
     'mem_serve_items_fused(uuid, integer, integer, text, text, real, real)',
+    'mem_serve_items_fused(uuid, integer, integer, text, text, real, real, boolean)',
     'mem_serve_items(uuid, integer, integer)',
+    'mem_serve_items(uuid, integer, integer, boolean)',
     'mem_serve_query(uuid)',
+    'mem_serve_query(uuid, boolean)',
     'mem_serve_requester(uuid)',
     'mem_serve_topic_evidence(uuid, uuid, uuid, uuid, boolean)',
+    'mem_serve_topic_evidence(uuid, uuid, uuid, uuid, boolean, boolean)',
     'mem_serve_topics(uuid, integer, boolean)',
+    'mem_serve_topics(uuid, integer, boolean, boolean)',
     'mem_serving_of(uuid)',
     'mem_serving_record_of(uuid)',
     'mem_set_item_embedding(uuid, text, text)',
@@ -151,6 +160,7 @@ DECLARE
     'mem_suppressed_messages(uuid, uuid[])',
     'mem_token_budget(bigint)',
     'mem_tool_candidates(uuid, uuid, uuid, boolean, text, text, uuid, uuid, integer)',
+    'mem_tool_candidates(uuid, uuid, uuid, boolean, text, text, uuid, uuid, integer, boolean)',
     'mem_topic_assign(uuid, uuid, text, integer)',
     'mem_topic_gc(uuid)',
     'mem_topic_leaves(uuid)',
@@ -4500,5 +4510,66 @@ BEGIN
   END LOOP;
 END $$;
 -- END work-step-lockdown
+
+-- BEGIN workspace-agent-memory-default-lockdown (#8222; ADR-0196 증보 2026-12-23 MG9). Identical in
+-- 324_mem_workspace_agent_default.sql, bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text
+-- between the markers. The row decides whether agents nobody granted one by one read team memory, and the BYPASSRLS
+-- roles skip RLS, so table privileges are what keeps every role but the api away from it: momo_app reads, creates and
+-- updates (no DELETE), and nobody else holds anything, PUBLIC included. The one verdict function and its closed list
+-- run as the caller (SECURITY INVOKER) and return no memory text; only momo_app and mem_definer may call them.
+-- Idempotent and order-proof (a pass before the table or the roles exist finishes what it can, the pass after lands
+-- the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text := 'workspace_agent_memory_default';
+  f text;
+  r text;
+  p text;
+  allowed text[];
+  runtime_roles text[] := ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ];
+BEGIN
+  IF to_regclass('public.' || t) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END IF;
+  FOREACH f IN ARRAY ARRAY[
+    'mem_agent_default_reach(uuid,uuid)',
+    'mem_agent_memory_verdict(uuid,uuid,uuid,boolean,boolean)',
+    'mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean,boolean)'
+  ] LOOP
+    CONTINUE WHEN to_regprocedure('public.' || f) IS NULL;
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM %I', f, r);
+      IF r = 'momo_app' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO momo_app', f);
+      END IF;
+      IF has_function_privilege(r, 'public.' || f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+        RAISE EXCEPTION 'role % has the wrong EXECUTE on %', r, f;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END workspace-agent-memory-default-lockdown
 
 COMMIT;

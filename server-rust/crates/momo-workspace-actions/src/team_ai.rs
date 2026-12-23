@@ -1159,6 +1159,8 @@ async fn revoke_standing_grants_in_tx(
         member_id,
         actor_member_id,
         false,
+        // Ending a grant never leans on the workspace default (ADR-0196 증보 2026-12-23).
+        false,
     )
     .await?
     .map_err(|refusal| {
