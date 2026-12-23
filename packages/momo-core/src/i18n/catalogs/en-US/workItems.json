@@ -343,5 +343,12 @@
   "workItems.flow.needFirst": "The work it waits for is still a suggestion. Accept that first.",
   "workItems.flow.release": "Release",
   "workItems.flow.releaseTitle": "Release this work?",
-  "workItems.flow.releaseBody": "The tool working on it can no longer hand it off. Another tool can pick it up."
+  "workItems.flow.releaseBody": "The tool working on it can no longer hand it off. Another tool can pick it up.",
+  "workItems.flow.readAndTake": "Read and accept",
+  "workItems.flow.editWords": "Edit title and description",
+  "workItems.flow.words": "Description",
+  "workItems.flow.addWords": "Add a description",
+  "workItems.flow.wordsMoved": "It changed to this in the meantime. Saving replaces it with yours.",
+  "workItems.flow.wordsEmptied": "The description was removed",
+  "workItems.flow.wordsAskAgain": "{name} will need to accept it again after you save"
 }

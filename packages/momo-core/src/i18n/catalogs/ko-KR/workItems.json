@@ -343,5 +343,12 @@
   "workItems.flow.needFirst": "앞 업무가 아직 제안이에요. 그것부터 받아 주세요.",
   "workItems.flow.release": "놓기",
   "workItems.flow.releaseTitle": "이 업무를 놓을까요?",
-  "workItems.flow.releaseBody": "하던 도구는 더 넘길 수 없고, 다른 도구가 이어서 맡을 수 있어요."
+  "workItems.flow.releaseBody": "하던 도구는 더 넘길 수 없고, 다른 도구가 이어서 맡을 수 있어요.",
+  "workItems.flow.readAndTake": "읽고 받기",
+  "workItems.flow.editWords": "제목과 설명 고치기",
+  "workItems.flow.words": "설명",
+  "workItems.flow.addWords": "설명 쓰기",
+  "workItems.flow.wordsMoved": "그 사이 이렇게 바뀌었어요. 저장하면 내 글로 바뀌어요.",
+  "workItems.flow.wordsEmptied": "설명을 비웠어요",
+  "workItems.flow.wordsAskAgain": "저장하면 {name} 님이 다시 받아야 해요"
 }

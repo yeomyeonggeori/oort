@@ -66,7 +66,7 @@ class OfflineError extends Error {}
 /** 무엇을 했나. 답한 줄이 제자리에서 이 말을 한다. `already`는 남이 먼저 정했거나, 앞의 내 답이 이미 닿은 것이다. */
 export type Settled = "approved" | "returned" | "wentOn" | "already" | "taken";
 /** `accept`는 제안 받기, `take`는 남이 맡긴 업무 받기다. */
-type Kind = "approve" | "return" | "next" | "move" | "handler" | "need" | "accept" | "take" | "release";
+type Kind = "approve" | "return" | "next" | "move" | "handler" | "need" | "accept" | "take" | "release" | "words";
 const SETTLES: Partial<Record<Kind, Settled>> = { approve: "approved", return: "returned", next: "wentOn", accept: "taken", take: "taken" };
 
 function failureKey(error: unknown, kind: Kind): PlainMessageKey {

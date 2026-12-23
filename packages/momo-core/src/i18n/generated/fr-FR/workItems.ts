@@ -492,6 +492,12 @@ export const catalog: MessageCatalog = {
       "value": "Cette semaine"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "Ajouter une description"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 0,
@@ -590,6 +596,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "À décider"
+    }
+  ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "Modifier le titre et la description"
     }
   ],
   "workItems.flow.ended": [
@@ -771,6 +783,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Suggestion pas encore acceptée"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "Lire et accepter"
     }
   ],
   "workItems.flow.redact": [
@@ -1006,6 +1024,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Élargir"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "Description"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "Après l’enregistrement, "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " devra l’accepter de nouveau"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "La description a été retirée"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "Le texte a changé entre-temps. Enregistrer le remplace par le vôtre."
     }
   ],
   "workItems.flow.yourTurn": [

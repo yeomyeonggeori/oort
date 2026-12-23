@@ -13,6 +13,9 @@ export interface WorkChange { priority?: WorkPriority; milestoneId?: string | nu
 export type WorkField = "priority" | "milestone" | "date" | "assignee";
 export interface WorkFailure { field: WorkField; again: () => void }
 
+/** 판에서 고치다 만 글. 손댄 칸만 있고, `from`은 손대기 시작할 때 화면에 있던 글이다. */
+export interface WordsDraft { title?: { text: string; from: string }; description?: { text: string; from: string } }
+
 /** 보내는 중이거나 보내지 못한 새 업무. `key`가 요청 키라, 다시 보내도 업무가 둘이 되지 않는다. */
 export interface WorkDraft {
   key: string; projectId: string; title: string; priority: WorkPriority; assigneeMemberId: string; milestoneId: string | null; failed: boolean;
@@ -68,6 +71,8 @@ export function useWorkEdits(workspaceId: string, me: string) {
   const [failures, setFailures] = useState<ReadonlyMap<string, WorkFailure>>(new Map());
   const [drafts, setDrafts] = useState<readonly WorkDraft[]>([]);
   const saving = useRef(new Set<string>());
+  // 다른 업무를 열었다 돌아와도 고치다 만 글이 남는다. 그리는 것은 판뿐이라 상태로 두지 않는다.
+  const words = useRef(new Map<string, WordsDraft>());
 
   const setIn = <V,>(set: (update: (prev: ReadonlyMap<string, V>) => ReadonlyMap<string, V>) => void, id: string, value: V | null) =>
     set((prev) => {
@@ -141,6 +146,8 @@ export function useWorkEdits(workspaceId: string, me: string) {
     failure: (id: string) => failures.get(id) ?? null,
     dismiss: (id: string) => setIn(setFailures, id, null),
     edit: (projectId: string, item: WorkItem, change: WorkChange) => void edit(projectId, item, change),
+    words: (id: string): WordsDraft | null => words.current.get(id) ?? null,
+    keepWords: (id: string, draft: WordsDraft | null) => { if (draft === null) words.current.delete(id); else words.current.set(id, draft); },
     drafts,
     create: (input: Omit<WorkDraft, "key" | "failed">) => {
       const draft: WorkDraft = { ...input, key: crypto.randomUUID(), failed: false };

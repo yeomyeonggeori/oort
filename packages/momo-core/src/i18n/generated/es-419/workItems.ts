@@ -492,6 +492,12 @@ export const catalog: MessageCatalog = {
       "value": "Esta semana"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "Agregar una descripción"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 0,
@@ -590,6 +596,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Por decidir"
+    }
+  ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "Editar título y descripción"
     }
   ],
   "workItems.flow.ended": [
@@ -771,6 +783,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sugerencia sin aceptar"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "Leer y aceptar"
     }
   ],
   "workItems.flow.redact": [
@@ -1006,6 +1024,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ampliar"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "Descripción"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "Si guardas, "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " tendrá que aceptarlo de nuevo"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "Se quitó la descripción"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "Mientras tanto cambió a esto. Si guardas, se reemplaza por tu texto."
     }
   ],
   "workItems.flow.yourTurn": [

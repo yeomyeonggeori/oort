@@ -921,8 +921,18 @@
   min-block-size: 0;
   overflow-y: auto;
   padding: 0 20px 32px;
+  & .work-section-name {
+    margin-inline-start: 0;
+  }
+}
+.work-words {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  margin-block-end: -8px;
   & > h2 {
-    margin-block-end: -8px;
+    flex: 1;
+    min-inline-size: 0;
     color: var(--ink);
     font-size: var(--text-display);
     line-height: var(--text-display--line-height);
@@ -931,8 +941,45 @@
     word-break: keep-all;
     overflow-wrap: anywhere;
   }
-  & .work-section-name {
-    margin-inline-start: 0;
+}
+/* 글자가 제목의 왼쪽 끝에 맞는다. */
+.work-words-add {
+  align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+.work-words-form {
+  display: grid;
+  gap: 10px;
+  & > input {
+    font-weight: 650;
+  }
+  /* 글이 길면 칸이 함께 자란다. 모르는 브라우저에서는 끌어서 늘린다. */
+  & > textarea {
+    field-sizing: content;
+    min-block-size: 116px;
+    max-block-size: 50vh;
+  }
+  & > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+}
+.work-words-moved {
+  display: grid;
+  gap: var(--spacing-1);
+  padding: var(--spacing-3) 14px;
+  border-radius: var(--radius-lg);
+  background-color: light-dark(color-mix(in oklab, var(--sheet) 62%, var(--surface)), var(--sheet));
+  color: var(--ink);
+  font-size: var(--text-label);
+  & > p {
+    max-block-size: 30vh;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 }
 .work-detail-words {
@@ -1267,6 +1314,8 @@
     line-height: var(--text-body--line-height);
     font-weight: 650;
     letter-spacing: -0.01em;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
   & > span {
     color: var(--ink-muted);

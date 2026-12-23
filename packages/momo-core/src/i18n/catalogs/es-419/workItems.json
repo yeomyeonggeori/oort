@@ -343,5 +343,12 @@
   "workItems.flow.needFirst": "La tarea previa todavía es una sugerencia. Acéptala primero.",
   "workItems.flow.release": "Liberar",
   "workItems.flow.releaseTitle": "¿Liberar este trabajo?",
-  "workItems.flow.releaseBody": "La herramienta que lo tiene ya no podrá entregarlo. Otra herramienta podrá tomarlo."
+  "workItems.flow.releaseBody": "La herramienta que lo tiene ya no podrá entregarlo. Otra herramienta podrá tomarlo.",
+  "workItems.flow.readAndTake": "Leer y aceptar",
+  "workItems.flow.editWords": "Editar título y descripción",
+  "workItems.flow.words": "Descripción",
+  "workItems.flow.addWords": "Agregar una descripción",
+  "workItems.flow.wordsMoved": "Mientras tanto cambió a esto. Si guardas, se reemplaza por tu texto.",
+  "workItems.flow.wordsEmptied": "Se quitó la descripción",
+  "workItems.flow.wordsAskAgain": "Si guardas, {name} tendrá que aceptarlo de nuevo"
 }

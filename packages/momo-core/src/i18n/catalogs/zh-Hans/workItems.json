@@ -343,5 +343,12 @@
   "workItems.flow.needFirst": "前置工作项仍是建议。请先接受它。",
   "workItems.flow.release": "释放",
   "workItems.flow.releaseTitle": "释放此工作？",
-  "workItems.flow.releaseBody": "正在处理的工具将无法再移交，其他工具可以接手。"
+  "workItems.flow.releaseBody": "正在处理的工具将无法再移交，其他工具可以接手。",
+  "workItems.flow.readAndTake": "阅读后接受",
+  "workItems.flow.editWords": "编辑标题和说明",
+  "workItems.flow.words": "说明",
+  "workItems.flow.addWords": "添加说明",
+  "workItems.flow.wordsMoved": "期间内容已改成这样。保存后会替换为你的内容。",
+  "workItems.flow.wordsEmptied": "说明已被清空",
+  "workItems.flow.wordsAskAgain": "保存后，{name} 需要重新接受"
 }

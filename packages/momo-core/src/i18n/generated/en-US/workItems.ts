@@ -513,6 +513,12 @@ export const catalog: MessageCatalog = {
       "value": "This week"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "Add a description"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 0,
@@ -611,6 +617,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for you"
+    }
+  ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "Edit title and description"
     }
   ],
   "workItems.flow.ended": [
@@ -781,6 +793,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Not accepted yet"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "Read and accept"
     }
   ],
   "workItems.flow.redact": [
@@ -1005,6 +1023,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Widen"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "Description"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " will need to accept it again after you save"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "The description was removed"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "It changed to this in the meantime. Saving replaces it with yours."
     }
   ],
   "workItems.flow.yourTurn": [

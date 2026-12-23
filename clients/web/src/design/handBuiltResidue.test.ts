@@ -54,6 +54,8 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/inbox": { button: 2, textarea: 1 },
   "features/memory": { button: 7, textarea: 1, dialogPad: 1 },
   "features/plugins": { button: 1, input: 1 },
+  // features/projects: #8202 업무 설명을 제자리에서 고치는 여러 줄 칸. 공용 여러 줄 부품이 아직 없다.
+  "features/projects": { textarea: 1 },
   "features/releaseNotes": { dialogPad: 1 },
   "features/reminders": { textarea: 1, dialogPad: 3 },
   "features/routing": { button: 1, input: 1 },

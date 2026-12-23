@@ -508,6 +508,12 @@ export const catalog: MessageCatalog = {
       "value": "이번 주"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "설명 쓰기"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 1,
@@ -602,6 +608,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "결정 대기"
+    }
+  ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "제목과 설명 고치기"
     }
   ],
   "workItems.flow.ended": [
@@ -755,6 +767,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "아직 받지 않은 제안이에요"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "읽고 받기"
     }
   ],
   "workItems.flow.redact": [
@@ -950,6 +968,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "넓히기"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "설명"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "저장하면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 다시 받아야 해요"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "설명을 비웠어요"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "그 사이 이렇게 바뀌었어요. 저장하면 내 글로 바뀌어요."
     }
   ],
   "workItems.flow.yourTurn": [

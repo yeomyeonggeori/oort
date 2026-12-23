@@ -492,6 +492,12 @@ export const catalog: MessageCatalog = {
       "value": "本週"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "新增說明"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 0,
@@ -594,6 +600,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "等待決定"
+    }
+  ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "編輯標題和說明"
     }
   ],
   "workItems.flow.ended": [
@@ -747,6 +759,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "尚未接受的建議"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "閱讀後接受"
     }
   ],
   "workItems.flow.redact": [
@@ -950,6 +968,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "加寬"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "說明"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "儲存後，"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 需要重新接受"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "說明已被清空"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "期間內容已改成這樣。儲存後會取代為你的內容。"
     }
   ],
   "workItems.flow.yourTurn": [
