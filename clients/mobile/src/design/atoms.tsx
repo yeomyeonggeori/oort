@@ -8,7 +8,6 @@ import {
   Text,
   View,
   type GestureResponderEvent,
-  type PressableProps,
   type RefreshControlProps,
   type StyleProp,
   type ViewStyle,
@@ -29,6 +28,7 @@ import {
   TOUCH_TARGET,
   type Palette,
 } from './tokens';
+import {LiftedPressable} from './LiftedPress';
 import {circleLook} from './sheetModel';
 import {HOME_ICON_SIZE, HOME_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
 import {useButtonShape, usePalette, useStyles} from './theme';
@@ -296,8 +296,6 @@ export interface ButtonProps {
   onLongPress?: () => void;
   delayLongPress?: number;
   unstable_pressDelay?: number;
-  /** 누른 손가락을 놓아주는 거리. 키보드가 띄운 도크 위의 단추가 넓혀 쓴다(이모티콘 추천의 「되돌리기」, #8110). */
-  pressRetentionOffset?: PressableProps['pressRetentionOffset'];
   /** 진행 중에 낱말 자리에 서는 말(맨몸 — 위 주석). 없으면 `label` 이 표시기 곁에 남는다. */
   busyLabel?: string;
   busy?: boolean;
@@ -332,7 +330,6 @@ function ButtonFace({
   onLongPress,
   delayLongPress,
   unstable_pressDelay,
-  pressRetentionOffset,
   busyLabel,
   busy,
   disabled,
@@ -357,7 +354,7 @@ function ButtonFace({
   const ink = buttonInk(palette, kind);
   const shown = working && busyLabel ? busyLabel : label;
   return (
-    <Pressable
+    <LiftedPressable
       accessibilityRole="button"
       accessibilityLabel={working && busyLabel ? busyLabel : accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -369,7 +366,6 @@ function ButtonFace({
       disabled={inert}
       delayLongPress={delayLongPress}
       unstable_pressDelay={unstable_pressDelay}
-      pressRetentionOffset={pressRetentionOffset}
       onLongPress={onLongPress}
       onPress={onPress}
       hitSlop={small ? SMALL_SLOP : undefined}
@@ -402,7 +398,7 @@ function ButtonFace({
           testID={testID ? `${testID}-expand` : undefined}
         />
       ) : null}
-    </Pressable>
+    </LiftedPressable>
   );
 }
 

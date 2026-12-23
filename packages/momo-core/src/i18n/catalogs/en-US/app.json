@@ -7,7 +7,7 @@
   "app.shortcutHelp.tooltip": "Keyboard shortcuts (?)",
   "app.runtimeBadge.desktopTitle": "Running in the oort desktop app (Tauri shell)",
   "app.runtimeBadge.webTitle": "Running in a browser tab",
-  "app.shortcut.openQuickSwitcher": "Open search and navigate",
+  "app.shortcut.openQuickSwitcher": "Open find or ask",
   "app.shortcut.openNewDm": "Start a new direct message",
   "app.shortcut.openSettings": "Open settings",
   "app.shortcut.openInbox": "Open inbox",

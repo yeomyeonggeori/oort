@@ -79,6 +79,9 @@ describe("fetchLoginTargets", () => {
     expect(await fetchLoginTargets(WS, AGENT, "app")).toEqual({ kind: "not_cohosted" });
     request.mockRejectedValueOnce(new ApiError(502, "x"));
     expect(await fetchLoginTargets(WS, AGENT, "model")).toEqual({ kind: "unknown" });
+    // 답이 없었던 것은 숨김이 아니다(#8182).
+    request.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await fetchLoginTargets(WS, AGENT, "model")).toEqual({ kind: "unknown" });
   });
 
   it("uses the model-login path for model and app-login for app", async () => {

@@ -65,13 +65,13 @@ const korean = (page: React.ReactElement) => createElement(LocaleProvider, { loc
 interface MountOptions {
   platform?: HostPlatform;
   embedded?: boolean;
-  onLoggedIn?: () => void;
+  onLogin?: (seen: boolean) => void;
 }
 
 function mount(
   offline = false,
   loggedIn: ReadonlySet<string> | null = null,
-  { platform = "railway", embedded = false, onLoggedIn }: MountOptions = {}
+  { platform = "railway", embedded = false, onLogin }: MountOptions = {}
 ): HTMLElement {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
@@ -83,7 +83,7 @@ function mount(
         createElement(
           QueryClientProvider,
           { client },
-          createElement(ModelLoginPanel, { workspaceId: WS, agentId: AGENT, offline, loggedIn, platform, embedded, onLoggedIn })
+          createElement(ModelLoginPanel, { workspaceId: WS, agentId: AGENT, offline, loggedIn, platform, embedded, onLogin })
         )
       )
     );
@@ -501,7 +501,7 @@ describe("ModelLoginPanel", () => {
     expect(everywhere()).not.toContain(CODE);
   });
 
-  it("when the target read starts failing mid-login, the session ends and the start response is not kept for a later retry", async () => {
+  it("a target read that fails mid-login takes away neither the buttons nor the code on screen (#8182)", async () => {
     let readOk = true;
     api.request.mockImplementation((_path: string, init?: RequestInit) => {
       if (init?.method === "POST") return Promise.resolve(codexStart);
@@ -516,14 +516,44 @@ describe("ModelLoginPanel", () => {
     await act(async () => {
       await client.invalidateQueries({ queryKey: ["login-relay"] });
     });
+    // 까닭과 「다시 불러오기」는 그 자리에 서고, 진행 중인 로그인과 다른 구독의 단추는 그대로다.
     await until("model-login-error");
-    expect(q("login-device-code")).toBeNull();
+    expect(q("login-device-code")).not.toBeNull();
+    expect(q("model-login-start-anthropic")).not.toBeNull();
     readOk = true;
     click(q("model-login-error")?.querySelector("button") as HTMLElement);
-    await until("model-login-codex");
-    // 다시 읽어 와도 지난 로그인의 주소·코드는 되살아나지 않는다.
-    expect(q("login-session")).toBeNull();
-    expect(q("login-device-code")).toBeNull();
+    await waitFor(() => expect(q("model-login-error")).toBeNull());
+    expect(q("login-device-code")).not.toBeNull();
+  });
+
+  it("no answer yet: the login buttons stand after a short wait, and a start does not wait for the read (#8182)", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    api.request.mockImplementation((_path: string, init?: RequestInit) =>
+      init?.method === "POST" ? Promise.resolve(codexStart) : init?.method === "DELETE" ? Promise.resolve(status("cancelled")) : new Promise(() => undefined)
+    );
+    mount();
+    expect(q("model-login-start-openai-codex")).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+    });
+    expect(q("model-login-loading")).not.toBeNull();
+    click(q("model-login-start-openai-codex") as HTMLElement);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(q("login-device-code")).not.toBeNull();
+  });
+
+  it("reads again by itself twice after a failure, then leaves it to the person (#8182)", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    api.request.mockRejectedValue(new TypeError("Failed to fetch"));
+    mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(calls()).toHaveLength(3);
+    expect(q("model-login-error")).not.toBeNull();
+    expect(q("model-login-start-openai-codex")).not.toBeNull();
   });
 
   it("cancels a login whose start finished after the panel was gone", async () => {

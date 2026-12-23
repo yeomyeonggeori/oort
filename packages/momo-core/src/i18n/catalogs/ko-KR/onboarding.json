@@ -331,7 +331,7 @@
   "onboarding.flow.welcomeAgent": "에이전트 연결",
   "onboarding.flow.doneTitle": "준비됐어요",
   "onboarding.flow.doneDetail": "알아 두면 좋은 단축키예요.",
-  "onboarding.flow.shortcutSearch": "검색과 이동",
+  "onboarding.flow.shortcutSearch": "찾거나 시키기",
   "onboarding.flow.shortcutSidebar": "사이드바 접기 · 펼치기",
   "onboarding.flow.shortcutTerminal": "터미널 열기",
   "onboarding.flow.connectedChip": "연결됨 · @{handle}",
