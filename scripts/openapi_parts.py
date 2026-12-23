@@ -28,10 +28,12 @@ ORDER = (
     "header.yaml.part",
     "paths/0010-before.yaml.part",
     "paths/0040-huddles.yaml.part",
+    "paths/0050-agent-invites.yaml.part",
     "paths/0090-after.yaml.part",
     "components/shared.yaml.part",
     "components/schemas/0010-before.yaml.part",
     "components/schemas/0040-huddles.yaml.part",
+    "components/schemas/0050-agent-invites.yaml.part",
     "components/schemas/0090-after.yaml.part",
 )
 

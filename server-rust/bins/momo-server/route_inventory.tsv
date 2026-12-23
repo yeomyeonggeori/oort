@@ -37,6 +37,7 @@ DELETE	/v1/workspaces/{ws}/messages/{id}/unfurls	routes::unfurl::remove	auth::re
 DELETE	/v1/workspaces/{ws}/plugins/{plugin}/grants/{scope}	routes::plugins::revoke_grant	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/plugins/{plugin}/install	routes::plugins::uninstall	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/projects/{project}/members/{member}	routes::projects::remove_member	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+DELETE	/v1/workspaces/{ws}/projects/{project}/stages/{stage}	routes::projects::remove_stage	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 DELETE	/v1/workspaces/{ws}/reminders/{id}	routes::reminders::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/scheduled-messages/{id}	routes::scheduled_messages::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/shared-runner/profile-creators/{member}	routes::shared_runner_profiles::revoke_creator	auth::require_principal	-
@@ -44,6 +45,7 @@ DELETE	/v1/workspaces/{ws}/webhooks/{installation}	routes::webhooks::revoke	auth
 DELETE	/v1/workspaces/{ws}/work-auto-approvals/{tool}	routes::work_controls::disable_auto_approve	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/work-hosts/{host}	routes::work_hosts::revoke	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/work-items/{number}/links/{link}	routes::work_item_links::detach	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/work-items/{number}/needs/{other}	routes::work_item_steps::remove_need	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 DELETE	/v1/workspaces/{ws}/work-items/{number}/participants/{member}	routes::work_item_participants::remove	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/work-sessions/{session}/display-control	routes::display_attach::return_control	auth::require_principal	-
 GET	/.well-known/oauth-authorization-server	routes::agent_port_oauth::authorization_server	-	-
@@ -52,6 +54,7 @@ GET	/.well-known/oauth-protected-resource/v1/mcp/agent-port	routes::agent_port_o
 GET	/health	routes::health::health	-	-
 GET	/healthz	routes::health::health	-	-
 GET	/metrics	routes::metrics::metrics	-	-
+GET	/v1/agent-invites/{invite}	routes::agent_invites::instructions	routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/agent-media/config	routes::agent_media::config	-	-
 GET	/v1/auth/device-link/{id}	routes::device_link::status	auth::require_principal	-
 GET	/v1/auth/devices	routes::device_link::list_devices	auth::require_principal	-
@@ -70,6 +73,8 @@ GET	/v1/self-media/{ws}/{token}	routes::self_media::serve	-	rate_limit::per_ip_s
 GET	/v1/status	routes::status::status	-	-
 GET	/v1/workspaces/{ws}	routes::workspaces::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/actions	routes::actions::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/agent-invites	routes::agent_invites::list	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
+GET	/v1/workspaces/{ws}/agent-invites/{invite}	routes::agent_invites::get	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/workspaces/{ws}/agent-owner-notifications	routes::agent_owner_notifications::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-ownership-notifications	routes::agent_promotion::list_ownership_notifications	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-port-events	routes::agent_port_events::get_switch	auth::require_principal	-
@@ -199,6 +204,7 @@ GET	/v1/workspaces/{ws}/presence	routes::presence::get_presence	auth::require_pr
 GET	/v1/workspaces/{ws}/projects	routes::projects::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/projects/leaderless	routes::projects::list_leaderless	auth::require_principal	-
 GET	/v1/workspaces/{ws}/projects/{project}	routes::projects::get_one	auth::require_principal	-
+GET	/v1/workspaces/{ws}/projects/{project}/stages/{stage}/impact	routes::projects::stage_impact	auth::require_principal	-
 GET	/v1/workspaces/{ws}/read-state	routes::read_state::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/reminders	routes::reminders::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/roster	routes::roster::roster	auth::require_principal	-
@@ -231,6 +237,7 @@ GET	/v1/workspaces/{ws}/work-items/{number}	routes::work_items::get_one	auth::re
 GET	/v1/workspaces/{ws}/work-items/{number}/events	routes::work_item_events::list_events	auth::require_principal	-
 GET	/v1/workspaces/{ws}/work-items/{number}/links	routes::work_item_links::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/work-items/{number}/participants	routes::work_item_participants::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/work-items/{number}/steps	routes::work_item_steps::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/work-sessions	routes::work_sessions::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/work-sessions/shared	routes::work_board::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/work-sessions/{session}/permission-requests/{request}	routes::work_permissions::preview	auth::require_principal	-
@@ -275,6 +282,7 @@ PATCH	/v1/workspaces/{ws}/work-sessions/{session}	routes::work_sessions::end	aut
 PATCH	/v1/workspaces/{ws}/work-sessions/{session}/share	routes::work_session_share::share	auth::require_principal	-
 POST	/hooks/{token}	routes::webhook_ingress::receive_slack	-	-
 POST	/v1/admin/workspaces/{ws}/credits/topups	routes::credits::topup	auth::require_principal	-
+POST	/v1/agent-invites/{invite}/redeem	routes::agent_invites::redeem	routes::hosted_team_quick_add::no_store_middleware	rate_limit::per_ip_agent_invite
 POST	/v1/agent-runs/{run}/approval-decisions	routes::approvals::decide_by_run	auth::require_principal	-
 POST	/v1/auth/device-link	routes::device_link::issue	auth::require_principal	-
 POST	/v1/auth/device-link/redeem	routes::device_link::redeem	-	rate_limit::per_ip_device_link
@@ -298,6 +306,8 @@ POST	/v1/oauth/token	routes::agent_port_oauth::token	-	-
 POST	/v1/provider/link/test	routes::provider_link::test	auth::require_principal	-
 POST	/v1/webhooks/{ws}/{installation}	routes::webhook_ingress::receive_native	-	-
 POST	/v1/workspaces	routes::workspaces::create	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agent-invites/{invite}/cancel	routes::agent_invites::cancel	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
+POST	/v1/workspaces/{ws}/agent-invites/{invite}/renew	routes::agent_invites::renew	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/cancel	routes::agent_runs::cancel	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/complete	routes::agent_gateway::complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/events	routes::agent_gateway::event	auth::require_principal	-
@@ -326,6 +336,7 @@ POST	/v1/workspaces/{ws}/avatar/{id}/complete	routes::workspace_avatar::avatar_c
 POST	/v1/workspaces/{ws}/bans	routes::member_lifecycle::create_ban	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channel-access-requests/{request}/decision	routes::channel_access_requests::decide_access_request	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels	routes::channels::create	auth::require_principal	-
+POST	/v1/workspaces/{ws}/channels/{channel}/agent-invites	routes::agent_invites::create	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/{connection}/approve	routes::hosted_team_quick_add::approve	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/channels/{ch}/agent-runs	routes::agent_runs::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/access-requests	routes::channel_access_requests::create_access_request	auth::require_principal	-
@@ -354,6 +365,7 @@ POST	/v1/workspaces/{ws}/cloud-boxes/{box}/start	routes::cloud_boxes::start	auth
 POST	/v1/workspaces/{ws}/cloud-boxes/{box}/stop	routes::cloud_boxes::stop	auth::require_principal	-
 POST	/v1/workspaces/{ws}/cohosted-agent/connect	routes::cohosted_agent::connect	auth::require_principal	-
 POST	/v1/workspaces/{ws}/cohosted-agent/probe	routes::cohosted_agent::probe	auth::require_principal	-
+POST	/v1/workspaces/{ws}/default-identity	routes::default_identity::seat	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/authorization-requests/approve	routes::dev_login_oauth::approve	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/authorization-requests/deny	routes::dev_login_oauth::deny	auth::require_principal	-
 POST	/v1/workspaces/{ws}/dev-access/credentials	routes::dev_access::issue	auth::require_principal	-
@@ -423,6 +435,7 @@ POST	/v1/workspaces/{ws}/projects	routes::projects::create	auth::require_princip
 POST	/v1/workspaces/{ws}/projects/{project}/lead	routes::projects::restore_lead	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/projects/{project}/members	routes::projects::add_member	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/projects/{project}/milestones	routes::projects::create_milestone	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+POST	/v1/workspaces/{ws}/projects/{project}/stages	routes::projects::create_stage	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/reminders	routes::reminders::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/scheduled-messages/{id}/send-now	routes::scheduled_messages::send_now	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
 POST	/v1/workspaces/{ws}/shared-runner/profiles	routes::shared_runner_profiles::create_profile	auth::require_principal	-
@@ -446,11 +459,20 @@ POST	/v1/workspaces/{ws}/work-hosts/{host}/display-attach/validate	routes::displ
 POST	/v1/workspaces/{ws}/work-hosts/{host}/heartbeat	routes::work_hosts::heartbeat	-	-
 POST	/v1/workspaces/{ws}/work-hosts/{host}/terminal-attach/validate	routes::terminal_attach::validate	-	-
 POST	/v1/workspaces/{ws}/work-items	routes::work_items::create	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemCreate)
+POST	/v1/workspaces/{ws}/work-items/accept	routes::work_item_steps::accept	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+POST	/v1/workspaces/{ws}/work-items/take	routes::work_item_take::take	auth::require_principal	-
+POST	/v1/workspaces/{ws}/work-items/{number}/assignee/accept	routes::work_item_steps::accept_assignment	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/{number}/close	routes::work_items::close	auth::require_principal	-
+POST	/v1/workspaces/{ws}/work-items/{number}/confirm	routes::work_item_steps::confirm	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/{number}/events	routes::work_item_events::append_event	auth::require_principal	-
+POST	/v1/workspaces/{ws}/work-items/{number}/hand-off	routes::work_item_take::hand_off	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-items/{number}/links	routes::work_item_links::attach	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm	routes::work_item_links::confirm	auth::require_principal	-
+POST	/v1/workspaces/{ws}/work-items/{number}/move	routes::work_item_steps::move_to	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+POST	/v1/workspaces/{ws}/work-items/{number}/next	routes::work_item_steps::next	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/{number}/participants	routes::work_item_participants::add	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
+POST	/v1/workspaces/{ws}/work-items/{number}/steps/{step}/redact	routes::work_item_steps::redact	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+POST	/v1/workspaces/{ws}/work-items/{number}/steps/{step}/release	routes::work_item_steps::release	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-sessions	routes::work_sessions::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-sessions/{session}/display-attach	routes::display_attach::issue	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-sessions/{session}/display-binding	routes::display_attach::publish_binding	auth::require_principal	-
@@ -510,5 +532,7 @@ PUT	/v1/workspaces/{ws}/team-subscription-turns/policy	routes::team_subscription
 PUT	/v1/workspaces/{ws}/unfurl-settings	routes::unfurl::put_settings	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/work-auto-approvals/{tool}	routes::work_controls::enable_auto_approve	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/work-items/{number}/assignee	routes::work_items::set_assignee	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/work-items/{number}/needs/{other}	routes::work_item_steps::add_need	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
+PUT	/v1/workspaces/{ws}/work-items/{number}/stages/{stage}	routes::work_item_steps::choose_handler	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 PUT	/v1/workspaces/{ws}/work-tier-policy	routes::work_tier_policy::put_workspace_default	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/work-tier-policy/me	routes::work_tier_policy::put_member_override	auth::require_principal	-

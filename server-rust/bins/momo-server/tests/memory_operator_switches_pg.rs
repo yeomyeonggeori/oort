@@ -415,6 +415,7 @@ async fn admin_memory_settings_exposes_only_two_switch_booleans_while_member_not
             let switches = MemoryOperatorSwitches {
                 read_tools_enabled,
                 off_server_delivery_enabled,
+                agent_default_enabled: true,
             };
             let base = start_with_switches(app.clone(), Some(switches)).await;
             let settings_url = format!("{base}/v1/workspaces/{}/memory/settings", w.ws);

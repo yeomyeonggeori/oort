@@ -1,48 +1,27 @@
 #!/usr/bin/env node
 // =============================================================================
-// oort 웹 아이콘·파비콘의 래스터를 떠내고 검사한다 (#2650, #2732, #2752).
-// 데스크탑(macOS·Windows)·폰(iOS) 앱 아이콘은 #7642부터 C2-04 어두운 칩 정본을 쓰며,
-// 생성·검사는 `scripts/desktop/render_app_icons.sh` 로 위임한다.
+// oort 브랜드 그림을 한 번에 다시 만들고 검사한다 (#2650, #2806, #8158).
 //
-//   npm run icons:brand           -> brand-mark.mjs + 웹 래스터·표정 + render_app_icons.sh 생성·검사
-//   npm run icons:brand -- --check
-//   node scripts/render-brand-icons.mjs --check-only
-//                                 -> 다시 쓰지 않고 커밋된 SVG·웹 래스터·표정·앱 아이콘만 검사
+//   npm run icons:brand              -> 전부 다시 만들고 검사
+//   npm run icons:brand -- --check   -> 다시 쓰지 않고 커밋된 파일만 검사(--check-only도 같다)
 //   node scripts/render-brand-icons.mjs --faces-only [--check-only]
-//                                 -> 폰이 쓰는 옛 코메토 표정 6종(#2806, cometto-faces.mjs)만 합성·검사
+//                                    -> 폰이 쓰는 옛 코메토 표정 6종(#2806, cometto-faces.mjs)만
 //
-// 웹 아이콘(PWA·apple-touch)은 채택된 **코메토 레퍼런스 래스터를 그대로** 리사이즈한다(#2732 R2 —
-// 레퍼런스 형태를 임의로 변형하지 않는다). 다시 그리거나 비례를 바꾸지 않는다. 해시를 아래에 고정한다.
+// 그림마다 만드는 곳은 하나다. 이 파일은 차례로 부르고, C2-04의 대비와 틈을 잰다.
 //
-//   웹 아이콘  docs/brand/cometto/I4-closeup-ink.png(1254×1254, 불투명, full-bleed)
-//              #2752 — 정방형 웹 아이콘(apple-touch·PWA) 틀을 온전히 채운다
+//   C2-04 마크 SVG                      scripts/brand-mark.mjs
+//   앱 아이콘(데스크탑·폰·웹·알림 안내)   scripts/desktop/render_app_icons.sh
+//                                       원본 docs/brand/cometto/app-icon/cometto.png
+//   메뉴 막대                           scripts/desktop/render_tray_icons.sh
+//                                       원본 docs/brand/cometto/app-icon/menubar.svg
+//   폰의 옛 표정                        scripts/cometto-faces.mjs
 //
-// 앱 안의 코메토는 여기가 아니라 docs/brand/cometto/render-web.py 가 떠낸다(#8179).
-//
-// 떠내는 것:
-//
-//   웹    public/apple-touch-icon.png  180 / public/icon-192.png / public/icon-512.png
-//         public/icon-maskable-512.png I4 전체를 512로(icon-512와 같다). 얼굴 창·눈이 안전 원 안
-//   탭    public/favicon-32.png  C2-04 small 타일(favicon.svg)
-//   앱    clients/desktop/src-tauri/app-icon.png, icons/*, clients/mobile/ios/.../AppIcon-1024.png
-//         → `scripts/desktop/render_app_icons.sh` 가 C2-04 정본 SVG + tokens.css 에서 생성·검사한다(#7642)
-//
-// 검사(하나라도 어기면 exit 1):
-//   - SVG 정본: `brand-mark.mjs --check`
-//   - 원본: 커밋된 레퍼런스의 sha256이 고정값과 같다
-//   - 파생: 웹 캐릭터 래스터마다, 원본을 같은 크기·같은 자리로 따로 줄여 그린 것과
-//     픽셀을 비교한다. 평균 차(0–255)와 16 넘게 다른 픽셀의 비율이 임계 안이다
-//   - 크기·알파·sRGB: IHDR 크기, 웹 전면판은 RGB(알파 없음)
-//   - maskable: I4의 얼굴 창(림 안 잉크)과 두 눈이 지름 80% 안전 원 안(원본 픽셀에서 잰다)
-//   - 데스크탑·iOS 앱 아이콘: `scripts/desktop/render_app_icons.sh --check`
-//   - C2-04: 단색판·파비콘 대비 3:1, small·파비콘 16/24/32px 틈(#2650)
-//   - 코메토 표정 6종(#2806): 생성 크롭 sha256, 얼굴 창 밖 = K6 원본, 표정끼리 구분,
-//     투명 컷 에셋(폰 600)이 합성에서 파생(cometto-faces.mjs 머리말)
+// 앱 안의 코메토는 docs/brand/cometto/render-web.py 가, 설치 창 배경은
+// scripts/desktop/render_dmg_background.sh 가 떠낸다.
 // =============================================================================
 
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32 } from "node:zlib";
@@ -52,32 +31,11 @@ import { FACE_IDS, checkFaces, renderFaces } from "./cometto-faces.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(WEB_ROOT, "..", "..");
-const MARK_DIR = resolve(REPO_ROOT, "docs/brand/mark");
-const PUBLIC_DIR = resolve(WEB_ROOT, "public");
 const BRAND_MARK_SCRIPT = resolve(WEB_ROOT, "scripts/brand-mark.mjs");
-const APP_ICONS_SCRIPT = resolve(REPO_ROOT, "scripts/desktop/render_app_icons.sh");
-
-const svg = (path) => readFileSync(path, "utf8");
-const FAVICON = resolve(PUBLIC_DIR, "favicon.svg");
-const SMALL = resolve(MARK_DIR, "oort-mark-small-black.svg");
-
-// ---- 레퍼런스 ------------------------------------------------------------------
-
-/** 앱 아이콘 원본(#2752). claudedocs/brand-2.0/round4/I4-closeup-ink.png와 같은 바이트. */
-export const ICON_SOURCE = resolve(REPO_ROOT, "docs/brand/cometto/I4-closeup-ink.png");
-export const ICON_SOURCE_SHA256 = "d53a929d5f04bc013f20e0c436d08b8555caf82cc1f9a947bc7ea6f2494f9947";
-const SOURCE_SIZE = 1254;
-/**
- * I4 얼굴의 씨앗 픽셀(원본 좌표). maskable 검사가 여기서 원본을 flood fill 해 얼굴 창
- * (림 안쪽 잉크)과 두 눈(흰 점)의 영역을 재고, 그 가장 먼 픽셀이 안전 원 안인지 본다.
- */
-const ICON_FACE_SEEDS = { window: [495, 712], eyes: [[293, 774], [659, 774]] };
-
-/** W3C maskable 안전 원(지름 80%)의 반지름에 반올림 여유 0.95를 곱한 값. */
-const SAFE_RADIUS = 0.4 * 0.95;
-
-/** 파생 판정 임계. 평균 차(0–255)와 16 넘게 다른 픽셀의 비율. */
-const DERIVED = { meanMax: 3, overMax: 0.02 };
+const SHELL_SCRIPTS = ["render_app_icons.sh", "render_tray_icons.sh"].map((name) =>
+  resolve(REPO_ROOT, "scripts/desktop", name)
+);
+const SMALL = resolve(REPO_ROOT, "docs/brand/mark/oort-mark-small-black.svg");
 
 const failures = [];
 const fail = (msg) => failures.push(msg);
@@ -105,20 +63,6 @@ function withSrgb(png) {
   return Buffer.concat([png.subarray(0, ihdrEnd), chunk, png.subarray(ihdrEnd)]);
 }
 
-function checkPng(path, { size, rgb }) {
-  const png = readFileSync(path);
-  const list = chunks(png).map((c) => c.type);
-  const w = png.readUInt32BE(16);
-  const h = png.readUInt32BE(20);
-  const colorType = png[25];
-  if (w !== size || h !== size) fail(`${rel(path)}: ${w}x${h}, 기대 ${size}x${size}`);
-  if (rgb && (colorType !== 2 || list.includes("tRNS")))
-    fail(`${rel(path)}: 알파가 있다(색 유형 ${colorType}${list.includes("tRNS") ? ", tRNS" : ""})`);
-  if (!rgb && colorType !== 6) fail(`${rel(path)}: RGBA가 아니다(색 유형 ${colorType})`);
-  if (!list.includes("sRGB")) fail(`${rel(path)}: sRGB 청크가 없다`);
-  return { w, h, colorType, srgb: list.includes("sRGB") };
-}
-
 // ---- 대비 (C2-04) ------------------------------------------------------------
 
 function luminance(hex) {
@@ -135,103 +79,14 @@ export function contrast(a, b) {
 }
 
 const MARK_PAIRS = [
-  ["파비콘 링 / 타일", COLORS.paper, COLORS.ink],
-  ["파비콘 위성 / 타일", COLORS.amber, COLORS.ink],
   ["단색 검정 / 흰 바탕", COLORS.ink, COLORS.white],
   ["단색 흰색 / 검정 바탕", COLORS.white, COLORS.ink],
   ["단색 호박 / 검정 바탕", COLORS.amber, COLORS.ink],
 ];
 
-// ---- 레퍼런스에서 떠내기 -----------------------------------------------------
-//
-// 원본 한 장을 CSS로 놓고 크로미움 스크린샷을 뜬다(불투명). 줄이기는 크로미움 이미지
-// 보간(고품질)이 맡는다.
-
-const sourceUrl = () => "data:image/png;base64," + readFileSync(ICON_SOURCE).toString("base64");
-
-/** 판 종류별로 원본을 어디에 얼마나 크게 놓는가(캔버스 좌표). */
-function placement(kind) {
-  switch (kind) {
-    case "full":
-      return { canvas: 1024, x: 0, y: 0, size: 1024 };
-    case "maskable":
-      // I4는 바탕이 끝까지 차는 정방형이라 줄이면 가장자리에 이음매가 생긴다. 전체를
-      // 그대로 쓴다(icon-512와 같다). 원형 마스크에서는 오른쪽 위 구슬이 잘린다(README).
-      return { canvas: 512, x: 0, y: 0, size: 512 };
-    default:
-      throw new Error(kind);
-  }
-}
-
-async function renderFromSource(page, kind, out) {
-  const p = placement(kind);
-  const frame = { left: 0, top: 0, w: p.canvas, h: p.canvas, img: { left: p.x, top: p.y, size: p.size } };
-  await page.setViewportSize({ width: out ?? p.canvas, height: out ?? p.canvas });
-  const scale = (out ?? p.canvas) / p.canvas;
-  await page.setContent(
-    `<!doctype html><html><head><style>
-       html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent}
-       .frame{position:absolute;overflow:hidden}
-       img{position:absolute;display:block}
-     </style></head><body>
-     <div class="frame" style="left:${frame.left * scale}px;top:${frame.top * scale}px;width:${frame.w * scale}px;height:${frame.h * scale}px">
-       <img src="${sourceUrl()}" style="left:${frame.img.left * scale}px;top:${frame.img.top * scale}px;width:${frame.img.size * scale}px;height:${frame.img.size * scale}px">
-     </div></body></html>`,
-    { waitUntil: "load" }
-  );
-  return withSrgb(await page.screenshot({ type: "png", omitBackground: false }));
-}
-
-/**
- * 파생 검사. 떠낸 PNG를 디코드하고, 원본을 같은 자리·같은 크기로 캔버스에 따로
- * 그려(쌍선형과 다른 경로) 픽셀을 비교한다.
- */
-async function derivedDiff(page, path, kind) {
-  const png = readFileSync(path);
-  const size = png.readUInt32BE(16);
-  const p = placement(kind);
-  const k = size / p.canvas;
-  return page.evaluate(
-    async ({ b64, src, size, k, p }) => {
-      const load = (url) =>
-        new Promise((ok, no) => {
-          const img = new Image();
-          img.onload = () => ok(img);
-          img.onerror = no;
-          img.src = url;
-        });
-      const [out, ref] = [await load("data:image/png;base64," + b64), await load(src)];
-      const c1 = document.createElement("canvas");
-      c1.width = c1.height = size;
-      const a = c1.getContext("2d");
-      a.drawImage(out, 0, 0);
-      const c2 = document.createElement("canvas");
-      c2.width = c2.height = size;
-      const b = c2.getContext("2d");
-      b.imageSmoothingEnabled = true;
-      b.imageSmoothingQuality = "high";
-      b.drawImage(ref, p.x * k, p.y * k, p.size * k, p.size * k);
-      const A = a.getImageData(0, 0, size, size).data;
-      const B = b.getImageData(0, 0, size, size).data;
-      let sum = 0;
-      let n = 0;
-      let over = 0;
-      for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-          const i = (y * size + x) * 4;
-          const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
-          sum += (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2])) / 3;
-          if (d > 16) over++;
-          n++;
-        }
-      return { mean: sum / n, over: over / n, n };
-    },
-    { b64: png.toString("base64"), src: sourceUrl(), size, k, p }
-  );
-}
-
 // ---- C2-04 틈 (#2650) --------------------------------------------------------
 
+/** small 단색 검정을 흰 바탕에 그려, 틈 한가운데와 링 몸통의 잉크 비율을 잰다. */
 async function measureGaps(page) {
   const small = PARAMS.small;
   const smallGeo = buildMark(small);
@@ -241,128 +96,35 @@ async function measureGaps(page) {
   const gapMid = [S[0] + (toC[0] / d) * (small.s + small.g / 2), S[1] + (toC[1] / d) * (small.s + small.g / 2)];
   const ringMidDist = small.r + smallGeo.dims.biteRemainder / 2;
   const ringMid = [small.cx - (toC[0] / d) * ringMidDist, small.cy - (toC[1] / d) * ringMidDist];
-  const favSrc = svg(FAVICON);
-  const [, fvx, fvy, fvk] = favSrc
-    .match(/<g transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([-\d.]+)\)"/)
-    .map(Number);
-  const inFav = ([x, y]) => [fvx + fvk * x, fvy + fvk * y];
   await page.setContent("<!doctype html><html><body></body></html>");
   return page.evaluate(
-    async ({ smallSrc, favSrc, favGap, favRing, gapMid, ringMid, grid }) => {
-      const load = (src) =>
-        new Promise((ok, no) => {
-          const img = new Image();
-          img.onload = () => ok(img);
-          img.onerror = no;
-          img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
-        });
-      const draw = async (src, size, bg) => {
-        const img = await load(src);
+    async ({ src, gapMid, ringMid, grid }) => {
+      const img = await new Promise((ok, no) => {
+        const el = new Image();
+        el.onload = () => ok(el);
+        el.onerror = no;
+        el.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+      });
+      const gaps = {};
+      for (const size of [16, 24, 32]) {
         const c = document.createElement("canvas");
         c.width = c.height = size;
         const ctx = c.getContext("2d");
-        if (bg) {
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, size, size);
-        }
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, 0, 0, size, size);
-        return ctx.getImageData(0, 0, size, size);
-      };
-      const inkAt = (data, x, y) => 1 - data.data[(Math.floor(y) * data.width + Math.floor(x)) * 4] / 255;
-      const gaps = {};
-      for (const size of [16, 24, 32]) {
-        const s = await draw(smallSrc, size, "#ffffff");
+        const { data } = ctx.getImageData(0, 0, size, size);
         const k = size / grid;
-        gaps[size] = {
-          small: { gap: inkAt(s, gapMid[0] * k, gapMid[1] * k), ring: inkAt(s, ringMid[0] * k, ringMid[1] * k) },
-        };
-        const f = await draw(favSrc, size, null);
-        const kf = size / 32;
-        const g = (x, y) => f.data[(Math.floor(y) * f.width + Math.floor(x)) * 4 + 1] / 255;
-        const tile = g(size / 2, 1);
-        const paper = g(favRing[0] * kf, favRing[1] * kf);
-        gaps[size].favicon = {
-          gap: (g(favGap[0] * kf, favGap[1] * kf) - tile) / (0.965 - tile),
-          ring: (paper - tile) / (0.965 - tile),
-        };
+        const inkAt = ([x, y]) => 1 - data[(Math.floor(y * k) * size + Math.floor(x * k)) * 4] / 255;
+        gaps[size] = { gap: inkAt(gapMid), ring: inkAt(ringMid) };
       }
       return gaps;
     },
-    { smallSrc: svg(SMALL), favSrc, favGap: inFav(gapMid), favRing: inFav(ringMid), gapMid, ringMid, grid: small.grid }
+    { src: readFileSync(SMALL, "utf8"), gapMid, ringMid, grid: small.grid }
   );
 }
 
-// ---- 도달 거리 -----------------------------------------------------------------
-
-async function pixelFacts(page) {
-  const b64 = (p) => readFileSync(p).toString("base64");
-  return page.evaluate(
-    async ({ icon, seeds, srcSize, mp }) => {
-      const decode = (data, size) =>
-        new Promise((ok) => {
-          const img = new Image();
-          img.onload = () => {
-            const c = document.createElement("canvas");
-            c.width = c.height = size;
-            const ctx = c.getContext("2d");
-            ctx.drawImage(img, 0, 0);
-            ok(ctx.getImageData(0, 0, size, size));
-          };
-          img.src = "data:image/png;base64," + data;
-        });
-      // maskable 안전 원: I4 원본에서 얼굴 창(림 안 잉크)과 두 눈(흰 점)을 flood fill로
-      // 잡고, maskable 배치로 옮긴 가장 먼 픽셀까지의 거리를 캔버스 폭 비율로 잰다.
-      const src = await decode(icon, srcSize);
-      const px = (x, y) => {
-        const i = (y * srcSize + x) * 4;
-        return [src.data[i], src.data[i + 1], src.data[i + 2]];
-      };
-      const region = ([sx, sy], test) => {
-        const seen = new Uint8Array(srcSize * srcSize);
-        const stack = [[sx, sy]];
-        let reach = 0;
-        let n = 0;
-        while (stack.length) {
-          const [x, y] = stack.pop();
-          if (x < 0 || y < 0 || x >= srcSize || y >= srcSize || seen[y * srcSize + x]) continue;
-          seen[y * srcSize + x] = 1;
-          if (!test(px(x, y))) continue;
-          n++;
-          const ox = (mp.x + ((x + 0.5) * mp.size) / srcSize) / mp.canvas - 0.5;
-          const oy = (mp.y + ((y + 0.5) * mp.size) / srcSize) / mp.canvas - 0.5;
-          reach = Math.max(reach, Math.hypot(ox, oy));
-          stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
-        }
-        return { reach, n };
-      };
-      const ink = ([r, g, bl]) => r + g + bl < 120;
-      const white = ([r, g, bl]) => Math.min(r, g, bl) > 235;
-      return {
-        face: { window: region(seeds.window, ink), eyes: seeds.eyes.map((e) => region(e, white)) },
-      };
-    },
-    {
-      icon: b64(ICON_SOURCE),
-      seeds: ICON_FACE_SEEDS,
-      srcSize: SOURCE_SIZE,
-      mp: placement("maskable"),
-    }
-  );
-}
-
-// ---- 파비콘 PNG · 데스크탑/iOS 앱 아이콘 위임 (#7642) --------------------------
-
-async function shootSvg(page, source, size) {
-  await page.setViewportSize({ width: size, height: size });
-  await page.setContent(
-    `<!doctype html><html><head><style>
-       html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent}
-       svg{display:block;width:100%;height:100%}
-     </style></head><body>${source}</body></html>`,
-    { waitUntil: "load" }
-  );
-  return withSrgb(await page.screenshot({ type: "png", omitBackground: true }));
-}
+// ---- 다른 스크립트 부르기 ------------------------------------------------------
 
 function runBrandMark(check) {
   const args = check ? [BRAND_MARK_SCRIPT, "--check"] : [BRAND_MARK_SCRIPT];
@@ -381,31 +143,21 @@ function runBrandMark(check) {
   }
 }
 
-function runAppIcons(check) {
-  const args = check ? [APP_ICONS_SCRIPT, "--check"] : [APP_ICONS_SCRIPT];
+function runShell(script, check) {
   try {
-    const out = execFileSync("bash", args, {
+    const out = execFileSync("bash", check ? [script, "--check"] : [script], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
-    if (out) console.log(`[app-icons] ${out}`);
-    return true;
+    console.log(`[${rel(script)}] ${out}`);
   } catch (error) {
     const detail = (error.stderr || error.stdout || error.message || "").toString().trim();
-    fail(`${rel(APP_ICONS_SCRIPT)}${check ? " --check" : ""} 실패: ${detail}`);
-    return false;
+    fail(`${rel(script)}${check ? " --check" : ""} 실패: ${detail}`);
   }
 }
 
 // ---- main ------------------------------------------------------------------
-
-const CHARACTER_OUTPUTS = [
-  [resolve(PUBLIC_DIR, "apple-touch-icon.png"), "full", 180, { rgb: true }],
-  [resolve(PUBLIC_DIR, "icon-192.png"), "full", 192, { rgb: true }],
-  [resolve(PUBLIC_DIR, "icon-512.png"), "full", 512, { rgb: true }],
-  [resolve(PUBLIC_DIR, "icon-maskable-512.png"), "maskable", 512, { rgb: true }],
-];
 
 function printFaces(r) {
   console.log("\n== 폰이 쓰는 옛 코메토 표정 (#2806)");
@@ -426,96 +178,32 @@ async function main() {
   const browser = await chromium.launch();
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   const faceOpts = { repoRoot: REPO_ROOT, withSrgb, fail, rel, log: (m) => console.log(m.replace(REPO_ROOT + "/", "")) };
-  if (facesOnly) {
-    try {
-      if (!checkOnly) await renderFaces(page, faceOpts);
-      printFaces(await checkFaces(page, faceOpts));
-    } finally {
-      await browser.close();
-    }
-    if (failures.length) {
-      console.error("\nFAIL\n- " + failures.join("\n- "));
-      process.exit(1);
-    }
-    console.log(`\nOK (표정 ${FACE_IDS.length}종 · 폰)`);
-    return;
-  }
   try {
-    const shas = [[ICON_SOURCE, ICON_SOURCE_SHA256]].map(([path, pinned]) => {
-      const sha = createHash("sha256").update(readFileSync(path)).digest("hex");
-      if (sha !== pinned) fail(`${rel(path)}: sha256 ${sha} ≠ 고정값 ${pinned} (owner 레퍼런스가 아니다)`);
-      return [path, sha];
-    });
-
     if (!checkOnly) {
-      runBrandMark(false);
-      for (const [path, kind, size] of CHARACTER_OUTPUTS) {
-        writeFileSync(path, await renderFromSource(page, kind, size));
-        console.log(`wrote ${rel(path)}`);
+      if (!facesOnly) {
+        runBrandMark(false);
+        for (const script of SHELL_SCRIPTS) runShell(script, false);
       }
-      writeFileSync(resolve(PUBLIC_DIR, "favicon-32.png"), await shootSvg(page, svg(FAVICON), 32));
-      console.log(`wrote ${rel(resolve(PUBLIC_DIR, "favicon-32.png"))}`);
       await renderFaces(page, faceOpts);
-      runAppIcons(false);
     }
+    if (!facesOnly) {
+      runBrandMark(true);
+      for (const script of SHELL_SCRIPTS) runShell(script, true);
 
-    // ---- 검사 ----
-    runBrandMark(true);
-
-    const results = [];
-    for (const [path, , size, spec] of CHARACTER_OUTPUTS) results.push([rel(path), checkPng(path, { size, ...spec })]);
-    results.push([rel(resolve(PUBLIC_DIR, "favicon-32.png")), checkPng(resolve(PUBLIC_DIR, "favicon-32.png"), { size: 32, rgb: false })]);
-
-    const derived = [];
-    for (const [path, kind] of CHARACTER_OUTPUTS) {
-      const d = await derivedDiff(page, path, kind);
-      if (!(d.mean <= DERIVED.meanMax && d.over <= DERIVED.overMax))
-        fail(`${rel(path)}: 레퍼런스에서 파생되지 않았다 (평균 차 ${d.mean.toFixed(2)}, 16 초과 ${(d.over * 100).toFixed(2)}%)`);
-      derived.push([rel(path), kind, d]);
+      console.log("\n== C2-04 대비 (WCAG 1.4.11, 3:1 이상)");
+      for (const [name, a, b] of MARK_PAIRS) {
+        const ratio = contrast(a, b);
+        if (ratio < 3) fail(`대비 ${name}: ${ratio.toFixed(2)}:1 < 3:1`);
+        console.log(`${name}  ${a} / ${b}  ${ratio.toFixed(2)}:1`);
+      }
+      console.log("\n== C2-04 small 틈 가운데 잉크 비율 (0=바탕, 1=잉크)");
+      for (const [size, g] of Object.entries(await measureGaps(page))) {
+        if (!(g.gap < 0.5 && g.ring - g.gap > 0.35))
+          fail(`small ${size}px: 틈이 뭉개진다 (틈 ${g.gap.toFixed(2)}, 링 ${g.ring.toFixed(2)})`);
+        console.log(`${size}px  틈 ${g.gap.toFixed(2)} / 링 ${g.ring.toFixed(2)}`);
+      }
     }
-
-    const facts = await pixelFacts(page);
-    // 얼굴 창은 W3C 안전 원(0.4) 경계까지 온다(실측 0.400). 눈은 여유 0.95를 둔 원 안.
-    const { window: win, eyes } = facts.face;
-    if (win.n < 100000 || eyes.some((e) => e.n < 5000))
-      fail(`maskable: I4 얼굴을 원본에서 찾지 못했다 (창 ${win.n}px, 눈 ${eyes.map((e) => e.n).join("/")}px)`);
-    if (win.reach > 0.4 + 0.005) fail(`maskable: 얼굴 창이 안전 원 밖까지 간다 (${win.reach.toFixed(3)} > 0.4)`);
-    for (const e of eyes)
-      if (e.reach > SAFE_RADIUS) fail(`maskable: 눈이 안전 원 밖까지 간다 (${e.reach.toFixed(3)} > ${SAFE_RADIUS})`);
-
-    const appIconsOk = runAppIcons(true);
-
-    const contrasts = MARK_PAIRS.map(([name, a, b]) => {
-      const ratio = contrast(a, b);
-      if (ratio < 3) fail(`대비 ${name}: ${ratio.toFixed(2)}:1 < 3:1`);
-      return [name, `${a} / ${b}`, ratio.toFixed(2)];
-    });
-    const gaps = await measureGaps(page);
-    for (const [size, g] of Object.entries(gaps)) {
-      if (!(g.small.gap < 0.5 && g.small.ring - g.small.gap > 0.35))
-        fail(`small ${size}px: 틈이 뭉개진다 (틈 ${g.small.gap.toFixed(2)}, 링 ${g.small.ring.toFixed(2)})`);
-      if (!(g.favicon.gap < 0.5 && g.favicon.ring - g.favicon.gap > 0.35))
-        fail(`favicon.svg ${size}px: 틈이 뭉개진다 (틈 ${g.favicon.gap.toFixed(2)}, 링 ${g.favicon.ring.toFixed(2)})`);
-    }
-
-    for (const [path, sha] of shas) console.log(`\n== 레퍼런스 ${rel(path)}  sha256 ${sha.slice(0, 16)}…`);
-    console.log("\n== PNG");
-    for (const [path, r] of results) console.log(`${path}  ${r.w}x${r.h}  색유형 ${r.colorType}  sRGB ${r.srgb ? "o" : "x"}`);
-    console.log(`\n== 레퍼런스 파생 (평균 차 ≤ ${DERIVED.meanMax}, 16 초과 ≤ ${DERIVED.overMax * 100}%)`);
-    for (const [path, kind, d] of derived)
-      console.log(`${path}  [${kind}]  평균 차 ${d.mean.toFixed(2)}  16 초과 ${(d.over * 100).toFixed(2)}%`);
-    console.log(`\n== 데스크탑·iOS 앱 아이콘 (${rel(APP_ICONS_SCRIPT)} --check): ${appIconsOk ? "ok" : "FAIL"}`);
-    console.log("\n== C2-04 대비 (WCAG 1.4.11, 3:1 이상)");
-    for (const [name, pair, ratio] of contrasts) console.log(`${name}  ${pair}  ${ratio}:1`);
-    console.log("\n== C2-04 틈 가운데 잉크 비율 (0=바탕, 1=잉크)");
-    for (const [size, g] of Object.entries(gaps))
-      console.log(
-        `${size}px  small 틈 ${g.small.gap.toFixed(2)} / 링 ${g.small.ring.toFixed(2)}   favicon 틈 ${g.favicon.gap.toFixed(2)} / 링 ${g.favicon.ring.toFixed(2)}`
-      );
     printFaces(await checkFaces(page, faceOpts));
-    console.log(
-      `\n== maskable 안전 원 (캔버스 폭 비율)  얼굴 창 ${win.reach.toFixed(3)} (≤ 0.4)  눈 ${eyes.map((e) => e.reach.toFixed(3)).join(" / ")} (≤ ${SAFE_RADIUS})`
-    );
   } finally {
     await browser.close();
   }
@@ -523,7 +211,7 @@ async function main() {
     console.error("\nFAIL\n- " + failures.join("\n- "));
     process.exit(1);
   }
-  console.log("\nOK");
+  console.log(facesOnly ? `\nOK (표정 ${FACE_IDS.length}종 · 폰)` : "\nOK");
 }
 
 main().catch((error) => {

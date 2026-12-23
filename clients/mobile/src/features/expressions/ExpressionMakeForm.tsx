@@ -214,6 +214,8 @@ export function ExpressionMakeForm({
 
   function issueLine(issue: MakeIssue): string {
     switch (issue) {
+      case 'words_missing':
+        return formatMessage('expressions.make.wordsMissing');
       case 'motion_missing':
         return formatMessage('expressions.make.motionMissing');
       case 'presets_unknown':

@@ -35,6 +35,7 @@ import { catalog as onboardingCatalog } from "./ko-KR/onboarding";
 import { catalog as outboundNotificationsCatalog } from "./ko-KR/outboundNotifications";
 import { catalog as presenceCatalog } from "./ko-KR/presence";
 import { catalog as pwaCatalog } from "./ko-KR/pwa";
+import { catalog as quickAskCatalog } from "./ko-KR/quickAsk";
 import { catalog as readStateCatalog } from "./ko-KR/readState";
 import { catalog as recoveryCatalog } from "./ko-KR/recovery";
 import { catalog as releaseNotesCatalog } from "./ko-KR/releaseNotes";
@@ -85,6 +86,7 @@ export const catalog: MessageCatalog = {
   ...outboundNotificationsCatalog,
   ...presenceCatalog,
   ...pwaCatalog,
+  ...quickAskCatalog,
   ...readStateCatalog,
   ...recoveryCatalog,
   ...releaseNotesCatalog,

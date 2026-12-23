@@ -58,6 +58,7 @@ use uuid::Uuid;
 use crate::bulk::{self, BulkLayer, Cause, Clock, Verdict};
 use crate::config::PushConfig;
 
+mod agent_invite;
 mod badge_sync;
 mod system;
 

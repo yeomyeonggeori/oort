@@ -118,6 +118,7 @@ async function bootAppModules() {
   const expressionDiskGen = await import("@/features/expressions/disk/generation");
   const expressionDiskSignOut = await import("@/features/expressions/disk/signOut");
   const expressionSuggest = await import("@/features/expressions/suggestSetting");
+  const askAgent = await import("@/features/quickAsk/askAgentStore");
   const firstMention = await import("@/features/hostedAgents/firstMentionStore");
   const durableSlot = await import("@/features/onboarding/durableSlot");
   const aiDefaults = await import("@/features/settings/aiDefaultsStore");
@@ -149,6 +150,7 @@ async function bootAppModules() {
     expressionDiskGen,
     expressionDiskSignOut,
     expressionSuggest,
+    askAgent,
     firstMention,
     durableSlot,
     aiDefaults,
@@ -293,6 +295,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
       expressionDiskGen,
       expressionDiskSignOut,
       expressionSuggest,
+      askAgent,
       firstMention,
       durableSlot,
       aiDefaults,
@@ -329,6 +332,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     localStorage.setItem(expressionStore.expressionFavoritesKey(WS2, M2, 2), JSON.stringify(["e1"]));
     const gen2Before = expressionDiskGen.ensureSessionGeneration(2);
     expressionSuggest.writeExpressionSuggestOn(WS2, M2, false);
+    localStorage.setItem(askAgent.askAgentKey(WS2, M2), AGENT);
     firstMention.writeFirstMentionRecord(WS2, CH, AGENT, "complete");
     durableSlot.writeDurable("momo.web.ownerOnboarding.v1", "stage-2", now);
     aiDefaults.writeAiDefaults({ appCommand: { kind: "teamKey" } });
@@ -369,6 +373,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     localStorage.setItem(expressionStore.expressionFavoritesKey(WS1, M1, 1), JSON.stringify(["e9"]));
     const gen1Before = expressionDiskGen.ensureSessionGeneration(1);
     expressionSuggest.writeExpressionSuggestOn(WS1, M1, false);
+    localStorage.setItem(askAgent.askAgentKey(WS1, M1), AGENT);
     firstMention.writeFirstMentionRecord(WS1, CH, AGENT, "complete");
     durableSlot.writeDurable("momo.web.ownerOnboarding.v1", "stage-1", now);
     aiDefaults.writeAiDefaults({ appCommand: { kind: "teamKey" } });
@@ -421,6 +426,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(expressionStore.expressionFavoritesKey(WS2, M2, 2))).toBeNull();
     expect(expressionDiskGen.readSessionGeneration(2)).not.toBe(gen2Before);
     expect(expressionSuggest.readExpressionSuggestOn(WS2, M2, 2)).toBe(true); // 기본값으로 복귀(저장 키 0건)
+    expect(localStorage.getItem(askAgent.askAgentKey(WS2, M2, 2))).toBeNull();
     expect(firstMention.readFirstMentionRecord(WS2, CH, AGENT, 2)).toBeNull();
     expect(Object.keys(localStorage).filter((k) => k.includes(`momo.web.ownerOnboarding.v1.slot2`))).toEqual([]);
     expect(localStorage.getItem("oort.aiDefaults.v1.slot2")).toBeNull();
@@ -456,6 +462,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(expressionStore.expressionFavoritesKey(WS1, M1, 1))).not.toBeNull();
     expect(expressionDiskGen.readSessionGeneration(1)).toBe(gen1Before);
     expect(expressionSuggest.readExpressionSuggestOn(WS1, M1)).toBe(false);
+    expect(localStorage.getItem(askAgent.askAgentKey(WS1, M1, 1))).toBe(AGENT);
     expect(firstMention.readFirstMentionRecord(WS1, CH, AGENT)).toBe("complete");
     expect(durableSlot.readDurable("momo.web.ownerOnboarding.v1", now)).toBe("stage-1");
     expect(Object.keys(aiDefaults.readAiDefaults())).not.toHaveLength(0);
@@ -490,6 +497,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(sidebarSection.sidebarSectionPreferenceKey(1))).toBeNull();
     expect(localStorage.getItem(notifPref.desktopNotificationStorageKey(1))).toBeNull();
     expect(localStorage.getItem(agentPanes.agentPaneStorageKey(1))).toBeNull();
+    expect(localStorage.getItem(askAgent.askAgentKey(WS1, M1, 1))).toBeNull();
     expect(localStorage.getItem("oort.aiDefaults.v1")).toBeNull();
     expect(localStorage.getItem(hiddenDefaults.hiddenDefaultsKey(1))).toBeNull();
     expect(sessionStorage.getItem(deviceLink.deviceLinkLiveKey(1))).toBeNull();

@@ -57,7 +57,7 @@ use momo_auth::{
 
 /// Every scope a channel-restricted connection may carry: `DEV_SCOPES` but the two a channel
 /// restriction cannot narrow (「새 DM 열기」 · 「멤버 보기」, ADR-0216 증보 D22 · D28).
-const RESTRICTABLE_SCOPES: [&str; 10] = [
+const RESTRICTABLE_SCOPES: [&str; 11] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
@@ -68,6 +68,7 @@ const RESTRICTABLE_SCOPES: [&str; 10] = [
     "dev:read-state:write",
     "dev:work:read",
     "dev:work:write",
+    "dev:work:report",
 ];
 
 use momo_db::sqlx;
@@ -727,6 +728,8 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_work_get",
         "oort_me_work_create",
         "oort_me_work_close",
+        "oort_me_work_take",
+        "oort_me_work_hand_off",
     ];
     // D18: read marks and closing work cannot be undone.
     let writers = [
@@ -737,6 +740,8 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_inbox_mark_read",
         "oort_me_work_create",
         "oort_me_work_close",
+        "oort_me_work_take",
+        "oort_me_work_hand_off",
     ];
     let read_only_tools = [
         "oort_me_whoami",
@@ -2120,7 +2125,7 @@ const NOT_CHANNEL_ADDRESSED: &str = "-";
 
 /// 증보 R24 (d): every row of the closed table names the test that proves its channel
 /// restriction, or says it addresses no channel. Checked by `every_closed_table_row_is_paired…`.
-const RESTRICTION_PROOFS: [(&str, &str, &str); 19] = [
+const RESTRICTION_PROOFS: [(&str, &str, &str); 21] = [
     ("GET", "/v1/workspaces/{ws}/work-items", "work_channels_bound_the_page_counts_read_close_and_replay"),
     ("GET", "/v1/workspaces/{ws}/work-items/{number}", "work_channels_bound_the_page_counts_read_close_and_replay"),
     ("POST", "/v1/workspaces/{ws}/work-items", "work_channels_bound_the_page_counts_read_close_and_replay"),
@@ -2142,6 +2147,9 @@ const RESTRICTION_PROOFS: [(&str, &str, &str); 19] = [
     // connection cannot carry their scopes at all — the proof is the issuance refusal.
     ("POST", "/v1/workspaces/{ws}/dms", "scope_combinations_are_judged_at_issuance"),
     ("GET", "/v1/workspaces/{ws}/roster", "scope_combinations_are_judged_at_issuance"),
+    // ADR-0236 D9: only a connection narrowed to a project passes, and such a one names no channel.
+    ("POST", "/v1/workspaces/{ws}/work-items/take", "each_condition_alone_refuses_a_take"),
+    ("POST", "/v1/workspaces/{ws}/work-items/{number}/hand-off", "every_way_out_kills_the_token"),
 ];
 
 /// 증보 R24 (d): the closed table and the pairing list name the same rows, and every named
@@ -2161,6 +2169,7 @@ fn every_closed_table_row_is_paired_with_a_restriction_test() {
         include_str!("human_mcp_conformance_pg.rs"),
         include_str!("dev_token_restrictions_conformance_pg.rs"),
         include_str!("dev_access_policy_conformance_pg.rs"),
+        include_str!("work_item_take_pg.rs"),
     ];
     for (_, template, test) in RESTRICTION_PROOFS {
         if test != NOT_CHANNEL_ADDRESSED {

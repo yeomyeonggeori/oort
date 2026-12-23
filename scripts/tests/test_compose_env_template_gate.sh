@@ -364,6 +364,9 @@ assert "OORT_STATUS_TOKEN" not in outside_api, "OORT_STATUS_TOKEN leaked outside
 # #6857 (ADR-0234 D3): the metrics switch and the log format reach api as optional pass-throughs.
 assert "OORT_METRICS_ENABLED: ${OORT_METRICS_ENABLED:-}" in api_block, "api missing optional OORT_METRICS_ENABLED"
 assert "LOG_FORMAT: ${LOG_FORMAT:-}" in api_block, "api missing optional LOG_FORMAT"
+# #8079 (ADR-0162 증보 18): the invite switch reaches api, with no value of its own.
+assert "MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}\n" in api_block, "api missing optional MOMO_AGENT_INVITES_ENABLED"
+assert "MOMO_AGENT_INVITES_ENABLED" not in outside_api, "MOMO_AGENT_INVITES_ENABLED passed outside api"
 PY
 pass "OORT_STATUS_ENABLED and OORT_STATUS_TOKEN are optional pass-throughs on api only (#6713)"
 

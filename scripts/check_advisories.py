@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 import re
 import subprocess
 import sys
@@ -128,6 +129,20 @@ def ledger(deny_path: Path, osv_path: Path, today: dt.date) -> tuple[list[tuple]
                 "a package-wide ignore also hides future advisories; use [[IgnoredVulns]] by id"
             )
     return rows, problems
+
+
+def expiry_annotation(soon: list[tuple]) -> str:
+    """One GitHub Actions warning naming every exception about to expire (#4748).
+
+    A NOTE inside the log of a green job is read by nobody, so CI also gets an annotation, which
+    GitHub shows with the run and in the PR's Checks tab. One line for all of them: GitHub keeps
+    only the first ten warnings of a step.
+    """
+    text = "; ".join(f"{src} {ident} is red from {day}" for src, ident, day, _ in sorted(soon, key=lambda r: (r[2], r[1])))
+    text += ". On that day every PR fails: fix, remove or renew it (scripts/check_advisories.py --list)."
+    return "::warning title=Advisory exceptions expire soon::" + (
+        text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    )
 
 
 def run(cmd, cwd, timeout, retries=1):
@@ -313,6 +328,8 @@ def main() -> int:
             soon = [r for r in rows if r[2] and 0 < (r[2] - today).days <= WARN_DAYS]
             for src, ident, day, _ in soon:
                 print(f"  NOTE: {src} {ident} reaches its first red day {day} within {WARN_DAYS} days")
+            if soon and os.environ.get("GITHUB_ACTIONS") == "true":
+                print(expiry_annotation(soon))
             for p in problems:
                 print(f"  FAIL: {p}")
             print(f"  {len(rows)} exceptions, {'PASS' if not problems else str(len(problems)) + ' problem(s)'}")

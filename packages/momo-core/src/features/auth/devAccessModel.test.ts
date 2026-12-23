@@ -410,6 +410,11 @@ describe("list rows", () => {
     const row = devCredentialRow(unused, { now: NOW, formatMessage: ko });
     expect(row.neverUsed).toBe(true);
     expect(row.lastUsedLabel).toBe("아직 안 썼어요");
+    // Someone else's connection to a project gives no time, which is not "never" (ADR-0236 D8).
+    for (const [unusedOver30Days, label] of [[false, "30일 안"], [true, "30일 넘음"]] as const) {
+      const hidden = devCredentialRow({ ...unused, unusedOver30Days }, { now: NOW, formatMessage: ko });
+      expect([hidden.neverUsed, hidden.lastUsedLabel]).toEqual([false, label]);
+    }
     // A use a moment ago is not the same statement.
     const justNow = devCredentialRow({ ...CARD, lastUsedAtMs: NOW - 1000 }, { now: NOW, formatMessage: ko });
     expect(justNow.neverUsed).toBe(false);

@@ -150,8 +150,8 @@ export async function fetchLoginTargets(
       if (error.status === 409 && error.code === "login_not_cohosted") return { kind: "not_cohosted" };
       return { kind: "unknown" };
     }
-    // 서버가 답하지 못한 경우(연결 끊김)는 이 패널의 일이 아니다.
-    return { kind: "hidden" };
+    // 답이 없었다(늦음 · 끊김). 「없음」이 아니다: 로그인할 길을 접지 않는다(#8182).
+    return { kind: "unknown" };
   }
 }
 

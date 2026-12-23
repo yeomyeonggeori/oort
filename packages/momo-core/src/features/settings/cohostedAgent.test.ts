@@ -68,9 +68,9 @@ describe("status", () => {
     expect((await fetchCohostedStatus("w")).kind).toBe("unknown");
     request.mockRejectedValueOnce(new ApiError(500, "boom"));
     expect((await fetchCohostedStatus("w")).kind).toBe("unknown");
-    // 연결 자체가 끊긴 것은 이 카드가 말할 일이 아니다(다른 절이 오프라인을 말한다).
+    // 답이 없었던 것은 「없음」이 아니다(#8182): 화면이 이미 보이던 카드를 치우지 않게 갈라 말한다.
     request.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    expect((await fetchCohostedStatus("w")).kind).toBe("hidden");
+    expect((await fetchCohostedStatus("w")).kind).toBe("unreachable");
   });
 
   it("refuses an unknown declaration word", () => {

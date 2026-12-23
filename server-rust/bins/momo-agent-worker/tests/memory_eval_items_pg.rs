@@ -490,12 +490,14 @@ impl MemoryBackend for ItemsBackend {
                                         min_similarity: 0.0,
                                         margin: 1.0,
                                     },
+                                    true,
                                 )
                                 .await?
                             }
-                            None => mem::serve_items(conn, run, 20, 600).await?,
+                            None => mem::serve_items(conn, run, 20, 600, true).await?,
                         };
-                        let digests = mem::serve_candidates(conn, run, None, 50, 3_000).await?;
+                        let digests =
+                            mem::serve_candidates(conn, run, None, 50, 3_000, true).await?;
                         Ok((items, digests))
                     })
                 })
@@ -1294,6 +1296,7 @@ async fn the_memory_read_tools_gate_has_zero_leaks_too() {
     let switches_on = momo_agent::MemoryOperatorSwitches {
         read_tools_enabled: true,
         off_server_delivery_enabled: false,
+        agent_default_enabled: true,
     };
 
     // 1) Positive: X in 1:1 DM with granted agent may read outside answer channel (#hr).
@@ -1489,7 +1492,7 @@ async fn the_memory_read_tools_gate_has_zero_leaks_too() {
     );
 
     // 5) Sabotage: removing the guest check makes the guest sample wrongly open (RED).
-    let gate_fn = "public.mem_run_read_tools_gate(uuid, boolean, boolean, uuid)";
+    let gate_fn = "public.mem_run_read_tools_gate(uuid, boolean, boolean, uuid, boolean)";
     let original = sabotage(&su, gate_fn, &[("AND NOT v_guest_in_audience", "AND true")]).await;
     let red = momo_agent::evaluate_memory_read_tools_gate(
         &wp,

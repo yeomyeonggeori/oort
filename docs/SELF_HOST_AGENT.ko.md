@@ -2116,7 +2116,8 @@ Hermes의 게이트를 바꾸기 전에 그 `.env`의 이름만 읽어서
   모드에서도 시작을 거절해요(볼륨 `.env`에 이 이름이 있어도 거절해요). 워커 쪽은 agent-worker의
   `OORT_HOSTED_MEDIA_STRICT=1`이에요. 워커가 연결하는 Hermes가 그 엄격한 Hermes라는
   운영자의 확인이에요. 템플릿과 compose는 이 값을 **비워서** 보내요. 그래서 기본은 문이
-  닫혀 있고, 사진 메시지는 오류 카드 없이 평소 대화로 처리돼요. Hermes 서비스가 새
+  닫혀 있고, 사진 메시지는 오류 카드 없이 평소 대화로 처리돼요. 「만들기」에서 사진 없이
+  말로 보낸 부탁(#8136)도 같은 문을 써요. Hermes 서비스가 새
   게이트로 돌고 있을 때만 켜세요. 기존 Railway 프로젝트는 이 순서로 고쳐요. ① hermes에
   `HERMES_MEDIA_DELIVERY_STRICT=1`을 먼저 더해요. ② 그다음 `HERMES_LOCKGATE_B64`(조각 `_2`…`_5` 포함. Railway는 값이 32,768자를 넘는 변수를 거절해서,
   `base64 < infra/hermes/lockgate.py | tr -d '\n' | fold -w 32000`의 한 줄이 변수 하나예요)와 시작

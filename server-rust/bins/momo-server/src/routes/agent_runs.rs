@@ -112,6 +112,7 @@ use crate::routes::shared::{
     path_uuid, require_human, run_response, settle_db, workspace_scope, DbRejectable,
 };
 use crate::routes::work_board::{agent_reported, reported_pr_and_branch};
+use crate::routes::work_items::Reach;
 use crate::AppState;
 
 /// How many claimable jobs of one agent the queue read looks at. A run whose job is
@@ -989,6 +990,7 @@ pub async fn progress(
     let limit = validated_run_limit(query.limit.as_deref());
     let member_id = principal.member_id;
     let now = Utc::now();
+    let projects = state.projects_enabled;
 
     let rows = settle_db(
         "agent_runs.progress",
@@ -1008,6 +1010,7 @@ pub async fn progress(
                 Ok(Ok(assemble_progress_in_tx(
                     conn,
                     workspace_id,
+                    projects,
                     member_id,
                     base,
                     now,
@@ -1037,6 +1040,7 @@ pub async fn progress(
 async fn assemble_progress_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    projects: bool,
     member_id: Uuid,
     base: Vec<RunProgressBase>,
     now: chrono::DateTime<Utc>,
@@ -1109,6 +1113,7 @@ async fn assemble_progress_in_tx(
     let item_numbers = visible_item_numbers_in_tx(
         conn,
         workspace_id,
+        Reach::App { projects },
         member_id,
         rows.iter().filter_map(|row| row.work_item_id),
     )
@@ -1273,6 +1278,7 @@ pub async fn active(
     let limit = validated_active_run_limit(query.limit.as_deref());
     let member_id = principal.member_id;
     let now = Utc::now();
+    let projects = state.projects_enabled;
 
     let (rows, next_cursor, counts, totals, claimed) = settle_db(
         "agent_runs.active",
@@ -1302,7 +1308,8 @@ pub async fn active(
                 )
                 .await?;
                 let rows =
-                    assemble_progress_in_tx(conn, workspace_id, member_id, base, now).await?;
+                    assemble_progress_in_tx(conn, workspace_id, projects, member_id, base, now)
+                        .await?;
 
                 let counts =
                     visible_active_run_counts_in_tx(conn, workspace_id, member_id, scope).await?;

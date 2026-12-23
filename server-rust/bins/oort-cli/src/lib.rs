@@ -2,7 +2,8 @@
 //!
 //! `login` (browser approval, or a card token on standard input) · `logout` · `whoami` ·
 //! `channels` · `read` · `post` · `inbox` · `search` · `react` · `dm open` · `members` ·
-//! `mark-read` · `work list` · `work get` · `work create` · `token` · `mcp`. Every command takes `--json`.
+//! `mark-read` · `work list` · `work get` · `work create` · `work take` ·
+//! `work hand-off` · `token` · `mcp`. Every command takes `--json`.
 //!
 //! This crate links no server crate and installs no logging subscriber: nothing in it can print a
 //! header, and the only thing it ever writes to standard output besides a command's own result

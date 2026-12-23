@@ -46,7 +46,11 @@ portable-pty = "0.9.0"
 # bundle, which has no meaning on iOS/Android, so it is gated the same way the
 # plugin itself is rather than pulled into a mobile build that cannot use it.
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
-tauri-plugin-updater = "2"
+# Every default feature except `zip` (#4748): that one only unpacks Windows installers, and on Linux
+# (AppImage) the archives, so macOS keeps its own unconditional tar + flate2 and nothing we ship
+# changes. A Windows or Linux artifact must turn `zip` back on. Updater 2.14.1 has a new default,
+# `system-proxy`, which 2.10.1 lacks: when moving up, decide here whether to name it.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
 # Native folder picker for the new-session menu (#2775). Opened from Rust only
 # (`start_folder.rs`); no capability exposes it to the webview. MIT OR Apache-2.0.
 tauri-plugin-dialog = "2"

@@ -23,7 +23,22 @@ export const messageKeys = [
   "expressions.approval.saved",
   "expressions.approval.sendUnavailable",
   "expressions.approval.unreadable",
+  "expressions.ask.answered",
+  "expressions.ask.arrived",
+  "expressions.ask.dismiss",
+  "expressions.ask.ended",
+  "expressions.ask.facts",
+  "expressions.ask.label",
+  "expressions.ask.making",
+  "expressions.ask.open",
+  "expressions.ask.register",
+  "expressions.ask.retry",
+  "expressions.ask.rights",
+  "expressions.ask.sent",
+  "expressions.ask.waiting",
+  "expressions.card.lapsed",
   "expressions.card.manualFallback",
+  "expressions.card.more",
   "expressions.card.pictureCount",
   "expressions.card.sourcePhoto",
   "expressions.card.sourcePhotoNone",
@@ -95,6 +110,8 @@ export const messageKeys = [
   "expressions.make.agentMissing",
   "expressions.make.agentPaused",
   "expressions.make.agentPlaceholder",
+  "expressions.make.ask",
+  "expressions.make.askAnyone",
   "expressions.make.chipLabel",
   "expressions.make.done",
   "expressions.make.failDm",
@@ -107,6 +124,7 @@ export const messageKeys = [
   "expressions.make.failUploadNoArchive",
   "expressions.make.failUploadTooLarge",
   "expressions.make.intro",
+  "expressions.make.introWords",
   "expressions.make.motion",
   "expressions.make.motionDuplicate",
   "expressions.make.motionHint",
@@ -116,8 +134,12 @@ export const messageKeys = [
   "expressions.make.motionStillMixed",
   "expressions.make.motionTooMany",
   "expressions.make.motionUnknown",
+  "expressions.make.name",
+  "expressions.make.nameMissing",
   "expressions.make.noAgents",
   "expressions.make.noAgentsDetail",
+  "expressions.make.noPictureAgent",
+  "expressions.make.noPictureAgentDetail",
   "expressions.make.note",
   "expressions.make.noteCount",
   "expressions.make.noteLimit",
@@ -130,6 +152,7 @@ export const messageKeys = [
   "expressions.make.photoDimensions",
   "expressions.make.photoEmpty",
   "expressions.make.photoMissing",
+  "expressions.make.photoOptional",
   "expressions.make.photoPick",
   "expressions.make.photoPreview",
   "expressions.make.photoRule",
@@ -146,6 +169,12 @@ export const messageKeys = [
   "expressions.make.stepSend",
   "expressions.make.stepUpload",
   "expressions.make.submit",
+  "expressions.make.tagRemove",
+  "expressions.make.tags",
+  "expressions.make.withPhoto",
+  "expressions.make.word",
+  "expressions.make.wordsMissing",
+  "expressions.make.wordsUnsupported",
   "expressions.manual.sourceBlocked",
   "expressions.manual.sourceInvalidMedia",
   "expressions.manual.sourceTimeout",
@@ -293,6 +322,13 @@ export const messageKeys = [
   "expressions.preview.cancel",
   "expressions.preview.cleared",
   "expressions.preview.group",
+  "expressions.remake.note",
+  "expressions.remake.open",
+  "expressions.remake.photo",
+  "expressions.remake.send",
+  "expressions.remake.sent",
+  "expressions.request.named",
+  "expressions.request.plain",
   "expressions.set.agentText",
   "expressions.set.badgeGif",
   "expressions.set.cellGray",
@@ -395,7 +431,34 @@ export const argumentSpecs = {
   "expressions.approval.saved": {},
   "expressions.approval.sendUnavailable": {},
   "expressions.approval.unreadable": {},
+  "expressions.ask.answered": {
+    "agent": "string"
+  },
+  "expressions.ask.arrived": {
+    "name": "string"
+  },
+  "expressions.ask.dismiss": {},
+  "expressions.ask.ended": {
+    "name": "string"
+  },
+  "expressions.ask.facts": {},
+  "expressions.ask.label": {},
+  "expressions.ask.making": {
+    "name": "string"
+  },
+  "expressions.ask.open": {},
+  "expressions.ask.register": {},
+  "expressions.ask.retry": {},
+  "expressions.ask.rights": {},
+  "expressions.ask.sent": {
+    "name": "string"
+  },
+  "expressions.ask.waiting": {
+    "name": "string"
+  },
+  "expressions.card.lapsed": {},
   "expressions.card.manualFallback": {},
+  "expressions.card.more": {},
   "expressions.card.pictureCount": {
     "count": "string"
   },
@@ -483,6 +546,10 @@ export const argumentSpecs = {
     "name": "string"
   },
   "expressions.make.agentPlaceholder": {},
+  "expressions.make.ask": {
+    "agent": "string"
+  },
+  "expressions.make.askAnyone": {},
   "expressions.make.chipLabel": {
     "description": "string",
     "label": "string"
@@ -498,6 +565,7 @@ export const argumentSpecs = {
   "expressions.make.failUploadNoArchive": {},
   "expressions.make.failUploadTooLarge": {},
   "expressions.make.intro": {},
+  "expressions.make.introWords": {},
   "expressions.make.motion": {},
   "expressions.make.motionDuplicate": {},
   "expressions.make.motionHint": {
@@ -515,8 +583,12 @@ export const argumentSpecs = {
     "max": "number"
   },
   "expressions.make.motionUnknown": {},
+  "expressions.make.name": {},
+  "expressions.make.nameMissing": {},
   "expressions.make.noAgents": {},
   "expressions.make.noAgentsDetail": {},
+  "expressions.make.noPictureAgent": {},
+  "expressions.make.noPictureAgentDetail": {},
   "expressions.make.note": {},
   "expressions.make.noteCount": {
     "count": "number",
@@ -536,6 +608,7 @@ export const argumentSpecs = {
   "expressions.make.photoDimensions": {},
   "expressions.make.photoEmpty": {},
   "expressions.make.photoMissing": {},
+  "expressions.make.photoOptional": {},
   "expressions.make.photoPick": {},
   "expressions.make.photoPreview": {},
   "expressions.make.photoRule": {},
@@ -554,6 +627,16 @@ export const argumentSpecs = {
   "expressions.make.stepSend": {},
   "expressions.make.stepUpload": {},
   "expressions.make.submit": {},
+  "expressions.make.tagRemove": {
+    "tag": "string"
+  },
+  "expressions.make.tags": {},
+  "expressions.make.withPhoto": {},
+  "expressions.make.word": {
+    "word": "string"
+  },
+  "expressions.make.wordsMissing": {},
+  "expressions.make.wordsUnsupported": {},
   "expressions.manual.sourceBlocked": {},
   "expressions.manual.sourceInvalidMedia": {},
   "expressions.manual.sourceTimeout": {},
@@ -732,6 +815,15 @@ export const argumentSpecs = {
   },
   "expressions.preview.cleared": {},
   "expressions.preview.group": {},
+  "expressions.remake.note": {},
+  "expressions.remake.open": {},
+  "expressions.remake.photo": {},
+  "expressions.remake.send": {},
+  "expressions.remake.sent": {},
+  "expressions.request.named": {
+    "name": "string"
+  },
+  "expressions.request.plain": {},
   "expressions.set.agentText": {
     "prompt": "string"
   },
@@ -870,7 +962,22 @@ export interface MessageArgs {
   "expressions.approval.saved": Record<string, never>;
   "expressions.approval.sendUnavailable": Record<string, never>;
   "expressions.approval.unreadable": Record<string, never>;
+  "expressions.ask.answered": { agent: string };
+  "expressions.ask.arrived": { name: string };
+  "expressions.ask.dismiss": Record<string, never>;
+  "expressions.ask.ended": { name: string };
+  "expressions.ask.facts": Record<string, never>;
+  "expressions.ask.label": Record<string, never>;
+  "expressions.ask.making": { name: string };
+  "expressions.ask.open": Record<string, never>;
+  "expressions.ask.register": Record<string, never>;
+  "expressions.ask.retry": Record<string, never>;
+  "expressions.ask.rights": Record<string, never>;
+  "expressions.ask.sent": { name: string };
+  "expressions.ask.waiting": { name: string };
+  "expressions.card.lapsed": Record<string, never>;
   "expressions.card.manualFallback": Record<string, never>;
+  "expressions.card.more": Record<string, never>;
   "expressions.card.pictureCount": { count: string };
   "expressions.card.sourcePhoto": Record<string, never>;
   "expressions.card.sourcePhotoNone": Record<string, never>;
@@ -942,6 +1049,8 @@ export interface MessageArgs {
   "expressions.make.agentMissing": Record<string, never>;
   "expressions.make.agentPaused": { name: string };
   "expressions.make.agentPlaceholder": Record<string, never>;
+  "expressions.make.ask": { agent: string };
+  "expressions.make.askAnyone": Record<string, never>;
   "expressions.make.chipLabel": { description: string; label: string };
   "expressions.make.done": Record<string, never>;
   "expressions.make.failDm": Record<string, never>;
@@ -954,6 +1063,7 @@ export interface MessageArgs {
   "expressions.make.failUploadNoArchive": Record<string, never>;
   "expressions.make.failUploadTooLarge": Record<string, never>;
   "expressions.make.intro": Record<string, never>;
+  "expressions.make.introWords": Record<string, never>;
   "expressions.make.motion": Record<string, never>;
   "expressions.make.motionDuplicate": Record<string, never>;
   "expressions.make.motionHint": { max: number };
@@ -963,8 +1073,12 @@ export interface MessageArgs {
   "expressions.make.motionStillMixed": Record<string, never>;
   "expressions.make.motionTooMany": { max: number };
   "expressions.make.motionUnknown": Record<string, never>;
+  "expressions.make.name": Record<string, never>;
+  "expressions.make.nameMissing": Record<string, never>;
   "expressions.make.noAgents": Record<string, never>;
   "expressions.make.noAgentsDetail": Record<string, never>;
+  "expressions.make.noPictureAgent": Record<string, never>;
+  "expressions.make.noPictureAgentDetail": Record<string, never>;
   "expressions.make.note": Record<string, never>;
   "expressions.make.noteCount": { count: number; max: number };
   "expressions.make.noteLimit": { max: string };
@@ -977,6 +1091,7 @@ export interface MessageArgs {
   "expressions.make.photoDimensions": Record<string, never>;
   "expressions.make.photoEmpty": Record<string, never>;
   "expressions.make.photoMissing": Record<string, never>;
+  "expressions.make.photoOptional": Record<string, never>;
   "expressions.make.photoPick": Record<string, never>;
   "expressions.make.photoPreview": Record<string, never>;
   "expressions.make.photoRule": Record<string, never>;
@@ -993,6 +1108,12 @@ export interface MessageArgs {
   "expressions.make.stepSend": Record<string, never>;
   "expressions.make.stepUpload": Record<string, never>;
   "expressions.make.submit": Record<string, never>;
+  "expressions.make.tagRemove": { tag: string };
+  "expressions.make.tags": Record<string, never>;
+  "expressions.make.withPhoto": Record<string, never>;
+  "expressions.make.word": { word: string };
+  "expressions.make.wordsMissing": Record<string, never>;
+  "expressions.make.wordsUnsupported": Record<string, never>;
   "expressions.manual.sourceBlocked": Record<string, never>;
   "expressions.manual.sourceInvalidMedia": Record<string, never>;
   "expressions.manual.sourceTimeout": Record<string, never>;
@@ -1140,6 +1261,13 @@ export interface MessageArgs {
   "expressions.preview.cancel": { name: string };
   "expressions.preview.cleared": Record<string, never>;
   "expressions.preview.group": Record<string, never>;
+  "expressions.remake.note": Record<string, never>;
+  "expressions.remake.open": Record<string, never>;
+  "expressions.remake.photo": Record<string, never>;
+  "expressions.remake.send": Record<string, never>;
+  "expressions.remake.sent": Record<string, never>;
+  "expressions.request.named": { name: string };
+  "expressions.request.plain": Record<string, never>;
   "expressions.set.agentText": { prompt: string };
   "expressions.set.badgeGif": Record<string, never>;
   "expressions.set.cellGray": { displayName: string; reason: string };

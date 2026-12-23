@@ -410,8 +410,10 @@ export interface DevCredential {
   /** A login session's device name, a label the connecting side chose. Never on a card. */
   deviceName?: string;
   createdAtMs: number;
-  /** Absent means the token was never used. */
+  /** Absent means the token was never used, unless `unusedOver30Days` is there. */
   lastUsedAtMs?: number;
+  /** On someone else's connection to a project, instead of the time (ADR-0236 D8). */
+  unusedOver30Days?: boolean;
   expiresAtMs: number;
   /** A login session's absolute cap. Absent on a card. */
   lineageExpiresAtMs?: number;
@@ -666,6 +668,7 @@ export function parseDevCredential(value: unknown): DevCredential {
   const projectId = optionalString(source, "projectId");
   const projectRestricted = bool(source, "projectRestricted") === true || projectId !== undefined;
   const lastUsedAtMs = optionalNumber(source, "lastUsedAtMs");
+  const unusedOver30Days = bool(source, "unusedOver30Days");
   const lineageExpiresAtMs = optionalNumber(source, "lineageExpiresAtMs");
   return {
     id,
@@ -681,6 +684,7 @@ export function parseDevCredential(value: unknown): DevCredential {
     ...(deviceName === undefined ? {} : { deviceName }),
     createdAtMs,
     ...(lastUsedAtMs === undefined ? {} : { lastUsedAtMs }),
+    ...(unusedOver30Days === undefined ? {} : { unusedOver30Days }),
     expiresAtMs,
     ...(lineageExpiresAtMs === undefined ? {} : { lineageExpiresAtMs }),
   };

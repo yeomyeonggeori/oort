@@ -54,6 +54,7 @@ use crate::dto::{
 use crate::error::ApiError;
 use crate::routes::run_work_item::visible_item_numbers_in_tx;
 use crate::routes::shared::{path_uuid, require_human, settle, tenant_tx, workspace_scope};
+use crate::routes::work_items::Reach;
 use crate::AppState;
 
 /// One message for every reason the viewer cannot see a single session.
@@ -339,6 +340,7 @@ pub async fn list(
     let scope = parse_scope(query.include.as_deref(), query.who.as_deref())?;
     let viewer = principal.member_id;
     let jobs = scope.board.include_jobs;
+    let projects = state.projects_enabled;
 
     let (page, leased, item_numbers) = settle(
         "work_board.list",
@@ -373,6 +375,7 @@ pub async fn list(
                     item_numbers = visible_item_numbers_in_tx(
                         conn,
                         workspace_id,
+                        Reach::App { projects },
                         viewer,
                         page.items
                             .iter()
