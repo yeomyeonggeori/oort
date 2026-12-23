@@ -196,7 +196,8 @@ export function regenerateGate(connection: HostedAgentConnection | null): Hosted
     case "pairing_pending":
     case "detected":
     case "expired":
-      return { allowed: true };
+      // 초대로 만든 연결에는 다시 받을 연결 값이 없다(409 `agent_invite_managed`). 멤버 추가 창의 초대 줄이 새로 복사한다.
+      return { allowed: connection.inviteId === undefined };
     case "active":
       return {
         allowed: false,

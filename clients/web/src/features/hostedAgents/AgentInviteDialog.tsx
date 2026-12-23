@@ -1,0 +1,735 @@
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Bot, Check, CircleAlert, Clock, Copy, Hash, Loader2, Lock, UserCheck } from "lucide-react";
+import {
+  agentInvitesQueryKey,
+  cancelAgentInvite,
+  createAgentInvite,
+  getAgentInvite,
+  listAgentInvites,
+  renewAgentInvite,
+} from "@momo/core/features/hostedAgents/api";
+import {
+  agentInviteAddress,
+  agentInviteChannelLabel,
+  agentInviteChannelReasonKey,
+  agentInviteEndedLineKey,
+  agentInviteFailureKey,
+  agentInviteHandleJosa,
+  agentInviteJosa,
+  agentInviteMinutesLeft,
+  agentInvitePasteText,
+  agentInvitePhase,
+  agentInviteSeed,
+  agentInviteStillMoving,
+  canRenewAgentInvite,
+  isAgentInviteSwitchedOff,
+  lostAgentInvite,
+  nextAgentInviteDraft,
+  type AgentInvite,
+  type AgentInviteDraft,
+  type AgentInviteKind,
+  type AgentInviteWithCodeResult,
+} from "@momo/core/features/hostedAgents/agentInvite";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
+import { uuidEq } from "@momo/core/lib/api";
+import { useSession } from "@/app/session";
+import { cn } from "@/design/lib/cn";
+import { Button, type ButtonProps } from "@/design/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  type DialogFocusTarget,
+} from "@/design/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/design/ui/dropdown-menu";
+import { useInlineConfirm } from "@/design/ui/inlineConfirm";
+import { Input } from "@/design/ui/input";
+import { everyWhileVisible } from "@/features/common/everyWhileVisible";
+import { useOffline } from "@/features/common/useOffline";
+import { memberFor, rosterQueryKey, useChannels, useDirectory, workspaceIdentityKey } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
+import { copyWhenReady } from "@/lib/copyWhenReady";
+import { absoluteApiBase } from "@/lib/serverBase";
+import { hostedListQueryKey } from "./hostedCredentialScope";
+import { useEvictHostedAgent } from "./useEvictHostedAgent";
+
+// =============================================================================
+// 에이전트 초대 한 장 (시안 W2 · W3 가 · W5, ADR-0162 증보 18 AO-3, #8153).
+//
+// - 창을 연 것만으로는 아무것도 만들지 않는다. 「초대 복사」가 승인이자 만들기이자 복사다.
+// - 코드는 이 창의 상태에만 있다: 쿼리 · mutation 캐시, 저장소, 사전 형식기에 넘기지 않고 화면에는 가려서 보인다.
+//   창을 닫으면 사라지고 「새 초대 복사」가 대신한다.
+// - 들어왔는지는 5초마다 서버에 묻는다. 창을 닫아도 초대는 그대로다.
+// =============================================================================
+
+export type AgentInviteLaunch =
+  | { mode: "new"; kind: AgentInviteKind; channel: AgentInviteChannel }
+  | { mode: "open"; invite: AgentInvite; channel: AgentInviteChannel };
+
+export interface AgentInviteChannel {
+  id: string;
+  name: string;
+}
+
+const POLL_MS = 5_000;
+const TICK_MS = 10_000;
+const CODE_MASK = "●●●●●●●●";
+const HANDLE_ATTEMPTS = 6;
+const NAME_MAX = 100;
+
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+export function AgentInviteDialog({
+  launch,
+  opener,
+  onClose,
+  onFallback,
+}: {
+  launch: AgentInviteLaunch | null;
+  opener?: DialogFocusTarget | null;
+  onClose: () => void;
+  /** 초대로 들일 수 없을 때 지금의 연결 창으로 간다. */
+  onFallback: (kind: AgentInviteKind) => void;
+}) {
+  const busyRef = useRef(false);
+  return (
+    <Dialog
+      open={launch !== null}
+      onOpenChange={(next) => {
+        // 만드는 중에 닫으면 받은 코드가 아무도 안 보는 곳에서 사라진다.
+        if (!next && !busyRef.current) onClose();
+      }}
+    >
+      {launch !== null && (
+        <DialogContent
+          opener={opener ?? null}
+          aria-describedby={undefined}
+          // 이름은 이미 채워져 있다. 입력 칸을 골라 두지 않고 안전한 쪽(취소 · 닫기)에서 시작한다.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>("[data-dialog-cancel]")?.focus({ preventScroll: true });
+          }}
+          data-testid="agent-invite-dialog"
+        >
+          <AgentInvitePanel launch={launch} busyRef={busyRef} onClose={onClose} onFallback={onFallback} />
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}
+
+function AgentInvitePanel({
+  launch,
+  busyRef,
+  onClose,
+  onFallback,
+}: {
+  launch: AgentInviteLaunch;
+  busyRef: { current: boolean };
+  onClose: () => void;
+  onFallback: (kind: AgentInviteKind) => void;
+}) {
+  const { session, workspaceId } = useSession();
+  const viewerId = session.member.id;
+  const formatMessage = useFormatMessage();
+  const { formatTime } = useLocaleService();
+  const client = useQueryClient();
+  const offline = useOffline();
+  const { directory } = useDirectory(workspaceId);
+  const { groups } = useChannels(workspaceId);
+
+  const [channel, setChannel] = useState<AgentInviteChannel>(launch.channel);
+  const [kind, setKind] = useState<AgentInviteKind>(launch.mode === "new" ? launch.kind : "generic");
+  const [draft, setDraft] = useState<AgentInviteDraft | null>(() =>
+    launch.mode === "new" ? agentInviteSeed(launch.kind, formatMessage, directory.members) : null
+  );
+  const [live, setLive] = useState<{ invite: AgentInvite; code: string | null } | null>(
+    launch.mode === "open" ? { invite: launch.invite, code: null } : null
+  );
+  const [issuedName, setIssuedName] = useState("");
+  const [issuing, setIssuing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const { confirmed: copiedAgain, confirm: confirmCopied } = useInlineConfirm();
+  const [errorKey, setErrorKey] = useState<PlainMessageKey | null>(null);
+  const [blockedKey, setBlockedKey] = useState<PlainMessageKey | null>(null);
+  const { busy: evicting, evict } = useEvictHostedAgent();
+  const busy = issuing || cancelling || evicting;
+  useLayoutEffect(() => {
+    busyRef.current = busy;
+    return () => {
+      busyRef.current = false;
+    };
+  }, [busy, busyRef]);
+
+  // ---- 지금 상태 ----
+  const invitesKey = agentInvitesQueryKey(workspaceId, channel.id);
+  const invite = live?.invite ?? null;
+  const now = useNow(live !== null);
+  const phase = invite === null ? null : agentInvitePhase(invite, now);
+  // 창이 보이는 동안 되묻고, 붙여 넣고 돌아온 창은 바로 묻는다. 끝난 초대는 더 묻지 않고, 늦게 온 앞의 답이 끝난 상태를 되돌리지 않는다.
+  const waitingId = invite !== null && !offline && agentInviteStillMoving(invite, now) ? invite.id : null;
+  useEffect(() => {
+    if (waitingId === null) return;
+    let current = true;
+    const read = async () => {
+      const answer = await getAgentInvite(workspaceId, waitingId);
+      if (!current || answer.kind !== "ok") return;
+      setLive((held) => (held && uuidEq(held.invite.id, waitingId) ? { ...held, invite: answer.invite } : held));
+    };
+    const onBack = () => {
+      if (document.visibilityState === "visible") void read();
+    };
+    const stop = everyWhileVisible(() => void read(), POLL_MS);
+    document.addEventListener("visibilitychange", onBack);
+    return () => {
+      current = false;
+      stop();
+      document.removeEventListener("visibilitychange", onBack);
+    };
+  }, [waitingId, workspaceId]);
+  // 쓰였거나 끝난 코드는 들고 있지 않는다.
+  const code = phase === "waiting" ? (live?.code ?? null) : null;
+  useEffect(() => {
+    if (phase !== null && phase !== "waiting") setLive((held) => (held?.code ? { ...held, code: null } : held));
+  }, [phase]);
+  useEffect(() => {
+    if (invite?.status === undefined) return;
+    void client.invalidateQueries({ queryKey: ["hosted-agents", "agent-invites", workspaceId] });
+    void client.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
+    if (invite.status === "entered") void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
+  }, [client, invite?.id, invite?.status, workspaceId]);
+
+  const agent = memberFor(directory, invite?.agentMemberId);
+  const kindName =
+    kind === "hermes" ? "Hermes" : formatMessage(kind === "grok" ? "hostedAgents.quickAdd.guideGrokName" : "hostedAgents.quickAdd.guideGenericName");
+  const name = agent?.displayName || issuedName || draft?.displayName.trim() || kindName;
+
+  // ---- 만들기 · 새로 복사 ----
+  // 앞서 알던 초대. 답을 잃은 뒤 새로 생긴 것이 내 것인지는 이것으로만 가른다.
+  const knownRef = useRef<ReadonlySet<string> | null>(null);
+  const unsureRef = useRef(false);
+
+  const pasteText = (made: AgentInvite, secret: string): string | null => {
+    const address = agentInviteAddress(absoluteApiBase(), made.id);
+    return address === null
+      ? null
+      : agentInvitePasteText(formatMessage("hostedAgents.invite.paste", { channel: agentInviteChannelLabel(channel.name) }), address, secret);
+  };
+
+  /** 답을 잃은 만들기가 남긴 초대가 있으면 그것을 새로 복사한다. 없으면 `null`. */
+  const recoverLost = async (): Promise<AgentInviteWithCodeResult | null> => {
+    if (knownRef.current === null) return null;
+    const listed = await listAgentInvites(workspaceId, channel.id);
+    if (listed.kind !== "ok") return { kind: "failed" };
+    const lost = lostAgentInvite(listed.invites, knownRef.current, viewerId, channel.id);
+    unsureRef.current = false;
+    return lost === null ? null : renewAgentInvite(workspaceId, lost.id);
+  };
+
+  const create = async (first: AgentInviteDraft): Promise<AgentInviteWithCodeResult> => {
+    if (unsureRef.current) {
+      const recovered = await recoverLost();
+      if (recovered !== null) return recovered;
+    } else {
+      const listed = client.getQueryData<readonly AgentInvite[]>(invitesKey);
+      knownRef.current = listed === undefined ? null : new Set(listed.map((row) => row.id));
+    }
+    let next = first;
+    for (let attempt = 0; attempt < HANDLE_ATTEMPTS; attempt += 1) {
+      const answer = await createAgentInvite(workspaceId, channel.id, next);
+      if (answer.kind === "refused" && answer.code === "agent_handle_taken") {
+        next = nextAgentInviteDraft(next);
+        continue;
+      }
+      if (answer.kind === "failed") {
+        unsureRef.current = true;
+        return (await recoverLost()) ?? answer;
+      }
+      if (answer.kind === "ok") setIssuedName(next.displayName);
+      return answer;
+    }
+    return { kind: "failed" };
+  };
+
+  /** 누른 순간 클립보드를 걸고, 답이 오면 그 글이 복사된다. 두 번 눌러도 한 번이다. */
+  const issue = (request: () => Promise<AgentInviteWithCodeResult>, refused: (answer: AgentInviteWithCodeResult) => void) => {
+    if (busyRef.current || offline) return;
+    busyRef.current = true;
+    setIssuing(true);
+    setErrorKey(null);
+    setCopyFailed(false);
+    const answering = request();
+    const copying = copyWhenReady(
+      answering.then((answer) => {
+        const text = answer.kind === "ok" ? pasteText(answer.invite, answer.code) : null;
+        if (text === null) throw new Error("nothing to copy");
+        return text;
+      })
+    );
+    void answering
+      .then(async (answer) => {
+        if (answer.kind !== "ok") {
+          refused(answer);
+          return;
+        }
+        const copied = await copying;
+        setDraft(null);
+        setLive({ invite: answer.invite, code: answer.code });
+        setCopyFailed(!copied);
+      })
+      .catch(() => setErrorKey("hostedAgents.invite.failed"))
+      .finally(() => setIssuing(false));
+  };
+
+  const onCreate = () => {
+    if (draft === null || blockedKey !== null || draft.displayName.trim() === "") return;
+    issue(
+      () => create({ ...draft, displayName: draft.displayName.trim() }),
+      (answer) => {
+        if (answer.kind === "ok") return;
+        if (isAgentInviteSwitchedOff(answer)) {
+          void client.invalidateQueries({ queryKey: workspaceIdentityKey(workspaceId) });
+          onFallback(kind);
+          return;
+        }
+        if (answer.kind === "refused" && answer.code === "channel_not_eligible") {
+          setBlockedKey(agentInviteChannelReasonKey(answer.reason));
+          return;
+        }
+        setErrorKey(agentInviteFailureKey(answer));
+      }
+    );
+  };
+
+  const settle = (next: AgentInvite) => setLive({ invite: next, code: null });
+  const reread = async (target: AgentInvite) => {
+    const answer = await getAgentInvite(workspaceId, target.id);
+    if (answer.kind === "ok") settle(answer.invite);
+  };
+
+  const onRenew = () => {
+    if (invite === null) return;
+    issue(
+      () => renewAgentInvite(workspaceId, invite.id),
+      (answer) => {
+        if (answer.kind === "ok") return;
+        setErrorKey(isAgentInviteSwitchedOff(answer) ? "hostedAgents.invite.closedDisabled" : agentInviteFailureKey(answer));
+        // 그 사이 들어왔거나, 답을 잃어 앞의 초대가 이미 닫혔을 수 있다.
+        void reread(invite);
+        void client.invalidateQueries({ queryKey: ["hosted-agents", "agent-invites", workspaceId] });
+      }
+    );
+  };
+
+  const onCancelInvite = async () => {
+    if (invite === null || busyRef.current) return;
+    busyRef.current = true;
+    setCancelling(true);
+    setErrorKey(null);
+    const answer = await cancelAgentInvite(workspaceId, invite.id);
+    setCancelling(false);
+    if (answer.kind === "ok") {
+      settle(answer.invite);
+    } else {
+      setErrorKey("hostedAgents.invite.cancelFailed");
+      await reread(invite);
+    }
+  };
+
+  const onCopyAgain = () => {
+    const text = invite !== null && code !== null ? pasteText(invite, code) : null;
+    if (text === null) return;
+    void copyWhenReady(Promise.resolve(text)).then((done) => {
+      setCopyFailed(!done);
+      if (done) confirmCopied();
+    });
+  };
+
+  /** 해제가 끝난 뒤에만 새 초대 한 장을 연다. 만드는 것은 여전히 「초대 복사」다. 내보낸 에이전트의 이름을 쓰고 핸들은 다음 번호다. */
+  const onReinvite = async () => {
+    if (invite === null || busyRef.current) return;
+    setErrorKey(null);
+    if (!(await evict(invite.connectionId))) {
+      setErrorKey("hostedAgents.invite.evictFailed");
+      return;
+    }
+    const seed = agentInviteSeed("generic", formatMessage, directory.members);
+    setKind("generic");
+    setDraft(agent === null ? seed : nextAgentInviteDraft({ displayName: agent.displayName, handle: agent.handle }));
+    setLive(null);
+    setCopyFailed(false);
+  };
+
+  // ---- 초점: 누른 단추가 사라지면 새 장면의 마지막 단추로 잇는다 ----
+  const view = draft !== null ? "draft" : phase === "waiting" && code === null ? "waiting-closed" : (phase ?? "draft");
+  const lastButton = useRef<HTMLButtonElement>(null);
+  const shownView = useRef(view);
+  useLayoutEffect(() => {
+    if (shownView.current === view) return;
+    shownView.current = view;
+    lastButton.current?.focus({ preventScroll: true });
+  }, [view]);
+
+  const error = errorKey !== null && (
+    <p className="break-keep text-meta text-danger" role="alert" data-testid="agent-invite-error">
+      {formatMessage(errorKey)}
+    </p>
+  );
+  const closeButton = (variant: "default" | "secondary", label: PlainMessageKey = "common.action.close") => (
+    <ActionButton
+      ref={variant === "default" ? lastButton : undefined}
+      variant={variant}
+      locked={busy}
+      onClick={onClose}
+      data-dialog-cancel=""
+      data-testid="agent-invite-close"
+    >
+      {formatMessage(label)}
+    </ActionButton>
+  );
+
+  if (draft !== null) {
+    const nameEmpty = draft.displayName.trim() === "";
+    const choices = groups.channels.filter(
+      (row) =>
+        row.kind === "public" && row.browseListed !== false && memberFor(directory, viewerId)?.channelIds.some((id) => uuidEq(id, row.id))
+    );
+    return (
+      <>
+        <DialogHeader icon={<Bot aria-hidden="true" />} iconTone="agent" title={formatMessage("hostedAgents.invite.title", { name: kindName })} />
+        <DialogBody>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="agent-invite-name" className="text-label text-ink-muted">
+              {formatMessage("hostedAgents.invite.nameLabel")}
+            </label>
+            <Input
+              id="agent-invite-name"
+              value={draft.displayName}
+              maxLength={NAME_MAX}
+              autoComplete="off"
+              aria-describedby="agent-invite-handle"
+              onChange={(event) => {
+                setErrorKey(null);
+                setDraft({ ...draft, displayName: event.target.value });
+              }}
+              data-testid="agent-invite-name"
+            />
+            <p id="agent-invite-handle" className="text-meta text-ink-muted">
+              {formatMessage("hostedAgents.invite.callHint", { handle: draft.handle, josa: agentInviteHandleJosa(draft.handle) })}
+            </p>
+          </div>
+          <div className="divide-y divide-line overflow-hidden rounded-lg bg-sheet">
+            <Fact
+              icon={
+                groups.channels.find((row) => uuidEq(row.id, channel.id))?.kind === "private" ? (
+                  <Lock aria-hidden="true" className="size-4" />
+                ) : (
+                  <Hash aria-hidden="true" className="size-4" />
+                )
+              }
+              title={channel.name}
+              testId="agent-invite-channel"
+              trailing={
+                choices.some((row) => !uuidEq(row.id, channel.id)) && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={formatMessage("hostedAgents.invite.channelChangeAria")}
+                        data-testid="agent-invite-channel-change"
+                      >
+                        {formatMessage("hostedAgents.invite.channelChange")}
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="max-h-menu-available overflow-y-auto">
+                      <DropdownMenuRadioGroup
+                        value={channel.id.toLowerCase()}
+                        onValueChange={(id) => {
+                          const next = choices.find((row) => uuidEq(row.id, id));
+                          if (!next || busyRef.current) return;
+                          setChannel({ id: next.id, name: next.name ?? "" });
+                          setBlockedKey(null);
+                          setErrorKey(null);
+                          unsureRef.current = false;
+                        }}
+                      >
+                        {choices.map((row) => (
+                          <DropdownMenuRadioItem key={row.id} value={row.id.toLowerCase()} data-testid="agent-invite-channel-choice">
+                            <Hash aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+                            <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                            {uuidEq(row.id, channel.id) && <Check aria-hidden="true" className="size-4 shrink-0" />}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )
+              }
+            />
+            <Fact
+              icon={<UserCheck aria-hidden="true" className="size-4" />}
+              title={formatMessage("hostedAgents.invite.reads")}
+              detail={formatMessage("hostedAgents.invite.readsNot")}
+              testId="agent-invite-reads"
+            />
+          </div>
+          {blockedKey !== null && (
+            <div className="flex flex-wrap items-center gap-2" role="alert" data-testid="agent-invite-blocked">
+              <p id="agent-invite-blocked" className="min-w-0 flex-1 break-keep text-meta text-danger">
+                {formatMessage(blockedKey)}
+              </p>
+              <Button type="button" size="sm" variant="secondary" onClick={() => onFallback(kind)} data-testid="agent-invite-other-way">
+                {formatMessage("hostedAgents.invite.otherWay")}
+              </Button>
+            </div>
+          )}
+          {offline && (
+            <p className="break-keep text-meta text-warn" role="status">
+              {formatMessage("hostedAgents.invite.offline")}
+            </p>
+          )}
+          {error}
+        </DialogBody>
+        <DialogFooter leading={<FootNote>{formatMessage("hostedAgents.invite.once")}</FootNote>}>
+          {closeButton("secondary", "common.action.cancel")}
+          <ActionButton
+            ref={lastButton}
+            busy={issuing}
+            locked={offline || nameEmpty || blockedKey !== null}
+            aria-describedby={blockedKey !== null ? "agent-invite-blocked" : undefined}
+            onClick={onCreate}
+            data-testid="agent-invite-copy"
+          >
+            {!issuing && <Copy aria-hidden="true" className="size-4" />}
+            {formatMessage("hostedAgents.invite.copy")}
+          </ActionButton>
+        </DialogFooter>
+      </>
+    );
+  }
+
+  if (invite === null || phase === null) return null;
+  const mayRenew = canRenewAgentInvite(invite, viewerId);
+  const renewButton = mayRenew && (
+    <ActionButton ref={lastButton} busy={issuing} locked={offline || cancelling} onClick={onRenew} data-testid="agent-invite-renew">
+      {!issuing && <Copy aria-hidden="true" className="size-4" />}
+      {formatMessage("hostedAgents.invite.newCopy")}
+    </ActionButton>
+  );
+  const enteredCard = (
+    <div className="overflow-hidden rounded-lg bg-sheet">
+      <Fact
+        icon={
+          <span aria-hidden="true" className="grid size-control-lg place-items-center rounded-md bg-agent-soft text-agent">
+            <Bot className="size-6" />
+          </span>
+        }
+        title={name}
+        detail={
+          agent && invite.enteredAtMs !== undefined
+            ? formatMessage("hostedAgents.invite.enteredAt", { handle: agent.handle, time: formatTime(invite.enteredAtMs) })
+            : undefined
+        }
+        testId="agent-invite-entered"
+      />
+    </div>
+  );
+
+  if (phase === "waiting" || phase === "joining") {
+    const address = code === null ? null : agentInviteAddress(absoluteApiBase(), invite.id);
+    return (
+      <>
+        <DialogHeader
+          icon={<Bot aria-hidden="true" />}
+          iconTone="agent"
+          title={formatMessage(address === null ? "hostedAgents.invite.title" : "hostedAgents.invite.pasteTitle", { name })}
+        />
+        <DialogBody>
+          {address !== null && (
+            <div className="flex flex-col gap-2 rounded-lg bg-sheet p-4" data-testid="agent-invite-preview">
+              <p className="break-keep text-body text-ink [overflow-wrap:anywhere]">
+                {formatMessage("hostedAgents.invite.paste", { channel: agentInviteChannelLabel(channel.name) })}
+              </p>
+              <p className="break-all font-mono text-meta text-ink-muted">
+                {address}#{CODE_MASK}
+              </p>
+            </div>
+          )}
+          <p className="flex items-center gap-2 text-body text-ink-muted" role="status" data-testid="agent-invite-status">
+            <Loader2 aria-hidden="true" className="spinner-busy size-4 shrink-0" />
+            {phase === "joining"
+              ? formatMessage("hostedAgents.invite.joining")
+              : formatMessage("hostedAgents.invite.waiting", { minutes: String(agentInviteMinutesLeft(invite, now)) })}
+          </p>
+          {copyFailed && code !== null && (
+            <p className="break-keep text-meta text-danger" role="alert" data-testid="agent-invite-copy-failed">
+              {formatMessage("hostedAgents.invite.copyFailed")}
+            </p>
+          )}
+          {error}
+        </DialogBody>
+        {code !== null ? (
+          <DialogFooter leading={<FootNote>{formatMessage("hostedAgents.invite.closeNote")}</FootNote>}>
+            <Button type="button" variant="secondary" onClick={onCopyAgain} data-testid="agent-invite-copy-again">
+              {copiedAgain ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
+              {formatMessage(copiedAgain ? "hostedAgents.invite.copied" : "hostedAgents.invite.copyAgain")}
+            </Button>
+            {closeButton("default")}
+          </DialogFooter>
+        ) : (
+          <DialogFooter
+            leading={
+              <ActionButton
+                variant="ghost"
+                className="text-danger"
+                busy={cancelling}
+                locked={offline || issuing}
+                onClick={() => void onCancelInvite()}
+                data-testid="agent-invite-cancel"
+              >
+                {formatMessage("hostedAgents.invite.cancel")}
+              </ActionButton>
+            }
+          >
+            {closeButton(phase === "waiting" && mayRenew ? "secondary" : "default")}
+            {phase === "waiting" && renewButton}
+          </DialogFooter>
+        )}
+      </>
+    );
+  }
+
+  if (phase === "entered") {
+    return (
+      <>
+        <DialogHeader
+          icon={<Check aria-hidden="true" />}
+          title={formatMessage("hostedAgents.invite.enteredTitle", { name, josa: agentInviteJosa(name) })}
+        />
+        <DialogBody>{enteredCard}</DialogBody>
+        <DialogFooter>{closeButton("default")}</DialogFooter>
+      </>
+    );
+  }
+
+  if (phase === "reused") {
+    return (
+      <>
+        <DialogHeader icon={<CircleAlert aria-hidden="true" />} title={formatMessage("hostedAgents.invite.reusedTitle")} />
+        <DialogBody>
+          <p className="break-keep text-body text-ink">
+            {formatMessage("hostedAgents.invite.reusedBody", { name, josa: agentInviteJosa(name) })}
+          </p>
+          {enteredCard}
+          {error}
+        </DialogBody>
+        <DialogFooter>
+          <ActionButton
+            variant="secondary"
+            busy={evicting}
+            locked={offline}
+            onClick={() => void onReinvite()}
+            data-testid="agent-invite-evict-and-invite"
+          >
+            {formatMessage("hostedAgents.invite.evictAndInvite")}
+          </ActionButton>
+          <ActionButton ref={lastButton} locked={evicting} onClick={onClose} data-dialog-cancel="" data-testid="agent-invite-correct">
+            {formatMessage("hostedAgents.invite.correct")}
+          </ActionButton>
+        </DialogFooter>
+      </>
+    );
+  }
+
+  const endedTitle: PlainMessageKey =
+    phase === "expired"
+      ? "hostedAgents.invite.expiredTitle"
+      : phase === "cancelled"
+        ? "hostedAgents.invite.cancelledTitle"
+        : "hostedAgents.invite.closedTitle";
+  return (
+    <>
+      <DialogHeader icon={<Clock aria-hidden="true" />} title={formatMessage(endedTitle)} />
+      <DialogBody>
+        <p className="break-keep text-body text-ink" data-testid="agent-invite-ended" data-phase={phase}>
+          {formatMessage(agentInviteEndedLineKey(invite, phase))}
+        </p>
+        {error}
+      </DialogBody>
+      <DialogFooter>
+        {closeButton(mayRenew ? "secondary" : "default")}
+        {renewButton}
+      </DialogFooter>
+    </>
+  );
+}
+
+/** 잠겨도 초점은 받는 단추. 까닭은 곁의 문장이 말한다(이 폴더의 규칙, #1542). */
+const ActionButton = forwardRef<HTMLButtonElement, ButtonProps & { locked?: boolean }>(
+  function ActionButton({ locked = false, className, onClick, ...props }, ref) {
+    return (
+      <Button
+        ref={ref}
+        type="button"
+        aria-disabled={locked || undefined}
+        className={cn(className, locked && "opacity-50 hover:opacity-50")}
+        onClick={(event) => {
+          if (!locked) onClick?.(event);
+        }}
+        {...props}
+      />
+    );
+  }
+);
+
+/** 단추와 같은 줄의 왼쪽 한 문장(시안 W2 · W3). */
+function FootNote({ children }: { children: ReactNode }) {
+  return <p className="min-w-0 break-keep text-meta text-ink-muted">{children}</p>;
+}
+
+function Fact({
+  icon,
+  title,
+  detail,
+  trailing,
+  testId,
+}: {
+  icon: ReactNode;
+  title: string;
+  detail?: string;
+  trailing?: ReactNode;
+  testId: string;
+}) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-3" data-testid={testId}>
+      <span className="shrink-0 text-ink-muted">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="break-keep text-body text-ink [overflow-wrap:anywhere]">{title}</p>
+        {detail !== undefined && <p className="break-keep text-meta text-ink-muted">{detail}</p>}
+      </div>
+      {trailing}
+    </div>
+  );
+}
