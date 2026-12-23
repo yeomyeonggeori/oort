@@ -907,4 +907,23 @@ mod tests {
             assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
         }
     }
+
+    /// ADR-0239 D1 · D7 (#8126 · #8125): the first screen's lines and the agent on a person's button are a
+    /// person's app session's, with any verb.
+    #[test]
+    fn a_signed_host_cannot_read_the_first_screen_or_the_chosen_agent() {
+        let ws = Uuid::from_u128(1);
+        for tail in ["conversations/latest", "members/me/main-agent"] {
+            let path = format!("/v1/workspaces/{ws}/{tail}");
+            for method in [
+                Method::GET,
+                Method::PUT,
+                Method::DELETE,
+                Method::POST,
+                Method::PATCH,
+            ] {
+                assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+            }
+        }
+    }
 }

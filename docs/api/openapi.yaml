@@ -11593,6 +11593,129 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/conversations/latest:
+    get:
+      tags: [channel]
+      operationId: getLatestConversationLines
+      summary: The newest line of each conversation the caller is in.
+      description: >
+        ADR-0239 D1 ~ D4. A person's full app session only: agents, developer connections, signed work hosts
+        and push tokens are 403. Unarchived channels and DMs the caller is in now, newest line first. A line
+        is the newest live message of the main flow (top-level, or a reply also sent to the channel; no tool
+        records, system lines or work-session cards). A conversation with no such line is not in the answer;
+        draw it as an empty row. Read from the messages every time: a deleted one gives way to the one before
+        it. Never store it. The channel lists do not change; join by `channelId`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: limit
+          in: query
+          required: false
+          description: 1…500, default 500.
+          schema: {type: integer, minimum: 1, maximum: 500}
+      responses:
+        "200":
+          description: The lines. `Cache-Control` is `no-store`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationsLatestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active member's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: The read took too long (`conversations_busy`). Keep the screen as it is and ask again after `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/members/me/main-agent:
+    get:
+      tags: [membership]
+      operationId: getMainAgent
+      summary: The agent the caller put on their button.
+      description: >
+        ADR-0239 D7. `null` is the workspace's default. Also `null` when the stored agent left, was
+        suspended or archived, became someone's own, or is no longer on the caller's roster. A resting agent
+        is still the answer: draw the default until it is back.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The caller's choice.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MainAgent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active member's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [membership]
+      operationId: setMainAgent
+      summary: Choose the agent on the caller's button.
+      description: >
+        ADR-0239 D7. An active team agent on the caller's roster, or `null` for the default. It only
+        chooses a face: who may call, read or pay does not change. The choice goes when either of the two
+        leaves the workspace.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MainAgent"
+      responses:
+        "200":
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MainAgent"
+        "400":
+          description: The key is missing, the id is malformed, or there is another field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active member's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No agent the caller may choose has this id. Someone's own agent and an unseen one answer the same.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/agents/makers:
     get:
       tags: [agent]
@@ -25852,12 +25975,14 @@ components:
         (plus fixed-window hourly/daily/pair/pending-room caps and DB 1-hour hard cap); renaming
         a group DM (`PATCH …/dms/{ch}`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER`),
         default 30.
-        Two reads have budgets of their own:
+        Three reads have budgets of their own:
         a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
         amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120, and batch resolution
         of structured message references (`POST …/message-refs/resolve`, ADR-0226 D10,
         `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER`), default 60 (in-process sliding window: resets
-        on restart and scales with replica count). Cancelling a scheduled
+        on restart and scales with replica count). So has the newest line of each conversation
+        (`GET …/conversations/latest`, ADR-0239 D4, `RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER`), default 60.
+        Cancelling a scheduled
         message, editing a message (`PATCH …/messages/{id}`, which streaming answers
         use) and every other read except the two below are not budgeted. Retrying with the
         same `clientMsgId` after a 429 is safe. The link-card proxies
@@ -34653,6 +34778,52 @@ components:
         prefs:
           $ref: "#/components/schemas/SidebarPrefs"
 
+    ConversationsLatestResponse:
+      type: object
+      required: [conversations]
+      properties:
+        conversations:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [channelId, lastMessage]
+            properties:
+              channelId: {type: string, format: uuid}
+              lastMessage: {$ref: "#/components/schemas/ConversationLine"}
+    ConversationLine:
+      type: object
+      description: >
+        A conversation's newest line (ADR-0239 D3). The server writes no sentence for what is not words: files, cards
+        and pictures are the client's to say.
+      required: [id, seq, authorMemberId, type, createdAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        authorMemberId: {type: string, format: uuid}
+        type: {type: string, enum: [text, approval_request, diff, artifact]}
+        cardKind: {type: string, description: 'A card''s `props.kind`, and nothing else of the card.'}
+        text:
+          type: string
+          description: >
+            The first 80 characters of a `text` message, on one line, with `…` when cut. Invite links are masked.
+            Absent for every other type and for a message without words.
+        edited: {type: boolean, description: 'Present and true when its author changed it. `text` is the current one.'}
+        attachments:
+          type: object
+          description: Completed files by kind. Absent when there are none. Never a name.
+          required: [images, videos, files]
+          properties:
+            images: {type: integer}
+            videos: {type: integer}
+            files: {type: integer}
+        createdAtMs: {type: integer, format: int64}
+    MainAgent:
+      type: object
+      additionalProperties: false
+      required: [agentMemberId]
+      properties:
+        agentMemberId: {type: string, format: uuid, nullable: true, description: 'Null: the workspace''s default.'}
     PictureMakersResponse:
       type: object
       required: [agents]

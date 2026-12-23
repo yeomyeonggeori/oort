@@ -3942,6 +3942,19 @@ pub struct UpdateSidebarPrefsRequest {
     pub prefs: SidebarPrefs,
 }
 
+/// `GET …/conversations/latest` (ADR-0239 D1, #8126). Newest first; a conversation with no line to show is not here.
+#[derive(Debug, Serialize)]
+pub struct ConversationsLatestResponse {
+    pub conversations: Vec<ConversationLatestDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationLatestDto {
+    pub channel_id: String,
+    pub last_message: ConversationLineDto,
+}
+
 /// `GET …/agents/makers` (ADR-0240 D1, #8158).
 #[derive(Debug, Serialize)]
 pub struct PictureMakersResponse {
@@ -3965,6 +3978,52 @@ pub enum Makes {
     Yes,
     No,
     Unknown,
+}
+
+/// The newest line of the main flow, as this viewer reads it (ADR-0239 D3). The client words what is not words: files,
+/// cards, a message that is only a picture.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationLineDto {
+    pub id: String,
+    pub seq: i64,
+    pub author_member_id: String,
+    #[serde(rename = "type")]
+    pub message_type: String,
+    /// `props.kind` of a card, and nothing else of the card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_kind: Option<String>,
+    /// The first words of a `text` message. Absent for every other type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<ConversationLineAttachmentsDto>,
+    pub created_at_ms: i64,
+}
+
+/// How many completed files, by kind. Never a name (ADR-0231 D5).
+#[derive(Debug, Serialize)]
+pub struct ConversationLineAttachmentsDto {
+    pub images: i64,
+    pub videos: i64,
+    pub files: i64,
+}
+
+/// `GET/PUT …/members/me/main-agent` (ADR-0239 D7, #8125). `null`: the workspace's default.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MainAgentResponse {
+    pub agent_member_id: Option<String>,
+}
+
+/// The key is required: an empty object is a 400, not a reset.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetMainAgentRequest {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub agent_member_id: Option<String>,
 }
 
 /// `GET/PUT …/members/me/sidebar-prefs` response (ADR-0177 D3).

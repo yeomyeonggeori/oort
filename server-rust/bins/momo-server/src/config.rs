@@ -616,6 +616,10 @@ pub struct RateLimitConfig {
     /// credential kinds of a member share one `member_id` bucket (in-process sliding window:
     /// resets on restart and scales with replica count).
     pub message_search_per_member_limit: u32,
+    /// `RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER` (default 60 per window). 0 disables.
+    /// `GET …/conversations/latest` (ADR-0239 D4, #8126): one statement over every conversation of the caller. The
+    /// phone reads it on return and once a minute, so 60 is room for ordinary use.
+    pub conversation_latest_per_member_limit: u32,
     /// `RATE_LIMIT_PHOTO_MODEL_PER_MEMBER` (default 30 per window). 0 disables.
     /// `GET …/expressions/photo-model` (ADR-0228 D4 금1 ②-2b, #7223): each read asks the
     /// agent-worker's internal model vault door, so a member cannot spend the door's replay table
@@ -659,6 +663,7 @@ impl Default for RateLimitConfig {
             group_dm_max_pending_admission_rooms:
                 momo_messaging::GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
             message_search_per_member_limit: 30,
+            conversation_latest_per_member_limit: 60,
             photo_model_per_member_limit: 30,
         }
     }
@@ -798,6 +803,11 @@ impl RateLimitConfig {
             message_search_per_member_limit: lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.message_search_per_member_limit),
+            conversation_latest_per_member_limit: lookup(
+                "RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER",
+            )
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .unwrap_or(defaults.conversation_latest_per_member_limit),
             photo_model_per_member_limit: lookup("RATE_LIMIT_PHOTO_MODEL_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.photo_model_per_member_limit),
@@ -5611,6 +5621,10 @@ mod tests {
             "a default changed: update docs/api/openapi.yaml (#6677) and infra/.env.example with it"
         );
         assert_eq!(
+            defaults.conversation_latest_per_member_limit, 60,
+            "a default changed: update ADR-0239 D4, docs/api/openapi.yaml and infra/.env.example with it"
+        );
+        assert_eq!(
             defaults.photo_model_per_member_limit, 30,
             "a default changed: update docs/api/openapi.yaml and infra/rust/README.md (#7223) with it"
         );
@@ -5642,6 +5656,10 @@ mod tests {
             ("group dm create", defaults.group_dm_create_per_member_limit),
             ("group dm rename", defaults.group_dm_rename_per_member_limit),
             ("message search", defaults.message_search_per_member_limit),
+            (
+                "conversation latest",
+                defaults.conversation_latest_per_member_limit,
+            ),
             ("photo model", defaults.photo_model_per_member_limit),
         ] {
             assert!(
@@ -5880,6 +5898,14 @@ mod tests {
                 ..defaults
             },
             "the message search name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER", "7")),
+            RateLimitConfig {
+                conversation_latest_per_member_limit: 7,
+                ..defaults
+            },
+            "the first screen's name moves its own field and nothing else"
         );
         // 0 is the operator's off switch for member-write budgets; group DM abuse caps have no off switch.
         assert_eq!(
