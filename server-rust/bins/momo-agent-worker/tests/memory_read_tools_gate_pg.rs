@@ -406,6 +406,7 @@ fn worker_with_probes(
     cfg.memory.operator_switches = MemoryOperatorSwitches {
         read_tools_enabled,
         off_server_delivery_enabled: false,
+        agent_default_enabled: true,
     };
     AgentWorker::new(wp.clone(), provider, cfg).with_private_tools(memory_probe_registry(exec))
 }
@@ -1827,10 +1828,12 @@ async fn ac7_removing_each_negative_guard_in_sql_breaks_its_negative_sample() {
     let switches_on = MemoryOperatorSwitches {
         read_tools_enabled: true,
         off_server_delivery_enabled: false,
+        agent_default_enabled: true,
     };
     let switches_off = MemoryOperatorSwitches {
         read_tools_enabled: false,
         off_server_delivery_enabled: false,
+        agent_default_enabled: true,
     };
 
     struct Case {
@@ -1897,7 +1900,7 @@ async fn ac7_removing_each_negative_guard_in_sql_breaks_its_negative_sample() {
         },
         Case {
             label: "team_memory_grant_shared_verdict_guard",
-            needle: "IF NOT public.mem_run_team_memory_ok(p_run_id) THEN",
+            needle: "IF NOT public.mem_run_team_memory_ok(p_run_id, p_default_ok) THEN",
             replacement: "IF false THEN",
             run_id: ungranted_run,
             switches: switches_on,
@@ -1955,7 +1958,7 @@ async fn ac7_removing_each_negative_guard_in_sql_breaks_its_negative_sample() {
     assert!(!v_no_human.allowed);
     assert_eq!(v_no_human.code, MemoryReadToolVerdictCode::NoHumanRequester);
 
-    let fn_sig = "public.mem_run_read_tools_gate(uuid, boolean, boolean, uuid)";
+    let fn_sig = "public.mem_run_read_tools_gate(uuid, boolean, boolean, uuid, boolean)";
     for c in cases {
         // Baseline: refused with expected closed code.
         let before =
@@ -2051,6 +2054,7 @@ async fn ac8_gate_function_is_locked_to_momo_memory_alone() {
         MemoryOperatorSwitches {
             read_tools_enabled: true,
             off_server_delivery_enabled: false,
+            agent_default_enabled: true,
         },
         false,
         None,

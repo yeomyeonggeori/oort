@@ -84,6 +84,7 @@ pub(crate) fn dto(connection: HostedConnection) -> HostedAgentConnectionDto {
         created_at_ms: connection.created_at_ms,
         updated_at_ms: connection.updated_at_ms,
         authorization_expires_at_ms,
+        invite_id: None,
         doorbell_url: None,
         doorbell_secret_masked: None,
         doorbell_last_fired_at_ms: None,
@@ -133,7 +134,19 @@ async fn attach_invocation_scopes(
     .fetch_all(&mut *conn)
     .await
     .map_err(momo_db::DbError::from)?;
+    // ADR-0162 증보 18: a connection an invite made names its newest invite.
+    let connection_ids: Vec<Uuid> = dtos
+        .iter()
+        .filter_map(|dto| Uuid::parse_str(&dto.id).ok())
+        .collect();
+    let invites: std::collections::HashMap<String, String> =
+        momo_auth::newest_invites_of_connections_in_tx(conn, workspace_id, &connection_ids)
+            .await?
+            .into_iter()
+            .map(|(connection, invite)| (connection.to_string(), invite.to_string()))
+            .collect();
     for dto in dtos.iter_mut() {
+        dto.invite_id = invites.get(&dto.id).cloned();
         if let Some((_, scope, harness)) = scopes
             .iter()
             .find(|(id, _, _)| id.to_string() == dto.agent_member_id)
@@ -206,7 +219,7 @@ fn requested_oauth_mode(
 
 /// The create body's `displayName`, normalized by the join rule. A refusal keeps
 /// the join sentence and names itself with [`CODE_DISPLAY_NAME_INVALID`].
-fn requested_display_name(raw: &str) -> Result<String, ApiError> {
+pub(crate) fn requested_display_name(raw: &str) -> Result<String, ApiError> {
     normalized_join_display_name(raw).map_err(|error| {
         ApiError::coded(
             StatusCode::BAD_REQUEST,
@@ -218,7 +231,7 @@ fn requested_display_name(raw: &str) -> Result<String, ApiError> {
 
 /// The create body's `handle`, normalized by the join rule. A refusal keeps the
 /// join sentence and names itself with [`CODE_HANDLE_INVALID`].
-fn requested_handle(raw: &str) -> Result<String, ApiError> {
+pub(crate) fn requested_handle(raw: &str) -> Result<String, ApiError> {
     let invalid =
         |message: String| ApiError::coded(StatusCode::BAD_REQUEST, CODE_HANDLE_INVALID, message);
     normalized_requested_handle(Some(raw))
@@ -547,6 +560,23 @@ pub(crate) async fn require_hosted_connection_manager_in_tx(
     Ok(Ok(agent_member_id))
 }
 
+/// ADR-0162 증보 18: a connection an invite made has only the invite's way in. The pairing doors
+/// (regenerate · confirm) refuse it before they touch anything.
+async fn refuse_invite_managed_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<Result<(), ApiError>, momo_db::DbError> {
+    if momo_auth::connection_is_invite_managed_in_tx(conn, workspace_id, connection_id).await? {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            crate::routes::agent_invites::CODE_MANAGED,
+            "this connection is managed by its agent invite",
+        )));
+    }
+    Ok(Ok(()))
+}
+
 /// What [`provision_hosted_agent_in_tx`] decided.
 pub(crate) enum Provisioned {
     Created(
@@ -665,7 +695,7 @@ pub(crate) async fn provision_hosted_oauth_agent_in_tx(
 /// The `hosted_agent.connection.created` row both arms write. Mode, state,
 /// scope and classification only — never a secret or a digest.
 #[allow(clippy::too_many_arguments)]
-async fn write_connection_created_audit(
+pub(crate) async fn write_connection_created_audit(
     conn: &mut momo_db::PgConnection,
     workspace_id: uuid::Uuid,
     actor_member_id: uuid::Uuid,
@@ -756,7 +786,7 @@ pub(crate) async fn expire_waiting_oauth_connections_as_admin_in_tx(
 
 /// The identity half both arms share: member + agent row, paused profile and
 /// the optional `owner_only` mark, in the caller's transaction.
-async fn provision_paused_identity_in_tx(
+pub(crate) async fn provision_paused_identity_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: uuid::Uuid,
     actor_member_id: uuid::Uuid,
@@ -2989,6 +3019,14 @@ pub async fn disconnect(
                 {
                     return Ok(Err(error));
                 }
+                // ADR-0162 증보 18: the invite is locked right after its connection, before the
+                // credentials and the member the start below locks.
+                let open_invite = crate::routes::agent_invites::lock_invite_for_disconnect_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                )
+                .await?;
                 let started = match start_hosted_disconnect_in_tx(
                     conn,
                     workspace_id,
@@ -3016,6 +3054,15 @@ pub async fn disconnect(
                     }
                 };
                 if started.changed {
+                    if let Some(invite) = &open_invite {
+                        crate::routes::agent_invites::cancel_disconnected_invite_in_tx(
+                            conn,
+                            invite,
+                            actor,
+                            via_token_id,
+                        )
+                        .await?;
+                    }
                     settle_disconnect_started_in_tx(
                         conn,
                         workspace_id,
@@ -3308,6 +3355,11 @@ pub async fn regenerate(
                 {
                     return Ok(Err(error));
                 }
+                if let Err(error) =
+                    refuse_invite_managed_in_tx(conn, workspace_id, connection_id).await?
+                {
+                    return Ok(Err(error));
+                }
                 // ADR-0162 증보 11 OA1: the mode is chosen once. An `oauth`
                 // connection has no pairing challenge to hand out, in any state.
                 if lock_hosted_connection_auth_mode_in_tx(conn, workspace_id, connection_id)
@@ -3402,6 +3454,13 @@ pub async fn confirm(
                     actor,
                 )
                 .await?
+                {
+                    return Ok(Err(error));
+                }
+                // Before the ledger runs: its deadline sweep would expire the connection and leave
+                // the invite behind.
+                if let Err(error) =
+                    refuse_invite_managed_in_tx(conn, workspace_id, connection_id).await?
                 {
                     return Ok(Err(error));
                 }

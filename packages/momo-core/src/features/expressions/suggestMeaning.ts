@@ -2,6 +2,7 @@ import { expressionKindOf } from "./kind";
 import { canonicalKeyword, EXPRESSION_SUGGEST_LIMIT, EXPRESSION_SUGGEST_WHOLE_TEXT_MAX, normalizeKeyword } from "./suggest";
 import type { ExpressionSuggestCandidate } from "./suggest";
 import lexicon from "./suggestLexicon.json";
+import { EXPRESSION_LIMITS } from "./types";
 
 // =============================================================================
 // 뜻으로 맞추기 (#8101, ADR-0218 §21). 방금 친 낱말을 읽어 「어느 뜻인가」를 돌려주고, 그 뜻의 그림을 고른다. 언제 띄우고 거두는지는 `suggestPace.ts` 다.
@@ -416,4 +417,42 @@ export function expressionSuggestItems<T extends ExpressionSuggestCandidate>(
       a.item.name.localeCompare(b.item.name, "en") || a.item.id.localeCompare(b.item.id, "en"))
     .slice(0, EXPRESSION_SUGGEST_LIMIT)
     .map((hit) => hit.item);
+}
+
+// ── 없는 낱말로 만들기 (#8136) ──
+/** 방금 친 낱말을 고르개의 검색칸에 넣을 꼴로. 이모티콘이 될 만한 말이 아니거나(표에도 꼬리표에도 없다) 아직 치는 중이면 null 이다. */
+export function expressionWordAt(
+  text: string,
+  caret: number | null | undefined,
+  index: Pick<ExpressionSuggestIndex<ExpressionSuggestCandidate>, "isTag">,
+): string | null {
+  const { word } = readExpressionSuggestText(text, caret, index, true);
+  return word === null || word === "pending" ? null : word.keyword;
+}
+
+/** 낱말 하나에 맞는 그림이 보관함 어디에든 있는가: 이름이 달라도 뜻이 같으면 있다(배고프네 → 배고파). */
+export function expressionsForWord<T extends ExpressionSuggestCandidate>(index: ExpressionSuggestIndex<T>, word: string): T[] {
+  const { word: read } = readExpressionSuggestText(word, null, index, true);
+  return read === null || read === "pending" ? [] : expressionSuggestItems(index, read);
+}
+
+/** 새로 만들 이모티콘의 꼬리표 제안: 이름 그대로가 앞이고, 낱말표가 아는 뜻이면 그 말의 다른 꼴이 뒤따른다. */
+export function expressionTagsForName(name: string, max: number = EXPRESSION_SUGGEST_LIMIT): string[] {
+  const own = name.normalize("NFC").replace(/\s+/gu, "");
+  const form = findForm(normalizeKeyword(own), () => false);
+  const entry = form === null ? undefined : MEANINGS[form.meaning];
+  const tags = [own];
+  if (entry) {
+    const { hada = [], pred = [], sure = [], soft = [] } = entry;
+    const typed = keyJamo(own);
+    const endings = lexicon.tagEndings;
+    for (const noun of hada) if (typed.startsWith(keyJamo(noun).slice(0, 3))) tags.push(...endings.hada.map((ending) => noun + ending));
+    for (const [base, joined] of pred) {
+      if (!typed.startsWith(keyJamo(base).slice(0, 3))) continue;
+      if (joined) tags.push(...endings.joined.map((ending) => joined + ending));
+      tags.push(...endings.base.map((ending) => base + ending));
+    }
+    tags.push(...sure.slice(0, 3), ...soft.slice(0, 1));
+  }
+  return [...new Set(tags)].filter((tag) => tag !== "" && [...tag].length <= EXPRESSION_LIMITS.tagChars).slice(0, max);
 }

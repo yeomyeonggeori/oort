@@ -492,6 +492,535 @@ export const catalog: MessageCatalog = {
       "value": "Cette semaine"
     }
   ],
+  "workItems.flow.after": [
+    {
+      "type": 0,
+      "value": "Après "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "workItems.flow.already": [
+    {
+      "type": 0,
+      "value": "Déjà décidé"
+    }
+  ],
+  "workItems.flow.alsoNeeds": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " doit aussi être terminé"
+    }
+  ],
+  "workItems.flow.approve": [
+    {
+      "type": 0,
+      "value": "Approuver"
+    }
+  ],
+  "workItems.flow.approved": [
+    {
+      "type": 0,
+      "value": "Approuvé"
+    }
+  ],
+  "workItems.flow.askOther": [
+    {
+      "type": 0,
+      "value": "En attente que "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " continue"
+    }
+  ],
+  "workItems.flow.askYou": [
+    {
+      "type": 0,
+      "value": "On continue ?"
+    }
+  ],
+  "workItems.flow.byFlow": [
+    {
+      "type": 0,
+      "value": "Selon le flux"
+    }
+  ],
+  "workItems.flow.cancelledNeed": [
+    {
+      "type": 0,
+      "value": "Ce travail est annulé. Retirez-le pour commencer."
+    }
+  ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "Modifié"
+    }
+  ],
+  "workItems.flow.confirmDecides": [
+    {
+      "type": 0,
+      "value": "La confirmation en décide"
+    }
+  ],
+  "workItems.flow.confirmFirst": [
+    {
+      "type": 0,
+      "value": "Il faut d'abord la confirmation"
+    }
+  ],
+  "workItems.flow.cycle": [
+    {
+      "type": 0,
+      "value": "Ils s'attendraient l'un l'autre"
+    }
+  ],
+  "workItems.flow.decisions": [
+    {
+      "type": 0,
+      "value": "À décider"
+    }
+  ],
+  "workItems.flow.ended": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminé"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminés"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.flow.flowChanged": [
+    {
+      "type": 0,
+      "value": "Arrêté : le flux a changé"
+    }
+  ],
+  "workItems.flow.following": [
+    {
+      "type": 0,
+      "value": "La suite"
+    }
+  ],
+  "workItems.flow.history": [
+    {
+      "type": 0,
+      "value": "Notes de passage"
+    }
+  ],
+  "workItems.flow.narrow": [
+    {
+      "type": 0,
+      "value": "Réduire"
+    }
+  ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "La tâche précédente est encore une suggestion. Acceptez-la d'abord."
+    }
+  ],
+  "workItems.flow.needLimit": [
+    {
+      "type": 0,
+      "value": "20 prérequis au maximum"
+    }
+  ],
+  "workItems.flow.next": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "workItems.flow.noMilestone": [
+    {
+      "type": 0,
+      "value": "Sans jalon"
+    }
+  ],
+  "workItems.flow.noStage": [
+    {
+      "type": 0,
+      "value": "Sans étape"
+    }
+  ],
+  "workItems.flow.notAllowed": [
+    {
+      "type": 0,
+      "value": "Modification impossible pour le moment"
+    }
+  ],
+  "workItems.flow.noteCaution": [
+    {
+      "type": 0,
+      "value": "Points d’attention"
+    }
+  ],
+  "workItems.flow.noteDone": [
+    {
+      "type": 0,
+      "value": "Fait"
+    }
+  ],
+  "workItems.flow.noteLeft": [
+    {
+      "type": 0,
+      "value": "Reste à faire"
+    }
+  ],
+  "workItems.flow.noteResults": [
+    {
+      "type": 0,
+      "value": "Résultats"
+    }
+  ],
+  "workItems.flow.notReviewer": [
+    {
+      "type": 0,
+      "value": "Ce n'est pas à vous de confirmer"
+    }
+  ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "Vous n'avez pas encore accepté cette tâche"
+    }
+  ],
+  "workItems.flow.openInChannel": [
+    {
+      "type": 0,
+      "value": "Voir dans le travail des canaux"
+    }
+  ],
+  "workItems.flow.outHanded": [
+    {
+      "type": 0,
+      "value": "Transmis"
+    }
+  ],
+  "workItems.flow.outMoved": [
+    {
+      "type": 0,
+      "value": "Déplacé"
+    }
+  ],
+  "workItems.flow.outReturned": [
+    {
+      "type": 0,
+      "value": "Renvoyé"
+    }
+  ],
+  "workItems.flow.outSkipped": [
+    {
+      "type": 0,
+      "value": "Ignoré"
+    }
+  ],
+  "workItems.flow.progress": [
+    {
+      "type": 0,
+      "value": "Avancement"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "Suggestion pas encore acceptée"
+    }
+  ],
+  "workItems.flow.redact": [
+    {
+      "type": 0,
+      "value": "Masquer le texte"
+    }
+  ],
+  "workItems.flow.redactBody": [
+    {
+      "type": 0,
+      "value": "Action irréversible. Si elle contenait un secret, remplacez-le."
+    }
+  ],
+  "workItems.flow.redactedNote": [
+    {
+      "type": 0,
+      "value": "Note masquée"
+    }
+  ],
+  "workItems.flow.redactTitle": [
+    {
+      "type": 0,
+      "value": "Masquer le texte de cette note ?"
+    }
+  ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "Libérer"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "L’outil en cours ne pourra plus le transmettre. Un autre outil pourra le reprendre."
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "Libérer ce travail ?"
+    }
+  ],
+  "workItems.flow.requestChange": [
+    {
+      "type": 0,
+      "value": "Demander des modifications"
+    }
+  ],
+  "workItems.flow.returned": [
+    {
+      "type": 0,
+      "value": "Modifications demandées"
+    }
+  ],
+  "workItems.flow.returnFrom": [
+    {
+      "type": 0,
+      "value": "Depuis "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "workItems.flow.returnsStopped": [
+    {
+      "type": 0,
+      "value": "Arrêté après plusieurs retours"
+    }
+  ],
+  "workItems.flow.returnTo": [
+    {
+      "type": 0,
+      "value": "Renvoyer à l'étape"
+    }
+  ],
+  "workItems.flow.returnWhat": [
+    {
+      "type": 0,
+      "value": "Que faut-il modifier ?"
+    }
+  ],
+  "workItems.flow.reviewer": [
+    {
+      "type": 0,
+      "value": "Confirmé par"
+    }
+  ],
+  "workItems.flow.reviewerChanged": [
+    {
+      "type": 0,
+      "value": "La personne qui confirme a changé"
+    }
+  ],
+  "workItems.flow.sendFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'envoyer"
+    }
+  ],
+  "workItems.flow.steersOnly": [
+    {
+      "type": 0,
+      "value": "Réservé à la personne assignée ou responsable"
+    }
+  ],
+  "workItems.flow.tab": [
+    {
+      "type": 0,
+      "value": "Flux"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "Accepter"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "Tout accepter"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "Accepté"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Accepter "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " suggestion ?"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Accepter "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " suggestions ?"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Accepter "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " suggestions ?"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "Le texte a changé entre-temps. Relisez-le avant d'accepter."
+    }
+  ],
+  "workItems.flow.then": [
+    {
+      "type": 0,
+      "value": "Commence ensuite"
+    }
+  ],
+  "workItems.flow.toolOwner": [
+    {
+      "type": 0,
+      "value": "Outil de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.waitsFor": [
+    {
+      "type": 0,
+      "value": "En attente de la confirmation de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.waitsWork": [
+    {
+      "type": 0,
+      "value": "En attente d’un travail précédent"
+    }
+  ],
+  "workItems.flow.wentOn": [
+    {
+      "type": 0,
+      "value": "Étape suivante lancée"
+    }
+  ],
+  "workItems.flow.widen": [
+    {
+      "type": 0,
+      "value": "Élargir"
+    }
+  ],
+  "workItems.flow.yourTurn": [
+    {
+      "type": 0,
+      "value": "À vous de confirmer"
+    }
+  ],
+  "workItems.group.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "workItems.group.done": [
     {
       "type": 0,
@@ -508,6 +1037,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Prévu"
+    }
+  ],
+  "workItems.group.progress": [
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " sur "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " terminés"
     }
   ],
   "workItems.handoff.assigneeLeft": [
@@ -1050,6 +1599,762 @@ export const catalog: MessageCatalog = {
       "value": " · Brouillon de plan"
     }
   ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "Ajouter et confier"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "Ajouter une personne"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "Indisponible pour le moment"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "Qui est disponible"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "Archiver"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "Tout le monde pourra seulement le lire. Action irréversible."
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " projet archivé"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " projets archivés"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " projets archivés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "Ce projet est archivé"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "Archivé"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "Archiver ce projet ?"
+    }
+  ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "Retour au travail"
+    }
+  ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " de plus"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "Impossible d'ajouter pour le moment"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "Travail des canaux"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "Effacer la date"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "Nouveau projet"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de créer le projet"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aujourd'hui"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Demain"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Encore "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jours"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "Développement"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "Aucun travail pour le moment"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "Voir tous les agents"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "Voir tout le monde"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "Le projet est complet"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "Objectif"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "En une ligne"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "Par projet"
+    }
+  ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "Disponible"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "Responsable du travail"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "Type"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "Il faut au moins une personne responsable"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "Responsable"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "Seule la personne responsable peut le modifier"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "Quitter"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "Vous ne verrez plus le travail du projet."
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "Le projet est archivé : vous ne pourrez pas revenir."
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "Quitter ce projet ?"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "Nommer responsable"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "Passer en membre"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "Ajouter un jalon"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "Nom du jalon"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "Tout ensemble"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "Afficher plus"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 0,
+      "value": "Plus pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "Descendre"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "Monter"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "Prochaine date"
+    }
+  ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "Personne ne peut confirmer"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "Personne ne peut la prendre"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "Aucun résultat"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "Rien pour le moment"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "Rien de prévu"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "Aucun projet pour le moment"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "Le projet est archivé : impossible de la rajouter."
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "Projet introuvable"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "Rien en cours"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "N'est pas dans ce projet"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "Maintenant"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "Prêt à confier"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "Impossible d'en charger une partie"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "Tout est en pause"
+    }
+  ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "Personnes uniquement"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "Ne peut pas voir ce projet pour le moment"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " suggestion"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " suggestions"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " suggestions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "Retirer"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "Cette personne ne verra plus le travail du projet."
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 0,
+      "value": "Retirer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "Paramètres du projet"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "Réaliser"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "Choisir"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "Confirmer"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "Décider"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "Peaufiner"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "Publier"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "Relire"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "Qui prend chaque étape"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "Envoyer"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "Écrire"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "Vue d'ensemble"
+    }
+  ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "Personnes"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "Personnes et agents"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "Projets"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 0,
+      "value": "Utiliser "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "Rédaction"
+    }
+  ],
+  "workItems.property.agent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "workItems.property.choose": [
+    {
+      "type": 0,
+      "value": "Choisir"
+    }
+  ],
+  "workItems.property.date": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "workItems.property.empty": [
+    {
+      "type": 0,
+      "value": "Vide"
+    }
+  ],
+  "workItems.property.milestone": [
+    {
+      "type": 0,
+      "value": "Jalon"
+    }
+  ],
+  "workItems.property.predecessors": [
+    {
+      "type": 0,
+      "value": "Vient après"
+    }
+  ],
+  "workItems.property.priority": [
+    {
+      "type": 0,
+      "value": "Priorité"
+    }
+  ],
+  "workItems.property.saveFailed": [
+    {
+      "type": 0,
+      "value": "Modification impossible : "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.property.stage": [
+    {
+      "type": 0,
+      "value": "Étape"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
@@ -1221,6 +2526,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Travail de l'équipe"
+    }
+  ],
+  "workItems.viewBar.byTime": [
+    {
+      "type": 0,
+      "value": "Voir par période"
+    }
+  ],
+  "workItems.viewBar.clear": [
+    {
+      "type": 0,
+      "value": "Effacer les filtres"
+    }
+  ],
+  "workItems.viewBar.find": [
+    {
+      "type": 0,
+      "value": "Rechercher un travail"
+    }
+  ],
+  "workItems.viewBar.groupBy": [
+    {
+      "type": 0,
+      "value": "Regrouper"
+    }
+  ],
+  "workItems.viewBar.label": [
+    {
+      "type": 0,
+      "value": "Affichage"
+    }
+  ],
+  "workItems.viewBar.time": [
+    {
+      "type": 0,
+      "value": "Période"
+    }
+  ],
+  "workItems.workPriority.high": [
+    {
+      "type": 0,
+      "value": "Haute"
+    }
+  ],
+  "workItems.workPriority.low": [
+    {
+      "type": 0,
+      "value": "Basse"
+    }
+  ],
+  "workItems.workPriority.none": [
+    {
+      "type": 0,
+      "value": "Aucune"
+    }
+  ],
+  "workItems.workPriority.normal": [
+    {
+      "type": 0,
+      "value": "Normale"
+    }
+  ],
+  "workItems.workPriority.urgent": [
+    {
+      "type": 0,
+      "value": "Urgente"
+    }
+  ],
+  "workItems.workState.blocked": [
+    {
+      "type": 0,
+      "value": "Bloqué"
+    }
+  ],
+  "workItems.workState.doing": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.workState.done": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "workItems.workState.ready": [
+    {
+      "type": 0,
+      "value": "Prêt à confier"
+    }
+  ],
+  "workItems.workState.waiting": [
+    {
+      "type": 0,
+      "value": "En attente"
     }
   ],
   "workItems.write.closed": [

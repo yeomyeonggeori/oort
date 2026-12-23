@@ -35,6 +35,7 @@ import { setBrowserOpenHandler, useBrowserPermission } from "./browserNotify";
 import { useServerPause } from "./useServerPause";
 import { requestNotificationTarget } from "./requestNotificationTarget";
 import { followingKnown, resolveFollowing } from "./threadFollowStore";
+import { isChannelViewed } from "./viewedChannel";
 import { isThreadViewed } from "./viewedThread";
 import { isAgentSessionViewed } from "./viewedAgentSession";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -206,7 +207,9 @@ export function DesktopNotifications() {
         ? focusedRef.current
         : windowIsFront(document.visibilityState, document.hasFocus()),
       // 창이 앞이어도 대상 채널이 화면에 없으면 알린다(#3339).
+      // 「바로 시키기」 칸이 보여 주는 대화도 화면에 있는 것이다(#8125).
       isTargetVisible: (channelId) => {
+        if (isChannelViewed(channelId)) return true;
         // 경로의 id와 이벤트의 id는 대소문자가 다를 수 있다: uuidEq로 비교한다.
         const routeId = /^\/c\/([^/]+)/.exec(pathnameRef.current)?.[1];
         return routeId !== undefined && uuidEq(routeId, channelId);

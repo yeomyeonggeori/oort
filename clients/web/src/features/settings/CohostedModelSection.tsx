@@ -25,6 +25,7 @@ import { cn } from "@/design/lib/cn";
 import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AiLineRow } from "./aiAccountsParts";
+import { autoReload, HermesReadFailed, useUnread } from "./cohostedReads";
 
 // Reading this as: AI hub › 같은 서버의 Hermes › 모델 (instance operator only) for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
@@ -44,9 +45,15 @@ export const cohostedModelsKey = (workspaceId: string) => ["cohosted-models", wo
 export function useCohostedModels(workspaceId: string, enabled = true) {
   return useQuery({
     queryKey: cohostedModelsKey(workspaceId),
-    queryFn: () => fetchCohostedModels(workspaceId),
+    // 못 읽은 답을 던져야 앞서 받은 목록이 남는다(#8182, `cohostedReads.ts`).
+    queryFn: async () => {
+      const read = await fetchCohostedModels(workspaceId);
+      if (read.kind === "unknown") throw new HermesReadFailed("unknown", read.code);
+      return read;
+    },
     enabled,
     retry: false,
+    refetchInterval: autoReload,
     refetchOnWindowFocus: false,
   });
 }
@@ -101,6 +108,8 @@ export const CohostedModelSection = forwardRef<
 >(function CohostedModelSection({ workspaceId, offline, invite, variant = "default" }, ref) {
     const models = useCohostedModels(workspaceId);
     const read = models.data;
+    const unread = useUnread(models);
+    const unreadLine = modelsLoadErrorMessage(unread instanceof HermesReadFailed ? unread.code : null);
     // 이 서버에서 보이지 않는 구획(운영자 아님·길 없음)은 초점을 받을 빈 상자도 남기지 않는다.
     if (read?.kind === "hidden") return null;
     if (variant !== "default") {
@@ -113,7 +122,19 @@ export const CohostedModelSection = forwardRef<
           className="focus-visible:focus-ring"
           data-testid="ai-cohosted-model-anchor"
         >
-          {models.isPending ? (
+          {unread !== null ? (
+            <div className={frame}>
+              <InlineBanner
+                variant="band"
+                tone="warn"
+                message={unreadLine}
+                actionLabel={COPY.retry}
+                onAction={() => void models.refetch()}
+                actionBusy={models.isFetching}
+                testId="ai-cohosted-model-error"
+              />
+            </div>
+          ) : models.isPending ? (
             <div
               role="status"
               aria-live="polite"
@@ -121,17 +142,6 @@ export const CohostedModelSection = forwardRef<
               data-testid="ai-cohosted-model-loading"
             >
               {COPY.loading}
-            </div>
-          ) : models.isError || read?.kind === "unknown" ? (
-            <div className={frame}>
-              <InlineBanner
-                variant="band"
-                tone="warn"
-                message={modelsLoadErrorMessage(read?.kind === "unknown" ? read.code : null)}
-                actionLabel={COPY.retry}
-                onAction={() => void models.refetch()}
-                testId="ai-cohosted-model-error"
-              />
             </div>
           ) : read?.kind === "ready" ? (
             <ModelBody
@@ -154,20 +164,21 @@ export const CohostedModelSection = forwardRef<
         className="focus-visible:focus-ring"
         data-testid="ai-cohosted-model-anchor"
       >
-        {models.isPending ? (
+        {unread !== null ? (
+          <Shell invite={invite}>
+            <InlineBanner
+              message={unreadLine}
+              actionLabel={COPY.retry}
+              onAction={() => void models.refetch()}
+              actionBusy={models.isFetching}
+              testId="ai-cohosted-model-error"
+            />
+          </Shell>
+        ) : models.isPending ? (
           <Shell invite={invite}>
             <div role="status" aria-live="polite" className="px-2 py-3 text-body text-ink-muted" data-testid="ai-cohosted-model-loading">
               {COPY.loading}
             </div>
-          </Shell>
-        ) : models.isError || read?.kind === "unknown" ? (
-          <Shell invite={invite}>
-            <InlineBanner
-              message={modelsLoadErrorMessage(read?.kind === "unknown" ? read.code : null)}
-              actionLabel={COPY.retry}
-              onAction={() => void models.refetch()}
-              testId="ai-cohosted-model-error"
-            />
           </Shell>
         ) : read?.kind === "ready" ? (
           <ModelBody workspaceId={workspaceId} models={read.models} offline={offline} invite={invite} variant="default" />

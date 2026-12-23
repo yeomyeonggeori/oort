@@ -32,6 +32,140 @@ export const catalog: MessageCatalog = {
       "value": "ゲストはこのリクエストを決定できません。"
     }
   ],
+  "expressions.ask.answered": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "の返事が会話にあります"
+    }
+  ],
+  "expressions.ask.arrived": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」の絵が会話に届きました"
+    }
+  ],
+  "expressions.ask.dismiss": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "expressions.ask.ended": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」の絵は届きませんでした"
+    }
+  ],
+  "expressions.ask.facts": [
+    {
+      "type": 0,
+      "value": "AIの絵、人の顔なし"
+    }
+  ],
+  "expressions.ask.label": [
+    {
+      "type": 0,
+      "value": "頼んだスタンプ"
+    }
+  ],
+  "expressions.ask.making": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を作っています"
+    }
+  ],
+  "expressions.ask.open": [
+    {
+      "type": 0,
+      "value": "会話を見る"
+    }
+  ],
+  "expressions.ask.register": [
+    {
+      "type": 0,
+      "value": "登録する"
+    }
+  ],
+  "expressions.ask.retry": [
+    {
+      "type": 0,
+      "value": "もう一度試す"
+    }
+  ],
+  "expressions.ask.rights": [
+    {
+      "type": 0,
+      "value": "登録してよい絵です"
+    }
+  ],
+  "expressions.ask.sent": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を頼みました"
+    }
+  ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」は前の依頼が終わったら始まります"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "期限が過ぎました"
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "詳細"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -64,6 +198,156 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
+    }
+  ],
+  "expressions.make.ask": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "に頼む"
+    }
+  ],
+  "expressions.make.askAnyone": [
+    {
+      "type": 0,
+      "value": "頼む"
+    }
+  ],
+  "expressions.make.introWords": [
+    {
+      "type": 0,
+      "value": "エージェントがチームのスタンプを作り、結果は会話に承認カードで届きます。"
+    }
+  ],
+  "expressions.make.name": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "expressions.make.nameMissing": [
+    {
+      "type": 0,
+      "value": "名前を入力してください。"
+    }
+  ],
+  "expressions.make.noPictureAgent": [
+    {
+      "type": 0,
+      "value": "絵を作れるエージェントがいません"
+    }
+  ],
+  "expressions.make.noPictureAgentDetail": [
+    {
+      "type": 0,
+      "value": "AI設定でこのサーバーのHermesを接続すると頼めます。"
+    }
+  ],
+  "expressions.make.photoOptional": [
+    {
+      "type": 0,
+      "value": "元の写真（任意）"
+    }
+  ],
+  "expressions.make.tagRemove": [
+    {
+      "type": 1,
+      "value": "tag"
+    },
+    {
+      "type": 0,
+      "value": "を外す"
+    }
+  ],
+  "expressions.make.tags": [
+    {
+      "type": 0,
+      "value": "タグ"
+    }
+  ],
+  "expressions.make.withPhoto": [
+    {
+      "type": 0,
+      "value": "写真から作る"
+    }
+  ],
+  "expressions.make.word": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」を作る"
+    }
+  ],
+  "expressions.make.wordsMissing": [
+    {
+      "type": 0,
+      "value": "写真がない場合は、何を作るか書いてください。"
+    }
+  ],
+  "expressions.make.wordsUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーはまだ言葉だけでは作れません。写真を添付してください。"
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "希望すること（任意）"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "作り直す"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "入力欄に依頼を入れました。写真を付けて送ってください。"
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "もう一度頼む"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "もう一度頼みました"
+    }
+  ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のスタンプを作ってください"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "スタンプを作ってください"
     }
   ],
   "expressions.suggest.muted": [

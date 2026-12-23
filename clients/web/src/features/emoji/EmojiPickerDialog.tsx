@@ -18,6 +18,7 @@ import {
 import { Button } from "@/design/ui/button";
 import { useExpressions } from "@/features/expressions/context";
 import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressionsPanel";
+import type { ExpressionWordSeed } from "@/features/expressions/TeamExpressionsPanel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { CatalogEmoji } from "./catalog";
 import { loadCatalog } from "./catalog";
@@ -88,6 +89,7 @@ export function EmojiPickerDialog({
   testId,
   side = "top",
   onPickExpression,
+  seed,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -104,6 +106,8 @@ export function EmojiPickerDialog({
    * 보내기 한 번에 글과 함께 보낸다. 작은 이모지(이모지 탭)는 계속 `onPick`으로 글에 들어간다. 주지 않는 곳(스레드 입력칸·반응)은 예전 그대로다.
    */
   onPickExpression?: (expression: Expression) => void;
+  /** 입력창 둘만 준다(#8136): 방금 친 말을 검색칸에 채워 열고, 없으면 그 말로 만들기를 권한다. */
+  seed?: ExpressionWordSeed;
 }) {
   const copy = COPY[purpose];
   const formatMessage = useFormatMessage();
@@ -191,7 +195,7 @@ export function EmojiPickerDialog({
     {tabbed && <div role="group" className="flex shrink-0 flex-wrap gap-2" aria-label={formatMessage("expressions.sheet.tabs")}>
       {EXPRESSION_PICKER_TABS.map((id) => <Button key={id} type="button" variant={tab === id ? "secondary" : "ghost"} size="sm" aria-pressed={tab === id} onClick={() => { setSkinOpen(false); setTab(id); }}>{formatMessage(TAB_NAME[id])}</Button>)}
     </div>}
-    {team && view !== null ? <TeamExpressionsPanel view={view} purpose={purpose} escapeClaim={escapeClaim} onPick={(token) => { onPick(token); onOpenChange(false); }} {...(onPickExpression ? { onPickExpression: (expression: Expression) => { onPickExpression(expression); onOpenChange(false); } } : {})} onClose={() => onOpenChange(false)} /> : <EmojiPickerPanel
+    {team && view !== null ? <TeamExpressionsPanel view={view} purpose={purpose} seed={seed} escapeClaim={escapeClaim} onPick={(token) => { onPick(token); onOpenChange(false); }} {...(onPickExpression ? { onPickExpression: (expression: Expression) => { onPickExpression(expression); onOpenChange(false); } } : {})} onClose={() => onOpenChange(false)} /> : <EmojiPickerPanel
       itemPrefix={copy.itemPrefix}
       entries={entries}
       loading={open && !error && entries === null}
@@ -249,7 +253,8 @@ export function EmojiPickerDialog({
         onEscapeKeyDown={onEscapeKeyDown}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          if (team) panelRef.current?.focus();
+          // 패널이 이미 검색칸을 잡았으면(친 말이 채워진 채 열림) 빼앗지 않는다.
+          if (team) { if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus(); }
           else searchRef.current?.focus();
         }}
         // 높이 상한은 pane-md(512)와 Radix가 준 남은 높이 중 작은 쪽이다(`max-h-pane-md-fit`, #5527 검수 7c B1): 데스크탑 최소 창(720×480)에서 창이 화면 위로 서서 탭 줄과

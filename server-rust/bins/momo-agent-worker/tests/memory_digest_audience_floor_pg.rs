@@ -433,7 +433,7 @@ async fn worker_candidates(wp: &PgPool, ws: Uuid, run: Uuid) -> (Option<String>,
             )
             .fetch_one(&mut *conn)
             .await?;
-            let got = mem::serve_candidates(conn, run, None, 50, 3000).await?;
+            let got = mem::serve_candidates(conn, run, None, 50, 3000, true).await?;
             Ok(match got {
                 Some(c) => (guc, c.digests.iter().map(|d| d.id).collect(), c.withheld),
                 None => (guc, Vec::new(), 0),
@@ -454,7 +454,7 @@ async fn record_refusal(
 ) -> Option<String> {
     let result = mem::with_memory_tx_bounded(wp, ws, 2_000, 5_000, move |conn| {
         Box::pin(async move {
-            mem::record_serving(conn, run, requester, &[digest], &[], 0, 1000, 10).await
+            mem::record_serving(conn, run, requester, &[digest], &[], 0, 1000, 10, true).await
         })
     })
     .await;
@@ -806,7 +806,7 @@ async fn removing_the_shared_predicate_reopens_the_hole() {
     // Each edit must match exactly once, or the sabotage proves nothing.
     let sabotage: [(&str, &str, &str); 5] = [
         (
-            "public.mem_serve_candidates(uuid, bigint, integer, integer)",
+            "public.mem_serve_candidates(uuid, bigint, integer, integer, boolean)",
             "AND public.mem_answer_floor_ok(NULL, c.id, v_channel, v_req)",
             "AND true",
         ),

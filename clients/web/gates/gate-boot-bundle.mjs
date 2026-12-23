@@ -49,6 +49,7 @@ const LAZY_MARKERS = [
   ["로컬 터미널 도크", "local-terminal-start-label"],
   ["작업 세션 판", "work-panel-wide"],
   ["팀 보관함(이모티콘)", "team-expressions"],
+  ["프로젝트 화면", "projects-route"],
 ];
 
 function fail(message) {

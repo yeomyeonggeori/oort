@@ -618,7 +618,9 @@ pub(crate) fn seat_outcome_is_seated(
 
 /// #6772: record the first verdict on whether the team AI key opens, for a workspace whose default
 /// identity was **just seated** — the caller runs this after the seating transaction committed and
-/// only when the seat returned `Seated`, so it happens once per workspace, never on a read.
+/// only when the seat returned `Seated`, so it happens once per workspace, never on a read. The one
+/// caller that repeats it is an admin's own request to seat it (#8164,
+/// `routes::default_identity::seat`): each press judges the key again.
 ///
 /// Reads the `provider_link` singleton and its masked state (recorded by the sealing worker) in a
 /// short **read-only** transaction and asks [`momo_settings::team_key_opens_from_mask`] with this
@@ -628,7 +630,13 @@ pub(crate) fn seat_outcome_is_seated(
 /// nothing is written. Only the boolean is kept; nothing is returned or logged, and no provider is
 /// called. Any failure leaves the value absent (the roster then says nothing about sleep) and does
 /// not fail the request that seated.
-pub(crate) async fn record_seat_time_key_verdict(state: &AppState, workspace_id: Uuid) {
+///
+/// Returns the verdict it decided (#8164: a person who seated the default identity is told at once
+/// whether the team key is missing), `None` when it could not decide.
+pub(crate) async fn record_seat_time_key_verdict(
+    state: &AppState,
+    workspace_id: Uuid,
+) -> Option<bool> {
     let stored = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
         Box::pin(async move {
             let link = momo_settings::read_link_metadata(conn).await?;
@@ -646,12 +654,12 @@ pub(crate) async fn record_seat_time_key_verdict(state: &AppState, workspace_id:
             Some(opens) => opens,
             None => {
                 tracing::info!("default identity: team key masked state not recorded; no verdict");
-                return;
+                return None;
             }
         },
         Err(error) => {
             tracing::warn!(error = %error, "default identity: team key read failed; no verdict recorded");
-            return;
+            return None;
         }
     };
     let written = with_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -664,6 +672,7 @@ pub(crate) async fn record_seat_time_key_verdict(state: &AppState, workspace_id:
     if let Err(error) = written {
         tracing::warn!(error = %error, "default identity: verdict write failed; no verdict recorded");
     }
+    Some(opens)
 }
 
 /// What the roster's tenant transaction reads: the rows, their agent facts, the viewer's active

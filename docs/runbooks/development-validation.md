@@ -38,6 +38,13 @@ python3 scripts/tests/test_mutation_residue.py
 3. `fn $name`처럼 매크로가 무시한 시험 이름을 만드는 파일은 호출만 바뀌어도 대상이다. 이때는 같은 타깃의 `-- --ignored --list` 출력도 같은 로그 맨 앞에 넣는다. 목록과 실행한 이름이 모두 일치해야 한다.
 4. 같은 환경 변수로 커밋·검증 검사를 돌린다. 실행한 명령과 환경은 PR 본문에 남긴다.
 
+## 소스에서 빌드하기 (Build from source)
+Rust 1.88 이상(데스크탑은 1.89 이상)과 Node가 필요하다.
+```bash
+npm ci && npm --prefix clients/web ci && npm --prefix clients/mobile ci
+make build && make test
+```
+
 ## Rust
 현행 서버는 Rust/Axum이다. MSRV는 server-rust 1.88, desktop/src-tauri 1.89 이상이며 둘을 만지면 stable ≥1.89를 사용한다. 두 Cargo manifest 모두 virtual workspace라 fmt의 **--all을 생략하지 않는다**.
 

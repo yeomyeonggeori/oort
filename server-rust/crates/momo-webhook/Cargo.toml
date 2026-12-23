@@ -10,6 +10,8 @@ rust-version.workspace = true
 # caller-supplied `&mut PgConnection`, so `momo_db::with_tenant_tx` stays the
 # only wiring point for `app.workspace_id` (invariant #6).
 momo-db = { path = "../momo-db" }
+# The one definition of an oort credential envelope's shape, for the raw-log redactor (#8079).
+momo-wire = { path = "../momo-wire" }
 
 sqlx.workspace = true
 uuid.workspace = true

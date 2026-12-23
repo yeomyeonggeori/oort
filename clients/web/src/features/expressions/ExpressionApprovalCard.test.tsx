@@ -190,9 +190,10 @@ describe("a slot the server could not make", () => {
     expect(within(failed).getByRole("button", { name: "직접 올리기" })).toBeTruthy();
     expect(within(failed).queryByRole("button", { name: "팀 보관함에 등록" })).toBeNull();
     expect(within(failed).queryByTestId("stub-image")).toBeNull();
-    // The picture that did get made stays choosable and says the ordinary sentence.
+    // The picture that did get made stays choosable, with no sentence of its own: the button is the question (#8136).
     expect(ready.getAttribute("data-state")).toBe("ready");
-    expect(within(ready).getByRole("status").textContent).toBe("이 그림을 팀 보관함에 등록할까요?");
+    expect(within(ready).queryByRole("status")).toBeNull();
+    expect(within(ready).getByRole("button", { name: "등록하기" })).toBeTruthy();
     expect(view.getByTestId("expression-approval-count").textContent).toBe("그림 1장");
   });
   it("keeps the card standing with a plain sentence for a reason this build has never seen", () => {
@@ -249,7 +250,7 @@ describe("an agent's link candidate (ADR-0218 §18, #5934)", () => {
     expect(button.textContent).toBe("가져오는 중");
     // The other candidate and the rejection wait too.
     expect((view.getByRole("button", { name: "거부하기" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((within(view.getAllByTestId("expression-draft")[0]).getByRole("button", { name: "팀 보관함에 등록" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(view.getAllByTestId("expression-draft")[0]).getByRole("button", { name: "등록하기" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => { answerNow(); });
     await waitFor(() => expect(view.getByRole("status").textContent).toBe("팀 보관함에 저장했어요"));
     expect(authedResponse).toHaveBeenCalledTimes(1);
@@ -269,7 +270,8 @@ describe("an agent's link candidate (ADR-0218 §18, #5934)", () => {
     expect(view.queryByRole("alert")).toBeNull();
     expect(view.getByTestId("expression-approval").textContent).toContain("후보 중 한 장만 골라 팀 보관함에 등록해요.");
     expect((view.getByRole("button", { name: "거부하기" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(within(picture).getByRole("status").textContent).toBe("이 그림을 팀 보관함에 등록할까요?");
+    expect(within(picture).queryByRole("status")).toBeNull();
+    expect(within(picture).getByRole("button", { name: "등록하기" })).toBeTruthy();
     if (status === 409) {
       // Appendix C's line for the reason, the upload as the way on, and focus already there.
       expect(row.getAttribute("data-link-state")).toBeNull();
@@ -330,7 +332,7 @@ describe("#5966 실패 한 줄 · 출처는 사이트만 · 결정할 수 없는
     const view = mountKo(approval(fixtureGeneratedDraft(1)));
     const row = view.getAllByTestId("expression-draft")[0];
     // 미리보기를 본 것으로 친다(그림 자리는 시험에서 비워 둠): 「이 그림을 본 뒤」의 잠금은 이 시험의 대상이 아니다.
-    const approve = within(row).queryByRole("button", { name: "팀 보관함에 등록" }) as HTMLButtonElement | null;
+    const approve = within(row).queryByRole("button", { name: "등록하기" }) as HTMLButtonElement | null;
     expect(approve).not.toBeNull();
     fireEvent.click(view.getByRole("button", { name: "거부하기" }));
     await waitFor(() => expect(view.getAllByRole("alert")).toHaveLength(1));
@@ -340,7 +342,7 @@ describe("#5966 실패 한 줄 · 출처는 사이트만 · 결정할 수 없는
   it("게스트에게는 등록 · 가져오기 · 거부 단추 대신 한 줄이 서고, 요청은 나가지 않아요", () => {
     const view = mountKo(approval(fixtureGeneratedDraft(1), link), "guest");
     expect(view.queryByRole("button", { name: "거부하기" })).toBeNull();
-    expect(view.queryByRole("button", { name: "팀 보관함에 등록" })).toBeNull();
+    expect(view.queryByRole("button", { name: "등록하기" })).toBeNull();
     expect(view.queryByTestId("expression-draft-link-approve")).toBeNull();
     expect(view.queryAllByRole("checkbox")).toHaveLength(0);
     expect(view.getByTestId("expression-approval-not-decider").textContent).toBe("게스트는 이 요청을 결정할 수 없어요.");

@@ -8,7 +8,7 @@
 //! ## Scope boundary (① only — zero memory reads)
 //!
 //! The API role (`momo_app`) does not hold `momo_memory` and cannot call worker-only `mem_*`
-//! functions. Instead, `public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean)` is an
+//! functions. Instead, `public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean, boolean)` is an
 //! API-only `SECURITY DEFINER` function owned by `mem_definer` that derives run, connection,
 //! agent, human requester, and answer channel from the leased job handle and bearer token — never
 //! from caller-supplied member or channel arguments — and returns only `(allowed, code)`.
@@ -26,11 +26,11 @@ use crate::memory_switches::MemoryOperatorSwitches;
 
 /// Exact PostgreSQL signature of the API-only Agent Port memory entry gate (L-9 allow-list).
 pub const MEM_AGENT_PORT_GATE_SIGNATURE: &str =
-    "mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)";
+    "mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean,boolean)";
 
 /// Exact `APP_EXECUTABLE_DEFINERS` (`tenant_catalog_pg`) signature.
 pub const MEM_AGENT_PORT_GATE_CATALOG_SIGNATURE: &str =
-    "public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean)";
+    "public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean, boolean)";
 
 /// Closed verdict codes returned by `public.mem_agent_port_gate`.
 ///
@@ -170,7 +170,7 @@ impl AgentPortMemoryGateVerdict {
 /// Call `public.mem_agent_port_gate` inside a tenant-scoped `momo_app` transaction.
 ///
 /// Passes **only** the leased job handle `(job_id, lease_owner)`, the calling bearer `token_id`,
-/// and the two process operator switches — never a member ID or channel ID.
+/// and the three process operator switches — never a member ID or channel ID.
 pub async fn call_mem_agent_port_gate_in_tx(
     conn: &mut PgConnection,
     job_id: Option<i64>,
@@ -180,13 +180,14 @@ pub async fn call_mem_agent_port_gate_in_tx(
 ) -> Result<AgentPortMemoryGateVerdict, DbError> {
     let row = sqlx::query(
         "SELECT allowed, code \
-           FROM public.mem_agent_port_gate($1, $2, $3, $4, $5)",
+           FROM public.mem_agent_port_gate($1, $2, $3, $4, $5, $6)",
     )
     .bind(job_id)
     .bind(lease_owner)
     .bind(token_id)
     .bind(switches.read_tools_enabled)
     .bind(switches.off_server_delivery_enabled)
+    .bind(switches.agent_default_enabled)
     .fetch_optional(&mut *conn)
     .await
     .map_err(DbError::from)?;

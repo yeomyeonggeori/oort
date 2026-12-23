@@ -37,8 +37,9 @@
   "cliLogin.custom.capped": "ワークスペースの管理者が制限しているため選べません。",
   "cliLogin.custom.roleDenied": "現在の役割では選べません。",
   "cliLogin.custom.channelRestricted": "選択したチャンネルのみのリクエストでは選べません。",
-  "cliLogin.custom.workUnavailable": "タスク機能が有効になる前は選べません。",
+  "cliLogin.custom.workUnavailable": "プロジェクトを選んだときだけ使えます。",
   "cliLogin.expiry.expired": "期限切れ",
   "cliLogin.expiry.underMinute": "1分以内に期限切れ",
-  "cliLogin.expiry.inMinutes": "約{minutes, number}分後に期限切れ"
+  "cliLogin.expiry.inMinutes": "約{minutes, number}分後に期限切れ",
+  "cliLogin.consent.pickProject": "プロジェクトを選ぶと許可できます。"
 }
