@@ -11,5 +11,12 @@
   "chat.timeline.agentFallback": "エージェント",
   "chat.menu.media": "写真・動画",
   "chat.menu.openMediaHint": "この会話の写真と動画一覧を開きます。",
-  "chat.info.mediaHint": "この会話の写真と動画をすべて表示します。"
+  "chat.info.mediaHint": "この会話の写真と動画をすべて表示します。",
+  "chat.pressMenu.reply": "返信",
+  "chat.pressMenu.thread": "スレッド",
+  "chat.pressMenu.copy": "コピー",
+  "chat.pressMenu.more": "その他",
+  "chat.pressMenu.back": "戻る",
+  "chat.thread.replies": "返信",
+  "chat.thread.inDm": "{name}さんとの会話"
 }

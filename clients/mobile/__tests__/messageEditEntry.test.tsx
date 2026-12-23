@@ -179,7 +179,7 @@ describe('폰 재현 표: 내 메시지의 고치기 입구 (#5191)', () => {
 });
 
 // =============================================================================
-// #5326 — 고치기를 찾기 쉽게(시트 맨 위 줄) + 「수정됨」을 누르면·시트 머리에서 고친 시각.
+// #5326 — 고치기를 찾기 쉽게(「더 보기」 뒤로 숨지 않는다, #8126) + 「수정됨」을 누르면·시트 머리에서 고친 시각.
 //
 // 폰 시계: 제공자 없는 시험은 한국어 서비스의 UTC 문맥으로 읽는다(`useLocaleService` 의 대체). 오전·오후 글자는 ICU 판마다 달라서(Node 24 는
 // 한국어를 「AM」으로 낸다) 시각은 숫자(`9:05`)로만 잰다. 09:05 는 12시간제(`9:05`)와 24시간제(`09:05`) 둘 다에 `9:05` 로 들어 있다.
@@ -216,37 +216,49 @@ const textOf = (node: {props: {children?: unknown}}): string => {
   return Array.isArray(children) ? children.join('') : String(children ?? '');
 };
 
-describe('폰: 길게 누르기 시트의 고치기 — 맨 위 줄 (#5326)', () => {
+describe('폰: 길게 누르기 메뉴의 줄 차례 (#5326 · 확정 시안 #8126)', () => {
   // 트리 순서대로 돌려준다(호스트 요소만). 위에서 아래로 읽는 사람의 순서가 곧 이 배열의 순서다.
   const orderedRows = (): string[] =>
     screen
-      .getAllByTestId(/^sheet-(edit|reply|quote|copy|pin)$/)
+      .getAllByTestId(/^sheet-(edit|reply|quote|copy|pin|more|back|delete)$/)
       .map(element => String(element.props.testID));
+  const full = () => actions({onQuote: jest.fn(), onTogglePin: jest.fn().mockResolvedValue(undefined)});
 
-  it('내 메시지: 고치기가 답글·인용·복사·고정보다 앞, 행동 줄 맨 위다', async () => {
-    await renderRow(message());
+  it('내 메시지: 답장 · 스레드 · 복사 · 고치기 · 더 보기, 그 뒤에 뒤로 · 고정 · 지우기', async () => {
+    await renderRow(message(), full());
     longPress();
-    const order = orderedRows();
-    expect(order[0]).toBe('sheet-edit');
-    expect(order).toEqual(expect.arrayContaining(['sheet-reply', 'sheet-copy']));
-    expect(order.indexOf('sheet-edit')).toBeLessThan(order.indexOf('sheet-reply'));
-    expect(order.indexOf('sheet-edit')).toBeLessThan(order.indexOf('sheet-copy'));
+    expect(orderedRows()).toEqual(['sheet-quote', 'sheet-reply', 'sheet-copy', 'sheet-edit', 'sheet-more']);
+    fireEvent.press(screen.getByTestId('sheet-more'));
+    expect(orderedRows()).toEqual(['sheet-back', 'sheet-pin', 'sheet-delete']);
+    // 새 화면이 아니라 같은 자리다: 반응 띠가 그대로 있고, 「뒤로」는 첫 장으로 돌아온다.
+    expect(screen.getByTestId('quick-reactions')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('sheet-back'));
+    expect(orderedRows()[0]).toBe('sheet-quote');
   });
 
-  it('남의 메시지: 고치기가 없고 첫 줄은 답글 달기다', async () => {
-    await renderRow(message({authorMemberId: OTHER}));
+  it('남의 메시지: 고치기도 「더 보기」도 없고, 고정이 바로 선다', async () => {
+    await renderRow(message({authorMemberId: OTHER}), full());
     longPress();
-    expect(screen.queryByTestId('sheet-edit')).toBeNull();
-    expect(orderedRows()[0]).toBe('sheet-reply');
+    expect(orderedRows()).toEqual(['sheet-quote', 'sheet-reply', 'sheet-copy', 'sheet-pin']);
   });
 
   it.each([
     ['첨부 든 글', {attachments: [PHOTO]}],
     ['답글', {rootId: 'root-1'}],
-  ] as ReadonlyArray<[string, Partial<Message>]>)('%s도 같은 맨 위 줄이다', async (_name, over) => {
+  ] as ReadonlyArray<[string, Partial<Message>]>)('%s: 고치기가 첫 장에 바로 선다', async (_name, over) => {
     await renderRow(message(over));
     longPress();
-    expect(orderedRows()[0]).toBe('sheet-edit');
+    expect(orderedRows()).toContain('sheet-edit');
+  });
+
+  it('지우기를 취소하면 「더 보기」의 줄로 돌아온다', async () => {
+    await renderRow(message(), full());
+    longPress();
+    fireEvent.press(screen.getByTestId('sheet-more'));
+    fireEvent.press(screen.getByTestId('sheet-delete'));
+    expect(screen.queryByTestId('quick-reactions')).toBeNull();
+    fireEvent.press(screen.getByTestId('delete-cancel'));
+    expect(orderedRows()).toEqual(['sheet-back', 'sheet-pin', 'sheet-delete']);
   });
 });
 

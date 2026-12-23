@@ -11,5 +11,12 @@
   "chat.timeline.agentFallback": "代理",
   "chat.menu.media": "照片與影片",
   "chat.menu.openMediaHint": "開啟此對話的照片與影片列表。",
-  "chat.info.mediaHint": "查看此對話的所有照片與影片。"
+  "chat.info.mediaHint": "查看此對話的所有照片與影片。",
+  "chat.pressMenu.reply": "回覆",
+  "chat.pressMenu.thread": "討論串",
+  "chat.pressMenu.copy": "複製",
+  "chat.pressMenu.more": "更多",
+  "chat.pressMenu.back": "返回",
+  "chat.thread.replies": "回覆",
+  "chat.thread.inDm": "與{name}的對話"
 }

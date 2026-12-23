@@ -20,7 +20,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react-native';
 import React from 'react';
 import {Animated, Image, StyleSheet, View} from 'react-native';
@@ -286,16 +285,16 @@ describe('photoOnlyMessage (#4294)', () => {
         />,
       );
       longPress();
-      return screen.getByTestId('message-action-sheet');
+      // 누른 글은 곁에 떠 있고, 그 글이 무엇인지는 메뉴의 첫 줄이 귀에 말한다(#8126).
+      return String(screen.getByTestId('sheet-caption').props.accessibilityLabel);
     };
 
     it('사진만 보낸 메시지는 「내용 없는 메시지」가 아니라 「사진 2장」이다', async () => {
-      const sheet = openSheet(
+      const spoken = openSheet(
         message({body: '', attachments: [photo({id: 'a1'}), photo({id: 'a2'})]}),
       );
-      // 짝: 시트가 열려 있다 (위에서 못 찾으면 throw) 그리고 그 안의 줄이 개수다.
-      expect(within(sheet).getByText('사진 2장')).toBeTruthy();
-      expect(within(sheet).queryByText('내용 없는 메시지')).toBeNull();
+      expect(spoken).toContain('사진 2장');
+      expect(spoken).not.toContain('내용 없는 메시지');
       await waitFor(() => expect(screen.getAllByTestId('attachment-preview').length).toBeGreaterThan(0));
     });
 
@@ -303,19 +302,19 @@ describe('photoOnlyMessage (#4294)', () => {
       const only = openSheet(
         message({body: undefined, attachments: [photo({id: 'f1', name: '견적.pdf', mime: 'application/pdf'})]}),
       );
-      expect(within(only).getByText('파일 1개')).toBeTruthy();
+      expect(only).toContain('파일 1개');
     });
 
     it('대조: 글이 있으면 글이다', async () => {
-      const sheet = openSheet(message({body: '현장 사진이에요', attachments: [photo()]}));
-      expect(within(sheet).getByText('현장 사진이에요')).toBeTruthy();
-      expect(within(sheet).queryByText('사진 1장')).toBeNull();
+      const spoken = openSheet(message({body: '현장 사진이에요', attachments: [photo()]}));
+      expect(spoken).toContain('현장 사진이에요');
+      expect(spoken).not.toContain('사진 1장');
       await waitFor(() => expect(screen.getAllByTestId('attachment-preview').length).toBeGreaterThan(0));
     });
 
     it('대조: 글도 첨부도 없으면 예전 문장이다', () => {
-      const sheet = openSheet(message({body: '', attachments: []}));
-      expect(within(sheet).getByText('내용 없는 메시지')).toBeTruthy();
+      const spoken = openSheet(message({body: '', attachments: []}));
+      expect(spoken).toContain('내용 없는 메시지');
     });
   });
 });

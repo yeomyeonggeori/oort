@@ -48,6 +48,7 @@ import {
   type PhoneExpressionStore,
 } from '../src/features/expressions/store';
 import {workspaceKeys} from '../src/features/workspace/queries';
+import {openReactionPicker} from './fixtures/nativeDismiss';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 
 jest.mock('../src/features/emoji/catalog', () => ({
@@ -348,7 +349,7 @@ describe('메시지 액션 시트 (호스트 2)', () => {
       />,
     );
     // 반응 고르개(#5504)는 입력창 창과 같은 세트 띠를 쓴다: 이모티콘 탭의 띠 끝 ＋ 가 가져오기·AI와 만들기 문을 연다.
-    fireEvent.press(screen.getByTestId('all-reactions'));
+    await openReactionPicker();
     fireEvent.press(await screen.findByTestId('expression-panel-tab-emoticon'));
     fireEvent.press(await screen.findByTestId('expression-panel-add'));
     await screen.findByTestId('expression-add-doors');
