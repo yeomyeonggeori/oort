@@ -7604,7 +7604,7 @@ export const catalog: MessageCatalog = {
   "timeline.workTool.jobRelease": [
     {
       "type": 0,
-      "value": "일 돌려놓기"
+      "value": "하던 일 그만하기"
     }
   ],
   "timeline.workTool.jobRenew": [

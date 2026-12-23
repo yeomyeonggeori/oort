@@ -8437,7 +8437,7 @@ export const catalog: MessageCatalog = {
   "timeline.workTool.jobRelease": [
     {
       "type": 0,
-      "value": "Release work"
+      "value": "Stop work"
     }
   ],
   "timeline.workTool.jobRenew": [

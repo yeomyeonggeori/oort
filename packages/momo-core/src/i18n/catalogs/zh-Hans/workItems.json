@@ -268,7 +268,7 @@
   "workItems.project.archivedNow": "此项目已归档",
   "workItems.project.stageDecide": "确定",
   "workItems.project.stageBuild": "制作",
-  "workItems.project.stageReview": "检查",
+  "workItems.project.stageReview": "审阅",
   "workItems.project.stageConfirm": "确认",
   "workItems.project.stageRelease": "发布",
   "workItems.project.stageChoose": "选题",
@@ -303,7 +303,7 @@
   "workItems.flow.alsoNeeds": "{names} 也需要完成",
   "workItems.flow.then": "完成后开始",
   "workItems.flow.following": "后续工作项",
-  "workItems.flow.history": "交接记录",
+  "workItems.flow.history": "阶段记录",
   "workItems.flow.noteDone": "已完成",
   "workItems.flow.noteResults": "成果",
   "workItems.flow.noteLeft": "剩余",
@@ -342,9 +342,9 @@
   "workItems.flow.changed": "有改动",
   "workItems.flow.textChanged": "内容刚刚有改动。请重新阅读后再接受。",
   "workItems.flow.needFirst": "前置工作项仍是建议。请先接受它。",
-  "workItems.flow.release": "释放",
-  "workItems.flow.releaseTitle": "释放此工作？",
-  "workItems.flow.releaseBody": "正在处理的工具将无法再移交，其他工具可以接手。",
+  "workItems.flow.release": "停止处理",
+  "workItems.flow.releaseTitle": "停止处理此工作？",
+  "workItems.flow.releaseBody": "其他工具可以接手。",
   "workItems.flow.readAndTake": "阅读后接受",
   "workItems.flow.editWords": "编辑标题和说明",
   "workItems.flow.words": "说明",
@@ -357,5 +357,5 @@
   "workItems.flow.anyShort": "任何人",
   "workItems.flow.holderUnread": "还不知道由谁在做",
   "workItems.flow.noteFailed": "无法加载记录",
-  "workItems.flow.noNote": "没有交接记录"
+  "workItems.flow.noNote": "没有阶段记录"
 }

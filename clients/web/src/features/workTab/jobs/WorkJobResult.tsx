@@ -63,19 +63,19 @@ export interface JobApprovalFacts {
 }
 
 /**
- * 결정 층의 상자(#5738): 단추 한 줄 높이(`h-control-sm`, 폰 폭은 손가락 44px `tap-target` — 결정 단추가 그 폭에서 서는 높이와 같다) +
+ * 결정 층의 상자(#5738): 단추 한 줄 높이(`h-control`, 폰 폭은 손가락 44px `tap-target` — 결정 단추가 그 폭에서 서는 높이와 같다) +
  * 위아래 `py-1`. 결정 전 단추·보내는 중·실패(단추 옆 한 줄)·끊김·「열기」·결과 한 줄이 모두 이 상자 하나에 선다 — 무엇이 서도 줄 높이가
  * 같아 아래 줄이 움직이지 않는다(브라우저 하네스 `fix5738:move0`가 1280·900·390 × 글자 100·150·200%로 잰다). 글은 한 줄에서 자른다.
  *
- * 상자의 바닥 높이는 단추 높이와 한 줄의 줄높이 가운데 큰 쪽이다(#5738 수리 1회차 M2): 단추는 `--spacing-control-sm` 28px로 고정이고
- * 결과·실패 한 줄의 줄높이는 글자 크기를 따라 커져(200%에서 36px) 둘 중 하나만 바닥으로 두면 큰 글자에서 결정 전·후가 8px 어긋난다.
+ * 상자의 바닥 높이는 단추 높이와 한 줄의 줄높이 가운데 큰 쪽이다(#5738 수리 1회차 M2): 단추는 `--spacing-control` 32px로 고정이고
+ * 결과·실패 한 줄의 줄높이는 글자 크기를 따라 커져(200%에서 36px) 둘 중 하나만 바닥으로 두면 큰 글자에서 결정 전·후가 4px 어긋난다.
  * 그래서 바깥 겹이 둘 중 큰 쪽을, 안쪽 겹이 단추 높이와 폰 폭 44px(`tap-target`)을 진다 — 같은 속성을 한 상자에 두 번 적지 않는다.
  */
 function ControlBox({ children }: { children: ReactNode }) {
   return (
     <span className="flex w-full min-w-0 py-1" data-testid="work-job-control-box">
-      <span className="flex min-h-[max(var(--spacing-control-sm),var(--text-meta--line-height))] min-w-0 flex-1">
-        <span className="flex min-h-control-sm tap-target min-w-0 flex-1 items-center">{children}</span>
+      <span className="flex min-h-[max(var(--spacing-control),var(--text-meta--line-height))] min-w-0 flex-1">
+        <span className="flex min-h-control tap-target min-w-0 flex-1 items-center">{children}</span>
       </span>
     </span>
   );

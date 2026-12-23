@@ -74,7 +74,7 @@ export function ReceiptChipView({
           type="button"
           data-testid="memory-receipt-chip"
           className={cn(
-            "mt-1 inline-flex h-control-sm tap-target items-center gap-2 self-start rounded-full bg-surface-muted px-3 text-meta text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
+            "mt-1 inline-flex h-control-sm tap-target items-center gap-2 self-start rounded-full bg-control control-edge px-3 text-meta text-ink-muted press hover:bg-control-hover hover:text-ink focus-visible:focus-ring"
           )}
         >
           <BookOpen className="size-4 shrink-0" aria-hidden="true" />

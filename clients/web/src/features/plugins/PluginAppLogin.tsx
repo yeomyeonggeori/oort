@@ -143,8 +143,8 @@ export function PluginAppLogin({ pluginId, offline }: { pluginId: string; offlin
             ref={startRef}
             type="button"
             size="sm"
-            variant="ghost"
-            className="tap-target bg-surface shadow-sm"
+            variant="secondary"
+            className="tap-target"
             disabled={disabled}
             aria-disabled={disabled}
             onClick={() => void begin()}
@@ -228,8 +228,8 @@ function ShellFallback({ target }: { target: string }) {
         <Button
           type="button"
           size="sm"
-          variant="ghost"
-          className="tap-target bg-surface shadow-sm"
+          variant="secondary"
+          className="tap-target"
           onClick={() => {
             if (typeof navigator.clipboard?.writeText !== "function") return;
             void navigator.clipboard

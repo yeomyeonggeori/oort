@@ -181,7 +181,7 @@ export function ReactionChips({
     // control on every row of the channel to serve the rare one.
     <IconButton
       size="sm"
-      variant="secondary"
+      variant="ghost"
       disabled={disabled}
       data-testid="reaction-add"
       data-row-action=""
@@ -198,7 +198,7 @@ export function ReactionChips({
       // 첫 칩이 생길 때 옅게 따라 뜬다(R-1, 사다리 fast 의 불투명도뿐). 등장 움직임도 보일 때(행을 올림 · 행 안 초점)만 건다:
       // 숨은 채 첫 반응이 실시간으로 들어오면 움직임이 `opacity-0`을 이겨 180ms 떠올랐다 사라진다(#6986 검수 M-3).
       className={cn(
-        "tap-target text-ink-muted pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none",
+        "tap-target bg-surface-muted text-ink-muted pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none",
         motion.plusEnter && "group-hover:motion-fast-enter group-focus-within:motion-fast-enter motion-reduce:animate-none"
       )}
     >

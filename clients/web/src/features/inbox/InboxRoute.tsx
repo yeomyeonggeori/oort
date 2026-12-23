@@ -974,18 +974,18 @@ export function InboxRoute() {
               {/* 누른 버튼이 확인 줄로 바뀌므로 포커스를 확인 버튼으로 옮긴다. */}
               <Button
                 size="sm"
+                variant="ghost"
+                onClick={() => setConfirmingAll(false)}
+              >
+                {formatMessage("common.action.cancel")}
+              </Button>
+              <Button
+                size="sm"
                 onClick={markAllRead}
                 autoFocus
                 data-testid="mark-all-confirm"
               >
                 {formatMessage("inbox.action.markRead")}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setConfirmingAll(false)}
-              >
-                {formatMessage("common.action.cancel")}
               </Button>
             </>
           ) : filter === "task" || filter === "reminders" ? null : (
@@ -1004,15 +1004,15 @@ export function InboxRoute() {
             <span className="text-meta text-ink">
               {formatMessage("inbox.markAll.mentionsConfirm", { count: mentionCount })}
             </span>
-            <Button size="sm" onClick={markAllRead} data-testid="mark-all-confirm">
-              {formatMessage("inbox.action.markRead")}
-            </Button>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setConfirmingAll(false)}
             >
               {formatMessage("common.action.cancel")}
+            </Button>
+            <Button size="sm" onClick={markAllRead} data-testid="mark-all-confirm">
+              {formatMessage("inbox.action.markRead")}
             </Button>
           </>
         ) : (

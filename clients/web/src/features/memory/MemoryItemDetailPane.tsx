@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import {
   Dialog,
   DialogBody,
@@ -393,7 +394,7 @@ export function MemoryItemDetailPane({
           <p className="break-keep text-meta text-ink-muted" data-testid="memory-edit-notice">
             {formatMessage("memory.detail.editNotice")}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <ButtonRow>
             <Button
               type="submit"
               size="sm"
@@ -415,7 +416,7 @@ export function MemoryItemDetailPane({
             >
               {formatMessage("common.action.cancel")}
             </Button>
-          </div>
+          </ButtonRow>
         </form>
       ) : (
         <div className="flex flex-col gap-2">

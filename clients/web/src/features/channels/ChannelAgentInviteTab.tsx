@@ -138,8 +138,6 @@ function TeamAgentCard({
         handle: candidate.handle,
       });
 
-  const sheetButtonClass = "bg-surface shadow-sm hover:bg-surface-hover";
-
   return (
     <div
       className="flex flex-wrap items-start gap-3 p-3"
@@ -343,8 +341,7 @@ function TeamAgentCard({
             ref={goBtnRef}
             type="button"
             size="sm"
-            variant="ghost"
-            className={sheetButtonClass}
+            variant="secondary"
             aria-label={formatMessage("hostedAgents.quickAdd.goToChannelAria", {
               name: candidate.agentDisplayName,
               handle: candidate.handle,
@@ -360,8 +357,7 @@ function TeamAgentCard({
             ref={recheckBtnRef}
             type="button"
             size="sm"
-            variant="ghost"
-            className={sheetButtonClass}
+            variant="secondary"
             disabled={offline || rechecking}
             aria-busy={rechecking || undefined}
             aria-label={formatMessage("hostedAgents.quickAdd.recheckAria", {
@@ -385,8 +381,7 @@ function TeamAgentCard({
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            className={sheetButtonClass}
+            variant="secondary"
             disabled
             aria-label={formatMessage("hostedAgents.quickAdd.addActionAria", {
               name: candidate.agentDisplayName,
@@ -401,8 +396,7 @@ function TeamAgentCard({
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            className={sheetButtonClass}
+            variant="secondary"
             disabled={offline}
             aria-busy={pending || undefined}
             aria-label={formatMessage("hostedAgents.quickAdd.addActionAria", {
@@ -509,8 +503,6 @@ function PersonalAgentCard({
       }
     }
   }, [actionSlot]);
-
-  const sheetButtonClass = "bg-surface shadow-sm hover:bg-surface-hover";
 
   return (
     <div
@@ -675,8 +667,7 @@ function PersonalAgentCard({
             ref={recheckBtnRef}
             type="button"
             size="sm"
-            variant="ghost"
-            className={sheetButtonClass}
+            variant="secondary"
             disabled={offline || isRechecking}
             aria-busy={isRechecking || undefined}
             aria-label={formatMessage("hostedAgents.quickAdd.recheckAria", {
@@ -701,8 +692,7 @@ function PersonalAgentCard({
             ref={goBtnRef}
             type="button"
             size="sm"
-            variant="ghost"
-            className={sheetButtonClass}
+            variant="secondary"
             aria-label={formatMessage("hostedAgents.quickAdd.goToChannelAria", {
               name: row.agent.displayName,
               handle: row.agent.handle,
@@ -718,8 +708,7 @@ function PersonalAgentCard({
             ref={withdrawBtnRef}
             type="button"
             size="sm"
-            variant="ghost"
-            className={sheetButtonClass}
+            variant="secondary"
             disabled={offline || !canRequestPersonal || !canWithdraw}
             aria-busy={withdrawing || undefined}
             aria-label={formatMessage("hostedAgents.quickAdd.withdrawAria", {
@@ -749,8 +738,7 @@ function PersonalAgentCard({
             ref={requestBtnRef}
             type="button"
             size="sm"
-            variant="ghost"
-            className={sheetButtonClass}
+            variant="secondary"
             disabled={offline || !canRequestPersonal}
             aria-busy={pending || undefined}
             aria-label={formatMessage(
@@ -897,8 +885,8 @@ export function ChannelAgentInviteTab({
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            className="ml-auto shrink-0 bg-surface shadow-sm hover:bg-surface-hover"
+            variant="secondary"
+            className="ml-auto shrink-0"
             disabled={offline}
             busy={ctrl.teamFetching}
             onClick={() => void ctrl.retryTeamList()}
@@ -956,8 +944,8 @@ export function ChannelAgentInviteTab({
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            className="mt-2 bg-surface shadow-sm hover:bg-surface-hover"
+            variant="secondary"
+            className="mt-2"
             onClick={onOpenGuide}
             data-testid="quick-add-empty-connect"
           >

@@ -8,6 +8,7 @@ import {
 import { errorMessage, maskedBearer } from "@momo/core/features/settings/model";
 import { initialPresetId, teamKeyPresets } from "@momo/core/features/settings/teamKeyForm";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Input } from "@/design/ui/input";
 import { SecretInput } from "@/features/settings/SecretInput";
 import { cn } from "@/design/lib/cn";
@@ -398,7 +399,7 @@ export function TeamKeyForm({
           {confirmReplaceMessage}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <ButtonRow>
         <Button
           type="submit"
           size="sm"
@@ -421,7 +422,7 @@ export function TeamKeyForm({
             {formatMessage("settings.teamKey.cancel")}
           </Button>
         )}
-      </div>
+      </ButtonRow>
     </form>
   );
 }

@@ -101,7 +101,7 @@
   /* Solid hosts keep their own foregrounds. Only roles directly exposed to
    * the wallpaper use the fitted palette. */
   @scope (.timeline-inset:has(> .wallpaper-surface[data-fixed])) to
-    (:is(.bg-pane, .bg-surface, .bg-surface-muted, .bg-surface-raised, .bg-primary,
+    (:is(.bg-pane, .bg-surface, .bg-surface-muted, .bg-surface-raised, .bg-control, .bg-primary,
          .bg-signal, .bg-signal-soft, .bg-accent-soft, .bg-sheet, .bg-surface-pressed,
          .bg-agent, .bg-agent-soft, .bg-muted-soft, .bg-danger-soft, .bg-warn-soft, .bg-ok-soft,
          [role="toolbar"], pre, code)) {

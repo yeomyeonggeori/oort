@@ -38,6 +38,8 @@ function collectSourceClasses(): string[] {
     "bg-primary",
     "text-on-primary",
     "bg-surface-muted",
+    "bg-control",
+    "control-edge",
     "bg-surface-hover",
     "text-signal",
     "border",
