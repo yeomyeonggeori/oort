@@ -492,6 +492,17 @@ export const catalog: MessageCatalog = {
       "value": "本週"
     }
   ],
+  "workItems.group.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
   "workItems.group.done": [
     {
       "type": 0,
@@ -508,6 +519,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "計畫中"
+    }
+  ],
+  "workItems.group.progress": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個中已完成 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
     }
   ],
   "workItems.handoff.assigneeLeft": [
@@ -1058,6 +1089,76 @@ export const catalog: MessageCatalog = {
       "value": " · 工作計畫草稿"
     }
   ],
+  "workItems.property.agent": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "workItems.property.choose": [
+    {
+      "type": 0,
+      "value": "選擇"
+    }
+  ],
+  "workItems.property.date": [
+    {
+      "type": 0,
+      "value": "日期"
+    }
+  ],
+  "workItems.property.empty": [
+    {
+      "type": 0,
+      "value": "未設定"
+    }
+  ],
+  "workItems.property.milestone": [
+    {
+      "type": 0,
+      "value": "里程碑"
+    }
+  ],
+  "workItems.property.predecessors": [
+    {
+      "type": 0,
+      "value": "前置工作項"
+    }
+  ],
+  "workItems.property.priority": [
+    {
+      "type": 0,
+      "value": "優先順序"
+    }
+  ],
+  "workItems.property.saveFailed": [
+    {
+      "type": 0,
+      "value": "無法變更："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.property.stage": [
+    {
+      "type": 0,
+      "value": "階段"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
@@ -1233,6 +1334,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "團隊工作"
+    }
+  ],
+  "workItems.viewBar.byTime": [
+    {
+      "type": 0,
+      "value": "依時間檢視"
+    }
+  ],
+  "workItems.viewBar.clear": [
+    {
+      "type": 0,
+      "value": "清除篩選"
+    }
+  ],
+  "workItems.viewBar.find": [
+    {
+      "type": 0,
+      "value": "尋找工作項"
+    }
+  ],
+  "workItems.viewBar.groupBy": [
+    {
+      "type": 0,
+      "value": "分組"
+    }
+  ],
+  "workItems.viewBar.label": [
+    {
+      "type": 0,
+      "value": "檢視"
+    }
+  ],
+  "workItems.viewBar.time": [
+    {
+      "type": 0,
+      "value": "時間"
+    }
+  ],
+  "workItems.workPriority.high": [
+    {
+      "type": 0,
+      "value": "高"
+    }
+  ],
+  "workItems.workPriority.low": [
+    {
+      "type": 0,
+      "value": "低"
+    }
+  ],
+  "workItems.workPriority.none": [
+    {
+      "type": 0,
+      "value": "無"
+    }
+  ],
+  "workItems.workPriority.normal": [
+    {
+      "type": 0,
+      "value": "中"
+    }
+  ],
+  "workItems.workPriority.urgent": [
+    {
+      "type": 0,
+      "value": "緊急"
+    }
+  ],
+  "workItems.workState.blocked": [
+    {
+      "type": 0,
+      "value": "受阻"
+    }
+  ],
+  "workItems.workState.doing": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.workState.done": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "workItems.workState.ready": [
+    {
+      "type": 0,
+      "value": "可以交辦"
+    }
+  ],
+  "workItems.workState.waiting": [
+    {
+      "type": 0,
+      "value": "等待中"
     }
   ],
   "workItems.write.closed": [

@@ -31,6 +31,7 @@ import { GithubNoticeStrip } from "@/features/github/GithubNoticeStrip";
 import { useAppNotice, useAppsTailContext } from "./appsTail";
 import { ArtifactCard } from "./ArtifactCard";
 import { AttachmentList } from "./AttachmentList";
+import { makeRequestLine } from "@momo/core/features/expressions/makeRequestLine";
 import { MessageBody } from "./MessageBody";
 import { FindHighlightContext } from "@/features/search/findHighlight";
 // 살릴 본문이 있는지의 판정은 코어가 갖는다 — 폰이 같은 답을 소비한다 (#1478).
@@ -443,6 +444,7 @@ export function MessageRow({
   channels,
   resolvedOriginRefs,
   originRefFailed,
+  viewerMemberId,
 }: {
   message: Message;
   startsGroup: boolean;
@@ -450,6 +452,11 @@ export function MessageRow({
   bubble?: BubbleView;
   directory: Directory;
   actions?: MessageRowActions;
+  /**
+   * 보는 사람. 행동(`actions`)을 싣지 않지만 카드에 답하는 자리(「바로 시키기」 칸, #8125)가 넣는다: 승인 · 제안 카드가 「나에게 온
+   * 것」인지는 이 값으로 정한다. `actions`가 있으면 그쪽이 이긴다.
+   */
+  viewerMemberId?: string;
   channelKind?: Channel["kind"];
   channelArchived?: boolean;
   /**
@@ -672,12 +679,14 @@ export function MessageRow({
   // 물음이고, 왜 `trim()`인지와 부재·빈 문자열·공백이 각각 몇 픽셀이었는지는
   // 코어의 `features/timeline/bodySlot.ts`에. 폰이 같은 함수를 부른다.
   const hasBody = hasRenderableBody(message.body);
+  // 화면에 서는 글(#8136). 양식으로 부탁한 이모티콘은 사람에게 한 줄이고, 복사와 액션 시트도 보이는 그 글이다. 고치기는 보낸 원문을 연다.
+  const shownBody = makeRequestLine(formatMessage, message) ?? message.body ?? "";
   // Same meaning as the phone action sheet: only the author's raw markdown,
   // and never an empty string or a tombstone. The shared hook is also what the
   // settings CopyButton uses; the hook owns the 「복사됨」 clock
   // (`COPY_FEEDBACK_MS` = `INLINE_CONFIRM_MS`).
   const canCopy = Boolean(actions) && !deleted && hasBody;
-  const { copied, copy: copyMessage } = useClipboardCopy(message.body ?? "");
+  const { copied, copy: copyMessage } = useClipboardCopy(shownBody);
   // UX-D3: a persisted row already has a HashRouter landing (`?msg=`+`seq=`).
   // Failed local sends and tombstones do not. Those URLs would open a hole.
   const canCopyLink =
@@ -732,7 +741,7 @@ export function MessageRow({
   // 「내용 없는 메시지」는 사진이 달린 메시지에게 하는 말이 아니다. 리마인더는 이 줄을 저장해 두고
   // 목록에서 다시 보이므로 한 번 잘못 말하면 그 말이 남는다.
   const previewText =
-    message.body?.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
+    shownBody.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
   const threadRow = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
   // 장이 선 글의 답글 줄은 장 안에 선다: 답이 달리는 순간 새 줄이 생겨 대화가 밀리지 않는다.
   const rollup = hasCard ? null : threadRow;
@@ -1466,10 +1475,10 @@ export function MessageRow({
             // `foldKey`가 메시지 id인 이유는 접힘 상태가 이 행보다 오래 살아야
             // 하기 때문이다: 긴 답을 펴 놓고 위 대화를 확인하러 갔다 오면
             // virtuoso는 그 사이에 이 행을 언마운트한다 (fold.ts).
-            <MessageBody body={message.body ?? ""}
+            <MessageBody body={shownBody}
               directory={directory}
               foldKey={message.id}
-              selfMemberId={actions?.myMemberId}
+              selfMemberId={actions?.myMemberId ?? viewerMemberId}
               // 큰 이모지(R-9, #6768): 확정된 글 본문만. 에이전트의 글이 흘러나오는 동안은 보통 크기이고(고치는 중에는 이 가지가 아니라
               // 편집기가 선다), 인용 카드가 싼 본문도 보통 크기다. 튐은 이 글 id 로 허락받은 때만(`bigEmojiPop.ts`).
               bigEmoji={drawnQuote === null && message.type === "text" && streamMarker(message)?.streaming !== true}
@@ -1508,7 +1517,7 @@ export function MessageRow({
             workspaceId={workspaceId}
             channelId={message.channelId}
             authorMemberId={message.authorMemberId}
-            viewerMemberId={actions?.myMemberId}
+            viewerMemberId={actions?.myMemberId ?? viewerMemberId}
             sourceBody={delegateSourceBody}
             directory={directory}
           />
@@ -1565,7 +1574,7 @@ export function MessageRow({
         ) : (
           card && (
             <AgentCard
-              viewerMemberId={actions?.myMemberId}
+              viewerMemberId={actions?.myMemberId ?? viewerMemberId}
               card={card}
               expressionProps={message.props}
               directory={directory}
@@ -1580,7 +1589,7 @@ export function MessageRow({
         {!deleted && suggestion && SuggestionCard && (
           <SuggestionCard
             card={suggestion}
-            viewerMemberId={actions?.myMemberId}
+            viewerMemberId={actions?.myMemberId ?? viewerMemberId}
             directory={directory}
             channelId={message.channelId}
             rootId={message.rootId ?? threadSurfaceRoot ?? undefined}
@@ -1590,7 +1599,7 @@ export function MessageRow({
         {!deleted && externalSuggestion && ExternalConnectCard && (
           <ExternalConnectCard
             suggestion={externalSuggestion}
-            viewerMemberId={actions?.myMemberId}
+            viewerMemberId={actions?.myMemberId ?? viewerMemberId}
             directory={directory}
             channelId={message.channelId}
             authorMemberId={message.authorMemberId}
@@ -1684,7 +1693,7 @@ export function MessageRow({
                 channelId={message.channelId}
                 createdAtMs={message.createdAtMs}
                 requesterId={message.authorMemberId}
-                body={deleted ? null : message.body}
+                body={deleted ? null : shownBody}
                 runs={runStatus}
                 standing={standingCards}
                 directory={directory}

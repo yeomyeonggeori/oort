@@ -40,7 +40,7 @@ const NAME = serverSurface(SURFACE_ID).label;
  */
 const SURFACES = {
   route: "./SearchRoute.tsx",
-  palette: "../../app/QuickSwitcher.tsx",
+  palette: "../../app/QuickSwitcherPalette.tsx",
 } as const;
 
 /** 목록 열의 목적지 줄을 그리는 소스들. 어느 하나라도 이 줄을 다시 세우면 아래 시험이 붉다. */

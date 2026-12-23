@@ -70,9 +70,11 @@ export const messageKeys = [
   "workItems.filter.due",
   "workItems.filter.dueOverdue",
   "workItems.filter.dueThisWeek",
+  "workItems.group.count",
   "workItems.group.done",
   "workItems.group.inProgress",
   "workItems.group.planned",
+  "workItems.group.progress",
   "workItems.handoff.assigneeLeft",
   "workItems.handoff.setAssignee",
   "workItems.icon.activityView",
@@ -134,6 +136,15 @@ export const messageKeys = [
   "workItems.plan.steps",
   "workItems.plan.stop",
   "workItems.plan.title",
+  "workItems.property.agent",
+  "workItems.property.choose",
+  "workItems.property.date",
+  "workItems.property.empty",
+  "workItems.property.milestone",
+  "workItems.property.predecessors",
+  "workItems.property.priority",
+  "workItems.property.saveFailed",
+  "workItems.property.stage",
   "workItems.request.agentOpened",
   "workItems.request.cli",
   "workItems.request.onBehalf",
@@ -157,6 +168,22 @@ export const messageKeys = [
   "workItems.status.closeRule",
   "workItems.tab.mine",
   "workItems.tab.team",
+  "workItems.viewBar.byTime",
+  "workItems.viewBar.clear",
+  "workItems.viewBar.find",
+  "workItems.viewBar.groupBy",
+  "workItems.viewBar.label",
+  "workItems.viewBar.time",
+  "workItems.workPriority.high",
+  "workItems.workPriority.low",
+  "workItems.workPriority.none",
+  "workItems.workPriority.normal",
+  "workItems.workPriority.urgent",
+  "workItems.workState.blocked",
+  "workItems.workState.doing",
+  "workItems.workState.done",
+  "workItems.workState.ready",
+  "workItems.workState.waiting",
   "workItems.write.closed",
   "workItems.write.failed",
   "workItems.write.forbidden"
@@ -253,9 +280,16 @@ export const argumentSpecs = {
   "workItems.filter.due": {},
   "workItems.filter.dueOverdue": {},
   "workItems.filter.dueThisWeek": {},
+  "workItems.group.count": {
+    "count": "number"
+  },
   "workItems.group.done": {},
   "workItems.group.inProgress": {},
   "workItems.group.planned": {},
+  "workItems.group.progress": {
+    "done": "number",
+    "total": "number"
+  },
   "workItems.handoff.assigneeLeft": {},
   "workItems.handoff.setAssignee": {},
   "workItems.icon.activityView": {},
@@ -368,6 +402,18 @@ export const argumentSpecs = {
   "workItems.plan.title": {
     "agent": "string"
   },
+  "workItems.property.agent": {},
+  "workItems.property.choose": {},
+  "workItems.property.date": {},
+  "workItems.property.empty": {},
+  "workItems.property.milestone": {},
+  "workItems.property.predecessors": {},
+  "workItems.property.priority": {},
+  "workItems.property.saveFailed": {
+    "josa": "string",
+    "name": "string"
+  },
+  "workItems.property.stage": {},
   "workItems.request.agentOpened": {},
   "workItems.request.cli": {},
   "workItems.request.onBehalf": {
@@ -403,6 +449,22 @@ export const argumentSpecs = {
   "workItems.status.closeRule": {},
   "workItems.tab.mine": {},
   "workItems.tab.team": {},
+  "workItems.viewBar.byTime": {},
+  "workItems.viewBar.clear": {},
+  "workItems.viewBar.find": {},
+  "workItems.viewBar.groupBy": {},
+  "workItems.viewBar.label": {},
+  "workItems.viewBar.time": {},
+  "workItems.workPriority.high": {},
+  "workItems.workPriority.low": {},
+  "workItems.workPriority.none": {},
+  "workItems.workPriority.normal": {},
+  "workItems.workPriority.urgent": {},
+  "workItems.workState.blocked": {},
+  "workItems.workState.doing": {},
+  "workItems.workState.done": {},
+  "workItems.workState.ready": {},
+  "workItems.workState.waiting": {},
   "workItems.write.closed": {},
   "workItems.write.failed": {},
   "workItems.write.forbidden": {}
@@ -479,9 +541,11 @@ export interface MessageArgs {
   "workItems.filter.due": Record<string, never>;
   "workItems.filter.dueOverdue": Record<string, never>;
   "workItems.filter.dueThisWeek": Record<string, never>;
+  "workItems.group.count": { count: number };
   "workItems.group.done": Record<string, never>;
   "workItems.group.inProgress": Record<string, never>;
   "workItems.group.planned": Record<string, never>;
+  "workItems.group.progress": { done: number; total: number };
   "workItems.handoff.assigneeLeft": Record<string, never>;
   "workItems.handoff.setAssignee": Record<string, never>;
   "workItems.icon.activityView": Record<string, never>;
@@ -543,6 +607,15 @@ export interface MessageArgs {
   "workItems.plan.steps": Record<string, never>;
   "workItems.plan.stop": Record<string, never>;
   "workItems.plan.title": { agent: string };
+  "workItems.property.agent": Record<string, never>;
+  "workItems.property.choose": Record<string, never>;
+  "workItems.property.date": Record<string, never>;
+  "workItems.property.empty": Record<string, never>;
+  "workItems.property.milestone": Record<string, never>;
+  "workItems.property.predecessors": Record<string, never>;
+  "workItems.property.priority": Record<string, never>;
+  "workItems.property.saveFailed": { josa: string; name: string };
+  "workItems.property.stage": Record<string, never>;
   "workItems.request.agentOpened": Record<string, never>;
   "workItems.request.cli": Record<string, never>;
   "workItems.request.onBehalf": { name: string };
@@ -566,6 +639,22 @@ export interface MessageArgs {
   "workItems.status.closeRule": Record<string, never>;
   "workItems.tab.mine": Record<string, never>;
   "workItems.tab.team": Record<string, never>;
+  "workItems.viewBar.byTime": Record<string, never>;
+  "workItems.viewBar.clear": Record<string, never>;
+  "workItems.viewBar.find": Record<string, never>;
+  "workItems.viewBar.groupBy": Record<string, never>;
+  "workItems.viewBar.label": Record<string, never>;
+  "workItems.viewBar.time": Record<string, never>;
+  "workItems.workPriority.high": Record<string, never>;
+  "workItems.workPriority.low": Record<string, never>;
+  "workItems.workPriority.none": Record<string, never>;
+  "workItems.workPriority.normal": Record<string, never>;
+  "workItems.workPriority.urgent": Record<string, never>;
+  "workItems.workState.blocked": Record<string, never>;
+  "workItems.workState.doing": Record<string, never>;
+  "workItems.workState.done": Record<string, never>;
+  "workItems.workState.ready": Record<string, never>;
+  "workItems.workState.waiting": Record<string, never>;
   "workItems.write.closed": Record<string, never>;
   "workItems.write.failed": Record<string, never>;
   "workItems.write.forbidden": Record<string, never>;

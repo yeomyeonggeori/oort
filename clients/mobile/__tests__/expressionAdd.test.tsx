@@ -1011,8 +1011,6 @@ describe('웹과 같은 문장·같은 전송', () => {
       ['expressions.draft.replaceFailed', '그림을 올리지 못했어요. 파일을 확인하고 다시 올려 주세요.'],
     ]);
     same('form', [
-      ['expressions.make.intro', '고른 사진으로 에이전트가 팀 이모티콘을 만들고, 결과는 대화에 승인 카드로 와요.'],
-      ['expressions.make.photoMissing', '원본 사진을 골라 주세요.'],
       ['expressions.make.photoType', 'PNG, JPG, WebP 또는 GIF 사진을 골라 주세요.'],
       ['expressions.make.photoRule', '5MB 이하의 움직이지 않는 PNG, JPG, WebP, GIF를 쓸 수 있어요.'],
       ['expressions.make.photoDimensions', '사진의 가로세로가 너무 커요. 4096픽셀 이하, 1600만 화소 이하로 줄여 주세요.'],
@@ -1025,6 +1023,13 @@ describe('웹과 같은 문장·같은 전송', () => {
       // `expressions.make.offline`은 뺐다: 웹은 #5260부터 막은 원인별 사전 틀(`blocked.sendRequestLater.*`)을 읽어 이 문장을
       // 소스에 쥐지 않는다. 폰이 같은 원인별 틀로 옮기는 일은 #5281(폰 남은 직접 문구)이다.
     ]);
+    // #8136: 웹 양식은 사진이 선택이 되어 이 둘을 더는 쓰지 않는다. 폰이 같은 양식으로 옮겨 갈 때까지 폰의 문장만 잠근다.
+    for (const [key, sentence] of [
+      ['expressions.make.intro', '고른 사진으로 에이전트가 팀 이모티콘을 만들고, 결과는 대화에 승인 카드로 와요.'],
+      ['expressions.make.photoMissing', '원본 사진을 골라 주세요.'],
+    ] as const) {
+      expect(ko.formatMessage(key)).toBe(sentence);
+    }
     same('flow', [
       ['expressions.make.failDmForbidden', '이 워크스페이스에서 에이전트와 대화를 열 권한이 없어요. 관리자에게 문의해 주세요.'],
       ['expressions.make.failDmMissing', '이 에이전트를 찾을 수 없어요. 목록을 다시 불러온 뒤 골라 주세요.'],

@@ -33,6 +33,9 @@ type Kind = (typeof KINDS)[number];
 
 /** 폴더(`features/<이름>` · `app`) -> 종류별 천장. 표에 없는 종류·폴더는 0. */
 const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
+  // #8125 ⌘K의 속을 받는 동안 서는 입력칸: 속의 cmdk 입력칸과 모양 · 자리가 같아야 글자와 캐럿을 그대로 넘긴다. 테두리와 높이가 있는
+  // 공용 Input으로 바꾸면 넘기는 순간 칸이 튄다.
+  app: { input: 1 },
   "features/ade": { button: 4 },
   "features/agentHub": { button: 4, input: 2, textarea: 2 },
   "features/agents": { button: 9 },
@@ -47,7 +50,11 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/directory": { button: 2 },
   "features/downloads": { button: 2 },
   "features/emoji": { button: 4, dialogPad: 1 },
-  "features/expressions": { button: 7, input: 5, textarea: 2 },
+  // features/expressions: #8136. button +1 = 이모티콘 창의 전폭 줄 「‘배고파’ 만들기」(확정 시안 「없을 때」). 공용 Button은
+  // 전폭에서 눌림 스케일이 붙고(B4-3) `ListRow`는 아바타와 두 층 글의 줄이라, #7506 줄처럼 채움 전용 행 단추로 짠다.
+  // input +1 = 입력창 위 등록 줄의 「등록해도 되는 그림이에요」 체크(ADR-0218 D6 저장 권한 확인). 공용 체크 부품이 없다
+  // (components.md 「입력」). 켜고 끄는 설정이 아니라 한 번의 확인이라 Switch가 아니고, ExpressionDraftCard의 체크와 같은 꼴이다.
+  "features/expressions": { button: 8, input: 6, textarea: 2 },
   "features/github": { input: 3, textarea: 1, dialogPad: 1 },
   "features/hostedAgents": { button: 1, input: 1, textarea: 1 },
   "features/huddles": { button: 1, input: 1 },
@@ -65,7 +72,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // features/sidebar: #6657 시안 5 K1 레일 타일(20)에서 #6673 아이콘 단추 9곳을 IconButton으로 옮겨 11.
   // #8124 아직 대화가 없는 개인 에이전트의 DM 줄(+1): 갈 주소가 없고 누르면 대화를 만드는 줄이라 링크인 SidebarRow를 쓸 수 없다.
   // 이웃 DM 줄과 같은 상자(`sidebar-row`)의 전폭 줄이라 눌림 스케일이 붙는 공용 Button도 맞지 않는다(B4-3).
-  "features/sidebar": { button: 12, input: 1, dialogPad: 5 },
+  // #8125 접힌 레일의 「찾거나 시키기」 문(+1): 갈 주소가 없고 칸을 여는 일이라 이웃 목적지 줄(RailLink)이 될 수 없다. 얼굴 아래 이름이
+  // 서는 두 층 칸(`rail-item`)이고 이웃과 같은 채움 눌림이어야 해서 공용 Button · IconButton도 맞지 않는다.
+  "features/sidebar": { button: 13, input: 1, dialogPad: 5 },
   "features/timeline": { button: 20, input: 1, textarea: 2, dialogPad: 3 },
   // features/welcome: #6839 모양 장(O2)의 그림 카드 라디오 둘(색 구성 카드 · 목록을 못 받았을 때의 기본 테마 타일).
   // 공용 부품에 그림 카드 라디오가 없고, 설정 갤러리 타일(`ThemeTile`)과 같은 `radio-cover` 꼴이다.
@@ -74,7 +83,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/workbench": { button: 9, input: 1, textarea: 2, dialogPad: 2 },
   "features/workConsole": { button: 1 },
   // features/workItems: #7269 시안 W8 「중간 과정 n개 펼치기」 — 테두리 있는 전폭 줄 + 줄 끝 화살표. 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 채움만 하는 줄 단추로 짠다.
-  "features/workItems": { button: 1 },
+  // features/workItems: #8146 보기 줄의 바로 거르기 · 거르기 · 묶기(글 · 수 · 고른 표시가 한 단추 안에 서고 고르면 흰 면이 된다)와 속성 표의 값 단추(값이 곧 단추,
+  // 폭을 다 쓰는 왼쪽 맞춤). 공용 Button의 굵은 가운데 글 · 누름 크기 효과가 맞지 않아 채움만 하는 단추로 짠다(1→5).
+  "features/workItems": { button: 5 },
   "features/workspace": { button: 1 },
   "features/workTab": { button: 4 },
 };

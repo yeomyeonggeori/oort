@@ -492,6 +492,17 @@ export const catalog: MessageCatalog = {
       "value": "本周"
     }
   ],
+  "workItems.group.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
   "workItems.group.done": [
     {
       "type": 0,
@@ -508,6 +519,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "计划中"
+    }
+  ],
+  "workItems.group.progress": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个中已完成 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
     }
   ],
   "workItems.handoff.assigneeLeft": [
@@ -1058,6 +1089,76 @@ export const catalog: MessageCatalog = {
       "value": " · 工作计划草稿"
     }
   ],
+  "workItems.property.agent": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "workItems.property.choose": [
+    {
+      "type": 0,
+      "value": "选择"
+    }
+  ],
+  "workItems.property.date": [
+    {
+      "type": 0,
+      "value": "日期"
+    }
+  ],
+  "workItems.property.empty": [
+    {
+      "type": 0,
+      "value": "未设置"
+    }
+  ],
+  "workItems.property.milestone": [
+    {
+      "type": 0,
+      "value": "里程碑"
+    }
+  ],
+  "workItems.property.predecessors": [
+    {
+      "type": 0,
+      "value": "前置工作项"
+    }
+  ],
+  "workItems.property.priority": [
+    {
+      "type": 0,
+      "value": "优先级"
+    }
+  ],
+  "workItems.property.saveFailed": [
+    {
+      "type": 0,
+      "value": "无法更改："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.property.stage": [
+    {
+      "type": 0,
+      "value": "阶段"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
@@ -1233,6 +1334,102 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "团队工作"
+    }
+  ],
+  "workItems.viewBar.byTime": [
+    {
+      "type": 0,
+      "value": "按时间查看"
+    }
+  ],
+  "workItems.viewBar.clear": [
+    {
+      "type": 0,
+      "value": "清除筛选"
+    }
+  ],
+  "workItems.viewBar.find": [
+    {
+      "type": 0,
+      "value": "查找工作项"
+    }
+  ],
+  "workItems.viewBar.groupBy": [
+    {
+      "type": 0,
+      "value": "分组"
+    }
+  ],
+  "workItems.viewBar.label": [
+    {
+      "type": 0,
+      "value": "视图"
+    }
+  ],
+  "workItems.viewBar.time": [
+    {
+      "type": 0,
+      "value": "时间"
+    }
+  ],
+  "workItems.workPriority.high": [
+    {
+      "type": 0,
+      "value": "高"
+    }
+  ],
+  "workItems.workPriority.low": [
+    {
+      "type": 0,
+      "value": "低"
+    }
+  ],
+  "workItems.workPriority.none": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "workItems.workPriority.normal": [
+    {
+      "type": 0,
+      "value": "中"
+    }
+  ],
+  "workItems.workPriority.urgent": [
+    {
+      "type": 0,
+      "value": "紧急"
+    }
+  ],
+  "workItems.workState.blocked": [
+    {
+      "type": 0,
+      "value": "受阻"
+    }
+  ],
+  "workItems.workState.doing": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "workItems.workState.done": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "workItems.workState.ready": [
+    {
+      "type": 0,
+      "value": "可以交办"
+    }
+  ],
+  "workItems.workState.waiting": [
+    {
+      "type": 0,
+      "value": "等待中"
     }
   ],
   "workItems.write.closed": [
