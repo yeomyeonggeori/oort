@@ -4,7 +4,7 @@ import {
   pressStep,
   type PressState,
 } from '@momo/core/features/timeline/longPressModel';
-import {useCallback, useEffect, useRef} from 'react';
+import {useCallback, useEffect, useRef, type MutableRefObject} from 'react';
 import type {GestureResponderEvent} from 'react-native';
 
 import {PRESS_VISUAL_DELAY_MS} from '../../design/motion';
@@ -101,13 +101,26 @@ interface LongPress {
   consumeTap: () => boolean;
 }
 
+/** 메뉴를 연 손가락의 뒷일 (#8126): 떼지 않고 메뉴 위로 밀어 고른다. 창 좌표다. */
+export interface PressDragSink {
+  move: (x: number, y: number) => void;
+  end: (x: number, y: number) => void;
+  cancel: () => void;
+}
+
 export function useLongPress({
   enabled,
   onFire,
+  onHold,
+  dragRef,
 }: {
   /** 이 행에 열 것이 있는가. 없으면 무장 자체를 하지 않는다(코어 규칙). */
   enabled: boolean;
   onFire: () => void;
+  /** 탭도 밀기도 아닌 누름이 시작됐다(`true`) · 끝났거나 메뉴로 이어졌다(`false`). */
+  onHold?: (holding: boolean) => void;
+  /** 메뉴가 서 있는 동안 메뉴가 꽂아 두는 받는 곳. */
+  dragRef?: MutableRefObject<PressDragSink | null>;
 }): LongPress {
   const stateRef = useRef<PressState>(IDLE);
   const firedRef = useRef(false);
@@ -118,6 +131,27 @@ export function useLongPress({
   enabledRef.current = enabled;
   const onFireRef = useRef(onFire);
   onFireRef.current = onFire;
+  const onHoldRef = useRef(onHold);
+  onHoldRef.current = onHold;
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holding = useRef(false);
+  /** 메뉴를 연 그 손가락이 아직 닿아 있다. */
+  const dragging = useRef(false);
+  const hold = useCallback((on: boolean) => {
+    if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    if (on) {
+      // 눌림을 늦춰 칠하는 것과 같은 까닭과 값이다: 스크롤하려고 댄 손에는 아무것도 보이지 않는다.
+      holdTimer.current = setTimeout(() => {
+        if (stateRef.current.origin === null) return;
+        holding.current = true;
+        onHoldRef.current?.(true);
+      }, PRESS_VISUAL_DELAY_MS);
+    } else if (holding.current) {
+      holding.current = false;
+      onHoldRef.current?.(false);
+    }
+  }, []);
 
   const step = useCallback(
     (input: Parameters<typeof pressStep>[1]) => {
@@ -142,15 +176,32 @@ export function useLongPress({
         pointerType: 'touch',
         point: {x: event.nativeEvent.pageX, y: event.nativeEvent.pageY},
       });
+      dragging.current = false;
+      if (enabledRef.current && onHoldRef.current) hold(true);
     },
     onTouchMove: event => {
+      if (dragging.current) {
+        dragRef?.current?.move(event.nativeEvent.pageX, event.nativeEvent.pageY);
+        return;
+      }
       step({
         kind: 'move',
         point: {x: event.nativeEvent.pageX, y: event.nativeEvent.pageY},
       });
+      if (stateRef.current.origin === null) hold(false);
     },
-    onTouchEnd: () => step({kind: 'end'}),
-    onTouchCancel: () => step({kind: 'end'}),
+    onTouchEnd: event => {
+      if (dragging.current) dragRef?.current?.end(event.nativeEvent.pageX, event.nativeEvent.pageY);
+      dragging.current = false;
+      step({kind: 'end'});
+      hold(false);
+    },
+    onTouchCancel: () => {
+      if (dragging.current) dragRef?.current?.cancel();
+      dragging.current = false;
+      step({kind: 'end'});
+      hold(false);
+    },
   }).current;
 
   const onLongPress = useCallback(() => {
@@ -160,8 +211,10 @@ export function useLongPress({
     if (stateRef.current.origin === null) return;
     step({kind: 'fire'});
     firedRef.current = true;
+    dragging.current = true;
+    hold(false);
     onFireRef.current();
-  }, [step]);
+  }, [step, hold]);
 
   const consumeTap = useCallback(() => {
     if (!firedRef.current) return false;
@@ -172,8 +225,9 @@ export function useLongPress({
   useEffect(
     () => () => {
       stateRef.current = IDLE;
+      hold(false);
     },
-    [],
+    [hold],
   );
 
   return {handlers, onLongPress, pressTiming: LONG_PRESS_TIMING, consumeTap};

@@ -113,6 +113,8 @@ import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip'
 import {useConnectionGates} from '../features/connection/useConnectionGates';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
+import {useWorkConfirmations} from '../features/inbox/useWorkConfirmations';
+import {WorkConfirmRow} from '../features/inbox/WorkConfirmRow';
 import {
   useInvalidateMailbox,
   useMailbox,
@@ -323,6 +325,7 @@ export default function InboxScreen({
   const locale = useLocaleService();
   const formatMessage = useFormatMessage();
   const needsMe = usePhoneNeedsMe();
+  const confirmations = useWorkConfirmations();
 
   const needsAction = useNeedsAction(approvalsProvided);
   const settledApprovals = useSettledApprovals(
@@ -477,9 +480,10 @@ export default function InboxScreen({
       mailboxTaskByKey,
       teamMemoryNotices: visibleTeamMemoryNotices,
       signals: filteredSignals,
+      confirmations: confirmations.rows,
       splitReadTeamMemoryAsDone: false,
     });
-  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems]);
+  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.rows]);
 
   const mailboxMessages = useMemo(
     () => mailboxShown.filter(entry => entry.kind !== 'task'),
@@ -568,6 +572,7 @@ export default function InboxScreen({
       approvals: [...needsAction.items, ...settledApprovals.items],
       teamMemoryNotices: visibleTeamMemoryNotices,
       signals: signalItems,
+      confirmations: confirmations.rows,
       splitReadTeamMemoryAsDone: true,
     });
   }, [
@@ -577,6 +582,7 @@ export default function InboxScreen({
     settledApprovals.items,
     visibleTeamMemoryNotices,
     signalItems,
+    confirmations.rows,
   ]);
 
   const todoTabBlocks = useMemo<TodoTabBlock[]>(() => {
@@ -647,22 +653,24 @@ export default function InboxScreen({
   ]);
   const panelSurface = PANEL_SURFACE[filter];
 
+  const refetchConfirmations = confirmations.refetch;
   // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을 알고 있다.
   // 처리할 일 탭은 승인 원장 + 서버 `/inbox` 첫 쪽(팀 기억 · 신호), 멘션 탭은 상단 「다시 알림」을 함께 갱신한다.
   const refetchCurrent = useCallback(() => {
-    if (mailboxActive) return mailbox.refetch();
+    if (mailboxActive) return Promise.all([mailbox.refetch(), refetchConfirmations()]);
     if (filter === 'needs-action') {
       return Promise.all([
         needsAction.refetch(),
         settledApprovals.refetch(),
         mailbox.refetch(),
+        refetchConfirmations(),
       ]);
     }
     if (filter === 'mentions' && mailbox.source !== 'composed') {
       return Promise.all([feed.refetch(), mailbox.refetch()]);
     }
     return feed.refetch();
-  }, [mailboxActive, filter, mailbox, needsAction, settledApprovals, feed]);
+  }, [mailboxActive, filter, mailbox, needsAction, settledApprovals, feed, refetchConfirmations]);
 
   const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(
     refetchCurrent,
@@ -731,6 +739,24 @@ export default function InboxScreen({
     },
     [formatMessage, invalidateApprovals],
   );
+  const onConfirmed = useCallback(
+    (stepId: string, note: string) => {
+      setReceipts(previous => [...previous.filter(entry => entry.id !== stepId), {id: stepId, note}]);
+      AccessibilityInfo.announceForAccessibility(note);
+      void refetchConfirmations();
+    },
+    [refetchConfirmations],
+  );
+  // 업무의 「수정 요청」을 쓰는 동안 단추 줄까지 자판 위로 올린다(#8202). 목록이 스스로 하는 것은 글 칸까지다.
+  const revealAboveKeyboard = useCallback(
+    (bottom: number, keyboardTop: number) => {
+      const hidden = bottom + space.sm - keyboardTop;
+      if (hidden <= 0) return;
+      const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
+      activeList?.scrollToOffset({offset: scrollOffsetRef.current + hidden, animated: true});
+    },
+    [mailboxActive],
+  );
   const onConfirmOpen = useCallback((approvalId: string) => {
     confirmScrollOffsetsRef.current.set(approvalId, scrollOffsetRef.current);
   }, []);
@@ -769,6 +795,7 @@ export default function InboxScreen({
         if (todo.kind === 'approval' && todo.item.approvalId !== undefined) {
           ids.add(todo.item.approvalId);
         }
+        if (todo.kind === 'work-confirm') ids.add(todo.row.stepId);
       }
       return ids;
     }
@@ -776,9 +803,10 @@ export default function InboxScreen({
       for (const item of feed.items) {
         if (item.approvalId !== undefined) ids.add(item.approvalId);
       }
+      if (tab === 'needs-action') for (const row of confirmations.rows) ids.add(row.stepId);
     }
     return ids;
-  }, [tab, mailboxActive, mailboxTodoPartition.active, feed.items]);
+  }, [tab, mailboxActive, mailboxTodoPartition.active, feed.items, confirmations.rows]);
 
   const orphanReceipts = receipts.filter(
     entry => !visibleApprovalIds.has(entry.id),
@@ -894,6 +922,20 @@ export default function InboxScreen({
           />
         );
       }
+      if (todo.kind === 'work-confirm') {
+        const {stepId} = todo.row;
+        return (
+          <WorkConfirmRow
+            key={todo.key}
+            row={todo.row}
+            nowMs={nowMs}
+            online={online}
+            receipt={receipts.find(entry => entry.id === stepId)?.note}
+            onSettled={note => onConfirmed(stepId, note)}
+            onReveal={revealAboveKeyboard}
+          />
+        );
+      }
       if (todo.kind === 'signal') {
         const canManageThisSignal =
           canManageSignalAddress &&
@@ -952,16 +994,24 @@ export default function InboxScreen({
       markTeamMemoryNoticeRead,
       member.id,
       nowMs,
+      onConfirmed,
       onOpenConversation,
       onOpenTeamMemoryGrants,
       onRowPress,
+      online,
+      receipts,
       renderDecision,
+      revealAboveKeyboard,
     ],
   );
 
   const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);
   const mailboxHasRows = mailboxBlocks.length > 0 || visibleMentionRenotify !== null;
   const todoTabHasRows = todoTabBlocks.length > 0;
+  // 아직 모르거나 읽지 못한 것을 「비어 있어요」라고 하지 않는다(#8202). 할 일이 섞이는 칩에서만 센다.
+  const confirmsHere = tab === 'all' || tab === 'unread' || tab === 'needs-action';
+  const confirmsPending = confirmsHere && confirmations.isPending && online;
+  const confirmsFailed = confirmsHere && confirmations.isError;
 
   return (
     <Screen onCanvas={clearance > 0}>
@@ -1064,12 +1114,12 @@ export default function InboxScreen({
       {mailboxActive ? (
         // 로딩·오류는 **이 칩에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 서버 경로가
         // 합쳐 둔 승인이 다른 칩(DM·스레드)의 로딩·오류를 가린다 — 그 칩은 승인을 담지 않는다(#5116).
-        mailbox.isLoading && !mailboxHasRows ? (
+        (mailbox.isLoading || confirmsPending) && !mailboxHasRows ? (
           <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
-        ) : mailbox.error && !mailboxHasRows ? (
+        ) : (mailbox.error || confirmsFailed) && !mailboxHasRows ? (
           <ErrorState
             headline={formatMessage('inbox.route.phoneLoadFailed')}
-            onRetry={mailbox.refetch}
+            onRetry={refetchCurrent}
             testID="inbox-error"
           />
         ) : !mailboxHasRows ? (
@@ -1185,13 +1235,16 @@ export default function InboxScreen({
               </>
             }
             contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
+            // 수정 요청의 까닭을 쓰는 칸이 자판 뒤로 숨지 않고, 보내기를 한 번에 누른다.
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled"
             refreshControl={refreshControl}
             {...scrollProps}
             testID="inbox-list"
           />
         )
       ) : filter === 'needs-action' ? (
-        needsAction.isLoading && !todoTabHasRows ? (
+        (needsAction.isLoading || confirmsPending) && !todoTabHasRows ? (
           <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
         ) : panelSurface !== null && needsAction.absent && !todoTabHasRows ? (
           <NoticeBlock
@@ -1199,7 +1252,7 @@ export default function InboxScreen({
             detail={serverSurface(panelSurface).fallback}
             testID="inbox-unavailable"
           />
-        ) : needsAction.error && !todoTabHasRows ? (
+        ) : (needsAction.error || confirmsFailed) && !todoTabHasRows ? (
           <ErrorState
             headline={formatMessage('inbox.route.phoneLoadFailed')}
             onRetry={refetchCurrent}
@@ -1259,6 +1312,9 @@ export default function InboxScreen({
               )
             }
             contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
+            // 수정 요청의 까닭을 쓰는 칸이 자판 뒤로 숨지 않고, 보내기를 한 번에 누른다.
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled"
             refreshControl={refreshControl}
             {...scrollProps}
             testID="inbox-list"

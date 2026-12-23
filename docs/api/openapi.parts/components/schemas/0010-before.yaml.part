@@ -8667,6 +8667,52 @@
         prefs:
           $ref: "#/components/schemas/SidebarPrefs"
 
+    ConversationsLatestResponse:
+      type: object
+      required: [conversations]
+      properties:
+        conversations:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [channelId, lastMessage]
+            properties:
+              channelId: {type: string, format: uuid}
+              lastMessage: {$ref: "#/components/schemas/ConversationLine"}
+    ConversationLine:
+      type: object
+      description: >
+        A conversation's newest line (ADR-0239 D3). The server writes no sentence for what is not words: files, cards
+        and pictures are the client's to say.
+      required: [id, seq, authorMemberId, type, createdAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        authorMemberId: {type: string, format: uuid}
+        type: {type: string, enum: [text, approval_request, diff, artifact]}
+        cardKind: {type: string, description: 'A card''s `props.kind`, and nothing else of the card.'}
+        text:
+          type: string
+          description: >
+            The first 80 characters of a `text` message, on one line, with `…` when cut. Invite links are masked.
+            Absent for every other type and for a message without words.
+        edited: {type: boolean, description: 'Present and true when its author changed it. `text` is the current one.'}
+        attachments:
+          type: object
+          description: Completed files by kind. Absent when there are none. Never a name.
+          required: [images, videos, files]
+          properties:
+            images: {type: integer}
+            videos: {type: integer}
+            files: {type: integer}
+        createdAtMs: {type: integer, format: int64}
+    MainAgent:
+      type: object
+      additionalProperties: false
+      required: [agentMemberId]
+      properties:
+        agentMemberId: {type: string, format: uuid, nullable: true, description: 'Null: the workspace''s default.'}
     PictureMakersResponse:
       type: object
       required: [agents]

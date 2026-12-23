@@ -107,5 +107,7 @@
   "common.dialogGallery.sampleChannelName": "deploy",
   "common.dialogGallery.blockedReason": "Blocked by admin: Reactions. Opens right away when allowed again.",
   "common.dialogGallery.unselectedSample": "View members · Start DM · Mark read",
-  "common.dialogGallery.longBodyHint": "When a long body scrolls, a 1px line appears only on the occluded side while the header and footer stay still."
+  "common.dialogGallery.longBodyHint": "When a long body scrolls, a 1px line appears only on the occluded side while the header and footer stay still.",
+  "common.picker.empty": "No matches",
+  "common.picker.create": "Create “{name}”"
 }

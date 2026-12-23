@@ -173,6 +173,7 @@ import {
 } from '../features/conversation/LongPressHint';
 import type {MessageRowActions} from '../features/conversation/MessageRow';
 import type {WorkRequestOpen} from '@momo/core/features/timeline/commandSuggest';
+import {HoldDimLayer} from '../features/conversation/holdDim';
 import {ThreadPanel} from '../features/conversation/ThreadPanel';
 import {useLayerClose} from '../nav/EdgeSwipeBack';
 import {
@@ -2997,6 +2998,7 @@ export default function ConversationScreen({
           workspaceId={workspaceId}
           channelId={channelId}
           landOn={threadLanding ?? undefined}
+          place={channel?.kind === 'dm' ? (peer === null ? title : formatMenuMessage('chat.thread.inDm', {name: title})) : `#${title}`}
           notice={
             notificationNotice?.inThread
               ? {
@@ -3216,6 +3218,7 @@ export default function ConversationScreen({
           onClose={closeLiveActivityLedger}
         />
       ) : null}
+      <HoldDimLayer />
     </Screen>
     </DecisionStageScope>
     </MakeLandingContext.Provider>

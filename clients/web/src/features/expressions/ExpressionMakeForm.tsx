@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { fetchRoster, type Channel, type RosterMember } from "@momo/core/lib/api";
+import type { Channel } from "@momo/core/lib/api";
 import { rosterPaused } from "@momo/core/features/agents/agentOps";
 import { upsertChannel } from "@momo/core/features/directory/model";
 import {
@@ -34,15 +34,16 @@ import type { UploadHandle } from "@/features/attachments/uploadTransport";
 import { EXPRESSION_FILE_ACCEPT, validExpressionFile } from "./media";
 import { useExpressions } from "./context";
 import { ExpressionMakePreview } from "./ExpressionMakePreview";
-import { MakeStepError, makeFailureKey, resumeAttempt, runMakeAttempt, type MakeAttempt, type MakeStep } from "./makeFlow";
+import { MakeStepError, makeFailureKey, resumeAttempt, runMakeAttempt, wordsRefusedIn, type MakeAttempt, type MakeStep } from "./makeFlow";
+import { useMakeAgents } from "./useMakeAgents";
 import { useReduceMotion } from "./useReduceMotion";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // =============================================================================
 // 「AI와 만들기」 양식 (#4820 B, ADR-0218 §7 G8의 B 줄).
 //
-// 사람이 원본 사진, 움직임, 만들 에이전트, 메모를 고르면 그 에이전트와의 DM에 사진을
-// 첨부한 요청 한 통이 나간다. 만드는 일은 에이전트가, 움직임을 입히는 일은 서버 조립이
+// 사람이 원본 사진(선택), 움직임, 만들 에이전트, 메모를 고르면 그 에이전트와의 DM에 요청
+// 한 통이 나간다. 사진이 있으면 첨부하고, 없으면 메모의 말만으로 부탁한다(#8136). 만드는 일은 에이전트가, 움직임을 입히는 일은 서버 조립이
 // 하고, 결과는 그 DM에 승인 카드로 온다(카드 화면은 이 양식 밖이다). 이 양식의 책임은
 // 「검사하고, 보내고, 그 대화로 데려다 준다」까지다.
 //
@@ -50,8 +51,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 
 type PhotoIssue = "empty" | "type" | "size" | "dimensions" | "unreadable";
 
-const PHOTO_KEYS: Record<PhotoIssue | "missing", PlainMessageKey> = {
-  missing: "expressions.make.photoMissing",
+const PHOTO_KEYS: Record<PhotoIssue, PlainMessageKey> = {
   empty: "expressions.make.photoEmpty",
   type: "expressions.make.photoType",
   size: "expressions.make.photoSize",
@@ -60,6 +60,7 @@ const PHOTO_KEYS: Record<PhotoIssue | "missing", PlainMessageKey> = {
 };
 
 const MAKE_ISSUE_REFS = {
+  words_missing: { key: "expressions.make.wordsMissing" },
   motion_missing: { key: "expressions.make.motionMissing" },
   presets_unknown: { key: "expressions.make.motionUnknown" },
   presets_duplicate: { key: "expressions.make.motionDuplicate" },
@@ -78,8 +79,6 @@ const STEP_KEYS: Record<MakeStep, PlainMessageKey> = {
 
 const PREVIEW_EDGE = 192;
 
-// `error`는 목록 읽기가 던진 오류 객체다(#5279 C): 버리지 않고 들고 있어야 실패 줄이 오프라인인지 서버에 닿지 못했는지를 말한다.
-type RosterState = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "ready"; agents: RosterMember[] };
 type Phase = { kind: "idle" } | { kind: "busy"; step: MakeStep } | { kind: "failed"; key: PlainMessageKey } | { kind: "sent"; channel: Channel };
 interface Invalid { photo?: PlainMessageKey; motion?: MakeIssueRef; agent?: PlainMessageKey; note?: MakeIssueRef }
 
@@ -154,10 +153,8 @@ export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
   const [replays, setReplays] = useState<Record<string, number>>({});
   const [pick, setPick] = useState<MotionPick>({ presets: [], still: false });
   const [motionRef, setMotionRef] = useState<MakeIssueRef | null>(null);
-  const [agentId, setAgentId] = useState("");
+  const { roster, agents, agentId, setAgentId, retry } = useMakeAgents(initialAgentId);
   const [note, setNote] = useState("");
-  const [roster, setRoster] = useState<RosterState>({ kind: "loading" });
-  const [rosterTry, setRosterTry] = useState(0);
   const [invalid, setInvalid] = useState<Invalid>({});
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const lock = useRef(false);
@@ -178,21 +175,6 @@ export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
   }, []);
 
   useEffect(() => {
-    if (!store) return;
-    let live = true;
-    setRoster({ kind: "loading" });
-    void fetchRoster(store.workspaceId).then((members) => {
-      if (!live) return;
-      const agents = members.filter((member) => member.kind === "agent" && member.status === "active");
-      setRoster({ kind: "ready", agents });
-      // 하나뿐이면 미리 골라 둔다. 여럿이면 사람이 고른다.
-      setAgentId((current) => agents.some((agent) => agent.id === current) ? current
-        : agents.find((agent) => agent.id.toLowerCase() === initialAgentId?.toLowerCase())?.id ?? (agents.length === 1 ? agents[0].id : ""));
-    }, (error: unknown) => { if (live) setRoster({ kind: "error", error }); });
-    return () => { live = false; };
-  }, [store, rosterTry, initialAgentId]);
-
-  useEffect(() => {
     if (file === null) { setPreview(null); return; }
     let live = true;
     readPreview(file).then(({ src, width, height }) => {
@@ -205,7 +187,6 @@ export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
   }, [file]);
 
   if (!store) return null;
-  const agents = roster.kind === "ready" ? roster.agents : [];
   // 불러오는 중이거나 불러오지 못했거나 비어 있으면 고를 에이전트가 없다. 보내기는 그 셋 모두에서 잠긴다.
   const noAgents = agents.length === 0;
   const noteCount = makeNoteLength(note);
@@ -231,13 +212,15 @@ export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
   /** 막힌 곳이 있으면 줄을 띄우고 첫 칸으로 초점을 옮긴다. */
   function validate(): boolean {
     const problems: Invalid = {};
-    if (file === null) problems.photo = photoIssue !== null ? PHOTO_KEYS[photoIssue] : PHOTO_KEYS.missing;
-    else if (photoIssue !== null) problems.photo = PHOTO_KEYS[photoIssue];
-    const check = checkMakeSelection({ presets: pick.presets, still: pick.still, note, size: MAKE_DEFAULT_SIZE });
+    if (photoIssue !== null) problems.photo = PHOTO_KEYS[photoIssue];
+    // 이 서버가 말만으로는 못 만든다고 이미 답했으면 다시 보내 보지 않는다.
+    else if (file === null && store && wordsRefusedIn(store.workspaceId)) problems.photo = "expressions.make.wordsUnsupported";
+    const check = checkMakeSelection({ photo: file !== null, presets: pick.presets, still: pick.still, note, size: MAKE_DEFAULT_SIZE });
     if (!check.ok) {
-      const issues = check.issues.filter((issue) => issue !== "note_too_long");
-      if (issues.length > 0) problems.motion = MAKE_ISSUE_REFS[issues[0]];
-      if (check.issues.includes("note_too_long")) problems.note = MAKE_ISSUE_REFS.note_too_long;
+      const ofNote = check.issues.filter((issue) => issue === "note_too_long" || (issue === "words_missing" && problems.photo === undefined));
+      const ofMotion = check.issues.filter((issue) => issue !== "note_too_long" && issue !== "words_missing");
+      if (ofMotion.length > 0) problems.motion = MAKE_ISSUE_REFS[ofMotion[0]];
+      if (ofNote.length > 0) problems.note = MAKE_ISSUE_REFS[ofNote[0]];
     }
     if (!agents.some((agent) => agent.id === agentId)) problems.agent = "expressions.make.agentMissing";
     setInvalid(problems);
@@ -253,12 +236,12 @@ export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
     // 이 양식은 컴포저 폼의 React 자손일 수 있다(포털 이벤트는 React 트리로 오른다).
     event.stopPropagation();
     if (!store || lock.current || locked || offline) return;
-    if (!validate() || file === null) return;
+    if (!validate()) return;
     lock.current = true;
-    const body = buildMakeRequest({ presets: pick.presets, still: pick.still, note, size: MAKE_DEFAULT_SIZE });
+    const body = buildMakeRequest({ photo: file !== null, presets: pick.presets, still: pick.still, note, size: MAKE_DEFAULT_SIZE });
     const current = resumeAttempt(attempt.current, { agentId, file, body });
     attempt.current = current;
-    setPhase({ kind: "busy", step: current.channel === undefined ? "dm" : current.attachmentId === undefined ? "upload" : "send" });
+    setPhase({ kind: "busy", step: current.channel === undefined ? "dm" : file !== null && current.attachmentId === undefined ? "upload" : "send" });
     try {
       const outcome = await runMakeAttempt(store.workspaceId, current, {
         step: (step) => { if (alive.current) setPhase({ kind: "busy", step }); },
@@ -287,14 +270,14 @@ export function ExpressionMakeForm({ onImport, onClose, initialAgentId }: {
   const gated = roster.kind === "error" || (roster.kind === "ready" && noAgents);
 
   return <form className="flex min-h-0 max-h-pane-lg flex-col gap-3" aria-label={formatMessage("expressions.add.make")} noValidate data-testid="expression-make-form" data-state={phase.kind} onSubmit={(event) => void submit(event)}>
-    <p className="break-keep text-meta text-ink-muted">{formatMessage("expressions.make.intro")}</p>
-    {roster.kind === "error" && <LoadFailureNote titleKey={CONNECTION_KEYS.loadAgentRosterTitle} cause={loadCauseOf(roster.error)} onRetry={() => setRosterTry((value) => value + 1)} separator={false} className="px-0" testId="expression-make-roster-error" />}
+    <p className="break-keep text-meta text-ink-muted">{formatMessage("expressions.make.introWords")}</p>
+    {roster.kind === "error" && <LoadFailureNote titleKey={CONNECTION_KEYS.loadAgentRosterTitle} cause={loadCauseOf(roster.error)} onRetry={retry} separator={false} className="px-0" testId="expression-make-roster-error" />}
     {roster.kind === "ready" && noAgents && <EmptyInvite headline={formatMessage("expressions.make.noAgents")} detail={formatMessage("expressions.make.noAgentsDetail")} className="px-0 py-3" testId="expression-make-empty" actions={<Button type="button" variant="secondary" onClick={onImport}>{formatMessage("expressions.add.import")}</Button>} />}
     {/* 고르는 칸은 스크롤되고, 보내기와 그 결과 줄은 아래에 붙어 있어서 어디까지 내려가 있어도 보인다.
         막혀 있을 때는 지우지 않고 숨긴다: 고른 사진이 칸 안의 상태로 남아 다시 시도 뒤에도 어긋나지 않는다. */}
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" hidden={gated} data-testid="expression-make-body">
       <div className="flex flex-col gap-1">
-        <label htmlFor={ids.photo} className="text-meta font-semibold">{formatMessage("expressions.make.photo")}</label>
+        <label htmlFor={ids.photo} className="text-meta font-semibold">{formatMessage("expressions.make.photoOptional")}</label>
         <Input ref={photoRef} id={ids.photo} type="file" accept={EXPRESSION_FILE_ACCEPT} disabled={locked} onChange={(event) => onPhoto(event.target)} aria-invalid={invalid.photo || photoIssue ? true : undefined} aria-describedby={ids.photoLine} data-testid="expression-make-photo" />
         {file !== null && preview !== null && photoIssue === null && <div className="flex items-center gap-2" data-testid="expression-make-photo-preview">
           <img src={preview} alt={formatMessage("expressions.make.photoPreview")} className="size-tray-thumb shrink-0 rounded-md bg-surface-hover object-contain" />

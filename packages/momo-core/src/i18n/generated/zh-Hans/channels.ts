@@ -2,6 +2,130 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "channels.archive.action": [
+    {
+      "type": 0,
+      "value": "归档频道"
+    }
+  ],
+  "channels.archive.body": [
+    {
+      "type": 0,
+      "value": "归档后不能再发新消息。以前的消息仍可阅读和搜索，也可以随时恢复。"
+    }
+  ],
+  "channels.archive.busy": [
+    {
+      "type": 0,
+      "value": "正在归档…"
+    }
+  ],
+  "channels.archive.confirm": [
+    {
+      "type": 0,
+      "value": "归档"
+    }
+  ],
+  "channels.archive.defaultLocked": [
+    {
+      "type": 0,
+      "value": "默认频道不能归档。"
+    }
+  ],
+  "channels.archive.forbidden": [
+    {
+      "type": 0,
+      "value": "只有所有者和管理员可以归档或恢复频道。"
+    }
+  ],
+  "channels.archive.generic": [
+    {
+      "type": 0,
+      "value": "未能完成。请重试。"
+    }
+  ],
+  "channels.archive.named": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · 已归档"
+    }
+  ],
+  "channels.archive.network": [
+    {
+      "type": 0,
+      "value": "未能完成。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "channels.archive.networkFixed": [
+    {
+      "type": 0,
+      "value": "未能完成。无法连接到服务器。请检查地址和网络后重试。"
+    }
+  ],
+  "channels.archive.note": [
+    {
+      "type": 0,
+      "value": "此频道已归档"
+    }
+  ],
+  "channels.archive.restore": [
+    {
+      "type": 0,
+      "value": "恢复"
+    }
+  ],
+  "channels.archive.restoreBusy": [
+    {
+      "type": 0,
+      "value": "正在恢复…"
+    }
+  ],
+  "channels.archive.restoreDescription": [
+    {
+      "type": 0,
+      "value": "已有同名频道。"
+    }
+  ],
+  "channels.archive.restoreTitle": [
+    {
+      "type": 0,
+      "value": "用新名称恢复"
+    }
+  ],
+  "channels.archive.section": [
+    {
+      "type": 0,
+      "value": "已归档"
+    }
+  ],
+  "channels.archive.title": [
+    {
+      "type": 0,
+      "value": "要归档 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 频道吗？"
+    }
+  ],
+  "channels.archive.unavailable": [
+    {
+      "type": 0,
+      "value": "现在无法归档或恢复此频道。"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,

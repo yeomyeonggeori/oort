@@ -23,7 +23,7 @@ name: 4869-reply-swipe
 #   ① 문턱 전에 놓기 — 짧게 밀었다 놓으면 아무 일도 없다(머리말이 안 선다).
 #   ② 문턱을 넘겨 놓기 — 답글 머리말이 서고 입력칸이 「답글 입력」이 되며 **스레드 화면은 열리지 않는다**.
 #   ③ ✕ — 머리말만 사라지고 쓴 글은 남는다.
-#   ④ 길게 눌러 시트의 「답글 달기」 — 같은 입력칸이 다시 열린다(VoiceOver 의 길).
+#   ④ 길게 눌러 메뉴의 「스레드」 — 그 글의 스레드 화면으로 간다(#8126). 돌아와 다시 밀면 같은 입력칸이 열리고 쓴 글은 그대로다.
 #   ⑤ 보내기 — 머리말이 떨어지고 대화 화면에 머문다(스레드 화면 `thread-header-overlay` 가 서지 않는다).
 #
 # 보내기가 마지막인 데는 이유가 둘 있다. 보내면 대상 행 밑에 「답글 1개」 줄이 서서 행이 커지고 목록이 움직이므로, 앞 단계의 길게 누르기가
@@ -100,7 +100,7 @@ name: 4869-reply-swipe
 - assertNotVisible:
     id: "reply-draft-card"
 - assertVisible: ".*금요일에 합시다.*"
-# ④ 길게 눌러 시트의 「답글 달기」: 같은 입력칸이 다시 열리고, 쓴 글은 그대로다. 자판이 올라와 있어도 대상 행은 화면 안이다(대화에
+# ④ 길게 눌러 메뉴의 「스레드」: 그 글의 스레드 화면이 선다(#8126). 돌아와 다시 밀면 쓴 글은 그대로다. 자판이 올라와 있어도 대상 행은 화면 안이다(대화에
 # 아직 일 카드가 없다 — 위 머리말의 이유로 보내기가 맨 끝이다).
 #
 # 누르는 자리는 행 가운데가 아니라 **행 안의 70% 높이**다(`point` 는 요소 안의 비율이다). 인용 블록이 선 남의 글 행(11-06 전 레인의 남의 글은
@@ -117,6 +117,22 @@ name: 4869-reply-swipe
     timeout: 10000
 - tapOn:
     id: "sheet-reply"
+- extendedWaitUntil:
+    visible:
+      id: "thread-header-overlay"
+    timeout: 10000
+- tapOn:
+    id: "header-back"
+- extendedWaitUntil:
+    notVisible:
+      id: "thread-header-overlay"
+    timeout: 10000
+- swipe:
+    from:
+      id: "message-press"
+      text: ".*${PEER_TEXT}.*"
+    direction: LEFT
+    duration: 400
 - extendedWaitUntil:
     visible:
       id: "reply-draft-card"

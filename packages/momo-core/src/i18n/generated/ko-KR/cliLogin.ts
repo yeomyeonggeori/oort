@@ -152,6 +152,12 @@ export const catalog: MessageCatalog = {
       "value": "비밀번호가 맞지 않아요. 다시 입력해 주세요."
     }
   ],
+  "cliLogin.consent.pickProject": [
+    {
+      "type": 0,
+      "value": "프로젝트를 골라야 허용할 수 있어요."
+    }
+  ],
   "cliLogin.consent.presetHint": [
     {
       "type": 0,
@@ -347,7 +353,7 @@ export const catalog: MessageCatalog = {
   "cliLogin.custom.workUnavailable": [
     {
       "type": 0,
-      "value": "업무 계약 전에는 선택할 수 없어요."
+      "value": "프로젝트를 골라야 쓸 수 있어요."
     }
   ],
   "cliLogin.custom.workWriteLabel": [

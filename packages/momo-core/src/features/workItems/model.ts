@@ -1,5 +1,6 @@
 import type { MessageKey } from "../../i18n/generated/messages";
 import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
+import type { WorkPriority } from "./workState";
 
 // =============================================================================
 // 업무 원장 코어 모형 (#7262, ADR-0222 D2 · D3 · 증보 2026-12-14 H1 ~ H10).
@@ -16,19 +17,52 @@ export type WorkItemEventKind = "prompt" | "thought" | "action" | "elicitation" 
 export interface WorkItemDots { inProgress: boolean; approvalRequested: boolean }
 export interface WorkItemParticipant { memberId: string; kind: "human" | "agent" }
 
+/** 열린 단계 줄 없이 선 까닭. `ask`는 담당이 「다음으로」, `flow`는 이끄는 사람, `returns`는 담당이 자리를 정한다. */
+export type WorkHalt = "ask" | "flow" | "returns";
+/**
+ * 프로젝트 업무가 흐름의 어디에 섰나(ADR-0236 D5 ~ D8 · openapi `WorkItemFlow`). 시각도, 쥔 쪽의 이름도 없다. 단계를 모르는 옛 서버는
+ * 이 칸을 싣지 않고, 그때 화면은 단계를 말하지 않는다.
+ */
+export interface WorkFlow {
+  stageId: string | null;
+  /** 열린 줄. 확인은 이 값을 보내서, 늦은 누름이 다음 확인에 닿지 않는다. */
+  stepId: string | null;
+  /** 열린 줄을 확인할 한 사람. 에이전트 단계면 null. */
+  reviewerMemberId: string | null;
+  /** 거짓이면 그 사람이 떠났거나 정지 · 게스트다. 대신할 사람은 없다. */
+  reviewerAvailable: boolean;
+  held: boolean;
+  halt: WorkHalt | null;
+  /** 앞 업무가 끝나지 않았다. 「막힘」이 아니라 「기다림」이다. */
+  blocked: boolean;
+  /** 이 답이 실은 제목과 설명의 판. 받기는 이 값을 보내서, 읽지 않은 글을 받지 않는다(ADR-0236 D8). */
+  textVersion: string | null;
+  /** 거짓이면 담당이 아직 받지 않았다: 남이 맡겼거나, 받은 뒤 남이 글을 고쳤다. */
+  assigneeAccepted: boolean;
+}
+
 export interface WorkItem {
   id: string;
   number: number;
   title: string;
   /** 채널 없는 업무도 있다(#8084) — 칸이 없거나 비면 null. */
   homeChannelId: string | null;
+  /** 프로젝트의 업무(ADR-0236). 채널 업무에는 없다. */
+  projectId?: string;
+  /** 프로젝트 업무의 우선순위. 서버는 「없음」이면 칸을 빼고 보낸다 — 없으면 「없음」이다. */
+  priority?: Exclude<WorkPriority, "none">;
+  /** 아직 사람이 받지 않은 제안(ADR-0236 D8). 업무로 세지 않는다. */
+  proposal?: true;
   status: WorkItemStatus;
   /** H3: 담당은 비어 있을 수 있다(사람 한 명 또는 없음). */
   assigneeMemberId: string | null;
   doerMemberId: string | null;
   requestedByMemberId: string;
   onBehalfOfMemberId: string;
-  createdAtMs: number;
+  /** 등록한 사람. 프로젝트 업무의 글을 고칠 수 있다(ADR-0236 D13). */
+  createdByMemberId?: string;
+  /** 연결이 만든 업무의 시각은 그 주인에게만 온다(ADR-0236 D10) — 없으면 null이고, 그 줄도 그대로 선다. */
+  createdAtMs: number | null;
   closedAtMs: number | null;
   pendingHandoff: boolean;
   /** H2 · H6: 서버가 아직 싣지 않는다(W9-A2 · A4) — 그 전에는 비어 있다. */
@@ -41,8 +75,13 @@ export interface WorkItem {
   startedFrom?: "signal" | "cli" | null;
   /** 만든 길(ADR-0216 D24 · #7452 · #7458): 개발자 연결 생성은 `"dev"`, 앱 · 누락 · 모르는 값은 null. */
   createdVia?: WorkItemCreatedVia | null;
+  /** 프로젝트 업무만: 덩어리와 흐름. */
+  milestoneId?: string | null;
+  flow?: WorkFlow;
 }
 
+/** 서버가 싣는 넷. 이름표가 든 `workState.ts`를 부르지 않는다: 이 파일은 로그인 화면의 묶음에도 실린다(#8029). */
+const PRIORITIES: readonly Exclude<WorkPriority, "none">[] = ["urgent", "high", "normal", "low"];
 const EVENT_KINDS: readonly WorkItemEventKind[] = ["prompt", "thought", "action", "elicitation", "response", "error"];
 const ORIGINS: readonly WorkItemOrigin[] = ["server", "agent", "human", "external"];
 
@@ -64,6 +103,23 @@ function statusFromWire(state: string | undefined, openStatus: string | undefine
   return null;
 }
 
+const HALTS: readonly WorkHalt[] = ["ask", "flow", "returns"];
+
+function flowFromWire(value: unknown): WorkFlow | undefined {
+  if (record(value) === null) return undefined;
+  return {
+    stageId: str(value, "stageId") ?? null,
+    stepId: str(value, "stepId") ?? null,
+    reviewerMemberId: str(value, "reviewerMemberId") ?? null,
+    reviewerAvailable: bool(value, "reviewerAvailable") !== false,
+    held: bool(value, "held") === true,
+    halt: HALTS.find((h) => h === str(value, "halt")) ?? null,
+    blocked: bool(value, "blocked") === true,
+    textVersion: str(value, "textVersion") || null,
+    assigneeAccepted: bool(value, "assigneeAccepted") !== false,
+  };
+}
+
 /** 한 줄. 모르는 상태 · 필수 칸이 빠진 줄은 null(그 줄만 버린다). */
 export function workItemFromWire(value: unknown): WorkItem | null {
   const status = statusFromWire(str(value, "state"), str(value, "openStatus"));
@@ -73,14 +129,18 @@ export function workItemFromWire(value: unknown): WorkItem | null {
   const homeChannelId = str(value, "homeChannelId") || null;
   const requestedByMemberId = str(value, "requestedByMemberId");
   const onBehalfOfMemberId = str(value, "onBehalfOfMemberId");
-  const createdAtMs = num(value, "createdAtMs");
+  const projectId = str(value, "projectId") || undefined;
+  const priority = PRIORITIES.find((p) => p === str(value, "priority"));
   if (status === null || id === undefined || number === undefined || title === undefined
-    || requestedByMemberId === undefined || onBehalfOfMemberId === undefined || createdAtMs === undefined) return null;
+    || requestedByMemberId === undefined || onBehalfOfMemberId === undefined) return null;
   return {
-    id, number, title, homeChannelId, status,
+    id, number, title, homeChannelId, status, projectId, priority,
+    proposal: bool(value, "proposal") === true ? true : undefined,
     assigneeMemberId: str(value, "assigneeMemberId") ?? null,
     doerMemberId: str(value, "doerMemberId") ?? null,
-    requestedByMemberId, onBehalfOfMemberId, createdAtMs,
+    requestedByMemberId, onBehalfOfMemberId,
+    createdByMemberId: str(value, "createdByMemberId"),
+    createdAtMs: num(value, "createdAtMs") ?? null,
     closedAtMs: num(value, "closedAtMs") ?? null,
     pendingHandoff: record(record(value)?.pendingHandoff) !== null,
     participants: [],
@@ -94,6 +154,8 @@ export function workItemFromWire(value: unknown): WorkItem | null {
       return null;
     })(),
     createdVia: str(value, "createdVia") === "dev" ? "dev" : null,
+    milestoneId: str(value, "milestoneId"),
+    flow: flowFromWire(record(value)?.flow),
   };
 }
 
@@ -318,10 +380,10 @@ export const WORK_ITEM_ICON_LABEL = {
 } as const satisfies Record<string, MessageKey>;
 
 export type StatusGroup = "planned" | "inProgress" | "done";
-/** 기본 묶기: 예정 · 진행 중 · 완료(취소는 완료 안, 완료는 접힘). 큰 번호가 위. */
+/** 기본 묶기: 예정 · 진행 중 · 완료(취소는 완료 안, 완료는 접힘). 큰 번호가 위. 받지 않은 제안은 업무가 아니라 빠진다(ADR-0236 D8). */
 export function groupByStatus(items: readonly WorkItem[]): { group: StatusGroup; collapsed: boolean; items: WorkItem[] }[] {
   const pick = (want: (s: WorkItemStatus) => boolean) =>
-    items.filter((i) => want(i.status)).sort((a, b) => b.number - a.number);
+    items.filter((i) => i.proposal !== true && want(i.status)).sort((a, b) => b.number - a.number);
   return [
     { group: "planned", collapsed: false, items: pick((s) => s === "planned") },
     { group: "inProgress", collapsed: false, items: pick((s) => s === "inProgress") },

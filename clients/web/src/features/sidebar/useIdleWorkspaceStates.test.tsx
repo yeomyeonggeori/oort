@@ -37,7 +37,7 @@ vi.mock("@/lib/session", () => ({
   subscribeSession: () => () => undefined,
 }));
 
-import { resetIdleWorkspaceStatesForTest, useIdleWorkspaceStates } from "./useIdleWorkspaceStates";
+import { documentForegroundPort, resetIdleWorkspaceStatesForTest, useIdleWorkspaceStates } from "./useIdleWorkspaceStates";
 
 function Reader({ name }: { name: string }) {
   const stateOf = useIdleWorkspaceStates();
@@ -84,5 +84,25 @@ describe("useIdleWorkspaceStates — 확인기 하나", () => {
     expect(fake.start).toHaveBeenCalledTimes(1);
     expect(fake.stop).not.toHaveBeenCalled();
     expect(fake.created).toBe(1);
+  });
+});
+
+describe("documentForegroundPort — 창의 앞뒤", () => {
+  it("사건 없이 초점을 잃은 것을 물어보다 알았어도, 돌아오면 알린다 (#8183)", () => {
+    let hasFocus = true;
+    const focus = vi.spyOn(document, "hasFocus").mockImplementation(() => hasFocus);
+    const port = documentForegroundPort();
+    const onChange = vi.fn();
+    const stop = port.subscribe(onChange);
+    hasFocus = false;
+    expect(port.isForeground()).toBe(false);
+    hasFocus = true;
+    window.dispatchEvent(new Event("focus"));
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    window.dispatchEvent(new Event("blur"));
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    stop();
+    focus.mockRestore();
   });
 });

@@ -107,6 +107,8 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
       "h-full",
       "relative",
       "timeline-scroller",
+      // 자리 잡기 전에는 그리지 않는다(`entryReveal.ts`). 아래 추출은 `&` 와 괄호가 든 이름을 놓친다.
+      "[&:not([data-placed])]:invisible",
       // 실패 줄의 자리(떠 있는 한 줄). 따옴표 짝으로 읽는 아래 추출은 주석의 백틱과 어긋나 이 클래스들을 놓칠 수 있다 — 놓치면 줄이
       // 흐름 안에 서서 목록을 밀고, 보던 줄 이동 단정이 시험대 탓으로 깨진다.
       "layer-content-float",
@@ -451,4 +453,81 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
       await via.close();
     }
   }, 30_000);
+
+  // 지키는 것(#8183): 줄이 서자마자 다른 글로 이동하면(메시지 링크 · 검색 결과 · 알림에서 온 글) 진입이 바닥으로 데려가지 않는다.
+  it.each(cells)("들어가는 중의 메시지로 이동은 그 글에 선다 — $engine $viewport.width", async (cell) => {
+    const { page, close } = await openHarness(cell.engine, cell.viewport, "long");
+    try {
+      await page.waitForFunction(() => window.__timelineOlder.jump(276), undefined, { timeout: 5_000, polling: 1 });
+      await wait(page, 1_200);
+      const seen = await page.evaluate((selector) => {
+        const scroller = document.querySelector(selector) as HTMLElement;
+        const box = scroller.getBoundingClientRect();
+        const row = [...scroller.querySelectorAll("[data-index]")].find((el) => /long 276(?!\d)/.test(el.textContent ?? ""));
+        const at = row?.getBoundingClientRect();
+        return {
+          visible: at !== undefined && at.top >= box.top && at.bottom <= box.bottom,
+          gap: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
+        };
+      }, SCROLLER);
+      expect(seen.visible, `${label(cell)} 그 글이 보인다 ${JSON.stringify(seen)}`).toBe(true);
+      expect(seen.gap, `${label(cell)} 바닥이 아니다`).toBeGreaterThan(200);
+    } finally {
+      await close();
+    }
+  }, 30_000);
+
+  // 지키는 것(#8183): 메시지 링크 · 검색 결과 · 알림으로 들어온 대화는 처음 보이는 그림부터 그 글에 서고, 바닥으로 끌려가지 않는다. 첫 쪽(251~300)의
+  // 맨 위 가까운 글은 첫 그림(맨 위)의 화면 안에 있어, 도착으로 친 뒤 목록이 바닥으로 가 버렸다(두 엔진 모두 늘).
+  it.each(cells.filter((cell) => cell.viewport.width === 1280))(
+    "메시지 링크로 들어온 대화는 처음부터 그 글에 선다 — $engine $viewport.width",
+    async (cell) => {
+      const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "general");
+      try {
+        for (const seq of [251, 252, 255, 260, 264, 299]) {
+          await page.evaluate(() => window.__timelineOlder.open("general"));
+          await page.waitForFunction((selector) => !/long \d/.test(document.querySelector(selector)?.textContent ?? ""), SCROLLER);
+          const seen = await page.evaluate(
+            async ({ selector, target }) => {
+              const wanted = new RegExp(`long ${target}(?!\\d)`);
+              const read = () => {
+                const scroller = document.querySelector<HTMLElement>(selector);
+                if (!scroller || !/long \d/.test(scroller.textContent ?? "")) return null;
+                if (getComputedStyle(scroller).visibility === "hidden") return null;
+                const box = scroller.getBoundingClientRect();
+                const row = [...scroller.querySelectorAll("[data-index]")].find((el) => wanted.test(el.textContent ?? ""));
+                const at = row?.getBoundingClientRect();
+                return {
+                  shown: at !== undefined && at.top >= box.top - 1 && at.bottom <= box.bottom + 1,
+                  offCentre: at === undefined ? null : Math.round(Math.abs(at.top + at.height / 2 - box.top - box.height / 2)),
+                  height: box.height,
+                };
+              };
+              window.__timelineOlder.openAt("long", target);
+              let first: ReturnType<typeof read> = null;
+              let tinted = false;
+              const end = performance.now() + 1_300;
+              while (performance.now() < end) {
+                await new Promise(requestAnimationFrame);
+                first ??= read();
+                tinted ||= wanted.test(document.querySelector(".landed-surface")?.textContent ?? "");
+              }
+              return { first, last: read(), tinted };
+            },
+            { selector: SCROLLER, target: seq }
+          );
+          const where = `${label(cell)} ${seq}번 ${JSON.stringify(seen)}`;
+          expect(seen.last?.shown, `${where}: 그 글이 보인다`).toBe(true);
+          expect(seen.first?.shown, `${where}: 처음 보이는 그림부터`).toBe(true);
+          expect(seen.tinted, `${where}: 도착 표시`).toBe(true);
+          // 앞뒤로 밀 데가 있는 글은 가운데쯤에 선다.
+          if (seq >= 260 && seq < 290) expect(seen.last?.offCentre ?? Infinity, `${where}: 가운데`).toBeLessThan((seen.last?.height ?? 0) / 4);
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    },
+    60_000
+  );
 });

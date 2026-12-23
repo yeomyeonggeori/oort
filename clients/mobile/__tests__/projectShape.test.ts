@@ -1119,25 +1119,41 @@ describe('the app icon App Store Connect requires (#2643)', () => {
   // template's AppIcon set held a Contents.json and no image, and every local
   // build and gate stayed green. actool derives those Info.plist keys and every
   // device size from one 1024 image (the single-size catalog), so the guard is
-  // on that one file.
+  // on those files.
   const ICONSET = join(
     APP_ROOT,
     'ios/MomoMobile/Images.xcassets/AppIcon.appiconset',
   );
   const images = () =>
     JSON.parse(readFileSync(join(ICONSET, 'Contents.json'), 'utf8'))
-      .images as Array<Record<string, string>>;
+      .images as Array<{
+      filename: string;
+      appearances?: Array<{ appearance: string; value: string }>;
+    }>;
 
-  it('is one universal 1024 image, present as a real file', () => {
+  it('is one universal 1024 image per look (#8158), each a real file', () => {
     const list = images();
-    expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({
-      idiom: 'universal',
-      platform: 'ios',
-      size: '1024x1024',
-    });
-    expect(list[0].filename).toBeTruthy();
-    expect(existsSync(join(ICONSET, list[0].filename))).toBe(true);
+    // The first has no `appearances`: it is the one every device falls back to
+    // and the one App Store Connect reads.
+    expect(
+      list.map(image => image.appearances?.map(look => look.value) ?? []),
+    ).toEqual([[], ['dark'], ['tinted']]);
+    for (const image of list) {
+      expect(image).toMatchObject({
+        idiom: 'universal',
+        platform: 'ios',
+        size: '1024x1024',
+      });
+      expect(existsSync(join(ICONSET, image.filename))).toBe(true);
+    }
+  });
+
+  it('leaves the dark look clear so the system background shows through', () => {
+    // IHDR colour type 6 is RGBA. An opaque file would paint its own square over
+    // the background iOS draws for dark icons.
+    const png = readFileSync(join(ICONSET, images()[1].filename));
+    expect(png.readUInt32BE(16)).toBe(1024);
+    expect(png[25]).toBe(6);
   });
 
   it('is a 1024x1024 PNG without an alpha channel', () => {

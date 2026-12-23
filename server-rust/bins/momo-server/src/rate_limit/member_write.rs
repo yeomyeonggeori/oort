@@ -109,12 +109,15 @@ pub enum MemberWrite {
     /// parsing and Postgres, keyed on `member_id` (all devices and credentials of a member share
     /// one bucket; separate key space from writes and other reads).
     MessageSearch,
+    /// `GET …/conversations/latest` (ADR-0239 D4, #8126): the newest line of every conversation of a person. One
+    /// statement over all of them, read again on every return to the first screen.
+    ConversationLatest,
 }
 
 impl MemberWrite {
     /// Every member-write budget surface, kept exhaustive by unit tests.
     #[cfg(test)]
-    pub(crate) const ALL: [MemberWrite; 19] = [
+    pub(crate) const ALL: [MemberWrite; 20] = [
         MemberWrite::MessageSend,
         MemberWrite::ScheduledWrite,
         MemberWrite::UploadStart,
@@ -134,6 +137,7 @@ impl MemberWrite {
         MemberWrite::GroupDmCreate,
         MemberWrite::GroupDmRename,
         MemberWrite::MessageSearch,
+        MemberWrite::ConversationLatest,
     ];
 
     const fn spec(self) -> MemberWriteSpec {
@@ -238,6 +242,11 @@ impl MemberWrite {
                 key_prefix: "read:message_search",
                 limit: |config, _| config.message_search_per_member_limit,
             },
+            MemberWrite::ConversationLatest => MemberWriteSpec {
+                label: "conversation_latest",
+                key_prefix: "read:conversation_latest",
+                limit: |config, _| config.conversation_latest_per_member_limit,
+            },
         }
     }
 
@@ -303,6 +312,7 @@ mod tests {
             group_dm_rename_per_member_limit: 188,
             message_search_per_member_limit: 199,
             photo_model_per_member_limit: 211,
+            conversation_latest_per_member_limit: 222,
             ..RateLimitConfig::default()
         }
     }
@@ -409,6 +419,11 @@ mod tests {
                 199,
                 "message search holds human, agent, and work-host credentials to one shared limit"
             );
+            assert_eq!(
+                limit(MemberWrite::ConversationLatest, kind),
+                222,
+                "the first screen's read has its own number"
+            );
         }
     }
 
@@ -436,6 +451,7 @@ mod tests {
             (MemberWrite::GroupDmCreate, "group_dm_create"),
             (MemberWrite::GroupDmRename, "group_dm_rename"),
             (MemberWrite::MessageSearch, "message_search"),
+            (MemberWrite::ConversationLatest, "conversation_latest"),
             (MemberWrite::PhotoModel, "photo_model"),
         ];
         let mut keys = HashSet::new();
@@ -493,6 +509,9 @@ mod tests {
                 MemberWrite::GroupDmCreate => ("group_dm_create", "write:group_dm_create", 30, 30),
                 MemberWrite::GroupDmRename => ("group_dm_rename", "write:group_dm_rename", 30, 30),
                 MemberWrite::MessageSearch => ("message_search", "read:message_search", 30, 30),
+                MemberWrite::ConversationLatest => {
+                    ("conversation_latest", "read:conversation_latest", 60, 60)
+                }
             };
 
             assert_eq!(surface.label(), expected_label);

@@ -716,6 +716,8 @@ export function ActionTileRow({children}: {children: React.ReactNode}): React.JS
  */
 /** 확인 단계가 선 뒤 위험 단추가 눌림을 받지 않는 시간(ms). 웹 공용 확인 창의 `CONFIRM_ARM_MS` 와 같은 값이다. */
 export const CONFIRM_ARM_MS = 500;
+/** 판 안의 확인 단추가 위아래로 서는 글자 배율. 그 아래에서는 「지우는 중…」도 반쪽 폭에 한 줄로 들어간다. */
+const MENU_STACK_SCALE = 1.3;
 
 export function ConfirmStep({
   headline,
@@ -729,6 +731,7 @@ export function ConfirmStep({
   cancelDisabled = false,
   detailReserve,
   cancelLabel = '취소',
+  inMenu = false,
   onCancel,
   onConfirm,
   testID,
@@ -770,6 +773,11 @@ export function ConfirmStep({
    */
   detailReserve?: readonly string[];
   cancelLabel?: string;
+  /**
+   * 이미 떠 있는 판(꾹 누르기 메뉴) 안에 선다(#8126, 확정 시안 phone-ui-a). 판이 곧 카드라 카드를 한 겹 더 두지 않고, 단추는 테두리 없는 알약
+   * 둘이다. 큰 글자에서는 좁은 판에 나란히 들어가지 않아 위아래로 선다.
+   */
+  inMenu?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   /** 카드의 testID — 설명은 `<testID>-detail` 이다. */
@@ -779,6 +787,7 @@ export function ConfirmStep({
   confirmTestID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const stacked = useWindowDimensions().fontScale > MENU_STACK_SCALE && inMenu;
   // 후보 글의 실제 높이(후보마다 하나) 가운데 가장 큰 값 — 설명 글의 최소 높이(#5903).
   const reserveHeights = useRef<Record<number, number>>({});
   const [reserveHeight, setReserveHeight] = useState(0);
@@ -800,10 +809,11 @@ export function ConfirmStep({
   useEffect(() => {
     if (error) AccessibilityInfo.announceForAccessibility(error);
   }, [error]);
+  const Frame = inMenu ? View : GroupCard;
   return (
     <>
-      <GroupCard testID={testID}>
-        <View style={styles.confirmBody}>
+      <Frame testID={testID}>
+        <View style={[styles.confirmBody, inMenu && styles.menuBody]}>
           <Sentence style={styles.confirmHeadline} testID={testID ? `${testID}-headline` : undefined}>
             {headline}
           </Sentence>
@@ -840,8 +850,8 @@ export function ConfirmStep({
             </Sentence>
           ) : null}
         </View>
-      </GroupCard>
-      <View style={styles.confirmRow}>
+      </Frame>
+      <View style={[styles.confirmRow, inMenu && styles.menuRow, stacked && styles.menuStack]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={cancelLabel}
@@ -850,6 +860,8 @@ export function ConfirmStep({
           onPress={onCancel}
           style={({pressed}) => [
             styles.secondary,
+            inMenu && styles.menuSecondary,
+            stacked && styles.menuStackButton,
             pressed && styles.confirmPressed,
             cancelDisabled && styles.rowDisabled,
           ]}
@@ -867,11 +879,13 @@ export function ConfirmStep({
           }}
           style={({pressed}) => [
             styles.destructive,
+            inMenu && styles.menuDestructive,
+            stacked && styles.menuStackButton,
             pressed && styles.confirmPressed,
             confirmDisabled && !pending && styles.rowDisabled,
           ]}
           testID={confirmTestID}>
-          <Sentence style={styles.destructiveLabel}>{pending ? pendingLabel : confirmLabel}</Sentence>
+          <Sentence style={[styles.destructiveLabel, inMenu && styles.menuDestructiveLabel]}>{pending ? pendingLabel : confirmLabel}</Sentence>
         </Pressable>
       </View>
     </>
@@ -1174,6 +1188,14 @@ const buildStyles = (color: Palette) =>
     },
     destructiveLabel: {fontSize: font.label, color: color.danger, fontWeight: '700', textAlign: 'center'},
     confirmPressed: {opacity: 0.6},
+    // 판 안의 확인(`inMenu`): 여백은 메뉴 줄의 글자 열(`space.lg`)에 맞춘다.
+    menuBody: {gap: space.xs, paddingHorizontal: space.lg, paddingTop: space.lg},
+    menuRow: {paddingHorizontal: space.md, paddingBottom: space.md},
+    menuStack: {flexDirection: 'column'},
+    menuStackButton: {flex: 0, paddingVertical: space.sm},
+    menuSecondary: {borderWidth: 0, borderRadius: radius.pill, backgroundColor: color.surfaceMuted},
+    menuDestructive: {borderWidth: 0, borderRadius: radius.pill, backgroundColor: color.dangerFill},
+    menuDestructiveLabel: {color: color.onDangerFill},
     scrollContent: {
       paddingHorizontal: SAFE_GUTTER,
       // 머리 줄 아래 숨 쉴 틈 — 원 아래 끝에서 첫 내용까지 6 + 12 = 18(`SHEET.bodyTop`).

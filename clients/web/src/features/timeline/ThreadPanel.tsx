@@ -112,6 +112,8 @@ type ThreadPanelProps = {
   signalHandlers?: HostSignalHandlers;
   /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
   signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
+  /** 보관된 채널의 스레드(#8100): 답글 칸이 서지 않고 줄은 읽기만 한다. */
+  readOnly?: boolean;
   onClose: () => void;
   isPlayEntrance?: (messageId: string) => boolean;
   onEntranceConsumed?: (messageId: string) => void;
@@ -194,6 +196,7 @@ function ThreadPanelFrame({
   realtime,
   onThreadRead,
   followable = true,
+  readOnly = false,
 }: ThreadPanelProps & { root: Message }) {
   const formatMessage = useFormatMessage();
   const closeLabel = formatMessage(CLOSE_LABEL_KEY);
@@ -649,6 +652,7 @@ function ThreadPanelFrame({
           startsGroup
           directory={directory}
           actions={rowActions(root)}
+          channelArchived={readOnly}
           onOpenWorkSession={onOpenWorkSession}
           onJumpToMessage={onJumpToMessage}
           signalHandlers={(() => {
@@ -721,6 +725,7 @@ function ThreadPanelFrame({
                 aboveMessageId={(index === 0 ? root : replies[index - 1])?.id}
                 directory={directory}
                 actions={rowActions(reply)}
+                channelArchived={readOnly}
                 onOpenWorkSession={onOpenWorkSession}
                 onJumpToMessage={onJumpToMessage}
                 signalHandlers={(() => {
@@ -799,7 +804,7 @@ function ThreadPanelFrame({
           to answer in it made 답글 a link to a transcript. Offered only where
           the surface is a conversation: the work session panel passes no
           `actions`, and its event log stays read-only. */}
-      {actions && (
+      {actions && !readOnly && (
         <ThreadComposer
           workspaceId={workspaceId}
           channelId={channelId}

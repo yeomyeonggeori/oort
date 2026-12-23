@@ -8,6 +8,10 @@
   },
   "stillRequest": "이 사진으로 새 팀 이모티콘을 만들어 주세요.",
   "animatedRequest": "이 사진으로 움직이는 팀 이모티콘을 만들어 주세요.",
+  "stillWordsRequest": "새 팀 이모티콘을 만들어 주세요.",
+  "animatedWordsRequest": "움직이는 팀 이모티콘을 만들어 주세요.",
+  "name": "- 이름(그대로 써 주세요): ",
+  "tags": "- 꼬리표(그대로 써 주세요): ",
   "motion": "- 움직임: ",
   "size": "- 크기: ",
   "note": "- 요청: "

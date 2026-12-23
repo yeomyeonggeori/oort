@@ -50,7 +50,7 @@ function controlledVisibility() {
     constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) { callbacks.push(callback); }
     observe() {} disconnect() {}
   });
-  return { report: (isIntersecting: boolean) => act(() => { for (const callback of callbacks) callback([{ isIntersecting }]); }) };
+  return { report: (...seen: boolean[]) => act(() => { for (const callback of callbacks) callback(seen.map((isIntersecting) => ({ isIntersecting }))); }) };
 }
 // 디코드는 jsdom 에 없다. 쥐고 있다가(hold) 시험이 풀어 주는 가짜: 풀리기 전의 화면을 잰다.
 function controlledDecode() {
@@ -116,6 +116,18 @@ describe("ExpressionImage: 누르면 사라지거나 흔들리던 것 (#5456)", 
     expect(view.container.querySelectorAll("img")).toHaveLength(1); expect(view.queryByRole("button")).toBeNull();
     expect(gaps.seen).toEqual({ imagesRemoved: 0, placeholders: 0 }); gaps.stop();
     expect(transport.image.mock.calls.length).toBe(requests);
+  });
+
+  it("화면이 바빠 두 기록이 한꺼번에 오면(밖에 있었다 · 들어왔다) 지금 보인다고 읽고, 본 그림이라고 알린다", async () => {
+    const sight = controlledVisibility(); const { store } = build(); const ready = vi.fn();
+    const view = render(wrapper(store, <ExpressionImage item={gifItem} size="large" onReady={ready} />));
+    await settle(); await waitFor(() => expect(image(view.container)).toBeTruthy());
+    fireEvent.load(image(view.container)!);
+    expect(ready).not.toHaveBeenCalled();
+    await sight.report(false, true);
+    await waitFor(() => expect(image(view.container)?.src).toBe(GIF));
+    fireEvent.load(image(view.container)!);
+    expect(ready).toHaveBeenCalledTimes(1);
   });
 
   it("GIF 를 누르면 같은 노드에서 새 장면으로 바뀌고, 저장소 캐시가 밀려나 있어도 그림 요청이 나가지 않는다", async () => {

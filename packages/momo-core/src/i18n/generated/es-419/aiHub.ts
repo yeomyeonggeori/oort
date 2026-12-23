@@ -592,6 +592,12 @@ export const catalog: MessageCatalog = {
       "value": "Inicio de sesión"
     }
   ],
+  "aiHub.hermes.loginUnread": [
+    {
+      "type": 0,
+      "value": "Sesión sin comprobar"
+    }
+  ],
   "aiHub.hermes.loginWith": [
     {
       "type": 0,

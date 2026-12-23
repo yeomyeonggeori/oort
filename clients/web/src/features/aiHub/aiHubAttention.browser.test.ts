@@ -688,6 +688,8 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 개요 맨 위 「챙길 것」
                   "/webhooks",
                   "/event-subscriptions",
                   "/plugins",
+                  // 코메토가 없는 곳의 관리자에게만: 부르는 길이 있는지 바꾸는 것 없이 묻는다(#8182).
+                  "/default-identity",
                 ];
                 const unknown = [...new Set(m.requests as string[])].filter(
                   (p) => !KNOWN_ROUTES.some((route) => p === route || p.endsWith(`/workspaces/00000000-0000-7000-8000-000000000001${route}`))

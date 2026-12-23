@@ -4492,6 +4492,12 @@ export interface SendMessageOptions {
    * 통하는 서버에만 켠다.
    */
   suppressUnfurl?: boolean;
+  /**
+   * ADR-0218 말만으로 부탁한 만들기(#8136) - 이 글은 「만들기」 양식이 **사진 없이** 보낸 부탁이다. 첨부와 함께 보내지 않는다(서버가 코드 달린
+   * 400 `expression_make_not_allowed`로 거절한다). **켠 때(`true`)만 키가 간다**: 이 키를 모르는 서버는 글을 저장하지 않고 422로 답하고, 그
+   * 답에는 코드가 없다. 그때 표시만 떼어 다시 보내지 않는다 - 카드가 오지 않는 부탁이 된다.
+   */
+  expressionMake?: boolean;
 }
 
 export function sendMessage(
@@ -4518,6 +4524,7 @@ export function sendMessage(
     body.apps = options.apps;
   }
   if (options?.suppressUnfurl === true) body.suppressUnfurl = true;
+  if (options?.expressionMake === true) body.expressionMake = true;
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
