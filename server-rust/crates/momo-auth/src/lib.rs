@@ -71,6 +71,7 @@
 
 pub mod agent_bearer;
 pub mod agent_credential;
+pub mod agent_invite;
 pub mod agent_scope;
 pub mod channel_open;
 pub mod dev_login;
@@ -117,6 +118,12 @@ pub use agent_credential::{
     AUDIT_ACTION_REVOKED, AUDIT_SCHEMA_ISSUED, AUDIT_SCHEMA_REVOKED,
     DEFAULT_AGENT_CREDENTIAL_LABEL, DEFAULT_AGENT_CREDENTIAL_SCOPES,
     DEFAULT_ROTATION_GRACE_SECONDS, HOSTED_CONNECTION_MANAGED_CODE, MAXIMUM_ROTATION_GRACE_SECONDS,
+};
+pub use agent_invite::{
+    agent_invite_code_workspace_id, connection_is_invite_managed_in_tx,
+    newest_invites_of_connections_in_tx, AgentInvite, AgentInviteClosedReason, AgentInviteEnd,
+    AgentInviteParty, AgentInviteStatus, AGENT_INVITE_CODE_PREFIX, AGENT_INVITE_DAILY_AGENT_LIMIT,
+    AGENT_INVITE_DIRECT_SCOPES, AGENT_INVITE_OPEN_LIMIT,
 };
 pub use agent_scope::{
     is_gateway_callback_route, required_agent_scope, SCOPE_AGENT_INBOX_READ, SCOPE_AGENT_JOBS_READ,
@@ -195,11 +202,11 @@ pub use hosted_connection::{
     latest_hosted_connection_for_agent_in_tx, list_hosted_connections_in_tx,
     lock_active_hosted_connection_in_tx, lock_hosted_connection_auth_mode_in_tx,
     lock_hosted_connection_in_tx, pairing_workspace_id, prove_hosted_binding_in_tx,
-    regenerate_pairing_in_tx, resolve_hosted_tool_identity_in_tx, resolve_pairing_in_tx,
-    validate_channel_ids, validate_hosted_scopes, ExpiredOauthConnection, HostedActionConnection,
-    HostedActivationIssuance, HostedConnection, HostedConnectionApproval, HostedInputError,
-    HostedMutation, HostedOauthPendingIssuance, HostedPairingIssuance, HostedProof,
-    HostedToolIdentity, HOSTED_AGENT_INERT_BASE_URL, HOSTED_AGENT_MODEL,
+    prove_invited_binding_in_tx, regenerate_pairing_in_tx, resolve_hosted_tool_identity_in_tx,
+    resolve_pairing_in_tx, validate_channel_ids, validate_hosted_scopes, ExpiredOauthConnection,
+    HostedActionConnection, HostedActivationIssuance, HostedConnection, HostedConnectionApproval,
+    HostedInputError, HostedMutation, HostedOauthPendingIssuance, HostedPairingIssuance,
+    HostedProof, HostedToolIdentity, HOSTED_AGENT_INERT_BASE_URL, HOSTED_AGENT_MODEL,
     HOSTED_AGENT_PORT_AUDIENCE, HOSTED_AGENT_SCOPES, HOSTED_OAUTH_NO_PAIRING_CODE,
     HOSTED_OAUTH_PENDING_TTL_SECONDS, HOSTED_PAIRING_PREFIX, HOSTED_PAIRING_TTL_SECONDS,
     MAX_HOSTED_APPROVED_CHANNELS,

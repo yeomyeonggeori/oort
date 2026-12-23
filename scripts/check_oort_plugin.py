@@ -52,10 +52,8 @@ ALLOWED_MANIFEST_KEYS = frozenset(
 )
 
 SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("oort_dev_envelope", re.compile(r"\bmomo_devr?_v1\.")),
-    ("oort_agent_envelope", re.compile(r"\bmomo_agent_v1\.")),
-    ("oort_pair_envelope", re.compile(r"\bmomo_pair_v1\.")),
-    ("oort_oauth_envelope", re.compile(r"\bmomo_oauth_[a-z_]+_v1\.")),
+    # Every oort envelope by shape: agent, pairing, invite, OAuth, developer and whatever comes next.
+    ("oort_envelope", re.compile(r"momo_[a-z0-9_]+_v[0-9]+\.")),
     (
         "literal_bearer_token",
         re.compile(r"Bearer\s+(?!\$\{[A-Z0-9_]+\})(?!<[a-zA-Z0-9_-]+>)[A-Za-z0-9._+/=-]{16,}"),

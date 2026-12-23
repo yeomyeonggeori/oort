@@ -9072,6 +9072,7 @@ export async function putAgentPause(
 // ---- Agent owner notifications (ADR-0186 v11 Q2 · ADR-0229 R10·D3, #7829) ---
 export const AGENT_OWNER_NOTIFICATION_ACTIONS = [
   "paused", "resumed", "archived", "restored", "suspended", "removed", "profile_changed",
+  "invite_entered", "invite_reused",
 ] as const;
 export type AgentOwnerNotificationAction = (typeof AGENT_OWNER_NOTIFICATION_ACTIONS)[number];
 const AGENT_OWNER_NOTIFICATION_ACTION_SET: ReadonlySet<string> = new Set(AGENT_OWNER_NOTIFICATION_ACTIONS);

@@ -1067,15 +1067,12 @@ fn looks_like_secret_token(token: &str) -> bool {
         return false;
     }
 
-    // oort's own credential prefixes.
-    const OORT_PREFIXES: [&str; 6] = [
-        "momo_whsec_v1.",
-        "momo_evtsec_v1.",
-        "momo_hook_v1.",
-        "momo_agt_",
-        "momo_dev_",
-        "momo_devr_",
-    ];
+    // oort's own envelopes by shape (ADR-0162 증보 18 「가리는 자리」), then the prefixes that are not
+    // envelopes.
+    if momo_wire::oort_envelope::contains_oort_envelope(token) {
+        return true;
+    }
+    const OORT_PREFIXES: [&str; 3] = ["momo_agt_", "momo_dev_", "momo_devr_"];
     if OORT_PREFIXES.iter().any(|p| token.starts_with(p)) && token.len() >= 20 {
         return true;
     }
@@ -1873,6 +1870,25 @@ mod tests {
             stored.chars().count(),
             RAW_JSON_MAX_STRING_CHARS + RAW_JSON_TRUNCATION_SUFFIX.chars().count()
         );
+    }
+
+    /// ADR-0162 증보 18, IV-T27 (`every_redactor_masks_every_oort_envelope`): the invite code, the
+    /// ticket, the credential, the pairing value, and the code inside an invite address.
+    #[test]
+    fn every_oort_envelope_is_masked() {
+        let secret = ["AbCdEfGhIjKlMnOp", "QrStUvWxYz0123456789", "-_AbCdE"].concat();
+        for name in ["ainv", "aclm", "agent", "pair", "oauth_at"] {
+            let envelope = format!("momo_{name}_v1.00000000-0000-7000-8000-000000000001.{secret}");
+            for text in [
+                envelope.clone(),
+                format!("초대: https://x.test/v1/agent-invites/1#{envelope} 받았어요"),
+                format!("{{\"credential\":\"{envelope}\"}}"),
+            ] {
+                let (clean, count) = redact_string_patterns(&text);
+                assert!(!clean.contains(&secret), "{clean}");
+                assert_eq!(count, 1, "{text}");
+            }
+        }
     }
 
     #[test]

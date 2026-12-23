@@ -175,6 +175,15 @@ pub async fn change_workspace_role(
                                 None,
                             )
                             .await?;
+                            // ADR-0162 증보 18 IV4: only a workspace admin's approval stands behind
+                            // an invite.
+                            super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                None,
+                            )
+                            .await?;
                         }
                         let lost_manager_standing = (applied.old_role.is_admin()
                             && !applied.new_role.is_admin())
@@ -354,6 +363,27 @@ async fn set_status(
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                // #4636: a caller who may not do this is refused before the lock exists for them.
+                // The change below decides again under it.
+                if let Err(error) = momo_settings::precheck_member_status_change_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_id,
+                )
+                .await?
+                {
+                    return Ok(Err(lifecycle_http(error)));
+                }
+                // ADR-0162 증보 18 IV4: when the target is an invited agent, its connection and
+                // invite are locked before its `member` row. The membership lock comes first, as
+                // the change itself takes it (the same lock again is a no-op).
+                momo_settings::lock_membership_mutation(conn, workspace_id).await?;
+                let agent_invites = super::agent_invites::lock_invites_of_party_in_tx(
+                    conn,
+                    workspace_id,
+                    momo_auth::AgentInviteParty::Agent(target_id),
+                )
+                .await?;
                 match set_member_status_in_tx(conn, workspace_id, actor_id, target_id, transition)
                     .await?
                 {
@@ -362,6 +392,19 @@ async fn set_status(
                         // phones registered under those sessions must not come
                         // back to life on reinstatement (#2677).
                         if transition == StatusTransition::Suspend {
+                            super::agent_invites::close_locked_invites_in_tx(
+                                conn,
+                                &agent_invites,
+                                momo_auth::AgentInviteClosedReason::AgentNotEligible,
+                            )
+                            .await?;
+                            super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                None,
+                            )
+                            .await?;
                             // ADR-0236 D8 (#8191): what their tools hold is let go of, and stays so when
                             // they are reinstated.
                             super::work_item_take::let_go_for_member_in_tx(
@@ -528,6 +571,26 @@ pub async fn remove(
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                // #4636, then ADR-0162 증보 18 IV4: as in `set_status`. An owner removing their own
+                // personal agent passes here (#6651 R05).
+                if let Err(error) = momo_settings::precheck_member_removal_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_id,
+                    target_id,
+                    ban,
+                )
+                .await?
+                {
+                    return Ok(Err(lifecycle_http(error)));
+                }
+                momo_settings::lock_membership_mutation(conn, workspace_id).await?;
+                let agent_invites = super::agent_invites::lock_invites_of_party_in_tx(
+                    conn,
+                    workspace_id,
+                    momo_auth::AgentInviteParty::Agent(target_id),
+                )
+                .await?;
                 match remove_workspace_member_in_tx(
                     conn,
                     workspace_id,
@@ -539,6 +602,19 @@ pub async fn remove(
                 .await?
                 {
                     Ok(applied) => {
+                        super::agent_invites::close_locked_invites_in_tx(
+                            conn,
+                            &agent_invites,
+                            momo_auth::AgentInviteClosedReason::AgentNotEligible,
+                        )
+                        .await?;
+                        super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            None,
+                        )
+                        .await?;
                         // ADR-0236 D8 (#8191): what their tools hold is let go of.
                         super::work_item_take::let_go_for_member_in_tx(
                             conn,
@@ -1130,6 +1206,14 @@ pub async fn leave_channel(
                                         "archived": applied.archived.to_string(),
                                     }),
                                 ),
+                        )
+                        .await?;
+                        // ADR-0162 증보 18 IV4: the leaver's unentered invites to this channel end.
+                        super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                            conn,
+                            workspace_id,
+                            member_id,
+                            Some(channel_id),
                         )
                         .await?;
                         if applied.kind == "private" {
