@@ -121,9 +121,15 @@ import {createDockFollow, DockFollowContext, type DockFollow} from './dockFollow
 // none of the three reads the keyboard — the lift is the native pane's, as one unit.
 //
 // What this component owns of that sum is **nothing**: no padding or margin on the
-// list wrapper or the dock wrapper, and the dock is a flow sibling that never
-// overlaps the list. That is the "마지막 행이 알약에 가려지지 않는다" guarantee, and
-// the test fails if either wrapper starts paying a spacer (a safe-area inset, say).
+// list wrapper or the dock wrapper, and the dock is a flow sibling: the list's
+// VIEWPORT ends at the dock's top edge. That is the "마지막 행이 알약에 가려지지 않는다"
+// guarantee, and the test fails if either wrapper starts paying a spacer (a safe-area
+// inset, say).
+//
+// What passes under the dock is only the drawing (#8126): `Timeline` lays its scroll view
+// `UNDER_DOCK` longer than this slot and ends its content with the same amount, so rows
+// scrolled past the dock's top edge show behind the pill instead of stopping at a band.
+// The two cancel out: the distance to the end, 「최신으로」 and the follow rules do not change.
 // =============================================================================
 
 /**
@@ -151,15 +157,26 @@ export function keyboardPaneLift(keyboardHeight: number, bottomInset: number): n
   return Math.max(0, keyboardHeight - Math.max(0, restingBottomPadding(bottomInset) - KEYBOARD_GAP));
 }
 
+/** 옅어지기 시작해서 바닥색이 되기까지(#8126). 입력 알약의 위 끝에서 아래 끝까지다. */
+const FADE_REACH = 58;
+/** 자판이 오를 때 드러나는 아래쪽까지 덮는 여유. */
+const KEYBOARD_ROOM = space.xl;
+
 export function ConversationLayout({
   list,
   composer,
   resetPanel = false,
+  floor,
 }: {
   list: React.ReactNode;
   composer: React.ReactNode;
   /** 참이 되면 열려 있던 키보드 자리 창(이모티콘 등)을 닫는다(#6028 — 검색을 열 때 창이 뒤에 남아 입력창이 뜨지 않게). */
   resetPanel?: boolean;
+  /**
+   * 대화 바닥의 색(#8126). 주면 목록이 입력창 밑으로 지나가는 자리를 이 색으로 옅게 덮는다. 배경 사진처럼 한 색이 아닌 바닥이면 주지 않는다 —
+   * 칠하면 사진 위에 띠가 다시 생긴다.
+   */
+  floor?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
@@ -216,7 +233,19 @@ export function ConversationLayout({
             testID="conversation-list">
             {list}
           </View>
-          <View testID="composer-dock">{composer}</View>
+          <View testID="composer-dock">
+            {floor === undefined ? null : (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.fade,
+                  {bottom: -(resting + KEYBOARD_ROOM), experimental_backgroundImage: `linear-gradient(180deg, ${floor}00 0%, ${floor} ${FADE_REACH}px)`},
+                ]}
+                testID="composer-fade"
+              />
+            )}
+            {composer}
+          </View>
           {panelOpen ? (
             <>
               <View style={{height: lift}} onLayout={keyboardOutOfTheWay} testID="composer-panel-room" />
@@ -239,6 +268,8 @@ const buildStyles = (_color: Palette) => StyleSheet.create({
   clip: {flex: 1, overflow: 'hidden'},
   root: {flex: 1},
   list: {flex: 1},
+  // 목록은 도크 밑으로 지나간다(#8126). 도크 맨 위(작성 중 줄 · 빈 여백)는 비치고, 알약 뒤부터 옅어진다.
+  fade: {position: WORD.absolute, left: 0, right: 0, top: space.sm},
   // 키보드 자리의 창(#5452): 화면 바닥에 붙어 키보드가 있던 자리를 채운다. 도크 밑의 빈 칸(`composer-panel-room`)은 흐름이고 이 칸은 그 위에 겹쳐 서는 그림이다.
   slot: {position: WORD.absolute, left: 0, right: 0, bottom: 0},
 });

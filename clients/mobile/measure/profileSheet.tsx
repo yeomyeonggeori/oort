@@ -1,25 +1,37 @@
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {RosterMember} from '@momo/core/lib/api';
-import React from 'react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import React, {useMemo, useState} from 'react';
+import {StyleSheet, View} from 'react-native';
+
+import type {Channel, Message} from '@momo/core/lib/api';
+import {Screen} from '../src/design/atoms';
+import {Composer} from '../src/features/conversation/Composer';
+import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
+import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
+import type {MessageRowActions} from '../src/features/conversation/MessageRow';
+import {PersonLayer, type PersonView} from '../src/features/conversation/PersonLayer';
+import {Timeline} from '../src/features/conversation/Timeline';
+import {SessionProvider} from '../src/session/useSession';
 
 import {AvatarViewer} from '../src/features/directory/AvatarViewer';
-import {MemberProfileSheet} from '../src/features/directory/MemberProfileSheet';
+import {MemberFaceCard} from '../src/features/directory/MemberFaceCard';
 import {Backdrop} from './sheetKit';
 
 // =============================================================================
-// 다른 사람 프로필 시트의 캡처 표면 (#4319). 배송되는 `MemberProfileSheet` 에 고정 데이터를 건넨다(상태 점은 부모가 core 로 판정해
-// 넘기는 값이라 여기서는 판정된 값을 그대로 준다).
+// 얼굴 카드의 캡처 표면 (#4319 → #8126). 배송되는 `MemberFaceCard` 에 고정 데이터를 건넨다(상태 점은 부모가 core 로 판정해 넘기는 값이라 여기서는
+// 판정된 값을 그대로 준다). 진짜 대화에서 얼굴을 눌러 여닫는 것은 `SHELL-HOME` 에서 대화를 열어 잰다.
 //
 //   -momoMeasure PROFILESHEET-<이름>   (라이트: LIGHT-PROFILESHEET-<이름>)
 //
-//   photo        사진이 있는 사람 — 큰 얼굴(눌리면 크게 보기)·상태 칩(자리 비움)·한 줄 상태(만료 안 됨)·메시지/멘션 복사 타일
-//   initial      사진이 없는 사람 — 이니셜 얼굴(단추가 아니다)·칩 없음·한 줄 상태 없음
-//   email        이니셜 + **이메일 자리**(값을 준 호스트의 모양 — 지금 대화 화면은 주지 않는다)
-//   agent        에이전트 — 둥근 사각 얼굴·생존 칩·세 타일(에이전트 정보)·관리자 줄
-//   self         나 — DM 타일 자리에 「설정 열기」
-//   unavailable  초대됨 멤버 — 칩이 낱말을 말하고 DM 타일 대신 까닭 두 줄
-//   offline      오프라인 — DM 타일 대신 까닭 두 줄
-//   viewer       프로필 사진 크게 보기(`AvatarViewer`) — 시트가 아니라 전체 화면
+//   photo        사진이 있는 사람 — 상태 칩(자리 비움) · 한 줄 상태 · 메시지 · 멘션 · 프로필
+//   initial      사진이 없는 사람 — 이니셜 얼굴 · 칩 없음
+//   agent        에이전트 — 둥근 사각 얼굴 · 생존 칩 · 메시지 · 맡기기 · 프로필
+//   self         나 — 설정 · 멘션
+//   unavailable  초대됨 멤버 — 칩이 낱말을 말하고 메시지 대신 까닭 두 줄
+//   offline      오프라인 — 메시지 대신 까닭 두 줄
+//   live[-dm]    진짜 머리 · 목록 · 입력창에서 얼굴을 눌러 카드 → 프로필 → 메시지까지(`dm` 은 이미 1:1 이 있는 사람). 서버가 없어 보내기는 실패한다
+//   viewer       프로필 사진 크게 보기(`AvatarViewer`) — 카드가 아니라 전체 화면
 //
 // 사진은 **합성 그라데이션**(64×64 PNG, `data:` 주소)이다 — 실제 사람 사진이 아니고, 서버·내려받기 없이 `Avatar` 가 이미지로 싣는다.
 // 그래서 이 캡처는 업로드 사진의 베어러 내려받기 길(`memberAvatarImage.ts`)은 지나지 않는다.
@@ -171,20 +183,18 @@ function Sheet({
   member,
   online = true,
   status = null,
-  email,
-  onOpenAgent,
+  onDelegate,
   onOpenSettings,
 }: {
   member: RosterMember;
   online?: boolean;
-  status?: React.ComponentProps<typeof MemberProfileSheet>['status'];
-  email?: string;
-  onOpenAgent?: () => void;
+  status?: React.ComponentProps<typeof MemberFaceCard>['status'];
+  onDelegate?: () => void;
   onOpenSettings?: () => void;
 }): React.JSX.Element {
   return (
     <Backdrop>
-      <MemberProfileSheet
+      <MemberFaceCard
         member={member}
         directory={DIRECTORY}
         selfMemberId={SELF_ID}
@@ -193,10 +203,10 @@ function Sheet({
         dmError={null}
         status={status}
         nowMs={NOW}
-        email={email}
         onClose={noop}
-        onOpenDm={noop}
-        onOpenAgent={onOpenAgent}
+        onMessage={noop}
+        onOpenProfile={noop}
+        onDelegate={onDelegate}
         onOpenSettings={onOpenSettings}
         onEnlargeAvatar={noop}
       />
@@ -204,18 +214,90 @@ function Sheet({
   );
 }
 
+const LIVE_CHANNEL = 'live';
+const DM = {id: 'live-dm', workspaceId: WS, kind: 'dm', memberIds: [SELF_ID, SEOYEON.id], muted: false} as unknown as Channel;
+const LIVE_MEMBERS = [SELF, SEOYEON, MINSU, {...HELPER, channelIds: [LIVE_CHANNEL]}];
+const LIVE_DIRECTORY = makeDirectory(LIVE_MEMBERS);
+const LINES: [string, string][] = [
+  [SEOYEON.id, '오늘 공개 전에 확인할 것 세 가지만 정리해 주실 수 있어요?'],
+  [SELF_ID, '네! 배너, 받기 단추, 폰 글자 크기요'],
+  [MINSU.id, '폰은 제가 볼게요'],
+  [SELF_ID, '고마워요'],
+  [HELPER.id, '세 가지 모두 확인했어요. 받기 단추는 큰 글자에서 두 줄이 돼요.'],
+  [SEOYEON.id, '글자 크게 해도 안 잘려요. 배너도 그대로고요'],
+  [SELF_ID, '그럼 오늘 다섯 시에 공개해요'],
+  [MINSU.id, '좋아요'],
+];
+const LIVE_MESSAGES = LINES.map(([author, body], at) => ({
+  id: `00000000-0000-7000-8000-00000000e${String(at).padStart(3, '0')}`,
+  channelId: LIVE_CHANNEL, seq: at + 1, hlcTs: at + 1, hlcCount: 0, authorMemberId: author, type: 'text', body, state: 'sent',
+  createdAtMs: NOW - (LINES.length - at) * 11 * 60_000,
+})) as Message[];
+
+function LiveFaces({dm}: {dm: boolean}): React.JSX.Element {
+  const [person, setPerson] = useState<PersonView | null>(null);
+  const [client] = useState(() => new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}}));
+  const actions = useMemo<MessageRowActions>(
+    () => ({
+      myMemberId: SELF_ID,
+      onToggleReaction: async () => {},
+      onEdit: async () => {},
+      onDelete: async () => {},
+      onOpenProfile: (memberId, from) => setPerson({memberId, view: 'card', from}),
+    }),
+    [],
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <SessionProvider member={{id: SELF_ID, workspaceId: WS, kind: 'human', displayName: SELF.displayName, handle: SELF.handle}}>
+        <Screen style={liveStyles.screen}>
+          {/* 대화 화면의 틀과 같다 — 머리의 `zIndex` 가 이 안에서만 겨룬다(#4292). */}
+          <View collapsable={false} style={liveStyles.fill} testID="live-column">
+            <ConversationHeader title="공개 준비" memberCount="4명" kind="public" directory={LIVE_DIRECTORY} onBack={noop} onOpenMenu={noop} onOpenInfo={noop} onOpenSearch={noop} railStatus="connected" />
+            <ConversationLayout
+              list={<Timeline messages={LIVE_MESSAGES} directory={LIVE_DIRECTORY} status="ready" channelKind="public" myMemberId={SELF_ID} nowMs={NOW} actions={actions} />}
+              composer={<Composer recipient="place" channelLabel="공개 준비" directory={LIVE_DIRECTORY} onSend={noop} />}
+            />
+          </View>
+          {person !== null ? (
+            <PersonLayer
+              key={person.memberId}
+              person={person}
+              onChange={setPerson}
+              workspaceId={WS}
+              channelId={LIVE_CHANNEL}
+              selfMemberId={SELF_ID}
+              peerId={null}
+              dms={dm ? [DM] : []}
+              directory={LIVE_DIRECTORY}
+              online
+              nowMs={NOW}
+              onOpenInfo={noop}
+              onDelegateWork={noop}
+              onOpenAgent={noop}
+              onOpenSettings={noop}
+              onEnlargeAvatar={noop}
+            />
+          ) : null}
+        </Screen>
+      </SessionProvider>
+    </QueryClientProvider>
+  );
+}
+
+const liveStyles = StyleSheet.create({screen: {paddingTop: 0}, fill: {flex: 1}});
+
 export function ProfileSheetSurface({which}: {which: string}): React.JSX.Element {
+  if (which.startsWith('live')) return <LiveFaces dm={which.includes('dm')} />;
   switch (which) {
     case 'initial':
       return <Sheet member={MINSU} />;
-    case 'email':
-      return <Sheet member={MINSU} email="minsu@dalmuri.example" />;
     case 'agent':
       return (
         <Sheet
           member={HELPER}
           status={{tone: 'ok', label: '응답함 3분 전'}}
-          onOpenAgent={noop}
+          onDelegate={noop}
         />
       );
     case 'self':

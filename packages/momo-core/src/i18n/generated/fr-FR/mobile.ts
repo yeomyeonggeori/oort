@@ -276,6 +276,36 @@ export const catalog: MessageCatalog = {
       "value": "2+ caractères"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "Confier"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "Mention"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "Message"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "Profil"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "Réglages"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 1,
@@ -573,10 +603,512 @@ export const catalog: MessageCatalog = {
       "value": "Ouverture du menu de partage"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "Voir les "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " canaux"
+    }
+  ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "Annuler cette demande ?"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "Annulation…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "Vous pourrez refaire la même demande."
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "Échec de l’annulation. Réessayez."
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "Seuls les membres de cette conversation peuvent l’annuler."
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "La garder"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "Cette demande est déjà terminée"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "Annuler la demande"
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "Canaux"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "Demande annulée"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "Notifications désactivées"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "Épinglé en haut"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "Marqué comme lu"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "Notifications activées"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "Désépinglé"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "Marqué comme non lu"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "Rien pour l’instant"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "Tout est lu"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "Échec de la modification. Réessayez."
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "label"
+            },
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conversation non lue"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "label"
+            },
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conversations non lues"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "Filtrer les conversations"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "Aller à une lettre"
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouveau message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouveaux messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "Aucun message pour l’instant"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les messages"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "Personnes"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "Épingler"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "Conversations épinglées"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez plus rien épingler."
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "Lu"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "Tout voir"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "Non lus"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "Agents non lus"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "Canaux non lus"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "Personnes non lues"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "Désépingler"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "Non lus"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "En attente de vous : "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " travaille"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "Hier"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
       "value": "Annuler"
+    }
+  ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "Il faudra une nouvelle invitation. Si vous êtes le dernier membre, le canal est archivé."
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "Un administrateur devra vous rajouter."
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "Désactiver les notifications"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "Activer les notifications"
+    }
+  ],
+  "mobile.profile.addAgentBlocked": [
+    {
+      "type": 0,
+      "value": "Vous avez un message non envoyé. Envoyez-le ou effacez-le, puis choisissez à nouveau."
+    }
+  ],
+  "mobile.profile.addAgentClose": [
+    {
+      "type": 0,
+      "value": "Fermer Ajouter un agent"
+    }
+  ],
+  "mobile.profile.addAgentLead": [
+    {
+      "type": 0,
+      "value": "Choisissez-en un pour insérer son nom dans la zone de message. À l’envoi, l’autre personne est d’abord consultée."
+    }
+  ],
+  "mobile.profile.huddle": [
+    {
+      "type": 0,
+      "value": "Huddle"
+    }
+  ],
+  "mobile.profile.more": [
+    {
+      "type": 0,
+      "value": "Plus"
+    }
+  ],
+  "mobile.profile.moreClose": [
+    {
+      "type": 0,
+      "value": "Fermer Plus"
+    }
+  ],
+  "mobile.profile.notifications": [
+    {
+      "type": 0,
+      "value": "Notifications"
+    }
+  ],
+  "mobile.profile.notificationsOff": [
+    {
+      "type": 0,
+      "value": "Désactivées"
+    }
+  ],
+  "mobile.profile.search": [
+    {
+      "type": 0,
+      "value": "Rechercher"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "Mettre à jour"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "Mettre à jour, nouvelle version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "Fermer la mise à jour"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "Mise à jour"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "Mettez à jour oort dans l’App Store."
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir l’App Store. Ouvrez l’app App Store depuis l’écran d’accueil."
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "Ouvrir l’App Store"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "Touchez Mettre à jour dans l’app TestFlight."
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir TestFlight. Ouvrez l’app TestFlight depuis l’écran d’accueil."
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "Ouvrir TestFlight"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "Nouvelle version "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ]
 };

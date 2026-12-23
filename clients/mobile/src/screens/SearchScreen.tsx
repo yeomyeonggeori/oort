@@ -1,6 +1,7 @@
 import {isSearchable} from '@momo/core/features/search/searchModel';
 import {
   channelLabel,
+  dmFace,
   dmPeer,
   memberNameParts,
   missingMemberLabelKey,
@@ -211,7 +212,7 @@ export default function SearchScreen({
         channelId: channel.id,
         title: channelLabel(formatMessage, channel, directory, member.id),
         kind: channel.kind === 'dm' ? 'dm' : channel.kind === 'private' ? 'private' : 'channel',
-        peerId: dmPeer(channel, directory, member.id)?.id ?? null,
+        faceId: dmFace(channel, directory, member.id)?.id ?? null,
       });
     }
     return tiles;
@@ -226,7 +227,7 @@ export default function SearchScreen({
           channel.kind === 'private' ? 'search.picker.channelPrivate' : 'search.picker.channelPublic',
         ),
         kind: channel.kind === 'private' ? ('private' as const) : ('channel' as const),
-        peerId: null,
+        faceId: null,
       }))
       .sort((a, b) => byChannelName(a.title, b.title));
     const dms: PickerItem[] = groups.dms
@@ -237,7 +238,7 @@ export default function SearchScreen({
           title: channelLabel(formatMessage, dm, directory, member.id),
           subtitle: formatMessage(peer?.kind === 'agent' ? 'search.picker.agent' : 'search.picker.dm'),
           kind: 'dm' as const,
-          peerId: peer?.id ?? null,
+          faceId: dmFace(dm, directory, member.id)?.id ?? null,
         };
       })
       .sort((a, b) => a.title.localeCompare(b.title, 'ko'));

@@ -1040,8 +1040,10 @@ describe('층의 움직임 배선 — 셸 안에서 (#4457)', () => {
     releaseMotion = await pinReduceMotion(false);
     const timing = jest.spyOn(Animated, 'timing');
     await openPage();
-    expect(timing.mock.calls.map(call => call[1])).toContainEqual(
-      expect.objectContaining({toValue: 0, duration: LAYER_RISE_MS}),
+    await waitFor(() =>
+      expect(timing.mock.calls.map(call => call[1])).toContainEqual(
+        expect.objectContaining({toValue: 0, duration: LAYER_RISE_MS}),
+      ),
     );
 
     timing.mockClear();
@@ -1063,8 +1065,10 @@ describe('층의 움직임 배선 — 셸 안에서 (#4457)', () => {
     timing.mockClear();
     fireEvent.press(screen.getByTestId('profile-theme-row'));
     expect(screen.getByTestId('settings-sub-pane')).toBeTruthy();
-    expect(timing.mock.calls.map(call => call[1])).toContainEqual(
-      expect.objectContaining({toValue: 0, duration: LAYER_PUSH_MS}),
+    await waitFor(() =>
+      expect(timing.mock.calls.map(call => call[1])).toContainEqual(
+        expect.objectContaining({toValue: 0, duration: LAYER_PUSH_MS}),
+      ),
     );
 
     timing.mockClear();

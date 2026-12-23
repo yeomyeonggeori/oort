@@ -12,21 +12,62 @@ import {formatFailureWithReason, NetworkError, networkErrorMessage} from '@momo/
 import React, {useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {HOME_ICONS} from '../../design/icons';
+import {PageSheet} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
 import {GroupLabel, InputPill, SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {space} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {ChannelNameStatus} from './ChannelNameStatus';
+import {ignoreDiscard} from './DmLeaveConfirm';
+import type {ChannelRowActions} from './useChannelRowActions';
 
 // =============================================================================
-// 「이름 바꾸기」 단계 (ADR-0225 D10 · D13, #5835). 채널 행 시트와 대화 ⋮ 시트가 같은 이 몸을 쓴다 — 시트 안에서 메뉴 대신 서는 단계이고
-// (나가기 확인 단계와 같은 관례), 머리는 이 단계의 것이다: **✓ = 바꾸기**(이름이 그대로거나 거절이면 흐림), **원형 X = 닫기**(보내는 중에는
+// 「이름 바꾸기」 시트 (ADR-0225 D10 · D13, #5835). 채널 줄 메뉴와 대화 ⋮ 메뉴에서 고르면 메뉴가 다 내려간 뒤에 선다(#8126) — 글 칸이 있어 메뉴 안에
+// 서지 않는다. 보내는 중에는 닫는 길이 잠긴다. 머리: **✓ = 바꾸기**(이름이 그대로거나 거절이면 흐림), **원형 X = 닫기**(보내는 중에는
 // 흐려지고 잠김으로 읽힌다 — #5903). 이름 칸은 새 채널 시트와 같은 사전 키 · 같은 줄 약속(`ChannelNameStatus`)이다: 칸은 친 그대로,
 // 친 것과 저장될 이름이 다를 때만 「#… 이름으로 바뀌어요」, 거절은 같은 자리, 높이는 예약.
 // =============================================================================
 
-export function RenameChannelBody({
+export function RenameChannelSheet({
+  current,
+  rename,
+  onConfirm,
+  onClearFailure,
+  onClose,
+  testIDPrefix,
+}: {
+  current: string;
+  rename: NonNullable<ChannelRowActions['rename']>;
+  onConfirm: (name: string) => void;
+  onClearFailure: () => void;
+  onClose: () => void;
+  testIDPrefix: string;
+}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
+  return (
+    <PageSheet
+      height="fit"
+      onClose={onClose}
+      accessibilityLabel={formatMessage('channels.rename.title')}
+      scrimLabel={formatMessage('channels.browse.close')}
+      scrimTestID={`${testIDPrefix}-backdrop`}
+      dirty={rename.pending}
+      onDiscardPrompt={ignoreDiscard}
+      testID={`${testIDPrefix}-sheet`}>
+      <RenameChannelBody
+        current={current}
+        pending={rename.pending}
+        failure={rename.failure}
+        onSubmit={onConfirm}
+        onEdit={onClearFailure}
+        testIDPrefix={testIDPrefix}
+      />
+    </PageSheet>
+  );
+}
+
+function RenameChannelBody({
   current,
   pending,
   failure,

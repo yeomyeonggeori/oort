@@ -190,6 +190,7 @@ import {replyHomeCopy} from '@momo/core/features/timeline/replyHomeCopy';
 import {replyHomeLineOf} from '@momo/core/features/timeline/threadHome';
 import {appNote} from './appVoice';
 import {Avatar} from './Avatar';
+import {withFaceOrigin, type FaceOrigin} from '../directory/faceOrigin';
 import {ApprovalAvatarPreview} from './ApprovalAvatarPreview';
 import {LINK_CARD} from './linkCardDesign';
 import {bubbleColumn, bubbleStack, CONV, joinBody} from './convDesign';
@@ -2606,7 +2607,8 @@ export interface MessageRowActions {
   /** The gesture was used at least once, so the hint can retire itself. */
   onLongPressUsed?: () => void;
   /** 작성자 신원을 연다. 사람은 프로필 시트, 에이전트는 기존 상세 표면으로 간다. */
-  onOpenProfile?: (memberId: string) => void;
+  /** `from` 은 누른 얼굴의 자리다 — 카드가 거기서 자란다(#8126). */
+  onOpenProfile?: (memberId: string, from?: FaceOrigin) => void;
   /**
    * 이 메시지의 링크 미리보기를 **모두에게서** 지운다(#4883, 작성자 전용 — 서버가 403 으로 같은 규칙을 지킨다). 없으면
    * 링크 시트에 지우기 행이 서지 않는다(채널이 없는 표면). 실패하면 던지고, 시트가 확인 단계 안에서 문장으로 말한다.
@@ -2698,6 +2700,11 @@ export interface MessageRowProps {
   onResend?: (message: Message) => void;
   /** Absent on read-only surfaces (the measurement harness, search previews). */
   actions?: MessageRowActions;
+  /**
+   * 보는 사람. 행동(`actions`)을 싣지 않지만 카드에 답하는 자리(「바로 시키기」 시트, #8125)가 넣는다: 승인 · 제안 카드가 「나에게 온
+   * 것」인지는 이 값으로 정한다. `actions` 가 있으면 그쪽이 이긴다.
+   */
+  viewerMemberId?: string;
   /**
    * The reply rollup to draw, folded from the server's and this client's own
    * (`threadContext.rollupFor`). Absent on a surface that has no list around it
@@ -2922,7 +2929,9 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   signalState,
   channels,
   resolvedOriginRefs,
+  viewerMemberId,
   } = rowProps;
+  const readerId = actions?.myMemberId ?? viewerMemberId;
   const styles = useStyles(buildStyles);
   /** 꾹 눌러 떠 있는 사본인가(#8126) · 스레드 화면의 원글인가. */
   const isHeld = useHeldMessage(), isLead = useContext(ThreadLeadContext);
@@ -3007,7 +3016,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     delegate: teamAiDelegate,
     workspaceId: actions?.workspaceId,
     channelId: message.channelId,
-    viewerMemberId: actions?.myMemberId,
+    viewerMemberId: readerId,
     sourceBody:
       teamAiDelegate === null
         ? null
@@ -3050,7 +3059,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     }
     const read = readApprovalCard(card, {
       formatMessage,
-      viewerMemberId: actions?.myMemberId,
+      viewerMemberId: readerId,
       approvalGates,
       approvalReceipts,
       approvalOffline,
@@ -3058,13 +3067,14 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     });
     if (read.note !== null || read.approval === null) return null;
     if (hasRequestBundle(card)) {
-      const bundle = phoneRequestBundle(formatMessage, card, directory, actions?.myMemberId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
+      const bundle = phoneRequestBundle(formatMessage, card, directory, readerId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
       if (!bundle.canDecide || (bundle.decisionMode === 'open' && actions?.onOpenDecision)) return null;
     }
     // 실행할 호스트가 하나도 없는 스폰 승인은 버튼도 꺼져 있다. 로터에도 세우지 않는다.
     return {canApprove: spawnHostGate(card.execution).canApprove};
   }, [
     presentation.card,
+    readerId,
     approvalGates,
     approvalReceipts,
     approvalOffline,
@@ -3084,7 +3094,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     if (card?.kind !== 'approval') return null;
     const read = readApprovalCard(card, {
       formatMessage,
-      viewerMemberId: actions?.myMemberId,
+      viewerMemberId: readerId,
       approvalGates,
       approvalReceipts,
       approvalOffline,
@@ -3093,7 +3103,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     return openableMessagePreview(card, read.settledStatus, onOpenMessage !== undefined);
   }, [
     presentation.card,
-    actions?.myMemberId,
+    readerId,
     approvalGates,
     approvalReceipts,
     approvalOffline,
@@ -3195,7 +3205,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const locale = useLocaleService();
   const renotifyState = useMobileMentionRenotifyForMessage(
     actions?.workspaceId,
-    actions?.myMemberId,
+    readerId,
     message.channelId,
     message.id,
   );
@@ -3240,7 +3250,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     isMarkedReply && !deleted && message.rootId !== undefined
       ? replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
           directory,
-          myMemberId: actions?.myMemberId,
+          myMemberId: readerId,
           formatMessage,
         }).header
       : null;
@@ -3696,7 +3706,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   ]);
 
   const signal = useMemo(() => parseSignalMessage(message), [message]);
-  const signalScopeKey = `${actions?.workspaceId ?? ''}|${message.channelId}|${message.id}|${signal?.id ?? ''}|${actions?.myMemberId ?? ''}`;
+  const signalScopeKey = `${actions?.workspaceId ?? ''}|${message.channelId}|${message.id}|${signal?.id ?? ''}|${readerId ?? ''}`;
   const signalScopeRef = useRef(signalScopeKey);
   signalScopeRef.current = signalScopeKey;
   const [signalStateOverride, setSignalStateOverride] = useState<{
@@ -3843,7 +3853,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   // 서버 사본으로 바뀔 때 판정이 갈리면 말풍선이 왼쪽으로 건너뛴다.
   const rowBubble =
     signal === null &&
-    (shape?.mine ?? (standby || (actions?.myMemberId !== undefined && uuidEq(message.authorMemberId, actions.myMemberId))))
+    (shape?.mine ?? (standby || (readerId !== undefined && uuidEq(message.authorMemberId, readerId))))
       ? 'mine'
       : 'other';
   // 내 글은 오른쪽(#6187, 시안 6 B1): 얼굴 · 이름 줄이 없고, 시각 · 상태 칩은 말풍선 왼쪽 아래 칸(`BubbleSideMeta`)에 선다.
@@ -3921,7 +3931,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const originAnswer = originFirst && hasOriginStub
     ? resolvedOriginRef(message, resolvedOriginRefs, {ignoreInline: resolvedOriginRefs !== undefined})
     : null;
-  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: actions?.myMemberId, formatMessage}).spoken : null;
+  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: readerId, formatMessage}).spoken : null;
   const rowLabel = [
       rowAccessibilityLabel({
       formatMessage,
@@ -4073,7 +4083,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 onPress={event => {
                   event?.stopPropagation();
                   if (longPress.consumeTap()) return;
-                  actions.onOpenProfile?.(message.authorMemberId);
+                  withFaceOrigin(event, from =>
+                    from ? actions.onOpenProfile?.(message.authorMemberId, from) : actions.onOpenProfile?.(message.authorMemberId));
                 }}
                 style={({pressed}) => [pressed && styles.pressed]}
                 testID="profile-avatar-target">
@@ -4116,7 +4127,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         ) : null}
 
         {originFirst && hasOriginStub && originAnswer !== null ? (
-          <OriginLine originRef={originAnswer} directory={directory} channels={channels} myMemberId={actions?.myMemberId} end={sideMine} />
+          <OriginLine originRef={originAnswer} directory={directory} channels={channels} myMemberId={readerId} end={sideMine} />
         ) : null}
 
         {/* 답글 표식 — 답글 아이콘과 함께 본문과 구분되어 바로 읽히도록 별도 줄로 둔다.
@@ -4128,7 +4139,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             rootId={message.rootId}
             root={replyParent ?? null}
             directory={directory}
-            myMemberId={actions?.myMemberId}
+            myMemberId={readerId}
             end={sideMine}
             onOpen={
               replyParent && actions?.onOpenThread
@@ -4202,7 +4213,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 corners={join?.body ?? shape?.corners}
                 body={body}
                 directory={directory}
-                selfMemberId={actions?.myMemberId}
+                selfMemberId={readerId}
                 mentionTap={mentionTap}
                 // ===================================================
                 // 규칙: **모든 행에 텍스트를 꺼내는 길이 정확히 하나** (goal U4-b)
@@ -4238,7 +4249,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
               />
             ) : presentation.card ? (
               <AgentCard
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
                 expressionCards={expressionCards}
                 card={presentation.card}
                 directory={directory}
@@ -4260,18 +4271,18 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             {suggestion?.commandId === 'settings.open' ? (
               <SettingsOpenSuggestion
                 card={suggestion}
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
               />
             ) : isWorkRequestCard ? (
               <WorkRequestSuggestion
                 card={suggestion}
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
                 onOpen={actions?.onOpenWorkRequest}
               />
             ) : suggestion ? (
               <AiConnectSuggestion
                 card={suggestion}
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
                 offline={approvalOffline === true}
               />
             ) : null}
@@ -4281,7 +4292,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 suggestion={externalConnect}
                 directory={directory}
                 authorMemberId={message.authorMemberId}
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
               />
             ) : null}
 
@@ -4531,7 +4542,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             runs={runStatus}
             directory={directory}
             requesterId={message.authorMemberId}
-            viewerId={actions?.myMemberId}
+            viewerId={readerId}
             onOpenProfile={actions?.onOpenProfile}
             end={sideMine}
           />
@@ -4976,6 +4987,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   signalState: true,
   channels: true,
   resolvedOriginRefs: true,
+  viewerMemberId: true,
 };
 
 /**
@@ -5039,6 +5051,7 @@ export function sameMessageRowProps(
     a.nowMs === b.nowMs &&
     a.onResend === b.onResend &&
     a.actions === b.actions &&
+    a.viewerMemberId === b.viewerMemberId &&
     a.replyParent === b.replyParent &&
     sameChips(a.chips, b.chips) &&
     sameRollup(a.rollup, b.rollup) &&

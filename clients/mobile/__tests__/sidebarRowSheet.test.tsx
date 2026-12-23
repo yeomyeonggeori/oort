@@ -19,13 +19,13 @@ import {DM_CLOSE_FAILURE_KEY, DM_CLOSE_KEY} from '@momo/core/features/channels/m
 import {LONG_PRESS_MS} from '@momo/core/features/timeline/longPressModel';
 import {CONV_ICONS} from '../src/design/icons';
 import {PRESS_VISUAL_DELAY_MS} from '../src/design/motion';
-import {CONFIRM_ARM_MS, ROW_END_INK_INSET} from '../src/design/sheetParts';
+import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {AGENT_LIST_ACTION_KEY} from '../src/screens/SidebarScreen';
 import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
-import {endGlyphInk} from './fixtures/endGlyphInk';
 import {installAppClock} from './fixtures/fakeClock';
+import {menuRow, menuRowKeys, pressMenuBackdrop} from './fixtures/moreMenu';
 import {flat} from './testkit';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
@@ -310,7 +310,7 @@ function longPress(testID: string, {behindLayer = false}: {behindLayer?: boolean
   fireEvent(row, 'touchStart', {nativeEvent: {pageX: 100, pageY: 200, locationX: 100, locationY: 200}});
   fireEvent(row, 'longPress');
   // 시트가 뜬 뒤 손가락이 떨어진다 — 다음 제스처가 새로 무장하려면 이 끝이 있어야 한다.
-  fireEvent(row, 'touchEnd');
+  fireEvent(row, 'touchEnd', {nativeEvent: {pageX: 100, pageY: 200}});
 }
 
 async function flush() {
@@ -321,26 +321,17 @@ async function flush() {
   });
 }
 
-const sheetKeys = () =>
-  screen
-    .queryAllByTestId(/^channel-sheet-(copy|mark|mute|close-dm|leave)/)
-    .map(node => String(node.props.testID).replace('channel-sheet-', ''));
+const sheetKeys = () => menuRowKeys('channel-sheet', /^channel-sheet-(copy|mark|mute|close-dm|leave)/);
 
 describe('길게 누르기가 시트를 연다', () => {
-  it('채널 행: 복사 셋 · 읽음 처리 · 알림 끄기 · 채널 나가기, 코어 표의 차례 그대로', async () => {
+  it('채널 행: 첫 장은 읽음 처리 · 알림 끄기 · 링크 복사, 나머지와 채널 나가기는 「더 보기」 뒤다', async () => {
     await mount();
     expect(screen.queryByTestId('channel-action-sheet')).toBeNull();
     longPress('sidebar-row-channel:ch-general');
     expect(screen.getByTestId('channel-action-sheet')).toBeTruthy();
-    expect(screen.getByTestId('channel-sheet-title')).toHaveTextContent('# general');
-    expect(sheetKeys()).toEqual([
-      'copy-name',
-      'copy-link',
-      'copy-id',
-      'mark-read',
-      'mute-toggle',
-      'leave',
-    ]);
+    expect(screen.getByLabelText('general 채널 메뉴')).toBeTruthy();
+    expect(screen.queryByTestId('channel-sheet-leave')).toBeNull();
+    expect(sheetKeys()).toEqual(['mark-read', 'mute-toggle', 'copy-link', 'copy-name', 'copy-id', 'leave']);
   });
 
   it('채널 행: 스크롤하려는 손에는 물들지 않고(지연 안에 취소되면 눌림 0프레임), 길게 누르기는 닿은 지 250ms 에 시트를 연다 (#4664)', async () => {
@@ -405,8 +396,8 @@ describe('길게 누르기가 시트를 연다', () => {
   it('DM 행: 나가기가 없다', async () => {
     await mount();
     longPress('sidebar-row-dm:ch-dm-human');
-    expect(sheetKeys()).toEqual(['copy-name', 'copy-link', 'copy-id', 'mark-read', 'mute-toggle']);
-    expect(screen.getByTestId('channel-sheet-title')).toHaveTextContent('박서연');
+    expect(sheetKeys()).toEqual(['mark-read', 'mute-toggle', 'copy-link', 'copy-name', 'copy-id']);
+    expect(screen.getByLabelText('박서연 다이렉트 메시지 메뉴')).toBeTruthy();
   });
 
   it('다 읽은 채널: 「읽지 않음으로 표시하기」, 켜진 뮤트: 「알림 켜기」', async () => {
@@ -414,14 +405,14 @@ describe('길게 누르기가 시트를 연다', () => {
     longPress('sidebar-row-channel:ch-quiet');
     expect(sheetKeys()).toContain('mark-unread');
     expect(sheetKeys()).not.toContain('mark-read');
-    expect(screen.getByTestId('channel-sheet-mute-toggle')).toHaveTextContent(/알림 꺼짐/);
+    expect(screen.getByTestId('channel-sheet-mute-toggle')).toHaveTextContent('알림 켜기');
   });
 
   it.each([
     ['켜짐 — 종(bell)', 'ch-general', CONV_ICONS.bell, 2],
     ['꺼짐 — 빗금 종(bell-off)', 'ch-quiet', CONV_ICONS.bellOff, 3],
   ] as const)(
-    '알림 줄 끝 표지 %s: 이모지 없이 20pt 그대로, 그림에서 잰 잉크가 줄 끝 열에 선다 (#5776·#5791)',
+    '알림 줄의 아이콘 %s: 지금 상태를 말하고 20pt 다 (#5776 · #8126)',
     async (_name, channelId, source, scale) => {
       const ratio = jest.spyOn(PixelRatio, 'get').mockReturnValue(scale);
       try {
@@ -432,8 +423,6 @@ describe('길게 누르기가 시트를 연다', () => {
         expect(glyphs.map(glyph => glyph.props.source)).toEqual([source]);
         expect(flat(glyphs[0].props.style)).toMatchObject({width: 20, height: 20});
         expect(row).not.toHaveTextContent(/🔔|🔕/);
-        // 이 시트의 다른 줄은 끝 글리프가 없다 — 그래도 종은 다른 시트·페이지의 셰브론·복사와 같은 열(줄 안쪽 여백 끝에서 1pt)에 선다.
-        expect(endGlyphInk(row, scale).insetPx).toBe(ROW_END_INK_INSET * scale);
       } finally {
         ratio.mockRestore();
       }
@@ -450,7 +439,7 @@ describe('길게 누르기가 시트를 연다', () => {
     await mount({selfRole: 'member'});
     longPress('sidebar-row-channel:ch-general');
     expect(sheetKeys()).toContain('leave');
-    fireEvent.press(screen.getByTestId('channel-sheet-leave'));
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet'));
     await armedPress('channel-leave-confirm-button');
     await waitFor(() => expect(screen.queryByTestId('channel-action-sheet')).toBeNull());
     expect(calls.filter(call => call.method === 'DELETE').map(call => call.url.replace(/^.*\/channels\//, ''))).toEqual([
@@ -461,7 +450,7 @@ describe('길게 누르기가 시트를 연다', () => {
   it('나가기 확인이 선 직후의 누름은 확정을 누르지 못하고, 지나면 받는다 — 목록 줄을 누른 자리에 위험 단추가 선다 (#5818 검수 High)', async () => {
     await mount({selfRole: 'member'});
     longPress('sidebar-row-channel:ch-general');
-    fireEvent.press(screen.getByTestId('channel-sheet-leave'));
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet'));
     // 같은 자리를 250ms·400ms 뒤에 한 번 더 누르는 더블탭: 확정은 받지 않는다(DELETE 0, 시트는 그대로).
     fireEvent.press(screen.getByTestId('channel-leave-confirm-button'));
     act(() => {
@@ -475,23 +464,14 @@ describe('길게 누르기가 시트를 연다', () => {
     await waitFor(() => expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(1));
   });
 
-  it('머리의 원형 X 와 배경이 시트를 닫는다 — 글자 「닫기」 줄은 없다 (#4318)', async () => {
+  it('메뉴 밖을 누르면 닫힌다 — 닫기 단추는 없다 (#8126)', async () => {
     await mount();
     longPress('sidebar-row-channel:ch-general');
-    // 닫기 단추는 글자가 아니라 원형 X 다. 이름은 옛 문장 그대로 「대화 액션 닫기」.
     expect(screen.queryByText('닫기')).toBeNull();
-    expect(screen.getByTestId('channel-sheet-close').props.accessibilityLabel).toBe('대화 액션 닫기');
-    fireEvent.press(screen.getByTestId('channel-sheet-close'));
-    // 시트는 미끄러져 나간 뒤에 사라진다(공용 그릇 `PageSheet`). 재는 것은 「닫힌다」이지 속도가 아니다.
-    await waitFor(() => expect(screen.queryByTestId('channel-action-sheet')).toBeNull(), {
-      timeout: 8000,
-    });
-    longPress('sidebar-row-channel:ch-general');
-    // 모달 시트 뒤의 배경은 보조기술 트리에서 가려지므로(`accessibilityViewIsModal`) 숨은 원소까지 찾는다.
-    fireEvent.press(screen.getByTestId('channel-sheet-backdrop', {includeHiddenElements: true}));
-    await waitFor(() => expect(screen.queryByTestId('channel-action-sheet')).toBeNull(), {
-      timeout: 8000,
-    });
+    expect(screen.getByTestId('channel-sheet-backdrop').props.accessibilityLabel).toBe('대화 액션 닫기');
+    pressMenuBackdrop('channel-sheet');
+    // 메뉴는 닫히는 움직임 뒤에 사라진다. 재는 것은 「닫힌다」이지 속도가 아니다.
+    await waitFor(() => expect(screen.queryByTestId('channel-action-sheet')).toBeNull(), {timeout: 8000});
   }, 30000);
 });
 
@@ -549,17 +529,17 @@ describe('항목이 서버에 닿는다', () => {
   it('복사: ID 는 채널 id, 이름은 행의 이름, 링크는 웹과 같은 모양', async () => {
     await mount();
     longPress('sidebar-row-channel:ch-general');
-    fireEvent.press(screen.getByTestId('channel-sheet-copy-id'));
+    fireEvent.press(menuRow('channel-sheet-copy-id', 'channel-sheet'));
     await flush();
     expect(clipboard.__box.value).toBe('ch-general');
     // 영수증: 낱말이 「복사됨」으로 뒤집힌다.
-    expect(screen.getByTestId('channel-sheet-copy-id')).toHaveTextContent('ID 복사됨');
+    expect(menuRow('channel-sheet-copy-id', 'channel-sheet')).toHaveTextContent('ID 복사됨');
 
-    fireEvent.press(screen.getByTestId('channel-sheet-copy-name'));
+    fireEvent.press(menuRow('channel-sheet-copy-name', 'channel-sheet'));
     await flush();
     expect(clipboard.__box.value).toBe('general');
 
-    fireEvent.press(screen.getByTestId('channel-sheet-copy-link'));
+    fireEvent.press(menuRow('channel-sheet-copy-link', 'channel-sheet'));
     await flush();
     expect(clipboard.__box.value).toBe(`${BASE}/#/c/ch-general`);
   });
@@ -569,7 +549,7 @@ describe('채널 나가기는 확인 단계를 지난다', () => {
   it('누르면 DELETE 가 아니라 확인이 먼저다', async () => {
     await mount();
     longPress('sidebar-row-channel:ch-general');
-    fireEvent.press(screen.getByTestId('channel-sheet-leave'));
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet'));
     expect(screen.getByTestId('channel-leave-confirm')).toBeTruthy();
     expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
     // 취소하면 항목 목록으로 돌아온다.
@@ -581,7 +561,7 @@ describe('채널 나가기는 확인 단계를 지난다', () => {
   it('확인하면 내 멤버십을 지우고, 서버가 답한 뒤에 시트가 닫힌다', async () => {
     await mount();
     longPress('sidebar-row-channel:ch-general');
-    fireEvent.press(screen.getByTestId('channel-sheet-leave'));
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet'));
     await armedPress('channel-leave-confirm-button');
     await waitFor(() => expect(calls.some(call => call.method === 'DELETE')).toBe(true));
     const del = calls.find(call => call.method === 'DELETE')!;
@@ -596,7 +576,7 @@ describe('채널 나가기는 확인 단계를 지난다', () => {
     longPress('sidebar-row-channel:ch-general', {behindLayer: true});
     // 시트는 덮인 탭 판(사이드바) 안에서 그려지는 RN `Modal` 이다. 기기에서는 다른 창이라 틀의 숨김이 닿지 않지만 RNTL 은 리액트 조상을
     // 따라 숨김을 물려받으므로, 지름길로 연 이 시트 안의 찾기·「없다」 단정은 숨은 것까지 본다(#5546).
-    fireEvent.press(screen.getByTestId('channel-sheet-leave', BEHIND));
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet', BEHIND));
     await armedPress('channel-leave-confirm-button', BEHIND);
     // DELETE 가 나간 뒤에 걷힘을 기다린다. 확인 버튼 직후 곧장 「걷힘」 만 기다리면 waitFor 가 그 조건이
     // 첫 검사에서 거짓인 채 제한 시간 끝의 마지막 검사에서야 참이 되어(로컬에서도 ~1.1s), 부하가 걸린 CI 에서는
@@ -610,7 +590,7 @@ describe('채널 나가기는 확인 단계를 지난다', () => {
     fireEvent.press(screen.getByTestId('sidebar-row-channel:ch-quiet'));
     await waitFor(() => expect(screen.getByTestId('conversation-pane')).toBeTruthy());
     longPress('sidebar-row-channel:ch-general', {behindLayer: true});
-    fireEvent.press(screen.getByTestId('channel-sheet-leave', BEHIND));
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet', BEHIND));
     await armedPress('channel-leave-confirm-button', BEHIND);
     await waitFor(() => expect(calls.some(call => call.method === 'DELETE')).toBe(true));
     await waitFor(() => expect(screen.queryByTestId('channel-action-sheet', BEHIND)).toBeNull());
@@ -620,7 +600,7 @@ describe('채널 나가기는 확인 단계를 지난다', () => {
   it('403: 확인 단계가 그대로 서서 이유를 말한다 — 시트가 사라지지 않는다', async () => {
     await mount({leaveStatus: 403});
     longPress('sidebar-row-channel:ch-general');
-    fireEvent.press(screen.getByTestId('channel-sheet-leave'));
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet'));
     await armedPress('channel-leave-confirm-button');
     await waitFor(() => expect(screen.getByTestId('channel-leave-error')).toBeTruthy());
     expect(screen.getByTestId('channel-leave-error')).toHaveTextContent(/나갈 수 없어요/);
@@ -630,7 +610,7 @@ describe('채널 나가기는 확인 단계를 지난다', () => {
   it('404: 이미 나간 채널이다 — 문장을 세우지 않고 시트를 닫는다(웹과 같다) (#5818 검수 r2)', async () => {
     await mount({leaveStatus: 404});
     longPress('sidebar-row-channel:ch-general');
-    fireEvent.press(screen.getByTestId('channel-sheet-leave'));
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet'));
     await armedPress('channel-leave-confirm-button');
     await waitFor(() => expect(screen.queryByTestId('channel-action-sheet')).toBeNull());
     expect(screen.queryByTestId('channel-leave-error')).toBeNull();
@@ -642,18 +622,11 @@ describe('DM 의 「목록에서 숨기기」 (#4367, ADR-0177 증보 D7)', () =
   const DM_ROW = 'sidebar-row-dm:ch-dm-human';
   const closureCalls = () => calls.filter(call => call.url.endsWith('/closure'));
 
-  it('서버가 닫기를 싣고 다 읽은 DM: 상태 무리 끝(알림 다음)에 「목록에서 숨기기」가 서고, 나가기는 여전히 없다', async () => {
+  it('서버가 닫기를 싣고 다 읽은 DM: 맨 끝에 「목록에서 숨기기」가 서고, 나가기는 여전히 없다', async () => {
     await mount({serverClosure: true, dmRead: true});
     longPress(DM_ROW);
-    expect(sheetKeys()).toEqual([
-      'copy-name',
-      'copy-link',
-      'copy-id',
-      'mark-unread',
-      'mute-toggle',
-      'close-dm',
-    ]);
-    expect(screen.getByTestId('channel-sheet-close-dm')).toHaveTextContent(koFormat(DM_CLOSE_KEY));
+    expect(sheetKeys()).toEqual(['mark-unread', 'mute-toggle', 'copy-link', 'copy-name', 'copy-id', 'close-dm']);
+    expect(menuRow('channel-sheet-close-dm', 'channel-sheet')).toHaveTextContent(koFormat(DM_CLOSE_KEY));
   });
 
   it('안 읽은 메시지가 있는 DM 에는 내밀지 않는다 (2026-10-17 소유자 결정)', async () => {
@@ -678,7 +651,7 @@ describe('DM 의 「목록에서 숨기기」 (#4367, ADR-0177 증보 D7)', () =
   it('누르면 서버에 PUT …/closure 를 seenSeq(투영의 latestSeq)로 한 번 보내고, 시트가 닫히고, 행이 목록에서 사라진다', async () => {
     await mount({serverClosure: true, dmRead: true});
     longPress(DM_ROW);
-    fireEvent.press(screen.getByTestId('channel-sheet-close-dm'));
+    fireEvent.press(menuRow('channel-sheet-close-dm', 'channel-sheet'));
     await waitFor(() => expect(closureCalls()).toHaveLength(1));
     const put = closureCalls()[0];
     expect(put.method).toBe('PUT');
@@ -693,7 +666,7 @@ describe('DM 의 「목록에서 숨기기」 (#4367, ADR-0177 증보 D7)', () =
   it('닫은 기기는 다음 투영을 기다리지 않는다: 서버가 답하면 이 기기의 투영 행에 바로 적어 행이 사라진다', async () => {
     await mount({serverClosure: true, dmRead: true, hangReadStateAfterClose: true});
     longPress(DM_ROW);
-    fireEvent.press(screen.getByTestId('channel-sheet-close-dm'));
+    fireEvent.press(menuRow('channel-sheet-close-dm', 'channel-sheet'));
     await waitFor(() => expect(closureCalls()).toHaveLength(1));
     await waitFor(() => expect(screen.queryByTestId(DM_ROW)).toBeNull());
   });
@@ -701,7 +674,7 @@ describe('DM 의 「목록에서 숨기기」 (#4367, ADR-0177 증보 D7)', () =
   it('서버가 거절하면(500) 시트가 열린 채 그 자리에서 이유를 말하고, 행은 목록에 그대로 있다', async () => {
     await mount({serverClosure: true, dmRead: true, closePutStatus: 500});
     longPress(DM_ROW);
-    fireEvent.press(screen.getByTestId('channel-sheet-close-dm'));
+    fireEvent.press(menuRow('channel-sheet-close-dm', 'channel-sheet'));
     await waitFor(() => expect(screen.getByTestId('channel-sheet-error')).toBeTruthy());
     expect(screen.getByTestId('channel-sheet-error')).toHaveTextContent(koFormat(DM_CLOSE_FAILURE_KEY));
     expect(screen.getByTestId('channel-action-sheet')).toBeTruthy();
@@ -714,7 +687,7 @@ describe('DM 의 「목록에서 숨기기」 (#4367, ADR-0177 증보 D7)', () =
     fireEvent.press(screen.getByTestId(DM_ROW));
     await waitFor(() => expect(screen.getByTestId('conversation-pane')).toBeTruthy());
     longPress(DM_ROW, {behindLayer: true});
-    fireEvent.press(screen.getByTestId('channel-sheet-close-dm', BEHIND));
+    fireEvent.press(menuRow('channel-sheet-close-dm', 'channel-sheet', BEHIND));
     await waitFor(() => expect(closureCalls()).toHaveLength(1));
     await waitFor(() => expect(screen.queryByTestId('conversation-pane', BEHIND)).toBeNull());
   });
@@ -731,16 +704,15 @@ describe('DM 의 「목록에서 숨기기」 (#4367, ADR-0177 증보 D7)', () =
 });
 
 describe('VoiceOver 로터는 시트와 같은 항목이다', () => {
-  it('행의 사용자 동작 이름·낱말이 시트의 항목과 같고, 같은 일을 한다', async () => {
+  it('행의 사용자 동작이 메뉴의 줄과 같은 것이고, 같은 일을 한다', async () => {
     await mount();
     const row = screen.getByTestId('sidebar-row-channel:ch-general');
     const actions = row.props.accessibilityActions as {name: string; label: string}[];
     longPress('sidebar-row-channel:ch-general');
-    const sheetLabels = sheetKeys().map(
-      key => screen.getByTestId(`channel-sheet-${key}`).props.accessibilityLabel,
-    );
-    expect(actions.map(action => action.label)).toEqual(sheetLabels);
-    fireEvent.press(screen.getByTestId('channel-sheet-close'));
+    // 로터는 코어 표의 차례 그대로이고 메뉴는 자주 쓰는 줄이 앞장이다 — 같은 것이 빠짐없이 있는지만 본다(알림의 낱말은 로터는 상태, 메뉴는 하는 일).
+    const keys = sheetKeys().map(key => (key === 'mute-toggle' ? 'mute' : key));
+    expect(actions.map(action => action.name.replace('momoChannel:', '')).sort()).toEqual(keys.sort());
+    pressMenuBackdrop('channel-sheet');
 
     // 로터로 알림 끄기 — 시트를 열지 않고 같은 PUT 이 나간다.
     fireEvent(row, 'accessibilityAction', {nativeEvent: {actionName: 'momoChannel:mute'}});

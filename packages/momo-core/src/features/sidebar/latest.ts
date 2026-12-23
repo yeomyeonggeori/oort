@@ -1,0 +1,164 @@
+// =============================================================================
+// 대화마다의 마지막 글 (ADR-0239 D1 ~ D6, #8126). 폰 첫 화면의 한 줄이 이 답에서 나온다.
+//
+//   GET /v1/workspaces/{ws}/conversations/latest?limit=  →  {"conversations": [{"channelId", "lastMessage"}]}
+//
+// - 문장은 서버가 짓지 않는다. 「사진 2장」 · 「승인 요청」은 여기서 일곱 언어로 쓴다(D3).
+// - **미리 보기 글은 기기에 저장하지 않는다**(D6). 부르는 쪽은 메모리에만 두고, 새 답에 없는 방의 글은 바로 버린다.
+// - 실시간 글은 서버가 다듬지 않은 원문이다(초대 링크 · 참조 표시 · 게스트에게 가릴 이름). 그대로 보여도 되는 글만 여기서 줄로 만들고, 나머지는
+//   누가 · 언제만 먼저 바꾸고 다시 읽는다(`words: false`).
+// =============================================================================
+
+import type { MessageService } from "../../i18n/types";
+import { ApiError, type Message } from "../../lib/api";
+import type { MessageNewEvent } from "../../lib/realtimeEvents";
+import { arrayField, bool, num, record, str } from "../../lib/wire";
+import { isPhotoAttachment } from "../attachments/model";
+import { serverSaysAbsent } from "../capabilities/serverSurfaces";
+import { settingsRequest } from "../settings/api";
+
+export interface ConversationLine {
+  id: string;
+  seq: number;
+  authorMemberId: string;
+  createdAtMs: number;
+  type: string;
+  cardKind?: string;
+  text?: string;
+  edited: boolean;
+  images: number;
+  videos: number;
+  files: number;
+}
+
+/** 소문자 channel id → 마지막 글. 서버의 차례(최근 글부터) 그대로다. */
+export type ConversationLines = Readonly<Record<string, ConversationLine>>;
+
+/** 이 길이 없는 옛 서버면 `null` — 부르는 쪽은 지금 목록 그대로 둔다. */
+export type LatestConversations = ConversationLines | null;
+
+/** 서버의 한 번 상한(`LATEST_LIMIT_MAX`). */
+export const LATEST_CONVERSATIONS_LIMIT = 500;
+const TEXT_CHARS = 80;
+
+const count = (source: unknown, key: string): number => Math.max(0, Math.floor(num(source, key) ?? 0));
+
+export function conversationLineFromWire(value: unknown): ConversationLine | null {
+  const id = str(value, "id");
+  const seq = num(value, "seq");
+  const authorMemberId = str(value, "authorMemberId");
+  const createdAtMs = num(value, "createdAtMs");
+  if (id === undefined || seq === undefined || authorMemberId === undefined || createdAtMs === undefined) return null;
+  const cardKind = str(value, "cardKind");
+  const text = str(value, "text");
+  const files = record(value)?.attachments;
+  return {
+    id, seq, authorMemberId, createdAtMs,
+    type: str(value, "type") ?? "text",
+    ...(cardKind === undefined ? {} : { cardKind }),
+    ...(text === undefined || text === "" ? {} : { text }),
+    edited: bool(value, "edited") === true,
+    images: count(files, "images"), videos: count(files, "videos"), files: count(files, "files"),
+  };
+}
+
+/** 200 에 다른 몸통을 싣는 옛 서버 · 중간 서버도 「없음」으로 읽는다. 읽지 못한 줄 하나는 그 줄만 버린다. */
+export function latestConversationsFromWire(value: unknown): LatestConversations {
+  const rows = arrayField(value, "conversations");
+  if (rows === null) return null;
+  const lines: Record<string, ConversationLine> = {};
+  for (const row of rows) {
+    const channelId = str(row, "channelId");
+    const line = conversationLineFromWire(record(row)?.lastMessage);
+    if (channelId !== undefined && line !== null) lines[channelId.toLowerCase()] = line;
+  }
+  return lines;
+}
+
+export async function fetchLatestConversations(workspaceId: string): Promise<LatestConversations> {
+  try {
+    return latestConversationsFromWire(
+      await settingsRequest<unknown>(
+        `/v1/workspaces/${encodeURIComponent(workspaceId)}/conversations/latest?limit=${LATEST_CONVERSATIONS_LIMIT}`
+      )
+    );
+  } catch (error) {
+    if (error instanceof ApiError && serverSaysAbsent(error)) return null;
+    throw error;
+  }
+}
+
+/** 목록의 본류가 아닌 것(D2): 도구 기록 · 시스템 줄 · 작업 세션 카드 · 스레드에만 있는 답글. */
+const QUIET_TYPES: ReadonlySet<string> = new Set(["tool_call", "tool_result", "system"]);
+/** 서버가 손보고 내보내는 표시: 주소(초대 링크일 수 있다) · 참조 표시. */
+const NEEDS_SERVER = /https?:|join\?|code=|\{\{/i;
+
+/**
+ * 실시간 글 하나를 줄로. `null` 이면 첫 화면의 줄이 아니다. `words` 가 거짓이면 글은 서버에 다시 물어야 한다(그동안은 글 없이).
+ */
+export function conversationLineFromFrame(
+  event: MessageNewEvent
+): { channelId: string; line: ConversationLine; words: boolean } | null {
+  const { payload } = event;
+  if (QUIET_TYPES.has(payload.type)) return null;
+  if (payload.root_id != null && payload.also_in_channel !== true) return null;
+  const kind = str(payload.props, "kind");
+  if (kind === "work_session") return null;
+  const props = record(payload.props) ?? {};
+  const body = payload.type === "text" ? (payload.body ?? "").split(/\s+/).filter(Boolean).join(" ") : "";
+  // 카드거나 구독 알림이면 서버의 규칙(이름 가림 · 링크 가림)이 걸린다.
+  const plain = kind === undefined && props.subscription_notice === undefined && props.source === undefined && !NEEDS_SERVER.test(body);
+  const chars = [...body];
+  const text = chars.length > TEXT_CHARS ? `${chars.slice(0, TEXT_CHARS).join("")}…` : body;
+  return {
+    channelId: payload.channel_id.toLowerCase(),
+    words: plain && body !== "",
+    line: {
+      id: payload.id, seq: payload.seq, authorMemberId: payload.author_member_id,
+      createdAtMs: payload.created_at_ms ?? event.ts, type: payload.type,
+      ...(kind === undefined ? {} : { cardKind: kind }),
+      ...(plain && text !== "" ? { text } : {}),
+      edited: event.type === "message.edited", images: 0, videos: 0, files: 0,
+    },
+  };
+}
+
+/** 서버 참조 표시(`{{ref:…}}`). 미리 보기에서는 낱말 없이 뺀다. */
+const REFERENCE = /\{\{ref:[^}]*\}\}/g;
+
+/**
+ * 대화에서 읽어 온 글을 같은 줄로(꾹 눌러 보는 미리 보기). 본류에 보이지 않는 글이면 `null`. 읽어 온 글은 서버가 이 사람에게 보여 주기로 한 것이라
+ * 가리지 않는다.
+ */
+export function conversationLineFromMessage(message: Message): ConversationLine | null {
+  const kind = str(message.props, "kind");
+  if (QUIET_TYPES.has(message.type) || kind === "work_session" || message.state === "deleted" || message.rootId != null) return null;
+  const files = message.attachments ?? [];
+  const images = files.filter(isPhotoAttachment).length;
+  const videos = files.filter((file) => typeof file.mime === "string" && file.mime.startsWith("video/")).length;
+  const text = message.type === "text" ? (message.body ?? "").replace(REFERENCE, "").trim() : "";
+  return {
+    id: message.id, seq: message.seq, authorMemberId: message.authorMemberId, createdAtMs: message.createdAtMs, type: message.type,
+    ...(kind === undefined ? {} : { cardKind: kind }),
+    ...(text === "" ? {} : { text }),
+    edited: false, images, videos, files: files.length - images - videos,
+  };
+}
+
+/** 마지막 글이 하는 말. 글이 있으면 글, 없으면 사진 · 파일 · 카드의 이름. 아직 모르면 `null`. */
+export function conversationLineText(formatMessage: MessageService["formatMessage"], line: ConversationLine): string | null {
+  if (line.text !== undefined) return line.text;
+  const { images, videos, files } = line;
+  if (images + videos + files > 0) {
+    const parts = [
+      images > 0 ? formatMessage("attachments.preview.photos", { count: images }) : null,
+      videos > 0 ? formatMessage("sidebar.latest.videos", { count: videos }) : null,
+      files > 0 ? formatMessage("attachments.preview.files", { count: files }) : null,
+    ].filter((part): part is string => part !== null);
+    return parts.join(", ");
+  }
+  if (line.type === "approval_request") return formatMessage("sidebar.latest.approval");
+  if (line.cardKind === "team_ai_invite_link") return formatMessage("sidebar.latest.inviteLink");
+  if (line.type !== "text" || line.cardKind !== undefined) return formatMessage("sidebar.latest.card");
+  return null;
+}

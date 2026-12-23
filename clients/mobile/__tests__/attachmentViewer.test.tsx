@@ -2198,10 +2198,15 @@ describe('hero4775', () => {
     expect(screen.getByTestId('attachment-viewer')).toBeTruthy();
     expect(screen.queryByTestId('attachment-viewer-back')).toBeNull();
     fireEvent(screen.getByTestId('attachment-viewer-modal'), 'show');
+    // 누른 칸을 재는 첫 프레임에 맞춘 사진이 제자리에서 번쩍이지 않는다(#8126).
+    const pagerOpacity = () =>
+      flatten(screen.getByTestId('attachment-viewer-pager', {includeHiddenElements: true}).props.style).opacity;
+    expect(pagerOpacity()).toBe(0);
     rerender(<AttachmentViewer {...props} originPending={false} origin={null} />);
     await screen.findByTestId('attachment-viewer-back');
     // RN's animated host resolves the composed opacity in this renderer.
     expect(flatten(screen.getByTestId('attachment-viewer-backdrop').props.style).opacity).toBe(1);
+    expect(pagerOpacity()).not.toBe(0);
   });
   it.each([
     {shape: '세로', natural: {width: 200, height: 800}, fitted: {x: 100, y: 0, width: 200, height: 800}},
@@ -2273,6 +2278,10 @@ describe('hero4775', () => {
     expect(onClose).not.toHaveBeenCalled();
     arrive();
     expect(onClose).toHaveBeenCalledTimes(1);
+    // 다 돌아간 뒤 창이 걷히기까지의 마지막 프레임에도 큰 사진이 되살아나지 않는다(#8126).
+    expect(
+      flatten(screen.getByTestId('attachment-viewer-pager', {includeHiddenElements: true}).props.style).opacity,
+    ).toBe(0);
   });
   it('waits for native fit before measuring and starting the close hero', async () => {
     const arrive = springs();

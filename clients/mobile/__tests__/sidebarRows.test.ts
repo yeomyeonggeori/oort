@@ -209,6 +209,13 @@ describe('agents in the DM section', () => {
     expect(section(buildSidebarSections(input()), 'channels')?.data[0]?.avatarMemberId).toBeNull();
   });
 
+  it('나 혼자인 대화 「이름 (나)」는 내 얼굴을 입는다 — 상대가 없다고 얼굴이 비지 않는다 (#8126)', () => {
+    const mine = {...DM_AGENT_KIM, id: 'dm-self', memberIds: [SELF_ID]};
+    const dms = section(buildSidebarSections(input({groups: {channels: [GENERAL], dms: [mine]}, agents: []})), 'dms');
+    expect(dms?.data[0]?.labelKind).toBe('self');
+    expect(dms?.data[0]?.avatarMemberId).toBe(SELF_ID);
+  });
+
   it('answers "already has a DM" through the core, not by handle matching', () => {
     expect(
       agentsWithoutDm([AGENT_KIM, HERMES], [DM_AGENT_KIM], DIRECTORY, SELF_ID).map(

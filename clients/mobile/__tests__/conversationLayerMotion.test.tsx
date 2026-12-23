@@ -330,7 +330,7 @@ describe('대화 층 — 홈 목록에서 들어오고 ‹ 로 물러난다 (#61
     timing.mockClear();
     await openFromHome(GENERAL, 'general');
     expect(paneX('conversation-pane')).toBe(WIDTH);
-    expect(motions(0, LAYER_PUSH_MS)).toBeGreaterThanOrEqual(1);
+    await waitFor(() => expect(motions(0, LAYER_PUSH_MS)).toBeGreaterThanOrEqual(1), SETTLE);
 
     timing.mockClear();
     fireEvent.press(screen.getByTestId('header-back'));
@@ -430,7 +430,7 @@ describe('스레드 층 — 대화 위로 밀려 들어오고 ‹ 는 스레드�
     fireEvent.press(await screen.findByTestId('thread-rollup', undefined, SETTLE));
     await waitFor(() => expect(screen.getByTestId('thread-title')).toBeTruthy(), SETTLE);
     expect(paneX('edge-swipe-pane')).toBe(WIDTH);
-    expect(motions(0, LAYER_PUSH_MS)).toBe(1);
+    await waitFor(() => expect(motions(0, LAYER_PUSH_MS)).toBe(1), SETTLE);
 
     timing.mockClear();
     fireEvent.press(screen.getByLabelText('스레드 닫기'));

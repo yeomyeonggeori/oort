@@ -138,6 +138,8 @@ describe('E-5e 코메토 카드 (phone)', () => {
     const source = readFileSync(path.join(__dirname, '../src/features/conversation/MessageRow.tsx'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?<!:)\/\/.*$/gm, '');
     expect(source).toMatch(/externalConnectSuggestion\(message, directory\)/);
-    expect(source).toMatch(/<ExternalConnectSuggestion\s+suggestion=\{externalConnect\}\s+directory=\{directory\}\s+authorMemberId=\{message\.authorMemberId\}\s+viewerMemberId=\{actions\?\.myMemberId\}/);
+    expect(source).toMatch(/<ExternalConnectSuggestion\s+suggestion=\{externalConnect\}\s+directory=\{directory\}\s+authorMemberId=\{message\.authorMemberId\}\s+viewerMemberId=\{readerId\}/);
+    // 읽는 사람은 답할 수 있는 자리면 그 사람, 아니면(폰의 시키기 시트) 넘겨받은 사람이다 (#8125).
+    expect(source).toContain("const readerId = actions?.myMemberId ?? viewerMemberId;");
   });
 });

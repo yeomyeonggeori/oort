@@ -540,6 +540,56 @@ export const catalog: MessageCatalog = {
       "value": "Close hidden conversations"
     }
   ],
+  "sidebar.latest.approval": [
+    {
+      "type": 0,
+      "value": "Approval request"
+    }
+  ],
+  "sidebar.latest.card": [
+    {
+      "type": 0,
+      "value": "Card"
+    }
+  ],
+  "sidebar.latest.inviteLink": [
+    {
+      "type": 0,
+      "value": "Invite link"
+    }
+  ],
+  "sidebar.latest.videos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " video"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " videos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "sidebar.list.phoneEmpty": [
     {
       "type": 0,

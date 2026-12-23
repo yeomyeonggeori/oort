@@ -20,20 +20,22 @@ export const PHONE_COMPOSER_MAX_ROWS = 4;
 export const bubbleStack = {gap: space.xs / 2} as const;
 export const CONV = {
   // ---- 머리 (`.a-hd`) -------------------------------------------------------
-  /** `.a-cbtn{width:42px;height:42px;border-radius:50%}` — 뒤로·⋮ 원(`HEADER_PARTS.circle`). 아래 `...HEADER_PARTS` 가 같은 값을 펼친다. */
+  /** 뒤로·⋮ 원(`HEADER_PARTS.circle`). 아래 `...HEADER_PARTS` 가 같은 값을 펼친다. */
   /** `.a-hd{padding:0 14px}`. */
   headPadX: 14,
   /** `.a-hd{height:62px}` — 머리 띠의 줄 높이(안전 영역 아래). */
   headHeight: 62,
   /** `.a-hd{gap:10px}`. */
   headGap: 10,
+  /** 이름 글자(확정 시안 「가」 `.who b{font-size:16px}`, #8126). */
+  titleSize: 16,
   titleTracking: -0.26,
   /** `.a-hd .ttl b svg.ic.s16` — 제목 앞 `#`. */
   titleGlyph: 16,
-  /** `.a-stack .av{width:28px}` — DM 머리의 상대 얼굴. */
+  /** `.a-stack .av{width:28px}` — DM 머리의 상대 얼굴. 시안 「가」의 34 는 알약(36)에 꽉 차서, 위아래 4 가 남는 이 값을 지킨다. */
   titleFace: 28,
   /**
-   * 머리 가운데 알약(이름 + 보조 글, #4319)의 안쪽 좌우 여백과 칸 사이 간격. 높이는 원(`circle` 42)과 같은 최소 높이라 머리 줄(`headHeight` 62)이
+   * 머리 가운데 알약(이름 + 보조 글, #4319)의 안쪽 좌우 여백과 칸 사이 간격. 높이는 원(`circle`)과 같은 최소 높이라 머리 줄(`headHeight` 62)이
    * 움직이지 않는다 — 알약은 줄 안에서 원과 같은 키로 선다.
    */
   headPillPadX: 12,

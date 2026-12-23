@@ -718,6 +718,8 @@ export const BUTTON = {
   height: TOUCH_TARGET,
   /** 작게 — 줄 안·카드 안의 단추. 누르는 자리는 44. */
   smallHeight: 38,
+  /** 크게 — 시트에 하나뿐인 폭 가득한 단추(확정 시안 phone-update-sheet A). */
+  largeHeight: TOUCH_TARGET + space.sm,
   /** 기본 옆 여백(ADR-0189 증보 9에서 20 → 22). */
   padX: 22,
   /** 작게의 옆 여백(증보 9에서 16 → 18). */
