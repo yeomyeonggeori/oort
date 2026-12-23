@@ -1,0 +1,4 @@
+# agent-invite-lockdown (#8079; ADR-0162 증보 18): pre-approved agent invites are the api's alone
+# (momo_app only, no DELETE); measured by agent_invites_pg.
+agent_invite
+allow agent_invite momo_app SELECT,INSERT,UPDATE

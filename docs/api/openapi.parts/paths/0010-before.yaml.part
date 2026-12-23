@@ -2283,6 +2283,49 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429": {$ref: "#/components/responses/RateLimited"}
 
+  /v1/workspaces/{workspaceId}/default-identity:
+    post:
+      tags: [workspaces]
+      operationId: seatDefaultIdentity
+      summary: Seat the default identity (코메토) in a workspace that already exists (workspace owner or admin, full human app session only).
+      description: >
+        #8164, ADR-0201 amendment 2026-12-22. A new workspace seats it by itself; this is for one
+        that was created before, or that has none. A workspace holds one team AI: when it already
+        has one, **that member** becomes the default identity (`adopted`) — its handle, owner and
+        photo stay, and its name changes only while it is still the default name, it has no photo of
+        its own and nobody else goes by the new name. Repeating the request leaves the
+        member as it is (`already_seated`) and judges `teamKey` again.
+        When the team AI was turned off, paused, or removed here, nothing is written and the answer
+        is 409 `default_identity_stopped` or `default_identity_removed`: ask the person, then send
+        `confirm: true`, which brings the same member back (`returned`). One
+        that had been removed starts over: its team memory, channel read and own-expression
+        allowances are ended in the same transaction. One that was only stopped keeps them. A suspended
+        (`default_identity_suspended`), archived (`team_agent_archived`) or banned
+        (`default_identity_banned`) one is refused with or without `confirm`; each has its own way
+        back. When the workspace has no team AI and another member holds the handle `cometto`, that
+        member keeps it (409 `default_identity_handle_taken`).
+        `teamKey` says at once whether the team AI key is missing. Without a key the default
+        identity still answers, with its fixed lines and no model call.
+        Refused for agents, developer tokens, members, guests, and an installation operator who is
+        not an owner or admin of this workspace.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SeatDefaultIdentityRequest"}
+      responses:
+        "200":
+          description: The default identity is seated and running.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SeatDefaultIdentityResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {description: "Nothing was seated; `error.code` says why: `default_identity_stopped`, `default_identity_removed` (both: ask, then send `confirm`), `default_identity_suspended`, `default_identity_banned`, `team_agent_archived`, `default_identity_handle_taken`", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
   /v1/workspaces/{workspaceId}/agents/{agentId}:
     patch:
       tags: [agents]
@@ -6993,6 +7036,14 @@ paths:
             type: integer
             minimum: 1
             maximum: 200
+        - name: include
+          in: query
+          required: false
+          description: >
+            `invite` also lists `invite_entered` and `invite_reused` (ADR-0162 증보 18). Without it they
+            are left out before `limit` is applied. Any other value is ignored.
+          schema:
+            type: string
       responses:
         "200":
           description: Notifications addressed to the authenticated personal-agent owner.
@@ -7765,7 +7816,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`); a connection made by an agent invite has no pairing doors (`agent_invite_managed`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/confirm:
     post:
@@ -7790,7 +7841,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Connection has not been detected or was already confirmed, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Connection has not been detected or was already confirmed, or it was made by an agent invite (`agent_invite_managed`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/teammate-calls:
     get:

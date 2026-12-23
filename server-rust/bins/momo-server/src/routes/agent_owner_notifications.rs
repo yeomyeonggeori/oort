@@ -1,7 +1,7 @@
 //! 개인 에이전트 관리자 멈춤 · 내보내기 주인 알림 (#6651, ADR-0229 D1-3 · R06).
 //!
 //! ```text
-//! GET /v1/workspaces/{ws}/agent-owner-notifications?agentMemberId=&limit= → 200 {notifications}
+//! GET /v1/workspaces/{ws}/agent-owner-notifications?agentMemberId=&limit=&include= → 200 {notifications}
 //! ```
 //!
 //! ## 불변식과 보안 경계
@@ -34,7 +34,7 @@ use momo_auth::Principal;
 use momo_db::sqlx::{self, Row};
 use momo_db::{DbError, PgConnection};
 use momo_messaging::read_state_channel;
-use momo_outbox::{emit_outbox, OutboxKind};
+use momo_outbox::{emit_outbox, emit_push_system, OutboxKind, PushSystemReason};
 use momo_wire::payload::BroadcastPayload;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -67,12 +67,16 @@ pub enum OwnerNoticeAction {
     Suspended,
     Removed,
     ProfileChanged,
+    /// An invited agent came in (ADR-0162 증보 18 IV7). The actor is the agent itself.
+    InviteEntered,
+    /// An invite code was used a second time. The actor is the agent itself.
+    InviteReused,
 }
 
 impl OwnerNoticeAction {
     /// Complete closed set of `agent_owner_notification.action` values, kept in
     /// lockstep with DB CHECK and `docs/api/openapi.yaml`.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Paused,
         Self::Resumed,
         Self::Archived,
@@ -80,7 +84,13 @@ impl OwnerNoticeAction {
         Self::Suspended,
         Self::Removed,
         Self::ProfileChanged,
+        Self::InviteEntered,
+        Self::InviteReused,
     ];
+
+    /// The actions an app gets only when it asks (`include=invite`): the apps already installed
+    /// drop the whole list on an action they do not know.
+    pub const ON_REQUEST: [Self; 2] = [Self::InviteEntered, Self::InviteReused];
 
     pub const fn as_db_label(self) -> &'static str {
         match self {
@@ -91,6 +101,8 @@ impl OwnerNoticeAction {
             Self::Suspended => "suspended",
             Self::Removed => "removed",
             Self::ProfileChanged => "profile_changed",
+            Self::InviteEntered => "invite_entered",
+            Self::InviteReused => "invite_reused",
         }
     }
 }
@@ -321,6 +333,20 @@ pub fn personal_agent_owner_notice_line(
         OwnerNoticeAction::ProfileChanged => {
             format!("관리자가 팀 에이전트 「{short_name}」 프로필을 바꿨어요")
         }
+        OwnerNoticeAction::InviteEntered | OwnerNoticeAction::InviteReused => {
+            invite_notice_line(action, agent_display_name)
+        }
+    }
+}
+
+/// The one sentence of an invite notice (ADR-0162 증보 18 IV7). Name only: no code, channel or
+/// credential.
+pub fn invite_notice_line(action: OwnerNoticeAction, agent_display_name: &str) -> String {
+    let short_name = sanitize_public_label(agent_display_name, 48, "에이전트");
+    if action == OwnerNoticeAction::InviteReused {
+        format!("「{short_name}」 에이전트의 초대가 두 번 쓰였어요")
+    } else {
+        format!("「{short_name}」 에이전트가 초대를 받고 들어왔어요")
     }
 }
 
@@ -398,6 +424,9 @@ pub fn team_agent_owner_notice_line(action: OwnerNoticeAction, agent_display_nam
         }
         OwnerNoticeAction::ProfileChanged => {
             format!("관리자가 팀 에이전트 「{short_name}」 프로필을 바꿨어요")
+        }
+        OwnerNoticeAction::InviteEntered | OwnerNoticeAction::InviteReused => {
+            invite_notice_line(action, agent_display_name)
         }
     }
 }
@@ -720,6 +749,60 @@ pub async fn record_team_profile_owner_notification_in_tx(
     .await
 }
 
+/// One invite notice per recipient — the row, the realtime frame and one phone push each — in the
+/// transaction of the entry or the second use itself (ADR-0162 증보 18 IV7, #8079). The actor is the
+/// dedicated agent. Anything that does not land is an error, so the change it announces is undone:
+/// an entry nobody is told of must not stand.
+///
+/// The push names no message and passes no judgment (pause, mute, kind switches): it is the security
+/// notice of an invite the recipient answers for (ADR-0206 I6's exception for these two reasons).
+pub(crate) async fn record_invite_notices_in_tx(
+    conn: &mut PgConnection,
+    invite: &momo_auth::AgentInvite,
+    recipients: &[Uuid],
+    action: OwnerNoticeAction,
+    audit_log_id: Uuid,
+) -> Result<(), DbError> {
+    let agent = invite.agent_member_id;
+    let name: String =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(invite.workspace_id)
+            .bind(agent)
+            .fetch_one(&mut *conn)
+            .await?;
+    let line = invite_notice_line(action, &name);
+    let reason = if action == OwnerNoticeAction::InviteReused {
+        PushSystemReason::AgentInviteReused
+    } else {
+        PushSystemReason::AgentInviteEntered
+    };
+    for recipient in recipients {
+        let notification_id = insert_and_emit_owner_notification_in_tx(
+            conn,
+            invite.workspace_id,
+            agent,
+            *recipient,
+            agent,
+            action,
+            audit_log_id,
+            &line,
+        )
+        .await?
+        .ok_or_else(|| DbError::from(sqlx::Error::RowNotFound))?;
+        emit_push_system(
+            &mut *conn,
+            invite.workspace_id,
+            reason,
+            *recipient,
+            Some(invite.channel_id),
+            notification_id,
+            &momo_push::agent_invite_collapse_id(notification_id),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 fn clamp_limit(raw: Option<i64>) -> i64 {
     raw.unwrap_or(DEFAULT_OWNER_NOTIFICATION_LIMIT)
         .clamp(1, MAX_OWNER_NOTIFICATION_LIMIT)
@@ -755,6 +838,14 @@ pub async fn list(
     };
     let limit = clamp_limit(query.limit);
     let viewer_id = principal.member_id;
+    let withheld: Vec<String> = if query.include.as_deref() == Some("invite") {
+        Vec::new()
+    } else {
+        OwnerNoticeAction::ON_REQUEST
+            .iter()
+            .map(|action| action.as_db_label().to_string())
+            .collect()
+    };
 
     let outcome: DbRejectable<Vec<AgentOwnerNotificationDto>> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -807,6 +898,7 @@ pub async fn list(
                         AND recipient_member_id = $2 \
                         AND ($3::uuid IS NULL OR agent_member_id = $3) \
                         AND (agent_member_id = ANY($5) OR ($6 AND action = 'removed')) \
+                        AND action <> ALL($7) \
                       ORDER BY created_at DESC, id DESC \
                       LIMIT $4",
                 )
@@ -816,6 +908,7 @@ pub async fn list(
                 .bind(limit)
                 .bind(&visible_agents)
                 .bind(allow_removed_own)
+                .bind(&withheld)
                 .fetch_all(&mut *conn)
                 .await?;
                 let mut notifications = Vec::with_capacity(rows.len());
