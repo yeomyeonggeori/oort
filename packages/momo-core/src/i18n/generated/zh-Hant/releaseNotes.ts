@@ -668,6 +668,210 @@ export const catalog: MessageCatalog = {
       "value": "打開「設定 › 安全性」，看看最下方的「待查看」。"
     }
   ],
+  "releaseNotes.v0150.agentsLine1": [
+    {
+      "type": 0,
+      "value": "如果以前的工作區裡沒有 cometto，擁有者和管理員可以在網頁版和桌面版用「呼叫 cometto」把它請來。"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveChanged": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版，擁有者和管理員可以封存頻道。封存的頻道會集中到左側列表最下方的「已封存」，不能再發新訊息，但仍可閱讀和尋找以前的訊息。"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTitle": [
+    {
+      "type": 0,
+      "value": "用完的頻道可以封存，也能還原"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTryIt": [
+    {
+      "type": 0,
+      "value": "在頻道上方的 ⋮ 選單中選擇「封存頻道」試試。要還原時，從「已封存」中打開該頻道。需要先在伺服器上開啟封存功能。"
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "在手機上，討論串最上方會用大字顯示原訊息，並標明它屬於哪個對話。"
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "在手機上，鍵盤彈出時手指稍有移動，傳送和輸入框的按鈕也能按下。"
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "修正了網頁版和桌面版其他工作區的未讀標記一直停在檢查中的問題。"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsChanged": [
+    {
+      "type": 0,
+      "value": "修正了頻道超過 30 個時，桌面版和已開啟通知的網頁版不顯示私訊通知的問題。現在會優先通知私訊和提到你的對話。"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTitle": [
+    {
+      "type": 0,
+      "value": "頻道再多也能收到私訊通知"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "在設定的通知中，確認這台裝置的通知已經開啟。"
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine1": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版用 AI 製作表情貼圖時，沒有照片也可以只用文字請求。"
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine2": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版，如果不滿意代理製作的圖片，可以按「重新製作」並寫下你的要求。"
+    }
+  ],
+  "releaseNotes.v0150.emoticonsTopic": [
+    {
+      "type": 0,
+      "value": "表情貼圖"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskChanged": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版按 ⌘K（Windows 為 Ctrl+K），輸入名稱就會前往那裡，輸入「幫我建立設計頻道」這樣的請求則由 cometto 處理。回答和核准卡片也會接著顯示在同一處。"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTitle": [
+    {
+      "type": 0,
+      "value": "尋找和交辦用同一個輸入框"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTryIt": [
+    {
+      "type": 0,
+      "value": "按 ⌘K，用一句話寫下想交辦的事試試。需要先為 cometto 接上 AI。"
+    }
+  ],
+  "releaseNotes.v0150.lookLine1": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版的登入頁面上，cometto 會四處張望，尾巴和腳也會動。"
+    }
+  ],
+  "releaseNotes.v0150.lookTopic": [
+    {
+      "type": 0,
+      "value": "畫面外觀"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelChanged": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版的 AI 頁面打開記憶分頁，你能看到的記憶會直接按頻道整理顯示。如果伺服器開啟了主題檢視，還會依主題和摘要歸在一起。"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTitle": [
+    {
+      "type": 0,
+      "value": "按頻道查看團隊記憶"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTryIt": [
+    {
+      "type": 0,
+      "value": "在 AI 頁面的記憶分頁中，按一下某個頻道下的一則記憶查看詳情。"
+    }
+  ],
+  "releaseNotes.v0150.nightIconChanged": [
+    {
+      "type": 0,
+      "value": "桌面版和 iPhone 應用程式的圖示換成了夜空中的 cometto。在 Mac 的選單列和網頁分頁上也能看到 cometto。"
+    }
+  ],
+  "releaseNotes.v0150.nightIconTitle": [
+    {
+      "type": 0,
+      "value": "應用程式圖示換成了夜空中的 cometto"
+    }
+  ],
+  "releaseNotes.v0150.nightIconTryIt": [
+    {
+      "type": 0,
+      "value": "在 Dock 或主畫面上找找新圖示吧。"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuChanged": [
+    {
+      "type": 0,
+      "value": "在手機上長按訊息時，訊息會留在原處，表情回應、回覆、討論串和複製就出現在旁邊。也可以不放開手指，直接滑動選擇。"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTitle": [
+    {
+      "type": 0,
+      "value": "長按後就在訊息旁邊選擇"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTryIt": [
+    {
+      "type": 0,
+      "value": "長按一則訊息，把手指滑到想用的表情回應上試試。其餘選單在「更多」裡。"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceChanged": [
+    {
+      "type": 0,
+      "value": "修正了在網頁版和桌面版打開較長的對話時，有時停在上方的問題。從搜尋結果或通知進入時，一開始就會顯示那則訊息。"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTitle": [
+    {
+      "type": 0,
+      "value": "對話會在該看的位置打開"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTryIt": [
+    {
+      "type": 0,
+      "value": "用 ⌘K 找一則以前的訊息並打開試試。"
+    }
+  ],
+  "releaseNotes.v0150.summary": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版，用 ⌘K 一個輸入框就能尋找和交辦。在手機上長按訊息，選單會出現在訊息旁邊。"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonChanged": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版，如果沒有與剛輸入的內容相符的表情貼圖，表情貼圖視窗會出現用這個詞製作的按鈕。不用照片就能請代理製作，圖片做好後可以在輸入框上方直接登記。"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTitle": [
+    {
+      "type": 0,
+      "value": "沒有的表情貼圖，用文字請求製作"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTryIt": [
+    {
+      "type": 0,
+      "value": "在輸入框寫一個表達心情的詞，再打開表情貼圖視窗試試。同一伺服器上的 Hermes 需要設定為可以製作圖片。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,
