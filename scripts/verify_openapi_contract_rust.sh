@@ -3899,6 +3899,12 @@ sample work-item-list get "/v1/workspaces/{workspaceId}/work-items" \
   "/v1/workspaces/$WS/work-items" 200 "" "$ACCESS"
 guard_jq --argjson n "$GATE_WORK_ITEM_NUMBER" 'any(.workItems[]; .number == $n)' \
   "the work item list holds the new item"
+# #8202 — 폰의 「내 업무」. 줄마다 `now`가 오고, 채널 업무에는 할 말이 없다.
+sample work-item-list-mine-or-confirm get "/v1/workspaces/{workspaceId}/work-items" \
+  "/v1/workspaces/$WS/work-items?view=mine_or_confirm" 200 "" "$ACCESS"
+guard_jq --argjson n "$GATE_WORK_ITEM_NUMBER" \
+  'any(.workItems[]; .number == $n and .now == {waitsFor: [], yourTurn: false})' \
+  "the caller's own work carries now on every row"
 sample work-item-get get "/v1/workspaces/{workspaceId}/work-items/{number}" \
   "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER" 200 "" "$ACCESS"
 sample work-item-assignee put "/v1/workspaces/{workspaceId}/work-items/{number}/assignee" \
