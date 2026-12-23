@@ -12,7 +12,7 @@ import {AccessibilityInfo, StyleSheet, type TextInput, View, type LayoutChangeEv
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ErrorState, NoticeBlock, Screen} from '../../design/atoms';
 import type {Palette} from '../../design/tokens';
-import {useStyles} from '../../design/theme';
+import {usePalette, useStyles} from '../../design/theme';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {Composer, type ComposerSendOptions} from './Composer';
 import {ConversationHeader} from './ConversationHeader';
@@ -176,6 +176,7 @@ export function ThreadPanel({
   };
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const palette = usePalette();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 403 | 404>('loading');
   const [reloadNonce, setReloadNonce] = useState(0);
   // 루트가 바뀌면 판정도 새로 한다 — **렌더 중에** (#2584 design-review R2 N-A).
@@ -615,6 +616,7 @@ export function ThreadPanel({
           />
         </View>
         <ConversationLayout
+          floor={palette.backdrop === 'canvas' ? conversationFloor(palette) : undefined}
           list={
             <>
               <Timeline

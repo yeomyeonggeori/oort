@@ -20,7 +20,7 @@ import {
   type SignalStateSnapshot,
 } from '@momo/core/features/timeline/signal';
 import type {Directory, DmGroupFacts} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+import React, {useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -173,6 +173,7 @@ import {buildThreadContext, parentOf, rollupFor} from './threadContext';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {ListScrollLockContext} from './rowContexts';
 import {leadFirst, ThreadLead, useLeadRoom} from './ThreadLead';
+import {BubbleFlowCell, BubbleFlowField, useBubbleFlowField} from './bubbleFlow';
 import {phoneMainFlowMessages} from '@momo/core/features/timeline/threadHome';
 // 접기는 이제 **코어 정본**이다 (U4-6, #1102). 이 파일이 부르던 폰 로컬 판은
 // 자기 머리말에 「정본 자리는 코어다」라고 적어 두고 폰에 있는 이유가 설계가
@@ -440,6 +441,15 @@ const ENTRY_VEIL_MAX_MS = 500;
 
 /** 베일이 서 있는 동안 목록의 스타일: 그리지 않는다(자리·크기·네이티브 보고는 그대로 - 진입 수렴은 보이지 않는 채로 한다). */
 const ENTRY_VEILED_STYLE = {opacity: 0} as const;
+/**
+ * 목록이 입력창 밑으로 들어가는 길이(#8126). 지나간 줄이 알약 뒤로 비치게 목록을 이만큼 길게 깔고, 꼬리 칸에도 같은 만큼을 더한다 — 창과 내용이 함께
+ * 늘어나므로 끝까지의 거리 · 따라가기 · 「최신으로」 · 마지막 줄의 자리는 그대로다. 입력창이 자라도 이 값은 변하지 않는다(그 뒤는 옅은 바닥이 덮는다,
+ * `ConversationLayout` 의 `composer-fade`). `overflow: 'visible'` 은 쓸 수 없다: 레이아웃 엔진이 내용의 길이를 창 높이로 눌러 목록이 밀리지 않는다.
+ */
+export const UNDER_DOCK = 96;
+const UNDER_DOCK_STYLE = {marginBottom: -UNDER_DOCK} as const;
+const UNDER_DOCK_ROOM = {height: UNDER_DOCK} as const;
+const UNDER_DOCK_INDICATOR = {bottom: UNDER_DOCK} as const;
 
 /** 대화를 불러오는 중이라는 말. 불러오는 화면과 진입 베일이 같은 한 줄을 쓴다(베일이 서는 동안 사람은 불러오는 화면이 이어진다고 본다). */
 const LOADING_KEY = 'chat.timeline.loading' as const;
@@ -552,7 +562,7 @@ function TimelineCell({
   item: _item,
   ...cell
 }: CellRendererProps<FoldedTimelineItem>): React.JSX.Element {
-  return <View {...cell} collapsable={false} />;
+  return <BubbleFlowCell {...cell} />;
 }
 
 /**
@@ -2403,7 +2413,8 @@ function TimelineInner({
       // `onScrollToIndexFailed` 의 회복이 같은 자리에 다시 놓으려면 이 값을 안다.
       scrollViewPositionRef.current = viewPosition;
       scrollViewOffsetRef.current = viewOffset;
-      listRef.current?.scrollToIndex({index, viewPosition, viewOffset, animated});
+      // 입력창 밑으로 들어간 몫은 창으로 치지 않는다: 「가운데」는 보이는 칸의 가운데다.
+      listRef.current?.scrollToIndex({index, viewPosition, viewOffset: viewOffset - viewPosition * UNDER_DOCK, animated});
     },
     [listRef],
   );
@@ -3978,6 +3989,19 @@ function TimelineInner({
     [headerContent, loadingOlder, reachedStart, items.length, palette, styles, formatMessage, threadRootId],
   );
 
+  // 내 말풍선의 색 흐름(#8126). 목록이 새로 설 때마다(방을 옮김 · 빈 상태에서 채워짐) 새 스크롤 뷰의 민 양을 네이티브로 잇고, 커밋마다 말풍선의
+  // 자리를 다시 잰다 — 옛 글이 위에 붙는 커밋에서 자리와 민 양이 같은 화면에 바뀌어야 색이 번쩍이지 않는다.
+  const flow = useBubbleFlowField();
+  const listShown = status !== 'error' && (messages.length > 0 || items.length > 0);
+  const {attach: attachFlow, remeasure: remeasureFlow, noteOffset: noteFlowOffset} = flow;
+  useLayoutEffect(() => {
+    if (!listShown) return undefined;
+    const list = listRef.current;
+    const inner = () => (list?.getScrollResponder?.() as {getInnerViewRef?: () => View | null} | null | undefined)?.getInnerViewRef?.() ?? null;
+    return attachFlow(list?.getNativeScrollRef?.() ?? null, inner);
+  }, [attachFlow, listKey, listRef, listShown]);
+  useLayoutEffect(remeasureFlow);
+
   // 정리(cleanup) 형식의 ref — `renderItem` 안의 앵커 래퍼와 같은 이유다: 떼어내는
   // 쪽이 자기가 붙인 노드를 이름으로 지목해야 남의 것을 지우지 않는다.
   const tailNodeRef = useCallback(
@@ -3997,12 +4021,16 @@ function TimelineInner({
       // the harness measures the SAME node the app renders: a footer that only
       // becomes measurable when someone is measuring is a footer whose position
       // was never the app's.
-      <View
-        ref={tailNodeRef}
-        collapsable={false}
-        style={tailGap === undefined ? styles.footer : [styles.footer, {height: tailGap}]}
-        testID="timeline-tail"
-      />
+      <>
+        <View
+          ref={tailNodeRef}
+          collapsable={false}
+          style={tailGap === undefined ? styles.footer : [styles.footer, {height: tailGap}]}
+          testID="timeline-tail"
+        />
+        {/* 내용의 여백(`paddingBottom`)이 아니라 꼬리 칸이다: 목록이 끝을 어림할 때(`VirtualizedList.scrollToEnd`) 여백은 세지 않는다. */}
+        <View style={UNDER_DOCK_ROOM} testID="timeline-under-dock" />
+      </>
     ),
     [tailNodeRef, styles, tailGap],
   );
@@ -4014,8 +4042,12 @@ function TimelineInner({
     onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId},
   );
   const pullScroll = useMemo(
-    () => withPullScroll(onScroll, pullEnabled ? scrollProps : undefined),
-    [onScroll, pullEnabled, scrollProps],
+    () =>
+      withPullScroll((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        noteFlowOffset(event.nativeEvent.contentOffset.y);
+        onScroll(event);
+      }, pullEnabled ? scrollProps : undefined),
+    [noteFlowOffset, onScroll, pullEnabled, scrollProps],
   );
   // 빈 목록·로딩·오류에서도 원래 제공하던 고지의 닫기·근거 동작을 유지한다.
   const withNotices = (state: React.ReactElement) => headerContent ? (
@@ -4089,7 +4121,14 @@ function TimelineInner({
       // the bottom, because the keyboard lifts this list's top edge out of sight.
       contentContainerStyle={contentStyle}
       // 진입이 앉기 전의 목록은 그리지 않는다(진입 베일, 위 `entryVeiled`).
-      style={leadRoom > 0 ? {marginTop: leadRoom} : entryVeiled ? ENTRY_VEILED_STYLE : undefined}
+      style={
+        leadRoom > 0
+          ? [UNDER_DOCK_STYLE, {marginTop: leadRoom}]
+          : entryVeiled
+            ? [UNDER_DOCK_STYLE, ENTRY_VEILED_STYLE]
+            : UNDER_DOCK_STYLE
+      }
+      scrollIndicatorInsets={UNDER_DOCK_INDICATOR}
       // `renderItem` closes over these, and a `FlatList` cell will happily keep
       // rendering with a stale closure otherwise. The measurement seam found
       // this the hard way: moving `anchorSeq` to another row left the wrapper on
@@ -4178,6 +4217,7 @@ function TimelineInner({
     />
   );
 
+  // 내 말풍선의 색 흐름(#8126): 목록이 다시 서면(방을 옮김 · 빈 상태에서 채워짐) 새 스크롤 뷰에 다시 잇는다.
   // 「동작 줄이기」는 목록이 한 번 들고 행들이 읽는다 — 물러나는 틴트의 전환이 즉시여야
   // 하는지 (`LandedTintFade`). 컨텍스트는 호스트 뷰를 만들지 않으므로 아래 약속(목록이
   // 부모의 직접 자식)은 그대로다.
@@ -4190,7 +4230,7 @@ function TimelineInner({
         <ListScrollingRefContext.Provider value={dragOwnsScrollRef}>
           <ListScrollLockContext.Provider value={lockScroll}>
             {notice}
-            {list}
+            <BubbleFlowField field={flow.field}>{list}</BubbleFlowField>
           </ListScrollLockContext.Provider>
         </ListScrollingRefContext.Provider>
       </RowViewabilityContext.Provider>

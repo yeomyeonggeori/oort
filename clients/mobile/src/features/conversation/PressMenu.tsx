@@ -31,6 +31,7 @@ import {DISABLED_OPACITY, ds2Radius, font, line, radius, space, TOUCH_TARGET, ty
 import {haptics} from '../../lib/haptics';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {keyboardPaneLift} from './ConversationLayout';
+import {FrozenBubbleFlow} from './bubbleFlow';
 import {HeldMessageContext} from './rowContexts';
 import {alignTo, emojiCell, placePressMenu, PRESS_MENU, type PressAnchor} from './pressMenuLayout';
 import {growFrom, PressBackdrop, PressModal, usePressControl, type PressMenuControl} from './pressLayer';
@@ -306,7 +307,9 @@ function Stage({
               style={[styles.held, {top: place.frame.top, height: place.frame.height, left: row.x - ROW_FACE.outer, width: row.width + 2 * ROW_FACE.outer}, cut && styles.cut]}
               testID="held-message">
               <Animated.View style={{marginTop: place.inset, transform: [{scale: open.interpolate({inputRange: [0, 1], outputRange: [HELD_FROM, 1]})}]}}>
-                <HeldMessageContext.Provider value>{held}</HeldMessageContext.Provider>
+                <HeldMessageContext.Provider value>
+                  <FrozenBubbleFlow top={row.y}>{held}</FrozenBubbleFlow>
+                </HeldMessageContext.Provider>
               </Animated.View>
             </View>
           )}

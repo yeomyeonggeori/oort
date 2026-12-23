@@ -195,7 +195,8 @@ const TEXT_INPUT_CEILING: Readonly<Counts> = {
 const SPACE_CONSTANT_CEILING: Readonly<Counts> = {
   'features/attachments': 18,
   // #6838: 보내기 표시의 확정 간격(점 사이 2 · 시계와 점 4 · 말풍선 아래 틈 2 · 알약 누르는 자리 덧댐 6 — owner 확정 2026-12-11)을 이름 상수로.
-  'features/conversation': 77,
+  // #8126: 목록이 입력창 밑으로 들어가는 몫(`UNDER_DOCK`) 한 자리. 여백이 아니라 겹침이라 간격 사다리에 없다.
+  'features/conversation': 78,
   'features/expressions': 4,
   'features/onboarding': 20,
   'features/profile': 1,

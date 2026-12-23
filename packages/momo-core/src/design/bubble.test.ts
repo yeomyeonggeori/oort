@@ -13,6 +13,8 @@ import {
   DEFAULT_BUBBLE_RADIUS,
   bestBubbleInk,
   bubbleCornerIdForRadius,
+  bubbleFlowAt,
+  bubbleFlowFor,
   bubbleRadiusForCorner,
   hasCustomBubbleStyle,
   isBubbleCornerRadius,
@@ -449,5 +451,48 @@ describe("bubble — 모서리 셋(22 · 18 · 8)과 저장 정규화", () => {
       radius: 8,
       layout: "row",
     });
+  });
+});
+
+describe("내 말풍선의 색 흐름 (#8126)", () => {
+  const cases = THEME_IDS.flatMap((theme) =>
+    MODES.flatMap((mode) => [
+      { name: `${theme} · ${mode} · 기본`, bg: THEMES[theme][mode].color.signal, fg: THEMES[theme][mode].color["on-signal"] },
+      ...SIGNAL_PRESET_IDS.flatMap((preset) => {
+        const solved = resolvePreset(preset, theme, mode);
+        return solved.ok ? [{ name: `${theme} · ${mode} · ${preset}`, bg: solved.values.signal, fg: solved.values["on-signal"] }] : [];
+      }),
+    ])
+  );
+
+  it("모든 테마 · 모드 · 강조색에서 흐르고, 어느 높이에서도 글자가 4.5:1 이상이다", () => {
+    expect(cases.length).toBeGreaterThan(THEME_IDS.length * MODES.length);
+    const weak: string[] = [];
+    for (const { name, bg, fg } of cases) {
+      const flow = bubbleFlowFor(bg, fg);
+      if (!flow) {
+        weak.push(`${name}: 흐르지 않음`);
+        continue;
+      }
+      expect(flow[2].toUpperCase(), name).toBe(bg.toUpperCase());
+      for (let i = 0; i <= 40; i += 1) {
+        const ratio = contrast(bubbleFlowAt(flow, i / 40), fg);
+        if (ratio < BUBBLE_TEXT_MIN_CONTRAST) weak.push(`${name} ${i}/40: ${ratio.toFixed(2)}`);
+      }
+    }
+    expect(weak).toEqual([]);
+  });
+
+  it("배경 사진 위에서 짙게 보정된 새벽하늘 신호색도 호박 쪽으로 흐른다 — 자주로 가지 않는다", () => {
+    for (const bg of [THEMES.dawnsky.light.color.signal, "#8A2404"]) {
+      const flow = bubbleFlowFor(bg, "#ffffff")!;
+      expect(toOklch(flow[0]).h, bg).toBeGreaterThan(toOklch(bg).h);
+      expect(toOklch(flow[0]).h, bg).toBeLessThan(90);
+    }
+  });
+
+  it("글자를 읽을 수 없는 채움과 색이 아닌 값은 흐르지 않는다", () => {
+    expect(bubbleFlowFor("#777777", "#808080")).toBeNull();
+    expect(bubbleFlowFor("신호색", "#ffffff")).toBeNull();
   });
 });

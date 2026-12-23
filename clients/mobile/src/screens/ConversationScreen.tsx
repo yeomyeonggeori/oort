@@ -73,7 +73,7 @@ import type {
 import {personalAgentRows} from '../features/ai/aiSheetModel';
 import {AiConnectCard} from '../features/aiConnect/AiConnectCard';
 import {font, SAFE_GUTTER, space, type Palette} from '../design/tokens';
-import {useStyles} from '../design/theme';
+import {usePalette, useStyles} from '../design/theme';
 import {AdeControlPanel, UNRESOLVED_CHANNEL,} from '../features/ade/AdeControlPanel';
 import {AdeSummaryLine} from '../features/ade/AdeSummaryLine';
 import {StopTurnControl} from '../features/agents/StopTurnControl';
@@ -467,6 +467,7 @@ export default function ConversationScreen({
   onOpenMemberAdd?: (target: ChannelMemberAddTarget) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const palette = usePalette();
   // 머리의 ‹ 는 층을 닫는 공용 길을 탄다(#6150): 대화 층이 오른쪽으로 물러난 **뒤에** `onBack` 이 한 번 불린다. 셸 밖(하네스·시험)에서는 제 `onBack`.
   // 나간 대화를 걷는 길(`onMenuChannelLeft`)은 사람이 누른 뒤로가 아니라서 그대로 바로 걷는다.
   const backFromHeader = useLayerClose() ?? onBack;
@@ -2711,6 +2712,7 @@ export default function ConversationScreen({
         testID="conversation-layout-wrap">
       <ConversationLayout
         resetPanel={convSearch.active}
+        floor={palette.backdrop === 'canvas' ? conversationFloor(palette) : undefined}
         list={
           <>
             <Timeline
