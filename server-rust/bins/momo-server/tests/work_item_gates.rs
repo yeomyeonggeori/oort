@@ -53,7 +53,11 @@ fn openapi_keeps_the_request_key_optional_and_both_origins_response_only() {
     assert!(create.contains("        clientRequestId:\n          type: string"));
     let close = block("CloseWorkItemRequest");
     let item = block("WorkItem");
-    for field in ["createdVia", "closedVia"] {
+    // `flow`: a project's item that passed its last stage (ADR-0236 D6); nothing is made that way.
+    for (field, origins) in [
+        ("createdVia", "enum: [dev, run, null]"),
+        ("closedVia", "enum: [dev, run, flow, null]"),
+    ] {
         for body in [&create, &close] {
             assert!(body.contains("additionalProperties: false"));
             assert!(!body.contains(&format!("{field}:")));
@@ -67,12 +71,7 @@ fn openapi_keeps_the_request_key_optional_and_both_origins_response_only() {
             .take_while(|line| line.starts_with("          "))
             .map(str::trim)
             .collect::<Vec<_>>();
-        for constraint in [
-            "type: string",
-            "nullable: true",
-            "enum: [dev, run, null]",
-            "readOnly: true",
-        ] {
+        for constraint in ["type: string", "nullable: true", origins, "readOnly: true"] {
             assert!(property.contains(&constraint), "{field} needs {constraint}");
         }
     }
@@ -201,6 +200,7 @@ fn work_identity() -> (Principal, DevIdentity) {
         role: "admin".into(),
         form: DevForm::Card,
         channel_ids: Some(vec![CHANNEL]),
+        project_id: None,
         session_id: None,
         label: String::new(),
         tool: None,

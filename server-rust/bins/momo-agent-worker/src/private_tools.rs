@@ -93,6 +93,7 @@ pub trait PrivateToolExecutor: Send + Sync {
 struct MemoryExecutor {
     pool: PgPool,
     enabled: bool,
+    agent_default_ok: bool,
     timeout: u32,
     name: &'static str,
 }
@@ -109,6 +110,7 @@ impl PrivateToolExecutor for MemoryExecutor {
             answer: context.channel_id,
             agent: context.agent_member_id,
             enabled: self.enabled,
+            agent_default_ok: self.agent_default_ok,
         };
         let args = call.arguments.clone();
         let name = self.name;
@@ -253,6 +255,7 @@ impl PrivateToolRegistry {
             let executor = MemoryExecutor {
                 pool: pool.clone(),
                 enabled: config.operator_switches.read_tools_enabled,
+                agent_default_ok: config.operator_switches.agent_default_enabled,
                 timeout: u32::try_from(config.serve_timeout.as_millis()).unwrap_or(u32::MAX),
                 name: spec.name,
             };

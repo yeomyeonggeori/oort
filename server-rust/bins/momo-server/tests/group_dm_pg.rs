@@ -2411,7 +2411,7 @@ async fn group_dm_memory_exclusion_and_count2_branch_alignment_on_shrunk_group()
 
     // Memory serving candidates on shrunk_group run -> None (0 candidates); on 1:1 run -> Some.
     let shrunk_serve = mem::with_memory_tx(&wp, ws, move |conn| {
-        Box::pin(async move { mem::serve_candidates(conn, run.id, None, 12, 3000).await })
+        Box::pin(async move { mem::serve_candidates(conn, run.id, None, 12, 3000, true).await })
     })
     .await
     .expect("mem_serve_candidates shrunk_group");
@@ -2442,9 +2442,9 @@ async fn group_dm_memory_exclusion_and_count2_branch_alignment_on_shrunk_group()
     .await
     .expect("create 1:1 run");
     let one_to_one_serve = mem::with_memory_tx(&wp, ws, move |conn| {
-        Box::pin(
-            async move { mem::serve_candidates(conn, one_to_one_run.id, None, 12, 3000).await },
-        )
+        Box::pin(async move {
+            mem::serve_candidates(conn, one_to_one_run.id, None, 12, 3000, true).await
+        })
     })
     .await
     .expect("mem_serve_candidates 1:1");

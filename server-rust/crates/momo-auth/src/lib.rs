@@ -88,6 +88,7 @@ pub mod issue;
 pub mod jwt;
 pub mod owner_claim;
 pub mod password_rules;
+pub mod project_seat;
 pub mod push_action_token;
 pub mod push_fetch_token;
 pub mod realtime;
@@ -137,17 +138,18 @@ pub use dev_login::{
     invalidate_pending_dev_logins_in_tx, lock_dev_login_code_in_tx, redeem_dev_login_code_in_tx,
     redeem_dev_login_code_with_policy_in_tx, resolve_dev_login_revocation_target_in_tx,
     revoke_dev_login_lineage_in_tx, sign_dev_login_request, verify_dev_login_request,
-    DevLoginApproval, DevLoginCodeLock, DevLoginRedeem, DevLoginRefusal, DevLoginRequestClaims,
-    DevLoginRequestSeed, DevLoginRevocationTarget, DEV_LOGIN_CODE_PREFIX,
+    DevLoginApproval, DevLoginChoice, DevLoginCodeLock, DevLoginRedeem, DevLoginRefusal,
+    DevLoginRequestClaims, DevLoginRequestSeed, DevLoginRevocationTarget, DEV_LOGIN_CODE_PREFIX,
     DEV_LOGIN_CODE_TTL_SECONDS, DEV_LOGIN_LABEL, DEV_LOGIN_REQUEST_TTL_SECONDS,
     DEV_LOGIN_REQUEST_TYP,
 };
 pub use dev_token::{
     classify_dev_connection_impact, count_live_dev_lineages_in_tx, dev_credential_owner_in_tx,
     dev_refresh_workspace_id, dev_role_allows_scope, dev_role_allows_scopes,
-    dev_scope_combination_error, dev_token_workspace_id, finalize_dev_use_in_tx,
-    finalize_dev_use_with_policy_in_tx, issue_dev_card_in_tx, issue_dev_card_with_policy_in_tx,
-    issue_dev_login_in_tx, issue_dev_login_with_policy_in_tx, list_dev_credentials_in_tx,
+    dev_scope_combination_error, dev_scopes_fit_project, dev_token_workspace_id,
+    finalize_dev_use_in_tx, finalize_dev_use_with_policy_in_tx, issue_dev_card_in_tx,
+    issue_dev_card_scoped_in_tx, issue_dev_card_with_policy_in_tx, issue_dev_login_in_tx,
+    issue_dev_login_scoped_in_tx, issue_dev_login_with_policy_in_tx, list_dev_credentials_in_tx,
     load_workspace_dev_access_policy_in_tx, mint_dev_envelope, normalized_dev_channel_ids,
     normalized_dev_client, normalized_dev_device_name, normalized_dev_label,
     normalized_dev_scope_cap, normalized_dev_scopes, preview_workspace_dev_access_policy_in_tx,
@@ -163,9 +165,9 @@ pub use dev_token::{
     IssuedDevCard, IssuedDevLogin, NewDevCard, NewDevLogin, PasswordCheck, RevokedDevAccess,
     WorkspaceDevAccessPolicy, ACCESS_TTL_SECONDS as DEV_ACCESS_TTL_SECONDS,
     DEFAULT_CARD_DAYS as DEV_DEFAULT_CARD_DAYS, DEV_CREDENTIAL_KIND_CARD,
-    DEV_CREDENTIAL_KIND_SESSION, DEV_GUEST_SCOPES, DEV_READ_DEPENDENT_SCOPES, DEV_READ_ONLY_SCOPES,
-    DEV_READ_SCOPES, DEV_REFRESH_PREFIX, DEV_ROUTE_TABLE, DEV_SCOPES, DEV_TOKEN_PREFIX,
-    DEV_UNRESTRICTED_ONLY_SCOPES, FIXED_POLICY as DEV_FIXED_POLICY,
+    DEV_CREDENTIAL_KIND_SESSION, DEV_GUEST_SCOPES, DEV_PROJECT_SCOPES, DEV_READ_DEPENDENT_SCOPES,
+    DEV_READ_ONLY_SCOPES, DEV_READ_SCOPES, DEV_REFRESH_PREFIX, DEV_ROUTE_TABLE, DEV_SCOPES,
+    DEV_TOKEN_PREFIX, DEV_UNRESTRICTED_ONLY_SCOPES, FIXED_POLICY as DEV_FIXED_POLICY,
     MAX_CHANNEL_IDS as DEV_MAX_CHANNEL_IDS, MAX_LIFETIME_DAYS as DEV_MAX_LIFETIME_DAYS,
     MAX_LIVE_CARDS as DEV_MAX_LIVE_CARDS, MAX_LIVE_LINEAGES as DEV_MAX_LIVE_LINEAGES,
     REFRESH_IDLE_DAYS as DEV_REFRESH_IDLE_DAYS, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_DMS_OPEN,
