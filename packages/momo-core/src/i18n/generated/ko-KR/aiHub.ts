@@ -1131,6 +1131,12 @@ export const catalog: MessageCatalog = {
       "value": "로그인"
     }
   ],
+  "aiHub.hermes.loginUnread": [
+    {
+      "type": 0,
+      "value": "로그인 확인 못 함"
+    }
+  ],
   "aiHub.hermes.loginWith": [
     {
       "type": 1,

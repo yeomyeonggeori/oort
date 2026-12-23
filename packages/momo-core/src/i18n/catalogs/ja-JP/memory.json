@@ -8,5 +8,6 @@
   "memory.topics.itemCount": "確認済みの記憶 {count, number, ::group-off}件以上",
   "memory.topics.noSummaryHeadline": "要約AIを設定するまでトピックは作成されません。",
   "memory.topics.offHeadline": "チーム記憶はオフになっています。",
-  "memory.topics.pausedHeadline": "チーム記憶は一時停止しています。"
+  "memory.topics.pausedHeadline": "チーム記憶は一時停止しています。",
+  "memory.byChannel.moreAria": "{name} の記憶をもっと見る"
 }

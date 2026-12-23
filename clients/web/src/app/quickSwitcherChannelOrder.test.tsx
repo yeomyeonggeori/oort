@@ -11,6 +11,7 @@ import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
 import { QuickSwitcher } from "./QuickSwitcher";
 
 // =============================================================================
@@ -168,7 +169,7 @@ async function typeQuery(text: string): Promise<void> {
 function visibleChannelRows(): string[] {
   const groups = Array.from(document.querySelectorAll<HTMLElement>("[cmdk-group]"));
   const channelGroup = groups.find(
-    (group) => group.querySelector("[cmdk-group-heading]")?.textContent?.trim() === "채널"
+    (group) => ["채널", "Channels"].includes(group.querySelector("[cmdk-group-heading]")?.textContent?.trim() ?? "")
   );
   if (!channelGroup || channelGroup.hidden) return [];
   return Array.from(channelGroup.querySelectorAll<HTMLElement>("[cmdk-item]"))
@@ -176,7 +177,8 @@ function visibleChannelRows(): string[] {
     .map((item) => (item.textContent ?? "").trim());
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  await quickSwitcherPart.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   HTMLElement.prototype.hasPointerCapture = () => false;

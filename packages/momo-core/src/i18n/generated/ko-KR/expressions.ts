@@ -140,10 +140,144 @@ export const catalog: MessageCatalog = {
       "value": "그림 후보를 읽지 못했어요. 에이전트에게 다시 제안해 달라고 해 주세요."
     }
   ],
+  "expressions.ask.answered": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "의 답이 대화에 있어요"
+    }
+  ],
+  "expressions.ask.arrived": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’ 그림이 대화에 왔어요"
+    }
+  ],
+  "expressions.ask.dismiss": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "expressions.ask.ended": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’ 그림이 오지 않았어요"
+    }
+  ],
+  "expressions.ask.facts": [
+    {
+      "type": 0,
+      "value": "AI 그림, 사람 얼굴 없음"
+    }
+  ],
+  "expressions.ask.label": [
+    {
+      "type": 0,
+      "value": "부탁한 이모티콘"
+    }
+  ],
+  "expressions.ask.making": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’ 만드는 중"
+    }
+  ],
+  "expressions.ask.open": [
+    {
+      "type": 0,
+      "value": "대화 보기"
+    }
+  ],
+  "expressions.ask.register": [
+    {
+      "type": 0,
+      "value": "등록하기"
+    }
+  ],
+  "expressions.ask.retry": [
+    {
+      "type": 0,
+      "value": "다시 해 보기"
+    }
+  ],
+  "expressions.ask.rights": [
+    {
+      "type": 0,
+      "value": "등록해도 되는 그림이에요"
+    }
+  ],
+  "expressions.ask.sent": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’ 부탁을 보냈어요"
+    }
+  ],
+  "expressions.ask.waiting": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’ · 앞 부탁이 끝나면 시작해요"
+    }
+  ],
+  "expressions.card.lapsed": [
+    {
+      "type": 0,
+      "value": "기한이 지났어요"
+    }
+  ],
   "expressions.card.manualFallback": [
     {
       "type": 0,
       "value": "그림을 준비하지 못했어요. 직접 올려 주세요."
+    }
+  ],
+  "expressions.card.more": [
+    {
+      "type": 0,
+      "value": "자세히"
     }
   ],
   "expressions.card.pictureCount": [
@@ -608,6 +742,22 @@ export const catalog: MessageCatalog = {
       "value": "에이전트를 골라 주세요"
     }
   ],
+  "expressions.make.ask": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "에게 부탁하기"
+    }
+  ],
+  "expressions.make.askAnyone": [
+    {
+      "type": 0,
+      "value": "부탁하기"
+    }
+  ],
   "expressions.make.chipLabel": [
     {
       "type": 1,
@@ -686,6 +836,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "고른 사진으로 에이전트가 팀 이모티콘을 만들고, 결과는 대화에 승인 카드로 와요."
+    }
+  ],
+  "expressions.make.introWords": [
+    {
+      "type": 0,
+      "value": "에이전트가 팀 이모티콘을 만들고, 결과는 대화에 승인 카드로 와요."
     }
   ],
   "expressions.make.motion": [
@@ -776,6 +932,18 @@ export const catalog: MessageCatalog = {
       "value": "알 수 없는 움직임이에요. 다시 골라 주세요."
     }
   ],
+  "expressions.make.name": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "expressions.make.nameMissing": [
+    {
+      "type": 0,
+      "value": "이름을 적어 주세요."
+    }
+  ],
   "expressions.make.noAgents": [
     {
       "type": 0,
@@ -786,6 +954,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "AI와 만들려면 에이전트가 있어야 해요. 지금은 사진이나 링크로 가져올 수 있어요."
+    }
+  ],
+  "expressions.make.noPictureAgent": [
+    {
+      "type": 0,
+      "value": "그림을 만들 에이전트가 없어요"
+    }
+  ],
+  "expressions.make.noPictureAgentDetail": [
+    {
+      "type": 0,
+      "value": "AI 설정에서 이 서버의 Hermes를 연결하면 부탁할 수 있어요."
     }
   ],
   "expressions.make.note": [
@@ -887,6 +1067,12 @@ export const catalog: MessageCatalog = {
       "value": "원본 사진을 골라 주세요."
     }
   ],
+  "expressions.make.photoOptional": [
+    {
+      "type": 0,
+      "value": "원본 사진 (선택)"
+    }
+  ],
   "expressions.make.photoPick": [
     {
       "type": 0,
@@ -985,6 +1171,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "요청 보내기"
+    }
+  ],
+  "expressions.make.tagRemove": [
+    {
+      "type": 1,
+      "value": "tag"
+    },
+    {
+      "type": 0,
+      "value": " 빼기"
+    }
+  ],
+  "expressions.make.tags": [
+    {
+      "type": 0,
+      "value": "꼬리표"
+    }
+  ],
+  "expressions.make.withPhoto": [
+    {
+      "type": 0,
+      "value": "사진으로 만들기"
+    }
+  ],
+  "expressions.make.word": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "’ 만들기"
+    }
+  ],
+  "expressions.make.wordsMissing": [
+    {
+      "type": 0,
+      "value": "사진이 없으면 무엇을 만들지 적어 주세요."
+    }
+  ],
+  "expressions.make.wordsUnsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 말만으로 만들 수 없어요. 사진을 붙여 주세요."
     }
   ],
   "expressions.manual.sourceBlocked": [
@@ -1957,6 +2191,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "보낼 이모티콘"
+    }
+  ],
+  "expressions.remake.note": [
+    {
+      "type": 0,
+      "value": "바라는 점 (선택)"
+    }
+  ],
+  "expressions.remake.open": [
+    {
+      "type": 0,
+      "value": "다시 만들기"
+    }
+  ],
+  "expressions.remake.photo": [
+    {
+      "type": 0,
+      "value": "입력창에 부탁을 넣었어요. 사진을 붙여 보내 주세요."
+    }
+  ],
+  "expressions.remake.send": [
+    {
+      "type": 0,
+      "value": "다시 부탁하기"
+    }
+  ],
+  "expressions.remake.sent": [
+    {
+      "type": 0,
+      "value": "다시 부탁했어요"
+    }
+  ],
+  "expressions.request.named": [
+    {
+      "type": 0,
+      "value": "‘"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’ 이모티콘을 만들어 주세요"
+    }
+  ],
+  "expressions.request.plain": [
+    {
+      "type": 0,
+      "value": "이모티콘을 만들어 주세요"
     }
   ],
   "expressions.set.agentText": [

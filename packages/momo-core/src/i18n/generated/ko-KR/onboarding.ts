@@ -869,7 +869,7 @@ export const catalog: MessageCatalog = {
   "onboarding.flow.shortcutSearch": [
     {
       "type": 0,
-      "value": "검색과 이동"
+      "value": "찾거나 시키기"
     }
   ],
   "onboarding.flow.shortcutSidebar": [

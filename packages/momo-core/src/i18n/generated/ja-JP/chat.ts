@@ -44,6 +44,36 @@ export const catalog: MessageCatalog = {
       "value": "設定 › デバイスを開く"
     }
   ],
+  "chat.pressMenu.back": [
+    {
+      "type": 0,
+      "value": "戻る"
+    }
+  ],
+  "chat.pressMenu.copy": [
+    {
+      "type": 0,
+      "value": "コピー"
+    }
+  ],
+  "chat.pressMenu.more": [
+    {
+      "type": 0,
+      "value": "その他"
+    }
+  ],
+  "chat.pressMenu.reply": [
+    {
+      "type": 0,
+      "value": "返信"
+    }
+  ],
+  "chat.pressMenu.thread": [
+    {
+      "type": 0,
+      "value": "スレッド"
+    }
+  ],
   "chat.row.reactionCollapse": [
     {
       "type": 0,
@@ -100,6 +130,22 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "chat.thread.inDm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんとの会話"
+    }
+  ],
+  "chat.thread.replies": [
+    {
+      "type": 0,
+      "value": "返信"
     }
   ],
   "chat.timeline.agentFallback": [

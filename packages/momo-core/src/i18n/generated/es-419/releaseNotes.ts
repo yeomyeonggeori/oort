@@ -668,6 +668,210 @@ export const catalog: MessageCatalog = {
       "value": "Abre Configuración › Seguridad y revisa “Por revisar” al final."
     }
   ],
+  "releaseNotes.v0150.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Si falta cometto en un espacio antiguo, propietarios y administradores lo traen con “Llamar a cometto” (web y escritorio)."
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, los propietarios y administradores pueden archivar un canal. Pasa a “Archivados”, al final de la lista izquierda: ya no se puede publicar, pero los mensajes anteriores se pueden seguir leyendo y buscando."
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTitle": [
+    {
+      "type": 0,
+      "value": "Archiva los canales que ya no usas y restáuralos"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTryIt": [
+    {
+      "type": 0,
+      "value": "Abre el menú ⋮ en la parte superior de un canal y elige “Archivar canal”. Para restaurarlo, ábrelo desde “Archivados”. Esta función debe estar activada en el servidor."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "En el teléfono, el mensaje original aparece grande al inicio del hilo, junto con la conversación a la que pertenece."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "En el teléfono, los botones de enviar y del cuadro de texto responden aunque el dedo se mueva un poco."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, la marca de no leídos de otro espacio de trabajo ya no se queda en verificación."
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsChanged": [
+    {
+      "type": 0,
+      "value": "Con más de 30 canales, las alertas de mensajes directos no aparecían en el escritorio ni en la web con notificaciones activadas. Ya está corregido, y ahora tienen prioridad los mensajes directos y las conversaciones que te mencionan."
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTitle": [
+    {
+      "type": 0,
+      "value": "Las alertas de mensajes directos llegan aunque haya muchos canales"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "En la configuración de notificaciones, revisa que las alertas estén activadas en este dispositivo."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine1": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, puedes crear un emoticono con IA solo con palabras, sin foto."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine2": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, si no te gusta una imagen creada por un agente, elige “Hacer de nuevo” y di qué quieres."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsTopic": [
+    {
+      "type": 0,
+      "value": "Emoticonos"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, presiona ⌘K (Ctrl+K en Windows). Escribe un nombre para ir ahí, o un pedido como “Crea un canal de diseño” y cometto se encarga. La respuesta y las tarjetas de aprobación siguen en el mismo cuadro."
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTitle": [
+    {
+      "type": 0,
+      "value": "Busca o pide desde un solo cuadro"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTryIt": [
+    {
+      "type": 0,
+      "value": "Presiona ⌘K y escribe con una frase lo que necesitas. Primero hay que conectar una IA a cometto."
+    }
+  ],
+  "releaseNotes.v0150.lookLine1": [
+    {
+      "type": 0,
+      "value": "En la pantalla de inicio de sesión de la web y el escritorio, cometto mira alrededor y mueve la cola y los pies."
+    }
+  ],
+  "releaseNotes.v0150.lookTopic": [
+    {
+      "type": 0,
+      "value": "Aspecto"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, abre la memoria en la pantalla de IA y verás enseguida, ordenada por canal, la memoria a la que tienes acceso. Si el servidor tiene activados los temas, se agrupa por temas con resúmenes."
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTitle": [
+    {
+      "type": 0,
+      "value": "Consulta la memoria del equipo por canal"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTryIt": [
+    {
+      "type": 0,
+      "value": "En la memoria de la pantalla de IA, haz clic en un elemento de un canal para ver más."
+    }
+  ],
+  "releaseNotes.v0150.nightIconChanged": [
+    {
+      "type": 0,
+      "value": "Las apps de escritorio y iPhone tienen un ícono nuevo con cometto en el cielo nocturno. También verás a cometto en la barra de menús de Mac y en la pestaña de la web."
+    }
+  ],
+  "releaseNotes.v0150.nightIconTitle": [
+    {
+      "type": 0,
+      "value": "El ícono de la app ahora es cometto en el cielo nocturno"
+    }
+  ],
+  "releaseNotes.v0150.nightIconTryIt": [
+    {
+      "type": 0,
+      "value": "Busca el ícono nuevo en el Dock o en la pantalla de inicio."
+    }
+  ],
+  "releaseNotes.v0150.pressMenuChanged": [
+    {
+      "type": 0,
+      "value": "En el teléfono, el mensaje se queda en su lugar al mantenerlo presionado, y las reacciones, Responder, Hilo y Copiar aparecen al lado. También puedes deslizar hasta tu opción sin levantar el dedo."
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTitle": [
+    {
+      "type": 0,
+      "value": "Mantén presionado y elige ahí mismo"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTryIt": [
+    {
+      "type": 0,
+      "value": "Mantén presionado un mensaje y desliza el dedo hasta una reacción. El resto del menú está en “Más”."
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, las conversaciones largas a veces se quedaban a medio camino al abrirlas. Ya está corregido, y al abrir un resultado de búsqueda o una alerta ves ese mensaje desde el principio."
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTitle": [
+    {
+      "type": 0,
+      "value": "Las conversaciones se abren donde las necesitas"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTryIt": [
+    {
+      "type": 0,
+      "value": "Busca un mensaje anterior con ⌘K y ábrelo."
+    }
+  ],
+  "releaseNotes.v0150.summary": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, busca y pide trabajo desde un solo cuadro con ⌘K. En el teléfono, mantén presionado un mensaje y su menú aparece justo al lado."
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, si ningún emoticono encaja con lo que acabas de escribir, la ventana de emoticonos ofrece crearlo. Pídeselo a un agente sin foto y, cuando llegue la imagen, regístrala justo sobre el cuadro de texto."
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTitle": [
+    {
+      "type": 0,
+      "value": "Pide con palabras el emoticono que falta"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTryIt": [
+    {
+      "type": 0,
+      "value": "Escribe una palabra que exprese cómo te sientes y abre la ventana de emoticonos. Hermes, en el mismo servidor, debe estar configurado para crear imágenes."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

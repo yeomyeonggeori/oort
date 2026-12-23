@@ -215,7 +215,7 @@ export const catalog: MessageCatalog = {
   "onboarding.flow.shortcutSearch": [
     {
       "type": 0,
-      "value": "検索と移動"
+      "value": "探す・頼む"
     }
   ],
   "onboarding.flow.shortcutSidebar": [

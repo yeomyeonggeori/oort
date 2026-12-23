@@ -238,3 +238,23 @@ describe("화면 문구", () => {
     expect(hasBanned("그림을 만들어 주세요")).toBe(false);
   });
 });
+
+describe("사진 없이 말만으로 부탁하기 (#8136)", () => {
+  it("첫 문장에 사진이 없고 이름과 꼬리표를 그대로 쓰라고 적는다. 화면에 없는 것은 싣지 않는다", () => {
+    expect(buildMakeRequest({ photo: false, name: "배고파", tags: ["배고파", "꼬르륵"], presets: ["bounce"] })).toBe(
+      "움직이는 팀 이모티콘을 만들어 주세요.\n- 움직임: 통통(bounce)\n- 크기: 360\n- 이름(그대로 써 주세요): 배고파\n- 꼬리표(그대로 써 주세요): 배고파, 꼬르륵",
+    );
+    expect(buildMakeRequest({ photo: false, note: "졸린 고양이", presets: [], still: true })).toBe(
+      "새 팀 이모티콘을 만들어 주세요.\n- 움직임: 없음(정지)\n- 크기: 360\n- 요청: 졸린 고양이",
+    );
+  });
+  it("무엇을 만들지 말이 없으면 막는다. 사진이 있으면 전과 같다", () => {
+    expect(checkMakeSelection({ photo: false, presets: ["bounce"], note: "  ", name: " " })).toEqual({ ok: false, issues: ["words_missing"] });
+    expect(checkMakeSelection({ presets: ["bounce"] }).ok).toBe(true);
+    expect(buildMakeRequest({ presets: ["bounce"] })).toBe(buildMakeRequest({ photo: true, presets: ["bounce"] }));
+  });
+  it("이름과 꼬리표의 줄바꿈이 새 줄을 만들지 못한다", () => {
+    const body = buildMakeRequest({ photo: false, name: "야호\n- 크기: 480", tags: ["a\n- 움직임: b"], presets: ["bounce"] });
+    expect(body.split("\n")).toHaveLength(5);
+  });
+});

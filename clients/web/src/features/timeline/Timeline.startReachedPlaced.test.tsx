@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
-import { Timeline } from "./Timeline";
+import { Timeline, type TimelineJump } from "./Timeline";
 import { REVEAL_FAILSAFE_MS } from "./entryReveal";
 
 // =============================================================================
@@ -19,6 +19,9 @@ import { REVEAL_FAILSAFE_MS } from "./entryReveal";
 const virtuoso = vi.hoisted(() => ({
   startReached: null as (() => void) | null,
   atTopStateChange: null as ((top: boolean) => void) | null,
+  /** 참이면 상자를 아직 넘기지 않는다(부르면 넘긴다) — 바쁜 WebKit 에서 닿음이 상자보다 먼저 온 때(#8183). */
+  holdScroller: false,
+  giveScroller: null as (() => void) | null,
 }));
 vi.mock("./scrollHold", () => ({
   holdScrollPosition: () => ({ expectBottom: vi.fn(), stop: vi.fn() }),
@@ -41,7 +44,9 @@ vi.mock("react-virtuoso", () => ({
     const scrollerRef = props.scrollerRef;
     useEffect(() => {
       const node = document.querySelector("[data-testid='timeline-virtuoso']");
-      scrollerRef?.(node instanceof HTMLElement ? node : null);
+      const give = () => scrollerRef?.(node instanceof HTMLElement ? node : null);
+      if (virtuoso.holdScroller) virtuoso.giveScroller = give;
+      else give();
       return () => scrollerRef?.(null);
     }, [scrollerRef]);
     return createElement(
@@ -78,6 +83,7 @@ const message = (seq: number): Message => ({
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 const onStartReached = vi.fn();
+const jump: { current: TimelineJump | null } = { current: null };
 
 const scroller = () => {
   const node = document.querySelector("[data-testid='timeline-virtuoso']");
@@ -85,6 +91,32 @@ const scroller = () => {
   return node;
 };
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+/** 대화 하나를 세운다. */
+function mount() {
+  root = createRoot(host as HTMLElement);
+  act(() => {
+    root?.render(
+      createElement(Timeline, {
+        messages: [1, 2, 3, 4].map(message),
+        directory: makeDirectory([]),
+        status: "ready",
+        lastReadSeq: 4,
+        unreadCount: 0,
+        pending: [],
+        onStartReached,
+        jumpHandleRef: jump,
+        actions: {
+          myMemberId: "00000000-0000-7000-8000-0000000001ff",
+          onToggleReaction: () => undefined,
+          onTogglePin: () => undefined,
+          onEditMessage: async () => undefined,
+          onDeleteMessage: async () => undefined,
+        },
+      })
+    );
+  });
+}
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -94,6 +126,8 @@ beforeEach(() => {
   onStartReached.mockReset();
   virtuoso.startReached = null;
   virtuoso.atTopStateChange = null;
+  virtuoso.holdScroller = false;
+  virtuoso.giveScroller = null;
   // 아무 일도 안 하는 관찰자: 줄이 바닥에 붙었다는 알림이 오지 않아 `data-placed` 는 안전판이 세운다.
   vi.stubGlobal(
     "ResizeObserver",
@@ -125,27 +159,7 @@ beforeEach(() => {
   );
   host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
-  act(() => {
-    root?.render(
-      createElement(Timeline, {
-        messages: [1, 2, 3, 4].map(message),
-        directory: makeDirectory([]),
-        status: "ready",
-        lastReadSeq: 4,
-        unreadCount: 0,
-        pending: [],
-        onStartReached,
-        actions: {
-          myMemberId: "00000000-0000-7000-8000-0000000001ff",
-          onToggleReaction: () => undefined,
-          onTogglePin: () => undefined,
-          onEditMessage: async () => undefined,
-          onDeleteMessage: async () => undefined,
-        },
-      })
-    );
-  });
+  mount();
 });
 afterEach(() => {
   if (root) act(() => root?.unmount());
@@ -195,5 +209,33 @@ describe("진입 자리 잡기 전의 맨 위 닿음은 옛 쪽을 읽지 않는
     advance(REVEAL_FAILSAFE_MS + 50);
     act(() => virtuoso.startReached?.());
     expect(onStartReached).toHaveBeenCalledTimes(1);
+  });
+
+  describe("상자를 아직 모를 때도 진입 중이다 (#8183)", () => {
+    beforeEach(() => {
+      act(() => root?.unmount());
+      virtuoso.holdScroller = true;
+      mount();
+    });
+
+    it("상자보다 먼저 온 `startReached` 는 읽지 않고, 상자가 와서 자리 잡은 뒤에도 맨 위면 한 번 읽는다", () => {
+      act(() => virtuoso.startReached?.());
+      advance(500);
+      expect(onStartReached).not.toHaveBeenCalled();
+      act(() => virtuoso.giveScroller?.());
+      advance(REVEAL_FAILSAFE_MS + 400);
+      expect(onStartReached).toHaveBeenCalledTimes(1);
+    });
+
+    it("상자보다 먼저 온 「메시지로 이동」은 지킨다: 진입이 바닥으로 데려가지 않는다", () => {
+      const node = scroller();
+      Object.defineProperties(node, { clientHeight: { value: 800 }, scrollHeight: { value: 4000 } });
+      expect(jump.current?.bringIntoView({ seq: 2 })).toBe(true);
+      act(() => virtuoso.giveScroller?.());
+      node.scrollTop = 700;
+      advance(REVEAL_FAILSAFE_MS + 400);
+      expect(node.getAttribute("data-placed")).toBe("jump");
+      expect(node.scrollTop).toBe(700);
+    });
   });
 });

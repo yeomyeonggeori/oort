@@ -508,6 +508,24 @@ export const catalog: MessageCatalog = {
       "value": "仕事の作成・完了"
     }
   ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "業務の閲覧と提案 · 1つのプロジェクトのみ"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "業務の閲覧 · 1つのプロジェクトのみ"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "仕事を進めて引き継ぐ · 1つのプロジェクトのみ"
+    }
+  ],
   "auth.devAccessTool.antigravity": [
     {
       "type": 0,

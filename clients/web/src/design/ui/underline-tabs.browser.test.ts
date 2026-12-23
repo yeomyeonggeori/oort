@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
+import { waitForReactRender } from "@/testing/waitForSettle";
 
 // =============================================================================
 // 한 줄 밑줄 탭 브라우저 계산값 · 스크롤 흐림 시험 (시안 10 H1, #6488).
@@ -431,9 +432,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 problems.push(`${at}: pageerror ${pageErrors.join("; ")}`);
               }
               // 초기 useLayoutEffect + ResizeObserver 1틱이 모두 반영된 상태를 잰다.
-              await page.evaluate(
-                () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-              );
+              await waitForReactRender(page);
 
               // (1) 계산된 치수 · 고른 탭 1개 · 알약 0개 · 폭 580 1줄 · data-scroll-x · data-fade 초기값
               const measured = await page.evaluate(() => {
@@ -734,9 +733,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   if (step === "default") document.documentElement.removeAttribute("data-font-size");
                   else document.documentElement.setAttribute("data-font-size", step);
                 }, fontSize);
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 const scaledStrips = await page.evaluate(() => {
                   const parseStops = (maskImage: string) => {
                     const beforeCalc = maskImage.split("calc(")[0] ?? maskImage;
@@ -794,9 +791,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
               await page.evaluate(() => {
                 document.documentElement.removeAttribute("data-font-size");
               });
-              await page.evaluate(
-                () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-              );
+              await waitForReactRender(page);
 
               // 결정적 구조 검증(#6582 Acceptance 1): 글꼴 너비와 무관하게 「챙길 것」 점을 끝 흐림 띠
               // 한가운데(stripRight - 20)에 놓았을 때 data-fade-tight가 흐림을 16px로 물리고,
@@ -819,9 +814,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   strip.dispatchEvent(new Event("scroll"));
                   return { targetScroll, max };
                 });
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 const tightSnap = await page.evaluate(() => {
                   const strip = document
                     .getElementById("frame-en-320")!
@@ -876,9 +869,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   strip.scrollLeft = 0;
                   strip.dispatchEvent(new Event("scroll"));
                 });
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
               }
 
               // 끝까지 밀면 data-fade="start", 끝 갈매기는 사라지고 시작 갈매기가 보인다 (한국어 320 · 영어 580 · 영어 320 모두)
@@ -894,9 +885,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   strip.scrollLeft = strip.scrollWidth;
                   strip.dispatchEvent(new Event("scroll"));
                 }, frameId);
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 const endState = await page.evaluate((id) => {
                   const frame = document.getElementById(id)!;
                   const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
@@ -969,9 +958,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 strip.scrollLeft = 0;
                 frame.classList.add("wide");
               });
-              await page.evaluate(
-                () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-              );
+              await waitForReactRender(page);
               const afterGrow = await page.evaluate(() => {
                 const frame = document.getElementById("frame-320")!;
                 const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
@@ -988,9 +975,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
               await page.evaluate(() => {
                 document.getElementById("frame-320")!.classList.remove("wide");
               });
-              await page.evaluate(
-                () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-              );
+              await waitForReactRender(page);
               const afterShrink = await page.evaluate(() => {
                 const frame = document.getElementById("frame-320")!;
                 const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
@@ -1111,9 +1096,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   strip.scrollLeft = 0;
                   strip.dispatchEvent(new Event("scroll"));
                 });
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 const endChevPos = await page.evaluate(() => {
                   const el = document
                     .getElementById("frame-en-320-click")!
@@ -1127,9 +1110,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 } else {
                   await page.mouse.move(endChevPos.cx, endChevPos.cy);
                   await page.mouse.wheel(0, 60);
-                  await page.evaluate(
-                    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                  );
+                  await waitForReactRender(page);
                   const afterVertWheel = await page.evaluate(() => {
                     const frame = document.getElementById("frame-en-320-click")!;
                     const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
@@ -1147,9 +1128,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   } else if (afterVertWheel.startPos) {
                     await page.mouse.move(afterVertWheel.startPos.cx, afterVertWheel.startPos.cy);
                     await page.mouse.wheel(-40, 0);
-                    await page.evaluate(
-                      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                    );
+                    await waitForReactRender(page);
                     const afterHorizWheel = await page.evaluate(() => {
                       const strip = document
                         .getElementById("frame-en-320-click")!
@@ -1217,15 +1196,11 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   strip.scrollLeft = 0;
                   strip.dispatchEvent(new Event("scroll"));
                 }, frameId);
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 await page.locator(`#${beforeId}`).focus();
 
                 const checkFocusedTab = async (dir: string, expectedId: string) => {
-                  await page.evaluate(
-                    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                  );
+                  await waitForReactRender(page);
                   const state = await page.evaluate((id) => {
                     const frame = document.getElementById(id)!;
                     const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
@@ -1355,9 +1330,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   strip.scrollLeft = 0;
                   strip.dispatchEvent(new Event("scroll"));
                 }, frameId);
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
 
                 // (4c-1) Acceptance 1-가: 끝 갈매기 한가운데를 눌러도 밑의 탭으로 이동하지 않는다.
                 const chevronHit = await page.evaluate((id) => {
@@ -1381,9 +1354,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   );
                 } else {
                   await page.mouse.click(chevronHit.cx, chevronHit.cy);
-                  await page.evaluate(
-                    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                  );
+                  await waitForReactRender(page);
                   const afterChevronClick = await page.evaluate((id) => {
                     const strip = document
                       .getElementById(id)!
@@ -1428,9 +1399,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     clickY: r.top + r.height / 2,
                   };
                 }, frameId);
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 const startChevronHit = await page.evaluate((id) => {
                   const frame = document.getElementById(id)!;
                   const chevron = frame.querySelector<HTMLElement>('[data-underline-tab-overflow="start"]');
@@ -1452,9 +1421,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   );
                 } else {
                   await page.mouse.click(startChevronHit.cx, startChevronHit.cy);
-                  await page.evaluate(
-                    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                  );
+                  await waitForReactRender(page);
                   const afterStartChevronClick = await page.evaluate((id) => {
                     const strip = document
                       .getElementById(id)!
@@ -1468,9 +1435,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   }
                 }
                 await page.mouse.click(reclickStartTarget.clickX, reclickStartTarget.clickY);
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 const afterReclickStart = await page.evaluate((id) => {
                   const strip = document
                     .getElementById(id)!
@@ -1544,13 +1509,9 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   problems.push(`${at} ${label}: 갈매기 바깥 흐림 밑 클릭 대상 탭을 찾지 못했다`);
                   continue;
                 }
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 await page.mouse.click(targetInfo.clickX, targetInfo.clickY);
-                await page.evaluate(
-                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                );
+                await waitForReactRender(page);
                 const afterClick = await page.evaluate((id) => {
                   const frame = document.getElementById(id)!;
                   const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
@@ -1665,13 +1626,9 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                       `${at} ${label}: 끝 흐림 밑 이미 고른 탭(${targetInfo.tabId}) 재클릭 좌표를 찾지 못했다`
                     );
                   } else {
-                    await page.evaluate(
-                      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                    );
+                    await waitForReactRender(page);
                     await page.mouse.click(reclickEndTarget.clickX, reclickEndTarget.clickY);
-                    await page.evaluate(
-                      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-                    );
+                    await waitForReactRender(page);
                     const afterReclickEnd = await page.evaluate(
                       ({ id, tabId }) => {
                         const strip = document
@@ -1754,9 +1711,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
             }
 
             // (5b) #6582 Acceptance 2: 손가락 기기에서 갈매기 자리 위에서 시작한 손가락 가로 밀기가 탭 줄을 움직인다.
-            await page.evaluate(
-              () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-            );
+            await waitForReactRender(page);
             const touchDragResult = await page.evaluate(() => {
               const frame = document.getElementById("frame-320")!;
               const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;

@@ -260,5 +260,6 @@
   "memory.topics.itemCount": "{count, plural, one {At least # confirmed memory} other {At least # confirmed memories}}",
   "memory.topics.noSummaryHeadline": "Topics aren’t created until a summary AI is set.",
   "memory.topics.offHeadline": "Team memory is off.",
-  "memory.topics.pausedHeadline": "Team memory is paused."
+  "memory.topics.pausedHeadline": "Team memory is paused.",
+  "memory.byChannel.moreAria": "More memory in {name}"
 }

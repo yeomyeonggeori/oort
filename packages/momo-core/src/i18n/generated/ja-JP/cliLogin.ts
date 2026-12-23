@@ -8,6 +8,12 @@ export const catalog: MessageCatalog = {
       "value": "リクエストされた範囲はすべてワークスペースの上限で制限されているため、今は許可できません。管理者に確認するか拒否してください。"
     }
   ],
+  "cliLogin.consent.pickProject": [
+    {
+      "type": 0,
+      "value": "プロジェクトを選ぶと許可できます。"
+    }
+  ],
   "cliLogin.consent.recheckAction": [
     {
       "type": 0,
@@ -155,7 +161,7 @@ export const catalog: MessageCatalog = {
   "cliLogin.custom.workUnavailable": [
     {
       "type": 0,
-      "value": "タスク機能が有効になる前は選べません。"
+      "value": "プロジェクトを選んだときだけ使えます。"
     }
   ],
   "cliLogin.custom.workWriteLabel": [

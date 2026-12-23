@@ -584,6 +584,26 @@ export const catalog: MessageCatalog = {
       "value": "Seuls les propriétaires et administrateurs peuvent modifier cela"
     }
   ],
+  "common.picker.create": [
+    {
+      "type": 0,
+      "value": "Créer « "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    }
+  ],
+  "common.picker.empty": [
+    {
+      "type": 0,
+      "value": "Aucun résultat"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,

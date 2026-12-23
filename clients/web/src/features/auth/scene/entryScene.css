@@ -2,7 +2,8 @@
  *
  * 장면(.entry-art)은 자기 크기를 재는 그릇이라 창이 어떤 모양이든 cqw · cqh로 선다. 큰 글자의 폭(--w)에서 한 칸
  * (--u, 윤곽의 1/378)을 얻고, 코메토는 글자 윗줄(o의 꼭대기)에 --h로 앉는다: 글꼴이 없으므로 기기마다 같다.
- * 늘 도는 움직임은 ADR-0159의 온보딩 예외이고(초 단위), 되먹임은 모션 사다리를 쓴다. 30초쯤 뒤에는 눈만 깜박인다. */
+ * 늘 도는 움직임은 ADR-0159의 온보딩 예외이고, 되먹임은 모션 사다리를 쓴다. 코메토의 쉬는 움직임은 perchMotion.ts가 셈한다:
+ * 보이는 동안 돌고, 화면 밖 · 다른 탭 · 움직임 줄이기에서는 멎는다. */
 
 .entry-scene {
   position: relative;
@@ -80,17 +81,30 @@
   aspect-ratio: 820 / 855;
 }
 
-.entry-cometto-body {
-  position: absolute;
-  inset: 0;
-  transform-origin: 40% 86.6%;
-  animation: entry-breathe 3.8s ease-in-out 8 alternate;
-}
-
-.entry-cometto-body > img {
+.entry-cometto > img {
   display: block;
   inline-size: 100%;
   block-size: 100%;
+}
+
+/* 움직이는 그림. 휘어 나간 꼬리와 발이 잘리지 않게 사방 60칸(그림 820 × 855) 넓다: perchMotion.ts의 PERCH_PAD. */
+.entry-cometto-stage {
+  position: absolute;
+  inset-block-start: calc(-60% / 8.55);
+  inset-inline-start: calc(-60% / 8.2);
+  inline-size: calc(100% * 940 / 820);
+  block-size: calc(100% * 975 / 855);
+  max-inline-size: none;
+  visibility: hidden;
+}
+
+/* 첫 장을 그린 뒤에 바꾼다. 그 전과 WebGL이 없는 곳에서는 멈춘 그림이 선다. */
+.entry-cometto[data-live] > .entry-cometto-stage {
+  visibility: visible;
+}
+
+.entry-cometto[data-live] > img {
+  visibility: hidden;
 }
 
 /* 얼굴 창의 자리(그림 994 × 1037에서 69 · 252 · 383 · 387). */
@@ -100,12 +114,7 @@
   inset-inline-start: 6.94%;
   inline-size: 38.53%;
   block-size: 37.32%;
-  transition: translate var(--motion-standard) var(--motion-ease-standard);
-}
-
-/* 입력하는 동안에는 칸 쪽을 본다. */
-.entry-scene:has(.entry-body input:focus) .entry-cometto-gaze {
-  translate: 7% 1%;
+  transform-origin: 50% 62.5%;
 }
 
 .entry-cometto-eyes {
@@ -115,12 +124,6 @@
   background-size: 600% 100%;
   transform-origin: 50% 62.5%;
   animation: entry-eyes-in var(--motion-instant) var(--motion-ease-standard) backwards;
-}
-
-.entry-cometto[data-expression="idle"] .entry-cometto-eyes {
-  animation:
-    entry-eyes-in var(--motion-instant) var(--motion-ease-standard) backwards,
-    entry-blink 5.4s linear infinite;
 }
 
 .entry-cometto[data-expression="happy"] .entry-cometto-eyes {
@@ -151,7 +154,6 @@
   background-color: var(--entry-spark);
   box-shadow: 0 0 8px 2px var(--entry-spark-glow);
   opacity: 0;
-  animation: entry-spark 4.8s ease-in-out 6;
 }
 
 .entry-cometto-spark:nth-of-type(1) {
@@ -162,13 +164,11 @@
 .entry-cometto-spark:nth-of-type(2) {
   inset-block-start: 83%;
   inset-inline-start: 86%;
-  animation-delay: -1.7s;
 }
 
 .entry-cometto-spark:nth-of-type(3) {
   inset-block-start: 44%;
   inset-inline-start: 62%;
-  animation-delay: -3.2s;
 }
 
 /* 입력이 놓이는 면. 가장자리가 행성의 둥근 끝이라 둘을 가르는 선이 따로 없다. */
@@ -185,38 +185,9 @@
     -26px 0 80px var(--entry-side-shade);
 }
 
-@keyframes entry-breathe {
-  to {
-    transform: scale(0.994, 1.013);
-  }
-}
-
-@keyframes entry-blink {
-  0%,
-  94%,
-  97.4%,
-  100% {
-    transform: none;
-  }
-  95.6% {
-    transform: scaleY(0.06);
-  }
-}
-
 @keyframes entry-eyes-in {
   from {
     opacity: 0;
-  }
-}
-
-@keyframes entry-spark {
-  0%,
-  60%,
-  100% {
-    opacity: 0;
-  }
-  78% {
-    opacity: 1;
   }
 }
 
@@ -473,14 +444,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .entry-cometto-body,
-  .entry-cometto[data-expression] .entry-cometto-eyes,
-  .entry-cometto-spark {
+  .entry-cometto-eyes {
     animation: none;
-  }
-
-  .entry-cometto-gaze {
-    transition: none;
   }
 }
 

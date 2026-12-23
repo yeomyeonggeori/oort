@@ -365,6 +365,22 @@ describe("앞에 있을 때만", () => {
     expect(calls.length).toBe(before);
   });
 
+  it("갱신을 기다리는 사이 뒤로 가면, 알림보다 먼저 알아챘어도 「불러오는 중」에 멈추지 않는다 (#8183)", async () => {
+    setup(2);
+    sides.get(2)!.lockDelayMs = 1_000;
+    const c = startChecker();
+    expect(c.stateOf(2).kind).toBe("loading");
+    // 창은 이미 뒤에 있고, 그 사건은 아직 오지 않았다.
+    foreground = false;
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(reads(idleCalls())).toHaveLength(0);
+    expect(c.stateOf(2).kind).toBe("unknown");
+    setForeground(false);
+    setForeground(true);
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(c.stateOf(2).kind).toBe("ready");
+  });
+
   it("앞에 있는 동안은 칸마다 60초마다 묻는다(주기를 끄면 빨갛다)", async () => {
     setup(3, "live");
     startChecker();

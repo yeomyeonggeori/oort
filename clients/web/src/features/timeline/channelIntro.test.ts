@@ -95,6 +95,12 @@ describe("buildChannelIntro", () => {
     expect(intro.body).not.toMatch(/[—–]/);
   });
 
+  it("보관된 빈 채널은 새 글을 권하는 문장이 없고, 주제는 그대로다 (#8126)", () => {
+    const base = { kind: "public" as const, name: "옛-채널", peer: null, canAddMember: false, empty: true, archived: true };
+    expect(buildChannelIntro(base).body).toBe("");
+    expect(buildChannelIntro({ ...base, topic: "지난 봄 행사" }).body).toBe("지난 봄 행사");
+  });
+
   it("adds the connect-agent action last, only on an empty channel and only when asked (#3697)", () => {
     const base = { kind: "public" as const, name: "general", peer: null, canAddMember: true };
     const on = buildChannelIntro({ ...base, canConnectAgent: true, empty: true });

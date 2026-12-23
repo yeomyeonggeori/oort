@@ -218,7 +218,7 @@ describe("연결 · 관련 작업", () => {
     expect($("work-item-link-pr")?.textContent).toContain("#11 PR 제목 하나");
   });
   it("신호 줄은 그 글로 가는 링크", () => {
-    const { $ } = mount({}, { links: [{ kind: "signal", id: "s", title: "신호 제목 하나", channelName: "채널-하나", atMs: base.createdAtMs, path: "/c/ch-1?message=m1" }] });
+    const { $ } = mount({}, { links: [{ kind: "signal", id: "s", title: "신호 제목 하나", channelName: "채널-하나", atMs: base.createdAtMs!, path: "/c/ch-1?message=m1" }] });
     const link = $("work-item-link-signal") as HTMLAnchorElement;
     expect(link.getAttribute("href")).toBe("/c/ch-1?message=m1");
     expect(link.textContent).toContain("신호 · 신호 제목 하나");

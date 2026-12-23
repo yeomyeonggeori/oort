@@ -21,6 +21,7 @@ export const messageKeys = [
   "cliLogin.consent.passwordHint",
   "cliLogin.consent.passwordLabel",
   "cliLogin.consent.passwordWrong",
+  "cliLogin.consent.pickProject",
   "cliLogin.consent.presetHint",
   "cliLogin.consent.presetLegend",
   "cliLogin.consent.recheckAction",
@@ -130,6 +131,7 @@ export const argumentSpecs = {
   "cliLogin.consent.passwordHint": {},
   "cliLogin.consent.passwordLabel": {},
   "cliLogin.consent.passwordWrong": {},
+  "cliLogin.consent.pickProject": {},
   "cliLogin.consent.presetHint": {},
   "cliLogin.consent.presetLegend": {},
   "cliLogin.consent.recheckAction": {},
@@ -253,6 +255,7 @@ export interface MessageArgs {
   "cliLogin.consent.passwordHint": Record<string, never>;
   "cliLogin.consent.passwordLabel": Record<string, never>;
   "cliLogin.consent.passwordWrong": Record<string, never>;
+  "cliLogin.consent.pickProject": Record<string, never>;
   "cliLogin.consent.presetHint": Record<string, never>;
   "cliLogin.consent.presetLegend": Record<string, never>;
   "cliLogin.consent.recheckAction": Record<string, never>;

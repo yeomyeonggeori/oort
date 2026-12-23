@@ -814,23 +814,22 @@ describe("mentionRenotify R3 inbox projection & deduplication", () => {
     ]);
   });
 
-  it("formats all mention re-notification copy across all 7 supported locales", async () => {
-    for (const loc of supportedLocales) {
-      const catalog = await loadMessageCatalog(loc);
-      const svc = createLocaleService({
-        ...resolveLocaleContext(loc, {
-          languages: [loc],
-          timeZone: "UTC",
-          hourCycle: "h23",
-        }),
-        catalog,
-      });
-      expect(svc.formatMessage("timeline.renotify.action").trim().length).toBeGreaterThan(0);
-      expect(svc.formatMessage("timeline.renotify.accepted").trim().length).toBeGreaterThan(0);
-      expect(svc.formatMessage("inbox.renotify.sectionTitle").trim().length).toBeGreaterThan(0);
-      expect(
-        svc.formatMessage("inbox.renotify.metaLine", { name: "Sender", time: "11:05" }).trim().length
-      ).toBeGreaterThan(0);
-    }
+  // 사전 하나를 읽는 데 0.5초가 넘는다. 언어마다 따로 재면 일곱을 합친 시간이 한 시험의 제한에 걸리지 않는다(#8183).
+  it.each(supportedLocales)("formats the re-notification copy in %s", async (loc) => {
+    const catalog = await loadMessageCatalog(loc);
+    const svc = createLocaleService({
+      ...resolveLocaleContext(loc, {
+        languages: [loc],
+        timeZone: "UTC",
+        hourCycle: "h23",
+      }),
+      catalog,
+    });
+    expect(svc.formatMessage("timeline.renotify.action").trim().length).toBeGreaterThan(0);
+    expect(svc.formatMessage("timeline.renotify.accepted").trim().length).toBeGreaterThan(0);
+    expect(svc.formatMessage("inbox.renotify.sectionTitle").trim().length).toBeGreaterThan(0);
+    expect(
+      svc.formatMessage("inbox.renotify.metaLine", { name: "Sender", time: "11:05" }).trim().length
+    ).toBeGreaterThan(0);
   });
 });
