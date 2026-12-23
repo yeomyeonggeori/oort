@@ -55,6 +55,7 @@
 //! here either — `momo_messaging::agent_auto_reply_streak_in_tx` owns it and the
 //! caller passes the number in.
 
+use crate::first_person::ChainOrigin;
 use momo_db::DbError;
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
@@ -219,6 +220,11 @@ pub enum A2aBlock {
     ConnectorOwnerTarget,
     /// ADR-0235 D4 · 불변식 8 (#7742): a signal run cannot spawn another agent via `@mention`.
     SignalRunSource,
+    /// ADR-0222 증보 N3 (#8096): the person who started this chain is no longer in the channel.
+    /// Audit only: a line would tell the room again who left.
+    FirstPersonAbsent { origin: ChainOrigin },
+    /// ADR-0222 증보 N3 (#8096): the server cannot tell who started this chain. Closed, audit only.
+    FirstPersonUnresolved { origin: ChainOrigin },
 }
 
 impl A2aBlock {
@@ -240,6 +246,8 @@ impl A2aBlock {
             A2aBlock::OwnerOnlyTarget => "a2a_owner_only_target",
             A2aBlock::ConnectorOwnerTarget => "a2a_connector_owner_target",
             A2aBlock::SignalRunSource => "a2a_signal_run_source",
+            A2aBlock::FirstPersonAbsent { .. } => "a2a_first_person_absent",
+            A2aBlock::FirstPersonUnresolved { .. } => "a2a_first_person_unresolved",
         }
     }
 
@@ -256,7 +264,9 @@ impl A2aBlock {
             | A2aBlock::SelfMention
             | A2aBlock::OwnerOnlyTarget
             | A2aBlock::ConnectorOwnerTarget
-            | A2aBlock::SignalRunSource => None,
+            | A2aBlock::SignalRunSource
+            | A2aBlock::FirstPersonAbsent { .. }
+            | A2aBlock::FirstPersonUnresolved { .. } => None,
         }
     }
 
@@ -276,6 +286,8 @@ impl A2aBlock {
                 | A2aBlock::OwnerOnlyTarget
                 | A2aBlock::ConnectorOwnerTarget
                 | A2aBlock::SignalRunSource
+                | A2aBlock::FirstPersonAbsent { .. }
+                | A2aBlock::FirstPersonUnresolved { .. }
         )
     }
 
@@ -330,6 +342,10 @@ impl A2aBlock {
             }
             A2aBlock::SignalRunSource => {
                 format!("{head}. 신호 실행에서는 다른 에이전트를 부르지 못해요.")
+            }
+            // Never posted (`is_visible`), and it gives no reason even if it were.
+            A2aBlock::FirstPersonAbsent { .. } | A2aBlock::FirstPersonUnresolved { .. } => {
+                format!("{head}.")
             }
         }
     }
@@ -386,6 +402,9 @@ impl A2aBlock {
             | A2aBlock::OwnerOnlyTarget
             | A2aBlock::ConnectorOwnerTarget
             | A2aBlock::SignalRunSource => {}
+            A2aBlock::FirstPersonAbsent { origin } | A2aBlock::FirstPersonUnresolved { origin } => {
+                origin.write_audit_fields(&mut detail);
+            }
         }
         Value::Object(detail)
     }
@@ -912,6 +931,12 @@ mod tests {
     /// an operator saved.
     #[test]
     fn every_block_is_audited_under_an_a2a_reason_and_says_so_in_korean() {
+        let origin = ChainOrigin {
+            root_run_id: None,
+            first_person: crate::FirstPerson::Unknown {
+                basis: "root_not_reached",
+            },
+        };
         let blocks = [
             A2aBlock::Depth {
                 source_depth: 3,
@@ -933,6 +958,8 @@ mod tests {
             A2aBlock::SelfMention,
             A2aBlock::OwnerOnlyTarget,
             A2aBlock::ConnectorOwnerTarget,
+            A2aBlock::FirstPersonAbsent { origin },
+            A2aBlock::FirstPersonUnresolved { origin },
         ];
         let mut codes: Vec<&str> = blocks.iter().map(A2aBlock::reason_code).collect();
         let total = codes.len();
@@ -957,6 +984,9 @@ mod tests {
         assert!(blocks.iter().all(|block| block.gate() != Some("G4")));
         // A self-mention is recorded but not narrated.
         assert!(!A2aBlock::SelfMention.is_visible());
+        // Nobody is told again who left (ADR-0222 증보 N3).
+        assert!(!A2aBlock::FirstPersonAbsent { origin }.is_visible());
+        assert!(!A2aBlock::FirstPersonUnresolved { origin }.is_visible());
         assert!(blocks[..5].iter().all(A2aBlock::is_visible));
     }
 }

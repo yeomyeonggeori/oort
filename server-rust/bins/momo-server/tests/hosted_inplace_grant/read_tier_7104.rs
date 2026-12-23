@@ -224,7 +224,8 @@ async fn an_agents_call_gives_an_external_connection_no_job_at_any_tier_7104() {
     .expect("bring the channel counter up to the seeded row");
     let source_run: Uuid = sqlx::query_scalar(
         "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, trigger_message_id, \
-            status) VALUES ($1, $2, $3, $4, 'running') RETURNING id",
+            status, idempotency_key) \
+         VALUES ($1, $2, $3, $4, 'running', 'mention:' || $4::text || ':' || $2::text) RETURNING id",
     )
     .bind(ws)
     .bind(author)

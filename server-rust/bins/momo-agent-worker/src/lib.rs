@@ -155,18 +155,19 @@ use momo_agent::{
     HOSTED_SKIP_NOTICE_THROTTLED_ACTION, HOSTED_SKIP_NOTICE_THROTTLE_SECONDS,
 };
 use momo_agent::{
-    approval_reason, consume_run_step_in_tx, create_agent_run_in_tx, finish_run_in_tx,
-    load_agent_resume_context_in_tx, lock_gateway_run_in_tx, mark_run_started_in_tx,
-    park_run_for_approval_in_tx, record_run_usage_in_tx, welcome_run_input, GatewayRunSnapshot,
-    NewAgentRun, RunStatus, RunTrigger, RunUsageReport, WelcomeKind, AUDIT_APPROVAL_REQUESTED,
-    PROVIDER_REQUIRED_BODY, WELCOME_AUDIT_PROVIDER_REQUIRED, WELCOME_AUDIT_SCHEMA,
+    approval_reason, chain_origin_in_tx, consume_run_step_in_tx, create_agent_run_in_tx,
+    finish_run_in_tx, load_agent_resume_context_in_tx, lock_gateway_run_in_tx,
+    mark_run_started_in_tx, park_run_for_approval_in_tx, record_run_usage_in_tx, welcome_run_input,
+    FirstPerson, GatewayRunSnapshot, NewAgentRun, RunStatus, RunTrigger, RunUsageReport,
+    WelcomeKind, AUDIT_APPROVAL_REQUESTED, PROVIDER_REQUIRED_BODY, WELCOME_AUDIT_PROVIDER_REQUIRED,
+    WELCOME_AUDIT_SCHEMA,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::postgres::PgListener;
 use momo_db::sqlx::Row as _;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
-    agent_context_window_for_member_in_tx, patch_message_props_in_tx, send_message_in_tx,
+    agent_context_window_for_chain_in_tx, patch_message_props_in_tx, send_message_in_tx,
     send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, EditedFrameRefs,
     MessageType, NewMessage, StreamCloseOutcome, StreamEdit, STREAM_PROPS_KEY,
 };
@@ -2098,6 +2099,7 @@ impl AgentWorker {
                     &mut payload,
                     locked_channel_id,
                     locked_agent_member_id,
+                    run_id,
                     quoted_message_id,
                 )
                 .await
@@ -4428,7 +4430,7 @@ impl AgentWorker {
     /// copy across an approval wait. This method rebuilds them **now** with
     /// the exact same rules a first-turn `publish` job uses:
     ///
-    /// 1. [`agent_context_window_for_member_in_tx`] — same thread-first window,
+    /// 1. [`agent_context_window_for_chain_in_tx`] — same thread-first window,
     ///    `context_max_messages` limit, deleted-message exclusion, DM history
     ///    floor, and 2,000-char body cap;
     /// 2. [`load_agent_resume_context_in_tx`] — same effective system prompt
@@ -4443,6 +4445,7 @@ impl AgentWorker {
         payload: &mut AgentJobPayload,
         locked_channel_id: Uuid,
         locked_agent_member_id: Uuid,
+        run_id: Uuid,
         trigger_message_id: Option<Uuid>,
     ) -> Result<read_floor::ReadFloorSnapshot, DbError> {
         // #7398: use the locked `agent_run` row's channel, agent and trigger rather than trusting
@@ -4458,14 +4461,25 @@ impl AgentWorker {
 
         let (window, agent_ctx) = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let window = agent_context_window_for_member_in_tx(
-                    conn,
-                    channel_id,
-                    anchor_id,
-                    context_max_messages,
-                    Some(agent_member_id),
-                )
-                .await?;
+                // ADR-0222 증보 N4 (#8096): the start of the person who began this chain counts too,
+                // for a delegated run and for a root with no trigger message (「맡기기」). When the
+                // server cannot tell who that is, no earlier conversation is read.
+                let first_person = chain_origin_in_tx(conn, workspace_id, run_id)
+                    .await?
+                    .first_person;
+                let window = if matches!(first_person, FirstPerson::Unknown { .. }) {
+                    Vec::new()
+                } else {
+                    agent_context_window_for_chain_in_tx(
+                        conn,
+                        channel_id,
+                        anchor_id,
+                        context_max_messages,
+                        Some(agent_member_id),
+                        first_person.member_id(),
+                    )
+                    .await?
+                };
                 let agent_ctx =
                     load_agent_resume_context_in_tx(conn, workspace_id, agent_member_id).await?;
                 Ok((window, agent_ctx))
