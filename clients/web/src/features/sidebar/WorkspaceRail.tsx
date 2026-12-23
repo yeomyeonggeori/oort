@@ -6,7 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
-import { Inbox, ListChecks, MessageSquare, Plus, Search, Sparkles, Users } from "lucide-react";import { cn } from "@/design/lib/cn";
+import { Inbox, ListChecks, MessageSquare, Plus, Search, Sparkles, Users } from "lucide-react";
+import { cn } from "@/design/lib/cn";
 import { WORK_PATH } from "@momo/core/features/workbench/workTab";
 import { AI_HUB_NAV } from "./workspaceNav";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
