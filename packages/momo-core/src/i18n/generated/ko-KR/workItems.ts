@@ -508,6 +508,12 @@ export const catalog: MessageCatalog = {
       "value": "이번 주"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "설명 쓰기"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 1,
@@ -532,6 +538,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "도 끝나야 해요"
+    }
+  ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "비는 쪽"
     }
   ],
   "workItems.flow.approve": [
@@ -604,6 +616,12 @@ export const catalog: MessageCatalog = {
       "value": "결정 대기"
     }
   ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "제목과 설명 고치기"
+    }
+  ],
   "workItems.flow.ended": [
     {
       "type": 0,
@@ -637,6 +655,12 @@ export const catalog: MessageCatalog = {
       "value": "넘김 쪽지"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "누가 하는지 아직 몰라요"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -667,6 +691,12 @@ export const catalog: MessageCatalog = {
       "value": "덩어리 없음"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "넘긴 쪽지가 없어요"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -691,6 +721,12 @@ export const catalog: MessageCatalog = {
       "value": "한 일"
     }
   ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "쪽지를 불러오지 못했어요"
+    }
+  ],
   "workItems.flow.noteLeft": [
     {
       "type": 0,
@@ -713,6 +749,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "아직 받지 않은 업무예요"
+    }
+  ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 아직 받지 않았어요"
     }
   ],
   "workItems.flow.openInChannel": [
@@ -755,6 +801,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "아직 받지 않은 제안이에요"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "읽고 받기"
     }
   ],
   "workItems.flow.redact": [
@@ -914,6 +966,12 @@ export const catalog: MessageCatalog = {
       "value": "끝나면 시작"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 1,
@@ -922,6 +980,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 님의 도구"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "도구 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workItems.flow.waitsFor": [
@@ -950,6 +1018,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "넓히기"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "설명"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "저장하면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 다시 받아야 해요"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "설명을 비웠어요"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "그 사이 이렇게 바뀌었어요. 저장하면 내 글로 바뀌어요."
     }
   ],
   "workItems.flow.yourTurn": [

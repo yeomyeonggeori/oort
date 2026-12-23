@@ -513,6 +513,12 @@ export const catalog: MessageCatalog = {
       "value": "This week"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "Add a description"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 0,
@@ -537,6 +543,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " must finish too"
+    }
+  ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "Anyone"
     }
   ],
   "workItems.flow.approve": [
@@ -613,6 +625,12 @@ export const catalog: MessageCatalog = {
       "value": "Waiting for you"
     }
   ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "Edit title and description"
+    }
+  ],
   "workItems.flow.ended": [
     {
       "type": 6,
@@ -663,6 +681,12 @@ export const catalog: MessageCatalog = {
       "value": "Handover notes"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "Not sure yet who has it"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -693,6 +717,12 @@ export const catalog: MessageCatalog = {
       "value": "No milestone"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "No handover note"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -717,6 +747,12 @@ export const catalog: MessageCatalog = {
       "value": "Done"
     }
   ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the note"
+    }
+  ],
   "workItems.flow.noteLeft": [
     {
       "type": 0,
@@ -739,6 +775,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You haven't accepted this yet"
+    }
+  ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hasn't accepted this yet"
     }
   ],
   "workItems.flow.openInChannel": [
@@ -781,6 +827,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Not accepted yet"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "Read and accept"
     }
   ],
   "workItems.flow.redact": [
@@ -965,6 +1017,12 @@ export const catalog: MessageCatalog = {
       "value": "Starts after"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "My tool"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 1,
@@ -973,6 +1031,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "'s tool"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "Tool · "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workItems.flow.waitsFor": [
@@ -1005,6 +1073,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Widen"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "Description"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " will need to accept it again after you save"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "The description was removed"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "It changed to this in the meantime. Saving replaces it with yours."
     }
   ],
   "workItems.flow.yourTurn": [

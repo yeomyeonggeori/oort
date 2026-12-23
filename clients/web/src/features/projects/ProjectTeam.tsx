@@ -19,6 +19,7 @@ import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { ProjectView } from "./useProjects";
 import { useForgetProject, useProjectWrite } from "./useProjectWrite";
+import type { StepsOf } from "./useWorkSteps";
 import type { WorkListContext } from "./WorkList";
 import { connectionToolName } from "./workWords";
 
@@ -34,7 +35,7 @@ const active = (m: RosterMember) => m.status === "active";
 const ANY = "any";
 const ASSIGNEE = "assignee";
 
-export function ProjectTeam({ view, views, ctx }: { view: ProjectView & { detail: ProjectDetail }; views: readonly ProjectView[]; ctx: WorkListContext }) {
+export function ProjectTeam({ view, views, steps, ctx }: { view: ProjectView & { detail: ProjectDetail }; views: readonly ProjectView[]; steps: StepsOf; ctx: WorkListContext }) {
   const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const { project, detail } = view;
@@ -63,7 +64,7 @@ export function ProjectTeam({ view, views, ctx }: { view: ProjectView & { detail
                 <MemberAvatar member={agent} size="md" off={own === undefined || !own.available} />
                 <span className="grid min-w-0 flex-1">
                   <b className="truncate">{agent.displayName}</b>
-                  <Doing agent={agent} seat={own} view={view} views={views} ctx={ctx} />
+                  <Doing agent={agent} seat={own} view={view} views={views} steps={steps} ctx={ctx} />
                   {failureAt(agent.id)}
                 </span>
                 {canEdit ? (
@@ -104,15 +105,16 @@ function agentsOf(ctx: WorkListContext, detail: ProjectDetail): RosterMember[] {
 }
 
 /** 그 에이전트가 지금 하는 일. 바쁜지는 에이전트에게만 보인다(ADR-0236 D10). 내가 볼 수 있는 프로젝트의 업무만 센다. */
-function Doing({ agent, seat, view, views, ctx }: { agent: RosterMember; seat: ProjectMember | undefined; view: ProjectView; views: readonly ProjectView[]; ctx: WorkListContext }) {
+function Doing({ agent, seat, view, views, steps, ctx }: { agent: RosterMember; seat: ProjectMember | undefined; view: ProjectView; views: readonly ProjectView[]; steps: StepsOf; ctx: WorkListContext }) {
   const formatMessage = useFormatMessage();
   const words = (() => {
     if (seat !== undefined && !seat.available) return formatMessage("workItems.project.agentUnavailable");
     if (views.some((v) => v.work === undefined)) return "";
-    const here = (v: ProjectView) => workOfMember(v.work ?? [], agent.id, "agent", ctx.me).now.map((item) => ({ item, v }));
-    const held = [...here(view), ...views.filter((v) => v.project.id !== view.project.id).flatMap(here)];
+    const read = [view, ...views.filter((v) => v.project.id !== view.project.id)].map((v) => ({ v, ...workOfMember(v.work ?? [], agent.id, "agent", ctx.me, steps) }));
+    const held = read.flatMap(({ v, now }) => now.map((item) => ({ item, v })));
     const first = held[0];
-    if (first === undefined) return formatMessage("workItems.project.idle");
+    // 누가 쥐었는지 읽지 못한 업무가 있으면 「비어 있어요」라고 하지 않는다.
+    if (first === undefined) return read.some((r) => r.unread) ? "" : formatMessage("workItems.project.idle");
     const title = first.v.project.id === view.project.id ? first.item.title : [first.v.project.name, first.item.title].join(", ");
     return held.length === 1 ? title : formatMessage("workItems.project.busyWith", { title, count: held.length - 1 });
   })();

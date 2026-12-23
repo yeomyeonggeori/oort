@@ -1,6 +1,7 @@
 import { uuidEq } from "../../lib/api";
 import { matchesPickerQuery } from "../../lib/pickerSearch";
 import type { WorkItem } from "../workItems/model";
+import { holderNow, type StepsByNumber } from "./steps";
 import { WORK_PRIORITIES, WORK_STATES, type WorkPriority, type WorkState } from "../workItems/workState";
 
 // =============================================================================
@@ -39,6 +40,26 @@ const mine = (item: WorkItem, me: string) => item.assigneeMemberId !== null && u
 export const awaitsTaking = (item: WorkItem, me: string) =>
   item.proposal !== true && item.status !== "done" && item.status !== "cancelled" && mine(item, me) && item.flow?.assigneeAccepted === false && item.flow.textVersion !== null;
 
+/**
+ * 남에게 맡긴 업무를 그 사람이 아직 받지 않았나. 맡긴 사람은 이것으로 기다릴지 다른 사람에게 맡길지 정한다. 누가 맡겼는지는 서버가 주지
+ * 않아서 프로젝트에 든 사람이 함께 본다.
+ */
+export const untakenByOther = (item: WorkItem, me: string) =>
+  item.proposal !== true && item.status !== "done" && item.status !== "cancelled" && item.assigneeMemberId !== null && !mine(item, me) && item.flow?.assigneeAccepted === false;
+
+/** 제목과 설명을 고칠 수 있나: 이끄는 사람 · 담당 · 등록한 사람 (ADR-0236 D13). 닫힌 업무와 받기 전의 제안은 고치지 않는다. */
+export const mayReword = (item: WorkItem, me: string, lead: boolean) =>
+  item.proposal !== true && item.status !== "done" && item.status !== "cancelled"
+  && (lead || mine(item, me) || (item.createdByMemberId !== undefined && uuidEq(item.createdByMemberId, me)));
+
+export const TITLE_MAX = 200;
+export const DESCRIPTION_MAX = 4000;
+/** 서버는 눈에 보이지 않는 글자(`report_text.rs` is_unsafe_char: 제어 · 서식 · 이모지의 모양 고르기)가 하나라도 있으면 글 전체를 거절한다. 붙여 넣은 글과 이모지에 흔해서 보내기 전에 걷는다. */
+const seen = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, (c) => (c === "\n" ? c : ""));
+export const titleToSend = (raw: string) => seen(raw.replace(/\s+/g, " ")).trim();
+/** 비었으면 null이고, 서버는 그것을 「설명 없음」으로 읽는다. */
+export const descriptionToSend = (raw: string): string | null => seen(raw.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/\t/g, "  ")).trim() || null;
+
 export const priorityOf = (item: WorkItem): WorkPriority => item.priority ?? "none";
 
 /** 차례: 우선순위, 그다음 상태, 그다음 만든 차례(새로 만든 줄은 맨 뒤). */
@@ -62,8 +83,15 @@ export function countWork(items: readonly WorkItem[], me: string): { needsReply:
   return { needsReply: of("needsReply"), doing: of("doing"), ...(knowsFlow(work) ? { blocked: of("blocked") } : {}) };
 }
 
-/** 첫 화면의 「결정 대기」: 내가 답해야 이어지는 업무. */
-export const decisionsOf = (items: readonly WorkItem[], me: string) => sortWork(splitProposals(items).work.filter((i) => workStateOf(i, me) === "needsReply"), me);
+/** 첫 화면의 「결정 대기」에 서나: 내가 답해야 이어지거나, 남이 맡겨서 내가 받아야 한다. */
+export const waitsForMe = (item: WorkItem, me: string) => workStateOf(item, me) === "needsReply" || awaitsTaking(item, me);
+
+/** 첫 화면의 「결정 대기」. 답할 것이 먼저고 받을 것이 그 뒤다. 받을 것은 「응답 필요」로 세지 않는다(ADR-0236 D10). */
+export function decisionsOf(items: readonly WorkItem[], me: string): WorkItem[] {
+  const asked = sortWork(splitProposals(items).work.filter((i) => waitsForMe(i, me)), me);
+  const replies = (i: WorkItem) => workStateOf(i, me) === "needsReply";
+  return [...asked.filter(replies), ...asked.filter((i) => !replies(i))];
+}
 
 /** 덩어리마다 전체와 끝난 수. 받은 업무만 세고 취소한 것은 세지 않는다. 열쇠는 소문자 ID이고 덩어리가 없으면 `""`다. */
 export function progressOf(open: readonly WorkItem[], done: readonly WorkItem[]): ReadonlyMap<string, { done: number; total: number }> {
@@ -111,18 +139,18 @@ export function activeWork(items: readonly WorkItem[], me: string): WorkItem[] {
 }
 
 /**
- * 한 사람(담당) 또는 한 에이전트(하는 쪽)가 지금 하는 일과 예정 (ADR-0236 「표시만」 증보 S9). S9가 정한 꼴이라 시각 · 날짜 · 개수 · 순위를
+ * 한 사람(담당) 또는 한 에이전트(지금 쥔 쪽, `holderNow`)가 지금 하는 일과 예정 (ADR-0236 「표시만」 증보 S9). S9가 정한 꼴이라 시각 · 날짜 · 개수 · 순위를
  * 내지 않고 끝난 업무와 제안은 넣지 않는다. 남의 승인을 기다리는 업무도 이미 시작한 것이라 「지금」이다 — 보는 사람에 따라 갈리는
  * `workStateOf`로 가르면 같은 업무가 남에게는 예정으로 보인다. 담당이 바뀌어 아직 받지 않은 업무는 앞사람이 시작했어도 이 사람에게는 예정이다.
+ * `unread`면 누가 쥐었는지 읽지 못한 업무가 있다. 그 에이전트의 것일 수 있으니 「없어요」라고 하지 않는다.
  */
-export function workOfMember(items: readonly WorkItem[], memberId: string, kind: "human" | "agent", me: string): { now: WorkItem[]; next: WorkItem[] } {
-  const theirs = splitProposals(items).work.filter((i) => {
-    const holder = kind === "human" ? i.assigneeMemberId : i.doerMemberId;
-    return holder !== null && uuidEq(holder, memberId) && workStateOf(i, me) !== "done";
-  });
+export function workOfMember(items: readonly WorkItem[], memberId: string, kind: "human" | "agent", me: string, steps: StepsByNumber): { now: WorkItem[]; next: WorkItem[]; unread: boolean } {
+  const open = splitProposals(items).work.filter((i) => workStateOf(i, me) !== "done");
+  const holderOf = (i: WorkItem) => (kind === "human" ? i.assigneeMemberId : holderNow(i, steps.get(i.number)));
+  const theirs = open.filter((i) => { const holder = holderOf(i); return holder != null && uuidEq(holder, memberId); });
   const started = (i: WorkItem) => i.dots.approvalRequested || i.dots.inProgress || i.flow?.held === true || i.flow?.halt != null || i.flow?.reviewerMemberId != null
     || (i.status === "inProgress" && i.flow?.assigneeAccepted !== false);
-  return { now: sortWork(theirs.filter(started), me), next: sortWork(theirs.filter((i) => !started(i)), me) };
+  return { now: sortWork(theirs.filter(started), me), next: sortWork(theirs.filter((i) => !started(i)), me), unread: open.some((i) => holderOf(i) === undefined) };
 }
 
 export const WORK_GROUPINGS = ["milestone", "state", "stage", "priority", "agent"] as const;
@@ -138,35 +166,41 @@ export interface WorkLook {
   picked: readonly string[];
 }
 
-export function filterWork(items: readonly WorkItem[], look: WorkLook, me: string): WorkItem[] {
+export function filterWork(items: readonly WorkItem[], look: WorkLook, me: string, steps: StepsByNumber): WorkItem[] {
   const wanted = (kind: string) => look.picked.filter((p) => p.startsWith(`${kind}:`));
-  const passes = (kind: "priority" | "assignee" | "agent", value: string | null) => {
+  const passes = (kind: "priority" | "assignee" | "agent", value: string | null | undefined) => {
     const picks = wanted(kind);
-    return picks.length === 0 || (value !== null && picks.includes(pickOf(kind, value)));
+    return picks.length === 0 || (value != null && picks.includes(pickOf(kind, value)));
   };
   return items.filter((i) =>
     (look.quick === null || workStateOf(i, me) === look.quick)
     && matchesPickerQuery(look.query, i.title)
-    && passes("priority", priorityOf(i)) && passes("assignee", i.assigneeMemberId) && passes("agent", i.doerMemberId));
+    && passes("priority", priorityOf(i)) && passes("assignee", i.assigneeMemberId) && passes("agent", holderNow(i, steps.get(i.number))));
 }
 
 export interface WorkGroup { key: string; items: WorkItem[] }
+/** 에이전트로 묶을 때, 누가 쥐었는지 아직 읽지 못한 업무의 묶음. 「비어 있음」이 아니다. */
+export const HOLDER_UNREAD = "unread";
 
-function groupKey(item: WorkItem, by: WorkGrouping, me: string): string {
+function groupKey(item: WorkItem, by: WorkGrouping, me: string, steps: StepsByNumber): string {
   if (by === "state") return workStateOf(item, me);
   if (by === "priority") return priorityOf(item);
-  return (by === "milestone" ? item.milestoneId : by === "stage" ? item.flow?.stageId : item.doerMemberId)?.toLowerCase() ?? "";
+  if (by === "agent") {
+    const holder = holderNow(item, steps.get(item.number));
+    return holder === undefined ? HOLDER_UNREAD : holder?.toLowerCase() ?? "";
+  }
+  return (by === "milestone" ? item.milestoneId : item.flow?.stageId)?.toLowerCase() ?? "";
 }
 
-/** 줄이 있는 묶음만. 덩어리 · 단계 · 에이전트의 열쇠는 소문자 ID이고 없는 묶음(`""`)이 맨 뒤다. 덩어리와 단계의 차례는 프로젝트의 것(`ids`)이다. */
-export function groupWork(items: readonly WorkItem[], by: WorkGrouping, me: string, ids: readonly string[] = []): WorkGroup[] {
+/** 줄이 있는 묶음만. 덩어리 · 단계 · 에이전트의 열쇠는 소문자 ID이고 없는 묶음(`""`)이 뒤, 모르는 묶음이 맨 뒤다. 덩어리와 단계의 차례는 프로젝트의 것(`ids`)이다. */
+export function groupWork(items: readonly WorkItem[], by: WorkGrouping, me: string, steps: StepsByNumber, ids: readonly string[] = []): WorkGroup[] {
   const groups = new Map<string, WorkItem[]>();
   for (const item of sortWork(items, me)) {
-    const key = groupKey(item, by, me);
+    const key = groupKey(item, by, me, steps);
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   const given = ids.map((id) => id.toLowerCase());
   const order: readonly string[] = by === "state" ? WORK_STATES : by === "priority" ? WORK_PRIORITIES
-    : [...given, ...[...groups.keys()].filter((k) => k !== "" && !given.includes(k)), ""];
+    : [...given, ...[...groups.keys()].filter((k) => k !== "" && k !== HOLDER_UNREAD && !given.includes(k)), "", HOLDER_UNREAD];
   return order.flatMap((key) => (groups.has(key) ? [{ key, items: groups.get(key)! }] : []));
 }

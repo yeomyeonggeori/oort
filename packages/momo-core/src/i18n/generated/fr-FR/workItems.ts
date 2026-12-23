@@ -492,6 +492,12 @@ export const catalog: MessageCatalog = {
       "value": "Cette semaine"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "Ajouter une description"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 0,
@@ -516,6 +522,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " doit aussi être terminé"
+    }
+  ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "Libre"
     }
   ],
   "workItems.flow.approve": [
@@ -592,6 +604,12 @@ export const catalog: MessageCatalog = {
       "value": "À décider"
     }
   ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "Modifier le titre et la description"
+    }
+  ],
   "workItems.flow.ended": [
     {
       "type": 6,
@@ -653,6 +671,12 @@ export const catalog: MessageCatalog = {
       "value": "Notes de passage"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "On ne sait pas encore qui s’en occupe"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -683,6 +707,12 @@ export const catalog: MessageCatalog = {
       "value": "Sans jalon"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "Aucune note de passage"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -707,6 +737,12 @@ export const catalog: MessageCatalog = {
       "value": "Fait"
     }
   ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la note"
+    }
+  ],
   "workItems.flow.noteLeft": [
     {
       "type": 0,
@@ -729,6 +765,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vous n'avez pas encore accepté cette tâche"
+    }
+  ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " n'a pas encore accepté cette tâche"
     }
   ],
   "workItems.flow.openInChannel": [
@@ -771,6 +817,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Suggestion pas encore acceptée"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "Lire et accepter"
     }
   ],
   "workItems.flow.redact": [
@@ -970,10 +1022,26 @@ export const catalog: MessageCatalog = {
       "value": "Commence ensuite"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "Mon outil"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 0,
       "value": "Outil de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "Outil · "
     },
     {
       "type": 1,
@@ -1006,6 +1074,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Élargir"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "Description"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "Après l’enregistrement, "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " devra l’accepter de nouveau"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "La description a été retirée"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "Le texte a changé entre-temps. Enregistrer le remplace par le vôtre."
     }
   ],
   "workItems.flow.yourTurn": [

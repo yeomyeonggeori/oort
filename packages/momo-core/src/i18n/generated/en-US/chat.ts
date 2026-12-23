@@ -30,10 +30,16 @@ export const catalog: MessageCatalog = {
       "value": "Delete"
     }
   ],
+  "chat.actionSheet.deleteCancel": [
+    {
+      "type": 0,
+      "value": "Keep it"
+    }
+  ],
   "chat.actionSheet.deleteDetail": [
     {
       "type": 0,
-      "value": "Deleted messages can't be restored. A Deleted message marker will remain, and all reactions will also be removed."
+      "value": "You can't undo this."
     }
   ],
   "chat.actionSheet.deleteTitle": [

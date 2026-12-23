@@ -10,7 +10,7 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 import { ChannelNameField, useChannelNameField } from "./ChannelNameField";
 import { channelFailureText } from "./channelFailureText";
 import { focusComposerSoon } from "./useChannelBrowse";
-import { useChannelArchive, type ChannelArchiveHandle } from "./useChannelArchive";
+import { useChannelArchive, useChannelArchiveSwitch, type ChannelArchiveHandle } from "./useChannelArchive";
 
 // Reading this as: the foot of an archived channel, where the composer stood, for internal team users on web + Tauri, density 6/10, motion 1/10.
 
@@ -18,12 +18,14 @@ const FORM_ID = "restore-channel-form";
 /** 이름 때문에 거절된 되살리기. 새 이름을 받아 다시 보낸다. */
 const wantsName = (archive: ChannelArchiveHandle) => archive.failure?.kind === "nameTaken" || archive.failure?.kind === "generalLocked";
 
-/** 보관된 채널의 입력창 자리(#8100). 모두에게 보관됐다고 말하고, 관리자에게만 「되살리기」를 준다. */
+/** 보관된 채널의 입력창 자리(#8100). 모두에게 보관됐다고 말하고, 보관을 켠 서버의 관리자에게만 「되살리기」를 준다. */
 export function ArchivedChannelFoot({ workspaceId, channel, selfRole }: { workspaceId: string; channel: Channel; selfRole: MembershipRole | undefined }) {
   const locale = useLocaleService();
   const formatMessage = locale.formatMessage;
   const offline = useOffline();
   const archive = useChannelArchive(workspaceId);
+  const mayRestore = canUnarchiveChannel(channel, selfRole);
+  const restorable = useChannelArchiveSwitch(workspaceId, mayRestore) === "on" && mayRestore;
   const [naming, setNaming] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const restore = async () => {
@@ -41,7 +43,7 @@ export function ArchivedChannelFoot({ workspaceId, channel, selfRole }: { worksp
       ) : (
         <p className="min-w-0 flex-1 break-keep text-body text-ink-muted">{formatMessage("channels.archive.note")}</p>
       )}
-      {canUnarchiveChannel(channel, selfRole) && (
+      {restorable && (
         <Button ref={button} variant="secondary" disabled={offline && !archive.pending} busy={archive.pending && !naming} onClick={() => void restore()} data-testid="channel-restore">
           {formatMessage(archive.pending && !naming ? "channels.archive.restoreBusy" : "channels.archive.restore")}
         </Button>

@@ -2318,6 +2318,210 @@ export const catalog: MessageCatalog = {
       "value": "설정 › 보안을 열어 맨 아래 「살펴볼 것」을 확인해 보세요."
     }
   ],
+  "releaseNotes.v0150.agentsLine1": [
+    {
+      "type": 0,
+      "value": "예전 워크스페이스에 코메토가 없으면, 웹과 데스크탑에서 소유자와 관리자가 「코메토 부르기」로 불러올 수 있어요."
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 소유자와 관리자가 채널을 보관할 수 있어요. 보관한 채널은 왼쪽 목록 맨 아래 「보관됨」에 모이고, 새 글은 쓸 수 없지만 지난 글은 계속 읽고 찾을 수 있어요."
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTitle": [
+    {
+      "type": 0,
+      "value": "다 쓴 채널은 보관하고 되살려요"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTryIt": [
+    {
+      "type": 0,
+      "value": "채널 위쪽의 ⋮ 메뉴에서 「채널 보관」을 눌러 보세요. 되살리려면 「보관됨」에서 채널을 열어요. 서버에서 보관을 켜 두어야 해요."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "폰의 스레드 맨 위에 원글이 크게 보이고, 어느 대화의 스레드인지도 나와요."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "폰에서 키보드가 올라온 채 손가락이 조금 움직여도 보내기와 입력창의 단추가 눌려요."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 다른 워크스페이스의 안 읽은 글 표시가 확인 중에 머물던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsChanged": [
+    {
+      "type": 0,
+      "value": "채널이 30개를 넘으면 데스크탑과 알림을 켠 웹에서 DM 알림이 뜨지 않던 것을 고쳤어요. 이제 DM과 나를 부른 대화의 알림을 먼저 챙겨요."
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTitle": [
+    {
+      "type": 0,
+      "value": "채널이 많아도 DM 알림이 떠요"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "설정의 알림에서 이 기기의 알림이 켜져 있는지 확인해 보세요."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine1": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 「AI와 만들기」에서 사진 없이 말로도 부탁할 수 있어요."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 에이전트가 만든 그림이 마음에 들지 않으면 「다시 만들기」로 바라는 점을 적어요."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsTopic": [
+    {
+      "type": 0,
+      "value": "이모티콘"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 ⌘K(윈도우는 Ctrl+K)를 누르고 이름을 치면 그리로 가고, 「디자인 채널 만들어 줘」처럼 부탁을 치면 코메토가 맡아요. 답과 승인 카드도 그 칸에 이어져요."
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTitle": [
+    {
+      "type": 0,
+      "value": "찾기와 시키기를 한 칸에서 해요"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTryIt": [
+    {
+      "type": 0,
+      "value": "⌘K를 누르고 「지난주에 배포 이야기한 곳 찾아 줘」라고 쳐 보세요. 코메토에 AI가 붙어 있어야 해요."
+    }
+  ],
+  "releaseNotes.v0150.lookLine1": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 로그인 화면에서 코메토가 주위를 둘러보고 꼬리와 발을 움직여요."
+    }
+  ],
+  "releaseNotes.v0150.lookTopic": [
+    {
+      "type": 0,
+      "value": "화면 모양"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 AI 화면에서 「기억」을 열면, 내가 볼 수 있는 기억이 채널별로 정리돼 바로 보여요. 서버에서 주제 보기를 켜 두었으면 주제와 요약으로 묶여 보여요."
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTitle": [
+    {
+      "type": 0,
+      "value": "팀 기억을 채널별로 봐요"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTryIt": [
+    {
+      "type": 0,
+      "value": "AI 화면의 「기억」에서 채널 하나의 기억을 눌러 자세히 살펴보세요."
+    }
+  ],
+  "releaseNotes.v0150.nightIconChanged": [
+    {
+      "type": 0,
+      "value": "데스크탑과 아이폰의 앱 아이콘이 밤하늘 속 코메토로 바뀌었어요. 맥의 메뉴 막대와 웹의 탭에서도 코메토를 볼 수 있어요."
+    }
+  ],
+  "releaseNotes.v0150.nightIconTitle": [
+    {
+      "type": 0,
+      "value": "앱 아이콘이 밤하늘 코메토가 되었어요"
+    }
+  ],
+  "releaseNotes.v0150.nightIconTryIt": [
+    {
+      "type": 0,
+      "value": "독이나 홈 화면에서 새 아이콘을 찾아보세요."
+    }
+  ],
+  "releaseNotes.v0150.pressMenuChanged": [
+    {
+      "type": 0,
+      "value": "폰에서 글을 꾹 누르면 그 글은 제자리에 남고, 반응과 답장, 스레드, 복사가 바로 곁에 떠요. 손을 떼지 않고 밀어서 골라도 돼요."
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTitle": [
+    {
+      "type": 0,
+      "value": "꾹 누르면 글 바로 곁에서 골라요"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTryIt": [
+    {
+      "type": 0,
+      "value": "글을 꾹 누른 채 원하는 반응까지 손가락을 밀어 보세요. 나머지 메뉴는 「더 보기」에 있어요."
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 긴 대화를 열면 가끔 위쪽에서 멈추던 것을 고쳤어요. 검색 결과나 알림을 눌러 들어가면 처음부터 그 글이 보여요."
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTitle": [
+    {
+      "type": 0,
+      "value": "대화가 봐야 할 자리에서 열려요"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTryIt": [
+    {
+      "type": 0,
+      "value": "⌘K에서 지난 메시지를 찾아 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0150.summary": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서는 ⌘K 한 칸에서 찾고 시켜요. 폰에서는 글을 꾹 누르면 바로 곁에 메뉴가 떠요."
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 방금 친 말에 맞는 이모티콘이 없으면, 이모티콘 창에 그 말로 만드는 단추가 떠요. 사진 없이 에이전트에게 부탁하고, 그림이 오면 입력창 위에서 바로 등록해요."
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTitle": [
+    {
+      "type": 0,
+      "value": "없는 이모티콘은 말로 부탁해요"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTryIt": [
+    {
+      "type": 0,
+      "value": "입력창에 「배고파」라고 치고 이모티콘 창을 열어 보세요. 같은 서버의 Hermes가 그림을 만들 수 있게 설정돼 있어야 해요."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

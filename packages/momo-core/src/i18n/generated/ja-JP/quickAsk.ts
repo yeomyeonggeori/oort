@@ -86,6 +86,84 @@ export const catalog: MessageCatalog = {
       "value": "例: お知らせチャンネルの今週の会話を要約して"
     }
   ],
+  "quickAsk.palette.actions": [
+    {
+      "type": 0,
+      "value": "ワークスペースの操作"
+    }
+  ],
+  "quickAsk.palette.agentModel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " のモデル設定"
+    }
+  ],
+  "quickAsk.palette.aiCard": [
+    {
+      "type": 0,
+      "value": "AIアカウントカードを開く"
+    }
+  ],
+  "quickAsk.palette.aiCardHere": [
+    {
+      "type": 0,
+      "value": "このチャンネル・自分だけ"
+    }
+  ],
+  "quickAsk.palette.aiCardInHub": [
+    {
+      "type": 0,
+      "value": "AI画面で開きます"
+    }
+  ],
+  "quickAsk.palette.emptyNames": [
+    {
+      "type": 0,
+      "value": "一致する名前のチャンネルやメンバーが見つかりません。メッセージの本文は下の「"
+    },
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": "」で探せます。"
+    }
+  ],
+  "quickAsk.palette.emptyNoSearch": [
+    {
+      "type": 0,
+      "value": "一致する名前のチャンネルやメンバーが見つかりません。別の名前で試してください。"
+    }
+  ],
+  "quickAsk.palette.goTo": [
+    {
+      "type": 0,
+      "value": "チャンネル、メンバー、設定へ移動"
+    }
+  ],
+  "quickAsk.palette.hidePanel": [
+    {
+      "type": 0,
+      "value": "ナビゲーションパネルを隠す"
+    }
+  ],
+  "quickAsk.palette.showPanel": [
+    {
+      "type": 0,
+      "value": "ナビゲーションパネルを表示"
+    }
+  ],
+  "quickAsk.palette.workstreams": [
+    {
+      "type": 0,
+      "value": "ワークストリーム"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,

@@ -3072,6 +3072,14 @@
     }
   }
 }
+/* 같은 까닭으로, 승인 카드와 업무의 확인 단추. */
+@utility decision-pills {
+  @media (width < 600px) {
+    & [data-decision] {
+      min-inline-size: calc(var(--tap-target) * 1.5);
+    }
+  }
+}
 /* 결정 단추와 실패 문장. 문장이 서면 「담당」이 자리를 내준다. */
 @utility request-card-actions {
   & > div {

@@ -1,4 +1,4 @@
-import { authedRequest } from "../../lib/api";
+import { authedRequest, uuidEq } from "../../lib/api";
 import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
 import { workItemLinksFromWire, workItemFromWire, workItemListFromWire, type WorkItem, type WorkItemLink } from "../workItems/model";
 import { handlerFromWire, type StageHandler } from "./model";
@@ -179,9 +179,26 @@ export function handedNote(steps: readonly WorkStep[]): WorkStep | null {
   return before !== undefined && before.outcome === "handed_on" && before.agentReport && (before.redacted || Object.keys(before.note).length > 0) ? before : null;
 }
 
-/** 지금 하는 쪽: 열린 줄을 쥔 쪽, 없으면 업무의 하는 쪽. 확인을 기다리는 업무에는 없다. */
-export function holderNow(item: WorkItem, steps: WorkSteps | undefined): string | null {
-  return item.flow?.reviewerMemberId ? null : steps?.steps.find((s) => s.outcome === "open")?.holderMemberId ?? item.doerMemberId;
+/**
+ * 이 확인(`stepId`)의 근거. 쪽지 없이 온 확인은 null이고, 받아 둔 줄에 그 확인이 열려 있지 않으면 undefined다: 같은 업무의 앞 확인 때 읽은 줄이라
+ * 다른 쪽지를 근거로 댈 수 있다.
+ */
+export function evidenceFor(steps: WorkSteps | undefined, stepId: string): WorkStep | null | undefined {
+  return steps?.steps.some((s) => s.outcome === "open" && uuidEq(s.id, stepId)) ? handedNote(steps.steps) : undefined;
+}
+
+/** 업무 번호 → 그 업무의 단계 줄. 읽지 않았거나 읽지 못한 업무는 없다. */
+export type StepsByNumber = ReadonlyMap<number, WorkSteps>;
+
+/**
+ * 지금 하는 쪽: 열린 줄을 쥔 쪽, 없으면 업무의 하는 쪽. 확인을 기다리는 업무에는 없다. 목록 · 묶기 · 거르기 · 사람마다 보기가 모두 이것으로 가른다.
+ * 목록은 누가 쥐었다는 것(`held`)만 주고 누구인지는 단계 줄에만 있다. 쥐었다는데 그 줄을 읽지 못했거나 받아 둔 줄이 그보다 옛것이면, 없는 것(null)이
+ * 아니라 **모르는 것**(undefined)이다.
+ */
+export function holderNow(item: WorkItem, steps: WorkSteps | undefined): string | null | undefined {
+  if (item.flow?.reviewerMemberId) return null;
+  if (item.flow?.held !== true) return item.doerMemberId;
+  return steps?.steps.find((s) => s.outcome === "open")?.holderMemberId ?? item.doerMemberId ?? undefined;
 }
 
 /** 이력에 설 줄: 끝난 것 모두. */

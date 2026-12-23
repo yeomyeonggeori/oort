@@ -70,10 +70,15 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 export function useFireAt(deadlineMs: number | null, onFire: () => void): void {
   useEffect(() => {
     if (deadlineMs === null) return;
-    const id = setTimeout(
-      onFire,
-      Math.min(Math.max(deadlineMs - Date.now(), 0), MAX_TIMEOUT_MS),
-    );
+    // 타이머는 마감보다 조금 일찍 깨기도 한다(시계가 다르다). 그대로 부르면 판정이 아직 「마감 전」이고 마감 값은 그대로라 다시 재지 않는다: 남았으면 다시 건다.
+    let id: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      id = setTimeout(
+        () => (Date.now() < deadlineMs ? arm() : onFire()),
+        Math.min(Math.max(deadlineMs - Date.now(), 0), MAX_TIMEOUT_MS),
+      );
+    };
+    arm();
     return () => clearTimeout(id);
   }, [deadlineMs, onFire]);
 }

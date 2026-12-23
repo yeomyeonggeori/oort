@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { ChevronRight, Loader2, Plus, RotateCw, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
+import { HolderShort } from "./HolderShort";
 import { flowsOf, type ProjectView } from "./useProjects";
 import { useImeEnter } from "./useImeEnter";
 import type { WorkDraft, WorkEdits, WorkField } from "./useWorkEdits";
 import type { StepsOf, WorkMoves } from "./useWorkSteps";
 import { takeable, TakeProposals, takingOf, type Taking } from "./WorkTake";
-import { mayAssign, stageOf, useHolderName, useNowWords, useProposer } from "./workWords";
+import { holderAcross, mayAssign, stageOf, useHolderName, useNowWords, useProposer } from "./workWords";
 import { localDay } from "@momo/core/features/projects/model";
 import { holderNow, type WorkSteps } from "@momo/core/features/projects/steps";
-import { groupWork, priorityOf, progressOf, splitProposals, workStateOf, type WorkGrouping } from "@momo/core/features/projects/work";
+import { groupWork, HOLDER_UNREAD, priorityOf, progressOf, splitProposals, workStateOf, type WorkGrouping } from "@momo/core/features/projects/work";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_PRIORITIES, WORK_PRIORITY_KEY, WORK_STATE_KEY, type WorkPriority, type WorkState } from "@momo/core/features/workItems/workState";
@@ -72,8 +73,10 @@ export function usePeopleItems({ me, directory }: Pick<WorkListContext, "me" | "
     });
 }
 
-function WorkRow({ item, view, ctx, grouped, mixed, staged = false, steps, tab, menu, setMenu, onPicked }: {
+function WorkRow({ item, view, ctx, grouped, mixed, across = false, staged = false, steps, tab, menu, setMenu, onPicked }: {
   item: WorkItem; view: ProjectView; ctx: WorkListContext; grouped: boolean; mixed: boolean; tab: boolean;
+  /** 프로젝트를 넘나드는 판의 줄. */
+  across?: boolean;
   /** 단계의 열이 있다. */
   staged?: boolean;
   /** 앞 업무의 이름과 쥔 쪽. 필요한 줄만 읽는다. */
@@ -92,8 +95,8 @@ function WorkRow({ item, view, ctx, grouped, mixed, staged = false, steps, tab, 
   const priority = priorityOf(item);
   const failure = edits.failure(item.id);
   const nameOf = (id: string) => memberFor(directory, id)?.displayName ?? formatMessage("workItems.person.unknown");
-  const holderName = useHolderName(directory);
-  const doer = holderNow(item, steps);
+  const holder = holderNow(item, steps) ?? null;
+  const doer = across ? holderAcross(holder, me, directory) : holder;
   const assignee = item.assigneeMemberId;
   const assigneeName = assignee === null ? formatMessage("workItems.property.empty") : nameOf(assignee);
   const assigneeWord = formatMessage("workItems.field.assignee");
@@ -169,7 +172,7 @@ function WorkRow({ item, view, ctx, grouped, mixed, staged = false, steps, tab, 
         {doer === null ? null : (
           <>
             <MemberAvatar member={memberFor(directory, doer)} size="xs" />
-            <span className="max-w-full truncate">{holderName(doer)}</span>
+            <HolderShort id={doer} me={me} directory={directory} />
           </>
         )}
       </span>
@@ -386,13 +389,14 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
   const [taking, setTaking] = useState<Taking | null>(null);
   const takeOpener = useRef<HTMLButtonElement>(null);
   const proposerName = useProposer(ctx.directory);
-  const { me, directory, edits } = ctx;
+  const holderName = useHolderName(ctx.directory);
+  const { me, edits } = ctx;
   const drafts = edits.drafts.filter((d) => uuidEq(d.projectId, view.project.id));
   const { formatDate } = useLocaleService();
   const milestones = view.detail?.milestones ?? [];
   const stages = view.detail?.stages ?? [];
   const staged = flowsOf(view) && by !== "stage";
-  const groups = groupWork(items, by, me, by === "milestone" ? milestones.map((m) => m.id) : stages.map((s) => s.id));
+  const groups = groupWork(items, by, me, steps, by === "milestone" ? milestones.map((m) => m.id) : stages.map((s) => s.id));
   const progress = progressOf(view.work ?? [], view.done ?? []);
   const doneIn = (key: string) => (by === "milestone" && !filtered ? (view.done ?? []).filter((i) => (i.milestoneId?.toLowerCase() ?? "") === key) : []);
   // 새 업무가 서는 묶음: 상태로 묶었으면 「맡길 수 있음」, 덩어리로 묶었으면 그 덩어리. 비어 있어도 치는 동안에는 선다.
@@ -422,7 +426,7 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
         : by === "milestone" ? milestones.find((m) => m.id.toLowerCase() === key)?.name ?? formatMessage("workItems.flow.noMilestone")
         : by === "stage" ? stages.find((s) => s.id.toLowerCase() === key)?.name ?? formatMessage("workItems.flow.noStage")
         : key === "" ? formatMessage("workItems.property.empty")
-          : memberFor(directory, key)?.displayName ?? formatMessage("workItems.person.unknown");
+          : key === HOLDER_UNREAD ? formatMessage("workItems.flow.holderUnread") : holderName(key);
   const [doneOpen, setDoneOpen] = useState<ReadonlySet<string>>(new Set());
   const flip = (key: string) => (prev: ReadonlySet<string>) => {
     const next = new Set(prev);
@@ -538,7 +542,7 @@ export function ActiveWorkList({ groups, steps, ctx, head }: {
         <section key={view?.project.id ?? "all"} className="work-card">
           {view === null ? null : head(view, rows.length)}
           <ul className="work-rows">
-            {rows.map((r) => <WorkRow key={r.item.id} item={r.item} view={r.view} ctx={ctx} grouped={false} mixed={mixed} steps={steps.get(r.item.number)} {...keys.row(r.item)} />)}
+            {rows.map((r) => <WorkRow key={r.item.id} item={r.item} view={r.view} ctx={ctx} grouped={false} mixed={mixed} across steps={steps.get(r.item.number)} {...keys.row(r.item)} />)}
           </ul>
         </section>
       ))}

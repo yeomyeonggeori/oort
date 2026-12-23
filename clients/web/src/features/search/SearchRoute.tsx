@@ -25,10 +25,7 @@ import {
 import { FilterTabs } from "@/features/common/FilterTabs";
 import { uuidEq, type MessageSearchHit } from "@momo/core/lib/api";
 import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
-import {
-  serverSaysAbsent,
-  serverSurface,
-} from "@momo/core/features/capabilities/serverSurfaces";
+import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { SurfaceUnavailableSection } from "@/features/capabilities/SurfaceUnavailable";
 import {
   channelScopeRefusalCopy,
@@ -66,15 +63,6 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 세 상태가 갈 곳이 없어진다. 대신 팔레트에는 **이 표면으로 오는 자리**를 둔다
 // (QuickSwitcher의 "메시지 검색"): 편승은 하되 흉내는 내지 않는다.
 // =============================================================================
-
-/**
- * 이 목적지의 이름 — 사이드바 줄과 팔레트 항목이 읽는 그 한 줄 (이슈 #1146 N4).
- *
- * 표면 판정표가 이미 「사용자가 이 표면을 부르는 이름」을 들고 있으므로 여기서
- * 다시 짓지 않는다. 셋이 각자 적으면 한 목적지가 이름을 셋 갖고, 실제로 1차의
- * 사이드바가 「검색」이라고 적어 그 값을 치렀다.
- */
-const SEARCH_SURFACE_NAME = serverSurface("messageSearch").label;
 
 /** 한 줄. 채널 · 작성자 · 시각 · 본문 스니펫, 그리고 눌러서 원문으로. */
 function HitRow({
@@ -248,10 +236,9 @@ export function SearchRoute() {
     <div className="flex min-w-0 flex-1 flex-col" data-testid="search-route">
       <header className="flex items-center gap-2 border-b border-line px-4 py-2">
         <SidebarDrawerToggle />
-        {/* 도착한 표면이 자기 이름을 말한다 — 그리고 그 말은 사이드바 줄·팔레트
-            항목과 **같은 한 줄**에서 온다 (이슈 #1146 N4). */}
+        {/* 도착한 표면이 자기 이름을 말한다. ⌘K의 묶음 머리와 **같은 사전 키**다 (이슈 #1146 N4). */}
         <h1 className="text-body font-semibold" data-testid="search-title">
-          {SEARCH_SURFACE_NAME}
+          {formatMessage("search.entry.phoneTitle")}
         </h1>
         <TryOnHeadSlot className="ms-auto" />
       </header>
@@ -274,7 +261,7 @@ export function SearchRoute() {
             value={search.raw}
             onChange={(event) => search.setRaw(event.target.value)}
             // 이 밭의 이름도 이 표면의 이름이다 (이슈 #1146 N4).
-            aria-label={SEARCH_SURFACE_NAME}
+            aria-label={formatMessage("search.entry.phoneTitle")}
             // 범위를 좁혀 뒀다면 안내문이 그 채널의 **이름**을 말한다. 칩은
             // 「이 채널에서」까지만 말할 수 있고(알약이 이름 길이를 따라
             // 출렁이면 안 되므로), 「이 채널」이 어느 채널인지는 여기서 답한다.

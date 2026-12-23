@@ -12,6 +12,17 @@ export const messageKeys = [
   "quickAsk.example.find",
   "quickAsk.example.invite",
   "quickAsk.example.summary",
+  "quickAsk.palette.actions",
+  "quickAsk.palette.agentModel",
+  "quickAsk.palette.aiCard",
+  "quickAsk.palette.aiCardHere",
+  "quickAsk.palette.aiCardInHub",
+  "quickAsk.palette.emptyNames",
+  "quickAsk.palette.emptyNoSearch",
+  "quickAsk.palette.goTo",
+  "quickAsk.palette.hidePanel",
+  "quickAsk.palette.showPanel",
+  "quickAsk.palette.workstreams",
   "quickAsk.rest.asleepAdmin",
   "quickAsk.rest.asleepMember",
   "quickAsk.rest.noneAdmin",
@@ -46,6 +57,21 @@ export const argumentSpecs = {
   "quickAsk.example.find": {},
   "quickAsk.example.invite": {},
   "quickAsk.example.summary": {},
+  "quickAsk.palette.actions": {},
+  "quickAsk.palette.agentModel": {
+    "name": "string"
+  },
+  "quickAsk.palette.aiCard": {},
+  "quickAsk.palette.aiCardHere": {},
+  "quickAsk.palette.aiCardInHub": {},
+  "quickAsk.palette.emptyNames": {
+    "search": "string"
+  },
+  "quickAsk.palette.emptyNoSearch": {},
+  "quickAsk.palette.goTo": {},
+  "quickAsk.palette.hidePanel": {},
+  "quickAsk.palette.showPanel": {},
+  "quickAsk.palette.workstreams": {},
   "quickAsk.rest.asleepAdmin": {
     "name": "string"
   },
@@ -84,6 +110,17 @@ export interface MessageArgs {
   "quickAsk.example.find": Record<string, never>;
   "quickAsk.example.invite": Record<string, never>;
   "quickAsk.example.summary": Record<string, never>;
+  "quickAsk.palette.actions": Record<string, never>;
+  "quickAsk.palette.agentModel": { name: string };
+  "quickAsk.palette.aiCard": Record<string, never>;
+  "quickAsk.palette.aiCardHere": Record<string, never>;
+  "quickAsk.palette.aiCardInHub": Record<string, never>;
+  "quickAsk.palette.emptyNames": { search: string };
+  "quickAsk.palette.emptyNoSearch": Record<string, never>;
+  "quickAsk.palette.goTo": Record<string, never>;
+  "quickAsk.palette.hidePanel": Record<string, never>;
+  "quickAsk.palette.showPanel": Record<string, never>;
+  "quickAsk.palette.workstreams": Record<string, never>;
   "quickAsk.rest.asleepAdmin": { name: string };
   "quickAsk.rest.asleepMember": { name: string };
   "quickAsk.rest.noneAdmin": Record<string, never>;

@@ -169,7 +169,7 @@ async function typeQuery(text: string): Promise<void> {
 function visibleChannelRows(): string[] {
   const groups = Array.from(document.querySelectorAll<HTMLElement>("[cmdk-group]"));
   const channelGroup = groups.find(
-    (group) => group.querySelector("[cmdk-group-heading]")?.textContent?.trim() === "채널"
+    (group) => ["채널", "Channels"].includes(group.querySelector("[cmdk-group-heading]")?.textContent?.trim() ?? "")
   );
   if (!channelGroup || channelGroup.hidden) return [];
   return Array.from(channelGroup.querySelectorAll<HTMLElement>("[cmdk-item]"))

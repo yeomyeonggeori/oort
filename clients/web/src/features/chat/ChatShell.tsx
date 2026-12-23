@@ -966,6 +966,15 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
    * 「없다」일 때만 그 문장을 말한다.
    */
   const timelineJump = useRef<TimelineJump | null>(null);
+  // 이 대화에 들어온 까닭인 글(#8183). 목록이 첫 줄을 그리기 **전에** 알아야 바닥으로 갔다가 되돌아오지 않는다: 주소는 읽자마자 지우고 상태로
+  // 옮기므로(위) 그 렌더에는 주소에서, 그 뒤에는 상태에서 읽는다.
+  const entryMsg = anchorThread === null ? (anchorMsg ?? (anchorSeq === null ? urlAnchorForChannel(urlAnchor, channelId)?.msg : null) ?? null) : null;
+  const entrySeq = anchorThread === null ? (anchorSeq ?? (anchorMsg === null ? urlAnchorForChannel(urlAnchor, channelId)?.seq : null) ?? null) : null;
+  const entryAnchor = useMemo(() => {
+    if (entryMsg !== null) return { messageId: entryMsg };
+    const seq = entrySeq === null || entrySeq === "" ? Number.NaN : Number(entrySeq);
+    return Number.isFinite(seq) ? { seq } : null;
+  }, [entryMsg, entrySeq]);
 
   // 앵커를 끝내 못 찾았다 (goal B12 R1 High-3).
   //
@@ -2046,6 +2055,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               onQuoteMessage={stressCount > 0 || archived ? undefined : onQuoteMessage}
               onJumpToMessage={onJumpToMessage}
               jumpHandleRef={timelineJump}
+              entryAnchor={entryAnchor}
               onOpenWorkSession={openWorkSession}
               onResend={stressCount > 0 || archived ? undefined : onResend}
               onResendPending={stressCount > 0 ? undefined : timeline.resend}

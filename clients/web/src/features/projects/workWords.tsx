@@ -3,7 +3,7 @@ import { CornerDownRight } from "lucide-react";
 import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
 import type { ProjectDetail, ProjectStage, StageHandler } from "@momo/core/features/projects/model";
 import type { WorkNeed } from "@momo/core/features/projects/steps";
-import { awaitsTaking, confirmsNow, workStateOf } from "@momo/core/features/projects/work";
+import { awaitsTaking, confirmsNow, untakenByOther, workStateOf } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
@@ -35,6 +35,8 @@ export function useNowWords({ me, directory }: { me: string; directory: Director
       if (flow?.halt === "flow") return formatMessage("workItems.flow.flowChanged");
       if (flow?.halt === "returns") return formatMessage("workItems.flow.returnsStopped");
       if (item.dots.approvalRequested) return formatMessage("workItems.row.awaitingApproval");
+      // 앞 업무보다 먼저다: 맡긴 사람이 이것을 아는 자리는 여기뿐이고, 앞 업무의 이름은 판에 따로 선다.
+      if (untakenByOther(item, me)) return formatMessage("workItems.flow.notTakenBy", { name: nameOf(item.assigneeMemberId) });
       if (state === "waiting" && flow?.blocked) {
         return waits.length === 0 ? formatMessage("workItems.flow.waitsWork")
           : <><CornerDownRight aria-hidden="true" className="work-now-after" />{formatMessage("workItems.flow.after", { names: waits.join(", ") })}</>;
@@ -56,6 +58,10 @@ export function useHolderName(directory: Directory) {
   return (id: string): string => (memberFor(directory, id)?.kind === "human" ? formatMessage("workItems.flow.toolOwner", { name: nameOf(id) }) : nameOf(id));
 }
 
+/** 프로젝트를 넘나드는 판에 세울 쥔 쪽. 남의 도구가 지금 무엇을 쥐었는지는 그 사람의 활동이라, 에이전트와 내 도구만 선다(ADR-0236 D10). */
+export const holderAcross = (id: string | null | undefined, me: string, directory: Directory): string | null =>
+  id != null && (uuidEq(id, me) || memberFor(directory, id)?.kind === "agent") ? id : null;
+
 /** 제안한 쪽. 연결이 올렸으면 그 주인이 쓴 글이 아니라 「○○ 님의 도구」의 글이다. */
 export function useProposer(directory: Directory) {
   const nameOf = useNames(directory);
@@ -73,14 +79,18 @@ const CONNECTION_TOOL: Record<string, string> = {
 };
 export const connectionToolName = (tool: string): string => CONNECTION_TOOL[tool] ?? tool;
 
-/** 맡는 쪽의 이름. */
+/** 맡는 쪽의 이름. `short`는 단계가 열인 좁은 머리의 말이다: 앞의 한 낱말만 보여도 뜻이 선다. */
 export function useHandlerName(directory: Directory) {
   const formatMessage = useFormatMessage();
   const nameOf = useNames(directory);
-  return (handler: StageHandler): string =>
-    handler.kind === "any" ? formatMessage("workItems.project.anySide")
-      : handler.kind === "connection" ? formatMessage("workItems.project.toolOf", { name: nameOf(handler.ownerMemberId), tool: connectionToolName(handler.tool) })
-        : handler.memberId === null ? formatMessage("workItems.project.itsAssignee") : nameOf(handler.memberId);
+  return (handler: StageHandler, short = false): string => {
+    if (handler.kind === "any") return formatMessage(short ? "workItems.flow.anyShort" : "workItems.project.anySide");
+    if (handler.kind === "connection") {
+      const names = { name: nameOf(handler.ownerMemberId), tool: connectionToolName(handler.tool) };
+      return short ? [names.tool, names.name].join(", ") : formatMessage("workItems.project.toolOf", names);
+    }
+    return handler.memberId !== null ? nameOf(handler.memberId) : formatMessage(short ? "workItems.field.assignee" : "workItems.project.itsAssignee");
+  };
 }
 
 const isMine = (item: WorkItem, me: string) => item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, me);

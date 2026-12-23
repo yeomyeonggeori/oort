@@ -106,9 +106,11 @@ export function ChannelIntroBlock({
       >
         {intro.title}
       </h2>
-      <p className="max-w-pane-md break-keep whitespace-pre-wrap text-body text-ink-muted">
-        {intro.body}
-      </p>
+      {intro.body !== "" && (
+        <p className="max-w-pane-md break-keep whitespace-pre-wrap text-body text-ink-muted">
+          {intro.body}
+        </p>
+      )}
       {actions.length > 0 ? (
         <div className="flex max-w-pane-md flex-wrap items-stretch gap-2">
           {actions.map((action) => {

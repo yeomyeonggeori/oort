@@ -83,6 +83,8 @@ async function installPageShims(page) {
       localStorage.setItem("momo.web.server.v1", server);
       // 「업데이트 소식」은 이 게이트가 재는 것이 아니다: 이미 본 것으로 둔다(엔진마다 뜨는 때가 달라 Escape 로 닫기가 흔들렸다).
       localStorage.setItem("momo.web.release-notes.seen.v1", "999.0.0");
+      // 이 기기에서 온보딩을 이미 봤다(`ONBOARDING_DEVICE_SEEN_SLOT`, #6725): 데스크탑은 처음 로그인한 뒤 앱보다 온보딩이 먼저 선다.
+      localStorage.setItem("oort.onboarding.deviceSeen.v1", "1");
     } catch {
       /* 저장소 없는 페이지 */
     }

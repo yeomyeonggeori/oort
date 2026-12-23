@@ -488,6 +488,12 @@ export const catalog: MessageCatalog = {
       "value": "今週"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "説明を書く"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 1,
@@ -512,6 +518,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "も終わる必要があります"
+    }
+  ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "誰でも"
     }
   ],
   "workItems.flow.approve": [
@@ -584,6 +596,12 @@ export const catalog: MessageCatalog = {
       "value": "決定待ち"
     }
   ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "タイトルと説明を編集"
+    }
+  ],
   "workItems.flow.ended": [
     {
       "type": 0,
@@ -617,6 +635,12 @@ export const catalog: MessageCatalog = {
       "value": "引き継ぎメモ"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "誰が担当中かまだわかりません"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -647,6 +671,12 @@ export const catalog: MessageCatalog = {
       "value": "まとまりなし"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "引き継ぎメモはありません"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -671,6 +701,12 @@ export const catalog: MessageCatalog = {
       "value": "やったこと"
     }
   ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "メモを読み込めませんでした"
+    }
+  ],
   "workItems.flow.noteLeft": [
     {
       "type": 0,
@@ -693,6 +729,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "まだ受け取っていない業務です"
+    }
+  ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがまだ受け取っていません"
     }
   ],
   "workItems.flow.openInChannel": [
@@ -735,6 +781,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "まだ受け取っていない提案です"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "読んで受け取る"
     }
   ],
   "workItems.flow.redact": [
@@ -894,6 +946,12 @@ export const catalog: MessageCatalog = {
       "value": "終わったら開始"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "自分のツール"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 1,
@@ -902,6 +960,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "さんのツール"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "ツール · "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workItems.flow.waitsFor": [
@@ -930,6 +998,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "広げる"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "説明"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "保存すると"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんがもう一度受け取る必要があります"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "説明が削除されました"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "その間にこのように変わりました。保存すると自分の文に置き換わります。"
     }
   ],
   "workItems.flow.yourTurn": [

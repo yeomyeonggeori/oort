@@ -290,6 +290,12 @@ async function openSeededApp(
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
   await page.addInitScript({ content: FAKE_SOCKET });
+  // 쉬는 칸은 창이 앞에 있을 때만 확인한다. 러너의 머리 없는 창은 초점을 잃을 수 있어 앞에 둔다(#8183): 앞뒤 자체는
+  // `idleAccountCheck.test.ts` · `useIdleWorkspaceStates.test.tsx` 가 본다.
+  await page.addInitScript(() => {
+    Document.prototype.hasFocus = () => true;
+    window.addEventListener("blur", (event) => event.stopImmediatePropagation(), true);
+  });
   await page.addInitScript(
     ({
       server,

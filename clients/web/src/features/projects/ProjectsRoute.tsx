@@ -16,7 +16,7 @@ import { ProjectHome } from "./ProjectHome";
 import { ProjectPage } from "./ProjectPage";
 import { flowsOf, useProjectsRail, useProjectViews } from "./useProjects";
 import { useWorkEdits } from "./useWorkEdits";
-import { useWorkMoves } from "./useWorkSteps";
+import { useWorkMoves, type StepsRead } from "./useWorkSteps";
 import { useCloseDetail, WorkDetail } from "./WorkDetail";
 
 // Reading this as: the 「업무」 surface when this person has projects, for internal team users on web + Tauri, density 7/10, motion 0/10.
@@ -91,11 +91,12 @@ export function ProjectsRoute() {
     );
   }
 
-  const notices = (
+  /** `read`는 화면마다 따로 읽은 단계 줄이다. 둘 다 못 읽어도 한 줄로 말하고, 누르면 함께 다시 읽는다. */
+  const notices = (read?: StepsRead) => (
     <>
       {offline ? <InlineBanner variant="band" tone="neutral" message={formatMessage("workItems.offline.lastList")} testId="projects-offline" /> : null}
-      {partial && !offline ? (
-        <InlineBanner variant="band" message={formatMessage("workItems.project.partial")} actionLabel={formatMessage("workItems.error.retry")} onAction={retry} actionBusy={busy} testId="projects-partial" />
+      {(partial || (read?.failed.size ?? 0) > 0) && !offline ? (
+        <InlineBanner variant="band" message={formatMessage("workItems.project.partial")} actionLabel={formatMessage("workItems.error.retry")} onAction={() => { retry(); read?.retry(); }} actionBusy={busy || (read?.reading.size ?? 0) > 0} testId="projects-partial" />
       ) : null}
     </>
   );

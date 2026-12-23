@@ -1,5 +1,6 @@
 import {needsMe, type NeedsMe} from '@momo/core/features/inbox/needsMe';
 import type {FeedItem} from '@momo/core/features/inbox/model';
+import type {ServerWorkConfirmation} from '@momo/core/features/inbox/serverInbox';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {composedUnreadCount} from '@momo/core/features/readState/model';
 import type {ReadState} from '@momo/core/lib/api';
@@ -8,6 +9,7 @@ import {useMemo} from 'react';
 import {useSession} from '../../session/useSession';
 import {useReadStates} from '../workspace/queries';
 import {useMentionCount, useNeedsAction} from './useInbox';
+import {useWorkConfirmations} from './useWorkConfirmations';
 
 // =============================================================================
 // 「나에게 필요한 일」 수의 폰 쪽 입구 (#3342, 사이드바·알림 시안 §1.2).
@@ -17,8 +19,8 @@ import {useMentionCount, useNeedsAction} from './useInbox';
 // 자기 합을 갖는 순간 탭은 3, 인박스 필터는 4를 말하기 시작한다.
 //
 // 폰에는 로컬 터미널 칸이 없다(ADR-0190 D1: PTY는 데스크탑 프로세스). 그래서
-// `waitingPaneIds` 는 언제나 비고, 합은 **결정할 수 있는 대기 승인 + 안 읽은 멘션**
-// 둘이다. 승인은 인박스 「결정 대기」 행이 결정 컨트롤을 세우는 규칙과 같은 것만
+// `waitingPaneIds` 는 언제나 비고, 합은 **결정할 수 있는 대기 승인 · 내가 확인할 업무 + 안 읽은 멘션**
+// 이다. 승인은 인박스 「결정 대기」 행이 결정 컨트롤을 세우는 규칙과 같은 것만
 // 센다(대기 중이고 승인 id가 있다) — 세었는데 열어 보니 누를 것이 없는 수는 거짓이다.
 //
 // 앱 아이콘 배지는 이 수가 **아니다**. 그쪽은 서버가 푸시에 싣는 안 읽음 합이고(ADR-
@@ -33,6 +35,8 @@ import {useMentionCount, useNeedsAction} from './useInbox';
  */
 export function needsMeFrom(sources: {
   approvalItems: readonly FeedItem[];
+  /** 내 확인을 기다리는 업무(#8202). 인박스의 줄과 같은 읽기다. */
+  confirmations?: readonly ServerWorkConfirmation[];
   unreadMentions: number;
 }): NeedsMe {
   const decidableApprovalIds: string[] = [];
@@ -43,6 +47,7 @@ export function needsMeFrom(sources: {
   }
   return needsMe({
     decidableApprovalIds,
+    workConfirmationIds: sources.confirmations?.map(row => row.stepId),
     waitingPaneIds: [],
     unreadMentions: sources.unreadMentions,
   });
@@ -71,14 +76,15 @@ export function usePhoneNeedsMe(): PhoneNeedsMe {
   // 「결정할 것이 없다」를 지어내는 일이다. 인박스 「결정 대기」 탭과 같은 쿼리 키라
   // 두 자리가 한 번만 묻는다.
   const needsAction = useNeedsAction(isSurfaceProvided('approvals'));
+  const {rows: confirmations} = useWorkConfirmations();
   const unreadMentions = useMentionCount();
   const readStates = useReadStates(workspaceId);
   const homeUnread = hasUnread(readStates.data ?? []);
   return useMemo(
     () => ({
-      ...needsMeFrom({approvalItems: needsAction.items, unreadMentions}),
+      ...needsMeFrom({approvalItems: needsAction.items, confirmations, unreadMentions}),
       homeUnread,
     }),
-    [needsAction.items, unreadMentions, homeUnread],
+    [needsAction.items, confirmations, unreadMentions, homeUnread],
   );
 }

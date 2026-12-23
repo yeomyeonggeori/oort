@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { holderNow } from "@momo/core/features/projects/steps";
 import { workOfMember, workStateOf } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
@@ -16,8 +17,9 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { PEOPLE_PATH, personPath } from "./paths";
 import type { ProjectView } from "./useProjects";
+import type { StepsOf } from "./useWorkSteps";
 import type { WorkListContext } from "./WorkList";
-import { useNowWords } from "./workWords";
+import { holderAcross, useHolderName, useNowWords } from "./workWords";
 
 // Reading this as: who holds what now and next, across the projects I am in, for internal team users on web + Tauri, density 7/10,
 // motion 0/10.
@@ -30,7 +32,7 @@ const FEW = 5;
 type Kind = "human" | "agent";
 let last: Kind = "human";
 
-export function People({ views, ctx, person }: { views: readonly ProjectView[]; ctx: WorkListContext; person: string | null }) {
+export function People({ views, steps, ctx, person }: { views: readonly ProjectView[]; steps: StepsOf; ctx: WorkListContext; person: string | null }) {
   const formatMessage = useFormatMessage();
   const { context } = useLocaleService();
   const navigate = useNavigate();
@@ -71,7 +73,7 @@ export function People({ views, ctx, person }: { views: readonly ProjectView[]; 
             />
           </h2>
         </div>
-        <div className="work-card"><Both member={one} views={views} ctx={ctx} full /></div>
+        <div className="work-card"><Both member={one} views={views} steps={steps} ctx={ctx} full /></div>
       </div>
     );
   }
@@ -98,35 +100,37 @@ export function People({ views, ctx, person }: { views: readonly ProjectView[]; 
               </Link>
             </h2>
           </div>
-          <Both member={member} views={views} ctx={ctx} />
+          <Both member={member} views={views} steps={steps} ctx={ctx} />
         </section>
       ))}
     </div>
   );
 }
 
-function Both({ member, views, ctx, full = false }: { member: RosterMember; views: readonly ProjectView[]; ctx: WorkListContext; full?: boolean }) {
+function Both({ member, views, steps, ctx, full = false }: { member: RosterMember; views: readonly ProjectView[]; steps: StepsOf; ctx: WorkListContext; full?: boolean }) {
   const formatMessage = useFormatMessage();
   const kind: Kind = member.kind === "agent" ? "agent" : "human";
   const projectOf = new Map(views.flatMap((v) => (v.work ?? []).map((i) => [i.id, v.project.name] as const)));
-  const { now, next } = workOfMember(views.flatMap((v) => v.work ?? []), member.id, kind, ctx.me);
-  // 다 읽지 못했으면 「없어요」라고 말하지 않는다.
-  const all = views.every((v) => v.work !== undefined);
-  const side = { projectOf, member, kind, ctx, full, all };
+  const { now, next, unread } = workOfMember(views.flatMap((v) => v.work ?? []), member.id, kind, ctx.me, steps);
+  // 다 읽지 못했으면 「없어요」라고 말하지 않는다. 누가 쥐었는지 모르는 업무가 하나라도 있으면 이 에이전트의 것일 수 있다.
+  const all = views.every((v) => v.work !== undefined) && !unread;
+  const side = { projectOf, member, kind, steps, ctx, full, all };
   return (
     <div className="work-both">
       <Side {...side} name={formatMessage("workItems.project.tabActive")} none={formatMessage("workItems.project.noneNow")} items={now} />
-      <Side {...side} name={formatMessage("workItems.group.planned")} none={formatMessage("workItems.project.nonePlanned")} items={next} />
+      {/* 다음에 어느 에이전트가 맡을지는 서버가 목록에 주지 않는다. 모르는 것을 「예정이 없어요」라고 하지 않고, 있을 때만 세운다. */}
+      {kind === "agent" && next.length === 0 ? null : <Side {...side} name={formatMessage("workItems.group.planned")} none={formatMessage("workItems.project.nonePlanned")} items={next} />}
     </div>
   );
 }
 
-function Side({ name, none, items, projectOf, member, kind, ctx, full, all }: {
+function Side({ name, none, items, projectOf, member, kind, steps, ctx, full, all }: {
   name: string; none: string; items: readonly WorkItem[]; projectOf: ReadonlyMap<string, string>; member: RosterMember; kind: Kind;
-  ctx: WorkListContext; full: boolean; all: boolean;
+  steps: StepsOf; ctx: WorkListContext; full: boolean; all: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const nowWords = useNowWords(ctx);
+  const holderName = useHolderName(ctx.directory);
   const [more, setMore] = useState(false);
   const shown = full || more ? items : items.slice(0, FEW);
   const label = [member.displayName, name].join(", ");
@@ -138,7 +142,7 @@ function Side({ name, none, items, projectOf, member, kind, ctx, full, all }: {
           {shown.map((item) => {
             const state = workStateOf(item, ctx.me);
             const words = nowWords(item, { quiet: true });
-            const otherId = kind === "human" ? item.doerMemberId : item.assigneeMemberId;
+            const otherId = kind === "human" ? holderAcross(holderNow(item, steps.get(item.number)), ctx.me, ctx.directory) : item.assigneeMemberId;
             const other = otherId === null ? null : memberFor(ctx.directory, otherId);
             return (
               <li key={item.id} className="work-held" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
@@ -149,7 +153,7 @@ function Side({ name, none, items, projectOf, member, kind, ctx, full, all }: {
                   {words === null ? null : <span className="work-now">{state === "needsReply" || state === "blocked" ? <b data-work-state={state}>{formatMessage(WORK_STATE_KEY[state])}</b> : null}{words}</span>}
                 </span>
                 <span className="work-tag">{projectOf.get(item.id)}</span>
-                {other === null ? <span /> : <span role="img" aria-label={other.displayName}><MemberAvatar member={other} size="sm" /></span>}
+                {other === null ? <span /> : <span role="img" aria-label={kind === "human" ? holderName(other.id) : other.displayName}><MemberAvatar member={other} size="sm" /></span>}
               </li>
             );
           })}

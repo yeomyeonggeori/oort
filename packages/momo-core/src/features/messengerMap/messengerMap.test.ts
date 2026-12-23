@@ -383,7 +383,7 @@ describe("AC 2: drift detection on registry mutation, recovery after rebuild, an
   it("fails against stale map when a command is removed and reports removedPaths", () => {
     const file = extractor.REGISTRY_FILES.commandsRegistry;
     const original = readFileSync(join(REPO_ROOT, file), "utf8");
-    const targetBlock = `  {\n    id: "nav.drafts",\n    title: "초안",\n    group: "navigate",\n    kind: "navigate",\n    keywords: ["drafts"],\n    icon: "drafts",\n    testId: "switcher-drafts",\n    available: (env) => env.showDrafts,\n    run: navigateTo("/drafts", "초안"),\n  },`;
+    const targetBlock = `  {\n    id: "nav.drafts",\n    title: "초안",\n    titleKey: "drafts.nav.label",\n    group: "navigate",\n    kind: "navigate",\n    keywords: ["drafts"],\n    icon: "drafts",\n    testId: "switcher-drafts",\n    available: (env) => env.showDrafts,\n    run: navigateTo("/drafts", "초안"),\n  },`;
     expect(original.includes(targetBlock)).toBe(true);
     const mutated = original.replace(targetBlock, "");
 
@@ -945,7 +945,7 @@ describe("H2: strict extraction (zero silent drops, zero raw enum leaks) and ind
   it("throws when STATIC_COMMANDS wraps an entry in a helper call", () => {
     const file = extractor.REGISTRY_FILES.commandsRegistry;
     const original = readFileSync(join(REPO_ROOT, file), "utf8");
-    const targetBlock = `  {\n    id: "nav.drafts",\n    title: "초안",\n    group: "navigate",\n    kind: "navigate",\n    keywords: ["drafts"],\n    icon: "drafts",\n    testId: "switcher-drafts",\n    available: (env) => env.showDrafts,\n    run: navigateTo("/drafts", "초안"),\n  },`;
+    const targetBlock = `  {\n    id: "nav.drafts",\n    title: "초안",\n    titleKey: "drafts.nav.label",\n    group: "navigate",\n    kind: "navigate",\n    keywords: ["drafts"],\n    icon: "drafts",\n    testId: "switcher-drafts",\n    available: (env) => env.showDrafts,\n    run: navigateTo("/drafts", "초안"),\n  },`;
     expect(original.includes(targetBlock)).toBe(true);
     const mutated = original.replace(targetBlock, `  wrapCommand(${targetBlock.slice(0, -1)}),`);
 

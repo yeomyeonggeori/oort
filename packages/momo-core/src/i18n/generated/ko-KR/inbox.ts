@@ -320,13 +320,13 @@ export const catalog: MessageCatalog = {
   "inbox.detailEmpty.composed": [
     {
       "type": 0,
-      "value": "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요. 읽음 표시는 같은 채널의 앞선 메시지까지 함께 읽음으로 바꿔요."
+      "value": "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요."
     }
   ],
   "inbox.detailEmpty.server": [
     {
       "type": 0,
-      "value": "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요. 항목을 열면 그 항목만 읽음이 되고, 채널의 읽음 위치는 그대로예요."
+      "value": "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요."
     }
   ],
   "inbox.empty.allDetail": [

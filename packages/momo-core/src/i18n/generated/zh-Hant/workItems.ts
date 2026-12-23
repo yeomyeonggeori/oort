@@ -492,6 +492,12 @@ export const catalog: MessageCatalog = {
       "value": "本週"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "新增說明"
+    }
+  ],
   "workItems.flow.after": [
     {
       "type": 0,
@@ -520,6 +526,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 也需要完成"
+    }
+  ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "任何人"
     }
   ],
   "workItems.flow.approve": [
@@ -596,6 +608,12 @@ export const catalog: MessageCatalog = {
       "value": "等待決定"
     }
   ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "編輯標題和說明"
+    }
+  ],
   "workItems.flow.ended": [
     {
       "type": 0,
@@ -629,6 +647,12 @@ export const catalog: MessageCatalog = {
       "value": "交接記錄"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "還不知道由誰在做"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -659,6 +683,12 @@ export const catalog: MessageCatalog = {
       "value": "沒有里程碑"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "沒有交接記錄"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -683,6 +713,12 @@ export const catalog: MessageCatalog = {
       "value": "已完成"
     }
   ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "無法載入記錄"
+    }
+  ],
   "workItems.flow.noteLeft": [
     {
       "type": 0,
@@ -705,6 +741,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "你還沒有接受此工作項"
+    }
+  ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 還沒有接受此工作項"
     }
   ],
   "workItems.flow.openInChannel": [
@@ -747,6 +793,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "尚未接受的建議"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "閱讀後接受"
     }
   ],
   "workItems.flow.redact": [
@@ -910,6 +962,12 @@ export const catalog: MessageCatalog = {
       "value": "完成後開始"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "我的工具"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 1,
@@ -918,6 +976,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 的工具"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "工具 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workItems.flow.waitsFor": [
@@ -950,6 +1018,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "加寬"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "說明"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "儲存後，"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 需要重新接受"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "說明已被清空"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "期間內容已改成這樣。儲存後會取代為你的內容。"
     }
   ],
   "workItems.flow.yourTurn": [
