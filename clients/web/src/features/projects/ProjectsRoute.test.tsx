@@ -28,6 +28,8 @@ const server = {
   hold: null as Promise<void> | null,
   /** 받기로 온 본문. */
   takes: [] as unknown[],
+  /** 놓기로 온 줄. */
+  releases: [] as string[],
   /** 확인을 받은 뒤 서는 줄. 없으면 그 줄은 이미 끝난 것이다. */
   after: null as Record<string, unknown> | "done" | null,
   /** 단계와 덩어리를 아는 서버: 만든 업무에 `flow`가 실린다. */
@@ -80,6 +82,16 @@ const answer = (path: string, init?: { method?: string; body?: string }): unknow
       item.flow = { ...(item.flow as object), stageId: "s1", stepId: "x", assigneeAccepted: take[1] ? true : item.assigneeMemberId === ME };
     }
     return take[1] ? { workItem: found[0]!.item } : { workItems: found.map((f) => f.item) };
+  }
+  // 놓기 (`work_item_take_pg.rs`): 본 줄을 지금 누가 쥐고 있을 때만 놓인다. 아니면 409다.
+  const letGo = /\/work-items\/(\d+)\/steps\/([^/]+)\/release$/.exec(url.pathname);
+  if (letGo) {
+    server.releases.push(letGo[2]!);
+    const item = Object.values(server.items).flat().find((i) => i.number === Number(letGo[1]))!;
+    const flow = item.flow as { stepId: string; held: boolean };
+    if (flow.stepId !== letGo[2] || !flow.held) throw new ApiError(409, "nobody holds this step any more", "work_item_step_closed");
+    item.flow = { ...flow, held: false };
+    return { workItem: item };
   }
   // 단계 줄과 확인 (`work_item_steps_pg.rs`): 끝난 줄에 온 답은 409이고, 시각은 본인의 줄에만 있다.
   const at = /\/work-items\/(\d+)\/(steps|links|confirm)$/.exec(url.pathname);
@@ -179,7 +191,7 @@ beforeEach(() => {
   window.localStorage.clear();
   roster.role = "member";
   Object.assign(server, {
-    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], takes: [], hold: null, after: null, staged: false,
+    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], takes: [], releases: [], hold: null, after: null, staged: false,
     projects: [{ id: P1, name: "결제 새로 짓기" }, { id: P2, name: "겨울 소식지" }],
     items: { [P1]: [work(1, P1, "카드 등록 화면", "approval"), work(2, P1, "결제 승인 서버", "working")], [P2]: [work(3, P2, "여는 글")] },
   });
@@ -512,6 +524,57 @@ describe("프로젝트 화면 (#8202)", () => {
     await waitFor(() => expect(screen.queryByTestId("work-take")).toBeNull());
     expect(server.takes).toEqual([{ textVersion: "v1" }, { textVersion: "v2" }]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  const heldBy = (assigneeMemberId: string, stepId = "x") => ({ ...work(1, P1, "카드 등록 화면"), assigneeMemberId, flow: { ...flowOf("v1", true), stepId, held: true } });
+  /** 확정은 창이 선 뒤 잠깐 눌림을 받지 않는다(`CONFIRM_ARM_MS`). */
+  const confirmRelease = async () => {
+    await act(async () => { await new Promise((r) => setTimeout(r, 550)); });
+    press(screen.getByTestId("work-release-confirm-confirm"));
+  };
+
+  it("놓기: 한 번 묻고, 놓으면 단추가 사라지며 초점은 판에 남는다", async () => {
+    server.items[P1] = [heldBy(ME)];
+    open(`/work?project=${P1}&item=1`);
+    press(await screen.findByTestId("work-release"));
+    expect(server.releases).toEqual([]);
+    await confirmRelease();
+    await waitFor(() => expect(screen.queryByTestId("work-release")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("work-release-confirm")).toBeNull());
+    expect(server.releases).toEqual(["x"]);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("work-detail")));
+  });
+
+  it("놓기를 묻는 사이 도구가 넘겼으면 다음 단계의 쥠은 놓지 않는다", async () => {
+    server.items[P1] = [heldBy(ME)];
+    open(`/work?project=${P1}&item=1`);
+    press(await screen.findByTestId("work-release"));
+    server.items[P1] = [heldBy(ME, "y")];
+    act(() => personal.onFrame({ type: "work_item.changed", v: 1, payload: { project_id: P1, work_item_id: "x", work_item_number: 1 } }));
+    await confirmRelease();
+    await waitFor(() => expect(screen.queryByTestId("work-release-confirm")).toBeNull());
+    expect(server.releases).toEqual(["x"]);
+    expect((server.items[P1]![0]!.flow as { held: boolean }).held).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("work-release")).not.toBeNull();
+  });
+
+  it("놓기는 누가 쥔 업무의 담당과 이끄는 사람에게만 선다", async () => {
+    for (const [row, role, archived, shown] of [
+      [heldBy(PEER), "member", false, false],
+      [heldBy(PEER), "lead", false, true],
+      [heldBy(ME), "member", false, true],
+      [heldBy(ME), "lead", true, false],
+      [{ ...heldBy(ME), flow: flowOf("v1", true) }, "lead", false, false],
+    ] as const) {
+      Object.assign(server.projects[0]!, { role, archived });
+      server.items[P1] = [row];
+      open(`/work?project=${P1}&item=1`);
+      await screen.findByTestId("work-detail");
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByTestId("work-release") !== null, `${role} ${archived}`).toBe(shown);
+      cleanup();
+    }
   });
 
   it("받는 단추는 담당인 나에게, 아직 안 받은 열린 업무에만 선다", async () => {

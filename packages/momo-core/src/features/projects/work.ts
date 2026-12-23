@@ -113,14 +113,15 @@ export function activeWork(items: readonly WorkItem[], me: string): WorkItem[] {
 /**
  * 한 사람(담당) 또는 한 에이전트(하는 쪽)가 지금 하는 일과 예정 (ADR-0236 「표시만」 증보 S9). S9가 정한 꼴이라 시각 · 날짜 · 개수 · 순위를
  * 내지 않고 끝난 업무와 제안은 넣지 않는다. 남의 승인을 기다리는 업무도 이미 시작한 것이라 「지금」이다 — 보는 사람에 따라 갈리는
- * `workStateOf`로 가르면 같은 업무가 남에게는 예정으로 보인다.
+ * `workStateOf`로 가르면 같은 업무가 남에게는 예정으로 보인다. 담당이 바뀌어 아직 받지 않은 업무는 앞사람이 시작했어도 이 사람에게는 예정이다.
  */
 export function workOfMember(items: readonly WorkItem[], memberId: string, kind: "human" | "agent", me: string): { now: WorkItem[]; next: WorkItem[] } {
   const theirs = splitProposals(items).work.filter((i) => {
     const holder = kind === "human" ? i.assigneeMemberId : i.doerMemberId;
     return holder !== null && uuidEq(holder, memberId) && workStateOf(i, me) !== "done";
   });
-  const started = (i: WorkItem) => i.dots.approvalRequested || i.dots.inProgress || i.status === "inProgress" || i.flow?.held === true || i.flow?.halt != null;
+  const started = (i: WorkItem) => i.dots.approvalRequested || i.dots.inProgress || i.flow?.held === true || i.flow?.halt != null || i.flow?.reviewerMemberId != null
+    || (i.status === "inProgress" && i.flow?.assigneeAccepted !== false);
   return { now: sortWork(theirs.filter(started), me), next: sortWork(theirs.filter((i) => !started(i)), me) };
 }
 

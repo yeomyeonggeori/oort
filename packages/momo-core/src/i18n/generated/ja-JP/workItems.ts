@@ -761,6 +761,24 @@ export const catalog: MessageCatalog = {
       "value": "このメモの文章を隠しますか？"
     }
   ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "手放す"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "作業中のツールは引き継げなくなり、別のツールが続きを引き受けられます。"
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "この仕事を手放しますか？"
+    }
+  ],
   "workItems.flow.requestChange": [
     {
       "type": 0,

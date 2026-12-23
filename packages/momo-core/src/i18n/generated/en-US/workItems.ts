@@ -807,6 +807,24 @@ export const catalog: MessageCatalog = {
       "value": "Hide the text of this note?"
     }
   ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "Release"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "The tool working on it can no longer hand it off. Another tool can pick it up."
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "Release this work?"
+    }
+  ],
   "workItems.flow.requestChange": [
     {
       "type": 0,

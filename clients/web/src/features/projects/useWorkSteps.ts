@@ -66,7 +66,7 @@ class OfflineError extends Error {}
 /** 무엇을 했나. 답한 줄이 제자리에서 이 말을 한다. `already`는 남이 먼저 정했거나, 앞의 내 답이 이미 닿은 것이다. */
 export type Settled = "approved" | "returned" | "wentOn" | "already" | "taken";
 /** `accept`는 제안 받기, `take`는 남이 맡긴 업무 받기다. */
-type Kind = "approve" | "return" | "next" | "move" | "handler" | "need" | "accept" | "take";
+type Kind = "approve" | "return" | "next" | "move" | "handler" | "need" | "accept" | "take" | "release";
 const SETTLES: Partial<Record<Kind, Settled>> = { approve: "approved", return: "returned", next: "wentOn", accept: "taken", take: "taken" };
 
 function failureKey(error: unknown, kind: Kind): PlainMessageKey {
@@ -134,6 +134,11 @@ export function useWorkMoves(workspaceId: string) {
       if (as && error instanceof ApiError && (error.code === "work_item_step_closed" || error.code === "work_item_not_waiting")) {
         if (stepId !== null) spent.current.add(stepId);
         setSettled((prev) => withAll(prev, numbers, { stepId: item.flow?.stepId ?? null, as: "already" as const }));
+        refresh();
+        return true;
+      }
+      // 그 사이 도구가 넘겼거나 남이 먼저 놓았다. 놓을 것이 없으니 지금의 사실만 다시 읽는다.
+      if (kind === "release" && error instanceof ApiError && error.code === "work_item_step_closed") {
         refresh();
         return true;
       }

@@ -781,6 +781,24 @@ export const catalog: MessageCatalog = {
       "value": "이 쪽지의 글을 가릴까요?"
     }
   ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "놓기"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "하던 도구는 더 넘길 수 없고, 다른 도구가 이어서 맡을 수 있어요."
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "이 업무를 놓을까요?"
+    }
+  ],
   "workItems.flow.requestChange": [
     {
       "type": 0,

@@ -340,5 +340,8 @@
   "workItems.flow.taken": "已接受",
   "workItems.flow.changed": "有更動",
   "workItems.flow.textChanged": "內容剛剛有更動。請重新閱讀後再接受。",
-  "workItems.flow.needFirst": "前置工作項仍是建議。請先接受它。"
+  "workItems.flow.needFirst": "前置工作項仍是建議。請先接受它。",
+  "workItems.flow.release": "釋出",
+  "workItems.flow.releaseTitle": "釋出此工作？",
+  "workItems.flow.releaseBody": "正在處理的工具將無法再移交，其他工具可以接手。"
 }

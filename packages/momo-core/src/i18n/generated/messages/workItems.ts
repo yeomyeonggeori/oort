@@ -112,6 +112,9 @@ export const messageKeys = [
   "workItems.flow.redactBody",
   "workItems.flow.redactedNote",
   "workItems.flow.redactTitle",
+  "workItems.flow.release",
+  "workItems.flow.releaseBody",
+  "workItems.flow.releaseTitle",
   "workItems.flow.requestChange",
   "workItems.flow.returned",
   "workItems.flow.returnFrom",
@@ -485,6 +488,9 @@ export const argumentSpecs = {
   "workItems.flow.redactBody": {},
   "workItems.flow.redactedNote": {},
   "workItems.flow.redactTitle": {},
+  "workItems.flow.release": {},
+  "workItems.flow.releaseBody": {},
+  "workItems.flow.releaseTitle": {},
   "workItems.flow.requestChange": {},
   "workItems.flow.returned": {},
   "workItems.flow.returnFrom": {
@@ -927,6 +933,9 @@ export interface MessageArgs {
   "workItems.flow.redactBody": Record<string, never>;
   "workItems.flow.redactedNote": Record<string, never>;
   "workItems.flow.redactTitle": Record<string, never>;
+  "workItems.flow.release": Record<string, never>;
+  "workItems.flow.releaseBody": Record<string, never>;
+  "workItems.flow.releaseTitle": Record<string, never>;
   "workItems.flow.requestChange": Record<string, never>;
   "workItems.flow.returned": Record<string, never>;
   "workItems.flow.returnFrom": { stage: string };

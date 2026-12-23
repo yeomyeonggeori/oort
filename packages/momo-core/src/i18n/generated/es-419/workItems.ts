@@ -797,6 +797,24 @@ export const catalog: MessageCatalog = {
       "value": "¿Ocultar el texto de esta nota?"
     }
   ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "Liberar"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "La herramienta que lo tiene ya no podrá entregarlo. Otra herramienta podrá tomarlo."
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "¿Liberar este trabajo?"
+    }
+  ],
   "workItems.flow.requestChange": [
     {
       "type": 0,

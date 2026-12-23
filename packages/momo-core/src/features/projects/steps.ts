@@ -12,6 +12,7 @@ import { handlerFromWire, type StageHandler } from "./model";
 //   POST …/work-items/{n}/move               {stageId} · {done: true}   담당 · 이끄는 사람
 //   PUT  …/work-items/{n}/stages/{stage}     {handler | null}   확인할 사람을 정하는 것은 이끄는 사람만
 //   PUT · DELETE …/work-items/{n}/needs/{other}   앞 업무
+//   POST …/work-items/{n}/steps/{step}/release    놓기. 담당 · 이끄는 사람. 아무도 쥐지 않은 줄이면 409 `work_item_step_closed`
 //   POST …/work-items/{n}/steps/{step}/redact     글 가리기(되돌리지 못한다)
 //   POST …/work-items/accept                 {items: [{number, textVersion}]}   제안 받기. 모두 받거나 하나도 받지 않는다
 //   POST …/work-items/{n}/assignee/accept    {textVersion}   남이 맡긴 업무를 담당이 받기
@@ -148,6 +149,9 @@ export const chooseStageHandler = (ws: string, number: number, stageId: string, 
   write(`${root(ws, number)}/stages/${encodeURIComponent(stageId)}`, "PUT", { handler });
 export const setWorkNeed = (ws: string, number: number, other: number, wanted: boolean) =>
   write(`${root(ws, number)}/needs/${encodeURIComponent(String(other))}`, wanted ? "PUT" : "DELETE");
+/** 도구가 쥔 줄을 놓는다(D8). 그 도구의 증표가 죽고, 단계는 열린 채 다른 쪽을 기다린다. 본 줄(`stepId`)만 놓는다. */
+export const releaseStep = (ws: string, number: number, stepId: string) =>
+  write(`${root(ws, number)}/steps/${encodeURIComponent(stepId)}/release`, "POST");
 export async function redactStep(ws: string, number: number, stepId: string): Promise<void> {
   await authedRequest(`${root(ws, number)}/steps/${encodeURIComponent(stepId)}/redact`, { method: "POST" });
 }
@@ -166,9 +170,12 @@ export async function acceptProposals(ws: string, items: readonly WorkItem[]): P
 export const acceptAssignment = (ws: string, item: WorkItem) =>
   write(`${root(ws, item.number)}/assignee/accept`, "POST", { textVersion: readWords(item).textVersion });
 
-/** 확인할 사람이 볼 근거: 지금 줄 바로 앞에서 넘긴 에이전트의 쪽지. 사람이 옮겨 왔거나 쪽지가 없으면 null. */
+/**
+ * 확인할 사람이 볼 근거: 지금 줄 바로 앞에서 넘긴 에이전트의 쪽지. 사람이 옮겨 왔거나 쪽지가 없으면 null. 확인할 사람이 바뀌어 서버가 닫은
+ * 줄에는 아무도 답하지 않았으니 지나쳐 본다: 새로 확인할 사람도 같은 근거를 본다.
+ */
 export function handedNote(steps: readonly WorkStep[]): WorkStep | null {
-  const before = steps.find((s) => s.outcome !== "open");
+  const before = steps.find((s) => s.outcome !== "open" && s.reasonCode !== "reviewer_changed");
   return before !== undefined && before.outcome === "handed_on" && before.agentReport && (before.redacted || Object.keys(before.note).length > 0) ? before : null;
 }
 

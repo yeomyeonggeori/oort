@@ -340,5 +340,8 @@
   "workItems.flow.taken": "Accepted",
   "workItems.flow.changed": "Changed",
   "workItems.flow.textChanged": "The text changed in the meantime. Read it again before accepting.",
-  "workItems.flow.needFirst": "The work it waits for is still a suggestion. Accept that first."
+  "workItems.flow.needFirst": "The work it waits for is still a suggestion. Accept that first.",
+  "workItems.flow.release": "Release",
+  "workItems.flow.releaseTitle": "Release this work?",
+  "workItems.flow.releaseBody": "The tool working on it can no longer hand it off. Another tool can pick it up."
 }

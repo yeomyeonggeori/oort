@@ -3,7 +3,7 @@ import { workItemListFromWire } from "../workItems/model";
 import { projectOfWorkFrame } from "./api";
 import { nextMilestone } from "./model";
 import { handedNote, workStepsFromWire } from "./steps";
-import { activeWork, confirmsNow, countWork, groupWork, progressOf, reachOfMove, workStateOf } from "./work";
+import { activeWork, confirmsNow, countWork, groupWork, progressOf, reachOfMove, workOfMember, workStateOf } from "./work";
 
 // 서버의 목록 응답 그대로의 줄(#8191 `project_work_items_pg.rs` · `WorkItemListRowDto`): 우선순위 「없음」과 제안이 아님은 칸이 없고,
 // 연결이 만든 업무의 `createdAtMs`는 그 주인이 아니면 오지 않는다.
@@ -63,6 +63,13 @@ describe("프로젝트 업무 (#8202)", () => {
     expect(confirmsNow(read(row(1, flow({ ...mine, reviewerMemberId: PEER })))[0]!, ME)).toBe(false);
   });
 
+  it("담당이 바뀌어 아직 받지 않은 업무는 앞사람이 시작했어도 예정이다. 쥐었거나 확인을 기다리면 지금이다", () => {
+    const begun = (number: number, extra: Record<string, unknown>) => row(number, { openStatus: "in_progress", ...flow({ assigneeAccepted: false, ...extra }) });
+    const items = read(begun(1, {}), begun(2, { assigneeAccepted: true }), begun(3, { held: true }), begun(4, { stepId: "x", reviewerMemberId: PEER, reviewerAvailable: true }));
+    const { now, next } = workOfMember(items, ME, "human", ME);
+    expect([now.map((i) => i.number).sort(), next.map((i) => i.number)]).toEqual([[2, 3, 4], [1]]);
+  });
+
   it("막힘은 서버가 단계를 줄 때만 센다", () => {
     expect(countWork(read(row(1)), ME)).not.toHaveProperty("blocked");
     expect(countWork(read(row(1, flow({ halt: "flow" })), row(2, flow())), ME)).toEqual({ needsReply: 0, doing: 0, blocked: 1 });
@@ -89,5 +96,9 @@ describe("프로젝트 업무 (#8202)", () => {
     expect(handedNote(steps(open, step(2)))).toMatchObject({ note: { done: "비밀번호를 옮겼어요" }, agentReport: true, endedAtMs: null });
     expect(handedNote(steps(open, step(2, { outcome: "moved", agentReport: false, note: {}, endedByMemberId: ME }), step(1)))).toBeNull();
     expect(handedNote(steps(open, step(2, { note: {}, redactedByMemberId: ME })))).toMatchObject({ redacted: true });
+    // 확인할 사람이 바뀌면 서버가 확인 줄을 닫고 다시 연다. 새로 확인할 사람도 같은 쪽지를 본다. 사람이 돌려보낸 줄은 지나치지 않는다.
+    const closed = { actor: "person", outcome: "returned", agentReport: false, note: {} };
+    expect(handedNote(steps(open, step(3, { ...closed, reasonCode: "reviewer_changed" }), step(2)))).toMatchObject({ note: { done: "비밀번호를 옮겼어요" } });
+    expect(handedNote(steps(open, step(3, closed), step(2)))).toBeNull();
   });
 });

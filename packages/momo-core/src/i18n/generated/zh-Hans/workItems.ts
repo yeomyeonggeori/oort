@@ -773,6 +773,24 @@ export const catalog: MessageCatalog = {
       "value": "隐藏此记录的文字？"
     }
   ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "释放"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "正在处理的工具将无法再移交，其他工具可以接手。"
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "释放此工作？"
+    }
+  ],
   "workItems.flow.requestChange": [
     {
       "type": 0,

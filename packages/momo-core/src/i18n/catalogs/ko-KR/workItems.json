@@ -340,5 +340,8 @@
   "workItems.flow.taken": "받았어요",
   "workItems.flow.changed": "바뀌었어요",
   "workItems.flow.textChanged": "그 사이 글이 바뀌었어요. 다시 읽고 받아 주세요.",
-  "workItems.flow.needFirst": "앞 업무가 아직 제안이에요. 그것부터 받아 주세요."
+  "workItems.flow.needFirst": "앞 업무가 아직 제안이에요. 그것부터 받아 주세요.",
+  "workItems.flow.release": "놓기",
+  "workItems.flow.releaseTitle": "이 업무를 놓을까요?",
+  "workItems.flow.releaseBody": "하던 도구는 더 넘길 수 없고, 다른 도구가 이어서 맡을 수 있어요."
 }

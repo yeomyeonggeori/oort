@@ -340,5 +340,8 @@
   "workItems.flow.taken": "Aceptado",
   "workItems.flow.changed": "Cambió",
   "workItems.flow.textChanged": "El texto cambió mientras tanto. Vuelve a leerlo antes de aceptar.",
-  "workItems.flow.needFirst": "La tarea previa todavía es una sugerencia. Acéptala primero."
+  "workItems.flow.needFirst": "La tarea previa todavía es una sugerencia. Acéptala primero.",
+  "workItems.flow.release": "Liberar",
+  "workItems.flow.releaseTitle": "¿Liberar este trabajo?",
+  "workItems.flow.releaseBody": "La herramienta que lo tiene ya no podrá entregarlo. Otra herramienta podrá tomarlo."
 }

@@ -340,5 +340,8 @@
   "workItems.flow.taken": "受け取りました",
   "workItems.flow.changed": "変更あり",
   "workItems.flow.textChanged": "その間に内容が変わりました。もう一度読んでから受け取ってください。",
-  "workItems.flow.needFirst": "先に終える業務がまだ提案です。先にそちらを受け取ってください。"
+  "workItems.flow.needFirst": "先に終える業務がまだ提案です。先にそちらを受け取ってください。",
+  "workItems.flow.release": "手放す",
+  "workItems.flow.releaseTitle": "この仕事を手放しますか？",
+  "workItems.flow.releaseBody": "作業中のツールは引き継げなくなり、別のツールが続きを引き受けられます。"
 }

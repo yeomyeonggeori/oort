@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ArrowRight, CalendarDays, ChevronRight, CornerDownLeft, Ellipsis, Maximize2, Minimize2, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { localDay, type StageHandler } from "@momo/core/features/projects/model";
-import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, setWorkNeed, type StepOutcome, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
+import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, setWorkNeed, type StepOutcome, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
 import { awaitsTaking, followersOf, priorityOf, reachOfMove, splitProposals, workStateOf } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_PRIORITY_KEY, WORK_STATE_KEY, type WorkPriority } from "@momo/core/features/workItems/workState";
@@ -132,12 +132,13 @@ function History({ steps, item, view, ctx, first }: {
       <h3 className="work-section-name">{formatMessage("workItems.flow.history")}</h3>
       <ul className="work-notes">
         {rows.map((step, i) => {
-          const says = step.redacted || step.reason !== null || step.reasonCode !== null || Object.keys(step.note).length > 0;
+          const says = step.redacted || step.reason !== null || Object.keys(step.note).length > 0;
           const open = says && (folded.get(step.id) ?? (first && i === 0));
           const actor = actorOf(step);
           const who = actor === null ? "" : !step.person && step.holderMemberId !== null ? holderName(actor) : nameOf(actor);
-          const Mark = step.outcome === "returned" ? CornerDownLeft : ArrowRight;
-          const outcome = formatMessage(OUTCOME_KEY[step.outcome]);
+          // 까닭이 있는 되돌림은 서버가 닫은 줄이다. 아무도 돌려보내지 않았으니 「되돌림」이라고 하지 않고 무슨 일이었는지 말한다.
+          const Mark = step.outcome === "returned" && step.reasonCode === null ? CornerDownLeft : ArrowRight;
+          const outcome = formatMessage(step.reasonCode === null ? OUTCOME_KEY[step.outcome] : step.reasonCode === "flow_changed" ? "workItems.flow.flowChanged" : "workItems.flow.reviewerChanged");
           const head = (
             <>
               {actor === null ? null : <MemberAvatar member={memberFor(ctx.directory, actor)} size="xs" />}
@@ -171,7 +172,6 @@ function History({ steps, item, view, ctx, first }: {
               </div>
               {open ? (
                 <div className="work-note-body">
-                  {step.reasonCode === null ? null : <p>{formatMessage(step.reasonCode === "flow_changed" ? "workItems.flow.flowChanged" : "workItems.flow.reviewerChanged")}</p>}
                   {step.reason === null || step.redacted ? null : <p>{step.reason}</p>}
                   <NoteWords step={step} />
                   {step.agentReport && !step.redacted && Object.keys(step.note).length > 0 ? <span className="work-tag">{formatMessage("workItems.origin.agentReport")}</span> : null}
@@ -317,6 +317,48 @@ function Properties({ item, view, steps, ctx }: { item: WorkItem; view: ProjectV
   );
 }
 
+/**
+ * 「놓기」 (ADR-0236 D8). 연결이 끊겨도 쥔 단계는 저절로 풀리지 않아, 담당과 이끄는 사람이 앱에서 놓는다. 물을 때 보고 있던 줄만
+ * 놓는다: 창이 떠 있는 동안 도구가 넘겼으면 다음 단계의 쥠에는 닿지 않는다.
+ */
+function Release({ item, ctx, may, panel }: { item: WorkItem & { projectId: string }; ctx: WorkListContext; may: boolean; panel: RefObject<HTMLElement> }) {
+  const formatMessage = useFormatMessage();
+  const { moves, workspaceId } = ctx;
+  const [asking, setAsking] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const stepId = item.flow?.stepId ?? null;
+  const failure = moves.failure(item.number);
+  const release = async () => {
+    if (asking !== null && (await moves.run(item, "release", () => releaseStep(workspaceId, item.number, asking)))) setAsking(null);
+  };
+  // 놓으면 단추가 사라진다. 초점은 판이 받는다.
+  const landing = { get isConnected() { return true; }, focus: () => (button.current ?? panel.current)?.focus({ preventScroll: true }) };
+  return (
+    <>
+      {may && stepId !== null ? (
+        <Button ref={button} size="sm" variant="secondary" className="work-release tap-target" onClick={() => { moves.dismiss(item.number); setAsking(stepId); }} data-testid="work-release">
+          {formatMessage("workItems.flow.release")}
+        </Button>
+      ) : null}
+      <ConfirmDialog
+        open={asking !== null}
+        onOpenChange={(open) => { if (!open) setAsking(null); }}
+        opener={landing as unknown as HTMLElement}
+        title={formatMessage("workItems.flow.releaseTitle")}
+        description={formatMessage("workItems.flow.releaseBody")}
+        confirmLabel={formatMessage("workItems.flow.release")}
+        busyLabel={formatMessage("workItems.project.saving")}
+        cancelLabel={formatMessage("workItems.create.cancel")}
+        busy={moves.busy(item.number) === "release"}
+        error={failure?.kind === "release" ? formatMessage(failure.key) : null}
+        lockedReason={moves.offline ? formatMessage("workItems.offline.writeLater") : undefined}
+        onConfirm={() => void release()}
+        testId="work-release-confirm"
+      />
+    </>
+  );
+}
+
 /** 이 업무가 끝나면 시작할 것들. 열린 업무에만 선다: 끝난 업무의 뒤는 이미 풀려 있어 목록에서 알 수 없다. */
 function Following({ item, view, ctx }: { item: WorkItem; view: ProjectView; ctx: WorkListContext }) {
   const formatMessage = useFormatMessage();
@@ -362,6 +404,8 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   const waitsConfirm = item.flow?.reviewerMemberId != null && item.status !== "done";
   const answers = !archived && (waitsConfirm || (item.flow?.halt === "ask" && state === "needsReply"));
   const milestone = view.detail?.milestones.find((m) => item.milestoneId && uuidEq(m.id, item.milestoneId));
+  const steers = view.project.myRole === "lead" || (item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, ctx.me));
+  const releasable = !archived && item.flow?.held === true && steers;
   // 판이 열리면 초점이 판으로 온다. 「수정 요청」으로 왔으면 까닭 칸이 이미 받았다.
   useEffect(() => {
     if (!returning) box.current?.focus({ preventScroll: true });
@@ -407,7 +451,9 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
             {/* 아직 받지 않은 업무에 「맡길 수 있어요」는 맞지 않는다. 위의 받기가 지금을 말한다. */}
             {takes && state === "ready" ? null : <section>
               <h3 className="work-section-name">{formatMessage("workItems.project.now")}</h3>
-              <p className="work-detail-now"><WorkStateMark state={state} /><span>{now ?? formatMessage(WORK_STATE_KEY[state])}</span></p>
+              <div className="work-detail-now"><WorkStateMark state={state} /><span>{now ?? formatMessage(WORK_STATE_KEY[state])}</span>
+                <Release key={item.number} item={owned} ctx={ctx} panel={box} may={releasable} />
+              </div>
             </section>}
             {links ? <WorkLinks links={links} /> : null}
           </>

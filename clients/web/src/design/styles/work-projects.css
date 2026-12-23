@@ -955,6 +955,18 @@
   & > svg {
     margin-block-start: 2px;
   }
+  /* 놓기가 서면 글자와 가운데를 맞춘다. 손가락 크기로 커져도 상자는 덜 자란다. */
+  &:has(> .work-release) {
+    align-items: center;
+    & > svg {
+      margin-block-start: 0;
+    }
+  }
+  & > .work-release {
+    flex: none;
+    margin-block: -4px;
+    margin-inline-start: auto;
+  }
 }
 @container work-beside (width < 1000px) {
   .work-detail,
