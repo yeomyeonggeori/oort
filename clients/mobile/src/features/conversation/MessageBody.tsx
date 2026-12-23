@@ -47,9 +47,12 @@ import {
   inlineCodeFor,
   otherBubbleFill,
   quoteHeadFor,
+  quoteHeadOnFlow,
+  weakestFlowFill,
   searchMatchFor,
 } from './bubble';
 import {CONV} from './convDesign';
+import {BubbleFlowFill, useInBubbleFlow} from './bubbleFlow';
 import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
@@ -677,7 +680,10 @@ function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
   );
   // 말풍선이 실제로 서는 내 글인가(줄 보기 배치에서는 말풍선이 없어 거짓이다). 머리 색과 본문 잉크가 같은 판정을 읽는다.
   const mine = tone !== null && bubble === 'mine';
-  return {palette, tokens, tone, mine};
+  // 색 흐름(#8126)은 목록 안에 선 내 글에만 깔린다. 못 보낸 글은 옅은 한 색이다.
+  const inFlow = useInBubbleFlow();
+  const flow = mine && inFlow ? tokens.mineFlow : null;
+  return {palette, tokens, tone, mine, flow};
 }
 
 /**
@@ -707,7 +713,7 @@ export function QuoteHeadBubble({
   muted?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const {palette, tokens, tone, mine} = useBubbleTone(bubble, muted);
+  const {palette, tokens, tone, mine, flow} = useBubbleTone(bubble, muted);
   const base = useMemo(
     () => tone ?? {bg: otherBubbleFill(palette), fg: palette.text},
     [tone, palette],
@@ -721,7 +727,8 @@ export function QuoteHeadBubble({
     <View
       testID="quote-head-bubble"
       style={[styles.bubble, {backgroundColor: base.bg, borderRadius: tokens.radius}, bubbleShape(corners)]}>
-      <QuoteBlock {...quoteHead} colors={colors} radius={tokens.radius} corners={corners} />
+      {flow !== null && !muted ? <BubbleFlowFill stops={flow} shape={[{borderRadius: tokens.radius}, bubbleShape(corners)]} /> : null}
+      <QuoteBlock {...quoteHead} colors={flow !== null && !muted ? {...quoteHeadOnFlow(flow, base), fill: 'transparent'} : colors} radius={tokens.radius} corners={corners} />
     </View>
   );
 }
@@ -895,11 +902,14 @@ export function MessageBody({
   );
   const probe = useContext(BubbleProbeContext);
   const lead = useContext(ThreadLeadContext);
-  const {palette, tokens, tone, mine} = useBubbleTone(bubble, muted);
+  const {palette, tokens, tone, mine, flow} = useBubbleTone(bubble, muted);
   const sendCorner = useSendCorner(mine ? corners : undefined);
   const ink = useMemo(
-    () => (tone !== null && bubble !== null ? {fg: tone.fg, bg: tone.bg, mine} : null),
-    [tone, bubble, mine],
+    () =>
+      tone !== null && bubble !== null
+        ? {fg: tone.fg, bg: flow !== null && !muted ? weakestFlowFill(flow, tone.fg) : tone.bg, mine}
+        : null,
+    [tone, bubble, mine, flow, muted],
   );
   // 찾은 글자 강조(#5384): 칩 색은 말풍선에서 유도한다(내 말풍선이 신호색이어도 읽힌다). 말풍선이 없는 평면 행은 바탕 위 본문 글자색이 기준이다.
   const matchSpec = useMemo<SearchMatchSpec | null>(() => {
@@ -914,8 +924,8 @@ export function MessageBody({
     [tone, palette],
   );
   const headColors = useMemo(
-    () => quoteHeadFor(palette, headTone, mine),
-    [palette, headTone, mine],
+    () => (flow !== null && !muted ? quoteHeadOnFlow(flow, headTone) : quoteHeadFor(palette, headTone, mine)),
+    [flow, muted, palette, headTone, mine],
   );
   // 머리 띠는 말풍선 가장자리까지 차므로 위쪽 두 모서리를 말풍선과 같은 반경으로 둥글린다(자르기 `overflow` 없이).
   const inBubbleHead =
@@ -988,7 +998,10 @@ export function MessageBody({
         : undefined;
     const shellSpoken = press === undefined ? spoken : undefined;
     // 기다림과 확정은 같은 내 글 색이다. 실패만 대비를 지키는 옅은 채움으로 이어진다.
-    const fill = edged?.sendTone?.interpolate({inputRange: [0, 1], outputRange: [tokens.mine.bg, tone.bg]});
+    // 흐름 위에서는 실패의 옅은 채움이 그 위로 배어 나온다(색을 섞으면 기다리는 동안 한 색으로 덮인다).
+    const fill = flow !== null ? undefined : edged?.sendTone?.interpolate({inputRange: [0, 1], outputRange: [tokens.mine.bg, tone.bg]});
+    const fade = flow !== null ? edged?.sendTone : undefined;
+    const flowing = flow !== null && (!muted || fade !== undefined);
     const BubbleBox = mine ? Animated.View : View;
     const box = (
       <BubbleBox
@@ -1017,6 +1030,14 @@ export function MessageBody({
             ? [styles.bubbleEdge, {maxWidth: edged.maxWidth}]
             : null,
         ]}>
+        {flowing && flow !== null ? <BubbleFlowFill stops={flow} shape={[{borderRadius: tokens.radius}, bubbleShape(corners), sendCorner]} /> : null}
+        {fade ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, {backgroundColor: tone.bg, opacity: fade, borderRadius: tokens.radius}, bubbleShape(corners), sendCorner]}
+            testID="send-bubble-tone"
+          />
+        ) : null}
         {fill ? (
           <Animated.View
             pointerEvents="none"

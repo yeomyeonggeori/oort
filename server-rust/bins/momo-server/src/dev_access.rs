@@ -1126,6 +1126,12 @@ mod tests {
             ),
             (
                 "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/report",
+                "/work-items/1/report",
+                SCOPE_DEV_WORK_REPORT,
+            ),
+            (
+                "POST",
                 "/v1/workspaces/{ws}/work-items/take",
                 "/work-items/take",
                 SCOPE_DEV_WORK_REPORT,

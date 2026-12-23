@@ -3,9 +3,9 @@ import {
   type SecretOnce,
 } from '@momo/core/features/approvals/secretOnce';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
-import {Sentence} from '../../design/atoms';
+import {StyleSheet, Text, View} from 'react-native';
+import {font, line, space, type Palette} from '../../design/tokens';
+import {OutlineButton, Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import { useFormatMessage } from '../../i18n/useFormatMessage';
 import {COPY_RECEIPT_MS, copyText} from './copy';
@@ -93,19 +93,16 @@ export function LinkOnce({
         <Text style={styles.value} testID={`${testIDPrefix}-link-once-value`}>
           {secret.value}
         </Text>
-        <Pressable
-          accessibilityRole="button"
+        <OutlineButton
+          label={formatMessage(copied ? 'chat.copy.copied' : 'chat.copy.action')}
           // 이름은 `~기` 서술형, 영수증은 `~됨` (design-review N-1 — 코드 상자의
           // 「코드 복사하기」와 같은 규칙). 무엇을 복사하는지는 「링크」까지만
           // 말한다: 값의 갈래(`kind`)는 이 빌드가 해석하지 않는 서버 낱말이고,
           // 「초대 링크」라고 단정하면 다음 행동(웹훅 자격)에서 거짓이 된다.
-          accessibilityLabel={formatMessage(copied ? 'chat.copy.linkCopied' : 'chat.copy.link',
-          )}
+          accessibilityLabel={formatMessage(copied ? 'chat.copy.linkCopied' : 'chat.copy.link')}
           onPress={onCopy}
-          style={({pressed}) => [styles.copy, pressed && styles.pressed]}
-          testID={`${testIDPrefix}-link-once-copy`}>
-          <Sentence style={styles.copyLabel}>{formatMessage(copied ? 'chat.copy.copied' : 'chat.copy.action')}</Sentence>
-        </Pressable>
+          testID={`${testIDPrefix}-link-once-copy`}
+        />
       </View>
     </View>
   );
@@ -129,18 +126,4 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.text,
     },
-    // 이 순간 사람이 반드시 눌러야 하는 하나다 — 44pt 를 레이아웃으로 갖는다
-    // (웹 R1 M6 가 같은 버튼을 `tap-target` 으로 올린 이유).
-    copy: {
-      minHeight: TOUCH_TARGET,
-      minWidth: TOUCH_TARGET,
-      paddingHorizontal: space.md,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.sm,
-      borderWidth: 1,
-      borderColor: color.border,
-    },
-    copyLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
-    pressed: {backgroundColor: color.surfacePressed},
   });

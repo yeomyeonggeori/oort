@@ -270,6 +270,11 @@ export const NON_SECRET_KEYS = {
    * 1건만 보관한다. 로그아웃·세션 종료·계정 전환 시 즉시 비운다.
    */
   liveActivityBindings: 'momo.mobile.live-activity.bindings.v1',
+  /**
+   * 「바로 시키기」의 상대 (#8125): `워크스페이스:멤버` → 에이전트 id 의 JSON. **id 뿐**이다. 고르지 않았으면 없고 그때의 상대(코메토)는
+   * 코어 `askTarget` 이 정한다. 잃으면 처음의 상대로 돌아갈 뿐이다.
+   */
+  askAgent: 'momo.mobile.quick-ask.agent.v1',
 } as const;
 
 export type NonSecretKey = (typeof NON_SECRET_KEYS)[keyof typeof NON_SECRET_KEYS];

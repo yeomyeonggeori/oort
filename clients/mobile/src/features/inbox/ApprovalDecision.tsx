@@ -17,7 +17,7 @@ import {QueryClientContext} from '@tanstack/react-query';
 import {refreshProfileAfterApproval} from '@momo/core/features/approvals/profileChange';
 import {replacePersistedMember} from '../../storage/secureSession';
 import {AccessibilityInfo, Pressable, StyleSheet, View} from 'react-native';
-import {font, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {controlLook, font, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {
   BUTTON_MAX_SCALE,
   DangerButton,
@@ -183,7 +183,6 @@ export function ApprovalDecision({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const pill = shape === 'pill' || shape === 'request';
-  const request = shape === 'request';
   const {workspaceId} = useSession();
   const formatMessage = useFormatMessage();
   const queryClient = useContext(QueryClientContext);
@@ -391,7 +390,7 @@ export function ApprovalDecision({
             ? styles.buttonLocked
             : styles.buttonQuiet,
         pill && styles.pillButton,
-        pill && (canApprove ? styles.pillCommit : styles.pillQuiet),
+        pill && canApprove && styles.pillCommit,
         // 흐림 0.6 은 알약·요청의 잠김만 입는다. 상자의 잠김은 옅은 칸 + `textMuted` 라벨이
         // 말하고, 그 위에 0.6 을 겹치면 라벨이 4.5:1 밑으로 내려간다.
         pill && (sending === 'reject' || !canApprove) && styles.buttonInert,
@@ -432,8 +431,6 @@ export function ApprovalDecision({
         confirmBeforeCommit && styles.inlinePillButton,
         styles.buttonQuiet,
         pill && styles.pillButton,
-        pill && styles.pillQuiet,
-        request && styles.requestQuiet,
         // 잠긴 모양은 **반대편**만 입는다. 자기 결정이 나가는 중인 버튼은 흐리지
         // 않는다 — 「보내는 중」은 지금 읽혀야 하는 낱말이다(#3829 M4).
         approving && styles.buttonInert,
@@ -529,17 +526,8 @@ export function ApprovalDecision({
           }}
           style={[styles.buttons, confirmBeforeCommit && styles.buttonsWrap]}
           testID={`${testIDPrefix}-buttons`}>
-          {confirmBeforeCommit ? (
-            <>
-              {rejectButton}
-              {approveButton}
-            </>
-          ) : (
-            <>
-              {approveButton}
-              {rejectButton}
-            </>
-          )}
+          {rejectButton}
+          {approveButton}
         </View>
       )}
       {errorCopy !== null ? (
@@ -570,7 +558,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     minHeight: TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     paddingHorizontal: space.md,
   },
   inlinePillButton: {
@@ -590,7 +578,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     fontSize: font.label,
     color: color.text,
   },
-  buttonQuiet: {borderWidth: 1, borderColor: color.border},
+  // 공용 보조 단추와 같은 면 + 테두리(ADR-0189 증보 9).
+  buttonQuiet: {borderWidth: 1, borderColor: controlLook(color).line, backgroundColor: controlLook(color).fill},
   // 승인 = 잉크(#5134). `accent` 는 신호라 이 단추를 칠하지 않는다 — 커스텀 강조색을 골라도
   // 승인 단추는 한 색이다(알약의 `pillCommit`·셸 `PrimaryButton` 과 같은 역할).
   buttonCommit: {backgroundColor: color.primary},
@@ -603,9 +592,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   pillButton: {borderRadius: radius.pill},
   /** 카드 안에서는 카드 패딩이 아래를 진다 — 인박스용 아래 여백을 겹치지 않는다(검수 L-2). */
   pillBar: {paddingBottom: 0},
-  /** `.a-pill.sec{background:var(--surface2);color:var(--ink)}`. */
-  pillQuiet: {borderWidth: 0, backgroundColor: color.surfaceMuted},
-  requestQuiet: {borderWidth: 1, borderColor: color.textFaint, backgroundColor: 'transparent'},
   /** `.a-pill.pri{background:var(--primary);color:var(--onPrimary)}`. */
   pillCommit: {backgroundColor: color.primary},
   pillCommitPressed: {opacity: 0.85},
@@ -615,7 +601,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   buttonLockedLabel: {fontSize: font.label, fontWeight: '600', color: color.textMuted},
   error: {fontSize: font.meta, color: color.danger, lineHeight: 18},
   hint: {fontSize: font.meta, color: color.textMuted, lineHeight: 18},
-  pressed: {backgroundColor: color.surfacePressed},
+  pressed: {opacity: PRESSED_OPACITY},
 });
 
 // -----------------------------------------------------------------------------

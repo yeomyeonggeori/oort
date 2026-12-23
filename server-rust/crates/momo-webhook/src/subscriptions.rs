@@ -1258,7 +1258,12 @@ pub async fn load_delivery_target(
         secret_ref: row.try_get("secret_ref").map_err(DbError::from)?,
         enabled: row.try_get("enabled").map_err(DbError::from)?,
     };
-    Ok(Some((target, row.try_get("context")?)))
+    let mut context: Option<Value> = row.try_get("context")?;
+    // This copy of the message leaves the server: no invite link goes with it (#4965).
+    if let Some(Value::String(body)) = context.as_mut().and_then(|c| c.get_mut("message_body")) {
+        *body = momo_wire::invite_link::mask_links(body).into_owned();
+    }
+    Ok(Some((target, context)))
 }
 
 /// A success settles the failure ledger back to zero.

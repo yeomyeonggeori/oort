@@ -461,6 +461,11 @@ pub struct SendMessageRequest {
     /// may not send it (R12's allow-list).
     #[serde(default)]
     pub expression_make: Option<bool>,
+    /// ADR-0240 D2 (#8158) — the same request for candidates of the sender's own app icon, to the co-hosted Hermes or the
+    /// workspace's helper in a 1:1 DM. Judged like `expressionMake`, never sent with it, refused with a coded 400
+    /// `app_icon_make_not_allowed` (also while this server makes none). Stored as the server-owned `props.appIconMake`.
+    #[serde(default)]
+    pub app_icon_make: Option<bool>,
 }
 
 /// The `harnessRefine` block on [`SendMessageRequest`] (ADR-0158 D1~D4).
@@ -3948,6 +3953,31 @@ pub struct ConversationsLatestResponse {
 pub struct ConversationLatestDto {
     pub channel_id: String,
     pub last_message: ConversationLineDto,
+}
+
+/// `GET …/agents/makers` (ADR-0240 D1, #8158).
+#[derive(Debug, Serialize)]
+pub struct PictureMakersResponse {
+    pub agents: Vec<PictureMakerDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PictureMakerDto {
+    pub agent_member_id: String,
+    pub makes: Makes,
+    /// `for=app_icon`: whom the helper hands it on to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via_agent_member_id: Option<String>,
+}
+
+/// What this server can honestly say about an agent and a kind of picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Makes {
+    Yes,
+    No,
+    Unknown,
 }
 
 /// The newest line of the main flow, as this viewer reads it (ADR-0239 D3). The client words what is not words: files,
@@ -10142,7 +10172,7 @@ pub struct WorkItemListQuery {
     pub cursor: Option<String>,
     #[serde(default)]
     pub limit: Option<String>,
-    /// `mine` (내 작업) | `team` (팀 작업, default).
+    /// `mine` (내 작업) | `mine_or_confirm` (폰의 「내 업무」, #8202) | `team` (팀 작업, default).
     #[serde(default)]
     pub view: Option<String>,
     /// A member id; the team view only.
@@ -10242,6 +10272,50 @@ pub struct WorkItemDto {
     /// A project's item only: where it stands in the flow (ADR-0236 D5 ~ D8).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flow: Option<WorkItemFlowDto>,
+    /// The latest line the current assignee's coding tool left (#8080, ADR-0222 증보 K5) — the list,
+    /// one item and the report's own answer only. An agent's report, never a person's word.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_report: Option<WorkItemToolReportDto>,
+}
+
+/// 「지금」 한 줄. `reportedAtMs` is for the person who wrote it alone: a time per line would be a
+/// timeline of when someone works (ADR-0222 증보 H12-6 · K5).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemToolReportDto {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reported_at_ms: Option<i64>,
+}
+
+/// `POST …/work-items/{number}/report` (#8080, ADR-0222 증보 K5). Closed: an origin, an actor, a state or
+/// a title is a 400 before any connection. At least one of the last three.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReportWorkItemRequest {
+    pub client_request_id: String,
+    /// `planned` | `in_progress`.
+    #[serde(default)]
+    pub open_status: Option<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub link_url: Option<String>,
+}
+
+/// One line the reader's own coding tool left (`toolReports` of the events' first page).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemToolReportRowDto {
+    /// Names a `note` to take it back in the app.
+    pub id: String,
+    /// `status` | `note` | `link`.
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_id: Option<String>,
+    pub created_at_ms: i64,
 }
 
 /// One item another waits for.
@@ -10399,6 +10473,31 @@ pub struct WorkItemListRowDto {
     pub item: WorkItemDto,
     /// `none` | `working` | `approval`.
     pub activity: String,
+    /// Every row of `view=mine_or_confirm`, and of no other view.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<WorkItemNowDto>,
+}
+
+/// What one row of 「내 업무」 is drawn from, beside the item (#8202, ADR-0236 D6 · D7 · D10): the reader's own
+/// view only, so it is no board of who does what. No time is in it. All empty on a channel's item.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemNowDto {
+    /// What the stage `flow.stageId` is called now. Absent on a proposal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage_name: Option<String>,
+    /// Who holds the open step: an agent, or the person whose tool does. Absent when nobody does, and on a
+    /// person's stage (`flow.reviewerMemberId`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holder_member_id: Option<String>,
+    /// The items it waits for that are not done, by number: those the reader can see.
+    pub waits_for: Vec<crate::routes::work_item_steps::WorkItemNeedDto>,
+    /// It also waits for one the reader cannot see. Not which, and not how many.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hidden: bool,
+    /// It goes on when the reader answers: the open step is theirs to confirm, or they are the assignee and it
+    /// waits for their 「다음으로」 (`halt: ask`). An approval card is not in this; `activity` tells of one.
+    pub your_turn: bool,
 }
 
 /// Counts by state in the list's own scope — never by person (ADR-0222 증보 H9).
@@ -10642,6 +10741,10 @@ pub struct WorkItemEventResponse {
 pub struct WorkItemEventListResponse {
     pub events: Vec<WorkItemEventDto>,
     pub subwork_plans: Vec<WorkItemSubworkPlanDto>,
+    /// First page only, the reader's own lines only, absent when there is none (#8080, ADR-0222 증보 K6).
+    /// Never mixed into `events`, the cursor or `seq`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_reports: Option<Vec<WorkItemToolReportRowDto>>,
     /// Opaque server-sealed cursor; present only when more rows follow.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

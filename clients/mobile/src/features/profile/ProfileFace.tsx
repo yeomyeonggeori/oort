@@ -22,11 +22,15 @@ export const PROFILE_FACE = 112;
  * 에이전트(둥근 사각)의 큰 얼굴 모서리 반경. 작은 얼굴의 비율(`radius.md` 8 ÷ `AVATAR_SIZE` 32 = 1/4)을 그대로 키운다 — 8 을 그대로 두면
  * 112 의 사각이 모서리만 살짝 깎인 정사각으로 읽힌다(다른 사람 프로필 시트, #4319). 가장자리 링(`useFaceRing`)은 이 값에 링 두께만큼 더한다.
  */
-export const PROFILE_FACE_SQUARE_RADIUS = Math.round((PROFILE_FACE * radius.md) / AVATAR_SIZE);
+export function faceSquareRadius(size: number): number {
+  return Math.round((size * radius.md) / AVATAR_SIZE);
+}
 
 /** 가장자리 링의 두께(pt). 링은 얼굴 **바깥**에 서므로 사각 얼굴의 링 반경은 얼굴 반경 + 이 값이다. */
 const FACE_RING_WIDTH = 1;
-export const PROFILE_FACE_SQUARE_RING_RADIUS = PROFILE_FACE_SQUARE_RADIUS + FACE_RING_WIDTH;
+export function faceSquareRingRadius(size: number): number {
+  return faceSquareRadius(size) + FACE_RING_WIDTH;
+}
 
 /**
  * 얼굴의 가장자리 한 줄. 사진 없는 이니셜 얼굴은 `surface` 채움이라 바탕과 라이트 1.16 · 다크 1.04:1 이다 — 3:1 을 넘는

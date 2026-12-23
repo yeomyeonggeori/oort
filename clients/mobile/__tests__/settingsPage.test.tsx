@@ -35,8 +35,8 @@ import {ChoiceRow, ConfirmStep} from '../src/design/sheetParts';
 import {ThemeProvider} from '../src/design/theme';
 import {installAppClock} from './fixtures/fakeClock';
 import {pinReduceMotion} from './fixtures/reduceMotion';
-import {GroupSection, STACK_PILL_SCALE} from '../src/design/atoms';
-import {darkPalette, lightPalette, radius, TOUCH_TARGET} from '../src/design/tokens';
+import {GroupSection} from '../src/design/atoms';
+import {controlLook, darkPalette, lightPalette, radius} from '../src/design/tokens';
 import {appVersionLabel} from '../src/features/profile/appVersion';
 import {devToolsCountLabel} from '../src/features/profile/DevToolsPage';
 import {PROFILE_FACE} from '../src/features/profile/ProfileFace';
@@ -598,15 +598,12 @@ describe('설정 페이지', () => {
     expect(getBackground()).toEqual({kind: 'solid', id: 'sage'});
   });
 
-  it('확인의 「취소」는 3:1 위 컨트롤 테두리를, 「로그아웃」은 파괴 채움을 입는다', async () => {
-    // U2·#1155 에서 발치의 로그아웃 버튼이 지던 규칙을 시트로 옮긴다: 채움도 강조도
-    // 없는 버튼은 테두리 하나가 「여기가 버튼이다」의 전부이므로 hairline `border`
-    // (바탕 위 3:1 아래) 가 아니라 `textFaint`(웹 `--line-strong`)를 쓴다.
+  it('확인의 「취소」는 공용 보조 단추의 테두리를, 「로그아웃」은 파괴 채움을 입는다', async () => {
     await openPage();
     fireEvent.press(screen.getByTestId('sign-out'));
     const style = (id: string) =>
       StyleSheet.flatten(screen.getByTestId(id).props.style) ?? {};
-    expect([darkPalette.textFaint, lightPalette.textFaint]).toContain(
+    expect([controlLook(darkPalette).line, controlLook(lightPalette).line]).toContain(
       style('sign-out-cancel').borderColor,
     );
     expect([darkPalette.border, lightPalette.border]).not.toContain(
@@ -873,11 +870,13 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
     expect(faces('avatar-page-face')).toBeGreaterThan(0);
   });
 
-  it('M2: 로그아웃 확인은 공용 ConfirmStep 과 같은 글 · 높이다 — 단추의 모서리와 테두리는 아직 옛 값이다(#8126, 폰 화면 칸에서 맞춘다)', async () => {
+  it('M2: 로그아웃 확인은 공용 ConfirmStep 과 같은 문법이다 — 단추의 모양과 글이 모두 같다', async () => {
     const pick = (style: Record<string, unknown>, keys: string[]) =>
-      Object.fromEntries(keys.map(key => [key, style[key]]));
+      Object.fromEntries(keys.map(key => [key, style[key] ?? 0]));
     const boxOf = (testID: string) =>
       pick(StyleSheet.flatten(screen.getByTestId(testID).props.style) ?? {}, [
+        'borderRadius',
+        'borderWidth',
         'minHeight',
       ]);
     const textOf = (text: string, keys: string[]) =>
@@ -886,7 +885,7 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
       cancel: boxOf(testIDs.cancel),
       confirm: boxOf(testIDs.confirm),
       cancelLabel: textOf('취소', ['fontSize', 'fontWeight']),
-      confirmLabel: textOf(text.confirm, ['fontSize']),
+      confirmLabel: textOf(text.confirm, ['fontSize', 'fontWeight']),
       headline: textOf(text.headline, ['fontSize', 'fontWeight']),
       detail: textOf(text.detail, ['fontSize', 'lineHeight']),
     });
@@ -924,15 +923,15 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
     );
     expect(mine).toEqual(reference);
     // 대조군: 기준이 실제로 값을 갖는다 — 둘 다 비어 있어 같아 보이는 일이 없다.
-    expect(reference.cancel.minHeight).toBe(TOUCH_TARGET);
+    expect(reference.cancel.borderRadius).toBe(radius.pill);
     expect(reference.headline.fontWeight).toBe('700');
     expect(reference.detail.lineHeight).toBeGreaterThan(0);
   });
 
   it.each([
     [1, 'row', 1],
-    [STACK_PILL_SCALE - 0.01, 'row', 1],
-    [STACK_PILL_SCALE, 'column', 0],
+    [1.3, 'row', 1],
+    [1.31, 'column', 0],
     [3.1, 'column', 0],
   ] as const)(
     'r2 증거 공백: 로그아웃 확인의 두 단추는 글자 배율 %s 에서 %s 로 선다 — 큰 글씨에서는 쌓여 「로그아웃」 이 어절 가운데서 끊기지 않는다',
@@ -943,7 +942,11 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
       await openPage();
       fireEvent.press(screen.getByTestId('sign-out'));
       const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style) ?? {};
-      expect(style('sign-out-confirm-actions').flexDirection).toBe(direction);
+      expect(style('sign-out-confirm-block-actions').flexDirection).toBe(direction);
+      // 나란하면 위험 단추가 오른쪽 끝, 쌓이면 맨 위다(ADR-0189 증보 9).
+      expect(
+        within(screen.getByTestId('sign-out-confirm-block-actions')).getAllByRole('button').map(node => node.props.testID),
+      ).toEqual(direction === 'row' ? ['sign-out-cancel', 'sign-out-confirm'] : ['sign-out-confirm', 'sign-out-cancel']);
       // 쌓인 단추는 `flex: 1` 을 버린다(세로 방향 flex 1 은 높이를 0 으로 눌러 버린다) — 나란한 단추는 반반이다.
       expect(style('sign-out-cancel').flex).toBe(flex);
       expect(style('sign-out-confirm').flex).toBe(flex);
@@ -1040,8 +1043,10 @@ describe('층의 움직임 배선 — 셸 안에서 (#4457)', () => {
     releaseMotion = await pinReduceMotion(false);
     const timing = jest.spyOn(Animated, 'timing');
     await openPage();
-    expect(timing.mock.calls.map(call => call[1])).toContainEqual(
-      expect.objectContaining({toValue: 0, duration: LAYER_RISE_MS}),
+    await waitFor(() =>
+      expect(timing.mock.calls.map(call => call[1])).toContainEqual(
+        expect.objectContaining({toValue: 0, duration: LAYER_RISE_MS}),
+      ),
     );
 
     timing.mockClear();
@@ -1063,8 +1068,10 @@ describe('층의 움직임 배선 — 셸 안에서 (#4457)', () => {
     timing.mockClear();
     fireEvent.press(screen.getByTestId('profile-theme-row'));
     expect(screen.getByTestId('settings-sub-pane')).toBeTruthy();
-    expect(timing.mock.calls.map(call => call[1])).toContainEqual(
-      expect.objectContaining({toValue: 0, duration: LAYER_PUSH_MS}),
+    await waitFor(() =>
+      expect(timing.mock.calls.map(call => call[1])).toContainEqual(
+        expect.objectContaining({toValue: 0, duration: LAYER_PUSH_MS}),
+      ),
     );
 
     timing.mockClear();

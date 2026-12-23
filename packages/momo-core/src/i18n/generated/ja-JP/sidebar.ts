@@ -38,6 +38,39 @@ export const catalog: MessageCatalog = {
       "value": "会話を開けませんでした。"
     }
   ],
+  "sidebar.latest.approval": [
+    {
+      "type": 0,
+      "value": "承認リクエスト"
+    }
+  ],
+  "sidebar.latest.card": [
+    {
+      "type": 0,
+      "value": "カード"
+    }
+  ],
+  "sidebar.latest.inviteLink": [
+    {
+      "type": 0,
+      "value": "招待リンク"
+    }
+  ],
+  "sidebar.latest.videos": [
+    {
+      "type": 0,
+      "value": "動画"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,

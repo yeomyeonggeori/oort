@@ -32,7 +32,8 @@ export interface PickerItem {
   subtitle: string;
   /** 채널(공개·비공개)이면 글리프, DM 이면 상대의 얼굴. */
   kind: 'channel' | 'private' | 'dm';
-  peerId: string | null;
+  /** 1:1 의 얼굴(`dmFace`). */
+  faceId: string | null;
 }
 
 export function ConversationPickerSheet({
@@ -144,8 +145,8 @@ function PickerBody({
           <GroupCardItem index={index + (withAll ? 1 : 0)} count={count} inset={AVATAR_SIZE}>
             <ChoiceRow
               leading={
-                item.kind === 'dm' && item.peerId !== null ? (
-                  <Avatar directory={directory} memberId={item.peerId} ground="muted" />
+                item.kind === 'dm' && item.faceId !== null ? (
+                  <Avatar directory={directory} memberId={item.faceId} ground="muted" />
                 ) : (
                   <View style={styles.glyphSlot}>
                     <Image source={glyphFor(item.kind)} style={styles.glyph} accessibilityElementsHidden />

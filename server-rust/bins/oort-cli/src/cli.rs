@@ -254,10 +254,18 @@ pub enum WorkCommand {
     Get(WorkGetArgs),
     /// 내 업무를 한 건 만들어요
     Create(WorkCreateArgs),
+    /// 채널 업무를 「진행 중」으로 옮겨요 (프로젝트 업무는 take로 가져와요)
+    Start(WorkStartArgs),
+    /// 내 업무에 지금 어디까지 했는지 한 줄 남겨요
+    Report(WorkReportArgs),
+    /// 내 업무에 PR·이슈 주소를 붙여요
+    Link(WorkLinkArgs),
     /// 이 연결의 프로젝트에서 내 업무를 하나 가져와 쥐어요
     Take(WorkTakeArgs),
     /// 쥔 업무의 단계를 끝내고 쪽지와 함께 넘겨요 (가져올 때 받은 증표를 표준입력으로 줘요)
     HandOff(WorkHandOffArgs),
+    /// 저장소 안내 파일에 붙일 글을 내보내요 (`>> AGENTS.md`)
+    Guide(WorkGuideArgs),
 }
 
 #[derive(Args, Debug)]
@@ -288,6 +296,26 @@ pub struct WorkCreateArgs {
 }
 
 #[derive(Args, Debug)]
+pub struct WorkStartArgs {
+    /// 업무 번호 (1 이상의 자연수)
+    pub number: String,
+    /// 같은 값으로 다시 보내면 한 번만 반영돼요 (생략하면 새로 만들어요)
+    #[arg(long, value_name = "UUID")]
+    pub client_request_id: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkReportArgs {
+    /// 업무 번호 (1 이상의 자연수)
+    pub number: String,
+    /// 업무를 볼 수 있는 사람들이 읽을 한 줄 (1~200자)
+    pub text: String,
+    /// 같은 값으로 다시 보내면 한 번만 반영돼요 (생략하면 새로 만들어요)
+    #[arg(long, value_name = "UUID")]
+    pub client_request_id: Option<String>,
+}
+
+#[derive(Args, Debug)]
 pub struct WorkTakeArgs {
     /// 가져올 업무 번호 (생략하면 차례의 맨 앞 업무)
     pub number: Option<String>,
@@ -298,6 +326,17 @@ pub struct WorkTakeArgs {
     #[arg(long, value_name = "이름")]
     pub session: Option<String>,
     /// 같은 값으로 다시 보내면 한 번만 가져와요 (생략하면 새로 만들어요)
+    #[arg(long, value_name = "UUID")]
+    pub client_request_id: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkLinkArgs {
+    /// 업무 번호 (1 이상의 자연수)
+    pub number: String,
+    /// GitHub(PR·이슈·커밋·브랜치·릴리스) 또는 Linear 이슈 주소
+    pub url: String,
+    /// 같은 값으로 다시 보내면 한 번만 반영돼요 (생략하면 새로 만들어요)
     #[arg(long, value_name = "UUID")]
     pub client_request_id: Option<String>,
 }
@@ -327,6 +366,13 @@ pub struct WorkHandOffArgs {
     /// 같은 값으로 다시 보내면 한 번만 넘겨요 (생략하면 새로 만들어요)
     #[arg(long, value_name = "UUID")]
     pub client_request_id: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkGuideArgs {
+    /// 새 업무를 만들 채널 이름 (글에 그대로 들어가요)
+    #[arg(long, value_name = "#채널")]
+    pub channel: Option<String>,
 }
 
 #[derive(Args, Debug)]
@@ -490,6 +536,21 @@ mod tests {
         ] {
             let line = held.iter().copied().chain(more.iter().copied());
             assert_eq!(Cli::try_parse_from(line).is_ok(), ok, "{more:?}");
+        }
+
+        // ADR-0222 증보 K5: the same three as the tools, and nothing that names a person, an origin
+        // or a state.
+        for (name, expected) in [
+            ("start", &["number", "client_request_id"][..]),
+            ("report", &["number", "text", "client_request_id"][..]),
+            ("link", &["number", "url", "client_request_id"][..]),
+        ] {
+            let command = work.find_subcommand(name).expect(name);
+            let ids: Vec<&str> = command
+                .get_arguments()
+                .map(|a| a.get_id().as_str())
+                .collect();
+            assert_eq!(ids, expected, "work {name}");
         }
     }
 }

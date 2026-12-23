@@ -2,11 +2,12 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 import {AgentUsageStatus, useAgentUsage} from '../features/agents/AgentUsage';
 import {agentUsageLine, usageForAgent} from '@momo/core/features/settings/agentUsage';
 import React, {useCallback, useMemo} from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {
   EmptyState,
   LoadingState,
   NoticeBlock,
+  OutlineButton,
   Screen,
   ScreenHeader,
   Sentence,
@@ -17,7 +18,7 @@ import {LoadFailureBox, LoadFailureLine} from '../features/connection/LoadFailur
 import {useReadFailureOf} from '../features/connection/readFailure';
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
-import {font, line, radius, slopTo, space, type Palette} from '../design/tokens';
+import {font, radius, space, type Palette} from '../design/tokens';
 import {useStyles} from '../design/theme';
 import {RUNNING_SESSION_PILL} from '@momo/core/features/agents/agentOps';
 import {
@@ -239,15 +240,13 @@ export default function AgentsScreen({
         backLabel="에이전트 목록 닫기"
         titleTestID="agents-title"
         right={
-          <Pressable
-            accessibilityRole="button"
+          <OutlineButton
+            size="small"
+            label="외부 연결"
             accessibilityLabel="외부 연결 보기"
             onPress={onOpenHostedList}
-            hitSlop={slopTo(line.meta)}
-            style={({pressed}) => [styles.hostedEntry, pressed && styles.hostedEntryPressed]}
-            testID="agents-open-hosted">
-            <Text style={styles.hostedEntryLabel}>외부 연결</Text>
-          </Pressable>
+            testID="agents-open-hosted"
+          />
         }
       />
 
@@ -459,17 +458,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     paddingVertical: 2,
     borderRadius: radius.pill,
     backgroundColor: color.okSurface,
-    borderWidth: 1,
-    borderColor: color.okBorder,
   },
   workingPillText: {fontSize: font.meta, color: color.ok, fontWeight: '600'},
-  hostedEntry: {
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: color.border,
-  },
-  hostedEntryPressed: {backgroundColor: color.surfacePressed},
-  hostedEntryLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
 });

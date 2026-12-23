@@ -37,12 +37,12 @@ import {
   type PresenceStatus,
 } from '@momo/core/lib/api';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {Screen, Sentence, STACK_PILL_SCALE} from '../../design/atoms';
+import {Screen, Sentence} from '../../design/atoms';
 import {PageHeader} from '../../design/SheetChrome';
-import {ChoiceRow, GroupCard, ListRow} from '../../design/sheetParts';
+import {ChoiceRow, ConfirmStep, GroupCard, ListRow} from '../../design/sheetParts';
 import {ThemeControl} from '../../design/ThemeControl';
 import {themeSummary, useStyles, useTheme} from '../../design/theme';
 import {
@@ -51,7 +51,6 @@ import {
   radius,
   SAFE_GUTTER,
   space,
-  TOUCH_TARGET,
   type Palette,
 } from '../../design/tokens';
 import {useNow} from '../../lib/useNow';
@@ -567,10 +566,6 @@ export function SettingsContent({
   useEffect(() => {
     if (covered) setConfirming(false);
   }, [covered]);
-  // 큰 글씨(`STACK_PILL_SCALE` 부터)에서는 반폭 단추 둘이 「로그아/웃」 으로 어절 가운데서 끊긴다 — 위아래로 쌓아 한 줄 전체를 쓴다
-  // (AX5 캡처가 잡았다: design-review r2 의 증거 공백). `ListRow` 의 값 쌓기와 같은 문턱이다.
-  const {fontScale} = useWindowDimensions();
-  const stackConfirm = fontScale >= STACK_PILL_SCALE;
   const [diagCopied, setDiagCopied] = useState(false);
   // 새 버전 배너(#3905): 새 판이 있는 동안 상시 선다.
   const updateOffer = useAppUpdateOffer();
@@ -1072,42 +1067,20 @@ export function SettingsContent({
       {/* ⑨ 계정 — 마지막, 위험 행. 확인을 한 번 거친다. */}
       <GroupCard label="계정" testID="settings-account-card">
         {confirming ? (
-          <View style={styles.confirm} testID="sign-out-confirm-block">
-            {/* 웹 `ProfileCard` 의 확인 대화상자와 같은 두 문장이다 (리뷰 M5). */}
-            <View style={styles.confirmCopy}>
-              <Sentence style={styles.confirmTitle}>로그아웃할까요?</Sentence>
-              <Sentence style={styles.confirmText}>
-                로그아웃하면 이 기기에 쓰다 만 초안이 지워져요.
-              </Sentence>
-            </View>
-            <View
-              style={[styles.confirmActions, stackConfirm && styles.confirmActionsStacked]}
-              testID="sign-out-confirm-actions">
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setConfirming(false)}
-                style={({pressed}) => [
-                  styles.confirmButton,
-                  stackConfirm && styles.confirmButtonStacked,
-                  pressed && styles.pressed,
-                ]}
-                testID="sign-out-cancel">
-                <Text style={styles.confirmCancelLabel}>취소</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={onSignOut}
-                style={({pressed}) => [
-                  styles.confirmButton,
-                  stackConfirm && styles.confirmButtonStacked,
-                  styles.confirmDanger,
-                  pressed && styles.confirmDangerPressed,
-                ]}
-                testID="sign-out-confirm">
-                <Text style={styles.confirmDangerLabel}>로그아웃</Text>
-              </Pressable>
-            </View>
-          </View>
+          <ConfirmStep
+            // 이 카드가 곧 확인의 그릇이라 카드를 한 겹 더 두지 않는다.
+            inMenu
+            testID="sign-out-confirm-block"
+            // 웹 `ProfileCard` 의 확인 대화상자와 같은 두 문장이다 (리뷰 M5).
+            headline="로그아웃할까요?"
+            detail="로그아웃하면 이 기기에 쓰다 만 초안이 지워져요."
+            confirmLabel="로그아웃"
+            pendingLabel="로그아웃"
+            onCancel={() => setConfirming(false)}
+            onConfirm={onSignOut}
+            cancelTestID="sign-out-cancel"
+            confirmTestID="sign-out-confirm"
+          />
         ) : (
           <ListRow
             title="로그아웃"
@@ -1259,48 +1232,6 @@ const buildStyles = (color: Palette) =>
       color: color.textMuted,
       lineHeight: line.label,
       paddingHorizontal: space.xs,
-    },
-    // 로그아웃 확인 — 공용 `ConfirmStep`(`sheetParts.tsx`)과 같은 문법이다: 머리말 body/700 · 설명 label + `line.label` · 단추
-    // 반경 `radius.md` · 단추 글자 label/600(위험은 700) · 머리말과 설명 사이 `space.sm`. **다른 것은 둘이고 일부러다**:
-    // ① 위험 단추는 채움(`dangerFill`)이다 — 이 페이지에서 되돌릴 수 없는 유일한 행동이라 위계가 채움 > 윤곽이다
-    // (`phone-sheets.md` §3.1). ② 취소의 윤곽은 3:1 `textFaint` 다(카드 위 `border` 는 비텍스트 대비를 못 넘는다).
-    // `ConfirmStep` 을 이 둘로 올리는 일은 다음 확인 단계를 옮기는 이슈(#4458)에서 한다(design-review #4457 r1 M2, PR 「발견」).
-    confirm: {padding: space.lg, gap: space.md},
-    confirmCopy: {gap: space.sm},
-    confirmTitle: {fontSize: font.body, color: color.text, fontWeight: '700'},
-    confirmText: {
-      fontSize: font.label,
-      color: color.textMuted,
-      lineHeight: line.label,
-    },
-    confirmActions: {flexDirection: 'row', gap: space.sm},
-    // 쌓인 배치: 단추가 한 줄 전체를 쓴다(`flex: 1` 은 세로 방향에서 높이를 0 으로 눌러 버린다). 큰 글씨의 한 줄이 단추 가장자리에
-    // 닿지 않게 위아래로 숨을 둔다(나란한 배치는 `minHeight` 44 가 숨을 준다 — 글씨가 작아서다).
-    confirmActionsStacked: {flexDirection: 'column'},
-    confirmButtonStacked: {flex: 0, paddingVertical: space.sm},
-    confirmButton: {
-      flex: 1,
-      minHeight: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: space.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      // 채움도 강조도 없는 버튼이라 테두리가 「여기가 버튼이다」의 전부다 — 3:1 을 넘는 `textFaint`(웹
-      // `--line-strong` 자리)를 쓴다 (#1155 · 리뷰 M-1 의 규칙).
-      borderColor: color.textFaint,
-    },
-    confirmCancelLabel: {fontSize: font.label, color: color.text, fontWeight: '600'},
-    // 파괴 확인은 채움으로 선다 — 이 페이지에서 되돌릴 수 없는 유일한 행동이다.
-    confirmDanger: {
-      backgroundColor: color.dangerFill,
-      borderColor: color.dangerFill,
-    },
-    confirmDangerPressed: {opacity: 0.85},
-    confirmDangerLabel: {
-      fontSize: font.label,
-      color: color.onDangerFill,
-      fontWeight: '700',
     },
     // `textMuted` — `textFaint` 는 선 토큰이라 글자로는 AA 아래다 (리뷰 M3). 버그 신고에 옮겨 적히는 줄이다.
     version: {

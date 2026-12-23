@@ -2522,6 +2522,150 @@ export const catalog: MessageCatalog = {
       "value": "입력창에 「배고파」라고 치고 이모티콘 창을 열어 보세요. 같은 서버의 Hermes가 그림을 만들 수 있게 설정돼 있어야 해요."
     }
   ],
+  "releaseNotes.v0151.askOnPhoneChanged": [
+    {
+      "type": 0,
+      "value": "폰 아래쪽 가운데의 얼굴을 누르면 그 자리에서 부탁할 수 있어요. 답과 승인 카드도 거기서 바로 받아요."
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTitle": [
+    {
+      "type": 0,
+      "value": "폰에서도 코메토에게 바로 시켜요"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTryIt": [
+    {
+      "type": 0,
+      "value": "아래쪽 가운데 얼굴을 누르고 「오늘 놓친 이야기 정리해 줘」라고 적어 보세요. 코메토에 AI가 붙어 있어야 해요."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestChanged": [
+    {
+      "type": 0,
+      "value": "에이전트가 아직 시작하지 않은 요청은 폰의 홈에서 그 대화를 꾹 눌러 거둘 수 있어요. 한 번 더 묻고 나서 취소해요."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTitle": [
+    {
+      "type": 0,
+      "value": "맡긴 요청을 폰에서 취소해요"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTryIt": [
+    {
+      "type": 0,
+      "value": "잘못 맡긴 요청이 있으면 홈에서 그 대화를 꾹 누르고 「요청 취소」를 골라 보세요."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsChanged": [
+    {
+      "type": 0,
+      "value": "보조 단추에 테두리를 두르고, 나란히 선 단추는 가장 중요한 것을 오른쪽 끝에 뒀어요. 꼬리표는 단추로 보이지 않게 테두리를 뺐어요."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTitle": [
+    {
+      "type": 0,
+      "value": "단추가 또렷해졌어요"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTryIt": [
+    {
+      "type": 0,
+      "value": "인박스에서 승인을 기다리는 카드를 열어 보세요."
+    }
+  ],
+  "releaseNotes.v0151.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "폰에서 「더 보기」나 사람 얼굴을 누르면 누른 자리에서 창이 떠요."
+    }
+  ],
+  "releaseNotes.v0151.infoPageChanged": [
+    {
+      "type": 0,
+      "value": "폰에서 대화 위쪽의 이름을 누르면 자주 쓰는 동작과 고정한 메시지, 사진이 한 화면에 모여 있어요. 사진은 누른 자리에서 커지고, 닫으면 그 자리로 돌아가요."
+    }
+  ],
+  "releaseNotes.v0151.infoPageTitle": [
+    {
+      "type": 0,
+      "value": "대화 정보에서 사진과 고정한 글을 바로 봐요"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTryIt": [
+    {
+      "type": 0,
+      "value": "폰에서 대화 위쪽의 이름을 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0151.lookLine1": [
+    {
+      "type": 0,
+      "value": "왼쪽 위와 작은 자리의 코메토가 모자 끝까지 다 보여요."
+    }
+  ],
+  "releaseNotes.v0151.lookLine2": [
+    {
+      "type": 0,
+      "value": "폰에서 나에게 보내는 대화에 비어 있던 얼굴이 채워졌어요."
+    }
+  ],
+  "releaseNotes.v0151.lookTopic": [
+    {
+      "type": 0,
+      "value": "화면 모양"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsChanged": [
+    {
+      "type": 0,
+      "value": "채널과 DM이 아주 많으면 데스크탑과 알림을 켠 웹에서 일부 알림이 빠지던 것을 고쳤어요. 한동안 열지 않은 대화에서 나를 불러도 알림이 와요."
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTitle": [
+    {
+      "type": 0,
+      "value": "대화가 아주 많아도 나를 부른 글의 알림이 떠요"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "설정의 알림에서 이 기기의 알림을 켜 두었는지 살펴보세요."
+    }
+  ],
+  "releaseNotes.v0151.settingsLine1": [
+    {
+      "type": 0,
+      "value": "폰의 새 버전 안내가 한 줄로 짧아졌고, 거기서 바로 TestFlight를 열 수 있어요."
+    }
+  ],
+  "releaseNotes.v0151.summary": [
+    {
+      "type": 0,
+      "value": "폰에서도 코메토에게 바로 시키고, 대화 화면이 넓어졌어요. 웹과 데스크탑은 나를 부른 글의 알림을 더 챙겨요."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkChanged": [
+    {
+      "type": 0,
+      "value": "대화에 들어가면 아래 막대가 빠지고, 위쪽의 이름과 단추는 유리처럼 떠서 글이 그 밑으로 지나가요. 내 말풍선의 색도 화면을 따라 이어져요."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTitle": [
+    {
+      "type": 0,
+      "value": "폰의 대화 화면이 넓어졌어요"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTryIt": [
+    {
+      "type": 0,
+      "value": "폰에서 긴 대화를 열고 위아래로 밀어 보세요."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

@@ -701,12 +701,12 @@ describe('폰 에이전트 상세 (owner 2026-10-16)', () => {
     expect(sec.backgroundColor).not.toBe(lightPalette.primary);
     expect(sec.backgroundColor).toBe(controlLook(lightPalette).fill);
     expect(sec.minHeight).toBeGreaterThanOrEqual(44);
-    // 같은 묶음 안에서 주가 먼저다.
+    // 나란히 선 두 단추에서 주가 오른쪽 끝이다(ADR-0189 증보 9).
     const group = screen.getByTestId('agent-actions');
     const ids = within(group)
       .getAllByRole('button')
       .map(n => n.props.testID);
-    expect(ids).toEqual(['agent-open-dm', 'agent-delegate-work']);
+    expect(ids).toEqual(['agent-delegate-work', 'agent-open-dm']);
   });
 
   // 상세는 불투명한 판으로 에이전트 목록을 덮는다 — 맨 위인 동안 VoiceOver 의 모달 경계다(#5546). 상세에서 연 대화가 위에 서면 경계는

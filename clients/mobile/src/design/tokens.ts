@@ -334,6 +334,11 @@ export interface Palette {
   canvasBottom: string;
   /** 표면 한 단 아래의 조용한 채움(core `surface-muted`). */
   surfaceMuted: string;
+  /**
+   * 눌리지 않는 꼬리표의 무채색 채움 — 잉크 6%(웹 `--tag-fill`, ADR-0189 증보 9). 반투명이라 바닥 · 카드 · 시트 어디에
+   * 서도 바탕보다 한 단 짙다. `surfaceMuted` 는 밝은 바닥과 거의 같은 값이라 꼬리표가 묻힌다.
+   */
+  tagFill: string;
   /** 페이지 시트의 바탕(core `sheet`). */
   sheet: string;
   /** 글자 없는 아이콘(core `icon`). 비텍스트 3:1. */
@@ -412,6 +417,9 @@ const GLASS_LINE: Readonly<Record<Mode, string>> = {
   light: 'rgba(255,255,255,.7)',
   dark: 'rgba(255,255,255,.07)',
 };
+
+/** 꼬리표 채움의 잉크 농도(웹 `--tag-fill` 의 6%와 같다). */
+const TAG_FILL_OPACITY = 0.06;
 
 /** `rgba(r,g,b,a)` → `#rrggbbaa`. 스크림과 유리를 폰의 표기로 옮긴다. */
 export function rgbaToHex8(value: string): string {
@@ -497,6 +505,7 @@ export function paletteFrom(
     mode,
     backdrop: imageActive ? 'image' : 'canvas',
     backdropScrim: scrimColor(mapped.bg, backdropAlpha),
+    tagFill: ink + Math.round(TAG_FILL_OPACITY * 255).toString(16).padStart(2, '0'),
     accentPressed: fromOklch({...pressedFrom, L: pressedFrom.L - 0.0887}),
     accentSurfaceStrong: mixOklab(mapped.accentSurface, signalFill, 0.25),
     warnBorder: mixOklab(mapped.warnSurface, mapped.warn, 0.35),
@@ -718,6 +727,8 @@ export const BUTTON = {
   height: TOUCH_TARGET,
   /** 작게 — 줄 안·카드 안의 단추. 누르는 자리는 44. */
   smallHeight: 38,
+  /** 크게 — 시트에 하나뿐인 폭 가득한 단추(확정 시안 phone-update-sheet A). */
+  largeHeight: TOUCH_TARGET + space.sm,
   /** 기본 옆 여백(ADR-0189 증보 9에서 20 → 22). */
   padX: 22,
   /** 작게의 옆 여백(증보 9에서 16 → 18). */

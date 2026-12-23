@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useRef} from 'react';
+import {OutlineButton} from '../../design/atoms';
 import {
   AccessibilityInfo,
   Image,
@@ -387,17 +388,15 @@ function DraftRow({
         </Text>
       </View>
       {retryable ? (
-        <LiftedPressable
-          accessibilityRole="button"
+        <OutlineButton
+          size="small"
+          label={formatMessage(ATTACH_COPY.retry)}
           accessibilityLabel={formatMessage('attachments.action.retryNamed', {
             name: label,
           })}
           onPress={() => onRetry(draft.localId)}
-          style={({pressed}) => [styles.retry, pressed && styles.pressed]}
           testID="attachment-draft-retry"
-        >
-          <Text style={styles.retryLabel}>{formatMessage(ATTACH_COPY.retry)}</Text>
-        </LiftedPressable>
+        />
       ) : null}
       {remove}
       {progress}
@@ -537,19 +536,6 @@ const buildStyles = (color: Palette) =>
       height: '100%',
       borderRadius: radius.pill,
       backgroundColor: color.accent,
-    },
-    retry: {
-      minHeight: TOUCH_TARGET,
-      justifyContent: 'center',
-      paddingHorizontal: space.sm,
-      borderRadius: radius.sm,
-      borderWidth: 1,
-      borderColor: color.border,
-    },
-    retryLabel: {
-      fontSize: font.meta,
-      lineHeight: line.meta,
-      color: color.text,
     },
     remove: {
       width: TOUCH_TARGET,

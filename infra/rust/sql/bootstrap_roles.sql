@@ -4406,6 +4406,48 @@ BEGIN
 END $$;
 -- END work-step-request-lockdown
 
+-- BEGIN agent-drawing-lockdown (#8158; ADR-0240 D1). Identical in 329_agent_drawing.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. Whether an agent came back with a picture is
+-- something only the worker sees, so only momo_worker writes it (SELECT, INSERT, UPDATE); momo_app reads it (SELECT) and
+-- can never say it of an agent itself. Nobody deletes a row (the cascade that clears one when the agent leaves the
+-- workspace runs as the table owner), and nobody else holds anything, PUBLIC included. Idempotent and order-proof (a pass
+-- before the table or the roles exist finishes what it can, the pass after lands the rest), and it fails loudly if the
+-- result is not what is written here.
+DO $$
+DECLARE
+  t text := 'agent_drawing';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT']
+      WHEN r = 'momo_worker' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-drawing-lockdown
+
 -- BEGIN member-main-agent-lockdown (#8125; ADR-0239 D7). Identical in 328_member_main_agent.sql, bootstrap_roles.sql and
 -- bootstrap_runtime_roles.sql; tests compare the text between the markers. Which agent a person put on their button is
 -- that person's own, and the BYPASSRLS roles skip RLS, so table privileges are what keeps the rows from everyone else.
@@ -4446,5 +4488,40 @@ BEGIN
   END LOOP;
 END $$;
 -- END member-main-agent-lockdown
+
+-- BEGIN work-item-tool-report-lockdown (#8080; ADR-0222 증보 2026-12-22 K5 · 데이터 계약). Identical in
+-- 332_work_item_tool_report.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql. Only the api
+-- (momo_app) reads, adds and rolls the lines a person's coding tool left on a work item (SELECT, INSERT, DELETE — no
+-- UPDATE: a line is never rewritten). When each line was written is the writer's own (the routes keep it from everyone
+-- else), so no worker, relay, notifier or operator role reads the table. Idempotent, and it fails loudly on any drift.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.work_item_tool_report') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.work_item_tool_report FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'DELETE'] ELSE ARRAY[]::text[] END;
+    EXECUTE format('REVOKE ALL ON TABLE public.work_item_tool_report FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.work_item_tool_report TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.work_item_tool_report', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on work_item_tool_report',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-item-tool-report-lockdown
 
 COMMIT;

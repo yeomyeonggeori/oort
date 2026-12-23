@@ -47,6 +47,7 @@ DELETE	/v1/workspaces/{ws}/work-hosts/{host}	routes::work_hosts::revoke	auth::re
 DELETE	/v1/workspaces/{ws}/work-items/{number}/links/{link}	routes::work_item_links::detach	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/work-items/{number}/needs/{other}	routes::work_item_steps::remove_need	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 DELETE	/v1/workspaces/{ws}/work-items/{number}/participants/{member}	routes::work_item_participants::remove	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/work-items/{number}/tool-reports/{line}	routes::work_item_reports::remove_line	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 DELETE	/v1/workspaces/{ws}/work-sessions/{session}/display-control	routes::display_attach::return_control	auth::require_principal	-
 GET	/.well-known/oauth-authorization-server	routes::agent_port_oauth::authorization_server	-	-
 GET	/.well-known/oauth-protected-resource	routes::agent_port_oauth::protected_resource	-	-
@@ -82,6 +83,7 @@ GET	/v1/workspaces/{ws}/agent-runs	routes::agent_runs::active	auth::require_prin
 GET	/v1/workspaces/{ws}/agent-runs/{run}	routes::agent_runs::detail	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-runs/{run}/events	routes::agent_runs::events	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-runs/{run}/memory-receipt	routes::memory::get_receipt	auth::require_principal	-
+GET	/v1/workspaces/{ws}/agents/makers	routes::makers::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/pending-classifications	routes::agent_classification::list_pending	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/{agent}/allowed-models	routes::agents::allowed_models	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_targets	auth::require_principal	-
@@ -473,6 +475,7 @@ POST	/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm	routes::work_i
 POST	/v1/workspaces/{ws}/work-items/{number}/move	routes::work_item_steps::move_to	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/{number}/next	routes::work_item_steps::next	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/{number}/participants	routes::work_item_participants::add	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
+POST	/v1/workspaces/{ws}/work-items/{number}/report	routes::work_item_reports::report	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-items/{number}/steps/{step}/redact	routes::work_item_steps::redact	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-items/{number}/steps/{step}/release	routes::work_item_steps::release	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 POST	/v1/workspaces/{ws}/work-sessions	routes::work_sessions::create	auth::require_principal	-

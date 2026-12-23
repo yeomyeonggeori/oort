@@ -97,21 +97,14 @@ describe('#1210 D2 — 채움 토큰', () => {
     }
   });
 
-  it('파괴 확정 버튼 둘이 실제로 dangerFill 을 든다', () => {
+  it('파괴 확정 단추가 실제로 dangerFill 을 든다', () => {
     // 위 단정은 「없음」을 잰다. 이것은 「있음」을 잰다 — 누가 채움을 통째로 지워서
-    // 초록을 얻는 길을 닫는다. 두 자리는 감사가 이름을 댄 바로 그 둘이다.
-    // 파괴 채움이 실제로 그려지는 곳은 턴 중단 확정 하나다(#3819: 거부는 한 번에
-    // 결정되므로 확정 채움이 없다).
-    const DESTRUCTIVE = ['features/agents/StopTurnControl.tsx'];
-    for (const file of DESTRUCTIVE) {
-      const source = readFileSync(join(SRC, file), 'utf8');
-      expect([file, source.includes('backgroundColor: color.dangerFill')]).toEqual([
-        file,
-        true,
-      ]);
-      // 그리고 그 채움 위의 글자는 그 채움에 매인 잉크다. `onAccent` 를 얹으면
-      // 다크에서 어두운 잉크가 어두운 바탕에 앉는다(옛 값 1.80:1).
-      expect([file, source.includes('color.onDangerFill')]).toEqual([file, true]);
-    }
+    // 초록을 얻는 길을 닫는다. 턴 중단의 확정은 공용 위험 단추이고(#8126), 그 채움과 잉크는 부품이 든다.
+    expect(readFileSync(join(SRC, 'features/agents/StopTurnControl.tsx'), 'utf8')).toContain('<DangerButton');
+    const atoms = readFileSync(join(SRC, 'design/atoms.tsx'), 'utf8');
+    expect(atoms).toContain('btnDanger: {backgroundColor: color.dangerFill}');
+    // 그 채움 위의 글자는 그 채움에 매인 잉크다. `onAccent` 를 얹으면
+    // 다크에서 어두운 잉크가 어두운 바탕에 앉는다(옛 값 1.80:1).
+    expect(atoms).toMatch(/case 'danger':\s*return palette\.onDangerFill;/);
   });
 });

@@ -7,6 +7,7 @@ import {
 } from "@/design/appearance/compileTokensTestKit";
 import { TOOLTIP_CLASS, TOOLTIP_SIDE_CLASS } from "@/design/ui/tooltip";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import { captureShot } from "@/testing/screenshot";
 
 // =============================================================================
 // 창 맨 위 잡기 띠와 대화 머리가 **엔진이 계산한 값**으로 계약을 지킨다 (#4591).
@@ -466,7 +467,7 @@ type Rgb = [number, number, number];
 
 /** (x, y) 한 픽셀을 **화면에 그려진 대로** 읽는다: 스크린샷을 같은 엔진의 캔버스에 올려 `getImageData`로 읽는다. */
 async function pixel(page: Page, x: number, y: number): Promise<Rgb> {
-  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  const png = await captureShot(page, { clip: { x, y, width: 1, height: 1 } });
   return page.evaluate(async (b64) => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;

@@ -1,6 +1,7 @@
 import {isSearchable} from '@momo/core/features/search/searchModel';
 import {
   channelLabel,
+  dmFace,
   dmPeer,
   memberNameParts,
   missingMemberLabelKey,
@@ -18,7 +19,6 @@ import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   FlatList,
   Keyboard,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -27,6 +27,7 @@ import {
 import {
   ErrorState,
   FailureBanner,
+  OutlineButton,
   Screen,
   Sentence,
 } from '../design/atoms';
@@ -37,7 +38,6 @@ import {
   FEED_ROW,
   font,
   line,
-  radius,
   SAFE_GUTTER,
   SEARCH_CHROME,
   space,
@@ -211,7 +211,7 @@ export default function SearchScreen({
         channelId: channel.id,
         title: channelLabel(formatMessage, channel, directory, member.id),
         kind: channel.kind === 'dm' ? 'dm' : channel.kind === 'private' ? 'private' : 'channel',
-        peerId: dmPeer(channel, directory, member.id)?.id ?? null,
+        faceId: dmFace(channel, directory, member.id)?.id ?? null,
       });
     }
     return tiles;
@@ -226,7 +226,7 @@ export default function SearchScreen({
           channel.kind === 'private' ? 'search.picker.channelPrivate' : 'search.picker.channelPublic',
         ),
         kind: channel.kind === 'private' ? ('private' as const) : ('channel' as const),
-        peerId: null,
+        faceId: null,
       }))
       .sort((a, b) => byChannelName(a.title, b.title));
     const dms: PickerItem[] = groups.dms
@@ -237,7 +237,7 @@ export default function SearchScreen({
           title: channelLabel(formatMessage, dm, directory, member.id),
           subtitle: formatMessage(peer?.kind === 'agent' ? 'search.picker.agent' : 'search.picker.dm'),
           kind: 'dm' as const,
-          peerId: peer?.id ?? null,
+          faceId: dmFace(dm, directory, member.id)?.id ?? null,
         };
       })
       .sort((a, b) => a.title.localeCompare(b.title, 'ko'));
@@ -860,20 +860,15 @@ function MessagesBody(view: SearchViewProps): React.JSX.Element {
           contentContainerStyle={{paddingBottom: view.clearance}}
           ListFooterComponent={
             search.hasMore ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={formatMessage('search.group.more')}
-                accessibilityState={{busy: search.loadingMore}}
-                disabled={search.loadingMore}
-                onPress={search.loadMore}
-                style={({pressed}) => [styles.loadMore, pressed && styles.pressed]}
-                testID="search-more">
-                <Text style={styles.loadMoreLabel}>
-                  {search.loadingMore
-                    ? formatMessage('search.group.loadingMore')
-                    : formatMessage('search.group.more')}
-                </Text>
-              </Pressable>
+              <View style={styles.loadMore}>
+                <OutlineButton
+                  label={formatMessage('search.group.more')}
+                  busy={search.loadingMore}
+                  busyLabel={formatMessage('search.group.loadingMore')}
+                  onPress={search.loadMore}
+                  testID="search-more"
+                />
+              </View>
             ) : null
           }
         />
@@ -987,15 +982,6 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
     },
-    loadMore: {
-      minHeight: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-      margin: SAFE_GUTTER,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: color.border,
-    },
-    loadMoreLabel: {fontSize: font.label, color: color.accentText, fontWeight: '600'},
+    loadMore: {margin: SAFE_GUTTER},
     pressed: {backgroundColor: color.surfacePressed},
   });

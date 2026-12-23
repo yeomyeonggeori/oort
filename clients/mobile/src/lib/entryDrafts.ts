@@ -65,6 +65,8 @@ export function useHoldDraftOnEntry<T>(
 export const messageEditDraftKey = (messageId: string): string => `message-edit:${messageId}`;
 export const newChannelDraftKey = (workspaceId: string): string => `${workspaceId}:new-channel`;
 export const askMacPromptDraftKey = (workspaceId: string): string => `${workspaceId}:ask-mac-prompt`;
+/** 「바로 시키기」 시트에 쓰던 말(#8125). */
+export const askDraftKey = (workspaceId: string): string => `${workspaceId}:quick-ask`;
 
 /** 시험 이음매: 맡겨 둔 것을 읽는다(지우지 않는다). */
 export function __peekEntryDraft<T>(key: string): T | undefined {

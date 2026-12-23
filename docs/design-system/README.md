@@ -5,7 +5,7 @@
 > - 결정: [ADR-0159](../adr/0159-oort-cloud-design-system.md) (Accepted)
 > - 근거·실측: [2026-08-09 디자인 시스템 감사](../planning/research/2026-08-09-design-system-audit.md) (679줄)
 > - 관련 정본: [UX 원칙 P1~P15](../ux-bible/README.md) · [아키텍처](../architecture/overview.md) · 스킬 `.claude/skills/momo-design-taste-web/SKILL.md`
-> - 도구 소비 mirror: 루트 `DESIGN.md`(Core v2) · [OmD v2 운영 경계](OMD.md). **이 둘은 이 문서를 대체하지 않는다.**
+> - 도구 소비 mirror: [`DESIGN.md`](DESIGN.md)(Core v2) · [OmD v2 운영 경계](OMD.md). **이 둘은 이 문서를 대체하지 않는다.**
 >
 > 위 두 링크(ADR·감사)는 **문서 정본 라인(`main`)**에 산다. 트랙 브랜치가 아직 그것을 받지 못했으면 링크가 비어 보인다 — 문서가 없는 것이 아니라 이 브랜치가 아직 못 받은 것이다.
 
@@ -27,7 +27,7 @@
 
 이 문서에 새로 발명된 규칙은 없다. 모든 항목에 출처가 붙어 있고, 출처가 없으면 그것은 규칙이 아니라 관례다.
 
-OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 사상한
+OmD가 읽는 [`DESIGN.md`](DESIGN.md)와 `.omd/system/*`는 이 정본을 Core v2로 사상한
 비권위 mirror다. 도구의 구조화 graph가 존재해도 새 정본이 된 것이 아니다. 설치
 채널, taste/design-review/프리플라이트와의 역할 경계, book 사용법은
 [OmD v2 운영 경계](OMD.md)에 적는다.
@@ -111,6 +111,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 - 고른 줄을 누르면 `--muted-soft`로 한 단 더 간다. 고른 줄 위의 톤 글자 · 입력 테두리 · 초점 고리는 잉크를 12% 섞은 값으로 다시 묶는다(`tokens.css` 「고른 줄」). 그대로 두면 노을띠 신호 글자 4.23, 흑연 에이전트 글자 4.16이다.
 - 라디오 · 체크 상자의 색은 `accent-ink`다.
 - **웹 · 데스크탑의 막대도 먹색이다**(#8126). 올리고 받는 진행 막대(`progress-bar` · `data-upload-progress`)와 구독의 남은 양은 `--ink`로 찬다. 한도에 가까울 때만 `--warn` · `--danger`이고, 오래된 값과 비교 막대는 `--line-strong`이다. 기다리면 끝나는 일과 넉넉한 잔량은 사람의 응답을 기다리지 않는다. 폰의 올리기 · 받기 막대는 아직 신호색이다.
+- **폰의 내 말풍선은 신호색에서 흐른다** (#8126, owner 확정 시안 「가」). 색은 말풍선이 아니라 화면 높이에 붙는다: 맨 아래가 신호색 그대로이고 위로 갈수록 색상각이 돈다. 새벽하늘 기본색은 호박, 다른 테마와 고른 강조색은 한 규칙(`bubbleFlowFor`, 코어 `design/bubble.ts`)이 만든다. 글자 대비는 흐름의 어느 높이에서나 4.5:1 이상이고, 못 지키는 색은 한 색으로 남는다. **말풍선 색을 직접 고른 사람은 고른 한 색 그대로다.** 웹 · 데스크탑은 한 색이다. 기계: 코어 `bubble.test.ts` 「색 흐름」, 폰 `bubbleFlow.test.tsx`.
 - **그대로 신호색인 것**: 내 말풍선 · 안 읽음 점과 수 · 멘션 · 커서 · 초점 고리 · 내가 단 반응(증보 8 R-4). 이것들은 「고른 것」이 아니라 나에게 온 것 · 내 것이다.
 
 #### 에이전트 얼굴의 공식 표시 (#8170, owner 2026-12-22)
@@ -181,7 +182,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 
 **이 층이 재지 않는 축: 칩의 테두리.** `bg-*`만 읽는다. #1516이 검증 칩에서 「컨트롤 문법」이라 판정해 걷어낸 테두리는 `AgentHubRoute`(#1957)와 설정 · 외부 연결 · 플러그인의 `StatusChip`(#8126, 공용 칩으로 합침)에서도 사라졌다. 승인을 기다리는 알약 셋(`AgentTurnBadge.tsx` · `AgentWorkPanel.tsx` · `AgentRunLedgerView.tsx`)도 ADR-0189 증보 9에서 `--warn-soft` 채움으로 옮겼다. 이제 `buttonRules.test.ts`가 잰다: **눌리지 않는 꼬리표는 테두리를 두르지 않는다**(테두리는 누르는 것의 표시다).
 
-**사정거리는 웹이다.** 폰(`clients/mobile`)에도 같은 격의 칩이 있다 — `WorkSessionParts.tsx`의 `WorkStatusBadge`는 같은 `WorkSessionStatus` 키를 쓰고 자기 주석이 「역할 정본은 웹/코어 표이고, 폰은 그 표를 따른다」라고 적는다 — 그리고 그쪽은 아직 톤 채움 + 1px 테두리다. 폰 정렬은 §6 절차를 지나야 하는 별도 결정이라 여기서 하지 않았고, **후속 goal은 #1600으로 발급돼 있다**: 폰의 `okSurface`/`warnSurface`/`dangerSurface`는 새 웹 토큰과 다크에서 OKLab 거리 0.0337/0.0450/0.0421이라, 위 0.02 자로는 **서로 다른 재료**다. 번역이 아니라 신설이 필요한 자리라는 뜻이다.
+**사정거리는 웹이다.** 폰(`clients/mobile`)에도 같은 격의 칩이 있다 — `WorkSessionParts.tsx`의 `WorkStatusBadge`는 같은 `WorkSessionStatus` 키를 쓰고 자기 주석이 「역할 정본은 웹/코어 표이고, 폰은 그 표를 따른다」라고 적는다 — 그쪽도 ADR-0189 증보 9에서 테두리를 걷고 톤 채움만 남겼다. 채움 색의 정렬은 §6 절차를 지나야 하는 별도 결정이라 여기서 하지 않았고, **후속 goal은 #1600으로 발급돼 있다**: 폰의 `okSurface`/`warnSurface`/`dangerSurface`는 새 웹 토큰과 다크에서 OKLab 거리 0.0337/0.0450/0.0421이라, 위 0.02 자로는 **서로 다른 재료**다. 번역이 아니라 신설이 필요한 자리라는 뜻이다.
 
 부수 결정 하나: 그릇은 여섯 칸이 전부 같다. **색을 버는 것은 측정이지 이름이 아니다** — 원장의 칩은 세션을 무엇이라 부르는지 말할 뿐 아무것도 재지 않으므로 그릇에 색을 얹을 근거가 없고, 톤은 잉크에만 남는다(#1491이 초록에 대해 내린 것과 같은 판단).
 

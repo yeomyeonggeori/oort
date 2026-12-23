@@ -16,7 +16,7 @@ import {useStyles} from '../../design/theme';
 // 표면이 실제로 그리는 톤은 **다섯**(neutral·ok·warn·danger·muted)이지 여섯이
 // 아니다 — `accent` 케이스는 타입의 완결성을 위해 남겨 둔 죽은 가지다.
 //
-// 웹의 `neutral → muted` 대응을 그대로 든다: 이 앱의 팔레트에는 중성 표면(`surface`)
+// 웹의 `neutral → muted` 대응을 그대로 든다: 이 앱의 팔레트에는 꼬리표 채움(`tagFill`)
 // 위 흐린 글자(`textMuted`)가 그 자리다.
 // =============================================================================
 
@@ -73,24 +73,17 @@ const buildStyles = (color: Palette) =>
       paddingHorizontal: space.sm,
       paddingVertical: space.xs,
       borderRadius: radius.pill,
-      borderWidth: 1,
     },
     shrink: {flexShrink: 1},
     chipText: {fontSize: font.meta, fontWeight: '600'},
-    boxNeutral: {backgroundColor: color.surface, borderColor: color.border},
+    boxNeutral: {backgroundColor: color.tagFill},
     textNeutral: {color: color.textMuted},
-    boxOk: {backgroundColor: color.okSurface, borderColor: color.okBorder},
+    boxOk: {backgroundColor: color.okSurface},
     textOk: {color: color.ok},
-    boxWarn: {backgroundColor: color.warnSurface, borderColor: color.warnBorder},
+    boxWarn: {backgroundColor: color.warnSurface},
     textWarn: {color: color.warn},
-    boxDanger: {
-      backgroundColor: color.dangerSurface,
-      borderColor: color.dangerBorder,
-    },
+    boxDanger: {backgroundColor: color.dangerSurface},
     textDanger: {color: color.dangerText},
-    boxAccent: {
-      backgroundColor: color.accentSurface,
-      borderColor: color.border,
-    },
+    boxAccent: {backgroundColor: color.accentSurface},
     textAccent: {color: color.accentText},
   });

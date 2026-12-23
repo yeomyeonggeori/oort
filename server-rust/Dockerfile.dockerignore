@@ -70,7 +70,6 @@ fastlane
 # THIRD_PARTY_NOTICES.md and legal/generated/*.
 legal/privacy-policy.md
 legal/agent-disclosure.md
-research
 # Exclude script tree contents, then re-include the files the image COPYs.
 # `scripts` as a directory exclude would also hide the exception
 # (Docker cannot un-ignore a file whose parent directory is excluded).
@@ -90,7 +89,4 @@ scripts/**
 # f399e417:services f399e417:workers f399e417:server/Sources
 # f399e417:server/Tests f399e417:infra/eve f399e417:infra/workd
 # f399e417:infra/prod/docker — gone, so no exclude entries remain.
-BUILD_TICKETS.md
-ROADMAP.md
-STATUS.md
 schema_v0.sql

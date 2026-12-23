@@ -63,10 +63,11 @@ import {DeviceKeyPanel} from '../src/features/deviceKey/DeviceKeyPanel';
 import {LinkSheetBody} from '../src/features/deviceKey/DeviceKeyLinkSheet';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
 import {emojiCell, PRESS_MENU} from '../src/features/conversation/pressMenuLayout';
-import {ChannelActionSheet} from '../src/features/sidebar/ChannelActionSheet';
+import {ChannelRowMenu} from '../src/features/sidebar/ChannelRowMenu';
 import {retainReduceMotion} from '../src/lib/useReduceMotion';
 import {captureNativeDismiss, isModalDown} from './fixtures/nativeDismiss';
 import {describeCloseContract} from './fixtures/sheetContract';
+import {menuRow} from './fixtures/moreMenu';
 
 // =============================================================================
 // 시트의 키보드 올림과 「행동은 닫은 뒤에」 (#4318 2단계).
@@ -1318,7 +1319,7 @@ describe('메시지 메뉴의 반응 띠는 접근성 가장 큰 글씨에서도
 });
 
 // ---------------------------------------------------------------------------
-// ChannelActionSheet - 닫는 길로 보내지 않는다 · 앞 아이콘 없음
+// 대화 줄 메뉴(#8126) - 행동을 닫는 길로 보내지 않는다
 // ---------------------------------------------------------------------------
 
 const TARGET = {
@@ -1345,9 +1346,17 @@ const ITEMS: ChannelActionItem[] = [
   },
 ];
 
+/** 이 시험들이 부르지 않는 손잡이. */
+const NEVER = {
+  onConfirmDmLeave: () => {},
+  onCancelDmLeave: () => {},
+  onConfirmRename: () => {},
+  onClearRenameFailure: () => {},
+};
+
 function channelSheet(items: ChannelActionItem[], handlers: {onRun: jest.Mock; onClose: jest.Mock}) {
   return (
-    <ChannelActionSheet
+    <ChannelRowMenu
       target={TARGET}
       items={items}
       confirmingLeave={false}
@@ -1357,37 +1366,28 @@ function channelSheet(items: ChannelActionItem[], handlers: {onRun: jest.Mock; o
       onRun={handlers.onRun}
       onConfirmLeave={() => {}}
       onCancelLeave={() => {}}
+      {...NEVER}
       onClose={handlers.onClose}
     />
   );
 }
 
-describe('대화 행 시트: 행동을 닫는 길로 보내지 않는다 - 시트가 진행·영수증·실패를 스스로 보인다', () => {
-  it.each(['copy-name', 'mute-toggle', 'leave'])('%s: 누르면 바로 onRun, 시트는 그대로 떠 있다', async testKey => {
+describe('대화 줄 메뉴: 행동을 닫는 길로 보내지 않는다 - 메뉴가 진행·영수증·실패를 스스로 보인다', () => {
+  it.each(['copy-name', 'mute-toggle', 'leave'])('%s: 누르면 바로 onRun, 메뉴는 그대로 떠 있다', async testKey => {
     const onRun = jest.fn();
     const onClose = jest.fn();
-    const timing = jest.spyOn(Animated, 'timing');
-    await mount(channelSheet(ITEMS, {onRun, onClose}), false);
-    const slides = timing.mock.calls.length; // 올라올 때 한 번
-    fireEvent.press(screen.getByTestId(`channel-sheet-${testKey}`));
+    await mount(channelSheet(ITEMS, {onRun, onClose}), true);
+    fireEvent.press(menuRow(`channel-sheet-${testKey}`, 'channel-sheet'));
     expect(onRun).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
-    expect(timing.mock.calls.length).toBe(slides); // 내려가는 애니메이션이 시작되지 않았다
+    expect(onClose).not.toHaveBeenCalled(); // 동작 줄이기에서는 닫힘이 바로다 - 닫았다면 이미 불렸다
     expect(screen.getByTestId('channel-action-sheet')).toBeTruthy();
   });
 });
 
-describe('대화 행 시트에는 앞 아이콘이 없다 — 글리프 여덟이 구워질 때 두 시트의 모든 카드에 한 번에 준다', () => {
-  it('복사 무리에도 앞 칸이 없어 글자 열이 시트 전체에서 한 줄로 선다 (design-review r1 M2)', async () => {
-    await mount(channelSheet(ITEMS, {onRun: jest.fn(), onClose: jest.fn()}), true);
-    for (const key of ['copy-name', 'copy-link', 'copy-id', 'mute-toggle', 'leave']) {
-      expect(screen.queryByTestId(`channel-sheet-${key}-lead`)).toBeNull();
-    }
-  });
-
+describe('대화 줄 메뉴의 글', () => {
   it('나가기 확인의 머리말·설명이 `hangul-word` 줄바꿈 전략을 든다 (렌더된 줄바꿈은 캡처가 잰다)', async () => {
     await mount(
-      <ChannelActionSheet
+      <ChannelRowMenu
         target={TARGET}
         items={ITEMS}
         confirmingLeave
@@ -1397,6 +1397,7 @@ describe('대화 행 시트에는 앞 아이콘이 없다 — 글리프 여덟�
         onRun={() => {}}
         onConfirmLeave={() => {}}
         onCancelLeave={() => {}}
+        {...NEVER}
         onClose={() => {}}
       />,
       true,
@@ -1405,9 +1406,9 @@ describe('대화 행 시트에는 앞 아이콘이 없다 — 글리프 여덟�
     expect(screen.getByTestId('channel-leave-confirm-detail').props.lineBreakStrategyIOS).toBe('hangul-word');
   });
 
-  it('행 시트의 오류 띠가 alert 이고 `hangul-word` 줄바꿈 전략을 든다 (design-review r4 M3)', async () => {
+  it('오류 문장이 alert 이고 `hangul-word` 줄바꿈 전략을 든다 (design-review r4 M3)', async () => {
     await mount(
-      <ChannelActionSheet
+      <ChannelRowMenu
         target={TARGET}
         items={ITEMS}
         confirmingLeave={false}
@@ -1417,6 +1418,7 @@ describe('대화 행 시트에는 앞 아이콘이 없다 — 글리프 여덟�
         onRun={() => {}}
         onConfirmLeave={() => {}}
         onCancelLeave={() => {}}
+        {...NEVER}
         onClose={() => {}}
       />,
       true,
@@ -1495,10 +1497,10 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
     expect(new Set(texts).size).toBe(LEAVE_FAILURES.length);
   });
 
-  it.each(LEAVE_FAILURES)('대화 행 시트: 나가기 확인 + 코어의 실패 문장(%s)', async (_name, error) => {
+  it.each(LEAVE_FAILURES)('대화 줄 메뉴: 나가기 확인 + 코어의 실패 문장(%s)', async (_name, error) => {
     const failure = channelLeaveFailureMessage(error);
     await mount(
-      <ChannelActionSheet
+      <ChannelRowMenu
         target={TARGET}
         items={ITEMS}
         confirmingLeave
@@ -1508,6 +1510,7 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
         onRun={() => {}}
         onConfirmLeave={() => {}}
         onCancelLeave={() => {}}
+        {...NEVER}
         onClose={() => {}}
       />,
       true,
@@ -1519,8 +1522,8 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
 });
 
 // =============================================================================
-// 이 파일이 마운트하는 시트 둘과 메시지 메뉴의 닫는 길·끌기 계약 (#4458 의 공용 계약에 #4612 의 머리·본문 끌기를 더해 시트마다 같은 코드로 잰다).
-// `describeCloseContract` 는 시트 열 개가 시험 파일마다 부르고, 이 둘(대화 행 행동·지시 기기)은 여기서 마운트하므로 여기서 부른다.
+// 이 파일이 마운트하는 시트와 메시지 메뉴의 닫는 길·끌기 계약 (#4458 의 공용 계약에 #4612 의 머리·본문 끌기를 더해 시트마다 같은 코드로 잰다).
+// `describeCloseContract` 는 시트 열 개가 시험 파일마다 부르고, 지시 기기 시트는 여기서 마운트하므로 여기서 부른다.
 // 메시지 메뉴(#8126)는 시트가 아니라 누른 글 곁에 서므로 머리 X · 끌어내리기가 없고, 나머지 약속은 같다.
 // =============================================================================
 
@@ -1545,19 +1548,18 @@ describe('메시지 메뉴 — 닫는 길 (#8126)', () => {
   });
 });
 
-let channelHandlers = {onRun: jest.fn(), onClose: jest.fn()};
-describeCloseContract({
-  name: 'ChannelActionSheet',
-  open: async () => {
-    channelHandlers = {onRun: jest.fn(), onClose: jest.fn()};
-    render(<FixedScheme scheme="light">{channelSheet(ITEMS, channelHandlers)}</FixedScheme>);
-    await act(async () => {});
-  },
-  closedCount: () => channelHandlers.onClose.mock.calls.length,
-  closeTestID: 'channel-sheet-close',
-  closeLabel: '대화 액션 닫기',
-  scrimTestID: 'channel-sheet-backdrop',
-  scrimLabel: '대화 액션 닫기',
+describe('대화 줄 메뉴 — 닫는 길 (#8126)', () => {
+  it.each([
+    ['메뉴 밖을 누르면', () => fireEvent.press(screen.getByTestId('channel-sheet-backdrop'))],
+    ['VoiceOver 두 손가락 문지르기(escape)로', () => act(() => screen.getByLabelText('배포 채널 메뉴').props.onAccessibilityEscape())],
+    ['안드로이드 뒤로 가기로', () => act(() => screen.getByTestId('channel-action-sheet').props.onRequestClose())],
+    ['알림이 새 입구로 들어오면', () => act(() => dismissTemporarySurfaces())],
+  ])('%s 한 번 닫힌다', async (_name, leave) => {
+    const onClose = jest.fn();
+    await mount(channelSheet(ITEMS, {onRun: jest.fn(), onClose}), true);
+    leave();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 let linkClosed = 0;

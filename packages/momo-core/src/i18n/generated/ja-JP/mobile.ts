@@ -276,6 +276,36 @@ export const catalog: MessageCatalog = {
       "value": "2文字以上"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "任せる"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "メンション"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "メッセージ"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "プロフィール"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 1,
@@ -565,10 +595,458 @@ export const catalog: MessageCatalog = {
       "value": "共有シートを開いています"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "チャンネルをすべて見る "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "この依頼を取り消しますか？"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "取り消し中…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "同じことをもう一度頼めます。"
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "取り消せませんでした。もう一度お試しください。"
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "この会話のメンバーだけが取り消せます。"
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "そのままにする"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "この依頼はすでに終わっています"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "依頼を取り消す"
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "チャンネル"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "依頼を取り消しました"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "通知をオフにしました"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "上にピン留めしました"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "既読にしました"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "通知をオンにしました"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "ピンを外しました"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "未読にしました"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "まだありません"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "すべて読みました"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、未読の会話"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "会話を絞り込む"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "頭文字で探す"
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 0,
+      "value": "新着 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "まだメッセージがありません"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "メッセージを読み込めませんでした"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "メンバー"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "ピン留め"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "ピン留めした会話"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "これ以上ピン留めできません。"
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "既読"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "すべて見る"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "未読の会話"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "未読のエージェント"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "未読チャンネル"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "未読の個別会話"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "ピンを外す"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "未読"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "あなた待ち "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "が作業中"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "昨日"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
       "value": "キャンセル"
+    }
+  ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "戻るには招待が必要です。最後のメンバーの場合、チャンネルはアーカイブされます。"
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "戻るには管理者に追加してもらう必要があります。"
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "通知をオフにする"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "通知をオンにする"
+    }
+  ],
+  "mobile.profile.addAgentBlocked": [
+    {
+      "type": 0,
+      "value": "書きかけのメッセージがあります。送信するか消してから、もう一度選んでください。"
+    }
+  ],
+  "mobile.profile.addAgentClose": [
+    {
+      "type": 0,
+      "value": "エージェントの追加を閉じる"
+    }
+  ],
+  "mobile.profile.addAgentLead": [
+    {
+      "type": 0,
+      "value": "選ぶと入力欄に名前が入ります。送信すると、先に相手に確認します。"
+    }
+  ],
+  "mobile.profile.huddle": [
+    {
+      "type": 0,
+      "value": "ハドル"
+    }
+  ],
+  "mobile.profile.more": [
+    {
+      "type": 0,
+      "value": "その他"
+    }
+  ],
+  "mobile.profile.moreClose": [
+    {
+      "type": 0,
+      "value": "その他を閉じる"
+    }
+  ],
+  "mobile.profile.notifications": [
+    {
+      "type": 0,
+      "value": "通知"
+    }
+  ],
+  "mobile.profile.notificationsOff": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "mobile.profile.search": [
+    {
+      "type": 0,
+      "value": "検索"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "アップデート"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "アップデート、新しいバージョン "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "アップデートの案内を閉じる"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "アップデートの案内"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "App Storeでoortをアップデートしてください。"
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "App Storeを開けませんでした。ホーム画面からApp Storeアプリを開いてください。"
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "App Storeを開く"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "TestFlightアプリで「アップデート」を押してください。"
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "TestFlightを開けませんでした。ホーム画面からTestFlightアプリを開いてください。"
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "TestFlightを開く"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "新しいバージョン "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ]
 };

@@ -445,7 +445,7 @@ export function ConversationHeader({
             <GlassSurface radius={CONV.circle / 2} style={StyleSheet.absoluteFill} testID="header-back-glass" />
             <Image
               source={CONV_ICONS.left}
-              style={[styles.icon22, {tintColor: palette.text}]}
+              style={[styles.backGlyph, {tintColor: palette.text}]}
             />
           </Pressable>
         </View>
@@ -588,9 +588,9 @@ function AnimatedHeaderCenter({
   );
 }
 
-/** 42 원을 44 로 만드는 여유 — 한 변에 1. */
+/** 원(36)과 누르는 자리(44)의 차이 — 한 변에 4. 칸(`slot`)이 줄 높이를 다 쓰고 옆으로는 머리 여백과 칸 사이가 있어 잘리지 않는다. */
 const CIRCLE_SLOP = (TOUCH_TARGET - CONV.circle) / 2;
-/** 알약(최소 높이 42)을 엄지에 44 로 만드는 여유 — 위아래 한 변에 1. 가로는 이미 넉넉하다. */
+/** 알약(최소 높이 36)을 엄지에 44 로 만드는 여유 — 위아래 한 변에 4. 가로는 이미 넉넉하다. */
 const PILL_SLOP = {top: CIRCLE_SLOP, bottom: CIRCLE_SLOP} as const;
 
 /**
@@ -631,13 +631,13 @@ const buildStyles = (color: Palette) =>
       boxShadow: color.elevationRest,
     },
     circlePressed: {borderColor: color.textFaint},
-    icon22: {width: CONV_ICON_SIZE.left, height: CONV_ICON_SIZE.left},
+    backGlyph: {width: CONV.glyph, height: CONV.glyph},
     icon20: {width: CONV_ICON_SIZE.kebab, height: CONV_ICON_SIZE.kebab},
     // 양쪽 칸의 폭은 `headerLayout` 이 정한다(인라인): 이름이 들어가면 같은 폭이라 알약이 정말 가운데에 서고, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아
     // 알약이 왼쪽으로 비킨다. 뒤로의 칸은 왼쪽 정렬, 오른쪽 칸은 칩 · 묶음이 오른쪽 끝에 붙고 칩과 묶음 사이 8(`chipGap`)은 칩이 오른쪽 바깥 여백으로 진다(`HuddleChip`).
-    slot: {flexDirection: 'row', alignItems: 'center', gap: CONV.headGap},
+    slot: {flexDirection: 'row', alignItems: 'center', gap: CONV.headGap, minHeight: TOUCH_TARGET},
     slotEnd: {justifyContent: 'flex-end', gap: 0},
-    center: {flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center'},
+    center: {flex: 1, minWidth: 0, minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
     // 동작이 없는 이름은 같은 유리 재료지만 단추 역할·누름을 갖지 않는다.
     titleLine: {
       flexDirection: 'row',
@@ -664,7 +664,7 @@ const buildStyles = (color: Palette) =>
     titleGlyph: {width: CONV.titleGlyph, height: CONV.titleGlyph},
     title: {
       flexShrink: 1,
-      fontSize: font.heading,
+      fontSize: CONV.titleSize,
       fontWeight: '700',
       letterSpacing: CONV.titleTracking,
       color: color.text,

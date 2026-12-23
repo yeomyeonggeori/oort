@@ -951,6 +951,14 @@ pub fn redact_paged_messages_for_guest(messages: &mut [PagedMessage]) {
     }
 }
 
+/// The page an agent, or a tool that reads as a person, gets: the team AI's invite-link message says that a
+/// link was posted and never what it was ([`crate::invite_link::for_model`]).
+pub fn redact_paged_messages_for_model(messages: &mut [PagedMessage]) {
+    for PagedMessage { message, .. } in messages {
+        message.body = crate::invite_link::for_model(message.body.take(), &message.props);
+    }
+}
+
 /// Step 3 (+ the optional B1.2 mention pass): finish a send by enqueuing the
 /// broadcast through the single outbox egress, on the same connection and
 /// therefore inside the same transaction as the insert.
@@ -2136,7 +2144,8 @@ fn decode_quoted(row: &sqlx::postgres::PgRow) -> Result<Option<QuotedMessage>, s
         seq: row.try_get("quote_seq")?,
         author_member_id: row.try_get("quote_author_member_id")?,
         message_type,
-        body: row.try_get("quote_body")?,
+        // A quoted line is a copy: the link stays on the message it was posted in (#4965).
+        body: crate::invite_link::mask_body(row.try_get("quote_body")?),
         state: row.try_get("quote_state")?,
         edited_at: row.try_get("quote_edited_at")?,
         deleted_at: row.try_get("quote_deleted_at")?,

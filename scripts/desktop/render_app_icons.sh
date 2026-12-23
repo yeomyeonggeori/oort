@@ -19,7 +19,7 @@
 #       AppIcon-1024-tinted.png  색조. 회색
 #   - 웹: favicon-16·32는 둥근 타일, apple-touch·icon-*은 전면. maskable은 얼굴이 안전 원(지름 80%)에 들도록
 #     오른쪽 아래를 붙잡고 줄인다(몸과 꼬리가 그 두 변에서 잘리므로 가운데로 줄이면 잘린 자리가 드러난다).
-#   - 폰의 알림 안내 화면이 보여 주는 앱 아이콘(app-icon-notify.png)도 여기서 나온다.
+#   - 폰의 화면이 보여 주는 앱 아이콘(app-icon-notify.png: 알림 안내 38pt · 새 버전 안내 80pt)도 여기서 나온다.
 #   - 메뉴 막대 아이콘은 render_tray_icons.sh가 맡는다.
 set -euo pipefail
 
@@ -302,7 +302,7 @@ full("AppIcon-1024-dark.png", 1024, rgb=False, sky=False, stars=96)
 black = '<rect width="1024" height="1024" fill="#000000"/>'
 dim = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#9c9c9c"/>' for x, y, r in STARS[96])
 render("AppIcon-1024-tinted.png", 1024, svg(1024, (0, 1024), 0, black + dim + scene(0, sky=False, tint=True)), rgb=True)
-full("app-icon-notify.png", 120)
+full("app-icon-notify.png", 240)
 full("favicon-16.png", 16, rgb=False, radius=RADIUS)
 full("favicon-32.png", 32, rgb=False, radius=RADIUS)
 full("apple-touch-icon.png", 180)
