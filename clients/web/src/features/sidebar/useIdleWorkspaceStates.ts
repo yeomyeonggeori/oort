@@ -22,14 +22,23 @@ import { accountPortOf, getAccountLedger, getCurrentSlot, subscribeSession } fro
  */
 export function documentForegroundPort(doc: Document = document, win: Window = window): IdleForegroundPort {
   let focused: boolean | null = null;
-  const isForeground = (): boolean => doc.visibilityState === "visible" && (focused ?? doc.hasFocus());
+  /** 듣는 쪽이 아는 마지막 값. */
+  let last: boolean | null = null;
+  // 물어볼 때 이미 뒤에 있었으면 그것도 알린 것으로 친다: 사건 없이 초점을 잃은 창이 돌아올 때 「바뀐 것 없음」으로 지나가면 확인이 다시
+  // 켜지지 않는다(#8183).
+  const isForeground = (): boolean => {
+    const now = doc.visibilityState === "visible" && (focused ?? doc.hasFocus());
+    if (!now && last !== null) last = false;
+    return now;
+  };
   return {
     isForeground,
     subscribe(onChange) {
-      let last = isForeground();
+      last = isForeground();
       const report = (): void => {
+        const before = last;
         const now = isForeground();
-        if (now === last) return;
+        if (now === before) return;
         last = now;
         onChange(now);
       };
@@ -49,6 +58,7 @@ export function documentForegroundPort(doc: Document = document, win: Window = w
         win.removeEventListener("focus", onFocus);
         win.removeEventListener("blur", onBlur);
         focused = null;
+        last = null;
       };
     },
   };
