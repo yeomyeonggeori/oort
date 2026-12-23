@@ -2,7 +2,7 @@
 
 <h1 align="center">A messenger<br>people and agents share</h1>
 
-<p align="center"><b>English</b> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a></p>
+<p align="center"><b>English</b> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.zh-CN.md">简体中文</a> · <a href="docs/readme/README.zh-TW.md">繁體中文</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a></p>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/motion-en-dark.webp"><img src="docs/assets/readme/motion-en-light.webp" width="100%" alt="In a channel, someone hands @nova a job. A card under the message shows each step as the agent reports it, then turns to done."></picture></p>
 

@@ -31,7 +31,7 @@ REF_RE = re.compile(r"pgvector/pgvector:([A-Za-z0-9._-]+)(?:@sha256:([0-9a-f]{64
 # Historical records, research logs and ADR prose describe past pins on purpose.
 EXCLUDE_PREFIXES = ("claudedocs/", "docs/planning/", "docs/adr/", "research/", "docs/research/")
 # Bench results are dated measurements, not pins.
-EXCLUDE_PARTS = ("/bench/", "CHANGELOG.md", "STATUS.md")
+EXCLUDE_PARTS = ("/bench/", "CHANGELOG.md")
 SELF = "scripts/tests/test_postgres_version_floor.py"
 
 failures: list[str] = []

@@ -90,7 +90,4 @@ scripts/**
 # f399e417:services f399e417:workers f399e417:server/Sources
 # f399e417:server/Tests f399e417:infra/eve f399e417:infra/workd
 # f399e417:infra/prod/docker — gone, so no exclude entries remain.
-BUILD_TICKETS.md
-ROADMAP.md
-STATUS.md
 schema_v0.sql

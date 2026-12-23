@@ -168,7 +168,6 @@
 | 1 | `REVIEW.md` | 검수 규칙(시험이 표를 잠가요) |
 | 0 | `docs/**` | 문서(위 등급 2 문서 제외) |
 | 0 | `CHANGELOG.md` | 변경 기록 |
-| 0 | `ROADMAP.md` | 로드맵 |
 | 0 | `README*.md` | 안내 |
 | 0 | `llms.txt` | 안내 |
 | 0 | `research/**` | 조사 기록 |
