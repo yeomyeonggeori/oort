@@ -5867,6 +5867,10 @@ paths:
         `closedAtMs` and `closedByMemberId` are left out unless the caller is a
         workspace admin; on a project's item being an admin does not change that.
         A `proposal` row is listed and is in neither count.
+        `view=mine_or_confirm` (#8202, ADR-0236 D7 · D10) is the caller's own work in one read: what
+        `view=mine` lists, and what waits for the caller's confirmation now whoever it is assigned to.
+        `counts` are of the same rows. Only its rows carry `now`. What waits in an archived project is not
+        answered there, so it is listed only when it is assigned to the caller.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5875,14 +5879,16 @@ paths:
         - name: view
           in: query
           required: false
-          description: "`mine` (assigned to the caller) or `team` (default)."
+          description: >
+            `mine` (assigned to the caller), `mine_or_confirm` (that, and what the caller is the one to
+            confirm now) or `team` (default). App sessions only.
           schema:
             type: string
-            enum: [mine, team]
+            enum: [mine, mine_or_confirm, team]
         - name: assignee
           in: query
           required: false
-          description: A member id. The team view only; with `view=mine` it is a 400.
+          description: A member id. The team view only; with another `view` it is a 400.
           schema:
             type: string
             format: uuid
@@ -6141,6 +6147,130 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: The item is already closed, it is a project's item asked to be `done` (`work_item_state_from_stages`), or its project is archived (`project_archived`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/workspaces/{workspaceId}/work-items/{number}/report:
+    post:
+      tags: [work-item]
+      operationId: reportWorkItem
+      summary: Leave progress from a coding tool on a work item assigned to its owner.
+      description: >
+        ADR-0222 addendum 2026-12-22 K5. A developer connection with `dev:work:report` and
+        `dev:work:read` only; an app session, an agent and a guest's connection are 403. The item must
+        be open and assigned to the connection's owner now — a workspace admin has no more reach.
+        Moves it between planned and in progress, leaves one line, and attaches a link, all in one
+        write. A project's item (ADR-0236 D8) needs a connection narrowed to that project and takes the
+        line and the link only: its status comes from its stages. The line goes to its own list, not to the progress log: a line alone sends no
+        `work_item.changed`, while a status that moved or a link that was added sends one. When and
+        how often someone reported is told to nobody else. A link moves nothing until a person
+        confirms it in the app. Not a person's approval. The same `clientRequestId` with the same
+        body writes nothing and answers again. An item takes six reports a minute, beside the
+        connection's write budget, REST and MCP together.
+      security:
+        - devTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportWorkItemRequest"
+      responses:
+        "200":
+          description: Recorded, or already recorded under this key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemResponse"
+        "400":
+          description: A malformed number, key, line, status or link, nothing to report, or any other field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The credential may not report, or the item is assigned to someone else.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see through this connection has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            The item is closed (`work_item_closed`), its project is archived (`project_archived`), `openStatus` was
+            sent for a project's item (`work_item_state_from_stages`), the item already holds 50 links from coding
+            tools and `linkUrl` is a new one (`work_item_tool_links_full`), or the key was used with another body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/workspaces/{workspaceId}/work-items/{number}/tool-reports/{line}:
+    delete:
+      tags: [work-item]
+      operationId: removeWorkItemToolReportLine
+      summary: Take back a line one's own coding tool left on a work item.
+      description: >
+        ADR-0236 D8. In the app only, and only the caller's own `note`: a secret may have slipped into it. Works
+        in an archived project and on a closed item too. A status that moved and a link are not taken back
+        here. Sends one thin `work_item.changed` frame.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: line
+          in: path
+          required: true
+          description: The line's id, from `toolReports`.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Taken back.
+        "400":
+          description: A malformed number or id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, or an archived home channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number, or the caller's tool left no such line on it.
           content:
             application/json:
               schema:
@@ -25613,6 +25743,10 @@ components:
         (L17–L18) `POST …/work-items` and `POST …/work-items/{number}/close` additionally
         need `dev:work:write` and share the connection write budget. The home channel
         must be visible and within the selected channels. Only the assignee may close.
+        (L20) `POST …/work-items/{number}/report` needs `dev:work:report` and `dev:work:read`
+        (ADR-0222 addendum 2026-12-22 K5), shares the connection write budget, and takes only
+        an open item assigned to the connection's owner — on a project's item, from a connection
+        narrowed to that project, a line and a link only.
         (L21–L22) `POST …/work-items/take` and `POST …/work-items/{number}/hand-off` need
         `dev:work:report` and `dev:work:read` on a connection narrowed to one project
         (ADR-0236 D8 · D9), and share the connection write budget; any other connection gets the
@@ -25624,7 +25758,7 @@ components:
         for an agent `tagline`, `roleLabel`, `paused` — nothing else; suspended members
         are never listed; each connection has its own roster budget (10 a window). The alias
         `…/members` stays closed.
-        The scope vocabulary is `DevScope` (thirteen names, ADR-0216 amendment D15); every one
+        The scope vocabulary is `DevScope` (thirteen names, ADR-0216 amendment D15 and ADR-0222 K5); every one
         of them opens a row of this table. Everything else is closed to a developer
         token: making, listing or revoking developer tokens, passwords and sessions,
         approval decisions, work spawns and permissions, structure changes, message
@@ -28382,11 +28516,13 @@ components:
         `dev:read-state:write` and `dev:members:read` can be issued (amendment
         D15). `dev:work:read` opens the list and single item. `dev:work:write`
         opens creation and closing assigned work and requires `dev:work:read`,
-        including in an explicit scope cap. `dev:work:report` takes a project's work item
-        assigned to the connection's owner and hands it on (ADR-0236 D8, only on a connection
-        narrowed to that project); it is not part of `dev:work:write`, requires `dev:work:read`
-        in the same way, and stays closed in a workspace whose cap was saved without it. No
-        work scope is available to guests.
+        including in an explicit scope cap. `dev:work:report` leaves progress on work assigned to
+        the connection's owner: on a channel's item it moves it between planned and in progress and
+        leaves a line and a link (ADR-0222 addendum 2026-12-22 K5); on a project's item, only on a
+        connection narrowed to that project, it takes it, hands it on and leaves a line and a link
+        (ADR-0236 D8). It is not part of `dev:work:write`, requires `dev:work:read` in the same way,
+        and stays closed in a workspace whose cap was saved without it. No work scope is available
+        to guests.
         Combination
         rules (400 `dev_scope_combination`): `dev:messages:write`, `dev:search`,
         `dev:reactions:write`, `dev:dms:open` and `dev:read-state:write` each need
@@ -30818,6 +30954,8 @@ components:
           description: Plain text a person wrote; line breaks allowed (ADR-0222 amendment H7).
         pendingHandoff:
           $ref: "#/components/schemas/WorkItemPendingHandoff"
+        toolReport:
+          $ref: "#/components/schemas/WorkItemToolReport"
         milestoneId:
           type: string
           format: uuid
@@ -30833,6 +30971,81 @@ components:
             channel the caller is in; else `working` while an unfinished run bound to
             the item is in a channel the caller is in; else `none`. A closed item is
             `none`.
+        now:
+          $ref: "#/components/schemas/WorkItemNow"
+    WorkItemNow:
+      type: object
+      description: >
+        On every row of `listWorkItems` with `view=mine_or_confirm`, and nowhere else (#8202, ADR-0236
+        D6 · D7 · D10): what one row of a person's own work says beside the item. It has no time in it. On a
+        channel's item `waitsFor` is empty, `yourTurn` is false and the rest is absent.
+      required: [waitsFor, yourTurn]
+      properties:
+        stageName: {type: string, description: 'What the stage `flow.stageId` is called now; absent on a proposal.'}
+        holderMemberId: {type: string, format: uuid, description: 'Who holds the open step: an agent, or the person whose tool does. Absent when nobody does and on a person''s stage (`flow.reviewerMemberId`).'}
+        waitsFor:
+          type: array
+          maxItems: 20
+          description: 'The items it waits for that are not done, by number: those the caller can see.'
+          items:
+            type: object
+            required: [number, title, state]
+            properties:
+              number: {type: integer, format: int64}
+              title: {type: string}
+              state: {type: string, enum: [open, cancelled]}
+        waitsForHidden:
+          type: boolean
+          description: >
+            Present and true when it also waits for an item the caller cannot see. Neither which nor how many is
+            told, and `flow.needs` of this view leaves it out too.
+        yourTurn:
+          type: boolean
+          description: >
+            It goes on when the caller answers: the open step is theirs to confirm (`confirmWorkItemStep`), or they
+            are the assignee and it waits for them to go on (`flow.halt` = `ask`). False in an archived
+            project. An approval card is not in this: `activity` tells of one.
+    WorkItemToolReport:
+      type: object
+      description: >
+        The latest line the current assignee's coding tool left (ADR-0222 addendum 2026-12-22 K5) — on list
+        rows, one item and the report's own answer. Show it as an agent's report, never as the
+        person's word. A developer connection gets only its own owner's line. Absent while the assignee
+        cannot see the item, since only they may take the line back.
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 200
+        reportedAtMs:
+          type: integer
+          format: int64
+          description: Only for the person who left it.
+    ReportWorkItemRequest:
+      type: object
+      additionalProperties: false
+      description: At least one of `openStatus`, `text` and `linkUrl`.
+      required: [clientRequestId]
+      properties:
+        clientRequestId:
+          type: string
+          format: uuid
+          description: A new random one for every report; the same again only to retry.
+        openStatus:
+          type: string
+          nullable: true
+          enum: [planned, in_progress, null]
+          description: Not on a project's item (409 `work_item_state_from_stages`); taking it and handing it on say that.
+        text:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: One line without control or invisible characters.
+        linkUrl:
+          type: string
+          nullable: true
+          maxLength: 512
+          description: The same links as `AttachWorkItemLinkRequest.url`.
     WorkItemFlow:
       type: object
       description: >
@@ -30855,7 +31068,7 @@ components:
         needs:
           type: array
           maxItems: 20
-          description: 'Every item it waits for, by number. The titles are in `listWorkItemSteps`.'
+          description: 'Every item it waits for, by number. The titles are in `listWorkItemSteps`, and in `WorkItemNow` for what is not done.'
           items:
             type: object
             required: [number, state]
@@ -31300,7 +31513,7 @@ components:
           description: Agent only; a person sending it is 400.
     WorkItemLink:
       type: object
-      required: [id, system, kind, url, attachedByKind, attachedByMemberId, countsForSignal, createdAtMs]
+      required: [id, system, kind, url, attachedByKind, attachedByMemberId, countsForSignal]
       properties:
         id:
           type: string
@@ -31319,6 +31532,12 @@ components:
         attachedByMemberId:
           type: string
           format: uuid
+        attachedVia:
+          type: string
+          enum: [dev]
+          description: >
+            A person's own coding tool attached it (ADR-0222 addendum 2026-12-22 K5). Until a person confirms it
+            in the app, treat it like a link an agent attached. Absent for every other link.
         confirmedByMemberId:
           type: string
           format: uuid
@@ -31336,10 +31555,11 @@ components:
           format: int64
         countsForSignal:
           type: boolean
-          description: Whether this link may move the item's server signal (a person attached or confirmed it).
+          description: Whether this link may move the item's server signal (a person attached it in the app, or confirmed it).
         createdAtMs:
           type: integer
           format: int64
+          description: Absent on a link with `attachedVia` for everyone but the person who attached it.
     WorkItemLinkSignal:
       type: object
       required: [linkId, state, stateOrigin]
@@ -31627,6 +31847,32 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkItemSubworkPlan"
+        toolReports:
+          type: array
+          description: >
+            First page only: the lines the caller's own coding tool left on the item, oldest first
+            (ADR-0222 addendum 2026-12-22 K6). Absent when there is none; another person's are never listed or
+            counted here.
+          items:
+            type: object
+            required: [id, kind, createdAtMs]
+            properties:
+              id:
+                type: string
+                format: uuid
+                description: Names a `note` to `removeWorkItemToolReportLine`.
+              kind:
+                type: string
+                enum: [status, note, link]
+              text:
+                type: string
+                maxLength: 200
+              linkId:
+                type: string
+                format: uuid
+              createdAtMs:
+                type: integer
+                format: int64
         nextCursor:
           type: string
           description: Server-sealed opaque cursor; present only when more rows follow.

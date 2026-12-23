@@ -1120,9 +1120,9 @@ fn template(name: &str) -> Option<[(&'static str, bool); 5]> {
         "development" => Some([
             ("정하기", false),
             ("만들기", false),
-            ("살펴보기", false),
+            ("검토", false),
             ("확인", true),
-            ("내보내기", false),
+            ("출시", false),
         ]),
         "writing" => Some([
             ("고르기", false),

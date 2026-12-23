@@ -78,7 +78,7 @@ v0.1.48 · [ADR-0216](../adr/0216-oort-cli-terminal-access.md) D13~16, D25~29 ·
 |---|---|---:|---:|---:|---:|---:|
 | PR #7846 (업무 읽기까지) | `5a5f4bd1650acff6fe16b553113dedd1de1bb44d` | 19 | 12 | 17 | 2 (L17·L18) | 11 (`dev:work:write` 제외) |
 | 현재 `track/engine` (PR #7908 합류 뒤) | `457ed738365db280491df7673ff4bb08742f236f` | 19 | 12 | 18 | 1 (L18만) | 12 (`DEV_SCOPES` 전부) |
-| `track/engine` + #8191 (쥐기 · 넘기기) | 이 줄을 더한 커밋 | 21 | 13 | 20 | 1 (L18만) | 13 (`DEV_SCOPES` 전부) |
+| `track/engine` + #8191 (쥐기 · 넘기기) · #8080 (진행 보고) | 이 줄을 더한 커밋 | 22 | 13 | 21 | 1 (L18만) | 13 (`DEV_SCOPES` 전부) |
 | 현재 `track/uxui` | `416bb2fab9c4762ceb5e1f6b7de1f55ede24e62c` | 19 | 12 | 8 (L1~L8) | 11 (L9~L19) | 5 (L1~L8 대응) |
 
 - 서버와 `openapi.yaml`은 세 기준 모두 19경로·12범위로 일치하고, 사람용 MCP(`/v1/mcp/me`)는 15개 `oort_me_*` 도구로 12범위 전부를 열어요. `POST /v1/workspaces/{ws}/dev-access/credentials/revoke-member`는 앱 사람 세션 전용(`bearerAuth`)이라 계속 `DEV_ROUTE_TABLE` 밖에 둬요.
@@ -107,10 +107,11 @@ v0.1.48 · [ADR-0216](../adr/0216-oort-cli-terminal-access.md) D13~16, D25~29 ·
 | L17 | `POST /v1/workspaces/{ws}/work-items` | `dev:work:write` | 미연결(`NOT_YET_A_COMMAND`) | `work create` (PR #7908) | 미연결 |
 | L18 | `POST /v1/workspaces/{ws}/work-items/{number}/close` | `dev:work:write` | 미연결(`NOT_YET_A_COMMAND`) | 미연결(`NOT_YET_A_COMMAND`) | 미연결 |
 | L19 | `GET /v1/workspaces/{ws}/roster` | `dev:members:read` | `members` | `members` | 미연결 |
+| L20 | `POST /v1/workspaces/{ws}/work-items/{number}/report` | `dev:work:report` | 미연결(`NOT_YET_A_COMMAND`, 그때 없던 경로) | `work start` · `work report` · `work link` (#8080) | 미연결 |
 | L21 | `POST /v1/workspaces/{ws}/work-items/take` | `dev:work:report` | 미연결(`NOT_YET_A_COMMAND`, 그때 없던 경로) | `work take` (#8191) | 미연결 |
 | L22 | `POST /v1/workspaces/{ws}/work-items/{number}/hand-off` | `dev:work:report` | 미연결(`NOT_YET_A_COMMAND`, 그때 없던 경로) | `work hand-off` (#8191) | 미연결 |
 
-L20은 `#8080`의 진행 보고 경로 몫이라 비어 있어요. L21과 L22는 프로젝트 하나로 좁힌 연결만 쓰고, 그 밖의 연결에는 없는 번호와 같은 404예요(ADR-0236 D9).
+L20 ~ L22는 `dev:work:report` 하나로 열려요. L21과 L22는 프로젝트 하나로 좁힌 연결만 쓰고, 그 밖의 연결에는 없는 번호와 같은 404예요(ADR-0236 D9). L20은 두 연결이 모두 쓰되, 프로젝트 업무에서는 한 줄과 링크만 받고 예정 ↔ 진행 중은 409예요. 도구 목록에는 그 연결로 되는 쪽만 나와요: 좁힌 연결에는 `oort_me_work_start`가, 좁히지 않은 연결에는 `oort_me_work_take` · `oort_me_work_hand_off`가 없어요.
 
 ### 만들기·닫기 예외 이유와 목록·단건 조회의 한정 채널 규칙
 

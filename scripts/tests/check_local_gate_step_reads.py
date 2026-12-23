@@ -37,7 +37,6 @@ TOP_DIRS = (
     "adapters",
     "legal",
     "releases",
-    "research",
     ".claude",
     ".conductor",
 )
@@ -47,7 +46,6 @@ TOP_FILES = (
     "CONTRIBUTING.md",
     "README.md",
     "CHANGELOG.md",
-    "REVIEW.md",
     "SECURITY.md",
     "NOTICE",
     "Makefile",
@@ -186,10 +184,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)",
         "scripts/tests",
     ): "Directory existence guard [ -d scripts/tests ] inside check_compose_env_templates.sh; concrete contract test scripts are explicitly matched",
-    # json syntax runs `find research/11-agent-runtime/fixtures server/Fixtures -name "*.json"`
+    # json syntax runs `find docs/research/11-agent-runtime/fixtures server/Fixtures -name "*.json"`
     (
         "json syntax",
-        "research/11-agent-runtime/fixtures",
+        "docs/research/11-agent-runtime/fixtures",
     ): "Parent directory argument to find -name '*.json'; any JSON file under it matches *.json",
     (
         "json syntax",

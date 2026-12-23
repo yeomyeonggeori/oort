@@ -84,7 +84,7 @@ use uuid::Uuid;
 /// `DEV_ROUTE_TABLE` to THIS list, and classify every pair of the sweeps by THIS list — never
 /// by asking `required_dev_scope` — so a pair added to (or dropped from) the table is a red
 /// test, not a moved expectation.
-const TABLE: [(&str, &str, &str); 21] = [
+const TABLE: [(&str, &str, &str); 22] = [
     ("GET", "/v1/workspaces/{ws}/dev-access/self", "dev:identity"),
     (
         "DELETE",
@@ -124,6 +124,12 @@ const TABLE: [(&str, &str, &str); 21] = [
         "POST",
         "/v1/workspaces/{ws}/work-items/{number}/close",
         "dev:work:write",
+    ),
+    // ADR-0222 증보 K5 L20
+    (
+        "POST",
+        "/v1/workspaces/{ws}/work-items/{number}/report",
+        "dev:work:report",
     ),
     // ADR-0236 D8 L21 · L22
     (
@@ -2291,7 +2297,8 @@ async fn a_non_developer_credential_is_not_a_human_mcp_credential() {
     let missing = post(None).await;
     assert_eq!(missing.status, 401);
 
-    // With all scopes, both credential forms must list exactly the ADR-0216 D18–D19 tools.
+    // With all scopes, both credential forms must list exactly the ADR-0216 D18–D19 tools and
+    // ADR-0222 증보 K5's; the two of a project's connection are not theirs (ADR-0236 D9).
     for (name, bearer) in [
         ("a card", card.secret.clone()),
         ("a login's access half", login.access.clone()),
@@ -2322,8 +2329,9 @@ async fn a_non_developer_credential_is_not_a_human_mcp_credential() {
                 "oort_me_work_get".to_string(),
                 "oort_me_work_create".to_string(),
                 "oort_me_work_close".to_string(),
-                "oort_me_work_take".to_string(),
-                "oort_me_work_hand_off".to_string(),
+                "oort_me_work_start".to_string(),
+                "oort_me_work_report".to_string(),
+                "oort_me_work_link".to_string(),
             ]),
             "{name}"
         );
@@ -2762,11 +2770,11 @@ async fn a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is
         0,
         "a refusal writes nothing under the token"
     );
-    // L1–L7, L9–L19, L21 and L22 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me`.
+    // L1–L7 and L9–L22 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me`.
     let l8_mounted = mounted.iter().any(|route| route.template == L8_TEMPLATE);
     assert_eq!(
         sweep.table_pairs.len(),
-        20 + usize::from(l8_mounted),
+        21 + usize::from(l8_mounted),
         "the table's pairs that the router mounts"
     );
 

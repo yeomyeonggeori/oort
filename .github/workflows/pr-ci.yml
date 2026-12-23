@@ -201,7 +201,7 @@ jobs:
           echo "changed paths (including rename sources):"
           printf '%s\n' "$files"
 
-          # 레인별 관심 경로. 목록에 없는 경로(docs/·STATUS.md·infra/·scripts/·
+          # 레인별 관심 경로. 목록에 없는 경로(docs/·infra/·scripts/·
           # 은퇴한 Swift 트리 f399e417:server/ · f399e417:relay/ ·
           # f399e417:workers/ · f399e417:services/)만 바뀐 PR은
           # rust/node 레인이 skip된다. skip된 잡은 GitHub에서 성공으로 집계되므로,
@@ -284,14 +284,14 @@ jobs:
           #     문서·설정(AGENTS.md·CONTRIBUTING.md·deny.toml·osv-scanner.toml·
           #     docs/security/claims.yaml·docs/GITHUB_OPS.md·docs/LOCAL_PR_GATE.md·
           #     docs/TRACKS.md·docs/adr/0153-…·direct-copy.mjs).
-          #   · `REVIEW.md`: 위험 등급 경로표를 `policy_path()`에 묶는 시험의 입력이다.
+          #   · `docs/REVIEW.md`: 위험 등급 경로표를 `policy_path()`에 묶는 시험의 입력이다.
           #   · `legal/generated/spdx-texts/`: `test_ghcr_notice_bundle.sh`가 복사해 쓰는 fixture다.
           #   · `infra/security-pack/`: 보안 팩 선택·격리·실행기 계약과 맞물린 fixture다.
           #   · `packages/momo-core/package.json`: 병합 결과 확인의 가벼운 줄 시험(#7148)이 코어의 `i18n:check`
           #     글자를 읽어 맞춘다.
           policy=false
           lane_hit \
-            '^(scripts/|\.github/|REVIEW\.md$|AGENTS\.md$|CONTRIBUTING\.md$|deny\.toml$|osv-scanner\.toml$|docs/security/claims\.yaml$|docs/GITHUB_OPS\.md$|docs/LOCAL_PR_GATE\.md$|docs/TRACKS\.md$|docs/adr/0153-ci-stack-selfhosted-runners\.md$|packages/momo-core/src/i18n/tooling/direct-copy\.mjs$|packages/momo-core/package\.json$|legal/generated/spdx-texts/|infra/security-pack/)' \
+            '^(scripts/|\.github/|docs/REVIEW\.md$|AGENTS\.md$|CONTRIBUTING\.md$|deny\.toml$|osv-scanner\.toml$|docs/security/claims\.yaml$|docs/GITHUB_OPS\.md$|docs/LOCAL_PR_GATE\.md$|docs/TRACKS\.md$|docs/adr/0153-ci-stack-selfhosted-runners\.md$|packages/momo-core/src/i18n/tooling/direct-copy\.mjs$|packages/momo-core/package\.json$|legal/generated/spdx-texts/|infra/security-pack/)' \
             && policy=true
 
           # Maestro 흐름 문법 레인(#6314, #5081 분리) — `maestro_syntax` 잡이 읽는 입력이다.

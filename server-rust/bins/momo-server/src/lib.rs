@@ -2731,6 +2731,17 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/close",
             post(routes::work_items::close),
         )
+        // #8080 (ADR-0222 증보 2026-12-22 K5) — 담당 본인의 개발자 연결만 부르는 진행 보고. 앱 세션 · 에이전트는 거절한다.
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/report",
+            post(routes::work_item_reports::report),
+        )
+        // ADR-0236 D8 — 내 도구가 남긴 한 줄을 내가 앱에서 지운다(비밀이 적혔을 때). 연결 · 에이전트 표에는 줄이 없다.
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/tool-reports/{line}",
+            delete(routes::work_item_reports::remove_line)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             put(routes::work_items::set_assignee),

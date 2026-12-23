@@ -24,6 +24,8 @@ import sys
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PLUGIN_DIR = REPO_ROOT / "adapters/oort-plugin"
 DEFAULT_HUMAN_RS = REPO_ROOT / "server-rust/crates/momo-mcp/src/human.rs"
+# The text `oort work guide` prints; the bundle's copy must be the same bytes.
+CLI_WORK_GUIDE = REPO_ROOT / "server-rust/bins/oort-cli/src/work_guide.md"
 # The scopes whose tools write (ADR-0216 증보 D18 table; human.rs HUMAN_SCOPE_TABLE read_only=false).
 WRITE_SCOPES = frozenset(
     {"dev:messages:write", "dev:dms:open", "dev:reactions:write", "dev:read-state:write", "dev:work:write",
@@ -36,6 +38,7 @@ REQUIRED_FILES = (
     "skills/oort/SKILL.md",
     "README.md",
     "LICENSE",
+    "work-guide.md",
 )
 
 ALLOWED_MANIFEST_KEYS = frozenset(
@@ -466,6 +469,10 @@ def validate_bundle(plugin_dir: Path, human_rs: Path) -> list[str]:
     for label, phrase in required_readme_phrases:
         if phrase not in readme_text:
             errors.append(f"README.md missing required section/statement ({label}: '{phrase}')")
+
+    # 6b. work-guide.md is the CLI's text
+    if (plugin_dir / "work-guide.md").read_bytes() != CLI_WORK_GUIDE.read_bytes():
+        errors.append("work-guide.md differs from server-rust/bins/oort-cli/src/work_guide.md")
 
     # 7. LICENSE
     license_text = (plugin_dir / "LICENSE").read_text(encoding="utf-8")

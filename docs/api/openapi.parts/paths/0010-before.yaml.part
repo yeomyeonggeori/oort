@@ -5628,6 +5628,10 @@ paths:
         `closedAtMs` and `closedByMemberId` are left out unless the caller is a
         workspace admin; on a project's item being an admin does not change that.
         A `proposal` row is listed and is in neither count.
+        `view=mine_or_confirm` (#8202, ADR-0236 D7 · D10) is the caller's own work in one read: what
+        `view=mine` lists, and what waits for the caller's confirmation now whoever it is assigned to.
+        `counts` are of the same rows. Only its rows carry `now`. What waits in an archived project is not
+        answered there, so it is listed only when it is assigned to the caller.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5636,14 +5640,16 @@ paths:
         - name: view
           in: query
           required: false
-          description: "`mine` (assigned to the caller) or `team` (default)."
+          description: >
+            `mine` (assigned to the caller), `mine_or_confirm` (that, and what the caller is the one to
+            confirm now) or `team` (default). App sessions only.
           schema:
             type: string
-            enum: [mine, team]
+            enum: [mine, mine_or_confirm, team]
         - name: assignee
           in: query
           required: false
-          description: A member id. The team view only; with `view=mine` it is a 400.
+          description: A member id. The team view only; with another `view` it is a 400.
           schema:
             type: string
             format: uuid
@@ -5902,6 +5908,130 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: The item is already closed, it is a project's item asked to be `done` (`work_item_state_from_stages`), or its project is archived (`project_archived`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/workspaces/{workspaceId}/work-items/{number}/report:
+    post:
+      tags: [work-item]
+      operationId: reportWorkItem
+      summary: Leave progress from a coding tool on a work item assigned to its owner.
+      description: >
+        ADR-0222 addendum 2026-12-22 K5. A developer connection with `dev:work:report` and
+        `dev:work:read` only; an app session, an agent and a guest's connection are 403. The item must
+        be open and assigned to the connection's owner now — a workspace admin has no more reach.
+        Moves it between planned and in progress, leaves one line, and attaches a link, all in one
+        write. A project's item (ADR-0236 D8) needs a connection narrowed to that project and takes the
+        line and the link only: its status comes from its stages. The line goes to its own list, not to the progress log: a line alone sends no
+        `work_item.changed`, while a status that moved or a link that was added sends one. When and
+        how often someone reported is told to nobody else. A link moves nothing until a person
+        confirms it in the app. Not a person's approval. The same `clientRequestId` with the same
+        body writes nothing and answers again. An item takes six reports a minute, beside the
+        connection's write budget, REST and MCP together.
+      security:
+        - devTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportWorkItemRequest"
+      responses:
+        "200":
+          description: Recorded, or already recorded under this key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemResponse"
+        "400":
+          description: A malformed number, key, line, status or link, nothing to report, or any other field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The credential may not report, or the item is assigned to someone else.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see through this connection has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            The item is closed (`work_item_closed`), its project is archived (`project_archived`), `openStatus` was
+            sent for a project's item (`work_item_state_from_stages`), the item already holds 50 links from coding
+            tools and `linkUrl` is a new one (`work_item_tool_links_full`), or the key was used with another body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/workspaces/{workspaceId}/work-items/{number}/tool-reports/{line}:
+    delete:
+      tags: [work-item]
+      operationId: removeWorkItemToolReportLine
+      summary: Take back a line one's own coding tool left on a work item.
+      description: >
+        ADR-0236 D8. In the app only, and only the caller's own `note`: a secret may have slipped into it. Works
+        in an archived project and on a closed item too. A status that moved and a link are not taken back
+        here. Sends one thin `work_item.changed` frame.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: line
+          in: path
+          required: true
+          description: The line's id, from `toolReports`.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Taken back.
+        "400":
+          description: A malformed number or id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, or an archived home channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number, or the caller's tool left no such line on it.
           content:
             application/json:
               schema:
