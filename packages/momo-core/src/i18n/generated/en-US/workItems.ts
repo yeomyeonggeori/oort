@@ -545,6 +545,12 @@ export const catalog: MessageCatalog = {
       "value": " must finish too"
     }
   ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "Anyone"
+    }
+  ],
   "workItems.flow.approve": [
     {
       "type": 0,
@@ -675,6 +681,12 @@ export const catalog: MessageCatalog = {
       "value": "Handover notes"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "Not sure yet who has it"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -705,6 +717,12 @@ export const catalog: MessageCatalog = {
       "value": "No milestone"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "No handover note"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -727,6 +745,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Done"
+    }
+  ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the note"
     }
   ],
   "workItems.flow.noteLeft": [
@@ -993,6 +1017,12 @@ export const catalog: MessageCatalog = {
       "value": "Starts after"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "My tool"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 1,
@@ -1001,6 +1031,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "'s tool"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "Tool · "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workItems.flow.waitsFor": [

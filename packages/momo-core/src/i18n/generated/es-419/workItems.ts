@@ -524,6 +524,12 @@ export const catalog: MessageCatalog = {
       "value": "names"
     }
   ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "Cualquiera"
+    }
+  ],
   "workItems.flow.approve": [
     {
       "type": 0,
@@ -665,6 +671,12 @@ export const catalog: MessageCatalog = {
       "value": "Notas de entrega"
     }
   ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "Aún no se sabe quién lo tiene"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -695,6 +707,12 @@ export const catalog: MessageCatalog = {
       "value": "Sin hito"
     }
   ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "Sin nota de entrega"
+    }
+  ],
   "workItems.flow.noStage": [
     {
       "type": 0,
@@ -717,6 +735,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Hecho"
+    }
+  ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la nota"
     }
   ],
   "workItems.flow.noteLeft": [
@@ -998,10 +1022,26 @@ export const catalog: MessageCatalog = {
       "value": "Empieza después"
     }
   ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "Mi herramienta"
+    }
+  ],
   "workItems.flow.toolOwner": [
     {
       "type": 0,
       "value": "Herramienta de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "Herramienta · "
     },
     {
       "type": 1,

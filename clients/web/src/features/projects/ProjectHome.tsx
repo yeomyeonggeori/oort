@@ -2,10 +2,9 @@ import { useState, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { localDay, nextMilestone, type Project } from "@momo/core/features/projects/model";
+import { holderNow } from "@momo/core/features/projects/steps";
 import { activeWork, countWork, progressOf, splitProposals, workStateOf } from "@momo/core/features/projects/work";
 import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
-import { memberFor } from "@momo/core/features/workspace/directory";
-import { uuidEq } from "@momo/core/lib/api";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { Button } from "@/design/ui/button";
 import { ProgressBar } from "@/design/ui/group-head";
@@ -17,7 +16,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { CHANNEL_WORK_PATH, composeState, PEOPLE_PATH, projectPath } from "./paths";
 import { flowsOf, type ProjectView } from "./useProjects";
-import { needsSteps, useWorkSteps } from "./useWorkSteps";
+import { heldSteps, needsSteps, useWorkSteps, type StepsOf, type StepsRead } from "./useWorkSteps";
+import { holderAcross, useHolderName } from "./workWords";
 import { Decisions } from "./Decisions";
 import { People } from "./People";
 import { ActiveWorkList, type WorkListContext } from "./WorkList";
@@ -31,9 +31,13 @@ const DAY = { month: "long", day: "numeric" } as const;
 /** 한 줄에 서는 덩어리 수. 넘으면 날짜가 있는 것이 먼저다. */
 const MILESTONES = 4;
 
-function ProjectRow({ view, ctx, flows }: { view: ProjectView; ctx: WorkListContext; flows: boolean }) {
+/** 이 프로젝트에서 지금 도는 업무 하나. 줄의 한 마디다. */
+const doingOf = (view: ProjectView, me: string) => activeWork(view.work ?? [], me).find((i) => workStateOf(i, me) === "doing");
+
+function ProjectRow({ view, ctx, flows, steps }: { view: ProjectView; ctx: WorkListContext; flows: boolean; steps: StepsOf }) {
   const formatMessage = useFormatMessage();
   const { formatDate } = useLocaleService();
+  const holderName = useHolderName(ctx.directory);
   const { project, detail, work } = view;
   const now = new Date();
   const counts = work === undefined ? null : countWork(work, ctx.me);
@@ -46,8 +50,9 @@ function ProjectRow({ view, ctx, flows }: { view: ProjectView; ctx: WorkListCont
     .sort((a, b) => (detail!.milestones.length > MILESTONES ? Number(b.dueDate !== null) - Number(a.dueDate !== null) : 0))
     .slice(0, MILESTONES);
   // 지금 도는 업무 하나와 그것을 하는 쪽. 이름은 프로젝트를 볼 수 있는 사람이 이미 목록에서 보는 것이다.
-  const doing = work === undefined ? undefined : activeWork(work, ctx.me).find((i) => workStateOf(i, ctx.me) === "doing");
-  const doer = doing?.doerMemberId ? memberFor(ctx.directory, doing.doerMemberId)?.displayName : undefined;
+  const doing = doingOf(view, ctx.me);
+  const holder = doing === undefined ? null : holderAcross(holderNow(doing, steps.get(doing.number)), ctx.me, ctx.directory);
+  const doer = holder === null ? undefined : holderName(holder);
   const stuck = work === undefined ? undefined : activeWork(work, ctx.me).find((i) => workStateOf(i, ctx.me) === "blocked");
   const line: ReactNode = stuck ? <><b data-work-state="blocked">{formatMessage(WORK_STATE_KEY.blocked)}</b>{stuck.title}</>
     : project.paused ? formatMessage("workItems.project.paused")
@@ -97,7 +102,7 @@ function ProjectRow({ view, ctx, flows }: { view: ProjectView; ctx: WorkListCont
   );
 }
 
-function Overview({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListContext }) {
+function Overview({ views, steps, ctx }: { views: readonly ProjectView[]; steps: StepsOf; ctx: WorkListContext }) {
   const formatMessage = useFormatMessage();
   const flows = views.some(flowsOf);
   return (
@@ -114,14 +119,14 @@ function Overview({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkList
             <span className="project-count">{formatMessage(WORK_STATE_KEY.doing)}</span>
             <span className="project-date">{formatMessage("workItems.project.nextDate")}</span>
           </li>
-          {views.map((view) => <ProjectRow key={view.project.id} view={view} ctx={ctx} flows={flows} />)}
+          {views.map((view) => <ProjectRow key={view.project.id} view={view} ctx={ctx} flows={flows} steps={steps} />)}
         </ul>
       </div>
     </section>
   );
 }
 
-function Active({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListContext }) {
+function Active({ views, steps, ctx }: { views: readonly ProjectView[]; steps: StepsOf; ctx: WorkListContext }) {
   const formatMessage = useFormatMessage();
   const [by, setBy] = useState<"project" | "mixed">("project");
   const rowsOf = (view: ProjectView) => activeWork(ctx.edits.shown(view.work ?? []), ctx.me).map((item) => ({ item, view }));
@@ -132,12 +137,6 @@ function Active({ views, ctx }: { views: readonly ProjectView[]; ctx: WorkListCo
     ? [{ view: null, rows: [...all].sort((a, b) => order.get(a.item.id)! - order.get(b.item.id)!) }]
     : views.map((view) => ({ view, rows: rowsOf(view) })).filter((g) => g.rows.length > 0);
   const loading = views.some((v) => v.work === undefined);
-  const read = useWorkSteps(needsSteps(all.map((r) => r.item))).steps;
-  // 남의 도구가 지금 무엇을 쥐었는지는 그 사람의 활동이다. 프로젝트를 넘나드는 이 판에는 에이전트와 내 도구만 선다(ADR-0236 D10).
-  const steps = new Map([...read].filter(([, s]) => {
-    const holder = s.steps.find((step) => step.outcome === "open")?.holderMemberId ?? null;
-    return holder === null || uuidEq(holder, ctx.me) || memberFor(ctx.directory, holder)?.kind === "agent";
-  }));
   return (
     <div className="work-stack">
       <div className="work-list">
@@ -210,11 +209,15 @@ export function ProjectHome({ views, archived, tab, person, ctx, picking, onPick
   onPicking: (open: boolean) => void;
   /** 누른 단추를 넘긴다: 창을 닫으면 초점이 그리로 돌아간다(WebKit은 누른 단추에 초점을 주지 않는다). */
   onCreate: (opener: HTMLElement) => void;
-  notices: React.ReactNode;
+  notices: (read?: StepsRead) => ReactNode;
 }) {
   const formatMessage = useFormatMessage();
   const navigate = useNavigate();
   const title = formatMessage("workItems.nav.title");
+  // 쥔 쪽은 목록에 없어 필요한 줄만 따로 읽는다. 「한눈에」는 프로젝트마다 한 마디에 드는 하나뿐이고, 못 읽으면 이름 없이 선다.
+  const items = views.flatMap((v) => v.work ?? []);
+  const read = useWorkSteps(tab === "active" ? needsSteps(activeWork(items, ctx.me)) : heldSteps(tab === "people" ? items : views.flatMap((v) => doingOf(v, ctx.me) ?? [])));
+  const { steps } = read;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-route">
       <header className="admin-head-edge shrink-0 bg-pane">
@@ -252,7 +255,7 @@ export function ProjectHome({ views, archived, tab, person, ctx, picking, onPick
           />
         </div>}
       </header>
-      {notices}
+      {notices(tab === "overview" ? undefined : read)}
       <div className="work-ground">
         <div className="work-stack gap-6">
           {views.length === 0 ? (
@@ -262,9 +265,9 @@ export function ProjectHome({ views, archived, tab, person, ctx, picking, onPick
                 <Button size="sm" className="project-new tap-target" onClick={(e) => onCreate(e.currentTarget)}>{formatMessage("workItems.project.create")}</Button>
               </div>
             </div>
-          ) : tab === "active" ? <Active views={views} ctx={ctx} />
-            : tab === "people" ? <People views={views} ctx={ctx} person={person} />
-              : <Overview views={views} ctx={ctx} />}
+          ) : tab === "active" ? <Active views={views} steps={steps} ctx={ctx} />
+            : tab === "people" ? <People views={views} steps={steps} ctx={ctx} person={person} />
+              : <Overview views={views} steps={steps} ctx={ctx} />}
           {archived.length > 0 && (tab === "overview" || views.length === 0) ? <div className="work-home"><Archived projects={archived} /></div> : null}
         </div>
       </div>

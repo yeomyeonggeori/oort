@@ -351,5 +351,11 @@
   "workItems.flow.addWords": "Ajouter une description",
   "workItems.flow.wordsMoved": "Le texte a changé entre-temps. Enregistrer le remplace par le vôtre.",
   "workItems.flow.wordsEmptied": "La description a été retirée",
-  "workItems.flow.wordsAskAgain": "Après l’enregistrement, {name} devra l’accepter de nouveau"
+  "workItems.flow.wordsAskAgain": "Après l’enregistrement, {name} devra l’accepter de nouveau",
+  "workItems.flow.toolMine": "Mon outil",
+  "workItems.flow.toolShort": "Outil · {name}",
+  "workItems.flow.anyShort": "Libre",
+  "workItems.flow.holderUnread": "On ne sait pas encore qui s’en occupe",
+  "workItems.flow.noteFailed": "Impossible de charger la note",
+  "workItems.flow.noNote": "Aucune note de passage"
 }

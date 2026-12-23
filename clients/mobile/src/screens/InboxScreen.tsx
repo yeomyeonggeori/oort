@@ -747,6 +747,16 @@ export default function InboxScreen({
     },
     [refetchConfirmations],
   );
+  // 업무의 「수정 요청」을 쓰는 동안 단추 줄까지 자판 위로 올린다(#8202). 목록이 스스로 하는 것은 글 칸까지다.
+  const revealAboveKeyboard = useCallback(
+    (bottom: number, keyboardTop: number) => {
+      const hidden = bottom + space.sm - keyboardTop;
+      if (hidden <= 0) return;
+      const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
+      activeList?.scrollToOffset({offset: scrollOffsetRef.current + hidden, animated: true});
+    },
+    [mailboxActive],
+  );
   const onConfirmOpen = useCallback((approvalId: string) => {
     confirmScrollOffsetsRef.current.set(approvalId, scrollOffsetRef.current);
   }, []);
@@ -922,6 +932,7 @@ export default function InboxScreen({
             online={online}
             receipt={receipts.find(entry => entry.id === stepId)?.note}
             onSettled={note => onConfirmed(stepId, note)}
+            onReveal={revealAboveKeyboard}
           />
         );
       }
@@ -990,6 +1001,7 @@ export default function InboxScreen({
       online,
       receipts,
       renderDecision,
+      revealAboveKeyboard,
     ],
   );
 

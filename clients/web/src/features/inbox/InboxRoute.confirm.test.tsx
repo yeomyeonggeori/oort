@@ -28,6 +28,8 @@ const server = vi.hoisted(() => ({
   fails: false,
   reads: 0,
   posts: [] as { path: string; body: Record<string, unknown> }[],
+  /** 단계 줄. null이면 읽기가 실패한다. 없으면 지금 확인 앞에 쪽지가 있다. */
+  steps: undefined as unknown[] | null | undefined,
 }));
 
 vi.mock("@momo/core/lib/api", async (original) => {
@@ -40,7 +42,16 @@ vi.mock("@momo/core/lib/api", async (original) => {
       return parseInboxPage({ items: [], nextCursor: null, unreadCount: 0, todoCount: server.turns?.length ?? 0, ...(server.turns ? { workConfirmationsPending: server.turns } : {}) });
     },
     authedRequest: async (path: string, init?: { method?: string; body?: string }) => {
-      if (init?.method !== "POST") return { json: () => ({ steps: [], needs: [], stageChoices: [], nextBefore: null }) };
+      if (init?.method !== "POST") {
+        if (server.steps === null) throw new real.ApiError(500, "x");
+        const number = Number(/work-items\/(\d+)\/steps/.exec(path)![1]);
+        const open = (server.turns as { number: number; stepId: string }[] | null)?.find((t) => t.number === number);
+        const steps = server.steps ?? [
+          { id: open?.stepId ?? "gone", seq: 2, stageId: "s2", stageName: "확인", actor: "person", outcome: "open", agentReport: false, note: {} },
+          { id: "old", seq: 1, stageId: "s1", stageName: "만들기", actor: "agent", outcome: "handed_on", agentReport: true, note: { done: "세 크기를 넣어 봤어요", caution: "아이폰 작은 화면은 못 봤어요" } },
+        ];
+        return { json: () => ({ steps, needs: [], stageChoices: [], nextBefore: null }) };
+      }
       const body = JSON.parse(init.body ?? "{}") as Record<string, unknown>;
       server.posts.push({ path, body });
       server.turns = (server.turns ?? []).filter((t) => (t as { stepId: string }).stepId !== body.stepId);
@@ -103,7 +114,7 @@ beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REAC
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
-  Object.assign(server, { turns: null, fails: false, reads: 0, posts: [] });
+  Object.assign(server, { turns: null, fails: false, reads: 0, posts: [], steps: undefined });
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -121,6 +132,32 @@ describe("인박스의 「결정 대기」 (#8202)", () => {
     expect(rows()[0]!.textContent).toContain("배너 글자 크기");
     expect(rows()[0]!.textContent).toContain("랜딩");
     expect(rows()[0]!.querySelector("a")!.getAttribute("href")).toBe("/work?item=12");
+  });
+
+  it("근거가 줄에 서고, 읽지 못했으면 업무의 첫 화면처럼 그렇다고 말한다", async () => {
+    server.turns = [turn(12, "s-1")];
+    await mount();
+    await until(() => rows()[0]?.textContent?.includes("아이폰 작은 화면은 못 봤어요") === true);
+    expect(rows()[0]!.textContent).toContain("세 크기를 넣어 봤어요");
+    expect(rows()[0]!.textContent).not.toContain("일부를 불러오지 못했어요");
+    act(() => root?.unmount());
+    server.steps = null;
+    await mount();
+    await until(() => rows()[0]?.textContent?.includes("일부를 불러오지 못했어요") === true);
+  });
+
+  it("같은 업무의 다음 확인에 앞 확인의 쪽지를 근거로 대지 않고 다시 읽는다", async () => {
+    server.turns = [turn(12, "s-1")];
+    await mount();
+    await until(() => rows()[0]?.textContent?.includes("아이폰 작은 화면은 못 봤어요") === true);
+    server.turns = [turn(12, "s-9")];
+    server.steps = [
+      { id: "s-9", seq: 4, stageId: "s2", stageName: "확인", actor: "person", outcome: "open", agentReport: false, note: {} },
+      { id: "s-8", seq: 3, stageId: "s1", stageName: "만들기", actor: "agent", outcome: "handed_on", agentReport: true, note: { done: "작은 화면도 고쳤어요" } },
+    ];
+    act(() => frame!({ type: "work_item.changed", v: 1, payload: { project_id: PROJECT, work_item_number: 12 } }));
+    await until(() => rows()[0]?.textContent?.includes("작은 화면도 고쳤어요") === true);
+    expect(rows()[0]!.textContent).not.toContain("못 봤어요");
   });
 
   it("승인하면 본 단계로 한 번 보내고, 줄과 수가 함께 사라지며 한 문장이 남는다", async () => {

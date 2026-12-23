@@ -35,6 +35,11 @@ const server = {
   rewordFails: false,
   /** 확인을 받은 뒤 서는 줄. 없으면 그 줄은 이미 끝난 것이다. */
   after: null as Record<string, unknown> | "done" | null,
+  /** 지금 단계를 쥔 쪽(업무 번호 → 멤버). 목록에는 `held`만 있고 이름은 단계 줄에만 있다. */
+  holders: {} as Record<number, string>,
+  stepsFail: false,
+  /** 에이전트도 든 프로젝트. */
+  crewed: false,
   /** 단계와 덩어리를 아는 서버: 만든 업무에 `flow`가 실린다. */
   staged: false,
   items: {} as Record<string, Record<string, unknown>[]>,
@@ -53,7 +58,7 @@ const work = (number: number, projectId: string, title: string, activity = "none
 const notFound = () => new ApiError(404, "not found");
 const seat = (memberId: string, role: string) => ({ memberId, kind: "human", role, available: true, connectionsBlocked: false, addedByMemberId: ME, joinedAtMs: 1 });
 const detailOf = (p: (typeof server.projects)[number]) => ({
-  project: project(p), members: [seat(ME, p.role ?? "member"), seat(PEER, "lead")],
+  project: project(p), members: [seat(ME, p.role ?? "member"), seat(PEER, "lead"), ...(server.crewed ? [{ ...seat(AGENT, "member"), kind: "agent" }] : [])],
   stages: [
     { id: "s1", position: 1, name: "만들기", handler: { kind: "any", memberId: null, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
     { id: "s2", position: 2, name: "확인", handler: { kind: "person", memberId: null, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
@@ -117,6 +122,9 @@ const answer = (path: string, init?: { method?: string; body?: string }): unknow
     if (at[2] === "links") return { links: [], signal: null };
     const flow = item.flow as Record<string, unknown> | undefined;
     if (at[2] === "steps") {
+      if (server.stepsFail) throw new ApiError(400, "x");
+      const holder = server.holders[number];
+      if (holder) return { steps: [{ id: "x", seq: 1, stageId: "s1", stageName: "만들기", actor: "agent", outcome: "open", holderMemberId: holder, agentReport: false, note: {} }], needs: [], stageChoices: [], skippedStageIds: [] };
       return {
         steps: [
           { id: flow?.stepId ?? "x", seq: 2, stageId: "s2", stageName: "확인", actor: "person", reviewerMemberId: flow?.reviewerMemberId, outcome: "open", agentReport: false, note: {} },
@@ -191,6 +199,7 @@ vi.mock("@/features/workTab/jobs/WorkJobsRoute", () => ({ WorkJobsRoute: () => c
 vi.mock("@/features/workbench/agent/ConnectedTerminalDock", () => ({ ConnectedTerminalDock: () => null }));
 vi.mock("@/features/workConsole/WorkConsoleRoute", () => ({ WorkConsoleRoute: () => null }));
 
+const { writeProjectLook } = await import("./projectMemory");
 const { WorkRoute } = await import("@/features/workTab/WorkRoute");
 
 let client: QueryClient;
@@ -206,7 +215,7 @@ beforeEach(() => {
   window.localStorage.clear();
   roster.role = "member";
   Object.assign(server, {
-    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], takes: [], releases: [], rewords: [], rewordFails: false, hold: null, after: null, staged: false,
+    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], takes: [], releases: [], rewords: [], rewordFails: false, hold: null, after: null, staged: false, holders: {}, stepsFail: false, crewed: false,
     projects: [{ id: P1, name: "결제 새로 짓기" }, { id: P2, name: "겨울 소식지" }],
     items: { [P1]: [work(1, P1, "카드 등록 화면", "approval"), work(2, P1, "결제 승인 서버", "working")], [P2]: [work(3, P2, "여는 글")] },
   });
@@ -539,6 +548,59 @@ describe("프로젝트 화면 (#8202)", () => {
     await waitFor(() => expect(screen.queryByTestId("work-take")).toBeNull());
     expect(server.takes).toEqual([{ textVersion: "v1" }, { textVersion: "v2" }]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  // 서버는 프로젝트 업무의 하는 쪽(`doerMemberId`)을 채우지 않는다. 목록 · 묶기 · 거르기 · 「사람」이 단계를 쥔 쪽 하나로 가른다.
+  const running = () => {
+    const held = { ...flowOf("v", true), held: true };
+    Object.assign(server, { crewed: true, holders: { 1: AGENT, 2: ME, 3: PEER } });
+    server.items[P1] = [[1, "카드 등록 화면"], [2, "결제 승인 서버"], [3, "환불 문구"]].map(([n, title]) => ({ ...work(n as number, P1, title as string, "working"), flow: held }));
+    server.items[P2] = [];
+  };
+  const agents = async () => fireEvent.click(await screen.findByRole("radio", { name: "Agents" }));
+  const card = () => document.querySelector(`[data-person="${AGENT}"]`)!;
+
+  it("사람 → 에이전트: 단계를 쥔 에이전트의 일이 서고, 남의 도구가 쥔 것은 말하지 않는다", async () => {
+    running();
+    open("/work?view=people");
+    await agents();
+    await waitFor(() => expect(card().textContent).toContain("카드 등록 화면"));
+    expect(card().textContent).not.toMatch(/결제 승인 서버|환불 문구|Nothing right now|Nothing planned/);
+    fireEvent.click(screen.getByRole("radio", { name: "People" }));
+    expect(document.body.textContent).not.toContain("이서연's tool");
+    expect(screen.getAllByRole("img", { name: "가람" })).toHaveLength(1);
+  });
+
+  it("누가 쥐었는지 읽지 못했으면 「지금은 없어요」라고 하지 않고, 다시 읽으면 선다", async () => {
+    running();
+    server.stepsFail = true;
+    open("/work?view=people");
+    await agents();
+    const again = within(await screen.findByTestId("projects-partial", {}, { timeout: 5_000 })).getByRole("button");
+    expect(card().textContent).not.toMatch(/Nothing right now|카드 등록 화면/);
+    server.stepsFail = false;
+    fireEvent.click(again);
+    await waitFor(() => expect(card().textContent).toContain("카드 등록 화면"));
+    expect(screen.queryByTestId("projects-partial")).toBeNull();
+  });
+
+  it("목록: 에이전트로 묶기와 거르기가 칸에 선 이름과 같고, 도구는 잘려도 도구로 읽힌다", async () => {
+    running();
+    writeProjectLook(P1, { quick: null, group: "agent", picked: [] });
+    open(`/work?project=${P1}`);
+    const heads = () => [...document.querySelectorAll("[data-testid='project-work-list'] h2")].map((h) => h.textContent);
+    await waitFor(() => expect(heads().map((h) => /가람|한지후's tool|이서연's tool/.exec(h ?? "")?.[0]).sort()).toEqual(["가람", "이서연's tool", "한지후's tool"]));
+    const cell = (n: number) => document.querySelector(`.work-row[data-work-item="${n}"] .work-row-agent [aria-hidden="true"]:not(svg):last-child`)?.textContent;
+    expect([cell(2), cell(3)]).toEqual(["My tool", "Tool · 이서연"]);
+    cleanup();
+    writeProjectLook(P1, { quick: null, group: "state", picked: [`agent:${AGENT}`] });
+    open(`/work?project=${P1}`);
+    await waitFor(() => expect([...document.querySelectorAll(".work-row")].map((r) => r.getAttribute("data-work-item"))).toEqual(["1"]));
+    cleanup();
+    server.stepsFail = true;
+    open(`/work?project=${P1}`);
+    await screen.findByTestId("projects-partial", {}, { timeout: 5_000 });
+    expect(document.body.textContent).not.toContain("No work items match");
   });
 
   it("남에게 맡긴 업무는 그 사람이 받을 때까지 목록과 판에서 아직 받지 않았다고 말한다", async () => {

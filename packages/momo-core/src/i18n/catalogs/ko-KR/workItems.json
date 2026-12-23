@@ -351,5 +351,11 @@
   "workItems.flow.addWords": "설명 쓰기",
   "workItems.flow.wordsMoved": "그 사이 이렇게 바뀌었어요. 저장하면 내 글로 바뀌어요.",
   "workItems.flow.wordsEmptied": "설명을 비웠어요",
-  "workItems.flow.wordsAskAgain": "저장하면 {name} 님이 다시 받아야 해요"
+  "workItems.flow.wordsAskAgain": "저장하면 {name} 님이 다시 받아야 해요",
+  "workItems.flow.toolMine": "내 도구",
+  "workItems.flow.toolShort": "도구 · {name}",
+  "workItems.flow.anyShort": "비는 쪽",
+  "workItems.flow.holderUnread": "누가 하는지 아직 몰라요",
+  "workItems.flow.noteFailed": "쪽지를 불러오지 못했어요",
+  "workItems.flow.noNote": "넘긴 쪽지가 없어요"
 }

@@ -74,6 +74,7 @@ export const messageKeys = [
   "workItems.flow.after",
   "workItems.flow.already",
   "workItems.flow.alsoNeeds",
+  "workItems.flow.anyShort",
   "workItems.flow.approve",
   "workItems.flow.approved",
   "workItems.flow.askOther",
@@ -90,15 +91,18 @@ export const messageKeys = [
   "workItems.flow.flowChanged",
   "workItems.flow.following",
   "workItems.flow.history",
+  "workItems.flow.holderUnread",
   "workItems.flow.narrow",
   "workItems.flow.needFirst",
   "workItems.flow.needLimit",
   "workItems.flow.next",
   "workItems.flow.noMilestone",
+  "workItems.flow.noNote",
   "workItems.flow.noStage",
   "workItems.flow.notAllowed",
   "workItems.flow.noteCaution",
   "workItems.flow.noteDone",
+  "workItems.flow.noteFailed",
   "workItems.flow.noteLeft",
   "workItems.flow.noteResults",
   "workItems.flow.notReviewer",
@@ -136,7 +140,9 @@ export const messageKeys = [
   "workItems.flow.takeTitle",
   "workItems.flow.textChanged",
   "workItems.flow.then",
+  "workItems.flow.toolMine",
   "workItems.flow.toolOwner",
+  "workItems.flow.toolShort",
   "workItems.flow.waitsFor",
   "workItems.flow.waitsWork",
   "workItems.flow.wentOn",
@@ -454,6 +460,7 @@ export const argumentSpecs = {
   "workItems.flow.alsoNeeds": {
     "names": "string"
   },
+  "workItems.flow.anyShort": {},
   "workItems.flow.approve": {},
   "workItems.flow.approved": {},
   "workItems.flow.askOther": {
@@ -474,15 +481,18 @@ export const argumentSpecs = {
   "workItems.flow.flowChanged": {},
   "workItems.flow.following": {},
   "workItems.flow.history": {},
+  "workItems.flow.holderUnread": {},
   "workItems.flow.narrow": {},
   "workItems.flow.needFirst": {},
   "workItems.flow.needLimit": {},
   "workItems.flow.next": {},
   "workItems.flow.noMilestone": {},
+  "workItems.flow.noNote": {},
   "workItems.flow.noStage": {},
   "workItems.flow.notAllowed": {},
   "workItems.flow.noteCaution": {},
   "workItems.flow.noteDone": {},
+  "workItems.flow.noteFailed": {},
   "workItems.flow.noteLeft": {},
   "workItems.flow.noteResults": {},
   "workItems.flow.notReviewer": {},
@@ -526,7 +536,11 @@ export const argumentSpecs = {
   },
   "workItems.flow.textChanged": {},
   "workItems.flow.then": {},
+  "workItems.flow.toolMine": {},
   "workItems.flow.toolOwner": {
+    "name": "string"
+  },
+  "workItems.flow.toolShort": {
     "name": "string"
   },
   "workItems.flow.waitsFor": {
@@ -915,6 +929,7 @@ export interface MessageArgs {
   "workItems.flow.after": { names: string };
   "workItems.flow.already": Record<string, never>;
   "workItems.flow.alsoNeeds": { names: string };
+  "workItems.flow.anyShort": Record<string, never>;
   "workItems.flow.approve": Record<string, never>;
   "workItems.flow.approved": Record<string, never>;
   "workItems.flow.askOther": { name: string };
@@ -931,15 +946,18 @@ export interface MessageArgs {
   "workItems.flow.flowChanged": Record<string, never>;
   "workItems.flow.following": Record<string, never>;
   "workItems.flow.history": Record<string, never>;
+  "workItems.flow.holderUnread": Record<string, never>;
   "workItems.flow.narrow": Record<string, never>;
   "workItems.flow.needFirst": Record<string, never>;
   "workItems.flow.needLimit": Record<string, never>;
   "workItems.flow.next": Record<string, never>;
   "workItems.flow.noMilestone": Record<string, never>;
+  "workItems.flow.noNote": Record<string, never>;
   "workItems.flow.noStage": Record<string, never>;
   "workItems.flow.notAllowed": Record<string, never>;
   "workItems.flow.noteCaution": Record<string, never>;
   "workItems.flow.noteDone": Record<string, never>;
+  "workItems.flow.noteFailed": Record<string, never>;
   "workItems.flow.noteLeft": Record<string, never>;
   "workItems.flow.noteResults": Record<string, never>;
   "workItems.flow.notReviewer": Record<string, never>;
@@ -977,7 +995,9 @@ export interface MessageArgs {
   "workItems.flow.takeTitle": { count: number };
   "workItems.flow.textChanged": Record<string, never>;
   "workItems.flow.then": Record<string, never>;
+  "workItems.flow.toolMine": Record<string, never>;
   "workItems.flow.toolOwner": { name: string };
+  "workItems.flow.toolShort": { name: string };
   "workItems.flow.waitsFor": { name: string };
   "workItems.flow.waitsWork": Record<string, never>;
   "workItems.flow.wentOn": Record<string, never>;

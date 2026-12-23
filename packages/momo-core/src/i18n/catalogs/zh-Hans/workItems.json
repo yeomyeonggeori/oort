@@ -351,5 +351,11 @@
   "workItems.flow.addWords": "添加说明",
   "workItems.flow.wordsMoved": "期间内容已改成这样。保存后会替换为你的内容。",
   "workItems.flow.wordsEmptied": "说明已被清空",
-  "workItems.flow.wordsAskAgain": "保存后，{name} 需要重新接受"
+  "workItems.flow.wordsAskAgain": "保存后，{name} 需要重新接受",
+  "workItems.flow.toolMine": "我的工具",
+  "workItems.flow.toolShort": "工具 · {name}",
+  "workItems.flow.anyShort": "任何人",
+  "workItems.flow.holderUnread": "还不知道由谁在做",
+  "workItems.flow.noteFailed": "无法加载记录",
+  "workItems.flow.noNote": "没有交接记录"
 }

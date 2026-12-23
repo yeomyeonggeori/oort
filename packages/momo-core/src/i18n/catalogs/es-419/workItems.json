@@ -351,5 +351,11 @@
   "workItems.flow.addWords": "Agregar una descripción",
   "workItems.flow.wordsMoved": "Mientras tanto cambió a esto. Si guardas, se reemplaza por tu texto.",
   "workItems.flow.wordsEmptied": "Se quitó la descripción",
-  "workItems.flow.wordsAskAgain": "Si guardas, {name} tendrá que aceptarlo de nuevo"
+  "workItems.flow.wordsAskAgain": "Si guardas, {name} tendrá que aceptarlo de nuevo",
+  "workItems.flow.toolMine": "Mi herramienta",
+  "workItems.flow.toolShort": "Herramienta · {name}",
+  "workItems.flow.anyShort": "Cualquiera",
+  "workItems.flow.holderUnread": "Aún no se sabe quién lo tiene",
+  "workItems.flow.noteFailed": "No se pudo cargar la nota",
+  "workItems.flow.noNote": "Sin nota de entrega"
 }

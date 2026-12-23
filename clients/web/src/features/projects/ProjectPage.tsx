@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronDown, Ellipsis, Plus } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { archiveProject, removeProjectMember } from "@momo/core/features/projects/api";
 import { isLastLead } from "@momo/core/features/projects/model";
+import { holderNow } from "@momo/core/features/projects/steps";
 import { countWork, filterWork, pickOf, splitProposals, WORK_GROUPINGS, type WorkGrouping, type WorkLook } from "@momo/core/features/projects/work";
 import { WORK_PRIORITIES, WORK_PRIORITY_KEY, WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { memberFor } from "@momo/core/features/workspace/directory";
@@ -29,7 +30,7 @@ import { ProjectTeam, RemoveConfirm, useLeave } from "./ProjectTeam";
 import { readProjectLook, writeProjectLook } from "./projectMemory";
 import { flowsOf, type ProjectView } from "./useProjects";
 import { useProjectWrite } from "./useProjectWrite";
-import { needsSteps, useWorkSteps } from "./useWorkSteps";
+import { heldSteps, needsSteps, useWorkSteps, type StepsRead } from "./useWorkSteps";
 import { WorkFlowTab } from "./WorkFlowTab";
 import { ProjectWorkList, type WorkListContext } from "./WorkList";
 
@@ -67,7 +68,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   tab: "list" | "flow" | "team";
   views: readonly ProjectView[];
   ctx: WorkListContext;
-  notices: ReactNode;
+  notices: (read: StepsRead) => ReactNode;
   /** 글쇠 C를 누를 때마다 커진다. */
   newSignal: number;
 }) {
@@ -136,12 +137,16 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
   ];
   // 프로젝트에서 빠진 사람으로 거르던 기억은 버린다: 고를 수 없는 값이 조용히 목록을 비우지 않게.
   const picked = detail === undefined ? look.picked : look.picked.filter((id) => filters.some((f) => f.id === id));
-  const shown = work === undefined ? [] : filterWork(work, { ...look, picked }, ctx.me);
+  // 앞 업무의 이름과 쥔 쪽은 목록에 없어, 그것이 필요한 줄만 따로 읽는다. 목록과 흐름과 거르기가 나눠 쓴다. 「사람과 에이전트」는 내 프로젝트 모두에서 쥔 쪽만 본다.
+  const read = useWorkSteps(tab === "team" ? heldSteps([view, ...views.filter((v) => v.project.id !== project.id)].flatMap((v) => v.work ?? [])) : work === undefined ? [] : needsSteps(work));
+  const { steps } = read;
+  const shown = work === undefined ? [] : filterWork(work, { ...look, picked }, ctx.me, steps);
   const drafting = ctx.edits.drafts.some((d) => d.projectId === project.id);
   const filtered = look.quick !== null || look.query !== "" || picked.length > 0;
-  const none = work !== undefined && shown.length === 0 && composing === null && !drafting && (filtered || (view.done?.length ?? 0) === 0);
-  // 앞 업무의 이름과 쥔 쪽은 목록에 없어, 그것이 필요한 줄만 따로 읽는다. 목록과 흐름이 나눠 쓴다.
-  const { steps } = useWorkSteps(tab === "team" || work === undefined ? [] : needsSteps(work));
+  // 에이전트로 거르는데 누가 쥐었는지 모르는 업무가 있으면 「맞는 업무가 없어요」라고 하지 않는다.
+  const unsure = picked.some((id) => id.startsWith("agent:")) && (work ?? []).some((i) => holderNow(i, steps.get(i.number)) === undefined);
+  const empty = work !== undefined && shown.length === 0 && !unsure;
+  const none = empty && composing === null && !drafting && (filtered || (view.done?.length ?? 0) === 0);
 
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="project-page">
@@ -192,9 +197,9 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
           />
         </div>
       </header>
-      {notices}
+      {notices(read)}
       {tab === "team" ? (
-        <div className="work-ground">{detail === undefined ? <Skeleton ready={false} rows={6} className="p-2" /> : <ProjectTeam view={{ ...view, detail }} views={views} ctx={ctx} />}</div>
+        <div className="work-ground">{detail === undefined ? <Skeleton ready={false} rows={6} className="p-2" /> : <ProjectTeam view={{ ...view, detail }} views={views} steps={steps} ctx={ctx} />}</div>
       ) : <div className="work-ground">
         <div className="work-stack">
           <div className="work-list">
@@ -214,7 +219,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
               onNew={archived ? undefined : () => { compose(); if (tab === "flow") navigate(projectPath(project.id)); }}
             />
           </div>
-          {work === undefined || (tab === "flow" && detail === undefined) ? <Skeleton ready={false} rows={6} className="p-2" /> : tab === "flow" ? (
+          {work === undefined || (tab === "flow" && detail === undefined) || (unsure && shown.length === 0 && read.failed.size === 0) ? <Skeleton ready={false} rows={6} className="p-2" /> : tab === "flow" ? (
             shown.length === 0 ? null : <WorkFlowTab view={{ ...view, detail: detail! }} items={shown} steps={steps} ctx={ctx} filtered={filtered} />
           ) : (
             <ProjectWorkList
@@ -229,7 +234,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
               ctx={ctx}
             />
           )}
-          {none || (tab === "flow" && work !== undefined && shown.length === 0) ? (
+          {none || (tab === "flow" && empty) ? (
             <div className="work-list">
               <div className="work-card work-state-card">
                 {formatMessage(work.length === 0 ? "workItems.project.empty" : "workItems.project.noMatch")}
