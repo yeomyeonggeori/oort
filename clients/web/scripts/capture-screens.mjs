@@ -11987,8 +11987,10 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           ? Math.round(list.getBoundingClientRect().height)
           : null;
         const wide = w >= 1024;
+        // 단추 열(`--spacing-action-band`)은 창 1060부터 240이라 한국어 세 단추가 한 줄이다. 그보다 좁으면 둘째 줄을 낸다(#8126).
+        const fullBand = w >= 1060;
         const tripleRows = actionCells.filter((cell) => cell.buttonCount >= 3);
-        const threeButtonOneLine = wide
+        const threeButtonOneLine = fullBand
           ? tripleRows.length === 0
             ? null
             : tripleRows.every((cell) => cell.oneLine === true)
@@ -12024,12 +12026,12 @@ async function captureAgentCredentialsScenes(browser, scheme) {
             factsEl &&
             factsEl.getBoundingClientRect().top >=
               nameEl.getBoundingClientRect().bottom - 1;
-          const extra = wide
+          const extra = fullBand
             ? 0
             : (actionLines - 1) * 32 + (factsWrapped ? 28 : 0);
           // 줄 머리가 이름 한 줄(26)에서 36 타일 + 이름 · @별칭 두 줄(36)로 바뀌었다(#6891 시안 X-6): 상한도 그 10만큼만 올린다.
           const cap = (offline ? (wide ? 74 : 134) : wide ? 50 : 86) + extra;
-          return h <= cap && (wide || actionLines <= 2);
+          return h <= cap && (fullBand || actionLines <= 2);
         });
         const list20HeightOk =
           wide && rows.length >= 20

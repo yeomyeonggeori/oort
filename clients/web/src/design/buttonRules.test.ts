@@ -63,12 +63,15 @@ const slots = (children: readonly ts.Node[]): Slot[] =>
     if (ts.isConditionalExpression(c)) return [[slots([c.whenTrue]), slots([c.whenFalse])]];
     return [];
   });
+/** 공용 단추를 감싼 부품이 `variant` 없이 그리는 종류. 저장은 늘 주 단추이고, 확인을 묻는 단추는 보조다. */
+const WRAPPED: Record<string, string> = { Button: "default", SaveButton: "default", CopyButton: "outline", ConfirmButton: "secondary" };
 const strength = (o: ts.JsxOpeningLikeElement): "primary" | "lesser" | null => {
-  if (o.tagName.getText() !== "Button") return null;
+  const plain = WRAPPED[o.tagName.getText()];
+  if (plain === undefined) return null;
   const size = attribute(o, "size");
   if (size && words(size) === "icon") return null;
   const variant = attribute(o, "variant");
-  const names = variant ? words(variant).split(" ").filter(Boolean) : ["default"];
+  const names = variant ? words(variant).split(" ").filter(Boolean) : [plain];
   if (names.length === 0) return null;
   // 조건에 따라 주가 되는 단추도 주 단추의 자리에 선다.
   return names.some((n) => n === "default" || n === "destructive") ? "primary" : "lesser";
@@ -108,7 +111,7 @@ export function inspect(name: string, source: string): Found {
         tag === "span" &&
         !attribute(o, "onClick") &&
         !attribute(o, "aria-hidden") &&
-        has(/^border(?:-(?!transparent$)|$)/) &&
+        has(/^(?:border(?:-(?!transparent$)|$)|ring-1$)/) &&
         has(/^rounded-(?:sm|md|full)$/) &&
         has(/^text-(?:meta|timestamp)$/) &&
         has(/^px-/) &&
@@ -160,8 +163,12 @@ describe("단추의 모양과 차례 (ADR-0189 증보 9)", () => {
     const primary = "<Button>저장</Button>";
     const cancel = '<Button variant="ghost">취소</Button>';
     expect([row(primary, cancel), row(cancel, primary), row(primary, `{open && ${cancel}}`), row(`{open ? ${primary} : ${cancel}}`, "")]).toEqual([1, 0, 1, 0]);
+    // 단추를 감싼 부품도 같은 차례를 지킨다.
+    const [save, copy, ask] = ["<SaveButton />", '<CopyButton variant="default" />', "<ConfirmButton />"] as const;
+    expect([row(save, cancel), row(save, ask), row(copy, cancel), row(ask, save), row("<CopyButton />", primary)]).toEqual([1, 1, 1, 0, 0]);
     expect(inspect("x.tsx", '<Button variant="secondary" className="shrink-0 bg-surface shadow-sm">x</Button>').painted).toHaveLength(1);
     expect(inspect("x.tsx", '<span className="rounded-sm border border-line px-1 text-meta">x</span>').framedTags).toHaveLength(1);
+    expect(inspect("x.tsx", '<span className="rounded-full px-2 text-meta ring-1 ring-line">x</span>').framedTags).toHaveLength(1);
     expect(inspect("x.tsx", '<a className="rounded-md bg-surface-muted px-3 hover:bg-surface-hover">x</a>').handmade).toHaveLength(1);
   });
 

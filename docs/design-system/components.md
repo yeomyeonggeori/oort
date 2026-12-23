@@ -401,7 +401,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | `--agent-teal` · `--agent-tone-1`~`7` · `--on-agent-tone-*` · `--agent-tone-line` | 에이전트 얼굴의 일곱 단 | README §2.2 |
 | `--spacing-scroll-box` 240 | 안에서 스스로 스크롤하는 낮은 상자의 높이 상한(전달 기록 · 원본 데이터 · 공유 대상) | `tokens.css` 주석 |
 | `--spacing-hex-field` 112 | 색 값(`#RRGGBB`) 입력 칸의 폭 | `tokens.css` 주석 |
-| `--spacing-action-band` 240 → 216 | 연결 목록의 단추 셋이 서는 고정 열 | `tokens.css` 주석 |
+| `--spacing-action-band` 216~240 | 연결 목록의 단추 셋이 서는 고정 열(창 1060부터 240) | `tokens.css` 주석 |
 | `rounded-agent-face` · `agent-face-outline` · `agent-face-band-edge` | 얼굴 모서리(변의 28%) · 다섯째 단의 안쪽 테 · 남색 띠 위의 테 | README §2.2 · §2.4 |
 | `needs-reply` | 「응답 필요」의 색과 굵기 650(굵기 사다리의 유일한 예외) | README §2.5 |
 | `request-card*` 일곱 · `rail-ask-actions` · `rail-ask-target` | 부른 글 아래 한 장 · 답하는 줄의 기하와 누르는 면 | agent-work-display §0 · §2 |
