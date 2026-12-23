@@ -10172,7 +10172,7 @@ pub struct WorkItemListQuery {
     pub cursor: Option<String>,
     #[serde(default)]
     pub limit: Option<String>,
-    /// `mine` (내 작업) | `team` (팀 작업, default).
+    /// `mine` (내 작업) | `mine_or_confirm` (폰의 「내 업무」, #8202) | `team` (팀 작업, default).
     #[serde(default)]
     pub view: Option<String>,
     /// A member id; the team view only.
@@ -10429,6 +10429,31 @@ pub struct WorkItemListRowDto {
     pub item: WorkItemDto,
     /// `none` | `working` | `approval`.
     pub activity: String,
+    /// Every row of `view=mine_or_confirm`, and of no other view.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<WorkItemNowDto>,
+}
+
+/// What one row of 「내 업무」 is drawn from, beside the item (#8202, ADR-0236 D6 · D7 · D10): the reader's own
+/// view only, so it is no board of who does what. No time is in it. All empty on a channel's item.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemNowDto {
+    /// What the stage `flow.stageId` is called now. Absent on a proposal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage_name: Option<String>,
+    /// Who holds the open step: an agent, or the person whose tool does. Absent when nobody does, and on a
+    /// person's stage (`flow.reviewerMemberId`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holder_member_id: Option<String>,
+    /// The items it waits for that are not done, by number: those the reader can see.
+    pub waits_for: Vec<crate::routes::work_item_steps::WorkItemNeedDto>,
+    /// It also waits for one the reader cannot see. Not which, and not how many.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hidden: bool,
+    /// It goes on when the reader answers: the open step is theirs to confirm, or they are the assignee and it
+    /// waits for their 「다음으로」 (`halt: ask`). An approval card is not in this; `activity` tells of one.
+    pub your_turn: bool,
 }
 
 /// Counts by state in the list's own scope — never by person (ADR-0222 증보 H9).
