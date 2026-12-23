@@ -14,6 +14,7 @@ import {
 } from "@/features/common/States";
 import { searchHitPath } from "@/features/inbox/anchor";
 import { relativeLabel } from "@momo/core/features/inbox/model";
+import { useArchivedChannels } from "@/features/channels/useChannelArchive";
 import {
   channelLabel,
   dmPeer,
@@ -156,6 +157,7 @@ export function SearchRoute() {
   // 빈 상자를 보여주면 그 인계는 인계가 아니라 초기화다.
   const [params, setParams] = useSearchParams();
   const channelsQuery = useChannels(workspaceId);
+  const archivedChannels = useArchivedChannels(workspaceId).channels;
   const directoryQuery = useDirectory(workspaceId);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -223,6 +225,9 @@ export function SearchRoute() {
 
   function channelNameFor(channelId: string): string {
     const channel = channels.find((c) => uuidEq(c.id, channelId));
+    // 서버는 보관된 채널의 글도 지금 멤버에게 찾아 준다(ADR-0229 R20).
+    const archived = channel ? undefined : archivedChannels.find((c) => uuidEq(c.id, channelId));
+    if (archived) return formatMessage("channels.archive.named", { name: archived.name ?? "" });
     // 못 푼 id는 id로 보여준다. 이름을 지어내지 않는다.
     if (!channel) return channelId.slice(0, 8);
     return channelLabel(formatMessage, channel, directoryQuery.directory, session.member.id);

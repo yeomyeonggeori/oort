@@ -8,6 +8,126 @@ export const catalog: MessageCatalog = {
       "value": "대화 액션 닫기"
     }
   ],
+  "channels.archive.action": [
+    {
+      "type": 0,
+      "value": "채널 보관"
+    }
+  ],
+  "channels.archive.body": [
+    {
+      "type": 0,
+      "value": "새 글은 쓸 수 없어요. 지난 글은 계속 읽고 찾을 수 있고, 언제든 되살릴 수 있어요."
+    }
+  ],
+  "channels.archive.busy": [
+    {
+      "type": 0,
+      "value": "보관 중…"
+    }
+  ],
+  "channels.archive.confirm": [
+    {
+      "type": 0,
+      "value": "보관하기"
+    }
+  ],
+  "channels.archive.defaultLocked": [
+    {
+      "type": 0,
+      "value": "기본 채널은 보관할 수 없어요."
+    }
+  ],
+  "channels.archive.forbidden": [
+    {
+      "type": 0,
+      "value": "소유자와 관리자만 채널을 보관하고 되살릴 수 있어요."
+    }
+  ],
+  "channels.archive.generic": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "channels.archive.named": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · 보관됨"
+    }
+  ],
+  "channels.archive.network": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "channels.archive.networkFixed": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "channels.archive.note": [
+    {
+      "type": 0,
+      "value": "보관된 채널이에요"
+    }
+  ],
+  "channels.archive.restore": [
+    {
+      "type": 0,
+      "value": "되살리기"
+    }
+  ],
+  "channels.archive.restoreBusy": [
+    {
+      "type": 0,
+      "value": "되살리는 중…"
+    }
+  ],
+  "channels.archive.restoreDescription": [
+    {
+      "type": 0,
+      "value": "같은 이름의 채널이 이미 있어요."
+    }
+  ],
+  "channels.archive.restoreTitle": [
+    {
+      "type": 0,
+      "value": "새 이름으로 되살리기"
+    }
+  ],
+  "channels.archive.section": [
+    {
+      "type": 0,
+      "value": "보관됨"
+    }
+  ],
+  "channels.archive.title": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널을 보관할까요?"
+    }
+  ],
+  "channels.archive.unavailable": [
+    {
+      "type": 0,
+      "value": "지금은 이 채널을 보관하거나 되살릴 수 없어요."
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,

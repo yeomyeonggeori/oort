@@ -18,6 +18,7 @@ import { Button, buttonVariants } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { InlineBanner, Skeleton } from "@/features/common/States";
+import { MemoryByChannel } from "@/features/memory/MemoryByChannel";
 import { useMemoryNotice } from "@/features/memory/useMemory";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -29,7 +30,7 @@ const CHIP_TONE = { ok: "bg-ok-soft text-ok", warn: "bg-warn-soft text-warn" } a
 // =============================================================================
 // AI 화면 「기억」 탭 (`/ai/memory`, ADR-0196 D12 증보 · ADR-0198 증보 3, 시안 10 H5).
 //
-// 팀 기억의 지금 상태(켜짐 · 멈춤 · 꺼짐, 요약 AI 비어 있으면 「요약 쉬는 중」)를 보여 주고
+// 팀 기억의 지금 상태(켜짐 · 멈춤 · 꺼짐, 요약 AI 비어 있으면 「요약 쉬는 중」) 한 장 아래에 채널별 기억이 바로 선다(시안 10b H14, #8100).
 // 기억 보기(`/memory`)와 설정 › 기억(`/settings?section=memory`)으로 한 번에 건너간다.
 // 스위치 · 팀 고지 · 초기화는 설정 › 기억에 그대로 두고 이 화면으로 옮기지 않는다.
 //
@@ -43,9 +44,11 @@ const CHIP_TONE = { ok: "bg-ok-soft text-ok", warn: "bg-warn-soft text-warn" } a
 export interface AiMemoryPaneProps {
   offline: boolean;
   workspaceId: string;
+  /** 로그인 멤버. 계정이 바뀌면 받아 둔 주제를 버리는 열쇠다. */
+  memberId: string;
 }
 
-export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
+export function AiMemoryPane({ offline, workspaceId, memberId }: AiMemoryPaneProps) {
   const formatMessage = useFormatMessage();
   const provided = isSurfaceProvided("teamMemory");
   const notice = useMemoryNotice(workspaceId, provided);
@@ -161,9 +164,9 @@ export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
         </div>
       ) : null}
 
-      <Card className="flex min-w-0 flex-col gap-6 p-6">
+      <Card className="flex min-w-0 flex-col gap-4 p-6">
         <div
-          className="flex min-w-0 flex-wrap items-start justify-between gap-4"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-4"
           data-testid="ai-memory-head"
         >
           <div className="flex min-w-0 grow basis-pane-sm flex-col gap-1">
@@ -190,12 +193,6 @@ export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
                 ))}
               </ul>
             </div>
-            <p
-              className="max-w-2xl break-keep text-body text-ink-muted"
-              data-testid="ai-memory-subtitle"
-            >
-              {formatMessage("aiHub.memory.subtitle")}
-            </p>
           </div>
 
           <div
@@ -232,27 +229,25 @@ export function AiMemoryPane({ offline, workspaceId }: AiMemoryPaneProps) {
             {summaryAiText}
           </dd>
         </dl>
-
-        <section
-          aria-labelledby="ai-memory-what-title"
-          className="flex min-w-0 flex-col gap-2 border-t border-line pt-4"
-          data-testid="ai-memory-what-section"
-        >
-          <h3 id="ai-memory-what-title" className="text-body font-semibold text-ink">
-            {formatMessage("aiHub.memory.whatTitle")}
-          </h3>
-          <ul
-            className="flex list-disc flex-col gap-2 pl-4 marker:text-ink-muted"
-            data-testid="ai-memory-what-list"
-          >
-            {AI_MEMORY_WHAT_IS_REMEMBERED_KEYS.map((key) => (
-              <li key={key} className="break-keep text-body text-ink-muted">
-                {formatMessage(key)}
-              </li>
-            ))}
-          </ul>
-        </section>
       </Card>
+
+      {/* 탭을 열면 바로 채널별 기억이다(#8100). 무엇이 기억되는지는 아직 아무것도 없을 때만 말한다. */}
+      <MemoryByChannel
+        workspaceId={workspaceId}
+        memberId={memberId}
+        empty={
+          <Card className="flex min-w-0 flex-col gap-2 p-6" data-testid="ai-memory-what-section">
+            <h3 className="text-body font-semibold text-ink">{formatMessage("memory.browser.empty")}</h3>
+            <ul className="flex list-disc flex-col gap-2 pl-4 marker:text-ink-muted" data-testid="ai-memory-what-list">
+              {AI_MEMORY_WHAT_IS_REMEMBERED_KEYS.map((key) => (
+                <li key={key} className="break-keep text-body text-ink-muted">
+                  {formatMessage(key)}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        }
+      />
     </div>
   );
 }

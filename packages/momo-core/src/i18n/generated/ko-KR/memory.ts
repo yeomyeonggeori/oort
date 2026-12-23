@@ -269,6 +269,16 @@ export const catalog: MessageCatalog = {
       "value": "보기 방식"
     }
   ],
+  "memory.byChannel.moreAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 기억 더 보기"
+    }
+  ],
   "memory.channel.adminOnly": [
     {
       "type": 0,
