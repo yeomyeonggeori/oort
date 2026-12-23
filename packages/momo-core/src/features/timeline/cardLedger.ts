@@ -248,5 +248,7 @@ export const TIMELINE_CARD_LEDGER = {
     "huddle",
     "event_subscription_channel_notice",
     "webhook_settings_changed",
+    // 앱 아이콘 후보(ADR-0240). 스위치가 꺼져 있고 앱의 카드는 아직 없다: 카드를 그리는 PR이 위 목록으로 옮긴다.
+    "app_icon",
   ],
 } as const;
