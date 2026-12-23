@@ -89,6 +89,67 @@ export const messageKeys = [
   "hostedAgents.entry.teamHint",
   "hostedAgents.entry.title",
   "hostedAgents.entry.waiting",
+  "hostedAgents.invite.action",
+  "hostedAgents.invite.adminOnly",
+  "hostedAgents.invite.arrival",
+  "hostedAgents.invite.callHint",
+  "hostedAgents.invite.cancel",
+  "hostedAgents.invite.cancelFailed",
+  "hostedAgents.invite.cancelledBody",
+  "hostedAgents.invite.cancelledTitle",
+  "hostedAgents.invite.channelArchived",
+  "hostedAgents.invite.channelChange",
+  "hostedAgents.invite.channelChangeAria",
+  "hostedAgents.invite.channelConfidential",
+  "hostedAgents.invite.channelHasGuests",
+  "hostedAgents.invite.channelNotEligible",
+  "hostedAgents.invite.channelNotListed",
+  "hostedAgents.invite.closedAgent",
+  "hostedAgents.invite.closedDisabled",
+  "hostedAgents.invite.closedInviter",
+  "hostedAgents.invite.closedReused",
+  "hostedAgents.invite.closedTimeout",
+  "hostedAgents.invite.closedTitle",
+  "hostedAgents.invite.closeNote",
+  "hostedAgents.invite.copied",
+  "hostedAgents.invite.copy",
+  "hostedAgents.invite.copyAgain",
+  "hostedAgents.invite.copyFailed",
+  "hostedAgents.invite.correct",
+  "hostedAgents.invite.enteredAt",
+  "hostedAgents.invite.enteredTitle",
+  "hostedAgents.invite.evict",
+  "hostedAgents.invite.evictAndInvite",
+  "hostedAgents.invite.evictAria",
+  "hostedAgents.invite.evictBody",
+  "hostedAgents.invite.evictFailed",
+  "hostedAgents.invite.evicting",
+  "hostedAgents.invite.evictTitle",
+  "hostedAgents.invite.expiredBody",
+  "hostedAgents.invite.expiredTitle",
+  "hostedAgents.invite.failed",
+  "hostedAgents.invite.genericDetail",
+  "hostedAgents.invite.joining",
+  "hostedAgents.invite.limitReached",
+  "hostedAgents.invite.nameInvalid",
+  "hostedAgents.invite.nameLabel",
+  "hostedAgents.invite.newCopy",
+  "hostedAgents.invite.notInChannel",
+  "hostedAgents.invite.offline",
+  "hostedAgents.invite.once",
+  "hostedAgents.invite.open",
+  "hostedAgents.invite.otherWay",
+  "hostedAgents.invite.outsideGroup",
+  "hostedAgents.invite.paste",
+  "hostedAgents.invite.pasteTitle",
+  "hostedAgents.invite.reads",
+  "hostedAgents.invite.readsNot",
+  "hostedAgents.invite.reusedBody",
+  "hostedAgents.invite.reusedTitle",
+  "hostedAgents.invite.teamAi",
+  "hostedAgents.invite.teamGroup",
+  "hostedAgents.invite.title",
+  "hostedAgents.invite.waiting",
   "hostedAgents.list.create",
   "hostedAgents.list.emptyDetail",
   "hostedAgents.list.emptyTitle",
@@ -531,6 +592,96 @@ export const argumentSpecs = {
   "hostedAgents.entry.teamHint": {},
   "hostedAgents.entry.title": {},
   "hostedAgents.entry.waiting": {},
+  "hostedAgents.invite.action": {},
+  "hostedAgents.invite.adminOnly": {},
+  "hostedAgents.invite.arrival": {
+    "actor": "string",
+    "agent": "string",
+    "josa": "string"
+  },
+  "hostedAgents.invite.callHint": {
+    "handle": "string",
+    "josa": "string"
+  },
+  "hostedAgents.invite.cancel": {},
+  "hostedAgents.invite.cancelFailed": {},
+  "hostedAgents.invite.cancelledBody": {},
+  "hostedAgents.invite.cancelledTitle": {},
+  "hostedAgents.invite.channelArchived": {},
+  "hostedAgents.invite.channelChange": {},
+  "hostedAgents.invite.channelChangeAria": {},
+  "hostedAgents.invite.channelConfidential": {},
+  "hostedAgents.invite.channelHasGuests": {},
+  "hostedAgents.invite.channelNotEligible": {},
+  "hostedAgents.invite.channelNotListed": {},
+  "hostedAgents.invite.closedAgent": {},
+  "hostedAgents.invite.closedDisabled": {},
+  "hostedAgents.invite.closedInviter": {},
+  "hostedAgents.invite.closedReused": {},
+  "hostedAgents.invite.closedTimeout": {},
+  "hostedAgents.invite.closedTitle": {},
+  "hostedAgents.invite.closeNote": {},
+  "hostedAgents.invite.copied": {},
+  "hostedAgents.invite.copy": {},
+  "hostedAgents.invite.copyAgain": {},
+  "hostedAgents.invite.copyFailed": {},
+  "hostedAgents.invite.correct": {},
+  "hostedAgents.invite.enteredAt": {
+    "handle": "string",
+    "time": "string"
+  },
+  "hostedAgents.invite.enteredTitle": {
+    "josa": "string",
+    "name": "string"
+  },
+  "hostedAgents.invite.evict": {},
+  "hostedAgents.invite.evictAndInvite": {},
+  "hostedAgents.invite.evictAria": {
+    "name": "string"
+  },
+  "hostedAgents.invite.evictBody": {},
+  "hostedAgents.invite.evictFailed": {},
+  "hostedAgents.invite.evicting": {},
+  "hostedAgents.invite.evictTitle": {
+    "josa": "string",
+    "name": "string"
+  },
+  "hostedAgents.invite.expiredBody": {},
+  "hostedAgents.invite.expiredTitle": {},
+  "hostedAgents.invite.failed": {},
+  "hostedAgents.invite.genericDetail": {},
+  "hostedAgents.invite.joining": {},
+  "hostedAgents.invite.limitReached": {},
+  "hostedAgents.invite.nameInvalid": {},
+  "hostedAgents.invite.nameLabel": {},
+  "hostedAgents.invite.newCopy": {},
+  "hostedAgents.invite.notInChannel": {},
+  "hostedAgents.invite.offline": {},
+  "hostedAgents.invite.once": {},
+  "hostedAgents.invite.open": {},
+  "hostedAgents.invite.otherWay": {},
+  "hostedAgents.invite.outsideGroup": {},
+  "hostedAgents.invite.paste": {
+    "channel": "string"
+  },
+  "hostedAgents.invite.pasteTitle": {
+    "name": "string"
+  },
+  "hostedAgents.invite.reads": {},
+  "hostedAgents.invite.readsNot": {},
+  "hostedAgents.invite.reusedBody": {
+    "josa": "string",
+    "name": "string"
+  },
+  "hostedAgents.invite.reusedTitle": {},
+  "hostedAgents.invite.teamAi": {},
+  "hostedAgents.invite.teamGroup": {},
+  "hostedAgents.invite.title": {
+    "name": "string"
+  },
+  "hostedAgents.invite.waiting": {
+    "minutes": "string"
+  },
   "hostedAgents.list.create": {},
   "hostedAgents.list.emptyDetail": {},
   "hostedAgents.list.emptyTitle": {},
@@ -1057,6 +1208,67 @@ export interface MessageArgs {
   "hostedAgents.entry.teamHint": Record<string, never>;
   "hostedAgents.entry.title": Record<string, never>;
   "hostedAgents.entry.waiting": Record<string, never>;
+  "hostedAgents.invite.action": Record<string, never>;
+  "hostedAgents.invite.adminOnly": Record<string, never>;
+  "hostedAgents.invite.arrival": { actor: string; agent: string; josa: string };
+  "hostedAgents.invite.callHint": { handle: string; josa: string };
+  "hostedAgents.invite.cancel": Record<string, never>;
+  "hostedAgents.invite.cancelFailed": Record<string, never>;
+  "hostedAgents.invite.cancelledBody": Record<string, never>;
+  "hostedAgents.invite.cancelledTitle": Record<string, never>;
+  "hostedAgents.invite.channelArchived": Record<string, never>;
+  "hostedAgents.invite.channelChange": Record<string, never>;
+  "hostedAgents.invite.channelChangeAria": Record<string, never>;
+  "hostedAgents.invite.channelConfidential": Record<string, never>;
+  "hostedAgents.invite.channelHasGuests": Record<string, never>;
+  "hostedAgents.invite.channelNotEligible": Record<string, never>;
+  "hostedAgents.invite.channelNotListed": Record<string, never>;
+  "hostedAgents.invite.closedAgent": Record<string, never>;
+  "hostedAgents.invite.closedDisabled": Record<string, never>;
+  "hostedAgents.invite.closedInviter": Record<string, never>;
+  "hostedAgents.invite.closedReused": Record<string, never>;
+  "hostedAgents.invite.closedTimeout": Record<string, never>;
+  "hostedAgents.invite.closedTitle": Record<string, never>;
+  "hostedAgents.invite.closeNote": Record<string, never>;
+  "hostedAgents.invite.copied": Record<string, never>;
+  "hostedAgents.invite.copy": Record<string, never>;
+  "hostedAgents.invite.copyAgain": Record<string, never>;
+  "hostedAgents.invite.copyFailed": Record<string, never>;
+  "hostedAgents.invite.correct": Record<string, never>;
+  "hostedAgents.invite.enteredAt": { handle: string; time: string };
+  "hostedAgents.invite.enteredTitle": { josa: string; name: string };
+  "hostedAgents.invite.evict": Record<string, never>;
+  "hostedAgents.invite.evictAndInvite": Record<string, never>;
+  "hostedAgents.invite.evictAria": { name: string };
+  "hostedAgents.invite.evictBody": Record<string, never>;
+  "hostedAgents.invite.evictFailed": Record<string, never>;
+  "hostedAgents.invite.evicting": Record<string, never>;
+  "hostedAgents.invite.evictTitle": { josa: string; name: string };
+  "hostedAgents.invite.expiredBody": Record<string, never>;
+  "hostedAgents.invite.expiredTitle": Record<string, never>;
+  "hostedAgents.invite.failed": Record<string, never>;
+  "hostedAgents.invite.genericDetail": Record<string, never>;
+  "hostedAgents.invite.joining": Record<string, never>;
+  "hostedAgents.invite.limitReached": Record<string, never>;
+  "hostedAgents.invite.nameInvalid": Record<string, never>;
+  "hostedAgents.invite.nameLabel": Record<string, never>;
+  "hostedAgents.invite.newCopy": Record<string, never>;
+  "hostedAgents.invite.notInChannel": Record<string, never>;
+  "hostedAgents.invite.offline": Record<string, never>;
+  "hostedAgents.invite.once": Record<string, never>;
+  "hostedAgents.invite.open": Record<string, never>;
+  "hostedAgents.invite.otherWay": Record<string, never>;
+  "hostedAgents.invite.outsideGroup": Record<string, never>;
+  "hostedAgents.invite.paste": { channel: string };
+  "hostedAgents.invite.pasteTitle": { name: string };
+  "hostedAgents.invite.reads": Record<string, never>;
+  "hostedAgents.invite.readsNot": Record<string, never>;
+  "hostedAgents.invite.reusedBody": { josa: string; name: string };
+  "hostedAgents.invite.reusedTitle": Record<string, never>;
+  "hostedAgents.invite.teamAi": Record<string, never>;
+  "hostedAgents.invite.teamGroup": Record<string, never>;
+  "hostedAgents.invite.title": { name: string };
+  "hostedAgents.invite.waiting": { minutes: string };
   "hostedAgents.list.create": Record<string, never>;
   "hostedAgents.list.emptyDetail": Record<string, never>;
   "hostedAgents.list.emptyTitle": Record<string, never>;

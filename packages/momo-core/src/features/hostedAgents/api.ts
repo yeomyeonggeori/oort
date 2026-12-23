@@ -19,6 +19,15 @@ import {
   type HostedSeatWithdrawResult,
 } from "./seatRequest";
 import {
+  parseAgentInviteAnswer,
+  parseAgentInviteList,
+  parseAgentInviteWithCode,
+  type AgentInviteDraft,
+  type AgentInviteListResult,
+  type AgentInviteResult,
+  type AgentInviteWithCodeResult,
+} from "./agentInvite";
+import {
   parseQuickAddApprove,
   parseQuickAddList,
   type QuickAddApproveResult,
@@ -610,6 +619,53 @@ export async function listAddableHostedTeamAgents(
     method: "GET",
   });
   return res === null ? { kind: "failed" } : parseQuickAddList(res.status, res.jsonOrNull(), channelId);
+}
+
+// ---- 미리 승인한 초대 (ADR-0162 증보 18 · #8079 / #8153) -------------------
+// 던지지 않고 닫힌 결과(`./agentInvite`)를 돌려준다. `cache: "no-store"`, 로그 0.
+// 만들기와 새로 복사의 답에만 코드가 있다. 부르는 쪽은 그 답을 쿼리 · mutation 캐시에 두지 않는다.
+
+export function agentInvitesQueryKey(workspaceId: string, channelId: string) {
+  return ["hosted-agents", "agent-invites", workspaceId, channelId] as const;
+}
+
+function inviteCollection(workspaceId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(workspaceId)}/agent-invites`;
+}
+
+export async function createAgentInvite(
+  workspaceId: string,
+  channelId: string,
+  { displayName, handle }: AgentInviteDraft
+): Promise<AgentInviteWithCodeResult> {
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/agent-invites`;
+  const res = await seatExchange(path, { method: "POST", body: JSON.stringify({ displayName, handle }) });
+  return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
+}
+
+export async function listAgentInvites(workspaceId: string, channelId: string): Promise<AgentInviteListResult> {
+  const path = `${inviteCollection(workspaceId)}?channelId=${encodeURIComponent(channelId)}`;
+  const res = await seatExchange(path, { method: "GET" });
+  return res === null ? { kind: "failed" } : parseAgentInviteList(res.status, res.jsonOrNull());
+}
+
+export async function getAgentInvite(workspaceId: string, inviteId: string): Promise<AgentInviteResult> {
+  const res = await seatExchange(`${inviteCollection(workspaceId)}/${encodeURIComponent(inviteId)}`, { method: "GET" });
+  return res === null ? { kind: "failed" } : parseAgentInviteAnswer(res.status, res.jsonOrNull());
+}
+
+/** 본문이 없다. 이미 끝난 초대는 같은 답이다. */
+export async function cancelAgentInvite(workspaceId: string, inviteId: string): Promise<AgentInviteResult> {
+  const path = `${inviteCollection(workspaceId)}/${encodeURIComponent(inviteId)}/cancel`;
+  const res = await seatExchange(path, { method: "POST" });
+  return res === null ? { kind: "failed" } : parseAgentInviteAnswer(res.status, res.jsonOrNull());
+}
+
+/** 본문이 없다. 앞의 초대를 닫고 같은 에이전트의 새 초대와 코드를 준다. */
+export async function renewAgentInvite(workspaceId: string, inviteId: string): Promise<AgentInviteWithCodeResult> {
+  const path = `${inviteCollection(workspaceId)}/${encodeURIComponent(inviteId)}/renew`;
+  const res = await seatExchange(path, { method: "POST" });
+  return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
 }
 
 /** POST …/channels/{channel}/hosted-team-agents/{connection}/approve — 닫힌 1키 본문. */
