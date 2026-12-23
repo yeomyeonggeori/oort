@@ -118,6 +118,10 @@ export const SHELL = {
   /** 알약 오른쪽 가장자리와 + 사이의 틈(한 묶음 고정 8pt). */
   plusGap: 8,
   fadeHeight: 150,
+  /** 홈의 거르기 줄이 탭바 위에 설 때. */
+  fadeTall: 210,
+  /** 그 줄이 차지하는 높이(알약 38 + 위아래 숨). 목록 끝을 이만큼 더 비운다. */
+  dockHeight: 48,
   dot: 17,
   /** 홈의 안 읽음 점 — 수를 못 그리는 자리라 알약보다 작다. 고리는 같은 2. */
   unreadDot: 10,
@@ -214,9 +218,12 @@ export function Canvas({children}: {children: React.ReactNode}): React.JSX.Eleme
 }
 
 /** 목록이 탭바 밑으로 녹아드는 페이드. 누름을 가로채지 않는다. */
-export function ScrollFade(): React.JSX.Element {
+export function ScrollFade({tall = false}: {
+  /** 탭바 위에 한 줄(홈의 거르기)이 더 있다. */
+  tall?: boolean;
+}): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  return <View pointerEvents="none" style={styles.fade} testID="shell-fade" />;
+  return <View pointerEvents="none" style={[styles.fade, tall && styles.fadeTall]} testID="shell-fade" />;
 }
 
 // ---- 떠 있는 알약 탭바 --------------------------------------------------------
@@ -642,6 +649,7 @@ const buildStyles = (color: Palette) =>
             experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0%, ${color.bg} 46%, ${color.canvasBottom} 100%)`,
           }),
     },
+    fadeTall: {height: SHELL.fadeTall},
     fade: {
       position: 'absolute',
       left: 0,

@@ -506,6 +506,39 @@ export const catalog: MessageCatalog = {
       "value": "숨긴 대화 목록 닫기"
     }
   ],
+  "sidebar.latest.approval": [
+    {
+      "type": 0,
+      "value": "승인 요청"
+    }
+  ],
+  "sidebar.latest.card": [
+    {
+      "type": 0,
+      "value": "카드"
+    }
+  ],
+  "sidebar.latest.inviteLink": [
+    {
+      "type": 0,
+      "value": "초대 링크"
+    }
+  ],
+  "sidebar.latest.videos": [
+    {
+      "type": 0,
+      "value": "동영상 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
   "sidebar.list.phoneEmpty": [
     {
       "type": 0,

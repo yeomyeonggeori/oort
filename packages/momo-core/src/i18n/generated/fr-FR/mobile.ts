@@ -603,6 +603,302 @@ export const catalog: MessageCatalog = {
       "value": "Ouverture du menu de partage"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "Voir les "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " canaux"
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "Canaux"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "Notifications désactivées"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "Épinglé en haut"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "Marqué comme lu"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "Notifications activées"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "Désépinglé"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "Marqué comme non lu"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "Rien pour l’instant"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "Tout est lu"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "Échec de la modification. Réessayez."
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "label"
+            },
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conversation non lue"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "label"
+            },
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conversations non lues"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "Filtrer les conversations"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "Aller à une lettre"
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouveau message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nouveaux messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "Aucun message pour l’instant"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les messages"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "Personnes"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "Épingler"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "Conversations épinglées"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez plus rien épingler."
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "Lu"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "Tout voir"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "Non lus"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "Agents non lus"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "Canaux non lus"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "Personnes non lues"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "Désépingler"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "Non lus"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "En attente de vous : "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " travaille"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "Hier"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,

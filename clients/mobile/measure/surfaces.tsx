@@ -243,6 +243,7 @@ import {PinApprovalSurface} from './pinApproval';
 import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
 import {ASK_RAIL, seedQuickAsk} from './quickAsk';
+import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
 import {ShareAttachSurface} from './shareAttachment';
 
 import TeamBoardScreen from '../src/screens/TeamBoardScreen';
@@ -5050,6 +5051,27 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <Shell />
         </RealtimeContext.Provider>
       );
+    // #8126: 첫 화면 2판(마지막 글이 있는 서버).
+    case 'shell-latest':
+    case 'shell-latest-live':
+    case 'shell-latest-few':
+    case 'shell-latest-read':
+    case 'shell-latest-busy':
+    case 'shell-latest-fail':
+      return (
+        <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+          <Shell />
+        </RealtimeContext.Provider>
+      );
+    // 폰에 실린 다른 언어: 알약 넷 · 제목 · 밀기 단추가 자리에 드는가.
+    case 'shell-latest-en':
+      return (
+        <MobileLocaleProvider createController={releaseNotesEn}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <Shell />
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
     case 'shell-home':
     case 'shell-home-idle':
     case 'shell-home-browse':
@@ -7707,6 +7729,13 @@ function seedShell(surface: string): void {
     harnessClient.setQueryData(SIGNING_REQUIRED_QUERY_KEY(ADE_WS), false);
   }
 
+  if (surface.startsWith('shell-latest')) {
+    seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
+    markAgentWorking({memberId: 'a-route', channelId: 'ch-ship', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    if (!surface.endsWith('-few')) markAgentWorking({memberId: 'a-recipe', channelId: 'ch-recipe', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    forceNetwork(true);
+    return;
+  }
   if (surface.startsWith('shell-ask')) {
     seedQuickAsk(harnessClient, surface, ADE_WS, SELF);
     forceNetwork(true);

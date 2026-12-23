@@ -967,6 +967,302 @@ export const catalog: MessageCatalog = {
       "value": "Opening share sheet"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "See all "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " channels"
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "Channels"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "Muted"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "Pinned to the top"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "Marked as read"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "Unmuted"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "Unpinned"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "Marked as unread"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "Nothing here yet"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "All caught up"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "That didn’t work. Try again."
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "label"
+            },
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unread conversation"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "label"
+            },
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unread conversations"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "Filter conversations"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "Jump by letter"
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "Open"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "No messages yet"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load messages"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "People"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "Pin"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "Pinned conversations"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "You can’t pin any more."
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "Read"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "Show all"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "Unread"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "Unread agents"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "Unread channels"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "Unread people"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "Unpin"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "Unread"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "Waiting on you: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is working"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "Yesterday"
+    }
+  ],
   "mobile.huddleBand.alone": [
     {
       "type": 1,

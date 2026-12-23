@@ -122,6 +122,41 @@ export const messageKeys = [
   "mobile.fileCard.share",
   "mobile.fileCard.shareNamed",
   "mobile.fileCard.sharing",
+  "mobile.home.agents",
+  "mobile.home.allChannels",
+  "mobile.home.channels",
+  "mobile.home.didMute",
+  "mobile.home.didPin",
+  "mobile.home.didRead",
+  "mobile.home.didUnmute",
+  "mobile.home.didUnpin",
+  "mobile.home.didUnread",
+  "mobile.home.emptyKind",
+  "mobile.home.emptyUnread",
+  "mobile.home.failed",
+  "mobile.home.filterCount",
+  "mobile.home.filterGroup",
+  "mobile.home.index",
+  "mobile.home.newPosts",
+  "mobile.home.open",
+  "mobile.home.peekEmpty",
+  "mobile.home.peekFailed",
+  "mobile.home.people",
+  "mobile.home.pin",
+  "mobile.home.pins",
+  "mobile.home.pinsFull",
+  "mobile.home.read",
+  "mobile.home.showAll",
+  "mobile.home.titleUnread",
+  "mobile.home.titleUnreadAgents",
+  "mobile.home.titleUnreadChannels",
+  "mobile.home.titleUnreadPeople",
+  "mobile.home.undo",
+  "mobile.home.unpin",
+  "mobile.home.unread",
+  "mobile.home.waiting",
+  "mobile.home.working",
+  "mobile.home.yesterday",
   "mobile.huddleBand.alone",
   "mobile.huddleBand.cancel",
   "mobile.huddleBand.lost",
@@ -421,6 +456,52 @@ export const argumentSpecs = {
     "name": "string"
   },
   "mobile.fileCard.sharing": {},
+  "mobile.home.agents": {},
+  "mobile.home.allChannels": {
+    "count": "number"
+  },
+  "mobile.home.channels": {},
+  "mobile.home.didMute": {},
+  "mobile.home.didPin": {},
+  "mobile.home.didRead": {},
+  "mobile.home.didUnmute": {},
+  "mobile.home.didUnpin": {},
+  "mobile.home.didUnread": {},
+  "mobile.home.emptyKind": {},
+  "mobile.home.emptyUnread": {},
+  "mobile.home.failed": {},
+  "mobile.home.filterCount": {
+    "count": "number",
+    "label": "string"
+  },
+  "mobile.home.filterGroup": {},
+  "mobile.home.index": {},
+  "mobile.home.newPosts": {
+    "count": "number"
+  },
+  "mobile.home.open": {},
+  "mobile.home.peekEmpty": {},
+  "mobile.home.peekFailed": {},
+  "mobile.home.people": {},
+  "mobile.home.pin": {},
+  "mobile.home.pins": {},
+  "mobile.home.pinsFull": {},
+  "mobile.home.read": {},
+  "mobile.home.showAll": {},
+  "mobile.home.titleUnread": {},
+  "mobile.home.titleUnreadAgents": {},
+  "mobile.home.titleUnreadChannels": {},
+  "mobile.home.titleUnreadPeople": {},
+  "mobile.home.undo": {},
+  "mobile.home.unpin": {},
+  "mobile.home.unread": {},
+  "mobile.home.waiting": {
+    "count": "number"
+  },
+  "mobile.home.working": {
+    "name": "string"
+  },
+  "mobile.home.yesterday": {},
   "mobile.huddleBand.alone": {
     "elapsed": "string"
   },
@@ -704,6 +785,41 @@ export interface MessageArgs {
   "mobile.fileCard.share": Record<string, never>;
   "mobile.fileCard.shareNamed": { name: string };
   "mobile.fileCard.sharing": Record<string, never>;
+  "mobile.home.agents": Record<string, never>;
+  "mobile.home.allChannels": { count: number };
+  "mobile.home.channels": Record<string, never>;
+  "mobile.home.didMute": Record<string, never>;
+  "mobile.home.didPin": Record<string, never>;
+  "mobile.home.didRead": Record<string, never>;
+  "mobile.home.didUnmute": Record<string, never>;
+  "mobile.home.didUnpin": Record<string, never>;
+  "mobile.home.didUnread": Record<string, never>;
+  "mobile.home.emptyKind": Record<string, never>;
+  "mobile.home.emptyUnread": Record<string, never>;
+  "mobile.home.failed": Record<string, never>;
+  "mobile.home.filterCount": { count: number; label: string };
+  "mobile.home.filterGroup": Record<string, never>;
+  "mobile.home.index": Record<string, never>;
+  "mobile.home.newPosts": { count: number };
+  "mobile.home.open": Record<string, never>;
+  "mobile.home.peekEmpty": Record<string, never>;
+  "mobile.home.peekFailed": Record<string, never>;
+  "mobile.home.people": Record<string, never>;
+  "mobile.home.pin": Record<string, never>;
+  "mobile.home.pins": Record<string, never>;
+  "mobile.home.pinsFull": Record<string, never>;
+  "mobile.home.read": Record<string, never>;
+  "mobile.home.showAll": Record<string, never>;
+  "mobile.home.titleUnread": Record<string, never>;
+  "mobile.home.titleUnreadAgents": Record<string, never>;
+  "mobile.home.titleUnreadChannels": Record<string, never>;
+  "mobile.home.titleUnreadPeople": Record<string, never>;
+  "mobile.home.undo": Record<string, never>;
+  "mobile.home.unpin": Record<string, never>;
+  "mobile.home.unread": Record<string, never>;
+  "mobile.home.waiting": { count: number };
+  "mobile.home.working": { name: string };
+  "mobile.home.yesterday": Record<string, never>;
   "mobile.huddleBand.alone": { elapsed: string };
   "mobile.huddleBand.cancel": Record<string, never>;
   "mobile.huddleBand.lost": Record<string, never>;

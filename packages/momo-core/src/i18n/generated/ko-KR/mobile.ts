@@ -959,6 +959,248 @@ export const catalog: MessageCatalog = {
       "value": "공유 창 여는 중"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "채널 모두 보기 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "채널"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "알림을 껐어요"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "위에 고정했어요"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "읽었어요"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "알림을 켰어요"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "고정을 풀었어요"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "안 읽음으로 바꿨어요"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "아직 없어요"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "다 읽었어요"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 해 주세요."
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 대화 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "대화 거르기"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "차례로 찾기"
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 0,
+      "value": "새 글 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "보기"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "아직 글이 없어요"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "글을 불러오지 못했어요"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "사람"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "고정"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "고정한 대화"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "더 고정할 수 없어요."
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "읽음"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "모두 보기"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "안 읽은 대화"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "안 읽은 에이전트"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "안 읽은 채널"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "안 읽은 1:1"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "고정 풀기"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "안 읽음"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "나를 기다리는 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 작업 중"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "어제"
+    }
+  ],
   "mobile.huddleBand.alone": [
     {
       "type": 1,

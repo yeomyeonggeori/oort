@@ -28,5 +28,9 @@
   "sidebar.turn.activityApprovalSuffix": " 正在等待批准{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " 正在回复{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": " 正在排队{josa, select, final {} other {}}",
-  "sidebar.now.stepWaiting": "等待决定"
+  "sidebar.now.stepWaiting": "等待决定",
+  "sidebar.latest.videos": "{count, number} 个视频",
+  "sidebar.latest.approval": "审批请求",
+  "sidebar.latest.inviteLink": "邀请链接",
+  "sidebar.latest.card": "卡片"
 }

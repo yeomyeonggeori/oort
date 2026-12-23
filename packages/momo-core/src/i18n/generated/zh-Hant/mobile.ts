@@ -603,6 +603,248 @@ export const catalog: MessageCatalog = {
       "value": "正在開啟分享選單"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "查看全部頻道 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "頻道"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "已關閉通知"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "已釘選到最上方"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "已標為已讀"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "已開啟通知"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "已取消釘選"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "已標為未讀"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "還沒有內容"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "全部已讀"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "沒有成功，請再試一次。"
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個未讀對話"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "篩選對話"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "按首字尋找"
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 0,
+      "value": "新訊息 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "還沒有訊息"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "無法載入訊息"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "釘選"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "已釘選的對話"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "無法再釘選更多。"
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "已讀"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "查看全部"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "未讀對話"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "未讀代理"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "未讀頻道"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "未讀私訊"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "復原"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "取消釘選"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "未讀"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "等你處理 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 正在工作"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "昨天"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,

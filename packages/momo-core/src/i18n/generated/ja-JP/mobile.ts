@@ -595,6 +595,248 @@ export const catalog: MessageCatalog = {
       "value": "共有シートを開いています"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "チャンネルをすべて見る "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "チャンネル"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "通知をオフにしました"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "上にピン留めしました"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "既読にしました"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "通知をオンにしました"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "ピンを外しました"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "未読にしました"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "まだありません"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "すべて読みました"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、未読の会話"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "会話を絞り込む"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "頭文字で探す"
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 0,
+      "value": "新着 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "まだメッセージがありません"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "メッセージを読み込めませんでした"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "メンバー"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "ピン留め"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "ピン留めした会話"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "これ以上ピン留めできません。"
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "既読"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "すべて見る"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "未読の会話"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "未読のエージェント"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "未読チャンネル"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "未読の個別会話"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "ピンを外す"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "未読"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "あなた待ち "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "が作業中"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "昨日"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,

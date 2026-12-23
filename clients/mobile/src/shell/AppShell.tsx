@@ -78,6 +78,7 @@ import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/mode
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
 import SidebarScreen from '../screens/SidebarScreen';
+import {createHomeDock, HomeDockHost, HomeDockProvider} from './HomeDock';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
 import WorkItemsScreen from '../screens/WorkItemsScreen';
 import {WORK_ITEMS_LEDGER_ENABLED} from '@momo/core/features/workItems/model';
@@ -101,7 +102,6 @@ import {
   Canvas,
   ConversationTabs,
   coveredProps,
-  ScrollFade,
   ShellBottomBar,
   TabBarClearanceProvider,
 } from './ShellChrome';
@@ -347,10 +347,16 @@ export function Shell({
     [],
   );
   // 탭 하나를 고른다. + 메뉴가 열려 있었다면 함께 접는다.
+  const coveredRef = useRef(false);
+  const [homeTap, setHomeTap] = useState(0);
+  const [homeDock] = useState(createHomeDock);
+  const atHome = nav.tab === 'home';
   const selectTab = useCallback((tab: Tab) => {
     setCreate(null);
+    // 홈에서 홈을 다시 누른 것이다. 대화 안의 하단 줄에서 누른 홈은 돌아가는 것이라 세지 않는다.
+    if (tab === 'home' && atHome && !coveredRef.current) setHomeTap(count => count + 1);
     dispatch({type: 'selectTab', tab});
-  }, []);
+  }, [atHome]);
   const onOpenAgentList = useCallback(
     () => dispatch({type: 'openAgentList'}),
     [],
@@ -554,6 +560,7 @@ export function Shell({
     nav.channelBrowse !== null ||
     nav.channelPreview !== null ||
     nav.teamMemoryGrants;
+  coveredRef.current = covered;
   // 설정 위에 다른 층이 얹히면(알림 입구 등) 설정은 더 이상 VoiceOver 의 모달 경계가 아니다.
   const settingsOnTop =
     nav.settings &&
@@ -673,9 +680,12 @@ export function Shell({
       <TabBarClearanceProvider>
         <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
+            <HomeDockProvider value={homeDock}>
             <TopBandSurfaceScope surfaceId="tab:home">
               <SidebarScreen
                 active={nav.tab === 'home'}
+                visible={nav.tab === 'home' && !covered}
+                homeTap={homeTap}
                 openChannelId={nav.conversation?.channelId ?? null}
                 onOpenConversation={onOpenConversation}
                 onOpenSearch={onOpenSearch}
@@ -691,6 +701,7 @@ export function Shell({
                 onDismissNotificationNotice={dismissCombinedNotificationNotice}
               />
             </TopBandSurfaceScope>
+            </HomeDockProvider>
           </TabPane>
           <TabPane active={nav.tab === 'inbox'}>
             <TopBandSurfaceScope surfaceId="tab:inbox">
@@ -721,7 +732,7 @@ export function Shell({
         </View>
       </TabBarClearanceProvider>
 
-      <ScrollFade />
+      <HomeDockHost dock={homeDock} active={nav.tab === 'home'} covered={covered} />
       <ShellBottomBar
         current={nav.tab}
         inboxCount={needsMe.total}

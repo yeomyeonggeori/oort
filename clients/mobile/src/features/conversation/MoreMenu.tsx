@@ -30,6 +30,8 @@ import type {PressDragSink} from './useLongPress';
 export interface MenuOrigin {
   anchor: {x: number; y: number; width: number; height: number};
   held: React.ReactNode;
+  /** `held` 가 누를 수 있는 카드(홈의 미리 보기)일 때. 메뉴를 다 닫은 뒤에 부른다. */
+  heldPress?: {label: string; run: () => void};
 }
 
 export interface MoreMenuRow {
@@ -123,6 +125,7 @@ function Menu({
   const rowHeight = Math.max(PRESS_MENU.rowHeight, line.heading * scale + 2 * space.sm);
   const estimate =
     view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
+  const heldPress = confirm === null ? origin?.heldPress : undefined;
   const locked = confirm?.kind === 'dm' && confirm.step.pending;
 
   const press = (row: MoreMenuRow) => (menu: PressMenuControl) =>
@@ -140,6 +143,7 @@ function Menu({
       exact
       anchor={origin?.anchor ?? null}
       held={origin?.held}
+      heldPress={heldPress === undefined ? undefined : {label: heldPress.label, run: menu => menu.closeThen(heldPress.run)}}
       end={end}
       start={0}
       strip={NO_STRIP}

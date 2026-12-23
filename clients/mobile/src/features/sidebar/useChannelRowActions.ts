@@ -148,7 +148,10 @@ export interface ChannelRowActions {
   /** `gesture` 를 생략하면 길게 누르기다(사이드바 행이 그대로 `onOpenActions={open}` 으로 넘긴다). */
   open: (target: ChannelRowTarget, gesture?: RowActionsOpenGesture) => void;
   close: () => void;
-  run: (target: ChannelRowTarget, key: ChannelActionKey) => void;
+  /**
+   * `quiet` 를 주면 결과를 메뉴 대신 부른 쪽에 말한다(홈의 밀기, #8126) — 실패를 말하려고 메뉴를 열지 않는다. 읽음 · 안 읽음 · 알림에만 듣는다.
+   */
+  run: (target: ChannelRowTarget, key: ChannelActionKey, quiet?: (ok: boolean) => void) => void;
   confirmLeave: () => void;
   cancelLeave: () => void;
   confirmDmLeave: () => void;
@@ -258,13 +261,14 @@ export function useChannelRowActions(
       failure: string,
       work: () => Promise<void>,
       doneMessage: string,
+      quiet?: (ok: boolean) => void,
     ) => {
       setPending(previous => new Set(previous).add(key));
       try {
         await work();
-        if (mounted.current) succeeded(doneMessage);
+        if (mounted.current) quiet ? quiet(true) : succeeded(doneMessage);
       } catch {
-        if (mounted.current) failed(target, failure);
+        if (mounted.current) quiet ? quiet(false) : failed(target, failure);
       } finally {
         if (mounted.current) {
           setPending(previous => {
@@ -294,7 +298,7 @@ export function useChannelRowActions(
   );
 
   const run = useCallback(
-    (target: ChannelRowTarget, key: ChannelActionKey) => {
+    (target: ChannelRowTarget, key: ChannelActionKey, quiet?: (ok: boolean) => void) => {
       if (!PHONE_CHANNEL_ACTION_KEYS.has(key)) return;
       const channel: Pick<Channel, 'id'> = target.channel;
       switch (key) {
@@ -328,6 +332,7 @@ export function useChannelRowActions(
             formatMessage(CHANNEL_MARK_READ_FAILURE_KEY),
             () => markRead(channel.id, state.latestSeq, 'mark_read_menu'),
             formatMessage('channels.rowReceipt.markRead'),
+            quiet,
           );
           return;
         }
@@ -345,6 +350,7 @@ export function useChannelRowActions(
                 markUnreadBeforeSeq: state.latestSeq,
               }),
             formatMessage('channels.rowReceipt.markUnread'),
+            quiet,
           );
           return;
         }
@@ -381,6 +387,7 @@ export function useChannelRowActions(
               }
             },
             next ? formatMessage('channels.rowReceipt.mute') : formatMessage('channels.rowReceipt.unmute'),
+            quiet,
           );
           return;
         }
