@@ -772,6 +772,520 @@ export const catalog: MessageCatalog = {
       "value": "等待批准"
     }
   ],
+  "hostedAgents.invite.action": [
+    {
+      "type": 0,
+      "value": "邀请"
+    }
+  ],
+  "hostedAgents.invite.adminOnly": [
+    {
+      "type": 0,
+      "value": "只有所有者和管理员可以邀请。"
+    }
+  ],
+  "hostedAgents.invite.arrival": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 邀请了 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.callHint": [
+    {
+      "type": 0,
+      "value": "用 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 呼叫。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.cancel": [
+    {
+      "type": 0,
+      "value": "取消邀请"
+    }
+  ],
+  "hostedAgents.invite.cancelFailed": [
+    {
+      "type": 0,
+      "value": "取消失败，请重试。"
+    }
+  ],
+  "hostedAgents.invite.cancelledBody": [
+    {
+      "type": 0,
+      "value": "无法再使用此邀请加入。"
+    }
+  ],
+  "hostedAgents.invite.cancelledTitle": [
+    {
+      "type": 0,
+      "value": "邀请已取消"
+    }
+  ],
+  "hostedAgents.invite.channelArchived": [
+    {
+      "type": 0,
+      "value": "此频道已归档，无法邀请。"
+    }
+  ],
+  "hostedAgents.invite.channelChange": [
+    {
+      "type": 0,
+      "value": "更改"
+    }
+  ],
+  "hostedAgents.invite.channelChangeAria": [
+    {
+      "type": 0,
+      "value": "更改要邀请到的频道"
+    }
+  ],
+  "hostedAgents.invite.channelConfidential": [
+    {
+      "type": 0,
+      "value": "无法邀请到机密频道。"
+    }
+  ],
+  "hostedAgents.invite.channelHasGuests": [
+    {
+      "type": 0,
+      "value": "无法邀请到有访客的频道。"
+    }
+  ],
+  "hostedAgents.invite.channelNotEligible": [
+    {
+      "type": 0,
+      "value": "无法邀请到此频道。"
+    }
+  ],
+  "hostedAgents.invite.channelNotListed": [
+    {
+      "type": 0,
+      "value": "只能邀请到在浏览中显示的公开频道。"
+    }
+  ],
+  "hostedAgents.invite.closedAgent": [
+    {
+      "type": 0,
+      "value": "此智能体已停用或归档。"
+    }
+  ],
+  "hostedAgents.invite.closedDisabled": [
+    {
+      "type": 0,
+      "value": "此服务器已关闭邀请功能。"
+    }
+  ],
+  "hostedAgents.invite.closedInviter": [
+    {
+      "type": 0,
+      "value": "邀请人已不能邀请到此频道。"
+    }
+  ],
+  "hostedAgents.invite.closedReused": [
+    {
+      "type": 0,
+      "value": "邀请被使用了两次，已关闭。没有智能体加入。"
+    }
+  ],
+  "hostedAgents.invite.closedTimeout": [
+    {
+      "type": 0,
+      "value": "10 分钟内未连接，已关闭。"
+    }
+  ],
+  "hostedAgents.invite.closedTitle": [
+    {
+      "type": 0,
+      "value": "邀请已关闭"
+    }
+  ],
+  "hostedAgents.invite.closeNote": [
+    {
+      "type": 0,
+      "value": "关闭窗口后仍可加入。"
+    }
+  ],
+  "hostedAgents.invite.copied": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "hostedAgents.invite.copy": [
+    {
+      "type": 0,
+      "value": "复制邀请"
+    }
+  ],
+  "hostedAgents.invite.copyAgain": [
+    {
+      "type": 0,
+      "value": "再次复制"
+    }
+  ],
+  "hostedAgents.invite.copyFailed": [
+    {
+      "type": 0,
+      "value": "复制失败，请点击“再次复制”。"
+    }
+  ],
+  "hostedAgents.invite.correct": [
+    {
+      "type": 0,
+      "value": "是正确的"
+    }
+  ],
+  "hostedAgents.invite.enteredAt": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 加入"
+    }
+  ],
+  "hostedAgents.invite.enteredTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 已加入"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.evict": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "hostedAgents.invite.evictAndInvite": [
+    {
+      "type": 0,
+      "value": "移除并重新邀请"
+    }
+  ],
+  "hostedAgents.invite.evictAria": [
+    {
+      "type": 0,
+      "value": "移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.evictBody": [
+    {
+      "type": 0,
+      "value": "将立即断开连接。如需再次呼叫，请重新邀请。"
+    }
+  ],
+  "hostedAgents.invite.evictFailed": [
+    {
+      "type": 0,
+      "value": "移除失败，请重试。"
+    }
+  ],
+  "hostedAgents.invite.evicting": [
+    {
+      "type": 0,
+      "value": "正在移除"
+    }
+  ],
+  "hostedAgents.invite.evictTitle": [
+    {
+      "type": 0,
+      "value": "要移除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 吗？"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.expiredBody": [
+    {
+      "type": 0,
+      "value": "1 小时内未使用，已关闭。"
+    }
+  ],
+  "hostedAgents.invite.expiredTitle": [
+    {
+      "type": 0,
+      "value": "邀请已过期"
+    }
+  ],
+  "hostedAgents.invite.failed": [
+    {
+      "type": 0,
+      "value": "邀请失败，请重试。"
+    }
+  ],
+  "hostedAgents.invite.genericDetail": [
+    {
+      "type": 0,
+      "value": "使用 MCP 的智能体"
+    }
+  ],
+  "hostedAgents.invite.joining": [
+    {
+      "type": 0,
+      "value": "正在加入"
+    }
+  ],
+  "hostedAgents.invite.limitReached": [
+    {
+      "type": 0,
+      "value": "目前无法再邀请。请取消未使用的邀请，或明天再试。"
+    }
+  ],
+  "hostedAgents.invite.nameInvalid": [
+    {
+      "type": 0,
+      "value": "无法使用此名称，请换一个。"
+    }
+  ],
+  "hostedAgents.invite.nameLabel": [
+    {
+      "type": 0,
+      "value": "名称"
+    }
+  ],
+  "hostedAgents.invite.newCopy": [
+    {
+      "type": 0,
+      "value": "复制新邀请"
+    }
+  ],
+  "hostedAgents.invite.notInChannel": [
+    {
+      "type": 0,
+      "value": "只有此频道的成员可以邀请。"
+    }
+  ],
+  "hostedAgents.invite.offline": [
+    {
+      "type": 0,
+      "value": "当前离线，暂时无法邀请。"
+    }
+  ],
+  "hostedAgents.invite.once": [
+    {
+      "type": 0,
+      "value": "1 小时内仅可使用一次。"
+    }
+  ],
+  "hostedAgents.invite.open": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "hostedAgents.invite.otherWay": [
+    {
+      "type": 0,
+      "value": "用其他方式连接"
+    }
+  ],
+  "hostedAgents.invite.outsideGroup": [
+    {
+      "type": 0,
+      "value": "在别处使用的智能体"
+    }
+  ],
+  "hostedAgents.invite.paste": [
+    {
+      "type": 0,
+      "value": "这是 oort 频道 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 的邀请。请按照下面地址中的说明加入，然后在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 里用一句话打个招呼。"
+    }
+  ],
+  "hostedAgents.invite.pasteTitle": [
+    {
+      "type": 0,
+      "value": "请粘贴到 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.reads": [
+    {
+      "type": 0,
+      "value": "被呼叫或有人回复它时才会读取。"
+    }
+  ],
+  "hostedAgents.invite.readsNot": [
+    {
+      "type": 0,
+      "value": "不会读取以前的对话。"
+    }
+  ],
+  "hostedAgents.invite.reusedBody": [
+    {
+      "type": 0,
+      "value": "第二次已被阻止。请确认先加入的 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 是否正确。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.reusedTitle": [
+    {
+      "type": 0,
+      "value": "同一邀请被再次使用"
+    }
+  ],
+  "hostedAgents.invite.teamAi": [
+    {
+      "type": 0,
+      "value": "团队 AI"
+    }
+  ],
+  "hostedAgents.invite.teamGroup": [
+    {
+      "type": 0,
+      "value": "我们的团队"
+    }
+  ],
+  "hostedAgents.invite.title": [
+    {
+      "type": 0,
+      "value": "邀请 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.waiting": [
+    {
+      "type": 0,
+      "value": "等待中 · 还剩 "
+    },
+    {
+      "type": 1,
+      "value": "minutes"
+    },
+    {
+      "type": 0,
+      "value": " 分钟"
+    }
+  ],
   "hostedAgents.list.create": [
     {
       "type": 0,
