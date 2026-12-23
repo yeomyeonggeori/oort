@@ -121,6 +121,21 @@ export const CONV_ICONS = {
   // 글 꼬리 「명령줄에서」 표지(#7454, ADR-0216 D8 · S7). Lucide `terminal`(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로 —
   // polyline `4 17 10 11 4 5` + line `12,19→20,19`)을 같은 레시피(선 1.8, viewBox 24, 12pt 의 1·2·3배: `rsvg-convert -w <12|24|36>`)로 옮겨 담았다.
   terminal: require('./terminal12.png') as ImageSourcePropType,
+  // 꾹 누르기 메뉴(#8126, 확정 시안 phone-ui-a). Lucide `message-square` · `copy` · `pencil` · `ellipsis` · `pin` · `pin-off` · `trash-2` ·
+  // `chevron-left` · 신호 글의 `pause` · `hand` · `undo-2`(20pt)와 `smile-plus`(18pt, 스레드 원글의 반응 더하기). ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로를 같은 레시피(선 1.8,
+  // viewBox 24, `rsvg-convert` 1·2·3배)로 옮겨 담았다.
+  thread: require('./message-square20.png') as ImageSourcePropType,
+  copy: require('./copy20.png') as ImageSourcePropType,
+  pencil: require('./pencil20.png') as ImageSourcePropType,
+  more: require('./ellipsis20.png') as ImageSourcePropType,
+  pin: require('./pin20.png') as ImageSourcePropType,
+  unpin: require('./pin-off20.png') as ImageSourcePropType,
+  trash: require('./trash20.png') as ImageSourcePropType,
+  back: require('./chevron-left20.png') as ImageSourcePropType,
+  pause: require('./pause20.png') as ImageSourcePropType,
+  takeOver: require('./hand20.png') as ImageSourcePropType,
+  revert: require('./undo20.png') as ImageSourcePropType,
+  smilePlus: require('./smile-plus18.png') as ImageSourcePropType,
 } as const;
 
 export type ConvIconName = keyof typeof CONV_ICONS;
@@ -150,6 +165,18 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   headphones: 20,
   micOff: 14,
   terminal: 12,
+  thread: 20,
+  copy: 20,
+  pencil: 20,
+  more: 20,
+  pin: 20,
+  unpin: 20,
+  trash: 20,
+  back: 20,
+  pause: 20,
+  takeOver: 20,
+  revert: 20,
+  smilePlus: 18,
 };
 
 // ---- + 메뉴 아이콘 넷 (DS2-2b #2750) -----------------------------------------

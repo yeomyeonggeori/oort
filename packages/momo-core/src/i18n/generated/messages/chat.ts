@@ -10,9 +10,7 @@ export const messageKeys = [
   "chat.actionSheet.dismiss",
   "chat.actionSheet.edit",
   "chat.actionSheet.empty",
-  "chat.actionSheet.quickReactions",
   "chat.actionSheet.removeReaction",
-  "chat.actionSheet.reply",
   "chat.actionSheet.title",
   "chat.agent.estimated",
   "chat.agent.execution",
@@ -206,6 +204,11 @@ export const messageKeys = [
   "chat.personalCall.sent",
   "chat.pin.back",
   "chat.pin.openOriginal",
+  "chat.pressMenu.back",
+  "chat.pressMenu.copy",
+  "chat.pressMenu.more",
+  "chat.pressMenu.reply",
+  "chat.pressMenu.thread",
   "chat.quote.attachments",
   "chat.quote.draftUnresolved",
   "chat.quote.edited",
@@ -270,9 +273,11 @@ export const messageKeys = [
   "chat.teamDelegate.offline",
   "chat.teamDelegate.sendFailed",
   "chat.thread.dismiss",
+  "chat.thread.inDm",
   "chat.thread.loadFailed",
   "chat.thread.loadFailedDetail",
   "chat.thread.placeholder",
+  "chat.thread.replies",
   "chat.thread.send",
   "chat.thread.title",
   "chat.timeline.agentFallback",
@@ -301,11 +306,9 @@ export const argumentSpecs = {
   "chat.actionSheet.dismiss": {},
   "chat.actionSheet.edit": {},
   "chat.actionSheet.empty": {},
-  "chat.actionSheet.quickReactions": {},
   "chat.actionSheet.removeReaction": {
     "emoji": "string"
   },
-  "chat.actionSheet.reply": {},
   "chat.actionSheet.title": {},
   "chat.agent.estimated": {
     "value": "string"
@@ -613,6 +616,11 @@ export const argumentSpecs = {
     "name": "string",
     "stamp": "string"
   },
+  "chat.pressMenu.back": {},
+  "chat.pressMenu.copy": {},
+  "chat.pressMenu.more": {},
+  "chat.pressMenu.reply": {},
+  "chat.pressMenu.thread": {},
   "chat.quote.attachments": {
     "count": "number"
   },
@@ -729,9 +737,13 @@ export const argumentSpecs = {
   "chat.teamDelegate.offline": {},
   "chat.teamDelegate.sendFailed": {},
   "chat.thread.dismiss": {},
+  "chat.thread.inDm": {
+    "name": "string"
+  },
   "chat.thread.loadFailed": {},
   "chat.thread.loadFailedDetail": {},
   "chat.thread.placeholder": {},
+  "chat.thread.replies": {},
   "chat.thread.send": {},
   "chat.thread.title": {},
   "chat.timeline.agentFallback": {},
@@ -770,9 +782,7 @@ export interface MessageArgs {
   "chat.actionSheet.dismiss": Record<string, never>;
   "chat.actionSheet.edit": Record<string, never>;
   "chat.actionSheet.empty": Record<string, never>;
-  "chat.actionSheet.quickReactions": Record<string, never>;
   "chat.actionSheet.removeReaction": { emoji: string };
-  "chat.actionSheet.reply": Record<string, never>;
   "chat.actionSheet.title": Record<string, never>;
   "chat.agent.estimated": { value: string };
   "chat.agent.execution": { value: string };
@@ -966,6 +976,11 @@ export interface MessageArgs {
   "chat.personalCall.sent": Record<string, never>;
   "chat.pin.back": Record<string, never>;
   "chat.pin.openOriginal": { excerpt: string; name: string; stamp: string };
+  "chat.pressMenu.back": Record<string, never>;
+  "chat.pressMenu.copy": Record<string, never>;
+  "chat.pressMenu.more": Record<string, never>;
+  "chat.pressMenu.reply": Record<string, never>;
+  "chat.pressMenu.thread": Record<string, never>;
   "chat.quote.attachments": { count: number };
   "chat.quote.draftUnresolved": Record<string, never>;
   "chat.quote.edited": Record<string, never>;
@@ -1030,9 +1045,11 @@ export interface MessageArgs {
   "chat.teamDelegate.offline": Record<string, never>;
   "chat.teamDelegate.sendFailed": Record<string, never>;
   "chat.thread.dismiss": Record<string, never>;
+  "chat.thread.inDm": { name: string };
   "chat.thread.loadFailed": Record<string, never>;
   "chat.thread.loadFailedDetail": Record<string, never>;
   "chat.thread.placeholder": Record<string, never>;
+  "chat.thread.replies": Record<string, never>;
   "chat.thread.send": Record<string, never>;
   "chat.thread.title": Record<string, never>;
   "chat.timeline.agentFallback": Record<string, never>;

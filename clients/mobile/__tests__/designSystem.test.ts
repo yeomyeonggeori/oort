@@ -574,10 +574,14 @@ describe('타이포 스윕 — 글자 크기·굵기는 역할 표에서만 나�
    *   `ConnectScreen.tsx` 2  `WELCOME.wordmark` 36 (로고 글자 — 역할 표에 없는 마크 크기)와
    *                          `SAS.digit` 40 (두 화면이 소리 내어 맞춰 보는 숫자 — `display`
    *                          30 보다 한 단 위가 의도다, `font.display` 주석).
+   *   `MessageBody.tsx` 1    스레드 맨 위 원글의 글 18 (#8126, owner 확정 시안) — 본문(16)보다 크고 제목(22)은 아니다.
+   *   `PressMenu.tsx` 1      반응 띠의 이모지 26 — 글자가 아니라 표식(#8126, owner 확정 시안).
    */
   const FONT_REMAINING: Readonly<Record<string, number>> = {
     'design/atoms.tsx': 1,
     'features/conversation/Avatar.tsx': 1,
+    'features/conversation/MessageBody.tsx': 1,
+    'features/conversation/PressMenu.tsx': 1,
     'screens/ConnectScreen.tsx': 2,
   };
 
@@ -620,6 +624,7 @@ describe('타이포 스윕 — 글자 크기·굵기는 역할 표에서만 나�
       'ROW_GLYPH_MAX_SCALE',
       'SAS_MAX_SCALE',
       'STACK_PILL_SCALE',
+      'STRIP_GLYPH_MAX_SCALE',
     ]);
     const stray = sweep(
       /\bmaxFontSizeMultiplier=\{([^}]+)\}/,
