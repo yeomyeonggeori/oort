@@ -344,7 +344,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
-          description: Busy; try the same batch again after `Retry-After`.
+          description: >
+            Busy, or the database did not answer within ten seconds. The batch may still have been counted;
+            send the same batch again after `Retry-After` and it is counted once.
           content:
             application/json:
               schema:
@@ -45590,7 +45592,11 @@ components:
         surface: {type: string, enum: [ios, macos]}
         app_version: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
         build: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
-        sessions: {type: integer, minimum: 0, maximum: 200}
+        sessions:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: A day without a single use has no line; 0 is refused.
         crashed: {type: integer, minimum: 0}
         ended_unknown: {type: integer, minimum: 0}
         screen_lost: {type: integer, minimum: 0}

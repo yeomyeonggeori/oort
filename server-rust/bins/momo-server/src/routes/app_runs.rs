@@ -116,6 +116,8 @@ fn checked(request: AppRunBatchRequest, today: NaiveDate) -> Option<Batch> {
         let down =
             u64::from(line.crashed) + u64::from(line.ended_unknown) + u64::from(line.screen_lost);
         if !(first..=last).contains(&iso_day(&line.day)?)
+            // A line of a day the app was not used says nothing, and could still open a row of 『그 밖의 판』.
+            || line.sessions == 0
             || !version_text(&line.app_version)
             || !version_text(&line.build)
             || down > u64::from(line.sessions)
@@ -358,6 +360,16 @@ mod tests {
         ] {
             assert_eq!(with(|line| line["day"] = json!(day)), None, "{day}");
         }
+        // A day without a single use is not a line.
+        let only = |sessions: u32| {
+            with(|line| {
+                for count in ["crashed", "ended_unknown", "screen_lost"] {
+                    line[count] = json!(0);
+                }
+                line["sessions"] = json!(sessions);
+            })
+        };
+        assert_eq!((only(1), only(0)), (Some(1), None));
         assert_eq!(with(|line| line["device"] = json!("iPhone")), None);
         assert_eq!(
             with(|line| {

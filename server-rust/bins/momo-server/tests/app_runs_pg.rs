@@ -12,13 +12,17 @@
 //! | `two_adds_that_overlap_add_up_and_one_of_them_brings_the_new_version` | D6 | the lock in `add_app_runs` goes, or the sum is read and written back |
 //! | `one_finished_week_and_nothing_else_comes_out_of_the_function` | D5 | the week rule is only in the route, or reads the session's TimeZone |
 //! | `the_purge_takes_whole_weeks_and_old_batches_on_every_weekday` | D6 | a week is cut in the middle, or a day is off by one |
+//! | `after_the_purge_no_row_tells_which_send_wrote_it` | 6절 | the purge leaves the rows it keeps as they were, or writes them in the order they came |
+//! | `adds_and_purges_at_the_same_time_do_not_stop_each_other_or_lose_a_count` | D6 | the purge does not take the lock of the add |
 //! | `no_runtime_role_touches_the_tables_and_only_the_api_runs_the_functions` | D6 | a grant is left in `app-runs-lockdown`, in the migration or after a second bootstrap |
 //! | `only_a_persons_full_session_may_send` | D3 | a narrow credential is let through to the route (that the handler asks for the full session itself is a unit test there) |
+//! | `a_blocked_person_and_one_who_is_gone_send_nothing` | D3 | a suspension or a removal leaves the session alive |
 //! | `only_the_operator_token_reads_and_only_a_finished_week` | D5 · R86 | an admin session opens the read, or the route takes another period |
 //! | `a_bad_body_is_refused_whole_over_http` | D3 | unknown fields are ignored, the body limit goes |
 //! | `made_up_versions_stop_at_the_person_the_workspace_and_the_installation` | D3 | one of the three limits on new versions goes, or an overflow is refused |
 //! | `a_mac_that_was_off_for_ten_days_makes_no_other_row` | D3 | versions are counted per day |
 //! | `a_person_sends_twelve_times_an_hour_and_200_sessions_a_day` | D3 | one of the two goes, or a resend is charged |
+//! | `a_send_the_database_does_not_answer_waits_ten_seconds_and_is_not_lost_or_doubled` | D6 | the call has no time limit, or a late answer is counted again |
 //! | `requests_that_overlap_add_up` | D6 | the add is not one statement in the database |
 //! | `nothing_says_who_sent_it_in_a_table_or_the_audit_log` | D3 | a sender column, an audit row |
 //! | `a_signed_in_app_reads_whether_the_server_takes_app_runs_and_nobody_else_does` | 증보 1 | the field does not follow the switch, or is in an answer without a login |
@@ -83,10 +87,15 @@ const FUNCTIONS: [&str; 3] = [
 async fn clean() -> (PgPool, NaiveDate) {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
-    sqlx::query("TRUNCATE app_run_daily, app_run_batch")
-        .execute(&su)
-        .await
-        .expect("start from empty tables");
+    for statement in [
+        "TRUNCATE app_run_daily, app_run_batch",
+        "DROP FUNCTION IF EXISTS public.runs_test_slow() CASCADE",
+    ] {
+        sqlx::query(statement)
+            .execute(&su)
+            .await
+            .expect("start from empty tables");
+    }
     let now = Utc::now();
     let left = 86_400 - now.timestamp().rem_euclid(86_400);
     if left < 90 {
@@ -259,8 +268,12 @@ fn status_settings() -> StatusSettings {
 
 /// A server of its own: what it remembers about who sent how much starts empty.
 async fn server(enabled: bool, status: StatusSettings) -> String {
+    server_over(momo_app_pool().await, enabled, status).await
+}
+
+async fn server_over(pool: PgPool, enabled: bool, status: StatusSettings) -> String {
     let state = AppState::new(
-        momo_app_pool().await,
+        pool,
         TEST_JWT_SECRET.to_string(),
         common::DEFAULT_REALTIME_URL.to_string(),
     )
@@ -356,6 +369,7 @@ async fn add_refuses_what_d3_refuses_and_keeps_nothing() {
         ("a trailing newline", "build", json!("3112\n")),
         ("letters in the build", "build", json!("3112a")),
         ("201 sessions", "sessions", json!(201)),
+        ("no sessions", "sessions", json!(0)),
         ("more down than used", "crashed", json!(9)),
         ("less than none", "screen_lost", json!(-1)),
         ("no surface", "surface", Value::Null),
@@ -363,6 +377,12 @@ async fn add_refuses_what_d3_refuses_and_keeps_nothing() {
     ] {
         bad.push((what, v4(), with(field, value)));
     }
+    // Made-up versions with nothing in them: no share of the day would stop them, and one row of the other versions
+    // costs the installation that week.
+    let empty: Vec<Value> = (0..4)
+        .map(|n| line(today, "ios", &format!("9.{n}"), "1", [0, 0, 0, 0]))
+        .collect();
+    bad.push(("four versions nobody used", v4(), json!(empty)));
     for (what, batch, lines) in &bad {
         let error = add(&app, batch, lines, (200, 3))
             .await
@@ -405,6 +425,7 @@ async fn add_refuses_what_d3_refuses_and_keeps_nothing() {
         "('ios', 'other', '1', DATE '2026-12-01', 1, 0, 0, 0)",
         "('ios', '1 (kim)', '1', DATE '2026-12-01', 1, 0, 0, 0)",
         "('watch', '1', '1', DATE '2026-12-01', 1, 0, 0, 0)",
+        "('ios', '1', '1', DATE '2026-12-01', 0, 0, 0, 0)",
     ] {
         let error = sqlx::query(&format!("INSERT INTO app_run_daily VALUES {values}"))
             .execute(&su)
@@ -690,6 +711,229 @@ async fn the_purge_takes_whole_weeks_and_old_batches_on_every_weekday() {
             "{today}: exactly the old ones go"
         );
     }
+}
+
+/// (transactions the rows of both tables were written by, rows that also carry a second one, rows in key order)
+async fn written_by(su: &PgPool) -> (i64, i64, bool) {
+    sqlx::query_as(
+        "SELECT count(DISTINCT r.by), count(*) FILTER (WHERE r.also <> '0'), \
+                (SELECT coalesce(array_agg((surface, app_version, build, day) ORDER BY ctid) \
+                        = array_agg((surface, app_version, build, day) ORDER BY surface, app_version, build, day), true) \
+                   FROM app_run_daily) \
+                AND (SELECT coalesce(array_agg(batch ORDER BY ctid) = array_agg(batch ORDER BY batch), true) \
+                       FROM app_run_batch) \
+           FROM (SELECT xmin::text, xmax::text FROM app_run_daily \
+                 UNION ALL SELECT xmin::text, xmax::text FROM app_run_batch) r (by, also)",
+    )
+    .fetch_one(su)
+    .await
+    .expect("read the hidden columns as superuser")
+}
+
+async fn purge(app: &PgPool) -> Result<(i64, i64), sqlx::Error> {
+    sqlx::query_as("SELECT daily_rows, batches FROM momo_app_runs_private.purge_app_runs()")
+        .fetch_one(app)
+        .await
+}
+
+/// PostgreSQL keeps on every row the number of the transaction that wrote it. An app signs in or renews its session and
+/// sends right after, so the number of a count stands next to the number of a session, which names the member.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn after_the_purge_no_row_tells_which_send_wrote_it() {
+    let _lock = test_lock().await;
+    let (su, today) = clean().await;
+    let app = momo_app_pool().await;
+    let base = server(true, status_settings()).await;
+    let home = workspace(&su).await;
+    // Yesterday's share, sent today, as an app does. Not in the order of the versions.
+    let mut who_ran = Vec::new();
+    let mut bodies = Vec::new();
+    for (version, sessions) in [("3", 11), ("1", 22), ("4", 33), ("2", 44)] {
+        let who = person(&su, home, "member").await;
+        let body = body(vec![line(
+            before(today, 1),
+            "ios",
+            version,
+            "1",
+            [sessions, 1, 0, 0],
+        )]);
+        assert_eq!(send(&base, &who.token, &body).await.status(), 204);
+        who_ran.push((version.to_string(), who.id));
+        bodies.push((who, body));
+    }
+    who_ran.sort();
+    // The session written last before each row.
+    let guess = || {
+        let su = su.clone();
+        async move {
+            let guess: Vec<(String, Uuid)> = sqlx::query_as(
+                "SELECT d.app_version, t.actor_member_id FROM app_run_daily d CROSS JOIN LATERAL ( \
+                     SELECT s.actor_member_id FROM token s WHERE s.xmin::text::bigint < d.xmin::text::bigint \
+                      ORDER BY s.xmin::text::bigint DESC LIMIT 1) t ORDER BY 1",
+            )
+            .fetch_all(&su)
+            .await
+            .unwrap();
+            guess
+        }
+    };
+    assert_eq!(
+        guess().await,
+        who_ran,
+        "before the purge the numbers give everyone away"
+    );
+    assert_eq!(written_by(&su).await.0, 4);
+    let (counts, ids) = (rows(&su).await, batches(&su).await);
+
+    assert_eq!(purge(&app).await.unwrap(), (0, 0), "nothing is old");
+    assert_eq!((rows(&su).await, batches(&su).await), (counts.clone(), ids));
+    assert_eq!(written_by(&su).await, (1, 0, true), "one number, one order");
+    let after = guess().await;
+    assert!(
+        after.iter().all(|(_, member)| member == &after[0].1),
+        "the numbers say the same of every row: {after:?}"
+    );
+
+    // What was counted is still known: a resend changes nothing, not even the numbers.
+    for (who, body) in &bodies {
+        assert_eq!(send(&base, &who.token, body).await.status(), 204);
+    }
+    assert_eq!(rows(&su).await, counts);
+    assert_eq!(written_by(&su).await, (1, 0, true));
+    // What comes after a purge keeps its number until the next one (ADR-0238 6절).
+    let late = person(&su, home, "member").await;
+    sent(
+        &base,
+        &late,
+        vec![
+            line(today, "ios", "2", "1", [1, 0, 0, 0]),
+            line(before(today, 1), "ios", "2", "1", [1, 0, 0, 0]),
+        ],
+    )
+    .await;
+    assert_eq!(written_by(&su).await.0, 2);
+    assert_eq!(purge(&app).await.unwrap(), (0, 0));
+    assert_eq!(written_by(&su).await, (1, 0, true));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn adds_and_purges_at_the_same_time_do_not_stop_each_other_or_lose_a_count() {
+    const SENDERS: i64 = 6;
+    const EACH: i64 = 80;
+    let _lock = test_lock().await;
+    let (su, today) = clean().await;
+    let app = momo_test_support::momo_app_pool_with_max(12).await;
+    let monday = last_monday(today);
+    // A finished week that nobody adds to: a reader must never see it half written.
+    for n in 0..7 {
+        sqlx::query("INSERT INTO app_run_daily VALUES ('macos', '7', '7', $1, 5, 0, 0, 0)")
+            .bind(monday + Days::new(n))
+            .execute(&su)
+            .await
+            .unwrap();
+    }
+    let lines: Vec<Value> = (0..14)
+        .map(|n| {
+            line(
+                before(today, n % 7),
+                "ios",
+                if n < 7 { "1" } else { "2" },
+                "1",
+                [1, 0, 1, 0],
+            )
+        })
+        .collect();
+    let mut tasks = Vec::new();
+    for sender in 0..SENDERS {
+        let (app, mut lines) = (app.clone(), lines.clone());
+        if sender % 2 == 1 {
+            lines.reverse();
+        }
+        tasks.push(tokio::spawn(async move {
+            let lines = json!(lines);
+            let mut wrong = Vec::new();
+            for _ in 0..EACH {
+                match add(&app, &Uuid::new_v4().to_string(), &lines, (200, 3)).await {
+                    Ok((outcome, _)) if outcome == "added" => {}
+                    Ok((outcome, _)) => wrong.push(format!("add: {outcome}")),
+                    Err(error) => wrong.push(format!("add: {}", sqlstate(&error))),
+                }
+            }
+            wrong
+        }));
+    }
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut others = Vec::new();
+    for _ in 0..2 {
+        let (app, done) = (app.clone(), done.clone());
+        others.push(tokio::spawn(async move {
+            let (mut wrong, mut times) = (Vec::new(), 0);
+            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                match purge(&app).await {
+                    Ok((0, 0)) => times += 1,
+                    Ok(gone) => wrong.push(format!("purge: {gone:?}")),
+                    Err(error) => wrong.push(format!("purge: {}", sqlstate(&error))),
+                }
+            }
+            (wrong, times)
+        }));
+    }
+    let (reader, stop) = (app.clone(), done.clone());
+    others.push(tokio::spawn(async move {
+        let (mut wrong, mut times) = (Vec::new(), 0);
+        while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+            let seen: Result<i64, sqlx::Error> = sqlx::query_scalar(
+                "SELECT coalesce(sum(sessions), 0)::bigint FROM momo_app_runs_private.sum_app_runs_week($1, $1 + 6) \
+                  WHERE surface = 'macos'",
+            )
+            .bind(monday)
+            .fetch_one(&reader)
+            .await;
+            match seen {
+                Ok(35) => times += 1,
+                Ok(sum) => wrong.push(format!("read: {sum}")),
+                Err(error) => wrong.push(format!("read: {}", sqlstate(&error))),
+            }
+        }
+        (wrong, times)
+    }));
+    let mut wrong = Vec::new();
+    for task in tasks {
+        wrong.extend(task.await.unwrap());
+    }
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut times = Vec::new();
+    for task in others {
+        let (more, count) = task.await.unwrap();
+        wrong.extend(more);
+        times.push(count);
+    }
+    println!(
+        "APP-RUNS TOGETHER adds {} · purges and reads {times:?}",
+        SENDERS * EACH
+    );
+    assert_eq!(wrong, Vec::<String>::new(), "purges and reads {times:?}");
+    assert!(
+        times.iter().all(|times| *times >= 20),
+        "they did run together: {times:?}"
+    );
+    let kept = rows(&su).await;
+    assert_eq!(kept.len(), 7 + 14);
+    for row in kept {
+        let whole = if row.1 == "ios" { SENDERS * EACH } else { 5 };
+        assert_eq!(
+            row.4,
+            [whole, 0, if row.1 == "ios" { whole } else { 0 }, 0],
+            "{row:?}"
+        );
+    }
+    assert_eq!(batches(&su).await, SENDERS * EACH);
+    purge(&app).await.unwrap();
+    // Not the order: a vacuum that came by meanwhile gives places out again, in any order.
+    let (transactions, twice, _) = written_by(&su).await;
+    assert_eq!((transactions, twice), (1, 0));
 }
 
 async fn assert_lockdown(su: &PgPool, when: &str) {
@@ -989,6 +1233,95 @@ async fn only_a_persons_full_session_may_send() {
     assert_eq!(rows(&su).await[0].4, [4, 0, 0, 0]);
 }
 
+/// The people whose session the server ended itself: suspended, removed, left. They could send a moment before.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_blocked_person_and_one_who_is_gone_send_nothing() {
+    let _lock = test_lock().await;
+    let (su, today) = clean().await;
+    let base = server(true, status_settings()).await;
+    let http = reqwest::Client::new();
+    let home = workspace(&su).await;
+    let owner = person(&su, home, "owner").await;
+    let good = || body(vec![line(today, "ios", "0.1.50", "3112", [1, 0, 0, 0])]);
+    let sign_in = |who: Uuid| {
+        http.post(format!("{base}/v1/auth/login"))
+            .json(
+                &json!({"email": email(who), "password": common::TEST_PASSWORD, "workspace": home}),
+            )
+            .send()
+    };
+    let members = format!("{base}/v1/workspaces/{home}/members");
+    for (n, way) in ["suspended", "removed", "left"].into_iter().enumerate() {
+        let who = person(&su, home, "member").await;
+        sqlx::query("UPDATE human SET password_hash = momo_password_hash($2) WHERE member_id = $1")
+            .bind(who.id)
+            .bind(common::TEST_PASSWORD)
+            .execute(&su)
+            .await
+            .unwrap();
+        let session: Value = sign_in(who.id).await.unwrap().json().await.unwrap();
+        let access = session["accessToken"].as_str().expect("access").to_string();
+        assert_eq!(
+            send(&base, &access, &good()).await.status(),
+            204,
+            "{way}: before"
+        );
+
+        let ended = match way {
+            "suspended" => http
+                .post(format!("{members}/{}/suspend", who.id))
+                .bearer_auth(&owner.token),
+            "removed" => http
+                .delete(format!("{members}/{}", who.id))
+                .bearer_auth(&owner.token),
+            _ => http.delete(format!("{members}/me")).bearer_auth(&access),
+        }
+        .send()
+        .await
+        .unwrap();
+        let status = ended.status();
+        assert!(
+            status.is_success(),
+            "{way}: {status} {:?}",
+            ended.text().await
+        );
+
+        // Every session of theirs, the one just made and the older one.
+        for token in [&access, &who.token] {
+            assert_eq!(send(&base, token, &good()).await.status(), 401, "{way}");
+        }
+        let refreshed = http
+            .post(format!("{base}/v1/auth/refresh"))
+            .json(&json!({"refreshToken": session["refreshToken"]}))
+            .send()
+            .await
+            .unwrap()
+            .status();
+        assert!(
+            matches!(refreshed.as_u16(), 401 | 403),
+            "{way}: {refreshed}"
+        );
+        let again = sign_in(who.id).await.unwrap().status();
+        assert!(
+            again.is_client_error(),
+            "{way}: no new session either: {again}"
+        );
+        let counted = n as i64 + 1;
+        assert_eq!(
+            rows(&su).await[0].4,
+            [counted, 0, 0, 0],
+            "{way}: nothing more"
+        );
+        assert_eq!(batches(&su).await, counted, "{way}");
+    }
+    assert_eq!(
+        send(&base, &owner.token, &good()).await.status(),
+        204,
+        "the others go on"
+    );
+}
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn only_the_operator_token_reads_and_only_a_finished_week() {
@@ -1215,6 +1548,10 @@ async fn a_bad_body_is_refused_whole_over_http() {
             body(vec![good(), with("app_version", json!("그 밖의 판"))]),
         ),
         (
+            "a version nobody used",
+            body(vec![good(), line(today, "ios", "9.1", "1", [0, 0, 0, 0])]),
+        ),
+        (
             "not v4",
             json!({"batch": "019b5c1e-8a4b-7c1d-9e2f-0a1b2c3d4e5f", "lines": [good()]}),
         ),
@@ -1401,7 +1738,8 @@ async fn a_person_sends_twelve_times_an_hour_and_200_sessions_a_day() {
     let me = person(&su, home, "member").await;
     let runs = |sessions: i64| vec![line(today, "ios", "0.1.50", "3112", [sessions, 0, 0, 0])];
 
-    sent(&base, &me, runs(150)).await;
+    let first = body(runs(150));
+    assert_eq!(send(&base, &me.token, &first).await.status(), 204);
     let over = body(runs(51));
     let response = send(&base, &me.token, &over).await;
     assert_eq!(response.status(), 429);
@@ -1422,7 +1760,8 @@ async fn a_person_sends_twelve_times_an_hour_and_200_sessions_a_day() {
     );
     assert_eq!(batches(&su).await, 1, "so the same batch is good tomorrow");
     sent(&base, &me, runs(50)).await;
-    sent(&base, &me, runs(0)).await;
+    let again = send(&base, &me.token, &first).await.status();
+    assert_eq!(again, 204, "a resend takes nothing of the day");
     assert_eq!(send(&base, &me.token, &body(runs(1))).await.status(), 429);
 
     // Five so far. A refused body is a send too.
@@ -1433,7 +1772,7 @@ async fn a_person_sends_twelve_times_an_hour_and_200_sessions_a_day() {
             .as_u16();
         assert_eq!(status, 400, "send {}", n + 6);
     }
-    let response = send(&base, &me.token, &body(runs(0))).await;
+    let response = send(&base, &me.token, &first).await;
     assert_eq!(response.status(), 429, "the thirteenth");
     let wait: i64 = response.headers()["retry-after"]
         .to_str()
@@ -1443,6 +1782,107 @@ async fn a_person_sends_twelve_times_an_hour_and_200_sessions_a_day() {
     assert!((3_500..=3_600).contains(&wait), "{wait}");
     let colleague = person(&su, home, "member").await;
     sent(&base, &colleague, runs(200)).await;
+}
+
+/// The database takes the first batch and then says nothing for longer than a send waits. It keeps the batch in the end.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_send_the_database_does_not_answer_waits_ten_seconds_and_is_not_lost_or_doubled() {
+    let _lock = test_lock().await;
+    let (su, today) = clean().await;
+    // Two connections for the whole server: one more that is lost would be noticed.
+    let pool = momo_test_support::momo_app_pool_with_max(2).await;
+    let base = server_over(pool, true, status_settings()).await;
+    let home = workspace(&su).await;
+    let (one, two) = (
+        person(&su, home, "member").await,
+        person(&su, home, "member").await,
+    );
+    let first = body(vec![line(today, "ios", "0.1.50", "3112", [150, 0, 1, 0])]);
+    let second = body(vec![line(today, "ios", "0.1.50", "3112", [7, 0, 0, 0])]);
+    for statement in [
+        format!(
+            "CREATE FUNCTION public.runs_test_slow() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN IF NEW.batch = {} THEN PERFORM pg_sleep(16); END IF; RETURN NEW; END $$",
+            first["batch"].to_string().replace('"', "'")
+        ),
+        "CREATE TRIGGER runs_test_slow BEFORE INSERT ON app_run_batch FOR EACH ROW \
+         EXECUTE FUNCTION public.runs_test_slow()"
+            .to_string(),
+    ] {
+        sqlx::query(&statement).execute(&su).await.unwrap();
+    }
+
+    let started = Instant::now();
+    let timed = |who: &Person, body: &Value| {
+        let (base, token, body) = (base.clone(), who.token.clone(), body.clone());
+        tokio::spawn(async move {
+            let response = send(&base, &token, &body).await;
+            let retry = response.headers().get("retry-after").cloned();
+            (response.status().as_u16(), retry, started.elapsed())
+        })
+    };
+    let waiting = timed(&one, &first);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let behind = timed(&two, &second);
+    // Everything else goes on meanwhile.
+    let elsewhere = || async {
+        let asked = Instant::now();
+        let response = reqwest::Client::new()
+            .get(format!("{base}/v1/workspaces/{home}"))
+            .bearer_auth(&two.token)
+            .send()
+            .await
+            .unwrap();
+        (response.status().as_u16(), asked.elapsed())
+    };
+    let (status, took) = elsewhere().await;
+    assert_eq!(status, 200);
+    assert!(took < Duration::from_secs(4), "while it waits: {took:?}");
+    for (what, send, from) in [("the first", waiting, 0), ("the one behind it", behind, 1)] {
+        let (status, retry, at) = send.await.unwrap();
+        assert_eq!(status, 503, "{what} after {at:?}");
+        assert_eq!(retry.expect("Retry-After"), "5", "{what}");
+        let waited = at - Duration::from_secs(from);
+        assert!(
+            (Duration::from_millis(9_500)..Duration::from_secs(13)).contains(&waited),
+            "{what} waited {waited:?}"
+        );
+    }
+    // The database is still busy with the first one. Neither of the two connections is kept waiting for it.
+    let (status, took) = elsewhere().await;
+    assert_eq!(status, 200);
+    assert!(
+        took < Duration::from_millis(2_500),
+        "after the 503: {took:?}"
+    );
+
+    // Told to come back, they send the same batches, until the database is itself again.
+    for (who, body) in [(&one, &first), (&two, &second)] {
+        let mut last = 0;
+        for _ in 0..5 {
+            last = send(&base, &who.token, body).await.status().as_u16();
+            if last == 204 {
+                break;
+            }
+            assert_eq!(last, 503);
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        assert_eq!(last, 204);
+    }
+    assert_eq!(rows(&su).await[0].4, [157, 0, 1, 0], "each of them once");
+    assert_eq!(batches(&su).await, 2);
+    // And 50 of the day's 200 are still there.
+    sent(
+        &base,
+        &one,
+        vec![line(today, "ios", "0.1.50", "3112", [50, 0, 0, 0])],
+    )
+    .await;
+    sqlx::query("DROP FUNCTION public.runs_test_slow() CASCADE")
+        .execute(&su)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

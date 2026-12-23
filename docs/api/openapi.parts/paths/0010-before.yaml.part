@@ -105,7 +105,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
-          description: Busy; try the same batch again after `Retry-After`.
+          description: >
+            Busy, or the database did not answer within ten seconds. The batch may still have been counted;
+            send the same batch again after `Retry-After` and it is counted once.
           content:
             application/json:
               schema:

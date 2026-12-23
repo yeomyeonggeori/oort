@@ -6082,7 +6082,11 @@
         surface: {type: string, enum: [ios, macos]}
         app_version: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
         build: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
-        sessions: {type: integer, minimum: 0, maximum: 200}
+        sessions:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: A day without a single use has no line; 0 is refused.
         crashed: {type: integer, minimum: 0}
         ended_unknown: {type: integer, minimum: 0}
         screen_lost: {type: integer, minimum: 0}

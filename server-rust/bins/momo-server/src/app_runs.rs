@@ -9,6 +9,8 @@
 //!   the share is charged under one lock, and a client that hangs up half way does not get out of the charge. Nothing
 //!   is set aside in advance: a share held for a request that then does not need it would push somebody else's real
 //!   version into 『그 밖의 판』, and one such row voids the week for the store gate (D5).
+//! * **Nobody waits longer than a limit for a database that does not answer** ([`SEND_WITHIN`], [`PURGE_WITHIN`]). The
+//!   lock is one for the whole server, so without it one dead connection would hold up every sender.
 //! * **The purge does not know the switch** ([`start_purge`]): turning `MOMO_APP_RUNS` off stops new rows, and the ones
 //!   already there still leave on time (D6).
 
@@ -17,10 +19,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
-use momo_db::sqlx;
+use momo_db::sqlx::{
+    self, postgres::PgArguments, postgres::PgRow, query::QueryAs, FromRow, Postgres,
+};
 use momo_db::PgPool;
 use serde_json::Value;
 use tokio::sync::{watch, Mutex};
+use tokio::time::{timeout_at, Instant};
 use uuid::Uuid;
 
 use crate::error::ApiError;
@@ -35,9 +40,13 @@ pub const NEW_VERSIONS_PER_WORKSPACE: u32 = 40;
 pub const NEW_VERSIONS_PER_INSTALLATION: u32 = 200;
 
 const HOUR: Duration = Duration::from_secs(3600);
+/// One send, from its turn behind the others to the database's answer. Longer than the `lock_timeout` of the function.
+const SEND_WITHIN: Duration = Duration::from_secs(10);
+/// One purge. It writes both tables anew.
+const PURGE_WITHIN: Duration = Duration::from_secs(60);
 /// D6: once a day. The first one runs when the server starts.
 const PURGE_EVERY: Duration = Duration::from_secs(24 * 3600);
-/// After a purge that failed.
+/// After a purge that failed or got no answer.
 const PURGE_RETRY: Duration = Duration::from_secs(3600);
 
 #[derive(Default)]
@@ -131,7 +140,8 @@ impl AppRunIntake {
         }
     }
 
-    /// Add `batch` within what `member` has left today, and charge what it took.
+    /// Add `batch` within what `member` has left today, and charge what it took. 503 when the database does not answer
+    /// in time: nothing is charged then, and the same batch is welcome again whether or not it was kept.
     pub async fn add(
         self: &Arc<Self>,
         pool: &PgPool,
@@ -139,23 +149,41 @@ impl AppRunIntake {
         member: Uuid,
         batch: Batch,
     ) -> Result<Added, ApiError> {
+        self.add_within(SEND_WITHIN, pool, workspace, member, batch)
+            .await
+    }
+
+    async fn add_within(
+        self: &Arc<Self>,
+        within: Duration,
+        pool: &PgPool,
+        workspace: Uuid,
+        member: Uuid,
+        batch: Batch,
+    ) -> Result<Added, ApiError> {
+        let deadline = Instant::now() + within;
         let intake = Arc::clone(self);
         let pool = pool.clone();
         tokio::spawn(async move {
-            let mut today = intake.today.lock().await;
+            let Ok(mut today) = timeout_at(deadline, intake.today.lock()).await else {
+                return Err(no_answer());
+            };
             let now = Utc::now();
             let left = today.left(now.date_naive(), member, workspace);
-            let (outcome, new_versions): (String, i32) = sqlx::query_as(
+            let add = sqlx::query_as::<_, (String, i32)>(
                 "SELECT outcome, new_versions \
                    FROM momo_app_runs_private.add_app_runs($1, $2, $3, $4)",
             )
             .bind(batch.id)
             .bind(&batch.lines)
             .bind(i32::try_from(left.sessions).unwrap_or(0))
-            .bind(i32::try_from(left.new_versions).unwrap_or(0))
-            .fetch_one(&pool)
-            .await
-            .map_err(|error| refused("app_runs.add", error))?;
+            .bind(i32::try_from(left.new_versions).unwrap_or(0));
+            let Some((outcome, new_versions)) = answer_by(deadline, &pool, add)
+                .await
+                .map_err(|error| refused("app_runs.add", error))?
+            else {
+                return Err(no_answer());
+            };
             Ok(match outcome.as_str() {
                 "added" => {
                     let new_versions = u32::try_from(new_versions).unwrap_or(0);
@@ -171,6 +199,37 @@ impl AppRunIntake {
         .await
         .map_err(|error| ApiError::internal("app_runs.add", error))?
     }
+}
+
+/// The one row of `query`, or `None` when it has not come by `deadline`. Waiting for a free connection counts.
+async fn answer_by<T>(
+    deadline: Instant,
+    pool: &PgPool,
+    query: QueryAs<'_, Postgres, T, PgArguments>,
+) -> Result<Option<T>, sqlx::Error>
+where
+    T: for<'r> FromRow<'r, PgRow> + Send + Unpin,
+{
+    let Ok(conn) = timeout_at(deadline, pool.acquire()).await else {
+        return Ok(None);
+    };
+    let mut conn = conn?;
+    match timeout_at(deadline, query.fetch_one(&mut *conn)).await {
+        Ok(row) => row.map(Some),
+        Err(_) => {
+            // Closed, not given back: a connection that owes an answer would keep its place in the pool for as long
+            // as the answer takes, and the pool is everybody's.
+            drop(conn.detach());
+            Ok(None)
+        }
+    }
+}
+
+/// A send that got no answer. The line in the log says that it happened and nothing about whose it was. Unlike the
+/// other uses of [`ApiError::busy`] the batch may have been kept: its id is what makes the retry safe.
+fn no_answer() -> ApiError {
+    tracing::warn!("an app runs send got no answer from the database in time");
+    ApiError::busy(5)
 }
 
 /// The functions check the rules again and say so with 22023. That is the caller's 400: the api checked first, so only
@@ -198,24 +257,40 @@ fn seconds_to_next_day(now: DateTime<Utc>) -> u64 {
 /// Purge now and then once a day until `stop` changes. It takes the whole state and does **not** ask it whether the
 /// switch is on.
 pub fn start_purge(state: &AppState, stop: watch::Receiver<bool>) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(purge_loop(state.pool.clone(), stop))
+    tokio::spawn(purge_loop(state.pool.clone(), stop, PURGE_PACE))
 }
 
-async fn purge_loop(pool: PgPool, mut stop: watch::Receiver<bool>) {
+/// How long one purge may take, and how long to wait after one that worked and one that did not.
+#[derive(Clone, Copy)]
+struct PurgePace {
+    within: Duration,
+    every: Duration,
+    retry: Duration,
+}
+
+const PURGE_PACE: PurgePace = PurgePace {
+    within: PURGE_WITHIN,
+    every: PURGE_EVERY,
+    retry: PURGE_RETRY,
+};
+
+async fn purge_loop(pool: PgPool, mut stop: watch::Receiver<bool>, pace: PurgePace) {
     loop {
-        let purged: Result<(i64, i64), sqlx::Error> = sqlx::query_as(
+        let purge = sqlx::query_as::<_, (i64, i64)>(
             "SELECT daily_rows, batches FROM momo_app_runs_private.purge_app_runs()",
-        )
-        .fetch_one(&pool)
-        .await;
-        let wait = match purged {
-            Ok((daily_rows, batches)) => {
+        );
+        let wait = match answer_by(Instant::now() + pace.within, &pool, purge).await {
+            Ok(Some((daily_rows, batches))) => {
                 tracing::info!(daily_rows, batches, "app runs purged");
-                PURGE_EVERY
+                pace.every
+            }
+            Ok(None) => {
+                tracing::warn!("app runs were not purged: no answer from the database in time; trying again in an hour");
+                pace.retry
             }
             Err(error) => {
                 tracing::warn!(error = %error, "app runs were not purged; trying again in an hour");
-                PURGE_RETRY
+                pace.retry
             }
         };
         tokio::select! {
@@ -228,6 +303,158 @@ async fn purge_loop(pool: PgPool, mut stop: watch::Receiver<bool>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{self, Write};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tracing_subscriber::fmt::MakeWriter;
+
+    #[derive(Clone, Default)]
+    struct Capture(Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl Write for Capture {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for Capture {
+        type Writer = Capture;
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    /// A database that takes every connection and never says a word, and how many it took.
+    async fn silent_database() -> (PgPool, Arc<AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let taken = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&taken);
+        tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                held.push(stream);
+            }
+        });
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy(&format!("postgres://unused:unused@127.0.0.1:{port}/unused"))
+            .unwrap();
+        (pool, taken)
+    }
+
+    fn one_session(id: Uuid) -> Batch {
+        Batch {
+            id,
+            lines: serde_json::json!([]),
+            sessions: 1,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_database_that_never_answers_is_a_503_for_everyone_after_the_same_wait() {
+        let (pool, _) = silent_database().await;
+        let logs = Capture::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(logs.clone())
+            .with_max_level(tracing::Level::TRACE)
+            .finish();
+        let _logging = tracing::subscriber::set_default(subscriber);
+        let intake = Arc::new(AppRunIntake::default());
+        let started = Instant::now();
+        let mut names = Vec::new();
+        let mut sends = Vec::new();
+        for _ in 0..6 {
+            let (workspace, member, id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+            names.extend([workspace, member, id].map(|id| id.to_string()));
+            let (intake, pool) = (Arc::clone(&intake), pool.clone());
+            sends.push(tokio::spawn(async move {
+                let within = Duration::from_secs(1);
+                intake
+                    .add_within(within, &pool, workspace, member, one_session(id))
+                    .await
+            }));
+        }
+        for send in sends {
+            let refused = send.await.unwrap().expect_err("nobody answered");
+            assert_eq!(refused.status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(refused.retry_after_seconds, Some(5));
+        }
+        // One after the other would be six seconds.
+        let took = started.elapsed();
+        assert!(
+            (Duration::from_secs(1)..Duration::from_secs(4)).contains(&took),
+            "{took:?}"
+        );
+        assert!(
+            intake.today.lock().await.people.is_empty(),
+            "nobody is charged"
+        );
+        let logs = String::from_utf8_lossy(&logs.0.lock().unwrap()).into_owned();
+        assert_eq!(
+            logs.matches("an app runs send got no answer").count(),
+            6,
+            "{logs}"
+        );
+        for name in names {
+            assert!(!logs.contains(&name), "the log names {name}: {logs}");
+        }
+    }
+
+    /// The turns are first come, first served, so the one in front lets go in time. This is for when it does not.
+    #[tokio::test]
+    async fn a_turn_that_never_comes_is_a_503_too() {
+        let (pool, _) = silent_database().await;
+        let intake = Arc::new(AppRunIntake::default());
+        let _held = intake.today.lock().await;
+        let (within, batch) = (Duration::from_millis(200), one_session(Uuid::new_v4()));
+        let send = intake.add_within(within, &pool, Uuid::new_v4(), Uuid::new_v4(), batch);
+        let refused = tokio::time::timeout(Duration::from_secs(5), send)
+            .await
+            .expect("it still waits for its turn")
+            .expect_err("nobody answered");
+        assert_eq!(refused.status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn a_purge_without_an_answer_is_said_once_and_tried_again() {
+        assert_eq!(PURGE_PACE.within, Duration::from_secs(60));
+        assert_eq!(PURGE_PACE.retry, Duration::from_secs(3600));
+        assert_eq!(PURGE_PACE.every, Duration::from_secs(24 * 3600));
+        let (pool, taken) = silent_database().await;
+        let logs = Capture::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(logs.clone())
+            .with_max_level(tracing::Level::INFO)
+            .finish();
+        let _logging = tracing::subscriber::set_default(subscriber);
+        let (stop, stopped) = watch::channel(false);
+        let pace = PurgePace {
+            within: Duration::from_millis(100),
+            every: Duration::from_secs(24 * 3600),
+            retry: Duration::from_millis(100),
+        };
+        let task = tokio::spawn(purge_loop(pool, stopped, pace));
+        let started = Instant::now();
+        while taken.load(Ordering::SeqCst) < 3 {
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "it was not tried again"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        stop.send(true).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .expect("it stops")
+            .unwrap();
+        let logs = String::from_utf8_lossy(&logs.0.lock().unwrap()).into_owned();
+        let said = logs.matches("app runs were not purged: no answer").count();
+        assert!((2..=4).contains(&said), "a line for each try: {logs}");
+    }
 
     fn day(n: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 12, n).unwrap()

@@ -5,6 +5,8 @@
 --     momo-db의 NON_TENANT_TABLES에 까닭과 함께 올려요.
 --   * 로그인하는 역할은 누구도(momo_app 포함) 두 표를 직접 읽거나 쓰거나 지우지 못해요. momo_app이 아래 함수 셋만 불러요.
 --   * 더하기는 묶음 번호와 숫자가 거래 하나예요. 한 줄이라도 틀리면 아무것도 안 남고, 이미 받은 묶음은 다시 더하지 않아요.
+--   * 지우기가 하루 한 번 두 표를 통째로 새로 써요. 줄에 남는 거래 번호(xmin)를 같은 때의 로그인 줄과 맞춰 보낸 사람을
+--     되짚지 못하게요. 마지막으로 지운 뒤에 온 것에는 다음 지우기까지 번호가 남아요(ADR-0238 6절).
 --   * 날짜는 모두 UTC예요. 부르는 세션의 TimeZone에 따라 답이 달라지는 것(CURRENT_DATE · date_trunc)을 쓰지 않아요.
 
 SET LOCAL lock_timeout = '5s';
@@ -27,7 +29,8 @@ CREATE TABLE public.app_run_daily (
     OR (app_version = 'other' AND build = 'other')
   ),
   CONSTRAINT app_run_daily_counts_ck CHECK (
-    sessions >= 0 AND crashed >= 0 AND ended_unknown >= 0 AND screen_lost >= 0
+    -- 쓴 횟수가 0인 줄은 없어요. 숫자 없이 『그 밖의 판』 줄만 만들어 그 주를 못 쓰게 하지 못하게요.
+    sessions > 0 AND crashed >= 0 AND ended_unknown >= 0 AND screen_lost >= 0
     AND crashed + ended_unknown + screen_lost <= sessions
   )
 );
@@ -99,7 +102,7 @@ BEGIN
         AND l.surface IN ('ios', 'macos')
         AND l.app_version ~ '^[0-9]+(\.[0-9]+)*$' AND length(l.app_version) <= 32
         AND l.build ~ '^[0-9]+(\.[0-9]+)*$' AND length(l.build) <= 32
-        AND l.sessions BETWEEN 0 AND 200
+        AND l.sessions BETWEEN 1 AND 200
         AND l.crashed >= 0 AND l.ended_unknown >= 0 AND l.screen_lost >= 0
         AND l.crashed::bigint + l.ended_unknown + l.screen_lost <= l.sessions) IS NOT TRUE THEN
       RAISE EXCEPTION 'app run line is out of range' USING ERRCODE = 'invalid_parameter_value';
@@ -186,6 +189,10 @@ COMMENT ON FUNCTION momo_app_runs_private.sum_app_runs_week(date, date) IS
   'ADR-0238 D5 read (#8174): sums of one finished UTC week per (surface, version, build). Any other period is refused here too.';
 
 -- 지우기. 기간을 받지 않아요. 끝난 지 90일이 넘은 주를 주째로, 받은 지 30일이 넘은 묶음을 지워요.
+-- 그다음 남은 줄을 거래 하나로 모두 빼고 다시 넣어요. PostgreSQL은 줄마다 그 줄을 쓴 거래의 번호를 남겨서, 앱이 열릴 때
+-- 함께 써지는 로그인 줄과 번호를 맞추면 보낸 사람이 드러나요. 다시 넣으면 번호가 지우기의 것 하나가 되고, 키 차례로
+-- 넣어서 줄이 놓인 자리에서도 온 차례가 없어져요. UPDATE로 고쳐 쓰면 자리의 차례가 남고 권한도 하나 더 있어야 해요.
+-- 앱은 지난날의 몫을 오늘 보내니 날짜로 고르지 않고 두 표를 모두 새로 써요.
 CREATE FUNCTION momo_app_runs_private.purge_app_runs()
 RETURNS TABLE (daily_rows bigint, batches bigint)
 LANGUAGE plpgsql
@@ -199,15 +206,29 @@ DECLARE
   -- 90일 전이 든 주의 월요일. 그 앞의 주들은 모두 일요일이 90일보다 더 지났어요. 주의 가운데를 자르지 않아요.
   keep_from date := (today - 90) - (extract(isodow FROM today - 90)::integer - 1);
 BEGIN
+  -- 더하기와 같은 잠금을 먼저 잡아요. 같은 줄들을 서로 다른 차례로 만지다 교착에 빠지지 않게요.
+  PERFORM pg_advisory_xact_lock(hashtextextended('momo.app_runs.add', 0));
   DELETE FROM public.app_run_daily AS d WHERE d.day < keep_from;
   GET DIAGNOSTICS daily_rows = ROW_COUNT;
   DELETE FROM public.app_run_batch AS b WHERE b.received_on < today - 30;
   GET DIAGNOSTICS batches = ROW_COUNT;
+
+  WITH kept AS (
+    DELETE FROM public.app_run_daily AS d
+    RETURNING d.surface, d.app_version, d.build, d.day, d.sessions, d.crashed, d.ended_unknown, d.screen_lost
+  )
+  INSERT INTO public.app_run_daily
+    (surface, app_version, build, day, sessions, crashed, ended_unknown, screen_lost)
+  SELECT k.surface, k.app_version, k.build, k.day, k.sessions, k.crashed, k.ended_unknown, k.screen_lost
+    FROM kept AS k ORDER BY k.surface, k.app_version, k.build, k.day;
+  WITH kept AS (DELETE FROM public.app_run_batch AS b RETURNING b.batch, b.received_on)
+  INSERT INTO public.app_run_batch (batch, received_on)
+  SELECT k.batch, k.received_on FROM kept AS k ORDER BY k.batch;
   RETURN NEXT;
 END $$;
 
 COMMENT ON FUNCTION momo_app_runs_private.purge_app_runs() IS
-  'ADR-0238 D6 purge (#8174): whole weeks that ended more than 90 days ago and batch ids older than 30 days. Takes no period.';
+  'ADR-0238 D6 purge (#8174): whole weeks that ended more than 90 days ago and batch ids older than 30 days. Then writes what is left anew in one transaction, so that no row keeps the transaction id of the send that wrote it. Takes no period.';
 
 GRANT CREATE ON SCHEMA momo_app_runs_private TO momo_app_runs_definer;
 ALTER FUNCTION momo_app_runs_private.add_app_runs(uuid, jsonb, integer, integer) OWNER TO momo_app_runs_definer;
