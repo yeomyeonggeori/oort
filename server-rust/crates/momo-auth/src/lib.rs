@@ -96,6 +96,7 @@ pub mod refresh_proof;
 pub mod token_store;
 pub mod work_host_request;
 pub mod work_host_store;
+pub mod work_step;
 pub mod workhost;
 pub mod workspace_authorization;
 
@@ -173,7 +174,7 @@ pub use dev_token::{
     REFRESH_IDLE_DAYS as DEV_REFRESH_IDLE_DAYS, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_DMS_OPEN,
     SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ, SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_READ,
     SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE,
-    SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_REPORT, SCOPE_DEV_WORK_WRITE,
 };
 pub use device_link::{
     confirm_device_link_sas_in_tx, consume_device_link_in_tx, device_link_status_in_tx,

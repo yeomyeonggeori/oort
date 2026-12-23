@@ -108,10 +108,13 @@ export const DEV_BASE_SCOPES = [
   "dev:members:read",
 ] as const;
 
-/** Two work scopes added when the work surface ships (ADR-0216 D15 / D19, making nine selectable groups). */
-export const DEV_WORK_SCOPES = ["dev:work:read", "dev:work:write"] as const;
+/** Three work scopes added when the work surface ships (ADR-0216 D15 / D19 · ADR-0222 증보 K5, making ten selectable groups). */
+export const DEV_WORK_SCOPES = ["dev:work:read", "dev:work:write", "dev:work:report"] as const;
 
-/** All known wire scopes across the base seven and work-enabled nine selectable groups. */
+/** Work scopes that need `dev:work:read` beside them. */
+const DEV_WORK_READ_DEPENDENT_SCOPES = ["dev:work:write", "dev:work:report"] as const satisfies readonly DevWorkScope[];
+
+/** All known wire scopes across the base seven and work-enabled ten selectable groups. */
 export const DEV_ALL_KNOWN_SCOPES = [...DEV_BASE_SCOPES, ...DEV_WORK_SCOPES] as const;
 export type DevBaseScope = (typeof DEV_BASE_SCOPES)[number];
 export type DevWorkScope = (typeof DEV_WORK_SCOPES)[number];
@@ -228,7 +231,7 @@ export function allowedDevScopesForPolicy(
   const hasAllReads = DEV_REQUIRED_READ_SCOPES.every((s) => set.has(s));
   const hasWorkRead = set.has("dev:work:read");
   return candidates.filter(
-    (s) => (hasAllReads || !inList(DEV_READ_DEPENDENT_SCOPES, s)) && (hasWorkRead || s !== "dev:work:write")
+    (s) => (hasAllReads || !inList(DEV_READ_DEPENDENT_SCOPES, s)) && (hasWorkRead || !inList(DEV_WORK_READ_DEPENDENT_SCOPES, s))
   );
 }
 
@@ -255,7 +258,7 @@ export function validateDevCustomScopes(
     const missing = DEV_REQUIRED_READ_SCOPES.filter((s) => !selected.has(s));
     if (missing.length > 0) return { ok: false, reason: "missing_read_scopes", scopes: missing };
   }
-  if (selected.has("dev:work:write") && !selected.has("dev:work:read")) {
+  if (DEV_WORK_READ_DEPENDENT_SCOPES.some((s) => selected.has(s)) && !selected.has("dev:work:read")) {
     return { ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] };
   }
   if (options.channelRestricted === true) {
@@ -389,8 +392,10 @@ export interface DevCredential {
   /** A login session's device name, a label the connecting side chose. Never on a card. */
   deviceName?: string;
   createdAtMs: number;
-  /** Absent means the token was never used. */
+  /** Absent means the token was never used, unless `unusedOver30Days` is there. */
   lastUsedAtMs?: number;
+  /** On someone else's connection to a project, instead of the time (ADR-0236 D8). */
+  unusedOver30Days?: boolean;
   expiresAtMs: number;
   /** A login session's absolute cap. Absent on a card. */
   lineageExpiresAtMs?: number;
@@ -407,7 +412,7 @@ export interface CreateDevCredentialInput {
   policy?: DevAccessPolicy;
   /** Caller is a workspace guest (ADR-0216 D29: read scopes only). */
   isGuest?: boolean;
-  /** Allow `DEV_WORK_SCOPES` (nine selectable groups) for custom selection. Defaults to `false`. */
+  /** Allow `DEV_WORK_SCOPES` (ten selectable groups) for custom selection. Defaults to `false`. */
   includeWorkScopes?: boolean;
   /** Empty or absent means no channel restriction. */
   channelIds?: readonly string[];
@@ -638,6 +643,7 @@ export function parseDevCredential(value: unknown): DevCredential {
   const tool = readTool(source);
   const deviceName = optionalString(source, "deviceName");
   const lastUsedAtMs = optionalNumber(source, "lastUsedAtMs");
+  const unusedOver30Days = bool(source, "unusedOver30Days");
   const lineageExpiresAtMs = optionalNumber(source, "lineageExpiresAtMs");
   return {
     id,
@@ -651,6 +657,7 @@ export function parseDevCredential(value: unknown): DevCredential {
     ...(deviceName === undefined ? {} : { deviceName }),
     createdAtMs,
     ...(lastUsedAtMs === undefined ? {} : { lastUsedAtMs }),
+    ...(unusedOver30Days === undefined ? {} : { unusedOver30Days }),
     expiresAtMs,
     ...(lineageExpiresAtMs === undefined ? {} : { lineageExpiresAtMs }),
   };

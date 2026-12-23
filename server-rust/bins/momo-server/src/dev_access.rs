@@ -74,7 +74,8 @@ use momo_auth::dev_token::{
     resolve_dev_token_with_policy_in_tx, rotate_dev_refresh_with_policy_in_tx, DevIdentity,
     DevResolution, DevRotation, WorkspaceDevAccessPolicy, DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX,
     SCOPE_DEV_DMS_OPEN, SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_WRITE,
-    SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE, SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE, SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_REPORT,
+    SCOPE_DEV_WORK_WRITE,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -690,12 +691,13 @@ pub(crate) fn connection_id(identity: &DevIdentity) -> Uuid {
 
 /// The scopes whose rows spend the connection's one **write** budget (ADR-0216 증보 D25): a send,
 /// a DM open, a reaction, a work write and a read mark share it, on REST and through the human MCP's tools alike.
-pub(crate) const WRITE_BUDGET_SCOPES: [&str; 5] = [
+pub(crate) const WRITE_BUDGET_SCOPES: [&str; 6] = [
     SCOPE_DEV_MESSAGES_WRITE,
     SCOPE_DEV_DMS_OPEN,
     SCOPE_DEV_REACTIONS_WRITE,
     SCOPE_DEV_READ_STATE_WRITE,
     SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_WORK_REPORT,
 ];
 
 /// The limiter key of a developer **connection**'s roster budget ([`connection_id`]), spent by
@@ -1121,6 +1123,18 @@ mod tests {
                 "/v1/workspaces/{ws}/work-items/{number}/close",
                 "/work-items/1/close",
                 SCOPE_DEV_WORK_WRITE,
+            ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/take",
+                "/work-items/take",
+                SCOPE_DEV_WORK_REPORT,
+            ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+                "/work-items/1/hand-off",
+                SCOPE_DEV_WORK_REPORT,
             ),
         ];
         for (method, template, rest, scope) in rows {

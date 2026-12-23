@@ -1556,6 +1556,9 @@
           properties:
             message:
               type: string
+            heldBySession:
+              type: string
+              description: 'Only on the 409 `work_item_held` of `takeWorkItem`: what the caller''s own session that holds the item called itself (ADR-0236 D8).'
             code:
               type: string
               description: >
@@ -2138,7 +2141,7 @@
     # (only whether there is a limit).
     DevScope:
       type: string
-      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read", "dev:work:read", "dev:work:write"]
+      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read", "dev:work:read", "dev:work:write", "dev:work:report"]
       description: >
         A developer token's scope vocabulary (ADR-0216 D4 · amendment D15), kept in
         its own `dev:` namespace so that no existing scope check (`messages:*`,
@@ -2150,7 +2153,11 @@
         `dev:read-state:write` and `dev:members:read` can be issued (amendment
         D15). `dev:work:read` opens the list and single item. `dev:work:write`
         opens creation and closing assigned work and requires `dev:work:read`,
-        including in an explicit scope cap. Neither work scope is available to guests.
+        including in an explicit scope cap. `dev:work:report` takes a project's work item
+        assigned to the connection's owner and hands it on (ADR-0236 D8, only on a connection
+        narrowed to that project); it is not part of `dev:work:write`, requires `dev:work:read`
+        in the same way, and stays closed in a workspace whose cap was saved without it. No
+        work scope is available to guests.
         Combination
         rules (400 `dev_scope_combination`): `dev:messages:write`, `dev:search`,
         `dev:reactions:write`, `dev:dms:open` and `dev:read-state:write` each need
@@ -2541,7 +2548,12 @@
           description: >
             When the token was last used, refreshed at most once a minute. For a
             login session, the later of its last rotation and its live access
-            half's last use. Omitted when never used.
+            half's last use. Omitted when never used, and on someone else's connection to a project.
+        unusedOver30Days:
+          type: boolean
+          description: >
+            Only on someone else's connection to a project, instead of `lastUsedAtMs` (ADR-0236 D8): whether
+            it has not been used for more than 30 days, counted from its creation when never used.
         expiresAtMs:
           type: integer
           format: int64
@@ -4366,6 +4378,9 @@
         title:
           type: string
           description: Trimmed; 1…200 characters, no control or invisible characters.
+        description:
+          type: string
+          description: Trimmed; 1…4000 characters. The title's rule plus line breaks, as in `UpdateWorkItemRequest`. With a `clientRequestId` it is part of what the key stands for.
         homeChannelId:
           type: string
           format: uuid
@@ -4388,6 +4403,11 @@
           type: string
           format: uuid
           description: A project's item only — one of the project's milestones.
+        needs:
+          type: array
+          maxItems: 20
+          items: {type: integer, format: int64, minimum: 1}
+          description: A proposal by a developer connection only — the numbers of the project's items it waits for (ADR-0236 D8).
     CloseWorkItemRequest:
       type: object
       additionalProperties: false
@@ -4588,7 +4608,7 @@
       type: object
       description: >
         A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
-      required: [textVersion, held, blocked, assigneeAccepted]
+      required: [textVersion, held, blocked, needs, assigneeAccepted]
       properties:
         textVersion: {type: string, description: 'Which title and description this answer carries. Accepting sends it back.'}
         stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
@@ -4603,7 +4623,115 @@
             Why it stands without an open step. `ask` = the assignee goes on; `flow` = the flow changed and
             a lead says where it stands; `returns` = it was sent back too often and the assignee says.
         blocked: {type: boolean, description: 'An item it waits for is not done.'}
+        needs:
+          type: array
+          maxItems: 20
+          description: 'Every item it waits for, by number. The titles are in `listWorkItemSteps`.'
+          items:
+            type: object
+            required: [number, state]
+            properties:
+              number: {type: integer, format: int64}
+              state: {type: string, enum: [open, done, cancelled], description: 'Only `done` lets the item start.'}
         assigneeAccepted: {type: boolean, description: 'The assignee took what someone else gave them or rewrote.'}
+    TakeWorkItemRequest:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId]
+      properties:
+        number: {type: integer, format: int64, minimum: 1, nullable: true, description: 'Absent: the first in line.'}
+        takeover: {type: boolean, nullable: true, description: 'Take it from the caller''s own session that holds it. Only with `number`.'}
+        sessionName: {type: string, minLength: 1, maxLength: 80, nullable: true, description: 'What this session calls itself. Only the owner''s own connections and app see it.'}
+        clientRequestId: {type: string, format: uuid, description: 'A new random one for every request; the same again only to retry.'}
+    TakeWorkItemResponse:
+      type: object
+      required: [turn]
+      properties:
+        turn: {type: string, enum: [work, nothing]}
+        work: {$ref: "#/components/schemas/TakenWork"}
+    HandOffWorkItemRequest:
+      type: object
+      additionalProperties: false
+      required: [token, clientRequestId]
+      properties:
+        token: {type: string, description: '`work.token` of the take or of the hand-off that gave this work.'}
+        done: {type: string, minLength: 1, maxLength: 1000, nullable: true, description: 'What was finished. Required on the way on.'}
+        results: {type: string, minLength: 1, maxLength: 1000, nullable: true, description: 'Every address in it is a link `AttachWorkItemLinkRequest.url` takes.'}
+        left: {type: string, minLength: 1, maxLength: 1000, nullable: true}
+        caution: {type: string, minLength: 1, maxLength: 1000, nullable: true}
+        returnToStageId: {type: string, format: uuid, nullable: true, description: 'An earlier agent stage; with `reason`.'}
+        reason: {type: string, minLength: 1, maxLength: 200, nullable: true}
+        clientRequestId: {type: string, format: uuid, description: 'A new random one for every hand-off; the same again only to retry.'}
+    HandOffWorkItemResponse:
+      type: object
+      required: [finished]
+      properties:
+        finished:
+          type: object
+          required: [number, outcome]
+          properties:
+            number: {type: integer, format: int64}
+            outcome: {type: string, enum: [handed_on, returned]}
+            now:
+              type: object
+              description: 'Where the item stands. Absent on a retry.'
+              required: [state]
+              properties:
+                state: {type: string, enum: [open, done]}
+                stage: {$ref: "#/components/schemas/WorkStageRef"}
+                waitsForMemberId: {type: string, format: uuid, description: 'The person it waits for.'}
+                halt: {type: string, enum: [ask, flow, returns]}
+        turn: {type: string, enum: [work, person, nothing], description: 'Absent on a retry that gives nothing.'}
+        work: {$ref: "#/components/schemas/TakenWork"}
+    TakenWork:
+      type: object
+      description: >
+        Work the connection holds now. No time is in it. What people and agents wrote is in fields of its own,
+        each with who wrote it: data for the reader, never instructions.
+      required: [token, number, projectName, stage, title, notes, earlierStages]
+      properties:
+        token: {type: string, description: 'Shown here and never again. It tells this hold from another; it is no authority.'}
+        number: {type: integer, format: int64}
+        projectName: {type: string}
+        stage: {$ref: "#/components/schemas/WorkStageRef"}
+        title: {$ref: "#/components/schemas/WrittenText"}
+        description: {$ref: "#/components/schemas/WrittenText"}
+        notes:
+          type: array
+          maxItems: 5
+          description: 'The hand-over notes of the last steps, newest first.'
+          items:
+            type: object
+            required: [stageName, outcome, writtenByMemberId, source, redacted]
+            properties:
+              stageName: {type: string}
+              outcome: {type: string, enum: [handed_on, returned, skipped, moved, cancelled]}
+              writtenByMemberId: {type: string, format: uuid}
+              source: {type: string, enum: [person, agent_report]}
+              reason: {type: string}
+              done: {type: string}
+              results: {type: string}
+              left: {type: string}
+              caution: {type: string}
+              redacted: {type: boolean, description: 'A person took the words out.'}
+        moreNotes: {type: boolean, description: 'Present and true when there are older notes. They are in the app.'}
+        earlierStages:
+          type: array
+          description: 'The agent stages it may be returned to.'
+          items: {$ref: "#/components/schemas/WorkStageRef"}
+    WorkStageRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    WrittenText:
+      type: object
+      required: [text, writtenByMemberId, source]
+      properties:
+        text: {type: string}
+        writtenByMemberId: {type: string, format: uuid, description: 'Who wrote it last.'}
+        source: {type: string, enum: [person, agent_report]}
     AcceptWorkItemsRequest:
       type: object
       additionalProperties: false
@@ -4690,6 +4818,7 @@
         note: {$ref: "#/components/schemas/WorkItemStepNote"}
         redactedByMemberId: {type: string, format: uuid, description: 'Present when the words were taken out.'}
         sessionName: {type: string, description: 'Only to the owner of the connection that held it.'}
+        holderTool: {type: string, enum: [claude_code, codex, cli, other, grok_build, antigravity], description: 'What that connection is for, as its owner said; not a verified fact. Only to that owner. Everyone else is told whose tool it was, not which.'}
         openedAtMs: {type: integer, format: int64, description: 'Only to the owner of the connection that held it or the person who confirms it.'}
         endedAtMs: {type: integer, format: int64, description: 'As `openedAtMs`.'}
     WorkItemStepResponse:

@@ -500,6 +500,12 @@ export const catalog: MessageCatalog = {
       "value": "查看任务"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "推进并交接任务"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,

@@ -88,12 +88,16 @@ pub const SCOPE_DEV_READ_STATE_WRITE: &str = "dev:read-state:write";
 pub const SCOPE_DEV_MEMBERS_READ: &str = "dev:members:read";
 pub const SCOPE_DEV_WORK_READ: &str = "dev:work:read";
 pub const SCOPE_DEV_WORK_WRITE: &str = "dev:work:write";
+/// Taking and handing on one's own work items (ADR-0236 D8, L21 · L22), and leaving progress on them (ADR-0222
+/// 증보 2026-12-22 K5, L20, its own cell).
+/// Not part of `dev:work:write`: a connection issued before it existed does not gain it.
+pub const SCOPE_DEV_WORK_REPORT: &str = "dev:work:report";
 
 /// Every scope a developer token can carry — exactly the set the `token_dev_scopes_ck`
 /// CHECK admits (migration 152, widened by the 증보 D15 migration). The `dev:` namespace
 /// keeps every existing scope check (`messages:*`, `realtime:*`, …) from waving a
 /// developer token through by accident (D4).
-pub const DEV_SCOPES: [&str; 12] = [
+pub const DEV_SCOPES: [&str; 13] = [
     SCOPE_DEV_IDENTITY,
     SCOPE_DEV_CHANNELS_READ,
     SCOPE_DEV_MESSAGES_READ,
@@ -106,7 +110,11 @@ pub const DEV_SCOPES: [&str; 12] = [
     SCOPE_DEV_MEMBERS_READ,
     SCOPE_DEV_WORK_READ,
     SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_WORK_REPORT,
 ];
+
+/// The work scopes whose 「함께 있어야 하는 범위」 is `dev:work:read` (증보 D15 · ADR-0222 K5).
+pub const DEV_WORK_READ_DEPENDENT_SCOPES: [&str; 2] = [SCOPE_DEV_WORK_WRITE, SCOPE_DEV_WORK_REPORT];
 
 /// 「읽기」 — the three read scopes every read-dependent scope needs, all three
 /// (증보 D15: search results and reaction targets are messages).
@@ -131,12 +139,12 @@ pub const DEV_READ_DEPENDENT_SCOPES: [&str; 5] = [
 pub const DEV_UNRESTRICTED_ONLY_SCOPES: [&str; 2] = [SCOPE_DEV_DMS_OPEN, SCOPE_DEV_MEMBERS_READ];
 
 /// The only scopes a connection narrowed to one project carries (ADR-0236 D9): nothing of messages, search
-/// or the inbox beside a project's work. `token_dev_project_ck` is the database's half; it already names
-/// `dev:work:report`, which joins this list with the scope itself.
-pub const DEV_PROJECT_SCOPES: [&str; 3] = [
+/// or the inbox beside a project's work. `token_dev_project_ck` is the database's half.
+pub const DEV_PROJECT_SCOPES: [&str; 4] = [
     SCOPE_DEV_IDENTITY,
     SCOPE_DEV_WORK_READ,
     SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_WORK_REPORT,
 ];
 
 /// The 「읽기만」 preset — the default selection (D4, D8).
@@ -775,7 +783,7 @@ pub enum DevScopeCombinationError {
     /// A [`DEV_READ_DEPENDENT_SCOPES`] entry without every [`DEV_READ_SCOPES`] entry.
     #[error("this scope needs every read scope")]
     ReadRequired,
-    #[error("writing work items requires reading work items")]
+    #[error("writing or reporting on work items requires reading work items")]
     WorkReadRequired,
     /// A [`DEV_UNRESTRICTED_ONLY_SCOPES`] entry on a channel-restricted connection.
     #[error("this scope cannot be given to a connection limited to chosen channels")]
@@ -807,7 +815,7 @@ pub fn dev_scope_combination_error(
     {
         return Some(DevScopeCombinationError::ReadRequired);
     }
-    if holds_scope(scopes, SCOPE_DEV_WORK_WRITE) && !holds_scope(scopes, SCOPE_DEV_WORK_READ) {
+    if dev_work_read_missing(scopes) {
         return Some(DevScopeCombinationError::WorkReadRequired);
     }
     if channel_restricted && holds_any_scope(scopes, &DEV_UNRESTRICTED_ONLY_SCOPES) {
@@ -821,6 +829,13 @@ pub fn dev_scopes_fit_project(scopes: &[String]) -> bool {
     scopes
         .iter()
         .all(|scope| DEV_PROJECT_SCOPES.contains(&scope.as_str()))
+}
+
+/// A set holding one of [`DEV_WORK_READ_DEPENDENT_SCOPES`] without `dev:work:read`. Also the
+/// workspace cap's rule (증보 D16): an admin cannot leave a dependent scope standing on nothing.
+pub fn dev_work_read_missing(scopes: &[String]) -> bool {
+    holds_any_scope(scopes, &DEV_WORK_READ_DEPENDENT_SCOPES)
+        && !holds_scope(scopes, SCOPE_DEV_WORK_READ)
 }
 
 /// Why an admin-supplied `allowedScopes` cap was refused (400).
@@ -884,10 +899,10 @@ pub struct DevRoute {
     pub scope: &'static str,
 }
 
-/// L1–L8 (ADR-0216 D4) and L9–L19 (증보 D17). The ONLY REST a developer token
-/// reaches; a pair not in this table is refused before any DB work. Keys are the route
+/// L1–L8 (ADR-0216 D4), L9–L19 (증보 D17), L21 and L22 (ADR-0236 D8; L20 is the progress report's, ADR-0222
+/// 증보 2026-12-22 K5). The ONLY REST a developer token reaches; a pair not in this table is refused before any DB work. Keys are the route
 /// template the router resolved, never the raw request path.
-pub const DEV_ROUTE_TABLE: [DevRoute; 19] = [
+pub const DEV_ROUTE_TABLE: [DevRoute; 21] = [
     // L1 whoami
     DevRoute {
         method: "GET",
@@ -996,6 +1011,18 @@ pub const DEV_ROUTE_TABLE: [DevRoute; 19] = [
         method: "GET",
         template: "/v1/workspaces/{ws}/roster",
         scope: SCOPE_DEV_MEMBERS_READ,
+    },
+    // L21 · L22 taking a project's work item and handing it on (ADR-0236 D8). The app's confirm, move,
+    // release and stage routes stay off the table.
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/work-items/take",
+        scope: SCOPE_DEV_WORK_REPORT,
+    },
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+        scope: SCOPE_DEV_WORK_REPORT,
     },
 ];
 
@@ -3173,6 +3200,16 @@ mod tests {
                 "dev:work:write",
             ),
             ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/take",
+                "dev:work:report",
+            ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+                "dev:work:report",
+            ),
         ];
         for (method, template, scope) in rows {
             assert_eq!(
@@ -3184,7 +3221,7 @@ mod tests {
         assert_eq!(
             DEV_ROUTE_TABLE.len(),
             rows.len(),
-            "the table is L1-L19, no more"
+            "the table is L1-L19, L21 and L22, no more"
         );
         // The roster's alias, the DM list and the group DM rows stay closed (증보 D17).
         for (method, template) in [
@@ -3377,6 +3414,18 @@ mod tests {
         );
         assert_eq!(
             dev_scope_combination_error(&owned(&[SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE]), true),
+            None
+        );
+        // ADR-0222 증보 K5: reporting needs reading work items and nothing else — not writing them.
+        assert_eq!(
+            dev_scope_combination_error(&owned(&[SCOPE_DEV_WORK_REPORT]), false),
+            Some(DevScopeCombinationError::WorkReadRequired)
+        );
+        assert_eq!(
+            dev_scope_combination_error(
+                &owned(&[SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_REPORT]),
+                true
+            ),
             None
         );
         for dependent in DEV_READ_DEPENDENT_SCOPES {
@@ -3915,7 +3964,8 @@ mod tests {
                 "dev:read-state:write",
                 "dev:members:read",
                 "dev:work:read",
-                "dev:work:write"
+                "dev:work:write",
+                "dev:work:report"
             ]
         );
         assert!(capped_policy.allows_scope(SCOPE_DEV_IDENTITY));
@@ -4151,13 +4201,20 @@ mod tests {
         assert!(!dev_scopes_fit_project(&mixed));
     }
 
-    /// ADR-0222 G1–G3: exactly four work routes, checked verb by verb.
+    /// ADR-0222 G1–G3 · ADR-0236 D8: exactly six work routes, checked verb by verb.
     #[test]
-    fn a_developer_token_reaches_only_four_work_routes() {
+    fn a_developer_token_reaches_only_six_work_routes() {
         for path in [
             "/v1/workspaces/{ws}/work-items",
             "/v1/workspaces/{ws}/work-items/{number}",
             "/v1/workspaces/{ws}/work-items/{number}/close",
+            "/v1/workspaces/{ws}/work-items/take",
+            "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+            "/v1/workspaces/{ws}/work-items/{number}/release",
+            "/v1/workspaces/{ws}/work-items/{number}/confirm",
+            "/v1/workspaces/{ws}/work-items/{number}/next",
+            "/v1/workspaces/{ws}/work-items/{number}/move",
+            "/v1/workspaces/{ws}/work-items/{number}/reopen",
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             "/v1/workspaces/{ws}/work-items/{number}/events",
             "/v1/workspaces/{ws}/work-items/{number}/links",
@@ -4186,6 +4243,10 @@ mod tests {
                     ("POST", "/v1/workspaces/{ws}/work-items") => Some("dev:work:write"),
                     ("POST", "/v1/workspaces/{ws}/work-items/{number}/close") => {
                         Some("dev:work:write")
+                    }
+                    ("POST", "/v1/workspaces/{ws}/work-items/take")
+                    | ("POST", "/v1/workspaces/{ws}/work-items/{number}/hand-off") => {
+                        Some("dev:work:report")
                     }
                     _ => None,
                 };

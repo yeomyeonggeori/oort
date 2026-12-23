@@ -496,6 +496,12 @@ export const catalog: MessageCatalog = {
       "value": "仕事を見る"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "仕事を進めて引き継ぐ"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
