@@ -206,6 +206,74 @@ export const catalog: MessageCatalog = {
       "value": "Keep searching"
     }
   ],
+  "mobile.convSearch.countSpoken": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " result"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " results"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.convSearch.countSpokenMore": [
+    {
+      "type": 0,
+      "value": "At least "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " result"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " results"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "mobile.convSearch.datePickerClear": [
     {
       "type": 0,
@@ -296,20 +364,6 @@ export const catalog: MessageCatalog = {
       "value": "Try a different word."
     }
   ],
-  "mobile.convSearch.emptyFilterGuide": [
-    {
-      "type": 0,
-      "value": "No matches for "
-    },
-    {
-      "type": 1,
-      "value": "filters"
-    },
-    {
-      "type": 0,
-      "value": "."
-    }
-  ],
   "mobile.convSearch.emptyHeadline": [
     {
       "type": 0,
@@ -324,12 +378,6 @@ export const catalog: MessageCatalog = {
       "value": "’."
     }
   ],
-  "mobile.convSearch.emptyQueryGuide": [
-    {
-      "type": 0,
-      "value": "Try a different search."
-    }
-  ],
   "mobile.convSearch.errorDetail": [
     {
       "type": 0,
@@ -339,7 +387,7 @@ export const catalog: MessageCatalog = {
   "mobile.convSearch.errorHeadline": [
     {
       "type": 0,
-      "value": "Couldn’t search."
+      "value": "Couldn’t search"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -348,30 +396,10 @@ export const catalog: MessageCatalog = {
       "value": "Filter by date"
     }
   ],
-  "mobile.convSearch.filterDateActive": [
-    {
-      "type": 0,
-      "value": "Filtered by "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "mobile.convSearch.filterPerson": [
     {
       "type": 0,
       "value": "Filter by person"
-    }
-  ],
-  "mobile.convSearch.filterPersonActive": [
-    {
-      "type": 0,
-      "value": "Filtered by "
-    },
-    {
-      "type": 1,
-      "value": "name"
     }
   ],
   "mobile.convSearch.idleHint": [
@@ -396,6 +424,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No results"
+    }
+  ],
+  "mobile.convSearch.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline"
     }
   ],
   "mobile.convSearch.open": [
@@ -440,36 +474,10 @@ export const catalog: MessageCatalog = {
       "value": "Search this conversation"
     }
   ],
-  "mobile.convSearch.position": [
-    {
-      "type": 1,
-      "value": "index"
-    },
+  "mobile.convSearch.placeholderTerm": [
     {
       "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
-    }
-  ],
-  "mobile.convSearch.positionMore": [
-    {
-      "type": 1,
-      "value": "index"
-    },
-    {
-      "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
-    },
-    {
-      "type": 0,
-      "value": "+"
+      "value": "Search term"
     }
   ],
   "mobile.convSearch.positionSpoken": [

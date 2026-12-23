@@ -177,7 +177,7 @@ function Frame({children}: {children: React.ReactNode}): React.JSX.Element {
 /** 사진 바이트와 목록은 `measure/photo-stub.mjs` 가 답한다 — `-momoPhotoStub 127.0.0.1:<포트>`, 기본 18993. */
 const PHOTO_STUB_DEFAULT = 'http://127.0.0.1:18993';
 
-function photoStubBase(): string {
+export function photoStubBase(): string {
   const value = Settings.get('momoPhotoStub');
   return typeof value === 'string' && value !== '' ? `http://${value}` : PHOTO_STUB_DEFAULT;
 }

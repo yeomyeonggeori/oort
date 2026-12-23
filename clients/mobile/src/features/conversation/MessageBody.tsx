@@ -49,10 +49,13 @@ import {
   quoteHeadFor,
   quoteHeadOnFlow,
   weakestFlowFill,
+  currentMatchFor,
   searchMatchFor,
 } from './bubble';
 import {CONV} from './convDesign';
 import {BubbleFlowFill, useInBubbleFlow} from './bubbleFlow';
+import {matchRing, useMatchHop} from './searchMatchRing';
+import {useSpreadBubble} from './searchSpread';
 import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
@@ -847,6 +850,7 @@ export function MessageBody({
   mentionTap,
   quoteHead,
   searchMatch,
+  searchCurrent = false,
   edge,
 }: {
   corners?: PhoneShape['corners'];
@@ -887,6 +891,8 @@ export function MessageBody({
    * 본문 글자 잎을 거치지 않아 칠해지지 않는다. 안 주면(기본) 행은 평소와 같다.
    */
   searchMatch?: string | undefined;
+  /** 지금 보고 있는 결과인가(#8126). 말풍선에 고리가 서고 찾은 글자가 진해진다. */
+  searchCurrent?: boolean | undefined;
   /** 좌우 배치(#6187 내 글 · #6188 남의 글 `side: 'end'`) — 위 `BubbleEdge`. 안 주면(줄 보기 배치 · 배치를 모르는 표면) 예전 그대로 왼쪽 · 본문 칸 폭이다. */
   edge?: BubbleEdge | undefined;
 }): React.JSX.Element {
@@ -914,9 +920,16 @@ export function MessageBody({
   // 찾은 글자 강조(#5384): 칩 색은 말풍선에서 유도한다(내 말풍선이 신호색이어도 읽힌다). 말풍선이 없는 평면 행은 바탕 위 본문 글자색이 기준이다.
   const matchSpec = useMemo<SearchMatchSpec | null>(() => {
     if (searchMatch === undefined || searchMatch.trim() === '') return null;
-    const {fill} = searchMatchFor(palette, tone ?? {bg: palette.bg, fg: palette.text}, mine);
+    const base = tone ?? {bg: palette.bg, fg: palette.text};
+    if (searchCurrent) {
+      const {fill, ink: letters} = currentMatchFor(palette, base, mine);
+      return {query: searchMatch, style: [styles.match, {backgroundColor: fill, color: letters}]};
+    }
+    const {fill} = searchMatchFor(palette, base, mine);
     return {query: searchMatch, style: fill === null ? styles.match : [styles.match, {backgroundColor: fill}]};
-  }, [searchMatch, palette, tone, mine, styles.match]);
+  }, [searchMatch, searchCurrent, palette, tone, mine, styles.match]);
+  const spreadBubble = useSpreadBubble();
+  const hop = useMatchHop(searchCurrent);
   // 인용 머리 (#5381). 말풍선 안 윗칸(`inBubbleHead`)과 단독 말풍선(`standaloneHead`)은 같은 재료에서 나온다. 단독은 줄 보기 배치·첫 블록이 코드인 글·
   // 이모티콘에서 말풍선 대신 선다 — 그 자리에서 머리를 빼면 인용이 말없이 사라진다.
   const headTone = useMemo(
@@ -971,6 +984,8 @@ export function MessageBody({
     );
   // 행의 낭독 문장은 첫 말풍선 하나가 진다(`BubbleEdge.label`).
   let labelPending = edged?.label !== undefined;
+  // 접고 펼칠 때 자리를 맞추는 것은 줄의 첫 말풍선이다(#8126).
+  let spreadPending = spreadBubble !== undefined;
   const wrapProse = (
     children: React.ReactNode,
     key?: number,
@@ -1002,9 +1017,11 @@ export function MessageBody({
     const fill = flow !== null ? undefined : edged?.sendTone?.interpolate({inputRange: [0, 1], outputRange: [tokens.mine.bg, tone.bg]});
     const fade = flow !== null ? edged?.sendTone : undefined;
     const flowing = flow !== null && (!muted || fade !== undefined);
-    const BubbleBox = mine ? Animated.View : View;
+    const spreadRef = spreadPending ? spreadBubble : undefined;
+    spreadPending = false;
     const box = (
-      <BubbleBox
+      <Animated.View
+        ref={spreadRef as never}
         accessible={shellSpoken !== undefined ? true : undefined}
         accessibilityLabel={shellSpoken}
         key={lined || press !== undefined ? undefined : key}
@@ -1020,6 +1037,7 @@ export function MessageBody({
           bubbleShape(corners),
           sendCorner,
           sendScale && [styles.sendOrigin, {transform: [{scale: sendScale}]}],
+          searchCurrent ? {boxShadow: matchRing(palette), transform: [{scale: hop}]} : null,
           // 머리가 있는 말풍선: 머리는 말풍선 가장자리까지 가득 차고(띠), 본문은 안쪽 여백을 따로 진다.
           head === null ? {paddingHorizontal: tokens.padX, paddingVertical: tokens.padY} : null,
           // 내 글: 오른쪽 끝에 묶고 폭 상한은 pt 값이다. 시각 칸은 이 폭을 정하지 않는다(줄지 않는다).
@@ -1051,7 +1069,7 @@ export function MessageBody({
         ) : (
           <View style={{paddingHorizontal: tokens.padX, paddingVertical: tokens.padY}}>{children}</View>
         )}
-      </BubbleBox>
+      </Animated.View>
     );
     const shell =
       press === undefined ? (
