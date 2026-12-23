@@ -27,6 +27,7 @@ import { useChosenAskAgent } from "@/features/quickAsk/askAgentStore";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { Dialog, DialogOverlay, DialogPortal } from "@/design/ui/dialog";
+import { Input } from "@/design/ui/input";
 import { MODAL_CONTENT_MOTION } from "@/design/motion";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -160,7 +161,7 @@ function WaitingInput({
             <Avatar member={agent} />
           </span>
         )}
-        <input
+        <Input
           type="text"
           autoComplete="off"
           autoCorrect="off"
@@ -183,7 +184,8 @@ function WaitingInput({
             if (event.key === "Enter") event.preventDefault();
           }}
           data-testid="quick-switcher-input"
-          className="min-w-0 flex-1 bg-transparent py-4 text-title outline-none placeholder:text-ink-muted focus-visible:outline-none"
+          // 속의 입력칸과 같은 모양: 그릇은 칸 자체라 테두리와 링을 걷는다.
+          className="h-auto min-w-0 flex-1 rounded-none border-0 px-0 py-4 text-title focus-visible:outline-none"
         />
       </div>
       {failed === null ? (
