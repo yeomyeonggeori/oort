@@ -1,4 +1,4 @@
-import { createElement, useRef, useState, type ReactElement } from "react";
+import { createElement, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -161,12 +161,23 @@ function sessionValue(): SessionContextValue {
 const directory = makeDirectory([member()]);
 let switchChannel: (name: ChannelName) => void = () => undefined;
 let jumpTo: (seq: number) => boolean = () => false;
+let openAt: (name: ChannelName, seq: number) => void = () => undefined;
 
 function OlderTimeline(): ReactElement {
   const [name, setName] = useState<ChannelName>(
     (new URLSearchParams(window.location.search).get("start") as ChannelName | null) ?? window.__timelineOlderStart ?? "general"
   );
-  switchChannel = setName;
+  // 메시지 링크로 들어간 대화와 그 글(`ChatShell` 의 `urlAnchor`). 다른 대화로 가면 걷힌다.
+  const [link, setLink] = useState<{ name: ChannelName; seq: number } | null>(null);
+  switchChannel = (next) => {
+    setLink(null);
+    setName(next);
+  };
+  openAt = (next, seq) => {
+    setLink({ name: next, seq });
+    setName(next);
+  };
+  const entryAnchor = useMemo(() => (link !== null && link.name === name ? { seq: link.seq } : null), [link, name]);
   // `ChatShell` 이 메시지 링크 · 검색 결과 · 알림에서 온 글로 가는 길 그대로: 한 번 옮기고, 그 줄이 화면에 설 때까지 다시 민다.
   const jumpHandleRef = useRef<TimelineJump | null>(null);
   jumpTo = (seq) => {
@@ -176,6 +187,14 @@ function OlderTimeline(): ReactElement {
     return true;
   };
   const timeline = useTimeline(realtime, WS, CHANNELS[name], ME);
+  // `ChatShell` 처럼 첫 쪽이 온 뒤에 그 글을 찾아 표시한다.
+  const ready = timeline.state.messages.length > 0;
+  useEffect(() => {
+    if (!ready || entryAnchor === null) return undefined;
+    const nudge = () => jumpHandleRef.current?.bringIntoView({ seq: entryAnchor.seq }) ?? false;
+    if (!nudge()) return undefined;
+    return watchForMessage(entryAnchor.seq, { nudge });
+  }, [ready, entryAnchor]);
   // `ChatShell` 과 같은 선(#5662: 옛 쪽 실패 줄과 그 「다시 시도」까지).
   return createElement(Timeline, {
     messages: timeline.state.messages,
@@ -194,6 +213,7 @@ function OlderTimeline(): ReactElement {
     olderFailed: timeline.olderFailed,
     onRetryOlder: timeline.retryOlder,
     jumpHandleRef,
+    entryAnchor,
   });
 }
 
@@ -219,6 +239,7 @@ createRoot(rootNode).render(
 window.__timelineOlder = {
   open: (name) => switchChannel(name),
   jump: (seq) => jumpTo(seq),
+  openAt: (name, seq) => openAt(name, seq),
   failNextOlder: (count) => {
     control.failOlder = count;
   },
@@ -237,6 +258,8 @@ declare global {
       open: (name: ChannelName) => void;
       /** 그 글로 이동한다. 아직 목록에 없으면 거짓. */
       jump: (seq: number) => boolean;
+      /** 메시지 링크 · 검색 결과 · 알림으로 그 대화의 그 글에 들어간다. */
+      openAt: (name: ChannelName, seq: number) => void;
       failNextOlder: (count: number) => void;
       setDelays: (delays: { head?: number; older?: number }) => void;
       requests: () => OlderRequest[];

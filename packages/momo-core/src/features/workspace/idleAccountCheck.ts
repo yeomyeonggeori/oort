@@ -415,6 +415,12 @@ export function createIdleAccountChecker(host: IdleCheckHost, deps: Partial<Idle
       if (left && left.run === run) {
         left.inFlight = false;
         left.controller = null;
+        // 그만둔 확인은 「불러오는 중」이 아니다. 뒤로 갔다는 알림보다 여기가 먼저면 그 알림은 떠 있는 확인만 치우므로, 남겨 두면 다음
+        // 확인(60초 뒤)까지 타일이 「확인 중」에 멈춘다(#8183).
+        if (left.state.kind === "loading") {
+          left.state = IDLE_UNKNOWN;
+          notify();
+        }
         pump();
       }
       return;
