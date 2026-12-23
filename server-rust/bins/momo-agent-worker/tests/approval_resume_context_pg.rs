@@ -22,6 +22,7 @@
 //! | `t7368_resumed_reply_re_evaluates_memory_when_disabled_or_channel_excluded` | cache the first turn's memory block instead of calling `serving::serve` again on resume |
 //! | `t7398_resumed_window_uses_locked_run_and_workspace_scope` | read `payload.channel_id` or `payload.agent_member_id` instead of the locked run row in `hydrate_resume_context`, or drop `CONTEXT_WORKSPACE_FILTER` from `agent_context_window_for_member_in_tx` |
 //! | `t7398_resumed_reply_respects_membership_history_from_seq_like_first_turn` | drop `context_history_floor_in_tx` (or the `m.seq >=` predicate) in `agent_context_window_for_member_in_tx` |
+//! | `n8096_a_resumed_run_starts_no_earlier_than_the_person_who_began_the_chain` | pass `None` instead of the first person in `hydrate_resume_context`, or read the window when that person is unknown |
 //! | `t7398_cancelled_resumed_run_stops_at_start_gate_before_read_tool_or_model` | drop the `RunStatus::Cancelled` resume arm from the start gate in `AgentWorker::process` |
 
 use std::sync::Arc;
@@ -33,10 +34,12 @@ use momo_agent::approval::{
 };
 use momo_agent::memory as mem;
 use momo_agent::{
-    cancel_run_in_tx, create_agent_run_in_tx, load_mention_candidates_in_tx, mention_job_payload,
-    mention_run_input, requeue_run_from_approval_in_tx, resolve_mention_routing, MentionTrigger,
-    NewAgentRun, RunTrigger, WORK_SESSION_END,
+    cancel_run_in_tx, create_agent_run_from_in_tx, create_agent_run_in_tx,
+    load_mention_candidates_in_tx, mention_job_payload, mention_run_input,
+    requeue_run_from_approval_in_tx, resolve_mention_routing, A2aLimits, MentionTrigger,
+    NewAgentRun, RunOrigin, RunTrigger, WORK_SESSION_END,
 };
+use momo_agent_worker::a2a::{route_a2a_mentions_in_tx, A2aSend};
 use momo_agent_worker::provider::{ChatMessage, MockChatProvider, ProviderToolCall};
 use momo_agent_worker::{AgentWorker, WorkerConfig};
 use momo_db::{with_tenant_tx, PgPool};
@@ -2051,4 +2054,231 @@ async fn t7398_cancelled_resumed_run_stops_at_start_gate_before_read_tool_or_mod
         count_occurrences(&provider_ok.calls()[1].messages, ok_marker) >= 1,
         "positive control: conversation window rides on resume"
     );
+}
+
+/// #8096 (ADR-0222 증보 2026-12-23 N4 · NA-8). A resumed turn counts the history start of the person
+/// who began the chain where the run itself does not name one: a root begun by 「맡기기」, and a child of
+/// a thread-reply root. A chain the server cannot follow resumes with no earlier conversation.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn n8096_a_resumed_run_starts_no_earlier_than_the_person_who_began_the_chain() {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Case {
+        WorkRoot { person_starts_late: bool },
+        Child,
+        UnknownRoot,
+    }
+    const BEFORE: &str = "BEFORE-8096";
+    const AFTER: &str = "AFTER-8096";
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let wp = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+
+    for (case, before, after) in [
+        (
+            Case::WorkRoot {
+                person_starts_late: false,
+            },
+            true,
+            true,
+        ),
+        (
+            Case::WorkRoot {
+                person_starts_late: true,
+            },
+            false,
+            true,
+        ),
+        (Case::Child, false, true),
+        (Case::UnknownRoot, false, false),
+    ] {
+        let seat = seed_seat(&su).await;
+        let (ws, ch, human, agent_id) = (
+            seat.workspace_id,
+            seat.channel_id,
+            seat.human_id,
+            seat.agent_id,
+        );
+        post_message(&wp, &seat, human, BEFORE, None, false).await;
+        let (_, from) = post_message(&wp, &seat, human, AFTER, None, false).await;
+        if !matches!(
+            case,
+            Case::WorkRoot {
+                person_starts_late: false
+            }
+        ) {
+            sqlx::query(
+                "UPDATE membership SET history_from_seq = $3 WHERE channel_id = $1 AND member_id = $2",
+            )
+            .bind(ch)
+            .bind(human)
+            .bind(from)
+            .execute(&su)
+            .await
+            .expect("set the person's start");
+        }
+
+        let run_id = if case == Case::Child {
+            // Another agent, woken by the person's reply, hands the work to the seat's agent.
+            let other = Uuid::new_v4();
+            for sql in [
+                "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+                 VALUES ($1, $2, 'agent', 'active', 'relay', 'relay-' || left($1::text, 8))",
+                "INSERT INTO agent (member_id, workspace_id, model, base_url, max_run_steps) \
+                 VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', 20)",
+            ] {
+                sqlx::query(sql)
+                    .bind(other)
+                    .bind(ws)
+                    .execute(&su)
+                    .await
+                    .expect("seed the other agent");
+            }
+            sqlx::query(
+                "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+            )
+            .bind(ws)
+            .bind(ch)
+            .bind(other)
+            .execute(&su)
+            .await
+            .expect("seat the other agent");
+            let (reply, _) = post_message(&wp, &seat, human, "이어서", None, false).await;
+            with_tenant_tx(&wp, ws, move |conn| {
+                Box::pin(async move {
+                    let parent = create_agent_run_in_tx(
+                        conn,
+                        ws,
+                        NewAgentRun {
+                            channel_id: ch,
+                            trigger: RunTrigger::ThreadReply {
+                                message_id: reply,
+                                agent_member_id: other,
+                            },
+                            parent_run_id: None,
+                            max_steps: 20,
+                            depth: 0,
+                            input: json!({}),
+                        },
+                    )
+                    .await?;
+                    let body = format!("@{agent_id} 이어서 부탁해요");
+                    let mut answer = NewMessage::text(ch, other, body.clone());
+                    answer.run_id = Some(parent.id);
+                    let answer = send_message_in_tx(conn, ws, answer).await?.message;
+                    let routing = route_a2a_mentions_in_tx(
+                        conn,
+                        A2aSend {
+                            workspace_id: ws,
+                            channel_id: ch,
+                            message_id: answer.id,
+                            message_seq: answer.seq,
+                            root_id: None,
+                            author_agent_member_id: other,
+                            source_run_id: parent.id,
+                            body: &body,
+                            hlc_ts: answer.hlc_ts,
+                            gateway_enabled: false,
+                            context_max_messages: 20,
+                            limits: A2aLimits::default(),
+                        },
+                    )
+                    .await?;
+                    Ok(routing.delegated[0].run_id)
+                })
+            })
+            .await
+            .expect("hand over to the seat's agent")
+        } else {
+            with_tenant_tx(&wp, ws, move |conn| {
+                Box::pin(async move {
+                    let candidates = load_mention_candidates_in_tx(conn, ws, ch).await?;
+                    let agent = candidates
+                        .iter()
+                        .find(|candidate| candidate.member_id == agent_id)
+                        .expect("the seat's agent");
+                    let routing = resolve_mention_routing(agent, None).expect("routing");
+                    let run = create_agent_run_from_in_tx(
+                        conn,
+                        ws,
+                        NewAgentRun {
+                            channel_id: ch,
+                            trigger: RunTrigger::Work {
+                                channel_id: ch,
+                                actor_member_id: human,
+                                agent_member_id: agent_id,
+                                client_run_id: Uuid::new_v4(),
+                            },
+                            parent_run_id: None,
+                            max_steps: 20,
+                            depth: 0,
+                            input: json!({"type": "work", "title": "정리", "brief": "정리"}),
+                        },
+                        RunOrigin {
+                            called_from_app: true,
+                            requested_by_member_id: Some(human),
+                        },
+                    )
+                    .await?;
+                    let trigger = MentionTrigger {
+                        workspace_id: ws,
+                        channel_id: ch,
+                        message_id: Uuid::new_v4(),
+                        message_seq: 0,
+                        author_member_id: human,
+                        body: "정리",
+                        hlc_ts: Utc::now().timestamp_millis(),
+                    };
+                    let mut payload =
+                        mention_job_payload(&trigger, agent, &routing, run.id, &[], 0, "worker");
+                    let payload_map = payload.as_object_mut().expect("payload");
+                    payload_map.remove("trigger_message_id");
+                    payload_map.remove("trigger_message_seq");
+                    emit_outbox(
+                        conn,
+                        ws,
+                        OutboxKind::AgentJob,
+                        "publish",
+                        &payload,
+                        Some(agent_id),
+                    )
+                    .await
+                    .map_err(momo_db::DbError::from)?;
+                    Ok(run.id)
+                })
+            })
+            .await
+            .expect("enqueue the work run")
+        };
+
+        let provider = Arc::new(
+            MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+        );
+        let worker = build_worker(Arc::clone(&provider), worker_config(20, 24_000)).await;
+        worker.drain_once().await.expect("first drain");
+        assert_eq!(
+            run_status(&su, run_id).await,
+            "awaiting_approval",
+            "{case:?}"
+        );
+        if case == Case::UnknownRoot {
+            sqlx::query("UPDATE agent_run SET idempotency_key = 'later:' || id WHERE id = $1")
+                .bind(run_id)
+                .execute(&su)
+                .await
+                .expect("a trigger the table does not know");
+        }
+        approve_and_enqueue_resume(&app, &su, &seat, run_id).await;
+        worker.drain_once().await.expect("resume drain");
+        assert_eq!(run_status(&su, run_id).await, "succeeded", "{case:?}");
+
+        let calls = provider.calls();
+        let resumed = &calls.last().expect("the resumed call").messages;
+        assert_eq!(calls.len(), 2, "{case:?}");
+        assert_eq!(count_occurrences(resumed, BEFORE) > 0, before, "{case:?}");
+        assert_eq!(count_occurrences(resumed, AFTER) > 0, after, "{case:?}");
+    }
 }

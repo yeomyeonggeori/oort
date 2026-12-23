@@ -395,8 +395,9 @@ pub use mention_renotify::{
     MENTION_RENOTIFY_MIN_AGE_HOURS, MENTION_RENOTIFY_WINDOW_HOURS,
 };
 pub use message::{
-    agent_auto_reply_streak_in_tx, agent_context_window_for_member_in_tx,
-    agent_context_window_in_tx, agent_signal_thread_context_window_in_tx, build_broadcast_payload,
+    agent_auto_reply_streak_in_tx, agent_context_window_for_chain_in_tx,
+    agent_context_window_for_member_in_tx, agent_context_window_in_tx,
+    agent_signal_thread_context_window_in_tx, build_broadcast_payload,
     build_thread_updated_payload, cent_channel, clamp_history_limit, clamp_replies_limit,
     context_message_body, counts_as_thread_reply, fetch_thread_rollup_in_tx,
     find_client_message_in_tx, find_message_in_tx, guest_redacted_subscription_notice_body,
