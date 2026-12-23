@@ -1,6 +1,6 @@
 import {askTarget} from '@momo/core/features/quickAsk/model';
 import React, {useEffect, useRef} from 'react';
-import {Animated, StyleSheet, useWindowDimensions} from 'react-native';
+import {Animated, useWindowDimensions} from 'react-native';
 
 import {FaceButton} from '../design/FaceButton';
 import {space} from '../design/tokens';
@@ -26,6 +26,9 @@ export const ASK_BUTTON = {
   above: 10,
   hideMs: 120,
 } as const;
+
+/** 자리만 있고 색이 없다: 색은 얼굴이 테마에서 받는다. */
+const BOX = {position: 'absolute', width: ASK_BUTTON.size, height: ASK_BUTTON.size} as const;
 
 /** 목록 끝이 단추 밑에 숨지 않게 탭바의 여백(140)에 더 비우는 높이: 단추 윗변에서 16 위까지. */
 export const ASK_CLEARANCE =
@@ -72,7 +75,7 @@ export function AskButton({
   return (
     <Animated.View
       pointerEvents={hidden ? 'none' : 'box-none'}
-      style={[styles.frame, frame, {opacity: shown}]}
+      style={[BOX, frame, {opacity: shown}]}
       {...coveredProps(covered || hidden)}>
       <FaceButton
         size={ASK_BUTTON.size}
@@ -87,7 +90,3 @@ export function AskButton({
     </Animated.View>
   );
 }
-
-const styles = StyleSheet.create({
-  frame: {position: 'absolute', width: ASK_BUTTON.size, height: ASK_BUTTON.size},
-});
