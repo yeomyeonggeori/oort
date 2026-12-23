@@ -181,6 +181,8 @@ export interface Command {
   readonly titleKey?: PlainMessageKey;
   /** 이름 옆의 작은 글씨(에이전트 핸들 등). 없으면 그리지 않는다. */
   readonly meta?: string;
+  /** 사전 키로 선언한 작은 글씨. 있으면 `meta`보다 앞선다. */
+  readonly metaKey?: PlainMessageKey;
   readonly group: CommandGroup;
   readonly kind: CommandKind;
   /** `keyboardShortcuts.ts`의 `KeyboardShortcut.id`. 시험이 실존을 강제한다. */
@@ -192,6 +194,8 @@ export interface Command {
   readonly testId: string;
   /** 에이전트별 명령만 갖는다. 줄의 `data-member-id`가 된다. */
   readonly memberId?: string;
+  /** 에이전트별 명령만 갖는다. 줄의 이름은 이것으로 사전에서 짓는다(`quickAsk.palette.agentModel`). */
+  readonly agentName?: string;
   /**
    * 에이전트가 이 명령을 **카드로 제안할 수 있는가** (ADR-0186 증보 G2).
    *
@@ -280,9 +284,9 @@ interface StaticCommand extends Command {
   /** 이 명령이 지금 보이는가. 표에 남아 있으나 조건이 거짓이면 그리지 않는다. */
   readonly available: (env: CommandEnv) => boolean;
   /** 환경에 따라 바뀌는 작은 글씨. 있으면 `meta`보다 앞선다. */
-  readonly metaFor?: (env: CommandEnv) => string;
+  readonly metaFor?: (env: CommandEnv) => { readonly text: string; readonly key: PlainMessageKey };
   /** 환경에 따라 바뀌는 이름. 있으면 `title`보다 앞선다(#3299 「접기/열기」). */
-  readonly titleFor?: (env: CommandEnv) => string;
+  readonly titleFor?: (env: CommandEnv) => { readonly text: string; readonly key: PlainMessageKey };
   /**
    * 슬래시 목록에 서려면 이 서버가 싣고 있어야 하는 표면(`slashCommands`). 팔레트의
    * `available`은 환경을 받지만 슬래시 목록은 환경 없이 불리므로, 서버 표면 판정만 이름으로 건다.
@@ -391,6 +395,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
   {
     id: "nav.inbox",
     title: "인박스",
+    titleKey: "sidebar.destinations.inbox",
     group: "navigate",
     kind: "navigate",
     shortcutId: "open-inbox",
@@ -419,6 +424,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     // 별칭으로만 남아 「디렉터리」·「명부」를 쳐도 찾힌다 (R-1 어휘 계승).
     id: "nav.directory",
     title: "멤버",
+    titleKey: "sidebar.destinations.members",
     group: "navigate",
     kind: "navigate",
     keywords: ["디렉터리", "명부", "directory"],
@@ -465,6 +471,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
   {
     id: "nav.drafts",
     title: "초안",
+    titleKey: "drafts.nav.label",
     group: "navigate",
     kind: "navigate",
     keywords: ["drafts"],
@@ -476,6 +483,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
   {
     id: "nav.activity",
     title: "활동",
+    titleKey: "activity.header.title",
     group: "navigate",
     kind: "navigate",
     keywords: ["activity"],
@@ -487,6 +495,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
   {
     id: "nav.settings",
     title: "설정",
+    titleKey: "sidebar.profile.settings",
     group: "navigate",
     kind: "navigate",
     shortcutId: "open-settings",
@@ -499,6 +508,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
   {
     id: "nav.settings.agents",
     title: "외부 에이전트 연결",
+    titleKey: "settings.agentCreds.title",
     group: "settings",
     kind: "navigate",
     keywords: ["설정", "연결", "hosted", "pairing"],
@@ -526,6 +536,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     // 제안 카드의 「열기」가 모두 이 한 정의의 `run`을 부른다.
     id: "ai.connect",
     title: "AI 계정 카드 열기",
+    titleKey: "quickAsk.palette.aiCard",
     group: "settings",
     kind: "client",
     keywords: ["연결", "connect", "ai", "구독", "api 키", "claude", "codex"],
@@ -536,7 +547,9 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     agentSuggestable: true,
     available: always,
     metaFor: (env) =>
-      env.canOpenLocalCard("ai.connect") ? "이 채널 · 나에게만" : "AI 화면에서 열려요",
+      env.canOpenLocalCard("ai.connect")
+        ? { text: "이 채널 · 나에게만", key: "quickAsk.palette.aiCardHere" }
+        : { text: "AI 화면에서 열려요", key: "quickAsk.palette.aiCardInHub" },
     slash: {
       name: "연결",
       aliases: ["connect", "ai"],
@@ -575,6 +588,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     // `@GitHub` 별칭은 이 줄이 아니다(보류, 새 ADR).
     id: "ai.apps",
     title: "앱",
+    titleKey: "aiHub.externalRow.appsTitle",
     group: "settings",
     kind: "client",
     keywords: ["앱", "apps", "연결", "gmail", "캘린더", "드라이브", "github"],
@@ -775,6 +789,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     // 표면 이름은 판정표에서 든다. 진입점과 도착지가 각자 적으면 갈라진다.
     id: "nav.workConsole",
     title: serverSurface("workConsole").label,
+    titleKey: "desktop.workSession.pageTitle",
     group: "navigate",
     kind: "navigate",
     keywords: ["work console"],
@@ -789,6 +804,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
   {
     id: "nav.workstreams",
     title: serverSurface("workstreams").label,
+    titleKey: "quickAsk.palette.workstreams",
     group: "navigate",
     kind: "navigate",
     keywords: ["workstreams"],
@@ -811,7 +827,10 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     icon: "sidebar",
     testId: "switcher-toggle-sidebar",
     available: (env) => env.sidebarList !== undefined,
-    titleFor: (env) => sidebarTitle(env.sidebarList?.collapsed === true),
+    titleFor: (env) => {
+      const collapsed = env.sidebarList?.collapsed === true;
+      return { text: sidebarTitle(collapsed), key: collapsed ? "quickAsk.palette.showPanel" : "quickAsk.palette.hidePanel" };
+    },
     run: (ctx) => {
       if (ctx.toggleSidebarList === undefined) {
         return { status: null, closesSurface: false };
@@ -833,7 +852,10 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     icon: "huddle",
     testId: "switcher-huddle-toggle",
     available: (env) => env.huddle !== undefined,
-    titleFor: (env) => huddleTitle(env.huddle?.action ?? "start"),
+    titleFor: (env) => {
+      const action = env.huddle?.action ?? "start";
+      return { text: huddleTitle(action), key: `huddles.control.${action}` };
+    },
     run: (ctx) => {
       if (ctx.toggleHuddle === undefined) return { status: null, closesSurface: false };
       ctx.toggleHuddle();
@@ -846,6 +868,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     // 팔레트는 서버가 403으로 답할 것을 내놓지 않는다.
     id: "create.channel",
     title: "채널 만들기",
+    titleKey: "channels.create.title",
     group: "create",
     kind: "navigate",
     keywords: ["새 채널", "create channel"],
@@ -913,6 +936,7 @@ export function agentRoutingCommands(
     icon: "agent" as const,
     testId: "switcher-agent-routing",
     memberId: agent.id,
+    agentName: agent.displayName,
     run: (ctx: CommandContext): CommandResult => {
       ctx.openAgentProfile(agent.id);
       return { status: `${agent.displayName} 모델 설정 열기`, closesSurface: true };
@@ -923,11 +947,15 @@ export function agentRoutingCommands(
 /** 지금 이 환경에서 팔레트가 그릴 수 있는 명령 전부, 바닥 순서로. */
 export function visibleCommands(env: CommandEnv): readonly Command[] {
   const fixed = STATIC_COMMANDS.filter((command) => command.available(env)).map(
-    ({ available: _available, metaFor, titleFor, ...command }) => ({
-      ...command,
-      ...(titleFor === undefined ? {} : { title: titleFor(env) }),
-      ...(metaFor === undefined ? {} : { meta: metaFor(env) }),
-    })
+    ({ available: _available, metaFor, titleFor, ...command }) => {
+      const title = titleFor?.(env);
+      const meta = metaFor?.(env);
+      return {
+        ...command,
+        ...(title === undefined ? {} : { title: title.text, titleKey: title.key }),
+        ...(meta === undefined ? {} : { meta: meta.text, metaKey: meta.key }),
+      };
+    }
   );
   return [...fixed, ...agentRoutingCommands(env.agents)];
 }

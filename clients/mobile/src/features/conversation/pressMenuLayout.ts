@@ -15,7 +15,6 @@ export const PRESS_MENU = {
   gap: space.sm,
   /** 메뉴: 폭 · 한 줄 · 머리(때) · 끝 여백 · 화면 가장자리. */
   width: 226,
-  confirmWidth: 300,
   rowHeight: 46,
   caption: 32,
   end: 6,

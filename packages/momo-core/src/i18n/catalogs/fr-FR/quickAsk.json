@@ -23,5 +23,16 @@
   "quickAsk.example.summary": "ex. : résume la semaine dans #annonces",
   "quickAsk.example.find": "ex. : trouve où on a parlé de la sortie",
   "quickAsk.example.invite": "ex. : crée un lien d’invitation",
-  "quickAsk.example.agent": "ex. : invite un agent nommé Hermes"
+  "quickAsk.example.agent": "ex. : invite un agent nommé Hermes",
+  "quickAsk.palette.aiCard": "Ouvrir la carte des comptes IA",
+  "quickAsk.palette.aiCardHere": "Ce canal · vous seul",
+  "quickAsk.palette.aiCardInHub": "S'ouvre sur l'écran IA",
+  "quickAsk.palette.hidePanel": "Masquer le panneau de navigation",
+  "quickAsk.palette.showPanel": "Afficher le panneau de navigation",
+  "quickAsk.palette.agentModel": "Réglages du modèle de {name}",
+  "quickAsk.palette.goTo": "Aller à un canal, une personne ou un réglage",
+  "quickAsk.palette.actions": "Actions de l'espace de travail",
+  "quickAsk.palette.emptyNames": "Aucun canal ni personne ne porte ce nom. Pour chercher dans les messages, utilisez {search} ci-dessous.",
+  "quickAsk.palette.emptyNoSearch": "Aucun canal ni personne ne porte ce nom. Essayez un autre nom.",
+  "quickAsk.palette.workstreams": "Flux de travail"
 }

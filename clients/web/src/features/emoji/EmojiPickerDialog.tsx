@@ -259,7 +259,8 @@ export function EmojiPickerDialog({
         }}
         // 높이 상한은 pane-md(512)와 Radix가 준 남은 높이 중 작은 쪽이다(`max-h-pane-md-fit`, #5527 검수 7c B1): 데스크탑 최소 창(720×480)에서 창이 화면 위로 서서 탭 줄과
         // 검색 칸이 화면 밖이던 것을 막는다. 줄어드는 몫은 격자 스크롤 칸이 지고, 탭 줄·검색 칸·세트 띠는 `shrink-0`이라 늘 보인다.
-        className="flex max-h-pane-md-fit flex-col"
+        // 폭도 화면을 넘지 않는다(`popover-fit`): 폭 375에서 창이 오른쪽으로 17 나가 이름 칸과 단추가 잘렸다(v0.1.50 화면 검수).
+        className="popover-fit flex max-h-pane-md-fit flex-col"
       >
         <p className="sr-only">{formatMessage(copy.descriptionKey)}</p>
         {panel}

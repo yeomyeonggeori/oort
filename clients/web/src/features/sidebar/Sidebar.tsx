@@ -155,7 +155,7 @@ import {
   useSidebarSectionsCollapsed,
 } from "./sidebarSectionPreference";
 import { ConnectionCard } from "./ConnectionCard";
-import { useArchivedChannels } from "@/features/channels/useChannelArchive";
+import { useArchivedChannels, useChannelArchiveSwitch } from "@/features/channels/useChannelArchive";
 import { HuddleBar } from "@/features/huddles/HuddleBar";
 import { HuddleSidebarGlyph } from "@/features/huddles/HuddleSidebarGlyph";
 import { showsConnectionCard } from "@momo/core/features/connection/screenState";
@@ -313,6 +313,7 @@ export function Sidebar({
 
   const channelsQuery = useChannels(workspaceId);
   const archivedChannels = useArchivedChannels(workspaceId).channels;
+  const archiveSwitch = useChannelArchiveSwitch(workspaceId, archivedChannels.length > 0);
   const directoryQuery = useDirectory(workspaceId);
   const readStates = useReadStates(workspaceId);
   const { channels, dms } = channelsQuery.groups;
@@ -1665,9 +1666,9 @@ export function Sidebar({
                   )}
               </SidebarSection>
 
-              {/* 보관된 채널 (ADR-0229 R20, #8100). 하나라도 있을 때만 맨 아래에 접힌 채로 선다. 접힘 원장은 「접힘」만 적으므로
+              {/* 보관된 채널 (ADR-0229 R20, #8100). 하나라도 있고 이 서버가 보관을 켜 두었을 때만 맨 아래에 접힌 채로 선다. 접힘 원장은 「접힘」만 적으므로
                   처음부터 접혀 있는 이 구역은 「펼침」을 자기 열쇠로 적는다. */}
-              {archivedChannels.length > 0 && (
+              {archivedChannels.length > 0 && archiveSwitch !== "off" && archiveSwitch !== "checking" && (
                 <SidebarSection
                   title={formatMessage("channels.archive.section")}
                   sectionId="archived"
