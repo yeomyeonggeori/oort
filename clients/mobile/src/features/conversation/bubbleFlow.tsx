@@ -160,7 +160,9 @@ export function FrozenBubbleFlow({top, children}: {top: number; children: React.
 
 /** 이 말풍선이 흐름 안에 서 있는가. 아니면 한 색이다. */
 export function useInBubbleFlow(): boolean {
-  return useContext(FieldContext) !== null && useContext(CellContext) !== null;
+  const field = useContext(FieldContext);
+  const cell = useContext(CellContext);
+  return field !== null && cell !== null;
 }
 
 /** 말풍선 바닥에 까는 색 한 겹. `shape` 는 말풍선과 같은 모서리다(말풍선 자신은 자르지 않는다 — 반응 칩이 밖으로 걸친다). */
