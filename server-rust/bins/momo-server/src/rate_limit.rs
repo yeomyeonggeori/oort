@@ -572,8 +572,48 @@ pub async fn per_ip_drive_upload(
     request: Request,
     next: Next,
 ) -> Response {
+    refusals_spend_after(
+        state,
+        request,
+        next,
+        DRIVE_UPLOAD_KEY,
+        |config| config.drive_upload_per_ip_limit,
+        "PUT /__momo_stub/drive/uploads/{token}",
+    )
+    .await
+}
+
+/// Per-IP budget for **refused** invite codes (ADR-0162 증보 18 「상한」, #8079). The handler always runs
+/// first, so a right code from an address whose budget is spent still works — several installs
+/// arrive from one address, and an edge header can be made up.
+pub async fn per_ip_agent_invite(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    refusals_spend_after(
+        state,
+        request,
+        next,
+        "ip:agent-invite",
+        |config| config.agent_invite_refused_per_ip_limit,
+        "POST /v1/agent-invites/{invite}/redeem",
+    )
+    .await
+}
+
+/// The handler runs, and only its `404` spends the address's budget: past it, a refusal answers 429.
+/// `surface` is the route's shape and never the path, which may carry a capability.
+async fn refusals_spend_after(
+    state: AppState,
+    request: Request,
+    next: Next,
+    key_prefix: &'static str,
+    limit_of: fn(&RateLimitConfig) -> u32,
+    surface: &'static str,
+) -> Response {
     let config: &RateLimitConfig = &state.rate_limit.config;
-    let limit = config.drive_upload_per_ip_limit;
+    let limit = limit_of(config);
     let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
@@ -588,7 +628,7 @@ pub async fn per_ip_drive_upload(
         return response;
     };
     let verdict = state.rate_limit.limiter.check(
-        &format!("{DRIVE_UPLOAD_KEY}:{ip}"),
+        &format!("{key_prefix}:{ip}"),
         limit,
         Duration::from_secs(config.window_seconds),
     );
@@ -600,8 +640,8 @@ pub async fn per_ip_drive_upload(
             ip = %ip,
             limit,
             window_seconds = config.window_seconds,
-            surface = "PUT /__momo_stub/drive/uploads/{token}",
-            "rate limit exceeded (per-ip, refused upload capabilities)"
+            surface,
+            "rate limit exceeded (per-ip, refused capabilities)"
         );
     }
     too_many_requests(verdict.retry_after_seconds)

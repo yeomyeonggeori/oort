@@ -778,6 +778,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 view: None,
                 assignee: None,
                 channel: None,
+                project: None,
                 doer: None,
                 dot: None,
                 group: None,
@@ -807,7 +808,11 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
         TOOL_WORK_CREATE => {
             let request: CreateWorkItemRequest = serde_json::from_value(arguments.clone())
                 .map_err(|_| ToolError::InvalidArguments)?;
-            if request.client_request_id.is_none() {
+            // The tool makes channel items only: a connection does not reach projects (ADR-0236 D9).
+            if request.client_request_id.is_none()
+                || request.home_channel_id.is_none()
+                || request.project_id.is_some()
+            {
                 return Err(ToolError::InvalidArguments);
             }
             work_budget()?;

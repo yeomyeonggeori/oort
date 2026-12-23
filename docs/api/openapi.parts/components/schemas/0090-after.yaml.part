@@ -949,6 +949,11 @@
             kill switch (instance-wide, default true). false = the
             subscription path is off: clients hide the subscription rows and
             put the API-key row first; owner_only agents receive no calls.
+        agentInvitesEnabled:
+          type: boolean
+          description: >
+            ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
+            MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
 
     WorkspaceResponse:
       type: object

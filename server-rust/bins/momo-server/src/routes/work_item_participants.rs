@@ -12,7 +12,7 @@
 //!   ([`person_session`]): no path here is on the agent, developer-token or signed work-host
 //!   tables, and the handler refuses anything but a human principal on the full app session marker.
 //!   Who may add or remove (H2): an active **non-guest** person of the item's home channel — the
-//!   item must be visible to the caller ([`visible_item_in_tx`], one 404 for a hidden, unknown or
+//!   item must be visible to the caller ([`item_for_write_in_tx`], one 404 for a hidden, unknown or
 //!   other-workspace number) and the caller's workspace role must be owner, admin or member.
 //! * **The target is someone the caller can already see in that channel.** An active member of the
 //!   home channel who is not a workspace guest: a person ([`is_eligible_work_item_assignee_in_tx`])
@@ -40,6 +40,9 @@
 //! * **Traces.** Each add and remove writes one `origin = 'server'` `action` row on the item's
 //!   progress log (with its thin `work_item.event` frame) and one audit row with the item number and
 //!   the member kind only.
+//! * **A project's item** (#8191, ADR-0236 D1): any person of the project adds and removes, only its
+//!   people can be added, never an agent (an agent is put on a stage instead). The change is announced by
+//!   `work_item.changed` on their personal channels, since the progress line is not.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
@@ -63,10 +66,12 @@ use crate::routes::shared::{
 };
 use crate::routes::work_item_events::record_server_action_in_tx;
 use crate::routes::work_item_handoffs::{
-    is_eligible_work_item_assignee_in_tx, lock_member_for_handoff_serialization_in_tx,
-    settle_work_item_db,
+    lock_member_for_handoff_serialization_in_tx, settle_work_item_db,
 };
-use crate::routes::work_items::{parse_number, person_session, visible_item_in_tx, NOT_FOUND};
+use crate::routes::work_items::{
+    emit_work_item_changed_frame_in_tx, item_for_write_in_tx, may_own_work_in_tx, parse_number,
+    person_session, visible_item_in_tx, ItemRow, Reach, NOT_FOUND,
+};
 use crate::AppState;
 
 /// Whether an **agent** may be added to a work item (ADR-0222 증보 2026-12-14 H2, #7263).
@@ -150,13 +155,13 @@ async fn may_change_participants_in_tx(
     ))
 }
 
-/// `Some(kind)` when `target` may be added to an item whose home channel is `home_channel_id`:
-/// a person who could be its assignee, or an active agent sitting in the channel — and in both
+/// `Some(kind)` when `target` may be added to `item`: a person who could be its assignee, or — on a
+/// channel's item only — an active agent sitting in the home channel; in both
 /// cases a member the caller's roster shows. `None` is every other case, told apart by nobody.
 async fn eligible_target_kind_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    home_channel_id: Uuid,
+    item: &ItemRow,
     caller: Uuid,
     target: Uuid,
 ) -> Result<Option<&'static str>, DbError> {
@@ -180,7 +185,8 @@ async fn eligible_target_kind_in_tx(
               AND m.status = 'active' AND m.deleted_at IS NULL)",
     )
     .bind(workspace_id)
-    .bind(home_channel_id)
+    // A project's item has none, and no agent sits in no channel.
+    .bind(item.3)
     .bind(target)
     .fetch_one(&mut *conn)
     .await?;
@@ -188,7 +194,7 @@ async fn eligible_target_kind_in_tx(
         // Closed: an agent is answered like any member who cannot be added (no new 404 shape).
         return Ok(WORK_ITEM_AGENT_PARTICIPANTS_OPEN.then_some("agent"));
     }
-    if is_eligible_work_item_assignee_in_tx(conn, workspace_id, home_channel_id, target).await? {
+    if may_own_work_in_tx(conn, workspace_id, item, target).await? {
         return Ok(Some("human"));
     }
     Ok(None)
@@ -209,12 +215,15 @@ pub async fn list(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let viewer = principal.member_id;
+    let reach = Reach::App {
+        projects: state.projects_enabled,
+    };
     let rows = settle_work_item_db(
         "work_item_participants.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let Some(item) =
-                    visible_item_in_tx(conn, workspace_id, viewer, number, false).await?
+                    visible_item_in_tx(conn, workspace_id, reach, viewer, number).await?
                 else {
                     return Ok(Err(ApiError::not_found(NOT_FOUND)));
                 };
@@ -255,11 +264,24 @@ pub async fn add(
     let caller = principal.member_id;
     let via_token = audit_via_token_id(&principal);
     let gates = DeliverGates::from_state(&state);
+    let reach = Reach::App {
+        projects: state.projects_enabled,
+    };
     let answer = settle_work_item_db(
         "work_item_participants.add",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                add_in_tx(conn, workspace_id, caller, via_token, number, target, gates).await
+                add_in_tx(
+                    conn,
+                    workspace_id,
+                    reach,
+                    caller,
+                    via_token,
+                    number,
+                    target,
+                    gates,
+                )
+                .await
             })
         })
         .await,
@@ -272,9 +294,11 @@ pub async fn add(
     Ok((status, Json(answer)))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn add_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    reach: Reach<'_>,
     caller: Uuid,
     via_token: Option<Uuid>,
     number: i64,
@@ -285,18 +309,18 @@ async fn add_in_tx(
     // Lock order (#6534): `member(target) FOR SHARE` before `work_item FOR UPDATE`, the order
     // `set_assignee` and the departure path take, so a concurrent leave cannot deadlock with this.
     lock_member_for_handoff_serialization_in_tx(conn, workspace_id, target).await?;
-    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, true).await? else {
-        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    let item = match item_for_write_in_tx(conn, workspace_id, reach, caller, number).await? {
+        Ok(item) => item,
+        Err(refusal) => return Ok(Err(refusal)),
     };
-    let (item_id, item_number, home_channel_id, item_state) = (item.0, item.1, item.3, item.4);
+    let (item_id, item_number, home_channel_id) = (item.0, item.1, item.3);
     if !may_change_participants_in_tx(conn, workspace_id, caller).await? {
         return Ok(Err(ApiError::forbidden(NOT_ALLOWED)));
     }
-    if item_state != "open" {
+    if item.4 != "open" {
         return Ok(Err(ApiError::new(StatusCode::CONFLICT, CLOSED)));
     }
-    let Some(kind) =
-        eligible_target_kind_in_tx(conn, workspace_id, home_channel_id, caller, target).await?
+    let Some(kind) = eligible_target_kind_in_tx(conn, workspace_id, &item, caller, target).await?
     else {
         return Ok(Err(ApiError::not_found(MEMBER_NOT_FOUND)));
     };
@@ -385,12 +409,16 @@ async fn add_writes_in_tx(
     via_token: Option<Uuid>,
     item_id: Uuid,
     item_number: i64,
-    home_channel_id: Uuid,
+    home_channel_id: Option<Uuid>,
     target: Uuid,
     kind: &'static str,
     gates: DeliverGates,
 ) -> DbRejectable<Option<Uuid>> {
     let (woken_run, call_message) = if kind == "agent" {
+        // Only a channel's item takes an agent (`eligible_target_kind_in_tx`).
+        let Some(home_channel_id) = home_channel_id else {
+            return Ok(Err(ApiError::not_found(MEMBER_NOT_FOUND)));
+        };
         match call_agent_in_tx(
             conn,
             workspace_id,
@@ -415,7 +443,6 @@ async fn add_writes_in_tx(
         workspace_id,
         item_id,
         item_number,
-        home_channel_id,
         caller,
         CODE_PARTICIPANT_ADDED,
         woken_run,
@@ -438,6 +465,9 @@ async fn add_writes_in_tx(
             ),
     )
     .await?;
+    if home_channel_id.is_none() {
+        emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item_number).await?;
+    }
     Ok(Ok(woken_run))
 }
 
@@ -539,15 +569,18 @@ pub async fn remove(
     let target = parse_member(&member)?;
     let caller = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let reach = Reach::App {
+        projects: state.projects_enabled,
+    };
     settle_work_item_db(
         "work_item_participants.remove",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let Some(item) =
-                    visible_item_in_tx(conn, workspace_id, caller, number, true).await?
-                else {
-                    return Ok(Err(ApiError::not_found(NOT_FOUND)));
-                };
+                let item =
+                    match item_for_write_in_tx(conn, workspace_id, reach, caller, number).await? {
+                        Ok(item) => item,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
                 let (item_id, item_number, home_channel_id, item_state) =
                     (item.0, item.1, item.3, item.4);
                 if !may_change_participants_in_tx(conn, workspace_id, caller).await? {
@@ -583,7 +616,6 @@ pub async fn remove(
                     workspace_id,
                     item_id,
                     item_number,
-                    home_channel_id,
                     caller,
                     CODE_PARTICIPANT_REMOVED,
                     None,
@@ -609,6 +641,10 @@ pub async fn remove(
                         ),
                 )
                 .await?;
+                if home_channel_id.is_none() {
+                    emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item_number)
+                        .await?;
+                }
                 sqlx::query("RELEASE SAVEPOINT work_item_participant_remove")
                     .execute(&mut *conn)
                     .await?;

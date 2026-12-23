@@ -261,12 +261,14 @@ pub async fn resolve_welcome_target_in_tx(
     let Some(channel_id) = welcome_channel_in_tx(conn, workspace_id).await? else {
         return Ok(None);
     };
-    let specified = stored_welcome_agent(&settings).or(prefer_agent_member_id);
+    let chosen_by_admin = stored_welcome_agent(&settings);
+    let specified = chosen_by_admin.or(prefer_agent_member_id);
     let agent = load_welcome_agent_in_tx(
         conn,
         workspace_id,
         channel_id,
         specified,
+        chosen_by_admin.is_some(),
         hosted_delivery_enabled,
         welcomed_member_id,
         subscription_agents_enabled,
@@ -389,11 +391,15 @@ async fn load_welcome_agent_in_tx(
     workspace_id: Uuid,
     channel_id: Uuid,
     specified: Option<Uuid>,
+    chosen_by_admin: bool,
     hosted_delivery_enabled: bool,
     welcomed_member_id: Uuid,
     subscription_agents_enabled: bool,
     claude_subscription_agents_enabled: bool,
 ) -> Result<Option<WelcomeAgent>, DbError> {
+    // ADR-0162 증보 18 IV5 (#8079): an agent that came in by an invite never speaks the welcome on its
+    // own — whoever used the invite first is in, and nobody has looked at them yet. An admin who
+    // picked it in the workspace settings has.
     let rows = sqlx::query(
         "SELECT m.id, a.model, a.model_source, a.system_prompt, a.max_run_steps, a.tool_schema, a.config, \
                 a.invocation_scope, a.classification, a.classification_status, \
@@ -463,6 +469,10 @@ async fn load_welcome_agent_in_tx(
                      AND ms.left_at IS NULL \
                 ) \
             AND ($3::uuid IS NULL OR m.id = $3) \
+            AND ($8 OR NOT EXISTS (SELECT 1 FROM hosted_agent_connection hc \
+                                    WHERE hc.workspace_id = m.workspace_id \
+                                      AND hc.agent_member_id = m.id \
+                                      AND hc.entry_path = 'invite')) \
             AND (a.invocation_scope <> 'owner_only' \
                  OR ($5 AND a.owner_human_id = $4 \
                      AND ($6 OR a.uses_owner_key \
@@ -477,6 +487,7 @@ async fn load_welcome_agent_in_tx(
     .bind(subscription_agents_enabled)
     .bind(claude_subscription_agents_enabled)
     .bind(welcome_hosted_signal_hours() as i32)
+    .bind(chosen_by_admin)
     .fetch_all(&mut *conn)
     .await?;
     for row in rows {

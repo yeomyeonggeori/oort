@@ -83,6 +83,28 @@ BEGIN
     -- No token revocation: there cannot be a live session for an account that
     -- had no usable password, and revoking here would make a routine restart
     -- destructive the moment the guard above ever regressed.
+    --
+    -- #8164 (ADR-0201 증보 2026-12-22 KX): leave a one-time note for the api that this
+    -- workspace is brand new, so it seats the default identity (코메토) at its next start.
+    -- A note, not the member: a member is made only by the server, under the tenant scope
+    -- (KM3-3). Only when nobody has ever signed in here and nothing about the team AI was
+    -- decided — an older server that gains these two variables is not a new workspace.
+    UPDATE workspace w
+       SET settings = COALESCE(w.settings, '{}'::jsonb)
+                      || jsonb_build_object('team_ai_first_seat_pending', true)
+     WHERE w.id = '00000000-0000-7000-8000-000000000001'
+       AND NOT (COALESCE(w.settings, '{}'::jsonb) ?| ARRAY[
+             'team_ai_agent_member_id',
+             'team_ai_fast_path',
+             'team_ai_default_identity_member_id'])
+       AND NOT EXISTS (
+             SELECT 1
+               FROM token t
+               JOIN member tm
+                 ON tm.id = t.actor_member_id
+                AND tm.workspace_id = t.workspace_id
+              WHERE t.workspace_id = w.id
+                AND tm.kind = 'human');
     RAISE NOTICE 'MOMO_BOOTSTRAP_OWNER=created bootstrap owner password set from the environment';
     RETURN;
   END IF;

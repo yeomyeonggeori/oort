@@ -30,6 +30,8 @@
 //! * **Lock order** (ADR-0236 「잠금 순서」): member → (agent) → project → project_member. The member being
 //!   seated is locked `FOR SHARE` first, so a concurrent departure either waits and then closes the
 //!   new seat, or commits first and the seat is refused.
+//! * **An archived project is read only, but for getting out of it** (ADR-0236 D1 · D3): a lead still
+//!   takes a person out and a person still leaves. Everything else is a 409.
 //! * **The leaderless door is separate.** While a project has no active lead, a workspace admin may
 //!   read its name and remaining people and make one of them the lead, and nothing else. That read
 //!   is never mixed into the ordinary list or detail.
@@ -76,7 +78,7 @@ const STAGE_NAME_MAX_CHARS: usize = 40;
 const DEFAULT_PAGE: i64 = 50;
 const MAX_PAGE: i64 = 100;
 
-const NOT_FOUND: &str = "project not found";
+pub(crate) const NOT_FOUND: &str = "project not found";
 const MEMBER_NOT_FOUND: &str = "member not found";
 const STAGE_NOT_FOUND: &str = "stage not found";
 const MILESTONE_NOT_FOUND: &str = "milestone not found";
@@ -110,7 +112,10 @@ const STANDING: &str = "(m.status = 'active' AND m.deleted_at IS NULL \
 
 /// The visibility predicate every project read and write starts from (ADR-0236 D2). `$1` is the
 /// workspace, `$2` the viewer, `p` the project, `pm` the viewer's own current seat.
-fn visible_project_sql() -> String {
+///
+/// The work-item reads ask it too, whole, inside their own predicate (`work_items::visible_item_sql`):
+/// who sees a project's work is who sees the project, with no second copy of the rule.
+pub(crate) fn visible_project_sql() -> String {
     format!(
         "FROM project p \
          JOIN project_member pm \
@@ -396,6 +401,10 @@ fn checked_date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
 
 fn conflict(code: &'static str, message: &'static str) -> ApiError {
     ApiError::coded(StatusCode::CONFLICT, code, message)
+}
+
+fn archived() -> ApiError {
+    conflict(CODE_PROJECT_ARCHIVED, "project is archived")
 }
 
 fn last_lead() -> ApiError {
@@ -769,6 +778,21 @@ async fn detail_in_tx(
 // Judging a write
 // ---------------------------------------------------------------------------
 
+/// Taking a person out, the one thing a lead still does to an archived project: fewer people who see it
+/// (ADR-0236 D1 · D3). Not visible → 404, not a lead → 403.
+fn judge_lead_even_archived(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
+    let row = judge_seen(row)?;
+    if !row.is_lead() {
+        return Err(ApiError::forbidden(LEAD_ONLY));
+    }
+    Ok(row)
+}
+
+/// Visible at all, archived or not: what leaving asks.
+fn judge_seen(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
+    row.ok_or_else(|| ApiError::not_found(NOT_FOUND))
+}
+
 /// Not visible → the 404 before anything else; visible and not a lead → 403; archived → 409.
 fn judge_lead(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
     let row = judge_open(row)?;
@@ -779,9 +803,9 @@ fn judge_lead(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
 }
 
 fn judge_open(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
-    let row = row.ok_or_else(|| ApiError::not_found(NOT_FOUND))?;
+    let row = judge_seen(row)?;
     if row.state != "active" {
-        return Err(conflict(CODE_PROJECT_ARCHIVED, "project is archived"));
+        return Err(archived());
     }
     Ok(row)
 }
@@ -817,6 +841,78 @@ async fn locked_project_in_tx(
     Ok(judge(
         visible_project_in_tx(conn, ws, me, project_id).await?,
     ))
+}
+
+// ---------------------------------------------------------------------------
+// What a work item asks its project (WV-2b)
+// ---------------------------------------------------------------------------
+
+/// The project of a work item about to be written: judged, held `FOR SHARE`, judged again. Archiving,
+/// a seat closing and a lead changing all update this row first, so none of them lands between this
+/// answer and the commit; two writers of work do not wait for each other here. Taken after `member`
+/// and before `work_item` (ADR-0236 「잠금 순서」).
+pub(crate) async fn hold_project_for_work_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<()> {
+    if let Err(refusal) =
+        judge_open(visible_project_in_tx(conn, workspace_id, caller, project_id).await?)
+    {
+        return Ok(Err(refusal));
+    }
+    sqlx::query("SELECT 1 FROM project WHERE workspace_id = $1 AND id = $2 FOR SHARE")
+        .bind(workspace_id)
+        .bind(project_id)
+        .execute(&mut *conn)
+        .await?;
+    // Load-bearing: the seat or the state may have changed while this transaction waited.
+    Ok(
+        judge_open(visible_project_in_tx(conn, workspace_id, caller, project_id).await?)
+            .map(|_| ()),
+    )
+}
+
+/// The role `member` holds now as a person who sees the project; `None` for everyone else — an agent
+/// with a seat, a guest, a suspended person, someone who left.
+pub(crate) async fn project_role_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project_id: Uuid,
+    member: Uuid,
+) -> Result<Option<ProjectRole>, DbError> {
+    Ok(
+        visible_project_in_tx(conn, workspace_id, member, project_id)
+            .await?
+            .map(|row| {
+                if row.is_lead() {
+                    ProjectRole::Lead
+                } else {
+                    ProjectRole::Member
+                }
+            }),
+    )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProjectRole {
+    Lead,
+    Member,
+}
+
+/// Everyone who sees the project now: the audience of its realtime frames (ADR-0236 D10).
+pub(crate) async fn project_people_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<Uuid>, DbError> {
+    Ok(seats_of_in_tx(conn, workspace_id, project_id)
+        .await?
+        .iter()
+        .filter(|seat| seat.is_person() && seat.available)
+        .map(|seat| seat.member_id)
+        .collect())
 }
 
 async fn audit_in_tx(
@@ -1392,7 +1488,9 @@ fn another_active_lead(seats: &[Seat], but: Uuid) -> bool {
         .any(|s| s.member_id != but && s.is_active_lead())
 }
 
-/// `DELETE …/projects/{project}/members/{member}` → 204. A lead removes anyone; a person may leave.
+/// `DELETE …/projects/{project}/members/{member}` → 204. A lead removes anyone; a person may leave. Both
+/// still work on an archived project, for people only: an agent's seat reads nothing, so nothing is
+/// gained by taking it out, and nobody can be put back (ADR-0236 D3).
 pub async fn remove_member(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1407,14 +1505,22 @@ pub async fn remove_member(
         agent_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
             Box::pin(async move {
                 let (ws, me) = (caller.workspace_id, caller.member_id);
-                let judge = if target == me { judge_open } else { judge_lead };
-                if let Err(refusal) = locked_project_in_tx(conn, caller, project_id, judge).await? {
-                    return Ok(Err(refusal));
-                }
+                let judge = if target == me {
+                    judge_seen
+                } else {
+                    judge_lead_even_archived
+                };
+                let row = match locked_project_in_tx(conn, caller, project_id, judge).await? {
+                    Ok(row) => row,
+                    Err(refusal) => return Ok(Err(refusal)),
+                };
                 let seats = seats_of_in_tx(conn, ws, project_id).await?;
                 let Some(seat) = seats.iter().find(|s| s.member_id == target) else {
                     return Ok(Err(ApiError::not_found(MEMBER_NOT_FOUND)));
                 };
+                if row.state != "active" && !seat.is_person() {
+                    return Ok(Err(archived()));
+                }
                 if seat.role == "lead" && !another_active_lead(&seats, target) {
                     return Ok(Err(last_lead()));
                 }
@@ -1460,7 +1566,10 @@ async fn is_workspace_admin_in_tx(
     )
 }
 
-/// The open projects (all, or this one) with no active lead: id, name, current people.
+/// The projects (all, or this one) with no active lead: id, name, current people. An archived one is here
+/// too, so that somebody can still take people out of it (ADR-0236 D3) — but only while a person holds a
+/// seat: with nobody left there is no one to put in charge, and an admin does not step into an archived
+/// project, so its name is not told.
 async fn leaderless_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1468,7 +1577,12 @@ async fn leaderless_in_tx(
 ) -> Result<Vec<(Uuid, String, Vec<Seat>)>, DbError> {
     let sql = format!(
         "SELECT p.id, p.name FROM project p \
-          WHERE p.workspace_id = $1 AND p.state = 'active' AND ($2::uuid IS NULL OR p.id = $2) \
+          WHERE p.workspace_id = $1 AND ($2::uuid IS NULL OR p.id = $2) \
+            AND (p.state = 'active' OR EXISTS ( \
+              SELECT 1 FROM project_member k \
+                JOIN member h ON h.workspace_id = k.workspace_id AND h.id = k.member_id \
+               WHERE k.workspace_id = p.workspace_id AND k.project_id = p.id \
+                 AND k.left_at IS NULL AND h.kind = 'human')) \
             AND NOT EXISTS ( \
               SELECT 1 FROM project_member s \
                 JOIN member m ON m.workspace_id = s.workspace_id AND m.id = s.member_id \
@@ -1538,7 +1652,8 @@ pub async fn list_leaderless(
 enum Restore {
     /// One of the remaining active people.
     Remaining,
-    /// Nobody holds a seat any more, not even a suspended person or a guest: the admin steps in.
+    /// Nobody holds a seat any more, not even a suspended person or a guest: the admin steps in. Never an
+    /// archived project (`leaderless_in_tx` leaves it out).
     TakeOver,
     Refused,
 }
@@ -1561,8 +1676,8 @@ fn judge_restore(people: &[Seat], admin: Uuid, target: Uuid) -> Restore {
     }
 }
 
-/// `POST …/projects/{project}/lead` → 204. A project with an active lead, an archived one and an
-/// unknown id are one 404, so this door says nothing about a project that runs.
+/// `POST …/projects/{project}/lead` → 204. A project with an active lead, an archived one with nobody left
+/// and an unknown id are one 404, so this door says nothing about a project that runs.
 pub async fn restore_lead(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,

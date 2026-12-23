@@ -1,0 +1,106 @@
+    # ---- Agent invites (ADR-0162 증보 18, #8079) -----------------------------
+    AgentInviteStatus:
+      type: string
+      enum: [pending, number_pending, redeemed, entered, expired, cancelled, closed]
+      description: >
+        ADR-0162 증보 18. `pending` waiting for the code, `redeemed` credential handed out and first
+        connection awaited, `entered` seated (final), `expired` never used in time, `cancelled` by a
+        person, `closed` by the server (`closedReason`). `number_pending` is reserved for number
+        matching and is not produced yet.
+
+    AgentInviteClosedReason:
+      type: string
+      enum: [reused_before_entry, first_connect_timeout, inviter_not_eligible, channel_not_eligible, agent_not_eligible, number_declined, disabled]
+
+    AgentInvite:
+      type: object
+      additionalProperties: false
+      required: [id, connectionId, agentMemberId, channelId, approvedScopes, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        connectionId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
+        entry: {type: string, enum: [direct, number]}
+        status: {$ref: "#/components/schemas/AgentInviteStatus"}
+        closedReason: {$ref: "#/components/schemas/AgentInviteClosedReason"}
+        invitedByMemberId: {type: string, format: uuid}
+        createdAtMs: {type: integer, format: int64}
+        expiresAtMs: {type: integer, format: int64, description: When the code stops working (one hour after creation).}
+        redeemedAtMs: {type: integer, format: int64}
+        enteredAtMs: {type: integer, format: int64}
+        reusedAtMs: {type: integer, format: int64, description: When the code was used a second time. Absent if it never was.}
+
+    CreateAgentInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, handle]
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 100}
+        handle: {type: string, minLength: 2, maxLength: 32}
+        approvedScopes:
+          type: array
+          uniqueItems: true
+          items: {$ref: "#/components/schemas/HostedAgentScope"}
+          description: >
+            Omit for the only set open today: agent:port:connect, agent:inbox:read, agent:jobs:read,
+            agent:runs:callback, messages:write. Any other set is `400 agent_invite_scope_not_open`.
+
+    AgentInviteResponse:
+      type: object
+      additionalProperties: false
+      required: [invite]
+      properties:
+        invite: {$ref: "#/components/schemas/AgentInvite"}
+
+    AgentInviteWithCodeResponse:
+      type: object
+      additionalProperties: false
+      required: [invite, code]
+      properties:
+        invite: {$ref: "#/components/schemas/AgentInvite"}
+        code: {type: string, description: The one-time code. Returned only here; keep it in memory.}
+
+    AgentInviteListResponse:
+      type: object
+      additionalProperties: false
+      required: [invites]
+      properties:
+        invites: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/AgentInvite"}}
+
+    AgentInviteConflictResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message, code]
+          properties:
+            message: {type: string}
+            code:
+              type: string
+              enum: [agent_invites_disabled, hosted_delivery_disabled, channel_not_eligible, agent_handle_taken, agent_invite_limit_reached, agent_invite_already_used]
+            reason:
+              type: string
+              enum: [not_listed, archived, dm, has_guests, confidential]
+              description: Present only with `channel_not_eligible`. A private channel is `not_listed`.
+
+    RedeemAgentInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string}
+
+    RedeemAgentInviteResponse:
+      type: object
+      additionalProperties: false
+      required: [credential, tokenType, agentPortPath, channelId, connectBeforeMs]
+      properties:
+        credential: {type: string}
+        tokenType: {type: string, enum: [Bearer]}
+        agentPortPath: {type: string, enum: [/v1/mcp/agent-port]}
+        channelId: {type: string, format: uuid}
+        connectBeforeMs: {type: integer, format: int64}
+

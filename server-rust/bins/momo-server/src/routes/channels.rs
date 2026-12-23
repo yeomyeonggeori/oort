@@ -2407,6 +2407,15 @@ pub async fn remove_member(
                             Some(principal.member_id),
                         )
                         .await?;
+                        // ADR-0162 증보 18 IV4: the removed member's unentered invites to this
+                        // channel end in this transaction.
+                        super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                            conn,
+                            workspace_id,
+                            member_id,
+                            Some(channel_id),
+                        )
+                        .await?;
                         // ADR-0204 증보 8 R3 (#7520): close removed member's active Live Activities in this channel.
                         momo_push::end_channel_member_live_activities_in_tx(
                             conn,
