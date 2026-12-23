@@ -1561,7 +1561,11 @@ async fn a_work_item_holds_fifty_links_from_tools() {
     let fiftieth = with_link("fiftieth", 1);
     w.report(number, &token, fiftieth.clone()).await.expect(200);
     let before = (w.rows().await, w.links().await, w.frames().await);
-    w.sql("UPDATE work_item SET open_status = 'planned'").await;
+    w.sql(&format!(
+        "UPDATE work_item SET open_status = 'planned' WHERE workspace_id = '{}' AND number = {number}",
+        w.ws
+    ))
+    .await;
 
     let refused = w.report(number, &token, with_link("over", 2)).await;
     assert_eq!(refused.status, 409);
@@ -1580,10 +1584,11 @@ async fn a_work_item_holds_fifty_links_from_tools() {
     assert_eq!(w.links().await, before.1);
 
     // One taken off in the app makes room, and the refused key was never spent.
-    w.sql(
+    w.sql(&format!(
         "UPDATE work_item_link SET detached_at = now(), detached_by_member_id = attached_by_member_id \
-          WHERE url = 'https://github.com/acme/app/pull/1001'",
-    )
+          WHERE workspace_id = '{}' AND url = 'https://github.com/acme/app/pull/1001'",
+        w.ws
+    ))
     .await;
     w.report(number, &token, with_link("over", 2))
         .await
