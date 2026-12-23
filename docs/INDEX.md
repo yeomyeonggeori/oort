@@ -100,6 +100,7 @@
 | [ADR-0237 폰으로 데스크탑 로그인 승인](adr/0237-phone-approves-desktop-login.md) | 남이 보낸 QR을 찍게 하는 속임수 표 · 숫자 치기 · 가까움을 못 재면 거절 · 얼굴과 지문 서명 · 모르는 서버 주소 받기 (Accepted, 2026-12-22, `#8156` — 처음 값은 꺼짐) |
 | [ADR-0236 프로젝트와 흐름](adr/0236-projects-and-work-flow.md) | 업무의 주인(프로젝트나 채널 하나) · 단계와 맡는 쪽 · 넘김 쪽지 · 사람의 확인 · 우선순위 · 연결을 프로젝트로 좁히기 (Accepted, 2026-12-22, `#8111` — 독립 보안 검수 뒤 구현 시작). 증보 `#8135` 「표시만」 프로젝트 (Accepted, 2026-12-22) |
 | [ADR-0238 앱이 꺼진 수와 쓴 횟수](adr/0238-app-run-and-crash-counts.md) | 로그인한 서버로만 가는 하루치 셈 · 보내는 칸의 닫힌 목록 · 끄기 · 스토어 표시 (**Accepted**, 2026-12-22, `#8174`) |
+| [ADR-0239 폰 첫 화면의 마지막 글과 내 에이전트](adr/0239-phone-home-latest-and-main-agent.md) | 대화마다 마지막 글을 주는 새 길 · 싣는 것과 새지 않게 하는 법 · 사람마다 정한 에이전트 하나 (**Accepted**, 2026-12-23, `#8126` · `#8125`) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |

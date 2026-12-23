@@ -157,6 +157,7 @@ pub mod decider;
 pub mod dm;
 pub mod effort;
 pub mod error;
+pub mod first_person;
 pub mod hosted_cadence;
 pub mod hosted_dm;
 pub mod hosted_liveness;
@@ -427,6 +428,9 @@ pub use effort::{
     MAX_EFFORT_LENGTH,
 };
 pub use error::AgentError;
+pub use first_person::{
+    chain_origin_in_tx, first_person_is_present_in_tx, ChainOrigin, FirstPerson,
+};
 // ADR-0200 증보 6 (#4621) — how often a hosted agent comes to the Agent Port.
 pub use hosted_cadence::{
     derive_cadence, load_agent_call_times_in_tx, Cadence, CadenceKind, CadenceParams,

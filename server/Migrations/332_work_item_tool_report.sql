@@ -1,6 +1,6 @@
 -- 코딩 도구의 진행 보고: 도구 보고 표 · 링크를 붙인 길 (#8080, ADR-0222 증보 2026-12-22 K5).
 -- =============================================================================
--- 327_work_item_tool_report.sql — #8080 (ADR-0222 증보 2026-12-22 K5 · 데이터 계약, 칸 DW-8. ADR-0236 D8 「진행 한 줄과 링크」)
+-- 332_work_item_tool_report.sql — #8080 (ADR-0222 증보 2026-12-22 K5 · 데이터 계약, 칸 DW-8. ADR-0236 D8 「진행 한 줄과 링크」)
 --
 --   work_item_link.attached_via 붙인 길(NULL · 'dev'). 'dev' 는 사람의 개발자 연결이 붙인 링크로, 사람이 앱에서 확인하기
 --                               전까지 업무 신호를 움직이지 않는다. 붙인 뒤에는 바꾸지 못한다(트리거).
@@ -170,7 +170,7 @@ CREATE POLICY ws_isolation ON work_item_tool_report
   WITH CHECK (workspace_id = current_setting('app.workspace_id', true)::uuid);
 
 -- BEGIN work-item-tool-report-lockdown (#8080; ADR-0222 증보 2026-12-22 K5 · 데이터 계약). Identical in
--- 327_work_item_tool_report.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql. Only the api
+-- 332_work_item_tool_report.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql. Only the api
 -- (momo_app) reads, adds and rolls the lines a person's coding tool left on a work item (SELECT, INSERT, DELETE — no
 -- UPDATE: a line is never rewritten). When each line was written is the writer's own (the routes keep it from everyone
 -- else), so no worker, relay, notifier or operator role reads the table. Idempotent, and it fails loudly on any drift.

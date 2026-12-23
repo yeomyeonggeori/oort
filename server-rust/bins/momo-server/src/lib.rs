@@ -1649,6 +1649,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/avatar/content",
             get(routes::workspace_avatar::avatar_content),
         )
+        // ADR-0239 (#8126) — the newest line of each conversation, for the phone's first screen. In no agent,
+        // developer-token, signed-host or push route table; the handler asks for FullPersonSession too.
+        .route(
+            "/v1/workspaces/{ws}/conversations/latest",
+            get(routes::conversations::latest)
+                .route_layer(member_write(rate_limit::MemberWrite::ConversationLatest)),
+        )
         // B4 — the client's first authenticated read after login. Without it the
         // sidebar has nothing and there is no way into a conversation.
         // B4.1 adds the write beside it (D-7): a dogfooding workspace that
@@ -1824,6 +1831,11 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/members/me/sidebar-prefs",
             get(routes::sidebar_prefs::get).put(routes::sidebar_prefs::put),
+        )
+        // ADR-0239 D7 (#8125) — the agent the caller put on their button. The same two layers as the route below.
+        .route(
+            "/v1/workspaces/{ws}/members/me/main-agent",
+            get(routes::main_agent::get).put(routes::main_agent::put),
         )
         // ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — the caller's own synced
         // appearance document (closed values <= 16KB, optimistic baseRev CAS). Human app session
