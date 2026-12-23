@@ -4,7 +4,7 @@
 # stage-dir: oort.app 이 들어 있는 폴더(Applications 링크는 여기서 만든다).
 # publish_next_build.sh 가 서명(·스테이플)한 앱으로 DMG 를 다시 만들 때 쓴다. Tauri 번들러
 # DMG 와 같은 값이다: clients/desktop/src-tauri/tauri.conf.json bundle.macOS.dmg.
-# 순서: 읽기-쓰기 DMG → 마운트 → 배경·디스크 아이콘(앱 아이콘과 같은 icon.icns, #8158) → Finder 로 레이아웃 → 분리 → UDZO 변환.
+# 순서: 읽기-쓰기 DMG → 마운트 → 배경 → Finder 로 레이아웃 → 디스크 아이콘(앱 아이콘과 같은 icon.icns, #8158) → 분리 → UDZO 변환.
 # 기존 시스템 도구(hdiutil, osascript/Finder)만 쓴다. 로그인한 GUI 세션이 필요하다.
 set -euo pipefail
 STAGE=${1:?stage dir}; OUT=${2:?out dmg}
@@ -28,9 +28,6 @@ MNT=$(hdiutil attach "$RW" -readwrite -noverify -noautoopen -mountrandom "$WORK"
 [ -e "$MNT/Applications" ] || ln -s /Applications "$MNT/Applications"
 mkdir -p "$MNT/.background"
 cp "$BG" "$MNT/.background/background.tiff"
-# 마운트한 디스크의 아이콘. Tauri 번들러 DMG 도 같은 파일을 쓴다. FinderInfo 의 0x0400 이 「내 아이콘이 있다」는 표시다.
-cp "$ICNS" "$MNT/.VolumeIcon.icns"
-xattr -wx com.apple.FinderInfo "0000000000000000040000000000000000000000000000000000000000000000" "$MNT"
 # 마운트 지점이 무작위 경로라 Finder 의 disk 이름은 볼륨 이름(oort)이다.
 # 같은 이름 볼륨이 이미 열려 있으면 위치를 못 맞추므로 미리 확인한다.
 [ "$(diskutil info "$MNT" | awk -F': *' '/Volume Name/{print $2}')" = "oort" ] || { echo "볼륨 이름 확인 실패" >&2; exit 1; }
@@ -56,6 +53,10 @@ tell application "Finder"
 end tell
 OSA
 sync; sleep 1
+# 마운트한 디스크의 아이콘. Tauri 번들러 DMG 도 같은 파일을 쓴다. FinderInfo 의 0x0400 이 「내 아이콘이 있다」는 표시다.
+# Finder 가 창을 꾸미면서 이 파일을 지우므로 레이아웃 **뒤에** 놓는다(2026-12-23 실측).
+cp "$ICNS" "$MNT/.VolumeIcon.icns"
+xattr -wx com.apple.FinderInfo "0000000000000000040000000000000000000000000000000000000000000000" "$MNT"
 [ -f "$MNT/.DS_Store" ] || { echo ".DS_Store 가 안 만들어졌어요" >&2; exit 1; }
 hdiutil detach "$MNT" -quiet; MNT=""
 rm -f "$OUT"
