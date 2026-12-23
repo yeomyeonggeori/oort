@@ -61,6 +61,7 @@ const FULL_SCOPES: &[&str] = &[
 const BOTH_ON: MemoryOperatorSwitches = MemoryOperatorSwitches {
     read_tools_enabled: true,
     off_server_delivery_enabled: true,
+    agent_default_enabled: true,
 };
 
 #[derive(Clone)]

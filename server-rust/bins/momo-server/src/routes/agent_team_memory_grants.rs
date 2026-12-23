@@ -27,7 +27,7 @@
 //!    target agent row, enforces [`momo_agent::authorize_team_memory_owner`]
 //!    (refusing non-owners including workspace admins who do not own the agent),
 //!    and enforces [`momo_agent::decide_owner_opt_out_change`] (refusing resume
-//!    with `409 team_memory_admin_grant_required` when no admin grant is live).
+//!    with `409 team_memory_admin_grant_required` while an admin has turned the agent off).
 //! 4. **Idempotent writes and zero memory content.** Duplicate requests leave
 //!    DB and `audit_log` untouched (`changed: false`). No handler queries any
 //!    `mem_*` table, and neither responses nor audit entries ever carry memory
@@ -322,6 +322,7 @@ pub async fn list(
     let is_human = principal.kind == PrincipalKind::Human;
     let is_full_session = full_person_session.is_some();
     let caller_workspace_id = principal.workspace_id;
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
 
     let outcome: DbRejectable<Vec<AgentTeamMemoryGrantView>> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -336,9 +337,13 @@ pub async fn list(
                 }) {
                     return Ok(Err(map_refusal(refusal)));
                 }
-                let views =
-                    list_agent_team_memory_grants_in_tx(conn, workspace_id, actor_member_id)
-                        .await?;
+                let views = list_agent_team_memory_grants_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_member_id,
+                    agent_default_ok,
+                )
+                .await?;
                 Ok(Ok(views))
             })
         })
@@ -367,6 +372,7 @@ pub async fn get(
     let is_human = principal.kind == PrincipalKind::Human;
     let is_full_session = full_person_session.is_some();
     let caller_workspace_id = principal.workspace_id;
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
 
     let outcome: DbRejectable<AgentTeamMemoryGrantView> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -386,6 +392,7 @@ pub async fn get(
                     agent_member_id,
                     actor_member_id,
                     is_admin,
+                    agent_default_ok,
                 )
                 .await?;
 
@@ -485,6 +492,7 @@ async fn mutate_admin_grant(
     let is_human = principal.kind == PrincipalKind::Human;
     let is_full_session = full_person_session.is_some();
     let caller_workspace_id = principal.workspace_id;
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
 
     let outcome: DbRejectable<(AgentTeamMemoryGrantView, bool)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -506,6 +514,7 @@ async fn mutate_admin_grant(
                     agent_member_id,
                     actor_member_id,
                     allow,
+                    agent_default_ok,
                 )
                 .await?
                 {
@@ -548,8 +557,8 @@ async fn mutate_admin_grant(
 }
 
 /// `PUT /v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out` —
-/// R56 owner opt-out (`optedOut: true`) or resume (`optedOut: false`, only
-/// while a workspace admin grant is currently live).
+/// R56 owner opt-out (`optedOut: true`) or resume (`optedOut: false`, refused
+/// while a workspace admin has turned the agent off).
 pub async fn put_owner_opt_out(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -565,6 +574,7 @@ pub async fn put_owner_opt_out(
     let is_human = principal.kind == PrincipalKind::Human;
     let is_full_session = full_person_session.is_some();
     let caller_workspace_id = principal.workspace_id;
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
     let requested_opted_out = request.opted_out;
 
     let outcome: DbRejectable<(AgentTeamMemoryGrantView, bool)> =
@@ -596,6 +606,7 @@ pub async fn put_owner_opt_out(
                     actor_qualification,
                     actor_is_workspace_admin,
                     requested_opted_out,
+                    agent_default_ok,
                 )
                 .await?
                 {
@@ -648,6 +659,7 @@ pub async fn put_teammate_device_delivery(
     let is_human = principal.kind == PrincipalKind::Human;
     let is_full_session = full_person_session.is_some();
     let caller_workspace_id = principal.workspace_id;
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
     let requested_allowed = request.allowed;
 
     let outcome: DbRejectable<(AgentTeamMemoryGrantView, bool)> =
@@ -670,6 +682,7 @@ pub async fn put_teammate_device_delivery(
                     agent_member_id,
                     actor_member_id,
                     requested_allowed,
+                    agent_default_ok,
                 )
                 .await?
                 {

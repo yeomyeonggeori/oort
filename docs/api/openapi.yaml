@@ -13673,11 +13673,13 @@ paths:
       summary: Revoke team memory reading from one agent (workspace admin only, R55).
       description: >
         ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
-        workspace owner/admin on a full person session only. Idempotent:
-        revoking when no live grant exists changes zero rows and writes zero
-        audit records (`changed: false`). A real revocation writes one
+        workspace owner/admin on a full person session only. Also turns off an
+        agent nobody granted, which may read by the workspace default (#8222,
+        ADR-0196 증보 2026-12-23 MG2). Idempotent: an agent an admin already
+        turned off changes zero rows and writes zero audit records
+        (`changed: false`). A real change writes one
         `memory.agent_grant.revoked` audit row and takes effect on the next
-        read after commit.
+        read after commit; the returned state is the verdict re-read after it.
       security:
         - bearerAuth: []
       parameters:
@@ -13723,9 +13725,13 @@ paths:
         target agent's active non-guest human owner on a full person session
         may call this route; non-owners (including workspace admins who do not
         own the agent) are refused with 403. Turning off (`optedOut: true`)
-        succeeds immediately. Resuming (`optedOut: false`) succeeds ONLY while
-        a workspace admin grant is currently live; otherwise returns 409
-        `team_memory_admin_grant_required` with zero writes and zero audits.
+        succeeds immediately. Resuming (`optedOut: false`) undoes only the
+        owner's own turning off. It returns 409
+        `team_memory_admin_grant_required` with zero writes and zero audits
+        while a workspace admin has turned the agent off, and, in a workspace
+        that has not decided a default for agent team memory, without a live
+        workspace admin grant. Whether the agent reads afterwards is
+        `canReadTeamMemory` in the answer (#8222, ADR-0196 MG1 · MG2).
       security:
         - bearerAuth: []
       parameters:
@@ -13759,7 +13765,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Owner cannot resume without a currently live workspace admin grant (`error.code = team_memory_admin_grant_required`).
+          description: Owner cannot resume while a workspace admin has turned the agent off, or without a live grant where no workspace default is decided (`error.code = team_memory_admin_grant_required`).
           content:
             application/json:
               schema:
@@ -20925,6 +20931,7 @@ paths:
         read or written**: only `clientMsgId`, `rootId`, `replyToId`, `body` and
         `type` (absent, or exactly `text`). Any other key — `props`, `runId`,
         `attachmentIds`, `routing`, `signature`, `stream`, `harnessRefine`, `apps`,
+        `expressionMake`,
         a `sentVia`, or a key added to this schema later — and any other `type`
         (`null` included) is 400 `dev_field_not_allowed`, with a fixed sentence
         that does not repeat the refused key. A body that is not one JSON object,
@@ -20971,7 +20978,10 @@ paths:
             (ADR-0113 증보 3 F5) — an `apps` list the sender may not use: an
             agent or system author, an app that is not an installed and enabled
             official app, more than three distinct ids, or a list longer than 16
-            entries as sent (repeats included). Nothing is stored. For a
+            entries as sent (repeats included) — or, with `error.code =
+            expression_make_not_allowed` (ADR-0218 §22), an `expressionMake: true`
+            that is not a person's own app session sending words alone. Nothing is
+            stored. For a
             developer token also (ADR-0216 R12): `error.code`
             `dev_field_not_allowed` for a key outside its allow-list or a `type`
             other than `text`, and a code-less 400 for a body that is not one JSON
@@ -35558,6 +35568,9 @@ components:
         grantState:
           type: string
           enum: [not_granted, granted, revoked, owner_opted_out]
+          description: >
+            An agent that reads by the workspace default is `granted` with
+            `adminGranted: false` and no `grantedByMemberId` (#8222).
         adminGranted: {type: boolean}
         grantedByMemberId: {type: string, format: uuid}
         grantedAtMs: {type: integer, format: int64}
@@ -38950,6 +38963,25 @@ components:
             developer token (`dev_field_not_allowed`). An older server's closed-world
             request refuses the unknown key, so a client sends it only when the sender
             turned it on.
+        expressionMake:
+          type: boolean
+          default: false
+          description: >
+            ADR-0218 §22 (#8136) — this message is the 「만들기」 form's request, made of
+            **words alone**. Accepted only from a person's own app session, on a
+            `text` message with a non-empty `body` and no `attachmentIds`, `runId`,
+            `stream` or `harnessRefine`; anything else is a `400` with
+            `error.code = expression_make_not_allowed`, checked before anything is
+            read. Stored as the server-owned `props.expressionMake` (the boolean
+            `true`). In a 1:1 DM with the co-hosted Hermes, on a server whose operator
+            opened the hosted picture door, the agent's one answer may then become a
+            candidate card without a photo. Anywhere else the message is an ordinary
+            one. **Not a grant:** delivery never reads it. Absent and `false` are the
+            same request; a request that carries a photo does not send it. An
+            idempotent retry (same `clientMsgId`) answers the stored message whatever
+            this says now. Not allowed on a developer token
+            (`dev_field_not_allowed`). An older server's closed-world request refuses
+            the unknown key with a `422` that carries no `error.code`, so a client sends it only for this request.
         type:
           type: string
           enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
@@ -38979,7 +39011,9 @@ components:
             webhook-ingress `props`; only the signed GitHub receiver writes them.
             ADR-0113 증보 3 F5 (#4313): `requestedApps` is server-owned too (the
             composer's app chips — send the `apps` field instead), stripped from
-            this map and from webhook-ingress `props`. ADR-0235 D1 (#7080): the
+            this map and from webhook-ingress `props`. ADR-0218 §22 (#8136):
+            `expressionMake` is server-owned as well (send the `expressionMake`
+            field instead), stripped from both. ADR-0235 D1 (#7080): the
             top-level `signal` key is server-owned as well (the signal block) and
             is dropped, not refused, from this map and from webhook-ingress
             `props`; a native webhook's `metadata.signal` stays the sender's data
@@ -40231,6 +40265,10 @@ components:
             delivery or by `tool_grants`; a client or agent cannot send it, and a
             client draws the chips only on a person-authored message and ignores a
             value that is not such an array.
+            ADR-0218 §22 (#8136) adds the **server-owned** optional key
+            `expressionMake: true` on a *person's* message sent from the make form
+            without a photo (the send request's `expressionMake`). A client that
+            signs what it sends must include the key in the signed props.
             ADR-0113 증보 2 E8·E10 (#4054) adds two **server-owned** optional
             keys on an agent's answer (never present unless the server wrote
             them; a client or agent cannot send them): `appsUsed`, the answer's

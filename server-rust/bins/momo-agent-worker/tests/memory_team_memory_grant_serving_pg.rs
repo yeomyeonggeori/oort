@@ -18,6 +18,8 @@
 //! | `a_granted_agent_is_served_as_before` | (control) a verdict that refuses a live grant |
 //! | `removing_the_verdict_reopens_every_entry` | (sabotage proof) the verdict made always-true |
 //! | `grant_rows_present_before_the_migration_rule_the_first_run` | a migration that rewrites grant rows, or a verdict that ignores revocation / the owner's switch |
+//! | `every_entry_opens_the_default_only_when_told_so` | (#8222, MG-A15) an entry that opens step 5 for a caller of the old signature, or drops the new argument on the way to the verdict |
+//! | `a_guest_narrows_the_default_exactly_as_a_grant` | (#8222, MG-A13) a default that skips a guest rule |
 //! | `the_sql_verdict_matches_the_rust_verdict` | the SQL and Rust verdicts drifting apart |
 //! | `the_verdict_and_the_grant_table_stay_locked` | `GRANT EXECUTE` on the verdict to anyone but `mem_definer`, `SECURITY DEFINER`, an unpinned `search_path`, write privileges on the grant table for `mem_definer`, any privilege for a runtime role |
 
@@ -467,11 +469,24 @@ async fn drain_turn(
     channel: Uuid,
     author: Uuid,
 ) -> (String, Option<(Vec<Uuid>, Vec<Uuid>)>) {
+    drain_turn_with(config(), su, wp, ws, agent, channel, author).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn drain_turn_with(
+    config: WorkerConfig,
+    su: &PgPool,
+    wp: &PgPool,
+    ws: Uuid,
+    agent: Uuid,
+    channel: Uuid,
+    author: Uuid,
+) -> (String, Option<(Vec<Uuid>, Vec<Uuid>)>) {
     let provider = Arc::new(MockChatProvider::echo());
     let worker = AgentWorker::new(
         momo_worker_pool().await,
         provider.clone() as Arc<dyn ChatProvider>,
-        config(),
+        config,
     );
     let run = enqueue_turn(wp, ws, agent, channel, author).await;
     worker.drain_once().await.expect("drain");
@@ -504,6 +519,8 @@ struct Served {
     digests: Vec<Uuid>,
     withheld: i32,
     items: Vec<Uuid>,
+    /// `mem_serve_items_fused` without a vector (the keyword side only).
+    fused: Vec<Uuid>,
     query: Option<String>,
     topics: Vec<Uuid>,
     evidence: usize,
@@ -518,6 +535,7 @@ impl Served {
             && self.digests.is_empty()
             && self.withheld == 0
             && self.items.is_empty()
+            && self.fused.is_empty()
             && self.query.is_none()
             && self.topics.is_empty()
             && self.evidence == 0
@@ -539,8 +557,23 @@ async fn savepoint(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, sql: &str) {
     sqlx::query(sql).execute(&mut **tx).await.expect(sql);
 }
 
-/// Every gated entry inside `tx` (rolled back by the caller), as `momo_memory`.
+/// Every gated entry inside `tx` (rolled back by the caller), as `momo_memory`, by the signatures a
+/// server that does not know the workspace default calls (#8222).
 async fn served_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, p: &Probe) -> Served {
+    served_in_told(tx, p, None).await
+}
+
+/// `told`: `None` calls the old signatures; `Some(_)` the new ones with "may the default count".
+async fn served_in_told(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    p: &Probe,
+    told: Option<bool>,
+) -> Served {
+    let last = told.map(|told| format!(", {told}")).unwrap_or_default();
+    // The two topic entries have an optional argument before the new one.
+    let topic_last = told
+        .map(|told| format!(", false, {told}"))
+        .unwrap_or_default();
     sqlx::query("SET LOCAL ROLE momo_memory")
         .execute(&mut **tx)
         .await
@@ -550,9 +583,9 @@ async fn served_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, p: &Probe) ->
         .execute(&mut **tx)
         .await
         .unwrap();
-    let rows = sqlx::query(
-        "SELECT digest_id, withheld_count FROM mem_serve_candidates($1, NULL, 50, 3000)",
-    )
+    let rows = sqlx::query(&format!(
+        "SELECT digest_id, withheld_count FROM mem_serve_candidates($1, NULL, 50, 3000{last})",
+    ))
     .bind(p.run)
     .fetch_all(&mut **tx)
     .await
@@ -566,39 +599,52 @@ async fn served_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, p: &Probe) ->
         withheld: rows.first().map(|r| r.get("withheld_count")).unwrap_or(0),
         ..Served::default()
     };
-    out.items = sqlx::query_scalar("SELECT item_id FROM mem_serve_items($1, 20, 600)")
-        .bind(p.run)
-        .fetch_all(&mut **tx)
-        .await
-        .expect("mem_serve_items");
-    out.query = sqlx::query_scalar("SELECT mem_serve_query($1)")
+    out.items = sqlx::query_scalar(&format!(
+        "SELECT item_id FROM mem_serve_items($1, 20, 600{last})"
+    ))
+    .bind(p.run)
+    .fetch_all(&mut **tx)
+    .await
+    .expect("mem_serve_items");
+    out.fused = sqlx::query_scalar(&format!(
+        "SELECT item_id FROM mem_serve_items_fused($1, 20, 600, NULL, NULL, 0.3, 0.05{last})"
+    ))
+    .bind(p.run)
+    .fetch_all(&mut **tx)
+    .await
+    .expect("mem_serve_items_fused");
+    out.query = sqlx::query_scalar(&format!("SELECT mem_serve_query($1{last})"))
         .bind(p.run)
         .fetch_one(&mut **tx)
         .await
         .expect("mem_serve_query");
-    out.topics = sqlx::query_scalar("SELECT topic_id FROM mem_serve_topics($1, 10)")
-        .bind(p.run)
-        .fetch_all(&mut **tx)
-        .await
-        .expect("mem_serve_topics");
-    let evidence: Vec<Uuid> =
-        sqlx::query_scalar("SELECT message_id FROM mem_serve_topic_evidence($1, $2, NULL, NULL)")
-            .bind(p.run)
-            .bind(p.topic)
-            .fetch_all(&mut **tx)
-            .await
-            .expect("mem_serve_topic_evidence");
+    out.topics = sqlx::query_scalar(&format!(
+        "SELECT topic_id FROM mem_serve_topics($1, 10{topic_last})"
+    ))
+    .bind(p.run)
+    .fetch_all(&mut **tx)
+    .await
+    .expect("mem_serve_topics");
+    let evidence: Vec<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT message_id FROM mem_serve_topic_evidence($1, $2, NULL, NULL{topic_last})"
+    ))
+    .bind(p.run)
+    .bind(p.topic)
+    .fetch_all(&mut **tx)
+    .await
+    .expect("mem_serve_topic_evidence");
     out.evidence = evidence.len();
     // The receipt, behind a savepoint so a refusal does not end the transaction.
     savepoint(tx, "SAVEPOINT rec").await;
-    let recorded =
-        sqlx::query_scalar::<_, Uuid>("SELECT mem_record_serving($1, $2, $3, $4, 0, 1000, 10)")
-            .bind(p.run)
-            .bind(p.requester)
-            .bind(vec![p.digest])
-            .bind(vec![p.item])
-            .fetch_one(&mut **tx)
-            .await;
+    let recorded = sqlx::query_scalar::<_, Uuid>(&format!(
+        "SELECT mem_record_serving($1, $2, $3, $4, 0, 1000, 10{last})"
+    ))
+    .bind(p.run)
+    .bind(p.requester)
+    .bind(vec![p.digest])
+    .bind(vec![p.item])
+    .fetch_one(&mut **tx)
+    .await;
     out.record_refused = match recorded {
         Ok(_) => {
             savepoint(tx, "RELEASE SAVEPOINT rec").await;
@@ -615,12 +661,13 @@ async fn served_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, p: &Probe) ->
     };
     // An empty receipt (nothing served, nothing withheld) is refused too: no receipt at all.
     savepoint(tx, "SAVEPOINT empty").await;
-    let empty =
-        sqlx::query_scalar::<_, Uuid>("SELECT mem_record_serving($1, $2, '{}', '{}', 1, 1000, 0)")
-            .bind(p.run)
-            .bind(p.requester)
-            .fetch_one(&mut **tx)
-            .await;
+    let empty = sqlx::query_scalar::<_, Uuid>(&format!(
+        "SELECT mem_record_serving($1, $2, '{{}}', '{{}}', 1, 1000, 0{last})"
+    ))
+    .bind(p.run)
+    .bind(p.requester)
+    .fetch_one(&mut **tx)
+    .await;
     match empty {
         Ok(_) => savepoint(tx, "RELEASE SAVEPOINT empty").await,
         Err(_) => savepoint(tx, "ROLLBACK TO SAVEPOINT empty").await,
@@ -635,8 +682,12 @@ async fn served_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, p: &Probe) ->
 }
 
 async fn served(su: &PgPool, p: &Probe) -> Served {
+    served_told(su, p, None).await
+}
+
+async fn served_told(su: &PgPool, p: &Probe, told: Option<bool>) -> Served {
     let mut tx = su.begin().await.unwrap();
-    let out = served_in(&mut tx, p).await;
+    let out = served_in_told(&mut tx, p, told).await;
     tx.rollback().await.unwrap();
     out
 }
@@ -727,6 +778,10 @@ fn assert_served_as_before(got: &Served, fx: &Fx, what: &str) {
         got.items.contains(&fx.item),
         "{what}: the item rides: {got:?}"
     );
+    assert!(
+        got.fused.contains(&fx.item),
+        "{what}: the fused item read rides: {got:?}"
+    );
     assert!(got.query.is_some(), "{what}: the item gate is open");
     assert_eq!(got.topics, vec![fx.topic], "{what}: the topic is listed");
     assert!(got.evidence > 0, "{what}: the topic evidence opens");
@@ -806,14 +861,14 @@ async fn removing_the_verdict_reopens_every_entry() {
     // verdict is the only wall and every entry stands on it.
     let mut tx = su.begin().await.unwrap();
     let def: String = sqlx::query_scalar(
-        "SELECT pg_get_functiondef('public.mem_run_team_memory_ok(uuid)'::regprocedure)",
+        "SELECT pg_get_functiondef('public.mem_run_team_memory_ok(uuid,boolean)'::regprocedure)",
     )
     .fetch_one(&mut *tx)
     .await
     .unwrap();
-    let needle = "AND NOT g.owner_opted_out";
+    let needle = "public.mem_agent_memory_verdict(";
     assert_eq!(def.matches(needle).count(), 1, "needle {needle}");
-    let opened = def.replace("SELECT EXISTS (", "SELECT true OR EXISTS (");
+    let opened = def.replace("SELECT COALESCE((", "SELECT true OR COALESCE((");
     assert_ne!(opened, def, "the verdict body has the expected shape");
     sqlx::query(&opened)
         .execute(&mut *tx)
@@ -941,6 +996,241 @@ async fn grant_rows_present_before_the_migration_rule_the_first_run() {
     }
 }
 
+/// Put `fx`'s agent on the closed list (the same server's Hermes) and turn the workspace default on.
+/// Nobody grants the agent.
+async fn read_by_default(su: &PgPool, fx: &Fx) {
+    sqlx::query(
+        "UPDATE agent SET base_url = 'https://cohosted-agent.invalid/v1', classification = 'team', \
+                classification_status = 'classified', classification_source = 'team_registration', \
+                classification_pending_reason = NULL, classified_at = now() WHERE member_id = $1",
+    )
+    .bind(fx.agent)
+    .execute(su)
+    .await
+    .expect("the same server's Hermes");
+    sqlx::query(
+        "INSERT INTO workspace_agent_memory_default (workspace_id, default_on, set_by_member_id, set_place) \
+         SELECT workspace_id, true, member_id, 'settings' FROM workspace_membership \
+          WHERE workspace_id = $1 AND role = 'owner' LIMIT 1",
+    )
+    .bind(fx.ws)
+    .execute(su)
+    .await
+    .expect("the workspace default");
+}
+
+/// The entries `served_in` does not cover: the check before publishing, the tools gate and a search.
+/// `(scope still valid, tools gate code, tool rows)`.
+async fn other_entries(
+    su: &PgPool,
+    p: &Probe,
+    agent: Uuid,
+    room: Uuid,
+    told: Option<bool>,
+) -> (bool, String, usize) {
+    let last = told.map(|told| format!(", {told}")).unwrap_or_default();
+    let mut tx = su.begin().await.unwrap();
+    // What the run already read: one digest of the room, as automatic serving records it.
+    sqlx::query(
+        "INSERT INTO mem_run_read_scope (workspace_id, run_id, kind, ref_id, channel_id, source) \
+         VALUES ($1, $2, 'digest', $3, $4, 'auto_serve')",
+    )
+    .bind(p.ws)
+    .bind(p.run)
+    .bind(p.digest)
+    .bind(room)
+    .execute(&mut *tx)
+    .await
+    .expect("read scope");
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(p.ws.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("SET LOCAL ROLE momo_memory")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let valid = sqlx::query_scalar(&format!("SELECT mem_run_read_scope_valid($1, $2{last})"))
+        .bind(p.run)
+        .bind(room)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("mem_run_read_scope_valid");
+    let code = sqlx::query_scalar(&format!(
+        "SELECT code FROM mem_run_read_tools_gate($1, true, false, NULL{last})"
+    ))
+    .bind(p.run)
+    .fetch_one(&mut *tx)
+    .await
+    .expect("mem_run_read_tools_gate");
+    let rows: Vec<Option<serde_json::Value>> = sqlx::query_scalar(&format!(
+        "SELECT entry FROM mem_tool_candidates($1, $2, $3, true, 'oort_memory_search', '배포', NULL, NULL, NULL{last})"
+    ))
+    .bind(p.run)
+    .bind(room)
+    .bind(agent)
+    .fetch_all(&mut *tx)
+    .await
+    .expect("mem_tool_candidates");
+    tx.rollback().await.unwrap();
+    (valid, code, rows.into_iter().flatten().count())
+}
+
+/// #8222 (ADR-0196 MG9 · MG10, MG-A15): an agent that reads only by the workspace default gets nothing
+/// from any entry called the old way or told "no", everything from the same entry told "yes" — and a
+/// direct grant is served the same whatever the entry is told. The Agent Port entry is measured by
+/// `momo-server` `workspace_agent_memory_default_pg`: the default never reaches an external agent.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn every_entry_opens_the_default_only_when_told_so() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let wp = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let closed = (false, "team_memory_not_granted".to_string(), 0);
+    let open = (true, "allowed".to_string(), 1);
+
+    let fx = seed(&su, &wp, Grant::NoRow).await;
+    read_by_default(&su, &fx).await;
+    let p = probe(&su, &wp, &fx).await;
+    for told in [None, Some(false)] {
+        let got = served_told(&su, &p, told).await;
+        assert!(got.is_nothing(), "told {told:?}: {got:?}");
+        assert_eq!(
+            got.record_refused.as_deref(),
+            Some("42501"),
+            "told {told:?}"
+        );
+        assert_eq!(
+            other_entries(&su, &p, fx.agent, fx.room, told).await,
+            closed,
+            "told {told:?}"
+        );
+    }
+    let got = served_told(&su, &p, Some(true)).await;
+    assert_served_as_before(&got, &fx, "the default, told so");
+    assert_eq!(
+        other_entries(&su, &p, fx.agent, fx.room, Some(true)).await,
+        open
+    );
+
+    // The real worker: the operator's switch is what it tells every entry of a turn.
+    for enabled in [false, true] {
+        let mut config = config();
+        config.memory.operator_switches.agent_default_enabled = enabled;
+        let (prompt, receipt) =
+            drain_turn_with(config, &su, &wp, fx.ws, fx.agent, fx.room, fx.alice).await;
+        assert_eq!(
+            prompt.contains(DIGEST),
+            enabled,
+            "switch {enabled}:\n{prompt}"
+        );
+        assert_eq!(receipt.is_some(), enabled, "switch {enabled}");
+    }
+
+    let fx = seed(&su, &wp, Grant::Live).await;
+    let p = probe(&su, &wp, &fx).await;
+    for told in [None, Some(false), Some(true)] {
+        let got = served_told(&su, &p, told).await;
+        assert_served_as_before(&got, &fx, &format!("a direct grant, told {told:?}"));
+        assert_eq!(
+            other_entries(&su, &p, fx.agent, fx.room, told).await,
+            open,
+            "told {told:?}"
+        );
+    }
+}
+
+/// #8222 (ADR-0196 MG4, MG-A13): what a guest's presence or a guest's call cuts is cut the same whether
+/// the agent reads by the workspace default or by a grant.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_guest_narrows_the_default_exactly_as_a_grant() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let wp = momo_worker_pool().await;
+    let fx = seed(&su, &wp, Grant::NoRow).await;
+    read_by_default(&su, &fx).await;
+    let ada: Uuid = sqlx::query_scalar(
+        "SELECT member_id FROM workspace_membership WHERE workspace_id = $1 AND role = 'owner'",
+    )
+    .bind(fx.ws)
+    .fetch_one(&su)
+    .await
+    .expect("owner");
+    // A second room of the caller's, so "outside the answer channel" has something to count.
+    let elsewhere = new_channel(&su, fx.ws, &[fx.alice]).await;
+    write_digest(&wp, fx.ws, elsewhere, fx.alice, "다른 방의 요약").await;
+
+    // (what the room looks like, who calls) -> a run, measured both ways below.
+    let mut runs = vec![("no guest", probe(&su, &wp, &fx).await)];
+    let guest = new_member(&su, fx.ws, "human", "손님", "guest").await;
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'guest'::membership_role)",
+    )
+    .bind(fx.ws)
+    .bind(fx.room)
+    .bind(guest)
+    .execute(&su)
+    .await
+    .expect("guest joins");
+    let floor = |from: Option<i64>| {
+        let su = su.clone();
+        let room = fx.room;
+        async move {
+            sqlx::query("UPDATE membership SET history_from_seq = $3 WHERE channel_id = $1 AND member_id = $2")
+                .bind(room)
+                .bind(guest)
+                .bind(from)
+                .execute(&su)
+                .await
+                .expect("history floor");
+        }
+    };
+    let by_guest = Probe {
+        run: direct_run(&su, &wp, fx.ws, fx.agent, fx.room, guest).await,
+        requester: guest,
+        ..probe(&su, &wp, &fx).await
+    };
+    runs.push(("a guest in the room", probe(&su, &wp, &fx).await));
+    runs.push(("a guest calls", by_guest));
+
+    let measure = |told: Option<bool>| {
+        let (su, runs, fx) = (&su, &runs, &fx);
+        let floor = &floor;
+        async move {
+            let mut out = Vec::new();
+            // The guest sees the room from the start, then only from after the digest's messages.
+            for from in [None, Some(1_000)] {
+                floor(from).await;
+                for (label, p) in runs {
+                    let got = served_told(su, p, told).await;
+                    let rest = other_entries(su, p, fx.agent, fx.room, told).await;
+                    out.push((from, *label, got, rest));
+                }
+            }
+            out
+        }
+    };
+    let by_default = measure(Some(true)).await;
+    grant(&su, fx.ws, fx.agent, ada).await;
+    // Granted by hand, asked the old way: today's answer.
+    let by_grant = measure(None).await;
+    assert_eq!(by_default, by_grant);
+    // The guest rules did cut something, and not everything.
+    let digests: Vec<usize> = by_default
+        .iter()
+        .map(|(_, _, got, _)| got.digests.len())
+        .collect();
+    eprintln!("digests per case: {digests:?}");
+    assert!(
+        digests.contains(&0) && digests.iter().any(|n| *n > 0),
+        "{digests:?}"
+    );
+}
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
 async fn the_sql_verdict_matches_the_rust_verdict() {
@@ -961,8 +1251,10 @@ async fn the_sql_verdict_matches_the_rust_verdict() {
         let (ws, agent) = (fx.ws, fx.agent);
         let rust = with_tenant_tx(&app, ws, move |conn| {
             Box::pin(async move {
-                momo_agent::team_memory_grant::can_agent_read_team_memory_in_tx(conn, ws, agent)
-                    .await
+                momo_agent::team_memory_grant::can_agent_read_team_memory_in_tx(
+                    conn, ws, agent, true,
+                )
+                .await
             })
         })
         .await
@@ -996,7 +1288,8 @@ async fn the_sql_verdict_matches_the_rust_verdict() {
     let (ws, agent) = (fx.ws, fx.agent);
     let rust = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            momo_agent::team_memory_grant::can_agent_read_team_memory_in_tx(conn, ws, agent).await
+            momo_agent::team_memory_grant::can_agent_read_team_memory_in_tx(conn, ws, agent, true)
+                .await
         })
     })
     .await
@@ -1026,7 +1319,7 @@ async fn the_verdict_and_the_grant_table_stay_locked() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     reapply_this_migration(&su).await;
-    let f = "public.mem_run_team_memory_ok(uuid)";
+    let f = "public.mem_run_team_memory_ok(uuid,boolean)";
     let row = sqlx::query(
         "SELECT p.prosecdef, coalesce(array_to_string(p.proconfig, ','), '') AS cfg \
            FROM pg_proc p WHERE p.oid = $1::regprocedure",

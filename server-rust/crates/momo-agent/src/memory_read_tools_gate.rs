@@ -9,11 +9,11 @@
 //!
 //! All three memory read tools (search, read, topics — plus test-only private probes in this
 //! slice) evaluate the **exact same verdict** backed by one worker-only SQL function,
-//! `public.mem_run_read_tools_gate(uuid, boolean, boolean, uuid)`. None of the tools re-state
+//! `public.mem_run_read_tools_gate(uuid, boolean, boolean, uuid, boolean)`. None of the tools re-state
 //! the eligibility rules on their own:
 //!
 //! 1. **Three visibility prerequisites**: operator switch (`MEMORY_READ_TOOLS_ENABLED`), per-agent
-//!    team memory grant (reusing `public.mem_run_team_memory_ok(p_run_id)` — the exact verdict D7
+//!    team memory grant (reusing `public.mem_run_team_memory_ok(p_run_id, …)` — the exact verdict D7
 //!    serving calls), and profile enablement (`enabled_tools`).
 //! 2. **Closed runs**:
 //!    - runs not directly invoked by an active human trigger message,
@@ -38,11 +38,11 @@ use crate::memory_switches::MemoryOperatorSwitches;
 
 /// Exact PostgreSQL signature of the worker-only memory read tools gate (L-9 allow-list).
 pub const MEM_RUN_READ_TOOLS_GATE_SIGNATURE: &str =
-    "mem_run_read_tools_gate(uuid,boolean,boolean,uuid)";
+    "mem_run_read_tools_gate(uuid,boolean,boolean,uuid,boolean)";
 
 /// Exact signature listed in `bootstrap_roles.sql` / `bootstrap_runtime_roles.sql` `worker_only`.
 pub const MEM_RUN_READ_TOOLS_GATE_BOOTSTRAP_SIGNATURE: &str =
-    "mem_run_read_tools_gate(uuid, boolean, boolean, uuid)";
+    "mem_run_read_tools_gate(uuid, boolean, boolean, uuid, boolean)";
 
 /// Closed verdict codes returned by `public.mem_run_read_tools_gate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +62,7 @@ pub enum MemoryReadToolVerdictCode {
     /// Run has no direct active human trigger author in the answer channel.
     NoHumanRequester,
     /// Per-agent team memory grant is missing, revoked, or opted out by the owner
-    /// (`public.mem_run_team_memory_ok(p_run_id)` returned false).
+    /// (`public.mem_run_team_memory_ok(p_run_id, …)` returned false).
     TeamMemoryNotGranted,
     /// No `agent` row exists for the run's agent member.
     AgentNotFound,
@@ -267,12 +267,13 @@ pub async fn call_mem_run_read_tools_gate_in_tx(
 ) -> Result<MemoryReadToolVerdict, DbError> {
     let row = sqlx::query(
         "SELECT allowed, allow_outside_answer_channel, requester_member_id, answer_channel_id, code \
-           FROM public.mem_run_read_tools_gate($1, $2, $3, $4)",
+           FROM public.mem_run_read_tools_gate($1, $2, $3, $4, $5)",
     )
     .bind(run_id)
     .bind(switches.read_tools_enabled)
     .bind(is_cohosted_hermes)
     .bind(target_channel_id)
+    .bind(switches.agent_default_enabled)
     .fetch_optional(&mut *conn)
     .await
     .map_err(DbError::from)?;
@@ -488,11 +489,11 @@ mod tests {
         );
         assert_eq!(
             MEM_RUN_READ_TOOLS_GATE_SIGNATURE,
-            "mem_run_read_tools_gate(uuid,boolean,boolean,uuid)"
+            "mem_run_read_tools_gate(uuid,boolean,boolean,uuid,boolean)"
         );
         assert_eq!(
             MEM_RUN_READ_TOOLS_GATE_BOOTSTRAP_SIGNATURE,
-            "mem_run_read_tools_gate(uuid, boolean, boolean, uuid)"
+            "mem_run_read_tools_gate(uuid, boolean, boolean, uuid, boolean)"
         );
     }
 }

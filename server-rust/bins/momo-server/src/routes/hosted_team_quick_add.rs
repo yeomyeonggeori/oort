@@ -518,28 +518,6 @@ async fn has_pending_approval_for_connection_channel_in_tx(
     Ok(has_seat_request)
 }
 
-async fn has_existing_team_memory_grant_in_tx(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    agent_member_id: Uuid,
-) -> Result<bool, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS ( \
-            SELECT 1 \
-              FROM agent_team_memory_grant g \
-             WHERE g.workspace_id = $1 \
-               AND g.agent_member_id = $2 \
-               AND g.granted_at IS NOT NULL \
-               AND g.revoked_at IS NULL \
-               AND NOT g.owner_opted_out \
-         )",
-    )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .fetch_one(&mut *conn)
-    .await?)
-}
-
 /// Separate-tx bounded refusal audit (`QA3 §2 item 5` · `QA-P6`).
 ///
 /// Enforces:
@@ -701,6 +679,7 @@ pub async fn list_addable(
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
     let hosted_quick_add_enabled = state.hosted_quick_add_enabled;
     let access_layer_enabled = state.channel_access_layer_enabled;
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
     let preview_key = *state.hosted_quick_add_preview_key;
     let now_ms = Utc::now().timestamp_millis();
 
@@ -973,10 +952,11 @@ pub async fn list_addable(
                             continue;
                         };
 
-                        let existing_team_memory_grant = has_existing_team_memory_grant_in_tx(
+                        let existing_team_memory_grant = momo_agent::can_agent_read_team_memory_in_tx(
                             conn,
                             workspace_id,
                             agent_member_id,
+                            agent_default_ok,
                         )
                         .await?;
 
@@ -1100,6 +1080,7 @@ pub async fn approve(
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
     let hosted_quick_add_enabled = state.hosted_quick_add_enabled;
     let access_layer_enabled = state.channel_access_layer_enabled;
+    let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
     let preview_key = *state.hosted_quick_add_preview_key;
     let now_ms = Utc::now().timestamp_millis();
 
@@ -1549,8 +1530,13 @@ pub async fn approve(
 
                     // Recompute canonical snapshot_sha256 under locks and constant-time compare (S1~S9).
                     let existing_team_memory_grant =
-                        has_existing_team_memory_grant_in_tx(conn, workspace_id, agent_member_id)
-                            .await?;
+                        momo_agent::can_agent_read_team_memory_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                            agent_default_ok,
+                        )
+                        .await?;
                     let current_snapshot_sha256 = compute_snapshot_sha256(&QuickAddSnapshotInput {
                         active_token_id,
                         effective_scopes: &scope_verdict.effective_scopes,
