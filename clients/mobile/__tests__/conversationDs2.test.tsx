@@ -106,14 +106,14 @@ describe('머리 — 원형 뒤로 · ⋮ 메뉴 · 허들 자리 · 연결 띠'
     );
   }
 
-  it('뒤로는 42 원이고(시안 `.a-cbtn`) 엄지에는 44 다', () => {
+  it('뒤로는 36 원이고(확정 시안 「가」, #8126) 엄지에는 44 다', () => {
     header();
     const back = screen.getByTestId('header-back');
     const style = flatten(back.props.style);
-    expect(style.width).toBe(42);
-    expect(style.height).toBe(42);
-    expect(style.borderRadius).toBe(21);
-    expect(42 + back.props.hitSlop * 2).toBe(TOUCH_TARGET);
+    expect(style.width).toBe(36);
+    expect(style.height).toBe(36);
+    expect(style.borderRadius).toBe(18);
+    expect(36 + back.props.hitSlop * 2).toBe(TOUCH_TARGET);
   });
 
   it('S1 #4789 머리 단추 셋은 각각 유리이며 투명도 줄이기를 따른다', async () => {
@@ -306,7 +306,7 @@ describe('머리 — 가운데 이름·상태 알약, 정보 페이지의 문 (#
       expect(screen.getByTestId('conversation-title-line-fallback')).toBeTruthy();
     });
 
-    it('알약도 엄지에는 44 다 — 높이는 원과 같은 42 이고 위아래로 1 씩 눌림을 더한다', () => {
+    it('알약도 엄지에는 44 다 — 높이는 원과 같은 36 이고 위아래로 눌림을 더한다', () => {
       pillHeader();
       const pill = screen.getByTestId('conversation-info-button');
       expect(Number(flatten(pill.props.style).minHeight)).toBe(CONV.circle);
@@ -410,8 +410,8 @@ describe('머리 — 가운데 이름·상태 알약, 정보 페이지의 문 (#
       expect([name.props.maxFontSizeMultiplier, word.props.maxFontSizeMultiplier]).toEqual([1.6, 1.6]);
     });
 
-    it('SE(320pt): 이름이 4글자면 상태 낱말이 같이 서고, 5글자부터는 낱말이 숨는다 — 이름은 늘 읽힌다', () => {
-      setWindow({width: 320, height: 568, fontScale: 1});
+    it('SE(320pt)에 글자 1.2배: 이름이 4글자면 상태 낱말이 같이 서고, 5글자부터는 낱말이 숨는다 — 이름은 늘 읽힌다', () => {
+      setWindow({width: 320, height: 568, fontScale: 1.2});
       pillHeader(dm({title: '정하윤님'}));
       expect(screen.getByTestId('conversation-title-status')).toHaveTextContent('응답함');
       pillHeader(dm({title: '정하윤님도'}));
@@ -419,8 +419,8 @@ describe('머리 — 가운데 이름·상태 알약, 정보 페이지의 문 (#
       expect(screen.getByTestId('conversation-title')).toHaveTextContent('정하윤님도');
     });
 
-    it('SE(320pt) 의 긴 이름: 「달무리 도우미」는 낱말이 숨는다 — 대신 정보 페이지·낭독이 상태를 말한다', () => {
-      setWindow({width: 320, height: 568, fontScale: 1});
+    it('SE(320pt)에 글자 1.2배의 긴 이름: 「달무리 도우미」는 낱말이 숨는다 — 대신 정보 페이지·낭독이 상태를 말한다', () => {
+      setWindow({width: 320, height: 568, fontScale: 1.2});
       pillHeader(dm({title: '달무리 도우미'}));
       expect(screen.queryByTestId('conversation-title-status')).toBeNull();
       expect(screen.getByTestId('conversation-info-button').props.accessibilityLabel).toBe(
@@ -461,7 +461,7 @@ describe('머리 — 가운데 이름·상태 알약, 정보 페이지의 문 (#
       end: flatten(screen.getByTestId('conversation-header-end').props.style),
     });
 
-    it('줄 높이는 62 이고, 알약은 원(42)보다 크지 않다', () => {
+    it('줄 높이는 62 이고, 알약은 원(36)보다 크지 않다', () => {
       pillHeader(dm());
       const {row, pill} = metrics();
       expect(row.minHeight).toBe(CONV.headHeight);
@@ -480,7 +480,7 @@ describe('머리 — 가운데 이름·상태 알약, 정보 페이지의 문 (#
     it('줄을 키울 수 있는 값이 알약·이름·보조 글에 없다 — 조건부가 아니라 **무조건** 자라는 수리도 막는다', () => {
       pillHeader(dm());
       // 위 시험은 낱말 유무에서 같은지만 본다 — 알약에 세로 여백 12 를 늘 얹어도 양쪽이 같아 초록이다. 높이를 정하는 길을 이름으로 막아 둔다:
-      // 알약의 높이는 `minHeight`(원과 같은 42) 하나뿐이고, 글줄은 폰트가 정한다(줄 높이를 따로 주지 않는다).
+      // 알약의 높이는 `minHeight`(원과 같은 36) 하나뿐이고, 글줄은 폰트가 정한다(줄 높이를 따로 주지 않는다).
       const pill = flatten(screen.getByTestId('conversation-info-button').props.style);
       for (const key of ['height', 'paddingVertical', 'paddingTop', 'paddingBottom', 'marginVertical', 'marginTop', 'marginBottom']) {
         expect([key, pill[key]]).toEqual([key, undefined]);
@@ -490,10 +490,10 @@ describe('머리 — 가운데 이름·상태 알약, 정보 페이지의 문 (#
         expect([id, text.lineHeight]).toEqual([id, undefined]);
         expect([id, text.paddingVertical]).toEqual([id, undefined]);
       }
-      // 가운데 칸·양쪽 칸도 높이를 들지 않는다 — 줄(`row`)의 `minHeight` 62 와 알약의 42 가 높이의 전부다.
+      // 가운데 칸·양쪽 칸은 누르는 자리(44)만 든다 — 줄(`row`)의 `minHeight` 62 와 알약의 36 이 보이는 높이의 전부다.
       for (const id of ['conversation-header-center', 'conversation-header-start', 'conversation-header-end']) {
         const box = flatten(screen.getByTestId(id).props.style);
-        expect([id, box.height, box.minHeight]).toEqual([id, undefined, undefined]);
+        expect([id, box.height, box.minHeight]).toEqual([id, undefined, TOUCH_TARGET]);
       }
     });
 
@@ -569,7 +569,7 @@ describe('머리 알약의 한 줄 규칙 — 순수 판정 (#4319)', () => {
       endWidth: CONV.circle,
     });
 
-  it('묶음 가로: 칸 하나는 원(42), 둘 이상은 칸 44 를 이은 알약, 없으면 0 — 오른쪽 칸은 비어도 원 하나를 지킨다', () => {
+  it('묶음 가로: 칸 하나는 원(36), 둘 이상은 칸 44 를 이은 알약, 없으면 0 — 오른쪽 칸은 비어도 원 하나를 지킨다', () => {
     expect(actionGroupWidth(0)).toBe(0);
     expect(actionGroupWidth(1)).toBe(CONV.circle);
     expect(actionGroupWidth(2)).toBe(88);
@@ -608,14 +608,14 @@ describe('머리 알약의 한 줄 규칙 — 순수 판정 (#4319)', () => {
       }
     });
 
-    it('안 들어가면 뒤로 칸은 뒤로 단추 하나(42)로 줄어 이름 자리가 돌아온다 — 폭 390 · 칩 + 묶음 둘(154)', () => {
+    it('안 들어가면 뒤로 칸은 뒤로 단추 하나(36)로 줄어 이름 자리가 돌아온다 — 폭 390 · 칩 + 묶음 둘(154)', () => {
       const end = headerEndWidth({cells: 2, chipWidth: 58});
       // 짧은 이름도 칩 + 묶음 둘에서는 같은 폭(34)에 못 든다 — 시안 표 그대로 왼쪽으로 비킨다.
       expect(layout('디자인', end).startWidth).toBe(CONV.circle);
       expect(layout('agent-lab-platform-engineering-oncall', end).startWidth).toBe(CONV.circle);
-      // 줄어든 만큼 알약 칸이 넓어진다 — 시안 표: 양쪽 같은 폭이면 34, 뒤로만이면 알약이 쓸 수 있는 칸이 146.
+      // 줄어든 만큼 알약 칸이 넓어진다 — 시안 표: 양쪽 같은 폭이면 34, 뒤로만이면 알약이 쓸 수 있는 칸이 152.
       expect(pillContainerWidth(390, end, end)).toBe(34 + 0 * end);
-      expect(pillContainerWidth(390, CONV.circle, end)).toBe(146 + 0);
+      expect(pillContainerWidth(390, CONV.circle, end)).toBe(152);
     });
 
     it('경계는 이름 길이로 단조다 — 한 번 비키면 더 긴 이름이 도로 가운데로 오지 않는다', () => {
@@ -635,19 +635,21 @@ describe('머리 알약의 한 줄 규칙 — 순수 판정 (#4319)', () => {
       expect(layout('가'.repeat(4), end, 390, '응답함')).toEqual({startWidth: end, showSecondary: true});
       // 이름 6글자는 166pt 안에서 보조 글까지 넣으면 바닥(5글자)에 못 미쳐 보조 글을 숨기고 가운데에 선다.
       expect(layout('가'.repeat(6), end, 390, '응답함')).toEqual({startWidth: end, showSecondary: false});
-      // 이름 7글자는 양쪽 88(166pt)에 이름 자체도 못 들어 왼쪽(42)으로 비키고, 넓어진 칸(212pt)에서는 보조 글이 다시 선다.
-      expect(layout('가'.repeat(7), end, 390, '응답함')).toEqual({startWidth: CONV.circle, showSecondary: true});
-      // 칩 + 묶음 둘(154): 비킨 칸(146pt)에서도 9글자(바닥 5글자)는 보조 글이 안 서지만, 짧은 이름(4글자)은 선다.
+      // 이름 8글자는 양쪽 88(166pt)에 이름 자체도 못 들어 왼쪽(36)으로 비키고, 넓어진 칸(218pt)에서는 보조 글이 다시 선다.
+      expect(layout('가'.repeat(8), end, 390, '응답함')).toEqual({startWidth: CONV.circle, showSecondary: true});
+      // 칩 + 묶음 둘(154): 비킨 칸(152pt)에서도 9글자(바닥 5글자)는 보조 글이 안 서지만, 짧은 이름(4글자)은 선다.
       expect(layout('가'.repeat(9), 154, 390, '6명')).toEqual({startWidth: CONV.circle, showSecondary: false});
       expect(layout('가'.repeat(4), 154, 390, '6명')).toEqual({startWidth: CONV.circle, showSecondary: true});
     });
   });
 
-  it('SE(320pt): 이름 4글자까지 상태 낱말이 같이 서고 5글자부터 숨는다 — 경계가 정확히 4↔5 다', () => {
-    expect(dmShows(4, 320)).toBe(true);
-    expect(dmShows(5, 320)).toBe(false);
+  it('SE(320pt)에 글자 1.2배: 이름 4글자까지 상태 낱말이 같이 서고 5글자부터 숨는다 — 경계가 정확히 4↔5 다', () => {
+    expect(dmShows(4, 320, 1.2)).toBe(true);
+    expect(dmShows(5, 320, 1.2)).toBe(false);
     // 단조: 더 긴 이름이 낱말을 되살리지 않는다.
-    for (let chars = 5; chars <= 30; chars += 1) expect([chars, dmShows(chars, 320)]).toEqual([chars, false]);
+    for (let chars = 5; chars <= 30; chars += 1) expect([chars, dmShows(chars, 320, 1.2)]).toEqual([chars, false]);
+    // 기본 글자에서는 단추가 36 으로 줄어(#8126) 320 에서도 긴 이름 곁에 낱말이 선다.
+    expect(dmShows(5, 320)).toBe(true);
   });
 
   it('넓은 화면(393pt)에서는 이름이 아무리 길어도 낱말이 선다 — 이름은 말줄임으로 줄고 낱말은 줄지 않는다', () => {

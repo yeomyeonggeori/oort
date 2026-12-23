@@ -212,6 +212,7 @@ import {FixedScheme, useStyles, type ColorScheme} from '../src/design/theme';
 import {PullProbe} from './pullProbe';
 import {PullHold} from './pullHold';
 import {PullRefreshSurface} from './pullRefresh';
+import {BubbleFlowSurface} from './bubbleFlow';
 import {DmConversationSurface} from './dmConversation';
 import {SideLayoutSurface} from './sideLayout';
 import {JumpSeekSurface} from './jumpSeek';
@@ -2346,6 +2347,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     return <SideLayoutSurface which={name.slice('side'.length).replace(/^-/, '')} />;
   }
   // #4016: DM 대화 화면(실제 머리·레이아웃·타임라인·컴포저).
+  if (name.startsWith('tint-list')) return <BubbleFlowSurface flags={name.slice('tint-list'.length)} />;
   if (name.startsWith('dm-conversation')) {
     return <DmConversationSurface which={name.slice('dm-conversation'.length).replace(/^-/, '')} />;
   }
@@ -6140,12 +6142,14 @@ export default function SurfacesHarness({
     <FixedScheme
       scheme={scheme}
       theme={c6Theme}
+      background={name.startsWith('tint-list') && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
       bubble={
         c6Bubble ??
         (name.startsWith('bubble-row') ||
         name.startsWith('bubble-arrive-row') ||
         name.startsWith('bubble-clip-row') ||
-        name.startsWith('side-row-')
+        name.startsWith('side-row-') ||
+        (name.startsWith('tint-list') && name.includes('+row'))
           ? {layout: 'row'}
           : undefined)
       }>

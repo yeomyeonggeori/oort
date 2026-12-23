@@ -32,6 +32,7 @@ import {DISABLED_OPACITY, ds2Radius, font, line, radius, space, TOUCH_TARGET, ty
 import {haptics} from '../../lib/haptics';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {ConversationFooterContext, keyboardPaneLift} from './ConversationLayout';
+import {FrozenBubbleFlow} from './bubbleFlow';
 import {HeldMessageContext} from './rowContexts';
 import {alignTo, emojiCell, placePressMenu, PRESS_MENU, type PressAnchor} from './pressMenuLayout';
 import {growFrom, PressBackdrop, PressModal, usePressControl, type PressMenuControl} from './pressLayer';
@@ -320,7 +321,9 @@ function Stage({
                   opacity: heldPress === undefined ? 1 : open.interpolate({inputRange: [0, 0.5, 1], outputRange: [0, 1, 1]}),
                   transform: [{scale: open.interpolate({inputRange: [0, 1], outputRange: [heldPress === undefined ? HELD_FROM : CARD_FROM, 1]})}],
                 }}>
-                <HeldMessageContext.Provider value>{held}</HeldMessageContext.Provider>
+                <HeldMessageContext.Provider value>
+                  <FrozenBubbleFlow top={row.y}>{held}</FrozenBubbleFlow>
+                </HeldMessageContext.Provider>
               </Animated.View>
             </LiftedPressable>
           )}
