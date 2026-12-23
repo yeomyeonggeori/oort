@@ -47,8 +47,12 @@ unmaintained = "all"
 unsound = "all"
 ignore = [
     # paste 1.0.15 (RUSTSEC-2024-0436, "no longer maintained"; a proc-macro, no known vulnerability).
-    # Reaches us only through tokenizers 0.23 <- fastembed 7.1 <- momo-embed (#3173).
-    { id = "RUSTSEC-2024-0436", reason = "paste unmaintained proc-macro, no vulnerability; only via tokenizers <- fastembed <- momo-embed (#3173); revisit when tokenizers moves to pastey; expires=2026-12-31" },
+    # Reaches us only through tokenizers 0.23 <- fastembed 7.1 <- momo-embed (#3173). It runs inside
+    # rustc on tokenizers' own source and leaves no code of its own in the binary; Cargo.lock pins it.
+    # Renewed 2026-12-23: no 0.23.x tokenizers and no 7.x fastembed is free of it. tokenizers 1.0.0
+    # (2026-12-15) is, but only fastembed 8 (2026-12-16) takes it, with a newer ort release candidate:
+    # two majors under the local embedding model, so that move is its own change, not a lockfile repair.
+    { id = "RUSTSEC-2024-0436", reason = "paste unmaintained proc-macro, no vulnerability, build-time only; via tokenizers 0.23 <- fastembed 7.1 <- momo-embed (#3173); fix = fastembed 8 + tokenizers 1.0 (majors, re-check embeddings and the ONNX Runtime pin); expires=2027-03-31" },
 
     # chrono 0.4 (RUSTSEC-2026-0543, issued 2026-11-17: "unmaintained", informational; no
     # vulnerability, no CVE, no patched version; the advisory points to `jiff` and `time`).
