@@ -1746,12 +1746,14 @@ async fn acc_message_created_tx_body_controls_switch_conversion_and_rls() {
 
     // Positive public send + edit/delete/reaction produce 0 extra rows.
     const MARKER: &str = "MC_BODY_MARKER_7720";
+    // An invite link stays on the server: the delivered body says one was there (#4965).
+    const SAID: &str = "MC_BODY_MARKER_7720 https://oort.example/join?code=MCLINK4965";
     let sent = with_tenant_tx(&app, ws.workspace, move |conn| {
         Box::pin(async move {
             momo_messaging::send_message_in_tx(
                 conn,
                 ws.workspace,
-                momo_messaging::NewMessage::text(pub_ch, ws.owner, MARKER),
+                momo_messaging::NewMessage::text(pub_ch, ws.owner, SAID),
             )
             .await
         })
@@ -1766,7 +1768,7 @@ async fn acc_message_created_tx_body_controls_switch_conversion_and_rls() {
                 ws.workspace,
                 msg_id,
                 ws.owner,
-                MARKER,
+                SAID,
                 momo_messaging::EditedFrameRefs::IncludeIfEnabled(false),
             )
             .await?
@@ -1820,7 +1822,7 @@ async fn acc_message_created_tx_body_controls_switch_conversion_and_rls() {
         off_log[0].2["data"],
         json!({"message_id": msg_id, "channel_id": pub_ch, "seq": sent.message.seq})
     );
-    assert_eq!(on_log[0].2["data"]["body"], MARKER);
+    assert_eq!(on_log[0].2["data"]["body"], format!("{MARKER} [초대 링크]"));
 
     // Delete after delivery -> 0 new rows; delivery audit & log contain 0 body markers.
     with_tenant_tx(&app, ws.workspace, move |conn| {

@@ -1894,7 +1894,7 @@ async fn gated_channel_page(
     {
         return Ok(None);
     }
-    let page = match signal_thread_root {
+    let mut page = match signal_thread_root {
         Some(thread_root_id) => {
             list_channel_page_for_thread(conn, channel_id, thread_root_id, cursor, limit).await?
         }
@@ -1909,6 +1909,8 @@ async fn gated_channel_page(
             }
         }
     };
+    // The team AI's invite-link message is a placeholder here, as in every job payload (ADR-0201 B13-I2).
+    momo_messaging::redact_paged_messages_for_model(&mut page);
     // The **picture** files attached to these messages (ADR-0186 증보 v3
     // V3-2a, X8-1): an agent can only propose a workspace file as an avatar
     // or as the source of a team expression if it can name one, and the

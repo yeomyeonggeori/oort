@@ -836,6 +836,14 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
     ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (alignment job, merged-tree --base check); script itself is not opened or executed",
     (
         "PR CI track/contract wiring regression",
+        "scripts/migrate.sh",
+    ): "Synthetic classifier fixture path (rust lane, #8031 review); script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/migration_number.sh",
+    ): "Synthetic classifier fixture path (rust lane, #8031 review); script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
         "scripts/tests/test_verify_rls_catalog.sh",
     ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (security_pack_2); script itself is not opened or executed",
     (

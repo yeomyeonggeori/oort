@@ -166,12 +166,13 @@ pub use agent_card::{
 // directly, and a name that is not exported cannot be a caller. `tests/agent_picture_static_guards.rs` in
 // `momo-agent-worker` reads this list and fails on a function that is exported and not watched.
 pub use agent_picture::{
-    mint_in_tx as mint_agent_picture_in_tx,
+    icon_name, mint_in_tx as mint_agent_picture_in_tx,
     mint_with_ttl_in_tx as mint_agent_picture_with_ttl_in_tx, picture_name,
     record_picture_refused_in_tx, redeem_in_tx as redeem_agent_picture_in_tx,
-    run_picture_ids_in_tx, write_picture_in_tx, AgentPictureGrant, AgentPictureTarget,
-    PictureWriteRefused, StoredPicture, AGENT_MEDIA_PATH_PREFIX, AGENT_MEDIA_TTL_SECS,
-    AGENT_PICTURES_DAILY_CEILING, AGENT_PICTURES_PER_RUN, AGENT_PICTURE_MAX_INPUT_BYTES,
+    run_picture_ids_in_tx, write_picture_in_tx, write_pictures_in_tx, AgentPictureGrant,
+    AgentPictureTarget, PictureWriteRefused, StoredPicture, AGENT_ICON_SHEET_PICTURES,
+    AGENT_MEDIA_PATH_PREFIX, AGENT_MEDIA_TTL_SECS, AGENT_PICTURES_DAILY_CEILING,
+    AGENT_PICTURES_PER_RUN, AGENT_PICTURE_MAX_INPUT_BYTES,
 };
 pub use agent_port_picture::{
     issue_in_tx as issue_agent_upload_in_tx,
@@ -274,7 +275,8 @@ pub use dm_leave::{
 };
 pub use error::{MessagingError, ProvenanceRejected};
 pub use expression_make::{
-    message_is_make_request_in_tx, trigger_make_request_in_tx, PROP_EXPRESSION_MAKE,
+    is_one_to_one_in_tx, message_is_make_request_in_tx, trigger_make_request_in_tx, MakeRequest,
+    PROP_APP_ICON_MAKE, PROP_EXPRESSION_MAKE,
 };
 pub use file_collection::{
     add_file_collection_item_in_tx, check_vault_original_deletion_in_tx, clamp_file_list_limit,
@@ -414,16 +416,16 @@ pub use message::{
     list_thread_replies, list_thread_replies_within_floor, message_ids_in_thread_in_tx,
     message_ids_within_floor_in_tx, newest_channel_page_sql, parse_replies_cursor,
     patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
-    redact_paged_messages_for_guest, send_message, send_message_in_tx,
-    send_message_with_mentions_and_refs_in_tx, send_message_with_mentions_in_tx,
-    send_message_with_mentions_via_in_tx, send_run_line_in_tx, send_signed_message_in_tx,
-    send_thread_notice_in_tx, send_thread_notice_with_broadcast_body_in_tx,
-    send_thread_notice_with_run_pictures_in_tx, settle_hosted_seat_request_card_in_tx,
-    thread_root_state_in_tx, validate_quote_target_in_tx, validate_replies_root_in_tx,
-    validate_thread_root_in_tx, BeforeBroadcastFuture, ChannelPageReadFloor, HistoryCursor,
-    MessageSignature, MessageType, NewMessage, PagedMessage, QuoteTargetInvalid, QuotedMessage,
-    RepliesCursorInvalid, SendExtras, SendRejected, SentMessage, SentVia, StoredMessage,
-    ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
+    redact_paged_messages_for_guest, redact_paged_messages_for_model, send_message,
+    send_message_in_tx, send_message_with_mentions_and_refs_in_tx,
+    send_message_with_mentions_in_tx, send_message_with_mentions_via_in_tx, send_run_line_in_tx,
+    send_signed_message_in_tx, send_thread_notice_in_tx,
+    send_thread_notice_with_broadcast_body_in_tx, send_thread_notice_with_run_pictures_in_tx,
+    settle_hosted_seat_request_card_in_tx, thread_root_state_in_tx, validate_quote_target_in_tx,
+    validate_replies_root_in_tx, validate_thread_root_in_tx, BeforeBroadcastFuture,
+    ChannelPageReadFloor, HistoryCursor, MessageSignature, MessageType, NewMessage, PagedMessage,
+    QuoteTargetInvalid, QuotedMessage, RepliesCursorInvalid, SendExtras, SendRejected, SentMessage,
+    SentVia, StoredMessage, ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
     GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY, GUEST_NON_OWNER_NOTICE_BODY, HISTORY_LIMIT_DEFAULT,
     HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX, SUBSCRIPTION_NOTICE_SOURCE,
     THREAD_SUMMARY_PARTICIPANTS,

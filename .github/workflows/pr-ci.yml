@@ -49,7 +49,13 @@
 # 게이트는 `docs/LOCAL_PR_GATE.md`의 로컬 게이트 몫으로 남는다. 웹 게이트 중 둘은
 # 예외다: `gate:channel-header-fit`은 머리를 건드린 PR에서 `header_fit` 잡이 돌리고(#5185),
 # `gate:theme-bundle`은 테마 경로가 바뀐 PR에서 `node_web` 잡이 프로덕션 빌드와 함께 돌린다(#6529).
-# 웹 브라우저 시험(`*.browser.test.ts`)은 웹 경로가 바뀐 PR에서 `web_browser` 잡이 크로미엄으로 돌린다(#7015).
+# 웹 브라우저 시험(`*.browser.test.ts`)은 웹 경로가 바뀐 PR에서 `web_browser_1`·`web_browser_2` 잡이 크로미엄으로 반씩 돌린다(#7015).
+#
+# ── 2026-12-23 웹 긴 잡 나누기(#8031) ──────────────────────────────────────
+# 끝을 정하던 것은 웹 검사였다(단위 시험이 든 잡이 12-20 8.8분 → 12-23 14.1분). 검사는 하나도 줄이지 않고 웹 단위 시험(`node_web_test_*`)과
+# 브라우저 시험(`web_browser_*`)을 2조각씩으로 나눴다. 조각을 합치면 전체와 같다는 것은 `gate`의 `verify_shard_union`이 실행마다 실제로 돈
+# 목록으로 대조한다. 러너는 계정에서 20개까지만 함께 돈다 — 보안 묶음 4조각과 전량 컴파일 확인까지 떼면 도착이 1.25배로 몰릴 때
+# 중앙값과 느린 20%가 나누기 전보다 길어져서(12-23 기록 재연) 이번에는 나누지 않았다. 동시 수가 늘면 다시 정한다.
 # 남은 휴면 워크플로(release-desktop)는 무접촉이다.
 # (W-S1 #1215: `ci-build`·`release-ios`·`release-macos` 셋은 Swift 클라 3트리와
 #  함께 삭제됐다 — 전부 `workflow_dispatch` 전용이었고 자동 실행 0이었다.)
@@ -233,6 +239,8 @@ jobs:
           #     `scripts/tests/test_pr_ci_guardrails.sh`가
           #     `pr_ci_rust_external_inputs.py`로 그 경로를 소스에서 뽑아 이
           #     필터가 덮는지 확인한다. 새 참조가 생기면 그 시험이 빨개진다.
+          #   · `scripts/migrate.sh` 와 그것이 부르는 `check_migration_numbers.sh`(그 짝 `migration_number.sh`): 보안 팩 조각이 모두
+          #     이것으로 DB 를 준비한다(#8031).
           # 레인 매칭은 파이프가 아니라 **파일**을 읽는다(#4728). `printf … | grep -q`는
           # grep 이 첫 일치에서 먼저 끝나면 printf 가 SIGPIPE(141)를 받고, pipefail 이 그
           # 줄을 "불일치"로 읽어 레인이 통째로 false 가 된다(파일 수백 개부터 재현). 그러면
@@ -252,7 +260,7 @@ jobs:
           rust=false
           node=false
           lane_hit \
-            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|scripts/openapi_parts\.py$|scripts/openapi_shape_check\.py$|scripts/tests/test_openapi_parts\.py$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/rust/Caddyfile[^/]*$|infra/railway/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/expressions/fixtureData\.json$|packages/momo-core/src/features/messengerMap/generated/messengerMap\.json$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
+            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/migrate\.sh$|scripts/check_migration_numbers\.sh$|scripts/migration_number\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|scripts/openapi_parts\.py$|scripts/openapi_shape_check\.py$|scripts/tests/test_openapi_parts\.py$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/rust/Caddyfile[^/]*$|infra/railway/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/settings/model\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/expressions/fixtureData\.json$|packages/momo-core/src/features/messengerMap/generated/messengerMap\.json$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
             && rust=true
           # 반대 방향도 있다(#5193 후속): 웹 시험이 **데스크탑 셸 파일**을 읽는다. 그 파일만 바뀐 PR에서도 웹 짝 시험이
           # 돌아야 해서 아래 두 디렉터리를 넣었다. 셸 트리 전체를 넣지 않은 이유: rust 레인이 이미 그 트리 전체를 보고,
@@ -1102,10 +1110,10 @@ jobs:
   # 것과 다른 명령이 된다. 셋 모두 `node` 레인 하나(`changes` 출력)로 선택되고, `gate` 가
   # 잡마다 선택/결과를 교차검증한다.
   #
-  # npm 캐시는 읽기만 한다(#5494). 잡마다 `setup-node` 의 `cache: npm` 대신 `actions/cache/restore` 를 쓴다(`header_fit`·`web_browser` 포함):
+  # npm 캐시는 읽기만 한다(#5494). 잡마다 `setup-node` 의 `cache: npm` 대신 `actions/cache/restore` 를 쓴다(`header_fit`·`node_web_test_*`·`web_browser_*` 포함):
   # `setup-node` 는 저장을 끌 수 없어서 PR 마다 PR 전용 범위(다른 PR 이 못 읽는 곳)에 캐시를 쌓았다. 저장은 기준 브랜치 push 때
   # `ci-cache-warm.yml` 이 한다. 키는 `setup-node` 가 쓰던 입력 그대로(`cache-dependency-path` 의 잠금 파일 해시)에 트리 이름을
-  # 붙인 것이고(`header_fit`·`web_browser` 는 `node_web` 과 같은 잠금 파일이라 같은 키), 그 파일의 같은 이름 잡과 글자 그대로 같아야 한다.
+  # 붙인 것이고(`header_fit`·`node_web_test_*`·`web_browser_*` 는 `node_web` 과 같은 잠금 파일이라 같은 키), 그 파일의 같은 이름 잡과 글자 그대로 같아야 한다.
   # `package-manager-cache: false` 는 package.json 에 `packageManager` 가 생겨도 `setup-node` 가 몰래 저장하지 않게 막는다.
   node_core:
     name: TS core — npm 라이선스 게이트 + 타입체크 + lint + 단위 시험
@@ -1200,12 +1208,12 @@ jobs:
           exit "$rc"
 
   node_web:
-    name: TS web — 타입체크 + lint + 디자인 사전 검사 + 단위 시험
+    name: TS web — 타입체크 + lint + 디자인 사전 검사
     needs: changes
     if: needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
-    # 행 방지용 상한(실측 약 8분, 느린 러너에서 15분을 넘긴 일이 있어 25분 — #7803).
-    timeout-minutes: 25
+    # 행 방지용 상한. 단위 시험은 `node_web_test_1`·`_2` 가 나란히 돈다(#8031 — 성공 95회 중앙값: 정적 검사 157초 · 시험 566초).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1246,11 +1254,6 @@ jobs:
       - name: design pre-flight — web + core
         run: bash scripts/design_preflight_web.sh
 
-      - name: test — clients/web (vitest)
-        # TZ 정본은 clients/web/vite.config.ts `test.env` (#1267).
-        # 러너 env에 다시 박으면 UTC 호스트의 로컬 빨강을 가린다.
-        run: npm --prefix clients/web run test
-
       - name: build + gate:theme-bundle — clients/web (테마 경로 변경 PR)
         # #6529 (#6501 후속): 브라우저 없이 `dist/` 청크 그래프와 gzip 예산만 잰다.
         # 위 단계에서 `typecheck`(`tsc -b --noEmit`)를 이미 끝냈고 두 tsconfig 모두 `noEmit: true`라
@@ -1261,6 +1264,94 @@ jobs:
         run: |
           ./node_modules/.bin/vite build
           node gates/gate-theme-bundle.mjs
+
+  # ── ③-b 웹 단위 시험 2분할 (#8031) ──────────────────────────────────────────
+  # `npm run test:shard -- <번호>/<전체>` 는 `vitest run --shard` 를 그대로 부르고, 끝난 뒤 vitest 의 JSON 보고에서 **실제로 돈 파일**
+  # 목록(`ran`)과 나누지 않은 전체 목록(`expected`)을 outputs 로 낸다. `gate` 가 합집합 == 전체(빠짐 0 · 겹침 0 · 목록 밖 0)를 기계로
+  # 대조한다 — 조각 하나가 사라지거나 같은 번호가 두 번 돌면 빨강이다. 시험 수 · 명령 · 설정은 나누기 전(`npm run test`)과 같다.
+  node_web_test_1:
+    name: TS web — 단위 시험 (1/2)
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    # 행 방지용 상한(느린 러너에서 나누기 전 시험 단계가 12분을 넘긴 일이 있다 — #7803).
+    timeout-minutes: 20
+    outputs:
+      ran: ${{ steps.run_tests.outputs.ran }}
+      expected: ${{ steps.run_tests.outputs.expected }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: npm 캐시 복원(읽기 전용 — 저장은 ci-cache-warm.yml)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.npm
+          key: oort-npm-${{ runner.os }}-${{ runner.arch }}-web-${{ hashFiles('package-lock.json', 'clients/web/package-lock.json') }}
+          restore-keys: |
+            oort-npm-${{ runner.os }}-${{ runner.arch }}-web-
+
+      - name: npm ci (워크스페이스 루트 = packages/momo-core)
+        run: npm ci
+
+      - name: npm ci (clients/web)
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm ci --prefix clients/web
+
+      - name: test — clients/web (vitest 1/2)
+        # TZ 정본은 clients/web/vite.config.ts `test.env` (#1267).
+        # 러너 env에 다시 박으면 UTC 호스트의 로컬 빨강을 가린다.
+        id: run_tests
+        run: npm --prefix clients/web run test:shard -- 1/2
+
+  node_web_test_2:
+    name: TS web — 단위 시험 (2/2)
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    # 행 방지용 상한(느린 러너에서 나누기 전 시험 단계가 12분을 넘긴 일이 있다 — #7803).
+    timeout-minutes: 20
+    outputs:
+      ran: ${{ steps.run_tests.outputs.ran }}
+      expected: ${{ steps.run_tests.outputs.expected }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: npm 캐시 복원(읽기 전용 — 저장은 ci-cache-warm.yml)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.npm
+          key: oort-npm-${{ runner.os }}-${{ runner.arch }}-web-${{ hashFiles('package-lock.json', 'clients/web/package-lock.json') }}
+          restore-keys: |
+            oort-npm-${{ runner.os }}-${{ runner.arch }}-web-
+
+      - name: npm ci (워크스페이스 루트 = packages/momo-core)
+        run: npm ci
+
+      - name: npm ci (clients/web)
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm ci --prefix clients/web
+
+      - name: test — clients/web (vitest 2/2)
+        # TZ 정본은 clients/web/vite.config.ts `test.env` (#1267).
+        # 러너 env에 다시 박으면 UTC 호스트의 로컬 빨강을 가린다.
+        id: run_tests
+        run: npm --prefix clients/web run test:shard -- 2/2
 
   node_mobile:
     name: TS mobile — 타입체크 + 단위 시험
@@ -1427,8 +1518,9 @@ jobs:
   # ── ③-c 웹 브라우저 시험 레인 (#7015, #7002 검수 후속) ─────────────────────────
   # `clients/web/src/**/*.browser.test.ts`는 레이아웃 px·계산된 스타일·초점을 실제 엔진으로 재는 시험이다. `node_web`은
   # 브라우저를 받지 않아(`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`) 이 시험들이 전부 `skipIf`로 건너뛰고 초록이 된다. 그래서
-  # 깨짐이 PR에서 보이지 않고 야간(`web-nightly.yml`)에서야 드러났다. 이 잡이 크로미엄 하나만 받아 그 시험들을 PR에서 돌린다.
-  # 웹킷(데스크탑 셸 엔진)은 검증 줄 회차와 야간 몫으로 남긴다.
+  # 깨짐이 PR에서 보이지 않고 야간(`web-nightly.yml`)에서야 드러났다. 두 잡(`web_browser_1`·`_2`, #8031)이 크로미엄 하나만
+  # 받아 고른 시험을 반씩(`WEB_BROWSER_SHARD`, 경로 해시 차례로 번갈아) 돌린다. 고른 시험이 하나뿐이면 한 잡은 돌 것이 없음을
+  # 적고 초록으로 끝난다. 웹킷(데스크탑 셸 엔진)은 검증 줄 회차와 야간 몫으로 남긴다.
   #
   # 엔진이 없을 때 건너뛰지 않고 실패하는 스위치는 이 잡에만 켠다: `npm run test:browser`(`clients/web/package.json`)가
   # 야간 러너(`scripts/run-web-engine-nightly.mjs`)를 `WEB_NIGHTLY_ENGINES=chromium`·`WEB_NIGHTLY_ONLY=browser-tests`·
@@ -1441,8 +1533,8 @@ jobs:
   # 늘리지 않는다. `header_fit`과 같은 까닭으로 `gate`의 `needs`에는 아직 없다: 필수 상태로 쓸지는 정책 결정이고, 그때
   # `gate`의 `needs`·`*_RESULT`·`require_optional_lane`과 `scripts/tests/test_pr_ci_guardrails.sh`를 함께 고친다. 상태 이름은
   # 아래 `name:`이 정본이다 — 필수 상태로 등록한 뒤에는 바꾸지 않는다.
-  web_browser:
-    name: TS web — 브라우저 시험 (크로미엄)
+  web_browser_1:
+    name: TS web — 브라우저 시험 (크로미엄 1/2)
     needs: changes
     # push에서는 changes가 생략된다. PR·수동 실행은 기존 node 판정을 따른다.
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.node == 'true') }}
@@ -1487,6 +1579,56 @@ jobs:
       - name: test:browser — clients/web (*.browser.test.ts, 크로미엄, 엔진 없으면 실패)
         env:
           WEB_BROWSER_EVENT: ${{ github.event_name }}
+          WEB_BROWSER_SHARD: 1/2
+        run: npm --prefix clients/web run test:browser
+
+  web_browser_2:
+    name: TS web — 브라우저 시험 (크로미엄 2/2)
+    needs: changes
+    # push에서는 changes가 생략된다. PR·수동 실행은 기존 node 판정을 따른다.
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.node == 'true') }}
+    runs-on: ubuntu-latest
+    # 행 방지용 상한. 러너 첫 실측은 이 잡을 넣은 PR에서 처음 잰다(그 PR 본문에 적는다). 다른 웹 잡과 같은 15분에서 시작한다.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # PR 병합 결과와 첫 부모를 비교한다. 선택 실패·0개·PR 밖에서는 전체를 돌린다.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      # `node_web` 과 같은 잠금 파일이라 같은 키를 읽는다 — `ci-cache-warm.yml` 의 `node_web` 잡이 저장한 캐시다. 읽기 전용(#5494).
+      - name: npm 캐시 복원(읽기 전용 — 저장은 ci-cache-warm.yml)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.npm
+          key: oort-npm-${{ runner.os }}-${{ runner.arch }}-web-${{ hashFiles('package-lock.json', 'clients/web/package-lock.json') }}
+          restore-keys: |
+            oort-npm-${{ runner.os }}-${{ runner.arch }}-web-
+
+      - name: npm ci (워크스페이스 루트 = packages/momo-core)
+        run: npm ci
+
+      - name: npm ci (clients/web)
+        # `node_web`과 같은 이유로 설치 중에는 브라우저를 받지 않는다. 필요한 크로미엄 하나는 아래 단계가 받는다.
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm ci --prefix clients/web
+
+      - name: 크로미엄만 내려받기 (OS 의존 포함)
+        # `working-directory`가 있어야 `npx`가 `clients/web`에 설치된 playwright를 쓴다(`header_fit`과 같은 까닭).
+        working-directory: clients/web
+        run: npx playwright install --with-deps chromium
+
+      - name: test:browser — clients/web (*.browser.test.ts, 크로미엄, 엔진 없으면 실패)
+        env:
+          WEB_BROWSER_EVENT: ${{ github.event_name }}
+          WEB_BROWSER_SHARD: 2/2
         run: npm --prefix clients/web run test:browser
 
   # Branch protection requires this one stable context. Optional path lanes may
@@ -1513,6 +1655,8 @@ jobs:
       - security_pack_2
       - node_core
       - node_web
+      - node_web_test_1
+      - node_web_test_2
       - node_mobile
       - maestro_syntax
     if: always()
@@ -1538,6 +1682,12 @@ jobs:
       SECURITY_PACK_2_EXPECTED: ${{ needs.security_pack_2.outputs.expected }}
       NODE_CORE_RESULT: ${{ needs.node_core.result }}
       NODE_WEB_RESULT: ${{ needs.node_web.result }}
+      NODE_WEB_TEST_1_RESULT: ${{ needs.node_web_test_1.result }}
+      NODE_WEB_TEST_2_RESULT: ${{ needs.node_web_test_2.result }}
+      NODE_WEB_TEST_1_RAN: ${{ needs.node_web_test_1.outputs.ran }}
+      NODE_WEB_TEST_2_RAN: ${{ needs.node_web_test_2.outputs.ran }}
+      NODE_WEB_TEST_1_EXPECTED: ${{ needs.node_web_test_1.outputs.expected }}
+      NODE_WEB_TEST_2_EXPECTED: ${{ needs.node_web_test_2.outputs.expected }}
       NODE_MOBILE_RESULT: ${{ needs.node_mobile.result }}
       MAESTRO_SYNTAX_RESULT: ${{ needs.maestro_syntax.result }}
       POLICY_SELECTED: ${{ needs.changes.outputs.policy }}
@@ -1575,79 +1725,72 @@ jobs:
           require_optional_lane "$RUST_SELECTED" "$RUST_RESULT" rust
           require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_1_RESULT" security_pack_1
           require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_2_RESULT" security_pack_2
-          verify_security_pack_union() {
-            local exp1="$1" exp2="$2" ran1="$3" ran2="$4"
-            local dup_exp dup1 dup2 overlap missing extra n1 n2 nt
-            if [ -z "$exp1" ] || [ -z "$exp2" ] || [ -z "$ran1" ] || [ -z "$ran2" ]; then
-              echo "security_pack union check failed: empty output (exp1=${#exp1} exp2=${#exp2} ran1=${#ran1} ran2=${#ran2})" >&2
+          # 조각 합집합 대조(#6389 · #8031): 조각마다 실제로 통과한 목록(ran)과 나누지 않은 전체 목록(expected)을 받아
+          # 빠짐 0 · 겹침 0 · 목록 밖 0 · 조각마다 전체 목록 같음을 본다. 빈 목록 · 이상한 글자도 빨강이다.
+          verify_shard_union() { # <이름> <한 칸의 꼴(ERE)> <조각 수> <expected 1..N> <ran 1..N>
+            local label="$1" token="$2" total="$3" i list
+            shift 3
+            if [ "$#" -ne "$((total * 2))" ] || [ "$total" -lt 2 ]; then
+              echo "$label union check failed: wrong argument count" >&2
               exit 1
             fi
             gate_union_tmp="$(mktemp -d)"
             trap 'rm -rf "$gate_union_tmp"' EXIT
-            norm_list() {
-              printf '%s\n' "$1" | tr ' ' '\n' | awk 'NF'
-            }
-            validate_tokens() {
-              local label="$1" file="$2"
-              if [ ! -s "$file" ]; then
-                echo "security_pack union check failed: $label is empty" >&2
+            for list in expected ran; do
+              for ((i = 1; i <= total; i++)); do
+                printf '%s\n' "$1" | tr ' ' '\n' | awk 'NF' | LC_ALL=C sort > "$gate_union_tmp/$list.$i"
+                shift
+                if [ ! -s "$gate_union_tmp/$list.$i" ]; then
+                  echo "$label union check failed: $list of shard $i/$total is empty" >&2
+                  exit 1
+                fi
+                if grep -Evq "$token" "$gate_union_tmp/$list.$i"; then
+                  echo "$label union check failed: malformed token in $list of shard $i/$total" >&2
+                  exit 1
+                fi
+              done
+            done
+            if [ -n "$(uniq -d "$gate_union_tmp/expected.1")" ]; then
+              echo "$label union check failed: duplicate entry in the expected list" >&2
+              exit 1
+            fi
+            for ((i = 2; i <= total; i++)); do
+              if ! cmp -s "$gate_union_tmp/expected.1" "$gate_union_tmp/expected.$i"; then
+                echo "$label union check failed: expected lists disagree between shards 1 and $i" >&2
                 exit 1
               fi
-              if grep -Evq '^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$' "$file"; then
-                echo "security_pack union check failed: malformed token in $label" >&2
-                exit 1
+            done
+            cat "$gate_union_tmp"/ran.* | LC_ALL=C sort > "$gate_union_tmp/ran-all"
+            uniq -d "$gate_union_tmp/ran-all" > "$gate_union_tmp/overlap"
+            uniq "$gate_union_tmp/ran-all" > "$gate_union_tmp/union"
+            LC_ALL=C comm -23 "$gate_union_tmp/expected.1" "$gate_union_tmp/union" > "$gate_union_tmp/missing"
+            LC_ALL=C comm -13 "$gate_union_tmp/expected.1" "$gate_union_tmp/union" > "$gate_union_tmp/extra"
+            for list in missing overlap extra; do
+              if [ -s "$gate_union_tmp/$list" ]; then
+                echo "$label union check failed: $list $(wc -l < "$gate_union_tmp/$list" | tr -d ' ') entries" >&2
+                head -n 20 "$gate_union_tmp/$list" >&2
               fi
-            }
-            norm_list "$exp1" > "$gate_union_tmp/exp1.raw"
-            norm_list "$exp2" > "$gate_union_tmp/exp2.raw"
-            norm_list "$ran1" > "$gate_union_tmp/ran1.raw"
-            norm_list "$ran2" > "$gate_union_tmp/ran2.raw"
-            validate_tokens exp1 "$gate_union_tmp/exp1.raw"
-            validate_tokens exp2 "$gate_union_tmp/exp2.raw"
-            validate_tokens ran1 "$gate_union_tmp/ran1.raw"
-            validate_tokens ran2 "$gate_union_tmp/ran2.raw"
-            LC_ALL=C sort "$gate_union_tmp/exp1.raw" > "$gate_union_tmp/exp1.sorted"
-            LC_ALL=C sort "$gate_union_tmp/exp2.raw" > "$gate_union_tmp/exp2.sorted"
-            dup_exp="$(uniq -d "$gate_union_tmp/exp1.sorted")"
-            if [ -n "$dup_exp" ]; then
-              echo "security_pack union check failed: duplicate expected target: $dup_exp" >&2
+            done
+            if [ -s "$gate_union_tmp/missing" ] || [ -s "$gate_union_tmp/overlap" ] || [ -s "$gate_union_tmp/extra" ]; then
               exit 1
             fi
-            if ! cmp -s "$gate_union_tmp/exp1.sorted" "$gate_union_tmp/exp2.sorted"; then
-              echo "security_pack union check failed: expected target lists disagree between shards" >&2
-              exit 1
-            fi
-            LC_ALL=C sort "$gate_union_tmp/ran1.raw" > "$gate_union_tmp/ran1.sorted"
-            LC_ALL=C sort "$gate_union_tmp/ran2.raw" > "$gate_union_tmp/ran2.sorted"
-            dup1="$(uniq -d "$gate_union_tmp/ran1.sorted")"
-            dup2="$(uniq -d "$gate_union_tmp/ran2.sorted")"
-            if [ -n "$dup1" ] || [ -n "$dup2" ]; then
-              echo "security_pack union check failed: duplicate target within shard (dup1=$dup1 dup2=$dup2)" >&2
-              exit 1
-            fi
-            overlap="$(LC_ALL=C comm -12 "$gate_union_tmp/ran1.sorted" "$gate_union_tmp/ran2.sorted")"
-            if [ -n "$overlap" ]; then
-              echo "security_pack union check failed: overlapping targets between shards: $overlap" >&2
-              exit 1
-            fi
-            LC_ALL=C sort "$gate_union_tmp/ran1.sorted" "$gate_union_tmp/ran2.sorted" > "$gate_union_tmp/union.sorted"
-            missing="$(LC_ALL=C comm -23 "$gate_union_tmp/exp1.sorted" "$gate_union_tmp/union.sorted")"
-            extra="$(LC_ALL=C comm -13 "$gate_union_tmp/exp1.sorted" "$gate_union_tmp/union.sorted")"
-            if [ -n "$missing" ] || [ -n "$extra" ]; then
-              echo "security_pack union check failed: missing=[$missing] extra=[$extra]" >&2
-              exit 1
-            fi
-            n1="$(wc -l < "$gate_union_tmp/ran1.sorted" | tr -d ' ')"
-            n2="$(wc -l < "$gate_union_tmp/ran2.sorted" | tr -d ' ')"
-            nt="$(wc -l < "$gate_union_tmp/exp1.sorted" | tr -d ' ')"
-            echo "security_pack union OK: shard1=$n1 shard2=$n2 total=$nt (missing=0 overlap=0 extra=0)"
+            echo "$label union OK: shards=$total total=$(wc -l < "$gate_union_tmp/expected.1" | tr -d ' ') (missing=0 overlap=0 extra=0)"
           }
+          # 웹 시험 목록은 천 줄이 넘어서 잡 출력에 gzip+base64 로 싣는다. 풀지 못하면 빈 목록이 되어 위에서 빨강이다.
+          unpack_list() { printf '%s' "$1" | base64 -d | gzip -dc; }
           if [ "$RUST_SELECTED" = true ]; then
-            verify_security_pack_union \
+            verify_shard_union security_pack '^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$' 2 \
               "$SECURITY_PACK_1_EXPECTED" "$SECURITY_PACK_2_EXPECTED" \
               "$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN"
           fi
+          if [ "$NODE_SELECTED" = true ]; then
+            verify_shard_union node_web_test '^[A-Za-z0-9_./@+-]+\.(test|spec)\.[cm]?[jt]sx?$' 2 \
+              "$(unpack_list "$NODE_WEB_TEST_1_EXPECTED")" "$(unpack_list "$NODE_WEB_TEST_2_EXPECTED")" \
+              "$(unpack_list "$NODE_WEB_TEST_1_RAN")" "$(unpack_list "$NODE_WEB_TEST_2_RAN")"
+          fi
           require_optional_lane "$NODE_SELECTED" "$NODE_CORE_RESULT" node_core
           require_optional_lane "$NODE_SELECTED" "$NODE_WEB_RESULT" node_web
+          require_optional_lane "$NODE_SELECTED" "$NODE_WEB_TEST_1_RESULT" node_web_test_1
+          require_optional_lane "$NODE_SELECTED" "$NODE_WEB_TEST_2_RESULT" node_web_test_2
           require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_RESULT" node_mobile
           require_optional_lane "$MAESTRO_SELECTED" "$MAESTRO_SYNTAX_RESULT" maestro_syntax
