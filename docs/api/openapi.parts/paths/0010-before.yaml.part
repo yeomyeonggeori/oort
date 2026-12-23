@@ -5510,6 +5510,10 @@ paths:
         `closedAtMs` and `closedByMemberId` are left out unless the caller is a
         workspace admin; on a project's item being an admin does not change that.
         A `proposal` row is listed and is in neither count.
+        `view=mine_or_confirm` (#8202, ADR-0236 D7 · D10) is the caller's own work in one read: what
+        `view=mine` lists, and what waits for the caller's confirmation now whoever it is assigned to.
+        `counts` are of the same rows. Only its rows carry `now`. What waits in an archived project is not
+        answered there, so it is listed only when it is assigned to the caller.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -5518,14 +5522,16 @@ paths:
         - name: view
           in: query
           required: false
-          description: "`mine` (assigned to the caller) or `team` (default)."
+          description: >
+            `mine` (assigned to the caller), `mine_or_confirm` (that, and what the caller is the one to
+            confirm now) or `team` (default). App sessions only.
           schema:
             type: string
-            enum: [mine, team]
+            enum: [mine, mine_or_confirm, team]
         - name: assignee
           in: query
           required: false
-          description: A member id. The team view only; with `view=mine` it is a 400.
+          description: A member id. The team view only; with another `view` it is a 400.
           schema:
             type: string
             format: uuid
