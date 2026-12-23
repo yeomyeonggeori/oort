@@ -393,7 +393,7 @@ describe('VoiceOver 로터 — 시트와 같은 항목, 같은 확인 단계', (
 });
 
 describe('행 시트 — 확인 단계 (D21)', () => {
-  it('문장은 코어 사전의 D21 그대로이고 예약 줄은 그 방의 pending+failed 를 센다 · 「취소」가 앞에 선다', async () => {
+  it('문장은 코어 사전의 D21 그대로이고 예약 줄은 그 방의 pending+failed 를 센다 · 쌓인 단추는 위험 단추가 맨 위다', async () => {
     await mountShell({scheduled: true});
     await openRowSheet(ROW.human);
     await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
@@ -415,8 +415,9 @@ describe('행 시트 — 확인 단계 (D21)', () => {
     const buttons = screen.getAllByRole('button').map(node => node.props.accessibilityLabel);
     const cancelAt = buttons.indexOf(ko(DM_LEAVE_KEYS.cancel));
     const confirmAt = buttons.indexOf(ko(DM_LEAVE_KEYS.confirm));
-    expect(cancelAt).toBeGreaterThanOrEqual(0);
-    expect(confirmAt).toBeGreaterThan(cancelAt);
+    // 시험 창의 글자 배율은 2 라 두 단추가 쌓인다(ADR-0189 증보 9). 나란할 때는 settingsPage 가 같은 부품으로 잰다.
+    expect(confirmAt).toBeGreaterThanOrEqual(0);
+    expect(cancelAt).toBeGreaterThan(confirmAt);
     // 「취소」는 요청 없이 메뉴로 돌아간다.
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-cancel'));
     expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy();

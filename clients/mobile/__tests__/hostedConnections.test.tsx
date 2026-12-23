@@ -120,7 +120,7 @@ describe('list — the four states plus permission and offline', () => {
     const palette = scheme === 'light' ? lightPalette : darkPalette;
     const cases = [
       ['oauth', 'active', '주소 연결', '활성', palette.okSurface],
-      ['oauth', 'pairing_pending', '주소 연결', '연결 대기', palette.surface],
+      ['oauth', 'pairing_pending', '주소 연결', '연결 대기', palette.tagFill],
       ['static_bearer', 'detected', '연결 값', '승인 필요', palette.warnSurface],
       ['future', 'active', '모름', '활성', palette.okSurface],
     ] as const;
@@ -151,7 +151,7 @@ describe('list — the four states plus permission and offline', () => {
         status,
       ]);
       expect(group).toHaveStyle({flexDirection: 'row', gap: 4, flexShrink: 1});
-      expect(first).toHaveStyle({backgroundColor: palette.surface, flexShrink: 1});
+      expect(first).toHaveStyle({backgroundColor: palette.tagFill, flexShrink: 1});
       expect(second).toHaveStyle({backgroundColor, flexShrink: 1});
       expect(within(first).getByText(method).props.numberOfLines).toBe(1);
       expect(within(second).getByText(status).props.numberOfLines).toBe(1);

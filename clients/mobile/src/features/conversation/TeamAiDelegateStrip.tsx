@@ -1,10 +1,7 @@
 import React, {useCallback, useState} from 'react';
 import {
   AccessibilityInfo,
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
+      StyleSheet,
   View,
 } from 'react-native';
 import {sendMessage} from '@momo/core/lib/api';
@@ -17,9 +14,9 @@ import {
   type TeamAiDelegate,
   type TeamAiDelegateCandidate,
 } from '@momo/core/features/timeline/teamAi';
-import {font, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
-import {Sentence} from '../../design/atoms';
-import {usePalette, useStyles} from '../../design/theme';
+import {font, line, space, type Palette} from '../../design/tokens';
+import {OutlineButton, Sentence} from '../../design/atoms';
+import {useStyles} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
@@ -142,7 +139,6 @@ export function TeamAiDelegateStrip({
   offline: boolean;
 }): React.JSX.Element | null {
   const styles = useStyles(build);
-  const palette = usePalette();
   const {showButtons, state, press} = send;
   const formatMessage = useFormatMessage();
   const reasonLine = delegateReasonLine(formatMessage, delegate);
@@ -167,24 +163,15 @@ export function TeamAiDelegateStrip({
               state.kind === 'sending' && state.memberId === candidate.memberId;
             const blocked = offline || state.kind === 'sending';
             return (
-              <Pressable
+              <OutlineButton
                 key={candidate.memberId}
-                accessibilityRole="button"
-                accessibilityState={{disabled: blocked, busy: sending}}
+                size="small"
+                label={delegateButtonLabel(formatMessage, candidate)}
+                busy={sending}
+                disabled={blocked}
                 onPress={() => press(candidate)}
                 testID="team-ai-delegate-button"
-                style={({pressed}) => [
-                  styles.pill,
-                  offline && styles.dim,
-                  pressed && !blocked && styles.pressed,
-                ]}>
-                {sending ? (
-                  <ActivityIndicator size="small" color={palette.textMuted} />
-                ) : null}
-                <Text style={styles.pillLabel}>
-                  {delegateButtonLabel(formatMessage, candidate)}
-                </Text>
-              </Pressable>
+              />
             );
           })}
         </View>
@@ -228,19 +215,7 @@ function build(color: Palette) {
     wrap: {marginTop: space.xs, gap: space.sm},
     meta: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
     error: {fontSize: font.meta, lineHeight: line.meta, color: color.danger},
+    // 작게 그린 단추라 접힌 두 줄의 누르는 자리(44)가 겹치지 않게 벌린다.
     buttons: {flexDirection: 'row', flexWrap: 'wrap', gap: space.sm},
-    /** 웹 `Button variant="secondary"` 의 폰 번역: 채움 알약, 테두리 없음(ADR-0189 D6). */
-    pill: {
-      minHeight: TOUCH_TARGET,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: space.xs,
-      paddingHorizontal: space.md,
-      borderRadius: radius.pill,
-      backgroundColor: color.surfaceMuted,
-    },
-    pillLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
-    dim: {opacity: 0.5},
-    pressed: {opacity: PRESSED_OPACITY},
   });
 }

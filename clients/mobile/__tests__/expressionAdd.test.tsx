@@ -50,7 +50,8 @@ import {
   type ExpressionDraft,
   type ManualUploadCode,
 } from '@momo/core/features/expressions/types';
-import {circleLook} from '../src/design/sheetModel';
+import {contrast} from '@momo/core/design/color';
+import {controlLook} from '../src/design/tokens';
 import {FixedScheme, paletteFor} from '../src/design/theme';
 import {ExpressionAddMenu} from '../src/features/expressions/ExpressionAddMenu';
 import {PhotoPickRow} from '../src/features/expressions/ExpressionChapter';
@@ -483,7 +484,7 @@ describe('가져오기', () => {
   });
 
   // #5065 H1: 같은 부품(`PhotoPickRow`)을 쓰는 자리 — 가져오기의 앨범 알약도 시트 위 보조 알약이다(부품 시험은 아래 「앨범 알약」).
-  it('앨범 알약은 시트 위 보조 알약이다 — `surface` 채움 + `elevationRest` 그림자 (#5065)', async () => {
+  it('앨범 알약은 공용 보조 단추다 — 시트 위에서도 면 + 테두리 (#5065, ADR-0189 증보 9)', async () => {
     const {store} = setup();
     await store.refresh(true);
     mount(store);
@@ -492,9 +493,7 @@ describe('가져오기', () => {
     const pill = StyleSheet.flatten(
       screen.getByTestId('expression-import-photo').props.style,
     );
-    expect(pill.backgroundColor).toBe(palette.surface);
-    expect(pill.boxShadow).toBe(palette.elevationRest);
-    expect(pill.backgroundColor).not.toBe(palette.surfaceMuted);
+    expect(pill).toMatchObject({backgroundColor: controlLook(palette).fill, borderColor: controlLook(palette).line, borderWidth: 1});
   });
 });
 
@@ -846,23 +845,19 @@ describe('AI와 만들기', () => {
   });
 
   // #5065 H1: 같은 부품을 쓰는 자리 — 「AI와 만들기」 첫 단계의 앨범 알약(캡처 4891-…-014 가 그릇 없는 글자로 찍힌 자리).
-  it('앨범 알약은 시트 위 보조 알약이다 — `surface` 채움 + `elevationRest` 그림자 (#5065)', async () => {
+  it('앨범 알약은 공용 보조 단추다 — 시트 위에서도 면 + 테두리 (#5065, ADR-0189 증보 9)', async () => {
     wire();
     await openMake();
     const palette = paletteFor('light');
     const pill = StyleSheet.flatten(
       screen.getByTestId('expression-make-photo').props.style,
     );
-    expect(pill.backgroundColor).toBe(palette.surface);
-    expect(pill.boxShadow).toBe(palette.elevationRest);
-    expect(pill.backgroundColor).not.toBe(palette.surfaceMuted);
+    expect(pill).toMatchObject({backgroundColor: controlLook(palette).fill, borderColor: controlLook(palette).line, borderWidth: 1});
   });
 });
 
-// #5065 H1: 「앨범에서 고르기」 알약(`PhotoPickRow`)은 사진을 고르지 않으면 이 장에서 아무것도 할 수 없는 유일한 입구인데, 보조 채움
-// (`surfaceMuted`)이 라이트에서 시트와 1.009 라 알약 안팎이 같은 색이었다. 시트 위 보조 알약은 `surface` 채움 + `elevationRest` 그림자다
-// (phone-sheets.md §4, README §3.3). 채움·가장자리는 시트 머리의 원과 같은 규칙(`circleLook`)이라 다크는 한 단 위 채움 + 윗면 한 줄이
-// 맡는다(그 규칙이 모든 테마에서 시트와 갈리는지는 `sheetKit.test.tsx` 가 잰다).
+// #5065 H1: 「앨범에서 고르기」 알약(`PhotoPickRow`)은 사진을 고르지 않으면 이 장에서 아무것도 할 수 없는 유일한 입구인데, 옛 보조 채움이 시트와
+// 1.009 라 알약 안팎이 같은 색이었다. 이제 공용 보조 단추의 테두리(ADR-0189 증보 9)가 시트와 가른다 — 여기서는 그 값을 실제 대비로도 잰다.
 describe('앨범 알약', () => {
   const photoRow = (photo: React.ComponentProps<typeof PhotoPickRow>['photo']) => (
     <PhotoPickRow
@@ -876,21 +871,13 @@ describe('앨범 알약', () => {
   );
 
   it.each(['light', 'dark'] as const)(
-    '채움·그림자·가장자리가 설계 토큰이고 시트 바탕과 같은 색이 아니다 (%s)',
+    '공용 보조 단추의 면과 테두리이고, 테두리가 시트 바탕과 갈린다 (%s)',
     scheme => {
       render(<FixedScheme scheme={scheme}>{photoRow(null)}</FixedScheme>);
       const palette = paletteFor(scheme);
       const pill = StyleSheet.flatten(screen.getByTestId('pick').props.style);
-      expect(pill.boxShadow).toBe(palette.elevationRest);
-      expect(pill.backgroundColor).toBe(circleLook(palette).fill);
-      expect(pill.borderColor).toBe(circleLook(palette).ring);
-      // 결함 그대로의 값이 아니다: 시트 바탕(`sheet`)과 같지 않다.
-      expect(pill.backgroundColor).not.toBe(palette.sheet);
-      if (scheme === 'light') {
-        // 계약 그대로: `surface` 채움이고, 시트와 1.009 로만 갈리던 옛 보조 채움(`surfaceMuted`)이 아니다.
-        expect(pill.backgroundColor).toBe(palette.surface);
-        expect(pill.backgroundColor).not.toBe(palette.surfaceMuted);
-      }
+      expect(pill).toMatchObject({backgroundColor: controlLook(palette).fill, borderColor: controlLook(palette).line, borderWidth: 1});
+      expect(contrast(controlLook(palette).line, palette.sheet)).toBeGreaterThanOrEqual(1.7);
     },
   );
 
@@ -903,8 +890,7 @@ describe('앨범 알약', () => {
     const palette = paletteFor('light');
     const pill = StyleSheet.flatten(screen.getByTestId('pick').props.style);
     expect(screen.getByText('다른 사진 고르기')).toBeTruthy();
-    expect(pill.backgroundColor).toBe(palette.surface);
-    expect(pill.boxShadow).toBe(palette.elevationRest);
+    expect(pill).toMatchObject({backgroundColor: controlLook(palette).fill, borderColor: controlLook(palette).line, borderWidth: 1});
   });
 
   // #5065 L2: 안내 줄이 「5MB」라고 말하는데 바로 위 고른 사진의 크기가 「4.2 MiB」면 한 화면이 두 낱말로 말한다. 코어 `formatBytes` 의
@@ -923,13 +909,11 @@ describe('앨범 알약', () => {
   });
 });
 
-// #5099 M4(검증 줄 2회차 화면): 같은 시트의 「＋ 추가하기」 알약(`ExpressionAddMenu` 의 `trigger`)이 라이트에서 시트와 같은 색(`surfaceMuted`,
-// 시트와 1.009)이라 팀 이모지를 늘리는 유일한 입구에 그릇이 없었다. #5065 가 앨범 알약(`PhotoPickRow`)에 준 시트 위 보조 알약 규칙을 따른다 —
-// 채움·가장자리는 시트 머리의 원과 같은 규칙(`circleLook`), 그림자는 `elevationRest`. 다크는 `circleLook` 채움이 옛 값과 같은
-// `surfaceMuted` 라 채움만 재면 옛 모양과 구분되지 않는다 — 가장자리 고리와 그림자가 다크를 가른다.
+// #5099 M4: 같은 시트의 「＋ 추가하기」 알약도 옛 채움이 시트와 같은 색이라 팀 이모지를 늘리는 유일한 입구에 그릇이 없었다. 앨범 알약과 같은 공용
+// 보조 단추다(ADR-0189 증보 9).
 describe('「＋ 추가하기」 알약', () => {
   it.each(['light', 'dark'] as const)(
-    '시트 위 보조 알약이다 — 앨범 알약과 같은 채움·가장자리·그림자이고 시트 바탕과 같은 색이 아니다 (%s)',
+    '앨범 알약과 같은 공용 보조 단추다 (%s)',
     scheme => {
       render(
         <FixedScheme scheme={scheme}>
@@ -959,20 +943,11 @@ describe('「＋ 추가하기」 알약', () => {
         'backgroundColor',
         'borderColor',
         'borderWidth',
-        'boxShadow',
       ] as const) {
         expect({key, value: trigger[key]}).toEqual({key, value: albumPill[key]});
       }
       // 그 값이 설계 토큰이다(두 알약이 같이 틀려도 빨개진다).
-      expect(trigger.boxShadow).toBe(palette.elevationRest);
-      expect(trigger.backgroundColor).toBe(circleLook(palette).fill);
-      expect(trigger.borderColor).toBe(circleLook(palette).ring);
-      // 결함 그대로의 값이 아니다: 시트 바탕(`sheet`)과 같지 않다. 라이트는 시트와 1.009 로만 갈리던 옛 보조 채움이 아니라 `surface` 다.
-      expect(trigger.backgroundColor).not.toBe(palette.sheet);
-      if (scheme === 'light') {
-        expect(trigger.backgroundColor).toBe(palette.surface);
-        expect(trigger.backgroundColor).not.toBe(palette.surfaceMuted);
-      }
+      expect(trigger).toMatchObject({backgroundColor: controlLook(palette).fill, borderColor: controlLook(palette).line, borderWidth: 1});
     },
   );
 });

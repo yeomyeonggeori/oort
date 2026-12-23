@@ -107,10 +107,10 @@ import {useAdeControl} from './useAdeControl';
  */
 const buildStateChip = (
   color: Palette,
-): Readonly<Record<AdeState, {backgroundColor: string; borderColor: string}>> => ({
-  working: {backgroundColor: color.okSurface, borderColor: color.okBorder},
-  blocked: {backgroundColor: color.warnSurface, borderColor: color.warnBorder},
-  idle: {backgroundColor: color.surfacePressed, borderColor: color.border},
+): Readonly<Record<AdeState, {backgroundColor: string}>> => ({
+  working: {backgroundColor: color.okSurface},
+  blocked: {backgroundColor: color.warnSurface},
+  idle: {backgroundColor: color.tagFill},
 });
 
 const buildStateChipText = (
@@ -551,7 +551,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: 2,
     borderRadius: radius.pill,
-    borderWidth: 1,
   },
   chipText: {fontSize: font.meta, lineHeight: line.meta, fontWeight: '600'},
   /**

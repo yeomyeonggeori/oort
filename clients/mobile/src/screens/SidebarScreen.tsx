@@ -36,11 +36,12 @@ import {
 import {
   BAR_CONTROL_MAX_SCALE,
   EmptyState,
-  Sentence,
   FailureBanner,
   LoadingState,
   NoticeBlock,
+  OutlineButton,
   Screen,
+  Sentence,
   STACK_PILL_SCALE,
 } from '../design/atoms';
 import {GlassSurface} from '../design/glass';
@@ -259,14 +260,9 @@ export function SearchFallthrough({
   const styles = useStyles(buildStyles);
   const label = fallthroughLabel(formatMessage, query);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({pressed}) => [styles.fallthrough, pressed && styles.pressed]}
-      testID="search-messages-instead">
-      <Text style={styles.fallthroughLabel}>{label}</Text>
-    </Pressable>
+    <View style={styles.fallthrough}>
+      <OutlineButton label={label} onPress={onPress} testID="search-messages-instead" />
+    </View>
   );
 }
 
@@ -2424,17 +2420,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderRadius: radius.md,
   },
   workSeeAllLabel: {fontSize: font.label, color: color.accentText, fontWeight: '600'},
-  fallthrough: {
-    minHeight: TOUCH_TARGET,
-    justifyContent: 'center',
-    marginHorizontal: SAFE_GUTTER,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.border,
-    alignSelf: 'flex-start',
-  },
-  fallthroughLabel: {fontSize: font.label, color: color.accentText, fontWeight: '600'},
+  fallthrough: {marginHorizontal: SAFE_GUTTER, alignSelf: 'flex-start'},
   pressed: {backgroundColor: color.surfacePressed},
   headerAction: {
     minHeight: TOUCH_TARGET,

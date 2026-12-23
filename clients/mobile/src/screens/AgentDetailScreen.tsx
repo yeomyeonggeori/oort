@@ -243,6 +243,16 @@ export default function AgentDetailScreen({
         {/* 주 행동 하나, 보조 하나. 한 줄에 나란히 서고, 큰 글씨에서는 줄이 접혀 각각 한 줄을
             전부 쓴다(`flexBasis` + `flexWrap`). 높이는 둘 다 44pt 이상이다. */}
         <View style={styles.actions} testID="agent-actions">
+          {onDelegateWork ? (
+            <View style={styles.action}>
+              <OutlineButton
+                label="작업 맡기기"
+                accessibilityLabel={`${attachRecipient(agent.displayName, 'person')} 작업 맡기기`}
+                onPress={() => onDelegateWork({agentMemberId: agent.memberId})}
+                testID="agent-delegate-work"
+              />
+            </View>
+          ) : null}
           <View style={styles.action}>
             <PrimaryButton
               label="대화 열기"
@@ -255,16 +265,6 @@ export default function AgentDetailScreen({
               testID="agent-open-dm"
             />
           </View>
-          {onDelegateWork ? (
-            <View style={styles.action}>
-              <OutlineButton
-                label="작업 맡기기"
-                accessibilityLabel={`${attachRecipient(agent.displayName, 'person')} 작업 맡기기`}
-                onPress={() => onDelegateWork({agentMemberId: agent.memberId})}
-                testID="agent-delegate-work"
-              />
-            </View>
-          ) : null}
         </View>
         {openDm.isError ? (
           <View style={styles.bannerWrap}>
