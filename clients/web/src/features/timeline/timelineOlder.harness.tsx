@@ -1,4 +1,4 @@
-import { createElement, useState, type ReactElement } from "react";
+import { createElement, useRef, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -6,8 +6,9 @@ import type { Message, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
-import { Timeline } from "@/features/timeline/Timeline";
+import { Timeline, type TimelineJump } from "@/features/timeline/Timeline";
 import { useTimeline } from "@/features/timeline/useTimeline";
+import { watchForMessage } from "@/features/inbox/anchor";
 import type { RealtimeHandle } from "@/lib/realtime";
 
 /**
@@ -159,12 +160,21 @@ function sessionValue(): SessionContextValue {
 
 const directory = makeDirectory([member()]);
 let switchChannel: (name: ChannelName) => void = () => undefined;
+let jumpTo: (seq: number) => boolean = () => false;
 
 function OlderTimeline(): ReactElement {
   const [name, setName] = useState<ChannelName>(
     (new URLSearchParams(window.location.search).get("start") as ChannelName | null) ?? window.__timelineOlderStart ?? "general"
   );
   switchChannel = setName;
+  // `ChatShell` 이 메시지 링크 · 검색 결과 · 알림에서 온 글로 가는 길 그대로: 한 번 옮기고, 그 줄이 화면에 설 때까지 다시 민다.
+  const jumpHandleRef = useRef<TimelineJump | null>(null);
+  jumpTo = (seq) => {
+    const nudge = () => jumpHandleRef.current?.bringIntoView({ seq }) ?? false;
+    if (!nudge()) return false;
+    watchForMessage(seq, { nudge });
+    return true;
+  };
   const timeline = useTimeline(realtime, WS, CHANNELS[name], ME);
   // `ChatShell` 과 같은 선(#5662: 옛 쪽 실패 줄과 그 「다시 시도」까지).
   return createElement(Timeline, {
@@ -183,6 +193,7 @@ function OlderTimeline(): ReactElement {
     onRetry: timeline.reload,
     olderFailed: timeline.olderFailed,
     onRetryOlder: timeline.retryOlder,
+    jumpHandleRef,
   });
 }
 
@@ -207,6 +218,7 @@ createRoot(rootNode).render(
 
 window.__timelineOlder = {
   open: (name) => switchChannel(name),
+  jump: (seq) => jumpTo(seq),
   failNextOlder: (count) => {
     control.failOlder = count;
   },
@@ -223,6 +235,8 @@ declare global {
     __timelineOlderBatchEntry?: boolean;
     __timelineOlder: {
       open: (name: ChannelName) => void;
+      /** 그 글로 이동한다. 아직 목록에 없으면 거짓. */
+      jump: (seq: number) => boolean;
       failNextOlder: (count: number) => void;
       setDelays: (delays: { head?: number; older?: number }) => void;
       requests: () => OlderRequest[];
