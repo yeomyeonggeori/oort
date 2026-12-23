@@ -353,6 +353,12 @@ services:
       # screens ship; only exact lowercase `true` opens the routes, otherwise every one answers 404. `:-`
       # keeps existing stacks off without a new required key. Read at start-up.
       MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
+      # #6457 (ADR-0229 D1-8): archiving a channel and bringing it back. OFF by default; only an exact
+      # `true` opens the two routes, otherwise they answer 404. What is archived already stays archived.
+      MOMO_CHANNEL_ARCHIVE_ENABLED: ${MOMO_CHANNEL_ARCHIVE_ENABLED:-}
+      # #6504 (ADR-0196 증보): reading team memory by topic in the app. OFF by default; only an exact `true`
+      # mounts the four topic routes, otherwise they answer 404.
+      MEMORY_TOPIC_READ_ENABLED: ${MEMORY_TOPIC_READ_ENABLED:-}
       # #6772: seat the default identity (코메토) in each new workspace. ON by default; unset,
       # blank or exact `true` keep it on, any other value turns it off. Read at start-up.
       MOMO_DEFAULT_IDENTITY_SEAT: ${MOMO_DEFAULT_IDENTITY_SEAT:-}
