@@ -227,7 +227,7 @@ export const catalog: MessageCatalog = {
   "onboarding.flow.shortcutSearch": [
     {
       "type": 0,
-      "value": "搜尋與跳轉"
+      "value": "尋找或交辦"
     }
   ],
   "onboarding.flow.shortcutSidebar": [

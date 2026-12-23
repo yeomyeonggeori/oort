@@ -94,5 +94,7 @@
   "common.dialogGallery.sampleChannelName": "deploy",
   "common.dialogGallery.blockedReason": "管理员已拦截: 回应。重新允许后会立即恢复。",
   "common.dialogGallery.unselectedSample": "查看成员 · 发起私信 · 标记已读",
-  "common.dialogGallery.longBodyHint": "长正文滚动时仅在被遮挡的一侧显示 1px 边线，页眉和页脚保持不动。"
+  "common.dialogGallery.longBodyHint": "长正文滚动时仅在被遮挡的一侧显示 1px 边线，页眉和页脚保持不动。",
+  "common.picker.empty": "没有匹配项",
+  "common.picker.create": "创建“{name}”"
 }

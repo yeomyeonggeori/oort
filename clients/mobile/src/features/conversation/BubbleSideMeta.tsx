@@ -4,6 +4,7 @@ import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {CONV} from './convDesign';
+import {HELD_HIDDEN, useHeldMessage} from './rowContexts';
 import {ROW_FACE} from './rowFace';
 import {SEND_MARK} from './sendMark';
 
@@ -72,6 +73,7 @@ export function BubbleSideMeta({
   holdTime?: boolean;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
+  const held = useHeldMessage();
   const [room, setRoom] = useState<number | undefined>(undefined);
   if (time === undefined && !mark && !chip && !holdTime) return null;
   const start = side === 'start';
@@ -116,7 +118,7 @@ export function BubbleSideMeta({
         const width = event.nativeEvent.layout.width;
         if (width !== room) setRoom(width);
       }}
-      style={[styles.slot, start ? styles.slotStart : styles.slotEnd, lift ? {transform: [{translateY: -lift}]} : null]}
+      style={[styles.slot, start ? styles.slotStart : styles.slotEnd, lift ? {transform: [{translateY: -lift}]} : null, held && HELD_HIDDEN]}
       testID="row-side-meta">
       {chip ? <SideMetaRoom.Provider value={room}>{chip}</SideMetaRoom.Provider> : null}
       {timeText !== null || mark ? (

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const source = readFileSync(
-  new URL("./QuickSwitcher.tsx", import.meta.url),
+  new URL("./QuickSwitcherPalette.tsx", import.meta.url),
   "utf8"
 );
 

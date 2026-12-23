@@ -1364,6 +1364,16 @@ export interface RealtimeHandle {
     handlers: { onEvent: (frame: ScheduledMessageFrame) => void; onResync: () => void }
   ) => () => void;
   /**
+   * Every frame of the signed-in member's personal channel, unread (#8202, ADR-0236 D10). A project's work item has no
+   * room, so its `work_item.changed` comes here, and it carries **no `ts`**: this path must not ask a frame for one.
+   * The reader (`projectOfWorkFrame`) lives with the project screens so the shell does not carry it. `onResync` fires on
+   * (re)subscribe. Optional like `subscribeInbox`.
+   */
+  subscribePersonal?: (
+    memberId: string,
+    handlers: { onFrame: (frame: unknown) => void; onResync: () => void }
+  ) => () => void;
+  /**
    * Re-dial now, on a person's request (goal B8 B2).
    *
    * centrifuge already reconnects on its own with a backoff that reaches 20s,

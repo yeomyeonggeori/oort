@@ -2,7 +2,6 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { projectAgentRosterView } from "@momo/core/features/ai/agentRosterView";
 import { agentMembers } from "@momo/core/features/agents/hubModel";
 import { fetchProviderLink } from "@momo/core/features/settings/api";
-import { fetchCohostedStatus } from "@momo/core/features/settings/cohostedAgent";
 import {
   filterVisibleSubscriptions,
   isChannelScopedSubscription,
@@ -23,6 +22,7 @@ import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { useMemoryNotice } from "@/features/memory/useMemory";
 import { webhookListQuery } from "@/features/settings/webhookCredentialScope";
 import { useOffline } from "@/features/common/useOffline";
+import { cohostedStatusQuery, HermesReadFailed } from "@/features/settings/cohostedReads";
 import { useSubscriptionChannels } from "@/features/settings/useSubscriptionChannels";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -201,11 +201,8 @@ export function useAiHubOverview(): AiHubOverview {
   const { workspaceId, session } = useSession();
   const formatMessage = useFormatMessage();
   const directory = useDirectory(workspaceId);
-  const cohosted = useGuardedCachedQuery({
-    queryKey: ["cohosted-agent", workspaceId],
-    queryFn: () => fetchCohostedStatus(workspaceId),
-    retry: false,
-  });
+  // 머리 카드가 앞의 답을 그대로 들고 있으므로 여기서도 놓지 않는다: 놓으면 카드 옆에 멤버 머리가 함께 선다(#8182).
+  const cohosted = useGuardedCachedQuery({ ...cohostedStatusQuery(workspaceId), keepPrevious: true });
   const providerLink = useGuardedCachedQuery({
     queryKey: ["settings", "provider-link"],
     queryFn: fetchProviderLink,
@@ -264,8 +261,10 @@ export function useAiHubOverview(): AiHubOverview {
     const gridCards = [agents, teamKeys, external, ...(memory ? [memory] : [])];
     const cards = [...gridCards, accounts];
     const activeAgents = projected !== null ? activeAgentsList(projected.agents) : [];
-    const hasCohostedHero =
-      cohosted.isError || cohosted.data?.kind === "ready" || cohosted.data?.kind === "unknown";
+    // 답이 없었던 것만으로는 이 사람이 운영자인지 모른다. 머리 카드(`CohostedAgentCard`)와 같은 판정이다(#8182).
+    const stranger =
+      cohosted.error instanceof HermesReadFailed && cohosted.error.kind === "unreachable" && !providerLink.isSuccess;
+    const hasCohostedHero = (cohosted.isError && !stranger) || cohosted.data?.kind === "ready";
     const showMemberHero = !cohosted.isPending && !hasCohostedHero;
     return {
       gridCards,

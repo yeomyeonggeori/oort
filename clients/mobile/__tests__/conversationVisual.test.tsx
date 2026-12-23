@@ -1,5 +1,4 @@
 import type {Message, RosterMember} from '@momo/core/lib/api';
-import {COPY_MESSAGE_ACTION_KEY} from '@momo/core/features/timeline/copyLabels';
 import type {QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
 import {quoteDraftFor as buildQuoteDraftFor} from '@momo/core/features/timeline/quote';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -590,13 +589,14 @@ describe('#1079 N-1 — 같은 동사에 한 이름', () => {
     expect(within(button).getByText(/복사/).props.children).toMatch(/하기$/);
   });
 
-  it('시트와 코드 상자가 한 화면에서 같은 낱말을 쓴다', () => {
+  it('메뉴와 코드 상자가 한 화면에서 같은 낱말을 쓴다', () => {
     // 이 둘은 마크다운 답 하나에서 **동시에** 만날 수 있는 두 문이다.
     // 식별자만 보면 상수 값이 「메시지 담기」로 바뀌는 날도 초록이다.
     const sheet = codeOnly(SRC('MessageActionSheet.tsx'));
     const body = codeOnly(SRC('MessageBody.tsx'));
-    expect(sheet).toContain('COPY_MESSAGE_ACTION_KEY');
-    expect(FORMAT(COPY_MESSAGE_ACTION_KEY)).toBe('메시지 복사하기');
+    // 메뉴는 누른 글 곁에 서므로 짧게 말한다(#8126). 낱말은 그대로 「복사」다.
+    expect(sheet).toContain('chat.pressMenu.copy');
+    expect(FORMAT('chat.pressMenu.copy')).toBe('복사');
     for (const key of ['chat.code.copy', 'chat.copy.action'] as const) {
       expect(FORMAT(key)).toMatch(/복사하기$/);
       expect(body).toContain(key);

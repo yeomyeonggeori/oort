@@ -1,6 +1,8 @@
 import { useExpressions } from "@/features/expressions/context";
 import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
+import { ComposerMakeAsk } from "@/features/expressions/ComposerMakeAsk";
+import { makeAskScope, setMakeAsk } from "@/features/expressions/makeAsks";
 import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import { caretOnFirstVisualLine } from "@/features/chat/caretLine";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -274,6 +276,9 @@ export function ThreadComposer({
     pending: pendingExpression,
     setPending: (expression) => setPicked(expression === null ? null : { scope, expression }),
   });
+  // 채널 입력창과 같다(#8136): 창은 방금 친 말로 열리고, 부탁한 결과는 이 스레드 입력창 위로 돌아온다.
+  const [pickerWord, setPickerWord] = useState("");
+  const askScope = makeAskScope(viewer.id, workspaceId, channelId, rootId);
 
   // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 채널 입력창과 같은 훅·같은 카드). 보내면 같은 채널의
   // 답글로 나가므로 물을 채널은 이 스레드가 선 채널이다. 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다.
@@ -592,6 +597,7 @@ export function ThreadComposer({
       />
       {/* 미리 본 이모티콘(#5487): 채널 입력창과 같은 자리·같은 부품이다(링크 카드 바로 아래, 입력 그릇 위의 한 줄). 그림과 작은 ✕ 뿐이고 보이는 글이 없다.
           채널 입력창과 한 화면에 서므로 시험 열쇠는 `thread-composer-` 를 앞에 단다. */}
+      <ComposerMakeAsk scope={askScope} onRegistered={suggest.reread} onDismiss={() => ref.current?.focus()} />
       {pendingExpression !== null && (
         <ComposerExpressionPreview
           expression={livePending ?? pendingExpression}
@@ -675,6 +681,7 @@ export function ThreadComposer({
                 onInsertMention={autocomplete.insertTrigger}
                 onOpenEmoji={(opener) => {
                   autocomplete.close();
+                  setPickerWord(suggest.wordHere());
                   emoji.openPicker(opener);
                 }}
                 format={{
@@ -853,6 +860,7 @@ export function ThreadComposer({
         testId="thread-composer-emoji-picker"
         // 큰 그림(이모티콘·GIF)은 글에 `:이름:`으로 넣지 않고 입력창 위 미리 보기에 올린다. 작은 이모지는 계속 `onPick` 으로 캐럿 자리에 들어간다.
         onPickExpression={(expression) => setPicked({ scope, expression })}
+        seed={{ word: pickerWord, onAsked: (ask) => setMakeAsk(askScope, ask) }}
       />
       <ScheduleDialog {...schedule.dialogProps} />
     </div>

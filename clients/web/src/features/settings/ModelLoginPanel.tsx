@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
-import { fetchCohostedStatus, type HostPlatform } from "@momo/core/features/settings/cohostedAgent";
+import type { HostPlatform } from "@momo/core/features/settings/cohostedAgent";
 import {
   cancelLogin,
   fetchLoginTargets,
@@ -21,6 +21,7 @@ import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AiLineRow, AiPill } from "./aiAccountsParts";
 import { cohostedModelsKey } from "./CohostedModelSection";
+import { autoReload, cohostedStatusQuery, HermesReadFailed, useSlow, useUnread } from "./cohostedReads";
 import { LoginRelaySession, type SessionCopy } from "./LoginRelaySession";
 
 // Reading this as: AI hub › 같은 서버의 Hermes › 로그인 (instance operator only) for internal team users on
@@ -60,7 +61,8 @@ export function ModelLoginPanel({
   platform,
   loggedIn = null,
   embedded = false,
-  onLoggedIn,
+  onLogin,
+  onStarted,
 }: {
   workspaceId: string;
   agentId: string;
@@ -70,8 +72,10 @@ export function ModelLoginPanel({
   /** 모델 목록 답이 말한 로그인된 제공자(#4145). 못 읽었으면 null: 아는 것이 없으니 아무것도 접지 않는다. */
   loggedIn?: ReadonlySet<string> | null;
   embedded?: boolean;
-  /** 로그인된 구독이 있다는 것을 안 순간(처음 읽었을 때와 방금 끝났을 때). */
-  onLoggedIn?: () => void;
+  /** 로그인된 구독이 있는지 안 순간(처음 읽었을 때와 방금 끝났을 때). 모르는 동안에는 부르지 않는다. */
+  onLogin?: (seen: boolean) => void;
+  /** 로그인이 시작됐다: 코드가 떠 있는 동안 이 화면을 걷지 않게. */
+  onStarted?: () => void;
 }) {
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
@@ -79,8 +83,14 @@ export function ModelLoginPanel({
   const targetsKey = ["login-relay", "model", workspaceId, agentId] as const;
   const targets = useQuery({
     queryKey: targetsKey,
-    queryFn: () => fetchLoginTargets(workspaceId, agentId, "model"),
+    // 못 읽은 답을 던져야 이미 보이던 단추가 남는다(#8182, `cohostedReads.ts`).
+    queryFn: async () => {
+      const read = await fetchLoginTargets(workspaceId, agentId, "model");
+      if (read.kind === "unknown") throw new HermesReadFailed("unknown");
+      return read;
+    },
     retry: false,
+    refetchInterval: autoReload,
     refetchOnWindowFocus: false,
     // 다시 연결될 때 읽기를 다시 하면 진행 중인 세션의 화면이 바뀐다. 이 화면은 사용자가 다시 읽는다.
     refetchOnReconnect: false,
@@ -105,15 +115,18 @@ export function ModelLoginPanel({
       mounted.current = false;
     };
   }, []);
-  // 목록을 읽지 못하는 상태(오류·숨김·꺼짐)에서는 시작 응답(주소·기기 코드)을 들고 있지 않는다.
+  // 이 서버가 로그인을 받지 않는다고 답하면(숨김·꺼짐) 시작 응답(주소·기기 코드)을 들고 있지 않는다. 못 읽은 것은 그 답이 아니다:
+  // 진행 중인 로그인은 자기 상태를 따로 묻고, 화면에 그대로 떠 있다.
   useEffect(() => {
-    if (readKind !== "ready") setActive(null);
+    if (readKind !== undefined && readKind !== "ready") setActive(null);
   }, [readKind]);
   const anyConnected = targets.data?.kind === "ready" && targets.data.targets.some((entry) => entry.connected);
   const seenLogin = anyConnected || ended?.status === "done";
   useEffect(() => {
-    if (seenLogin) onLoggedIn?.();
-  }, [seenLogin, onLoggedIn]);
+    if (seenLogin || readKind === "ready") onLogin?.(seenLogin);
+  }, [seenLogin, readKind, onLogin]);
+  const unread = useUnread(targets) !== null;
+  const slow = useSlow(targets.isPending);
   useEffect(() => {
     if (confirmClaude && active === null) confirmRef.current?.focus();
   }, [confirmClaude, active]);
@@ -131,7 +144,8 @@ export function ModelLoginPanel({
     void client.invalidateQueries({ queryKey: cohostedModelsKey(workspaceId) });
   };
 
-  if (targets.isPending) {
+  const read = targets.data;
+  if (read === undefined && !unread && !slow) {
     return (
       <PanelShell embedded={embedded}>
         <div role="status" aria-live="polite" className={cn("py-3 text-body text-ink-muted", !embedded && "px-2")} data-testid="model-login-loading">
@@ -140,20 +154,7 @@ export function ModelLoginPanel({
       </PanelShell>
     );
   }
-  const read = targets.data;
-  if (targets.isError || read?.kind === "unknown") {
-    return (
-      <PanelShell embedded={embedded}>
-        <InlineBanner
-          message={formatMessage("aiHub.hermes.loginLoadError")}
-          actionLabel={formatMessage("aiHub.hermes.reload")}
-          onAction={() => void targets.refetch()}
-          testId="model-login-error"
-        />
-      </PanelShell>
-    );
-  }
-  if (read === undefined || read.kind === "hidden") {
+  if (read?.kind === "hidden") {
     // 첫 걸음의 이름만 남고 할 일이 없는 화면을 만들지 않는다: 이 서버에는 화면 로그인 길이 없다.
     return embedded ? (
       <PanelShell embedded>
@@ -161,7 +162,7 @@ export function ModelLoginPanel({
       </PanelShell>
     ) : null;
   }
-  if (read.kind === "not_cohosted") {
+  if (read?.kind === "not_cohosted") {
     return (
       <PanelShell embedded={embedded}>
         <AiLineRow last flush={embedded} testId="model-login-not-cohosted">
@@ -172,7 +173,7 @@ export function ModelLoginPanel({
   }
   const knownIn = (provider: ModelProvider): boolean => loggedIn?.has(provider) === true;
   const allIn = MODEL_PROVIDERS.every(knownIn);
-  if (read.kind === "off") {
+  if (read?.kind === "off") {
     return (
       <PanelShell embedded={embedded} fold={allIn}>
         <ShellFallback flush={embedded} platform={platform} loggedIn={knownIn} onRecheck={recheck} />
@@ -180,8 +181,10 @@ export function ModelLoginPanel({
     );
   }
 
+  // 못 읽었거나 늦는 동안에도 로그인 단추는 선다(#8182). 시작은 이 읽기를 기다리지 않는다: 할 수 없는 서버면 시작이 까닭을 답한다.
+  const seenTargets = read?.kind === "ready" ? read.targets : [];
   const connectedOf = (provider: ModelProvider): boolean =>
-    knownIn(provider) || read.targets.some((entry) => entry.target === provider && entry.connected);
+    knownIn(provider) || seenTargets.some((entry) => entry.target === provider && entry.connected);
 
   const begin = async (provider: ModelProvider) => {
     setStartingFor(provider);
@@ -197,6 +200,7 @@ export function ModelLoginPanel({
       lastProvider.current = provider;
       setActive({ provider, start });
       setConfirmClaude(false);
+      onStarted?.();
     } catch (error) {
       setStartError({ provider, message: loginErrorMessage(error) });
       // 중계가 그 사이 꺼졌으면 읽기를 다시 해서 셸 안내로 바꾼다.
@@ -317,6 +321,21 @@ export function ModelLoginPanel({
   const idle = !busy && !confirmClaude && ended === null;
   return (
     <PanelShell embedded={embedded} fold={allIn && idle}>
+      {unread || targets.isError ? (
+        <InlineBanner
+          variant={embedded ? "band" : "bar"}
+          tone="warn"
+          message={formatMessage("aiHub.hermes.loginLoadError")}
+          actionLabel={formatMessage("aiHub.hermes.reload")}
+          onAction={() => void targets.refetch()}
+          actionBusy={targets.isFetching}
+          testId="model-login-error"
+        />
+      ) : read === undefined ? (
+        <p role="status" className={cn("py-2 text-meta text-ink-muted", !embedded && "px-2")} data-testid="model-login-loading">
+          {formatMessage("aiHub.hermes.loginLoading")}
+        </p>
+      ) : null}
       <AiLineRow
         flush={embedded}
         testId="model-login-codex"
@@ -498,11 +517,7 @@ function ShellFallback({
  * 설정 카드와 같은 질문(`["cohosted-agent", ws]`)을 쓰므로 한 번 읽은 답을 나눈다. 아니면 아무것도 그리지 않는다.
  */
 export function CohostedModelLogin({ workspaceId, offline }: { workspaceId: string; offline: boolean }) {
-  const status = useQuery({
-    queryKey: ["cohosted-agent", workspaceId],
-    queryFn: () => fetchCohostedStatus(workspaceId),
-    retry: false,
-  });
+  const status = useQuery(cohostedStatusQuery(workspaceId));
   const read = status.data;
   if (read?.kind !== "ready" || read.status.connectedAgentId === null) return null;
   return (

@@ -140,7 +140,9 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
                 <Hash className="size-4 text-ink-muted" aria-hidden="true" /><span className="truncate">{channelName ?? ""}</span>
               </Prop>
             )}
-            <Prop k={formatMessage("workItems.field.createdAt")} testId="prop-created">{day(item.createdAtMs)}</Prop>
+            {item.createdAtMs !== null && (
+              <Prop k={formatMessage("workItems.field.createdAt")} testId="prop-created">{day(item.createdAtMs)}</Prop>
+            )}
           </dl>
           </div>
         </aside>

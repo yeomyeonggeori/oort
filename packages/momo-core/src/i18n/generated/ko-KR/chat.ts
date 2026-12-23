@@ -30,16 +30,22 @@ export const catalog: MessageCatalog = {
       "value": "지우기"
     }
   ],
+  "chat.actionSheet.deleteCancel": [
+    {
+      "type": 0,
+      "value": "그만두기"
+    }
+  ],
   "chat.actionSheet.deleteDetail": [
     {
       "type": 0,
-      "value": "지운 메시지는 되돌릴 수 없어요. 자리에는 「삭제된 메시지」 표시가 남고, 달려 있던 반응도 함께 지워져요."
+      "value": "되돌릴 수 없어요."
     }
   ],
   "chat.actionSheet.deleteTitle": [
     {
       "type": 0,
-      "value": "메시지를 지울까요?"
+      "value": "이 글을 지울까요?"
     }
   ],
   "chat.actionSheet.deleting": [
@@ -66,12 +72,6 @@ export const catalog: MessageCatalog = {
       "value": "내용 없는 메시지"
     }
   ],
-  "chat.actionSheet.quickReactions": [
-    {
-      "type": 0,
-      "value": "빠른 반응"
-    }
-  ],
   "chat.actionSheet.removeReaction": [
     {
       "type": 1,
@@ -80,12 +80,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 반응 취소"
-    }
-  ],
-  "chat.actionSheet.reply": [
-    {
-      "type": 0,
-      "value": "답글 달기"
     }
   ],
   "chat.actionSheet.title": [
@@ -1641,6 +1635,36 @@ export const catalog: MessageCatalog = {
       "value": ", 원본으로 이동"
     }
   ],
+  "chat.pressMenu.back": [
+    {
+      "type": 0,
+      "value": "뒤로"
+    }
+  ],
+  "chat.pressMenu.copy": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "chat.pressMenu.more": [
+    {
+      "type": 0,
+      "value": "더 보기"
+    }
+  ],
+  "chat.pressMenu.reply": [
+    {
+      "type": 0,
+      "value": "답장"
+    }
+  ],
+  "chat.pressMenu.thread": [
+    {
+      "type": 0,
+      "value": "스레드"
+    }
+  ],
   "chat.quote.attachments": [
     {
       "type": 0,
@@ -2239,6 +2263,16 @@ export const catalog: MessageCatalog = {
       "value": "스레드 닫기"
     }
   ],
+  "chat.thread.inDm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님과의 대화"
+    }
+  ],
   "chat.thread.loadFailed": [
     {
       "type": 0,
@@ -2255,6 +2289,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "답글 쓰기"
+    }
+  ],
+  "chat.thread.replies": [
+    {
+      "type": 0,
+      "value": "답글"
     }
   ],
   "chat.thread.send": [

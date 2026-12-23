@@ -50,6 +50,118 @@ export const catalog: MessageCatalog = {
       "value": "此伺服器未回傳是否由管理員暫停，確認前無法恢復。"
     }
   ],
+  "directory.callCometto.adopted": [
+    {
+      "type": 0,
+      "value": "繼續使用現有的團隊 AI · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "directory.callCometto.again": [
+    {
+      "type": 0,
+      "value": "再次呼叫"
+    }
+  ],
+  "directory.callCometto.already": [
+    {
+      "type": 0,
+      "value": "cometto 已經在這裡。"
+    }
+  ],
+  "directory.callCometto.askRemoved": [
+    {
+      "type": 0,
+      "value": "之前已移除。要再次呼叫嗎？"
+    }
+  ],
+  "directory.callCometto.askStopped": [
+    {
+      "type": 0,
+      "value": "之前已關閉。要再次呼叫嗎？"
+    }
+  ],
+  "directory.callCometto.attach": [
+    {
+      "type": 0,
+      "value": "接上 AI"
+    }
+  ],
+  "directory.callCometto.attachDetail": [
+    {
+      "type": 0,
+      "value": "接上 AI 後就能交辦工作。"
+    }
+  ],
+  "directory.callCometto.call": [
+    {
+      "type": 0,
+      "value": "呼叫 cometto"
+    }
+  ],
+  "directory.callCometto.calling": [
+    {
+      "type": 0,
+      "value": "正在呼叫"
+    }
+  ],
+  "directory.callCometto.failed": [
+    {
+      "type": 0,
+      "value": "呼叫失敗，請再試一次。"
+    }
+  ],
+  "directory.callCometto.missing": [
+    {
+      "type": 0,
+      "value": "cometto 還沒來。"
+    }
+  ],
+  "directory.callCometto.refusedArchived": [
+    {
+      "type": 0,
+      "value": "團隊 AI 已封存，無法呼叫。"
+    }
+  ],
+  "directory.callCometto.refusedBanned": [
+    {
+      "type": 0,
+      "value": "已被封鎖。請先解除封鎖。"
+    }
+  ],
+  "directory.callCometto.refusedHandle": [
+    {
+      "type": 0,
+      "value": "其他成員正在使用 @cometto。"
+    }
+  ],
+  "directory.callCometto.refusedRole": [
+    {
+      "type": 0,
+      "value": "只有擁有者和管理員可以呼叫。"
+    }
+  ],
+  "directory.callCometto.refusedSuspended": [
+    {
+      "type": 0,
+      "value": "存取已被停用。請先恢復存取。"
+    }
+  ],
+  "directory.callCometto.returned": [
+    {
+      "type": 0,
+      "value": "cometto 回來了。"
+    }
+  ],
+  "directory.callCometto.seated": [
+    {
+      "type": 0,
+      "value": "cometto 來了。"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,

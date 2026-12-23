@@ -2,6 +2,16 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "memory.byChannel.moreAria": [
+    {
+      "type": 0,
+      "value": "Más memoria de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "memory.topics.channelExcludedHeadline": [
     {
       "type": 0,
