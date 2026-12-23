@@ -3,7 +3,6 @@ import {
   AccessibilityInfo,
   Image,
   Linking,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -33,6 +32,7 @@ import {
 } from '@momo/core/features/attachments/model';
 import {uploadReasonKey} from '@momo/core/features/connection/uploadFailure';
 
+import {LiftedPressable} from '../../design/LiftedPress';
 import {draftPickedUri} from './draftStore';
 import {
   ATTACHMENT_CHIP_THUMB,
@@ -148,7 +148,7 @@ export function AttachmentTray({
               「모두 지우기」는 칩이 많을 때만 선다. */}
           {drafts.length >= CLEAR_ALL_MIN_DRAFTS ? (
             <View style={styles.heading}>
-              <Pressable
+              <LiftedPressable
                 accessibilityRole="button"
                 accessibilityLabel={formatMessage(ATTACH_COPY.clearAll)}
                 hitSlop={slopTo(line.meta)}
@@ -157,7 +157,7 @@ export function AttachmentTray({
                 testID="attachment-clear"
               >
                 <Text style={styles.clearLabel}>{formatMessage(ATTACH_COPY.clearAll)}</Text>
-              </Pressable>
+              </LiftedPressable>
             </View>
           ) : null}
           {/* 가로 한 줄. 자판이 올라온 채로도 ✕ 가 첫 탭에 눌려야 하므로 `always` 다 — 기본(`never`)이면 자판이 올라온 때의 첫 탭은 자판만 내리고 자식에게 안 온다. */}
@@ -209,7 +209,7 @@ export function AttachmentTray({
           {(pickerIssue === 'permission-denied' ||
             pickerIssue === 'camera-permission-denied') &&
           pickerNext !== null ? (
-            <Pressable
+            <LiftedPressable
               accessibilityRole="button"
               accessibilityLabel={pickerNext}
               onPress={() => void Linking.openSettings()}
@@ -220,7 +220,7 @@ export function AttachmentTray({
               testID="attachment-open-settings"
             >
               <Text style={styles.settingsLabel}>{pickerNext}</Text>
-            </Pressable>
+            </LiftedPressable>
           ) : pickerNext !== null ? (
             <Text style={styles.pickerNext}>{pickerNext}</Text>
           ) : null}
@@ -315,7 +315,7 @@ function DraftRow({
     </View>
   );
   const remove = (
-    <Pressable
+    <LiftedPressable
       accessibilityRole="button"
       accessibilityLabel={formatMessage('attachments.action.removeNamed', {
         name: label,
@@ -334,7 +334,7 @@ function DraftRow({
       >
         ×
       </Text>
-    </Pressable>
+    </LiftedPressable>
   );
 
   if (thumbUri !== undefined) {
@@ -387,7 +387,7 @@ function DraftRow({
         </Text>
       </View>
       {retryable ? (
-        <Pressable
+        <LiftedPressable
           accessibilityRole="button"
           accessibilityLabel={formatMessage('attachments.action.retryNamed', {
             name: label,
@@ -397,7 +397,7 @@ function DraftRow({
           testID="attachment-draft-retry"
         >
           <Text style={styles.retryLabel}>{formatMessage(ATTACH_COPY.retry)}</Text>
-        </Pressable>
+        </LiftedPressable>
       ) : null}
       {remove}
       {progress}

@@ -48,6 +48,7 @@
   "aiHub.hermes.make": "만들기",
   "aiHub.hermes.makeNeedsChatgpt": "ChatGPT 구독으로 로그인하면 만들 수 있어요.",
   "aiHub.hermes.loginNeeded": "로그인 필요",
+  "aiHub.hermes.loginUnread": "로그인 확인 못 함",
   "aiHub.hermes.loginTitle": "로그인",
   "aiHub.hermes.planChatgpt": "ChatGPT 구독",
   "aiHub.hermes.planClaude": "Claude 구독",

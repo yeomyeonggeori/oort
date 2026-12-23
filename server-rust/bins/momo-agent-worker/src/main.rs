@@ -127,6 +127,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         memory_read_tools_enabled = config.memory.operator_switches.read_tools_enabled,
         memory_off_server_delivery_enabled =
             config.memory.operator_switches.off_server_delivery_enabled,
+        agent_memory_default_enabled = config.memory.operator_switches.agent_default_enabled,
         "starting momo-agent-worker"
     );
 

@@ -1,9 +1,10 @@
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React from 'react';
-import {Animated, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Animated, Image, StyleSheet, Text, View} from 'react-native';
 
 import {HEAD_MAX_SCALE} from '../../design/atoms';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
+import {LiftedPressable} from '../../design/LiftedPress';
 import {usePalette, useStyles} from '../../design/theme';
 import {font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {CONV} from './convDesign';
@@ -75,7 +76,7 @@ export function ReplyDraftCard({
           {excerpt}
         </Text>
       </View>
-      <Pressable
+      <LiftedPressable
         accessibilityRole="button"
         accessibilityLabel={copy.cancel()}
         onPress={onCancel}
@@ -85,7 +86,7 @@ export function ReplyDraftCard({
           source={CONV_ICONS.cross}
           style={[styles.cross, {tintColor: palette.textMuted}]}
         />
-      </Pressable>
+      </LiftedPressable>
     </Animated.View>
   );
 }

@@ -34,11 +34,9 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { registerLocalCardHost } from "@/features/chat/localCards";
-import {
-  PALETTE_STATUS_HOLD_MS,
-  QuickSwitcher,
-  usePaletteStatus,
-} from "./QuickSwitcher";
+import { quickSwitcherPart } from "@/app/quickSwitcherPart";
+import { QuickSwitcher } from "./QuickSwitcher";
+import { PALETTE_STATUS_HOLD_MS, usePaletteStatus } from "./QuickSwitcherPalette";
 
 // =============================================================================
 // ⌘K 「명령」 그룹 (ADR-0186 D1) · 팔레트 상태줄 (ADR-0182 ②).
@@ -314,7 +312,8 @@ function expectedCommands() {
   });
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  await quickSwitcherPart.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -1005,13 +1004,14 @@ describe("⌘K 걸러내기 (#4111)", () => {
     expect(commandRows()[0]?.dataset.commandId).toBe("nav.ai");
   });
 
-  it("아무것도 맞지 않으면 「메시지 검색」만 남는다", async () => {
+  it("아무것도 맞지 않으면 「메시지 검색」과 시키는 줄만 남는다", async () => {
     world.agents = [agent()];
     await mount({ path: `/c/${CH}` });
     await typeQuery("zzqx");
     expect(itemKeys()).toEqual([
       "switcher-message-search",
       "switcher-message-search-channel",
+      "switcher-ask",
     ]);
   });
 

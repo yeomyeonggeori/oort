@@ -49,7 +49,7 @@ const EVERYTHING = {
   huddle: { action: "start" as const },
 };
 
-const switcherSource = readFileSync("src/app/QuickSwitcher.tsx", "utf8");
+const switcherSource = readFileSync("src/app/QuickSwitcherPalette.tsx", "utf8");
 
 describe("명령 레지스트리 ↔ 단축키 정본", () => {
   it("레지스트리의 shortcutId는 전부 등록된 단축키다", () => {

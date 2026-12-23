@@ -17,11 +17,11 @@ import {
   PIN_COPY,
   type PinChoice,
 } from "@momo/core/features/settings/agentProviderPin";
-import { fetchCohostedStatus } from "@momo/core/features/settings/cohostedAgent";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { useSession } from "@/app/session";
+import { cohostedStatusQuery } from "@/features/settings/cohostedReads";
 
 // Reading this as: agent settings section (operator only) for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
@@ -69,9 +69,7 @@ function PinPicker({ agent, offline }: { agent: RosterMember; offline: boolean }
     enabled: operator,
   });
   const cohosted = useQuery({
-    queryKey: ["cohosted-agent", workspaceId],
-    queryFn: () => fetchCohostedStatus(workspaceId),
-    retry: false,
+    ...cohostedStatusQuery(workspaceId),
     enabled: operator,
   });
 

@@ -93,6 +93,14 @@
       "positiveTest": "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r22_archived_channel_new_post_matrix"
     },
     {
+      "id": "agent_invite.arrival",
+      "action": "초대받은 에이전트가 들어왔다는 줄",
+      "door": "the invited credential's first Agent Port connection",
+      "closedAt": "momo-server routes/hosted_team_quick_add.rs invite_channel_ineligibility_in_tx (channel FOR SHARE → invite closed channel_not_eligible, nobody seated) + spine (the entry rolls back)",
+      "negativeTest": "server-rust/bins/momo-server/tests/agent_invites_pg.rs#channel_no_longer_eligible_seats_nobody",
+      "positiveTest": "server-rust/bins/momo-server/tests/agent_invites_pg.rs#channel_no_longer_eligible_seats_nobody"
+    },
+    {
       "id": "agent.status_reaction",
       "action": "에이전트 상태 반응(눈)",
       "door": "momo-agent-worker run take",
@@ -200,6 +208,7 @@
         "bins/momo-notifier/src/run_stall_sweep.rs": 1,
         "bins/momo-server/src/routes/agent_gateway.rs": 1,
         "bins/momo-server/src/routes/agent_initiative.rs": 1,
+        "bins/momo-server/src/routes/agent_invites.rs": 1,
         "bins/momo-server/src/routes/agent_mentions.rs": 6,
         "bins/momo-server/src/routes/agent_port_tools.rs": 3,
         "bins/momo-server/src/routes/agent_runs.rs": 1,

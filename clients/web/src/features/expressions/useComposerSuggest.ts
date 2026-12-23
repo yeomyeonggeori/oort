@@ -2,8 +2,11 @@ import { useEffect, useRef, type ChangeEvent, type CompositionEvent, type RefObj
 import type { ComposerKeyIntent } from "@momo/core/features/chat/composerKeys";
 import { isKeywordOnlyInput } from "@momo/core/features/expressions/suggest";
 import type { Expression } from "@momo/core/features/expressions/types";
+import { expressionWordAt } from "@momo/core/features/expressions/suggestMeaning";
 import { applyKeyboardModality } from "@/design/focusModality";
 import type { ComposerExpressionSuggestProps, ExpressionSuggestHandle } from "./ComposerExpressionSuggest";
+import { useExpressions } from "./context";
+import { suggestIndexOf } from "./suggestMemory";
 import { useExpressionSuggest } from "./useExpressionSuggest";
 
 // =============================================================================
@@ -39,6 +42,10 @@ export interface ComposerSuggest {
   onCompositionEnd: () => void;
   /** 미리 본 그림을 치운다(✕·Esc). 그 그림이 글을 바꾼 것이었으면 글이 돌아온다. */
   dismissPreview: () => void;
+  /** 이모티콘 창을 열 때 검색칸에 채울 말: 방금 친 낱말. 이모티콘이 될 만한 말이 아니면 빈 글이다. */
+  wordHere: () => string;
+  /** 보관함에 새 그림이 들어왔다: 방금 친 글을 다시 읽는다. */
+  reread: () => void;
 }
 
 export function useComposerSuggest({
@@ -65,6 +72,7 @@ export function useComposerSuggest({
   setPending: (item: Expression | null) => void;
 }): ComposerSuggest {
   const suggest = useExpressionSuggest({ workspaceId, channelId, rootId, text, enabled });
+  const { cache } = useExpressions();
   const rowRef = useRef<ExpressionSuggestHandle>(null);
   const composing = useRef(false);
   const hangul = useRef(false);
@@ -193,5 +201,7 @@ export function useComposerSuggest({
       setPending(null);
       inputRef.current?.focus();
     },
+    wordHere: () => (enabled ? (expressionWordAt(text, inputRef.current?.selectionStart, suggestIndexOf(cache.items)) ?? "") : ""),
+    reread: suggest.reread,
   };
 }

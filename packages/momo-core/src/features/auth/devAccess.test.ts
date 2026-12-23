@@ -232,6 +232,8 @@ describe("developer token wire", () => {
     expect(row.lastUsedAtMs).toBeUndefined();
     expect("lastUsedAtMs" in row).toBe(false);
     expect(parseDevCredential({ ...CARD, lastUsedAtMs: null }).lastUsedAtMs).toBeUndefined();
+    expect("unusedOver30Days" in row).toBe(false);
+    expect(parseDevCredential({ ...CARD, unusedOver30Days: false }).unusedOver30Days).toBe(false);
   });
 
   it("reads a tool it does not know as other, and keeps the rest of the list", () => {

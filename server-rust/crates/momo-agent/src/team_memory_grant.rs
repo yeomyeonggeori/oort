@@ -11,12 +11,11 @@
 //!
 //! 1. **Default off for every agent (personal and team).** Absence of a row in
 //!    `agent_team_memory_grant` evaluates to [`TeamMemoryReadVerdict::Deny`].
-//! 2. **Workspace-scoped single verdict.** [`evaluate_team_memory_read`] and
-//!    [`evaluate_agent_team_memory_read_in_tx`] return `Allow` ONLY when the
-//!    agent is active in `workspace_id`, a workspace administrator grant is
-//!    currently live (`granted_at` set, `revoked_at` absent), and the agent's
-//!    owner has not opted out (`!owner_opted_out`). A grant in workspace A
-//!    never crosses into workspace B.
+//! 2. **One verdict, in SQL.** `public.mem_agent_memory_verdict` (migration 324,
+//!    #8222, ADR-0196 증보 2026-12-23 MG9) answers "may this agent read team
+//!    memory" for serving, the tool and Agent Port gates, these routes and the
+//!    previews. This module never decides it again: [`agent_memory_verdict_in_tx`]
+//!    asks the function. The grant row is read here only on the write paths.
 //! 3. **R55 (admin grant / revoke / eligible list).** ONLY an active human
 //!    workspace `owner` or `admin` of the target workspace on a full person
 //!    session is authorized. Non-admin agent owners, pure installation
@@ -27,17 +26,16 @@
 //!    non-deleted, non-guest human owner may change `owner_opted_out`. Non-owners
 //!    (explicitly including a workspace admin who does not own the agent) are
 //!    refused. Turning off (`opted_out = true`) is always allowed for the owner;
-//!    resuming (`opted_out = false`) is ONLY allowed while a workspace admin
-//!    grant is currently live (an owner can never undo a missing or revoked
-//!    admin grant).
+//!    resuming (`opted_out = false`) undoes only the owner's own turning off and
+//!    is refused while a workspace admin has turned the agent off (#8222,
+//!    ADR-0196 MG2). Whether the agent then reads is the verdict's answer.
 //! 5. **Idempotent writes and zero memory content.** Duplicate same-state
 //!    requests produce zero DB mutations and zero audit rows. Neither queries
 //!    nor responses nor audit payloads ever touch `mem_*` tables or carry
 //!    memory titles, bodies, or counts.
-//! 6. **Serving judges the same row in SQL.** This module stores, reads,
-//!    updates, and judges the grant for the admin and owner routes. D7 automatic
-//!    memory serving judges the same row in SQL (`mem_run_team_memory_ok`, #7353);
-//!    `memory_team_memory_grant_serving_pg` keeps the two verdicts equal.
+//! 6. **Lock order.** Granting or turning off one agent takes the workspace default
+//!    row (`FOR SHARE`) before the agent row, so it lands on one side of a
+//!    concurrent "turn every agent off" (`FOR UPDATE` on that row, MG9).
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
@@ -69,8 +67,9 @@ pub const AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY: &str =
 /// Versioned audit `detail.schema` for all four grant/opt-out events (no memory content).
 pub const AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT: &str = "momo.memory.agent_grant.v1";
 
-/// Closed 409 error code when an agent owner attempts to resume team memory
-/// reading without a currently live workspace administrator grant (ADR-0229 R56).
+/// Closed 409 error code when an agent owner attempts to resume team memory reading while a workspace
+/// administrator has turned the agent off, or when teammate device delivery is asked for without a
+/// live administrator grant (ADR-0229 R56 · #8222).
 pub const CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED: &str = "team_memory_admin_grant_required";
 /// Closed 409 error code when separate teammate device delivery is requested on an agent that does
 /// not run on the owner's device (`local_machine`, ADR-0228 로5 · #7788).
@@ -529,36 +528,93 @@ impl AgentTeamMemoryGrant {
             && self.approved_device_id == live.device_id
             && self.approved_model_fingerprint.as_deref() == Some(live.model_fingerprint.as_str())
     }
+}
 
-    /// Returns `true` when separate teammate device delivery is enabled AND still bound to the
-    /// live device, harness/model, and hosted connection (ADR-0196:263 · R57).
-    pub fn teammate_device_delivery_matches(&self, live: &LiveExecutionSiteBinding) -> bool {
-        self.is_admin_grant_live()
-            && !self.owner_opted_out
-            && self.teammate_device_delivery_allowed
-            && self.off_server_binding_matches(live)
-            && self.teammate_device_delivery_device_id == live.device_id
-            && self.teammate_device_delivery_model.as_deref()
-                == Some(live.model_fingerprint.as_str())
-            && self.teammate_device_delivery_connection_id == live.connection_id
+/// Why `public.mem_agent_memory_verdict` answered what it did (#8222, ADR-0196 MG2). The six steps of
+/// the ADR, first match wins; the two refusals inside step 4 keep today's off-server conditions apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentMemoryVerdictReason {
+    /// Step 1 — no such agent in this workspace.
+    AgentNotFound,
+    /// Step 1 — the agent is not active.
+    AgentInactive,
+    /// Step 2 — its owner turned it off.
+    OwnerOff,
+    /// Step 3 — an administrator turned this agent off, granted before or not.
+    AdminOff,
+    /// Step 4 — an administrator granted it, after the last "turn every agent off".
+    DirectGrant,
+    /// Step 4 — granted, but it now runs off the server somewhere the administrator did not see.
+    GrantSiteChanged,
+    /// Step 4 — granted, but this teammate's call would go to the owner's device.
+    TeammateCallNotGranted,
+    /// Step 5 — the workspace default reaches this team agent.
+    WorkspaceDefault,
+    /// Step 5 — the default reaches this personal agent, for work its owner asked for only.
+    WorkspaceDefaultOwnerCalls,
+    /// Step 6 — nothing says yes; an administrator has to grant it.
+    NeedsGrant,
+    /// A code this build does not know. Read as a refusal.
+    Unknown,
+}
+
+impl AgentMemoryVerdictReason {
+    pub fn from_db(code: &str) -> Self {
+        match code {
+            "agent_not_found" => Self::AgentNotFound,
+            "agent_inactive" => Self::AgentInactive,
+            "owner_off" => Self::OwnerOff,
+            "admin_off" => Self::AdminOff,
+            "direct_grant" => Self::DirectGrant,
+            "grant_site_changed" => Self::GrantSiteChanged,
+            "teammate_call_not_granted" => Self::TeammateCallNotGranted,
+            "workspace_default" => Self::WorkspaceDefault,
+            "workspace_default_owner_calls" => Self::WorkspaceDefaultOwnerCalls,
+            "needs_grant" => Self::NeedsGrant,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// The administrator's one-by-one grant plays no part in this answer (steps 5 and 6): either there
+    /// is none, or "turn every agent off" ended it.
+    const fn without_direct_grant(self) -> bool {
+        matches!(
+            self,
+            Self::WorkspaceDefault | Self::WorkspaceDefaultOwnerCalls | Self::NeedsGrant
+        )
     }
 }
 
-/// Closed reason why [`evaluate_team_memory_read`] denied team memory reading.
+/// One answer of `public.mem_agent_memory_verdict`, asked for "anyone" (no particular caller).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentMemoryVerdict {
+    pub allowed: bool,
+    pub reason: AgentMemoryVerdictReason,
+    /// The separate teammate-to-owner's-device permission is live on the device, model and connection
+    /// of right now.
+    pub teammate_device_delivery: bool,
+    /// The stored row the verdict looked at, for showing who granted or turned it off and when.
+    pub grant: Option<AgentTeamMemoryGrant>,
+}
+
+/// Closed reason why the single verdict denied team memory reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TeamMemoryReadDenyReason {
-    /// No grant record exists for this agent in this workspace (default off).
+    /// No grant record exists for this agent in this workspace, and the default does not reach it.
     NoGrant,
-    /// The grant row does not belong to the requested `(workspace_id, agent_member_id)`.
-    ScopeMismatch,
     /// The target agent is not an active non-deleted agent in this workspace.
     AgentInactive,
-    /// The row exists (for example, owner opted out first) but no admin has granted yet.
+    /// The row exists but carries no grant that counts (never granted, or ended by "turn every agent
+    /// off").
     AdminGrantMissing,
-    /// A workspace administrator revoked team memory reading.
+    /// A workspace administrator turned this agent off.
     AdminGrantRevoked,
     /// The agent's owner has opted out of team memory reading.
     OwnerOptedOut,
+    /// Granted for another off-server place, connection, device or model.
+    GrantSiteChanged,
+    /// The verdict answered with something this build does not know.
+    Unknown,
 }
 
 /// Result of the single per-agent team-memory read verdict (ADR-0196 불변식 4).
@@ -574,49 +630,44 @@ impl TeamMemoryReadVerdict {
     }
 }
 
-/// Single pure verdict: may `agent_member_id` read team memory in `workspace_id`?
-///
-/// Returns [`TeamMemoryReadVerdict::Allow`] ONLY when:
-/// 1. the agent is active in `workspace_id`,
-/// 2. a grant row exists for the exact `(workspace_id, agent_member_id)` pair,
-/// 3. the workspace admin grant is currently live (`granted_at` + `granted_by` set,
-///    `revoked_at` absent), and
-/// 4. the agent's owner has not opted out (`!owner_opted_out`).
-pub fn evaluate_team_memory_read(
-    workspace_id: Uuid,
-    agent_member_id: Uuid,
-    agent_is_active: bool,
-    grant: Option<&AgentTeamMemoryGrant>,
-) -> TeamMemoryReadVerdict {
-    if !agent_is_active {
-        return TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::AgentInactive);
+impl AgentMemoryVerdict {
+    fn read_verdict(&self) -> TeamMemoryReadVerdict {
+        if self.allowed {
+            return TeamMemoryReadVerdict::Allow;
+        }
+        TeamMemoryReadVerdict::Deny(match self.reason {
+            AgentMemoryVerdictReason::AgentNotFound => TeamMemoryReadDenyReason::NoGrant,
+            AgentMemoryVerdictReason::AgentInactive => TeamMemoryReadDenyReason::AgentInactive,
+            AgentMemoryVerdictReason::OwnerOff => TeamMemoryReadDenyReason::OwnerOptedOut,
+            AgentMemoryVerdictReason::AdminOff => TeamMemoryReadDenyReason::AdminGrantRevoked,
+            AgentMemoryVerdictReason::GrantSiteChanged => {
+                TeamMemoryReadDenyReason::GrantSiteChanged
+            }
+            AgentMemoryVerdictReason::NeedsGrant
+            | AgentMemoryVerdictReason::WorkspaceDefaultOwnerCalls => {
+                if self.grant.is_none() {
+                    TeamMemoryReadDenyReason::NoGrant
+                } else {
+                    TeamMemoryReadDenyReason::AdminGrantMissing
+                }
+            }
+            AgentMemoryVerdictReason::DirectGrant
+            | AgentMemoryVerdictReason::TeammateCallNotGranted
+            | AgentMemoryVerdictReason::WorkspaceDefault
+            | AgentMemoryVerdictReason::Unknown => TeamMemoryReadDenyReason::Unknown,
+        })
     }
-    let Some(grant) = grant else {
-        return TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::NoGrant);
-    };
-    if grant.workspace_id != workspace_id || grant.agent_member_id != agent_member_id {
-        return TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::ScopeMismatch);
-    }
-    if grant.granted_at.is_none() || grant.granted_by_member_id.is_none() {
-        return TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::AdminGrantMissing);
-    }
-    if grant.revoked_at.is_some() {
-        return TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::AdminGrantRevoked);
-    }
-    if grant.owner_opted_out {
-        return TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::OwnerOptedOut);
-    }
-    TeamMemoryReadVerdict::Allow
-}
 
-/// Boolean helper over [`evaluate_team_memory_read`].
-pub fn can_agent_read_team_memory(
-    workspace_id: Uuid,
-    agent_member_id: Uuid,
-    agent_is_active: bool,
-    grant: Option<&AgentTeamMemoryGrant>,
-) -> bool {
-    evaluate_team_memory_read(workspace_id, agent_member_id, agent_is_active, grant).is_allowed()
+    /// The four-state status shown for the agent. An agent that reads by the workspace default shows as
+    /// granted (MG9), so a client that does not know the default never shows it as off.
+    fn grant_state(&self) -> TeamMemoryGrantState {
+        match self.reason {
+            AgentMemoryVerdictReason::WorkspaceDefault
+            | AgentMemoryVerdictReason::WorkspaceDefaultOwnerCalls => TeamMemoryGrantState::Granted,
+            AgentMemoryVerdictReason::NeedsGrant => TeamMemoryGrantState::NotGranted,
+            _ => resolve_grant_state(self.grant.as_ref()),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -632,7 +683,8 @@ pub enum TeamMemoryGrantRefusal {
     AgentOwnerRequired,
     /// Reading one agent's team-memory status requires either R55 admin or R56 owner.
     StatusReadNotAllowed,
-    /// R56 resume (`opted_out = false`) requires a currently live admin grant.
+    /// R56 resume (`opted_out = false`) is refused while an administrator has turned the agent off, and
+    /// teammate device delivery needs a live administrator grant.
     AdminGrantRequiredForOwnerResume,
     /// Separate teammate device delivery applies only to a confirmed personal `local_machine` agent.
     DeviceDeliveryRequiresLocalPersonalAgent,
@@ -765,8 +817,18 @@ pub enum AdminGrantTransition {
     NoOp,
     /// Transition from absent/never-granted/revoked → live admin grant (1 audit).
     Grant,
-    /// Transition from live admin grant → revoked (1 audit).
+    /// Transition to turned off by the administrator, granted before or not (1 audit).
     Revoke,
+}
+
+/// Turning off writes unless the administrator already turned this agent off: an agent nobody granted
+/// may still be reading by the workspace default (#8222, ADR-0196 MG2).
+fn decide_admin_turn_off(current: Option<&AgentTeamMemoryGrant>) -> AdminGrantTransition {
+    if current.is_some_and(|grant| grant.revoked_at.is_some()) {
+        AdminGrantTransition::NoOp
+    } else {
+        AdminGrantTransition::Revoke
+    }
 }
 
 /// Decide the R55 admin transition from current grant state.
@@ -781,10 +843,8 @@ pub fn decide_admin_grant_change(
         } else {
             AdminGrantTransition::Grant
         }
-    } else if currently_live {
-        AdminGrantTransition::Revoke
     } else {
-        AdminGrantTransition::NoOp
+        decide_admin_turn_off(current)
     }
 }
 
@@ -803,10 +863,8 @@ pub fn decide_admin_grant_change_for_site(
         } else {
             AdminGrantTransition::Grant
         }
-    } else if currently_live {
-        AdminGrantTransition::Revoke
     } else {
-        AdminGrantTransition::NoOp
+        decide_admin_turn_off(current)
     }
 }
 
@@ -817,22 +875,25 @@ pub enum OwnerOptOutTransition {
     NoOp,
     /// Transition `owner_opted_out`: `false` → `true` (1 audit).
     SetOptedOut,
-    /// Transition `owner_opted_out`: `true` → `false` under a live admin grant (1 audit).
+    /// Transition `owner_opted_out`: `true` → `false` (1 audit).
     ClearOptedOut,
 }
 
 /// Decide the R56 owner transition from current grant state.
 ///
 /// Turning off (`requested_opted_out = true`) is always allowed for the owner.
-/// Resuming (`requested_opted_out = false`) is ONLY allowed while a workspace
-/// admin grant is currently live; if no admin grant exists or the admin has
-/// revoked it, returns [`TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume`].
+/// Resuming (`requested_opted_out = false`) undoes the owner's own turning off. It returns
+/// [`TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume`] while an administrator has turned the
+/// agent off, and, in a workspace that has not decided a default (`workspace_decided = false`), without a
+/// live administrator grant, as before the default existed (ADR-0196 MG1 · MG2). Whether the agent reads
+/// afterwards is the verdict's answer.
 pub fn decide_owner_opt_out_change(
     current: Option<&AgentTeamMemoryGrant>,
+    workspace_decided: bool,
     requested_opted_out: bool,
 ) -> Result<OwnerOptOutTransition, TeamMemoryGrantRefusal> {
     let currently_opted_out = current.is_some_and(|grant| grant.owner_opted_out);
-    let admin_grant_live = current.is_some_and(AgentTeamMemoryGrant::is_admin_grant_live);
+    let admin_turned_off = current.is_some_and(|grant| grant.revoked_at.is_some());
 
     if requested_opted_out {
         if currently_opted_out {
@@ -841,7 +902,8 @@ pub fn decide_owner_opt_out_change(
         return Ok(OwnerOptOutTransition::SetOptedOut);
     }
 
-    if !admin_grant_live {
+    let admin_grant_live = current.is_some_and(AgentTeamMemoryGrant::is_admin_grant_live);
+    if admin_turned_off || !(workspace_decided || admin_grant_live) {
         return Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume);
     }
     if !currently_opted_out {
@@ -1233,7 +1295,10 @@ pub async fn lock_team_memory_agent_in_tx(
 }
 
 /// Read the raw grant row for `(workspace_id, agent_member_id)` inside a tenant tx.
-pub async fn load_team_memory_grant_in_tx(
+///
+/// Write paths only: they decide a transition from what is stored. Whether the agent may read is
+/// [`agent_memory_verdict_in_tx`]'s answer.
+async fn load_team_memory_grant_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
@@ -1257,71 +1322,135 @@ pub async fn load_team_memory_grant_in_tx(
     row.as_ref().map(grant_from_table_row).transpose()
 }
 
-/// DB-backed verdict for the admin/owner routes and future memory tools. D7
-/// serving uses its SQL twin `mem_run_team_memory_ok` (#7353), kept equal by
-/// `the_sql_verdict_matches_the_rust_verdict`.
-/// (ADR-0196 불변식 4).
+/// What a one-by-one change has to know of the workspace default, read with the row held.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct HeldWorkspaceDefault {
+    /// The workspace decided on or off. `false` = no row: everything answers as before the default
+    /// existed (ADR-0196 MG1).
+    decided: bool,
+    /// The time of the last "turn every agent off".
+    last_all_off_at: Option<DateTime<Utc>>,
+}
+
+/// Read the workspace default and hold its row `FOR SHARE`. Every one-by-one grant or turning off calls
+/// this **before** locking the agent, so it falls on one side of a concurrent "turn every agent off"
+/// (ADR-0196 MG9).
+async fn share_lock_workspace_default_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<HeldWorkspaceDefault, DbError> {
+    let last_all_off_at: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
+        "SELECT last_all_off_at FROM workspace_agent_memory_default \
+          WHERE workspace_id = $1 FOR SHARE",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(HeldWorkspaceDefault {
+        decided: last_all_off_at.is_some(),
+        last_all_off_at: last_all_off_at.flatten(),
+    })
+}
+
+/// The stored row without a grant that "turn every agent off" already ended: such a grant has to be
+/// given again, and nothing may be built on top of it. Equal times mean ended (ADR-0196 MG2).
+fn unless_ended_by_all_off(
+    grant: Option<&AgentTeamMemoryGrant>,
+    last_all_off_at: Option<DateTime<Utc>>,
+) -> Option<&AgentTeamMemoryGrant> {
+    grant.filter(|grant| match (grant.granted_at, last_all_off_at) {
+        (Some(granted_at), Some(all_off_at)) => granted_at > all_off_at,
+        _ => true,
+    })
+}
+
+/// The grant columns of `v.grant_row`, under the names [`grant_from_joined_row`] reads.
+const VERDICT_GRANT_COLUMNS: &str = "(v.grant_row).workspace_id AS g_workspace_id, \
+     (v.grant_row).granted_by_member_id AS g_granted_by_member_id, \
+     (v.grant_row).granted_at AS g_granted_at, \
+     (v.grant_row).revoked_by_member_id AS g_revoked_by_member_id, \
+     (v.grant_row).revoked_at AS g_revoked_at, \
+     (v.grant_row).owner_opted_out AS g_owner_opted_out, \
+     (v.grant_row).owner_opted_out_by AS g_owner_opted_out_by, \
+     (v.grant_row).owner_opted_out_at AS g_owner_opted_out_at, \
+     (v.grant_row).approved_execution_place AS g_approved_execution_place, \
+     (v.grant_row).approved_connection_id AS g_approved_connection_id, \
+     (v.grant_row).approved_device_id AS g_approved_device_id, \
+     (v.grant_row).approved_model_fingerprint AS g_approved_model_fingerprint, \
+     (v.grant_row).teammate_device_delivery_allowed AS g_teammate_device_delivery_allowed, \
+     (v.grant_row).teammate_device_delivery_by AS g_teammate_device_delivery_by, \
+     (v.grant_row).teammate_device_delivery_at AS g_teammate_device_delivery_at, \
+     (v.grant_row).teammate_device_delivery_device_id AS g_teammate_device_delivery_device_id, \
+     (v.grant_row).teammate_device_delivery_model AS g_teammate_device_delivery_model, \
+     (v.grant_row).teammate_device_delivery_connection_id \
+       AS g_teammate_device_delivery_connection_id";
+
+fn verdict_from_row(
+    row: &sqlx::postgres::PgRow,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<AgentMemoryVerdict, DbError> {
+    let reason = AgentMemoryVerdictReason::from_db(row.try_get("v_reason")?);
+    let allowed: bool = row.try_get("v_allowed")?;
+    Ok(AgentMemoryVerdict {
+        allowed: allowed && reason != AgentMemoryVerdictReason::Unknown,
+        reason,
+        teammate_device_delivery: row.try_get("v_teammate_device_delivery")?,
+        grant: grant_from_joined_row(row, workspace_id, agent_member_id)?,
+    })
+}
+
+/// Ask the one verdict (`public.mem_agent_memory_verdict`, ADR-0196 MG9) whether an agent may read
+/// team memory, for "anyone": a personal agent the default reaches answers yes with
+/// [`AgentMemoryVerdictReason::WorkspaceDefaultOwnerCalls`]. Serving asks the same function per run.
 ///
-/// Must run inside a tenant-scoped transaction (`SET LOCAL app.workspace_id = $1`).
-/// Immediately reflects committed grant, revoke, opt-out, and resume writes with
-/// zero caching.
+/// Must run inside a tenant-scoped transaction (`SET LOCAL app.workspace_id = $1`). Reads what is
+/// committed now; nothing is cached. `agent_default_ok` is the operator's switch
+/// ([`crate::MemoryOperatorSwitches::agent_default_enabled`]).
+pub async fn agent_memory_verdict_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    agent_default_ok: bool,
+) -> Result<AgentMemoryVerdict, DbError> {
+    let row = sqlx::query(&format!(
+        "SELECT v.allowed AS v_allowed, v.reason AS v_reason, \
+                v.teammate_device_delivery AS v_teammate_device_delivery, {VERDICT_GRANT_COLUMNS} \
+           FROM public.mem_agent_memory_verdict($1, $2, NULL, true, $3) v"
+    ))
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(agent_default_ok)
+    .fetch_one(&mut *conn)
+    .await?;
+    verdict_from_row(&row, workspace_id, agent_member_id)
+}
+
+/// [`agent_memory_verdict_in_tx`] as allow or a closed refusal.
 pub async fn evaluate_agent_team_memory_read_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
+    agent_default_ok: bool,
 ) -> Result<TeamMemoryReadVerdict, DbError> {
-    let row = sqlx::query(
-        "SELECT (m.status = 'active' AND m.deleted_at IS NULL) AS agent_active, \
-                g.workspace_id AS g_workspace_id, \
-                g.granted_by_member_id AS g_granted_by_member_id, \
-                g.granted_at AS g_granted_at, \
-                g.revoked_by_member_id AS g_revoked_by_member_id, \
-                g.revoked_at AS g_revoked_at, \
-                g.owner_opted_out AS g_owner_opted_out, \
-                g.owner_opted_out_by AS g_owner_opted_out_by, \
-                g.owner_opted_out_at AS g_owner_opted_out_at \
-           FROM member m \
-           JOIN agent a \
-             ON a.workspace_id = m.workspace_id \
-            AND a.member_id = m.id \
-           LEFT JOIN agent_team_memory_grant g \
-             ON g.workspace_id = m.workspace_id \
-            AND g.agent_member_id = m.id \
-          WHERE m.workspace_id = $1 \
-            AND m.id = $2 \
-            AND m.kind = 'agent' \
-            AND m.deleted_at IS NULL",
+    Ok(
+        agent_memory_verdict_in_tx(conn, workspace_id, agent_member_id, agent_default_ok)
+            .await?
+            .read_verdict(),
     )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-
-    let Some(row) = row else {
-        return Ok(TeamMemoryReadVerdict::Deny(
-            TeamMemoryReadDenyReason::NoGrant,
-        ));
-    };
-    let agent_active: bool = row.try_get("agent_active")?;
-    let grant = grant_from_joined_row(&row, workspace_id, agent_member_id)?;
-    Ok(evaluate_team_memory_read(
-        workspace_id,
-        agent_member_id,
-        agent_active,
-        grant.as_ref(),
-    ))
 }
 
-/// Boolean DB-backed verdict helper over [`evaluate_agent_team_memory_read_in_tx`].
+/// Only the yes or no of [`agent_memory_verdict_in_tx`].
 pub async fn can_agent_read_team_memory_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
+    agent_default_ok: bool,
 ) -> Result<bool, DbError> {
     Ok(
-        evaluate_agent_team_memory_read_in_tx(conn, workspace_id, agent_member_id)
+        agent_memory_verdict_in_tx(conn, workspace_id, agent_member_id, agent_default_ok)
             .await?
-            .is_allowed(),
+            .allowed,
     )
 }
 
@@ -1353,11 +1482,12 @@ async fn load_views_with_policy_in_tx(
     agent_filter: Option<Uuid>,
     viewer_member_id: Uuid,
     viewer_is_workspace_admin: bool,
+    agent_default_ok: bool,
     policy: TeamMemoryGrantModelPolicy,
 ) -> Result<Vec<AgentTeamMemoryGrantView>, DbError> {
-    let rows = sqlx::query(
+    let rows = sqlx::query(&format!(
         "SELECT m.id AS agent_id, m.handle, m.display_name, m.status::text AS member_status, \
-                a.invocation_scope, a.subscription_harness, a.subscription_device_id, \
+                a.invocation_scope, a.subscription_harness, \
                 a.owner_human_id, \
                 a.uses_owner_key, a.personal_agent, \
                 a.model AS base_model, a.model_source, \
@@ -1428,32 +1558,8 @@ async fn load_views_with_policy_in_tx(
                 (SELECT co.display_name FROM member co \
                   WHERE co.workspace_id = m.workspace_id AND co.id = a.co_managing_owner_id) \
                   AS co_owner_display_name, \
-                (SELECT hc.id FROM hosted_agent_connection hc \
-                  WHERE hc.workspace_id = m.workspace_id \
-                    AND hc.agent_member_id = m.id \
-                    AND hc.status <> 'disconnected' \
-                  ORDER BY CASE WHEN hc.status = 'active' THEN 0 ELSE 1 END, \
-                           hc.proved_at DESC NULLS LAST, \
-                           hc.id DESC \
-                  LIMIT 1) AS live_conn_id, \
-                g.workspace_id AS g_workspace_id, \
-                g.granted_by_member_id AS g_granted_by_member_id, \
-                g.granted_at AS g_granted_at, \
-                g.revoked_by_member_id AS g_revoked_by_member_id, \
-                g.revoked_at AS g_revoked_at, \
-                g.owner_opted_out AS g_owner_opted_out, \
-                g.owner_opted_out_by AS g_owner_opted_out_by, \
-                g.owner_opted_out_at AS g_owner_opted_out_at, \
-                g.approved_execution_place AS g_approved_execution_place, \
-                g.approved_connection_id AS g_approved_connection_id, \
-                g.approved_device_id AS g_approved_device_id, \
-                g.approved_model_fingerprint AS g_approved_model_fingerprint, \
-                g.teammate_device_delivery_allowed AS g_teammate_device_delivery_allowed, \
-                g.teammate_device_delivery_by AS g_teammate_device_delivery_by, \
-                g.teammate_device_delivery_at AS g_teammate_device_delivery_at, \
-                g.teammate_device_delivery_device_id AS g_teammate_device_delivery_device_id, \
-                g.teammate_device_delivery_model AS g_teammate_device_delivery_model, \
-                g.teammate_device_delivery_connection_id AS g_teammate_device_delivery_connection_id \
+                v.allowed AS v_allowed, v.reason AS v_reason, \
+                v.teammate_device_delivery AS v_teammate_device_delivery, {VERDICT_GRANT_COLUMNS} \
            FROM member m \
            JOIN agent a \
              ON a.workspace_id = m.workspace_id \
@@ -1467,17 +1573,17 @@ async fn load_views_with_policy_in_tx(
              ON op_pin.workspace_id = m.workspace_id \
             AND op_pin.agent_member_id = m.id \
             AND op_pin.kind = 'operator_env' \
-           LEFT JOIN agent_team_memory_grant g \
-             ON g.workspace_id = m.workspace_id \
-            AND g.agent_member_id = m.id \
+          CROSS JOIN LATERAL public.mem_agent_memory_verdict( \
+                       m.workspace_id, m.id, NULL, true, $3) v \
           WHERE m.workspace_id = $1 AND ($2::uuid IS NULL OR m.id = $2) \
             AND m.kind = 'agent' \
             AND m.deleted_at IS NULL \
             AND m.status::text <> 'deleted' \
-          ORDER BY m.created_at ASC, m.id ASC",
-    )
+          ORDER BY m.created_at ASC, m.id ASC"
+    ))
     .bind(workspace_id)
     .bind(agent_filter)
+    .bind(agent_default_ok)
     .fetch_all(&mut *conn)
     .await?;
 
@@ -1491,8 +1597,6 @@ async fn load_views_with_policy_in_tx(
         let invocation_scope: String = row.try_get("invocation_scope")?;
         let raw_harness: Option<String> = row.try_get("subscription_harness")?;
         let harness = raw_harness.as_deref().and_then(SubscriptionHarness::parse);
-        let subscription_device_id: Option<String> = row.try_get("subscription_device_id")?;
-        let live_conn_id: Option<Uuid> = row.try_get("live_conn_id")?;
         let personal_agent: bool = row.try_get("personal_agent")?;
         let uses_owner_key: bool = row.try_get("uses_owner_key")?;
         let base_model: String = row.try_get("base_model")?;
@@ -1552,8 +1656,18 @@ async fn load_views_with_policy_in_tx(
             Some((id, name))
         });
 
-        let grant = grant_from_joined_row(row, workspace_id, agent_member_id)?;
-        let grant_state = resolve_grant_state(grant.as_ref());
+        let verdict = verdict_from_row(row, workspace_id, agent_member_id)?;
+        let grant_state = verdict.grant_state();
+        // What the screen shows is the verdict, never a second reading of the row: a grant that "turn
+        // every agent off" ended names nobody, and neither does the workspace default (MG9).
+        let can_read_team_memory = verdict.allowed;
+        let teammate_device_delivery_effective =
+            verdict.allowed && verdict.teammate_device_delivery;
+        let grant = if verdict.reason.without_direct_grant() {
+            None
+        } else {
+            verdict.grant
+        };
         let model_license_owner = resolve_model_license_owner(
             uses_owner_key,
             personal_agent,
@@ -1628,67 +1742,6 @@ async fn load_views_with_policy_in_tx(
                 personal_external_teammates_open,
             )
         };
-        let is_local_machine =
-            personal_agent || subscription_device_id.is_some() || execution_mode == "member_host";
-        let live_device_id = if is_local_machine {
-            Some(
-                subscription_device_id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("member_host")
-                    .to_string(),
-            )
-        } else {
-            None
-        };
-        let live_model_fp = {
-            let parts: Vec<&str> = [
-                raw_harness
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty()),
-                Some(base_model.trim()).filter(|s| !s.is_empty()),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
-            if parts.is_empty() {
-                "unknown".to_string()
-            } else {
-                parts.join(":")
-            }
-        };
-        let live_site = LiveExecutionSiteBinding {
-            execution_place: if is_local_machine {
-                "local_machine"
-            } else if live_conn_id.is_some() {
-                "external_connection"
-            } else {
-                "server"
-            }
-            .to_string(),
-            connection_id: live_conn_id,
-            device_id: live_device_id,
-            model_fingerprint: live_model_fp,
-            is_local_personal: is_local_machine
-                && axes.classification_status == AgentClassificationStatus::Classified
-                && axes.classification == Some(AgentClassification::Personal),
-        };
-        let base_can_read = can_agent_read_team_memory(
-            workspace_id,
-            agent_member_id,
-            status == "active",
-            grant.as_ref(),
-        );
-        let can_read_team_memory = base_can_read
-            && grant
-                .as_ref()
-                .is_some_and(|g| g.off_server_binding_matches(&live_site));
-        let teammate_device_delivery_effective = status == "active"
-            && grant
-                .as_ref()
-                .is_some_and(|g| g.teammate_device_delivery_matches(&live_site));
 
         views.push(AgentTeamMemoryGrantView {
             agent_member_id,
@@ -1720,11 +1773,13 @@ pub async fn list_agent_team_memory_grants_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     viewer_member_id: Uuid,
+    agent_default_ok: bool,
 ) -> Result<Vec<AgentTeamMemoryGrantView>, DbError> {
     list_agent_team_memory_grants_with_policy_in_tx(
         conn,
         workspace_id,
         viewer_member_id,
+        agent_default_ok,
         TeamMemoryGrantModelPolicy::CURRENT,
     )
     .await
@@ -1736,9 +1791,19 @@ pub async fn list_agent_team_memory_grants_with_policy_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     viewer_member_id: Uuid,
+    agent_default_ok: bool,
     policy: TeamMemoryGrantModelPolicy,
 ) -> Result<Vec<AgentTeamMemoryGrantView>, DbError> {
-    load_views_with_policy_in_tx(conn, workspace_id, None, viewer_member_id, true, policy).await
+    load_views_with_policy_in_tx(
+        conn,
+        workspace_id,
+        None,
+        viewer_member_id,
+        true,
+        agent_default_ok,
+        policy,
+    )
+    .await
 }
 
 /// Read one agent's team-memory grant status inside a tenant transaction.
@@ -1752,6 +1817,7 @@ pub async fn get_agent_team_memory_grant_view_in_tx(
     agent_member_id: Uuid,
     viewer_member_id: Uuid,
     viewer_is_workspace_admin: bool,
+    agent_default_ok: bool,
 ) -> Result<Option<AgentTeamMemoryGrantView>, DbError> {
     get_agent_team_memory_grant_view_with_policy_in_tx(
         conn,
@@ -1759,6 +1825,7 @@ pub async fn get_agent_team_memory_grant_view_in_tx(
         agent_member_id,
         viewer_member_id,
         viewer_is_workspace_admin,
+        agent_default_ok,
         TeamMemoryGrantModelPolicy::CURRENT,
     )
     .await
@@ -1771,6 +1838,7 @@ pub async fn get_agent_team_memory_grant_view_with_policy_in_tx(
     agent_member_id: Uuid,
     viewer_member_id: Uuid,
     viewer_is_workspace_admin: bool,
+    agent_default_ok: bool,
     policy: TeamMemoryGrantModelPolicy,
 ) -> Result<Option<AgentTeamMemoryGrantView>, DbError> {
     Ok(load_views_with_policy_in_tx(
@@ -1779,6 +1847,7 @@ pub async fn get_agent_team_memory_grant_view_with_policy_in_tx(
         Some(agent_member_id),
         viewer_member_id,
         viewer_is_workspace_admin,
+        agent_default_ok,
         policy,
     )
     .await?
@@ -1789,16 +1858,21 @@ pub async fn get_agent_team_memory_grant_view_with_policy_in_tx(
 /// Apply an already-authorized R55 workspace-admin grant (`allow = true`) or
 /// revoke (`allow = false`) inside a tenant transaction.
 ///
-/// Locks the target `agent` row first (`FOR UPDATE OF a`) so concurrent calls
-/// serialize cleanly and duplicate requests become idempotent no-ops with zero
-/// writes and zero audits.
+/// Turning off works on an agent nobody granted, too, and the returned view is the
+/// verdict re-read after the write (#8222, ADR-0196 MG2).
+///
+/// Locks the workspace default (`FOR SHARE`), then the target `agent` row (`FOR UPDATE
+/// OF a`), so concurrent calls serialize cleanly and duplicate requests become
+/// idempotent no-ops with zero writes and zero audits.
 pub async fn apply_admin_team_memory_grant_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
     admin_member_id: Uuid,
     allow: bool,
+    agent_default_ok: bool,
 ) -> Result<Result<TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal>, DbError> {
+    let default = share_lock_workspace_default_in_tx(conn, workspace_id).await?;
     let Some(_locked) = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?
     else {
         return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
@@ -1811,7 +1885,12 @@ pub async fn apply_admin_team_memory_grant_in_tx(
     };
 
     let current = load_team_memory_grant_in_tx(conn, workspace_id, agent_member_id).await?;
-    let transition = decide_admin_grant_change_for_site(current.as_ref(), &live_site, allow);
+    let judged = if allow {
+        unless_ended_by_all_off(current.as_ref(), default.last_all_off_at)
+    } else {
+        current.as_ref()
+    };
+    let transition = decide_admin_grant_change_for_site(judged, &live_site, allow);
     let audit_kind = match transition {
         AdminGrantTransition::NoOp => None,
         AdminGrantTransition::Grant => {
@@ -1848,14 +1927,16 @@ pub async fn apply_admin_team_memory_grant_in_tx(
         }
         AdminGrantTransition::Revoke => {
             sqlx::query(
-                "UPDATE agent_team_memory_grant \
-                    SET revoked_by_member_id = $3, \
-                        revoked_at = GREATEST(clock_timestamp(), granted_at), \
+                "INSERT INTO agent_team_memory_grant \
+                   (workspace_id, agent_member_id, revoked_by_member_id, revoked_at, \
+                    revoked_reason, updated_at) \
+                 VALUES ($1, $2, $3, clock_timestamp(), 'person', clock_timestamp()) \
+                 ON CONFLICT (workspace_id, agent_member_id) DO UPDATE \
+                    SET revoked_by_member_id = EXCLUDED.revoked_by_member_id, \
+                        revoked_at = GREATEST(clock_timestamp(), agent_team_memory_grant.granted_at), \
+                        revoked_reason = EXCLUDED.revoked_reason, \
                         updated_at = clock_timestamp() \
-                  WHERE workspace_id = $1 \
-                    AND agent_member_id = $2 \
-                    AND granted_at IS NOT NULL \
-                    AND revoked_at IS NULL",
+                  WHERE agent_team_memory_grant.revoked_at IS NULL",
             )
             .bind(workspace_id)
             .bind(agent_member_id)
@@ -1872,6 +1953,7 @@ pub async fn apply_admin_team_memory_grant_in_tx(
         agent_member_id,
         admin_member_id,
         true,
+        agent_default_ok,
     )
     .await?
     else {
@@ -1884,7 +1966,8 @@ pub async fn apply_admin_team_memory_grant_in_tx(
 /// Apply an already-authorized R55/R57 workspace-admin update to separate teammate-invoked
 /// team-memory delivery for a confirmed personal `local_machine` agent (#7788).
 ///
-/// Locks the target `agent` row first (`FOR UPDATE OF a`) so concurrent calls serialize cleanly
+/// Locks the workspace default and then the target `agent` row (`FOR UPDATE OF a`) so concurrent calls
+/// serialize cleanly
 /// and duplicate requests are idempotent no-ops (`audit_kind = None`).
 pub async fn apply_admin_teammate_device_delivery_in_tx(
     conn: &mut PgConnection,
@@ -1892,7 +1975,9 @@ pub async fn apply_admin_teammate_device_delivery_in_tx(
     agent_member_id: Uuid,
     admin_member_id: Uuid,
     allowed: bool,
+    agent_default_ok: bool,
 ) -> Result<Result<TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal>, DbError> {
+    let default = share_lock_workspace_default_in_tx(conn, workspace_id).await?;
     let Some(_locked) = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?
     else {
         return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
@@ -1907,7 +1992,11 @@ pub async fn apply_admin_teammate_device_delivery_in_tx(
     let current = load_team_memory_grant_in_tx(conn, workspace_id, agent_member_id).await?;
     let transition = match decide_teammate_device_delivery_change_for_site(
         &live_site,
-        current.as_ref(),
+        if allowed {
+            unless_ended_by_all_off(current.as_ref(), default.last_all_off_at)
+        } else {
+            current.as_ref()
+        },
         allowed,
     ) {
         Ok(transition) => transition,
@@ -1969,6 +2058,7 @@ pub async fn apply_admin_teammate_device_delivery_in_tx(
         agent_member_id,
         admin_member_id,
         true,
+        agent_default_ok,
     )
     .await?
     else {
@@ -1981,7 +2071,7 @@ pub async fn apply_admin_teammate_device_delivery_in_tx(
 /// Apply an R56 owner opt-out (`opted_out = true`) or resume (`opted_out = false`)
 /// inside a tenant transaction.
 ///
-/// Locks the target `agent` row first, verifies [`authorize_team_memory_owner`]
+/// Locks the workspace default, then the target `agent` row, verifies [`authorize_team_memory_owner`]
 /// against the locked effective owner, and enforces [`decide_owner_opt_out_change`]
 /// before issuing any write.
 #[allow(clippy::too_many_arguments)]
@@ -1996,7 +2086,9 @@ pub async fn apply_owner_team_memory_opt_out_in_tx(
     actor_qualification: Option<MemberQualificationFacts>,
     actor_is_workspace_admin: bool,
     requested_opted_out: bool,
+    agent_default_ok: bool,
 ) -> Result<Result<TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal>, DbError> {
+    let default = share_lock_workspace_default_in_tx(conn, workspace_id).await?;
     let locked = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?;
     let effective_agent_owner_id = locked.as_ref().and_then(|target| target.effective_owner_id);
 
@@ -2017,10 +2109,11 @@ pub async fn apply_owner_team_memory_opt_out_in_tx(
     }
 
     let current = load_team_memory_grant_in_tx(conn, workspace_id, agent_member_id).await?;
-    let transition = match decide_owner_opt_out_change(current.as_ref(), requested_opted_out) {
-        Ok(transition) => transition,
-        Err(refusal) => return Ok(Err(refusal)),
-    };
+    let transition =
+        match decide_owner_opt_out_change(current.as_ref(), default.decided, requested_opted_out) {
+            Ok(transition) => transition,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
 
     let audit_kind = match transition {
         OwnerOptOutTransition::NoOp => None,
@@ -2053,7 +2146,6 @@ pub async fn apply_owner_team_memory_opt_out_in_tx(
                         updated_at = clock_timestamp() \
                   WHERE workspace_id = $1 \
                     AND agent_member_id = $2 \
-                    AND granted_at IS NOT NULL \
                     AND revoked_at IS NULL \
                     AND owner_opted_out = true",
             )
@@ -2071,6 +2163,7 @@ pub async fn apply_owner_team_memory_opt_out_in_tx(
         agent_member_id,
         actor_member_id,
         actor_is_workspace_admin,
+        agent_default_ok,
     )
     .await?
     else {
@@ -2341,30 +2434,25 @@ pub async fn notify_granter_on_teammate_call_enabled_in_tx(
         return Ok(None);
     }
 
-    let row = sqlx::query(
+    // The stored facts, not `allowed`: whoever granted it is told even while the owner has it off or the
+    // device changed, as before. The workspace default has nobody to tell (ADR-0196 MG3).
+    let row = sqlx::query(&format!(
         "SELECT m.display_name, \
                 (m.status = 'active' AND m.deleted_at IS NULL) AS agent_active, \
                 a.classification, a.classification_status, \
-                g.workspace_id AS g_workspace_id, \
-                g.granted_by_member_id AS g_granted_by_member_id, \
-                g.granted_at AS g_granted_at, \
-                g.revoked_by_member_id AS g_revoked_by_member_id, \
-                g.revoked_at AS g_revoked_at, \
-                g.owner_opted_out AS g_owner_opted_out, \
-                g.owner_opted_out_by AS g_owner_opted_out_by, \
-                g.owner_opted_out_at AS g_owner_opted_out_at \
+                v.allowed AS v_allowed, v.reason AS v_reason, \
+                v.teammate_device_delivery AS v_teammate_device_delivery, {VERDICT_GRANT_COLUMNS} \
            FROM member m \
            JOIN agent a \
              ON a.workspace_id = m.workspace_id \
             AND a.member_id = m.id \
-           LEFT JOIN agent_team_memory_grant g \
-             ON g.workspace_id = m.workspace_id \
-            AND g.agent_member_id = m.id \
+          CROSS JOIN LATERAL public.mem_agent_memory_verdict( \
+                       m.workspace_id, m.id, NULL, true, false) v \
           WHERE m.workspace_id = $1 \
             AND m.id = $2 \
             AND m.kind = 'agent' \
-            AND m.deleted_at IS NULL",
-    )
+            AND m.deleted_at IS NULL"
+    ))
     .bind(workspace_id)
     .bind(agent_member_id)
     .fetch_optional(&mut *conn)
@@ -2381,7 +2469,12 @@ pub async fn notify_granter_on_teammate_call_enabled_in_tx(
         parse_stored_classification(stored_classification.as_deref(), &stored_status);
     let is_personal = classification_status == AgentClassificationStatus::Classified
         && classification == Some(AgentClassification::Personal);
-    let grant = grant_from_joined_row(&row, workspace_id, agent_member_id)?;
+    let verdict = verdict_from_row(&row, workspace_id, agent_member_id)?;
+    let grant = if verdict.reason.without_direct_grant() {
+        None
+    } else {
+        verdict.grant
+    };
 
     let Some(granter_id) =
         decide_teammate_call_grant_notice(is_personal, agent_active, grant.as_ref(), turned_on)
@@ -2534,7 +2627,6 @@ mod tests {
     const WS_A: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0001);
     const WS_B: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0002);
     const AGENT_1: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0101);
-    const AGENT_2: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0102);
     const ADMIN: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0201);
     const OWNER: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0202);
     const OTHER_HUMAN: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0203);
@@ -2573,88 +2665,146 @@ mod tests {
         }
     }
 
+    /// The SQL verdict's codes, one by one: what the status shows and why it refuses. The decision
+    /// itself is measured on a real database (`workspace_agent_memory_default_pg`).
     #[test]
-    fn verdict_defaults_false_isolates_agents_and_workspaces_and_respects_revoke_and_opt_out() {
-        // Acceptance #2: missing row (newly added personal or team agent) -> false.
-        assert_eq!(
-            evaluate_team_memory_read(WS_A, AGENT_1, true, None),
-            TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::NoGrant)
-        );
-        assert!(!can_agent_read_team_memory(WS_A, AGENT_1, true, None));
+    fn verdict_codes_map_to_the_shown_state_and_a_closed_refusal() {
+        use AgentMemoryVerdictReason as Reason;
+        let live = live_grant(WS_A, AGENT_1);
+        let mut owner_off = live.clone();
+        owner_off.owner_opted_out = true;
+        let mut admin_off = live.clone();
+        admin_off.revoked_at = Some(Utc::now());
+        for (code, reason, allowed, grant, state, refusal) in [
+            (
+                "agent_not_found",
+                Reason::AgentNotFound,
+                false,
+                None,
+                "not_granted",
+                Some(TeamMemoryReadDenyReason::NoGrant),
+            ),
+            (
+                "agent_inactive",
+                Reason::AgentInactive,
+                false,
+                Some(&live),
+                "granted",
+                Some(TeamMemoryReadDenyReason::AgentInactive),
+            ),
+            (
+                "owner_off",
+                Reason::OwnerOff,
+                false,
+                Some(&owner_off),
+                "owner_opted_out",
+                Some(TeamMemoryReadDenyReason::OwnerOptedOut),
+            ),
+            (
+                "admin_off",
+                Reason::AdminOff,
+                false,
+                Some(&admin_off),
+                "revoked",
+                Some(TeamMemoryReadDenyReason::AdminGrantRevoked),
+            ),
+            (
+                "direct_grant",
+                Reason::DirectGrant,
+                true,
+                Some(&live),
+                "granted",
+                None,
+            ),
+            (
+                "grant_site_changed",
+                Reason::GrantSiteChanged,
+                false,
+                Some(&live),
+                "granted",
+                Some(TeamMemoryReadDenyReason::GrantSiteChanged),
+            ),
+            (
+                "workspace_default",
+                Reason::WorkspaceDefault,
+                true,
+                None,
+                "granted",
+                None,
+            ),
+            (
+                "workspace_default_owner_calls",
+                Reason::WorkspaceDefaultOwnerCalls,
+                true,
+                None,
+                "granted",
+                None,
+            ),
+            (
+                "needs_grant",
+                Reason::NeedsGrant,
+                false,
+                None,
+                "not_granted",
+                Some(TeamMemoryReadDenyReason::NoGrant),
+            ),
+            // Ended by "turn every agent off": the old grant is still stored and shows as nothing.
+            (
+                "needs_grant",
+                Reason::NeedsGrant,
+                false,
+                Some(&live),
+                "not_granted",
+                Some(TeamMemoryReadDenyReason::AdminGrantMissing),
+            ),
+            (
+                "a code from a later build",
+                Reason::Unknown,
+                false,
+                None,
+                "not_granted",
+                Some(TeamMemoryReadDenyReason::Unknown),
+            ),
+        ] {
+            assert_eq!(AgentMemoryVerdictReason::from_db(code), reason);
+            let verdict = AgentMemoryVerdict {
+                allowed,
+                reason,
+                teammate_device_delivery: false,
+                grant: grant.cloned(),
+            };
+            assert_eq!(verdict.grant_state().as_str(), state, "{code}");
+            assert_eq!(
+                verdict.read_verdict(),
+                refusal.map_or(TeamMemoryReadVerdict::Allow, TeamMemoryReadVerdict::Deny),
+                "{code}"
+            );
+        }
+    }
 
-        // Acceptance #1: granted agent in WS_A -> true; sibling agent in WS_A -> false;
-        // same agent in WS_B -> false (grant never crosses workspaces).
-        let grant_a1 = live_grant(WS_A, AGENT_1);
-        assert_eq!(
-            evaluate_team_memory_read(WS_A, AGENT_1, true, Some(&grant_a1)),
-            TeamMemoryReadVerdict::Allow
-        );
-        assert!(can_agent_read_team_memory(
-            WS_A,
-            AGENT_1,
-            true,
-            Some(&grant_a1)
-        ));
-        assert_eq!(
-            evaluate_team_memory_read(WS_A, AGENT_2, true, Some(&grant_a1)),
-            TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::ScopeMismatch)
-        );
-        assert_eq!(
-            evaluate_team_memory_read(WS_B, AGENT_1, true, Some(&grant_a1)),
-            TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::ScopeMismatch)
-        );
-
-        // Inactive/suspended agent fails closed even with a live grant row.
-        assert_eq!(
-            evaluate_team_memory_read(WS_A, AGENT_1, false, Some(&grant_a1)),
-            TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::AgentInactive)
-        );
-
-        // Revoked admin grant -> false.
-        let mut revoked = grant_a1.clone();
-        revoked.revoked_by_member_id = Some(ADMIN);
-        revoked.revoked_at = Some(Utc::now());
-        assert_eq!(
-            evaluate_team_memory_read(WS_A, AGENT_1, true, Some(&revoked)),
-            TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::AdminGrantRevoked)
-        );
-
-        // Owner opted out while admin grant is live -> false.
-        let mut opted_out = grant_a1;
-        opted_out.owner_opted_out = true;
-        opted_out.owner_opted_out_by = Some(OWNER);
-        opted_out.owner_opted_out_at = Some(Utc::now());
-        assert_eq!(
-            evaluate_team_memory_read(WS_A, AGENT_1, true, Some(&opted_out)),
-            TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::OwnerOptedOut)
-        );
-
-        // Owner opted out before any admin grant -> false (AdminGrantMissing).
-        let opted_out_only = AgentTeamMemoryGrant {
-            workspace_id: WS_A,
-            agent_member_id: AGENT_1,
-            granted_by_member_id: None,
-            granted_at: None,
-            revoked_by_member_id: None,
-            revoked_at: None,
-            owner_opted_out: true,
-            owner_opted_out_by: Some(OWNER),
-            owner_opted_out_at: Some(Utc::now()),
-            approved_execution_place: None,
-            approved_connection_id: None,
-            approved_device_id: None,
-            approved_model_fingerprint: None,
-            teammate_device_delivery_allowed: false,
-            teammate_device_delivery_by: None,
-            teammate_device_delivery_at: None,
-            teammate_device_delivery_device_id: None,
-            teammate_device_delivery_model: None,
-            teammate_device_delivery_connection_id: None,
-        };
-        assert_eq!(
-            evaluate_team_memory_read(WS_A, AGENT_1, true, Some(&opted_out_only)),
-            TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::AdminGrantMissing)
-        );
+    /// "Turn every agent off" ends the grants before it, and a grant of the same instant (ADR-0196 MG2).
+    #[test]
+    fn a_grant_not_later_than_the_last_all_off_has_to_be_given_again() {
+        let grant = live_grant(WS_A, AGENT_1);
+        let granted_at = grant.granted_at.expect("granted");
+        let tick = chrono::Duration::microseconds(1);
+        for (all_off_at, counts) in [
+            (None, true),
+            (Some(granted_at - tick), true),
+            (Some(granted_at), false),
+            (Some(granted_at + tick), false),
+        ] {
+            let judged = unless_ended_by_all_off(Some(&grant), all_off_at);
+            assert_eq!(judged.is_some(), counts, "{all_off_at:?}");
+            assert_eq!(
+                decide_admin_grant_change(judged, true),
+                if counts {
+                    AdminGrantTransition::NoOp
+                } else {
+                    AdminGrantTransition::Grant
+                }
+            );
+        }
     }
 
     /// Acceptance #3: workspace owner/admin succeeds; all seven negative roles are refused.
@@ -2778,18 +2928,37 @@ mod tests {
     }
 
     /// Acceptance #4: owner can turn off, can resume ONLY while admin grant is live,
-    /// and resuming after admin revocation (or before any grant) is refused.
-    /// Removing `if !admin_grant_live` makes the last two assertions immediately red.
+    /// and resuming after an admin turned the agent off is refused.
+    /// Removing `if admin_turned_off` makes the last two assertions immediately red.
     #[test]
-    fn r56_owner_opt_out_and_resume_order_enforces_live_admin_grant() {
+    fn r56_owner_resumes_what_the_owner_turned_off_but_never_what_an_admin_did() {
         // Owner can opt out even before any admin grant.
         assert_eq!(
-            decide_owner_opt_out_change(None, true),
+            decide_owner_opt_out_change(None, true, true),
             Ok(OwnerOptOutTransition::SetOptedOut)
         );
-        // Resuming before any admin grant is refused.
+        // A workspace that decided no default: no live grant, no resuming — today's answer.
         assert_eq!(
-            decide_owner_opt_out_change(None, false),
+            decide_owner_opt_out_change(None, false, false),
+            Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume)
+        );
+        // With nothing turned off there is nothing to resume.
+        assert_eq!(
+            decide_owner_opt_out_change(None, true, false),
+            Ok(OwnerOptOutTransition::NoOp)
+        );
+        // Turned off by the owner before any grant: the owner may undo it (#8222). Whether the agent
+        // reads afterwards is the verdict's answer.
+        let mut never_granted = live_grant(WS_A, AGENT_1);
+        never_granted.granted_by_member_id = None;
+        never_granted.granted_at = None;
+        never_granted.owner_opted_out = true;
+        assert_eq!(
+            decide_owner_opt_out_change(Some(&never_granted), true, false),
+            Ok(OwnerOptOutTransition::ClearOptedOut)
+        );
+        assert_eq!(
+            decide_owner_opt_out_change(Some(&never_granted), false, false),
             Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume)
         );
 
@@ -2797,11 +2966,11 @@ mod tests {
         // duplicate resume is NoOp.
         let live = live_grant(WS_A, AGENT_1);
         assert_eq!(
-            decide_owner_opt_out_change(Some(&live), true),
+            decide_owner_opt_out_change(Some(&live), true, true),
             Ok(OwnerOptOutTransition::SetOptedOut)
         );
         assert_eq!(
-            decide_owner_opt_out_change(Some(&live), false),
+            decide_owner_opt_out_change(Some(&live), true, false),
             Ok(OwnerOptOutTransition::NoOp)
         );
 
@@ -2810,11 +2979,11 @@ mod tests {
         opted_out.owner_opted_out_by = Some(OWNER);
         opted_out.owner_opted_out_at = Some(Utc::now());
         assert_eq!(
-            decide_owner_opt_out_change(Some(&opted_out), true),
+            decide_owner_opt_out_change(Some(&opted_out), true, true),
             Ok(OwnerOptOutTransition::NoOp)
         );
         assert_eq!(
-            decide_owner_opt_out_change(Some(&opted_out), false),
+            decide_owner_opt_out_change(Some(&opted_out), true, false),
             Ok(OwnerOptOutTransition::ClearOptedOut)
         );
 
@@ -2824,11 +2993,11 @@ mod tests {
         revoked_while_opted_out.revoked_by_member_id = Some(ADMIN);
         revoked_while_opted_out.revoked_at = Some(Utc::now());
         assert_eq!(
-            decide_owner_opt_out_change(Some(&revoked_while_opted_out), true),
+            decide_owner_opt_out_change(Some(&revoked_while_opted_out), true, true),
             Ok(OwnerOptOutTransition::NoOp)
         );
         assert_eq!(
-            decide_owner_opt_out_change(Some(&revoked_while_opted_out), false),
+            decide_owner_opt_out_change(Some(&revoked_while_opted_out), true, false),
             Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume),
             "owner must not resume team memory after workspace admin revoked it"
         );
@@ -2837,7 +3006,7 @@ mod tests {
         revoked_not_opted_out.revoked_by_member_id = Some(ADMIN);
         revoked_not_opted_out.revoked_at = Some(Utc::now());
         assert_eq!(
-            decide_owner_opt_out_change(Some(&revoked_not_opted_out), false),
+            decide_owner_opt_out_change(Some(&revoked_not_opted_out), true, false),
             Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume),
             "owner resume after revoke must fail even when owner_opted_out was false"
         );
@@ -2896,7 +3065,6 @@ mod tests {
 
         // Matching device + model + connection -> active & NoOp.
         assert!(grant.off_server_binding_matches(&site_a));
-        assert!(grant.teammate_device_delivery_matches(&site_a));
         assert_eq!(
             decide_admin_grant_change_for_site(Some(&grant), &site_a, true),
             AdminGrantTransition::NoOp
@@ -2917,7 +3085,6 @@ mod tests {
 
         for drifted in [&site_new_device, &site_new_model, &site_new_conn] {
             assert!(!grant.off_server_binding_matches(drifted));
-            assert!(!grant.teammate_device_delivery_matches(drifted));
             assert_eq!(
                 decide_admin_grant_change_for_site(Some(&grant), drifted, true),
                 AdminGrantTransition::Grant
@@ -3056,9 +3223,10 @@ mod tests {
             decide_admin_grant_change(None, true),
             AdminGrantTransition::Grant
         );
+        // An agent nobody granted can be turned off: it may be reading by the workspace default (#8222).
         assert_eq!(
             decide_admin_grant_change(None, false),
-            AdminGrantTransition::NoOp
+            AdminGrantTransition::Revoke
         );
 
         let live = live_grant(WS_A, AGENT_1);

@@ -28,6 +28,7 @@ use crate::classification::{
     AgentClassificationStatus, ClassificationSource, MemberQualificationFacts,
     RegistrationCallerRole,
 };
+use crate::team_memory_grant::can_agent_read_team_memory_in_tx;
 
 pub const AUDIT_ACTION_AGENT_PROMOTION_PROPOSED: &str = "agent.promotion.proposed";
 pub const AUDIT_ACTION_AGENT_PROMOTION_DECIDED: &str = "agent.promotion.decided";
@@ -1765,28 +1766,6 @@ async fn load_live_channel_grants_for_transition_in_tx(
     Ok(out)
 }
 
-async fn is_team_memory_allowed_for_agent_in_tx(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    agent_member_id: Uuid,
-) -> Result<bool, DbError> {
-    sqlx::query_scalar(
-        "SELECT EXISTS ( \
-            SELECT 1 FROM agent_team_memory_grant g \
-             WHERE g.workspace_id = $1 \
-               AND g.agent_member_id = $2 \
-               AND g.granted_at IS NOT NULL \
-               AND g.revoked_at IS NULL \
-               AND NOT g.owner_opted_out \
-         )",
-    )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(DbError::from)
-}
-
 async fn resolve_transition_notification_recipients_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -2114,6 +2093,7 @@ pub async fn transfer_agent_to_team_in_tx(
     agent_member_id: Uuid,
     actor_member_id: Uuid,
     retention: TransferRetentionInput,
+    agent_default_ok: bool,
 ) -> Result<Result<OwnershipTransitionOutcome, OwnershipTransitionRefusal>, DbError> {
     if let Err(refusal) = validate_transfer_retention(retention) {
         return Ok(Err(refusal));
@@ -2198,7 +2178,8 @@ pub async fn transfer_agent_to_team_in_tx(
     let grants =
         load_live_channel_grants_for_transition_in_tx(conn, workspace_id, agent_member_id).await?;
     let team_memory_allowed =
-        is_team_memory_allowed_for_agent_in_tx(conn, workspace_id, agent_member_id).await?;
+        can_agent_read_team_memory_in_tx(conn, workspace_id, agent_member_id, agent_default_ok)
+            .await?;
     let notifications = record_ownership_transition_notifications_in_tx(
         conn,
         workspace_id,
@@ -2327,6 +2308,7 @@ pub async fn revert_agent_to_personal_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
     actor_member_id: Uuid,
+    agent_default_ok: bool,
 ) -> Result<Result<OwnershipTransitionOutcome, OwnershipTransitionRefusal>, DbError> {
     let actor_qual =
         lock_member_qualification_for_share_in_tx(conn, workspace_id, actor_member_id).await?;
@@ -2434,7 +2416,8 @@ pub async fn revert_agent_to_personal_in_tx(
     let grants =
         load_live_channel_grants_for_transition_in_tx(conn, workspace_id, agent_member_id).await?;
     let team_memory_allowed =
-        is_team_memory_allowed_for_agent_in_tx(conn, workspace_id, agent_member_id).await?;
+        can_agent_read_team_memory_in_tx(conn, workspace_id, agent_member_id, agent_default_ok)
+            .await?;
     let notifications = record_ownership_transition_notifications_in_tx(
         conn,
         workspace_id,
