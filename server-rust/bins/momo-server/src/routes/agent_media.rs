@@ -32,6 +32,9 @@
 //!     the attachment it made;
 //! 11. 201.
 //!
+//! **An app icon's upload is a sheet** (ADR-0240 D3, #8158): step 8's one child cuts it into four square PNGs, step 9
+//! stores four and step 10 writes four rows in its one transaction, or none. The run's rows say which upload is one.
+//!
 //! A refusal after step 5 answers a closed word (never a sentence, never a cause) and leaves one audit
 //! line with the same word; a stored object whose row was refused or failed is deleted.
 //!
@@ -55,9 +58,9 @@ use axum::Json;
 use momo_drive::DriveError;
 use momo_expressions::media::{self, Rejected, RenditionTableStatus};
 use momo_messaging::{
-    bytes_match_mime, picture_name, record_picture_refused_in_tx, redeem_agent_picture_in_tx,
-    token_is_well_formed, write_picture_in_tx, AgentPictureTarget, PictureWriteRefused,
-    StoredPicture, AGENT_PICTURE_MAX_INPUT_BYTES,
+    bytes_match_mime, icon_name, picture_name, record_picture_refused_in_tx,
+    redeem_agent_picture_in_tx, token_is_well_formed, write_pictures_in_tx, AgentPictureTarget,
+    PictureWriteRefused, StoredPicture, AGENT_PICTURE_MAX_INPUT_BYTES,
 };
 use uuid::Uuid;
 
@@ -152,6 +155,12 @@ pub(crate) async fn discard(state: &AppState, drive_file_id: &str) {
             cause = "object_left",
             "agent-media: a stored picture could not be removed"
         );
+    }
+}
+
+async fn discard_all(state: &AppState, pictures: &[StoredPicture]) {
+    for picture in pictures {
+        discard(state, &picture.drive_file_id).await;
     }
 }
 
@@ -250,7 +259,16 @@ async fn land(
     };
     // 8. The isolated decoder, waiting for a slot as an agent's candidates do (≤ 3 s, line of 2).
     let started = Instant::now();
-    let prepared = match media::prepare_photo_waiting(bytes.to_vec(), media::WAIT_MAX).await {
+    // An app icon's upload is a sheet: the same one child cuts it into four (ADR-0240 D3). Which of the two it is comes
+    // from the run's rows, never from this request.
+    let decoded = if target.sheet {
+        media::cut_sheet_waiting(bytes.to_vec(), media::WAIT_MAX).await
+    } else {
+        media::prepare_photo_waiting(bytes.to_vec(), media::WAIT_MAX)
+            .await
+            .map(|one| vec![one])
+    };
+    let prepared = match decoded {
         Ok(prepared) => prepared,
         Err(Rejected::Busy) => {
             return refuse_after(
@@ -289,115 +307,95 @@ async fn land(
     drop(bytes);
     let decode_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
 
-    // 9. The archive gets the decoder's output; the name is the server's, never the request's.
-    let mime_out = prepared.mime.clone();
-    let name = picture_name(target.slot, &mime_out);
-    let size_out = i64::try_from(prepared.data.len()).unwrap_or(i64::MAX);
-    let sha256_out = momo_drive::sha256_bytes(&prepared.data);
-    let stored = match state
-        .drive
-        .put_object(target.channel_id, &name, &mime_out, prepared.data)
-        .await
-    {
-        Ok(file) => file,
-        Err(DriveError::Unavailable) => {
-            return refuse_after(
-                &state,
-                workspace_id,
-                &target,
-                StatusCode::SERVICE_UNAVAILABLE,
-                "drive_not_configured",
-                bytes_in,
-            )
-            .await
-        }
-        Err(_) => {
-            return refuse_after(
-                &state,
-                workspace_id,
-                &target,
-                StatusCode::BAD_GATEWAY,
-                "storage_failed",
-                bytes_in,
-            )
-            .await
-        }
-    };
-
-    // 10. The row: re-prove, count, write. A refusal here writes nothing, so the object goes too.
-    let drive_file_id = stored.drive_file_id.clone();
-    let sha256 = match stored.sha256 {
-        Some(digest) if digest != sha256_out => {
-            discard(&state, &drive_file_id).await;
-            return refuse_after(
-                &state,
-                workspace_id,
-                &target,
-                StatusCode::BAD_GATEWAY,
-                "storage_failed",
-                bytes_in,
-            )
+    // 9. The archive gets the decoder's output; the name is the server's, never the request's. Everything stored is
+    // taken back unless every row is written: a sheet is four pictures or none.
+    let mut pictures: Vec<StoredPicture> = Vec::with_capacity(prepared.len());
+    for (index, one) in prepared.into_iter().enumerate() {
+        let mime_out = one.mime;
+        let name = if target.sheet {
+            icon_name(index)
+        } else {
+            picture_name(target.slot, &mime_out)
+        };
+        let size_out = i64::try_from(one.data.len()).unwrap_or(i64::MAX);
+        let sha256_out = momo_drive::sha256_bytes(&one.data);
+        let stored = state
+            .drive
+            .put_object(target.channel_id, &name, &mime_out, one.data)
             .await;
-        }
-        Some(digest) => digest,
-        None => sha256_out,
-    };
-    let picture = StoredPicture {
-        drive_file_id: stored.drive_file_id,
-        name,
-        mime: mime_out.clone(),
-        size_bytes: size_out,
-        sha256,
-        mime_in,
-        bytes_in,
-        decode_ms,
-        backend: state.drive.backend_kind(),
-    };
+        let failure = match stored {
+            Ok(file) if file.sha256.is_none_or(|digest| digest == sha256_out) => {
+                pictures.push(StoredPicture {
+                    drive_file_id: file.drive_file_id,
+                    name,
+                    mime: mime_out,
+                    size_bytes: size_out,
+                    sha256: sha256_out,
+                    mime_in,
+                    bytes_in,
+                    decode_ms,
+                    backend: state.drive.backend_kind(),
+                });
+                continue;
+            }
+            Ok(file) => {
+                discard(&state, &file.drive_file_id).await;
+                (StatusCode::BAD_GATEWAY, "storage_failed")
+            }
+            Err(DriveError::Unavailable) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "drive_not_configured")
+            }
+            Err(_) => (StatusCode::BAD_GATEWAY, "storage_failed"),
+        };
+        discard_all(&state, &pictures).await;
+        return refuse_after(
+            &state,
+            workspace_id,
+            &target,
+            failure.0,
+            failure.1,
+            bytes_in,
+        )
+        .await;
+    }
+
+    // 10. The rows: re-prove, count, write. A refusal here writes nothing, so the objects go too.
     let ceiling = state.agent_media_daily_ceiling;
+    let rows = pictures.clone();
     let written = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            write_picture_in_tx(conn, workspace_id, &target, &picture, ceiling).await
-        })
+        Box::pin(
+            async move { write_pictures_in_tx(conn, workspace_id, &target, &rows, ceiling).await },
+        )
     })
     .await;
-    match written {
-        Ok(Ok(attachment_id)) => (
-            StatusCode::CREATED,
-            [(header::CACHE_CONTROL, "no-store")],
-            Json(serde_json::json!({
-                "attachmentId": attachment_id.to_string(),
-                "mime": mime_out,
-                "sizeBytes": size_out,
-            })),
-        )
-            .into_response(),
-        Ok(Err(PictureWriteRefused::RunOver)) => {
-            discard(&state, &drive_file_id).await;
-            refuse_after(
-                &state,
-                workspace_id,
-                &target,
-                StatusCode::CONFLICT,
-                "run_over",
-                bytes_in,
+    let refused = match written {
+        Ok(Ok(ids)) => {
+            let mut answer = serde_json::json!({
+                "attachmentId": ids[0].to_string(),
+                "mime": pictures[0].mime,
+                "sizeBytes": pictures[0].size_bytes,
+            });
+            if target.sheet {
+                answer["pictures"] = ids.len().into();
+            }
+            return (
+                StatusCode::CREATED,
+                [(header::CACHE_CONTROL, "no-store")],
+                Json(answer),
             )
-            .await
+                .into_response();
         }
+        Ok(Err(PictureWriteRefused::RunOver)) => Ok((StatusCode::CONFLICT, "run_over")),
         Ok(Err(PictureWriteRefused::CapReached)) => {
-            discard(&state, &drive_file_id).await;
-            refuse_after(
-                &state,
-                workspace_id,
-                &target,
-                StatusCode::TOO_MANY_REQUESTS,
-                "cap_reached",
-                bytes_in,
-            )
-            .await
+            Ok((StatusCode::TOO_MANY_REQUESTS, "cap_reached"))
         }
-        Err(error) => {
-            discard(&state, &drive_file_id).await;
-            ApiError::internal("agent_media.write", error).into_response()
+        Err(error) => Err(error),
+    };
+    discard_all(&state, &pictures).await;
+    match refused {
+        Ok((status, code)) => {
+            refuse_after(&state, workspace_id, &target, status, code, bytes_in).await
         }
+        Err(error) => ApiError::internal("agent_media.write", error).into_response(),
     }
 }

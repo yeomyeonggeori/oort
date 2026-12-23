@@ -10,6 +10,7 @@ import { LOCAL_TOOL_IDS, type LocalToolProbe } from "@momo/core/features/hostedA
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { ObjetFrame } from "@/design/objet/ObjetSlot";
 import type { OnboardingAccessFixture } from "./OnboardingAccessStep";
+import { captureShot } from "@/testing/screenshot";
 
 // =============================================================================
 // 온보딩 O3 「연동과 권한」 — 실제 엔진 실측 · 캡처 (#7438).
@@ -147,7 +148,7 @@ describe("온보딩 O3 「연동과 권한」 — 엔진 실측 (#7438)", () => 
                 problems.push(`${engine}/${stateName}/${vp.tag}: clipped buttons ${JSON.stringify(check.clipped)}`);
               }
               if (captureDir && engine === ENGINES[0]) {
-                const png = await page.screenshot({ fullPage: true });
+                const png = await captureShot(page, { fullPage: true });
                 writeFileSync(join(captureDir, `o3-${stateName}-${vp.tag}.png`), png);
               }
             }

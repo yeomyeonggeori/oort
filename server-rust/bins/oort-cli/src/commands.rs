@@ -1,6 +1,6 @@
 //! `logout` · `whoami` · `channels` · `read` · `post` · `inbox` · `search` · `react` ·
-//! `dm open` · `members` · `mark-read` · `work list` · `work get` · `work create` · `work take` ·
-//! `work hand-off` · `token`.
+//! `dm open` · `members` · `mark-read` · `work list` · `work get` · `work create` · `work start` ·
+//! `work report` · `work link` · `work take` · `work hand-off` · `work guide` · `token`.
 //!
 //! Every command prints **one** document in `--json` mode (`schema` first, unknown fields only
 //! ever added) and short readable lines otherwise. No command but `token` can print a secret:
@@ -1051,6 +1051,37 @@ pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
         WorkCommand::Create(create) => return work_create(ctx, create),
         WorkCommand::Take(take) => return work_take(ctx, take),
         WorkCommand::HandOff(over) => return work_hand_off(ctx, over),
+        WorkCommand::Start(a) => {
+            let field = json!({ "openStatus": "in_progress" });
+            return work_report(
+                ctx,
+                "start",
+                &a.number,
+                field,
+                a.client_request_id.as_deref(),
+            );
+        }
+        WorkCommand::Report(a) => {
+            let field = json!({ "text": parse_report_text(&a.text)? });
+            return work_report(
+                ctx,
+                "report",
+                &a.number,
+                field,
+                a.client_request_id.as_deref(),
+            );
+        }
+        WorkCommand::Link(a) => {
+            let field = json!({ "linkUrl": a.url.trim() });
+            return work_report(
+                ctx,
+                "link",
+                &a.number,
+                field,
+                a.client_request_id.as_deref(),
+            );
+        }
+        WorkCommand::Guide(guide) => return work_guide(ctx, guide),
     };
     if list.limit.is_some_and(|n| !(1..=100).contains(&n)) {
         return Err(CliError::usage(
@@ -1145,6 +1176,9 @@ fn work_get(ctx: &Ctx, get: &crate::cli::WorkGetArgs) -> Result<(), CliError> {
     if let Some(desc) = &item.description {
         crate::outln!("설명: {}", sanitize(desc));
     }
+    if let Some(line) = &item.tool_report {
+        crate::outln!("에이전트 보고: {}", sanitize(&line.text));
+    }
     Ok(())
 }
 
@@ -1178,6 +1212,94 @@ fn work_create(ctx: &Ctx, create: &crate::cli::WorkCreateArgs) -> Result<(), Cli
     Ok(())
 }
 
+/// One line for the channel; the server judges the invisible characters.
+fn parse_report_text(raw: &str) -> Result<&str, CliError> {
+    let t = raw.trim();
+    let ok = (1..=200).contains(&t.chars().count()) && !t.chars().any(char::is_control);
+    ok.then_some(t).ok_or_else(|| {
+        CliError::usage(
+            "invalid_text",
+            "한 줄은 줄바꿈 없이 1자에서 200자 사이여야 해요.",
+        )
+    })
+}
+
+/// `work start` · `work report` · `work link`: L20 with the one field each is for (ADR-0222 증보 K5).
+fn work_report(
+    ctx: &Ctx,
+    what: &str,
+    number: &str,
+    field: Value,
+    key: Option<&str>,
+) -> Result<(), CliError> {
+    let number = parse_work_number(number)?;
+    let key = request_key(key)?;
+    let mut body = field;
+    body["clientRequestId"] = json!(key);
+    let mut active = Active::resolve(ctx)?;
+    let path = Route::WorkItemReport.fill_work_item(&active.workspace_id, number);
+    let reply = active.post_json(ctx, &path, &body);
+    let page: WorkItemResponse = reply.and_then(|r| parse_json(&r)).map_err(|mut e| {
+        if matches!(e.kind, Kind::Server | Kind::RateLimited) {
+            let tail = format!("같은 내용을 다시 보내려면 `--client-request-id {key}`를 붙여 주세요(한 번만 남아요).");
+            e.message = sanitize(&format!("{} {tail}", e.message));
+        }
+        e
+    })?;
+    if ctx.json {
+        return emit(&json!({
+            "schema": format!("oort.cli.work.{what}.v1"),
+            "workItem": page.work_item,
+        }));
+    }
+    let done = match what {
+        "start" => "진행 중으로 옮겼어요",
+        "link" => "주소를 붙였어요",
+        _ => "한 줄 남겼어요",
+    };
+    crate::outln!("{done}: #{}", page.work_item.number);
+    Ok(())
+}
+
+/// What a repository's own instructions say, so that a session there reports by itself. Printed, never
+/// written: the person puts it in the file they choose. The plugin bundle carries the same text
+/// (`scripts/check_oort_plugin.py` holds the two equal).
+const WORK_GUIDE: &str = include_str!("work_guide.md");
+const WORK_GUIDE_CHANNEL: &str = "- 새 업무를 둘 곳: 사람에게 물어요";
+
+/// Needs no login and calls nobody.
+fn work_guide(ctx: &Ctx, args: &crate::cli::WorkGuideArgs) -> Result<(), CliError> {
+    let text = guide_text(args.channel.as_deref())?;
+    if ctx.json {
+        return emit(&json!({ "schema": "oort.cli.work.guide.v1", "text": text }));
+    }
+    crate::outln!("{}", text.trim_end());
+    if args.channel.is_some() {
+        note("채널 이름이 글에 들어 있어요. 공개 저장소라면 빼고 붙여 주세요.");
+    }
+    Ok(())
+}
+
+fn guide_text(channel: Option<&str>) -> Result<String, CliError> {
+    let Some(channel) = channel else {
+        return Ok(WORK_GUIDE.to_string());
+    };
+    let name = channel.trim();
+    let bare = name.strip_prefix('#').unwrap_or_default();
+    if bare.is_empty()
+        || name.chars().count() > 81
+        || name
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '`' | '<' | '>'))
+    {
+        return Err(CliError::usage(
+            "invalid_channel",
+            "채널은 `#이름`으로 적어 주세요(쉘에서는 '#이름'처럼 따옴표로 감싸 주세요).",
+        ));
+    }
+    Ok(WORK_GUIDE.replace(WORK_GUIDE_CHANNEL, &format!("- 새 업무를 둘 곳: {name}")))
+}
+
 #[derive(Serialize)]
 struct WorkTurnDoc<'a> {
     schema: &'static str,
@@ -1185,7 +1307,8 @@ struct WorkTurnDoc<'a> {
     answer: &'a WorkTurn,
 }
 
-/// The key of a take or a hand-over. My sessions share one connection, so it is a UUID and nothing made up.
+/// The key of a take, a hand-over or a report. My sessions share one connection, so it is a UUID and nothing
+/// made up.
 fn request_key(given: Option<&str>) -> Result<String, CliError> {
     match given {
         Some(given) => Uuid::parse_str(given).map(|key| key.to_string()).map_err(|_| {
@@ -1374,7 +1497,53 @@ fn print_taken(work: &TakenWork) {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_client_request_id, parse_work_number, parse_work_title};
+    use super::{
+        guide_text, parse_client_request_id, parse_report_text, parse_work_number,
+        parse_work_title, WORK_GUIDE_CHANNEL,
+    };
+
+    /// ADR-0222 증보 DW-8 · ADR-0236 D8: the text a repository carries names one way for each kind of work, says when
+    /// to leave progress and what stays out of it, and holds no address, token or channel of its own.
+    #[test]
+    fn the_guide_names_when_to_report_and_carries_nothing_of_the_workspace() {
+        let text = guide_text(None).unwrap();
+        for part in [
+            "`oort_me_work_take`가 도구 목록에 있으면 프로젝트의 업무예요",
+            "1. 시작 — `oort_me_work_take`",
+            "3. 끝 — `oort_me_work_hand_off`",
+            "남기는 때는 넷뿐이에요",
+            "1. 시작 — `oort_me_work_start`",
+            "2. 단계 하나가 끝남 — `oort_me_work_report`",
+            "3. PR을 엶 — `oort_me_work_link`",
+            "4. 끝 — `oort_me_work_report`",
+            "코드, 파일 내용, 경로, 로그, 대화 글, 비밀은 적지 않아요",
+            WORK_GUIDE_CHANNEL,
+        ] {
+            assert_eq!(text.matches(part).count(), 1, "{part}");
+        }
+        assert!(!text.contains("5. "));
+        for kept_out in ["http", "momo_dev", "OORT_TOKEN", "#"] {
+            // The one `#` pair is the heading's.
+            let text = text.replace("## 진행", "");
+            assert!(!text.contains(kept_out), "{kept_out}");
+        }
+        let named = guide_text(Some(" #결제 ")).unwrap();
+        assert!(named.contains("- 새 업무를 둘 곳: #결제\n"));
+        assert!(!named.contains(WORK_GUIDE_CHANNEL));
+        for bad in ["", "#", "결제", "#결 제", "#a\nb", "#`x`", "#<!--"] {
+            assert_eq!(guide_text(Some(bad)).unwrap_err().code, "invalid_channel");
+        }
+    }
+
+    #[test]
+    fn a_report_is_one_bounded_line() {
+        let (ok, over) = ("가".repeat(200), "가".repeat(201));
+        assert_eq!(parse_report_text(" 시험 통과 ").unwrap(), "시험 통과");
+        assert_eq!(parse_report_text(&ok).unwrap(), ok);
+        for bad in ["", "  ", over.as_str(), "두\n줄"] {
+            assert_eq!(parse_report_text(bad).unwrap_err().code, "invalid_text");
+        }
+    }
 
     #[test]
     fn parse_work_number_accepts_positive_decimals_and_refuses_path_injection() {

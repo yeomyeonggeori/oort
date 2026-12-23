@@ -516,6 +516,8 @@ pub struct AppState {
     /// ADR-0151 증보 8 W12 (M2): the api's own ceiling on agent-written attachments per workspace per
     /// 24 hours (`momo_messaging::AGENT_PICTURES_DAILY_CEILING`, 200). A test lowers it.
     pub agent_media_daily_ceiling: i64,
+    /// ADR-0240 D3 (#8158): app icon candidates are made here (`momo_agent::drawing::APP_ICONS_READY`). A test turns it on.
+    pub app_icons: bool,
     /// ADR-0151 증보 8 W4: the longest the route waits for the picture body after the token is spent
     /// (`routes::agent_media::BODY_DEADLINE`, 10 s). A test shortens it.
     pub agent_media_body_deadline: std::time::Duration,
@@ -661,6 +663,7 @@ impl AppState {
                 routes::agent_media::WRITE_IN_FLIGHT,
             )),
             agent_media_daily_ceiling: momo_messaging::AGENT_PICTURES_DAILY_CEILING,
+            app_icons: momo_agent::drawing::APP_ICONS_READY,
             agent_media_body_deadline: routes::agent_media::BODY_DEADLINE,
             agent_uploads: Arc::new(routes::agent_uploads::AgentUploadsState::new(
                 config::AgentUploadsConfig::default(),
@@ -822,6 +825,12 @@ impl AppState {
     /// Conformance tests: the per-workspace 24-hour ceiling on agent-written pictures (W12).
     pub fn with_agent_media_daily_ceiling(mut self, ceiling: i64) -> Self {
         self.agent_media_daily_ceiling = ceiling;
+        self
+    }
+
+    /// Conformance tests: app icon candidates, before they are turned on (ADR-0240 D3).
+    pub fn with_app_icons(mut self, on: bool) -> Self {
+        self.app_icons = on;
         self
     }
 
@@ -2707,6 +2716,17 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/close",
             post(routes::work_items::close),
         )
+        // #8080 (ADR-0222 증보 2026-12-22 K5) — 담당 본인의 개발자 연결만 부르는 진행 보고. 앱 세션 · 에이전트는 거절한다.
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/report",
+            post(routes::work_item_reports::report),
+        )
+        // ADR-0236 D8 — 내 도구가 남긴 한 줄을 내가 앱에서 지운다(비밀이 적혔을 때). 연결 · 에이전트 표에는 줄이 없다.
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/tool-reports/{line}",
+            delete(routes::work_item_reports::remove_line)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             put(routes::work_items::set_assignee),
@@ -3045,6 +3065,12 @@ pub fn build_app(state: AppState) -> Router {
         // #7659 (ADR-0229 D1-2 · ADR-0198 증보 3 D8) — list and jointly confirm
         // pending legacy agent classifications. Full human app session only;
         // absent from agent, dev-token, and work-host allow-lists.
+        // ADR-0240 D1 (#8158) — which agents have come back with a picture. In no agent, developer-token, signed-host or
+        // push route table; the handler asks for FullPersonSession too.
+        .route(
+            "/v1/workspaces/{ws}/agents/makers",
+            get(routes::makers::list),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/pending-classifications",
             get(routes::agent_classification::list_pending),

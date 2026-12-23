@@ -7,6 +7,9 @@
 //! only ever hold the *string* `"true"`, which neither question here accepts. The text of a message is
 //! never read: words that look like the form's are ordinary words.
 //!
+//! `appIconMake` (ADR-0240 D2, #8158) is the same marker for another picture — candidates for the person's own app icon —
+//! with the same writer, the same conditions and the same reader ([`MakeRequest`]).
+//!
 //! It is a marker on a **message a person wrote**, so an agent has no way to raise it for itself: a run
 //! whose trigger is an agent's message has no human requester and [`trigger_make_request_in_tx`] is
 //! `false` for it whatever its props say.
@@ -17,8 +20,27 @@ use uuid::Uuid;
 /// The server-owned props key of the marker. On `routes::messages`' stripping list (REST and webhook
 /// ingress alike); its one writer is `routes::expression_make`.
 pub const PROP_EXPRESSION_MAKE: &str = "expressionMake";
+/// The same for an app icon (ADR-0240 D2).
+pub const PROP_APP_ICON_MAKE: &str = "appIconMake";
 
-/// Does the message `message_id` carry the marker? Asked by the mention pass before it folds a DM message
+/// What a person's 「만들기」 asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MakeRequest {
+    Expression,
+    AppIcon,
+}
+
+impl MakeRequest {
+    /// The server-owned props key that says it.
+    pub const fn prop(self) -> &'static str {
+        match self {
+            MakeRequest::Expression => PROP_EXPRESSION_MAKE,
+            MakeRequest::AppIcon => PROP_APP_ICON_MAKE,
+        }
+    }
+}
+
+/// Does the message `message_id` carry a marker, whichever? Asked by the mention pass before it folds a DM message
 /// into a turn that is still queued: the queued turn was not asked to make anything, so a marked message
 /// gets a turn of its own (the same reason a `routing` block does).
 pub async fn message_is_make_request_in_tx(
@@ -28,11 +50,13 @@ pub async fn message_is_make_request_in_tx(
 ) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM message m \
-           WHERE m.workspace_id = $1 AND m.id = $2 AND m.props -> $3 = 'true'::jsonb)",
+           WHERE m.workspace_id = $1 AND m.id = $2 \
+             AND (m.props -> $3 = 'true'::jsonb OR m.props -> $4 = 'true'::jsonb))",
     )
     .bind(workspace_id)
     .bind(message_id)
     .bind(PROP_EXPRESSION_MAKE)
+    .bind(PROP_APP_ICON_MAKE)
     .fetch_one(&mut *conn)
     .await?)
 }
@@ -51,6 +75,7 @@ pub async fn trigger_make_request_in_tx(
     workspace_id: Uuid,
     run_id: Uuid,
     agent_member_id: Uuid,
+    asked: MakeRequest,
 ) -> Result<bool, DbError> {
     let Some((requester, channel_id)) = crate::self_media::requester_in_conversation_in_tx(
         conn,
@@ -78,7 +103,25 @@ pub async fn trigger_make_request_in_tx(
     .bind(agent_member_id)
     .bind(channel_id)
     .bind(requester)
-    .bind(PROP_EXPRESSION_MAKE)
+    .bind(asked.prop())
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Is `channel_id` a conversation of exactly two (a DM that is no group)? What an app icon's request and its answer are
+/// judged by, each time they are (ADR-0240 D2 · D3).
+pub async fn is_one_to_one_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM channel c \
+           WHERE c.workspace_id = $1 AND c.id = $2 AND c.kind = 'dm' AND NOT dm_is_group(c) \
+             AND c.archived_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
     .fetch_one(&mut *conn)
     .await?)
 }

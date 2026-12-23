@@ -17783,6 +17783,52 @@ async fn a_workspace_image_can_be_the_avatar_only_if_the_agent_could_read_it() {
     );
 }
 
+/// The team AI's invite-link message is a placeholder in the conversation read too (#4965, ADR-0201 B13-I2);
+/// the same words without the marker are read as they are.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn the_conversation_read_never_holds_the_helpers_invite_link() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fixture = seed(&su).await;
+    let drive = Arc::new(MemDrive3787::default());
+    let base = start_server_with_drive_3787(momo_app_pool().await, drive).await;
+    for (code, props) in [
+        ("MARKED4965", momo_messaging::invite_link::props()),
+        ("PLAIN4965", json!({})),
+    ] {
+        sqlx::query(
+            "INSERT INTO message (workspace_id, channel_id, author_member_id, seq, body, props, \
+                client_msg_id, hlc_ts, hlc_count) \
+             SELECT $1, $2, $3, COALESCE(max(seq),0)+1, $4, $5, gen_random_uuid(), 1, 0 \
+               FROM message WHERE channel_id = $2",
+        )
+        .bind(fixture.workspace)
+        .bind(fixture.channel)
+        .bind(fixture.human)
+        .bind(momo_messaging::invite_link::body(&format!(
+            "https://oort.example/join?code={code}"
+        )))
+        .bind(props)
+        .execute(&su)
+        .await
+        .expect("seed message");
+    }
+    let (status, read) = call(
+        &reqwest::Client::new(),
+        &base,
+        &fixture.hosted_bearer,
+        "oort_conversation_read",
+        json!({"channelId": fixture.channel}),
+    )
+    .await;
+    assert_eq!(status, 200, "{read}");
+    let rendered = read.to_string();
+    assert!(rendered.contains("[초대 링크]"), "{rendered}");
+    assert!(!rendered.contains("MARKED4965"), "{rendered}");
+    assert!(rendered.contains("PLAIN4965"), "{rendered}");
+}
+
 /// **The conversation read names a GIF and a video too** (#4900, ADR-0186 X8-1): an agent that was
 /// sent one has no other way to learn its id. The page's own gate is untouched: the same approved
 /// channel the agent belongs to, complete files only, nothing from a deleted message, no Drive id.
@@ -23166,16 +23212,22 @@ async fn an_approved_pin_is_the_approvers_own_pin_and_no_audit_row_holds_a_word_
     let plain_jwt = seed_plain_member(&su, &fixture).await;
     let ws = fixture.workspace;
     let secret_word = format!("달무리구호{}", &Uuid::new_v4().simple().to_string()[..12]);
-    let text = format!("새 분기 일정은 마지막 금요일에 확정돼요. {secret_word}");
+    let text = format!(
+        "새 분기 일정은 마지막 금요일에 확정돼요. {secret_word} https://oort.example/join?code=PINNED4965"
+    );
     let said = human_says(&client, &base, &fixture, fixture.channel, &text).await;
 
     // ---- the proposal: a card drawn from the stored message ---------------------------
     let (status, proposed) = propose_pin(&client, &base, &su, &fixture, "message.pin", said).await;
     assert_eq!(status, 200, "{proposed}");
+    assert!(!proposed.to_string().contains("PINNED4965"), "{proposed}");
     let approval = proposed_approval_3706(&proposed);
     let card = Uuid::parse_str(structured(&proposed)["cardMessageId"].as_str().unwrap()).unwrap();
     let props = message_props(&su, card).await;
     assert_eq!(props["action"]["id"], json!("message.pin"));
+    // The card quotes the message, and an invite link in it is a placeholder there (#4965).
+    assert!(props.to_string().contains("[초대 링크]"), "{props}");
+    assert!(!props.to_string().contains("PINNED4965"), "{props}");
     assert_eq!(props["action"]["required_role"], json!("admin"));
     assert_eq!(
         card_row(&props, "채널").as_deref(),

@@ -421,9 +421,9 @@ async fn a_booted_server_sends_a_due_schedule_and_stops_cleanly_on_sigterm() {
     assert_eq!(messages, 1, "exactly one message went out");
     assert!(
         server
-            .wait_for_log("scheduled messages tick", Duration::from_secs(5))
-            .await
-            && server.log().contains("sent=1"),
+            // 「보냄」은 DB에 먼저 서고 수를 적는 줄은 그 뒤에 온다. 시작 줄(`… tick started`)에도 맞는 말로 기다리면 기다리지 않는 것과 같다.
+            .wait_for_log("sent=1", Duration::from_secs(5))
+            .await,
         "the tick logs what it did (counts, no body):\n{}",
         server.log()
     );

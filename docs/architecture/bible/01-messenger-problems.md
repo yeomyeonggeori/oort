@@ -94,7 +94,7 @@
 
 **해법 스펙트럼.** 저장: 로컬 디스크(작은 규모) → S3 호환 스토리지(MinIO 셀프호스팅/클라우드) → 외부 문서 시스템(Drive/SharePoint) 위임. 서빙: 서버 경유(권한 검사 확실, 대역폭 부담) vs presigned URL(스토리지 직접, 만료 시간으로 권한 근사) vs CDN. 업로드: 클라→서버→스토리지 vs 클라→스토리지 직송(resumable).
 
-**oort.** `file` 테이블(storage_key, mime, checksum)과 `message_type='artifact'`가 스키마에 있고(`001_init.sql:227-246`), 업로드 라우트와 클라이언트 경로는 전부 미구현. 방향 결정은 이미 한 번 났다가 동결됐다 — "자체 오브젝트 스토리지를 만들지 않고 workspace당 Google Drive 공유 드라이브 + 서비스 계정" 설계(`research/13-redesign/03-google-workspace-files-rag.md`)가 보안·retention ADR(0113/0116) 승인 대기로 얼려져 있다. **일반 첨부(스크린샷 붙여넣기)와 문서 협업(Drive)은 다른 문제일 수 있다**는 점이 열린 질문이다(research/15에서 다룬다).
+**oort.** `file` 테이블(storage_key, mime, checksum)과 `message_type='artifact'`가 스키마에 있고(`001_init.sql:227-246`), 업로드 라우트와 클라이언트 경로는 전부 미구현. 방향 결정은 이미 한 번 났다가 동결됐다 — "자체 오브젝트 스토리지를 만들지 않고 workspace당 Google Drive 공유 드라이브 + 서비스 계정" 설계(`docs/research/13-redesign/03-google-workspace-files-rag.md`)가 보안·retention ADR(0113/0116) 승인 대기로 얼려져 있다. **일반 첨부(스크린샷 붙여넣기)와 문서 협업(Drive)은 다른 문제일 수 있다**는 점이 열린 질문이다(docs/research/15에서 다룬다).
 
 ---
 

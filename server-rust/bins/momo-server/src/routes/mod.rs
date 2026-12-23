@@ -106,6 +106,8 @@ pub mod live_activity;
 pub mod login_relay;
 /// ADR-0239 D7 (#8125) — the agent on a person's button.
 pub mod main_agent;
+/// ADR-0240 D1 (#8158) — which agents have come back with a picture.
+pub mod makers;
 /// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document
 /// (human app session only, closed values <= 16KB, optimistic rev CAS, no outbox/audit).
 pub mod member_appearance;
@@ -213,6 +215,7 @@ pub mod work_item_links;
 pub mod work_item_list;
 pub mod work_item_participants;
 /// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
+pub mod work_item_reports;
 /// #8191 (ADR-0236 WV-3a) — confirm · move · needs · accept · redact (app session only).
 pub mod work_item_steps;
 pub mod work_item_take;

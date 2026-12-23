@@ -232,7 +232,7 @@ auto_classify_path() {
       AUTO_NEED_WEB=1; AUTO_REASONS+=("$1 -> web (clients/web)") ;;
     clients/desktop/*)
       AUTO_NEED_ALL=1; AUTO_REASONS+=("$1 -> all (Tauri shell; widen, do not narrow)") ;;
-    docs/*|research/*|legal/*|*.md)
+    docs/*|legal/*|*.md)
       AUTO_REASONS+=("$1 -> docs") ;;
     clients/*)
       # W-S1: clients/macOS·clients/iOS·clients/Core 는 삭제됐다. 남은
@@ -944,11 +944,11 @@ docs_pr_step_rule() {
       ;;
     "hermes adapter contracts")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="adapters/hermes/* | scripts/mock_hermes.py | research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/*"
+      DOCS_STEP_RULE="adapters/hermes/* | scripts/mock_hermes.py | docs/research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/*"
       DOCS_STEP_PATTERNS=(
         "adapters/hermes/*"
         "scripts/mock_hermes.py"
-        "research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/*"
+        "docs/research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/*"
       )
       ;;
     "prime adapter contracts")
@@ -1221,7 +1221,7 @@ docs_pr_step_rule() {
       ;;
     "PR CI track/contract wiring regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE=".github/workflows/* | scripts/security_pack.sh | scripts/rust_pr_test_targets.py | scripts/verify_policy_integrity.sh | scripts/tests/test_pr_ci_guardrails.sh | scripts/tests/pr_ci_rust_external_inputs.py | scripts/tests/fixtures/advisories/* | scripts/tests/fixtures/policy-integrity/* | REVIEW.md | AGENTS.md | server-rust/* | clients/desktop/src-tauri/* | (+ 10 Rust external-input anchors)"
+      DOCS_STEP_RULE=".github/workflows/* | scripts/security_pack.sh | scripts/rust_pr_test_targets.py | scripts/verify_policy_integrity.sh | scripts/tests/test_pr_ci_guardrails.sh | scripts/tests/pr_ci_rust_external_inputs.py | clients/web/scripts/shard.mjs | scripts/tests/fixtures/advisories/* | scripts/tests/fixtures/policy-integrity/* | docs/REVIEW.md | AGENTS.md | server-rust/* | clients/desktop/src-tauri/* | (+ 10 Rust external-input anchors)"
       DOCS_STEP_PATTERNS=(
         ".github/workflows/*"
         "scripts/security_pack.sh"
@@ -1229,9 +1229,10 @@ docs_pr_step_rule() {
         "scripts/verify_policy_integrity.sh"
         "scripts/tests/test_pr_ci_guardrails.sh"
         "scripts/tests/pr_ci_rust_external_inputs.py"
+        "clients/web/scripts/shard.mjs"
         "scripts/tests/fixtures/advisories/*"
         "scripts/tests/fixtures/policy-integrity/*"
-        "REVIEW.md"
+        "docs/REVIEW.md"
         "AGENTS.md"
         "server-rust/*"
         "clients/desktop/src-tauri/*"
@@ -1781,7 +1782,7 @@ add_static_commands() {
   add_cmd_once "compose env template completeness" 'scripts/check_compose_env_templates.sh'
   add_cmd_once "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)" 'scripts/tests/test_compose_env_template_gate.sh'
   add_note_once coverage "#1250 compose/env template completeness via scripts/check_compose_env_templates.sh: every \${VAR:?} in the documented rust compose renderings must be a non-empty line in the env template(s) that rendering is documented to use, and each rendering is then handed to \`docker compose config\` so the static reading cannot drift from what compose does. Two coverage checks keep the table honest — a compose file that requires a variable but appears in no rendering is red, and so is an env template no rendering uses (or an entry in the non-compose allowlist whose file has disappeared). This closes a trap that sprang four times: interpolation happens before profile filtering, so a \`profiles: [\"workhost\"]\` service demands its variables from operators who will never select it, and \`\${VAR:?}\` refuses empty as well as unset. \`\$\${VAR:?}\` is a container-shell check (compose escapes \`\$\$\` to a literal \`$\`), not a template requirement — #1781 was the false alarm of treating the huddle LiveKit entrypoint as compose interpolation. scripts/tests/test_compose_env_template_gate.sh proves red on the exact #1246 shape (all three keys named in one run, where \`docker compose config\` names only the first), on an emptied template value, on a new \${VAR:?} with no template line, on a compose file or env template outside the table, and on an absent docker; and proves green where a false alarm would be easy — \${VAR:?} written inside a YAML comment, \${VAR:-default}, and \$\${VAR:?}."
-  add_cmd_once "json syntax" 'jq empty .github/labels.json infra/centrifugo.json docs/api/openapi.undocumented-allowlist.json docs/api/harness-refine-client-msg-id.golden.json && find research/11-agent-runtime/fixtures server/Fixtures -name "*.json" -print0 | xargs -0 jq empty'
+  add_cmd_once "json syntax" 'jq empty .github/labels.json infra/centrifugo.json docs/api/openapi.undocumented-allowlist.json docs/api/harness-refine-client-msg-id.golden.json && find docs/research/11-agent-runtime/fixtures server/Fixtures -name "*.json" -print0 | xargs -0 jq empty'
   add_openapi_commands
   add_cmd_once "Centrifugo exact credential metadata contract" 'test "$(jq -r ".channel.proxy.subscribe.include_connection_meta" infra/centrifugo.json)" = "true"; grep -Fq "\"include_connection_meta\": true" scripts/local_alpha_runner.sh'
   # #1254: CLAUDE.md makes design-review a hard rule for every UI change, so the

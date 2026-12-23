@@ -1,6 +1,6 @@
 # Contributing to oort
 
-> 한국어 원문: [CONTRIBUTING.ko.md](CONTRIBUTING.ko.md)
+> 한국어 원문: [docs/CONTRIBUTING.ko.md](docs/CONTRIBUTING.ko.md)
 
 oort is released under Apache-2.0. Contributions are welcome.
 

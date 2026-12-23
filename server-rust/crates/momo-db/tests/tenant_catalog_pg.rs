@@ -383,6 +383,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
         &["SELECT", "INSERT", "UPDATE"],
         "#8191",
     ),
+    ("work_item_tool_report", &["SELECT", "INSERT", "DELETE"], "#8080"),
     ("workspace_agent_memory_default", &["SELECT", "INSERT", "UPDATE"], "#8222"),
 ];
 
