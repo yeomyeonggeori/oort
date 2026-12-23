@@ -58,6 +58,7 @@ export function AttachmentTray({
   drafts,
   pickerIssue,
   rejected = 0,
+  pasteNotice = null,
   onRemove,
   onRetry,
   onClear,
@@ -66,6 +67,8 @@ export function AttachmentTray({
   drafts: AttachmentDraft[];
   pickerIssue: UploadIssue | null;
   rejected?: number;
+  /** 입력창 붙여넣기가 오프라인 등으로 거절됐을 때의 까닭 한 줄(#6589, 시안 9 V4-7). */
+  pasteNotice?: string | null;
   onRemove: (localId: string) => void;
   onRetry: (localId: string) => void;
   onClear: () => void;
@@ -130,7 +133,23 @@ export function AttachmentTray({
     );
   }, [formatMessage, rejected]);
 
-  if (drafts.length === 0 && pickerIssue === null && rejected === 0) return null;
+  // 오프라인 붙여넣기 거절 까닭도 같은 채널로 말한다(#6589, 시안 9 V4-7).
+  const announcedPasteNotice = useRef<string | null>(null);
+  useEffect(() => {
+    if (pasteNotice === announcedPasteNotice.current) return;
+    announcedPasteNotice.current = pasteNotice;
+    if (pasteNotice === null) return;
+    AccessibilityInfo.announceForAccessibility(pasteNotice);
+  }, [pasteNotice]);
+
+  if (
+    drafts.length === 0 &&
+    pickerIssue === null &&
+    rejected === 0 &&
+    pasteNotice === null
+  ) {
+    return null;
+  }
 
   const pickerReason =
     pickerIssue === null ? null : formatMessage(uploadIssueKey(pickerIssue));
@@ -233,6 +252,15 @@ export function AttachmentTray({
               count: rejected,
               max: MAX_ATTACHMENTS_PER_MESSAGE,
             })}
+          </Text>
+        </View>
+      ) : null}
+      {pasteNotice !== null ? (
+        <View style={styles.pickerNotice} testID="attachment-paste-notice">
+          <Text
+            style={[styles.pickerReason, styles.pickerWarning]}
+            lineBreakStrategyIOS="hangul-word">
+            {pasteNotice}
           </Text>
         </View>
       ) : null}

@@ -23,6 +23,7 @@ import {
   sendBlockKey,
   sendBlockReason,
 } from '@momo/core/features/attachments/model';
+import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {
   COMPOSER_OFFLINE_KEY,
   composerFieldLabel,
@@ -111,22 +112,27 @@ import {AttachMenu, type AttachMenuPaste} from '../attachments/AttachMenu';
 import {
   clipboardHasImage,
   discardTemporaryFile,
+  nativePastedImageToFile,
   pastedImageToFile,
 } from '../attachments/clipboardImage';
 import {AttachmentTray} from '../attachments/AttachmentTray';
 import {
   addPickedFiles,
+  attachPastedFiles,
   attachmentRoom,
   attachmentSurfaceKey,
   clearSurface,
   dropDraft,
-  recordAttachmentOverflow,
   retryDraft,
   setPickerIssue,
   takeSent,
   useAttachmentSurface,
   type AttachmentTarget,
 } from '../attachments/draftStore';
+import {
+  PasteInputContainer,
+  type PasteImagesEvent,
+} from '../attachments/pasteInput';
 import {
   pickCamera,
   pickDocument,
@@ -1537,41 +1543,93 @@ export function Composer({
     });
   }, []);
 
-  // 시스템 붙여넣기 단추가 건넨 그림 → 캐시 파일 → 지금의 첨부 흐름(같은 칸 · 같은 썸네일 · 같은 거절). 보내기는 사람이 누른다.
+  // 오프라인에서 입력창에 그림을 붙여넣으면 조용히 버리지 않고 첨부 칸에 까닭 한 줄을 세운다(#6589, 시안 9 V4-7).
+  // 다시 연결되거나 다른 방·스레드로 옮기면 자동으로 지운다(웹 #6153 과 같은 규칙).
+  const [pasteOfflineNotice, setPasteOfflineNotice] = useState(false);
+  useEffect(() => {
+    setPasteOfflineNotice(false);
+  }, [offline, attachmentKey]);
+
+  // 시스템 붙여넣기 단추(V2)가 건넨 그림 → 캐시 파일 → 공용 도우미(`attachPastedFiles`). 보내기는 사람이 누른다.
   const pasteImage = useCallback(
     (payload: Parameters<AttachMenuPaste['onPaste']>[0]) => {
       setAttachmentPickerOpen(false);
       if (stableAttachmentTarget === null || attachmentKey === null) return;
-      let file: PickedAttachmentFile | null = null;
-      try {
-        if (attachmentRoom(attachmentKey) <= 0) {
-          recordAttachmentOverflow(attachmentKey, 1);
-          return;
-        }
-        setPickerIssue(attachmentKey, null);
-        file = pastedImageToFile(payload);
-        if (file === null) {
-          setPickerIssue(attachmentKey, 'unavailable');
-          return;
-        }
-        if (attachmentRoom(attachmentKey) <= 0) {
-          discardTemporaryFile(file);
-          file = null;
-          recordAttachmentOverflow(attachmentKey, 1);
-          return;
-        }
-        addPickedFiles(attachmentKey, stableAttachmentTarget, [file]);
-        file = null;
-      } catch {
-        if (file !== null) discardTemporaryFile(file);
-        setPickerIssue(attachmentKey, 'unavailable');
+      if (offline === true) {
+        setPasteOfflineNotice(true);
+        return;
       }
+      setPasteOfflineNotice(false);
+      if (attachmentRoom(attachmentKey) <= 0) {
+        attachPastedFiles(attachmentKey, stableAttachmentTarget, [], {
+          totalCount: 1,
+        });
+        return;
+      }
+      const file = pastedImageToFile(payload);
+      if (file === null) {
+        attachPastedFiles(attachmentKey, stableAttachmentTarget, [], {
+          totalCount: 0,
+          failedCount: 1,
+        });
+        return;
+      }
+      attachPastedFiles(attachmentKey, stableAttachmentTarget, [file]);
     },
-    [attachmentKey, stableAttachmentTarget],
+    [attachmentKey, offline, stableAttachmentTarget],
   );
   const pasteMenu = useMemo<AttachMenuPaste>(
     () => ({state: pasteState, onPaste: pasteImage}),
     [pasteState, pasteImage],
+  );
+
+  // 입력창 바로 붙여넣기(V1, #6589): 로컬 네이티브 모듈이 캐시에 저장한 그림을 V2 와 같은 공용 도우미로 넣는다.
+  const pasteInputImages = useCallback(
+    (event: PasteImagesEvent) => {
+      const rawFiles = Array.isArray(event.files) ? event.files : [];
+      if (stableAttachmentTarget === null || attachmentKey === null) {
+        for (const item of rawFiles) {
+          if (typeof item?.uri === 'string' && item.uri !== '') {
+            discardTemporaryFile({
+              uri: item.uri,
+              name: item.name || 'image',
+              mime: item.mime || 'application/octet-stream',
+              sizeBytes: item.sizeBytes || 0,
+              sizeKnown: false,
+              temporary: true,
+            });
+          }
+        }
+        return;
+      }
+
+      const validFiles: PickedAttachmentFile[] = [];
+      let invalidCount = 0;
+      for (const item of rawFiles) {
+        const normalized = nativePastedImageToFile(item);
+        if (normalized !== null) {
+          validFiles.push(normalized);
+        } else {
+          invalidCount += 1;
+        }
+      }
+
+      if (offline === true || event.refused === 'offline') {
+        attachPastedFiles(attachmentKey, stableAttachmentTarget, validFiles, {
+          offline: true,
+        });
+        setPasteOfflineNotice(true);
+        return;
+      }
+
+      setPasteOfflineNotice(false);
+      const skipped = Math.max(0, (event.totalCount ?? rawFiles.length) - rawFiles.length);
+      attachPastedFiles(attachmentKey, stableAttachmentTarget, validFiles, {
+        totalCount: validFiles.length + skipped,
+        failedCount: (event.failedCount ?? 0) + invalidCount,
+      });
+    },
+    [attachmentKey, offline, stableAttachmentTarget],
   );
 
   // 초안 자리도 거울로 든다. 위와 같은 이유다 — `draftKey` 를 `onChangeText` 의
@@ -2957,13 +3015,21 @@ export function Composer({
           drafts={attachmentSurface.drafts}
           pickerIssue={attachmentSurface.pickerIssue}
           rejected={attachmentSurface.rejected}
+          pasteNotice={
+            pasteOfflineNotice
+              ? formatMessage(CONNECTION_KEYS.uploadFailedOffline)
+              : null
+          }
           onRemove={localId => dropDraft(attachmentKey, localId)}
           onRetry={localId => {
             if (stableAttachmentTarget !== null) {
               retryDraft(attachmentKey, stableAttachmentTarget, localId);
             }
           }}
-          onClear={() => clearSurface(attachmentKey)}
+          onClear={() => {
+            setPasteOfflineNotice(false);
+            clearSurface(attachmentKey);
+          }}
         />
       )}
       <View
@@ -3014,6 +3080,14 @@ export function Composer({
           onTouchMove={onFieldTouchMove}
           onTouchEnd={onFieldTouchEnd}
           onTouchCancel={onFieldTouchCancel}>
+        <PasteInputContainer
+          enabled={stableAttachmentTarget !== null}
+          offline={offline === true}
+          maxImages={Math.max(
+            0,
+            MAX_ATTACHMENTS_PER_MESSAGE - attachmentSurface.drafts.length,
+          )}
+          onPasteImages={pasteInputImages}>
         <TextInput
           ref={inputRef}
           // 높이는 별도 Text 거울이 정한다. 입력창 자체의 contentSize 이벤트를
@@ -3113,6 +3187,7 @@ export function Composer({
           textAlignVertical="top"
           testID="composer-input"
         />
+        </PasteInputContainer>
         {/* 쉬는 알약의 눌리는 면 (#4614 H1) — 쉬는 초안이 포커스를 받기 전까지 선다. **움직이는 중에도 서 있어야 한다**: 손이 닿는 순간 펼침이 시작되고(#4518) 그 렌더에서 이 면이 사라지면
             눌리던 손의 `onPress` 가 오지 않는다(시뮬레이터 실측: `pressIn` 만 오고 `onPress` 가 없었다). 접근성 요소가 아니다(글 칸이 그 몫을 한다). */}
         {text === '' && placeholder === undefined ? (

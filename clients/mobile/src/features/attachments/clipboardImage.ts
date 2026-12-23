@@ -1,20 +1,21 @@
 import * as Clipboard from 'expo-clipboard';
 import {File, Paths} from 'expo-file-system';
 
+import type {NativePastedImage} from './pasteInput';
 import type {PickedAttachmentFile} from './picker';
 
 // =============================================================================
-// 클립보드의 그림 → 첨부 (#6367, 시안 9 V2)
+// 클립보드의 그림 → 첨부 파일 (#6367 시안 9 V2 · #6589 시안 9 V1 공용 도우미)
 //
 // 이 파일이 클립보드에 닿는 방법은 둘뿐이다.
 //   1. `clipboardHasImage` — 그림이 **있는지만** 묻는다(`UIPasteboard.hasImages`). 내용은 읽지 않고, iOS 의
 //      「붙여넣기 허용」 알림이 서지 않는다. 부르는 곳은 첨부 메뉴를 **여는 순간** 하나뿐이다(`Composer`).
-//   2. 시스템 붙여넣기 단추(`ClipboardPasteButton`, `AttachMenu`)가 사람의 누름 안에서 건네는 그림 —
-//      `pastedImageToFile` 이 그것을 캐시 파일로 바꿔 지금의 첨부 흐름(`addPickedFiles`)에 넣는다.
+//   2. 사람의 붙여넣기 동작 안에서 건네진 그림 — 첨부 메뉴 시스템 단추(`pastedImageToFile`) 또는
+//      입력창 로컬 네이티브 모듈(`nativePastedImageToFile`)이 만든 임시 파일을 공용 도우미
+//      `attachPastedFiles`(`draftStore.ts`)로 지금의 첨부 흐름에 넣는다.
 //
 // `Clipboard.getImageAsync` 같은 「앱이 스스로 읽는」 함수는 여기에도 어디에도 부르지 않는다 — 그 읽기는
-// 허용 알림을 세운다. 다음 이슈(입력창 길게 눌러 붙여넣기)도 `pastedImageToFile` 을 함께 쓴다.
-// 이 단추는 그림을 PNG 한 장으로 바꿔 건네므로 움직이는 그림(GIF)은 멈춘 그림이 된다(한계).
+// 허용 알림을 세운다.
 // =============================================================================
 
 /** 「있는지」 물음의 답을 기다리는 상한. 넘으면 「없음」으로 접어 메뉴가 늦지 않게 한다. */
@@ -116,4 +117,68 @@ export function discardTemporaryFile(file: PickedAttachmentFile): void {
   } catch {
     // 이미 없거나 지울 수 없다 — 캐시 폴더라 시스템이 치운다.
   }
+}
+
+/**
+ * 입력창 네이티브 모듈(`MomoPasteNative`)이 캐시에 저장한 그림 하나를 `PickedAttachmentFile` 로 정규화한다(#6589).
+ * 주소·종류·크기가 어긋나면 임시 파일을 지우고 `null` 을 돌려준다.
+ */
+export function nativePastedImageToFile(
+  item: NativePastedImage,
+): PickedAttachmentFile | null {
+  const uri = typeof item.uri === 'string' ? item.uri.trim() : '';
+  const name = typeof item.name === 'string' ? item.name.trim() : '';
+  const mime = typeof item.mime === 'string' ? item.mime.trim().toLowerCase() : '';
+  if (uri === '' || name === '' || !mime.startsWith('image/') || mime.startsWith('image/svg')) {
+    if (uri !== '') {
+      discardTemporaryFile({
+        uri,
+        name: name || 'image',
+        mime: mime || 'application/octet-stream',
+        sizeBytes: 0,
+        sizeKnown: false,
+        temporary: true,
+      });
+    }
+    return null;
+  }
+
+  let sizeBytes =
+    typeof item.sizeBytes === 'number' &&
+    Number.isFinite(item.sizeBytes) &&
+    item.sizeBytes > 0
+      ? Math.round(item.sizeBytes)
+      : 0;
+  if (sizeBytes === 0) {
+    try {
+      const file = new File(uri);
+      const measured = file.size;
+      if (file.exists && Number.isFinite(measured) && measured > 0) {
+        sizeBytes = measured;
+      }
+    } catch {
+      sizeBytes = 0;
+    }
+  }
+  if (sizeBytes <= 0) {
+    discardTemporaryFile({
+      uri,
+      name,
+      mime,
+      sizeBytes: 0,
+      sizeKnown: false,
+      temporary: true,
+    });
+    return null;
+  }
+
+  return {
+    uri,
+    name,
+    mime,
+    sizeBytes,
+    sizeKnown: true,
+    temporary: true,
+    uploadSource: 'picker',
+  };
 }
