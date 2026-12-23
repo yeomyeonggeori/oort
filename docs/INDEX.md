@@ -2,7 +2,7 @@
 
 > **전 문서 단일 색인.** 처음 들어온 사람·도구·워커 레인(`docs/planning/PIPELINE.md` §1)이 "무엇이 어디에 있고 무엇이 정본인가"를 한 눈에 잡는다.
 > 경로는 모두 **리포 루트 기준 상대경로**. GitHub: `yeomyeonggeori/oort`.
-> **정본 우선순위(충돌 시):** `AGENTS.md`(운영 계약) > `ROADMAP.md`(마일스톤) > 그 외. 스키마는 `schema_v0.sql`(이동·수정 금지)이 항상 정본.
+> **정본 우선순위(충돌 시):** `AGENTS.md`(운영 계약) > `docs/planning/ROADMAP.md`(마일스톤) > 그 외. 스키마는 `schema_v0.sql`(이동·수정 금지)이 항상 정본.
 > 표기: `(검증됨)`=1차 출처 교차확인 · `(추정)`=설계/일정 판단 · **법무 텍스트는 법률 자문 아님.**
 > 목록 근거: ADR-0183 D1.
 
@@ -30,15 +30,14 @@
 | [`README.md`](../README.md) | 제품 1줄 + 불변식 + 셀프호스트 진입 |
 | [`AGENTS.md`](../AGENTS.md) | 두 하네스의 공용 운영 계약·필수 검증·권한 경계 |
 | [`CLAUDE.md`](../CLAUDE.md) | Claude Code의 공용 AGENTS import 진입점 |
-| [`CONTRIBUTING.md`](../CONTRIBUTING.md) · [`CONTRIBUTING.ko.md`](../CONTRIBUTING.ko.md) | 기여 정본(DCO·라이선스 게이트) |
+| [`CONTRIBUTING.md`](../CONTRIBUTING.md) · [`docs/CONTRIBUTING.ko.md`](CONTRIBUTING.ko.md) | 기여 정본(DCO·라이선스 게이트) |
 | [`SECURITY.md`](../SECURITY.md) | 취약점 신고. 한국어 [`docs/security/README.ko.md`](security/README.ko.md) |
 | [`LICENSE`](../LICENSE) · [`NOTICE`](../NOTICE) | Apache-2.0 · 귀속 |
 | [`CHANGELOG.md`](../CHANGELOG.md) | Keep a Changelog |
-| [`ROADMAP.md`](../ROADMAP.md) | 릴리스 계획 — 상단 **축**이 현행 |
-| [`STATUS.md`](../STATUS.md) | 2026-09-23 동결된 증거 원장(역사). 현재 위치는 [`CURRENT_STATE`](planning/CURRENT_STATE.md) |
-| [`BUILD_TICKETS.md`](../BUILD_TICKETS.md) | 수용기준 등급 + 살아 있는 축의 티켓 계약 |
+| [`docs/planning/ROADMAP.md`](planning/ROADMAP.md) | 릴리스 계획 — 상단 **축**이 현행 |
+| [`docs/planning/BUILD_TICKETS.md`](planning/BUILD_TICKETS.md) | 수용기준 등급 + 살아 있는 축의 티켓 계약 |
 | [`schema_v0.sql`](../schema_v0.sql) | 정본 스키마 — 이동/수정 금지 |
-| [`DESIGN.md`](../DESIGN.md) | 디자인 시스템 미러 |
+| [`docs/design-system/DESIGN.md`](design-system/DESIGN.md) | 디자인 시스템 미러 |
 | [`llms.txt`](../llms.txt) | 그록봇 진입 stub |
 | [`Makefile`](../Makefile) | `build`/`test` = 현행 스택, `up`/`down`/`migrate` = compose |
 
@@ -56,6 +55,7 @@
 | [`infra/rust/README.md`](../infra/rust/README.md) | 이미지+compose 심화 |
 | [`docs/runbooks/pgbackrest-pitr.md`](runbooks/pgbackrest-pitr.md) | pgBackRest PITR 폐곡선 |
 | [`docs/runbooks/selfhost-pg-dump-restore.md`](runbooks/selfhost-pg-dump-restore.md) | 셀프호스터 `pg_dump` 백업·복원 |
+| [`docs/runbooks/coding-tool-work-progress.md`](runbooks/coding-tool-work-progress.md) | 코딩 도구가 업무에 진행을 남기게 하기 — 연결 · 저장소마다 한 줄 설치 · 남기는 네 때 |
 | [`docs/runbooks/local-resource-reclaim.md`](runbooks/local-resource-reclaim.md) | 로컬 리소스 회수 |
 | [`docs/runbooks/account-removal-device-data.md`](runbooks/account-removal-device-data.md) | 계정 제거 뒤 이 기기에 지워지는 것 · 남는 것(웹 · 데스크탑) |
 | [`docs/runbooks/cubesandbox-host-install.md`](runbooks/cubesandbox-host-install.md) | CubeSandbox 호스트 설치 |

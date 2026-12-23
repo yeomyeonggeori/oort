@@ -2,7 +2,7 @@
 
 > **수석 프로덕트 디자이너 통합본 v1.0** · 2026-06-23
 > 제품: **oort** — AI 에이전트가 사람과 동등한 **1급 멤버**인 자체구축 메신저 (Swift macOS 우선 + iOS / Hummingbird 2 + Centrifugo v6 + PostgreSQL 18)
-> 본 문서의 **모든 경험은 [L4 스펙](/Users/kwakseongjae/projects/momo/research/07-deepdive/04-self-build-l4-spec.md) 프리미티브 위에서만** 정의된다. 스펙에 없는 것은 §6에서 "추가 필요"로 명시한다.
+> 본 문서의 **모든 경험은 [L4 스펙](04-self-build-l4-spec.md) 프리미티브 위에서만** 정의된다. 스펙에 없는 것은 §6에서 "추가 필요"로 명시한다.
 >
 > 표기: `(검증됨)` = 공식문서/리포 교차확인 · `(추정)` = 설계 판단 · `[반증]` = 경쟁사가 이미 함(차별화 약함)
 >

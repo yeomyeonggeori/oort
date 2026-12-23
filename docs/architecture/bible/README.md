@@ -22,7 +22,7 @@ oort의 최종 결정권자(성재)가 **메신저 시스템을 원리부터 이
 | [05](05-selfhosted-peers.md) | 셀프호스팅 계열의 패턴 | Mattermost·Rocket.Chat·Zulip·Matrix — oort와 같은 체급이 푼 방법 |
 | [06](06-momo-vs-world.md) | oort 대조표와 결정 큐 | 이미 갖춘 것 / 의도적으로 미룬 것 / 지금 결정해야 하는 것 |
 
-### 예고 장 (research/15-platform-expansion 성숙 후 승격)
+### 예고 장 (docs/research/15-platform-expansion 성숙 후 승격)
 
 - 07 푸시와 모바일 — APNs 소유권 문제와 셀프호스팅 push relay
 - 08 파일의 일생 — 업로드·저장·서빙·권한 (Drive 트랙 결정 이후)

@@ -5,6 +5,7 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 import { cn } from "@/design/lib/cn";
 import { buttonVariants } from "@/design/ui/button";
 import { ICON_BUTTON_SIZE_CLASS } from "@/design/ui/icon-button";
+import { captureShot } from "@/testing/screenshot";
 
 // 단추 모양의 계산된 값 (ADR-0186 증보 v10 C10-16 3 · 4 · 불변식 14 · 수용 기준 30 · 32, 시안 8 C15). 공용 단추의 진짜 클래스와
 // 컴파일한 tokens.css를 설치된 엔진에 올린다. (1) 속성 없음: 반경이 `rounded-full` 상자와 같고 옛 클래스 판과 캡처가 픽셀까지 같다
@@ -49,7 +50,7 @@ describe("단추 모양: 계산된 반경 · 크기 (C10-16)", () => {
           for (const markup of [html, html.replace(/rounded-button(-sm)?/g, "rounded-full")]) {
             const p = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme });
             await p.setContent(doc(markup));
-            shots.push(await p.locator("#host").screenshot());
+            shots.push(await captureShot(p.locator("#host")));
             await p.close();
           }
           expect(Buffer.compare(shots[0]!, shots[1]!), `${engine} ${colorScheme} 전 · 후 캡처`).toBe(0);

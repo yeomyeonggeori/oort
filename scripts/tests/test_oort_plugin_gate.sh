@@ -142,8 +142,8 @@ text = text.replace(
     "pub const TOOL_INBOX: &str = \"oort_me_inbox\";\npub const TOOL_UNSERVED: &str = \"oort_me_unserved\";",
 )
 text = text.replace(
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 17] = [",
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 18] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 20] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 21] = [",
 )
 text = text.replace(
     "        work_hand_off_schema,\n    ),\n];",
@@ -152,6 +152,11 @@ text = text.replace(
 p.write_text(text, encoding="utf-8")
 ' "$d/human.rs"
 assert_red "server catalog drift detected" "$d" "missing server tools: ['oort_me_unserved']"
+
+# 9b. The repository guide drifts from the text `oort work guide` prints
+d="$(clone_case work_guide_drift)"
+printf '\n5. 명령을 돌릴 때마다\n' >> "$d/plugin/work-guide.md"
+assert_red "work guide drift detected" "$d" "work-guide.md differs"
 
 # 10. Safety rule removed from SKILL.md
 d="$(clone_case missing_safety_rule)"

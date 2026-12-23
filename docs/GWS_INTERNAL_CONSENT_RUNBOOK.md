@@ -1,6 +1,6 @@
 # GWS Internal Consent 셋업 런북 — GCP 프로젝트 · OAuth Internal · SA · 공유 드라이브
 
-> **티켓:** MOMO-323 · **마일스톤:** M2 · 근거: `research/13-redesign/03` §2·§5, 정본 스펙 `research/11-agent-runtime/12-google-workspace-connector-v0.md`(MOMO-122) + `13-google-workspace-enterprise-admin-v0.md`(MOMO-123).
+> **티켓:** MOMO-323 · **마일스톤:** M2 · 근거: `docs/research/13-redesign/03` §2·§5, 정본 스펙 `docs/research/11-agent-runtime/12-google-workspace-connector-v0.md`(MOMO-122) + `13-google-workspace-enterprise-admin-v0.md`(MOMO-123).
 > **대상:** oort를 self-host하는 배포 조직의 운영자 1인. Google Workspace 조직 + 관리자(또는 공유 드라이브 생성 권한자) 접근이 필요하다.
 > **핵심 전제:** GCP 프로젝트를 **배포 조직이 직접 소유**하고 OAuth consent screen을 **Internal**(같은 Workspace 조직 사용자 한정)로 설정하면 Google 앱 검증·CASA 평가가 **면제**된다. 이 런북의 모든 절차는 이 전제 위에서만 유효하다 — External consent로 바꾸는 순간 restricted scope에 검증/CASA 부담이 생기며, 그 경로는 이 런북 범위 밖이다.
 > 사람이 직접 해야 하는 단계는 `[manual]`로 표기한다(AGENTS.md §3 검증 등급). momo/Codex는 이 단계들을 대신 완료한 것처럼 기록하면 안 된다.
@@ -46,7 +46,7 @@
 
 ## 5. 공유 드라이브 + SA 멤버십
 
-7. `[manual]` Google Drive에서 공유 드라이브 생성 — 이름 규약: `momo — {workspace}` (레이아웃 정본: `research/13-redesign/03` §3, `channels/{channel_slug}/YYYY/MM/`는 oort가 생성).
+7. `[manual]` Google Drive에서 공유 드라이브 생성 — 이름 규약: `momo — {workspace}` (레이아웃 정본: `docs/research/13-redesign/03` §3, `channels/{channel_slug}/YYYY/MM/`는 oort가 생성).
 8. `[manual]` 공유 드라이브 → Manage members → SA 이메일(`momo-archive@…gserviceaccount.com`)을 멤버로 추가하고 역할을 **Content Manager(콘텐츠 관리자)** 로 지정. Manager(관리자) 권한은 주지 않는다 — 멤버십/드라이브 설정 변경 권한은 사람에게만.
 
 ## 6. oort 쪽 기록 (배포 설정)
@@ -84,7 +84,7 @@ GCP project `momo-dawn`(dawn.kim 조직 하위) · SA `momo-archive@momo-dawn.ia
 ## 8. 운영 주의
 
 - **한도(공식, ≤10인 여유):** 공유 드라이브당 500k 아이템 · 멤버 600 · 업로드 사용자당 750GB/일 · API 쿼터 프로젝트당 1M units/min.
-- ⚠️ Google이 무료 임계 초과 API 사용량의 **2026년 과금 전환을 예고**(90일 노티) — 배포 조직 결제 알림을 켜 두고 워처를 유지한다(`research/13-redesign/03` §3).
+- ⚠️ Google이 무료 임계 초과 API 사용량의 **2026년 과금 전환을 예고**(90일 노티) — 배포 조직 결제 알림을 켜 두고 워처를 유지한다(`docs/research/13-redesign/03` §3).
 - 이 런북은 배포 조직마다 1회. 같은 조직의 워크스페이스가 늘면 §5~§6(드라이브+boundary)만 워크스페이스별로 반복한다.
 
 ## 9. 참조

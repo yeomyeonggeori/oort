@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { TOOLTIP_CLASS, TOOLTIP_END_CLASS, TOOLTIP_SIDE_CLASS } from "@/design/ui/tooltip";
+import { captureShot } from "@/testing/screenshot";
 
 // =============================================================================
 // 띠 안(셸의 상단 줄 오른쪽 자리)에 뜬 툴팁 알약의 글자가 읽힌다 (#4587).
@@ -174,7 +175,7 @@ type Rgb = [number, number, number];
 
 /** (x, y) 한 픽셀을 **화면에 그려진 대로** 읽는다: 스크린샷을 같은 엔진의 캔버스에 올려 `getImageData`로 읽는다. */
 async function pixel(page: import("playwright").Page, x: number, y: number): Promise<Rgb> {
-  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  const png = await captureShot(page, { clip: { x, y, width: 1, height: 1 } });
   return page.evaluate(async (b64) => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;

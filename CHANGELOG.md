@@ -11,6 +11,32 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+### Added
+- Phone: tap the face in the middle of the bottom bar to ask cometto, or another agent you pick, for work. The answer and any approval card appear in the same place. An AI has to be connected first (#8125, PR #8290).
+- Phone: press and hold a conversation on the home screen to cancel a request the agent has not picked up yet. It asks once more before canceling (#8126, PR #8290).
+- Web and desktop: bring an agent into a channel by sending a teammate a link. **Off by default**: the screen appears only where the server has `MOMO_AGENT_INVITES_ENABLED=true` (#8153, PR #8281).
+- Server: a person's coding tool can start a work item assigned to that person and leave a line of progress and links on it. This needs the new `dev:work:report` scope, and connections made earlier do not gain it. The person can delete a line through the API; the apps have no button for it yet. Migration 332 (#8080, PR #8244; ADR-0222 K5, ADR-0236 D8).
+- Server: preparation for making app icons with an agent, **off in this release**. It also records whether an agent has ever returned a picture. Migrations 329 and 330 (#8158, PR #8273; ADR-0240).
+- Server: the work list has a view with both the items assigned to you and the items waiting for your confirmation. **Not used by any app yet** (#8202, PR #8291).
+
+### Changed
+- Phone: the bottom bar and the top of a conversation float like glass, and the bottom bar leaves while a conversation is open. "More" and the card behind a person's face open where you tap, and conversation info gathers common actions, pinned messages and photos (#8126, PR #8290).
+- Phone: the new version notice is one line and opens TestFlight from there (#8126, PR #8290).
+- Web, desktop and phone: secondary buttons have an outline, the main button is at the right end of a row, and tags no longer have an outline (#8126, PR #8287 and PR #8295; ADR-0189).
+- Web, desktop and phone: cometto is shown up to the tip of the hood in small spots such as the top left (#8097, PR #8283 and PR #8290).
+- Server: new development projects name their steps Review and Release. Projects already made keep their names (#8126, PR #8286).
+
+### Fixed
+- Web and desktop: with a great many conversations, alerts for direct messages and mentions were still missed in the ones the app was not listening to. Migration 331 (#8126, PR #8276 and PR #8280; ADR-0199, ADR-0206).
+- Desktop: the disk icon of the Mac installer (DMG) showed the gray default picture. It is now placed after the window is laid out (#5559, PR #8288).
+
+### Security
+- Server: places that show a short copy of a message, such as the Inbox, search and quotes, hide the same things the message itself hides (#4965, PR #8272).
+- Desktop: an advisory for `tao` that only affects Linux and BSD has an exception that ends on 2027-01-22. oort ships macOS builds only (#4748, PR #8275).
+
+### Docs
+- Records and planning documents moved from the top of the repository into `docs/` (#8171, PR #8293).
+
 ## [0.1.50] - 2026-12-24
 
 GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.50>. Tag target: `main=c74161ff6`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres lists. **Seven database migrations, 321 to 326 and 328** (327 is skipped on purpose): the runner reports `applied=7 skipped=309 total=316` and its second pass `applied=0 skipped=316`. There are seven new tables, and the role SQL changes and has to be applied again after migrating (`scripts/oort upgrade` and the Railway pre-deploy do this). Take a backup first and migrate at a quiet moment: 321 waits for table locks without a time limit, while the others give up after five seconds and can be run again. **Deploy order**: `push-relay` if you run one, then `api` (migrations and role SQL), then `agent-worker` and `notifier`, then `webhook-sender` and the web edge. `relay` has no change of its own in this release, but coming from v0.1.48 or earlier it still goes first (see 0.1.49). **No new variable is required.** New and optional: `MOMO_AGENT_INVITES_ENABLED` (off; also needs `MOMO_HOSTED_DELIVERY_ENABLED=true` and this release's `push-relay`), `MOMO_AGENT_MEMORY_DEFAULT` (unset means on, but it has nothing to act on yet; use the same value on `api` and `agent-worker`) and `RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER` (60; 0 turns the limit off). The compose file and the Railway template now also pass `MOMO_PROJECTS_ENABLED`, `MOMO_CHANNEL_ARCHIVE_ENABLED` and `MEMORY_TOPIC_READ_ENABLED`, all off. **Rolling back**: leave the schema as it is. Set `MOMO_AGENT_MEMORY_DEFAULT=false` on `api` and `agent-worker`, restore archived channels and revoke connections narrowed to a project if you turned those switches on, then return the images. The v0.1.49 role SQL gives wider role grants on the seven new tables, so apply this release's role SQL again afterwards. **Known limitations**: archiving, asking from ⌘K and making emoticons from words are not on the phone; a thread reply found by search cannot be opened in place (#8133); a real-time connection that is already open is not closed when its person signs out or is suspended (#8047); huddles cannot be joined from the phone (#2768); only Korean and English can be chosen as the app language.

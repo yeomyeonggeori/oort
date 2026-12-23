@@ -872,6 +872,150 @@ export const catalog: MessageCatalog = {
       "value": "在輸入框寫一個表達心情的詞，再打開表情貼圖視窗試試。同一伺服器上的 Hermes 需要設定為可以製作圖片。"
     }
   ],
+  "releaseNotes.v0151.askOnPhoneChanged": [
+    {
+      "type": 0,
+      "value": "點按手機底部列中間的頭像，就能當場交辦。回答和核准卡片也會出現在同一處。"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTitle": [
+    {
+      "type": 0,
+      "value": "在手機上也能直接交辦給 cometto"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTryIt": [
+    {
+      "type": 0,
+      "value": "點按底部列中間的頭像，用一句話寫下想交辦的事試試。需要先為 cometto 接上 AI。"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestChanged": [
+    {
+      "type": 0,
+      "value": "如果代理還沒開始處理，在手機主畫面長按那個對話就能收回請求。取消前會再確認一次。"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTitle": [
+    {
+      "type": 0,
+      "value": "在手機上取消交辦的請求"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTryIt": [
+    {
+      "type": 0,
+      "value": "交辦錯了的話，在主畫面長按那個對話，選擇「取消請求」。"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsChanged": [
+    {
+      "type": 0,
+      "value": "次要按鈕加上了外框，並排的按鈕中最重要的一個放在最右邊。標籤拿掉了外框，不再看起來像按鈕。"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTitle": [
+    {
+      "type": 0,
+      "value": "按鈕更容易分辨"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTryIt": [
+    {
+      "type": 0,
+      "value": "在收件匣打開一張等待核准的卡片看看。"
+    }
+  ],
+  "releaseNotes.v0151.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "在手機上點按「更多」或成員頭像，視窗會從點按的位置打開。"
+    }
+  ],
+  "releaseNotes.v0151.infoPageChanged": [
+    {
+      "type": 0,
+      "value": "在手機上點按對話頂端的名稱，常用動作、釘選訊息和照片都在同一個畫面。照片從點按的位置放大，關閉後回到原處。"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTitle": [
+    {
+      "type": 0,
+      "value": "在對話資訊裡直接看照片和釘選訊息"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTryIt": [
+    {
+      "type": 0,
+      "value": "在手機上點按對話頂端的名稱試試。"
+    }
+  ],
+  "releaseNotes.v0151.lookLine1": [
+    {
+      "type": 0,
+      "value": "左上角和其他小位置的 cometto 現在能完整顯示到帽尖。"
+    }
+  ],
+  "releaseNotes.v0151.lookLine2": [
+    {
+      "type": 0,
+      "value": "在手機上，傳給自己的對話不再是空白頭像。"
+    }
+  ],
+  "releaseNotes.v0151.lookTopic": [
+    {
+      "type": 0,
+      "value": "畫面外觀"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsChanged": [
+    {
+      "type": 0,
+      "value": "頻道和私訊非常多時，桌面版和開啟通知的網頁版會漏掉部分通知，現已修正。即使在很久沒打開的對話裡提到你，也會收到通知。"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTitle": [
+    {
+      "type": 0,
+      "value": "對話非常多時也能收到提到你的通知"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "在設定的通知中，看看這台裝置的通知是否已經開啟。"
+    }
+  ],
+  "releaseNotes.v0151.settingsLine1": [
+    {
+      "type": 0,
+      "value": "手機上的新版本提示縮短為一行，可以從那裡直接打開 TestFlight。"
+    }
+  ],
+  "releaseNotes.v0151.summary": [
+    {
+      "type": 0,
+      "value": "在手機上也能直接交辦給 cometto，對話畫面更寬敞。網頁版和桌面版會更完整地提醒提到你的訊息。"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkChanged": [
+    {
+      "type": 0,
+      "value": "進入對話後底部列會收起，頂端的名稱和按鈕像玻璃一樣浮著，訊息從下面經過。你自己的對話框顏色也會順著畫面漸變。"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTitle": [
+    {
+      "type": 0,
+      "value": "手機上的對話畫面更寬敞"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTryIt": [
+    {
+      "type": 0,
+      "value": "在手機上打開一段很長的對話，上下滑動試試。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,
