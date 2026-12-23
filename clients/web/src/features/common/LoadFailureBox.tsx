@@ -17,16 +17,13 @@ import { InlineBanner } from "./States";
 //
 // 왼쪽 정렬의 조용한 상자다(가운데 정렬 빈 상태 포스터가 아니다, 웹 스킬 §8).
 //
-// **시트·회색 띠 위에 서는 자리**(사이드바)는 `retryClassName`으로 알약의 모양을 받는다(#5306): 보조 채움(`outline`)은 시트와 같은 색이라 알약이
-// 사라지고 굵은 글자만 남으므로, 호출부가 사이드바 빈 상태 「채널 만들기」와 같은 시트 위 문법(`band-surface bg-surface shadow-sm`)을 넘긴다.
-// 본문 판 위는 아무것도 넘기지 않으므로 그대로다.
+// 「다시 시도」는 공용 보조 단추 그대로다: 어느 면 위에서도 같은 모양이라 바탕에 맞춰 넘길 것이 없다(ADR-0189 증보 9).
 // =============================================================================
 
 export function LoadFailureBox({
   titleKey,
   cause,
   onRetry,
-  retryClassName,
   testId,
 }: {
   /** 표면별 제목의 사전 키(`CONNECTION_KEYS.loadConversationTitle` 등). */
@@ -34,8 +31,6 @@ export function LoadFailureBox({
   /** 실패가 말하는 원인. 연결 쪽 원인이 아니면 `null`. */
   cause: ConnectionCause | null;
   onRetry: () => void;
-  /** 「다시 시도」 알약이 서는 바탕이 정하는 자: 시트·회색 띠 위(사이드바)면 시트 위 문법을 넘긴다. 기본은 보조 채움(본문 판 위). */
-  retryClassName?: string;
   testId?: string;
 }) {
   const formatMessage = useFormatMessage();
@@ -50,7 +45,7 @@ export function LoadFailureBox({
       <p className="text-body text-ink-muted" data-testid="load-failure-reason">
         {formatMessage(loadReasonKeyOf(cause, true))}
       </p>
-      <Button type="button" variant="secondary" size="sm" className={retryClassName} onClick={onRetry}>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
         {formatMessage(CONNECTION_KEYS.retry)}
       </Button>
     </div>
@@ -75,7 +70,6 @@ export function LoadFailureNote({
   cause,
   onRetry,
   actionBusy,
-  retryClassName,
   separator,
   tone,
   className,
@@ -85,8 +79,6 @@ export function LoadFailureNote({
   cause: ConnectionCause | null;
   onRetry?: () => void;
   actionBusy?: boolean;
-  /** 「다시 시도」 알약이 서는 바탕이 정하는 자: 시트·회색 띠 위(사이드바)면 시트 위 문법을 넘긴다. 기본은 보조 채움(본문 판·카드 위). */
-  retryClassName?: string;
   separator?: boolean;
   /** 기본(생략)은 상자와 같은 조용한 잉크. 회색 띠로 서는 자리(사이드바)만 `neutral`(알림 역할도 `status`)을 넘긴다. */
   tone?: "neutral";
@@ -103,7 +95,6 @@ export function LoadFailureNote({
       actionLabel={onRetry ? formatMessage(CONNECTION_KEYS.retry) : undefined}
       onAction={onRetry}
       actionBusy={actionBusy}
-      actionClassName={retryClassName}
       separator={separator}
       className={className}
       testId={testId}
@@ -115,7 +106,6 @@ export function LoadFailureNote({
 export function LoadFailureLine({
   titleKey,
   onRetry,
-  retryClassName,
   tone,
   testId,
   className,
@@ -124,8 +114,6 @@ export function LoadFailureLine({
   onRetry: () => void;
   /** 기본(생략)은 상자와 같은 조용한 잉크. 사이드바처럼 회색 띠로 서는 자리만 `neutral`(알림 역할도 `status`)을 넘긴다. */
   tone?: "neutral";
-  /** 「다시 시도」 알약이 서는 바탕이 정하는 자: 시트·회색 띠 위(사이드바)면 시트 위 문법을 넘긴다. 기본은 보조 채움(본문 판 위). */
-  retryClassName?: string;
   testId?: string;
   className?: string;
 }) {
@@ -137,7 +125,6 @@ export function LoadFailureLine({
       message={formatMessage(titleKey)}
       actionLabel={formatMessage(CONNECTION_KEYS.retry)}
       onAction={onRetry}
-      actionClassName={retryClassName}
       testId={testId}
       className={className}
     />

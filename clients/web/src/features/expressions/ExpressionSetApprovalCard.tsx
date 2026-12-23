@@ -12,6 +12,7 @@ import { newDecisionId } from "@momo/core/features/timeline/approvalDecision";
 import type { AgentApprovalCard, ApprovalStatus } from "@momo/core/features/timeline/agentCardModel";
 import type { MessageKey } from "@momo/core/i18n";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { currentAccountKey } from "@/app/queryClient";
@@ -224,12 +225,12 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
       <p className="text-meta text-ink-muted" data-testid="expression-set-rights">{formatMessage("expressions.set.rights")}</p>
       {stranger && <p className="text-meta text-ink-muted">{formatMessage("expressions.set.faceOnly")}</p>}
       {offline && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.set.offline")}</p>}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <ButtonRow className="justify-end">
         <Button type="button" disabled={!canRegister} onClick={() => { void decide(true); }} data-testid="expression-set-register">
           {busy ? formatMessage("expressions.set.registering") : formatMessage("expressions.set.register", { count: picked })}
         </Button>
         <Button type="button" variant="secondary" disabled={blocked} onClick={() => { void decide(false); }} data-testid="expression-set-decline">{formatMessage("expressions.set.decline")}</Button>
-      </div>
+      </ButtonRow>
     </>}
     {!pending && <p role="status" className="text-body" data-testid="expression-set-settled" data-numeric>{settledLine}</p>}
     {errorLine !== null && <p role="alert" className="text-meta text-danger" data-testid="expression-set-error">{formatMessage(errorLine)}</p>}

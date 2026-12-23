@@ -207,9 +207,9 @@ export function OnboardingThemeReelFrame({
       <div className="onboarding-look-reel-wrap">
         <Button
           type="button"
-          variant="ghost"
+          variant="secondary"
           size="icon"
-          className="onboarding-look-reel-button bg-surface shadow-sm"
+          className="onboarding-look-reel-button"
           data-edge="start"
           aria-label={formatMessage("onboarding.look.reelPrev")}
           disabled={edges.atStart}
@@ -239,9 +239,9 @@ export function OnboardingThemeReelFrame({
         </div>
         <Button
           type="button"
-          variant="ghost"
+          variant="secondary"
           size="icon"
-          className="onboarding-look-reel-button bg-surface shadow-sm"
+          className="onboarding-look-reel-button"
           data-edge="end"
           aria-label={formatMessage("onboarding.look.reelNext")}
           disabled={edges.atEnd}

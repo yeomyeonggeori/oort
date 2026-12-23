@@ -65,14 +65,14 @@ export function AppearanceJumpBar({
                   buttonRefs.current[item.id] = el;
                 }}
                 type="button"
-                variant={isActive ? "default" : "ghost"}
+                variant={isActive ? "default" : "secondary"}
                 size="sm"
                 aria-current={isActive ? "location" : undefined}
                 data-testid={`appearance-jump-${item.id}`}
                 onClick={() => onJump(item.id)}
                 className={cn(
                   "max-w-full font-medium",
-                  !isActive && "bg-surface shadow-sm hover:bg-surface-hover"
+                  !isActive && ""
                 )}
               >
                 {t(item.labelKey)}

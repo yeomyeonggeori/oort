@@ -191,7 +191,9 @@ const DIALOG_MAX_HEIGHT_UTILITIES = ["dialog-panel"] as const;
 const twMerge = extendTailwindMerge<"lightbox-panel">({
   extend: {
     classGroups: {
-      "font-size": [{ text: [...TEXT_ROLES] }],
+      "font-size": [{ text: [...TEXT_ROLES] }, "button-text-sm"],
+      // 보조 단추의 테두리는 그림자로 그린다(ADR-0189 증보 9). 호출처의 `shadow-*` 가 이긴다.
+      shadow: ["control-edge"],
       w: [{ w: [...NAMED_MEASURES] }, ...DIALOG_WIDTH_UTILITIES],
       "min-w": [{ "min-w": [...NAMED_MEASURES] }],
       "max-w": [{ "max-w": [...NAMED_MEASURES] }],

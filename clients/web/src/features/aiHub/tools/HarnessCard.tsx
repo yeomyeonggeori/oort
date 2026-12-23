@@ -19,6 +19,7 @@ import {
 } from "@momo/core/features/ai/harnessCard";
 import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { StatusChip } from "@/design/ui/status-chip";
 import { ToolMarkTile } from "./toolCardParts";
 import { StateWord } from "@/design/ui/state-word";
@@ -332,7 +333,7 @@ export function HarnessCard({
       )}
 
       {desktop && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid={`tool-card-${harness}-actions`}>
+        <ButtonRow className="min-w-0" data-testid={`tool-card-${harness}-actions`}>
           {needsLogin && loginFailed === null && (
             <Button
               type="button"
@@ -351,6 +352,16 @@ export function HarnessCard({
               <Button
                 type="button"
                 size="sm"
+                variant="ghost"
+                className="tap-target"
+                onClick={() => sessions.dismissLogin(harness)}
+                data-testid={`tool-card-${harness}-login-dismiss`}
+              >
+                {formatMessage(TOOLS_KEYS.dismiss)}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
                 variant={primaryAction ? "default" : "secondary"}
                 className="tap-target"
                 onClick={() => {
@@ -360,16 +371,6 @@ export function HarnessCard({
                 data-testid={`tool-card-${harness}-login-retry`}
               >
                 {formatMessage(TOOLS_KEYS.retry)}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="tap-target"
-                onClick={() => sessions.dismissLogin(harness)}
-                data-testid={`tool-card-${harness}-login-dismiss`}
-              >
-                {formatMessage(TOOLS_KEYS.dismiss)}
               </Button>
             </>
           )}
@@ -438,7 +439,7 @@ export function HarnessCard({
               </Button>
             </>
           )}
-        </div>
+        </ButtonRow>
       )}
 
       {desktop && view === "connected" && confirming && (
@@ -457,7 +458,7 @@ export function HarnessCard({
               {formatMessage(PERSONAL_AGENT_KEYS.disconnectKeepsAgent)}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonRow>
             <Button
               type="button"
               size="sm"
@@ -486,7 +487,7 @@ export function HarnessCard({
             >
               {formatMessage(TOOLS_KEYS.disconnectKeep)}
             </Button>
-          </div>
+          </ButtonRow>
         </div>
       )}
 

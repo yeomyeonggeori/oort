@@ -260,7 +260,7 @@ function AgentNowLine({
           </span>
           {/* 단계는 에이전트가 스스로 알린 글이다(ADR-0200 증보 7 ①): 보일 때는 온전하고, 접힐 때는 단계 글과 함께 접힌다. */}
           <span
-            className={cn("shrink-0 whitespace-nowrap rounded-sm border border-line px-1 text-timestamp", stageCollapseClass)}
+            className={cn("shrink-0 whitespace-nowrap rounded-sm bg-muted-soft px-1 text-timestamp", stageCollapseClass)}
             data-testid="channel-member-agent-report"
           >
             {formatMessage("timeline.workRecord.sourceAgent")}
@@ -709,14 +709,14 @@ function ChannelMemberPanelBody({
 
       <footer
         data-dialog-footer=""
-        className="flex shrink-0 items-center justify-end gap-2 p-4"
+        className="member-panel-foot flex shrink-0 items-center justify-end gap-2 p-4"
       >
         {/* 내보낸 뒤의 한 줄 영수증(#5778, 토스트 금지). 낭독 영역이 미리 등록되도록 늘 서 있고, 비어 있을 때는 눈에 안 보이고
             자리도 차지하지 않는다(`sr-only`). 서 있는 1.6초 동안은 「지금」 읽기 실패 줄의 자리를 빌린다 — 발치는 한 줄이다. */}
         <p
           role="status"
           className={cn(
-            receipt ? "mr-auto flex h-control-sm min-w-0 items-center gap-1 text-meta text-ink-muted" : "sr-only"
+            receipt ? "mr-auto flex h-control min-w-0 items-center gap-1 text-meta text-ink-muted" : "sr-only"
           )}
           data-testid="channel-member-removed"
         >
@@ -735,12 +735,12 @@ function ChannelMemberPanelBody({
         </p>
         {hasAgent && now.read === "failed" && receipt === null && (
           <p
-            className="mr-auto flex h-control-sm min-w-0 items-center gap-2 text-meta text-ink-muted"
+            className="mr-auto flex h-control min-w-0 items-center gap-2 text-meta text-ink-muted"
             data-testid="channel-member-now-failed"
             title={formatMessage("timeline.memberPanel.nowFailed")}
           >
             {/* 발치는 한 줄로 고정이다(실패가 떠도 줄이 두 줄이 되어 패널이 커지지 않게, #5701). 보이는 글은 폭에 따라 세
-                단계다(#5711): 512px 이상 긴 글, 375~511px 대상을 말하는 중간 글, 375px 미만 짧은 글(이 폭에서는 대상 없이
+                단계다(#5711): 512px 이상 긴 글, 408~511px 대상을 말하는 중간 글, 408px 미만 짧은 글(이 폭에서는 대상 없이
                 실패만 말한다). 모두 말줄임 없이 들어가는 폭에서만 고른다. 각 글은 `truncate`가 보임 클래스와 같은 요소에 있어
                 큰 글자에서도 줄바꿈이 없다. 낭독은 폭과 무관하게 전체 문장 한 번이다: 보이는 글은 `aria-hidden`, 전체 문장은
                 `sr-only` 한 곳(`title`에도 같은 문장). */}

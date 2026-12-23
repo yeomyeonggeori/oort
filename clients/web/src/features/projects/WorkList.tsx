@@ -446,7 +446,7 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
             meta={[...new Set(proposals.map(proposerName))].join(", ")}
             actionsSteady
             actions={offered.length === 0 ? undefined : (
-              <Button ref={takeOpener} size="sm" variant="ghost" className="tap-target text-ink" onClick={() => { ctx.moves.dismiss(...offered.map((i) => i.number)); setTaking(takingOf(offered)); }}>
+              <Button ref={takeOpener} size="sm" variant="secondary" className="tap-target" onClick={() => { ctx.moves.dismiss(...offered.map((i) => i.number)); setTaking(takingOf(offered)); }}>
                 {formatMessage(offered.length > 1 ? "workItems.flow.takeAll" : "workItems.flow.take")}
               </Button>
             )}

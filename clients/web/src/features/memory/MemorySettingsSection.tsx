@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { useLocation } from "react-router-dom";
 import { ApiError } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { useSession } from "@/app/session";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -330,7 +331,7 @@ export function MemorySettingsSection({
                 {formatMessage("memory.settings.blocked")}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-2">
+            <ButtonRow>
               <Button
                 ref={enableConfirmRef}
                 type="button"
@@ -355,7 +356,7 @@ export function MemorySettingsSection({
               >
                 {formatMessage("common.action.cancel")}
               </Button>
-            </div>
+            </ButtonRow>
           </div>
         )}
       </SettingsSection>

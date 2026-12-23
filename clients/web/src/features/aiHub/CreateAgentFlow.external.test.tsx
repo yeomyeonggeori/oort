@@ -328,7 +328,7 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
     expect(document.activeElement?.textContent).toBe("Copy the address and paste it into that service");
     expect(q("oauth-address")?.textContent).toBe(`${window.location.origin}/v1/mcp/agent-port`);
     expect(q("oauth-due")?.textContent).toContain("After 15 minutes");
-    expect(q("oauth-pasted")?.className).toContain("bg-surface-muted");
+    expect(q("oauth-pasted")?.className).toContain("bg-control");
     await act(async () => fireEvent.click(q("oauth-copy") as HTMLElement));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/v1/mcp/agent-port`);
     expect(q("oauth-copy")?.textContent).toBe("Copied");

@@ -44,7 +44,7 @@ import {
   readDraft,
 } from '../src/features/conversation/drafts';
 import {FixedScheme} from '../src/design/theme';
-import {lightPalette, line} from '../src/design/tokens';
+import {controlLook, lightPalette, line} from '../src/design/tokens';
 import {__setNonSecretStore} from '../src/storage/kv';
 
 // =============================================================================
@@ -164,7 +164,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
       </FixedScheme>,
     ));
     const check = await screen.findByTestId('ai-connect-card-team-check');
-    expect(check).toHaveStyle({backgroundColor: lightPalette.surfaceMuted});
+    expect(check).toHaveStyle({backgroundColor: controlLook(lightPalette).fill});
     const before = linkPill({link: LINK, offline: false, probe: null});
     expect(pillText()).toBe(`상태 ${before.text}`);
     expect(screen.getByTestId('ai-connect-card-team-sub').props.children).toContain('••••7c1e');

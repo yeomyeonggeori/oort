@@ -51,7 +51,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 const DIALOG_OFFLINE_REASON_ID = "memory-agent-grant-confirm-offline-reason";
 
 const SEND_SCOPE_CHIP_CLASS =
-  "inline-flex min-h-control-sm max-w-full items-center rounded-md border border-line bg-surface px-2 py-marker text-label font-medium text-ink break-keep [overflow-wrap:anywhere]";
+  "inline-flex min-h-control-sm max-w-full items-center rounded-md bg-muted-soft px-2 py-marker text-label font-medium text-ink break-keep [overflow-wrap:anywhere]";
 
 function executionPlaceIcon(place: AgentTeamMemoryExecutionPlace): ReactNode {
   switch (place) {

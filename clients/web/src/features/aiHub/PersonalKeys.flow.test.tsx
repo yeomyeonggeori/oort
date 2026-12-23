@@ -597,7 +597,7 @@ describe("D6 공용 창 부품 · 대상·상태·안내 구분 · 위험 입구
     expect(facts.textContent).toContain("사용 중");
     expect(facts.textContent).toContain("아주긴메모값겹침방지확인용라벨문자열");
     expect(facts.textContent).not.toMatch(/sk-|apiKey|bearer/i);
-    expect(byId("ai-my-personal-agent-cancel")!.className).toContain("bg-surface-muted");
+    expect(byId("ai-my-personal-agent-cancel")!.className).toContain("bg-control");
     expect(dialog.querySelector(".bg-danger-fill")).toBeNull();
   });
 
@@ -681,7 +681,7 @@ describe("D6 공용 창 부품 · 대상·상태·안내 구분 · 위험 입구
     expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
     expect(guidance.querySelector("[data-dialog-note]")).not.toBeNull();
     expect(guidance.className).not.toContain("bg-surface-muted");
-    expect(byId("ai-personal-issue-cancel")!.className).toContain("bg-surface-muted");
+    expect(byId("ai-personal-issue-cancel")!.className).toContain("bg-control");
     expect(dialog.querySelector(".bg-danger-fill")).toBeNull();
 
     // 키 입력 뒤에도 원문은 guidance/facts/제목 어디에도 노출되지 않는다.
