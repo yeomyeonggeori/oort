@@ -1565,7 +1565,7 @@ for neighbour in \
 done
 
 # --- #4696 / #6314: policy, maestro & per-guard red-proof path lanes.
-# Policy is decoupled from Rust: only scripts, workflows, policy files, REVIEW.md,
+# Policy is decoupled from Rust: only scripts, workflows, policy files, docs/REVIEW.md,
 # SPDX fixture texts, and infra/security-pack trigger the policy job. Rust-only PRs
 # stay policy=false and run the fast external-input + doc-fence guard inside `rust`.
 # Maestro runs only when flow files, runners, the syntax checker, or pr-ci.yml change.
@@ -1589,7 +1589,7 @@ assert_lane_matrix .github/workflows/security-nightly.yml false false true false
 assert_lane_matrix .github/workflows/pr-ci.yml true true true true true true true true true
 assert_lane_matrix .github/labels.json false false true false
 assert_lane_matrix .github/ISSUE_TEMPLATE/chore.md false false true false
-assert_lane_matrix REVIEW.md false false true false
+assert_lane_matrix docs/REVIEW.md false false true false
 assert_lane_matrix AGENTS.md false false true false
 assert_lane_matrix CONTRIBUTING.md false false true false
 assert_lane_matrix deny.toml true false true false false false true false false
@@ -1711,10 +1711,10 @@ one_file_pr() { # <path> -> pages json
 mutant="$(mutated_classifier policy-lane-lost-osv 's/osv-scanner\\\.toml\$|//')" \
   || fail "policy-lane-lost-osv"
 expect_filter_red "$mutant" mutant-osv '{"changed_files":1}' "$(one_file_pr osv-scanner.toml)" false false true false
-mutant="$(mutated_classifier policy-lane-lost-review 's/|REVIEW\\\.md\$//')" \
+mutant="$(mutated_classifier policy-lane-lost-review 's#|docs/REVIEW\\\.md\$##')" \
   || fail "policy-lane-lost-review"
-expect_filter_red "$mutant" mutant-review '{"changed_files":1}' "$(one_file_pr REVIEW.md)" false false true false
-mutant="$(mutated_classifier policy-lane-lost-github 's#|\\\.github/|REVIEW#|REVIEW#')" \
+expect_filter_red "$mutant" mutant-review '{"changed_files":1}' "$(one_file_pr docs/REVIEW.md)" false false true false
+mutant="$(mutated_classifier policy-lane-lost-github 's#|\\\.github/|docs/REVIEW#|docs/REVIEW#')" \
   || fail "policy-lane-lost-github"
 expect_filter_red "$mutant" mutant-github '{"changed_files":1}' "$(one_file_pr .github/workflows/security-nightly.yml)" false false true false
 mutant="$(mutated_classifier policy-lane-lost-spdx 's#|legal/generated/spdx-texts/##')" \
@@ -2464,12 +2464,12 @@ gate_verdict "$mutant" "${all_lanes_green[@]}" SECURITY_PACK_2_RAN="momo-db/tena
 gate_verdict "$mutant" "${all_lanes_green[@]}" NODE_WEB_TEST_1_RAN="$(pack_list "${web_files[0]}")" \
   || fail "the missing-web-file fixture cannot tell a gate that dropped verify_shard_union"
 
-# --- #4696: REVIEW.md risk table <-> policy_path() <-> the policy lane ----------
+# --- #4696: docs/REVIEW.md risk table <-> policy_path() <-> the policy lane ----------
 # This check reads two files and compares them; the issue asks for exactly that
 # lock ("the test locks the table"), so it exists despite the usual rule against
 # tests that read source. It still avoids asserting letters: the real policy_path()
 # is extracted and CALLED, and the real classifier is executed.
-RISK_DOC="$REPO_ROOT/REVIEW.md"
+RISK_DOC="$REPO_ROOT/docs/REVIEW.md"
 POLICY_VERIFIER="$REPO_ROOT/scripts/verify_policy_integrity.sh"
 
 risk_table_policy_patterns() { # <doc> -> one backticked pattern per list row between the markers
@@ -2526,7 +2526,7 @@ risk_table_matches_policy_path() { # <doc> <verifier script> -> 0 match, 1 drift
 }
 
 risk_table_matches_policy_path "$RISK_DOC" "$POLICY_VERIFIER" > "$TMP_DIR/risk-real.out" 2>&1 \
-  || { sed 's/^/[risk-table] /' "$TMP_DIR/risk-real.out" >&2; fail "REVIEW.md risk table and policy_path() disagree"; }
+  || { sed 's/^/[risk-table] /' "$TMP_DIR/risk-real.out" >&2; fail "docs/REVIEW.md risk table and policy_path() disagree"; }
 
 # Every row must also select the policy lane in the real classifier.
 risk_rows=0
@@ -2569,14 +2569,14 @@ grep -vF 'risk-tier:policy-paths:begin' "$RISK_DOC" > "$RISK_MUT/no-marker.md" |
 risk_mutation_applied "$RISK_DOC" "$RISK_MUT/no-marker.md" no-marker
 risk_expect_red no-marker "$RISK_MUT/no-marker.md" "$POLICY_VERIFIER" "lists only 0 policy patterns"
 # The probe must be a tracked file that the policy lane always has and policy_path()
-# does not flag today: REVIEW.md (this very test already requires it, and the lane
+# does not flag today: docs/REVIEW.md (this very test already requires it, and the lane
 # selects it). A probe outside the lane would make the proof depend on a file this
-# lane never sees. Pick another probe if REVIEW.md ever becomes a policy file.
-awk '{ print } /^    AGENTS\.md\|\\$/ { print "    REVIEW.md|\\" }' \
+# lane never sees. Pick another probe if docs/REVIEW.md ever becomes a policy file.
+awk '{ print } /^    AGENTS\.md\|\\$/ { print "    docs/REVIEW.md|\\" }' \
   "$POLICY_VERIFIER" > "$RISK_MUT/verifier-gains-a-path.sh"
 risk_mutation_applied "$POLICY_VERIFIER" "$RISK_MUT/verifier-gains-a-path.sh" verifier-gains-a-path
 risk_expect_red verifier-gains-a-path "$RISK_DOC" "$RISK_MUT/verifier-gains-a-path.sh" \
-  "policy_path() flags 'REVIEW.md'"
+  "policy_path() flags 'docs/REVIEW.md'"
 grep -vxF '    deny.toml|\' "$POLICY_VERIFIER" > "$RISK_MUT/verifier-loses-a-path.sh" || true
 risk_mutation_applied "$POLICY_VERIFIER" "$RISK_MUT/verifier-loses-a-path.sh" verifier-loses-a-path
 risk_expect_red verifier-loses-a-path "$RISK_DOC" "$RISK_MUT/verifier-loses-a-path.sh" \

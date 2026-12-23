@@ -22,7 +22,7 @@ Rust는 fmt --all / clippy -D warnings / workspace tests.
 - runtime-unverified / 남은 검증:
 
 ## 요약
-<!-- 사용자·운영자가 알아야 할 변화 1–3줄. 릴리스 노트와 CHANGELOG의 재료다. 검증 증거는 위 「검증」 절이 정본이다(STATUS.md는 2026-09-23 동결). -->
+<!-- 사용자·운영자가 알아야 할 변화 1–3줄. 릴리스 노트와 CHANGELOG의 재료다. 검증 증거는 위 「검증」 절이 정본이다(옛 STATUS.md는 git 이력). -->
 
 ## 계획 이탈
 <!-- 수용기준·ADR·패킷과 다른 점 및 영향. 없으면 없음. -->
