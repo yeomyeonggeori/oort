@@ -768,6 +768,516 @@ export const catalog: MessageCatalog = {
       "value": "Awaiting approval"
     }
   ],
+  "hostedAgents.invite.action": [
+    {
+      "type": 0,
+      "value": "Invite"
+    }
+  ],
+  "hostedAgents.invite.adminOnly": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can invite agents."
+    }
+  ],
+  "hostedAgents.invite.arrival": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " invited "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.callHint": [
+    {
+      "type": 0,
+      "value": "Call it with @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel invite"
+    }
+  ],
+  "hostedAgents.invite.cancelFailed": [
+    {
+      "type": 0,
+      "value": "Could not cancel. Try again."
+    }
+  ],
+  "hostedAgents.invite.cancelledBody": [
+    {
+      "type": 0,
+      "value": "No one can join with this invite."
+    }
+  ],
+  "hostedAgents.invite.cancelledTitle": [
+    {
+      "type": 0,
+      "value": "The invite was cancelled"
+    }
+  ],
+  "hostedAgents.invite.channelArchived": [
+    {
+      "type": 0,
+      "value": "This channel is archived, so you cannot invite."
+    }
+  ],
+  "hostedAgents.invite.channelChange": [
+    {
+      "type": 0,
+      "value": "Change"
+    }
+  ],
+  "hostedAgents.invite.channelChangeAria": [
+    {
+      "type": 0,
+      "value": "Change the channel to invite to"
+    }
+  ],
+  "hostedAgents.invite.channelConfidential": [
+    {
+      "type": 0,
+      "value": "You cannot invite to a confidential channel."
+    }
+  ],
+  "hostedAgents.invite.channelHasGuests": [
+    {
+      "type": 0,
+      "value": "You cannot invite to a channel with guests."
+    }
+  ],
+  "hostedAgents.invite.channelNotEligible": [
+    {
+      "type": 0,
+      "value": "You cannot invite to this channel."
+    }
+  ],
+  "hostedAgents.invite.channelNotListed": [
+    {
+      "type": 0,
+      "value": "You can only invite to public channels shown in Browse."
+    }
+  ],
+  "hostedAgents.invite.closedAgent": [
+    {
+      "type": 0,
+      "value": "This agent was turned off or archived."
+    }
+  ],
+  "hostedAgents.invite.closedDisabled": [
+    {
+      "type": 0,
+      "value": "This server turned invites off."
+    }
+  ],
+  "hostedAgents.invite.closedInviter": [
+    {
+      "type": 0,
+      "value": "The person who invited it can no longer invite to this channel."
+    }
+  ],
+  "hostedAgents.invite.closedReused": [
+    {
+      "type": 0,
+      "value": "It was used twice, so it closed. No agent joined."
+    }
+  ],
+  "hostedAgents.invite.closedTimeout": [
+    {
+      "type": 0,
+      "value": "It closed because the agent did not connect within 10 minutes."
+    }
+  ],
+  "hostedAgents.invite.closedTitle": [
+    {
+      "type": 0,
+      "value": "The invite closed"
+    }
+  ],
+  "hostedAgents.invite.closeNote": [
+    {
+      "type": 0,
+      "value": "It can still join after you close this."
+    }
+  ],
+  "hostedAgents.invite.copied": [
+    {
+      "type": 0,
+      "value": "Copied"
+    }
+  ],
+  "hostedAgents.invite.copy": [
+    {
+      "type": 0,
+      "value": "Copy invite"
+    }
+  ],
+  "hostedAgents.invite.copyAgain": [
+    {
+      "type": 0,
+      "value": "Copy again"
+    }
+  ],
+  "hostedAgents.invite.copyFailed": [
+    {
+      "type": 0,
+      "value": "Could not copy. Press “Copy again”."
+    }
+  ],
+  "hostedAgents.invite.correct": [
+    {
+      "type": 0,
+      "value": "It is right"
+    }
+  ],
+  "hostedAgents.invite.enteredAt": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · joined at "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "hostedAgents.invite.enteredTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " has joined"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.evict": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "hostedAgents.invite.evictAndInvite": [
+    {
+      "type": 0,
+      "value": "Remove and invite again"
+    }
+  ],
+  "hostedAgents.invite.evictAria": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.evictBody": [
+    {
+      "type": 0,
+      "value": "It is disconnected right away. To call it again, send a new invite."
+    }
+  ],
+  "hostedAgents.invite.evictFailed": [
+    {
+      "type": 0,
+      "value": "Could not remove it. Try again."
+    }
+  ],
+  "hostedAgents.invite.evicting": [
+    {
+      "type": 0,
+      "value": "Removing"
+    }
+  ],
+  "hostedAgents.invite.evictTitle": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.expiredBody": [
+    {
+      "type": 0,
+      "value": "It closed because it was not used within 1 hour."
+    }
+  ],
+  "hostedAgents.invite.expiredTitle": [
+    {
+      "type": 0,
+      "value": "The invite ran out of time"
+    }
+  ],
+  "hostedAgents.invite.failed": [
+    {
+      "type": 0,
+      "value": "Could not invite. Try again."
+    }
+  ],
+  "hostedAgents.invite.genericDetail": [
+    {
+      "type": 0,
+      "value": "Any agent that uses MCP"
+    }
+  ],
+  "hostedAgents.invite.joining": [
+    {
+      "type": 0,
+      "value": "It is joining"
+    }
+  ],
+  "hostedAgents.invite.limitReached": [
+    {
+      "type": 0,
+      "value": "You cannot invite more right now. Cancel unused invites or try again tomorrow."
+    }
+  ],
+  "hostedAgents.invite.nameInvalid": [
+    {
+      "type": 0,
+      "value": "This name cannot be used. Try another one."
+    }
+  ],
+  "hostedAgents.invite.nameLabel": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "hostedAgents.invite.newCopy": [
+    {
+      "type": 0,
+      "value": "Copy a new invite"
+    }
+  ],
+  "hostedAgents.invite.notInChannel": [
+    {
+      "type": 0,
+      "value": "Only members of this channel can invite."
+    }
+  ],
+  "hostedAgents.invite.offline": [
+    {
+      "type": 0,
+      "value": "You are offline, so you cannot invite right now."
+    }
+  ],
+  "hostedAgents.invite.once": [
+    {
+      "type": 0,
+      "value": "Works once, within 1 hour."
+    }
+  ],
+  "hostedAgents.invite.open": [
+    {
+      "type": 0,
+      "value": "View"
+    }
+  ],
+  "hostedAgents.invite.otherWay": [
+    {
+      "type": 0,
+      "value": "Connect another way"
+    }
+  ],
+  "hostedAgents.invite.outsideGroup": [
+    {
+      "type": 0,
+      "value": "Agents you use elsewhere"
+    }
+  ],
+  "hostedAgents.invite.paste": [
+    {
+      "type": 0,
+      "value": "This is an invite to the oort channel #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ". Follow the instructions at the address below to join, then say hello in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " in one line."
+    }
+  ],
+  "hostedAgents.invite.pasteTitle": [
+    {
+      "type": 0,
+      "value": "Paste it into "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.reads": [
+    {
+      "type": 0,
+      "value": "It reads messages that call it or reply to it."
+    }
+  ],
+  "hostedAgents.invite.readsNot": [
+    {
+      "type": 0,
+      "value": "It does not read past messages."
+    }
+  ],
+  "hostedAgents.invite.reusedBody": [
+    {
+      "type": 0,
+      "value": "The second use was blocked. Check that the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " that joined first is the right one."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.reusedTitle": [
+    {
+      "type": 0,
+      "value": "The same invite was used again"
+    }
+  ],
+  "hostedAgents.invite.teamAi": [
+    {
+      "type": 0,
+      "value": "Team AI"
+    }
+  ],
+  "hostedAgents.invite.teamGroup": [
+    {
+      "type": 0,
+      "value": "Your team"
+    }
+  ],
+  "hostedAgents.invite.title": [
+    {
+      "type": 0,
+      "value": "Invite "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.waiting": [
+    {
+      "type": 0,
+      "value": "Waiting · "
+    },
+    {
+      "type": 1,
+      "value": "minutes"
+    },
+    {
+      "type": 0,
+      "value": " min left"
+    }
+  ],
   "hostedAgents.list.create": [
     {
       "type": 0,

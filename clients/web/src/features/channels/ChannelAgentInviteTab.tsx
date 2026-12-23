@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -795,6 +795,8 @@ export function ChannelAgentInviteTab({
   onAgentAdded,
   onOpenGuide,
   onBusyChange,
+  teamAi,
+  invites,
 }: {
   channelId: string;
   channelName: string;
@@ -806,6 +808,10 @@ export function ChannelAgentInviteTab({
   onAgentAdded?: (handle: string) => void;
   onOpenGuide: () => void;
   onBusyChange?: (busy: boolean) => void;
+  /** 「우리 팀」 묶음(시안 W1). 초대를 받는 서버에서만 온다. */
+  teamAi?: ReactNode;
+  /** 「다른 곳에서 쓰는 에이전트」 묶음(시안 W1). 있으면 옛 안내(「다른 에이전트 연결하기」 · 빈 목록 · 지원 안내)를 대신한다. */
+  invites?: ReactNode;
 }) {
   const formatMessage = useFormatMessage();
   const ctrl = useChannelAgentQuickAddController({
@@ -828,7 +834,7 @@ export function ChannelAgentInviteTab({
   const hasTeamCards = ctrl.isAdmin && ctrl.filteredTeamCandidates.length > 0;
   const hasPersonalCards = ctrl.personalRows.length > 0;
   const isEmpty =
-    !ctrl.loading && !hasTeamCards && !hasPersonalCards && !(ctrl.isAdmin && ctrl.teamFailed);
+    invites === undefined && !ctrl.loading && !hasTeamCards && !hasPersonalCards && !(ctrl.isAdmin && ctrl.teamFailed);
 
   return (
     <div className="flex flex-col gap-4" data-testid="channel-agent-invite-tab">
@@ -845,7 +851,7 @@ export function ChannelAgentInviteTab({
         </p>
       )}
 
-      {ctrl.isAdmin && ctrl.teamUnsupported && (
+      {invites === undefined && ctrl.isAdmin && ctrl.teamUnsupported && (
         <p
           className="flex items-start gap-2 rounded-lg bg-sheet px-3 py-2 text-label text-ink-muted"
           role="status"
@@ -904,7 +910,7 @@ export function ChannelAgentInviteTab({
         </div>
       )}
 
-      {!ctrl.isAdmin && (
+      {invites === undefined && !ctrl.isAdmin && (
         <p
           className="flex items-start gap-2 rounded-lg bg-sheet px-3 py-2 text-label text-ink-muted"
           data-testid="quick-add-member-team-notice"
@@ -915,6 +921,8 @@ export function ChannelAgentInviteTab({
           </span>
         </p>
       )}
+
+      {teamAi}
 
       {ctrl.loading ? (
         <div aria-hidden="true" data-testid="quick-add-skeleton">
@@ -1026,7 +1034,7 @@ export function ChannelAgentInviteTab({
             </section>
           )}
 
-          <Button
+          {invites === undefined && <Button
             type="button"
             variant="ghost"
             size="sm"
@@ -1039,9 +1047,11 @@ export function ChannelAgentInviteTab({
               {formatMessage("hostedAgents.quickAdd.connectOther")}
             </span>
             <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-          </Button>
+          </Button>}
         </>
       )}
+
+      {invites}
     </div>
   );
 }
