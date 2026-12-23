@@ -1387,6 +1387,9 @@ jobs:
       - name: typecheck — clients/mobile
         run: npm --prefix clients/mobile run typecheck
 
+      - name: lint
+        run: npm --prefix clients/mobile run lint -- --quiet
+
       - name: test — clients/mobile (jest)
         run: npm --prefix clients/mobile run test
 
