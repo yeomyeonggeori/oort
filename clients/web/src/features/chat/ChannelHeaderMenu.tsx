@@ -25,6 +25,7 @@ import { type Directory } from "@/features/workspace/useWorkspace";
 import { DmAgentsMenuSection } from "./DmAgentsMenu";
 import {
   ChannelActionMenuItems,
+  ChannelArchiveConfirmDialog,
   ChannelLeaveConfirmDialog,
   useChannelActions,
 } from "./channelActions";
@@ -189,6 +190,7 @@ export function ChannelHeaderMenu({
     // 항목을 세우는 손만 넘긴다: 실제로 부르는 것은 메뉴가 다 내려간 뒤(아래 `onCloseAutoFocus`)다.
     onLeaveDm: onLeaveDm ? LEAVE_DM_HANDED_OFF : undefined,
     onRename: RENAME_HANDED_OFF,
+    hostsArchive: true,
   });
 
   const pinCount = pins ? pinList(pins.pins).length : 0;
@@ -254,6 +256,7 @@ export function ChannelHeaderMenu({
             if (pending === "memory") setMemoryOpen(true);
             if (pending === "github") setGithubOpen(true);
             if (pending === "rename") setRenameOpen(true);
+            if (pending === "archive") actions.archive.open();
             if (pending === "leave") actions.leave.open();
             if (pending === "leave-dm") onLeaveDm?.(triggerRef.current);
           }}
@@ -370,6 +373,7 @@ export function ChannelHeaderMenu({
         />
       )}
 
+      <ChannelArchiveConfirmDialog actions={actions} title={title} opener={triggerOpener} />
       <ChannelLeaveConfirmDialog
         actions={actions}
         title={title}

@@ -849,17 +849,18 @@ export function MessageRow({
   // these only decide what to draw, and `onOpenThread` gates 답글 because a
   // reply with nowhere to open is a dead end.
   const available = {
-    reply: Boolean(actions && onOpenThread) && canReplyToMessage(message),
+    // 보관된 채널에서는 읽기 · 복사 · 고정 · 지우기만 남는다(서버가 나머지를 409로 거절한다, ADR-0229 R22).
+    reply: Boolean(actions && onOpenThread) && !channelArchived && canReplyToMessage(message),
     // 답글과 **다른 축**이다: 이미 답글인 행도 인용할 수 있다(규칙 1). 컴포저에
     // 걸 곳이 없는 표면에서는 내놓지 않는다.
     quote: Boolean(actions && onQuoteMessage) && canQuoteMessage(message),
-    react: Boolean(actions) && canReactToMessage(message),
+    react: Boolean(actions) && !channelArchived && canReactToMessage(message),
     // 이슈 #1112. 작성자 관문이 없다 — 고정은 채널의 사실이고, 푸는 것도 누구나
     // 할 수 있다(서버가 같은 규칙을 강제한다).
     pin: Boolean(actions) && canPinMessage(message),
     remind: Boolean(actions) && canRemindMessage(message),
     markUnread: Boolean(actions) && canMarkUnreadMessage(message),
-    edit: Boolean(actions) && canEditMessage(message, actions?.myMemberId),
+    edit: Boolean(actions) && !channelArchived && canEditMessage(message, actions?.myMemberId),
     delete: Boolean(actions) && canDeleteMessage(message, actions?.myMemberId),
   };
   const actionable =
@@ -1145,7 +1146,7 @@ export function MessageRow({
       chips={actions.chips}
       directory={directory}
       myMemberId={actions.myMemberId}
-      disabled={deleted}
+      disabled={deleted || channelArchived}
       onToggle={(emoji) => callbacks.onReact(emoji)}
       onOpenPicker={available.react ? openReactionPicker : undefined}
       bubble={inBubble && bubble ? { side: bubble.side, emojiOnly: bubble.content === "largeEmoji" && !attBlock } : undefined}

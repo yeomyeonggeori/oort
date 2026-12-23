@@ -106,6 +106,7 @@ vi.mock("@/features/workspace/useWorkspace", () => ({
   useDirectory: () => ({ isPending: false, directory: { members: MOCK_AGENTS, byId: new Map() } }),
   rosterQueryKey: (ws: string) => ["roster", ws],
 }));
+vi.mock("@/features/memory/MemoryByChannel", () => ({ MemoryByChannel: () => null }));
 vi.mock("@momo/core/features/workspace/directory", () => ({
   memberFor: () => ({ role: overviewMock.mayCreateRole }),
 }));
