@@ -451,4 +451,27 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
       await via.close();
     }
   }, 30_000);
+
+  // 지키는 것(#8183): 줄이 서자마자 다른 글로 이동하면(메시지 링크 · 검색 결과 · 알림에서 온 글) 진입이 바닥으로 데려가지 않는다.
+  it.each(cells)("들어가는 중의 메시지로 이동은 그 글에 선다 — $engine $viewport.width", async (cell) => {
+    const { page, close } = await openHarness(cell.engine, cell.viewport, "long");
+    try {
+      await page.waitForFunction(() => window.__timelineOlder.jump(276), undefined, { timeout: 5_000, polling: 1 });
+      await wait(page, 1_200);
+      const seen = await page.evaluate((selector) => {
+        const scroller = document.querySelector(selector) as HTMLElement;
+        const box = scroller.getBoundingClientRect();
+        const row = [...scroller.querySelectorAll("[data-index]")].find((el) => /long 276(?!\d)/.test(el.textContent ?? ""));
+        const at = row?.getBoundingClientRect();
+        return {
+          visible: at !== undefined && at.top >= box.top && at.bottom <= box.bottom,
+          gap: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
+        };
+      }, SCROLLER);
+      expect(seen.visible, `${label(cell)} 그 글이 보인다 ${JSON.stringify(seen)}`).toBe(true);
+      expect(seen.gap, `${label(cell)} 바닥이 아니다`).toBeGreaterThan(200);
+    } finally {
+      await close();
+    }
+  }, 30_000);
 });
