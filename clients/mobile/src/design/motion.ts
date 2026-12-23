@@ -110,6 +110,24 @@ export const MENU_CLOSE_REST = {
  */
 export const MENU_FADE_MS = 180;
 
+// =============================================================================
+// 꾹 누르기 메뉴 (#8126, 확정 시안 phone-ui-a — owner 2026-12-23). 누른 글 곁에서 띠와 메뉴가 자라고, 닫힘은 더 빠르다.
+// 시안의 메뉴 곡선은 조금 넘쳤다가 돌아오지만 메뉴는 넘치지 않는다(ADR-0179 증보 2026-12-10 O2 의 닫힌 목록) — 곡선은 `EASE_OUT` 이고
+// 넘침은 이모지에만 `REACTION_SPRING` 으로 있다.
+// =============================================================================
+
+export const PRESS_MENU_OPEN_MS = 200;
+export const PRESS_MENU_CLOSE_MS = 130;
+/** 「더 보기」로 줄이 바뀔 때 새 줄이 들어오는 길이와 거리. */
+export const PRESS_MENU_SWAP_MS = 160;
+export const PRESS_MENU_SWAP_OFFSET = 12;
+/** 이모지가 글에 가까운 쪽부터 하나씩 나오는 간격과 첫 이모지까지의 틈. */
+export const PRESS_EMOJI_STAGGER_MS = 22;
+export const PRESS_EMOJI_DELAY_MS = 30;
+/** 누르는 동안 둘레가 어두워지고 걷히는 길이. */
+export const HOLD_DIM_IN_MS = 200;
+export const HOLD_DIM_OUT_MS = 160;
+
 /**
  * 접힘 애니메이션의 **상한**. 네이티브 구동 스프링이 끝났다고 말하지 않는 일(앱이 백그라운드로
  * 간 사이·시험)이 있어도 Modal 이 화면을 덮은 채 남지 않게, 이 시간이 지나면 내린다.
