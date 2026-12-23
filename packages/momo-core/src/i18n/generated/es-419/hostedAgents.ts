@@ -768,6 +768,516 @@ export const catalog: MessageCatalog = {
       "value": "Esperando aprobación"
     }
   ],
+  "hostedAgents.invite.action": [
+    {
+      "type": 0,
+      "value": "Invitar"
+    }
+  ],
+  "hostedAgents.invite.adminOnly": [
+    {
+      "type": 0,
+      "value": "Solo los propietarios y administradores pueden invitar agentes."
+    }
+  ],
+  "hostedAgents.invite.arrival": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " invitó a "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.callHint": [
+    {
+      "type": 0,
+      "value": "Se llama con @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar invitación"
+    }
+  ],
+  "hostedAgents.invite.cancelFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cancelar. Inténtalo de nuevo."
+    }
+  ],
+  "hostedAgents.invite.cancelledBody": [
+    {
+      "type": 0,
+      "value": "Nadie puede entrar con esta invitación."
+    }
+  ],
+  "hostedAgents.invite.cancelledTitle": [
+    {
+      "type": 0,
+      "value": "La invitación se canceló"
+    }
+  ],
+  "hostedAgents.invite.channelArchived": [
+    {
+      "type": 0,
+      "value": "Este canal está archivado y no se puede invitar."
+    }
+  ],
+  "hostedAgents.invite.channelChange": [
+    {
+      "type": 0,
+      "value": "Cambiar"
+    }
+  ],
+  "hostedAgents.invite.channelChangeAria": [
+    {
+      "type": 0,
+      "value": "Cambiar el canal de la invitación"
+    }
+  ],
+  "hostedAgents.invite.channelConfidential": [
+    {
+      "type": 0,
+      "value": "No se puede invitar a un canal confidencial."
+    }
+  ],
+  "hostedAgents.invite.channelHasGuests": [
+    {
+      "type": 0,
+      "value": "No se puede invitar a un canal con invitados."
+    }
+  ],
+  "hostedAgents.invite.channelNotEligible": [
+    {
+      "type": 0,
+      "value": "No se puede invitar a este canal."
+    }
+  ],
+  "hostedAgents.invite.channelNotListed": [
+    {
+      "type": 0,
+      "value": "Solo puedes invitar a canales públicos que aparecen en Explorar."
+    }
+  ],
+  "hostedAgents.invite.closedAgent": [
+    {
+      "type": 0,
+      "value": "Este agente se apagó o se archivó."
+    }
+  ],
+  "hostedAgents.invite.closedDisabled": [
+    {
+      "type": 0,
+      "value": "Este servidor desactivó las invitaciones."
+    }
+  ],
+  "hostedAgents.invite.closedInviter": [
+    {
+      "type": 0,
+      "value": "Quien invitó ya no puede invitar a este canal."
+    }
+  ],
+  "hostedAgents.invite.closedReused": [
+    {
+      "type": 0,
+      "value": "Se usó dos veces, así que se cerró. No entró ningún agente."
+    }
+  ],
+  "hostedAgents.invite.closedTimeout": [
+    {
+      "type": 0,
+      "value": "Se cerró porque el agente no se conectó en 10 minutos."
+    }
+  ],
+  "hostedAgents.invite.closedTitle": [
+    {
+      "type": 0,
+      "value": "La invitación se cerró"
+    }
+  ],
+  "hostedAgents.invite.closeNote": [
+    {
+      "type": 0,
+      "value": "Puede entrar aunque cierres esto."
+    }
+  ],
+  "hostedAgents.invite.copied": [
+    {
+      "type": 0,
+      "value": "Copiado"
+    }
+  ],
+  "hostedAgents.invite.copy": [
+    {
+      "type": 0,
+      "value": "Copiar invitación"
+    }
+  ],
+  "hostedAgents.invite.copyAgain": [
+    {
+      "type": 0,
+      "value": "Copiar de nuevo"
+    }
+  ],
+  "hostedAgents.invite.copyFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo copiar. Toca “Copiar de nuevo”."
+    }
+  ],
+  "hostedAgents.invite.correct": [
+    {
+      "type": 0,
+      "value": "Es correcto"
+    }
+  ],
+  "hostedAgents.invite.enteredAt": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · entró a las "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "hostedAgents.invite.enteredTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ya entró"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.evict": [
+    {
+      "type": 0,
+      "value": "Sacar"
+    }
+  ],
+  "hostedAgents.invite.evictAndInvite": [
+    {
+      "type": 0,
+      "value": "Sacar e invitar de nuevo"
+    }
+  ],
+  "hostedAgents.invite.evictAria": [
+    {
+      "type": 0,
+      "value": "Sacar a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.evictBody": [
+    {
+      "type": 0,
+      "value": "Se desconecta de inmediato. Para volver a llamarlo, invítalo de nuevo."
+    }
+  ],
+  "hostedAgents.invite.evictFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo sacar. Inténtalo de nuevo."
+    }
+  ],
+  "hostedAgents.invite.evicting": [
+    {
+      "type": 0,
+      "value": "Sacando"
+    }
+  ],
+  "hostedAgents.invite.evictTitle": [
+    {
+      "type": 0,
+      "value": "¿Sacar a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.expiredBody": [
+    {
+      "type": 0,
+      "value": "Se cerró porque no se usó en 1 hora."
+    }
+  ],
+  "hostedAgents.invite.expiredTitle": [
+    {
+      "type": 0,
+      "value": "La invitación venció"
+    }
+  ],
+  "hostedAgents.invite.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo invitar. Inténtalo de nuevo."
+    }
+  ],
+  "hostedAgents.invite.genericDetail": [
+    {
+      "type": 0,
+      "value": "Un agente que usa MCP"
+    }
+  ],
+  "hostedAgents.invite.joining": [
+    {
+      "type": 0,
+      "value": "Está entrando"
+    }
+  ],
+  "hostedAgents.invite.limitReached": [
+    {
+      "type": 0,
+      "value": "No puedes invitar más por ahora. Cancela las que no uses o inténtalo mañana."
+    }
+  ],
+  "hostedAgents.invite.nameInvalid": [
+    {
+      "type": 0,
+      "value": "No se puede usar este nombre. Prueba con otro."
+    }
+  ],
+  "hostedAgents.invite.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nombre"
+    }
+  ],
+  "hostedAgents.invite.newCopy": [
+    {
+      "type": 0,
+      "value": "Copiar una nueva invitación"
+    }
+  ],
+  "hostedAgents.invite.notInChannel": [
+    {
+      "type": 0,
+      "value": "Solo los miembros de este canal pueden invitar."
+    }
+  ],
+  "hostedAgents.invite.offline": [
+    {
+      "type": 0,
+      "value": "Estás sin conexión y no puedes invitar ahora."
+    }
+  ],
+  "hostedAgents.invite.once": [
+    {
+      "type": 0,
+      "value": "Sirve una sola vez, durante 1 hora."
+    }
+  ],
+  "hostedAgents.invite.open": [
+    {
+      "type": 0,
+      "value": "Ver"
+    }
+  ],
+  "hostedAgents.invite.otherWay": [
+    {
+      "type": 0,
+      "value": "Conectar de otra forma"
+    }
+  ],
+  "hostedAgents.invite.outsideGroup": [
+    {
+      "type": 0,
+      "value": "Agentes que usas en otro lugar"
+    }
+  ],
+  "hostedAgents.invite.paste": [
+    {
+      "type": 0,
+      "value": "Esta es una invitación al canal #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " de oort. Sigue las instrucciones de la dirección de abajo para entrar y luego saluda en #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " con una línea."
+    }
+  ],
+  "hostedAgents.invite.pasteTitle": [
+    {
+      "type": 0,
+      "value": "Pégala en "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.reads": [
+    {
+      "type": 0,
+      "value": "Lee los mensajes que lo llaman o le responden."
+    }
+  ],
+  "hostedAgents.invite.readsNot": [
+    {
+      "type": 0,
+      "value": "No lee los mensajes anteriores."
+    }
+  ],
+  "hostedAgents.invite.reusedBody": [
+    {
+      "type": 0,
+      "value": "El segundo uso se bloqueó. Revisa que el "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " que entró primero sea el correcto."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.reusedTitle": [
+    {
+      "type": 0,
+      "value": "La misma invitación se usó otra vez"
+    }
+  ],
+  "hostedAgents.invite.teamAi": [
+    {
+      "type": 0,
+      "value": "IA del equipo"
+    }
+  ],
+  "hostedAgents.invite.teamGroup": [
+    {
+      "type": 0,
+      "value": "Tu equipo"
+    }
+  ],
+  "hostedAgents.invite.title": [
+    {
+      "type": 0,
+      "value": "Invitar a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.invite.waiting": [
+    {
+      "type": 0,
+      "value": "Esperando · quedan "
+    },
+    {
+      "type": 1,
+      "value": "minutes"
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
   "hostedAgents.list.create": [
     {
       "type": 0,

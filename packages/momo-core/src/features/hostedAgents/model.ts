@@ -169,6 +169,8 @@ export interface HostedAgentConnection {
   invocationScope?: HostedInvocationScope;
   /** owner_only 에이전트가 쓰는 공식 CLI. owner_only 일 때만 있다. */
   subscriptionHarness?: SubscriptionHarnessWire;
+  /** 초대로 만든 연결이면 그 초대(ADR-0162 증보 18). 연결 값 재발급과 승인은 서버가 `agent_invite_managed`로 거절한다. */
+  inviteId?: string;
 }
 
 /** 서버 enum 그대로 (openapi `invocationScope`). */
@@ -305,6 +307,7 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
   const liveness = toConnectionLiveness(row["liveness"]);
   const invocationScope = toInvocationScope(str(row, "invocationScope"));
   const subscriptionHarness = toSubscriptionHarness(str(row, "subscriptionHarness"));
+  const inviteId = str(row, "inviteId");
   return {
     id,
     agentMemberId,
@@ -328,6 +331,7 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
     ...(liveness ? { liveness } : {}),
     ...(invocationScope ? { invocationScope } : {}),
     ...(subscriptionHarness ? { subscriptionHarness } : {}),
+    ...(inviteId ? { inviteId } : {}),
   };
 }
 
