@@ -104,6 +104,8 @@
   "mobile.home.working": "{name} 正在工作",
   "mobile.home.allChannels": "查看全部頻道 {count, number}",
   "mobile.home.waiting": "等你處理 {count, number}",
+  "mobile.home.myWork": "我的工作",
+  "mobile.home.myWorkCount": "我的工作 {count, number}",
   "mobile.home.open": "查看",
   "mobile.home.newPosts": "新訊息 {count, number}",
   "mobile.home.read": "已讀",

@@ -104,6 +104,8 @@
   "mobile.home.working": "{name} travaille",
   "mobile.home.allChannels": "Voir les {count, number} canaux",
   "mobile.home.waiting": "En attente de vous : {count, number}",
+  "mobile.home.myWork": "Mon travail",
+  "mobile.home.myWorkCount": "Mon travail : {count, number}",
   "mobile.home.open": "Ouvrir",
   "mobile.home.newPosts": "{count, plural, one {# nouveau message} other {# nouveaux messages}}",
   "mobile.home.read": "Lu",

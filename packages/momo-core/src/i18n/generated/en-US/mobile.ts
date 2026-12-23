@@ -1162,6 +1162,23 @@ export const catalog: MessageCatalog = {
       "value": "Jump by letter"
     }
   ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "My work"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "My work: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "mobile.home.newPosts": [
     {
       "type": 6,

@@ -757,6 +757,23 @@ export const catalog: MessageCatalog = {
       "value": "頭文字で探す"
     }
   ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "自分の業務"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "自分の業務 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "mobile.home.newPosts": [
     {
       "type": 0,

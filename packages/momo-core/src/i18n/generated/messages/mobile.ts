@@ -146,6 +146,8 @@ export const messageKeys = [
   "mobile.home.filterCount",
   "mobile.home.filterGroup",
   "mobile.home.index",
+  "mobile.home.myWork",
+  "mobile.home.myWorkCount",
   "mobile.home.newPosts",
   "mobile.home.open",
   "mobile.home.peekEmpty",
@@ -505,6 +507,10 @@ export const argumentSpecs = {
   },
   "mobile.home.filterGroup": {},
   "mobile.home.index": {},
+  "mobile.home.myWork": {},
+  "mobile.home.myWorkCount": {
+    "count": "number"
+  },
   "mobile.home.newPosts": {
     "count": "number"
   },
@@ -853,6 +859,8 @@ export interface MessageArgs {
   "mobile.home.filterCount": { count: number; label: string };
   "mobile.home.filterGroup": Record<string, never>;
   "mobile.home.index": Record<string, never>;
+  "mobile.home.myWork": Record<string, never>;
+  "mobile.home.myWorkCount": { count: number };
   "mobile.home.newPosts": { count: number };
   "mobile.home.open": Record<string, never>;
   "mobile.home.peekEmpty": Record<string, never>;

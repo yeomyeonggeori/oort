@@ -1,4 +1,4 @@
-import { authedRequest, fetchInbox, isInboxAbsent } from "../../lib/api";
+import { ApiError, authedRequest, fetchInbox, isInboxAbsent } from "../../lib/api";
 import type { ServerWorkConfirmation } from "../inbox/serverInbox";
 import { num, record, str } from "../../lib/wire";
 import { listWorkItems, workItemQueryKeys } from "../workItems/api";
@@ -39,6 +39,8 @@ export const projectQueryKeys = {
   confirmations: (ws: string) => ["projects", ws, "confirmations"] as const,
   ones: (ws: string) => ["projects", ws, "one"] as const,
   one: (ws: string, id: string) => ["projects", ws, "one", id.toLowerCase()] as const,
+  /** 「내 업무」. 업무 프레임과 고치기의 무효화가 함께 닿도록 업무 목록 밑이다. */
+  mine: (ws: string) => [...workItemQueryKeys.lists(ws), "mine"] as const,
   works: (ws: string) => [...workItemQueryKeys.lists(ws), "project"] as const,
   work: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project", id.toLowerCase()] as const,
   dones: (ws: string) => [...workItemQueryKeys.lists(ws), "project-done"] as const,
@@ -132,6 +134,28 @@ export function updateMilestone(ws: string, id: string, milestoneId: string, cha
 export function listProjectWork(workspaceId: string, projectId: string): Promise<WorkItem[]> {
   return everyPage(async (cursor) => {
     const page = await listWorkItems(workspaceId, { view: "team", project: projectId, cursor, limit: PAGE });
+    return { rows: page.items, nextCursor: page.nextCursor };
+  });
+}
+
+/**
+ * 「내 업무」(폰, 확정 시안 B): 내가 담당인 열린 업무와 내가 지금 확인할 차례인 업무 전부.
+ *
+ * 이 보기를 모르는 옛 서버는 400으로 답한다. 그때는 담당인 것만 읽는다. **첫 쪽에서만 물러난다**: 뒤쪽의 400은 커서가 틀린 것이고, 다른 보기로
+ * 다시 읽으면 두 목록이 섞인다. 처음 고른 보기를 끝까지 든다.
+ */
+export function listMyWork(workspaceId: string): Promise<WorkItem[]> {
+  let view: "mine_or_confirm" | "mine" = "mine_or_confirm";
+  return everyPage(async (cursor) => {
+    const read = () => listWorkItems(workspaceId, { view, cursor, limit: PAGE });
+    let page;
+    try {
+      page = await read();
+    } catch (error) {
+      if (cursor !== null || !(error instanceof ApiError) || error.status !== 400) throw error;
+      view = "mine";
+      page = await read();
+    }
     return { rows: page.items, nextCursor: page.nextCursor };
   });
 }

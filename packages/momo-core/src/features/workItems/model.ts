@@ -41,6 +41,26 @@ export interface WorkFlow {
   assigneeAccepted: boolean;
 }
 
+/** 앞 업무 하나. 완료여야만 그것을 기다리는 업무를 시작할 수 있다. */
+export interface WorkNeed { number: number; title: string; state: "open" | "done" | "cancelled" }
+
+/**
+ * 「내 업무」 한 줄이 업무 말고 더 말하는 것(#8202, ADR-0236 D6 · D7 · openapi `WorkItemNow`). `view: "mine_or_confirm"`의 줄에만 온다.
+ * 시각은 없다. 채널 업무는 단계가 없어서 비어 있다.
+ */
+export interface WorkItemNow {
+  /** `flow.stageId`의 지금 이름. */
+  stageName: string | null;
+  /** 열린 줄을 쥔 에이전트, 또는 쥔 도구의 주인. 도구의 주인은 그 일을 한 사람이 아니다. */
+  holderMemberId: string | null;
+  /** 아직 끝나지 않은 앞 업무 가운데 내가 볼 수 있는 것. */
+  waitsFor: WorkNeed[];
+  /** 내가 볼 수 없는 앞 업무도 기다린다. 어느 것인지, 몇인지는 오지 않는다. */
+  waitsForHidden: boolean;
+  /** 내가 답해야 이어진다: 내가 확인할 줄이거나, 담당인 내가 「다음으로」를 누를 차례다. 승인 요청은 여기에 들지 않고 `dots`에 있다. */
+  yourTurn: boolean;
+}
+
 export interface WorkItem {
   id: string;
   number: number;
@@ -78,6 +98,7 @@ export interface WorkItem {
   /** 프로젝트 업무만: 덩어리와 흐름. */
   milestoneId?: string | null;
   flow?: WorkFlow;
+  now?: WorkItemNow;
 }
 
 /** 서버가 싣는 넷. 이름표가 든 `workState.ts`를 부르지 않는다: 이 파일은 로그인 화면의 묶음에도 실린다(#8029). */
@@ -120,6 +141,29 @@ function flowFromWire(value: unknown): WorkFlow | undefined {
   };
 }
 
+const NEED_STATES = ["open", "done", "cancelled"] as const;
+
+/** 앞 업무들. 읽지 못한 줄은 그 줄만 빠진다. */
+export function workNeedsFromWire(rows: readonly unknown[]): WorkNeed[] {
+  return rows.flatMap((row) => {
+    const number = num(row, "number");
+    const title = str(row, "title");
+    const state = NEED_STATES.find((s) => s === str(row, "state"));
+    return number === undefined || title === undefined || state === undefined ? [] : [{ number, title, state }];
+  });
+}
+
+function nowFromWire(value: unknown): WorkItemNow | undefined {
+  if (record(value) === null) return undefined;
+  return {
+    stageName: str(value, "stageName") || null,
+    holderMemberId: str(value, "holderMemberId") || null,
+    waitsFor: workNeedsFromWire(arrayField(value, "waitsFor") ?? []),
+    waitsForHidden: bool(value, "waitsForHidden") === true,
+    yourTurn: bool(value, "yourTurn") === true,
+  };
+}
+
 /** 한 줄. 모르는 상태 · 필수 칸이 빠진 줄은 null(그 줄만 버린다). */
 export function workItemFromWire(value: unknown): WorkItem | null {
   const status = statusFromWire(str(value, "state"), str(value, "openStatus"));
@@ -156,6 +200,7 @@ export function workItemFromWire(value: unknown): WorkItem | null {
     createdVia: str(value, "createdVia") === "dev" ? "dev" : null,
     milestoneId: str(value, "milestoneId"),
     flow: flowFromWire(record(value)?.flow),
+    now: nowFromWire(record(value)?.now),
   };
 }
 

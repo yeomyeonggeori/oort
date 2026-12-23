@@ -33,7 +33,6 @@ const NOT_A_BUTTON: Readonly<Record<string, string>> = {
   'features/profile/PauseUntilCustom.tsx#chip': '때를 고르는 칩',
   'features/work/WorkConversation.tsx#chip': '답을 고르는 칩',
   'features/work/WorkConversation.tsx#unseen': '목록 위에 떠 있는 이동 알약',
-  'features/workItems/WorkItemParts.tsx#tab': '고른 탭의 채움',
   'screens/TeamBoardScreen.tsx#filter': '고르는 탭',
   'screens/WorkJobsScreen.tsx#filter': '고르는 탭',
 };

@@ -27,7 +27,6 @@ import {WorkItemDetailCards} from '../src/features/workItemDetail/WorkItemCards'
 import {WorkItemAssigneeSheet, WorkItemStatusSheet} from '../src/features/workItemDetail/WorkItemSheets';
 import {INITIAL_NAV, navReducer} from '../src/nav/state';
 import WorkItemDetailScreen, {WorkItemDetailBody} from '../src/screens/WorkItemDetailScreen';
-import {workItemLayerShown} from '../src/features/workItemDetail/detailModel';
 
 // =============================================================================
 // 폰 업무 상세(#7267, ADR-0222 D2 · D3 · D4 · 증보 H3 · H4). 서버가 아직 싣지 않는 칸(설명 · 기한 · 카드)은 wire에 지어 넣지
@@ -266,7 +265,7 @@ describe('판정', () => {
 
 describe('길(나브)', () => {
   test('알림 · 링크로 연 상세는 층을 모두 걷고 홈 위에 선다 — 뒤로 한 번이면 홈', () => {
-    const covered = navReducer(navReducer(INITIAL_NAV, {type: 'openWorkList'}), {
+    const covered = navReducer(navReducer(INITIAL_NAV, {type: 'openMyWork'}), {
       type: 'openConversation',
       conversation: {channelId: CH, title: 'x'} as never,
     });
@@ -274,16 +273,18 @@ describe('길(나브)', () => {
     expect(landed.workItem).toEqual({number: 142});
     expect(landed.conversation).toBeNull();
     expect(landed.workList).toBe(false);
+    expect(landed.myWork).toBe(false);
     expect(landed.tab).toBe('home');
     expect(navReducer(landed, {type: 'back'}).workItem).toBeNull();
   });
 
   test('목록에서 연 상세는 목록 위 — 뒤로는 상세만 벗긴다', () => {
-    const list = navReducer(INITIAL_NAV, {type: 'openWorkList'});
+    const list = navReducer(INITIAL_NAV, {type: 'openMyWork'});
     const opened = navReducer(list, {type: 'openWorkItem', workItem: {number: 7}});
     const back = navReducer(opened, {type: 'back'});
     expect(back.workItem).toBeNull();
-    expect(back.workList).toBe(true);
+    expect(back.myWork).toBe(true);
+    expect(navReducer(back, {type: 'back'})).toEqual(INITIAL_NAV);
   });
 });
 
@@ -647,14 +648,6 @@ describe('화면 네 상태', () => {
     const enRow = await screen.findByTestId('work-item-field-request');
     const enLabel = within(enRow).getByText('Created from the command line');
     expect(enLabel.props.children).not.toMatch(/[가-힣]/);
-  });
-});
-
-describe('셸 층', () => {
-  test('원장 표시가 꺼지면 업무 층이 서지 않고, 켜면 열린 층만 선다', () => {
-    expect(workItemLayerShown({workItem: {number: 1}}, false)).toBe(false);
-    expect(workItemLayerShown({workItem: {number: 1}}, true)).toBe(true);
-    expect(workItemLayerShown({workItem: null}, true)).toBe(false);
   });
 });
 

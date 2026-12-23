@@ -222,15 +222,16 @@ export type MenuIconName = keyof typeof MENU_ICONS;
 
 export const MENU_ICON_SIZE = 22;
 
-// ---- 업무 목록 아래 단추 줄 둘 (#7268) ------------------------------------------
-// 시안 업무 화면 W13의 눈 단추(활동 보기)와 거르기. Lucide `eye` · `list-filter`(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로)를
+// ---- 업무 상세의 글자 옆 아이콘 셋 (#8202) ------------------------------------------
+// 확정 시안 B의 링크 줄(`git-pull-request` · `link-2`)과 단계 기록의 `arrow-right`. Lucide(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로)를
 // 같은 레시피(선 1.8, 둥근 끝, viewBox 24, 색 `#000` — `tintColor` 로 칠한다)로 **옮겨 담았다**. 새로 그린 것이 아니다. 굽는 법:
-// `rsvg-convert -w <pt|2pt|3pt> -h <pt|2pt|3pt>`(eye 22 · list-filter 20). 같은 절차가 기존 `search20.png` 를 바이트까지 되살린다.
-// 돋보기는 대화 검색의 `CONV_ICONS.search`(20)를 그대로 쓴다.
+// `rsvg-convert -w <14|28|42> -h <14|28|42>`.
 export const WORK_ITEM_ICONS = {
-  eye: require('./eye22.png') as ImageSourcePropType,
-  filter: require('./list-filter20.png') as ImageSourcePropType,
+  pullRequest: require('./git-pull-request14.png') as ImageSourcePropType,
+  link: require('./link14.png') as ImageSourcePropType,
+  arrow: require('./arrow-right14.png') as ImageSourcePropType,
 } as const;
+export const WORK_ITEM_ICON_SIZE = 14;
 
 // ---- AI 연결 제안 아이콘 둘 (#2948 GC-7) --------------------------------------
 // 시안 `claudedocs/chat-genui-connect/mockups.html`의 `#i-plug`(한 줄 머리)·

@@ -245,6 +245,8 @@
   "mobile.home.working": "{name} 작업 중",
   "mobile.home.allChannels": "채널 모두 보기 {count, number}",
   "mobile.home.waiting": "나를 기다리는 일 {count, number}",
+  "mobile.home.myWork": "내 업무",
+  "mobile.home.myWorkCount": "내 업무 {count, number}",
   "mobile.home.open": "보기",
   "mobile.home.newPosts": "새 글 {count, number}",
   "mobile.home.read": "읽음",

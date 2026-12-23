@@ -81,11 +81,8 @@ import SidebarScreen from '../screens/SidebarScreen';
 import {createHomeDock, HomeDockHost, HomeDockProvider} from './HomeDock';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
 import WorkItemsScreen from '../screens/WorkItemsScreen';
-import {WORK_ITEMS_LEDGER_ENABLED} from '@momo/core/features/workItems/model';
-import {workMenuEntry} from '../features/workItems/model';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
-import {workItemLayerShown} from '../features/workItemDetail/detailModel';
 import {SessionProvider, useSession} from '../session/useSession';
 import {QuickAskSheet} from '../features/quickAsk/QuickAskSheet';
 import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
@@ -420,6 +417,8 @@ export function Shell({
     () => dispatch({type: 'openWorkList'}),
     [],
   );
+  const onOpenMyWork = useCallback(() => dispatch({type: 'openMyWork'}), []);
+  const onOpenWorkItem = useCallback((number: number) => dispatch({type: 'openWorkItem', workItem: {number}}), []);
   const onOpenHostedList = useCallback(
     () => dispatch({type: 'openHostedList'}),
     [],
@@ -531,11 +530,12 @@ export function Shell({
     // 에이전트(그록봇)·팀 AI의 일은 코드 실행 호스트 없이도 생기므로, 이 문은 더 이상 호스트
     // 유무(`workConsoleAvailable`)로 접지 않는다(웹 사이드바 「작업」 줄과 같다). 호스트가
     // 필요한 것은 세션 상세(`openWorkSession`)뿐이고 그 문은 아래에서 그대로 접힌다.
-    // 업무 원장(#7268, ADR-0222 증보 H1): 표시가 켜지면 같은 줄이 「업무」가 되고 같은 층에 업무 목록이 선다.
+    // 「내 업무」는 여기 없다: 홈의 입구(`MyWorkEntry`)가 연다(#8202).
     items.push({
       key: 'work',
       icon: 'work',
-      ...workMenuEntry(WORK_ITEMS_LEDGER_ENABLED),
+      labelKey: 'sidebar.plus.work',
+      hintKey: 'sidebar.plus.workHint',
       onPress: () => {
         menuPickedRef.current = true;
         dispatch({type: 'openWorkList'});
@@ -551,6 +551,7 @@ export function Shell({
     nav.agent !== null ||
     nav.workList ||
     nav.workSession !== null ||
+    nav.myWork ||
     nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
@@ -569,6 +570,7 @@ export function Shell({
     nav.agent === null &&
     !nav.workList &&
     nav.workSession === null &&
+    !nav.myWork &&
     nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
@@ -584,6 +586,7 @@ export function Shell({
     nav.agent === null &&
     !nav.workList &&
     nav.workSession === null &&
+    !nav.myWork &&
     nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
@@ -599,6 +602,7 @@ export function Shell({
     nav.agent !== null ||
     nav.workList ||
     nav.workSession !== null ||
+    nav.myWork ||
     nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
@@ -689,6 +693,7 @@ export function Shell({
                 onOpenAgentList={onOpenAgentList}
                 onOpenChannelBrowse={onOpenChannelBrowse}
                 onOpenWorkList={onOpenWorkList}
+                onOpenMyWork={onOpenMyWork}
                 onOpenSettings={onOpenSettings}
                 onChannelLeft={onChannelLeft}
                 onDmLeftReceipt={setDmLeftReceipt}
@@ -782,29 +787,19 @@ export function Shell({
         <EdgeSwipeBack
           // 목록이 **맨 위**일 때만 모달 경계다. 시트의 「#채널에서 보기」는 세션 없이 대화를 이 목록 위에 열고, 그 대화의 작성자
           // 얼굴은 에이전트 상세를 연다 — 그때도 목록이 모달이면 iOS 는 형제인 위 층을 통째로 낭독에서 뺀다(#5546).
-          // 업무 상세(#7267)가 목록 위에 서면 목록은 경계가 아니다 — 아니면 iOS 가 위의 상세를 낭독에서 뺀다.
-          accessibilityViewIsModal={nav.workList && nav.workSession === null && nav.workItem === null && nav.agent === null && nav.conversation === null}
+          accessibilityViewIsModal={nav.workList && nav.workSession === null && nav.agent === null && nav.conversation === null}
           style={[styles.overlay, !nav.workList && styles.hidden]}
           onBack={onBack}
           testID="work-list-pane">
           <TopBandSurfaceScope surfaceId="layer:workList">
             {/* ADR-0202 D6: 결과 중심 「작업」 한 화면(내 것 / 팀 전체). 옛 팀 보드 판
                 (`TeamBoardScreen`)은 코드로 남는다. */}
-            {WORK_ITEMS_LEDGER_ENABLED ? (
-              <WorkItemsScreen
-                active={nav.workList && nav.workSession === null && nav.workItem === null}
-                onOpenConversation={onOpenConversation}
-                onSearch={() => dispatch({type: 'openSearch'})}
-                onBack={onBack}
-              />
-            ) : (
-              <WorkJobsScreen
-                active={nav.workList && nav.workSession === null && nav.workItem === null}
-                onOpenConversation={onOpenConversation}
-                onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
-                onBack={onBack}
-              />
-            )}
+            <WorkJobsScreen
+              active={nav.workList && nav.workSession === null}
+              onOpenConversation={onOpenConversation}
+              onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
+              onBack={onBack}
+            />
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
@@ -871,15 +866,31 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {/* 업무 상세(#7267). 원장 표시가 켜질 때만 선다 — 꺼져 있으면 이 층을 여는 길도 없다. */}
-      {workItemLayerShown(nav, WORK_ITEMS_LEDGER_ENABLED) && nav.workItem ? (
+      {/* 「내 업무」와 그 업무 하나(#8202). 바닥은 탭 판과 같은 그라데이션이다. 목록은 상세 밑에 마운트된 채 남아 스크롤 자리를 지키고,
+          상세가 위에 서면 모달 경계가 아니다 — 아니면 iOS 가 위의 상세를 낭독에서 뺀다. */}
+      {nav.myWork ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={nav.workItem === null && nav.conversation === null}
+          style={styles.overlay}
+          onBack={onBack}
+          testID="my-work-pane">
+          <TopBandSurfaceScope surfaceId="layer:myWork">
+            <Canvas>
+              <WorkItemsScreen active={nav.workItem === null && nav.conversation === null} onBack={onBack} onOpenItem={onOpenWorkItem} />
+            </Canvas>
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+      {nav.workItem ? (
         <EdgeSwipeBack
           accessibilityViewIsModal={nav.conversation === null}
           style={styles.overlay}
           onBack={onBack}
           testID="work-item-pane">
           <TopBandSurfaceScope surfaceId="layer:workItem">
-            <WorkItemDetailScreen active={nav.conversation === null} number={nav.workItem.number} onBack={onBack} />
+            <Canvas>
+              <WorkItemDetailScreen key={nav.workItem.number} active={nav.conversation === null} number={nav.workItem.number} onBack={onBack} />
+            </Canvas>
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
@@ -1214,6 +1225,7 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.hosted !== null) return nav.hosted.kind === 'detail' ? 'layer:hostedDetail' : 'layer:hostedList';
   if (nav.workSession !== null) return 'layer:workSession';
   if (nav.workItem !== null) return 'layer:workItem';
+  if (nav.myWork) return 'layer:myWork';
   if (nav.agent !== null) return 'layer:agent';
   if (nav.agentList) return 'layer:agentList';
   if (nav.workList) return 'layer:workList';
