@@ -18,6 +18,8 @@ vi.mock("./api", async (importOriginal) => ({
 import {
   COHOSTED_COPY,
   COHOSTED_PROMPT_LATER_NOTE_KEY,
+  cohostedHistoryNoteKey,
+  cohostedToolsetNameKeys,
   connectCohosted,
   connectErrorMessage,
   fetchCohostedStatus,
@@ -243,5 +245,29 @@ describe("honest labels", () => {
     expect(koNote).toContain("모델과 키");
     expect(koNote).not.toContain("맨 위에서");
     expect(findLegacyTerms(koNote)).toEqual([]);
+  });
+});
+
+describe("서버에 맞는 말 (#8153, ADR-0203 F7)", () => {
+  const catalogs = [koAiHubCatalog, enAiHubCatalog, jaAiHubCatalog, zhHansAiHubCatalog, zhHantAiHubCatalog, esAiHubCatalog, frAiHubCatalog] as ReadonlyArray<
+    Record<string, string>
+  >;
+
+  it("Railway라고 답한 서버에서만 Railway를 말한다", () => {
+    for (const catalog of catalogs) {
+      expect(catalog[cohostedHistoryNoteKey("railway")]).toContain("Railway");
+      for (const platform of ["compose", "unknown"] as const) {
+        expect(catalog[cohostedHistoryNoteKey(platform)]).toBeTruthy();
+        expect(catalog[cohostedHistoryNoteKey(platform)]).not.toMatch(/railway/i);
+      }
+    }
+  });
+
+  it("도구 이름은 아는 셋만 사람 말로 옮기고 모르는 이름은 버린다", () => {
+    expect(cohostedToolsetNameKeys(["terminal", "code_execution", "browser", "constructor", "web"])).toEqual([
+      "aiHub.hermes.toolTerminal",
+      "aiHub.hermes.toolCodeExecution",
+      "aiHub.hermes.toolBrowser",
+    ]);
   });
 });

@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "inbox.approval.alreadyApproved": [
+    {
+      "type": 0,
+      "value": "Esta solicitud ya estaba registrada como aprobada."
+    }
+  ],
+  "inbox.approval.alreadyRejected": [
+    {
+      "type": 0,
+      "value": "Esta solicitud ya estaba registrada como rechazada."
+    }
+  ],
   "inbox.approval.phoneConfirmApprove": [
     {
       "type": 0,
@@ -30,6 +42,112 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Puedes aprobar o rechazar solicitudes en la pestaña Por hacer."
+    }
+  ],
+  "inbox.approval.receiptApproved": [
+    {
+      "type": 0,
+      "value": "Aprobación registrada."
+    }
+  ],
+  "inbox.approval.receiptCancelled": [
+    {
+      "type": 0,
+      "value": "Esta solicitud ya estaba cancelada."
+    }
+  ],
+  "inbox.approval.receiptExpired": [
+    {
+      "type": 0,
+      "value": "La solicitud venció antes de una decisión y se registró como vencida."
+    }
+  ],
+  "inbox.approval.receiptRejected": [
+    {
+      "type": 0,
+      "value": "Rechazo registrado."
+    }
+  ],
+  "inbox.renotify.metaLine": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " te avisó una vez más · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "inbox.renotify.previewFallback": [
+    {
+      "type": 0,
+      "value": "Ir al mensaje donde te mencionaron"
+    }
+  ],
+  "inbox.renotify.rowAriaLabel": [
+    {
+      "type": 1,
+      "value": "section"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "inbox.renotify.sectionTitle": [
+    {
+      "type": 0,
+      "value": "Avisado de nuevo"
+    }
+  ],
+  "inbox.renotify.sourceMention": [
+    {
+      "type": 0,
+      "value": "Mención · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
     }
   ],
   "inbox.row.agentActorAria": [
@@ -373,6 +491,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " · Tu solicitud"
+    }
+  ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "Pausar agente"
+    }
+  ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "Pedir a una persona que inicie sesión"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "Enviar mensaje"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "Reanudar sesión de trabajo"
     }
   ]
 };

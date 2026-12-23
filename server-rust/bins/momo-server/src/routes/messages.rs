@@ -74,6 +74,7 @@ use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
 use crate::routes::shared::{audit_via_token_id, workspace_scope};
+use crate::routes::work_item_handoffs::work_item_lock_conflict;
 use crate::AppState;
 
 /// Server-owned props key: a save-time parsing result that a client may never
@@ -179,6 +180,9 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
         // server's. A person's, an agent token's or a webhook's props cannot carry it; a
         // webhook's `metadata.signal` stays the sender's own data under its prefixed key.
         || key == SIGNAL_PROPS_KEY
+        // ADR-0218 §22 (#8136): `expressionMake` says a person sent the 「만들기」 form, and the hosted
+        // picture door opens on it. Only `routes::expression_make` writes it, from the validated field.
+        || key == momo_messaging::PROP_EXPRESSION_MAKE
 }
 
 /// ADR-0235 D1 — the server-owned signal block's top-level props key.
@@ -941,6 +945,10 @@ pub async fn send(
     // lets the send do anything a person's own session could not. Its body was already
     // held to the allow-list by [`dev_send_body_gate`] before this handler ran.
     dev_credential: Option<Extension<DevCredential>>,
+    // The plain access-token arm's marker: present only for a person's own app session, never for a
+    // developer token or a connection. Two judgements read it: the 「앱에서 사람이 불렀다」 stamp on this
+    // send's agent runs (#8071, ADR-0222 증보 K1) and `expressionMake` (#8136, ADR-0218 §22).
+    full_person_session: Option<Extension<FullPersonSession>>,
     Json(request): Json<SendMessageRequest>,
     // `Result<(StatusCode, Json<MessageDto>), _>` rather than `impl IntoResponse`: the human MCP's
     // `post` tool (ADR-0216 D5, #4661) calls this very function and reads the echoed message.
@@ -967,6 +975,9 @@ pub async fn send(
     // ADR-0158 D1~D4 — shape and vocabulary, on the same "before any connection"
     // rule. The run binding below cannot join it there: it is a tenant read.
     let refine = harness_refine(&request, message_type)?;
+    // ADR-0218 §22 (#8136) — who may mark a words-only 「만들기」 request, and on what shape of send.
+    let expression_make =
+        crate::routes::expression_make::judge(&request, &principal, full_person_session.is_some())?;
 
     let client_msg_id = request.client_msg_id;
     let root_id = request.root_id;
@@ -1030,6 +1041,9 @@ pub async fn send(
         .map_err(crate::routes::requested_apps::refusal_error)?;
     let requested_apps = crate::routes::requested_apps::normalize(raw_apps);
     crate::routes::requested_apps::stamp_props(&mut props, &requested_apps);
+    if expression_make {
+        crate::routes::expression_make::stamp_props(&mut props);
+    }
     let requested_run_id = request.run_id;
     let new_message = NewMessage {
         channel_id,
@@ -1068,6 +1082,7 @@ pub async fn send(
         requested_apps,
         also_in_channel,
         suppress_unfurl,
+        called_from_app: full_person_session.is_some() && author_is_human,
         gates,
     };
 
@@ -1979,6 +1994,14 @@ pub async fn edit(
             if keep_ref_markers {
                 refuse_unpaired_ref_markers(conn, workspace_id, message_id, &request.body).await?;
             }
+            // ADR-0222 증보 K2-3 (#8071): a work item's title that came from this message follows it.
+            crate::work_item_title::retitle_edited_in_tx(
+                conn,
+                workspace_id,
+                message_id,
+                &request.body,
+            )
+            .await?;
             let ref_stubs = if message_refs_enabled {
                 list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
                     .await?
@@ -2003,7 +2026,8 @@ pub async fn edit(
     .await
     .map_err(|failure| match failure {
         SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => db_error("messages.edit", error),
+        SendFailure::Db(error) => work_item_lock_conflict("messages.edit", &error)
+            .unwrap_or_else(|| db_error("messages.edit", error)),
     })?;
 
     let mut dto = message_dto(
@@ -2079,6 +2103,7 @@ async fn stream_edit(
 
     let message_refs_enabled = state.message_refs_enabled;
     let keep_ref_markers = agent_keeps_ref_markers(state, principal);
+    let actor_is_human = principal.kind == PrincipalKind::Human;
     let (outcome, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let outcome = match stream_message_body_in_tx(
@@ -2100,6 +2125,12 @@ async fn stream_edit(
             };
             if keep_ref_markers {
                 refuse_unpaired_ref_markers(conn, workspace_id, message_id, &body).await?;
+            }
+            // ADR-0222 증보 K2-3 (#8071): the same rule as the plain edit. Only a person's message titles
+            // a work item, and a slice that was not newer changed no words.
+            if actor_is_human && outcome.applied() {
+                crate::work_item_title::retitle_edited_in_tx(conn, workspace_id, message_id, &body)
+                    .await?;
             }
             if edit.is_final && outcome.applied() {
                 record_stream_audit(
@@ -2127,7 +2158,8 @@ async fn stream_edit(
     .await
     .map_err(|failure| match failure {
         SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => db_error("messages.stream_edit", error),
+        SendFailure::Db(error) => work_item_lock_conflict("messages.stream_edit", &error)
+            .unwrap_or_else(|| db_error("messages.stream_edit", error)),
     })?;
 
     let mut dto = stream_message_dto(outcome.message());
@@ -2287,6 +2319,9 @@ pub async fn delete_message(
             // deletion that did not happen, and a second broadcast would tell
             // every client something it already applied.
             if !deleted.already_deleted {
+                // ADR-0222 증보 K2-3 (#8071): the words of a deleted message do not stay as a title.
+                crate::work_item_title::retitle_removed_in_tx(conn, workspace_id, message_id)
+                    .await?;
                 record_interaction_audit(
                     conn,
                     workspace_id,
@@ -2304,7 +2339,8 @@ pub async fn delete_message(
     .await
     .map_err(|failure| match failure {
         SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => db_error("messages.delete", error),
+        SendFailure::Db(error) => work_item_lock_conflict("messages.delete", &error)
+            .unwrap_or_else(|| db_error("messages.delete", error)),
     })?;
 
     Ok(Json(message_dto(
@@ -3245,6 +3281,18 @@ mod tests {
         assert_eq!(stored["note"], "kept");
     }
 
+    /// #8136 (ADR-0218 §22): the 「만들기」 marker is the server's — a REST send and a webhook have it dropped.
+    #[test]
+    fn a_props_map_cannot_forge_the_make_marker() {
+        assert!(is_server_owned_props_key("expressionMake"));
+        let mut client = BTreeMap::new();
+        client.insert("expressionMake".to_string(), "true".to_string());
+        client.insert("note".to_string(), "kept".to_string());
+        let stored = props_value(Some(&client));
+        assert!(stored.get("expressionMake").is_none(), "{stored}");
+        assert_eq!(stored["note"], "kept");
+    }
+
     /// #7080 (ADR-0235 D1 · D7): the top-level `signal` block is the server's — a REST send has
     /// it dropped like every other server-owned key, while an ordinary prop and a prefixed key
     /// that merely contains the word pass. The key is spelled literally, not through the const.
@@ -3521,6 +3569,7 @@ mod tests {
             harness_refine: None,
             apps: None,
             suppress_unfurl: None,
+            expression_make: None,
         }
     }
 
@@ -4428,6 +4477,7 @@ mod tests {
             // the composer, where a preview was shown; a terminal tool has none.
             "suppressUnfurl",
             "sentVia",
+            "expressionMake",
             "sent_via",
             "Body",
             "client_msg_id",

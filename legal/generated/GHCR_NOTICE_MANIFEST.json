@@ -7,15 +7,15 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "79b849d9fda164db41f17110b36b3c07c6d80bf94ad0c9258ddeec54d7ebdec5",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "1429b729bd231881072ae6c5a14300795cd20ddd0fcca896738bccd1f32e52fa",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
-    "THIRD_PARTY_NOTICES.md": "f5194648fec2ccb1b35ce07f73ea3f1e5534627bec03f676ec8147f1754d6707"
+    "THIRD_PARTY_NOTICES.md": "97a150835dfc44c71f3eb1722557918d02a413b355a5627f75764b713aed7dba"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "839f770d71b5fac5c996e6c14c49a6d93def54eaec0f86ef1693e4e7f1b122f1",
-    "server_rust_cargo_lock_sha256": "eb7bc4988b860ed9487cc203ea03dc5971aae3df8fe3a3f4e19db83162205b7e",
+    "clients_web_package_lock_sha256": "a01f2ac3fbba31e0a38cf603549531e5f568466a11cdac6a6fc8e15fc3f9c07c",
+    "server_rust_cargo_lock_sha256": "db0fe19cb2f405f43ea9caee51f54e7f3320670000221a49d72e753e8fd9212e",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
       "Apache-2.0.txt": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "79b849d9fda164db41f17110b36b3c07c6d80bf94ad0c9258ddeec54d7ebdec5",
-    "sha256_manifest_sha256": "1c66d556684f96b09fb524942c515ea39de6620d6fc4bcf297a88c75921780b5"
+    "bundle_sha256": "1429b729bd231881072ae6c5a14300795cd20ddd0fcca896738bccd1f32e52fa",
+    "sha256_manifest_sha256": "07992160057f056a33549d6f79d6495bd14ba1e8f6b95d330ba5ed5adea406c7"
   },
   "packages": [
     {
@@ -13138,7 +13138,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BSD-2-Clause",
-      "version": "6.0.1"
+      "version": "9.0.0"
     },
     {
       "copyright": "Copyright (C) 2018-2022 Guy Bedford",
@@ -14754,7 +14754,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "7.3.0"
+      "version": "8.1.1"
     },
     {
       "copyright": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",

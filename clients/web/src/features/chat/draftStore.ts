@@ -438,6 +438,35 @@ export function seedComposerText(
 }
 
 /**
+ * 입력창에 부름(`@이름 `)을 남긴다. 빈 칸이면 그대로 심고, 쓰던 글이 있으면 지우지 않고 뒤에 잇는다.
+ * 부르다 만 `@` 하나로 끝나면 그 자리에 채우고, 이미 부르고 있으면 그대로 둔다 (#8037).
+ */
+export function seedComposerMention(
+  workspaceId: string,
+  channelId: string,
+  mention: string,
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
+): void {
+  const existing = readDraft(workspaceId, channelId, nowMs, slot);
+  if (existing.trim() === "") {
+    seedComposerText(workspaceId, channelId, mention, nowMs, slot);
+    return;
+  }
+  if (`${existing} `.includes(mention)) return;
+  const kept = existing.replace(/(^|\s)@$/, "$1");
+  const text = `${kept}${kept === "" || /\s$/.test(kept) ? "" : " "}${mention}`;
+  writeDraft(workspaceId, channelId, text, nowMs, slot);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent(COMPOSER_SEED_EVENT, {
+        detail: { workspaceId, channelId, text, slot, extends: existing },
+      })
+    );
+  }
+}
+
+/**
  * 스레드 컴포저에 심는 사건 (#2948 GC-7 「운영자에게 부탁하기」).
  *
  * 스레드 초안은 저장소가 아니라 `ThreadComposer`의 지역 상태라, 심기는 마운트된

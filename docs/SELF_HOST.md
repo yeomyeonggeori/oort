@@ -262,13 +262,17 @@ Digest-mode claim is `--published-image … --claim` then
 `--compose up -d --pull missing --wait` (no build overlay). The first-day
 GUI after claim is [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
-**The team AI seated at claim (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
+**The team AI seated from the start (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
 owner claims the account — and when the operator creates another workspace —
 the api seats one team AI member (코메토, handle `cometto`) in that workspace's
-default channel. Unset, blank or exactly `true` keeps this on; any other value
+default channel. A server **newly installed** with the password path
+(`MOMO_INITIAL_OWNER_PASSWORD`) gets it in its first workspace when the api
+first starts (or at its next restart, if the api was already running when you
+filled the two values in). Unset, blank or exactly `true` keeps this on; any other value
 (for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
-start. Existing workspaces never change either way. The password path
-(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Use the same `HERMES_API_KEY` on api and agent-worker for an environment provider.
+start. A workspace already in use never changes by itself either way; its owner
+or an admin can seat it (`POST /v1/workspaces/{ws}/default-identity`), and this
+value does not close that. Use the same `HERMES_API_KEY` on api and agent-worker for an environment provider.
 
 **Model master storage (ADR-0228 D4).** On first install the installer generates 32 random bytes once.
 It writes one `PROVIDER_LINK_MASTER_KEY` assignment to `<shared env path>.model.secrets.env`
@@ -1047,6 +1051,22 @@ lowercase `true` turns it on; restart the `api` after changing
   pending handoff when you turn the switch on later.
 - Turning the switch off stops new departure handoff dispatches while keeping
   pending handoffs created before it was turned off readable and reassignable.
+
+## Work items made from agent runs (ADR-0222 증보 2026-12-22 K7)
+
+`MOMO_WORK_ITEM_FROM_RUN_ENABLED` is **off by default** (only exact lowercase
+`true` turns it on; restart the `api` after changing
+`infra/rust/local.secrets.env`). With it on, a call a person makes in the app
+becomes a work item once the agent asks something, names a step or hands in a
+result, and the item's state follows its runs.
+
+- **What happened while the switch was off is not backfilled.** Only a new
+  signal after it is on makes an item.
+- Turning it off stops making, joining and following. Items that already exist
+  stay, and their titles keep following an edited or deleted message.
+- `oort doctor` checks two things: `env.bool.work_item_from_run` (a value that is
+  not exactly `true` stays off) and `stack.work_item_follow` (how many runs the
+  `api` gave up on after five tries; they block nothing else).
 
 ## Stop · wipe
 

@@ -9,6 +9,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -154,7 +155,7 @@ function RunRow({
           hover·focus 계약으로 간다. */}
       <Link
         to={workSessionPath(channelId, run.id)}
-        className="flex flex-col px-4 py-2 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+        className="flex flex-col px-4 py-2 row-wash focus-visible:focus-ring"
         data-testid="workstream-run-link"
       >
         <span className="flex min-w-0 items-baseline gap-2">
@@ -357,7 +358,7 @@ function ContinuationBlock({
       >
         <h2 className="pb-1 text-meta text-ink-muted">{HANDOFF_COPY.takeover.verb}</h2>
         <p className="break-words text-meta text-ink-muted">
-          실행 이력을 확인한 뒤에 인수할 수 있는지 알려 드립니다.
+          실행 이력을 확인한 뒤에 인수할 수 있는지 알려 드려요.
         </p>
       </section>
     );
@@ -398,7 +399,7 @@ function ContinuationBlock({
           role="status"
           data-testid="workstream-continue-done"
         >
-          인수했습니다. 아래 실행 이력에 내 실행이 추가됐습니다.
+          인수했어요. 아래 실행 이력에 내 실행이 추가됐어요.
         </p>
       )}
       {state.kind !== "ready" ? (
@@ -416,8 +417,8 @@ function ContinuationBlock({
           <p className="break-words text-meta text-ink">
             멈춘 실행{" "}
             <span className="text-ink-muted">{state.run.label}</span>
-            {particleFor(state.run.label, "object")} 새 호스트로 인수합니다.
-            새 실행으로 기록되고, 이 목표의 이력에 내 이름이 함께 남습니다.
+            {particleFor(state.run.label, "object")} 새 호스트로 인수해요.
+            새 실행으로 기록되고, 이 목표의 이력에 내 이름이 함께 남아요.
           </p>
           {/* 작업 세션 패널이 같은 act 앞에서 세우는 것과 **같은 컴포넌트**다.
               "한 글자까지 같게 쓴다"는 규율은 지켜졌지만 두 벌이라는 사실은
@@ -506,6 +507,7 @@ export function WorkstreamDetailRoute() {
       <header className="flex items-center gap-2 border-b border-line px-4 py-2">
         <SidebarDrawerToggle />
         {back}
+        <TryOnHeadSlot className="ms-auto" />
       </header>
 
       {/* Dates the page and nothing else: what the disconnection means for the
@@ -535,8 +537,8 @@ export function WorkstreamDetailRoute() {
              "페이지를 대신했는가"이지 "빈 상태인가"가 아니다. */
           <EmptyInvite
             heading
-            headline="이 작업 흐름을 찾을 수 없습니다."
-            detail="주소가 오래됐거나, 내가 속한 채널의 작업 흐름이 아닙니다."
+            headline="이 작업 흐름을 찾을 수 없어요."
+            detail="주소가 오래됐거나, 내가 속한 채널의 작업 흐름이 아니에요."
             actions={
               <Button variant="secondary" size="sm" asChild>
                 {/* 동사로 끝나는 라벨(skill §7). 명사구 `작업 흐름 목록`은
@@ -549,7 +551,7 @@ export function WorkstreamDetailRoute() {
         ) : query.error || workstream === null ? (
           <InlineBanner
             heading
-            message="작업 흐름을 불러오지 못했습니다."
+            message="작업 흐름을 불러오지 못했어요."
             actionLabel="다시 시도"
             onAction={() => void query.refetch()}
             testId="workstream-detail-error"
@@ -645,7 +647,7 @@ export function WorkstreamDetailRoute() {
                     onClick={() => watchForMessageId(workstream.rootMessageId)}
                     data-testid="workstream-detail-anchor"
                   >
-                    앵커 대화 열기
+                    시작한 대화 열기
                   </Link>
                 </Button>
               </div>
@@ -664,15 +666,15 @@ export function WorkstreamDetailRoute() {
                 <Skeleton ready={false} rows={3} className="px-4 pb-4" />
               ) : runsQuery.error ? (
                 <InlineBanner
-                  message="실행 이력을 불러오지 못했습니다."
+                  message="실행 이력을 불러오지 못했어요."
                   actionLabel="다시 시도"
                   onAction={() => void runsQuery.refetch()}
                   testId="workstream-runs-error"
                 />
               ) : runs.length === 0 ? (
                 <EmptyInvite
-                  headline="아직 실행이 없습니다."
-                  detail="채널 스레드에서 작업을 시작하면 이 목표의 첫 실행으로 기록됩니다."
+                  headline="아직 실행이 없어요."
+                  detail="채널 스레드에서 작업을 시작하면 이 목표의 첫 실행으로 기록돼요."
                   testId="workstream-runs-empty"
                 />
               ) : (

@@ -94,16 +94,24 @@ components:
         `dev_field_not_allowed`. A send, a DM open, a reaction and a read mark share the
         connection's one write budget (a login lineage keeps it across refreshes).
         (L15–L16) `GET …/work-items` and `GET …/work-items/{number}` need `dev:work:read`.
+        In every work-item answer a title that came from a message (`titleSource: message`)
+        is given only while the connection also reaches `dev:messages:read`; otherwise it
+        is a fixed word and `titleSource` is `withheld`.
         (L17–L18) `POST …/work-items` and `POST …/work-items/{number}/close` additionally
         need `dev:work:write` and share the connection write budget. The home channel
         must be visible and within the selected channels. Only the assignee may close.
+        (L21–L22) `POST …/work-items/take` and `POST …/work-items/{number}/hand-off` need
+        `dev:work:report` and `dev:work:read` on a connection narrowed to one project
+        (ADR-0236 D8 · D9), and share the connection write budget; any other connection gets the
+        404 of an item that does not exist. Neither is in the connection's recent calls: when a
+        person's tool worked is that person's alone.
         (L19)
         `GET …/roster` needs `dev:members:read` (amendment D28): the query is `kind` and
         `limit` only; each row is `id`, `kind`, `displayName`, `handle`, `role`, and
         for an agent `tagline`, `roleLabel`, `paused` — nothing else; suspended members
         are never listed; each connection has its own roster budget (10 a window). The alias
         `…/members` stays closed.
-        The scope vocabulary is `DevScope` (twelve names, ADR-0216 amendment D15); every one
+        The scope vocabulary is `DevScope` (thirteen names, ADR-0216 amendment D15); every one
         of them opens a row of this table. Everything else is closed to a developer
         token: making, listing or revoking developer tokens, passwords and sessions,
         approval decisions, work spawns and permissions, structure changes, message
@@ -564,19 +572,22 @@ components:
         `RATE_LIMIT_CHANNEL_JOIN_PER_MEMBER`), default 60; editing a channel
         (`PATCH …/channels/{ch}`, ADR-0225 D10,
         `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60; creating a work item
-        (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
+        (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`; creating a project
+        spends it too, and the other project writes spend the work-item edit budget of the same size),
         default 60; starting a channel huddle (`POST …/channels/{ch}/huddles`,
         ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10; creating a group DM
         (`POST …/dms/groups`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), default 30
         (plus fixed-window hourly/daily/pair/pending-room caps and DB 1-hour hard cap); renaming
         a group DM (`PATCH …/dms/{ch}`, ADR-0221 D2 ⑤, `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER`),
         default 30.
-        Two reads have budgets of their own:
+        Three reads have budgets of their own:
         a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
         amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120, and batch resolution
         of structured message references (`POST …/message-refs/resolve`, ADR-0226 D10,
         `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER`), default 60 (in-process sliding window: resets
-        on restart and scales with replica count). Cancelling a scheduled
+        on restart and scales with replica count). So has the newest line of each conversation
+        (`GET …/conversations/latest`, ADR-0239 D4, `RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER`), default 60.
+        Cancelling a scheduled
         message, editing a message (`PATCH …/messages/{id}`, which streaming answers
         use) and every other read except the two below are not budgeted. Retrying with the
         same `clientMsgId` after a 429 is safe. The link-card proxies

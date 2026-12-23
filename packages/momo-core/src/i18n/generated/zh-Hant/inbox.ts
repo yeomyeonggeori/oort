@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "inbox.approval.alreadyApproved": [
+    {
+      "type": 0,
+      "value": "此請求已記錄為核准。"
+    }
+  ],
+  "inbox.approval.alreadyRejected": [
+    {
+      "type": 0,
+      "value": "此請求已記錄為拒絕。"
+    }
+  ],
   "inbox.approval.phoneConfirmApprove": [
     {
       "type": 0,
@@ -30,6 +42,112 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可在待處理分頁中核准或拒絕請求。"
+    }
+  ],
+  "inbox.approval.receiptApproved": [
+    {
+      "type": 0,
+      "value": "已記錄核准。"
+    }
+  ],
+  "inbox.approval.receiptCancelled": [
+    {
+      "type": 0,
+      "value": "此請求已被取消。"
+    }
+  ],
+  "inbox.approval.receiptExpired": [
+    {
+      "type": 0,
+      "value": "此請求在決定前已過期，並記錄為已過期。"
+    }
+  ],
+  "inbox.approval.receiptRejected": [
+    {
+      "type": 0,
+      "value": "已記錄拒絕。"
+    }
+  ],
+  "inbox.renotify.metaLine": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 再次提醒了你 · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "inbox.renotify.previewFallback": [
+    {
+      "type": 0,
+      "value": "開啟提及我的訊息"
+    }
+  ],
+  "inbox.renotify.rowAriaLabel": [
+    {
+      "type": 1,
+      "value": "section"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "inbox.renotify.sectionTitle": [
+    {
+      "type": 0,
+      "value": "再次提醒"
+    }
+  ],
+  "inbox.renotify.sourceMention": [
+    {
+      "type": 0,
+      "value": "提及 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
     }
   ],
   "inbox.row.agentActorAria": [
@@ -360,6 +478,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " · 我的請求"
+    }
+  ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "暫停代理"
+    }
+  ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "請人登入"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "傳送訊息"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "繼續工作階段"
     }
   ]
 };

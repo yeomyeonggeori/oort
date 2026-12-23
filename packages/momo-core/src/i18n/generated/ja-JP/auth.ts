@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "このツールには作業ホスト用のログインが必要です。作業ホスト専用の場所でログインしてください。"
+      "value": "作業ホストで使うには、このツールに別途ログインが必要です。"
     }
   ],
   "auth.callReady.toolNotAllowed": [
@@ -494,6 +494,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "仕事を見る"
+    }
+  ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "仕事を進めて引き継ぐ"
     }
   ],
   "auth.devAccessScope.workWrite": [

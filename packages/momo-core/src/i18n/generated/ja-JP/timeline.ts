@@ -18,6 +18,12 @@ export const catalog: MessageCatalog = {
       "value": "アクセントカラーを変更"
     }
   ],
+  "timeline.appearanceCard.alreadyApplied": [
+    {
+      "type": 0,
+      "value": "すでに使用中です"
+    }
+  ],
   "timeline.appearanceCard.bubbleTitle": [
     {
       "type": 0,
@@ -34,6 +40,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ボタンの形を変更"
+    }
+  ],
+  "timeline.appearanceCard.chatImage": [
+    {
+      "type": 0,
+      "value": "会話の画像"
+    }
+  ],
+  "timeline.appearanceCard.clampMax": [
+    {
+      "type": 0,
+      "value": "角丸は24より大きくできません。"
+    }
+  ],
+  "timeline.appearanceCard.clampMin": [
+    {
+      "type": 0,
+      "value": "角丸は0より小さくできません。"
+    }
+  ],
+  "timeline.appearanceCard.current": [
+    {
+      "type": 0,
+      "value": "現在"
+    }
+  ],
+  "timeline.appearanceCard.deviceScope": [
+    {
+      "type": 0,
+      "value": "この端末のみ変更されます。端末ごとに適用します。"
     }
   ],
   "timeline.appearanceCard.displayTitle": [
@@ -60,6 +96,41 @@ export const catalog: MessageCatalog = {
       "value": "カスタマイズできる項目を見る"
     }
   ],
+  "timeline.appearanceCard.loading": [
+    {
+      "type": 0,
+      "value": "この端末のテーマ色を確認中"
+    }
+  ],
+  "timeline.appearanceCard.photoProtected": [
+    {
+      "type": 0,
+      "value": "現在自分の写真を背景に使っています。変更は設定から行ってください。"
+    }
+  ],
+  "timeline.appearanceCard.proposed": [
+    {
+      "type": 0,
+      "value": "提案"
+    }
+  ],
+  "timeline.appearanceCard.radiusPx": [
+    {
+      "type": 2,
+      "value": "px",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "px"
+    }
+  ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "現在の値と提案の値のみ表示します。設定から直接変更できます。"
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
@@ -78,6 +149,32 @@ export const catalog: MessageCatalog = {
       "value": "カラーモードを変更"
     }
   ],
+  "timeline.appearanceCard.sideEffectGlass": [
+    {
+      "type": 0,
+      "value": "ガラス背景はオフになります。"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectScheme": [
+    {
+      "type": 0,
+      "value": "カラーモードも"
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "に変わります。"
+    }
+  ],
+  "timeline.appearanceCard.sideEffectTheme": [
+    {
+      "type": 0,
+      "value": "テーマは夜明け空に変わります。"
+    }
+  ],
   "timeline.appearanceCard.themeTitle": [
     {
       "type": 0,
@@ -88,6 +185,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "背景を変更"
+    }
+  ],
+  "timeline.approval.approve": [
+    {
+      "type": 0,
+      "value": "承認"
     }
   ],
   "timeline.approval.channelAgentIn": [
@@ -114,10 +217,28 @@ export const catalog: MessageCatalog = {
       "value": "選んだチャンネルの中に、今は接続できないものがあります。一覧をもう一度確認してください。"
     }
   ],
+  "timeline.approval.reject": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
   "timeline.approval.rosterUnread": [
     {
       "type": 0,
       "value": "チャンネルのメンバーを確認できませんでした。"
+    }
+  ],
+  "timeline.approval.sending": [
+    {
+      "type": 0,
+      "value": "送信中"
+    }
+  ],
+  "timeline.approvalNote.offline": [
+    {
+      "type": 0,
+      "value": "接続が切れているため今は決定できません。再接続後、ここで承認または拒否できます。"
     }
   ],
   "timeline.approvalRole.agentEditor": [
@@ -190,6 +311,41 @@ export const catalog: MessageCatalog = {
       "value": "ワークスペース運営者（管理者）"
     }
   ],
+  "timeline.ask.lineLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、応答が必要: "
+    },
+    {
+      "type": 1,
+      "value": "question"
+    }
+  ],
+  "timeline.ask.more": [
+    {
+      "type": 0,
+      "value": "ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "timeline.ask.needsReply": [
+    {
+      "type": 0,
+      "value": "応答が必要"
+    }
+  ],
   "timeline.channelLeave.bodyPublicBrowse": [
     {
       "type": 1,
@@ -204,6 +360,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。"
+    }
+  ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "自分だけが呼び出せます。"
     }
   ],
   "timeline.memberPanel.headingAgents": [
@@ -406,6 +568,481 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "リポジトリ"
+    }
+  ],
+  "timeline.origin.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › スレッド"
+    }
+  ],
+  "timeline.origin.deleted": [
+    {
+      "type": 0,
+      "value": "削除されたメッセージ"
+    }
+  ],
+  "timeline.origin.dm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんとの会話"
+    }
+  ],
+  "timeline.origin.linePlain": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": "・"
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.lineReady": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": "・"
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.requester": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの依頼"
+    }
+  ],
+  "timeline.origin.requesterAnonymous": [
+    {
+      "type": 0,
+      "value": "依頼により送信"
+    }
+  ],
+  "timeline.origin.requesterGone": [
+    {
+      "type": 0,
+      "value": "元メンバーの依頼"
+    }
+  ],
+  "timeline.origin.requesterSelf": [
+    {
+      "type": 0,
+      "value": "自分の依頼"
+    }
+  ],
+  "timeline.originRef.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › スレッド"
+    }
+  ],
+  "timeline.originRef.deleted": [
+    {
+      "type": 0,
+      "value": "削除されたメッセージ"
+    }
+  ],
+  "timeline.originRef.dm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんとのDM"
+    }
+  ],
+  "timeline.originRef.hiddenHint": [
+    {
+      "type": 0,
+      "value": "この会話のメンバーのみ表示できます"
+    }
+  ],
+  "timeline.originRef.requestedAnonymous": [
+    {
+      "type": 0,
+      "value": "依頼により送信"
+    }
+  ],
+  "timeline.originRef.requestedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの依頼"
+    }
+  ],
+  "timeline.originRef.requestedGone": [
+    {
+      "type": 0,
+      "value": "元メンバーの依頼"
+    }
+  ],
+  "timeline.originRef.requestedSelf": [
+    {
+      "type": 0,
+      "value": "自分の依頼"
+    }
+  ],
+  "timeline.renotify.accepted": [
+    {
+      "type": 0,
+      "value": "リクエストを受け付けました。既読や配信状況はお知らせしません"
+    }
+  ],
+  "timeline.renotify.action": [
+    {
+      "type": 0,
+      "value": "もう一度通知"
+    }
+  ],
+  "timeline.renotify.alreadyRequestedTitle": [
+    {
+      "type": 0,
+      "value": "もう一度通知しました"
+    }
+  ],
+  "timeline.renotify.dateTime": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.ineligible": [
+    {
+      "type": 0,
+      "value": "このメッセージは再通知できません"
+    }
+  ],
+  "timeline.renotify.missingMessage": [
+    {
+      "type": 0,
+      "value": "このメッセージはこのチャンネルにもうありません。最近の会話を開きました。"
+    }
+  ],
+  "timeline.renotify.networkError": [
+    {
+      "type": 0,
+      "value": "リクエストを送信できませんでした"
+    }
+  ],
+  "timeline.renotify.onceHint": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "target"
+    },
+    {
+      "type": 0,
+      "value": " さんに再通知をリクエストします · 1通につき1回まで"
+    }
+  ],
+  "timeline.renotify.pending": [
+    {
+      "type": 0,
+      "value": "リクエストしています…"
+    }
+  ],
+  "timeline.renotify.rateLimited": [
+    {
+      "type": 0,
+      "value": "直近24時間で3回使いました。しばらくしてからもう一度お試しください"
+    }
+  ],
+  "timeline.renotify.rateLimitedAt": [
+    {
+      "type": 0,
+      "value": "直近24時間で3回使いました。"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "からまた使えます"
+    }
+  ],
+  "timeline.renotify.reasonAlreadyRequested": [
+    {
+      "type": 0,
+      "value": "このメッセージはすでに再通知をリクエスト済みです"
+    }
+  ],
+  "timeline.renotify.reasonEdited": [
+    {
+      "type": 0,
+      "value": "編集したメッセージは再通知できません"
+    }
+  ],
+  "timeline.renotify.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "直近24時間で3回使いました"
+    }
+  ],
+  "timeline.renotify.reasonRateLimitedAt": [
+    {
+      "type": 0,
+      "value": "直近24時間で3回使いました · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "から"
+    }
+  ],
+  "timeline.renotify.reasonTooEarly": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "から使えます · 送信から24時間後"
+    }
+  ],
+  "timeline.renotify.reasonTooOld": [
+    {
+      "type": 0,
+      "value": "送信から7日を過ぎたため再通知できません"
+    }
+  ],
+  "timeline.renotify.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "timeline.renotify.unsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーはまだ再通知に対応していません"
+    }
+  ],
+  "timeline.requestBundle.approvalRequest": [
+    {
+      "type": 0,
+      "value": "承認リクエスト"
+    }
+  ],
+  "timeline.requestBundle.openDecision": [
+    {
+      "type": 0,
+      "value": "開いて決定"
+    }
+  ],
+  "timeline.requestBundle.waitingAdmin": [
+    {
+      "type": 0,
+      "value": "管理者の承認を待っています"
+    }
+  ],
+  "timeline.requestBundle.waitingNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの承認を待っています"
+    }
+  ],
+  "timeline.requestCard.agentSettings": [
+    {
+      "type": 0,
+      "value": "エージェント設定を開く"
+    }
+  ],
+  "timeline.requestCard.assignee": [
+    {
+      "type": 0,
+      "value": "担当 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.requestCard.lastStage": [
+    {
+      "type": 0,
+      "value": "最後のステップ: "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "timeline.requestCard.plan": [
+    {
+      "type": 0,
+      "value": "計画"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "ステップ中"
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "ステップ完了"
+    }
+  ],
+  "timeline.requestCard.stop": [
+    {
+      "type": 0,
+      "value": "停止する"
+    }
+  ],
+  "timeline.requestCard.stopAsk": [
+    {
+      "type": 0,
+      "value": "停止する、確認が必要"
+    }
+  ],
+  "timeline.requestCard.stopBusy": [
+    {
+      "type": 0,
+      "value": "停止中"
+    }
+  ],
+  "timeline.requestCard.stopConfirm": [
+    {
+      "type": 0,
+      "value": "停止すると、この作業はここで終わります。同じ作業はもう一度頼めます。"
+    }
+  ],
+  "timeline.requestCard.stopFailed": [
+    {
+      "type": 0,
+      "value": "停止できませんでした。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "timeline.requestCard.stopForbidden": [
+    {
+      "type": 0,
+      "value": "停止できるのはこの会話のメンバーだけです。"
+    }
+  ],
+  "timeline.requestCard.stopKeep": [
+    {
+      "type": 0,
+      "value": "そのままにする"
+    }
+  ],
+  "timeline.requestCard.stopOver": [
+    {
+      "type": 0,
+      "value": "この作業はすでに終わっています。"
+    }
+  ],
+  "timeline.requestCard.stopped": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "timeline.requestCard.stopReceipt": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "の作業を停止しました。"
+    }
+  ],
+  "timeline.requestCard.stopReceiptLinked": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "の作業を停止しました。関連する作業セッション"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件は動き続けます。"
     }
   ],
   "timeline.requestWord.cancelled": [
@@ -1127,6 +1764,61 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "読み取り"
+    }
+  ],
+  "timeline.workSummary.agentReported": [
+    {
+      "type": 0,
+      "value": "エージェントの報告"
+    }
+  ],
+  "timeline.workSummary.duration": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分"
+    }
+  ],
+  "timeline.workSummary.durationHours": [
+    {
+      "type": 2,
+      "value": "hours",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "時間"
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分"
+    }
+  ],
+  "timeline.workSummary.openPanel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": "。作業パネルを開く"
     }
   ]
 };

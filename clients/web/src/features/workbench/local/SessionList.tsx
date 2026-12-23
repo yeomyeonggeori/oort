@@ -408,7 +408,7 @@ export const SessionList = forwardRef<SessionListHandle, SessionListProps>(funct
               <DropdownMenuSeparator />
               <DropdownMenuItem disabled layout="stack" data-testid="session-list-grouping-pr">
                 PR
-                <span className="text-meta text-ink-muted">PR 정보를 읽게 되면 켜집니다</span>
+                <span className="text-meta text-ink-muted">PR 정보를 읽게 되면 켜져요</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -423,7 +423,7 @@ export const SessionList = forwardRef<SessionListHandle, SessionListProps>(funct
             type="text"
             role="searchbox"
             value={query}
-            placeholder="이름·브랜치·하네스"
+            placeholder="이름·브랜치·도구"
             aria-label="세션 찾기"
             data-testid="session-list-search"
             onChange={(e) => setQuery(e.target.value)}
@@ -514,7 +514,7 @@ export const SessionList = forwardRef<SessionListHandle, SessionListProps>(funct
       >
         {model.rows.length === 0 && model.pending.length === 0 ? (
           <div className="sl-empty" data-testid="session-list-empty">
-            <p>{query ? "찾는 세션이 없습니다." : SESSION_LIST_EMPTY[prefs.filter]}</p>
+            <p>{query ? "찾는 세션이 없어요." : SESSION_LIST_EMPTY[prefs.filter]}</p>
             {prefs.filter !== "all" || query ? (
               <button
                 type="button"

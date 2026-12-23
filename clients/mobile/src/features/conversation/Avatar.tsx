@@ -1,9 +1,11 @@
 import {
+  agentBrandFace,
   avatarIdentity,
   avatarCarriesIdentityColor,
   AVATAR_SHAPE,
   AVATAR_SIZE,
   defaultIdentityFace,
+  type AgentBrand,
   type AvatarIdentity,
   type BrandFace,
 } from '@momo/core/features/workspace/avatar';
@@ -12,7 +14,7 @@ import React, {useMemo, useState} from 'react';
 import {Image, StyleSheet, Text, View, type ImageSourcePropType, type TextStyle} from 'react-native';
 import {OortLoader} from '../../design/brand/OortLoader';
 import {AVATAR_INITIAL_MAX_SCALE} from '../../design/atoms';
-import {font, radius, space, type Palette} from '../../design/tokens';
+import {AGENT_BRAND_PLATE, font, radius, space, type Palette} from '../../design/tokens';
 import {usePalette, useStyles} from '../../design/theme';
 import {apiBase} from '../../storage/serverBase';
 import {useMemberAvatarUri} from './memberAvatarImage';
@@ -138,6 +140,40 @@ function DefaultIdentityFace({
   );
 }
 
+// =============================================================================
+// 에이전트 얼굴의 공식 표시 (#8170, ADR-0193 D28 증보 2026-12-22) — 웹 `AgentBrandFace`와 같은 규칙이다.
+// 어느 표시인지는 코어 `agentBrandFace`가 서버가 확인한 사실로만 정한다. 받은 파일을 그대로 싣고 색 · 모양을 고치지 않는다.
+// 출처 · 사용 조건: `legal/THIRD_PARTY_NOTICES.md` 「Agent face marks (#8170)」. 못 뜨면 이니셜이 선다.
+// =============================================================================
+
+const HERMES_ART = require('../../design/brand/agents/hermes.png') as ImageSourcePropType;
+const CLAUDE_ART = require('../../design/brand/agents/claude.png') as ImageSourcePropType;
+/** 표식 둘레의 빈자리: 상자에서 그림이 차지하는 비율(웹 `agent-brand-mark`와 같다). */
+const MARK_RATIO = 0.64;
+
+function AgentBrandFace({
+  brand,
+  size,
+  fallback,
+}: {
+  brand: AgentBrand;
+  size: number;
+  fallback: React.ReactNode;
+}): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{fallback}</>;
+  const side = brand === 'hermes' ? size : Math.round(size * MARK_RATIO);
+  return (
+    <Image
+      source={brand === 'hermes' ? HERMES_ART : CLAUDE_ART}
+      resizeMode="contain"
+      style={{width: side, height: side}}
+      onError={() => setFailed(true)}
+      testID={`avatar-brand-${brand}`}
+    />
+  );
+}
+
 export function useAvatarSource(
   directory: Directory,
   memberId: string,
@@ -199,6 +235,7 @@ export function Avatar({
   const styles = useStyles(buildStyles);
   const {identity, source} = useAvatarSource(directory, memberId);
   const brandFace = defaultIdentityFace(memberFor(directory, memberId), identity, size);
+  const officialMark = agentBrandFace(memberFor(directory, memberId), identity);
   const carriesColor = avatarCarriesIdentityColor(identity.kind);
   const round = AVATAR_SHAPE[identity.kind] === 'round';
   const sized =
@@ -240,6 +277,8 @@ export function Avatar({
         round ? styles.round : styles.roundedSquare,
         !carriesColor && styles.unknown,
         carriesColor && identity.kind === 'agent' && styles.agent,
+        officialMark !== null && styles.official,
+        officialMark === 'hermes' && styles.hermesPlate,
         carriesColor && identity.kind === 'human' && styles.human,
         carriesColor && identity.kind === 'human' && ground === 'muted' && styles.humanMuted,
         sized,
@@ -249,6 +288,8 @@ export function Avatar({
       {brandFace !== null ? (
         // 기본 신원(코메토)의 얼굴 — 사진이 없을 때만 온다(코어 판정). 못 뜨면 지금의 이니셜(#6826).
         <DefaultIdentityFace face={brandFace} size={size} fallback={initialNode} />
+      ) : officialMark !== null ? (
+        <AgentBrandFace brand={officialMark} size={size} fallback={initialNode} />
       ) : source !== null ? (
         <Image
           source={{uri: source}}
@@ -296,6 +337,14 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderColor: color.border,
   },
   agent: {backgroundColor: color.agentSurface},
+  /** 공식 표시의 바탕. 에이전트 색 위에 남의 표시를 얹지 않는다(#8170). */
+  official: {
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.border,
+  },
+  /** Hermes 그림은 모서리가 투명한 검은 그림이라 어두운 화면에서도 흰 판 위에 앉힌다(웹 `--agent-brand-plate`). */
+  hermesPlate: {backgroundColor: AGENT_BRAND_PLATE},
   /**
    * 모르는 작성자. 사람 쪽 **모양은 빌리되 정체 색은 안 쓴다** — 색까지 주면
    * 화면이 「이 사람은 사람이다」를 확인된 사실처럼 말하게 된다.

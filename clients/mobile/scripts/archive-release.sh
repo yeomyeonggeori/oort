@@ -55,7 +55,7 @@
 # MARKETING_VERSION 안에서 이전 업로드보다 큰 번호만 받는다. 3022 < 3022.1 < 3023 이다.
 # 규칙과 다른 번호가 꼭 필요하면 MOMO_IOS_BUILD_NUMBER 로 직접 준다(3000 이상,
 # 정수 하나나 점 하나로 이은 정수 둘, 각 정수는 앞자리 0 없이 9자리까지).
-# 명령줄 CURRENT_PROJECT_VERSION 은 앱과 NSE 에 같은 값으로 걸린다. 둘의 번호가
+# 명령줄 CURRENT_PROJECT_VERSION 은 앱과 두 확장(NSE·Live Activity)에 같은 값으로 걸린다. 번호가
 # 다르면 ASC 가 경고하므로 이것이 원하는 동작이다.
 set -euo pipefail
 
@@ -68,11 +68,14 @@ WORKSPACE="$APP_DIR/ios/MomoMobile.xcworkspace"
 TEAM_ID="YWQQFQM38J"
 APP_BUNDLE_ID="app.momo.ios"
 NSE_BUNDLE_ID="app.momo.ios.NotificationService"
+LIVE_BUNDLE_ID="app.momo.ios.LiveActivity"
 # Xcode 관리형 프로파일의 이름. Xcode 가 다시 받아도 이름은 같다.
 APP_STORE_PROFILE="iOS Team Store Provisioning Profile: $APP_BUNDLE_ID"
 NSE_STORE_PROFILE="iOS Team Store Provisioning Profile: $NSE_BUNDLE_ID"
+LIVE_STORE_PROFILE="iOS Team Store Provisioning Profile: $LIVE_BUNDLE_ID"
 APP_DEV_PROFILE="iOS Team Provisioning Profile: $APP_BUNDLE_ID"
 NSE_DEV_PROFILE="iOS Team Provisioning Profile: $NSE_BUNDLE_ID"
+LIVE_DEV_PROFILE="iOS Team Provisioning Profile: $LIVE_BUNDLE_ID"
 # 규칙의 기준일 2026-09-01 을 1970-01-01 부터 센 일수. `date -d`/`date -j` 를 쓰지 않고
 # 산수로만 날짜를 다뤄야 리눅스 CI 의 jest 에서도 같은 답이 나온다.
 BUILD_EPOCH_DAY=20697
@@ -285,8 +288,8 @@ cmp -s ios/Podfile.lock ios/Pods/Manifest.lock || die "ios/Pods 가 Podfile.lock
 
 # ---- 서명 자산: 이름과 존재만 본다 --------------------------------------------
 #
-# 아카이브는 개발 프로파일로, 내보내기는 App Store 프로파일로 서명된다(헤더). 네 개가
-# 모두 있어야 Apple 과 통신하지 않고 끝까지 간다. 없으면 만들지 않고 여기서 멈춘다.
+# 아카이브는 개발 프로파일로, 내보내기는 App Store 프로파일로 서명된다(헤더). 세 타깃(앱·
+# 알림 확장·Live Activity 확장)마다 둘씩, 여섯 개가 모두 있어야 Apple 과 통신하지 않고 끝까지 간다. 없으면 만들지 않고 여기서 멈춘다.
 profile_installed() {
   local want="$1" dir file name
   for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
@@ -300,8 +303,9 @@ profile_installed() {
   done
   return 1
 }
-for profile in "$APP_STORE_PROFILE" "$NSE_STORE_PROFILE" "$APP_DEV_PROFILE" "$NSE_DEV_PROFILE"; do
-  profile_installed "$profile" || die "프로파일 '$profile' 이 이 Mac 에 없다.
+for profile in "$APP_STORE_PROFILE" "$NSE_STORE_PROFILE" "$LIVE_STORE_PROFILE" \
+               "$APP_DEV_PROFILE" "$NSE_DEV_PROFILE" "$LIVE_DEV_PROFILE"; do
+  profile_installed "$profile" || die "$LIVE_BUNDLE_ID 등 세 타깃의 프로파일이 모두 있어야 한다. '$profile' 이 이 Mac 에 없다.
        이 스크립트는 프로파일을 만들지 않는다. 런북의 준비물 절을 본다."
 done
 valid_identity() {
@@ -312,7 +316,7 @@ valid_identity() {
 }
 valid_identity "Apple Development" || die "유효한 Apple Development 인증서가 키체인에 없다"
 valid_identity "Apple Distribution" || die "유효한 Apple Distribution 인증서가 키체인에 없다"
-log "서명 자산: 개발·App Store 프로파일 각 2개, 유효한 Apple Development·Distribution identity 있음"
+log "서명 자산: 개발·App Store 프로파일 각 3개(앱·NSE·Live Activity), 유효한 Apple Development·Distribution identity 있음"
 
 plist_value() { plutil -extract "$2" raw -o - "$1/Info.plist" 2>/dev/null || true; }
 profile_name_of() {
@@ -348,6 +352,8 @@ grep -F '** ARCHIVE SUCCEEDED **' "$OUT/archive.log" >/dev/null || die "성공 �
 ARCHIVED_APP="$ARCHIVE/Products/Applications/MomoMobile.app"
 ARCHIVED_APPEX="$ARCHIVED_APP/PlugIns/MomoMobileNotificationService.appex"
 [ -d "$ARCHIVED_APPEX" ] || die "아카이브에 알림 확장이 없다: $ARCHIVED_APPEX"
+ARCHIVED_LIVE="$ARCHIVED_APP/PlugIns/MomoMobileLiveActivity.appex"
+[ -d "$ARCHIVED_LIVE" ] || die "아카이브에 Live Activity 확장이 없다: $ARCHIVED_LIVE"
 # 아카이브 단계 서명은 사실로 적기만 한다. 개발 서명이라 aps-environment 가 development
 # 이고, 그래서 ci_post_xcodebuild.sh 는 5단계(APNs 환경 일치)에서 이 아카이브를 거부한다.
 # 검사는 아래에서 실제로 올라갈 배포 서명본에 한다.
@@ -424,17 +430,20 @@ ditto -x -k "$IPA" "$OUT/export-unzipped"
 cp -R "$OUT/export-unzipped/Payload/MomoMobile.app" "$EXPORTED/Products/Applications/"
 APP="$EXPORTED/Products/Applications/MomoMobile.app"
 APPEX="$APP/PlugIns/MomoMobileNotificationService.appex"
+LIVE_APPEX="$APP/PlugIns/MomoMobileLiveActivity.appex"
 log "ci_post_xcodebuild.sh — 내보낸 IPA 의 앱 (log: $OUT/ci_post_xcodebuild.log)"
 CI_ARCHIVE_PATH="$EXPORTED" CI_XCODEBUILD_ACTION=archive \
   bash ios/ci_scripts/ci_post_xcodebuild.sh 2>&1 | tee "$OUT/ci_post_xcodebuild.log"
 
-for bundle in "$APP" "$APPEX"; do
+for bundle in "$APP" "$APPEX" "$LIVE_APPEX"; do
   got="$(plist_value "$bundle" CFBundleVersion)"
   [ "$got" = "$BUILD" ] || die "$(basename "$bundle") CFBundleVersion 이 '$got' 이다(기대 $BUILD)"
 done
 MARKETING_VERSION="$(plist_value "$APP" CFBundleShortVersionString)"
 [ "$(plist_value "$APPEX" CFBundleShortVersionString)" = "$MARKETING_VERSION" ] ||
   die "앱과 NSE 의 CFBundleShortVersionString 이 다르다"
+[ "$(plist_value "$LIVE_APPEX" CFBundleShortVersionString)" = "$MARKETING_VERSION" ] ||
+  die "앱과 Live Activity 확장의 CFBundleShortVersionString 이 다르다"
 [ "$(plist_value "$APP" ITSAppUsesNonExemptEncryption)" = "false" ] ||
   die "내보낸 앱에 ITSAppUsesNonExemptEncryption=false 가 없다"
 for key in NSCameraUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryUsageDescription; do
@@ -452,7 +461,8 @@ case "$EXPORT_SIGNER" in
 esac
 [ "$(profile_name_of "$APP")" = "$APP_STORE_PROFILE" ] || die "내보낸 앱의 프로파일이 '$APP_STORE_PROFILE' 이 아니다"
 [ "$(profile_name_of "$APPEX")" = "$NSE_STORE_PROFILE" ] || die "내보낸 NSE 의 프로파일이 '$NSE_STORE_PROFILE' 이 아니다"
-echo "ok: CFBundleVersion=$BUILD (앱·NSE), CFBundleShortVersionString=$MARKETING_VERSION, 수출 신고·권한 문구 3개, 내부 테스트 전용, 배포 서명·App Store 프로파일"
+[ "$(profile_name_of "$LIVE_APPEX")" = "$LIVE_STORE_PROFILE" ] || die "내보낸 Live Activity 확장의 프로파일이 '$LIVE_STORE_PROFILE' 이 아니다"
+echo "ok: CFBundleVersion=$BUILD (앱·NSE·Live Activity), CFBundleShortVersionString=$MARKETING_VERSION, 수출 신고·권한 문구 3개, 내부 테스트 전용, 배포 서명·App Store 프로파일"
 
 # ---- 빌드 사실(M7-I I-1) -----------------------------------------------------
 {
@@ -463,6 +473,7 @@ echo "ok: CFBundleVersion=$BUILD (앱·NSE), CFBundleShortVersionString=$MARKETI
   echo "signer: $EXPORT_SIGNER"
   echo "app_profile: $(profile_name_of "$APP")"
   echo "nse_profile: $(profile_name_of "$APPEX")"
+  echo "live_activity_profile: $(profile_name_of "$LIVE_APPEX")"
   echo "aps_environment: $(aps_of "$APP")"
   echo "testflight_internal_only: $(plist_value "$APP" TFInternalTestingOnly)"
   echo "archive_stage_signer: $ARCHIVE_SIGNER"

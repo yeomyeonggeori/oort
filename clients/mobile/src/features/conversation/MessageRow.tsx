@@ -14,9 +14,11 @@ import {
   threadRollup,
   uuidEq,
   type AgentRunProgress,
+  type Channel,
   type Message,
   type ThreadRollup,
 } from '@momo/core/lib/api';
+import {originRefStub, resolvedOriginRef, type ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
 import {messageMayHaveUnfurls, type MessageUnfurl} from '@momo/core/features/timeline/unfurl';
 import {
   applySignalControlResult,
@@ -161,6 +163,13 @@ import {
 } from './UnfurlCards';
 import {useLinkPreviewPreference} from './linkPreviewPreference';
 import {messageRowKey} from './rowViewability';
+import {useReactionChipsMotion, type ReactionChipEntry, type ReactionChipPlay} from './reactionChipMotion';
+import {
+  ReactionChipLeaving,
+  ReactionChipSlot,
+  ReactionCountRoll,
+  ReactionEmojiBump,
+} from './ReactionChipMotionParts';
 import {NO_UNFURLS} from './useMessageUnfurls';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import type {LocaleService} from '@momo/core/i18n';
@@ -173,6 +182,7 @@ import {
   type SendFailureKind,
 } from '@momo/core/features/connection/sendFailure';
 import {ReplyHomeLine} from './ReplyHomeLine';
+import {OriginLine, originLineCopy} from './OriginLine';
 import {replyHomeCopy} from '@momo/core/features/timeline/replyHomeCopy';
 import {replyHomeLineOf} from '@momo/core/features/timeline/threadHome';
 import {appNote} from './appVoice';
@@ -345,6 +355,12 @@ import {ExpressionPlanCard} from '../expressions/ExpressionPlanCard';
 import {ExpressionSetApprovalCard} from '../expressions/ExpressionSetApprovalCard';
 import {hasRequestBundle, phoneRequestBundle} from './requestLoop';
 import {useApprovalBlockedLine} from '../connection/useApprovalBlockedLine';
+import {
+  buildMentionRenotifyInlineCopy,
+  buildMentionRenotifyMenuItem,
+  evaluateMentionRenotify,
+} from '@momo/core/features/timeline/mentionRenotify';
+import {useMobileMentionRenotifyForMessage} from './useMentionRenotify';
 
 // =============================================================================
 // One row of the conversation.
@@ -916,7 +932,7 @@ function Author({
   );
 }
 
-function pillRows(chips: ReactionChip[], shape: PhoneShape, bubbleWidth: number, emojiOnly: boolean, expanded: boolean, hasTail: boolean, collapseWidth?: number) {
+function pillRows(chips: readonly ReactionChip[], shape: PhoneShape, bubbleWidth: number, emojiOnly: boolean, expanded: boolean, hasTail: boolean, collapseWidth?: number) {
   const faceWidths = chips.map(chip => reactionPillMetrics(chip.count).faceWidth);
   const plan = (open: boolean) => reactionLayout({
     bubbleWidth, emojiOnly, faceWidths, controlFaceWidth: open ? collapseWidth : undefined,
@@ -957,15 +973,18 @@ function pillRows(chips: ReactionChip[], shape: PhoneShape, bubbleWidth: number,
  * where the other entry point is an invisible gesture.
  *
  * 줄 보기 칩은 두 축 44, 말풍선 알약은 세로 44와 면 사이까지의 가로 폭을 쓴다.
+ *
+ * 움직임(#8030): 무엇이 언제 움직이는지는 `reactionChipMotion.ts` 가, 움직이는 상자는 `ReactionChipMotionParts.tsx` 가 진다.
+ * `entries` 에는 사라지는 칩도 제자리에 들어 있다.
  */
 function Chips({
-  chips,
+  entries,
   pills,
   onFold, onCollapseWidth,
   onToggle,
   end = false,
 }: {
-  chips: ReactionChip[];
+  entries: readonly ReactionChipEntry[];
   pills?: ReturnType<typeof pillRows> | undefined;
   onFold?: () => void;
   onCollapseWidth?: (width: number) => void;
@@ -981,17 +1000,40 @@ function Chips({
     const token = tokenizeExpressionReaction(value, expressions);
     return token.type === 'expression' ? expressionAltText(token.expression) : value;
   };
-  const renderEmoji = (value: string) => {
+  const renderEmoji = (value: string, play?: ReactionChipPlay) => {
     const token = tokenizeExpressionReaction(value, expressions);
+    const style = pills ? styles.pillEmoji : styles.chipEmoji;
     return token.type === 'expression'
       ? ( <ExpressionImage expression={token.expression} size="reaction" />
     )
-      : ( <Text style={pills ? styles.pillEmoji : styles.chipEmoji}>{value}</Text>
+      : play?.bump ? ( <ReactionEmojiBump key={`bump:${play.token}`} play={play} style={style}>{value}</ReactionEmojiBump>
+    )
+      : ( <Text style={style}>{value}</Text>
     );
   };
-  if (chips.length === 0) return null;
+  const shows = (count: number) => !pills || reactionPillMetrics(count).showCount;
+  const renderCount = (chip: ReactionChip, play?: ReactionChipPlay) => {
+    if (!shows(chip.count)) return null;
+    const style = [styles.chipCount, pills && styles.pillCount, chip.mine && styles.chipCountMine];
+    // 보이지 않던 1이 굴러 나가지 않는다: 숫자 칸이 새로 서는 1 → 2(알약)는 바로 바뀐다.
+    return play?.roll && shows(play.roll.from)
+      ? <ReactionCountRoll key={`roll:${play.token}`} play={play} from={play.roll.from} dir={play.roll.dir} count={chip.count} style={style} />
+      : <Text style={style}>{chip.count}</Text>;
+  };
+  if (entries.length === 0) return null;
   const fill = bubbleFor(palette, bubble, signal).other.bg;
-  const renderChip = (chip: ReactionChip | undefined, width?: number, hitSlop = CHIP_HIT_SLOP) => {
+  const faceStyle = (chip: ReactionChip | undefined, width?: number) => [
+    pills ? styles.pill : styles.chip,
+    pills ? {width, backgroundColor: chip?.mine ? palette.accentSurface : fill} : chip?.mine && styles.chipMine,
+  ];
+  /** 사라지는 칩의 얼굴. 칩과 같은 상자라 이웃이 밀리지 않는다. */
+  const renderFace = (chip: ReactionChip, width?: number) => (
+    <View style={faceStyle(chip, width)}>
+      {renderEmoji(chip.emoji)}
+      {renderCount(chip)}
+    </View>
+  );
+  const renderChip = (chip: ReactionChip | undefined, width?: number, hitSlop = CHIP_HIT_SLOP, play?: ReactionChipPlay) => {
     const count = pills?.hiddenCount ?? 0;
     const name = chip
       ? formatMessage(chip.mine ? 'chat.row.reactionActionMine' : 'chat.row.reactionAction',
@@ -1007,19 +1049,11 @@ function Chips({
         hitSlop={hitSlop}
         onPress={chip ? () => onToggle?.(chip.emoji) : onFold}
         unstable_pressDelay={PRESS_VISUAL_DELAY_MS}
-        style={({pressed}) => [
-          pills ? styles.pill : styles.chip,
-          pills ? {width, backgroundColor: chip?.mine ? palette.accentSurface : fill} : chip?.mine && styles.chipMine,
-          pressed && styles.chipPressed,
-        ]}
+        style={({pressed}) => [...faceStyle(chip, width), pressed && styles.chipPressed]}
         testID={chip ? `reaction-chip-${chip.emoji}` : 'reaction-fold'}>
         {chip ? <>
-          {renderEmoji(chip.emoji)}
-          {(!pills || reactionPillMetrics(chip.count).showCount) && (
-            <Text style={[styles.chipCount, pills && styles.pillCount, chip.mine && styles.chipCountMine]}>
-              {chip.count}
-            </Text>
-          )}
+          {renderEmoji(chip.emoji, play)}
+          {renderCount(chip, play)}
         </> : (
           <Text numberOfLines={1} adjustsFontSizeToFit={!!count}
             style={[styles.chipCount, styles.pillCount]}>
@@ -1031,7 +1065,11 @@ function Chips({
   };
   if (!pills) return (
     <View style={[styles.chipRow, end && styles.chipRowEnd]} testID="reaction-chips">
-      {chips.map(chip => renderChip(chip))}
+      {entries.map(({chip, play, leaving}) => leaving !== undefined ? (
+        <ReactionChipLeaving key={`leaving:${chip.emoji}:${leaving}`}>{renderFace(chip)}</ReactionChipLeaving>
+      ) : (
+        <ReactionChipSlot key={chip.emoji} bare play={play}>{renderChip(chip, undefined, undefined, play)}</ReactionChipSlot>
+      ))}
     </View>
   );
   let index = 0;
@@ -1052,13 +1090,23 @@ function Chips({
         const width = pill.width - reactionPill.rim * 2;
         const side = (pill.hitWidth - width) / 2;
         const hitSlop = {left: side, right: side, top: vertical, bottom: vertical};
-        const chip = pill.kind === 'reaction' ? chips[index++] : undefined;
+        const entry = pill.kind === 'reaction' ? entries[index++] : undefined;
+        const chip = entry?.chip;
         const marginRight = i === row.pills.length - 1 ? 0 : -row.style.columnGap;
+        const slot = [styles.pillSlot, row.slot, {width: pill.hitWidth, marginRight}];
+        const originY = row.rimTop + reactionPill.faceHeight / 2 + reactionPill.rim;
+        const rim = <View pointerEvents="none" style={[styles.pillRim, {width: pill.width, top: row.rimTop}]} testID="reaction-rim" />;
+        if (chip && entry?.leaving !== undefined) return (
+          <ReactionChipLeaving key={`leaving:${chip.emoji}:${entry.leaving}`} style={slot} originY={originY}>
+            {rim}
+            {renderFace(chip, width)}
+          </ReactionChipLeaving>
+        );
         return (
-          <View key={chip?.emoji ?? pill.kind} style={[styles.pillSlot, row.slot, {width: pill.hitWidth, marginRight}]} testID="reaction-slot">
-            <View pointerEvents="none" style={[styles.pillRim, {width: pill.width, top: row.rimTop}]} testID="reaction-rim" />
-            {renderChip(chip, width, hitSlop)}
-          </View>
+          <ReactionChipSlot key={chip?.emoji ?? pill.kind} play={entry?.play} style={slot} originY={originY} testID="reaction-slot">
+            {rim}
+            {renderChip(chip, width, hitSlop, entry?.play)}
+          </ReactionChipSlot>
         );
       })}
     </View>
@@ -2608,6 +2656,8 @@ export interface MessageRowProps {
    * 아무거나 고정될 때마다 붙어 있는 행이 전부 다시 그려진다.
    */
   pinned?: boolean;
+  channelKind?: Channel['kind'];
+  channelArchived?: boolean;
   /** This paused-agent notice stands in for N of them (core folded the rest). */
   pausedRepeat?: number;
   /**
@@ -2760,6 +2810,8 @@ export interface MessageRowProps {
    * 인스턴스가 대기에서 드러남으로 이어져야 하므로 스타일·접근성 속성만 바꾼다.
    */
   standby?: boolean;
+  channels?: readonly Channel[];
+  resolvedOriginRefs?: ReadonlyMap<string, readonly ResolvedMessageRef[]>;
 }
 
 /**
@@ -2831,6 +2883,8 @@ function MessageRowInner({
   directory,
   chips,
   pinned,
+  channelKind,
+  channelArchived = false,
   pausedRepeat,
   deletedRepeat,
   landed,
@@ -2858,6 +2912,8 @@ function MessageRowInner({
   registerRowNode,
   standby,
   signalState,
+  channels,
+  resolvedOriginRefs,
 }: MessageRowProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   // 좌우 배치(#6187)는 말풍선 배치에서만이다 — 줄 보기 배치(`layout: 'row'`)에서는 모든 글이 예전처럼 왼쪽이다.
@@ -3062,6 +3118,8 @@ function MessageRowInner({
   const [anchor, setAnchor] = useState<{width: number; emojiOnly: boolean}>();
   const [expanded, setExpanded] = useState(false);
   const [collapseWidth, setCollapseWidth] = useState<number>();
+  // 그려지는 칩(#8030): 방금 사라진 칩은 움직임이 끝날 때까지 제자리에 남는다. 낭독 · 시트는 서버 사실인 `chips` 를 읽는다.
+  const chipEntries = useReactionChipsMotion(message.id, messageRowKey(message.seq), chips);
   const [statusRows, setStatusRows] = useState(0);
   const trackStatus = useCallback(() => {
     setStatusRows(n => n + 1);
@@ -3115,6 +3173,48 @@ function MessageRowInner({
   // ===========================================================================
   // 시각을 문장으로 짓는 화면은 언어 서비스를 통째로 읽는다(`useFormatMessage` 는 `formatMessage` 만 준다, #5026).
   const locale = useLocaleService();
+  const renotifyState = useMobileMentionRenotifyForMessage(
+    actions?.workspaceId,
+    actions?.myMemberId,
+    message.channelId,
+    message.id,
+  );
+  const renotifyEval = actions
+    ? evaluateMentionRenotify({
+        message,
+        selfMemberId: actions.myMemberId,
+        channelKind,
+        channelArchived,
+        directory,
+        nowMs,
+        alreadyRequested: renotifyState.alreadyRequested,
+        rateLimitUntilMs: renotifyState.rateLimitUntilMs,
+      })
+    : ({status: 'hidden'} as const);
+  const renotifyMenuItem = buildMentionRenotifyMenuItem(
+    renotifyEval,
+    locale,
+    nowMs,
+    {
+      pending: renotifyState.notice?.phase === 'pending',
+      unsupported: renotifyState.unsupported,
+    },
+  );
+  const renotifyInline =
+    renotifyState.notice !== null
+      ? buildMentionRenotifyInlineCopy(renotifyState.notice, locale, nowMs)
+      : null;
+  const lastAnnouncedRenotify = useRef<string | null>(null);
+  useEffect(() => {
+    if (renotifyInline === null || renotifyState.notice === null) {
+      lastAnnouncedRenotify.current = null;
+      return;
+    }
+    const key = `${renotifyState.notice.phase}:${renotifyInline.text}`;
+    if (lastAnnouncedRenotify.current === key) return;
+    lastAnnouncedRenotify.current = key;
+    AccessibilityInfo.announceForAccessibility(renotifyInline.text);
+  }, [renotifyInline, renotifyState.notice]);
   // 한 접근성 원소가 읽는 답글 머리(「○○님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
   const replyToSpoken =
     isMarkedReply && !deleted && message.rootId !== undefined
@@ -3754,7 +3854,7 @@ function MessageRowInner({
   const linkWidth = unfurlShows
     ? Math.min(LINK_CARD.maxWidth, sideMine ? attachmentMaxWidth(windowWidth, mineMax) : otherMax ?? mineMax)
     : undefined;
-  const pills = bubbleShape && chips.length ? pillRows(chips, bubbleShape, linkWidth ?? anchor?.width ?? mineMax,
+  const pills = bubbleShape && chipEntries.length ? pillRows(chipEntries.map(entry => entry.chip), bubbleShape, linkWidth ?? anchor?.width ?? mineMax,
     !unfurlShows && (anchor?.emojiOnly ?? false), expanded, hasTail, collapseWidth) : undefined;
   const measurePills = pills && !unfurlShows ? (width: number, emojiOnly: boolean) => {
     if (width > 0 && (width !== anchor?.width || emojiOnly !== anchor.emojiOnly)) setAnchor({width, emojiOnly});
@@ -3784,6 +3884,11 @@ function MessageRowInner({
   const sideMetaHeld = sideMine ? sideMetaFor(true) : null;
   const sideMetaBelow = sideMetaHeld !== null && bodyless && mineHost === null;
   // 행의 낭독 문장(합친 행은 행이 말한다). 합치지 않는 내 글 줄은 이 문장을 본문 말풍선이 말한다(#6187 코드 High 3) — 칩 · 재시도 단추는 따로 읽힌다.
+  const originFirst = startsShape(startsGroup, shape), hasOriginStub = !deleted && originRefStub(message) !== null;
+  const originAnswer = originFirst && hasOriginStub
+    ? resolvedOriginRef(message, resolvedOriginRefs, {ignoreInline: resolvedOriginRefs !== undefined})
+    : null;
+  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: actions?.myMemberId, formatMessage}).spoken : null;
   const rowLabel = [
       rowAccessibilityLabel({
       formatMessage,
@@ -3794,6 +3899,7 @@ function MessageRowInner({
       authorLabel,
       authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',
       signalOrigin: signalOriginSpoken,
+      origin: originSpoken,
       chips: chips.map(chip => ({...chip, emoji: spokenExpression(chip.emoji)})),
       tail,
       deleted,
@@ -3973,6 +4079,10 @@ function MessageRowInner({
           <Text style={[styles.authorTime, styles.authorTimeEnd]} testID="row-time" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {timeLabel(message.createdAtMs)}
           </Text>
+        ) : null}
+
+        {originFirst && hasOriginStub && originAnswer !== null ? (
+          <OriginLine originRef={originAnswer} directory={directory} channels={channels} myMemberId={actions?.myMemberId} end={sideMine} />
         ) : null}
 
         {/* 답글 표식 — 답글 아이콘과 함께 본문과 구분되어 바로 읽히도록 별도 줄로 둔다.
@@ -4237,7 +4347,7 @@ function MessageRowInner({
         )}
 
         </>)}
-        {pills && <Chips pills={pills} onCollapseWidth={setCollapseWidth} chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine}
+        {pills && <Chips pills={pills} onCollapseWidth={setCollapseWidth} entries={chipEntries} onToggle={actions ? onChipPress : undefined} end={sideMine}
           onFold={() => { if (!longPress.consumeTap()) setExpanded(open => !open); }} />}
 
         {/* 말풍선 없이 선 내 글의 시각 칸(#6187 — 시안 6 덧물음 ㄱ의 「코드 블록 · 표만 보낸 글」 칸): 그 덩어리 아래 오른쪽 한 줄. */}
@@ -4393,7 +4503,7 @@ function MessageRowInner({
           />
         ) : null}
 
-        {!bubbleShape && <Chips chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine} />}
+        {!bubbleShape && <Chips entries={chipEntries} onToggle={actions ? onChipPress : undefined} end={sideMine} />}
 
         {/* 이 답이 참고한 기억 (#3166). 정착한 에이전트 턴 기록에만 서고, 참고한 것이
             없으면 칩 자신이 아무것도 그리지 않는다. */}
@@ -4418,6 +4528,35 @@ function MessageRowInner({
             onOpenEvidence={actions.onOpenMemoryEvidence}
             end={sideMine ? mineMax : undefined}
           />
+        ) : null}
+
+        {renotifyInline && renotifyState.notice ? (
+          <View
+            style={[
+              styles.renotifyRow,
+              sideMine && {...MINE_END, maxWidth: mineMax},
+            ]}
+            testID="message-renotify-notice">
+            <Text
+              style={[
+                styles.renotifyText,
+                renotifyInline.tone === 'warn' && styles.renotifyTextWarn,
+              ]}>
+              {renotifyInline.text}
+            </Text>
+            {renotifyInline.retryable ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={formatMessage('timeline.renotify.retry')}
+                hitSlop={META_HIT_SLOP}
+                onPress={() => void renotifyState.submit()}
+                testID="message-renotify-retry">
+                <Text style={styles.renotifyRetry}>
+                  {formatMessage('timeline.renotify.retry')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
 
         {rowReceipt ? (
@@ -4538,6 +4677,15 @@ function MessageRowInner({
               ? () => {
                   setSheetOpen(false);
                   togglePin();
+                }
+              : undefined
+          }
+          renotify={renotifyMenuItem}
+          onRenotify={
+            renotifyMenuItem && !renotifyMenuItem.disabled
+              ? () => {
+                  setSheetOpen(false);
+                  void renotifyState.submit();
                 }
               : undefined
           }
@@ -4781,8 +4929,12 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   requestRun: true,
   requestThinking: true,
   registerRowNode: true,
+  channelKind: true,
+  channelArchived: true,
   standby: true,
   signalState: true,
+  channels: true,
+  resolvedOriginRefs: true,
 };
 
 /**
@@ -4880,10 +5032,14 @@ export function sameMessageRowProps(
     // 빠지면 필이 켜진 표면으로 옮겨 온 행이 노드를 알리지 않아 초점이 그 행에
     // 가지 못한다.
     a.registerRowNode === b.registerRowNode &&
+    a.channelKind === b.channelKind &&
+    a.channelArchived === b.channelArchived &&
     // #4455 r3 H3. 대기에서 드러남으로 바뀔 때 이 행이 다시 그려져야 한다 — 빠지면 서버 사본이 투명한 채 남는다.
     a.standby === b.standby &&
     // #7468 (ADR-0235 D1). 원글은 불변이고 서버 신호 상태만 바뀔 때 해당 행을 다시 그린다.
-    a.signalState === b.signalState
+    a.signalState === b.signalState && a.channels === b.channels &&
+    (a.resolvedOriginRefs !== undefined) === (b.resolvedOriginRefs !== undefined) &&
+    a.resolvedOriginRefs?.get(a.message.id.toLowerCase()) === b.resolvedOriginRefs?.get(b.message.id.toLowerCase())
   );
 }
 
@@ -4957,6 +5113,7 @@ export function rowAccessibilityLabel({
   replyTo,
   quoted,
   signalOrigin,
+  origin,
 }: {
   /** 첨부 한 줄(`attachmentMetaLine`)을 지금 언어로 말하는 서비스(#6058). */
   formatMessage: LocaleService['formatMessage'];
@@ -4996,12 +5153,14 @@ export function rowAccessibilityLabel({
   quoted?: string | null;
   /** External/test signal provenance badges spoken BEFORE the summary body. */
   signalOrigin?: readonly string[];
+  origin?: string | null;
 }): string {
   const photos = !deleted && message.attachments?.every(showsInlinePreview) && message.attachments.length > 1;
   const parts = [
     authorIsAgent ? formatMessage('chat.row.agentAuthor', { author:authorLabel}) : authorLabel,
     timeLabel(message.createdAtMs),
     ...(signalOrigin ?? []),
+    origin ?? '',
     replyTo ?? '',
     quoted ?? '',
     deleted ? tombstoneText ?? formatMessage('chat.row.deleted') : (message.body ?? '').trim(),
@@ -5916,6 +6075,29 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 내 글의 실패 상자는 내용 폭 상자(`alignSelf: flex-end` + 폭 상한)라 `flex: 1`(basis 0)이면 자연 폭이 0이 되어 문장이 사라진다(#6413) — `flex` 를 걷고 줄어들기만 한다(`flexBasis: auto` 만으로는 `flex > 0` 이 basis 0 을 되살린다).
   rowFailureTextMine: {flex: undefined, flexGrow: 0, flexShrink: 1},
   rowReceipt: {fontSize: font.meta, color: color.textMuted, paddingTop: space.xs},
+  renotifyRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.xs,
+    paddingTop: space.xs,
+  },
+  renotifyText: {
+    fontSize: font.meta,
+    lineHeight: line.meta,
+    color: color.textMuted,
+    flexShrink: 1,
+  },
+  renotifyTextWarn: {
+    color: color.warn,
+  },
+  renotifyRetry: {
+    fontSize: font.meta,
+    lineHeight: line.meta,
+    color: color.text,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
   rowFailureDismiss: {
     fontSize: font.meta,
     lineHeight: line.meta,

@@ -326,7 +326,7 @@ describe("timeline PDF card", () => {
     await waitFor(() =>
       expect(
         host.querySelector('[data-testid="attachment-open-failed"]')?.textContent
-      ).toMatch(/열지 못했습니다/)
+      ).toMatch(/열지 못했어요/)
     );
   });
 

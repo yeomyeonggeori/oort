@@ -2,6 +2,182 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "onboarding.access.browserOnly": [
+    {
+      "type": 0,
+      "value": "Mac アプリで利用できます"
+    }
+  ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "Codex CLI は実行前に ~/.codex/config.toml を必ずバックアップしてください。codex mcp add がこのファイルを書き直し、無関係な行が消えたことがあります。"
+    }
+  ],
+  "onboarding.access.commandClaude": [
+    {
+      "type": 0,
+      "value": "claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'"
+    }
+  ],
+  "onboarding.access.commandCodex": [
+    {
+      "type": 0,
+      "value": "codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN"
+    }
+  ],
+  "onboarding.access.copiedCommand": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " のコマンドをコピーしました"
+    }
+  ],
+  "onboarding.access.copiedPrompt": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " のプロンプトをコピーしました"
+    }
+  ],
+  "onboarding.access.copyCommand": [
+    {
+      "type": 0,
+      "value": "コマンドをコピー"
+    }
+  ],
+  "onboarding.access.copyFailed": [
+    {
+      "type": 0,
+      "value": "コピーできませんでした"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "コピーする前に: 設定で接続を作成し、ターミナルで read -rs OORT_TOKEN && export OORT_TOKEN を実行して値を入れ、同じターミナルからツールを起動してください。コピーした文の <server-url> は、チームの oort サーバーアドレスに置き換えてください。"
+    }
+  ],
+  "onboarding.access.copyPrompt": [
+    {
+      "type": 0,
+      "value": "プロンプトをコピー"
+    }
+  ],
+  "onboarding.access.detail": [
+    {
+      "type": 0,
+      "value": "この Mac のコーディングツールを oort に連携できます。"
+    }
+  ],
+  "onboarding.access.emptyMessage": [
+    {
+      "type": 0,
+      "value": "この Mac でコーディングツールが見つかりませんでした。下からインストール案内を開けます。"
+    }
+  ],
+  "onboarding.access.errorMessage": [
+    {
+      "type": 0,
+      "value": "確認できませんでした"
+    }
+  ],
+  "onboarding.access.guideOpened": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " の公式案内をブラウザで開きました。"
+    }
+  ],
+  "onboarding.access.guideOpenFailed": [
+    {
+      "type": 0,
+      "value": "ブラウザで案内を開けませんでした。"
+    }
+  ],
+  "onboarding.access.installGuide": [
+    {
+      "type": 0,
+      "value": "インストール案内"
+    }
+  ],
+  "onboarding.access.notGuidedYet": [
+    {
+      "type": 0,
+      "value": "まだ案内していません"
+    }
+  ],
+  "onboarding.access.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this coding tool. My token is already in the "
+    },
+    {
+      "type": 1,
+      "value": "envVar"
+    },
+    {
+      "type": 0,
+      "value": " environment variable. Follow the rules and steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never read, print, or write the value of OORT_TOKEN to any file or command argument; use only the variable name or reference syntax.\n- Do not edit config files (.mcp.json, ~/.codex/config.toml, etc.) directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list or codex mcp list). If it already exists, do not overwrite it; stop and ask me.\n2. If oort does not exist yet, add it with the official command for this tool. For tools not listed below (such as Grok Build or Antigravity), stop and tell me secret-free HTTP setup is not guided yet.\n   - Codex CLI: codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN\n   - Claude Code: claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'\n     (Keep the single quotes so ${OORT_TOKEN} is not expanded by the shell.)\n3. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes."
+    }
+  ],
+  "onboarding.access.rescan": [
+    {
+      "type": 0,
+      "value": "再検索"
+    }
+  ],
+  "onboarding.access.rescanning": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "onboarding.access.statusChecking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "onboarding.access.statusInstalled": [
+    {
+      "type": 0,
+      "value": "インストール済み"
+    }
+  ],
+  "onboarding.access.statusNotInstalled": [
+    {
+      "type": 0,
+      "value": "未インストール"
+    }
+  ],
+  "onboarding.access.title": [
+    {
+      "type": 0,
+      "value": "連携と権限"
+    }
+  ],
+  "onboarding.access.toolsDetail": [
+    {
+      "type": 0,
+      "value": "この Mac で見つかったツールに貼り付けるコマンドとプロンプトをコピーできます。"
+    }
+  ],
+  "onboarding.access.toolsHeading": [
+    {
+      "type": 0,
+      "value": "コーディングツールに oort を連携"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,
@@ -295,7 +471,7 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.statusNotFound": [
     {
       "type": 0,
-      "value": "見つかりません"
+      "value": "未インストール"
     }
   ],
   "onboarding.localAgent.statusStepsRemaining": [
@@ -648,12 +824,6 @@ export const catalog: MessageCatalog = {
       "value": "準備ができました"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "Macがオンの間に返信します"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -675,7 +845,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "実行ホストの許可リストにこのツールがありません。設定 › デバイスから実行ホストを更新してください。"
+      "value": "作業ホストの許可リストにこのツールがありません。設定 › デバイスから作業ホストを更新してください。"
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -719,25 +889,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "質問用フォルダーの信号がまだ届いていません。もう一度確認してください。"
+      "value": "作業ホストの準備がまだできていません。もう一度確認してください。"
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "実行ホストを準備中です。質問用フォルダーの信号を待っています。"
+      "value": "作業ホストを準備しています。少しお待ちください。"
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "同じ名前の実行ホストがあります。別の名前を入力してください。"
+      "value": "同じ名前の作業ホストがあります。別の名前を入力してください。"
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "実行ホスト名"
+      "value": "作業ホスト名"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
@@ -761,7 +931,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "このMacを実行ホストとして登録"
+      "value": "このMacを作業ホストとして登録"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -773,7 +943,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "実行ホストを起動"
+      "value": "作業ホストを起動"
     }
   ],
   "onboarding.readiness.later": [
@@ -797,7 +967,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "このMacは別のアカウントが実行ホストとして使用しています。"
+      "value": "このMacは別のアカウントが作業ホストとして使用しています。"
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
@@ -900,13 +1070,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "実行ホストの許可リストを確認"
+      "value": "作業ホストの許可リストを確認"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "実行ホストの接続を確認"
+      "value": "作業ホストの接続を確認"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -924,7 +1094,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "質問用フォルダーの信号を待機"
+      "value": "作業ホストの準備を待つ"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -942,7 +1112,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "実行ホスト用ツールログイン"
+      "value": "作業ホスト用ツールログイン"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
@@ -960,19 +1130,19 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "このMacを実行ホストとして登録"
+      "value": "このMacを作業ホストとして登録"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "実行ホスト専用環境でこのツールのログインが必要です。"
+      "value": "作業ホストで使うには、このツールに別途ログインが必要です。"
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "実行ホストからこのツールのログイン状態をまだ確認できませんでした。"
+      "value": "作業ホストでこのツールにログインしているか、まだ確認できていません。"
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [
@@ -1113,24 +1283,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "メンバーを招待"
-    }
-  ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "エージェント"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "エージェントを接続"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "自分だけ"
     }
   ]
 };

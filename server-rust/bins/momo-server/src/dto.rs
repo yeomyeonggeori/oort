@@ -449,6 +449,18 @@ pub struct SendMessageRequest {
     /// may not send it (R12's allow-list names five keys and this is not one).
     #[serde(default)]
     pub suppress_unfurl: Option<bool>,
+    /// ADR-0218 §22 (#8136) — this message is the 「만들기」 form's request, made of **words alone**.
+    ///
+    /// Optional and additive: absent and `false` are the same request, and a client sends the key only
+    /// when it is `true` (closed-world: an older server refuses the unknown key with a code-less 422).
+    /// Accepted from a person's full app session on a text message with no attachment, run binding,
+    /// stream or refinement; anything else is a coded 400 `expression_make_not_allowed`
+    /// (`routes::expression_make`). Stored as the server-owned `props.expressionMake`. It lets the
+    /// co-hosted Hermes' picture door open on a turn that carries no photo, and only in a 1:1 DM with that
+    /// agent; it changes nothing about delivery. A request with a photo does not send it. A developer token
+    /// may not send it (R12's allow-list).
+    #[serde(default)]
+    pub expression_make: Option<bool>,
 }
 
 /// The `harnessRefine` block on [`SendMessageRequest`] (ADR-0158 D1~D4).
@@ -2084,6 +2096,12 @@ pub struct SharedWorkSessionDto {
     /// `include=jobs` run rows only, when the agent reported any closed field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_reported: Option<AgentReportedDto>,
+    /// `include=jobs` run rows only: see [`AgentRunProgressDto::has_work_item`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_work_item: Option<bool>,
+    /// `include=jobs` run rows only: see [`AgentRunProgressDto::work_item_number`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_item_number: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2832,12 +2850,45 @@ pub struct AgentRunProgressDto {
     /// The subset of those in channels the caller is a member of.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ahead: Vec<AheadRunDto>,
+    /// ADR-0222 증보 2026-12-22 K6: the completed steps and all steps of the newest plan, as
+    /// numbers. Both or neither: absent without a plan and after the agent cleared it. The
+    /// plan's text is never here (ADR-0200 증보 7 7-7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_done: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_total: Option<i32>,
+    /// K6: present exactly when the run has ended; `{}` when it left nothing behind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<AgentRunResultDto>,
+    /// K6: whether the run belongs to a work item. Always sent, also to a viewer who cannot
+    /// see that item: they see the run already, and there is nothing else about the item here.
+    pub has_work_item: bool,
+    /// K6: the item's number, only for a viewer the work item reads would show it to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_item_number: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finished_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+}
+
+/// openapi `AgentRunProgress.result` (ADR-0222 증보 2026-12-22 K6) — what an ended run left
+/// behind. Everything but `messageId` is the agent's own report, never checked: a client
+/// labels it 「에이전트 보고」. The values are the team board's for the same run.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRunResultDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_reported: Option<AgentReportedDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// The agent's newest live text message of the run. The id only, never the text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
 }
 
 /// openapi `AgentRunProgress.bundle` (ADR-0186 v6 R-f) — one approval of the run, read
@@ -3886,6 +3937,65 @@ pub struct UpdateSidebarPrefsRequest {
     pub prefs: SidebarPrefs,
 }
 
+/// `GET …/conversations/latest` (ADR-0239 D1, #8126). Newest first; a conversation with no line to show is not here.
+#[derive(Debug, Serialize)]
+pub struct ConversationsLatestResponse {
+    pub conversations: Vec<ConversationLatestDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationLatestDto {
+    pub channel_id: String,
+    pub last_message: ConversationLineDto,
+}
+
+/// The newest line of the main flow, as this viewer reads it (ADR-0239 D3). The client words what is not words: files,
+/// cards, a message that is only a picture.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationLineDto {
+    pub id: String,
+    pub seq: i64,
+    pub author_member_id: String,
+    #[serde(rename = "type")]
+    pub message_type: String,
+    /// `props.kind` of a card, and nothing else of the card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_kind: Option<String>,
+    /// The first words of a `text` message. Absent for every other type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<ConversationLineAttachmentsDto>,
+    pub created_at_ms: i64,
+}
+
+/// How many completed files, by kind. Never a name (ADR-0231 D5).
+#[derive(Debug, Serialize)]
+pub struct ConversationLineAttachmentsDto {
+    pub images: i64,
+    pub videos: i64,
+    pub files: i64,
+}
+
+/// `GET/PUT …/members/me/main-agent` (ADR-0239 D7, #8125). `null`: the workspace's default.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MainAgentResponse {
+    pub agent_member_id: Option<String>,
+}
+
+/// The key is required: an empty object is a 400, not a reset.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetMainAgentRequest {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub agent_member_id: Option<String>,
+}
+
 /// `GET/PUT …/members/me/sidebar-prefs` response (ADR-0177 D3).
 ///
 /// `updatedAtMs` is omitted for a member who has never saved — the same
@@ -4427,6 +4537,9 @@ pub struct WorkspaceDto {
     /// An instance setting, served on every workspace read so a member can see
     /// it without an operator-only surface.
     pub subscription_agents_enabled: bool,
+    /// ADR-0162 증보 18 (#8079) — agent invites can be made on this server: both
+    /// `MOMO_AGENT_INVITES_ENABLED` and `MOMO_HOSTED_DELIVERY_ENABLED` are `true`.
+    pub agent_invites_enabled: bool,
     /// Member-readable projection of `workspace.settings.default_appearance`
     /// (ADR-0174 증보 2026-11-30 W2, #6647). Omitted when unset or empty; the
     /// rest of the settings bag is never carried on this DTO.
@@ -6244,6 +6357,10 @@ pub struct HostedAgentConnectionDto {
     /// every other row, so a static connection reads byte-identical to before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub authorization_expires_at_ms: Option<i64>,
+    /// ADR-0162 증보 18 — the newest agent invite of a connection an invite made. List and get;
+    /// omitted on every other connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invite_id: Option<String>,
     /// ADR-0171. Omitted when no doorbell is registered so a flag-off GET is
     /// byte-identical to the pre-doorbell response.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8267,6 +8384,27 @@ mod tests {
         .expect("serialize");
         assert_eq!(keys_of(&bundle_least), spec_required(&spec, &bundle_path));
 
+        let result_full = serde_json::to_value(AgentRunResultDto {
+            agent_reported: Some(AgentReportedDto {
+                result_kind: None,
+                tests: None,
+                next_action: None,
+                commit_sha: None,
+                tool_counts: None,
+            }),
+            pr_url: Some("https://example.test/pull/1".into()),
+            branch: Some("b".into()),
+            message_id: Some("m".into()),
+        })
+        .expect("serialize");
+        assert_eq!(
+            keys_of(&result_full),
+            spec_properties(
+                &spec,
+                &[("AgentRunProgress", 4), ("result", 8), ("properties", 10)]
+            )
+        );
+
         // The page: `nextCursor` is the one key beside `approvals`, and absent when none.
         let page = |next_cursor: Option<String>| {
             serde_json::to_value(ApprovalListResponse {
@@ -9572,9 +9710,10 @@ pub struct DevAccessPolicyPreviewResponse {
 
 /// `POST …/dev-access/credentials` (D6-가). Closed: any other key is a 400.
 ///
-/// The three optional fields tell "omitted" (the default) from an explicit `null` (a 400):
+/// The optional fields tell "omitted" (the default) from an explicit `null` (a 400):
 /// `expiresInDays: null` must not quietly become 30 days, `channelIds: null` must not
-/// quietly become "every channel", and `scopes: null` is refused for the same reason.
+/// quietly become "every channel", `projectId: null` must not quietly become a connection that
+/// is not narrowed, and `scopes: null` is refused for the same reason.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateDevCredentialRequest {
@@ -9589,6 +9728,10 @@ pub struct CreateDevCredentialRequest {
     /// Omitted = no channel restriction; otherwise 1..=50 channels the caller is in.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]
     pub channel_ids: OptionalPatch<Vec<Uuid>>,
+    /// Omitted = it reaches no project; otherwise the one project it reaches, which the caller is in
+    /// (ADR-0236 D9). Only work scopes, and no `channelIds` beside it.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub project_id: OptionalPatch<String>,
     /// Omitted = 30; otherwise a whole number of days, 1..=90.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]
     pub expires_in_days: OptionalPatch<i64>,
@@ -9604,6 +9747,7 @@ impl std::fmt::Debug for CreateDevCredentialRequest {
             .field("tool", &self.tool)
             .field("scopes", &self.scopes)
             .field("channel_ids", &self.channel_ids)
+            .field("project_id", &self.project_id)
             .field("expires_in_days", &self.expires_in_days)
             .field("current_password", &"<redacted>")
             .finish()
@@ -9624,6 +9768,9 @@ pub struct CreateDevCredentialResponse {
     /// Echoes the caller's own choice back once; the list never shows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_ids: Option<Vec<String>>,
+    /// The caller's own choice, like `channelIds`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     pub created_at_ms: i64,
     pub expires_at_ms: i64,
     /// `momo_dev_v1.<workspace>.<secret>` — shown once.
@@ -9640,6 +9787,7 @@ impl std::fmt::Debug for CreateDevCredentialResponse {
             .field("tool", &self.tool)
             .field("scopes", &self.scopes)
             .field("channel_ids", &self.channel_ids)
+            .field("project_id", &self.project_id)
             .field("created_at_ms", &self.created_at_ms)
             .field("expires_at_ms", &self.expires_at_ms)
             .field("token", &"<redacted>")
@@ -9674,11 +9822,22 @@ pub struct DevCredentialDto {
     /// `cappedScopes`; empty when none of the credential's scopes are blocked.
     pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
+    /// Present and true when it reaches one project (ADR-0236 D9). Everyone who may list it sees this much.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub project_restricted: bool,
+    /// Which one: on the caller's own connections only. An admin who is not in a project learns neither
+    /// its name nor its id here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,
     pub created_at_ms: i64,
+    /// Never on someone else's connection to a project: its work leaves no times for others (ADR-0236 D8).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_used_at_ms: Option<i64>,
+    /// Only there, instead of the time: whether nobody used it for more than 30 days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unused_over_30_days: Option<bool>,
     pub expires_at_ms: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineage_expires_at_ms: Option<i64>,
@@ -9750,6 +9909,9 @@ pub struct DevAccessSelfResponse {
     /// Empty when none of this credential's scopes are capped.
     pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
+    /// The one project this connection reaches (ADR-0236 D9); absent = none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,
     pub created_at_ms: i64,
@@ -9829,6 +9991,13 @@ pub struct DevLoginApproveRequest {
     pub current_password: String,
     #[serde(default, deserialize_with = "deserialize_optional_patch")]
     pub approved_scopes: OptionalPatch<Vec<String>>,
+    /// The project the person narrows this connection to (ADR-0236 D9). The connecting side cannot name
+    /// one: the signed request has no such field. An explicit `null` is a 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub project_id: OptionalPatch<String>,
+    /// What the person says the connection is for; omitted = `cli`. An explicit `null` is a 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub tool: OptionalPatch<String>,
 }
 
 impl std::fmt::Debug for DevLoginApproveRequest {
@@ -9838,6 +10007,8 @@ impl std::fmt::Debug for DevLoginApproveRequest {
             .field("request", &"<envelope>")
             .field("current_password", &"<redacted>")
             .field("approved_scopes", &self.approved_scopes)
+            .field("project_id", &self.project_id)
+            .field("tool", &self.tool)
             .finish()
     }
 }
@@ -9887,7 +10058,31 @@ pub struct CreateWorkItemRequest {
     #[serde(default, deserialize_with = "work_request_key")]
     pub client_request_id: Option<String>,
     pub title: String,
-    pub home_channel_id: String,
+    /// The app's own limit: 1...4000 characters, line breaks allowed.
+    #[serde(default, deserialize_with = "present")]
+    pub description: Option<String>,
+    /// The owner: exactly one of these two (ADR-0236 D1). An explicit null is a 400.
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub home_channel_id: Option<String>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub project_id: Option<String>,
+    /// A project's item only: the agent stages it leaves out (ADR-0236 D5).
+    #[serde(default, deserialize_with = "present")]
+    pub skip_stage_ids: Option<Vec<String>>,
+    /// A project's item only.
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub milestone_id: Option<String>,
+    /// A proposal only: the numbers of the project's items it waits for (ADR-0236 D8). The app adds them to an
+    /// item that is there.
+    #[serde(default, deserialize_with = "present")]
+    pub needs: Option<Vec<i64>>,
+}
+
+/// A field that may be left out but not `null`.
+fn present<'de, D: Deserializer<'de>, T: serde::Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 // Only omission preserves legacy creation. An explicit null cannot silently disable replay.
@@ -9909,6 +10104,10 @@ pub struct CloseWorkItemRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetWorkItemAssigneeRequest {
     pub member_id: String,
+    /// A project's item only: the `flow.textVersion` the caller read. Naming yourself with it is taking
+    /// the item too; without it the item is yours but not taken yet (ADR-0236 D8).
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub text_version: Option<String>,
 }
 
 /// `PATCH …/work-items/{number}` (#7264, ADR-0222 증보 H5 · H7): title, description, the open
@@ -9926,6 +10125,12 @@ pub struct UpdateWorkItemRequest {
     pub open_status: Option<String>,
     #[serde(default, deserialize_with = "present_or_null")]
     pub due_date: Option<Option<String>>,
+    /// `urgent` | `high` | `normal` | `low`; `null` is 없음. A project's item only (ADR-0236 D6).
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub priority: Option<Option<String>>,
+    /// `null` takes it out of its milestone. A project's item only.
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub milestone_id: Option<Option<String>>,
 }
 
 /// `GET …/work-items` (#7266, ADR-0222 증보 2026-12-14 H9). Closed: an unknown key is a 400, and so is
@@ -9946,6 +10151,9 @@ pub struct WorkItemListQuery {
     /// A home channel id.
     #[serde(default)]
     pub channel: Option<String>,
+    /// A project id (ADR-0236 D1). One the caller cannot see reads like one that does not exist: no row.
+    #[serde(default)]
+    pub project: Option<String>,
     /// 하는 쪽: `person` | `agent`.
     #[serde(default)]
     pub doer: Option<String>,
@@ -9975,10 +10183,26 @@ pub struct WorkItemPendingHandoffDto {
 pub struct WorkItemDto {
     pub created_via: Option<String>,
     pub closed_via: Option<String>,
+    /// Where the title came from (#8071, ADR-0222 증보 K2): `message` (the first line of the message that
+    /// called the agent) | `request` (「맡기기」) | `blank` (nothing was left of it) | `removed` (the
+    /// message is gone). For `blank` and `removed` the client draws its own word. `withheld` is only
+    /// ever told to a developer connection that may not read messages. Absent = a person set the title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_source: Option<String>,
     pub id: String,
     pub number: i64,
     pub title: String,
-    pub home_channel_id: String,
+    /// Absent when a project owns the item; `project_id` is then there (ADR-0236 D1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// A project's item only: `urgent` | `high` | `normal` | `low`; absent = 없음 (ADR-0236 D6).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+    /// `true` while no person has accepted a project's item (ADR-0236 D8); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub proposal: bool,
     /// `open` | `done` | `cancelled`.
     pub state: String,
     /// 담당자 — always a person.
@@ -9991,7 +10215,10 @@ pub struct WorkItemDto {
     /// 대신한 사람 — always a person, set by the server.
     pub on_behalf_of_member_id: String,
     pub created_by_member_id: String,
-    pub created_at_ms: i64,
+    /// Absent on a project's item a connection made, unless the reader is that connection's owner: when
+    /// a person's tool worked is theirs alone (ADR-0236 D8 「시각」).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -10009,6 +10236,53 @@ pub struct WorkItemDto {
     /// assignee left or was removed from the workspace (#6499, ADR-0222 F1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending_handoff: Option<WorkItemPendingHandoffDto>,
+    /// A project's item only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub milestone_id: Option<String>,
+    /// A project's item only: where it stands in the flow (ADR-0236 D5 ~ D8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flow: Option<WorkItemFlowDto>,
+}
+
+/// One item another waits for.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemNeedRefDto {
+    pub number: i64,
+    /// `open` | `done` | `cancelled`. Only `done` lets the item start.
+    pub state: String,
+}
+
+/// Where a project's item stands. No time is in it, and nothing of who holds the stage but that someone does.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemFlowDto {
+    /// Which title and description this answer carries; accepting names it.
+    pub text_version: String,
+    /// The stage it stands on, or stopped after. Absent on a proposal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage_id: Option<String>,
+    /// The open step; `…/confirm` names it. Absent while the item is stopped, a proposal or closed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step_id: Option<String>,
+    /// The one person who confirms the open step; absent on an agent stage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewer_member_id: Option<String>,
+    /// `false`: that person left the project, is suspended or a guest — a lead names another.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewer_available: Option<bool>,
+    /// Someone's tool, or an agent, holds the open step.
+    pub held: bool,
+    /// Why it stands without an open step: `ask` (the assignee's 「다음으로」) | `flow` (a lead says where it
+    /// stands, after a change of the flow) | `returns` (the assignee says).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halt: Option<String>,
+    /// An item it waits for is not done.
+    pub blocked: bool,
+    /// Every item it waits for, by number. The titles are in `…/steps`.
+    pub needs: Vec<WorkItemNeedRefDto>,
+    /// The assignee took what someone else gave them or rewrote.
+    pub assignee_accepted: bool,
 }
 
 /// Query for `GET /v1/workspaces/{ws}/work-item-handoffs` (#6499, ADR-0222 F1).
@@ -10384,6 +10658,62 @@ pub struct AgentOwnerNotificationQuery {
     pub agent_member_id: Option<String>,
     #[serde(default)]
     pub limit: Option<i64>,
+    /// `invite` also lists the two invite actions (ADR-0162 증보 18 IV7). An app that does not
+    /// know them drops the whole list, so they are listed only when asked for.
+    #[serde(default)]
+    pub include: Option<String>,
+}
+
+/// openapi `AgentInvite` (ADR-0162 증보 18, #8079). No code, credential or digest has a field.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentInviteDto {
+    pub id: String,
+    pub connection_id: String,
+    pub agent_member_id: String,
+    pub channel_id: String,
+    pub approved_scopes: Vec<String>,
+    pub entry: String,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed_reason: Option<String>,
+    pub invited_by_member_id: String,
+    pub created_at_ms: i64,
+    pub expires_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redeemed_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entered_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reused_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AgentInviteResponse {
+    pub invite: AgentInviteDto,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AgentInviteListResponse {
+    pub invites: Vec<AgentInviteDto>,
+}
+
+/// The create and renew answer: the only place an invite code is ever serialized.
+#[derive(Serialize)]
+pub struct AgentInviteWithCodeResponse {
+    pub invite: AgentInviteDto,
+    pub code: String,
+}
+
+/// The redeem answer: the only place the bought credential is ever serialized.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedeemAgentInviteResponse {
+    pub credential: String,
+    pub token_type: &'static str,
+    pub agent_port_path: &'static str,
+    pub channel_id: String,
+    pub connect_before_ms: i64,
 }
 
 #[derive(Debug, Serialize)]

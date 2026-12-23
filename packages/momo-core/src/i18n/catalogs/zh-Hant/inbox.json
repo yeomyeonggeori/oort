@@ -1,4 +1,8 @@
 {
+  "inbox.toolAction.sessionResume": "繼續工作階段",
+  "inbox.toolAction.loginHandoff": "請人登入",
+  "inbox.toolAction.agentPause": "暫停代理",
+  "inbox.toolAction.messagePost": "傳送訊息",
   "inbox.source.requested": "{source} · {name} 的請求",
   "inbox.source.requestedSelf": "{source} · 我的請求",
   "inbox.source.requestedGone": "{source} · 前成員的請求",
@@ -43,5 +47,16 @@
   "inbox.signal.resumedReceipt": "已重新開啟自動執行。",
   "inbox.signal.actionFailed": "無法處理請求，請稍後再試。",
   "inbox.signal.sectionLabel": "待處理訊號",
-  "inbox.signal.unclaimedOverdueHint": "已超過 15 分鐘未被認領。"
+  "inbox.signal.unclaimedOverdueHint": "已超過 15 分鐘未被認領。",
+  "inbox.renotify.sectionTitle": "再次提醒",
+  "inbox.renotify.sourceMention": "提及 · {channel}",
+  "inbox.renotify.metaLine": "{name} 再次提醒了你 · {time}",
+  "inbox.renotify.previewFallback": "開啟提及我的訊息",
+  "inbox.renotify.rowAriaLabel": "{section}，{actor}，{source}，{time}，{preview}，{meta}",
+  "inbox.approval.receiptApproved": "已記錄核准。",
+  "inbox.approval.receiptRejected": "已記錄拒絕。",
+  "inbox.approval.receiptExpired": "此請求在決定前已過期，並記錄為已過期。",
+  "inbox.approval.receiptCancelled": "此請求已被取消。",
+  "inbox.approval.alreadyApproved": "此請求已記錄為核准。",
+  "inbox.approval.alreadyRejected": "此請求已記錄為拒絕。"
 }

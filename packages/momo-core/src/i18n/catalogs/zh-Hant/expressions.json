@@ -8,5 +8,10 @@
   "expressions.approval.declineRetry": "無法拒絕。請稍後再試。",
   "expressions.approval.decisionForbidden": "你沒有決定此請求的權限。",
   "expressions.approval.adminsDecide": "擁有者和管理員可以決定。",
-  "expressions.approval.guestsCannotDecide": "訪客無法決定此請求。"
+  "expressions.approval.guestsCannotDecide": "訪客無法決定此請求。",
+  "expressions.suggest.muteSimilar": "關閉這類詞的推薦",
+  "expressions.suggest.muted": "已關閉「{word}」的推薦",
+  "expressions.suggest.unmute": "復原",
+  "expressions.suggest.settingLabel": "表情貼圖推薦",
+  "expressions.suggest.settingHint": "輸入時在訊息框上方顯示合適的表情貼圖。"
 }

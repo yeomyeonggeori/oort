@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "Cet outil nécessite une connexion pour votre hôte de travail. Connectez-vous depuis l'emplacement propre à l'hôte de travail."
+      "value": "Pour utiliser cet outil sur votre hôte de travail, connectez-vous-y séparément."
     }
   ],
   "auth.callReady.toolNotAllowed": [
@@ -494,6 +494,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Voir les tâches"
+    }
+  ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Avancer et transmettre des tâches"
     }
   ],
   "auth.devAccessScope.workWrite": [

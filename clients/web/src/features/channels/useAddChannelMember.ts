@@ -28,13 +28,19 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 export interface AddChannelMemberTarget {
   id: string;
   name: string;
+  /** 채널 종류(공개 · 비공개). 에이전트 초대 칸 자격 판정에 쓴다. */
+  kind?: "public" | "private";
   /**
    * 방금 만든 채널에서 이어서 열렸다 — 그 채널의 공개 범위(#5784). 설명이 「만들었어요」와 공개 범위의 뜻을 말하고, 아직 아무도
    * 추가하지 않았으면 닫는 단추가 「나중에」다.
    */
   afterCreate?: "public" | "private";
+  /** 처음 열어 둘 칸(시안 I1: 멘션 입구는 `"agents"`, 멤버 추가 입구는 `"people"`). */
+  initialTab?: "people" | "agents";
   /** 닫힐 때 캐럿을 돌려줄 자리. 만들기 창에서 이어 열면 그 창을 열었던 자리다. 없으면 열 때의 activeElement. */
   opener?: DialogFocusTarget | null;
+  /** 창이 닫힌 직후 호출한다(시안 I1-Q4: 멘션 입구에서 쓰던 글 · `@` · 목록 복원). */
+  onAfterClose?: (outcome: { addedAgentHandle?: string }) => void;
 }
 
 export interface AddChannelMemberHandle {

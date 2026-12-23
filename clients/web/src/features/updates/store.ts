@@ -1,16 +1,14 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   localWorkVerdict,
-  restartGateStep,
   type LocalWorkFacts,
   type LocalWorkVerdict,
-  type RestartGate,
 } from "@momo/core/features/workbench/localWork";
 import { recordConnectionDiag } from "@/features/common/connectionDiag";
 import { subscribeServerReconnect } from "@/features/common/serverReconnect";
 import { appVersion, desktopUpdater, isDesktop } from "@/lib/tauri";
 import type { AvailableUpdate } from "@/lib/tauri";
-import { RELAUNCH_COUNTDOWN_SECONDS, UPDATER_DISABLED, type UpdateState } from "./model";
+import { UPDATER_DISABLED, type UpdateState } from "./model";
 import { flushBeforeRelaunch } from "./relaunchFlush";
 import { startUpdateSchedule, type ScheduledCheckResult } from "./schedule";
 
@@ -28,9 +26,13 @@ import { startUpdateSchedule, type ScheduledCheckResult } from "./schedule";
 // =============================================================================
 
 // How often a long-running window asks again lives in `schedule.ts` (#5661, #6014):
-// at launch, every hour of WALL-CLOCK time, thirty minutes after a failure,
-// and once when the Mac wakes, the window comes back, the device returns online,
-// or the realtime connection reconnects (respecting the thirty-minute floor).
+// at launch, every hour of WALL-CLOCK time, thirty minutes after a failure
+// (longer when failures repeat), and once when the Mac wakes, the window comes
+// back, the device returns online, or the realtime connection reconnects
+// (respecting the ten-minute floor).
+//
+// The app never restarts by itself (#8115, owner 2026-12-22): a finished
+// install asks, and only the person's 「지금 다시 시작」 restarts.
 
 let state: UpdateState = { kind: "idle" };
 let currentVersion: string | null = null;
@@ -42,58 +44,35 @@ let installInFlight = false;
 let lastCheckedAt: number | null = null;
 /** `update.check.off` goes into the connection log once per run, not on every scheduled check. */
 let offRecorded = false;
-/** Seconds left before the automatic restart, or null when none is scheduled. */
-let relaunchIn: number | null = null;
-let relaunchTimer: number | null = null;
 
 /**
- * Where this run reads its local work (#5661, owner 2026-11-11: restart on its own, but never cut work that is
- * running on this Mac). `App` wires the real one through `startUpdateWatch`; without one (a test that mounts a
- * single surface) the restart is the plain three-second countdown it always was.
+ * Where this run reads its local work (#5661: never cut work that is running on this Mac without saying so). `App`
+ * wires the real one through `startUpdateWatch`; without one (a test that mounts a single surface) nothing is said.
  */
 export interface LocalWorkSource {
   /** Re-read what needs a round trip (the work daemon's status). Never rejects: what it cannot read is unknown. */
   refresh(): Promise<void>;
-  /** The facts as of now. Synchronous: the countdown asks it every second. */
+  /** The facts as of now. Synchronous: 「지금 다시 시작」 asks it once more right before it restarts. */
   read(): LocalWorkFacts;
 }
 
-/** What holds the automatic restart, for the surfaces. `cut` is what 「지금 다시 시작」 would stop; null once the work has ended and the quiet period runs. */
-export interface RelaunchHold {
-  readonly cut: Extract<LocalWorkVerdict, { kind: "busy" }> | null;
-}
+/** What 「지금 다시 시작」 would stop. */
+export type RestartCut = Extract<LocalWorkVerdict, { kind: "busy" }>;
 
-/** While a restart waits for local work, the facts are read again this often. */
-export const RESTART_GATE_TICK_MS = 5_000;
-
-/**
- * The countdown after a wait (#5661 H3). The person did not just press 「업데이트」 — the restart comes minutes or hours
- * later, when the work ended — so the card opens without taking focus and runs long enough to reach 「지금 말고」.
- * The countdown right after an install with nothing running stays `RELAUNCH_COUNTDOWN_SECONDS`.
- */
-export const RELAUNCH_AFTER_WAIT_SECONDS = 30;
+/** While a surface is asking about the restart, the facts are read again this often. */
+export const RESTART_CUT_TICK_MS = 5_000;
 
 let localWork: LocalWorkSource | null = null;
-let gate: RestartGate | null = null;
-let gateTimer: number | null = null;
-/** Set once a restart has been asked for (automatic or by hand) or put off: the gate stops, and 「지금」 is what is left. */
-let gateDone = false;
-let relaunchHold: RelaunchHold | null = null;
-/** This install's restart has waited for local work at least once: its countdown is the long one and can be put off. */
-let waited = false;
+/** What a restart would stop, as the surfaces show it. Null when nothing would be cut. */
+let restartCut: RestartCut | null = null;
+/** Surfaces asking 「다시 시작할까요?」 right now. The facts are read only while there is one, not for days after 「나중에」. */
+let askingSurfaces = 0;
+let cutTimer: number | null = null;
 /**
- * The person closed the card after this install finished (#5661 수리 2회차). A card that mounts again — the list column
- * folded or unfolded, the settings screen opened — does not open itself until the next notice (a countdown starting).
+ * The person closed the card after this install finished (#5661 수리 2회차): 「나중에」, Esc, or a press outside. A card
+ * that mounts again — the list column folded or unfolded, the settings screen opened — does not open itself.
  */
 let cardDismissed = false;
-/**
- * Surfaces that can show the restart notice right now: the update pill (sidebar, rail, settings), 설정 > 업데이트, the
- * connect-screen row (#5661 수리 3회차). A countdown never starts while none is mounted — it waits for one, so no screen
- * restarts the app without first saying so.
- */
-let noticeSurfaces = 0;
-/** The restart may go, but no surface was there to announce it: the countdown starts when one mounts. */
-let relaunchPending = false;
 
 const listeners = new Set<() => void>();
 
@@ -113,10 +92,6 @@ function snapshot(): UpdateState {
   return state;
 }
 
-function countdownSnapshot(): number | null {
-  return relaunchIn;
-}
-
 function versionSnapshot(): string | null {
   return currentVersion;
 }
@@ -125,12 +100,8 @@ function lastCheckedSnapshot(): number | null {
   return lastCheckedAt;
 }
 
-function holdSnapshot(): RelaunchHold | null {
-  return relaunchHold;
-}
-
-function deferrableSnapshot(): boolean {
-  return relaunchIn !== null;
+function cutSnapshot(): RestartCut | null {
+  return restartCut;
 }
 
 function notify(): void {
@@ -149,15 +120,6 @@ export function useAppVersion(): string | null {
   return useSyncExternalStore(subscribe, versionSnapshot, versionSnapshot);
 }
 
-/**
- * Seconds until the automatic restart (3, 2, 1), or null when none is pending.
- * It lives here and not in the card: the card can be closed or the sidebar
- * folded (⌘B) and the automatic-restart policy still applies.
- */
-export function useRelaunchCountdown(): number | null {
-  return useSyncExternalStore(subscribe, countdownSnapshot, countdownSnapshot);
-}
-
 /** The shared update state. */
 export function useUpdateState(): UpdateState {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -168,14 +130,13 @@ export function useLastCheckedAt(): number | null {
   return useSyncExternalStore(subscribe, lastCheckedSnapshot, lastCheckedSnapshot);
 }
 
-/** Non-null while an installed update waits for local work to end (「이 맥의 작업이 끝나면 다시 시작해요」). */
-export function useRelaunchHold(): RelaunchHold | null {
-  return useSyncExternalStore(subscribe, holdSnapshot, holdSnapshot);
-}
-
-/** True while an automatic restart counts down: the card offers 「지금 말고」 (`deferRelaunch`), and closing the card does the same. */
-export function useRelaunchDeferrable(): boolean {
-  return useSyncExternalStore(subscribe, deferrableSnapshot, deferrableSnapshot);
+/**
+ * What a restart would stop right now, for a surface that is asking about it. While `asking` is true the facts are read
+ * at once and then every `RESTART_CUT_TICK_MS`, so a card reopened hours after 「나중에」 names the work of that moment.
+ */
+export function useRestartCut(asking: boolean): RestartCut | null {
+  useEffect(() => (asking ? watchRestartCut() : undefined), [asking]);
+  return useSyncExternalStore(subscribe, cutSnapshot, cutSnapshot);
 }
 
 /**
@@ -198,7 +159,7 @@ export function useRelaunchDeferrable(): boolean {
  *
  * A check while an installed update waits for its restart is refused too: the
  * running version is still the old one, so the manifest would offer the same
- * build again and flip 「곧 다시 시작」 back to 「새 버전」.
+ * build again and flip 「다시 시작할까요?」 back to 「새 버전」.
  *
  * While a new build is already on offer, a re-check keeps the offer on screen
  * (#5661): no 「확인 중」 blink of the pill on every wake or window return, and a
@@ -283,8 +244,10 @@ export async function installUpdate(): Promise<void> {
 
   try {
     await desktopUpdater.install();
+    // The question opens already knowing what it would stop (read ahead above); it never shows a clear card first.
+    restartCut = readRestartCut();
+    cardDismissed = false;
     set({ kind: "installed", update: pending });
-    afterInstall();
   } catch (error) {
     set({
       kind: "failed",
@@ -301,171 +264,92 @@ export async function installUpdate(): Promise<void> {
   }
 }
 
-function clearRelaunchTimer(): void {
-  if (relaunchTimer !== null) {
-    window.clearTimeout(relaunchTimer);
-    relaunchTimer = null;
+function readRestartCut(): RestartCut | null {
+  if (localWork === null) return null;
+  const verdict = localWorkVerdict(localWork.read());
+  return verdict.kind === "busy" ? verdict : null;
+}
+
+function showRestartCut(): void {
+  const next = readRestartCut();
+  const same =
+    next === restartCut ||
+    (next !== null &&
+      restartCut !== null &&
+      next.panes === restartCut.panes &&
+      next.sessions === restartCut.sessions &&
+      next.unknown === restartCut.unknown);
+  if (same) return;
+  restartCut = next;
+  notify();
+}
+
+function clearCutTimer(): void {
+  if (cutTimer !== null) {
+    window.clearTimeout(cutTimer);
+    cutTimer = null;
   }
 }
 
-function clearGateTimer(): void {
-  if (gateTimer !== null) {
-    window.clearTimeout(gateTimer);
-    gateTimer = null;
-  }
-}
-
-/**
- * The install finished: restart now, or wait for local work (#5661). Without a wired source this is the plain
- * countdown. With one, the first verdict decides (nothing running → the countdown at once, no quiet period), and
- * from then on the facts are read every `RESTART_GATE_TICK_MS` until the gate opens.
- */
-function afterInstall(): void {
-  gate = null;
-  gateDone = false;
-  waited = false;
-  cardDismissed = false;
-  relaunchPending = false;
-  if (localWork === null) {
-    scheduleRelaunch();
-    return;
-  }
-  void evaluateGate(true);
-}
-
-/**
- * One step of the gate (`restartGateStep`, core). `refresh` re-reads the work daemon first; the countdown's
- * per-second check does not (it only needs to see a pane or session that just started).
- * Returns true when the restart may go on.
- */
-async function evaluateGate(refresh: boolean): Promise<boolean> {
+/** Read the facts (the work daemon included) and again every tick while a surface asks. */
+async function pollRestartCut(): Promise<void> {
   const source = localWork;
-  if (source === null || gateDone || state.kind !== "installed") return !gateDone;
-  if (refresh) await source.refresh();
-  if (localWork !== source || gateDone || state.kind !== "installed") return false;
-  return applyGate(source.read());
+  if (source === null) return;
+  await source.refresh();
+  if (localWork !== source || askingSurfaces === 0) return;
+  showRestartCut();
+  clearCutTimer();
+  cutTimer = window.setTimeout(() => {
+    cutTimer = null;
+    void pollRestartCut();
+  }, RESTART_CUT_TICK_MS);
 }
 
-function applyGate(facts: LocalWorkFacts): boolean {
-  gate = restartGateStep(gate, localWorkVerdict(facts), Date.now());
-  clearGateTimer();
-  if (gate.kind === "go") {
-    const wasHolding = relaunchHold !== null;
-    relaunchHold = null;
-    if (relaunchIn === null) scheduleRelaunch();
-    else if (wasHolding) notify();
-    return true;
+function watchRestartCut(): () => void {
+  askingSurfaces += 1;
+  if (localWork !== null && askingSurfaces === 1) {
+    showRestartCut();
+    void pollRestartCut();
   }
-  // Holding: no countdown on screen, and the facts are read again shortly.
-  clearRelaunchTimer();
-  relaunchIn = null;
-  waited = true;
-  relaunchHold = { cut: gate.kind === "hold" ? gate.verdict : null };
-  notify();
-  gateTimer = window.setTimeout(() => {
-    gateTimer = null;
-    void evaluateGate(true);
-  }, RESTART_GATE_TICK_MS);
-  return false;
-}
-
-/** Start the countdown after a finished install: 3 seconds, or `RELAUNCH_AFTER_WAIT_SECONDS` after a wait. One at a time. */
-function scheduleRelaunch(): void {
-  clearRelaunchTimer();
-  if (noticeSurfaces === 0) {
-    // Nowhere to show 「곧 다시 시작돼요」: wait for a surface rather than restart unannounced.
-    relaunchPending = true;
-    relaunchIn = null;
-    notify();
-    return;
-  }
-  relaunchPending = false;
-  relaunchIn = waited ? RELAUNCH_AFTER_WAIT_SECONDS : RELAUNCH_COUNTDOWN_SECONDS;
-  // A countdown is a new notice: the card opens for it even if an earlier one was closed.
-  cardDismissed = false;
-  notify();
-  const tick = () => {
-    relaunchTimer = null;
-    if (relaunchIn === null) return;
-    // Work that started during the countdown (a pane opened, a session began) puts the restart back on hold.
-    if (localWork !== null && !applyGate(localWork.read())) return;
-    if (relaunchIn <= 1) {
-      void relaunchIntoUpdate();
-      return;
-    }
-    relaunchIn -= 1;
-    notify();
-    relaunchTimer = window.setTimeout(tick, 1000);
+  return () => {
+    askingSurfaces = Math.max(0, askingSurfaces - 1);
+    if (askingSurfaces === 0) clearCutTimer();
   };
-  relaunchTimer = window.setTimeout(tick, 1000);
 }
 
 /**
  * Restart into the installed build. Never returns on success.
  *
- * Every restart path (the automatic countdown, the gate opening after local
- * work ends, 「지금」/「지금 다시 시작」, Settings, the connect screen) goes through
- * here, so this is the one place that makes sure unsent text is on disk first.
- * Pressed by hand it does not ask the gate: the card already said what it
- * stops. A failed restart keeps the installed state and puts the countdown
- * away; the 「지금」 button stays, so nothing is lost.
+ * Every restart (the card, Settings, the connect screen) is a press and goes
+ * through here, so this is the one place that makes sure unsent text is on disk
+ * first. It reads the local work once more: when something started since the
+ * surface last said 「끊길 것 없음」, the press shows that line instead of cutting
+ * the work unannounced, and the next press restarts (#5661). A failed restart
+ * keeps the installed state and the buttons, so nothing is lost.
  */
 export async function relaunchIntoUpdate(): Promise<void> {
-  clearRelaunchTimer();
-  clearGateTimer();
-  gateDone = true;
+  const started = restartCut === null ? readRestartCut() : null;
+  if (started !== null) {
+    restartCut = started;
+    notify();
+    return;
+  }
   flushBeforeRelaunch();
   try {
     await desktopUpdater.relaunch();
   } catch {
-    relaunchIn = null;
-    // The gate has stopped: 「작업이 끝나면」 would now be a promise nobody keeps. The card falls back to 「지금」.
-    relaunchHold = null;
-    notify();
+    /* The installed state and 「지금 다시 시작」 stay. */
   }
 }
 
-/**
- * 「지금 말고」 on the countdown that follows a wait (#5661 H3): the automatic restart is off for this install. The
- * card falls back to 「다시 시작해 주세요 · 지금」 and the update applies at the next restart or quit. The gate does not
- * run again: a notice every two minutes would be the interruption this is meant to avoid.
- */
 /** Whether the person closed the card since this install finished (read by a card that mounts, not rendered). */
 export function updateCardDismissed(): boolean {
   return cardDismissed;
 }
 
-/**
- * The person closed the card (Esc, or a press outside it). Closing a countdown counts as 「지금 말고」 (#5661 수리 2·3회차,
- * planner): a countdown nobody can see any more would restart the app unannounced. One rule for the card — the
- * 3-second countdown right after an install stops the same way (a long download means 「방금 누른 것」 may be minutes old).
- */
+/** The person closed the card (「나중에」, Esc, or a press outside it): it does not open itself again for this install. */
 export function noteUpdateCardClosed(): void {
-  if (state.kind !== "installed") return;
-  cardDismissed = true;
-  if (relaunchIn !== null) deferRelaunch();
-}
-
-/**
- * A surface that shows the restart notice mounted (returns its unmount). If a countdown was waiting for somewhere to be
- * seen, it starts now.
- */
-export function registerUpdateNoticeSurface(): () => void {
-  noticeSurfaces += 1;
-  if (relaunchPending && state.kind === "installed" && !gateDone) scheduleRelaunch();
-  return () => {
-    noticeSurfaces = Math.max(0, noticeSurfaces - 1);
-  };
-}
-
-export function deferRelaunch(): void {
-  if (relaunchIn === null) return;
-  clearRelaunchTimer();
-  clearGateTimer();
-  gateDone = true;
-  relaunchIn = null;
-  relaunchHold = null;
-  notify();
+  if (state.kind === "installed") cardDismissed = true;
 }
 
 /**
@@ -478,7 +362,7 @@ export function deferRelaunch(): void {
  * Returns the cleanup. Deliberately NOT tied to a component's lifetime beyond
  * the shell: navigating to another route must not restart the check.
  *
- * `localWork` is what the automatic restart waits on (#5661). The app passes the
+ * `localWork` is what the restart question names (#5661). The app passes the
  * real reader (`localWorkSource.ts`); it is a parameter so this module does not
  * pull the terminal manager into every test that renders an update surface.
  */
@@ -515,19 +399,17 @@ export function startUpdateWatch(options: { localWork?: LocalWorkSource } = {}):
     window.removeEventListener("online", onOnline);
     watching = false;
     localWork = null;
-    clearGateTimer();
+    clearCutTimer();
   };
 }
 
 /** Test and capture seam: put the store into a given state without a manifest. */
 export function seedUpdateStateForTest(
   next: UpdateState,
-  countdown: number | null = null,
-  hold: RelaunchHold | null = null
+  cut: RestartCut | null = null
 ): void {
   state = next;
-  relaunchIn = countdown;
-  relaunchHold = hold;
+  restartCut = cut;
   notify();
 }
 
@@ -540,16 +422,10 @@ export function resetUpdateStoreForTest(): void {
   installInFlight = false;
   lastCheckedAt = null;
   offRecorded = false;
-  clearRelaunchTimer();
-  relaunchIn = null;
   localWork = null;
-  gate = null;
-  clearGateTimer();
-  gateDone = false;
-  relaunchHold = null;
-  waited = false;
+  restartCut = null;
+  askingSurfaces = 0;
+  clearCutTimer();
   cardDismissed = false;
-  noticeSurfaces = 0;
-  relaunchPending = false;
   listeners.clear();
 }

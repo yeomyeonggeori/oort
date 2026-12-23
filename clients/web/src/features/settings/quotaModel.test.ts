@@ -182,7 +182,7 @@ describe("labels", () => {
     expect(providerLabel("anthropic")).toBe("anthropic");
     // R1 H2: this panel is read by every member, so the actor is called what
     // the rest of the panel calls it (AI 제공자), not what the engine calls it.
-    expect(providerLabel("   ")).toBe("이름 없는 AI 제공자");
+    expect(providerLabel("   ")).toBe("이름 없는 AI 서비스");
   });
 });
 
@@ -320,7 +320,7 @@ describe("quotaGauge", () => {
     const gauge = quotaGauge(anthropicShort, NOW, 0);
     expect(gauge.tone).toBe("ok");
     expect(gauge.stateLabel).toBeNull();
-    expect(gauge.barTone).toBe("accent");
+    expect(gauge.barTone).toBe("ink");
     expect(gauge.outdated).toBe(false);
     expect(gauge.windowLabel).toBe("단기");
     expect(gauge.reset?.text).toBe("오늘 22:00 리셋");
@@ -345,7 +345,7 @@ describe("quotaGauge", () => {
     // and draws the accent a determinate measure takes.
     const at = (ratio: number) =>
       quotaGauge({ ...anthropicWeekly, remainingRatio: ratio }, NOW, 0);
-    expect(at(0.6)).toMatchObject({ stateLabel: null, barTone: "accent" });
+    expect(at(0.6)).toMatchObject({ stateLabel: null, barTone: "ink" });
     expect(at(0.2)).toMatchObject({ stateLabel: "주의", barTone: "warn" });
     expect(at(0.05)).toMatchObject({ stateLabel: "임박", barTone: "danger" });
   });

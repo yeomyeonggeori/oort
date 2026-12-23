@@ -123,9 +123,9 @@ interface HostedAgentProbe {
 | `deep_link_take_pending` | — | `DeepLinkJoin[]` | Drains links buffered before the webview subscribed **and** marks it ready. Call once. |
 | `discovery_start` | `{ timeoutMs?: number }` | `void` \| error | Default 4000 ms, capped at 30000. Results arrive as events. |
 | `discovery_stop` | — | `void` | Idempotent. |
-| `notification_permission` | — | `"granted" \| "denied" \| "default"` | No prompt. macOS inside an app bundle: the OS decision read through `UNUserNotificationCenter` (`notification_auth.rs`, #2684) — NotDetermined → `default`, Denied → `denied`, Authorized/Provisional → `granted`. Elsewhere (another OS, a binary outside a `.app`, a read that took over 2 s) the plugin's answer, which on desktop is always `"granted"` (#2676). |
-| `notification_request_permission` | — | same | macOS inside an app bundle: the OS permission alert itself (alert, sound, badge), then the state read after it; an alert nobody answers within 120 s leaves `default`, and a decided app is not asked again (#2684). Elsewhere: the plugin's answer (desktop: `"granted"`, no prompt). |
-| `notification_show` | `{ title: string, body?: string }` | `boolean` | `false` = not shown because permission is not granted — on macOS inside an app bundle that is the OS decision (#2684), so a denial is `false` instead of a banner macOS drops. Where the OS answer cannot be read the plugin's `granted` stands (#2676). |
+| `notification_permission` | — | `"granted" \| "denied" \| "default"` | No prompt. macOS inside an app bundle: the OS decision read through `UNUserNotificationCenter` (`notification_auth.rs`, #2684) — NotDetermined → `default`, Denied → `denied`, Authorized/Provisional → `granted`, and a read that took over 2 s stays `default` instead of falling back to the plugin (#7992). Elsewhere (another OS or a binary outside a `.app`) the plugin's answer, which on desktop is always `"granted"` (#2676). |
+| `notification_request_permission` | — | same | macOS inside an app bundle: the OS permission alert itself (alert, sound, badge), then the state read after it; an alert nobody answers within 120 s or a post-request read over 2 s leaves `default` rather than falling back to the plugin (#2684, #7992), and a decided app is not asked again. Elsewhere: the plugin's answer (desktop: `"granted"`, no prompt). |
+| `notification_show` | `{ title: string, body?: string }` | `boolean` | `false` = not shown because permission is not granted — on macOS inside an app bundle that is the OS decision (#2684), re-read once if the first read timed out (#7992), so a denial or persistent timeout is `false` instead of a banner macOS drops. Where the shell cannot ask the OS at all (another OS or outside a `.app`), the plugin's `granted` stands (#2676). |
 | `notification_settings_open` | — | `void` \| error | Opens 시스템 설정 › 알림 at this app (`x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=<bundle identifier>`, through `/usr/bin/open`): the way back after 허용 안 함, which macOS never asks again (#2684). No arguments; the address is fixed and the identifier is the shell's own. macOS only, an error elsewhere. Granted to the `main` window only. The `?id=` landing is `runtime-unverified`. |
 | `notification_click_supported` | — | `boolean` | `true` only on macOS, where the shell keeps each banner's handle and reports its click (#5059). The web bundle asks once per run; a shell build without this command is refused, which the bundle reads as `false` and keeps the old focus guess. Granted to the `main` window only. |
 | `notification_show_clickable` | `{ title: string, body?: string, id: string, target: string }` | `"clickable" \| "plain" \| "refused"` | Shows one banner and, where it can, reports its click as `momo:notification-click` carrying `{ id, target }` unchanged (#5059). `clickable` = a click will arrive as an event; `plain` = shown through the plugin as before and **no event will come** (another OS, more than 8 banners already waiting, a thread that could not start, a malformed `id` — `[A-Za-z0-9_-]`, ≤ 64 bytes — or `target` — an absolute app path starting with one `/`, ≤ 512 bytes, no scheme/backslash/control characters); `refused` = permission is not granted. A dismissed banner, or one cleared from Notification Center, emits nothing. Granted to the `main` window only. |
@@ -330,6 +330,9 @@ Trust chain, both halves needed:
   (`codesign --verify` + `stapler validate` on the extracted copy), because the
   bundler's own updater artifact is written before notarization runs.
 
+The plugin's `zip` feature is off (`Cargo.toml`, #4748): macOS unpacks the tarball without it.
+Before shipping a Windows or a Linux (AppImage) artifact, turn it back on.
+
 Three commands rather than one "update now", because each is a different
 decision for the person at the keyboard: is there one, download it, restart into
 it. The last one is separate on purpose — `download_and_install` replaces the
@@ -338,9 +341,10 @@ exits, so restarting is user-timed. Yanking the app out from under someone
 mid-sentence is the one thing an auto-updater must never do.
 
 When the web store asks (`clients/web/src/features/updates/schedule.ts`, #5661):
-at launch, then by the **wall clock** at most every 6 hours (30 minutes after a
-failed check), and once when the Mac wakes, the window is shown again or the
-device comes back online (at most every 30 minutes). A failed check is written
+at launch, then by the **wall clock** every hour (30 minutes after a failed check,
+doubling up to 4 hours while checks keep failing), and once when the Mac wakes,
+the window is shown again, the realtime connection reconnects or the device comes
+back online (when the last answer is more than 10 minutes old). A failed check is written
 to the on-device connection log (설정 > 업데이트 > 연결 기록) as a time and a
 kind, never the error text.
 
@@ -357,8 +361,11 @@ Web half: `clients/web/src/features/updates/`. Three surfaces, one store:
   server is unreachable whenever the operator is away from their desk, so being
   stuck there is a normal state, and announcing the fix only to people who got
   in makes the channel useless exactly when it matters;
-- a one-line badge in the sidebar footer, shown only when there is something to
-  act on;
+- a pill in the sidebar footer (on the rail when the list is folded, at the bottom
+  of the list in Settings), shown only when there is something to act on. Pressing
+  it downloads; when the install finishes its card asks 「나중에 · 지금 다시 시작」 and
+  names the work on this Mac a restart would stop. The app never restarts by itself
+  (#8115);
 - the full state in 설정 > 업데이트, deep-linked as `/settings?section=updates`.
 
 Publishing: `scripts/publish_next_build.sh --version 0.1.0-next.N`

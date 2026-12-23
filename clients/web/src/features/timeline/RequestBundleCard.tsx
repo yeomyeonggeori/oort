@@ -60,7 +60,7 @@ export function RequestBundleCard({ bundle, children, raw, footer, note, onOpenS
       {bundle.canDecide && onOpenStage ? <div className="px-3 pb-2"><Button size="sm" onClick={onOpenStage}>{formatMessage("timeline.requestBundle.openDecision")}</Button></div> : footer}
       {bundle.next && isReachableHref(bundle.next.href) && <a className="mx-3 inline-flex text-meta text-ink underline press focus-visible:focus-ring" href={`#${bundle.next.href}`}>{bundle.next.label}</a>}
       <details data-testid="request-bundle-details" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-        <summary className="cursor-pointer px-3 py-2 text-meta text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">{bundle.quietLine}</summary>
+        <summary className="cursor-pointer px-3 py-2 text-meta text-ink-muted row-wash focus-visible:focus-ring">{bundle.quietLine}</summary>
         {expanded && <div className="border-t border-line"><dl className="py-1">{children}</dl>{bundle.details.approvalId !== undefined && raw}</div>}
       </details>
     </>

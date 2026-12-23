@@ -2,7 +2,7 @@
 """ADR-0229 D2 (#6645 권1) permission matrix & verification ledger checker.
 
 Verifies `docs/api/permission-matrix.golden.json` against `docs/adr/0229-who-can-do-what.md`:
-  - Exactly 99 rows (R01..R99), 7 fixed roles, 693 cells in BOTH ADR-0229 D2 and the
+  - Exactly 117 rows (R01..R99 and R107..R124), 7 fixed roles, 819 cells in BOTH ADR-0229 D2 and the
     golden matrix file; 0 missing, 0 extra rows, 0 duplicates on either side.
   - Every row's section, ADR action/condition text, and all 7 role verdicts (○ / ◐ / ×)
     match ADR-0229 D2 verbatim. Changing any single cell turns this check red.
@@ -46,7 +46,15 @@ EXPECTED_ROLE_LABELS_KO = [
 ]
 
 VALID_VERDICTS = ("○", "◐", "×")
-EXPECTED_ROW_COUNT = 99
+# R100..R105 are held by the ADR-0196 amendment (agent memo) and R106 by #8080 until their own cells
+# add them, so a row there is an extra row. Take a number out of RESERVED_ROW_NUMBERS in the PR that
+# adds it.
+LAST_ROW_NUMBER = 124
+RESERVED_ROW_NUMBERS = frozenset(range(100, 107))
+EXPECTED_ROW_IDS = [
+    f"R{i:02d}" for i in range(1, LAST_ROW_NUMBER + 1) if i not in RESERVED_ROW_NUMBERS
+]
+EXPECTED_ROW_COUNT = len(EXPECTED_ROW_IDS)
 EXPECTED_ROLE_COUNT = 7
 EXPECTED_CELL_COUNT = EXPECTED_ROW_COUNT * EXPECTED_ROLE_COUNT
 MIN_VERIFIED_ROWS = 5
@@ -310,7 +318,7 @@ def parse_adr_d2(adr_text: str) -> tuple[list[dict], list[str]]:
     rows = []
     seen_headers = 0
     seen_adr_ids: set[str] = set()
-    expected_ids = [f"R{i:02d}" for i in range(1, EXPECTED_ROW_COUNT + 1)]
+    expected_ids = EXPECTED_ROW_IDS
     expected_id_set = set(expected_ids)
 
     for line in d2.splitlines():
@@ -332,7 +340,7 @@ def parse_adr_d2(adr_text: str) -> tuple[list[dict], list[str]]:
                 errors.append(f"ADR-0229 D2 줄의 열 수가 10개가 아니에요: {line}")
                 continue
             rid = cols[0]
-            if not re.fullmatch(r"R\d{2}", rid):
+            if not re.fullmatch(r"R\d{2,3}", rid):
                 errors.append(f"ADR-0229 D2에 예상 밖의 여분 줄 ID가 있어요: {rid!r}")
                 continue
             if rid in seen_adr_ids:
@@ -454,7 +462,7 @@ def validate_matrix(root: Path, adr_path: Path, matrix_path: Path) -> tuple[list
     conditional_rows = 0
 
     adr_by_id = {r["id"]: r for r in adr_rows}
-    expected_ids = [f"R{i:02d}" for i in range(1, EXPECTED_ROW_COUNT + 1)]
+    expected_ids = EXPECTED_ROW_IDS
 
     actual_ids = []
     for idx, row in enumerate(rows):
@@ -462,7 +470,7 @@ def validate_matrix(root: Path, adr_path: Path, matrix_path: Path) -> tuple[list
             errors.append(f"rows[{idx}]가 객체가 아니에요.")
             continue
         rid = row.get("id")
-        if not isinstance(rid, str) or not re.fullmatch(r"R\d{2}", rid):
+        if not isinstance(rid, str) or not re.fullmatch(r"R\d{2,3}", rid):
             errors.append(f"rows[{idx}].id 형식이 잘못됐어요: {rid!r}")
             continue
         actual_ids.append(rid)
@@ -593,7 +601,7 @@ def validate_matrix(root: Path, adr_path: Path, matrix_path: Path) -> tuple[list
     if missing_ids:
         errors.append(f"누락된 줄 ID가 있어요: {', '.join(missing_ids)}")
     if len(actual_ids) == EXPECTED_ROW_COUNT and actual_ids != expected_ids:
-        errors.append("줄 ID 순서가 R01..R99과 달라요.")
+        errors.append("줄 ID 순서가 R01..R99 · R107..R124와 달라요.")
 
     if total_cells != EXPECTED_CELL_COUNT:
         errors.append(f"전체 칸 수가 {EXPECTED_CELL_COUNT}개가 아니에요 (현재: {total_cells}).")

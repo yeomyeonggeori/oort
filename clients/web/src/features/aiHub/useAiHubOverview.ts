@@ -3,31 +3,39 @@ import { projectAgentRosterView } from "@momo/core/features/ai/agentRosterView";
 import { agentMembers } from "@momo/core/features/agents/hubModel";
 import { fetchProviderLink } from "@momo/core/features/settings/api";
 import { fetchCohostedStatus } from "@momo/core/features/settings/cohostedAgent";
-import { listEventSubscriptions } from "@momo/core/features/settings/eventSubscriptions";
+import {
+  filterVisibleSubscriptions,
+  isChannelScopedSubscription,
+  listEventSubscriptions,
+  type EventSubscription,
+  type SelectableChannel,
+} from "@momo/core/features/settings/eventSubscriptions";
 import { isOperatorDenied } from "@momo/core/features/settings/model";
 import {
   isSurfaceProvided,
   serverSaysAbsent,
 } from "@momo/core/features/capabilities/serverSurfaces";
-import { ApiError, getRosterMeta, listPlugins } from "@momo/core/lib/api";
+import { ApiError, getRosterMeta, listPlugins, type RosterMember } from "@momo/core/lib/api";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { useSession } from "@/app/session";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { useMemoryNotice } from "@/features/memory/useMemory";
 import { webhookListQuery } from "@/features/settings/webhookCredentialScope";
+import { useOffline } from "@/features/common/useOffline";
+import { useSubscriptionChannels } from "@/features/settings/useSubscriptionChannels";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   READ_ABSENT,
   READ_LOADING,
   accountsCard,
+  activeAgentsList,
   agentsCard,
   externalAgentCount,
   externalCard,
   loginNudge,
   memoryCard,
-  respondingAgentsList,
   teamKeysCard,
   type AccountsInput,
   type AppsRead,
@@ -35,13 +43,14 @@ import {
   type HubCardView,
   type MemoryCardRead,
   type Read,
-  type RespondingAgentItem,
 } from "./aiHubOverviewModel";
 import { useOverviewToolsInput } from "./useOverviewTools";
 
 /** react-query 결과에서 이 파일이 읽는 칸. */
 interface ReadableQuery<T> {
   isPending: boolean;
+  isFetching?: boolean;
+  isPaused?: boolean;
   isError: boolean;
   error: unknown;
   data: T | undefined;
@@ -103,11 +112,50 @@ export function useAppsRead(): AppsRead {
 }
 
 /**
+ * 외부로 보내는 알림 개수 읽기(ADR-0233 D4 / #7470).
+ *
+ * 채널 범위 구독이 있으면 현재 공간의 접근 가능한 채널 목록이 확인된 뒤에만
+ * 가시 구독을 필터링해 센다. 채널 목록을 읽는 중이면 loading, 실패하면 error로
+ * 접어 미확인 비공개 채널 구독이 개수에 새지 않게 한다.
+ */
+export function toOutgoingSubscriptionsRead(
+  events: ReadableQuery<EventSubscription[]>,
+  channels: ReadableQuery<readonly SelectableChannel[]>,
+  memberId?: string
+): Read<number> {
+  if (events.isPending) return READ_LOADING;
+  if (events.isError || events.data === undefined) {
+    return isOperatorDenied(events.error) ? { state: "denied" } : { state: "error" };
+  }
+  const hasChannelScoped = events.data.some(isChannelScopedSubscription);
+  if (hasChannelScoped) {
+    if (channels.isPending || channels.isFetching || channels.isPaused) return READ_LOADING;
+    if (channels.isError || channels.data === undefined) {
+      return { state: "error" };
+    }
+  }
+  const channelsConfirmed =
+    !channels.isPending &&
+    !channels.isFetching &&
+    !channels.isPaused &&
+    !channels.isError &&
+    Array.isArray(channels.data);
+  const visible = filterVisibleSubscriptions(
+    events.data,
+    channels.data ?? [],
+    channelsConfirmed,
+    memberId
+  );
+  return { state: "ok", value: visible.filter((row) => row.enabled).length };
+}
+
+/**
  * 외부 연결 네 줄의 개수 읽기. 개요 카드와 외부 연결 구획이 같은 값을 보도록 한 곳에서 센다.
  * `hosted`는 에이전트 카드도 쓰므로 함께 돌려준다.
  */
 export function useExternalReads() {
-  const { workspaceId } = useSession();
+  const { workspaceId, session } = useSession();
+  const memberId = session?.member.id;
   const hosted = useGuardedCachedQuery(hostedListQuery(workspaceId));
   const webhooks = useGuardedCachedQuery(webhookListQuery(workspaceId));
   const events = useGuardedCachedQuery({
@@ -115,11 +163,15 @@ export function useExternalReads() {
     queryFn: () => listEventSubscriptions(workspaceId),
     retry: false,
   });
+  const offline = useOffline();
+  const needsChannels =
+    Array.isArray(events.data) && events.data.some(isChannelScopedSubscription);
+  const channels = useSubscriptionChannels(workspaceId, offline, needsChannels);
   const apps = useAppsRead();
   const input: ExternalInput = {
     apps,
     incoming: toRead(webhooks, (rows) => rows.filter((row) => row.status === "active").length),
-    outgoing: toRead(events, (rows) => rows.filter((row) => row.enabled).length),
+    outgoing: toOutgoingSubscriptionsRead(events, channels, memberId),
     externalAgents: toRead(hosted, externalAgentCount),
   };
   // 호스티드 봇 초대 줄의 개수: 같은 호스티드 연결 목록에서 센다(403이면 다른 칩과 같은 안내).
@@ -134,10 +186,8 @@ export interface AiHubOverview {
   accounts: HubCardView;
   /** 전체 카드 목록(에이전트 · 모델과 키 · 외부 연결 · 기억(서버 제공 시) · 내 도구). */
   cards: HubCardView[];
-  /** 비운영자(또는 Hermes 미선언) 머리 카드에 보이는 답하는 에이전트 목록(키·모델 이름 0). */
-  answeringAgents: RespondingAgentItem[];
-  /** 답하는 에이전트 수(명부를 읽었을 때만, 아니면 null). */
-  answeringCount: number | null;
+  /** 비운영자(또는 Hermes 미선언) 머리 카드에 보이는 활동 중인 에이전트. 이름만 보인다(키 · 모델 이름 0). */
+  activeAgents: readonly RosterMember[];
   /** 같은 서버 Hermes 카드가 운영자 머리 카드로 서 있는지(서면 비운영자 머리 카드를 겹쳐 그리지 않는다). */
   showMemberHero: boolean;
   nudge: boolean;
@@ -213,16 +263,7 @@ export function useAiHubOverview(): AiHubOverview {
     const accounts = accountsCard(accountsInput, formatMessage);
     const gridCards = [agents, teamKeys, external, ...(memory ? [memory] : [])];
     const cards = [...gridCards, accounts];
-    const answeringAgents =
-      projected !== null
-        ? respondingAgentsList({
-            agents: projected.agents,
-            connections,
-            viewerHumanId: session.member.id,
-            formatMessage,
-          })
-        : [];
-    const answeringCount = projected !== null ? projected.overview.totalCount : null;
+    const activeAgents = projected !== null ? activeAgentsList(projected.agents) : [];
     const hasCohostedHero =
       cohosted.isError || cohosted.data?.kind === "ready" || cohosted.data?.kind === "unknown";
     const showMemberHero = !cohosted.isPending && !hasCohostedHero;
@@ -230,8 +271,7 @@ export function useAiHubOverview(): AiHubOverview {
       gridCards,
       accounts,
       cards,
-      answeringAgents,
-      answeringCount,
+      activeAgents,
       showMemberHero,
       nudge: loginNudge(accountsInput),
     };

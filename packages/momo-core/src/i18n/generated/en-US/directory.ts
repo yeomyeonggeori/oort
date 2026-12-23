@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "Status unavailable"
     }
   ],
+  "directory.agentPause.adminPausedReason": [
+    {
+      "type": 0,
+      "value": "An admin paused this personal agent. An admin must lift the pause before you can resume it."
+    }
+  ],
+  "directory.agentPause.unverifiedReason": [
+    {
+      "type": 0,
+      "value": "This server did not report whether an admin paused this agent, so resume stays locked until confirmed."
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 6,
@@ -828,19 +840,19 @@ export const catalog: MessageCatalog = {
   "directory.profile.emptyAction": [
     {
       "type": 0,
-      "value": "Reload roster"
+      "value": "Reload list"
     }
   ],
   "directory.profile.emptyDetail": [
     {
       "type": 0,
-      "value": "Reload the roster, then check the profile again."
+      "value": "Reload the list, then check the profile again."
     }
   ],
   "directory.profile.emptyHeadline": [
     {
       "type": 0,
-      "value": "This member is not on the roster."
+      "value": "This member is not in the member list."
     }
   ],
   "directory.profile.enlargePhoto": [
@@ -976,7 +988,7 @@ export const catalog: MessageCatalog = {
   "directory.profile.routing": [
     {
       "type": 0,
-      "value": "Routing settings"
+      "value": "Model settings"
     }
   ],
   "directory.profile.sheetInactive": [
@@ -1027,6 +1039,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Member profile"
+    }
+  ],
+  "directory.profileChangeNotice.loadFailed": [
+    {
+      "type": 0,
+      "value": "Could not load the profile change notice. Try again."
+    }
+  ],
+  "directory.profileChangeNotice.loading": [
+    {
+      "type": 0,
+      "value": "Loading admin profile change notice."
+    }
+  ],
+  "directory.profileChangeNotice.regionLabel": [
+    {
+      "type": 0,
+      "value": "Admin profile change notice"
+    }
+  ],
+  "directory.profileChangeNotice.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "directory.profileChangeNotice.retryLabel": [
+    {
+      "type": 0,
+      "value": "Try again to load profile change notice"
     }
   ],
   "directory.role.cancel": [

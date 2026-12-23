@@ -182,6 +182,7 @@ export type IncomingRejectionCode =
   | "unknown";
 
 export interface IncomingReceiptRecord {
+  /** Wire receipt id when supplied, or a client-local list key (`local:...`) when omitted by `WebhookReceipt`; never a server ID. */
   id: string;
   installationId: string;
   receivedAtMs: number;
@@ -371,54 +372,111 @@ function toRejectionCode(raw: string | undefined): IncomingRejectionCode | undef
   }
 }
 
-function toIncomingReceiptOutcome(value: string | undefined): IncomingReceiptOutcome | null {
-  switch (value) {
-    case "accepted":
-    case "received":
-    case "ok":
-      return "accepted";
-    case "rejected":
-    case "denied":
-    case "refused":
-      return "rejected";
-    default:
-      return null;
+interface ParsedReceiptOutcome {
+  outcome: IncomingReceiptOutcome;
+  impliedRejectionCode?: IncomingRejectionCode;
+  impliedTest: boolean;
+}
+
+const OPENAPI_REJECT_OUTCOMES: Readonly<Record<string, IncomingRejectionCode>> = {
+  paused: "paused",
+  body_too_large: "payload_too_large",
+  rate_limited: "rate_limited",
+  duplicate: "unknown",
+  invalid_payload: "invalid_payload",
+};
+
+function parseIncomingReceiptOutcome(value: string | undefined): ParsedReceiptOutcome | null {
+  if (!value) return null;
+  if (value === "accepted" || value === "received" || value === "ok") {
+    return { outcome: "accepted", impliedTest: false };
   }
+  if (value === "test") return { outcome: "accepted", impliedTest: true };
+  if (value === "rejected" || value === "denied" || value === "refused") {
+    return { outcome: "rejected", impliedTest: false };
+  }
+  const impliedRejectionCode = Object.prototype.hasOwnProperty.call(OPENAPI_REJECT_OUTCOMES, value)
+    ? OPENAPI_REJECT_OUTCOMES[value]
+    : undefined;
+  return impliedRejectionCode
+    ? { outcome: "rejected", impliedRejectionCode, impliedTest: false }
+    : null;
+}
+
+interface ParsedIncomingReceipt {
+  hasWireId: boolean;
+  wireIndex: number;
+  record: IncomingReceiptRecord;
 }
 
 function toIncomingReceipt(
   value: unknown,
-  expectedInstallationId: string
-): IncomingReceiptRecord | null {
+  expectedInstallationId: string,
+  wireIndex: number
+): ParsedIncomingReceipt | null {
   const row = record(value);
   if (!row) return null;
-  const id = str(row, "id");
+  const wireId = str(row, "id")?.trim() || "";
   const receivedAtMs = num(row, "receivedAtMs") ?? num(row, "createdAtMs");
-  const outcome = toIncomingReceiptOutcome(str(row, "outcome") ?? str(row, "result"));
-  if (!id || receivedAtMs === undefined || !outcome) return null;
+  const parsedOutcome = parseIncomingReceiptOutcome(str(row, "outcome") ?? str(row, "result"));
+  if (receivedAtMs === undefined || !parsedOutcome) return null;
 
   const rowInstallationId = str(row, "installationId") ?? expectedInstallationId;
   if (!uuidEq(rowInstallationId, expectedInstallationId)) return null;
 
   const httpStatus = toHttpStatus(num(row, "httpStatus"));
-  const payloadBytes = toNonNegativeInt(num(row, "payloadBytes") ?? num(row, "bytes"));
+  const payloadBytes = toNonNegativeInt(
+    num(row, "bodyBytes") ?? num(row, "payloadBytes") ?? num(row, "bytes")
+  );
   const redactedCount = toNonNegativeInt(num(row, "redactedCount") ?? num(row, "maskedCount"));
   const rawRejection = str(row, "rejectionCode") ?? str(row, "reasonCode");
   const rejectionCode =
-    outcome === "rejected" ? toRejectionCode(rawRejection) ?? "unknown" : undefined;
+    parsedOutcome.outcome === "rejected"
+      ? toRejectionCode(rawRejection) ?? parsedOutcome.impliedRejectionCode ?? "unknown"
+      : undefined;
 
   return {
-    id,
-    installationId: rowInstallationId,
-    receivedAtMs,
-    outcome,
-    ...(rejectionCode ? { rejectionCode } : {}),
-    ...(httpStatus !== undefined ? { httpStatus } : {}),
-    ...(payloadBytes !== undefined ? { payloadBytes } : {}),
-    ...(redactedCount !== undefined ? { redactedCount } : {}),
-    signalLinked: Boolean(str(row, "signalId")) || bool(row, "signalLinked") === true,
-    test: bool(row, "test") === true,
+    hasWireId: wireId.length > 0,
+    wireIndex,
+    record: {
+      id: wireId,
+      installationId: rowInstallationId,
+      receivedAtMs,
+      outcome: parsedOutcome.outcome,
+      ...(rejectionCode ? { rejectionCode } : {}),
+      ...(httpStatus !== undefined ? { httpStatus } : {}),
+      ...(payloadBytes !== undefined ? { payloadBytes } : {}),
+      ...(redactedCount !== undefined ? { redactedCount } : {}),
+      signalLinked: Boolean(str(row, "signalId")?.trim()) || bool(row, "signalLinked") === true,
+      test: parsedOutcome.impliedTest || bool(row, "test") === true,
+    },
   };
+}
+
+function nextLocalReceiptKey(
+  item: IncomingReceiptRecord,
+  counts: Map<string, number>,
+  usedIds: Set<string>
+): string {
+  const base = [
+    "local",
+    item.receivedAtMs,
+    item.outcome,
+    item.rejectionCode ?? "",
+    item.test ? 1 : 0,
+    item.payloadBytes ?? "",
+    item.redactedCount ?? "",
+    item.signalLinked ? 1 : 0,
+  ].join(":");
+  let occurrence = counts.get(base) ?? 0;
+  let candidate = `${base}:${occurrence}`;
+  while (usedIds.has(candidate)) {
+    occurrence += 1;
+    candidate = `${base}:${occurrence}`;
+  }
+  counts.set(base, occurrence + 1);
+  usedIds.add(candidate);
+  return candidate;
 }
 
 /** Newest first, strictly capped at 50 records. Never copies request body/secret/URL. */
@@ -429,15 +487,26 @@ export function parseIncomingReceipts(
   const root = record(wire);
   const rows = arrayField(root, "receipts");
   if (!rows) throw new WireShapeError();
-  return rows
-    .map((row) => toIncomingReceipt(row, expectedInstallationId))
-    .filter((row): row is IncomingReceiptRecord => row !== null)
-    .sort((a, b) =>
-      a.receivedAtMs === b.receivedAtMs
-        ? a.id.localeCompare(b.id)
-        : b.receivedAtMs - a.receivedAtMs
-    )
+  const parsed = rows
+    .map((row, wireIndex) => toIncomingReceipt(row, expectedInstallationId, wireIndex))
+    .filter((row): row is ParsedIncomingReceipt => row !== null)
+    .sort((a, b) => {
+      if (a.record.receivedAtMs !== b.record.receivedAtMs) {
+        return b.record.receivedAtMs - a.record.receivedAtMs;
+      }
+      if (a.hasWireId && b.hasWireId) return a.record.id.localeCompare(b.record.id);
+      return a.wireIndex - b.wireIndex;
+    })
     .slice(0, WEBHOOK_RECENT_HISTORY_LIMIT);
+
+  const usedIds = new Set(parsed.filter((p) => p.hasWireId).map((p) => p.record.id));
+  const localCounts = new Map<string, number>();
+  return parsed.map((item) => {
+    if (!item.hasWireId) {
+      item.record.id = nextLocalReceiptKey(item.record, localCounts, usedIds);
+    }
+    return item.record;
+  });
 }
 
 // --- Outgoing notifications & deliveries ------------------------------------

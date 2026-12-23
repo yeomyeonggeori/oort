@@ -5,6 +5,7 @@ import type { RosterMember } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
 import { useOffline } from "@/features/common/useOffline";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { Input } from "@/design/ui/input";
 import { Button } from "@/design/ui/button";
 import { applyKeyboardModality } from "@/design/focusModality";
@@ -16,6 +17,7 @@ import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { causeOfFailure } from "@momo/core/features/connection/failure";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
+import { AddMemberButton } from "./AddMemberDialog";
 import { MemberRow } from "./MemberRow";
 import { hasOtherMembers } from "@momo/core/features/directory/model";
 import { canSearchByEmail, groupMemberList } from "./memberListModel";
@@ -180,6 +182,10 @@ export function DirectoryRoute() {
           <div className="flex min-w-0 items-center gap-2">
             <SidebarDrawerToggle />
             <h1 className="text-body font-semibold">{t("memberList.page.title")}</h1>
+          </div>
+          <div className="ms-auto flex shrink-0 items-center gap-2">
+            <TryOnHeadSlot />
+            <AddMemberButton role={viewerRole} members={rosterQuery.directory.members} />
           </div>
         </div>
       </header>

@@ -22,6 +22,12 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar color de acento"
     }
   ],
+  "timeline.appearanceCard.alreadyApplied": [
+    {
+      "type": 0,
+      "value": "Ya lo estás usando"
+    }
+  ],
   "timeline.appearanceCard.bubbleTitle": [
     {
       "type": 0,
@@ -38,6 +44,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cambiar forma de botón"
+    }
+  ],
+  "timeline.appearanceCard.chatImage": [
+    {
+      "type": 0,
+      "value": "Imagen de la conversación"
+    }
+  ],
+  "timeline.appearanceCard.clampMax": [
+    {
+      "type": 0,
+      "value": "El radio de esquina no puede ser mayor que 24."
+    }
+  ],
+  "timeline.appearanceCard.clampMin": [
+    {
+      "type": 0,
+      "value": "El radio de esquina no puede ser menor que 0."
+    }
+  ],
+  "timeline.appearanceCard.current": [
+    {
+      "type": 0,
+      "value": "Actual"
+    }
+  ],
+  "timeline.appearanceCard.deviceScope": [
+    {
+      "type": 0,
+      "value": "Solo cambia en este dispositivo. Se aplica por separado en cada dispositivo."
     }
   ],
   "timeline.appearanceCard.displayTitle": [
@@ -64,6 +100,41 @@ export const catalog: MessageCatalog = {
       "value": "Ver qué puedes personalizar"
     }
   ],
+  "timeline.appearanceCard.loading": [
+    {
+      "type": 0,
+      "value": "Comprobando colores del tema en este dispositivo"
+    }
+  ],
+  "timeline.appearanceCard.photoProtected": [
+    {
+      "type": 0,
+      "value": "Tu foto está configurada como fondo. Cámbiala en Configuración."
+    }
+  ],
+  "timeline.appearanceCard.proposed": [
+    {
+      "type": 0,
+      "value": "Propuesta"
+    }
+  ],
+  "timeline.appearanceCard.radiusPx": [
+    {
+      "type": 2,
+      "value": "px",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "px"
+    }
+  ],
+  "timeline.appearanceCard.readOnlyNote": [
+    {
+      "type": 0,
+      "value": "Solo muestra el valor actual y la propuesta. Puedes cambiarlo en Configuración."
+    }
+  ],
   "timeline.appearanceCard.resetEmpty": [
     {
       "type": 0,
@@ -82,6 +153,32 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar modo de color"
     }
   ],
+  "timeline.appearanceCard.sideEffectGlass": [
+    {
+      "type": 0,
+      "value": "Se desactivará el fondo de cristal."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectScheme": [
+    {
+      "type": 0,
+      "value": "El modo de color también cambiará a "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.appearanceCard.sideEffectTheme": [
+    {
+      "type": 0,
+      "value": "El tema cambiará a Cielo del alba."
+    }
+  ],
   "timeline.appearanceCard.themeTitle": [
     {
       "type": 0,
@@ -92,6 +189,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cambiar fondo"
+    }
+  ],
+  "timeline.approval.approve": [
+    {
+      "type": 0,
+      "value": "Aprobar"
     }
   ],
   "timeline.approval.channelAgentIn": [
@@ -118,10 +221,28 @@ export const catalog: MessageCatalog = {
       "value": "Algunos de los canales que elegiste no se pueden conectar ahora. Revisa la lista de nuevo."
     }
   ],
+  "timeline.approval.reject": [
+    {
+      "type": 0,
+      "value": "Rechazar"
+    }
+  ],
   "timeline.approval.rosterUnread": [
     {
       "type": 0,
       "value": "No se pudieron comprobar los miembros del canal."
+    }
+  ],
+  "timeline.approval.sending": [
+    {
+      "type": 0,
+      "value": "Enviando"
+    }
+  ],
+  "timeline.approvalNote.offline": [
+    {
+      "type": 0,
+      "value": "Sin conexión: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí."
     }
   ],
   "timeline.approvalRole.agentEditor": [
@@ -198,6 +319,58 @@ export const catalog: MessageCatalog = {
       "value": "Operador del espacio de trabajo (administrador)"
     }
   ],
+  "timeline.ask.lineLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", requiere respuesta: "
+    },
+    {
+      "type": 1,
+      "value": "question"
+    }
+  ],
+  "timeline.ask.more": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " más"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " más"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.ask.needsReply": [
+    {
+      "type": 0,
+      "value": "Requiere respuesta"
+    }
+  ],
   "timeline.channelLeave.bodyPublicBrowse": [
     {
       "type": 1,
@@ -212,6 +385,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cualquier miembro completo del espacio de trabajo puede encontrarlo al explorar canales y unirse."
+    }
+  ],
+  "timeline.emptyChannel.dmDetailOnlyMe": [
+    {
+      "type": 0,
+      "value": "Solo tú puedes llamarlo."
     }
   ],
   "timeline.memberPanel.headingAgents": [
@@ -414,6 +593,518 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "un repositorio"
+    }
+  ],
+  "timeline.origin.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › Hilo"
+    }
+  ],
+  "timeline.origin.deleted": [
+    {
+      "type": 0,
+      "value": "Mensaje eliminado"
+    }
+  ],
+  "timeline.origin.dm": [
+    {
+      "type": 0,
+      "value": "Conversación con "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.origin.linePlain": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.lineReady": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.requester": [
+    {
+      "type": 0,
+      "value": "Solicitud de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.origin.requesterAnonymous": [
+    {
+      "type": 0,
+      "value": "Enviado por solicitud"
+    }
+  ],
+  "timeline.origin.requesterGone": [
+    {
+      "type": 0,
+      "value": "Solicitud de un exmiembro"
+    }
+  ],
+  "timeline.origin.requesterSelf": [
+    {
+      "type": 0,
+      "value": "Tu solicitud"
+    }
+  ],
+  "timeline.originRef.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › Hilo"
+    }
+  ],
+  "timeline.originRef.deleted": [
+    {
+      "type": 0,
+      "value": "Mensaje eliminado"
+    }
+  ],
+  "timeline.originRef.dm": [
+    {
+      "type": 0,
+      "value": "Mensaje directo con "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.originRef.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Solo los miembros de esta conversación pueden verla"
+    }
+  ],
+  "timeline.originRef.requestedAnonymous": [
+    {
+      "type": 0,
+      "value": "Enviado por solicitud"
+    }
+  ],
+  "timeline.originRef.requestedBy": [
+    {
+      "type": 0,
+      "value": "Solicitud de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.originRef.requestedGone": [
+    {
+      "type": 0,
+      "value": "Solicitud de un exmiembro"
+    }
+  ],
+  "timeline.originRef.requestedSelf": [
+    {
+      "type": 0,
+      "value": "Tu solicitud"
+    }
+  ],
+  "timeline.renotify.accepted": [
+    {
+      "type": 0,
+      "value": "Recibimos tu solicitud. No informamos si se leyó o se entregó."
+    }
+  ],
+  "timeline.renotify.action": [
+    {
+      "type": 0,
+      "value": "Volver a avisar"
+    }
+  ],
+  "timeline.renotify.alreadyRequestedTitle": [
+    {
+      "type": 0,
+      "value": "Ya avisaste de nuevo"
+    }
+  ],
+  "timeline.renotify.dateTime": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.ineligible": [
+    {
+      "type": 0,
+      "value": "No se puede volver a avisar sobre este mensaje"
+    }
+  ],
+  "timeline.renotify.missingMessage": [
+    {
+      "type": 0,
+      "value": "Este mensaje ya no está en este canal. Abrimos la conversación reciente."
+    }
+  ],
+  "timeline.renotify.networkError": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar la solicitud"
+    }
+  ],
+  "timeline.renotify.onceHint": [
+    {
+      "type": 0,
+      "value": "Pide avisar otra vez a @"
+    },
+    {
+      "type": 1,
+      "value": "target"
+    },
+    {
+      "type": 0,
+      "value": " · una vez por mensaje"
+    }
+  ],
+  "timeline.renotify.pending": [
+    {
+      "type": 0,
+      "value": "Enviando solicitud…"
+    }
+  ],
+  "timeline.renotify.rateLimited": [
+    {
+      "type": 0,
+      "value": "Ya lo usaste 3 veces en las últimas 24 horas. Vuelve a intentarlo más tarde."
+    }
+  ],
+  "timeline.renotify.rateLimitedAt": [
+    {
+      "type": 0,
+      "value": "Ya lo usaste 3 veces en las últimas 24 horas. Disponible desde "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.renotify.reasonAlreadyRequested": [
+    {
+      "type": 0,
+      "value": "Ya pediste volver a avisar por este mensaje"
+    }
+  ],
+  "timeline.renotify.reasonEdited": [
+    {
+      "type": 0,
+      "value": "No puedes volver a avisar sobre un mensaje editado"
+    }
+  ],
+  "timeline.renotify.reasonRateLimited": [
+    {
+      "type": 0,
+      "value": "Ya lo usaste 3 veces en las últimas 24 horas"
+    }
+  ],
+  "timeline.renotify.reasonRateLimitedAt": [
+    {
+      "type": 0,
+      "value": "Ya lo usaste 3 veces en 24 horas · desde "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "timeline.renotify.reasonTooEarly": [
+    {
+      "type": 0,
+      "value": "Disponible desde "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " · 24 horas después de enviarlo"
+    }
+  ],
+  "timeline.renotify.reasonTooOld": [
+    {
+      "type": 0,
+      "value": "Pasaron 7 días desde el envío; ya no se puede avisar"
+    }
+  ],
+  "timeline.renotify.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "timeline.renotify.unsupported": [
+    {
+      "type": 0,
+      "value": "Este servidor todavía no admite volver a avisar"
+    }
+  ],
+  "timeline.requestBundle.approvalRequest": [
+    {
+      "type": 0,
+      "value": "Solicitud de aprobación"
+    }
+  ],
+  "timeline.requestBundle.openDecision": [
+    {
+      "type": 0,
+      "value": "Abrir para decidir"
+    }
+  ],
+  "timeline.requestBundle.waitingAdmin": [
+    {
+      "type": 0,
+      "value": "Esperando la aprobación de un administrador"
+    }
+  ],
+  "timeline.requestBundle.waitingNamed": [
+    {
+      "type": 0,
+      "value": "Esperando la aprobación de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.requestCard.agentSettings": [
+    {
+      "type": 0,
+      "value": "Abrir la configuración del agente"
+    }
+  ],
+  "timeline.requestCard.assignee": [
+    {
+      "type": 0,
+      "value": "A cargo de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.requestCard.lastStage": [
+    {
+      "type": 0,
+      "value": "Último paso: "
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    }
+  ],
+  "timeline.requestCard.plan": [
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " pasos del plan listos"
+    }
+  ],
+  "timeline.requestCard.stop": [
+    {
+      "type": 0,
+      "value": "Detener"
+    }
+  ],
+  "timeline.requestCard.stopAsk": [
+    {
+      "type": 0,
+      "value": "Detener, pide confirmación"
+    }
+  ],
+  "timeline.requestCard.stopBusy": [
+    {
+      "type": 0,
+      "value": "Deteniendo"
+    }
+  ],
+  "timeline.requestCard.stopConfirm": [
+    {
+      "type": 0,
+      "value": "Si lo detienes, este trabajo termina aquí. Puedes volver a pedirlo."
+    }
+  ],
+  "timeline.requestCard.stopFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo detener. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "timeline.requestCard.stopForbidden": [
+    {
+      "type": 0,
+      "value": "Solo los miembros de esta conversación pueden detenerlo."
+    }
+  ],
+  "timeline.requestCard.stopKeep": [
+    {
+      "type": 0,
+      "value": "Dejar como está"
+    }
+  ],
+  "timeline.requestCard.stopOver": [
+    {
+      "type": 0,
+      "value": "Este trabajo ya terminó."
+    }
+  ],
+  "timeline.requestCard.stopped": [
+    {
+      "type": 0,
+      "value": "Detenido"
+    }
+  ],
+  "timeline.requestCard.stopReceipt": [
+    {
+      "type": 0,
+      "value": "Se detuvo el trabajo de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.requestCard.stopReceiptLinked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detuvo el trabajo de "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": ". "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sesión de trabajo vinculada sigue activa."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detuvo el trabajo de "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": ". "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sesiones de trabajo vinculadas siguen activas."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "timeline.requestWord.cancelled": [
@@ -1285,6 +1976,61 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Lectura"
+    }
+  ],
+  "timeline.workSummary.agentReported": [
+    {
+      "type": 0,
+      "value": "Informe del agente"
+    }
+  ],
+  "timeline.workSummary.duration": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "timeline.workSummary.durationHours": [
+    {
+      "type": 2,
+      "value": "hours",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " h "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "timeline.workSummary.openPanel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": ". Abrir el panel de trabajo"
     }
   ]
 };

@@ -21,7 +21,7 @@ import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
 import { StatusChip } from "@/design/ui/status-chip";
 import { ToolMarkTile } from "./toolCardParts";
-import { AI_PILL_CHIP_TONE, aiPillChipIcon } from "./toolCardTone";
+import { StateWord } from "@/design/ui/state-word";
 import { HarnessLoginDialog } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import type { LoginController, LoginControllerState } from "@/features/welcome/harnessLogin/loginController";
 import type { UnlinkController, UnlinkControllerState } from "@/features/welcome/harnessLogin/unlinkController";
@@ -210,7 +210,7 @@ export function HarnessCard({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
-          <ToolMarkTile mark={formatMessage(AI_CONNECT_ROW_COPY[harness].markKey)} />
+          <ToolMarkTile tool={harness} mark={formatMessage(AI_CONNECT_ROW_COPY[harness].markKey)} />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span id={titleId} className="break-keep text-body font-semibold text-ink">
@@ -232,19 +232,11 @@ export function HarnessCard({
         <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
           {desktop && (
             <span data-testid={`tool-card-${harness}-login-pill`} data-view={view}>
-              <StatusChip
-                tone={AI_PILL_CHIP_TONE[harnessLoginTone(view)]}
-                data-tone={harnessLoginTone(view)}
-                icon={aiPillChipIcon(harnessLoginTone(view))}
-              >
-                {formatMessage(HARNESS_LOGIN_VIEW_KEYS[view])}
-              </StatusChip>
+              <StateWord tone={harnessLoginTone(view)}>{formatMessage(HARNESS_LOGIN_VIEW_KEYS[view])}</StateWord>
             </span>
           )}
           <span data-testid={`tool-card-${harness}-host-pill`} data-view={host}>
-            <StatusChip tone={AI_PILL_CHIP_TONE[hostTone(host)]} data-tone={hostTone(host)} icon={aiPillChipIcon(hostTone(host))}>
-              {formatMessage(HOST_VIEW_KEYS[host])}
-            </StatusChip>
+            <StateWord tone={hostTone(host)}>{formatMessage(HOST_VIEW_KEYS[host])}</StateWord>
           </span>
         </div>
       </div>

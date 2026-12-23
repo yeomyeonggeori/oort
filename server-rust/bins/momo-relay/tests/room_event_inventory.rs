@@ -67,6 +67,8 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/work_item_events.rs", "emit_work_item_event_frame_in_tx", 1, &[("ch", "work_item.event")]),
     ("bins/momo-server/src/routes/work_item_handoffs.rs", "emit_handoff_notification_frame_in_tx", 1, &[("user", "work_item.handoff_notified")]),
     ("bins/momo-server/src/routes/work_items.rs", "emit_work_item_changed_frame_in_tx", 1, &[("ch", "work_item.changed")]),
+    // ADR-0236 D10 (#8191): an item of a project has no room; each of its people gets the frame.
+    ("bins/momo-server/src/routes/work_items.rs", "emit_project_item_changed_frames_in_tx", 1, &[("user", "work_item.changed")]),
     ("bins/momo-server/src/routes/work_session_share.rs", "share_in_tx", 1, &[("ch", "work.session.share_changed")]),
     ("bins/momo-server/src/routes/work_sessions.rs", "create_in_tx", 1, &[("ch", "work.session.started")]),
     ("bins/momo-server/src/routes/work_sessions.rs", "create_local_in_tx", 1, &[("ch", "work.session.started")]),
@@ -98,6 +100,9 @@ const SITES: &[Site] = &[
     ("crates/momo-messaging/src/thread_follow.rs", "signal_followers_of_reply_in_tx", 1, &[("user", "followed_unread.updated")]),
     // The enum's label, not an emit site.
     ("crates/momo-outbox/src/emit.rs", "as_db_label", 1, &[]),
+    // Release rows (`method='unsubscribe'`, #5393): never published as a frame.
+    ("crates/momo-outbox/src/release.rs", "emit_room_release_in_tx", 1, &[]),
+    ("crates/momo-outbox/src/release.rs", "emit_workspace_release_in_tx", 2, &[]),
     ("crates/momo-unfurl/src/remove.rs", "emit_removed", 1, &[("ch", "message.unfurl.removed")]),
     ("crates/momo-unfurl/src/worker.rs", "emit_unfurl_broadcast", 1, &[("ch", "message.unfurl")]),
 ];
@@ -622,5 +627,57 @@ fn an_unlisted_site_or_type_turns_the_inventory_red() {
     assert_eq!(
         sql_site("CREATE FUNCTION g() AS $$ INSERT INTO outbox VALUES ('push_candidate') $$;"),
         None
+    );
+}
+
+/// Every function that ends a `membership` also queues the release of the member's open
+/// subscriptions (#5393). One that does not leaves the leaver reading the room live.
+#[test]
+fn every_membership_end_releases_the_open_subscriptions() {
+    const ENDS: &[&str] = &[
+        "UPDATE membership SET left_at",
+        "SET left_at = COALESCE(ms.left_at, now())",
+        "DELETE FROM membership ",
+    ];
+    let root = server_rust_root();
+    let mut ends = BTreeSet::new();
+    for group in ["bins", "crates"] {
+        for krate in std::fs::read_dir(root.join(group))
+            .expect("readable")
+            .flatten()
+        {
+            let mut files = Vec::new();
+            rust_files(&krate.path().join("src"), &mut files);
+            for file in files {
+                let text = std::fs::read_to_string(&file).expect("read a source file");
+                let mut releases = scan_source_for(&text, "emit_room_release_in_tx(");
+                releases.extend(scan_source_for(&text, "emit_workspace_release_in_tx("));
+                for item in ENDS
+                    .iter()
+                    .flat_map(|needle| scan_source_for(&text, needle).into_keys())
+                {
+                    assert!(
+                        releases.contains_key(&item),
+                        "{} · {item} ends a membership without releasing the open subscriptions",
+                        file.display()
+                    );
+                    ends.insert(item);
+                }
+            }
+        }
+    }
+    assert_eq!(
+        ends,
+        BTreeSet::from(
+            [
+                "leave_channel_in_tx",
+                "leave_group_dm_in_tx",
+                "remove_channel_member_in_tx",
+                "remove_seated_agent_under_room_lock_in_tx",
+                "terminate_workspace_membership_in_tx",
+            ]
+            .map(String::from)
+        ),
+        "the scan must still find the known sites"
     );
 }

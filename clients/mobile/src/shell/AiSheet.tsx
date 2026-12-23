@@ -94,9 +94,9 @@ export function AiSheet({
   onOpenAgentList: () => void;
   /** 「앱」 — 앱 읽기 화면으로. */
   onOpenApps: () => void;
-  /** 「받는 주소」 — 들어오는 주소 읽기 화면으로(#7473). */
+  /** 「들어오는 웹훅」 읽기 화면으로(#7473). */
   onOpenIncomingAddresses?: () => void;
-  /** 「보내는 알림」 — 나가는 알림 읽기 화면으로(#7473). */
+  /** 「나가는 웹훅」 읽기 화면으로(#7473). */
   onOpenOutgoingNotifications?: () => void;
   /** 「내 맥에 물어보기」 — T6b 시트로. */
   onAskMac: (harness?: HarnessKey) => void;

@@ -1,0 +1,310 @@
+/* =============================================================================
+ * 살아 있는 코메토의 층과 움직임 (#8179). 규격: docs/brand/cometto/faces/expressions.md
+ *
+ * 자리(%)는 1120 캔버스에서의 값이고 docs/brand/cometto/render-web.py 가 출력한다.
+ * 발은 움직이지 않는다: 숨은 발바닥 줄(97.4%)을 붙잡고 위로만 1.1% 자란다. 떠다니거나 흔들지 않는다.
+ * 움직이는 속성은 transform 과 opacity 뿐이다.
+ *
+ * 언제 도는지는 상자의 `data-run`이 정한다(`useComettoMotion`). 속성이 없으면 멈춘 그림이다.
+ * ============================================================================= */
+
+.cometto-face {
+  position: relative;
+  display: block;
+  flex: none;
+  --cometto-breath: 4.2s;
+  --cometto-glow: 5.4s;
+  --cometto-dust: 6.6s;
+  --cometto-settle: 0.9s;
+}
+
+.cometto-body,
+.cometto-live,
+.cometto-gaze {
+  position: absolute;
+  inset: 0;
+}
+
+.cometto-body {
+  transform-origin: 50% 97.4%;
+}
+
+.cometto-body img {
+  position: absolute;
+  max-inline-size: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 가슴 위는 캔버스의 한 부분(-16, -4 에서 880)이다. 눈 층은 캔버스 자리를 그대로 쓰도록 상자를 되돌려 편다. */
+.cometto-base {
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.cometto-face[data-cut="full"] .cometto-base {
+  inset: auto;
+  left: 6.429%;
+  top: 2.411%;
+  width: 87.321%;
+  height: 95.268%;
+}
+
+.cometto-face:not([data-cut="full"]) .cometto-gaze {
+  inset: auto;
+  left: 1.818%;
+  top: 0.455%;
+  width: 127.273%;
+  height: 127.273%;
+}
+
+.cometto-face-layer[data-eyes="idle"] {
+  left: 16.696%;
+  top: 42.589%;
+  width: 24.554%;
+  height: 8.571%;
+}
+
+.cometto-face-layer[data-eyes="thinking"] {
+  left: 21.071%;
+  top: 32.589%;
+  width: 20.268%;
+  height: 12.321%;
+}
+
+.cometto-face-layer[data-eyes="happy"] {
+  left: 15.089%;
+  top: 41.786%;
+  width: 27.768%;
+  height: 5.982%;
+}
+
+.cometto-face-layer[data-eyes="flustered"] {
+  left: 15.714%;
+  top: 31.429%;
+  width: 26.339%;
+  height: 19.643%;
+}
+
+.cometto-face-layer[data-eyes="working"] {
+  left: 15.893%;
+  top: 43.75%;
+  width: 27.232%;
+  height: 3.482%;
+}
+
+.cometto-face-layer[data-eyes="sleepy"] {
+  left: 16.25%;
+  top: 44.107%;
+  width: 26.339%;
+  height: 5.179%;
+}
+
+/* 표정이 바뀔 때는 눈만 제자리에서 바뀐다. 몸은 한 장이라 움직이지 않는다. */
+.cometto-face-layer[data-phase="entering"] {
+  animation: onboarding-fade-in var(--motion-instant) linear backwards;
+}
+
+.cometto-face-layer[data-phase="leaving"] {
+  animation: motion-fade-out var(--motion-instant) linear both;
+}
+
+.cometto-live {
+  opacity: 0;
+  transition: opacity var(--cometto-settle) ease;
+}
+
+.cometto-face[data-run="on"] .cometto-live {
+  opacity: 1;
+}
+
+.cometto-dust-still {
+  left: 21.964%;
+  top: 7.321%;
+  width: 67.768%;
+  height: 84.821%;
+  transition: opacity var(--cometto-settle) ease;
+}
+
+.cometto-face[data-run="on"] .cometto-dust-still {
+  opacity: 0;
+}
+
+.cometto-glow,
+.cometto-dust {
+  opacity: 0;
+}
+
+.cometto-glow[data-layer="1"] {
+  left: 45.357%;
+  top: 33.661%;
+  width: 26.696%;
+  height: 40.089%;
+  --cometto-turn: 0;
+}
+
+.cometto-glow[data-layer="2"] {
+  left: 45.357%;
+  top: 38.482%;
+  width: 34.018%;
+  height: 50.625%;
+  --cometto-turn: 1;
+}
+
+.cometto-glow[data-layer="3"] {
+  left: 49.821%;
+  top: 55.179%;
+  width: 42.768%;
+  height: 38.929%;
+  --cometto-turn: 2;
+}
+
+.cometto-glow[data-layer="4"] {
+  left: 52.946%;
+  top: 70.446%;
+  width: 40.982%;
+  height: 23.929%;
+  --cometto-turn: 3;
+}
+
+.cometto-dust[data-layer="1"] {
+  left: 55.804%;
+  top: 60.179%;
+  width: 29.554%;
+  height: 30.089%;
+  --cometto-turn: 0;
+  --cometto-drift-x: -11.61%;
+  --cometto-drift-y: -14.35%;
+}
+
+.cometto-dust[data-layer="2"] {
+  left: 55.089%;
+  top: 53.482%;
+  width: 34.464%;
+  height: 33.661%;
+  --cometto-turn: 1;
+  --cometto-drift-x: -9.96%;
+  --cometto-drift-y: -12.83%;
+}
+
+.cometto-dust[data-layer="3"] {
+  left: 51.964%;
+  top: 54.821%;
+  width: 37.857%;
+  height: 34.554%;
+  --cometto-turn: 2;
+  --cometto-drift-x: -9.07%;
+  --cometto-drift-y: -12.50%;
+}
+
+.cometto-dust[data-layer="4"] {
+  left: 24.375%;
+  top: 8.214%;
+  width: 39.911%;
+  height: 80.446%;
+  --cometto-turn: 0;
+  --cometto-drift-x: 0.41%;
+  --cometto-drift-y: -5.11%;
+}
+
+.cometto-dust[data-layer="5"] {
+  left: 21.875%;
+  top: 8.214%;
+  width: 40.179%;
+  height: 78.304%;
+  --cometto-turn: 1;
+  --cometto-drift-x: 0.41%;
+  --cometto-drift-y: -5.25%;
+}
+
+.cometto-dust[data-layer="6"] {
+  left: 24.464%;
+  top: 7.232%;
+  width: 37.054%;
+  height: 84.911%;
+  --cometto-turn: 2;
+  --cometto-drift-x: 0.44%;
+  --cometto-drift-y: -4.84%;
+}
+
+.cometto-face[data-run="on"] .cometto-body,
+.cometto-face[data-run="calm"]:not([data-rest]) .cometto-body {
+  animation: cometto-breath var(--cometto-breath) ease-in-out infinite;
+}
+
+/* 가슴 위와 그보다 작은 자리는 눈만 움직인다. */
+.cometto-face:not([data-cut="full"]) .cometto-body {
+  animation: none;
+}
+
+.cometto-face[data-run="on"] .cometto-glow,
+.cometto-face[data-run="calm"]:not([data-rest]) .cometto-glow {
+  animation: cometto-glow var(--cometto-glow) ease-in-out infinite;
+  animation-delay: calc(var(--cometto-turn) * var(--cometto-glow) * 0.13 - var(--cometto-glow));
+}
+
+.cometto-face[data-run="on"] .cometto-dust,
+.cometto-face[data-run="calm"]:not([data-rest]) .cometto-dust {
+  animation: cometto-dust var(--cometto-dust) linear infinite;
+  animation-delay: calc(var(--cometto-turn) * var(--cometto-dust) / -3);
+}
+
+@keyframes cometto-breath {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(0.997, 1.011);
+  }
+}
+
+/* 꼬리 빛: 네 조각이 위에서 끝으로 차례로 밝아진다. */
+@keyframes cometto-glow {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  36%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 알갱이: 세 박자로 엇갈려 조금 흐르고 사라졌다 나타난다. */
+@keyframes cometto-dust {
+  0% {
+    opacity: 0;
+    transform: translate(calc(var(--cometto-drift-x) * -0.5), calc(var(--cometto-drift-y) * -0.5));
+  }
+  25% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+    transform: none;
+  }
+  75% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--cometto-drift-x) * 0.5), calc(var(--cometto-drift-y) * 0.5));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cometto-face .cometto-body,
+  .cometto-face .cometto-glow,
+  .cometto-face .cometto-dust,
+  .cometto-face .cometto-face-layer {
+    animation: none;
+  }
+
+  .cometto-face-layer[data-phase="leaving"] {
+    display: none;
+  }
+}

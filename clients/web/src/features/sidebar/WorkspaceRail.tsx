@@ -6,11 +6,10 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
-import { Bot, Inbox, ListChecks, MessageSquare, Plus } from "lucide-react";
+import { Inbox, ListChecks, MessageSquare, Plus, Sparkles, Users } from "lucide-react";
 import { cn } from "@/design/lib/cn";
-import { WORK_NAV, WORK_PATH } from "@momo/core/features/workbench/workTab";
-import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
-import { AGENTS_NAV } from "./workspaceNav";
+import { WORK_PATH } from "@momo/core/features/workbench/workTab";
+import { AI_HUB_NAV } from "./workspaceNav";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
 import type { DestinationMark, DestinationMarks } from "./sidebarBadge";
 import type { IdleCheckState } from "@momo/core/features/workspace/idleAccountCheck";
@@ -32,9 +31,9 @@ import { isTileMenuSummonKey, summonTileMenu } from "./workspaceTileActions";
 
 // 앱 레일 (#3280 → #3334). 이 파일의 컴포넌트가 하나의 레일(56px)이다: 워크스페이스 타일과
 // 「+」, 아래 프로필. 펼친 동안 레일은 **워크스페이스 전용**이다(owner 2026-10-02): 목적지
-// (대화·인박스·멤버·에이전트·내 작업·팀 작업·활동)는 목록 열의 「검색과 이동」 바로 아래
-// 구획 A·B로 돌아갔다(`SidebarDestinations`). ⌘B로 목록 열이 접힌 동안에만 레일이 구분선
-// 아래에 목적지 아이콘 다섯(대화·인박스·에이전트·내 작업·팀 작업)을 이어 붙인다 — 접힘은
+// (인박스·업무·멤버·AI)는 목록 열의 「검색과 이동」 바로 아래에 있다
+// (`SidebarDestinations`). ⌘B로 목록 열이 접힌 동안에만 레일이 구분선
+// 아래에 대화와 그 넷을 같은 차례로 이어 붙인다(#8081) — 접힘은
 // 사람이 누른 동작이라 「탭을 옮겨도 왼쪽 크롬이 바뀌지 않는다」(#3275/#3280)를 깨지 않는다.
 // 모든 탭·라우트에서 같은 노드·같은 자리·같은 폭이고, 탭이 바뀌어도 언마운트하거나 숨기지
 // 않는다. 접힘도 목록 열만 접고 레일은 남는다(Cursor의 Activity Bar 방식).
@@ -82,7 +81,7 @@ export function WorkspaceRail({
   switchingSlot?: number | null;
   /** 다중 타일에서 다른 워크스페이스 타일을 클릭하거나 Enter로 골랐을 때 호출한다. */
   onSelectSlot?: (slot: number, label: string, viaKeyboard: boolean) => void;
-  /** 지금 있는 목적지(`aria-current`). 다섯 밖의 화면(활동·멤버·설정 등)이면 null. */
+  /** 지금 있는 목적지(`aria-current`). 다섯 밖의 화면(활동·설정 등)이면 null. */
   active: RailDestination | null;
   /** 목록 열이 접혀 있다(⌘B). 접힌 동안에만 목적지 아이콘 다섯이 레일에 선다. */
   collapsed?: boolean;
@@ -409,20 +408,17 @@ export function WorkspaceRail({
                 mark={marks?.inbox}
                 pillLabel={formatMessage("sidebar.rail.needsMe")}
               />
-              <RailLink to={AGENTS_NAV.to} icon={<Bot />} label={formatMessage(AGENTS_NAV.labelKey)} testId="rail-agents" current={active === "agents"} />
-              {/* ADR-0202 D6: 「내 작업」·「팀 작업」 두 아이콘이 「작업」 하나가 됐다. 배지·점은 옛 「내 작업」의 것. */}
               <RailLink
                 to={WORK_PATH}
                 icon={<ListChecks />}
-                label={WORK_ITEMS_LEDGER_ENABLED ? formatMessage("workItems.nav.title") : WORK_NAV.work}
+                label={formatMessage("workItems.nav.title")}
                 testId="rail-work"
                 current={active === "work"}
-                // 업무 원장(#7271)이 켜지면 `/work`에 세션의 「응답 필요」 칸이 없어 표지를 달지 않는다(펼친 줄과 같은 판정).
-                mark={WORK_ITEMS_LEDGER_ENABLED ? undefined : marks?.mine}
-                pillLabel={formatMessage("sidebar.rail.sessionsNeedResponse")}
-                // 펼친 줄과 같은 판정(`destinationMarks`)의 문장: 빨간 점(실패)은 실패 문장이다(#5584 r2 H1 (b)).
-                dotLabel={WORK_ITEMS_LEDGER_ENABLED ? undefined : marks?.mine.dotLabel}
+                mark={marks?.work}
+                dotLabel={formatMessage("sidebar.destinations.workAsk")}
               />
+              <RailLink to="/directory" icon={<Users />} label={formatMessage("sidebar.destinations.members")} testId="rail-directory" current={active === "directory"} />
+              <RailLink to={AI_HUB_NAV.to} icon={<Sparkles />} label={AI_HUB_NAV.label} testId="rail-ai" current={active === "ai"} />
             </ul>
           </nav>
         </>
@@ -433,7 +429,7 @@ export function WorkspaceRail({
   );
 }
 
-export type RailDestination = "chat" | "inbox" | "agents" | "work";
+export type RailDestination = "chat" | "inbox" | "work" | "directory" | "ai";
 
 function RailLink({
   to,
@@ -484,7 +480,8 @@ function RailLink({
         )}
       >
         <span aria-hidden="true">{icon}</span>
-        <span>{label}</span>
+        {/* 글자 칸은 타일보다 좌우 4 넓다: 영어 「Members」가 두 줄로 쪼개지지 않게(#8081). */}
+        <span className="-mx-1">{label}</span>
         {pill ? (
           <span aria-hidden="true" className="absolute -right-1 -top-1">
             <AttentionPill spec={pill} testId={`${testId}-badge`} max={99} />

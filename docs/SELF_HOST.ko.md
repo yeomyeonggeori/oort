@@ -236,12 +236,16 @@ digest 모드 claim은 `--published-image … --claim` 그다음
 `--compose up -d --pull missing --wait`(빌드 오버레이 없음). claim 뒤
 첫 하루 GUI는 [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
-**claim 때 앉는 팀 AI (`MOMO_DEFAULT_IDENTITY_SEAT`).** 첫 주인이 계정을
+**처음부터 앉는 팀 AI (`MOMO_DEFAULT_IDENTITY_SEAT`).** 첫 주인이 계정을
 받을 때 — 그리고 운영자가 워크스페이스를 더 만들 때 — api가 그 워크스페이스의
-기본 채널에 팀 AI 멤버 하나(코메토, 핸들 `cometto`)를 앉힌다. 비우거나 빈 값,
-정확히 `true`면 켬이고, 그 밖의 값(예: `MOMO_DEFAULT_IDENTITY_SEAT=false`)은
-끔이다. api가 시작할 때 한 번 읽는다. 이미 있는 워크스페이스는 어느 쪽이든
-바뀌지 않는다. 비밀번호 길(`MOMO_INITIAL_OWNER_PASSWORD`)로는 앉지 않는다.
+기본 채널에 팀 AI 멤버 하나(코메토, 핸들 `cometto`)를 앉힌다. 비밀번호 길
+(`MOMO_INITIAL_OWNER_PASSWORD`)로 **새로 설치한** 서버는 api가 처음 시작할 때
+첫 워크스페이스에 앉힌다(api가 이미 떠 있을 때
+두 값을 채웠으면 다음 api 재시작 때). 비우거나 빈 값, 정확히 `true`면 켬이고, 그 밖의
+값(예: `MOMO_DEFAULT_IDENTITY_SEAT=false`)은 끔이다. api가 시작할 때 한 번
+읽는다. 이미 쓰던 워크스페이스는 어느 쪽이든 저절로 바뀌지 않는다. 그
+워크스페이스의 주인이나 관리자가 직접 앉힐 수 있고
+(`POST /v1/workspaces/{ws}/default-identity`), 이 값은 그 길을 닫지 않는다.
 환경 제공자를 쓰면 api와 agent-worker에 같은 `HERMES_API_KEY`를 둔다.
 
 **모델 마스터 보관(ADR-0228 D4).** 새 설치는 설치기가 독립 난수 32바이트를 한 번 만들어
@@ -879,6 +883,21 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
   대기가 생기지 않는다(되짚기 없음).**
 - 스위치를 끄면 새 퇴장의 인계 발송만 멈추며, 끄기 전에 이미 만들어진 인계
   대기는 그대로 읽고 다시 맡길 수 있다.
+
+## 맡긴 일에서 생기는 업무 (ADR-0222 증보 2026-12-22 K7)
+
+`MOMO_WORK_ITEM_FROM_RUN_ENABLED`는 **기본 꺼짐**이다(소문자 `true`만 켜지며,
+`infra/rust/local.secrets.env`를 바꾼 뒤 `api`를 재시작한다). 켜면 사람이 앱에서
+에이전트를 부른 일이, 에이전트가 묻거나 단계를 알리거나 결과를 낼 때 업무가 되고
+그 상태가 실행을 따라간다.
+
+- **꺼진 동안 있었던 일은 나중에 켜도 업무가 되지 않는다(되짚기 없음).** 켠 뒤의 새
+  신호만 업무를 만든다.
+- 끄면 만들기 · 붙이기 · 따라가기만 멈춘다. 이미 생긴 업무는 남고, 그 제목은 글을
+  고치거나 지우면 계속 따라간다.
+- `oort doctor`는 둘을 본다: `env.bool.work_item_from_run`(정확히 `true`가 아닌 값은
+  꺼짐)과 `stack.work_item_follow`(`api`가 다섯 번 실패해 멈춘 줄의 수. 다른 줄은
+  막지 않는다).
 
 ## 멈추기 · 지우기
 

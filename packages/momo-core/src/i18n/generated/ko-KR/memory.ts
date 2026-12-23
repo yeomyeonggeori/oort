@@ -958,7 +958,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.defaultModel": [
     {
       "type": 0,
-      "value": "제공자의 기본 모델"
+      "value": "AI 서비스의 기본 모델"
     }
   ],
   "memory.notice.deletedMessages": [
@@ -1038,7 +1038,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.on": [
     {
       "type": 0,
-      "value": "지금 켜져 있어요. 아래 내용이 요약 AI 제공자에게 전달돼요."
+      "value": "지금 켜져 있어요. 아래 내용이 요약을 맡은 AI 서비스에 전달돼요."
     }
   ],
   "memory.notice.otherSent": [
@@ -1068,7 +1068,7 @@ export const catalog: MessageCatalog = {
   "memory.notice.provider": [
     {
       "type": 0,
-      "value": "요약 AI 제공자"
+      "value": "요약을 맡은 AI 서비스"
     }
   ],
   "memory.notice.sends": [
@@ -1668,7 +1668,7 @@ export const catalog: MessageCatalog = {
   "memory.settings.review": [
     {
       "type": 0,
-      "value": "켜기 전에 확인해 주세요. 켜면 멘션 없이도 채널 대화가 아래 제공자로 전달돼요."
+      "value": "켜기 전에 확인해 주세요. 켜면 멘션 없이도 채널 대화가 아래 AI 서비스로 전달돼요."
     }
   ],
   "memory.settings.saveError": [
@@ -1931,6 +1931,86 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 기억에 합쳐졌어요"
+    }
+  ],
+  "memory.topics.channelExcludedHeadline": [
+    {
+      "type": 0,
+      "value": "이 채널은 기억에서 빠져 있어요."
+    }
+  ],
+  "memory.topics.channelPausedHeadline": [
+    {
+      "type": 0,
+      "value": "이 채널의 기억이 잠시 멈춰 있어요."
+    }
+  ],
+  "memory.topics.denied": [
+    {
+      "type": 0,
+      "value": "이 채널의 주제를 볼 수 없어요."
+    }
+  ],
+  "memory.topics.deniedAll": [
+    {
+      "type": 0,
+      "value": "주제를 볼 수 없어요."
+    }
+  ],
+  "memory.topics.failed": [
+    {
+      "type": 0,
+      "value": "주제를 불러오지 못했어요."
+    }
+  ],
+  "memory.topics.heading": [
+    {
+      "type": 0,
+      "value": "채널별 주제"
+    }
+  ],
+  "memory.topics.itemCount": [
+    {
+      "type": 0,
+      "value": "확인된 기억 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개 이상"
+    }
+  ],
+  "memory.topics.noSummaryHeadline": [
+    {
+      "type": 0,
+      "value": "요약 AI를 정하기 전에는 주제를 만들지 않아요."
+    }
+  ],
+  "memory.topics.offHeadline": [
+    {
+      "type": 0,
+      "value": "팀 기억이 꺼져 있어요."
+    }
+  ],
+  "memory.topics.pausedHeadline": [
+    {
+      "type": 0,
+      "value": "팀 기억이 잠시 멈춰 있어요."
     }
   ]
 };

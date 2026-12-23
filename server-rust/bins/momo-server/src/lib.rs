@@ -61,6 +61,9 @@ pub mod scheduler;
 mod session_end;
 pub mod status_reaction_sweep;
 pub mod work_host_auth;
+/// ADR-0222 증보 2026-12-22 K1 · K3 · K7 (#8071): the tick that makes work items out of runs.
+pub mod work_item_follow;
+mod work_item_title;
 
 pub use realtime_advert::{
     host_is_loopback_or_lan, requires_device_link_sas, DriveLocalBase, RealtimeAdvert,
@@ -316,6 +319,9 @@ pub struct AppState {
     /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
     pub shared_runner_profiles_enabled: bool,
+    /// ADR-0236 WV-2a (#8123) — the operator's switch for projects (`MOMO_PROJECTS_ENABLED`,
+    /// default **off**). Off, every project route answers 404.
+    pub projects_enabled: bool,
     /// ADR-0228 D2 · 로8 (#7791): optional operator-declared model list offered by the shared
     /// runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`). Empty uses the measured provider catalog.
     pub shared_runner_allowed_models: Vec<String>,
@@ -328,6 +334,15 @@ pub struct AppState {
     /// connected team hosted agents (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; requires
     /// `hosted_delivery_enabled = true` as well).
     pub hosted_quick_add_enabled: bool,
+    /// ADR-0162 증보 18 (#8079) — operator switch for pre-approved agent invites
+    /// (`MOMO_AGENT_INVITES_ENABLED`, default **off**). Read it through [`AppState::agent_invites_open`]:
+    /// invites also need `MOMO_HOSTED_DELIVERY_ENABLED`.
+    pub agent_invites_enabled: bool,
+    /// How many invite redeems this process handles at once
+    /// (`routes::agent_invites::REDEEM_SLOTS`, 2). A field so a test can hold the permits.
+    pub agent_invite_slots: Arc<tokio::sync::Semaphore>,
+    /// How long a redeem body may take (`routes::agent_invites::REDEEM_BODY_DEADLINE`, 5 s).
+    pub agent_invite_body_deadline: std::time::Duration,
     /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key for
     /// quick-add `previewToken` (`HKDF-SHA256` from `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET` or
     /// `JWT_HMAC`). Never logged or echoed.
@@ -589,9 +604,15 @@ impl AppState {
                 momo_agent::team_subscription::TeamSubscriptionTurnCaps::default(),
             agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
+            projects_enabled: false,
             shared_runner_allowed_models: Vec::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
+            agent_invites_enabled: false,
+            agent_invite_slots: Arc::new(tokio::sync::Semaphore::new(
+                routes::agent_invites::REDEEM_SLOTS,
+            )),
+            agent_invite_body_deadline: routes::agent_invites::REDEEM_BODY_DEADLINE,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
             live_activity_enabled: false,
             apns_ios_bundle_id: momo_push::DEFAULT_IOS_BUNDLE_ID.to_string(),
@@ -1104,6 +1125,12 @@ impl AppState {
         self
     }
 
+    /// Set the projects switch (`MOMO_PROJECTS_ENABLED`, ADR-0236, #8123). Default: off.
+    pub fn with_projects_enabled(mut self, enabled: bool) -> Self {
+        self.projects_enabled = enabled;
+        self
+    }
+
     /// Override the model list offered by the shared runner
     /// (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`, ADR-0228 D2, #7791).
     pub fn with_shared_runner_allowed_models(mut self, models: Vec<String>) -> Self {
@@ -1121,6 +1148,24 @@ impl AppState {
     pub fn with_hosted_quick_add_enabled(mut self, enabled: bool) -> Self {
         self.hosted_quick_add_enabled = enabled;
         self
+    }
+
+    /// Set the agent invite switch (ADR-0162 증보 18, #8079). Default: off.
+    pub fn with_agent_invites_enabled(mut self, enabled: bool) -> Self {
+        self.agent_invites_enabled = enabled;
+        self
+    }
+
+    /// Conformance tests: shorten the time a redeem body has.
+    pub fn with_agent_invite_body_deadline(mut self, deadline: std::time::Duration) -> Self {
+        self.agent_invite_body_deadline = deadline;
+        self
+    }
+
+    /// Agent invites may be made, redeemed and entered: both their own switch and hosted delivery are
+    /// on. Without delivery an agent would come in and never be given a call.
+    pub fn agent_invites_open(&self) -> bool {
+        self.agent_invites_enabled && self.agent_port.config.hosted_delivery_enabled
     }
 
     /// Override the 32-byte HMAC-SHA256 signing key for quick-add `previewToken` (QA2 §4, #7505).
@@ -1604,6 +1649,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/avatar/content",
             get(routes::workspace_avatar::avatar_content),
         )
+        // ADR-0239 (#8126) — the newest line of each conversation, for the phone's first screen. In no agent,
+        // developer-token, signed-host or push route table; the handler asks for FullPersonSession too.
+        .route(
+            "/v1/workspaces/{ws}/conversations/latest",
+            get(routes::conversations::latest)
+                .route_layer(member_write(rate_limit::MemberWrite::ConversationLatest)),
+        )
         // B4 — the client's first authenticated read after login. Without it the
         // sidebar has nothing and there is no way into a conversation.
         // B4.1 adds the write beside it (D-7): a dogfooding workspace that
@@ -1718,6 +1770,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/settings",
             get(routes::workspace_settings::get).patch(routes::workspace_settings::patch),
         )
+        // #8164 (ADR-0201 증보 2026-12-22 KX): seat the default identity in a workspace that already
+        // exists. Workspace owner/admin on a full app session only; absent from the agent and
+        // developer-token route tables.
+        .route(
+            "/v1/workspaces/{ws}/default-identity",
+            post(routes::default_identity::seat),
+        )
         // ADR-0113 증보 2026-10-15 P-S1 (#3859) — the plugin registry's two
         // reads, official four only — and P3 (#3914), its four writes: install
         // and uninstall (workspace owner/admin), and the caller's own grant and
@@ -1772,6 +1831,11 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/members/me/sidebar-prefs",
             get(routes::sidebar_prefs::get).put(routes::sidebar_prefs::put),
+        )
+        // ADR-0239 D7 (#8125) — the agent the caller put on their button. The same two layers as the route below.
+        .route(
+            "/v1/workspaces/{ws}/members/me/main-agent",
+            get(routes::main_agent::get).put(routes::main_agent::put),
         )
         // ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — the caller's own synced
         // appearance document (closed values <= 16KB, optimistic baseRev CAS). Human app session
@@ -2680,6 +2744,126 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
             delete(routes::work_item_participants::remove),
         )
+        // #8191 (ADR-0236 WV-3a) — 단계 줄 · 확인 · 앞 업무 · 제안 받기 · 쪽지 가리기. 앱의 사람 세션만: 에이전트 ·
+        // 개발자 토큰 · 서명 호스트 표에는 줄이 없다. 프로젝트 업무에만 있고 채널 업무는 409.
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/steps",
+            get(routes::work_item_steps::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/steps/{step}/redact",
+            post(routes::work_item_steps::redact)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/steps/{step}/release",
+            post(routes::work_item_steps::release)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        // #8191 (ADR-0236 WV-3b) — 프로젝트로 좁힌 개발자 연결만: 단계를 쥐고 넘긴다. 앱 세션 · 에이전트는 거절한다.
+        .route(
+            "/v1/workspaces/{ws}/work-items/take",
+            post(routes::work_item_take::take),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+            post(routes::work_item_take::hand_off),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/confirm",
+            post(routes::work_item_steps::confirm)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/next",
+            post(routes::work_item_steps::next)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/move",
+            post(routes::work_item_steps::move_to)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/stages/{stage}",
+            put(routes::work_item_steps::choose_handler)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/needs/{other}",
+            put(routes::work_item_steps::add_need)
+                .delete(routes::work_item_steps::remove_need)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/assignee/accept",
+            post(routes::work_item_steps::accept_assignment)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/accept",
+            post(routes::work_item_steps::accept)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        // #8123 (ADR-0236 WV-2a) — 프로젝트 · 멤버 · 단계 · 묶음. 앱의 사람 세션만: 에이전트 · 개발자 토큰 · 서명 호스트
+        // 표에는 줄이 없다. 스위치(MOMO_PROJECTS_ENABLED)가 꺼져 있으면 모두 404.
+        .route(
+            "/v1/workspaces/{ws}/projects",
+            post(routes::projects::create)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemCreate))
+                .get(routes::projects::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/leaderless",
+            get(routes::projects::list_leaderless),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}",
+            patch(routes::projects::update)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit))
+                .get(routes::projects::get_one),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/lead",
+            post(routes::projects::restore_lead)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/members",
+            post(routes::projects::add_member)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/members/{member}",
+            patch(routes::projects::update_member)
+                .delete(routes::projects::remove_member)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/stages",
+            post(routes::projects::create_stage)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/stages/{stage}",
+            patch(routes::projects::update_stage)
+                .delete(routes::projects::remove_stage)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/stages/{stage}/impact",
+            get(routes::projects::stage_impact),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/milestones",
+            post(routes::projects::create_milestone)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/projects/{project}/milestones/{milestone}",
+            patch(routes::projects::update_milestone)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
         // #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — 담당자가 공간을 떠난 열린 일감의 인계 대기와
         // 홈 채널 관리자 개별 알림 읽기(사람 앱 세션만, 열 때마다 홈 채널 멤버십 재확인).
         .route(
@@ -3329,6 +3513,57 @@ pub fn build_app(state: AppState) -> Router {
             routes::hosted_team_quick_add::no_store_middleware,
         ));
 
+    // #8079 (ADR-0162 증보 18) — pre-approved agent invites, a person's side. Own sub-router so
+    // `no_store_middleware` wraps `require_principal` and the handlers: the create and renew answers
+    // carry a one-time code.
+    let agent_invites = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/channels/{channel}/agent-invites",
+            post(routes::agent_invites::create),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-invites",
+            get(routes::agent_invites::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-invites/{invite}",
+            get(routes::agent_invites::get),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-invites/{invite}/cancel",
+            post(routes::agent_invites::cancel),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-invites/{invite}/renew",
+            post(routes::agent_invites::renew),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
+    // The agent's side. **Public by design**: the caller has no credential yet, and the one-time
+    // code in the body is the only authority. The refusal budget is spent only by the redeem
+    // door's own 404 and never stops a right code (`rate_limit::per_ip_agent_invite`).
+    let agent_invite_doors = Router::new()
+        .route(
+            "/v1/agent-invites/{invite}",
+            get(routes::agent_invites::instructions),
+        )
+        .route(
+            "/v1/agent-invites/{invite}/redeem",
+            post(routes::agent_invites::redeem).route_layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                rate_limit::per_ip_agent_invite,
+            )),
+        )
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
     // #7527 (AI-E3) — the requester withdraws one of their own still-pending personal
     // hosted seat requests. Mounted in its own sub-router so `no_store_middleware` wraps
     // both `require_principal` and the handler (`Cache-Control: no-store` on every outcome).
@@ -3657,6 +3892,8 @@ pub fn build_app(state: AppState) -> Router {
         )
         .merge(protected)
         .merge(hosted_team_quick_add)
+        .merge(agent_invites)
+        .merge(agent_invite_doors)
         .merge(hosted_seat_request_withdraw)
         .merge(live_activity)
         .merge(human_mcp);
@@ -3758,6 +3995,7 @@ mod tests {
             momo_agent::MemoryOperatorSwitches {
                 read_tools_enabled: false,
                 off_server_delivery_enabled: false,
+                agent_default_enabled: false,
             },
             "memory read-tools and off-server-delivery switches must default off (#7377)"
         );
@@ -3769,6 +4007,7 @@ mod tests {
                 .with_memory_operator_switches(momo_agent::MemoryOperatorSwitches {
                     read_tools_enabled: true,
                     off_server_delivery_enabled: true,
+                    agent_default_enabled: true,
                 }),
         );
     }

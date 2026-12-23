@@ -15,9 +15,8 @@ import {
 } from "@momo/core/features/ai/localTools";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
-import { StatusChip } from "@/design/ui/status-chip";
 import { ToolMarkTile } from "./toolCardParts";
-import { AI_PILL_CHIP_TONE, aiPillChipIcon } from "./toolCardTone";
+import { StateWord } from "@/design/ui/state-word";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { openExternalUrl } from "@/lib/tauri";
 
@@ -64,7 +63,7 @@ export function InstallOnlyToolCard({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
-          <ToolMarkTile mark={mark} />
+          <ToolMarkTile tool={tool} mark={mark} />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span id={titleId} className="break-keep text-body font-semibold text-ink">
@@ -81,13 +80,7 @@ export function InstallOnlyToolCard({
         {view !== null && (
           <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
             <span data-testid={`tool-card-${tool}-install-pill`} data-view={view}>
-              <StatusChip
-                tone={AI_PILL_CHIP_TONE[installOnlyToolTone(view)]}
-                data-tone={installOnlyToolTone(view)}
-                icon={aiPillChipIcon(installOnlyToolTone(view))}
-              >
-                {formatMessage(INSTALL_ONLY_STATUS_KEYS[view])}
-              </StatusChip>
+              <StateWord tone={installOnlyToolTone(view)}>{formatMessage(INSTALL_ONLY_STATUS_KEYS[view])}</StateWord>
             </span>
           </div>
         )}

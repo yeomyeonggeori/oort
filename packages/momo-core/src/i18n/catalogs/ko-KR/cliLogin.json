@@ -2,7 +2,7 @@
   "cliLogin.consent.title": "터미널 로그인 승인",
   "cliLogin.consent.lead": "터미널의 oort CLI가 내 계정으로 이 워크스페이스에 연결하려고 해요.",
   "cliLogin.consent.checkNote": "터미널에 표시된 서버 주소와 기기 이름이 아래와 같을 때만 허용해 주세요. 다르거나 내가 시작한 로그인이 아니면 허용하지 말고 거절해 주세요.",
-  "cliLogin.consent.clientLabel": "클라이언트",
+  "cliLogin.consent.clientLabel": "접속하는 앱",
   "cliLogin.consent.hostLabel": "서버 호스트",
   "cliLogin.consent.deviceLabel": "기기 이름",
   "cliLogin.consent.deviceMissing": "기기 이름을 보내지 않았어요",

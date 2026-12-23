@@ -4,7 +4,7 @@ import { cn } from "@/design/lib/cn";
 
 // 설정 섹션 (#3578): (제목 + 선택 설명 + 선택 우측 액션) 아래 **카드 하나**. 카드 안은
 // `SettingsRow`들이고 행 사이는 선 하나(`settings-card`)다. 제목은 sentence-case 평문이지
-// 대문자 라벨이 아니다(SKILL §8). 카드는 `design/ui/Card`(반경 20, 면, rest 그림자)다.
+// 대문자 라벨이 아니고(SKILL §8) 카드 속 글자보다 작거나 흐리지 않다(#8108). 카드는 `design/ui/Card`(반경 20, 면, rest 그림자)다.
 
 export function SettingsSection({
   title,
@@ -47,7 +47,7 @@ export function SettingsSection({
                 id={headingId}
                 tabIndex={id ? -1 : undefined}
                 className={cn(
-                  "break-keep text-meta font-semibold text-ink-muted",
+                  "break-keep text-body font-semibold text-ink",
                   id && "-mx-1 max-w-full self-start rounded-sm px-1 focus-visible:focus-ring"
                 )}
               >

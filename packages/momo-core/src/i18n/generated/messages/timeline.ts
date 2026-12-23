@@ -86,16 +86,30 @@ export const messageKeys = [
   "timeline.agentRail.sheetClose",
   "timeline.agentRail.sheetTitle",
   "timeline.appearanceCard.accentTitle",
+  "timeline.appearanceCard.alreadyApplied",
   "timeline.appearanceCard.bubbleTitle",
   "timeline.appearanceCard.buttonColorTitle",
   "timeline.appearanceCard.buttonShapeTitle",
+  "timeline.appearanceCard.chatImage",
+  "timeline.appearanceCard.clampMax",
+  "timeline.appearanceCard.clampMin",
+  "timeline.appearanceCard.current",
+  "timeline.appearanceCard.deviceScope",
   "timeline.appearanceCard.displayTitle",
   "timeline.appearanceCard.guideEmpty",
   "timeline.appearanceCard.guideFooter",
   "timeline.appearanceCard.guideTitle",
+  "timeline.appearanceCard.loading",
+  "timeline.appearanceCard.photoProtected",
+  "timeline.appearanceCard.proposed",
+  "timeline.appearanceCard.radiusPx",
+  "timeline.appearanceCard.readOnlyNote",
   "timeline.appearanceCard.resetEmpty",
   "timeline.appearanceCard.resetTitle",
   "timeline.appearanceCard.schemeTitle",
+  "timeline.appearanceCard.sideEffectGlass",
+  "timeline.appearanceCard.sideEffectScheme",
+  "timeline.appearanceCard.sideEffectTheme",
   "timeline.appearanceCard.themeTitle",
   "timeline.appearanceCard.wallpaperTitle",
   "timeline.appNotice.egressKnown",
@@ -198,6 +212,9 @@ export const messageKeys = [
   "timeline.artifacts.toolTitle",
   "timeline.artifacts.toolTitleWithObject",
   "timeline.artifacts.unnamedFile",
+  "timeline.ask.lineLabel",
+  "timeline.ask.more",
+  "timeline.ask.needsReply",
   "timeline.avatar.after",
   "timeline.avatar.before",
   "timeline.avatar.beforeAlt",
@@ -401,6 +418,7 @@ export const messageKeys = [
   "timeline.emptyChannel.dmAgentHeadline",
   "timeline.emptyChannel.dmDetailGroup",
   "timeline.emptyChannel.dmDetailGroupAgents",
+  "timeline.emptyChannel.dmDetailOnlyMe",
   "timeline.emptyChannel.dmDetailPair",
   "timeline.emptyChannel.dmHeadline",
   "timeline.emptyChannel.dmPeerHeadline",
@@ -500,6 +518,23 @@ export const messageKeys = [
   "timeline.notice.unknownActor",
   "timeline.notice.unknownAgent",
   "timeline.notice.unknownRepo",
+  "timeline.origin.channelThread",
+  "timeline.origin.deleted",
+  "timeline.origin.dm",
+  "timeline.origin.linePlain",
+  "timeline.origin.lineReady",
+  "timeline.origin.requester",
+  "timeline.origin.requesterAnonymous",
+  "timeline.origin.requesterGone",
+  "timeline.origin.requesterSelf",
+  "timeline.originRef.channelThread",
+  "timeline.originRef.deleted",
+  "timeline.originRef.dm",
+  "timeline.originRef.hiddenHint",
+  "timeline.originRef.requestedAnonymous",
+  "timeline.originRef.requestedBy",
+  "timeline.originRef.requestedGone",
+  "timeline.originRef.requestedSelf",
   "timeline.pending.me",
   "timeline.pinList.retry",
   "timeline.pins.actionPin",
@@ -545,6 +580,26 @@ export const messageKeys = [
   "timeline.reaction.namesExtra2",
   "timeline.reaction.namesExtra3",
   "timeline.reaction.selfToken",
+  "timeline.renotify.accepted",
+  "timeline.renotify.action",
+  "timeline.renotify.alreadyRequestedTitle",
+  "timeline.renotify.dateTime",
+  "timeline.renotify.dayTime",
+  "timeline.renotify.ineligible",
+  "timeline.renotify.missingMessage",
+  "timeline.renotify.networkError",
+  "timeline.renotify.onceHint",
+  "timeline.renotify.pending",
+  "timeline.renotify.rateLimited",
+  "timeline.renotify.rateLimitedAt",
+  "timeline.renotify.reasonAlreadyRequested",
+  "timeline.renotify.reasonEdited",
+  "timeline.renotify.reasonRateLimited",
+  "timeline.renotify.reasonRateLimitedAt",
+  "timeline.renotify.reasonTooEarly",
+  "timeline.renotify.reasonTooOld",
+  "timeline.renotify.retry",
+  "timeline.renotify.unsupported",
   "timeline.requestBundle.approvalRequest",
   "timeline.requestBundle.cancelled",
   "timeline.requestBundle.chipAfterOnly",
@@ -568,6 +623,21 @@ export const messageKeys = [
   "timeline.requestBundle.toolRunNamed",
   "timeline.requestBundle.waitingAdmin",
   "timeline.requestBundle.waitingNamed",
+  "timeline.requestCard.agentSettings",
+  "timeline.requestCard.assignee",
+  "timeline.requestCard.lastStage",
+  "timeline.requestCard.plan",
+  "timeline.requestCard.stop",
+  "timeline.requestCard.stopAsk",
+  "timeline.requestCard.stopBusy",
+  "timeline.requestCard.stopConfirm",
+  "timeline.requestCard.stopFailed",
+  "timeline.requestCard.stopForbidden",
+  "timeline.requestCard.stopKeep",
+  "timeline.requestCard.stopOver",
+  "timeline.requestCard.stopped",
+  "timeline.requestCard.stopReceipt",
+  "timeline.requestCard.stopReceiptLinked",
   "timeline.requestWord.cancelled",
   "timeline.requestWord.declined",
   "timeline.requestWord.done",
@@ -981,16 +1051,34 @@ export const argumentSpecs = {
   "timeline.agentRail.sheetClose": {},
   "timeline.agentRail.sheetTitle": {},
   "timeline.appearanceCard.accentTitle": {},
+  "timeline.appearanceCard.alreadyApplied": {},
   "timeline.appearanceCard.bubbleTitle": {},
   "timeline.appearanceCard.buttonColorTitle": {},
   "timeline.appearanceCard.buttonShapeTitle": {},
+  "timeline.appearanceCard.chatImage": {},
+  "timeline.appearanceCard.clampMax": {},
+  "timeline.appearanceCard.clampMin": {},
+  "timeline.appearanceCard.current": {},
+  "timeline.appearanceCard.deviceScope": {},
   "timeline.appearanceCard.displayTitle": {},
   "timeline.appearanceCard.guideEmpty": {},
   "timeline.appearanceCard.guideFooter": {},
   "timeline.appearanceCard.guideTitle": {},
+  "timeline.appearanceCard.loading": {},
+  "timeline.appearanceCard.photoProtected": {},
+  "timeline.appearanceCard.proposed": {},
+  "timeline.appearanceCard.radiusPx": {
+    "px": "number"
+  },
+  "timeline.appearanceCard.readOnlyNote": {},
   "timeline.appearanceCard.resetEmpty": {},
   "timeline.appearanceCard.resetTitle": {},
   "timeline.appearanceCard.schemeTitle": {},
+  "timeline.appearanceCard.sideEffectGlass": {},
+  "timeline.appearanceCard.sideEffectScheme": {
+    "mode": "string"
+  },
+  "timeline.appearanceCard.sideEffectTheme": {},
   "timeline.appearanceCard.themeTitle": {},
   "timeline.appearanceCard.wallpaperTitle": {},
   "timeline.appNotice.egressKnown": {
@@ -1157,6 +1245,14 @@ export const argumentSpecs = {
     "tool": "string"
   },
   "timeline.artifacts.unnamedFile": {},
+  "timeline.ask.lineLabel": {
+    "name": "string",
+    "question": "string"
+  },
+  "timeline.ask.more": {
+    "count": "number"
+  },
+  "timeline.ask.needsReply": {},
   "timeline.avatar.after": {},
   "timeline.avatar.before": {},
   "timeline.avatar.beforeAlt": {},
@@ -1231,9 +1327,7 @@ export const argumentSpecs = {
   "timeline.cascade.reasonStatus": {
     "status": "string"
   },
-  "timeline.cascade.reasonUnknown": {
-    "reason": "string"
-  },
+  "timeline.cascade.reasonUnknown": {},
   "timeline.cascade.reasonUnreachable": {},
   "timeline.cascade.route": {
     "label": "string"
@@ -1458,6 +1552,7 @@ export const argumentSpecs = {
   "timeline.emptyChannel.dmDetailGroupAgents": {
     "count": "number"
   },
+  "timeline.emptyChannel.dmDetailOnlyMe": {},
   "timeline.emptyChannel.dmDetailPair": {},
   "timeline.emptyChannel.dmHeadline": {},
   "timeline.emptyChannel.dmPeerHeadline": {
@@ -1610,6 +1705,41 @@ export const argumentSpecs = {
   "timeline.notice.unknownActor": {},
   "timeline.notice.unknownAgent": {},
   "timeline.notice.unknownRepo": {},
+  "timeline.origin.channelThread": {
+    "channel": "string"
+  },
+  "timeline.origin.deleted": {},
+  "timeline.origin.dm": {
+    "name": "string"
+  },
+  "timeline.origin.linePlain": {
+    "where": "string",
+    "who": "string"
+  },
+  "timeline.origin.lineReady": {
+    "where": "string",
+    "who": "string"
+  },
+  "timeline.origin.requester": {
+    "name": "string"
+  },
+  "timeline.origin.requesterAnonymous": {},
+  "timeline.origin.requesterGone": {},
+  "timeline.origin.requesterSelf": {},
+  "timeline.originRef.channelThread": {
+    "channel": "string"
+  },
+  "timeline.originRef.deleted": {},
+  "timeline.originRef.dm": {
+    "name": "string"
+  },
+  "timeline.originRef.hiddenHint": {},
+  "timeline.originRef.requestedAnonymous": {},
+  "timeline.originRef.requestedBy": {
+    "name": "string"
+  },
+  "timeline.originRef.requestedGone": {},
+  "timeline.originRef.requestedSelf": {},
   "timeline.pending.me": {},
   "timeline.pinList.retry": {},
   "timeline.pins.actionPin": {},
@@ -1700,6 +1830,40 @@ export const argumentSpecs = {
     "extra": "number"
   },
   "timeline.reaction.selfToken": {},
+  "timeline.renotify.accepted": {},
+  "timeline.renotify.action": {},
+  "timeline.renotify.alreadyRequestedTitle": {},
+  "timeline.renotify.dateTime": {
+    "date": "string",
+    "time": "string"
+  },
+  "timeline.renotify.dayTime": {
+    "day": "string",
+    "time": "string"
+  },
+  "timeline.renotify.ineligible": {},
+  "timeline.renotify.missingMessage": {},
+  "timeline.renotify.networkError": {},
+  "timeline.renotify.onceHint": {
+    "target": "string"
+  },
+  "timeline.renotify.pending": {},
+  "timeline.renotify.rateLimited": {},
+  "timeline.renotify.rateLimitedAt": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonAlreadyRequested": {},
+  "timeline.renotify.reasonEdited": {},
+  "timeline.renotify.reasonRateLimited": {},
+  "timeline.renotify.reasonRateLimitedAt": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonTooEarly": {
+    "time": "string"
+  },
+  "timeline.renotify.reasonTooOld": {},
+  "timeline.renotify.retry": {},
+  "timeline.renotify.unsupported": {},
   "timeline.requestBundle.approvalRequest": {},
   "timeline.requestBundle.cancelled": {},
   "timeline.requestBundle.chipAfterOnly": {
@@ -1744,6 +1908,33 @@ export const argumentSpecs = {
   },
   "timeline.requestBundle.waitingAdmin": {},
   "timeline.requestBundle.waitingNamed": {
+    "name": "string"
+  },
+  "timeline.requestCard.agentSettings": {},
+  "timeline.requestCard.assignee": {
+    "name": "string"
+  },
+  "timeline.requestCard.lastStage": {
+    "stage": "string"
+  },
+  "timeline.requestCard.plan": {
+    "done": "number",
+    "total": "number"
+  },
+  "timeline.requestCard.stop": {},
+  "timeline.requestCard.stopAsk": {},
+  "timeline.requestCard.stopBusy": {},
+  "timeline.requestCard.stopConfirm": {},
+  "timeline.requestCard.stopFailed": {},
+  "timeline.requestCard.stopForbidden": {},
+  "timeline.requestCard.stopKeep": {},
+  "timeline.requestCard.stopOver": {},
+  "timeline.requestCard.stopped": {},
+  "timeline.requestCard.stopReceipt": {
+    "name": "string"
+  },
+  "timeline.requestCard.stopReceiptLinked": {
+    "count": "number",
     "name": "string"
   },
   "timeline.requestWord.cancelled": {},
@@ -2347,16 +2538,30 @@ export interface MessageArgs {
   "timeline.agentRail.sheetClose": Record<string, never>;
   "timeline.agentRail.sheetTitle": Record<string, never>;
   "timeline.appearanceCard.accentTitle": Record<string, never>;
+  "timeline.appearanceCard.alreadyApplied": Record<string, never>;
   "timeline.appearanceCard.bubbleTitle": Record<string, never>;
   "timeline.appearanceCard.buttonColorTitle": Record<string, never>;
   "timeline.appearanceCard.buttonShapeTitle": Record<string, never>;
+  "timeline.appearanceCard.chatImage": Record<string, never>;
+  "timeline.appearanceCard.clampMax": Record<string, never>;
+  "timeline.appearanceCard.clampMin": Record<string, never>;
+  "timeline.appearanceCard.current": Record<string, never>;
+  "timeline.appearanceCard.deviceScope": Record<string, never>;
   "timeline.appearanceCard.displayTitle": Record<string, never>;
   "timeline.appearanceCard.guideEmpty": Record<string, never>;
   "timeline.appearanceCard.guideFooter": Record<string, never>;
   "timeline.appearanceCard.guideTitle": Record<string, never>;
+  "timeline.appearanceCard.loading": Record<string, never>;
+  "timeline.appearanceCard.photoProtected": Record<string, never>;
+  "timeline.appearanceCard.proposed": Record<string, never>;
+  "timeline.appearanceCard.radiusPx": { px: number };
+  "timeline.appearanceCard.readOnlyNote": Record<string, never>;
   "timeline.appearanceCard.resetEmpty": Record<string, never>;
   "timeline.appearanceCard.resetTitle": Record<string, never>;
   "timeline.appearanceCard.schemeTitle": Record<string, never>;
+  "timeline.appearanceCard.sideEffectGlass": Record<string, never>;
+  "timeline.appearanceCard.sideEffectScheme": { mode: string };
+  "timeline.appearanceCard.sideEffectTheme": Record<string, never>;
   "timeline.appearanceCard.themeTitle": Record<string, never>;
   "timeline.appearanceCard.wallpaperTitle": Record<string, never>;
   "timeline.appNotice.egressKnown": { host: string };
@@ -2459,6 +2664,9 @@ export interface MessageArgs {
   "timeline.artifacts.toolTitle": { tool: string };
   "timeline.artifacts.toolTitleWithObject": { object: string; tool: string };
   "timeline.artifacts.unnamedFile": Record<string, never>;
+  "timeline.ask.lineLabel": { name: string; question: string };
+  "timeline.ask.more": { count: number };
+  "timeline.ask.needsReply": Record<string, never>;
   "timeline.avatar.after": Record<string, never>;
   "timeline.avatar.before": Record<string, never>;
   "timeline.avatar.beforeAlt": Record<string, never>;
@@ -2510,7 +2718,7 @@ export interface MessageArgs {
   "timeline.cascade.noticeSingle": { reason: string; served: string };
   "timeline.cascade.reasonRateLimited": Record<string, never>;
   "timeline.cascade.reasonStatus": { status: string };
-  "timeline.cascade.reasonUnknown": { reason: string };
+  "timeline.cascade.reasonUnknown": Record<string, never>;
   "timeline.cascade.reasonUnreachable": Record<string, never>;
   "timeline.cascade.route": { label: string };
   "timeline.cascade.servedFallback": Record<string, never>;
@@ -2662,6 +2870,7 @@ export interface MessageArgs {
   "timeline.emptyChannel.dmAgentHeadline": { name: string };
   "timeline.emptyChannel.dmDetailGroup": { count: number };
   "timeline.emptyChannel.dmDetailGroupAgents": { count: number };
+  "timeline.emptyChannel.dmDetailOnlyMe": Record<string, never>;
   "timeline.emptyChannel.dmDetailPair": Record<string, never>;
   "timeline.emptyChannel.dmHeadline": Record<string, never>;
   "timeline.emptyChannel.dmPeerHeadline": { name: string };
@@ -2761,6 +2970,23 @@ export interface MessageArgs {
   "timeline.notice.unknownActor": Record<string, never>;
   "timeline.notice.unknownAgent": Record<string, never>;
   "timeline.notice.unknownRepo": Record<string, never>;
+  "timeline.origin.channelThread": { channel: string };
+  "timeline.origin.deleted": Record<string, never>;
+  "timeline.origin.dm": { name: string };
+  "timeline.origin.linePlain": { where: string; who: string };
+  "timeline.origin.lineReady": { where: string; who: string };
+  "timeline.origin.requester": { name: string };
+  "timeline.origin.requesterAnonymous": Record<string, never>;
+  "timeline.origin.requesterGone": Record<string, never>;
+  "timeline.origin.requesterSelf": Record<string, never>;
+  "timeline.originRef.channelThread": { channel: string };
+  "timeline.originRef.deleted": Record<string, never>;
+  "timeline.originRef.dm": { name: string };
+  "timeline.originRef.hiddenHint": Record<string, never>;
+  "timeline.originRef.requestedAnonymous": Record<string, never>;
+  "timeline.originRef.requestedBy": { name: string };
+  "timeline.originRef.requestedGone": Record<string, never>;
+  "timeline.originRef.requestedSelf": Record<string, never>;
   "timeline.pending.me": Record<string, never>;
   "timeline.pinList.retry": Record<string, never>;
   "timeline.pins.actionPin": Record<string, never>;
@@ -2806,6 +3032,26 @@ export interface MessageArgs {
   "timeline.reaction.namesExtra2": { a: string; b: string; extra: number };
   "timeline.reaction.namesExtra3": { a: string; b: string; c: string; extra: number };
   "timeline.reaction.selfToken": Record<string, never>;
+  "timeline.renotify.accepted": Record<string, never>;
+  "timeline.renotify.action": Record<string, never>;
+  "timeline.renotify.alreadyRequestedTitle": Record<string, never>;
+  "timeline.renotify.dateTime": { date: string; time: string };
+  "timeline.renotify.dayTime": { day: string; time: string };
+  "timeline.renotify.ineligible": Record<string, never>;
+  "timeline.renotify.missingMessage": Record<string, never>;
+  "timeline.renotify.networkError": Record<string, never>;
+  "timeline.renotify.onceHint": { target: string };
+  "timeline.renotify.pending": Record<string, never>;
+  "timeline.renotify.rateLimited": Record<string, never>;
+  "timeline.renotify.rateLimitedAt": { time: string };
+  "timeline.renotify.reasonAlreadyRequested": Record<string, never>;
+  "timeline.renotify.reasonEdited": Record<string, never>;
+  "timeline.renotify.reasonRateLimited": Record<string, never>;
+  "timeline.renotify.reasonRateLimitedAt": { time: string };
+  "timeline.renotify.reasonTooEarly": { time: string };
+  "timeline.renotify.reasonTooOld": Record<string, never>;
+  "timeline.renotify.retry": Record<string, never>;
+  "timeline.renotify.unsupported": Record<string, never>;
   "timeline.requestBundle.approvalRequest": Record<string, never>;
   "timeline.requestBundle.cancelled": Record<string, never>;
   "timeline.requestBundle.chipAfterOnly": { after: string; label: string };
@@ -2829,6 +3075,21 @@ export interface MessageArgs {
   "timeline.requestBundle.toolRunNamed": { tool: string };
   "timeline.requestBundle.waitingAdmin": Record<string, never>;
   "timeline.requestBundle.waitingNamed": { name: string };
+  "timeline.requestCard.agentSettings": Record<string, never>;
+  "timeline.requestCard.assignee": { name: string };
+  "timeline.requestCard.lastStage": { stage: string };
+  "timeline.requestCard.plan": { done: number; total: number };
+  "timeline.requestCard.stop": Record<string, never>;
+  "timeline.requestCard.stopAsk": Record<string, never>;
+  "timeline.requestCard.stopBusy": Record<string, never>;
+  "timeline.requestCard.stopConfirm": Record<string, never>;
+  "timeline.requestCard.stopFailed": Record<string, never>;
+  "timeline.requestCard.stopForbidden": Record<string, never>;
+  "timeline.requestCard.stopKeep": Record<string, never>;
+  "timeline.requestCard.stopOver": Record<string, never>;
+  "timeline.requestCard.stopped": Record<string, never>;
+  "timeline.requestCard.stopReceipt": { name: string };
+  "timeline.requestCard.stopReceiptLinked": { count: number; name: string };
   "timeline.requestWord.cancelled": Record<string, never>;
   "timeline.requestWord.declined": Record<string, never>;
   "timeline.requestWord.done": Record<string, never>;

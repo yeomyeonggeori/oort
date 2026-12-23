@@ -12,6 +12,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
@@ -141,8 +142,8 @@ function WorkConsoleRow({
         className={cn(
           "flex min-w-0 flex-col gap-1 px-4 py-2 focus-visible:focus-ring",
           selected
-            ? "bg-accent-soft active:bg-surface-pressed"
-            : "hover:bg-surface-hover active:bg-surface-pressed"
+            ? "row-wash row-wash-selected"
+            : "row-wash"
         )}
         data-session-id={session.id}
       >
@@ -345,7 +346,7 @@ export function WorkConsoleRoute() {
         <div className="min-w-0 break-keep">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarDrawerToggle />
-            {/* 「작업」의 세션 상세다(#5673): 돌아가는 길은 「작업」이고, 제목은 이 세션의 이름이다. */}
+            {/* 「업무」의 세션 상세다(#5673): 돌아가는 길은 「업무」이고, 제목은 이 세션의 이름이다. */}
             <button
               type="button"
               onClick={backToWork}
@@ -365,6 +366,7 @@ export function WorkConsoleRoute() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <TryOnHeadSlot />
           {panelChannelId !== null && (
             <Button variant="secondary" size="sm" className="tap-target" asChild>
               <Link

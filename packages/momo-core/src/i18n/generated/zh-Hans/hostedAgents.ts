@@ -841,7 +841,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "已检测到"
+      "value": "需要批准"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [
@@ -1585,6 +1585,1744 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "endsAt"
+    }
+  ],
+  "hostedAgents.prompt.address": [
+    {
+      "type": 0,
+      "value": "- 地址："
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "hostedAgents.prompt.auth": [
+    {
+      "type": 0,
+      "value": "- 认证：Authorization 标头的 Bearer 值填 "
+    },
+    {
+      "type": 1,
+      "value": "secret"
+    }
+  ],
+  "hostedAgents.prompt.connectIntro": [
+    {
+      "type": 0,
+      "value": "请设置与 oort 的连接。按顺序完成以下两步，完成后只需告诉我每一步是否成功。"
+    }
+  ],
+  "hostedAgents.prompt.connectorHead": [
+    {
+      "type": 0,
+      "value": "[1] 远程 MCP 连接器"
+    }
+  ],
+  "hostedAgents.prompt.noRoutine": [
+    {
+      "type": 0,
+      "value": "- 如果没有定时运行功能，请跳过例程，现在通过连接器连接一次即可。"
+    }
+  ],
+  "hostedAgents.prompt.routineHead": [
+    {
+      "type": 0,
+      "value": "[2] 例程"
+    }
+  ],
+  "hostedAgents.prompt.routineName": [
+    {
+      "type": 0,
+      "value": "- 名称："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.prompt.routineTask": [
+    {
+      "type": 0,
+      "value": "- 指令："
+    },
+    {
+      "type": 1,
+      "value": "task"
+    }
+  ],
+  "hostedAgents.prompt.runOnce": [
+    {
+      "type": 0,
+      "value": "- 创建后请手动运行一次。"
+    },
+    {
+      "type": 1,
+      "value": "hint"
+    }
+  ],
+  "hostedAgents.prompt.secretOnce": [
+    {
+      "type": 0,
+      "value": "- 这是一次性连接值。不要在连接器设置之外记录或重复它。"
+    }
+  ],
+  "hostedAgents.prompt.swapAuth": [
+    {
+      "type": 0,
+      "value": "- 认证：将 Authorization 标头的 Bearer 值替换为："
+    },
+    {
+      "type": 1,
+      "value": "secret"
+    }
+  ],
+  "hostedAgents.prompt.swapIntro": [
+    {
+      "type": 0,
+      "value": "请更换 oort 连接器的认证值。完成后只需告诉我是否成功。"
+    }
+  ],
+  "hostedAgents.prompt.swapOld": [
+    {
+      "type": 0,
+      "value": "- 最初的连接值已失效。不要在连接器设置之外记录或重复新值。"
+    }
+  ],
+  "hostedAgents.prompt.swapRun": [
+    {
+      "type": 0,
+      "value": "- 更换后请手动运行一次。如果没有例程，请通过连接器连接一次。"
+    }
+  ],
+  "hostedAgents.prompt.task": [
+    {
+      "type": 0,
+      "value": "检查 oort inbox，如有任务则先 claim，用 oort_run_event 的 stage 记录进度，用 oort_run_complete 的 body 发送结果。对话中只写结果、阻碍和需要人来做的事，不写“收到”之类的空泛问候，也不播报进度。自己发消息时，在被询问的位置回答（1:1 DM 在主对话中，thread 内在同一 thread，频道顶层提及和群组 DM 在该消息下的新 thread）。"
+    }
+  ],
+  "hostedAgents.quickAdd.accountPersonal": [
+    {
+      "type": 0,
+      "value": "我的个人账号 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeam": [
+    {
+      "type": 0,
+      "value": "外部团队连接 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamBrand": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · 团队账号 · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamNamed": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.addAction": [
+    {
+      "type": 0,
+      "value": "添加到此频道"
+    }
+  ],
+  "hostedAgents.quickAdd.addActionAria": [
+    {
+      "type": 0,
+      "value": "将 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 添加到此频道"
+    }
+  ],
+  "hostedAgents.quickAdd.addedToChannel": [
+    {
+      "type": 0,
+      "value": "已加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.quickAdd.adding": [
+    {
+      "type": 0,
+      "value": "正在添加"
+    }
+  ],
+  "hostedAgents.quickAdd.alreadyInChannel": [
+    {
+      "type": 0,
+      "value": "已在此频道"
+    }
+  ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "已批准频道 "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "认证: OAuth"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "认证: 粘贴连接值"
+    }
+  ],
+  "hostedAgents.quickAdd.brandGeneric": [
+    {
+      "type": 0,
+      "value": "通用连接"
+    }
+  ],
+  "hostedAgents.quickAdd.channelAddDescription": [
+    {
+      "type": 0,
+      "value": "向 #"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 添加工作区成员或智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "频道 ID "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
+  "hostedAgents.quickAdd.channelInfoAddMember": [
+    {
+      "type": 0,
+      "value": "添加成员"
+    }
+  ],
+  "hostedAgents.quickAdd.channelLimitReached": [
+    {
+      "type": 0,
+      "value": "此连接已达到可批准频道数上限(50个)。"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "私密频道 · 列表隐藏 · 成员 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 无访客 · 非机密"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "公开频道 · 列表可见 · 成员 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 无访客 · 非机密"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "公开频道 · 列表隐藏 · 成员 "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 无访客 · 非机密"
+    }
+  ],
+  "hostedAgents.quickAdd.chipPersonal": [
+    {
+      "type": 0,
+      "value": "个人"
+    }
+  ],
+  "hostedAgents.quickAdd.chipTeam": [
+    {
+      "type": 0,
+      "value": "团队"
+    }
+  ],
+  "hostedAgents.quickAdd.confidentialPersonalNotice": [
+    {
+      "type": 0,
+      "value": "这是机密频道。申请卡片会注明该信息，加入后也无法打开文件。"
+    }
+  ],
+  "hostedAgents.quickAdd.connectOther": [
+    {
+      "type": 0,
+      "value": "连接其他智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsHide": [
+    {
+      "type": 0,
+      "value": "收起审批详情"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsShow": [
+    {
+      "type": 0,
+      "value": "查看审批详情"
+    }
+  ],
+  "hostedAgents.quickAdd.disconnected": [
+    {
+      "type": 0,
+      "value": "连接已断开 · 请在连接设置中重新连接后再添加"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailDesktop": [
+    {
+      "type": 0,
+      "value": "已连接的智能体会显示在这里。"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailPhone": [
+    {
+      "type": 0,
+      "value": "已连接的智能体会显示在这里。新建连接需要在桌面端完成。"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "暂无可直接添加的智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannel": [
+    {
+      "type": 0,
+      "value": "前往对话"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannelAria": [
+    {
+      "type": 0,
+      "value": "与 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 前往对话"
+    }
+  ],
+  "hostedAgents.quickAdd.guideAdminOnly": [
+    {
+      "type": 0,
+      "value": "只有所有者和管理员可以连接。"
+    }
+  ],
+  "hostedAgents.quickAdd.guideAvailableGroup": [
+    {
+      "type": 0,
+      "value": "现可连接"
+    }
+  ],
+  "hostedAgents.quickAdd.guideConnectAction": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogDescription": [
+    {
+      "type": 0,
+      "value": "把你在别处使用的智能体带进来。"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogTitle": [
+    {
+      "type": 0,
+      "value": "连接智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsDetail": [
+    {
+      "type": 0,
+      "value": "正在验证免复制 OAuth 连接"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsName": [
+    {
+      "type": 0,
+      "value": "Dots"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericDetail": [
+    {
+      "type": 0,
+      "value": "只要能添加 MCP 服务器的智能体都可以"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericName": [
+    {
+      "type": 0,
+      "value": "其他智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokDetail": [
+    {
+      "type": 0,
+      "value": "通过粘贴一段文字来连接"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokName": [
+    {
+      "type": 0,
+      "value": "Grok Bot"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseDetail": [
+    {
+      "type": 0,
+      "value": "正在测试兼容性，完成后可在此直接连接"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseName": [
+    {
+      "type": 0,
+      "value": "Muse"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleDetail": [
+    {
+      "type": 0,
+      "value": "正在确认安装方式"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleName": [
+    {
+      "type": 0,
+      "value": "Pickle"
+    }
+  ],
+  "hostedAgents.quickAdd.guideTestingGroup": [
+    {
+      "type": 0,
+      "value": "测试中"
+    }
+  ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "已是频道成员，但仍需批准此连接"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddCount": [
+    {
+      "type": 0,
+      "value": "未加入 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddHint": [
+    {
+      "type": 0,
+      "value": "不会作为消息发送"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddRow": [
+    {
+      "type": 0,
+      "value": "添加智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroup": [
+    {
+      "type": 0,
+      "value": "我的智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroupNote": [
+    {
+      "type": 0,
+      "value": "需管理员批准"
+    }
+  ],
+  "hostedAgents.quickAdd.noApproverInChannel": [
+    {
+      "type": 0,
+      "value": "暂无审批人 · #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中没有其他工作区管理员。管理员加入后即可决定。"
+    }
+  ],
+  "hostedAgents.quickAdd.offline": [
+    {
+      "type": 0,
+      "value": "当前离线，重新连接后即可添加。"
+    }
+  ],
+  "hostedAgents.quickAdd.pendingApprovalExists": [
+    {
+      "type": 0,
+      "value": "已有待处理的审批卡片，请先处理频道中的现有卡片。"
+    }
+  ],
+  "hostedAgents.quickAdd.permissionChanged": [
+    {
+      "type": 0,
+      "value": "权限已变更 · 已刷新列表"
+    }
+  ],
+  "hostedAgents.quickAdd.permPersonal": [
+    {
+      "type": 0,
+      "value": "初始仅我可调用 · 仅在被提及时运行，不读取历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeAllowed": [
+    {
+      "type": 0,
+      "value": "可提议工作区操作（需人工批准）"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "不可提议工作区操作"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
+    {
+      "type": 0,
+      "value": "读取范围: 读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 的历史消息 · 包含此次连接批准前的消息 (原有读取批准 "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadMentionThread": [
+    {
+      "type": 0,
+      "value": "读取范围: 仅读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中提及它的消息和话题 · 不读取历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadNone": [
+    {
+      "type": 0,
+      "value": "读取范围: 仅查看 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中提及它的消息 · 不读取历史消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadSinceApproved": [
+    {
+      "type": 0,
+      "value": "读取范围: 读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 原有读取批准("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")之后的消息 · 包含此次连接批准前的消息"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "可接收提及 · 可接收任务"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "可接收提及 · 不可接收任务"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "不可接收提及 · 可接收任务"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "不可发送普通消息 · 可发布任务结果"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemory": [
+    {
+      "type": 0,
+      "value": "已开启团队记忆读取权限"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "无原有团队记忆权限"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "可发送普通消息 · 可发布任务结果"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "可发送普通消息 · 不可发布任务结果"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "新增权限·团队记忆·读取升级·同事调用各 0 个 · 自动运行任务 0 件"
+    }
+  ],
+  "hostedAgents.quickAdd.personalRequiresRequest": [
+    {
+      "type": 0,
+      "value": "个人智能体只能通过申请方式添加到频道。"
+    }
+  ],
+  "hostedAgents.quickAdd.recheck": [
+    {
+      "type": 0,
+      "value": "重新确认"
+    }
+  ],
+  "hostedAgents.quickAdd.recheckAria": [
+    {
+      "type": 0,
+      "value": "重新确认 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.rechecking": [
+    {
+      "type": 0,
+      "value": "正在确认"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAction": [
+    {
+      "type": 0,
+      "value": "申请添加"
+    }
+  ],
+  "hostedAgents.quickAdd.requestActionAria": [
+    {
+      "type": 0,
+      "value": "申请添加 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgain": [
+    {
+      "type": 0,
+      "value": "重新申请"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgainAria": [
+    {
+      "type": 0,
+      "value": "重新申请添加 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.requesting": [
+    {
+      "type": 0,
+      "value": "正在申请"
+    }
+  ],
+  "hostedAgents.quickAdd.requestNote": [
+    {
+      "type": 0,
+      "value": "申请后会在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 发布一张卡片，由频道中的其他工作区管理员批准。"
+    }
+  ],
+  "hostedAgents.quickAdd.requestUnconfirmed": [
+    {
+      "type": 0,
+      "value": "未能确认请求是否已发送"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedArchived": [
+    {
+      "type": 0,
+      "value": "已归档频道无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedChannel": [
+    {
+      "type": 0,
+      "value": "此频道无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedConfidential": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 是机密频道，无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedDm": [
+    {
+      "type": 0,
+      "value": "此会话无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedGuests": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 包含访客，无法直接添加团队智能体。"
+    }
+  ],
+  "hostedAgents.quickAdd.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedDesktop": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持快速添加，请在「我的工具」卡片中申请。"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedPhone": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持快速添加，请在桌面端使用申请窗口。"
+    }
+  ],
+  "hostedAgents.quickAdd.tabAgents": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.tabPeople": [
+    {
+      "type": 0,
+      "value": "成员"
+    }
+  ],
+  "hostedAgents.quickAdd.tabsLabel": [
+    {
+      "type": 0,
+      "value": "添加类型"
+    }
+  ],
+  "hostedAgents.quickAdd.teamAdminOnly": [
+    {
+      "type": 0,
+      "value": "团队智能体由工作区管理员添加到此频道，需要时请联系管理员。"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroup": [
+    {
+      "type": 0,
+      "value": "团队智能体"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroupNote": [
+    {
+      "type": 0,
+      "value": "管理员可直接添加"
+    }
+  ],
+  "hostedAgents.quickAdd.teamLoadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载团队智能体列表，请重试。"
+    }
+  ],
+  "hostedAgents.quickAdd.unconfirmed": [
+    {
+      "type": 0,
+      "value": "未能确认是否已添加"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeReason": [
+    {
+      "type": 0,
+      "value": "无法直接添加 · 请通过原有审批流程或连接设置确认读取范围。"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeTitle": [
+    {
+      "type": 0,
+      "value": "无法确认读取范围"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "智能体 ID "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · 连接 ID "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
+    }
+  ],
+  "hostedAgents.quickAdd.waitingForOtherAdmin": [
+    {
+      "type": 0,
+      "value": "等待批准 · 由 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中的其他工作区管理员决定"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAction": [
+    {
+      "type": 0,
+      "value": "撤回申请"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAria": [
+    {
+      "type": 0,
+      "value": "撤回 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 的申请"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawFailed": [
+    {
+      "type": 0,
+      "value": "无法撤回申请，请稍后重试。"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawing": [
+    {
+      "type": 0,
+      "value": "正在撤回"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawUnsupported": [
+    {
+      "type": 0,
+      "value": "此服务器暂不支持撤回申请。"
+    }
+  ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "要让它在被呼叫时读取并回答，请同时开启："
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "要让它在被呼叫时读取并回答，请开启以下权限后重新连接："
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.connect": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "hostedAgents.scope.connectDetail": [
+    {
+      "type": 0,
+      "value": "仅连接到 oort。仅凭此权限不能读也不能写。始终包含。"
+    }
+  ],
+  "hostedAgents.scope.inboxRead": [
+    {
+      "type": 0,
+      "value": "接收呼叫提醒"
+    }
+  ],
+  "hostedAgents.scope.inboxReadDetail": [
+    {
+      "type": 0,
+      "value": "知道所选频道中有人呼叫它，也可能知道有其他新消息，但看不到内容。"
+    }
+  ],
+  "hostedAgents.scope.initiate": [
+    {
+      "type": 0,
+      "value": "主动提议"
+    }
+  ],
+  "hostedAgents.scope.initiateDetail": [
+    {
+      "type": 0,
+      "value": "即使没有被呼叫，也会在与所有者的对话中发出批准卡片。只有在人批准后才会执行。"
+    }
+  ],
+  "hostedAgents.scope.jobsRead": [
+    {
+      "type": 0,
+      "value": "读取发给它的消息"
+    }
+  ],
+  "hostedAgents.scope.jobsReadDetail": [
+    {
+      "type": 0,
+      "value": "读取所选频道中呼叫它的消息、对它消息的回复和交给它的任务，不能领取其他智能体的任务。"
+    }
+  ],
+  "hostedAgents.scope.messagesRead": [
+    {
+      "type": 0,
+      "value": "读取历史对话"
+    }
+  ],
+  "hostedAgents.scope.messagesReadDetail": [
+    {
+      "type": 0,
+      "value": "读取所选频道的历史消息。"
+    }
+  ],
+  "hostedAgents.scope.messagesWrite": [
+    {
+      "type": 0,
+      "value": "发送消息"
+    }
+  ],
+  "hostedAgents.scope.messagesWriteDetail": [
+    {
+      "type": 0,
+      "value": "以自己的名称在所选频道发送消息。"
+    }
+  ],
+  "hostedAgents.scope.propose": [
+    {
+      "type": 0,
+      "value": "提议更改工作区"
+    }
+  ],
+  "hostedAgents.scope.proposeDetail": [
+    {
+      "type": 0,
+      "value": "只通过批准卡片提出建议（须由人批准才会执行）。批准后以批准者的权限执行。"
+    }
+  ],
+  "hostedAgents.scope.runsCallback": [
+    {
+      "type": 0,
+      "value": "回答"
+    }
+  ],
+  "hostedAgents.scope.runsCallbackDetail": [
+    {
+      "type": 0,
+      "value": "汇报所领任务的进度，并在呼叫它的地方回答。"
+    }
+  ],
+  "hostedAgents.wizard.activationLead": [
+    {
+      "type": 0,
+      "value": "智能体用新值连接后即完成。"
+    }
+  ],
+  "hostedAgents.wizard.activationTitle": [
+    {
+      "type": 0,
+      "value": "请再粘贴一次"
+    }
+  ],
+  "hostedAgents.wizard.addressLabel": [
+    {
+      "type": 0,
+      "value": "地址"
+    }
+  ],
+  "hostedAgents.wizard.approvalLead": [
+    {
+      "type": 0,
+      "value": "批准之前，它读不到任何对话。"
+    }
+  ],
+  "hostedAgents.wizard.approvalTitle": [
+    {
+      "type": 0,
+      "value": "智能体已接入"
+    }
+  ],
+  "hostedAgents.wizard.approve": [
+    {
+      "type": 0,
+      "value": "批准"
+    }
+  ],
+  "hostedAgents.wizard.approving": [
+    {
+      "type": 0,
+      "value": "正在批准"
+    }
+  ],
+  "hostedAgents.wizard.causeNetwork": [
+    {
+      "type": 0,
+      "value": "请确认智能体所在的位置能访问此服务器地址。"
+    }
+  ],
+  "hostedAgents.wizard.causeNotRun": [
+    {
+      "type": 0,
+      "value": "请确认已运行过一次智能体。"
+    }
+  ],
+  "hostedAgents.wizard.causesTitle": [
+    {
+      "type": 0,
+      "value": "没有进入下一步时"
+    }
+  ],
+  "hostedAgents.wizard.causeValue": [
+    {
+      "type": 0,
+      "value": "如果文字被截断，请获取新值后重新粘贴。"
+    }
+  ],
+  "hostedAgents.wizard.causeVendor": [
+    {
+      "type": 0,
+      "value": "请确认该智能体可以添加 MCP 服务器。"
+    }
+  ],
+  "hostedAgents.wizard.channelArchived": [
+    {
+      "type": 0,
+      "value": "此频道已归档。"
+    }
+  ],
+  "hostedAgents.wizard.channelDm": [
+    {
+      "type": 0,
+      "value": "一对一对话不在此处选择。"
+    }
+  ],
+  "hostedAgents.wizard.channelPrivate": [
+    {
+      "type": 0,
+      "value": "私有频道"
+    }
+  ],
+  "hostedAgents.wizard.channelPublic": [
+    {
+      "type": 0,
+      "value": "公开频道"
+    }
+  ],
+  "hostedAgents.wizard.channelsLegend": [
+    {
+      "type": 0,
+      "value": "要加入的频道"
+    }
+  ],
+  "hostedAgents.wizard.checklistTitle": [
+    {
+      "type": 0,
+      "value": "需要确认"
+    }
+  ],
+  "hostedAgents.wizard.checkProof": [
+    {
+      "type": 0,
+      "value": "已使用新值连接"
+    }
+  ],
+  "hostedAgents.wizard.checkReplace": [
+    {
+      "type": 0,
+      "value": "已粘贴第二段文字"
+    }
+  ],
+  "hostedAgents.wizard.checkRun": [
+    {
+      "type": 0,
+      "value": "已运行一次智能体"
+    }
+  ],
+  "hostedAgents.wizard.closedNotice": [
+    {
+      "type": 0,
+      "value": "此连接正在解除。请在智能体页面的连接标签中完成剩余清理。"
+    }
+  ],
+  "hostedAgents.wizard.copied": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "hostedAgents.wizard.copy": [
+    {
+      "type": 0,
+      "value": "复制"
+    }
+  ],
+  "hostedAgents.wizard.copyFailed": [
+    {
+      "type": 0,
+      "value": "复制失败。请打开“仅查看值”手动复制。"
+    }
+  ],
+  "hostedAgents.wizard.copyNamed": [
+    {
+      "type": 0,
+      "value": "复制"
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "hostedAgents.wizard.creating": [
+    {
+      "type": 0,
+      "value": "正在创建"
+    }
+  ],
+  "hostedAgents.wizard.defaultName": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "hostedAgents.wizard.detectExpired": [
+    {
+      "type": 0,
+      "value": "已超时。请点击“获取新值”并重新粘贴。"
+    }
+  ],
+  "hostedAgents.wizard.detectingLead": [
+    {
+      "type": 0,
+      "value": "请运行一次智能体。可以让此窗口保持打开。"
+    }
+  ],
+  "hostedAgents.wizard.detectingTitle": [
+    {
+      "type": 0,
+      "value": "正在等待连接"
+    }
+  ],
+  "hostedAgents.wizard.detectLeft": [
+    {
+      "type": 0,
+      "value": "需在 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "内连接。"
+    }
+  ],
+  "hostedAgents.wizard.detectLeftAtMost": [
+    {
+      "type": 0,
+      "value": "最多还剩 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "hostedAgents.wizard.expiredLead": [
+    {
+      "type": 0,
+      "value": "之前粘贴的值已失效。请获取新值并重新粘贴。"
+    }
+  ],
+  "hostedAgents.wizard.expiredTitle": [
+    {
+      "type": 0,
+      "value": "已超时"
+    }
+  ],
+  "hostedAgents.wizard.expiresIn": [
+    {
+      "type": 0,
+      "value": "请在 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "内粘贴。"
+    }
+  ],
+  "hostedAgents.wizard.grokNote": [
+    {
+      "type": 0,
+      "value": "我们尚未在 Grok Bot 上完整验证。如果无法连接，原因可能是这种方式，而不是值。"
+    }
+  ],
+  "hostedAgents.wizard.holdNote": [
+    {
+      "type": 0,
+      "value": "点击“已粘贴”后即可关闭窗口。"
+    }
+  ],
+  "hostedAgents.wizard.identityLead": [
+    {
+      "type": 0,
+      "value": "将用这个名称创建一个新智能体。"
+    }
+  ],
+  "hostedAgents.wizard.identityTitle": [
+    {
+      "type": 0,
+      "value": "请为智能体命名"
+    }
+  ],
+  "hostedAgents.wizard.issuing": [
+    {
+      "type": 0,
+      "value": "正在准备要粘贴的文字。"
+    }
+  ],
+  "hostedAgents.wizard.newValueLabel": [
+    {
+      "type": 0,
+      "value": "新连接值"
+    }
+  ],
+  "hostedAgents.wizard.noChannels": [
+    {
+      "type": 0,
+      "value": "没有可选的频道。"
+    }
+  ],
+  "hostedAgents.wizard.noChannelsDetail": [
+    {
+      "type": 0,
+      "value": "请先创建频道。"
+    }
+  ],
+  "hostedAgents.wizard.pairingLead": [
+    {
+      "type": 0,
+      "value": "智能体连接后会自动进入下一步。批准后还需再粘贴一次。"
+    }
+  ],
+  "hostedAgents.wizard.pairingTitle": [
+    {
+      "type": 0,
+      "value": "请粘贴给你的智能体"
+    }
+  ],
+  "hostedAgents.wizard.pickChannel": [
+    {
+      "type": 0,
+      "value": "请至少选择一个频道。"
+    }
+  ],
+  "hostedAgents.wizard.pickerLead": [
+    {
+      "type": 0,
+      "value": "选择后将从中断处继续。"
+    }
+  ],
+  "hostedAgents.wizard.pickerTitle": [
+    {
+      "type": 0,
+      "value": "进行中的连接"
+    }
+  ],
+  "hostedAgents.wizard.presetLegend": [
+    {
+      "type": 0,
+      "value": "是哪种智能体？"
+    }
+  ],
+  "hostedAgents.wizard.previewLabel": [
+    {
+      "type": 0,
+      "value": "要粘贴文字的预览"
+    }
+  ],
+  "hostedAgents.wizard.promptNote": [
+    {
+      "type": 0,
+      "value": "值在此处隐藏，复制时会包含在内。离开此窗口后无法再次查看。"
+    }
+  ],
+  "hostedAgents.wizard.promptTitle": [
+    {
+      "type": 0,
+      "value": "要粘贴的文字"
+    }
+  ],
+  "hostedAgents.wizard.railApprove": [
+    {
+      "type": 0,
+      "value": "批准"
+    }
+  ],
+  "hostedAgents.wizard.railLabel": [
+    {
+      "type": 0,
+      "value": "连接步骤"
+    }
+  ],
+  "hostedAgents.wizard.railPaste": [
+    {
+      "type": 0,
+      "value": "粘贴"
+    }
+  ],
+  "hostedAgents.wizard.railSwap": [
+    {
+      "type": 0,
+      "value": "再粘贴一次"
+    }
+  ],
+  "hostedAgents.wizard.regenerate": [
+    {
+      "type": 0,
+      "value": "获取新值"
+    }
+  ],
+  "hostedAgents.wizard.regenerating": [
+    {
+      "type": 0,
+      "value": "正在获取新值"
+    }
+  ],
+  "hostedAgents.wizard.scopesConnectOnly": [
+    {
+      "type": 0,
+      "value": "只能连接，不能读也不能写。"
+    }
+  ],
+  "hostedAgents.wizard.scopesNote": [
+    {
+      "type": 0,
+      "value": "连接后若要更改，需要重新连接。"
+    }
+  ],
+  "hostedAgents.wizard.scopesTitle": [
+    {
+      "type": 0,
+      "value": "权限"
+    }
+  ],
+  "hostedAgents.wizard.secretNote": [
+    {
+      "type": 0,
+      "value": "离开此窗口后无法再次查看。"
+    }
+  ],
+  "hostedAgents.wizard.stallNotReplaced": [
+    {
+      "type": 0,
+      "value": "如果还没粘贴第二段文字，原因可能就在这里。若已丢失，请点击“获取新值”重新开始。"
+    }
+  ],
+  "hostedAgents.wizard.stallReplaced": [
+    {
+      "type": 0,
+      "value": "已粘贴但仍未连接。请再运行一次智能体，然后点击“立即检查”。"
+    }
+  ],
+  "hostedAgents.wizard.startChannelBlocked": [
+    {
+      "type": 0,
+      "value": "现在无法选择 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "hostedAgents.wizard.startNew": [
+    {
+      "type": 0,
+      "value": "新建连接"
+    }
+  ],
+  "hostedAgents.wizard.startNewNote": [
+    {
+      "type": 0,
+      "value": "将再创建一个智能体。"
+    }
+  ],
+  "hostedAgents.wizard.title": [
+    {
+      "type": 0,
+      "value": "连接智能体"
+    }
+  ],
+  "hostedAgents.wizard.valueOnly": [
+    {
+      "type": 0,
+      "value": "仅查看值"
+    }
+  ],
+  "hostedAgents.wizard.waitingAppDetail": [
+    {
+      "type": 0,
+      "value": "应用已更新这台 Mac 上的值。请打开一次 Claude Code。"
+    }
+  ],
+  "hostedAgents.wizard.waitingTitle": [
+    {
+      "type": 0,
+      "value": "正在等待使用新值连接。"
     }
   ]
 };

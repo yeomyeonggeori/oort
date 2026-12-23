@@ -841,7 +841,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
-      "value": "Détectée"
+      "value": "Approbation requise"
     }
   ],
   "hostedAgents.listChip.statusDisconnected": [
@@ -1658,6 +1658,1774 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "endsAt"
+    }
+  ],
+  "hostedAgents.prompt.address": [
+    {
+      "type": 0,
+      "value": "- Adresse : "
+    },
+    {
+      "type": 1,
+      "value": "endpoint"
+    }
+  ],
+  "hostedAgents.prompt.auth": [
+    {
+      "type": 0,
+      "value": "- Authentification : valeur Bearer de l’en-tête Authorization : "
+    },
+    {
+      "type": 1,
+      "value": "secret"
+    }
+  ],
+  "hostedAgents.prompt.connectIntro": [
+    {
+      "type": 0,
+      "value": "Configure une connexion à oort. Fais les deux étapes dans l’ordre, puis dis-moi seulement si chacune a réussi."
+    }
+  ],
+  "hostedAgents.prompt.connectorHead": [
+    {
+      "type": 0,
+      "value": "[1] Connecteur MCP distant"
+    }
+  ],
+  "hostedAgents.prompt.noRoutine": [
+    {
+      "type": 0,
+      "value": "- Si tu ne peux pas exécuter de tâches planifiées, ignore la routine et connecte-toi une fois maintenant via le connecteur."
+    }
+  ],
+  "hostedAgents.prompt.routineHead": [
+    {
+      "type": 0,
+      "value": "[2] Routine"
+    }
+  ],
+  "hostedAgents.prompt.routineName": [
+    {
+      "type": 0,
+      "value": "- Nom : "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "hostedAgents.prompt.routineTask": [
+    {
+      "type": 0,
+      "value": "- Consigne : "
+    },
+    {
+      "type": 1,
+      "value": "task"
+    }
+  ],
+  "hostedAgents.prompt.runOnce": [
+    {
+      "type": 0,
+      "value": "- Après l’avoir créée, lance-la une fois à la main. "
+    },
+    {
+      "type": 1,
+      "value": "hint"
+    }
+  ],
+  "hostedAgents.prompt.secretOnce": [
+    {
+      "type": 0,
+      "value": "- C’est une valeur de connexion à usage unique. Ne l’écris pas et ne la répète pas hors des réglages du connecteur."
+    }
+  ],
+  "hostedAgents.prompt.swapAuth": [
+    {
+      "type": 0,
+      "value": "- Authentification : remplace la valeur Bearer de l’en-tête Authorization par : "
+    },
+    {
+      "type": 1,
+      "value": "secret"
+    }
+  ],
+  "hostedAgents.prompt.swapIntro": [
+    {
+      "type": 0,
+      "value": "Remplace la valeur d’authentification du connecteur oort. Puis dis-moi seulement si ça a réussi."
+    }
+  ],
+  "hostedAgents.prompt.swapOld": [
+    {
+      "type": 0,
+      "value": "- La première valeur ne fonctionne plus. N’écris pas et ne répète pas la nouvelle hors des réglages du connecteur."
+    }
+  ],
+  "hostedAgents.prompt.swapRun": [
+    {
+      "type": 0,
+      "value": "- Après le remplacement, lance-la une fois à la main. S’il n’y a pas de routine, connecte-toi une fois via le connecteur."
+    }
+  ],
+  "hostedAgents.prompt.task": [
+    {
+      "type": 0,
+      "value": "Consulte ton oort inbox et, s’il y a du travail, fais un claim, note l’avancement en stage avec oort_run_event et envoie le résultat en body de oort_run_complete. Dans la conversation, n’écris que les résultats, les blocages et ce qu’une personne doit faire. Pas de salutations vides du type « Bien reçu » ni de commentaires d’avancement. Quand tu publies un message, réponds là où on t’a posé la question (un DM 1:1 dans la conversation principale, un thread dans le même thread, une mention au premier niveau du canal ou un DM de groupe dans un nouveau thread sous ce message)."
+    }
+  ],
+  "hostedAgents.quickAdd.accountPersonal": [
+    {
+      "type": 0,
+      "value": "Mon compte personnel · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeam": [
+    {
+      "type": 0,
+      "value": "Connexion d’équipe externe · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamBrand": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · Compte d’équipe · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.accountTeamNamed": [
+    {
+      "type": 1,
+      "value": "brand"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "hostedAgents.quickAdd.addAction": [
+    {
+      "type": 0,
+      "value": "Ajouter à ce canal"
+    }
+  ],
+  "hostedAgents.quickAdd.addActionAria": [
+    {
+      "type": 0,
+      "value": "Ajouter "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") à ce canal"
+    }
+  ],
+  "hostedAgents.quickAdd.addedToChannel": [
+    {
+      "type": 0,
+      "value": "Ajouté à #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.quickAdd.adding": [
+    {
+      "type": 0,
+      "value": "Ajout en cours"
+    }
+  ],
+  "hostedAgents.quickAdd.alreadyInChannel": [
+    {
+      "type": 0,
+      "value": "Déjà dans ce canal"
+    }
+  ],
+  "hostedAgents.quickAdd.approvedChannelCount": [
+    {
+      "type": 0,
+      "value": "Canaux approuvés "
+    },
+    {
+      "type": 2,
+      "value": "before",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 2,
+      "value": "after",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "hostedAgents.quickAdd.authModeOauth": [
+    {
+      "type": 0,
+      "value": "Auth : OAuth"
+    }
+  ],
+  "hostedAgents.quickAdd.authModeStaticBearer": [
+    {
+      "type": 0,
+      "value": "Auth : collez la valeur de connexion"
+    }
+  ],
+  "hostedAgents.quickAdd.brandGeneric": [
+    {
+      "type": 0,
+      "value": "Connexion externe"
+    }
+  ],
+  "hostedAgents.quickAdd.channelAddDescription": [
+    {
+      "type": 0,
+      "value": "Ajoutez des membres ou des agents à #"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.quickAdd.channelIdLabel": [
+    {
+      "type": 0,
+      "value": "ID canal "
+    },
+    {
+      "type": 1,
+      "value": "channelId"
+    }
+  ],
+  "hostedAgents.quickAdd.channelInfoAddMember": [
+    {
+      "type": 0,
+      "value": "Ajouter des membres"
+    }
+  ],
+  "hostedAgents.quickAdd.channelLimitReached": [
+    {
+      "type": 0,
+      "value": "Cette connexion a atteint la limite de 50 canaux approuvés."
+    }
+  ],
+  "hostedAgents.quickAdd.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Canal privé · Non listé · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " membres · Sans invités · Non confidentiel"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicListed": [
+    {
+      "type": 0,
+      "value": "Canal public · Listé · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " membres · Sans invités · Non confidentiel"
+    }
+  ],
+  "hostedAgents.quickAdd.channelPublicUnlisted": [
+    {
+      "type": 0,
+      "value": "Canal public · Non listé · "
+    },
+    {
+      "type": 2,
+      "value": "memberCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " membres · Sans invités · Non confidentiel"
+    }
+  ],
+  "hostedAgents.quickAdd.chipPersonal": [
+    {
+      "type": 0,
+      "value": "Personnel"
+    }
+  ],
+  "hostedAgents.quickAdd.chipTeam": [
+    {
+      "type": 0,
+      "value": "Équipe"
+    }
+  ],
+  "hostedAgents.quickAdd.confidentialPersonalNotice": [
+    {
+      "type": 0,
+      "value": "Canal confidentiel. Ce fait apparaît sur la carte et les fichiers restent inaccessibles."
+    }
+  ],
+  "hostedAgents.quickAdd.connectOther": [
+    {
+      "type": 0,
+      "value": "Connecter un autre agent"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsHide": [
+    {
+      "type": 0,
+      "value": "Masquer les détails d’approbation"
+    }
+  ],
+  "hostedAgents.quickAdd.detailsShow": [
+    {
+      "type": 0,
+      "value": "Afficher les détails d’approbation"
+    }
+  ],
+  "hostedAgents.quickAdd.disconnected": [
+    {
+      "type": 0,
+      "value": "Déconnecté · Reconnectez-le dans les réglages avant d’ajouter"
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailDesktop": [
+    {
+      "type": 0,
+      "value": "Les agents connectés apparaîtront ici."
+    }
+  ],
+  "hostedAgents.quickAdd.emptyDetailPhone": [
+    {
+      "type": 0,
+      "value": "Les agents connectés apparaîtront ici. Les nouvelles connexions se font sur ordinateur."
+    }
+  ],
+  "hostedAgents.quickAdd.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "Aucun agent prêt à être ajouté"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannel": [
+    {
+      "type": 0,
+      "value": "Aller au canal"
+    }
+  ],
+  "hostedAgents.quickAdd.goToChannelAria": [
+    {
+      "type": 0,
+      "value": "Aller au canal avec "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.guideAdminOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et administrateurs peuvent connecter des agents."
+    }
+  ],
+  "hostedAgents.quickAdd.guideAvailableGroup": [
+    {
+      "type": 0,
+      "value": "Disponible maintenant"
+    }
+  ],
+  "hostedAgents.quickAdd.guideConnectAction": [
+    {
+      "type": 0,
+      "value": "Connecter"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogDescription": [
+    {
+      "type": 0,
+      "value": "Faites venir un agent que vous utilisez ailleurs."
+    }
+  ],
+  "hostedAgents.quickAdd.guideDialogTitle": [
+    {
+      "type": 0,
+      "value": "Connecter un agent"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsDetail": [
+    {
+      "type": 0,
+      "value": "Vérification de la connexion OAuth sans copie"
+    }
+  ],
+  "hostedAgents.quickAdd.guideDotsName": [
+    {
+      "type": 0,
+      "value": "Dots"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericDetail": [
+    {
+      "type": 0,
+      "value": "Convient à tout agent qui peut ajouter un serveur MCP"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGenericName": [
+    {
+      "type": 0,
+      "value": "Un autre agent"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokDetail": [
+    {
+      "type": 0,
+      "value": "Connexion en collant un message"
+    }
+  ],
+  "hostedAgents.quickAdd.guideGrokName": [
+    {
+      "type": 0,
+      "value": "Grok Bot"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseDetail": [
+    {
+      "type": 0,
+      "value": "Test de compatibilité en cours. Connexion directe disponible ensuite"
+    }
+  ],
+  "hostedAgents.quickAdd.guideMuseName": [
+    {
+      "type": 0,
+      "value": "Muse"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleDetail": [
+    {
+      "type": 0,
+      "value": "Vérification du parcours d’installation"
+    }
+  ],
+  "hostedAgents.quickAdd.guidePickleName": [
+    {
+      "type": 0,
+      "value": "Pickle"
+    }
+  ],
+  "hostedAgents.quickAdd.guideTestingGroup": [
+    {
+      "type": 0,
+      "value": "En test"
+    }
+  ],
+  "hostedAgents.quickAdd.memberNeedsApproval": [
+    {
+      "type": 0,
+      "value": "Déjà membre du canal, mais l’approbation de la connexion reste requise"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " hors du canal"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddHint": [
+    {
+      "type": 0,
+      "value": "Non envoyé comme message"
+    }
+  ],
+  "hostedAgents.quickAdd.mentionAddRow": [
+    {
+      "type": 0,
+      "value": "Ajouter un agent"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroup": [
+    {
+      "type": 0,
+      "value": "Mes agents"
+    }
+  ],
+  "hostedAgents.quickAdd.myGroupNote": [
+    {
+      "type": 0,
+      "value": "Après validation d’un admin"
+    }
+  ],
+  "hostedAgents.quickAdd.noApproverInChannel": [
+    {
+      "type": 0,
+      "value": "Aucun approbateur · Aucun autre administrateur dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ". Un admin pourra décider dès son arrivée."
+    }
+  ],
+  "hostedAgents.quickAdd.offline": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne. Vous pourrez ajouter des agents une fois reconnecté."
+    }
+  ],
+  "hostedAgents.quickAdd.pendingApprovalExists": [
+    {
+      "type": 0,
+      "value": "Une carte d’approbation est déjà ouverte. Décidez d’abord sur la carte du canal."
+    }
+  ],
+  "hostedAgents.quickAdd.permissionChanged": [
+    {
+      "type": 0,
+      "value": "Autorisations modifiées · Liste actualisée"
+    }
+  ],
+  "hostedAgents.quickAdd.permPersonal": [
+    {
+      "type": 0,
+      "value": "Moi seul au départ · Réagit uniquement aux mentions et ne lit pas l’historique"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeAllowed": [
+    {
+      "type": 0,
+      "value": "Peut proposer des actions (approbation humaine requise)"
+    }
+  ],
+  "hostedAgents.quickAdd.permProposeNone": [
+    {
+      "type": 0,
+      "value": "Ne peut pas proposer d’actions"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadHistory": [
+    {
+      "type": 0,
+      "value": "Portée de lecture : Lit l’historique de #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ", y compris avant cette approbation (approbation précédente "
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadMentionThread": [
+    {
+      "type": 0,
+      "value": "Portée de lecture : Lit uniquement les mentions et leurs fils dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · Ne lit pas l’historique"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadNone": [
+    {
+      "type": 0,
+      "value": "Portée de lecture : Voit uniquement les mentions dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · Ne lit pas l’historique"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadSinceApproved": [
+    {
+      "type": 0,
+      "value": "Portée de lecture : Lit les messages de #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " depuis l’approbation précédente ("
+    },
+    {
+      "type": 3,
+      "value": "approvedAt",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "approvedAt",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": " · ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
+    },
+    {
+      "type": 0,
+      "value": ") · Inclut les messages antérieurs à cette approbation"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
+    {
+      "type": 0,
+      "value": "Reçoit les mentions · Reçoit les tâches"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveInboxOnly": [
+    {
+      "type": 0,
+      "value": "Reçoit les mentions · Ne reçoit pas les tâches"
+    }
+  ],
+  "hostedAgents.quickAdd.permReceiveJobsOnly": [
+    {
+      "type": 0,
+      "value": "Ne reçoit pas les mentions · Reçoit les tâches"
+    }
+  ],
+  "hostedAgents.quickAdd.permReportRunsOnly": [
+    {
+      "type": 0,
+      "value": "Ne publie pas de messages ordinaires · Peut publier les résultats de tâches"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemory": [
+    {
+      "type": 0,
+      "value": "La lecture de la mémoire d’équipe est déjà active"
+    }
+  ],
+  "hostedAgents.quickAdd.permTeamMemoryNone": [
+    {
+      "type": 0,
+      "value": "Aucun accès existant à la mémoire d’équipe"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteAndReportRuns": [
+    {
+      "type": 0,
+      "value": "Peut publier des messages ordinaires et des résultats de tâches"
+    }
+  ],
+  "hostedAgents.quickAdd.permWriteMessagesOnly": [
+    {
+      "type": 0,
+      "value": "Peut publier des messages ordinaires · Ne publie pas de résultats"
+    }
+  ],
+  "hostedAgents.quickAdd.permZeroExtraGrants": [
+    {
+      "type": 0,
+      "value": "0 nouvelle autorisation (portées, mémoire d’équipe, niveau de lecture, appels) · 0 tâche auto"
+    }
+  ],
+  "hostedAgents.quickAdd.personalRequiresRequest": [
+    {
+      "type": 0,
+      "value": "Les agents personnels ne peuvent être ajoutés que sur demande."
+    }
+  ],
+  "hostedAgents.quickAdd.recheck": [
+    {
+      "type": 0,
+      "value": "Revérifier"
+    }
+  ],
+  "hostedAgents.quickAdd.recheckAria": [
+    {
+      "type": 0,
+      "value": "Revérifier "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.rechecking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAction": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout"
+    }
+  ],
+  "hostedAgents.quickAdd.requestActionAria": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgain": [
+    {
+      "type": 0,
+      "value": "Redemander"
+    }
+  ],
+  "hostedAgents.quickAdd.requestAgainAria": [
+    {
+      "type": 0,
+      "value": "Redemander l’ajout de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.requesting": [
+    {
+      "type": 0,
+      "value": "Envoi en cours"
+    }
+  ],
+  "hostedAgents.quickAdd.requestNote": [
+    {
+      "type": 0,
+      "value": "Une carte sera publiée dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": ". Un autre administrateur du canal pourra l’approuver."
+    }
+  ],
+  "hostedAgents.quickAdd.requestUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Impossible de confirmer l’envoi de la demande"
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedArchived": [
+    {
+      "type": 0,
+      "value": "L’ajout direct d’agents d’équipe est indisponible dans les canaux archivés."
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedChannel": [
+    {
+      "type": 0,
+      "value": "L’ajout direct d’agents d’équipe est indisponible dans ce canal."
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedConfidential": [
+    {
+      "type": 0,
+      "value": "L’ajout direct d’agents d’équipe est désactivé dans le canal confidentiel #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedDm": [
+    {
+      "type": 0,
+      "value": "L’ajout direct d’agents d’équipe est indisponible dans cette conversation."
+    }
+  ],
+  "hostedAgents.quickAdd.restrictedGuests": [
+    {
+      "type": 0,
+      "value": "L’ajout direct d’agents d’équipe est désactivé dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " car des invités sont présents."
+    }
+  ],
+  "hostedAgents.quickAdd.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedDesktop": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne gère pas encore l’ajout direct. Faites la demande depuis Mes outils."
+    }
+  ],
+  "hostedAgents.quickAdd.serverUnsupportedPhone": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne gère pas encore l’ajout direct. Utilisez la fenêtre de demande sur ordinateur."
+    }
+  ],
+  "hostedAgents.quickAdd.tabAgents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "hostedAgents.quickAdd.tabPeople": [
+    {
+      "type": 0,
+      "value": "Membres"
+    }
+  ],
+  "hostedAgents.quickAdd.tabsLabel": [
+    {
+      "type": 0,
+      "value": "Type à ajouter"
+    }
+  ],
+  "hostedAgents.quickAdd.teamAdminOnly": [
+    {
+      "type": 0,
+      "value": "Les administrateurs de l’espace ajoutent les agents d’équipe à ce canal. Demandez à un admin."
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroup": [
+    {
+      "type": 0,
+      "value": "Agents d’équipe"
+    }
+  ],
+  "hostedAgents.quickAdd.teamGroupNote": [
+    {
+      "type": 0,
+      "value": "Ajout direct par un admin"
+    }
+  ],
+  "hostedAgents.quickAdd.teamLoadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des agents d’équipe. Réessayez."
+    }
+  ],
+  "hostedAgents.quickAdd.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Impossible de confirmer l’ajout"
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeReason": [
+    {
+      "type": 0,
+      "value": "L’ajout direct est bloqué · Vérifiez la portée de lecture via l’approbation habituelle ou les réglages."
+    }
+  ],
+  "hostedAgents.quickAdd.unknownScopeTitle": [
+    {
+      "type": 0,
+      "value": "Portée de lecture non vérifiée"
+    }
+  ],
+  "hostedAgents.quickAdd.visibleIds": [
+    {
+      "type": 0,
+      "value": "ID agent "
+    },
+    {
+      "type": 1,
+      "value": "agentId"
+    },
+    {
+      "type": 0,
+      "value": " · ID connexion "
+    },
+    {
+      "type": 1,
+      "value": "connectionId"
+    }
+  ],
+  "hostedAgents.quickAdd.waitingForOtherAdmin": [
+    {
+      "type": 0,
+      "value": "En attente · Un autre administrateur dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " décide"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAction": [
+    {
+      "type": 0,
+      "value": "Retirer la demande"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawAria": [
+    {
+      "type": 0,
+      "value": "Retirer la demande pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de retirer la demande. Réessayez plus tard."
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawing": [
+    {
+      "type": 0,
+      "value": "Retrait en cours"
+    }
+  ],
+  "hostedAgents.quickAdd.withdrawUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne prend pas encore en charge le retrait des demandes."
+    }
+  ],
+  "hostedAgents.scope.answerNeeds": [
+    {
+      "type": 0,
+      "value": "Pour qu’il lise et réponde quand on l’appelle, activez aussi : "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.answerNeedsReconnect": [
+    {
+      "type": 0,
+      "value": "Pour qu’il lise et réponde quand on l’appelle, reconnectez-le en activant : "
+    },
+    {
+      "type": 1,
+      "value": "scopes"
+    }
+  ],
+  "hostedAgents.scope.connect": [
+    {
+      "type": 0,
+      "value": "Se connecter"
+    }
+  ],
+  "hostedAgents.scope.connectDetail": [
+    {
+      "type": 0,
+      "value": "Se connecte seulement à oort. À elle seule, elle ne permet ni de lire ni d’écrire. Toujours incluse."
+    }
+  ],
+  "hostedAgents.scope.inboxRead": [
+    {
+      "type": 0,
+      "value": "Savoir quand on l’appelle"
+    }
+  ],
+  "hostedAgents.scope.inboxReadDetail": [
+    {
+      "type": 0,
+      "value": "Sait quand on l’appelle dans les canaux choisis et peut savoir quand d’autres messages arrivent. Il ne peut pas voir ce qu’ils disent."
+    }
+  ],
+  "hostedAgents.scope.initiate": [
+    {
+      "type": 0,
+      "value": "Proposer de lui-même"
+    }
+  ],
+  "hostedAgents.scope.initiateDetail": [
+    {
+      "type": 0,
+      "value": "Publie des cartes d’approbation dans sa conversation avec le propriétaire sans être appelé. Rien n’est exécuté avant l’accord d’une personne."
+    }
+  ],
+  "hostedAgents.scope.jobsRead": [
+    {
+      "type": 0,
+      "value": "Lire les messages qui lui sont adressés"
+    }
+  ],
+  "hostedAgents.scope.jobsReadDetail": [
+    {
+      "type": 0,
+      "value": "Dans les canaux choisis, lit les messages qui l’appellent, les réponses à ses messages et les tâches qui lui sont confiées. Ne peut pas prendre celles des autres agents."
+    }
+  ],
+  "hostedAgents.scope.messagesRead": [
+    {
+      "type": 0,
+      "value": "Lire les anciens messages"
+    }
+  ],
+  "hostedAgents.scope.messagesReadDetail": [
+    {
+      "type": 0,
+      "value": "Lit les anciens messages des canaux choisis."
+    }
+  ],
+  "hostedAgents.scope.messagesWrite": [
+    {
+      "type": 0,
+      "value": "Écrire des messages"
+    }
+  ],
+  "hostedAgents.scope.messagesWriteDetail": [
+    {
+      "type": 0,
+      "value": "Écrit sous son propre nom dans les canaux choisis."
+    }
+  ],
+  "hostedAgents.scope.propose": [
+    {
+      "type": 0,
+      "value": "Proposer des changements de l’espace"
+    }
+  ],
+  "hostedAgents.scope.proposeDetail": [
+    {
+      "type": 0,
+      "value": "Propose seulement, via une carte d’approbation (une personne approuve avant toute exécution). Une fois approuvé, c’est exécuté avec les autorisations de la personne qui a approuvé."
+    }
+  ],
+  "hostedAgents.scope.runsCallback": [
+    {
+      "type": 0,
+      "value": "Répondre"
+    }
+  ],
+  "hostedAgents.scope.runsCallbackDetail": [
+    {
+      "type": 0,
+      "value": "Signale l’avancement de ce qu’il a pris et répond là où on l’a appelé."
+    }
+  ],
+  "hostedAgents.wizard.activationLead": [
+    {
+      "type": 0,
+      "value": "C’est terminé dès que l’agent se connecte avec la nouvelle valeur."
+    }
+  ],
+  "hostedAgents.wizard.activationTitle": [
+    {
+      "type": 0,
+      "value": "Collez une dernière fois"
+    }
+  ],
+  "hostedAgents.wizard.addressLabel": [
+    {
+      "type": 0,
+      "value": "Adresse"
+    }
+  ],
+  "hostedAgents.wizard.approvalLead": [
+    {
+      "type": 0,
+      "value": "Il ne peut lire aucune conversation avant votre accord."
+    }
+  ],
+  "hostedAgents.wizard.approvalTitle": [
+    {
+      "type": 0,
+      "value": "L’agent s’est connecté"
+    }
+  ],
+  "hostedAgents.wizard.approve": [
+    {
+      "type": 0,
+      "value": "Approuver"
+    }
+  ],
+  "hostedAgents.wizard.approving": [
+    {
+      "type": 0,
+      "value": "Approbation en cours"
+    }
+  ],
+  "hostedAgents.wizard.causeNetwork": [
+    {
+      "type": 0,
+      "value": "Vérifiez que l’adresse de ce serveur est joignable depuis l’endroit où tourne l’agent."
+    }
+  ],
+  "hostedAgents.wizard.causeNotRun": [
+    {
+      "type": 0,
+      "value": "Vérifiez que vous avez lancé l’agent une fois."
+    }
+  ],
+  "hostedAgents.wizard.causesTitle": [
+    {
+      "type": 0,
+      "value": "Si rien ne se passe"
+    }
+  ],
+  "hostedAgents.wizard.causeValue": [
+    {
+      "type": 0,
+      "value": "Si le texte a été coupé, obtenez une nouvelle valeur et recollez."
+    }
+  ],
+  "hostedAgents.wizard.causeVendor": [
+    {
+      "type": 0,
+      "value": "Vérifiez que l’agent peut ajouter un serveur MCP."
+    }
+  ],
+  "hostedAgents.wizard.channelArchived": [
+    {
+      "type": 0,
+      "value": "Ce canal est archivé."
+    }
+  ],
+  "hostedAgents.wizard.channelDm": [
+    {
+      "type": 0,
+      "value": "Les messages privés ne se choisissent pas ici."
+    }
+  ],
+  "hostedAgents.wizard.channelPrivate": [
+    {
+      "type": 0,
+      "value": "Canal privé"
+    }
+  ],
+  "hostedAgents.wizard.channelPublic": [
+    {
+      "type": 0,
+      "value": "Canal public"
+    }
+  ],
+  "hostedAgents.wizard.channelsLegend": [
+    {
+      "type": 0,
+      "value": "Canaux à rejoindre"
+    }
+  ],
+  "hostedAgents.wizard.checklistTitle": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "hostedAgents.wizard.checkProof": [
+    {
+      "type": 0,
+      "value": "Il s’est connecté avec la nouvelle valeur"
+    }
+  ],
+  "hostedAgents.wizard.checkReplace": [
+    {
+      "type": 0,
+      "value": "J’ai collé le second texte"
+    }
+  ],
+  "hostedAgents.wizard.checkRun": [
+    {
+      "type": 0,
+      "value": "J’ai lancé l’agent une fois"
+    }
+  ],
+  "hostedAgents.wizard.closedNotice": [
+    {
+      "type": 0,
+      "value": "Cette connexion est en cours de suppression. Terminez le nettoyage dans l’onglet Connexion de l’agent."
+    }
+  ],
+  "hostedAgents.wizard.copied": [
+    {
+      "type": 0,
+      "value": "Copié"
+    }
+  ],
+  "hostedAgents.wizard.copy": [
+    {
+      "type": 0,
+      "value": "Copier"
+    }
+  ],
+  "hostedAgents.wizard.copyFailed": [
+    {
+      "type": 0,
+      "value": "Échec de la copie. Ouvrez « Voir seulement la valeur » et recopiez-la à la main."
+    }
+  ],
+  "hostedAgents.wizard.copyNamed": [
+    {
+      "type": 0,
+      "value": "Copier : "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "hostedAgents.wizard.creating": [
+    {
+      "type": 0,
+      "value": "Création en cours"
+    }
+  ],
+  "hostedAgents.wizard.defaultName": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "hostedAgents.wizard.detectExpired": [
+    {
+      "type": 0,
+      "value": "Le délai est écoulé. Appuyez sur « Obtenir une nouvelle valeur » et recollez."
+    }
+  ],
+  "hostedAgents.wizard.detectingLead": [
+    {
+      "type": 0,
+      "value": "Lancez votre agent une fois. Vous pouvez laisser cette fenêtre ouverte et revenir."
+    }
+  ],
+  "hostedAgents.wizard.detectingTitle": [
+    {
+      "type": 0,
+      "value": "En attente de la connexion"
+    }
+  ],
+  "hostedAgents.wizard.detectLeft": [
+    {
+      "type": 0,
+      "value": "Il a "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " pour se connecter."
+    }
+  ],
+  "hostedAgents.wizard.detectLeftAtMost": [
+    {
+      "type": 0,
+      "value": "Il reste au plus "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.wizard.expiredLead": [
+    {
+      "type": 0,
+      "value": "La valeur collée ne fonctionne plus. Obtenez-en une nouvelle et recollez-la."
+    }
+  ],
+  "hostedAgents.wizard.expiredTitle": [
+    {
+      "type": 0,
+      "value": "Le délai est écoulé"
+    }
+  ],
+  "hostedAgents.wizard.expiresIn": [
+    {
+      "type": 0,
+      "value": "Collez-le dans "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "la minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "les "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.wizard.grokNote": [
+    {
+      "type": 0,
+      "value": "Nous ne l’avons pas encore vérifié de bout en bout avec Grok Bot. S’il ne se connecte pas, la méthode peut être en cause, pas la valeur."
+    }
+  ],
+  "hostedAgents.wizard.holdNote": [
+    {
+      "type": 0,
+      "value": "Appuyez sur « C’est collé » pour pouvoir fermer la fenêtre."
+    }
+  ],
+  "hostedAgents.wizard.identityLead": [
+    {
+      "type": 0,
+      "value": "Un nouvel agent est créé avec ce nom."
+    }
+  ],
+  "hostedAgents.wizard.identityTitle": [
+    {
+      "type": 0,
+      "value": "Nommez l’agent"
+    }
+  ],
+  "hostedAgents.wizard.issuing": [
+    {
+      "type": 0,
+      "value": "Préparation du texte à coller."
+    }
+  ],
+  "hostedAgents.wizard.newValueLabel": [
+    {
+      "type": 0,
+      "value": "Nouvelle valeur de connexion"
+    }
+  ],
+  "hostedAgents.wizard.noChannels": [
+    {
+      "type": 0,
+      "value": "Aucun canal à choisir."
+    }
+  ],
+  "hostedAgents.wizard.noChannelsDetail": [
+    {
+      "type": 0,
+      "value": "Créez d’abord un canal."
+    }
+  ],
+  "hostedAgents.wizard.pairingLead": [
+    {
+      "type": 0,
+      "value": "La suite s’affiche dès que l’agent se connecte. Après votre accord, vous collerez une seconde fois."
+    }
+  ],
+  "hostedAgents.wizard.pairingTitle": [
+    {
+      "type": 0,
+      "value": "Collez ceci dans votre agent"
+    }
+  ],
+  "hostedAgents.wizard.pickChannel": [
+    {
+      "type": 0,
+      "value": "Choisissez au moins un canal."
+    }
+  ],
+  "hostedAgents.wizard.pickerLead": [
+    {
+      "type": 0,
+      "value": "Choisissez-en une pour reprendre où vous en étiez."
+    }
+  ],
+  "hostedAgents.wizard.pickerTitle": [
+    {
+      "type": 0,
+      "value": "Connexions en cours"
+    }
+  ],
+  "hostedAgents.wizard.presetLegend": [
+    {
+      "type": 0,
+      "value": "De quel agent s’agit-il ?"
+    }
+  ],
+  "hostedAgents.wizard.previewLabel": [
+    {
+      "type": 0,
+      "value": "Aperçu du texte à coller"
+    }
+  ],
+  "hostedAgents.wizard.promptNote": [
+    {
+      "type": 0,
+      "value": "La valeur est masquée ici et incluse à la copie. Vous ne pourrez plus la voir après avoir quitté cette fenêtre."
+    }
+  ],
+  "hostedAgents.wizard.promptTitle": [
+    {
+      "type": 0,
+      "value": "Texte à coller"
+    }
+  ],
+  "hostedAgents.wizard.railApprove": [
+    {
+      "type": 0,
+      "value": "Approuver"
+    }
+  ],
+  "hostedAgents.wizard.railLabel": [
+    {
+      "type": 0,
+      "value": "Étapes de connexion"
+    }
+  ],
+  "hostedAgents.wizard.railPaste": [
+    {
+      "type": 0,
+      "value": "Coller"
+    }
+  ],
+  "hostedAgents.wizard.railSwap": [
+    {
+      "type": 0,
+      "value": "Coller à nouveau"
+    }
+  ],
+  "hostedAgents.wizard.regenerate": [
+    {
+      "type": 0,
+      "value": "Obtenir une nouvelle valeur"
+    }
+  ],
+  "hostedAgents.wizard.regenerating": [
+    {
+      "type": 0,
+      "value": "Obtention d’une nouvelle valeur"
+    }
+  ],
+  "hostedAgents.wizard.scopesConnectOnly": [
+    {
+      "type": 0,
+      "value": "Il se connecte seulement. Il ne peut ni lire ni écrire."
+    }
+  ],
+  "hostedAgents.wizard.scopesNote": [
+    {
+      "type": 0,
+      "value": "Pour les modifier après la connexion, il faut se reconnecter."
+    }
+  ],
+  "hostedAgents.wizard.scopesTitle": [
+    {
+      "type": 0,
+      "value": "Autorisations"
+    }
+  ],
+  "hostedAgents.wizard.secretNote": [
+    {
+      "type": 0,
+      "value": "Vous ne pourrez plus voir ceci après avoir quitté cette fenêtre."
+    }
+  ],
+  "hostedAgents.wizard.stallNotReplaced": [
+    {
+      "type": 0,
+      "value": "Si vous n’avez pas collé le second texte, c’est peut-être la cause. Si vous l’avez perdu, appuyez sur « Obtenir une nouvelle valeur » pour recommencer."
+    }
+  ],
+  "hostedAgents.wizard.stallReplaced": [
+    {
+      "type": 0,
+      "value": "Vous l’avez collé, mais rien ne s’est connecté. Relancez l’agent et appuyez sur « Vérifier maintenant »."
+    }
+  ],
+  "hostedAgents.wizard.startChannelBlocked": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " ne peut pas être choisi pour le moment."
+    }
+  ],
+  "hostedAgents.wizard.startNew": [
+    {
+      "type": 0,
+      "value": "En connecter un autre"
+    }
+  ],
+  "hostedAgents.wizard.startNewNote": [
+    {
+      "type": 0,
+      "value": "Un agent de plus est créé."
+    }
+  ],
+  "hostedAgents.wizard.title": [
+    {
+      "type": 0,
+      "value": "Connecter un agent"
+    }
+  ],
+  "hostedAgents.wizard.valueOnly": [
+    {
+      "type": 0,
+      "value": "Voir seulement la valeur"
+    }
+  ],
+  "hostedAgents.wizard.waitingAppDetail": [
+    {
+      "type": 0,
+      "value": "L’app a déjà remplacé la valeur sur ce Mac. Ouvrez Claude Code une fois."
+    }
+  ],
+  "hostedAgents.wizard.waitingTitle": [
+    {
+      "type": 0,
+      "value": "En attente d’une connexion avec la nouvelle valeur."
     }
   ]
 };

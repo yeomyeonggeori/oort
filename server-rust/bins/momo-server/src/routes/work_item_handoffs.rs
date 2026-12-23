@@ -68,7 +68,9 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, epoch_ms, settle_db, workspace_scope, DbRejectable};
-use crate::routes::work_items::{checked_text_no_cf, person_session, DEFAULT_PAGE, MAX_PAGE};
+use crate::routes::work_items::{
+    checked_text_no_cf, person_session, DEFAULT_PAGE, MAX_PAGE, TITLE_ABOVE_FLOOR,
+};
 use crate::AppState;
 
 /// 받을 홈 채널 관리자가 없을 때 그 홈 채널 안에 남기는 안내 한 줄 (ADR-0222 F1.4).
@@ -125,22 +127,32 @@ pub(crate) fn settle_work_item_db<T>(
     outcome: DbRejectable<T>,
 ) -> Result<T, ApiError> {
     if let Err(ref error) = outcome {
-        if let Some(sqlstate) = retryable_lock_sqlstate(error) {
-            tracing::warn!(
-                context,
-                sqlstate,
-                code = CODE_WORK_ITEM_LOCK_CONFLICT,
-                "work-item path hit retryable lock/deadlock contention; answering retryable 409"
-            );
-            return Err(ApiError::coded(
-                StatusCode::CONFLICT,
-                CODE_WORK_ITEM_LOCK_CONFLICT,
-                "the resource is busy due to a concurrent update; please retry",
-            )
-            .with_retry_after(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS));
+        if let Some(conflict) = work_item_lock_conflict(context, error) {
+            return Err(conflict);
         }
     }
     settle_db(context, outcome)
+}
+
+/// The retryable 409 for a lock, deadlock or serialization failure; `None` for every other error.
+/// Message edit and delete answer with it too: they carry a work item's title along (ADR-0222 증보 K7),
+/// so they can meet a writer that holds the item and waits for the message.
+pub(crate) fn work_item_lock_conflict(context: &str, error: &DbError) -> Option<ApiError> {
+    let sqlstate = retryable_lock_sqlstate(error)?;
+    tracing::warn!(
+        context,
+        sqlstate,
+        code = CODE_WORK_ITEM_LOCK_CONFLICT,
+        "work-item path hit retryable lock/deadlock contention; answering retryable 409"
+    );
+    Some(
+        ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_WORK_ITEM_LOCK_CONFLICT,
+            "the resource is busy due to a concurrent update; please retry",
+        )
+        .with_retry_after(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS),
+    )
 }
 
 /// Thin realtime event emitted on each eligible home-channel manager's personal channel
@@ -1166,6 +1178,11 @@ async fn eligible_handoff_recipients_excluding_in_tx(
 }
 
 /// Query candidate recipients for `home_channel_id` excluding `departed_member_id`.
+///
+/// Not judged by `membership.history_from_seq`, nor is `is_eligible_work_item_assignee_in_tx` (#8071 review
+/// r1 L4). Today only leaving a 1:1 writes that floor and no work item lives in a DM. **When a channel
+/// member can get a floor** (guests' history, ADR-0219), both must also ask
+/// `work_items::TITLE_ABOVE_FLOOR`: the notice carries the item's number.
 pub async fn eligible_handoff_recipients_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1797,10 +1814,11 @@ pub async fn submit_work_item_question_in_tx(
         lock_member_for_handoff_serialization_in_tx(&mut sp, workspace_id, candidate).await?;
 
         let item: Option<(i64, Uuid, String, Uuid)> = sqlx::query_as(
+            // A question is posted in the home channel; an item of a project has none (ADR-0236 D1).
             "SELECT number, home_channel_id, state, assignee_member_id \
                FROM work_item \
-              WHERE workspace_id = $1 AND id = $2 \
-              FOR UPDATE",
+              WHERE workspace_id = $1 AND id = $2 AND home_channel_id IS NOT NULL \
+              FOR NO KEY UPDATE",
         )
         .bind(workspace_id)
         .bind(input.work_item_id)
@@ -2049,6 +2067,10 @@ fn parse_limit(raw: Option<&str>) -> Result<i64, ApiError> {
 /// Full person app session only. Re-verifies current active membership in each non-archived home
 /// channel on every read (ADR-0222 F1.3 · Acceptance #6) and works even while the dispatch switch
 /// is turned off so pre-existing handoffs remain readable (Acceptance #9).
+///
+/// The row names the item's title, so it is shown only while the item still lives in the channel the
+/// handoff was opened in: an item that moved to a project is that project's people's to see, and its old
+/// handoffs are in no list and no count (ADR-0236 「데이터 계약」, #8191).
 pub async fn list_handoffs(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -2069,7 +2091,7 @@ pub async fn list_handoffs(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let ws_role = active_workspace_role(conn, workspace_id, viewer).await?;
-                let rows = sqlx::query(
+                let rows = sqlx::query(&format!(
                     "SELECT h.id, h.work_item_id, w.number, h.home_channel_id, w.title, \
                             w.state AS work_item_state, w.assignee_member_id, \
                             h.departed_member_id, h.departure_kind, h.status, \
@@ -2082,6 +2104,7 @@ pub async fn list_handoffs(
                        FROM work_item_handoff h \
                        JOIN work_item w \
                          ON w.workspace_id = h.workspace_id AND w.id = h.work_item_id \
+                        AND w.home_channel_id = h.home_channel_id \
                        JOIN channel c \
                          ON c.workspace_id = h.workspace_id AND c.id = h.home_channel_id \
                         AND c.archived_at IS NULL \
@@ -2092,11 +2115,12 @@ pub async fn list_handoffs(
                          ON v.workspace_id = h.workspace_id AND v.id = ms.member_id \
                         AND v.status = 'active' AND v.deleted_at IS NULL \
                       WHERE h.workspace_id = $1 \
+                        AND {TITLE_ABOVE_FLOOR} \
                         AND ($3::uuid IS NULL OR h.home_channel_id = $3) \
                         AND ($4::text IS NULL OR h.status = $4) \
                       ORDER BY h.created_at DESC, h.id DESC \
                       LIMIT $5",
-                )
+                ))
                 .bind(workspace_id)
                 .bind(viewer)
                 .bind(channel_id)
@@ -2169,7 +2193,8 @@ pub async fn list_handoffs(
 ///
 /// Full person app session only. Re-verifies active membership in the non-archived home channel
 /// on every read (ADR-0222 F1.3 · F1.4 · Acceptance #3 · #6): if a recipient loses membership in
-/// `home_channel_id` after being notified, that item disappears with 0 bytes of title exposed.
+/// `home_channel_id` after being notified, that item disappears with 0 bytes of title exposed. So does an
+/// item that no longer lives in that channel (see [`list_handoffs`]).
 pub async fn list_notifications(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -2190,7 +2215,7 @@ pub async fn list_notifications(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let ws_role = active_workspace_role(conn, workspace_id, viewer).await?;
-                let rows = sqlx::query(
+                let rows = sqlx::query(&format!(
                     "SELECT n.id, n.handoff_id, n.work_item_id, w.number, n.home_channel_id, \
                             w.title, w.state AS work_item_state, w.assignee_member_id, \
                             h.departed_member_id, h.departure_kind, h.status AS handoff_status, \
@@ -2204,6 +2229,7 @@ pub async fn list_notifications(
                          ON h.workspace_id = n.workspace_id AND h.id = n.handoff_id \
                        JOIN work_item w \
                          ON w.workspace_id = n.workspace_id AND w.id = n.work_item_id \
+                        AND w.home_channel_id = n.home_channel_id \
                        JOIN channel c \
                          ON c.workspace_id = n.workspace_id AND c.id = n.home_channel_id \
                         AND c.archived_at IS NULL \
@@ -2214,12 +2240,13 @@ pub async fn list_notifications(
                          ON v.workspace_id = n.workspace_id AND v.id = ms.member_id \
                         AND v.status = 'active' AND v.deleted_at IS NULL \
                       WHERE n.workspace_id = $1 \
+                        AND {TITLE_ABOVE_FLOOR} \
                         AND n.recipient_member_id = $2 \
                         AND ($3::uuid IS NULL OR n.home_channel_id = $3) \
                         AND ($4::text IS NULL OR h.status = $4) \
                       ORDER BY n.created_at DESC, n.id DESC \
                       LIMIT $5",
-                )
+                ))
                 .bind(workspace_id)
                 .bind(viewer)
                 .bind(channel_id)

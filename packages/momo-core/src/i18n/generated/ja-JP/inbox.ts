@@ -2,6 +2,18 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "inbox.approval.alreadyApproved": [
+    {
+      "type": 0,
+      "value": "すでに承認として記録されていました。"
+    }
+  ],
+  "inbox.approval.alreadyRejected": [
+    {
+      "type": 0,
+      "value": "すでに拒否として記録されていました。"
+    }
+  ],
   "inbox.approval.phoneConfirmApprove": [
     {
       "type": 0,
@@ -30,6 +42,112 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "やることタブで承認または拒否できます。"
+    }
+  ],
+  "inbox.approval.receiptApproved": [
+    {
+      "type": 0,
+      "value": "承認を記録しました。"
+    }
+  ],
+  "inbox.approval.receiptCancelled": [
+    {
+      "type": 0,
+      "value": "このリクエストは取り消されていました。"
+    }
+  ],
+  "inbox.approval.receiptExpired": [
+    {
+      "type": 0,
+      "value": "決定前に期限が切れ、期限切れとして記録されました。"
+    }
+  ],
+  "inbox.approval.receiptRejected": [
+    {
+      "type": 0,
+      "value": "拒否を記録しました。"
+    }
+  ],
+  "inbox.renotify.metaLine": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんがもう一度通知しました · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "inbox.renotify.previewFallback": [
+    {
+      "type": 0,
+      "value": "メンションされたメッセージを開きます"
+    }
+  ],
+  "inbox.renotify.rowAriaLabel": [
+    {
+      "type": 1,
+      "value": "section"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "inbox.renotify.sectionTitle": [
+    {
+      "type": 0,
+      "value": "再通知"
+    }
+  ],
+  "inbox.renotify.sourceMention": [
+    {
+      "type": 0,
+      "value": "メンション · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
     }
   ],
   "inbox.row.agentActorAria": [
@@ -360,6 +478,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " · 自分の依頼"
+    }
+  ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "エージェントを一時停止"
+    }
+  ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "人にログインを任せる"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "メッセージを送信"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "作業セッションを再開"
     }
   ]
 };

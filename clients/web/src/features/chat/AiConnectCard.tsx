@@ -33,6 +33,7 @@ import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Skeleton } from "@/features/common/States";
 import { MESSAGE_AVATAR_GUTTER_CLASS } from "@/features/timeline/spacing";
+import type { CommandSuggestSlotCard } from "@/features/timeline/commandSuggestSlot";
 import { IS_TAURI } from "@/lib/env";
 import { openExternalUrl } from "@/lib/tauri";
 import { AiLogo, AiPill, AiSource, CheckNumbers, CheckSentence } from "@/features/settings/aiAccountsParts";
@@ -65,11 +66,10 @@ import {
   type CommandSuggestCard,
 } from "@momo/core/features/timeline/commandSuggest";
 import { useLocalHarnessWatch } from "@/features/welcome/useLocalHarnessWatch";
-import {
-  HarnessLoginDialog,
-  type HarnessLoginFixture,
-} from "@/features/welcome/harnessLogin/HarnessLoginDialog";
+import { lazyDialog } from "@/features/common/lazyDialog";
+import type { HarnessLoginFixture } from "@/features/welcome/harnessLogin/HarnessLoginDialog";
 import { useRegisterContext } from "@/features/welcome/harnessLogin/useRegisterContext";
+import { SuggestingAgentFace } from "./SuggestingAgentFace";
 import {
   isRegisterPose,
   registerPoseFixture,
@@ -77,6 +77,11 @@ import {
 } from "@/features/welcome/harnessLogin/registerFixtures";
 import { START_CREATE_KEY } from "@momo/core/features/onboarding/subscriptionRegister";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
+
+const HarnessLoginDialog = lazyDialog(
+  () => import("@/features/welcome/harnessLogin/HarnessLoginDialog").then((m) => m.HarnessLoginDialog),
+  { isOpen: (props) => props.harness !== null, close: (props) => props.onClose() }
+);
 
 // Reading this as: agent card family (local tool card at the timeline tail) for
 // internal team users on web+Tauri, density 6/10, motion 2/10.
@@ -167,6 +172,7 @@ interface RowResult {
 
 /** 시안 `.row`: 로고 · 이름(출처 알약) · 상태 알약 · 행동 하나, 그 밑에 결과 줄. */
 function CardRow({
+  tool,
   mark,
   name,
   source,
@@ -182,6 +188,7 @@ function CardRow({
   pillKey,
   wrapSub = false,
 }: {
+  tool?: string;
   mark: string;
   name: string;
   source: string;
@@ -211,7 +218,7 @@ function CardRow({
       data-testid={testId}
     >
       <span data-slot="logo">
-        <AiLogo mark={mark} small />
+        <AiLogo tool={tool} mark={mark} small />
       </span>
       <span data-slot="name" className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink">
@@ -363,7 +370,7 @@ export function AiConnectCard({
       {/* 메시지 행의 아바타 거터와 같은 자리를 비워 카드가 본문 줄에 선다. 거터 폭은 대화 밀도가 28/32/36으로 바꾸므로
           손으로 쓴 w-8이 아니라 메시지 행이 읽는 같은 상수다(#4189): 아니면 밀도를 바꿀 때 카드만 본문에서 4px 어긋난다. */}
       <div className={cn("shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)} aria-hidden="true" />
-      <div className="ai-card min-w-0 flex-1 overflow-hidden rounded-2xl border border-dashed border-line-strong bg-surface shadow-sm">
+      <div className="ai-card min-w-0 flex-1 overflow-hidden rounded-2xl border border-dashed border-line-strong bg-surface">
         <div className="flex min-w-0 items-center gap-2 border-b border-line px-3 py-2">
           <Plug className="size-4 shrink-0 text-icon" aria-hidden="true" />
           <h3
@@ -446,8 +453,9 @@ export function AiConnectSuggestion({
   directory,
   channelId,
   rootId,
+  authorMemberId,
 }: {
-  card: CommandSuggestCard;
+  card: CommandSuggestSlotCard;
   viewerMemberId: string | undefined;
   /** 「운영자에게 부탁하기」가 멘션할 운영자를 찾는 멤버 목록. */
   directory: Directory;
@@ -455,8 +463,11 @@ export function AiConnectSuggestion({
   channelId: string;
   /** 스레드 답글이면 그 뿌리: 멘션은 채널이 아니라 그 스레드 입력창에 심는다. */
   rootId?: string | undefined;
+  /** 제안한 에이전트(머리의 얼굴). */
+  authorMemberId?: string;
 }) {
-  const isTarget = commandSuggestViewer(card, viewerMemberId, false) === "target";
+  const isCommand = card.kind === "command_suggest";
+  const isTarget = isCommand && commandSuggestViewer(card, viewerMemberId, false) === "target";
   const operatorQuery = useQuery({
     queryKey: TEAM_QUERY_KEY,
     queryFn: fetchProviderLink,
@@ -465,8 +476,9 @@ export function AiConnectSuggestion({
     // 403(비운영자)은 데이터가 없는 채로 남는다. virtuoso가 행을 다시 세울 때마다
     // 다시 묻지 않게 한다(design-review #2948 M: `routing/capability.ts`와 같은 규율).
     retryOnMount: false,
-    enabled: card.shape === "ok" && !isTarget,
+    enabled: isCommand && card.shape === "ok" && !isTarget,
   });
+  if (!isCommand) return null;
   const viewer = commandSuggestViewer(card, viewerMemberId, operatorQuery.isSuccess);
   if (viewer === "target") {
     return <SuggestedCard
@@ -475,6 +487,7 @@ export function AiConnectSuggestion({
         channelId={channelId}
         rootId={rootId}
         viewerMemberId={viewerMemberId}
+        authorMemberId={authorMemberId}
       />;
   }
   return <SuggestionLine card={card} operator={viewer === "operator"} />;
@@ -513,7 +526,7 @@ function SuggestionLine({ card, operator }: { card: CommandSuggestCard; operator
       {operator && open && (
         <div
           id={panelId}
-          className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+          className="min-w-0 overflow-hidden rounded-2xl card-edge bg-surface shadow-sm"
           data-testid="ai-suggest-team-panel"
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -537,12 +550,14 @@ function SuggestedCard({
   channelId,
   rootId,
   viewerMemberId,
+  authorMemberId,
 }: {
   card: CommandSuggestCard;
   directory: Directory;
   channelId: string;
   rootId: string | undefined;
   viewerMemberId: string | undefined;
+  authorMemberId: string | undefined;
 }) {
   const navigate = useNavigate();
   const { workspaceId } = useSession();
@@ -578,7 +593,7 @@ function SuggestedCard({
   return (
     <section
       aria-labelledby={headingId}
-      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+      className="ai-card mt-2 min-w-0 overflow-hidden rounded-2xl card-edge bg-surface shadow-sm"
       data-testid="ai-suggest"
       data-viewer="target"
       data-focus={focus ?? "all"}
@@ -594,12 +609,7 @@ function SuggestedCard({
       {/* 좁은 폭에서는 칩과 「설정에서 열기」가 다음 줄로 내려간다: 제안한 에이전트의
           이름이 잘리지 않는 것이 먼저다(design-review #2948 B1). */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2">
-        <span
-          aria-hidden="true"
-          className="grid size-6 shrink-0 place-items-center rounded-sm bg-agent-soft text-timestamp font-bold text-agent"
-        >
-          {initial}
-        </span>
+        <SuggestingAgentFace memberId={authorMemberId} directory={directory} initial={initial} />
         <h3 id={headingId} className="min-w-0 break-keep text-meta font-semibold text-agent">
           {commandSuggestHead(formatMessage, card)}
         </h3>
@@ -833,6 +843,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
           return (
             <CardRow
               key={id}
+              tool={id}
               mark={formatMessage(AI_CONNECT_ROW_COPY[id].markKey)}
               name={label}
               source={formatMessage("chat.aiCard.subscription")}
@@ -848,6 +859,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
         })}
         {only === null && (
           <CardRow
+            tool="grok"
             mark="G"
             name={LOCAL_TOOL_NAME.grok}
             source={formatMessage("chat.aiCard.subscription")}

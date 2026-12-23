@@ -2395,7 +2395,9 @@
         timed_out, cancelled), durationMs once finished, resultMessageId (the
         agent's newest text message of the run; the id only) and agentReported
         (the closed code-task result the agent reported, ADR-0162 증보 5 C1 and
-        C2, never verified by the server). A mention run's requestedBy is the
+        C2, never verified by the server), and hasWorkItem with workItemNumber
+        (ADR-0222 증보 2026-12-22 K6; the number only when the caller can see that
+        work item). A mention run's requestedBy is the
         person who wrote the mention. who=mine narrows the page to rows the
         caller asked for (requestedBy) or owns (session owner), inside the same
         visibility; who=team (the default) is the whole visible set. A page
@@ -5124,6 +5126,16 @@
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `work_item_lock_conflict`: a work item titled by this message was being written at the
+            same moment. Nothing changed; retry after `Retry-After`.
+          headers:
+            Retry-After:
+              schema: {type: integer, minimum: 1}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [messages]
@@ -5132,7 +5144,8 @@
       description: >
         The tombstone keeps the original seq but sets body to null. The original
         body is not copied into audit detail. Repeating an already-completed
-        delete returns the same tombstone without another outbox event.
+        delete returns the same tombstone without another outbox event. A work item
+        titled by this message keeps a fixed word instead (`titleSource: removed`).
       security:
         - bearerAuth: []
       parameters:
@@ -5160,6 +5173,16 @@
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "404":
           description: Message not found.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `work_item_lock_conflict`: a work item titled by this message was being written at the
+            same moment. Nothing changed; retry after `Retry-After`.
+          headers:
+            Retry-After:
+              schema: {type: integer, minimum: 1}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -5949,6 +5972,7 @@
         read or written**: only `clientMsgId`, `rootId`, `replyToId`, `body` and
         `type` (absent, or exactly `text`). Any other key — `props`, `runId`,
         `attachmentIds`, `routing`, `signature`, `stream`, `harnessRefine`, `apps`,
+        `expressionMake`,
         a `sentVia`, or a key added to this schema later — and any other `type`
         (`null` included) is 400 `dev_field_not_allowed`, with a fixed sentence
         that does not repeat the refused key. A body that is not one JSON object,
@@ -5995,7 +6019,10 @@
             (ADR-0113 증보 3 F5) — an `apps` list the sender may not use: an
             agent or system author, an app that is not an installed and enabled
             official app, more than three distinct ids, or a list longer than 16
-            entries as sent (repeats included). Nothing is stored. For a
+            entries as sent (repeats included) — or, with `error.code =
+            expression_make_not_allowed` (ADR-0218 §22), an `expressionMake: true`
+            that is not a person's own app session sending words alone. Nothing is
+            stored. For a
             developer token also (ADR-0216 R12): `error.code`
             `dev_field_not_allowed` for a key outside its allow-list or a `type`
             other than `text`, and a code-less 400 for a body that is not one JSON
@@ -9612,3 +9639,632 @@
         '401': {description: Authentication required.}
         '403': {description: Active profile owner full human app session required.}
         '404': {description: Profile not found.}
+  /v1/workspaces/{workspaceId}/projects:
+    post:
+      tags: [project]
+      operationId: createProject
+      summary: Create a project; the caller leads it.
+      description: >
+        ADR-0236 D3 · D5 (#8123). Any active non-guest person on their full app session. The project
+        starts with the five stages of the chosen template: agent stages are open to whichever usable
+        side takes them first, and the confirmation stage belongs to each work item's assignee. Every
+        project route answers 404 unless the operator sets `MOMO_PROJECTS_ENABLED=true`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateProjectRequest'}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: Invalid name, goal or template.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or a workspace guest.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Projects are switched off.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+    get:
+      tags: [project]
+      operationId: listProjects
+      summary: The projects the caller is a member of, newest first.
+      description: >
+        ADR-0236 D2 (#8123). Only projects where the caller holds a current seat as an active non-guest
+        person. A workspace admin sees no other project here, by name or by count.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: state, in: query, required: false, schema: {type: string, enum: [active, archived], default: active}}
+        - {name: cursor, in: query, required: false, description: 'The `nextCursor` of the page before.', schema: {type: string, format: uuid}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectListResponse'}
+        '400':
+          description: Unknown query key or value.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Projects are switched off.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/workspaces/{workspaceId}/projects/leaderless:
+    get:
+      tags: [project]
+      operationId: listLeaderlessProjects
+      summary: Projects with no active lead, for a workspace admin.
+      description: >
+        ADR-0236 D3 (#8123). The one exception to member-only reading: the name and the remaining people,
+        nothing about the work. An archived project is listed too while a person still holds a seat, so
+        that someone can take people out of it (#8191); with nobody left it is not named.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: The projects.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeaderlessProjectsResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a workspace admin''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Projects are switched off.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}:
+    get:
+      tags: [project]
+      operationId: getProject
+      summary: One project with its people, agents, stages and milestones.
+      description: >
+        ADR-0236 D2 (#8123). Members only; anyone else, a workspace admin included, gets the bytes of an
+        unknown id. An archived project stays readable.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The project.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown, unseen or another workspace''s project, or projects are switched off. One body for all.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    patch:
+      tags: [project]
+      operationId: updateProject
+      summary: Change or archive a project.
+      description: >
+        ADR-0236 D1 · D13 (#8123). A lead only. Archiving is one way: an archived project is read only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateProjectRequest'}
+      responses:
+        '200':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: Unknown field, invalid value or an empty body.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown, unseen or another workspace''s project, or projects are switched off. One body for all.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The project is archived (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/lead:
+    post:
+      tags: [project]
+      operationId: restoreProjectLead
+      summary: Give a project without an active lead a lead again.
+      description: >
+        ADR-0236 D3 (#8123). A workspace admin only, and only while the project has no active lead. The
+        admin names one of the remaining active people. They may name themselves only when they are the
+        one active person left, or when nobody holds a seat any more; a suspended person or a guest still
+        holds one. A project that has an active lead answers the same 404 as an unknown id. An archived
+        project gets a remaining person the same way, but an admin never steps into one nobody is left in:
+        that is the 404 too (#8191).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectMemberRequest'}
+      responses:
+        '204': {description: Done.}
+        '400':
+          description: Invalid body.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a workspace admin''s full app session, or this person cannot be put in charge.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown, unseen or another workspace''s project, or projects are switched off. One body for all.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Busy with a concurrent change; carries `Retry-After`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/members:
+    post:
+      tags: [project]
+      operationId: addProjectMember
+      summary: Add a person, or an agent the project may use.
+      description: >
+        ADR-0236 D3 · D4 (#8123). A lead only. The target is an active non-guest person, or an agent the
+        caller can call right now; every other id answers one 404. A seat grants no permission. Someone
+        who left comes back as a plain member, with their connections still blocked if they were.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectMemberRequest'}
+      responses:
+        '200':
+          description: Already a member; nothing was written.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: Invalid body.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Unknown or unseen project, or a member who cannot be added.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The project is archived (`project_archived`) or has 50 members (`project_full`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/members/{memberId}:
+    patch:
+      tags: [project]
+      operationId: updateProjectMember
+      summary: 'Change a member''s role, or stop using their connections here.'
+      description: >
+        ADR-0236 D3 · D4 (#8123). A lead only. A lead is an active person. A project keeps at least one
+        active lead; a suspended lead or one turned guest does not count. `connectionsBlocked` is kept on
+        the person, so it also covers developer connections they make later.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: memberId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateProjectMemberRequest'}
+      responses:
+        '200':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: 'Invalid body, an agent as lead, or an agent''s connections.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Unknown or unseen project, or not a member of it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Archived (`project_archived`), or the last active lead (`project_last_lead`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+    delete:
+      tags: [project]
+      operationId: removeProjectMember
+      summary: Remove a member, or leave.
+      description: >
+        ADR-0236 D3 (#8123). A lead removes anyone; a person may remove themselves. A stage that named the
+        member keeps the name and reads `available: false`. Both still work on an archived project, for
+        people (#8191); nobody can be added back to one.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: memberId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Removed.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Unknown or unseen project, or not a member of it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The last active lead (`project_last_lead`), or an agent of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/stages:
+    post:
+      tags: [project]
+      operationId: createProjectStage
+      summary: Add a stage to the flow.
+      description: >
+        ADR-0236 D5 (#8191). A lead only. At the end unless `position` says where; the others move over. An
+        item already past the place of a new person stage meets it before it goes any further.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateProjectStageRequest'}
+      responses:
+        '201':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: 'Invalid body or position, or a handler who cannot take the stage.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown, unseen or another workspace''s project, or projects are switched off. One body for all.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Archived (`project_archived`), or 20 stages (`project_full`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/stages/{stageId}:
+    patch:
+      tags: [project]
+      operationId: updateProjectStage
+      summary: Rename or move a stage, or change who takes it.
+      description: >
+        ADR-0236 D5 (#8123, #8191). A lead only, the person who confirms a stage included. The agent, the
+        connection's owner and the person named must be current members who can take the stage.
+        A confirmation waiting there is never passed by this: before the stage changes it is returned.
+        For another person who confirms, the stage opens again for them. When the stage is moved or turns
+        from a person's into an agent's or back, its items stop (`flow.halt` = `flow`) until a lead says
+        where they stand. A stage that moves changes places with every stage it passes: what waits for a
+        confirmation there is returned as well, what asked first stops for the lead, and the confirmations
+        already given there no longer count, on open and on finished items.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateProjectStageRequest'}
+      responses:
+        '200':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: Invalid body, or a handler who cannot take the stage.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Unknown or unseen project, or no such stage in it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The project is archived (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+    delete:
+      tags: [project]
+      operationId: removeProjectStage
+      summary: Take a stage out of the flow.
+      description: >
+        ADR-0236 D5 (#8191). A lead only. What stands there is returned (`flow_changed`), not passed, and
+        those items stop until a lead says where they stand. The history of the stage stays.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: 'A malformed id.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown or unseen project, or no such stage in it.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Archived (`project_archived`), or the only stage left (`project_last_stage`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/stages/{stageId}/impact:
+    get:
+      tags: [project]
+      operationId: getProjectStageImpact
+      summary: How many items a change of this stage meets.
+      description: >
+        ADR-0236 D5 (#8191). For the window that asks before the flow changes. Any person of the project;
+        never by person.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: position, in: query, required: false, description: 'Where the stage would move. The counts are then of every stage it passes too.', schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectStageImpactResponse'}
+        '400':
+          description: 'A malformed id or position.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown or unseen project, or no such stage in it.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/milestones:
+    post:
+      tags: [project]
+      operationId: createProjectMilestone
+      summary: Add a milestone at the end.
+      description: >
+        ADR-0236 D6 (#8123). A lead only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateProjectMilestoneRequest'}
+      responses:
+        '201':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: Invalid name or date.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown, unseen or another workspace''s project, or projects are switched off. One body for all.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Archived (`project_archived`), or 100 milestones (`project_full`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/milestones/{milestoneId}:
+    patch:
+      tags: [project]
+      operationId: updateProjectMilestone
+      summary: Rename, date or move a milestone.
+      description: >
+        ADR-0236 D6 (#8123). A lead only. The others move over; `null` clears the date.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: milestoneId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateProjectMilestoneRequest'}
+      responses:
+        '200':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: Invalid body or position.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Unknown or unseen project, or no such milestone in it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The project is archived (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}

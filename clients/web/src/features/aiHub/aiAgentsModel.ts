@@ -170,6 +170,13 @@ function ownerLabelFor(
   return null;
 }
 
+/** 같은 서버의 Hermes는 자기가 로그인한 구독으로 답한다. 연결 목록에 없다고 팀 키라고 말하지 않는다(#8108). */
+function withHermesBrain(formatMessage: FormatMessage, agent: RosterMember, labels: AiAgentLabels): AiAgentLabels {
+  return resolveAgentExecutionPlaceKind(agent) === "same_server"
+    ? { ...labels, brain: formatMessage("aiHub.hermes.brain"), cost: formatMessage("aiHub.hermes.brain") }
+    : labels;
+}
+
 function buildAgentRow(
   formatMessage: FormatMessage,
   agent: RosterMember,
@@ -182,7 +189,7 @@ function buildAgentRow(
     factsFor(agent, conn, connectionsKnown, viewerHumanId),
     { humanId: viewerHumanId }
   );
-  const labels = aiAgentLabels(formatMessage, classification);
+  const labels = withHermesBrain(formatMessage, agent, aiAgentLabels(formatMessage, classification));
   const mark = classification.harness
     ? classification.harness === "codex"
       ? "X"
@@ -327,6 +334,23 @@ export function createKindOptions(formatMessage: FormatMessage, input: CreateKin
     },
     { id: "external", ...kind("external"), ...external },
   ];
+}
+
+/**
+ * 에이전트 상세의 「쓰는 AI」(#8108): 개요의 이름 줄에서 뺀 말을 상세가 말한다. 표와 같은 판정이고, 남의 개인 연결 상세는 가린다.
+ * 모르면 null.
+ */
+export function agentBrainLabel(
+  formatMessage: FormatMessage,
+  agent: RosterMember,
+  connections: readonly HostedAgentConnection[] | null,
+  viewerHumanId: string
+): string | null {
+  const conn = connections?.find((row) => row.agentMemberId.toLowerCase() === agent.id.toLowerCase());
+  const classification = classifyAiAgent(factsFor(agent, conn, connections !== null, viewerHumanId), {
+    humanId: viewerHumanId,
+  });
+  return withHermesBrain(formatMessage, agent, aiAgentLabels(formatMessage, classification)).brain;
 }
 
 /**

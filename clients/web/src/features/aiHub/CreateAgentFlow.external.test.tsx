@@ -106,7 +106,10 @@ describe("CreateAgentFlow 외부 프리셋 (#3523)", () => {
     expect(q("external-preset-grok")?.getAttribute("data-recommended")).toBeNull();
     expect(q("external-preset-grok-badge")).toBeNull();
     expect(q("external-preset-dots")?.getAttribute("aria-disabled")).toBe("true");
-    expect(q("external-preset-dots-badge")?.textContent).toBe("곧 지원");
+    // 회색 「곧 지원」 표지 대신 자물쇠와 까닭 한 줄이 말한다(#8108).
+    expect(q("external-preset-dots-badge")).toBeNull();
+    expect(q("external-preset-dots")?.querySelector("svg")).not.toBeNull();
+    expect(q("external-preset-dots")?.textContent).toContain("아직 연결할 수 없어요.");
     act(() => fireEvent.click(q("external-preset-dots") as HTMLElement));
     expect(q("fake-wizard")).toBeNull();
     expect(q("external-preset-picker")).not.toBeNull();

@@ -31,6 +31,7 @@ export const messageKeys = [
   "memoryGrantsAdmin.field.executionPlace",
   "memoryGrantsAdmin.field.managedBy",
   "memoryGrantsAdmin.field.model",
+  "memoryGrantsAdmin.field.modelName",
   "memoryGrantsAdmin.field.owner",
   "memoryGrantsAdmin.notice.openListAction",
   "memoryGrantsAdmin.notice.revokeButton",
@@ -63,6 +64,7 @@ export const messageKeys = [
   "memoryGrantsAdmin.switch.ariaLabel",
   "memoryGrantsAdmin.value.callableAnyone",
   "memoryGrantsAdmin.value.callableOnlyPerson",
+  "memoryGrantsAdmin.value.modelNamed",
   "memoryGrantsAdmin.value.noOwner",
   "memoryGrantsAdmin.value.ownerComputer",
   "memoryGrantsAdmin.value.personName"
@@ -114,6 +116,7 @@ export const argumentSpecs = {
   "memoryGrantsAdmin.field.executionPlace": {},
   "memoryGrantsAdmin.field.managedBy": {},
   "memoryGrantsAdmin.field.model": {},
+  "memoryGrantsAdmin.field.modelName": {},
   "memoryGrantsAdmin.field.owner": {},
   "memoryGrantsAdmin.notice.openListAction": {},
   "memoryGrantsAdmin.notice.revokeButton": {},
@@ -169,6 +172,9 @@ export const argumentSpecs = {
   "memoryGrantsAdmin.value.callableOnlyPerson": {
     "name": "string"
   },
+  "memoryGrantsAdmin.value.modelNamed": {
+    "name": "string"
+  },
   "memoryGrantsAdmin.value.noOwner": {},
   "memoryGrantsAdmin.value.ownerComputer": {
     "name": "string"
@@ -210,6 +216,7 @@ export interface MessageArgs {
   "memoryGrantsAdmin.field.executionPlace": Record<string, never>;
   "memoryGrantsAdmin.field.managedBy": Record<string, never>;
   "memoryGrantsAdmin.field.model": Record<string, never>;
+  "memoryGrantsAdmin.field.modelName": Record<string, never>;
   "memoryGrantsAdmin.field.owner": Record<string, never>;
   "memoryGrantsAdmin.notice.openListAction": Record<string, never>;
   "memoryGrantsAdmin.notice.revokeButton": Record<string, never>;
@@ -242,6 +249,7 @@ export interface MessageArgs {
   "memoryGrantsAdmin.switch.ariaLabel": { name: string };
   "memoryGrantsAdmin.value.callableAnyone": Record<string, never>;
   "memoryGrantsAdmin.value.callableOnlyPerson": { name: string };
+  "memoryGrantsAdmin.value.modelNamed": { name: string };
   "memoryGrantsAdmin.value.noOwner": Record<string, never>;
   "memoryGrantsAdmin.value.ownerComputer": { name: string };
   "memoryGrantsAdmin.value.personName": { name: string };

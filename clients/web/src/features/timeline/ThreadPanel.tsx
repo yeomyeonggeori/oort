@@ -10,7 +10,8 @@ import {
   type Message,
   type ThreadReadState,
 } from "@momo/core/lib/api";
-import type { Directory } from "@/features/workspace/useWorkspace";
+import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
+import { useVisibleOriginRefs } from "./OriginRefLine";
 import type { OpenWorkSession } from "@/features/work/openWorkSession";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBox";
@@ -34,6 +35,8 @@ import { overlayOwnsEscape } from "@/design/ui/escapeLayer";
 import { PANEL_MOTION } from "@/design/motion";
 import { cn } from "@/design/lib/cn";
 import { IconButton } from "@/design/ui/icon-button";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
+import { usePaneOverlaysRoute } from "@/features/settings/appearance/tryOnSlot";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { useDocumentForeground } from "@/features/chat/useChannelViewingBeat";
 import { THREAD_REPLIES_LEAD_CLASS } from "./spacing";
@@ -43,7 +46,12 @@ import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { runStatusForMessage } from "./runStatus";
 import type { RequestThreadLanding } from "./useRequestThreadLanding";
-import { watchForMessageId } from "@/features/inbox/anchor";
+import { messageIdSelector, watchForMessageId } from "@/features/inbox/anchor";
+import { ConversationFindBar } from "@/features/search/ConversationFindBar";
+import { FIND_THREAD_MAX_PAGES } from "@/features/search/conversationFindModel";
+import { FindHighlightContext, revealFindMatch } from "@/features/search/findHighlight";
+import { isFindKey, useFindShortcut } from "@/features/search/useFindShortcut";
+import { useThreadFind } from "@/features/search/useThreadFind";
 import { viewThread } from "@/features/notifications/viewedThread";
 import type { RealtimeHandle } from "@/lib/realtime";
 import { followOnReplyHint } from "@momo/core/features/timeline/threadFollow";
@@ -83,6 +91,8 @@ type ThreadPanelProps = {
   directory: Directory;
   /** 답글 컴포저의 `#` 후보 (#1930). 채널 컴포저와 같은 목록을 내려 준다. */
   channels: Channel[];
+  /** 출처 줄 풀이 채널 목록(서버가 내준 범위, 보관 채널·DM 포함, #7841). */
+  originChannels?: readonly Channel[];
   /**
    * B11 — the same actions the channel row offers, so a reply is edited,
    * deleted and reacted to exactly where it is read. Omitted by the work
@@ -96,6 +106,8 @@ type ThreadPanelProps = {
   onJumpToMessage?: (messageId: string, seq: number | null) => void;
   /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
   isChannelActiveMember?: boolean;
+  /** Host-verified active participation in the current conversation (channels and DMs) for origin-ref resolution (ADR-0226 D5, #7841). */
+  canResolveOriginRefs?: boolean;
   /** Optional host-verified signal control/raw callbacks (closed when absent, ADR-0235 D5). */
   signalHandlers?: HostSignalHandlers;
   /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
@@ -165,12 +177,14 @@ function ThreadPanelFrame({
   root,
   directory,
   channels,
+  originChannels,
   actions,
   reactions,
   pins,
   onOpenWorkSession,
   onJumpToMessage,
   isChannelActiveMember,
+  canResolveOriginRefs,
   signalHandlers,
   signalStates,
   onClose: closePanel,
@@ -219,14 +233,18 @@ function ThreadPanelFrame({
   }, [isPresent, reduceMotion, safeToRemove]);
   const queryClient = useQueryClient();
   const queryKey = useMemo(() => ["thread", workspaceId, channelId, root.id], [workspaceId, channelId, root.id]);
+  // 이 루트에서 찾기(#6676)를 열었으면 그 뒤의 읽기는 답글을 끝까지 걷는다: 새 답글로 목록을 다시 읽어도 찾던 답글이 빠지지 않는다.
+  const readAllForRoot = useRef<string | null>(null);
   const query = useQuery({
     queryKey,
     queryFn: async () => {
       let page = await fetchThreadReplies(workspaceId, channelId, root.id);
-      if (!requestLanding || requestLanding.rootId.toLowerCase() !== root.id.toLowerCase()) return page;
+      const readAll = readAllForRoot.current === root.id;
+      const landingId = requestLanding?.rootId.toLowerCase() === root.id.toLowerCase() ? requestLanding.messageId.toLowerCase() : null;
+      if (!readAll && landingId === null) return page;
       const messages = [...page.messages];
       const cursors = new Set<number>();
-      for (let index = 1; index < 8 && !messages.some((message) => message.id.toLowerCase() === requestLanding.messageId.toLowerCase()); index += 1) {
+      for (let index = 1; index < (readAll ? FIND_THREAD_MAX_PAGES : 8) && (readAll || !messages.some((message) => message.id.toLowerCase() === landingId)); index += 1) {
         if (page.nextCursor === undefined || cursors.has(page.nextCursor)) break;
         cursors.add(page.nextCursor);
         page = await fetchThreadReplies(workspaceId, channelId, root.id, page.nextCursor, 200);
@@ -413,6 +431,9 @@ function ThreadPanelFrame({
   const replyIds = useRef(new Set<string>());
   replyIds.current = new Set(allReplies.map((message) => message.id.toLowerCase()));
   const replies = presentableRows(allReplies);
+  const visibleOriginMessages = useMemo(() => [root, ...replies.filter((r, i) => startsAuthorGroup(replies[i - 1], r))], [root, replies]);
+  const resolvedOriginChannels = originChannels ?? channels;
+  const originRefs = useVisibleOriginRefs({ workspaceId, messages: visibleOriginMessages, viewerMemberId: actions?.myMemberId ?? null, viewerRole: actions?.myMemberId ? memberFor(directory, actions.myMemberId)?.role : undefined, channels: resolvedOriginChannels, active: (canResolveOriginRefs ?? isChannelActiveMember) !== false });
   const askedIds = useMemo(
     () =>
       replies.some((r) => directory.byId.get(r.authorMemberId)?.kind === "agent")
@@ -470,6 +491,36 @@ function ThreadPanelFrame({
     });
   }, [requestLanding, root.id, allReplies]);
   const targetMissing = requestLanding?.rootId.toLowerCase() === root.id.toLowerCase() && !query.isLoading && !query.isFetching && !query.error && !allReplies.some((message) => message.id.toLowerCase() === requestLanding.messageId.toLowerCase());
+  const overlaysRoute = usePaneOverlaysRoute();
+
+  // 스레드 안에서 찾기(#6676). 판 안에서 누른 ⌘F는 이 스레드의 것이고(아래 `onKeyDown`), 판이 대화를 덮고 있으면 어디서 눌러도 그렇다.
+  const partial = query.data === undefined || query.data.nextCursor !== undefined;
+  const readAllReplies = useCallback(() => {
+    if (readAllForRoot.current === root.id && !partial) return;
+    readAllForRoot.current = root.id;
+    if (partial) void refetchReplies();
+  }, [root.id, partial, refetchReplies]);
+  const find = useThreadFind({
+    root,
+    replies,
+    loading: query.isFetching && partial,
+    partial,
+    failed: query.error !== null,
+    onOpen: readAllReplies,
+    onRetry: () => void refetchReplies(),
+    onJump: (messageId) => {
+      const row = asideRef.current?.querySelector<HTMLElement>(messageIdSelector(messageId));
+      if (!row) return;
+      row.scrollIntoView({ block: "center" });
+      revealFindMatch(row);
+    },
+    onClosed: () => {
+      const aside = asideRef.current;
+      (aside?.querySelector<HTMLElement>("[data-testid='thread-composer-input']") ??
+        aside?.querySelector<HTMLElement>("[data-testid='thread-close']"))?.focus();
+    },
+  });
+  useFindShortcut(isPresent && overlaysRoute, find.open);
 
   /**
    * Per-row actions, with this row's chips and pin state folded in.
@@ -521,6 +572,11 @@ function ThreadPanelFrame({
         // 포탈을 트리 부모로 버블시킨다. 같은 Escape가 피커를 닫은 뒤 이
         // 리스너에 닿으면 overlayOwnsEscape(event)가 그 키를 삼킨다. Presence
         // 닫힘 동안의 *다음* Escape는 새 이벤트라 서랍이 받는다 (#1996 M-1).
+        if (isFindKey(event.nativeEvent)) {
+          event.preventDefault();
+          find.open();
+          return;
+        }
         if (event.key !== "Escape") return;
         if (event.defaultPrevented) return;
         if (isComposingEvent(event.nativeEvent)) return;
@@ -539,6 +595,7 @@ function ThreadPanelFrame({
       <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
         <h2 className="text-body font-semibold">{formatMessage("timeline.thread.title")}</h2>
         <div className="flex items-center gap-2">
+          {overlaysRoute ? <TryOnHeadSlot layer="pane-overlay" /> : null}
           {showFollow && (
             <ThreadFollowButton view={follow.view} copy={follow.copy} onToggle={follow.toggle} />
           )}
@@ -562,6 +619,7 @@ function ThreadPanelFrame({
           testId="thread-follow-failed"
         />
       )}
+      {find.isOpen && <ConversationFindBar scope="thread" find={find} />}
 
       <div
         ref={repliesScrollRef}
@@ -571,6 +629,7 @@ function ThreadPanelFrame({
       >
         <TimelineLiveRegionProvider>
         <ThreadSurfaceRoot.Provider value={root.id}>
+        <FindHighlightContext.Provider value={find.highlight}>
         {/* 루트에 「답글 N개」를 적지 않는다 (goal RN-U2).
 
             답글 개수는 채널 본류 목록에서 요약으로 보여 줄 때 자연스럽고, 이미 스레드
@@ -609,6 +668,9 @@ function ThreadPanelFrame({
             return merged;
           })()}
           showRollup={false}
+          channels={resolvedOriginChannels}
+          resolvedOriginRefs={originRefs.resolved}
+          originRefFailed={originRefs.failed.has(root.id.toLowerCase())}
           runStatus={runStatusFor(root)}
           showThought={threadHasRuns}
           playEntrance={isPlayEntrance?.(root.id) ?? false}
@@ -682,6 +744,9 @@ function ThreadPanelFrame({
                 // 답글에 `thread` 가 실려 오는 날에도 이 화면이 답글 밑에 답글이 있다고
                 // 말하지 않게 하기 위해서다.
                 showRollup={false}
+                channels={resolvedOriginChannels}
+                resolvedOriginRefs={originRefs.resolved}
+                originRefFailed={originRefs.failed.has(reply.id.toLowerCase())}
                 runStatus={runStatusFor(reply)}
                 showThought={threadHasRuns}
                 playEntrance={isPlayEntrance?.(reply.id) ?? false}
@@ -725,6 +790,7 @@ function ThreadPanelFrame({
             );
           })}
         </div>
+        </FindHighlightContext.Provider>
         </ThreadSurfaceRoot.Provider>
         </TimelineLiveRegionProvider>
       </div>

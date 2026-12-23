@@ -26,12 +26,10 @@ vi.mock("@/lib/tauri", () => ({
 import { RELEASE_NOTE_0_1_47 } from "@momo/core/features/releaseNotes/notes/v0_1_47";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
-import { RELAUNCH_COUNTDOWN_SECONDS, type UpdateState } from "./model";
-import { BEFORE_RELAUNCH_EVENT } from "./relaunchFlush";
+import type { UpdateState } from "./model";
 import { UpdateButton } from "./UpdateButton";
 import {
   checkForUpdate,
-  installUpdate,
   resetUpdateStoreForTest,
   seedUpdateStateForTest,
 } from "./store";
@@ -79,8 +77,8 @@ const pill = () => document.querySelector<HTMLButtonElement>('[data-testid="upda
 const card = () => document.querySelector<HTMLElement>('[data-testid="update-card"]');
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-function seed(state: UpdateState, countdown: number | null = null) {
-  act(() => seedUpdateStateForTest(state, countdown));
+function seed(state: UpdateState) {
+  act(() => seedUpdateStateForTest(state));
 }
 
 const installFailed: UpdateState = {
@@ -113,12 +111,12 @@ describe("업데이트 알약: 상태 → UI (owner 결재 2026-10-16)", () => {
     expect(pill()?.className).toMatch(/\bbg-signal-soft\b/);
     expect(pill()?.className).not.toMatch(/surface-muted|surface-hover/);
     expect(byId("update-pill-tooltip")?.textContent).toBe(
-      "0.1.28로 업데이트할 수 있어요. 누르면 받고 다시 시작해요."
+      "0.1.28로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요."
     );
     expect(pill()?.getAttribute("aria-describedby")).toBe(byId("update-pill-tooltip")?.id);
     expect(pill()?.getAttribute("aria-label")).toContain("0.1.28로 업데이트할 수 있어요");
     expect(document.querySelector('[data-testid="update-badge"]')).toBeNull();
-    // 닫기·나중에 같은 거절 단추는 어디에도 없다.
+    // 받기 전에는 닫기·나중에 같은 거절 단추가 없다.
     expect(host?.querySelectorAll("button").length).toBe(1);
   });
 
@@ -344,98 +342,17 @@ describe("카드의 「전체 보기」 (#6083)", () => {
   });
 });
 
-describe("자동 다시 시작 (store 가 시계를 쥔다)", () => {
-  async function finishInstall() {
-    tauri.check.mockResolvedValue(UPDATE);
-    tauri.install.mockResolvedValue(undefined);
-    await act(async () => {
-      await checkForUpdate();
-      await installUpdate();
-    });
-  }
-
-  it("설치가 끝나면 3초 카운트다운 뒤에 한 번 다시 시작한다", async () => {
-    vi.useFakeTimers();
+describe("다시 시작이 실패하면", () => {
+  it("설치 상태와 「지금 다시 시작」을 남긴다", async () => {
+    tauri.relaunch.mockRejectedValue(new Error("nope"));
     mount();
-    await finishInstall();
-    expect(RELAUNCH_COUNTDOWN_SECONDS).toBe(3);
-    expect(byId("update-card-title")?.textContent).toBe("곧 다시 시작돼요");
-    expect(byId("update-card-subline")?.textContent).toContain("3초 뒤");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-    });
-    expect(byId("update-card-subline")?.textContent).toContain("2초 뒤");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1999);
-    });
-    expect(tauri.relaunch).not.toHaveBeenCalled();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(tauri.relaunch).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    expect(tauri.relaunch).toHaveBeenCalledTimes(1);
-  });
-
-  it("「지금」은 기다리지 않고 한 번만 다시 시작하고 남은 시계를 치운다", async () => {
-    vi.useFakeTimers();
-    mount();
-    await finishInstall();
+    seed({ kind: "installed", update: UPDATE });
     await act(async () => {
       byId("update-card-now")?.click();
       await Promise.resolve();
     });
     expect(tauri.relaunch).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    expect(tauri.relaunch).toHaveBeenCalledTimes(1);
-  });
-
-  it("카드를 닫으면 설치 직후 3초 카운트다운도 멈추고 「지금」만 남는다(#5661 수리 3회차: 한 카드에 한 규칙)", async () => {
-    vi.useFakeTimers();
-    mount();
-    await finishInstall();
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(tauri.relaunch).not.toHaveBeenCalled();
-    act(() => pill()?.click());
-    expect(byId("update-card-title")?.textContent).toBe("다시 시작해 주세요");
-    expect(byId("update-card-now")).not.toBeNull();
-  });
-
-  it("다시 시작하기 전에 쓰던 글을 저장하라는 신호를 먼저, 동기로 보낸다", async () => {
-    vi.useFakeTimers();
-    const order: string[] = [];
-    const onFlush = () => order.push("flush");
-    window.addEventListener(BEFORE_RELAUNCH_EVENT, onFlush);
-    tauri.relaunch.mockImplementation(async () => {
-      order.push("relaunch");
-    });
-    mount();
-    await finishInstall();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    window.removeEventListener(BEFORE_RELAUNCH_EVENT, onFlush);
-    expect(order).toEqual(["flush", "relaunch"]);
-  });
-
-  it("다시 시작이 실패하면 설치 상태와 「지금」을 남긴다", async () => {
-    vi.useFakeTimers();
-    tauri.relaunch.mockRejectedValue(new Error("nope"));
-    mount();
-    await finishInstall();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    expect(byId("update-card-title")?.textContent).toBe("다시 시작해 주세요");
+    expect(byId("update-card-title")?.textContent).toBe("다시 시작할까요?");
     expect(byId("update-card-now")).not.toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 {
+  "presence.menu.statusDisconnected": "接続なし",
   "presence.pauseUntil.durationLabel": "期間",
   "presence.pauseUntil.durationPlaceholder": "期間を選択してください",
   "presence.pauseUntil.saving": "保存中…"

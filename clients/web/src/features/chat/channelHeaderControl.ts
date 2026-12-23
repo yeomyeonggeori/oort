@@ -22,7 +22,7 @@ import { cn } from "@/design/lib/cn";
  *   · hover     `bg-surface-hover`
  *   · 눌림      `active:bg-surface-pressed` + `.press`(scale)
  *   · 열림      `data-[state=open]`(메뉴·팝오버가 열려 있는 동안) hover 채움 + `text-ink`
- *   · 켜짐      `pressed`: 신호 면(`bg-accent-soft`)이 구분을 맡으므로 단독 선은 투명이다(1px는 그대로 자리를 지킨다)
+ *   · 켜짐      `pressed`: 고른 면(`bg-accent-soft`, 회색 #8107)과 잉크 글자가 구분을 맡으므로 단독 선은 투명이다(1px는 그대로 자리를 지킨다)
  *   · 초점      `focus-visible:focus-ring`
  *
  * 이 클래스를 쓰는 단추는 전부 디자인 시스템 `Tooltip`으로 감싼다(네이티브 `title` 금지).
@@ -43,7 +43,7 @@ export function channelHeaderControlClass(options?: {
       "flex shrink-0 items-center justify-center rounded-md press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
       options.wide ? "h-control gap-1 px-2 text-meta" : "size-control",
       options.pressed
-        ? "bg-accent-soft text-signal-text active:bg-surface-pressed aria-disabled:active:bg-accent-soft"
+        ? "bg-accent-soft text-ink active:bg-surface-pressed aria-disabled:active:bg-accent-soft"
         : "text-ink-muted hover:bg-surface-hover active:bg-surface-pressed data-[state=open]:bg-surface-hover data-[state=open]:text-ink aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent"
     );
   }
@@ -51,7 +51,7 @@ export function channelHeaderControlClass(options?: {
     "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
     options?.wide ? "h-icon-button gap-1 px-2 text-meta" : "size-icon-button",
     options?.pressed
-      ? "border-transparent bg-accent-soft text-signal-text active:bg-surface-pressed aria-disabled:active:bg-accent-soft"
+      ? "border-transparent bg-accent-soft text-ink active:bg-surface-pressed aria-disabled:active:bg-accent-soft"
       : "border-line text-ink-muted hover:bg-surface-hover active:bg-surface-pressed contrast-more:border-line-strong data-[state=open]:bg-surface-hover data-[state=open]:text-ink aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent"
   );
 }

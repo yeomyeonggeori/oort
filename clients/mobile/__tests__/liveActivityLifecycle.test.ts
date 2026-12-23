@@ -79,6 +79,7 @@ interface Harness {
   setOnline: (online: boolean) => void;
   getNativeList: () => LiveActivityNativeSnapshot[];
   setNativeList: (list: LiveActivityNativeSnapshot[]) => void;
+  confirmServerSupported: () => Promise<void>;
 }
 
 function createHarness(
@@ -278,6 +279,10 @@ function createHarness(
     setNativeList: list => {
       nativeList = [...list];
     },
+    confirmServerSupported: async () => {
+      getMock.mockResolvedValueOnce({kind: 'ok', liveActivity: null});
+      await controller.reconcileNow();
+    },
   };
 }
 
@@ -338,6 +343,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
 
   it('AC1 positive + delayed/rotated/replaced tokens: registers only the current activity token and ignores replaced old tokens', async () => {
     const h = createHarness();
+    await h.confirmServerSupported();
 
     // Start run A without synchronous token (delayed first token)
     const startA = await h.controller.startFollowing(myRunTarget({runId: RUN_A}));
@@ -429,6 +435,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
 
   it('AC1 deduplicates rapid double-tap for the same run (LA-P3 alignment)', async () => {
     const h = createHarness();
+    await h.confirmServerSupported();
     const [r1, r2] = await Promise.all([
       h.controller.startFollowing(myRunTarget({runId: RUN_A})),
       h.controller.startFollowing(myRunTarget({runId: RUN_A})),
@@ -440,6 +447,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
 
   it('AC1 reconciles registration failure on foreground return and settles R6 finished runs with 5m keep', async () => {
     const h = createHarness();
+    await h.confirmServerSupported();
     // First PUT fails transiently (unreachable)
     h.putMock.mockResolvedValueOnce({kind: 'unreachable'});
 
@@ -464,6 +472,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
 
     // R6: run finished before initial token -> 409 run_already_finished -> fetches final status + 5m dismissal
     const h2 = createHarness();
+    await h2.confirmServerSupported();
     h2.putMock.mockResolvedValueOnce({
       kind: 'rejected',
       status: 409,
@@ -496,6 +505,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
   // ---------------------------------------------------------------------------
   it('AC2 closes locally first when offline and flushes server DELETE upon reconnect without cancelling any run', async () => {
     const h = createHarness({initialTokenOnStart: 'aabbccdd00112233'});
+    await h.confirmServerSupported();
     await h.controller.startFollowing(myRunTarget({runId: RUN_A}));
     await Promise.resolve();
 
@@ -523,6 +533,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
 
   it('AC2 cleans up server subscription on swipe-dismiss and NEVER auto-restarts', async () => {
     const h = createHarness({initialTokenOnStart: 'aabbccdd00112233'});
+    await h.confirmServerSupported();
     const started = await h.controller.startFollowing(myRunTarget({runId: RUN_A}));
     await Promise.resolve();
 
@@ -555,6 +566,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
   it('AC2 closes local activity immediately on permission revocation (401/403/404) and after 8-hour TTL with 0 auto-restarts', async () => {
     // 1. Permission revocation / withdrawal on foreground return (403)
     const h = createHarness({initialTokenOnStart: 'aabbccdd00112233'});
+    await h.confirmServerSupported();
     await h.controller.startFollowing(myRunTarget({runId: RUN_A}));
     await Promise.resolve();
 
@@ -571,6 +583,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
 
     // 2. 8-hour TTL expiry -> closes locally and deletes server subscription, 0 auto-restart
     const h2 = createHarness({initialTokenOnStart: 'aabbccdd00112233'});
+    await h2.confirmServerSupported();
     await h2.controller.startFollowing(myRunTarget({runId: RUN_A}));
     await Promise.resolve();
     expect(h2.controller.getSnapshot().active?.activityId).toBe('act-1');
@@ -609,6 +622,7 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
     } satisfies MomoLiveActivityNativeSpec);
 
     const h = createHarness({initialTokenOnStart: 'aabbccdd00112233'});
+    await h.confirmServerSupported();
     await h.controller.startFollowing(myRunTarget({runId: RUN_A}));
     expect(readLiveActivityBindings().active).not.toBeNull();
 
@@ -634,5 +648,69 @@ describe('LA-P2 Live Activity lifecycle controller (#7524, AC1 & AC2)', () => {
         headers: {Authorization: 'Bearer departing-bearer'},
       }),
     );
+  });
+
+  it('#7988 blocks native start before server support is confirmed or on 503, while preserving stopFollowing for an already-started activity', async () => {
+    // 1. Fresh controller before reconcile -> serverSupported=false -> blocks start before touching native
+    const h = createHarness();
+    expect(h.controller.isServerSupported()).toBe(false);
+    const beforeConfirm = await h.controller.startFollowing(myRunTarget({runId: RUN_A}));
+    expect(beforeConfirm).toEqual({kind: 'rejected', reason: 'live_activity_disabled'});
+    expect(h.startNativeMock).not.toHaveBeenCalled();
+    expect(h.putMock).not.toHaveBeenCalled();
+
+    // 2. Server returns 503 live_activity_disabled -> stays unsupported and blocks start
+    h.getMock.mockResolvedValueOnce({
+      kind: 'rejected',
+      status: 503,
+      code: 'live_activity_disabled',
+      retryable: false,
+    });
+    await h.controller.reconcileNow();
+    expect(h.controller.isServerSupported()).toBe(false);
+    const after503 = await h.controller.startFollowing(myRunTarget({runId: RUN_A}));
+    expect(after503).toEqual({kind: 'rejected', reason: 'live_activity_disabled'});
+    expect(h.startNativeMock).not.toHaveBeenCalled();
+
+    // 3. Server confirms 200 OK -> serverSupported=true -> start succeeds
+    await h.confirmServerSupported();
+    expect(h.controller.isServerSupported()).toBe(true);
+    const started = await h.controller.startFollowing(myRunTarget({runId: RUN_A}));
+    expect(started.kind).toBe('started');
+    expect(h.startNativeMock).toHaveBeenCalledTimes(1);
+
+    // 4. Persisted active binding loaded while offline (serverSupported=false):
+    //    replacing with RUN_B is blocked, but stopping RUN_A still succeeds locally + queues DELETE
+    const h2 = createHarness({online: false});
+    expect(h2.controller.isServerSupported()).toBe(false);
+    expect(h2.controller.getSnapshot().active?.runId).toBe(RUN_A);
+
+    const blockedReplace = await h2.controller.startFollowing(myRunTarget({runId: RUN_B}));
+    expect(blockedReplace).toEqual({kind: 'rejected', reason: 'live_activity_disabled'});
+    expect(h2.startNativeMock).not.toHaveBeenCalled();
+
+    await h2.controller.stopFollowing();
+    expect(h2.endNativeMock).toHaveBeenCalledWith(
+      'act-1',
+      {status: 'ended', selectedAt: 0, lastConfirmedAt: 0},
+      'immediate',
+    );
+    expect(h2.controller.getSnapshot().active).toBeNull();
+    expect(readLiveActivityBindings().pendingDelete?.activityId).toBe('act-1');
+
+    // 5. If PUT later hits 503 live_activity_disabled, local activity closes and serverSupported drops to false
+    const h3 = createHarness({initialTokenOnStart: 'aabbccdd00112233'});
+    await h3.confirmServerSupported();
+    h3.putMock.mockResolvedValueOnce({
+      kind: 'rejected',
+      status: 503,
+      code: 'live_activity_disabled',
+      retryable: false,
+    });
+    await h3.controller.startFollowing(myRunTarget({runId: RUN_A}));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(h3.controller.getSnapshot().active).toBeNull();
+    expect(h3.controller.isServerSupported()).toBe(false);
   });
 });

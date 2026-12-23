@@ -288,10 +288,10 @@ const CLEANUP_KIND_COPY: Record<HostedCleanupKind, CleanupKindCopy> = {
     expectation:
       "AI 회사의 커넥터 목록에서 이 연결이 쓰던 커넥터를 제거하세요.",
     caution:
-      "커넥터를 제거해도 로컬에 받아 둔 플러그인 파일은 그대로 남아요. 그 파일은 바로 아래 줄에서 따로 확인해요.",
+      "커넥터를 제거해도 이 기기에 받아 둔 플러그인 파일은 그대로 남아요. 그 파일은 바로 아래 줄에서 따로 확인해요.",
   },
   local_plugin_files: {
-    label: "로컬 플러그인 파일",
+    label: "이 기기의 플러그인 파일",
     expectation:
       "이 기기에 남은 플러그인 소스 파일을 직접 찾아 지우세요.",
     caution:
@@ -306,9 +306,9 @@ const CLEANUP_KIND_COPY: Record<HostedCleanupKind, CleanupKindCopy> = {
   routine: {
     label: "자동 실행 루틴",
     expectation:
-      "이 연결이 쓰던 routine을 AI 회사 설정에서 제거하세요.",
+      "이 연결이 쓰던 루틴을 AI 회사 설정에서 제거하세요.",
     caution:
-      "Active를 끄는 것은 제거가 아니에요. 꺼 둔 routine은 그대로 남아 있고, 이 줄은 끄는 것만으로 닫히지 않아요.",
+      "루틴을 끄는 것은 제거가 아니에요. 꺼 둔 루틴은 그대로 남아 있고, 끄는 것만으로는 이 줄이 끝나지 않아요.",
   },
   bot: {
     label: "AI 회사의 봇",
@@ -318,9 +318,9 @@ const CLEANUP_KIND_COPY: Record<HostedCleanupKind, CleanupKindCopy> = {
       "지우면 그 봇과 나눈 대화 기록도 AI 회사에서 함께 사라져요. 남기는 것도 정식 답이며, 그때는 남긴 이유가 기록에 남아요.",
   },
   secret: {
-    label: "연결 자격증명",
+    label: "연결 값",
     expectation:
-      "이 연결이 쓰던 자격증명이 더 이상 통하지 않는지 확인하세요.",
+      "이 연결이 쓰던 값이 더 이상 통하지 않는지 확인하세요.",
     caution:
       "oort가 발급한 값은 해제를 시작한 순간 이미 폐기됐어요. AI 회사나 비밀 저장소에 따로 복사해 둔 사본이 있으면 그것은 직접 지워야 해요.",
   },
@@ -390,7 +390,7 @@ export function dispositionChoices(
         id: "revoke",
         label: "더 이상 통하지 않아요",
         detail:
-          "이 자격증명으로는 어떤 요청도 통과하지 못하고, 남겨 둔 사본도 없어요.",
+          "이 값으로는 어떤 요청도 통과하지 못하고, 남겨 둔 사본도 없어요.",
         destructive: false,
       },
     ];
@@ -408,13 +408,13 @@ export function dispositionChoices(
 function removalConsequence(kind: HostedCleanupKind): string {
   switch (kind) {
     case "connector":
-      return "AI 회사의 커넥터 목록에서 사라진 것을 확인했어요. 로컬 파일은 이 확인에 포함되지 않아요.";
+      return "AI 회사의 커넥터 목록에서 사라진 것을 확인했어요. 이 기기의 파일은 이 확인에 포함되지 않아요.";
     case "local_plugin_files":
       return "이 기기에서 그 파일들을 지운 것을 확인했어요.";
     case "plugin":
       return "AI 회사 계정에서 플러그인 등록 자체가 사라진 것을 확인했어요.";
     case "routine":
-      return "routine이 목록에서 사라진 것을 확인했어요. 꺼 두기만 한 것은 여기 해당하지 않아요.";
+      return "루틴이 목록에서 사라진 것을 확인했어요. 꺼 두기만 했다면 여기에 해당하지 않아요.";
     case "bot":
     case "secret":
       // 두 종류는 위에서 자기 문장을 갖는다. 여기 닿을 일은 없지만, 닿았을 때
@@ -681,7 +681,7 @@ export function evidencePlaceholder(kind: HostedCleanupKind): string {
     case "plugin":
       return "예: 플러그인 관리 화면에서 등록을 삭제했어요";
     case "routine":
-      return "예: routine 목록에서 이 항목을 삭제했고 목록이 비었어요";
+      return "예: 루틴 목록에서 이 항목을 삭제했고 목록이 비었어요";
     case "bot":
       return "예: 대화 기록을 팀에 알리고 봇을 삭제했어요";
     case "secret":

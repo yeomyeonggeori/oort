@@ -610,7 +610,7 @@ export const PLUGIN_PREVIEW_CHIP = "미리보기";
  * 말하지 않고, 아는 것만 말한다: 공급자가 정식으로 내놓기 전이고, 그래서 제한이 있을 수 있다.
  */
 export const PLUGIN_PREVIEW_NOTE =
-  "공급자가 아직 정식으로 내놓지 않은 앱이에요. 정식 공지 전에는 쓸 수 있는 사람이 제한될 수 있어요.";
+  "만든 회사가 아직 정식으로 내놓지 않은 앱이에요. 정식 공지 전에는 쓸 수 있는 사람이 제한될 수 있어요.";
 
 export const DRIVE_TEAM_PLUGIN_ID = "com.momo.plugins.drive";
 export const DRIVE_MINE_PLUGIN_ID = "com.momo.plugins.google-drive";

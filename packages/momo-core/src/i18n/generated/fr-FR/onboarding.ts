@@ -2,6 +2,194 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "onboarding.access.browserOnly": [
+    {
+      "type": 0,
+      "value": "Disponible dans l’app Mac"
+    }
+  ],
+  "onboarding.access.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "Pour Codex CLI, sauvegardez ~/.codex/config.toml avant toute commande. codex mcp add a déjà réécrit ce fichier en supprimant des lignes sans rapport."
+    }
+  ],
+  "onboarding.access.commandClaude": [
+    {
+      "type": 0,
+      "value": "claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'"
+    }
+  ],
+  "onboarding.access.commandCodex": [
+    {
+      "type": 0,
+      "value": "codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN"
+    }
+  ],
+  "onboarding.access.copiedCommand": [
+    {
+      "type": 0,
+      "value": "Commande "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " copiée"
+    }
+  ],
+  "onboarding.access.copiedPrompt": [
+    {
+      "type": 0,
+      "value": "Prompt "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " copié"
+    }
+  ],
+  "onboarding.access.copyCommand": [
+    {
+      "type": 0,
+      "value": "Copier la commande"
+    }
+  ],
+  "onboarding.access.copyFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de copier"
+    }
+  ],
+  "onboarding.access.copyPrep": [
+    {
+      "type": 0,
+      "value": "Avant de copier : créez une connexion dans Réglages, saisissez la valeur dans votre terminal avec read -rs OORT_TOKEN && export OORT_TOKEN, puis lancez l’outil depuis ce même terminal. Dans le texte copié, remplacez <server-url> par l’adresse du serveur oort de votre équipe."
+    }
+  ],
+  "onboarding.access.copyPrompt": [
+    {
+      "type": 0,
+      "value": "Copier le prompt"
+    }
+  ],
+  "onboarding.access.detail": [
+    {
+      "type": 0,
+      "value": "Connectez les outils de développement de ce Mac à oort."
+    }
+  ],
+  "onboarding.access.emptyMessage": [
+    {
+      "type": 0,
+      "value": "Aucun outil de développement trouvé sur ce Mac. Ouvrez un guide d’installation ci-dessous."
+    }
+  ],
+  "onboarding.access.errorMessage": [
+    {
+      "type": 0,
+      "value": "Vérification impossible"
+    }
+  ],
+  "onboarding.access.guideOpened": [
+    {
+      "type": 0,
+      "value": "Le guide officiel de "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " a été ouvert dans votre navigateur."
+    }
+  ],
+  "onboarding.access.guideOpenFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir le guide dans votre navigateur."
+    }
+  ],
+  "onboarding.access.installGuide": [
+    {
+      "type": 0,
+      "value": "Guide d’installation"
+    }
+  ],
+  "onboarding.access.notGuidedYet": [
+    {
+      "type": 0,
+      "value": "Pas encore pris en charge"
+    }
+  ],
+  "onboarding.access.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this coding tool. My token is already in the "
+    },
+    {
+      "type": 1,
+      "value": "envVar"
+    },
+    {
+      "type": 0,
+      "value": " environment variable. Follow the rules and steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never read, print, or write the value of OORT_TOKEN to any file or command argument; use only the variable name or reference syntax.\n- Do not edit config files (.mcp.json, ~/.codex/config.toml, etc.) directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list or codex mcp list). If it already exists, do not overwrite it; stop and ask me.\n2. If oort does not exist yet, add it with the official command for this tool. For tools not listed below (such as Grok Build or Antigravity), stop and tell me secret-free HTTP setup is not guided yet.\n   - Codex CLI: codex mcp add oort --url <server-url>/v1/mcp/me --bearer-token-env-var OORT_TOKEN\n   - Claude Code: claude mcp add-json --scope project oort '{\"type\":\"http\",\"url\":\"<server-url>/v1/mcp/me\",\"headers\":{\"Authorization\":\"Bearer ${OORT_TOKEN}\"}}'\n     (Keep the single quotes so ${OORT_TOKEN} is not expanded by the shell.)\n3. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes."
+    }
+  ],
+  "onboarding.access.rescan": [
+    {
+      "type": 0,
+      "value": "Rechercher à nouveau"
+    }
+  ],
+  "onboarding.access.rescanning": [
+    {
+      "type": 0,
+      "value": "Recherche en cours"
+    }
+  ],
+  "onboarding.access.statusChecking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "onboarding.access.statusInstalled": [
+    {
+      "type": 0,
+      "value": "Installé"
+    }
+  ],
+  "onboarding.access.statusNotInstalled": [
+    {
+      "type": 0,
+      "value": "Non installé"
+    }
+  ],
+  "onboarding.access.title": [
+    {
+      "type": 0,
+      "value": "Connexions et autorisations"
+    }
+  ],
+  "onboarding.access.toolsDetail": [
+    {
+      "type": 0,
+      "value": "Copiez une commande ou un prompt pour les outils détectés sur ce Mac."
+    }
+  ],
+  "onboarding.access.toolsHeading": [
+    {
+      "type": 0,
+      "value": "Connecter oort aux outils de développement"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,
@@ -295,7 +483,7 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.statusNotFound": [
     {
       "type": 0,
-      "value": "Introuvable"
+      "value": "Non installé"
     }
   ],
   "onboarding.localAgent.statusStepsRemaining": [
@@ -693,12 +881,6 @@ export const catalog: MessageCatalog = {
       "value": "Tout est prêt"
     }
   ],
-  "onboarding.phoneHome.agentAnswersWhenMacOn": [
-    {
-      "type": 0,
-      "value": "Répond quand votre Mac est allumé"
-    }
-  ],
   "onboarding.phoneHome.macAgentClose": [
     {
       "type": 0,
@@ -764,13 +946,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "Le signal du dossier de questions n'est pas encore arrivé. Veuillez vérifier à nouveau."
+      "value": "L'hôte de travail n'est pas encore prêt. Veuillez vérifier à nouveau."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "Préparation de l'hôte de travail. En attente du signal du dossier de questions."
+      "value": "Préparation de l'hôte de travail. Patientez un instant."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
@@ -989,7 +1171,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "Attendre le signal du dossier de questions"
+      "value": "Attendre que l'hôte de travail soit prêt"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
@@ -1031,7 +1213,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "Cet outil doit être connecté dans l'environnement propre de l'hôte de travail."
+      "value": "Pour utiliser cet outil sur votre hôte de travail, connectez-vous-y séparément."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
@@ -1178,24 +1360,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Inviter l’équipe"
-    }
-  ],
-  "onboarding.startCards.sidebarAgents": [
-    {
-      "type": 0,
-      "value": "Agents"
-    }
-  ],
-  "onboarding.startCards.sidebarConnect": [
-    {
-      "type": 0,
-      "value": "Connecter un agent"
-    }
-  ],
-  "onboarding.startCards.sidebarOnlyMe": [
-    {
-      "type": 0,
-      "value": "Moi seul"
     }
   ]
 };

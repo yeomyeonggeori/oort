@@ -130,7 +130,7 @@ it('puts the loaded report, its note, range, refresh, fee input and save inside 
   const report = await screen.findByTestId('agent-monthly-report');
   expect(flat(report).paddingHorizontal).toBe(SAFE_GUTTER);
   const inside = within(report);
-  expect(inside.getByText('UTC 기준 월 보고예요. 비용은 토큰과 등록 가격으로 계산하며, 구독 정액은 더하지 않아요. 공급사 청구서와 다를 수 있어요.')).toBeTruthy();
+  expect(inside.getByText('UTC 기준 한 달 사용량이에요. 비용은 토큰과 등록된 가격으로 계산한 값이라 AI 서비스 청구서와 다를 수 있어요. 구독료는 더하지 않아요.')).toBeTruthy();
   expect(inside.getByText('2026-10-01 ~ 2026-10-30 (UTC)')).toBeTruthy();
   expect(inside.getByRole('button', {name: '다시 불러오기'})).toBeTruthy();
   expect(inside.getByLabelText(COPY.subscription)).toBeTruthy();

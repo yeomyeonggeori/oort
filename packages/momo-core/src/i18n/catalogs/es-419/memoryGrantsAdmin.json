@@ -30,6 +30,7 @@
   "memoryGrantsAdmin.field.executionPlace": "Dónde se ejecuta",
   "memoryGrantsAdmin.field.managedBy": "Administrado por",
   "memoryGrantsAdmin.field.model": "¿Con qué permiso se usa la IA?",
+  "memoryGrantsAdmin.field.modelName": "Modelo",
   "memoryGrantsAdmin.field.owner": "Propietario del agente",
   "memoryGrantsAdmin.notice.openListAction": "Abrir lista de acceso",
   "memoryGrantsAdmin.notice.revokeButton": "Revocar acceso",
@@ -62,6 +63,7 @@
   "memoryGrantsAdmin.switch.ariaLabel": "Permitir memoria del equipo para {name}",
   "memoryGrantsAdmin.value.callableAnyone": "Cualquier compañero",
   "memoryGrantsAdmin.value.callableOnlyPerson": "Solo {name}",
+  "memoryGrantsAdmin.value.modelNamed": "Modelo {name}",
   "memoryGrantsAdmin.value.noOwner": "Sin asignar",
   "memoryGrantsAdmin.value.ownerComputer": "Computadora de {name}",
   "memoryGrantsAdmin.value.personName": "{name}"

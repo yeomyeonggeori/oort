@@ -924,7 +924,17 @@ mod tests {
             !bootstrap_sql.contains("UPDATE token"),
             "a restart must never revoke live sessions"
         );
+        // #8164: a first password install leaves the api one note; the rotation never does (it runs
+        // on servers that are not new). The proof is momo-server's `default_identity_seat_pg`.
+        assert!(
+            bootstrap_sql.contains("'team_ai_first_seat_pending'"),
+            "a first password install must leave the first-seat note"
+        );
         let rotate_sql = std::fs::read_to_string(&rotate).expect("read rotate sql");
+        assert!(
+            !rotate_sql.contains("team_ai_first_seat_pending"),
+            "a rotation is not a first install"
+        );
         assert!(
             rotate_sql.contains("UPDATE token"),
             "the deliberate rotation must still revoke live sessions"

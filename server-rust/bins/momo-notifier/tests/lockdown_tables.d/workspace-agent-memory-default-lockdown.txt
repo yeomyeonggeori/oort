@@ -1,0 +1,4 @@
+# workspace-agent-memory-default-lockdown (#8222; ADR-0196 증보 2026-12-23 MG9): momo_app alone holds SELECT/INSERT/UPDATE
+# on the workspace default for agent team memory (no DELETE: turning it off is a new value).
+workspace_agent_memory_default
+allow workspace_agent_memory_default momo_app SELECT,INSERT,UPDATE

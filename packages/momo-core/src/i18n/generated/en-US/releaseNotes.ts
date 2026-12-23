@@ -1796,6 +1796,528 @@ export const catalog: MessageCatalog = {
       "value": "On web or desktop, hover over the + button in the sidebar's Channels header, or move focus to it with Tab. Its name appears right away."
     }
   ],
+  "releaseNotes.v0148.agentsLine1": [
+    {
+      "type": 0,
+      "value": "A team agent adds an eyes reaction to your message when it starts the work and a check mark when it succeeds."
+    }
+  ],
+  "releaseNotes.v0148.agentsLine2": [
+    {
+      "type": 0,
+      "value": "Beside the message box on web and desktop, see if the agent on your computer is ready and what is left to do."
+    }
+  ],
+  "releaseNotes.v0148.agentsLine3": [
+    {
+      "type": 0,
+      "value": "The AI menu on web and desktop has a new Memory tab."
+    }
+  ],
+  "releaseNotes.v0148.aiOverviewChanged": [
+    {
+      "type": 0,
+      "value": "The Overview tab of the AI menu on web and desktop shows up to three agents you can see. When a tool has signed out in the desktop app or no AI is set for summaries, Needs attention appears at the top."
+    }
+  ],
+  "releaseNotes.v0148.aiOverviewTitle": [
+    {
+      "type": 0,
+      "value": "See your AI setup at a glance"
+    }
+  ],
+  "releaseNotes.v0148.aiOverviewTryIt": [
+    {
+      "type": 0,
+      "value": "On web or desktop, open AI on the left and check whether anything needs attention."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "On the phone, photos sent together form one grid. Past six, the last square shows how many more there are."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine2": [
+    {
+      "type": 0,
+      "value": "On the phone, you can paste a copied picture from the attachment menu."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine3": [
+    {
+      "type": 0,
+      "value": "On web and desktop, pasting a picture copied from a web page no longer loses the picture."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine4": [
+    {
+      "type": 0,
+      "value": "Location is removed from photos before upload, except HEIC-type files on web and desktop and files picked on phones."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine5": [
+    {
+      "type": 0,
+      "value": "Large camera photos sent from the phone are made smaller before they upload."
+    }
+  ],
+  "releaseNotes.v0148.brandLine1": [
+    {
+      "type": 0,
+      "value": "The mascot's name is now spelled cometto."
+    }
+  ],
+  "releaseNotes.v0148.brandLine2": [
+    {
+      "type": 0,
+      "value": "The desktop and phone app icon is now a round mark on a dark background."
+    }
+  ],
+  "releaseNotes.v0148.brandTopic": [
+    {
+      "type": 0,
+      "value": "Name and icon"
+    }
+  ],
+  "releaseNotes.v0148.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "On web and desktop, click the clock beside Send to pick a send time from a calendar and a list of times."
+    }
+  ],
+  "releaseNotes.v0148.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "The app resends messages sent during a brief disconnect. Edit a rejected one with the pencil beside it."
+    }
+  ],
+  "releaseNotes.v0148.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "On web and desktop, sending a thread reply scrolls down so you can see what you just wrote."
+    }
+  ],
+  "releaseNotes.v0148.inboxDecideChanged": [
+    {
+      "type": 0,
+      "value": "Things to do now gather at the top of the phone's Inbox. Requests you can decide on the spot show Approve and Reject, and you confirm once more before it is sent."
+    }
+  ],
+  "releaseNotes.v0148.inboxDecideTitle": [
+    {
+      "type": 0,
+      "value": "Decide right in the phone's Inbox"
+    }
+  ],
+  "releaseNotes.v0148.inboxDecideTryIt": [
+    {
+      "type": 0,
+      "value": "In your phone's Inbox, tap To do at the top to see only what is waiting for you."
+    }
+  ],
+  "releaseNotes.v0148.myBubblesChanged": [
+    {
+      "type": 0,
+      "value": "In bubble conversations, your messages and attachments are on the right and everyone else's are on the left. Messages one person sends in a row now read as one group."
+    }
+  ],
+  "releaseNotes.v0148.myBubblesTitle": [
+    {
+      "type": 0,
+      "value": "Your messages sit on the right"
+    }
+  ],
+  "releaseNotes.v0148.myBubblesTryIt": [
+    {
+      "type": 0,
+      "value": "Open a conversation with several people and see at a glance who wrote what."
+    }
+  ],
+  "releaseNotes.v0148.myLookChanged": [
+    {
+      "type": 0,
+      "value": "On web and desktop, save the colors you change under My themes and pick a sidebar color and button shape. On the phone, pick bubble colors for you and others, bubble corners and a button shape."
+    }
+  ],
+  "releaseNotes.v0148.myLookTitle": [
+    {
+      "type": 0,
+      "value": "Make the colors and buttons your own"
+    }
+  ],
+  "releaseNotes.v0148.myLookTryIt": [
+    {
+      "type": 0,
+      "value": "Open Settings › Appearance on web or desktop, or the theme page in Settings on your phone."
+    }
+  ],
+  "releaseNotes.v0148.notificationsLine1": [
+    {
+      "type": 0,
+      "value": "Reading messages on another device now lowers the app icon count on an iPhone with notifications on."
+    }
+  ],
+  "releaseNotes.v0148.notificationsLine2": [
+    {
+      "type": 0,
+      "value": "A reply written from an iPhone lock screen notification is kept and sent when you open the app."
+    }
+  ],
+  "releaseNotes.v0148.notificationsLine3": [
+    {
+      "type": 0,
+      "value": "On web and desktop, requests that arrive while you read your work list wait under a count, so rows stay put."
+    }
+  ],
+  "releaseNotes.v0148.notifyAgainChanged": [
+    {
+      "type": 0,
+      "value": "If a channel message of yours mentions just one person, you can notify them once more from 24 hours after posting until it turns 7 days old. Edited messages don't qualify, and you aren't told whether they have read it."
+    }
+  ],
+  "releaseNotes.v0148.notifyAgainTitle": [
+    {
+      "type": 0,
+      "value": "Nudge once more about a mention"
+    }
+  ],
+  "releaseNotes.v0148.notifyAgainTryIt": [
+    {
+      "type": 0,
+      "value": "On a message more than a day old, choose Notify again from the ⋮ menu on web or desktop, or press and hold it on your phone."
+    }
+  ],
+  "releaseNotes.v0148.phoneSearchChanged": [
+    {
+      "type": 0,
+      "value": "On the phone, narrow a search inside a conversation by person and date, see how many matches there are and step between them. The Search tab now groups results into channels, people and messages."
+    }
+  ],
+  "releaseNotes.v0148.phoneSearchTitle": [
+    {
+      "type": 0,
+      "value": "Search by person and date on your phone"
+    }
+  ],
+  "releaseNotes.v0148.phoneSearchTryIt": [
+    {
+      "type": 0,
+      "value": "On your phone, tap the magnifying glass at the top of a conversation, type a word, then pick a person or a date."
+    }
+  ],
+  "releaseNotes.v0148.photoSaveChanged": [
+    {
+      "type": 0,
+      "value": "On the phone, browse a conversation's photos and videos by date and save up to 30 at a time. If some fail, you can retry just those."
+    }
+  ],
+  "releaseNotes.v0148.photoSaveTitle": [
+    {
+      "type": 0,
+      "value": "Save many photos and videos at once on your phone"
+    }
+  ],
+  "releaseNotes.v0148.photoSaveTryIt": [
+    {
+      "type": 0,
+      "value": "On your phone, open Photos & videos from a conversation's ⋮ menu and tap Select."
+    }
+  ],
+  "releaseNotes.v0148.settingsLine1": [
+    {
+      "type": 0,
+      "value": "In Settings › Appearance on web and desktop, search fonts by name and pick separate ones for text and code."
+    }
+  ],
+  "releaseNotes.v0148.settingsLine2": [
+    {
+      "type": 0,
+      "value": "Settings › Security on web and desktop shows My vault. Owners and admins also see Team vault."
+    }
+  ],
+  "releaseNotes.v0148.settingsLine3": [
+    {
+      "type": 0,
+      "value": "With the app set to English, more of the conversation, attachment and sign-in text now appears in English."
+    }
+  ],
+  "releaseNotes.v0148.startLine1": [
+    {
+      "type": 0,
+      "value": "You can sign in with the workspace's short name instead of its ID."
+    }
+  ],
+  "releaseNotes.v0148.startLine2": [
+    {
+      "type": 0,
+      "value": "After sign-up, web and desktop walk you through look, permissions and your agent. You can skip it or resume later."
+    }
+  ],
+  "releaseNotes.v0148.startLine3": [
+    {
+      "type": 0,
+      "value": "On the phone's first screen, the camera turns on only after you tap Sign in with QR."
+    }
+  ],
+  "releaseNotes.v0148.startTopic": [
+    {
+      "type": 0,
+      "value": "Signing in and getting started"
+    }
+  ],
+  "releaseNotes.v0148.summary": [
+    {
+      "type": 0,
+      "value": "Your messages now sit on the right. Search by person and date and decide requests from the Inbox on your phone, and switch workspaces without signing out on web and desktop."
+    }
+  ],
+  "releaseNotes.v0148.switchWorkspaceChanged": [
+    {
+      "type": 0,
+      "value": "Workspaces on the same server that you are signed in to on this device now line up on the left of web and desktop, and one click switches between them. An icon is marked when that workspace has unread messages or mentions of you."
+    }
+  ],
+  "releaseNotes.v0148.switchWorkspaceTitle": [
+    {
+      "type": 0,
+      "value": "Switch workspaces without signing out"
+    }
+  ],
+  "releaseNotes.v0148.switchWorkspaceTryIt": [
+    {
+      "type": 0,
+      "value": "On web or desktop, click + on the left and choose “I already have an account” to sign in to another workspace."
+    }
+  ],
+  "releaseNotes.v0149.agentDmChanged": [
+    {
+      "type": 0,
+      "value": "On web and desktop, your personal agent now sits under Direct messages alongside people, and one click opens a one-to-one conversation. The separate Agents section is gone."
+    }
+  ],
+  "releaseNotes.v0149.agentDmTitle": [
+    {
+      "type": 0,
+      "value": "Message your own agent directly"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTryIt": [
+    {
+      "type": 0,
+      "value": "Click your agent under Direct messages and say hello. If you don't have one yet, connect it from Add member on the Members screen."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Personal agents on Claude Code and Hermes on the same server show their official marks, unless a photo is set."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine2": [
+    {
+      "type": 0,
+      "value": "In the AI Overview on web and desktop, click an active agent's name to see which AI it uses."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "On web and desktop, if your message is off screen, what the agent asks shows on one line above the message box."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "On web and desktop, the reply count under your own bubbles is no longer cut off."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "On the phone, emoji reactions now animate as they are added and removed."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowChanged": [
+    {
+      "type": 0,
+      "value": "The emoticon row keeps up even when you type fast and matches by meaning, not just the exact word. Hover over a picture on web and desktop, or press and hold it on your phone, to see it larger."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTitle": [
+    {
+      "type": 0,
+      "value": "Matching emoticons appear as you type"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTryIt": [
+    {
+      "type": 0,
+      "value": "Type something like “that is so funny” in the message box. On web and desktop, press ↑ to pick with the keyboard."
+    }
+  ],
+  "releaseNotes.v0149.findInChatChanged": [
+    {
+      "type": 0,
+      "value": "On web and desktop, press ⌘F (Ctrl+F on Windows) to search the conversation you are in and step through the results. ⌘K now shows matching messages under the names too."
+    }
+  ],
+  "releaseNotes.v0149.findInChatTitle": [
+    {
+      "type": 0,
+      "value": "Find text inside a conversation"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTryIt": [
+    {
+      "type": 0,
+      "value": "Open a conversation, click the magnifying glass at the top and type at least two characters."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenChanged": [
+    {
+      "type": 0,
+      "value": "On web and desktop, cometto greets you from its seat on the big oort letters. You start with one box for a team address or invite link, and signing in or recovering a password stays in the same scene."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTitle": [
+    {
+      "type": 0,
+      "value": "A new first screen"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTryIt": [
+    {
+      "type": 0,
+      "value": "Next time you sign in, paste the link you received into the team address or invite link box."
+    }
+  ],
+  "releaseNotes.v0149.lookLine1": [
+    {
+      "type": 0,
+      "value": "On web and desktop, received bubbles are lighter and agents without a photo use one of seven face colors."
+    }
+  ],
+  "releaseNotes.v0149.lookLine2": [
+    {
+      "type": 0,
+      "value": "On web and desktop, small windows no longer show two thick scroll bars side by side."
+    }
+  ],
+  "releaseNotes.v0149.lookLine3": [
+    {
+      "type": 0,
+      "value": "In Settings on web and desktop, status labels now match and the usage and update bars are no longer orange."
+    }
+  ],
+  "releaseNotes.v0149.lookTopic": [
+    {
+      "type": 0,
+      "value": "Look"
+    }
+  ],
+  "releaseNotes.v0149.newComettoChanged": [
+    {
+      "type": 0,
+      "value": "cometto has new artwork on web and desktop. The large one on guide screens blinks, while the faces in lists and conversations stay still."
+    }
+  ],
+  "releaseNotes.v0149.newComettoTitle": [
+    {
+      "type": 0,
+      "value": "cometto has a new look"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTryIt": [
+    {
+      "type": 0,
+      "value": "Open your conversation with cometto to meet the new face."
+    }
+  ],
+  "releaseNotes.v0149.requestCardChanged": [
+    {
+      "type": 0,
+      "value": "On web and desktop, when an agent works in several steps or needs to ask something, what it is doing now shows under your message. Decide right there with Approve or Reject, or open longer requests first."
+    }
+  ],
+  "releaseNotes.v0149.requestCardTitle": [
+    {
+      "type": 0,
+      "value": "Follow a request right under your message"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTryIt": [
+    {
+      "type": 0,
+      "value": "Mention an agent in a channel and give it work that takes a few steps. Press Stop if you want it to quit."
+    }
+  ],
+  "releaseNotes.v0149.summary": [
+    {
+      "type": 0,
+      "value": "Matching emoticons appear while you type. On web and desktop, follow the work you hand to an agent right under your message and find text inside a conversation."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusChanged": [
+    {
+      "type": 0,
+      "value": "The left menu on web and desktop is now Inbox, Work, Members and AI. The list of agents lives in AI, and a dot appears on Work when something is waiting for your answer."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTitle": [
+    {
+      "type": 0,
+      "value": "Work and AI are now separate menus"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTryIt": [
+    {
+      "type": 0,
+      "value": "Open Work on the left to look over what you have handed to agents."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine1": [
+    {
+      "type": 0,
+      "value": "The desktop app no longer restarts by itself after downloading an update. It asks “Restart now?” first."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine2": [
+    {
+      "type": 0,
+      "value": "The desktop app checks for updates every hour, and now more often when you return to its window."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine3": [
+    {
+      "type": 0,
+      "value": "The sign-in screen on the web opens faster than before."
+    }
+  ],
+  "releaseNotes.v0149.updatesTopic": [
+    {
+      "type": 0,
+      "value": "Updates and signing in"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewChanged": [
+    {
+      "type": 0,
+      "value": "In the vault on web and desktop, each line under Kept for me shows which company the key belongs to and who uses it. Owners and admins also see Shared with the team."
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTitle": [
+    {
+      "type": 0,
+      "value": "The vault is easier to read"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTryIt": [
+    {
+      "type": 0,
+      "value": "Open Settings › Security and check To review at the bottom."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

@@ -78,12 +78,13 @@ v0.1.48 · [ADR-0216](../adr/0216-oort-cli-terminal-access.md) D13~16, D25~29 ·
 |---|---|---:|---:|---:|---:|---:|
 | PR #7846 (업무 읽기까지) | `5a5f4bd1650acff6fe16b553113dedd1de1bb44d` | 19 | 12 | 17 | 2 (L17·L18) | 11 (`dev:work:write` 제외) |
 | 현재 `track/engine` (PR #7908 합류 뒤) | `457ed738365db280491df7673ff4bb08742f236f` | 19 | 12 | 18 | 1 (L18만) | 12 (`DEV_SCOPES` 전부) |
+| `track/engine` + #8191 (쥐기 · 넘기기) | 이 줄을 더한 커밋 | 21 | 13 | 20 | 1 (L18만) | 13 (`DEV_SCOPES` 전부) |
 | 현재 `track/uxui` | `416bb2fab9c4762ceb5e1f6b7de1f55ede24e62c` | 19 | 12 | 8 (L1~L8) | 11 (L9~L19) | 5 (L1~L8 대응) |
 
 - 서버와 `openapi.yaml`은 세 기준 모두 19경로·12범위로 일치하고, 사람용 MCP(`/v1/mcp/me`)는 15개 `oort_me_*` 도구로 12범위 전부를 열어요. `POST /v1/workspaces/{ws}/dev-access/credentials/revoke-member`는 앱 사람 세션 전용(`bearerAuth`)이라 계속 `DEV_ROUTE_TABLE` 밖에 둬요.
 - PR #7846 기준 차이는 경로 2개(L17 업무 만들기·L18 업무 닫기)와 로그인 범위 1개(`dev:work:write`)예요. 현재 `track/engine` 기준 차이는 경로 1개(L18 업무 닫기)뿐이고 로그인 요청 범위 12개는 서버 `DEV_SCOPES`와 순서까지 같아요.
 
-### 경로별 대조표 (L1~L19)
+### 경로별 대조표 (L1~L22)
 
 | # | 메서드 · 경로 | 필요 범위 | PR #7846 명령줄 (17경로) | 현재 `track/engine` (18경로) | 현재 `track/uxui` (8경로) |
 |---|---|---|---|---|---|
@@ -106,6 +107,10 @@ v0.1.48 · [ADR-0216](../adr/0216-oort-cli-terminal-access.md) D13~16, D25~29 ·
 | L17 | `POST /v1/workspaces/{ws}/work-items` | `dev:work:write` | 미연결(`NOT_YET_A_COMMAND`) | `work create` (PR #7908) | 미연결 |
 | L18 | `POST /v1/workspaces/{ws}/work-items/{number}/close` | `dev:work:write` | 미연결(`NOT_YET_A_COMMAND`) | 미연결(`NOT_YET_A_COMMAND`) | 미연결 |
 | L19 | `GET /v1/workspaces/{ws}/roster` | `dev:members:read` | `members` | `members` | 미연결 |
+| L21 | `POST /v1/workspaces/{ws}/work-items/take` | `dev:work:report` | 미연결(`NOT_YET_A_COMMAND`, 그때 없던 경로) | `work take` (#8191) | 미연결 |
+| L22 | `POST /v1/workspaces/{ws}/work-items/{number}/hand-off` | `dev:work:report` | 미연결(`NOT_YET_A_COMMAND`, 그때 없던 경로) | `work hand-off` (#8191) | 미연결 |
+
+L20은 `#8080`의 진행 보고 경로 몫이라 비어 있어요. L21과 L22는 프로젝트 하나로 좁힌 연결만 쓰고, 그 밖의 연결에는 없는 번호와 같은 404예요(ADR-0236 D9).
 
 ### 만들기·닫기 예외 이유와 목록·단건 조회의 한정 채널 규칙
 
@@ -124,6 +129,7 @@ v0.1.48 · [ADR-0216](../adr/0216-oort-cli-terminal-access.md) D13~16, D25~29 ·
 | 업무 포함 직접 고르기 | **9개** (위 7 + 업무 보기 + 업무 만들기·닫기) | **12개** (위 10 + `dev:work:read`·`dev:work:write`) | `DEV_SCOPE_GROUPS_WITH_WORK` / `DEV_SCOPES` · `DEV_ALL_KNOWN_SCOPES` |
 | PR #7846 명령줄 로그인 요청 | 업무 보기까지 8단위(읽기 묶음 포함) | **11개** (`dev:work:write` 1개 제외) | PR #7846 `REQUESTED_SCOPES` |
 | 현재 `track/engine` 명령줄 로그인 요청 | 9단위 전부 | **12개** (`DEV_SCOPES`와 동일) | 현재 `REQUESTED_SCOPES` |
+| #8191 뒤 직접 고르기 | **10개** (위 9 + 업무 진행하고 넘기기) | **13개** (위 12 + `dev:work:report`, `dev:work:read`가 함께 있어야 함) | `DEV_SCOPE_GROUPS_WITH_WORK` / `DEV_SCOPES` · `DEV_ALL_KNOWN_SCOPES` |
 | 현재 `track/uxui` 명령줄 로그인 요청 | 2단위(읽기·보내기) | **5개** (`dev:identity` + L3~L7) | `track/uxui` `REQUESTED_SCOPES` |
 
 ### D19 경계 대조 (게스트 · 회수 · 보관 · 비공개 밖 · 같은 요청 재시도)

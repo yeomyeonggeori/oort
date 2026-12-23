@@ -228,13 +228,19 @@ describe("HostedAgentWizard 여섯째 걸음 초인종 건너뛰기 (#7467)", ()
     });
     await flush();
 
-    // 6단계 초인종 화면 진입, 준비물 3가지 확인
+    // 6단계 초인종 화면 진입, 준비물 3가지와 미확인 안내만 보이고 등록 양식은 가린다 (#7989)
     const step6 = document.querySelector('[data-testid="hosted-wizard-doorbell-step"]');
     expect(step6).not.toBeNull();
-    expect(document.querySelectorAll('[data-testid="hosted-doorbell-precheck"] li')).toHaveLength(3);
-    expect(document.querySelector('nav[aria-label="연결 단계"]')?.getAttribute("data-step-count")).toBe(
-      "6"
-    );
+    expect(document.querySelector('[data-testid="hosted-doorbell-precheck"]')).toBeNull();
+    expect(document.querySelector('[data-testid="hosted-doorbell-empty"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="hosted-doorbell-form"]')).toBeNull();
+    expect(document.querySelector('[data-testid="hosted-doorbell-url"]')).toBeNull();
+    expect(document.querySelector('[data-testid="hosted-doorbell-secret"]')).toBeNull();
+    expect(document.querySelector('[data-testid="hosted-doorbell-register"]')).toBeNull();
+    // 네 번째(초인종)가 지금 단계다.
+    expect(
+      document.querySelector('[data-testid="hosted-step-rail"] [aria-current="step"]')?.textContent
+    ).toContain("4");
 
     // 건너뛰기 클릭 → 연결 유지(disconnect 0회), 시험 요청 0회, 등록 0회
     const skipBtn = document.querySelector(
@@ -301,6 +307,7 @@ describe("HostedAgentWizard 여섯째 걸음 초인종 건너뛰기 (#7467)", ()
               <HostedAgentWizard
                 open={true}
                 onOpenChange={onOpenChange}
+                doorbellAvailable={true}
                 launch={{
                   presetId: "generic",
                   displayName: "그록봇",

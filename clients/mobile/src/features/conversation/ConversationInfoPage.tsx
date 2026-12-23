@@ -94,6 +94,8 @@ export interface ConversationInfoPageProps {
   onClose: () => void;
   /** DM 상대. 얼굴·핸들·상태 칩이 이 사람의 것이다. 모르면(명부가 아직 안 왔다) 얼굴이 비어 있다. */
   peer?: RosterMember | null;
+  /** 상대가 내 개인 에이전트다(#8124). 관리하는 사람 대신 「나만 부를 수 있어요」를 말한다. */
+  peerOnlyMine?: boolean;
   /** DM 상대의 상태 점(머리의 점과 같은 코어 판정 — 화면이 한 번 하고 둘이 나눠 쓴다). */
   status?: PeerStatus | null;
   /** 한 줄 상태의 만료를 가르는 시각. */
@@ -107,6 +109,8 @@ export interface ConversationInfoPageProps {
   onOpenAgent?: () => void;
   /** 큰 얼굴을 눌렀을 때 사진을 크게 보여 달라는 요청. 뷰어는 이 페이지가 아니라 대화 화면이 연다(층은 JSX 순서). 사진이 없는 얼굴은 눌리지 않는다. */
   onEnlargeAvatar?: (photo: ProfilePhoto) => void;
+  /** 시안 I1-a: 대화 정보의 「멤버 추가」 줄. 비게스트 채널에서만 넘긴다. */
+  onAddMember?: () => void;
   /** 「사진 · 동영상」 줄(#7678). 보관된 대화 · 꺼진 서버에서는 주지 않아 숨긴다. */
   media?: {
     workspaceId: string;
@@ -160,6 +164,7 @@ function InfoBody({
   onCancelDmLeave,
   onClose,
   peer = null,
+  peerOnlyMine = false,
   status = null,
   nowMs,
   roleLabels,
@@ -167,6 +172,7 @@ function InfoBody({
   topic,
   onOpenAgent,
   onEnlargeAvatar,
+  onAddMember,
   media,
   covered = false,
 }: ConversationInfoPageProps): React.JSX.Element {
@@ -367,7 +373,9 @@ function InfoBody({
               {isAgent ? (
                 <GroupCard testID="conversation-info-agent">
                   <ListRow
-                    title={owner ? formatMessage('chat.info.owner', {
+                    title={peerOnlyMine
+                      ? formatMessage('timeline.emptyChannel.dmDetailOnlyMe')
+                      : owner ? formatMessage('chat.info.owner', {
                             name:owner.displayName}) : formatMessage('chat.info.ownerUnknown')}
                     testID="conversation-info-owner"
                   />
@@ -392,6 +400,16 @@ function InfoBody({
                 {dmError !== null ? ( <Sentence style={styles.error} testID="dm-agent-remove-error">{dmError}</Sentence>
                   ) : null}
               </GroupCard>
+              ) : null}
+              {!isDm && onAddMember !== undefined ? (
+                <GroupCard testID="conversation-info-member-add">
+                  <ListRow
+                    title={formatMessage('hostedAgents.quickAdd.channelInfoAddMember')}
+                    accessory="chevron"
+                    onPress={onAddMember}
+                    testID="conversation-info-add-member"
+                  />
+                </GroupCard>
               ) : null}
               {media !== undefined ? (
                 <ChannelMediaPreviewRow

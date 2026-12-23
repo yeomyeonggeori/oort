@@ -10,6 +10,11 @@
 //
 //   npm run capture:design                    # -> artifacts/design/*.png
 //   OUT_DIR=/tmp/shots npm run capture:design
+//   CAPTURE_PROFILE=full npm run capture:design          # 따로 도는 갈래까지 전부
+//   CAPTURE_SCENES=channel-create,mobile-* npm run capture:design   # 장면만 골라서
+//
+// 장면 하나가 실패해도 나머지는 찍는다(#8032). 실패한 장면은 끝에 모아 알리고(종료 코드 1), 그 순간의 화면은
+// `<OUT_DIR>/_failed/`에 남는다.
 //
 // Go through the npm script, not this file directly: it builds `--mode design`,
 // and that mode is what enables the `?agentwork=` capture seam. A release build
@@ -20,7 +25,7 @@
 // fixtures below (realistic Korean+English team content, never "테스트 1").
 // =============================================================================
 
-import { mkdirSync, existsSync, readFileSync, copyFileSync, writeFileSync, appendFileSync, readdirSync, unlinkSync } from "node:fs";
+import { mkdirSync, existsSync, readFileSync, copyFileSync, writeFileSync, appendFileSync, readdirSync, rmSync, unlinkSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -38,6 +43,7 @@ import {
   tickIntroSettle,
 } from "./capture-intro-settle.mjs";
 import {
+  activeCaptureScene,
   beginCaptureScene,
   setActiveCaptureScene,
   wrapPageTimeGateClicks,
@@ -49,6 +55,7 @@ import {
   sceneNameFromShotPath,
 } from "./capture-clock.mjs";
 import { withCaptureLocale } from "./capture-locale.mjs";
+import { createSceneRun, parseScenePatterns } from "./capture-scenes.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 앵커 착지 행 클래스: 정본은 제품 소스(`inbox/anchor.ts`)다. 값을 베끼지 않는다(gates/landing-class.mjs, #5048).
@@ -80,7 +87,12 @@ const VIEWPORT = { width: Number(process.env.CAPTURE_WIDTH || 1280), height: 800
 const FIXTURE_NOW = Date.UTC(2024, 5, 15, 3, 0, 0);
 
 async function pinPageWallClock(page) {
-  await page.addInitScript((now) => {
+  await page.addInitScript((start) => {
+    let now = start;
+    // 시간이 흘러야 서는 화면(끊김 카드의 10초)만 장면이 스스로 앞으로 민다(#8032). 흐르게 하지는 않는다.
+    globalThis.__oortAdvanceDate = (ms) => {
+      now += ms;
+    };
     const NativeDate = Date;
     function FrozenDate(...args) {
       if (new.target) {
@@ -106,6 +118,7 @@ function claimShotPath(path) {
     throw new Error(`duplicate shot writer: ${path} already written in this run`);
   }
   claimedShotPaths.add(key);
+  shotsOfScene.push(key);
   return path;
 }
 
@@ -116,6 +129,69 @@ function beginScene(name) {
 function beginSceneFromShotPath(path) {
   beginCaptureScene(sceneNameFromShotPath(path));
   return path;
+}
+
+// ---- 장면 실행기 (#8032) ----------------------------------------------------
+// 장면이 연 창은 장면이 끝나면 닫는다: 던진 장면이 남긴 창이 다음 장면의 메모리와 저장소를 물고 있지 않게.
+const openContexts = new Set();
+const openPages = [];
+let contextsBeforeScene = new Set();
+/** 프리뷰나 브라우저가 죽었는가. 그 뒤의 장면은 전부 거짓 실패라 실패를 삼키지 않고 멈춘다. */
+let captureIsDead = () => false;
+/** 이 장면이 쓴 파일. 눌림 세 장 묶음은 반쪽으로 남기지 않는다(#2000 N4-5). */
+let shotsOfScene = [];
+
+const FAILED_DIR = resolve(OUT_DIR, "_failed");
+
+// 목(route)이 던진 오류는 장면의 await를 지나지 않고 프로세스로 올라온다. 그대로 두면 장면 하나의 픽스처 실수가 런 전체를
+// 끝낸다: 지금 장면의 실패로 적고 계속한다. 닫힌 창에 늦게 온 답은 실패가 아니다.
+process.on("unhandledRejection", (error) => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/has been closed|Target closed/.test(message)) return;
+  void recordSceneFailure({ name: activeCaptureScene(), scheme: "route", error });
+  sceneRun.failures.push({ name: activeCaptureScene(), scheme: "route", error });
+});
+
+const sceneRun = createSceneRun({
+  patterns: parseScenePatterns(process.env.CAPTURE_SCENES),
+  isFatal: () => captureIsDead(),
+  beforeScene: (name) => {
+    contextsBeforeScene = new Set(openContexts);
+    shotsOfScene = [];
+    beginScene(name);
+  },
+  onFailure: recordSceneFailure,
+  afterScene: async () => {
+    setActiveCaptureScene("default");
+    for (const context of [...openContexts]) {
+      if (contextsBeforeScene.has(context)) continue;
+      openContexts.delete(context);
+      await context.close().catch(() => undefined);
+    }
+  },
+});
+
+/** 실패한 순간의 화면과 주소 · 초점을 `_failed/`에 남긴다. 낡은 가정인지 제품이 달라진 것인지는 여기서 읽는다. */
+async function recordSceneFailure({ name, scheme, error }) {
+  const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  console.error(`SCENE FAIL ${name} ${scheme}: ${message}`);
+  for (const path of shotsOfScene) {
+    if (/\/press-triplet-[^/]*\.png$/.test(path) && existsSync(path)) unlinkSync(path);
+  }
+  mkdirSync(FAILED_DIR, { recursive: true });
+  const stem = resolve(FAILED_DIR, `${name}-${scheme}`);
+  const page = openPages.filter((candidate) => !candidate.isClosed()).at(-1);
+  let where = "열린 창 없음";
+  if (page) {
+    where = await page
+      .evaluate(() => {
+        const el = document.activeElement;
+        return `${location.href}\n초점: ${el?.tagName} ${el?.getAttribute("data-testid") ?? ""}`;
+      })
+      .catch(() => page.url());
+    await page.screenshot({ path: `${stem}.png`, timeout: 10_000 }).catch(() => undefined);
+  }
+  writeFileSync(`${stem}.txt`, `${where}\n\n${message}\n`);
 }
 
 function wrapPageShotGuard(page) {
@@ -135,6 +211,7 @@ function wrapContextShotGuard(context) {
     wrapPageShotGuard(page);
     await wrapPageTimeGateClicks(page);
     await pinPageWallClock(page);
+    openPages.push(page);
     return page;
   };
 }
@@ -146,6 +223,7 @@ function wrapBrowserShotGuard(browser) {
     // 호출이 직접 정한 `locale`은 그대로 두고, `CAPTURE_LOCALE`로 바꿀 수 있다.
     const context = await origNewContext(withCaptureLocale(options), ...rest);
     wrapContextShotGuard(context);
+    openContexts.add(context);
     return context;
   };
   return browser;
@@ -263,6 +341,75 @@ const ANCHOR_ALIGNMENT_TOLERANCE = pixelToken("spacing-1");
  * docs-site OG card: solid paper, a mark, Korean+English runbook copy.
  */
 let UNFURL_PREVIEW_PNG;
+
+/**
+ * 팀 이모티콘 · 팀 이모지 네 장 (ADR-0218). 컴포저의 그림 창은 「이모티콘」 탭을 먼저 연다(#5527): 목이 없으면 그 자리에
+ * 오류 줄이 서서 제품 화면이 아니라 하네스의 빈칸이 찍힌다. 그림은 이 런이 그린다 — 시험 fixture의 그림은 1×1이다.
+ */
+const EXPRESSION_FIXTURES = [
+  ["party_parrot", "파티 앵무새", "🦜", "emoji", ["축하"]],
+  ["nice_one", "엄지척", "👍", "sticker", ["좋아요"]],
+  ["sleepy_cat", "졸린 고양이", "😴", "sticker", ["졸림"]],
+  ["ship_it", "배포 갑니다", "🚀", "sticker", ["배포"]],
+].map(([name, displayName, glyph, kind, tags], index) => ({
+  id: `019f9b10-0000-7000-8000-0000000009e${index + 1}`,
+  name,
+  displayName,
+  glyph,
+  kind,
+  tags,
+  png: null,
+}));
+
+function expressionList() {
+  return {
+    workspaceId: WORKSPACE_ID,
+    version: String(EXPRESSION_FIXTURES.length),
+    baseVersion: null,
+    reset: true,
+    addPolicy: "members",
+    items: EXPRESSION_FIXTURES.map(({ id, name, displayName, kind, tags, png }, index) => {
+      const image = {
+        mime: "image/png",
+        sha256: createHash("sha256").update(png).digest("hex"),
+        bytes: png.length,
+        width: 128,
+        height: 128,
+        frameCount: 1,
+        durationMs: 0,
+      };
+      return {
+        id,
+        name,
+        displayName,
+        kind,
+        tags,
+        workspaceId: WORKSPACE_ID,
+        version: String(index + 1),
+        status: "active",
+        media: { small: image, large: image, thumb: image },
+        origin: { kind: "upload", sourceUrl: null, prompt: null },
+        subjectMemberId: null,
+        createdBy: ME,
+        createdAtMs: FIXTURE_NOW - 86_400_000,
+      };
+    }),
+  };
+}
+
+async function prepareExpressionPngs(browser) {
+  const page = await browser.newPage({
+    viewport: { width: 128, height: 128 },
+    deviceScaleFactor: 1,
+  });
+  for (const item of EXPRESSION_FIXTURES) {
+    await page.setContent(
+      `<!doctype html><body style="margin:0;display:grid;place-items:center;height:128px;font-size:96px">${item.glyph}</body>`
+    );
+    item.png = await page.screenshot({ type: "png", omitBackground: true });
+  }
+  await page.close();
+}
 
 async function prepareUnfurlPreviewPng(browser) {
   if (UNFURL_PREVIEW_PNG) return;
@@ -453,11 +600,11 @@ const LOGIN_TAP_TARGETS = [
   ["login-submit", "들어가기 버튼"],
 ];
 
-// D0 환영 (#2808): 한 칸 + [계속] + 작은 링크 하나.
+// D0 첫 화면 (#2808 · #8155): 한 칸 + [계속]. 설치 안내와 판 번호는 ⋯ 안에 있다.
 const WELCOME_TAP_TARGETS = [
   ["connect-entry", "팀 주소나 초대 링크 입력"],
   ["connect-entry-submit", "계속"],
-  ["connect-self-host-toggle", "처음 설치했어요"],
+  ["connect-more", "더 보기"],
   ["connect-recent-server-go", "최근 서버 여기로", "optional"],
 ];
 
@@ -901,7 +1048,7 @@ const BODIES = [
     "배포 전 확인할 것은 **롤백 경로**입니다.\n" +
       "- `make deploy` 는 이전 태그를 남깁니다\n" +
       "- 실패하면 *즉시* 이전 태그로 되돌립니다\n" +
-      "자세한 절차는 [배포 문서](https://momo.example/docs/deploy)에 있습니다.\n" +
+      "자세한 절차는 [배포 문서](https://momo.example/docs/deploy)에 있어요.\n" +
       "```sh\nmake deploy TAG=v0.4.2\n```",
   ],
   // design-review 1R B1. Two things a picture has to show, not just a unit test:
@@ -1367,7 +1514,7 @@ function makeDmMessages() {
   const base = FIXTURE_NOW - 12 * 60_000;
   const spoken = [
     [ME, "어제 올린 relay 패치, DM으로 짧게만 확인할게요. 롤백 절차는 그대로죠?"],
-    [HERMES, "그대로입니다. outbox 재처리 스크립트만 먼저 돌리면 됩니다."],
+    [HERMES, "그대로예요. outbox 재처리 스크립트만 먼저 돌리면 됩니다."],
     [ME, "좋아요. 배포 끝나면 여기로 결과만 남겨주세요."],
   ].map(([author, body], i) => ({
     id: `capture-dm-${i + 1}`,
@@ -1475,21 +1622,21 @@ const AGENT_TOOL_CATALOG = {
       description: "멈춘 작업 세션을 이어서 시작합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
     {
       name: "agent.pause",
       description: "에이전트를 일시정지합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
     {
       name: "message.post",
       description: "채널에 메시지를 올립니다. 에이전트는 이미 자기 답변 경로로 말합니다.",
       executable: false,
       requiresApproval: true,
-      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않습니다.",
+      unavailableReason: "이 서버는 아직 이 도구를 실행하지 않아요.",
     },
   ],
 };
@@ -1734,6 +1881,231 @@ async function measureDeviceLinkQrPitch(page, label) {
   );
   return measured;
 }
+
+// ---- 전 화면 훑기(`pages` 묶음)의 픽스처 (#8032) ----
+// 모양의 정본은 코어의 parse 함수다(memory/model.ts · settings/agentUsage.ts · lib/api.ts sharedWorkSessionFromWire).
+const memoryItem = (suffix, kind, body, daysAgo, overrides = {}) => ({
+  id: `019f9b10-0000-7000-8000-000000000f${suffix}`,
+  channelId: GENERAL_ID,
+  spaceKind: "channel",
+  kind,
+  origin: "confirmed",
+  body,
+  validFromMs: FIXTURE_NOW - daysAgo * 86_400_000,
+  recordedAtMs: FIXTURE_NOW - daysAgo * 86_400_000,
+  confidence: 0.9,
+  sourceCount: 2,
+  ...overrides,
+});
+const MEMORY_ITEMS = [
+  memoryItem("01", "decision", "배포는 금요일 오후 6시 전에 끝내기로 했어요. 넘기면 월요일로 미뤄요.", 1),
+  memoryItem("02", "procedure", "롤백은 이전 태그를 먼저 고정한 뒤에 시작해요.", 3, { sourceCount: 4 }),
+  memoryItem("03", "fact", "야간 소크는 엔진 채널에서 매일 02시에 돌아요.", 8, {
+    channelId: CHANNELS[1].id,
+    origin: "extracted",
+    sourceCount: 1,
+  }),
+];
+// 설정 › 보안의 금고(#8102). 서버가 지금 내려주는 모양 그대로다: 마지막 사용 시각은 늘 비어 있고, 준비되지 않은 줄은 `no_data`다.
+const vaultRow = (key, scope, value) =>
+  value === null
+    ? { key, scope, status: "no_data", source: null, checkedAtMs: null, value: null }
+    : { key, scope, status: "ok", source: "provider_link", checkedAtMs: FIXTURE_NOW, value };
+const VAULT_MY_KEY = "00000000-0000-7000-8000-0000000005a1";
+const VAULT_STATUS = {
+  schema: "momo.vault.status.v0",
+  workspaceId: WORKSPACE_ID,
+  observedAtMs: FIXTURE_NOW,
+  viewer: { memberId: ME, workspaceRole: "owner", isInstallationOperator: true, isWorkspaceAdmin: true },
+  sections: {
+    installation: {
+      status: "ok",
+      source: "installation_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [vaultRow("installation.key_generations", "installation", null)],
+    },
+    workspace: {
+      status: "ok",
+      source: "workspace_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [
+        vaultRow("workspace.visible_team_keys", "workspace", {
+          totalCount: 2,
+          items: [
+            { keyRef: "srv-primary", origin: "server_config", role: "primary", endpointLabel: "https://api.anthropic.com/v1" },
+            { keyRef: "srv-backup-1", origin: "server_config", role: "backup", endpointLabel: "https://api.openai.com/v1" },
+          ],
+        }),
+        vaultRow("workspace.legacy_assigned_keys", "workspace", {
+          activeCount: 3,
+          revokedCount: 0,
+          items: [
+            [VAULT_MY_KEY, ME, "anthropic", "https://api.anthropic.com/v1", 12],
+            ["00000000-0000-7000-8000-0000000005a2", "019f9a01-0000-7000-8000-000000000401", "openai", "https://api.x.ai/v1", 120],
+            ["00000000-0000-7000-8000-0000000005a3", "019f9a01-0000-7000-8000-000000000499", "openai", "https://api.openai.com/v1", 40],
+          ].map(([keyRef, ownerMemberId, format, endpointLabel, days]) => ({
+            keyRef,
+            ownerMemberId,
+            format,
+            endpointLabel,
+            assignmentStatus: "active",
+            issuedAtMs: FIXTURE_NOW - days * 86_400_000,
+            revokedAtMs: null,
+          })),
+        }),
+        vaultRow("workspace.direct_personal_key_suspensions", "workspace", null),
+      ],
+    },
+    personal: {
+      status: "ok",
+      source: "personal_vault",
+      checkedAtMs: FIXTURE_NOW,
+      rows: [
+        vaultRow("personal.assigned_keys", "personal", {
+          activeCount: 1,
+          revokedCount: 0,
+          items: [
+            {
+              keyRef: VAULT_MY_KEY,
+              origin: "legacy_assigned",
+              format: "anthropic",
+              endpointLabel: "https://api.anthropic.com/v1",
+              alias: "릴리스 노트 초안용",
+              billingAccount: null,
+              status: "active",
+              issuedAtMs: FIXTURE_NOW - 12 * 86_400_000,
+              revokedAtMs: null,
+              lastUsedAtMs: null,
+              checkedAtMs: FIXTURE_NOW,
+            },
+          ],
+        }),
+        vaultRow("personal.direct_keys", "personal", null),
+        vaultRow("personal.app_connections", "personal", null),
+      ],
+    },
+  },
+};
+
+// 에이전트별 팀 기억 허용(#8102): 서버가 아는 모델 이름 하나, 긴 이름 하나, 모르는 것 하나(이름은 비고 까닭만 온다).
+const AGENT_GRANTS = [
+  {
+    agentId: HERMES,
+    handle: "hermes",
+    displayName: "hermes",
+    owner: { id: ME, displayName: "한지후" },
+    modelLicenseOwner: "team",
+    modelName: "claude-sonnet-4-6",
+  },
+  {
+    agentId: "019f9a01-0000-7000-8000-000000000404",
+    handle: "kim-intern",
+    displayName: "김인턴",
+    classification: "personal",
+    owner: { id: "019f9a01-0000-7000-8000-000000000401", displayName: "박지훈" },
+    invocationScope: "owner_only",
+    callableBy: "owner_only",
+    modelLicenseOwner: "owner",
+    modelName: "openrouter/anthropic/claude-sonnet-4-6-20260930-long-context-preview",
+  },
+  {
+    agentId: "019f9a01-0000-7000-8000-000000000405",
+    handle: "release-bot",
+    displayName: "릴리스 봇",
+    executionPlace: "external_connection",
+    authLocation: "external_provider",
+    modelLicenseOwner: "external_runtime",
+    modelUnknownReason: "external_runtime",
+  },
+].map((grant) => ({
+  status: "active",
+  classification: "team",
+  classificationStatus: "classified",
+  invocationScope: "workspace",
+  callableBy: "teammates",
+  executionPlace: "shared_runner",
+  authLocation: "server_vault",
+  modelName: null,
+  modelUnknownReason: null,
+  grantState: "not_granted",
+  adminGranted: false,
+  ownerOptedOut: false,
+  teammateDeviceDeliveryAllowed: false,
+  canReadTeamMemory: false,
+  ...grant,
+}));
+
+const MEMORY_NOTICE = {
+  enabled: true,
+  paused: false,
+  sending: true,
+  resetEpoch: 0,
+  summary: { configured: true, provider: { name: "Anthropic", host: "api.anthropic.com" }, modelId: "claude-opus-4" },
+  embeddings: { model: "multilingual-e5-small", location: "local", sentToProvider: false },
+  sends: [],
+  neverSends: [],
+};
+const usageMetrics = (runs, prompt, completion, cost) => ({
+  runs,
+  reportedRuns: runs,
+  promptTokens: prompt,
+  completionTokens: completion,
+  cachedTokens: 0,
+  costMicroUsd: cost,
+  unpricedRuns: 0,
+  unpricedModels: [],
+  estimatedRuns: 0,
+  source: "measured",
+});
+const AGENT_USAGE = {
+  range: { from: "2024-06-01T00:00:00Z", to: "2024-06-15T03:00:00Z", bucket: "month" },
+  agents: [{ agentMemberId: HERMES, ...usageMetrics(42, 118_400, 23_900, 1_284_000) }],
+  totals: {
+    mine: usageMetrics(42, 118_400, 23_900, 1_284_000),
+    shared: usageMetrics(0, 0, 0, 0),
+    workspace: usageMetrics(42, 118_400, 23_900, 1_284_000),
+  },
+  hiddenPersonalAgents: 0,
+};
+const sharedSession = (suffix, label, state, minutesAgo, overrides = {}) => ({
+  source: "session",
+  sessionId: `019f9b10-0000-7000-8000-000000000a${suffix}`,
+  origin: "host",
+  label,
+  folderLabel: "oort",
+  status: state === "done" ? "completed" : "running",
+  owner: { memberId: ME, displayName: "한지후" },
+  homeChannel: { id: GENERAL_ID, name: "general" },
+  startedAtMs: FIXTURE_NOW - (minutesAgo + 20) * 60_000,
+  sharedAtMs: FIXTURE_NOW - (minutesAgo + 20) * 60_000,
+  repo: "oort",
+  branch: "feat/outbox-drain",
+  harness: "claude",
+  state,
+  stages: [],
+  diff: { added: 128, deleted: 34, files: 6, ahead: 2, behind: 0, uncommitted: 1 },
+  lastActivityAt: FIXTURE_NOW - minutesAgo * 60_000,
+  ...overrides,
+});
+const SHARED_WORK_SESSIONS = [
+  sharedSession("01", "outbox drain 재시작 루프 조사", "running", 2),
+  sharedSession("02", "배포 로그 수집", "waiting", 11, { harness: "codex", branch: "chore/deploy-logs" }),
+  // 에이전트에게 맡긴 일은 세션이 아니라 실행 줄이다(AT-4 #3517): 부른 사람과 끝맺음 보고가 붙는다.
+  sharedSession("03", "릴리스 노트 초안", "done", 95, {
+    source: "run",
+    runId: "019f9b10-0000-7000-8000-000000000a03",
+    trigger: "mention",
+    status: "completed",
+    requestedBy: { memberId: ME, displayName: "한지후" },
+    owner: { memberId: HERMES, displayName: "hermes" },
+    harness: "hermes",
+    branch: "docs/release-notes",
+    commits: 2,
+    endedAtMs: FIXTURE_NOW - 95 * 60_000,
+    agentReported: { resultKind: "pr_opened", nextAction: "please_test", tests: { passed: 41, failed: 0, notRun: 2 } },
+    prUrl: "https://github.com/yeomyeonggeori/oort/pull/4801",
+  }),
+];
 
 /**
  * @param {import("playwright").BrowserContext} context
@@ -2341,6 +2713,92 @@ async function installMocks(context, { resetHarness = true } = {}) {
       body: UNFURL_PREVIEW_PNG,
     });
   });
+  await context.route("**/v1/workspaces/*/expressions*", (route) =>
+    json(route, expressionList())
+  );
+  await context.route("**/v1/workspaces/*/expressions/*/image*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    const item = EXPRESSION_FIXTURES.find((row) => row.id === id);
+    return item
+      ? route.fulfill({ status: 200, contentType: "image/png", body: item.png })
+      : route.fallback();
+  });
+  // 아직 아무것도 없는 서버의 답. 짝이 없으면 404가 화면을 오류나 「이 서버는 제공하지 않음」으로 바꾼다(#8032).
+  await context.route("**/v1/workspaces/*/scheduled-messages*", (route) =>
+    route.request().method() === "GET"
+      ? json(route, { scheduledMessages: [] })
+      : route.fallback()
+  );
+  await context.route("**/v1/workspaces/*/hosted-agent-connections", (route) =>
+    route.request().method() === "GET"
+      ? json(route, { connections: [] })
+      : route.fallback()
+  );
+  await context.route("**/v1/workspaces/*/memory/settings", (route) =>
+    json(route, {
+      workspace: { enabled: true, paused: false, resetEpoch: 0 },
+      channels: [],
+      me: { paused: false },
+    })
+  );
+  await context.route("**/v1/workspaces/*/channels/*/memory/proposals*", (route) =>
+    json(route, { proposals: [] })
+  );
+  await context.route("**/v1/workspaces/*/memory/items*", (route) =>
+    json(route, { items: MEMORY_ITEMS })
+  );
+  await context.route("**/v1/workspaces/*/memory/topics*", (route) =>
+    json(route, { channels: [] })
+  );
+  await context.route("**/v1/workspaces/*/memory/notice", (route) =>
+    json(route, MEMORY_NOTICE)
+  );
+  await context.route("**/v1/workspaces/*/memory/agent-grants", (route) =>
+    json(route, { schema: "momo.memory.agent_grants.v1", agents: AGENT_GRANTS })
+  );
+  await context.route("**/v1/workspaces/*/vault/status", (route) => json(route, VAULT_STATUS));
+  await context.route("**/v1/workspaces/*/event-subscriptions", (route) =>
+    route.request().method() === "GET"
+      ? json(route, { eventSubscriptions: [] })
+      : route.fallback()
+  );
+  await context.route("**/v1/workspaces/*/personal-agents", (route) =>
+    route.request().method() === "GET" ? json(route, { agents: [] }) : route.fallback()
+  );
+  await context.route("**/v1/workspaces/*/personal-keys/mine", (route) =>
+    json(route, { keys: [] })
+  );
+  await context.route("**/v1/workspaces/*/personal-keys", (route) =>
+    route.request().method() === "GET" ? json(route, { keys: [] }) : route.fallback()
+  );
+  await context.route("**/v1/workspaces/*/dev-access/credentials", (route) =>
+    route.request().method() === "GET" ? json(route, { credentials: [] }) : route.fallback()
+  );
+  await context.route("**/v1/workspaces/*/settings*", (route) =>
+    json(route, { team_ai_fast_path: true })
+  );
+  await context.route("**/v1/provider/default-ai", (route) =>
+    json(route, {
+      schema: "momo.provider.default_ai.v0",
+      teamAgent: {
+        source: "team_link",
+        linkPosition: 0,
+        endpointLabel: PROVIDER_LINK.endpointLabel,
+        linkResolved: true,
+        modelId: null,
+      },
+      summary: null,
+    })
+  );
+  await context.route("**/v1/workspaces/*/usage/agents", (route) =>
+    json(route, AGENT_USAGE)
+  );
+  await context.route("**/v1/workspaces/*/channels/*/agent-runs*", (route) =>
+    json(route, { runs: [] })
+  );
+  await context.route("**/v1/workspaces/*/work-sessions/shared*", (route) =>
+    json(route, { sessions: SHARED_WORK_SESSIONS, nextCursor: null })
+  );
   await context.route("**/v1/workspaces/*/unfurl-settings", (route) => {
     const body = JSON.parse(route.request().postData() || "{}");
     return json(route, {
@@ -2452,6 +2910,8 @@ async function signIn(page) {
     password: "capture-only-not-a-credential",
   });
   await page.getByTestId("channel-list").waitFor({ state: "visible" });
+  // 로그인 단추를 누른 자리에 포인터가 남으면 그 밑의 행이 호버 툴바를 띄운 채 다른 목적의 사진에 찍힌다.
+  await page.mouse.move(0, 0);
 }
 
 /**
@@ -2465,7 +2925,7 @@ async function assertOnboardingIgnoresAccent(page, where) {
       const cta = document.querySelector('[data-testid="connect-entry-submit"]');
       if (!frame || !cta) return null;
       return {
-        canvas: getComputedStyle(frame).backgroundImage,
+        canvas: getComputedStyle(frame).backgroundColor,
         ink: getComputedStyle(frame).color,
         ctaBg: getComputedStyle(cta).backgroundColor,
       };
@@ -2517,25 +2977,21 @@ async function walkOnboardingToAccount(page, where, { tapTargets = false, shoot 
   if (wordmark?.trim() !== "oort") {
     throw new Error(`D0 워드마크 ${where}: ${JSON.stringify(wordmark)}`);
   }
-  const tagline = await page.getByTestId("onboarding-tagline").textContent();
-  if (tagline?.trim() !== "사람과 에이전트가 같은 자리에서 일하는 메신저.") {
-    throw new Error(`D0 카피 ${where}: ${JSON.stringify(tagline)}`);
-  }
   const d0 = await page.evaluate(`(() => {
     const face = document.querySelector('[data-testid="cometto-face"]');
     const box = face?.getBoundingClientRect();
     return {
+      faces: document.querySelectorAll('[data-testid="cometto-face"]').length,
       face: box ? Math.round(box.width) : null,
       dots: Boolean(document.querySelector('[data-testid="onboarding-dots"]')),
       back: Boolean(document.querySelector('[data-testid="onboarding-back"]')),
       focus: document.activeElement?.getAttribute("data-testid") ?? null,
       line: document.querySelector('[data-testid="cometto-guide-line"]')?.textContent ?? null,
-      wide: window.innerWidth >= 900,
     };
   })()`);
-  const faceWant = d0.wide ? 280 : 200;
-  if (d0.face !== faceWant) {
-    throw new Error(`D0 히어로 ${where}: ${d0.face}px (기대 ${faceWant})`);
+  // 장면의 코메토는 창 크기를 따라 자란다(#8155). 하나만 서고, 알아볼 수 있는 크기인지만 본다.
+  if (d0.faces !== 1 || d0.face === null || d0.face < 96) {
+    throw new Error(`D0 코메토 ${where}: ${JSON.stringify(d0)}`);
   }
   if (d0.dots || d0.back) {
     throw new Error(`D0 크롬 ${where}: 점·뒤로가 없어야 한다 ${JSON.stringify(d0)}`);
@@ -2543,7 +2999,7 @@ async function walkOnboardingToAccount(page, where, { tapTargets = false, shoot 
   if (d0.focus !== "connect-entry") {
     throw new Error(`D0 포커스 ${where}: ${d0.focus}`);
   }
-  if (d0.line !== "안녕하세요, 저는 코메토예요. 어디로 갈까요?") {
+  if (d0.line !== "어디로 들어갈까요?") {
     throw new Error(`D0 말풍선 ${where}: ${JSON.stringify(d0.line)}`);
   }
   await assertNoHorizontalOverflow(page, `welcome ${where}`);
@@ -2638,6 +3094,8 @@ async function revealNewChannel(page) {
     await button.waitFor({ state: "visible" });
   }
   await sceneClick(page, button);
+  // #5842: + 는 「채널 둘러보기 · 채널 만들기」 두 줄 메뉴를 연다.
+  await sceneClick(page, page.getByTestId("new-channel-create"));
 }
 
 async function sectionActionRestCounts(page) {
@@ -3049,17 +3507,14 @@ async function captureSidebarD4(page, scheme, shots) {
   beginScene("sidebar-profile-card");
   await assertSectionActionsAtRest(page, scheme, "첫 줄");
 
-  await captureSidebarRowMenu(page, scheme, shots);
-  await assertSectionActionsAtRest(page, scheme, "행 메뉴 왕복 후");
-
   const restHeader = await page
     .getByTestId("sidebar-section-channels-header")
     .evaluate((el) => Math.round(el.getBoundingClientRect().height));
 
   // B-1 red proof: 순수 키보드 왕복. hover 없이 Tab 으로 + 에 닿고, 연 뒤
   // Esc 하면 포커스가 + 로 돌아와야 한다. BODY 추락은 회귀.
-  // 출발점은 채널 섹션의 접기 단추다: 옛 판은 검색 줄(`nav-search`)에서 Tab 두 번이었으나 그 사이에 목적지 줄(인박스·멤버·
-  // AI·에이전트·작업)과 다른 섹션이 들어서(#3334) 「Tab 두 번」이 + 에 닿는다는 가정이 낡았다(#5048).
+  // 출발점은 채널 섹션의 접기 단추다: 옛 판은 검색 줄(`nav-search`)에서 Tab 두 번이었으나 그 사이에 목적지 줄(인박스·업무·
+  // 멤버·AI)과 다른 섹션이 들어서(#3334) 「Tab 두 번」이 + 에 닿는다는 가정이 낡았다(#5048).
   // + 는 머리에 포커스가 들어와야 마운트되는 호버 클러스터다(rest에는 없다). 접기 단추에 포커스가 간 뒤 그것이 서기를
   // 기다려야 한다 — 기다리지 않고 Tab을 누르면 아직 없는 +를 건너뛰고 첫 채널 행으로 간다(#5048).
   // 프로그램이 건 포커스(`focus()`)는 키보드 포커스(`:focus-visible`)가 아니라 클러스터가 서지 않는다: 키로 한 걸음 물러났다
@@ -3077,6 +3532,12 @@ async function captureSidebarD4(page, scheme, shots) {
       `채널 + 키보드 정거장 ${scheme}: ${plusStop} (new-channel 이어야 함)`
     );
   }
+  // #5842: + 는 두 줄 메뉴(채널 둘러보기 · 채널 만들기)를 연다. 키보드로도 같은 두 걸음이고, 메뉴가 먼저 캐럿을 + 로 돌려놓은
+  // 뒤에 만들기 창이 선다 — 그래서 아래의 「Esc 뒤 + 로 복귀」 단정이 그대로 산다.
+  await sceneKeyboardPress(page, "Enter");
+  await waitForFocus(page, "new-channel-browse", `채널 + 메뉴 ${scheme}`, "Enter로 연 메뉴의 첫 줄에 선다");
+  await page.keyboard.press("ArrowDown");
+  await waitForFocus(page, "new-channel-create", `채널 + 메뉴 ${scheme}`, "↓로 「채널 만들기」에 닿는다");
   await sceneKeyboardPress(page, "Enter");
   await page.getByTestId("create-channel-dialog").waitFor({ state: "visible" });
   const plusWhileOpen = await page.getByTestId("new-channel").count();
@@ -3180,10 +3641,14 @@ async function captureSidebarD4(page, scheme, shots) {
   await menu.waitFor({ state: "visible" });
   await sceneClick(page, page.getByTestId("profile-add-workspace"));
   await page.getByTestId("add-workspace-dialog").waitFor({ state: "visible" });
-  await page.getByTestId("add-workspace-name").waitFor({ state: "visible" });
+  // 이 창은 이름 칸이 아니라 세 갈래(초대로 참여 · 이미 계정이 있어요 · 새로 만들기)에서 시작한다(#8032).
+  await page.getByTestId("add-workspace-choices").waitFor({ state: "visible" });
+  await waitForAnimations(page);
+  const addWorkspaceShot = beginSceneFromShotPath(`${OUT_DIR}/add-workspace-${scheme}.png`);
+  await page.screenshot({ path: addWorkspaceShot });
+  shots.push(addWorkspaceShot);
   // Esc first (review probe). If a leftover layer ate the key, the visible
   // 취소 button is the same close path and still proves restore.
-  await page.getByTestId("add-workspace-name").focus();
   await page.keyboard.press("Escape");
   if (await page.getByTestId("add-workspace-dialog").count()) {
     await sceneClick(page, page.getByTestId("add-workspace-cancel"));
@@ -3241,8 +3706,6 @@ async function captureSidebarD4(page, scheme, shots) {
   shots.push(sectionShot);
   await page.getByTestId("section-collapse-channels").press("Enter");
   await page.getByTestId("channel-item").first().waitFor({ state: "visible" });
-
-  await captureCustomSection(page, scheme, shots);
 
   await sceneClick(page, page.getByTestId("sidebar-toggle"));
   await page.waitForFunction(
@@ -3565,8 +4028,8 @@ async function captureStarredSection(page, scheme, shots) {
   const starred = page.getByTestId("sidebar-section-starred");
   await starred.waitFor({ state: "visible" });
   // **맨 위**다. 파생 섹션의 순위는 코어가 정하고, 그 사실이 화면에서도 참인지를
-  // 여기서 본다. 「에이전트·작업」 목적지 무리(`sidebar-section-agent-work`)는 채널 목록 바깥의 고정 위쪽이라
-  // 순위 대상이 아니다 — 채널 목록(`channel-list`) 안의 섹션만 센다(#5048).
+  // 여기서 본다. 목적지 줄은 채널 목록 바깥의 고정 위쪽이라 순위 대상이 아니다 — 채널 목록(`channel-list`)
+  // 안의 섹션만 센다(#5048).
   const first = await page.evaluate(`(() => {
     const sections = Array.from(
       document.querySelectorAll('[data-testid="channel-list"] [data-testid^="sidebar-section-"]')
@@ -3611,26 +4074,12 @@ async function captureStarredSection(page, scheme, shots) {
  * 서버의 배치를 통째로 지웠다(PUT 은 패치가 아니다).
  *
  * 자기 페이지에서 돈다 - 메인 페이지의 라우트를 갈아 끼우고 되돌리는 대신
- * `context.newPage()` 로 이 표면만 다르게 세운다(3a-3 빈 워크스페이스와 같은 결).
+ * 자기 컨텍스트로 이 표면만 다르게 세운다(3a-3 빈 워크스페이스와 같은 결).
  * PUT 은 세어서 **0** 임을 단정한다: 문이 닫혔다는 것보다 강한 사실은 「아무것도
  * 나가지 않았다」이고, 소실은 나간 PUT 이 만든다.
  */
-async function captureSidebarPrefsUnavailable(context, scheme, shots) {
+async function captureSidebarPrefsUnavailable(page, scheme, shots) {
   beginScene("sidebar-prefs-unavailable");
-  // 같은 컨텍스트의 둘째 탭이 로그인하면 첫 탭(`login`)이 같은 저장소의 세션 변화를 읽고 연결 화면으로 떨어진다(탭 간
-  // 세션 전파, #3067 gate:refresh-tabs). 이 장면 뒤의 컴포저 장면들이 전부 연결 화면에서 시작해 30초씩 기다렸다.
-  // 저장소를 나누려고 장면 전용 컨텍스트를 연다(#5048).
-  const isolated = await context.browser().newContext({
-    viewport: VIEWPORT,
-    deviceScaleFactor: 2,
-    colorScheme: scheme,
-    reducedMotion: "reduce",
-  });
-  await isolated.grantPermissions(["clipboard-read", "clipboard-write"], {
-    origin: ORIGIN,
-  });
-  await installMocks(isolated, { resetHarness: false });
-  const page = await isolated.newPage();
   let puts = 0;
   await page.route("**/v1/workspaces/*/members/me/sidebar-prefs", (route) => {
     if (route.request().method() === "PUT") {
@@ -3675,7 +4124,6 @@ async function captureSidebarPrefsUnavailable(context, scheme, shots) {
       `배치를 못 읽은 상태에서 PUT 이 나갔다 ${scheme}: ${puts}건 (서버 배치가 지워진다)`
     );
   }
-  await isolated.close();
 }
 
 /**
@@ -3794,7 +4242,7 @@ async function assertNoHorizontalOverflow(page, where) {
 // 경계는 **누가 그 문자열을 썼는가**다. 이 클라이언트가 쓴 글은 제외한다: 컨트롤
 // 라벨(button/summary/탭), 설명 목록의 **라벨 쪽**(`dt` — 값 쪽인 `dd`는 서버의
 // 것이라 남는다, agentCardModel.ts의 라벨은 고정 목록이다), 시계(`time`), 상태 칩
-// (`*-chip`). 이 넷은 닫힌 문자열 집합이고 길어질 수 없으며, 셋 다 `shrink-0`으로
+// (`*-chip`), 숫자 배지(`data-numeric`), 채널 줄의 「승인 필요」 표지(`agent-turn-badge`). 이들은 닫힌 문자열 집합이고 길어질 수 없으며, 모두 `shrink-0`으로
 // 서 있는 것이 옳다 — 긴 제목 옆에서 상태 칩이 찌그러지면 상태를 읽을 수 없다.
 // 여기에 74자를 붙이는 것은 일어날 수 없는 조건을 만들어 놓고 고치라고 하는 것이다.
 // 나머지 — 본문, 이름, 핸들, 소유자, 채널 이름, 카드의 값 — 는 전부 사람이나 서버가
@@ -3804,7 +4252,7 @@ const LONG_TOKEN_STRESS =
 
 /** 이 클라이언트가 쓴 문자열이 사는 자리. 위 주석이 그 경계를 설명한다. */
 const LONG_TOKEN_STRESS_SKIP =
-  'button, summary, [role="button"], [role="tab"], dt, time, [data-testid$="-chip"]';
+  'button, summary, [role="button"], [role="tab"], dt, time, [data-testid$="-chip"], [data-numeric], [data-testid="agent-turn-badge"]';
 
 async function applyLongTokenStress(page) {
   const touched = await page.evaluate(`(() => {
@@ -4347,7 +4795,7 @@ async function assertProfileMenuFitsViewport(page, where) {
  * 세면 hidden file input이나 disabled 전송 버튼을 놓치고도 초록이 된다.
  */
 async function assertComposerTabOrder(page, where) {
-  // 첨부가 왼쪽 첫 컨트롤이고(+), 그 뒤로 멘션·이모지·서식(Aa)·전송이 선다(Composer.tsx 소스 순서). 옛 목록(멘션이 첨부
+  // 첨부가 왼쪽 첫 컨트롤이고(+), 그 뒤로 멘션·이모지·서식(Aa)·예약·전송이 선다(Composer.tsx 소스 순서). 옛 목록(멘션이 첨부
   // 앞, 서식 없음)은 서식 줄이 들어서기 전의 것이다(#5048).
   const expected = [
     "composer-input",
@@ -4355,6 +4803,8 @@ async function assertComposerTabOrder(page, where) {
     "composer-mention-trigger",
     "composer-emoji-trigger",
     "composer-format-trigger",
+    // 쓸 글이 있고 서버가 예약을 받으면 보내기 앞에 시계가 선다(#6586, composerSchedule 시험).
+    "composer-schedule-trigger",
     "composer-send",
   ];
   const input = page.getByTestId("composer-input");
@@ -4603,7 +5053,8 @@ async function assertMentionTrigger(page, where, ids) {
     const list = document.querySelector('[data-testid="${ids.list}"]');
     const frame = input?.closest('[data-testid$="composer-frame"]');
     const inputRect = input?.getBoundingClientRect();
-    const listRect = list?.getBoundingClientRect();
+    // 사람이 보는 상자를 잰다: 후보 목록 밑에 「에이전트 추가」 줄이 함께 선 뒤로(#7506) 목록은 그 상자의 안쪽 칸이다.
+    const listRect = (list?.closest("[data-composer-popover]") ?? list)?.getBoundingClientRect();
     return {
       value: input?.value ?? null,
       active: document.activeElement?.getAttribute("data-testid") ?? null,
@@ -4787,7 +5238,7 @@ async function captureComposerCatalogFailure(page, context, scheme, shots) {
   })()`);
   if (
     proof.status !== "error" ||
-    !proof.text.includes("이모티콘 목록을 불러오지 못했습니다.") ||
+    !proof.text.includes("이모티콘 목록을 불러오지 못했어요.") ||
     !proof.text.includes("다시 시도") ||
     proof.buttonType !== "button" ||
     !proof.inForm ||
@@ -4878,6 +5329,14 @@ async function assertComposerRows(page, scheme, trigger) {
 }
 
 /** 이모지 popover의 세로 변이 실제 트리거 버튼에서 시작하는지 잰다. */
+/** 컴포저 그림 창에서 「이모지」 탭으로 옮긴다(탭은 이모티콘 · 이모지 · GIF, #5527). */
+async function openEmojiTab(page) {
+  await sceneClick(page, page
+    .getByTestId("composer-emoji-picker")
+    .getByRole("button", { name: "이모지", exact: true }));
+  await page.getByTestId("emoji-search").waitFor({ state: "visible" });
+}
+
 async function assertEmojiAnchor(page, where, triggerId, pickerId) {
   // Radix 포지셔닝은 비동기라 open 직후 rect가 미배치(0,0)일 수 있다 — 배치가
   // 두 폴링 연속 같은 자리에 정착한 뒤에만 잰다. 단정은 아래 그대로이므로
@@ -4982,6 +5441,9 @@ async function assertComposerFrameGeometry(page, where) {
       borderToken,
       topInset: Math.round(frameRect.top - formRect.top),
       bottomInset: Math.round(rootRect.bottom - frameRect.bottom),
+      typingLine: Math.round(
+        root.querySelector('[data-testid="typing-line"]')?.getBoundingClientRect().height ?? 0
+      ),
       padTop: Math.round(parseFloat(formStyle.paddingTop)),
       padBottom: Math.round(parseFloat(formStyle.paddingBottom)),
       railReserved: form.hasAttribute("data-rail"),
@@ -5001,20 +5463,23 @@ async function assertComposerFrameGeometry(page, where) {
         : proof.wide
           ? SPACING_2
           : COMPOSER_FRAME_INSET;
+  // 카드 아래 자리는 폼 여백이 아니라 늘 서 있는 「작성 중」 줄이 진다(#5567): 넓은 창의 폼 아래 여백은 0이고, 카드는
+  // 그 줄 높이만큼 판 바닥에서 뜬다(`desktopShell.ds2.test.ts`가 여백을, `typingLineFit`이 줄 높이를 못박는다).
   const expectedBottom =
-    proof === null ? null : proof.wide ? 18 : COMPOSER_FRAME_INSET;
+    proof === null ? null : proof.wide ? 0 : COMPOSER_FRAME_INSET;
   if (
     proof === null ||
     proof.padTop !== expectedTop ||
     proof.padBottom !== expectedBottom ||
     proof.topInset !== proof.padTop ||
-    proof.bottomInset !== proof.padBottom ||
+    proof.typingLine <= 0 ||
+    proof.bottomInset !== proof.padBottom + proof.typingLine ||
     proof.borderWidth !== "1px" ||
     proof.borderStyle !== "solid" ||
     proof.border !== proof.expectedBorder
   ) {
     throw new Error(
-      `컴포저 그릇 기하 ${where}: ${JSON.stringify(proof)} (기대 위 ${expectedTop} · 아래 ${expectedBottom}, 카드는 폼 여백에 붙는다)`
+      `컴포저 그릇 기하 ${where}: ${JSON.stringify(proof)} (기대 위 ${expectedTop} · 폼 아래 여백 ${expectedBottom} · 그 밑은 「작성 중」 줄)`
     );
   }
   console.log(
@@ -5283,15 +5748,51 @@ async function assertHoverToolbarPlacement(page, where) {
       if (!row) return { seq: null, within: false };
       const r = row.getBoundingClientRect();
       const t = bar.getBoundingClientRect();
-      const fromRight = Math.round(r.right - t.right);
+      // 말풍선 줄(#6966 시안 D-3b)의 막대는 행 오른끝이 아니라 **말풍선**에 닻을 둔다: 가운데 쪽 모서리를 28px 걸친다
+      // (bubbleCss.browser.test.ts 가 못박는 값). 평평한 줄만 옛 오른쪽 거터 12를 지킨다.
+      const anchor = bar.closest('[data-bubble-anchor]');
+      const mine = row.getAttribute('data-bubble-side') === 'mine' || !!bar.closest('[data-bubble-side="mine"]');
+      const a = anchor?.getBoundingClientRect();
+      const gutter = Math.round(
+        a ? (mine ? t.right - a.left : a.right - t.left) : r.right - t.right
+      );
+      const want = a ? 28 : 12;
+      // 좁은 창에서는 막대가 대화 판 끝에 닿은 만큼 말풍선 안쪽으로 더 비껴 선다(clampToolbarNudge, #6986).
+      const pane = row.closest('[data-virtuoso-scroller], [data-testid="timeline-virtuoso"]')?.getBoundingClientRect();
+      const clamped = Boolean(
+        a && pane && gutter > want && (Math.abs(t.left - pane.left) <= 2 || Math.abs(t.right - pane.right) <= 2)
+      );
+      // 위 · 아래 자리가 모두 막히면 막대는 자기 줄의 빈 옆자리로 비킨다(placeBesideBubble, #8057). 설 수 있는 옆자리는 둘뿐이다:
+      // 자기 글자(시각까지)에서 8 떨어진 곳, 말풍선 모서리에 딱 붙은 곳. 이때의 가로 끝은 행이 아니라 대화 판이다.
+      const own = [];
+      const body = a ? row.querySelector('[data-row-body]') : null;
+      if (body) {
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const parent = walker.currentNode.parentElement;
+          if (!(walker.currentNode.textContent || '').trim() || parent?.closest('[role="toolbar"]')) continue;
+          if (parent?.checkVisibility?.() === false) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          own.push(...range.getClientRects());
+        }
+      }
+      const edge = a && (mine ? t.right : t.left);
+      const spots = a
+        ? mine
+          ? [Math.min(a.left, ...own.map((x) => x.left)) - 8, a.left]
+          : [Math.max(a.right, ...own.map((x) => x.right)) + 8, a.right]
+        : [];
+      const beside = spots.some((spot) => Math.abs(edge - spot) <= 2);
+      const bounds = beside && pane ? pane : r;
       return {
         seq: row.getAttribute('data-seq'),
-        within:
-          t.left >= r.left - 1 &&
-          t.right <= r.right + 1,
-        fromRight,
+        within: t.left >= bounds.left - 1 && t.right <= bounds.right + 1,
+        gutter,
+        want,
+        beside,
         fromTop: Math.round(t.top - r.top),
-        gutterOk: Math.abs(fromRight - 12) <= 2,
+        gutterOk: beside || clamped || Math.abs(gutter - want) <= 2,
       };
     });
   })()`);
@@ -5307,11 +5808,11 @@ async function assertHoverToolbarPlacement(page, where) {
   const gutter = info.find((item) => !item.gutterOk);
   if (gutter) {
     throw new Error(
-      `[호버 툴바 ${where}] seq ${gutter.seq}: 우측 거터 ${gutter.fromRight}px (기대 12px)`
+      `[호버 툴바 ${where}] seq ${gutter.seq}: 가로 자리 ${gutter.gutter}px (기대 ${gutter.want}px)`
     );
   }
   console.log(
-    `  호버 툴바 위치 ${where}: ${info.length}개, 우측 ${info[0].fromRight}px · 상단 ${info[0].fromTop}px`
+    `  호버 툴바 위치 ${where}: ${info.length}개${info[0].beside ? " · 옆자리" : ""}, 가로 자리 ${info[0].gutter}px · 상단 ${info[0].fromTop}px`
   );
 }
 
@@ -5770,8 +6271,9 @@ async function pinActionableRowToScrollerTop(page) {
  */
 async function countTabStopsToComposer(page, where, ceiling) {
   const started = await page.evaluate(`(() => {
+    // 쉬는 행의 정거장은 행 자신이다(rowFocus.ts, W-4). 포인터가 지나간 행만 안쪽 컨트롤이 0을 든다.
     const first = document.querySelector(
-      '[data-testid="timeline-message"] [data-row-action][tabindex="0"]'
+      '[data-testid="timeline-message"][tabindex="0"], [data-testid="timeline-message"] [data-row-action][tabindex="0"]'
     );
     if (!first) return false;
     first.focus();
@@ -6410,7 +6912,7 @@ async function assertColdAnchorMissBanners(
     const banner = unknownPage.getByTestId("chat-anchor-missed");
     await banner.waitFor({ state: "visible", timeout: 8_000 });
     const text = (await banner.innerText()).trim();
-    if (!text.includes("찾지 못했습니다")) {
+    if (!text.includes("찾지 못했어요")) {
       throw new Error(
         `[${where}] 없는 msg(unknown) 배너가 이유를 말하지 않는다: ${text}`
       );
@@ -6568,31 +7070,31 @@ async function assertControlsAboveFold(page, where, ids) {
  * 연결(셸 밖), 채널(단일 pane + 도크된 컴포저), 서랍이 열린 상태, 에이전트 허브
  * (두 열이 한 열이 되는 표면), 인박스(전역 표면의 헤더에 햄버거가 서는 자리).
  */
-async function captureMobile(browser, scheme) {
-  beginScene("mobile-login");
-  const context = await browser.newContext({
-    viewport: MOBILE_VIEWPORT,
-    deviceScaleFactor: 3,
-    isMobile: true,
-    hasTouch: true,
-    userAgent: IPHONE_UA,
-    colorScheme: scheme,
-    reducedMotion: "reduce",
-  });
-  await context.grantPermissions(["clipboard-read", "clipboard-write"], {
-    origin: ORIGIN,
-  });
-  await installMocks(context);
-  const shots = [];
-  const shoot = async (page, name) => {
-    const path = beginSceneFromShotPath(`${OUT_DIR}/mobile-${name}-${scheme}.png`);
-    await page.screenshot({ path });
-    shots.push(path);
-  };
+// 2a-4. 시트가 여는 세 목적지 (goal B11 R2 H3). 1라운드는 폰 흐름을 **시트까지**
+// 만 증명했고, 시트가 여는 곳은 아무도 폰에서 보지 않았다. 그 중 둘은
+// 44px 아래 컨트롤에 착지했다(수정 저장·취소 28px, 삭제 확인 32px):
+// 손가락으로 시작한 흐름이 손가락으로 누를 수 없는 곳에서 끝났다.
+async function openPhoneSheet(page, scheme) {
+  const sheetTarget = page.getByTestId("timeline-message").last();
+  const opened = await longPressGesture(page, sheetTarget, { dx: 4 });
+  if (!opened) {
+    throw new Error(`[폰 ${scheme}] 액션 시트를 다시 열지 못했다`);
+  }
+  await page.getByTestId("message-action-sheet").waitFor({ state: "visible" });
+}
 
+/** 폰 서랍을 연다. 서랍 안의 장면(목록 · 프로필 메뉴)이 함께 쓴다. */
+async function openPhoneDrawer(page) {
+  await sceneClick(page, page.getByTestId("open-sidebar-drawer"));
+  await page.getByTestId("sidebar-scrim").waitFor({ state: "visible" });
+  await page.waitForTimeout(300);
+}
+
+async function phoneLogin(kit) {
+  const { scheme, shoot, newPhonePage } = kit;
   // 1. 연결 화면. 셸 밖의 유일한 표면이고, 폰에서 문서가 스크롤해도 되는 자리다.
   //    첫 페인트는 D0(#2808). D0·D1을 찍은 뒤 login 프레임은 D1이다.
-  const page = await context.newPage();
+  const page = await newPhonePage();
   await page.goto(ORIGIN, { waitUntil: "networkidle" });
   await walkOnboardingToAccount(page, `login ${scheme}`, {
     tapTargets: true,
@@ -6604,28 +7106,33 @@ async function captureMobile(browser, scheme) {
   // 말한다.
   await assertTapTargets(page, `login ${scheme}`, LOGIN_TAP_TARGETS);
   await shoot(page, "login");
+}
 
-  const joinPage = await context.newPage();
+async function phoneJoin(kit) {
+  const { scheme, shoot, newPhonePage } = kit;
+  const joinPage = await newPhonePage();
   await shootOnboardingJoin(joinPage, `join ${scheme}`, {
     tapTargets: true,
     shoot: (name) => shoot(joinPage, name),
   });
   await joinPage.close();
+}
 
+async function phoneChat(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 2. 채널. 사이드바는 열이 아니라 닫힌 서랍이므로 타임라인이 390px 전부를
   //    받고, 컴포저는 안전 영역 위에 도크된다.
-  await page.getByTestId("login-email").fill("jihu@dawn.example");
-  await page.getByTestId("login-password").fill("capture-only-not-a-credential");
-  await sceneClick(page, page.getByTestId("login-submit"));
-  await page.getByTestId("composer-input").waitFor({ state: "visible" });
-  await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
-  await page.waitForTimeout(300);
   await assertNoHorizontalOverflow(page, `chat ${scheme}`);
   await assertTapTargets(page, `chat ${scheme}`);
   await assertTopBreathing(page, `chat ${scheme}`);
   await assertComposerVisible(page, `chat ${scheme}`);
   await shoot(page, "chat");
+}
 
+async function phoneTerminalDock(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // TC-1 (#1758 · #6680): ⋮ 메뉴의 「터미널」을 실제로 눌러 도크가 컴포저 위에 앉는지 폰에서도 잰다.
   await sceneClick(page, page.getByTestId("channel-title-menu"));
   await page.getByTestId("open-terminal-dock").waitFor({ state: "visible" });
@@ -6641,18 +7148,28 @@ async function captureMobile(browser, scheme) {
   await shoot(page, "terminal-dock");
   await sceneClick(page, page.getByTestId("terminal-dock-close"));
   await page.getByTestId("terminal-dock").waitFor({ state: "detached" });
+}
 
+async function phoneComposerEmoji(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 2a-0. 이모지 피커 바텀시트 (#1742). 390에서 분류 탭이 화면 밖으로
   //       나가면 안 된다. hover: none 이므로 포인터 popover가 아니라 시트다.
   await sceneClick(page, page.getByTestId("composer-emoji-trigger"));
   await page.getByTestId("composer-emoji-picker").waitFor({ state: "visible" });
-  await page.getByTestId("emoji-search").waitFor({ state: "visible" });
+  await page.getByTestId("team-expressions").locator("img").first().waitFor({ state: "visible" });
+  await shoot(page, "composer-expressions");
+  await openEmojiTab(page);
   await page.waitForTimeout(300);
   await assertNoHorizontalOverflow(page, `emoji picker ${scheme}`);
   await assertTapTargets(page, `emoji picker ${scheme}`);
   await shoot(page, "composer-emoji");
   await page.keyboard.press("Escape");
+}
 
+async function phoneActionSheet(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 2a-1. 폰에 액션이 있다는 것을 말하는 한 줄 (goal B11 R2 H4). 폰의 진입점은
   //       보이지 않는 제스처 하나뿐이었고, 그래서 이 표면에는 "여기서 무언가 할
   //       수 있다"고 말하는 것이 하나도 없었다. 손가락 기기에서만, 한 번만.
@@ -6740,21 +7257,13 @@ async function captureMobile(browser, scheme) {
   console.log(`  시트 ${scheme}: 메시지 복사 · 링크 복사 클립보드 일치`);
   await page.keyboard.press("Escape");
   await page.getByTestId("message-action-sheet").waitFor({ state: "hidden" });
+}
 
-  // 2a-4. 시트가 여는 세 목적지 (goal B11 R2 H3). 1라운드는 폰 흐름을 **시트까지**
-  //       만 증명했고, 시트가 여는 곳은 아무도 폰에서 보지 않았다. 그 중 둘은
-  //       44px 아래 컨트롤에 착지했다(수정 저장·취소 28px, 삭제 확인 32px):
-  //       손가락으로 시작한 흐름이 손가락으로 누를 수 없는 곳에서 끝났다.
-  const openSheet = async () => {
-    const opened = await longPressGesture(page, sheetTarget, { dx: 4 });
-    if (!opened) {
-      throw new Error(`[폰 ${scheme}] 액션 시트를 다시 열지 못했다`);
-    }
-    await page.getByTestId("message-action-sheet").waitFor({ state: "visible" });
-  };
-
+async function phoneEdit(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // (1) 제자리 편집기.
-  await openSheet();
+  await openPhoneSheet(page, scheme);
   await sceneClick(page, page.getByTestId("sheet-edit"));
   await page.getByTestId("message-editor-input").waitFor({ state: "visible" });
   await page.waitForTimeout(300);
@@ -6765,9 +7274,13 @@ async function captureMobile(browser, scheme) {
   await page
     .getByTestId("message-editor-input")
     .waitFor({ state: "detached" });
+}
 
+async function phoneDelete(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // (2) 삭제 확인.
-  await openSheet();
+  await openPhoneSheet(page, scheme);
   await sceneClick(page, page.getByTestId("sheet-delete"));
   await page.getByTestId("delete-message-dialog").waitFor({ state: "visible" });
   await page.waitForTimeout(300);
@@ -6778,10 +7291,14 @@ async function captureMobile(browser, scheme) {
   await page
     .getByTestId("delete-message-dialog")
     .waitFor({ state: "hidden" });
+}
 
+async function phoneRemind(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // (2b) 나중에 알림 (#1889 R2-M1). RemindDialog 44 주장은 장면이 없으면
   //      허용목록만 초록이다. 시트의 「나중에 알림」이 폰의 실진입점.
-  await openSheet();
+  await openPhoneSheet(page, scheme);
   await sceneClick(page, page.getByTestId("sheet-remind"));
   await page.getByTestId("remind-dialog").waitFor({ state: "visible" });
   await page.waitForTimeout(300);
@@ -6790,7 +7307,11 @@ async function captureMobile(browser, scheme) {
   await shoot(page, "remind-dialog");
   await page.keyboard.press("Escape");
   await page.getByTestId("remind-dialog").waitFor({ state: "hidden" });
+}
 
+async function phoneThread(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // (3) 스레드 패널과 그 컴포저. 폰에서 이 패널은 열이 아니라 채널을 덮는
   //     서랍이고, 그 안에 B11이 입력창을 하나 더 놓았다.
   await sceneClick(page, page.getByTestId("thread-anchor").first());
@@ -6814,7 +7335,11 @@ async function captureMobile(browser, scheme) {
   await releaseBottomChrome(page);
   await sceneClick(page, page.getByTestId("thread-close"));
   await page.getByTestId("thread-panel").waitFor({ state: "detached" });
+}
 
+async function phoneBottomChrome(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 2b. 하단 브라우저 크롬이 100px을 가져간 상태 (goal B9). owner 실캡처의 조건이고,
   //     이 프레임의 요점은 컴포저가 그 선 **위에** 있다는 것이다. 아래 100px이 비어
   //     보이는 것이 맞다: 실기기에서 거기 있는 것은 사파리의 주소 줄이다.
@@ -6823,12 +7348,14 @@ async function captureMobile(browser, scheme) {
   await assertNoHorizontalOverflow(page, `chat + 하단 크롬 ${scheme}`);
   await shoot(page, "chat-bottom-chrome");
   await releaseBottomChrome(page);
+}
 
+async function phoneSidebarDrawer(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 3. 서랍이 열린 상태. 뒤 표면이 110px 남는 것이 이 프레임의 요점이다: 덮은
   //    것이 화면 전체가 아니라 서랍이어야 바깥을 눌러 닫을 자리가 보인다.
-  await sceneClick(page, page.getByTestId("open-sidebar-drawer"));
-  await page.getByTestId("sidebar-scrim").waitFor({ state: "visible" });
-  await page.waitForTimeout(300);
+  await openPhoneDrawer(page);
   await assertEnterMotionPressAfterFill(page, `drawer ${scheme}`, {
     requireScrim: true,
   });
@@ -6884,23 +7411,38 @@ async function captureMobile(browser, scheme) {
   );
 
   await shoot(page, "sidebar-drawer");
+}
 
+async function phoneProfileCard(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
+  await openPhoneDrawer(page);
   await sceneClick(page, page.getByTestId("profile-card"));
   await page.getByTestId("profile-card-menu").waitFor({ state: "visible" });
-  await assertProfileMenuFitsViewport(page, `drawer profile ${scheme}`);
   await assertTapTargets(page, `drawer profile ${scheme}`);
+  await waitForAnimations(page);
   await shoot(page, "sidebar-profile-card");
+  // 아래 단정은 「상태」 하위 판을 열고 잰다: 판이 창 밖으로 나가면 그 모습이 `_failed/`에 남는다.
+  await assertProfileMenuFitsViewport(page, `drawer profile ${scheme}`);
+}
+
+async function phoneSetStatus(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
+  await openPhoneDrawer(page);
+  await sceneClick(page, page.getByTestId("profile-card"));
+  await page.getByTestId("profile-card-menu").waitFor({ state: "visible" });
   await sceneClick(page, page.getByTestId("profile-set-status"));
   await page.getByTestId("set-status-dialog").waitFor({ state: "visible" });
-  await assertTapTargets(page, `set-status ${scheme}`);
   await shoot(page, "set-status-dialog");
   // #1889 R2-N2: 「시각 고르기」는 390에서 다이얼로그를 키우는 유일한 분기.
   await sceneClick(page, page.getByTestId("set-status-expiry"));
   await sceneClick(page, page.locator('[role="option"][data-value="custom"]'));
   await page.getByTestId("set-status-custom-date").waitFor({ state: "visible" });
   await page.getByTestId("set-status-custom-time").waitFor({ state: "visible" });
-  await assertTapTargets(page, `set-status custom ${scheme}`);
   await shoot(page, "set-status-custom");
+  // 두 사진을 먼저 남긴 뒤에 잰다. 앞 프레임의 컨트롤은 이 프레임에도 전부 있다.
+  await assertTapTargets(page, `set-status custom ${scheme}`);
   await page.keyboard.press("Escape");
   await page.getByTestId("set-status-dialog").waitFor({ state: "hidden" });
   // 첫 Esc 는 상태 다이얼로그, 둘째는 서랍. 메뉴는 상태 항목을 고르며 이미 닫힘.
@@ -6909,14 +7451,10 @@ async function captureMobile(browser, scheme) {
   // 여기서 실제로 걷는다.
   await page.keyboard.press("Escape");
   await page.getByTestId("sidebar-scrim").waitFor({ state: "detached" });
+}
 
-  // 3b. 에이전트와의 1:1 DM (goal B13 R2 Medium).
-  //     이 배치가 좁은 폭에 **새로** 만든 것이 여기 있다: 컴포저 힌트 줄은
-  //     원래 통째로 wide-only여서 600px 아래에서는 아예 없었는데, DM일 때는
-  //     "멘션 없이 바로 말하면 …가 답합니다"가 남는다. 즉 폰에서 컴포저 아래
-  //     텍스트 노드가 하나 생기는 유일한 경우다. 채널 캡처는 그 부재만
-  //     증명하므로 존재하는 쪽을 따로 찍는다 — 특히 이름이 긴 에이전트에서
-  //     이 줄이 가로로 새지 않는지가 요점이다.
+/** 멤버 화면의 에이전트 줄에서 1:1 대화를 연다. */
+async function openPhoneAgentDm(page) {
   await page.evaluate('location.hash = "/directory"');
   await sceneClick(page, page
     .locator('[data-testid="directory-row"][data-member-kind="agent"]')
@@ -6924,8 +7462,43 @@ async function captureMobile(browser, scheme) {
   await page.getByTestId("member-profile-dialog").waitFor({ state: "visible" });
   await sceneClick(page, page.getByTestId("member-profile-dm"));
   await page.getByTestId("composer-input").waitFor({ state: "visible" });
-  await page.getByTestId("composer-dm-hint").waitFor({ state: "visible" });
+  await page.getByText("그대로입니다. outbox").first().waitFor({ state: "visible" });
   await page.waitForTimeout(300);
+}
+
+async function phoneDm(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
+  await openPhoneAgentDm(page);
+  await assertNoHorizontalOverflow(page, `dm ${scheme}`);
+  await shoot(page, "dm");
+  // 그대로 답이 가는 대화에는 안내가 없다(#4044, useDmDeliveryHint 시험이 못박는다).
+  const hints = await page.getByTestId("composer-dm-hint").count();
+  if (hints !== 0) throw new Error(`정상 DM에 안내 문장이 섰다 ${scheme}`);
+}
+
+async function phoneDmHint(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  // 안내가 서는 유일한 경우: 주인이 이 대화를 아직 열지 않아 말을 걸어도 답이 오지 않는다(#2891 · #4044).
+  const page = await openPhoneChat((context) =>
+    context.route("**/v1/workspaces/*/channels/*/agent-dm-delivery", (route) =>
+      json(route, {
+        channelId: DM_ID,
+        agentMemberId: HERMES,
+        ownerMemberId: "019f9a01-0000-7000-8000-000000000401",
+        state: "awaiting_owner",
+      })
+    )
+  );
+  // 3b. 에이전트와의 1:1 DM (goal B13 R2 Medium).
+  //     이 배치가 좁은 폭에 **새로** 만든 것이 여기 있다: 컴포저 힌트 줄은
+  //     원래 통째로 wide-only여서 600px 아래에서는 아예 없었는데, DM일 때는
+  //     "멘션 없이 바로 말하면 …가 답합니다"가 남는다. 즉 폰에서 컴포저 아래
+  //     텍스트 노드가 하나 생기는 유일한 경우다. 채널 캡처는 그 부재만
+  //     증명하므로 존재하는 쪽을 따로 찍는다 — 특히 이름이 긴 에이전트에서
+  //     이 줄이 가로로 새지 않는지가 요점이다.
+  await openPhoneAgentDm(page);
+  await page.getByTestId("composer-dm-hint").waitFor({ state: "visible" });
   const dmHint = await page.evaluate(`(() => {
     const el = document.querySelector('[data-testid="composer-dm-hint"]');
     const line = document.querySelector('[data-testid="composer-hint"]');
@@ -6961,10 +7534,12 @@ async function captureMobile(browser, scheme) {
   }
   console.log(`  dm hint ${scheme}: "${dmHint.lineText}" (넘침 0)`);
   await assertNoHorizontalOverflow(page, `dm ${scheme}`);
-  await shoot(page, "dm");
-  await page.evaluate('location.hash = "/"');
-  await page.getByTestId("composer-input").waitFor({ state: "visible" });
+  await shoot(page, "dm-hint");
+}
 
+async function phoneAgentHub(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 4. 에이전트 허브. 900px 아래에서 명부와 상세가 한 열로 쌓이는 표면이라,
   //    폰에서 그 형태가 실제로 서는지 보는 자리다.
   await page.evaluate('location.hash = "/agents"');
@@ -6978,7 +7553,11 @@ async function captureMobile(browser, scheme) {
   );
   await shoot(page, "agent-hub-tools");
   await page.setViewportSize(toolsViewport);
+}
 
+async function phoneInbox(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 5. 인박스. 전역 표면의 헤더에도 서랍을 여는 길이 있어야 한다는 것이 이
   //    프레임의 요점이다: 없으면 채널 밖으로 나간 사람은 갇힌다. 그 요점은 이
   //    서버가 승인 원장을 갖든 말든 그대로이므로 프레임도 그대로 선다 —
@@ -6997,7 +7576,11 @@ async function captureMobile(browser, scheme) {
     ["open-sidebar-drawer", "채널 목록 열기"],
   ]);
   await shoot(page, "inbox");
+}
 
+async function phoneReminders(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 5b. 나중에 알림 (#1888). 390에서 ⋯ 그릇이 본문을 덮지 않는지, 완료·미루기가
   //     44 타깃인지, 만기 행이 칩 그릇을 입는지. hover:none 이라 ⋯는 상시 마운트.
   await page.evaluate('location.hash = "/inbox?filter=reminders"');
@@ -7011,12 +7594,16 @@ async function captureMobile(browser, scheme) {
     ["reminder-row-menu", "알림 메뉴"],
   ]);
   await shoot(page, "reminders");
+}
 
+async function phoneSettings(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 6. 설정 전면 (#1867). 앱 사이드바가 사라지고 섹션 목록이 본문 위로 접힌다.
   await page.evaluate('location.hash = "/settings?section=profile"');
   await page.getByTestId("settings-route").waitFor({ state: "visible" });
   await page.getByTestId("settings-back-to-app").waitFor({ state: "visible" });
-  await page.getByRole("heading", { name: "프로필", exact: true }).waitFor({
+  await page.getByRole("heading", { name: "프로필", exact: true, level: 1 }).waitFor({
     state: "visible",
   });
   await page.waitForTimeout(250);
@@ -7027,7 +7614,11 @@ async function captureMobile(browser, scheme) {
     ["profile-save", "프로필 저장"],
   ]);
   await shoot(page, "settings");
+}
 
+async function phoneSettingsAppearance(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   await page.evaluate('location.hash = "/inbox"');
   await page.waitForTimeout(200);
   await page.evaluate('location.hash = "/settings?section=appearance"');
@@ -7042,7 +7633,11 @@ async function captureMobile(browser, scheme) {
     ["accent-swatch-dawn", "액센트 새벽"],
   ]);
   await shoot(page, "settings-appearance");
+}
 
+async function phoneLongToken(kit) {
+  const { scheme, shoot, openPhoneChat } = kit;
+  const page = await openPhoneChat();
   // 7. 긴 무공백 토큰 스트레스 (goal B9). 마지막에 서는 이유는 이 단계가 DOM을
   //    되돌릴 수 없게 바꾸기 때문이다 — 앞의 여섯 프레임은 손대지 않은 표면에서
   //    찍히고, 이 한 장만 스트레스가 걸린 채로 남는다.
@@ -7055,45 +7650,82 @@ async function captureMobile(browser, scheme) {
   console.log(`  long token ${scheme}: 서버가 쓴 글 ${touched}곳에 74자 무공백 토큰`);
   await assertNoHorizontalOverflow(page, `long token ${scheme}`);
   await shoot(page, "long-token");
-
-  await context.close();
-  return shots;
 }
 
-async function captureScheme(browser, scheme) {
-  beginScene("login");
-  const context = await browser.newContext({
-    viewport: VIEWPORT,
-    deviceScaleFactor: 2,
-    colorScheme: scheme,
-    reducedMotion: "reduce",
-  });
-  await context.grantPermissions(["clipboard-read", "clipboard-write"], {
-    origin: ORIGIN,
-  });
-  await installMocks(context);
-  // 같은 컨텍스트에 둘째 탭을 열어 로그인하면 먼저 열려 있던 `login` 탭이 같은 저장소의 세션 변화를 읽고 연결 화면으로
-  // 떨어진다(탭 간 세션 전파, #3067 gate:refresh-tabs). 그 뒤에 `login`으로 이어 가는 장면이 전부 연결 화면에서 30초씩
-  // 기다리다 죽었다. 장면 전용 탭은 저장소를 나눈 자기 컨텍스트에서 연다(#5048).
-  const sceneContexts = [];
-  const newScenePage = async () => {
-    const isolated = await browser.newContext({
-      viewport: VIEWPORT,
-      deviceScaleFactor: 2,
+/** 폰 폭 한 바퀴. 장면마다 자기 컨텍스트다(까닭은 `captureScheme` 머리말, #8032). */
+async function captureMobile(browser, scheme) {
+  const shots = [];
+  const newPhonePage = async (prepare) => {
+    const context = await browser.newContext({
+      viewport: MOBILE_VIEWPORT,
+      deviceScaleFactor: 3,
+      isMobile: true,
+      hasTouch: true,
+      userAgent: IPHONE_UA,
       colorScheme: scheme,
       reducedMotion: "reduce",
     });
-    await isolated.grantPermissions(["clipboard-read", "clipboard-write"], {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
       origin: ORIGIN,
     });
-    await installMocks(isolated, { resetHarness: false });
-    sceneContexts.push(isolated);
-    return isolated.newPage();
+    await installMocks(context);
+    if (prepare) await prepare(context);
+    return context.newPage();
   };
-  const shots = [];
+  const kit = {
+    scheme,
+    newPhonePage,
+    openPhoneChat: async (prepare) => {
+      const page = await newPhonePage(prepare);
+      await page.goto(ORIGIN, { waitUntil: "networkidle" });
+      await signInThroughOnboarding(page, {
+        email: "jihu@dawn.example",
+        password: "capture-only-not-a-credential",
+      });
+      await page.getByTestId("composer-input").waitFor({ state: "visible" });
+      await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
+      await page.waitForTimeout(300);
+      return page;
+    },
+    shoot: async (page, name) => {
+      const path = beginSceneFromShotPath(`${OUT_DIR}/mobile-${name}-${scheme}.png`);
+      await page.screenshot({ path });
+      shots.push(path);
+    },
+  };
+  for (const [name, run] of [
+    ["mobile-login", phoneLogin],
+    ["mobile-join", phoneJoin],
+    ["mobile-chat", phoneChat],
+    ["mobile-terminal-dock", phoneTerminalDock],
+    ["mobile-composer-emoji", phoneComposerEmoji],
+    ["mobile-action-sheet", phoneActionSheet],
+    ["mobile-edit", phoneEdit],
+    ["mobile-delete", phoneDelete],
+    ["mobile-remind", phoneRemind],
+    ["mobile-thread", phoneThread],
+    ["mobile-bottom-chrome", phoneBottomChrome],
+    ["mobile-sidebar-drawer", phoneSidebarDrawer],
+    ["mobile-profile-card", phoneProfileCard],
+    ["mobile-set-status", phoneSetStatus],
+    ["mobile-dm", phoneDm],
+    ["mobile-dm-hint", phoneDmHint],
+    ["mobile-agent-hub", phoneAgentHub],
+    ["mobile-inbox", phoneInbox],
+    ["mobile-reminders", phoneReminders],
+    ["mobile-settings", phoneSettings],
+    ["mobile-settings-appearance", phoneSettingsAppearance],
+    ["mobile-long-token", phoneLongToken],
+  ]) {
+    await sceneRun.scene(name, scheme, () => run(kit));
+  }
+  return shots;
+}
 
+async function sceneLogin(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 1. login surface: D0 환영, then D1 로그인 한 화면 (ADR-0193 D7).
-  const login = await context.newPage();
+  const login = await newScenePage();
   await login.goto(ORIGIN, { waitUntil: "networkidle" });
   await walkOnboardingToAccount(login, scheme, {
     shoot: async (name) => {
@@ -7125,11 +7757,14 @@ async function captureScheme(browser, scheme) {
   await login.screenshot({ path: workspaceShot });
   shots.push(workspaceShot);
   await sceneClick(login, login.getByTestId("login-workspace-toggle"));
+}
 
+async function sceneOnboardingJoin(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 1b. D1′ 초대 수락 (#2810): 링크가 서버·코드를 채우고, 이메일·새 비밀번호·
   //     표시 이름을 한 화면에서 받는다. LAN 발견 줄은 웹에 없다(페이지에 mDNS가
   //     없다). 그것은 데스크탑 셸에서 본다.
-  const invite = await context.newPage();
+  const invite = await newScenePage();
   await shootOnboardingJoin(invite, scheme, {
     shoot: async (name) => {
       const path = beginSceneFromShotPath(`${OUT_DIR}/${name}-${scheme}.png`);
@@ -7138,9 +7773,12 @@ async function captureScheme(browser, scheme) {
     },
   });
   await invite.close();
+}
 
+async function sceneChat(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // 2. chat shell, live path: sidebar + timeline + composer + rail status
-  await signIn(login);
   await login.getByTestId("timeline-message").first().waitFor({ state: "visible" });
   await login.getByTestId("unfurl-card").waitFor({ state: "visible" });
   const unfurlImage = login.getByTestId("unfurl-image");
@@ -7167,15 +7805,40 @@ async function captureScheme(browser, scheme) {
   const chatShot = beginSceneFromShotPath(`${OUT_DIR}/chat-${scheme}.png`);
   await login.screenshot({ path: chatShot });
   shots.push(chatShot);
+}
 
+async function sceneSidebarRowMenu(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
+  await captureSidebarRowMenu(login, scheme, shots);
+  await assertSectionActionsAtRest(login, scheme, "행 메뉴 왕복 후");
+}
+
+async function sceneSidebarProfileCard(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   await captureSidebarD4(login, scheme, shots);
-  await captureSidebarPrefsUnavailable(context, scheme, shots);
+}
 
+async function sceneSidebarSection(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
+  await captureCustomSection(login, scheme, shots);
+}
+
+async function sceneSidebarPrefsUnavailable(kit) {
+  const { scheme, shots, newScenePage } = kit;
+  await captureSidebarPrefsUnavailable(await newScenePage(), scheme, shots);
+}
+
+async function sceneComposer(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // UX-CB 4상태 중 rest의 계산 스타일과 닫힌 탭 예산. 새 [@]은 목록에 적어 둔
   // 이름이 아니라 이 페이지에서 실제로 Tab이 멎는 한 정거장이어야 한다.
   await assertComposerFrameGeometry(login, `rest ${scheme}`);
-  await assertComposerTabOrder(login, scheme);
-  for (let index = 0; index < 4; index++) {
+  const composerStops = await assertComposerTabOrder(login, scheme);
+  for (let index = 1; index < composerStops.length; index++) {
     await login.keyboard.press("Shift+Tab");
   }
   const focusShot = beginSceneFromShotPath(`${OUT_DIR}/composer-focus-${scheme}.png`);
@@ -7203,7 +7866,12 @@ async function captureScheme(browser, scheme) {
   await login.keyboard.press("Escape");
   await login.getByTestId("composer-mention-list").waitFor({ state: "hidden" });
   await login.getByTestId("composer-input").fill("");
+  console.log(`  composer mention ${scheme}: options ${mentionProof.options}`);
+}
 
+async function sceneComposerAutocomplete(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { context, login } = await openChat();
   // 같은 기계의 나머지 두 트리거 (#1930). `#`는 채널 목록, `:`는 피커와 같은
   // 이모지 검색 열을 그린다.
   await captureComposerTrigger(
@@ -7256,7 +7924,11 @@ async function captureScheme(browser, scheme) {
       shot: "composer-emoji-autocomplete",
     }
   );
+}
 
+async function sceneComposerOffline(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { context, login } = await openChat();
   // disabled/offline: 입력·[@]·이모지는 로컬 초안을 계속 만들고, 네트워크를 여는
   // 첨부와 보내기만 막힌다는 기존 의미를 렌더 상태로 확인한다.
   await context.setOffline(true);
@@ -7292,7 +7964,11 @@ async function captureScheme(browser, scheme) {
   shots.push(composerOfflineShot);
   await context.setOffline(false);
   await login.getByTestId("composer-offline").waitFor({ state: "hidden" });
+}
 
+async function sceneComposerAttachment(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // 첨부 pending: session 응답을 붙잡아 실제 draftStore가 uploading 칩을 그린
   // 순간을 찍고, 촬영 뒤 같은 3왕복을 끝내 깨끗한 rest로 복귀한다.
   let releaseComposerUpload;
@@ -7341,10 +8017,11 @@ async function captureScheme(browser, scheme) {
   await login.unroute("**/attachments/uploads");
   await login.unroute("**/capture-composer-upload");
   await login.unroute("**/attachments/capture-composer-attachment/complete");
-  console.log(
-    `  composer states ${scheme}: rest/focus/offline/attachment-pending · mention options ${mentionProof.options}`
-  );
+}
 
+async function sceneUnfurlRemove(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // ADR-0170 destructive boundary: removing a preview is permanent for this
   // message, so the no-regeneration sentence and Esc layer get their own
   // review frame. Esc must restore focus to the exact opener and keeps the card
@@ -7378,7 +8055,10 @@ async function captureScheme(browser, scheme) {
       `언퍼얼 제거 Esc가 opener 초점을 복원하지 않았다 ${scheme}: ${JSON.stringify(unfurlFocusProof)}`
     );
   }
+}
 
+async function sceneUnfurlRemoved(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // Mocked author DELETE round trip. A separate page keeps the main evidence
   // lane's card intact while proving that success removes only the projection,
   // not the message body, and leaves no regeneration placeholder behind.
@@ -7395,7 +8075,11 @@ async function captureScheme(browser, scheme) {
   const unfurlRemovedShot = beginSceneFromShotPath(`${OUT_DIR}/unfurl-removed-${scheme}.png`);
   await unfurlRemoval.screenshot({ path: unfurlRemovedShot });
   shots.push(unfurlRemovedShot);
+}
 
+async function sceneMessageActions(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // 2c. 메시지 액션 (goal B11 / #1743). 한 프레임이 네 가지를 한꺼번에 증명한다:
   //     내 메시지 위에 뜬 호버 툴바, 위 행들의 반응 칩(내가 누른 것은 강조),
   //     「수정됨」 표식, 그리고 자리에 남은 「삭제된 메시지」.
@@ -7446,7 +8130,11 @@ async function captureScheme(browser, scheme) {
   const actionsShot = beginSceneFromShotPath(`${OUT_DIR}/b11-message-actions-${scheme}.png`);
   await login.screenshot({ path: actionsShot });
   shots.push(actionsShot);
+}
 
+async function sceneMessageToolbarGeometry(kit) {
+  const { scheme, openChat } = kit;
+  const { login } = await openChat();
   // 2c-2. 본문 드래그 선택 (#1743 B-4). 핸드오프가 마우스 포커스에도 ⋯로
   //     옮기면 선택이 빈 문자열이 된다. 포인터를 치운 뒤 본문을 드래그한다.
   await login.getByTestId("composer-input").hover();
@@ -7482,7 +8170,11 @@ async function captureScheme(browser, scheme) {
     if (last) last.scrollIntoView({ block: "end" });
   })()`);
   await login.waitForTimeout(200);
+}
 
+async function sceneMessageActionsKeyboard(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // 2d. 키보드 경로 (goal B11 R2 H1 · #1743). **진짜 Tab으로 만든 프레임이다.**
   //
   //     툴바는 비포커스 행에 없으므로, 바로 앞 행의 로빙 정거장에서 Tab을 눌러
@@ -7654,7 +8346,12 @@ async function captureScheme(browser, scheme) {
     `메뉴 ${scheme}`,
     "Esc 뒤 포커스는 진입점으로 돌아가야 한다"
   );
+}
 
+async function sceneMessageMenus(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { context, login } = await openChat();
+  const actionRow = login.getByTestId("timeline-message").last();
   // 2e-d3. UX-D3 (#1755): 새 메뉴 항목을 실제로 누르고 클립보드를 읽는다.
   //     세 표면(⋯ · 우클릭 · 시트) 중 포인터 둘. 시트는 captureMobile.
   await actionRow.hover();
@@ -7697,7 +8394,12 @@ async function captureScheme(browser, scheme) {
   await login.getByTestId("message-context-menu").waitFor({ state: "hidden" });
   console.log(`  메뉴 ${scheme}: ⋯·우클릭 클립보드 항목 누름`);
   await assertShareUrlLands(context, copiedLink, login, `⋯ 링크 ${scheme}`);
+}
 
+async function sceneMessageEdit(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
+  const actionRow = login.getByTestId("timeline-message").last();
   // 2f. 고치기, 제자리에서 (goal B11). 다이얼로그가 아니라 행 안이다: 고치는
   //     대상이 대화의 한 줄이고, 무엇을 쓸지 알려주는 것은 그 주변 메시지다.
   await actionRow.hover();
@@ -7723,7 +8425,12 @@ async function captureScheme(browser, scheme) {
   await login.screenshot({ path: editShot });
   shots.push(editShot);
   await sceneClick(login, login.getByTestId("message-editor-cancel"));
+}
 
+async function sceneMessageDelete(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
+  const actionRow = login.getByTestId("timeline-message").last();
   // 2g. 지우기 확인 (goal B11). 되돌리기가 아니라 확인이다 — 서버의 삭제는 본문을
   //     지우는 tombstone이라 되돌릴 것이 남지 않는다.
   await actionRow.hover();
@@ -7736,7 +8443,12 @@ async function captureScheme(browser, scheme) {
   await login.screenshot({ path: deleteShot });
   shots.push(deleteShot);
   await sceneClick(login, login.getByTestId("delete-message-cancel"));
+}
 
+async function sceneReactionPicker(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
+  const actionRow = login.getByTestId("timeline-message").last();
   // 2h. 반응 고르기 (#1742). 자작 피커: 검색·카테고리·빈도·스킨톤, 포인터는
   //     트리거 기준 popover. 라이브러리는 여전히 없다 (CSP + 오프라인 셸).
   await actionRow.hover();
@@ -7752,12 +8464,23 @@ async function captureScheme(browser, scheme) {
   await login.keyboard.press("Escape");
   await login.getByTestId("reaction-picker").waitFor({ state: "detached" });
   await waitForAnimations(login);
+}
+
+async function sceneComposerEmoji(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // 2i. 같은 피커를 메시지 반응과 컴포저 삽입이 공유한다 (#1742).
   //     패널은 caret에 넣는 동안에도 opener를 기억해 Esc/선택 뒤 포커스를
   //     컴포저의 명시적인 진입점으로 돌린다.
   await sceneClick(login, login.getByTestId("composer-emoji-trigger"));
   await login.getByTestId("composer-emoji-picker").waitFor({ state: "visible" });
-  await login.getByTestId("emoji-search").waitFor({ state: "visible" });
+  // 컴포저의 창은 「이모티콘」 탭이 먼저 선다(#5527). 그 모습을 찍고 「이모지」 탭으로 간다.
+  await login.getByTestId("team-expressions").locator("img").first().waitFor({ state: "visible" });
+  await waitForAnimations(login);
+  const expressionsShot = beginSceneFromShotPath(`${OUT_DIR}/composer-expressions-${scheme}.png`);
+  await login.screenshot({ path: expressionsShot });
+  shots.push(expressionsShot);
+  await openEmojiTab(login);
   await login.waitForTimeout(300);
   await assertEmojiAnchor(
     login,
@@ -7772,6 +8495,11 @@ async function captureScheme(browser, scheme) {
   await login.keyboard.press("Escape");
   await login.getByTestId("composer-emoji-picker").waitFor({ state: "detached" });
   await waitForAnimations(login);
+}
+
+async function sceneThread(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // 2j. 스레드도 채널과 같은 메시지 입력 능력(멘션·첨부·이모지)을 갖는다
   //     (#1688). 기존 답글 컴포저/첨부 트레이를 유지하고 공용 멘션 층을 붙였다.
   await sceneClick(login, login.getByTestId("thread-anchor").first());
@@ -7841,7 +8569,11 @@ async function captureScheme(browser, scheme) {
     );
   }
   await sceneClick(login, login.getByTestId("thread-close"));
+}
 
+async function sceneThreadEmpty(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // 2j-2. 답글 0개 분기(#1753 M-2): 점선 빈 상태 상자의 자연 경로는 「아직 답글
   //       없는 행에서 툴바 [답글]로 스레드를 여는 것」이다 — 이미 연 스레드는
   //       클라 스토어가 답글을 기억해 빈 상태로 돌아가지 않는다. 이 루트의
@@ -7873,13 +8605,21 @@ async function captureScheme(browser, scheme) {
   shots.push(threadEmptyShot);
   await login.unroute("**/v1/workspaces/*/channels/*/messages/*/replies*");
   await sceneClick(login, login.getByTestId("thread-close"));
+}
 
+async function sceneTimelineTabStops(kit) {
+  const { scheme, openChat } = kit;
+  const { login } = await openChat();
   // 2j. 그래서 이 타임라인을 키보드로 지나가는 데 얼마가 드는가 (goal B11 R2 H1).
   //     리뷰가 센 것과 같은 자다. 실측 16번(그려진 11행 + 본문 링크 + 카드 안
   //     컨트롤)이고 상한은 24번이다: 행마다 컨트롤이 하나 더 늘면 11이 더해져
   //     바로 넘는다. 1라운드의 액션 바(행당 6개)는 근처에도 오지 못한다.
   await countTabStopsToComposer(login, `desktop ${scheme}`, 24);
+}
 
+async function sceneChannelCreate(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { login } = await openChat();
   // 3a. 채널 만들기 다이얼로그 (MOMO-614): the form the sidebar + opens, filled
   //     the way a person fills it. This is the surface that replaced the
   //     /settings dead end, so it is reviewed in both schemes.
@@ -7937,7 +8677,11 @@ async function captureScheme(browser, scheme) {
   await login.getByTestId("add-channel-member-dialog").waitFor({ state: "visible" });
   await sceneClick(login, login.getByTestId("add-member-close"));
   await login.getByTestId("add-channel-member-dialog").waitFor({ state: "detached" });
+}
 
+async function sceneChannelCreateOffline(kit) {
+  const { scheme, shots, openChat } = kit;
+  const { context, login } = await openChat();
   // 3a-4. 오프라인 (MOMO-614 R1 / R-1 5장): 배너 한 줄 + 만들기 버튼 disabled.
   //       레일의 disconnected는 종단 절단에서만 오므로 브라우저가 아는 오프라인도
   //       함께 읽는다. 여기서는 그 브라우저 신호를 실제로 끊어 확인한다.
@@ -7953,7 +8697,10 @@ async function captureScheme(browser, scheme) {
   await context.setOffline(false);
   await sceneClick(login, login.getByTestId("create-channel-cancel"));
   await login.getByTestId("create-channel-dialog").waitFor({ state: "detached" });
+}
 
+async function sceneWorkspaceEmpty(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3a-3. 빈 워크스페이스 (MOMO-614): 채널이 0개일 때 남는 유일한 행동. 이 화면의
   //       [채널 만들기]가 /settings로 보내던 막다른 골목이었고, 이제 위의
   //       다이얼로그를 연다. 이 페이지에서만 채널 목록을 비운다.
@@ -7969,7 +8716,10 @@ async function captureScheme(browser, scheme) {
   const emptyShot = beginSceneFromShotPath(`${OUT_DIR}/workspace-empty-${scheme}.png`);
   await emptyWorkspace.screenshot({ path: emptyShot });
   shots.push(emptyShot);
+}
 
+async function sceneWorkspaceEmptyNonadmin(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3a-5. 만들 권한이 없는 멤버가 보는 같은 화면 (MOMO-614): +도 팔레트 항목도
   //       없고, 대신 누가 만들 수 있는지 말한다. requireWorkspaceAdmin이 거절할
   //       버튼을 내주지 않는 것이 이 티켓이 없앤 막다른 골목의 반대편이다.
@@ -7992,7 +8742,10 @@ async function captureScheme(browser, scheme) {
   const nonAdminShot = beginSceneFromShotPath(`${OUT_DIR}/workspace-empty-nonadmin-${scheme}.png`);
   await nonAdmin.screenshot({ path: nonAdminShot });
   shots.push(nonAdminShot);
+}
 
+async function sceneSettingsWorkspaceMember(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3a-6. 설정 > 워크스페이스, 멤버가 보는 역할 표시명 (#1770 R2 L-R2-1).
   //       스윕 로그인 픽스처는 owner라 settings-workspace는 편집 폼만 남는다.
   //       위 3a-5와 같은 roster remap으로 KeyValueRows 멤버 뷰를 찍는다.
@@ -8000,6 +8753,13 @@ async function captureScheme(browser, scheme) {
   //       답하고, 성공 경로를 꺾어 403을 만드는 것은 억지 모킹이다. 그 문장은
   //       WorkspaceSection.test.tsx가 계약으로 붙잡는다.
   const memberSettings = await newScenePage();
+  // 두 GET은 서버에서 소유자 · 관리자만 받는다(`require_workspace_admin_read`). 멤버에게 관리자용 답을 주면
+  // 실제로는 뜨지 않는 스위치가 찍힌다.
+  for (const adminOnly of ["unfurl-settings", "settings*"]) {
+    await memberSettings.route("**/v1/workspaces/*/" + adminOnly, (route) =>
+      route.fulfill({ status: 403, contentType: "application/json", body: "{}" })
+    );
+  }
   await memberSettings.route("**/v1/workspaces/*/roster*", (route) =>
     json(route, {
       members: ROSTER.map((m) =>
@@ -8024,11 +8784,18 @@ async function captureScheme(browser, scheme) {
       `[설정 워크스페이스 멤버 ${scheme}] owner 폼이 그려졌다 — 롤 픽스처 누락`
     );
   }
+  // 이 장면의 요점은 멤버가 보는 역할 이름이다. 위의 일반 · 링크 확인 카드가 길어져 창 밖에 있다.
+  await memberSettings
+    .getByTestId("workspace-role-labels")
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
   await memberSettings.waitForTimeout(250);
   const memberSettingsShot = beginSceneFromShotPath(`${OUT_DIR}/settings-workspace-member-${scheme}.png`);
   await memberSettings.screenshot({ path: memberSettingsShot });
   shots.push(memberSettingsShot);
+}
 
+async function sceneDirectory(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3b. 멤버 디렉터리 (MOMO-611): the roster as a list, the role labels, the
   //     human/agent split, and the row that opens the shared profile card.
   const directory = await newScenePage();
@@ -8039,7 +8806,15 @@ async function captureScheme(browser, scheme) {
   const directoryShot = beginSceneFromShotPath(`${OUT_DIR}/directory-${scheme}.png`);
   await directory.screenshot({ path: directoryShot });
   shots.push(directoryShot);
+}
 
+async function sceneQuickSwitcher(kit) {
+  const { scheme, shots, newScenePage } = kit;
+  const directory = await newScenePage();
+  await directory.goto(ORIGIN, { waitUntil: "networkidle" });
+  await signIn(directory);
+  await directory.evaluate('location.hash = "/directory"');
+  await directory.getByTestId("directory-row").first().waitFor({ state: "visible" });
   // 3c. ⌘K with the 사람 section: channels, DMs and people in one palette. The
   //     query is typed, which is how the palette is actually used, and "김"
   //     lands on the pair a directory has to keep apart (a human and an agent
@@ -8116,7 +8891,15 @@ async function captureScheme(browser, scheme) {
   await directory.screenshot({ path: filteredShot });
   shots.push(filteredShot);
   await directory.keyboard.press("Escape");
+}
 
+async function sceneDm(kit) {
+  const { scheme, shots, newScenePage } = kit;
+  const directory = await newScenePage();
+  await directory.goto(ORIGIN, { waitUntil: "networkidle" });
+  await signIn(directory);
+  await directory.evaluate('location.hash = "/directory"');
+  await directory.getByTestId("directory-row").first().waitFor({ state: "visible" });
   // 3d. the DM that a directory profile opens: same timeline anatomy as a channel.
   await sceneClick(directory, directory
     .locator('[data-testid="directory-row"][data-member-kind="agent"]')
@@ -8129,7 +8912,10 @@ async function captureScheme(browser, scheme) {
   const dmShot = beginSceneFromShotPath(`${OUT_DIR}/dm-${scheme}.png`);
   await directory.screenshot({ path: dmShot });
   shots.push(dmShot);
+}
 
+async function sceneAgentHub(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3f. 에이전트 허브 (goal B5.3b, D-4): 명부 왼쪽, 프로필 카드와 채널 배치
   //     오른쪽. 이 한 판이 "이 에이전트가 무슨 모델로 어디에서 돌고 있나"에
   //     답해야 하는 화면이라, 카드와 채널 목록이 같은 프레임에 들어와야 한다.
@@ -8151,7 +8937,15 @@ async function captureScheme(browser, scheme) {
   await agentHub.screenshot({ path: agentHubToolsShot });
   shots.push(agentHubToolsShot);
   await agentHub.setViewportSize(toolsViewport);
+}
 
+async function sceneAgentCreate(kit) {
+  const { scheme, shots, newScenePage } = kit;
+  const agentHub = await newScenePage();
+  await agentHub.goto(ORIGIN, { waitUntil: "networkidle" });
+  await signIn(agentHub);
+  await agentHub.evaluate('location.hash = "/agents"');
+  await agentHub.getByTestId("agent-hub-create").waitFor({ state: "visible" });
   // 3f-2. 에이전트 만들기, 사람이 채우는 대로 채운 상태. 자격증명 줄이 폼 안에
   //       있는지가 이 프레임의 요점이다 (ADR-0004: 여기에는 키를 넣지 않는다).
   await sceneClick(agentHub, agentHub.getByTestId("agent-hub-create"));
@@ -8189,7 +8983,10 @@ async function captureScheme(browser, scheme) {
   shots.push(agentCreateErrorShot);
   await sceneClick(agentHub, agentHub.getByTestId("create-agent-cancel"));
   await agentHub.getByTestId("create-agent-dialog").waitFor({ state: "detached" });
+}
 
+async function sceneAgentHubReadonly(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3f-4. 편집 표면이 없는 서버 (diff matrix D-4의 현재 형상): allowed-models가
   //       404면 프로필 쓰기와 일시정지도 없다. 화면은 읽기는 그대로 두고 저장을
   //       잠근 채 왜 잠겼는지 말해야 한다. 이 프레임이 없으면 "저장하면
@@ -8211,7 +9008,10 @@ async function captureScheme(browser, scheme) {
   const agentHubReadOnlyShot = beginSceneFromShotPath(`${OUT_DIR}/agent-hub-readonly-${scheme}.png`);
   await readOnlyHub.screenshot({ path: agentHubReadOnlyShot });
   shots.push(agentHubReadOnlyShot);
+}
 
+async function sceneApprovals(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3g. 결정 대기 두 프레임 — **복원됨** (goal W-AP1 2R M7).
   //
   //     이 자리는 goal P3 후속에서 비워져 있었고, 그때의 주석이 되살릴 조건을 미리
@@ -8271,7 +9071,10 @@ async function captureScheme(browser, scheme) {
   const spawnPickerShot = beginSceneFromShotPath(`${OUT_DIR}/approvals-host-picker-${scheme}.png`);
   await approvals.screenshot({ path: spawnPickerShot });
   shots.push(spawnPickerShot);
+}
 
+async function sceneApprovalsHostBlocked(kit) {
+  const { scheme, shots, newScenePage } = kit;
   //     ④ **고를 것이 하나도 없을 때** (design-review M2가 미캡처로 남긴 자리).
   //
   //        이 갈래가 이 배치의 fail-closed 문이다: 서버가 409로 답할 것을 결정
@@ -8323,7 +9126,10 @@ async function captureScheme(browser, scheme) {
   await blockedPage.screenshot({ path: spawnBlockedShot });
   shots.push(spawnBlockedShot);
   await blockedPage.close();
+}
 
+async function sceneAgentTurns(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3e. agent turn surfaces (MOMO-613): the sidebar pill and the composer
   //     activity list. `?agentwork=live` seeds fixed turns and reports the rail
   //     as connected, so the clock, the 승인 대기 state and the stacked composer
@@ -8359,7 +9165,10 @@ async function captureScheme(browser, scheme) {
   const cascadeShot = beginSceneFromShotPath(`${OUT_DIR}/cascade-notice-${scheme}.png`);
   await turns.screenshot({ path: cascadeShot });
   shots.push(cascadeShot);
+}
 
+async function sceneAgentTurnsOffline(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3f. the same turns with the rail down (SKILL §5 offline): the clocks go
   //     away rather than counting on a dead socket, and the banner says why.
   const turnsOffline = await newScenePage();
@@ -8378,7 +9187,10 @@ async function captureScheme(browser, scheme) {
   const turnsOfflineShot = beginSceneFromShotPath(`${OUT_DIR}/agent-turns-offline-${scheme}.png`);
   await turnsOffline.screenshot({ path: turnsOfflineShot });
   shots.push(turnsOfflineShot);
+}
 
+async function sceneSettingsNotifications(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // BF-A4 (#1887): 설정 > 알림. Chromium 캡처는 셸이 아니므로 권한은 미지원
   // 배너이고, 종류 토글과 서버 DND 그룹이 같은 리듬으로 선다.
   const notificationsPage = await newScenePage();
@@ -8403,7 +9215,10 @@ async function captureScheme(browser, scheme) {
   await notificationsPage.screenshot({ path: notificationsShot });
   shots.push(notificationsShot);
   await notificationsPage.close();
+}
 
+async function sceneDraftsPanel(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // BF-A5 (#1901): 크로스채널 초안 패널. signIn이 localStorage를 비우므로
   // 로그인한 뒤에 심고, 같은 탭 구독이 다시 읽도록 사건을 낸다. 초안은 쓴 사람을 든다(#5799: 다른 사람·모르는 사람의 초안은 읽지 않는다).
   const draftsPage = await newScenePage();
@@ -8462,7 +9277,10 @@ async function captureScheme(browser, scheme) {
   await draftsPage.screenshot({ path: draftsShot });
   shots.push(draftsShot);
   await draftsPage.close();
+}
 
+async function sceneReminders(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // BF-B1 (#1888): 인박스 나중에 탭. 두 스킴 + 만기 행. ⋯는 호버로 띄운 뒤
   // 본문 교차 0을 재고, 키보드만으로 지우기 다이얼로그까지 간다.
   const remindersPage = await newScenePage();
@@ -8486,7 +9304,10 @@ async function captureScheme(browser, scheme) {
   await remindersPage.getByRole("heading", { name: "인박스" }).hover();
   await assertReminderKeyboardDelete(remindersPage, scheme);
   await remindersPage.close();
+}
 
+async function sceneSettingsWorkHost(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3g. 설정 > 실행 호스트 (MOMO-617, #3578 S4): the registry rows and the workspace
   //     default resume policy. (The 실행 엔진 card is gone; this Mac and the member
   //     policy live under 기기.) Shot at the top of the panel.
@@ -8510,7 +9331,10 @@ async function captureScheme(browser, scheme) {
   const policyShot = beginSceneFromShotPath(`${OUT_DIR}/settings-work-host-policy-${scheme}.png`);
   await settings.screenshot({ path: policyShot });
   shots.push(policyShot);
+}
 
+async function sceneSettingsAiChain(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3h. 설정 > AI 연결 (MOMO-627 / ADR-0135 D1): the singleton card plus the
   //     cascade it heads. Three rows that must stay apart at a glance, the head
   //     being the only one this block cannot edit.
@@ -8540,6 +9364,10 @@ async function captureScheme(browser, scheme) {
   // 확인」 두 걸음은 허브 이전(#4141)과 함께 사라졌다(#5048).
   await sceneClick(aiLink, aiLink.getByTestId("ai-link-check"));
   await aiLink.getByTestId("chain-probe").waitFor({ state: "visible" });
+  await aiLink
+    .getByTestId("chain-probe")
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await aiLink.waitForTimeout(200);
   const aiProbeShot = beginSceneFromShotPath(`${OUT_DIR}/settings-ai-probe-${scheme}.png`);
   await aiLink.screenshot({ path: aiProbeShot });
   shots.push(aiProbeShot);
@@ -8566,7 +9394,10 @@ async function captureScheme(browser, scheme) {
   const aiPendingShot = beginSceneFromShotPath(`${OUT_DIR}/settings-ai-probe-pending-${scheme}.png`);
   await aiLink.screenshot({ path: aiPendingShot });
   shots.push(aiPendingShot);
+}
 
+async function sceneSettingsAiChainPartial(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3h-2. a 200 whose entries this client cannot read in full. Read-only, one
   //     banner naming the entry, and no count anywhere that the rows below do
   //     not support.
@@ -8586,7 +9417,10 @@ async function captureScheme(browser, scheme) {
   const aiPartialShot = beginSceneFromShotPath(`${OUT_DIR}/settings-ai-chain-partial-${scheme}.png`);
   await aiPartial.screenshot({ path: aiPartialShot });
   shots.push(aiPartialShot);
+}
 
+async function sceneSettingsAiNoChain(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3i. the same panel against a server built BEFORE the chain landed, which is
   //     the live momowebqa answer today (404, measured 2026-07-26). The block
   //     has to say "this server has no chain yet", never draw an empty chain.
@@ -8608,7 +9442,10 @@ async function captureScheme(browser, scheme) {
   const aiLegacyShot = beginSceneFromShotPath(`${OUT_DIR}/settings-ai-no-chain-${scheme}.png`);
   await aiLegacy.screenshot({ path: aiLegacyShot });
   shots.push(aiLegacyShot);
+}
 
+async function sceneSettingsAiMockMode(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 3j. the self-host DEFAULT: one hop, mock mode, no operator link. This frame
   //     exists because the panel used to call it broken. `probeHop` never calls
   //     a non-external hop, so the check measured nothing, and "지금은 실행이
@@ -8678,7 +9515,9 @@ async function captureScheme(browser, scheme) {
   const aiMockShot = beginSceneFromShotPath(`${OUT_DIR}/settings-ai-mock-mode-${scheme}.png`);
   await aiMock.screenshot({ path: aiMockShot });
   shots.push(aiMockShot);
+}
 
+async function groupSettingsSweep(kit) {
   // 3k. 설정의 나머지 섹션 (#1057). 위의 3g·3h 는 아홉 섹션 중 둘만 찍었고, 그래서
   //     계정·알림 규칙·워크스페이스·앱·사용량·멤버와 초대를 바꾼 PR 은 커밋된
   //     캡처 없이 리뷰됐다 — design-review 하드 룰의 증거 레인에 뚫린 구멍이었다.
@@ -8693,9 +9532,6 @@ async function captureScheme(browser, scheme) {
   //     각 섹션은 자기 패널의 제목(h2)을 기다린 뒤 찍는다. 기다릴 표지가 없으면
   //     "무엇이 그려졌는지 모르는 스크린샷"이 되고, 그건 에러 경계가 찍힌 판과
   //     구별되지 않는다. 그래서 찍기 전에 에러 경계 부재를 한 번 더 단정한다.
-  const settingsSweep = await newScenePage();
-  await settingsSweep.goto(ORIGIN, { waitUntil: "networkidle" });
-  await signIn(settingsSweep);
   for (const [section, heading, name] of [
     // 「계정」은 프로필에 합쳐졌고(`LEGACY_SECTION_ALIAS`), 「앱」·「웹훅」은 AI 허브로 옮겨 갔다(#4141) —
     // 이 스윕은 지금 설정 목차에 있는 섹션만 돈다(#5048).
@@ -8712,45 +9548,58 @@ async function captureScheme(browser, scheme) {
     ["usage", "사용량", "usage"],
     ["members", "멤버와 초대", "members"],
   ]) {
-    await settingsSweep.evaluate('location.hash = "/inbox"');
-    await settingsSweep.waitForTimeout(200);
-    await settingsSweep.evaluate(
-      `location.hash = "/settings?section=${section}"`
+    await sceneRun.scene(`settings-${name}`, kit.scheme, () =>
+      sceneSettingsSection(kit, section, heading, name)
     );
-    await settingsSweep.getByTestId("settings-route").waitFor({ state: "visible" });
-    await settingsSweep
-      .getByRole("heading", { name: heading, exact: true })
-      .first()
-      .waitFor({ state: "visible" });
-    if (section === "appearance") {
-      await settingsSweep.getByTestId("accent-swatch-dawn").waitFor({
-        state: "visible",
-      });
-      await assertTapTargets(settingsSweep, `appearance ${scheme}`, [
-        ["accent-swatch-dawn", "액센트 새벽"],
-      ]);
-    }
-    if (section === "workspace") {
-      await settingsSweep
-        .getByTestId("workspace-role-labels")
-        .waitFor({ state: "visible" });
-    }
-    await settingsSweep.waitForTimeout(250);
-    // 에러 경계가 그려진 판을 "설정 캡처"로 커밋하지 않는다. 이 하네스가 이 섹션들을
-    // 찍지 못하던 이유가 정확히 그것(라우트 부재 → 404 → 경계)이었으므로, 픽스처가
-    // 다시 새면 캡처가 조용히 빨간 판을 남기는 대신 여기서 죽어야 한다.
-    const boundary = await settingsSweep
-      .getByText("이 설정을 열지 못했습니다")
-      .count();
-    if (boundary > 0) {
-      throw new Error(`[설정 ${heading} ${scheme}] 에러 경계가 그려졌다 — 픽스처 누락`);
-    }
-    await assertWideRowsFillOnly(settingsSweep, `settings ${name} ${scheme}`);
-    const sectionShot = beginSceneFromShotPath(`${OUT_DIR}/settings-${name}-${scheme}.png`);
-    await settingsSweep.screenshot({ path: sectionShot });
-    shots.push(sectionShot);
   }
+}
 
+async function sceneSettingsSection(kit, section, heading, name) {
+  const { scheme, shots, newScenePage } = kit;
+  const settingsSweep = await newScenePage();
+  await settingsSweep.goto(ORIGIN, { waitUntil: "networkidle" });
+  await signIn(settingsSweep);
+  await settingsSweep.evaluate('location.hash = "/inbox"');
+  await settingsSweep.waitForTimeout(200);
+  await settingsSweep.evaluate(
+    `location.hash = "/settings?section=${section}"`
+  );
+  await settingsSweep.getByTestId("settings-route").waitFor({ state: "visible" });
+  await settingsSweep
+    .getByRole("heading", { name: heading, exact: true })
+    .first()
+    .waitFor({ state: "visible" });
+  if (section === "appearance") {
+    await settingsSweep.getByTestId("accent-swatch-dawn").waitFor({
+      state: "visible",
+    });
+    await assertTapTargets(settingsSweep, `appearance ${scheme}`, [
+      ["accent-swatch-dawn", "액센트 새벽"],
+    ]);
+  }
+  if (section === "workspace") {
+    await settingsSweep
+      .getByTestId("workspace-role-labels")
+      .waitFor({ state: "visible" });
+  }
+  await settingsSweep.waitForTimeout(250);
+  // 에러 경계가 그려진 판을 "설정 캡처"로 커밋하지 않는다. 이 하네스가 이 섹션들을
+  // 찍지 못하던 이유가 정확히 그것(라우트 부재 → 404 → 경계)이었으므로, 픽스처가
+  // 다시 새면 캡처가 조용히 빨간 판을 남기는 대신 여기서 죽어야 한다.
+  const boundary = await settingsSweep
+    .getByText("이 설정을 열지 못했어요")
+    .count();
+  if (boundary > 0) {
+    throw new Error(`[설정 ${heading} ${scheme}] 에러 경계가 그려졌다 — 픽스처 누락`);
+  }
+  await assertWideRowsFillOnly(settingsSweep, `settings ${name} ${scheme}`);
+  const sectionShot = beginSceneFromShotPath(`${OUT_DIR}/settings-${name}-${scheme}.png`);
+  await settingsSweep.screenshot({ path: sectionShot });
+  shots.push(sectionShot);
+}
+
+async function sceneSettingsWebhooks(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // ── 설정 > 웹훅 (#1202) ────────────────────────────────────────────────────
   //
   // 스윕이 찍는 것은 목록이 놓인 평상시의 판이다. 아래 두 장은 이 표면에서
@@ -8759,7 +9608,7 @@ async function captureScheme(browser, scheme) {
   const webhooks = await newScenePage();
   await webhooks.goto(ORIGIN, { waitUntil: "networkidle" });
   await signIn(webhooks);
-  // 웹훅은 AI 허브 「외부 연결 › 들어오는 주소」로 옮겨 갔다(#4141, AiExternalPane `incoming`).
+  // 웹훅은 AI 허브 「외부 연결 › 들어오는 웹훅」으로 옮겨 갔다(#4141, AiExternalPane `incoming`).
   await webhooks.evaluate('location.hash = "/ai/external/incoming"');
   await webhooks.getByTestId("webhook-list").waitFor({ state: "visible" });
 
@@ -8780,7 +9629,7 @@ async function captureScheme(browser, scheme) {
   // 프롬프트가 액션 스트립을 대체한다는 것도 여기서만 보인다.
   await webhooks.evaluate('location.hash = "/inbox"');
   await webhooks.waitForTimeout(200);
-  // 웹훅은 AI 허브 「외부 연결 › 들어오는 주소」로 옮겨 갔다(#4141, AiExternalPane `incoming`).
+  // 웹훅은 AI 허브 「외부 연결 › 들어오는 웹훅」으로 옮겨 갔다(#4141, AiExternalPane `incoming`).
   await webhooks.evaluate('location.hash = "/ai/external/incoming"');
   await webhooks.getByTestId("webhook-list").waitFor({ state: "visible" });
   await sceneClick(webhooks, webhooks.locator('[data-testid^="webhook-rotate-"]').first());
@@ -8797,7 +9646,7 @@ async function captureScheme(browser, scheme) {
   // 패널을 처음 상태로 되돌리는 방법이다(설정 스윕이 쓰는 것과 같은 수법).
   await webhooks.evaluate('location.hash = "/inbox"');
   await webhooks.waitForTimeout(200);
-  // 웹훅은 AI 허브 「외부 연결 › 들어오는 주소」로 옮겨 갔다(#4141, AiExternalPane `incoming`).
+  // 웹훅은 AI 허브 「외부 연결 › 들어오는 웹훅」으로 옮겨 갔다(#4141, AiExternalPane `incoming`).
   await webhooks.evaluate('location.hash = "/ai/external/incoming"');
   await webhooks.getByTestId("webhook-list").waitFor({ state: "visible" });
   await webhooks.getByTestId("webhook-label").fill("배포 알림 (GitHub Actions)");
@@ -8807,7 +9656,10 @@ async function captureScheme(browser, scheme) {
   const revealShot = beginSceneFromShotPath(`${OUT_DIR}/settings-webhooks-created-${scheme}.png`);
   await webhooks.screenshot({ path: revealShot });
   shots.push(revealShot);
+}
 
+async function sceneSettingsDevices(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // ── 설정 > 기기 폰 연결 (#1989, ADR-0180 D7) ──────────────────────────────
   // 프레임 이름에 토큰·딥링크를 넣지 않는다. sas 는 하네스가 장면마다 바꾼다.
   async function openDevicesPage() {
@@ -8823,6 +9675,10 @@ async function captureScheme(browser, scheme) {
   }
 
   async function shootDevices(page, name) {
+    // 이 카드는 이제 재개 정책 · 연결된 기기 아래에 선다(S4 #3578): 창 안으로 올려야 QR과 숫자가 찍힌다.
+    await page
+      .getByTestId("device-link-card")
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(250);
     const path = beginSceneFromShotPath(`${OUT_DIR}/settings-devices-${name}-${scheme}.png`);
     await page.screenshot({ path });
@@ -8933,7 +9789,10 @@ async function captureScheme(browser, scheme) {
   });
   await shootDevices(devicesLoopback, "loopback");
   await devicesLoopback.close();
+}
 
+async function sceneTimelineDense(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // 로그인 뒤 「폰에서도 쓰기」 전체 화면(onboarding-phone-link)은 #2818
   // (ADR-0193 D7)에서 첫 대화 채널 카드가 됐다. 그 캡처는
   // scripts/capture-phone-link-card.mjs 가 찍는다.
@@ -8946,7 +9805,10 @@ async function captureScheme(browser, scheme) {
   const stressShot = beginSceneFromShotPath(`${OUT_DIR}/timeline-dense-${scheme}.png`);
   await stress.screenshot({ path: stressShot });
   shots.push(stressShot);
+}
 
+async function sceneB8Timeline(kit) {
+  const { scheme, shots, newScenePage } = kit;
   // ── goal B8 ───────────────────────────────────────────────────────────────
 
   const b8 = await newScenePage();
@@ -8983,6 +9845,15 @@ async function captureScheme(browser, scheme) {
   const hintShot = beginSceneFromShotPath(`${OUT_DIR}/b8-composer-hint-${scheme}.png`);
   await b8.screenshot({ path: hintShot });
   shots.push(hintShot);
+}
+
+async function sceneB8ConnectionBanner(kit) {
+  const { scheme, shots, newScenePage } = kit;
+  const b8 = await newScenePage();
+  await b8.goto(ORIGIN, { waitUntil: "networkidle" });
+  await signIn(b8);
+  await b8.getByTestId("timeline-message").first().waitFor({ state: "visible" });
+  await b8.getByTestId("composer-input").fill("배포 로그 확인 부탁해요");
 
   // B8 B2 / #5220: the connection signal. At 1440 the list column is visible, so
   // it is the sidebar connection card (the top strip only stands when the list
@@ -8991,6 +9862,8 @@ async function captureScheme(browser, scheme) {
   // never came up), so this frame needs no mock: it needs the dwell. The wait is
   // longer than the 10s threshold on purpose, because a card that appears at
   // 9.9s in a test and 10.1s in the product is a card nobody can review.
+  // 카드는 「얼마나 오래 끊겼나」로 선다(#5220 연결 모델이 Date.now로 잰다). 장면의 벽시계는 멈춰 있으므로 기다린 만큼 민다.
+  await b8.evaluate((ms) => globalThis.__oortAdvanceDate(ms), SUSTAINED_DOWN_WAIT_MS);
   await b8.waitForTimeout(SUSTAINED_DOWN_WAIT_MS);
   await b8.getByTestId("connection-card").waitFor({ state: "visible" });
   const bannerShot = beginSceneFromShotPath(`${OUT_DIR}/b8-connection-banner-${scheme}.png`);
@@ -9013,9 +9886,107 @@ async function captureScheme(browser, scheme) {
   if (overflow900 > 0) {
     throw new Error(`900px 가로 오버플로 ${overflow900}px (${scheme})`);
   }
+}
 
-  await Promise.all(sceneContexts.map((scene) => scene.close().catch(() => undefined)));
-  await context.close();
+/**
+ * 데스크탑 창 한 바퀴 (#8032). 예전에는 한 페이지로 백 장 가까이 이어 찍어, 앞쪽 장면 하나가 던지면 뒤가 전부 사라졌다.
+ * 지금은 장면마다 자기 컨텍스트(자기 저장소 · 새 로그인)를 연다: 하나가 실패해도 다음 장면은 제 화면에서 시작하고,
+ * `CAPTURE_SCENES`로 하나만 돌려도 전체를 돌릴 때와 같은 화면이 나온다. 컨텍스트는 장면이 끝나면 실행기가 닫는다.
+ *
+ * 장면마다 컨텍스트를 나누는 까닭은 하나 더 있다: 같은 저장소의 둘째 탭이 로그인하면 먼저 열려 있던 탭이 그 세션 변화를
+ * 읽고 연결 화면으로 떨어진다(탭 간 세션 전파, #3067 gate:refresh-tabs · #5048).
+ */
+async function captureScheme(browser, scheme) {
+  const shots = [];
+  const openContext = async () => {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      deviceScaleFactor: 2,
+      colorScheme: scheme,
+      reducedMotion: "reduce",
+    });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: ORIGIN,
+    });
+    await installMocks(context, { resetHarness: false });
+    return context;
+  };
+  const kit = {
+    scheme,
+    shots,
+    newScenePage: async () => (await openContext()).newPage(),
+    // 로그인해 첫 채널이 선 창. 링크 카드 그림은 늦게 와서 행을 밀므로 그것까지 선 뒤에 건넨다.
+    openChat: async () => {
+      const context = await openContext();
+      const login = await context.newPage();
+      await login.goto(ORIGIN, { waitUntil: "networkidle" });
+      await signIn(login);
+      await login.getByTestId("timeline-message").first().waitFor({ state: "visible" });
+      await login.getByTestId("unfurl-image").waitFor({ state: "visible" });
+      return { context, login };
+    },
+  };
+  for (const [name, run] of [
+    ["login", sceneLogin],
+    ["onboarding-join", sceneOnboardingJoin],
+    ["chat", sceneChat],
+    ["sidebar-row-menu", sceneSidebarRowMenu],
+    ["sidebar-profile-card", sceneSidebarProfileCard],
+    ["sidebar-section", sceneSidebarSection],
+    ["sidebar-prefs-unavailable", sceneSidebarPrefsUnavailable],
+    ["composer", sceneComposer],
+    ["composer-autocomplete", sceneComposerAutocomplete],
+    ["composer-offline", sceneComposerOffline],
+    ["composer-attachment", sceneComposerAttachment],
+    ["unfurl-remove", sceneUnfurlRemove],
+    ["unfurl-removed", sceneUnfurlRemoved],
+    ["message-actions", sceneMessageActions],
+    ["message-toolbar-geometry", sceneMessageToolbarGeometry],
+    ["message-actions-keyboard", sceneMessageActionsKeyboard],
+    ["message-menus", sceneMessageMenus],
+    ["message-edit", sceneMessageEdit],
+    ["message-delete", sceneMessageDelete],
+    ["reaction-picker", sceneReactionPicker],
+    ["composer-emoji", sceneComposerEmoji],
+    ["thread", sceneThread],
+    ["thread-empty", sceneThreadEmpty],
+    ["timeline-tab-stops", sceneTimelineTabStops],
+    ["channel-create", sceneChannelCreate],
+    ["channel-create-offline", sceneChannelCreateOffline],
+    ["workspace-empty", sceneWorkspaceEmpty],
+    ["workspace-empty-nonadmin", sceneWorkspaceEmptyNonadmin],
+    ["settings-workspace-member", sceneSettingsWorkspaceMember],
+    ["directory", sceneDirectory],
+    ["quick-switcher", sceneQuickSwitcher],
+    ["dm", sceneDm],
+    ["agent-hub", sceneAgentHub],
+    ["agent-create", sceneAgentCreate],
+    ["agent-hub-readonly", sceneAgentHubReadonly],
+    ["approvals", sceneApprovals],
+    ["approvals-host-blocked", sceneApprovalsHostBlocked],
+    ["agent-turns", sceneAgentTurns],
+    ["agent-turns-offline", sceneAgentTurnsOffline],
+    ["settings-notifications", sceneSettingsNotifications],
+    ["drafts-panel", sceneDraftsPanel],
+    ["reminders", sceneReminders],
+    ["settings-work-host", sceneSettingsWorkHost],
+    ["settings-ai-chain", sceneSettingsAiChain],
+    ["settings-ai-chain-partial", sceneSettingsAiChainPartial],
+    ["settings-ai-no-chain", sceneSettingsAiNoChain],
+    ["settings-ai-mock-mode", sceneSettingsAiMockMode],
+  ]) {
+    await sceneRun.scene(name, scheme, () => run(kit));
+  }
+  await groupSettingsSweep(kit);
+  for (const [name, run] of [
+    ["settings-webhooks", sceneSettingsWebhooks],
+    ["settings-devices", sceneSettingsDevices],
+    ["timeline-dense", sceneTimelineDense],
+    ["b8-timeline", sceneB8Timeline],
+    ["b8-connection-banner", sceneB8ConnectionBanner],
+  ]) {
+    await sceneRun.scene(name, scheme, () => run(kit));
+  }
   return shots;
 }
 
@@ -9085,7 +10056,7 @@ async function captureTerminalDockScenes(browser, scheme) {
     }
   }
 
-  async function shoot(name, prepare, settle, boot = "idle") {
+  async function shootFrame(name, prepare, settle, boot = "idle") {
     const context = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
@@ -9123,6 +10094,9 @@ async function captureTerminalDockScenes(browser, scheme) {
     shots.push(path);
     await context.close();
   }
+  // 상태마다 장면 하나다(#8032): 하나가 던져도 다음 상태는 찍는다.
+  const shoot = (name, ...rest) =>
+    sceneRun.scene(`terminal-dock-${name}`, scheme, () => shootFrame(name, ...rest));
 
   await shoot("empty", null, async (page) => {
     await openDock(page);
@@ -9398,7 +10372,19 @@ async function captureMarkUnreadScenes(browser, scheme) {
   if ((await markItem.count()) !== 1) {
     throw new Error(`마크 안 읽음 항목이 없다 ${scheme} (seq ${MARK_UNREAD_SEQ})`);
   }
-  await sceneClick(page, markItem);
+  // 키보드로 고른다: 마우스로 고르면 포인터가 행을 떠나며 막대가 내려가고 초점은 어디에도 남지 않는다(#5328,
+  // MessageRow.hoverToolbarRelease 시험이 못박는다). 아래의 「초점은 표시한 행에 남는다」는 키보드 사람의 계약이다.
+  for (let press = 0; press < 12; press++) {
+    const at = await page.evaluate(
+      `document.activeElement?.getAttribute("data-testid")`
+    );
+    if (at === "menu-mark-unread") break;
+    await page.keyboard.press("ArrowDown");
+    // Radix는 초점을 다음 틱에 옮긴다. 옮기기 전에 읽으면 항목을 지나쳐 돈다.
+    await page.waitForTimeout(60);
+  }
+  await waitForFocus(page, "menu-mark-unread", `마크 안 읽음 ${scheme}`, "↓로 항목에 닿는다");
+  await sceneKeyboardPress(page, "Enter");
   await waitForScrollerAlignSettled(page, `${scheme} after mark`);
   const proof = await page.waitForFunction(
     markUnreadProofExpr(),
@@ -9485,23 +10471,16 @@ async function captureWelcomeKickoffScenes(browser, scheme) {
         ? json(route, { messages: [] })
         : route.fallback();
     });
-    await context.addInitScript(
-      ({ workspaceId, memberId }) => {
-        sessionStorage.setItem(
-          "oort.freshSignup.v1",
-          JSON.stringify({ workspaceId, memberId })
-        );
-      },
-      { workspaceId: WORKSPACE_ID, memberId: ME }
-    );
     const page = await context.newPage();
     await page.goto(ORIGIN, { waitUntil: "networkidle" });
     await signIn(page);
     await page.evaluate(
       ({ workspaceId, memberId }) => {
-        sessionStorage.setItem(
-          "oort.freshSignup.v1",
-          JSON.stringify({ workspaceId, memberId })
+        // 첫 가입 표지는 로그인한 계정의 영속 슬롯에 산다(`durableSlot.ts`, #3696): sessionStorage가 아니라
+        // localStorage의 `이름@워크스페이스:멤버` 자리이고 값에 시각이 붙는다.
+        localStorage.setItem(
+          `oort.freshSignup.v1@${workspaceId.toLowerCase()}:${memberId.toLowerCase()}`,
+          JSON.stringify({ v: JSON.stringify({ workspaceId, memberId }), at: Date.now() })
         );
         // recordFreshSignupFirstRun also marks the 「폰에서도」 card pending
         // (#2818): the band hands the same slot over to it.
@@ -9532,7 +10511,7 @@ async function captureWelcomeKickoffScenes(browser, scheme) {
     } catch (err) {
       const dump = await page.evaluate(() => ({
         hash: location.hash,
-        fresh: sessionStorage.getItem("oort.freshSignup.v1"),
+        fresh: Object.keys(localStorage).filter((k) => k.startsWith("oort.freshSignup.v1")),
         shown: Object.keys(localStorage).filter((k) =>
           k.includes("welcomeKickoff")
         ),
@@ -9583,14 +10562,14 @@ async function captureWelcomeKickoffScenes(browser, scheme) {
   }
 
   for (const viewport of WELCOME_BAND_VIEWPORTS) {
-    {
+    await sceneRun.scene(`welcome-band-working${viewport.suffix}`, scheme, async () => {
       const { context, page } = await openWelcome("no-preference", { viewport });
       await waitForWelcomeBand(page, "working");
       await waitForAnimations(page);
       await shoot(page, `welcome-band-working${viewport.suffix}`);
       await context.close();
-    }
-    {
+    });
+    await sceneRun.scene(`welcome-band-sleepy${viewport.suffix}`, scheme, async () => {
       const { context, page } = await openWelcome("no-preference", {
         viewport,
         paused: true,
@@ -9599,8 +10578,8 @@ async function captureWelcomeKickoffScenes(browser, scheme) {
       await waitForAnimations(page);
       await shoot(page, `welcome-band-sleepy${viewport.suffix}`);
       await context.close();
-    }
-    {
+    });
+    await sceneRun.scene(`welcome-band-joy${viewport.suffix}`, scheme, async () => {
       // Joy is a 1.2s hold before the band folds; shoot inside it, after the
       // 120ms crossfade and the 360ms wag.
       const { context, page } = await openWelcome("reduce", { viewport });
@@ -9610,10 +10589,10 @@ async function captureWelcomeKickoffScenes(browser, scheme) {
       await page.getByTestId("timeline-message").waitFor({ state: "visible" });
       await shoot(page, `welcome-band-joy${viewport.suffix}`);
       await context.close();
-    }
+    });
   }
 
-  {
+  await sceneRun.scene("welcome-arrived", scheme, async () => {
     const { context, page } = await openWelcome("no-preference");
     await waitForWelcomeBand(page, "working");
     await deliverOpener(page);
@@ -9623,9 +10602,9 @@ async function captureWelcomeKickoffScenes(browser, scheme) {
     await waitForAnimations(page);
     await shoot(page, "welcome-arrived");
     await context.close();
-  }
+  });
 
-  {
+  await sceneRun.scene("welcome-band-backstop", scheme, async () => {
     const { context, page } = await openWelcome("no-preference", {
       installClock: true,
     });
@@ -9641,7 +10620,7 @@ async function captureWelcomeKickoffScenes(browser, scheme) {
     } finally {
       setActiveCaptureScene("default");
     }
-  }
+  });
 
   return shots;
 }
@@ -9715,7 +10694,7 @@ async function captureEmptyConversationScenes(browser, scheme) {
   const shots = [];
   const EMPTY_CHANNEL_ID = CHANNELS[1].id; // 엔진
 
-  async function shoot(name, channelId) {
+  async function shootFrame(name, channelId) {
     const context = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
@@ -9747,6 +10726,9 @@ async function captureEmptyConversationScenes(browser, scheme) {
     shots.push(path);
     await context.close();
   }
+  // 상태마다 장면 하나다(#8032): 하나가 던져도 다음 상태는 찍는다.
+  const shoot = (name, ...rest) =>
+    sceneRun.scene(`empty-${name}`, scheme, () => shootFrame(name, ...rest));
 
   await shoot("channel", EMPTY_CHANNEL_ID);
   await shoot("dm", DM_ID);
@@ -9949,7 +10931,7 @@ async function captureSearchScopeScenes(browser, scheme) {
     () =>
       (
         document.querySelector('[data-testid="search-empty"]')?.textContent ?? ""
-      ).includes("에는 없습니다") === false
+      ).includes("에는 없어요") === false
   );
   const escalated = await page.getByTestId("search-empty-escalate").count();
   if (escalated !== 0) {
@@ -10025,7 +11007,7 @@ async function captureSetStatusScenes(browser, scheme) {
   beginScene("set-status-dialog");
   const shots = [];
 
-  async function shoot(name, { failPut = false, offline = false, customExpiry = false } = {}) {
+  async function shootFrame(name, { failPut = false, offline = false, customExpiry = false } = {}) {
     const context = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
@@ -10071,6 +11053,9 @@ async function captureSetStatusScenes(browser, scheme) {
     shots.push(path);
     await context.close();
   }
+  // 상태마다 장면 하나다(#8032): 하나가 던져도 다음 상태는 찍는다.
+  const shoot = (name, ...rest) =>
+    sceneRun.scene(`set-status-${name}`, scheme, () => shootFrame(name, ...rest));
 
   await shoot("dialog");
   await shoot("error", { failPut: true });
@@ -10101,7 +11086,7 @@ async function captureAddMemberScenes(browser, scheme) {
   const shots = [];
   const RELEASE_NOTES_ID = CHANNELS[3].id;
 
-  async function shoot(name, overrideRoster, settleTestId, entry = "intro") {
+  async function shootFrame(name, overrideRoster, settleTestId, entry = "intro") {
     const context = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
@@ -10167,6 +11152,9 @@ async function captureAddMemberScenes(browser, scheme) {
     shots.push(path);
     await context.close();
   }
+  // 상태마다 장면 하나다(#8032): 하나가 던져도 다음 상태는 찍는다.
+  const shoot = (name, ...rest) =>
+    sceneRun.scene(`add-member-${name}`, scheme, () => shootFrame(name, ...rest));
 
   // 정상: 기본 로스터. 추가 가능(사람 셋·에이전트 하나) + 이미 멤버(hermes).
   await shoot("normal", null);
@@ -10235,7 +11223,7 @@ async function captureHostedPairingScenes(browser, scheme) {
    * 않는 화면은 한 장으로 리뷰될 수 없다: 접힌 아래는 존재하지 않는 것처럼 보이고,
    * 리뷰는 자기가 보지 못한 것을 지적하지 못한다.
    */
-  async function shoot(name, install, settle, frames = [], viewport = VIEWPORT) {
+  async function shootFrame(name, install, settle, frames = [], viewport = VIEWPORT) {
     const context = await browser.newContext({
       viewport,
       deviceScaleFactor: 2,
@@ -10264,6 +11252,9 @@ async function captureHostedPairingScenes(browser, scheme) {
     }
     await context.close();
   }
+  // 상태마다 장면 하나다(#8032): 하나가 던져도 다음 상태는 찍는다.
+  const shoot = (name, ...rest) =>
+    sceneRun.scene(`hosted-pairing-${name}`, scheme, () => shootFrame(name, ...rest));
 
   const emptyList = (context) =>
     context.route("**/v1/workspaces/*/hosted-agent-connections", (route) =>
@@ -10306,7 +11297,7 @@ async function captureHostedPairingScenes(browser, scheme) {
   // 3단계. 다이얼인 대기 = 이 표면의 빈 상태.
   await shoot("detecting", listWith(hostedConnection()), async (page) => {
     await sceneClick(page, page.getByTestId("hosted-wizard-resume"));
-    await page.getByTestId("hosted-detecting-empty").waitFor({ state: "visible" });
+    await page.getByTestId("hosted-detect-causes").waitFor({ state: "visible" });
   });
 
   // 4단계. 사람이 채널과 권한을 고르는 자리 — 이 마법사에서 유일하게 되돌릴 수 없는
@@ -10345,6 +11336,7 @@ async function captureHostedPairingScenes(browser, scheme) {
             .locator('[data-testid="hosted-channels-row"][data-choice-disabled]')
             .first()
             .evaluate((el) => el.scrollIntoView({ block: "start" }));
+          await sceneClick(page, page.getByTestId("hosted-scopes-fold").locator("summary"));
           await page.getByTestId("hosted-scopes").waitFor({ state: "visible" });
           await page.waitForTimeout(200);
         },
@@ -10424,12 +11416,12 @@ async function captureHostedPairingScenes(browser, scheme) {
     ["-1440", { width: 1440, height: 900 }],
     ["-420", { width: 420, height: 860 }],
   ]) {
-    // 1단계: 시작 전 미리 안내가 첫 화면에 선다.
+    // 1단계: 이름 칸이 첫 화면에 선다.
     if (sfx !== "") {
       await shoot(
         `identity${sfx}`,
         emptyList,
-        (page) => page.getByTestId("hosted-preview").waitFor({ state: "visible" }),
+        (page) => page.getByTestId("hosted-display-name").waitFor({ state: "visible" }),
         [],
         vp
       );
@@ -10486,7 +11478,7 @@ async function captureHostedPairingScenes(browser, scheme) {
         await page.getByTestId("hosted-channels").getByRole("checkbox").first().check();
         await sceneClick(page, page.getByTestId("hosted-confirm"));
         await page.getByTestId("hosted-active-card").waitFor({ state: "visible" });
-        await page.getByTestId("hosted-swap-checklist").scrollIntoViewIfNeeded();
+        await page.getByTestId("hosted-swap-prompt-copy").scrollIntoViewIfNeeded();
         await page.waitForTimeout(200);
       },
       [],
@@ -10551,7 +11543,7 @@ async function captureHostedPairingScenes(browser, scheme) {
   // 함께 서는지는 배너 한 줄로는 알 수 없다.
   //
   // 4단계를 고른 이유가 그것이다: 이 마법사에서 오프라인이 실제로 막는 결정이
-  // 사는 유일한 화면이고, 「이 범위로 승인」이 물러난 자리에 그 결정의 근거가
+  // 사는 유일한 화면이고, 「승인하기」이 물러난 자리에 그 결정의 근거가
   // 전부 남아 있어야 한다. 레일의 `disconnected`는 종단 절단에서만 오므로
   // (useOffline), 채널 만들기 레인과 같이 브라우저 신호를 실제로 끊는다.
   await shoot(
@@ -10566,7 +11558,7 @@ async function captureHostedPairingScenes(browser, scheme) {
     },
     [
       // 같은 이유로 여기도 접힌 아래를 본다. 오프라인에서 재야 하는 것이 정확히
-      // 이 대비이기 때문이다: 푸터의 「이 범위로 승인」은 물러났는데(푸터는 어느
+      // 이 대비이기 때문이다: 푸터의 「승인하기」은 물러났는데(푸터는 어느
       // 프레임에서나 보인다) 그 버튼이 무엇을 저장하려던 것인지 말하는 결과
       // 문장과 권한 목록은 흐려지지 않고 그대로 읽힌다.
       [
@@ -10601,7 +11593,7 @@ async function captureAgentCredentialsScenes(browser, scheme) {
   const LOOPBACK_REFUSAL =
     "loopback baseUrl requires local mode and AGENT_PROVIDER_ALLOW_LOCAL_LOOPBACK=1";
 
-  async function shoot(name, install, settle, options = {}) {
+  async function shootFrame(name, install, settle, options = {}) {
     const viewport = options.viewport ?? VIEWPORT;
     const hash = options.hash ?? "/settings?section=agents";
     const ready = options.ready ?? "agent-credentials-section";
@@ -10626,6 +11618,9 @@ async function captureAgentCredentialsScenes(browser, scheme) {
     shots.push(path);
     await context.close();
   }
+  // 상태마다 장면 하나다(#8032): 하나가 던져도 다음 상태는 찍는다.
+  const shoot = (name, ...rest) =>
+    sceneRun.scene(`settings-agents-${name}`, scheme, () => shootFrame(name, ...rest));
 
   async function shootPair(name, install, settle, options = {}) {
     await shoot(name, install, settle, options);
@@ -10674,7 +11669,7 @@ async function captureAgentCredentialsScenes(browser, scheme) {
       if (entry.threeButtonOneLine === false) missed.push("threeButtonOneLine");
       if (entry.dividerSame === false) missed.push("dividerSame");
       if (entry.bandDiffers === false) missed.push("bandDiffers");
-      if (entry.fourFit800 === false) missed.push("fourFit800");
+      if (entry.fourFit === false) missed.push("fourFit");
       if (entry.list20HeightOk === false) missed.push("list20Height");
       if (entry.leftGutterOk !== true) missed.push("leftGutter");
       if (entry.fillContinuousOk === false) missed.push("fillContinuous");
@@ -10690,7 +11685,7 @@ async function captureAgentCredentialsScenes(browser, scheme) {
     }
   }
 
-  async function logCredentialsSweep(tag, install, options = {}) {
+  async function measureCredentialsSweep(tag, install, options = {}) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       deviceScaleFactor: 2,
@@ -11005,7 +12000,7 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           const offline = li.querySelector(
             '[id^="agent-credentials-offline-"]'
           );
-          // 76은 본문 한 줄 + 행동 한 줄(옛 테두리 버튼 28 높이)의 상한이다.
+          // 76은 본문 한 줄 + 행동 한 줄(옛 테두리 버튼 28 높이)의 상한이었다(지금은 아래에서 +10).
           // DS2-1(#2713)의 700 굵기 채움 알약은 글자가 넓어, 600~620 폭에서
           // 세 행동(해제·도어벨 설정·재발급)의 행동 띠가 `flex-wrap`으로 둘째
           // 줄을 낸다(띠 안쪽 폭 166 < 세 알약 187). 이는 의도된 접힘이므로
@@ -11032,18 +12027,23 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           const extra = wide
             ? 0
             : (actionLines - 1) * 32 + (factsWrapped ? 28 : 0);
-          const cap = (offline ? (wide ? 64 : 124) : wide ? 40 : 76) + extra;
+          // 줄 머리가 이름 한 줄(26)에서 36 타일 + 이름 · @별칭 두 줄(36)로 바뀌었다(#6891 시안 X-6): 상한도 그 10만큼만 올린다.
+          const cap = (offline ? (wide ? 74 : 134) : wide ? 50 : 86) + extra;
           return h <= cap && (wide || actionLines <= 2);
         });
         const list20HeightOk =
           wide && rows.length >= 20
-            ? listH !== null && listH <= 800
+            ? listH !== null && listH <= 1000
             : null;
-        const fourFit800 = wide
-          ? null
-          : rows.length < 4
+        // 720 이하: 줄이 화면에 드는지가 아니라 앞 네 줄 높이의 합으로 잰다. 줄을 키운 것은 의도라(#6891) 스무 줄 표처럼
+        // 줄 상한을 따라간다: 4 × (줄 86 + 접힌 사실 묶음 28) = 456. 그보다 넓으면 「800 높이 한 화면에 넷」 그대로다.
+        const firstFour = rowRects.slice(0, 4);
+        const fourFit =
+          rows.length < 4
             ? null
-            : rowRects.slice(0, 4).every((r) => r.bottom <= 800);
+            : w <= 720
+              ? firstFour.reduce((sum, r) => sum + r.h, 0) <= 456
+              : firstFour.every((r) => r.bottom <= 800);
         const contrastOk =
           controls.length === 0
             ? false
@@ -11088,10 +12088,16 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           const actR = actionsEl?.getBoundingClientRect();
           if (nameR && factsR && actR && nameR.height > 0) {
             const y = nameR.top + nameR.height / 2;
+            // 상태 칩은 자기 그릇을 채우므로(#8126) 사실 칸은 방식과 상태 낱말 사이의 틈에서 잰다.
+            const words = [...factsEl.querySelectorAll("[data-tone]")].map((word) =>
+              word.getBoundingClientRect()
+            );
             const samples = [
               nameR.left + nameR.width / 2,
               (nameR.right + factsR.left) / 2,
-              factsR.left + factsR.width / 2,
+              words.length > 1
+                ? (words[0].right + words[1].left) / 2
+                : factsR.left + factsR.width / 2,
               (factsR.right + actR.left) / 2,
             ].map((x) => sampleBgAt(x, y));
             fillContinuous = {
@@ -11125,13 +12131,14 @@ async function captureAgentCredentialsScenes(browser, scheme) {
             fc &&
             fc.getBoundingClientRect().top >=
               nm.getBoundingClientRect().bottom - 1;
-          const cap = (wide ? 64 : 124) + (folded ? 28 : 0);
+          const cap = (wide ? 74 : 134) + (folded ? 28 : 0);
           const rowH = li.getBoundingClientRect().height;
           return {
             width: Number(r.width.toFixed(2)),
             lines,
             rowHeight: Math.round(rowH),
-            widthOk: r.width >= 200,
+            // 600 폭에서 198이다(#8032): 문장은 두 줄 안에 다 서서 읽는 데 문제가 없어, 하한을 200에서 196으로 정했다.
+            widthOk: r.width >= 196,
             linesOk: lines <= 2,
             heightOk: rowH <= cap,
           };
@@ -11152,7 +12159,7 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           "leftGutter",
           ...(wide ? ["dividerSame"] : ["bandDiffers"]),
           ...(threeButtonOneLine !== null ? ["threeButtonOneLine"] : []),
-          ...(fourFit800 !== null ? ["fourFit800"] : []),
+          ...(fourFit !== null ? ["fourFit"] : []),
           ...(list20HeightOk !== null ? ["list20Height"] : []),
           ...(fillContinuousOk !== null ? ["fillContinuous"] : []),
           ...(reasons.some((r) => r !== null) ? ["offlineReason"] : []),
@@ -11186,7 +12193,7 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           rowHeightOk,
           listH,
           list20HeightOk,
-          fourFit800,
+          fourFit,
           leftGutters,
           leftGutterOk,
           fillContinuous,
@@ -11210,6 +12217,10 @@ async function captureAgentCredentialsScenes(browser, scheme) {
     finishSweep(tag, table);
     await context.close();
   }
+  const logCredentialsSweep = (tag, install, options) =>
+    sceneRun.scene(`settings-agents-sweep-${tag.toLowerCase()}`, scheme, () =>
+      measureCredentialsSweep(tag, install, options)
+    );
 
   const emptyList = (context) =>
     context.route("**/v1/workspaces/*/hosted-agent-connections", (route) =>
@@ -11551,9 +12562,12 @@ async function captureAgentCredentialsScenes(browser, scheme) {
           const ledger = document.querySelector(
             '[data-testid="hosted-connection-section"]'
           );
-          const pane = document.querySelector(
-            ".min-w-0.flex-1.overflow-y-auto.p-6"
-          );
+          // 스크롤 판은 클래스 이름이 아니라 성질로 찾는다: 이름으로 찾던 판이 사라진 뒤 이 탐침은 34줄 전부
+          // 「없음」을 찍으면서도 조용했다(#8032).
+          let pane = ledger?.parentElement ?? null;
+          while (pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY)) {
+            pane = pane.parentElement;
+          }
           if (!ledger || !pane) {
             return { missing: true, ...meta };
           }
@@ -11577,6 +12591,7 @@ async function captureAgentCredentialsScenes(browser, scheme) {
         landings.push(probe);
       }
     }
+    const lost = landings.filter((row) => !row.focusMoved || !(row.visiblePx > 0));
     console.log(
       `LANDING_20 ${scheme}`,
       JSON.stringify({
@@ -11587,6 +12602,9 @@ async function captureAgentCredentialsScenes(browser, scheme) {
         landings,
       })
     );
+    if (landings.length === 0 || lost.length > 0) {
+      throw new Error(`장부 착지 ${scheme}: ${JSON.stringify(lost)} (누른 연결이 보이고 초점이 거기 있어야 함)`);
+    }
   });
 
   await shootPair(
@@ -11839,14 +12857,13 @@ async function captureAgentCredentialsScenes(browser, scheme) {
       );
     },
     async (page) => {
-      // #2877: 확인은 팀 연결 줄의 곁판 안에 산다.
-      await sceneClick(page, page.getByTestId("ai-link-row-more"));
+      // 확인은 키 줄 바깥에 서는 단추 하나다(#4141 허브 이전, 시안 10 H4).
       await sceneClick(page, page.getByTestId("ai-link-check"));
       await page.getByTestId("ai-link-loopback-hint").waitFor({
         state: "visible",
       });
     },
-    { hash: "/settings?section=ai", ready: "ai-link-row-more" }
+    { hash: "/ai/team-keys", ready: "ai-link-check" }
   );
 
   function assertSweepGateThrows() {
@@ -11863,7 +12880,7 @@ async function captureAgentCredentialsScenes(browser, scheme) {
         threeButtonOneLine: null,
         dividerSame: null,
         bandDiffers: true,
-        fourFit800: null,
+        fourFit: null,
         list20HeightOk: null,
         leftGutterOk: true,
         fillContinuousOk: null,
@@ -12015,7 +13032,7 @@ async function captureHostedDisconnectScenes(browser, scheme) {
     narrow: { viewport: { width: 900, height: 800 }, tag: "-900" },
   };
 
-  async function shoot(
+  async function shootFrame(
     name,
     install,
     settle = async () => {},
@@ -12066,6 +13083,11 @@ async function captureHostedDisconnectScenes(browser, scheme) {
     }
     await context.close();
   }
+  // 상태마다 장면 하나다(#8032). 좁은 폭은 이름 꼬리로 가른다.
+  const shoot = (name, install, settle, frames, band = BANDS.wide) =>
+    sceneRun.scene(`hosted-disconnect-${name}${band.tag}`, scheme, () =>
+      shootFrame(name, install, settle, frames, band)
+    );
 
   // H1 초점 회수 검증 (design-review). 이 클라이언트엔 React 렌더 테스트 하네스가
   // 없어(testing-library 미설치, 웹 유닛 테스트는 전부 순수 로직) 초점 이동은 실제
@@ -12266,7 +13288,7 @@ async function captureHostedDisconnectScenes(browser, scheme) {
       await plugin.getByTestId("cleanup-disposition").getByRole("radio").first().check();
       await plugin
         .getByTestId("cleanup-evidence")
-        .fill("플러그인 관리 화면에서 등록을 삭제했습니다");
+        .fill("플러그인 관리 화면에서 등록을 삭제했어요");
       await sceneClick(plugin, plugin.getByTestId("cleanup-save"));
       await sceneClick(plugin, plugin.getByTestId("cleanup-save-confirm"));
       await page.getByTestId("hosted-disconnect-failure").waitFor({ state: "visible" });
@@ -12333,7 +13355,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
   const shots = [];
   const connection = disconnectConnection({ status: "active" });
 
-  async function shoot(name, install, settle = async () => {}) {
+  async function shootFrame(name, install, settle = async () => {}) {
     const context = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
@@ -12358,6 +13380,9 @@ async function captureHostedDoorbellScenes(browser, scheme) {
     shots.push(path);
     await context.close();
   }
+  // 상태마다 장면 하나다(#8032): 하나가 던져도 다음 상태는 찍는다.
+  const shoot = (name, ...rest) =>
+    sceneRun.scene(`hosted-doorbell-${name}`, scheme, () => shootFrame(name, ...rest));
 
   function surface(row, extra) {
     return async (context) => {
@@ -12387,8 +13412,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
 
   await shoot("empty", surface(connection), async (page) => {
     await page.getByTestId("hosted-doorbell-empty").waitFor({ state: "visible" });
-    // #3523: 미등록이면 시작 전 준비물 셋과 「서버는 저장할 때 알 수 있다」 한 줄이 같이 선다.
-    await page.getByTestId("hosted-doorbell-precheck").waitFor({ state: "visible" });
+    // #8023: 쓸 수 없는 설치는 사실 한 줄만 서고 준비물 · 한도는 감춘다.
   });
 
   await shoot(
@@ -12408,15 +13432,17 @@ async function captureHostedDoorbellScenes(browser, scheme) {
     }
   );
 
+  const registeredRow = {
+    ...connection,
+    doorbellUrl: "https://hooks.example.com/doorbell",
+    doorbellSecretMasked: "••••wxyz",
+    doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
+    doorbellLastStatus: "ok_200",
+  };
+
   await shoot(
     "registered",
-    surface({
-      ...connection,
-      doorbellUrl: "https://hooks.example.com/doorbell",
-      doorbellSecretMasked: "••••wxyz",
-      doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
-      doorbellLastStatus: "ok_200",
-    }),
+    surface(registeredRow),
     async (page) => {
       await page
         .getByTestId("hosted-doorbell-registered")
@@ -12426,7 +13452,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
 
   await shoot(
     "error",
-    surface(connection, (route) =>
+    surface(registeredRow, (route) =>
       route.fulfill({
         status: 400,
         contentType: "application/json",
@@ -12449,7 +13475,7 @@ async function captureHostedDoorbellScenes(browser, scheme) {
 
   await shoot(
     "gate-off",
-    surface(connection, (route) =>
+    surface(registeredRow, (route) =>
       route.fulfill({ status: 404, body: "" })
     ),
     async (page) => {
@@ -12463,13 +13489,6 @@ async function captureHostedDoorbellScenes(browser, scheme) {
   );
 
   // #7467: 벨 시험 — 두드림 도착만 있고 에이전트 읽기 근거 없음(읽음 성공 0건) + 좁은 폭(400px).
-  const registeredRow = {
-    ...connection,
-    doorbellUrl: "https://hooks.example.com/doorbell",
-    doorbellSecretMasked: "••••wxyz",
-    doorbellLastFiredAtMs: FIXTURE_NOW - 12 * 60_000,
-    doorbellLastStatus: "ok_200",
-  };
   await shoot(
     "test-knock-only",
     async (context) => {
@@ -12612,7 +13631,7 @@ async function captureFirstAgentScenes(browser, scheme) {
     "non-admin": [["first-agent-continue", "계속"]],
   };
 
-  async function shoot(pose, viewport, suffix) {
+  async function shootFrame(pose, viewport, suffix) {
     const context = await browser.newContext({
       viewport,
       deviceScaleFactor: 2,
@@ -12674,6 +13693,10 @@ async function captureFirstAgentScenes(browser, scheme) {
     shots.push(path);
     await context.close();
   }
+  const shoot = (pose, viewport, suffix) =>
+    sceneRun.scene(`first-agent-${pose}${suffix}`, scheme, () =>
+      shootFrame(pose, viewport, suffix)
+    );
 
   const poses = (process.env.FIRST_AGENT_POSES || Object.keys(readyByPose).join(","))
     .split(",")
@@ -12688,12 +13711,11 @@ async function captureFirstAgentScenes(browser, scheme) {
 }
 
 /**
- * 설정 › AI 연결 틀 (#2877). `CAPTURE_PROFILE=ai-accounts`로만 돈다.
+ * AI 허브의 「모델과 키」와 「내 도구」 (#2877 → #4141). `all`에는 없고 `ai-accounts`·`full` 갈래에서 돈다.
  *
- * 시안 claudedocs/ai-accounts/mockups.html §1(목록과 곁판)·§6(네 상태)을 같은
- * 이름의 프레임으로 찍는다. 브라우저 캡처라 「내 계정」 절의 데스크탑 표면은
- * design 전용 `?aiEntry=rows`로 세운다(브라우저 탭 프레임은 `desktop-only`).
- * 각 프레임은 1280과 390 두 폭이다.
+ * 옛 설정 › AI 연결 화면(`?section=ai`, 곁판 포함)은 허브로 옮겨 가며 없어졌다. 그 화면의 네 상태(빈 · 불러오는 중 ·
+ * 오류 · 오프라인)와 운영자가 아닌 사람 · 옛 구독 연결 · 키 바꾸기를 지금 화면에서 같은 이름으로 찍는다(#8032).
+ * 각 프레임은 1280과 390 두 폭이고, 메뉴를 여는 프레임은 900도 찍는다.
  */
 async function captureAiAccountsScenes(browser, scheme) {
   beginScene("ai-accounts");
@@ -12722,18 +13744,20 @@ async function captureAiAccountsScenes(browser, scheme) {
     keyConfigured: false,
     diagnostics: [],
   };
+  const TEAM_KEYS = "/ai/team-keys";
   const frames = [
-    { name: "list-aside", entry: "rows", open: "ai-link-row-more", ready: "ai-team-aside" },
-    { name: "list", entry: "rows", ready: "ai-link-row" },
-    { name: "empty", entry: "rows", link: mockLink, ready: "ai-link-empty" },
-    { name: "operator", entry: "rows", link: "403", ready: "operator-notice" },
-    { name: "error", entry: "rows", link: "500", ready: "ai-link-error" },
+    { name: "list", ready: "ai-link-row" },
+    { name: "menu", open: "ai-link-row-more", ready: "ai-link-row-menu" },
+    { name: "empty", link: mockLink, ready: "ai-link-empty" },
+    { name: "operator", link: "403", ready: "operator-notice" },
+    { name: "error", link: "500", ready: "ai-team-keys-error" },
     // 불러오는 중: 팀 연결 GET 이 답하지 않는 동안의 줄 높이 막대.
-    { name: "loading", entry: "rows", link: "hang", ready: "ai-team" },
-    { name: "offline", entry: "rows", offline: true, ready: "ai-offline-banner" },
-    { name: "browser", entry: "desktop-only", ready: "subscription-entry" },
-    { name: "legacy-aside", entry: "rows", link: legacyLink, open: "ai-link-row-more", ready: "ai-team-aside" },
-    { name: "edit", entry: "rows", open: "ai-link-row-more", then: "ai-link-edit", ready: "ai-link-key-form" },
+    { name: "loading", link: "hang", ready: "ai-hub-pane-teamKeys" },
+    { name: "offline", offline: true, ready: "ai-offline-banner" },
+    { name: "legacy", link: legacyLink, ready: "ai-link-row" },
+    { name: "edit", open: "ai-link-row-more", then: "ai-link-edit", ready: "ai-team-keys-form" },
+    // 「내 도구」: 브라우저 창에서는 도구를 찾지 않고 앱을 받는 길을 준다. 앱 안의 카드는 Tauri 셸에서만 선다.
+    { name: "my-tools", hash: "/ai/accounts", ready: "ai-accounts-web-notice" },
   ];
   for (const frame of frames) {
     // 900: 곁판이 옆에 서지 못하고 연 절 밑에 쌓이는 데스크탑 창 폭.
@@ -12742,136 +13766,132 @@ async function captureAiAccountsScenes(browser, scheme) {
       [MOBILE_VIEWPORT, "-390"],
     ];
     if (frame.open) widths.push([{ width: 900, height: 800 }, "-900"]);
-    for (const [viewport, suffix] of widths) {
-      const context = await browser.newContext({
-        viewport,
-        deviceScaleFactor: 2,
-        colorScheme: scheme,
-        reducedMotion: "reduce",
-      });
-      await installMocks(context);
-      if (frame.link === "hang") {
-        await context.route("**/v1/provider/link", () => new Promise(() => undefined));
-      } else if (frame.link === "500") {
-        await context.route("**/v1/provider/link", (route) =>
-          json(route, { error: { message: "provider 연결을 읽지 못했습니다." } }, 500)
-        );
-      } else if (frame.link === "403") {
-        await context.route("**/v1/provider/link", (route) =>
-          json(route, { error: { message: "operator required" } }, 403)
-        );
-      } else if (frame.link) {
-        await context.route("**/v1/provider/link", (route) => json(route, frame.link));
-      }
-      const page = await context.newPage();
-      await page.goto(ORIGIN, { waitUntil: frame.link === "hang" ? "load" : "networkidle" });
-      await signIn(page);
-      await page.evaluate((hash) => {
-        window.location.hash = hash;
-      }, `/settings?section=ai&aiEntry=${frame.entry}`);
-      await page.getByTestId("ai-page").waitFor({ state: "visible" });
-      if (frame.offline) {
-        await page.getByTestId("ai-link-row").waitFor({ state: "visible" });
-        await page.evaluate(() => {
-          Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
-          window.dispatchEvent(new Event("offline"));
+    for (const [viewport, suffix] of widths)
+      await sceneRun.scene(`ai-accounts-${frame.name}${suffix}`, scheme, async () => {
+        const context = await browser.newContext({
+          viewport,
+          deviceScaleFactor: 2,
+          colorScheme: scheme,
+          reducedMotion: "reduce",
         });
-      }
-      if (frame.open) {
-        await sceneClick(page, page.getByTestId(frame.open));
-      }
-      if (frame.then) {
-        await sceneClick(page, page.getByTestId(frame.then));
-      }
-      await page.getByTestId(frame.ready).first().waitFor({ state: "visible" });
-      await page.mouse.move(viewport.width + 80, viewport.height + 80);
-      await waitForAnimations(page);
-      await assertNoHorizontalOverflow(page, `ai-accounts ${frame.name} ${scheme} ${viewport.width}`);
-      if (frame.offline) {
-        const banners = await page.getByTestId("settings-offline-banner").count();
-        if (banners !== 0) throw new Error("ai-accounts offline: 설정 일반 배너와 페이지 배너가 겹쳤다");
-      }
-      const path = beginSceneFromShotPath(`${OUT_DIR}/ai-accounts-${frame.name}${suffix}-${scheme}.png`);
-      // 설정 본문은 자기 스크롤 판이라 fullPage 로는 아래가 잘린다. 판 높이만큼 창을
-      // 늘려 한 장에 담는다.
-      const height = await page.evaluate(() => {
-        const pane = document.querySelector("[data-settings-scroll-viewport]");
-        return pane ? Math.ceil(pane.scrollHeight + pane.getBoundingClientRect().top + 24) : 0;
-      });
-      if (height > viewport.height) {
-        await page.setViewportSize({ width: viewport.width, height });
+        await installMocks(context);
+        if (frame.link === "hang") {
+          await context.route("**/v1/provider/link", () => new Promise(() => undefined));
+        } else if (frame.link === "500") {
+          await context.route("**/v1/provider/link", (route) =>
+            json(route, { error: { message: "provider 연결을 읽지 못했습니다." } }, 500)
+          );
+        } else if (frame.link === "403") {
+          await context.route("**/v1/provider/link", (route) =>
+            json(route, { error: { message: "operator required" } }, 403)
+          );
+        } else if (frame.link) {
+          await context.route("**/v1/provider/link", (route) => json(route, frame.link));
+        }
+        const page = await context.newPage();
+        await page.goto(ORIGIN, { waitUntil: frame.link === "hang" ? "load" : "networkidle" });
+        await signIn(page);
+        await page.evaluate((hash) => {
+          window.location.hash = hash;
+        }, frame.hash ?? TEAM_KEYS);
+        await page.getByTestId("ai-hub-route").waitFor({ state: "visible" });
+        if (frame.offline) {
+          await page.getByTestId("ai-link-row").waitFor({ state: "visible" });
+          await page.evaluate(() => {
+            Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+            window.dispatchEvent(new Event("offline"));
+          });
+        }
+        if (frame.open) {
+          await sceneClick(page, page.getByTestId(frame.open));
+        }
+        if (frame.then) {
+          await sceneClick(page, page.getByTestId(frame.then));
+        }
+        await page.getByTestId(frame.ready).first().waitFor({ state: "visible" });
+        await page.mouse.move(viewport.width + 80, viewport.height + 80);
         await waitForAnimations(page);
-      }
-      await page.screenshot({ path });
-      shots.push(path);
-      await context.close();
-    }
+        await assertNoHorizontalOverflow(page, `ai-accounts ${frame.name} ${scheme} ${viewport.width}`);
+        if (frame.offline) {
+          const banners = await page.getByTestId("ai-offline-banner").count();
+          if (banners !== 1) throw new Error(`ai-accounts offline: 오프라인 배너가 ${banners}개다 (하나여야 함)`);
+        }
+        const path = beginSceneFromShotPath(`${OUT_DIR}/ai-accounts-${frame.name}${suffix}-${scheme}.png`);
+        // 설정 본문은 자기 스크롤 판이라 fullPage 로는 아래가 잘린다. 판 높이만큼 창을
+        // 늘려 한 장에 담는다.
+        const height = await page.evaluate(() => {
+          const pane = document.querySelector('[data-testid="ai-hub-body"]');
+          return pane ? Math.ceil(pane.scrollHeight + pane.getBoundingClientRect().top + 24) : 0;
+        });
+        if (height > viewport.height) {
+          await page.setViewportSize({ width: viewport.width, height });
+          await waitForAnimations(page);
+        }
+        await page.screenshot({ path });
+        shots.push(path);
+        await context.close();
+      });
   }
   return shots;
 }
 
 /**
- * AI 연결 재진입 (#2870). `CAPTURE_PROFILE=ai-reentry`로만 돈다.
+ * AI 연결 재진입 (#2870). `all`에는 없고 `ai-reentry`·`full` 갈래에서 돈다.
  *
- * - 입구 두 곳: 설정 › AI 연결 맨 위 블록, 에이전트 화면 머리 버튼. 브라우저
- *   캡처는 Tauri 셸이 아니라 design 전용 `?aiEntry=` 로 표면을 세운다.
- * - 재진입 화면: `#/ai-connect?from=…&firstAgent=<pose>` (온보딩과 같은 화면,
- *   진행 점 대신 [뒤로], 건너뛰기 대신 [닫기]).
+ * 재진입 화면: `#/ai-connect?from=…` (온보딩과 같은 화면, 진행 점 대신 [뒤로]). `firstAgent=<pose>`는 붙이지
+ * 않는다: 그 문은 이제 셸보다 먼저 온보딩 화면을 세워(App `capturePose`) 재진입 층이 아예 서지 않는다 — 도구 상태별
+ * 모습은 `first-agent` 갈래가 찍는다. 옛 입구였던 설정 › AI 연결 블록의 세 프레임은 뺐다: 그 화면은 AI 허브로 옮겨 가며
+ * 없어졌고(#4141), 「내 도구」 카드는 앱 안에서만 선다(#8032).
  * 각 프레임은 1280과 390 두 폭이다.
  */
 async function captureAiReentryScenes(browser, scheme) {
   beginScene("ai-reentry");
   const shots = [];
   const frames = [
-    { name: "settings-rows", hash: "/settings?section=ai&aiEntry=rows", ready: "subscription-entry-open" },
-    { name: "settings-web", hash: "/settings?section=ai&aiEntry=desktop-only", ready: "subscription-entry" },
-    { name: "settings-server-off", hash: "/settings?section=ai&aiEntry=server-off", ready: "subscription-entry" },
-    { name: "stage-sub-ready", hash: "/ai-connect?from=settings&firstAgent=sub-ready", ready: "ai-connect-reentry-back" },
-    { name: "stage-server-off", hash: "/ai-connect?from=agents&firstAgent=server-off", ready: "local-agent-state-server-blocked" },
-    { name: "stage-sub-install", hash: "/ai-connect?from=agents&firstAgent=sub-install", ready: "local-agent-state-empty" },
+    { name: "stage-agents", hash: "/ai-connect?from=agents", ready: "ai-connect-reentry-back" },
+    { name: "stage-settings", hash: "/ai-connect?from=settings", ready: "ai-connect-reentry-back" },
   ];
   const tapTargets = {
-    "stage-sub-ready": [
+    "stage-agents": [
       ["ai-connect-reentry-back", "뒤로"],
-      ["first-agent-skip", "닫기"],
       ["first-agent-continue", "주 행동"],
     ],
-    "settings-rows": [["subscription-entry-open", "내 구독 에이전트 붙이기"]],
   };
   for (const frame of frames) {
     for (const [viewport, suffix] of [
       [VIEWPORT, ""],
       [MOBILE_VIEWPORT, "-390"],
-    ]) {
-      const context = await browser.newContext({
-        viewport,
-        deviceScaleFactor: 2,
-        colorScheme: scheme,
-        reducedMotion: "reduce",
+    ])
+      await sceneRun.scene(`ai-reentry-${frame.name}${suffix}`, scheme, async () => {
+        const context = await browser.newContext({
+          viewport,
+          deviceScaleFactor: 2,
+          colorScheme: scheme,
+          reducedMotion: "reduce",
+        });
+        await installMocks(context);
+        const page = await context.newPage();
+        await page.goto(ORIGIN, { waitUntil: "networkidle" });
+        await signIn(page);
+        await page.evaluate((hash) => {
+          window.location.hash = hash;
+        }, frame.hash);
+        await page.getByTestId(frame.ready).first().waitFor({ state: "visible" });
+        await page.mouse.move(viewport.width + 80, viewport.height + 80);
+        await waitForAnimations(page);
+        await assertNoHorizontalOverflow(page, `ai-reentry ${frame.name} ${scheme} ${viewport.width}`);
+        if (frame.name.startsWith("stage-")) {
+          const dots = await page.getByTestId("onboarding-dots").count();
+          if (dots !== 0) throw new Error(`ai-reentry ${frame.name}: 재진입에 진행 점이 있다`);
+        }
+        if (viewport.width === 390 && tapTargets[frame.name]) {
+          await assertTapTargets(page, `ai-reentry ${frame.name} ${scheme} 390`, tapTargets[frame.name]);
+        }
+        const path = beginSceneFromShotPath(`${OUT_DIR}/ai-reentry-${frame.name}${suffix}-${scheme}.png`);
+        await page.screenshot({ path, fullPage: true });
+        shots.push(path);
+        await context.close();
       });
-      await installMocks(context);
-      const page = await context.newPage();
-      await page.goto(ORIGIN, { waitUntil: "networkidle" });
-      await signIn(page);
-      await page.evaluate((hash) => {
-        window.location.hash = hash;
-      }, frame.hash);
-      await page.getByTestId(frame.ready).first().waitFor({ state: "visible" });
-      await page.mouse.move(viewport.width + 80, viewport.height + 80);
-      await waitForAnimations(page);
-      await assertNoHorizontalOverflow(page, `ai-reentry ${frame.name} ${scheme} ${viewport.width}`);
-      if (frame.name.startsWith("stage-")) {
-        const dots = await page.getByTestId("onboarding-dots").count();
-        if (dots !== 0) throw new Error(`ai-reentry ${frame.name}: 재진입에 진행 점이 있다`);
-      }
-      if (viewport.width === 390 && tapTargets[frame.name]) {
-        await assertTapTargets(page, `ai-reentry ${frame.name} ${scheme} 390`, tapTargets[frame.name]);
-      }
-      const path = beginSceneFromShotPath(`${OUT_DIR}/ai-reentry-${frame.name}${suffix}-${scheme}.png`);
-      await page.screenshot({ path, fullPage: true });
-      shots.push(path);
-      await context.close();
-    }
   }
   return shots;
 }
@@ -13081,116 +14101,125 @@ async function captureShellScenes(_sharedBrowser, scheme) {
   };
   try {
     for (const win of SHELL_WINDOWS) {
-      win0 = win;
-      const context = await browser.newContext({
-        viewport: { width: win.width, height: win.height },
-        deviceScaleFactor: 2,
-        colorScheme: scheme,
-        reducedMotion: "reduce",
+      await sceneRun.scene(`shell-${win.tag}`, scheme, async () => {
+        win0 = win;
+        const context = await browser.newContext({
+          viewport: { width: win.width, height: win.height },
+          deviceScaleFactor: 2,
+          colorScheme: scheme,
+          reducedMotion: "reduce",
+        });
+        await installMocks(context);
+        const page = await context.newPage();
+        await page.goto(`${ORIGIN}/?agentwork=live`, { waitUntil: "networkidle" });
+        await signIn(page);
+        await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
+        await page.getByTestId("agent-turn-badge").first().waitFor({ state: "visible" });
+        // 선택 행이 보이도록 채널 주소로 연다(기본 경로는 첫 채널을 열지만 행의
+        // NavLink는 주소가 /c/<id>일 때만 선택이다).
+        await page.evaluate(`location.hash = "/c/${GENERAL_ID}"`);
+        await page
+          .locator('[data-testid="channel-item"][aria-current="page"]')
+          .waitFor({ state: "visible" });
+        await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
+        await page.evaluate(() => document.fonts.ready);
+        const palettes = win.tag === "1200x760" ? SHELL_PALETTES : ["dawnsky"];
+        for (const palette of palettes) {
+          await page.evaluate((id) => {
+            document.documentElement.setAttribute("data-palette", id);
+          }, palette);
+          await shoot(page, `shell-${palette}-${scheme}-${win.tag}`);
+        }
+        await page.evaluate(() => {
+          document.documentElement.setAttribute("data-palette", "dawnsky");
+        });
+        if (win.tag === "1200x760") {
+          // 큰 글씨: 루트 글자 20px(브라우저 설정의 「큰 글꼴」과 같은 길).
+          const big = await page.addStyleTag({ content: "html { font-size: 20px; }" });
+          await shoot(page, `shell-dawnsky-${scheme}-${win.tag}-large`);
+          await big.evaluate((node) => node.remove());
+          // 접힘: 판이 상단 줄 아래로 내려가고 토글은 제자리다.
+          await sceneClick(page, page.getByTestId("sidebar-toggle"));
+          await page.waitForTimeout(400);
+          await shoot(page, `shell-dawnsky-${scheme}-${win.tag}-collapsed`);
+          await sceneClick(page, page.getByTestId("sidebar-toggle"));
+          await page.waitForTimeout(400);
+        }
+        await page.close();
+        await context.close();
       });
-      await installMocks(context);
-      const page = await context.newPage();
-      await page.goto(`${ORIGIN}/?agentwork=live`, { waitUntil: "networkidle" });
-      await signIn(page);
-      await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
-      await page.getByTestId("sidebar-now-card").waitFor({ state: "visible" });
-      // 선택 행이 보이도록 채널 주소로 연다(기본 경로는 첫 채널을 열지만 행의
-      // NavLink는 주소가 /c/<id>일 때만 선택이다).
-      await page.evaluate(`location.hash = "/c/${GENERAL_ID}"`);
-      await page
-        .locator('[data-testid="channel-item"][aria-current="page"]')
-        .waitFor({ state: "visible" });
-      await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
-      await page.evaluate(() => document.fonts.ready);
-      const palettes = win.tag === "1200x760" ? SHELL_PALETTES : ["dawnsky"];
-      for (const palette of palettes) {
-        await page.evaluate((id) => {
-          document.documentElement.setAttribute("data-palette", id);
-        }, palette);
-        await shoot(page, `shell-${palette}-${scheme}-${win.tag}`);
-      }
-      await page.evaluate(() => {
-        document.documentElement.setAttribute("data-palette", "dawnsky");
-      });
-      if (win.tag === "1200x760") {
-        // 큰 글씨: 루트 글자 20px(브라우저 설정의 「큰 글꼴」과 같은 길).
-        const big = await page.addStyleTag({ content: "html { font-size: 20px; }" });
-        await shoot(page, `shell-dawnsky-${scheme}-${win.tag}-large`);
-        await big.evaluate((node) => node.remove());
-        // 접힘: 판이 상단 줄 아래로 내려가고 토글은 제자리다.
-        await sceneClick(page, page.getByTestId("sidebar-toggle"));
-        await page.waitForTimeout(400);
-        await shoot(page, `shell-dawnsky-${scheme}-${win.tag}-collapsed`);
-        await sceneClick(page, page.getByTestId("sidebar-toggle"));
-        await page.waitForTimeout(400);
-      }
-      await page.close();
-      await context.close();
     }
     // 노을띠 띠 위의 빈 목록·오류 (DS2-6 R1 H-2·H-3): 흰 면 자식(채널 만들기)과
     // 오류 배너가 띠 위 규칙을 지키는지. 이 두 페이지에서만 채널 목록을 바꾼다.
     for (const variant of ["empty", "error"]) {
-      const context = await browser.newContext({
-        viewport: { width: 1200, height: 760 },
-        deviceScaleFactor: 2,
-        colorScheme: scheme,
-        reducedMotion: "reduce",
+      await sceneRun.scene(`shell-sidebar-${variant}`, scheme, async () => {
+        const context = await browser.newContext({
+          viewport: { width: 1200, height: 760 },
+          deviceScaleFactor: 2,
+          colorScheme: scheme,
+          reducedMotion: "reduce",
+        });
+        await installMocks(context);
+        await context.route("**/v1/workspaces/*/channels", (route) =>
+          route.request().method() === "POST"
+            ? route.fallback()
+            : variant === "empty"
+              ? json(route, { channels: [] })
+              : route.fulfill({ status: 500, body: "" })
+        );
+        const page = await context.newPage();
+        await page.goto(ORIGIN, { waitUntil: "networkidle" });
+        await signIn(page);
+        await page
+          // 오류 변형은 사이드바의 한 줄(`channels-error-line`)이다: 받아 둔 채널이 없어도 사이드바는 상자 대신 한 줄로 말하고 본문이 상자를 맡는다(#5307 L1).
+          .getByTestId(variant === "empty" ? "sidebar-create-channel" : "channels-error-line")
+          .waitFor({ state: "visible" });
+        await page.evaluate(() => {
+          document.documentElement.setAttribute("data-palette", "noeul");
+        });
+        win0 = { width: 1200, height: 760 };
+        await shoot(page, `shell-noeul-${scheme}-sidebar-${variant}`);
+        await page.close();
+        await context.close();
       });
-      await installMocks(context);
-      await context.route("**/v1/workspaces/*/channels", (route) =>
-        route.request().method() === "POST"
-          ? route.fallback()
-          : variant === "empty"
-            ? json(route, { channels: [] })
-            : route.fulfill({ status: 500, body: "" })
-      );
-      const page = await context.newPage();
-      await page.goto(ORIGIN, { waitUntil: "networkidle" });
-      await signIn(page);
-      await page
-        // 오류 변형은 사이드바의 한 줄(`channels-error-line`)이다: 받아 둔 채널이 없어도 사이드바는 상자 대신 한 줄로 말하고 본문이 상자를 맡는다(#5307 L1).
-        .getByTestId(variant === "empty" ? "sidebar-create-channel" : "channels-error-line")
-        .waitFor({ state: "visible" });
-      await page.evaluate(() => {
-        document.documentElement.setAttribute("data-palette", "noeul");
-      });
-      win0 = { width: 1200, height: 760 };
-      await shoot(page, `shell-noeul-${scheme}-sidebar-${variant}`);
-      await page.close();
-      await context.close();
     }
 
     // 390 서랍 (B6): 셸이 폰 폭에서 예전 문법을 지키는지.
-    const phone = await browser.newContext({
-      viewport: MOBILE_VIEWPORT,
-      deviceScaleFactor: 2,
-      colorScheme: scheme,
-      reducedMotion: "reduce",
-      hasTouch: true,
+    await sceneRun.scene("shell-390", scheme, async () => {
+      const phone = await browser.newContext({
+        viewport: MOBILE_VIEWPORT,
+        deviceScaleFactor: 2,
+        colorScheme: scheme,
+        reducedMotion: "reduce",
+        hasTouch: true,
+      });
+      win0 = MOBILE_VIEWPORT;
+      await installMocks(phone);
+      const page = await phone.newPage();
+      await page.goto(`${ORIGIN}/?agentwork=live`, { waitUntil: "networkidle" });
+      await signIn(page);
+      await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
+      await shoot(page, `shell-dawnsky-${scheme}-390`);
+      await sceneClick(page, page.getByTestId("open-sidebar-drawer"));
+      await page.getByTestId("sidebar-scrim").waitFor({ state: "visible" });
+      await shoot(page, `shell-dawnsky-${scheme}-390-drawer`);
+      for (const palette of ["noeul"]) {
+        await page.evaluate((id) => {
+          document.documentElement.setAttribute("data-palette", id);
+        }, palette);
+        await shoot(page, `shell-${palette}-${scheme}-390-drawer`);
+      }
+      await page.close();
+      await phone.close();
     });
-    win0 = MOBILE_VIEWPORT;
-    await installMocks(phone);
-    const page = await phone.newPage();
-    await page.goto(`${ORIGIN}/?agentwork=live`, { waitUntil: "networkidle" });
-    await signIn(page);
-    await page.getByTestId("timeline-message").first().waitFor({ state: "visible" });
-    await shoot(page, `shell-dawnsky-${scheme}-390`);
-    await sceneClick(page, page.getByTestId("open-sidebar-drawer"));
-    await page.getByTestId("sidebar-scrim").waitFor({ state: "visible" });
-    await shoot(page, `shell-dawnsky-${scheme}-390-drawer`);
-    for (const palette of ["noeul"]) {
-      await page.evaluate((id) => {
-        document.documentElement.setAttribute("data-palette", id);
-      }, palette);
-      await shoot(page, `shell-${palette}-${scheme}-390-drawer`);
-    }
-    await page.close();
-    await phone.close();
     return shots;
   } finally {
     await browser.close();
   }
 }
+
+// 인박스 줄도 같은 배지를 단다: 채널 줄의 것을 집는다.
+const ACCENT_BADGE = '[data-testid="channel-item"] [data-testid="mention-badge"]';
 
 async function captureAccentCandidates(_sharedBrowser, scheme) {
   beginScene("accent-preview");
@@ -13225,7 +14254,7 @@ async function captureAccentCandidates(_sharedBrowser, scheme) {
     // do not dominate.
     await page.evaluate(`location.hash = "/c/${emptyChannelId}"`);
     await page.getByTestId("timeline-empty-primary").waitFor({ state: "visible" });
-    await page.getByTestId("mention-badge").waitFor({ state: "visible" });
+    await page.locator(ACCENT_BADGE).first().waitFor({ state: "visible" });
     await page
       .locator('[data-testid="channel-item"][aria-current="page"]')
       .waitFor({ state: "visible" });
@@ -13250,7 +14279,7 @@ async function captureAccentCandidates(_sharedBrowser, scheme) {
       }, id);
       // DS2-1: 주 버튼은 잉크(--primary)이고 액센트가 바꾸지 않는다. 칠이 끝났는지만 본다.
       await waitUntilTokenPaint(page, '[data-testid="timeline-empty-primary"]', "--primary");
-      await waitUntilTokenPaint(page, '[data-testid="mention-badge"]', "--primary");
+      await waitUntilTokenPaint(page, ACCENT_BADGE, "--primary");
       // DS2-6 (#2718): 선택 행은 흰 면(--surface)이다. 호박색이 아니다.
       await waitUntilTokenPaint(
         page,
@@ -14578,12 +15607,241 @@ function writePressTripletCatalog() {
   );
 }
 
+// 화면마다 제 장면이 있는 곳 말고, 주소만 열면 서는 화면들 (#8032). 자세한 상태를 재는 레인이 아니라 **한 번씩은 눈에 걸리게**
+// 하는 레인이다: 장면이 없던 화면은 바뀌어도 아무도 보지 못했다. 두 폭으로 찍고, 가로 넘침과 오류 경계만 단정한다.
+const PAGE_SWEEP = [
+  { name: "activity", hash: "/activity", ready: "activity-route" },
+  { name: "scheduled", hash: "/scheduled", text: "예약됨" },
+  { name: "work", hash: "/work?who=team", text: "릴리스 노트 초안" },
+  { name: "work-console", hash: "/work?view=console", text: "작업 세션" },
+  { name: "memory", hash: "/memory", text: "롤백은 이전 태그를" },
+  { name: "memory-settings", hash: "/memory/settings", text: "기억 초기화" },
+  { name: "memory-grants", hash: "/memory/settings", ready: "memory-agent-grants-list", height: 1800 },
+  {
+    name: "memory-grant-confirm",
+    hash: "/memory/settings",
+    ready: "memory-agent-grants-list",
+    click: "memory-agent-grant-switch-kim-intern",
+    opened: "memory-agent-grant-confirm-dialog",
+  },
+  { name: "ai-overview", hash: "/ai", ready: "ai-hub-overview" },
+  { name: "ai-agents", hash: "/ai/agents", text: "에이전트별" },
+  { name: "ai-external", hash: "/ai/external", text: "채널로 들어오는 주소" },
+  { name: "ai-external-github", hash: "/ai/external/github", text: "GitHub 알림" },
+  { name: "directory", hash: "/directory", ready: "directory-row", phoneOnly: true },
+  { name: "settings-shortcuts", hash: "/settings?section=shortcuts", ready: "settings-route" },
+  { name: "settings-security", hash: "/settings?section=security", ready: "security-personal-vault", height: 1500 },
+  { name: "settings-release-notes", hash: "/settings?section=releaseNotes", ready: "settings-route" },
+  { name: "settings-dev-tools", hash: "/settings?section=devTools", ready: "settings-route" },
+  { name: "settings-notifications", hash: "/settings?section=notifications", ready: "settings-route", phoneOnly: true },
+  { name: "settings-devices", hash: "/settings?section=devices", ready: "settings-route", phoneOnly: true },
+  { name: "settings-workspace", hash: "/settings?section=workspace", ready: "settings-route", phoneOnly: true },
+  { name: "settings-members", hash: "/settings?section=members", ready: "settings-route", phoneOnly: true },
+  { name: "settings-usage", hash: "/settings?section=usage", ready: "settings-route", phoneOnly: true },
+];
+
+async function capturePageSweep(browser, scheme) {
+  const shots = [];
+  for (const target of PAGE_SWEEP) {
+    for (const [viewport, suffix] of [
+      [VIEWPORT, ""],
+      [MOBILE_VIEWPORT, "-390"],
+    ]) {
+      if (target.phoneOnly && suffix === "") continue;
+      await sceneRun.scene(`page-${target.name}${suffix}`, scheme, async () => {
+        const context = await browser.newContext({
+          // 접히는 구획까지 한 장에 담아야 하는 화면만 창을 길게 연다.
+          viewport: target.height ? { ...viewport, height: target.height } : viewport,
+          deviceScaleFactor: 2,
+          colorScheme: scheme,
+          reducedMotion: "reduce",
+        });
+        await installMocks(context);
+        const page = await context.newPage();
+        await page.goto(ORIGIN, { waitUntil: "networkidle" });
+        await signInThroughOnboarding(page, {
+          email: "jihu@dawn.example",
+          password: "capture-only-not-a-credential",
+        });
+        await page.getByTestId("composer-input").waitFor({ state: "visible" });
+        await page.evaluate((hash) => {
+          window.location.hash = hash;
+        }, target.hash);
+        const ready = target.ready
+          ? page.getByTestId(target.ready)
+          : page.getByText(target.text);
+        await ready.first().waitFor({ state: "visible" });
+        if (target.click) {
+          await sceneClick(page, page.getByTestId(target.click));
+          await page.getByTestId(target.opened).waitFor({ state: "visible" });
+        }
+        // 로그인 단추를 누른 자리에 남은 커서가 줄 하나를 가리킨 채 찍히지 않게 한다.
+        await page.mouse.move(0, 0);
+        await page.waitForLoadState("networkidle");
+        await page.waitForTimeout(250);
+        await waitForAnimations(page);
+        const landed = await page.evaluate(() => window.location.hash);
+        if (landed !== `#${target.hash}`) {
+          throw new Error(`page ${target.name}: ${target.hash} 를 열었는데 ${landed} 에 섰다`);
+        }
+        // 사진이 먼저다: 단정이 깨져도 그 화면은 묶음에 남아야 사람이 본다.
+        const path = beginSceneFromShotPath(`${OUT_DIR}/page-${target.name}${suffix}-${scheme}.png`);
+        await page.screenshot({ path });
+        shots.push(path);
+        await assertNoHorizontalOverflow(page, `page ${target.name} ${scheme} ${viewport.width}`);
+      });
+    }
+  }
+  return shots;
+}
+
+/** 장면이 하나인 함수를 장면으로 감싼다. 안에서 상태마다 장면을 여는 함수는 그대로 묶음에 넣는다. */
+function single(name, run) {
+  return [
+    name,
+    async (browser, scheme) => {
+      let paths = [];
+      await sceneRun.scene(name, scheme, async () => {
+        paths = await run(browser, scheme);
+      });
+      return paths;
+    },
+  ];
+}
+
+const GALLERY_GROUPS = [
+  single("design-gallery", captureDesignGallery),
+  single("press-triplet", capturePressTriplet),
+  single("press-triplet-390", (browser, scheme) =>
+    capturePressTriplet(browser, scheme, {
+      viewport: MOBILE_VIEWPORT,
+      suffix: "-390",
+      surfaces: [...PRESS_TRIPLET_INSITU, "row"],
+    })
+  ),
+];
+
+// 에이전트 연결 면 전체: 마법사(HostedAgentWizard) → 자격 목록·스윕 → 해제·정리 행 → 도어벨 → 동의(OAuthConsentRoute).
+const AGENT_GROUPS = [
+  ["hosted-pairing", captureHostedPairingScenes],
+  ["settings-agents", captureAgentCredentialsScenes],
+  ["hosted-disconnect", captureHostedDisconnectScenes],
+  ["hosted-doorbell", captureHostedDoorbellScenes],
+  single("oauth-consent", captureConsent),
+];
+
+const ACCENT_GROUPS = [single("accent", captureAccentCandidates)];
+const WELCOME_GROUPS = [["welcome", captureWelcomeKickoffScenes]];
+const MOBILE_GROUPS = [["mobile", captureMobile]];
+
+const DESKTOP_GROUPS = [
+  ...GALLERY_GROUPS,
+  ["desktop", captureScheme],
+  single("skeleton-reveal", captureSkeletonReveal),
+  // 폰 폭의 뼈대는 밝은 쪽만 찍는다: 어두운 쪽은 같은 배치다.
+  [
+    "skeleton-reveal-390",
+    async (browser, scheme) =>
+      scheme === "light"
+        ? single("skeleton-reveal-390", (b, s) =>
+            captureSkeletonRevealAt(b, s, MOBILE_VIEWPORT, "-390")
+          )[1](browser, scheme)
+        : [],
+  ],
+  ["terminal-dock", captureTerminalDockScenes],
+  single("mark-unread", captureMarkUnreadScenes),
+  ...WELCOME_GROUPS,
+  single("settings-welcome", captureSettingsWelcomeScenes),
+  ["empty", captureEmptyConversationScenes],
+  single("channel-intro-nonempty", captureNonemptyChannelIntroScenes),
+  ["add-member", captureAddMemberScenes],
+  ["set-status", captureSetStatusScenes],
+  single("search-scope", captureSearchScopeScenes),
+  ...AGENT_GROUPS,
+  ...ACCENT_GROUPS,
+];
+
+const PAGE_GROUPS = [["pages", capturePageSweep]];
+const SHELL_GROUPS = [["shell", captureShellScenes]];
+const AI_ACCOUNTS_GROUPS = [["ai-accounts", captureAiAccountsScenes]];
+const AI_REENTRY_GROUPS = [["ai-reentry", captureAiReentryScenes]];
+const FIRST_AGENT_GROUPS = [["first-agent", captureFirstAgentScenes]];
+
+/**
+ * 갈래 = 차례로 도는 묶음 목록. 바깥 배열 한 칸이 밝은 · 어두운 한 바퀴다: 1280 프레임이 두 스킴 다 나온 뒤에 390이 나온다.
+ *
+ * `all`은 데스크탑 창 + 폰 폭이고, `full`은 따로 도는 갈래(pages · shell · ai-accounts · ai-reentry · first-agent)까지 전부다(#8032).
+ */
+const CAPTURE_PROFILES = {
+  all: [DESKTOP_GROUPS, MOBILE_GROUPS],
+  desktop: [DESKTOP_GROUPS],
+  mobile: [MOBILE_GROUPS],
+  gallery: [GALLERY_GROUPS],
+  accent: [ACCENT_GROUPS],
+  shell: [SHELL_GROUPS],
+  agents: [AGENT_GROUPS],
+  pages: [PAGE_GROUPS],
+  welcome: [WELCOME_GROUPS],
+  "ai-accounts": [AI_ACCOUNTS_GROUPS],
+  "ai-reentry": [AI_REENTRY_GROUPS],
+  "first-agent": [FIRST_AGENT_GROUPS],
+  full: [
+    DESKTOP_GROUPS,
+    PAGE_GROUPS,
+    SHELL_GROUPS,
+    AI_ACCOUNTS_GROUPS,
+    AI_REENTRY_GROUPS,
+    FIRST_AGENT_GROUPS,
+    MOBILE_GROUPS,
+  ],
+};
+
+/** 장면을 이름으로 고르면 어느 갈래에 있든 찾는다(`full`). */
+function capturePasses() {
+  const name =
+    process.env.CAPTURE_PROFILE || (process.env.CAPTURE_SCENES ? "full" : "all");
+  const passes = Object.hasOwn(CAPTURE_PROFILES, name) ? CAPTURE_PROFILES[name] : null;
+  if (!passes) {
+    throw new Error(
+      `CAPTURE_PROFILE=${name} 은 없는 갈래다 (${Object.keys(CAPTURE_PROFILES).join(" · ")})`
+    );
+  }
+  return passes;
+}
+
+/** 끝에 한 번: 몇 장면을 돌렸고 무엇이 실패했는가. 하나라도 실패하면 종료 코드 1이다. */
+function reportScenes() {
+  const unused = sceneRun.unusedPatterns();
+  if (unused.length > 0) {
+    console.error(
+      `\nCAPTURE_SCENES에 없는 장면: ${unused.join(", ")}\n있는 장면: ${[...sceneRun.known].join(", ")}`
+    );
+    process.exitCode = 1;
+  }
+  const { failures, ran } = sceneRun;
+  if (failures.length === 0) {
+    console.log(`\n[장면 ${ran}개 · 실패 0]`);
+    return;
+  }
+  console.error(`\n[장면 ${ran}개 · 실패 ${failures.length}] 화면과 까닭: ${FAILED_DIR}`);
+  for (const { name, scheme, error } of failures) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`  ${name} ${scheme}: ${message.split("\n")[0].slice(0, 240)}`);
+  }
+  const names = [...new Set(failures.map((failure) => failure.name))];
+  console.error(`다시 돌리기: CAPTURE_SCENES=${names.join(",")} npm run capture:design`);
+  process.exitCode = 1;
+}
+
 async function main() {
   if (!existsSync(resolve(WEB_ROOT, "dist/index.html"))) {
     throw new Error("dist/ is missing. Run `npm run capture:design`.");
   }
+  capturePasses();
   mkdirSync(OUT_DIR, { recursive: true });
-  wipePressTripletEvidence();
+  // 장면을 골라 돌릴 때는 앞서 찍은 눌림 세 장을 지우지 않는다: 고른 장면만 다시 찍는 것이 그 문의 일이다.
+  if (!process.env.CAPTURE_SCENES) wipePressTripletEvidence();
+  rmSync(FAILED_DIR, { recursive: true, force: true });
 
   const preview = await startGuardedPreview({
     webRoot: WEB_ROOT,
@@ -14605,129 +15863,24 @@ async function main() {
   try {
     const browser = wrapBrowserShotGuard(await chromium.launch());
     await prepareUnfurlPreviewPng(browser);
+    await prepareExpressionPngs(browser);
     try {
+      captureIsDead = () => previewDeath !== null || !browser.isConnected();
       const all = [];
-      // 한 프로파일만 돌리는 문 (goal B9). 폰 기하를 고치는 동안 1280 프레임 60여
-      // 장을 매번 다시 찍는 것은 측정이 아니라 대기다. `accent`는 시안 10장만.
-      // 기본값은 여전히 둘 다이므로 게이트가 보는 것은 달라지지 않는다.
-      const profile = process.env.CAPTURE_PROFILE || "all";
-      if (profile === "accent") {
+      for (const groups of capturePasses()) {
         for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureAccentCandidates(browser, scheme)));
-        }
-      } else if (profile === "shell") {
-        for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureShellScenes(browser, scheme)));
-        }
-      } else if (profile === "agents") {
-        // 에이전트 연결 면 전체: 마법사(HostedAgentWizard) → 자격 목록·스윕 →
-        // 해제·정리 행 → 도어벨 → 동의(OAuthConsentRoute). 전부 `all`에서도 이
-        // 순서로 돈다. 스윕이 던지면 뒤 장면(정리 행·동의)이 못 찍히므로, 자격
-        // 스윕 하나만 도는 옛 프로파일은 이 장면들의 검증 길을 막고 있었다(#3456).
-        for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureHostedPairingScenes(browser, scheme)));
-          all.push(...(await captureAgentCredentialsScenes(browser, scheme)));
-          all.push(...(await captureHostedDisconnectScenes(browser, scheme)));
-          all.push(...(await captureHostedDoorbellScenes(browser, scheme)));
-          all.push(...(await captureConsent(browser, scheme)));
-        }
-      } else if (profile === "gallery") {
-        for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureDesignGallery(browser, scheme)));
-          all.push(...(await capturePressTriplet(browser, scheme)));
-          all.push(
-            ...(await capturePressTriplet(browser, scheme, {
-              viewport: MOBILE_VIEWPORT,
-              suffix: "-390",
-              surfaces: [...PRESS_TRIPLET_INSITU, "row"],
-            }))
-          );
-        }
-      } else if (profile === "welcome") {
-        for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureWelcomeKickoffScenes(browser, scheme)));
-        }
-      } else if (profile === "ai-accounts") {
-        for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureAiAccountsScenes(browser, scheme)));
-        }
-      } else if (profile === "ai-reentry") {
-        for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureAiReentryScenes(browser, scheme)));
-        }
-      } else if (profile === "first-agent") {
-        for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureFirstAgentScenes(browser, scheme)));
-        }
-      } else if (profile !== "mobile") {
-        for (const scheme of ["light", "dark"]) {
-          const shot = async (fn) => {
+          for (const [name, run] of groups) {
             assertThisPreview();
-            return await fn();
-          };
-          all.push(...(await shot(() => captureDesignGallery(browser, scheme))));
-          all.push(...(await shot(() => capturePressTriplet(browser, scheme))));
-          all.push(
-            ...(await shot(() =>
-              capturePressTriplet(browser, scheme, {
-                viewport: MOBILE_VIEWPORT,
-                suffix: "-390",
-                surfaces: [...PRESS_TRIPLET_INSITU, "row"],
-              })
-            ))
-          );
-          all.push(...(await shot(() => captureScheme(browser, scheme))));
-          all.push(...(await shot(() => captureSkeletonReveal(browser, scheme))));
-          if (scheme === "light") {
-            all.push(
-              ...(await shot(() =>
-                captureSkeletonRevealAt(browser, scheme, MOBILE_VIEWPORT, "-390")
-              ))
-            );
+            await sceneRun.group(name, scheme, async () => {
+              all.push(...((await run(browser, scheme)) ?? []));
+            });
           }
-          all.push(...(await shot(() => captureTerminalDockScenes(browser, scheme))));
-          all.push(...(await shot(() => captureMarkUnreadScenes(browser, scheme))));
-          all.push(...(await shot(() => captureWelcomeKickoffScenes(browser, scheme))));
-          all.push(...(await shot(() => captureSettingsWelcomeScenes(browser, scheme))));
-          all.push(...(await shot(() => captureEmptyConversationScenes(browser, scheme))));
-          all.push(...(await shot(() => captureNonemptyChannelIntroScenes(browser, scheme))));
-          all.push(...(await shot(() => captureAddMemberScenes(browser, scheme))));
-          all.push(...(await shot(() => captureSetStatusScenes(browser, scheme))));
-          all.push(...(await shot(() => captureSearchScopeScenes(browser, scheme))));
-          all.push(...(await shot(() => captureHostedPairingScenes(browser, scheme))));
-          all.push(...(await shot(() => captureAgentCredentialsScenes(browser, scheme))));
-          all.push(...(await shot(() => captureHostedDisconnectScenes(browser, scheme))));
-          all.push(...(await shot(() => captureHostedDoorbellScenes(browser, scheme))));
-          all.push(...(await shot(() => captureConsent(browser, scheme))));
-          all.push(...(await shot(() => captureAccentCandidates(browser, scheme))));
-        }
-      }
-      // 폰 프로파일 (goal B6). 데스크탑 프레임 뒤에 붙는 이유는 회귀를 읽는
-      // 순서 때문이다: 1280 프레임이 먼저 전부 나오고, 그 다음이 390이다.
-      if (
-        profile !== "desktop" &&
-        profile !== "accent" &&
-        profile !== "gallery" &&
-        profile !== "agents" &&
-        profile !== "welcome" &&
-        profile !== "first-agent"
-      ) {
-        for (const scheme of ["light", "dark"]) {
-          assertThisPreview();
-          all.push(...(await captureMobile(browser, scheme)));
         }
       }
       for (const path of all) console.log(path);
       writePressTripletCatalog();
       reportUnmocked();
+      reportScenes();
     } finally {
       await browser.close();
     }
@@ -14739,6 +15892,8 @@ async function main() {
 main().catch((err) => {
   try {
     recordPressTripletAbort(err);
+    // 프리뷰나 브라우저가 죽어 멈춘 런도, 그때까지 실패한 장면은 말하고 끝난다.
+    if (sceneRun.failures.length > 0) reportScenes();
   } catch (wipeErr) {
     console.error(wipeErr);
   }

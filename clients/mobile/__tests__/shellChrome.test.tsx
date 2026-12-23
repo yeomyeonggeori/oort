@@ -344,7 +344,7 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     expect(plus).toHaveProp('accessibilityLabel', '새로 만들기');
     expect(plus.props.accessibilityState).toEqual({expanded: false});
     // 힌트는 행을 읊지 않는다 — 행은 역할·서버 표면에 따라 달라진다(review M2).
-    expect(plus).toHaveProp('accessibilityHint', '만들기 메뉴를 엽니다.');
+    expect(plus).toHaveProp('accessibilityHint', '만들기 메뉴를 열어요.');
     // 조상 사슬을 거슬러 올라가며 tablist 를 찾는다: 탭은 그 안에, + 는 그 밖에.
     type Node = {props: {accessibilityRole?: string}; parent: Node | null};
     const insideTablist = (node: Node | null): boolean => {
@@ -562,7 +562,7 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     fireEvent.changeText(screen.getByTestId('new-dm-search'), '없는사람');
     await waitFor(() => expect(screen.getByTestId('new-dm-empty')).toBeTruthy());
     expect(screen.getByTestId('new-dm-empty').props.lineBreakStrategyIOS).toBe('hangul-word');
-    expect(screen.getByTestId('new-dm-empty')).toHaveTextContent("'없는사람'에 맞는 사람이 없습니다.");
+    expect(screen.getByTestId('new-dm-empty')).toHaveTextContent("'없는사람'에 맞는 사람이 없어요.");
   });
 
   it('+ → 「새 DM」 → 사람을 고르면 DM 을 열고 그 대화로 간다', async () => {

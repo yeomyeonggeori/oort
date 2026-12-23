@@ -122,7 +122,11 @@ PODS:
     - ExpoModulesCore
   - MomoDeviceKeyNative (1.0.0):
     - ExpoModulesCore
+  - MomoFilePreviewNative (1.0.0):
+    - ExpoModulesCore
   - MomoKeyboardNative (1.0.0):
+    - ExpoModulesCore
+  - MomoLiveActivityNative (1.0.0):
     - ExpoModulesCore
   - MomoPushActionNative (1.0.0):
     - ExpoModulesCore
@@ -2173,7 +2177,9 @@ DEPENDENCIES:
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - MomoBackgroundTaskNative (from `../modules/momo-background-task-native/ios`)
   - MomoDeviceKeyNative (from `../modules/momo-device-key-native/ios`)
+  - MomoFilePreviewNative (from `../modules/momo-file-preview-native/ios`)
   - MomoKeyboardNative (from `../modules/momo-keyboard-native/ios`)
+  - MomoLiveActivityNative (from `../modules/momo-live-activity-native/ios`)
   - MomoPushActionNative (from `../modules/momo-push-action-native/ios`)
   - MomoPushNative (from `../modules/momo-push-native/ios`)
   - NitroMmkv (from `../node_modules/react-native-mmkv`)
@@ -2325,8 +2331,12 @@ EXTERNAL SOURCES:
     :path: "../modules/momo-background-task-native/ios"
   MomoDeviceKeyNative:
     :path: "../modules/momo-device-key-native/ios"
+  MomoFilePreviewNative:
+    :path: "../modules/momo-file-preview-native/ios"
   MomoKeyboardNative:
     :path: "../modules/momo-keyboard-native/ios"
+  MomoLiveActivityNative:
+    :path: "../modules/momo-live-activity-native/ios"
   MomoPushActionNative:
     :path: "../modules/momo-push-action-native/ios"
   MomoPushNative:
@@ -2522,7 +2532,9 @@ SPEC CHECKSUMS:
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   MomoBackgroundTaskNative: 75a5fd03f072d40976a6be7f2e8a7d40c49cc736
   MomoDeviceKeyNative: 2aa502b968215f65772fbec852ce09be8d3b0b51
+  MomoFilePreviewNative: cf29421a2e13322c7542c242009370d0cca85449
   MomoKeyboardNative: d57ac23397a03cd0d9f8484e3f1c38a16ed87663
+  MomoLiveActivityNative: ea70f34ad474622357c06c3ef6e088aa56fb2fdb
   MomoPushActionNative: 13135de79c5c59cad621ba2399cf30f49ce11c9d
   MomoPushNative: c9da9159bd25034adfc6cb2496213f5b481afe04
   NitroMmkv: 85a251e15c39d7c95fe58cf40786fa126b8d143c
@@ -2608,6 +2620,6 @@ SPEC CHECKSUMS:
   Yoga: 9891cfb1c680f64de9c41b09e7453dea33454d2b
   ZXingObjC: 8898711ab495761b2dbbdec76d90164a6d7e14c5
 
-PODFILE CHECKSUM: e0ac4915e90b24a681c4ae181456178c2c6de7fb
+PODFILE CHECKSUM: f6e07bc892c247d053680d7d7bd2bd32e8acc363
 
 COCOAPODS: 1.17.0

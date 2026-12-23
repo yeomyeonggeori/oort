@@ -45,26 +45,26 @@ function mountSection() {
 }
 
 describe("이벤트 구독 화면: NetworkError 사전 문구 표시", () => {
-  it("서버에 닿지 못하면 옛 한국어 문장을 그대로 배너에 보인다", async () => {
+  it("서버에 닿지 못하면 한국어 문장을 배너에 보인다", async () => {
     vi.mocked(listEventSubscriptions).mockRejectedValueOnce(
       new NetworkError("unreachable", 15_000)
     );
     mountSection();
     const banner = await screen.findByTestId("event-subscription-error");
     expect(banner.textContent).toContain(
-      "구독 목록을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+      "나가는 웹훅을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
     );
     expect(banner.textContent).not.toContain("Network unreachable");
   });
 
-  it("시간 초과이면 15초가 든 옛 한국어 문장을 그대로 배너에 보인다", async () => {
+  it("시간 초과이면 15초가 든 한국어 문장을 배너에 보인다", async () => {
     vi.mocked(listEventSubscriptions).mockRejectedValueOnce(
       new NetworkError("timeout", 15_000)
     );
     mountSection();
     const banner = await screen.findByTestId("event-subscription-error");
     expect(banner.textContent).toContain(
-      "구독 목록을 불러오지 못했어요. 서버가 15초 안에 응답하지 않았어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+      "나가는 웹훅을 불러오지 못했어요. 서버가 15초 안에 응답하지 않았어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
     );
     expect(banner.textContent).not.toContain("Network timeout");
   });

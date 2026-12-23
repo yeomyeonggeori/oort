@@ -1072,7 +1072,7 @@ curl -sS -X POST "$EP" \
 ```
 
 **게이트:** handshake가 성공하면 위저드가 감지 상태로 넘어간다. 실패
-(401): 같은 값을 다시 묻지 말고 **연결 값 다시 발급**을 안내한다.
+(401): 같은 값을 다시 묻지 말고 **새 값 받기**를 안내한다.
 잘못된 era/body는 값을 소비하지 않는다.
 
 6. 사용자가 채널·권한을 확인한다. 한 번만 보이는 **active credential**을
@@ -1088,7 +1088,7 @@ curl -sS -X POST "$EP" \
 완료. 첫 멘션 왕복은 T-6, 감지 원클릭은 T-5 — 이 플레이북은 curl
 왕복까지다.
 
-Update/Reset 뒤 재합류: 위저드 **연결 값 다시 발급**
+Update/Reset 뒤 재합류: 위저드 **새 값 받기**
 (`POST …/pairing-challenge/regenerate`)은 `pairing_pending` ·
 `detected` · `expired` 에서만 된다 — `pairing_pending` 으로 되돌리고
 같은 pairing curl. `active` 에서는 regenerate가 409. active credential
@@ -2116,7 +2116,8 @@ Hermes의 게이트를 바꾸기 전에 그 `.env`의 이름만 읽어서
   모드에서도 시작을 거절해요(볼륨 `.env`에 이 이름이 있어도 거절해요). 워커 쪽은 agent-worker의
   `OORT_HOSTED_MEDIA_STRICT=1`이에요. 워커가 연결하는 Hermes가 그 엄격한 Hermes라는
   운영자의 확인이에요. 템플릿과 compose는 이 값을 **비워서** 보내요. 그래서 기본은 문이
-  닫혀 있고, 사진 메시지는 오류 카드 없이 평소 대화로 처리돼요. Hermes 서비스가 새
+  닫혀 있고, 사진 메시지는 오류 카드 없이 평소 대화로 처리돼요. 「만들기」에서 사진 없이
+  말로 보낸 부탁(#8136)도 같은 문을 써요. Hermes 서비스가 새
   게이트로 돌고 있을 때만 켜세요. 기존 Railway 프로젝트는 이 순서로 고쳐요. ① hermes에
   `HERMES_MEDIA_DELIVERY_STRICT=1`을 먼저 더해요. ② 그다음 `HERMES_LOCKGATE_B64`(조각 `_2`…`_5` 포함. Railway는 값이 32,768자를 넘는 변수를 거절해서,
   `base64 < infra/hermes/lockgate.py | tr -d '\n' | fold -w 32000`의 한 줄이 변수 하나예요)와 시작
@@ -2497,6 +2498,7 @@ scripts/self_host_env.sh --compose logs relay
 | `stack.agent_port` | 401 + Bearer scope 아님 | 잘못된 이미지. `releases/latest.json` 확인. |
 | `stack.outbox` | `done`이 아닌 행 | `push_candidate` pending 은 푸시 릴레이가 없으면 **info**(개수)이다 (`PUSH_RELAY_URL` / `docker-compose.push.yml` 의 `push-relay`/`notifier` 없음). `available_at` 이 아직 미래인 `push_candidate`(`pending_deferred`: 멤버의 폰 지연, 최대 300초를 기다리는 푸시)는 어느 경우든 **info** 이고 FAIL 이 아니다. 이미 시각이 지난 pending 은 릴레이가 있으면 그대로 FAIL 이다. `webhook_delivery` failed 는 해당 구독의 전달 실패라 **info**(구독 상태·`logs webhook-sender` 확인)이고 outbox 전체를 빨강으로 만들지 않는다. `webhook_delivery` pending/processing 과 `agent_job` pending 은 5분 미만 info, 이상이면 major(`webhook_delivery` 정체는 `logs webhook-sender`, 다른 kind는 `logs relay`). |
 | `stack.scheduler` | 예약 메시지가 시각을 5분 넘게 지났는데 아직 `pending`(major; `MOMO_SCHEDULER_GRACE_SECONDS`(기본 3600)를 넘으면 「유예를 넘긴」이라고 말한다) | api 틱이 안 돌거나 그 행을 닫지 못한다: `logs api`의 `scheduled messages tick` 줄. `MOMO_SCHEDULER_ENABLED=0`이면 멈춘다. **info** = 최근 24시간에 서버가 놓친 예약(조치 없음, 작성자가 정한다). **skip** = 연결 역할이 행 수준 보안을 건너뛰지 못해 개수를 알 수 없다(소유자 URL을 쓴다). |
+| `stack.work_item_follow` | **info** = 업무를 맞추다 다섯 번 실패해 멈춘 줄의 수(minor; 다른 줄은 막지 않는다) | `logs api`의 `work item follow failed` 줄과 그 `sqlstate`. 같은 실행이 새 단계를 내면 다시 한다. **skip** = 개수를 알 수 없다(migrate 전이거나 연결 역할이 행 수준 보안을 건너뛰지 못한다). |
 | `stack.migrate_idempotency` | `IDEMPOTENCY_OK` 없음 | `logs migrate`. |
 | `public.healthz` / `public.websocket` | 공개 오리진은 등록됐는데 200/101 없음 | 터널/Caddy와 `CENTRIFUGO_ALLOWED_ORIGINS`. Funnel: §3.3.10 1회 재시작. Cloudflare T3(§3.8): `public.*` skip(「흔적 없음」)은 사용자 오류다 — 먼저 `--public-origin`을 돌려라. skip은 PASS가 아니다. |
 

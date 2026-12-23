@@ -54,7 +54,7 @@ OK_OSV=$'[[IgnoredVulns]]\nid = "GHSA-xxxx-xxxx-xxxx"\nignoreUntil = 2026-12-31\
 
 # ---- the real ledger -------------------------------------------------------
 expect pass "real ledger is valid today" "ADVISORY GATE PASS" -- --only ledger
-expect fail "real ledger: paste exception expires 2026-12-31 -> red that day" "EXPIRED 2026-12-31" -- --only ledger --today 2026-12-31
+expect fail "real ledger: paste exception expires 2027-03-31 -> red that day" "deny.toml RUSTSEC-2024-0436: EXPIRED 2027-03-31" -- --only ledger --today 2027-03-31
 expect fail "real ledger: every OSV exception is red on 2027-01-22" "osv-scanner.toml GHSA-5xrq-8626-4rwp: EXPIRED 2027-01-22" -- --only ledger --today 2027-01-22
 
 # ---- ledger rules, each with a green control --------------------------------
@@ -78,6 +78,20 @@ expect fail "deny.toml bare-string exception" "bare string has no reason or expi
 
 write_deny "$OK_DENY"$'\n  '"$OK_DENY"
 expect fail "deny.toml duplicate id" "listed twice" -- "${LEDGER[@]}"
+
+# The 14-day notice also has to leave the log of a green job (#4748): one annotation in CI, on one
+# line whatever the ledger says, and none outside CI or on the 15th day before.
+write_deny '{ id = "RUSTSEC-2099-0001", reason = "fixture exception for the ledger test; expires=2026-11-07" },'
+write_osv $'[[IgnoredVulns]]\nid = "GHSA-xxxx\\n::error::100%"\nignoreUntil = 2026-11-01\nreason = "fixture exception for the ledger test"'
+GITHUB_ACTIONS=true expect pass "CI: exceptions within 14 days become one warning, soonest first, on one line" \
+  "::warning title=Advisory exceptions expire soon::osv-scanner.toml GHSA-xxxx%0A::error::100%25 is red from 2026-11-01; deny.toml RUSTSEC-2099-0001 is red from 2026-11-07." -- "${LEDGER[@]}"
+[ "$(grep -c '^::warning' "$TMP/out")" -eq 1 ] || fail "CI: expected exactly one ::warning line"
+GITHUB_ACTIONS='' expect pass "outside CI: the note stays a note" "NOTE: deny.toml RUSTSEC-2099-0001" -- "${LEDGER[@]}"
+if grep -q '^::warning' "$TMP/out"; then fail "outside CI: a workflow command was printed"; fi
+write_deny '{ id = "RUSTSEC-2099-0001", reason = "fixture exception for the ledger test; expires=2026-11-08" },'; write_osv "$OK_OSV"
+GITHUB_ACTIONS=true expect pass "CI: nothing to say 15 days before" "2 exceptions" -- "${LEDGER[@]}"
+if grep -q '^::warning' "$TMP/out"; then fail "CI: warned 15 days before"; fi
+write_deny "$OK_DENY"
 
 write_osv $'[[IgnoredVulns]]\nid = "GHSA-xxxx-xxxx-xxxx"\nignoreUntil = 2026-10-24\nreason = "fixture exception for the ledger test"'
 expect fail "osv exception on its first red day" "EXPIRED 2026-10-24" -- "${LEDGER[@]}"

@@ -119,7 +119,7 @@ describe("터미널 도크 빈 상태 (#2753)", () => {
     const el = await mount();
     const text =
       el.querySelector('[data-testid="terminal-dock-empty"]')?.textContent ?? "";
-    expect(text).toContain("터미널 출력을 관전하는 곳입니다");
+    expect(text).toContain("터미널 출력이 여기에 보여요");
     expect(text).not.toMatch(/웹/);
   });
 });

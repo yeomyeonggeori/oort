@@ -105,10 +105,13 @@ export function ExpressionImage({
   expression,
   size,
   visible,
+  onReady,
 }: {
   expression: Expression;
   size: PhoneExpressionSize;
   visible?: boolean;
+  /** 그림 층이 처음 그려졌다. 그 전에 다른 그림을 세워 둔 쪽(추천 줄의 크게 보기)이 그때 걷는다. */
+  onReady?: () => void;
 }) {
   const {store, shelf, state, changePending} = useExpressions();
   const styles = useStyles(buildStyles);
@@ -273,7 +276,10 @@ export function ExpressionImage({
   const broken = failed !== null && !failed.transient ? failed.key : null;
 
   // 새 층이 그려지면(`onLoad`) 앞 층을 걷는다. 한 프레임 쉬고 걷어서, 새 층이 화면에 올라오기 전에 앞 층이 사라지는 일이 없게 한다.
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   const onLayerLoad = useCallback((layer: Layer) => {
+    onReadyRef.current?.();
     if (layer.moving) setPlayingKey(layer.key);
     requestAnimationFrame(() => {
       setLayers(previous =>

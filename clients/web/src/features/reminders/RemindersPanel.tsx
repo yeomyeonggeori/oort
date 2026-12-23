@@ -375,7 +375,7 @@ export function ReminderRow({
 
   return (
     <li
-      className="relative border-b border-line hover:bg-surface-hover focus-within:bg-surface-hover"
+      className="row-wash border-b border-line"
       data-testid="reminder-row"
       data-due={overdue ? "overdue" : "upcoming"}
       data-reminder-id={reminder.id}
@@ -392,7 +392,7 @@ export function ReminderRow({
               watchForMessage(reminder.messageSeq);
             }
           }}
-          className="flex w-full min-w-0 flex-1 gap-3 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+          className="flex w-full min-w-0 flex-1 gap-3 rounded-sm active:bg-surface-pressed focus-visible:focus-ring"
           data-testid="reminder-row-link"
         >
           <span className="shrink-0 pt-1" aria-hidden="true">

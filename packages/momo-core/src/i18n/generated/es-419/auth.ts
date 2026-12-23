@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "Esta herramienta necesita iniciar sesión para tu host de trabajo. Inicia sesión desde el espacio propio del host de trabajo."
+      "value": "Para usar esta herramienta en tu host de trabajo, inicia sesión en ella por separado."
     }
   ],
   "auth.callReady.toolNotAllowed": [
@@ -494,6 +494,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ver tareas"
+    }
+  ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Avanzar y pasar tareas"
     }
   ],
   "auth.devAccessScope.workWrite": [

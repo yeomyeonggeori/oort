@@ -49,6 +49,7 @@ import { clockLabel } from "@momo/core/features/work/workSessionFormat";
 import { PANE_MARK_LABEL, isFailedMark } from "@momo/core/features/workbench/paneStatus";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { JobPrLink } from "./WorkJobParts";
@@ -56,6 +57,7 @@ import { Button } from "@/design/ui/button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
+import { ARRIVAL_GUARD_MS, DECISION_CONTROL } from "@/features/common/arrivalGuard";
 import { decisionNote } from "@/features/inbox/approvalsPanel";
 import { useInvalidateApprovals } from "@/features/inbox/useInbox";
 import { useWorkDecisions, type DecidableApproval } from "@/features/inbox/useNeedsMe";
@@ -121,12 +123,8 @@ import { currentWorkFilter, currentWorkView, rememberWorkFilter, rememberWorkVie
 
 const MINUTE_MS = 60_000;
 
-/** 목록 상자가 옮겨지거나 크기가 바뀐 뒤 결정 단추가 포인터 누름을 받지 않는 시간(앞 판 R3의 값 그대로). 바뀔 때마다 다시 잰다. */
-const ARRIVAL_GUARD_MS = 1000;
 /** 「상자가 바뀌었다」의 문턱(px): 반올림 차이는 움직임이 아니다. */
 const BOX_MOVE_PX = 1;
-/** 결정 단추(승인·거부)의 표지(`ApprovalActions`의 `data-decision`). */
-const DECISION_CONTROL = "[data-decision]";
 
 /**
  * 「응답 필요」 칸이 그리는 사실(#5738): run 줄은 묻는 승인과 서버가 쓴 카드 문장, 내 맥 세션의 권한 요청은 없음. 칸이 처음 선 때의 것을
@@ -592,7 +590,7 @@ export function WorkJobsRoute() {
         <SidebarDrawerToggle />
         <h1 className="flex min-w-0 items-center gap-2 text-title font-bold text-ink">
           <ListChecks aria-hidden className="size-4 shrink-0 text-icon" />
-          <span className="truncate">{WORK_JOBS_COPY.title}</span>
+          <span className="truncate">{formatMessage("workItems.nav.title")}</span>
         </h1>
         {hasData && (
           <span
@@ -603,6 +601,8 @@ export function WorkJobsRoute() {
             <span data-numeric>{inProgressLabel(running, list.hasNextPage)}</span>
           </span>
         )}
+        <span className="flex-1" />
+        <TryOnHeadSlot />
         <SegmentedControl<WorkView>
           legend={formatMessage("desktop.workJobs.viewGroup")}
           options={[
@@ -614,7 +614,7 @@ export function WorkJobsRoute() {
             setView(next);
             rememberWorkView(next);
           }}
-          className="work-view-switch ms-auto shrink-0 auto-cols-max gap-1 rounded-lg p-1"
+          className="work-view-switch shrink-0 auto-cols-max gap-1 rounded-lg p-1"
           testId="work-jobs-view"
         />
         <div

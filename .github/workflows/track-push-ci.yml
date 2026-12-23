@@ -13,7 +13,7 @@
 #   · 동시성과 알림을 이 파일에서 따로 정한다 — PR 실행의 「새 커밋이 앞선 실행을 죽임」은 그대로 둔다.
 #
 # 무엇이 도나: 불린 `pr-ci.yml`은 PR 번호가 없어서 `changes` 잡이 모든 레인을 고른다(수동 실행과 같은 길). 서버 줄(`rust` —
-# 전량 컴파일 확인 + PR 실행 시험, `rust_check`·`security_pack_1`~`_4`)과 화면 줄(`node_core`·`node_web`·`node_web_test_1`·`_2`·`node_mobile` — 타입
+# 전량 컴파일 확인 + PR 실행 시험, `security_pack_1`·`security_pack_2`)과 화면 줄(`node_core`·`node_web`·`node_web_test_1`·`_2`·`node_mobile` — 타입
 # 검사 + 단위 시험)에 더해 상시 잡과 정책 · 가드 레인도 같은 커밋에서 돈다. 캐시는 읽기만 한다(`rust`의 `save-if`는 수동
 # 실행에서만 켜짐 — 저장은 `ci-cache-warm.yml`). 실 PG 전량 시험 · 이미지 빌드는 여기서 돌지 않는다(야간 · 승격 몫).
 #

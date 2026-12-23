@@ -1,4 +1,4 @@
-import { useAppearance } from "@/design/theme";
+import { useEffectiveAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import {
   readHeaderHuddleHint,
@@ -12,6 +12,7 @@ import { readProjectionPhase } from "@momo/core/features/sidebar/goneDm";
 import { requestDmLeave, setOpenTimeline, useDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -51,6 +52,7 @@ import { useDmVisibility } from "@/features/sidebar/useDmVisibility";
 import { rosterLoaded } from "@momo/core/features/sidebar/goneDm";
 import { applyFirstAgentFocus } from "@/features/welcome/firstAgentStore";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import {
   channelLabel,
   channelLabelParts,
@@ -75,21 +77,27 @@ import {
   watchForMessageId,
   type UrlAnchor,
 } from "@/features/inbox/anchor";
+import { useClearRenotifyNoticesForChannel } from "@/features/timeline/useMentionRenotify";
+import { RENOTIFY_MISSING_NOTICE_KEY } from "@momo/core/features/timeline/mentionRenotify";
 import {
   quoteDraftFor,
   quoteDraftStillValid,
   type QuoteDraft,
 } from "@momo/core/features/timeline/quote";
 import { Timeline, type TimelineJump } from "@/features/timeline/Timeline";
+import { isActiveOriginRefParticipant } from "@/features/timeline/OriginRefLine";
 import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
 import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
-import { searchEntryLabel, searchRoutePath } from "@momo/core/features/search/searchModel";
+import { ConversationFindBar } from "@/features/search/ConversationFindBar";
+import { FindHighlightContext, revealFindMatch } from "@/features/search/findHighlight";
+import { useConversationFind } from "@/features/search/useConversationFind";
+import { findKeycaps, useFindShortcut } from "@/features/search/useFindShortcut";
 import { CascadeProvider } from "@/features/timeline/cascadeRail";
 import { ThreadPanel } from "@/features/timeline/ThreadPanel";
 import { LongPressHint } from "@/features/timeline/LongPressHint";
-import { WorkPanel } from "@/features/work/WorkPanel";
+import { WorkPanel } from "@/features/work/LazyWorkPanel";
 import { TerminalDock } from "@/features/work/TerminalDock";
 import { toggleDock, useDockState } from "@/features/workbench/local/dockState";
 import { isDesktop } from "@/lib/tauri";
@@ -98,6 +106,7 @@ import { WorkPlanDock } from "@/features/work/WorkPlanDock";
 import { usePersonalCall } from "@/features/chat/usePersonalCall";
 import { closeWorkPanel, useWorkPanelTarget } from "@/features/agents/workLogStore";
 import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
+import { RequestCardAsksProvider } from "@/features/agents/RequestCards";
 import { HumanPresenceLabel } from "@/features/presence/HumanPresence";
 import type { WorkScope } from "@momo/core/features/work/workSessionModel";
 import { useTimeline } from "@/features/timeline/useTimeline";
@@ -155,7 +164,9 @@ import { WelcomeKickoffStage } from "@/features/welcome/WelcomeKickoffStage";
 import { StartCards } from "@/features/welcome/StartCards";
 import { shouldMountStartCards } from "@/features/welcome/startCardsModel";
 import { myPersonalAgent } from "@/features/work/personalAgentCalling";
-import type { AiConnectLine } from "@momo/core/features/commands/registry";
+import { AI_CONNECT_HUB_PATH, type AiConnectLine } from "@momo/core/features/commands/registry";
+import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
+import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { AiConnectCard } from "./AiConnectCard";
 import { CommandSuggestion } from "./SettingsOpenCard";
 import { ExternalConnectSuggestion } from "./ExternalConnectCard";
@@ -258,6 +269,7 @@ export function ChatShell() {
   const isOffline = useOffline();
   const params = useParams();
   const navigate = useNavigate();
+  const openAgentProfile = useContext(OpenAgentProfileContext);
   const openMemberProfile = useOpenMemberProfile();
 
   // ── 1k-scroll gate: ?stress=N renders synthetic rows, no network ───────────
@@ -348,6 +360,26 @@ export function ChatShell() {
     ? channelLabel(formatMessage, channel, directory, session.member.id, labelOptions)
     : formatMessage("chat.shell.channelFallback");
   const peer = channel ? dmPeer(channel, directory, session.member.id) : null;
+  // 상대가 내 개인 에이전트인가(#8124). 목록은 말하지 않고, 연 대화의 소개와 설정 문이 읽는다.
+  const peerOnlyMine = peer !== null && myPersonalAgent(peer, session.member.id) !== null;
+  // 머리 ⋮ 의 「에이전트 설정 열기」. 내 개인 에이전트는 내 도구 화면, 그 밖에는 그 에이전트의 설정 창이다.
+  // 남의 개인 에이전트처럼 볼 수 없는 설정이면 문이 없다(프로필 창과 같은 판정).
+  const openAgentSettings =
+    peer?.kind !== "agent"
+      ? undefined
+      : peerOnlyMine
+        ? () => navigate(AI_CONNECT_HUB_PATH)
+        : openAgentProfile !== null &&
+            canReadAgentPrivateSettings(
+              {
+                id: session.member.id,
+                kind: session.member.kind,
+                role: memberFor(directory, session.member.id)?.role,
+              },
+              peer
+            )
+          ? () => openAgentProfile(peer.id)
+          : undefined;
   // 셋 이상 DM의 참여자 사실(ADR-0217). `peer`가 null인 까닭이 「그룹」이라는 것을 소개 문구에 알린다.
   const dmGroup = channel ? dmGroupFacts(channel, directory) : null;
   // goal B13 (QA H7): 이 채널이 멘션 없이도 답하는 방인가. `peer`와 따로 묻는다
@@ -796,6 +828,7 @@ export function ChatShell() {
   const anchorMsg = searchParams.get("msg");
   const anchorThread = searchParams.get("thread");
   const anchorSeq = searchParams.get("seq");
+  const anchorRenotify = searchParams.get("renotify") === "1";
   const anchorFirstMention = searchParams.get("firstMention");
 
   // `?control=1`은 `?work=`의 부사다 — 혼자서는 아무 데도 가리키지 않는다
@@ -896,6 +929,7 @@ export function ChatShell() {
         channelId,
         msg: anchorMsg,
         seq: anchorSeq,
+        renotify: anchorRenotify,
       })
     );
     setSearchParams(
@@ -903,11 +937,12 @@ export function ChatShell() {
         const next = new URLSearchParams(current);
         next.delete("msg");
         next.delete("seq");
+        next.delete("renotify");
         return next;
       },
       { replace: true }
     );
-  }, [anchorMsg, anchorSeq, anchorThread, channelId, setSearchParams]);
+  }, [anchorMsg, anchorSeq, anchorRenotify, anchorThread, channelId, setSearchParams]);
   // 방을 옮기면 앞선 주소가 가리키던 자리는 이 화면의 사실이 아니다.
   // 무조건 비우면 콜드 마운트에서 방금 담은 자기 채널 앵커도 죽는다.
   useEffect(() => {
@@ -937,7 +972,8 @@ export function ChatShell() {
   //
   // 백필까지 가지 않고 **신호**로 갚는다. 다만 신호는 참이어야 하므로, 무슨 일이
   // 일어났는지 아는 만큼만 말한다.
-  const [anchorMissed, setAnchorMissed] = useState<"older" | "unknown" | null>(null);
+  const [anchorMissed, setAnchorMissed] = useState<"older" | "unknown" | "renotify-missing" | null>(null);
+  useClearRenotifyNoticesForChannel(channelId);
 
   // 주소가 가리키는 자리가 바뀌면 앞선 실패는 이 화면의 사실이 아니다.
   useEffect(() => {
@@ -984,18 +1020,20 @@ export function ChatShell() {
     if (!anchorReady) return undefined;
     const live = urlAnchorForChannel(urlAnchor, channelId);
     if (live === null) return undefined;
-    const { msg, seq: rawSeq } = live;
+    const { msg, seq: rawSeq, renotify: isRenotify } = live;
 
     /**
      * 목표가 지금 로드된 창보다 **위쪽**인가. seq는 채널의 순서값이므로, 목표가
      * 가장 오래된 로드분보다 작으면 그것은 추측이 아니라 사실이다. seq를 모르면
      * (`?seq=` 없이 온 링크) 모른다고 답하고, 화면도 모르는 채로 말한다.
      */
-    const missKind = (): "older" | "unknown" =>
-      anchorMissKind(
-        rawSeq === null ? null : Number(rawSeq),
-        oldestLoadedSeq(messages)
-      );
+    const missKind = (): "older" | "unknown" | "renotify-missing" =>
+      isRenotify
+        ? "renotify-missing"
+        : anchorMissKind(
+            rawSeq === null ? null : Number(rawSeq),
+            oldestLoadedSeq(messages)
+          );
     const onExpire = () => setAnchorMissed(missKind());
     const nudge = () => {
       if (msg !== null) {
@@ -1013,6 +1051,52 @@ export function ChatShell() {
     // 콜드 오픈에서는 첫 scrollToIndex가 align-to-bottom에 덮이므로, 워처가
     // 매 틱 nudge로 다시 민다. 오버스캔에 걸린 행은 화면 안이 될 때까지 착지가 아니다.
     if (msg !== null) {
+      if (isRenotify) {
+        const matched = messages.find((m) => uuidEq(m.id, msg));
+        if (matched !== undefined) {
+          if (matched.state === "deleted") {
+            setAnchorMissed("renotify-missing");
+            return undefined;
+          }
+          if (timelineJump.current?.bringIntoView({ messageId: msg }) === false) {
+            setAnchorMissed("renotify-missing");
+            return undefined;
+          }
+          return watchForMessageId(msg, { onExpire, nudge });
+        }
+        if (typeof timeline.loadUntilMessage === "function") {
+          let cancelled = false;
+          let stopWatch: (() => void) | undefined;
+          const parsedSeq =
+            rawSeq !== null && Number.isFinite(Number(rawSeq))
+              ? Number(rawSeq)
+              : null;
+          void timeline.loadUntilMessage(msg, parsedSeq).then((outcome) => {
+            if (cancelled) return;
+            if (outcome === "found") {
+              stopWatch = watchForMessageId(msg, {
+                onExpire: () => setAnchorMissed("unknown"),
+                nudge,
+              });
+              nudge();
+              return;
+            }
+            if (outcome === "deleted" || outcome === "missing") {
+              setAnchorMissed("renotify-missing");
+              return;
+            }
+            if (outcome === "older") {
+              setAnchorMissed("older");
+              return;
+            }
+            setAnchorMissed("unknown");
+          });
+          return () => {
+            cancelled = true;
+            stopWatch?.();
+          };
+        }
+      }
       if (timelineJump.current?.bringIntoView({ messageId: msg }) === false) {
         setAnchorMissed(missKind());
         return undefined;
@@ -1085,7 +1169,7 @@ export function ChatShell() {
   // `drawerWidth`가 두 절 **밖**에 있는 것이 그 사실의 모양이다: 무엇이 덮느냐는
   // 절마다 다르지만 덮는 폭은 하나다. 절 안에 두 번 적으면 다음 사람이 한쪽만
   // 옮길 수 있고, 그것이 이 티켓이 고친 결함이다.
-  const { threadLayout, bubble: bubbleChoice } = useAppearance();
+  const { threadLayout, bubble: bubbleChoice } = useEffectiveAppearance();
   const focusOverlay = threadLayout === "focus";
   const covered =
     !workPanelOpen &&
@@ -1107,6 +1191,33 @@ export function ChatShell() {
     const input = document.getElementById("composer-input");
     if (input instanceof HTMLTextAreaElement) input.focus();
   }, []);
+
+  // 대화 안에서 찾기(#6676). 머리의 돋보기와 ⌘F가 같은 줄을 연다. 다른 판이 대화를 덮고 있으면(`covered`) 보이지 않는 줄을 열지 않는다.
+  const findWatchRef = useRef<(() => void) | null>(null);
+  const stopFindWatch = useCallback(() => {
+    findWatchRef.current?.();
+    findWatchRef.current = null;
+  }, []);
+  const find = useConversationFind({
+    channelId: stressCount > 0 ? null : channelId,
+    isDirect: channel?.kind === "dm",
+    messages,
+    loadUntilMessage: timeline.loadUntilMessage,
+    bringIntoView: (messageId) => {
+      stopFindWatch();
+      const nudge = () => timelineJump.current?.bringIntoView({ messageId });
+      if (nudge() === false) return false;
+      findWatchRef.current = watchForMessageId(messageId, { nudge, onLand: revealFindMatch, tint: false });
+      return true;
+    },
+    onClosed: focusComposer,
+  });
+  useFindShortcut(stressCount === 0 && channelId !== null && !covered, find.open);
+  // 닫거나 대화를 옮긴 뒤에 늦게 그려진 줄로 화면이 끌려가지 않게 한다.
+  useEffect(() => {
+    if (!find.isOpen) stopFindWatch();
+  }, [find.isOpen, stopFindWatch]);
+  useEffect(() => stopFindWatch, [stopFindWatch]);
 
   // #5191 - 빈 입력칸의 ↑ = 이 대화에서 내 마지막 글 있는 메시지 고치기(Slack식). 고치는 중인지는 행이 쥐므로(`MessageRow`) 여기서는
   // 대상을 정해 **요청 하나**를 내려 보내고, 요청으로 열린 편집기가 끝나면(저장·취소) 초점을 입력칸으로 돌려받는다.
@@ -1249,6 +1360,29 @@ export function ChatShell() {
     session.member,
     workspaceId,
   ]);
+  // 출처 줄 실시간 묶음 풀기 자격(ADR-0226 D5, #7841): 신호 판정과 분리해 현재 대화(채널·DM) 참여 여부로 가른다.
+  const viewerCanResolveOriginRefs = useMemo(() => {
+    if (stressCount > 0) return false;
+    const me = memberFor(directory, session.member.id);
+    return isActiveOriginRefParticipant({
+      workspaceId,
+      channel,
+      activeChannels: channelsQuery.groups.channels,
+      activeDms: channelsQuery.groups.dms,
+      viewerMember: me,
+      sessionMember: session.member,
+      directoryPending: directoryQuery.isPending,
+    });
+  }, [
+    channel,
+    channelsQuery.groups.channels,
+    channelsQuery.groups.dms,
+    directory,
+    directoryQuery.isPending,
+    session.member,
+    stressCount,
+    workspaceId,
+  ]);
   const channelMemberListStatus: ChannelMemberListStatus = directoryQuery.isFetching
     ? "loading"
     : directoryQuery.error !== null
@@ -1350,19 +1484,6 @@ export function ChatShell() {
   //   - 그릇 밖 오른쪽: ⋮ 메뉴 (고정한 메시지 · 조건부 터미널 · 채널/DM 액션)
   // **⋮는 혼자 한 줄에 서지 않는다** (#5206): 그릇과 ⋮를 `flex shrink-0` 한 덩어리로 묶어
   // 계획 독 등과 줄이 나뉠 때도 ⋮가 외톨이가 되지 않는다.
-  const searchLabel = searchEntryLabel(
-    formatMessage,
-    "channel",
-    channelId === null
-      ? null
-      : {
-          channelId,
-          label: labelParts?.text ?? label,
-          isDirect: channel?.kind === "dm",
-          peer: peer?.displayName ?? null,
-        },
-    ""
-  );
   const renderControlsEnd = (huddle: HuddleController | null) => {
     const search =
       stressCount === 0 && channelId !== null ? (
@@ -1370,11 +1491,13 @@ export function ChatShell() {
         // 네이티브 `title`은 두지 않는다: 툴팁이 이미 떠서 같은 말이 두 번 뜬다. 그릇 안이라 32px(`md`)이다.
         <IconButton
           size="md"
-          label={searchLabel}
+          label={formatMessage("search.find.openLabel")}
           tooltipSide="bottom"
-          onClick={() => navigate(searchRoutePath("", channelId))}
+          tooltipShortcut={findKeycaps()}
+          aria-pressed={find.isOpen}
+          onClick={find.isOpen ? find.close : find.open}
           data-testid="channel-search"
-          className={channelHeaderControlClass({ grouped: true })}
+          className={channelHeaderControlClass({ grouped: true, pressed: find.isOpen })}
         >
           <Search className="size-4" aria-hidden="true" />
         </IconButton>
@@ -1391,7 +1514,11 @@ export function ChatShell() {
           offline={offline}
           onRetry={() => void directoryQuery.refetch()}
           onAddMember={() =>
-            openAddMember({ id: channel.id, name: channel.name ?? label })
+            openAddMember({
+              id: channel.id,
+              name: channel.name ?? label,
+              kind: channel.kind === "private" ? "private" : "public",
+            })
           }
           grouped
         />
@@ -1426,6 +1553,7 @@ export function ChatShell() {
           selfMemberId={session.member.id}
           selfRole={memberFor(directory, session.member.id)?.role}
           triggerRef={headerMenuTriggerRef}
+          onAgentSettings={openAgentSettings}
           onLeaveDm={
             leaveOffered
               ? (opener) =>
@@ -1657,6 +1785,7 @@ export function ChatShell() {
             모자라면(폰 320, 판이 좁은 600대에서 단추가 다 선 대화) 묶음 안에서 줄이 바뀐다(`flex-wrap`).
             어느 쪽이든 단추는 뷰포트 안에 남는다. */}
         <div className="channel-head-tools flex items-center justify-end gap-2">
+          <TryOnHeadSlot />
           {/* 재연결 횟수는 머리에 두지 않는다(#6025): 쓰는 사람이 뜻을 알 수 없는 글이었다. 같은 사실(연결이 바뀐 횟수)은
               설정 › 업데이트 › 연결 기록에 있다. */}
           <div
@@ -1743,6 +1872,10 @@ export function ChatShell() {
           renderChannelHeader(null)
         )}
 
+        {find.isOpen && (
+          <ConversationFindBar scope={channel?.kind === "dm" ? "dm" : "channel"} find={find} />
+        )}
+
         {/* 연결 표시는 셸로 올라갔다 (goal B8 B2; #5220 이후 연결 카드·위쪽 띠, AppShell):
             같은 사실을 채널에서만 말하면 인박스·활동·설정에서는 갱신이 멈춘 줄
             모른 채 조용한 화면을 읽게 된다. `offline`은 여전히 여기 남는다 —
@@ -1756,9 +1889,11 @@ export function ChatShell() {
           <InlineBanner
             tone="neutral"
             message={
-              anchorMissed === "older"
-                ? formatMessage("chat.shell.anchorOlder")
-                : formatMessage("chat.shell.anchorMissing")
+              anchorMissed === "renotify-missing"
+                ? formatMessage(RENOTIFY_MISSING_NOTICE_KEY)
+                : anchorMissed === "older"
+                  ? formatMessage("chat.shell.anchorOlder")
+                  : formatMessage("chat.shell.anchorMissing")
             }
             actionLabel={formatMessage("chat.shell.anchorDismiss")}
             onAction={() => setAnchorMissed(null)}
@@ -1848,6 +1983,8 @@ export function ChatShell() {
           {hasChannel ? (
             <ChannelAudienceContext.Provider value={channelAudience}>
             <EditRequestContext.Provider value={editRequest.channel}>
+            <FindHighlightContext.Provider value={find.highlight}>
+            <RequestCardAsksProvider channelId={channelId ?? ""}>
             <Timeline
               tail={
                 openCard ? (
@@ -1913,12 +2050,16 @@ export function ChatShell() {
               onDiscardAllPending={stressCount > 0 ? undefined : timeline.discardAll}
               discardablePendingCount={timeline.discardableCount}
               channelKind={channel?.kind}
+              channelArchived={channel?.archivedAtMs !== undefined}
               messageLayout={messageLayoutOf(bubbleChoice)}
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
               channelTopic={channel?.topic}
+              channels={channelsQuery.data}
               isChannelActiveMember={viewerIsActiveChannelMember}
+              canResolveOriginRefs={viewerCanResolveOriginRefs}
               peer={peer}
+              peerOnlyMine={peerOnlyMine}
               dmGroup={dmGroup}
               reachedStart={timeline.reachedStart}
               canAddMember={canAddChannelMemberNow(
@@ -1928,7 +2069,11 @@ export function ChatShell() {
               )}
               onAddMember={() => {
                 if (channelId && channel)
-                  openAddMember({ id: channelId, name: channel.name ?? label });
+                  openAddMember({
+                    id: channelId,
+                    name: channel.name ?? label,
+                    kind: channel.kind === "private" ? "private" : "public",
+                  });
               }}
               // 에이전트가 한 명도 없는 워크스페이스의 관리자에게만(#3697). 로스터가
               // 정착하기 전에는 모르므로 세우지 않는다.
@@ -1947,6 +2092,8 @@ export function ChatShell() {
               welcomePhase={welcome.phase}
               welcomeHoldWriteAction={welcome.holdWriteAction}
             />
+            </RequestCardAsksProvider>
+            </FindHighlightContext.Provider>
             </EditRequestContext.Provider>
             </ChannelAudienceContext.Provider>
           ) : (
@@ -2033,6 +2180,7 @@ export function ChatShell() {
           realtime={realtime}
           directory={directory}
           channels={channelsQuery.groups.channels}
+          originChannels={channelsQuery.data}
           reactions={timeline.reactions}
           pins={timeline.pins}
           actions={{
@@ -2045,6 +2193,7 @@ export function ChatShell() {
           onOpenWorkSession={openWorkSession}
           onJumpToMessage={onJumpToMessage}
           isChannelActiveMember={viewerIsActiveChannelMember}
+          canResolveOriginRefs={viewerCanResolveOriginRefs}
           isPlayEntrance={timeline.isPlayEntrance}
           onEntranceConsumed={timeline.consumeEntrance}
           onThreadRead={timeline.applyThreadRead}

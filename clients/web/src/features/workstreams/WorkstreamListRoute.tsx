@@ -4,6 +4,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { FilterTabs } from "@/features/common/FilterTabs";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -102,7 +103,7 @@ function WorkstreamRow({
     >
       <Link
         to={`/workstreams/${workstream.id}`}
-        className="flex px-4 py-2 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
+        className="flex px-4 py-2 row-wash focus-visible:focus-ring"
       >
         <span
           className={cn(MEASURE_CLASS, "flex min-w-0 flex-col gap-1 break-keep")}
@@ -219,20 +220,23 @@ export function WorkstreamListRoute() {
             </div>
             <p className="break-words text-meta text-ink-muted">
               목표 하나와 그 목표를 실행한 사람들. 멈춘 목표는 같은 채널 멤버가
-              인수합니다.
+              인수해요.
             </p>
           </div>
-          {settled && (
-            <span
-              className="shrink-0 text-meta text-ink-muted"
-              data-testid="workstream-count"
-            >
-              <span data-numeric className="font-mono">
-                {workstreams.length}
+          <div className="flex shrink-0 items-center gap-3">
+            <TryOnHeadSlot />
+            {settled && (
+              <span
+                className="shrink-0 text-meta text-ink-muted"
+                data-testid="workstream-count"
+              >
+                <span data-numeric className="font-mono">
+                  {workstreams.length}
+                </span>
+                개
               </span>
-              개
-            </span>
-          )}
+            )}
+          </div>
         </div>
         {/* 인박스와 같은 탭 컨트롤이다(features/common/FilterTabs). 값만 이
             표면의 것이고 — 서버의 `?status=` 어휘 다섯 — 키보드 계약(정거장 1개,
@@ -271,7 +275,7 @@ export function WorkstreamListRoute() {
           <Skeleton ready={false} rows={5} className="p-4" />
         ) : query.error ? (
           <InlineBanner
-            message="작업 흐름을 불러오지 못했습니다."
+            message="작업 흐름을 불러오지 못했어요."
             actionLabel="다시 시도"
             onAction={() => void query.refetch()}
             testId="workstream-error"
@@ -279,15 +283,15 @@ export function WorkstreamListRoute() {
         ) : workstreams.length === 0 ? (
           status === null ? (
             <EmptyInvite
-              headline="아직 작업 흐름이 없습니다."
-              detail="채널 스레드에서 작업을 시작하면 그 목표가 여기에 한 줄로 쌓입니다. 내가 속한 채널의 목표만 보입니다."
+              headline="아직 작업 흐름이 없어요."
+              detail="채널 스레드에서 작업을 시작하면 그 목표가 여기에 한 줄로 쌓여요. 내가 속한 채널의 목표만 보여요."
               testId="workstream-empty"
               dataAttrs={{ "data-variant": "all" }}
             />
           ) : (
             <EmptyInvite
-              headline={`${WORKSTREAM_STATUS_LABEL[status]} 상태인 작업 흐름이 없습니다.`}
-              detail="다른 상태에는 있을 수 있습니다."
+              headline={`${WORKSTREAM_STATUS_LABEL[status]} 상태인 작업 흐름이 없어요.`}
+              detail="다른 상태에는 있을 수 있어요."
               actions={
                 <Button
                   variant="secondary"

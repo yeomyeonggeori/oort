@@ -167,7 +167,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.costUnreported": [
     {
       "type": 0,
-      "value": "Cost: unreported"
+      "value": "Cost unknown"
     }
   ],
   "settings.agentUsage.empty": [
@@ -186,12 +186,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Estimated"
-    }
-  ],
-  "settings.agentUsage.exact": [
-    {
-      "type": 0,
-      "value": "Exact"
     }
   ],
   "settings.agentUsage.hiddenPersonalAgents": [
@@ -279,7 +273,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.reportNote": [
     {
       "type": 0,
-      "value": "UTC monthly report. Costs are based on token counts and listed prices. They exclude flat subscription fees and may differ from your provider’s bill."
+      "value": "UTC monthly report. Costs are based on token counts and listed prices. They exclude flat subscription fees and may differ from your AI service’s bill."
     }
   ],
   "settings.agentUsage.runs": [
@@ -381,7 +375,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.tokensUnreported": [
     {
       "type": 0,
-      "value": "Tokens unreported"
+      "value": "Tokens unknown"
     }
   ],
   "settings.agentUsage.unavailable": [
@@ -930,7 +924,7 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.pricingNote": [
     {
       "type": 0,
-      "value": "Calculated from public prices. It can differ from your provider's invoice."
+      "value": "Calculated from public prices. It can differ from your AI service's invoice."
     }
   ],
   "settings.aiLimits.resetsDate": [
@@ -3528,13 +3522,13 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.deviceSectionDescBrowser": [
     {
       "type": 0,
-      "value": "You won't be notified while this tab is active and the item is visible on screen. Consecutive alerts of the same type are grouped. Alerts arrive only while this tab is open. The count in the tab title is always on regardless of notification settings. Per-type OS notification toggles are saved only on this device."
+      "value": "Alerts arrive only while this tab is open. Per-type toggles are saved only on this device."
     }
   ],
   "settings.desktopNotif.deviceSectionDescDesktop": [
     {
       "type": 0,
-      "value": "You won't be notified while the window is active and the item is visible on screen. Consecutive alerts of the same type are grouped. Reminders still alert when due even if the app is in front. Per-type OS notification toggles are saved only on this device."
+      "value": "Reminders alert when due even if the app is in front. Per-type toggles are saved only on this device."
     }
   ],
   "settings.desktopNotif.deviceSectionTitle": [
@@ -3704,7 +3698,7 @@ export const catalog: MessageCatalog = {
   "settings.desktopNotif.paneWaitingDesc": [
     {
       "type": 0,
-      "value": "A local pane is waiting for input."
+      "value": "A session on this device is waiting for input."
     }
   ],
   "settings.desktopNotif.paneWaitingName": [
@@ -4096,7 +4090,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.revealDescription": [
     {
       "type": 0,
-      "value": "Here is the credential for the connection you just created. Setup steps for your tool are below."
+      "value": "Here is the value for the connection you just created. Setup steps for your tool are below."
     }
   ],
   "settings.devAccess.revealTitle": [
@@ -4126,7 +4120,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,
-      "value": "Connection credential"
+      "value": "Connection value"
     }
   ],
   "settings.deviceKeys.bindDelivered": [
@@ -4926,7 +4920,7 @@ export const catalog: MessageCatalog = {
   "settings.deviceLink.idle": [
     {
       "type": 0,
-      "value": "To use this account on your phone too, create a QR code."
+      "value": "Create a QR code."
     }
   ],
   "settings.deviceLink.pending": [
@@ -5075,18 +5069,6 @@ export const catalog: MessageCatalog = {
       "value": "When a doorbell (webhook) signal arrives, check your oort inbox right away even if there is no message content or pending count."
     }
   ],
-  "settings.doorbell.emptyDetail": [
-    {
-      "type": 0,
-      "value": "Create a webhook routine in your external agent, then enter the https URL and sender key."
-    }
-  ],
-  "settings.doorbell.emptyHeadline": [
-    {
-      "type": 0,
-      "value": "No doorbell yet."
-    }
-  ],
   "settings.doorbell.errorConnectionNotActive": [
     {
       "type": 0,
@@ -5108,7 +5090,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.errorForbidden": [
     {
       "type": 0,
-      "value": "Only workspace owners or admins can manage hosted agent connections."
+      "value": "Only workspace owners or admins can manage external agent connections."
     }
   ],
   "settings.doorbell.errorNotRegistered": [
@@ -5236,22 +5218,16 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.precheckHeadline": [
     {
       "type": 0,
-      "value": "Prepare three things before starting"
+      "value": "Prepare two things before starting"
     }
   ],
   "settings.doorbell.precheckItem1": [
     {
       "type": 0,
-      "value": "Your server operator must set MOMO_DOORBELL_ENABLED to true."
-    }
-  ],
-  "settings.doorbell.precheckItem2": [
-    {
-      "type": 0,
       "value": "Create a webhook routine in your external agent."
     }
   ],
-  "settings.doorbell.precheckItem3": [
+  "settings.doorbell.precheckItem2": [
     {
       "type": 0,
       "value": "Have the routine's https URL and sender key ready."
@@ -5329,16 +5305,10 @@ export const catalog: MessageCatalog = {
       "value": "The sender key is too long."
     }
   ],
-  "settings.doorbell.serverCannotConfirm": [
-    {
-      "type": 0,
-      "value": "Whether this server has doorbell enabled cannot be confirmed in advance. You will find out when you save or test the bell."
-    }
-  ],
   "settings.doorbell.serverOffDetail": [
     {
       "type": 0,
-      "value": "You cannot register or test a doorbell until an operator enables MOMO_DOORBELL_ENABLED. Being off is not an error."
+      "value": "You cannot register or test a doorbell until an operator turns it on. Being off is not an error."
     }
   ],
   "settings.doorbell.serverOffHeadline": [
@@ -5499,6 +5469,12 @@ export const catalog: MessageCatalog = {
       "value": "Bell test requested. Checking knock delivery and agent read."
     }
   ],
+  "settings.doorbell.unavailableNote": [
+    {
+      "type": 0,
+      "value": "Doorbell is not available on this installation right now. Your connection and inbox delivery work the same without it."
+    }
+  ],
   "settings.doorbell.unregister": [
     {
       "type": 0,
@@ -5532,7 +5508,7 @@ export const catalog: MessageCatalog = {
   "settings.doorbell.unregisterQuestion": [
     {
       "type": 0,
-      "value": "Removing stops doorbell wakes for this connection immediately. Inbox delivery continues as before."
+      "value": "Removing stops doorbell wakes for this connection immediately. Inbox delivery continues as before. This version cannot register a doorbell again."
     }
   ],
   "settings.doorbell.urlHint": [
@@ -5622,7 +5598,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createAction": [
     {
       "type": 0,
-      "value": "Create subscription"
+      "value": "Create webhook"
     }
   ],
   "settings.eventSub.createdOn": [
@@ -5638,13 +5614,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.createSubsectionTitle": [
     {
       "type": 0,
-      "value": "Create new subscription"
+      "value": "Create webhook"
     }
   ],
   "settings.eventSub.deleteAction": [
     {
       "type": 0,
-      "value": "Delete subscription"
+      "value": "Delete webhook"
     }
   ],
   "settings.eventSub.deleteConfirmLabel": [
@@ -5662,7 +5638,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.deletedAnnouncement": [
     {
       "type": 0,
-      "value": "Deleted subscription "
+      "value": "Deleted webhook "
     },
     {
       "type": 1,
@@ -5682,7 +5658,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.destinationHint": [
     {
       "type": 0,
-      "value": "Production servers only accept public HTTPS URLs. The server verifies the address before saving, and private or local addresses are rejected."
+      "value": "Production servers accept only public HTTPS URLs."
     }
   ],
   "settings.eventSub.destinationLabel": [
@@ -5706,13 +5682,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyDetail": [
     {
       "type": 0,
-      "value": "Choose a destination URL and events below to start delivering."
+      "value": "Choose a destination and events below to create one."
     }
   ],
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "No outbound subscriptions yet."
+      "value": "No outgoing webhooks yet."
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -5736,25 +5712,25 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.introLine1": [
     {
       "type": 0,
-      "value": "Send workspace activity to an external HTTPS URL. Use this to connect Slack alerts, internal dashboards, or automation scripts."
+      "value": "Send workspace activity to other services."
     }
   ],
   "settings.eventSub.introLine2": [
     {
       "type": 0,
-      "value": "Subscriptions apply to the entire workspace. You cannot limit them to a single channel."
+      "value": "DMs, group DMs, and confidential channels are never sent."
     }
   ],
   "settings.eventSub.operatorOnlyContact": [
     {
       "type": 0,
-      "value": "Ask an owner or admin if you need outbound events."
+      "value": "Ask an owner or admin if you need one."
     }
   ],
   "settings.eventSub.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Only owners and admins can create or delete outbound notifications."
+      "value": "Only owners and admins can manage outgoing webhooks."
     }
   ],
   "settings.eventSub.pauseDelivery": [
@@ -5804,13 +5780,13 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.secretCreatedLead": [
     {
       "type": 0,
-      "value": "Subscription created. The signing secret is only shown here, so save it now."
+      "value": "Webhook created. The signing secret is only shown here, so save it now."
     }
   ],
   "settings.eventSub.secretFooterNote": [
     {
       "type": 0,
-      "value": "The receiver uses this secret to verify request signatures. Store it in a secret manager, then close this block. It cannot be viewed again, if lost, delete the subscription and create a new one. Only the URL and status remain in the list."
+      "value": "The receiver uses this secret to verify signatures. If you lose it, delete the webhook and create a new one."
     }
   ],
   "settings.eventSub.secretOnceHint": [
@@ -5854,7 +5830,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.title": [
     {
       "type": 0,
-      "value": "Event subscriptions"
+      "value": "Outgoing webhooks"
     }
   ],
   "settings.fieldsD.copiedWithLabel": [
@@ -6279,7 +6255,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.description": [
     {
       "type": 0,
-      "value": "Create an invite link to bring people into this workspace. The code is shown only once, right after it is created. The server keeps only a hash."
+      "value": "The code is shown only once, right after it is created."
     }
   ],
   "settings.invite.emptyDetail": [
@@ -6431,7 +6407,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.listDescription": [
     {
       "type": 0,
-      "value": "Links created for this workspace. Only the start of each code is shown."
+      "value": "Only the start of each code is shown."
     }
   ],
   "settings.invite.listTitle": [
@@ -6785,13 +6761,13 @@ export const catalog: MessageCatalog = {
   "settings.macHost.noSidecarDetail": [
     {
       "type": 0,
-      "value": "It is included in released oort builds. If this is a dev build, build the work host program together and reopen the app."
+      "value": "Use the released oort app."
     }
   ],
   "settings.macHost.noSidecarHeadline": [
     {
       "type": 0,
-      "value": "This build doesn't include the work host program."
+      "value": "This app doesn't include the work host program."
     }
   ],
   "settings.macHost.notRegisteredChip": [
@@ -7329,6 +7305,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Use a name of 1 to 40 characters."
+    }
+  ],
+  "settings.myTheme.originFile": [
+    {
+      "type": 0,
+      "value": "Imported from file · "
+    },
+    {
+      "type": 1,
+      "value": "file"
+    }
+  ],
+  "settings.myTheme.originMine": [
+    {
+      "type": 0,
+      "value": "Mine"
+    }
+  ],
+  "settings.myTheme.originReceived": [
+    {
+      "type": 0,
+      "value": "From "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.myTheme.originStartedFrom": [
+    {
+      "type": 0,
+      "value": "Mine · Started from "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s setup"
     }
   ],
   "settings.myTheme.preview": [
@@ -7982,7 +8006,7 @@ export const catalog: MessageCatalog = {
   "settings.oauthGrant.kindEnv": [
     {
       "type": 0,
-      "value": "Server environment"
+      "value": "Server setting"
     }
   ],
   "settings.oauthGrant.kindOAuth": [
@@ -8072,7 +8096,7 @@ export const catalog: MessageCatalog = {
   "settings.profile.description": [
     {
       "type": 0,
-      "value": "The name, handle, and profile photo other members see in this workspace."
+      "value": "Shown to other members of this workspace."
     }
   ],
   "settings.profile.displayNameLabel": [
@@ -8224,7 +8248,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.description": [
     {
       "type": 0,
-      "value": "See the percentage left on AI subscriptions connected to this server. Costs are shown separately below."
+      "value": "What is left on the AI subscriptions connected to this server."
     }
   ],
   "settings.quota.emptyDetail": [
@@ -8288,31 +8312,31 @@ export const catalog: MessageCatalog = {
   "settings.security.adminBillingOwner": [
     {
       "type": 0,
-      "value": "Billing owner"
+      "value": "Account that pays"
     }
   ],
   "settings.security.adminBroadPermissions": [
     {
       "type": 0,
-      "value": "Broad permissions"
+      "value": "Connections with broad access"
     }
   ],
   "settings.security.adminKeyGenerations": [
     {
       "type": 0,
-      "value": "Key generations"
+      "value": "Vault encryption key replacement"
     }
   ],
   "settings.security.adminRevocationFailures": [
     {
       "type": 0,
-      "value": "Revocation & failures"
+      "value": "Keys not fully revoked"
     }
   ],
   "settings.security.adminStaleCredentials": [
     {
       "type": 0,
-      "value": "Stale credentials"
+      "value": "Old keys"
     }
   ],
   "settings.security.adminTwoFactorAuth": [
@@ -8324,101 +8348,201 @@ export const catalog: MessageCatalog = {
   "settings.security.adminUnownedResources": [
     {
       "type": 0,
-      "value": "Unowned resources"
+      "value": "Keys without an owner"
     }
   ],
-  "settings.security.aliasLabel": [
+  "settings.security.chipNoOwner": [
     {
       "type": 0,
-      "value": "Alias "
-    },
-    {
-      "type": 1,
-      "value": "alias"
+      "value": "No owner"
     }
   ],
-  "settings.security.auditAdminHeading": [
+  "settings.security.chipOld": [
     {
       "type": 0,
-      "value": "Security audit · Admin checks"
+      "value": "Over 90 days old"
     }
   ],
-  "settings.security.auditPersonalHeading": [
+  "settings.security.flagCheck": [
     {
       "type": 0,
-      "value": "Security audit · Personal checks"
+      "value": "Check it in settings"
     }
   ],
-  "settings.security.auditReadOnlyNote": [
+  "settings.security.flagCount": [
     {
-      "type": 0,
-      "value": "This audit is read-only. It never changes settings directly and links to the relevant settings page."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thing to check"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " things to check"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.auditTitle": [
+  "settings.security.flagExpiredApps": [
     {
-      "type": 0,
-      "value": "Security audit"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " app needs reconnecting"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " apps need reconnecting"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.checkedAt": [
+  "settings.security.flagNoTeamKey": [
     {
       "type": 0,
-      "value": "Checked "
-    },
-    {
-      "type": 1,
-      "value": "time"
+      "value": "The team has no shared key"
     }
   ],
-  "settings.security.detailActionRequired": [
+  "settings.security.flagNoTeamKeyDetail": [
     {
       "type": 0,
-      "value": "Key generation review required"
+      "value": "No account pays for the team's AI yet"
     }
   ],
-  "settings.security.detailCount": [
+  "settings.security.flagStale": [
     {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " items found"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " key is over 90 days old"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " keys are over 90 days old"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.detailNoData": [
+  "settings.security.flagStaleDetail": [
     {
       "type": 0,
-      "value": "No data to verify"
+      "value": "Replacing it with a new key is safer"
     }
   ],
-  "settings.security.detailRotationRecommended": [
+  "settings.security.flagUnowned": [
     {
-      "type": 0,
-      "value": "Key generation rotation recommended"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " key has no owner"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " keys have no owner"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
-  "settings.security.detailServerOrigin": [
-    {
-      "type": 1,
-      "value": "count"
-    },
+  "settings.security.flagUnownedDetail": [
     {
       "type": 0,
-      "value": " team keys from server config verified"
+      "value": "You can revoke it in the list above"
     }
   ],
-  "settings.security.detailVerifiedOk": [
+  "settings.security.flagUnusedKey": [
     {
       "type": 0,
-      "value": "Verified"
+      "value": "You haven't used your key in over 90 days"
     }
   ],
-  "settings.security.detailVerifiedZero": [
+  "settings.security.flagVaultKeyDetail": [
     {
       "type": 0,
-      "value": "0 items verified"
+      "value": "Let the server operator know"
+    }
+  ],
+  "settings.security.flagVaultKeyNow": [
+    {
+      "type": 0,
+      "value": "The vault's encryption key needs attention"
+    }
+  ],
+  "settings.security.flagVaultKeySoon": [
+    {
+      "type": 0,
+      "value": "It's time to replace the vault's encryption key"
     }
   ],
   "settings.security.forbidden": [
@@ -8433,10 +8557,32 @@ export const catalog: MessageCatalog = {
       "value": "Open setting"
     }
   ],
+  "settings.security.goToSettingFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", open setting"
+    }
+  ],
   "settings.security.holderUnknown": [
     {
       "type": 0,
       "value": "Unknown member"
+    }
+  ],
+  "settings.security.kindPersonalKey": [
+    {
+      "type": 0,
+      "value": "Personal API key"
+    }
+  ],
+  "settings.security.kindTeamKey": [
+    {
+      "type": 0,
+      "value": "Team API key"
     }
   ],
   "settings.security.lastChecked": [
@@ -8459,52 +8605,34 @@ export const catalog: MessageCatalog = {
       "value": "time"
     }
   ],
-  "settings.security.lastUsedNoData": [
-    {
-      "type": 0,
-      "value": "Last used: No data to verify"
-    }
-  ],
   "settings.security.loadFailed": [
     {
       "type": 0,
       "value": "Could not load security status."
     }
   ],
-  "settings.security.myVaultDescription": [
-    {
-      "type": 0,
-      "value": "View your own connections with last used and checked times. Your alias and billing details are visible only to you."
-    }
-  ],
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "No personal connections found."
+      "value": "Nothing here yet."
     }
   ],
   "settings.security.myVaultNoData": [
     {
       "type": 0,
-      "value": "No data to verify"
+      "value": "This can't be checked right now."
     }
   ],
   "settings.security.myVaultTitle": [
     {
       "type": 0,
-      "value": "My vault"
-    }
-  ],
-  "settings.security.noAlias": [
-    {
-      "type": 0,
-      "value": "No alias"
+      "value": "Kept for me"
     }
   ],
   "settings.security.openFromAiHub": [
     {
       "type": 0,
-      "value": "Open security vault"
+      "value": "Open vault"
     }
   ],
   "settings.security.openModelsKeys": [
@@ -8516,31 +8644,109 @@ export const catalog: MessageCatalog = {
   "settings.security.personalMyAppPermissions": [
     {
       "type": 0,
-      "value": "App permissions"
+      "value": "My app permissions"
     }
   ],
   "settings.security.personalMyDevices": [
     {
       "type": 0,
-      "value": "Devices"
+      "value": "My devices"
     }
   ],
   "settings.security.personalMyEntitlements": [
     {
       "type": 0,
-      "value": "Entitlements"
+      "value": "My API keys"
     }
   ],
   "settings.security.personalMyTools": [
     {
       "type": 0,
-      "value": "Tools"
+      "value": "My tools"
     }
   ],
   "settings.security.personalRecentCredentialUse": [
     {
       "type": 0,
-      "value": "Recent credential use"
+      "value": "Last time I used my key"
+    }
+  ],
+  "settings.security.presenceDetail": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member has something here"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members have something here"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Only they can see what it is."
+    }
+  ],
+  "settings.security.presenceSuspended": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member can't use theirs here right now"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members can't use theirs here right now"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.security.presenceTitle": [
+    {
+      "type": 0,
+      "value": "Kept by each member"
     }
   ],
   "settings.security.retry": [
@@ -8549,40 +8755,91 @@ export const catalog: MessageCatalog = {
       "value": "Retry"
     }
   ],
+  "settings.security.reviewOk": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item is fine"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items are fine"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.security.reviewTitle": [
+    {
+      "type": 0,
+      "value": "To review: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.security.reviewTitleNone": [
+    {
+      "type": 0,
+      "value": "To review"
+    }
+  ],
+  "settings.security.reviewUnknown": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item can't be checked yet"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items can't be checked yet"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "settings.security.revoke": [
     {
       "type": 0,
       "value": "Revoke"
-    }
-  ],
-  "settings.security.signalDanger": [
-    {
-      "type": 0,
-      "value": "Action needed"
-    }
-  ],
-  "settings.security.signalNoData": [
-    {
-      "type": 0,
-      "value": "No data to verify"
-    }
-  ],
-  "settings.security.signalOk": [
-    {
-      "type": 0,
-      "value": "OK"
-    }
-  ],
-  "settings.security.signalWarn": [
-    {
-      "type": 0,
-      "value": "Needs review"
-    }
-  ],
-  "settings.security.statusActive": [
-    {
-      "type": 0,
-      "value": "Active"
     }
   ],
   "settings.security.statusRevoked": [
@@ -8591,82 +8848,115 @@ export const catalog: MessageCatalog = {
       "value": "Revoked"
     }
   ],
-  "settings.security.teamAssignedTitle": [
-    {
-      "type": 0,
-      "value": "Assigned personal keys"
-    }
-  ],
-  "settings.security.teamKeyOriginServer": [
-    {
-      "type": 0,
-      "value": "Team key from server config"
-    }
-  ],
-  "settings.security.teamKeyOriginWorkspace": [
-    {
-      "type": 0,
-      "value": "Workspace team key"
-    }
-  ],
   "settings.security.teamKeyRoleBackup": [
     {
       "type": 0,
       "value": "Backup"
     }
   ],
-  "settings.security.teamKeyRolePrimary": [
-    {
-      "type": 0,
-      "value": "Primary"
-    }
-  ],
-  "settings.security.teamPresenceConnected": [
-    {
-      "type": 0,
-      "value": "Personal connection present"
-    }
-  ],
-  "settings.security.teamPresenceNone": [
-    {
-      "type": 0,
-      "value": "No personal connection"
-    }
-  ],
-  "settings.security.teamPresenceSuspended": [
-    {
-      "type": 0,
-      "value": "Suspended in workspace"
-    }
-  ],
-  "settings.security.teamPresenceTitle": [
-    {
-      "type": 0,
-      "value": "Personal connection presence"
-    }
-  ],
-  "settings.security.teamVaultDescription": [
-    {
-      "type": 0,
-      "value": "Workspace owners and admins review team key origins, assignments, and personal connection presence. Other members' aliases and raw keys are never shown."
-    }
-  ],
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "No team vault items found."
+      "value": "The team has no shared keys yet."
+    }
+  ],
+  "settings.security.teamVaultNote": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can see this."
     }
   ],
   "settings.security.teamVaultTitle": [
     {
       "type": 0,
-      "value": "Team vault"
+      "value": "Shared with the team"
     }
   ],
   "settings.security.unavailable": [
     {
       "type": 0,
-      "value": "This server does not support reading the security vault yet."
+      "value": "You can't view the vault on this server yet."
+    }
+  ],
+  "settings.security.useBackup": [
+    {
+      "type": 0,
+      "value": "Used when the first key fails"
+    }
+  ],
+  "settings.security.useMember": [
+    {
+      "type": 0,
+      "value": "Used by agents only "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " can call"
+    }
+  ],
+  "settings.security.useNoOwner": [
+    {
+      "type": 0,
+      "value": "No one is using this key now"
+    }
+  ],
+  "settings.security.usePersonal": [
+    {
+      "type": 0,
+      "value": "Used by agents only you can call"
+    }
+  ],
+  "settings.security.usePrimary": [
+    {
+      "type": 0,
+      "value": "Used unless another key is chosen"
+    }
+  ],
+  "settings.security.vaultCountMine": [
+    {
+      "type": 0,
+      "value": "Mine "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    }
+  ],
+  "settings.security.vaultCounts": [
+    {
+      "type": 0,
+      "value": "Mine "
+    },
+    {
+      "type": 2,
+      "value": "mine",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · Team "
+    },
+    {
+      "type": 2,
+      "value": "team",
+      "style": null
+    }
+  ],
+  "settings.security.vaultLead": [
+    {
+      "type": 0,
+      "value": "This is where your API keys are kept. Once stored, a key is never shown again."
+    }
+  ],
+  "settings.security.vaultTitle": [
+    {
+      "type": 0,
+      "value": "Vault"
     }
   ],
   "settings.shellD.backToApp": [
@@ -8868,13 +9158,13 @@ export const catalog: MessageCatalog = {
   "settings.shortcuts.introDesktop": [
     {
       "type": 0,
-      "value": "Keyboard shortcuts used in the messenger and desktop workspace. Custom shortcuts are saved only on this device. When focus is inside a terminal, the terminal receives keys first. Changing shortcuts below does not add more keys that pass through the terminal."
+      "value": "When focus is inside a terminal, the terminal receives keys first."
     }
   ],
   "settings.shortcuts.introWeb": [
     {
       "type": 0,
-      "value": "Keyboard shortcuts used in the messenger. Custom shortcuts are saved only in this browser. Keys handled by the browser (such as new tab or reload) and composer formatting keys (bold, italic) cannot be assigned. Shortcuts marked Desktop only work only in the desktop app."
+      "value": "Keys handled by the browser (such as new tab or reload) and composer formatting keys (bold, italic) cannot be assigned."
     }
   ],
   "settings.shortcuts.liveAlreadyAssigned": [
@@ -9484,7 +9774,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingNewSessionNote": [
     {
       "type": 0,
-      "value": "⌘T works only when focus is in the dock."
+      "value": "⌘T works only when focus is in the terminal."
     }
   ],
   "settings.terminal.bindingNextWaiting": [
@@ -9508,7 +9798,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleDock": [
     {
       "type": 0,
-      "value": "Toggle terminal dock"
+      "value": "Show or hide the terminal"
     }
   ],
   "settings.terminal.bindingToggleDockNote": [
@@ -9526,7 +9816,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreenNote": [
     {
       "type": 0,
-      "value": "Expands the dock to fill the main pane."
+      "value": "Expands the terminal to fill the main pane."
     }
   ],
   "settings.terminal.bindingToggleMaximize": [
@@ -9556,7 +9846,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.shortcutsDescDesktop": [
     {
       "type": 0,
-      "value": "Local terminal opens shells and harnesses on this device. Output stays local and is not sent to the server. When focus is in a terminal, only the keys below go to the app; all other keys including Esc go to the terminal."
+      "value": "Local terminal opens shells and coding tools on this device. Output stays local and is not sent to the server. When focus is in a terminal, only the keys below go to the app; all other keys including Esc go to the terminal."
     }
   ],
   "settings.terminal.shortcutsDescWeb": [
@@ -9674,7 +9964,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.galleryHintSystem": [
     {
       "type": 0,
-      "value": "Showing only themes that include both light and dark variants. Pick single-mode themes under Light or Dark."
+      "value": "Pick single-mode themes under Light or Dark."
     }
   ],
   "settings.themeCard.modeDark": [
@@ -9740,7 +10030,7 @@ export const catalog: MessageCatalog = {
   "settings.themeCard.styleDescription": [
     {
       "type": 0,
-      "value": "Color palette used across the app. Themes with both light and dark variants switch with your color mode."
+      "value": "Themes with both light and dark variants switch with your color mode."
     }
   ],
   "settings.themeCard.styleLabel": [
@@ -9830,7 +10120,7 @@ export const catalog: MessageCatalog = {
   "settings.thisMac.errorSidecarMissing": [
     {
       "type": 0,
-      "value": "This build does not include the work host helper."
+      "value": "This app does not include the work host helper."
     }
   ],
   "settings.thisMac.errorSyncToolsEmpty": [
@@ -10212,6 +10502,18 @@ export const catalog: MessageCatalog = {
       "value": "Received"
     }
   ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "Revert"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "Reverted to your previous look"
+    }
+  ],
   "settings.thisSetting.saved": [
     {
       "type": 0,
@@ -10237,7 +10539,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareBody": [
     {
       "type": 0,
-      "value": "A setup card appears where you send it. Each person can try it and apply it."
+      "value": "Sends this setup as a card. Each person can try it on before applying it."
     }
   ],
   "settings.thisSetting.shareChannel": [
@@ -10416,6 +10718,74 @@ export const catalog: MessageCatalog = {
       "value": "This file is too large. Theme files can be up to 8 KB."
     }
   ],
+  "settings.thisSetting.tryingOn": [
+    {
+      "type": 0,
+      "value": "Trying on "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "Try on"
+    }
+  ],
+  "settings.thisSetting.tryOnAppliedUndo": [
+    {
+      "type": 0,
+      "value": "Applied "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.thisSetting.tryOnBeamLabel": [
+    {
+      "type": 0,
+      "value": "Toggle try-on bar · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left"
+    }
+  ],
+  "settings.thisSetting.tryOnPillStatus": [
+    {
+      "type": 0,
+      "value": "Trying on · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    }
+  ],
+  "settings.thisSetting.tryOnRemaining": [
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left"
+    }
+  ],
   "settings.thisSetting.unreadable": [
     {
       "type": 0,
@@ -10441,7 +10811,17 @@ export const catalog: MessageCatalog = {
   "settings.updates.badgeInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon"
+      "value": "Installed. Restart to open the new version."
+    }
+  ],
+  "settings.updates.badgeInstalledCut": [
+    {
+      "type": 0,
+      "value": "Installed. "
+    },
+    {
+      "type": 1,
+      "value": "cut"
     }
   ],
   "settings.updates.badgeInstalling": [
@@ -10475,21 +10855,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can keep using the app while it downloads"
-    }
-  ],
-  "settings.updates.cardSublineCountdown": [
-    {
-      "type": 0,
-      "value": "The new version opens in "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " seconds. Your draft will stay here"
     }
   ],
   "settings.updates.cardSublineInstalling": [
@@ -10541,13 +10906,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.cardTitleRestart": [
     {
       "type": 0,
-      "value": "Please restart"
-    }
-  ],
-  "settings.updates.cardTitleRestartSoon": [
-    {
-      "type": 0,
-      "value": "Restarting soon"
+      "value": "Restart now?"
     }
   ],
   "settings.updates.cardTransition": [
@@ -10597,7 +10956,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.chipInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon"
+      "value": "Waiting to restart"
     }
   ],
   "settings.updates.chipInstalling": [
@@ -10695,7 +11054,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.description": [
     {
       "type": 0,
-      "value": "The app updates itself. A download is installed only after its signature checks out. When the install finishes the app restarts on its own; if work is running on this Mac, it waits until that work ends. What you were typing stays."
+      "value": "You'll see when a new version is out. A download is installed only after its signature checks out, and the app asks before it restarts. What you were typing stays."
     }
   ],
   "settings.updates.downloadingLabel": [
@@ -10708,26 +11067,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Download now"
-    }
-  ],
-  "settings.updates.holdTitle": [
-    {
-      "type": 0,
-      "value": "Restarts when work on this Mac ends"
-    }
-  ],
-  "settings.updates.installedVersion": [
-    {
-      "type": 0,
-      "value": "The new version is installed. The app will restart soon and open "
-    },
-    {
-      "type": 1,
-      "value": "version"
-    },
-    {
-      "type": 0,
-      "value": "."
     }
   ],
   "settings.updates.installFailed": [
@@ -10745,7 +11084,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.installRowDescription": [
     {
       "type": 0,
-      "value": "When the install finishes the app restarts on its own. If work is running on this Mac, it waits until that work ends."
+      "value": "When the download finishes, you'll be asked whether to restart."
     }
   ],
   "settings.updates.label": [
@@ -10770,6 +11109,12 @@ export const catalog: MessageCatalog = {
       "value": "Last checked"
     }
   ],
+  "settings.updates.later": [
+    {
+      "type": 0,
+      "value": "Later"
+    }
+  ],
   "settings.updates.manualCheckDescription": [
     {
       "type": 0,
@@ -10792,18 +11137,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "What's new"
-    }
-  ],
-  "settings.updates.notNow": [
-    {
-      "type": 0,
-      "value": "Not now"
-    }
-  ],
-  "settings.updates.now": [
-    {
-      "type": 0,
-      "value": "Now"
     }
   ],
   "settings.updates.offChip": [
@@ -10844,7 +11177,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.restartDescription": [
     {
       "type": 0,
-      "value": "You can restart now without waiting."
+      "value": "What you were typing stays."
     }
   ],
   "settings.updates.restartLabel": [
@@ -10892,7 +11225,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.sentenceInstalled": [
     {
       "type": 0,
-      "value": "Installation finished. The app will restart into the new version soon."
+      "value": "Installed. Restart to open the new version."
     }
   ],
   "settings.updates.sentenceInstalling": [
@@ -10907,18 +11240,6 @@ export const catalog: MessageCatalog = {
       "value": "Status"
     }
   ],
-  "settings.updates.stoppedChip": [
-    {
-      "type": 0,
-      "value": "Waiting to restart"
-    }
-  ],
-  "settings.updates.stoppedSentence": [
-    {
-      "type": 0,
-      "value": "Installed. Restart to open the new version."
-    }
-  ],
   "settings.updates.tooltipAvailable": [
     {
       "type": 0,
@@ -10930,7 +11251,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Select to download and restart."
+      "value": ". Select to download it. You'll be asked before the app restarts."
     }
   ],
   "settings.updates.tooltipFailed": [
@@ -10942,7 +11263,7 @@ export const catalog: MessageCatalog = {
   "settings.updates.tooltipInstalled": [
     {
       "type": 0,
-      "value": "Restarting soon."
+      "value": "Installed. Restart to open the new version."
     }
   ],
   "settings.updates.tooltipInstalling": [
@@ -11181,7 +11502,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.visibleScopeNote": [
     {
       "type": 0,
-      "value": "Existing usage covers only what you can see. The costs below are the amounts recorded in the ledger and may differ from the registered-price equivalents in the monthly report."
+      "value": "Usage covers only what you can see. The costs below are the recorded amounts and may differ from the calculated values in the monthly report."
     }
   ],
   "settings.usage.widen": [
@@ -11321,7 +11642,7 @@ export const catalog: MessageCatalog = {
   "settings.webhook.operatorOnlyWho": [
     {
       "type": 0,
-      "value": "Only owners and admins can create or revoke incoming channel URLs."
+      "value": "Only owners and admins can create or revoke incoming webhooks."
     }
   ],
   "settings.webhook.receiveUrlLabel": [
@@ -11435,13 +11756,13 @@ export const catalog: MessageCatalog = {
   "settings.workHost.description": [
     {
       "type": 0,
-      "value": "Where agents actually run commands. Register this Mac in Settings › Devices on the desktop app, while Linux servers register themselves when the workd daemon starts. Online status is determined by the server and refreshed every 30 seconds. Host keys never leave their host."
+      "value": "The computers where agents actually run commands. Register this Mac in Settings › Devices on the desktop app; Linux servers register themselves. Host keys never leave their host."
     }
   ],
   "settings.workHost.emptyDetail": [
     {
       "type": 0,
-      "value": "Register this Mac in Settings › Devices on the oort desktop app to see it here. Linux servers register themselves when the workd daemon starts."
+      "value": "Register this Mac in Settings › Devices on the oort desktop app to see it here. Linux servers register themselves."
     }
   ],
   "settings.workHost.emptyHeadline": [
@@ -11543,7 +11864,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.avatarHint": [
     {
       "type": 0,
-      "value": "PNG, JPG, WebP. Up to 5 MB. Owners and admins can change it."
+      "value": "PNG, JPG, WebP. Up to 5 MB."
     }
   ],
   "settings.workspace.avatarImageOnly": [
@@ -11737,7 +12058,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.generalDescription": [
     {
       "type": 0,
-      "value": "The workspace that is open now. Owners and admins can change its name and avatar."
+      "value": "Owners and admins can change the name and avatar."
     }
   ],
   "settings.workspace.generalTitle": [
@@ -11809,25 +12130,25 @@ export const catalog: MessageCatalog = {
   "settings.workspace.slugLabel": [
     {
       "type": 0,
-      "value": "Slug"
+      "value": "Address name"
     }
   ],
   "settings.workspace.slugTaken": [
     {
       "type": 0,
-      "value": "That slug is already taken. Choose another."
+      "value": "That address name is already taken. Choose another."
     }
   ],
   "settings.workspace.unfurlDescription": [
     {
       "type": 0,
-      "value": "Choose whether the server checks new links and builds previews across the whole workspace. Each person's “Collapse link previews” only changes how they look and is separate from this server setting."
+      "value": "Separate from each person’s “Collapse link previews”."
     }
   ],
   "settings.workspace.unfurlHint": [
     {
       "type": 0,
-      "value": "When off, the server doesn't fetch new links. Existing cards stay. If the instance operator turned the feature off, no cards appear even with this on."
+      "value": "When off, no previews are made for new links. Existing cards stay. If the server operator turned the feature off, no cards appear even with this on."
     }
   ],
   "settings.workspace.unfurlLabel": [
@@ -11869,7 +12190,7 @@ export const catalog: MessageCatalog = {
   "settings.workspace.welcomeAgent": [
     {
       "type": 0,
-      "value": "Welcome agent"
+      "value": "Greeting agent"
     }
   ],
   "settings.workspace.welcomeAgentDefault": [
@@ -11881,37 +12202,37 @@ export const catalog: MessageCatalog = {
   "settings.workspace.welcomeAgentHint": [
     {
       "type": 0,
-      "value": "Leave empty and the first active agent sends the welcome."
+      "value": "Leave empty and the first active agent sends the greeting."
     }
   ],
   "settings.workspace.welcomeDescription": [
     {
       "type": 0,
-      "value": "The agent and prompt that send the first message to someone new. Leave them empty to use the first active agent and the server's default prompt."
+      "value": "An agent sends the first message to someone new. Leave the instructions empty to use the default ones."
     }
   ],
   "settings.workspace.welcomeOperatorOnly": [
     {
       "type": 0,
-      "value": "Only workspace owners and admins can change the welcome kickoff."
+      "value": "Only workspace owners and admins can change the first greeting."
     }
   ],
   "settings.workspace.welcomePrompt": [
     {
       "type": 0,
-      "value": "Welcome prompt"
+      "value": "Greeting instructions"
     }
   ],
   "settings.workspace.welcomeSave": [
     {
       "type": 0,
-      "value": "Save welcome"
+      "value": "Save greeting"
     }
   ],
   "settings.workspace.welcomeTitle": [
     {
       "type": 0,
-      "value": "Welcome kickoff"
+      "value": "First greeting"
     }
   ],
   "settings.workspace.workspaceNameLabel": [
@@ -11941,7 +12262,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.inheritedHint": [
     {
       "type": 0,
-      "value": "Inheriting workspace default. Pick another option and save to set your own policy."
+      "value": "Using the workspace default. Pick another option and save to apply it only to you."
     }
   ],
   "settings.workTier.loadPolicyError": [
@@ -12001,7 +12322,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.policyTitle": [
     {
       "type": 0,
-      "value": "Resume on host loss"
+      "value": "When a host disconnects"
     }
   ],
   "settings.workTier.reloadPolicy": [
@@ -12111,7 +12432,7 @@ export const catalog: MessageCatalog = {
   "settings.workTier.workspaceDefaultTitle": [
     {
       "type": 0,
-      "value": "Workspace default resume policy"
+      "value": "Workspace default"
     }
   ]
 };

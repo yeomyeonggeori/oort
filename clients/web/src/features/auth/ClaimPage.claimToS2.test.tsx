@@ -149,6 +149,9 @@ beforeAll(async () => {
   // under load and cascaded. Pay it in the hook (own 120s budget) instead; the
   // tests still assert the same behaviour with the default per-test timeout.
   await import("@/app/App");
+  // 화면은 따로 받는 묶음이다(#8029). 같은 까닭으로 여기서 먼저 받는다.
+  const { AppShell, ClaimPage, FirstRunScreens } = await import("@/app/screens");
+  await Promise.all([AppShell.preload(), ClaimPage.preload(), FirstRunScreens.preload()]);
 }, 120_000);
 
 beforeEach(() => {
@@ -301,8 +304,8 @@ async function walkPostEntryOnboarding() {
   expect(document.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
   expect(document.querySelector('[data-testid="onboarding-team-ai"]')).toBeNull();
   expect(document.querySelector('[data-testid="app-shell"]')).toBeNull();
-  // 틀의 주 단추로 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
-  for (const step of ["welcome", "look", "local-agent", "done"]) {
+  // 틀의 주 단추로 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 연동과 권한 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
+  for (const step of ["welcome", "look", "access", "local-agent", "done"]) {
     await waitForUi(() => {
       expect(document.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(step);
     });

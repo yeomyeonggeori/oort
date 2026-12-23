@@ -644,7 +644,8 @@ describe("교차: 설정·채팅 카드·온보딩이 같은 로그인 모달을
       // 설정은 「에이전트로 만들기」 맥락을 붙이는 얇은 껍데기(#3389)를 거쳐 같은
       // 모듈을 그린다. 껍데기도 같은 HarnessLoginDialog 하나만 그린다.
       const direct =
-        /\bHarnessLoginDialog\b[^;]*from "(@\/features\/welcome\/harnessLogin|\.\/harnessLogin)\/HarnessLoginDialog"/.test(
+        // 채팅 카드는 같은 모듈을 열 때 받는다(`lazyDialog`, #8029).
+        /\bHarnessLoginDialog\b[^;]*(from |import\()"(@\/features\/welcome\/harnessLogin|\.\/harnessLogin)\/HarnessLoginDialog"/.test(
           src,
         ) && src.includes("<HarnessLoginDialog");
       const viaShell =

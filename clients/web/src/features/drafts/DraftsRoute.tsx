@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import {
   DropdownMenu,
@@ -127,7 +128,7 @@ export function DraftRow({
       <Link
         to={channelPathForDraft(item.channelId)}
         aria-describedby={DRAFT_ROW_HINT_ID}
-        className="flex w-full gap-3 py-2 pl-4 pr-8 hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover focus-visible:focus-ring"
+        className="flex w-full gap-3 py-2 pl-4 pr-8 row-wash focus-visible:focus-ring"
         onClick={onClick}
       >
         <span className="shrink-0 pt-1" aria-hidden="true">
@@ -271,6 +272,7 @@ export function DraftsRoute() {
             {formatMessage("drafts.route.title")}
           </h1>
         </div>
+        <TryOnHeadSlot className="ms-auto" />
         <span className="text-meta text-ink-muted">{formatMessage("drafts.route.subtitle")}</span>
       </header>
       <span id={DRAFT_ROW_HINT_ID} className="sr-only">

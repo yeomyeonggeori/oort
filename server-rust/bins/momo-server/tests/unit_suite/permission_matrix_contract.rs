@@ -32,7 +32,11 @@ const EXPECTED_ROLE_LABELS_KO: [&str; 7] = [
     "운영자",
 ];
 
-const EXPECTED_ROW_COUNT: usize = 99;
+/// R100..R105 are held by the ADR-0196 amendment (agent memo) and R106 by #8080 until their own
+/// cells add them.
+const LAST_ROW_NUMBER: usize = 124;
+const RESERVED_ROW_NUMBERS: std::ops::RangeInclusive<usize> = 100..=106;
+const EXPECTED_ROW_COUNT: usize = 117;
 const EXPECTED_ROLE_COUNT: usize = 7;
 const EXPECTED_CELL_COUNT: usize = EXPECTED_ROW_COUNT * EXPECTED_ROLE_COUNT;
 const MIN_VERIFIED_ROWS: usize = 5;
@@ -535,7 +539,7 @@ fn validate_matrix_doc(
         || doc.source.role_count != EXPECTED_ROLE_COUNT
         || doc.source.cell_count != EXPECTED_CELL_COUNT
     {
-        errors.push("source counts must be 99 / 7 / 693".to_string());
+        errors.push("source counts must be 117 / 7 / 819".to_string());
     }
 
     // Messenger map header contract (AC7)
@@ -583,7 +587,8 @@ fn validate_matrix_doc(
         ));
     }
 
-    let expected_ids: Vec<String> = (1..=EXPECTED_ROW_COUNT)
+    let expected_ids: Vec<String> = (1..=LAST_ROW_NUMBER)
+        .filter(|i| !RESERVED_ROW_NUMBERS.contains(i))
         .map(|i| format!("R{i:02}"))
         .collect();
     let mut seen_ids = BTreeSet::new();
@@ -732,7 +737,7 @@ fn validate_matrix_doc(
         }
     }
     if actual_ids.len() == EXPECTED_ROW_COUNT && actual_ids != expected_ids {
-        errors.push("rows must be ordered R01..R99".to_string());
+        errors.push("rows must be ordered R01..R99, R107..R124".to_string());
     }
     if total_cells != EXPECTED_CELL_COUNT {
         errors.push(format!(
@@ -786,11 +791,11 @@ fn permission_matrix_golden_file_satisfies_schema_ledger_and_real_test_refs() {
     let doc = load_golden();
     let stats = validate_matrix_doc(&doc, &server_rust_root())
         .unwrap_or_else(|errs| panic!("permission matrix validation failed:\n{}", errs.join("\n")));
-    assert_eq!(stats.rows, 99);
-    assert_eq!(stats.cells, 693);
-    assert_eq!(stats.conditional_rows, 73);
+    assert_eq!(stats.rows, 117);
+    assert_eq!(stats.cells, 819);
+    assert_eq!(stats.conditional_rows, 91);
     assert_eq!(stats.verified_rows, 17);
-    assert_eq!(stats.unverified_rows, 82);
+    assert_eq!(stats.unverified_rows, 100);
     assert_eq!(stats.passing_rows, stats.verified_rows);
 }
 

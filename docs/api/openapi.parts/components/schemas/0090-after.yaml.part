@@ -57,6 +57,25 @@
             developer token (`dev_field_not_allowed`). An older server's closed-world
             request refuses the unknown key, so a client sends it only when the sender
             turned it on.
+        expressionMake:
+          type: boolean
+          default: false
+          description: >
+            ADR-0218 §22 (#8136) — this message is the 「만들기」 form's request, made of
+            **words alone**. Accepted only from a person's own app session, on a
+            `text` message with a non-empty `body` and no `attachmentIds`, `runId`,
+            `stream` or `harnessRefine`; anything else is a `400` with
+            `error.code = expression_make_not_allowed`, checked before anything is
+            read. Stored as the server-owned `props.expressionMake` (the boolean
+            `true`). In a 1:1 DM with the co-hosted Hermes, on a server whose operator
+            opened the hosted picture door, the agent's one answer may then become a
+            candidate card without a photo. Anywhere else the message is an ordinary
+            one. **Not a grant:** delivery never reads it. Absent and `false` are the
+            same request; a request that carries a photo does not send it. An
+            idempotent retry (same `clientMsgId`) answers the stored message whatever
+            this says now. Not allowed on a developer token
+            (`dev_field_not_allowed`). An older server's closed-world request refuses
+            the unknown key with a `422` that carries no `error.code`, so a client sends it only for this request.
         type:
           type: string
           enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
@@ -86,7 +105,9 @@
             webhook-ingress `props`; only the signed GitHub receiver writes them.
             ADR-0113 증보 3 F5 (#4313): `requestedApps` is server-owned too (the
             composer's app chips — send the `apps` field instead), stripped from
-            this map and from webhook-ingress `props`. ADR-0235 D1 (#7080): the
+            this map and from webhook-ingress `props`. ADR-0218 §22 (#8136):
+            `expressionMake` is server-owned as well (send the `expressionMake`
+            field instead), stripped from both. ADR-0235 D1 (#7080): the
             top-level `signal` key is server-owned as well (the signal block) and
             is dropped, not refused, from this map and from webhook-ingress
             `props`; a native webhook's `metadata.signal` stays the sender's data
@@ -928,6 +949,11 @@
             kill switch (instance-wide, default true). false = the
             subscription path is off: clients hide the subscription rows and
             put the API-key row first; owner_only agents receive no calls.
+        agentInvitesEnabled:
+          type: boolean
+          description: >
+            ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
+            MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
 
     WorkspaceResponse:
       type: object
@@ -1333,6 +1359,10 @@
             delivery or by `tool_grants`; a client or agent cannot send it, and a
             client draws the chips only on a person-authored message and ignores a
             value that is not such an array.
+            ADR-0218 §22 (#8136) adds the **server-owned** optional key
+            `expressionMake: true` on a *person's* message sent from the make form
+            without a photo (the send request's `expressionMake`). A client that
+            signs what it sends must include the key in the signed props.
             ADR-0113 증보 2 E8·E10 (#4054) adds two **server-owned** optional
             keys on an agent's answer (never present unless the server wrote
             them; a client or agent cannot send them): `appsUsed`, the answer's
@@ -1590,13 +1620,35 @@
           description: >
             Total actionable pending todo count for this full human session: visible pending
             approvals plus decidable pending personal seat requests (1 per distinct request ID,
-            capped at 1000, zero addition from `mentionRenotify`). Always `0` for developer tokens
-            or non-full sessions.
+            capped at 1000, zero addition from `mentionRenotify`) plus the work items waiting for this
+            person's own confirmation (ADR-0236 D10). Always `0` for developer tokens or non-full
+            sessions.
         teamMemoryNotices:
           type: array
           items: {$ref: "#/components/schemas/TeamMemoryAdminNotice"}
         mentionRenotify:
           $ref: "#/components/schemas/MentionRenotifyView"
+        workConfirmationsPending:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: >
+            Work items waiting for this person's own confirmation, oldest first (ADR-0236 D10, #8191). First
+            page of a full human session only; omitted when empty and on every other credential.
+          items: {$ref: "#/components/schemas/WorkConfirmationInboxItem"}
+
+    WorkConfirmationInboxItem:
+      type: object
+      additionalProperties: false
+      required: [number, title, projectId, projectName, stageName, stepId, requestedAt]
+      properties:
+        number: {type: integer, format: int64}
+        title: {type: string}
+        projectId: {type: string, format: uuid}
+        projectName: {type: string}
+        stageName: {type: string}
+        stepId: {type: string, format: uuid}
+        requestedAt: {type: string, format: date-time}
 
     HostedSeatRequestRequester:
       type: object
@@ -6550,3 +6602,219 @@
         keys:
           type: array
           items: {$ref: '#/components/schemas/WorkspaceTeamKeyDto'}
+
+    CreateProjectRequest:
+      type: object
+      additionalProperties: false
+      required: [name, template]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        goal: {type: string, minLength: 1, maxLength: 200, nullable: true}
+        template: {type: string, enum: [development, writing]}
+
+    UpdateProjectRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        goal: {type: string, minLength: 1, maxLength: 200, nullable: true, description: '`null` clears it.'}
+        maxActiveSteps: {type: integer, minimum: 1, maximum: 10}
+        paused: {type: boolean}
+        state: {type: string, enum: [archived]}
+
+    ProjectMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [memberId]
+      properties:
+        memberId: {type: string, format: uuid}
+
+    UpdateProjectMemberRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        role: {type: string, enum: [lead, member]}
+        connectionsBlocked: {type: boolean}
+
+    ProjectStageHandlerInput:
+      description: 'Who takes the stage. `person` makes it a confirmation stage; the others make it an agent stage.'
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, memberId]
+          properties:
+            kind: {type: string, enum: [agent]}
+            memberId: {type: string, format: uuid}
+        - type: object
+          additionalProperties: false
+          required: [kind, ownerMemberId, tool]
+          properties:
+            kind: {type: string, enum: [connection]}
+            ownerMemberId: {type: string, format: uuid}
+            tool: {type: string, enum: [claude_code, codex, cli, other, grok_build, antigravity]}
+        - type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind: {type: string, enum: [any]}
+        - type: object
+          additionalProperties: false
+          required: [kind, memberId]
+          properties:
+            kind: {type: string, enum: [person]}
+            memberId: {type: string, format: uuid, nullable: true, description: '`null` is the assignee of each work item. Leaving it out is a 400.'}
+
+    UpdateProjectStageRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 40}
+        handler: {$ref: '#/components/schemas/ProjectStageHandlerInput'}
+        onDone: {type: string, enum: [continue, ask]}
+        position: {type: integer, minimum: 1}
+
+    CreateProjectStageRequest:
+      type: object
+      additionalProperties: false
+      required: [name, handler]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 40}
+        handler: {$ref: '#/components/schemas/ProjectStageHandlerInput'}
+        onDone: {type: string, enum: [continue, ask], default: continue}
+        position: {type: integer, minimum: 1, description: 'Absent = at the end.'}
+
+    ProjectStageImpactResponse:
+      type: object
+      required: [standing, waiting, stops, ahead]
+      properties:
+        standing: {type: integer, description: 'Open items on this stage, or stopped after it; with `position`, on every stage it would pass.'}
+        waiting: {type: integer, description: 'Of those, the ones waiting for a confirmation.'}
+        stops: {type: integer, description: 'Of those, the ones the change stops until a lead says where they stand: the move with `position`, else taking the stage out or turning it into the other kind.'}
+        ahead: {type: integer, description: 'Open items that have not come this far; they follow the new flow.'}
+
+    CreateProjectMilestoneRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        dueDate: {type: string, format: date, nullable: true}
+
+    UpdateProjectMilestoneRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        dueDate: {type: string, format: date, nullable: true, description: '`null` clears it.'}
+        position: {type: integer, minimum: 1, description: 1-based.}
+
+    Project:
+      type: object
+      required: [id, name, goal, state, maxActiveSteps, paused, myRole, createdByMemberId, createdAtMs, archivedAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        goal: {type: string, nullable: true}
+        state: {type: string, enum: [active, archived]}
+        maxActiveSteps: {type: integer, minimum: 1, maximum: 10}
+        paused: {type: boolean}
+        myRole: {type: string, enum: [lead, member]}
+        createdByMemberId: {type: string, format: uuid}
+        createdAtMs: {type: integer, format: int64}
+        archivedAtMs: {type: integer, format: int64, nullable: true}
+
+    ProjectMember:
+      type: object
+      description: A person or an agent with a seat. Ids only; names come from the roster. A seat grants no permission.
+      required: [memberId, kind, role, available, connectionsBlocked, addedByMemberId, joinedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        kind: {type: string, enum: [human, agent]}
+        role: {type: string, enum: [lead, member]}
+        available: {type: boolean, description: '`false` while the seat is kept but its member cannot act now.'}
+        connectionsBlocked: {type: boolean}
+        addedByMemberId: {type: string, format: uuid}
+        joinedAtMs: {type: integer, format: int64}
+
+    ProjectStageHandler:
+      type: object
+      required: [kind, memberId, ownerMemberId, tool, available]
+      properties:
+        kind: {type: string, enum: [agent, connection, any, person]}
+        memberId: {type: string, format: uuid, nullable: true, description: 'The agent, or the person who confirms. `null` on a `person` stage is the assignee of each work item.'}
+        ownerMemberId: {type: string, format: uuid, nullable: true}
+        tool: {type: string, nullable: true, enum: [claude_code, codex, cli, other, grok_build, antigravity, null], description: 'What the owner said the connection is for, not a verified fact.'}
+        available: {type: boolean, description: '`false` when the one named cannot take the stage now. The server puts nobody else in their place.'}
+
+    ProjectStage:
+      type: object
+      required: [id, position, name, handler, onDone]
+      properties:
+        id: {type: string, format: uuid}
+        position: {type: integer, minimum: 1}
+        name: {type: string}
+        handler: {$ref: '#/components/schemas/ProjectStageHandler'}
+        onDone: {type: string, enum: [continue, ask]}
+
+    ProjectMilestone:
+      type: object
+      required: [id, position, name, dueDate]
+      properties:
+        id: {type: string, format: uuid}
+        position: {type: integer, minimum: 1}
+        name: {type: string}
+        dueDate: {type: string, format: date, nullable: true}
+
+    ProjectDetailResponse:
+      type: object
+      required: [project, members, stages, milestones]
+      properties:
+        project: {$ref: '#/components/schemas/Project'}
+        members:
+          type: array
+          description: Current seats, people first.
+          items: {$ref: '#/components/schemas/ProjectMember'}
+        stages:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectStage'}
+        milestones:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectMilestone'}
+
+    ProjectListResponse:
+      type: object
+      required: [projects, nextCursor]
+      properties:
+        projects:
+          type: array
+          items: {$ref: '#/components/schemas/Project'}
+        nextCursor: {type: string, format: uuid, nullable: true}
+
+    LeaderlessProject:
+      type: object
+      additionalProperties: false
+      required: [id, name, people]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        people:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [memberId, available]
+            properties:
+              memberId: {type: string, format: uuid}
+              available: {type: boolean}
+
+    LeaderlessProjectsResponse:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items: {$ref: '#/components/schemas/LeaderlessProject'}

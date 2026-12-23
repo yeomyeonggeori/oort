@@ -1,11 +1,11 @@
 //! 업무 목록 거르기 (#7266, ADR-0222 증보 2026-12-14 H6 · H9 · D6) — `GET /v1/workspaces/{ws}/work-items`.
 //!
 //! ```text
-//! GET …/work-items?view=mine|team&assignee=&channel=&doer=person|agent&dot=none|working|approval
+//! GET …/work-items?view=mine|team&assignee=&channel=&project=&doer=person|agent&dot=none|working|approval
 //!                 &group=open|done&cursor=&limit=   → 200 {workItems: [{…, activity}], counts, nextCursor?}
 //! ```
 //!
-//! * **Every filter is SQL inside [`VISIBLE_ITEM`].** The page, the cursor and the counts are read by the
+//! * **Every filter is SQL inside [`visible_item_sql`].** The page, the cursor and the counts are read by the
 //!   same predicate, so a filtered-out row never takes a page slot and never moves the cursor.
 //! * **A cursor belongs to its query.** A query other than the plain default carries a fingerprint of its
 //!   view and filters in the cursor (`<fp>.<number>`); the default query keeps the bare number. A cursor
@@ -20,6 +20,10 @@
 //! * **Counts by state, never by person.** `counts.open` · `counts.done` use the same filters; when the team
 //!   view is filtered to someone else's assignee the done count is left out and the done group is refused
 //!   (H8 M6 — who closed how many is not handed out).
+//! * **A project's items** (#8191, ADR-0236) are in the same list for a person who sees the project, and
+//!   `project=` asks for one project's. One the caller cannot see reads like an unknown id: no row, no
+//!   count. A proposal is listed and marked, and is in no count (D8). Who closed a project's item stays
+//!   with its assignee and creator: a workspace admin has no wider view of a project.
 //! * One entry point, [`list_in_tx`], so the developer-connection list (ADR-0216 L15) passes the same
 //!   predicate instead of a copy.
 
@@ -35,11 +39,13 @@ use crate::auth::FullPersonSession;
 use crate::dto::{WorkItemCountsDto, WorkItemListQuery, WorkItemListResponse, WorkItemListRowDto};
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, workspace_scope, DbRejectable};
+use crate::routes::work_item_flow::load_flow_views_in_tx;
 use crate::routes::work_item_handoffs::{
     load_pending_handoffs_for_items_in_tx, settle_work_item_db,
 };
 use crate::routes::work_items::{
-    dto, parse_number, work_session, ItemRow, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE, VISIBLE_ITEM,
+    dto, parse_number, project_of, visible_item_sql, withhold_message_title, work_session, ItemRow,
+    Reach, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE,
 };
 use crate::AppState;
 
@@ -73,8 +79,11 @@ const BY_AGENT: &str = "EXISTS (SELECT 1 FROM agent_run r \
    WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id \
      AND ($8::uuid[] IS NULL OR r.channel_id = ANY($8)))";
 
+/// A project's item no person has accepted yet (ADR-0236 D8). Always false on a channel's item.
+const PROPOSAL: &str = "(w.project_id IS NOT NULL AND w.accepted_at IS NULL)";
+
 /// The filters, shared by the page and the counts. `$3` mine, `$4` assignee, `$5` channel, `$6` doer,
-/// `$7` dot, `$8` connection channel restriction. 「내 작업」 is the assignee today; the participants join it with W9-A1's table.
+/// `$7` dot, `$8` connection channel restriction, `$9` project. 「내 작업」 is the assignee today; the participants join it with W9-A1's table.
 fn filters() -> String {
     format!(
         " AND (NOT $3 OR w.assignee_member_id = $2) \
@@ -82,7 +91,8 @@ fn filters() -> String {
           AND ($5::uuid IS NULL OR w.home_channel_id = $5) \
           AND ($6::text IS NULL OR ({BY_AGENT}) = ($6 = 'agent')) \
           AND ($7::text IS NULL OR {ACTIVITY} = $7) \
-          AND ($8::uuid[] IS NULL OR w.home_channel_id = ANY($8))"
+          AND (w.project_id IS NOT NULL OR $8::uuid[] IS NULL OR w.home_channel_id = ANY($8)) \
+          AND ($9::uuid IS NULL OR w.project_id = $9)"
     )
 }
 
@@ -92,6 +102,7 @@ pub(crate) struct ListFilter {
     pub mine: bool,
     pub assignee: Option<Uuid>,
     pub channel: Option<Uuid>,
+    pub project: Option<Uuid>,
     pub doer: Option<&'static str>,
     pub dot: Option<&'static str>,
     pub done: bool,
@@ -104,6 +115,7 @@ impl ListFilter {
         !self.mine
             && self.assignee.is_none()
             && self.channel.is_none()
+            && self.project.is_none()
             && self.doer.is_none()
             && self.dot.is_none()
             && !self.done
@@ -111,7 +123,7 @@ impl ListFilter {
 
     /// FNV-1a over the canonical query; it only tells queries apart, it guards nothing.
     fn fingerprint(&self) -> String {
-        let canonical = format!(
+        let mut canonical = format!(
             "v1|{}|{}|{}|{}|{}|{}",
             if self.mine { "mine" } else { "team" },
             self.assignee.map(|id| id.to_string()).unwrap_or_default(),
@@ -120,6 +132,10 @@ impl ListFilter {
             self.dot.unwrap_or(""),
             if self.done { "done" } else { "open" },
         );
+        // Only when asked for, so every cursor handed out before this filter still reads.
+        if let Some(project) = self.project {
+            canonical.push_str(&format!("|project={project}"));
+        }
         let hash = canonical.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
             (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
         });
@@ -190,6 +206,7 @@ pub(crate) fn parse_list_query(
         mine,
         assignee,
         channel: uuid_param(query.channel.as_deref(), "channel")?,
+        project: uuid_param(query.project.as_deref(), "project")?,
         doer: one_of(query.doer.as_deref(), &["person", "agent"], "doer")?,
         dot: one_of(
             query.dot.as_deref(),
@@ -207,16 +224,17 @@ pub(crate) async fn list_in_tx(
     workspace_id: Uuid,
     viewer: Uuid,
     filter: &ListFilter,
-    channels: Option<&[Uuid]>,
+    reach: Reach<'_>,
     before: Option<i64>,
     limit: i64,
 ) -> DbRejectable<(Vec<(ItemRow, String)>, WorkItemCountsDto)> {
     let filters = filters();
+    let visible = visible_item_sql(reach);
     let page_sql = format!(
-        "SELECT {ITEM_COLUMNS}, {ACTIVITY} AS activity {VISIBLE_ITEM}{filters} \
-           AND (CASE WHEN $9 THEN w.state <> 'open' ELSE w.state = 'open' END) \
-           AND ($10::bigint IS NULL OR w.number < $10) \
-         ORDER BY w.number DESC LIMIT $11"
+        "SELECT {ITEM_COLUMNS}, {ACTIVITY} AS activity {visible}{filters} \
+           AND (CASE WHEN $10 THEN w.state <> 'open' ELSE w.state = 'open' END) \
+           AND ($11::bigint IS NULL OR w.number < $11) \
+         ORDER BY w.number DESC LIMIT $12"
     );
     let rows = sqlx::query(&page_sql)
         .bind(workspace_id)
@@ -226,7 +244,8 @@ pub(crate) async fn list_in_tx(
         .bind(filter.channel)
         .bind(filter.doer)
         .bind(filter.dot)
-        .bind(channels)
+        .bind(reach.channels())
+        .bind(filter.project)
         .bind(filter.done)
         .bind(before)
         .bind(limit + 1)
@@ -240,6 +259,7 @@ pub(crate) async fn list_in_tx(
     let mut page = Vec::with_capacity(rows.len());
     for row in &rows {
         let mut item = <ItemRow as sqlx::FromRow<_>>::from_row(row)?;
+        let admin = admin && project_of(&item).is_none();
         if !(admin || item.5 == viewer || item.9 == viewer) {
             item.11 = None;
             item.12 = None;
@@ -248,7 +268,7 @@ pub(crate) async fn list_in_tx(
     }
     let count_sql = format!(
         "SELECT count(*) FILTER (WHERE w.state = 'open'), count(*) FILTER (WHERE w.state <> 'open') \
-         {VISIBLE_ITEM}{filters}"
+         {visible}{filters} AND NOT {PROPOSAL}"
     );
     let (open, done): (i64, i64) = sqlx::query_as(&count_sql)
         .bind(workspace_id)
@@ -258,7 +278,8 @@ pub(crate) async fn list_in_tx(
         .bind(filter.channel)
         .bind(filter.doer)
         .bind(filter.dot)
-        .bind(channels)
+        .bind(reach.channels())
+        .bind(filter.project)
         .fetch_one(&mut *conn)
         .await?;
     let counts = WorkItemCountsDto {
@@ -284,6 +305,7 @@ pub async fn list(
         && (query.view.is_some()
             || query.assignee.is_some()
             || query.channel.is_some()
+            || query.project.is_some()
             || query.doer.is_some()
             || query.dot.is_some()
             || query.group.is_some())
@@ -306,7 +328,9 @@ pub async fn list(
             .ok_or_else(|| ApiError::bad_request("limit must be 1...100"))?,
     };
     let task_filter = filter.clone();
-    let (rows, counts, mut pending) = settle_work_item_db(
+    let connection = dev.clone();
+    let projects = state.projects_enabled;
+    let (rows, counts, mut pending, flows) = settle_work_item_db(
         "work_items.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -315,7 +339,7 @@ pub async fn list(
                     workspace_id,
                     viewer,
                     &task_filter,
-                    dev.as_ref().and_then(|id| id.channel_ids.as_deref()),
+                    Reach::of(projects, dev.as_ref()),
                     before,
                     limit,
                 )
@@ -324,13 +348,19 @@ pub async fn list(
                     Ok(found) => found,
                     Err(refusal) => return Ok(Err(refusal)),
                 };
+                let shown = || rows.iter().take(limit as usize).map(|(row, _)| row);
+                let of_projects: Vec<Uuid> = shown()
+                    .filter(|row| project_of(row).is_some())
+                    .map(|row| row.0)
+                    .collect();
+                let flows = load_flow_views_in_tx(conn, workspace_id, &of_projects).await?;
                 if dev.is_some() {
-                    return Ok(Ok((rows, counts, Default::default())));
+                    return Ok(Ok((rows, counts, Default::default(), flows)));
                 }
-                let ids: Vec<Uuid> = rows.iter().take(limit as usize).map(|(r, _)| r.0).collect();
+                let ids: Vec<Uuid> = shown().map(|row| row.0).collect();
                 let pending =
                     load_pending_handoffs_for_items_in_tx(conn, workspace_id, &ids).await?;
-                Ok(Ok((rows, counts, pending)))
+                Ok(Ok((rows, counts, pending, flows)))
             })
         })
         .await,
@@ -341,8 +371,14 @@ pub async fn list(
         .take(limit as usize)
         .map(|(row, activity)| {
             let handoff = pending.remove(&row.0);
+            let flow = flows.get(&row.0);
             WorkItemListRowDto {
-                item: dto(row, handoff),
+                item: dto(
+                    withhold_message_title(row, &principal, connection.as_ref()),
+                    handoff,
+                    flow,
+                    viewer,
+                ),
                 activity,
             }
         })
@@ -442,23 +478,29 @@ mod tests {
         let item = WorkItemDto {
             created_via: Some("dev".into()),
             closed_via: None,
+            title_source: Some("message".into()),
             id: id.clone(),
             number: 1,
             title: "t".into(),
-            home_channel_id: id.clone(),
+            home_channel_id: Some(id.clone()),
+            project_id: None,
+            priority: None,
+            proposal: false,
             state: "done".into(),
             assignee_member_id: id.clone(),
             doer_member_id: Some(id.clone()),
             requested_by_member_id: id.clone(),
             on_behalf_of_member_id: id.clone(),
             created_by_member_id: id.clone(),
-            created_at_ms: 1,
+            created_at_ms: Some(1),
             closed_at_ms: Some(2),
             closed_by_member_id: Some(id.clone()),
             open_status: Some("planned".into()),
             due_date: Some("2026-12-14".into()),
             description: Some("d".into()),
             pending_handoff: None,
+            milestone_id: None,
+            flow: None,
         };
         let page = serde_json::to_value(WorkItemListResponse {
             work_items: vec![WorkItemListRowDto {
@@ -491,6 +533,7 @@ mod tests {
                 "createdAtMs",
                 "createdVia",
                 "closedVia",
+                "titleSource",
                 "closedAtMs",
                 "closedByMemberId",
                 "openStatus",

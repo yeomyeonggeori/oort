@@ -149,7 +149,7 @@ describe("세션 표면이 말할 것", () => {
       SESSION
     );
     expect(notice?.outcome).toBeNull();
-    expect(notice?.detail).toBe("에이전트가 이 세션에서 다시 실행됩니다.");
+    expect(notice?.detail).toBe("에이전트가 이 세션에서 다시 실행돼요.");
     expect(controlWindowLabel(notice!)).toBe("종료됨");
   });
 

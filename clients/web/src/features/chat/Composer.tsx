@@ -1,11 +1,11 @@
 import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
-import { ComposerExpressionSuggest, type ExpressionSuggestHandle } from "@/features/expressions/ComposerExpressionSuggest";
+import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
 import { useExpressions } from "@/features/expressions/context";
-import { useExpressionSuggest } from "@/features/expressions/useExpressionSuggest";
-import { isKeywordOnlyInput } from "@momo/core/features/expressions/suggest";
+import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import type { Expression } from "@momo/core/features/expressions/types";
 import { dmAdmissionCandidates, dmAdmissionHint } from "@momo/core/features/agents/dmAdmission";
 import {
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -21,7 +21,6 @@ import type {
   RosterMember,
 } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
-import { applyKeyboardModality } from "@/design/focusModality";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
 import type { Directory } from "@/features/workspace/useWorkspace";
@@ -136,6 +135,8 @@ import {
 } from "@/features/chat/composerFormat";
 import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { canOpenChannelAgentInvite } from "@momo/core/features/hostedAgents/quickAdd";
+import { AddChannelMemberOpenContext } from "@/features/channels/useAddChannelMember";
 
 // =============================================================================
 // Composer (R-1 §3). Send plus the @mention skeleton. ↵ sends, ⇧↵ is a line
@@ -425,16 +426,17 @@ export function Composer({
     text,
     paused: offline,
   });
-  // 글을 치다 0.3초 멈추면 입력창 위에 맞는 이모티콘·GIF 추천이 뜬다(#5476). 맞추기는 기기 안에서만 한다(네트워크 없음). 이미 미리 본 그림이 있거나(큰 그림은 하나),
+  // 치는 동안 입력창 위에 맞는 이모티콘·GIF 추천이 뜬다(#5476 → #8109). 맞추기는 기기 안에서만 한다(네트워크 없음). 이미 미리 본 그림이 있거나(큰 그림은 하나),
   // 오프라인이거나(그림을 받을 수 없다), 멘션·채널·`:` 후보나 `/` 명령을 치는 중이면(`autocomplete.kind`) 줄이 서지 않는다.
-  const suggestRef = useRef<ExpressionSuggestHandle>(null);
-  // 줄은 **방금 친 낱말**(캐럿 바로 앞 낱말)이 키워드일 때만 선다(#5602 M1): 캐럿은 0.3초 쉼이 끝나는 순간 입력칸에서 읽는다.
-  const suggest = useExpressionSuggest({
+  const suggest = useComposerSuggest({
     workspaceId,
     channelId,
     text,
-    readCaret: () => inputRef.current?.selectionStart ?? null,
+    inputRef,
     enabled: !offline && pendingExpression === null && autocomplete.kind === null && parseSlashCommand(text) === null,
+    replaceValue: autocomplete.replaceValue,
+    pending: pendingExpression,
+    setPending: setPendingExpression,
   });
   // 키 배치 설명이 아직 필요한가 (감사 M-7). 이 기기에서 ↵로 한 번 보내면 꺼진다.
   const keysHintNeeded = useSendHintNeeded();
@@ -472,6 +474,17 @@ export function Composer({
   // 송신은 레일이 살아 있을 때만 한다. 소켓이 죽어 있으면 발행은 REST로 나가지만
   // 아무도 그것을 구독하고 있지 않으므로, 그 요청은 서버 rate limit만 먹는다.
   const me = session.member.id;
+  const openAddMember = useContext(AddChannelMemberOpenContext);
+  const viewerMember = memberFor(directory, me);
+  const viewerRole =
+    viewerMember?.kind === "human" && viewerMember.status === "active"
+      ? viewerMember.role
+      : undefined;
+  const canMentionInviteAgent =
+    openAddMember !== null &&
+    channel !== null &&
+    channel !== undefined &&
+    canOpenChannelAgentInvite(viewerRole, channel.kind, channel.archivedAtMs !== undefined);
   const typing = useTypingSend(workspaceId, channelId, { enabled: railLive });
   const typists = useTypists({
     channelId,
@@ -603,13 +616,15 @@ export function Composer({
         channelId: string;
         text: string;
         slot?: number;
+        extends?: string;
       }>).detail;
       if (!detail) return;
       if (detail.slot !== undefined && detail.slot !== accountSlot) return;
       if (detail.workspaceId !== workspaceId || detail.channelId !== channelId) {
         return;
       }
-      if (textRef.current.trim() !== "") return;
+      // 쓰던 글은 덮지 않는다. 지금 글 뒤에 이은 것(`extends`)만 받는다.
+      if (textRef.current.trim() !== "" && textRef.current !== detail.extends) return;
       setText(detail.text);
       setAutocompleteCaret(detail.text.length);
       closeAutocomplete();
@@ -800,36 +815,6 @@ export function Composer({
     inputRef.current?.focus();
   }
 
-  /** 미리 본 이모티콘을 치운다(✕·Esc). 눌린 ✕가 사라지므로 포커스는 입력칸이 받는다. */
-  function dismissExpressionPreview() {
-    setPendingExpression(null);
-    inputRef.current?.focus();
-  }
-
-  /**
-   * 추천 줄의 그림을 눌렀다: 입력창 위 미리 보기에 올린다. **보내지 않는다** - 보내는 것은 보내기 한 번이다. 눌린 그림이 사라지므로 포커스는 입력칸이 받는다.
-   * 글이 그 낱말뿐이면(「ㅋㅋㅋㅋ!!」, 코어 `isKeywordOnlyInput`) 글을 지워 그림으로 **바꾼다**: 보내면 글 없이 그림만 간다(#5588). 낱말이 문구 안에 있으면 글은 그대로 두고
-   * 그림을 **더한다**(보내기 한 번이 그림 → 글). 지우는 길은 멘션을 고를 때와 같은 `replaceValue`(글·캐럿·초안을 함께 비운다)다.
-   */
-  function pickSuggestion(item: Expression) {
-    if (isKeywordOnlyInput(text, item)) autocomplete.replaceValue("", 0);
-    setPendingExpression(item);
-    suggest.close();
-    inputRef.current?.focus();
-  }
-
-  /** 추천 줄의 ✕: 줄을 띄운 낱말 하나를 이 대화에서 끈다(#5602 M2). */
-  function muteSuggestion() {
-    suggest.mute();
-    inputRef.current?.focus();
-  }
-
-  /** 추천 줄의 Esc: 줄을 닫고 다음 키워드까지 닫아 둔다(#5602 M1). 쓴 글도 끈 낱말도 그대로다. */
-  function dismissSuggestion() {
-    suggest.close();
-    inputRef.current?.focus();
-  }
-
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     // 예약 요청이 나는 동안은 보내기도 잠긴다: 같은 글이 일반 메시지와 예약으로 둘 다 나가면 안 된다.
@@ -838,6 +823,7 @@ export function Composer({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    suggest.onKeyDown();
     // Self-healing: only Enter and Tab can be the key that commits a
     // composition, so any other key proves we are past one. Without this a
     // composition ended by something other than a keystroke (clicking send
@@ -875,7 +861,7 @@ export function Composer({
         // 입력칸 위에 지울 것이 있다: 링크 카드(저절로 떴다) 또는 미리 본 이모티콘(일부러 골랐다). Esc 는 링크 카드 → 이모티콘 → 인용 차례로 하나씩 치운다.
         previewOpen: linkPreview.cards.length > 0 || pendingExpression !== null,
         // #5476 - 입력칸 위 이모티콘 추천 줄. Esc 는 이 줄을 먼저 닫고, ↑ 는 (캐럿이 첫 줄이면) 이 줄로 들어간다. Enter 는 이 줄과 상관없이 보내기다.
-        suggestOpen: suggest.open,
+        ...suggest.keys(),
         // 캐럿이 첫 **화면** 줄일 때만(#5489 M1): 길게 감긴 한 문단의 아래 줄에서는 ↑ 가 글 안에서 움직인다. 재는 일은 거울을 만들어 배치를 읽는 것이라 함수로 넘기고,
         // 코어가 줄이 떠 있는 맨 ↑ 에서만 부른다.
         caretOnFirstLine: () => caretOnFirstVisualLine(event.currentTarget),
@@ -884,7 +870,8 @@ export function Composer({
       }
     );
 
-    if (autocomplete.handleIntent(intent)) {
+    // 멘션 목록 다음이 추천 줄(Esc 닫기 · ↑ 들어가기), 그 다음이 링크 카드·미리 본 이모티콘·인용이다(`composerKeys.ts`가 순서와 이유를 적는다).
+    if (autocomplete.handleIntent(intent) || suggest.handleIntent(intent)) {
       event.preventDefault();
       return;
     }
@@ -901,24 +888,11 @@ export function Composer({
         }
         return;
       }
-      case "suggest-dismiss":
-        // 멘션 목록 다음, 링크 카드·미리 본 이모티콘·인용 앞이다(`composerKeys.ts`가 순서와 이유를 적는다). 줄만 닫는다.
-        event.preventDefault();
-        dismissSuggestion();
-        return;
-      case "suggest-focus":
-        event.preventDefault();
-        // ↑ 는 글 입력 칸 안의 키라 모달리티 표지(`focusModality.ts`)가 키보드로 올리지 않는다: 마우스로 입력칸에 들어온 사람은 표지가 「포인터」인 채로
-        // 줄에 들어가고, 포인터 표지는 첫 칸의 초점 링을 걷는다(#5602 M4, 실측 `outline: none`). 여기서는 ↑ 가 캐럿이 아니라 초점을 옮긴 키보드 탐색이다 —
-        // 라이트박스(#5275)처럼 옮기기 전에 표지를 올린다.
-        applyKeyboardModality(document);
-        suggestRef.current?.focus();
-        return;
       case "preview-dismiss":
         // 멘션 목록 다음, 인용 앞이다(`composerKeys.ts`가 순서와 이유를 적는다). ✕와 같은 선택이다. 링크 카드가 먼저, 없으면 미리 본 이모티콘이다.
         event.preventDefault();
         if (linkPreview.cards.length > 0) dismissLinkPreview();
-        else dismissExpressionPreview();
+        else suggest.dismissPreview();
         return;
       case "edit-last":
         // 열었을 때만 키를 먹는다. 고칠 글이 없으면 ↑ 는 textarea 의 것으로 남는다(빈 입력칸이라 눈에 보이는 일이 없다).
@@ -968,16 +942,7 @@ export function Composer({
     >
       {/* 이모티콘 추천 줄(#5476)은 **독의 첫 자식**이다(#5489 H1): 줄의 기준 상자(높이 0)가 독 맨 위에 서야 줄이 아래의 레일·예약 배너·상태 줄·링크 카드·미리 보기를
           덮지 않고 대화 목록 위에만 뜬다. 입력 폼 안에 두면 폼 앞의 그 줄들 위로 떨어진다. 절대 위치라 줄이 서고 져도 독·입력창은 움직이지 않는다. */}
-      {suggest.open && (
-        <ComposerExpressionSuggest
-          ref={suggestRef}
-          items={suggest.items}
-          onPick={pickSuggestion}
-          onMute={muteSuggestion}
-          onDismiss={dismissSuggestion}
-          onReturn={() => inputRef.current?.focus()}
-        />
-      )}
+      <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} />
       {/* 인용 칩(ADR-0148)은 카드 안 맥락 띠로 옮겼다(#4317). 읽는 순서는 그대로 맥락 -> 처리 -> 입력이다.
           첨부 줄(ADR-0151 D2)도 이제 입력 카드 **안**, 글 칸 바로 위에 선다(#5200). */}
       {/* 입력창 바로 위: 이번 메시지에 무엇이 적용되는지가 글을 쓰는 자리에서
@@ -1072,7 +1037,7 @@ export function Composer({
         <ComposerExpressionPreview
           expression={livePending ?? pendingExpression}
           gone={expressionGone}
-          onCancel={dismissExpressionPreview}
+          onCancel={suggest.dismissPreview}
         />
       )}
       <form
@@ -1111,6 +1076,36 @@ export function Composer({
           status={autocomplete.status}
           offline={autocomplete.offline}
           onRetry={autocomplete.retryCatalog}
+          mentionFooter={
+            canMentionInviteAgent && channel && openAddMember
+              ? {
+                  label: formatMessage("hostedAgents.quickAdd.mentionAddRow"),
+                  hint: formatMessage("hostedAgents.quickAdd.mentionAddHint"),
+                  testId: "composer-mention-add-agent",
+                  onPress: () => {
+                    const savedCaret = inputRef.current?.selectionStart ?? text.length;
+                    openAddMember({
+                      id: channelId,
+                      name: channel.name ?? channelLabel,
+                      kind: channel.kind === "private" ? "private" : "public",
+                      initialTab: "agents",
+                      opener: inputRef.current,
+                      onAfterClose: () => {
+                        requestAnimationFrame(() => {
+                          const input = inputRef.current;
+                          if (!input) return;
+                          input.focus();
+                          const pos = Math.min(savedCaret, input.value.length);
+                          input.setSelectionRange(pos, pos);
+                          autocomplete.setCaret(pos);
+                          autocomplete.reopen();
+                        });
+                      },
+                    });
+                  },
+                }
+              : undefined
+          }
         />
         <ComposerCard
           testIdPrefix="composer"
@@ -1233,6 +1228,7 @@ export function Composer({
             // 그래서 접힌 줄까지 함께 자란다.
             rows={MIN_ROWS}
             onChange={(event) => {
+              if (suggest.onChange(event)) return;
               const next = event.target.value;
               autocomplete.onTextChange(next, event.target.selectionStart ?? 0);
               // 초안은 **입력마다** 남는다. 디바운스를 걸지 않는 이유는 이 저장이
@@ -1260,9 +1256,12 @@ export function Composer({
             // guard to the single keystroke that can sit between those two events.
             onCompositionStart={() => {
               compositionEndedAtRef.current = null;
+              suggest.onCompositionStart();
             }}
+            onCompositionUpdate={suggest.onCompositionUpdate}
             onCompositionEnd={() => {
               compositionEndedAtRef.current = Date.now();
+              suggest.onCompositionEnd();
             }}
             onKeyUp={() => {
               compositionEndedAtRef.current = null;
@@ -1272,6 +1271,7 @@ export function Composer({
             // it must not still be raised when the caret comes back.
             onBlur={(event) => {
               compositionEndedAtRef.current = null;
+              suggest.onBlur();
               format.onBlur(event);
             }}
             // 빈 상자는 **어디로 가는지**와 **@가 무엇인지**를 함께 말한다

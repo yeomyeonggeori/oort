@@ -116,6 +116,7 @@ fn connection() -> HostedAgentConnectionDto {
         created_at_ms: 1,
         updated_at_ms: 1,
         authorization_expires_at_ms: None,
+        invite_id: None,
         doorbell_url: None,
         doorbell_secret_masked: None,
         doorbell_last_fired_at_ms: None,

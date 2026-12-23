@@ -39,7 +39,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeDedicatedRunner": [
     {
       "type": 0,
-      "value": "專用執行環境"
+      "value": "專用伺服器"
     }
   ],
   "aiHub.agents.placeExternalConnection": [
@@ -73,7 +73,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.placeSharedRunner": [
     {
       "type": 0,
-      "value": "共用執行器"
+      "value": "伺服器"
     }
   ],
   "aiHub.agents.rosterForbiddenDetail": [
@@ -142,12 +142,6 @@ export const catalog: MessageCatalog = {
       "value": "成員的代理"
     }
   ],
-  "aiHub.agents.tagline": [
-    {
-      "type": 0,
-      "value": "透過 @ 呼叫的 AI 成員。選擇代理即可檢視其個人資料與歷史記錄。"
-    }
-  ],
   "aiHub.attention.summaryUnsetDetail": [
     {
       "type": 0,
@@ -191,7 +185,7 @@ export const catalog: MessageCatalog = {
   "aiHub.command.teamKeysStatus": [
     {
       "type": 0,
-      "value": "前往團隊 API 金鑰"
+      "value": "前往模型與金鑰"
     }
   ],
   "aiHub.create.externalTitle": [
@@ -228,12 +222,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "優先 AI"
-    }
-  ],
-  "aiHub.defaults.footPersonal": [
-    {
-      "type": 0,
-      "value": "你可以為個人功能選擇自己的訂閱。團隊代理絕不會使用。"
     }
   ],
   "aiHub.defaults.footTeam": [
@@ -344,16 +332,68 @@ export const catalog: MessageCatalog = {
       "value": "將外部執行的代理新增為成員。連線資訊僅在核發後顯示一次。"
     }
   ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "Webhook 已移至「AI › 外部連線 › 傳入 Webhook」。"
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "在頻道中接收外部服務的通知。"
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "傳入 Webhook"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
+  "aiHub.externalRow.outgoingDetail2": [
+    {
+      "type": 0,
+      "value": "不會傳送私訊、群組私訊或機密頻道。"
+    }
+  ],
   "aiHub.externalRow.outgoingSettingsLine": [
     {
       "type": 0,
-      "value": "事件訂閱已移至「AI › 外部連線 › 傳送到外部的通知」。"
+      "value": "事件訂閱已移至「AI › 外部連線 › 傳出 Webhook」。"
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "將工作區中的事件傳送到外部服務。"
     }
   ],
   "aiHub.externalRow.outgoingTitle": [
     {
       "type": 0,
-      "value": "傳送到外部的通知"
+      "value": "傳出 Webhook"
     }
   ],
   "aiHub.glossary.agentMeaning": [
@@ -383,7 +423,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.externalConnectionMeaning": [
     {
       "type": 0,
-      "value": "oort 與其他服務的連線方式，包含應用程式、頻道傳入 URL、傳送到外部的通知以及外部代理。"
+      "value": "oort 與其他服務的連線方式，包含應用程式、傳入 Webhook、傳出 Webhook 與外部代理。"
     }
   ],
   "aiHub.glossary.personalKeyMeaning": [
@@ -410,60 +450,272 @@ export const catalog: MessageCatalog = {
       "value": "團隊 API 金鑰"
     }
   ],
-  "aiHub.hero.agentBrainPair": [
+  "aiHub.hermes.allLoggedIn": [
+    {
+      "type": 0,
+      "value": "全部已登入"
+    }
+  ],
+  "aiHub.hermes.brain": [
+    {
+      "type": 0,
+      "value": "Hermes 登入的訂閱"
+    }
+  ],
+  "aiHub.hermes.checkAgain": [
+    {
+      "type": 0,
+      "value": "再次檢查"
+    }
+  ],
+  "aiHub.hermes.claudeConfirm": [
+    {
+      "type": 0,
+      "value": "確認並開始"
+    }
+  ],
+  "aiHub.hermes.claudeTerms": [
+    {
+      "type": 0,
+      "value": "此登入使用營運者本人的訂閱，條款責任由營運者承擔。"
+    }
+  ],
+  "aiHub.hermes.historyOther": [
+    {
+      "type": 0,
+      "value": "Hermes 的對話紀錄保存在 Hermes 端。若要清除，請在伺服器上刪除 Hermes 的儲存空間。"
+    }
+  ],
+  "aiHub.hermes.historyRailway": [
+    {
+      "type": 0,
+      "value": "Hermes 的對話紀錄保存在 Hermes 端。若要清除，請在 Railway 刪除 Hermes 服務。"
+    }
+  ],
+  "aiHub.hermes.loggedIn": [
+    {
+      "type": 0,
+      "value": "已登入"
+    }
+  ],
+  "aiHub.hermes.login": [
+    {
+      "type": 0,
+      "value": "登入"
+    }
+  ],
+  "aiHub.hermes.loginDoneNext": [
+    {
+      "type": 0,
+      "value": "現在選擇模型，打個招呼吧。"
+    }
+  ],
+  "aiHub.hermes.loginLoadError": [
+    {
+      "type": 0,
+      "value": "無法載入登入狀態。"
+    }
+  ],
+  "aiHub.hermes.loginLoading": [
+    {
+      "type": 0,
+      "value": "正在載入登入狀態。"
+    }
+  ],
+  "aiHub.hermes.loginNeeded": [
+    {
+      "type": 0,
+      "value": "需要登入"
+    }
+  ],
+  "aiHub.hermes.loginNotCohosted": [
+    {
+      "type": 0,
+      "value": "只能在同一伺服器上連線的 Hermes 代理中登入。"
+    }
+  ],
+  "aiHub.hermes.loginOffline": [
+    {
+      "type": 0,
+      "value": "連線中斷時無法登入。"
+    }
+  ],
+  "aiHub.hermes.loginTitle": [
+    {
+      "type": 0,
+      "value": "登入"
+    }
+  ],
+  "aiHub.hermes.loginWith": [
+    {
+      "type": 0,
+      "value": "登入："
+    },
     {
       "type": 1,
-      "value": "name"
+      "value": "plan"
+    }
+  ],
+  "aiHub.hermes.make": [
+    {
+      "type": 0,
+      "value": "製作"
+    }
+  ],
+  "aiHub.hermes.makeNeedsChatgpt": [
+    {
+      "type": 0,
+      "value": "用 ChatGPT 訂閱登入後即可製作。"
+    }
+  ],
+  "aiHub.hermes.modelAfterLogin": [
+    {
+      "type": 0,
+      "value": "登入後即可選擇模型。"
+    }
+  ],
+  "aiHub.hermes.modelsMissing": [
+    {
+      "type": 0,
+      "value": "還看不到已登入的模型。請重新啟動 Hermes 後重新載入。"
+    }
+  ],
+  "aiHub.hermes.planChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT 訂閱"
+    }
+  ],
+  "aiHub.hermes.planClaude": [
+    {
+      "type": 0,
+      "value": "Claude 訂閱"
+    }
+  ],
+  "aiHub.hermes.reload": [
+    {
+      "type": 0,
+      "value": "重新載入"
+    }
+  ],
+  "aiHub.hermes.relogin": [
+    {
+      "type": 0,
+      "value": "重新登入"
+    }
+  ],
+  "aiHub.hermes.reloginWith": [
+    {
+      "type": 0,
+      "value": "重新登入："
+    },
+    {
+      "type": 1,
+      "value": "plan"
+    }
+  ],
+  "aiHub.hermes.shellCopied": [
+    {
+      "type": 0,
+      "value": "已複製"
+    }
+  ],
+  "aiHub.hermes.shellCopy": [
+    {
+      "type": 0,
+      "value": "複製指令"
+    }
+  ],
+  "aiHub.hermes.shellOther": [
+    {
+      "type": 0,
+      "value": "畫面登入已關閉。請在執行 Hermes 的伺服器終端機登入。"
+    }
+  ],
+  "aiHub.hermes.shellRailway": [
+    {
+      "type": 0,
+      "value": "畫面登入已關閉。請在 Railway 終端機用此指令登入。"
+    }
+  ],
+  "aiHub.hermes.stepDone": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "aiHub.hermes.stepLogin": [
+    {
+      "type": 0,
+      "value": "用訂閱登入"
+    }
+  ],
+  "aiHub.hermes.stepMake": [
+    {
+      "type": 0,
+      "value": "製作表情貼圖"
+    }
+  ],
+  "aiHub.hermes.stepModel": [
+    {
+      "type": 0,
+      "value": "選擇模型"
+    }
+  ],
+  "aiHub.hermes.stepsLabel": [
+    {
+      "type": 0,
+      "value": "開始步驟"
+    }
+  ],
+  "aiHub.hermes.stepTalk": [
+    {
+      "type": 0,
+      "value": "打個招呼"
+    }
+  ],
+  "aiHub.hermes.toolBrowser": [
+    {
+      "type": 0,
+      "value": "瀏覽器"
+    }
+  ],
+  "aiHub.hermes.toolCodeExecution": [
+    {
+      "type": 0,
+      "value": "程式碼執行"
+    }
+  ],
+  "aiHub.hermes.toolsListed": [
+    {
+      "type": 0,
+      "value": "Hermes 的工具清單中有："
+    },
+    {
+      "type": 1,
+      "value": "tools"
     },
     {
       "type": 0,
-      "value": " · "
-    },
+      "value": "。請確認它們已關閉。"
+    }
+  ],
+  "aiHub.hermes.toolTerminal": [
     {
-      "type": 1,
-      "value": "brain"
+      "type": 0,
+      "value": "終端機"
     }
   ],
   "aiHub.hero.answeringTitle": [
     {
       "type": 0,
-      "value": "回應代理"
-    }
-  ],
-  "aiHub.hero.brainExternal": [
-    {
-      "type": 0,
-      "value": "外部服務"
-    }
-  ],
-  "aiHub.hero.brainPersonalKey": [
-    {
-      "type": 0,
-      "value": "個人 API 金鑰"
-    }
-  ],
-  "aiHub.hero.brainSubscription": [
-    {
-      "type": 0,
-      "value": "個人訂閱"
-    }
-  ],
-  "aiHub.hero.brainTeamKey": [
-    {
-      "type": 0,
-      "value": "團隊 API 金鑰"
+      "value": "使用中的代理"
     }
   ],
   "aiHub.hero.cohostedSubtitle": [
     {
       "type": 0,
       "value": "在同一伺服器執行 · 團隊共用"
-    }
-  ],
-  "aiHub.hero.modelHelp": [
-    {
-      "type": 0,
-      "value": "新模型將從下一次回覆開始生效。"
     }
   ],
   "aiHub.hero.modelSelectLabel": [
@@ -475,19 +727,13 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "尚無回應代理。"
+      "value": "目前沒有使用中的代理。"
     }
   ],
   "aiHub.hero.openDm": [
     {
       "type": 0,
       "value": "開啟對話"
-    }
-  ],
-  "aiHub.hero.operatorDecides": [
-    {
-      "type": 0,
-      "value": "回覆使用的模型由伺服器營運者決定。"
     }
   ],
   "aiHub.hero.otherAgents": [
@@ -665,7 +911,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.mockHost": [
     {
       "type": 0,
-      "value": "外部 AI 連線指向了模擬回覆伺服器。"
+      "value": "外部 AI 連線指向了測試用伺服器。"
     }
   ],
   "aiHub.linkDiagnostic.schemeInvalid": [
@@ -720,12 +966,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "開啟記憶"
-    }
-  ],
-  "aiHub.memory.chipChecking": [
-    {
-      "type": 0,
-      "value": "檢查中"
     }
   ],
   "aiHub.memory.chipOff": [
@@ -894,12 +1134,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "請先在此選擇 AI，才會開始建立新的頻道摘要與團隊記憶摘要。"
-    }
-  ],
-  "aiHub.modelsKeys.tableDescription": [
-    {
-      "type": 0,
-      "value": "檢視各功能優先使用的 AI 以及未選擇時的行為。"
     }
   ],
   "aiHub.modelsKeys.tableTitle": [
@@ -1226,28 +1460,6 @@ export const catalog: MessageCatalog = {
       "value": "可見代理"
     }
   ],
-  "aiHub.overview.callableEveryone": [
-    {
-      "type": 0,
-      "value": "任何團隊成員都可呼叫 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
-  "aiHub.overview.callableOnePerson": [
-    {
-      "type": 0,
-      "value": "僅一人可呼叫 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "aiHub.overview.chipChecking": [
     {
       "type": 0,
@@ -1272,17 +1484,6 @@ export const catalog: MessageCatalog = {
       "value": "AI 未確認"
     }
   ],
-  "aiHub.overview.chipKindUnknown": [
-    {
-      "type": 0,
-      "value": "AI 未確認 · "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "aiHub.overview.chipNotConnected": [
     {
       "type": 0,
@@ -1301,28 +1502,6 @@ export const catalog: MessageCatalog = {
       "value": "無法讀取"
     }
   ],
-  "aiHub.overview.countItems": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 項"
-    }
-  ],
-  "aiHub.overview.countPeople": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 個"
-    }
-  ],
   "aiHub.overview.createAgent": [
     {
       "type": 0,
@@ -1339,21 +1518,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "應用程式"
-    }
-  ],
-  "aiHub.overview.externalChipCount": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "aiHub.overview.externalChipStatus": [
@@ -1379,13 +1543,13 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.externalIncoming": [
     {
       "type": 0,
-      "value": "頻道接收位址"
+      "value": "傳入 Webhook"
     }
   ],
   "aiHub.overview.externalOutgoing": [
     {
       "type": 0,
-      "value": "傳送到外部的通知"
+      "value": "傳出 Webhook"
     }
   ],
   "aiHub.overview.modelsDescription": [
@@ -1638,6 +1802,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "還沒有團隊 API 金鑰。團隊代理需要 API 金鑰才能回覆。"
+    }
+  ],
+  "aiHub.teamKeys.emptyTopLine": [
+    {
+      "type": 0,
+      "value": "沒有首選金鑰。只有備用金鑰無法回覆。"
     }
   ],
   "aiHub.teamKeys.hopOff": [

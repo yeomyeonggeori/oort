@@ -406,8 +406,8 @@ function CreateAgentPanel({
             icon={<KeyRound aria-hidden="true" />}
             data-testid="create-agent-credential-note"
           >
-            API 키는 여기에 넣지 않아요. AI 회사 자격증명은 AI 화면의 팀 API 키에서
-            한 번만 등록하고, 에이전트는 그 연결을 통해 실행돼요.
+            API 키는 여기에 넣지 않아요. AI 화면의 팀 API 키에 한 번만 등록하면
+            에이전트가 그 키를 써요.
           </DialogNote>
         </DialogGroup>
 

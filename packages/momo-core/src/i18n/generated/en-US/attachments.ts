@@ -237,7 +237,7 @@ export const catalog: MessageCatalog = {
   "attachments.issue.blocked": [
     {
       "type": 0,
-      "value": "This deployment's security policy blocked the storage address"
+      "value": "This server's security settings blocked the file storage address"
     }
   ],
   "attachments.issue.cameraPermissionDenied": [
@@ -522,6 +522,27 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't load photos and videos"
     }
   ],
+  "attachments.mediaList.limitBytes": [
+    {
+      "type": 0,
+      "value": "You can select up to 300MB at a time"
+    }
+  ],
+  "attachments.mediaList.limitCount": [
+    {
+      "type": 0,
+      "value": "You can select up to "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " items at a time"
+    }
+  ],
   "attachments.mediaList.loading": [
     {
       "type": 0,
@@ -556,6 +577,107 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Try again"
+    }
+  ],
+  "attachments.mediaList.save": [
+    {
+      "type": 0,
+      "value": "Save"
+    }
+  ],
+  "attachments.mediaList.savedDone": [
+    {
+      "type": 0,
+      "value": "Saved "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.savedPartial": [
+    {
+      "type": 0,
+      "value": "Saved "
+    },
+    {
+      "type": 2,
+      "value": "succeeded",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "failed",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " failed"
+    }
+  ],
+  "attachments.mediaList.saveStopped": [
+    {
+      "type": 0,
+      "value": "Saving stopped"
+    }
+  ],
+  "attachments.mediaList.savingProgress": [
+    {
+      "type": 0,
+      "value": "Saving "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.select": [
+    {
+      "type": 0,
+      "value": "Select"
+    }
+  ],
+  "attachments.mediaList.selectedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " selected"
+    }
+  ],
+  "attachments.mediaList.stop": [
+    {
+      "type": 0,
+      "value": "Stop"
+    }
+  ],
+  "attachments.mediaList.tileOrder": [
+    {
+      "type": 0,
+      "value": "Selected #"
+    },
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
     }
   ],
   "attachments.mediaList.tilePhoto": [
@@ -1488,6 +1610,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Applies to this device only."
+    }
+  ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "Trying on · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " left · This device only"
     }
   ],
   "attachments.tray.countLabel": [

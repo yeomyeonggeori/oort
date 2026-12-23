@@ -140,6 +140,11 @@ export const messageKeys = [
   "inbox.reason.run",
   "inbox.reason.threadNewReply",
   "inbox.reason.threadParticipant",
+  "inbox.renotify.metaLine",
+  "inbox.renotify.previewFallback",
+  "inbox.renotify.rowAriaLabel",
+  "inbox.renotify.sectionTitle",
+  "inbox.renotify.sourceMention",
   "inbox.reply.channelPlaceholder",
   "inbox.reply.inputLabel",
   "inbox.reply.quoteLabel",
@@ -204,8 +209,12 @@ export const messageKeys = [
   "inbox.time.hoursAgo",
   "inbox.time.justNow",
   "inbox.time.minutesAgo",
+  "inbox.toolAction.agentPause",
   "inbox.toolAction.fallback",
+  "inbox.toolAction.loginHandoff",
+  "inbox.toolAction.messagePost",
   "inbox.toolAction.sessionEnd",
+  "inbox.toolAction.sessionResume",
   "inbox.toolAction.sessionStart",
   "inbox.workspaceAction.agentRename",
   "inbox.workspaceAction.channelCreate",
@@ -416,6 +425,23 @@ export const argumentSpecs = {
   "inbox.reason.run": {},
   "inbox.reason.threadNewReply": {},
   "inbox.reason.threadParticipant": {},
+  "inbox.renotify.metaLine": {
+    "name": "string",
+    "time": "string"
+  },
+  "inbox.renotify.previewFallback": {},
+  "inbox.renotify.rowAriaLabel": {
+    "actor": "string",
+    "meta": "string",
+    "preview": "string",
+    "section": "string",
+    "source": "string",
+    "time": "string"
+  },
+  "inbox.renotify.sectionTitle": {},
+  "inbox.renotify.sourceMention": {
+    "channel": "string"
+  },
   "inbox.reply.channelPlaceholder": {
     "channel": "string"
   },
@@ -533,8 +559,12 @@ export const argumentSpecs = {
   "inbox.time.minutesAgo": {
     "count": "number"
   },
+  "inbox.toolAction.agentPause": {},
   "inbox.toolAction.fallback": {},
+  "inbox.toolAction.loginHandoff": {},
+  "inbox.toolAction.messagePost": {},
   "inbox.toolAction.sessionEnd": {},
+  "inbox.toolAction.sessionResume": {},
   "inbox.toolAction.sessionStart": {},
   "inbox.workspaceAction.agentRename": {},
   "inbox.workspaceAction.channelCreate": {},
@@ -693,6 +723,11 @@ export interface MessageArgs {
   "inbox.reason.run": Record<string, never>;
   "inbox.reason.threadNewReply": Record<string, never>;
   "inbox.reason.threadParticipant": Record<string, never>;
+  "inbox.renotify.metaLine": { name: string; time: string };
+  "inbox.renotify.previewFallback": Record<string, never>;
+  "inbox.renotify.rowAriaLabel": { actor: string; meta: string; preview: string; section: string; source: string; time: string };
+  "inbox.renotify.sectionTitle": Record<string, never>;
+  "inbox.renotify.sourceMention": { channel: string };
   "inbox.reply.channelPlaceholder": { channel: string };
   "inbox.reply.inputLabel": Record<string, never>;
   "inbox.reply.quoteLabel": Record<string, never>;
@@ -757,8 +792,12 @@ export interface MessageArgs {
   "inbox.time.hoursAgo": { count: number };
   "inbox.time.justNow": Record<string, never>;
   "inbox.time.minutesAgo": { count: number };
+  "inbox.toolAction.agentPause": Record<string, never>;
   "inbox.toolAction.fallback": Record<string, never>;
+  "inbox.toolAction.loginHandoff": Record<string, never>;
+  "inbox.toolAction.messagePost": Record<string, never>;
   "inbox.toolAction.sessionEnd": Record<string, never>;
+  "inbox.toolAction.sessionResume": Record<string, never>;
   "inbox.toolAction.sessionStart": Record<string, never>;
   "inbox.workspaceAction.agentRename": Record<string, never>;
   "inbox.workspaceAction.channelCreate": Record<string, never>;

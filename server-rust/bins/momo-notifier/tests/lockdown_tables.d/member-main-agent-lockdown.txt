@@ -1,0 +1,4 @@
+# member-main-agent-lockdown (#8125; ADR-0239 D7): momo_app alone holds SELECT/INSERT/UPDATE/DELETE, under a policy
+# that binds the owner.
+member_main_agent
+allow member_main_agent momo_app SELECT,INSERT,UPDATE,DELETE

@@ -1,10 +1,13 @@
 import { forwardRef, type ReactNode } from "react";
-import { Loader2, Lock, MoreHorizontal, WifiOff, X } from "lucide-react";
+import { KeyRound, Loader2, Lock, MoreHorizontal, WifiOff, X } from "lucide-react";
+import { teamKeyLogoTool } from "@momo/core/features/ai/aiHubModel";
 import type { AiPillTone } from "@momo/core/features/settings/aiLinkPill";
 import { literalSegments } from "@momo/core/features/settings/teamKeyForm";
 import { cn } from "@/design/lib/cn";
 import { IconButton } from "@/design/ui/icon-button";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { ToolMarkGraphic } from "@/features/aiHub/tools/toolCardParts";
+import { resolveToolLogo } from "@/features/aiHub/tools/toolLogoCatalog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -17,7 +20,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /**
  * 시안 `.pill`. 색만으로 전하지 않는다: 알약 안에 늘 낱말이 있다. 색 갈래와
- * 낱말의 판정은 코어(`aiLinkPill.ts`, #2941)가 정한다.
+ * 낱말의 판정은 코어(`aiLinkPill.ts`, #2941)가 정한다. 그릇은 뜻이 있는 색에만 선다: 보통(`mute`)은 그릇 없는 글자다(#8108).
  */
 export type { AiPillTone } from "@momo/core/features/settings/aiLinkPill";
 
@@ -25,7 +28,7 @@ const PILL_TONE: Record<AiPillTone, string> = {
   ok: "bg-ok-soft text-ok",
   warn: "bg-warn-soft text-warn",
   bad: "bg-danger-soft text-danger",
-  mute: "bg-muted-soft text-ink-muted",
+  mute: "px-0 text-meta font-normal text-ink-muted",
   run: "bg-agent-soft text-agent",
 };
 
@@ -54,20 +57,26 @@ export function AiSource({ children }: { children: ReactNode }) {
   );
 }
 
-/** 시안 `.lg`: 로고 칸. 글자 한두 개를 싣는다(회사 로고 자산은 쓰지 않는다). */
+/** 시안 `.lg`: 로고 칸. 코딩 도구(`tool`)는 공식 표식을, 그 밖은 글자 한두 개를 싣는다. */
 export function AiLogo({
+  tool,
   mark,
   large = false,
   small = false,
 }: {
-  mark: string;
+  /** 공용 코딩 도구 식별자(`LOCAL_TOOL_IDS`). 표식이 있으면 공식 표식, 없으면 `mark` 글자. */
+  tool?: string;
+  mark: ReactNode;
   large?: boolean;
   /** 채팅 연결 카드의 줄(시안 `.lg` 30, #2944). */
   small?: boolean;
 }) {
+  const logo = resolveToolLogo(tool);
   return (
     <span
       aria-hidden="true"
+      data-tool-mark={tool}
+      data-tool-mark-kind={tool ? (logo ? "logo" : "text") : undefined}
       className={cn(
         "grid shrink-0 place-items-center border border-line font-bold text-ink",
         large
@@ -77,7 +86,39 @@ export function AiLogo({
             : "ai-logo rounded-md bg-surface-muted text-meta"
       )}
     >
-      {mark}
+      {logo && tool ? <ToolMarkGraphic tool={tool} logo={logo} /> : mark}
+    </span>
+  );
+}
+
+/**
+ * 팀 AI 키 줄의 회사 표식(#8030). 받아 둔 공식 표식이 있는 회사만 표식을, 없는 회사와 모르는 주소는 같은 칸에 열쇠를 싣는다.
+ * 회사 이름 글이 늘 옆에 있어서 낭독에는 서지 않는다.
+ */
+export function TeamKeyLogo({ baseUrl }: { baseUrl: string }) {
+  return (
+    <AiLogo
+      tool={teamKeyLogoTool(baseUrl) ?? undefined}
+      mark={<KeyRound className="size-4 text-ink-muted" aria-hidden="true" />}
+      small
+    />
+  );
+}
+
+/**
+ * 키 넣기 창의 회사 칩 안 표식(#8030). 고른 칩은 잉크로 채워지므로 표식은 늘 면(`surface`) 위에 선다: 밝게 · 어둡게 판이
+ * 그 바탕에 맞춰 만들어져 있다. 표식이 없는 회사의 칩은 열쇠를 싣는다.
+ */
+export function TeamKeyChipLogo({ baseUrl }: { baseUrl: string }) {
+  const tool = teamKeyLogoTool(baseUrl);
+  const logo = resolveToolLogo(tool ?? undefined);
+  return (
+    <span
+      aria-hidden="true"
+      data-tool-mark={tool ?? undefined}
+      className="grid size-6 shrink-0 place-items-center rounded-full bg-surface text-ink-muted"
+    >
+      {logo && tool ? <ToolMarkGraphic tool={tool} logo={logo} /> : <KeyRound className="size-3" />}
     </span>
   );
 }
@@ -139,19 +180,23 @@ export function AiLineRow({
   children,
   action,
   last = false,
+  flush = false,
   testId,
   surface,
 }: {
   children: ReactNode;
   action?: ReactNode;
   last?: boolean;
+  /** 이미 안쪽이 있는 자리(첫 걸음) 안에서는 좌우를 더 들이지 않는다. */
+  flush?: boolean;
   testId?: string;
   surface?: string;
 }) {
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col gap-3 px-2 py-3 sm:flex-row sm:items-center",
+        "flex min-w-0 flex-col gap-3 py-3 sm:flex-row sm:items-center",
+        !flush && "px-2",
         !last && "border-b border-line"
       )}
       data-testid={testId}
@@ -201,7 +246,8 @@ export const AiAccountRow = forwardRef<
     <div
       className={cn(
         "ai-acct-row cursor-pointer px-2 py-3",
-        selected ? "rounded-md bg-surface-hover" : "border-b border-line hover:bg-surface-hover"
+        "row-wash border-b",
+        selected ? "row-wash-open border-transparent" : "border-line"
       )}
       data-testid={testId}
       data-selected={selected ? "" : undefined}

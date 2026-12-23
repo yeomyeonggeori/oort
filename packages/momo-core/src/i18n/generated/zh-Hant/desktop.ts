@@ -85,5 +85,17 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "縮窄面板"
     }
+  ],
+  "desktop.workSession.backAria": [
+    {
+      "type": 0,
+      "value": "返回工作項"
+    }
+  ],
+  "desktop.workSession.backLabel": [
+    {
+      "type": 0,
+      "value": "工作項"
+    }
   ]
 };

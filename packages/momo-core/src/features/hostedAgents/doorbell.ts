@@ -50,7 +50,7 @@ export const DOORBELL_LEAD =
   "맡긴 일이 쌓일 때 바깥 에이전트를 깨워요. 초인종이 실패해도 일감은 받은함에 그대로 남아요.";
 export const DOORBELL_EMPTY_HEADLINE = "초인종이 아직 없어요.";
 export const DOORBELL_EMPTY_DETAIL =
-  "바깥 에이전트에 webhook 루틴을 만든 뒤, 받은 https 주소와 sender key를 넣으세요.";
+  "바깥 에이전트에 웹훅 루틴을 만든 뒤, 받은 https 주소와 인증 키(sender key)를 넣으세요.";
 /**
  * 초인종 사전 점검 (#3523 · #7467). 서버가 초인종을 켜 뒀는지 읽는 상태·설정 길은 없다.
  * 꺼진 서버는 저장·벨 시험 때 본문 없는 404 로만 답한다(위 머리말). 그래서 켜졌다고 말하지
@@ -58,11 +58,11 @@ export const DOORBELL_EMPTY_DETAIL =
  */
 export const DOORBELL_PRECHECK_HEADLINE = "시작하기 전에 세 가지를 준비해요";
 export const DOORBELL_PRECHECK_NOTE =
-  "서버가 초인종을 켜 뒀는지는 미리 확인할 수 없어요. 저장하거나 벨 시험을 눌러 보면 알 수 있어요.";
+  "이 설치에서 초인종을 쓸 수 있는지는 미리 확인할 수 없어요. 확인되지 않은 설치에서는 등록 양식을 열지 않고, 초인종 없이도 연결과 받은함 전달은 그대로 동작해요.";
 export const DOORBELL_PRECHECK_ITEMS: readonly string[] = [
   "서버 운영자가 MOMO_DOORBELL_ENABLED를 true로 켜 둬야 해요.",
-  "바깥 에이전트에 webhook 루틴을 만들어 둬야 해요.",
-  "루틴이 준 https 주소와 sender key가 있어야 해요.",
+  "바깥 에이전트에 웹훅 루틴을 만들어 둬야 해요.",
+  "루틴이 준 https 주소와 인증 키(sender key)가 있어야 해요.",
 ];
 export const DOORBELL_GATE_OFF_HEADLINE = "이 서버는 초인종이 꺼져 있어요.";
 export const DOORBELL_GATE_OFF_DETAIL =
@@ -83,10 +83,10 @@ export const DOORBELL_UNREGISTER_QUESTION =
 export const DOORBELL_UNREGISTER_CONFIRM = "해제";
 export const DOORBELL_REGISTERED_LIVE = "초인종을 등록했어요.";
 export const DOORBELL_UNREGISTERED_LIVE = "초인종을 해제했어요.";
-export const DOORBELL_URL_LABEL = "webhook 주소";
-export const DOORBELL_URL_REPLACE_LABEL = "새 webhook 주소";
+export const DOORBELL_URL_LABEL = "웹훅 주소";
+export const DOORBELL_URL_REPLACE_LABEL = "새 웹훅 주소";
 export const DOORBELL_SECRET_LABEL = "sender key";
-export const DOORBELL_SECRET_REPLACE_LABEL = "새 sender key";
+export const DOORBELL_SECRET_REPLACE_LABEL = "새 인증 키(sender key)";
 export const DOORBELL_MASK_LABEL = "sender key";
 export const DOORBELL_FIRED_LABEL = "마지막 울림";
 export const DOORBELL_STATUS_LABEL = "마지막 상태";
@@ -217,12 +217,12 @@ export function doorbellSecretIssue(
   if (!trimmed) {
     return formatMessage
       ? formatMessage("settings.doorbell.secretRequired")
-      : "sender key를 입력하세요.";
+      : "인증 키를 입력하세요.";
   }
   if (trimmed.length > DOORBELL_SECRET_MAX) {
     return formatMessage
       ? formatMessage("settings.doorbell.secretTooLong")
-      : "sender key가 너무 길어요.";
+      : "인증 키가 너무 길어요.";
   }
   return null;
 }
@@ -260,6 +260,23 @@ export function doorbellServerState(
   if (gateClosed) return "server_off";
   if (projection !== null) return "registered";
   return "cannot_confirm";
+}
+
+/**
+ * 초인종 등록·교체 양식을 보여 줘도 되는가 (#7989).
+ *
+ * 서버가 `MOMO_DOORBELL_ENABLED=true`로 켜져 있음을 확인한 설치에서만 양식을
+ * 연다. 현재 서버 계약에는 사전 기능 확인 응답이 없으므로, 커넥션 투영에 등록된
+ * 초인종(`registered`)이 내려왔거나 호출부가 명시적으로 사용 가능을 확인한
+ * 경우(`availabilityConfirmed === true`)에만 양식을 보여 준다. 서버 꺼짐
+ * (`server_off`, 빈 404 수신)에서는 언제나 가린다.
+ */
+export function doorbellRegistrationFormVisible(
+  serverState: DoorbellServerState,
+  availabilityConfirmed = false
+): boolean {
+  if (serverState === "server_off") return false;
+  return serverState === "registered" || availabilityConfirmed;
 }
 
 /**

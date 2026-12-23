@@ -78,6 +78,9 @@ beforeAll(async () => {
   // 그 값을 지는데, 여기서 읽으면 시험은 마운트 이후의 동작만 잰다. 훅 한도 60s 는 성능 예산이
   // 아니라 멈춤 감지용(유휴 실측의 ~35배)이다.
   await import("./App");
+  // 화면은 따로 받는 묶음이다(#8029). 같은 까닭으로 여기서 먼저 받는다.
+  const { AppShell, AiHubRoute } = await import("./screens");
+  await Promise.all([AppShell.preload(), AiHubRoute.preload()]);
 }, 60_000);
 
 beforeEach(() => {

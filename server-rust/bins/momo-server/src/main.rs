@@ -82,6 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         memory_read_tools_enabled = config.memory_operator_switches.read_tools_enabled,
         memory_off_server_delivery_enabled =
             config.memory_operator_switches.off_server_delivery_enabled,
+        agent_memory_default_enabled = config.memory_operator_switches.agent_default_enabled,
         // ADR-0234 D3 (#6857): whether GET /metrics is mounted. A boolean — never the token.
         metrics_enabled = config.status.metrics_mounted(),
         status_token_configured = config.status.token.is_some(),
@@ -107,6 +108,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
         rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
         rate_limit_message_search_per_member = config.rate_limit.message_search_per_member_limit,
+        rate_limit_conversation_latest_per_member = config.rate_limit.conversation_latest_per_member_limit,
         rate_limit_photo_model_per_member = config.rate_limit.photo_model_per_member_limit,
         rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
         rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
@@ -303,6 +305,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER",
             config.rate_limit.message_search_per_member_limit,
             "searching workspace or channel messages",
+        ),
+        (
+            "RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER",
+            config.rate_limit.conversation_latest_per_member_limit,
+            "reading the newest line of each conversation",
         ),
         (
             "RATE_LIMIT_PHOTO_MODEL_PER_MEMBER",
@@ -514,6 +521,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_shared_runner_profiles_enabled(
             momo_server::config::shared_runner_profiles_enabled_from_env(),
         )
+        // ADR-0236 WV-2a (#8123): projects ship off until their screens do; exact `true` opens them.
+        .with_projects_enabled(momo_server::config::projects_enabled_from_env())
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
@@ -584,6 +593,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // using the domain-separated 32-byte HMAC-SHA256 preview signing key.
     let state = state
         .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
+        .with_agent_invites_enabled(config.agent_invites_enabled)
         .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
         .with_live_activity_enabled(config.live_activity_enabled)
         .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())
@@ -737,6 +747,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         status_eyes_stop,
     )
     .await;
+    // #8164: a server just installed with a password seats the default identity in its first
+    // workspace here, once, before anyone can sign in. Nothing on any other server or boot.
+    momo_server::routes::default_identity::seat_password_installed_workspace(&state).await;
+    // #8071 (ADR-0222 증보 K7): work items made from runs, on its own one-connection `momo_app` pool.
+    // It runs with the switch off too: the triggers do not know the switch, so somebody has to empty
+    // the list.
+    let (stop_work_items, work_items_stop) = tokio::sync::watch::channel(false);
+    let work_items_pool = momo_db::connect(&momo_db::PoolConfig {
+        max_connections: 1,
+        ..config.db.clone()
+    })
+    .await?;
+    let work_items_task = momo_server::work_item_follow::start(
+        work_items_pool,
+        momo_server::config::work_item_from_run_enabled_from_env(),
+        std::sync::Arc::clone(&state.status_reaction_touched),
+        work_items_stop,
+    )
+    .await;
     let app = build_app(state);
 
     let address: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
@@ -764,6 +793,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // exits keeps its row (the savepoint is never committed), and the next process retries.
         let _ = stop_reclaim.send(true);
         let _ = stop_status_eyes.send(true);
+        let _ = stop_work_items.send(true);
     })
     .await?;
     if let Some(task) = scheduler_task {
@@ -781,6 +811,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .is_err()
         {
             tracing::warn!("the attachment reclaim tick did not stop within 35 seconds");
+        }
+    }
+    if let Some(task) = work_items_task {
+        if tokio::time::timeout(std::time::Duration::from_secs(20), task)
+            .await
+            .is_err()
+        {
+            // The run it was on rolls back whole and its rows are still in the list.
+            tracing::warn!("the work item follow tick did not stop within 20 seconds");
         }
     }
     if let Some(task) = status_eyes_task {

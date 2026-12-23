@@ -259,6 +259,8 @@ jest.mock('expo-file-system', () => {
         state.contents.set(this.uri, copy);
         state.sizes.set(this.uri, copy.length);
       } else {
+        // Node 전역 Buffer(Jest는 Node에서 돈다) — ESLint 환경에는 없어 선언해요.
+        /* global Buffer */
         const encoded = Buffer.from(String(bytes), 'utf8');
         state.contents.set(this.uri, new Uint8Array(encoded));
         state.sizes.set(this.uri, encoded.length);

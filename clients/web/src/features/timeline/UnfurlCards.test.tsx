@@ -144,7 +144,7 @@ describe("UnfurlCards", () => {
     expect(remove).not.toContain("tabindex");
     expect(remove).toContain("data-row-action");
     // 카드 묶음이 이름 있는 그룹(`group/unfurl`)이라 위 규칙이 그 카드 하나에만 걸린다.
-    expect(output).toMatch(/class="group\/unfurl relative isolate flex rounded-md bg-surface-muted"/);
+    expect(output).toMatch(/class="group\/unfurl relative isolate flex max-w-pane-lg rounded-md bg-surface-muted"/);
   });
 
   it("입력칸 미리보기의 ✕ 와 타임라인의 제거 ✕ 는 같은 클래스 한 벌이다(같은 자리·같은 모양, #5328)", () => {

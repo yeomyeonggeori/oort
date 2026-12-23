@@ -1,7 +1,14 @@
 import { effectiveScheme } from "@momo/core/design/themeResolve";
 import { themeCacheKey } from "@momo/core/design/themeCache";
 import { userThemeIdOf, type UserTheme } from "@momo/core/design/userTheme";
-import { getAppearance, releaseUserTheme, systemScheme, themeModes } from "@/design/theme";
+import {
+  getEffectiveAppearance,
+  getPreviewUserTheme,
+  isTryOnActive,
+  releaseUserTheme,
+  systemScheme,
+  themeModes,
+} from "@/design/theme";
 import { getUserTheme, refreshUserThemes } from "@/design/userThemes";
 import { readThemeCache, writeThemeCache, type CacheStorage } from "@/design/themeCache";
 import { registerGlassSourcesResolver } from "@/features/settings/appearance/desktopEffects";
@@ -48,7 +55,7 @@ const THEME_COLOR_SELECTOR = "meta[name='theme-color'][media]";
 
 export function createDerivedApplier(options: DerivedApplierOptions = {}): { sync(): void } {
   // 유리는 지금 모양의 사이드바 띠까지 든 색을 읽는다(#6186): 띠 위 글자 보정이 띠 위 합성을 재야 한다.
-  registerGlassSourcesResolver((ref, signal) => glassSourcesFor(ref, signal, getAppearance().overrides));
+  registerGlassSourcesResolver((ref, signal) => glassSourcesFor(ref, signal, getEffectiveAppearance().overrides));
   /** 이 문서에 꽂아 둔 변수(이름 → 값). */
   const applied = new Map<string, string>();
   // 부트 스크립트가 캐시로 먼저 꽂은 변수도 걷을 수 있게 이름을 받아 둔다. 값은 비워 둔다(부트가 실제로 꽂았는지 모르므로, 다음
@@ -68,29 +75,32 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
     written = null;
   }
 
-  /** 지금 저장소의 외양 한 벌을 문서에 맞춘다. 파생 테마가 아니면 자기가 꽂은 변수를 걷는다. */
+  /** 지금 저장소(또는 입어 보기)의 외양 한 벌을 문서에 맞춘다. 파생 테마가 아니면 자기가 꽂은 변수를 걷는다. */
   function sync(): void {
     const doc = documentOf();
     if (!doc) return;
-    const state = getAppearance();
+    const state = getEffectiveAppearance();
+    const previewing = isTryOnActive();
     // 고른 내 테마가 목록에 없다(다른 탭이 지웠다, 없어진 참조로 열었다): 고른 칸이 빈 채 기본 색으로 서 있지 않게 유효한 테마로
-    // 푼다(외양 저장소의 규칙). 이 탭의 목록만 늦었으면(다른 탭이 만들어 고른 테마의 소식이 아직 닿지 않았다) 저장소를 다시 읽고
-    // 그 테마로 선다: 살아 있는 선택을 풀지 않는다.
+    // 푼다(외양 저장소의 규칙). 입어 보기 중인 메모리 전용 테마는 목록에 없으므로 풀지 않는다(#6245).
     const userId = userThemeIdOf(state.theme);
     if (userId !== null) {
-      let current = getUserTheme(userId);
-      if (!current && refreshUserThemes()) current = getUserTheme(userId);
-      if (!current) {
-        const released = releaseUserTheme(userId, seen.get(userId) ?? null);
-        // 잠금 없이 바로 풀렸으면 풀린 테마로 다시 맞춘다. 잠금을 기다리면 그동안 꽂아 둔 변수를 그대로 두고(기본 색이 번쩍이지 않게),
-        // 풀린 쓰기가 외양 구독으로 이 동기화를 다시 부른다. 끝내 풀리지 않았으면 꽂아 둔 변수만 걷는다(기본 색으로 선다).
-        if (getAppearance().theme !== state.theme) return sync();
-        void released.then(() => {
-          if (getAppearance().theme === state.theme) clear();
-        });
-        return;
+      const previewTheme = getPreviewUserTheme(userId);
+      if (!previewTheme) {
+        let current = getUserTheme(userId);
+        if (!current && refreshUserThemes()) current = getUserTheme(userId);
+        if (!current) {
+          const released = releaseUserTheme(userId, seen.get(userId) ?? null);
+          // 잠금 없이 바로 풀렸으면 풀린 테마로 다시 맞춘다. 잠금을 기다리면 그동안 꽂아 둔 변수를 그대로 두고(기본 색이 번쩍이지 않게),
+          // 풀린 쓰기가 외양 구독으로 이 동기화를 다시 부른다. 끝내 풀리지 않았으면 꽂아 둔 변수만 걷는다(기본 색으로 선다).
+          if (getEffectiveAppearance().theme !== state.theme) return sync();
+          void released.then(() => {
+            if (getEffectiveAppearance().theme === state.theme) clear();
+          });
+          return;
+        }
+        seen.set(userId, current);
       }
-      seen.set(userId, current);
     }
     // 지금 화면의 모드: 한 모드에만 깐 사이드바 띠(#6186)는 그 모드에서만 꽂는다(시스템 모드가 바뀌면 다시 부른다).
     const modes = themeModes(state.theme);
@@ -119,9 +129,8 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
       if (color !== undefined) meta.setAttribute("content", color);
     }
 
-    // 첫 파티 위의 띠는 부트 캐시에 쓰지 않는다(부트는 첫 파티에서 캐시를 읽지 않는다, `themeCache.ts`). 캐시 키는 테마 · 강조색만
-    // 담아서(띠 · 내 테마 내용이 바뀌어도 같은 키) 꽂은 값이 아니라 **쓸 한 벌 전체**로 견준다: 변수가 빠지기만 해도 다시 쓴다.
-    if (out.cacheVars && Object.keys(out.cacheVars).length > 0) {
+    // 첫 파티 위의 띠와 입어 보기 임시 표시는 부트 캐시에 쓰지 않는다(입어 보기는 저장 0건, #6245).
+    if (!previewing && out.cacheVars && Object.keys(out.cacheVars).length > 0) {
       const entry = {
         key: themeCacheKey(DERIVE_ENGINE_VERSION, state),
         vars: out.cacheVars,

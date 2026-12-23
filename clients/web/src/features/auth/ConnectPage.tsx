@@ -43,7 +43,6 @@ import { SecretInput } from "@/design/ui/secret-input";
 import { LanguageChip } from "@/i18n/LanguageChip";
 import { PasswordHelpScreen } from "@/features/recovery/PasswordHelpScreen";
 import { InlineBanner } from "@/features/common/States";
-import { RuntimeBadge } from "@/app/RuntimeBadge";
 import {
   recordFirstRunPending,
   recordFreshSignupFirstRun,
@@ -53,13 +52,12 @@ import { titlebarDragProps } from "@/app/sidebarPane";
 import { UpdateNotice } from "@/features/updates/UpdateNotice";
 import { failureMessageText, type FailureMessage } from "@momo/core/features/auth/failureMessage";
 import { onboardingDots } from "@momo/core/features/onboarding/guide";
-import { ComettoGuide } from "@/features/onboarding/guide/ComettoGuide";
+import { PASSWORD_HELP_EXPRESSION } from "@momo/core/features/auth/passwordHelp";
 import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
 import {
   ONBOARDING_ACTION_CLASS,
   ONBOARDING_FIELD_CLASS,
   OnboardingColumn,
-  OnboardingFrame,
 } from "@/features/onboarding/guide/OnboardingFrame";
 import { useDiscovery } from "./discovery";
 import { OnboardingSlideTransition } from "./OnboardingSlideTransition";
@@ -92,16 +90,19 @@ import { claimHandoff, navigateTo, rememberServerBeforeClaim } from "./claimHand
 import { connectGuide, formatConnectGuide } from "./connectGuide";
 import { LoginNoticeRow, OnboardingFieldBlock, ServerChip } from "./connectParts";
 import { LOGIN_OTHER_WORKSPACE_LABEL_KEY, LOGIN_WORKSPACE_ID_LABEL_KEY } from "./loginWorkspaceEntry";
+import { EntryMenu } from "./scene/EntryMenu";
+import { EntryGuide, EntryScene } from "./scene/EntryScene";
 import { WelcomeStep } from "./WelcomeStep";
 
-// Reading this as: onboarding for internal team users on web+Tauri,
-// density 5/10, motion 2/10.
+// Reading this as: the first screen of oort on web+Tauri, density 3/10, motion 3/10.
 //
 // 로그인 전 온보딩 2.0 (ADR-0193 D7·D10·D11).
 //   D0 welcome  (#2808) 한 칸이 팀 주소·초대 링크·claim 링크를 가른다
 //   D1 sign-in  (#2809) 서버 칩 + 이메일 + 비밀번호. 필수 입력 화면 1
 //   D1′ join    (#2810) 링크가 채운 서버·코드 + 이메일 + 새 비밀번호 + 표시 이름
 // 옛 S0·S1(gateway)·S2(account)·S3(profile) 네 화면을 이 셋으로 합쳤다.
+// 셋과 비밀번호 찾기는 한 장면(`scene/EntryScene`, #8155) 안에서 오른쪽 열만 바뀐다. 코메토는 장면에 하나이고,
+// 상태에 따라 표정만 바뀐다.
 
 type Focus = "entry" | "email" | "password" | "workspace" | "profile-name" | "submit" | "forgot-link";
 
@@ -205,6 +206,8 @@ export function ConnectPage({
   const [pendingFocus, setPendingFocus] = useState<Focus | null>(null);
   // 「비밀번호를 잊으셨나요?」 안내가 로그인 폼을 대신 보이는 중(ADR-0215 D5). 서버를 부르지 않는 화면이다.
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  // ⋯ 「처음 설치했어요」 안내가 첫 화면에 서 있는가(#8155).
+  const [selfHostOpen, setSelfHostOpen] = useState(false);
   // 가입은 됐고 표시 이름 저장만 실패한 상태(fail-forward). 계정이 생겼으므로
   // 이 화면은 더 이상 가입 폼이 아니다: 뒤로가 없고 이메일·비밀번호는 잠긴다.
   const [joined, setJoined] = useState<JoinResponse | null>(null);
@@ -223,6 +226,7 @@ export function ConnectPage({
   const profileNameRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const forgotRef = useRef<HTMLButtonElement>(null);
+  const selfHostRef = useRef<HTMLParagraphElement>(null);
   const profileBusyRef = useRef(false);
   // 요청이 나간 동안의 동기 자물쇠. `busy` state는 다음 렌더에야 서므로, 같은
   // 틱에 겹친 두 제출(더블클릭·Enter 반복)은 state만으로는 못 막는다.
@@ -431,6 +435,12 @@ export function ConnectPage({
     setEntry(serverUrl);
     goTo("welcome");
     focusLater("entry");
+  }
+
+  /** ⋯ 「처음 설치했어요」. 안내는 설치 링크를 넣을 칸이 있는 첫 화면에 선다. */
+  function openSelfHost() {
+    if (step !== "welcome") backToWelcome({ keepInvite: true });
+    setSelfHostOpen(true);
   }
 
   function openRecovery() {
@@ -688,18 +698,12 @@ export function ConnectPage({
     );
   }
 
-  const footer = (
-    <div className="flex justify-end">
-      <RuntimeBadge />
-    </div>
-  );
-
   const chipBase = serverUrl === "" ? `https://${pageHost()}` : serverUrl;
 
   const signInScreen = (
     <OnboardingColumn testId="onboarding-sign-in">
       <div data-onboarding-screen="sign-in" className="contents">
-        <ComettoGuide as="h1" expression={guide.expression} line={guide.line} detail={guide.detail} />
+        <EntryGuide expression={guide.expression} line={guide.line} detail={guide.detail} />
         <ServerChip
           base={chipBase}
           onChange={reauth ? undefined : () => backToWelcome()}
@@ -758,15 +762,78 @@ export function ConnectPage({
               data-testid="login-password"
             />
           </OnboardingFieldBlock>
-          <button
-            type="button"
-            ref={forgotRef}
-            onClick={openRecovery}
-            className="tap-target press self-start rounded-sm text-meta text-ink-muted underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
-            data-testid="login-forgot"
-          >
-            {formatMessage("recovery.help.link")}
-          </button>
+          <div className="entry-links">
+            <button
+              type="button"
+              ref={forgotRef}
+              onClick={openRecovery}
+              className="tap-target press rounded-sm text-meta text-ink-muted underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
+              data-testid="login-forgot"
+            >
+              {formatMessage("recovery.help.link")}
+            </button>
+            {/* 「다시 로그인」은 그 칸의 워크스페이스로만 받는다(ADR-0227 D7): 접어서 비우는 단추를 두지 않는다. */}
+            {!reauth && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (workspaceOpen) {
+                    setWorkspaceOpen(false);
+                    setWorkspace("");
+                  } else {
+                    setWorkspaceOpen(true);
+                  }
+                }}
+                aria-expanded={workspaceOpen}
+                aria-controls="connect-workspace-field"
+                className="tap-target press rounded-sm text-meta text-ink-muted underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
+                data-testid="login-workspace-toggle"
+              >
+                {formatMessage(LOGIN_OTHER_WORKSPACE_LABEL_KEY)}
+              </button>
+            )}
+          </div>
+          {workspaceOpen && (
+            <div id="connect-workspace-field">
+              <OnboardingFieldBlock
+                id="connect-workspace"
+                label={formatMessage(LOGIN_WORKSPACE_ID_LABEL_KEY)}
+                hint={
+                  reauth
+                    ? formatMessage("auth.signIn.reauthWorkspaceHint")
+                    : formatMessage("auth.signIn.workspaceNameHint", {
+                        defaultHint: formatMessage("auth.signIn.defaultWorkspaceHint"),
+                      })
+                }
+                hintId="connect-workspace-hint"
+              >
+                {/* 「다시 로그인」(#6849): 날 ID가 아니라 이 기기 장부의 이름을 보이고 고칠 수 없다. 보내는 값은 그대로 ID다
+                    (장부의 이름은 영문 이름이 아니라서 로그인 칸이 받는 꼴이 아니다). 이름이 없으면 ID를 보인다. */}
+                <Input
+                  id="connect-workspace"
+                  ref={workspaceRef}
+                  className={ONBOARDING_FIELD_CLASS}
+                  value={reauth ? (reauth.workspaceName?.trim() || workspace) : workspace}
+                  readOnly={reauth ? true : undefined}
+                  onChange={(e) => {
+                    if (reauth) return;
+                    setWorkspace(e.target.value);
+                    if (failure && !failure.suggestSignIn) setFailure(null);
+                  }}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={formatMessage("auth.signIn.workspacePlaceholder")}
+                  aria-invalid={workspaceFormatFailed || undefined}
+                  aria-describedby={
+                    workspaceFormatFailed
+                      ? "connect-login-error-message connect-workspace-hint"
+                      : "connect-workspace-hint"
+                  }
+                  data-testid="login-workspace"
+                />
+              </OnboardingFieldBlock>
+            </div>
+          )}
           <RememberEmailToggle
             checked={rememberOn}
             onCheckedChange={(next) => {
@@ -775,69 +842,6 @@ export function ConnectPage({
               setRememberOn(next);
             }}
           />
-          <div className="flex flex-col gap-2">
-            {/* 「다시 로그인」은 그 칸의 워크스페이스로만 받는다(ADR-0227 D7): 접어서 비우는 단추를 두지 않는다. */}
-            {!reauth && (
-            <button
-              type="button"
-              onClick={() => {
-                if (workspaceOpen) {
-                  setWorkspaceOpen(false);
-                  setWorkspace("");
-                } else {
-                  setWorkspaceOpen(true);
-                }
-              }}
-              aria-expanded={workspaceOpen}
-              aria-controls="connect-workspace-field"
-              className="tap-target press self-start rounded-sm text-meta text-ink-muted underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
-              data-testid="login-workspace-toggle"
-            >
-              {formatMessage(LOGIN_OTHER_WORKSPACE_LABEL_KEY)}
-            </button>
-            )}
-            {workspaceOpen && (
-              <div id="connect-workspace-field">
-                <OnboardingFieldBlock
-                  id="connect-workspace"
-                  label={formatMessage(LOGIN_WORKSPACE_ID_LABEL_KEY)}
-                  hint={
-                    reauth
-                      ? formatMessage("auth.signIn.reauthWorkspaceHint")
-                      : formatMessage("auth.signIn.workspaceNameHint", {
-                          defaultHint: formatMessage("auth.signIn.defaultWorkspaceHint"),
-                        })
-                  }
-                  hintId="connect-workspace-hint"
-                >
-                  {/* 「다시 로그인」(#6849): 날 ID가 아니라 이 기기 장부의 이름을 보이고 고칠 수 없다. 보내는 값은 그대로 ID다
-                      (장부의 이름은 영문 이름이 아니라서 로그인 칸이 받는 꼴이 아니다). 이름이 없으면 ID를 보인다. */}
-                  <Input
-                    id="connect-workspace"
-                    ref={workspaceRef}
-                    className={ONBOARDING_FIELD_CLASS}
-                    value={reauth ? (reauth.workspaceName?.trim() || workspace) : workspace}
-                    readOnly={reauth ? true : undefined}
-                    onChange={(e) => {
-                      if (reauth) return;
-                      setWorkspace(e.target.value);
-                      if (failure && !failure.suggestSignIn) setFailure(null);
-                    }}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder={formatMessage("auth.signIn.workspacePlaceholder")}
-                    aria-invalid={workspaceFormatFailed || undefined}
-                    aria-describedby={
-                      workspaceFormatFailed
-                        ? "connect-login-error-message connect-workspace-hint"
-                        : "connect-workspace-hint"
-                    }
-                    data-testid="login-workspace"
-                  />
-                </OnboardingFieldBlock>
-              </div>
-            )}
-          </div>
           {failureBanner()}
           <Button
             ref={submitRef}
@@ -852,7 +856,6 @@ export function ConnectPage({
             {busy ? formatMessage("auth.signIn.submitting") : formatMessage("auth.signIn.submit")}
           </Button>
         </form>
-        {footer}
       </div>
     </OnboardingColumn>
   );
@@ -879,7 +882,7 @@ export function ConnectPage({
   const joinScreen = (
     <OnboardingColumn testId="onboarding-join">
       <div data-onboarding-screen="join" className="contents">
-        <ComettoGuide as="h1" expression={guide.expression} line={guide.line} detail={guide.detail} />
+        <EntryGuide expression={guide.expression} line={guide.line} detail={guide.detail} />
         <ServerChip base={chipBase} />
         {notices}
         <form onSubmit={onJoinSubmit} className="flex flex-col gap-4" noValidate>
@@ -994,7 +997,7 @@ export function ConnectPage({
             {joinSubmitLabel}
           </Button>
           {joined === null && (
-            <p className="break-keep text-center text-meta text-ink-muted" data-testid="join-sign-in-instead">
+            <p className="break-keep text-meta text-ink-muted" data-testid="join-sign-in-instead">
               {formatMessage("auth.join.alreadyHaveAccount")}{" "}
               <button
                 type="button"
@@ -1013,7 +1016,6 @@ export function ConnectPage({
             </p>
           )}
         </form>
-        {footer}
       </div>
     </OnboardingColumn>
   );
@@ -1036,8 +1038,9 @@ export function ConnectPage({
         else enterSignIn(base);
       }}
       sameOriginHint={!requiresServer}
+      selfHostOpen={selfHostOpen}
+      selfHostRef={selfHostRef}
       notices={notices}
-      footer={footer}
     />
   );
 
@@ -1050,11 +1053,11 @@ export function ConnectPage({
   const showBack = step !== "welcome" && joined === null;
 
   return (
-    // overflow-x-clip (#2616)는 `OnboardingFrame`이 진다. 바닥은 새벽하늘 canvas,
-    // 선 없는 56 머리 줄에 뒤로 · 진행 점(#2807) · 언어 칩(#4670). 바닥이 슬라이드 밖이라
-    // 전환 동안 움직이지 않는다. D0은 점이 없어 머리 줄이 창 드래그 자리와 언어 칩으로만 남는다:
-    // 칩은 점이 없어도 셋째 칸(오른쪽 끝)에 서고 D1과 같은 자리다(칸은 tokens.css가 못 박는다, #5101).
-    <OnboardingFrame
+    // 장면(`EntryScene`)은 슬라이드 밖이라 걸음이 바뀌어도 그대로 있고 오른쪽 열만 바뀐다. 56 머리 줄에 뒤로 ·
+    // 진행 점(#2807) · 언어 칩(#4670) · ⋯(#8155). D0은 점이 없다: 끝 칸은 점이 없어도 셋째 칸에 선다(tokens.css, #5101).
+    <EntryScene
+      expression={recoveryOpen ? PASSWORD_HELP_EXPRESSION : guide.expression}
+      screen={recoveryOpen ? "recovery" : joined !== null ? "joined" : step}
       top={
         <header
           className="onboarding-step-chrome"
@@ -1083,7 +1086,16 @@ export function ConnectPage({
             <span />
           )}
           <OnboardingDots dots={dots} />
-          <LanguageChip />
+          <div className="entry-corner">
+            <LanguageChip />
+            {!reauth && joined === null && (
+              <EntryMenu
+                onFirstInstall={openSelfHost}
+                onFirstInstallShown={() => selfHostRef.current?.focus()}
+                disabled={busy || profileBusy}
+              />
+            )}
+          </div>
         </header>
       }
     >
@@ -1101,6 +1113,6 @@ export function ConnectPage({
               : signInScreen
             : joinScreen}
       </OnboardingSlideTransition>
-    </OnboardingFrame>
+    </EntryScene>
   );
 }

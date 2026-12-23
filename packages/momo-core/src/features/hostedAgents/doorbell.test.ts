@@ -16,6 +16,7 @@ import {
   doorbellLastStatusLabel,
   doorbellLastStatusTone,
   doorbellProjection,
+  doorbellRegistrationFormVisible,
   doorbellSecretIssue,
   doorbellServerState,
   doorbellUrlIssue,
@@ -158,11 +159,11 @@ describe("입력 규칙", () => {
   });
 
   it("시크릿은 비면 안 되고 상한을 넘으면 안 된다", () => {
-    expect(doorbellSecretIssue("")).toBe("sender key를 입력하세요.");
-    expect(doorbellSecretIssue("   ")).toBe("sender key를 입력하세요.");
+    expect(doorbellSecretIssue("")).toBe("인증 키를 입력하세요.");
+    expect(doorbellSecretIssue("   ")).toBe("인증 키를 입력하세요.");
     expect(doorbellSecretIssue("crsr_ok")).toBeNull();
     expect(doorbellSecretIssue("x".repeat(4097))).toBe(
-      "sender key가 너무 길어요."
+      "인증 키가 너무 길어요."
     );
   });
 });
@@ -189,7 +190,7 @@ describe("게이트 닫힘과 실패 문구", () => {
       new ApiError(400, "doorbell secret must not be empty")
     );
     expect(empty).toBe(
-      "초인종을 등록하지 못했어요. sender key가 비어 있어요. 값을 넣고 다시 시도하세요."
+      "초인종을 등록하지 못했어요. 인증 키가 비어 있어요. 값을 넣고 다시 시도하세요."
     );
     const notActive = doorbellFailureMessage(
       ko,
@@ -210,7 +211,7 @@ describe("게이트 닫힘과 실패 문구", () => {
       "register",
       new ApiError(400, "webhook URL resolves to a private or reserved address")
     );
-    expect(ssrf).toContain("사설망·예약 대역");
+    expect(ssrf).toContain("사내망 주소라");
     expect(ssrf).not.toContain("private or reserved");
     // 목록 밖 400 은 일반 안내로 떨어지고, 역시 wire 를 되뱉지 않는다.
     const unknown = doorbellFailureMessage(
@@ -218,7 +219,7 @@ describe("게이트 닫힘과 실패 문구", () => {
       "register",
       new ApiError(400, "some future contract message")
     );
-    expect(unknown).toContain("입력값이 서버 계약과 맞지 않아요");
+    expect(unknown).toContain("서버가 입력값을 받지 않았어요");
     expect(unknown).not.toContain("some future contract message");
   });
 
@@ -306,6 +307,16 @@ describe("서버 꺼짐과 확인 불가 구별 및 벨 시험 2단계 판정 (#
         false
       )
     ).toBe("registered");
+  });
+
+  it("쓸 수 있음이 확인되지 않거나 서버가 꺼져 있으면 등록 양식을 가린다 (#7989)", () => {
+    expect(doorbellRegistrationFormVisible("cannot_confirm")).toBe(false);
+    expect(doorbellRegistrationFormVisible("cannot_confirm", false)).toBe(false);
+    expect(doorbellRegistrationFormVisible("server_off", false)).toBe(false);
+    expect(doorbellRegistrationFormVisible("server_off", true)).toBe(false);
+    expect(doorbellRegistrationFormVisible("cannot_confirm", true)).toBe(true);
+    expect(doorbellRegistrationFormVisible("registered", false)).toBe(true);
+    expect(doorbellRegistrationFormVisible("registered", true)).toBe(true);
   });
 
   it("두드림 도착(ok_200)만 있고 lastWorkSignalAtMs가 없으면 읽음 성공은 0건이다", () => {

@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "此工具需要為工作主機登入。請在工作主機專用位置登入。"
+      "value": "要在工作主機上使用此工具，需要另外登入。"
     }
   ],
   "auth.callReady.toolNotAllowed": [
@@ -498,6 +498,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "檢視工作"
+    }
+  ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "推進並交接工作"
     }
   ],
   "auth.devAccessScope.workWrite": [

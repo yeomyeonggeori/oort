@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
@@ -8,7 +9,10 @@ import { WireShapeError } from "../../lib/wire";
 import {
   buildCreateWebhookPayload,
   buildUpdateWebhookPayload,
+  listWebhookReceipts,
+  sendTestWebhookSignal,
 } from "./api";
+import { fetchOutgoingNotificationDeliveries } from "./readonlyApi";
 import {
   AUTOMATION_STAGES,
   buildConfirmationAuditEvents,
@@ -295,7 +299,7 @@ describe("webhookFailureMessage", () => {
   it("carries the network copy this package wrote, which holds no wire text", () => {
     const offline = new NetworkError("unreachable", 15_000);
     const message = webhookFailureMessage(ko, "list", offline);
-    expect(message).toContain("들어오는 주소 목록을 불러오지 못했어요");
+    expect(message).toContain("들어오는 웹훅을 불러오지 못했어요");
     expect(message).toContain(networkErrorMessage(ko, offline));
   });
 
@@ -817,58 +821,126 @@ describe("defaults, PR guards, payloads (no auto-merge) & overlap", () => {
   });
 });
 
-describe("parseInboundDeliveries (max 50, rejections included, 0 body) & test signal (0 jobs, 0 PRs)", () => {
-  it("strips request bodies and secrets, keeps rejections, and caps to 50 newest", () => {
-    const rawDeliveries = Array.from({ length: 60 }, (_, idx) => ({
-      id: `del-${String(idx).padStart(2, "0")}`,
-      receivedAtMs: 1_754_700_000_000 + idx * 1_000,
-      outcome: idx % 3 === 0 ? "rejected" : "accepted",
-      rejectionCode: idx % 3 === 0 ? "payload_too_large" : undefined,
-      payloadBytes: 512 + idx,
-      redactedCount: 2,
-      signalId: idx % 3 === 0 ? undefined : `sig-${idx}`,
-      isTest: idx === 59,
-      body: `TOP_SECRET_BODY_${idx}`,
-      payload: { secret: SECRET },
-      headers: { authorization: `Bearer ${SECRET}` },
-      url: SLACK_URL_TOKEN,
-    }));
+describe("parseInboundDeliveries (max 50, receipts contract, 0 body) & test signal (0 jobs, 0 PRs)", () => {
+  it("reads OpenAPI receipts 0/1/50, preserves same-timestamp rows without id, distinguishes test/rejections, and strips body/url/headers", () => {
+    expect(parseInboundDeliveries({ receipts: [] })).toEqual([]);
+    expect(parseInboundDeliveries({
+      receipts: [{ receivedAtMs: 1_754_700_000_123, outcome: "accepted", bodyBytes: 42, redactedCount: 1, signalId: "00000000-0000-7000-8000-000000000501" }],
+    })).toEqual([
+      { id: "receipt-1754700000123-0", receivedAtMs: 1_754_700_000_123, outcome: "accepted", bodyBytes: 42, redactedCount: 1, signalId: "00000000-0000-7000-8000-000000000501", isTest: false },
+    ]);
+    const outcomes = ["paused", "body_too_large", "rate_limited", "duplicate", "invalid_payload"] as const;
+    const sameTs = parseInboundDeliveries({
+      receipts: [
+        { receivedAtMs: 1_754_700_000_555, outcome: "accepted", bodyBytes: 120, redactedCount: 2, signalId: "sig-a" },
+        { receivedAtMs: 1_754_700_000_555, outcome: "test", bodyBytes: 80, redactedCount: 0 },
+        ...outcomes.map((outcome, i) => ({ receivedAtMs: 1_754_700_000_554 - i, outcome, bodyBytes: 10 + i, redactedCount: 0 })),
+        { receivedAtMs: 1_754_700_000_540, outcome: "unknown_code", bodyBytes: 15, redactedCount: 0 },
+      ],
+    });
+    expect(sameTs).toHaveLength(7);
+    expect(sameTs[0].id).not.toBe(sameTs[1].id);
+    expect(sameTs[0]).toMatchObject({ outcome: "accepted", isTest: false, signalId: "sig-a" });
+    expect(sameTs[1]).toMatchObject({ outcome: "test", isTest: true });
+    expect(sameTs[1].signalId).toBeUndefined();
+    expect(sameTs.filter((r) => r.outcome === "accepted")).toHaveLength(1);
+    expect(sameTs.slice(2).map((r) => [r.outcome, r.rejectionCode])).toEqual(outcomes.map((c) => ["rejected", c]));
 
-    const parsed = parseInboundDeliveries({ deliveries: rawDeliveries });
+    const rawReceipts = Array.from({ length: 60 }, (_, idx) => ({
+      receivedAtMs: 1_754_700_000_000 + idx * 1_000,
+      outcome: idx === 59 ? "test" : idx % 3 === 0 ? "body_too_large" : "accepted",
+      bodyBytes: 512 + idx, redactedCount: 2,
+      ...(idx % 3 === 0 ? {} : { signalId: `sig-${idx}` }),
+      body: `CANARY_BODY_${idx}`, payload: { secret: SECRET },
+      headers: { authorization: `Bearer ${SECRET}` }, url: SLACK_URL_TOKEN,
+    }));
+    const parsed = parseInboundDeliveries({ receipts: rawReceipts });
     expect(parsed).toHaveLength(WEBHOOK_DELIVERY_LOG_LIMIT);
-    expect(parsed[0].id).toBe("del-59");
-    expect(parsed[0].isTest).toBe(true);
-    expect(parsed.some((row) => row.outcome === "rejected" && row.rejectionCode === "payload_too_large")).toBe(
-      true
-    );
+    expect(parsed[0]).toMatchObject({ receivedAtMs: 1_754_700_059_000, outcome: "test", isTest: true, bodyBytes: 571 });
+    expect(parsed.some((row) => row.outcome === "rejected" && row.rejectionCode === "body_too_large")).toBe(true);
     const flat = JSON.stringify(parsed);
-    expect(flat).not.toContain("TOP_SECRET_BODY");
-    expect(flat).not.toContain(SECRET);
-    expect(flat).not.toContain(SLACK_URL_TOKEN);
+    for (const bad of ["CANARY_BODY", SECRET, SLACK_URL_TOKEN, "authorization"]) expect(flat).not.toContain(bad);
   });
 
-  it("validates test signal produces 0 jobs and 0 PRs", () => {
-    expect(
-      parseTestWebhookSignal({
-        signalId: "sig-test-1",
-        messageId: "msg-test-1",
-        testMarker: true,
-        jobsCreated: 0,
-        prsCreated: 0,
-      })
-    ).toEqual({
-      signalId: "sig-test-1",
-      messageId: "msg-test-1",
-      testMarker: true,
-      jobsCreated: 0,
-      prsCreated: 0,
+  it("calls /webhooks/{id}/receipts while keeping outgoing subscription /deliveries unchanged", async () => {
+    const fetchMock = vi.fn(async (_url: unknown, _init?: unknown) =>
+      new Response(JSON.stringify({ receipts: [], deliveries: [] }), { status: 200 })
+    );
+    installCoreHost({
+      apiBase: () => BASE, absoluteApiBase: () => BASE, buildMode: () => "test",
+      session: { getAccessToken: () => "at-unit", getRefreshToken: () => null, getPersistedSession: () => null, applyLogin: () => {}, applyRotation: () => {}, markAuthExpired: () => {}, clearSession: () => {}, accountOrigin: () => BASE },
     });
-    expect(() =>
-      parseTestWebhookSignal({ testMarker: true, jobsCreated: 1, prsCreated: 0 })
-    ).toThrow(WireShapeError);
-    expect(() =>
-      parseTestWebhookSignal({ testMarker: true, jobsCreated: 0, prsCreated: 1 })
-    ).toThrow(WireShapeError);
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await listWebhookReceipts(WORKSPACE, "inst-1");
+      await fetchOutgoingNotificationDeliveries(WORKSPACE, "sub-1");
+      expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${BASE}/v1/workspaces/${WORKSPACE}/webhooks/inst-1/receipts`);
+      expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ cache: "no-store" });
+      expect(String(fetchMock.mock.calls[1]?.[0])).toBe(`${BASE}/v1/workspaces/${WORKSPACE}/event-subscriptions/sub-1/deliveries`);
+    } finally {
+      vi.unstubAllGlobals();
+      resetCoreHost();
+    }
+  });
+
+  it("validates WebhookTestResponse (201, test=true, target ids, messageId/seq) and never copies requestExample", async () => {
+    const [INST_ID, CH_ID, MSG_ID] = ["9a1", "201", "501"].map((n) => `019f9b10-0000-7000-8000-000000000${n}`);
+    const target = { installationId: INST_ID, channelId: CH_ID };
+    const ex = {
+      method: "POST", path: `/v1/webhooks/${WORKSPACE}/${INST_ID}`,
+      headers: { "Content-Type": "application/json", "X-Probe": "HDR_NO_COPY" },
+      body: { text: "Test signal from oort", event_type: "test", probe: "BODY_NO_COPY" },
+    };
+    const valid = { installationId: INST_ID, channelId: CH_ID, messageId: MSG_ID, seq: 12, test: true, requestExample: ex };
+    const parsed = parseTestWebhookSignal(valid, target);
+    expect(parsed).toEqual({
+      installationId: INST_ID, channelId: CH_ID, messageId: MSG_ID, seq: 12, test: true, requestExampleSource: "server_example",
+    });
+    const flat = JSON.stringify(parsed);
+    expect(flat).not.toContain(ex.path);
+    expect(flat).not.toContain("HDR_NO_COPY");
+    expect(flat).not.toContain("BODY_NO_COPY");
+    expect(flat).not.toContain("jobsCreated");
+    expect(parseTestWebhookSignal({
+      ...valid,
+      requestExample: { method: "POST", path: "/hooks/<webhook-token>", headers: { "Content-Type": "application/json" }, body: { text: "Test signal from oort" } },
+    }, target).requestExampleSource).toBe("server_example");
+
+    const badPayloads = [
+      {}, { testMarker: true, jobsCreated: 0, prsCreated: 0, messageId: MSG_ID },
+      { ...valid, test: false }, { ...valid, test: undefined },
+      { ...valid, installationId: "019f9b10-0000-7000-8000-0000000009ff" }, { ...valid, channelId: "019f9b10-0000-7000-8000-0000000002ff" },
+      { ...valid, messageId: "" }, { ...valid, seq: 0 }, { ...valid, seq: 1.5 },
+      { ...valid, requestExample: undefined }, { ...valid, requestExample: { ...ex, method: "GET" } },
+    ];
+    for (const bad of badPayloads) expect(() => parseTestWebhookSignal(bad, target)).toThrow(WireShapeError);
+
+    const noop = () => {};
+    const session: SessionPort = {
+      getAccessToken: () => "bearer-1", getRefreshToken: () => null, getPersistedSession: () => null,
+      applyLogin: noop, applyRotation: noop, markAuthExpired: noop, clearSession: noop,
+    };
+    installCoreHost({ apiBase: () => BASE, absoluteApiBase: () => BASE, buildMode: () => "test", session });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(noop);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(noop);
+    try {
+      const okFetch = vi.fn(async () => new Response(JSON.stringify(valid), { status: 201 }));
+      vi.stubGlobal("fetch", okFetch);
+      expect(parseTestWebhookSignal(await sendTestWebhookSignal(WORKSPACE, INST_ID), target).seq).toBe(12);
+      expect(okFetch).toHaveBeenCalledTimes(1);
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(valid), { status: 200 })));
+      await expect(sendTestWebhookSignal(WORKSPACE, INST_ID)).rejects.toBeInstanceOf(WireShapeError);
+      for (const status of [403, 404, 409]) {
+        vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status })));
+        await expect(sendTestWebhookSignal(WORKSPACE, INST_ID)).rejects.toMatchObject({ status });
+      }
+      const dropFetch = vi.fn(async () => { throw new TypeError("connection lost"); });
+      vi.stubGlobal("fetch", dropFetch);
+      await expect(sendTestWebhookSignal(WORKSPACE, INST_ID)).rejects.toBeInstanceOf(NetworkError);
+      expect(dropFetch).toHaveBeenCalledTimes(1);
+      expect(logSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally { logSpy.mockRestore(); warnSpy.mockRestore(); vi.unstubAllGlobals(); resetCoreHost(); }
   });
 });
 
@@ -888,6 +960,8 @@ describe("English locale copy contains 0 Hangul characters", () => {
     for (const status of ["active", "paused", "revoked"] as const) {
       expect(formatWebhookStatusChip(en, status).label).not.toMatch(HANGUL_RE);
     }
+    expect(formatDeliveryRejectionCode(en, "body_too_large")).not.toMatch(HANGUL_RE);
+    expect(formatDeliveryRejectionCode(en, "invalid_payload")).not.toMatch(HANGUL_RE);
     expect(formatDeliveryRejectionCode(en, "payload_too_large")).not.toMatch(HANGUL_RE);
     expect(formatWebhookFailureMessage(en, "create", new ApiError(403, "nope"))).not.toMatch(HANGUL_RE);
     const rows = formatRevealDetailRows(en, {

@@ -3,8 +3,6 @@
 # 영역: tenant-isolation auth approval push attachment webhook (여섯 개 모두 1개 이상이어야 lint 통과)
 # 모든 타깃은 #[ignore] PG 시험이다(--ignored 로 실행). 목록은 SEC-02(#4224) claims.yaml 이
 # 착륙하면 거기서 파생하도록 바꾼다 — 그 전까지는 이 파일이 정본이다.
-# 가장 오래 도는 대상(혼자 150초)은 맨 앞에 둔다 — 조각 끝에 홀로 남으면 그만큼 조각이 길어진다(#8031).
-push momo-server push_session_end_conformance_pg
 tenant-isolation momo-db conformance_pg
 tenant-isolation momo-db tenant_catalog_pg
 tenant-isolation momo-server http_smoke_pg
@@ -30,6 +28,7 @@ tenant-isolation momo-agent-worker memory_run_read_scope_pg
 tenant-isolation momo-agent-worker memory_read_tools_gate_pg
 tenant-isolation momo-agent-worker memory_run_stats_pg
 tenant-isolation momo-server agent_port_memory_gate_pg
+tenant-isolation momo-server workspace_agent_memory_default_pg
 tenant-isolation momo-server memory_operator_switches_pg
 tenant-isolation momo-agent-worker memory_operator_switches_pg
 tenant-isolation momo-server mem_proposal_evidence_shared_pg
@@ -38,6 +37,7 @@ tenant-isolation momo-server message_ref_origin_pg
 tenant-isolation momo-agent-worker team_ai_tools_conformance_pg
 tenant-isolation momo-agent-worker worker_read_tier_pg
 auth momo-server claim_conformance_pg
+auth momo-server default_identity_seat_pg
 auth momo-server refresh_proof_conformance_pg
 auth momo-server login_relay_conformance_pg
 auth momo-server password_reset_conformance_pg
@@ -55,6 +55,7 @@ auth momo-server dev_access_routes_conformance_pg
 auth momo-server dev_login_oauth_conformance_pg
 auth momo-server human_mcp_conformance_pg
 auth momo-server status_reaction_doors_pg
+auth momo-server agent_invites_pg
 approval momo-agent approval_pg
 approval momo-server sec07_gateway_pg
 approval momo-server work_control_spawn_conformance_pg
@@ -70,6 +71,7 @@ push momo-push device_conformance_pg
 push momo-notifier push_conformance_pg
 push momo-server push_action_token_conformance_pg
 push momo-server push_fetch_token_conformance_pg
+push momo-server push_session_end_conformance_pg
 push momo-notifier push_system_conformance_pg
 push momo-server notification_diagnostics_conformance_pg
 attachment momo-server attachment_conformance_pg

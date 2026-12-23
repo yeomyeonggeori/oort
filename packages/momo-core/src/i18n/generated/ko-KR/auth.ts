@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "auth.callReady.toolLogin": [
     {
       "type": 0,
-      "value": "이 도구는 실행 자리용 로그인이 필요해요. 실행 자리 전용 자리에서 로그인해 주세요."
+      "value": "작업 호스트에서 쓰려면 이 도구에 따로 로그인해야 해요."
     }
   ],
   "auth.callReady.toolNotAllowed": [
@@ -59,31 +59,31 @@ export const catalog: MessageCatalog = {
   "auth.claim.expired": [
     {
       "type": 0,
-      "value": "이 링크는 만료되었습니다. 설치를 실행한 쪽에 새 링크를 요청하세요."
+      "value": "이 링크는 만료되었어요. 설치를 실행한 쪽에 새 링크를 요청하세요."
     }
   ],
   "auth.claim.invalidLink": [
     {
       "type": 0,
-      "value": "이 링크는 유효하지 않습니다. 받은 주소를 그대로 여세요."
+      "value": "쓸 수 없는 링크예요. 받은 주소를 그대로 여세요."
     }
   ],
   "auth.claim.passwordRecheck": [
     {
       "type": 0,
-      "value": "비밀번호를 다시 확인하세요. 비어 있거나 너무 깁니다."
+      "value": "비밀번호를 다시 확인하세요. 비어 있거나 너무 길어요."
     }
   ],
   "auth.claim.unmapped": [
     {
       "type": 0,
-      "value": "요청을 처리하지 못했습니다. 받은 주소를 확인하고 다시 시도하세요."
+      "value": "요청을 처리하지 못했어요. 받은 주소를 확인하고 다시 시도하세요."
     }
   ],
   "auth.claim.used": [
     {
       "type": 0,
-      "value": "이 링크는 이미 사용되었습니다. 로그인하세요."
+      "value": "이 링크는 이미 사용되었어요. 로그인하세요."
     }
   ],
   "auth.connectGuide.invited": [
@@ -147,7 +147,7 @@ export const catalog: MessageCatalog = {
   "auth.connectGuide.signIn": [
     {
       "type": 0,
-      "value": "다시 왔군요. 이메일로 들어가요."
+      "value": "이메일로 들어가요."
     }
   ],
   "auth.connectGuide.signInChecking": [
@@ -165,7 +165,7 @@ export const catalog: MessageCatalog = {
   "auth.connectGuide.welcome": [
     {
       "type": 0,
-      "value": "안녕하세요, 저는 코메토예요. 어디로 갈까요?"
+      "value": "어디로 들어갈까요?"
     }
   ],
   "auth.connectGuide.welcomeTrouble": [
@@ -177,13 +177,13 @@ export const catalog: MessageCatalog = {
   "auth.connection.offlineBanner": [
     {
       "type": 0,
-      "value": "오프라인입니다. 네트워크가 연결되면 다시 시도하세요."
+      "value": "오프라인이에요. 네트워크가 연결되면 다시 시도하세요."
     }
   ],
   "auth.connection.offlineDisabled": [
     {
       "type": 0,
-      "value": "오프라인 상태에서는 연결할 수 없습니다."
+      "value": "오프라인 상태에서는 연결할 수 없어요."
     }
   ],
   "auth.devAccessCommand.envClaude": [
@@ -497,7 +497,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessError.limit": [
     {
       "type": 0,
-      "value": "카드 토큰은 한 사람이 "
+      "value": "연결 값은 한 사람이 "
     },
     {
       "type": 2,
@@ -896,7 +896,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessKind.card": [
     {
       "type": 0,
-      "value": "카드 토큰"
+      "value": "연결 값"
     }
   ],
   "auth.devAccessKind.session": [
@@ -920,7 +920,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessNotice.cardLimit": [
     {
       "type": 0,
-      "value": "카드 토큰은 한 사람이 "
+      "value": "연결 값은 한 사람이 "
     },
     {
       "type": 2,
@@ -1260,6 +1260,18 @@ export const catalog: MessageCatalog = {
       "value": "아직 안 썼어요"
     }
   ],
+  "auth.devAccessRow.unusedOver30Days": [
+    {
+      "type": 0,
+      "value": "30일 넘음"
+    }
+  ],
+  "auth.devAccessRow.usedWithin30Days": [
+    {
+      "type": 0,
+      "value": "30일 안"
+    }
+  ],
   "auth.devAccessScope.channelsRead": [
     {
       "type": 0,
@@ -1336,6 +1348,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "업무 보기"
+    }
+  ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "업무 진행하고 넘기기"
     }
   ],
   "auth.devAccessScope.workWrite": [
@@ -1595,7 +1613,7 @@ export const catalog: MessageCatalog = {
   "auth.deviceKey.entitlementMissing": [
     {
       "type": 0,
-      "value": "이 빌드에는 서명 키를 보관할 권한이 없어요. 팀 배포 앱에서 해 주세요."
+      "value": "이 앱으로는 서명 키를 보관할 수 없어요. 팀 배포 앱에서 해 주세요."
     }
   ],
   "auth.deviceKey.failed": [
@@ -1715,7 +1733,7 @@ export const catalog: MessageCatalog = {
   "auth.deviceKey.unsignedBuild": [
     {
       "type": 0,
-      "value": "이 빌드는 서명되지 않아서 Secure Enclave 키를 쓸 수 없어요. 팀 배포 앱에서 해 주세요."
+      "value": "이 앱은 서명되지 않아 지시 키를 쓸 수 없어요. 팀 배포 앱에서 해 주세요."
     }
   ],
   "auth.deviceKey.unsupported": [
@@ -1751,7 +1769,7 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.cameraError": [
     {
       "type": 0,
-      "value": "카메라를 열 수 없습니다. 주소로 연결하세요."
+      "value": "카메라를 열 수 없어요. 주소로 연결하세요."
     }
   ],
   "auth.deviceLink.cameraOpening": [
@@ -1763,19 +1781,19 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.expired": [
     {
       "type": 0,
-      "value": "이 연결 코드는 만료되었거나 알 수 없습니다."
+      "value": "이 연결 코드는 만료되었거나 알 수 없어요."
     }
   ],
   "auth.deviceLink.malformed": [
     {
       "type": 0,
-      "value": "연결 코드 형식이 아닙니다. QR을 다시 찍으세요."
+      "value": "연결 코드 형식이 아니에요. QR을 다시 찍으세요."
     }
   ],
   "auth.deviceLink.permission": [
     {
       "type": 0,
-      "value": "카메라 권한이 없어 QR을 찍을 수 없습니다. 주소로 연결하세요."
+      "value": "카메라 권한이 없어 QR을 찍을 수 없어요. 주소로 연결하세요."
     }
   ],
   "auth.deviceLink.qrInstruction": [
@@ -1799,7 +1817,7 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.sasWait": [
     {
       "type": 0,
-      "value": "데스크탑에서 확인을 누르면 진행됩니다."
+      "value": "데스크탑에서 확인을 누르면 진행돼요."
     }
   ],
   "auth.deviceLink.settingsLabel": [
@@ -1811,19 +1829,19 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.unreachable": [
     {
       "type": 0,
-      "value": "서버에 닿지 못했습니다. 다시 연결을 시도합니다."
+      "value": "서버에 닿지 못했어요. 다시 연결하고 있어요."
     }
   ],
   "auth.deviceLink.used": [
     {
       "type": 0,
-      "value": "이 연결 코드는 이미 사용되었습니다."
+      "value": "이 연결 코드는 이미 사용되었어요."
     }
   ],
   "auth.entry.addressHint": [
     {
       "type": 0,
-      "value": "초대 링크를 붙여 넣으면 이메일만 물어요. claim 링크도 여기 붙여 넣으면 돼요."
+      "value": "초대 링크를 붙여 넣으면 이메일만 물어요. 설치 링크도 여기 붙여 넣으면 돼요."
     }
   ],
   "auth.entry.addressLabel": [
@@ -1835,7 +1853,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.addressPlaceholder": [
     {
       "type": 0,
-      "value": "https://team.example.com 또는 초대 링크"
+      "value": "팀 주소나 초대 링크"
     }
   ],
   "auth.entry.addressRequired": [
@@ -1853,7 +1871,7 @@ export const catalog: MessageCatalog = {
   "auth.entry.claimDocsHint": [
     {
       "type": 0,
-      "value": "설치가 끝날 때 나온 claim 링크(…/claim/…)를 위 칸에 붙여 넣으세요. 링크를 잃었다면 "
+      "value": "설치가 끝날 때 나온 링크를 위 칸에 붙여 넣으세요. 링크를 잃었다면 "
     },
     {
       "type": 1,
@@ -1861,19 +1879,19 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "을 보세요."
+      "value": "를 보세요."
     }
   ],
   "auth.entry.claimDocsLink": [
     {
       "type": 0,
-      "value": "셀프호스트 첫날 안내의 「비밀번호 클레임」 절"
+      "value": "설치 안내"
     }
   ],
   "auth.entry.deviceLink": [
     {
       "type": 0,
-      "value": "기기 연결 링크입니다. 폰의 oort 앱에서 여세요. 이 칸에는 팀 주소나 초대 링크를 넣습니다."
+      "value": "기기 연결 링크예요. 폰의 oort 앱에서 여세요. 이 칸에는 팀 주소나 초대 링크를 넣어요."
     }
   ],
   "auth.entry.discoveredServers": [
@@ -1885,31 +1903,31 @@ export const catalog: MessageCatalog = {
   "auth.entry.firstInstall": [
     {
       "type": 0,
-      "value": "처음 설치했어요 (셀프호스트)"
+      "value": "처음 설치했어요"
     }
   ],
   "auth.entry.incompleteClaim": [
     {
       "type": 0,
-      "value": "claim 링크가 잘렸습니다. 설치가 끝날 때 나온 주소를 끝까지 복사해 붙여 넣으세요."
+      "value": "설치 링크가 잘렸어요. 설치가 끝날 때 나온 주소를 끝까지 복사해 붙여 넣으세요."
     }
   ],
   "auth.entry.invalidAddress": [
     {
       "type": 0,
-      "value": "팀 주소나 초대 링크로 읽을 수 없습니다. 받은 주소를 그대로 붙여 넣으세요. 예: https://team.example.com"
+      "value": "팀 주소나 초대 링크로 읽을 수 없어요. 받은 주소를 그대로 붙여 넣으세요. 예: https://team.example.com"
     }
   ],
   "auth.entry.invalidScheme": [
     {
       "type": 0,
-      "value": "주소는 http:// 또는 https:// 로 시작해야 합니다."
+      "value": "주소는 http:// 또는 https:// 로 시작해야 해요."
     }
   ],
-  "auth.entry.noServersFound": [
+  "auth.entry.more": [
     {
       "type": 0,
-      "value": "이 네트워크에서는 찾은 서버가 없어요. 팀 주소를 받았다면 위 칸에 붙여 넣어요."
+      "value": "더 보기"
     }
   ],
   "auth.entry.recentServers": [
@@ -1924,12 +1942,6 @@ export const catalog: MessageCatalog = {
       "value": "초대 링크를 붙여 넣으면 이메일만 물어요. 비워 두면 이 페이지의 서버로 들어가요."
     }
   ],
-  "auth.entry.searchingServers": [
-    {
-      "type": 0,
-      "value": "이 네트워크에서 팀 서버를 찾고 있어요."
-    }
-  ],
   "auth.entry.tagline": [
     {
       "type": 0,
@@ -1939,25 +1951,25 @@ export const catalog: MessageCatalog = {
   "auth.entry.unsupportedClaim": [
     {
       "type": 0,
-      "value": "이 칸은 oort://claim 링크를 아직 받지 않습니다. 설치가 끝날 때 나온 https 주소를 붙여 넣으세요."
+      "value": "이 칸은 oort://claim 링크를 아직 받지 않아요. 설치가 끝날 때 나온 https 주소를 붙여 넣으세요."
     }
   ],
   "auth.failure.serverError": [
     {
       "type": 0,
-      "value": "서버에서 오류가 났습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "서버에서 오류가 났어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "auth.failure.tooManyRequests": [
     {
       "type": 0,
-      "value": "요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "auth.failure.unreadableResponse": [
     {
       "type": 0,
-      "value": "서버 응답을 읽지 못했습니다. 주소를 확인하고 다시 시도하세요."
+      "value": "서버 응답을 읽지 못했어요. 주소를 확인하고 다시 시도하세요."
     }
   ],
   "auth.field.email": [
@@ -2029,25 +2041,25 @@ export const catalog: MessageCatalog = {
   "auth.join.alreadyRedeemed": [
     {
       "type": 0,
-      "value": "이미 이 초대로 가입한 계정입니다. 로그인하세요."
+      "value": "이미 이 초대로 가입한 계정이에요. 로그인하세요."
     }
   ],
   "auth.join.cannotJoin": [
     {
       "type": 0,
-      "value": "이 초대로는 가입할 수 없습니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+      "value": "이 초대로는 가입할 수 없어요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
     }
   ],
   "auth.join.displayName": [
     {
       "type": 0,
-      "value": "팀에서 보일 이름"
+      "value": "표시 이름"
     }
   ],
   "auth.join.displayNameHint": [
     {
       "type": 0,
-      "value": "나중에 설정 › 프로필에서 바꿀 수 있습니다."
+      "value": "나중에 설정 › 프로필에서 바꿀 수 있어요."
     }
   ],
   "auth.join.displayNameSaveFailed": [
@@ -2069,43 +2081,43 @@ export const catalog: MessageCatalog = {
   "auth.join.exhausted": [
     {
       "type": 0,
-      "value": "사용 횟수가 모두 찬 초대입니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+      "value": "사용 횟수가 모두 찬 초대예요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
     }
   ],
   "auth.join.expired": [
     {
       "type": 0,
-      "value": "만료된 초대입니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+      "value": "만료된 초대예요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
     }
   ],
   "auth.join.guestPaused": [
     {
       "type": 0,
-      "value": "게스트 초대는 채널별 초대가 준비될 때까지 잠시 멈춰 있습니다. 워크스페이스 관리자에게 문의하세요."
+      "value": "게스트 초대는 채널별 초대가 준비될 때까지 잠시 멈춰 있어요. 워크스페이스 관리자에게 문의하세요."
     }
   ],
   "auth.join.invalidCode": [
     {
       "type": 0,
-      "value": "유효하지 않은 초대 코드입니다. 초대한 사람에게 링크를 다시 확인하세요."
+      "value": "쓸 수 없는 초대 코드예요. 초대한 사람에게 링크를 다시 확인하세요."
     }
   ],
   "auth.join.notPermitted": [
     {
       "type": 0,
-      "value": "이 초대로는 가입 권한이 없습니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+      "value": "이 초대로는 가입 권한이 없어요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
     }
   ],
   "auth.join.passwordHint": [
     {
       "type": 0,
-      "value": "이 워크스페이스에서 쓸 비밀번호를 새로 정합니다."
+      "value": "이 워크스페이스에서 쓸 비밀번호를 새로 정해요."
     }
   ],
   "auth.join.revoked": [
     {
       "type": 0,
-      "value": "회수된 초대입니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+      "value": "회수된 초대예요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
     }
   ],
   "auth.join.saving": [
@@ -2129,13 +2141,13 @@ export const catalog: MessageCatalog = {
   "auth.join.unmapped": [
     {
       "type": 0,
-      "value": "요청을 처리하지 못했습니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+      "value": "요청을 처리하지 못했어요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
     }
   ],
   "auth.join.unusable": [
     {
       "type": 0,
-      "value": "더 이상 쓸 수 없는 초대입니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+      "value": "더 이상 쓸 수 없는 초대예요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
     }
   ],
   "auth.linkedDevice.platformWeb": [
@@ -2159,7 +2171,7 @@ export const catalog: MessageCatalog = {
   "auth.passwordRule.tooLong": [
     {
       "type": 0,
-      "value": "비밀번호가 너무 깁니다. "
+      "value": "비밀번호가 너무 길어요. "
     },
     {
       "type": 1,
@@ -2175,7 +2187,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "바이트입니다(한글만이면 "
+      "value": "바이트예요(한글만이면 "
     },
     {
       "type": 1,
@@ -2189,7 +2201,7 @@ export const catalog: MessageCatalog = {
   "auth.passwordRule.tooShort": [
     {
       "type": 0,
-      "value": "비밀번호가 너무 짧습니다. "
+      "value": "비밀번호가 너무 짧아요. "
     },
     {
       "type": 1,
@@ -2425,43 +2437,43 @@ export const catalog: MessageCatalog = {
   "auth.phoneKeyFaceId.approvedDetail": [
     {
       "type": 0,
-      "value": "맥의 승인은 그대로 있습니다. iOS 설정에서 Face ID를 켜고 이 앱에 허용한 뒤 다시 확인하세요."
+      "value": "맥의 승인은 그대로 있어요. iOS 설정에서 Face ID를 켜고 이 앱에 허용한 뒤 다시 확인하세요."
     }
   ],
   "auth.phoneKeyFaceId.headline": [
     {
       "type": 0,
-      "value": "Face ID를 켜야 이 폰으로 지시할 수 있습니다."
+      "value": "Face ID를 켜야 이 폰으로 지시할 수 있어요."
     }
   ],
   "auth.phoneKeyFaceId.notEnabledDetail": [
     {
       "type": 0,
-      "value": "지시마다 Face ID로 확인합니다. iOS 설정에서 Face ID를 등록하고 이 앱에 허용한 뒤 다시 확인하세요."
+      "value": "지시마다 Face ID로 확인해요. iOS 설정에서 Face ID를 등록하고 이 앱에 허용한 뒤 다시 확인하세요."
     }
   ],
   "auth.phoneKeyFaceId.notEnabledHeadline": [
     {
       "type": 0,
-      "value": "Face ID를 켜야 지시 기기로 쓸 수 있습니다."
+      "value": "Face ID를 켜야 지시 기기로 쓸 수 있어요."
     }
   ],
   "auth.phoneKeyFaceId.pendingDetail": [
     {
       "type": 0,
-      "value": "iOS 설정에서 Face ID를 켜세요. 맥의 승인도 필요합니다. 맥의 oort에서 설정 › 기기 › 지시 서명을 엽니다."
+      "value": "iOS 설정에서 Face ID를 켜세요. 맥의 승인도 필요해요. 맥의 oort에서 설정 › 기기 › 지시 서명을 열어요."
     }
   ],
   "auth.phoneKeyFaceId.revokedNote": [
     {
       "type": 0,
-      "value": "Face ID도 지금 쓸 수 없습니다. 다시 등록한 뒤 지시하려면 iOS 설정에서 Face ID를 켜세요."
+      "value": "Face ID도 지금 쓸 수 없어요. 다시 등록한 뒤 지시하려면 iOS 설정에서 Face ID를 켜세요."
     }
   ],
   "auth.phoneKeyFingerprint.hint": [
     {
       "type": 0,
-      "value": "맥에 보이는 지문과 한 글자씩 같아야 합니다."
+      "value": "맥에 보이는 지문과 한 글자씩 같아야 해요."
     }
   ],
   "auth.phoneKeyFingerprint.label": [
@@ -2479,7 +2491,7 @@ export const catalog: MessageCatalog = {
   "auth.phoneKeyLink.chatAndAlerts": [
     {
       "type": 0,
-      "value": "대화와 알림은 연결됐습니다."
+      "value": "대화와 알림은 연결됐어요."
     }
   ],
   "auth.phoneKeyLink.close": [
@@ -2497,103 +2509,103 @@ export const catalog: MessageCatalog = {
   "auth.phoneKeyLink.finished": [
     {
       "type": 0,
-      "value": "QR 연결을 마쳤습니다."
+      "value": "QR 연결을 마쳤어요."
     }
   ],
   "auth.phoneKeyQr.detail": [
     {
       "type": 0,
-      "value": "QR로 연결하지 않은 로그인은 지시 기기가 될 수 없습니다. 대화와 알림은 그대로 씁니다."
+      "value": "QR로 연결하지 않은 로그인은 지시 기기가 될 수 없어요. 대화와 알림은 그대로 써요."
     }
   ],
   "auth.phoneKeyQr.headline": [
     {
       "type": 0,
-      "value": "이 폰으로 지시하려면 맥에서 QR로 한 번 연결해야 합니다."
+      "value": "이 폰으로 지시하려면 맥에서 QR로 한 번 연결해야 해요."
     }
   ],
   "auth.phoneKeyQr.macQrDetail": [
     {
       "type": 0,
-      "value": "이 폰은 맥이 아닌 곳에서 띄운 QR로 연결돼 맥에서 승인할 수 없습니다. 대화와 알림은 그대로 씁니다."
+      "value": "이 폰은 맥이 아닌 곳에서 띄운 QR로 연결돼 맥에서 승인할 수 없어요. 대화와 알림은 그대로 써요."
     }
   ],
   "auth.phoneKeyQr.macQrHeadline": [
     {
       "type": 0,
-      "value": "맥에서 만든 QR로 다시 연결해야 지시할 수 있습니다."
+      "value": "맥에서 만든 QR로 다시 연결해야 지시할 수 있어요."
     }
   ],
   "auth.phoneKeyReconnect.enableFaceId": [
     {
       "type": 0,
-      "value": "같은 키를 이 로그인에 다시 연결하면 맥의 승인은 그대로입니다. 옮기려면 iOS 설정에서 Face ID를 켜세요."
+      "value": "같은 키를 이 로그인에 다시 연결하면 맥의 승인은 그대로예요. 옮기려면 iOS 설정에서 Face ID를 켜세요."
     }
   ],
   "auth.phoneKeyReconnect.headline": [
     {
       "type": 0,
-      "value": "로그인이 끝나 이 폰으로 지금은 지시할 수 없습니다."
+      "value": "로그인이 끝나 이 폰으로 지금은 지시할 수 없어요."
     }
   ],
   "auth.phoneKeyReconnect.reconnecting": [
     {
       "type": 0,
-      "value": "이 폰의 지시 키를 이 로그인에 다시 연결하는 중입니다."
+      "value": "이 폰의 지시 키를 이 로그인에 다시 연결하는 중이에요."
     }
   ],
   "auth.phoneKeyReconnect.verifyFaceId": [
     {
       "type": 0,
-      "value": "Face ID로 확인하면 끝납니다."
+      "value": "Face ID로 확인하면 끝나요."
     }
   ],
   "auth.phoneKeyReconnect.verifyOnce": [
     {
       "type": 0,
-      "value": "같은 키를 이 로그인에 다시 연결하면 맥의 승인은 그대로입니다. Face ID로 한 번 확인하면 됩니다."
+      "value": "같은 키를 이 로그인에 다시 연결하면 맥의 승인은 그대로예요. Face ID로 한 번 확인하면 돼요."
     }
   ],
   "auth.phoneKeyRegister.detail": [
     {
       "type": 0,
-      "value": "등록한 뒤 맥에서 승인하면 이 폰으로 에이전트에게 지시할 수 있습니다."
+      "value": "등록한 뒤 맥에서 승인하면 이 폰으로 에이전트에게 지시할 수 있어요."
     }
   ],
   "auth.phoneKeyRegister.headline": [
     {
       "type": 0,
-      "value": "이 폰은 아직 지시 기기가 아닙니다."
+      "value": "이 폰은 아직 지시 기기가 아니에요."
     }
   ],
   "auth.phoneKeyRegister.registering": [
     {
       "type": 0,
-      "value": "이 폰을 지시 기기로 등록하는 중입니다."
+      "value": "이 폰을 지시 기기로 등록하는 중이에요."
     }
   ],
   "auth.phoneKeyReplacement.oldKeyDetail": [
     {
       "type": 0,
-      "value": "이 폰의 이전 키는 더 쓸 수 없는 것으로 보입니다(Face ID 등록이 바뀌면 이렇게 됩니다). 맥에는 아직 승인된 채로 남아 있을 수 있습니다. 이전 키를 끊은 뒤 새 키를 등록합니다. 맥에서 QR을 새로 만들어 이 폰에 다시 연결해도 됩니다. 새 키도 맥에서 다시 승인해야 지시할 수 있습니다."
+      "value": "이 폰의 이전 키는 더 쓸 수 없는 것으로 보여요(Face ID 등록이 바뀌면 이렇게 돼요). 맥에는 아직 승인된 채로 남아 있을 수 있어요. 이전 키를 끊은 뒤 새 키를 등록해요. 맥에서 QR을 새로 만들어 이 폰에 다시 연결해도 돼요. 새 키도 맥에서 다시 승인해야 지시할 수 있어요."
     }
   ],
   "auth.phoneKeyReplacement.oldKeyHeadline": [
     {
       "type": 0,
-      "value": "이전 지시 키가 맥에 남아 있어 새 키를 등록할 수 없습니다."
+      "value": "이전 지시 키가 맥에 남아 있어 새 키를 등록할 수 없어요."
     }
   ],
   "auth.phoneKeyReplacement.refusedDetail": [
     {
       "type": 0,
-      "value": "이전 키를 끊으면 등록됩니다. 맥에서 QR을 새로 만들어 이 폰에 다시 연결해도 됩니다. 짚이는 이전 키가 없다면 맥의 지시 서명 목록에서 키의 이름과 등록 시각을 확인합니다."
+      "value": "이전 키를 끊으면 등록돼요. 맥에서 QR을 새로 만들어 이 폰에 다시 연결해도 돼요. 짚이는 이전 키가 없다면 맥의 지시 서명 목록에서 키의 이름과 등록 시각을 확인해요."
     }
   ],
   "auth.phoneKeyReplacement.refusedHeadline": [
     {
       "type": 0,
-      "value": "이 연결에 이미 폰 키가 있어 새 키를 등록하지 못했습니다."
+      "value": "이 연결에 이미 폰 키가 있어 새 키를 등록하지 못했어요."
     }
   ],
   "auth.phoneKeyStatus.accessibility": [
@@ -2633,55 +2645,55 @@ export const catalog: MessageCatalog = {
   "auth.phoneKeyStatus.approveAgain": [
     {
       "type": 0,
-      "value": "맥에서 끊었거나 이 로그인이 끝났습니다. 다시 등록하면 맥에서 다시 승인해야 합니다."
+      "value": "맥에서 끊었거나 이 로그인이 끝났어요. 다시 등록하면 맥에서 다시 승인해야 해요."
     }
   ],
   "auth.phoneKeyStatus.approved": [
     {
       "type": 0,
-      "value": "이 폰으로 에이전트에게 지시할 수 있습니다."
+      "value": "이 폰으로 에이전트에게 지시할 수 있어요."
     }
   ],
   "auth.phoneKeyStatus.approveOnMac": [
     {
       "type": 0,
-      "value": "맥의 oort에서 설정 › 기기 › 지시 서명을 엽니다. 아래 지문이 맥에 보이는 것과 같을 때만 「지시 기기로 승인」을 누르세요."
+      "value": "맥의 oort에서 설정 › 기기 › 지시 서명을 열어요. 아래 지문이 맥에 보이는 것과 같을 때만 「지시 기기로 승인」을 누르세요."
     }
   ],
   "auth.phoneKeyStatus.checking": [
     {
       "type": 0,
-      "value": "지시 기기 상태를 확인하는 중입니다."
+      "value": "지시 기기 상태를 확인하는 중이에요."
     }
   ],
   "auth.phoneKeyStatus.invalidated": [
     {
       "type": 0,
-      "value": "Face ID 등록이 바뀌어 이 폰의 서명 키를 더 쓸 수 없습니다."
+      "value": "Face ID 등록이 바뀌어 이 폰의 서명 키를 더 쓸 수 없어요."
     }
   ],
   "auth.phoneKeyStatus.localError": [
     {
       "type": 0,
-      "value": "이 폰의 서명 키 상태를 읽지 못했습니다."
+      "value": "이 폰의 서명 키 상태를 읽지 못했어요."
     }
   ],
   "auth.phoneKeyStatus.misconfigured": [
     {
       "type": 0,
-      "value": "이 빌드에는 서명 키를 보관할 권한이 없습니다."
+      "value": "이 앱으로는 서명 키를 보관할 수 없어요."
     }
   ],
   "auth.phoneKeyStatus.pending": [
     {
       "type": 0,
-      "value": "맥의 승인을 기다리고 있습니다."
+      "value": "맥의 승인을 기다리고 있어요."
     }
   ],
   "auth.phoneKeyStatus.replaceKey": [
     {
       "type": 0,
-      "value": "새 키를 만들어 등록하세요. 새 키는 맥에서 다시 승인해야 지시할 수 있습니다."
+      "value": "새 키를 만들어 등록하세요. 새 키는 맥에서 다시 승인해야 지시할 수 있어요."
     }
   ],
   "auth.phoneKeyStatus.retryConnection": [
@@ -2699,7 +2711,7 @@ export const catalog: MessageCatalog = {
   "auth.phoneKeyStatus.revoked": [
     {
       "type": 0,
-      "value": "이 폰의 지시 권한이 끊겼습니다."
+      "value": "이 폰의 지시 권한이 끊겼어요."
     }
   ],
   "auth.phoneKeyStatus.rowAccessibility": [
@@ -2715,31 +2727,31 @@ export const catalog: MessageCatalog = {
   "auth.phoneKeyStatus.secureEnclave": [
     {
       "type": 0,
-      "value": "Secure Enclave가 있는 iPhone에서만 에이전트에게 지시할 수 있습니다. 대화와 알림은 그대로 씁니다."
+      "value": "보안 칩(Secure Enclave)이 있는 iPhone에서만 에이전트에게 지시할 수 있어요. 대화와 알림은 그대로 써요."
     }
   ],
   "auth.phoneKeyStatus.serverError": [
     {
       "type": 0,
-      "value": "지시 기기 상태를 불러오지 못했습니다."
+      "value": "지시 기기 상태를 불러오지 못했어요."
     }
   ],
   "auth.phoneKeyStatus.teamBuild": [
     {
       "type": 0,
-      "value": "팀 배포 앱에서 다시 연결하세요. 대화와 알림은 그대로 씁니다."
+      "value": "팀 배포 앱에서 다시 연결하세요. 대화와 알림은 그대로 써요."
     }
   ],
   "auth.phoneKeyStatus.unsupported": [
     {
       "type": 0,
-      "value": "이 기기에서는 지시 서명 키를 만들 수 없습니다."
+      "value": "이 기기에서는 지시 서명 키를 만들 수 없어요."
     }
   ],
   "auth.phoneKeyStatus.verifyEachTime": [
     {
       "type": 0,
-      "value": "지시를 보낼 때마다 Face ID로 확인합니다."
+      "value": "지시를 보낼 때마다 Face ID로 확인해요."
     }
   ],
   "auth.phoneKeyStatus.warning": [
@@ -2755,55 +2767,55 @@ export const catalog: MessageCatalog = {
   "auth.phoneKeySteps.createQr": [
     {
       "type": 0,
-      "value": "맥의 oort에서 설정 › 기기 › 폰 연결의 「QR 만들기」를 누릅니다."
+      "value": "맥의 oort에서 설정 › 기기 › 폰 연결의 「QR 만들기」를 눌러요."
     }
   ],
   "auth.phoneKeySteps.openSigning": [
     {
       "type": 0,
-      "value": "맥의 oort에서 설정 › 기기 › 지시 서명을 엽니다."
+      "value": "맥의 oort에서 설정 › 기기 › 지시 서명을 열어요."
     }
   ],
   "auth.phoneKeySteps.returnForReplacement": [
     {
       "type": 0,
-      "value": "여기로 돌아오면 「새 키로 다시 등록」이 열립니다."
+      "value": "여기로 돌아오면 「새 키로 다시 등록」이 열려요."
     }
   ],
   "auth.phoneKeySteps.returnToRetry": [
     {
       "type": 0,
-      "value": "여기로 돌아와 「다시 시도」를 누릅니다."
+      "value": "여기로 돌아와 「다시 시도」를 눌러요."
     }
   ],
   "auth.phoneKeySteps.revokeKey": [
     {
       "type": 0,
-      "value": "이 폰의 이전 키에서 「지시 권한 끊기」를 누릅니다."
+      "value": "이 폰의 이전 키에서 「지시 권한 끊기」를 눌러요."
     }
   ],
   "auth.phoneKeySteps.scanQr": [
     {
       "type": 0,
-      "value": "첫 화면의 「QR 찍기」로 맥에 뜬 QR을 찍습니다."
+      "value": "첫 화면의 「QR 찍기」로 맥에 뜬 QR을 찍어요."
     }
   ],
   "auth.phoneKeySteps.signOut": [
     {
       "type": 0,
-      "value": "이 폰의 프로필에서 로그아웃합니다."
+      "value": "이 폰의 프로필에서 로그아웃해요."
     }
   ],
   "auth.phoneKeySteps.unrecognizedWarning": [
     {
       "type": 0,
-      "value": "내가 등록한 것이 아니면 승인하지 말고 끊어야 합니다."
+      "value": "내가 등록한 것이 아니면 승인하지 말고 끊어야 해요."
     }
   ],
   "auth.prefill.email": [
     {
       "type": 0,
-      "value": "테스트 프리필이 켜진 빌드입니다. "
+      "value": "시험용 앱이에요. "
     },
     {
       "type": 1,
@@ -2811,13 +2823,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "로 미리 채웠습니다."
+      "value": "로 미리 채웠어요."
     }
   ],
   "auth.prefill.password": [
     {
       "type": 0,
-      "value": "테스트 프리필이 켜진 빌드입니다. 비밀번호를 미리 채웠습니다."
+      "value": "시험용 앱이에요. 비밀번호를 미리 채웠어요."
     }
   ],
   "auth.serverChip.change": [
@@ -2871,7 +2883,7 @@ export const catalog: MessageCatalog = {
   "auth.signatureRefusal.instanceUnconfigured": [
     {
       "type": 0,
-      "value": "서버에 인스턴스 id가 설정되지 않아 서명을 확인할 수 없어요. 서버 관리자에게 알려 주세요."
+      "value": "서버 설정이 덜 되어 서명을 확인할 수 없어요. 서버 관리자에게 알려 주세요."
     }
   ],
   "auth.signatureRefusal.invalid": [
@@ -3043,7 +3055,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.suspended": [
     {
       "type": 0,
-      "value": "이 계정은 이용 정지되어 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요."
+      "value": "이 계정은 이용 정지되어 로그인할 수 없어요. 워크스페이스 관리자에게 문의하세요."
     }
   ],
   "auth.signIn.tooManyAttempts": [
@@ -3055,7 +3067,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.unmapped": [
     {
       "type": 0,
-      "value": "요청을 처리하지 못했습니다. 워크스페이스 관리자에게 문의하세요."
+      "value": "요청을 처리하지 못했어요. 워크스페이스 관리자에게 문의하세요."
     }
   ],
   "auth.signIn.workspaceEntryGuide": [

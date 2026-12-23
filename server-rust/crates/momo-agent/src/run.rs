@@ -511,6 +511,27 @@ async fn work_item_for_new_run_in_tx(
     Ok(item)
 }
 
+/// What the **server** knows about how a new run was asked for, beyond its trigger (#8071, ADR-0222
+/// 증보 2026-12-22 K1 · K4). The default is "nothing": [`create_agent_run_in_tx`] and
+/// [`create_held_agent_run_in_tx`] pass it, so a new way of making a run that says nothing here gets
+/// no stamp — and a run with no stamp never makes, joins or moves a work item.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunOrigin {
+    /// A person on a full app session called this run just now: `agent_run.called_via = 'app'`. True on
+    /// exactly three paths (the app's message send, 「지금 보내기」, 「맡기기」). It never widens what a run
+    /// may do and is carried by no response, frame or audit row.
+    pub called_from_app: bool,
+    /// 「맡기기」 only: the person who sent the request (`agent_run.requested_by_member_id`). A record of
+    /// who asked; `on_behalf_of_member_id` stays empty, so no action permission is judged from it.
+    pub requested_by_member_id: Option<Uuid>,
+}
+
+impl RunOrigin {
+    fn called_via(&self) -> Option<&'static str> {
+        self.called_from_app.then_some("app")
+    }
+}
+
 /// Create the run for a trigger, or return the run that trigger already made.
 ///
 /// `ON CONFLICT (workspace_id, idempotency_key) DO NOTHING` + re-select is the
@@ -524,6 +545,16 @@ pub async fn create_agent_run_in_tx(
     workspace_id: Uuid,
     input: NewAgentRun,
 ) -> Result<CreatedRun, DbError> {
+    create_agent_run_from_in_tx(conn, workspace_id, input, RunOrigin::default()).await
+}
+
+/// [`create_agent_run_in_tx`] for a caller that knows how the run was asked for ([`RunOrigin`]).
+pub async fn create_agent_run_from_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewAgentRun,
+    origin: RunOrigin,
+) -> Result<CreatedRun, DbError> {
     let idempotency_key = input.trigger.idempotency_key();
     let on_behalf_of = on_behalf_of_for_new_run_in_tx(conn, workspace_id, &input).await?;
     let work_item = work_item_for_new_run_in_tx(conn, workspace_id, &input).await?;
@@ -531,8 +562,8 @@ pub async fn create_agent_run_in_tx(
         "INSERT INTO agent_run \
            (workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, \
             status, step_count, max_steps, depth, input, idempotency_key, on_behalf_of_member_id, \
-            work_item_id) \
-         VALUES ($1, $2, $3, $4, $5, 'queued', 0, $6, $7, $8, $9, $10, $11) \
+            work_item_id, called_via, requested_by_member_id) \
+         VALUES ($1, $2, $3, $4, $5, 'queued', 0, $6, $7, $8, $9, $10, $11, $12, $13) \
          ON CONFLICT (workspace_id, idempotency_key) DO NOTHING \
          RETURNING id",
     )
@@ -547,6 +578,8 @@ pub async fn create_agent_run_in_tx(
     .bind(&idempotency_key)
     .bind(on_behalf_of)
     .bind(work_item)
+    .bind(origin.called_via())
+    .bind(origin.requested_by_member_id)
     .fetch_optional(&mut *conn)
     .await?;
 
@@ -592,6 +625,18 @@ pub async fn create_held_agent_run_in_tx(
     input: NewAgentRun,
     deadline_at: DateTime<Utc>,
 ) -> Result<CreatedRun, DbError> {
+    create_held_agent_run_from_in_tx(conn, workspace_id, input, deadline_at, RunOrigin::default())
+        .await
+}
+
+/// [`create_held_agent_run_in_tx`] for a caller that knows how the run was asked for ([`RunOrigin`]).
+pub async fn create_held_agent_run_from_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewAgentRun,
+    deadline_at: DateTime<Utc>,
+    origin: RunOrigin,
+) -> Result<CreatedRun, DbError> {
     let idempotency_key = input.trigger.idempotency_key();
     let on_behalf_of = on_behalf_of_for_new_run_in_tx(conn, workspace_id, &input).await?;
     let work_item = work_item_for_new_run_in_tx(conn, workspace_id, &input).await?;
@@ -599,8 +644,8 @@ pub async fn create_held_agent_run_in_tx(
         "INSERT INTO agent_run \
            (workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, \
             status, step_count, max_steps, depth, input, idempotency_key, deadline_at, \
-            on_behalf_of_member_id, work_item_id) \
-         VALUES ($1, $2, $3, $4, $5, 'awaiting_approval', 0, $6, $7, $8, $9, $10, $11, $12) \
+            on_behalf_of_member_id, work_item_id, called_via, requested_by_member_id) \
+         VALUES ($1, $2, $3, $4, $5, 'awaiting_approval', 0, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
          ON CONFLICT (workspace_id, idempotency_key) DO NOTHING \
          RETURNING id",
     )
@@ -616,6 +661,8 @@ pub async fn create_held_agent_run_in_tx(
     .bind(deadline_at)
     .bind(on_behalf_of)
     .bind(work_item)
+    .bind(origin.called_via())
+    .bind(origin.requested_by_member_id)
     .fetch_optional(&mut *conn)
     .await?;
 
@@ -1112,6 +1159,12 @@ pub async fn find_agent_run_by_trigger_in_tx(
 /// (`input.hold = "agent_initiated"`, ADR-0186 증보 v5 U-a): it waits up to a day for its
 /// owner, and without this one unanswered card would answer 409 to every work request.
 ///
+/// Nor is the run behind a hosted expression card ([`RUN_HOLD_EXPRESSION_CARD`], ADR-0218 §22 R11): its
+/// turn is over, the picture is on the card, and the decision ends the run without another job.
+///
+/// Nor is any hold whose deadline has passed: nobody can answer it any more, and it only waits to be
+/// closed (the notifier's sweep, or the agent-worker's a minute later, #8197).
+///
 /// `COALESCE`, not a bare `IN`: an ordinary approval-held run has **no** `hold` key, `NULL IN (…)` is
 /// `NULL`, and `NOT (TRUE AND NULL)` is `NULL` — which `WHERE` drops, so every plain
 /// `awaiting_approval` run would have silently left the cap (the original `IS NOT DISTINCT FROM`
@@ -1135,7 +1188,8 @@ pub async fn live_run_count_in_tx(
           WHERE workspace_id = $1 AND agent_member_id = $2 \
             AND status IN ('queued','running','awaiting_approval','paused') \
             AND NOT (status = 'awaiting_approval' \
-                     AND COALESCE(input->>'hold', '') IN ('channel_grant', 'agent_initiated')) \
+                     AND (COALESCE(input->>'hold', '') IN ('channel_grant', 'agent_initiated', 'expression_card') \
+                          OR COALESCE(deadline_at <= now(), false))) \
             AND NOT EXISTS (SELECT 1 FROM team_ai_task t \
                              WHERE t.workspace_id = agent_run.workspace_id \
                                AND t.run_id = agent_run.id)",
@@ -1910,6 +1964,33 @@ pub async fn park_run_for_approval_in_tx(
     .execute(&mut *conn)
     .await?;
     Ok(updated.rows_affected() > 0)
+}
+
+/// `agent_run.input.hold` of a run whose turn is **finished** and whose hosted expression card waits for
+/// a person (ADR-0218 §22 R11, #8136). Approving stores the picture and ends the run in the same
+/// transaction; declining and lapsing end it too. No job ever follows, so the run holds neither the
+/// agent's concurrency slot ([`live_run_count_in_tx`]) nor its requester's turn on a team subscription
+/// (the claim gates of `momo_outbox`, `team_subscription::recheck_and_acquire_team_subscription_turn_in_tx`).
+/// Any other parked run resumes with work to do and keeps holding both.
+pub const RUN_HOLD_EXPRESSION_CARD: &str = "expression_card";
+
+/// [`park_run_for_approval_in_tx`] for a turn that is over: the same guard and the same deadline, plus
+/// the mark that says nothing resumes behind this card.
+pub async fn park_finished_run_on_expression_card_in_tx(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    deadline_at: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    if !park_run_for_approval_in_tx(conn, run_id, deadline_at).await? {
+        return Ok(false);
+    }
+    sqlx::query("UPDATE agent_run SET input = input || jsonb_build_object($2::text, $3::text) WHERE id = $1")
+        .bind(run_id)
+        .bind(crate::in_place_grant::RUN_HOLD_KEY)
+        .bind(RUN_HOLD_EXPRESSION_CARD)
+        .execute(&mut *conn)
+        .await?;
+    Ok(true)
 }
 
 /// `awaiting_approval` → `queued` (Swift `enqueueResume` :704-714).

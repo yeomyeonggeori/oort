@@ -40,7 +40,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/attachments": { button: 4, input: 1 },
   "features/auth": { button: 4 },
   "features/channels": { button: 2, input: 1, dialogPad: 1 },
-  "features/chat": { button: 6, textarea: 1 },
+  // features/chat: #7506 시안 I1-d 멘션 자동완성 팝업 하단 「에이전트 추가」 전폭 줄(+1).
+  // 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 위 후보 줄과 같은 채움 전용 행 단추로 짠다.
+  "features/chat": { button: 7, textarea: 1 },
   "features/common": { button: 1 },
   "features/directory": { button: 2 },
   "features/downloads": { button: 2 },
@@ -56,9 +58,14 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/reminders": { textarea: 1, dialogPad: 3 },
   "features/routing": { button: 1, input: 1 },
   "features/scheduled": { textarea: 1, dialogPad: 4 },
-  "features/settings": { button: 8, input: 13, textarea: 1, dialogPad: 5 },
+  // features/settings: #7470 밖으로 보내는 알림의 채널 다중 선택 · 본문 포함 체크박스 둘(공용 부품에 Checkbox가 없다).
+  // features/settings: #6245 입어 보기 띠(ThemeTryOnBar)의 전폭 얇은 띠 단추 하나(8→9). 높이 6px의 장식 띠가 곧 단추라
+  // 공용 Button(press 스케일·40px 규격)을 쓸 수 없고, 전폭 행 규칙(B4-3)상 스케일 없는 채움 눌림이 필요하다.
+  "features/settings": { button: 9, input: 15, textarea: 1, dialogPad: 5 },
   // features/sidebar: #6657 시안 5 K1 레일 타일(20)에서 #6673 아이콘 단추 9곳을 IconButton으로 옮겨 11.
-  "features/sidebar": { button: 11, input: 1, dialogPad: 5 },
+  // #8124 아직 대화가 없는 개인 에이전트의 DM 줄(+1): 갈 주소가 없고 누르면 대화를 만드는 줄이라 링크인 SidebarRow를 쓸 수 없다.
+  // 이웃 DM 줄과 같은 상자(`sidebar-row`)의 전폭 줄이라 눌림 스케일이 붙는 공용 Button도 맞지 않는다(B4-3).
+  "features/sidebar": { button: 12, input: 1, dialogPad: 5 },
   "features/timeline": { button: 20, input: 1, textarea: 2, dialogPad: 3 },
   // features/welcome: #6839 모양 장(O2)의 그림 카드 라디오 둘(색 구성 카드 · 목록을 못 받았을 때의 기본 테마 타일).
   // 공용 부품에 그림 카드 라디오가 없고, 설정 갤러리 타일(`ThemeTile`)과 같은 `radio-cover` 꼴이다.

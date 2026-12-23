@@ -442,7 +442,7 @@ describe.skipIf(!chromiumAvailable)(
             // 아니라 움직임을 재므로 data URL로 싣는다(Vite의 에셋 경로와 같은 역할).
             // 사이드바가 「나에게 필요한 일」 수(#3337)로 로컬 칸 모듈을 끌어오고, 그 모듈의
             // 동적 import가 xterm.css를 가리킨다. 하네스는 터미널을 그리지 않으므로 비운다.
-            loader: { ".png": "dataurl", ".css": "empty" },
+            loader: { ".png": "dataurl", ".webp": "dataurl", ".css": "empty", ".svg": "dataurl" },
             alias: { "@": SRC, "@momo/core": CORE_SRC },
             define: {
               "import.meta.env": JSON.stringify({
@@ -454,7 +454,12 @@ describe.skipIf(!chromiumAvailable)(
               "import.meta.url": JSON.stringify(
                 "https://example.test/panel-motion-harness.js"
               ),
+              // Vite 전용 `import.meta.glob`은 테마 CSS를 붙이는 데만 쓰인다(`design/themes/index.ts`).
+              // ThreadPanel이 입어 보기 머리 칸(`TryOnHeadSlot`)을 실어 `@/design/theme`을 끌어오므로
+              // Vite 밖 esbuild 하네스에서도 빈 함수로 치환한다(#6245).
+              "import.meta.glob": "__viteGlobNoop",
             },
+            banner: { js: "var __viteGlobNoop = function () { return {}; };" },
             logLevel: "silent",
           });
           const js = bundled.outputFiles[0]?.text;

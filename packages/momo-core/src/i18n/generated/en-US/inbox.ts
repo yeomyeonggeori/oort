@@ -1073,7 +1073,7 @@ export const catalog: MessageCatalog = {
   "inbox.reason.approvalSettled": [
     {
       "type": 0,
-      "value": "A decision recorded in the approval ledger."
+      "value": "A decision kept in the approval history."
     }
   ],
   "inbox.reason.dm": [
@@ -1122,6 +1122,88 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "A new reply in a thread you are in."
+    }
+  ],
+  "inbox.renotify.metaLine": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " notified you once more · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "inbox.renotify.previewFallback": [
+    {
+      "type": 0,
+      "value": "Open the message where you were mentioned"
+    }
+  ],
+  "inbox.renotify.rowAriaLabel": [
+    {
+      "type": 1,
+      "value": "section"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "inbox.renotify.sectionTitle": [
+    {
+      "type": 0,
+      "value": "Notified again"
+    }
+  ],
+  "inbox.renotify.sourceMention": [
+    {
+      "type": 0,
+      "value": "Mention · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
     }
   ],
   "inbox.reply.channelPlaceholder": [
@@ -1731,16 +1813,40 @@ export const catalog: MessageCatalog = {
       "value": " min ago"
     }
   ],
+  "inbox.toolAction.agentPause": [
+    {
+      "type": 0,
+      "value": "Pause agent"
+    }
+  ],
   "inbox.toolAction.fallback": [
     {
       "type": 0,
       "value": "Run agent tool"
     }
   ],
+  "inbox.toolAction.loginHandoff": [
+    {
+      "type": 0,
+      "value": "Ask a person to log in"
+    }
+  ],
+  "inbox.toolAction.messagePost": [
+    {
+      "type": 0,
+      "value": "Send message"
+    }
+  ],
   "inbox.toolAction.sessionEnd": [
     {
       "type": 0,
       "value": "End work session"
+    }
+  ],
+  "inbox.toolAction.sessionResume": [
+    {
+      "type": 0,
+      "value": "Resume work session"
     }
   ],
   "inbox.toolAction.sessionStart": [
@@ -1830,7 +1936,7 @@ export const catalog: MessageCatalog = {
   "inbox.workspaceAction.workTierUpdate": [
     {
       "type": 0,
-      "value": "Change workspace default resume policy"
+      "value": "Change the workspace default for when a host disconnects"
     }
   ]
 };

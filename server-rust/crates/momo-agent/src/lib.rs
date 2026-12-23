@@ -157,6 +157,7 @@ pub mod decider;
 pub mod dm;
 pub mod effort;
 pub mod error;
+pub mod first_person;
 pub mod hosted_cadence;
 pub mod hosted_dm;
 pub mod hosted_liveness;
@@ -340,8 +341,8 @@ pub use memory_read_tools_gate::{
     MEM_RUN_READ_TOOLS_GATE_BOOTSTRAP_SIGNATURE, MEM_RUN_READ_TOOLS_GATE_SIGNATURE,
 };
 pub use memory_switches::{
-    MemoryOperatorSwitchError, MemoryOperatorSwitches, MEMORY_OFF_SERVER_DELIVERY_ENV,
-    MEMORY_READ_TOOLS_ENV,
+    MemoryOperatorSwitchError, MemoryOperatorSwitches, AGENT_MEMORY_DEFAULT_ENV,
+    MEMORY_OFF_SERVER_DELIVERY_ENV, MEMORY_READ_TOOLS_ENV,
 };
 pub use team_lifecycle::{
     apply_team_agent_archive_in_tx, apply_team_agent_restore_in_tx, decide_team_agent_lifecycle,
@@ -353,18 +354,17 @@ pub use team_lifecycle::{
     TEAM_AGENT_ARCHIVED_RUN_CODE,
 };
 pub use team_memory_grant::{
-    apply_admin_team_memory_grant_in_tx, apply_admin_teammate_device_delivery_in_tx,
-    apply_owner_team_memory_opt_out_in_tx, authorize_team_memory_admin,
-    authorize_team_memory_owner, authorize_team_memory_status_read, can_agent_read_team_memory,
+    agent_memory_verdict_in_tx, apply_admin_team_memory_grant_in_tx,
+    apply_admin_teammate_device_delivery_in_tx, apply_owner_team_memory_opt_out_in_tx,
+    authorize_team_memory_admin, authorize_team_memory_owner, authorize_team_memory_status_read,
     can_agent_read_team_memory_in_tx, decide_admin_grant_change,
     decide_admin_grant_change_for_site, decide_owner_opt_out_change,
     decide_teammate_call_grant_notice, decide_teammate_device_delivery_change,
     decide_teammate_device_delivery_change_for_site, emit_team_memory_rollout_notices_in_tx,
-    evaluate_agent_team_memory_read_in_tx, evaluate_team_memory_read,
-    get_agent_team_memory_grant_view_in_tx, get_agent_team_memory_grant_view_with_policy_in_tx,
-    is_placeholder_model_name, list_agent_team_memory_grants_in_tx,
-    list_agent_team_memory_grants_with_policy_in_tx, list_team_memory_admin_notices_in_tx,
-    load_live_execution_site_binding_in_tx, load_team_memory_grant_in_tx,
+    evaluate_agent_team_memory_read_in_tx, get_agent_team_memory_grant_view_in_tx,
+    get_agent_team_memory_grant_view_with_policy_in_tx, is_placeholder_model_name,
+    list_agent_team_memory_grants_in_tx, list_agent_team_memory_grants_with_policy_in_tx,
+    list_team_memory_admin_notices_in_tx, load_live_execution_site_binding_in_tx,
     lock_team_memory_agent_in_tx, mark_all_team_memory_admin_notices_read_in_tx,
     mark_team_memory_admin_notice_read_in_tx, notify_granter_on_teammate_call_enabled_in_tx,
     read_workspace_admin_team_agent_default_model_in_tx, resolve_callable_by,
@@ -372,18 +372,19 @@ pub use team_memory_grant::{
     resolve_team_memory_grant_model, resolve_team_memory_grant_model_with_policy,
     rollout_admin_notice_line, team_memory_admin_notification_broadcast_payload,
     teammate_call_enabled_admin_notice_line, unread_team_memory_admin_notice_count_in_tx,
-    workspaces_pending_team_memory_rollout, AdminGrantTransition, AgentTeamMemoryGrant,
-    AgentTeamMemoryGrantView, LiveExecutionSiteBinding, LockedTeamMemoryAgent, ModelLicenseOwner,
-    OwnerOptOutTransition, TeamMemoryAdminCaller, TeamMemoryAdminNotice, TeamMemoryCallableBy,
-    TeamMemoryGrantAuditKind, TeamMemoryGrantModel, TeamMemoryGrantModelInput,
-    TeamMemoryGrantModelPolicy, TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal,
-    TeamMemoryGrantState, TeamMemoryModelUnknownReason, TeamMemoryOwnerCaller,
-    TeamMemoryReadDenyReason, TeamMemoryReadVerdict, TeammateDeviceDeliveryTransition,
-    AUDIT_AGENT_TEAM_MEMORY_GRANTED, AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT,
-    AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED, AUDIT_AGENT_TEAM_MEMORY_REVOKED,
-    AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY, AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT,
-    CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED, CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE,
-    PLACEHOLDER_MODEL_NAMES, TEAM_MEMORY_ADMIN_NOTIFIED_EVENT, TEAM_MEMORY_NOTIF_KIND_ROLLOUT,
+    workspaces_pending_team_memory_rollout, AdminGrantTransition, AgentMemoryVerdict,
+    AgentMemoryVerdictReason, AgentTeamMemoryGrant, AgentTeamMemoryGrantView,
+    LiveExecutionSiteBinding, LockedTeamMemoryAgent, ModelLicenseOwner, OwnerOptOutTransition,
+    TeamMemoryAdminCaller, TeamMemoryAdminNotice, TeamMemoryCallableBy, TeamMemoryGrantAuditKind,
+    TeamMemoryGrantModel, TeamMemoryGrantModelInput, TeamMemoryGrantModelPolicy,
+    TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal, TeamMemoryGrantState,
+    TeamMemoryModelUnknownReason, TeamMemoryOwnerCaller, TeamMemoryReadDenyReason,
+    TeamMemoryReadVerdict, TeammateDeviceDeliveryTransition, AUDIT_AGENT_TEAM_MEMORY_GRANTED,
+    AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT, AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED,
+    AUDIT_AGENT_TEAM_MEMORY_REVOKED, AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY,
+    AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT, CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
+    CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE, PLACEHOLDER_MODEL_NAMES,
+    TEAM_MEMORY_ADMIN_NOTIFIED_EVENT, TEAM_MEMORY_NOTIF_KIND_ROLLOUT,
     TEAM_MEMORY_NOTIF_KIND_TEAMMATE_CALL, TEAM_MEMORY_ROLLOUT_DEDUP_KEY,
 };
 pub use tools::{
@@ -427,6 +428,9 @@ pub use effort::{
     MAX_EFFORT_LENGTH,
 };
 pub use error::AgentError;
+pub use first_person::{
+    chain_origin_in_tx, first_person_is_present_in_tx, ChainOrigin, FirstPerson,
+};
 // ADR-0200 증보 6 (#4621) — how often a hosted agent comes to the Agent Port.
 pub use hosted_cadence::{
     derive_cadence, load_agent_call_times_in_tx, Cadence, CadenceKind, CadenceParams,
@@ -512,20 +516,21 @@ pub use routing::{
 };
 pub use run::{
     agent_run_cursor_is_visible_in_tx, answer_place_root, authorize_run_binding_in_tx,
-    cancel_run_in_tx, completion_status, consume_run_step_in_tx, create_agent_run_in_tx,
-    create_held_agent_run_in_tx, end_parked_run_in_tx, end_stalled_run_in_tx,
-    find_agent_run_by_trigger_in_tx, finish_run_in_tx, is_active_agent_in_tx,
-    is_active_human_channel_member_in_tx, is_guest_in_channel_in_tx, is_one_to_one_dm,
-    linked_work_session_ids_in_tx, list_agent_run_summaries_in_tx, list_channel_work_runs_in_tx,
-    live_run_count_in_tx, load_agent_run_in_tx, load_agent_run_with_visibility_in_tx,
-    load_eligible_agent_in_tx, lock_gateway_run_in_tx, lock_run_for_cancel_in_tx,
-    mark_run_started_in_tx, park_run_for_approval_in_tx, park_runs_for_control_window_in_tx,
-    requeue_run_from_approval_in_tx, resume_runs_from_control_window_in_tx, run_answer_root_in_tx,
-    run_trigger_message_in_tx, succeed_parked_run_in_tx, terminal_run_ids_in_tx, trigger_summary,
-    validated_run_limit, AgentRunRow, AgentRunSummaryPage, AgentRunSummaryRow, AnswerPlaceFacts,
-    CancellableRun, CompletionStatusError, CreatedRun, EligibleAgent, GatewayRunSnapshot,
-    NewAgentRun, ParkedRun, RunBindingRejected, RunStatus, RunTrigger, WelcomeKind,
-    PROP_ANSWERS_MESSAGE_ID, TRIGGER_SUMMARY_LIMIT,
+    cancel_run_in_tx, completion_status, consume_run_step_in_tx, create_agent_run_from_in_tx,
+    create_agent_run_in_tx, create_held_agent_run_from_in_tx, create_held_agent_run_in_tx,
+    end_parked_run_in_tx, end_stalled_run_in_tx, find_agent_run_by_trigger_in_tx, finish_run_in_tx,
+    is_active_agent_in_tx, is_active_human_channel_member_in_tx, is_guest_in_channel_in_tx,
+    is_one_to_one_dm, linked_work_session_ids_in_tx, list_agent_run_summaries_in_tx,
+    list_channel_work_runs_in_tx, live_run_count_in_tx, load_agent_run_in_tx,
+    load_agent_run_with_visibility_in_tx, load_eligible_agent_in_tx, lock_gateway_run_in_tx,
+    lock_run_for_cancel_in_tx, mark_run_started_in_tx, park_run_for_approval_in_tx,
+    park_runs_for_control_window_in_tx, requeue_run_from_approval_in_tx,
+    resume_runs_from_control_window_in_tx, run_answer_root_in_tx, run_trigger_message_in_tx,
+    succeed_parked_run_in_tx, terminal_run_ids_in_tx, trigger_summary, validated_run_limit,
+    AgentRunRow, AgentRunSummaryPage, AgentRunSummaryRow, AnswerPlaceFacts, CancellableRun,
+    CompletionStatusError, CreatedRun, EligibleAgent, GatewayRunSnapshot, NewAgentRun, ParkedRun,
+    RunBindingRejected, RunOrigin, RunStatus, RunTrigger, WelcomeKind, PROP_ANSWERS_MESSAGE_ID,
+    TRIGGER_SUMMARY_LIMIT,
 };
 pub use run_activity::{
     id_alphabet_ok, record_run_activity_in_tx, ActivityReport, RawActivity, RawPlanItem,
@@ -542,8 +547,8 @@ pub use run_progress::{
     approval_is_named_to_viewer, assemble_run_progress, list_channel_run_progress_base_in_tx,
     list_run_events_in_tx, list_run_ledger_in_tx, redact_unseen_approvals_in_tx,
     visible_channels_in_tx, ActivityTallyRow, ActivityView, AheadRun, JobFacts, LeaseState,
-    PlanStepView, QueueEntry, RunEventInclude, RunEventRow, RunLedger, RunPhase, RunProgressBase,
-    RunProgressRow, ToolTallyRow,
+    PlanCounts, PlanStepView, QueueEntry, RunEventInclude, RunEventRow, RunLedger, RunPhase,
+    RunProgressBase, RunProgressRow, RunResultFacts, ToolTallyRow,
 };
 pub use woken::{
     active_hosted_connection_id_in_tx, load_woken_agent_facts_in_tx, woken_clock_start,

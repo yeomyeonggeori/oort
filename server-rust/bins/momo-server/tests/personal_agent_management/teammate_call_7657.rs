@@ -595,21 +595,40 @@ impl Rig {
     }
 
     async fn delegate(&self, source: Uuid, human: Uuid, mention: String) -> usize {
+        self.delegate_from(source, human, mention, false).await
+    }
+
+    async fn delegate_from(
+        &self,
+        source: Uuid,
+        human: Uuid,
+        mention: String,
+        woken_by_reply: bool,
+    ) -> usize {
         let (ws, ch) = (self.ws, self.ch);
         with_tenant_tx(&self.app, ws, move |conn| {
             Box::pin(async move {
                 let question =
                     send_message_in_tx(conn, ws, NewMessage::text(ch, human, "요청".to_owned()))
                         .await?;
+                let message_id = question.message.id;
+                let trigger = if woken_by_reply {
+                    RunTrigger::ThreadReply {
+                        message_id,
+                        agent_member_id: source,
+                    }
+                } else {
+                    RunTrigger::Mention {
+                        message_id,
+                        agent_member_id: source,
+                    }
+                };
                 let parent = create_agent_run_in_tx(
                     conn,
                     ws,
                     NewAgentRun {
                         channel_id: ch,
-                        trigger: RunTrigger::Mention {
-                            message_id: question.message.id,
-                            agent_member_id: source,
-                        },
+                        trigger,
                         parent_run_id: None,
                         max_steps: 50,
                         depth: 0,
@@ -758,6 +777,12 @@ async fn every_entry_checks_the_human_and_the_current_setting() {
             .await,
         0
     );
+    // Nor does a person who only replied in a thread become one, even the owner (ADR-0222 증보
+    // 2026-12-23 N5, #8096): the audit row may name them, this door may not read it.
+    for replier in [r.owner, member] {
+        let mention = format!("@{} 정리", r.handle);
+        assert_eq!(r.delegate_from(source, replier, mention, true).await, 0);
+    }
     assert_eq!(r.jobs().await, before);
     for entry in Entry::ALL {
         r.attempt(entry, source, teammate, true, &apps).await;

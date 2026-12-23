@@ -11,6 +11,7 @@ import {
 } from "@momo/core/features/inbox/activityFilter";
 import type { FeedItem } from "@momo/core/features/inbox/model";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import {
   EmptyInvite,
   InlineBanner,
@@ -102,9 +103,7 @@ export function ActivityRoute() {
             {formatMessage("activity.header.title")}
           </h1>
         </div>
-        <span className="text-meta text-ink-muted">
-          {formatMessage("activity.header.description")}
-        </span>
+        <TryOnHeadSlot className="ms-auto" />
       </header>
 
       {/* 필터 칩은 보는 범위만 좁힌다. 활동에는 읽음도 수도 없어 칩에 개수를 달지

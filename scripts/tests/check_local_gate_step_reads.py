@@ -845,7 +845,7 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
     (
         "PR CI track/contract wiring regression",
         "scripts/tests/test_verify_rls_catalog.sh",
-    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (security_pack_3); script itself is not opened or executed",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (security_pack_2); script itself is not opened or executed",
     (
         "migration number --base/--contiguous red proofs (#6810 · #6835)",
         "scripts/migration_number.sh",

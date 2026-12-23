@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Bot, ChevronDown, ChevronUp, Eye, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Plus } from "lucide-react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { uuidEq } from "@momo/core/lib/api";
@@ -22,11 +22,13 @@ import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useSession } from "@/app/session";
 import { Keycaps } from "@/app/ShortcutHelpDialog";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { useWorkJobsList } from "@/features/workTab/jobs/useWorkJobs";
@@ -273,7 +275,7 @@ export function WorkItemsRoute() {
           ref={(el) => void (el ? rowRefs.current.set(w.number, el) : rowRefs.current.delete(w.number))}
           tabIndex={current === w.number ? 0 : -1}
           onFocus={() => setFocused(w.number)}
-          className="flex min-h-control-lg w-full min-w-0 items-center gap-2 border-b border-line px-4 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover focus-visible:focus-ring"
+          className="flex min-h-control-lg w-full min-w-0 items-center gap-2 border-b border-line px-4 text-start text-body row-wash focus-visible:focus-ring"
           data-testid={`work-item-row-${w.number}`}
           data-work-item-row={w.number}
         >
@@ -292,10 +294,10 @@ export function WorkItemsRoute() {
             </span>
           ) : null}
           {agents.shown.length > 0 && (
-            <span className="flex shrink-0 items-center" data-testid="work-item-agents">
+            <span className="flex shrink-0 items-center gap-1" data-testid="work-item-agents">
               {agents.shown.map((id) => (
-                <span key={id} className="-ms-thread-face-overlap grid size-thread-face place-items-center rounded-full bg-agent-soft text-agent ring-2 ring-pane first:ms-0">
-                  <Bot aria-hidden className="size-3" />
+                <span key={id} className="flex">
+                  <MemberAvatar member={memberFor(directory, id) ?? null} size="sm" className="size-thread-face text-timestamp" />
                   <span className="sr-only">{nameOf(id)}</span>
                 </span>
               ))}
@@ -360,7 +362,7 @@ export function WorkItemsRoute() {
               {g.collapsed ? (
                 // 접힌 완료는 브라우저의 펼침(`details`)이다: 펼침 상태 낭독 · Enter/Space가 그대로 선다.
                 <details open={doneOpen} onToggle={(e) => setDoneOpen(e.currentTarget.open)} data-testid="work-items-fold-group">
-                  <summary className="flex h-control w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-fold">
+                  <summary className="flex h-control w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink-muted row-wash focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-fold">
                     {label}
                     {open ? <ChevronUp aria-hidden className="ms-auto size-4 text-icon" /> : <ChevronDown aria-hidden className="ms-auto size-4 text-icon" />}
                   </summary>
@@ -389,6 +391,7 @@ export function WorkItemsRoute() {
       <header className="flex py-3 shrink-0 items-center gap-2 border-b border-line px-4">
         <SidebarDrawerToggle />
         <h1 className="me-auto truncate text-title font-bold text-ink">{formatMessage("workItems.nav.title")}</h1>
+        <TryOnHeadSlot />
         <WorkItemsFilterMenu team={team} filters={filters} choices={filterChoices} onChange={setFilter} />
         <IconButton
           size="default"

@@ -1796,6 +1796,528 @@ export const catalog: MessageCatalog = {
       "value": "웹이나 데스크탑에서 사이드바 「채널」 머리의 + 단추에 마우스를 올리거나, Tab으로 초점을 옮겨 보세요. 단추 이름이 바로 떠요."
     }
   ],
+  "releaseNotes.v0148.agentsLine1": [
+    {
+      "type": 0,
+      "value": "팀 에이전트가 맡긴 일을 시작하면 그 글에 눈 반응이, 잘 끝내면 체크 반응이 붙어요."
+    }
+  ],
+  "releaseNotes.v0148.agentsLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 입력창 옆에서 내 컴퓨터의 에이전트를 지금 부를 수 있는지, 아니면 무엇이 남았는지 볼 수 있어요."
+    }
+  ],
+  "releaseNotes.v0148.agentsLine3": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 AI 메뉴에 「기억」 탭이 생겼어요."
+    }
+  ],
+  "releaseNotes.v0148.aiOverviewChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 AI 메뉴 「개요」에 내가 볼 수 있는 에이전트가 세 명까지 보여요. 데스크탑 앱에서 도구 로그인이 풀렸거나 요약에 쓸 AI가 정해지지 않았으면 맨 위에 「확인할 일」이 떠요."
+    }
+  ],
+  "releaseNotes.v0148.aiOverviewTitle": [
+    {
+      "type": 0,
+      "value": "AI 메뉴 첫 화면에서 한눈에 확인해요"
+    }
+  ],
+  "releaseNotes.v0148.aiOverviewTryIt": [
+    {
+      "type": 0,
+      "value": "웹이나 데스크탑 왼쪽에서 AI를 열고 「확인할 일」이 있는지 살펴보세요."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "폰에서 함께 보낸 사진은 한 격자로 모이고, 여섯 장이 넘으면 마지막 칸에 남은 장수가 보여요."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine2": [
+    {
+      "type": 0,
+      "value": "폰의 첨부 메뉴에서 복사한 그림을 붙여 넣을 수 있어요."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine3": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 웹 페이지의 그림을 복사해 붙이면 그림이 빠지던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine4": [
+    {
+      "type": 0,
+      "value": "사진을 올리기 전에 위치 정보를 지워요. 웹과 데스크탑의 HEIC 같은 사진 파일과 폰의 「파일」에서 고른 사진은 원본 그대로예요."
+    }
+  ],
+  "releaseNotes.v0148.attachmentsLine5": [
+    {
+      "type": 0,
+      "value": "폰에서 올리는 큰 카메라 사진은 크기를 줄여 보내요."
+    }
+  ],
+  "releaseNotes.v0148.brandLine1": [
+    {
+      "type": 0,
+      "value": "마스코트 코메토의 영문 표기가 cometto로 바뀌었어요."
+    }
+  ],
+  "releaseNotes.v0148.brandLine2": [
+    {
+      "type": 0,
+      "value": "데스크탑과 폰의 앱 아이콘이 어두운 바탕의 둥근 마크로 바뀌었어요."
+    }
+  ],
+  "releaseNotes.v0148.brandTopic": [
+    {
+      "type": 0,
+      "value": "이름과 아이콘"
+    }
+  ],
+  "releaseNotes.v0148.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 보내기 옆 시계를 누르면 달력과 시간 목록에서 보낼 시각을 골라 예약해요."
+    }
+  ],
+  "releaseNotes.v0148.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "연결이 잠깐 끊긴 사이에 보낸 글은 앱이 스스로 다시 보내요. 거절된 글은 옆의 연필을 눌러 고칠 수 있어요."
+    }
+  ],
+  "releaseNotes.v0148.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 스레드에서 답글을 보내면 방금 쓴 글이 보이게 맨 아래로 내려가요."
+    }
+  ],
+  "releaseNotes.v0148.inboxDecideChanged": [
+    {
+      "type": 0,
+      "value": "폰 인박스 맨 위에 처리할 일이 모여요. 바로 결정할 수 있는 요청에는 「승인」과 「거부」가 함께 보이고, 한 번 더 확인한 뒤 보내요."
+    }
+  ],
+  "releaseNotes.v0148.inboxDecideTitle": [
+    {
+      "type": 0,
+      "value": "폰 인박스에서 바로 결정해요"
+    }
+  ],
+  "releaseNotes.v0148.inboxDecideTryIt": [
+    {
+      "type": 0,
+      "value": "폰 인박스 위쪽에서 「처리할 일」을 눌러 지금 할 일만 모아 보세요."
+    }
+  ],
+  "releaseNotes.v0148.myBubblesChanged": [
+    {
+      "type": 0,
+      "value": "말풍선으로 보는 대화에서 내 글과 첨부는 오른쪽, 다른 사람의 글은 왼쪽에 보여요. 같은 사람이 이어 쓴 글은 한 묶음으로 붙어 보여요."
+    }
+  ],
+  "releaseNotes.v0148.myBubblesTitle": [
+    {
+      "type": 0,
+      "value": "내 글은 오른쪽에 보여요"
+    }
+  ],
+  "releaseNotes.v0148.myBubblesTryIt": [
+    {
+      "type": 0,
+      "value": "여럿이 있는 대화를 열어 누가 어디까지 이어 썼는지 훑어보세요."
+    }
+  ],
+  "releaseNotes.v0148.myLookChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑은 고친 색을 「내 테마」로 저장하고, 사이드바 색과 단추 모양도 골라요. 폰은 나와 상대의 말풍선 색, 말풍선 모서리, 단추 모양을 골라요."
+    }
+  ],
+  "releaseNotes.v0148.myLookTitle": [
+    {
+      "type": 0,
+      "value": "색과 단추를 내 취향대로 바꿔요"
+    }
+  ],
+  "releaseNotes.v0148.myLookTryIt": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑은 설정 › 모양, 폰은 설정 › 보기 › 테마를 열어 보세요."
+    }
+  ],
+  "releaseNotes.v0148.notificationsLine1": [
+    {
+      "type": 0,
+      "value": "다른 기기에서 글을 읽으면 알림을 켠 아이폰의 앱 아이콘 숫자도 줄어요."
+    }
+  ],
+  "releaseNotes.v0148.notificationsLine2": [
+    {
+      "type": 0,
+      "value": "아이폰 잠금 화면의 알림에서 쓴 답장은 보관해 두었다가 앱을 열면 보내요."
+    }
+  ],
+  "releaseNotes.v0148.notificationsLine3": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 「작업」에서 응답할 목록을 보는 동안 온 요청은 「새 요청」으로 모여서 줄이 밀리지 않아요."
+    }
+  ],
+  "releaseNotes.v0148.notifyAgainChanged": [
+    {
+      "type": 0,
+      "value": "채널에서 한 사람만 멘션한 내 글은 쓴 지 24시간 뒤부터 7일이 되기 전까지 한 번 더 알릴 수 있어요. 고친 글은 안 되고, 상대가 읽었는지는 알려 주지 않아요."
+    }
+  ],
+  "releaseNotes.v0148.notifyAgainTitle": [
+    {
+      "type": 0,
+      "value": "답이 없는 멘션을 한 번 더 알려요"
+    }
+  ],
+  "releaseNotes.v0148.notifyAgainTryIt": [
+    {
+      "type": 0,
+      "value": "하루가 지난 글에서 웹과 데스크탑은 ⋮ 메뉴, 폰은 길게 눌러 「다시 알리기」를 골라 보세요."
+    }
+  ],
+  "releaseNotes.v0148.phoneSearchChanged": [
+    {
+      "type": 0,
+      "value": "폰의 대화 안 검색을 사람과 날짜로 좁히고, 결과가 모두 몇 개인지 보며 앞뒤로 옮겨 가요. 검색 탭은 결과를 채널, 사람, 메시지로 나눠 보여 줘요."
+    }
+  ],
+  "releaseNotes.v0148.phoneSearchTitle": [
+    {
+      "type": 0,
+      "value": "폰에서 사람과 날짜로 글을 찾아요"
+    }
+  ],
+  "releaseNotes.v0148.phoneSearchTryIt": [
+    {
+      "type": 0,
+      "value": "폰에서 대화 위쪽의 돋보기를 누르고 찾을 말을 넣은 뒤 사람이나 날짜를 골라 보세요."
+    }
+  ],
+  "releaseNotes.v0148.photoSaveChanged": [
+    {
+      "type": 0,
+      "value": "폰에서 대화에 올라온 사진과 동영상을 날짜별로 모아 보고, 한 번에 30개까지 골라 저장해요. 저장하지 못한 것만 다시 시도할 수도 있어요."
+    }
+  ],
+  "releaseNotes.v0148.photoSaveTitle": [
+    {
+      "type": 0,
+      "value": "폰에서 사진과 동영상을 한꺼번에 저장해요"
+    }
+  ],
+  "releaseNotes.v0148.photoSaveTryIt": [
+    {
+      "type": 0,
+      "value": "폰에서 대화의 ⋮ 메뉴에 있는 「사진 · 동영상」을 열고 「선택」을 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0148.settingsLine1": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 설정 › 모양에서 글꼴을 이름으로 찾아 본문과 코드에 따로 골라요."
+    }
+  ],
+  "releaseNotes.v0148.settingsLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 설정 › 보안에서 「내 금고」를 봐요. 소유자와 관리자에게는 「팀 금고」도 보여요."
+    }
+  ],
+  "releaseNotes.v0148.settingsLine3": [
+    {
+      "type": 0,
+      "value": "화면 언어를 영어로 고르면 대화, 첨부, 로그인 안내가 전보다 더 많이 영어로 나와요."
+    }
+  ],
+  "releaseNotes.v0148.startLine1": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID 대신 만들 때 정한 영문 이름으로 로그인할 수 있어요."
+    }
+  ],
+  "releaseNotes.v0148.startLine2": [
+    {
+      "type": 0,
+      "value": "새로 가입하면 웹과 데스크탑이 모양, 권한, 내 컴퓨터의 에이전트를 차례로 안내해요. 건너뛰어도 되고, 앱을 껐다 켜면 멈춘 곳부터 이어 가요."
+    }
+  ],
+  "releaseNotes.v0148.startLine3": [
+    {
+      "type": 0,
+      "value": "폰의 첫 화면에서는 「QR로 로그인」을 눌러야 카메라가 켜져요."
+    }
+  ],
+  "releaseNotes.v0148.startTopic": [
+    {
+      "type": 0,
+      "value": "로그인과 시작"
+    }
+  ],
+  "releaseNotes.v0148.summary": [
+    {
+      "type": 0,
+      "value": "내 글이 오른쪽에 보여요. 폰은 사람과 날짜로 글을 찾고 인박스에서 바로 결정하고, 웹과 데스크탑은 로그아웃 없이 워크스페이스를 옮겨 가요."
+    }
+  ],
+  "releaseNotes.v0148.switchWorkspaceChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑 왼쪽에 이 기기에서 로그인한 같은 서버의 워크스페이스가 나란히 보이고, 누르면 바로 옮겨 가요. 다른 워크스페이스에 안 읽은 글이나 나를 부른 글이 있으면 아이콘에 표시돼요."
+    }
+  ],
+  "releaseNotes.v0148.switchWorkspaceTitle": [
+    {
+      "type": 0,
+      "value": "로그아웃 없이 워크스페이스를 옮겨 가요"
+    }
+  ],
+  "releaseNotes.v0148.switchWorkspaceTryIt": [
+    {
+      "type": 0,
+      "value": "웹이나 데스크탑 왼쪽의 +에서 「이미 계정이 있어요」로 다른 워크스페이스에 로그인해 보세요."
+    }
+  ],
+  "releaseNotes.v0149.agentDmChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 내 개인 에이전트가 사람들과 함께 「다이렉트 메시지」에 보이고, 누르면 1:1 대화가 열려요. 따로 있던 「에이전트」 묶음은 없어졌어요."
+    }
+  ],
+  "releaseNotes.v0149.agentDmTitle": [
+    {
+      "type": 0,
+      "value": "내 에이전트와 바로 이야기해요"
+    }
+  ],
+  "releaseNotes.v0149.agentDmTryIt": [
+    {
+      "type": 0,
+      "value": "「다이렉트 메시지」에서 내 에이전트를 눌러 말을 걸어 보세요. 아직 없으면 멤버 화면의 「멤버 추가」에서 연결할 수 있어요."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Claude Code로 도는 개인 에이전트와 같은 서버의 Hermes에 공식 표시가 붙어요. 올린 사진이 있으면 사진이 보여요."
+    }
+  ],
+  "releaseNotes.v0149.agentsLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 AI 「개요」에서 활동 중인 에이전트의 이름을 누르면 어떤 AI를 쓰는지 볼 수 있어요."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 부른 글이 화면 밖에 있으면, 에이전트가 묻는 것이 입력창 바로 위 한 줄에 보여요."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 내 말풍선 아래의 답글 수가 잘려 보이던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0149.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "폰에서 이모지 반응을 달거나 뺄 때 반응이 움직이며 나타나고 사라져요."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowChanged": [
+    {
+      "type": 0,
+      "value": "빨리 쳐도 이모티콘 줄이 제때 뜨고, 말끝이 달라도 뜻이 맞는 그림을 찾아요. 웹과 데스크탑은 그림에 마우스를 올리면, 폰은 꾹 누르면 크게 보여요."
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTitle": [
+    {
+      "type": 0,
+      "value": "치는 동안 어울리는 이모티콘이 떠요"
+    }
+  ],
+  "releaseNotes.v0149.emoticonRowTryIt": [
+    {
+      "type": 0,
+      "value": "입력창에 「아 진짜 웃겨」라고 쳐 보세요. 웹과 데스크탑에서는 ↑를 눌러 키보드로도 골라요."
+    }
+  ],
+  "releaseNotes.v0149.findInChatChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 ⌘F(윈도우는 Ctrl+F)로 지금 보는 대화에서 글을 찾고 결과 사이를 옮겨 가요. ⌘K에서도 이름 아래에 메시지 결과가 함께 나와요."
+    }
+  ],
+  "releaseNotes.v0149.findInChatTitle": [
+    {
+      "type": 0,
+      "value": "대화 안에서 바로 찾아요"
+    }
+  ],
+  "releaseNotes.v0149.findInChatTryIt": [
+    {
+      "type": 0,
+      "value": "대화를 열고 위쪽의 돋보기를 누른 뒤 두 글자 이상 쳐 보세요."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 첫 화면에서 코메토가 큰 oort 글자에 걸터앉아 맞이해요. 팀 주소나 초대 링크를 넣는 칸 하나로 시작하고, 로그인과 비밀번호 찾기도 같은 장면에서 이어져요."
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTitle": [
+    {
+      "type": 0,
+      "value": "첫 화면이 새로워졌어요"
+    }
+  ],
+  "releaseNotes.v0149.firstScreenTryIt": [
+    {
+      "type": 0,
+      "value": "다음에 로그인할 때 「팀 주소나 초대 링크」 칸에 받은 링크를 붙여 넣어 보세요."
+    }
+  ],
+  "releaseNotes.v0149.lookLine1": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 받은 말풍선은 더 옅어지고, 사진이 없는 에이전트의 얼굴은 일곱 가지 색으로 나뉘어요."
+    }
+  ],
+  "releaseNotes.v0149.lookLine2": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 창이 작을 때 굵은 스크롤바가 두 줄로 보이던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0149.lookLine3": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑 설정의 상태 표시를 한 모양으로 맞추고, 사용량과 업데이트 막대의 주황색을 뺐어요."
+    }
+  ],
+  "releaseNotes.v0149.lookTopic": [
+    {
+      "type": 0,
+      "value": "화면 모양"
+    }
+  ],
+  "releaseNotes.v0149.newComettoChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 코메토가 새 그림으로 바뀌었어요. 안내 화면의 큰 코메토는 눈을 깜박이고, 목록과 대화의 얼굴은 가만히 있어요."
+    }
+  ],
+  "releaseNotes.v0149.newComettoTitle": [
+    {
+      "type": 0,
+      "value": "코메토가 새 모습이 되었어요"
+    }
+  ],
+  "releaseNotes.v0149.newComettoTryIt": [
+    {
+      "type": 0,
+      "value": "코메토와의 대화를 열어 새 얼굴을 만나 보세요."
+    }
+  ],
+  "releaseNotes.v0149.requestCardChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 에이전트가 여러 단계로 일하거나 물어볼 것이 있으면, 부른 글 아래에 지금 하는 일이 보여요. 내가 정할 것은 그 자리에서 「승인」이나 「거부」를 누르고, 길면 「열어서 결정」으로 봐요."
+    }
+  ],
+  "releaseNotes.v0149.requestCardTitle": [
+    {
+      "type": 0,
+      "value": "맡긴 일을 부른 글 바로 아래에서 봐요"
+    }
+  ],
+  "releaseNotes.v0149.requestCardTryIt": [
+    {
+      "type": 0,
+      "value": "채널에서 에이전트를 멘션해 여러 단계가 필요한 일을 맡겨 보세요. 그만두게 하려면 「멈추기」를 눌러요."
+    }
+  ],
+  "releaseNotes.v0149.summary": [
+    {
+      "type": 0,
+      "value": "글을 치는 동안 어울리는 이모티콘이 떠요. 웹과 데스크탑은 맡긴 일을 부른 글 바로 아래에서 보고, 대화 안에서 글을 찾아요."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 왼쪽 메뉴가 인박스, 업무, 멤버, AI 넷이 되었어요. 에이전트 목록은 AI 안에 있고, 내가 답할 것이 있으면 「업무」에 점이 보여요."
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTitle": [
+    {
+      "type": 0,
+      "value": "메뉴가 「업무」와 「AI」로 나뉘었어요"
+    }
+  ],
+  "releaseNotes.v0149.twoMenusTryIt": [
+    {
+      "type": 0,
+      "value": "왼쪽에서 「업무」를 열어 에이전트에게 맡긴 일을 살펴보세요."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine1": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱은 새 버전을 다 받아도 저절로 다시 시작하지 않고 「다시 시작할까요?」라고 물어요."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine2": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱은 한 시간마다 새 버전을 확인하고, 창으로 돌아올 때도 전보다 자주 확인해요."
+    }
+  ],
+  "releaseNotes.v0149.updatesLine3": [
+    {
+      "type": 0,
+      "value": "웹의 로그인 화면이 전보다 빨리 떠요."
+    }
+  ],
+  "releaseNotes.v0149.updatesTopic": [
+    {
+      "type": 0,
+      "value": "업데이트와 로그인"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑의 금고에서 「내가 맡긴 것」의 줄마다 어느 회사의 키인지와 누가 쓰는지가 보여요. 소유자와 관리자에게는 「팀이 함께 쓰는 것」도 보여요."
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTitle": [
+    {
+      "type": 0,
+      "value": "금고를 알아보기 쉽게 바꿨어요"
+    }
+  ],
+  "releaseNotes.v0149.vaultViewTryIt": [
+    {
+      "type": 0,
+      "value": "설정 › 보안을 열어 맨 아래 「살펴볼 것」을 확인해 보세요."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

@@ -23,5 +23,16 @@
   "attachments.viewer.fractionCaption": "{position, number} / {total, number}",
   "attachments.viewer.fractionCaptionCapped": "{position, number} / {total, number}+",
   "attachments.viewer.fractionCaptionLabel": "第 {position, number} 项，共 {total, number} 项",
-  "attachments.viewer.fractionCaptionCappedLabel": "第 {position, number} 项，共 {total, number}+ 项"
+  "attachments.viewer.fractionCaptionCappedLabel": "第 {position, number} 项，共 {total, number}+ 项",
+  "attachments.mediaList.select": "选择",
+  "attachments.mediaList.selectedCount": "已选 {count, number} 项",
+  "attachments.mediaList.save": "保存",
+  "attachments.mediaList.stop": "停止",
+  "attachments.mediaList.savingProgress": "正在保存 {done, number}/{total, number}",
+  "attachments.mediaList.savedDone": "已保存 {count, number} 项",
+  "attachments.mediaList.savedPartial": "已保存 {succeeded, number} 项 · 失败 {failed, number} 项",
+  "attachments.mediaList.saveStopped": "已停止保存",
+  "attachments.mediaList.limitCount": "一次最多可选择 {max, number} 项",
+  "attachments.mediaList.limitBytes": "一次最多可选择 300MB",
+  "attachments.mediaList.tileOrder": "已选第 {order, number} 项"
 }

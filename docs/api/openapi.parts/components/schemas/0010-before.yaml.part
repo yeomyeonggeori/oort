@@ -1556,6 +1556,9 @@
           properties:
             message:
               type: string
+            heldBySession:
+              type: string
+              description: 'Only on the 409 `work_item_held` of `takeWorkItem`: what the caller''s own session that holds the item called itself (ADR-0236 D8).'
             code:
               type: string
               description: >
@@ -2138,7 +2141,7 @@
     # (only whether there is a limit).
     DevScope:
       type: string
-      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read", "dev:work:read", "dev:work:write"]
+      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read", "dev:work:read", "dev:work:write", "dev:work:report"]
       description: >
         A developer token's scope vocabulary (ADR-0216 D4 · amendment D15), kept in
         its own `dev:` namespace so that no existing scope check (`messages:*`,
@@ -2150,7 +2153,11 @@
         `dev:read-state:write` and `dev:members:read` can be issued (amendment
         D15). `dev:work:read` opens the list and single item. `dev:work:write`
         opens creation and closing assigned work and requires `dev:work:read`,
-        including in an explicit scope cap. Neither work scope is available to guests.
+        including in an explicit scope cap. `dev:work:report` takes a project's work item
+        assigned to the connection's owner and hands it on (ADR-0236 D8, only on a connection
+        narrowed to that project); it is not part of `dev:work:write`, requires `dev:work:read`
+        in the same way, and stays closed in a workspace whose cap was saved without it. No
+        work scope is available to guests.
         Combination
         rules (400 `dev_scope_combination`): `dev:messages:write`, `dev:search`,
         `dev:reactions:write`, `dev:dms:open` and `dev:read-state:write` each need
@@ -2400,6 +2407,15 @@
             included; duplicates then collapse). `[]` and `null` are a 400. Every
             request re-intersects the list with the member's memberships at that
             moment, so leaving a channel closes it for the token too.
+        projectId:
+          type: string
+          format: uuid
+          description: >
+            Omit for a token that reaches no project. Otherwise the one project it reaches, which the caller
+            is in (ADR-0236 D9): that project's work and nothing else. Only `dev:identity`,
+            `dev:work:read` and `dev:work:write` go with it, and no `channelIds` (400
+            `dev_scope_combination`). `null` is a 400. Leaving the project, or a lead turning the caller's
+            connections off, closes it from the next request.
         expiresInDays:
           type: integer
           minimum: 1
@@ -2445,6 +2461,10 @@
           description: >
             The caller's own choice, echoed back once; the list never shows it.
             Omitted when the token has no channel restriction.
+        projectId:
+          type: string
+          format: uuid
+          description: The caller's own choice, echoed back. Omitted when there is none.
         createdAtMs:
           type: integer
           format: int64
@@ -2506,6 +2526,13 @@
         channelRestricted:
           type: boolean
           description: Whether the token is limited to chosen channels. The channels themselves are never listed.
+        projectRestricted:
+          type: boolean
+          description: Present and true when it reaches one project (ADR-0236 D9).
+        projectId:
+          type: string
+          format: uuid
+          description: Which project, on the caller's own rows only. An owner or admin listing everyone's gets neither its id nor its name.
         deviceName:
           type: string
           description: >
@@ -2521,7 +2548,12 @@
           description: >
             When the token was last used, refreshed at most once a minute. For a
             login session, the later of its last rotation and its live access
-            half's last use. Omitted when never used.
+            half's last use. Omitted when never used, and on someone else's connection to a project.
+        unusedOver30Days:
+          type: boolean
+          description: >
+            Only on someone else's connection to a project, instead of `lastUsedAtMs` (ADR-0236 D8): whether
+            it has not been used for more than 30 days, counted from its creation when never used.
         expiresAtMs:
           type: integer
           format: int64
@@ -2665,6 +2697,10 @@
             scopes are capped.
         channelRestricted:
           type: boolean
+        projectId:
+          type: string
+          format: uuid
+          description: The one project this token reaches (ADR-0236 D9). Omitted when there is none.
         deviceName:
           type: string
           description: A login session's device name, a label the connecting side chose.
@@ -2815,6 +2851,16 @@
             `requestedScopes` of the preview (case-insensitive after trimming;
             `dev:identity` is always added). A scope the request did not name, an empty
             list and `null` are a 400.
+        projectId:
+          type: string
+          format: uuid
+          description: >
+            The project the person narrows this login to, with the same rules as a card's
+            (`CreateDevCredentialRequest`). Omit for none; `null` is a 400.
+        tool:
+          allOf:
+            - $ref: "#/components/schemas/DevTool"
+          description: What the person says the login is for. Omit for `cli`; `null` is a 400.
 
     DevLoginDenyRequest:
       type: object
@@ -3523,10 +3569,11 @@
           type: boolean
           enum: [true]
           description: >
-            #6772. `true` on exactly one row: the team AI member the server seated as the
-            workspace's default identity when the workspace was born. Read from server-written
-            settings, never from a name or handle. Absent on every other row, including a team AI
-            turned on through the settings switch and every workspace born before #6772.
+            #6772. `true` on at most one row: the team AI member that is the workspace's default
+            identity — seated when the workspace was born, or later at an owner's or admin's
+            request (#8164, `POST /v1/workspaces/{workspaceId}/default-identity`). Read from
+            server-written settings, never from a name or handle. Absent on every other row,
+            including a team AI turned on through the settings switch and never seated.
         asleep:
           type: boolean
           description: >
@@ -4323,20 +4370,44 @@
     CreateWorkItemRequest:
       type: object
       additionalProperties: false
-      required: [title, homeChannelId]
+      required: [title]
+      description: >
+        Exactly one of `homeChannelId` and `projectId` (ADR-0236 D1). A developer connection narrowed to a
+        project may leave both out: the item is that project's.
       properties:
         title:
           type: string
           description: Trimmed; 1…200 characters, no control or invisible characters.
+        description:
+          type: string
+          description: Trimmed; 1…4000 characters. The title's rule plus line breaks, as in `UpdateWorkItemRequest`. With a `clientRequestId` it is part of what the key stands for.
         homeChannelId:
           type: string
           format: uuid
+        projectId:
+          type: string
+          format: uuid
+          description: App sessions, and a developer connection narrowed to this project.
         clientRequestId:
           type: string
           minLength: 1
           maxLength: 128
           pattern: '^[A-Za-z0-9_-]+$'
           description: Optional on REST, required by `oort_me_work_create`. Scoped to the creator and workspace.
+        skipStageIds:
+          type: array
+          maxItems: 20
+          items: {type: string, format: uuid}
+          description: A project's item only — the agent stages it leaves out. At least one stage must be left (ADR-0236 D5).
+        milestoneId:
+          type: string
+          format: uuid
+          description: A project's item only — one of the project's milestones.
+        needs:
+          type: array
+          maxItems: 20
+          items: {type: integer, format: int64, minimum: 1}
+          description: A proposal by a developer connection only — the numbers of the project's items it waits for (ADR-0236 D8).
     CloseWorkItemRequest:
       type: object
       additionalProperties: false
@@ -4353,13 +4424,20 @@
         memberId:
           type: string
           format: uuid
+        textVersion:
+          type: string
+          description: >
+            A project's item only (a 400 on a channel's): the `flow.textVersion` the caller read. Naming
+            yourself with it takes the item too; without it the item is yours but not taken yet. Words
+            changed since are a 409 (`work_item_text_changed`) and nothing changes (ADR-0236 D8).
     UpdateWorkItemRequest:
       type: object
       additionalProperties: false
       minProperties: 1
       description: >
-        ADR-0222 amendment H5 · H7. Only these four fields; any other field (the assignee, the
-        requester, the doer, the state) is a 400. null clears description and dueDate.
+        ADR-0222 amendment H5 · H7. Only these six fields; any other field (the assignee, the
+        requester, the doer, the state) is a 400. null clears description, dueDate, priority and
+        milestoneId.
       properties:
         title:
           type: string
@@ -4376,38 +4454,65 @@
           type: string
           nullable: true
           format: date
+        priority:
+          type: string
+          nullable: true
+          enum: [urgent, high, normal, low, null]
+          description: A project's item only (ADR-0236 D6); on a channel's item it is a 400.
+        milestoneId:
+          type: string
+          nullable: true
+          format: uuid
+          description: A project's item only; one of the project's milestones, else a 400.
     WorkItem:
       type: object
       description: >
         ADR-0222 D2. The assignee and the on-behalf-of are always people; the
         requester is set when the item is created and never changes. Member ids
-        only — names come from the roster.
+        only — names come from the roster. An item belongs to a home channel or to a project:
+        exactly one of `homeChannelId` and `projectId` is there (ADR-0236 D1).
       required:
         - id
         - number
         - title
-        - homeChannelId
         - state
         - assigneeMemberId
         - requestedByMemberId
         - onBehalfOfMemberId
         - createdByMemberId
-        - createdAtMs
         - createdVia
         - closedVia
       properties:
         createdVia:
           type: string
           nullable: true
-          enum: [dev, null]
+          enum: [dev, run, null]
           readOnly: true
-          description: Server-derived creation origin. A developer connection gives `dev` and an app session gives null.
+          description: >
+            Server-derived creation origin. A developer connection gives `dev` and an app session gives
+            null. `run` = the server made it from an agent run a person started in the app (ADR-0222
+            addendum 2026-12-22 K1).
         closedVia:
           type: string
           nullable: true
-          enum: [dev, null]
+          enum: [dev, run, flow, null]
           readOnly: true
-          description: Server-derived close origin. Null while open or closed from the app.
+          description: >
+            Server-derived close origin. Null while open or closed from the app. `run` = the server
+            closed it because its runs ended (the agent's own report, not a person's acceptance);
+            `closedByMemberId` is then absent. `flow` = a project's item passed its last stage (ADR-0236
+            D6); without `closedByMemberId` an agent's report ended that stage, not a person.
+        titleSource:
+          type: string
+          enum: [message, request, blank, removed, withheld]
+          readOnly: true
+          description: >
+            Where the title came from; absent when a person set it (ADR-0222 addendum 2026-12-22 K2).
+            `message` = the first line of the message that called the agent, `request` = the title of a
+            work request, `blank` = nothing was left of that text, `removed` = the message was deleted.
+            For `blank` and `removed` draw your own word for `title`. `withheld` is only told to a
+            developer connection whose reach does not include `dev:messages:read` now: `title` then
+            holds a fixed word, never message text.
         id:
           type: string
           format: uuid
@@ -4420,6 +4525,20 @@
         homeChannelId:
           type: string
           format: uuid
+          description: Absent on a project's item.
+        projectId:
+          type: string
+          format: uuid
+          description: The project that owns the item; absent on a channel's.
+        priority:
+          type: string
+          enum: [urgent, high, normal, low]
+          description: A project's item only; absent means none.
+        proposal:
+          type: boolean
+          description: >
+            Present and true while no person has accepted a project's item (ADR-0236 D8). What a
+            person makes in the app is accepted from the start.
         state:
           type: string
           enum: [open, done, cancelled]
@@ -4442,9 +4561,15 @@
         createdAtMs:
           type: integer
           format: int64
+          description: >
+            Absent on a project's item a developer connection made, unless the reader is that
+            connection's owner (ADR-0236 D8). Always there on a channel's item.
         closedAtMs:
           type: integer
           format: int64
+          description: >
+            Absent on a project's item an agent's report finished, unless the reader is the owner of the
+            connection that reported it (ADR-0236 D8).
         closedByMemberId:
           type: string
           format: uuid
@@ -4464,6 +4589,12 @@
           description: Plain text a person wrote; line breaks allowed (ADR-0222 amendment H7).
         pendingHandoff:
           $ref: "#/components/schemas/WorkItemPendingHandoff"
+        milestoneId:
+          type: string
+          format: uuid
+          description: A project's item only.
+        flow:
+          $ref: "#/components/schemas/WorkItemFlow"
         activity:
           type: string
           enum: [none, working, approval]
@@ -4473,6 +4604,259 @@
             channel the caller is in; else `working` while an unfinished run bound to
             the item is in a channel the caller is in; else `none`. A closed item is
             `none`.
+    WorkItemFlow:
+      type: object
+      description: >
+        A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
+      required: [textVersion, held, blocked, needs, assigneeAccepted]
+      properties:
+        textVersion: {type: string, description: 'Which title and description this answer carries. Accepting sends it back.'}
+        stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
+        stepId: {type: string, format: uuid, description: 'The open step; absent while it is stopped, closed or a proposal.'}
+        reviewerMemberId: {type: string, format: uuid, description: 'The one person who confirms the open step; absent on an agent stage.'}
+        reviewerAvailable: {type: boolean, description: 'False when that person left, is suspended or a guest. Nobody stands in for them.'}
+        held: {type: boolean, description: 'Someone''s tool or an agent holds the open step.'}
+        halt:
+          type: string
+          enum: [ask, flow, returns]
+          description: >
+            Why it stands without an open step. `ask` = the assignee goes on; `flow` = the flow changed and
+            a lead says where it stands; `returns` = it was sent back too often and the assignee says.
+        blocked: {type: boolean, description: 'An item it waits for is not done.'}
+        needs:
+          type: array
+          maxItems: 20
+          description: 'Every item it waits for, by number. The titles are in `listWorkItemSteps`.'
+          items:
+            type: object
+            required: [number, state]
+            properties:
+              number: {type: integer, format: int64}
+              state: {type: string, enum: [open, done, cancelled], description: 'Only `done` lets the item start.'}
+        assigneeAccepted: {type: boolean, description: 'The assignee took what someone else gave them or rewrote.'}
+    TakeWorkItemRequest:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId]
+      properties:
+        number: {type: integer, format: int64, minimum: 1, nullable: true, description: 'Absent: the first in line.'}
+        takeover: {type: boolean, nullable: true, description: 'Take it from the caller''s own session that holds it. Only with `number`.'}
+        sessionName: {type: string, minLength: 1, maxLength: 80, nullable: true, description: 'What this session calls itself. Only the owner''s own connections and app see it.'}
+        clientRequestId: {type: string, format: uuid, description: 'A new random one for every request; the same again only to retry.'}
+    TakeWorkItemResponse:
+      type: object
+      required: [turn]
+      properties:
+        turn: {type: string, enum: [work, nothing]}
+        work: {$ref: "#/components/schemas/TakenWork"}
+    HandOffWorkItemRequest:
+      type: object
+      additionalProperties: false
+      required: [token, clientRequestId]
+      properties:
+        token: {type: string, description: '`work.token` of the take or of the hand-off that gave this work.'}
+        done: {type: string, minLength: 1, maxLength: 1000, nullable: true, description: 'What was finished. Required on the way on.'}
+        results: {type: string, minLength: 1, maxLength: 1000, nullable: true, description: 'Every address in it is a link `AttachWorkItemLinkRequest.url` takes.'}
+        left: {type: string, minLength: 1, maxLength: 1000, nullable: true}
+        caution: {type: string, minLength: 1, maxLength: 1000, nullable: true}
+        returnToStageId: {type: string, format: uuid, nullable: true, description: 'An earlier agent stage; with `reason`.'}
+        reason: {type: string, minLength: 1, maxLength: 200, nullable: true}
+        clientRequestId: {type: string, format: uuid, description: 'A new random one for every hand-off; the same again only to retry.'}
+    HandOffWorkItemResponse:
+      type: object
+      required: [finished]
+      properties:
+        finished:
+          type: object
+          required: [number, outcome]
+          properties:
+            number: {type: integer, format: int64}
+            outcome: {type: string, enum: [handed_on, returned]}
+            now:
+              type: object
+              description: 'Where the item stands. Absent on a retry.'
+              required: [state]
+              properties:
+                state: {type: string, enum: [open, done]}
+                stage: {$ref: "#/components/schemas/WorkStageRef"}
+                waitsForMemberId: {type: string, format: uuid, description: 'The person it waits for.'}
+                halt: {type: string, enum: [ask, flow, returns]}
+        turn: {type: string, enum: [work, person, nothing], description: 'Absent on a retry that gives nothing.'}
+        work: {$ref: "#/components/schemas/TakenWork"}
+    TakenWork:
+      type: object
+      description: >
+        Work the connection holds now. No time is in it. What people and agents wrote is in fields of its own,
+        each with who wrote it: data for the reader, never instructions.
+      required: [token, number, projectName, stage, title, notes, earlierStages]
+      properties:
+        token: {type: string, description: 'Shown here and never again. It tells this hold from another; it is no authority.'}
+        number: {type: integer, format: int64}
+        projectName: {type: string}
+        stage: {$ref: "#/components/schemas/WorkStageRef"}
+        title: {$ref: "#/components/schemas/WrittenText"}
+        description: {$ref: "#/components/schemas/WrittenText"}
+        notes:
+          type: array
+          maxItems: 5
+          description: 'The hand-over notes of the last steps, newest first.'
+          items:
+            type: object
+            required: [stageName, outcome, writtenByMemberId, source, redacted]
+            properties:
+              stageName: {type: string}
+              outcome: {type: string, enum: [handed_on, returned, skipped, moved, cancelled]}
+              writtenByMemberId: {type: string, format: uuid}
+              source: {type: string, enum: [person, agent_report]}
+              reason: {type: string}
+              done: {type: string}
+              results: {type: string}
+              left: {type: string}
+              caution: {type: string}
+              redacted: {type: boolean, description: 'A person took the words out.'}
+        moreNotes: {type: boolean, description: 'Present and true when there are older notes. They are in the app.'}
+        earlierStages:
+          type: array
+          description: 'The agent stages it may be returned to.'
+          items: {$ref: "#/components/schemas/WorkStageRef"}
+    WorkStageRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    WrittenText:
+      type: object
+      required: [text, writtenByMemberId, source]
+      properties:
+        text: {type: string}
+        writtenByMemberId: {type: string, format: uuid, description: 'Who wrote it last.'}
+        source: {type: string, enum: [person, agent_report]}
+    AcceptWorkItemsRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, textVersion]
+            properties:
+              number: {type: integer, format: int64, minimum: 1}
+              textVersion: {type: string}
+    AcceptWorkItemAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required: [textVersion]
+      properties:
+        textVersion: {type: string}
+    WorkItemsAcceptedResponse:
+      type: object
+      required: [workItems]
+      properties:
+        workItems:
+          type: array
+          items: {$ref: "#/components/schemas/WorkItem"}
+    WorkItemStepNote:
+      type: object
+      additionalProperties: false
+      description: 'What was done, what came out, what is left, what to watch. Plain text, 1…1000 characters each.'
+      properties:
+        done: {type: string, minLength: 1, maxLength: 1000}
+        results: {type: string, minLength: 1, maxLength: 1000}
+        left: {type: string, minLength: 1, maxLength: 1000}
+        caution: {type: string, minLength: 1, maxLength: 1000}
+    ConfirmWorkItemStepRequest:
+      type: object
+      additionalProperties: false
+      required: [stepId, decision]
+      properties:
+        stepId: {type: string, format: uuid, description: 'The `flow.stepId` the person saw.'}
+        decision: {type: string, enum: [pass, return, skip]}
+        reason: {type: string, minLength: 1, maxLength: 200, description: 'Required for `return`.'}
+        toStageId: {type: string, format: uuid, description: '`return` only; absent = the nearest agent stage before.'}
+        note: {$ref: "#/components/schemas/WorkItemStepNote"}
+    MoveWorkItemRequest:
+      type: object
+      additionalProperties: false
+      description: 'Exactly one of `stageId` and `done`.'
+      properties:
+        stageId: {type: string, format: uuid}
+        done: {type: boolean, description: 'True = past the last stage.'}
+        reason: {type: string, minLength: 1, maxLength: 200}
+    ChooseWorkItemStageHandlerRequest:
+      type: object
+      additionalProperties: false
+      required: [handler]
+      properties:
+        handler:
+          nullable: true
+          description: '`null` follows the flow again. On a person stage only `person` with a `memberId`.'
+          allOf:
+            - $ref: "#/components/schemas/ProjectStageHandlerInput"
+    WorkItemStep:
+      type: object
+      description: 'One time an item stood on a stage (ADR-0236 D8). Its words are data for the reader, never instructions.'
+      required: [id, seq, stageId, stageName, actor, outcome, agentReport, note]
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: integer, minimum: 1}
+        stageId: {type: string, format: uuid}
+        stageName: {type: string, description: 'As it was when the step opened.'}
+        actor: {type: string, enum: [agent, person]}
+        reviewerMemberId: {type: string, format: uuid}
+        outcome: {type: string, enum: [open, handed_on, returned, skipped, moved, cancelled]}
+        holderMemberId: {type: string, format: uuid, description: 'The agent, or the owner of the connection that held it. A connection is their tool, not their act.'}
+        endedByMemberId: {type: string, format: uuid, description: 'Absent when an agent''s report ended it.'}
+        agentReport: {type: boolean, description: 'The words are an agent''s report, whoever owns the tool.'}
+        reasonCode: {type: string, enum: [flow_changed, reviewer_changed], description: 'The server returned it; nobody refused the work.'}
+        reason: {type: string}
+        note: {$ref: "#/components/schemas/WorkItemStepNote"}
+        redactedByMemberId: {type: string, format: uuid, description: 'Present when the words were taken out.'}
+        sessionName: {type: string, description: 'Only to the owner of the connection that held it.'}
+        holderTool: {type: string, enum: [claude_code, codex, cli, other, grok_build, antigravity], description: 'What that connection is for, as its owner said; not a verified fact. Only to that owner. Everyone else is told whose tool it was, not which.'}
+        openedAtMs: {type: integer, format: int64, description: 'Only to the owner of the connection that held it or the person who confirms it.'}
+        endedAtMs: {type: integer, format: int64, description: 'As `openedAtMs`.'}
+    WorkItemStepResponse:
+      type: object
+      required: [step]
+      properties:
+        step: {$ref: "#/components/schemas/WorkItemStep"}
+    WorkItemStepsResponse:
+      type: object
+      required: [steps, needs, stageChoices, skippedStageIds]
+      properties:
+        steps:
+          type: array
+          items: {$ref: "#/components/schemas/WorkItemStep"}
+        nextBefore: {type: integer, description: 'Present only when older steps follow.'}
+        needs:
+          type: array
+          items:
+            type: object
+            required: [number, title, state]
+            properties:
+              number: {type: integer, format: int64}
+              title: {type: string}
+              state: {type: string, enum: [open, done, cancelled]}
+        stageChoices:
+          type: array
+          description: 'This item''s own takers, newest first, the ones replaced included.'
+          items:
+            type: object
+            required: [stageId, chosenByMemberId, current]
+            properties:
+              stageId: {type: string, format: uuid}
+              handler: {$ref: "#/components/schemas/ProjectStageHandler"}
+              chosenByMemberId: {type: string, format: uuid}
+              current: {type: boolean}
+        skippedStageIds:
+          type: array
+          items: {type: string, format: uuid}
     WorkItemPendingHandoff:
       type: object
       description: >
@@ -5406,7 +5790,10 @@
         actorMemberId: {type: string, format: uuid}
         action:
           type: string
-          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed]
+          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed, invite_entered, invite_reused]
+          description: >
+            `invite_entered` and `invite_reused` (ADR-0162 증보 18) are listed only when the request
+            says `include=invite`.
         auditLogId: {type: string, format: uuid}
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
@@ -5432,6 +5819,38 @@
         archivedAtMs: {type: integer, format: int64, nullable: true}
         restoredAtMs: {type: integer, format: int64, nullable: true}
         changed: {type: boolean}
+
+    SeatDefaultIdentityRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          default: false
+          description: >
+            The person was told the team AI had been turned off or removed here, and asked for it
+            again.
+
+    SeatDefaultIdentityResponse:
+      type: object
+      additionalProperties: false
+      required: [outcome, agentMemberId, displayName, handle, teamKey]
+      properties:
+        outcome:
+          type: string
+          enum: [seated, adopted, returned, already_seated]
+          description: >
+            `seated` = a new member. `adopted` = the team AI that was already here. `returned` = a
+            stopped or removed one, brought back with `confirm`. `already_seated` = it was already here and running.
+        agentMemberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        teamKey:
+          type: string
+          enum: [ready, missing, unknown]
+          description: >
+            Whether the team AI key opens. `missing` = an API key still has to be added before it
+            can answer with a model. `unknown` = the server could not tell; do not call it missing.
 
     AgentOwnerNotificationListResponse:
       type: object
@@ -5499,7 +5918,7 @@
     AgentRunProgress:
       type: object
       additionalProperties: false
-      required: [id, channelId, agentMemberId, status, phase, leaseState, stepCount, createdAtMs, updatedAtMs]
+      required: [id, channelId, agentMemberId, status, phase, leaseState, stepCount, hasWorkItem, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
         channelId: {type: string, format: uuid}
@@ -5628,6 +6047,48 @@
             properties:
               runId: {type: string, format: uuid}
               channelId: {type: string, format: uuid}
+        planDone:
+          type: integer
+          minimum: 0
+          maximum: 12
+          description: >
+            ADR-0222 증보 2026-12-22 K6. Completed steps of the newest plan the agent
+            reported. Sent together with `planTotal` or not at all; the plan's text is
+            never here (it is read from the run event ledger with `include=activity`).
+        planTotal:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: All steps of that plan. Absent when there is no plan or the agent cleared it.
+        result:
+          type: object
+          additionalProperties: false
+          description: >
+            ADR-0222 증보 2026-12-22 K6. What an ended run left behind. Present exactly
+            when the run has ended (`succeeded`, `failed`, `timed_out`, `cancelled`),
+            and empty when it left nothing. `agentReported`, `prUrl` and `branch` are the
+            agent's own report, which the server does not verify; clients label them
+            「에이전트 보고」. The values equal the team board's for the same run.
+          properties:
+            agentReported: {$ref: "#/components/schemas/AgentReportedResult"}
+            prUrl: {type: string, description: "An https:// address."}
+            branch: {type: string}
+            messageId:
+              type: string
+              format: uuid
+              description: >
+                The agent's newest text message of this run, when the caller can read
+                it. The id only.
+        hasWorkItem:
+          type: boolean
+          description: >
+            ADR-0222 증보 2026-12-22 K6. Whether this run belongs to a work item. Also
+            `true` for a caller who cannot see that item; then `workItemNumber` is absent.
+        workItemNumber:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The work item's number, only for a caller who can see the item.
         startedAtMs: {type: integer, format: int64}
         finishedAtMs: {type: integer, format: int64}
         createdAtMs: {type: integer, format: int64}
@@ -6339,6 +6800,12 @@
             (pending included) and every oauth row past waiting (detected,
             active, expired, cleanup_pending, disconnected). It is read by
             whoever may read the row; it adds no reader.
+        inviteId:
+          type: string
+          format: uuid
+          description: >
+            The newest agent invite of this connection (ADR-0162 증보 18). Present only on a connection
+            made by an invite; such a connection has no pairing doors (`409 agent_invite_managed`).
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}
@@ -8200,6 +8667,52 @@
         prefs:
           $ref: "#/components/schemas/SidebarPrefs"
 
+    ConversationsLatestResponse:
+      type: object
+      required: [conversations]
+      properties:
+        conversations:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [channelId, lastMessage]
+            properties:
+              channelId: {type: string, format: uuid}
+              lastMessage: {$ref: "#/components/schemas/ConversationLine"}
+    ConversationLine:
+      type: object
+      description: >
+        A conversation's newest line (ADR-0239 D3). The server writes no sentence for what is not words: files, cards
+        and pictures are the client's to say.
+      required: [id, seq, authorMemberId, type, createdAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        authorMemberId: {type: string, format: uuid}
+        type: {type: string, enum: [text, approval_request, diff, artifact]}
+        cardKind: {type: string, description: 'A card''s `props.kind`, and nothing else of the card.'}
+        text:
+          type: string
+          description: >
+            The first 80 characters of a `text` message, on one line, with `…` when cut. Invite links are masked.
+            Absent for every other type and for a message without words.
+        edited: {type: boolean, description: 'Present and true when its author changed it. `text` is the current one.'}
+        attachments:
+          type: object
+          description: Completed files by kind. Absent when there are none. Never a name.
+          required: [images, videos, files]
+          properties:
+            images: {type: integer}
+            videos: {type: integer}
+            files: {type: integer}
+        createdAtMs: {type: integer, format: int64}
+    MainAgent:
+      type: object
+      additionalProperties: false
+      required: [agentMemberId]
+      properties:
+        agentMemberId: {type: string, format: uuid, nullable: true, description: 'Null: the workspace''s default.'}
     SidebarPrefsResponse:
       type: object
       required: [prefs]
@@ -9157,6 +9670,9 @@
         grantState:
           type: string
           enum: [not_granted, granted, revoked, owner_opted_out]
+          description: >
+            An agent that reads by the workspace default is `granted` with
+            `adminGranted: false` and no `grantedByMemberId` (#8222).
         adminGranted: {type: boolean}
         grantedByMemberId: {type: string, format: uuid}
         grantedAtMs: {type: integer, format: int64}
@@ -10732,14 +11248,22 @@
           description: "include=jobs run row only: the agent's newest live text message of this run. The id only."
         agentReported:
           $ref: "#/components/schemas/AgentReportedResult"
+        hasWorkItem:
+          type: boolean
+          description: "include=jobs run row only: see AgentRunProgress.hasWorkItem."
+        workItemNumber:
+          type: integer
+          format: int64
+          minimum: 1
+          description: "include=jobs run row only: see AgentRunProgress.workItemNumber."
 
     AgentReportedResult:
       type: object
       required: [resultKind, tests, nextAction, commitSha, toolCounts]
       additionalProperties: false
       description: >
-        include=jobs run row only, when the agent reported at least one field:
-        the closed code-task result of ADR-0162 증보 5 C1 and C2, as the agent
+        On an include=jobs run row and in the `result` of an ended run's progress,
+        when the agent reported at least one field: the closed code-task result of ADR-0162 증보 5 C1 and C2, as the agent
         reported it. The server re-checks the closed vocabulary on read but does
         not verify any of it; clients label it 「에이전트 보고」.
       properties:

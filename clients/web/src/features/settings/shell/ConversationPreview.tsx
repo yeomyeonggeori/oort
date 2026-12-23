@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Eye, Globe, ImageIcon } from "lucide-react";
 import type { LinkPreviewPreference } from "@/features/timeline/linkPreviewPreference";
 import { cn } from "@/design/lib/cn";
+import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { MESSAGE_BODY_CLASS, MessageBody } from "@/features/timeline/MessageBody";
 import { UNFURL_HERO_FRAME_CLASS } from "@/features/timeline/UnfurlCards";
 import {
@@ -167,7 +168,8 @@ export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewP
           <span
             data-testid="preview-avatar"
             className={cn(
-              "flex items-center justify-center overflow-hidden rounded-sm bg-agent-soft text-meta font-semibold text-agent",
+              "flex items-center justify-center overflow-hidden rounded-agent-face text-meta",
+              avatarSurfaceClass("agent", null),
               MESSAGE_AVATAR_SIZE_CLASS
             )}
           >

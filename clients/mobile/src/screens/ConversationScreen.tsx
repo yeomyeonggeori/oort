@@ -71,6 +71,7 @@ import type {
   CommandContext,
   LocalCardArgs,
 } from '@momo/core/features/commands/registry';
+import {personalAgentRows} from '../features/ai/aiSheetModel';
 import {AiConnectCard} from '../features/aiConnect/AiConnectCard';
 import {font, SAFE_GUTTER, space, type Palette} from '../design/tokens';
 import {useStyles} from '../design/theme';
@@ -111,6 +112,7 @@ import type { LocaleService } from '@momo/core/i18n';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useLocaleService} from '../i18n/useLocaleService';
 import {JumpSeekLine} from '../features/conversation/JumpSeekLine';
+import {useClearMobileRenotifyNoticesForChannel} from '../features/conversation/useMentionRenotify';
 import {planSeek, SeekOutcome, SeekPlan,} from '../features/conversation/jumpSeek';
 import {DecisionStageScope} from '../features/decisionStage/DecisionStageScope';
 import {usePendingApprovals} from '../features/conversation/usePendingApprovals';
@@ -218,7 +220,9 @@ import {ChannelAudienceContext} from '../features/conversation/appsTail';
 import {useSession} from '../session/useSession';
 import {useDmDeliveryHint} from '../features/conversation/useDmDeliveryHint';
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
+import {canOpenChannelAgentInvite} from '@momo/core/features/hostedAgents/quickAdd';
 import {MissedDigestCard} from '../features/memory/MissedDigestCard';
+import type {ChannelMemberAddTarget} from '../shell/ChannelMemberAddSheet';
 
 /** 비어 있는 영수증 표. 첫 값이자 채널이 바뀔 때 돌아가는 자리다. */
 const NO_RECEIPTS: ReadonlyMap<string, ApprovalReceipt> = new Map();
@@ -391,6 +395,7 @@ export default function ConversationScreen({
   onOpenSettings,
   onOpenSearch,
   onDmLeftReceipt,
+  onOpenMemberAdd,
 }: {
   channelId: string;
   title: string;
@@ -404,7 +409,7 @@ export default function ConversationScreen({
    * shipped this surface without it and a search result silently dropped people
    * at the bottom of a channel (B12 R2 High-3) — 모르면 모른다고 말한다.
    */
-  anchor?: {messageId: string; seq: number};
+  anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'};
   /**
    * 알림 본문 탭이 가리킨 자리 (#2569). 답글이면 스레드를 열고 그 안에서,
    * 아니면 채널에서 그 메시지에 착지한다. `token` 이 바뀔 때마다 한 번이다.
@@ -458,6 +463,8 @@ export default function ConversationScreen({
   onOpenSearch?: (initialQuery: string) => void;
   /** 1:1 대화에서 나간 뒤(204) 그 한 줄 알림을 셸의 영수증 자리에 세운다(ADR-0177 증보 2026-11-14 D21). */
   onDmLeftReceipt?: (message: string) => void;
+  /** 시안 I1-a · I1-b: 대화 정보 「멤버 추가」와 멘션 「에이전트 추가」가 같은 멤버 추가 시트를 연다. */
+  onOpenMemberAdd?: (target: ChannelMemberAddTarget) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   // 머리의 ‹ 는 층을 닫는 공용 길을 탄다(#6150): 대화 층이 오른쪽으로 물러난 **뒤에** `onBack` 이 한 번 불린다. 셸 밖(하네스·시험)에서는 제 `onBack`.
@@ -499,7 +506,7 @@ export default function ConversationScreen({
 
   const directoryQuery = useDirectory(workspaceId);
   const {directory, data: rosterMembers, refetch: refetchDirectory} = directoryQuery;
-  const {groups, refetch: refetchChannels} = useChannels(workspaceId);
+  const {groups, data: allChannels, refetch: refetchChannels} = useChannels(workspaceId);
   const readStates = useReadStates(workspaceId);
   const roleLabels = useRoleLabels(workspaceId);
   const markRead = useMarkRead();
@@ -583,6 +590,11 @@ export default function ConversationScreen({
   const peer = useMemo(
     () => (channel ? dmPeer(channel, directory, member.id) : null),
     [channel, directory, member.id],
+  );
+  // 상대가 내 개인 에이전트인가(#8124). 홈 줄은 말하지 않고, 연 빈 대화가 「나만 부를 수 있어요」를 말한다.
+  const peerOnlyMine = useMemo(
+    () => peer !== null && personalAgentRows([peer], member.id).length > 0,
+    [peer, member.id],
   );
   // 셋 이상 DM 의 참여자 사실(ADR-0217). `peer` 가 null 인 까닭이 「그룹」이라는 것을 빈 방 문구에 알린다 — 웹 ChatShell 과 같은 판정.
   const dmGroup = useMemo(
@@ -2247,15 +2259,22 @@ export default function ConversationScreen({
   // (`awaitingJump`) — 이 경로에만 달려 있던 두 번째 발을 점프 자체의 성질로
   // 올린 것이 #1209 리뷰 High 의 수리다.
   const firedEntryAnchorRef = useRef<string | null>(null);
+  useClearMobileRenotifyNoticesForChannel(workspaceId, member.id, channelId);
   useEffect(() => {
     if (!anchor || timeline.status !== 'ready') return;
     if (firedEntryAnchorRef.current === anchor.messageId) return;
     firedEntryAnchorRef.current = anchor.messageId;
-    // 검색 결과는 `seq` 를 함께 든다(`MessageSearchHit`). 세션 앵커와 갈리는
-    // 유일한 자리이고, 그래서 못 찾았을 때 「더 위쪽에 있다」를 추측이 아니라
-    // 사실로 말할 수 있다 — `Timeline` 이 로드된 가장 오래된 seq 와 견준다.
-    requestJump('search', anchor.messageId, anchor.seq);
-  }, [anchor, timeline.status, requestJump]);
+    if (anchor.origin === 'renotify') {
+      const matched = timeline.state.messages.find(m => uuidEq(m.id, anchor.messageId));
+      if (matched !== undefined && matched.state === 'deleted') {
+        const notice = jumpMissedNotice('unknown', 'renotify', formatMessage);
+        setJumpMissed(notice);
+        AccessibilityInfo.announceForAccessibility(jumpNoticeSpeech(notice));
+        return;
+      }
+    }
+    requestJump(anchor.origin ?? 'search', anchor.messageId, anchor.seq ?? null);
+  }, [anchor, timeline.status, timeline.state.messages, requestJump, formatMessage]);
 
   // ---- 알림이 가리킨 자리에 **내려앉는다** (#2569) --------------------------
   //
@@ -2712,9 +2731,11 @@ export default function ConversationScreen({
               directory={directory}
               status={timeline.status}
               channelKind={channel?.kind}
+              channelArchived={channel?.archivedAtMs !== undefined}
               viewingThreadId={thread !== null && appForeground ? thread.id : null}
               requestThoughts={dmAgent !== null}
               peer={peer}
+              peerOnlyMine={peerOnlyMine}
               dmGroup={dmGroup}
               lastReadSeq={boundary?.lastReadSeq ?? null}
               unreadCount={boundary?.unreadCount ?? 0}
@@ -2728,6 +2749,9 @@ export default function ConversationScreen({
               onVisibleSeqRange={timeline.noteVisibleRange}
               // 링크 카드(#4883) — 목록이 줄마다 자기 메시지의 카드를 유도한다.
               unfurls={timeline.unfurls}
+              channels={allChannels}
+              originRefs={timeline.originRefs}
+              onVisibleMessages={timeline.resolveVisibleOrigins}
               myMemberId={member.id}
               loadingOlder={timeline.loadingOlder}
               reachedStart={displayedReachedStart}
@@ -2917,6 +2941,25 @@ export default function ConversationScreen({
               onKeyBlockedChange={setComposerKeyBlocked}
               // 이모티콘·GIF 는 입력창 위 미리 보기에 올려 글과 함께 보낸다(#5452). 답글 머리말이 걸려 있어도 같고(#5490), 스레드 입력창(`ThreadPanel`)도 켠다.
               expressionBundle
+              onOpenAgentInvite={
+                onOpenMemberAdd &&
+                channel &&
+                canOpenChannelAgentInvite(
+                  memberFor(directory, member.id)?.role,
+                  channel.kind,
+                  channel.archivedAtMs !== undefined,
+                )
+                  ? ({onAfterClose}) =>
+                      onOpenMemberAdd({
+                        id: channel.id,
+                        name: channel.name ?? title,
+                        kind: channel.kind === 'private' ? 'private' : 'public',
+                        afterCreate: false,
+                        initialTab: 'agents',
+                        onAfterClose,
+                      })
+                  : undefined
+              }
             />
             </View>
           </>
@@ -2964,6 +3007,7 @@ export default function ConversationScreen({
           }
           timeline={timeline}
           directory={directory}
+          channels={allChannels}
           myMemberId={member.id}
           approvalGates={approvalGates}
           approvalReceipts={approvalReceipts}
@@ -3032,6 +3076,7 @@ export default function ConversationScreen({
           onCancelDmLeave={infoActions.cancelDmLeave}
           onClose={closeInfo}
           peer={peer}
+          peerOnlyMine={peerOnlyMine}
           status={peerStatus}
           nowMs={nowMs}
           roleLabels={roleLabels}
@@ -3048,6 +3093,25 @@ export default function ConversationScreen({
               : undefined
           }
           onEnlargeAvatar={setAvatarViewer}
+          onAddMember={
+            onOpenMemberAdd &&
+            canOpenChannelAgentInvite(
+              memberFor(directory, member.id)?.role,
+              channel.kind,
+              channel.archivedAtMs !== undefined,
+            )
+              ? () => {
+                  closeInfo();
+                  onOpenMemberAdd({
+                    id: channel.id,
+                    name: channel.name ?? title,
+                    kind: channel.kind === 'private' ? 'private' : 'public',
+                    afterCreate: false,
+                    initialTab: 'people',
+                  });
+                }
+              : undefined
+          }
           covered={mediaOpen && mediaAvailable}
           media={
             mediaAvailable
@@ -3064,6 +3128,7 @@ export default function ConversationScreen({
           channelId={channelId}
           directory={directory}
           nowMs={nowMs}
+          archived={channel?.archivedAtMs !== undefined}
           onClose={closeMedia}
         />
       ) : null}

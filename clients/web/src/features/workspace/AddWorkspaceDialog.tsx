@@ -1264,7 +1264,7 @@ function AddWorkspacePanel({
         <>
           {/* 폼 분기와 같은 구조다: 내용은 스크롤 상자 안에, 나가는 길은 상자 밖 바닥에 늘 보인다(design-review
               2차 B1, 실측). 「레일에 타일이 생겼어요」는 두지 않는다: 타일은 들어간 뒤에 생긴다(X8). */}
-          <DialogBody scrollClassName="scrollbar-visible">
+          <DialogBody>
             {/* 아홉 칸이 다 찼으면 「들어가기」는 잠기고 그 까닭이 여기 선다(첫 장과 같은 문장). */}
             {slotsFull && (
               <InlineBanner

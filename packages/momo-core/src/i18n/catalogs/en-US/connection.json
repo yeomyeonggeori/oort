@@ -51,7 +51,7 @@
   "connection.load.workLocationsTitle": "Couldn't load where sessions run",
   "connection.load.workSelectedSessionTitle": "Couldn't load the selected work session",
   "connection.load.workStepsTitle": "Couldn't load the progress steps",
-  "connection.load.adeSessionsTitle": "Couldn't load work sessions, so the list below only has agent turns",
+  "connection.load.adeSessionsTitle": "Couldn't load work sessions, so the list below only has agent runs",
   "connection.load.agentLedgerTitle": "Couldn't load the record",
   "connection.load.agentLedgerRetryTail": "We'll read it again in a moment.",
   "connection.load.agentLedgerReopenTail": "Reopen the panel to read it again.",

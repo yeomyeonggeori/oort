@@ -21,7 +21,7 @@ import { restoreSettingsOpener } from "@/features/settings/settingsFocus";
 import { MEMORY_SETTINGS_PATH } from "@/features/memory/memorySettingsNavigation";
 import { AI_CONNECT_REENTRY_PATH } from "@/features/welcome/aiConnectReentry";
 import { useInertRefWhile } from "@/app/inert";
-import { useAppearance } from "@/design/theme";
+import { useEffectiveAppearance } from "@/design/theme";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { currentQueryClient } from "@/app/queryClient";
 import { resetRouteQueries } from "@/app/retryScope";
@@ -94,10 +94,18 @@ import { useDismissOnEntry } from "@/lib/useDismissOnEntry";
 import { isDesktop } from "@/lib/tauri";
 import { cn } from "@/design/lib/cn";
 import { WallpaperLayer } from "@/design/wallpaper/WallpaperLayer";
-import { ConnectedTerminalDock } from "@/features/workbench/agent/ConnectedTerminalDock";
 import { useDockState } from "@/features/workbench/local/dockState";
 import { isMyWorkTab } from "@momo/core/features/workbench/workTab";
 import { useSessionSendLine } from "@/features/timeline/sendLine";
+import { lazyScreen } from "@/features/common/lazyScreen";
+import { OFTEN_OPENED } from "@/app/screens";
+import { preloadWhenIdle } from "@/lib/preloadWhenIdle";
+
+// 데스크탑 셸에만 있는 도크라 브라우저가 받을 까닭이 없다(#8029). 데스크탑에서는 앱 안 파일이라 셸과 거의 함께 선다.
+const ConnectedTerminalDock = lazyScreen(
+  () => import("@/features/workbench/agent/ConnectedTerminalDock").then((m) => m.ConnectedTerminalDock),
+  { waiting: null }
+);
 
 // =============================================================================
 // Signed-in shell: owns the single realtime rail for the session and renders
@@ -196,7 +204,7 @@ export function AppShell({
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
   }, []);
-  const { threadLayout } = useAppearance();
+  const { threadLayout } = useEffectiveAppearance();
   const paneOverlaysRoute = paneDrawerWidth || threadLayout === "focus";
   // ADE 관제 서랍(ADR-0154 D2)도 라우트를 덮으므로 같은 규칙을 받는다. 다만
   // 문턱이 없다: 이 서랍은 어느 폭에서든 절대 위치로 덮는다(tokens.css
@@ -369,6 +377,8 @@ export function AppShell({
       setRealtime(null);
     };
   }, [session.realtimeWebSocketUrl, session.member.id, stress]);
+
+  useEffect(() => (stress ? undefined : preloadWhenIdle(OFTEN_OPENED, 2_000)), [stress]);
 
   return (
     <SessionProvider
@@ -559,8 +569,8 @@ export function AppShell({
                 >
                   <RenderErrorBoundary
                     resetKey={routePath}
-                    title="이 화면을 열지 못했습니다"
-                    message="서버에서 받은 내용을 읽지 못했습니다. 다른 화면은 그대로 쓸 수 있습니다."
+                    title="이 화면을 열지 못했어요"
+                    message="서버에서 받은 내용을 읽지 못했어요. 다른 화면은 그대로 쓸 수 있어요."
                     retryLabel="다시 시도"
                     onRetry={() => resetRouteQueries(currentQueryClient())}
                   >
@@ -607,7 +617,7 @@ export function AppShell({
           {!stress && <TrayStatus />}
           {!stress && <TabTitleCount />}
           {!stress && <WorkHostNotices />}
-          {/* 업데이트 뒤 다시 시작이 기다릴 이 맥의 작업 세션 원장을 건넨다(#5661). 새 판을 받는 동안·설치 뒤에만 읽는다. 아무것도 그리지 않는다. */}
+          {/* 업데이트 뒤 다시 시작할지 물을 때 끊길 이 맥의 작업 세션 원장을 건넨다(#5661). 새 판을 받는 동안과 묻는 화면이 떠 있을 때만 읽는다. 아무것도 그리지 않는다. */}
           {!stress && <RestartWorkWatch />}
           {/* 출석부에 세어진다(ADR-0160 ②, #4692). 아무것도 그리지 않고 받는 것도 없다. */}
           {!stress && <OnlineRollCall />}

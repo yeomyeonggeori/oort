@@ -78,6 +78,7 @@ import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
 import { runStatusForMessage } from "./runStatus";
+import { useStandingRequestCards } from "@/features/agents/requestCardStore";
 
 import {
   DayDivider,
@@ -89,7 +90,8 @@ import {
 } from "./MessageRow";
 import type { HostSignalHandlers, SignalRowHandlers } from "./SignalMessageParts";
 import { lookupMessageSignalState, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
-import { useSession } from "@/app/session";
+import { useOptionalSession, useSession } from "@/app/session";
+import { useVisibleOriginRefs } from "./OriginRefLine";
 import { RemindDialog } from "@/features/reminders/RemindDialog";
 import { useReminderMutations } from "@/features/reminders/useReminders";
 import { reminderFailureKey } from "@momo/core/features/reminders/model";
@@ -299,9 +301,11 @@ export function Timeline({
   directory,
   status,
   channelKind,
+  channelArchived,
   messageLayout = "bubble",
   viewingThreadId,
   peer,
+  peerOnlyMine = false,
   dmGroup,
   lastReadSeq,
   unreadCount,
@@ -348,9 +352,11 @@ export function Timeline({
   channelName,
   channelTopic,
   isChannelActiveMember,
+  canResolveOriginRefs,
   signalHandlers,
   signalStates,
   onVisibleSeqRange,
+  channels,
 }: {
   messages: Message[];
   directory: Directory;
@@ -362,6 +368,7 @@ export function Timeline({
   status: "loading" | "ready" | "error";
   /** Decides what "empty" means here: a channel gains members, a DM cannot. */
   channelKind?: Channel["kind"];
+  channelArchived?: boolean;
   /** 글의 배치(ADR-0189 증보 8 D-2 · D-3b): 말풍선이 기본이고, 개인 설정의 줄 보기(`appearance.bubble.layout = "row"`)면 줄 꼴이다. */
   messageLayout?: MessageLayout;
   /**
@@ -377,10 +384,14 @@ export function Timeline({
   channelTopic?: string;
   /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
   isChannelActiveMember?: boolean;
+  /** Host-verified active participation in the current conversation (channels and DMs) for origin-ref resolution (ADR-0226 D5, #7841). */
+  canResolveOriginRefs?: boolean;
   /** Optional host-verified signal control/raw callbacks (closed when absent, ADR-0235 D5). */
   signalHandlers?: HostSignalHandlers;
   /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
   signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
+  /** 서버가 내준 채널 목록(보관 채널·DM 포함, ADR-0226 D5·D7 #7841). */
+  channels?: readonly Channel[];
   /**
    * Older history is exhausted. The intro is a leading row only at the start
    * of the channel, never mid-window while a previous page is still loading.
@@ -390,6 +401,8 @@ export function Timeline({
   canAddMember?: boolean;
   /** The other participant, for a DM. */
   peer?: RosterMember | null;
+  /** 상대가 내 개인 에이전트다(#8124). 소개 문구가 「나만 부를 수 있어요」를 말한다. */
+  peerOnlyMine?: boolean;
   /** 셋 이상 DM의 참여자 사실(ADR-0217). 소개 문구가 「둘만 봅니다」라 말하지 않게 한다. 1:1이면 비운다. */
   dmGroup?: DmGroupFacts | null;
   lastReadSeq?: number | null;
@@ -577,6 +590,7 @@ export function Timeline({
         name: channelName ?? "",
         topic: channelTopic,
         peer: peer ?? null,
+        peerOnlyMine,
         dmGroup:
           groupCount === undefined
             ? null
@@ -591,6 +605,7 @@ export function Timeline({
       channelName,
       channelTopic,
       peer,
+      peerOnlyMine,
       groupCount,
       groupAgents,
       canAddMember,
@@ -651,6 +666,17 @@ export function Timeline({
   // 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 폰과 같은 함수).
   const aboveIds = useMemo(() => messageAboveIds(items), [items]);
 
+  // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고, 행에는
+  // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 가상 리스트 전체 재렌더 방지).
+  const timelineChannelId = messages[0]?.channelId ?? null;
+  const channelRuns = useChannelRuns(timelineChannelId);
+  const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
+  const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
+    runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
+  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 생각 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
+  const cardsHere = channelKind !== undefined && !(channelKind === "dm" && peer?.kind === "agent");
+  const standingCards = useStandingRequestCards(channelRuns, cardsHere);
+
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
   const bubbles = useMemo(() => {
     if (messageLayout === "row" || channelKind === undefined || !myMemberIdForFold) return null;
@@ -661,8 +687,9 @@ export function Timeline({
       authorKindOf: (message) => memberFor(directory, message.authorMemberId)?.kind,
       hasReactions: (message) => chipsFor(reactions ?? {}, message.id, myMemberIdForFold).length > 0,
       hasThreadRow: (message) => rollupFor(message) !== null,
+      hasCard: (message) => runsByMessage.get(message.id.toLowerCase())?.some((run) => standingCards.has(run.id.toLowerCase())) ?? false,
     });
-  }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor]);
+  }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor, runsByMessage, standingCards]);
   // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다. 꺼지면 DOM이 그대로다.
   const inLane = (row: ReactNode) => (bubbles ? <div className="bubble-lane">{row}</div> : row);
 
@@ -670,14 +697,6 @@ export function Timeline({
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 화면의 모든 줄이 다시 그려지고,
   // 이 목록은 가상화되어 있어서 그 비용이 바로 스크롤로 나온다.
   const endedRuns = useEndedRuns();
-  // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고, 행에는
-  // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 가상 리스트 전체 재렌더 방지).
-  const timelineChannelId = messages[0]?.channelId ?? null;
-  const channelRuns = useChannelRuns(timelineChannelId);
-  const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
-  const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
-    runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
-
   // Derived during render, not in an effect: virtuoso has to receive the new
   // `data` and the lowered `firstItemIndex` together or the correction lands a
   // frame late, which is exactly the jump it is meant to prevent. Keyed on the
@@ -887,6 +906,14 @@ export function Timeline({
   const [dividerEl, setDividerEl] = useState<HTMLElement | null>(null);
   const [scrollerEl, setScrollerEl] = useState<HTMLElement | null>(null);
   const [unreadJumpLatched, setUnreadJumpLatched] = useState(false);
+  const sessionCtx = useOptionalSession();
+  const visibleOriginMessages = useMemo(
+    () => (renderedRange !== null ? items.slice(Math.max(0, renderedRange.start), renderedRange.end + 1) : items.slice(-24))
+      .flatMap((it) => (it.kind === "message" && it.startsGroup ? [it.message] : [])),
+    [items, renderedRange]
+  );
+  const originViewerId = actions?.myMemberId ?? sessionCtx?.session.member.id ?? null;
+  const originRefs = useVisibleOriginRefs({ workspaceId: sessionCtx?.workspaceId, messages: visibleOriginMessages, viewerMemberId: originViewerId, viewerRole: originViewerId ? memberFor(directory, originViewerId)?.role : undefined, channels, active: (canResolveOriginRefs ?? isChannelActiveMember) !== false });
 
   const dividerRelation = reconcileDividerRelation({
     dividerIndex: unreadDividerIndex,
@@ -1319,8 +1346,14 @@ export function Timeline({
               onResend={onResend}
               runEnded={isStreamRunEnded(item.message, endedRuns)}
               runStatus={runStatusFor(item.message)}
+              standingCards={cardsHere ? standingCards : undefined}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
+              channelKind={channelKind}
+              channelArchived={channelArchived}
               onOpenRemind={handleOpenRemind}
+              channels={channels}
+              resolvedOriginRefs={originRefs.resolved}
+              originRefFailed={originRefs.failed.has(item.message.id.toLowerCase())}
               signalHandlers={(() => {
                 const signalState = lookupMessageSignalState(item.message, signalStates);
                 if (

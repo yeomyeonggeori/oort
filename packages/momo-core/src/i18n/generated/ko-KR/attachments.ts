@@ -183,7 +183,7 @@ export const catalog: MessageCatalog = {
   "attachments.issue.blocked": [
     {
       "type": 0,
-      "value": "이 배포의 보안 정책이 보관소 주소를 막았습니다"
+      "value": "이 서버의 보안 설정이 파일 보관소 주소를 막았어요"
     }
   ],
   "attachments.issue.cameraPermissionDenied": [
@@ -201,31 +201,31 @@ export const catalog: MessageCatalog = {
   "attachments.issue.forbidden": [
     {
       "type": 0,
-      "value": "이 채널에 파일을 올릴 수 없습니다"
+      "value": "이 채널에 파일을 올릴 수 없어요"
     }
   ],
   "attachments.issue.mismatch": [
     {
       "type": 0,
-      "value": "올라간 파일이 고른 파일과 다릅니다"
+      "value": "올라간 파일이 고른 파일과 달라요"
     }
   ],
   "attachments.issue.noArchive": [
     {
       "type": 0,
-      "value": "파일 보관소가 연결돼 있지 않습니다"
+      "value": "파일 보관소가 연결돼 있지 않아요"
     }
   ],
   "attachments.issue.permissionDenied": [
     {
       "type": 0,
-      "value": "사진 접근 권한이 꺼져 있습니다"
+      "value": "사진 접근 권한이 꺼져 있어요"
     }
   ],
   "attachments.issue.selectionCancelled": [
     {
       "type": 0,
-      "value": "선택을 취소했습니다"
+      "value": "선택을 취소했어요"
     }
   ],
   "attachments.issue.tooLarge": [
@@ -301,13 +301,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 이미지입니다. 왼쪽과 오른쪽 화살표로 이미지를 이동하고, 더하기와 빼기 키로 확대합니다."
+      "value": " 이미지예요. 왼쪽과 오른쪽 화살표로 이미지를 이동하고, 더하기와 빼기 키로 확대해요."
     }
   ],
   "attachments.lightbox.downloadFailed": [
     {
       "type": 0,
-      "value": "파일을 내려받지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."
+      "value": "파일을 내려받지 못했어요. 연결을 확인한 뒤 다시 시도하세요."
     }
   ],
   "attachments.lightbox.emptyDetail": [
@@ -319,7 +319,7 @@ export const catalog: MessageCatalog = {
   "attachments.lightbox.emptyTitle": [
     {
       "type": 0,
-      "value": "표시할 이미지가 없습니다."
+      "value": "표시할 이미지가 없어요."
     }
   ],
   "attachments.lightbox.fallbackTitle": [
@@ -355,7 +355,7 @@ export const catalog: MessageCatalog = {
   "attachments.lightbox.offlineCached": [
     {
       "type": 0,
-      "value": "연결 끊김, 저장된 이미지를 계속 표시합니다."
+      "value": "연결 끊김, 저장된 이미지를 계속 표시해요."
     }
   ],
   "attachments.lightbox.offlineLoad": [
@@ -387,7 +387,7 @@ export const catalog: MessageCatalog = {
   "attachments.lightbox.previewFailed": [
     {
       "type": 0,
-      "value": "미리보기를 불러오지 못했습니다. 다시 시도하거나 위에서 파일을 내려받으세요."
+      "value": "미리보기를 불러오지 못했어요. 다시 시도하거나 위에서 파일을 내려받으세요."
     }
   ],
   "attachments.lightbox.previous": [
@@ -468,6 +468,27 @@ export const catalog: MessageCatalog = {
       "value": "사진과 동영상을 불러오지 못했어요"
     }
   ],
+  "attachments.mediaList.limitBytes": [
+    {
+      "type": 0,
+      "value": "한 번에 300MB까지 고를 수 있어요"
+    }
+  ],
+  "attachments.mediaList.limitCount": [
+    {
+      "type": 0,
+      "value": "한 번에 "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개까지 고를 수 있어요"
+    }
+  ],
   "attachments.mediaList.loading": [
     {
       "type": 0,
@@ -502,6 +523,103 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 시도"
+    }
+  ],
+  "attachments.mediaList.save": [
+    {
+      "type": 0,
+      "value": "저장"
+    }
+  ],
+  "attachments.mediaList.savedDone": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 저장했어요"
+    }
+  ],
+  "attachments.mediaList.savedPartial": [
+    {
+      "type": 2,
+      "value": "succeeded",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 저장 · "
+    },
+    {
+      "type": 2,
+      "value": "failed",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 실패"
+    }
+  ],
+  "attachments.mediaList.saveStopped": [
+    {
+      "type": 0,
+      "value": "저장을 멈췄어요"
+    }
+  ],
+  "attachments.mediaList.savingProgress": [
+    {
+      "type": 0,
+      "value": "저장 중 "
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.select": [
+    {
+      "type": 0,
+      "value": "선택"
+    }
+  ],
+  "attachments.mediaList.selectedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 선택"
+    }
+  ],
+  "attachments.mediaList.stop": [
+    {
+      "type": 0,
+      "value": "멈추기"
+    }
+  ],
+  "attachments.mediaList.tileOrder": [
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째 선택됨"
     }
   ],
   "attachments.mediaList.tilePhoto": [
@@ -703,7 +821,7 @@ export const catalog: MessageCatalog = {
   "attachments.pdf.notPdf": [
     {
       "type": 0,
-      "value": "PDF 형식이 아니어서 열 수 없습니다. 파일을 내려받아 확인하세요."
+      "value": "PDF 형식이 아니어서 열 수 없어요. 파일을 내려받아 확인하세요."
     }
   ],
   "attachments.pdf.open": [
@@ -721,7 +839,7 @@ export const catalog: MessageCatalog = {
   "attachments.pdf.openFailed": [
     {
       "type": 0,
-      "value": "PDF를 열지 못했습니다. 다시 시도하거나 파일을 내려받으세요."
+      "value": "PDF를 열지 못했어요. 다시 시도하거나 파일을 내려받으세요."
     }
   ],
   "attachments.pdf.opening": [
@@ -733,7 +851,7 @@ export const catalog: MessageCatalog = {
   "attachments.pdf.popupBlocked": [
     {
       "type": 0,
-      "value": "새 창이 막혔습니다. 브라우저의 팝업 차단을 풀거나 파일을 내려받으세요."
+      "value": "새 창이 막혔어요. 브라우저의 팝업 차단을 풀거나 파일을 내려받으세요."
     }
   ],
   "attachments.photoCard.allow": [
@@ -1015,7 +1133,7 @@ export const catalog: MessageCatalog = {
   "attachments.preview.failed": [
     {
       "type": 0,
-      "value": "미리보기를 불러오지 못했습니다"
+      "value": "미리보기를 불러오지 못했어요"
     }
   ],
   "attachments.preview.files": [
@@ -1071,19 +1189,19 @@ export const catalog: MessageCatalog = {
   "attachments.sendBlock.failed": [
     {
       "type": 0,
-      "value": "실패한 첨부를 지운 뒤 보낼 수 있습니다."
+      "value": "실패한 첨부를 지운 뒤 보낼 수 있어요."
     }
   ],
   "attachments.sendBlock.retryable": [
     {
       "type": 0,
-      "value": "실패한 첨부를 다시 시도하거나 지운 뒤 보낼 수 있습니다."
+      "value": "실패한 첨부를 다시 시도하거나 지운 뒤 보낼 수 있어요."
     }
   ],
   "attachments.sendBlock.uploading": [
     {
       "type": 0,
-      "value": "업로드가 끝나면 보낼 수 있습니다."
+      "value": "업로드가 끝나면 보낼 수 있어요."
     }
   ],
   "attachments.status.downloadFailed": [
@@ -1277,6 +1395,20 @@ export const catalog: MessageCatalog = {
       "value": "이 기기에만 적용돼요."
     }
   ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "입어 보는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " 남음 · 이 기기에만"
+    }
+  ],
   "attachments.tray.countLabel": [
     {
       "type": 0,
@@ -1291,7 +1423,7 @@ export const catalog: MessageCatalog = {
   "attachments.tray.folderRejected": [
     {
       "type": 0,
-      "value": "폴더는 붙일 수 없습니다. 안에 있는 파일을 골라 주세요."
+      "value": "폴더는 붙일 수 없어요. 안에 있는 파일을 골라 주세요."
     }
   ],
   "attachments.tray.noticeDismiss": [
@@ -1302,13 +1434,8 @@ export const catalog: MessageCatalog = {
   ],
   "attachments.tray.overflow": [
     {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
       "type": 0,
-      "value": "개는 한 메시지의 상한("
+      "value": "한 메시지에는 "
     },
     {
       "type": 2,
@@ -1317,7 +1444,16 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "개)을 넘어 넣지 못했습니다."
+      "value": "개까지예요. "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개는 넣지 못했어요."
     }
   ],
   "attachments.tray.removeNamed": [

@@ -1,34 +1,29 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useContext, useRef, useState } from "react";
 import { CircleAlert, CircleX } from "lucide-react";
-import { uuidEq, type AgentLiveness, type AgentRunProgress } from "@momo/core/lib/api";
+import type { AgentLiveness, AgentRunProgress } from "@momo/core/lib/api";
 import {
   nextUncollectedDeadlineMs,
-  runException,
   runExceptionText,
   type RunException,
 } from "@momo/core/features/agents/runException";
-import { isUncollected } from "@momo/core/features/agents/runWaiting";
 import { serverFactsOf } from "@momo/core/features/agents/runPhase";
-import { doorbellFactOf } from "@momo/core/features/agents/runStatusLine";
 import { cancelWordingFor } from "@momo/core/features/agents/runCancel";
 import { agentLabel, unknownAgentName } from "@momo/core/features/agents/turnCopy";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
-import { memberFor, memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
+import { memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { nudgeRunProgress } from "./agentRunProgressStore";
 import { StopRunControl } from "./StopRunControl";
-import { useAgentLiveness } from "./useAgentLiveness";
 import { useRerenderAt } from "./useRerenderAt";
-import { runLedgerQueryOptions, useRunLedgerFrames } from "./useRunLedger";
+import { useMayActOnRequest, useNudgeFreshSend, useRunException } from "./useRunException";
 import { WakeAgentButton } from "./WakeAgentButton";
 import { openWorkPanel } from "./workLogStore";
 
 // =============================================================================
-// 에이전트를 부른 메시지 아래 **예외 줄** (#4619 D, #4577 권장 D).
+// 에이전트를 부른 메시지 아래 **예외 줄** (#4619 D, #4577 권장 D). 에이전트 DM과 스레드 패널에 선다: 채널과 그룹 대화에서는
+// 부른 글 아래 한 장(`RequestCards`, #8075)이 같은 판정으로 이 말을 한다.
 //
 //   ! grok: 아직 받지 않았어요 · 다음 확인 때 가져가요(보통 15분 안)     [다시 깨우기] [취소]
 //   ! grok: 깨우는 신호가 닿지 않음                                      [다시 깨우기] [취소]
@@ -68,9 +63,6 @@ import { openWorkPanel } from "./workLogStore";
 // 있어요」를 근거가 있을 때만 말한다.
 // =============================================================================
 
-/** 내가 방금 보낸 메시지로 보는 시간. 이 안이면 진행을 한 번 당겨 읽는다. */
-const FRESH_SEND_MS = 15_000;
-
 /**
  * 줄을 세울 수 있는 run인가(그 밖의 phase는 훅도 읽기도 없이 건너뛴다). `cancelled`는 줄을 세우지 않지만 **줄이 영수증으로
  * 남으려면** 대기에서 취소로 넘어가는 동안 같은 행이 마운트된 채여야 해서 포함한다(예외가 없으면 아무것도 그리지 않는다).
@@ -101,17 +93,7 @@ export function MessageRunStatus({
   runs: readonly AgentRunProgress[];
   directory: Directory;
 }) {
-  // 방금 보낸 메시지인데 아직 run이 없으면 진행을 한 번 당겨 읽는다. 프레임이 늦어도 1초 안에
-  // 칩(「받음」)이 서게 하려는 것이다. 에이전트를 부르지 않은 메시지면 그 채널 읽기가 빈 답을 줄 뿐이다.
-  // (타임라인은 이 슬롯을 **내가 보낸** 메시지에만 빈 채로 세운다: 남의 새 메시지마다 읽기가 돌지 않는다.)
-  const fresh = Date.now() - createdAtMs < FRESH_SEND_MS;
-  const empty = runs.length === 0;
-  useEffect(() => {
-    if (!fresh || !empty) return;
-    nudgeRunProgress(channelId);
-    // 메시지 id가 바뀌지 않는 한 한 번이다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messageId]);
+  useNudgeFreshSend(messageId, channelId, createdAtMs, runs.length === 0);
 
   // 유예 마감에 한 번 다시 그린다.
   const nowMs = useRerenderAt(nextUncollectedDeadlineMs(runs, Date.now()));
@@ -145,28 +127,11 @@ function RunExceptionRow({
   directory: Directory;
   requesterId?: string;
 }) {
-  const { workspaceId, session } = useSession();
-  const formatMessage = useFormatMessage();
-  // 행동 단추를 낼 수 있는 사람: 요청자 본인, 또는 워크스페이스 owner/admin.
-  const me = session?.member?.id;
-  const role = me === undefined ? undefined : memberFor(directory, me)?.role;
-  const mayAct =
-    (requesterId !== undefined && me !== undefined && uuidEq(requesterId, me)) ||
-    role === "owner" ||
-    role === "admin";
+  const mayAct = useMayActOnRequest(requesterId, directory);
   // 취소를 확정한 줄: run이 취소로 넘어가 예외가 없어져도 영수증은 남긴다.
   const last = useRef<RunException | null>(null);
   const [settled, setSettled] = useState(false);
-  const queued = run.phase === "queued";
-  const key = run.id.toLowerCase();
-  // 깨우는 신호는 아직 아무도 가져가지 않은 요청에만 읽는다. 작업 패널과 같은 캐시 키다.
-  const ledger = useQuery({ ...runLedgerQueryOptions(workspaceId, key), enabled: queued });
-  useRunLedgerFrames(queued ? key : null, ledger.refetch);
-  const doorbell = useMemo(() => doorbellFactOf(ledger.data?.events), [ledger.data]);
-  // 서버의 생존 판정은 줄이 설 수 있는 요청의 에이전트만 읽는다: 줄이 서기 전에는 쓸 데가 없다.
-  const candidate = queued && (isUncollected(serverFactsOf(run), nowMs) || doorbell?.failed === true);
-  const { liveness } = useAgentLiveness(candidate ? run.agentMemberId : null, candidate);
-  const exception = runException(formatMessage, run, nowMs, { liveness, doorbell });
+  const { exception, liveness } = useRunException(run, nowMs);
   if (exception !== null) last.current = exception;
   const shown = exception ?? (settled ? last.current : null);
   if (shown === null) return null;

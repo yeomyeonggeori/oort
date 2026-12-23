@@ -3,6 +3,7 @@ import { Link, Route, Routes, useLocation } from "react-router-dom";
 import { Button } from "@/design/ui/button";
 import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useSession } from "@/app/session";
 import {
   AI_HUB_COPY,
@@ -90,7 +91,7 @@ export function AiHubRoute() {
       }
     : undefined;
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-sheet" data-testid="ai-hub-route">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-ground" data-testid="ai-hub-route">
       <header
         data-testid="ai-hub-header"
         className="admin-head-edge flex min-w-0 shrink-0 flex-col gap-admin-head-gap border-b-0 bg-pane px-admin-body pt-3"
@@ -103,6 +104,7 @@ export function AiHubRoute() {
             <SidebarDrawerToggle />
             <h1 className="truncate text-title font-semibold text-ink">{AI_HUB_COPY.name}</h1>
           </div>
+          <TryOnHeadSlot className="ms-auto" />
           {mayCreate ? (
             <Button asChild size="sm" className="shrink-0" data-testid="ai-hub-create-agent">
               <Link to={`${aiHubSection("agents").path}?create=1`}>
@@ -122,7 +124,7 @@ export function AiHubRoute() {
       </header>
       <div
         data-testid="ai-hub-body"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-sheet p-admin-body"
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-admin-body"
       >
         <div
           data-testid="ai-hub-content"

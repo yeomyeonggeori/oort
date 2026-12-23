@@ -442,10 +442,10 @@ describe("아바타 상태 점 — 도려낸 틈을 픽셀로 (#5786)", () => {
                   ...measureCell(img, cell, `${engine} ${scheme} ${cell.backdrop} ${cell.face} ${cell.subject} ${cell.tone ?? "점 없음"}`)
                 );
               }
-              // 큰 얼굴 그림자: 점 있는 칸과 없는 칸의 아바타 바로 아래(가운데, 4px 아래)가 같다.
+              // 큰 얼굴 그림자: 점 있는 칸과 없는 칸의 아바타 바로 아래(가운데, rest 그림자의 1px 테 자리 #8107)가 같다.
               const hero = (tone: StatusDotTone | null) =>
                 cells.find((c) => c.backdrop === "surface" && c.face === 112 && c.tone === tone && c.subject === "human")!;
-              const below = (cell: Cell) => px(img, cell.x + PAD + 56, cell.y + PAD + 112 + 4);
+              const below = (cell: Cell) => px(img, cell.x + PAD + 56, cell.y + PAD + 112 + 0.5);
               if (!near(below(hero("ok")), below(hero(null)), 2)) {
                 problems.push(`${engine} ${scheme} 큰 얼굴 그림자가 점 때문에 달라졌다 ${show(below(hero("ok")))} / ${show(below(hero(null)))}`);
               }

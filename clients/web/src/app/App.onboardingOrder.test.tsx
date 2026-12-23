@@ -108,6 +108,9 @@ beforeAll(async () => {
   // 그 값을 지는데, 여기서 읽으면 시험은 마운트 이후의 동작만 잰다. 훅 한도 60s 는 성능 예산이
   // 아니라 멈춤 감지용(유휴 실측의 ~35배)이다.
   await import("./App");
+  // 화면은 따로 받는 묶음이다(#8029). 같은 까닭으로 여기서 먼저 받는다.
+  const { AppShell, FirstRunScreens } = await import("./screens");
+  await Promise.all([AppShell.preload(), FirstRunScreens.preload()]);
 }, 60_000);
 
 beforeEach(() => {
@@ -212,7 +215,7 @@ async function mountApp(): Promise<HTMLElement> {
 
 /** 틀의 주 단추로 장을 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」. */
 async function finishStage(host: HTMLElement): Promise<void> {
-  for (const expected of ["welcome", "look", "local-agent", "done"]) {
+  for (const expected of ["welcome", "look", "access", "local-agent", "done"]) {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(expected);
     });
@@ -319,7 +322,7 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
     expect(recordLoginFirstRun(session, { desktop: true })).toBe(true);
 
     let host = await mountApp();
-    for (const expected of ["welcome", "look", "local-agent"]) {
+    for (const expected of ["welcome", "look", "access", "local-agent"]) {
       await vi.waitFor(() => {
         expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(expected);
       });
