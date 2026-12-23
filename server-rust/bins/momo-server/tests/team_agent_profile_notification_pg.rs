@@ -67,11 +67,11 @@ fn openapi_action_enum_matches_server_owner_notice_action_closed_list() {
         openapi_values, server_values,
         "OpenAPI AgentOwnerNotification.action enum must match OwnerNoticeAction::ALL"
     );
-    let migration =
-        include_str!("../../../../server/Migrations/281_team_agent_profile_owner_notification.sql");
+    // The CHECK's latest definition: 321 (#8079) replaced 281's with the two invite notices added.
+    let migration = include_str!("../../../../server/Migrations/321_agent_invites.sql");
     let check_pos = migration
         .find("CHECK (action IN (")
-        .expect("281 migration must define CHECK (action IN (...))");
+        .expect("321 migration must define CHECK (action IN (...))");
     let after_check = &migration[check_pos + "CHECK (action IN (".len()..];
     let inside_check = after_check
         .split_once(')')
@@ -84,7 +84,7 @@ fn openapi_action_enum_matches_server_owner_notice_action_closed_list() {
         .collect();
     assert_eq!(
         migration_values, server_values,
-        "281 migration CHECK (action IN (...)) must match OwnerNoticeAction::ALL"
+        "321 migration CHECK (action IN (...)) must match OwnerNoticeAction::ALL"
     );
     assert_eq!(
         server_values,
@@ -96,8 +96,10 @@ fn openapi_action_enum_matches_server_owner_notice_action_closed_list() {
             "suspended",
             "removed",
             "profile_changed",
+            "invite_entered",
+            "invite_reused",
         ],
-        "closed action list must preserve all 6 upstream actions plus profile_changed"
+        "closed action list must preserve all 6 upstream actions, profile_changed and the two invite notices"
     );
 }
 

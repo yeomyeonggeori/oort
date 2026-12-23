@@ -291,6 +291,39 @@ pub async fn count_pending_workspace_actions_in_tx(
     Ok(PendingWorkspaceActions { all, unasked })
 }
 
+/// How many `expression.create` cards of one agent may wait on **the same person who asked** (ADR-0218
+/// §22 R11): fewer than the agent's three ([`crate::actions::MAX_PENDING_WORKSPACE_ACTIONS`]), so one
+/// person's unanswered pictures always leave a place for a teammate's request and for the agent's other
+/// proposals.
+pub const MAX_PENDING_EXPRESSION_CARDS_PER_REQUESTER: i64 = 2;
+
+/// The waiting expression cards of `agent_member_id` whose run a message of `requester` started. Same
+/// rows as [`count_pending_workspace_actions_in_tx`] counts, narrowed; the proposal reads it under the
+/// same locks that function's caller holds, so two proposals at once cannot both find the last place.
+pub async fn count_pending_expression_cards_of_requester_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    requester: Uuid,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) \
+           FROM approval a \
+           JOIN agent_run r ON r.workspace_id = a.workspace_id AND r.id = a.run_id \
+           JOIN message t ON t.workspace_id = r.workspace_id AND t.id = r.trigger_message_id \
+          WHERE a.workspace_id = $1 AND a.requested_by = $2 \
+            AND a.action_type = 'workspace_action' AND a.status = 'pending' \
+            AND (a.expires_at IS NULL OR a.expires_at > now()) \
+            AND a.payload #>> '{action,id}' = 'expression.create' \
+            AND t.author_member_id = $3",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(requester)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Whether a `workspace_action` of `action_id` is already `pending` against
 /// `target_member_id` (the id pinned in `payload.action.pins.target`) — after
 /// taking a row lock on the target's `member` row (ADR-0186 증보 V4-M-9). A second
@@ -1158,7 +1191,7 @@ pub async fn record_decision_in_tx(
 // the sweep — the half Swift does not have
 // ---------------------------------------------------------------------------
 
-/// Pending approvals past their deadline, oldest first.
+/// Pending approvals past their deadline by at least `grace_seconds`, oldest first.
 ///
 /// `FOR UPDATE OF a SKIP LOCKED` so two notifier replicas divide the work
 /// instead of colliding, matching how every other claim in this workspace
@@ -1167,6 +1200,7 @@ pub async fn overdue_approvals_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     limit: i64,
+    grace_seconds: i64,
 ) -> Result<Vec<OverdueApproval>, DbError> {
     let rows = sqlx::query(
         "SELECT a.id, a.run_id, a.channel_id, a.requested_by, a.payload \
@@ -1174,13 +1208,14 @@ pub async fn overdue_approvals_in_tx(
           WHERE a.workspace_id = $1 \
             AND a.status = 'pending' \
             AND a.expires_at IS NOT NULL \
-            AND a.expires_at <= now() \
+            AND a.expires_at <= now() - make_interval(secs => $3) \
           ORDER BY a.expires_at \
           LIMIT $2 \
           FOR UPDATE OF a SKIP LOCKED",
     )
     .bind(workspace_id)
     .bind(limit)
+    .bind(grace_seconds as f64)
     .fetch_all(&mut *conn)
     .await?;
 
@@ -1207,16 +1242,18 @@ pub async fn overdue_approvals_in_tx(
 pub async fn workspaces_with_overdue_approvals(
     conn: &mut PgConnection,
     limit: i64,
+    grace_seconds: i64,
 ) -> Result<Vec<Uuid>, DbError> {
     let rows: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT workspace_id \
            FROM approval \
           WHERE status = 'pending' \
             AND expires_at IS NOT NULL \
-            AND expires_at <= now() \
+            AND expires_at <= now() - make_interval(secs => $2) \
           LIMIT $1",
     )
     .bind(limit)
+    .bind(grace_seconds as f64)
     .fetch_all(&mut *conn)
     .await?;
     Ok(rows)

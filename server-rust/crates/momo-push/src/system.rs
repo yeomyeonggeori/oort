@@ -89,6 +89,19 @@ pub fn badge_sync_collapse_id(ref_id: Uuid) -> String {
 /// A notifier that was stopped for hours should not burst stale badge syncs on boot.
 pub const BADGE_SYNC_MAX_AGE_SECS: i64 = 300;
 
+/// The collapse id of one agent-invite notice: `i:<notice id>` (ADR-0162 증보 18 IV7, #8079). The
+/// notice row is one recipient's and one event's, so neither the dispatch log's unique key nor the
+/// relay's replay cache can take the inviter's push for another admin's, or the entry's for the
+/// second use's — and a retry carries the same id.
+pub fn agent_invite_collapse_id(notification_id: Uuid) -> String {
+    format!("i:{}", hyphenated_lower(notification_id))
+}
+
+/// How old an agent-invite push may be when it is claimed and still be sent: 24 hours. A notifier
+/// that was stopped still delivers the day's security notices when it starts; an older one is a
+/// line in the app only. It is not a retry budget — that is `NOTIFIER_MAX_ATTEMPTS`.
+pub const AGENT_INVITE_PUSH_MAX_AGE_SECS: i64 = 24 * 60 * 60;
+
 /// The active **iOS** tokens of **one** member, in the tenant the transaction is bound to — the
 /// most recent [`SYSTEM_PUSH_MAX_TARGETS`] of them, newest first (ADR-0109 D6, #7494).
 ///
@@ -282,6 +295,31 @@ pub fn test_notification_dispatch_target(
             reason: PushReason::TestNotification,
             category: PushCategory::System,
             channel_id: None,
+            collapse_id,
+            badge,
+        },
+    )
+}
+
+/// The dispatch of one agent-invite notice, about the invite's channel (both `momo.system`). `reason`
+/// is one of the two invite reasons.
+pub fn agent_invite_dispatch_target(
+    server_id: &str,
+    workspace_id: Uuid,
+    target: &SystemTarget,
+    reason: PushReason,
+    channel_id: Option<Uuid>,
+    collapse_id: &str,
+    badge: i64,
+) -> DispatchTarget {
+    system_dispatch_target(
+        server_id,
+        workspace_id,
+        target,
+        &SystemPush {
+            reason,
+            category: PushCategory::System,
+            channel_id,
             collapse_id,
             badge,
         },

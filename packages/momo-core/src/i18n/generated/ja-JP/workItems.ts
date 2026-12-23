@@ -488,6 +488,456 @@ export const catalog: MessageCatalog = {
       "value": "今週"
     }
   ],
+  "workItems.flow.after": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "の次"
+    }
+  ],
+  "workItems.flow.already": [
+    {
+      "type": 0,
+      "value": "すでに決まっています"
+    }
+  ],
+  "workItems.flow.alsoNeeds": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "も終わる必要があります"
+    }
+  ],
+  "workItems.flow.approve": [
+    {
+      "type": 0,
+      "value": "承認"
+    }
+  ],
+  "workItems.flow.approved": [
+    {
+      "type": 0,
+      "value": "承認しました"
+    }
+  ],
+  "workItems.flow.askOther": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが進めるのを待っています"
+    }
+  ],
+  "workItems.flow.askYou": [
+    {
+      "type": 0,
+      "value": "次へ進めますか？"
+    }
+  ],
+  "workItems.flow.byFlow": [
+    {
+      "type": 0,
+      "value": "流れのとおり"
+    }
+  ],
+  "workItems.flow.cancelledNeed": [
+    {
+      "type": 0,
+      "value": "取り消した業務です。外すと開始できます。"
+    }
+  ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "変更あり"
+    }
+  ],
+  "workItems.flow.confirmDecides": [
+    {
+      "type": 0,
+      "value": "確認で決まります"
+    }
+  ],
+  "workItems.flow.confirmFirst": [
+    {
+      "type": 0,
+      "value": "先に確認が必要です"
+    }
+  ],
+  "workItems.flow.cycle": [
+    {
+      "type": 0,
+      "value": "互いに待つことになります"
+    }
+  ],
+  "workItems.flow.decisions": [
+    {
+      "type": 0,
+      "value": "決定待ち"
+    }
+  ],
+  "workItems.flow.ended": [
+    {
+      "type": 0,
+      "value": "完了"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "workItems.flow.flowChanged": [
+    {
+      "type": 0,
+      "value": "流れが変わって止まりました"
+    }
+  ],
+  "workItems.flow.following": [
+    {
+      "type": 0,
+      "value": "続く業務"
+    }
+  ],
+  "workItems.flow.history": [
+    {
+      "type": 0,
+      "value": "引き継ぎメモ"
+    }
+  ],
+  "workItems.flow.narrow": [
+    {
+      "type": 0,
+      "value": "狭める"
+    }
+  ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "先に終える業務がまだ提案です。先にそちらを受け取ってください。"
+    }
+  ],
+  "workItems.flow.needLimit": [
+    {
+      "type": 0,
+      "value": "前の業務は20件までです"
+    }
+  ],
+  "workItems.flow.next": [
+    {
+      "type": 0,
+      "value": "次へ"
+    }
+  ],
+  "workItems.flow.noMilestone": [
+    {
+      "type": 0,
+      "value": "まとまりなし"
+    }
+  ],
+  "workItems.flow.noStage": [
+    {
+      "type": 0,
+      "value": "段階なし"
+    }
+  ],
+  "workItems.flow.notAllowed": [
+    {
+      "type": 0,
+      "value": "今は変更できません"
+    }
+  ],
+  "workItems.flow.noteCaution": [
+    {
+      "type": 0,
+      "value": "注意すること"
+    }
+  ],
+  "workItems.flow.noteDone": [
+    {
+      "type": 0,
+      "value": "やったこと"
+    }
+  ],
+  "workItems.flow.noteLeft": [
+    {
+      "type": 0,
+      "value": "残っていること"
+    }
+  ],
+  "workItems.flow.noteResults": [
+    {
+      "type": 0,
+      "value": "成果物"
+    }
+  ],
+  "workItems.flow.notReviewer": [
+    {
+      "type": 0,
+      "value": "今は確認する人ではありません"
+    }
+  ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "まだ受け取っていない業務です"
+    }
+  ],
+  "workItems.flow.openInChannel": [
+    {
+      "type": 0,
+      "value": "チャンネル業務で見る"
+    }
+  ],
+  "workItems.flow.outHanded": [
+    {
+      "type": 0,
+      "value": "引き継ぎ"
+    }
+  ],
+  "workItems.flow.outMoved": [
+    {
+      "type": 0,
+      "value": "移動"
+    }
+  ],
+  "workItems.flow.outReturned": [
+    {
+      "type": 0,
+      "value": "差し戻し"
+    }
+  ],
+  "workItems.flow.outSkipped": [
+    {
+      "type": 0,
+      "value": "スキップ"
+    }
+  ],
+  "workItems.flow.progress": [
+    {
+      "type": 0,
+      "value": "進み具合"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "まだ受け取っていない提案です"
+    }
+  ],
+  "workItems.flow.redact": [
+    {
+      "type": 0,
+      "value": "文章を隠す"
+    }
+  ],
+  "workItems.flow.redactBody": [
+    {
+      "type": 0,
+      "value": "元に戻せません。秘密が含まれていた場合は新しいものに変えてください。"
+    }
+  ],
+  "workItems.flow.redactedNote": [
+    {
+      "type": 0,
+      "value": "隠されたメモ"
+    }
+  ],
+  "workItems.flow.redactTitle": [
+    {
+      "type": 0,
+      "value": "このメモの文章を隠しますか？"
+    }
+  ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "手放す"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "作業中のツールは引き継げなくなり、別のツールが続きを引き受けられます。"
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "この仕事を手放しますか？"
+    }
+  ],
+  "workItems.flow.requestChange": [
+    {
+      "type": 0,
+      "value": "修正を依頼"
+    }
+  ],
+  "workItems.flow.returned": [
+    {
+      "type": 0,
+      "value": "修正を依頼しました"
+    }
+  ],
+  "workItems.flow.returnFrom": [
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": "から"
+    }
+  ],
+  "workItems.flow.returnsStopped": [
+    {
+      "type": 0,
+      "value": "何度も戻されて止まりました"
+    }
+  ],
+  "workItems.flow.returnTo": [
+    {
+      "type": 0,
+      "value": "戻す段階"
+    }
+  ],
+  "workItems.flow.returnWhat": [
+    {
+      "type": 0,
+      "value": "何を直しますか？"
+    }
+  ],
+  "workItems.flow.reviewer": [
+    {
+      "type": 0,
+      "value": "確認する人"
+    }
+  ],
+  "workItems.flow.reviewerChanged": [
+    {
+      "type": 0,
+      "value": "確認する人が変わりました"
+    }
+  ],
+  "workItems.flow.sendFailed": [
+    {
+      "type": 0,
+      "value": "送信できませんでした"
+    }
+  ],
+  "workItems.flow.steersOnly": [
+    {
+      "type": 0,
+      "value": "担当とリーダーだけが変更できます"
+    }
+  ],
+  "workItems.flow.tab": [
+    {
+      "type": 0,
+      "value": "流れ"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "受け取る"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "すべて受け取る"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "受け取りました"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 0,
+      "value": "提案"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を受け取りますか？"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "その間に内容が変わりました。もう一度読んでから受け取ってください。"
+    }
+  ],
+  "workItems.flow.then": [
+    {
+      "type": 0,
+      "value": "終わったら開始"
+    }
+  ],
+  "workItems.flow.toolOwner": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのツール"
+    }
+  ],
+  "workItems.flow.waitsFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの確認を待っています"
+    }
+  ],
+  "workItems.flow.waitsWork": [
+    {
+      "type": 0,
+      "value": "前の業務を待っています"
+    }
+  ],
+  "workItems.flow.wentOn": [
+    {
+      "type": 0,
+      "value": "次へ進めました"
+    }
+  ],
+  "workItems.flow.widen": [
+    {
+      "type": 0,
+      "value": "広げる"
+    }
+  ],
+  "workItems.flow.yourTurn": [
+    {
+      "type": 0,
+      "value": "あなたが確認する番です"
+    }
+  ],
   "workItems.group.count": [
     {
       "type": 2,
@@ -1083,6 +1533,632 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " · 作業計画の下書き"
+    }
+  ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "追加して任せる"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "人を追加"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "今は使えません"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "空いている側"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "アーカイブ"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "全員が閲覧のみになり、元に戻せません。"
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 0,
+      "value": "アーカイブしたプロジェクト"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みのプロジェクトです"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "アーカイブ済み"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "このプロジェクトをアーカイブしますか？"
+    }
+  ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "業務に戻る"
+    }
+  ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "今は追加できません"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "チャンネルの業務"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "日付を消す"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "新しいプロジェクト"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "プロジェクトを作成できませんでした"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今日"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "明日"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "あと"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "日"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "開発"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "まだ業務がありません"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "すべてのエージェントを表示"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "全員を表示"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "定員に達しました"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "目標"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "一行で"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "プロジェクト別"
+    }
+  ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "空いています"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "業務の担当"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "種類"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "リーダーが1人は必要です"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "リーダー"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "リーダーだけが変更できます"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "退出"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見られなくなります。"
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みのため、再び参加できません。"
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "このプロジェクトから退出しますか？"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "リーダーにする"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "メンバーに変更"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "まとまりを追加"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "まとまりの名前"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "まとめて"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "もっと見る"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のその他"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "下へ"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "上へ"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "業務の名前"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "次の日付"
+    }
+  ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "確認できる人がいません"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "担当できる側がいません"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "当てはまる業務がありません"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "今はありません"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "予定はありません"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "まだプロジェクトがありません"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みのため、再び追加できません。"
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "プロジェクトが見つかりません"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "作業中の業務はありません"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "このプロジェクトにいません"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "今"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "作業しています"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "任せられます"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "一部を読み込めませんでした"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "すべて止めています"
+    }
+  ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "人のみ"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "今はこのプロジェクトを見られません"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 0,
+      "value": "提案"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "外す"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "このプロジェクトの業務を見られなくなります。"
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんを外しますか？"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "保存中"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "プロジェクト設定"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "作る"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "選ぶ"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "確認"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "決める"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "整える"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "公開する"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "見直す"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "段階ごとの担当"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "送る"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "書く"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "作業中"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "一覧"
+    }
+  ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "人とエージェント"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "プロジェクト"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの"
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を使う"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "文章"
     }
   ],
   "workItems.property.agent": [

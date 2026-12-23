@@ -1134,5 +1134,15 @@
   "settings.security.flagExpiredApps": "再接続が必要なアプリ {count, number}件",
   "settings.security.flagUnusedKey": "自分のキーを90日以上使っていません",
   "settings.security.flagCount": "確認が必要なものが{count, number}件あります",
-  "settings.security.flagCheck": "設定で確認してください"
+  "settings.security.flagCheck": "設定で確認してください",
+  "settings.devAccess.fieldProject": "プロジェクト",
+  "settings.devAccess.projectNone": "選ばない",
+  "settings.devAccess.projectNoneHint": "選ばないと、プロジェクトの業務は使えません。",
+  "settings.devAccess.projectHint": "このプロジェクトの業務を見て、新しい業務を提案します。メッセージは使えません。",
+  "settings.devAccess.projectReadHint": "このプロジェクトの業務を見るだけです。メッセージは使えません。",
+  "settings.devAccess.projectLost": "このプロジェクトはもう使えません。選び直してください。",
+  "settings.devAccess.projectsFailed": "プロジェクトを読み込めませんでした。",
+  "settings.devAccess.pickTool": "どのツールで使うか選んでください。",
+  "settings.devAccess.projectReportHint": "このプロジェクトの業務を見て、担当の段階を進めて引き継ぎます。メッセージは使えません。",
+  "settings.devAccess.projectAllHint": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。メッセージは使えません。"
 }

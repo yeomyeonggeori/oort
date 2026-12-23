@@ -393,7 +393,7 @@ async fn grant_row_count(su: &PgPool, ws: Uuid) -> i64 {
 
 async fn verdict_via_app_pool(app: &PgPool, ws: Uuid, agent: Uuid) -> TeamMemoryReadVerdict {
     with_tenant_tx(app, ws, move |conn| {
-        Box::pin(async move { evaluate_agent_team_memory_read_in_tx(conn, ws, agent).await })
+        Box::pin(async move { evaluate_agent_team_memory_read_in_tx(conn, ws, agent, true).await })
     })
     .await
     .expect("evaluate verdict in tenant tx")
@@ -500,7 +500,9 @@ async fn acc1_acc2_default_false_and_grant_scoped_to_one_agent_and_workspace() {
 
     // Acceptance #1: same agent ID evaluated in WS_B is false, and WS_B's own agent is false.
     let cross_ws_verdict = with_tenant_tx(&app, ws_b, move |conn| {
-        Box::pin(async move { can_agent_read_team_memory_in_tx(conn, ws_b, personal_a).await })
+        Box::pin(
+            async move { can_agent_read_team_memory_in_tx(conn, ws_b, personal_a, true).await },
+        )
     })
     .await
     .expect("cross-ws verdict");
@@ -770,7 +772,8 @@ async fn acc4_acc6_owner_opt_out_and_resume_enforce_live_admin_grant_order_and_i
     assert_eq!(body["grant"]["canReadTeamMemory"], false);
     assert_eq!(
         verdict_via_app_pool(&app, ws, agent).await,
-        TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::AdminGrantRevoked)
+        // Both turned it off: the owner's comes first in the table (ADR-0196 MG2, #8222).
+        TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::OwnerOptedOut)
     );
 
     let audits_before_refused_resume = grant_audit_count(&su, ws, agent).await;
@@ -809,7 +812,8 @@ async fn acc4_acc6_owner_opt_out_and_resume_enforce_live_admin_grant_order_and_i
     );
     assert_eq!(
         verdict_via_app_pool(&app, ws, agent).await,
-        TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::AdminGrantRevoked)
+        // Both turned it off: the owner's comes first in the table (ADR-0196 MG2, #8222).
+        TeamMemoryReadVerdict::Deny(TeamMemoryReadDenyReason::OwnerOptedOut)
     );
 }
 
@@ -2298,7 +2302,7 @@ async fn acc12_7428_model_names_all_seven_cases_placeholders_and_isolation() {
     .execute(&mut *su_tx)
     .await
     .expect("bind su tx GUCs");
-    let su_views_a = list_agent_team_memory_grants_in_tx(&mut su_tx, ws_a, ws_owner.id)
+    let su_views_a = list_agent_team_memory_grants_in_tx(&mut su_tx, ws_a, ws_owner.id, true)
         .await
         .expect("su list ws_a");
     assert!(
@@ -3633,6 +3637,7 @@ async fn acc_7462_d2_d3_personal_and_team_default_ai_model_open_and_boundaries()
         &mut rb_tx,
         ws_a,
         ws_admin.id,
+        true,
         TeamMemoryGrantModelPolicy::CLOSED,
     )
     .await

@@ -178,6 +178,24 @@ fn verify_property_spec(
                 }
             }
         }
+        "boolean" => {
+            if !spec.contains("boolean") {
+                return Err(format!(
+                    "{tool_name}.{key}: skill spec missing 'boolean' ({spec})"
+                ));
+            }
+        }
+        "array" => {
+            let max = property["maxItems"]
+                .as_u64()
+                .ok_or_else(|| format!("{tool_name}.{key}: array missing maxItems"))?;
+            let expected_bound = format!("array, max `{max}`");
+            if !spec.contains(&expected_bound) {
+                return Err(format!(
+                    "{tool_name}.{key}: array bound mismatch: expected {expected_bound} in ({spec})"
+                ));
+            }
+        }
         other => {
             return Err(format!(
                 "{tool_name}.{key}: unhandled schema type {other} in parity test"
@@ -337,5 +355,11 @@ fn drift_detector_rejects_missing_tool_input_or_bound_changes() {
     assert!(
         verify_skill_against_catalog(&drifted_limit).is_err(),
         "drifted integer range must fail parity check"
+    );
+
+    let drifted_items = SKILL_MD.replace("array, max `20`", "array, max `10`");
+    assert!(
+        verify_skill_against_catalog(&drifted_items).is_err(),
+        "drifted array ceiling must fail parity check"
     );
 }

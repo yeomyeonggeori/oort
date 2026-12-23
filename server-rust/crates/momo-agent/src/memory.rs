@@ -409,22 +409,28 @@ pub struct ServeCandidates {
 
 /// `None` when nothing is to be served *and* nothing is to be recorded: the run has no human
 /// requester, or a switch is off (workspace / channel / the requester's own pause).
+///
+/// `agent_default_ok` (#8222, ADR-0196 MG9): may the workspace default for agent team memory count?
+/// The operator's switch ([`crate::MemoryOperatorSwitches::agent_default_enabled`]) goes here; the SQL
+/// verdict keeps step 5 closed when it is false.
 pub async fn serve_candidates(
     conn: &mut PgConnection,
     run_id: Uuid,
     before_seq: Option<i64>,
     limit: i32,
     body_max: i32,
+    agent_default_ok: bool,
 ) -> Result<Option<ServeCandidates>, DbError> {
     let rows = sqlx::query(
         "SELECT requester_member_id, answer_channel_id, digest_id, digest_channel_id, thread_root_id, level, \
                 from_seq, to_seq, covered_from, covered_to, body, withheld_count \
-           FROM mem_serve_candidates($1, $2, $3, $4)",
+           FROM mem_serve_candidates($1, $2, $3, $4, $5)",
     )
     .bind(run_id)
     .bind(before_seq)
     .bind(limit)
     .bind(body_max)
+    .bind(agent_default_ok)
     .fetch_all(&mut *conn)
     .await?;
     let Some(first) = rows.first() else {
@@ -518,13 +524,15 @@ pub async fn serve_items(
     run_id: Uuid,
     limit: i32,
     body_max: i32,
+    agent_default_ok: bool,
 ) -> Result<Option<ServeItems>, DbError> {
     let rows = sqlx::query(&format!(
-        "SELECT {SERVE_ITEM_COLS} FROM mem_serve_items($1, $2, $3)"
+        "SELECT {SERVE_ITEM_COLS} FROM mem_serve_items($1, $2, $3, $4)"
     ))
     .bind(run_id)
     .bind(limit)
     .bind(body_max)
+    .bind(agent_default_ok)
     .fetch_all(&mut *conn)
     .await?;
     Ok(serve_items_from_rows(&rows))
@@ -534,9 +542,14 @@ pub async fn serve_items(
 /// @mentions, first 400 characters), or `None` when the serving gate is closed (a switch is off,
 /// no human requester, no usable query). The worker embeds exactly this text, so the keyword and
 /// the vector side of a search are asked the same question (#3173).
-pub async fn serve_query(conn: &mut PgConnection, run_id: Uuid) -> Result<Option<String>, DbError> {
-    let query: Option<String> = sqlx::query_scalar("SELECT mem_serve_query($1)")
+pub async fn serve_query(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    agent_default_ok: bool,
+) -> Result<Option<String>, DbError> {
+    let query: Option<String> = sqlx::query_scalar("SELECT mem_serve_query($1, $2)")
         .bind(run_id)
+        .bind(agent_default_ok)
         .fetch_one(&mut *conn)
         .await?;
     Ok(query)
@@ -565,9 +578,10 @@ pub async fn serve_items_fused(
     limit: i32,
     body_max: i32,
     query: &FusedQuery<'_>,
+    agent_default_ok: bool,
 ) -> Result<Option<ServeItems>, DbError> {
     let rows = sqlx::query(&format!(
-        "SELECT {SERVE_ITEM_COLS} FROM mem_serve_items_fused($1, $2, $3, $4, $5, $6, $7)"
+        "SELECT {SERVE_ITEM_COLS} FROM mem_serve_items_fused($1, $2, $3, $4, $5, $6, $7, $8)"
     ))
     .bind(run_id)
     .bind(limit)
@@ -576,6 +590,7 @@ pub async fn serve_items_fused(
     .bind(query.model)
     .bind(query.min_similarity)
     .bind(query.margin)
+    .bind(agent_default_ok)
     .fetch_all(&mut *conn)
     .await?;
     Ok(serve_items_from_rows(&rows))
@@ -688,12 +703,14 @@ pub async fn serve_topics(
     conn: &mut PgConnection,
     run_id: Uuid,
     limit: i32,
+    agent_default_ok: bool,
 ) -> Result<Option<ServeTopics>, DbError> {
     let rows = sqlx::query(&format!(
-        "SELECT {SERVE_TOPIC_COLS} FROM mem_serve_topics($1, $2)"
+        "SELECT {SERVE_TOPIC_COLS} FROM mem_serve_topics($1, $2, false, $3)"
     ))
     .bind(run_id)
     .bind(limit)
+    .bind(agent_default_ok)
     .fetch_all(&mut *conn)
     .await?;
     let Some(first) = rows.first() else {
@@ -734,15 +751,17 @@ pub async fn serve_topic_evidence(
     topic_id: Uuid,
     item_id: Option<Uuid>,
     message_id: Option<Uuid>,
+    agent_default_ok: bool,
 ) -> Result<Vec<ServeTopicEvidenceRef>, DbError> {
     let rows = sqlx::query(
         "SELECT item_id, message_id, channel_id, seq \
-           FROM mem_serve_topic_evidence($1, $2, $3, $4)",
+           FROM mem_serve_topic_evidence($1, $2, $3, $4, false, $5)",
     )
     .bind(run_id)
     .bind(topic_id)
     .bind(item_id)
     .bind(message_id)
+    .bind(agent_default_ok)
     .fetch_all(&mut *conn)
     .await?;
     rows.iter()
@@ -847,9 +866,10 @@ pub async fn record_serving(
     withheld: i32,
     budget_chars: i32,
     used_chars: i32,
+    agent_default_ok: bool,
 ) -> Result<Uuid, DbError> {
     Ok(
-        sqlx::query_scalar("SELECT mem_record_serving($1, $2, $3, $4, $5, $6, $7)")
+        sqlx::query_scalar("SELECT mem_record_serving($1, $2, $3, $4, $5, $6, $7, $8)")
             .bind(run_id)
             .bind(requester)
             .bind(digest_ids)
@@ -857,6 +877,7 @@ pub async fn record_serving(
             .bind(withheld)
             .bind(budget_chars)
             .bind(used_chars)
+            .bind(agent_default_ok)
             .fetch_one(&mut *conn)
             .await?,
     )
@@ -1027,11 +1048,13 @@ pub async fn run_read_scope_valid(
     conn: &mut PgConnection,
     run_id: Uuid,
     answer_channel_id: Uuid,
+    agent_default_ok: bool,
 ) -> Result<bool, DbError> {
     Ok(
-        sqlx::query_scalar("SELECT public.mem_run_read_scope_valid($1, $2)")
+        sqlx::query_scalar("SELECT public.mem_run_read_scope_valid($1, $2, $3)")
             .bind(run_id)
             .bind(answer_channel_id)
+            .bind(agent_default_ok)
             .fetch_one(conn)
             .await?,
     )

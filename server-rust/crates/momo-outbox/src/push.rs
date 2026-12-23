@@ -291,13 +291,28 @@ pub enum PushSystemReason {
     /// should move to the server's new `unread_badge` via a silent badge-only push (ADR-0109 D6,
     /// #7494).
     BadgeSync,
+    /// An invited agent came into its channel (ADR-0162 증보 18 IV7, #8079). To the inviter.
+    AgentInviteEntered,
+    /// An agent invite's code was used a second time (same section). To whoever can act on it.
+    AgentInviteReused,
 }
 
 impl PushSystemReason {
+    /// Every reason, for the contract test that compares this list with the notifier's vocabulary
+    /// and the relay's.
+    pub const ALL: [Self; 4] = [
+        Self::TestNotification,
+        Self::BadgeSync,
+        Self::AgentInviteEntered,
+        Self::AgentInviteReused,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             PushSystemReason::TestNotification => "test_notification",
             PushSystemReason::BadgeSync => "badge_sync",
+            PushSystemReason::AgentInviteEntered => "agent_invite_entered",
+            PushSystemReason::AgentInviteReused => "agent_invite_reused",
         }
     }
 
@@ -305,6 +320,8 @@ impl PushSystemReason {
         match raw {
             "test_notification" => Some(PushSystemReason::TestNotification),
             "badge_sync" => Some(PushSystemReason::BadgeSync),
+            "agent_invite_entered" => Some(PushSystemReason::AgentInviteEntered),
+            "agent_invite_reused" => Some(PushSystemReason::AgentInviteReused),
             _ => None,
         }
     }

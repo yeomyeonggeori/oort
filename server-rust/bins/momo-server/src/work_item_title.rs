@@ -227,9 +227,9 @@ async fn items_titled_by_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     message_id: Uuid,
-) -> Result<Vec<(Uuid, i64, Uuid)>, sqlx::Error> {
+) -> Result<Vec<(Uuid, i64)>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, number, home_channel_id FROM work_item \
+        "SELECT id, number FROM work_item \
           WHERE workspace_id = $1 AND title_message_id = $2 \
           ORDER BY id FOR NO KEY UPDATE",
     )
@@ -257,7 +257,7 @@ pub(crate) async fn retitle_edited_in_tx(
     } else {
         SOURCE_BLANK
     };
-    for (id, number, home) in items {
+    for (id, number) in items {
         let changed = sqlx::query(
             "UPDATE work_item SET title = $3, title_source = $4, updated_at = now() \
               WHERE workspace_id = $1 AND id = $2 AND (title, title_source) IS DISTINCT FROM ($3, $4)",
@@ -269,7 +269,7 @@ pub(crate) async fn retitle_edited_in_tx(
         .execute(&mut *conn)
         .await?;
         if changed.rows_affected() > 0 {
-            emit_work_item_changed_frame_in_tx(conn, workspace_id, home, id, number).await?;
+            emit_work_item_changed_frame_in_tx(conn, workspace_id, id, number).await?;
         }
     }
     Ok(())
@@ -282,7 +282,7 @@ pub(crate) async fn retitle_removed_in_tx(
     workspace_id: Uuid,
     message_id: Uuid,
 ) -> Result<(), DbError> {
-    for (id, number, home) in items_titled_by_in_tx(conn, workspace_id, message_id).await? {
+    for (id, number) in items_titled_by_in_tx(conn, workspace_id, message_id).await? {
         sqlx::query(
             "UPDATE work_item SET title = $3, title_source = $4, title_message_id = NULL, \
                     updated_at = now() \
@@ -294,7 +294,7 @@ pub(crate) async fn retitle_removed_in_tx(
         .bind(SOURCE_REMOVED)
         .execute(&mut *conn)
         .await?;
-        emit_work_item_changed_frame_in_tx(conn, workspace_id, home, id, number).await?;
+        emit_work_item_changed_frame_in_tx(conn, workspace_id, id, number).await?;
     }
     Ok(())
 }

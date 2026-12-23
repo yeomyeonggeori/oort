@@ -111,7 +111,8 @@ _CREDENTIAL_VALUE_PATTERNS = (
     re.compile(r"\bxox[baprs]-[A-Za-z0-9_-]{8,}"),
     re.compile(r"\bya29\.[A-Za-z0-9._-]{8,}"),
     re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*"),
-    re.compile(r"momo_agent_v1(?:\.[A-Za-z0-9_-]+)+"),
+    # Every oort envelope by shape, not by name (agent bearer, pairing value, invite code, …).
+    re.compile(r"momo_[a-z0-9_]+_v[0-9]+(?:\.[A-Za-z0-9_~-]+)+"),
 )
 
 #: Redaction runs as **one** pass over this alternation instead of one pass per

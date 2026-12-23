@@ -496,10 +496,34 @@ export const catalog: MessageCatalog = {
       "value": "Voir les tâches"
     }
   ],
+  "auth.devAccessScope.workReport": [
+    {
+      "type": 0,
+      "value": "Avancer et transmettre des tâches"
+    }
+  ],
   "auth.devAccessScope.workWrite": [
     {
       "type": 0,
       "value": "Créer et fermer des tâches"
+    }
+  ],
+  "auth.devAccessScopeLabel.workProjectOnly": [
+    {
+      "type": 0,
+      "value": "Voir et suggérer des tâches · un seul projet"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReadProjectOnly": [
+    {
+      "type": 0,
+      "value": "Voir les tâches · un seul projet"
+    }
+  ],
+  "auth.devAccessScopeLabel.workReportProjectOnly": [
+    {
+      "type": 0,
+      "value": "Avancer et transmettre des tâches · un seul projet"
     }
   ],
   "auth.devAccessTool.antigravity": [

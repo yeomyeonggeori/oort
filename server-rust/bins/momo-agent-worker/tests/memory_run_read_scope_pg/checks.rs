@@ -76,7 +76,7 @@ impl Sample {
             Box::pin(async move {
                 Ok((
                     mem::run_read_outside_answer(conn, run).await?,
-                    mem::run_read_scope_valid(conn, run, answer).await?,
+                    mem::run_read_scope_valid(conn, run, answer, true).await?,
                 ))
             })
         })
@@ -135,7 +135,7 @@ impl Sample {
             .unwrap();
         assert_eq!(n.rows_affected(), 1, "{label}: fixture");
         let original: String = sqlx::query_scalar(
-            "SELECT pg_get_functiondef('public.mem_run_read_scope_valid(uuid,uuid)'::regprocedure)",
+            "SELECT pg_get_functiondef('public.mem_run_read_scope_valid(uuid,uuid,boolean)'::regprocedure)",
         )
         .fetch_one(&mut *tx)
         .await
@@ -152,7 +152,7 @@ impl Sample {
                 .execute(&mut *tx)
                 .await
                 .unwrap();
-            let valid = mem::run_read_scope_valid(&mut tx, self.run, self.answer)
+            let valid = mem::run_read_scope_valid(&mut tx, self.run, self.answer, true)
                 .await
                 .unwrap();
             assert_eq!(valid, weakened, "{label}: weakened={weakened}");
@@ -239,7 +239,7 @@ async fn automatic_item_alone_widens_a_dm_and_rechecks_item_and_both_permissions
     let (run, requester) = (s.run, s.fx.alice);
     mem::with_memory_tx(&s.worker, s.fx.ws, move |conn| {
         Box::pin(async move {
-            mem::record_serving(conn, run, requester, &[], &[item], 0, 200, 40).await
+            mem::record_serving(conn, run, requester, &[], &[item], 0, 200, 40, true).await
         })
     })
     .await
@@ -258,7 +258,7 @@ async fn automatic_item_alone_widens_a_dm_and_rechecks_item_and_both_permissions
             label,
             change,
             s.fx.agent,
-            "NOT public.mem_run_team_memory_ok(p_run_id)",
+            "NOT public.mem_run_team_memory_ok(p_run_id, p_default_ok)",
             "false",
         )
         .await;
@@ -292,7 +292,7 @@ async fn tool_message_rechecks_requester_source_membership_and_history() {
         "evidence_only",
         REVOKE,
         s.fx.agent,
-        "NOT public.mem_run_team_memory_ok(p_run_id)",
+        "NOT public.mem_run_team_memory_ok(p_run_id, p_default_ok)",
         "false",
     )
     .await;
@@ -307,7 +307,7 @@ async fn destination_and_tenant_are_bound_to_the_run() {
     let foreign_ws = new_workspace(&s.su, "other7389").await;
     for (workspace, channel) in [(s.fx.ws, other), (foreign_ws, answer)] {
         let valid = mem::with_memory_tx(&s.worker, workspace, move |conn| {
-            Box::pin(async move { mem::run_read_scope_valid(conn, run, channel).await })
+            Box::pin(async move { mem::run_read_scope_valid(conn, run, channel, true).await })
         })
         .await
         .unwrap();
@@ -365,7 +365,7 @@ async fn same_channel_memory_is_narrow_but_still_requires_a_grant() {
         "same_channel_memory",
         REVOKE,
         s.fx.agent,
-        "NOT public.mem_run_team_memory_ok(p_run_id)",
+        "NOT public.mem_run_team_memory_ok(p_run_id, p_default_ok)",
         "false",
     )
     .await;

@@ -119,13 +119,13 @@ use momo_db::PgConnection;
 use momo_messaging::{
     add_channel_member_in_tx, apply_agent_card_in_tx, apply_avatar_image_in_tx,
     apply_human_avatar_image_in_tx, cent_channel, clear_avatar_image_in_tx,
-    create_channel_detailed_in_tx, delete_staged_avatar_image_in_tx, emit_message_edited_in_tx,
-    lock_agent_card_in_tx, normalize_channel_kind, patch_and_prune_message_props_in_tx,
-    patch_message_props_in_tx, read_avatar_image_bytes_in_tx, read_avatar_image_in_tx,
-    rename_agent_display_name_in_tx, send_thread_notice_in_tx, set_pin_in_tx,
-    settle_approval_card_in_tx, staged_image_matches_pin_in_tx, AgentCard, AgentCardPatch,
-    CardStatusPatch, ChannelCreateOutcome, EditedFrameRefs, FieldPatch, MessageType, NewChannel,
-    NewMessage, PinAction,
+    create_channel_detailed_in_tx, emit_message_edited_in_tx, lock_agent_card_in_tx,
+    normalize_channel_kind, patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
+    read_avatar_image_bytes_in_tx, read_avatar_image_in_tx, rename_agent_display_name_in_tx,
+    send_thread_notice_in_tx, set_pin_in_tx, settle_approval_card_in_tx,
+    staged_image_matches_pin_in_tx, AgentCard, AgentCardPatch, CardStatusPatch,
+    ChannelCreateOutcome, EditedFrameRefs, FieldPatch, MessageType, NewChannel, NewMessage,
+    PinAction,
 };
 use momo_outbox::{emit_outbox, OutboxKind, RESUME_APPROVAL_JOB_METHOD};
 use momo_settings::{
@@ -133,6 +133,7 @@ use momo_settings::{
     write_workspace_settings, INVITE_CREATED_AUDIT_ACTION, INVITE_CREATED_AUDIT_SCHEMA,
 };
 use momo_t3::work_control::{spawn_host_ineligible_reason_in_tx, work_control_id};
+use momo_workspace_actions::closed_card;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -1918,9 +1919,8 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
     // U-f): the status an agent is told on a re-ask reads the same predicate on the
     // same application clock, so the two agree at the boundary.
     if is_overdue(approval.expires_at, now) {
-        // An expired proposal's staged avatar image dies with it.
-        discard_staged_avatar_in_tx(conn, &approval).await?;
-        end_set_card_in_tx(conn, &approval, momo_expressions::set::Retire::Expired).await?;
+        // What an expired proposal offered (pictures, words, a staged avatar) dies with it.
+        closed_card::reclaim_in_tx(conn, &approval, momo_expressions::set::Retire::Expired).await?;
         return Ok(Ok(settle_expired(
             conn,
             &approval,
@@ -2033,13 +2033,11 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
             )));
         }
     }
-    // A rejected proposal's staged avatar image dies with it (the 24-hour sweep on
-    // the next avatar proposal is the backstop for the arms that never get here,
-    // such as a run cancelled by a person).
+    // What a rejected proposal offered dies with it (for a staged avatar the 24-hour sweep on
+    // the next avatar proposal is the backstop for the arms that never get here, such as a
+    // run cancelled by a person). A set card's drafts and head end too (ADR-0218 §12 L8-3).
     if approval.action_type == ACTION_TYPE_WORKSPACE_ACTION && !input.approve {
-        discard_staged_avatar_in_tx(conn, &approval).await?;
-        // A set card's drafts and head end with its rejection (ADR-0218 §12 L8-3).
-        end_set_card_in_tx(
+        closed_card::reclaim_in_tx(
             conn,
             &approval,
             momo_expressions::set::Retire::Rejected {
@@ -2480,67 +2478,6 @@ async fn role_required_refusal(
         StatusCode::FORBIDDEN,
         now,
     )))
-}
-
-/// A proposal that no longer holds: the approval stays pending and nothing is
-/// spent (ADR-0186 증보 V1-d — one word for every way a card can go stale, so
-/// the client vocabulary does not grow).
-/// Delete the staged avatar image a workspace-action approval points at, if any
-/// (ADR-0186 증보 v3 V3-2a): the rejected and expired arms. Only a `staged` row can
-/// be deleted here — an `applied` image is never touched — and a payload without a
-/// staged avatar is a no-op.
-async fn discard_staged_avatar_in_tx(
-    conn: &mut PgConnection,
-    approval: &LockedApproval,
-) -> Result<(), momo_db::DbError> {
-    if approval.action_type != ACTION_TYPE_WORKSPACE_ACTION {
-        return Ok(());
-    }
-    // An `expression.create` card's candidate pictures are reclaimed in the same
-    // transaction that rejects or expires it (ADR-0186 v8 X8-2): bytes only, the rows
-    // stay as the record of what was offered and why a receive failed.
-    if approval
-        .payload
-        .pointer("/action/id")
-        .and_then(Value::as_str)
-        == Some(momo_agent::actions::ACTION_EXPRESSION_CREATE)
-    {
-        momo_expressions::action::reclaim_in_tx(conn, approval.workspace_id, approval.id)
-            .await
-            .map_err(expression_db_error)?;
-    }
-    let avatar = approval
-        .payload
-        .get("action")
-        .and_then(|action| action.get("args"))
-        .and_then(|args| args.get("avatar"));
-    let staged = avatar
-        .filter(|avatar| avatar.get("source").and_then(Value::as_str) == Some("staged"))
-        .and_then(|avatar| avatar.get("imageId"))
-        .and_then(Value::as_str)
-        .and_then(|id| Uuid::parse_str(id).ok());
-    if let Some(image_id) = staged {
-        delete_staged_avatar_image_in_tx(conn, approval.workspace_id, image_id).await?;
-    }
-    Ok(())
-}
-
-/// A set card that ends without a registration — its rejection or its expiry (ADR-0218 §12 L8-3,
-/// A13/A29): the card's drafts lose their bytes and words and its head moves `proposed → expired`,
-/// in the transaction that settles the approval, so no end of an approval can leave a head behind
-/// that blocks the agent's next set. Every other card is not this function's (no-op).
-async fn end_set_card_in_tx(
-    conn: &mut PgConnection,
-    approval: &LockedApproval,
-    end: momo_expressions::set::Retire,
-) -> Result<(), momo_db::DbError> {
-    if choice_card(approval) != ChoiceCard::Set {
-        return Ok(());
-    }
-    momo_expressions::set::retire_proposed_in_tx(conn, approval.workspace_id, approval.id, end)
-        .await
-        .map_err(expression_db_error)?;
-    Ok(())
 }
 
 /// 64 lowercase hex characters → the 32-byte digest, or `None`.

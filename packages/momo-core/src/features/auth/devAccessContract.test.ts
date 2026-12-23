@@ -5,13 +5,14 @@ import samples from "./__fixtures__/devAccessPolicy.json";
 import {
   buildCreateDevCredentialBody,
   DEV_READ_SCOPES,
+  DevCustomScopesError,
   isDevScope,
   parseDevAccessPolicy,
   type DevAccessPolicy,
 } from "./devAccess";
 import { DEV_PRESETS } from "./devAccessModel";
 
-const work = ["dev:work:read", "dev:work:write"];
+const work = ["dev:work:read", "dev:work:write", "dev:work:report"];
 const read = ["dev:channels:read", "dev:messages:read", "dev:inbox:read"];
 
 describe("developer access across server generations (ADR-0216 D15–16)", () => {
@@ -76,13 +77,25 @@ describe("developer access across server generations (ADR-0216 D15–16)", () =>
       expiresAtMs: 100000, accessMinutes: 15, idleDays: 30, maxDays: 90,
     });
     expect(samples.unconfigured.allowedScopes).toEqual(expect.arrayContaining(work));
-    expect(() => preview(work)).toThrow(WireShapeError);
     const { requestedScopes } = preview(samples.unconfigured.allowedScopes);
     for (const preset of ["read", "read-send"] as const) {
       const body = buildCliApprove({ request: "test", currentPassword: "test", preset, requestedScopes });
       if (preset === "read") expect(body).not.toHaveProperty("approvedScopes");
       else expect(body.approvedScopes).toContain("dev:messages:write");
       for (const scope of work) expect(body.approvedScopes ?? []).not.toContain(scope);
+    }
+  });
+
+  it("opens work scopes only beside a project, and then nothing else (ADR-0236 D9)", () => {
+    const create = { name: "test", tool: "codex", preset: "read_write", channelIds: ["c1"], projectId: "p1", currentPassword: "test" } as const;
+    const policy = parseDevAccessPolicy(samples.unconfigured);
+    expect(buildCreateDevCredentialBody({ ...create, policy })).toEqual({
+      name: "test", tool: "codex", projectId: "p1", scopes: ["dev:identity", ...work], currentPassword: "test",
+    });
+    // Unknown or closed ceiling, or a guest: refuse here rather than send a wider or an empty body.
+    const closed = { ...policy, allowedScopes: ["dev:identity", "dev:work:write"] };
+    for (const input of [{ ...create }, { ...create, policy: closed }, { ...create, policy, isGuest: true }]) {
+      expect(() => buildCreateDevCredentialBody(input)).toThrow(DevCustomScopesError);
     }
   });
 });
