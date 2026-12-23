@@ -33,6 +33,7 @@
 //! | `i13_a_members_forged_link_marker_is_stripped_by_the_route` | r1 Low-1 | drop `is_server_owned_props_entry` from `props_value` |
 //! | `i14_the_helper_raises_no_admin_link_and_a_card_that_says_admin_is_refused_at_the_decision` | r1 admin link | drop the role check from the proposal, or from `team_ai_card_gate_in_tx` |
 //! | `i15_a_link_the_helper_makes_without_numbers_is_one_use_for_one_day` | r1 default numbers | drop `team_ai_door_args` from the proposal |
+//! | `i17_an_agent_credential_gets_no_realtime_connection_token` | B13-I2 | give `/v1/auth/realtime-token` a row in `required_agent_scope` |
 //! | `i16_the_link_stays_on_its_message_and_on_no_copy_of_it` | B4-2, B13-I2 | drop the mask from any one read: inbox (message, quote), search, pins, quoted line, channel preview, agent or developer-token history |
 
 mod common;
@@ -1817,7 +1818,10 @@ async fn i16_the_link_stays_on_its_message_and_on_no_copy_of_it() {
     let pasted = h
         .post(
             &h.owner_token,
-            &format!("가운데 https://oort.example/join?code={PASTED}&server=x 끝말이에요"),
+            // The link as the app copies it, and the invite card's line with the bare code.
+            &format!(
+                "가운데 oort://join?server=https%3A%2F%2Fteam.example.com&code={PASTED} 끝말이에요\n초대 코드: {PASTED}"
+            ),
         )
         .await;
     for target in [pasted["id"].clone(), json!(posted[0].0)] {
@@ -1875,7 +1879,8 @@ async fn i16_the_link_stays_on_its_message_and_on_no_copy_of_it() {
         ("링크를 올렸어요", 2),
         ("가운데", 1),
         ("끝말", 1),
-        ("server=x", 1),
+        ("team.example.com", 1),
+        ("초대 코드: Pa", 1),
         (PASTED, 1),
         (codes[0].as_str(), 1),
     ] {
@@ -1997,4 +2002,46 @@ async fn i16_the_link_stays_on_its_message_and_on_no_copy_of_it() {
             assert_masked(&format!("{label} {path}"), &page, &codes[..1]);
         }
     }
+}
+
+/// The realtime connection token is not an agent credential's to ask for, although its default grant names
+/// `realtime:subscribe` and the handler would accept it: the middleware's table refuses it first.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn i17_an_agent_credential_gets_no_realtime_connection_token() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = app_pool().await;
+    let h = harness(None, &app, &su).await;
+    let scopes = momo_auth::DEFAULT_AGENT_CREDENTIAL_SCOPES;
+    assert!(scopes.contains(&"realtime:subscribe"));
+    let bearer = format!(
+        "momo_agent_v1.{}.{}",
+        h.workspace.hyphenated(),
+        "R".repeat(43)
+    );
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), $4, 'invite-conformance')",
+    )
+    .bind(h.workspace)
+    .bind(h.helper)
+    .bind(&bearer)
+    .bind(scopes.map(String::from).to_vec())
+    .execute(&su)
+    .await
+    .expect("an agent bearer with the default grant");
+    let ask = |token: String| {
+        h.http
+            .post(format!("{}/v1/auth/realtime-token", h.base))
+            .bearer_auth(token)
+            .send()
+    };
+    let refused = ask(bearer).await.expect("the agent asks");
+    assert_eq!(refused.status(), 403);
+    let why = refused.text().await.expect("a refusal");
+    assert!(why.contains("not allowed for this route"), "{why}");
+    // The control: a person reaches the handler, which has no broker to sign for in this harness.
+    let person = ask(h.owner_token.clone()).await.expect("a person asks");
+    assert_eq!(person.status(), 503);
 }

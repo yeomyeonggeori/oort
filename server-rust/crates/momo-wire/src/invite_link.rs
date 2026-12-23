@@ -7,72 +7,101 @@ use std::borrow::Cow;
 /// What a model-bound projection says where a link was.
 pub const PLACEHOLDER: &str = "[초대 링크]";
 
-/// Does this token spell a join link (the server's `{origin}/join?code=…`, the `oort://` /
-/// `momo://` deep links, or a percent-encoded copy)?
-fn is_link_token(token: &str) -> bool {
-    let lower = token.to_ascii_lowercase();
-    lower.contains("join?code=") || lower.contains("join%3fcode%3d")
+/// The shortest invite code this module follows to a second place in the text. The server's are 22 characters or
+/// more (migration 003); anything shorter could be an ordinary word.
+const CODE_MIN: usize = 16;
+
+/// `text` with its percent escapes read, as often as they were nested (a link inside a `?join=` or a `mailto:`).
+fn unescaped(text: &str) -> String {
+    let mut out = text.to_string();
+    for _ in 0..3 {
+        let bytes = out.as_bytes();
+        let mut read = Vec::with_capacity(bytes.len());
+        let mut at = 0;
+        while at < bytes.len() {
+            let hex = |i: usize| bytes.get(i).and_then(|b| char::from(*b).to_digit(16));
+            match (bytes[at], hex(at + 1), hex(at + 2)) {
+                (b'%', Some(high), Some(low)) => {
+                    read.push((high * 16 + low) as u8);
+                    at += 3;
+                }
+                (byte, ..) => {
+                    read.push(byte);
+                    at += 1;
+                }
+            }
+        }
+        let next = String::from_utf8_lossy(&read).into_owned();
+        if next == out {
+            break;
+        }
+        out = next;
+    }
+    out
 }
 
-/// `text` with every join-link token replaced by [`PLACEHOLDER`]. Whitespace is kept as it was.
-/// Borrows when there is nothing to mask.
+/// The `code` of a join link, or `None` when this token is not one. A join link has `join?` and, anywhere after it,
+/// a `code` parameter: the server's `{origin}/join?code=…`, the `oort://join?server=…&code=…` the app copies, the
+/// `momo://` ones before it, and any of them percent-encoded or wrapped in another address.
+fn link_code(token: &str) -> Option<String> {
+    let lower = token.to_ascii_lowercase();
+    if !(lower.contains("join") && lower.contains("code")) {
+        return None;
+    }
+    let token = unescaped(token);
+    let lower = token.to_ascii_lowercase();
+    let query = lower.find("join?").or_else(|| lower.find("join/?"))?;
+    let (mut at, mut code) = (query, None);
+    for part in token[query..].split(['?', '&', '#']) {
+        if lower[at..].starts_with("code=") {
+            code = Some(part["code=".len()..].to_string());
+        }
+        at += part.len() + 1;
+    }
+    let is_code = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+    code.map(|code| code.chars().take_while(|c| is_code(*c)).collect())
+}
+
+/// `text` with every join link replaced by [`PLACEHOLDER`], and with it every other word that spells the code of
+/// one (the 「초대 코드」 line of the invite card). Words are what white space separates, and white space is kept as
+/// it was. Borrows when there is nothing to mask.
 pub fn mask_links(text: &str) -> Cow<'_, str> {
-    let any = text.split_whitespace().any(is_link_token);
-    if !any {
-        return Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut token = String::new();
-    let flush = |token: &mut String, out: &mut String| {
-        if token.is_empty() {
-            return;
-        }
-        if is_link_token(token) {
-            out.push_str(PLACEHOLDER);
-        } else {
-            out.push_str(token);
-        }
-        token.clear();
-    };
-    for ch in text.chars() {
-        if ch.is_whitespace() {
-            flush(&mut token, &mut out);
-            out.push(ch);
-        } else {
-            token.push(ch);
-        }
-    }
-    flush(&mut token, &mut out);
-    Cow::Owned(out)
+    mask_links_at(text, 0).0
 }
 
 /// [`mask_links`], and where the character at `at` (0-based, counted in characters) of `text` went. A
-/// character inside a link went to the start of its placeholder.
+/// character inside a masked word went to the start of its placeholder.
 pub fn mask_links_at(text: &str, at: usize) -> (Cow<'_, str>, usize) {
-    let masked = mask_links(text);
-    if matches!(masked, Cow::Borrowed(_)) {
-        return (masked, at);
+    let codes: Vec<String> = text.split_whitespace().filter_map(link_code).collect();
+    if codes.is_empty() {
+        return (Cow::Borrowed(text), at);
     }
-    let byte = text
-        .char_indices()
-        .nth(at)
-        .map_or(text.len(), |(byte, _)| byte);
-    let token = text[..byte]
-        .char_indices()
-        .rev()
-        .find(|(_, c)| c.is_whitespace())
-        .map_or(0, |(start, c)| start + c.len_utf8());
-    let before = mask_links(&text[..token]).chars().count();
-    let inside = text[token..]
-        .split(char::is_whitespace)
-        .next()
-        .unwrap_or("");
-    let moved = if is_link_token(inside) {
-        before
-    } else {
-        before + text[token..byte].chars().count()
+    let spells_a_code = |word: &str| {
+        let mut long = codes.iter().filter(|code| code.len() >= CODE_MIN);
+        long.any(|code| word.contains(code.as_str()))
     };
-    (masked, moved)
+    let mut out = String::with_capacity(text.len());
+    let (mut read, mut written, mut moved) = (0, 0, None);
+    for piece in text.split_inclusive(char::is_whitespace) {
+        let word = piece.trim_end_matches(char::is_whitespace);
+        let masked = link_code(word).is_some() || spells_a_code(word);
+        let shown = if masked { PLACEHOLDER } else { word };
+        let (was, is) = (word.chars().count(), shown.chars().count());
+        let length = piece.chars().count();
+        if (read..read + length).contains(&at) {
+            let inside = at - read;
+            moved = Some(match (masked, inside < was) {
+                (false, _) => written + inside,
+                (true, true) => written,
+                (true, false) => written + is + (inside - was),
+            });
+        }
+        out.push_str(shown);
+        out.push_str(&piece[word.len()..]);
+        read += length;
+        written += is + (length - was);
+    }
+    (Cow::Owned(out), moved.unwrap_or(written))
 }
 
 #[cfg(test)]
@@ -90,6 +119,11 @@ mod tests {
             "https://oort.example/JOIN?CODE=Ab3-_xQ7zK9".to_string(),
             "https://oort.example/join%3Fcode%3DAb3-_xQ7zK9".to_string(),
             "링크:https://oort.example/join?code=Ab3-_xQ7zK9".to_string(),
+            "momo://join?server=https%3A%2F%2Fx&code=Ab3-_xQ7zK9".to_string(),
+            "<OORT://JOIN?SERVER=https%3A%2F%2Fx&CODE=Ab3-_xQ7zK9>".to_string(),
+            "[들어오기](https://oort.example/join/?from=a&code=Ab3-_xQ7zK9)".to_string(),
+            "https://x/?join=oort%3A%2F%2Fjoin%3Fserver%3Dhttps%253A%252F%252Fx%26code%3DAb3-_xQ7zK9"
+                .to_string(),
         ] {
             let said = format!("들어와요 {spelling} 감사해요");
             let masked = mask_links(&said);
@@ -108,9 +142,47 @@ mod tests {
             "join the channel",
             "code=1234",
             "https://oort.example/docs?code=1",
+            "https://oort.example/join?postcode=04524",
+            "oort://join?server=https%3A%2F%2Fteam.example.com",
+            "https://code.example/join?from=mail",
             "",
         ] {
             assert!(matches!(mask_links(plain), Cow::Borrowed(_)), "{plain}");
+        }
+    }
+
+    /// What the app copies, letter for letter: `buildJoinLink` and `inviteCardText` of
+    /// `packages/momo-core/src/features/settings/model.ts`. The card spells the code twice.
+    #[test]
+    fn the_invite_card_the_app_copies_holds_no_code() {
+        const CODE: &str = "Ab3-_xYz0123456789abcdefghij01";
+        let card = |link: &str, code: &str| {
+            format!(
+                "여명거리 워크스페이스에 초대해요.\n\n1. oort 앱을 설치하고 아래 링크를 열어요.\n   {link}\n\n\
+                 2. 링크가 앱에서 열리지 않으면 직접 입력하세요.\n   서버 주소: https://team.example.com\n   \
+                 초대 코드: {code}\n\n이 코드는 2026-12-30까지, 5명까지 쓸 수 있어요."
+            )
+        };
+        let link = format!("oort://join?server=https%3A%2F%2Fteam.example.com&code={CODE}");
+        assert_eq!(
+            mask_links(&card(&link, CODE)),
+            card(PLACEHOLDER, PLACEHOLDER)
+        );
+        // The code before the link, and beside it, is the same code; a short one is an ordinary word.
+        let around = format!("{CODE} {link} 코드:{CODE}, 끝");
+        let hidden = format!("{PLACEHOLDER} {PLACEHOLDER} {PLACEHOLDER} 끝");
+        assert_eq!(mask_links(&around), hidden);
+        assert_eq!(
+            mask_links("https://x/join?code=3 방 3개"),
+            format!("{PLACEHOLDER} 방 3개")
+        );
+        // The two templates as the app has them today: when this fails, the shapes above are to be made again.
+        let app = include_str!("../../../../packages/momo-core/src/features/settings/model.ts");
+        for template in [
+            "://join?server=${percentEncode(serverBaseUrl)}&code=${percentEncode(code)}",
+            "초대 코드: ${input.code}",
+        ] {
+            assert!(app.contains(template), "{template}");
         }
     }
 

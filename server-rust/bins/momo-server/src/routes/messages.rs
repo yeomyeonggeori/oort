@@ -1390,8 +1390,8 @@ pub async fn replies(
             .map(|Extension(credential)| credential),
     )
     .admits(channel_id);
-    // An agent, or a tool that reads with a person's developer token: a model may be reading (B13-I2).
-    let model_reads = principal.kind == PrincipalKind::Agent || dev_credential.is_some();
+    // Anyone but a person's full app session (an agent, a developer token): a model may be reading (B13-I2).
+    let model_reads = full_person_session.is_none();
     let root_id =
         Uuid::parse_str(&root).map_err(|_| ApiError::bad_request("invalid thread root id"))?;
     let limit = clamp_replies_limit(query.limit.as_deref().and_then(|raw| raw.parse().ok()));
@@ -1566,8 +1566,8 @@ pub async fn history(
             .map(|Extension(credential)| credential),
     )
     .admits(channel_id);
-    // An agent, or a tool that reads with a person's developer token: a model may be reading (B13-I2).
-    let model_reads = principal.kind == PrincipalKind::Agent || dev_credential.is_some();
+    // Anyone but a person's full app session (an agent, a developer token): a model may be reading (B13-I2).
+    let model_reads = full_person_session.is_none();
     let limit = clamp_history_limit(query.limit());
     let cursor = HistoryCursor::from_query(query.before(), query.after());
     let message_refs_enabled = state.message_refs_enabled;
