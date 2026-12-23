@@ -81,8 +81,8 @@ const REDIRECTS: [&str; 5] = [
 const REDIRECT: &str = REDIRECTS[0];
 
 /// `DEV_SCOPES` in the order of the contract: the order every list in an answer or a row is in
-/// (ADR-0216 증보 D15 added the last seven).
-const SCOPE_ORDER: [&str; 12] = [
+/// (ADR-0216 증보 D15 added the seven before the last, ADR-0222 증보 K5 the last).
+const SCOPE_ORDER: [&str; 13] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
@@ -95,6 +95,7 @@ const SCOPE_ORDER: [&str; 12] = [
     "dev:members:read",
     "dev:work:read",
     "dev:work:write",
+    "dev:work:report",
 ];
 const ALL_SCOPES: &str =
     "dev:identity dev:channels:read dev:messages:read dev:messages:write dev:inbox:read";
@@ -2637,6 +2638,44 @@ async fn the_issued_scopes_are_the_request_intersected_with_the_choice_and_the_t
     let work = Tokens::from_reply(&w.exchange(&grant).await);
     assert_eq!(work.scope, "dev:identity dev:work:read dev:work:write");
 
+    // ADR-0222 증보 K5: reporting leans on work read the same way — refused at approval, and a code
+    // approved while the cap still held it buys nothing once the cap has let it go.
+    let asked = "dev:work:read dev:work:report";
+    let rows_before = w.ledger_count().await;
+    let request = w
+        .start(&Authz::standard(&Pkce::fresh()).set("scope", asked))
+        .await;
+    let denied = w
+        .approve_as(&owner, &request, PASSWORD, Some(&["dev:work:report"]))
+        .await;
+    expect_code(
+        &denied,
+        400,
+        "dev_scope_combination",
+        "work report without work read",
+    );
+    assert_eq!(w.ledger_count().await, rows_before);
+    let both = ["dev:work:read", "dev:work:report"];
+    let grant = w.grant(&owner, asked, Some(&both)).await;
+    let reporter = Tokens::from_reply(&w.exchange(&grant).await);
+    assert_eq!(reporter.scope, "dev:identity dev:work:read dev:work:report");
+    let late = w.grant(&owner, asked, Some(&both)).await;
+    let cap = "INSERT INTO workspace_dev_access_policy (workspace_id, policy, allowed_scopes) \
+               VALUES ($1, 'members', ARRAY['dev:identity', 'dev:work:read']::text[]) \
+               ON CONFLICT (workspace_id) DO UPDATE SET allowed_scopes = EXCLUDED.allowed_scopes";
+    sqlx::query(cap)
+        .bind(w.workspace)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    let refused = w.exchange(&late).await;
+    assert_eq!(refused.status, 400, "the cap let it go");
+    sqlx::query("DELETE FROM workspace_dev_access_policy WHERE workspace_id = $1")
+        .bind(w.workspace)
+        .execute(&w.su)
+        .await
+        .unwrap();
+
     // (c) A choice outside the request is a 400 and stores nothing — and the same request is still
     // there to be approved properly afterwards.
     let pkce = Pkce::fresh();
@@ -4449,8 +4488,13 @@ async fn a_login_is_narrowed_to_the_project_the_person_chose_and_stays_so_throug
     .await;
     expect_status(&seated, 201, "a seat");
 
-    const WORK: &str = "dev:identity dev:work:read dev:work:write";
-    let work = ["dev:identity", "dev:work:read", "dev:work:write"];
+    const WORK: &str = "dev:identity dev:work:read dev:work:write dev:work:report";
+    let work = [
+        "dev:identity",
+        "dev:work:read",
+        "dev:work:write",
+        "dev:work:report",
+    ];
     let start = async |scope: &str, forged: &[(&str, &str)]| {
         let pkce = Pkce::fresh();
         let mut params = Authz::standard(&pkce).set("scope", scope);
@@ -4533,6 +4577,28 @@ async fn a_login_is_narrowed_to_the_project_the_person_chose_and_stays_so_throug
             (&json!(mine), &json!("claude_code"))
         );
     }
+    // Which tool holds a step is read from the login, whichever of its tokens took it.
+    let body = json!({"title": "로그인으로 쥔 일", "projectId": mine});
+    let made = post(&owner, at("/work-items"), body).await;
+    expect_status(&made, 201, "an item");
+    let item = at(&format!(
+        "/work-items/{}",
+        made.json()["workItem"]["number"]
+    ));
+    let ask = json!({"clientRequestId": Uuid::new_v4()});
+    let take = at("/work-items/take");
+    let taken = w.send(Method::POST, &take, &now.access, Some(ask)).await;
+    expect_status(&taken, 200, "taking it");
+    now = Tokens::from_reply(&w.refresh(&now.refresh).await);
+    let steps = w
+        .send(Method::GET, &format!("{item}/steps"), &owner.jwt, None)
+        .await;
+    assert_eq!(
+        steps.json()["steps"][0]["holderTool"],
+        "claude_code",
+        "{}",
+        steps.text()
+    );
     let seat_path = at(&format!("/projects/{mine}/members/{}", owner.id));
     let left = w.send(Method::DELETE, &seat_path, &lead.jwt, None).await;
     expect_status(&left, 204, "leaving");
@@ -4566,10 +4632,16 @@ async fn a_login_is_narrowed_to_the_project_the_person_chose_and_stays_so_throug
         "an exchange outside the project",
     );
     // Neither the consent nor the login writes the project into the audit log.
-    assert!(!w
-        .audit_text()
-        .await
-        .contains(&format!("\"project_id\": \"{mine}\"")));
+    // (The item made above is the app's, and its own row names its project.)
+    let named: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE action NOT LIKE 'work_item.%' \
+            AND position(('\"project_id\": \"' || $1 || '\"') IN detail::text) > 0",
+    )
+    .bind(&mine)
+    .fetch_one(&w.su)
+    .await
+    .expect("audit rows");
+    assert_eq!(named, 0);
 }
 
 #[tokio::test]

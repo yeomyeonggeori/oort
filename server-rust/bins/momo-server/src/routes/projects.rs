@@ -121,6 +121,7 @@ const BAD_LIST: &str = "query must be state=active|archived, cursor and limit";
 pub const CODE_PROJECT_ARCHIVED: &str = "project_archived";
 pub const CODE_PROJECT_LAST_LEAD: &str = "project_last_lead";
 pub const CODE_PROJECT_FULL: &str = "project_full";
+pub const CODE_PROJECT_PAUSED: &str = "project_paused";
 pub const CODE_PROJECT_LAST_STAGE: &str = "project_last_stage";
 
 /// [`project_seat::STANDING_SQL`]: 「활성 비게스트」, the one text of it.
@@ -979,6 +980,52 @@ pub(crate) async fn hold_project_for_redaction_in_tx(
     hold_project_in_tx(conn, workspace_id, caller, project_id, judge_seen).await
 }
 
+/// The project of a developer connection narrowed to it, as its take and hand-over need it (WV-3b).
+pub(crate) struct WorkProject {
+    pub id: Uuid,
+    pub name: String,
+    pub paused: bool,
+    pub max_active_steps: i16,
+}
+
+/// D8's first condition and 「보관 아님」 of a take and a hand-over: the owner is a person of the project now, no
+/// lead has turned their connections off, and it is not archived. The row is held `FOR NO KEY UPDATE`, not
+/// `FOR SHARE` as other writers of work hold it: how many steps go on is counted under it, once (「잠금 순서」).
+pub(crate) async fn project_for_connection_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<WorkProject> {
+    let judged = judged_for_connection_in_tx(conn, workspace_id, owner, project_id).await?;
+    if let Err(refusal) = judged {
+        return Ok(Err(refusal));
+    }
+    lock_project_in_tx(conn, workspace_id, project_id).await?;
+    // Load-bearing: the seat, the switch or the state may have changed while this transaction waited.
+    let judged = judged_for_connection_in_tx(conn, workspace_id, owner, project_id).await?;
+    Ok(judged.map(|row| WorkProject {
+        id: row.id,
+        name: row.name,
+        paused: row.paused,
+        max_active_steps: row.max_active_steps,
+    }))
+}
+
+async fn judged_for_connection_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<ProjectRow> {
+    if !open_to_connections_in_tx(conn, workspace_id, project_id, owner).await? {
+        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    }
+    Ok(judge_open(
+        visible_project_in_tx(conn, workspace_id, owner, project_id).await?,
+    ))
+}
+
 async fn hold_project_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1665,6 +1712,9 @@ pub async fn remove_member(
                 .bind(target)
                 .execute(&mut *conn)
                 .await?;
+                // What their tools hold here is let go of (D8), in an archived project too.
+                let released = release_held_by_in_tx(conn, ws, project_id, target).await?;
+                announce_items_in_tx(conn, ws, released.iter()).await?;
                 audit_in_tx(
                     conn,
                     caller,
@@ -2086,7 +2136,7 @@ async fn update_stage_in_tx(
 }
 
 /// The items a change of the flow touched, each to its people (D10).
-async fn announce_items_in_tx(
+pub(crate) async fn announce_items_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     items: impl Iterator<Item = &Uuid>,

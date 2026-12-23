@@ -78,7 +78,7 @@ export type CliScope = (typeof CLI_SCOPES)[number];
  * 업무 화면 계약 전에는 발급·동의에 담을 수 없는 범위(ADR-0216 D15 · D19).
  * `CLI_SCOPES`에 넣지 않아 파서(`keepKnownScopes`)와 전송 본문 어디에도 실리지 않는다.
  */
-export const CLI_WORK_SCOPES = ["dev:work:read", "dev:work:write"] as const;
+export const CLI_WORK_SCOPES = ["dev:work:read", "dev:work:write", "dev:work:report"] as const;
 
 /** 「읽기」 3범위: 읽기에 딸린 범위들이 모두 함께 필요로 하는 선행 범위(ADR-0216 D15). */
 export const CLI_READ_SCOPES: readonly CliScope[] = [

@@ -455,13 +455,7 @@ fn validated_policy_update(
                 }
                 DevScopeCapError::InvalidScope => invalid_field("allowedScopes"),
             })?;
-            if normalized
-                .iter()
-                .any(|s| s == momo_auth::SCOPE_DEV_WORK_WRITE)
-                && !normalized
-                    .iter()
-                    .any(|s| s == momo_auth::SCOPE_DEV_WORK_READ)
-            {
+            if momo_auth::dev_token::dev_work_read_missing(&normalized) {
                 return Err(scope_combination_bad_request());
             }
             Some(normalized)
@@ -624,9 +618,15 @@ fn issued_response(issued: IssuedDevCard) -> CreateDevCredentialResponse {
     }
 }
 
+/// A connection to a project that lies unused this long is told to managers as such.
+const UNUSED_DAYS: i64 = 30;
+
 /// `viewer` is told which project their own connection reaches, and of anyone else's only that it reaches
-/// one (ADR-0236 D9): the manager's list must not show a project to someone who is not in it.
-fn credential_dto(record: &DevCredentialRecord, viewer: Uuid) -> DevCredentialDto {
+/// one (ADR-0236 D9): the manager's list must not show a project to someone who is not in it. Nor does it say
+/// when such a connection last worked, only whether it lies unused (D8).
+fn credential_dto(record: &DevCredentialRecord, viewer: Uuid, now_ms: i64) -> DevCredentialDto {
+    let hides_time = record.project_id.is_some() && record.member_id != viewer;
+    let last_sign = record.last_used_at_ms.unwrap_or(record.created_at_ms);
     DevCredentialDto {
         id: record.id.to_string(),
         member_id: record.member_id.to_string(),
@@ -643,7 +643,9 @@ fn credential_dto(record: &DevCredentialRecord, viewer: Uuid) -> DevCredentialDt
             .map(|id| id.to_string()),
         device_name: record.device_name.clone(),
         created_at_ms: record.created_at_ms,
-        last_used_at_ms: record.last_used_at_ms,
+        last_used_at_ms: record.last_used_at_ms.filter(|_| !hides_time),
+        unused_over_30_days: hides_time
+            .then_some(now_ms - last_sign > UNUSED_DAYS * MILLIS_PER_DAY),
         expires_at_ms: record.expires_at_ms,
         lineage_expires_at_ms: record.lineage_expires_at_ms,
     }
@@ -1344,11 +1346,12 @@ pub async fn list(
     )
     .await;
     let records = settle_db("dev_access.list", outcome)?;
+    let now_ms = chrono::Utc::now().timestamp_millis();
     Ok(no_store(
         Json(DevCredentialListResponse {
             credentials: records
                 .iter()
-                .map(|record| credential_dto(record, member_id))
+                .map(|record| credential_dto(record, member_id, now_ms))
                 .collect(),
         })
         .into_response(),
@@ -2026,7 +2029,7 @@ mod tests {
             expires_at_ms: 2_000,
             lineage_expires_at_ms: None,
         };
-        let listed = serde_json::to_value(credential_dto(&record, MEMBER)).expect("serializes");
+        let listed = serde_json::to_value(credential_dto(&record, MEMBER, 0)).expect("serializes");
         let keys: BTreeSet<&str> = listed
             .as_object()
             .expect("an object")
@@ -2057,14 +2060,53 @@ mod tests {
             project_id: Some(project),
             ..record
         };
-        for (viewer, told) in [
-            (MEMBER, json!(project)),
-            (Uuid::from_u128(1), serde_json::Value::Null),
+        let other = Uuid::from_u128(1);
+        let month = UNUSED_DAYS * MILLIS_PER_DAY;
+        let null = serde_json::Value::Null;
+        // (viewer, now) → (projectId, lastUsedAtMs, unusedOver30Days)
+        for (viewer, now, told) in [
+            (
+                MEMBER,
+                1_501 + month,
+                [json!(project), json!(1_500), null.clone()],
+            ),
+            (
+                other,
+                1_500 + month,
+                [null.clone(), null.clone(), json!(false)],
+            ),
+            (
+                other,
+                1_501 + month,
+                [null.clone(), null.clone(), json!(true)],
+            ),
         ] {
-            let row = serde_json::to_value(credential_dto(&narrowed, viewer)).expect("serializes");
+            let row =
+                serde_json::to_value(credential_dto(&narrowed, viewer, now)).expect("serializes");
             assert_eq!(row["projectRestricted"], true);
-            assert_eq!(row["projectId"], told);
+            let shown =
+                ["projectId", "lastUsedAtMs", "unusedOver30Days"].map(|key| row[key].clone());
+            assert_eq!(shown, told, "{viewer} {now}");
         }
+        // Never used, it has lain there since it was made.
+        let untouched = DevCredentialRecord {
+            last_used_at_ms: None,
+            ..narrowed.clone()
+        };
+        assert_eq!(
+            credential_dto(&untouched, other, 1_001 + month).unused_over_30_days,
+            Some(true)
+        );
+        // Any other connection is as it was, for a manager too.
+        let plain = DevCredentialRecord {
+            project_id: None,
+            ..narrowed
+        };
+        let row = credential_dto(&plain, other, 1_501 + month);
+        assert_eq!(
+            (row.last_used_at_ms, row.unused_over_30_days),
+            (Some(1_500), None)
+        );
     }
 
     #[test]
@@ -2151,7 +2193,8 @@ mod tests {
             let mut card = identity(DevForm::Card, None, Some(vec![Uuid::from_u128(7)]));
             card.scopes = granted.clone();
 
-            let listed = serde_json::to_value(credential_dto(&record, MEMBER)).expect("serializes");
+            let listed =
+                serde_json::to_value(credential_dto(&record, MEMBER, 0)).expect("serializes");
             let whoami = serde_json::to_value(self_response(&card, &capped)).expect("serializes");
 
             assert_eq!(
@@ -2301,6 +2344,7 @@ mod tests {
             json!({ "allowedScopes": ["dev:channels:read", "dev:messages:read"] }),
             json!({ "allowedScopes": ["dev:identity", "dev:work:reopen"] }),
             json!({ "allowedScopes": ["dev:identity", "dev:work:write"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:report"] }),
             json!({ "allowedScopes": ["dev:identity", "messages:read"] }),
             json!({ "guestsAllowed": null }),
         ] {

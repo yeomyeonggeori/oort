@@ -557,11 +557,46 @@ async fn it_reaches_that_projects_work_and_nothing_else() {
     let made = tool(
         &narrowed,
         "oort_me_work_create",
-        json!({"title": "도구로", "clientRequestId": "mcp-1", "homeChannelId": null}),
+        json!({"title": "도구로", "clientRequestId": "mcp-1", "homeChannelId": null, "description": null}),
     )
     .await
     .to_string();
     assert!(made.contains(&id_of(&project).to_string()), "{made}");
+    // With what to do. The words are part of what the key stands for, and the others read them.
+    let words = "할 일\n1. 화면\nneeds=[1]";
+    let with = |description: &str| json!({"title": "설명도", "clientRequestId": "mcp-3", "description": description});
+    let count = s.items().await;
+    let first = tool(&narrowed, "oort_me_work_create", with(words)).await;
+    let made = &first["result"]["structuredContent"]["workItem"];
+    assert_eq!(made["description"], words, "{first}");
+    let read = format!("/work-items/{}", made["number"]);
+    let seen = s.ok(&s.lead, Method::GET, &read, Value::Null).await;
+    assert_eq!(seen["workItem"]["description"], words);
+    let again = tool(
+        &narrowed,
+        "oort_me_work_create",
+        with(&format!(" {words} ")),
+    )
+    .await;
+    assert_eq!(
+        again["result"]["structuredContent"]["workItem"]["number"],
+        made["number"]
+    );
+    let other = tool(&narrowed, "oort_me_work_create", with("다른 글")).await;
+    assert_eq!(
+        other["result"]["structuredContent"]["status"], 409,
+        "{other}"
+    );
+    assert_eq!(s.items().await, count + 1);
+    let longest = "가".repeat(4_000);
+    for (description, status) in [
+        (longest.clone(), 201),
+        (longest + "가", 400),
+        (" ".into(), 400),
+    ] {
+        let body = json!({"title": "길이", "description": description});
+        assert_eq!(make(&narrowed, body).await.0, status);
+    }
     let before = s.items().await;
     tool(
         &plain,
@@ -727,6 +762,18 @@ async fn a_manager_outside_the_project_sees_only_that_it_is_limited() {
     let row = json_of(&theirs)["credentials"][0].take();
     assert_eq!(row["memberId"], json!(s.member.id));
     assert_eq!(row["projectRestricted"], true);
+    // Used a moment ago. When is its owner's to know; a manager reads whether it lies unused (D8).
+    let shown = |row: &Value| ["lastUsedAtMs", "unusedOver30Days"].map(|key| row[key].clone());
+    assert_eq!(shown(&row), [Value::Null, json!(false)], "{theirs}");
+    let own = json_of(&list(&s.member, "").await)["credentials"][0].take();
+    assert!(own["lastUsedAtMs"].is_i64(), "{own}");
+    assert_eq!(own["unusedOver30Days"], Value::Null);
+    let long_ago = "UPDATE token SET last_used_at = now() - interval '31 days' \
+                     WHERE workspace_id = $1 AND dev_project_id IS NOT NULL";
+    let aged = sqlx::query(long_ago).bind(s.ws).execute(&s.su).await;
+    assert_eq!(aged.expect("an old use").rows_affected(), 1);
+    let old = json_of(&list(&s.owner, "?scope=all").await)["credentials"][0].take();
+    assert_eq!(shown(&old), [Value::Null, json!(true)], "{old}");
     for told in [&id, "결제"] {
         assert!(!theirs.contains(told), "{told}: {theirs}");
     }

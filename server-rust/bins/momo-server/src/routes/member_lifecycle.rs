@@ -110,6 +110,17 @@ pub async fn change_workspace_role(
                 .await?
                 {
                     Ok(applied) => {
+                        // ADR-0236 D8 (#8191): what a new guest's tools hold is let go of.
+                        if applied.old_role != WorkspaceRole::Guest
+                            && applied.new_role == WorkspaceRole::Guest
+                        {
+                            super::work_item_take::let_go_for_member_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                            )
+                            .await?;
+                        }
                         let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "role.changed")
@@ -394,6 +405,14 @@ async fn set_status(
                                 None,
                             )
                             .await?;
+                            // ADR-0236 D8 (#8191): what their tools hold is let go of, and stays so when
+                            // they are reinstated.
+                            super::work_item_take::let_go_for_member_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                            )
+                            .await?;
                             super::agent_runs::cancel_agent_runs_in_tx(
                                 conn,
                                 workspace_id,
@@ -594,6 +613,13 @@ pub async fn remove(
                             workspace_id,
                             target_id,
                             None,
+                        )
+                        .await?;
+                        // ADR-0236 D8 (#8191): what their tools hold is let go of.
+                        super::work_item_take::let_go_for_member_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
                         )
                         .await?;
                         super::agent_runs::cancel_agent_runs_in_tx(

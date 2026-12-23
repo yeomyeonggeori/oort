@@ -184,7 +184,7 @@ def main() -> int:
 
     expect_red("missing-messenger-map-header", drop_header, "messengerMapContract 객체가 없어요")
 
-    # 12. ADR-0229 D2 extra row (a reserved number, R100 -> 116 rows)
+    # 12. ADR-0229 D2 extra row (a reserved number, R100 -> 118 rows)
     def adr_extra_r100(text: str) -> str:
         target = "| R99 |"
         idx = text.index(target)
@@ -204,7 +204,7 @@ def main() -> int:
 
     expect_red_adr("adr-extra-non-r-row", adr_extra_non_r, "예상 밖의 여분 줄 ID가 있어요: 'X01'")
 
-    # 14. ADR-0229 D2 duplicate row (adds a second R19 -> 116 rows)
+    # 14. ADR-0229 D2 duplicate row (adds a second R19 -> 118 rows)
     def adr_dup_r19(text: str) -> str:
         lines = text.splitlines(keepends=True)
         out = []
@@ -224,12 +224,12 @@ def main() -> int:
 
     expect_red_adr("adr-duplicate-row-same-count-95", adr_dup_keeping_95, "ADR-0229 D2에 중복된 줄 ID가 있어요: R94")
 
-    # 16. ADR-0229 D2 missing row (drop R95 -> 114 rows)
+    # 16. ADR-0229 D2 missing row (drop R95 -> 116 rows)
     def adr_drop_r95(text: str) -> str:
         lines = text.splitlines(keepends=True)
         return "".join(ln for ln in lines if not ln.startswith("| R95 |"))
 
-    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 115개가 아니에요")
+    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 117개가 아니에요")
 
     # 17. Verified row pointing to another row's real test function (name exists, wrong row ID)
     def wrong_row_test_fn(doc):

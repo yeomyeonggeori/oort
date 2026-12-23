@@ -438,6 +438,9 @@ pub async fn leave(
                 )
                 .await?;
                 terminate_workspace_membership_in_tx(conn, workspace_id, member_id).await?;
+                // ADR-0236 D8 (#8191): what their tools hold is let go of.
+                super::work_item_take::let_go_for_member_in_tx(conn, workspace_id, member_id)
+                    .await?;
                 super::webhooks::pause_webhooks_and_notify_admins_in_tx(
                     conn,
                     workspace_id,

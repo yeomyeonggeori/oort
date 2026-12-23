@@ -9773,8 +9773,12 @@ pub struct DevCredentialDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,
     pub created_at_ms: i64,
+    /// Never on someone else's connection to a project: its work leaves no times for others (ADR-0236 D8).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_used_at_ms: Option<i64>,
+    /// Only there, instead of the time: whether nobody used it for more than 30 days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unused_over_30_days: Option<bool>,
     pub expires_at_ms: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineage_expires_at_ms: Option<i64>,
@@ -9995,6 +9999,9 @@ pub struct CreateWorkItemRequest {
     #[serde(default, deserialize_with = "work_request_key")]
     pub client_request_id: Option<String>,
     pub title: String,
+    /// The app's own limit: 1...4000 characters, line breaks allowed.
+    #[serde(default, deserialize_with = "present")]
+    pub description: Option<String>,
     /// The owner: exactly one of these two (ADR-0236 D1). An explicit null is a 400.
     #[serde(default, deserialize_with = "work_request_key")]
     pub home_channel_id: Option<String>,
@@ -10006,6 +10013,10 @@ pub struct CreateWorkItemRequest {
     /// A project's item only.
     #[serde(default, deserialize_with = "work_request_key")]
     pub milestone_id: Option<String>,
+    /// A proposal only: the numbers of the project's items it waits for (ADR-0236 D8). The app adds them to an
+    /// item that is there.
+    #[serde(default, deserialize_with = "present")]
+    pub needs: Option<Vec<i64>>,
 }
 
 /// A field that may be left out but not `null`.
@@ -10174,6 +10185,15 @@ pub struct WorkItemDto {
     pub flow: Option<WorkItemFlowDto>,
 }
 
+/// One item another waits for.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemNeedRefDto {
+    pub number: i64,
+    /// `open` | `done` | `cancelled`. Only `done` lets the item start.
+    pub state: String,
+}
+
 /// Where a project's item stands. No time is in it, and nothing of who holds the stage but that someone does.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -10200,6 +10220,8 @@ pub struct WorkItemFlowDto {
     pub halt: Option<String>,
     /// An item it waits for is not done.
     pub blocked: bool,
+    /// Every item it waits for, by number. The titles are in `…/steps`.
+    pub needs: Vec<WorkItemNeedRefDto>,
     /// The assignee took what someone else gave them or rewrote.
     pub assignee_accepted: bool,
 }

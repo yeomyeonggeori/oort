@@ -150,6 +150,8 @@ export const messageKeys = [
   "auth.devAccessReveal.scopeWithDetail",
   "auth.devAccessRow.cappedScopes",
   "auth.devAccessRow.neverUsed",
+  "auth.devAccessRow.unusedOver30Days",
+  "auth.devAccessRow.usedWithin30Days",
   "auth.devAccessScope.channelsRead",
   "auth.devAccessScope.dmsOpen",
   "auth.devAccessScope.identity",
@@ -163,6 +165,7 @@ export const messageKeys = [
   "auth.devAccessScope.search",
   "auth.devAccessScope.unknown",
   "auth.devAccessScope.workRead",
+  "auth.devAccessScope.workReport",
   "auth.devAccessScope.workWrite",
   "auth.devAccessScopeLabel.custom",
   "auth.devAccessScopeLabel.customChannelOnly",
@@ -646,6 +649,8 @@ export const argumentSpecs = {
     "scopes": "string"
   },
   "auth.devAccessRow.neverUsed": {},
+  "auth.devAccessRow.unusedOver30Days": {},
+  "auth.devAccessRow.usedWithin30Days": {},
   "auth.devAccessScope.channelsRead": {},
   "auth.devAccessScope.dmsOpen": {},
   "auth.devAccessScope.identity": {},
@@ -659,6 +664,7 @@ export const argumentSpecs = {
   "auth.devAccessScope.search": {},
   "auth.devAccessScope.unknown": {},
   "auth.devAccessScope.workRead": {},
+  "auth.devAccessScope.workReport": {},
   "auth.devAccessScope.workWrite": {},
   "auth.devAccessScopeLabel.custom": {},
   "auth.devAccessScopeLabel.customChannelOnly": {},
@@ -1121,6 +1127,8 @@ export interface MessageArgs {
   "auth.devAccessReveal.scopeWithDetail": { detail: string; label: string };
   "auth.devAccessRow.cappedScopes": { scopes: string };
   "auth.devAccessRow.neverUsed": Record<string, never>;
+  "auth.devAccessRow.unusedOver30Days": Record<string, never>;
+  "auth.devAccessRow.usedWithin30Days": Record<string, never>;
   "auth.devAccessScope.channelsRead": Record<string, never>;
   "auth.devAccessScope.dmsOpen": Record<string, never>;
   "auth.devAccessScope.identity": Record<string, never>;
@@ -1134,6 +1142,7 @@ export interface MessageArgs {
   "auth.devAccessScope.search": Record<string, never>;
   "auth.devAccessScope.unknown": Record<string, never>;
   "auth.devAccessScope.workRead": Record<string, never>;
+  "auth.devAccessScope.workReport": Record<string, never>;
   "auth.devAccessScope.workWrite": Record<string, never>;
   "auth.devAccessScopeLabel.custom": Record<string, never>;
   "auth.devAccessScopeLabel.customChannelOnly": Record<string, never>;
