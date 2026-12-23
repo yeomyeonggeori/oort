@@ -53,6 +53,7 @@ import {CONV} from './convDesign';
 import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
+import {ThreadLeadContext} from './rowContexts';
 
 // =============================================================================
 // 메시지 본문 — 웹 `MessageBody.tsx` 의 RN 판 (goal U4-a / #1048, BL-1·BL-3).
@@ -530,6 +531,7 @@ function BlockNode({
   probeBody: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const lead = useContext(ThreadLeadContext);
   const ink = useContext(BubbleInk);
   const probe = useContext(BubbleProbeContext);
   const literal = useExpressionLiteral();
@@ -615,7 +617,7 @@ function BlockNode({
             <Text
               selectable={selectable}
               lineBreakStrategyIOS={WORD_WRAP}
-              style={[styles.listText, muted && styles.muted, inkStyle]}
+              style={[styles.listText, lead && styles.lead, muted && styles.muted, inkStyle]}
               {...paragraphProbeProps(probe, `${probeKey}.${index}`, probeBody)}>
               <InlineNodes nodes={item} mentions={mentions} />
             </Text>
@@ -629,7 +631,7 @@ function BlockNode({
     <Text
       selectable={selectable}
       lineBreakStrategyIOS={WORD_WRAP}
-      style={[styles.paragraph, muted && styles.muted, inkStyle]}
+      style={[styles.paragraph, lead && styles.lead, muted && styles.muted, inkStyle]}
       {...paragraphProbeProps(probe, probeKey, probeBody)}>
       {block.lines.map((line, index) => (
         <React.Fragment key={index}>
@@ -664,7 +666,9 @@ function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
     () => bubbleFor(palette, bubbleChoice, signal),
     [palette, bubbleChoice, signal],
   );
-  const baseTone = bubble !== null && tokens.layout === 'bubble' ? tokens[bubble] : null;
+  // 스레드 화면의 원글(#8126)은 말풍선 없이 선다.
+  const lead = useContext(ThreadLeadContext);
+  const baseTone = bubble !== null && !lead && tokens.layout === 'bubble' ? tokens[bubble] : null;
   // 보내지 못한 말풍선(`muted`, #5294 검수 5a M5): 옅기는 채움만 맡고 글자는 그 위에서 4.5:1 을 지키는 잉크다(`failedBubbleFor`). 말풍선 전체에
   // 불투명도 막을 걸면 글자까지 바탕으로 녹아 밝음 2.66:1 · 어두움 3.52:1 이 됐다.
   const tone = useMemo(
@@ -890,6 +894,7 @@ export function MessageBody({
     [expressionBody.markdown],
   );
   const probe = useContext(BubbleProbeContext);
+  const lead = useContext(ThreadLeadContext);
   const {palette, tokens, tone, mine} = useBubbleTone(bubble, muted);
   const sendCorner = useSendCorner(mine ? corners : undefined);
   const ink = useMemo(
@@ -1119,7 +1124,7 @@ export function MessageBody({
       <BubbleInk.Provider value={ink}>
         {wrapProse(
           <Text
-            style={[styles.paragraph, muted && styles.muted, ink && {color: ink.fg}]}
+            style={[styles.paragraph, lead && styles.lead, muted && styles.muted, ink && {color: ink.fg}]}
             selectable={selectable}
             lineBreakStrategyIOS={WORD_WRAP}
             {...paragraphProbeProps(probe, '0.0', body)}>
@@ -1249,6 +1254,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 줄 높이에 여유(0.01pt)를 둔다(#5288·#4894): 두 줄로 접힌 글이 첫 줄만 그려지고 말풍선 오른쪽에서 잘리던 결함의 원인은 글 상자 높이가
   // float 반올림으로 줄 수의 요구보다 1e-4pt 낮게 내려오는 것이다 — 정수 줄 높이 글은 매번 그 길에 든다. 근거·실측은 `design/lineHeadroom.ts`.
   paragraph: {fontSize: font.body, color: color.text, lineHeight: headroomLineHeight(line.body)},
+  /** 스레드 화면 원글의 글(#8126, 확정 시안 18/27). 답글의 말풍선 글(16)보다 한 단 크다. */
+  lead: {fontSize: 18, lineHeight: headroomLineHeight(27)},
   muted: {color: color.textMuted},
   strong: {fontWeight: '700'},
   // 찾은 글자(#5384). 채움은 말풍선에서 유도한 값이라 스타일에 못 박지 않고 `matchSpec` 이 얹는다. 글자색은 두지 않는다 — 말풍선 잉크를 상속한다.

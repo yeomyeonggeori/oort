@@ -170,6 +170,7 @@ describe('스레드의 답글도 고정할 수 있다', () => {
     const {togglePin} = renderThread(emptyPins());
     await act(async () => {});
     longPressReply();
+    fireEvent.press(screen.getByTestId('sheet-more')); // 내 글의 고정은 「더 보기」 뒤에 있다(#8126)
     const item = screen.getByTestId('sheet-pin');
     expect(item.props.accessibilityLabel).toBe('고정하기');
     fireEvent.press(item);
@@ -187,6 +188,7 @@ describe('스레드의 답글도 고정할 수 있다', () => {
     renderThread(pinnedReply());
     await act(async () => {});
     longPressReply();
+    fireEvent.press(screen.getByTestId('sheet-more'));
     expect(screen.getByTestId('sheet-pin').props.accessibilityLabel).toBe(
       '고정 해제하기',
     );

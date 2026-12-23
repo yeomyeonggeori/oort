@@ -23,9 +23,8 @@ import {TOUCH_TARGET} from '../src/design/tokens';
 import {
   releaseReduceMotion,
   setReduceMotion,
-  dragHeader,
-  FAR_SLOW_DRAG,
 } from './fixtures/sheetContract';
+import {openReactionPicker} from './fixtures/nativeDismiss';
 
 jest.mock('../src/features/emoji/catalog', () => ({
   loadPhoneEmojiCatalog: jest.fn(),
@@ -248,7 +247,7 @@ it('keeps the grid above the search keyboard and restores skin choices when it h
   subscription.mockRestore();
 });
 
-it('opens from reaction +, cancels back, and sends once through the existing close path', async () => {
+it('opens from reaction + after the menu is down, and sends once through the existing close path', async () => {
   const close = jest.fn();
   const react = jest.fn();
   render(
@@ -278,24 +277,11 @@ it('opens from reaction +, cancels back, and sends once through the existing clo
       onDelete={jest.fn()}
     />,
   );
-  fireEvent.press(screen.getByTestId('all-reactions'));
+  await openReactionPicker();
   await screen.findByTestId('emoji-pick-🎉');
-  fireEvent.press(screen.getByTestId('emoji-picker-close'));
-  expect(screen.getByTestId('quick-reactions')).toBeTruthy();
+  // 메뉴는 이미 내려갔다. 고르개가 선 동안 부모는 닫혔다고 듣지 않는다(#8126).
+  expect(screen.queryByTestId('quick-reactions')).toBeNull();
   expect(close).not.toHaveBeenCalled();
-  for (const dismiss of [
-    () => fireEvent.press(screen.getByTestId('sheet-backdrop', {includeHiddenElements: true})),
-    () => fireEvent(screen.getByTestId('page-sheet'), 'accessibilityEscape'),
-    () => dragHeader(FAR_SLOW_DRAG),
-  ]) {
-    fireEvent.press(screen.getByTestId('all-reactions'));
-    await screen.findByTestId('emoji-pick-🎉');
-    dismiss();
-    expect(screen.getByTestId('quick-reactions')).toBeTruthy();
-    expect(close).not.toHaveBeenCalled();
-  }
-  fireEvent.press(screen.getByTestId('all-reactions'));
-  await screen.findByTestId('emoji-pick-🎉');
   fireEvent.press(screen.getByTestId('emoji-pick-🎉'));
   await waitFor(() => expect(react).toHaveBeenCalledWith('🎉'));
   expect(react).toHaveBeenCalledTimes(1);

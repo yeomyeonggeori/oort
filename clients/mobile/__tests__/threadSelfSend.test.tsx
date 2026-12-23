@@ -4,7 +4,7 @@ import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 import React from 'react';
-import {FlatList, StyleSheet} from 'react-native';
+import {FlatList, Keyboard, StyleSheet} from 'react-native';
 
 import {ThreadPanel} from '../src/features/conversation/ThreadPanel';
 import type {UseTimelineResult} from '../src/features/conversation/useTimeline';
@@ -252,16 +252,22 @@ describe('스레드도 채널과 같은 자가전송 규칙을 쓴다 (이미 �
   });
 });
 
-describe('그래서 원인은 짧은 대화의 정렬이었다', () => {
-  it('S1 #4789 짧은 스레드도 공통 유리 머리 아래 바닥 정렬이다', async () => {
-    // 이 한 줄이 결함 4다. 위로 정렬돼 있으면 이 스레드(루트+답글 하나)는 통째로
-    // 헤더 위로 밀려 나간다. 픽셀은 `measure/` 가 시뮬레이터에서 재고, 여기서는
-    // 그 숫자가 성립하기 위한 전제를 지킨다.
+describe('짧은 스레드는 원글이 위에서 시작하고, 자판이 올라와도 위에 남는다 (#8126)', () => {
+  it('유리 머리 아래에서 시작하고, 자판이 올린 만큼 목록의 위쪽이 내려온다', async () => {
+    // 결함 4(#4789)의 뒷면이다: 위로 정렬한 채 자판이 오르면 대화 칸이 통째로 올라가 원글이 머리 위로 밀려 나간다. 그때는 아래로
+    // 붙여 막았고, 이제 원글이 위에 서므로 잘리는 만큼 목록의 위쪽을 내린다(`useLeadRoom`). 픽셀은 시뮬레이터 캡처가 잰다.
     render(<Harness replies={[REPLIES[0]]} />);
     await act(async () => {});
-    expect(
-      StyleSheet.flatten(screen.getByTestId('timeline-list').props.contentContainerStyle),
-    ).toMatchObject({flexGrow: 1, justifyContent: 'flex-end', paddingTop: 62});
+    const list = () => screen.getByTestId('timeline-list').props as {contentContainerStyle: never; style: never};
+    const content = StyleSheet.flatten(list().contentContainerStyle) as {justifyContent?: string; paddingTop?: number};
+    expect(content.justifyContent).toBeUndefined();
+    expect(content.paddingTop).toBe(62);
+    const keyboard = (Keyboard as unknown as {_emitter: {emit: (event: string, payload: unknown) => void}})._emitter;
+    const raised = {duration: 250, easing: 'keyboard', endCoordinates: {height: 336, screenX: 0, screenY: 538, width: 402}};
+    act(() => keyboard.emit('keyboardWillShow', raised));
+    expect((StyleSheet.flatten(list().style) as {marginTop?: number}).marginTop).toBe(336);
+    act(() => keyboard.emit('keyboardWillHide', raised));
+    expect((StyleSheet.flatten(list().style) as {marginTop?: number} | undefined)?.marginTop).toBeUndefined();
     expect(StyleSheet.flatten(screen.getByTestId('thread-header-overlay').props.style).position).toBe('absolute');
     expect(screen.getByTestId('header-back-glass-fallback')).toBeTruthy();
     expect(screen.getByLabelText('스레드 닫기')).toBeTruthy();
