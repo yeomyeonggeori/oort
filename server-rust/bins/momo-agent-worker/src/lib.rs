@@ -2787,10 +2787,10 @@ impl AgentWorker {
                             reason,
                             "provider call failed under live key failover policy"
                         );
-                        if door_turn.is_some() {
+                        if let Some(turn) = door_turn {
                             if let Some(settlement) = self
                                 .hosted_door_provider_failed(
-                                    &job, &payload, run_id, &error, &reason, &endpoint,
+                                    turn, &job, &payload, run_id, &error, &reason, &endpoint,
                                 )
                                 .await
                             {
@@ -3043,9 +3043,10 @@ impl AgentWorker {
                         // #4820 C2b review (High-1, Medium-2): a door turn's over-long answer and its
                         // deadline are the door's to settle (a closed card, a capped number of attempts);
                         // every other failure — of a door turn or of any other — is settled below as ever.
-                        if door_turn.is_some() {
+                        if let Some(turn) = door_turn {
                             if let Some(settlement) = self
                                 .hosted_door_provider_failed(
+                                    turn,
                                     &job,
                                     &payload,
                                     run_id,
@@ -4667,6 +4668,7 @@ impl AgentWorker {
         let shared_runner_allowed_models = self.config.shared_runner_allowed_models.clone();
         let access_layer_enabled = self.config.channel_access_layer_enabled;
         let payload_is_signal = payload.is_signal();
+        let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
 
         let commit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -4775,6 +4777,21 @@ impl AgentWorker {
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_READ_TIER_NARROWED));
                 }
 
+                // ADR-0240 D2: …and to a conversation of two only, still, as it is posted.
+                if icon_card
+                    && !momo_messaging::is_one_to_one_in_tx(conn, workspace_id, channel_id).await?
+                {
+                    close_ineligible_resume_run_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                        channel_id,
+                        agent_member_id,
+                    )
+                    .await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
+                }
+
                 let is_signal_commit = payload_is_signal
                     || momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, run_id).await?;
                 let signal_thread_root = if is_signal_commit {
@@ -4857,56 +4874,60 @@ impl AgentWorker {
                 // before (`root_id` is `None`, so nothing is bumped); for one inside a
                 // thread it is what makes the root's 「답글 N개」 and `thread.updated`
                 // move with the reply.
-                let sent = send_thread_notice_in_tx(
-                    conn,
-                    workspace_id,
-                    NewMessage {
-                        channel_id,
-                        author_member_id: agent_member_id,
-                        message_type: MessageType::Text,
-                        body,
-                        props,
-                        // The thread the answer belongs in — the request's own thread
-                        // (#4622), or a new thread under the request at a channel's top level
-                        // (#4646). Swift answered inside the trigger's thread; B5.1 could not,
-                        // because momo-messaging exposed no reader for a message's own root and
-                        // this crate owns no message SQL. The locked run row now carries the
-                        // place (`GatewayRunSnapshot::trigger_root_id`, `momo_agent::answer_place_root`),
-                        // read once with the trigger and shared with the streamed opening write —
-                        // which has already created this message when the turn streamed, so the
-                        // two must agree. `None` — the main flow, quoting — only in a 1:1 DM.
-                        root_id: signal_thread_root.or(snapshot.trigger_root_id),
-                        // ADR-0148 규칙 6 — agent = member, no branch. "This
-                        // answers that message" is the one thing an agent turn
-                        // always means, and `reply_to_id` is the column the
-                        // schema kept for it; `props.trigger_message_id` has
-                        // been carrying the same fact in a place only this
-                        // worker and its tests ever read.
-                        //
-                        // Taken from the **locked run row**, not from the job
-                        // payload: the run row is the durable record, it is
-                        // already locked in this transaction, and it is the only
-                        // source that survives a resume (`resume_job_payload`
-                        // writes no trigger, so a payload read would silently
-                        // stop quoting after every approval). `None` when the
-                        // run was raised by nobody — a work run has no utterance
-                        // to point at, and inventing one would be worse than
-                        // pointing at nothing.
-                        //
-                        // Quoting, not threading — in a 1:1 DM: the answer stays in the main
-                        // flow with the question attached. Everywhere else it carries both
-                        // columns (규칙 1: belonging and aim are not one spelling): the thread it
-                        // belongs to, the message it answers. At a channel's top level those two
-                        // are the same message, and the client does not draw a quote that points
-                        // at the thread's own root (#5381).
-                        reply_to_id: snapshot.trigger_message_id,
-                        client_msg_id: Some(run_id),
-                        run_id: Some(run_id),
-                        hlc_ts: None,
-                        hlc_count: None,
-                    },
-                )
-                .await?;
+                let answer = NewMessage {
+                    channel_id,
+                    author_member_id: agent_member_id,
+                    message_type: MessageType::Text,
+                    body,
+                    props,
+                    // The thread the answer belongs in — the request's own thread
+                    // (#4622), or a new thread under the request at a channel's top level
+                    // (#4646). Swift answered inside the trigger's thread; B5.1 could not,
+                    // because momo-messaging exposed no reader for a message's own root and
+                    // this crate owns no message SQL. The locked run row now carries the
+                    // place (`GatewayRunSnapshot::trigger_root_id`, `momo_agent::answer_place_root`),
+                    // read once with the trigger and shared with the streamed opening write —
+                    // which has already created this message when the turn streamed, so the
+                    // two must agree. `None` — the main flow, quoting — only in a 1:1 DM.
+                    root_id: signal_thread_root.or(snapshot.trigger_root_id),
+                    // ADR-0148 규칙 6 — agent = member, no branch. "This
+                    // answers that message" is the one thing an agent turn
+                    // always means, and `reply_to_id` is the column the
+                    // schema kept for it; `props.trigger_message_id` has
+                    // been carrying the same fact in a place only this
+                    // worker and its tests ever read.
+                    //
+                    // Taken from the **locked run row**, not from the job
+                    // payload: the run row is the durable record, it is
+                    // already locked in this transaction, and it is the only
+                    // source that survives a resume (`resume_job_payload`
+                    // writes no trigger, so a payload read would silently
+                    // stop quoting after every approval). `None` when the
+                    // run was raised by nobody — a work run has no utterance
+                    // to point at, and inventing one would be worse than
+                    // pointing at nothing.
+                    //
+                    // Quoting, not threading — in a 1:1 DM: the answer stays in the main
+                    // flow with the question attached. Everywhere else it carries both
+                    // columns (규칙 1: belonging and aim are not one spelling): the thread it
+                    // belongs to, the message it answers. At a channel's top level those two
+                    // are the same message, and the client does not draw a quote that points
+                    // at the thread's own root (#5381).
+                    reply_to_id: snapshot.trigger_message_id,
+                    client_msg_id: Some(run_id),
+                    run_id: Some(run_id),
+                    hlc_ts: None,
+                    hlc_count: None,
+                };
+                // ADR-0240 D4 (#8158): app icon candidates go up with the pictures this run wrote, or as the plain
+                // sentence that says they could not.
+                let sent = if icon_card {
+                    agent_picture::send_answer_with_run_pictures_in_tx(conn, workspace_id, answer)
+                        .await?
+                        .sent
+                } else {
+                    send_thread_notice_in_tx(conn, workspace_id, answer).await?
+                };
 
                 // #1454 — how the card's keys reach a **streamed** answer.
                 //

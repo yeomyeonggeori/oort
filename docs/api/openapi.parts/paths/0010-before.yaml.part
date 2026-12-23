@@ -11369,8 +11369,8 @@ paths:
         - name: for
           in: query
           required: true
-          description: What the picture is for.
-          schema: {type: string, enum: [expression]}
+          description: What the picture is for. `app_icon` is a 400 on a server that makes no app icons.
+          schema: {type: string, enum: [expression, app_icon]}
       responses:
         "200":
           description: The agents, by id. `Cache-Control` is `no-store`.

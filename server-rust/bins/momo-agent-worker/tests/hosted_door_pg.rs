@@ -44,10 +44,18 @@
 //! | `two_unanswered_pictures_stop_the_person_who_asked_and_nobody_else` | ADR-0218 §22 R11: count the agent's cards only / count every person's cards for one / skip the count in the gate or in the proposal |
 //! | `a_card_past_its_deadline_is_closed_whole_by_the_worker_and_never_over_a_decision` | #8197: leave the deadline to a notifier that is not there / sweep without the grace / settle without the row lock / close without taking the pictures and words back |
 //! | `the_drawing_signal_is_what_happened_to_the_last_request` | #8158 (ADR-0240 D1): date the row by when the run ended / write it for a photo that was only talked about / leave a shut door's `drew` standing / let the api's role write |
+//! | `an_icon_request_to_hermes_is_one_call_and_one_card_of_four` | #8158 (ADR-0240 D2 ~ D4): post what Hermes wrote / take the asker from anywhere but the run / drop the mark of its own |
+//! | `an_icon_request_with_a_shut_door_calls_nothing` | #8158: drop the strict attestation, the write origin, the guest or the 1:1 from `icon_gate_in_tx` / ask while the switch is off |
+//! | `an_icon_request_that_fails_is_one_sentence_and_no_card` | #8158: retry a failure / take two pictures / card fewer than four |
+//! | `a_persons_icon_calls_are_counted_over_both_roads_and_never_given_back` | #8158 (D6): count messages / count without the lock / count one road / skip the pictures left |
+//! | `what_changed_while_an_icon_turn_was_judged_is_seen_before_hermes_is_called` | #8158 (ADR-0229 R18 · #7790): drop `icon_call_forbidden`, or either half of it |
 //! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
 mod expression_children;
+#[path = "common/fake_api.rs"]
+mod fake_api;
+use fake_api::{AfterStore, ApiBehavior, FakeApi};
 
 use std::collections::VecDeque;
 use std::os::unix::fs::PermissionsExt;
@@ -476,6 +484,8 @@ struct Opts {
     api_origin: Option<String>,
     /// An assembler program standing in for the real one.
     assembler: Option<PathBuf>,
+    /// App icon candidates are made here (ADR-0240 D3).
+    icons: bool,
 }
 
 /// The child programs the door runs must sit beside this test's target directory, found the way
@@ -513,7 +523,9 @@ async fn worker(provider: &Arc<Scripted>, opts: &Opts) -> AgentWorker {
     config.claim_batch_size = 10;
     config.provider_link_master_key = Some("conformance-4820-b2-master".to_string());
     config.provider = env_link();
-    config = config.with_hosted_media_strict(opts.strict);
+    config = config
+        .with_hosted_media_strict(opts.strict)
+        .with_app_icons(opts.icons);
     if let Some(origin) = opts.origin {
         config = config.with_self_media_origin(origin);
     }
@@ -1660,6 +1672,7 @@ async fn an_assembler_that_cannot_run_is_a_retry_and_never_a_card() {
             strict: true,
             api_origin: None,
             assembler: Some(script("broken", "exit 3")),
+            icons: false,
         },
     )
     .await;
@@ -2551,6 +2564,7 @@ async fn an_assembler_that_cannot_run_gets_two_attempts_and_ends_as_one_closed_c
             strict: true,
             api_origin: None,
             assembler: Some(script("broken-twice", "exit 3")),
+            icons: false,
         },
     )
     .await;
@@ -3201,16 +3215,26 @@ async fn a_persons_words_only_make_request_opens_the_door_without_a_photo() {
 
 /// `(outcome, dated by this run)` of the tenant's agent, read as the api reads it.
 async fn drawing_of(app: &PgPool, t: &Tenant, run: Uuid) -> Option<(String, bool)> {
+    drawing_for(app, t, run, "expression").await
+}
+
+async fn drawing_for(
+    app: &PgPool,
+    t: &Tenant,
+    run: Uuid,
+    purpose: &'static str,
+) -> Option<(String, bool)> {
     let (ws, agent) = (t.workspace_id, t.agent_id);
     with_tenant_tx(app, ws, move |conn| {
         Box::pin(async move {
             Ok(sqlx::query_as(
                 "SELECT d.outcome, d.asked_at = r.started_at FROM agent_drawing d, agent_run r \
-                  WHERE d.workspace_id = $1 AND d.agent_member_id = $2 AND d.purpose = 'expression' AND r.id = $3",
+                  WHERE d.workspace_id = $1 AND d.agent_member_id = $2 AND d.purpose = $4 AND r.id = $3",
             )
             .bind(ws)
             .bind(agent)
             .bind(run)
+            .bind(purpose)
             .fetch_optional(&mut *conn)
             .await?)
         })
@@ -3283,6 +3307,50 @@ async fn the_drawing_signal_is_what_happened_to_the_last_request() {
         "the failure card stands"
     );
     assert_eq!(drawing_of(&app, &t, first).await, drew(true));
+    // …nor does one this side could not put together (the assembler is gone, on both attempts), whatever the card's
+    // code says (Low 3).
+    provider.say(answer(
+        "그렸어요!",
+        Some(&picture(300, 200)),
+        Some(&preset_request(
+            &["bounce"],
+            360,
+            &[("happy-cat", "기쁜 고양이")],
+        )),
+    ));
+    let broken = worker(
+        &provider,
+        &Opts {
+            assembler: Some(PathBuf::from("/nonexistent-assembler")),
+            ..open.clone()
+        },
+    )
+    .await;
+    let (lost, message, _) =
+        enqueue_mention(&su, &worker_pool, &t, &make_body("signal-lost"), None).await;
+    mark(&su, message, json!(true)).await;
+    drain(&broken).await;
+    let (job, _, _) = job_of(&su, lost).await;
+    let_the_backoff_end(&su, job).await;
+    drain(&broken).await;
+    assert_eq!(
+        agent_messages(&app, &t)
+            .await
+            .last()
+            .and_then(|last| last.body.clone()),
+        Some(golden_line("generation_failed").to_string()),
+        "the failure card stands"
+    );
+    assert_eq!(drawing_of(&app, &t, first).await, drew(true));
+    // …nor a provider that failed while the person talked about a photo: nothing says they asked for one.
+    provider.say(answer("예쁜 사진이네요.", None, None));
+    provider.fail_next(vec![ProviderError::TimedOut("operation timed out".into())]);
+    let (talk, _, _) = enqueue_mention(&su, &worker_pool, &t, "이 사진 어때", Some(PHOTO)).await;
+    drain(&w).await;
+    assert_eq!(drawing_of(&app, &t, first).await, drew(true));
+    let (job, _, _) = job_of(&su, talk).await;
+    let_the_backoff_end(&su, job).await;
+    drain(&w).await;
     // Words instead of a picture.
     provider.say(answer("지금은 그릴 수 없어요.", None, None));
     let words = ask("signal-3").await;
@@ -3331,14 +3399,27 @@ async fn the_drawing_signal_is_what_happened_to_the_last_request() {
     })
     .await;
     assert!(refused.is_err());
-    let elsewhere = Tenant {
-        agent_id: t.agent_id,
-        ..other.clone()
-    };
-    assert_eq!(drawing_of(&app, &elsewhere, empty).await, None);
+    // (No condition on the workspace in the statement: the policy alone answers, security review of #8158, Low 2.)
+    for (ws, rows) in [(t.workspace_id, 1i64), (other.workspace_id, 0)] {
+        let seen: i64 = with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(async move {
+                Ok(sqlx::query_scalar(
+                    "SELECT count(*) FROM agent_drawing WHERE agent_member_id = $1",
+                )
+                .bind(t.agent_id)
+                .fetch_one(&mut *conn)
+                .await?)
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(seen, rows);
+    }
 
     // A worker whose door is open leaves it; one that starts with the door shut closes it, once.
-    assert_eq!(w.close_shut_drawing_doors_once().await.unwrap(), 0);
+    // (It makes no app icons, so other tests' icon rows may close here: this row is what is looked at.)
+    w.close_shut_drawing_doors_once().await.unwrap();
+    assert_eq!(drawing_of(&app, &t, empty).await, drew(true));
     let shut = worker(&provider, &Opts::default()).await;
     assert!(shut.close_shut_drawing_doors_once().await.unwrap() >= 1);
     assert_eq!(
@@ -3815,5 +3896,530 @@ async fn the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request
             // Not a vacuous zero: the turn ran, as an ordinary streamed one.
             assert!(after.1 > before.1, "{case}: an ordinary turn answered");
         }
+    }
+}
+
+// --- #8158 (ADR-0240): candidates for a person's own app icon, asked of Hermes directly ------------------
+
+const ICON_CLOSED: &str = "지금은 앱 아이콘 후보를 그릴 수 없어요.";
+const ICON_LIMIT: &str = "지금은 앱 아이콘을 더 그릴 수 없어요. 조금 뒤에 다시 부탁해 주세요.";
+const ICON_FAILED: &str = "앱 아이콘 후보를 그리지 못했어요. 다시 부탁해 주세요.";
+const ICON_CARD: &str = "앱 아이콘 후보를 그려 왔어요. 마음에 드는 것을 골라 주세요.";
+const NOT_POSTED: &str = "그림은 만들어졌지만 올리지 못했어요.";
+
+struct Icons {
+    su: PgPool,
+    app: PgPool,
+    pool: PgPool,
+    t: Tenant,
+    provider: Arc<Scripted>,
+    api: FakeApi,
+    opts: Opts,
+}
+
+async fn icons(behavior: ApiBehavior) -> Icons {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    make_it_a_dm(&su, &t).await;
+    pin_env(&su, &t).await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let api = FakeApi::start(su.clone(), app.clone(), t.workspace_id, behavior).await;
+    Icons {
+        pool: pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await,
+        provider: Scripted::new(),
+        opts: Opts {
+            strict: true,
+            icons: true,
+            api_origin: Some(api.origin()),
+            ..Opts::default()
+        },
+        su,
+        app,
+        t,
+        api,
+    }
+}
+
+fn stored() -> ApiBehavior {
+    ApiBehavior::Store {
+        after: AfterStore::Nothing,
+    }
+}
+
+impl Icons {
+    /// A marked request, run to its end.
+    async fn ask(&self, words: &str, opts: &Opts) -> Uuid {
+        let (run, message, _) = enqueue_mention(&self.su, &self.pool, &self.t, words, None).await;
+        sqlx::query("UPDATE message SET props = props || '{\"appIconMake\": true}' WHERE id = $1")
+            .bind(message)
+            .execute(&self.su)
+            .await
+            .expect("mark the trigger");
+        drain(&worker(&self.provider, opts).await).await;
+        run
+    }
+
+    async fn last(&self) -> (Option<String>, Value) {
+        let messages = agent_messages(&self.app, &self.t).await;
+        let last = messages.last().expect("an answer");
+        (last.body.clone(), last.props.clone())
+    }
+
+    async fn sql(&self, statement: &str, id: Uuid) {
+        sqlx::query(statement)
+            .bind(id)
+            .execute(&self.su)
+            .await
+            .unwrap_or_else(|error| panic!("{statement}: {error}"));
+    }
+
+    async fn signal(&self, run: Uuid) -> Option<String> {
+        drawing_for(&self.app, &self.t, run, "app_icon")
+            .await
+            .map(|(outcome, _)| outcome)
+    }
+
+    /// The pictures bound to the last answer, in order.
+    async fn bound(&self) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT a.name FROM attachment a \
+              WHERE a.workspace_id = $1 AND a.message_id = \
+                    (SELECT id FROM message WHERE workspace_id = $1 AND author_member_id = $2 \
+                      ORDER BY seq DESC LIMIT 1) ORDER BY a.name",
+        )
+        .bind(self.t.workspace_id)
+        .bind(self.t.agent_id)
+        .fetch_all(&self.su)
+        .await
+        .expect("bound pictures")
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn an_icon_request_to_hermes_is_one_call_and_one_card_of_four() {
+    let w = icons(stored()).await;
+    w.provider.say(format!(
+        "그렸어요! @everyone\nMEDIA:/opt/data/cache/images/abc.png\n{}",
+        markdown_of(&picture(300, 300))
+    ));
+    let run = w.ask("눈 오는 밤의 여우", &w.opts).await;
+    assert_eq!(w.provider.calls(), (1, 0), "one plain call");
+    let first = w.provider.requests()[0].clone();
+    assert_eq!(first.len(), 2, "no history, no memory: {first:?}");
+    assert!(first[0]
+        .content
+        .contains(momo_workspace_actions::team_ai_hermes_exec::APP_ICON_INSTRUCTION));
+    assert_eq!(first[1].content, "요청:\n눈 오는 밤의 여우");
+
+    let (body, props) = w.last().await;
+    assert_eq!(
+        body.as_deref(),
+        Some(ICON_CARD),
+        "nothing Hermes wrote is posted"
+    );
+    assert_eq!(props["kind"], "app_icon");
+    assert_eq!(
+        props["appIcon"],
+        json!({"v": 1, "forMemberId": w.t.human_id})
+    );
+    assert_eq!(
+        w.bound().await,
+        [
+            "app-icon-1.png",
+            "app-icon-2.png",
+            "app-icon-3.png",
+            "app-icon-4.png"
+        ]
+    );
+    assert_eq!(w.api.seen().len(), 1, "one upload");
+    assert_eq!(w.api.seen()[0].body, picture(300, 300));
+    assert_eq!(run_status(&w.su, run).await, "succeeded");
+    assert_eq!(ledger_of(&w.su, run).await, [(120, 40, false)]);
+    assert!(
+        approvals_of(&w.app, &w.t, run).await.is_empty(),
+        "no approval"
+    );
+    assert_eq!(w.signal(run).await.as_deref(), Some("drew"));
+    assert_eq!(
+        drawing_of(&w.app, &w.t, run).await,
+        None,
+        "an icon is no expression"
+    );
+
+    // The same words again are another conversation for Hermes.
+    w.ask("눈 오는 밤의 여우", &w.opts).await;
+    let again = w.provider.requests()[1].clone();
+    assert_eq!(again[1].content, first[1].content);
+    assert_ne!(again[0].content, first[0].content, "a mark of its own");
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn an_icon_request_with_a_shut_door_calls_nothing() {
+    let w = icons(stored()).await;
+    w.provider.say(markdown_of(&picture(300, 300)));
+    for (label, opts) in [
+        (
+            "strict",
+            Opts {
+                strict: false,
+                ..w.opts.clone()
+            },
+        ),
+        (
+            "origin",
+            Opts {
+                api_origin: None,
+                ..w.opts.clone()
+            },
+        ),
+    ] {
+        let run = w.ask("여우", &opts).await;
+        assert_eq!(w.provider.calls(), (0, 0), "{label}");
+        let (body, props) = w.last().await;
+        assert_eq!(body.as_deref(), Some(ICON_CLOSED), "{label}");
+        assert!(props.get("kind").is_none() && props.get("appIcon").is_none());
+        assert_eq!(w.signal(run).await.as_deref(), Some("closed"), "{label}");
+        assert_eq!(run_status(&w.su, run).await, "succeeded");
+    }
+    // A guest is told the same, and the door is not said to be shut for the others.
+    w.sql(
+        "DELETE FROM agent_drawing WHERE workspace_id = $1",
+        w.t.workspace_id,
+    )
+    .await;
+    let guest = "UPDATE workspace_membership SET role = 'guest' WHERE member_id = $1";
+    w.sql(guest, w.t.human_id).await;
+    let run = w.ask("여우", &w.opts).await;
+    assert_eq!(w.provider.calls(), (0, 0));
+    assert_eq!(w.last().await.0.as_deref(), Some(ICON_CLOSED));
+    assert_eq!(w.signal(run).await, None);
+    let member = "UPDATE workspace_membership SET role = 'member' WHERE member_id = $1";
+    w.sql(member, w.t.human_id).await;
+
+    // A process that makes none, and a conversation that is not of two: ordinary, streamed turns.
+    w.provider.say("알겠어요");
+    let off = Opts {
+        icons: false,
+        ..w.opts.clone()
+    };
+    w.ask("여우", &off).await;
+    assert_eq!(w.provider.calls(), (0, 1));
+    w.sql(
+        "UPDATE channel SET dm_key = 'group:' || id::text WHERE id = $1",
+        w.t.channel_id,
+    )
+    .await;
+    w.ask("여우", &w.opts).await;
+    assert_eq!(w.provider.calls(), (0, 2));
+    assert_eq!(w.last().await.0.as_deref(), Some("알겠어요"));
+    assert!(w.api.seen().is_empty());
+
+    // A worker that starts with the door shut takes the word back, for icons alone.
+    let runs = [
+        ("app_icon", DrawingPurpose::AppIcon),
+        ("expression", DrawingPurpose::Expression),
+    ];
+    for (_, purpose) in runs {
+        let ws = w.t.workspace_id;
+        with_tenant_tx(&w.pool, ws, move |conn| {
+            Box::pin(record_drawing_in_tx(
+                conn,
+                ws,
+                run,
+                purpose,
+                DrawingOutcome::Drew,
+            ))
+        })
+        .await
+        .unwrap();
+    }
+    let no_origin = Opts {
+        api_origin: None,
+        ..w.opts.clone()
+    };
+    worker(&w.provider, &w.opts)
+        .await
+        .close_shut_drawing_doors_once()
+        .await
+        .unwrap();
+    assert_eq!(w.signal(run).await.as_deref(), Some("drew"));
+    worker(&w.provider, &no_origin)
+        .await
+        .close_shut_drawing_doors_once()
+        .await
+        .unwrap();
+    assert_eq!(w.signal(run).await.as_deref(), Some("closed"));
+    let expression = drawing_of(&w.app, &w.t, run).await;
+    assert_eq!(
+        expression.map(|(outcome, _)| outcome).as_deref(),
+        Some("drew")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn an_icon_request_that_fails_is_one_sentence_and_no_card() {
+    let w = icons(stored()).await;
+    let one = markdown_of(&picture(300, 300));
+    let drew = "UPDATE agent_drawing SET outcome = 'drew', asked_at = now() - interval '1 hour' WHERE workspace_id = $1";
+    w.provider.say(one.clone());
+    w.ask("여우", &w.opts).await;
+    let cases: Vec<(&str, String, Option<ProviderError>, &str)> = vec![
+        ("words", "못 그려요.".into(), None, "no_picture"),
+        ("two pictures", format!("{one}\n{one}"), None, "drew"),
+        (
+            "an outage",
+            one.clone(),
+            Some(ProviderError::TimedOut("operation timed out".into())),
+            "no_picture",
+        ),
+        (
+            "an answer too large",
+            one.clone(),
+            Some(ProviderError::BodyTooLarge { limit: 1 }),
+            "drew",
+        ),
+    ];
+    for (label, said, failure, signal) in cases {
+        // (each on a fresh budget: the person's ten minutes are another test's)
+        w.sql(
+            "UPDATE agent_run SET input = input - 'app_icon_calls' WHERE workspace_id = $1",
+            w.t.workspace_id,
+        )
+        .await;
+        w.sql(drew, w.t.workspace_id).await;
+        let (calls, uploads) = (w.provider.calls().0, w.api.seen().len());
+        w.provider.say(said);
+        w.provider.fail_next(failure.into_iter().collect());
+        let run = w.ask("여우", &w.opts).await;
+        assert_eq!(
+            w.provider.calls(),
+            (calls + 1, 0),
+            "{label}: once, never again"
+        );
+        let (body, props) = w.last().await;
+        assert_eq!(body.as_deref(), Some(ICON_FAILED), "{label}");
+        assert!(props.get("kind").is_none(), "{label}");
+        assert_eq!(w.signal(run).await.as_deref(), Some(signal), "{label}");
+        assert_eq!(w.api.seen().len(), uploads, "{label}: nothing is uploaded");
+        assert_eq!(run_status(&w.su, run).await, "succeeded", "{label}");
+    }
+
+    // The conversation stops being of two while Hermes draws.
+    let hold = Arc::new(Hold::default());
+    w.provider.say(one.clone());
+    w.provider.hold_next_call(&hold);
+    let grows = async {
+        hold.entered.notified().await;
+        w.sql(
+            "UPDATE channel SET dm_key = 'group:' || id::text WHERE id = $1",
+            w.t.channel_id,
+        )
+        .await;
+        hold.release.notify_one();
+    };
+    w.sql(
+        "UPDATE agent_run SET input = input - 'app_icon_calls' WHERE workspace_id = $1",
+        w.t.workspace_id,
+    )
+    .await;
+    tokio::join!(w.ask("여우", &w.opts), grows);
+    let (body, props) = w.last().await;
+    assert_eq!(body.as_deref(), Some(NOT_POSTED));
+    assert!(props.get("kind").is_none() && w.bound().await.is_empty());
+
+    // The picture came and the api would not take it: said so, without a card.
+    let shut = icons(ApiBehavior::Status(422)).await;
+    shut.provider.say(one);
+    let run = shut.ask("여우", &shut.opts).await;
+    let (body, props) = shut.last().await;
+    assert_eq!(body.as_deref(), Some(NOT_POSTED));
+    assert!(
+        props.get("kind").is_none() && props.get("appIcon").is_none(),
+        "{props}"
+    );
+    assert_eq!(shut.signal(run).await, None, "neither for nor against");
+    assert_eq!(shut.api.seen().len(), 1, "one upload, no retry");
+}
+
+/// `run` has called `calls` times, `ago`.
+async fn called(w: &Icons, run: Uuid, calls: i64, ago: &str) {
+    sqlx::query(
+        "UPDATE agent_run SET input = COALESCE(input, '{}'::jsonb) || jsonb_build_object('app_icon_calls', \
+            (SELECT jsonb_agg((clock_timestamp() - $3::interval)::text) FROM generate_series(1, $2))) \
+          WHERE id = $1",
+    )
+    .bind(run)
+    .bind(calls)
+    .bind(ago)
+    .execute(&w.su)
+    .await
+    .expect("stamp the calls");
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_persons_icon_calls_are_counted_over_both_roads_and_never_given_back() {
+    use momo_agent::app_icon::{take_call_in_tx, IconRefused};
+    let w = icons(stored()).await;
+    w.provider.say("알겠어요");
+    let other = seed(&w.su).await;
+    let ws = w.t.workspace_id;
+    let run_of = async |words: &str| enqueue_mention(&w.su, &w.pool, &w.t, words, None).await;
+    let take = async |run: Uuid, person: Uuid, left: i64| {
+        with_tenant_tx(&w.pool, ws, move |conn| {
+            Box::pin(take_call_in_tx(conn, ws, run, person, 4, left))
+        })
+        .await
+        .expect("judge a call")
+    };
+    let me = w.t.human_id;
+    // The earlier calls were another agent's run (the helper's road), of a message that is gone now.
+    let (earlier, message, _) = run_of("앞의 부탁").await;
+    for statement in [
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         SELECT gen_random_uuid(), workspace_id, 'agent', 'active', 'helper', 'helper-8158' FROM agent_run WHERE id = $1",
+        "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id) \
+         SELECT m.id, m.workspace_id, 'x', 'https://x.invalid/v1', NULL FROM member m \
+           JOIN agent_run r ON r.workspace_id = m.workspace_id AND r.id = $1 WHERE m.handle = 'helper-8158'",
+        "UPDATE agent_run r SET agent_member_id = m.id FROM member m \
+          WHERE r.id = $1 AND m.workspace_id = r.workspace_id AND m.handle = 'helper-8158'",
+    ] {
+        w.sql(statement, earlier).await;
+    }
+    w.sql(
+        "UPDATE message SET deleted_at = now(), state = 'deleted', body = NULL WHERE id = $1",
+        message,
+    )
+    .await;
+    called(&w, earlier, 5, "1 minute").await;
+    // Two at once for the one place that is left.
+    let (one, _, _) = run_of("하나").await;
+    let (two, _, _) = run_of("둘").await;
+    // (the first has judged and not committed when the second comes: it waits, and then counts the first)
+    let slow = with_tenant_tx(&w.pool, ws, move |conn| {
+        Box::pin(async move {
+            let taken = take_call_in_tx(conn, ws, one, me, 4, 200).await?;
+            tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+            Ok(taken)
+        })
+    });
+    let second = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        take(two, me, 200).await
+    };
+    let (first, second) = tokio::join!(slow, second);
+    assert_eq!(first.unwrap(), Ok(()));
+    assert_eq!(second, Err(IconRefused::Window));
+    // Somebody else's day is their own.
+    let (stranger, _, _) = enqueue_mention(&w.su, &w.pool, &other, "남", None).await;
+    let elsewhere = other.workspace_id;
+    let person = other.human_id;
+    let taken = with_tenant_tx(&w.pool, elsewhere, move |conn| {
+        Box::pin(take_call_in_tx(conn, elsewhere, stranger, person, 4, 200))
+    })
+    .await
+    .unwrap();
+    assert_eq!(taken, Ok(()));
+
+    // The turn itself: refused with the sentence, before Hermes.
+    called(&w, earlier, 6, "1 minute").await;
+    for run in [one, two] {
+        w.sql(
+            "UPDATE agent_run SET input = input - 'app_icon_calls' WHERE id = $1",
+            run,
+        )
+        .await;
+    }
+    drain(&worker(&w.provider, &w.opts).await).await;
+    let before = w.provider.calls();
+    let run = w.ask("여우", &w.opts).await;
+    assert_eq!(w.provider.calls(), before);
+    assert_eq!(w.last().await.0.as_deref(), Some(ICON_LIMIT));
+    assert_eq!(
+        w.signal(run).await,
+        None,
+        "a limit says nothing about the agent"
+    );
+
+    // The day, the pictures left, and what one request may cost.
+    called(&w, earlier, 10, "5 hours").await;
+    assert_eq!(take(one, me, 200).await, Err(IconRefused::Day));
+    called(&w, earlier, 9, "5 hours").await;
+    assert_eq!(take(one, me, 3).await, Err(IconRefused::Pictures));
+    assert_eq!(take(one, me, 200).await, Ok(()));
+    called(&w, earlier, 5, "25 hours").await;
+    assert_eq!(take(one, me, 200).await, Ok(()));
+    assert_eq!(take(one, me, 200).await, Err(IconRefused::Spent));
+}
+
+/// This turn never reaches the checks an ordinary turn makes right before its model is called, so it makes them itself.
+/// A trigger of the test's own changes the world at the one moment between the gate and the call: when the call is
+/// counted.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn what_changed_while_an_icon_turn_was_judged_is_seen_before_hermes_is_called() {
+    let changes = [
+        (
+            "the agent is archived",
+            "UPDATE agent SET classification_status = 'classified', classification = 'team', \
+                    classification_source = 'team_registration', classified_at = now() \
+              WHERE member_id = NEW.agent_member_id; \
+             INSERT INTO team_agent_lifecycle (workspace_id, agent_member_id, state, archived_at, archived_by) \
+             SELECT NEW.workspace_id, NEW.agent_member_id, 'archived', now(), owner_human_id FROM agent \
+              WHERE member_id = NEW.agent_member_id;",
+            "cancelled",
+        ),
+        (
+            "the run's time is up",
+            "UPDATE agent_run SET deadline_at = now() - interval '1 second' WHERE id = NEW.id;",
+            "failed",
+        ),
+        (
+            "the person has left",
+            "UPDATE membership SET left_at = now() WHERE channel_id = NEW.channel_id \
+                AND member_id <> NEW.agent_member_id;",
+            "failed",
+        ),
+    ];
+    for (label, change, status) in changes {
+        let w = icons(stored()).await;
+        w.provider.say(markdown_of(&picture(300, 300)));
+        let drop = "DROP TRIGGER IF EXISTS t8158 ON agent_run; DROP FUNCTION IF EXISTS t8158()";
+        let make = format!(
+            "{drop}; CREATE FUNCTION t8158() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ \
+             BEGIN {change} RETURN NULL; END $$; \
+             CREATE TRIGGER t8158 AFTER UPDATE ON agent_run FOR EACH ROW \
+             WHEN (NEW.workspace_id = '{}' AND NEW.input ? 'app_icon_calls' AND NOT OLD.input ? 'app_icon_calls') \
+             EXECUTE FUNCTION t8158()",
+            w.t.workspace_id
+        );
+        sqlx::raw_sql(&make)
+            .execute(&w.su)
+            .await
+            .expect("the trigger");
+        let run = w.ask("여우", &w.opts).await;
+        sqlx::raw_sql(drop).execute(&w.su).await.expect("drop");
+        let counted: bool =
+            sqlx::query_scalar("SELECT input ? 'app_icon_calls' FROM agent_run WHERE id = $1")
+                .bind(run)
+                .fetch_one(&w.su)
+                .await
+                .unwrap();
+        assert!(counted, "{label}: control, the gate let it through");
+        assert_eq!(w.provider.calls(), (0, 0), "{label}");
+        assert!(
+            agent_messages(&w.app, &w.t).await.is_empty(),
+            "{label}: nothing is posted"
+        );
+        assert_eq!(
+            run_status(&w.su, run).await,
+            status,
+            "{label}: the run is closed"
+        );
     }
 }

@@ -11608,8 +11608,8 @@ paths:
         - name: for
           in: query
           required: true
-          description: What the picture is for.
-          schema: {type: string, enum: [expression]}
+          description: What the picture is for. `app_icon` is a 400 on a server that makes no app icons.
+          schema: {type: string, enum: [expression, app_icon]}
       responses:
         "200":
           description: The agents, by id. `Cache-Control` is `no-store`.
@@ -20972,7 +20972,7 @@ paths:
         read or written**: only `clientMsgId`, `rootId`, `replyToId`, `body` and
         `type` (absent, or exactly `text`). Any other key — `props`, `runId`,
         `attachmentIds`, `routing`, `signature`, `stream`, `harnessRefine`, `apps`,
-        `expressionMake`,
+        `expressionMake`, `appIconMake`,
         a `sentVia`, or a key added to this schema later — and any other `type`
         (`null` included) is 400 `dev_field_not_allowed`, with a fixed sentence
         that does not repeat the refused key. A body that is not one JSON object,
@@ -21021,7 +21021,8 @@ paths:
             official app, more than three distinct ids, or a list longer than 16
             entries as sent (repeats included) — or, with `error.code =
             expression_make_not_allowed` (ADR-0218 §22), an `expressionMake: true`
-            that is not a person's own app session sending words alone. Nothing is
+            that is not a person's own app session sending words alone, or
+            `app_icon_make_not_allowed` for `appIconMake` (ADR-0240). Nothing is
             stored. For a
             developer token also (ADR-0216 R12): `error.code`
             `dev_field_not_allowed` for a key outside its allow-list or a `type`
@@ -34671,6 +34672,12 @@ components:
                   connection it has now. Not a promise for the next one. `no`: there is no road by which it could
                   answer with a card here; it may still draw elsewhere. `unknown`: everything else, a new
                   connection and a failed last request included.
+              viaAgentMemberId:
+                type: string
+                format: uuid
+                description: >
+                  `app_icon` only, on the workspace's helper: the agent it hands the request on to. Absent when the
+                  caller cannot see that agent.
     SidebarPrefsResponse:
       type: object
       required: [prefs]
@@ -39042,6 +39049,17 @@ components:
             this says now. Not allowed on a developer token
             (`dev_field_not_allowed`). An older server's closed-world request refuses
             the unknown key with a `422` that carries no `error.code`, so a client sends it only for this request.
+        appIconMake:
+          type: boolean
+          default: false
+          description: >
+            ADR-0240 D2 (#8158) — this message asks for candidates of the sender's own
+            app icon. The same rules as `expressionMake`, never both: anything else is a
+            `400` with `error.code = app_icon_make_not_allowed`, and so is every such
+            request on a server that makes no app icons. Stored as the server-owned
+            `props.appIconMake`. In a 1:1 DM with the co-hosted Hermes or with the
+            workspace's helper the answer is one ordinary message with four pictures and
+            `props.kind = app_icon`, or one sentence that says why not.
         type:
           type: string
           enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
@@ -39073,7 +39091,8 @@ components:
             composer's app chips — send the `apps` field instead), stripped from
             this map and from webhook-ingress `props`. ADR-0218 §22 (#8136):
             `expressionMake` is server-owned as well (send the `expressionMake`
-            field instead), stripped from both. ADR-0235 D1 (#7080): the
+            field instead), stripped from both, and so are `appIconMake`, `appIcon` and
+            the `kind` value `app_icon` (ADR-0240). ADR-0235 D1 (#7080): the
             top-level `signal` key is server-owned as well (the signal block) and
             is dropped, not refused, from this map and from webhook-ingress
             `props`; a native webhook's `metadata.signal` stays the sender's data
@@ -40329,6 +40348,11 @@ components:
             `expressionMake: true` on a *person's* message sent from the make form
             without a photo (the send request's `expressionMake`). A client that
             signs what it sends must include the key in the signed props.
+            ADR-0240 (#8158) adds `appIconMake: true` in the same way, and on the
+            agent's message that answers it `kind: app_icon` with
+            `appIcon: {v: 1, forMemberId}` — whose request it was. Four pictures are
+            attached, in order; choosing one happens on that person's own device and
+            is not told to the server.
             ADR-0113 증보 2 E8·E10 (#4054) adds two **server-owned** optional
             keys on an agent's answer (never present unless the server wrote
             them; a client or agent cannot send them): `appsUsed`, the answer's

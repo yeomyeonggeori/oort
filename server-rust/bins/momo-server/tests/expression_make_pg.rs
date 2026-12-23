@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `a_persons_session_marks_the_message_and_nothing_else_can` | a person's session → 201 and the boolean on the echo and the row; an agent bearer → the coded 400 and no row; a forged `props` string is dropped for both; a retry answers the first message | drop the session judgement in `routes::expression_make`; take the key off `is_server_owned_props_key` |
 //! | `a_marked_request_is_not_folded_into_a_queued_dm_turn` | an ordinary second DM message joins the queued turn (control), a marked one gets a run of its own with itself as the trigger | drop the `message_is_make_request_in_tx` question from the DM coalescing |
+//! | `an_app_icon_request_is_the_same_marker_and_is_refused_while_none_are_made` | ADR-0240 D2 (#8158): 201 with the boolean where they are made, a turn of its own; off, with `expressionMake`, or from an agent → the coded 400 and no row | drop `made_here` or `one_thing` in `judge`, the second key of `message_is_make_request_in_tx` |
 //!
 //! `#[ignore]` — needs a real PostgreSQL 18 + pgvector (superuser URL); run on an isolated database:
 //!
@@ -33,6 +34,10 @@ struct Room {
 
 /// A person and the co-hosted Hermes in their 1:1 DM.
 async fn room() -> Room {
+    room_with(ServerOptions::default()).await
+}
+
+async fn room_with(options: ServerOptions) -> Room {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let workspace = seed_workspace(&su).await;
@@ -42,7 +47,7 @@ async fn room() -> Room {
         .id;
     let channel = seed_channel(&su, workspace, "dm", &[person, agent]).await;
     let agent_bearer = seed_generic_agent_bearer(&su, workspace, agent).await;
-    let base = start_server(momo_app_pool().await, ServerOptions::default()).await;
+    let base = start_server(momo_app_pool().await, options).await;
     Room {
         url: format!("{base}/v1/workspaces/{workspace}/channels/{channel}/messages"),
         su,
@@ -215,4 +220,57 @@ async fn a_marked_request_is_not_folded_into_a_queued_dm_turn() {
     assert_eq!(history["runs"][0]["status"], "queued");
     let work = read(format!("{channel}/agent-runs?limit=20")).await;
     assert_eq!(work["runs"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#8158)"]
+async fn an_app_icon_request_is_the_same_marker_and_is_refused_while_none_are_made() {
+    let refused = async |room: &Room, bearer: &str, extra: Value| {
+        let before = room.messages().await;
+        let (status, body) = room.post(bearer, extra.clone()).await;
+        assert_eq!(status, 400, "{extra}: {body}");
+        assert_eq!(
+            body["error"]["code"], "app_icon_make_not_allowed",
+            "{extra}: {body}"
+        );
+        assert_eq!(room.messages().await, before, "{extra}: nothing is stored");
+    };
+    let shut = room().await;
+    refused(&shut, &shut.person_jwt, json!({ "appIconMake": true })).await;
+
+    let room = room_with(ServerOptions {
+        app_icons: true,
+        ..ServerOptions::default()
+    })
+    .await;
+    let (_, first) = room.post(&room.person_jwt, json!({ "body": "안녕" })).await;
+    let (status, echo) = room
+        .post(&room.person_jwt, json!({ "appIconMake": true }))
+        .await;
+    assert_eq!(status, 201, "{echo}");
+    assert_eq!(room.stored(&echo).await["appIconMake"], json!(true));
+    assert_eq!(
+        room.triggers().await,
+        vec![id_of(&first), id_of(&echo)],
+        "a turn of its own"
+    );
+    refused(&room, &room.agent_bearer, json!({ "appIconMake": true })).await;
+    refused(
+        &room,
+        &room.person_jwt,
+        json!({ "appIconMake": true, "expressionMake": true }),
+    )
+    .await;
+    // The card's own keys are the server's.
+    for bearer in [&room.person_jwt, &room.agent_bearer] {
+        let props =
+            json!({ "kind": "app_icon", "appIcon": "x", "appIconMake": "true", "note": "kept" });
+        let (status, echo) = room.post(bearer, json!({ "props": props })).await;
+        assert_eq!(status, 201, "{echo}");
+        let stored = room.stored(&echo).await;
+        for key in ["kind", "appIcon", "appIconMake"] {
+            assert!(stored.get(key).is_none(), "{key}: {stored}");
+        }
+        assert_eq!(stored["note"], "kept");
+    }
 }

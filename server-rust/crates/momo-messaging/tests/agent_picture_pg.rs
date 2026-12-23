@@ -949,6 +949,7 @@ async fn eight_racing_connections_spend_a_token_exactly_once() {
             requester_member_id: w.alice,
             channel_id: w.channel,
             slot: 1,
+            sheet: false,
         }
     );
     assert!(used_at(&pools.su, w.ws, &grant.token).await.is_some());
@@ -1219,6 +1220,7 @@ async fn a_redeem_names_what_the_run_names_and_the_table_has_no_column_for_a_req
             requester_member_id: w.alice,
             channel_id: w.channel,
             slot: 1,
+            sheet: false,
         }),
         "the first run's requester and channel, though the agent is in both"
     );
@@ -1230,6 +1232,7 @@ async fn a_redeem_names_what_the_run_names_and_the_table_has_no_column_for_a_req
             requester_member_id: carol,
             channel_id: other_channel,
             slot: 1,
+            sheet: false,
         }),
         "the second run's requester and channel"
     );
@@ -1266,6 +1269,8 @@ async fn a_redeem_names_what_the_run_names_and_the_table_has_no_column_for_a_req
             "expires_at",
             "used_at",
             "attachment_id",
+            // #8158 (ADR-0240 D3): the rest of a sheet, which the api records beside `attachment_id`
+            "sheet_attachment_ids",
         ],
         "a new column that could carry a requester, a channel or an uploader must be a decision, not an accident"
     );
@@ -1508,6 +1513,7 @@ async fn a_write_that_cannot_record_itself_fails_loudly_and_leaves_nothing() {
         requester_member_id: w.alice,
         channel_id: w.channel,
         slot: 1,
+        sheet: false,
     };
     let outcome = write(
         &pools,

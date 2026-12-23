@@ -1,7 +1,8 @@
 //! ADR-0240 D1 (#8158) — which of the agents a person may call has really come back with a picture.
 //!
 //! ```text
-//! GET /v1/workspaces/{ws}/agents/makers?for=expression  → 200 {agents: [{agentMemberId, makes: "yes"|"no"|"unknown"}]}
+//! GET /v1/workspaces/{ws}/agents/makers?for=expression|app_icon
+//!   → 200 {agents: [{agentMemberId, makes: "yes"|"no"|"unknown", viaAgentMemberId?}]}
 //! ```
 //!
 //! * **`yes` is something that happened**: the last request of this kind came back with a picture, lately and over the
@@ -11,19 +12,29 @@
 //!   request runs.
 //! * A person's full app session, not a guest's (a guest registers no expression). The path is in no agent,
 //!   developer-token, signed-host or push route table.
-//! * Only agents on the caller's roster whom the caller may call. When it happened, who asked and how often are not said.
+//! * **`app_icon`** (ADR-0240 D2) has two roads: the co-hosted Hermes, and the workspace's helper handing it on to that
+//!   Hermes (`viaAgentMemberId`, when there is exactly one the caller could hand to and may see). While this server makes
+//!   no app icons the purpose is unknown to it (400).
+//! * Only agents on the caller's roster whom the caller may call: an agent that acts with its owner's apps, or is
+//!   somebody's own outside connection, is named to that person alone. When it happened, who asked and how often are not said.
 
 use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use momo_agent::drawing::{drew_lately_in_tx, DrawingPurpose};
+use momo_agent::drawing::{drew_lately_in_tx, helper_drew_lately_in_tx, DrawingPurpose};
+use momo_agent::team_ai_roles::HERMES;
 use momo_agent::{
     load_agent_read_facts_in_tx, AgentExecutionPlace, AgentReadFacts, CALLABLE_BY_OWNER_ONLY,
 };
 use momo_auth::{active_workspace_role, Principal, WorkspaceRole};
 use momo_db::sqlx;
 use momo_messaging::members_visible_to_viewer_in_tx;
+use momo_workspace_actions::team_ai::TeamAiWorkspace;
+use momo_workspace_actions::team_ai_hermes::{
+    pinned_agents_in_tx, resolve_target, TargetResolution,
+};
+use momo_workspace_actions::team_ai_limits::delegation_cap;
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -35,7 +46,7 @@ use crate::AppState;
 
 const APP_SESSION_ONLY: &str = "asking which agents make pictures needs a person's app session";
 const NOT_A_MEMBER: &str = "active non-guest membership required";
-const BAD_PURPOSE: &str = "for must be expression";
+const BAD_PURPOSE: &str = "for must be expression or app_icon, where this server makes it";
 
 #[derive(Debug, Default, Deserialize)]
 pub struct MakersQuery {
@@ -53,6 +64,48 @@ fn expression_road(place: AgentExecutionPlace) -> bool {
         // The server's own worker calls a model for it and takes words back. The default identity is one of these.
         AgentExecutionPlace::SharedRunner | AgentExecutionPlace::DedicatedRunner => false,
     }
+}
+
+/// The one agent of the workspace that can hand an app icon on, and to whom.
+struct Helper {
+    member_id: Uuid,
+    via: Uuid,
+    drew: bool,
+}
+
+/// The helper, when the workspace lets it hand work to a Hermes `viewer` could have asked. `None`: there is no road.
+async fn helper_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    caps: &momo_workspace_actions::team_ai_limits::OperatorCaps,
+) -> Result<Option<Helper>, momo_db::DbError> {
+    let settings: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT settings FROM workspace WHERE id = $1")
+            .bind(workspace_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let state = settings
+        .as_ref()
+        .map(TeamAiWorkspace::from_settings)
+        .unwrap_or_default();
+    let Some(member_id) = state.member_id else {
+        return Ok(None);
+    };
+    if !state.roles.is_on(HERMES) || delegation_cap(&state.limits, caps).is_none() {
+        return Ok(None);
+    }
+    let pinned = pinned_agents_in_tx(conn, workspace_id, member_id).await?;
+    let TargetResolution::One(target) = resolve_target(&pinned, viewer) else {
+        return Ok(None);
+    };
+    let via = target.member_id;
+    let drew = helper_drew_lately_in_tx(conn, workspace_id, member_id, via).await?;
+    Ok(Some(Helper {
+        member_id,
+        via,
+        drew,
+    }))
 }
 
 fn may_call(facts: &AgentReadFacts, viewer: Uuid) -> bool {
@@ -80,8 +133,10 @@ pub async fn list(
         .purpose
         .as_deref()
         .and_then(DrawingPurpose::parse)
+        .filter(|purpose| *purpose != DrawingPurpose::AppIcon || state.app_icons)
         .ok_or_else(|| ApiError::bad_request(BAD_PURPOSE))?;
     let viewer = principal.member_id;
+    let caps = state.team_ai_caps;
     let agents = settle_db(
         "makers.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -94,14 +149,18 @@ pub async fn list(
                 }
                 let working: Vec<Uuid> = sqlx::query_scalar(
                     "SELECT m.id FROM member m \
+                       JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
                       WHERE m.workspace_id = $1 AND m.kind = 'agent' AND m.status = 'active' \
                         AND m.deleted_at IS NULL \
+                        AND COALESCE(a.connector_owner_human_id, $2) = $2 \
+                        AND COALESCE(a.personal_external_owner_id, $2) = $2 \
                         AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
                                          WHERE tal.workspace_id = m.workspace_id \
                                            AND tal.agent_member_id = m.id AND tal.state = 'archived') \
                       ORDER BY m.id",
                 )
                 .bind(workspace_id)
+                .bind(viewer)
                 .fetch_all(&mut *conn)
                 .await?;
                 let visible =
@@ -113,18 +172,43 @@ pub async fn list(
                 let mut facts = load_agent_read_facts_in_tx(conn, workspace_id, &visible).await?;
                 facts.sort_by_key(|facts| facts.agent_member_id);
                 let drew = drew_lately_in_tx(conn, workspace_id, purpose).await?;
+                let helper = match purpose {
+                    DrawingPurpose::Expression => None,
+                    DrawingPurpose::AppIcon => {
+                        helper_in_tx(conn, workspace_id, viewer, &caps).await?
+                    }
+                };
                 Ok(Ok(facts
                     .iter()
                     .filter(|facts| may_call(facts, viewer))
-                    .map(|facts| PictureMakerDto {
-                        agent_member_id: facts.agent_member_id.to_string(),
-                        makes: if !expression_road(facts.axes.execution_place) {
-                            Makes::No
-                        } else if drew.contains(&facts.agent_member_id) {
-                            Makes::Yes
-                        } else {
-                            Makes::Unknown
-                        },
+                    .map(|facts| {
+                        let helper = helper
+                            .as_ref()
+                            .filter(|helper| helper.member_id == facts.agent_member_id);
+                        let place = facts.axes.execution_place;
+                        let road = match purpose {
+                            DrawingPurpose::Expression => expression_road(place),
+                            DrawingPurpose::AppIcon => {
+                                helper.is_some() || place == AgentExecutionPlace::SameServer
+                            }
+                        };
+                        let drew = helper.map_or_else(
+                            || drew.contains(&facts.agent_member_id),
+                            |helper| helper.drew,
+                        );
+                        PictureMakerDto {
+                            agent_member_id: facts.agent_member_id.to_string(),
+                            makes: if !road {
+                                Makes::No
+                            } else if drew {
+                                Makes::Yes
+                            } else {
+                                Makes::Unknown
+                            },
+                            via_agent_member_id: helper
+                                .filter(|helper| visible.contains(&helper.via))
+                                .map(|helper| helper.via.to_string()),
+                        }
                     })
                     .collect::<Vec<_>>()))
             })

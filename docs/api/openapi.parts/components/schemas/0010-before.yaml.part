@@ -8686,6 +8686,12 @@
                   connection it has now. Not a promise for the next one. `no`: there is no road by which it could
                   answer with a card here; it may still draw elsewhere. `unknown`: everything else, a new
                   connection and a failed last request included.
+              viaAgentMemberId:
+                type: string
+                format: uuid
+                description: >
+                  `app_icon` only, on the workspace's helper: the agent it hands the request on to. Absent when the
+                  caller cannot see that agent.
     SidebarPrefsResponse:
       type: object
       required: [prefs]

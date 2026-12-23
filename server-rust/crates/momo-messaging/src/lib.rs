@@ -162,12 +162,13 @@ pub use agent_card::{
 // directly, and a name that is not exported cannot be a caller. `tests/agent_picture_static_guards.rs` in
 // `momo-agent-worker` reads this list and fails on a function that is exported and not watched.
 pub use agent_picture::{
-    mint_in_tx as mint_agent_picture_in_tx,
+    icon_name, mint_in_tx as mint_agent_picture_in_tx,
     mint_with_ttl_in_tx as mint_agent_picture_with_ttl_in_tx, picture_name,
     record_picture_refused_in_tx, redeem_in_tx as redeem_agent_picture_in_tx,
-    run_picture_ids_in_tx, write_picture_in_tx, AgentPictureGrant, AgentPictureTarget,
-    PictureWriteRefused, StoredPicture, AGENT_MEDIA_PATH_PREFIX, AGENT_MEDIA_TTL_SECS,
-    AGENT_PICTURES_DAILY_CEILING, AGENT_PICTURES_PER_RUN, AGENT_PICTURE_MAX_INPUT_BYTES,
+    run_picture_ids_in_tx, write_picture_in_tx, write_pictures_in_tx, AgentPictureGrant,
+    AgentPictureTarget, PictureWriteRefused, StoredPicture, AGENT_ICON_SHEET_PICTURES,
+    AGENT_MEDIA_PATH_PREFIX, AGENT_MEDIA_TTL_SECS, AGENT_PICTURES_DAILY_CEILING,
+    AGENT_PICTURES_PER_RUN, AGENT_PICTURE_MAX_INPUT_BYTES,
 };
 pub use agent_port_picture::{
     issue_in_tx as issue_agent_upload_in_tx,
@@ -267,7 +268,8 @@ pub use dm_leave::{
 };
 pub use error::{MessagingError, ProvenanceRejected};
 pub use expression_make::{
-    message_is_make_request_in_tx, trigger_make_request_in_tx, PROP_EXPRESSION_MAKE,
+    is_one_to_one_in_tx, message_is_make_request_in_tx, trigger_make_request_in_tx, MakeRequest,
+    PROP_APP_ICON_MAKE, PROP_EXPRESSION_MAKE,
 };
 pub use file_collection::{
     add_file_collection_item_in_tx, check_vault_original_deletion_in_tx, clamp_file_list_limit,

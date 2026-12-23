@@ -19,27 +19,37 @@
 //!    still running, did a live person ask, is the agent under its ceiling of waiting cards? These are the
 //!    cheap refusals (#4829): none of them costs a model call, a picture or a decoder slot.
 //! 2. **The model, non-streaming**, in `process()`.
+//! A person's marked request for **app icon candidates** (ADR-0240 D2, #8158) is settled whole in step 1, by
+//! [`AgentWorker::hosted_icon_turn`]: the one request to Hermes is the delegation's own ([`AgentWorker::delegation_call`]:
+//! no history, no memory, no tool, a mark of its own), once, and nothing Hermes writes is posted.
+//!
 //! 3. **[`AgentWorker::hosted_door_land`], after it.** The answer is opened; no valid request block means
 //!    an ordinary answer (the cleaned text); a valid one becomes candidates and a card, or — when the
 //!    picture or the motion failed — a failure card with a closed code. The cleaned text is the only text
 //!    ever committed: no picture, no `MEDIA:` line, no request block.
 
+use momo_agent::app_icon::{self, IconRefused};
 use momo_agent::drawing::{
     close_drawings_in_tx, record_drawing_in_tx, workspaces_with_drawings, DrawingOutcome,
-    DrawingPurpose,
+    DrawingPurpose, DrawingRoad,
 };
 use momo_agent::{
     finish_run_in_tx, lock_gateway_run_in_tx, record_run_usage_in_tx, RunStatus, RunUsageReport,
 };
-use momo_db::{with_tenant_tx, DbError};
+use momo_db::{sqlx, with_tenant_tx, DbError, PgConnection};
 use momo_workspace_actions::hosted_expression::{
     self as door, Block, DoorRequest, DoorRun, FailureCard, Gate, Prepared, Raised, Refusal,
 };
-use serde_json::json;
+use momo_workspace_actions::team_ai_hermes::{DelegateCode, HermesKind};
+use momo_workspace_actions::team_ai_hermes_exec::picture_of;
+use serde_json::{json, Value};
 use uuid::Uuid;
 
+use crate::agent_picture::{PictureWriter, PICTURE_UPLOAD_FAILED_SENTENCE};
+use crate::live_key_failover::PreSendGuardVerdict;
 use crate::payload::AgentJobPayload;
 use crate::provider::{ChatUsage, ProviderEndpoint};
+use crate::team_ai::HermesReply;
 use crate::{
     emit_awaiting_approval_agent_status, emit_terminal_agent_status, AgentWorker, ClaimedAgentJob,
     Settlement,
@@ -61,6 +71,50 @@ const NOT_RAISED_SENTENCE: &str =
 /// …the same for a request made of words alone: there is no photo to check.
 const NOT_RAISED_WORDS_SENTENCE: &str =
     "이 요청으로는 카드를 만들 수 없었어요. 내용을 바꿔서 다시 부탁해 주세요.";
+
+/// What a person who asked for app icon candidates is told when nothing is drawn (ADR-0240 D2 · D6), on both roads.
+pub(crate) const ICON_CLOSED_SENTENCE: &str = "지금은 앱 아이콘 후보를 그릴 수 없어요.";
+pub(crate) const ICON_LIMIT_SENTENCE: &str =
+    "지금은 앱 아이콘을 더 그릴 수 없어요. 조금 뒤에 다시 부탁해 주세요.";
+pub(crate) const ICON_WORDS_SENTENCE: &str =
+    "이 글은 그대로 맡길 수 없어요. 메일 주소나 이름을 빼고 짧게 다시 부탁해 주세요.";
+const ICON_FAILED_SENTENCE: &str = "앱 아이콘 후보를 그리지 못했어요. 다시 부탁해 주세요.";
+
+/// Judge and count one more call of Hermes for an app icon, for either road: the pictures a sheet becomes and the
+/// workspace's ceiling are the same two numbers for both.
+pub(crate) async fn take_icon_call_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    requester: Uuid,
+) -> Result<Result<(), IconRefused>, DbError> {
+    app_icon::take_call_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        requester,
+        momo_messaging::AGENT_ICON_SHEET_PICTURES as i64,
+        momo_messaging::AGENT_PICTURES_DAILY_CEILING,
+    )
+    .await
+}
+
+/// What the gate of an app icon's turn decided. Everything but `Draw` calls nothing.
+enum IconGate {
+    /// Not a person's live marked request in a conversation of two: an ordinary turn.
+    Ordinary,
+    NotUsable,
+    /// The door is shut for everybody here.
+    Shut,
+    /// …or for this person: a guest.
+    Guest,
+    Refused(IconRefused),
+    /// Counted, committed, and to be drawn: the person's own words and who they are.
+    Draw {
+        words: String,
+        requester: Uuid,
+    },
+}
 
 /// A turn that opens the door, and what opened it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +181,58 @@ fn usage_report(
     }
 }
 
+/// The gate of an app icon's turn, in one transaction that commits **before** Hermes is called: whose request this is,
+/// whether the door is open for them, and one call counted ([`take_icon_call_in_tx`]).
+async fn icon_gate_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    agent: Uuid,
+    channel_id: Uuid,
+    open: bool,
+) -> Result<IconGate, DbError> {
+    if !momo_messaging::trigger_make_request_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        agent,
+        momo_messaging::MakeRequest::AppIcon,
+    )
+    .await?
+    {
+        return Ok(IconGate::Ordinary);
+    }
+    let live = lock_gateway_run_in_tx(conn, workspace_id, run_id)
+        .await?
+        .is_some_and(|run| run.status == RunStatus::Running);
+    let asked: Option<(Uuid, Option<String>)> = sqlx::query_as(
+        "SELECT t.author_member_id, t.body FROM agent_run r \
+           JOIN message t ON t.workspace_id = r.workspace_id AND t.id = r.trigger_message_id \
+          WHERE r.workspace_id = $1 AND r.id = $2 AND r.channel_id = $3",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((requester, words)) = asked.filter(|_| live) else {
+        return Ok(IconGate::NotUsable);
+    };
+    if momo_agent::is_guest_in_channel_in_tx(conn, workspace_id, channel_id, requester).await? {
+        return Ok(IconGate::Guest);
+    }
+    if !open {
+        return Ok(IconGate::Shut);
+    }
+    if let Err(refused) = take_icon_call_in_tx(conn, workspace_id, run_id, requester).await? {
+        return Ok(IconGate::Refused(refused));
+    }
+    Ok(IconGate::Draw {
+        words: words.unwrap_or_default(),
+        requester,
+    })
+}
+
 impl AgentWorker {
     fn door_run(&self, job: &ClaimedAgentJob, payload: &AgentJobPayload, run_id: Uuid) -> DoorRun {
         let now = chrono::Utc::now();
@@ -156,6 +262,11 @@ impl AgentWorker {
         run_id: Uuid,
         endpoint: &ProviderEndpoint,
     ) -> DoorOpen {
+        if self.config.app_icons {
+            if let Some(settled) = self.hosted_icon_turn(job, payload, run_id, endpoint).await {
+                return DoorOpen::Settled(settled);
+            }
+        }
         if !self.config.hosted_media_strict {
             return DoorOpen::Ordinary;
         }
@@ -183,6 +294,7 @@ impl AgentWorker {
                         run.workspace_id,
                         run.run_id,
                         run.agent_member_id,
+                        momo_messaging::MakeRequest::Expression,
                     )
                     .await?
                     {
@@ -231,12 +343,34 @@ impl AgentWorker {
     /// ADR-0240 D1 (#8158) — remember whether this turn's request came back with a picture. What people are told about
     /// an agent, never a part of the turn: a transaction of its own, and a failure is a log line.
     async fn note_drawing(&self, workspace_id: Uuid, run_id: Uuid, outcome: DrawingOutcome) {
+        self.note(workspace_id, run_id, DrawingPurpose::Expression, outcome)
+            .await;
+    }
+
+    /// [`Self::note_drawing`] for a request for app icon candidates, whichever road it took.
+    pub(crate) async fn note_icon_drawing(
+        &self,
+        workspace_id: Uuid,
+        run_id: Uuid,
+        outcome: DrawingOutcome,
+    ) {
+        self.note(workspace_id, run_id, DrawingPurpose::AppIcon, outcome)
+            .await;
+    }
+
+    async fn note(
+        &self,
+        workspace_id: Uuid,
+        run_id: Uuid,
+        purpose: DrawingPurpose,
+        outcome: DrawingOutcome,
+    ) {
         let noted = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(record_drawing_in_tx(
                 conn,
                 workspace_id,
                 run_id,
-                DrawingPurpose::Expression,
+                purpose,
                 outcome,
             ))
         })
@@ -249,19 +383,37 @@ impl AgentWorker {
     /// The door of a purpose is shut in this process: no agent is said to draw for it any more (ADR-0240 D1). One tenant
     /// transaction per workspace. Runs when the worker starts; the door is an environment value, so it cannot shut later.
     pub async fn close_shut_drawing_doors_once(&self) -> Result<u64, DbError> {
-        if self.config.hosted_media_strict {
-            return Ok(0);
-        }
-        let purpose = DrawingPurpose::Expression;
-        let mut conn = self.pool.acquire().await?;
-        let workspaces = workspaces_with_drawings(&mut conn, purpose).await?;
-        drop(conn);
+        let icons = self.config.app_icons && self.config.picture_road_open();
+        let handed_on = icons
+            && self.config.hermes.g4().is_ok()
+            && self.config.hermes.declares(HermesKind::AppIcon);
+        let doors = [
+            (
+                DrawingPurpose::Expression,
+                None,
+                self.config.hosted_media_strict,
+            ),
+            (DrawingPurpose::AppIcon, Some(DrawingRoad::Direct), icons),
+            (
+                DrawingPurpose::AppIcon,
+                Some(DrawingRoad::HandedOn),
+                handed_on,
+            ),
+        ];
         let mut closed = 0;
-        for workspace_id in workspaces {
-            closed += with_tenant_tx(&self.pool, workspace_id, move |conn| {
-                Box::pin(close_drawings_in_tx(conn, workspace_id, purpose))
-            })
-            .await?;
+        for (purpose, road, open) in doors {
+            if open {
+                continue;
+            }
+            let mut conn = self.pool.acquire().await?;
+            let workspaces = workspaces_with_drawings(&mut conn, purpose).await?;
+            drop(conn);
+            for workspace_id in workspaces {
+                closed += with_tenant_tx(&self.pool, workspace_id, move |conn| {
+                    Box::pin(close_drawings_in_tx(conn, workspace_id, purpose, road))
+                })
+                .await?;
+            }
         }
         Ok(closed)
     }
@@ -275,14 +427,33 @@ impl AgentWorker {
         run_id: Uuid,
         sentence: &str,
     ) -> Settlement {
+        self.hosted_door_say(job, payload, run_id, sentence, None, None)
+            .await
+    }
+
+    /// [`Self::hosted_door_sentence`] with the usage of a model that was called and, for app icon candidates, the card's
+    /// props: [`Self::commit_turn`] then binds the pictures this run wrote.
+    async fn hosted_door_say(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        sentence: &str,
+        usage: Option<ChatUsage>,
+        card: Option<Value>,
+    ) -> Settlement {
+        let mut props = crate::success_props(payload, run_id);
+        if let (Some(props), Some(Value::Object(card))) = (props.as_object_mut(), card) {
+            props.extend(card);
+        }
         match self
             .commit_turn(
                 job,
                 payload,
                 run_id,
                 Some(sentence.to_string()),
-                crate::success_props(payload, run_id),
-                None,
+                props,
+                usage,
                 crate::TurnOutcome::Succeeded,
                 None,
                 None,
@@ -307,6 +478,171 @@ impl AgentWorker {
                 .await;
                 Settlement::Failed
             }
+        }
+    }
+
+    /// A person asked the co-hosted Hermes for candidates of their own app icon (ADR-0240 D2 · D3, #8158): gate, one call,
+    /// one sheet, one message. `None` when this is no such request.
+    ///
+    /// Hermes is called **at most once per claim** and never again for a failure: every way it can go wrong ends in one
+    /// fixed sentence. A claim that died after the call is taken up by another, and [`app_icon::CALLS_PER_REQUEST`]
+    /// stops the third.
+    async fn hosted_icon_turn(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        endpoint: &ProviderEndpoint,
+    ) -> Option<Settlement> {
+        let workspace_id = job.workspace_id;
+        let agent = payload.agent_member_id;
+        let channel_id = payload.channel_id;
+        let writer = PictureWriter::new(self.config.api_internal_origin.as_deref())
+            .filter(|_| self.config.picture_road_open());
+        let open = writer.is_some();
+        let gate = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                icon_gate_in_tx(conn, workspace_id, run_id, agent, channel_id, open).await
+            })
+        })
+        .await;
+        let say =
+            |sentence: &'static str| self.hosted_door_sentence(job, payload, run_id, sentence);
+        let (words, requester) = match gate {
+            Ok(IconGate::Ordinary) => return None,
+            Ok(IconGate::Draw { words, requester }) => (words, requester),
+            Ok(IconGate::NotUsable) => {
+                self.settle_done(job.id, Some("hosted_door_run_not_usable"))
+                    .await;
+                return Some(Settlement::Skipped);
+            }
+            Ok(IconGate::Shut) => {
+                self.note_icon_drawing(workspace_id, run_id, DrawingOutcome::Closed)
+                    .await;
+                return Some(say(ICON_CLOSED_SENTENCE).await);
+            }
+            Ok(IconGate::Guest) => return Some(say(ICON_CLOSED_SENTENCE).await),
+            Ok(IconGate::Refused(IconRefused::Spent)) => {
+                return Some(say(ICON_FAILED_SENTENCE).await)
+            }
+            Ok(IconGate::Refused(_)) => return Some(say(ICON_LIMIT_SENTENCE).await),
+            Err(error) => {
+                return Some(
+                    self.settle_retryable(job, &format!("app icon gate failed: {error}"), endpoint)
+                        .await,
+                )
+            }
+        };
+        if let Some(settled) = self
+            .icon_call_forbidden(job, payload, run_id, endpoint)
+            .await
+        {
+            return Some(settled);
+        }
+        let reply = self
+            .delegation_call(workspace_id, agent, HermesKind::AppIcon, &words)
+            .await;
+        let (text, usage) = match reply {
+            HermesReply::Answer { text, usage, .. } => (text, usage),
+            HermesReply::Failed { code, .. } => {
+                tracing::info!(run_id = %run_id, code = code.as_str(), "app icon: no answer came");
+                // An answer too large to read may have been the picture.
+                if code != DelegateCode::PictureFailed {
+                    self.note_icon_drawing(workspace_id, run_id, DrawingOutcome::NoPicture)
+                        .await;
+                }
+                return Some(say(ICON_FAILED_SENTENCE).await);
+            }
+        };
+        let tell = |sentence: &'static str, card: Option<Value>| {
+            self.hosted_door_say(job, payload, run_id, sentence, usage, card)
+        };
+        let picture = match picture_of(HermesKind::AppIcon, &text) {
+            Ok(Some(picture)) => picture,
+            Err(DelegateCode::PictureFailed) => {
+                return Some(tell(ICON_FAILED_SENTENCE, None).await)
+            }
+            Ok(None) | Err(_) => {
+                self.note_icon_drawing(workspace_id, run_id, DrawingOutcome::NoPicture)
+                    .await;
+                return Some(tell(ICON_FAILED_SENTENCE, None).await);
+            }
+        };
+        let written = match &writer {
+            Some(writer) => {
+                writer
+                    .write(
+                        &self.pool,
+                        workspace_id,
+                        run_id,
+                        agent,
+                        picture.into_bytes(),
+                    )
+                    .await
+            }
+            None => return Some(tell(ICON_CLOSED_SENTENCE, None).await),
+        };
+        Some(match written {
+            Ok(written) if written.pictures == momo_messaging::AGENT_ICON_SHEET_PICTURES => {
+                self.note_icon_drawing(workspace_id, run_id, DrawingOutcome::Drew)
+                    .await;
+                tell(
+                    app_icon::CARD_SENTENCE,
+                    Some(app_icon::card_props(requester)),
+                )
+                .await
+            }
+            _ => tell(PICTURE_UPLOAD_FAILED_SENTENCE, None).await,
+        })
+    }
+
+    /// What every turn asks right before its model is called, asked here too because this turn never reaches that place
+    /// (`run_assembled_turn_loop`): the agent archived (ADR-0229 R18), the run over or past its deadline, somebody gone
+    /// from the conversation (#7790). Each ends as it ends there. Two of that place's questions have no answer here: a
+    /// conversation of two is never a private channel (#7794), and the key entitlement judges stored keys, while the
+    /// operator's own link has none (`ExternalSubscriptionOrSelfAuth`).
+    async fn icon_call_forbidden(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        endpoint: &ProviderEndpoint,
+    ) -> Option<Settlement> {
+        let failed = match self.agent_archived(job, payload).await {
+            Ok(true) => return Some(self.settle_agent_archived(job, payload).await),
+            Ok(false) => None,
+            Err(error) => Some(error),
+        };
+        let failed = match failed {
+            Some(error) => Some(error),
+            None => match Box::pin(self.reverify_pre_send_guard(
+                job.workspace_id,
+                payload.channel_id,
+                payload.agent_member_id,
+                run_id,
+                payload.approved_by.or(payload.author_member_id),
+                false,
+                None,
+                None,
+            ))
+            .await
+            {
+                Ok(PreSendGuardVerdict::Allowed) => None,
+                Ok(PreSendGuardVerdict::SilentStop(reason)) => {
+                    self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                        .await;
+                    self.settle_done(job.id, Some(reason)).await;
+                    return Some(Settlement::Skipped);
+                }
+                Err(error) => Some(error),
+            },
+        };
+        match failed {
+            None => None,
+            Some(error) => Some(
+                self.settle_retryable(job, &format!("app icon pre-send check: {error}"), endpoint)
+                    .await,
+            ),
         }
     }
 
@@ -399,11 +735,6 @@ impl AgentWorker {
             }
         })
         .await;
-        // Another code is a picture that came and could not be used: that says nothing against the agent.
-        if card.code == generation_failed().code && finished.is_ok() {
-            self.note_drawing(workspace_id, run_id, DrawingOutcome::NoPicture)
-                .await;
-        }
         match finished {
             Ok(Finished::Card(raised)) => {
                 tracing::info!(
@@ -457,10 +788,10 @@ impl AgentWorker {
         endpoint: &ProviderEndpoint,
     ) -> Landed {
         let opened = door::open(answer);
-        // Asked for a picture and answered in words. A photo without a request may be just talk about the photo.
-        if turn == DoorTurn::Words
-            && opened.picture == door::Picture::None
-            && !matches!(opened.block, Block::Request(_))
+        // Asked for a picture and no picture came. A photo without a request may be just talk about the photo, and a
+        // picture that came and was lost on this side (the assembler, the card) says nothing against the agent.
+        if opened.picture == door::Picture::None
+            && (turn == DoorTurn::Words || matches!(opened.block, Block::Request(_)))
         {
             self.note_drawing(job.workspace_id, run_id, DrawingOutcome::NoPicture)
                 .await;
@@ -645,8 +976,10 @@ impl AgentWorker {
     /// * [`ProviderError::TimedOut`] — the provider may well have made the picture and simply not
     ///   returned it in time, and every attempt asks for a new one: the attempts are capped at
     ///   [`DOOR_MAX_ATTEMPTS`] (Medium-2), the last of them ending as the same closed card.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn hosted_door_provider_failed(
         &self,
+        turn: DoorTurn,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
@@ -655,8 +988,11 @@ impl AgentWorker {
         endpoint: &ProviderEndpoint,
     ) -> Option<Settlement> {
         use crate::provider::ProviderError;
-        self.note_drawing(job.workspace_id, run_id, DrawingOutcome::NoPicture)
-            .await;
+        // A photo may have been just talk, and an answer too large to read may have been the picture.
+        if turn == DoorTurn::Words && !matches!(error, ProviderError::BodyTooLarge { .. }) {
+            self.note_drawing(job.workspace_id, run_id, DrawingOutcome::NoPicture)
+                .await;
+        }
         let run = self.door_run(job, payload, run_id);
         match error {
             ProviderError::BodyTooLarge { .. } => {

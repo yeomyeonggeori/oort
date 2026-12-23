@@ -461,6 +461,11 @@ pub struct SendMessageRequest {
     /// may not send it (R12's allow-list).
     #[serde(default)]
     pub expression_make: Option<bool>,
+    /// ADR-0240 D2 (#8158) — the same request for candidates of the sender's own app icon, to the co-hosted Hermes or the
+    /// workspace's helper in a 1:1 DM. Judged like `expressionMake`, never sent with it, refused with a coded 400
+    /// `app_icon_make_not_allowed` (also while this server makes none). Stored as the server-owned `props.appIconMake`.
+    #[serde(default)]
+    pub app_icon_make: Option<bool>,
 }
 
 /// The `harnessRefine` block on [`SendMessageRequest`] (ADR-0158 D1~D4).
@@ -3948,6 +3953,9 @@ pub struct PictureMakersResponse {
 pub struct PictureMakerDto {
     pub agent_member_id: String,
     pub makes: Makes,
+    /// `for=app_icon`: whom the helper hands it on to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via_agent_member_id: Option<String>,
 }
 
 /// What this server can honestly say about an agent and a kind of picture.

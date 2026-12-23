@@ -8,6 +8,7 @@
 //! | `nothing_but_the_answer_to_people_reads_the_signal` | no judgement in the source names the table or its reader | a caller anywhere else |
 //! | `yes_is_only_what_happened_lately_over_this_connection` | the three words, and every way back to `unknown` | a condition of `drew_lately_in_tx`, `expression_road` |
 //! | `only_agents_the_caller_may_call_are_named_and_a_guest_is_refused` | the roster, somebody's own agent, suspended and archived ones, guests, agents, connections | the filters of `makers::list` |
+//! | `an_app_icon_has_two_roads_and_the_helper_says_whose_connection_draws` | ADR-0240 D1 for `app_icon` | `helper_in_tx`, `helper_drew_lately_in_tx`, the switch |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`):
 //! `cargo test -p momo-server --test makers_pg -- --include-ignored --test-threads=1`
@@ -46,6 +47,8 @@ async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
 struct World {
     http: reqwest::Client,
     base: String,
+    /// The same server where app icons are made.
+    icons: String,
     su: PgPool,
     ws: Uuid,
     admin: (Uuid, String),
@@ -59,6 +62,14 @@ async fn world() -> World {
     World {
         http: reqwest::Client::new(),
         base: start_server(momo_app_pool().await, ServerOptions::default()).await,
+        icons: start_server(
+            momo_app_pool().await,
+            ServerOptions {
+                app_icons: true,
+                ..ServerOptions::default()
+            },
+        )
+        .await,
         admin: seed_human(&su, ws, "admin", "admin").await,
         me: seed_human(&su, ws, "member", "me").await,
         su,
@@ -94,6 +105,29 @@ impl World {
         rows.iter()
             .find(|row| row["agentMemberId"] == json!(agent))
             .map_or(Value::Null, |row| row["makes"].clone())
+    }
+
+    /// The row of `agent` for `for=app_icon`; `Null` when it is not named.
+    async fn icon(&self, who: &str, agent: Uuid) -> Value {
+        let url = format!(
+            "{}/v1/workspaces/{}/{PATH}?for=app_icon",
+            self.icons, self.ws
+        );
+        let body: Value = self
+            .http
+            .get(url)
+            .bearer_auth(who)
+            .send()
+            .await
+            .expect("send")
+            .json()
+            .await
+            .expect("json");
+        let rows = body["agents"].as_array().expect("agents");
+        rows.iter()
+            .find(|row| row["agentMemberId"] == json!(agent))
+            .cloned()
+            .unwrap_or(Value::Null)
     }
 
     async fn sql(&self, statement: &str) {
@@ -309,6 +343,23 @@ async fn only_agents_the_caller_may_call_are_named_and_a_guest_is_refused() {
     ))
     .await;
     assert_eq!(w.told(&w.me.1, hermes).await, "unknown");
+    // An agent that acts with its owner's apps, and somebody's own outside connection, answer to that person alone
+    // whatever their stored scope says (security review of #8158, Low 1).
+    for column in ["connector_owner_human_id", "personal_external_owner_id"] {
+        w.sql(&format!(
+            "UPDATE agent SET classification_status = 'pending', classification = NULL, classification_source = NULL, \
+                    classification_pending_reason = 'missing_evidence', classified_at = NULL, {column} = '{}' WHERE member_id = '{hermes}'",
+            w.admin.0
+        ))
+        .await;
+        assert_eq!(w.told(&w.me.1, hermes).await, Value::Null, "{column}");
+        assert_eq!(w.told(&w.admin.1, hermes).await, "unknown", "{column}");
+        w.sql(&format!(
+            "UPDATE agent SET {column} = NULL WHERE member_id = '{hermes}'"
+        ))
+        .await;
+    }
+    assert_eq!(w.told(&w.me.1, hermes).await, "unknown");
 
     let (_, guest) = seed_human(&w.su, w.ws, "guest", "guest").await;
     let bearer = seed_generic_agent_bearer(&w.su, w.ws, hermes).await;
@@ -317,4 +368,77 @@ async fn only_agents_the_caller_may_call_are_named_and_a_guest_is_refused() {
         assert_eq!(status, 403, "{body}");
         assert!(body.get("agents").is_none());
     }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0240 D1)"]
+async fn an_app_icon_has_two_roads_and_the_helper_says_whose_connection_draws() {
+    let _guard = test_lock().await;
+    let w = world().await;
+    let me = &w.me.1;
+    let (ws, admin) = (w.ws, w.admin.0);
+    let helper = momo_db::with_tenant_tx(&w.su, ws, move |conn| {
+        Box::pin(
+            async move { momo_workspace_actions::team_ai::enable_in_tx(conn, ws, admin).await },
+        )
+    })
+    .await
+    .expect("the helper");
+    let outside = seed_managed_agent(&w.su, ws, admin, "runner").await.id;
+    assert_eq!(
+        w.icon(me, helper).await["makes"],
+        "no",
+        "nobody to hand it to"
+    );
+    let hermes = seed_cohosted_agent(&w.su, ws, admin, "hermes").await.id;
+    w.sql("UPDATE agent_provider_pin SET updated_at = now() - interval '40 days'")
+        .await;
+    assert_eq!(w.icon(me, outside).await["makes"], "no");
+    assert_eq!(
+        w.icon(me, helper).await,
+        json!({"agentMemberId": helper, "makes": "unknown", "viaAgentMemberId": hermes})
+    );
+    assert_eq!(
+        w.icon(me, hermes).await,
+        json!({"agentMemberId": hermes, "makes": "unknown"})
+    );
+
+    // An expression is no proof; each road's own icon is, and only its own.
+    w.drew(hermes, "drew", "expression", "1 hour").await;
+    assert_eq!(w.icon(me, hermes).await["makes"], "unknown");
+    w.drew(hermes, "drew", "app_icon", "1 hour").await;
+    assert_eq!(w.icon(me, hermes).await["makes"], "yes");
+    assert_eq!(
+        w.icon(me, helper).await["makes"],
+        "unknown",
+        "it never handed one on"
+    );
+    w.drew(helper, "drew", "app_icon", "1 hour").await;
+    assert_eq!(w.icon(me, helper).await["makes"], "yes");
+    w.sql(&format!(
+        "UPDATE agent_provider_pin SET updated_at = now() - interval '1 minute' WHERE agent_member_id = '{hermes}'"
+    ))
+    .await;
+    for agent in [helper, hermes] {
+        assert_eq!(
+            w.icon(me, agent).await["makes"],
+            "unknown",
+            "another connection"
+        );
+    }
+    // A second Hermes: whom it would go to is a guess. The bag switched off: there is no road.
+    let second = seed_cohosted_agent(&w.su, ws, admin, "hermes2").await.id;
+    assert_eq!(
+        w.icon(me, helper).await,
+        json!({"agentMemberId": helper, "makes": "no"})
+    );
+    w.sql(&format!(
+        "DELETE FROM agent_provider_pin WHERE agent_member_id = '{second}'"
+    ))
+    .await;
+    w.sql(&format!(
+        "UPDATE workspace SET settings = settings || '{{\"team_ai_roles\": {{\"hermes\": false}}}}' WHERE id = '{ws}'"
+    ))
+    .await;
+    assert_eq!(w.icon(me, helper).await["makes"], "no");
 }
