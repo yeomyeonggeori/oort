@@ -1,10 +1,8 @@
 import {
-  CHANNEL_COPY_GROUP_KEY,
   CHANNEL_LEAVE_KEY,
   DM_CLOSE_KEY,
   channelCopyIdKey,
   channelCopyNameKey,
-  channelLeaveConfirmBodyKey,
 } from '@momo/core/features/channels/model';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
@@ -18,7 +16,7 @@ import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import React from 'react';
 import {Animated, Dimensions, Image, StyleSheet} from 'react-native';
 
-import {CONV_ICONS, SHEET_ICONS} from '../src/design/icons';
+import {CONV_ICONS} from '../src/design/icons';
 import {EASE_OUT, LAYER_POP_MS, LAYER_PUSH_MS} from '../src/design/motion';
 import {FixedScheme} from '../src/design/theme';
 import {TOUCH_TARGET} from '../src/design/tokens';
@@ -174,7 +172,7 @@ function motionOff() {
 /** 정보 페이지의 큰 얼굴(시안 가 `.hero`). */
 const INFO_FACE = 92;
 
-/** 「더 보기」 시트를 연다 — 복사 셋과 떠나는 행동이 그 안에 있다(#8126). */
+/** 「더 보기」 메뉴를 연다 — 복사 셋과 떠나는 행동이 그 안에 있다(#8126). */
 const openMore = () => fireEvent.press(screen.getByTestId('conversation-info-more'));
 
 /** 페이지와 「더 보기」가 **그린 순서대로**의 행 이름(`conversation-info-` 뒤). */
@@ -431,8 +429,6 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     expect(screen.getByTestId('conversation-info-copy-link')).toHaveTextContent(koFormat(copyLinkActionKey(false)));
     expect(screen.getByTestId('conversation-info-copy-id')).toHaveTextContent(koFormat(channelCopyIdKey(false)));
     expect(screen.getByTestId('conversation-info-close-dm')).toHaveTextContent(koFormat(DM_CLOSE_KEY));
-    // 복사 카드는 코어의 제목 하나를 이고 선다.
-    expect(within(screen.getByTestId('conversation-info-copy')).getByText(koFormat(CHANNEL_COPY_GROUP_KEY))).toBeTruthy();
   });
 
   it('DM: 닫기를 내밀지 않으면(`closeOffered` 거짓) 「목록에서 숨기기」가 없다 — 나머지는 그대로다', () => {
@@ -529,8 +525,8 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     }
     expect(pressed).toEqual(['mute', 'copy-name', 'copy-link', 'copy-id', 'close-dm']);
     expect(props.onClose).not.toHaveBeenCalled();
-    // 복사는 시트가 남아 영수증을 말하고, 떠나는 행동은 시트가 먼저 내려간다 — 확인과 실패는 페이지가 말한다.
-    expect(screen.queryByTestId('conversation-info-more-sheet')).toBeNull();
+    // 메뉴는 남아 영수증 · 확인 · 실패를 스스로 말한다(#8126).
+    expect(screen.getByTestId('conversation-info-more-sheet')).toBeTruthy();
   });
 
   it('왕복 중에도 현재 알림 상태를 유지하고 busy 를 말한다 — 잠그거나 흐리게 하지 않는다', () => {
@@ -539,7 +535,7 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     expect(mute.props.accessibilityState).toMatchObject({checked: true});
     expect(mute.props.accessibilityState).toMatchObject({busy: true, disabled: false});
     openMore();
-    expect(screen.getByTestId('conversation-info-close-dm').props.accessibilityState).toMatchObject({busy: false});
+    expect(screen.getByTestId('conversation-info-close-dm').props.accessibilityState?.busy ?? false).toBe(false);
   });
 
   it('복사 영수증은 코어의 「복사됨」 낱말이고 그 줄만 바뀐다 — 페이지는 그대로다', () => {
@@ -562,7 +558,7 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     expect(screen.queryByTestId('conversation-info-error')).toBeNull();
   });
 
-  it('페이지의 카드는 모두 앞 아이콘을 갖고 「더 보기」의 카드는 모두 갖지 않는다 — 한 표면 안에서 섞지 않는다(§4)', () => {
+  it('페이지의 카드도 「더 보기」의 줄도 모두 앞 아이콘을 갖는다 (#8126)', () => {
     renderPage({
       peer: AGENT_MEMBER,
       title: '달무리 도우미',
@@ -574,12 +570,7 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     }
     openMore();
     for (const key of ['copy-name', 'copy-link', 'copy-id', 'close-dm']) {
-      expect([key, screen.queryByTestId(`conversation-info-${key}-lead`) === null]).toEqual([key, true]);
-    }
-    for (const key of ['copy-name', 'copy-link', 'copy-id']) {
-      const glyphs = within(screen.getByTestId(`conversation-info-${key}`))
-        .UNSAFE_queryAllByType(Image)
-        .filter(node => node.props.source === SHEET_ICONS.copy);
+      const glyphs = within(screen.getByTestId(`conversation-info-${key}`)).UNSAFE_queryAllByType(Image);
       expect([key, glyphs.length]).toEqual([key, 1]);
     }
   });
@@ -655,16 +646,14 @@ describe('정보 페이지 — 채널 나가기의 확인 단계 (#4319)', () =>
       ...over,
     });
 
-  it('확인 단계는 코어 문장 그대로이고, 항목 카드는 사라진다 — 머리·히어로는 그대로다', () => {
+  it('확인은 「더 보기」 메뉴 안의 물음 하나 · 한 줄 · 단추 둘이다 — 페이지는 뒤에 그대로다', () => {
     confirming();
     expect(screen.getByTestId('conversation-info-leave-confirm-headline')).toHaveTextContent(
       ko.formatMessage('timeline.channelLeave.title'),
     );
-    expect(screen.getByTestId('conversation-info-leave-confirm-detail')).toHaveTextContent(
-      ko.formatMessage(channelLeaveConfirmBodyKey('public'), {name: 'general'}),
-    );
+    expect(screen.getByTestId('conversation-info-leave-confirm-detail')).toHaveTextContent(ko.formatMessage('mobile.moreMenu.leavePublic'));
     expect(screen.getByTestId('conversation-info-leave-confirm-button')).toHaveTextContent(koFormat(CHANNEL_LEAVE_KEY));
-    expect(rowKeys()).toEqual([]);
+    expect(rowKeys()).toEqual(['mute-toggle']);
     expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('general');
     expect(screen.getByTestId('conversation-info-back')).toBeTruthy();
   });

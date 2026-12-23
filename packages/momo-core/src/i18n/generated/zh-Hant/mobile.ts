@@ -276,6 +276,36 @@ export const catalog: MessageCatalog = {
       "value": "至少2字"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "交辦"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "提及"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "訊息"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "個人檔案"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 0,
@@ -577,6 +607,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "取消"
+    }
+  ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "需要重新邀請才能加入。如果你是最後一位成員，頻道會被封存。"
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "需要管理員重新新增才能加入。"
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "關閉通知"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "開啟通知"
     }
   ],
   "mobile.profile.addAgentBlocked": [

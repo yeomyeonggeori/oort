@@ -4,14 +4,11 @@ import type {
   ChannelActionKey,
 } from '@momo/core/features/channels/actionModel';
 import type {ChannelMediaItem} from '@momo/core/features/attachments/channelMedia';
-import {
-  channelLeaveConfirmBodyKey,
-} from '@momo/core/features/channels/model';
 import {roleLabel, type RoleLabels} from '@momo/core/features/directory/model';
 import type {StatusDot as PeerStatus} from '@momo/core/features/presence/statusDot';
 import {memberFor, memberNameParts, missingMemberLabelKey, type Directory} from '@momo/core/features/workspace/directory';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Animated,
   Image,
@@ -19,7 +16,6 @@ import {
   Text,
   useWindowDimensions,
   View,
-  type FlatList,
   type LayoutChangeEvent,
   type ListRenderItemInfo,
   type ViewToken,
@@ -28,7 +24,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {AVATAR_INITIAL_MAX_SCALE, EmptyState, ErrorState, HEAD_MAX_SCALE, Screen, Sentence} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICON_SIZE, HOME_ICONS, MENU_ICONS} from '../../design/icons';
 import {BackCircle} from '../../design/SheetChrome';
-import {CONFIRM_ARM_MS, ConfirmStep, GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
+import {GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -59,10 +55,9 @@ import {HuddleQuickAction} from '../huddle/HuddleQuickAction';
 import {useOnline} from '../inbox/useOnline';
 import {faceSquareRadius, useFaceRing} from '../profile/ProfileFace';
 import {Avatar, avatarInitialMetrics} from './Avatar';
-import {DmLeaveConfirm} from '../sidebar/DmLeaveConfirm';
 import type {DmLeaveStepView} from '../sidebar/useChannelRowActions';
-import {ConversationInfoMoreSheet} from './ConversationInfoMoreSheet';
 import {DmAgentAddSheet, type DmAgentAdd} from './DmAgentAddSheet';
+import {MoreMenu, useActionRows, type MenuOrigin} from './MoreMenu';
 
 // =============================================================================
 // 대화·채널 정보 페이지 (#4319, owner 10-27 — 머리 가운데 이름·상태 알약이 여는 곳).
@@ -72,8 +67,8 @@ import {DmAgentAddSheet, type DmAgentAdd} from './DmAgentAddSheet';
 // 벗긴다(대화는 밑에 남는다 — 안쪽 `EdgeSwipeBack` 이 바깥을 무장 해제한다). 고정 목록(`PinListPanel`)처럼 대화 화면의 지역 상태로 서고, 층은 JSX 순서다.
 //
 //   얼굴 · 이름 · 상태(DM) 또는 `#` 얼굴 · 부제 · 주제(채널)
-//   빠른 동작    허들 · 검색 · 알림 · 더 보기 — 되는 것만 선다(#8126, owner 12-23)
-//   줄           [에이전트: 관리하는 사람 · 에이전트 정보 ›] · 고정한 메시지 › · 에이전트 추가 ›(DM) · 멤버 추가 ›(채널)
+//   빠른 동작    [다른 대화에서 열었으면 메시지] · 허들 · 검색 · 알림 · 더 보기 — 되는 것만 선다(#8126, owner 12-23)
+//   줄           [에이전트: 관리하는 사람 · 에이전트 정보 ›] · 이메일(사람) · 고정한 메시지 › · 에이전트 추가 ›(DM) · 멤버 추가 ›(채널)
 //   사진 · 동영상  세 칸 격자. 제목은 내려 읽는 동안 위에 붙고, 사진은 누른 칸에서 자라며 열리고 그 칸으로 닫힌다
 //
 // 사람 · 에이전트(코메토) · 채널이 같은 페이지 · 같은 부품이다. 파일 · 링크는 서버에 목록이 없어 자리도 세우지 않는다.
@@ -81,8 +76,8 @@ import {DmAgentAddSheet, type DmAgentAdd} from './DmAgentAddSheet';
 // ## 항목은 이 파일이 정하지 않는다
 //
 // 알림·복사·숨기기·나가기는 부르는 쪽이 코어 표(`conversationInfoActionItems`)의 답을 그대로 넘기고 여기는 **그리기만** 한다 — 낱말·차례·위험색·진행 낱말·
-// 복사 영수증(「복사됨」)·내밀지 말지(`canLeaveChannel`·`dmCloseOffered`)가 모두 코어의 것이다. 알림은 빠른 동작이, 나머지는 「더 보기」 시트
-// (`ConversationInfoMoreSheet`)가 그린다. 나가기의 확인 단계와 실패 문장은 이 페이지가 말한다.
+// 복사 영수증(「복사됨」)·내밀지 말지(`canLeaveChannel`·`dmCloseOffered`)가 모두 코어의 것이다. 알림은 빠른 동작이, 나머지는 「더 보기」 메뉴
+// (`MoreMenu`, 대화 머리 ⋮ 와 같은 것)가 그린다. 나가기의 확인 단계도 그 메뉴 안이다.
 // 이 페이지는 훅의 **둘째 인스턴스**를 읽는다(화면이 든다): 훅은 시트 쪽 이름(`active`)을 쥐는데, 정보 페이지의 복사 영수증·알림 실패·나가기 확인이 ⋮ 시트를
 // 띄우면 안 된다. 그래서 `active` 를 그리는 데 안 쓰고 `copied`·`error`·`isPending`·`confirmingLeave`·`leave` 만 읽는다.
 //
@@ -91,7 +86,7 @@ import {DmAgentAddSheet, type DmAgentAdd} from './DmAgentAddSheet';
 //
 // ## 이 페이지의 카드는 모두 앞 아이콘을 갖는다 (`phone-sheets.md` §4)
 //
-// 한 표면의 카드는 모두 앞 아이콘을 갖거나 모두 갖지 않는다. 「더 보기」 시트는 다른 표면이라 ⋮ 시트와 같은 문법(앞 아이콘 없음)이다.
+// 한 표면의 카드는 모두 앞 아이콘을 갖거나 모두 갖지 않는다. 「더 보기」 메뉴의 줄도 모두 갖는다.
 // =============================================================================
 
 /** 보조기술이 이 페이지의 얼굴(`#` 표지)에 주는 이름. 눈으로 보는 표지라 낭독은 이름·부제가 말하고, 비공개만 낱말을 더한다. */
@@ -145,6 +140,11 @@ export interface ConversationInfoPageProps {
     channelId: string;
     onOpen: () => void;
   };
+  /** 빠른 동작 「메시지」 — 다른 대화에서 연 1:1 프로필(`PersonProfilePage`)만 준다. 그 대화 안에서 연 페이지에는 할 일이 없다. */
+  onMessage?: () => void;
+  messageBusy?: boolean;
+  /** 그 사람의 이메일. 부르는 쪽이 코어 `profileEmail` 로 거른 값이다(게스트 시점에서는 없다, #5780). */
+  email?: string;
   /** 빠른 동작 「검색」 — 이 대화 안에서 찾기. 주지 않으면 서지 않는다. */
   onOpenSearch?: () => void;
   /** 「고정한 메시지」 줄. `count`가 `null`이면 아직 모른다 — 세지 않고 줄만 선다. */
@@ -226,6 +226,9 @@ function InfoBody({
   onEnlargeAvatar,
   onAddMember,
   media,
+  onMessage,
+  messageBusy = false,
+  email,
   onOpenSearch,
   pins,
   huddle,
@@ -242,8 +245,10 @@ function InfoBody({
   const leaveGoing = dmLeave?.pending === true;
   // 「대화 나가기」 요청이 가는 동안 ‹ · escape 는 아무 일도 하지 않는다(요청은 이미 나갔다, 끝나면 영수증이 선다).
   const goBack = leaveGoing ? noop : closeLayer ?? onClose;
-  const [sheet, setSheet] = useState<'more' | 'add-agent' | null>(null);
-  const closeSheet = useCallback(() => setSheet(null), []);
+  const [addingAgent, setAddingAgent] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOrigin, setMoreOrigin] = useState<MenuOrigin | null>(null);
+  const moreRef = useRef<View>(null);
   const [dmPending, setDmPending] = useState<string | null>(null);
   const [dmError, setDmError] = useState<string | null>(null);
   const removeAgent = async (id: string) => {
@@ -254,12 +259,9 @@ function InfoBody({
     finally { setDmPending(null); }
   };
 
-  // 확인 단계(채널 나가기 · 대화 나가기)가 서면 맨 위로 — 사진까지 내려 읽던 자리나 가장 큰 글자에서 단계의 제목이 위로 밀려 안 보이지 않게.
-  const listRef = useRef<FlatList<InfoRow>>(null);
-  const confirming = dmLeave !== null || confirmingLeave;
-  useEffect(() => {
-    if (confirming) listRef.current?.scrollToOffset?.({offset: 0, animated: false});
-  }, [confirming]);
+  // 나가기의 확인도 「더 보기」 메뉴 안이다(#8126). 훅이 확인 단계를 세우면(누른 뒤 예약을 세는 동안 메뉴를 닫았어도) 메뉴가 그것을 말한다.
+  const menuOpen = moreOpen || confirmingLeave || dmLeave !== null;
+  const actions = useActionRows(isPending, onRun, 'conversation-info');
 
   // ---- 사진 · 동영상 -----------------------------------------------------------------
   const feed = useChannelMediaFeed({
@@ -284,7 +286,7 @@ function InfoBody({
 
   const tileGap = space.xs / 2;
   const cellSize = channelMediaCellSize(width, tileGap);
-  const showMedia = media !== undefined && !feed.surfaceDisabled && !confirming;
+  const showMedia = media !== undefined && !feed.surfaceDisabled;
   const rows = useMemo<InfoRow[]>(() => {
     if (!showMedia) return [];
     const state: MediaState | null = accessRevoked
@@ -416,8 +418,38 @@ function InfoBody({
     />
   );
 
+  const moreAction = (
+    <QuickAction
+      ref={moreRef}
+      icon={HOME_ICONS.more}
+      iconSize={HOME_ICON_SIZE.more}
+      label={formatMessage('mobile.profile.more')}
+      onPress={() => {
+        // 메뉴는 누른 동그라미에서 자란다. 재기는 바로 답한다 — 답하지 않으면 메뉴만 선다.
+        setMoreOrigin(null);
+        moreRef.current?.measureInWindow?.((x, y, w, h) => {
+          if (h > 0) setMoreOrigin({anchor: {x, y, width: w, height: h}, held: moreAction});
+        });
+        setMoreOpen(true);
+      }}
+      testID="conversation-info-more"
+    />
+  );
   const quickActions = (
     <QuickActions>
+      {onMessage !== undefined ? (
+        <QuickAction
+          icon={CONV_ICONS.message}
+          iconSize={CONV_ICON_SIZE.message}
+          label={formatMessage('mobile.faceCard.message')}
+          accessibilityLabel={formatMessage(messageBusy ? 'directory.profile.messageBusy' : 'directory.profile.message')}
+          busy={messageBusy}
+          onPress={() => {
+            if (!messageBusy) onMessage();
+          }}
+          testID="conversation-info-message"
+        />
+      ) : null}
       {huddle !== undefined ? (
         <HuddleQuickAction
           channelId={huddle.channelId}
@@ -450,25 +482,20 @@ function InfoBody({
         />
       ) : null}
       {rest.length > 0 ? (
-        <QuickAction
-          icon={HOME_ICONS.more}
-          iconSize={HOME_ICON_SIZE.more}
-          label={formatMessage('mobile.profile.more')}
-          onPress={() => setSheet('more')}
-          testID="conversation-info-more"
-        />
+        moreAction
       ) : null}
     </QuickActions>
   );
 
   const sections = (
     <>
-      {error !== null ? (
+      {/* 메뉴가 선 동안의 실패는 메뉴가 말한다. */}
+      {error !== null && !menuOpen ? (
         <Sentence accessibilityRole="alert" style={styles.error} testID="conversation-info-error">
           {error}
         </Sentence>
       ) : null}
-      {isAgent || pins !== undefined || canAddAgent || (!isDm && onAddMember !== undefined) ? (
+      {isAgent || email !== undefined || pins !== undefined || canAddAgent || (!isDm && onAddMember !== undefined) ? (
         <GroupCard inset="icon" testID="conversation-info-doors">
           {isAgent ? (
             <ListRow
@@ -490,6 +517,14 @@ function InfoBody({
               testID="conversation-info-agent-open"
             />
           ) : null}
+          {email !== undefined ? (
+            <ListRow
+              leading={<RowIcon source={PROFILE_ICONS.mail} />}
+              title={formatMessage('directory.profile.emailLabel')}
+              value={email}
+              testID="conversation-info-email"
+            />
+          ) : null}
           {pins !== undefined ? (
             <ListRow
               leading={<RowIcon source={PROFILE_ICONS.pin} />}
@@ -505,7 +540,7 @@ function InfoBody({
               leading={<RowIcon source={PROFILE_ICONS.userPlus} />}
               title={formatMessage('hostedAgents.quickAdd.mentionAddRow')}
               accessory="chevron"
-              onPress={() => setSheet('add-agent')}
+              onPress={() => setAddingAgent(true)}
               testID="conversation-info-add-agent"
             />
           ) : null}
@@ -543,32 +578,6 @@ function InfoBody({
       ) : null}
     </>
   );
-
-  const confirmStep = dmLeave !== null && onConfirmDmLeave && onCancelDmLeave ? (
-    <DmLeaveConfirm
-      step={dmLeave}
-      onConfirm={onConfirmDmLeave}
-      onCancel={onCancelDmLeave}
-      testID="conversation-info-dm-leave-confirm"
-    />
-  ) : confirmingLeave ? (
-    <ConfirmStep
-      testID="conversation-info-leave-confirm"
-      confirmArmMs={CONFIRM_ARM_MS}
-      headline={formatMessage('timeline.channelLeave.title')}
-      detail={formatMessage(channelLeaveConfirmBodyKey(kind), {name: title})}
-      error={leave.error}
-      errorTestID="conversation-info-leave-error"
-      confirmLabel={formatMessage('timeline.channelLeave.confirm')}
-      pendingLabel={formatMessage('timeline.channelLeave.busy')}
-      cancelLabel={formatMessage('timeline.channelLeave.cancel')}
-      pending={leave.pending}
-      onCancel={onCancelLeave}
-      onConfirm={onConfirmLeave}
-      cancelTestID="conversation-info-leave-cancel"
-      confirmTestID="conversation-info-leave-confirm-button"
-    />
-  ) : null;
 
   const renderRow = ({item: row, index}: ListRenderItemInfo<InfoRow>): React.JSX.Element | null => {
     if (media === undefined) return null;
@@ -655,7 +664,6 @@ function InfoBody({
         </View>
         <View ref={windowRef} collapsable={false} style={styles.root}>
           <Animated.FlatList<InfoRow>
-            ref={listRef}
             data={rows}
             extraData={viewableKeys}
             keyExtractor={rowKey}
@@ -672,12 +680,8 @@ function InfoBody({
             ListHeaderComponent={
               <View style={styles.content}>
                 {hero}
-                {confirmStep ?? (
-                  <>
-                    {quickActions}
-                    {sections}
-                  </>
-                )}
+                {quickActions}
+                {sections}
               </View>
             }
             ListFooterComponent={
@@ -697,19 +701,32 @@ function InfoBody({
         </View>
       </Screen>
 
-      {sheet === 'more' ? (
-        <ConversationInfoMoreSheet
-          title={title}
-          kind={kind}
-          items={rest}
-          isPending={isPending}
-          error={error}
-          onRun={onRun}
-          onClose={closeSheet}
-        />
-      ) : null}
-      {sheet === 'add-agent' && dmAgentAdd !== undefined ? (
-        <DmAgentAddSheet add={dmAgentAdd} directory={directory} onClose={closeSheet} />
+      <MoreMenu
+        open={menuOpen}
+        origin={moreOrigin}
+        end
+        near={actions(rest, ['copy-name', 'copy-link', 'copy-id', 'close-dm', 'leave', 'leave-dm'])}
+        confirm={
+          dmLeave !== null && onConfirmDmLeave && onCancelDmLeave
+            ? {kind: 'dm', step: dmLeave, onConfirm: onConfirmDmLeave, onCancel: onCancelDmLeave}
+            : confirmingLeave
+              ? {kind: 'channel', channelKind: kind, ...leave, onConfirm: onConfirmLeave, onCancel: onCancelLeave}
+              : null
+        }
+        error={error}
+        accessibilityLabel={formatMessage('mobile.profile.more')}
+        dismissLabel={formatMessage('mobile.profile.moreClose')}
+        prefix="conversation-info-more"
+        confirmPrefix="conversation-info"
+        testID="conversation-info-more-sheet"
+        onClose={() => {
+          setMoreOpen(false);
+          if (dmLeave !== null) onCancelDmLeave?.();
+          else if (confirmingLeave) onCancelLeave();
+        }}
+      />
+      {addingAgent && dmAgentAdd !== undefined ? (
+        <DmAgentAddSheet add={dmAgentAdd} directory={directory} onClose={() => setAddingAgent(false)} />
       ) : null}
       {media !== undefined && !accessRevoked && viewing !== null && viewerImages.length > 0 ? (
         <AttachmentViewer

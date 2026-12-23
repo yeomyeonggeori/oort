@@ -79,5 +79,14 @@
   "mobile.profile.moreClose": "關閉更多",
   "mobile.profile.addAgentClose": "關閉新增代理",
   "mobile.profile.addAgentLead": "選擇後名稱會填入輸入框。傳送訊息時會先徵求對方同意。",
-  "mobile.profile.addAgentBlocked": "有尚未傳送的訊息。請傳送或清除後再選擇。"
+  "mobile.profile.addAgentBlocked": "有尚未傳送的訊息。請傳送或清除後再選擇。",
+  "mobile.moreMenu.mute": "關閉通知",
+  "mobile.moreMenu.unmute": "開啟通知",
+  "mobile.moreMenu.leavePublic": "需要管理員重新新增才能加入。",
+  "mobile.moreMenu.leavePrivate": "需要重新邀請才能加入。如果你是最後一位成員，頻道會被封存。",
+  "mobile.faceCard.message": "訊息",
+  "mobile.faceCard.mention": "提及",
+  "mobile.faceCard.delegate": "交辦",
+  "mobile.faceCard.profile": "個人檔案",
+  "mobile.faceCard.settings": "設定"
 }

@@ -1,12 +1,10 @@
-import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject} from 'react';
+import React, {createContext, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject} from 'react';
 import {
   AccessibilityInfo,
   Animated,
   findNodeHandle,
   Image,
   Keyboard,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,9 +12,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {SafeAreaProvider, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BAR_CONTROL_MAX_SCALE, STRIP_GLYPH_MAX_SCALE} from '../../design/atoms';
-import {blurSupported, glassMaterial, useReduceTransparency} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, type ConvIconName} from '../../design/icons';
 import {
   EASE_OUT,
@@ -29,15 +26,14 @@ import {
   REACTION_SPRING,
   REACTION_SPRING_REST,
 } from '../../design/motion';
-import {HANDOFF_WATCHDOG_MS} from '../../design/PageSheet';
-import {usePalette, useStyles, useTheme} from '../../design/theme';
+import {usePalette, useStyles} from '../../design/theme';
 import {DISABLED_OPACITY, ds2Radius, font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {haptics} from '../../lib/haptics';
-import {useDismissOnEntry} from '../../lib/useDismissOnEntry';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {keyboardPaneLift} from './ConversationLayout';
 import {HeldMessageContext} from './rowContexts';
 import {alignTo, emojiCell, placePressMenu, PRESS_MENU, type PressAnchor} from './pressMenuLayout';
+import {growFrom, PressBackdrop, PressModal, usePressControl, type PressMenuControl} from './pressLayer';
 import {ROW_FACE} from './rowFace';
 import type {PressDragSink} from './useLongPress';
 
@@ -46,21 +42,12 @@ import type {PressDragSink} from './useLongPress';
 // 여기는 자리 · 움직임 · 닫는 길만 안다. 자리는 `pressMenuLayout.ts` 가 셈한다.
 //
 // - **누른 글은 제자리에 남는다.** 목록의 줄을 덮개에 한 번 더 그리고(`held`), 덮개가 서면 목록의 줄은 비켜 선다(`onLifted`).
-// - **흐린 바탕은 투명도로 나타나지 않는다.** 흐림을 품은 층의 조상에 알파를 걸면 iOS 가 흐림을 빼 버린다(`design/glass.tsx`). 세기만 0 에서
-//   올린다. 투명도 줄이기가 켜져 있거나 흐림 모듈이 없으면 테마의 가림막 색 한 겹이다.
 // - **떼지 않고 밀어 고르기**: 손가락의 뒷일은 목록의 줄이 받아 `dragRef` 로 넘긴다. 어느 칸 위인지는 그린 자리로 셈한다 — 움직이는 중의
 //   측정값은 시작 크기를 말한다.
-// - **닫는 길**은 시트(`PageSheet`)와 같은 약속이다: `onClose` 먼저, 행동 나중, 행동은 한 번. 다른 Modal 을 띄우는 행동은 iOS 가 이 Modal 을
-//   다 내렸다고 알린 뒤에 부른다(#5417).
+// - 흐린 바탕과 닫는 약속은 `pressLayer.tsx` 가 진다(얼굴 카드와 같은 것).
 // =============================================================================
 
-export interface PressMenuControl {
-  close: () => void;
-  /** 닫고 나서 한 번 부른다. */
-  closeThen: (action: () => void) => void;
-  /** 이 Modal 이 다 내려간 뒤에 부른다. `stay` 면 `onClose` 를 부르지 않는다(같은 주인이 다음 화면을 잇는다). */
-  handoff: (action: () => void, stay?: boolean) => void;
-}
+export type {PressMenuControl};
 
 interface Target {
   y: number;
@@ -98,55 +85,30 @@ export interface PressMenuProps {
   dismissLabel: string;
   dragRef?: MutableRefObject<PressDragSink | null>;
   onLifted?: (lifted: boolean) => void;
+  /**
+   * 누른 것이 목록의 글이 아니다(머리의 ⋮ · 홈의 줄 · 동그란 단추). 자리를 잰 그대로 쓴다: 글 줄의 안팎 여백을 빼지 않고, 대화 판처럼 자판만큼
+   * 올라가 있지도 않다.
+   */
+  exact?: boolean;
+  /** 요청이 이미 나가 되돌릴 수 없는 동안 — 바탕 · escape 로 닫히지 않는다. */
+  locked?: boolean;
+  /** 주인이 닫으려 한다. 닫는 움직임이 끝나면 `onClose` 를 부른다. */
+  closing?: boolean;
+  backdropTestID?: string;
   onClose: () => void;
   testID?: string;
 }
 
-const HAS_DISMISS_SIGNAL = Platform.select({ios: true, default: false});
-
 export function PressMenu({testID, ...stage}: PressMenuProps): React.JSX.Element {
-  const {onClose} = stage;
-  const [shown, setShown] = useState(true);
-  const after = useRef<(() => void) | null>(null);
-  const handed = useRef(false);
-  const watchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const finish = useCallback(() => {
-    if (watchdog.current !== null) clearTimeout(watchdog.current);
-    watchdog.current = null;
-    const run = after.current;
-    after.current = null;
-    run?.();
-  }, []);
-  const lower = useCallback((run: () => void) => {
-    after.current = run;
-    handed.current = true;
-    if (!HAS_DISMISS_SIGNAL) return finish();
-    watchdog.current = setTimeout(finish, HANDOFF_WATCHDOG_MS);
-    setShown(false);
-  }, [finish]);
-  // 기다리는 도중 주인이 걷으면 신호는 오지 않는다. 뒷일은 그때 한 번 부른다.
-  useEffect(() => finish, [finish]);
   return (
-    <Modal
-      visible={shown}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onClose}
-      onDismiss={() => {
-        if (after.current !== null) finish();
-        else if (!handed.current) onClose();
-      }}
-      testID={testID}>
-      <SafeAreaProvider>
-        <Stage {...stage} lower={lower} />
-      </SafeAreaProvider>
-    </Modal>
+    <PressModal testID={testID} locked={stage.locked} onClose={stage.onClose}>
+      {lower => <Stage {...stage} lower={lower} />}
+    </PressModal>
   );
 }
 
 function Stage({
-  anchor, end, start, held, strip, view, width: menuWidth = PRESS_MENU.width, estimate, children, accessibilityLabel, dismissLabel, dragRef, onLifted, onClose, lower,
+  anchor, end, start, held, strip, view, width: menuWidth = PRESS_MENU.width, estimate, children, accessibilityLabel, dismissLabel, dragRef, onLifted, exact = false, locked = false, closing = false, backdropTestID = 'sheet-backdrop', onClose, lower,
 }: Omit<PressMenuProps, 'testID'> & {lower: (run: () => void) => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
@@ -154,8 +116,10 @@ function Stage({
   const reduceMotion = useReduceMotionRef();
 
   // 자판이 올린 만큼은 네이티브 변환이라 잰 자리에 들어 있지 않다(`lib/keyboardPane.tsx`). 열린 순간의 값이다.
-  const [lift] = useState(() => (Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, insets.bottom) : 0));
-  const row = anchor ?? {x: 0, width, y: height / 2 + lift, height: 0};
+  const [lift] = useState(() => (!exact && Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, insets.bottom) : 0));
+  const measured = anchor ?? {x: 0, width, y: height / 2 + lift, height: 0};
+  // 글의 줄은 누름 여백까지 그린다(`held` 의 바깥 여백). 잰 자리 그대로 서야 하는 것(`exact`)은 그만큼 미리 들인다.
+  const row = exact ? {...measured, x: measured.x + ROW_FACE.outer, width: measured.width - 2 * ROW_FACE.outer} : measured;
   const cells = strip.length;
   const cell = emojiCell(width, Math.max(1, cells));
   const [natural, setNatural] = useState<Readonly<Record<string, number>>>({});
@@ -167,8 +131,8 @@ function Stage({
   });
   side.current ??= place.side;
   const boxHeight = Math.min(menuHeight, place.menuMax);
-  const from = row.x + start;
-  const to = row.x + row.width - ROW_FACE.inner;
+  const from = measured.x + start;
+  const to = measured.x + measured.width - (exact ? 0 : ROW_FACE.inner);
   const stripWidth = cells * cell + 2 * PRESS_MENU.stripPadX;
   const stripLeft = alignTo(end, from - space.xs, to + space.xs, stripWidth, width);
   const menuLeft = alignTo(end, from, to, menuWidth, width);
@@ -180,8 +144,21 @@ function Stage({
   const pops = useRef(strip.map(() => new Animated.Value(0))).current;
   const swap = useRef(new Animated.Value(1)).current;
   const box = useRef(new Animated.Value(boxHeight)).current;
-  const leaving = useRef(false);
-  const running = useRef<(() => void) | null>(null);
+  const {control, leaving} = usePressControl({
+    play: done => {
+      // 목록의 줄이 먼저 돌아온다. 떠 있던 글은 그 위에서 걷힌다.
+      onLifted?.(false);
+      if (reduceMotion.current) return done();
+      const timing = {toValue: 0, duration: PRESS_MENU_CLOSE_MS, easing: EASE_OUT};
+      Animated.parallel([
+        Animated.timing(open, {...timing, useNativeDriver: true}),
+        Animated.timing(shift, {...timing, useNativeDriver: true}),
+        Animated.timing(blur, {...timing, useNativeDriver: false}),
+      ]).start(done);
+    },
+    onClose,
+    lower,
+  });
 
   useEffect(() => {
     Keyboard.dismiss();
@@ -219,7 +196,7 @@ function Stage({
     firstShift.current = false;
     if (reduceMotion.current) shift.setValue(place.shift);
     else Animated.timing(shift, {toValue: place.shift, duration: PRESS_MENU_OPEN_MS, easing: EASE_OUT, useNativeDriver: true}).start();
-  }, [place.shift, shift, reduceMotion]);
+  }, [place.shift, shift, reduceMotion, leaving]);
 
   const drawn = useRef(boxHeight);
   useEffect(() => {
@@ -229,46 +206,10 @@ function Stage({
     else Animated.timing(box, {toValue: boxHeight, duration: PRESS_MENU_OPEN_MS, easing: EASE_OUT, useNativeDriver: false}).start();
   }, [boxHeight, box, reduceMotion]);
 
-  // ---- 닫는 길 ----------------------------------------------------------------
-  const leave = useCallback((run: () => void) => {
-    if (leaving.current) return;
-    leaving.current = true;
-    // 목록의 줄이 먼저 돌아온다. 떠 있던 글은 그 위에서 걷힌다.
-    onLifted?.(false);
-    const done = () => {
-      const last = running.current;
-      running.current = null;
-      last?.();
-    };
-    running.current = run;
-    if (reduceMotion.current) return done();
-    const timing = {toValue: 0, duration: PRESS_MENU_CLOSE_MS, easing: EASE_OUT};
-    Animated.parallel([
-      Animated.timing(open, {...timing, useNativeDriver: true}),
-      Animated.timing(shift, {...timing, useNativeDriver: true}),
-      Animated.timing(blur, {...timing, useNativeDriver: false}),
-    ]).start(done);
-  }, [onLifted, open, shift, blur, reduceMotion]);
-  // 닫는 도중 주인이 걷어도 행동은 한 번 불린다.
-  useEffect(() => () => {
-    const last = running.current;
-    running.current = null;
-    last?.();
-  }, []);
-  const latest = useRef({onClose, lower});
-  latest.current = {onClose, lower};
-  const control = useMemo<PressMenuControl>(() => ({
-    close: () => leave(() => latest.current.onClose()),
-    closeThen: action => leave(() => {
-      latest.current.onClose();
-      action();
-    }),
-    handoff: (action, stay = false) => leave(() => latest.current.lower(() => {
-      if (!stay) latest.current.onClose();
-      action();
-    })),
-  }), [leave]);
-  useDismissOnEntry(onClose);
+  useEffect(() => {
+    if (closing) control.close();
+  }, [closing, control]);
+  const dismiss = locked ? noop : control.close;
 
   // ---- 떼지 않고 밀어 고르기 -------------------------------------------------------
   const items = useRef(new Map<string, Target>()).current;
@@ -329,15 +270,18 @@ function Stage({
     return () => {
       if (dragRef.current === sink) dragRef.current = null;
     };
-  }, [dragRef, control]);
+  }, [dragRef, control, leaving]);
 
   // ---- 장 바꾸기 ----------------------------------------------------------------
   const menuRef = useRef<View>(null);
+  const scrollRef = useRef<ScrollView>(null);
   const seen = useRef(view);
   useEffect(() => {
     const changed = seen.current !== view;
     seen.current = view;
     scrolled.current = 0;
+    // 큰 글자에서 아래로 내린 채 장을 바꾸면 새 장의 머리(확인의 물음)가 위로 밀려 안 보인다.
+    if (changed) scrollRef.current?.scrollTo({y: 0, animated: false});
     if (changed && !reduceMotion.current) {
       swap.setValue(0);
       Animated.timing(swap, {toValue: 1, duration: PRESS_MENU_SWAP_MS, easing: EASE_OUT, useNativeDriver: true}).start();
@@ -347,21 +291,12 @@ function Stage({
     if (node !== null) AccessibilityInfo.setAccessibilityFocus(node);
   }, [view, swap, reduceMotion]);
 
-  const grow = (from0: number, boxWidth: number, tall: number, originX: number, originY: number) => ({
-    opacity: open.interpolate({inputRange: [0, 0.4, 1], outputRange: [0, 1, 1]}),
-    transform: [
-      {translateX: open.interpolate({inputRange: [0, 1], outputRange: [(1 - from0) * (originX - 0.5) * boxWidth, 0]})},
-      {translateY: open.interpolate({inputRange: [0, 1], outputRange: [(1 - from0) * (originY - 0.5) * tall, 0]})},
-      {scale: open.interpolate({inputRange: [0, 1], outputRange: [from0, 1]})},
-    ],
-  });
   const context = useMemo(() => ({hot, items, menu: control}), [hot, items, control]);
   const cut = place.frame.height < row.height;
 
   return (
-      <View style={styles.root} accessibilityViewIsModal onAccessibilityEscape={control.close} accessibilityLabel={accessibilityLabel}>
-        <Backdrop amount={blur} />
-        <Pressable accessibilityRole="button" accessibilityLabel={dismissLabel} onPress={control.close} style={StyleSheet.absoluteFill} testID="sheet-backdrop" />
+      <View style={styles.root} accessibilityViewIsModal onAccessibilityEscape={dismiss} accessibilityLabel={accessibilityLabel}>
+        <PressBackdrop amount={blur} label={dismissLabel} locked={locked} onPress={dismiss} testID={backdropTestID} />
         <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, {transform: [{translateY: shift}]}]}>
           {anchor === null ? null : (
             <View
@@ -381,11 +316,12 @@ function Stage({
               styles.menuSpot,
               {left: menuLeft, width: menuWidth},
               place.side === 'below' ? {top: place.menuEdge} : {bottom: height - place.menuEdge},
-              grow(0.3, menuWidth, boxHeight, end ? 0.9 : 0.1, place.side === 'below' ? 0 : 1),
+              growFrom(open, 0.3, menuWidth, boxHeight, end ? 0.9 : 0.1, place.side === 'below' ? 0 : 1),
             ]}>
             <Animated.View style={[styles.menu, {height: box}]} testID="press-menu">
               <View style={styles.clip}>
                 <ScrollView
+                  ref={scrollRef}
                   bounces={false}
                   scrollEnabled={menuHeight > boxHeight}
                   showsVerticalScrollIndicator={menuHeight > boxHeight}
@@ -412,7 +348,7 @@ function Stage({
           </Animated.View>
           {cells > 0 ? (
             <Animated.View
-              style={[styles.strip, {left: stripLeft, top: place.stripTop, width: stripWidth}, grow(0.4, stripWidth, PRESS_MENU.stripHeight, end ? 0.92 : 0.08, 1)]}
+              style={[styles.strip, {left: stripLeft, top: place.stripTop, width: stripWidth}, growFrom(open, 0.4, stripWidth, PRESS_MENU.stripHeight, end ? 0.92 : 0.08, 1)]}
               testID="quick-reactions">
               {strip.map((item, index) => (
                 <Pressable
@@ -440,34 +376,10 @@ function Stage({
   );
 }
 
+function noop(): void {}
+
 /** 누르던 글이 눌린 크기에서 제 크기로 돌아온다. */
 const HELD_FROM = 0.965;
-/** 바탕의 흐림 세기(1~100). */
-const BACKDROP_BLUR = 28;
-
-function Backdrop({amount}: {amount: Animated.Value}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  const {scheme} = useTheme();
-  const material = glassMaterial(useReduceTransparency(), blurSupported());
-  const Blur = useMemo(() => {
-    if (material !== 'blur') return null;
-    const {BlurView} = require('expo-blur') as typeof import('expo-blur');
-    return Animated.createAnimatedComponent(BlurView);
-  }, [material]);
-  if (Blur === null) {
-    return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.scrim, {opacity: amount}]} testID="press-backdrop-scrim" />;
-  }
-  return (
-    <Blur
-      pointerEvents="none"
-      intensity={amount.interpolate({inputRange: [0, 1], outputRange: [0, BACKDROP_BLUR]})}
-      tint={scheme === 'light' ? 'light' : 'dark'}
-      style={StyleSheet.absoluteFill}
-      testID="press-backdrop-blur"
-    />
-  );
-}
-
 function Glyph({icon, danger = false}: {icon: ConvIconName; danger?: boolean}): React.JSX.Element {
   const palette = usePalette();
   return (
@@ -479,15 +391,19 @@ function Glyph({icon, danger = false}: {icon: ConvIconName; danger?: boolean}): 
   );
 }
 
-export function PressMenuItem({icon, title, detail, detailWarn = false, danger = false, quiet = false, disabled = false, onPress, testID}: {
+export function PressMenuItem({icon, title, detail, value, detailWarn = false, danger = false, quiet = false, disabled = false, busy = false, onPress, testID}: {
   icon: ConvIconName;
   title: string;
   detail?: string | undefined;
+  /** 오른쪽의 옅은 값(고정한 메시지의 개수). */
+  value?: string | undefined;
   detailWarn?: boolean;
   danger?: boolean;
   /** 「뒤로」처럼 물러선 줄. */
   quiet?: boolean;
   disabled?: boolean;
+  /** 왕복 중. 흐리게 하지 않고 낭독과 낱말로만 말한다. */
+  busy?: boolean;
   onPress: (menu: PressMenuControl) => void;
   testID: string;
 }): React.JSX.Element | null {
@@ -502,9 +418,9 @@ export function PressMenuItem({icon, title, detail, detailWarn = false, danger =
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={value === undefined ? title : `${title}, ${value}`}
       accessibilityHint={detail}
-      accessibilityState={disabled ? {disabled: true} : undefined}
+      accessibilityState={disabled || busy ? {disabled: disabled === true, busy: busy === true} : undefined}
       disabled={disabled}
       onPress={() => onPress(menu)}
       onLayout={event => {
@@ -516,9 +432,10 @@ export function PressMenuItem({icon, title, detail, detailWarn = false, danger =
       testID={testID}>
       <Glyph icon={icon} danger={danger} />
       <View style={styles.itemText}>
-        <Text style={[styles.itemTitle, danger && styles.danger, quiet && styles.quiet]}>{title}</Text>
+        <Text lineBreakStrategyIOS="hangul-word" style={[styles.itemTitle, danger && styles.danger, quiet && styles.quiet]}>{title}</Text>
         {detail ? <Text style={[styles.itemDetail, detailWarn && styles.warn]}>{detail}</Text> : null}
       </View>
+      {value === undefined ? null : <Text style={styles.itemValue}>{value}</Text>}
     </Pressable>
   );
 }
@@ -540,7 +457,6 @@ export function PressMenuCaption({day, time, edited, spoken}: {day: string; time
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     root: {flex: 1},
-    scrim: {backgroundColor: color.scrim},
     held: {position: 'absolute'},
     cut: {overflow: 'hidden'},
     strip: {
@@ -579,6 +495,7 @@ const buildStyles = (color: Palette) =>
     itemOff: {opacity: DISABLED_OPACITY},
     itemText: {flex: 1},
     itemTitle: {fontSize: font.body, lineHeight: line.heading, color: color.text},
+    itemValue: {fontSize: font.body, lineHeight: line.heading, color: color.textMuted, fontVariant: ['tabular-nums']},
     itemDetail: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
     danger: {color: color.danger},
     quiet: {color: color.textMuted},

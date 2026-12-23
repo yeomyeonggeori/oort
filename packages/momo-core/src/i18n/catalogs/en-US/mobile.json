@@ -220,5 +220,14 @@
   "mobile.profile.moreClose": "Close More",
   "mobile.profile.addAgentClose": "Close Add agent",
   "mobile.profile.addAgentLead": "Pick one to put its name in the message box. When you send, the other person is asked first.",
-  "mobile.profile.addAgentBlocked": "You have an unsent message. Send or clear it, then pick again."
+  "mobile.profile.addAgentBlocked": "You have an unsent message. Send or clear it, then pick again.",
+  "mobile.moreMenu.mute": "Mute",
+  "mobile.moreMenu.unmute": "Unmute",
+  "mobile.moreMenu.leavePublic": "An admin has to add you back.",
+  "mobile.moreMenu.leavePrivate": "You’ll need a new invite. If you’re the last member, the channel is archived.",
+  "mobile.faceCard.message": "Message",
+  "mobile.faceCard.mention": "Mention",
+  "mobile.faceCard.delegate": "Delegate",
+  "mobile.faceCard.profile": "Profile",
+  "mobile.faceCard.settings": "Settings"
 }

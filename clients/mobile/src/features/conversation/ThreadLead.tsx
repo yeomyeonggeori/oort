@@ -9,6 +9,7 @@ import {usePalette, useStyles} from '../../design/theme';
 import {ds2Radius, font, line, slopTo, space, type Palette} from '../../design/tokens';
 import {useLocaleService} from '../../i18n/useLocaleService';
 import {Avatar} from './Avatar';
+import {withFaceOrigin} from '../directory/faceOrigin';
 import {keyboardPaneLift} from './ConversationLayout';
 import {ReactionPickerSheet, timeLabel} from './MessageActionSheet';
 import type {MessageRowActions} from './MessageRow';
@@ -58,7 +59,7 @@ export function ThreadLead({message, directory, nowMs, replyCount, hasChips, act
     <View style={styles.lead} testID="thread-lead">
       <View style={[styles.inset, styles.who]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {openProfile ? (
-          <Pressable onPress={() => openProfile(message.authorMemberId)} hitSlop={slopTo(LEAD.face)} testID="thread-lead-face">{face}</Pressable>
+          <Pressable onPress={event => withFaceOrigin(event, from => openProfile(message.authorMemberId, from))} hitSlop={slopTo(LEAD.face)} testID="thread-lead-face">{face}</Pressable>
         ) : face}
         <View style={styles.names}>
           <Text style={styles.name} numberOfLines={1}>{name}</Text>

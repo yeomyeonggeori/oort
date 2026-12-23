@@ -640,6 +640,36 @@ export const catalog: MessageCatalog = {
       "value": "2자 이상"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "맡기기"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "멘션"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "메시지"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "프로필"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "설정"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 1,
@@ -1581,6 +1611,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "언어를 적용하는 중이에요."
+    }
+  ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "다시 초대받아야 하고, 마지막 멤버면 채널이 보관돼요."
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "관리자가 추가해야 다시 들어와요."
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "알림 끄기"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "알림 켜기"
     }
   ],
   "mobile.profile.addAgentBlocked": [

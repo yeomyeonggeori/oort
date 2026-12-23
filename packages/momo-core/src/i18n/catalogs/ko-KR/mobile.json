@@ -220,5 +220,14 @@
   "mobile.profile.moreClose": "더 보기 닫기",
   "mobile.profile.addAgentClose": "에이전트 추가 닫기",
   "mobile.profile.addAgentLead": "고르면 입력창에 이름이 들어가요. 메시지를 보내면 상대에게 먼저 물어봐요.",
-  "mobile.profile.addAgentBlocked": "쓰던 글이 있어요. 보내거나 지운 뒤 다시 골라 주세요."
+  "mobile.profile.addAgentBlocked": "쓰던 글이 있어요. 보내거나 지운 뒤 다시 골라 주세요.",
+  "mobile.moreMenu.mute": "알림 끄기",
+  "mobile.moreMenu.unmute": "알림 켜기",
+  "mobile.moreMenu.leavePublic": "관리자가 추가해야 다시 들어와요.",
+  "mobile.moreMenu.leavePrivate": "다시 초대받아야 하고, 마지막 멤버면 채널이 보관돼요.",
+  "mobile.faceCard.message": "메시지",
+  "mobile.faceCard.mention": "멘션",
+  "mobile.faceCard.delegate": "맡기기",
+  "mobile.faceCard.profile": "프로필",
+  "mobile.faceCard.settings": "설정"
 }

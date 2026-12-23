@@ -1,3 +1,4 @@
+import { dismissTemporarySurfaces } from '@momo/core/features/notifications/entryDismiss';
 import type { Message, RosterMember } from '@momo/core/lib/api';
 import type { StatusDot as PeerStatus } from '@momo/core/features/presence/statusDot';
 import { makeDirectory } from '@momo/core/features/workspace/directory';
@@ -17,33 +18,24 @@ import {
   COPY_RECEIPT_MS,
   copyText,
 } from '../src/features/conversation/copy';
-import { SHEET_ICONS } from '../src/design/icons';
-import { darkPalette, lightPalette, slopTo, SHEET, TOUCH_TARGET } from '../src/design/tokens';
+import { CONV_ICONS, SHEET_ICONS } from '../src/design/icons';
+import { darkPalette, lightPalette, slopTo, TOUCH_TARGET } from '../src/design/tokens';
 import {
   MessageRow,
   type MessageRowActions,
 } from '../src/features/conversation/MessageRow';
-import { MemberProfileSheet } from '../src/features/directory/MemberProfileSheet';
+import { MemberFaceCard } from '../src/features/directory/MemberFaceCard';
 import { createMobileLocaleController } from '../src/i18n/controller';
 import { MobileLocaleProvider } from '../src/i18n/LocaleProvider';
+import { faceSquareRadius } from '../src/features/profile/ProfileFace';
+import { modalLowered } from './fixtures/moreMenu';
 import {
-  tileLabelWidth,
-  tilesFitInRow,
-} from '../src/features/directory/profileTiles';
-import {
-  PROFILE_FACE,
-  faceSquareRadius,
-  faceSquareRingRadius,
-} from '../src/features/profile/ProfileFace';
-import {
-  describeCloseContract,
   releaseReduceMotion,
   setReduceMotion,
 } from './fixtures/sheetContract';
 
 // =============================================================================
-// 다른 사람 프로필 시트 (#4319). 옛 시트는 자체 Modal·글자 「닫기」·「구분·상태·역할」 키-값 줄·테두리 안내 상자였으나,
-// 이제 공용 시트(`PageSheet` + `SheetHeader` + `SheetScroll`)에 가운데 큰 얼굴·이름·상태 칩·큰 행동 타일 구조로 정리했다.
+// 얼굴을 누르면 뜨는 카드 (#4319 시트 → #8126 카드): 누른 얼굴이 커지고 이름 · 상태 · 단추 셋이 선다.
 //
 // 인물은 모두 가상이다(이도현·박서연·최민수·정하윤, 회사 「달무리 스튜디오」).
 // =============================================================================
@@ -132,11 +124,11 @@ function flatten(style: unknown): Record<string, unknown> {
   return (style ?? {}) as Record<string, unknown>;
 }
 
-type Props = React.ComponentProps<typeof MemberProfileSheet>;
+type Props = React.ComponentProps<typeof MemberFaceCard>;
 
 function renderProfile(profileMember: RosterMember, over: Partial<Props> = {}) {
   return render(
-    <MemberProfileSheet
+    <MemberFaceCard
       member={profileMember}
       directory={makeDirectory([SELF_MEMBER, AGENT_MEMBER, profileMember])}
       selfMemberId={SELF}
@@ -145,7 +137,7 @@ function renderProfile(profileMember: RosterMember, over: Partial<Props> = {}) {
       dmError={null}
       nowMs={BASE_MS}
       onClose={jest.fn()}
-      onOpenDm={jest.fn()}
+      onMessage={jest.fn()}
       {...over}
     />,
   );
@@ -155,10 +147,11 @@ const TILE_IDS = [
   'profile-open-settings',
   'profile-open-dm',
   'profile-copy-mention',
-  'profile-open-agent',
+  'profile-delegate',
+  'profile-open-page',
 ] as const;
 
-/** 시트 안에 서 있는 행동 타일의 testID — **그려진 순서**대로(눌리는 것들 가운데 타일만 걸러 읽는다). */
+/** 카드에 서 있는 단추의 testID — **그려진 순서**대로. */
 function tilesOnScreen(): string[] {
   return within(screen.getByTestId('member-profile-scroll'))
     .getAllByRole('button')
@@ -166,24 +159,8 @@ function tilesOnScreen(): string[] {
     .filter(id => (TILE_IDS as readonly string[]).includes(id));
 }
 
-type Instance = ReturnType<typeof screen.getByTestId>;
-
-/** 가장 가까운 호스트(진짜 뷰) 조상 — 타일을 감싸는 줄/쌓기 상자의 스타일을 읽는다. */
-function hostParent(node: Instance): Instance {
-  let current: Instance | null = node.parent;
-  while (current && typeof current.type !== 'string') current = current.parent;
-  return current as Instance;
-}
-
-const BASE_WINDOW = Dimensions.get('window');
-function setWindow(next: { width?: number; height?: number; fontScale?: number }) {
-  const window = { ...BASE_WINDOW, ...next };
-  Dimensions.set({ window, screen: window });
-}
-
 /**
- * 슬라이드 없이 바로 닫혀 `closesSheet` 행동(「에이전트 정보」·「설정 열기」·얼굴)이 동기 단정이 된다. **묶음 안에서만** 켠다 —
- * `describeCloseContract` 는 동작 줄이기 켬/끔을 시험마다 스스로 정하므로 파일 전체에 걸면 그 계약을 가린다.
+ * 움직임 없이 바로 닫혀 행동이 동기 단정이 된다.
  */
 function motionOff() {
   beforeEach(async () => {
@@ -196,39 +173,38 @@ function motionOff() {
 
 afterEach(() => {
   cleanup();
-  Dimensions.set({ window: BASE_WINDOW, screen: BASE_WINDOW });
   jest.useRealTimers();
   jest.clearAllMocks();
   clipboard.__box.value = null;
 });
 
-describe('다른 사람 프로필 시트 — 공용 그릇과 머리 (#4319)', () => {
+describe('얼굴 카드 — 자리와 닫는 길 (#8126)', () => {
   motionOff();
-  it('공용 시트(PageSheet)다 — 손잡이 띠·머리 제목 「프로필」·원형 X 가 서고 글자 「닫기」 단추가 없다', () => {
-    renderProfile(HUMAN);
-    const sheet = within(screen.getByTestId('page-sheet'));
-    expect(screen.getByTestId('page-sheet-handle')).toBeTruthy();
-    expect(sheet.getAllByRole('header')[0]).toHaveTextContent('프로필');
-    const close = screen.getByTestId('member-profile-close');
-    expect(close.props.accessibilityLabel).toBe('프로필 닫기');
-    expect(screen.queryByText('닫기')).toBeNull();
-    // 시트의 몸은 공용 스크롤이다 — 끌어내리기가 본문까지 이어지려면 시트에 자기를 알리는 `SheetScroll` 이어야 한다.
-    expect(screen.getByTestId('member-profile-scroll')).toBeTruthy();
+  it.each([
+    ['카드 밖을 누르면', () => fireEvent.press(screen.getByTestId('member-profile-backdrop'))],
+    ['VoiceOver 두 손가락 문지르기(escape)로', () => act(() => screen.getByLabelText('박서연 프로필').props.onAccessibilityEscape())],
+    ['안드로이드 뒤로 가기로', () => act(() => screen.getByTestId('member-face-card').props.onRequestClose())],
+    ['알림이 새 입구로 들어오면', () => act(() => dismissTemporarySurfaces())],
+  ])('%s 한 번 닫힌다', (_name, leave) => {
+    const onClose = jest.fn();
+    renderProfile(HUMAN, { onClose });
+    leave();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('머리의 X 는 눌림 영역 44pt 를, 타일은 최소 높이 44pt 이상을 채운다', () => {
-    renderProfile(HUMAN);
-    const close = screen.getByTestId('member-profile-close');
-    expect(SHEET.circle + slopTo(SHEET.circle) * 2).toBeGreaterThanOrEqual(
-      TOUCH_TARGET,
-    );
-    expect(close.props.hitSlop).toBe(slopTo(SHEET.circle));
-    const tile = flatten(screen.getByTestId('profile-open-dm').props.style);
-    expect(Number(tile.minHeight)).toBeGreaterThanOrEqual(TOUCH_TARGET);
+  it('카드는 화면 안에 선다 — 누른 얼굴이 맨 위여도 맨 아래여도', () => {
+    const { height } = Dimensions.get('window');
+    for (const y of [60, height - 60]) {
+      const view = renderProfile(HUMAN, { from: { x: 30, y, size: 28 } });
+      const card = flatten(screen.getByTestId('member-profile-card').props.style);
+      expect(Number(card.top)).toBeGreaterThanOrEqual(50);
+      expect(Number(card.top) + Number(card.maxHeight)).toBeLessThanOrEqual(height);
+      view.unmount();
+    }
   });
 });
 
-describe('다른 사람 프로필 시트 — 가운데 큰 얼굴과 이름 (#4319)', () => {
+describe('얼굴 카드 — 가운데 큰 얼굴과 이름 (#4319)', () => {
   motionOff();
   it('이름·핸들·역할이 한 덩어리로 가운데에 선다 — 옛 「구분·상태·역할」 키-값 줄은 없다', () => {
     renderProfile(HUMAN);
@@ -248,28 +224,26 @@ describe('다른 사람 프로필 시트 — 가운데 큰 얼굴과 이름 (#43
     expect(screen.queryByText('멤버')).toBeNull();
   });
 
-  it('사람의 얼굴은 설정 페이지와 같은 큰 원이다', () => {
+  it('사람의 얼굴은 큰 원이다', () => {
     renderProfile(HUMAN);
     const face = flatten(screen.getByTestId('avatar-human', { includeHiddenElements: true }).props.style);
-    expect(face.width).toBe(PROFILE_FACE);
-    expect(face.height).toBe(PROFILE_FACE);
-    expect(face.borderRadius).toBe(PROFILE_FACE / 2);
+    expect(face.width).toBe(100);
+    expect(face.height).toBe(100);
+    expect(face.borderRadius).toBe(100 / 2);
   });
 
   it('에이전트의 얼굴은 둥근 사각이고 모서리가 큰 얼굴의 비율로 자란다 — 원이 아니다', () => {
     renderProfile(AGENT_MEMBER);
     const face = flatten(screen.getByTestId('avatar-agent', { includeHiddenElements: true }).props.style);
-    expect(face.width).toBe(PROFILE_FACE);
-    expect(face.borderRadius).toBe(faceSquareRadius(PROFILE_FACE));
-    expect(face.borderRadius).not.toBe(PROFILE_FACE / 2);
-    // 링(얼굴 바깥의 가장자리 한 줄)도 사각이다 — 링 반경은 얼굴 반경 + 링 두께라 얼굴 모서리와 한 겹으로 맞는다. 사람의 링은 원(pill)이다.
-    expect(flatten(screen.getByTestId('profile-face').props.style).borderRadius).toBe(faceSquareRingRadius(PROFILE_FACE));
+    expect(face.width).toBe(100);
+    expect(face.borderRadius).toBe(faceSquareRadius(100));
+    expect(face.borderRadius).not.toBe(100 / 2);
     // 에이전트는 역할이 없다 — 이름 아래 한 줄이 「에이전트」라고 말한다(얼굴은 보조기술에서 숨는다).
     expect(screen.getByTestId('profile-role').props.children).toBe('에이전트');
   });
 });
 
-describe('다른 사람 프로필 시트 — 상태 칩과 한 줄 상태 (#4319)', () => {
+describe('얼굴 카드 — 상태 칩과 한 줄 상태 (#4319)', () => {
   motionOff();
   const DND: PeerStatus = { tone: 'danger', label: '방해 금지' };
   const RESPONSIVE: PeerStatus = { tone: 'ok', label: '응답함 3분 전' };
@@ -362,46 +336,21 @@ describe('다른 사람 프로필 시트 — 상태 칩과 한 줄 상태 (#4319
   });
 });
 
-describe('다른 사람 프로필 시트 — 어느 타일이 서는가 (#4319)', () => {
+describe('얼굴 카드 — 어느 단추가 서는가 (#8126)', () => {
   motionOff();
-  it('사람(활성·온라인)은 메시지 → 멘션 복사 순서이고 까닭 문장이 없다', () => {
-    renderProfile(HUMAN);
-    expect(tilesOnScreen()).toEqual(['profile-open-dm', 'profile-copy-mention']);
+  const doors = { onOpenProfile: jest.fn(), onDelegate: jest.fn() };
+  it('사람은 메시지 · 멘션 · 프로필이고 까닭 문장이 없다 — 맡기기는 사람에게 없다', () => {
+    renderProfile(HUMAN, doors);
+    expect(tilesOnScreen()).toEqual(['profile-open-dm', 'profile-copy-mention', 'profile-open-page']);
     expect(screen.queryByTestId('profile-dm-unavailable')).toBeNull();
-    expect(screen.queryByTestId('profile-details')).toBeNull();
   });
 
-  it('에이전트는 「에이전트 정보」가 셋째로 선다 — 문이 있을 때만', () => {
-    renderProfile(AGENT_MEMBER, { onOpenAgent: jest.fn() });
-    expect(tilesOnScreen()).toEqual([
-      'profile-open-dm',
-      'profile-copy-mention',
-      'profile-open-agent',
-    ]);
-  });
-
-  it('에이전트 정보 문이 없는 화면(`onOpenAgent` 없음)에서는 그 타일이 없다', () => {
-    renderProfile(AGENT_MEMBER);
-    expect(tilesOnScreen()).toEqual(['profile-open-dm', 'profile-copy-mention']);
-  });
-
-  it('사람에게는 「에이전트 정보」가 없다 — 문을 줘도', () => {
-    renderProfile(HUMAN, { onOpenAgent: jest.fn() });
-    expect(screen.queryByTestId('profile-open-agent')).toBeNull();
-  });
-
-  it('에이전트는 관리자 귀속 문장이 정보 카드에 선다', () => {
-    renderProfile(AGENT_MEMBER, { directory: DIRECTORY });
-    expect(
-      within(screen.getByTestId('profile-details')).getByText('이도현님이 관리'),
-    ).toBeTruthy();
-    expect(screen.queryByText('관리자 정보 없음')).toBeNull();
-  });
-
-  it('소유자를 모르는 에이전트는 「관리자 정보 없음」이라고 말한다 — 이름을 지어내지 않는다', () => {
-    renderProfile(member({ ...AGENT_MEMBER, ownerHumanId: undefined }));
-    expect(screen.getByText('관리자 정보 없음')).toBeTruthy();
-    expect(screen.queryByText(/님이 관리/)).toBeNull();
+  it('에이전트는 메시지 · 맡기기 · 프로필이다 — 맡길 길이 없는 자리에서는 멘션이 대신 선다', () => {
+    const view = renderProfile(AGENT_MEMBER, doors);
+    expect(tilesOnScreen()).toEqual(['profile-open-dm', 'profile-delegate', 'profile-open-page']);
+    view.unmount();
+    renderProfile(AGENT_MEMBER, { onOpenProfile: jest.fn() });
+    expect(tilesOnScreen()).toEqual(['profile-open-dm', 'profile-copy-mention', 'profile-open-page']);
   });
 
   it('나(자기 자신)는 DM 타일 자리에 「설정 열기」가 선다 — 옛 「내 프로필입니다」 상자는 없다', () => {
@@ -454,33 +403,33 @@ describe('다른 사람 프로필 시트 — 어느 타일이 서는가 (#4319)'
   });
 });
 
-describe('다른 사람 프로필 시트 — 행동 (#4319)', () => {
+describe('얼굴 카드 — 행동 (#4319)', () => {
   motionOff();
   it('메시지 보내기는 DM 열기를 한 번 부르고 시트를 닫지 않는다 — 진행·실패를 이 시트가 보인다', () => {
-    const onOpenDm = jest.fn();
+    const onMessage = jest.fn();
     const onClose = jest.fn();
-    renderProfile(HUMAN, { onOpenDm, onClose });
+    renderProfile(HUMAN, { onMessage, onClose });
     fireEvent.press(screen.getByTestId('profile-open-dm'));
-    expect(onOpenDm).toHaveBeenCalledTimes(1);
+    expect(onMessage).toHaveBeenCalledTimes(1);
     // `closesSheet` 로 보내면 시트가 먼저 걷혀 `profile-dm-error` 가 말할 곳이 없다(`phone-sheets.md` §2).
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it('DM 을 여는 동안(`dmPending`)은 타일이 바쁘고 다시 눌러도 요청은 하나다', () => {
-    const onOpenDm = jest.fn();
-    renderProfile(HUMAN, { dmPending: true, onOpenDm });
+    const onMessage = jest.fn();
+    renderProfile(HUMAN, { dmPending: true, onMessage });
     const tile = screen.getByTestId('profile-open-dm');
     expect(tile.props.accessibilityState.busy).toBe(true);
     fireEvent.press(tile);
-    expect(onOpenDm).not.toHaveBeenCalled();
+    expect(onMessage).not.toHaveBeenCalled();
   });
 
   it('DM 열기가 실패하면 문장과 「다시 시도」가 선다 — 재시도는 같은 요청을 다시 부른다', () => {
-    const onOpenDm = jest.fn();
-    renderProfile(HUMAN, { dmError: new Error('boom'), onOpenDm });
+    const onMessage = jest.fn();
+    renderProfile(HUMAN, { dmError: new Error('boom'), onMessage });
     expect(screen.getByTestId('profile-dm-error')).toBeTruthy();
     fireEvent.press(screen.getByTestId('profile-dm-error-retry'));
-    expect(onOpenDm).toHaveBeenCalledTimes(1);
+    expect(onMessage).toHaveBeenCalledTimes(1);
   });
 
   it('DM 을 열 수 없는 사람의 실패 문장에는 「다시 시도」가 없다 — 눌러도 할 수 있는 일이 없다', () => {
@@ -489,14 +438,23 @@ describe('다른 사람 프로필 시트 — 행동 (#4319)', () => {
     expect(screen.queryByTestId('profile-dm-error-retry')).toBeNull();
   });
 
-  it('「에이전트 정보」는 시트를 내린 뒤 한 번 부른다', () => {
+  it('「프로필」은 카드를 내린 뒤 한 번 부르고, 「맡기기」는 이 Modal 이 다 내려간 뒤에 부른다', () => {
     const calls: string[] = [];
-    renderProfile(AGENT_MEMBER, {
+    const over = {
       onClose: () => calls.push('close'),
-      onOpenAgent: () => calls.push('agent'),
-    });
-    fireEvent.press(screen.getByTestId('profile-open-agent'));
-    expect(calls).toEqual(['close', 'agent']);
+      onOpenProfile: () => calls.push('profile'),
+      onDelegate: () => calls.push('delegate'),
+    };
+    const view = renderProfile(AGENT_MEMBER, over);
+    fireEvent.press(screen.getByTestId('profile-open-page'));
+    expect(calls).toEqual(['close', 'profile']);
+    view.unmount();
+    calls.length = 0;
+    renderProfile(AGENT_MEMBER, over);
+    fireEvent.press(screen.getByTestId('profile-delegate'));
+    expect(calls).toEqual([]);
+    modalLowered();
+    expect(calls).toEqual(['close', 'delegate']);
   });
 
   it('「설정 열기」는 시트를 내린 뒤 한 번 부른다', () => {
@@ -510,7 +468,7 @@ describe('다른 사람 프로필 시트 — 행동 (#4319)', () => {
   });
 });
 
-describe('다른 사람 프로필 시트 — 멘션 복사 (#4319)', () => {
+describe('얼굴 카드 — 멘션 복사 (#4319)', () => {
   motionOff();
   const flushCopy = () =>
     act(async () => {
@@ -545,7 +503,7 @@ describe('다른 사람 프로필 시트 — 멘션 복사 (#4319)', () => {
     });
     expect(tile().props.accessibilityLabel).toBe('멘션 복사');
     expect(within(tile()).UNSAFE_getByType(Image).props.source).toBe(
-      SHEET_ICONS.copy,
+      CONV_ICONS.mention,
     );
   });
 
@@ -583,51 +541,8 @@ describe('다른 사람 프로필 시트 — 멘션 복사 (#4319)', () => {
   });
 });
 
-describe('다른 사람 프로필 시트 — 이메일 자리 (#4319)', () => {
+describe('얼굴 카드 — 잠든 기본 신원 (#6826, 장면 K-10)', () => {
   motionOff();
-  it('이메일을 주지 않으면(지금의 대화 화면) 자리도 없다 — 사람 프로필에는 정보 카드 자체가 없다', () => {
-    renderProfile(HUMAN);
-    expect(screen.queryByTestId('profile-email')).toBeNull();
-    expect(screen.queryByText('이메일')).toBeNull();
-    expect(screen.queryByTestId('profile-details')).toBeNull();
-  });
-
-  it('이메일을 주면 정보 카드에 「이메일」 한 줄이 선다', () => {
-    renderProfile(HUMAN, { email: 'seoyeon@dalmuri.example' });
-    const row = within(screen.getByTestId('profile-details')).getByTestId(
-      'profile-email',
-    );
-    expect(within(row).getByText('이메일')).toBeTruthy();
-    expect(within(row).getByText('seoyeon@dalmuri.example')).toBeTruthy();
-  });
-
-  it('공백뿐인 이메일은 값이 아니다', () => {
-    renderProfile(HUMAN, { email: '   ' });
-    expect(screen.queryByTestId('profile-email')).toBeNull();
-  });
-
-  it('에이전트의 카드에서 이메일이 관리자 줄 위에 선다', () => {
-    renderProfile(AGENT_MEMBER, {
-      directory: DIRECTORY,
-      email: 'helper@dalmuri.example',
-    });
-    const card = within(screen.getByTestId('profile-details'));
-    expect(card.getByTestId('profile-email')).toBeTruthy();
-    expect(card.getByTestId('profile-owner')).toBeTruthy();
-    expect(card.getAllByTestId('group-divider')).toHaveLength(1);
-  });
-
-  it('내 개인 에이전트는 관리자 대신 나만 부를 수 있다고 말하고, 남의 것은 관리자를 말한다 (#8124)', () => {
-    const personal = (ownerId: string) =>
-      ({ ...AGENT_MEMBER, personalAgent: { label: '내 것', ownerId, harness: 'claude_code', enabled: true } }) as RosterMember;
-    const view = renderProfile(personal(SELF), { directory: DIRECTORY });
-    expect(screen.getByTestId('profile-owner')).toHaveTextContent('나만 부를 수 있어요.');
-    view.unmount();
-    renderProfile(personal(OTHER), { directory: DIRECTORY });
-    expect(screen.getByTestId('profile-owner')).not.toHaveTextContent('나만 부를 수 있어요.');
-  });
-
-  // #6826 (장면 K-10): 기본 신원(코메토)이 잠든 동안만 상태 글 한 줄, 깨어났거나 모르면 없다. 얼굴은 늘 배지.
   it.each([
     [true, '정해진 말만 해요 · AI를 붙이면 깨어나요'],
     [false, null],
@@ -635,18 +550,13 @@ describe('다른 사람 프로필 시트 — 이메일 자리 (#4319)', () => {
   ] as const)('기본 신원 asleep=%s → 상태 글 %s', (asleep, text) => {
     const cometto = { ...AGENT_MEMBER, displayName: '코메토', handle: 'cometto', defaultIdentity: true as const, asleep };
     renderProfile(cometto, { directory: makeDirectory([SELF_MEMBER, HUMAN, cometto]) });
-    const card = within(screen.getByTestId('profile-details'));
-    expect(card.getByTestId('profile-owner')).toBeTruthy();
-    if (text === null) {
-      expect(card.queryByTestId('profile-asleep')).toBeNull();
-    } else {
-      expect(within(card.getByTestId('profile-asleep')).getByText(text)).toBeTruthy();
-    }
+    if (text === null) expect(screen.queryByTestId('profile-asleep')).toBeNull();
+    else expect(screen.getByTestId('profile-asleep')).toHaveTextContent(text);
     expect(screen.getAllByTestId('avatar-default-identity-badge', { includeHiddenElements: true }).length).toBeGreaterThan(0);
   });
 });
 
-describe('다른 사람 프로필 시트 — 큰 얼굴 크게 보기 (#4319)', () => {
+describe('얼굴 카드 — 큰 얼굴 크게 보기 (#4319)', () => {
   motionOff();
   const withPhoto = (over: Partial<RosterMember> = {}) =>
     member({ id: OTHER, displayName: '박서연', handle: 'seoyeon', avatarUrl: PHOTO, ...over });
@@ -657,10 +567,11 @@ describe('다른 사람 프로필 시트 — 큰 얼굴 크게 보기 (#4319)', 
       onClose: () => calls.push('close'),
       onEnlargeAvatar: photo => calls.push(photo),
     });
-    const face = screen.getByTestId('profile-face');
+    const face = screen.getByTestId('profile-face', { includeHiddenElements: true });
     expect(face.props.accessibilityRole).toBe('button');
     expect(face.props.accessibilityLabel).toBe('박서연 프로필 사진 크게 보기');
     fireEvent.press(face);
+    modalLowered();
     expect(calls).toEqual([
       'close',
       { uri: PHOTO, label: '박서연 프로필 사진' },
@@ -673,7 +584,8 @@ describe('다른 사람 프로필 시트 — 큰 얼굴 크게 보기 (#4319)', 
       member({ ...AGENT_MEMBER, avatarUrl: PHOTO }),
       { onEnlargeAvatar },
     );
-    fireEvent.press(screen.getByTestId('profile-face'));
+    fireEvent.press(screen.getByTestId('profile-face', { includeHiddenElements: true }));
+    modalLowered();
     expect(onEnlargeAvatar).toHaveBeenCalledWith({
       uri: PHOTO,
       label: '달무리 도우미 프로필 사진',
@@ -684,7 +596,7 @@ describe('다른 사람 프로필 시트 — 큰 얼굴 크게 보기 (#4319)', 
     const onEnlargeAvatar = jest.fn();
     const onClose = jest.fn();
     renderProfile(HUMAN, { onEnlargeAvatar, onClose });
-    const face = screen.getByTestId('profile-face');
+    const face = screen.getByTestId('profile-face', { includeHiddenElements: true });
     expect(screen.getByTestId('avatar-initial', { includeHiddenElements: true })).toBeTruthy();
     expect(face.props.accessibilityRole).toBeUndefined();
     expect(face.props.onClick).toBeUndefined();
@@ -695,83 +607,10 @@ describe('다른 사람 프로필 시트 — 큰 얼굴 크게 보기 (#4319)', 
 
   it('크게 볼 문(`onEnlargeAvatar`)이 없는 호스트에서는 사진이 있어도 단추가 아니다', () => {
     renderProfile(withPhoto());
-    const face = screen.getByTestId('profile-face');
+    const face = screen.getByTestId('profile-face', { includeHiddenElements: true });
     expect(screen.getByTestId('avatar-image', { includeHiddenElements: true })).toBeTruthy();
     expect(face.props.accessibilityRole).toBeUndefined();
   });
-});
-
-describe('다른 사람 프로필 시트 — 작은 화면·큰 글씨에서 타일 라벨이 잘리지 않는다 (#4319)', () => {
-  motionOff();
-  it('라벨 폭 어림은 한글을 한 글자 1em, 공백을 0.3em 으로 센다', () => {
-    // 「멘션 복사」= 한글 4 + 공백 1 = 4.3em, 글자 13pt.
-    expect(tileLabelWidth('멘션 복사', 1)).toBeCloseTo(4.3 * 13, 5);
-    expect(tileLabelWidth('멘션 복사', 2)).toBeCloseTo(4.3 * 13 * 2, 5);
-    // 영문·숫자는 한글보다 좁게 센다.
-    expect(tileLabelWidth('AB', 1)).toBeLessThan(tileLabelWidth('가나', 1));
-  });
-
-  it('보통 크기에서는 16 Pro·SE(375) 모두 세 타일이 한 줄에 선다 — 320pt 폭에서도 간신히 들어간다', () => {
-    const labels = ['메시지 보내기', '멘션 복사', '에이전트 정보'];
-    expect(tilesFitInRow(labels, 393, 1)).toBe(true);
-    expect(tilesFitInRow(labels, 375, 1)).toBe(true);
-    // 320pt: 타일 폭 (320 − 32 − 16) ÷ 3 ≈ 90.7 에 가장 긴 라벨 ≈ 81.9 + 숨 8 = 89.9 — 1.0 배에서만 들어가고 조금만 커져도 쌓는다.
-    expect(tilesFitInRow(labels, 320, 1)).toBe(true);
-    expect(tilesFitInRow(labels, 320, 1.1)).toBe(false);
-  });
-
-  it('글씨가 커지면 쌓는다 — SE 에서 세 타일은 1.3배부터, 접근성 크기는 둘도 쌓는다', () => {
-    const three = ['메시지 보내기', '멘션 복사', '에이전트 정보'];
-    const two = ['메시지 보내기', '멘션 복사'];
-    expect(tilesFitInRow(three, 375, 1.3)).toBe(false);
-    expect(tilesFitInRow(two, 375, 1.3)).toBe(true);
-    expect(tilesFitInRow(two, 393, 3.1)).toBe(false);
-    expect(tilesFitInRow(three, 393, 3.1)).toBe(false);
-  });
-
-  it('타일이 하나뿐이면 늘 한 줄이다 — 이미 폭 전체를 쓰므로 쌓아도 나아지지 않는다', () => {
-    // 가장 긴 라벨이 가장 큰 글씨의 가장 좁은 폭에서 폭 전체에도 안 들어가는 경우(6.3em × 13pt × 3.5 ≈ 287pt + 숨 8 > 288pt).
-    expect(tileLabelWidth('메시지 보내기', 3.5) + 2 * 4).toBeGreaterThan(320 - 32);
-    expect(tilesFitInRow(['메시지 보내기'], 320, 3.5)).toBe(true);
-  });
-
-  it('렌더: 보통 크기의 에이전트 시트는 타일이 한 줄이고, 접근성 큰 글씨에서는 한 줄씩 쌓인다', () => {
-    setWindow({ width: 393, height: 852, fontScale: 1 });
-    const view = renderProfile(AGENT_MEMBER, { onOpenAgent: jest.fn() });
-    const rowStyle = flatten(
-      hostParent(screen.getByTestId('profile-open-dm')).props.style,
-    );
-    expect(rowStyle.flexDirection).toBe('row');
-    view.unmount();
-
-    setWindow({ width: 393, height: 852, fontScale: 3.1 });
-    renderProfile(AGENT_MEMBER, { onOpenAgent: jest.fn() });
-    const stackStyle = flatten(
-      hostParent(screen.getByTestId('profile-open-dm')).props.style,
-    );
-    expect(stackStyle.flexDirection).toBeUndefined();
-    // 같은 세 타일이 모두 그대로 있다 — 쌓는다고 타일이 사라지지 않는다.
-    expect(tilesOnScreen()).toEqual([
-      'profile-open-dm',
-      'profile-copy-mention',
-      'profile-open-agent',
-    ]);
-  });
-});
-
-const closes = jest.fn();
-
-describeCloseContract({
-  name: 'MemberProfileSheet',
-  open: () => {
-    closes.mockReset();
-    renderProfile(HUMAN, { onClose: closes });
-  },
-  closedCount: () => closes.mock.calls.length,
-  closeTestID: 'member-profile-close',
-  closeLabel: '프로필 닫기',
-  scrimTestID: 'member-profile-backdrop',
-  scrimLabel: '프로필 닫기',
 });
 
 describe('메시지의 프로필 문은 얼굴이다 — 이름은 문이 아니다 (#4666)', () => {
@@ -814,7 +653,7 @@ describe('메시지의 프로필 문은 얼굴이다 — 이름은 문이 아니
   });
 });
 
-describe('영어 화면 (#6473): 멤버 프로필 시트의 역할 이름이 영어 사전에서 나오고 한글이 없다', () => {
+describe('영어 화면 (#6473): 얼굴 카드의 역할 이름이 영어 사전에서 나오고 한글이 없다', () => {
   it('네 기본 역할 모두 영어로 보이고 워크스페이스 덮어쓰기는 그대로 남는다', async () => {
     for (const [role, expected] of [
       ['owner', 'Owner'],
@@ -840,7 +679,7 @@ describe('영어 화면 (#6473): 멤버 프로필 시트의 역할 이름이 영
               initializeIntl: () => {},
             })
           }>
-          <MemberProfileSheet
+          <MemberFaceCard
             member={enPerson}
             directory={makeDirectory([SELF_MEMBER, AGENT_MEMBER, enPerson])}
             selfMemberId={SELF}
@@ -849,7 +688,7 @@ describe('영어 화면 (#6473): 멤버 프로필 시트의 역할 이름이 영
             dmError={null}
             nowMs={BASE_MS}
             onClose={jest.fn()}
-            onOpenDm={jest.fn()}
+            onMessage={jest.fn()}
           />
         </MobileLocaleProvider>,
       );

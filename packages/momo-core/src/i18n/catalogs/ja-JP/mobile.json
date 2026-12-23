@@ -79,5 +79,14 @@
   "mobile.profile.moreClose": "その他を閉じる",
   "mobile.profile.addAgentClose": "エージェントの追加を閉じる",
   "mobile.profile.addAgentLead": "選ぶと入力欄に名前が入ります。送信すると、先に相手に確認します。",
-  "mobile.profile.addAgentBlocked": "書きかけのメッセージがあります。送信するか消してから、もう一度選んでください。"
+  "mobile.profile.addAgentBlocked": "書きかけのメッセージがあります。送信するか消してから、もう一度選んでください。",
+  "mobile.moreMenu.mute": "通知をオフにする",
+  "mobile.moreMenu.unmute": "通知をオンにする",
+  "mobile.moreMenu.leavePublic": "戻るには管理者に追加してもらう必要があります。",
+  "mobile.moreMenu.leavePrivate": "戻るには招待が必要です。最後のメンバーの場合、チャンネルはアーカイブされます。",
+  "mobile.faceCard.message": "メッセージ",
+  "mobile.faceCard.mention": "メンション",
+  "mobile.faceCard.delegate": "任せる",
+  "mobile.faceCard.profile": "プロフィール",
+  "mobile.faceCard.settings": "設定"
 }

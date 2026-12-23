@@ -26,6 +26,7 @@ import {ACTIVATE_PX} from '../src/nav/edgeSwipe';
 import {openConversationMenu} from './fixtures/conversationMenu';
 import {finger, pane} from './fixtures/finger';
 import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock';
+import {menuRow, menuRowKeys, pressMenuBackdrop} from './fixtures/moreMenu';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 
 // =============================================================================
@@ -275,7 +276,7 @@ function longPress(testID: string) {
   const row = screen.getByTestId(testID);
   fireEvent(row, 'touchStart', {nativeEvent: {pageX: 100, pageY: 200, locationX: 100, locationY: 200}});
   fireEvent(row, 'longPress');
-  fireEvent(row, 'touchEnd');
+  fireEvent(row, 'touchEnd', {nativeEvent: {pageX: 100, pageY: 200}});
 }
 
 /** 행 시트를 열고 「대화 나가기」가 설 때까지 기다린다(투영이 와야 판정이 선다). */
@@ -286,10 +287,8 @@ async function openRowSheet(testID: string) {
   });
 }
 
-const sheetKeys = (prefix: string) =>
-  screen
-    .queryAllByTestId(new RegExp(`^${prefix}-(copy-name|copy-link|copy-id|mark-read|mark-unread|mute-toggle|close-dm|leave|leave-dm)$`))
-    .map(node => String(node.props.testID).replace(`${prefix}-`, ''));
+const sheetKeys = (prefix: 'channel-sheet' | 'conversation-menu') =>
+  menuRowKeys(prefix, new RegExp(`^${prefix}-(copy-name|copy-link|copy-id|mark-read|mark-unread|mute-toggle|close-dm|leave|leave-dm)$`));
 
 /** DM 섹션 ⋯ 메뉴(시스템 액션 시트)가 내민 항목들. 「숨긴 대화」 문은 숨긴 대화가 하나라도 있을 때만 선다. */
 function dmSectionMenuOptions(): string[] {
@@ -348,7 +347,7 @@ describe('행 시트 — 누구에게 서는가 (D20·D21, 코어 `dmLeaveOffere
     const keys = sheetKeys('channel-sheet');
     expect(keys[keys.length - 1]).toBe('leave-dm');
     expect(keys).not.toContain('close-dm');
-    expect(screen.getByTestId('channel-sheet-leave-dm')).toHaveTextContent(ko(DM_LEAVE_KEYS.action));
+    expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toHaveTextContent(ko(DM_LEAVE_KEYS.action));
   });
 
   it('에이전트 DM · 그룹 DM · 채널에는 서지 않는다', async () => {
@@ -359,7 +358,7 @@ describe('행 시트 — 누구에게 서는가 (D20·D21, 코어 `dmLeaveOffere
       expect(sheetKeys('channel-sheet')).toContain('leave-dm');
     });
     for (const row of [ROW.agent, ROW.group, ROW.general]) {
-      fireEvent.press(screen.getByTestId('channel-sheet-close'));
+      pressMenuBackdrop('channel-sheet');
       await waitFor(() => expect(screen.queryByTestId('channel-action-sheet')).toBeNull());
       longPress(row);
       expect(screen.getByTestId('channel-action-sheet')).toBeTruthy();
@@ -397,8 +396,8 @@ describe('행 시트 — 확인 단계 (D21)', () => {
   it('문장은 코어 사전의 D21 그대로이고 예약 줄은 그 방의 pending+failed 를 센다 · 「취소」가 앞에 선다', async () => {
     await mountShell({scheduled: true});
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     const step = await screen.findByTestId('channel-dm-leave-confirm');
     expect(within(step).getByTestId('channel-dm-leave-confirm-headline')).toHaveTextContent(
       ko(DM_LEAVE_KEYS.confirmTitle, {name: '박서연'}),
@@ -420,15 +419,15 @@ describe('행 시트 — 확인 단계 (D21)', () => {
     expect(confirmAt).toBeGreaterThan(cancelAt);
     // 「취소」는 요청 없이 메뉴로 돌아간다.
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-cancel'));
-    expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy();
+    expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy();
     expect(leaveCalls()).toHaveLength(0);
   });
 
   it('예약이 없으면 예약 줄이 없다', async () => {
     await mountShell();
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     await waitFor(() => expect(detailLines('channel-dm-leave-confirm')[2]).toBe('\u00A0'));
     expect(screen.getByTestId('channel-dm-leave-confirm-detail')).not.toHaveTextContent(/예약/);
@@ -437,8 +436,8 @@ describe('행 시트 — 확인 단계 (D21)', () => {
   it('두 번 누름: 단계가 선 직후의 확정 눌림은 받지 않고, 잠깐 뒤의 눌림만 내가 본 seq 로 한 번 보낸다', async () => {
     await mountShell();
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-button'));
     expect(leaveCalls()).toHaveLength(0);
@@ -451,8 +450,8 @@ describe('행 시트 — 확인 단계 (D21)', () => {
   it('가드의 경계는 500ms 다: 499ms 에는 눌림을 받지 않고 500ms 부터 받는다(브리프가 숫자로 정한 값)', async () => {
     await mountShell();
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     expect(DM_LEAVE_CONFIRM_ARM_MS).toBe(500);
     await act(() => {
@@ -473,9 +472,9 @@ describe('행 시트 — 확인 단계 (D21)', () => {
     await screen.findByTestId('conversation-menu');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
-    fireEvent.press(screen.getByTestId('conversation-menu-info'));
+    fireEvent.press(menuRow('conversation-menu-info', 'conversation-menu'));
     await screen.findByTestId('conversation-info-page');
     fireEvent.press(screen.getByTestId('conversation-info-more'));
       fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
@@ -487,7 +486,7 @@ describe('행 시트 — 확인 단계 (D21)', () => {
       jest.advanceTimersByTime(100);
     });
     await openConversationMenu();
-    fireEvent.press(screen.getByTestId('conversation-menu-info'));
+    fireEvent.press(menuRow('conversation-menu-info', 'conversation-menu'));
     await screen.findByTestId('conversation-info-page');
     expect(screen.queryByTestId('conversation-info-dm-leave-confirm')).toBeNull();
     fireEvent.press(screen.getByTestId('conversation-info-more'));
@@ -517,8 +516,8 @@ describe('행 시트 — 성공 뒤 (D21 · D17 기기 줄)', () => {
     expect(readFailedSends(WS, 'ch-dm-human', SELF_ID)).toHaveLength(1);
 
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-button'));
@@ -552,8 +551,8 @@ describe('영수증을 닫을 때 — 올라온 단추를 둘째 탭이 누르�
   it('닫으면 영수증이 있던 칸을 투명한 막이 잠깐 덮고(홈 화면 좌표), 그 시간이 지나면 걷힌다', async () => {
     await mountShell();
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-button'));
@@ -584,8 +583,8 @@ describe('행 시트 — 실패 (D21)', () => {
   it('서버 오류: 단계 안에서 코어 실패 문장을 말하고 아무것도 바뀌지 않으며, 「나가기」를 다시 누르면 다시 보낸다', async () => {
     await mountShell({leaveStatus: 500});
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-button'));
@@ -599,8 +598,8 @@ describe('행 시트 — 실패 (D21)', () => {
   it('진행 중에는 「취소」가 먹지 않고 확정 단추가 잠긴다', async () => {
     await mountShell({holdLeave: true});
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-button'));
@@ -622,8 +621,8 @@ describe('행 시트 — 실패 (D21)', () => {
   it('진행이 실패로 끝나면 「취소」가 다시 풀려 눌린다 · 쉬는 동안은 잠기지 않는다', async () => {
     await mountShell({holdLeave: true, leaveStatus: 500});
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     await arm();
     const cancel = () => screen.getByTestId('channel-dm-leave-confirm-cancel');
@@ -643,8 +642,8 @@ describe('행 시트 — 실패 (D21)', () => {
   it('경로 없음(404): 문장 없이 시트가 닫히고 정리가 돌며(줄은 서버의 투영이 걷는다), 메뉴는 접히지 않는다(다른 사람 DM 에서도) (D21)', async () => {
     await mountShell({leaveStatus: 404});
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-button'));
@@ -728,10 +727,10 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     await screen.findByText('글 5');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
-    expect(screen.getByTestId('conversation-menu-leave-dm')).toHaveTextContent(ko(DM_LEAVE_KEYS.action));
-    fireEvent.press(screen.getByTestId('conversation-menu-leave-dm'));
+    expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toHaveTextContent(ko(DM_LEAVE_KEYS.action));
+    fireEvent.press(menuRow('conversation-menu-leave-dm', 'conversation-menu'));
     await screen.findByTestId('conversation-menu-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('conversation-menu-dm-leave-confirm-button'));
@@ -764,9 +763,9 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     expect(readDrafts()[channelDraftKey('ch-dm-human')]?.body).toBe('쓰다 만 인사');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
-    fireEvent.press(screen.getByTestId('conversation-menu-leave-dm'));
+    fireEvent.press(menuRow('conversation-menu-leave-dm', 'conversation-menu'));
     await screen.findByTestId('conversation-menu-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('conversation-menu-dm-leave-confirm-button'));
@@ -784,7 +783,7 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     await screen.findByTestId('conversation-menu');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
     const expectLocked = (head: string) => {
       const cancel = screen.getByTestId(`${head}-cancel`);
@@ -797,7 +796,7 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
       expect(screen.getByTestId(head)).toBeTruthy();
     };
     // ⋮ 시트
-    fireEvent.press(screen.getByTestId('conversation-menu-leave-dm'));
+    fireEvent.press(menuRow('conversation-menu-leave-dm', 'conversation-menu'));
     await screen.findByTestId('conversation-menu-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('conversation-menu-dm-leave-confirm-button'));
@@ -813,9 +812,9 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     await screen.findByTestId('conversation-menu');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
-    fireEvent.press(screen.getByTestId('conversation-menu-info'));
+    fireEvent.press(menuRow('conversation-menu-info', 'conversation-menu'));
     await screen.findByTestId('conversation-info-page');
     fireEvent.press(screen.getByTestId('conversation-info-more'));
       fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
@@ -842,9 +841,9 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     await waitFor(() => expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/messages'))).toBe(true));
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
-    fireEvent.press(screen.getByTestId('conversation-menu-leave-dm'));
+    fireEvent.press(menuRow('conversation-menu-leave-dm', 'conversation-menu'));
     await screen.findByTestId('conversation-menu-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('conversation-menu-dm-leave-confirm-button'));
@@ -864,26 +863,26 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     const scrollTo = ScrollView.prototype.scrollTo as jest.Mock;
     // 행 시트
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
     scrollTo.mockClear();
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
     await screen.findByTestId('channel-dm-leave-confirm');
     expect(scrollTo).toHaveBeenCalledWith({y: 0, animated: false});
-    fireEvent.press(screen.getByTestId('channel-sheet-close'));
+    pressMenuBackdrop('channel-sheet');
     await waitFor(() => expect(screen.queryByTestId('channel-action-sheet')).toBeNull());
     // ⋮ 시트와 정보 페이지
     fireEvent.press(screen.getByTestId(ROW.human));
     await screen.findByTestId('conversation-menu');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
     scrollTo.mockClear();
-    fireEvent.press(screen.getByTestId('conversation-menu-leave-dm'));
+    fireEvent.press(menuRow('conversation-menu-leave-dm', 'conversation-menu'));
     await screen.findByTestId('conversation-menu-dm-leave-confirm');
     expect(scrollTo).toHaveBeenCalledWith({y: 0, animated: false});
     fireEvent.press(screen.getByTestId('conversation-menu-dm-leave-confirm-cancel'));
-    fireEvent.press(screen.getByTestId('conversation-menu-info'));
+    fireEvent.press(menuRow('conversation-menu-info', 'conversation-menu'));
     await screen.findByTestId('conversation-info-page');
     scrollTo.mockClear();
     fireEvent.press(screen.getByTestId('conversation-info-more'));
@@ -913,9 +912,9 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     fireEvent.changeText(screen.getByTestId('composer-input'), '쓰다 만 인사');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
-    fireEvent.press(screen.getByTestId('conversation-menu-leave-dm'));
+    fireEvent.press(menuRow('conversation-menu-leave-dm', 'conversation-menu'));
     await screen.findByTestId('conversation-menu-dm-leave-confirm');
     await arm();
     fireEvent.press(screen.getByTestId('conversation-menu-dm-leave-confirm-button'));
@@ -939,7 +938,7 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     await waitFor(async () => {
       await openConversationMenu();
       // 같은 투영이 싣는 닫기가 서면 판정은 준비된 것이다.
-      expect(screen.getByTestId('conversation-menu-close-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-close-dm', 'conversation-menu')).toBeTruthy();
     });
     expect(screen.queryByTestId('conversation-menu-leave-dm')).toBeNull();
   });
@@ -950,9 +949,9 @@ describe('대화 ⋮ 시트와 정보 페이지 — 같은 판정·낱말·단�
     await screen.findByTestId('conversation-menu');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
-    fireEvent.press(screen.getByTestId('conversation-menu-info'));
+    fireEvent.press(menuRow('conversation-menu-info', 'conversation-menu'));
     await screen.findByTestId('conversation-info-page');
     fireEvent.press(screen.getByTestId('conversation-info-more'));
     expect(screen.getByTestId('conversation-info-leave-dm')).toHaveTextContent(ko(DM_LEAVE_KEYS.action));
@@ -985,19 +984,19 @@ const STEP_HEAD: Record<LeaveSite, string> = {
 async function openLeaveStep(site: LeaveSite): Promise<string> {
   if (site === 'row') {
     await openRowSheet(ROW.human);
-    await waitFor(() => expect(screen.getByTestId('channel-sheet-leave-dm')).toBeTruthy());
-    fireEvent.press(screen.getByTestId('channel-sheet-leave-dm'));
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
   } else {
     fireEvent.press(screen.getByTestId(ROW.human));
     await screen.findByTestId('conversation-menu');
     await waitFor(async () => {
       await openConversationMenu();
-      expect(screen.getByTestId('conversation-menu-leave-dm')).toBeTruthy();
+      expect(menuRow('conversation-menu-leave-dm', 'conversation-menu')).toBeTruthy();
     });
     if (site === 'menu') {
-      fireEvent.press(screen.getByTestId('conversation-menu-leave-dm'));
+      fireEvent.press(menuRow('conversation-menu-leave-dm', 'conversation-menu'));
     } else {
-      fireEvent.press(screen.getByTestId('conversation-menu-info'));
+      fireEvent.press(menuRow('conversation-menu-info', 'conversation-menu'));
       await screen.findByTestId('conversation-info-page');
       fireEvent.press(screen.getByTestId('conversation-info-more'));
       fireEvent.press(screen.getByTestId('conversation-info-leave-dm'));
@@ -1169,9 +1168,9 @@ describe('나갈 수 없는 대화 — 409·405 (#5876)', () => {
 
 describe('진행 중에는 시트가 몸짓으로 닫히지 않는다 (#5876)', () => {
   const DISMISS: Record<LeaveSite, string[]> = {
-    row: ['channel-sheet-close', 'channel-sheet-backdrop'],
-    menu: ['conversation-menu-close', 'conversation-menu-backdrop'],
-    info: ['conversation-info-back'],
+    row: ['channel-sheet-backdrop'],
+    menu: ['conversation-menu-backdrop'],
+    info: ['conversation-info-more-backdrop', 'conversation-info-back'],
   };
 
   it.each(SITES)('%s: 요청이 가는 동안 닫는 몸짓은 아무 일도 하지 않고, 끝나면 평소처럼 걷힌다', async site => {
@@ -1181,10 +1180,10 @@ describe('진행 중에는 시트가 몸짓으로 닫히지 않는다 (#5876)', 
     await arm();
     fireEvent.press(screen.getByTestId(`${head}-button`));
     await waitFor(() => expect(leaveCalls()).toHaveLength(1));
-    // 닫는 단추(X · ‹)는 흐리고 잠김으로 읽히고(「취소」와 같은 방식), 확정의 낭독 이름은 보이는 진행 낱말이다(#5903).
-    const closer = screen.getByTestId(DISMISS[site][0]);
-    expect(closer.props.accessibilityState).toMatchObject({disabled: true});
-    expect(StyleSheet.flatten(closer.props.style)).toMatchObject({opacity: 0.55});
+    // 닫는 자리는 잠김으로 읽히고, 확정의 낭독 이름은 보이는 진행 낱말이다(#5903).
+    for (const closer of DISMISS[site]) {
+      expect(screen.getByTestId(closer, {includeHiddenElements: true}).props.accessibilityState).toMatchObject({disabled: true});
+    }
     expect(screen.getByTestId(`${head}-button`).props.accessibilityLabel).toBe(ko(DM_LEAVE_KEYS.busy));
     if (site === 'info') {
       // 가장자리 밀기 잠금(#5903 M3): 빼면 이 몸짓이 층을 가져간다. 잠금은 enabled 값으로만 지키므로 값이 아니라 몸짓으로 잰다.
@@ -1216,7 +1215,6 @@ describe('진행 중에는 시트가 몸짓으로 닫히지 않는다 (#5876)', 
     const head = await openLeaveStep(site);
     const closer = screen.getByTestId(DISMISS[site][0]);
     expect(closer.props.accessibilityState?.disabled ?? false).toBe(false);
-    expect(StyleSheet.flatten(closer.props.style)?.opacity ?? 1).toBe(1);
     expect(screen.getByTestId(`${head}-button`).props.accessibilityLabel).toBe(ko(DM_LEAVE_KEYS.confirm));
     if (site === 'info') {
       const touch = finger(pane('conversation-info-pane'));

@@ -276,6 +276,36 @@ export const catalog: MessageCatalog = {
       "value": "2+ caracteres"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "Asignar"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "Mencionar"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "Mensaje"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "Perfil"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "Ajustes"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 1,
@@ -577,6 +607,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cancelar"
+    }
+  ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "Necesitarás una nueva invitación. Si eres el último miembro, el canal se archiva."
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "Un administrador tendrá que volver a agregarte."
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "Silenciar"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "Activar notificaciones"
     }
   ],
   "mobile.profile.addAgentBlocked": [

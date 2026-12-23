@@ -190,6 +190,7 @@ import {replyHomeCopy} from '@momo/core/features/timeline/replyHomeCopy';
 import {replyHomeLineOf} from '@momo/core/features/timeline/threadHome';
 import {appNote} from './appVoice';
 import {Avatar} from './Avatar';
+import {withFaceOrigin, type FaceOrigin} from '../directory/faceOrigin';
 import {ApprovalAvatarPreview} from './ApprovalAvatarPreview';
 import {LINK_CARD} from './linkCardDesign';
 import {bubbleColumn, bubbleStack, CONV, joinBody} from './convDesign';
@@ -2606,7 +2607,8 @@ export interface MessageRowActions {
   /** The gesture was used at least once, so the hint can retire itself. */
   onLongPressUsed?: () => void;
   /** 작성자 신원을 연다. 사람은 프로필 시트, 에이전트는 기존 상세 표면으로 간다. */
-  onOpenProfile?: (memberId: string) => void;
+  /** `from` 은 누른 얼굴의 자리다 — 카드가 거기서 자란다(#8126). */
+  onOpenProfile?: (memberId: string, from?: FaceOrigin) => void;
   /**
    * 이 메시지의 링크 미리보기를 **모두에게서** 지운다(#4883, 작성자 전용 — 서버가 403 으로 같은 규칙을 지킨다). 없으면
    * 링크 시트에 지우기 행이 서지 않는다(채널이 없는 표면). 실패하면 던지고, 시트가 확인 단계 안에서 문장으로 말한다.
@@ -4073,7 +4075,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 onPress={event => {
                   event?.stopPropagation();
                   if (longPress.consumeTap()) return;
-                  actions.onOpenProfile?.(message.authorMemberId);
+                  withFaceOrigin(event, from =>
+                    from ? actions.onOpenProfile?.(message.authorMemberId, from) : actions.onOpenProfile?.(message.authorMemberId));
                 }}
                 style={({pressed}) => [pressed && styles.pressed]}
                 testID="profile-avatar-target">

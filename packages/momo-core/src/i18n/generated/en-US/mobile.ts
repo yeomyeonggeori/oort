@@ -640,6 +640,36 @@ export const catalog: MessageCatalog = {
       "value": "2+ chars"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "Delegate"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "Mention"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "Message"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "Profile"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "Settings"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 0,
@@ -1589,6 +1619,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Applying language…"
+    }
+  ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "You’ll need a new invite. If you’re the last member, the channel is archived."
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "An admin has to add you back."
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "Mute"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "Unmute"
     }
   ],
   "mobile.profile.addAgentBlocked": [

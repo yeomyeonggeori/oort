@@ -12,7 +12,7 @@ import type {
 import type {RosterMember} from '@momo/core/lib/api';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle} from 'react-native';
 import {Sentence} from '../../design/atoms';
 import {usePageSheetAction} from '../../design/PageSheet';
 import {useStyles} from '../../design/theme';
@@ -28,7 +28,7 @@ import {
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
-// 큰 얼굴 · 이름 · 상태 칩 — 다른 사람 프로필 시트와 대화 정보 페이지가 **같이 쓰는** 히어로 (#4319).
+// 큰 얼굴 · 이름 · 상태 칩 — 얼굴 카드(`MemberFaceCard`)와 대화 정보 페이지가 **같이 쓰는** 히어로 (#4319).
 //
 // 처음엔 프로필 시트 안에 비공개로 있었다. 대화 정보 페이지(DM)가 같은 얼굴·같은 칩을 그려야 해서 꺼냈다 — 두 표면이 같은 사람을 다르게
 // 그리면 「프로필에서는 응답함, 정보에서는 조용함」 같은 어긋남이 생긴다(칩의 판정은 부르는 쪽이 코어로 한 번 한다).
@@ -88,6 +88,9 @@ export function BigFace({
   isAgent,
   onEnlarge,
   size = PROFILE_FACE,
+  ring: ringOverride,
+  ground,
+  runAfterClose,
   testID = 'profile-face',
 }: {
   member: RosterMember;
@@ -96,19 +99,27 @@ export function BigFace({
   onEnlarge?: (photo: ProfilePhoto) => void;
   /** 얼굴의 한 변(pt). 대화 정보는 빠른 동작과 사진이 한 화면에 들어오게 한 단 작다. */
   size?: number;
+  /** 얼굴 둘레. 생략하면 큰 얼굴의 링이다(얼굴 카드는 카드 색의 테를 두른다). */
+  ring?: StyleProp<ViewStyle>;
+  /** 얼굴이 앉은 바탕(`Avatar` 의 `ground`). 흰 카드 위에서는 이니셜 얼굴이 묻히지 않게 `muted` 다. */
+  ground?: 'surface' | 'muted';
+  /** 이 얼굴을 든 층을 내린 뒤 부르는 길. 생략하면 시트의 것(`usePageSheetAction`)이다. */
+  runAfterClose?: (action: () => void) => void;
   testID?: string;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const faceRing = useFaceRing();
-  const afterClose = usePageSheetAction();
+  const sheetAction = usePageSheetAction();
+  const afterClose = runAfterClose ?? sheetAction;
   const {source} = useAvatarSource(directory, member.id);
-  const ring = [faceRing, isAgent && {borderRadius: faceSquareRingRadius(size)}];
+  const ring = ringOverride ?? [faceRing, isAgent && {borderRadius: faceSquareRingRadius(size)}];
   const face = (
     <Avatar
       directory={directory}
       memberId={member.id}
       size={size}
+      ground={ground}
       squareRadius={isAgent ? faceSquareRadius(size) : undefined}
     />
   );
@@ -143,7 +154,10 @@ export function StatusChips({
   chip,
   custom,
   ids,
+  flat = false,
 }: {
+  /** 카드 면 위에 선다(얼굴 카드) — 알약이 카드와 같은 색이면 사라지므로 한 단 낮은 면이다. */
+  flat?: boolean;
   chip: ProfileChip | null;
   custom: {line: string; accessible: string | undefined} | null;
   ids: StatusChipIds;
@@ -157,7 +171,7 @@ export function StatusChips({
         <View
           accessible
           accessibilityLabel={formatMessage('directory.profile.statusAccessible', {status: chip.label})}
-          style={styles.chip}
+          style={[styles.chip, flat && styles.chipFlat]}
           testID={ids.chip}>
           {chip.tone !== null ? <StatusDot tone={chip.tone} kind={chip.kind} testID={ids.dot} /> : null}
           {/* 낱말을 자르지 않는다 — 「조용함 · 마지막 응답 5분 전」 같은 긴 판정이 큰 글씨·좁은 폭에서 한 줄이 못 되면 알약 안에서 접힌다. */}
@@ -165,7 +179,7 @@ export function StatusChips({
         </View>
       ) : null}
       {custom !== null ? (
-        <View style={[styles.chip, styles.customPill]}>
+        <View style={[styles.chip, flat ? styles.chipFlat : styles.customPill]}>
           <Sentence
             accessibilityLabel={custom.accessible}
             style={styles.customText}
@@ -269,6 +283,7 @@ const buildStyles = (color: Palette) =>
       backgroundColor: color.surface,
       maxWidth: '100%',
     },
+    chipFlat: {flexShrink: 1, backgroundColor: color.surfaceMuted},
     chipLabel: {flexShrink: 1, fontSize: font.label, fontWeight: '600', color: color.text},
     customPill: {boxShadow: color.elevationRest, flexShrink: 1},
     customText: {

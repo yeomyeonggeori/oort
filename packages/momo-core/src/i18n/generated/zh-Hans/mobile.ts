@@ -276,6 +276,36 @@ export const catalog: MessageCatalog = {
       "value": "至少2字"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "交办"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "提及"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "消息"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "资料"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "设置"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 0,
@@ -577,6 +607,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "取消"
+    }
+  ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "需要重新邀请才能加入。如果你是最后一名成员，频道会被归档。"
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "需要管理员重新添加才能加入。"
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "关闭通知"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "打开通知"
     }
   ],
   "mobile.profile.addAgentBlocked": [

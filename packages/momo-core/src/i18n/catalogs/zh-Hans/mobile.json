@@ -79,5 +79,14 @@
   "mobile.profile.moreClose": "关闭更多",
   "mobile.profile.addAgentClose": "关闭添加智能体",
   "mobile.profile.addAgentLead": "选择后名称会填入输入框。发送消息时会先征求对方同意。",
-  "mobile.profile.addAgentBlocked": "有尚未发送的消息。请发送或清除后再选择。"
+  "mobile.profile.addAgentBlocked": "有尚未发送的消息。请发送或清除后再选择。",
+  "mobile.moreMenu.mute": "关闭通知",
+  "mobile.moreMenu.unmute": "打开通知",
+  "mobile.moreMenu.leavePublic": "需要管理员重新添加才能加入。",
+  "mobile.moreMenu.leavePrivate": "需要重新邀请才能加入。如果你是最后一名成员，频道会被归档。",
+  "mobile.faceCard.message": "消息",
+  "mobile.faceCard.mention": "提及",
+  "mobile.faceCard.delegate": "交办",
+  "mobile.faceCard.profile": "资料",
+  "mobile.faceCard.settings": "设置"
 }

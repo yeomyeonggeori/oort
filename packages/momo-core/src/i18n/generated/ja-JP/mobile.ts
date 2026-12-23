@@ -276,6 +276,36 @@ export const catalog: MessageCatalog = {
       "value": "2文字以上"
     }
   ],
+  "mobile.faceCard.delegate": [
+    {
+      "type": 0,
+      "value": "任せる"
+    }
+  ],
+  "mobile.faceCard.mention": [
+    {
+      "type": 0,
+      "value": "メンション"
+    }
+  ],
+  "mobile.faceCard.message": [
+    {
+      "type": 0,
+      "value": "メッセージ"
+    }
+  ],
+  "mobile.faceCard.profile": [
+    {
+      "type": 0,
+      "value": "プロフィール"
+    }
+  ],
+  "mobile.faceCard.settings": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 1,
@@ -569,6 +599,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "キャンセル"
+    }
+  ],
+  "mobile.moreMenu.leavePrivate": [
+    {
+      "type": 0,
+      "value": "戻るには招待が必要です。最後のメンバーの場合、チャンネルはアーカイブされます。"
+    }
+  ],
+  "mobile.moreMenu.leavePublic": [
+    {
+      "type": 0,
+      "value": "戻るには管理者に追加してもらう必要があります。"
+    }
+  ],
+  "mobile.moreMenu.mute": [
+    {
+      "type": 0,
+      "value": "通知をオフにする"
+    }
+  ],
+  "mobile.moreMenu.unmute": [
+    {
+      "type": 0,
+      "value": "通知をオンにする"
     }
   ],
   "mobile.profile.addAgentBlocked": [

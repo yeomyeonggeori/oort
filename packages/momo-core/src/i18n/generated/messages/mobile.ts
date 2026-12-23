@@ -85,6 +85,11 @@ export const messageKeys = [
   "mobile.convSearch.searching",
   "mobile.convSearch.tooShort",
   "mobile.convSearch.tooShortShort",
+  "mobile.faceCard.delegate",
+  "mobile.faceCard.mention",
+  "mobile.faceCard.message",
+  "mobile.faceCard.profile",
+  "mobile.faceCard.settings",
   "mobile.fileCard.announceDownloaded",
   "mobile.fileCard.announceFailed",
   "mobile.fileCard.ariaDownloading",
@@ -201,6 +206,10 @@ export const messageKeys = [
   "mobile.linkPreview.title",
   "mobile.locale.backToSettings",
   "mobile.locale.saving",
+  "mobile.moreMenu.leavePrivate",
+  "mobile.moreMenu.leavePublic",
+  "mobile.moreMenu.mute",
+  "mobile.moreMenu.unmute",
   "mobile.profile.addAgentBlocked",
   "mobile.profile.addAgentClose",
   "mobile.profile.addAgentLead",
@@ -345,6 +354,11 @@ export const argumentSpecs = {
   "mobile.convSearch.searching": {},
   "mobile.convSearch.tooShort": {},
   "mobile.convSearch.tooShortShort": {},
+  "mobile.faceCard.delegate": {},
+  "mobile.faceCard.mention": {},
+  "mobile.faceCard.message": {},
+  "mobile.faceCard.profile": {},
+  "mobile.faceCard.settings": {},
   "mobile.fileCard.announceDownloaded": {
     "name": "string"
   },
@@ -538,6 +552,10 @@ export const argumentSpecs = {
   "mobile.linkPreview.title": {},
   "mobile.locale.backToSettings": {},
   "mobile.locale.saving": {},
+  "mobile.moreMenu.leavePrivate": {},
+  "mobile.moreMenu.leavePublic": {},
+  "mobile.moreMenu.mute": {},
+  "mobile.moreMenu.unmute": {},
   "mobile.profile.addAgentBlocked": {},
   "mobile.profile.addAgentClose": {},
   "mobile.profile.addAgentLead": {},
@@ -649,6 +667,11 @@ export interface MessageArgs {
   "mobile.convSearch.searching": Record<string, never>;
   "mobile.convSearch.tooShort": Record<string, never>;
   "mobile.convSearch.tooShortShort": Record<string, never>;
+  "mobile.faceCard.delegate": Record<string, never>;
+  "mobile.faceCard.mention": Record<string, never>;
+  "mobile.faceCard.message": Record<string, never>;
+  "mobile.faceCard.profile": Record<string, never>;
+  "mobile.faceCard.settings": Record<string, never>;
   "mobile.fileCard.announceDownloaded": { name: string };
   "mobile.fileCard.announceFailed": { name: string; reason: string };
   "mobile.fileCard.ariaDownloading": { label: string; meta: string };
@@ -765,6 +788,10 @@ export interface MessageArgs {
   "mobile.linkPreview.title": Record<string, never>;
   "mobile.locale.backToSettings": Record<string, never>;
   "mobile.locale.saving": Record<string, never>;
+  "mobile.moreMenu.leavePrivate": Record<string, never>;
+  "mobile.moreMenu.leavePublic": Record<string, never>;
+  "mobile.moreMenu.mute": Record<string, never>;
+  "mobile.moreMenu.unmute": Record<string, never>;
   "mobile.profile.addAgentBlocked": Record<string, never>;
   "mobile.profile.addAgentClose": Record<string, never>;
   "mobile.profile.addAgentLead": Record<string, never>;

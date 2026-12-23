@@ -24,6 +24,7 @@ export function QuickActions({children}: {children: React.ReactNode}): React.JSX
 }
 
 export function QuickAction({
+  ref,
   icon,
   iconSize,
   label,
@@ -31,11 +32,14 @@ export function QuickAction({
   accessibilityHint,
   checked,
   filled = false,
+  flat = false,
   busy = false,
   disabled = false,
   onPress,
   testID,
 }: {
+  /** 자리를 재는 쪽이 준다 — 「더 보기」 메뉴가 이 단추에서 자란다. */
+  ref?: React.Ref<View>;
   icon: ImageSourcePropType;
   iconSize: number;
   /** 동그라미 아래 이름. */
@@ -47,6 +51,8 @@ export function QuickAction({
   checked?: boolean;
   /** 채운 동그라미 — 평소와 다른 상태(알림 꺼짐 · 통화 중)를 말한다. */
   filled?: boolean;
+  /** 떠 있는 카드 안의 단추 — 카드가 이미 그림자를 지니 단추는 한 단 낮은 면으로만 선다. */
+  flat?: boolean;
   busy?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -55,6 +61,7 @@ export function QuickAction({
   const styles = useStyles(buildStyles);
   return (
     <Pressable
+      ref={ref}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -63,7 +70,7 @@ export function QuickAction({
       onPress={onPress}
       style={({pressed}) => [styles.action, pressed && styles.pressed]}
       testID={testID}>
-      <View style={[styles.circle, filled && styles.circleFilled]}>
+      <View style={[styles.circle, flat && styles.circleFlat, filled && styles.circleFilled]}>
         <Image
           source={icon}
           accessibilityElementsHidden
@@ -101,6 +108,7 @@ const buildStyles = (color: Palette) =>
       borderColor: circleLook(color).ring,
       boxShadow: color.elevationRest,
     },
+    circleFlat: {backgroundColor: color.surfaceMuted, borderWidth: 0, boxShadow: undefined},
     circleFilled: {backgroundColor: color.primary, borderColor: color.primary},
     glyph: {tintColor: color.text},
     glyphFilled: {tintColor: color.onPrimary},

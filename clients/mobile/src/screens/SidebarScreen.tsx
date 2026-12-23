@@ -112,8 +112,10 @@ import {
 } from '../features/workspace/queries';
 import {Avatar} from '../features/conversation/Avatar';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
-import {useLongPress} from '../features/conversation/useLongPress';
-import {ChannelActionSheet} from '../features/sidebar/ChannelActionSheet';
+import {HoldDimLayer, holdDim} from '../features/conversation/holdDim';
+import type {MenuOrigin} from '../features/conversation/MoreMenu';
+import {useLongPress, type PressDragSink} from '../features/conversation/useLongPress';
+import {ChannelRowMenu} from '../features/sidebar/ChannelRowMenu';
 import {
   channelRowAccessibilityActions,
   channelRowActionItems,
@@ -636,6 +638,17 @@ export default function SidebarScreen({
 
   // 행을 길게 누르면 열리는 시트(#4229). 항목은 코어 표가 정하고(`channelRowActionItems`), 시트는 화면에 하나다.
   const rowActions = useChannelRowActions(workspaceId, member.id, onChannelLeft, onDmLeftReceipt);
+  // 꾹 누른 줄의 자리와 그 손가락의 뒷일(#8126) — 메뉴는 줄 곁에 서고, 떼지 않고 밀어 고를 수 있다.
+  const [rowOrigin, setRowOrigin] = useState<(MenuOrigin & {channelId: string}) | null>(null);
+  const rowDrag = useRef<PressDragSink | null>(null);
+  const openRowActions = rowActions.open;
+  const openRowMenu = useCallback(
+    (target: ChannelRowTarget, origin: MenuOrigin | null) => {
+      setRowOrigin(origin === null ? null : {...origin, channelId: target.channel.id});
+      openRowActions(target);
+    },
+    [openRowActions],
+  );
   const channelById = useMemo(
     () =>
       new Map(
@@ -1202,11 +1215,14 @@ export default function SidebarScreen({
               busy={openDm.isPending && openDm.variables === item.targetId}
               onPress={() => onRowPress(item)}
               actionTarget={actionTargetFor(item)}
-              onOpenActions={rowActions.open}
+              onOpenActions={openRowMenu}
+              dragRef={rowDrag}
               onRunAction={rowActions.run}
             />
           )}
           stickySectionHeadersEnabled={false}
+          // 메뉴를 연 손가락이 밀려도 흐린 바탕 뒤의 목록은 따라가지 않는다.
+          scrollEnabled={rowActions.active === null}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={[styles.listContent, {paddingBottom: HOME.scrollBottom + clearance}]}
@@ -1226,34 +1242,41 @@ export default function SidebarScreen({
         />
       ) : null}
 
-      {rowActions.active !== null ? (
-        <ChannelActionSheet
-          target={rowActions.active}
-          // 시트가 든 대상은 연 순간의 것이다. 「대화 나가기」만 지금 판정으로 다시 거른다 — 경로가 접히면(404·405·501) 열린 시트에서도 빠진다.
-          items={channelRowActionItems(
-            {
-              ...rowActions.active,
-              leaveOffered: rowActions.active.leaveOffered === true && leaveMode === 'server',
-            },
-            rowActions.copied,
-            formatMessage,
-          )}
-          confirmingLeave={rowActions.confirmingLeave}
-          isPending={rowActions.isPending}
-          error={rowActions.error}
-          leave={rowActions.leave}
-          onRun={key => rowActions.run(rowActions.active as ChannelRowTarget, key)}
-          onConfirmLeave={rowActions.confirmLeave}
-          onCancelLeave={rowActions.cancelLeave}
-          dmLeave={rowActions.dmLeave}
-          onConfirmDmLeave={rowActions.confirmDmLeave}
-          onCancelDmLeave={rowActions.cancelDmLeave}
-          rename={rowActions.rename}
-          onConfirmRename={rowActions.confirmRename}
-          onClearRenameFailure={rowActions.clearRenameFailure}
-          onClose={rowActions.close}
-        />
-      ) : null}
+      <ChannelRowMenu
+        target={rowActions.active}
+        // 누르지 않고 열리는 때(낭독 동작의 실패 · 「복사됨」)는 앞서 누른 줄의 자리를 쓰지 않는다.
+        origin={rowOrigin !== null && rowOrigin.channelId === rowActions.active?.channel.id ? rowOrigin : null}
+        dragRef={rowDrag}
+        // 메뉴가 든 대상은 연 순간의 것이다. 「대화 나가기」만 지금 판정으로 다시 거른다 — 경로가 접히면(404·405·501) 열린 메뉴에서도 빠진다.
+        items={
+          rowActions.active === null
+            ? []
+            : channelRowActionItems(
+                {
+                  ...rowActions.active,
+                  leaveOffered: rowActions.active.leaveOffered === true && leaveMode === 'server',
+                },
+                rowActions.copied,
+                formatMessage,
+              )
+        }
+        confirmingLeave={rowActions.confirmingLeave}
+        isPending={rowActions.isPending}
+        error={rowActions.error}
+        leave={rowActions.leave}
+        onRun={key => {
+          if (rowActions.active !== null) rowActions.run(rowActions.active, key);
+        }}
+        onConfirmLeave={rowActions.confirmLeave}
+        onCancelLeave={rowActions.cancelLeave}
+        dmLeave={rowActions.dmLeave}
+        onConfirmDmLeave={rowActions.confirmDmLeave}
+        onCancelDmLeave={rowActions.cancelDmLeave}
+        rename={rowActions.rename}
+        onConfirmRename={rowActions.confirmRename}
+        onClearRenameFailure={rowActions.clearRenameFailure}
+        onClose={rowActions.close}
+      />
 
       {updateSheetOpen && updateOffer ? (
         <AppUpdateSheet
@@ -1261,6 +1284,7 @@ export default function SidebarScreen({
           onClose={() => setUpdateSheetOpen(false)}
         />
       ) : null}
+      <HoldDimLayer />
     </Screen>
   );
 }
@@ -1455,26 +1479,24 @@ function useRowStatusDot(row: SidebarRow, directory: Directory): StatusDotModel 
   });
 }
 
-function Row({
-  row,
-  directory,
-  selected,
-  busy,
-  onPress,
-  actionTarget,
-  onOpenActions,
-  onRunAction,
-}: {
+interface RowProps {
   row: SidebarRow;
   directory: Directory;
   selected: boolean;
   busy: boolean;
   onPress: () => void;
-  /** 이 줄이 길게 누르면 여는 시트의 대상. 채널이 아닌 줄(DM 이 아직 없는 에이전트)은 `null` — 무장하지 않는다. */
+  /** 이 줄이 길게 누르면 여는 메뉴의 대상. 채널이 아닌 줄(DM 이 아직 없는 에이전트)은 `null` — 무장하지 않는다. */
   actionTarget: ChannelRowTarget | null;
-  onOpenActions: (target: ChannelRowTarget) => void;
+  onOpenActions: (target: ChannelRowTarget, origin: MenuOrigin | null) => void;
   onRunAction: (target: ChannelRowTarget, key: ChannelActionKey) => void;
-}): React.JSX.Element {
+  dragRef: React.MutableRefObject<PressDragSink | null>;
+  /** 메뉴 위에 떠 있는 모습(누른 줄을 한 번 더 그린 것). 흐린 바탕 위라 제 면이 있다. */
+  held?: boolean;
+}
+
+function Row(props: RowProps): React.JSX.Element {
+  const {row, directory, selected, busy, onPress, actionTarget, onOpenActions, onRunAction, dragRef, held = false} = props;
+  const hostRef = useRef<View>(null);
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const status = useRowStatusDot(row, directory);
@@ -1491,8 +1513,16 @@ function Row({
   );
   const longPress = useLongPress({
     enabled: actionTarget !== null && actionItems.length > 0,
+    onHold: holdDim,
+    dragRef,
     onFire: () => {
-      if (actionTarget !== null) onOpenActions(actionTarget);
+      if (actionTarget === null) return;
+      // 재기는 바로 답한다 — 답하지 않으면 메뉴만 선다.
+      let origin: MenuOrigin | null = null;
+      hostRef.current?.measureInWindow?.((x, y, width, height) => {
+        if (height > 0) origin = {anchor: {x, y, width, height}, held: <Row {...props} selected={false} held />};
+      });
+      onOpenActions(actionTarget, origin);
     },
   });
   // 이름·아이콘의 회색과 굵기, 오른쪽 칩은 `rows.ts` 가 줄마다 계산해 둔 한 값이다(`rowEmphasis.ts`).
@@ -1561,6 +1591,7 @@ function Row({
     );
   return (
     <Pressable
+      ref={hostRef}
       accessibilityRole="button"
       // 글자 라벨(「꺼짐」)은 줄에서 뺐다: 상태는 점이 눈에, 이 낭독 라벨이 귀에 말한다.
       accessibilityLabel={[row.accessibilityLabel, status?.label]
@@ -1580,6 +1611,7 @@ function Row({
         styles.row,
         selected && styles.rowSelected,
         pressed && styles.rowPressed,
+        held && styles.rowHeld,
       ]}
       testID={`sidebar-row-${row.key}`}>
       {({pressed}) => (
@@ -2118,6 +2150,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   rowSelected: {backgroundColor: color.glass, boxShadow: color.elevationRest},
   rowPressed: {backgroundColor: color.surfacePressed},
+  rowHeld: {backgroundColor: color.surface, boxShadow: color.elevationFloat},
   rowName: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs},
   rowTitle: {
     flexShrink: 1,
