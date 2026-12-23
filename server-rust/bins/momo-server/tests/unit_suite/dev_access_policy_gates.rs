@@ -856,6 +856,8 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
         ],
         capped_scopes: vec![SCOPE_DEV_MESSAGES_WRITE.to_string()],
         channel_restricted: true,
+        project_restricted: false,
+        project_id: None,
         device_name: None,
         created_at_ms: 1_700_000_000_000,
         last_used_at_ms: Some(1_700_000_100_000),

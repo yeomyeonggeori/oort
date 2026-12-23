@@ -4512,6 +4512,48 @@ BEGIN
 END $$;
 -- END project-lockdown
 
+-- BEGIN work-step-lockdown (#8191; ADR-0236 WV-3a 데이터 계약). Identical in 323_work_item_step.sql, bootstrap_roles.sql
+-- and bootstrap_runtime_roles.sql; tests compare the text between the markers. The three tables say which stage a
+-- project's work item stands on, who confirmed it and what it waits for, and the BYPASSRLS roles skip RLS, so table
+-- privileges are what keeps a forged confirmation away from a role with no business touching one. Only the api uses
+-- them: momo_app reads, creates and updates (SELECT, INSERT, UPDATE) and deletes nothing (an ended step is history, a
+-- need and a choice are marked, not removed). Nobody else holds anything, PUBLIC included. A cascade from workspace runs
+-- as the table owner and is not affected. Idempotent and order-proof (a pass before the tables or the roles exist
+-- finishes what it can, the pass after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['work_item_step', 'work_item_need', 'work_item_stage_choice'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+      'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-step-lockdown
+
 -- BEGIN workspace-agent-memory-default-lockdown (#8222; ADR-0196 증보 2026-12-23 MG9). Identical in
 -- 324_mem_workspace_agent_default.sql, bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text
 -- between the markers. The row decides whether agents nobody granted one by one read team memory, and the BYPASSRLS

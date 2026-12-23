@@ -867,8 +867,8 @@ async fn the_database_keeps_exactly_one_owner() {
             "project_id, state, closed_at, closed_by_member_id",
             mine(&format!("'cancelled', now(), '{lead}'")),
             lead,
-            "ok",
-            "cancelled",
+            "23514",
+            "made closed (#8191 WV-3a: it starts open)",
         ),
         (
             "project_id, created_via, title_source",
@@ -887,6 +887,21 @@ async fn the_database_keeps_exactly_one_owner() {
         format!("UPDATE work_item SET {change} WHERE workspace_id = '{ws}' AND number = {number}")
     };
     assert_eq!(s.sql_code(set("title = '새 일'".into())).await, "ok");
+    // A cancelled item has no open step, and that is ended first.
+    let cancel = format!(
+        "state = 'cancelled', closed_at = now(), closed_by_member_id = '{lead}', open_status = NULL"
+    );
+    assert_eq!(s.sql_code(set(cancel.clone())).await, "23514");
+    sqlx::query(
+        "UPDATE work_item_step SET ended_at = now(), outcome = 'cancelled', ended_via = 'app', \
+                ended_by_member_id = $2 WHERE workspace_id = $1 AND ended_at IS NULL",
+    )
+    .bind(ws)
+    .bind(lead)
+    .execute(&s.su)
+    .await
+    .expect("end the step");
+    assert_eq!(s.sql_code(set(cancel)).await, "ok");
     for change in [
         format!("project_id = '{other_project}'"),
         format!("project_id = NULL, home_channel_id = '{home}'"),

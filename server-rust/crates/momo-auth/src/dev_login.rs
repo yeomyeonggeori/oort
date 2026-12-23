@@ -42,9 +42,10 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::dev_token::{
-    dev_scope_combination_error, envelope_workspace_id, issue_dev_login_with_policy_in_tx,
-    mint_dev_envelope, normalized_dev_scopes, revoke_dev_lineage, DevAccessPolicy, DevIssueError,
-    DevTool, IssuedDevLogin, NewDevLogin, WorkspaceDevAccessPolicy, ACCESS_TTL_SECONDS,
+    dev_scope_combination_error, envelope_workspace_id, issue_dev_login_scoped_in_tx,
+    mint_dev_envelope, normalized_dev_scopes, project_refusal, revoke_dev_lineage, DevAccessPolicy,
+    DevIssueError, DevTool, IssuedDevLogin, NewDevLogin, WorkspaceDevAccessPolicy,
+    ACCESS_TTL_SECONDS,
 };
 use crate::jwt::AuthError;
 use crate::token_store::lock_member_wide_sweep_in_tx;
@@ -235,6 +236,19 @@ pub enum DevLoginRefusal {
     /// One or more approved scopes are disabled by the workspace's scope ceiling
     /// (400 `dev_scope_capped`, ADR-0216 증보 D16).
     ScopeCapped,
+    /// Scopes beside a project that only a connection without one may carry (ADR-0236 D9).
+    ScopeCombination,
+    /// The chosen project does not exist, or the member is not in it now: one answer.
+    ProjectNotFound,
+}
+
+/// What the person chose on the consent screen beside the scopes (ADR-0236 D9). Nothing here comes from
+/// the connecting side: the signed request has neither.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DevLoginChoice {
+    pub project: Option<Uuid>,
+    /// `None` reads as `cli`, what every browser login was before there was a choice.
+    pub tool: Option<DevTool>,
 }
 
 /// Record the human's **approval** and mint the one-time code (uncapped policy wrapper).
@@ -251,6 +265,7 @@ pub async fn approve_dev_login_request_in_tx(
         member_id,
         claims,
         approved_scopes,
+        DevLoginChoice::default(),
         &WorkspaceDevAccessPolicy::default_unconfigured(),
     )
     .await
@@ -271,6 +286,7 @@ pub async fn approve_dev_login_request_with_policy_in_tx(
     member_id: Uuid,
     claims: &DevLoginRequestClaims,
     approved_scopes: &[String],
+    choice: DevLoginChoice,
     ws_policy: &WorkspaceDevAccessPolicy,
 ) -> Result<Result<DevLoginApproval, DevLoginRefusal>, sqlx::Error> {
     if approved_scopes.is_empty() {
@@ -292,6 +308,20 @@ pub async fn approve_dev_login_request_with_policy_in_tx(
     if !ws_policy.capped_scopes_for(&approved).is_empty() {
         return Ok(Err(DevLoginRefusal::ScopeCapped));
     }
+    match project_refusal(
+        conn,
+        workspace_id,
+        member_id,
+        choice.project,
+        &approved,
+        false,
+    )
+    .await?
+    {
+        None => {}
+        Some(DevIssueError::ProjectNotFound) => return Ok(Err(DevLoginRefusal::ProjectNotFound)),
+        Some(_) => return Ok(Err(DevLoginRefusal::ScopeCombination)),
+    }
     let Ok(nonce) = Uuid::parse_str(&claims.jti) else {
         return Ok(Err(DevLoginRefusal::NotFound));
     };
@@ -301,9 +331,10 @@ pub async fn approve_dev_login_request_with_policy_in_tx(
         "INSERT INTO dev_login_authorization \
            (workspace_id, member_id, request_nonce, client_id, redirect_uri, resource, \
             requested_scopes, approved_scopes, code_challenge, code_challenge_method, \
-            device_name, status, code_hash, code_expires_at) \
+            device_name, status, code_hash, code_expires_at, project_id, tool) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'approved', \
-                 digest($12::text, 'sha256'), now() + ($13::bigint * interval '1 second')) \
+                 digest($12::text, 'sha256'), now() + ($13::bigint * interval '1 second'), \
+                 $14, $15) \
          ON CONFLICT (workspace_id, request_nonce) DO NOTHING \
          RETURNING id, (EXTRACT(EPOCH FROM code_expires_at) * 1000)::bigint AS code_expires_at_ms",
     )
@@ -320,6 +351,8 @@ pub async fn approve_dev_login_request_with_policy_in_tx(
     .bind(claims.dn.as_deref())
     .bind(&raw_code)
     .bind(DEV_LOGIN_CODE_TTL_SECONDS)
+    .bind(choice.project)
+    .bind(choice.tool.map(DevTool::as_db_label))
     .fetch_optional(&mut *conn)
     .await?;
     let Some(inserted) = inserted else {
@@ -380,6 +413,8 @@ pub struct DevLoginCodeLock {
     pub approved_scopes: Vec<String>,
     pub code_challenge: String,
     pub device_name: Option<String>,
+    /// What the person chose when approving (ADR-0236 D9).
+    pub choice: DevLoginChoice,
     /// `approved`, `consumed`, `revoked` (a `denied` row has no code to find).
     pub status: String,
     /// The code's 60 seconds are over (or it has no expiry).
@@ -419,7 +454,7 @@ pub async fn lock_dev_login_code_in_tx(
 
     let row = sqlx::query(
         "SELECT id, member_id, client_id, redirect_uri, resource, approved_scopes, \
-                code_challenge, device_name, status, \
+                code_challenge, device_name, project_id, tool, status, \
                 (code_expires_at IS NULL OR code_expires_at <= clock_timestamp()) AS expired, \
                 session_id \
            FROM dev_login_authorization \
@@ -431,6 +466,11 @@ pub async fn lock_dev_login_code_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else { return Ok(None) };
+    let tool: Option<String> = row.try_get("tool")?;
+    let choice = DevLoginChoice {
+        project: row.try_get("project_id")?,
+        tool: tool.as_deref().and_then(DevTool::from_db_label),
+    };
     Ok(Some(DevLoginCodeLock {
         request_id: row.try_get("id")?,
         member_id: row.try_get("member_id")?,
@@ -440,6 +480,7 @@ pub async fn lock_dev_login_code_in_tx(
         approved_scopes: row.try_get("approved_scopes")?,
         code_challenge: row.try_get("code_challenge")?,
         device_name: row.try_get("device_name")?,
+        choice,
         status: row.try_get("status")?,
         expired: row.try_get("expired")?,
         session_id: row.try_get("session_id")?,
@@ -499,17 +540,18 @@ pub async fn redeem_dev_login_code_with_policy_in_tx(
     }
     let login = NewDevLogin {
         label: DEV_LOGIN_LABEL.to_string(),
-        tool: DevTool::Cli,
+        tool: locked.choice.tool.unwrap_or(DevTool::Cli),
         client: locked.client_id.clone(),
         device_name: locked.device_name.clone(),
         scopes: locked.approved_scopes.clone(),
         channel_ids: None,
     };
-    let issued = match issue_dev_login_with_policy_in_tx(
+    let issued = match issue_dev_login_scoped_in_tx(
         conn,
         workspace_id,
         locked.member_id,
         &login,
+        locked.choice.project,
         ws_policy,
     )
     .await?

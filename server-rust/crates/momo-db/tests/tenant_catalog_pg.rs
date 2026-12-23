@@ -375,6 +375,9 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("project_milestone", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("project_stage", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("team_subscription_admin_notification", &["SELECT", "INSERT", "UPDATE"], "#7757"),
+    ("work_item_need", &["SELECT", "INSERT", "UPDATE"], "#8191"),
+    ("work_item_stage_choice", &["SELECT", "INSERT", "UPDATE"], "#8191"),
+    ("work_item_step", &["SELECT", "INSERT", "UPDATE"], "#8191"),
     ("workspace_agent_memory_default", &["SELECT", "INSERT", "UPDATE"], "#8222"),
 ];
 
