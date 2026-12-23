@@ -10,6 +10,8 @@ import '../src/boot/coreHost';
 import {resetAgentWorking} from '../src/features/agents/workingSignal';
 import {useLatestConversations, useListenToRooms} from '../src/features/home/latest/useLatestConversations';
 import {initialOf} from '../src/features/home/latest/homeRows';
+import {LATEST_HOME} from '../src/features/home/latest/layout';
+import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {usePins} from '../src/features/home/latest/usePins';
 import {RealtimeContext} from '../src/realtime/RealtimeProvider';
 import {SessionProvider} from '../src/session/useSession';
@@ -41,6 +43,9 @@ let latest: () => Answer | Promise<Answer>;
 let prefs: () => Answer;
 let readPut: () => Answer;
 let runs: unknown[];
+let cancel: () => Answer;
+/** 진행 목록은 방금 끝난 일도 준다. 도는 일의 목록(`runs`)에서는 빠진다. */
+let ended: unknown[] | null;
 let calls: {method: string; path: string; body: string}[];
 const sent = (method: string, end: string) => calls.filter(call => call.method === method && call.path.endsWith(end));
 
@@ -50,6 +55,8 @@ function installFetch(): void {
   prefs = () => ({status: 200, body: {prefs: {version: 1, sections: [{id: 's1', name: '내 것', order: 0, channelIds: ['ch-ship']}], starredChannelIds: []}}});
   readPut = () => ({status: 200, body: {channel_id: 'ch-box', last_read_seq: 12, latest_seq: 12, unread_count: 0, mention_count: 0}});
   runs = [];
+  ended = null;
+  cancel = () => ({status: 200, body: {runId: 'run-1', status: 'cancelled', linkedWorkSessionIds: [], workSessionsTerminated: false}});
   globalThis.fetch = jest.fn(async (url: string, init?: {method?: string; body?: string}) => {
     const path = new URL(url).pathname;
     const method = init?.method ?? 'GET';
@@ -57,13 +64,14 @@ function installFetch(): void {
     const pick = async (): Promise<Answer> => {
       if (path.endsWith('/conversations/latest')) return latest();
       if (path.endsWith('/sidebar-prefs')) return method === 'PUT' ? {status: 200, body: JSON.parse(init?.body ?? '{}')} : prefs();
-      if (path.endsWith('/agent-runs/progress')) return {status: 200, body: {runs}};
+      if (path.endsWith('/agent-runs/progress')) return {status: 200, body: {runs: (ended ?? runs).filter(run => path.includes(`/${(run as {channelId: string}).channelId}/`))}};
       if (path.endsWith('/agent-runs')) return {status: 200, body: {runs}};
       if (path.endsWith('/roster')) return {status: 200, body: {members: [person(ME, '한여름'), person(JIAN, '백지안'), person(BOT, '배송 길잡이', 'agent')]}};
       if (path.endsWith('/read-state')) {
         return method === 'PUT' ? readPut() : {status: 200, body: {read_states: [{channel_id: 'ch-box', last_read_seq: 9, latest_seq: 12, unread_count: 3, mention_count: 0, latest_readable_seq: 12, closed_at_seq: null}]}};
       }
       if (path.endsWith('/ch-ship/messages')) return {status: 200, body: {messages: [{id: 'm-asked', channelId: 'ch-ship', seq: 10, hlcTs: 1, hlcCount: 0, authorMemberId: ME, type: 'text', body: '지연된 곳을 정리해 줘', state: 'sent', createdAtMs: 1}]}};
+      if (path.endsWith('/cancel')) return cancel();
       if (path.endsWith('/messages')) return {status: 200, body: {messages: [{id: 'm1', channelId: 'ch-box', seq: 12, hlcTs: 1, hlcCount: 0, authorMemberId: JIAN, type: 'text', body: '견본 받았어요', state: 'sent', createdAtMs: 1}]}};
       if (path.endsWith('/channels')) return {status: 200, body: {channels: CHANNELS}};
       return {status: 404, body: {error: {code: 'not_found', message: 'not found'}}};
@@ -80,7 +88,10 @@ const openHome = async () => {
   await waitFor(() => expect(screen.getByTestId('home-list')).toBeTruthy());
 };
 
+// 이 배치는 꺼 둔 갈래다(owner 2026-12-24). 부품이 살아 있는지는 켜고 잰다.
+const shipped = LATEST_HOME.on;
 beforeEach(() => {
+  LATEST_HOME.on = true;
   __resetSessionStore();
   __resetServerBaseCache();
   setServerBase('https://api.example.com');
@@ -93,9 +104,20 @@ afterEach(() => {
   cleanup();
   client.clear();
   resetAgentWorking();
+  LATEST_HOME.on = shipped;
 });
 
 describe('폰 첫 화면 2판', () => {
+  it('배치는 꺼져 나간다: 마지막 글을 주는 서버에서도 채널 · DM 묶음이 서고, 새 배치의 읽기는 당겨도 나가지 않는다', async () => {
+    expect(shipped).toBe(false);
+    LATEST_HOME.on = false;
+    render(<AppShell member={SELF} />, {wrapper: wrap});
+    await waitFor(() => expect(screen.getByTestId('sidebar-row-channel:ch-box')).toBeTruthy());
+    for (const id of ['home-list', 'home-filters', 'home-waiting']) expect(screen.queryByTestId(id)).toBeNull();
+    await act(async () => void (await screen.getByTestId('sidebar-list').props.refreshControl.props.onRefresh()));
+    for (const end of ['/conversations/latest', '/sidebar-prefs', '/agent-runs']) expect(sent('GET', end)).toHaveLength(0);
+  });
+
   it('마지막 글을 모르는 옛 서버에서는 예전 목록이 그대로 선다', async () => {
     latest = () => ({status: 404, body: {error: {code: 'not_found', message: 'not found'}}});
     render(<AppShell member={SELF} />, {wrapper: wrap});
@@ -164,6 +186,40 @@ describe('폰 첫 화면 2판', () => {
     // 대화 안에도 같은 「취소」가 있다 — 새 첫 화면에는 「작업 중」 카드가 없어서 이것이 그 자리를 잇는다.
     expect(await screen.findByTestId('run-exception-stop-run-1-arm')).toBeTruthy();
     expect(screen.queryByTestId('jump-missed')).toBeNull();
+  });
+
+  it('그 줄을 꾹 누르면 요청을 거둘 수 있다 — 한 번 묻고, 옛 글이어도 되고, 실패하면 물음이 남는다', async () => {
+    const asked = Date.now() - 5 * 3_600_000;
+    runs = [{id: 'run-1', channelId: 'ch-ship', agentMemberId: BOT, triggerMessageId: 'm-long-ago', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, ahead: [], createdAtMs: asked, updatedAtMs: asked}];
+    await openHome();
+    await screen.findByText('배송 길잡이: 아직 받지 않았어요');
+    const hold = (id: string) => {
+      const row = screen.getByTestId(id);
+      fireEvent(row, 'touchStart', {nativeEvent: {pageX: 100, pageY: 300}});
+      fireEvent(row, 'longPress');
+    };
+    hold('home-row-ch-ship');
+    fireEvent.press(await screen.findByTestId('channel-sheet-cancel-request'));
+    const go = await screen.findByTestId('channel-request-cancel-go');
+    expect(sent('POST', '/cancel')).toHaveLength(0);
+    // 위험 단추는 서고 나서 잠깐 눌림을 받지 않는다. 사람이 읽고 누르는 만큼 기다린다.
+    const press = async () => {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, CONFIRM_ARM_MS + 40));
+      });
+      fireEvent.press(screen.getByTestId('channel-request-cancel-go'));
+    };
+    expect(go).toBeTruthy();
+    cancel = () => ({status: 500, body: {error: {code: 'boom', message: 'boom'}}});
+    await press();
+    expect(await screen.findByText('취소하지 못했어요. 다시 해 주세요.')).toBeTruthy();
+    cancel = () => ({status: 200, body: {runId: 'run-1', status: 'cancelled', linkedWorkSessionIds: [], workSessionsTerminated: false}});
+    ended = runs.map(run => ({...(run as object), status: 'cancelled', phase: 'cancelled', updatedAtMs: Date.now(), endedAtMs: Date.now()}));
+    runs = [];
+    await press();
+    expect(await screen.findByText('요청을 취소했어요')).toBeTruthy();
+    expect(sent('POST', '/agent-runs/run-1/cancel')).toHaveLength(2);
+    await waitFor(() => expect(screen.queryByText('배송 길잡이: 아직 받지 않았어요')).toBeNull());
   });
 
   it('[한계] 그 글이 아직 읽어 오지 않은 옛 글이면 거기까지 가지 못하고, 그렇다고 말한다', async () => {

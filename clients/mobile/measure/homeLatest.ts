@@ -12,6 +12,8 @@ import {apiBase} from '../src/storage/serverBase';
 //   `shell-latest-read`   다 읽은 날
 //   `shell-latest-busy`   마지막 글을 못 읽는다(503) — 이름만 선다
 //   `shell-latest-en`     같은 판을 영어로
+//   `shell-latest-vivid` 얼굴이 모두 진한 색 — 하단 유리의 왼쪽 끝에 얼룩이 서는지 본다
+//   `shell-latest-off` · `-off-vivid`  배치를 끈 채 같은 판 — 지금 나가는 홈(채널 · DM 묶음)
 //   `shell-latest-fail`   읽음 · 고정 · 알림이 모두 실패한다
 // =============================================================================
 
@@ -40,13 +42,18 @@ function answer(status: number, body: unknown): Response {
 const MINUTE = 60_000;
 const DAY = 1_440 * MINUTE;
 const NAMES = '사진 인쇄 재고 후기 단골-모임 시식 포장 새-메뉴 매장 고객-문의 정산 채용 출시-준비 제휴 행사 장비 원두 밀가루 디자인 글감 안전 휴가 제안 배움 냉장고 노래 카드 택배 api general'.split(' ');
+/** 진한 단색 얼굴(1×1). 유리 뒤로 비치는 가장 나쁜 경우다. */
+const VIVID = ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4YaMBAANcAU0NZ2INAAAAAElFTkSuQmCC', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQiToBAAG8ATdzgsyDAAAAAElFTkSuQmCC', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQk1MCAAC8AF+C2CX5AAAAAElFTkSuQmCC', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4dUIDAASqAeto92A9AAAAAElFTkSuQmCC', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQ6YkCAAGyAPu1N9l7AAAAAElFTkSuQmCC'].map(data => `data:image/png;base64,${data}`);
 const SAYS = ['사진 다섯 장 올렸어요', '내일 다시 볼게요', '확인했어요', '수량 맞췄어요', '좋아요, 그렇게 해요', '표로 정리했어요'];
 
 export function seedHomeLatest(client: QueryClient, surface: string, ws: string, self: string): void {
   const now = Date.now();
   const few = surface.endsWith('-few');
   const calm = surface.endsWith('-read');
+  let face = 0;
+  const vivid = surface.endsWith('-vivid') ? () => ({avatarUrl: VIVID[face++ % VIVID.length]}) : () => ({});
   const person = (id: string, displayName: string, handle: string, extra: object = {}) => ({
+    ...vivid(),
     id, workspaceId: ws, kind: 'human', status: 'active', role: 'member', displayName, handle, online: true,
     channelCount: 1, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0, ...extra,
   });
@@ -70,6 +77,7 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
     {id: 'dm-taegyeong', peer: TAEGYEONG, who: TAEGYEONG, extra: {attachments: {images: 2, videos: 0, files: 0}}, at: 40 * MINUTE, unread: 1},
     {id: 'dm-cometto', peer: COMETTO, who: COMETTO, text: '어제 배송 문의 7건을 묶어 뒀어요', at: 46 * MINUTE},
     {id: 'ch-ship', name: '배송', who: ROUTE, text: '성수 쪽 20분 늦어요', at: 64 * MINUTE},
+    {id: 'dm-self', peer: self, who: self, text: '장 볼 것: 버터, 박력분, 리본', at: 75 * MINUTE},
     {id: 'dm-recipe', peer: RECIPE, who: RECIPE, text: '버터 재고가 이틀 치 남았어요', at: 90 * MINUTE, unread: 1},
     {id: 'dm-doyun', peer: DOYUN, who: self, text: '네 그 시간 좋아요', at: DAY},
     {id: 'dm-harin', peer: HARIN, who: HARIN, text: '사진 고마워요', at: DAY + 40 * MINUTE},
@@ -83,7 +91,7 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
   const channels = () => [
     ...seeds.map(seed => ({
       id: seed.id, workspaceId: ws, kind: seed.peer ? 'dm' : seed.lock ? 'private' : 'public', name: seed.name, muted: muted.has(seed.id),
-      ...(seed.peer ? {memberIds: [self, seed.peer]} : {}),
+      ...(seed.peer ? {memberIds: seed.peer === self ? [self] : [self, seed.peer]} : {}),
     })),
     // 글이 하나도 없는 방: 답에 없고 이름만 선다.
     ...(few ? [] : [{id: 'ch-empty', workspaceId: ws, kind: 'public', name: '새-채널', muted: false}]),
@@ -109,6 +117,7 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
       expires_at_ms: now + 40 * MINUTE, payload: {}},
   ];
   const fails = surface.endsWith('-fail');
+  let cancelled = false;
   client.setQueryData(['inbox-surface', apiBase(), ws], 'present');
 
   globalThis.fetch = (async (input: unknown, init?: {method?: string; body?: unknown}) => {
@@ -125,9 +134,14 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
       }
       return answer(200, {prefs});
     }
+    if (path.endsWith('/run-untaken/cancel')) {
+      if (fails) return answer(500, {error: {message: 'no'}});
+      cancelled = true;
+      return answer(200, {runId: 'run-untaken', status: 'cancelled', linkedWorkSessionIds: [], workSessionsTerminated: false});
+    }
     if (path.endsWith('/agent-runs') || (path.includes('/ch-x0/') && path.endsWith('/agent-runs/progress'))) {
-      // 다섯 시간째 아무도 가져가지 않은 요청(「사진」). 줄을 누르면 그 글 아래에 「취소」가 있다.
-      return answer(200, {runs: few || calm ? [] : [{
+      // 다섯 시간째 아무도 가져가지 않은 요청(「사진」). 줄을 누르면 그 글로 가고, 꾹 누른 메뉴의 「요청 취소」가 거둔다.
+      return answer(200, {runs: few || calm || cancelled ? [] : [{
         id: 'run-untaken', channelId: 'ch-x0', agentMemberId: RECIPE, triggerMessageId: 'p-ch-x0-1', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, ahead: [],
         createdAtMs: now - 300 * MINUTE, updatedAtMs: now - 300 * MINUTE,
       }]});

@@ -6,6 +6,7 @@ import {
   channelLabel,
   channelLabelKind,
   channelLabelParts,
+  dmFace,
   dmGroupFacts,
   GONE_AGENT_LABEL_KEY,
   GONE_MEMBER_LABEL_KEY,
@@ -104,6 +105,17 @@ describe("channelLabelParts · DM 이름 해석", () => {
     );
     expect(channelLabelParts(ko, dm([ME]), makeDirectory([]), ME).text).toBe("나");
     expect(channelLabelParts(en, dm([ME]), makeDirectory([]), ME).text).toBe("You");
+  });
+
+  it("얼굴은 상대의 것이고, 나 혼자뿐인 DM은 내 것이다 — 그룹 · 나간 멤버 · 명부 대기는 비운다 (#8126)", () => {
+    const peer = member({});
+    const dir = makeDirectory([self, peer]);
+    expect(dmFace(dm([ME, PEER]), dir, ME)).toBe(peer);
+    expect(dmFace(dm([ME]), dir, ME)).toBe(self);
+    expect(dmFace(dm([ME, GONE]), dir, ME)).toBeNull();
+    expect(dmFace(dm([ME, PEER, GONE]), dir, ME)).toBeNull();
+    expect(dmFace(dm([ME]), makeDirectory([]), ME)).toBeNull();
+    expect(dmFace({ ...dm([ME]), kind: "public" } as Channel, dir, ME)).toBeNull();
   });
 
   it("이름 없는 일반 채널은 「이름 없는 채널」이다", () => {

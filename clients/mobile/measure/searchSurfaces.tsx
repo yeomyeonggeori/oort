@@ -94,12 +94,12 @@ const CHANNELS = [LAUNCH, LUNA_PROJECT, LUNA_DESIGN, LUNCH];
 const DMS = [dm(1, INTERN), dm(2, HARU), dm(3, DAON)];
 
 const RECENT_TILES: RecentTile[] = [
-  {channelId: DMS[0].id, title: '김인턴', kind: 'dm', peerId: INTERN.id},
-  {channelId: DMS[1].id, title: '하루', kind: 'dm', peerId: HARU.id},
-  {channelId: LAUNCH.id, title: LAUNCH.name ?? '', kind: 'channel', peerId: null},
-  {channelId: DMS[2].id, title: '다온', kind: 'dm', peerId: DAON.id},
-  {channelId: LUNA_PROJECT.id, title: LUNA_PROJECT.name ?? '', kind: 'channel', peerId: null},
-  {channelId: LUNCH.id, title: LUNCH.name ?? '', kind: 'channel', peerId: null},
+  {channelId: DMS[0].id, title: '김인턴', kind: 'dm', faceId: INTERN.id},
+  {channelId: DMS[1].id, title: '하루', kind: 'dm', faceId: HARU.id},
+  {channelId: LAUNCH.id, title: LAUNCH.name ?? '', kind: 'channel', faceId: null},
+  {channelId: DMS[2].id, title: '다온', kind: 'dm', faceId: DAON.id},
+  {channelId: LUNA_PROJECT.id, title: LUNA_PROJECT.name ?? '', kind: 'channel', faceId: null},
+  {channelId: LUNCH.id, title: LUNCH.name ?? '', kind: 'channel', faceId: null},
 ];
 // 최근 검색은 대화 안 검색과 한 목록이다(#5384): 한 대화 안에서 찾은 줄은 범위 칩과 함께 선다.
 const RECENT_SEARCHES: RecentSearchRow[] = [
@@ -163,11 +163,11 @@ const PICKER_ITEMS: PickerItem[] = [
     title: c.name ?? '',
     subtitle: c.kind === 'private' ? '비공개 채널' : '공개 채널',
     kind: c.kind === 'private' ? ('private' as const) : ('channel' as const),
-    peerId: null,
+    faceId: null,
   })),
-  {id: DMS[0].id, title: '김인턴', subtitle: '에이전트', kind: 'dm', peerId: INTERN.id},
-  {id: DMS[1].id, title: '하루', subtitle: '다이렉트 메시지', kind: 'dm', peerId: HARU.id},
-  {id: DMS[2].id, title: '다온', subtitle: '다이렉트 메시지', kind: 'dm', peerId: DAON.id},
+  {id: DMS[0].id, title: '김인턴', subtitle: '에이전트', kind: 'dm', faceId: INTERN.id},
+  {id: DMS[1].id, title: '하루', subtitle: '다이렉트 메시지', kind: 'dm', faceId: HARU.id},
+  {id: DMS[2].id, title: '다온', subtitle: '다이렉트 메시지', kind: 'dm', faceId: DAON.id},
 ];
 
 export type SearchSurfaceWhich =

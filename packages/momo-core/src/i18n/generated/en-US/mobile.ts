@@ -988,10 +988,64 @@ export const catalog: MessageCatalog = {
       "value": " channels"
     }
   ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "Cancel this request?"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "Canceling…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "You can ask for the same thing again."
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t cancel. Try again."
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "Only members of this conversation can cancel it."
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "Keep it"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "That request has already ended"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "Cancel request"
+    }
+  ],
   "mobile.home.channels": [
     {
       "type": 0,
       "value": "Channels"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "Request canceled"
     }
   ],
   "mobile.home.didMute": [
@@ -2017,6 +2071,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Your reply will be sent when you open oort"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "Update"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "Update, new version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "Close update"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "Update"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "Update oort in the App Store."
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t open the App Store. Open the App Store app from your Home Screen."
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "Open App Store"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "Tap Update in the TestFlight app."
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t open TestFlight. Open the TestFlight app from your Home Screen."
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "Open TestFlight"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "New version "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "mobile.workPermission.elsewhereOnHost": [

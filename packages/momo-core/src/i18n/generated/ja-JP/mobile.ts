@@ -612,10 +612,64 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "この依頼を取り消しますか？"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "取り消し中…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "同じことをもう一度頼めます。"
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "取り消せませんでした。もう一度お試しください。"
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "この会話のメンバーだけが取り消せます。"
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "そのままにする"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "この依頼はすでに終わっています"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "依頼を取り消す"
+    }
+  ],
   "mobile.home.channels": [
     {
       "type": 0,
       "value": "チャンネル"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "依頼を取り消しました"
     }
   ],
   "mobile.home.didMute": [
@@ -919,6 +973,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "検索"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "アップデート"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "アップデート、新しいバージョン "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "アップデートの案内を閉じる"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "アップデートの案内"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "App Storeでoortをアップデートしてください。"
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "App Storeを開けませんでした。ホーム画面からApp Storeアプリを開いてください。"
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "App Storeを開く"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "TestFlightアプリで「アップデート」を押してください。"
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "TestFlightを開けませんでした。ホーム画面からTestFlightアプリを開いてください。"
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "TestFlightを開く"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "新しいバージョン "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ]
 };

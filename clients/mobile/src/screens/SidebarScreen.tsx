@@ -82,13 +82,16 @@ import {
   cardCancelRunId,
   leadWorkingTurn,
   revealOverflow,
+  roomCancelRunId,
   type WorkingCardModel,
 } from '../features/home/workingCard';
 import {homeRows, NO_FILTER, titleKeyOf, filterRows, type HomeFilter, type HomeRow} from '../features/home/latest/homeRows';
 import {LatestHome, type HomeTail} from '../features/home/latest/LatestHome';
 import {latestConversationsKey, useLatestConversations, useListenToRooms} from '../features/home/latest/useLatestConversations';
+import {useCancelRequest} from '../features/home/useCancelRequest';
 import {usePins} from '../features/home/latest/usePins';
 import {useWaitingWork} from '../features/home/latest/WaitingCard';
+import {HomeReceipt} from '../features/home/HomeToast';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading, type WorkspaceLogo} from '../features/home/workspaceLogo';
 import {
@@ -406,7 +409,7 @@ export default function SidebarScreen({
   const identity = useWorkspaceIdentity(workspaceId);
   const formatMessage = useFormatMessage();
   const heading = workspaceHeading(formatMessage, identity);
-  // 첫 화면 2판(#8126): 마지막 글을 주는 서버면 새 목록, 옛 서버면 아래의 예전 목록 그대로다.
+  // 첫 화면 2판(#8126)의 배치는 꺼 둔다(`LATEST_HOME`). 켜면 마지막 글을 주는 서버에서 새 목록이 서고, 꺼져 있거나 옛 서버면 아래의 채널 · DM 묶음이다.
   const latest = useLatestConversations(workspaceId, visible);
   const pins = usePins(workspaceId, latest.state === 'ready');
   const pinIds = useMemo(() => new Set(pins.ids.map(id => idKey(id))), [pins.ids]);
@@ -845,6 +848,20 @@ export default function SidebarScreen({
     void refetchChannels();
   }, [newHome, latest.lines, channelById, channelsQuery.data, refetchChannels]);
   const pinRef = useRef<((channelId: string) => void) | null>(null);
+  const sayRef = useRef<((text: string) => void) | null>(null);
+  const closeRowMenu = rowActions.close;
+  const cancelRequest = useCancelRequest(
+    workspaceId,
+    useCallback((receipt: string) => {
+      closeRowMenu();
+      sayRef.current?.(receipt);
+      void refetchLatest();
+    }, [closeRowMenu, refetchLatest]),
+  );
+  const menuChannel = rowActions.active === null ? null : idKey(rowActions.active.channel.id);
+  const menuRun = menuChannel === null ? undefined : newHome ? latestRows.find(row => row.id === menuChannel)?.untaken?.runId : roomCancelRunId(signals, menuChannel, cardNowMs, railLive) ?? undefined;
+  // 확인을 물은 뒤에는 그 요청 하나만 본다 — 묻는 사이 줄이 바뀌어도 다른 요청을 거두지 않는다.
+  const menuRunId = cancelRequest.step?.runId ?? menuRun;
   const openHomeMenu = useCallback(
     (_row: HomeRow, target: ChannelRowTarget, origin: MenuOrigin | null) => openRowMenu(target, origin),
     [openRowMenu],
@@ -1153,6 +1170,7 @@ export default function SidebarScreen({
           rowActions={rowActions}
           onOpenMenu={openHomeMenu}
           pinRef={pinRef}
+          sayRef={sayRef}
           dragRef={rowDrag}
           busyId={openDm.isPending ? openDm.variables ?? null : null}
           onOpenRow={onRowPress}
@@ -1338,11 +1356,26 @@ export default function SidebarScreen({
         />
       ) : null}
 
+      {newHome ? null : <HomeReceipt sayRef={sayRef} visible={visible} />}
       <ChannelRowMenu
         target={rowActions.active}
         // 누르지 않고 열리는 때(낭독 동작의 실패 · 「복사됨」)는 앞서 누른 줄의 자리를 쓰지 않는다.
         origin={rowOrigin !== null && rowOrigin.channelId === rowActions.active?.channel.id ? rowOrigin : null}
         dragRef={rowDrag}
+        request={
+          rowActions.active !== null && menuRunId !== undefined
+            ? {
+                asking: cancelRequest.step !== null,
+                pending: cancelRequest.step?.pending === true,
+                error: cancelRequest.step?.error ?? null,
+                onAsk: () => {
+                  if (rowActions.active !== null) cancelRequest.ask(menuRunId, rowActions.active.channel.id);
+                },
+                onConfirm: cancelRequest.confirm,
+                onKeep: cancelRequest.drop,
+              }
+            : null
+        }
         pin={
           newHome && pins.ready && rowActions.active !== null
             ? {
@@ -1381,7 +1414,10 @@ export default function SidebarScreen({
         rename={rowActions.rename}
         onConfirmRename={rowActions.confirmRename}
         onClearRenameFailure={rowActions.clearRenameFailure}
-        onClose={rowActions.close}
+        onClose={() => {
+          cancelRequest.drop();
+          rowActions.close();
+        }}
       />
 
       {updateSheetOpen && updateOffer ? (

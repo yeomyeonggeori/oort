@@ -34,8 +34,8 @@ export interface HomeRow {
   words: string | null;
   /** 일하는 에이전트가 있으면 그 줄이 마지막 글 대신 선다. */
   working: boolean;
-  /** 사람이 부른 일을 오래 아무도 가져가지 않았다. 부른 글 아래에 「취소」가 있으므로 줄을 누르면 그 글로 간다. */
-  untaken: {messageId?: string} | null;
+  /** 사람이 부른 일을 오래 아무도 가져가지 않았다. 줄을 누르면 부른 글로 가고, 꾹 누른 메뉴에서 바로 거둘 수 있다. */
+  untaken: {runId?: string; messageId?: string} | null;
   time: string;
   /** 줄의 얼굴. 채널은 마지막에 말한 사람. */
   faceId: string | null;
@@ -84,7 +84,7 @@ export function homeRows({sections, lines, working, directory, selfMemberId, gro
     const line = row.kind === 'agent' ? null : lines[id] ?? null;
     const told = row.kind === 'agent' ? null : runToTell(working[id], nowMs);
     const worker = told === null ? null : memberFor(directory, told.run.agentId);
-    const untaken = worker !== null && told?.untaken === true ? {messageId: told.run.messageId} : null;
+    const untaken = worker !== null && told?.untaken === true ? {runId: told.run.runId, messageId: told.run.messageId} : null;
     let words: string | null = null;
     if (worker !== null && untaken !== null) words = formatMessage('inbox.row.previewAuthor', {author: worker.displayName, text: uncollectedWord(formatMessage)});
     else if (worker !== null) words = formatMessage('mobile.home.working', {name: worker.displayName});

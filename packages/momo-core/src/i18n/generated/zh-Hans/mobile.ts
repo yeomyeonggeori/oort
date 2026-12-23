@@ -620,10 +620,64 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "要取消这个请求吗？"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "正在取消…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "之后可以再次提出同样的请求。"
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "未能取消，请再试一次。"
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "只有此对话的成员可以取消。"
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "保留"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "该请求已经结束"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "取消请求"
+    }
+  ],
   "mobile.home.channels": [
     {
       "type": 0,
       "value": "频道"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "已取消请求"
     }
   ],
   "mobile.home.didMute": [
@@ -927,6 +981,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "搜索"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "更新"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "更新，新版本 "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "关闭更新提示"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "更新提示"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "请在 App Store 中更新 oort。"
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "无法打开 App Store。请从主屏幕打开 App Store 应用。"
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "打开 App Store"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "请在 TestFlight 应用中点按“更新”。"
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "无法打开 TestFlight。请从主屏幕打开 TestFlight 应用。"
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "打开 TestFlight"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "新版本 "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ]
 };

@@ -35,7 +35,7 @@ import {ShellStripAnnouncer} from '../features/connection/ShellStripAnnouncer';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
-import {EdgeSwipeBack} from '../nav/EdgeSwipeBack';
+import {EdgeSwipeBack, useLayerTrack} from '../nav/EdgeSwipeBack';
 import {ShareSheetTouchShield} from '../lib/ShareSheetTouchShield';
 import {
   INITIAL_NAV,
@@ -100,7 +100,7 @@ import {NewMessageSheet} from './NewMessageSheet';
 import {PlusMenu, type PlusMenuItem} from './PlusMenu';
 import {
   Canvas,
-  ConversationTabs,
+  BottomChrome,
   coveredProps,
   ShellBottomBar,
   TabBarClearanceProvider,
@@ -631,11 +631,8 @@ export function Shell({
     wasMenuOpenRef.current = menuOpen;
   }, [menuOpen, create, ai, covered, nav.tab]);
 
-  // 대화 안의 하단 줄(#8126). 대화 화면이 그릴 때마다 새로 만들지 않게 붙들어 둔다.
-  const conversationTabs = useMemo(
-    () => <ConversationTabs inboxCount={needsMe.total} homeUnread={needsMe.homeUnread} onSelect={selectTab} summon={summon} />,
-    [needsMe.total, needsMe.homeUnread, selectTab, summon],
-  );
+  // 하단 줄이 대화 층을 따라 내려가고 올라온다(#8126).
+  const conversationTrack = useLayerTrack(nav.conversation !== null);
 
   const huddle = useOptionalHuddleCall();
   const [headerHeights, setHeaderHeights] = useState<Record<string, number>>({});
@@ -732,6 +729,7 @@ export function Shell({
         </View>
       </TabBarClearanceProvider>
 
+      <BottomChrome track={conversationTrack} over={nav.conversation !== null && !layerUnderConversation} covered={covered}>
       <HomeDockHost dock={homeDock} active={nav.tab === 'home'} covered={covered} />
       <ShellBottomBar
         current={nav.tab}
@@ -744,6 +742,7 @@ export function Shell({
         summon={summon}
         covered={covered}
       />
+      </BottomChrome>
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는
           순간(행을 고른 순간)에는 이미 닫혀 있다. */}
       {create === 'menu' && !covered ? (
@@ -1077,6 +1076,7 @@ export function Shell({
             nav.conversation.liveActivityRun !== undefined
           }
           enterKey={nav.conversation.channelId}
+          track={conversationTrack}
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
             <ConversationScreen
@@ -1100,7 +1100,6 @@ export function Shell({
               onOpenSearch={onOpenSearch}
               onDmLeftReceipt={setDmLeftReceipt}
               onOpenMemberAdd={setAddMembersTo}
-              bottomTabs={conversationTabs}
             />
           </TopBandSurfaceScope>
         </EdgeSwipeBack>

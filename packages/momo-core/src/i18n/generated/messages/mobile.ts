@@ -124,7 +124,16 @@ export const messageKeys = [
   "mobile.fileCard.sharing",
   "mobile.home.agents",
   "mobile.home.allChannels",
+  "mobile.home.cancelAsk",
+  "mobile.home.cancelBusy",
+  "mobile.home.cancelDetail",
+  "mobile.home.cancelFailed",
+  "mobile.home.cancelForbidden",
+  "mobile.home.cancelKeep",
+  "mobile.home.cancelOver",
+  "mobile.home.cancelRequest",
   "mobile.home.channels",
+  "mobile.home.didCancel",
   "mobile.home.didMute",
   "mobile.home.didPin",
   "mobile.home.didRead",
@@ -258,6 +267,17 @@ export const messageKeys = [
   "mobile.pushReply.notSentBody",
   "mobile.pushReply.notSentTitle",
   "mobile.pushReply.queued",
+  "mobile.update.action",
+  "mobile.update.actionLabel",
+  "mobile.update.close",
+  "mobile.update.sheet",
+  "mobile.update.storeBody",
+  "mobile.update.storeFailed",
+  "mobile.update.storeOpen",
+  "mobile.update.testflightBody",
+  "mobile.update.testflightFailed",
+  "mobile.update.testflightOpen",
+  "mobile.update.version",
   "mobile.workPermission.elsewhereOnHost",
   "mobile.workPermission.elsewhereOnMac",
   "mobile.workPermission.elsewhereTitle",
@@ -460,7 +480,16 @@ export const argumentSpecs = {
   "mobile.home.allChannels": {
     "count": "number"
   },
+  "mobile.home.cancelAsk": {},
+  "mobile.home.cancelBusy": {},
+  "mobile.home.cancelDetail": {},
+  "mobile.home.cancelFailed": {},
+  "mobile.home.cancelForbidden": {},
+  "mobile.home.cancelKeep": {},
+  "mobile.home.cancelOver": {},
+  "mobile.home.cancelRequest": {},
   "mobile.home.channels": {},
+  "mobile.home.didCancel": {},
   "mobile.home.didMute": {},
   "mobile.home.didPin": {},
   "mobile.home.didRead": {},
@@ -650,6 +679,21 @@ export const argumentSpecs = {
   "mobile.pushReply.notSentBody": {},
   "mobile.pushReply.notSentTitle": {},
   "mobile.pushReply.queued": {},
+  "mobile.update.action": {},
+  "mobile.update.actionLabel": {
+    "version": "string"
+  },
+  "mobile.update.close": {},
+  "mobile.update.sheet": {},
+  "mobile.update.storeBody": {},
+  "mobile.update.storeFailed": {},
+  "mobile.update.storeOpen": {},
+  "mobile.update.testflightBody": {},
+  "mobile.update.testflightFailed": {},
+  "mobile.update.testflightOpen": {},
+  "mobile.update.version": {
+    "version": "string"
+  },
   "mobile.workPermission.elsewhereOnHost": {
     "host": "string"
   },
@@ -787,7 +831,16 @@ export interface MessageArgs {
   "mobile.fileCard.sharing": Record<string, never>;
   "mobile.home.agents": Record<string, never>;
   "mobile.home.allChannels": { count: number };
+  "mobile.home.cancelAsk": Record<string, never>;
+  "mobile.home.cancelBusy": Record<string, never>;
+  "mobile.home.cancelDetail": Record<string, never>;
+  "mobile.home.cancelFailed": Record<string, never>;
+  "mobile.home.cancelForbidden": Record<string, never>;
+  "mobile.home.cancelKeep": Record<string, never>;
+  "mobile.home.cancelOver": Record<string, never>;
+  "mobile.home.cancelRequest": Record<string, never>;
   "mobile.home.channels": Record<string, never>;
+  "mobile.home.didCancel": Record<string, never>;
   "mobile.home.didMute": Record<string, never>;
   "mobile.home.didPin": Record<string, never>;
   "mobile.home.didRead": Record<string, never>;
@@ -921,6 +974,17 @@ export interface MessageArgs {
   "mobile.pushReply.notSentBody": Record<string, never>;
   "mobile.pushReply.notSentTitle": Record<string, never>;
   "mobile.pushReply.queued": Record<string, never>;
+  "mobile.update.action": Record<string, never>;
+  "mobile.update.actionLabel": { version: string };
+  "mobile.update.close": Record<string, never>;
+  "mobile.update.sheet": Record<string, never>;
+  "mobile.update.storeBody": Record<string, never>;
+  "mobile.update.storeFailed": Record<string, never>;
+  "mobile.update.storeOpen": Record<string, never>;
+  "mobile.update.testflightBody": Record<string, never>;
+  "mobile.update.testflightFailed": Record<string, never>;
+  "mobile.update.testflightOpen": Record<string, never>;
+  "mobile.update.version": { version: string };
   "mobile.workPermission.elsewhereOnHost": { host: string };
   "mobile.workPermission.elsewhereOnMac": Record<string, never>;
   "mobile.workPermission.elsewhereTitle": Record<string, never>;

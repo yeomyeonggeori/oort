@@ -1,7 +1,6 @@
-import React, {createContext, useCallback, useEffect, useRef, useState} from 'react';
-import {Animated, Keyboard, StyleSheet, useWindowDimensions, View} from 'react-native';
+import React, {useCallback, useEffect, useRef} from 'react';
+import {Keyboard, StyleSheet, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {EASE_OUT} from '../../design/motion';
 import {space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {KeyboardPane} from '../../lib/keyboardPane';
@@ -144,28 +143,18 @@ import {createDockFollow, DockFollowContext, type DockFollow} from './dockFollow
 export const KEYBOARD_GAP = space.xs;
 
 /**
- * 입력창 아래의 하단 줄(#8126, 확정 시안 b2) — `edge` 는 홈 인디케이터가 없는 기기의 바닥, `room` 은 그 위로 줄이 차지하는 높이, `sink` 는 줄이 바닥 여백 안으로
- * 내려앉는 만큼이다. 줄은 쉬는 여백 안에 떠 있어서 자판이 판을 올리면 자판 뒤로 들어가고, 자판이 비쳐 보이므로(iOS 27) 그동안은 지운다.
- */
-const FOOTER = {edge: 15, room: 48, sink: 8, fadeMs: 120} as const;
-
-/** 이 대화 판 아래에 하단 줄이 있는가. 자판이 올린 만큼을 셈하는 쪽(꾹 누르기 · 얼굴 카드)이 읽는다. */
-export const ConversationFooterContext = createContext(false);
-
-/**
  * 쉬는 상태의 바닥 여백. 홈 인디케이터가 있는 기기는 그 인셋(34)이고, 없는 기기(iPhone SE, 인셋 0)는
  * 틈 하나(4)다(#4044). 둘 다 `KEYBOARD_GAP` 이상이어야 올라간 동안의 틈이 어느 기기에서나 4 다:
  * 틈 = 패딩 - 네이티브에 넘기는 `bottomInset`(`패딩 - GAP`, 0 미만 아님)이라, 인셋 0 에서 패딩이 0
  * 이면 틈도 0 이 되어 알약이 키보드에 붙는다. 내려갔을 때 알약이 화면 바닥에 붙던 것도 같이 풀린다.
  */
-export function restingBottomPadding(bottomInset: number, footer = false): number {
-  if (footer) return Math.max(bottomInset, FOOTER.edge) + FOOTER.room;
+export function restingBottomPadding(bottomInset: number): number {
   return Math.max(bottomInset, KEYBOARD_GAP);
 }
 
 /** 자판이 올라와 있을 때 대화 칸이 들려 있는 높이. 네이티브 변환이라 JS 가 잰 자리에는 들어 있지 않다. */
-export function keyboardPaneLift(keyboardHeight: number, bottomInset: number, footer = false): number {
-  return Math.max(0, keyboardHeight - Math.max(0, restingBottomPadding(bottomInset, footer) - KEYBOARD_GAP));
+export function keyboardPaneLift(keyboardHeight: number, bottomInset: number): number {
+  return Math.max(0, keyboardHeight - Math.max(0, restingBottomPadding(bottomInset) - KEYBOARD_GAP));
 }
 
 /** 옅어지기 시작해서 바닥색이 되기까지(#8126). 입력 알약의 위 끝에서 아래 끝까지다. */
@@ -176,14 +165,11 @@ const KEYBOARD_ROOM = space.xl;
 export function ConversationLayout({
   list,
   composer,
-  footer,
   resetPanel = false,
   floor,
 }: {
   list: React.ReactNode;
   composer: React.ReactNode;
-  /** 입력창 아래에 남는 하단 줄. 없으면(스레드 · 첫 글) 예전 여백 그대로다. */
-  footer?: React.ReactNode;
   /** 참이 되면 열려 있던 키보드 자리 창(이모티콘 등)을 닫는다(#6028 — 검색을 열 때 창이 뒤에 남아 입력창이 뜨지 않게). */
   resetPanel?: boolean;
   /**
@@ -201,8 +187,7 @@ export function ConversationLayout({
   // 키보드 자리의 창(#5452, `composerPanel.tsx`). 창이 없는 동안(= 늘)은 아래 값이 전부 옛 값 그대로다: 같은 `bottomInset`, 목록·도크에 덧붙는 스타일 없음.
   const panel = useComposerPanelState();
   const panelOpen = panel.state.phase !== WORD.closed;
-  const hasFooter = footer !== undefined && footer !== null;
-  const resting = restingBottomPadding(insets.bottom, hasFooter);
+  const resting = restingBottomPadding(insets.bottom);
   // 창이 서면 도크가 변환으로 올라 있던 자리(= 키보드 높이 + 틈 - 쉬는 여백)만큼을 레이아웃의 빈 칸으로 받는다. 목록은 같은 만큼 위로 끌어올려(음의 위 여백) 크기가 안 변한다 -
   // 키보드가 올렸을 때와 똑같이 대화 전체가 통째로 올라가고 위쪽만 잘린다(`styles.clip`). 이 둘과 `bottomInset` 이 **한 커밋**에 바뀌어야 도크가 안 움직인다.
   const lift = panelOpen ? Math.max(0, panel.state.height + KEYBOARD_GAP - resting) : 0;
@@ -226,7 +211,6 @@ export function ConversationLayout({
   }, [resetPanel, panel.state.phase, panel.api]);
 
   return (
-    <ConversationFooterContext.Provider value={hasFooter}>
     <DockFollowContext.Provider value={dockFollow.current}>
     <ComposerPanelContext.Provider value={panel.api}>
       {/* The clip. Nothing else lives here: a transformed child draws outside its
@@ -262,9 +246,6 @@ export function ConversationLayout({
             )}
             {composer}
           </View>
-          {hasFooter && !panelOpen ? (
-            <FooterRow bottom={Math.max(insets.bottom, FOOTER.edge) - FOOTER.sink}>{footer}</FooterRow>
-          ) : null}
           {panelOpen ? (
             <>
               <View style={{height: lift}} onLayout={keyboardOutOfTheWay} testID="composer-panel-room" />
@@ -277,32 +258,6 @@ export function ConversationLayout({
       </View>
     </ComposerPanelContext.Provider>
     </DockFollowContext.Provider>
-    </ConversationFooterContext.Provider>
-  );
-}
-
-/** 하단 줄의 자리. 자판이 올라오는 동안은 보이지도 눌리지도 읽히지도 않는다. */
-function FooterRow({bottom, children}: {bottom: number; children: React.ReactNode}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  const [typing, setTyping] = useState(() => Keyboard.isVisible());
-  const shown = useRef(new Animated.Value(typing ? 0 : 1)).current;
-  useEffect(() => {
-    const turn = (up: boolean) => () => {
-      setTyping(up);
-      Animated.timing(shown, {toValue: up ? 0 : 1, duration: FOOTER.fadeMs, easing: EASE_OUT, useNativeDriver: true}).start();
-    };
-    const listeners = [Keyboard.addListener('keyboardWillShow', turn(true)), Keyboard.addListener('keyboardWillHide', turn(false))];
-    return () => listeners.forEach(listener => listener.remove());
-  }, [shown]);
-  return (
-    <Animated.View
-      pointerEvents={typing ? 'none' : 'box-none'}
-      accessibilityElementsHidden={typing}
-      importantForAccessibility={typing ? 'no-hide-descendants' : 'auto'}
-      style={[styles.footer, {bottom, opacity: shown}]}
-      testID="conversation-footer">
-      {children}
-    </Animated.View>
   );
 }
 
@@ -316,6 +271,5 @@ const buildStyles = (_color: Palette) => StyleSheet.create({
   // 목록은 도크 밑으로 지나간다(#8126). 도크 맨 위(작성 중 줄 · 빈 여백)는 비치고, 알약 뒤부터 옅어진다.
   fade: {position: WORD.absolute, left: 0, right: 0, top: space.sm},
   // 키보드 자리의 창(#5452): 화면 바닥에 붙어 키보드가 있던 자리를 채운다. 도크 밑의 빈 칸(`composer-panel-room`)은 흐름이고 이 칸은 그 위에 겹쳐 서는 그림이다.
-  footer: {position: WORD.absolute, left: 0, right: 0},
   slot: {position: WORD.absolute, left: 0, right: 0, bottom: 0},
 });

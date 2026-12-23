@@ -155,7 +155,6 @@ const PRESSABLE_CEILING: Readonly<Counts> = {
   'features/ade': 3,
   'features/agents': 9,
   'features/aiConnect': 2,
-  'features/appUpdate': 1,
   'features/attachments': 24,
   'features/connection': 1,
   // #6838: 보내지 못한 글의 말풍선 옆 아이콘(연필 포함) · 눌러 이유를 펼치는 말풍선 · 알약의 「모두 지우기」(owner 확정 2026-12-11 시안 3판 P-6 ~ P-8).
@@ -222,7 +221,6 @@ const RADIUS_CONSTANT_CEILING: Readonly<Counts> = {
 const OPACITY_CEILING: Readonly<Counts> = {
   'design': 7,
   'features/agents': 1,
-  'features/appUpdate': 1,
   'features/attachments': 4,
   'features/conversation': 5,
   'features/directory': 1,

@@ -18,6 +18,7 @@ import {useGuardedCachedQuery} from '../../../query/useGuardedCachedQuery';
 import {useRealtime} from '../../../realtime/RealtimeProvider';
 import {useAgentWorkingSignals} from '../../agents/workingSignal';
 import {useInvalidateReadStates} from '../../workspace/queries';
+import {LATEST_HOME} from './layout';
 
 // =============================================================================
 // 첫 화면의 마지막 글 (ADR-0239 D5 · D6, #8126).
@@ -41,6 +42,7 @@ const GAP_MS = 2_000;
 
 /** 방에서 돌고 있거나 아직 아무도 가져가지 않은 일 하나. */
 export interface RoomRun {
+  runId?: string;
   agentId: string;
   facts?: ServerRunFacts;
   /** 부른 글. 가져가지 않은 요청의 「취소」가 그 글 아래에 있어서, 줄을 누르면 거기로 간다. */
@@ -57,7 +59,7 @@ async function fetchWorkingRooms(workspaceId: string): Promise<WorkingRooms | nu
     const {runs} = await fetchAllActiveAgentRuns(workspaceId, {maxPages: 1});
     const rooms: Record<string, RoomRun[]> = {};
     for (const run of runs) {
-      (rooms[run.channelId.toLowerCase()] ??= []).push({agentId: run.agentMemberId, facts: serverFactsOf(run), ...(run.triggerMessageId === undefined ? {} : {messageId: run.triggerMessageId})});
+      (rooms[run.channelId.toLowerCase()] ??= []).push({runId: run.id, agentId: run.agentMemberId, facts: serverFactsOf(run), ...(run.triggerMessageId === undefined ? {} : {messageId: run.triggerMessageId})});
     }
     return rooms;
   } catch (error) {
@@ -76,6 +78,7 @@ export interface LatestFeed {
 
 export function useLatestConversations(workspaceId: string, visible: boolean): LatestFeed & {listen: LatestListener} {
   const client = useQueryClient();
+  const {on} = LATEST_HOME;
   const clock = useRef(0);
   const arrived = useRef(new Map<string, {line: ConversationLine; at: number}>());
   const query = useGuardedCachedQuery<LatestConversations>({
@@ -93,12 +96,13 @@ export function useLatestConversations(workspaceId: string, visible: boolean): L
       }
       return lines;
     },
+    enabled: on,
     // 바빠서 못 읽은 답(503)에는 앞의 화면을 지킨다.
     keepPrevious: true,
     retry: false,
   });
   const {data, refetch} = query;
-  const absent = data === null;
+  const absent = !on || data === null;
 
   const signals = useAgentWorkingSignals();
   const runs = useGuardedCachedQuery<WorkingRooms | null>({
@@ -116,7 +120,7 @@ export function useLatestConversations(workspaceId: string, visible: boolean): L
       const known = rooms[id] ?? [];
       // 레일이 먼저 안 일은 맨 앞에 선다. 기다리는 일은 원장이 부른 글까지 알므로 원장에 없을 때만 더한다.
       if (signal.state === 'working') rooms[id] = [{agentId: signal.memberId}, ...known];
-      else if (signal.state === 'queued' && known.length === 0) rooms[id] = [{agentId: signal.memberId, facts: signal.server}];
+      else if (signal.state === 'queued' && known.length === 0) rooms[id] = [{runId: signal.runId, agentId: signal.memberId, facts: signal.server}];
     }
     return rooms;
   }, [runs.data, signals]);
@@ -135,10 +139,12 @@ export function useLatestConversations(workspaceId: string, visible: boolean): L
   reads.current = {refetch, refetchRuns, runs: data !== undefined && !absent};
   const readAt = useRef(0);
   const readAll = useCallback(() => {
+    // 꺼 둔 배치는 당겨서 새로고침에도 읽지 않는다.
+    if (!on) return Promise.resolve([]);
     readAt.current = Date.now();
     const now = reads.current;
     return Promise.all([now.refetch(), ...(now.runs ? [now.refetchRuns()] : [])]);
-  }, []);
+  }, [on]);
   const live = useRef(false);
   live.current = visible && !absent;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

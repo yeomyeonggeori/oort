@@ -734,7 +734,7 @@ describe('정보 페이지 — 안쪽 장의 움직임 (#4319, `phone-sheets.md`
   it('들어올 때 화면 오른쪽 밖(화면 너비)에서 시작해 0 으로 밀려 들어온다 — 240ms, 세로로는 움직이지 않는다', async () => {
     await mountMoving();
     expect(transformOf()).toEqual({translateX: WIDTH});
-    expect(timing).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(timing).toHaveBeenCalledTimes(1));
     expect(timing.mock.calls[0][1]).toMatchObject({
       toValue: 0,
       duration: LAYER_PUSH_MS,

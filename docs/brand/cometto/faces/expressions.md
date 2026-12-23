@@ -103,9 +103,9 @@
 
 ## 6. 폰
 
-멈춘 얼굴은 새 그림이다(#8125 · #8126): 모자 끝과 방울까지 담기게 자르고(캔버스 `16, -78`에서 한 변 880) 밤하늘 바탕을 깐다(owner 2026-12-23 「꼭 맞게」). 대화 줄 · 목록 · 홈 머리 · 부르기 탭은 `cometto-face*.png`(56pt까지), 카드와 프로필의 큰 얼굴은 같은 그림의 큰 장(`cometto-portrait.png`)이다. 웹 · 데스크탑의 얼굴 칸(`face-*.webp`)도 같은 값이다. `../render-phone.py`가 같은 층 그림에서 떠낸다.
+멈춘 얼굴은 새 그림이다(#8125 · #8126): 모자 끝과 방울까지 담기게 자르고(캔버스 `16, -78`에서 한 변 880) 밤하늘 바탕을 깐다(owner 2026-12-23 「꼭 맞게」). 대화 줄 · 목록 · 홈 머리 · 부르기 탭 · 잠금 화면의 실시간 현황은 `cometto-face*.png`(56pt까지), 카드와 프로필의 큰 얼굴은 같은 그림의 큰 장(`cometto-portrait.png`)이다. 웹 · 데스크탑의 얼굴 칸(`face-*.webp`)도 같은 값이다. `../render-phone.py`가 같은 층 그림에서 떠낸다.
 
-표정이 있는 자리(온보딩 · 연결 화면)와 잠금 화면의 실시간 현황은 아직 옛 그림이다. K6 플랫 표정 여섯 장(`clients/mobile/src/design/brand/cometto-faces/{id}.png`, 600×600)과 배지를 쓰고, 같은 층 그림으로 따로 옮긴다.
+표정이 있는 자리(온보딩 · 연결 화면)만 아직 옛 그림이다. K6 플랫 표정 여섯 장(`clients/mobile/src/design/brand/cometto-faces/{id}.png`, 600×600)을 쓰고, 같은 층 그림으로 따로 옮긴다.
 
 - 원본은 `../K6-flat-dark.png`와 눈만 바꾼 생성 크롭 `src/cometto-{id}-gen.png`이고 sha256으로 고정돼 있다.
 - `node clients/web/scripts/render-brand-icons.mjs --faces-only --check-only`가 폰 그림이 그 원본에서 나왔는지 검사한다.

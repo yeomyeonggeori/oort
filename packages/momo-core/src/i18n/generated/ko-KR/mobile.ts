@@ -976,10 +976,64 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "이 요청을 취소할까요?"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "취소 중…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "같은 일은 다시 시킬 수 있어요."
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "취소하지 못했어요. 다시 해 주세요."
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "이 대화의 멤버만 취소할 수 있어요."
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "그대로 두기"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "이미 끝난 요청이에요"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "요청 취소"
+    }
+  ],
   "mobile.home.channels": [
     {
       "type": 0,
       "value": "채널"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "요청을 취소했어요"
     }
   ],
   "mobile.home.didMute": [
@@ -1955,6 +2009,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "답장은 앱을 열면 보내요"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "업데이트"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "업데이트, 새 버전 "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "업데이트 안내 닫기"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "업데이트 안내"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "App Store에서 oort를 업데이트해 주세요."
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "App Store를 열지 못했어요. 홈 화면에서 App Store 앱을 직접 열어 주세요."
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "App Store 열기"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "TestFlight 앱에서 업데이트를 눌러 주세요."
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "TestFlight를 열지 못했어요. 홈 화면에서 TestFlight 앱을 직접 열어 주세요."
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "TestFlight 열기"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "새 버전 "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "mobile.workPermission.elsewhereOnHost": [

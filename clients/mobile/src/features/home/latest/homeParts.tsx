@@ -119,6 +119,8 @@ export interface LatestRowProps {
 
 const FLASH_MS = 1_100;
 const PIN_ACTION = 'home:pin';
+/** 화면 낭독에서는 같은 메뉴를 연다. 「요청 취소」가 그 맨 위에 있다. */
+const CANCEL_ACTION = 'home:cancel-request';
 
 export function LatestRow({row, directory, slim, settled, flash, pinned, canPin, busy, target, openRef, dragRef, onSwiping, onPress, onPeek, onAct, onRunAction, onHeight}: LatestRowProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -127,11 +129,17 @@ export function LatestRow({row, directory, slim, settled, flash, pinned, canPin,
   const host = useRef<View>(null);
   const unread = isUnread(row);
   const {muted, handle, title} = row.row;
+  const waiting = row.untaken?.runId !== undefined;
   const items = useMemo(() => (target === null ? [] : channelRowActionItems(target, NOTHING_COPIED, formatMessage)), [target, formatMessage]);
   const actions = useMemo(() => {
     const known = channelRowAccessibilityActions(items);
-    return target !== null && canPin ? [...known, {name: PIN_ACTION, label: formatMessage(pinned ? 'mobile.home.unpin' : 'mobile.home.pin')}] : known;
-  }, [items, target, canPin, pinned, formatMessage]);
+    if (target === null) return known;
+    return [
+      ...(waiting ? [{name: CANCEL_ACTION, label: formatMessage('mobile.home.cancelRequest')}] : []),
+      ...known,
+      ...(canPin ? [{name: PIN_ACTION, label: formatMessage(pinned ? 'mobile.home.unpin' : 'mobile.home.pin')}] : []),
+    ];
+  }, [items, target, waiting, canPin, pinned, formatMessage]);
   const longPress = useLongPress({
     enabled: target !== null,
     onHold: holdDim,
@@ -186,6 +194,7 @@ export function LatestRow({row, directory, slim, settled, flash, pinned, canPin,
           accessibilityActions={actions.length > 0 ? actions : undefined}
           onAccessibilityAction={event => {
             if (event.nativeEvent.actionName === PIN_ACTION) return onAct('pin');
+            if (event.nativeEvent.actionName === CANCEL_ACTION) return onPeek(null);
             const key = channelRowActionKeyOf(event.nativeEvent.actionName);
             if (key !== null) onRunAction(key);
           }}

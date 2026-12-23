@@ -1113,13 +1113,13 @@ describe('유리 재료 (ADR-0189 D7)', () => {
     );
   });
 
-  it('블러가 있으면 BlurView 위에 glass 틴트를 얹는다', async () => {
+  it('블러가 있으면 BlurView 위에 또렷한 유리의 틴트를 얹는다 — 하단 줄은 뒤가 비친다 (#8126)', async () => {
     resetBlurSupportForTests(true);
     installFetch();
     await renderReady();
     expect(screen.getByTestId('blur-view')).toBeTruthy();
     const tint = flat('shell-tabbar-blur');
-    expect([lightPalette.glass, darkPalette.glass]).toContain(tint.backgroundColor);
+    expect([`${lightPalette.glass.slice(0, 7)}85`, `${darkPalette.glass.slice(0, 7)}B3`]).toContain(tint.backgroundColor);
   });
 
   it('투명도 줄이기가 켜지면 불투명 surface — 블러가 있어도', async () => {
@@ -1487,7 +1487,8 @@ describe('리퀴드 글래스 (#3580)', () => {
     await renderReady();
     expect(screen.getByTestId('blur-view')).toBeTruthy();
     expect(screen.queryByTestId('shell-tabbar-liquid')).toBeNull();
-    expect(flat('shell-tabbar').borderColor).not.toBe('transparent');
+    // 또렷한 유리의 모서리 빛은 흐림 갈래에서만 우리가 그린다(리퀴드는 제 것이 있다).
+    expect(screen.getByTestId('shell-tabbar-edge')).toBeTruthy();
   });
 
   it('Jest(네이티브 모듈 없음)의 기본 답은 false 다 — 모듈이 없는 빌드는 던지지 않고 폴백한다', async () => {

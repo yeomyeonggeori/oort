@@ -245,6 +245,7 @@ import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
 import {ASK_RAIL, seedQuickAsk} from './quickAsk';
 import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
+import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {ShareAttachSurface} from './shareAttachment';
 
 import TeamBoardScreen from '../src/screens/TeamBoardScreen';
@@ -5060,10 +5061,16 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'shell-latest-read':
     case 'shell-latest-busy':
     case 'shell-latest-fail':
+    case 'shell-latest-vivid':
+    case 'shell-latest-off':
+    case 'shell-latest-off-vivid':
+      // 앱과 같은 언어 시작을 거친다: Hermes 에는 복수형 도구가 없어, 이 단계를 건너뛰면 수가 든 문장이 안전 문구로 떨어진다.
       return (
-        <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
-          <Shell />
-        </RealtimeContext.Provider>
+        <MobileLocaleProvider createController={releaseNotesKo}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <Shell />
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
       );
     // 폰에 실린 다른 언어: 알약 넷 · 제목 · 밀기 단추가 자리에 드는가.
     case 'shell-latest-en':
@@ -5246,6 +5253,15 @@ export function Surface({name}: {name: string}): React.JSX.Element {
         <View style={styles.fill}>
           <Shell />
         </View>
+      );
+    // 폰에 실린 다른 언어에서 배너 한 줄과 시트가 서는가.
+    case 'shell-update-home-en':
+      return (
+        <MobileLocaleProvider createController={releaseNotesEn}>
+          <View style={styles.fill}>
+            <Shell />
+          </View>
+        </MobileLocaleProvider>
       );
     // #3905: 프로필 시트의 「내 상태」 위 배너.
     case 'shell-update-profile':
@@ -7734,7 +7750,12 @@ function seedShell(surface: string): void {
   }
 
   if (surface.startsWith('shell-latest')) {
+    LATEST_HOME.on = !surface.includes('-off');
     seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
+    if (!LATEST_HOME.on) {
+      const asked = Date.now() - 5 * 3_600_000;
+      markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
+    }
     markAgentWorking({memberId: 'a-route', channelId: 'ch-ship', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
     if (!surface.endsWith('-few')) markAgentWorking({memberId: 'a-recipe', channelId: 'ch-recipe', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
     forceNetwork(true);

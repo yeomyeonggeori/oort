@@ -39,6 +39,7 @@ import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
   dmAutoReplyAgent,
   dmGroupFacts,
+  dmFace,
   dmPeer,
   unreadFor,
 } from '@momo/core/features/workspace/directory';
@@ -396,11 +397,8 @@ export default function ConversationScreen({
   onOpenSearch,
   onDmLeftReceipt,
   onOpenMemberAdd,
-  bottomTabs,
 }: {
   channelId: string;
-  /** 입력창 아래에 남는 셸의 하단 줄(홈 · 인박스 · 부르기 · 검색, #8126). 셸 밖(하네스)에서는 없다. */
-  bottomTabs?: React.ReactNode;
   title: string;
   /**
    * A message this conversation was opened to show (a search result).
@@ -2663,7 +2661,7 @@ export default function ConversationScreen({
         title={title}
         memberCount={channelMemberCountLabel(formatMessage,channel)}
         kind={channel?.kind}
-        peerId={peer?.id ?? null}
+        peerId={channel === null ? null : dmFace(channel, directory, member.id)?.id ?? null}
         peerStatusTone={peerStatus?.tone ?? null}
         peerStatusLabel={peerStatus?.label}
         directory={directory}
@@ -2715,7 +2713,6 @@ export default function ConversationScreen({
         testID="conversation-layout-wrap">
       <ConversationLayout
         resetPanel={convSearch.active}
-        footer={bottomTabs}
         floor={palette.backdrop === 'canvas' ? conversationFloor(palette) : undefined}
         list={
           <>

@@ -191,7 +191,6 @@ import {replyHomeLineOf} from '@momo/core/features/timeline/threadHome';
 import {appNote} from './appVoice';
 import {Avatar} from './Avatar';
 import {withFaceOrigin, type FaceOrigin} from '../directory/faceOrigin';
-import {ConversationFooterContext} from './ConversationLayout';
 import {ApprovalAvatarPreview} from './ApprovalAvatarPreview';
 import {LINK_CARD} from './linkCardDesign';
 import {bubbleColumn, bubbleStack, CONV, joinBody} from './convDesign';
@@ -2936,7 +2935,6 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   /** 꾹 눌러 떠 있는 사본인가(#8126) · 스레드 화면의 원글인가. */
   const isHeld = useHeldMessage(), isLead = useContext(ThreadLeadContext);
-  const inFooterPane = useContext(ConversationFooterContext);
   // 좌우 배치(#6187)는 말풍선 배치에서만이다 — 줄 보기 배치(`layout: 'row'`)에서는 모든 글이 예전처럼 왼쪽이다.
   const bubbleChoice = useBubbleChoice();
   const rowLayout = isLead || bubbleChoice?.layout === 'row';
@@ -4086,7 +4084,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                   event?.stopPropagation();
                   if (longPress.consumeTap()) return;
                   withFaceOrigin(event, from =>
-                    from ? actions.onOpenProfile?.(message.authorMemberId, from) : actions.onOpenProfile?.(message.authorMemberId), inFooterPane);
+                    from ? actions.onOpenProfile?.(message.authorMemberId, from) : actions.onOpenProfile?.(message.authorMemberId));
                 }}
                 style={({pressed}) => [pressed && styles.pressed]}
                 testID="profile-avatar-target">

@@ -22,6 +22,7 @@ export function ChannelRowMenu({
   origin,
   dragRef,
   pin = null,
+  request = null,
   items,
   confirmingLeave,
   isPending,
@@ -44,6 +45,8 @@ export function ChannelRowMenu({
   dragRef?: MutableRefObject<PressDragSink | null>;
   /** 새 첫 화면의 고정(#8126). 있으면 첫 장이 읽음 · 고정 · 알림이고 링크 복사는 뒤 장으로 간다. */
   pin?: {pinned: boolean; onPress: () => void} | null;
+  /** 이 방에 아무도 가져가지 않은 요청이 있다. 맨 위에서 거둘 수 있다. */
+  request?: {asking: boolean; pending: boolean; error: string | null; onAsk: () => void; onConfirm: () => void; onKeep: () => void} | null;
   items: readonly ChannelActionItem[];
   confirmingLeave: boolean;
   isPending: (key: ChannelActionKey) => boolean;
@@ -68,15 +71,22 @@ export function ChannelRowMenu({
       <MoreMenu
         open={target !== null && rename === null}
         origin={origin ?? null}
-        near={pin === null ? actions(items, ['mark-read', 'mark-unread', 'mute', 'copy-link']) : [
+        near={[
+          ...(request === null ? [] : [{
+            testID: 'channel-sheet-cancel-request',
+            icon: 'revert' as const,
+            title: formatMessage('mobile.home.cancelRequest'),
+            danger: true,
+            press: () => request.onAsk(),
+          }]),
           ...actions(items, ['mark-read', 'mark-unread']),
-          {
+          ...(pin === null ? [] : [{
             testID: 'channel-sheet-pin',
-            icon: pin.pinned ? 'unpin' : 'pin',
+            icon: pin.pinned ? 'unpin' as const : 'pin' as const,
             title: formatMessage(pin.pinned ? 'mobile.home.unpin' : 'mobile.home.pin'),
-            press: menu => menu.closeThen(pin.onPress),
-          },
-          ...actions(items, ['mute']),
+            press: (menu: {closeThen: (then: () => void) => void}) => menu.closeThen(pin.onPress),
+          }]),
+          ...actions(items, pin === null ? ['mute', 'copy-link'] : ['mute']),
         ]}
         far={actions(items, [...(pin === null ? [] : ['copy-link' as const]), 'rename', 'copy-name', 'copy-id', 'close-dm', 'leave', 'leave-dm'])}
         confirm={
@@ -84,7 +94,9 @@ export function ChannelRowMenu({
             ? {kind: 'dm', step: dmLeave, onConfirm: onConfirmDmLeave, onCancel: onCancelDmLeave}
             : confirmingLeave
               ? {kind: 'channel', channelKind: target?.channel.kind, ...leave, onConfirm: onConfirmLeave, onCancel: onCancelLeave}
-              : null
+              : request?.asking === true
+                ? {kind: 'request', pending: request.pending, error: request.error, onConfirm: request.onConfirm, onCancel: request.onKeep}
+                : null
         }
         error={error}
         accessibilityLabel={label === null ? '' : formatMessage(label.key, label.values as never)}

@@ -12,6 +12,7 @@ import AppShell from '../src/shell/AppShell';
 import {plusMenuGeometry} from '../src/shell/PlusMenu';
 import {SHELL, shellGeometry, tabWidthFor} from '../src/shell/ShellChrome';
 import {__setNonSecretStore} from '../src/storage/kv';
+import {pinReduceMotion} from './fixtures/reduceMotion';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock';
@@ -209,16 +210,28 @@ describe('부르기 칸의 자리', () => {
   });
 });
 
-describe('대화 안의 하단 줄', () => {
-  it('입력창 아래에 네 칸이 남고, 부르기는 대화를 걷지 않고 홈은 걷는다', async () => {
+describe('대화에 들어가면 하단 줄이 빠진다 (owner 2026-12-24)', () => {
+  const dropped = () => {
+    const [move] = StyleSheet.flatten(screen.getByTestId('shell-bottom-chrome', HIDDEN).props.style).transform as {translateY: number}[];
+    return move?.translateY ?? 0;
+  };
+
+  it('대화 안에는 줄이 없고, 돌아오면 그 자리에 다시 선다', async () => {
+    const release = await pinReduceMotion(true);
     await renderShell();
+    await screen.findByTestId('shell-ask');
+    expect(dropped()).toBe(0);
     fireEvent.press(await screen.findByTestId(`sidebar-row-channel:${GENERAL}`));
-    const footer = within(await screen.findByTestId('conversation-footer'));
-    fireEvent.press(footer.getByTestId('shell-ask'));
-    expect(await screen.findByTestId('quick-ask-sheet')).toBeTruthy();
-    expect(screen.getByTestId('conversation-pane', HIDDEN)).toBeTruthy();
-    fireEvent.press(footer.getByTestId('conversation-tab-home'));
+    await screen.findByTestId('conversation-pane');
+    expect(screen.queryByTestId('conversation-footer', HIDDEN)).toBeNull();
+    const chrome = screen.getByTestId('shell-bottom-chrome', HIDDEN);
+    expect(chrome.props.pointerEvents).toBe('none');
+    expect(dropped()).toBeGreaterThan(84);
+    fireEvent.press(screen.getByTestId('header-back'));
     await waitFor(() => expect(screen.queryByTestId('conversation-pane', HIDDEN)).toBeNull());
+    expect(dropped()).toBe(0);
+    expect(screen.getByTestId('shell-bottom-chrome').props.pointerEvents).toBe('box-none');
+    release();
   });
 });
 

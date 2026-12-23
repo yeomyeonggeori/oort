@@ -31,7 +31,7 @@ import {usePalette, useStyles} from '../../design/theme';
 import {DISABLED_OPACITY, ds2Radius, font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {haptics} from '../../lib/haptics';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
-import {ConversationFooterContext, keyboardPaneLift} from './ConversationLayout';
+import {keyboardPaneLift} from './ConversationLayout';
 import {FrozenBubbleFlow} from './bubbleFlow';
 import {HeldMessageContext} from './rowContexts';
 import {alignTo, emojiCell, placePressMenu, PRESS_MENU, type PressAnchor} from './pressMenuLayout';
@@ -119,9 +119,8 @@ function Stage({
   const {width, height} = useWindowDimensions();
   const reduceMotion = useReduceMotionRef();
 
-  const footer = useContext(ConversationFooterContext);
   // 자판이 올린 만큼은 네이티브 변환이라 잰 자리에 들어 있지 않다(`lib/keyboardPane.tsx`). 열린 순간의 값이다.
-  const [lift] = useState(() => (!exact && Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, insets.bottom, footer) : 0));
+  const [lift] = useState(() => (!exact && Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, insets.bottom) : 0));
   const measured = anchor ?? {x: 0, width, y: height / 2 + lift, height: 0};
   // 글의 줄은 누름 여백까지 그린다(`held` 의 바깥 여백). 잰 자리 그대로 서야 하는 것(`exact`)은 그만큼 미리 들인다.
   const row = exact ? {...measured, x: measured.x + ROW_FACE.outer, width: measured.width - 2 * ROW_FACE.outer} : measured;

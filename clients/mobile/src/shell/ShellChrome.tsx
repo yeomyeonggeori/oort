@@ -1,4 +1,4 @@
-import React, {createContext, useContext, useEffect, useRef} from 'react';
+import React, {createContext, useContext, useEffect, useMemo, useRef} from 'react';
 import {
   Animated,
   Image,
@@ -28,6 +28,7 @@ import {
   type Palette,
   font,
 } from '../design/tokens';
+import type {LayerTrack} from '../nav/EdgeSwipeBack';
 import {visibleTabs, type Tab} from '../nav/state';
 import {Avatar} from '../features/conversation/Avatar';
 import type {SummonSlot} from '../features/quickAsk/useSummonAgent';
@@ -55,7 +56,7 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 // 셋째 칸에 내 에이전트의 얼굴(36)이 서고, 누르면 「시키기」 시트가 열린다. 화면을 옮기는 자리가 아니라서 선택 캡슐이 가지 않고, 보조기술에도 탭이
 // 아니라 단추다(`tablist` 밖의 형제가 탭 사이 빈칸 위에 앉는다). 부를 에이전트가 없는 공간에서는 칸이 없고 탭 셋이 예전 크기로 선다.
 //
-// 대화 화면에도 같은 네 칸이 입력창 아래에 남는다(`ConversationTabs`): 유리 없이 낮게, + 는 입력창의 것이 있어 없다. 자판이 올라오면 그 뒤로 가려진다.
+// 대화에 들어가면 줄이 아래로 빠지고, 뒤로 밀면 손가락을 따라 올라온다(`BottomChrome`, owner 2026-12-24 유리 B · 빠짐 A).
 //
 // 재질·색은 새벽하늘 토큰 그대로다:
 //
@@ -101,9 +102,6 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 export const SHELL = {
   bottom: 30,
   barHeight: 54,
-  /** 대화 안의 하단 줄: 높이와 칸 사이. */
-  talkHeight: 46,
-  talkGap: 20,
   /** 안쪽 여백. 세로는 테두리 1 을 포함한다: 1 + 3 + 46 + 3 + 1 = 54. */
   barPadding: 4,
   barGap: 2,
@@ -117,10 +115,7 @@ export const SHELL = {
   plus: 54,
   /** 알약 오른쪽 가장자리와 + 사이의 틈(한 묶음 고정 8pt). */
   plusGap: 8,
-  fadeHeight: 150,
-  /** 홈의 거르기 줄이 탭바 위에 설 때. */
-  fadeTall: 210,
-  /** 그 줄이 차지하는 높이(알약 38 + 위아래 숨). 목록 끝을 이만큼 더 비운다. */
+  /** 홈의 거르기 줄이 탭바 위에서 차지하는 높이(알약 38 + 위아래 숨). 목록 끝을 이만큼 더 비운다. */
   dockHeight: 48,
   dot: 17,
   /** 홈의 안 읽음 점 — 수를 못 그리는 자리라 알약보다 작다. 고리는 같은 2. */
@@ -217,14 +212,45 @@ export function Canvas({children}: {children: React.ReactNode}): React.JSX.Eleme
   );
 }
 
-/** 목록이 탭바 밑으로 녹아드는 페이드. 누름을 가로채지 않는다. */
-export function ScrollFade({tall = false}: {
-  /** 탭바 위에 한 줄(홈의 거르기)이 더 있다. */
-  tall?: boolean;
+// ---- 하단 줄의 자리 ------------------------------------------------------------
+
+/** 내려간 거리: 탭바와 그 위의 거르기 줄, 그림자까지 화면 밖이다. */
+const DROP = SHELL.bottom + SHELL.barHeight + SHELL.dockHeight + SHELL.barHeight;
+
+/**
+ * 하단 줄(홈의 거르기 + 탭바 + ＋)을 함께 내리고 올린다 (#8126, 확정 시안 phone-nav-glass ② A).
+ *
+ * 대화가 들어온 만큼 내려가고, 뒤로 미는 손가락을 따라 올라온다 — 대화 층의 자리(`LayerTrack`)를 그대로 읽으므로 둘이 어긋나지 않는다. 움직임 줄이기에서는 층이
+ * 바로 서듯 줄도 바로 빠진다.
+ *
+ * - **옅어지지 않고 내려가기만 한다.** 유리의 조상에 투명도를 걸면 iOS 가 유리를 빼 버린다(`design/glass.tsx`).
+ * - 대화 하나만 덮고 있을 때만 그 **위**에 그린다. 다른 층 위로 올라오면 그 층의 단추를 가린다.
+ */
+export function BottomChrome({track, over, covered, children}: {
+  track: LayerTrack;
+  /** 덮은 것이 대화 하나뿐이다. */
+  over: boolean;
+  covered: boolean;
+  children: React.ReactNode;
 }): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  return <View pointerEvents="none" style={[styles.fade, tall && styles.fadeTall]} testID="shell-fade" />;
+  const {width} = useWindowDimensions();
+  const translateY = useMemo(
+    () => Animated.add(track.drag, track.enter).interpolate({inputRange: [0, width], outputRange: [DROP, 0], extrapolate: 'clamp'}),
+    [track, width],
+  );
+  return (
+    <Animated.View
+      pointerEvents={covered ? 'none' : 'box-none'}
+      style={[StyleSheet.absoluteFill, over && OVER, {transform: [{translateY}]}]}
+      testID="shell-bottom-chrome">
+      {children}
+    </Animated.View>
+  );
 }
+const OVER = {zIndex: 1} as const;
+
+/** 목록의 얼굴(과 그 귀퉁이 표지)이 탭바 왼쪽 끝 밑으로 들어오는 폭. */
+const FACE_TUCK = 26;
 
 // ---- 떠 있는 알약 탭바 --------------------------------------------------------
 
@@ -320,10 +346,12 @@ export function ShellBottomBar({
   return (
     <View pointerEvents="box-none" style={styles.band} testID="shell-bottom">
       <GlassSurface
+        clear
+        tuck={FACE_TUCK}
         radius={SHELL.barHeight / 2}
         // 리퀴드 글래스는 자기 가장자리 빛을 그린다 — 1px 유리 선을 겹치면 이중선이 된다.
         // 선은 두께를 투명으로 남겨 안쪽 46 의 산수(1+3+46+3+1)를 지킨다.
-        style={[styles.bar, material === 'liquid' && styles.barLiquid]}
+        style={[styles.bar, (material === 'liquid' || material === 'blur') && styles.barLiquid]}
         testID="shell-tabbar">
         <View style={styles.barRow}>
           <View accessibilityRole="tablist" style={styles.tabs} {...coveredProps(covered)}>
@@ -401,8 +429,8 @@ function Slot({role, label, selected, width, onPress, style, pressedStyle, hidde
 function SummonButton({summon, width, left, covered = false}: {
   summon: SummonSlot;
   width: number;
-  /** 탭바 안의 자리. 대화의 하단 줄에서는 흐름에 선다. */
-  left?: number;
+  /** 탭바 안의 자리. */
+  left: number;
   covered?: boolean;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -416,58 +444,12 @@ function SummonButton({summon, width, left, covered = false}: {
         haptics.light();
         summon.onPress();
       }}
-      style={[left === undefined ? null : [styles.summonInBar, {left}], summon.resting && styles.resting]}
+      style={[styles.summonInBar, {left}, summon.resting && styles.resting]}
       pressedStyle={styles.summonPressed}
       hidden={covered}
       testID="shell-ask">
       <Avatar directory={summon.directory} memberId={summon.agent.id} size={SHELL.face} squareRadius={radius.badge} />
     </Slot>
-  );
-}
-
-/**
- * 대화 안의 하단 줄(#8126): 홈 · 인박스 · 부르기 · 검색이 입력창 아래에 낮게 남는다. 유리도 선택 캡슐도 없다 — 여기는 탭이 아니라 대화 안이고, 누르면
- * 대화를 걷고 그 탭으로 간다. 자리는 `ConversationLayout` 의 `footer` 가 정한다.
- */
-export function ConversationTabs({
-  inboxCount,
-  homeUnread,
-  onSelect,
-  summon,
-}: {
-  inboxCount: number;
-  homeUnread: boolean;
-  onSelect: (tab: Tab) => void;
-  summon: SummonSlot | null;
-}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  const slots: BarSlots = summon === null ? 3 : 4;
-  const {width: windowWidth} = useWindowDimensions();
-  const width = Math.max(
-    TOUCH_TARGET,
-    Math.min(SHELL.tabWidthOfFour, Math.floor((windowWidth - SAFE_GUTTER * 2 - SHELL.talkGap * (slots - 1)) / slots)),
-  );
-  return (
-    <View style={styles.talk} testID="conversation-tabs">
-      {visibleTabs().map((tab, at) => (
-        <React.Fragment key={tab}>
-          {summon !== null && at === SUMMON_AT ? <SummonButton summon={summon} width={width} /> : null}
-          <TabButton
-            tab={tab}
-            width={width}
-            before={0}
-            role="button"
-            selected={false}
-            badge={tab === 'inbox' ? inboxCount : 0}
-            unread={tab === 'home' && homeUnread}
-            onPress={() => {
-              haptics.selection();
-              onSelect(tab);
-            }}
-          />
-        </React.Fragment>
-      ))}
-    </View>
   );
 }
 
@@ -497,7 +479,6 @@ function TabButton({
   tab,
   width,
   before,
-  role = 'tab',
   selected,
   badge,
   unread,
@@ -507,8 +488,6 @@ function TabButton({
   width: number;
   /** 앞에 비워 둘 폭(부르기 칸). */
   before: number;
-  /** 대화 안의 줄에서는 고르는 탭이 아니라 나가는 단추다. */
-  role?: 'tab' | 'button';
   selected: boolean;
   badge: number;
   unread: boolean;
@@ -520,20 +499,21 @@ function TabButton({
   const icon = TAB_ICON[tab];
   return (
     <Slot
-      role={role}
+      role="tab"
       selected={selected}
       label={tabAccessibilityLabel(formatMessage, tab, badge, unread)}
       width={width}
       onPress={onPress}
       style={{marginLeft: before}}
       pressedStyle={styles.pressed}
-      testID={role === 'tab' ? `tab-${tab}` : `conversation-tab-${tab}`}>
+      testID={`tab-${tab}`}>
       <Image
         source={SHELL_ICONS[icon]}
         style={{
           width: SHELL_ICON_SIZE[icon],
           height: SHELL_ICON_SIZE[icon],
-          tintColor: selected ? palette.text : palette.textMuted,
+          // 뒤가 비치는 유리 위라 고르지 않은 탭도 흐린 잉크가 아니다. 고른 칸은 진한 유리가 말한다.
+          tintColor: palette.text,
         }}
         testID={`tab-icon-${tab}`}
       />
@@ -649,25 +629,6 @@ const buildStyles = (color: Palette) =>
             experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0%, ${color.bg} 46%, ${color.canvasBottom} 100%)`,
           }),
     },
-    fadeTall: {height: SHELL.fadeTall},
-    fade: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
-      height: SHELL.fadeHeight,
-      // `transparent`는 검정 투명이라 중간에 회색 띠가 선다. 같은 색의 알파 0에서
-      // 시작한다 — 시안의 `transparent`가 브라우저에서 그리는 것과 같은 그림이다.
-      // 배경이 깔린 동안은 바닥색(불투명)으로 녹이면 사진 위에 띠가 선다 — scrim 색으로
-      // 녹인다. 목록 글자가 탭바 밑으로 지나갈 때 가려 주는 일은 그대로 한다(리뷰 M5).
-      ...(color.backdrop === 'image'
-        ? {
-            experimental_backgroundImage: `linear-gradient(180deg, ${color.bg}00 0%, ${color.backdropScrim} 62%)`,
-          }
-        : {
-            experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasBottom}00 0%, ${color.canvasBottom} 62%)`,
-          }),
-    },
     band: {
       position: 'absolute',
       left: 0,
@@ -703,14 +664,15 @@ const buildStyles = (color: Palette) =>
     },
     tabs: {flexDirection: 'row', alignItems: 'center', gap: SHELL.barGap},
     // 선택 채움 — 탭 아래를 미끄러진다. `translateX` 외에는 움직이지 않는다.
-    // `color-mix(in srgb, var(--ink) 8%, transparent)` — 잉크 8%(0x14).
+    // 고른 칸은 더 진한 유리다(확정 시안 B): 잉크 15% 채움에 위쪽 안쪽 빛. 이 위의 아이콘은 가장 나쁜 사진에서도 4.5:1 이다.
     capsule: {
       position: 'absolute',
       left: 0,
       top: 0,
       height: SHELL.tabHeight,
       borderRadius: SHELL.tabHeight / 2,
-      backgroundColor: `${color.text}14`,
+      backgroundColor: `${color.text}26`,
+      boxShadow: `inset 0 1px 1px ${color.surface}8C, inset 0 -1px 2px ${color.text}14`,
     },
     tab: {
       width: SHELL.tabWidth,
@@ -723,7 +685,6 @@ const buildStyles = (color: Palette) =>
     summonInBar: {position: 'absolute', top: SHELL.barPadding - 1},
     summonPressed: {transform: [{scale: 0.9}]},
     resting: {opacity: DISABLED_OPACITY},
-    talk: {height: SHELL.talkHeight, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SHELL.talkGap},
     dot: {
       position: 'absolute',
       top: 8,

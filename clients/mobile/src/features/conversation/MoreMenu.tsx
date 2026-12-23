@@ -52,7 +52,8 @@ export interface MoreMenuControl extends PressMenuControl {
 /** 확인 단계. 있으면 줄 대신 선다. */
 export type MoreMenuConfirm =
   | {kind: 'channel'; channelKind: Channel['kind'] | undefined; pending: boolean; error: string | null; onConfirm: () => void; onCancel: () => void}
-  | {kind: 'dm'; step: DmLeaveStepView; onConfirm: () => void; onCancel: () => void};
+  | {kind: 'dm'; step: DmLeaveStepView; onConfirm: () => void; onCancel: () => void}
+  | {kind: 'request'; pending: boolean; error: string | null; onConfirm: () => void; onCancel: () => void};
 
 interface MoreMenuProps {
   open: boolean;
@@ -126,7 +127,7 @@ function Menu({
   const estimate =
     view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
   const heldPress = confirm === null ? origin?.heldPress : undefined;
-  const locked = confirm?.kind === 'dm' && confirm.step.pending;
+  const locked = confirm?.kind === 'dm' ? confirm.step.pending : confirm?.kind === 'request' && confirm.pending;
 
   const press = (row: MoreMenuRow) => (menu: PressMenuControl) =>
     row.press({
@@ -169,6 +170,25 @@ function Menu({
             onConfirm={confirm.onConfirm}
             onCancel={confirm.onCancel}
             testID={`${confirmPrefix}-dm-leave-confirm`}
+          />
+        ) : confirm.kind === 'request' ? (
+          <ConfirmStep
+            inMenu
+            testID={`${confirmPrefix}-request-cancel`}
+            confirmArmMs={CONFIRM_ARM_MS}
+            headline={formatMessage('mobile.home.cancelAsk')}
+            detail={formatMessage('mobile.home.cancelDetail')}
+            error={confirm.error}
+            errorTestID={`${confirmPrefix}-request-cancel-error`}
+            confirmLabel={formatMessage('mobile.home.cancelRequest')}
+            pendingLabel={formatMessage('mobile.home.cancelBusy')}
+            cancelLabel={formatMessage('mobile.home.cancelKeep')}
+            pending={confirm.pending}
+            cancelDisabled={confirm.pending}
+            onCancel={confirm.onCancel}
+            onConfirm={confirm.onConfirm}
+            cancelTestID={`${confirmPrefix}-request-cancel-keep`}
+            confirmTestID={`${confirmPrefix}-request-cancel-go`}
           />
         ) : (
           <ConfirmStep

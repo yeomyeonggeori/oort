@@ -37,7 +37,7 @@
 | 아이폰 보통 | `AppIcon-1024.png` | RGB, 알파 없음. 모서리는 iOS가 자른다 |
 | 아이폰 어둡게 | `AppIcon-1024-dark.png` | 바탕이 투명하다. 시스템 바탕이 비친다 |
 | 아이폰 색조 | `AppIcon-1024-tinted.png` | 회색. 시스템이 색을 입힌다 |
-| 폰의 알림 안내 화면 | `clients/mobile/src/design/brand/app-icon-notify.png` | 화면 속 알림 그림의 앱 아이콘 |
+| 폰의 알림 안내 · 새 버전 안내 | `clients/mobile/src/design/brand/app-icon-notify.png` | 화면 속 앱 아이콘. 240px 한 장을 38pt와 80pt에서 쓴다 |
 | 탭 | `clients/web/public/favicon-16.png`, `favicon-32.png` | 둥근 타일. 원본이 그림이라 SVG 판은 두지 않는다 |
 | 홈 화면 · PWA | `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | 전면 |
 | PWA maskable | `icon-maskable-512.png` | 별 없음. 오른쪽 아래를 붙잡고 0.93배로 줄여 얼굴 창을 안전 원(지름 80%)에 넣는다. 몸과 꼬리가 그 두 변에서 잘리므로 가운데로 줄이면 잘린 자리가 드러난다 |
@@ -191,7 +191,7 @@ regular는 24–32px에서 틈이 절반 넘게 메워진다. 그래서 32px 이
 |---|---|---|
 | 앱 안의 코메토(첫 화면 · 얼굴 · 표정 · 로더) | **새 그림**([코메토 규격](../cometto/faces/expressions.md)) | owner 결정 2026-12-22 (#8179). K6 배지를 대신한다 |
 | 연결·초대 수락·소유자 온보딩 락업(24px) | **C2-04 유지**(`OortMark`) | 24px는 캐릭터가 읽히지 않는 크기다. 락업은 부모 `--accent` 한 색을 물려받는다 |
-| 폰 홈 머리 브랜드 얼굴(44px 원) | **새 코메토 얼굴**(`clients/mobile/src/design/brand/cometto-face*.png`, #8125) | `docs/brand/cometto/render-phone.py`가 층 그림에서 떠낸다. 옛 배지 파일(`cometto-badge*.png`)은 앱이 더 부르지 않고, 잠금 화면의 실시간 현황까지 옮길 때 함께 지운다. |
+| 폰 홈 머리 브랜드 얼굴(44px 원) | **새 코메토 얼굴**(`clients/mobile/src/design/brand/cometto-face*.png`, #8125) | `docs/brand/cometto/render-phone.py`가 층 그림에서 떠낸다. 잠금 화면의 실시간 현황(`ios/LiveActivity/…/cometto-badge*.png`)도 같은 얼굴이다(#8126). |
 | 데스크탑 앱 안 | 웹과 같다 | 데스크탑 셸은 웹 클라이언트를 싣는다 |
 
 ### 로더 (#3961, 시안 A 「공전」)

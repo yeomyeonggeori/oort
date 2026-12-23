@@ -624,10 +624,64 @@ export const catalog: MessageCatalog = {
       "value": " canaux"
     }
   ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "Annuler cette demande ?"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "Annulation…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "Vous pourrez refaire la même demande."
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "Échec de l’annulation. Réessayez."
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "Seuls les membres de cette conversation peuvent l’annuler."
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "La garder"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "Cette demande est déjà terminée"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "Annuler la demande"
+    }
+  ],
   "mobile.home.channels": [
     {
       "type": 0,
       "value": "Canaux"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "Demande annulée"
     }
   ],
   "mobile.home.didMute": [
@@ -981,6 +1035,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Rechercher"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "Mettre à jour"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "Mettre à jour, nouvelle version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "Fermer la mise à jour"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "Mise à jour"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "Mettez à jour oort dans l’App Store."
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir l’App Store. Ouvrez l’app App Store depuis l’écran d’accueil."
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "Ouvrir l’App Store"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "Touchez Mettre à jour dans l’app TestFlight."
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir TestFlight. Ouvrez l’app TestFlight depuis l’écran d’accueil."
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "Ouvrir TestFlight"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "Nouvelle version "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ]
 };

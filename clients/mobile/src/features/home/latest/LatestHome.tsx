@@ -4,7 +4,7 @@ import {rowEmphasis} from '@momo/core/features/sidebar/rowEmphasis';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  AccessibilityInfo, Animated, FlatList, Image, StyleSheet, Text, useWindowDimensions, View,
+  Animated, FlatList, Image, StyleSheet, Text, useWindowDimensions, View,
   type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -30,6 +30,7 @@ import {useMarkRead} from '../../inbox/useInbox';
 import type {ChannelRowTarget} from '../../sidebar/channelRowActions';
 import type {SidebarRow} from '../../sidebar/rows';
 import type {ChannelRowActions} from '../../sidebar/useChannelRowActions';
+import {ToastBar, useHomeToast} from '../HomeToast';
 import {LatestRow, LetterRail, PinnedRow, type HomeAct, type RowSpot} from './homeParts';
 import {
   byName, calls, filtering, filterRows, holdOrder, INDEX_FROM, indexOfRows, isUnread, newestOf, NO_FILTER, tallyUnread,
@@ -52,15 +53,8 @@ import {WaitingCard, type WaitingWork} from './WaitingCard';
 
 /** 이만큼 내려가면 차례를 붙든다. */
 const AWAY = 60;
-const TOAST_MS = 5_000;
 /** 확인이 서기 전 메뉴의 어림: 읽음 · 고정 · 알림 · 더 보기. */
 const MENU_ROWS = 4;
-
-interface Toast {
-  id: number;
-  text: string;
-  undo?: () => void;
-}
 
 /** 거른 목록 끝의 문. 예전 섹션 머리의 ⋯ 이 열던 곳들이다. */
 export interface HomeTail {
@@ -84,6 +78,8 @@ export interface LatestHomeProps {
   onOpenMenu: (row: HomeRow, target: ChannelRowTarget, origin: MenuOrigin | null) => void;
   /** 메뉴의 「고정」이 부를 손을 화면에 건넨다. */
   pinRef: React.MutableRefObject<((channelId: string) => void) | null>;
+  /** 화면이 한 일(요청 취소)의 결과를 되돌리기 줄에서 말한다. */
+  sayRef: React.MutableRefObject<((text: string) => void) | null>;
   dragRef: React.MutableRefObject<PressDragSink | null>;
   busyId: string | null;
   onOpenRow: (row: SidebarRow) => void;
@@ -108,7 +104,7 @@ function asRead(row: HomeRow): HomeRow {
 }
 
 export function LatestHome({
-  rows: given, directory, workspaceId, selfMemberId, filter, onFilter, pins, work, actionTargetFor, rowActions, onOpenMenu, pinRef, dragRef, busyId, onOpenRow, onOpenConversation,
+  rows: given, directory, workspaceId, selfMemberId, filter, onFilter, pins, work, actionTargetFor, rowActions, onOpenMenu, pinRef, sayRef, dragRef, busyId, onOpenRow, onOpenConversation,
   tails, top, bottom, visible, homeTap, clearance, refreshControl, scrollProps: pull,
 }: LatestHomeProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -210,21 +206,8 @@ export function LatestHome({
   };
 
   // ---- 되돌리기 줄 ----------------------------------------------------------------
-  const [toast, setToast] = useState<Toast | null>(null);
-  const toastTurn = useRef(0);
-  const say = useCallback((text: string, undo?: () => void) => {
-    toastTurn.current += 1;
-    setToast({id: toastTurn.current, text, undo});
-    AccessibilityInfo.announceForAccessibility(text);
-  }, []);
-  useEffect(() => {
-    if (toast === null) return undefined;
-    const timer = setTimeout(() => setToast(null), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
-  useEffect(() => {
-    if (!visible) setToast(null);
-  }, [visible]);
+  const {toast, say, clear} = useHomeToast(visible);
+  sayRef.current = say;
   const failed = useCallback(() => {
     haptics.error();
     say(formatMessage('mobile.home.failed'));
@@ -236,10 +219,10 @@ export function LatestHome({
     void pins.set(channelId, pin).then(outcome => {
       if (outcome === 'failed') return failed();
       if (outcome === 'full') return say(formatMessage('mobile.home.pinsFull'));
-      if (undoing) return setToast(null);
+      if (undoing) return clear();
       say(formatMessage(pin ? 'mobile.home.didPin' : 'mobile.home.didUnpin'), () => setPin(channelId, !pin, true));
     });
-  }, [pins, failed, say, formatMessage]);
+  }, [pins, failed, say, clear, formatMessage]);
   pinRef.current = channelId => setPin(channelId, !pinIds.has(channelId.toLowerCase()));
 
   const letGo = useCallback((id: string) => setReading(known => {
@@ -254,14 +237,14 @@ export function LatestHome({
     if (what === 'pin') return setPin(target.channel.id, !pinIds.has(row.id));
     if (what === 'mute') {
       const text = formatMessage(target.muted ? 'mobile.home.didUnmute' : 'mobile.home.didMute');
-      return run(target, 'mute', ok => (ok ? say(text, () => run({...target, muted: !target.muted}, 'mute', again => (again ? setToast(null) : failed()))) : failed()));
+      return run(target, 'mute', ok => (ok ? say(text, () => run({...target, muted: !target.muted}, 'mute', again => (again ? clear() : failed()))) : failed()));
     }
     const {readState} = target;
     if (readState === null) return;
     if (!isUnread(row)) {
       return run(target, 'mark-unread', ok => (ok
         ? say(formatMessage('mobile.home.didUnread'), () => {
-            void markRead(target.channel.id, readState.latestSeq, 'mark_read_menu').then(() => setToast(null), failed);
+            void markRead(target.channel.id, readState.latestSeq, 'mark_read_menu').then(() => clear(), failed);
           })
         : failed()));
     }
@@ -274,10 +257,10 @@ export function LatestHome({
       // 읽은 자리는 뒤로 가지 않는다. 처음 안 읽은 글부터 「안 읽음」을 다시 건다.
       say(formatMessage('mobile.home.didRead'), () => {
         letGo(row.id);
-        void markRead(target.channel.id, readState.lastReadSeq, 'mark_unread', {markUnreadBeforeSeq: effectiveUnreadStartSeq(readState)}).then(() => setToast(null), failed);
+        void markRead(target.channel.id, readState.lastReadSeq, 'mark_unread', {markUnreadBeforeSeq: effectiveUnreadStartSeq(readState)}).then(() => clear(), failed);
       });
     });
-  }, [actionTargetFor, pinIds, setPin, run, say, failed, formatMessage, markRead, letGo]);
+  }, [actionTargetFor, pinIds, setPin, run, say, clear, failed, formatMessage, markRead, letGo]);
 
   // ---- 꾹 눌러 미리 보기 ------------------------------------------------------------
   const peek = (row: HomeRow, spot: RowSpot | null) => {
@@ -307,6 +290,8 @@ export function LatestHome({
       faded={faded}
       accessibilityLabel={count > 0 ? formatMessage('mobile.home.filterCount', {label, count}) : label}
       onPress={() => change(next)}
+      // 맨 왼쪽 알약만 얼굴 열에 걸린다.
+      tuck={key === 'unread' ? space.xl : undefined}
       testID={`home-filter-${key}`}
     />
   );
@@ -440,33 +425,6 @@ function PillRow({label, children}: {label: string; children: React.ReactNode}):
   );
 }
 
-function ToastBar({toast, label}: {toast: Toast; label: string}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  const reduceMotion = useReduceMotionRef();
-  const show = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (reduceMotion.current) show.setValue(1);
-    else Animated.timing(show, {toValue: 1, duration: TAB_FADE_MS, easing: EASE_OUT, useNativeDriver: true}).start();
-  }, [show, reduceMotion]);
-  return (
-    <Animated.View style={[styles.toast, {opacity: show, transform: [{translateY: show.interpolate({inputRange: [0, 1], outputRange: [space.md, 0]})}]}]} testID="home-toast">
-      <Sentence style={styles.toastWord}>{toast.text}</Sentence>
-      {toast.undo === undefined ? null : (
-        <LiftedPressable
-          accessibilityRole="button"
-          onPress={() => {
-            haptics.light();
-            toast.undo?.();
-          }}
-          style={({pressed}) => [styles.undo, pressed && styles.freshPressed]}
-          testID="home-toast-undo">
-          <Text style={styles.undoWord}>{label}</Text>
-        </LiftedPressable>
-      )}
-    </Animated.View>
-  );
-}
-
 /** 훑는 줄이 머리에 닿지 않게 비우는 높이. */
 const LETTERS_TOP = 120;
 
@@ -477,10 +435,6 @@ const buildStyles = (color: Palette) =>
     dock: {alignItems: 'center', gap: space.md, paddingBottom: space.xs},
     pillScroll: {alignSelf: 'stretch', overflow: 'visible'},
     pills: {flexGrow: 1, justifyContent: 'center', gap: space.sm, paddingHorizontal: space.md},
-    toast: {maxWidth: '92%', flexDirection: 'row', alignItems: 'center', minHeight: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.sheet, backgroundColor: color.primary, boxShadow: color.elevationFloat},
-    toastWord: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.onPrimary},
-    undo: {minHeight: TOUCH_TARGET, justifyContent: 'center', paddingLeft: space.lg},
-    undoWord: {fontSize: font.label, lineHeight: line.label, fontWeight: '700', color: color.onPrimary, textDecorationLine: 'underline'},
     empty: {alignItems: 'center', gap: space.md, paddingTop: space.xl * 4, paddingHorizontal: space.xl},
     emptyWord: {fontSize: font.heading, fontWeight: '600', color: color.text, textAlign: 'center'},
     end: {minHeight: TOUCH_TARGET + space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg + space.xs},
