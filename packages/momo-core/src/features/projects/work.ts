@@ -93,6 +93,31 @@ export function decisionsOf(items: readonly WorkItem[], me: string): WorkItem[] 
   return [...asked.filter(replies), ...asked.filter((i) => !replies(i))];
 }
 
+/** 「내 업무」의 세 묶음(폰, 확정 시안 B). 이 차례로 서고, 빈 묶음은 서지 않는다. */
+export const MY_WORK_GROUPS = ["needsReply", "doing", "waiting"] as const;
+export type MyWorkGroup = (typeof MY_WORK_GROUPS)[number];
+
+/**
+ * 내 업무 한 줄의 묶음. 끝난 것과 받지 않은 제안은 업무로 세지 않아 null이다.
+ *
+ * **내가 답할 차례인지는 서버의 `now.yourTurn`을 따른다.** `workStateOf`는 프로젝트를 보관했는지 몰라서, 거기서 내 확인을 기다리던 업무를
+ * 「응답 필요」로 센다(답할 길은 없다). 승인 요청만은 서버가 `yourTurn`에 넣지 않고 `activity`로 주므로 그것까지 더한다. `now`를 모르는 옛 서버
+ * (`view=mine`으로 물러난 목록)에서는 `workStateOf`의 판정 그대로다. 답할 것도 하는 중도 아니면 기다림이다: 어느 업무도 빠지지 않는다.
+ */
+export function myWorkGroupOf(item: WorkItem, me: string): MyWorkGroup | null {
+  const state = workStateOf(item, me);
+  if (state === "done" || item.proposal === true) return null;
+  const { flow, now } = item;
+  const byApproval = !flow?.reviewerMemberId && flow?.halt == null && item.dots.approvalRequested;
+  if (now === undefined ? state === "needsReply" : now.yourTurn || (state === "needsReply" && byApproval)) return "needsReply";
+  return state === "doing" ? "doing" : "waiting";
+}
+
+export function groupMyWork(items: readonly WorkItem[], me: string): { key: MyWorkGroup; items: WorkItem[] }[] {
+  const sorted = sortWork(items, me);
+  return MY_WORK_GROUPS.map((key) => ({ key, items: sorted.filter((i) => myWorkGroupOf(i, me) === key) })).filter((g) => g.items.length > 0);
+}
+
 /** 덩어리마다 전체와 끝난 수. 받은 업무만 세고 취소한 것은 세지 않는다. 열쇠는 소문자 ID이고 덩어리가 없으면 `""`다. */
 export function progressOf(open: readonly WorkItem[], done: readonly WorkItem[]): ReadonlyMap<string, { done: number; total: number }> {
   const counts = new Map<string, { done: number; total: number }>();

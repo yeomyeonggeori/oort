@@ -67,16 +67,36 @@
     background-attachment: fixed;
   }
 
-  .chat-region:has(.wallpaper-surface[data-fixed]) > .channel-head,
-  .chat-region:has(.wallpaper-surface[data-fixed]) [data-composer-shell]:not([data-dragging]) {
-    background-color: var(--pane);
-  }
-
+  /* The floating glass (head pills, composer, jump pill, row toolbar, format
+   * tray) stays glass over the image: what stands behind it is the image under
+   * the certified scrim, so ink holds on its own. Muted ink takes the same
+   * fitted colour the conversation uses (#8126). */
+  .chat-region:has(.wallpaper-surface[data-fixed]) > :is(.channel-head, [data-composer-shell]),
   .timeline-inset:has(> .wallpaper-surface[data-fixed]) .toolbar-float,
   :root[data-wallpaper-live]:has(.timeline-inset > .wallpaper-surface[data-fixed]) .composer-format-tray.toolbar-float {
-    background-color: var(--surface-raised);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    --ink-muted: var(--conversation-ink-muted);
+  }
+
+  /* The line under the composer stands on the image itself, not on glass: the
+   * blocked sentence takes the fitted warning colour. */
+  .chat-region:has(.wallpaper-surface[data-fixed]) .typing-line .text-warn {
+    color: var(--conversation-warn);
+  }
+
+  /* Over the image the pane colour would come back as a band behind the head
+   * pills and below the composer. There the messages fade out instead, over the
+   * same lengths, and the image stays whole. */
+  .chat-region:has(.wallpaper-surface[data-fixed]) > :is(.channel-head, [data-composer-shell]) {
+    --talk-head-fade: none;
+    --talk-foot-fade: none;
+  }
+  .timeline-inset:has(> .wallpaper-surface[data-fixed]) .timeline-scroller {
+    mask-image: linear-gradient(
+      transparent calc(var(--talk-top, 0px) - 11px),
+      black calc(var(--talk-top, 0px) + min(14px, var(--talk-top, 0px))),
+      black calc(100% - min(46px, var(--talk-bottom, 0px))),
+      transparent calc(100% - min(28px, var(--talk-bottom, 0px)))
+    );
   }
 
   .timeline-inset:has(> .wallpaper-surface[data-fixed]) [data-status="failed"] [data-testid="attachment-list"] {

@@ -1,3 +1,4 @@
+import {workItemQueryKeys} from '@momo/core/features/workItems/api';
 import type {Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
@@ -149,12 +150,15 @@ describe('인박스의 「내 확인 차례」 (#8202)', () => {
     const world: World = {turns: [turn(1, 's-1')], posts: []};
     await openInbox(world);
     await ready('s-1');
+    const refreshed = jest.spyOn(client, 'invalidateQueries');
     fireEvent.press(screen.getByTestId('work-confirm-approve-s-1'));
     expect(world.posts).toHaveLength(0);
     fireEvent.press(screen.getByTestId('work-confirm-send-s-1'));
     fireEvent.press(screen.getByTestId('work-confirm-send-s-1'));
     await waitFor(() => expect(row('s-1')).toBeNull(), {timeout: 10_000});
     expect(world.posts).toEqual([{path: expect.stringContaining('/work-items/1/confirm'), body: {stepId: 's-1', decision: 'pass'}}]);
+    // 「내 업무」도 같은 답을 다시 읽는다.
+    expect(refreshed.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(workItemQueryKeys.lists(WS));
     expect(screen.getByTestId('inbox-decision-note')).toHaveTextContent(/승인했어요/);
     expect(screen.queryByTestId('inbox-tab-count-needs-action')).toBeNull();
     expect(screen.getByTestId('inbox-empty')).toBeTruthy();

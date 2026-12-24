@@ -1,4 +1,16 @@
+import {
+  leadsWithEllipsis,
+  normalizeQuery,
+  SEARCH_SNIPPET_LEAD_CHARS,
+  SEARCH_SNIPPET_TRAIL_CHARS,
+  trailsWithEllipsis,
+} from '@momo/core/features/search/searchModel';
+import {parseMarkdown, isPlainText, type Inline} from '@momo/core/features/timeline/markdown';
+import {dayKey} from '@momo/core/features/timeline/model';
+import {signalGroupingKey} from '@momo/core/features/timeline/signal';
 import {uuidEq, type Message, type MessageSearchHit} from '@momo/core/lib/api';
+
+import {queryRanges} from '../search/localSearch';
 
 // =============================================================================
 // 대화 안 검색의 순수 규칙 (#5364 · #6028 · #7515) — 화면도 저장소도 모르는 셈만 모은다.
@@ -303,6 +315,26 @@ export function filterMessagesAsHits(
   return matched;
 }
 
+/** 펼친 대화에서 이 글도 결과인가 — 찾은 말이 들어 있고 고른 사람 · 날짜에 맞는다. */
+export function foundIn({
+  query,
+  authorMemberId,
+  date,
+  nowMs,
+}: {
+  query: string;
+  authorMemberId: string | null;
+  date: SearchDateFilter | null;
+  nowMs: number;
+}): (message: Message) => boolean {
+  const term = normalizeQuery(query).toLowerCase();
+  const bounds = date === null ? null : resolveDateFilterBounds(date, nowMs);
+  return message =>
+    (authorMemberId === null || uuidEq(message.authorMemberId, authorMemberId)) &&
+    (bounds === null || isInDateBounds(message.createdAtMs, bounds)) &&
+    (message.body ?? '').toLowerCase().includes(term);
+}
+
 /** 달력 한 달(7열)의 칸 목록을 만든다. 앞뒤 빈 칸은 `null`. `weekStartsOn` 은 0(일)~6(토) 또는 ISO 7(일). */
 export function buildMonthGrid(
   year: number,
@@ -323,4 +355,154 @@ export function buildMonthGrid(
 /** `CalendarDay` 를 같은 날 정오 epoch(ms)로 바꿔 `locale.formatDate` 에 넘긴다(서머타임 경계 회피). */
 export function dateFilterToEpochMs(date: CalendarDay): number {
   return new Date(date.year, date.month - 1, date.day, 12, 0, 0, 0).getTime();
+}
+
+// =============================================================================
+// 접힌 대화 (#8126, 시안 4판 A) — 찾은 말풍선만 남고 사이가 접힌다.
+// =============================================================================
+
+/**
+ * 실제로 찾을 말. 한글을 치는 동안 끝에 남는 낱자(「배포ㅎ」)는 떼고 찾는다 — 안 떼면 다음 글자를 치는 사이마다 결과가 비었다 돌아온다.
+ * 낱자뿐인 말(「ㅋㅋ」)은 그것이 곧 찾는 말이므로 그대로 둔다.
+ */
+export function searchTermOf(raw: string): string {
+  const cleaned = raw.trim().replace(/[ㄱ-ㅎㅏ-ㅣ]+$/u, '').trim();
+  return cleaned === '' ? raw : cleaned;
+}
+
+/** 접힌 대화의 한 칸. 위가 오래된 글이다(대화와 같은 방향). */
+export type FoldItem =
+  | {kind: 'day'; key: string; atMs: number}
+  | {
+      kind: 'hit';
+      key: string;
+      hit: MessageSearchHit;
+      mine: boolean;
+      /** 바로 위 칸이 반대쪽 사람의 글인가 — 틈이 조금 넓다. */
+      turns: boolean;
+    };
+
+/** 최근 순으로 온 결과를 대화처럼 오래된 글부터 세우고, 날이 바뀌는 자리에 날짜를 끼운다. 같은 글이 두 쪽에 걸쳐 와도 한 번만 선다. */
+export function foldItems(hits: readonly MessageSearchHit[], myMemberId: string): FoldItem[] {
+  const seen = new Set<string>();
+  const ordered: MessageSearchHit[] = [];
+  for (const hit of hits) {
+    const key = hit.messageId.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    ordered.push(hit);
+  }
+  ordered.sort((a, b) => a.seq - b.seq);
+  const items: FoldItem[] = [];
+  let day: string | null = null;
+  let above: boolean | null = null;
+  for (const hit of ordered) {
+    const today = dayKey(hit.createdAtMs);
+    if (today !== day) {
+      day = today;
+      above = null;
+      // 대화 목록의 날짜 줄과 같은 열쇠다(코어 `buildTimelineItems`) — 펼칠 때 같은 날짜끼리 이어서 움직인다.
+      items.push({kind: 'day', key: `day-${today}`, atMs: hit.createdAtMs});
+    }
+    const mine = uuidEq(hit.authorMemberId, myMemberId);
+    items.push({kind: 'hit', key: hit.messageId.toLowerCase(), hit, mine, turns: above !== null && above !== mine});
+    above = mine;
+  }
+  return items;
+}
+
+/** 접힌 말풍선 하나에 담는 글자 수(코드포인트). 서버가 잘라 주는 창(찾은 말 앞 80 · 뒤 160)과 같다. */
+const FOLD_BODY_CHARS = SEARCH_SNIPPET_LEAD_CHARS + SEARCH_SNIPPET_TRAIL_CHARS;
+
+function inlineText(nodes: readonly Inline[]): string {
+  return nodes
+    .map(node =>
+      node.kind === 'text' || node.kind === 'code' ? node.text : node.kind === 'mention' ? node.raw : inlineText(node.children),
+    )
+    .join('');
+}
+
+/** 잘린 글의 꾸밈 기호를 걷는다 — 짝을 잃은 `**` 나 울타리가 글자로 보이지 않게. */
+function plainWords(source: string): string {
+  if (isPlainText(source)) return source;
+  return parseMarkdown(source)
+    .map(block =>
+      block.kind === 'code'
+        ? block.text
+        : (block.kind === 'list' ? block.items : block.lines).map(line => inlineText(line)).join('\n'),
+    )
+    .join('\n')
+    .replace(/`{3,}|\*{2,}/g, '');
+}
+
+/** 접힌 말풍선의 본문. 다 들어가는 글은 그대로(꾸밈까지), 긴 글은 찾은 말 둘레만 — 잘린 끝에 말줄임을 단다. */
+export function foldBody(hit: MessageSearchHit, query: string, loaded: Message | undefined): string {
+  const term = normalizeQuery(query);
+  const source = loaded?.body ?? (term === '' ? hit.snippet : undefined);
+  if (source !== undefined) {
+    const chars = Array.from(source);
+    if (chars.length <= FOLD_BODY_CHARS) return source;
+    const at = term === '' ? 0 : (queryRanges(source, term)[0]?.[0] ?? 0);
+    const from = Math.max(0, at - SEARCH_SNIPPET_LEAD_CHARS);
+    const to = Math.min(chars.length, at + SEARCH_SNIPPET_TRAIL_CHARS);
+    return `${from > 0 ? '…' : ''}${plainWords(chars.slice(from, to).join(''))}${to < chars.length ? '…' : ''}`;
+  }
+  const lead = leadsWithEllipsis(hit.matchOffset);
+  const trail = trailsWithEllipsis(hit.snippet, term);
+  if (!lead && !trail) return hit.snippet;
+  return `${lead ? '…' : ''}${plainWords(hit.snippet)}${trail ? '…' : ''}`;
+}
+
+/**
+ * 결과 한 건을 대화의 말풍선으로 세울 메시지. 이미 읽어 둔 글이면 사진 · 보낸 이름이 함께 오고, 아니면 서버가 준 조각만으로 선다.
+ * 접힌 동안은 반응 · 답글 · 인용 · 카드를 덜어 내므로 그것을 만드는 필드는 싣지 않는다.
+ */
+export function foldMessage(hit: MessageSearchHit, query: string, loaded: Message | undefined): Message {
+  const body = foldBody(hit, query, loaded);
+  // 본문도 첨부도 없는 글(카드만 든 글)은 덜어 낼 것이 곧 내용이다 — 있는 그대로 둔다.
+  if (loaded !== undefined && body.trim() === '' && (loaded.attachments?.length ?? 0) === 0) return loaded;
+  // 바깥 알림(GitHub 등)은 이름과 얼굴을 글이 스스로 들고 다닌다 — 인용과 답글 자리만 덜고 통째로 싣는다.
+  if (loaded !== undefined && signalGroupingKey(loaded) !== null) {
+    const signal: Message = {...loaded, body, state: 'sent'};
+    delete signal.replyToId;
+    delete signal.replyTo;
+    delete signal.rootId;
+    return signal;
+  }
+  return {
+    id: hit.messageId,
+    channelId: hit.channelId,
+    seq: hit.seq,
+    hlcTs: loaded?.hlcTs ?? 0,
+    hlcCount: loaded?.hlcCount ?? 0,
+    authorMemberId: hit.authorMemberId,
+    type: 'text',
+    body,
+    state: 'sent',
+    createdAtMs: hit.createdAtMs,
+    ...(loaded?.attachments === undefined ? {} : {attachments: loaded.attachments}),  };
+}
+
+/** 찾은 말풍선이 설 수 있는 칸(창 좌표) — 머리 아래부터 넘기기 알약 위까지. */
+export interface LandingArea {
+  top: number;
+  bottom: number;
+}
+
+/**
+ * 펼칠 때 고른 말풍선이 설 높이. 누른 자리를 지키되, 앞뒤 대화가 함께 보이게 칸의 위 20% ~ 아래 70% 안으로 당긴다.
+ * 누른 자리를 모르면(목록 밖에서 고른 결과) 가운데다.
+ */
+export function landingTop(pressedTop: number | null, height: number, area: LandingArea): number {
+  const room = area.bottom - area.top;
+  const tall = Math.min(height, room);
+  if (pressedTop === null) return area.top + (room - tall) / 2;
+  const lowest = area.top + room * 0.2;
+  const highest = area.top + room * 0.7 - tall;
+  return Math.max(lowest, Math.min(Math.max(lowest, highest), pressedTop));
+}
+
+/** 새로 나타나는 줄이 밀려 들어오는 거리. 고른 말풍선에서 먼 줄일수록 멀리서 오되 70pt를 넘지 않는다. */
+export function spreadSlide(anchorTop: number, rowTop: number): number {
+  return Math.max(-70, Math.min(70, (anchorTop - rowTop) * 0.22));
 }

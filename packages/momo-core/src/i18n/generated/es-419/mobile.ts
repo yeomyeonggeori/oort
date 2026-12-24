@@ -32,6 +32,30 @@ export const catalog: MessageCatalog = {
       "value": "Guardar en Fotos"
     }
   ],
+  "mobile.convSearch.authorSelf": [
+    {
+      "type": 0,
+      "value": "Yo"
+    }
+  ],
+  "mobile.convSearch.barList": [
+    {
+      "type": 0,
+      "value": "Lista de resultados"
+    }
+  ],
+  "mobile.convSearch.barNewer": [
+    {
+      "type": 0,
+      "value": "Resultado más reciente"
+    }
+  ],
+  "mobile.convSearch.barOlder": [
+    {
+      "type": 0,
+      "value": "Resultado anterior"
+    }
+  ],
   "mobile.convSearch.cancel": [
     {
       "type": 0,
@@ -66,10 +90,90 @@ export const catalog: MessageCatalog = {
       "value": "Borrar filtros"
     }
   ],
+  "mobile.convSearch.clearInput": [
+    {
+      "type": 0,
+      "value": "Borrar texto"
+    }
+  ],
+  "mobile.convSearch.close": [
+    {
+      "type": 0,
+      "value": "Cerrar búsqueda"
+    }
+  ],
   "mobile.convSearch.continueSearch": [
     {
       "type": 0,
       "value": "Seguir buscando"
+    }
+  ],
+  "mobile.convSearch.countSpoken": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " resultado"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " resultados"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.convSearch.countSpokenMore": [
+    {
+      "type": 0,
+      "value": "Al menos "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " resultado"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " resultados"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "mobile.convSearch.datePickerClear": [
@@ -150,24 +254,10 @@ export const catalog: MessageCatalog = {
       "value": "Elegir rango"
     }
   ],
-  "mobile.convSearch.emptyFilterGuide": [
+  "mobile.convSearch.errorHeadline": [
     {
       "type": 0,
-      "value": "No hay resultados para "
-    },
-    {
-      "type": 1,
-      "value": "filters"
-    },
-    {
-      "type": 0,
-      "value": "."
-    }
-  ],
-  "mobile.convSearch.emptyQueryGuide": [
-    {
-      "type": 0,
-      "value": "Prueba con otras palabras."
+      "value": "No se pudo buscar"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -176,36 +266,28 @@ export const catalog: MessageCatalog = {
       "value": "Filtrar por fecha"
     }
   ],
-  "mobile.convSearch.filterDateActive": [
-    {
-      "type": 0,
-      "value": "Filtrado por "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "mobile.convSearch.filterPerson": [
     {
       "type": 0,
       "value": "Filtrar por persona"
     }
   ],
-  "mobile.convSearch.filterPersonActive": [
-    {
-      "type": 0,
-      "value": "Filtrado por "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "mobile.convSearch.noMatches": [
     {
       "type": 0,
       "value": "Sin resultados"
+    }
+  ],
+  "mobile.convSearch.offline": [
+    {
+      "type": 0,
+      "value": "Sin conexión"
+    }
+  ],
+  "mobile.convSearch.open": [
+    {
+      "type": 0,
+      "value": "Buscar en la conversación"
     }
   ],
   "mobile.convSearch.personPickerAll": [
@@ -232,42 +314,106 @@ export const catalog: MessageCatalog = {
       "value": "Filtrar por persona"
     }
   ],
-  "mobile.convSearch.position": [
+  "mobile.convSearch.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "Buscar en este canal"
+    }
+  ],
+  "mobile.convSearch.placeholderDm": [
+    {
+      "type": 0,
+      "value": "Buscar en esta conversación"
+    }
+  ],
+  "mobile.convSearch.placeholderTerm": [
+    {
+      "type": 0,
+      "value": "Texto a buscar"
+    }
+  ],
+  "mobile.convSearch.positionSpoken": [
+    {
+      "type": 0,
+      "value": "Resultado "
+    },
     {
       "type": 1,
       "value": "index"
     },
     {
       "type": 0,
-      "value": " / "
+      "value": " de "
     },
     {
       "type": 1,
       "value": "total"
     }
   ],
-  "mobile.convSearch.positionMore": [
+  "mobile.convSearch.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "Resultado "
+    },
     {
       "type": 1,
       "value": "index"
     },
     {
       "type": 0,
-      "value": " / "
+      "value": " de al menos "
     },
     {
       "type": 1,
       "value": "total"
+    }
+  ],
+  "mobile.convSearch.recentRow": [
+    {
+      "type": 0,
+      "value": "Buscar de nuevo: "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
+  "mobile.convSearch.resultLabel": [
+    {
+      "type": 0,
+      "value": "Mensaje de "
+    },
+    {
+      "type": 1,
+      "value": "author"
     },
     {
       "type": 0,
-      "value": "+"
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "snippet"
     }
   ],
   "mobile.convSearch.retryShort": [
     {
       "type": 0,
       "value": "Reintentar"
+    }
+  ],
+  "mobile.convSearch.searching": [
+    {
+      "type": 0,
+      "value": "Buscando"
     }
   ],
   "mobile.convSearch.tooShortShort": [
@@ -796,6 +942,23 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ir a una letra"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "Mi trabajo"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "Mi trabajo: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "mobile.home.newPosts": [

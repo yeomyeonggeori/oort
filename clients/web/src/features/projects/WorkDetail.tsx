@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ArrowRight, CalendarDays, ChevronRight, CornerDownLeft, Ellipsis, Maximize2, Minimize2, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { localDay, type StageHandler } from "@momo/core/features/projects/model";
-import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, setWorkNeed, type StepOutcome, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
+import { AGENTS_START_STAGES, localDay, type StageHandler } from "@momo/core/features/projects/model";
+import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, setWorkNeed, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
 import { awaitsTaking, followersOf, priorityOf, reachOfMove, splitProposals, workStateOf } from "@momo/core/features/projects/work";
+import { actorOf, STEP_OUTCOME_KEY } from "@momo/core/features/projects/words";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_PRIORITY_KEY, WORK_STATE_KEY, type WorkPriority } from "@momo/core/features/workItems/workState";
 import { memberFor } from "@momo/core/features/workspace/directory";
-import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { uuidEq } from "@momo/core/lib/api";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,12 +22,15 @@ import { WorkStateMark } from "@/design/ui/work-state-mark";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyMemberFace } from "@/features/common/MemberFaces";
 import { Skeleton } from "@/features/common/States";
+import { ToolReport } from "@/features/workItems/ToolReport";
+import { useToolReport } from "@/features/workItems/useToolReport";
 import { PriorityMark, StageTicks } from "@/features/workItems/WorkMarks";
 import { WorkProperty, WorkPropertyTable } from "@/features/workItems/WorkPropertyTable";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { itemPath, projectPath } from "./paths";
 import type { ProjectView } from "./useProjects";
+import { putToolReport } from "./useWorkEdits";
 import { needsSteps, useWorkLinks, useWorkSteps } from "./useWorkSteps";
 import { NoteWords, SETTLED_KEY, WorkConfirm, WorkLinks } from "./WorkConfirm";
 import { FIELD_KEY, usePeopleItems, usePriorityItems, type WorkListContext } from "./WorkList";
@@ -47,18 +50,6 @@ const BY_FLOW = "flow";
 const ANY = "any";
 /** 속성 표에서 한 일의 실패만 표 아래에 선다. 확인의 실패는 확인 자리가 말한다. */
 const HERE: ReadonlySet<string> = new Set(["move", "handler", "need"]);
-
-const OUTCOME_KEY = {
-  open: "workItems.project.nowDoing",
-  handed_on: "workItems.flow.outHanded",
-  returned: "workItems.flow.outReturned",
-  skipped: "workItems.flow.outSkipped",
-  moved: "workItems.flow.outMoved",
-  cancelled: "workItems.state.cancelled",
-} as const satisfies Record<StepOutcome, PlainMessageKey>;
-
-/** 그 줄에서 실제로 한 쪽. 사람 단계는 답한 사람, 에이전트 단계는 쥔 에이전트나 도구의 주인, 사람이 옮겼으면 그 사람. */
-const actorOf = (step: WorkStep) => (step.person ? step.endedByMemberId ?? step.reviewerMemberId : step.holderMemberId ?? step.endedByMemberId);
 
 function WorkPath({ item, view, steps, ctx }: { item: WorkItem; view: ProjectView; steps: WorkSteps | undefined; ctx: WorkListContext }) {
   const handlerName = useHandlerName(ctx.directory);
@@ -139,7 +130,7 @@ function History({ steps, item, view, ctx, first }: {
           const who = actor === null ? "" : !step.person && step.holderMemberId !== null ? holderName(actor) : nameOf(actor);
           // 까닭이 있는 되돌림은 서버가 닫은 줄이다. 아무도 돌려보내지 않았으니 「되돌림」이라고 하지 않고 무슨 일이었는지 말한다.
           const Mark = step.outcome === "returned" && step.reasonCode === null ? CornerDownLeft : ArrowRight;
-          const outcome = formatMessage(step.reasonCode === null ? OUTCOME_KEY[step.outcome] : step.reasonCode === "flow_changed" ? "workItems.flow.flowChanged" : "workItems.flow.reviewerChanged");
+          const outcome = formatMessage(step.reasonCode === null ? STEP_OUTCOME_KEY[step.outcome] : step.reasonCode === "flow_changed" ? "workItems.flow.flowChanged" : "workItems.flow.reviewerChanged");
           const head = (
             <>
               {actor === null ? null : <MemberAvatar member={memberFor(ctx.directory, actor)} size="xs" />}
@@ -258,7 +249,8 @@ function Properties({ item, view, steps, ctx }: { item: WorkItem; view: ProjectV
     const member = memberFor(directory, m.memberId);
     return member === null ? [] : [{
       id: m.memberId, label: member.displayName, lead: <MemberAvatar member={member} size="sm" off={!m.available} />,
-      locked: m.available ? undefined : formatMessage(kind === "agent" ? "workItems.project.agentUnavailable" : "workItems.project.personUnavailable"),
+      locked: kind === "agent" && !AGENTS_START_STAGES ? formatMessage("workItems.project.agentCannotStart")
+        : m.available ? undefined : formatMessage(kind === "agent" ? "workItems.project.agentUnavailable" : "workItems.project.personUnavailable"),
     }];
   });
   const handlerItems: PickerItem[] = [
@@ -290,7 +282,7 @@ function Properties({ item, view, steps, ctx }: { item: WorkItem; view: ProjectV
           <WorkProperty name={formatMessage(person ? "workItems.flow.reviewer" : "workItems.property.agent")} value={handlerId !== null ? (person ? nameOf(handlerId) : holderName(handlerId)) : handler ? handlerName(handler) : undefined}
             lead={handlerId === null ? undefined : <MemberAvatar member={memberFor(directory, handlerId)} size="xs" />} busy={moves.busy(item.number) === "handler"}
             locked={closed ?? (person && !lead ? formatMessage("workItems.project.leadOnly") : undefined)}>
-            {(trigger) => <Picker label={formatMessage(person ? "workItems.flow.reviewer" : "workItems.property.agent")} width="sm" align="end" items={handlerItems} value={[handlerId !== null ? handlerItems.find((i) => uuidEq(i.id, handlerId))?.id ?? "" : ANY]} onPick={choose} trigger={trigger} />}
+            {(trigger) => <Picker label={formatMessage(person ? "workItems.flow.reviewer" : "workItems.property.agent")} width={person ? "sm" : "md"} align="end" items={handlerItems} value={[handlerId !== null ? handlerItems.find((i) => uuidEq(i.id, handlerId))?.id ?? "" : ANY]} onPick={choose} trigger={trigger} />}
           </WorkProperty>
         )}
         <WorkProperty name={formatMessage("workItems.property.stage")} value={item.status === "done" ? formatMessage(WORK_STATE_KEY.done) : stage?.name} busy={moves.busy(item.number) === "move"} locked={stageLock}>
@@ -395,6 +387,11 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   const read = useWorkSteps([owned]);
   const links = useWorkLinks([owned]).get(item.number);
   const steps = read.steps.get(item.number);
+  const client = useQueryClient();
+  const report = useToolReport(item, ctx.me, {
+    linesKey: projectQueryKeys.toolLines(ctx.workspaceId, item.number, view.project.id),
+    settle: (left) => putToolReport(client, ctx.workspaceId, view.project.id, item.number, left),
+  });
   const state = workStateOf(item, ctx.me);
   const proposal = item.proposal === true;
   const { archived } = view.project;
@@ -426,6 +423,8 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   const crumb = [view.project.name, milestone?.name].filter(Boolean).join(", ");
   let now: ReactNode = nowWords(item, { plain: true, needs: steps?.needs });
   if (item.status === "done") now = formatMessage(WORK_STATE_KEY.done);
+  // 확인이나 받기가 「지금」 자리를 대신해도, 내 도구가 남긴 줄은 내가 지울 수 있어야 한다(ADR-0236 D8). 남에게는 서지 않는다.
+  const mineOnly = <ToolReport key={`report-${item.number}`} report={report} panel={box} box="mine" />;
   return (
     <aside ref={box} tabIndex={-1} aria-label={item.title} className="work-detail" data-wide={wide ? "" : undefined} data-testid="work-detail" onKeyDown={onKeyDown}>
       <div className="work-detail-top">
@@ -446,25 +445,30 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
         {view.detail && item.flow ? <WorkPath item={item} view={view} steps={steps} ctx={ctx} /> : null}
         {settled ? <p role="status" className="text-code text-ink-muted">{formatMessage(SETTLED_KEY[settled])}</p> : null}
         {answers ? (
-          <WorkConfirm key={item.number} item={item} projectId={view.project.id} detail={view.detail} steps={steps} links={links} ctx={ctx} returning={returning} />
+          <>
+            <WorkConfirm key={item.number} item={item} projectId={view.project.id} detail={view.detail} steps={steps} links={links} ctx={ctx} returning={returning} />
+            {mineOnly}
+          </>
         ) : (
           <>
             {/* 아직 받지 않은 업무에 「맡길 수 있어요」는 맞지 않는다. 위의 받기가 지금을 말한다. */}
-            {takes && state === "ready" ? null : <section>
+            {takes && state === "ready" ? mineOnly : <section>
               <h3 className="work-section-name">{formatMessage("workItems.project.now")}</h3>
               <div className="work-detail-now"><WorkStateMark state={state} /><span>{now ?? formatMessage(WORK_STATE_KEY[state])}</span>
                 <Release key={item.number} item={owned} ctx={ctx} panel={box} may={releasable} />
+                <ToolReport key={`report-${item.number}`} report={report} panel={box} />
               </div>
             </section>}
             {links ? <WorkLinks links={links} /> : null}
           </>
         )}
-        {read.failed.has(item.number) ? (
+        {read.failed.has(item.number) || report.failed ? (
           <p role="alert" className="flex items-center gap-2 text-code text-danger">
             {formatMessage("workItems.project.partial")}
-            <Button size="sm" variant="ghost" className="tap-target" onClick={read.retry}>{formatMessage("workItems.error.retry")}</Button>
+            <Button size="sm" variant="ghost" className="tap-target" onClick={() => { read.retry(); if (report.failed) report.retry(); }}>{formatMessage("workItems.error.retry")}</Button>
           </p>
-        ) : steps === undefined ? (item.flow ? <Skeleton ready={false} rows={2} /> : null) : <History steps={steps} item={item} view={view} ctx={ctx} first={!answers} />}
+        ) : null}
+        {read.failed.has(item.number) ? null : steps === undefined ? (item.flow ? <Skeleton ready={false} rows={2} /> : null) : <History steps={steps} item={item} view={view} ctx={ctx} first={!answers} />}
         {item.status === "done" ? null : <Following item={item} view={view} ctx={ctx} />}
         </>}
       </div>

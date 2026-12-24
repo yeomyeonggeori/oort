@@ -89,7 +89,7 @@ export function SeatRequestCard({
         data-testid="seat-request-card"
         data-viewer={model.viewer}
         aria-label={headline}
-        className="flex min-w-0 w-full max-w-pane-lg flex-col rounded-lg border border-line bg-surface text-ink"
+        className="flex min-w-0 w-full conversation-card flex-col border border-line bg-surface text-ink"
       >
         <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 px-3 py-2">
           <p className="min-w-0 flex-1 break-keep break-words text-label font-semibold" data-testid="seat-request-headline">

@@ -281,6 +281,8 @@ export interface NavState {
   workList: boolean;
   /** 작업 콘솔 위, 그리고 그 상세가 여는 대화 아래. */
   workSession: OpenWorkSession | null;
+  /** 「내 업무」(#8202) — 홈의 입구가 여는 층. 업무 상세가 이 위에 선다. 작업(`workList`)과는 다른 목록이다. */
+  myWork: boolean;
   /**
    * 업무 하나(#7267) — 업무 목록 위, 또는 알림 · 링크가 새 입구로 여는 층. 번호만 싣는다: 제목 · 볼 수 있는지는 상세가
    * 서버에서 읽고, 볼 수 없는 번호는 없는 번호와 같은 한 줄이다(ADR-0222 D2).
@@ -348,6 +350,7 @@ const NO_LAYERS = {
   agent: null,
   workList: false,
   workSession: null,
+  myWork: false,
   workItem: null,
   hosted: null,
   apps: null,
@@ -376,6 +379,7 @@ export type NavAction =
   | {type: 'openAgent'; agent: OpenAgent}
   | {type: 'openWorkList'}
   | {type: 'openWorkSession'; workSession: OpenWorkSession}
+  | {type: 'openMyWork'}
   | {type: 'openWorkItem'; workItem: OpenWorkItem}
   | {type: 'openWorkItemFromNotification'; workItem: OpenWorkItem}
   | {type: 'openHostedList'}
@@ -404,6 +408,7 @@ function hasLayers(state: NavState): boolean {
     state.agent !== null ||
     state.workList ||
     state.workSession !== null ||
+    state.myWork ||
     state.workItem !== null ||
     state.hosted !== null ||
     state.apps !== null ||
@@ -489,6 +494,8 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         agent: null,
         workList: false,
         workSession: null,
+        myWork: false,
+        workItem: null,
         hosted: null,
         apps: null,
         incomingAddresses: null,
@@ -518,11 +525,15 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         agent: null,
         workList: true,
         workSession: null,
+        myWork: false,
+        workItem: null,
         hosted: null,
         apps: null,
         incomingAddresses: null,
         outgoingNotifications: null,
       };
+    case 'openMyWork':
+      return {...state, ...NO_LAYERS, myWork: true};
     case 'openWorkItem':
       // 업무 목록(또는 그 위의 층)에서 연다. 열린 대화는 걷는다 — 상세가 대화 밑에 깔려 안 보이지 않게(`openWorkList` 와 같은 이유).
       return {...state, conversation: null, workItem: action.workItem};
@@ -667,6 +678,7 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       if (state.agent !== null) return {...state, agent: null};
       if (state.workSession !== null) return {...state, workSession: null};
       if (state.workItem !== null) return {...state, workItem: null};
+      if (state.myWork) return {...state, myWork: false};
       if (state.agentList) return {...state, agentList: false};
       if (state.workList) return {...state, workList: false};
       if (state.channelPreview !== null) return {...state, channelPreview: null};

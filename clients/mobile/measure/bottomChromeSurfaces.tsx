@@ -5,7 +5,6 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {FeedListRow, FeedWell} from '../src/design/feedRowParts';
 import {useStyles} from '../src/design/theme';
 import {FEED_ROW, font, line, space, type Palette} from '../src/design/tokens';
-import {workMenuEntry} from '../src/features/workItems/model';
 import {PlusMenu, type PlusMenuItem} from '../src/shell/PlusMenu';
 import {
   Canvas,
@@ -19,9 +18,9 @@ import {SPECIMEN_DIRECTORY} from './feedRowSurfaces';
 // 하단 크롬 · + 팝오버 캡처 하네스 (#7514 IFS-4, 12-15 확정 시안 P3-A · P3-M1~M2 · P3-S1).
 //
 // 실제 배송되는 `Canvas` · `TabBarClearanceProvider` · `ShellBottomBar` ·
-// `PlusMenu` · `workMenuEntry` 로 두 장면을 세운다:
+// `PlusMenu` 로 두 장면을 세운다:
 //   - `bottom-chrome-scroll-end`        스크롤 끝까지 내려도 마지막 줄이 가리지 않음(P3-S1)
-//   - `bottom-chrome-menu-work-member`  업무 표시 켬 + 채널 생성 권한 없음(P3-M2, 3항목)
+//   - `bottom-chrome-menu-work-member`  채널 생성 권한 없음(P3-M2, 3항목)
 //
 // 세 탭(`shell-home` · `shell-inbox` · `shell-search`)과 기본 메뉴(`shell-plus-menu`)는
 // 실제 `Shell` 표면으로 그대로 캡처한다.
@@ -55,7 +54,8 @@ const WORK_MEMBER_ITEMS: readonly PlusMenuItem[] = [
   {
     key: 'work',
     icon: 'work',
-    ...workMenuEntry(true),
+    labelKey: 'sidebar.plus.work',
+    hintKey: 'sidebar.plus.workHint',
     onPress: () => {},
   },
 ];

@@ -606,7 +606,7 @@ export function ThreadComposer({
           testId="thread-composer-expression-preview"
         />
       )}
-      <div className="p-3">
+      <div className="p-3" data-dock-body="">
         {/* 이 스레드의 예약 배너(UI 명세 1.6 (b), 1.1): 이 호스트의 확인은 ③ 지속 배너가 맡는다. 「이 스레드에 예약된
             메시지 1개」가 생기거나 숫자가 오르는 것이 확인이고, 보내지 못한 예약이 있으면 실패 어조 한 줄이 대신 선다. */}
         <ScheduledBanner
@@ -652,7 +652,7 @@ export function ThreadComposer({
             {agentNotice}
           </p>
         )}
-        <div className="relative">
+        <div className="relative" data-dock-bare="">
           <ComposerAutocompleteList
             id={`thread-${autocomplete.slug}-list`}
             kind={autocomplete.kind}

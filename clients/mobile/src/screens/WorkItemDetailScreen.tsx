@@ -5,11 +5,12 @@ import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import React, {useMemo, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 
-import {EmptyState, ErrorState, LoadingState, NoticeBlock, Screen, Sentence} from '../design/atoms';
+import {EmptyState, ErrorState, FailureBanner, LoadingState, NoticeBlock, Screen, Sentence} from '../design/atoms';
 import {PageHeader} from '../design/SheetChrome';
 import {GroupCard, GroupLabel, ListRow} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
-import {font, SAFE_GUTTER, space, type Palette} from '../design/tokens';
+import {font, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
+import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {useOnline} from '../features/inbox/useOnline';
 import {
   activityEntries,
@@ -26,17 +27,20 @@ import {
   type WorkItemDetailExtras,
   type WorkItemRights,
 } from '../features/workItemDetail/detailModel';
-import {useWorkItem, useWorkItemEvents} from '../features/workItemDetail/useWorkItemDetail';
+import {ProjectWorkDetail} from '../features/workItemDetail/ProjectWorkDetail';
+import {useProjectDetail, useWorkItem, useWorkItemEvents} from '../features/workItemDetail/useWorkItemDetail';
 import {WorkItemDetailCards} from '../features/workItemDetail/WorkItemCards';
 import {WorkItemAssigneeSheet, WorkItemStatusSheet} from '../features/workItemDetail/WorkItemSheets';
+import {useProjectList} from '../features/workItems/useWorkItems';
 import {useChannels, useDirectory} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useSession} from '../session/useSession';
 
 // =============================================================================
-// 폰 업무 상세(#7267, ADR-0222 D2 · D3 · D4 · 증보 H3 · H4, 시안 업무 화면 W14 · W15).
+// 폰 업무 상세. 프로젝트의 업무는 확정 시안 B(#8202, `ProjectWorkDetail`)이고, 단계가 없는 채널 업무는 아래의 옛 상세(#7267, ADR-0222 D2 · D3 · D4 ·
+// 증보 H3 · H4)다.
 //
-// 위에는 제목 · 설명 · 칸(상태 · 담당 · 함께 · 기한 · 요청 · 채널 — 「진행」 칸은 없다), 아래로 밀면 활동(중간 과정 접힘).
+// 채널 업무: 위에는 제목 · 설명 · 칸(상태 · 담당 · 함께 · 기한 · 요청 · 채널 — 「진행」 칸은 없다), 아래로 밀면 활동(중간 과정 접힘).
 // 담당 없는 업무의 허락 카드와 계획 초안 카드는 맨 위에 서되 서버 길이 서기 전까지 `WORK_ITEM_CARDS_ENABLED`로 가린다.
 // 볼 수 없는 번호와 없는 번호는 같은 「찾을 수 없어요」 한 줄이다. 화살표가 선 칸만 누르면 시트가 열린다.
 // =============================================================================
@@ -59,7 +63,11 @@ export default function WorkItemDetailScreen({
   const online = useOnline();
   const formatMessage = useFormatMessage();
   const item = useWorkItem(workspaceId, number, active);
-  const events = useWorkItemEvents(workspaceId, number, active && item.data != null);
+  const projectId = item.data?.projectId;
+  const project = useProjectDetail(workspaceId, projectId);
+  const projects = useProjectList();
+  const events = useWorkItemEvents(workspaceId, number, item.data != null && projectId === undefined);
+  const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);
   const {directory} = useDirectory(workspaceId);
   const channels = useChannels(workspaceId).groups.channels;
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -80,7 +88,7 @@ export default function WorkItemDetailScreen({
   } else if (data === undefined && !online) {
     // 연결이 없으면 쿼리가 멈춰 「받는 중」에 갇힌다 — 받은 것이 없으면 먼저 실패 칸(다시 시도)을 세운다.
     body = <ErrorState headline={formatMessage('workItems.error.load')} onRetry={() => void item.refetch()} testID="work-item-offline-empty" />;
-  } else if (item.isPending && data === undefined) {
+  } else if (data === undefined && !item.isError) {
     body = <LoadingState label={formatMessage('common.state.loading')} testID="work-item-loading" />;
   } else if (data === undefined) {
     body = (
@@ -90,6 +98,8 @@ export default function WorkItemDetailScreen({
         testID="work-item-error"
       />
     );
+  } else if (projectId !== undefined) {
+    body = <ProjectWorkDetail key={number} item={data} projectId={projectId} project={project} active={active} online={online} directory={directory} />;
   } else {
     const values = fieldValues(data, extras, homeChannelName(channels, data), nameOf, directory, formatMessage);
     body = (
@@ -106,14 +116,24 @@ export default function WorkItemDetailScreen({
     );
   }
 
+  const loading = data === undefined && !item.isError && online;
+  const projectName = projectId && (project.data?.project.name ?? projects.data?.find(one => idKey(one.id) === idKey(projectId))?.name);
   return (
-    <Screen>
-      <PageHeader
-        title={formatMessage('workItems.detail.crumbLabel', {number: String(number)})}
-        titleTestID="work-item-title"
-        back={{label: formatMessage('workItems.icon.close'), onPress: onBack, testID: 'work-item-back'}}
-      />
+    <Screen onCanvas>
+      <View onLayout={onHeaderLayout}>
+        <PageHeader
+          title={projectName ?? (loading || projectId ? '' : formatMessage('workItems.detail.crumbLabel', {number: String(number)}))}
+          titleTestID="work-item-title"
+          back={{label: formatMessage('chat.header.back'), onPress: onBack, testID: 'work-item-back'}}
+        />
+      </View>
+      <TopBandSpacer />
       {!online && data ? <NoticeBlock headline={formatMessage('workItems.offline.writeBlocked')} testID="work-item-offline" /> : null}
+      {online && data && item.isError ? (
+        <View style={styles.banner}>
+          <FailureBanner message={formatMessage('workItems.error.load')} retryLabel={formatMessage('workItems.error.retry')} onRetry={() => void item.refetch()} testID="work-item-stale-error" />
+        </View>
+      ) : null}
       <View style={styles.fill}>{body}</View>
       {sheet === 'status' && data ? (
         <WorkItemStatusSheet
@@ -261,4 +281,5 @@ const buildStyles = (color: Palette) =>
     title: {fontSize: font.title, fontWeight: '700', color: color.text},
     description: {fontSize: font.body, color: color.textMuted},
     fill: {flex: 1},
+    banner: {paddingHorizontal: SAFE_GUTTER, paddingVertical: space.sm},
   });

@@ -238,6 +238,7 @@
   "workItems.project.idle": "空闲",
   "workItems.project.busyWith": "{title} 等另外 {count, number} 项",
   "workItems.project.agentUnavailable": "目前无法使用",
+  "workItems.project.agentCannotStart": "还不能自行开始",
   "workItems.project.personUnavailable": "目前无法查看此项目",
   "workItems.project.lead": "负责人",
   "workItems.project.makeLead": "设为负责人",
@@ -260,6 +261,7 @@
   "workItems.project.milestoneAdd": "添加里程碑",
   "workItems.project.milestoneName": "里程碑名称",
   "workItems.project.clearDate": "清除日期",
+  "workItems.project.activeLimit": "同时进行的工作项",
   "workItems.project.moveUp": "上移",
   "workItems.project.moveDown": "下移",
   "workItems.project.lastLead": "至少需要一位负责人",
@@ -357,5 +359,10 @@
   "workItems.flow.anyShort": "任何人",
   "workItems.flow.holderUnread": "还不知道由谁在做",
   "workItems.flow.noteFailed": "无法加载记录",
-  "workItems.flow.noNote": "没有阶段记录"
+  "workItems.flow.noNote": "没有阶段记录",
+  "workItems.report.earlier": "之前的 {count, number} 行",
+  "workItems.report.deleteTitle": "删除这一行？",
+  "workItems.report.delete": "删除",
+  "workItems.report.deleting": "正在删除",
+  "workItems.report.deleteFailed": "无法删除。请重试。"
 }

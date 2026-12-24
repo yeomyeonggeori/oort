@@ -10,6 +10,9 @@ export const useHeldMessage = (): boolean => useContext(HeldMessageContext);
 
 export const HELD_HIDDEN = {opacity: 0} as const;
 
+/** 접힌 대화의 사진 · 영상은 작게 선다(#8126) — 한 장일 때와 여러 장일 때의 폭 상한. 목록이 준다. 파일 카드는 그대로다. */
+export const MediaCapContext = createContext<{one: number; many: number} | null>(null);
+
 /** 이 줄이 스레드 화면 맨 위의 원글인가 (#8126). 얼굴과 이름은 줄 밖(`ThreadLead`)에 서고 글이 크게, 칸 전체를 쓴다. */
 export const ThreadLeadContext = createContext(false);
 

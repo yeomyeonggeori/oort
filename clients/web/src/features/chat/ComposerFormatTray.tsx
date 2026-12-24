@@ -31,7 +31,7 @@ import type { PlainMessageKey } from "@momo/core/i18n";
 
 /** 서식 막대의 알약 재료와 안쪽 배치(#6505, 시안 7 D2). 줄 도구 막대(`TOOLBAR_CLASS`)와 같은 재료(`toolbar-float`)다. */
 export const COMPOSER_FORMAT_BAR_CLASS =
-  "flex items-center gap-toolbar rounded-full p-1 toolbar-float";
+  "flex items-center gap-toolbar rounded-full p-float-bar toolbar-float";
 
 /** 포털 트레이가 입는 한 클래스(고정 좌표 `composer-format-tray` + 위 알약 막대 + 줄 도구 막대와 같은 180ms 페이드 나타남). */
 export const COMPOSER_FORMAT_TRAY_CLASS = cn(

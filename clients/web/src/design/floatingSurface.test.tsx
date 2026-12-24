@@ -206,7 +206,7 @@ describe("컴파일 CSS · 모션 사다리 · 대비 검증 (시안 7 D1 · D2)
     ];
     const css = await compileTokensCss(candidates);
 
-    // 알약: 32px 높이 · 완전 알약 · 12px 굵게(600) · 재료 toolbar-float(테는 shadow-sm이 그린다 #8107, blur 4px)
+    // 알약: 32px 높이 · 완전 알약 · 12px 굵게(600) · 재료 toolbar-float(= 맑은 유리 `glass-clear` #8126: 테는 유리 테 그림자가 그린다)
     expect(css).toMatch(/\.h-control\s*\{[^}]*height:\s*var\(--spacing-control\)/);
     expect(TOKENS_CSS).toMatch(/--spacing-control:\s*32px;/);
     expect(TOKENS_CSS).toMatch(/@media\s*\(hover:\s*none\)\s*\{\s*\[data-unread-pill\]\s*\{\s*min-block-size:\s*var\(--tap-target\);/);
@@ -214,16 +214,25 @@ describe("컴파일 CSS · 모션 사다리 · 대비 검증 (시안 7 D1 · D2)
     expect(css).toMatch(
       /\.font-semibold\s*\{[^}]*font-weight:\s*(?:var\(--font-weight-semibold\)|600)/
     );
-    expect(css).toMatch(/\.toolbar-float\s*\{[\s\S]*border:\s*1px solid transparent/);
-    expect(css).toMatch(/\.toolbar-float\s*\{[\s\S]*box-shadow:\s*var\(--shadow-sm\)/);
-    expect(css).toMatch(/backdrop-filter:\s*blur\(4px\)/);
+    expect(css).toMatch(/\.toolbar-float\s*\{\s*border:\s*0;\s*background-color:\s*var\(--glass-clear\);\s*box-shadow:\s*var\(--glass-clear-rim\);/);
+    expect(css).toMatch(/\.toolbar-float\s*\{[^@]*[^-]backdrop-filter:\s*blur\(12px\) saturate\(1\.5\);/);
+    // 투명도 줄이기 · 고대비: 불투명 면이고 흐림이 없다.
+    for (const query of ["prefers-reduced-transparency: reduce", "prefers-contrast: more"]) {
+      const block = new RegExp(`\\.toolbar-float\\s*\\{[\\s\\S]*?@media \\(${query}\\) \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+      expect(block, query).toMatch(/background-color:\s*var\(--surface\);/);
+      expect(block, query).toMatch(/[^-]backdrop-filter:\s*none;/);
+    }
     expect(WALLPAPER_CSS).toContain(".toolbar-float");
+    // 바탕 그림 위에서도 유리다. 흐린 글자만 그림에 맞춘 색으로 바꾼다.
     expect(WALLPAPER_CSS).toMatch(
-      /\.timeline-inset:has\(>\s*\.wallpaper-surface\[data-fixed\]\)\s*\.toolbar-float,\s*:root\[data-wallpaper-live\]:has\(\.timeline-inset\s*>\s*\.wallpaper-surface\[data-fixed\]\)\s*\.composer-format-tray\.toolbar-float\s*\{[\s\S]*?background-color:\s*var\(--surface-raised\);[\s\S]*?backdrop-filter:\s*none;/
+      /\.timeline-inset:has\(>\s*\.wallpaper-surface\[data-fixed\]\)\s*\.toolbar-float,\s*:root\[data-wallpaper-live\]:has\(\.timeline-inset\s*>\s*\.wallpaper-surface\[data-fixed\]\)\s*\.composer-format-tray\.toolbar-float\s*\{\s*--ink-muted:\s*var\(--conversation-ink-muted\);\s*\}/
     );
 
-    // 서식 막대: 안쪽 4(p-1) · 사이 2(gap-toolbar) · 단추 32 원(size-control rounded-full) · 구분선 1×16(w-px h-4 bg-line)
-    expect(css).toMatch(/\.p-1\s*\{[^}]*padding:\s*var\(--spacing-1\)/);
+    // 이동 알약의 가로 여백 13(px-float-pill). 서식 막대: 안쪽 5(p-float-bar) · 사이 2(gap-toolbar) · 단추 32 원(size-control rounded-full) · 구분선 1×16(w-px h-4 bg-line)
+    expect(css).toMatch(/\.px-float-pill\s*\{[^}]*padding-inline:\s*var\(--spacing-float-pill\)/);
+    expect(TOKENS_CSS).toMatch(/--spacing-float-pill:\s*13px;/);
+    expect(css).toMatch(/\.p-float-bar\s*\{[^}]*padding:\s*var\(--spacing-float-bar\)/);
+    expect(TOKENS_CSS).toMatch(/--spacing-float-bar:\s*5px;/);
     expect(css).toMatch(/\.gap-toolbar\s*\{[^}]*gap:\s*var\(--spacing-toolbar\)/);
     expect(TOKENS_CSS).toMatch(/--spacing-toolbar:\s*2px;/);
     expect(css).toMatch(/\.size-control\s*\{[^}]*width:\s*var\(--spacing-control\)/);

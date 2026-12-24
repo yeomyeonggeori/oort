@@ -238,6 +238,7 @@
   "workItems.project.idle": "비어 있어요",
   "workItems.project.busyWith": "{title} 외 {count, number}개",
   "workItems.project.agentUnavailable": "지금은 쓸 수 없어요",
+  "workItems.project.agentCannotStart": "아직 스스로 시작하지 못해요",
   "workItems.project.personUnavailable": "지금은 이 프로젝트를 볼 수 없어요",
   "workItems.project.lead": "이끄는 사람",
   "workItems.project.makeLead": "이끄는 사람으로",
@@ -260,6 +261,7 @@
   "workItems.project.milestoneAdd": "중간 목표 더하기",
   "workItems.project.milestoneName": "중간 목표 이름",
   "workItems.project.clearDate": "날짜 지우기",
+  "workItems.project.activeLimit": "한 번에 하는 업무",
   "workItems.project.moveUp": "위로",
   "workItems.project.moveDown": "아래로",
   "workItems.project.lastLead": "이끄는 사람이 한 명은 있어야 해요",
@@ -357,5 +359,10 @@
   "workItems.flow.anyShort": "비는 쪽",
   "workItems.flow.holderUnread": "누가 하는지 아직 몰라요",
   "workItems.flow.noteFailed": "기록을 불러오지 못했어요",
-  "workItems.flow.noNote": "단계 기록이 없어요"
+  "workItems.flow.noNote": "단계 기록이 없어요",
+  "workItems.report.earlier": "앞서 남긴 {count, number}줄",
+  "workItems.report.deleteTitle": "이 줄을 지울까요?",
+  "workItems.report.delete": "지우기",
+  "workItems.report.deleting": "지우는 중",
+  "workItems.report.deleteFailed": "지우지 못했어요. 다시 시도해 주세요."
 }
