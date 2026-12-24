@@ -20342,6 +20342,13 @@ paths:
         It sends only the path. The item's channel must be inside the token's
         restriction and the caller must still belong to it. The unread item
         count respects the same channel restriction.
+
+
+        In a full human session the id of a project the caller is in, and that
+        is not archived, clears its `joined` row of `workArrivalsPending`
+        (ADR-0236 addendum `#work-arrivals`); `readAt` is then the time of the
+        answer and is kept nowhere. On every other credential, and for every
+        other project, it is the 404 of an unknown id.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -41224,6 +41231,45 @@ components:
             Work items waiting for this person's own confirmation, oldest first (ADR-0236 D10, #8191). First
             page of a full human session only; omitted when empty and on every other credential.
           items: {$ref: "#/components/schemas/WorkConfirmationInboxItem"}
+        workArrivalsPending:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: >
+            What came to this person and still waits (ADR-0236 addendum `#work-arrivals`, #8202): work someone
+            gave them, work someone returned to them, a project someone put them in. The work newest first,
+            then the projects newest first. First page of a full human session only; omitted when empty and on
+            every other credential. Counted in neither `todoCount` nor `unreadCount`, and `read-all` leaves it.
+          items: {$ref: "#/components/schemas/WorkArrivalInboxItem"}
+
+    WorkArrivalInboxItem:
+      type: object
+      additionalProperties: false
+      description: >
+        One row per work item at most, and none while the item waits for this person's own confirmation
+        (`workConfirmationsPending`). It goes by itself: `assigned` when accepted, `returned` when the item moves
+        on or a tool takes it, `joined` when the project is opened (`PUT …/inbox/{projectId}/read`). No time is
+        in it. A client neither draws nor counts a `kind` it does not know.
+      required: [kind, projectId, projectName]
+      properties:
+        kind: {type: string, enum: [assigned, returned, joined]}
+        projectId: {type: string, format: uuid}
+        projectName: {type: string}
+        byMemberId:
+          type: string
+          format: uuid
+          description: Who gave it, rewrote it, returned it or put the person in; absent when that is not known.
+        number: {type: integer, format: int64, description: The work item; absent on `joined`.}
+        title: {type: string, description: Absent on `joined`.}
+        reason: {type: string, description: Why it was returned; absent when its words were taken out.}
+        hasDescription:
+          type: boolean
+          description: Present, `false` too, only while this person has not accepted the item.
+        textVersion:
+          type: string
+          description: >
+            What `POST …/work-items/{number}/assignee/accept` names. Present only when `hasDescription` is
+            `false`: words the row does not show are read on the item before they are accepted.
 
     WorkConfirmationInboxItem:
       type: object
