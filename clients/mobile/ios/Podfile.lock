@@ -128,6 +128,8 @@ PODS:
     - ExpoModulesCore
   - MomoLiveActivityNative (1.0.0):
     - ExpoModulesCore
+  - MomoPasteNative (1.0.0):
+    - ExpoModulesCore
   - MomoPushActionNative (1.0.0):
     - ExpoModulesCore
     - ExpoNotifications
@@ -2180,6 +2182,7 @@ DEPENDENCIES:
   - MomoFilePreviewNative (from `../modules/momo-file-preview-native/ios`)
   - MomoKeyboardNative (from `../modules/momo-keyboard-native/ios`)
   - MomoLiveActivityNative (from `../modules/momo-live-activity-native/ios`)
+  - MomoPasteNative (from `../modules/momo-paste-native/ios`)
   - MomoPushActionNative (from `../modules/momo-push-action-native/ios`)
   - MomoPushNative (from `../modules/momo-push-native/ios`)
   - NitroMmkv (from `../node_modules/react-native-mmkv`)
@@ -2337,6 +2340,8 @@ EXTERNAL SOURCES:
     :path: "../modules/momo-keyboard-native/ios"
   MomoLiveActivityNative:
     :path: "../modules/momo-live-activity-native/ios"
+  MomoPasteNative:
+    :path: "../modules/momo-paste-native/ios"
   MomoPushActionNative:
     :path: "../modules/momo-push-action-native/ios"
   MomoPushNative:
@@ -2535,6 +2540,7 @@ SPEC CHECKSUMS:
   MomoFilePreviewNative: cf29421a2e13322c7542c242009370d0cca85449
   MomoKeyboardNative: d57ac23397a03cd0d9f8484e3f1c38a16ed87663
   MomoLiveActivityNative: ea70f34ad474622357c06c3ef6e088aa56fb2fdb
+  MomoPasteNative: aac451bed03f17aaf1e81d37cec7b0a0da85e9f9
   MomoPushActionNative: 13135de79c5c59cad621ba2399cf30f49ce11c9d
   MomoPushNative: c9da9159bd25034adfc6cb2496213f5b481afe04
   NitroMmkv: 85a251e15c39d7c95fe58cf40786fa126b8d143c

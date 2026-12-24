@@ -642,7 +642,7 @@ pub(crate) async fn probe_installation_status(
     })
 }
 
-fn with_status_headers(mut response: Response) -> Response {
+pub(crate) fn with_status_headers(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(

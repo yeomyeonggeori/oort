@@ -14,6 +14,7 @@ tenant-isolation momo-server dm_leave_copies_pg
 tenant-isolation momo-server channel_browse_pg
 tenant-isolation momo-server channel_preview_pg
 tenant-isolation momo-server channel_rename_pg
+tenant-isolation momo-server app_runs_pg
 tenant-isolation momo-server work_item_pg
 tenant-isolation momo-server group_dm_memory_read_paths_pg
 tenant-isolation momo-server group_dm_memory_legacy_purge_pg

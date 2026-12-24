@@ -33,8 +33,7 @@ import {ImageManipulator, SaveFormat} from 'expo-image-manipulator';
 import {stripImageMetadata} from './imageSanitizeBinary';
 import {extensionOf, jpegName} from './photoLibrary';
 import type {PickedAttachmentFile} from './picker';
-
-const SANITIZE_CACHE_DIRECTORY = 'oort-sanitized-attach';
+import {SANITIZE_CACHE_DIRECTORY} from './tempNames';
 
 const RASTER_IMAGE_EXTENSIONS = new Set([
   'jpg',

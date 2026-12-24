@@ -4524,4 +4524,78 @@ BEGIN
 END $$;
 -- END work-item-tool-report-lockdown
 
+-- BEGIN app-runs-lockdown (#8174; ADR-0238 D6). Identical in 333_app_runs.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. How often the app was used and how often it
+-- went down are the installation's numbers, not a tenant's, so there is no workspace_id and no RLS: table privileges are
+-- what keeps them closed. No role that logs in holds anything on the two tables, momo_app included, and neither does
+-- PUBLIC. The api adds, sums one finished week and purges through three definer functions that only momo_app may run,
+-- owned by a NOLOGIN NOBYPASSRLS role that can touch these two tables and nothing else. Idempotent and order-proof (a
+-- pass before the tables or the roles exist finishes what it can, the pass after lands the rest), and it fails loudly if
+-- the result is not what is written here.
+DO $$
+DECLARE
+  tables text[] := ARRAY['app_run_daily', 'app_run_batch'];
+  functions text[] := ARRAY[
+    'momo_app_runs_private.add_app_runs(uuid, jsonb, integer, integer)',
+    'momo_app_runs_private.sum_app_runs_week(date, date)',
+    'momo_app_runs_private.purge_app_runs()'
+  ];
+  t text;
+  f text;
+  r text;
+  p text;
+BEGIN
+  IF to_regclass('public.app_run_daily') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH t IN ARRAY tables LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  END LOOP;
+  REVOKE ALL ON SCHEMA momo_app_runs_private FROM PUBLIC;
+  FOREACH f IN ARRAY functions LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    IF NOT EXISTS (
+         SELECT 1 FROM pg_proc q JOIN pg_roles o ON o.oid = q.proowner
+          WHERE q.oid = to_regprocedure(f) AND q.prosecdef AND o.rolname = 'momo_app_runs_definer'
+            AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+       ) THEN
+      RAISE EXCEPTION '% must be SECURITY DEFINER owned by the NOLOGIN NOSUPERUSER NOBYPASSRLS role momo_app_runs_definer', f;
+    END IF;
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF pg_has_role(r, 'momo_app_runs_definer', 'MEMBER') THEN
+      RAISE EXCEPTION 'runtime role % must not be a member of momo_app_runs_definer', r;
+    END IF;
+    FOREACH t IN ARRAY tables LOOP
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) THEN
+          RAISE EXCEPTION 'role % must not hold % on %', r, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+    EXECUTE format('REVOKE ALL ON SCHEMA momo_app_runs_private FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT USAGE ON SCHEMA momo_app_runs_private TO momo_app;
+    END IF;
+    IF has_schema_privilege(r, 'momo_app_runs_private', 'USAGE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'only momo_app may use schema momo_app_runs_private, not %', r;
+    END IF;
+    FOREACH f IN ARRAY functions LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF r = 'momo_app' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_app', f);
+      END IF;
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+        RAISE EXCEPTION 'only momo_app may run %, not %', f, r;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END app-runs-lockdown
+
 COMMIT;
