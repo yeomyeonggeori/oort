@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { CornerDownRight } from "lucide-react";
-import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
-import type { ProjectDetail, ProjectStage, StageHandler } from "@momo/core/features/projects/model";
+import type { StageHandler } from "@momo/core/features/projects/model";
 import type { WorkNeed } from "@momo/core/features/projects/steps";
-import { awaitsTaking, confirmsNow, untakenByOther, workStateOf } from "@momo/core/features/projects/work";
+import { connectionToolName, nowSays } from "@momo/core/features/projects/words";
+import { workStateOf } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
@@ -24,28 +24,11 @@ export function useNowWords({ me, directory }: { me: string; directory: Director
   const nameOf = useNames(directory);
   return (item: WorkItem, { quiet = false, plain = false, needs }: { quiet?: boolean; /** 앞에 상태 이름을 세우지 않는다. */ plain?: boolean; needs?: readonly WorkNeed[] } = {}): ReactNode => {
     const state = workStateOf(item, me);
-    const { flow } = item;
-    const waits = (needs ?? []).filter((n) => n.state !== "done").map((n) => n.title);
-    const words = (() => {
-      if (flow?.reviewerMemberId) {
-        if (!flow.reviewerAvailable) return formatMessage("workItems.project.nobodyConfirms");
-        return confirmsNow(item, me) ? formatMessage("workItems.flow.yourTurn") : formatMessage("workItems.flow.waitsFor", { name: nameOf(flow.reviewerMemberId) });
-      }
-      if (flow?.halt === "ask") return state === "needsReply" ? formatMessage("workItems.flow.askYou") : formatMessage("workItems.flow.askOther", { name: nameOf(item.assigneeMemberId) });
-      if (flow?.halt === "flow") return formatMessage("workItems.flow.flowChanged");
-      if (flow?.halt === "returns") return formatMessage("workItems.flow.returnsStopped");
-      if (item.dots.approvalRequested) return formatMessage("workItems.row.awaitingApproval");
-      // 앞 업무보다 먼저다: 맡긴 사람이 이것을 아는 자리는 여기뿐이고, 앞 업무의 이름은 판에 따로 선다.
-      if (untakenByOther(item, me)) return formatMessage("workItems.flow.notTakenBy", { name: nameOf(item.assigneeMemberId) });
-      if (state === "waiting" && flow?.blocked) {
-        return waits.length === 0 ? formatMessage("workItems.flow.waitsWork")
-          : <><CornerDownRight aria-hidden="true" className="work-now-after" />{formatMessage("workItems.flow.after", { names: waits.join(", ") })}</>;
-      }
-      if (!plain && awaitsTaking(item, me)) return formatMessage("workItems.flow.notTaken");
-      if (quiet) return null;
-      if (state === "doing") return formatMessage("workItems.project.nowDoing");
-      return state === "ready" ? formatMessage("workItems.project.nowReady") : null;
-    })();
+    const says = nowSays(item, me, { quiet, plain, needs });
+    const words = says === null ? null
+      : "memberId" in says ? formatMessage(says.key, { name: nameOf(says.memberId) })
+        : "titles" in says ? <><CornerDownRight aria-hidden="true" className="work-now-after" />{formatMessage(says.key, { names: says.titles.join(", ") })}</>
+          : formatMessage(says.key);
     if (words === null) return null;
     return !quiet && !plain && (state === "needsReply" || state === "blocked") ? <><b data-work-state={state}>{formatMessage(WORK_STATE_KEY[state])}</b>{words}</> : words;
   };
@@ -69,15 +52,7 @@ export function useProposer(directory: Directory) {
   return (item: WorkItem): string => (item.createdVia === "dev" ? holderName : nameOf)(item.requestedByMemberId);
 }
 
-export const stageOf = (detail: ProjectDetail | undefined, id: string | null | undefined): ProjectStage | undefined =>
-  id ? detail?.stages.find((s) => uuidEq(s.id, id)) : undefined;
-export const isPersonStage = (stage: ProjectStage) => stage.handler.kind === "person";
-
-/** 연결의 도구 이름. 상표라 옮기지 않고 정본 표에서 읽는다. 모르는 값은 서버가 준 그대로 보인다. */
-const CONNECTION_TOOL: Record<string, string> = {
-  claude_code: LOCAL_TOOL_NAME.claude, codex: LOCAL_TOOL_NAME.codex, grok_build: LOCAL_TOOL_NAME.grok, antigravity: LOCAL_TOOL_NAME.antigravity, cli: "CLI",
-};
-export const connectionToolName = (tool: string): string => CONNECTION_TOOL[tool] ?? tool;
+export { connectionToolName, isPersonStage, mayAssign, moveLock, stageOf } from "@momo/core/features/projects/words";
 
 /** 맡는 쪽의 이름. `short`는 단계가 열인 좁은 머리의 말이다: 앞의 한 낱말만 보여도 뜻이 선다. */
 export function useHandlerName(directory: Directory) {
@@ -91,18 +66,4 @@ export function useHandlerName(directory: Directory) {
     }
     return handler.memberId !== null ? nameOf(handler.memberId) : formatMessage(short ? "workItems.field.assignee" : "workItems.project.itsAssignee");
   };
-}
-
-const isMine = (item: WorkItem, me: string) => item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, me);
-
-/** 담당은 지금 담당과 이끄는 사람이 바꾼다. 담당이 확인할 차례면 그것은 확인할 사람을 바꾸는 일이라 이끄는 사람만 한다(ADR-0236 D5). */
-export function mayAssign(item: WorkItem, me: string, lead: boolean): boolean {
-  const reviewing = item.flow?.reviewerMemberId ?? null;
-  return lead || (isMine(item, me) && !(reviewing !== null && uuidEq(reviewing, me)));
-}
-/** 단계를 옮길 수 있나. 기다리는 확인은 확인으로만 움직이고, 흐름이 바뀌어 멈춘 것은 이끄는 사람이 정한다(D7 · D13). */
-export function moveLock(item: WorkItem, me: string, lead: boolean): "workItems.flow.confirmDecides" | "workItems.project.leadOnly" | "workItems.flow.steersOnly" | null {
-  if (item.flow?.reviewerMemberId) return "workItems.flow.confirmDecides";
-  if (item.flow?.halt === "flow") return lead ? null : "workItems.project.leadOnly";
-  return lead || isMine(item, me) ? null : "workItems.flow.steersOnly";
 }

@@ -1,4 +1,4 @@
-import { authedRequest, fetchInbox, isInboxAbsent } from "../../lib/api";
+import { ApiError, authedRequest, fetchInbox, isInboxAbsent } from "../../lib/api";
 import type { ServerWorkConfirmation } from "../inbox/serverInbox";
 import { num, record, str } from "../../lib/wire";
 import { listWorkItems, workItemQueryKeys } from "../workItems/api";
@@ -39,15 +39,18 @@ export const projectQueryKeys = {
   confirmations: (ws: string) => ["projects", ws, "confirmations"] as const,
   ones: (ws: string) => ["projects", ws, "one"] as const,
   one: (ws: string, id: string) => ["projects", ws, "one", id.toLowerCase()] as const,
+  /** 「내 업무」. 업무 프레임과 고치기의 무효화가 함께 닿도록 업무 목록 밑이다. */
+  mine: (ws: string) => [...workItemQueryKeys.lists(ws), "mine"] as const,
   works: (ws: string) => [...workItemQueryKeys.lists(ws), "project"] as const,
   work: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project", id.toLowerCase()] as const,
   dones: (ws: string) => [...workItemQueryKeys.lists(ws), "project-done"] as const,
   done: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project-done", id.toLowerCase()] as const,
-  /** 업무 하나의 단계 줄과 링크. 프로젝트를 잃으면 함께 지우도록 끝은 늘 프로젝트 ID다. */
+  /** 업무 하나의 단계 줄 · 링크 · 내 도구가 남긴 줄. 프로젝트를 잃으면 함께 지우도록 끝은 늘 프로젝트 ID다. */
   items: (ws: string) => ["work-items", ws, "project-item"] as const,
   item: (ws: string, number: number) => ["work-items", ws, "project-item", number] as const,
   steps: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "steps", id.toLowerCase()] as const,
   links: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "links", id.toLowerCase()] as const,
+  toolLines: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "tool-lines", id.toLowerCase()] as const,
 };
 
 async function everyPage<T>(read: (cursor: string | null) => Promise<{ rows: T[]; nextCursor: string | null }>): Promise<T[]> {
@@ -99,8 +102,9 @@ const one = (ws: string, id: string) => `${projects(ws)}/${encodeURIComponent(id
 export function createProject(ws: string, input: { name: string; goal: string | null; template: ProjectTemplate }): Promise<ProjectDetail> {
   return write(projects(ws), "POST", { name: input.name, template: input.template, ...(input.goal === null ? {} : { goal: input.goal }) });
 }
-export function updateProject(ws: string, id: string, change: { name?: string; goal?: string | null }): Promise<ProjectDetail> {
-  return write(one(ws, id), "PATCH", change);
+export function updateProject(ws: string, id: string, change: { name?: string; goal?: string | null; maxActive?: number }): Promise<ProjectDetail> {
+  const { maxActive, ...rest } = change;
+  return write(one(ws, id), "PATCH", { ...rest, ...(maxActive === undefined ? {} : { maxActiveSteps: maxActive }) });
 }
 /** 되돌리는 길이 없다. */
 export function archiveProject(ws: string, id: string): Promise<ProjectDetail> {
@@ -132,6 +136,28 @@ export function updateMilestone(ws: string, id: string, milestoneId: string, cha
 export function listProjectWork(workspaceId: string, projectId: string): Promise<WorkItem[]> {
   return everyPage(async (cursor) => {
     const page = await listWorkItems(workspaceId, { view: "team", project: projectId, cursor, limit: PAGE });
+    return { rows: page.items, nextCursor: page.nextCursor };
+  });
+}
+
+/**
+ * 「내 업무」(폰, 확정 시안 B): 내가 담당인 열린 업무와 내가 지금 확인할 차례인 업무 전부.
+ *
+ * 이 보기를 모르는 옛 서버는 400으로 답한다. 그때는 담당인 것만 읽는다. **첫 쪽에서만 물러난다**: 뒤쪽의 400은 커서가 틀린 것이고, 다른 보기로
+ * 다시 읽으면 두 목록이 섞인다. 처음 고른 보기를 끝까지 든다.
+ */
+export function listMyWork(workspaceId: string): Promise<WorkItem[]> {
+  let view: "mine_or_confirm" | "mine" = "mine_or_confirm";
+  return everyPage(async (cursor) => {
+    const read = () => listWorkItems(workspaceId, { view, cursor, limit: PAGE });
+    let page;
+    try {
+      page = await read();
+    } catch (error) {
+      if (cursor !== null || !(error instanceof ApiError) || error.status !== 400) throw error;
+      view = "mine";
+      page = await read();
+    }
     return { rows: page.items, nextCursor: page.nextCursor };
   });
 }

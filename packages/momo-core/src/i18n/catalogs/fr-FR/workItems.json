@@ -238,6 +238,7 @@
   "workItems.project.idle": "Disponible",
   "workItems.project.busyWith": "{title} et {count, number} de plus",
   "workItems.project.agentUnavailable": "Indisponible pour le moment",
+  "workItems.project.agentCannotStart": "Ne peut pas encore commencer seul",
   "workItems.project.personUnavailable": "Ne peut pas voir ce projet pour le moment",
   "workItems.project.lead": "Responsable",
   "workItems.project.makeLead": "Nommer responsable",
@@ -260,6 +261,7 @@
   "workItems.project.milestoneAdd": "Ajouter un jalon",
   "workItems.project.milestoneName": "Nom du jalon",
   "workItems.project.clearDate": "Effacer la date",
+  "workItems.project.activeLimit": "Travaux en même temps",
   "workItems.project.moveUp": "Monter",
   "workItems.project.moveDown": "Descendre",
   "workItems.project.lastLead": "Il faut au moins une personne responsable",
@@ -357,5 +359,10 @@
   "workItems.flow.anyShort": "Libre",
   "workItems.flow.holderUnread": "On ne sait pas encore qui s’en occupe",
   "workItems.flow.noteFailed": "Impossible de charger la note",
-  "workItems.flow.noNote": "Aucune note d’étape"
+  "workItems.flow.noNote": "Aucune note d’étape",
+  "workItems.report.earlier": "{count, plural, one {# ligne précédente} many {# lignes précédentes} other {# lignes précédentes}}",
+  "workItems.report.deleteTitle": "Supprimer cette ligne ?",
+  "workItems.report.delete": "Supprimer",
+  "workItems.report.deleting": "Suppression",
+  "workItems.report.deleteFailed": "Impossible de la supprimer. Réessayez."
 }

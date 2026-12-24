@@ -1,8 +1,9 @@
 import type {ServerWorkConfirmation} from '@momo/core/features/inbox/serverInbox';
 import {relativeLabel} from '@momo/core/features/inbox/model';
-import {NOTE_FIELDS, passStep, RETURN_REASON_MAX, returnStep, type NoteField, type WorkStep} from '@momo/core/features/projects/steps';
-import type {PlainMessageKey} from '@momo/core/i18n/keys';
+import {NOTE_FIELDS, passStep, RETURN_REASON_MAX, returnStep, type WorkStep} from '@momo/core/features/projects/steps';
+import {NOTE_KEY} from '@momo/core/features/projects/words';
 import {ApiError} from '@momo/core/lib/api';
+import {useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Keyboard, StyleSheet, Text, View} from 'react-native';
 
@@ -13,6 +14,7 @@ import {useStyles} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
 import {Field} from '../../shell/sheetForm';
+import {refreshWork} from '../workItemDetail/useWorkMoves';
 import {useWorkEvidence} from './useWorkEvidence';
 
 // =============================================================================
@@ -20,18 +22,11 @@ import {useWorkEvidence} from './useWorkEvidence';
 //
 // - 승인은 이 화면의 다른 승인처럼 한 번 더 묻고 보낸다(#7512). 수정 요청은 까닭 한 줄을 쓰는 것이 곧 그 확인이다.
 // - 본 단계(`stepId`)로만 보낸다: 그 사이 다른 확인으로 넘어갔으면 서버가 「이미 끝난 줄」로 답하고, 그것은 실패가 아니라 정해진 것이다.
-// - 폰에는 아직 프로젝트의 업무 화면이 없어서 줄을 눌러도 열 곳이 없다. 그래서 누르는 줄로 그리지 않고, **근거가 이 줄 안에 다 선다**: 평소에는 조심할
+// - 줄을 눌러 업무를 여는 길은 아직 없다. 누르는 줄로 그리지 않고, **근거가 이 줄 안에 다 선다**: 평소에는 조심할
 //   것과 한 일을 짧게, 답하려고 누르면 쪽지 전부를. 근거를 읽지 못했으면 답하는 단추 대신 그 사실과 다시 하기가 선다.
 // =============================================================================
 
 type Step = 'ask' | 'approve' | 'return';
-
-const NOTE_KEY = {
-  done: 'workItems.flow.noteDone',
-  results: 'workItems.flow.noteResults',
-  left: 'workItems.flow.noteLeft',
-  caution: 'workItems.flow.noteCaution',
-} as const satisfies Record<NoteField, PlainMessageKey>;
 
 /** 근거. 짧은 꼴은 웹 「결정 대기」의 한 줄과 같다: 조심할 것(없으면 남은 것)이 먼저, 그다음 한 일(없으면 결과물). */
 function Evidence({note, whole, id}: {note: WorkStep | null; whole: boolean; id: string}): React.JSX.Element {
@@ -83,6 +78,7 @@ export function WorkConfirmRow({row, nowMs, online, receipt, onSettled, onReveal
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
+  const client = useQueryClient();
   const [step, setStep] = useState<Step>('ask');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -111,13 +107,18 @@ export function WorkConfirmRow({row, nowMs, online, receipt, onSettled, onReveal
     sending.current = true;
     setBusy(true);
     setFailure(null);
+    // 「내 업무」와 열린 상세에도 같은 답이 선다.
+    const settle = (note: string) => {
+      refreshWork(client, workspaceId, row.number, row.projectId);
+      onSettled(note);
+    };
     try {
       await (pass ? passStep(workspaceId, row.number, id) : returnStep(workspaceId, row.number, id, text, null));
-      onSettled(formatMessage(pass ? 'workItems.flow.approved' : 'workItems.flow.returned'));
+      settle(formatMessage(pass ? 'workItems.flow.approved' : 'workItems.flow.returned'));
     } catch (error) {
       const refused = error instanceof ApiError ? error : null;
       if (refused?.code === 'work_item_step_closed' || refused?.code === 'work_item_not_waiting') {
-        onSettled(formatMessage('workItems.flow.already'));
+        settle(formatMessage('workItems.flow.already'));
       } else {
         const words = formatMessage(refused?.status === 403 || refused?.status === 404 ? 'workItems.flow.notReviewer' : 'workItems.flow.sendFailed');
         setFailure(words);

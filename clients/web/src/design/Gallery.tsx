@@ -253,6 +253,7 @@ const MOTION_VOCABULARY = [
   "press-instant-fill",
   "scrim-press",
   "plugin-marketplace-row",
+  "channel-head",
   "row-wash",
   "underline-tab-hint",
   "motion-instant",
@@ -2070,6 +2071,15 @@ function GalleryBody() {
                 >
                   {name}
                 </button>
+              </figure>
+            ) : name === "channel-head" ? (
+              <figure key={name} className="flex min-w-action-sm flex-col gap-2">
+                <figcaption className="text-meta text-ink-muted">{name}</figcaption>
+                <div className="channel-head">
+                  <Button type="button" variant="ghost" className="head-control">
+                    {name}
+                  </Button>
+                </div>
               </figure>
             ) : (
               <figure key={name} className="flex min-w-action-sm flex-col gap-2">

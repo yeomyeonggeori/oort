@@ -251,8 +251,9 @@ async function measure(browser, origin, engine, width) {
       const shell = document.querySelector('[data-testid="composer-working"]').getBoundingClientRect();
       const x = button.left + button.width / 2;
       const hit = (y) => document.elementFromPoint(x, y)?.closest('[data-testid="composer-approval-approve"]') != null;
-      const list = document.querySelector('[data-testid="chat-timeline"]').getBoundingClientRect();
-      return { shell: shell.height, inShell: button.top >= shell.top - 0.01 && button.bottom <= shell.bottom + 0.01, edge: hit(shell.top + 2) && hit(shell.bottom - 2), clear: shell.top >= list.bottom - 0.5, wide: document.documentElement.scrollWidth <= window.innerWidth };
+      // 넓은 창에서 목록은 입력창 뒤로 이어진다(#8126). 덮였는지는 목록 상자가 아니라 맨 아래 글이 말한다.
+      const last = [...document.querySelectorAll('[data-testid="timeline-message"]')].at(-1).getBoundingClientRect();
+      return { shell: shell.height, inShell: button.top >= shell.top - 0.01 && button.bottom <= shell.bottom + 0.01, edge: hit(shell.top + 2) && hit(shell.bottom - 2), clear: shell.top >= last.bottom - 0.5, wide: document.documentElement.scrollWidth <= window.innerWidth };
     });
     check(reach.shell === (width < 600 ? 44 : 36), `${at}: 칸 높이 ${reach.shell}`);
     check(reach.inShell && reach.clear && reach.wide, `${at}: 단추가 칸을 넘치거나 대화를 덮는다 ${JSON.stringify(reach)}`);

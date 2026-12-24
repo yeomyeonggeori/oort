@@ -25,8 +25,9 @@ import {StyleSheet} from 'react-native';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {HEADER_PARTS} from '../src/design/headerParts';
 import {FixedScheme} from '../src/design/theme';
-import {SHEET, slopTo, TOUCH_TARGET} from '../src/design/tokens';
+import {slopTo, TOUCH_TARGET} from '../src/design/tokens';
 import {ChannelMediaPage} from '../src/features/attachments/ChannelMediaPage';
 import {
   buildChannelMediaRows,
@@ -450,9 +451,10 @@ describe('「사진 · 동영상」 페이지 — 머리 · 격자 · 차례 · 
       expect(screen.getByTestId('channel-media-count')).toHaveTextContent('5,000개 이상'),
     );
     expect(screen.getByTestId('channel-media-title')).toHaveTextContent('사진 · 동영상');
-    // 뒤로 원 누르는 자리는 44 이상(보이는 원 40 + 양쪽 hitSlop).
+    // 뒤로 원 누르는 자리는 44 이상(페이지의 원 36 + 양쪽 hitSlop).
     const back = screen.getByTestId('channel-media-back');
-    expect(SHEET.circle + 2 * slopTo(SHEET.circle)).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    expect(StyleSheet.flatten(back.props.style)).toMatchObject({width: HEADER_PARTS.circle, height: HEADER_PARTS.circle});
+    expect(HEADER_PARTS.circle + 2 * slopTo(HEADER_PARTS.circle)).toBeGreaterThanOrEqual(TOUCH_TARGET);
     fireEvent.press(back);
     expect(first.onClose).toHaveBeenCalledTimes(1);
     first.unmount();

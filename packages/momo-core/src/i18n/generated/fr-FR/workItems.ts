@@ -1699,6 +1699,12 @@ export const catalog: MessageCatalog = {
       "value": " · Brouillon de plan"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "Travaux en même temps"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1709,6 +1715,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ajouter une personne"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "Ne peut pas encore commencer seul"
     }
   ],
   "workItems.project.agents": [
@@ -2453,6 +2465,73 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Étape"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "Supprimer"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de la supprimer. Réessayez."
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Supprimer cette ligne ?"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "Suppression"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ligne précédente"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lignes précédentes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lignes précédentes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "workItems.request.agentOpened": [

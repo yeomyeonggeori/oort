@@ -1143,6 +1143,6 @@
   "settings.devAccess.projectLost": "Ce projet n'est plus disponible. Choisissez-en un autre.",
   "settings.devAccess.projectsFailed": "Impossible de charger les projets.",
   "settings.devAccess.pickTool": "Choisissez l'outil concerné.",
-  "settings.devAccess.projectReportHint": "Elle peut voir les tâches de ce projet et en faire avancer les étapes. Elle ne peut pas utiliser les messages.",
-  "settings.devAccess.projectAllHint": "Elle peut voir les tâches de ce projet, en suggérer et en faire avancer les étapes. Elle ne peut pas utiliser les messages."
+  "settings.devAccess.projectReportHint": "Elle peut voir les tâches de ce projet et en faire avancer les étapes. Elle note l'avancement dans la tâche au fur et à mesure. Elle ne peut pas utiliser les messages.",
+  "settings.devAccess.projectAllHint": "Elle peut voir les tâches de ce projet, en suggérer et en faire avancer les étapes. Elle note l'avancement dans la tâche au fur et à mesure. Elle ne peut pas utiliser les messages."
 }

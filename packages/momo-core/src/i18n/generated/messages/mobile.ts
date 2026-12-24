@@ -32,6 +32,8 @@ export const messageKeys = [
   "mobile.convSearch.clearInput",
   "mobile.convSearch.close",
   "mobile.convSearch.continueSearch",
+  "mobile.convSearch.countSpoken",
+  "mobile.convSearch.countSpokenMore",
   "mobile.convSearch.datePickerClear",
   "mobile.convSearch.datePickerClose",
   "mobile.convSearch.datePickerNextMonth",
@@ -47,19 +49,16 @@ export const messageKeys = [
   "mobile.convSearch.dateRangeToggle",
   "mobile.convSearch.dayYesterday",
   "mobile.convSearch.emptyDetail",
-  "mobile.convSearch.emptyFilterGuide",
   "mobile.convSearch.emptyHeadline",
-  "mobile.convSearch.emptyQueryGuide",
   "mobile.convSearch.errorDetail",
   "mobile.convSearch.errorHeadline",
   "mobile.convSearch.filterDate",
-  "mobile.convSearch.filterDateActive",
   "mobile.convSearch.filterPerson",
-  "mobile.convSearch.filterPersonActive",
   "mobile.convSearch.idleHint",
   "mobile.convSearch.more",
   "mobile.convSearch.moreLoading",
   "mobile.convSearch.noMatches",
+  "mobile.convSearch.offline",
   "mobile.convSearch.open",
   "mobile.convSearch.personPickerAll",
   "mobile.convSearch.personPickerClose",
@@ -67,8 +66,7 @@ export const messageKeys = [
   "mobile.convSearch.personPickerTitle",
   "mobile.convSearch.placeholderChannel",
   "mobile.convSearch.placeholderDm",
-  "mobile.convSearch.position",
-  "mobile.convSearch.positionMore",
+  "mobile.convSearch.placeholderTerm",
   "mobile.convSearch.positionSpoken",
   "mobile.convSearch.positionSpokenMore",
   "mobile.convSearch.recentClear",
@@ -146,6 +144,8 @@ export const messageKeys = [
   "mobile.home.filterCount",
   "mobile.home.filterGroup",
   "mobile.home.index",
+  "mobile.home.myWork",
+  "mobile.home.myWorkCount",
   "mobile.home.newPosts",
   "mobile.home.open",
   "mobile.home.peekEmpty",
@@ -326,6 +326,12 @@ export const argumentSpecs = {
   "mobile.convSearch.clearInput": {},
   "mobile.convSearch.close": {},
   "mobile.convSearch.continueSearch": {},
+  "mobile.convSearch.countSpoken": {
+    "count": "number"
+  },
+  "mobile.convSearch.countSpokenMore": {
+    "count": "number"
+  },
   "mobile.convSearch.datePickerClear": {},
   "mobile.convSearch.datePickerClose": {},
   "mobile.convSearch.datePickerNextMonth": {},
@@ -341,27 +347,18 @@ export const argumentSpecs = {
   "mobile.convSearch.dateRangeToggle": {},
   "mobile.convSearch.dayYesterday": {},
   "mobile.convSearch.emptyDetail": {},
-  "mobile.convSearch.emptyFilterGuide": {
-    "filters": "string"
-  },
   "mobile.convSearch.emptyHeadline": {
     "query": "string"
   },
-  "mobile.convSearch.emptyQueryGuide": {},
   "mobile.convSearch.errorDetail": {},
   "mobile.convSearch.errorHeadline": {},
   "mobile.convSearch.filterDate": {},
-  "mobile.convSearch.filterDateActive": {
-    "date": "string"
-  },
   "mobile.convSearch.filterPerson": {},
-  "mobile.convSearch.filterPersonActive": {
-    "name": "string"
-  },
   "mobile.convSearch.idleHint": {},
   "mobile.convSearch.more": {},
   "mobile.convSearch.moreLoading": {},
   "mobile.convSearch.noMatches": {},
+  "mobile.convSearch.offline": {},
   "mobile.convSearch.open": {},
   "mobile.convSearch.personPickerAll": {},
   "mobile.convSearch.personPickerClose": {},
@@ -369,14 +366,7 @@ export const argumentSpecs = {
   "mobile.convSearch.personPickerTitle": {},
   "mobile.convSearch.placeholderChannel": {},
   "mobile.convSearch.placeholderDm": {},
-  "mobile.convSearch.position": {
-    "index": "string",
-    "total": "string"
-  },
-  "mobile.convSearch.positionMore": {
-    "index": "string",
-    "total": "string"
-  },
+  "mobile.convSearch.placeholderTerm": {},
   "mobile.convSearch.positionSpoken": {
     "index": "string",
     "total": "string"
@@ -506,6 +496,10 @@ export const argumentSpecs = {
   },
   "mobile.home.filterGroup": {},
   "mobile.home.index": {},
+  "mobile.home.myWork": {},
+  "mobile.home.myWorkCount": {
+    "count": "number"
+  },
   "mobile.home.newPosts": {
     "count": "number"
   },
@@ -741,6 +735,8 @@ export interface MessageArgs {
   "mobile.convSearch.clearInput": Record<string, never>;
   "mobile.convSearch.close": Record<string, never>;
   "mobile.convSearch.continueSearch": Record<string, never>;
+  "mobile.convSearch.countSpoken": { count: number };
+  "mobile.convSearch.countSpokenMore": { count: number };
   "mobile.convSearch.datePickerClear": Record<string, never>;
   "mobile.convSearch.datePickerClose": Record<string, never>;
   "mobile.convSearch.datePickerNextMonth": Record<string, never>;
@@ -756,19 +752,16 @@ export interface MessageArgs {
   "mobile.convSearch.dateRangeToggle": Record<string, never>;
   "mobile.convSearch.dayYesterday": Record<string, never>;
   "mobile.convSearch.emptyDetail": Record<string, never>;
-  "mobile.convSearch.emptyFilterGuide": { filters: string };
   "mobile.convSearch.emptyHeadline": { query: string };
-  "mobile.convSearch.emptyQueryGuide": Record<string, never>;
   "mobile.convSearch.errorDetail": Record<string, never>;
   "mobile.convSearch.errorHeadline": Record<string, never>;
   "mobile.convSearch.filterDate": Record<string, never>;
-  "mobile.convSearch.filterDateActive": { date: string };
   "mobile.convSearch.filterPerson": Record<string, never>;
-  "mobile.convSearch.filterPersonActive": { name: string };
   "mobile.convSearch.idleHint": Record<string, never>;
   "mobile.convSearch.more": Record<string, never>;
   "mobile.convSearch.moreLoading": Record<string, never>;
   "mobile.convSearch.noMatches": Record<string, never>;
+  "mobile.convSearch.offline": Record<string, never>;
   "mobile.convSearch.open": Record<string, never>;
   "mobile.convSearch.personPickerAll": Record<string, never>;
   "mobile.convSearch.personPickerClose": Record<string, never>;
@@ -776,8 +769,7 @@ export interface MessageArgs {
   "mobile.convSearch.personPickerTitle": Record<string, never>;
   "mobile.convSearch.placeholderChannel": Record<string, never>;
   "mobile.convSearch.placeholderDm": Record<string, never>;
-  "mobile.convSearch.position": { index: string; total: string };
-  "mobile.convSearch.positionMore": { index: string; total: string };
+  "mobile.convSearch.placeholderTerm": Record<string, never>;
   "mobile.convSearch.positionSpoken": { index: string; total: string };
   "mobile.convSearch.positionSpokenMore": { index: string; total: string };
   "mobile.convSearch.recentClear": Record<string, never>;
@@ -855,6 +847,8 @@ export interface MessageArgs {
   "mobile.home.filterCount": { count: number; label: string };
   "mobile.home.filterGroup": Record<string, never>;
   "mobile.home.index": Record<string, never>;
+  "mobile.home.myWork": Record<string, never>;
+  "mobile.home.myWorkCount": { count: number };
   "mobile.home.newPosts": { count: number };
   "mobile.home.open": Record<string, never>;
   "mobile.home.peekEmpty": Record<string, never>;

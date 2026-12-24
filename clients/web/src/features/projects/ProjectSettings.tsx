@@ -1,20 +1,21 @@
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, CalendarDays, Plus, X } from "lucide-react";
 import { createMilestone, updateMilestone, updateProject } from "@momo/core/features/projects/api";
-import { localDay, PROJECT_GOAL_MAX, PROJECT_NAME_MAX, type ProjectDetail } from "@momo/core/features/projects/model";
+import { localDay, PROJECT_ACTIVE_MAX, PROJECT_GOAL_MAX, PROJECT_NAME_MAX, type ProjectDetail } from "@momo/core/features/projects/model";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { Calendar } from "@/design/ui/calendar";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { IconButton } from "@/design/ui/icon-button";
 import { Input } from "@/design/ui/input";
+import { ListboxSelect } from "@/design/ui/listbox-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { useImeEnter } from "./useImeEnter";
 import { useProjectWrite } from "./useProjectWrite";
 
-// Reading this as: the 프로젝트 설정 dialog (name, goal, milestones) for internal team users on web + Tauri, density 7/10, motion 1/10.
+// Reading this as: the 프로젝트 설정 dialog (name, goal, milestones, how many at a time) for internal team users on web + Tauri, density 7/10, motion 1/10.
 //
 // 이름 · 목표 · 덩어리 (#8202). 덩어리의 자리는 확정 화면에서 목록의 묶음 머리지만, 업무의 덩어리를 서버가 아직 주지 않아 목록에 묶음이 없다.
 // 그때까지 여기서 만들고 고친다. 덩어리를 지우는 길은 서버에 없어서 단추도 없다(새로 더한 줄만 뺄 수 있다).
@@ -22,6 +23,7 @@ import { useProjectWrite } from "./useProjectWrite";
 
 interface Row { key: string; id: string | null; name: string; dueDate: string | null }
 const DAY = { month: "long", day: "numeric" } as const;
+const ACTIVE = Array.from({ length: PROJECT_ACTIVE_MAX }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
 export function ProjectSettings({ detail, opener, open, onOpenChange }: { detail: ProjectDetail; opener: HTMLElement | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
@@ -41,9 +43,11 @@ function Form({ detail, opener, onClose }: { detail: ProjectDetail; opener: HTML
   const ime = useImeEnter();
   const [name, setName] = useState(detail.project.name);
   const [goal, setGoal] = useState(detail.project.goal ?? "");
+  const [maxActive, setMaxActive] = useState(detail.project.maxActive);
+  const limitId = useId();
   const [rows, setRows] = useState<Row[]>(() => detail.milestones.map((m) => ({ key: m.id, id: m.id, name: m.name, dueDate: m.dueDate })));
   // 연 때의 모습. 창이 열린 동안에도 프로젝트는 다시 읽힌다: 지금 것과 견주면 그 사이 남이 바꾼 것을 옛 값으로 되돌려 보낸다.
-  const base = useRef({ name: detail.project.name, goal: detail.project.goal, milestones: detail.milestones.map(({ id, name: label, dueDate }) => ({ id, name: label, dueDate })) });
+  const base = useRef({ name: detail.project.name, goal: detail.project.goal, maxActive: detail.project.maxActive, milestones: detail.milestones.map(({ id, name: label, dueDate }) => ({ id, name: label, dueDate })) });
   const added = useRef(0);
   const change = (key: string, next: Partial<Row>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...next } : r)));
   const move = (at: number, by: -1 | 1) => setRows((prev) => {
@@ -58,10 +62,11 @@ function Form({ detail, opener, onClose }: { detail: ProjectDetail; opener: HTML
     let now: ProjectDetail | undefined;
     const title = name.trim();
     const aim = goal.trim() || null;
-    if (title !== from.name || aim !== from.goal) {
-      now = await updateProject(workspaceId, projectId, { ...(title !== from.name ? { name: title } : {}), ...(aim !== from.goal ? { goal: aim } : {}) });
+    if (title !== from.name || aim !== from.goal || maxActive !== from.maxActive) {
+      now = await updateProject(workspaceId, projectId, { ...(title !== from.name ? { name: title } : {}), ...(aim !== from.goal ? { goal: aim } : {}), ...(maxActive !== from.maxActive ? { maxActive } : {}) });
       from.name = title;
       from.goal = aim;
+      from.maxActive = maxActive;
     }
     // 이름이 빈 새 줄은 만들려다 만 것이다.
     const wanted = rows.filter((r) => r.id !== null || r.name.trim() !== "");
@@ -158,6 +163,19 @@ function Form({ detail, opener, onClose }: { detail: ProjectDetail; opener: HTML
               {formatMessage("workItems.project.milestoneAdd")}
             </Button>
           </fieldset>
+          <label>
+            <span id={limitId}>{formatMessage("workItems.project.activeLimit")}</span>
+            <ListboxSelect
+              value={String(maxActive)}
+              options={ACTIVE}
+              onValueChange={(n) => setMaxActive(Number(n))}
+              placeholder={formatMessage("workItems.project.activeLimit")}
+              side="top"
+              aria-labelledby={limitId}
+              className="project-active-limit"
+              data-testid="project-active-limit"
+            />
+          </label>
         </form>
       </DialogBody>
       <DialogFooter

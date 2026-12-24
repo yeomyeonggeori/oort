@@ -320,9 +320,17 @@ describe('시키기', () => {
     expect(world.sent).toEqual([]);
   });
 
+  it('상대가 하나면 얼굴에 화살표가 서지 않는다', async () => {
+    await openSheet();
+    expect(screen.getByTestId('quick-ask-input')).toBeTruthy();
+    expect(screen.queryByTestId('quick-ask-choose-more')).toBeNull();
+  });
+
   it('상대가 둘이면 얼굴을 눌러 고르고, 고른 상대가 단추에도 남는다', async () => {
     world.members = [cometto(), helper];
     await openSheet();
+    // 고를 수 있다는 것은 얼굴 옆의 작은 화살표가 말한다.
+    expect(within(screen.getByTestId('quick-ask-choose')).getByTestId('quick-ask-choose-more')).toBeTruthy();
     fireEvent.press(screen.getByTestId('quick-ask-choose'));
     fireEvent.press(screen.getByTestId('quick-ask-agent-hermes'));
     expect(screen.queryByTestId('quick-ask-starter-channel')).toBeNull();
