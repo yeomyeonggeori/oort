@@ -540,12 +540,39 @@ describe('들어간 프로젝트', () => {
     await open(state);
     await arm();
     press(`work-arrival-look-project:${OTHER}`);
-    await waitFor(() => expect(has('my-work-pane')).toBe(true));
+    expect(screen.getByTestId('tab-work')).toHaveProp('accessibilityState', {selected: true});
     await settle(1_000);
     expect(seens(state).map(write => [write.method, write.path.split('/').at(-2)])).toEqual([['PUT', OTHER]]);
-    press('work-items-back');
+    press('tab-inbox');
     await settle(1_000);
     expect(rows()).toEqual(['project:ffffffff-1111-4111-8111-111111111111']);
+  });
+
+  it('앱을 열어 둔 사이에 기능이 켜진 서버에서도 「내 업무」로 간다: 처음 보는 프로젝트면 목록을 한 번만 다시 읽는다', async () => {
+    const state = came([], {projects: null});
+    const {reread} = await open(state);
+    expect(has('tab-work')).toBe(false);
+    state.projects = [{id: PROJECT, name: '겨울 꾸러미', state: 'active', paused: false, myRole: 'member'}];
+    state.arrivals = [entered()];
+    state.reads.length = 0;
+    await reread();
+    await settle(1_000);
+    // 다시 읽어도 그 프로젝트가 없으면 되풀이하지 않는다.
+    expect(state.reads.filter(path => path.includes('/projects?state=active'))).toHaveLength(1);
+    await arm();
+    press(`work-arrival-look-project:${OTHER}`);
+    await settle(50);
+    expect(screen.getByTestId('tab-work')).toHaveProp('accessibilityState', {selected: true});
+  });
+
+  it('다시 읽어도 기능이 없다고 하면 되풀이해 묻지 않는다', async () => {
+    const state = came([], {projects: null});
+    const {reread} = await open(state);
+    state.arrivals = [entered()];
+    state.reads.length = 0;
+    await reread();
+    await settle(3_000);
+    expect(state.reads.filter(path => path.includes('/projects?state=active'))).toHaveLength(1);
   });
 
   it('업무를 열어도 그 프로젝트의 줄이 걷히고, 다른 프로젝트의 줄은 그대로다', async () => {
@@ -580,7 +607,7 @@ describe('들어간 프로젝트', () => {
 
   it('「내 업무」만 열면 그대로다', async () => {
     const state = came([entered({projectId: PROJECT})], {items: waiting(12)});
-    await open(state, {myWork: true});
+    await open(state, {tab: 'work'});
     expect(seens(state)).toEqual([]);
   });
 

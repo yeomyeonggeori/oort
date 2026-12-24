@@ -21,7 +21,7 @@ const hoisted = vi.hoisted(() => ({
   needsMe: 4,
   approvals: 0,
   panes: 0,
-  arrivals: 0,
+  workArrivals: 0,
   readRows: [] as unknown[],
   refetchable: false,
   arrivals: [] as { id: string; read: boolean }[],
@@ -59,7 +59,7 @@ vi.mock("@/features/inbox/useNeedsMe", () => ({
   useNeedsMe: () => ({
     approvals: hoisted.approvals,
     panes: hoisted.panes,
-    arrivals: hoisted.arrivals,
+    arrivals: hoisted.workArrivals,
     mentions: 0,
     total: hoisted.needsMe,
   }),
@@ -170,7 +170,7 @@ beforeEach(() => {
   hoisted.needsMe = 4;
   hoisted.approvals = 0;
   hoisted.panes = 0;
-  hoisted.arrivals = 0;
+  hoisted.workArrivals = 0;
   hoisted.readRows = [];
   hoisted.refetchable = false;
   hoisted.arrivals = [];
@@ -366,7 +366,7 @@ describe("TrayStatus: 셸로 보내기 (#5193)", () => {
     render();
     expect(lastStatus().remaining).toBe("1 approval and 1 pane are still waiting for you");
     // 온 업무만 남아도 점은 켜진다. 승인이나 칸이 함께 있으면 지금 문장 그대로다.
-    hoisted.arrivals = 3;
+    hoisted.workArrivals = 3;
     render();
     expect(lastStatus().remaining).toBe("1 approval and 1 pane are still waiting for you");
     hoisted.approvals = 0;

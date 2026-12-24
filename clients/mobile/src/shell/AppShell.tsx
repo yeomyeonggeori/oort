@@ -429,6 +429,7 @@ export function Shell({
     () => dispatch({type: 'openWorkList'}),
     [],
   );
+  const onOpenMyWork = useCallback(() => dispatch({type: 'openMyWork'}), []);
   const onOpenWorkItem = useCallback((number: number) => dispatch({type: 'openWorkItem', workItem: {number}}), []);
   const onOpenHostedList = useCallback(
     () => dispatch({type: 'openHostedList'}),
