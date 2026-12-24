@@ -29,7 +29,6 @@ import {
 } from '../src/design/tokens';
 import {createMobileLocaleController} from '../src/i18n/controller';
 import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
-import {workMenuEntry} from '../src/features/workItems/model';
 import AppShell from '../src/shell/AppShell';
 import {PLUS_MENU, PlusMenu, plusMenuGeometry, type PlusMenuItem} from '../src/shell/PlusMenu';
 import {
@@ -52,20 +51,9 @@ import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock'
 //   AC1  390pt 양옆 58pt, plusInset 제거, 좁은 폭 좌우 차이 ≤ 1pt · 겹침 0건
 //   AC2  홈·인박스·검색 3곳 스크롤 시 접힘·숨김 0회, 마지막 줄 가리지 않음, VoiceOver 탭 3 + 단추 1
 //   AC3  + 위 기본 폭 236 · 줄 48 · 패딩 6 · 회색 타일 0 · 바깥 누름 실행 0회 + 초점 + 복귀
-//   AC4  권한(owner/member) × 스위치(WORK_ITEMS_LEDGER_ENABLED false/true) 4조합 3/4항목 및 목적지
+//   AC4  권한(owner/member)마다 4/3항목 및 목적지. 「내 업무」는 이 메뉴가 아니라 홈에서 연다(#8202)
 //   AC5  7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조작 0개 · 캡처 표면 렌더
 // =============================================================================
-
-let mockLedger = false;
-jest.mock('@momo/core/features/workItems/model', () => {
-  const actual = jest.requireActual('@momo/core/features/workItems/model');
-  return {
-    ...actual,
-    get WORK_ITEMS_LEDGER_ENABLED() {
-      return mockLedger;
-    },
-  };
-});
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const SELF_ID = '11111111-1111-4111-8111-111111111111';
@@ -224,7 +212,6 @@ const a11y = AccessibilityInfo as unknown as {
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
 
 beforeEach(() => {
-  mockLedger = false;
   installAppClock();
   mmkvStore.clear();
   __resetSessionStore();
@@ -246,7 +233,6 @@ afterEach(() => {
   cleanup();
   queryClient?.clear();
   queryClient = null;
-  mockLedger = false;
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -527,9 +513,9 @@ describe('AC3: + 위 작은 팝오버 규격 · 45도 회전 · 바깥 닫힘과
 });
 
 // -----------------------------------------------------------------------------
-// AC4: 권한(owner/member) × 스위치(WORK_ITEMS_LEDGER_ENABLED) 4조합과 각 목적지
+// AC4: 권한(owner/member)과 각 목적지
 // -----------------------------------------------------------------------------
-describe('AC4: 권한과 업무 스위치 4조합에서 항목 3/4개 순서와 각 목적지를 확인한다', () => {
+describe('AC4: 권한마다 항목 4/3개의 순서와 각 목적지를 확인한다', () => {
   function visibleMenuItems(): Array<{testID: string; label: string}> {
     const menu = screen.getByTestId('plus-menu');
     return within(menu)
@@ -542,53 +528,25 @@ describe('AC4: 권한과 업무 스위치 4조합에서 항목 3/4개 순서와 
 
   it.each([
     {
-      name: '권한 있음(owner) · 업무 스위치 끔 → 4항목 (새 DM · 새 채널 · AI · 작업)',
+      name: '권한 있음(owner) → 4항목 (새 DM · 새 채널 · AI · 작업)',
       role: 'owner' as const,
-      ledger: false,
       expected: [
         {testID: 'plus-menu-dm', label: '새 DM'},
         {testID: 'plus-menu-channel', label: '새 채널'},
         {testID: 'plus-menu-ai', label: 'AI'},
         {testID: 'plus-menu-work', label: '작업'},
       ],
-      workDestinationTestID: 'work-title',
     },
     {
-      name: '권한 없음(member) · 업무 스위치 끔 → 3항목 (새 DM · AI · 작업, 새 채널 0개)',
+      name: '권한 없음(member) → 3항목 (새 DM · AI · 작업, 새 채널 0개)',
       role: 'member' as const,
-      ledger: false,
       expected: [
         {testID: 'plus-menu-dm', label: '새 DM'},
         {testID: 'plus-menu-ai', label: 'AI'},
         {testID: 'plus-menu-work', label: '작업'},
       ],
-      workDestinationTestID: 'work-title',
     },
-    {
-      name: '권한 있음(owner) · 업무 스위치 켬 → 4항목 (새 DM · 새 채널 · AI · 업무)',
-      role: 'owner' as const,
-      ledger: true,
-      expected: [
-        {testID: 'plus-menu-dm', label: '새 DM'},
-        {testID: 'plus-menu-channel', label: '새 채널'},
-        {testID: 'plus-menu-ai', label: 'AI'},
-        {testID: 'plus-menu-work', label: '업무'},
-      ],
-      workDestinationTestID: 'work-items-title',
-    },
-    {
-      name: '권한 없음(member) · 업무 스위치 켬 → 3항목 (새 DM · AI · 업무, 새 채널 0개)',
-      role: 'member' as const,
-      ledger: true,
-      expected: [
-        {testID: 'plus-menu-dm', label: '새 DM'},
-        {testID: 'plus-menu-ai', label: 'AI'},
-        {testID: 'plus-menu-work', label: '업무'},
-      ],
-      workDestinationTestID: 'work-items-title',
-    },
-  ])('$name', async ({role, ledger, expected, workDestinationTestID}) => {
-    mockLedger = ledger;
+  ])('$name', async ({role, expected}) => {
     await renderReady(role);
 
     // 세 탭(홈 · 인박스 · 검색) 어디서나 + 로 같은 메뉴를 열 수 있다.
@@ -625,10 +583,10 @@ describe('AC4: 권한과 업무 스위치 4조합에서 항목 3/4개 순서와 
     fireEvent.press(screen.getByTestId('page-sheet-scrim', {includeHiddenElements: true}));
     await waitFor(() => expect(screen.queryByTestId('ai-sheet')).toBeNull());
 
-    // 목적지 ④ 작업(스위치 끔) / 업무(스위치 켬)
+    // 목적지 ④ 작업
     fireEvent.press(screen.getByTestId('shell-plus'));
     fireEvent.press(screen.getByTestId('plus-menu-work'));
-    await waitFor(() => expect(screen.getByTestId(workDestinationTestID)).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('work-title')).toBeTruthy());
   });
 });
 
@@ -651,8 +609,6 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
     'sidebar.plus.aiHint',
     'sidebar.plus.work',
     'sidebar.plus.workHint',
-    'workItems.nav.title',
-    'workItems.nav.menuHint',
   ];
   const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
 
@@ -684,7 +640,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
       {key: 'dm', icon: 'dm', labelKey: 'sidebar.newDm.title', hintKey: 'sidebar.plus.newDmHint', onPress: () => {}},
       {key: 'channel', icon: 'channel', labelKey: 'channels.create.phoneTitle', hintKey: 'sidebar.plus.newChannelHint', onPress: () => {}},
       {key: 'ai', icon: 'agent', labelKey: 'sidebar.ai.title', hintKey: 'sidebar.plus.aiHint', onPress: () => {}},
-      {key: 'work', icon: 'work', ...workMenuEntry(true), onPress: () => {}},
+      {key: 'work', icon: 'work', labelKey: 'sidebar.plus.work', hintKey: 'sidebar.plus.workHint', onPress: () => {}},
     ];
 
     render(
@@ -742,7 +698,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
         {key: 'dm', icon: 'dm', labelKey: 'sidebar.newDm.title', hintKey: 'sidebar.plus.newDmHint', onPress: () => {}},
         {key: 'channel', icon: 'channel', labelKey: 'channels.create.phoneTitle', hintKey: 'sidebar.plus.newChannelHint', onPress: () => {}},
         {key: 'ai', icon: 'agent', labelKey: 'sidebar.ai.title', hintKey: 'sidebar.plus.aiHint', onPress: () => {}},
-        {key: 'work', icon: 'work', ...workMenuEntry(false), onPress: () => {}},
+        {key: 'work', icon: 'work', labelKey: 'sidebar.plus.work', hintKey: 'sidebar.plus.workHint', onPress: () => {}},
       ];
       render(
         <FixedScheme scheme="dark">
@@ -784,7 +740,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
     },
   );
 
-  it('시뮬레이터 캡처 표면(스크롤 끝 · 업무 켬+권한 없음)이 밝게/어둡게에서 정상 렌더된다', () => {
+  it('시뮬레이터 캡처 표면(스크롤 끝 · 채널 만들 권한 없음)이 밝게/어둡게에서 정상 렌더된다', () => {
     for (const scheme of ['light', 'dark'] as const) {
       const scrollEnd = render(
         <FixedScheme scheme={scheme}>
@@ -805,7 +761,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
       expect(screen.getByTestId('plus-menu-dm')).toBeTruthy();
       expect(screen.queryByTestId('plus-menu-channel')).toBeNull();
       expect(screen.getByTestId('plus-menu-ai')).toBeTruthy();
-      expect(within(screen.getByTestId('plus-menu-work')).getByText('업무')).toBeTruthy();
+      expect(within(screen.getByTestId('plus-menu-work')).getByText('작업')).toBeTruthy();
       workMember.unmount();
     }
   });

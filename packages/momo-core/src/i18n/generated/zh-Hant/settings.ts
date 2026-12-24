@@ -2759,7 +2759,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "可以檢視此專案的工作項、提出建議，並推進、交接階段。無法使用訊息。"
+      "value": "可以檢視此專案的工作項、提出建議，並推進、交接階段。進行期間會在工作項中留下進度。無法使用訊息。"
     }
   ],
   "settings.devAccess.projectHint": [
@@ -2795,7 +2795,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "可以檢視此專案的工作項，並推進、交接階段。無法使用訊息。"
+      "value": "可以檢視此專案的工作項，並推進、交接階段。進行期間會在工作項中留下進度。無法使用訊息。"
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -2852,6 +2852,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "載入中"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "試著對工具說「處理下一個工作項」。"
     }
   ],
   "settings.devAccess.secretValueLabel": [

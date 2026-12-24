@@ -2763,7 +2763,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "Puede ver las tareas de este proyecto, sugerir otras nuevas y avanzar sus etapas. No puede usar mensajes."
+      "value": "Puede ver las tareas de este proyecto, sugerir otras nuevas y avanzar sus etapas. Va dejando el avance en la tarea. No puede usar mensajes."
     }
   ],
   "settings.devAccess.projectHint": [
@@ -2799,7 +2799,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "Puede ver las tareas de este proyecto y avanzar sus etapas. No puede usar mensajes."
+      "value": "Puede ver las tareas de este proyecto y avanzar sus etapas. Va dejando el avance en la tarea. No puede usar mensajes."
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -2856,6 +2856,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cargando"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "Dile a tu herramienta: «Haz el siguiente trabajo»."
     }
   ],
   "settings.devAccess.secretValueLabel": [

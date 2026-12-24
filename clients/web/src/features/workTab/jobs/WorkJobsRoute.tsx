@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { LayoutGrid, ListChecks, SquareTerminal, Table2 } from "lucide-react";
+import { ArrowLeft, LayoutGrid, ListChecks, SquareTerminal, Table2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import type { SharedWorkSession } from "@momo/core/lib/api";
 import { uuidEq } from "@momo/core/lib/api";
@@ -54,6 +54,7 @@ import { cn } from "@/design/lib/cn";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { JobPrLink } from "./WorkJobParts";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -153,7 +154,8 @@ function useMinuteNow(): number {
   return now;
 }
 
-export function WorkJobsRoute() {
+/** `besideProjects`: 「업무」가 프로젝트 화면인 공간(#8202)에서 이 화면은 거기서 온 「채널 업무」다. 두 화면의 제목이 같지 않고, 돌아가는 길이 있다. */
+export function WorkJobsRoute({ besideProjects = false }: { besideProjects?: boolean } = {}) {
   const { workspaceId, session, realtime, connStatus } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
@@ -586,11 +588,16 @@ export function WorkJobsRoute() {
 
   return (
     <div className="@container/jobs flex min-w-0 flex-1 flex-col" data-testid="work-jobs-route" data-filter={filter} data-view={view}>
-      <header className="work-jobs-toolbar flex shrink-0 items-center gap-2 border-b border-line px-4">
+      <header data-back={besideProjects ? "" : undefined} className="work-jobs-toolbar flex shrink-0 items-center gap-2 border-b border-line px-4">
         <SidebarDrawerToggle />
+        {besideProjects ? (
+          <IconButton size="sm" label={formatMessage("workItems.project.back")} tooltipSide="bottom" className="tap-target text-ink-muted" onClick={() => navigate("/work")}>
+            <ArrowLeft aria-hidden="true" />
+          </IconButton>
+        ) : null}
         <h1 className="flex min-w-0 items-center gap-2 text-title font-bold text-ink">
-          <ListChecks aria-hidden className="size-4 shrink-0 text-icon" />
-          <span className="truncate">{formatMessage("workItems.nav.title")}</span>
+          {besideProjects ? null : <ListChecks aria-hidden className="size-4 shrink-0 text-icon" />}
+          <span className="truncate">{formatMessage(besideProjects ? "workItems.project.channelWork" : "workItems.nav.title")}</span>
         </h1>
         {hasData && (
           <span

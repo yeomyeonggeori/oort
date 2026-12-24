@@ -30,11 +30,13 @@ import {
   AccessibilityInfo,
   FlatList,
   Image,
+  Keyboard,
   Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type RefreshControlProps,
 } from 'react-native';
@@ -87,6 +89,7 @@ import {
   inboxChipCount,
   inboxTabsFor,
   isMailboxViewTab,
+  keepPlaces,
   partitionMessagesByDay,
   partitionTodoItems,
   sliceDoneTodoItems,
@@ -263,6 +266,7 @@ export default function InboxScreen({
   initialConfirmApprovalId?: string;
 }): React.JSX.Element {
   const clearance = useTabBarClearance();
+  const {height: windowHeight} = useWindowDimensions();
   const styles = useStyles(buildStyles);
   const {member, workspaceId} = useSession();
   const directoryQuery = useDirectory(workspaceId);
@@ -484,6 +488,14 @@ export default function InboxScreen({
     });
   }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.rows]);
 
+  // 답하는 동안에는 줄의 자리를 지킨다(#8202). 그 사이 온 줄은 아래에 서고 수만 바뀌며, 답하거나 취소하면 새것부터의 차례로 돌아간다.
+  const [asking, setAsking] = useState<{count: number; places: readonly string[]} | null>(null);
+  const places = asking?.places ?? null;
+  const mailboxTodo = useMemo(() => {
+    const all = keepPlaces(mailboxTodoPartition.active, places);
+    return {all, shown: tab === 'all' ? all.slice(0, TODO_ALL_PREVIEW_CAP) : all};
+  }, [mailboxTodoPartition.active, places, tab]);
+
   const mailboxMessages = useMemo(
     () => mailboxShown.filter(entry => entry.kind !== 'task'),
     [mailboxShown],
@@ -497,21 +509,21 @@ export default function InboxScreen({
   const mailboxBlocks = useMemo<MailboxListBlock[]>(() => {
     if (!mailboxActive) return [];
     const blocks: MailboxListBlock[] = [];
-    const todoActive = mailboxTodoPartition.active;
+    const todoCount = mailboxTodo.all.length;
 
     if (tab === 'all') {
-      if (todoActive.length > 0) {
+      if (todoCount > 0) {
         blocks.push({
           kind: 'todo-well',
           key: 'section:todo',
-          totalCount: todoActive.length,
-          items: todoActive.slice(0, TODO_ALL_PREVIEW_CAP),
+          totalCount: todoCount,
+          items: mailboxTodo.shown,
           showSeeAll: hasTodoChip,
         });
       }
       const today = dayGroups?.today ?? [];
       const earlier = dayGroups?.earlier ?? [];
-      if (todoActive.length > 0 && today.length === 0 && earlier.length === 0) {
+      if (todoCount > 0 && today.length === 0 && earlier.length === 0) {
         blocks.push({kind: 'quiet-messages', key: 'section:quiet'});
       }
       if (today.length > 0) {
@@ -539,12 +551,12 @@ export default function InboxScreen({
       return blocks;
     }
 
-    if (tab === 'unread' && todoActive.length > 0) {
+    if (tab === 'unread' && todoCount > 0) {
       blocks.push({
         kind: 'todo-well',
         key: 'section:todo',
-        totalCount: todoActive.length,
-        items: todoActive,
+        totalCount: todoCount,
+        items: mailboxTodo.shown,
         showSeeAll: hasTodoChip,
       });
     }
@@ -554,7 +566,7 @@ export default function InboxScreen({
     return blocks;
   }, [
     mailboxActive,
-    mailboxTodoPartition.active,
+    mailboxTodo,
     tab,
     hasTodoChip,
     dayGroups,
@@ -584,10 +596,21 @@ export default function InboxScreen({
     confirmations.rows,
   ]);
 
+  const todoTabActive = useMemo(() => keepPlaces(todoTabPartition.active, places), [todoTabPartition.active, places]);
+  const placesRef = useRef<readonly InboxTodoEntry[]>([]);
+  placesRef.current = mailboxActive ? mailboxTodo.all : todoTabActive;
+  const onAsking = useCallback((on: boolean) => {
+    const now = placesRef.current.map(todo => todo.key);
+    setAsking(was => {
+      const count = (was?.count ?? 0) + (on ? 1 : -1);
+      return count <= 0 ? null : {count, places: on ? now : (was?.places ?? now)};
+    });
+  }, []);
+
   const todoTabBlocks = useMemo<TodoTabBlock[]>(() => {
     const blocks: TodoTabBlock[] = [];
-    if (todoTabPartition.active.length > 0) {
-      blocks.push({kind: 'active', key: 'todo:active', items: todoTabPartition.active});
+    if (todoTabActive.length > 0) {
+      blocks.push({kind: 'active', key: 'todo:active', items: todoTabActive});
     }
     if (todoTabPartition.settled.length > 0) {
       const doneSlice = sliceDoneTodoItems(todoTabPartition.settled, doneVisibleLimit);
@@ -600,7 +623,7 @@ export default function InboxScreen({
       });
     }
     return blocks;
-  }, [todoTabPartition, doneVisibleLimit]);
+  }, [todoTabActive, todoTabPartition.settled, doneVisibleLimit]);
 
   const feed: Feed =
     filter === 'needs-action' ? needsAction : filter === 'agents' ? agentFeed : mentions;
@@ -699,9 +722,10 @@ export default function InboxScreen({
     if (wasActiveRef.current) return;
     wasActiveRef.current = true;
     void refreshMailbox();
+    void refetchConfirmations();
     if (feedStateRef.current.isLoading || feedStateRef.current.absent) return;
     invalidateLedgers();
-  }, [active, invalidateLedgers, refreshMailbox]);
+  }, [active, invalidateLedgers, refetchConfirmations, refreshMailbox]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -724,9 +748,17 @@ export default function InboxScreen({
   );
 
   const invalidateApprovals = useInvalidateApprovals();
-  const [receipts, setReceipts] = useState<{id: string; note: string}[]>([]);
+  const [receipts, setReceipts] = useState<{id: string; note: string; title?: string}[]>([]);
+  /** 마지막으로 연 물음. 답하면 비운다: 그 사이 다른 물음을 열었으면 새 영수증이 그 자리를 빼앗지 않는다. */
+  const askingRef = useRef<string | null>(null);
+  /** 쓰다 만 수정 요청의 까닭(`stepId` → 글). 칩을 옮겼다 와도 남고, 정해지면 버린다. */
+  const reasonsRef = useRef(new Map<string, string>());
+  const stopAsking = useCallback((id: string) => {
+    if (askingRef.current === id) askingRef.current = null;
+  }, []);
   const onDecided = useCallback(
     (approvalId: string, outcome: DecisionOutcome) => {
+      stopAsking(approvalId);
       confirmScrollOffsetsRef.current.delete(approvalId);
       const note = decisionReceiptCopy(outcome, formatMessage);
       setReceipts(previous => [
@@ -736,31 +768,37 @@ export default function InboxScreen({
       AccessibilityInfo.announceForAccessibility(note);
       invalidateApprovals();
     },
-    [formatMessage, invalidateApprovals],
+    [formatMessage, invalidateApprovals, stopAsking],
   );
   const onConfirmed = useCallback(
-    (stepId: string, note: string) => {
-      setReceipts(previous => [...previous.filter(entry => entry.id !== stepId), {id: stepId, note}]);
-      AccessibilityInfo.announceForAccessibility(note);
+    (stepId: string, note: string, title: string) => {
+      stopAsking(stepId);
+      reasonsRef.current.delete(stepId);
+      setReceipts(previous => [...previous.filter(entry => entry.id !== stepId), {id: stepId, note, title}]);
+      AccessibilityInfo.announceForAccessibility([title, note].join(', '));
       void refetchConfirmations();
     },
-    [refetchConfirmations],
+    [refetchConfirmations, stopAsking],
   );
-  // 업무의 「수정 요청」을 쓰는 동안 단추 줄까지 자판 위로 올린다(#8202). 목록이 스스로 하는 것은 글 칸까지다.
-  const revealAboveKeyboard = useCallback(
-    (bottom: number, keyboardTop: number) => {
-      const hidden = bottom + space.sm - keyboardTop;
+  // 업무에 답하는 물음이 서면 단추 줄까지 보이게 올린다(#8202). 자판이 서 있으면 그 위로, 아니면 아래 막대 위로.
+  const revealAnswer = useCallback(
+    (stepId: string, bottom: number) => {
+      askingRef.current = stepId;
+      const keyboardTop = Keyboard.isVisible() ? Keyboard.metrics()?.screenY : undefined;
+      const hidden = bottom + space.sm - (keyboardTop ?? windowHeight - clearance);
       if (hidden <= 0) return;
       const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
       activeList?.scrollToOffset({offset: scrollOffsetRef.current + hidden, animated: true});
     },
-    [mailboxActive],
+    [clearance, mailboxActive, windowHeight],
   );
   const onConfirmOpen = useCallback((approvalId: string) => {
+    askingRef.current = approvalId;
     confirmScrollOffsetsRef.current.set(approvalId, scrollOffsetRef.current);
   }, []);
   const onConfirmCancel = useCallback(
     (approvalId: string, collapsedHeight: number) => {
+      stopAsking(approvalId);
       const savedOffset = confirmScrollOffsetsRef.current.get(approvalId);
       confirmScrollOffsetsRef.current.delete(approvalId);
       const currentOffset = scrollOffsetRef.current;
@@ -776,21 +814,14 @@ export default function InboxScreen({
         activeList?.scrollToOffset({offset: targetOffset, animated: false});
       }
     },
-    [mailboxActive],
+    [mailboxActive, stopAsking],
   );
-  const dismissReceipt = useCallback((approvalId: string) => {
-    setReceipts(previous => previous.filter(entry => entry.id !== approvalId));
-  }, []);
 
-  // 현재 보이는 탭의 승인 줄에 묶인 영수증은 줄 자리에, 줄이 사라졌으면 위쪽 알림으로 올린다.
+  // 현재 보이는 탭의 승인 줄에 묶인 영수증은 줄 자리에, 줄이 사라졌으면 목록 맨 위의 알림으로 올린다.
   const visibleApprovalIds = useMemo(() => {
     const ids = new Set<string>();
     if (tab === 'all' || tab === 'unread') {
-      const visibleTodos =
-        tab === 'all'
-          ? mailboxTodoPartition.active.slice(0, TODO_ALL_PREVIEW_CAP)
-          : mailboxTodoPartition.active;
-      for (const todo of visibleTodos) {
+      for (const todo of mailboxTodo.shown) {
         if (todo.kind === 'approval' && todo.item.approvalId !== undefined) {
           ids.add(todo.item.approvalId);
         }
@@ -805,10 +836,31 @@ export default function InboxScreen({
       if (tab === 'needs-action') for (const row of confirmations.rows) ids.add(row.stepId);
     }
     return ids;
-  }, [tab, mailboxActive, mailboxTodoPartition.active, feed.items, confirmations.rows]);
+  }, [tab, mailboxActive, mailboxTodo.shown, feed.items, confirmations.rows]);
 
-  const orphanReceipts = receipts.filter(
-    entry => !visibleApprovalIds.has(entry.id),
+  // 마지막 하나만 선다. 목록 안에 서서 함께 움직이고, 그 위에서 당겨도 새로고침된다. 목록이 없는 자리(읽는 중 · 못 읽음)에서는 그 위에 선다.
+  const orphanReceipt = receipts.filter(entry => !visibleApprovalIds.has(entry.id)).at(-1);
+  const receiptNotice = orphanReceipt === undefined ? null : (
+    <NoticeBlock
+      headline={orphanReceipt.note}
+      detail={orphanReceipt.title}
+      // 가려져 있던 앞의 것이 다시 서지 않게 함께 치운다.
+      onDismiss={() => setReceipts(previous => previous.filter(entry => visibleApprovalIds.has(entry.id)))}
+      testID="inbox-decision-note"
+    />
+  );
+  // 아래쪽 줄에 답하면 목록이 내려가 있다. 줄이 사라지고 영수증이 맨 위에 설 때 그것이 보이게 올린다.
+  const orphanId = orphanReceipt?.id;
+  useEffect(() => {
+    if (orphanId === undefined || askingRef.current !== null) return;
+    const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
+    activeList?.scrollToOffset({offset: 0, animated: true});
+  }, [orphanId, mailboxActive]);
+  const underReceipt = (state: React.JSX.Element | null) => (
+    <>
+      {receiptNotice}
+      {state}
+    </>
   );
 
   // 한 승인 행의 결정 컨트롤. 전체(all) · 안 읽음(unread) · 처리할 일(needs-action) 양쪽에서
@@ -879,6 +931,7 @@ export default function InboxScreen({
           }
           onConfirmOpen={() => onConfirmOpen(approvalId)}
           onConfirmCancel={collapsedHeight => onConfirmCancel(approvalId, collapsedHeight)}
+          onAsking={onAsking}
           onSettled={outcome => onDecided(approvalId, outcome)}
           testIDPrefix={`inbox-approval-${approvalId}`}
         />
@@ -888,6 +941,7 @@ export default function InboxScreen({
       approvalsProvided,
       formatMessage,
       initialConfirmApprovalId,
+      onAsking,
       onConfirmCancel,
       onConfirmOpen,
       onDecided,
@@ -929,8 +983,12 @@ export default function InboxScreen({
             nowMs={nowMs}
             online={online}
             receipt={receipts.find(entry => entry.id === stepId)?.note}
-            onSettled={note => onConfirmed(stepId, note)}
-            onReveal={revealAboveKeyboard}
+            onSettled={note => onConfirmed(stepId, note, todo.row.title)}
+            onReveal={bottom => revealAnswer(stepId, bottom)}
+            onCancel={() => stopAsking(stepId)}
+            onAsking={onAsking}
+            draft={reasonsRef.current.get(stepId)}
+            onDraft={reason => reasonsRef.current.set(stepId, reason)}
           />
         );
       }
@@ -992,6 +1050,7 @@ export default function InboxScreen({
       markTeamMemoryNoticeRead,
       member.id,
       nowMs,
+      onAsking,
       onConfirmed,
       onOpenConversation,
       onOpenTeamMemoryGrants,
@@ -999,7 +1058,8 @@ export default function InboxScreen({
       online,
       receipts,
       renderDecision,
-      revealAboveKeyboard,
+      revealAnswer,
+      stopAsking,
     ],
   );
 
@@ -1071,15 +1131,6 @@ export default function InboxScreen({
         />
       ) : null}
 
-      {orphanReceipts.map(entry => (
-        <NoticeBlock
-          key={entry.id}
-          headline={entry.note}
-          onDismiss={() => dismissReceipt(entry.id)}
-          testID="inbox-decision-note"
-        />
-      ))}
-
       <ShellConnectionStrip />
 
       {!online ? (
@@ -1112,16 +1163,17 @@ export default function InboxScreen({
       {mailboxActive ? (
         // 로딩·오류는 **이 칩에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 서버 경로가
         // 합쳐 둔 승인이 다른 칩(DM·스레드)의 로딩·오류를 가린다 — 그 칩은 승인을 담지 않는다(#5116).
-        (mailbox.isLoading || confirmsPending) && !mailboxHasRows ? (
-          <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
-        ) : (mailbox.error || confirmsFailed) && !mailboxHasRows ? (
+        (mailbox.isLoading || confirmsPending) && !mailboxHasRows ? underReceipt(
+          <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />,
+        ) : (mailbox.error || confirmsFailed) && !mailboxHasRows ? underReceipt(
           <ErrorState
             headline={formatMessage('inbox.route.phoneLoadFailed')}
             onRetry={refetchCurrent}
             testID="inbox-error"
-          />
+          />,
         ) : !mailboxHasRows ? (
           <InboxEmptyState
+            receipt={receiptNotice}
             headline={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).headlineKey)}
             detail={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).detailKey)}
             refreshControl={refreshControl}
@@ -1133,7 +1185,7 @@ export default function InboxScreen({
             ref={mailboxListRef}
             data={mailboxBlocks}
             keyExtractor={block => block.key}
-            ListHeaderComponent={
+            ListHeaderComponent={underReceipt(
               visibleMentionRenotify !== null ? (
                 <MentionRenotifySection
                   view={visibleMentionRenotify}
@@ -1142,8 +1194,8 @@ export default function InboxScreen({
                   locale={locale}
                   onPress={() => openMentionRenotify(visibleMentionRenotify)}
                 />
-              ) : null
-            }
+              ) : null,
+            )}
             renderItem={({item: block}) => {
               if (block.kind === 'todo-well') {
                 return (
@@ -1242,22 +1294,23 @@ export default function InboxScreen({
           />
         )
       ) : filter === 'needs-action' ? (
-        (needsAction.isLoading || confirmsPending) && !todoTabHasRows ? (
-          <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
-        ) : panelSurface !== null && needsAction.absent && !todoTabHasRows ? (
+        (needsAction.isLoading || confirmsPending) && !todoTabHasRows ? underReceipt(
+          <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />,
+        ) : panelSurface !== null && needsAction.absent && !todoTabHasRows ? underReceipt(
           <NoticeBlock
             headline={serverSurface(panelSurface).absentReason}
             detail={serverSurface(panelSurface).fallback}
             testID="inbox-unavailable"
-          />
-        ) : (needsAction.error || confirmsFailed) && !todoTabHasRows ? (
+          />,
+        ) : (needsAction.error || confirmsFailed) && !todoTabHasRows ? underReceipt(
           <ErrorState
             headline={formatMessage('inbox.route.phoneLoadFailed')}
             onRetry={refetchCurrent}
             testID="inbox-error"
-          />
+          />,
         ) : !todoTabHasRows ? (
           <InboxEmptyState
+            receipt={receiptNotice}
             headline={formatMessage(EMPTY_KEYS['needs-action'].headlineKey)}
             detail={formatMessage(EMPTY_KEYS['needs-action'].detailKey)}
             refreshControl={refreshControl}
@@ -1268,6 +1321,7 @@ export default function InboxScreen({
           <FlatList
             ref={todoListRef}
             data={todoTabBlocks}
+            ListHeaderComponent={receiptNotice}
             keyExtractor={block => block.key}
             renderItem={({item: block}) =>
               block.kind === 'active' ? (
@@ -1318,22 +1372,23 @@ export default function InboxScreen({
             testID="inbox-list"
           />
         )
-      ) : feed.isLoading && feed.items.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
-        <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
-      ) : panelSurface !== null && feed.absent && feed.items.length === 0 ? (
+      ) : feed.isLoading && feed.items.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? underReceipt(
+        <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />,
+      ) : panelSurface !== null && feed.absent && feed.items.length === 0 ? underReceipt(
         <NoticeBlock
           headline={serverSurface(panelSurface).absentReason}
           detail={serverSurface(panelSurface).fallback}
           testID="inbox-unavailable"
-        />
-      ) : feed.error && feed.items.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
+        />,
+      ) : feed.error && feed.items.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? underReceipt(
         <ErrorState
           headline={formatMessage('inbox.route.phoneLoadFailed')}
           onRetry={feed.refetch}
           testID="inbox-error"
-        />
+        />,
       ) : filteredMentionItems.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
         <InboxEmptyState
+          receipt={receiptNotice}
           headline={formatMessage(EMPTY_KEYS[filter].headlineKey)}
           detail={formatMessage(EMPTY_KEYS[filter].detailKey)}
           refreshControl={refreshControl}
@@ -1344,7 +1399,7 @@ export default function InboxScreen({
         <FlatList
           data={filteredMentionItems}
           keyExtractor={item => item.key}
-          ListHeaderComponent={
+          ListHeaderComponent={underReceipt(
             filter === 'mentions' && visibleMentionRenotify !== null ? (
               <MentionRenotifySection
                 view={visibleMentionRenotify}
@@ -1353,8 +1408,8 @@ export default function InboxScreen({
                 locale={locale}
                 onPress={() => openMentionRenotify(visibleMentionRenotify)}
               />
-            ) : null
-          }
+            ) : null,
+          )}
           renderItem={({item}) => (
             <FeedRow
               item={item}
@@ -1386,12 +1441,15 @@ export default function InboxScreen({
 
 /** P1-A3 빈 상태(시안 `.empty`): 56pt 타일 · 17/22 제목 · 13/18 설명, 당겨서 새로고침 유지. */
 function InboxEmptyState({
+  receipt,
   headline,
   detail,
   refreshControl,
   scrollProps,
   testID,
 }: {
+  /** 방금 정해진 것. 맨 위에 서고 함께 당겨진다. */
+  receipt: React.ReactNode;
   headline: string;
   detail: string;
   refreshControl: React.ReactElement<RefreshControlProps>;
@@ -1402,19 +1460,22 @@ function InboxEmptyState({
   return (
     <ScrollView
       alwaysBounceVertical
-      contentContainerStyle={[styles.emptyScroll, PULL_FILL]}
+      contentContainerStyle={PULL_FILL}
       refreshControl={refreshControl}
       {...scrollProps}
       testID={testID}>
-      <View style={styles.emptyTile} accessibilityElementsHidden>
-        <Image
-          source={SHELL_ICONS.inbox}
-          style={styles.emptyTileIcon}
-          accessibilityElementsHidden
-        />
+      {receipt}
+      <View style={styles.empty}>
+        <View style={styles.emptyTile} accessibilityElementsHidden>
+          <Image
+            source={SHELL_ICONS.inbox}
+            style={styles.emptyTileIcon}
+            accessibilityElementsHidden
+          />
+        </View>
+        <Sentence style={styles.emptyHeadline}>{headline}</Sentence>
+        <Sentence style={styles.emptyDetail}>{detail}</Sentence>
       </View>
-      <Sentence style={styles.emptyHeadline}>{headline}</Sentence>
-      <Sentence style={styles.emptyDetail}>{detail}</Sentence>
     </ScrollView>
   );
 }
@@ -1837,7 +1898,7 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.label,
       color: color.textMuted,
     },
-    emptyScroll: {
+    empty: {
       alignItems: 'center',
       paddingTop: FEED_ROW.emptyPadTop,
       paddingHorizontal: FEED_ROW.emptyPadX,

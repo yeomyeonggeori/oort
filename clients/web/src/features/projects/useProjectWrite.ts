@@ -57,6 +57,8 @@ export function useProjectWrite(workspaceId: string, projectId: string) {
       if (!offline) {
         void client.invalidateQueries({ queryKey: oneKey });
         void client.invalidateQueries({ queryKey: listKey });
+        // 맡는 쪽을 바꾸면 쥔 것이 놓이고, 사람을 넣고 빼면 그 사람의 업무가 막히거나 풀린다. 신호가 끊긴 화면에도 남지 않게 함께 읽는다.
+        void client.invalidateQueries({ queryKey: projectQueryKeys.work(workspaceId, projectId) });
       }
     }
   };

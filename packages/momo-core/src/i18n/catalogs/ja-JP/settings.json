@@ -1147,6 +1147,7 @@
   "settings.devAccess.projectLost": "このプロジェクトはもう使えません。選び直してください。",
   "settings.devAccess.projectsFailed": "プロジェクトを読み込めませんでした。",
   "settings.devAccess.pickTool": "どのツールで使うか選んでください。",
-  "settings.devAccess.projectReportHint": "このプロジェクトの業務を見て、担当の段階を進めて引き継ぎます。メッセージは使えません。",
-  "settings.devAccess.projectAllHint": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。メッセージは使えません。"
+  "settings.devAccess.projectReportHint": "このプロジェクトの業務を見て、担当の段階を進めて引き継ぎます。進めている間、進み具合を業務に残します。メッセージは使えません。",
+  "settings.devAccess.projectAllHint": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。進めている間、進み具合を業務に残します。メッセージは使えません。",
+  "settings.devAccess.sayNext": "ツールに「次の業務をやって」と伝えてみてください。"
 }

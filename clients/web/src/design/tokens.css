@@ -220,6 +220,18 @@
    * 스크림은 색이 아니라 방향이다: 어느 스킴에서든 뒤를 어둡게 한다. */
   --glass: light-dark(rgba(255,254,252,.74), rgba(32,35,43,.72));
   --glass-line: light-dark(rgba(255,255,255,.7), rgba(255,255,255,.07));
+  /* 맑은 유리 (#8126 B, owner 2026-12-24). 대화 위에 뜨는 작은 면(머리 알약 · 입력칸 · 줄 도구 막대 · 이동 알약 · 서식 막대)의 재료다.
+   * 색은 테마의 유리 하나(`--glass`: 폰 하단 줄 · 폰 찾기 알약과 같은 core 역할)에서 덜어 낸다(밝게 .52 · 어둡게 .70). 테마를 바꾸면
+   * 같이 바뀐다. 테(`-rim`)는 빛 받은 안쪽 가는 선 셋 + 바깥 가는 선 + 아래 그림자다. 입력칸은 글을 쓰는 면이라 더 짙다(`-field`). */
+  --glass-clear: light-dark(color-mix(in srgb, var(--glass) 70%, transparent), color-mix(in srgb, var(--glass) 97%, transparent));
+  --glass-clear-field: color-mix(in srgb, var(--surface) 76%, transparent);
+  --glass-clear-rim:
+    inset 0 0 0 .5px light-dark(rgba(255,255,255,.7), rgba(255,255,255,.18)),
+    inset 0 1.2px .6px -.2px light-dark(rgba(255,255,255,.95), rgba(255,255,255,.34)),
+    inset 0 -1px .6px -.4px light-dark(rgba(255,255,255,.35), rgba(255,255,255,.08)),
+    0 0 0 .5px light-dark(rgba(40,30,20,.12), rgba(0,0,0,.5)),
+    0 8px 24px -8px light-dark(rgba(40,30,20,.24), rgba(0,0,0,0)),
+    0 10px 28px -8px light-dark(rgba(0,0,0,0), rgba(0,0,0,.7));
   --scrim: light-dark(rgba(20,18,16,.34), rgba(0,0,0,.55));
   /* 이미지 라이트박스 무대 (#4751, 웹 값: core 역할이 아니다). 블러된 앱이 창 전체의 무대이고, 이 값은 사진이 잘 보이게 그
    * 블러 위에 까는 옅은 어둠이다. 다이얼로그 공용 스크림(`--scrim`)이 이미 뒤를 어둡게 하므로 **그 위에 한 겹 더**다
@@ -764,6 +776,9 @@
   --spacing-menu-two-line: 44px;
   --spacing-tooltip-reason: 228px;
   --spacing-composer-banner: 36px;
+  /* 맑은 유리 알약의 안쪽 여백 (#8126). 유리는 테두리가 없으므로 앞 판의 1px 테두리 몫을 여백이 진다: 막대 42 = 5 + 32 + 5, 이동 알약 좌우 13. */
+  --spacing-float-bar: 5px;
+  --spacing-float-pill: 13px;
   --spacing-pane: 320px; /* thread panel, command list */
   --spacing-pane-md: 512px; /* the overlay measure: dialog panel, ⌘K palette */
   /* 달력과 30분 시각 목록을 나란히 싣는 대화 상자 폭 (시안 7 D7 · #6492). 안쪽 24 × 2 = 48과
@@ -771,6 +786,7 @@
    * pane-md(512)와 pane-lg(640) 사이의 시안 확정 값이라 이름을 준다. */
   --spacing-pane-calendar: 560px;
   --spacing-pane-ask: 600px; /* ⌘K 「찾거나 시키기」 칸 (확정 시안 「가」, #8125): 답과 승인 카드가 이 안에 선다 */
+  --spacing-conversation-card: 620px; /* 대화 안 제안 · 결과 · 링크 카드의 폭 (#8126 B) */
   --spacing-pane-lg: 640px; /* agent card measure: a card is not a banner */
 
   /* 달력 날 칸과 30분 시각 목록 높이 (시안 7 D7 · #6492). 36px는 7열 격자가 252px에 들어가면서
@@ -1448,10 +1464,10 @@
   font-size: var(--text-code);
   line-height: var(--text-code--line-height);
 }
-/* 폰 폭에서 44로 커진 두 글자 단추가 동그라미가 되지 않게 폭을 준다. */
+/* 폰 폭에서 44로 커진 두 글자 단추가 동그라미가 되지 않게 폭을 준다. 좁은 칸에서 얼굴만 남는 단추(`data-narrow-face`)는 글자가 없어 44로 둔다. */
 @utility button-width-floor {
   @media (width < 600px) {
-    &.tap-target {
+    &.tap-target:not([data-narrow-face]) {
       min-inline-size: calc(var(--tap-target) * 1.5);
     }
   }
@@ -1603,6 +1619,35 @@
     border-color: var(--line-strong);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+}
+
+/* 맑은 유리 (#8126 B). `glass`가 창 뒤를 비치는 셸 면이라면 이것은 대화 위에 뜨는 작은 면이다: 흐림이 얕고(12) 테가 빛을 받는다.
+ * 물러나는 규칙은 `glass`와 같다: 블러가 없으면 94%, 투명도 줄이기는 불투명, 고대비는 불투명 + 3:1 선. 강제 색 모드는 그림자를 지우므로
+ * 진짜 선을 준다. 머리 알약 · 입력칸 · `toolbar-float`가 이 하나를 입는다. 새로 띄우는 면도 여기서 가져간다. */
+@utility glass-clear {
+  border: 0;
+  background-color: var(--glass-clear);
+  box-shadow: var(--glass-clear-rim);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5);
+  backdrop-filter: blur(12px) saturate(1.5);
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: color-mix(in srgb, var(--surface) 94%, transparent);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (prefers-contrast: more) {
+    background-color: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    border: 1px solid;
   }
 }
 
@@ -1827,18 +1872,17 @@
      * (`route-region` · `chat-region` · `thread-pane`)을 사이드바 열에도 적용한 것이다. 600 문턱(`MOBILE_SHELL_QUERY`)은
      * 열이 240이던 때의 값이지만 건드리지 않는다: 옮기면 `@media (width < 600px)` 블록 전부와 JS가 함께 움직인다.
      * 새 문턱(630)도 만들지 않는다: 미디어 쿼리는 `var()`를 읽지 못해 파생값이 조용히 틀린다(`thread-pane` 주석).
-     * 아래 `min()`은 문턱 없이 이어진다: 630px 이상에서는 324 그대로이고, 600px에서 294(레일 56 + 목록 열 238)다.
+     * 아래 `min()`은 문턱 없이 이어진다: 632px 이상에서는 324 그대로이고, 600px에서 292(레일 56 + 목록 열 236)다.
      *
-     * 306 = 컴포저 입력 바닥 240 + 판 오른쪽 인셋 8 + 입력 상자 밖의 58(폼 좌우 24×2 + 카드 안쪽 4×2 + 카드 테두리
-     * 1×2). 컴포저 크롬이 움직이면 이 숫자도 함께 움직인다: gate:work-panel `narrow-shell-*`이 렌더된 컴포저 폭으로 잰다.
-     * 목록 열은 `--spacing-pane-sm`(192)을 지킨다(창 600 이상이면 238).
+     * 308 = 컴포저 입력 바닥 240 + 판 오른쪽 인셋 8 + 입력 상자 밖의 60(폼 좌우 24×2 + 카드 안쪽 6×2, #8126). 컴포저 크롬이 움직이면 이 숫자도 함께 움직인다: gate:work-panel `narrow-shell-*`이 렌더된 컴포저 폭으로 잰다.
+     * 목록 열은 `--spacing-pane-sm`(192)을 지킨다(창 600 이상이면 236).
      *
      * `100vw`인 이유: 값이 길이로 풀려야 접힘 전환(`useSidebarCollapsePaint`가 `grid-template-columns`의
      * transitionend를 기다린다)이 그대로 돈다. 셸이 곧 창이다. 루트의 `--w-sidebar`(324)는 그대로이고, 이 선언은 셸에서만
      * 그것을 덮는다: 아래 격자 열과 「내 작업」의 띠 폭(`--shell-band-w`)이 같은 실제 폭을 읽는다. */
     --w-sidebar: min(
       calc(var(--spacing-rail) + var(--w-sidebar-list)),
-      calc(100vw - 306px)
+      calc(100vw - 308px)
     );
 
     /* 창 바닥 (DS2-6 #2718, 시안 A `.a-win`). 창 전체가 그라데이션이고, 사이드바는
@@ -2684,12 +2728,14 @@
 /* 본문 머리 (시안 `.a-mhd`): 높이 60 · 좌 24 우 18 · 제목 17/800 · 토픽 13.5.
  * 폰 폭에서는 헤더가 서랍 토글과 제목 한 줄이라 예전 기하(좌우 16)다.
  *
- * 넓은 창(#4591, owner 2026-10-26): 아래 경계선을 걷고 `--head-edge` 그림자로 타임라인과 나눈다. 그림자는 머리
- * 아래로 드리우므로 머리가 뒤에 오는 형제(타임라인·배너)보다 위에 그려져야 한다. 층은 이름 있는 눈금의
- * `--layer-content-float`다(`z-10` 손기입 금지, `overlayLayers.test.ts`). 머리 안의 툴팁도 같은 층에 서서
- * 타임라인 위로 내려온다(머리 단추의 툴팁은 아래 방향, 판이 `overflow: clip`이라 위로는 못 나간다).
- * 고대비(`prefers-contrast: more`)에서는 그림자가 경계를 말하지 못하므로 3:1 선이 돌아온다. 폰 폭은 예전 그대로
- * 경계선이다. */
+ * 넓은 창(#8126 B, owner 2026-12-24): 머리는 띠가 아니라 떠 있는 맑은 유리 알약 셋이다 — 이름(`channel-head-main`), 단추 묶음
+ * (`head-group`), 혼자 선 단추(`head-control`). 전부 높이 40이고 판 위에서 12 떨어진다(머리 64). 대화는 그 뒤로 지나가고(`talk-bleed`),
+ * 위쪽은 판 색에서 투명으로 옅어져 알약 사이로 글이 읽히지 않는다. 바로 아래가 대화가 아니면(찾기 줄 · 배너) 그 띠는 서지 않는다.
+ * 머리 칸 자체는 누름을 받는다: 알약 사이의 흐린 글이 눌리지 않는다.
+ *
+ * 층은 이름 있는 눈금의 `--layer-content-float`다(`z-10` 손기입 금지, `overlayLayers.test.ts`). 머리 안의 툴팁도 같은 층에 서서
+ * 타임라인 위로 내려온다(머리 단추의 툴팁은 아래 방향, 판이 `overflow: clip`이라 위로는 못 나간다). 폰 폭은 예전 그대로 경계선이다.
+ * 스레드 판의 머리도 이 하나다. */
 @utility channel-head {
   gap: var(--spacing-3);
   padding-inline: var(--spacing-4);
@@ -2698,22 +2744,73 @@
   container: channel-head / inline-size;
 
   @media (width >= 600px) {
-    min-block-size: 60px;
-    padding-inline: var(--spacing-6) 18px;
+    min-block-size: 64px;
     position: relative;
     z-index: var(--layer-content-float);
     border-block-end: 0;
-    box-shadow: var(--head-edge);
 
-    @media (prefers-contrast: more) {
-      border-block-end: 1px solid var(--line-strong);
-      box-shadow: none;
+    /* 폰 폭의 여백 유틸리티(`py-row-fixed` · `gap-y-1`)를 이긴다. */
+    && {
+      padding-block: var(--spacing-3);
+      gap: var(--spacing-2);
+    }
+
+    &:has(+ .talk-bleed)::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 -14px;
+      --layer-fade: -1;
+      z-index: var(--layer-fade);
+      pointer-events: none;
+      background-image: var(--talk-head-fade, linear-gradient(var(--pane) calc(100% - 25px), transparent));
     }
 
     & [data-head-icon] svg {
       inline-size: 1.125rem;
       block-size: 1.125rem;
     }
+
+    & .head-group,
+    & .head-control {
+      @apply glass-clear;
+      block-size: var(--spacing-control-lg);
+      border-radius: 9999px;
+      color: var(--ink);
+    }
+    & .head-group {
+      padding-inline: var(--spacing-1);
+    }
+    & .head-control {
+      min-inline-size: var(--spacing-control-lg);
+      /* 누름 · 올림 · 켜짐은 유리 위에 얹는 한 겹이다. 단추의 면 클래스(`bg-accent-soft` 등)는 유리의 바탕에 진다. */
+      background-image: linear-gradient(var(--head-state, transparent), var(--head-state, transparent));
+
+      &[aria-pressed="true"] { --head-state: var(--accent-soft); }
+      &:not([aria-disabled="true"]):is(:hover, [data-state="open"]) { --head-state: var(--surface-hover); }
+      &:not([aria-disabled="true"]):active { --head-state: var(--surface-pressed); }
+    }
+    & .head-slot {
+      inline-size: var(--spacing-control-lg);
+      block-size: var(--spacing-control-lg);
+    }
+    & .head-control:not(.size-icon-button) {
+      padding-inline: var(--spacing-3);
+    }
+    & .head-grouped,
+    & .head-chip {
+      border-radius: 9999px;
+    }
+    & .head-grouped {
+      color: var(--ink);
+    }
+  }
+}
+/* 머리 알약 사이의 틈: 폰 폭 4, 넓은 창 8. */
+@utility channel-head-gap {
+  gap: var(--spacing-1);
+
+  @media (width >= 600px) {
+    gap: var(--spacing-2);
   }
 }
 
@@ -2748,6 +2845,71 @@
  * 있어야 한다: 손보정 없이 끄면 위쪽 줄이 자랄 때 읽던 줄이 그 높이만큼 밀린다(스레드 대조 실측 120px). */
 @utility timeline-scroller {
   overflow-anchor: none;
+  scroll-padding-block: var(--talk-clear-top, 0px) var(--talk-bottom, 0px);
+}
+
+/* 대화가 머리와 입력칸 뒤로 지나간다 (#8126 B, owner 2026-12-24). 목록 상자(대화의 `timeline-inset`, 스레드의 답글 상자)를 위아래로
+ * 떠 있는 것의 높이만큼 당기고 안쪽을 같은 만큼 채운다. 뼈대 · 빈 안내 · 실패 상자는 채운 안쪽에 그대로 서고, 스크롤하는 것만
+ * `talk-fill`로 끝까지 편다. 스크롤 끝의 빈칸(`talk-head-space` · `talk-foot-space`)이 같은 변수를 읽으므로 첫 줄과 마지막 줄은
+ * 떠 있는 것에 가리지 않고, 스크롤 거리 · 바닥 판정은 앞 판과 같은 값이다.
+ *
+ *   --talk-top · --talk-bottom   덮인 높이. **머리(입력칸)가 바로 이웃일 때만** 0이 아니다: 사이에 찾기 줄 · 배너 · 터미널이 서면 그
+ *                                쪽은 앞 판처럼 나뉜다. 높이는 `talkInsets.ts`가 재서 열에 적고, 재기 전 첫 그림은 아래 기본값이다.
+ *   --talk-clear-top             찾아간 글 · 안 읽은 줄 · 초점이 서는 첫 자리. 머리 아래로 옅어지는 띠(14)까지 비킨다.
+ *
+ * `isolation`: 목록 안에서 뜨는 것(줄 도구 막대)이 `--layer-content-float`를 써도 머리 알약 위로 올라오지 않는다. 폰 폭은 예전 그대로다. */
+@utility talk-bleed {
+  @media (width >= 600px) {
+    --talk-top: 0px;
+    --talk-clear-top: 0px;
+    --talk-bottom: 0px;
+    isolation: isolate;
+    margin-block: calc(-1 * var(--talk-top)) calc(-1 * var(--talk-bottom));
+    padding-block: var(--talk-top) var(--talk-bottom);
+
+    .channel-head + & {
+      --talk-top: var(--talk-head-size, 64px);
+      --talk-clear-top: calc(var(--talk-top) + var(--spacing-4));
+    }
+    &:has(+ [data-composer-shell]) {
+      --talk-bottom: var(--talk-foot-size, 122px);
+    }
+    /* 빈 작업 띠 칸(`composer-banner` 36)은 폼의 위 여백 8을 대신한다: 차이만큼 알약이 내려온다. 다른 줄이 함께 서 있으면 비키지 않는다. */
+    &:has(~ [data-composer-shell] > [data-dock-bare][data-state="idle"]) {
+      --talk-rail-idle: calc(var(--spacing-composer-banner) - var(--spacing-2));
+    }
+    &:has(~ [data-composer-shell] > :not([data-dock-bare], [data-dock-body], .sr-only)),
+    &:has(~ [data-composer-shell] > [data-dock-body] > :not([data-dock-bare], [data-composer-popover], .composer-card, .typing-line, .sr-only)) {
+      --talk-rail-idle: 0px;
+    }
+    /* 손가락 기기에만 보이는 길게 누르기 안내는 마우스 기기에서도 DOM에 있다. */
+    @media (hover: hover) {
+      &:has(+ .touch-only + [data-composer-shell]) {
+        --talk-bottom: var(--talk-foot-size, 122px);
+      }
+    }
+  }
+}
+@utility talk-fill {
+  block-size: calc(100% + var(--talk-top, 0px) + var(--talk-bottom, 0px));
+  margin-block-start: calc(-1 * var(--talk-top, 0px));
+}
+@utility talk-head-space {
+  block-size: var(--talk-top, 0px);
+}
+@utility talk-foot-space {
+  block-size: var(--talk-bottom, 0px);
+}
+/* 목록 맨 위에 떠 있는 실패 한 줄과 위 · 아래 이동 알약의 자리. 아래 알약은 입력 카드에서 12 위다(독의 위 여백 8 + 4). 작업 띠 칸(36)이
+ * 비어 있으면 그 칸 안으로 내려와 같은 12에 서고, 띠에 글이 서면 띠 위로 비킨다. */
+@utility talk-line-top {
+  inset-block-start: var(--talk-top, 0px);
+}
+@utility talk-pill-top {
+  inset-block-start: calc(var(--talk-top, 0px) + var(--spacing-2));
+}
+@utility talk-pill-bottom {
+  inset-block-end: max(var(--spacing-2), calc(var(--talk-bottom, 0px) + var(--spacing-1) - var(--talk-rail-idle, 0px)));
 }
 
 @utility channel-head-title {
@@ -2775,12 +2937,15 @@
 /* 본문 머리의 세 칸 (#4230). 머리(`channel-head`)는 `flex-wrap` 한 줄이 기본이고 안에 칸이 둘이다.
  * 판이 `overflow: clip`이라 머리 밖으로 밀린 컨트롤은 스크롤로도 닿지 않는다. 그래서 순서는 **컨트롤이 먼저, 제목이 나중**이다.
  *
- *   channel-head-main   서랍 단추(폰)·종류 아이콘·제목 칸. 기본 폭은 `min-content`: 지금 줄일 수 없는 것(단추·아이콘·틈)과
- *                       제목 칸의 바닥(아래)을 더한 값이다. 컨트롤 묶음이 그 옆에 못 서면 줄이 바뀌고, 서면 남는 폭을 전부 받는다.
- *   channel-head-body   제목(+핸들·토픽)이 서는 칸. 기본 폭과 `inline-size`가 0이라 **긴 이름·토픽의 글 폭이 윗 칸의 기본 폭을
- *                       부풀리지 못한다**(부풀리면 컨트롤이 밀리던 예전 결함이 그대로다). 바닥은 제목이 읽히는 최소 몫이다:
- *                       폰 폭(600 미만)은 3rem(말줄임표와 글자 두어 개), **넓은 창(600 이상)은 제목 글자 8자 몫**(`--text-heading` × 8,
- *                       글자 크기 설정을 따른다). 이보다 좁아져야 하면 제목을 더 깎는 대신 컨트롤 묶음이 아랫줄로 내려온다.
+ *   channel-head-main   서랍 단추(폰)·종류 아이콘·제목 칸. 컨트롤 묶음이 이 칸의 기본 폭 옆에 못 서면 줄이 바뀐다.
+ *                       폰 폭(600 미만)의 기본 폭은 `min-content`: 지금 줄일 수 없는 것(단추·아이콘·틈)과 제목 칸의 바닥(아래)을
+ *                       더한 값이고, 서면 남는 폭을 전부 받는다. **넓은 창(600 이상)은 이름 알약이다**(#8126 B): 기본 폭이 아이콘·틈·
+ *                       안쪽 여백 + **제목 글자 8자 몫**(`--text-heading` × 8, 글자 크기 설정을 따른다)이고, 거기서 제 글 폭까지만
+ *                       자란다(`max-content`). 짧은 이름은 제 글 폭이 기본 폭이다.
+ *   channel-head-body   제목(+핸들·토픽)이 서는 칸. 폰 폭은 기본 폭과 `inline-size`가 0이라 **긴 이름의 글 폭이 윗 칸의 기본 폭을
+ *                       부풀리지 못한다**(부풀리면 컨트롤이 밀리던 예전 결함이 그대로다). 바닥은 3rem(말줄임표와 글자 두어 개)이다.
+ *                       넓은 창은 윗 칸이 기본 폭을 직접 정하므로 이 칸은 알약 안쪽을 채우기만 한다. 8자 몫보다 좁아져야 하면 제목을
+ *                       더 깎는 대신 컨트롤 묶음이 아랫줄로 내려온다.
  *                       (#5206: 바닥이 3rem이던 때는 데스크탑 최소 창 근처 720~768에서 긴 이름이 53~101px로, 한글 서너 자만 남았다.)
  *   channel-head-tools  컨트롤 묶음. 안의 단추는 전부 `shrink-0`이라 줄지 않는다. 한 줄에 서면 그대로, 아랫줄로 내려오면 오른쪽 끝에
  *                       붙는다(`margin-inline-start: auto`). 아랫줄에서도 줄 폭보다 넓을 때만(폰 320, 판이 좁은 600대) 줄 폭으로 줄어
@@ -2790,6 +2955,24 @@
 @utility channel-head-main {
   flex: 1 1 min-content;
   min-inline-size: 0;
+
+  @media (width >= 600px) {
+    @apply channel-head-pill;
+    /* 58 = 안쪽 여백 32 + 종류 아이콘 18 + 틈 8. */
+    flex-basis: calc(var(--text-heading) * 8 + 58px);
+    max-inline-size: max-content;
+  }
+}
+/* 이름 알약의 면. 대화 머리는 이름 묶음 전체가, 스레드 판의 머리는 제목(`h2`)이 입는다. 폰 폭에서는 아무것도 하지 않는다. */
+@utility channel-head-pill {
+  @media (width >= 600px) {
+    @apply glass-clear;
+    display: flex;
+    align-items: center;
+    block-size: var(--spacing-control-lg);
+    padding-inline: 14px 18px;
+    border-radius: 9999px;
+  }
 }
 @utility channel-head-body {
   flex: 1 1 0;
@@ -2797,7 +2980,9 @@
   min-inline-size: 3rem;
 
   @media (width >= 600px) {
-    min-inline-size: calc(var(--text-heading) * 8);
+    flex-basis: auto;
+    inline-size: auto;
+    min-inline-size: 0;
   }
 }
 @utility channel-head-tools {
@@ -2813,10 +2998,12 @@
  *                        핸들이 `flex-wrap`으로 놓이고, 핸들이 칸 폭에 통째로 안 들어가면 둘째 줄로 가서 한 줄 높이(`overflow: hidden`)
  *                        밖으로 숨는다. 말줄임(`text-overflow`)은 쓸 수 없다: 크로미엄·웨빗 모두 줄 끝의 인라인 상자를 조각내 남긴다(실측).
  *                        숨은 핸들도 글(낭독)과 제목의 `title`에는 남는다. 칸의 폭은 핸들의 글 폭을 넘지 못한다.
- *   channel-head-tail    토픽과 허들 참가자 이름이 서는 칸. 제목과 핸들 뒤 남는 폭 전부를 받는다. 이 칸 자신이 컨테이너(`channel-tail`)라
- *                        안의 것이 칸 폭에 따라 서고 숨는다. 폰 폭(600 미만)에는 칸이 없다(안에 설 것이 전부 `wide-only`).
- *   channel-head-names   허들 참가자 이름 글(`HuddleHeaderNames`). 칸이 8rem 이상일 때만 보이고(그 밑에서는 조각이 아니라 통째로 숨는다),
- *                        칸 안에서 토픽보다 먼저 폭을 받는다(토픽이 나머지). 전문은 칩의 낭독·`title`에 남는다. 폰 폭(600 미만)에서는 서지 않는다. */
+ *   channel-head-tail    토픽과 허들 참가자 이름이 서는 칸. 제목과 핸들 뒤 남는 폭 전부를 받는다. 알약이 글 폭만큼만 서려면(`max-content`)
+ *                        이 칸의 글 폭이 바깥에 보여야 해서 컨테이너 쿼리(`inline-size` 격리는 글 폭을 0으로 숨긴다)를 쓰지 않고, 핸들과
+ *                        같은 「둘째 줄로 보내 숨기기」를 쓴다. 폰 폭(600 미만)에는 칸이 없다(안에 설 것이 전부 `wide-only`).
+ *   channel-head-names   허들 참가자 이름 글(`HuddleHeaderNames`). 8rem(글이 더 짧으면 글 폭)이 칸에 들어갈 때만 보이고(못 들어가면 조각이
+ *                        아니라 통째로 숨는다), 칸 안에서 토픽보다 먼저 폭을 받는다(토픽이 나머지). 전문은 칩의 낭독·`title`에 남는다.
+ *                        폰 폭(600 미만)에서는 서지 않는다. */
 @utility channel-head-handle {
   flex: 100 1 0;
   max-inline-size: max-content;
@@ -2842,26 +3029,36 @@
   /* 폰 폭(600 미만)에서는 토픽도 이름 글도 서지 않는다(`wide-only`). 빈 칸이 칸 틈 8을 제목에서 가져가지 않게 칸 자체를 두지 않는다. */
   display: none;
   align-items: center;
-  overflow: clip;
-  container: channel-tail / inline-size;
 
   @media (width >= 600px) {
     display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow: hidden;
+    block-size: var(--text-label--line-height);
+
+    /* 핸들 칸과 같은 까닭이다: 폭 0짜리 조각이 첫 줄을 차지해야 이름 글이 둘째 줄로 갈 수 있다. */
+    &::before {
+      content: "";
+      flex: none;
+      inline-size: 0;
+      block-size: var(--text-label--line-height);
+    }
   }
 }
 @utility channel-head-names {
   display: none;
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  margin-inline-start: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 
   @media (width >= 600px) {
-    @container channel-tail (inline-size >= 8rem) {
-      display: block;
-    }
+    display: block;
+    /* 토픽(1)보다 먼저 자라 제 글 폭에서 멈춘다. */
+    flex: 1000 1 8rem;
+    min-inline-size: 0;
+    max-inline-size: max-content;
+    margin-inline-start: var(--spacing-2);
   }
 }
 
@@ -2951,9 +3148,49 @@
    * 가장자리와 선다. 카드 인셋은 폼이 진다. */
   @media (width >= 600px) {
     border-block-start: 0;
+    position: relative;
+    z-index: var(--layer-content-float);
 
-    /* 카드 아래는 「작성 중」 줄(`typing-line`, 글 한 줄 + 위아래 숨 8 = 34)이 진다(#5567). 폼의 아래 여백은 0이고, 그 줄이
-     * 아무도 안 칠 때도 같은 높이로 서므로 카드는 판 바닥에서 34 위에 늘 같은 자리로 뜬다(앞 판의 폼 아래 여백 18보다 16 위). */
+    /* 독은 바탕이 없다: 대화가 카드 뒤로 지나간다(`talk-bleed`). 카드 아래로는 글자가 비치지 않게 판 색이 바닥에서 올라와 옅어진다. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      --layer-fade: -1;
+      z-index: var(--layer-fade);
+      block-size: 46px;
+      pointer-events: none;
+      background-image: var(--talk-foot-fade, linear-gradient(to top, var(--pane) 60%, transparent));
+    }
+    /* 카드 위에 다른 줄(라우팅 · 알림 · 작업 띠 · 링크 카드 · 예약 띠)이 서면 그 줄들은 맨 글이라 대화 위에 뜨지 못한다: 그때만 독 전체가 판이고
+     * 위 끝 8이 옅어진다(독 안쪽이다: 밖으로 번지면 맨 아래에 앉은 마지막 글의 밑동이 흐려진다). 바탕 없이 서도 되는 것은 `data-dock-bare`가 말한다(빈 작업 띠 · 높이 0인 추천 줄 · 카드 칸). */
+    &:has(> :not([data-dock-bare], [data-dock-body], .sr-only))::before,
+    &:has(> [data-dock-body] > :not([data-dock-bare], [data-composer-popover], .composer-card, .typing-line, .sr-only))::before {
+      inset-block-start: 0;
+      block-size: auto;
+      background-image: linear-gradient(var(--pane), var(--pane)), linear-gradient(to top, var(--pane), transparent);
+      background-size: 100% calc(100% - var(--spacing-2)), 100% var(--spacing-2);
+      background-position: bottom, top;
+      background-repeat: no-repeat;
+    }
+
+    /* 비어 보이는 자리(빈 작업 띠 · 카드 둘레)는 뒤의 대화와 이동 알약이 누름과 휠을 받는다. 파일을 끄는 동안에는 독 전체가 받는다. */
+    &:not([data-dragging]) {
+      pointer-events: none;
+
+      & > :not([data-dock-body], [data-dock-bare][data-state="idle"]),
+      & > [data-dock-body] > * {
+        pointer-events: auto;
+      }
+    }
+
+    /* 끌어 놓기 강조는 넓은 창에서 카드가 진다(`composer-card`). */
+    &[data-dragging] {
+      background-color: transparent;
+    }
+
+    /* 카드 아래는 「작성 중」 줄(`typing-line`, 24)이 진다(#5567). 폼의 아래 여백은 0이고, 그 줄이 아무도 안 칠 때도 같은 높이로
+     * 서므로 카드는 판 바닥에서 24 위에 늘 같은 자리로 뜬다. */
     & > form {
       padding: var(--spacing-2) var(--spacing-6) 0;
     }
@@ -3231,13 +3468,45 @@
   border-radius: var(--radius-md);
 
   @media (width >= 600px) {
-    border-color: var(--line);
-    border-radius: var(--radius-2xl);
-    box-shadow: var(--elevation-float);
-    padding: var(--spacing-1) var(--spacing-1) 2px var(--spacing-1);
+    /* 맑은 유리 (#8126 B): 대화가 뒤로 지나간다. 글을 쓰는 면이라 머리 알약보다 짙고(76%) 흐림도 깊다(18). */
+    @apply glass-clear;
+    border-radius: 26px;
+    padding: 6px 6px 2px;
 
-    @media (prefers-contrast: more) {
-      border-color: var(--line-strong);
+    background-color: var(--glass-clear-field);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+
+    /* 위 세 줄이 `glass-clear`의 물러남을 덮으므로 여기서 다시 적는다. `@media not ((…) or (…))` 한 줄로 줄이지 않는다: 배포 빌드의 압축기가 바깥
+     * 괄호를 지워 규칙이 통째로 사라진다(개발 서버에서는 멀쩡하다). */
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      background-color: color-mix(in srgb, var(--surface) 94%, transparent);
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      background-color: var(--surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    /* 「Enter로 보내기」 한 줄: 대화의 짙은 단추가 유리 뒤로 지나면 옅은 글자의 대비가 4.5 아래로 내려간다(밝게 4.16 · 어둡게 3.63).
+     * 이 줄만 본문 잉크 쪽으로 반 단계 짙게 쓴다. */
+    & [data-composer-meta-slot] {
+      color: color-mix(in srgb, var(--ink-muted), var(--ink));
+    }
+    /* 테두리가 없으므로 막힌 이유의 경고색은 안쪽 선이 진다. */
+    &[data-warn] {
+      box-shadow: inset 0 0 0 1.5px var(--warn), var(--glass-clear-rim);
+    }
+    /* 파일을 끌어 놓을 자리 (`data-dragging`은 독이 단다). 독이 바탕을 갖지 않으므로 카드가 칠한다. */
+    [data-dragging] & {
+      background-color: var(--accent-soft);
+    }
+    /* 보내는 중의 흐림은 안의 것이 진다: 유리째 흐려지면 뒤의 대화가 겹쳐 읽힌다. */
+    &[data-sending] {
+      opacity: 1;
+
+      & > * {
+        opacity: 0.5;
+      }
     }
   }
 }
@@ -3245,19 +3514,17 @@
 /* 「작성 중」 줄 (#5567, owner 11-09). 입력 카드 **바로 아래** 한 줄이다(Slack·Discord와 같은 자리). 누가 치든 안 치든 칸이
  * 늘 같은 높이라 줄이 서고 져도 카드·입력창·대화 목록이 움직이지 않는다. 웹·폰 규칙 표는 `docs/design-system/typing-line.md`.
  *
- * 칸 = text-meta 한 줄 18 + 위아래 숨. 넓은 창(600 이상)은 숨 `--spacing-2`(8)로 34, 폰 폭은 `--spacing-1`(4)로 26이다.
+ * 칸 = 넓은 창(600 이상) 24, 폰 폭은 text-meta 한 줄 18 + 위아래 숨 `--spacing-1`(4)로 26이다.
  *
- * 넓은 창의 숨 8(design-review M-1): 칸이 글 한 줄 높이뿐이던 판에서는 글자 잉크가 카드 밑변에서 3, 판 밑변에서 4px에 끼었고,
- * 카드의 float 그림자 띠(`--shadow-lg`, 카드 아래 약 24px까지 번진다) 한가운데 서서 밝은 테마의 렌더 대비가 토큰 쌍 6.61:1에서
- * 4.74:1로 내려갔다. 위아래 8을 두면 잉크가 카드에서 11, 판 밑변에서 12 떨어진다 — 카드 안 글 칸의 인셋(12)과 같은 숨이고,
- * 글자가 그림자의 진한 쪽에서 벗어난다.
+ * 넓은 창의 24(#8126 B): 떠 있는 입력칸은 판의 아래 · 좌우에서 똑같이 24 떨어진다. 이 줄은 그 24 안에 선다. 앞 판이 34였던 까닭(design-review
+ * M-1: 카드의 float 그림자가 글자 뒤를 어둡게 해 렌더 대비가 4.74:1로 내려갔다)은 카드가 유리가 되며 그림자가 옅어져 사라졌다.
  *
  * 폰 폭의 숨 4(#5582, design-review R2-M2): 600 아래 카드는 그림자 없는 테두리 그릇이라 그림자 띠를 피할 이유가 없다. 그런데도
  * 34를 쓰면 자판이 올라온 화면에서 대화가 앞 판(폼 아래 여백 12)보다 22px 줄었다. 리듬 한 단계 아래(4)로 내리면 칸 26 —
  * 대화가 내주는 것은 14이고, 잉크는 카드 밑변·화면(자판) 위에서 약 7 떨어져 끼지 않는다. 더 줄이면(숨 0, 칸 18) 잉크가 다시
  * 3~4px에 끼어 M-1로 돌아간다. 0을 내주려면 줄이 카드 아래를 떠나야 한다(`docs/design-system/typing-line.md` 4절).
  *
- * 글은 카드 안 글 칸의 첫 글자와 같은 세로줄에서 시작한다(넓은 창: 카드 안쪽 여백 4 + 글 칸 인셋 12 = 16, 폰 폭: 글 칸 인셋 12).
+ * 글은 카드 안 글 칸의 첫 글자와 같은 세로줄에서 시작한다(넓은 창: 카드 안쪽 여백 6 + 글 칸 인셋 12 = 18, 폰 폭: 글 칸 인셋 12).
  * 넘치면 한 줄 안에서 이름 쪽이 잘린다(`typing-names`). */
 @utility typing-line {
   display: flex;
@@ -3271,9 +3538,9 @@
   color: var(--ink-muted);
 
   @media (width >= 600px) {
-    block-size: calc(var(--text-meta--line-height) + 2 * var(--spacing-2));
-    padding-block: var(--spacing-2);
-    padding-inline: var(--spacing-4);
+    block-size: var(--spacing-6);
+    padding-block: 3px;
+    padding-inline: 18px;
   }
 }
 
@@ -3723,30 +3990,10 @@
 }
 
 /* 떠 있는 작은 알약(줄 도구 막대 #4324 · 이동 알약 · 고른 글 서식 막대 #6505, 시안 7 D1·D2·D9)의 공용 재료.
- * 테는 그림자가 그리고(#8107), 면은 `--surface-raised` 95%(블러가 서면 85% + 4px 블러), 그림자는 `--shadow-sm` 한 단계다.
- * 사이드바 유리(`glass`, #4190)와는 다른 재료다: 유리는 창 뒤 네이티브 층을 비치게 하는 셸 면이고, 이 알약들은 본문 판 위에
- * 뜨는 작은 면이라 뒤에 있는 것은 메시지 글자뿐이다. 그래서 `glass`의 22px 블러가 아니라 4px이다. 투명도 줄이기와 고대비에서는
- * `glass`와 같이 불투명 면으로 물러난다(고대비는 `--line-strong` 테두리). */
+ * #8126(B): 머리 알약 · 입력칸과 같은 맑은 유리(`glass-clear`)다. 앞 판의 4px 블러와 85% 면은 뒤의 글자가 그대로 비쳐 이동 알약만 불투명으로
+ * 되돌렸었다(#8057). 12px 블러에서는 글자가 뭉개져 읽히지 않으므로 셋이 다시 한 재료다. */
 @utility toolbar-float {
-  border: 1px solid transparent;
-  background-color: color-mix(in srgb, var(--surface-raised) 95%, transparent);
-  box-shadow: var(--shadow-sm);
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    background-color: color-mix(in srgb, var(--surface-raised) 85%, transparent);
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    background-color: var(--surface-raised);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  @media (prefers-contrast: more) {
-    background-color: var(--surface-raised);
-    border-color: var(--line-strong);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
+  @apply glass-clear;
 }
 
 /* 공용 툴팁의 면 (#4324). 작고 둥근 면(`--radius-md`), 작은 글자(`text-meta` 12px), 여백 12×6.
@@ -4837,7 +5084,7 @@
 @utility ai-card {
   container-type: inline-size;
   min-inline-size: 0;
-  max-inline-size: 620px;
+  max-inline-size: var(--spacing-conversation-card);
   /* 카드의 가는 테는 상자 밖 1px에 그려지는 그림자다. 대화 맨 아래 줄은 목록 상자의 끝과 맞닿아 그 1px이 잘렸다(#8095). */
   margin-block-end: calc(2 * var(--spacing-px));
 }
@@ -4910,6 +5157,16 @@
       max-inline-size: calc(100cqi - 2 * var(--spacing-px));
     }
   }
+}
+/* 대화 안 카드의 한 벌 (#8126 B): 제안(`ai-card`) · 결과 · 링크가 폭 620, 모서리 20으로 같다. 줄이 좁으면 줄 폭이다. 앞 판은 결과와 링크만
+ * 640 · 10이라 나란히 서면 끝선이 어긋났다. 배경과 선은 카드마다 자기 것이고 늘 불투명하다. */
+@utility conversation-card {
+  max-inline-size: var(--spacing-conversation-card);
+  border-radius: var(--radius-2xl);
+}
+/* 카드 안쪽 8에 붙는 그림 칸의 모서리: 카드 20 − 여백 8. */
+@utility conversation-card-media {
+  border-radius: calc(var(--radius-2xl) - var(--spacing-2));
 }
 @utility ai-card-row {
   display: grid;
@@ -5262,6 +5519,14 @@
   @container jobs (width < 480px) {
     .work-jobs-running, h1 > svg {
       display: none;
+    }
+  }
+  /* 돌아가기 단추와 「채널 업무」가 함께 서면 두 고르기까지 한 줄에 못 선다. 제목이 잘리지 않게 거르기가 다음 줄로 간다. */
+  @container jobs (width < 600px) {
+    &[data-back] {
+      flex-wrap: wrap;
+      height: auto;
+      padding-block: var(--spacing-1);
     }
   }
   @container jobs (width < 360px) {
@@ -5667,7 +5932,7 @@
 }
 
 @utility timeline-strip {
-  min-block-size: var(--spacing-timeline-strip);
+  min-block-size: calc(var(--spacing-timeline-strip) + var(--talk-top, 0px) + var(--talk-bottom, 0px));
 }
 
 /* 확대 중 타임라인은 최소 띠만 남긴다. `flex-1` 의 grow 를 끄면 여유는
@@ -5675,7 +5940,7 @@
 .chat-region:has([data-testid="terminal-dock"][data-expanded]) .timeline-strip {
   flex-grow: 0;
   flex-shrink: 0;
-  flex-basis: var(--spacing-timeline-strip);
+  flex-basis: calc(var(--spacing-timeline-strip) + var(--talk-top, 0px) + var(--talk-bottom, 0px));
 }
 
 /* 컴포저 빈 상자의 넘침 처리 (#1418, design-review #1413 Low).

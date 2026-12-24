@@ -4570,6 +4570,10 @@ pub struct WorkspaceDto {
     /// ADR-0162 증보 18 (#8079) — agent invites can be made on this server: both
     /// `MOMO_AGENT_INVITES_ENABLED` and `MOMO_HOSTED_DELIVERY_ENABLED` are `true`.
     pub agent_invites_enabled: bool,
+    /// ADR-0238 증보 1 (#8174) — this server takes how often the app was used and went down
+    /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
+    /// that leaves the key out does not take them.
+    pub app_runs_enabled: bool,
     /// Member-readable projection of `workspace.settings.default_appearance`
     /// (ADR-0174 증보 2026-11-30 W2, #6647). Omitted when unset or empty; the
     /// rest of the settings bag is never carried on this DTO.

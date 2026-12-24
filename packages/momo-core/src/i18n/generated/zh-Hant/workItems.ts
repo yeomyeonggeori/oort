@@ -566,6 +566,16 @@ export const catalog: MessageCatalog = {
       "value": "要繼續嗎？"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 目前無法檢視此專案"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1655,6 +1665,12 @@ export const catalog: MessageCatalog = {
       "value": " · 工作計畫草稿"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "同時進行的工作項"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1665,6 +1681,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新增人員"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "還無法自行開始"
     }
   ],
   "workItems.project.agents": [
@@ -1755,6 +1777,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "目前無法加入"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "更改"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "正在處理的工作項將會停止。"
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 0,
+      "value": "正在處理的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工作項將會停止。"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "更改此階段的負責方？"
     }
   ],
   "workItems.project.channelWork": [
@@ -2345,6 +2400,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "階段"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "刪除"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "無法刪除。請再試一次。"
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "刪除這一行？"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "正在刪除"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "先前的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 行"
     }
   ],
   "workItems.request.agentOpened": [

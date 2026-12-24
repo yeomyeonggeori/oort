@@ -492,7 +492,7 @@ describe("channelLeaveConfirmBodyKey", () => {
   const messages = createMessageService({ messageLocale: "ko-KR", catalog: ko });
 
   it("names the channel and the only way back today: an owner or admin adds you", () => {
-    const body = messages.formatMessage(channelLeaveConfirmBodyKey("public"), { name: "release-2026-08" });
+    const body = messages.formatMessage(channelLeaveConfirmBodyKey("public", undefined, "member"), { name: "release-2026-08" });
     expect(body).toContain("release-2026-08");
     expect(body).toContain("관리자");
     // 채널 둘러보기·스스로 참여는 아직 없다(결정 문서 단계): 약속하지 않는다.
@@ -500,28 +500,32 @@ describe("channelLeaveConfirmBodyKey", () => {
   });
 
   it("tells a private channel's leaver that re-entry needs an invitation and that the last one out archives it", () => {
-    expect(channelLeaveConfirmBodyKey("private")).toBe("timeline.channelLeave.bodyPrivate");
-    const body = messages.formatMessage(channelLeaveConfirmBodyKey("private"), { name: "design-room" });
+    expect(channelLeaveConfirmBodyKey("private", undefined, "member")).toBe("timeline.channelLeave.bodyPrivate");
+    const body = messages.formatMessage(channelLeaveConfirmBodyKey("private", undefined, "member"), { name: "design-room" });
     expect(body).toContain("초대");
     expect(body).toContain("보관");
   });
 
   it("falls back to the public sentence when the kind is unknown", () => {
-    expect(channelLeaveConfirmBodyKey(undefined)).toBe("timeline.channelLeave.bodyPublic");
+    expect(channelLeaveConfirmBodyKey(undefined, undefined, "member")).toBe("timeline.channelLeave.bodyPublic");
   });
 
   // ADR-0224: 켜진 공개 채널만 둘러보기로 돌아온다. 꺼졌거나 표시를 모르는(옛 서버) 공개 채널, 비공개 채널은 그 길을 약속하지 않는다.
+  // 둘러보기는 게스트에게 없다. 켜진 공개 채널이어도 게스트와 역할을 모르는 사람에게는 관리자의 추가만 말한다.
   it.each([
-    ["public", true, "timeline.channelLeave.bodyPublicBrowse"],
-    ["public", false, "timeline.channelLeave.bodyPublic"],
-    ["public", undefined, "timeline.channelLeave.bodyPublic"],
-    ["private", true, "timeline.channelLeave.bodyPrivate"],
-  ] as const)("kind %s with browseListed %s says %s", (kind, browseListed, key) => {
-    expect(channelLeaveConfirmBodyKey(kind, browseListed)).toBe(key);
+    ["public", true, "member", "timeline.channelLeave.bodyPublicBrowse"],
+    ["public", true, "owner", "timeline.channelLeave.bodyPublicBrowse"],
+    ["public", true, "guest", "timeline.channelLeave.bodyPublic"],
+    ["public", true, undefined, "timeline.channelLeave.bodyPublic"],
+    ["public", false, "member", "timeline.channelLeave.bodyPublic"],
+    ["public", undefined, "member", "timeline.channelLeave.bodyPublic"],
+    ["private", true, "member", "timeline.channelLeave.bodyPrivate"],
+  ] as const)("kind %s with browseListed %s for %s says %s", (kind, browseListed, role, key) => {
+    expect(channelLeaveConfirmBodyKey(kind, browseListed, role)).toBe(key);
   });
 
   it("promises the channel browser only in the sentence for a listed public channel", () => {
-    const listed = messages.formatMessage(channelLeaveConfirmBodyKey("public", true), { name: "release-2026-08" });
+    const listed = messages.formatMessage(channelLeaveConfirmBodyKey("public", true, "member"), { name: "release-2026-08" });
     expect(listed).toContain("release-2026-08");
     expect(listed).toContain("채널 둘러보기");
     expect(listed).not.toContain("관리자");

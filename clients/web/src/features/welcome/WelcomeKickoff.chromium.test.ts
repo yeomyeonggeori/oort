@@ -139,6 +139,8 @@ function buildHarness(): Promise<HarnessBuild> {
       ENTER_CONVERSATION_CLASS,
       "h-full",
       "relative",
+      "talk-fill",
+      "leading-relaxed",
       ...quotedClassTokens(readFileSync(join(HERE, "WelcomeKickoffStage.tsx"), "utf8")),
       ...quotedClassTokens(readFileSync(join(HERE, "PhoneLinkChannelCard.tsx"), "utf8")),
       ...quotedClassTokens(readFileSync(join(HERE, "StartCards.tsx"), "utf8")),

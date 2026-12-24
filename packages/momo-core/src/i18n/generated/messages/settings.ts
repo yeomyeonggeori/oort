@@ -589,6 +589,7 @@ export const messageKeys = [
   "settings.devAccess.revokeAction",
   "settings.devAccess.revoking",
   "settings.devAccess.rosterLoading",
+  "settings.devAccess.sayNext",
   "settings.devAccess.secretValueLabel",
   "settings.deviceKeys.bindDelivered",
   "settings.deviceKeys.bindHostOff",
@@ -2489,6 +2490,7 @@ export const argumentSpecs = {
   "settings.devAccess.revokeAction": {},
   "settings.devAccess.revoking": {},
   "settings.devAccess.rosterLoading": {},
+  "settings.devAccess.sayNext": {},
   "settings.devAccess.secretValueLabel": {},
   "settings.deviceKeys.bindDelivered": {},
   "settings.deviceKeys.bindHostOff": {},
@@ -4528,6 +4530,7 @@ export interface MessageArgs {
   "settings.devAccess.revokeAction": Record<string, never>;
   "settings.devAccess.revoking": Record<string, never>;
   "settings.devAccess.rosterLoading": Record<string, never>;
+  "settings.devAccess.sayNext": Record<string, never>;
   "settings.devAccess.secretValueLabel": Record<string, never>;
   "settings.deviceKeys.bindDelivered": Record<string, never>;
   "settings.deviceKeys.bindHostOff": Record<string, never>;

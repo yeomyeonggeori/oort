@@ -28,6 +28,8 @@
 //! The router is a library so `tests/http_smoke_pg.rs` can boot the real app on
 //! an ephemeral port; `main.rs` only reads the environment and serves.
 
+/// ADR-0238 (#8174): how often the app was used and went down — the limits kept in memory, the add and the purge.
+pub mod app_runs;
 /// #4443 / ADR-0151 증보 2 D4 — the attachment reclaim tick of the api process (local volume).
 pub mod attachment_reclaim;
 pub mod auth;
@@ -322,6 +324,11 @@ pub struct AppState {
     /// ADR-0236 WV-2a (#8123) — the operator's switch for projects (`MOMO_PROJECTS_ENABLED`,
     /// default **off**). Off, every project route answers 404.
     pub projects_enabled: bool,
+    /// ADR-0238 D4 (#8174) — the operator's switch for how often the app was used and went down
+    /// (`MOMO_APP_RUNS`, default **off**). Off, the send and the operator's read are not mounted.
+    pub app_runs_enabled: bool,
+    /// ADR-0238 D3 (#8174) — who sent how much today, in this process's memory and nowhere else.
+    pub app_run_intake: Arc<app_runs::AppRunIntake>,
     /// ADR-0228 D2 · 로8 (#7791): optional operator-declared model list offered by the shared
     /// runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`). Empty uses the measured provider catalog.
     pub shared_runner_allowed_models: Vec<String>,
@@ -607,6 +614,8 @@ impl AppState {
             agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
             projects_enabled: false,
+            app_runs_enabled: false,
+            app_run_intake: Arc::default(),
             shared_runner_allowed_models: Vec::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
@@ -1137,6 +1146,12 @@ impl AppState {
     /// Set the projects switch (`MOMO_PROJECTS_ENABLED`, ADR-0236, #8123). Default: off.
     pub fn with_projects_enabled(mut self, enabled: bool) -> Self {
         self.projects_enabled = enabled;
+        self
+    }
+
+    /// Set the switch of ADR-0238 (`MOMO_APP_RUNS`, #8174). Default: off.
+    pub fn with_app_runs_enabled(mut self, enabled: bool) -> Self {
+        self.app_runs_enabled = enabled;
         self
     }
 
@@ -3513,6 +3528,19 @@ pub fn build_app(state: AppState) -> Router {
     } else {
         protected
     };
+
+    // ADR-0238 (#8174) — counts of a day from a person's full app session. The handler refuses every
+    // other credential. Mounted only while `MOMO_APP_RUNS=true` (default off).
+    let protected = if state.app_runs_enabled {
+        protected.route(
+            "/v1/app-runs",
+            post(routes::app_runs::add).layer(axum::extract::DefaultBodyLimit::max(
+                routes::app_runs::BODY_LIMIT,
+            )),
+        )
+    } else {
+        protected
+    };
     let protected = protected.route_layer(axum::middleware::from_fn_with_state(
         state.clone(),
         auth::require_principal,
@@ -3652,6 +3680,7 @@ pub fn build_app(state: AppState) -> Router {
     // boot error); `local` is allowed there because the bytes survive a restart.
     let accepts_stub_uploads = state.drive.accepts_stub_uploads();
     let status_enabled = state.status.enabled;
+    let app_run_weeks_mounted = state.app_runs_enabled && state.status.enabled;
     let metrics_mounted = state.status.metrics_mounted();
     let http_metrics = Arc::clone(&state.http_metrics);
 
@@ -3664,6 +3693,13 @@ pub fn build_app(state: AppState) -> Router {
     // answer the exact same 404 as an unknown path.
     let app = if status_enabled {
         app.route("/v1/status", get(routes::status::status))
+    } else {
+        app
+    };
+    // ADR-0238 D5 (#8174) — one finished week of app runs for the installation operator. Mounted
+    // only while both `MOMO_APP_RUNS=true` and `OORT_STATUS_ENABLED=true`.
+    let app = if app_run_weeks_mounted {
+        app.route("/v1/status/app-runs", get(routes::app_runs::week))
     } else {
         app
     };

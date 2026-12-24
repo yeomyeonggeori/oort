@@ -583,6 +583,16 @@ export const catalog: MessageCatalog = {
       "value": "Ready to go on?"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " can't see this project right now"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1719,6 +1729,12 @@ export const catalog: MessageCatalog = {
       "value": " · Draft work plan"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "Work items at a time"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1729,6 +1745,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Add a person"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "Can't start work on its own yet"
     }
   ],
   "workItems.project.agents": [
@@ -1840,6 +1862,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Can't be added right now"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "Change"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "Any work in progress will stop."
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " work item in progress will stop."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " work items in progress will stop."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "Change who takes this stage?"
     }
   ],
   "workItems.project.channelWork": [
@@ -2447,6 +2519,62 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Stage"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't delete it. Try again."
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Delete this line?"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "Deleting"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier line"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier lines"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "workItems.request.agentOpened": [

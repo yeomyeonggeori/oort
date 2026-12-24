@@ -216,7 +216,7 @@ const devAccessGate = (policy: DevAccessPolicy) => {
 const notice = (name: keyof typeof DEV_NOTICE_MESSAGES): string => t(DEV_NOTICE_MESSAGES[name]);
 
 /** 이 파일의 시험은 한국어 문장을 단정하므로 기본이 한국어다(공급자가 없으면 번들된 영어로 물러난다). */
-function mount(options: { offline?: boolean; korean?: boolean; cliVerified?: boolean } = {}) {
+function mount(options: { offline?: boolean; korean?: boolean; cliVerified?: boolean; fromProject?: string } = {}) {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -227,6 +227,7 @@ function mount(options: { offline?: boolean; korean?: boolean; cliVerified?: boo
         memberId={ME}
         offline={options.offline ?? false}
         cliVerified={options.cliVerified}
+        fromProject={options.fromProject}
       />
     </QueryClientProvider>
   );
@@ -239,7 +240,7 @@ const byId = (id: string) => screen.getByTestId(id);
 const maybe = (id: string) => screen.queryByTestId(id);
 const input = (id: string) => byId(id) as HTMLInputElement;
 
-async function mountReady(options: { offline?: boolean; korean?: boolean; cliVerified?: boolean } = {}) {
+async function mountReady(options: { offline?: boolean; korean?: boolean; cliVerified?: boolean; fromProject?: string } = {}) {
   const view = mount(options);
   await screen.findByTestId("dev-access-create-form");
   return view;
@@ -1694,6 +1695,57 @@ describe("명령줄·AI 도구: 프로젝트 하나로 좁히기 (ADR-0236 D9)",
     await submitWith();
     await screen.findByTestId("dev-access-reveal");
     expect(createCalls()[1].body).toEqual({ name: devToolLabel("claude_code"), tool: "claude_code", currentPassword: PASSWORD });
+  });
+
+  it("프로젝트 화면에서 오면 그 프로젝트가 골라져 있고, 초점이 그 칸에서 시작한다. 고르지 않고 보내도 그 프로젝트로 좁혀진다", async () => {
+    withProjects();
+    routes[`POST ${CREDENTIALS}`] = () => json(created({ scopes: WORK, projectId: PAY }), 201);
+    await mountReady({ fromProject: PAY.toUpperCase() });
+    const field = byId("dev-access-project");
+    expect(document.activeElement).toBe(field);
+    await waitFor(() => expect(field.textContent).toContain("결제 새로 짓기"));
+    // 메시지의 범위와 채널은 함께 고를 수 없다.
+    expect([maybe("dev-access-preset"), maybe("dev-access-restrict")]).toEqual([null, null]);
+    await submitWith();
+    await screen.findByTestId("dev-access-reveal");
+    expect(createCalls()[0].body).toMatchObject({ scopes: WORK });
+    expect(String(createCalls()[0].body?.projectId).toLowerCase()).toBe(PAY);
+  });
+
+  it("건네받은 프로젝트를 쓸 수 없거나 아직 읽지 못했으면, 고르지 않은 것으로 바꿔 보내지 않는다", async () => {
+    withProjects();
+    await mountReady({ fromProject: "00000000-0000-7000-8000-000000000399" });
+    expect((await screen.findByRole("alert")).textContent).toBe("이 프로젝트를 이제 쓸 수 없어요. 다시 골라 주세요.");
+    await submitWith();
+    await flushMacrotask();
+    expect(createCalls()).toHaveLength(0);
+    cleanup();
+    routes[`GET /v1/workspaces/${WS}/projects`] = () => new Promise<Response>(() => {}) as never;
+    await mountReady({ fromProject: PAY });
+    // 이름을 모르는 것을 「고르지 않음」으로 그리지 않는다.
+    expect(byId("dev-access-project").textContent).not.toContain("고르지 않음");
+    await submitWith();
+    await flushMacrotask();
+    expect(createCalls()).toHaveLength(0);
+  });
+
+  it("이은 뒤에 시킬 말은 업무를 진행할 수 있는 프로젝트 연결에만 서고, 명령을 직접 치는 탭에는 없다", async () => {
+    const all = [...WORK, "dev:work:report"];
+    withProjects([...DEV_READ_WRITE_SCOPES, ...all.slice(1)]);
+    routes[`POST ${CREDENTIALS}`] = () => json(created({ scopes: all, projectId: PAY }), 201);
+    await mountReady({ fromProject: PAY });
+    await waitFor(() => expect(byId("dev-access-project").textContent).toContain("결제 새로 짓기"));
+    await submitWith();
+    expect((await screen.findByTestId("dev-access-next")).textContent).toBe("도구에게 「다음 업무 해 줘」라고 말해 보세요.");
+    fireEvent.click(byId("dev-command-tab-cli"));
+    expect(maybe("dev-access-next")).toBeNull();
+    cleanup();
+    routes[`POST ${CREDENTIALS}`] = () => json(created({ scopes: WORK, projectId: PAY }), 201);
+    await mountReady({ fromProject: PAY });
+    await waitFor(() => expect(byId("dev-access-project").textContent).toContain("결제 새로 짓기"));
+    await submitWith();
+    await screen.findByTestId("dev-access-reveal");
+    expect(maybe("dev-access-next")).toBeNull();
   });
 
   it("업무 범위가 막혀 있으면 묻지 않고, 만들기만 막혔으면 보기만 싣는다", async () => {

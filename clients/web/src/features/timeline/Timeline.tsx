@@ -24,13 +24,22 @@ import { Virtuoso, type SizeFunction, type VirtuosoHandle } from "react-virtuoso
  */
 const TimelineTailContext = createContext<ReactNode>(null);
 
-function TimelineTail() {
-  const tail = useContext(TimelineTailContext);
-  if (tail === null || tail === undefined || tail === false) return null;
-  return <div data-testid="timeline-tail">{tail}</div>;
+/** 떠 있는 머리 높이만큼 비운 칸(`talkInsets.ts`). 맨 위까지 올리면 첫 줄이 머리 아래에 선다. */
+function TimelineHeadSpace() {
+  return <div className="talk-head-space" data-talk-space="" aria-hidden="true" />;
 }
 
-const TIMELINE_COMPONENTS = { Footer: TimelineTail };
+function TimelineTail() {
+  const tail = useContext(TimelineTailContext);
+  return (
+    <>
+      {tail === null || tail === undefined || tail === false ? null : <div data-testid="timeline-tail">{tail}</div>}
+      <div className="talk-foot-space" data-talk-space="" aria-hidden="true" />
+    </>
+  );
+}
+
+const TIMELINE_COMPONENTS = { Header: TimelineHeadSpace, Footer: TimelineTail };
 
 /**
  * 줄 높이를 **소수 그대로** 잰다 (#5681). 가상 목록의 기본 잣대는 `Math.round(getBoundingClientRect().height)` 인데, 본문 줄 높이가 24.375px
@@ -117,6 +126,7 @@ import {
   startGroupAfterSystemLine,
 } from "./systemLineRows";
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
+import { centreOffset, readTalkInsets, talkSpaces } from "./talkInsets";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
 import { JUMP_LATEST_SHOW_DELAY_MS } from "@/design/motion";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
@@ -838,7 +848,7 @@ export function Timeline({
         revealElsewhere();
         jumpQuietUntilRef.current = performance.now() + JUMP_QUIET_MS;
         leaveBottom();
-        ref.current?.scrollToIndex({ index, align: "center" });
+        ref.current?.scrollToIndex({ index, align: "center", offset: centreOffset(scrollerElRef.current) });
         return true;
       },
     };
@@ -1020,22 +1030,44 @@ export function Timeline({
     if (shouldLatchUnreadJump(observedRelation)) setUnreadJumpLatched(true);
   }, [observedRelation]);
 
+  // 화면 밖에 미리 그려 두는 600. 머리와 입력칸 뒤로 이어진 만큼은 거기서 뺀다: 붙어 있는 줄이 상자가 커진 만큼 늘지 않는다(#8126).
+  const overscan = useMemo(() => {
+    const covered = scrollerEl === null ? { top: 0, bottom: 0 } : readTalkInsets(scrollerEl);
+    return { top: 600 - covered.top, bottom: 600 - covered.bottom };
+  }, [scrollerEl]);
+
   useEffect(() => {
     if (dividerEl === null || scrollerEl === null) {
       setObservedRelation(null);
       return undefined;
     }
-    const io = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry === undefined) return;
-        const next = relationFromIntersection(entry);
-        if (next !== null) setObservedRelation(next);
-      },
-      { root: scrollerEl, threshold: 0 }
-    );
-    io.observe(dividerEl);
-    return () => io.disconnect();
+    let io: IntersectionObserver | null = null;
+    let seen = "";
+    // 머리와 입력칸 뒤에 있는 구분선은 보이는 것이 아니다. 덮인 높이가 바뀌면 다시 건다(`rootMargin`은 고칠 수 없다).
+    const watch = () => {
+      const { top, bottom } = readTalkInsets(scrollerEl);
+      const rootMargin = `-${top}px 0px -${bottom}px 0px`;
+      if (rootMargin === seen) return;
+      seen = rootMargin;
+      io?.disconnect();
+      io = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry === undefined) return;
+          const next = relationFromIntersection(entry);
+          if (next !== null) setObservedRelation(next);
+        },
+        { root: scrollerEl, rootMargin, threshold: 0 }
+      );
+      io.observe(dividerEl);
+    };
+    watch();
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(watch);
+    for (const space of talkSpaces(scrollerEl)) sizes?.observe(space);
+    return () => {
+      sizes?.disconnect();
+      io?.disconnect();
+    };
   }, [dividerEl, scrollerEl]);
 
   const jumpToLatest = useCallback(() => {
@@ -1065,7 +1097,9 @@ export function Timeline({
     revealElsewhere();
     jumpQuietUntilRef.current = performance.now() + quietMs;
     leaveBottom(quietMs);
-    ref.current?.scrollToIndex({ index, align: "start", behavior });
+    // 떠 있는 머리에 가리지 않는 첫 자리다(`talkInsets.ts`).
+    const covered = scrollerElRef.current === null ? 0 : readTalkInsets(scrollerElRef.current).top;
+    ref.current?.scrollToIndex({ index, align: "start", offset: -covered, behavior });
     if (seq !== null) scheduleFocusRowStationBySeq(seq);
   }, [revealElsewhere, leaveBottom]);
 
@@ -1110,7 +1144,7 @@ export function Timeline({
         ? {
             kind: "target",
             row: () => (itemsRef.current.length === 0 ? null : landingRow()),
-            go: () => ref.current?.scrollToIndex({ index: landingRow(), align: "center" }),
+            go: () => ref.current?.scrollToIndex({ index: landingRow(), align: "center", offset: centreOffset(scrollerEl) }),
           }
         : {
             kind: "bottom",
@@ -1266,13 +1300,13 @@ export function Timeline({
   return (
     // `relative`는 아래 항법 컨트롤이 붙을 자리다. 컨트롤이 타임라인 **안**에
     // 사는 이유: 그 줄이 가리키는 곳도, 눌렀을 때 움직이는 것도 이 스크롤러다.
-    <div className="relative h-full">
+    <div className="relative talk-fill">
       {status === "error" && (
         <LoadFailureLine
           titleKey={CONNECTION_KEYS.loadNewerTitle}
           onRetry={() => onRetry?.()}
           testId="timeline-error-line"
-          className="layer-content-float absolute inset-x-0 top-0 bg-pane"
+          className="layer-content-float absolute inset-x-0 talk-line-top bg-pane"
         />
       )}
       {/* 옛 쪽 읽기 실패(#5662): 같은 자리에 떠 있는 한 줄이라 뜨고 질 때 목록이 밀리지 않는다. 새 쪽 실패 줄이 서 있으면 그것이 먼저다. */}
@@ -1281,7 +1315,7 @@ export function Timeline({
           titleKey={CONNECTION_KEYS.loadOlderTitle}
           onRetry={() => onRetryOlder?.()}
           testId="timeline-older-error"
-          className="layer-content-float absolute inset-x-0 top-0 bg-pane"
+          className="layer-content-float absolute inset-x-0 talk-line-top bg-pane"
         />
       )}
       <TimelineLiveRegionProvider>
@@ -1344,7 +1378,7 @@ export function Timeline({
         // height can resolve a tick after mount, leaving the list empty).
         initialItemCount={Math.min(items.length, 24)}
         defaultItemHeight={48}
-        increaseViewportBy={{ top: 600, bottom: 600 }}
+        increaseViewportBy={overscan}
         computeItemKey={(_index, item: FoldedItem) => item.key}
         itemContent={(_index, item: FoldedItem) => {
           if (item.kind === "intro") {

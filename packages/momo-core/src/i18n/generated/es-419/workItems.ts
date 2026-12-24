@@ -562,6 +562,16 @@ export const catalog: MessageCatalog = {
       "value": "¿Continuamos?"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " no puede ver este proyecto ahora"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1699,6 +1709,12 @@ export const catalog: MessageCatalog = {
       "value": " · Borrador del plan"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "Trabajos a la vez"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1709,6 +1725,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Agregar persona"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "Aún no puede empezar por su cuenta"
     }
   ],
   "workItems.project.agents": [
@@ -1831,6 +1853,79 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se puede agregar ahora"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "Cambiar"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "El trabajo en curso se detendrá."
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrá "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajo en curso."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrán "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos en curso."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrán "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos en curso."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "¿Cambiar quién se encarga de esta etapa?"
     }
   ],
   "workItems.project.channelWork": [
@@ -2453,6 +2548,73 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Etapa"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "Eliminar"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo eliminar. Inténtalo de nuevo."
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "¿Eliminar esta línea?"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "Eliminando"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " línea anterior"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " líneas anteriores"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " líneas anteriores"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "workItems.request.agentOpened": [

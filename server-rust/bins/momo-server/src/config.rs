@@ -1438,6 +1438,21 @@ pub fn projects_enabled_from_env() -> bool {
     parse_projects_enabled(env(PROJECTS_ENABLED_ENV).as_deref())
 }
 
+/// How often the app was used and how often it went down (ADR-0238 D4, #8174). **Off by default.** Only the exact value
+/// `"true"` turns it on — no trimming, no other spelling. Off, `POST /v1/app-runs` and `GET /v1/status/app-runs` are
+/// not mounted; the daily purge runs either way.
+pub const APP_RUNS_ENV: &str = "MOMO_APP_RUNS";
+
+/// Parse `MOMO_APP_RUNS` (ADR-0238 D4). Ships off (`false`).
+pub fn parse_app_runs_enabled(raw: Option<&str>) -> bool {
+    raw == Some("true")
+}
+
+/// Read `MOMO_APP_RUNS` at start-up.
+pub fn app_runs_enabled_from_env() -> bool {
+    parse_app_runs_enabled(env(APP_RUNS_ENV).as_deref())
+}
+
 /// Optional comma-separated model allow-list offered by the shared runner
 /// (#7791 · ADR-0228 D2 · 로8). Empty/unset defaults to the measured provider
 /// catalog (`momo_agent::effort::provider_catalog_models`).

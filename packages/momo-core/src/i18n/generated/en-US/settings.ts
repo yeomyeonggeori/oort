@@ -4082,7 +4082,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "It can view this project's work, suggest new work and carry stages through. It can't use messages."
+      "value": "It can view this project's work, suggest new work and carry stages through. It leaves progress on the work as it goes. It can't use messages."
     }
   ],
   "settings.devAccess.projectHint": [
@@ -4118,7 +4118,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "It can view this project's work and carry its stages through. It can't use messages."
+      "value": "It can view this project's work and carry its stages through. It leaves progress on the work as it goes. It can't use messages."
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -4175,6 +4175,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Loading"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "Tell your tool: “Do the next work item.”"
     }
   ],
   "settings.devAccess.secretValueLabel": [

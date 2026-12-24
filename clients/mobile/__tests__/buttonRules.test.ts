@@ -20,6 +20,7 @@ const NOT_A_BUTTON: Readonly<Record<string, string>> = {
   'features/attachments/PhotoGridCard.tsx#pill': '사진 카드 머리의 변신하는 알약(확정 치수)',
   'features/attachments/PhotoGridCard.tsx#primary': '사진 카드의 확정 치수(photoCardDesign)',
   'features/attachments/VideoViewerPage.tsx#retry': '영상 위 어두운 유리 — 테마의 면을 쓰지 않는다',
+  'features/conversation/ConversationSearchRow.tsx#token': '찾는 칸 안에 선 고른 날짜(누르면 풀린다)',
   'features/conversation/JumpPill.tsx#pill': '목록 위에 떠 있는 이동 알약',
   'features/conversation/LongPressHint.tsx#coach': '눌러 닫는 안내 말풍선',
   'features/decisionStage/DecisionStage.tsx#thumbnail': '시안을 고르는 칸',
@@ -33,7 +34,6 @@ const NOT_A_BUTTON: Readonly<Record<string, string>> = {
   'features/profile/PauseUntilCustom.tsx#chip': '때를 고르는 칩',
   'features/work/WorkConversation.tsx#chip': '답을 고르는 칩',
   'features/work/WorkConversation.tsx#unseen': '목록 위에 떠 있는 이동 알약',
-  'features/workItems/WorkItemParts.tsx#tab': '고른 탭의 채움',
   'screens/TeamBoardScreen.tsx#filter': '고르는 탭',
   'screens/WorkJobsScreen.tsx#filter': '고르는 탭',
 };

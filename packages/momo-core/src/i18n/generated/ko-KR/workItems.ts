@@ -574,6 +574,16 @@ export const catalog: MessageCatalog = {
       "value": "다음으로 넘길까요?"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님은 지금 이 프로젝트를 볼 수 없어요"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1695,6 +1705,12 @@ export const catalog: MessageCatalog = {
       "value": " · 작업 계획 초안"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "한 번에 하는 업무"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1705,6 +1721,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "사람 더하기"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "아직 스스로 시작하지 못해요"
     }
   ],
   "workItems.project.agents": [
@@ -1799,6 +1821,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금은 넣을 수 없어요"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "바꾸기"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "지금 하는 업무가 있으면 멈춰요."
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 0,
+      "value": "지금 하는 업무 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 멈춰요."
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "맡는 쪽을 바꿀까요?"
     }
   ],
   "workItems.project.channelWork": [
@@ -2395,6 +2450,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "단계"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "지우지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "이 줄을 지울까요?"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "앞서 남긴 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "줄"
     }
   ],
   "workItems.request.agentOpened": [

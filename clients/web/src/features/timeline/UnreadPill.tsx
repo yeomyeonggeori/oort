@@ -10,13 +10,13 @@ import type { LocaleService } from "@momo/core/i18n";
 //
 // 하단 「최신 메시지로 이동」과 상단 「안 읽은 메시지로」는 목적지만 다르고 옷은 같다.
 // 줄 도구 막대·고른 글 서식 막대와 같은 재료(`toolbar-float`)의 완전 알약(높이 32,
-// 손가락 44, 테두리 `--line` 70%, `shadow-sm`, 12 굵게)을 한 클래스로 입는다. 면만은 불투명하다(#8057): 이 알약은 늘 글 위에
-// 서므로 뒤의 글자 · 말풍선 색이 비치면 알약 글도 뒤 글도 읽히지 않는다.
+// 손가락 44, 12 굵게)을 한 클래스로 입는다. 불투명으로 되돌렸던 면(#8057: 4px 블러에서 뒤 글자가 비쳤다)은 #8126에서 다시 유리다.
+// 12px 블러가 뒤의 글자를 뭉갠다.
 // =============================================================================
 
 /** 위·아래 이동 알약이 함께 입는 한 클래스(시안 7 D1). */
 export const UNREAD_PILL_CLASS = cn(
-  "pointer-events-auto flex h-control tap-target items-center gap-2 rounded-full toolbar-float bg-surface-raised px-3 text-meta font-semibold text-ink press hover:bg-surface-hover focus-visible:focus-ring",
+  "pointer-events-auto flex h-control tap-target items-center gap-2 rounded-full toolbar-float px-float-pill text-meta font-semibold text-ink press hover:bg-surface-hover focus-visible:focus-ring",
   UNREAD_PILL_MOTION
 );
 
@@ -156,7 +156,7 @@ export function UnreadPillDock({
     <div
       className={cn(
         "pointer-events-none absolute inset-x-0 layer-content-float flex justify-center",
-        side === "top" ? "top-2" : "bottom-2"
+        side === "top" ? "talk-pill-top" : "talk-pill-bottom"
       )}
     >
       {children}

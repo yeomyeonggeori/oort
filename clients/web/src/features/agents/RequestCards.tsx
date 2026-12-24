@@ -30,6 +30,8 @@ import { InboxApprovalActions } from "@/features/inbox/InboxApprovalActions";
 import { useInvalidateApprovals } from "@/features/inbox/useInbox";
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { useSettledApproval } from "@/features/timeline/settledApprovals";
+import { closestToolbarScrollContainer } from "@/features/timeline/hoverToolbarModel";
+import { readTalkInsets, talkSpaces } from "@/features/timeline/talkInsets";
 import { useExpiryNow } from "@/features/timeline/useExpiryNow";
 import { memberFor, memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -111,16 +113,31 @@ function useReportVisible(runId: string) {
   useEffect(() => {
     const node = ref.current;
     if (node === null || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const last = entries[entries.length - 1];
-        if (last !== undefined) setRequestCardVisible(runId, last.intersectionRatio >= 0.99);
-      },
-      { threshold: [0, 0.99, 1] }
-    );
-    observer.observe(node);
+    const scroller = closestToolbarScrollContainer(node);
+    let observer: IntersectionObserver | null = null;
+    let seen = "";
+    // 떠 있는 머리와 입력칸 뒤에 걸친 장은 다 보이는 것이 아니다. 덮인 높이가 바뀌면 다시 건다(`talkInsets.ts`).
+    const watch = () => {
+      const { top, bottom } = scroller === null ? { top: 0, bottom: 0 } : readTalkInsets(scroller);
+      const rootMargin = `-${top}px 0px -${bottom}px 0px`;
+      if (rootMargin === seen) return;
+      seen = rootMargin;
+      observer?.disconnect();
+      observer = new IntersectionObserver(
+        (entries) => {
+          const last = entries[entries.length - 1];
+          if (last !== undefined) setRequestCardVisible(runId, last.intersectionRatio >= 0.99);
+        },
+        { root: scroller, rootMargin, threshold: [0, 0.99, 1] }
+      );
+      observer.observe(node);
+    };
+    watch();
+    const sizes = scroller === null || typeof ResizeObserver === "undefined" ? null : new ResizeObserver(watch);
+    if (scroller !== null) for (const space of talkSpaces(scroller)) sizes?.observe(space);
     return () => {
-      observer.disconnect();
+      sizes?.disconnect();
+      observer?.disconnect();
       setRequestCardVisible(runId, false);
     };
   }, [runId]);

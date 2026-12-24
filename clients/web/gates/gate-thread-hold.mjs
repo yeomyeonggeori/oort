@@ -273,6 +273,15 @@ async function installPage(page) {
     // ---- 재는 도구 ----
     const round = (value) => Math.round(value * 100) / 100;
     const H = (window.__hold = { gen: 0, frames: [], marks: [] });
+    /** 사람이 보는 칸: 상자에서 떠 있는 머리와 입력칸이 덮은 띠(`scroll-padding`)를 뺀 것(#8126). */
+    H.open = (node) => {
+      const box = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      return {
+        top: box.top + (Number.parseFloat(style.scrollPaddingTop) || 0),
+        bottom: box.bottom - (Number.parseFloat(style.scrollPaddingBottom) || 0),
+      };
+    };
     /** 보던 줄(창 위 끝에서 `watchOffset` 아래의 첫 줄)과 키울 줄(화면 위 밖에 통째로 있는 마지막 줄)을 고른다. */
     H.pick = (selector, rowSelector, watchOffset) => {
       const node = document.querySelector(selector);
@@ -785,15 +794,26 @@ async function threadScenes(page, backend, rows, tag, measured) {
 /** T8: 스레드 A 를 조금 내려 둔 채 긴 루트의 B 로 바꿔 열면 B 는 루트가 보이는 맨 위에서 열린다. `measured` 는 B 루트 높이를 따로 잰 값이다. */
 async function threadSwitchScene(page, backend, rows, tag, measured) {
   // 띠 [M−64, M] 안의 세 자리(M 은 잰 B 루트 높이와 창 높이 640 에서 나온다 — 1280×640 에서 M−64 ≥ 1 이 되게 본문 길이를 맞춰 두었다).
-  const bandNow = measured.rootHeight + 32 - 459;
+  // 글이 서는 높이는 상자에서 떠 있는 머리와 입력칸 뒤로 들어간 몫(안쪽 여백)을 뺀 값이다(#8126).
+  const readBox = () =>
+    page.locator(THREAD).evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        openHeight: node.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom),
+        max: node.scrollHeight - node.clientHeight,
+      };
+    });
+  await page.setViewportSize({ width: viewport.width, height: 640 });
+  await wait(300);
+  const bandNow = Math.round(measured.rootHeight + 32 - (await readBox()).openHeight);
   for (const delta of [bandNow - 55, bandNow - 30, bandNow - 8].map((value) => Math.max(1, value))) {
     const scene = `스레드${tag} 바꿔 열기 — A 를 ${delta}px 내려 둔 채 긴 루트의 B 로`;
     await page.setViewportSize({ width: viewport.width, height: 640 });
     await wait(300);
     await openThread(page, ROOT_MSG, backend.replies.length + 1);
-    const box = await page.locator(THREAD).evaluate((node) => ({ clientHeight: node.clientHeight, max: node.scrollHeight - node.clientHeight }));
+    const box = await readBox();
     // 뼈대가 서는 순간의 최대 scrollTop M = 루트 높이 + 32 − 상자 높이. A 의 scrollTop 이 [M−64, M] 에 들어야 틈이 열린다.
-    const band = measured.rootHeight + 32 - box.clientHeight;
+    const band = measured.rootHeight + 32 - box.openHeight;
     // 장면이 서려면 M > 0 이고 delta 가 띠 안이다. 띠에서 벗어난 delta 는 건너뛰지 않고 「장면을 못 만들었다」로 FAIL 한다(헛도는 칸 금지).
     const inBand = band > 0 && delta >= band - 64 && delta <= band;
     await page.locator(THREAD).evaluate((node, top) => {
@@ -812,7 +832,7 @@ async function threadSwitchScene(page, backend, rows, tag, measured) {
     rows.push({
       scene,
       verdict: built && worst <= 1 ? "PASS" : "FAIL",
-      note: `${built ? "" : "장면을 못 만들었다 · "}B 루트 ${measured.rootHeight}px · 상자 ${box.clientHeight}px · 띠 M=${band} · A 의 scrollTop ${set} · 연 뒤 scrollTop ${samples.join("/")}`,
+      note: `${built ? "" : "장면을 못 만들었다 · "}B 루트 ${measured.rootHeight}px · 상자 ${box.openHeight}px · 띠 M=${band} · A 의 scrollTop ${set} · 연 뒤 scrollTop ${samples.join("/")}`,
     });
     await page.setViewportSize(viewport);
     await wait(300);
@@ -1160,7 +1180,7 @@ async function tabWalkScenes(page, rows) {
     await park(page, TIMELINE, 0.5);
     const start = await page.evaluate((side) => {
       const list = document.querySelector('[data-testid="timeline-virtuoso"]');
-      const box = list.getBoundingClientRect();
+      const box = window.__hold.open(list);
       const all = [...list.querySelectorAll('[data-testid="timeline-message"]')];
       const line = side === "bottom" ? box.bottom : box.top;
       const straddle = all.findIndex((el) => {
@@ -1180,7 +1200,7 @@ async function tabWalkScenes(page, rows) {
       steps.push(
         await page.evaluate(() => {
           const list = document.querySelector('[data-testid="timeline-virtuoso"]');
-          const box = list.getBoundingClientRect();
+          const box = window.__hold.open(list);
           const active = document.activeElement;
           const row = active?.closest?.('[data-testid="timeline-message"]') ?? null;
           if (row === null || !list.contains(row)) return { seq: null };

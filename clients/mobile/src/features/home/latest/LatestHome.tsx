@@ -73,6 +73,8 @@ export interface LatestHomeProps {
   onFilter: (next: HomeFilter) => void;
   pins: Pins;
   work: WaitingWork;
+  /** 「내 업무」로 가는 줄. 거르지 않은 목록에만 선다. */
+  myWork?: React.ReactNode;
   actionTargetFor: (row: SidebarRow) => ChannelRowTarget | null;
   rowActions: ChannelRowActions;
   onOpenMenu: (row: HomeRow, target: ChannelRowTarget, origin: MenuOrigin | null) => void;
@@ -104,7 +106,7 @@ function asRead(row: HomeRow): HomeRow {
 }
 
 export function LatestHome({
-  rows: given, directory, workspaceId, selfMemberId, filter, onFilter, pins, work, actionTargetFor, rowActions, onOpenMenu, pinRef, sayRef, dragRef, busyId, onOpenRow, onOpenConversation,
+  rows: given, directory, workspaceId, selfMemberId, filter, onFilter, pins, work, myWork, actionTargetFor, rowActions, onOpenMenu, pinRef, sayRef, dragRef, busyId, onOpenRow, onOpenConversation,
   tails, top, bottom, visible, homeTap, clearance, refreshControl, scrollProps: pull,
 }: LatestHomeProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -359,6 +361,7 @@ export function LatestHome({
               {top}
               {pinned.length > 0 ? <PinnedRow rows={pinned} directory={directory} onPress={openRow} onPeek={peek} canPeek={row => actionTargetFor(row.row) !== null} /> : null}
               <WaitingCard work={work} directory={directory} onOpenConversation={onOpenConversation} />
+              <View style={styles.myWork}>{myWork}</View>
             </>
           )}
           ListEmptyComponent={filtering(filter) ? (
@@ -432,6 +435,7 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     fill: {flex: 1},
     content: {paddingTop: space.md, ...PULL_FILL},
+    myWork: {paddingHorizontal: SAFE_GUTTER},
     dock: {alignItems: 'center', gap: space.md, paddingBottom: space.xs},
     pillScroll: {alignSelf: 'stretch', overflow: 'visible'},
     pills: {flexGrow: 1, justifyContent: 'center', gap: space.sm, paddingHorizontal: space.md},

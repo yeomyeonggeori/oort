@@ -239,12 +239,14 @@ import {ConnectionStripSurface} from './connectionStrip';
 import {HuddleSurface} from './huddle';
 import {PhotoCardSurface} from './photoCard';
 import {AttachMenuSurface} from './attachMenu';
+import {PasteInputSurface} from './pasteInput';
 import {AvatarApprovalSurface} from './avatarApproval';
 import {PinApprovalSurface} from './pinApproval';
 import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
 import {ASK_RAIL, seedQuickAsk} from './quickAsk';
 import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
+import {seedMyWork} from './myWork';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {ShareAttachSurface} from './shareAttachment';
 
@@ -2427,6 +2429,11 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   // #4180: 첨부 메뉴(+ 원에서 펼쳐지는 카드). 실제 머리·타임라인·컴포저, 여는 것은 Maestro 의 실제 탭.
   if (name.startsWith('attach-menu')) {
     return <AttachMenuSurface which={name.slice('attach-menu'.length).replace(/^-/, '')} />;
+  }
+
+  // #6589: 입력창 그림 바로 붙여넣기(시안 9 V1). 캡처(idle/offline/full18)와 실기기 1단계 관문·대조(gate).
+  if (name.startsWith('paste-input')) {
+    return <PasteInputSurface which={name.slice('paste-input'.length).replace(/^-/, '')} />;
   }
 
   // #4293: 사진 뷰어(안전 영역·아래로 쓸어 닫기). 실제 대화에 사진 메시지, 여는 것은 Maestro 의 실제 탭.
@@ -5072,6 +5079,28 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           </RealtimeContext.Provider>
         </MobileLocaleProvider>
       );
+    // #8202: 「내 업무」. 홈의 입구를 눌러 들어간다. `-360`은 같은 셸을 폭 360 안에 세우고, `-en`은 영어다.
+    case 'shell-latest-work':
+    case 'shell-latest-work-off':
+    case 'shell-latest-work-empty':
+    case 'shell-latest-work-long':
+    case 'shell-latest-work-360':
+    case 'shell-latest-work-empty-360':
+    case 'shell-latest-work-long-360':
+    case 'shell-latest-work-given':
+    case 'shell-latest-work-given-off':
+    case 'shell-latest-work-given-en':
+    case 'shell-latest-work-en':
+    case 'shell-latest-work-en-360':
+      return (
+        <MobileLocaleProvider createController={name.includes('-en') ? releaseNotesEn : releaseNotesKo}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <View style={name.endsWith('-360') ? styles.narrow : styles.wide}>
+              <Shell />
+            </View>
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
     // 폰에 실린 다른 언어: 알약 넷 · 제목 · 밀기 단추가 자리에 드는가.
     case 'shell-latest-en':
       return (
@@ -6158,7 +6187,7 @@ export default function SurfacesHarness({
     <FixedScheme
       scheme={scheme}
       theme={c6Theme}
-      background={name.startsWith('tint-list') && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
+      background={(name.startsWith('tint-list') || name.startsWith('convsearch')) && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
       bubble={
         c6Bubble ??
         (name.startsWith('bubble-row') ||
@@ -7752,6 +7781,7 @@ function seedShell(surface: string): void {
   if (surface.startsWith('shell-latest')) {
     LATEST_HOME.on = !surface.includes('-off');
     seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
+    if (surface.startsWith('shell-latest-work')) seedMyWork(harnessClient, surface, ADE_WS, SELF);
     if (!LATEST_HOME.on) {
       const asked = Date.now() - 5 * 3_600_000;
       markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
@@ -8326,6 +8356,8 @@ function WorkStreamingSurface(): React.JSX.Element {
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
+    wide: {flex: 1},
+    narrow: {flex: 1, width: 360, alignSelf: 'center', overflow: 'hidden'},
     lockedFrame: {paddingHorizontal: 16, paddingTop: 8},
     // 하네스 자신의 라벨. 제품이 아니라 **사진의 캡션**이라 토큰을 든다: 라이트
     // 판에서 어두운 회색 글자가 종이 위에 그대로 서야 캡션이 읽힌다.

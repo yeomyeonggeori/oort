@@ -2,7 +2,7 @@ import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wi
 
 // =============================================================================
 // 프로젝트 모형 (#8202, ADR-0236). 화면 문구는 여기 없다.
-// 한 번에 도는 수 · 멈춤 켜기 · 끝나면(`onDone`) · 연결 막기는 아직 화면이 다루지 않아 옮기지 않는다.
+// 멈춤 켜기 · 끝나면(`onDone`) · 연결 막기는 아직 화면이 다루지 않아 옮기지 않는다.
 // =============================================================================
 
 export type ProjectRole = "lead" | "member";
@@ -14,6 +14,8 @@ export interface Project {
   paused: boolean;
   /** 보관한 프로젝트. 되돌리지 못하고 읽기만 한다. 빼기와 나가기만 남는다(ADR-0236 D1 · D3). */
   archived: boolean;
+  /** 이 프로젝트 전체에서 한 번에 하는 업무의 수(1 ~ `PROJECT_ACTIVE_MAX`). 다 차면 서버가 도구의 가져가기를 거절한다(ADR-0236 D8). */
+  maxActive: number;
   myRole: ProjectRole;
 }
 
@@ -40,7 +42,7 @@ function projectFromWire(value: unknown): Project | null {
   const id = str(value, "id");
   const name = str(value, "name");
   if (id === undefined || name === undefined) return null;
-  return { id, name, goal: str(value, "goal") || null, paused: bool(value, "paused") === true, archived: str(value, "state") === "archived", myRole: role(str(value, "myRole")) };
+  return { id, name, goal: str(value, "goal") || null, paused: bool(value, "paused") === true, archived: str(value, "state") === "archived", maxActive: num(value, "maxActiveSteps") ?? PROJECT_ACTIVE_MAX, myRole: role(str(value, "myRole")) };
 }
 
 export function projectsPageFromWire(value: unknown): { projects: Project[]; nextCursor: string | null } {
@@ -96,6 +98,12 @@ export function projectDetailFromWire(value: unknown): ProjectDetail {
 export type ProjectTemplate = "development" | "writing";
 export const PROJECT_NAME_MAX = 100;
 export const PROJECT_GOAL_MAX = 200;
+export const PROJECT_ACTIVE_MAX = 10;
+/**
+ * oort 의 에이전트가 단계를 스스로 시작하는가(ADR-0236 D12, WV-9). 거짓인 동안 에이전트에게 맡긴 단계는 아무도 가져가지 못하므로,
+ * 화면은 에이전트를 고르지 못하게 하고 까닭을 말한다. 칸이 서면 이 값만 바꾼다.
+ */
+export const AGENTS_START_STAGES: boolean = false;
 /** 사람과 에이전트를 합쳐 한 프로젝트의 자리(ADR-0236 D3). */
 export const PROJECT_SEATS = 50;
 
