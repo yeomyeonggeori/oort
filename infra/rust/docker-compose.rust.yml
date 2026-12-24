@@ -359,6 +359,10 @@ services:
       # screens ship; only exact lowercase `true` opens the routes, otherwise every one answers 404. `:-`
       # keeps existing stacks off without a new required key. Read at start-up.
       MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
+      # #8174 (ADR-0238 D4): how often the app was used and went down, as counts of a day. OFF by default;
+      # only exact `true` opens `POST /v1/app-runs`. The operator reads them at `GET /v1/status/app-runs`,
+      # which also needs OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN below. Old counts leave either way.
+      MOMO_APP_RUNS: ${MOMO_APP_RUNS:-}
       # #6457 (ADR-0229 D1-8): archiving a channel and bringing it back. OFF by default; only an exact
       # `true` opens the two routes, otherwise they answer 404. What is archived already stays archived.
       MOMO_CHANNEL_ARCHIVE_ENABLED: ${MOMO_CHANNEL_ARCHIVE_ENABLED:-}

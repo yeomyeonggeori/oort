@@ -496,6 +496,8 @@ describe("설정 › 기기 › 지시 서명 (#3025)", () => {
     const host = mount();
     await waitFor(() => q(host, "device-key-endorse-start") !== null, "phone row");
     await click(q(host, "device-key-endorse-start"), "start");
+    // 지문이 서기 전의 승인 단추는 눌리지 않는다(`canApprove`). 지문은 WebCrypto가 다른 실에서 셈해 돌려주므로, 바쁜 CI에서는 두 번의 클릭보다 늦게 온다.
+    await waitFor(() => q(host, "device-key-endorse-submit")?.getAttribute("aria-disabled") !== "true", "fingerprint");
     await click(q(host, "device-key-endorse-submit"), "submit");
     await waitFor(() => host.textContent?.includes("서명을 취소했어요.") ?? false, "declined");
     expect(core.submitEndorsement).not.toHaveBeenCalled();
