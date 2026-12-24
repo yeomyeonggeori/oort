@@ -53,6 +53,14 @@ describe.each([['지금 홈', false], ['새 홈', true]])('%s', (_name, latest) 
   });
 });
 
+it('보관한 프로젝트의 업무는 수에 넣지 않는다', async () => {
+  const OLD = 'eeeeeeee-1111-4111-8111-111111111111';
+  const state = world({items: [...two(), item(4, {projectId: OLD}), item(5, {projectId: OLD})]});
+  state.projects = [...state.projects!, {...state.projects![0], id: OLD, state: 'archived'}];
+  openShell(state);
+  await waitFor(() => expect(within(entry()!).getByText('내 업무 2')).toBeTruthy());
+});
+
 it('수를 모르면 0이라고 하지 않는다', async () => {
   const state = world({broken: {'/work-items': 500}});
   await settled(state);

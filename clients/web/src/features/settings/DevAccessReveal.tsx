@@ -325,6 +325,12 @@ export function DevAccessReveal({
                 directOptions.map((option) => <CommandOption key={option.id} option={option} />)
               )}
             </div>
+            {/* 이은 뒤에 할 일. 업무를 가져와 진행할 수 있는 연결에만 말한다. 터미널에서 명령을 직접 치는 쪽에는 시킬 도구가 없다. */}
+            {narrowed && created.scopes.includes("dev:work:report") && tool !== "cli" ? (
+              <p className="break-keep text-body text-ink" data-testid="dev-access-next">
+                {formatMessage("settings.devAccess.sayNext")}
+              </p>
+            ) : null}
           </section>
         </DialogBody>
 

@@ -79,6 +79,7 @@ export const messageKeys = [
   "workItems.flow.approved",
   "workItems.flow.askOther",
   "workItems.flow.askYou",
+  "workItems.flow.assigneeGone",
   "workItems.flow.byFlow",
   "workItems.flow.cancelledNeed",
   "workItems.flow.changed",
@@ -234,6 +235,10 @@ export const messageKeys = [
   "workItems.project.back",
   "workItems.project.busyWith",
   "workItems.project.cannotAdd",
+  "workItems.project.change",
+  "workItems.project.changeMayStop",
+  "workItems.project.changeStops",
+  "workItems.project.changeTitle",
   "workItems.project.channelWork",
   "workItems.project.clearDate",
   "workItems.project.create",
@@ -474,6 +479,9 @@ export const argumentSpecs = {
     "name": "string"
   },
   "workItems.flow.askYou": {},
+  "workItems.flow.assigneeGone": {
+    "name": "string"
+  },
   "workItems.flow.byFlow": {},
   "workItems.flow.cancelledNeed": {},
   "workItems.flow.changed": {},
@@ -706,6 +714,12 @@ export const argumentSpecs = {
     "title": "string"
   },
   "workItems.project.cannotAdd": {},
+  "workItems.project.change": {},
+  "workItems.project.changeMayStop": {},
+  "workItems.project.changeStops": {
+    "count": "number"
+  },
+  "workItems.project.changeTitle": {},
   "workItems.project.channelWork": {},
   "workItems.project.clearDate": {},
   "workItems.project.create": {},
@@ -950,6 +964,7 @@ export interface MessageArgs {
   "workItems.flow.approved": Record<string, never>;
   "workItems.flow.askOther": { name: string };
   "workItems.flow.askYou": Record<string, never>;
+  "workItems.flow.assigneeGone": { name: string };
   "workItems.flow.byFlow": Record<string, never>;
   "workItems.flow.cancelledNeed": Record<string, never>;
   "workItems.flow.changed": Record<string, never>;
@@ -1105,6 +1120,10 @@ export interface MessageArgs {
   "workItems.project.back": Record<string, never>;
   "workItems.project.busyWith": { count: number; title: string };
   "workItems.project.cannotAdd": Record<string, never>;
+  "workItems.project.change": Record<string, never>;
+  "workItems.project.changeMayStop": Record<string, never>;
+  "workItems.project.changeStops": { count: number };
+  "workItems.project.changeTitle": Record<string, never>;
   "workItems.project.channelWork": Record<string, never>;
   "workItems.project.clearDate": Record<string, never>;
   "workItems.project.create": Record<string, never>;

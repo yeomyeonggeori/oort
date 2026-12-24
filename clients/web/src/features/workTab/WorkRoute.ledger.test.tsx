@@ -15,6 +15,8 @@ vi.mock("@/features/workTab/jobs/WorkJobsRoute", () => ({ WorkJobsRoute: stub("j
 vi.mock("@/features/workbench/agent/ConnectedTerminalDock", () => ({ ConnectedTerminalDock: stub("dock") }));
 vi.mock("@/features/workConsole/WorkConsoleRoute", () => ({ WorkConsoleRoute: stub("console") }));
 vi.mock("@/features/capabilities/SurfaceGate", () => ({ SurfaceRoute: ({ children }: { children: never }) => children }));
+vi.mock("@/app/session", async (orig) => ({ ...(await orig<object>()), useSession: () => ({ workspaceId: "w" }) }));
+vi.mock("@/features/projects/useProjects", () => ({ useProjectsEntry: () => "jobs" }));
 const { WorkRoute } = await import("./WorkRoute");
 
 const where = { search: "" };

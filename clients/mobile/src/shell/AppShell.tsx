@@ -34,6 +34,7 @@ import {OnlineRollCall} from '../features/presence/OnlineRollCall';
 import {ShellStripAnnouncer} from '../features/connection/ShellStripAnnouncer';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
+import {WorkLiveSync} from '../features/workItems/WorkLiveSync';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
 import {EdgeSwipeBack, useLayerTrack} from '../nav/EdgeSwipeBack';
 import {ShareSheetTouchShield} from '../lib/ShareSheetTouchShield';
@@ -665,6 +666,8 @@ export function Shell({
       {/* Renders nothing. 승인 카드가 올라오면 승인 원장을 바로 다시 읽는다(#5125): 홈 「작업 중」 카드·에이전트 탭이
           원장을 따라 제때 바뀐다. 구독은 위 레일이 이미 가진 채널 구독을 나눠 쓴다. */}
       <ApprovalsLiveSync />
+      {/* Renders nothing. 프로젝트의 업무가 바뀌었다는 신호(번호와 id뿐)가 오면 내 확인 차례 · 내 업무 · 열린 상세를 서버에 다시 묻는다(#8202). */}
+      <WorkLiveSync />
       {/* Renders nothing and receives nothing. 이 폰이 작업공간 출석부에 세어져서 동료의 점에 「온라인」으로
           보이게 한다(ADR-0160 ②, #4692). 구독 하나이고 소켓을 따라 오르내린다. */}
       <OnlineRollCall />

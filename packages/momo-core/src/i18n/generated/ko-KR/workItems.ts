@@ -574,6 +574,16 @@ export const catalog: MessageCatalog = {
       "value": "다음으로 넘길까요?"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님은 지금 이 프로젝트를 볼 수 없어요"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1811,6 +1821,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금은 넣을 수 없어요"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "바꾸기"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "지금 하는 업무가 있으면 멈춰요."
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 0,
+      "value": "지금 하는 업무 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 멈춰요."
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "맡는 쪽을 바꿀까요?"
     }
   ],
   "workItems.project.channelWork": [

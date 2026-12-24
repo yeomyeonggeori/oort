@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { ApiError, uuidEq } from "@momo/core/lib/api";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import { getProject, listProjectDone, listProjects, listProjectWork, numberOfWorkFrame, projectOfWorkFrame, projectQueryKeys } from "@momo/core/features/projects/api";
@@ -10,6 +11,7 @@ import { retriesAfter } from "@/app/queryClient";
 import { useSession } from "@/app/session";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
+import { projectAddress } from "./paths";
 import { readProjectHint, writeProjectHint } from "./projectMemory";
 import { refreshItem } from "./useWorkEdits";
 
@@ -40,6 +42,8 @@ function useProjectList(workspaceId: string) {
     // 돌아올 때마다 묻는다. 30초 안의 답이라도 그 사이 프로젝트에서 빠졌을 수 있다.
     refetchOnWindowFocus: "always",
     refetchOnMount: "always",
+    // ⌘K가 프로젝트 이름을 여기서 찾는다(새로 묻지 않는다). 「업무」를 떠나고 5분 뒤에 이름이 사라지지 않게 창이 열려 있는 동안 둔다.
+    gcTime: Infinity,
     queryKey: projectQueryKeys.list(workspaceId),
     queryFn: () => listProjects(workspaceId),
     enabled: workspaceId !== "",
@@ -73,13 +77,16 @@ function useProjectList(workspaceId: string) {
 
 /**
  * 「업무」를 열었을 때 어느 화면인가. 서버에 기능이 있으면 프로젝트 화면이다(하나도 없으면 만들기가 선다). 기능이 없는 서버와, 프로젝트를
- * 만들 수도 들 수도 없는 게스트는 지금 화면 그대로다. 지난번 답을 기기에 적어 두어, 기능이 없는 서버에서 화면이 한 박자 늦게 서지 않고 승인 단추가 눈앞에서 다른
- * 화면으로 바뀌지도 않는다: 지금 화면으로 선 방문은 끝까지 지금 화면이고, 새 답은 다음에 열 때 쓴다.
+ * 만들 수도 들 수도 없는 게스트는 지금 화면 그대로다. 지난번 답을 기기에 적어 두어, 기능이 없는 서버에서 화면이 한 박자 늦게 서지 않는다.
+ *
+ * 적어 둔 것은 **답이 올 때까지만** 쓴다. 서버의 새 답이 다르면 그 자리에서 맞는 화면으로 바뀐다: 켠 뒤 처음 누른 「업무」도 프로젝트 화면이고,
+ * 끈 뒤에는 거꾸로다. 답이 잠깐 비는 동안(다시 읽기)에는 마지막 답을 지켜 두 화면 사이를 오가지 않는다. 이미 지금 화면에 서 있으면 새로 서는
+ * 것이 없으므로, 「업무」를 다시 누른 것이 묻는 때다(기능이 없다는 답 뒤에는 1분마다 묻지 않는다).
  */
 export function useProjectsEntry(workspaceId: string, asked: boolean): "projects" | "jobs" | "wait" {
   const { query, projects, gone } = useProjectList(workspaceId);
-  const [hint] = useState(() => readProjectHint(workspaceId));
-  const staysJobs = useRef(false);
+  /** 마지막 답. `sure`가 거짓이면 지난번에 기기에 적어 둔 것이고, 이번에 들은 것이 아니다. */
+  const last = useRef<{ workspaceId: string; has: boolean | null; sure: boolean } | null>(null);
   const { session } = useSession();
   const roster = useDirectory(workspaceId);
   const role = memberFor(roster.directory, session.member.id)?.role;
@@ -92,21 +99,23 @@ export function useProjectsEntry(workspaceId: string, asked: boolean): "projects
     window.addEventListener("focus", back);
     return () => window.removeEventListener("focus", back);
   }, [client, workspaceId]);
+  const { key, search } = useLocation();
+  const stood = useRef(key);
+  useEffect(() => {
+    if (stood.current === key) return;
+    stood.current = key;
+    if (has !== true && projectAddress(search, null) !== "none") void client.invalidateQueries({ queryKey: projectQueryKeys.list(workspaceId) });
+  }, [key, search, has, client, workspaceId]);
   useEffect(() => {
     if (has === null) return;
     writeProjectHint(workspaceId, has);
   }, [has, workspaceId]);
-  if (asked) staysJobs.current = false;
-  const jobs = () => {
-    staysJobs.current = !asked;
-    return "jobs" as const;
-  };
-  if (staysJobs.current) return "jobs";
-  if (has !== null) return has ? "projects" : jobs();
-  // 아직 답이 없다. 전에 프로젝트를 본 기기면 그 화면이 기다림과 실패를 그린다.
-  if (hint === true) return "projects";
-  if (query.isError || (hint === false && !asked)) return jobs();
-  return "wait";
+  if (has !== null) last.current = { workspaceId, has, sure: true };
+  else if (last.current?.workspaceId !== workspaceId) last.current = { workspaceId, has: readProjectHint(workspaceId), sure: false };
+  const known = last.current!;
+  // 아직 답이 없어도, 전에 프로젝트를 본 기기면 그 화면이 기다림과 실패를 그린다.
+  if (known.has === true) return "projects";
+  return known.sure || query.isError || (known.has === false && !asked) ? "jobs" : "wait";
 }
 
 export interface ProjectView {

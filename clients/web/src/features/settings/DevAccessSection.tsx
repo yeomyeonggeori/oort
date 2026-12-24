@@ -48,12 +48,15 @@ export function DevAccessSection({
   memberId,
   offline,
   cliVerified,
+  fromProject,
 }: {
   workspaceId: string;
   memberId: string;
   offline: boolean;
   /** 배포 후 안내 순서를 검증하기 위한 선택적 주입. 생략하면 코어의 `OORT_CLI_VERIFIED`. */
   cliVerified?: boolean;
+  /** 프로젝트의 「사람과 에이전트」에서 온 사람의 프로젝트. 만들기가 그 프로젝트를 고른 채로 선다. */
+  fromProject?: string | null;
 }) {
   const formatMessage = useFormatMessage();
   const policy = useQuery(devAccessPolicyQuery(workspaceId));
@@ -166,6 +169,7 @@ export function DevAccessSection({
           onSaved={onSaved}
           onRevealChange={setRevealUp}
           cliVerified={cliVerified}
+          fromProject={fromProject}
         />
       )}
 

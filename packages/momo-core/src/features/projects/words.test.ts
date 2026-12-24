@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createMessageService, loadMessageCatalog } from "../../i18n";
 import { ApiError } from "../../lib/api";
 import { workItemListFromWire, type WorkItemLink } from "../workItems/model";
 import { cameLate, linkName, mayAssign, moveFailureKey, moveLock, nowSays } from "./words";
@@ -83,6 +84,11 @@ describe("할 수 있는 일", () => {
     expect(moveFailureKey(error(409, "project_archived"), "approve")).toBe("workItems.project.archivedNow");
     expect([moveFailureKey(error(503, "x"), "approve"), moveFailureKey(new Error("net"), "approve")]).toEqual(["workItems.flow.sendFailed", "workItems.flow.sendFailed"]);
   });
+});
+
+it("단계의 맡는 쪽을 바꾸는 창은 업무의 담당을 바꾸는 말로 읽히지 않는다(일본어는 둘이 같은 낱말이다)", async () => {
+  const ja = createMessageService({ messageLocale: "ja-JP", catalog: await loadMessageCatalog("ja-JP") });
+  expect(ja.formatMessage("workItems.project.changeTitle")).toContain(ja.formatMessage("workItems.property.stage"));
 });
 
 it("링크의 이름은 주소에서만 읽는다", () => {

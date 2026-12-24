@@ -2,6 +2,7 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { GitPullRequest, Link2, TriangleAlert } from "lucide-react";
 import { safeHttpsUrl } from "@momo/core/features/github/model";
 import type { ProjectDetail } from "@momo/core/features/projects/model";
+import { notePieces } from "@momo/core/features/projects/noteLinks";
 import { goToNextStage, handedNote, NOTE_FIELDS, passStep, RETURN_REASON_MAX, returnStep, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
 import { confirmsNow } from "@momo/core/features/projects/work";
 import { LINK_STATE_KEY, linkName, NOTE_KEY } from "@momo/core/features/projects/words";
@@ -33,7 +34,11 @@ type MoveContext = Pick<WorkListContext, "workspaceId" | "moves">;
 
 export { SETTLED_KEY } from "@momo/core/features/projects/words";
 
-/** 쪽지의 글. 에이전트가 쓴 것도 일반 글자로만 그린다. */
+/** 결과물의 글. 업무 링크와 같은 검사를 지난 주소만 업무 링크와 같은 부품으로 열고, 나머지는 쓴 글자 그대로다(ADR-0236 D8). */
+const Results = ({ text }: { text: string }) => notePieces(text).map((piece, i) =>
+  piece.href === undefined ? piece.text : <GithubExternalLink key={i} href={piece.href} className="work-link-name focus-visible:focus-ring">{piece.text}</GithubExternalLink>);
+
+/** 쪽지의 글. 에이전트가 쓴 것도 일반 글자로만 그린다. 「결과물」의 주소만 연다. */
 export function NoteWords({ step }: { step: WorkStep }) {
   const formatMessage = useFormatMessage();
   if (step.redacted) return <p className="text-code text-ink-muted">{formatMessage("workItems.flow.redactedNote")}</p>;
@@ -41,7 +46,7 @@ export function NoteWords({ step }: { step: WorkStep }) {
   if (rows.length === 0) return null;
   return (
     <dl className="work-note-words">
-      {rows.map((f) => <div key={f} data-field={f}><dt>{formatMessage(NOTE_KEY[f])}</dt><dd>{step.note[f]}</dd></div>)}
+      {rows.map((f) => <div key={f} data-field={f}><dt>{formatMessage(NOTE_KEY[f])}</dt><dd>{f === "results" ? <Results text={step.note[f]!} /> : step.note[f]}</dd></div>)}
     </dl>
   );
 }

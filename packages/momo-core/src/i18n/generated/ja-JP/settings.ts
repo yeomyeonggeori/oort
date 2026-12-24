@@ -2834,6 +2834,12 @@ export const catalog: MessageCatalog = {
       "value": "読み込み中"
     }
   ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "ツールに「次の業務をやって」と伝えてみてください。"
+    }
+  ],
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,

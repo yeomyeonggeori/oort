@@ -583,6 +583,16 @@ export const catalog: MessageCatalog = {
       "value": "Ready to go on?"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " can't see this project right now"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1852,6 +1862,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Can't be added right now"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "Change"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "Any work in progress will stop."
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " work item in progress will stop."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " work items in progress will stop."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "Change who takes this stage?"
     }
   ],
   "workItems.project.channelWork": [

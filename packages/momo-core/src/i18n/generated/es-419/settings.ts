@@ -2858,6 +2858,12 @@ export const catalog: MessageCatalog = {
       "value": "Cargando"
     }
   ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "Dile a tu herramienta: «Haz el siguiente trabajo»."
+    }
+  ],
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,

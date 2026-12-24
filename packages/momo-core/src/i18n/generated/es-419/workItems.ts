@@ -562,6 +562,16 @@ export const catalog: MessageCatalog = {
       "value": "¿Continuamos?"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " no puede ver este proyecto ahora"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1843,6 +1853,79 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se puede agregar ahora"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "Cambiar"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "El trabajo en curso se detendrá."
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrá "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajo en curso."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrán "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos en curso."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrán "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trabajos en curso."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "¿Cambiar quién se encarga de esta etapa?"
     }
   ],
   "workItems.project.channelWork": [
