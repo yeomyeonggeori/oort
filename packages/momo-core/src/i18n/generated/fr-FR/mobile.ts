@@ -755,21 +755,6 @@ export const catalog: MessageCatalog = {
       "value": "Agents"
     }
   ],
-  "mobile.home.allChannels": [
-    {
-      "type": 0,
-      "value": "Voir les "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " canaux"
-    }
-  ],
   "mobile.home.cancelAsk": [
     {
       "type": 0,
@@ -932,33 +917,50 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "mobile.home.filterGroup": [
-    {
-      "type": 0,
-      "value": "Filtrer les conversations"
-    }
-  ],
   "mobile.home.index": [
     {
       "type": 0,
       "value": "Aller à une lettre"
     }
   ],
-  "mobile.home.myWork": [
-    {
-      "type": 0,
-      "value": "Mon travail"
-    }
-  ],
-  "mobile.home.myWorkCount": [
-    {
-      "type": 0,
-      "value": "Mon travail : "
-    },
+  "mobile.home.more": [
     {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": " de plus"
+    }
+  ],
+  "mobile.home.moveDown": [
+    {
+      "type": 0,
+      "value": "Déplacer vers le bas"
+    }
+  ],
+  "mobile.home.movedTo": [
+    {
+      "type": 0,
+      "value": "Position "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    }
+  ],
+  "mobile.home.moveUp": [
+    {
+      "type": 0,
+      "value": "Déplacer vers le haut"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "Mon travail"
     }
   ],
   "mobile.home.newPosts": [
@@ -999,18 +1001,6 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir"
     }
   ],
-  "mobile.home.peekEmpty": [
-    {
-      "type": 0,
-      "value": "Aucun message pour l’instant"
-    }
-  ],
-  "mobile.home.peekFailed": [
-    {
-      "type": 0,
-      "value": "Impossible de charger les messages"
-    }
-  ],
   "mobile.home.people": [
     {
       "type": 0,
@@ -1023,52 +1013,22 @@ export const catalog: MessageCatalog = {
       "value": "Épingler"
     }
   ],
-  "mobile.home.pins": [
-    {
-      "type": 0,
-      "value": "Conversations épinglées"
-    }
-  ],
   "mobile.home.pinsFull": [
     {
       "type": 0,
       "value": "Vous ne pouvez plus rien épingler."
     }
   ],
-  "mobile.home.read": [
+  "mobile.home.toRead": [
     {
       "type": 0,
-      "value": "Lu"
+      "value": "Marquer comme lu"
     }
   ],
-  "mobile.home.showAll": [
+  "mobile.home.toUnread": [
     {
       "type": 0,
-      "value": "Tout voir"
-    }
-  ],
-  "mobile.home.titleUnread": [
-    {
-      "type": 0,
-      "value": "Non lus"
-    }
-  ],
-  "mobile.home.titleUnreadAgents": [
-    {
-      "type": 0,
-      "value": "Agents non lus"
-    }
-  ],
-  "mobile.home.titleUnreadChannels": [
-    {
-      "type": 0,
-      "value": "Canaux non lus"
-    }
-  ],
-  "mobile.home.titleUnreadPeople": [
-    {
-      "type": 0,
-      "value": "Personnes non lues"
+      "value": "Marquer comme non lu"
     }
   ],
   "mobile.home.undo": [
@@ -1087,17 +1047,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Non lus"
-    }
-  ],
-  "mobile.home.waiting": [
-    {
-      "type": 0,
-      "value": "En attente de vous : "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "mobile.home.working": [

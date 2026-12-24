@@ -12,7 +12,7 @@ import {
   preselectedHostId,
   spawnHostGate,
 } from '@momo/core/features/timeline/spawnHostChoice';
-import React, {useCallback, useContext, useImperativeHandle, useRef, useState} from 'react';
+import React, {useCallback, useContext, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {QueryClientContext} from '@tanstack/react-query';
 import {refreshProfileAfterApproval} from '@momo/core/features/approvals/profileChange';
 import {replacePersistedMember} from '../../storage/secureSession';
@@ -25,6 +25,7 @@ import {
   PrimaryButton,
   Sentence,
 } from '../../design/atoms';
+import {CONFIRM_ARM_MS} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {dismissApprovalNotifications} from '../../push/approvalNotifications';
 import {useSession} from '../../session/useSession';
@@ -113,6 +114,7 @@ export function ApprovalDecision({
   approveDisabled = false,
   confirmBeforeCommit = false,
   initialConfirm = null,
+  asked = false,
   onConfirmOpen,
   onConfirmCancel,
   onAsking,
@@ -130,6 +132,12 @@ export function ApprovalDecision({
   confirmBeforeCommit?: boolean;
   /** 캡처 하네스 전용: 승인 확인 단계가 열린 모습을 바로 보여 줄 때만 넘긴다. */
   initialConfirm?: Direction | null;
+  /**
+   * 부르는 쪽이 이미 한 번 물었다(홈의 답할 것 카드, #8126): 머리 문장도 확인 상자도 없이 남은 두 대답 「거부」 · 「승인하기」만 오른쪽에
+   * 한 줄로 세운다. 누르면 바로 같은 `commit` 이다. 선 뒤 `CONFIRM_ARM_MS` 동안은 두 대답 모두 눌림을 받지 않는다 — 큰 글자에서는 방금 누른 「승인」의
+   * 자리에 「승인하기」가 서서, 두 번 누름이 묻기를 건너뛴다.
+   */
+  asked?: boolean;
   /** 인박스 목록이 확인 상자 펼침 전 스크롤 위치를 기억할 수 있게 알린다(#7512). */
   onConfirmOpen?: () => void;
   /** 확인 상자를 취소로 접을 때 줄어드는 높이(pt)를 알려 목록이 원래 단추를 다시 보이게 한다(#7512). */
@@ -199,6 +207,13 @@ export function ApprovalDecision({
   useAsking(pendingConfirm !== null, onAsking);
   /** 같은 틱의 두 번째 탭을 거르는 동기 문. state 는 다음 렌더에야 바뀐다. */
   const sendingRef = useRef(false);
+  /** 대답이 눌림을 받기 시작했다(`asked`). 모양은 처음부터 그대로다. */
+  const armed = useRef(false);
+  useEffect(() => {
+    if (!asked) return undefined;
+    const timer = setTimeout(() => { armed.current = true; }, CONFIRM_ARM_MS);
+    return () => clearTimeout(timer);
+  }, [asked]);
   const confirmHeightRef = useRef(0);
   const buttonsHeightRef = useRef(0);
   const [errorCopy, setErrorCopy] = useState<string | null>(null);
@@ -448,6 +463,51 @@ export function ApprovalDecision({
     </Pressable>
   );
 
+  const failure =
+    errorCopy === null ? null : (
+      <Sentence
+        // 403 뒤의 안내는 **이 자리**에 선다. 격은 `noticeTone` 이 정한다 — 같은
+        // testID 에 두 격이 서는 것은 웹과 같은 모양이다(`approval-error` +
+        // `data-tone`). 두 문장짜리 안내라 어절에서 접는다.
+        style={noticeTone === 'quiet' ? styles.hint : styles.error}
+        testID={`${testIDPrefix}-error`}>
+        {errorCopy}
+      </Sentence>
+    );
+
+  if (asked) {
+    const answer = (direction: Direction) => {
+      if (armed.current) void commit(direction);
+    };
+    return (
+      <View style={styles.asked} testID={`${testIDPrefix}-actions`}>
+        <View style={[styles.buttons, styles.buttonsWrap, styles.askedButtons]}>
+          <OutlineButton
+            size="small"
+            label={formatMessage('timeline.approval.reject')}
+            accessibilityLabel={subject ? formatMessage('inbox.approval.rejectSubject', {subject}) : undefined}
+            busyLabel={formatMessage('common.state.sending')}
+            busy={sending === 'reject'}
+            disabled={busy}
+            onPress={() => answer('reject')}
+            testID={`${testIDPrefix}-reject`}
+          />
+          <PrimaryButton
+            size="small"
+            label={formatMessage('inbox.approval.phoneConfirmApproveAction')}
+            accessibilityLabel={subject ? formatMessage('inbox.approval.approveSubject', {subject}) : undefined}
+            busyLabel={formatMessage('common.state.sending')}
+            busy={approving}
+            disabled={busy || !canApprove}
+            onPress={() => answer('approve')}
+            testID={`${testIDPrefix}-confirm-commit`}
+          />
+        </View>
+        {failure}
+      </View>
+    );
+  }
+
   const confirmPrompt =
     pendingConfirm === null
       ? null
@@ -535,16 +595,7 @@ export function ApprovalDecision({
           {approveButton}
         </View>
       )}
-      {errorCopy !== null ? (
-        <Sentence
-          // 403 뒤의 안내는 **이 자리**에 선다. 격은 `noticeTone` 이 정한다 — 같은
-          // testID 에 두 격이 서는 것은 웹과 같은 모양이다(`approval-error` +
-          // `data-tone`). 두 문장짜리 안내라 어절에서 접는다.
-          style={noticeTone === 'quiet' ? styles.hint : styles.error}
-          testID={`${testIDPrefix}-error`}>
-          {errorCopy}
-        </Sentence>
-      ) : null}
+      {failure}
     </View>
   );
 }
@@ -558,6 +609,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   lead: {fontSize: font.meta, color: color.textMuted},
   buttons: {flexDirection: 'row', gap: space.sm},
   buttonsWrap: {flexWrap: 'wrap'},
+  asked: {gap: space.sm},
+  askedButtons: {justifyContent: 'flex-end'},
   button: {
     flex: 1,
     minHeight: TOUCH_TARGET,

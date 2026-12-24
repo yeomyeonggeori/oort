@@ -1,8 +1,12 @@
+import {canBrowseChannelsNow, type BrowseChannel} from '@momo/core/features/channels/browse';
 import {isSearchable} from '@momo/core/features/search/searchModel';
+import {rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {
   channelLabel,
   dmFace,
   dmPeer,
+  idKey,
+  memberFor,
   memberNameParts,
   missingMemberLabelKey,
   type Directory,
@@ -15,14 +19,15 @@ import {
   type RosterMember,
 } from '@momo/core/lib/api';
 import {useMutation} from '@tanstack/react-query';
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   FlatList,
+  Image,
   Keyboard,
   ScrollView,
   StyleSheet,
-  Text,
   View,
+  type TextInput,
 } from 'react-native';
 import {
   ErrorState,
@@ -32,14 +37,19 @@ import {
   Sentence,
 } from '../design/atoms';
 import {feedChannelSource, FeedSearchField, FeedWell} from '../design/feedRowParts';
+import {CONV_ICONS} from '../design/icons';
+import {LiftedPressable} from '../design/LiftedPress';
 import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {useStyles} from '../design/theme';
 import {
   FEED_ROW,
   font,
+  HOME_PANE,
+  homeLook,
   line,
+  PRESSED_OPACITY,
+  radius,
   SAFE_GUTTER,
-  SEARCH_CHROME,
   space,
   TOUCH_TARGET,
   type Palette,
@@ -47,6 +57,13 @@ import {
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useLocaleService} from '../i18n/useLocaleService';
 import {compareChannelNames} from '@momo/core/features/channels/nameCollation';
+import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
+import {notJoinedMatches, useHomeBrowseCandidates} from '../features/channelBrowse/useChannelBrowse';
+import {LoadFailureBox} from '../features/connection/LoadFailureBox';
+import {useReadFailureOf, type ReadFailure} from '../features/connection/readFailure';
+import {HoldDimLayer} from '../features/conversation/holdDim';
+import type {HomeRow} from '../features/home/latest/homeRows';
+import type {HomeShelf} from '../features/home/latest/homeShelf';
 import {ConversationPickerSheet, type PickerItem} from '../features/search/ConversationPickerSheet';
 import {
   matchChannels,
@@ -71,6 +88,7 @@ import {
   ChannelRow,
   GroupHeader,
   KindChips,
+  NotJoinedChannels,
   PersonRow,
   RecentConversations,
   RecentSearches,
@@ -84,18 +102,22 @@ import {
   type RecentSearchRow,
   type RecentTile,
 } from '../features/search/SearchRows';
+import {ShelfRows, type ShelfKind} from '../features/search/ShelfRows';
 import {useMessageSearch, type MessageSearch} from '../features/search/useMessageSearch';
 import {useChannels, useDirectory, useRememberOpenedDm} from '../features/workspace/queries';
+import {useHomeShelf} from '../shell/HomeDock';
 import {useTabBarClearance} from '../shell/ShellChrome';
 import {useSession} from '../session/useSession';
-import {openDmFailureCopy} from './SidebarScreen';
+import {HOME, HOME_TOP, openDmFailureCopy} from './SidebarScreen';
 
 // =============================================================================
-// 검색 탭 (#5365). 사람·채널·메시지를 한 입력칸에서 찾는다.
+// 찾기 (#5365 · #8126). 대화와 사람 · 채널 · 메시지를 한 입력칸에서 찾는다. 홈의 찾기 단추가 연다.
 //
 // ## 무엇이 어디서 오는가
 //
+//   대화들      칩만 고르고 아직 치지 않았을 때 서는 홈의 줄. 홈이 내준다(`HomeShelf`) — 마지막 글을 여기서 따로 읽지 않는다.
 //   채널·사람   폰이 이미 받아 둔 목록(`useChannels`·`useDirectory`)에서 글자마다 바로 거른다. 규칙은 순수 모듈 `localSearch`.
+//   못 든 채널  참여하지 않은 공개 채널(`useHomeBrowseCandidates`). 결과 아래에 서고 누르면 채널 둘러보기가 열린다. 둘러볼 수 있는 사람에게만 있다.
 //   메시지      서버(`useMessageSearch`, 250ms 뒤). 규칙·판정은 코어 `searchModel` 이다.
 //   최근        이 기기에만 남긴다(`searchRecents`). 서버는 모른다. 최근 검색은 대화 안 검색과 **한 목록**이고, 한 대화 안에서 찾은 줄은 범위 칩과 함께 서며 누르면 그 범위로 다시 찾는다(#5384).
 //
@@ -108,11 +130,12 @@ import {openDmFailureCopy} from './SidebarScreen';
 // `search.query` 는 키 입력마다 그 자리에서 바뀌어 그대로 `value` 로 돌아온다(`useMessageSearch` 머리말). 한글 조합이 이 값이
 // 한 틱 늦어지는 순간 끊긴다. 채널·사람 걸러내기도 같은 값을 **동기로** 읽는다 — 네트워크도 디바운스도 없다.
 //
-// ## 검색 머리(Q10 · #7513)
+// ## 머리와 칩 (#8126, 확정 시안 phone-home-3)
 //
-// 첫 화면에 큰 제목 「검색」(30/36pt)과 입력칸을 두고 왼쪽 위 X 는 두지 않는다(11-05 결정 변경 승인).
-// 입력이 있으면 큰 제목이 접혀 결과 자리가 넓어지고, 칸 안 지우기 단추(1개)가 검색어만 지운다.
-// 홈으로 돌아가는 길은 하단 탭 알약이다.
+// 머리는 입력칸과 오른쪽 X 뿐이고 홈의 머리와 같은 줄에 선다. 칸 안 지우기는 검색어만, X 는 모두 비우고 홈으로 간다. 하단 줄의 홈을 눌러도 홈이고, 이때 친 말은 남는다.
+// 칩(안 읽음 · 채널 · 사람 · 에이전트 · 메시지)은 하나만 고르고 다시 누르면 풀린다. 고르지 않으면 전부다.
+//
+// 열면 자판이 바로 뜬다. 말을 들고 열렸거나(예전 목록의 「메시지에서 찾기」) 결과에서 연 대화에서 돌아온 것이면 뜨지 않는다 — 결과를 덮는다.
 //
 // ## 결과를 누르면
 //
@@ -134,30 +157,54 @@ import {openDmFailureCopy} from './SidebarScreen';
 // 주석을 걷어내지 않는 **날것의 문자열 검색**이다. 그래서 이 레포는 주석에서도 그 단어를 쓰지 않는다.
 // =============================================================================
 
+/** 결과가 가리키는 글. 오래 기다리는 요청의 글은 차례 번호를 모른다. */
+interface ResultAnchor {
+  messageId: string;
+  seq?: number;
+}
+
 export default function SearchScreen({
   initialQuery = '',
+  active = true,
+  visible = active,
   onOpenResult,
+  onOpenChannelBrowse,
+  onExit,
 }: {
   /** What was already typed into the sidebar's filter. See `useMessageSearch`. */
   initialQuery?: string;
-  onOpenResult: (
-    channelId: string,
-    title: string,
-    anchor?: {messageId: string; seq: number},
-  ) => void;
+  /** 찾기가 열려 있다. 결과에서 연 대화가 덮고 있어도 참이다. */
+  active?: boolean;
+  /** 찾기가 눈에 보인다. */
+  visible?: boolean;
+  onOpenResult: (channelId: string, title: string, anchor?: ResultAnchor) => void;
+  /** 이 이름으로 채널 둘러보기를 연다. 없으면 참여하지 않은 채널도 없다. */
+  onOpenChannelBrowse?: (name: string) => void;
+  /** 머리의 X. 셸 밖에서는 없다. */
+  onExit?: () => void;
 }): React.JSX.Element {
   const {workspaceId, member} = useSession();
   const formatMessage = useFormatMessage();
   const displayLocale = useLocaleService().context.messageLocale;
   const byChannelName = useMemo(() => compareChannelNames(displayLocale), [displayLocale]);
-  const [kind, setKind] = useState<SearchKind>('all');
+  const [kind, setKind] = useState<SearchKind | null>(null);
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   // 범위는 「메시지」 칩에서만 있다. 칩을 옮겨도 고른 대화는 남아 「메시지」로 돌아오면 그대로다.
   const search = useMessageSearch(workspaceId, initialQuery, {
     channelId: kind === 'messages' && scopeId !== null ? scopeId : undefined,
-    enabled: kind === 'all' || kind === 'messages',
+    enabled: kind === null || kind === 'messages',
   });
+  const shelf = useHomeShelf(visible);
+  const readFailureOf = useReadFailureOf();
+
+  const input = useRef<TextInput>(null);
+  const handedOver = useRef(initialQuery !== '');
+  useEffect(() => {
+    if (!active) return;
+    if (handedOver.current) handedOver.current = false;
+    else input.current?.focus();
+  }, [active]);
   // 셸 안의 탭이면 바닥 위에 투명하게 서고, 목록 끝을 탭바만큼 비운다(ADR-0189 D1).
   const clearance = useTabBarClearance();
   const channelsQuery = useChannels(workspaceId);
@@ -199,6 +246,22 @@ export default function SearchScreen({
   const peopleMatches = useMemo(
     () => (trimmed === '' ? [] : matchPeople(directory.members, member.id, trimmed)),
     [directory.members, member.id, trimmed],
+  );
+
+  // 채널 이름을 찾는 동안만 한 번 읽고, 친 글자로는 여기서 거른다. 읽지 못하면 묶음이 없다.
+  const mayBrowse =
+    onOpenChannelBrowse !== undefined &&
+    canBrowseChannelsNow(rosterLoaded(directoryQuery), memberFor(directory, member.id)?.role);
+  const browse = useHomeBrowseCandidates(
+    workspaceId,
+    mayBrowse && active && trimmed !== '' && (kind === null || kind === 'channels'),
+  );
+  const notJoined = useMemo(
+    () =>
+      mayBrowse && browse.data !== undefined
+        ? notJoinedMatches(browse.data.channels, new Set(groups.channels.map(channel => idKey(channel.id))), trimmed)
+        : [],
+    [mayBrowse, browse.data, groups.channels, trimmed],
   );
 
   const recentTiles = useMemo<RecentTile[]>(() => {
@@ -254,7 +317,7 @@ export default function SearchScreen({
     };
   }, [scopeId, pickerItems, titleFor]);
 
-  // 지금 효과가 있는 범위: 「메시지」 칩에서 고른 대화 하나(칩을 옮기면 고른 대화는 남아도 「전체」 검색에는 걸리지 않는다).
+  // 지금 효과가 있는 범위: 「메시지」 칩에서 고른 대화 하나(칩을 옮기거나 풀면 고른 대화는 남아도 걸리지 않는다).
   const activeScopeId = kind === 'messages' && scopeId !== null ? scopeId : undefined;
   // 지금 친 말을 최근 검색에 남긴다. 서버가 받아 줄 수 있는 말(두 글자 이상)만 남고, 한 대화 안에서 찾은 말이면 그 범위와 함께 남는다.
   const remember = useCallback(() => {
@@ -280,13 +343,20 @@ export default function SearchScreen({
   );
 
   // 사람을 눌러 DM 이 열리는 동안 다른 곳을 눌렀다면, 늦게 도착한 DM 이 그 길을 가로채지 않는다(`NewMessageSheet` 가 시트가 걷혔는지 묻는 것과 같은 이유).
-  // 다른 결과로 간 횟수를 세어 두고, DM 을 시작할 때의 값과 달라졌으면 도착해도 열지 않는다(채널 캐시에는 넣는다).
+  // 다른 결과로 간 횟수를 세어 두고, DM 을 시작할 때의 값과 달라졌으면 도착해도 열지 않는다(채널 캐시에는 넣는다). 찾기가 눈앞에서 사라진 것(X · 하단 줄 ·
+  // 위에 열린 층)도 떠난 것이다.
   const navigations = useRef(0);
   const dmStartedAt = useRef(0);
+  useEffect(() => {
+    if (!visible) return undefined;
+    return () => {
+      navigations.current += 1;
+    };
+  }, [visible]);
 
-  // 결과로 가는 모든 길의 마지막 한 걸음: 자판을 내린 뒤 연다(#5418). 인자 수는 그대로 넘긴다 - 메시지만 앵커를 가진다.
+  // 결과로 가는 모든 길의 마지막 한 걸음: 자판을 내린 뒤 연다(#5418). 인자 수는 그대로 넘긴다 - 글을 가리키는 것만 앵커를 가진다.
   const openResult = useCallback(
-    (channelId: string, title: string, anchor?: {messageId: string; seq: number}) => {
+    (channelId: string, title: string, anchor?: ResultAnchor) => {
       Keyboard.dismiss();
       if (anchor === undefined) onOpenResult(channelId, title);
       else onOpenResult(channelId, title, anchor);
@@ -335,17 +405,33 @@ export default function SearchScreen({
     },
   });
 
+  const {mutate: startDm, isPending: openingDm} = openDm;
   const openPersonById = useCallback(
     (memberId: string) => {
       // DM 이 열리길 기다리는 동안에도 자판은 이미 내려가 있다(도착했을 때 `openResult` 가 한 번 더 내린다).
       Keyboard.dismiss();
       // 열리는 중에 다른 사람을 또 누르면 DM 이 둘 열린다 — 한 번에 하나다.
-      if (openDm.isPending) return;
+      if (openingDm) return;
       remember();
       dmStartedAt.current = navigations.current;
-      openDm.mutate(memberId);
+      startDm(memberId);
     },
-    [openDm, remember],
+    [startDm, openingDm, remember],
+  );
+
+  // 칩이 고른 대화. 아무도 가져가지 않은 요청이 있으면 홈처럼 그 글로 간다. 아직 1:1 이 없는 에이전트는 사람을 누른 것과 같은 길이다.
+  const openRow = useCallback(
+    (row: HomeRow) => {
+      if (row.row.kind === 'agent') {
+        openPersonById(row.row.targetId);
+        return;
+      }
+      remember();
+      navigations.current += 1;
+      const at = row.untaken?.messageId;
+      openResult(row.row.targetId, row.row.title, at === undefined ? undefined : {messageId: at});
+    },
+    [openPersonById, remember, openResult],
   );
 
   const messageRow = useCallback(
@@ -369,19 +455,40 @@ export default function SearchScreen({
     [search.settledQuery, sourceFor, directory, formatMessage, openMessage],
   );
 
-  const resetFilters = useCallback(() => {
-    setKind('all');
-    setScopeId(null);
-  }, []);
-
+  // 칩의 대화들은 홈이 내준다. 홈도 아직 못 받았으면 까닭을 말한다(받아 둔 것이 있으면 그것이 선다).
+  const listsFailed = channelsQuery.isError || directoryQuery.isError;
   return (
     <Screen onCanvas={clearance > 0}>
       <SearchView
+        inputRef={input}
         search={search}
         directory={directory}
         kind={kind}
         onKind={setKind}
-        onResetFilters={resetFilters}
+        onExit={
+          onExit === undefined
+            ? undefined
+            : () => {
+                Keyboard.dismiss();
+                onExit();
+              }
+        }
+        // 찾기를 떠나면 칩의 목록을 걷는다: 읽어서 남겨 둔 줄과 굴린 자리는 다시 열 때 새로 시작한다. 대화가 덮은 동안은 그대로다.
+        shelf={active ? shelf : null}
+        visible={visible}
+        onOpenRow={openRow}
+        openingId={openingDm ? openDm.variables ?? null : null}
+        listFailure={
+          shelf === null && listsFailed
+            ? {
+                failure: readFailureOf(channelsQuery.error ?? directoryQuery.error),
+                retry: () => {
+                  void channelsQuery.refetch();
+                  void directoryQuery.refetch();
+                },
+              }
+            : null
+        }
         onSubmit={remember}
         inputLabel={formatMessage('search.entry.phoneTitle')}
         scope={scope}
@@ -391,7 +498,13 @@ export default function SearchScreen({
         people={peopleMatches}
         suggestedChannels={suggestedChannels}
         suggestedPeople={suggestedPeople}
-        localPending={channelsQuery.isPending || directoryQuery.isPending}
+        notJoined={notJoined}
+        onOpenNotJoined={channel => {
+          remember();
+          Keyboard.dismiss();
+          onOpenChannelBrowse?.(channel.name);
+        }}
+        localPending={channelsQuery.isPending || directoryQuery.isPending || browse.isLoading}
         recentTiles={recentTiles}
         recentSearches={recentSearchRows}
         onOpenRecent={tile => {
@@ -400,6 +513,8 @@ export default function SearchScreen({
         }}
         onPickRecentSearch={row => {
           // 이미 다 친 말이라 디바운스를 기다리지 않는다. 범위가 있는 줄은 「메시지」 칩 + 그 대화로 다시 찾는다(범위 칩이 말하던 그대로).
+          // 열 때 뜬 자판은 내린다 — 더 칠 것이 없고 결과를 덮는다.
+          Keyboard.dismiss();
           search.setQueryNow(row.query);
           const scoped = row.scope !== null && row.channelId !== null ? row.channelId : null;
           if (scoped !== null) {
@@ -428,7 +543,7 @@ export default function SearchScreen({
                 retry:
                   openDm.variables === undefined
                     ? undefined
-                    : () => openDm.mutate(openDm.variables as string),
+                    : () => startDm(openDm.variables as string),
               }
             : null
         }
@@ -443,17 +558,27 @@ export default function SearchScreen({
           onClose={() => setPickerOpen(false)}
         />
       ) : null}
+      <HoldDimLayer />
     </Screen>
   );
 }
 
 interface SearchViewProps {
+  inputRef?: React.ComponentProps<typeof FeedSearchField>['inputRef'];
   search: MessageSearch;
   directory: Directory;
-  kind: SearchKind;
-  onKind: (next: SearchKind) => void;
-  /** 좁히기 칩 · 고른 대화를 한꺼번에 푼다(검색어 · 최근 기록은 유지, #7544). */
-  onResetFilters?: () => void;
+  /** 고른 칩. 없으면 전부다. */
+  kind: SearchKind | null;
+  onKind: (next: SearchKind | null) => void;
+  /** 머리의 X. 없으면 서지 않는다. */
+  onExit?: () => void;
+  /** 칩이 고를 대화들. 홈이 아직 받지 못했으면 없다. */
+  shelf?: HomeShelf | null;
+  visible?: boolean;
+  onOpenRow?: (row: HomeRow) => void;
+  /** 1:1 을 여는 중인 사람이나 에이전트. */
+  openingId?: string | null;
+  listFailure?: {failure: ReadFailure; retry: () => void} | null;
   onSubmit: () => void;
   inputLabel: string;
   scope: {id: string; title: string; isPrivate: boolean | null} | null;
@@ -463,6 +588,9 @@ interface SearchViewProps {
   people: readonly PersonMatch[];
   suggestedChannels?: readonly Channel[];
   suggestedPeople?: readonly RosterMember[];
+  /** 이름이 맞는, 참여하지 않은 공개 채널. */
+  notJoined?: readonly BrowseChannel[];
+  onOpenNotJoined?: (channel: BrowseChannel) => void;
   /** 채널·사람 목록을 아직 못 받았다. 받기 전에 「없다」고 말하지 않는다. */
   localPending: boolean;
   recentTiles: readonly RecentTile[];
@@ -482,7 +610,7 @@ interface SearchViewProps {
 }
 
 /**
- * 머리(큰 제목 · 입력칸)부터 아래 전부. 화면이 서버 없이는 못 보이는 상태(빈 결과·오류·최근/제안 첫 화면)를 `measure/surfaces.tsx` 가
+ * 머리(입력칸 · X)부터 아래 전부. 화면이 서버 없이는 못 보이는 상태(빈 결과·오류·최근/제안 첫 화면)를 `measure/surfaces.tsx` 가
  * 이 컴포넌트 그대로 찍을 수 있도록, 데이터는 모두 props 로 받는다 — 옛 `SearchBody` 가 하던 일이다.
  */
 export function SearchView(view: SearchViewProps): React.JSX.Element {
@@ -490,42 +618,23 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const trimmed = search.query.trim();
-  const showLargeTitle = search.query === '';
   const placeholder = formatMessage('search.input.placeholder');
   const kindLabels = {
-    all: formatMessage('search.kind.all'),
-    messages: formatMessage('search.kind.messages'),
+    unread: formatMessage('mobile.home.unread'),
     channels: formatMessage('search.kind.channels'),
     people: formatMessage('search.kind.people'),
+    agents: formatMessage('mobile.home.agents'),
+    messages: formatMessage('search.kind.messages'),
   } satisfies Record<SearchKind, string>;
-
-  const onTopRowLayout = useReportHeaderHeight(
-    showLargeTitle ? SEARCH_CHROME.headerMinHeight + TOUCH_TARGET + space.md : TOUCH_TARGET + space.md,
-  );
-  const hasActiveFilters = kind !== 'all' || view.scope !== null;
-  const handleResetFilters = () => {
-    if (view.onResetFilters) {
-      view.onResetFilters();
-    } else {
-      onKind('all');
-      view.onClearScope();
-    }
-  };
+  const onTopRowLayout = useReportHeaderHeight(HOME.topPadTop + TOUCH_TARGET);
+  // 치지 않았으면 칩이 고른 대화들이, 쳤으면 결과가 선다. 「안 읽음」은 친 뒤에도 그 대화들의 이름만 추린다.
+  const rowsKind = kind !== null && kind !== 'messages' && (trimmed === '' || kind === 'unread') ? kind : null;
 
   return (
     <>
-      <View style={styles.topBlock} onLayout={onTopRowLayout}>
-        {showLargeTitle ? (
-          <View style={styles.headerRow}>
-            <Text
-              accessibilityRole="header"
-              style={styles.largeTitle}
-              testID="search-title">
-              {formatMessage('search.header.title')}
-            </Text>
-          </View>
-        ) : null}
+      <View style={styles.head} onLayout={onTopRowLayout}>
         <FeedSearchField
+          inputRef={view.inputRef}
           // 동기. `useMessageSearch` 의 헤더 참조 — 늦는 것은 요청뿐이다.
           value={search.query}
           onChangeText={search.setQuery}
@@ -536,17 +645,19 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
           onClear={() => search.setQuery('')}
           onSubmitEditing={view.onSubmit}
         />
+        {view.onExit ? (
+          <LiftedPressable
+            accessibilityRole="button"
+            accessibilityLabel={formatMessage('search.input.exitLabel')}
+            onPress={view.onExit}
+            style={({pressed}) => [styles.exit, pressed && styles.exitPressed]}
+            testID="search-exit">
+            <Image source={CONV_ICONS.cross} style={styles.exitIcon} />
+          </LiftedPressable>
+        ) : null}
       </View>
       <TopBandSpacer />
-      <KindChips
-        kind={kind}
-        onKind={onKind}
-        labels={kindLabels}
-        groupLabel={formatMessage('search.kind.groupLabel')}
-        resetLabel={formatMessage('search.kind.reset')}
-        resetAccessibilityLabel={formatMessage('search.kind.resetLabel')}
-        onReset={hasActiveFilters ? handleResetFilters : undefined}
-      />
+      <KindChips kind={kind} onKind={onKind} labels={kindLabels} groupLabel={formatMessage('search.kind.groupLabel')} />
       {kind === 'messages' ? (
         <ScopeChips
           scope={view.scope}
@@ -575,9 +686,34 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
             />
           </View>
         ) : null}
-        {trimmed === '' ? <HomeBody {...view} /> : <ResultsBody {...view} />}
+        {rowsKind !== null ? <RowsBody {...view} kind={rowsKind} /> : trimmed === '' ? <HomeBody {...view} /> : <ResultsBody {...view} />}
       </View>
     </>
+  );
+}
+
+/** 칩이 고른 대화들. 홈이 아직 못 받았으면 받는 중이라거나 받지 못했다고 말한다 — 「없다」고 하지 않는다. */
+function RowsBody({kind, ...view}: Omit<SearchViewProps, 'kind'> & {kind: ShelfKind}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
+  const {shelf = null, listFailure = null} = view;
+  if (shelf === null) {
+    return listFailure !== null ? (
+      <LoadFailureBox titleKey={CONNECTION_KEYS.loadChannelListTitle} failure={listFailure.failure} onRetry={listFailure.retry} testID="search-list-error" />
+    ) : (
+      <SearchEmptyState headline={formatMessage('search.state.pendingChannels')} clearance={view.clearance} testID="search-local-pending" />
+    );
+  }
+  return (
+    <ShelfRows
+      key={kind}
+      shelf={shelf}
+      kind={kind}
+      query={view.search.query.trim()}
+      visible={view.visible ?? true}
+      openingId={view.openingId ?? null}
+      clearance={view.clearance}
+      onOpen={view.onOpenRow}
+    />
   );
 }
 
@@ -646,26 +782,31 @@ function HomeBody(view: SearchViewProps): React.JSX.Element {
               onOpen={person => view.onOpenSuggestedPerson?.(person)}
             />
           ) : null}
-          <Sentence style={styles.hint} testID="search-idle">
-            {formatMessage('search.state.shortHintMessages')}
-          </Sentence>
+          {/* 제안이 오기 전에는 안내도 세우지 않는다. 먼저 서면 제안이 위로 들어오며 밀어낸다. */}
+          {view.localPending ? null : (
+            <Sentence style={styles.hint} testID="search-idle">
+              {formatMessage('search.state.shortHintMessages')}
+            </Sentence>
+          )}
         </>
       )}
     </ScrollView>
   );
 }
 
-/** 입력 뒤: 칩이 정한 종류만, 「전체」면 채널 → 사람 → 메시지 묶음으로. */
+/** 입력 뒤: 칩이 정한 종류만, 고르지 않았으면 채널 → 사람 → 메시지 묶음으로. 「사람」에는 에이전트도 있고, 「에이전트」는 거기서 에이전트만이다. */
 function ResultsBody(view: SearchViewProps): React.JSX.Element {
   switch (view.kind) {
-    case 'all':
-      return <AllBody {...view} />;
     case 'messages':
       return <MessagesBody {...view} />;
     case 'channels':
       return <ChannelsBody {...view} />;
     case 'people':
       return <PeopleBody {...view} />;
+    case 'agents':
+      return <PeopleBody {...view} people={view.people.filter(match => match.member.kind === 'agent')} />;
+    default:
+      return <AllBody {...view} />;
   }
 }
 
@@ -687,9 +828,10 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
   const people = previewOf(view.people, PREVIEW_COUNT.people);
   const hits = previewOf(search.hits, PREVIEW_COUNT.messages);
   const messagesMore = hits.more || search.hasMore;
+  const notJoined = previewOf(view.notJoined ?? [], PREVIEW_COUNT.channels);
   const nothing =
     view.channels.length === 0 && view.people.length === 0 && search.phase === 'empty';
-  if (nothing) {
+  if (nothing && notJoined.shown.length === 0 && !view.localPending) {
     return (
       <SearchEmptyState
         headline={noResultsCopy(formatMessage, search.settledQuery, null)}
@@ -796,6 +938,11 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
           ) : null}
         </View>
       ) : null}
+      <NotJoinedChannels
+        channels={notJoined.shown}
+        onMore={notJoined.more ? () => view.onKind('channels') : undefined}
+        onOpen={channel => view.onOpenNotJoined?.(channel)}
+      />
     </ScrollView>
   );
 }
@@ -878,7 +1025,8 @@ function MessagesBody(view: SearchViewProps): React.JSX.Element {
 
 function ChannelsBody(view: SearchViewProps): React.JSX.Element {
   const formatMessage = useFormatMessage();
-  if (view.channels.length === 0) {
+  const notJoined = view.notJoined ?? [];
+  if (view.channels.length === 0 && notJoined.length === 0) {
     return view.localPending ? (
       <SearchEmptyState
         headline={formatMessage('search.state.pendingChannels')}
@@ -909,6 +1057,7 @@ function ChannelsBody(view: SearchViewProps): React.JSX.Element {
           onPress={() => view.onOpenChannel(item)}
         />
       )}
+      ListFooterComponent={<NotJoinedChannels channels={notJoined} onOpen={channel => view.onOpenNotJoined?.(channel)} />}
       testID="search-channels"
     />
   );
@@ -954,25 +1103,13 @@ function PeopleBody(view: SearchViewProps): React.JSX.Element {
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    topBlock: {
-      paddingBottom: space.xs,
+    head: HOME_TOP,
+    exit: {
+      width: TOUCH_TARGET, height: TOUCH_TARGET, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: homeLook(color).lift, boxShadow: color.elevationRest,
     },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingTop: space.sm,
-      paddingHorizontal: FEED_ROW.padX,
-      minHeight: SEARCH_CHROME.headerMinHeight,
-    },
-    largeTitle: {
-      flex: 1,
-      minWidth: 0,
-      fontSize: font.display,
-      lineHeight: line.display,
-      fontWeight: '700',
-      letterSpacing: SEARCH_CHROME.largeTitleTracking,
-      color: color.text,
-    },
+    exitPressed: {opacity: PRESSED_OPACITY},
+    exitIcon: {width: HOME_PANE.icon, height: HOME_PANE.icon, tintColor: color.text},
     body: {flex: 1},
     failure: {paddingHorizontal: SAFE_GUTTER, paddingBottom: space.sm},
     hint: {

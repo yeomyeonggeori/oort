@@ -39,10 +39,10 @@ import {useKeyboardAppearance, usePalette, useStyles} from './theme';
 import {
   FEED_ROW,
   font,
+  homeLook,
   line,
   PRESSED_OPACITY,
   radius,
-  SAFE_GUTTER,
   SEARCH_CHROME,
   slopTo,
   space,
@@ -217,43 +217,26 @@ export function FeedWell({
   );
 }
 
-/** 가로 칩 줄(시안 `.chips`). `trailing` 을 넘기면 가로 스크롤 줄 오른쪽 끝에 고정한다(C1 ① · #7544). */
+/** 가로 칩 줄(시안 `.chips`). */
 export function FeedChipRow({
   children,
   scrollable = false,
-  trailing,
   accessibilityLabel,
   accessibilityRole = 'tablist',
   style,
+  contentStyle,
   testID,
 }: {
   children: React.ReactNode;
   scrollable?: boolean;
-  trailing?: React.ReactNode;
   accessibilityLabel?: string;
   accessibilityRole?: 'tablist' | 'none';
   style?: StyleProp<ViewStyle>;
+  /** 구르는 줄의 안쪽 여백을 바꾼다. */
+  contentStyle?: StyleProp<ViewStyle>;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  if (scrollable && trailing !== undefined && trailing !== null) {
-    return (
-      <View style={[styles.chipsStrip, style]}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
-          accessibilityLabel={accessibilityLabel}
-          style={styles.chipsRail}
-          contentContainerStyle={styles.chipsRailContent}
-          testID={testID}>
-          {children}
-        </ScrollView>
-        <View style={styles.chipsTrailing}>{trailing}</View>
-      </View>
-    );
-  }
   if (scrollable) {
     return (
       <ScrollView
@@ -263,7 +246,7 @@ export function FeedChipRow({
         accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
         accessibilityLabel={accessibilityLabel}
         style={[styles.chipsScroll, style]}
-        contentContainerStyle={styles.chipsContent}
+        contentContainerStyle={[styles.chipsContent, contentStyle]}
         testID={testID}>
         {children}
       </ScrollView>
@@ -915,10 +898,11 @@ export function FeedListRow({
 }
 
 /**
- * 검색 입력 알약(시안 P2 `.sf`). 바탕 `surface` + 그림자, 입력 중에는 잉크 2px 테두리와
- * 칸 안 지우기 1개(`clearButtonMode="never"` 로 네이티브 중복 지우기 차단)를 둔다(#7513).
+ * 찾기의 입력 알약(#7513 · 확정 시안 phone-home-3). 홈의 찾기 단추와 같은 떠 있는 면이고, 글자가 있으면 칸 안 지우기 하나가 선다
+ * (`clearButtonMode="never"` 로 네이티브 지우기가 겹치지 않게). 폭은 놓인 줄의 남은 자리다.
  */
 export function FeedSearchField({
+  inputRef,
   value,
   onChangeText,
   placeholder,
@@ -930,6 +914,7 @@ export function FeedSearchField({
   pillTestID = 'search-input-pill',
   clearTestID = 'search-clear',
 }: {
+  inputRef?: React.Ref<TextInput>;
   value: string;
   onChangeText: (next: string) => void;
   placeholder: string;
@@ -944,18 +929,16 @@ export function FeedSearchField({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const keyboardAppearance = useKeyboardAppearance();
-  const [focused, setFocused] = useState(false);
 
   return (
-    <View
-      style={[styles.searchField, focused && styles.searchFieldFocused]}
-      testID={pillTestID}>
+    <View style={styles.searchField} testID={pillTestID}>
       <Image
         source={CONV_ICONS.search}
         style={styles.searchIcon}
         accessibilityElementsHidden
       />
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -967,8 +950,6 @@ export function FeedSearchField({
         clearButtonMode="never"
         keyboardAppearance={keyboardAppearance}
         returnKeyType="search"
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
         onSubmitEditing={onSubmitEditing}
         style={styles.searchInput}
         testID={testID}
@@ -1130,30 +1111,6 @@ const buildStyles = (color: Palette) =>
       borderColor: color.border,
     },
     chipsScroll: {flexGrow: 0},
-    chipsStrip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexGrow: 0,
-    },
-    chipsRail: {
-      flex: 1,
-      minWidth: 0,
-    },
-    chipsRailContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: FEED_ROW.chipsGap,
-      paddingLeft: FEED_ROW.chipsPadX,
-      paddingTop: FEED_ROW.chipsPadTop,
-      paddingBottom: FEED_ROW.chipsPadBottom,
-    },
-    chipsTrailing: {
-      flexShrink: 0,
-      paddingLeft: FEED_ROW.chipsGap,
-      paddingRight: FEED_ROW.chipsPadX,
-      paddingTop: FEED_ROW.chipsPadTop,
-      paddingBottom: FEED_ROW.chipsPadBottom,
-    },
     chipsContent: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1567,21 +1524,16 @@ const buildStyles = (color: Palette) =>
       alignItems: 'flex-start',
     },
     searchField: {
+      flex: 1,
+      minWidth: 0,
       flexDirection: 'row',
       alignItems: 'center',
       gap: space.sm,
       minHeight: TOUCH_TARGET,
-      marginTop: space.md,
-      marginHorizontal: SAFE_GUTTER,
       paddingHorizontal: SEARCH_CHROME.fieldPadX,
       borderRadius: radius.pill,
-      backgroundColor: color.surface,
+      backgroundColor: homeLook(color).lift,
       boxShadow: color.elevationRest,
-      borderWidth: 2,
-      borderColor: 'transparent',
-    },
-    searchFieldFocused: {
-      borderColor: color.text,
     },
     searchIcon: {
       width: SEARCH_CHROME.fieldIcon,
@@ -1593,8 +1545,8 @@ const buildStyles = (color: Palette) =>
       flex: 1,
       minWidth: 0,
       paddingVertical: space.sm,
+      // 줄 높이를 주지 않는다. iOS의 입력칸은 줄 높이를 주면 글자를 줄의 바닥에 앉혀, 큰 글자에서 글이 돋보기보다 처진다.
       fontSize: font.body,
-      lineHeight: line.heading,
       color: color.text,
     },
     clearButton: {

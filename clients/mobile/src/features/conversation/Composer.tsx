@@ -2686,7 +2686,7 @@ export function Composer({
           <ScrollView
             keyboardShouldPersistTaps="always"
             // **막대를 되돌린다** (design-review 회전 1 L6). 옛 판은 이것을 껐고,
-            // 4행 시트가 6개(=`MENTION_LIMIT`)를 거의 다 담던 때는 안 보였다.
+            // 4행 시트가 6개(=`MENTION_CANDIDATE_LIMIT`)를 거의 다 담던 때는 안 보였다.
             // 이 배치가 그 조건을 바꾼다 — 상한이 열을 따라가므로 작은 창·큰
             // 글자에서는 바닥인 **2행**까지 내려가고, 그러면 넷이 아래에 숨는다.
             // 「아래 더 있다」를 아무것도 안 말하는 목록은 자기가 무엇을 가리고

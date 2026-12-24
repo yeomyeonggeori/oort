@@ -937,17 +937,6 @@ export const catalog: MessageCatalog = {
       "value": "에이전트"
     }
   ],
-  "mobile.home.allChannels": [
-    {
-      "type": 0,
-      "value": "채널 모두 보기 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "mobile.home.cancelAsk": [
     {
       "type": 0,
@@ -1081,33 +1070,50 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
-  "mobile.home.filterGroup": [
-    {
-      "type": 0,
-      "value": "대화 거르기"
-    }
-  ],
   "mobile.home.index": [
     {
       "type": 0,
       "value": "차례로 찾기"
     }
   ],
-  "mobile.home.myWork": [
-    {
-      "type": 0,
-      "value": "내 업무"
-    }
-  ],
-  "mobile.home.myWorkCount": [
-    {
-      "type": 0,
-      "value": "내 업무 "
-    },
+  "mobile.home.more": [
     {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "건 더"
+    }
+  ],
+  "mobile.home.moveDown": [
+    {
+      "type": 0,
+      "value": "아래로 옮기기"
+    }
+  ],
+  "mobile.home.movedTo": [
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째"
+    }
+  ],
+  "mobile.home.moveUp": [
+    {
+      "type": 0,
+      "value": "위로 옮기기"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "내 업무"
     }
   ],
   "mobile.home.newPosts": [
@@ -1127,18 +1133,6 @@ export const catalog: MessageCatalog = {
       "value": "보기"
     }
   ],
-  "mobile.home.peekEmpty": [
-    {
-      "type": 0,
-      "value": "아직 글이 없어요"
-    }
-  ],
-  "mobile.home.peekFailed": [
-    {
-      "type": 0,
-      "value": "글을 불러오지 못했어요"
-    }
-  ],
   "mobile.home.people": [
     {
       "type": 0,
@@ -1151,52 +1145,22 @@ export const catalog: MessageCatalog = {
       "value": "고정"
     }
   ],
-  "mobile.home.pins": [
-    {
-      "type": 0,
-      "value": "고정한 대화"
-    }
-  ],
   "mobile.home.pinsFull": [
     {
       "type": 0,
       "value": "더 고정할 수 없어요."
     }
   ],
-  "mobile.home.read": [
+  "mobile.home.toRead": [
     {
       "type": 0,
       "value": "읽음"
     }
   ],
-  "mobile.home.showAll": [
+  "mobile.home.toUnread": [
     {
       "type": 0,
-      "value": "모두 보기"
-    }
-  ],
-  "mobile.home.titleUnread": [
-    {
-      "type": 0,
-      "value": "안 읽은 대화"
-    }
-  ],
-  "mobile.home.titleUnreadAgents": [
-    {
-      "type": 0,
-      "value": "안 읽은 에이전트"
-    }
-  ],
-  "mobile.home.titleUnreadChannels": [
-    {
-      "type": 0,
-      "value": "안 읽은 채널"
-    }
-  ],
-  "mobile.home.titleUnreadPeople": [
-    {
-      "type": 0,
-      "value": "안 읽은 1:1"
+      "value": "안 읽음으로"
     }
   ],
   "mobile.home.undo": [
@@ -1215,17 +1179,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "안 읽음"
-    }
-  ],
-  "mobile.home.waiting": [
-    {
-      "type": 0,
-      "value": "나를 기다리는 일 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "mobile.home.working": [

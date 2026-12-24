@@ -87,11 +87,23 @@ fn envelope_codes(text: &str) -> Vec<String> {
 /// the bodies that have one of the two (`momo_messaging::search`).
 fn codes_in(word: &str) -> Vec<String> {
     let mut codes: Vec<String> = link_code(word).into_iter().collect();
-    codes.extend(envelope_codes(word));
+    codes.extend(envelope_codes_in(word));
+    codes
+}
+
+/// The envelopes' share of [`codes_in`].
+fn envelope_codes_in(word: &str) -> Vec<String> {
+    let mut codes = envelope_codes(word);
     if word.contains('%') {
         codes.extend(envelope_codes(&unescaped(word)));
     }
     codes
+}
+
+/// Does `address` give away an oort envelope, in any of the ways [`mask_links`] knows? The link preview asks this
+/// before it goes to an address. A person's join link is not one: its page is the server's own, and it has a card.
+pub fn address_holds_envelope(address: &str) -> bool {
+    !envelope_codes_in(address).is_empty()
 }
 
 /// `text` with every join link and every oort envelope replaced by [`PLACEHOLDER`], and with it every other word that
@@ -291,6 +303,7 @@ mod tests {
                 format!("oort 채널 #디자인 초대예요.\n{PLACEHOLDER}\n고마워요"),
                 "{spelling}"
             );
+            assert!(address_holds_envelope(&spelling), "{spelling}");
             // The secret said on its own beside it goes too, and nothing else does.
             let twice = format!("{HALF} 이 코드예요: {spelling} 끝");
             assert_eq!(
@@ -314,6 +327,7 @@ mod tests {
         ] {
             assert_eq!(mask_links(&other), PLACEHOLDER, "{other}");
         }
+        assert!(!address_holds_envelope(LINK), "a join link has its card");
         for plain in [
             "momo_logo_v2.png 봐 주세요",
             "momo_app.agent_invite 표",

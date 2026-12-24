@@ -39,18 +39,14 @@ export const messageKeys = [
   "search.group.more",
   "search.group.moreLabel",
   "search.group.people",
-  "search.header.title",
   "search.hint.shortQuery",
   "search.input.clearLabel",
   "search.input.exitLabel",
   "search.input.placeholder",
-  "search.kind.all",
   "search.kind.channels",
   "search.kind.groupLabel",
   "search.kind.messages",
   "search.kind.people",
-  "search.kind.reset",
-  "search.kind.resetLabel",
   "search.noResults.channelNamed",
   "search.noResults.dmNamed",
   "search.noResults.thisChannel",
@@ -198,20 +194,16 @@ export const argumentSpecs = {
     "group": "string"
   },
   "search.group.people": {},
-  "search.header.title": {},
   "search.hint.shortQuery": {
     "count": "number"
   },
   "search.input.clearLabel": {},
   "search.input.exitLabel": {},
   "search.input.placeholder": {},
-  "search.kind.all": {},
   "search.kind.channels": {},
   "search.kind.groupLabel": {},
   "search.kind.messages": {},
   "search.kind.people": {},
-  "search.kind.reset": {},
-  "search.kind.resetLabel": {},
   "search.noResults.channelNamed": {
     "josa": "string",
     "name": "string",
@@ -398,18 +390,14 @@ export interface MessageArgs {
   "search.group.more": Record<string, never>;
   "search.group.moreLabel": { group: string };
   "search.group.people": Record<string, never>;
-  "search.header.title": Record<string, never>;
   "search.hint.shortQuery": { count: number };
   "search.input.clearLabel": Record<string, never>;
   "search.input.exitLabel": Record<string, never>;
   "search.input.placeholder": Record<string, never>;
-  "search.kind.all": Record<string, never>;
   "search.kind.channels": Record<string, never>;
   "search.kind.groupLabel": Record<string, never>;
   "search.kind.messages": Record<string, never>;
   "search.kind.people": Record<string, never>;
-  "search.kind.reset": Record<string, never>;
-  "search.kind.resetLabel": Record<string, never>;
   "search.noResults.channelNamed": { josa: string; name: string; quoted: string };
   "search.noResults.dmNamed": { josa: string; name: string; quoted: string };
   "search.noResults.thisChannel": { josa: string; quoted: string };

@@ -8,6 +8,7 @@ import {
 } from "@momo/core/features/channels/memberAdd";
 import { useSession } from "@/app/session";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
+import type { AgentInviteLaunch } from "@/features/hostedAgents/AgentInviteDialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -147,6 +148,19 @@ export function useOpenAddChannelMember(): (
       "useOpenAddChannelMember must be used inside AddChannelMemberProvider"
     );
   }
+  return open;
+}
+
+/** 초대 한 장만 바로 연다. 화면 위 띠의 「확인하기」가 멤버 추가 창을 거치지 않고 쓴다. */
+export interface AgentInviteRequest {
+  launch: AgentInviteLaunch;
+  opener: DialogFocusTarget | null;
+}
+export const AgentInviteOpenContext = createContext<((request: AgentInviteRequest) => void) | null>(null);
+
+export function useOpenAgentInvite(): (request: AgentInviteRequest) => void {
+  const open = useContext(AgentInviteOpenContext);
+  if (!open) throw new Error("useOpenAgentInvite must be used inside AddChannelMemberProvider");
   return open;
 }
 

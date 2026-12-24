@@ -39,6 +39,12 @@ describe("needsMe (#3337 단일 출처)", () => {
     ).toEqual({ approvals: 3, panes: 0, mentions: 1, total: 4 });
   });
 
+  it("들어온 에이전트의 안 읽은 알림은 합에만 들고 결정 대기에는 들지 않는다 (#8079)", () => {
+    expect(
+      needsMe({ decidableApprovalIds: ["a1"], waitingPaneIds: [], unreadMentions: 1, unreadArrivalIds: ["n1", "n2", "n2"] })
+    ).toEqual({ approvals: 1, panes: 0, mentions: 1, total: 4 });
+  });
+
   it("음수·NaN 멘션 수는 0으로 접는다", () => {
     expect(needsMe({ decidableApprovalIds: [], waitingPaneIds: [], unreadMentions: -2 }).total).toBe(0);
     expect(needsMe({ decidableApprovalIds: [], waitingPaneIds: [], unreadMentions: NaN }).total).toBe(0);

@@ -4,16 +4,21 @@ import type {ChannelRail} from '../src/realtime/channelRail';
 import {apiBase} from '../src/storage/serverBase';
 
 // =============================================================================
-// 폰 첫 화면 2판의 캡처 하네스 (#8126, ADR-0239). 실제 셸 · 실제 목록이고 서버와 소켓만 가짜다. 인물과 글은 모두 지어낸 것이다.
+// 폰 홈(사람 · 채널 두 칸)의 캡처 하네스 (#8126, ADR-0239). 실제 셸 · 실제 목록이고 서버와 소켓만 가짜다. 인물과 글은 모두 지어낸 것이다.
 //
-//   `shell-latest`        대화 마흔: 고정 셋 · 나를 기다리는 일 셋 · 일하는 에이전트
+//   `shell-latest`        대화 마흔: 고정 셋 · 답할 것 셋(승인 둘 · 업무 확인 하나) · 일하는 에이전트
+//   `shell-latest-day`    확정 시안의 하루 그대로(나란히 놓고 보는 판). 답할 것 하나
+//   `shell-latest-one`    답할 것 하나 · `-late` 시간이 지난 승인 하나(「보기」)
+//   `shell-latest-pins`   칸마다 고정 여럿 · `-many` 채널 예순
+//   `shell-latest-new`    새 공간(나 혼자) · `-nowork` 업무를 끈 서버
 //   `shell-latest-live`   같은 판에 10초마다 새 글이 온다(내려가 있으면 「새 글」 알약)
 //   `shell-latest-few`    작은 팀(대화 다섯, 고정 없음)
-//   `shell-latest-read`   다 읽은 날
+//   `shell-latest-read`   다 읽은 날. 답할 것이 없다
 //   `shell-latest-busy`   마지막 글을 못 읽는다(503) — 이름만 선다
 //   `shell-latest-en`     같은 판을 영어로
 //   `shell-latest-vivid` 얼굴이 모두 진한 색 — 하단 유리의 왼쪽 끝에 얼룩이 서는지 본다
-//   `shell-latest-off` · `-off-vivid`  배치를 끈 채 같은 판 — 지금 나가는 홈(채널 · DM 묶음)
+//   `shell-latest-old`    마지막 글의 길이 없는 옛 서버(404) — 예전 묶음 목록
+//   `shell-latest-off` · `-off-vivid`  스위치를 끈 채 같은 판
 //   `shell-latest-fail`   읽음 · 고정 · 알림이 모두 실패한다
 // =============================================================================
 
@@ -50,6 +55,9 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
   const now = Date.now();
   const few = surface.endsWith('-few');
   const calm = surface.endsWith('-read');
+  const day = surface.endsWith('-day');
+  const fresh = surface.endsWith('-new');
+  const single = day || surface.endsWith('-one') || surface.endsWith('-late');
   let face = 0;
   const vivid = surface.endsWith('-vivid') ? () => ({avatarUrl: VIVID[face++ % VIVID.length]}) : () => ({});
   const person = (id: string, displayName: string, handle: string, extra: object = {}) => ({
@@ -59,16 +67,17 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
   });
   const agent = (id: string, displayName: string, handle: string, extra: object = {}) =>
     person(id, displayName, handle, {kind: 'agent', classification: 'team', ownerHumanId: self, paused: false, ...extra});
-  const DOYUN = 'm-doyun', JIAN = 'm-jian', HARIN = 'm-harin', TAEGYEONG = 'm-taegyeong', SEOU = 'm-seou', COMETTO = 'a-cometto', RECIPE = 'a-recipe', ROUTE = 'a-route';
-  client.setQueryData(['roster', ws], [
+  const DOYUN = 'm-doyun', JIAN = 'm-jian', HARIN = 'm-harin', TAEGYEONG = 'm-taegyeong', SEOU = 'm-seou', MARU = 'm-maru', SOL = 'm-sol', COMETTO = 'a-cometto', RECIPE = 'a-recipe', ROUTE = 'a-route';
+  client.setQueryData(['roster', ws], fresh ? [person(self, '한여름', 'yeoreum', {role: 'owner'})] : [
     person(self, '한여름', 'yeoreum', {role: 'owner'}),
-    person(DOYUN, '강도윤', 'doyun'), person(JIAN, '백지안', 'jian'), person(HARIN, '오하린', 'harin', {online: false}),
+    person(DOYUN, '강도윤', 'doyun', {statusText: '인쇄소 다녀와요'}), person(JIAN, '백지안', 'jian', {statusText: '오전엔 촬영장'}), person(HARIN, '오하린', 'harin', {online: false, statusText: '시식 준비 중'}),
     person(TAEGYEONG, '문태경', 'taegyeong', {presenceStatus: 'dnd'}), person(SEOU, '윤서우', 'seou'),
+    ...(day ? [person(MARU, '정마루', 'maru'), person(SOL, '임솔', 'sol', {statusText: '금요일은 쉬어요'})] : []),
     agent(COMETTO, '코메토', 'cometto', {defaultIdentity: true}), agent(RECIPE, '레시피 봇', 'recipe', {channelIds: ['ch-x0']}), agent(ROUTE, '배송 길잡이', 'route'),
   ]);
   client.setQueryData(['settings', 'workspace', ws], {id: ws, slug: 'morning', name: '아침상자', updatedAtMs: 0});
 
-  type Seed = {id: string; name?: string; peer?: string; who: string; text?: string; at: number; unread?: number; calls?: number; muted?: boolean; lock?: boolean; extra?: object};
+  type Seed = {id: string; name?: string; peer?: string; group?: string[]; who: string; text?: string; at: number; unread?: number; calls?: number; muted?: boolean; lock?: boolean; extra?: object};
   const base: Seed[] = [
     {id: 'ch-box', name: '겨울-상자', who: DOYUN, text: '리본은 빨강으로 가요. 안내문만 확정되면 오늘 인쇄 넘길게요', at: 4 * MINUTE, unread: 3, calls: 1},
     {id: 'ch-all', name: '전체', who: HARIN, text: '점심 뒤에 시식 있어요. 작업실로 오세요', at: 12 * MINUTE, unread: 5},
@@ -81,20 +90,45 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
     {id: 'dm-recipe', peer: RECIPE, who: RECIPE, text: '버터 재고가 이틀 치 남았어요', at: 90 * MINUTE, unread: 1},
     {id: 'dm-doyun', peer: DOYUN, who: self, text: '네 그 시간 좋아요', at: DAY},
     {id: 'dm-harin', peer: HARIN, who: HARIN, text: '사진 고마워요', at: DAY + 40 * MINUTE},
+    // 이름이 아주 긴 그룹 대화: 고정과 알림 끔이 다 붙어도 시각은 오른쪽 끝에 남는다.
+    {id: 'dm-group', group: [DOYUN, JIAN, HARIN, TAEGYEONG, SEOU], who: SEOU, text: '여섯이 다 모이는 날은 목요일뿐이에요. 두 시부터 네 시까지 작업실에서 봐요', at: 28 * MINUTE, unread: 6, muted: true},
+  ];
+  // 확정 시안(`home.js`의 「아침상자」)의 하루. 때는 오늘 · 어제 · 그 앞날의 시각이다.
+  const clock = (daysAgo: number, hour: number, minute: number) => now - (new Date(now).setHours(0, 0, 0, 0) - daysAgo * DAY + (hour * 60 + minute) * MINUTE);
+  const drawn: Seed[] = [
+    {id: 'ch-ship', name: '배송', who: ROUTE, text: '송장 48건을 만들어도 될까요?', at: clock(0, 9, 24), unread: 1},
+    {id: 'ch-box', name: '겨울-상자', who: DOYUN, text: '안내문만 정해지면 오늘 인쇄 넘길게요', at: clock(0, 9, 38), unread: 3},
+    {id: 'dm-jian', peer: JIAN, who: JIAN, text: '첫 줄만 봐 주세요', at: clock(0, 9, 32), unread: 2},
+    {id: 'dm-recipe', peer: RECIPE, who: RECIPE, text: '네, 다시 재고 있어요', at: clock(0, 9, 22)},
+    {id: 'ch-all', name: '전체', who: HARIN, text: '점심 뒤에 시식 있어요. 작업실로 오세요', at: clock(0, 8, 57), unread: 1, muted: true},
+    {id: 'dm-taegyeong', peer: TAEGYEONG, who: self, text: '네, 이따 볼게요', at: clock(0, 8, 40), muted: true},
+    {id: 'dm-cometto', peer: COMETTO, who: COMETTO, text: '어제 배송 문의 7건을 묶어 뒀어요', at: clock(0, 8, 30)},
+    {id: 'ch-photo', name: '사진', who: SEOU, text: '흔들린 사진부터 뺄게요', at: clock(0, 9, 5)},
+    {id: 'ch-recipe', name: '레시피', who: HARIN, text: '잼은 조금 덜 달게 해요', at: clock(1, 18, 2), muted: true},
+    {id: 'ch-pack', name: '포장재', who: MARU, text: '크림색 종이 200장 들어왔어요', at: clock(1, 15, 12)},
+    {id: 'dm-harin', peer: HARIN, who: HARIN, text: '내일 딸기 들어와요', at: clock(1, 19, 10), muted: true},
+    {id: 'dm-doyun', peer: DOYUN, who: DOYUN, text: '사진 고맙습니다', at: clock(1, 16, 44)},
+    {id: 'dm-maru', peer: MARU, who: MARU, text: '창고 열쇠는 책상 위예요', at: clock(2, 18, 20)},
+    {id: 'ch-regular', name: '단골-모임', who: COMETTO, text: '12월 모임은 스물네 명이에요', at: clock(2, 15, 0)},
+    {id: 'dm-seou', peer: SEOU, who: SEOU, text: '다음 주 촬영 날짜 정해요', at: clock(2, 11, 30)},
+    {id: 'ch-money', name: '정산', who: SOL, text: '11월 정산 다 맞췄어요', at: clock(3, 17, 0)},
+    {id: 'ch-shoot', name: '촬영', who: SEOU, text: '스튜디오는 두 시부터예요', at: clock(3, 10, 20)},
+    {id: 'dm-sol', peer: SOL, who: self, text: '영수증 모아 둘게요', at: clock(3, 16, 10)},
   ];
   const who = [HARIN, TAEGYEONG, JIAN, SEOU, DOYUN];
   const more: Seed[] = NAMES.map((name, i) => ({
     id: `ch-x${i}`, name, who: who[i % 5] ?? HARIN, text: SAYS[i % 6], at: DAY * (1 + i * 0.7), muted: i === 3, unread: i === 3 ? 4 : 0, lock: name === '정산' || name === '채용',
   }));
-  const seeds = (few ? base.filter(seed => ['ch-box', 'ch-all', 'ch-ship', 'dm-jian', 'dm-cometto'].includes(seed.id)) : [...base, ...more]).map(seed => (calm ? {...seed, unread: 0, calls: 0, at: seed.at + DAY} : seed));
+  if (surface.endsWith('-many')) for (let i = 0; i < 28; i += 1) more.push({id: `ch-y${i}`, name: `지난-행사-${i + 1}`, who: who[i % 5] ?? HARIN, text: SAYS[i % 6], at: DAY * (22 + i)});
+  const seeds = (fresh ? [] : day ? drawn : few ? base.filter(seed => ['ch-box', 'ch-all', 'ch-ship', 'dm-jian', 'dm-cometto'].includes(seed.id)) : [...base, ...more]).map(seed => (calm ? {...seed, unread: 0, calls: 0, at: seed.at + DAY} : seed));
   const muted = new Set(seeds.filter(seed => seed.muted).map(seed => seed.id));
   const channels = () => [
     ...seeds.map(seed => ({
-      id: seed.id, workspaceId: ws, kind: seed.peer ? 'dm' : seed.lock ? 'private' : 'public', name: seed.name, muted: muted.has(seed.id),
-      ...(seed.peer ? {memberIds: seed.peer === self ? [self] : [self, seed.peer]} : {}),
+      id: seed.id, workspaceId: ws, kind: seed.peer || seed.group ? 'dm' : seed.lock ? 'private' : 'public', name: seed.name, muted: muted.has(seed.id),
+      ...(seed.group ? {memberIds: [self, ...seed.group]} : seed.peer ? {memberIds: seed.peer === self ? [self] : [self, seed.peer]} : {}),
     })),
     // 글이 하나도 없는 방: 답에 없고 이름만 선다.
-    ...(few ? [] : [{id: 'ch-empty', workspaceId: ws, kind: 'public', name: '새-채널', muted: false}]),
+    ...(few || day || fresh ? [] : [{id: 'ch-empty', workspaceId: ws, kind: 'public', name: '새-채널', muted: false}]),
   ];
   const HEAD = 100;
   const reads = new Map(seeds.map(seed => [seed.id, {last: HEAD - (seed.unread ?? 0), latest: HEAD, mark: null as number | null, calls: seed.calls ?? 0}]));
@@ -109,13 +143,17 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
     channelId: seed.id,
     lastMessage: {id: `m-${seed.id}`, seq: HEAD, authorMemberId: seed.who, createdAtMs: now - seed.at, type: 'text', ...(seed.text ? {text: seed.text} : {}), edited: false, ...seed.extra},
   }]));
-  let prefs = {version: 1, sections: [], starredChannelIds: few || calm ? [] : ['ch-box', 'dm-jian', 'ch-ship']};
-  let approvals = calm ? [] : [
-    {id: 'ap-1', workspace_id: ws, run_id: 'run-ap-1', channel_id: 'dm-cometto', requested_by: COMETTO, action_type: 'workspace_action', status: 'pending', created_at_ms: now - 5 * MINUTE,
+  let prefs = {version: 1, sections: [], starredChannelIds: few || calm || fresh ? [] : day ? ['dm-jian', 'dm-recipe', 'dm-taegyeong', 'ch-box', 'ch-ship', 'ch-all']
+    : surface.endsWith('-pins') ? ['dm-group', 'dm-harin', 'dm-cometto', 'dm-jian', 'dm-doyun', 'ch-x2', 'ch-box', 'ch-x3', 'ch-ship', 'ch-x9'] : ['ch-box', 'dm-jian', 'ch-ship', 'dm-group']};
+  let approvals = calm || fresh ? [] : surface.endsWith('-late') ? [
+    {id: 'ap-late', workspace_id: ws, run_id: 'run-ap-late', channel_id: 'dm-cometto', request_message_id: 'p-dm-cometto-1', requested_by: COMETTO, action_type: 'workspace_action', status: 'pending', created_at_ms: now - 90 * MINUTE,
+      expires_at_ms: now - 5 * MINUTE, payload: {action: {id: 'channel.create', rows: [{label: '채널', value: '단골-모임'}], required_role: 'admin'}}},
+  ] : [
+    {id: 'ap-1', workspace_id: ws, run_id: 'run-ap-1', channel_id: 'dm-cometto', request_message_id: 'p-dm-cometto-1', requested_by: COMETTO, action_type: 'workspace_action', status: 'pending', created_at_ms: now - 5 * MINUTE,
       expires_at_ms: now + 60 * MINUTE, payload: {action: {id: 'channel.create', rows: [{label: '채널', value: '단골-모임'}], required_role: 'admin'}}},
-    {id: 'ap-2', workspace_id: ws, run_id: 'run-ap-2', channel_id: 'ch-ship', requested_by: ROUTE, action_type: 'tool_call', status: 'pending', created_at_ms: now - 9 * MINUTE,
+    {id: 'ap-2', workspace_id: ws, run_id: 'run-ap-2', channel_id: 'ch-ship', request_message_id: 'p-ch-ship-1', requested_by: ROUTE, action_type: 'tool_call', status: 'pending', created_at_ms: now - 9 * MINUTE,
       expires_at_ms: now + 40 * MINUTE, payload: {}},
-  ];
+  ].slice(0, single ? 1 : 2);
   const fails = surface.endsWith('-fail');
   let cancelled = false;
   client.setQueryData(['inbox-surface', apiBase(), ws], 'present');
@@ -126,6 +164,12 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
     const method = init?.method ?? 'GET';
     const sent = () => JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
     if (url.includes('generate_204')) return answer(204, null);
+    if (path.endsWith('/conversations/latest') && surface.endsWith('-old')) return answer(404, {error: {code: 'not_found', message: 'no'}});
+    if (path.endsWith('/projects')) return surface.endsWith('-nowork') ? answer(404, {error: {code: 'not_found', message: 'no'}}) : answer(200, {projects: url.includes('state=archived') ? [] : [{id: 'p-1', name: '겨울 상자', state: 'active', paused: false, myRole: 'lead'}]});
+    if (path.endsWith('/work-items')) return answer(200, {workItems: [], counts: {open: 0, done: 0}});
+    if (path.endsWith('/inbox')) return answer(200, {items: [], nextCursor: null, unreadCount: 0, workConfirmationsPending: single || calm || fresh ? [] : [{
+      number: 31, title: '안내문 마지막 확인', projectId: 'p-1', projectName: '겨울 상자', stageName: '확인', stepId: 'st-31', requestedAt: new Date(now - 14 * MINUTE).toISOString(),
+    }]});
     if (path.endsWith('/conversations/latest')) return surface.endsWith('-busy') ? answer(503, {error: {code: 'conversations_busy', message: 'busy'}}) : answer(200, {conversations: [...lines.values()]});
     if (path.endsWith('/sidebar-prefs')) {
       if (method === 'PUT') {
@@ -141,7 +185,7 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
     }
     if (path.endsWith('/agent-runs') || (path.includes('/ch-x0/') && path.endsWith('/agent-runs/progress'))) {
       // 다섯 시간째 아무도 가져가지 않은 요청(「사진」). 줄을 누르면 그 글로 가고, 꾹 누른 메뉴의 「요청 취소」가 거둔다.
-      return answer(200, {runs: few || calm || cancelled ? [] : [{
+      return answer(200, {runs: few || calm || day || fresh || cancelled ? [] : [{
         id: 'run-untaken', channelId: 'ch-x0', agentMemberId: RECIPE, triggerMessageId: 'p-ch-x0-1', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, ahead: [],
         createdAtMs: now - 300 * MINUTE, updatedAtMs: now - 300 * MINUTE,
       }]});
@@ -183,7 +227,7 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
     return new Promise<Response>(() => {});
   }) as unknown as typeof fetch;
 
-  for (const key of [['channels', ws], ['read-state', ws], ['conversations-latest', ws], ['sidebar-prefs', ws], ['home-active-rooms', ws], ['approvals', ws], ['home-peek', ws], ['main-agent', ws]]) {
+  for (const key of [['channels', ws], ['read-state', ws], ['conversations-latest', ws], ['sidebar-prefs', ws], ['home-active-rooms', ws], ['approvals', ws], ['main-agent', ws], ['projects', ws], ['work-items', ws]]) {
     client.removeQueries({queryKey: key});
     client.setQueryDefaults(key, {enabled: true, staleTime: 0});
   }

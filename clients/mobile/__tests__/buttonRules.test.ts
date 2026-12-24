@@ -26,7 +26,7 @@ const NOT_A_BUTTON: Readonly<Record<string, string>> = {
   'features/decisionStage/DecisionStage.tsx#thumbnail': '시안을 고르는 칸',
   'features/expressions/ExpressionSetApprovalCard.tsx#kindPill': '종류를 고르는 칩',
   'features/expressions/setCardParts.tsx#button': '동작 줄이기에서 표시기를 빼는 카드 단추(모양은 공용과 같다)',
-  'features/home/latest/LatestHome.tsx#fresh': '목록 위에 떠 있는 이동 알약',
+  'features/home/latest/HomePane.tsx#fresh': '목록 위에 떠 있는 이동 알약',
   'features/inbox/ApprovalDecision.tsx#button': '승인 · 거부의 잠긴 모양(왜 못 누르는지 읽혀야 한다)',
   'features/memory/EvidencePills.tsx#pill': '근거 글로 가는 줄 안의 작은 알약',
   'features/memory/MemoryProposalCard.tsx#evidenceRow': '근거 글 한 줄',

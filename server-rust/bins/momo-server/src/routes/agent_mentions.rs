@@ -563,13 +563,16 @@ pub(crate) async fn route_agent_mentions_in_tx(
                     // connection expired or was disconnected and needs a new
                     // pairing) is told so, with the door that re-pairs it.
                     // Never both lines: they would share `client_msg_id`.
-                    hosted_skip_notice(
-                        &mut *conn,
-                        &send,
-                        agent,
-                        HostedSkipReason::ConnectionUnavailable,
-                    )
-                    .await?;
+                    // An invited agent has no pairing to redo (#8079): its line says so.
+                    let reason =
+                        if invite_is_over_in_tx(&mut *conn, send.workspace_id, agent.member_id)
+                            .await?
+                        {
+                            HostedSkipReason::InviteEnded
+                        } else {
+                            HostedSkipReason::ConnectionUnavailable
+                        };
+                    hosted_skip_notice(&mut *conn, &send, agent, reason).await?;
                 }
                 continue;
             }
@@ -2859,6 +2862,26 @@ async fn subscription_notice(
     )
     .await?;
     Ok(())
+}
+
+/// Is the agent's newest connection one an invite made (ADR-0162 증보 18), and over? Such a connection is never paired
+/// again. One still waiting for its agent is not over: that invite may yet be used.
+async fn invite_is_over_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let over: Option<bool> = sqlx::query_scalar(
+        "SELECT entry_path = 'invite' AND status NOT IN ('pairing_pending', 'detected') \
+           FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND agent_member_id = $2 \
+          ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(over == Some(true))
 }
 
 /// #2871 — say, in the conversation, why a hosted agent did not answer.

@@ -21,13 +21,10 @@ name: 8126-short-ask
     arguments:
       momoAutomation: "YES"
 - runFlow: subflows/ensure-signed-in.yaml
-- scrollUntilVisible:
-    element:
-      id: "sidebar-row-channel:${CHANNEL_ID}"
-    direction: DOWN
-    timeout: 30000
-- tapOn:
-    id: "sidebar-row-channel:${CHANNEL_ID}"
+- runFlow:
+    file: subflows/open-channel.yaml
+    env:
+      OPEN_CHANNEL_ID: "${CHANNEL_ID}"
 - extendedWaitUntil:
     visible:
       id: "composer-input"

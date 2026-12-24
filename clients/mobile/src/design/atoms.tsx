@@ -135,7 +135,7 @@ export function Screen({
   style?: StyleProp<ViewStyle>;
   /**
    * 셸의 그라데이션 바닥 위에 **투명하게** 선다 (ADR-0189 D1, DS2-2 #2714).
-   * 탭 화면 셋(홈·인박스·검색)이 켠다. 층(대화·에이전트 등)은 끄고 밑을 덮는다.
+   * 탭 화면(홈·내 업무·인박스·검색)이 켠다. 층(대화·에이전트 등)은 끄고 밑을 덮는다.
    */
   onCanvas?: boolean;
 }): React.JSX.Element {

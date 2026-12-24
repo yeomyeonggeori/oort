@@ -127,6 +127,8 @@ export const PRESS_EMOJI_DELAY_MS = 30;
 /** 누르는 동안 둘레가 어두워지고 걷히는 길이. */
 export const HOLD_DIM_IN_MS = 200;
 export const HOLD_DIM_OUT_MS = 160;
+/** 홈의 고정한 줄을 끄는 동안 다른 줄이 비켜서고, 놓은 줄이 제자리에 앉는 길이(확정 시안 phone-home-3). */
+export const PIN_SLIDE_MS = 200;
 
 /**
  * 접힘 애니메이션의 **상한**. 네이티브 구동 스프링이 끝났다고 말하지 않는 일(앱이 백그라운드로

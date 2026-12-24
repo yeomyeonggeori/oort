@@ -715,17 +715,6 @@ export const catalog: MessageCatalog = {
       "value": "智能体"
     }
   ],
-  "mobile.home.allChannels": [
-    {
-      "type": 0,
-      "value": "查看全部频道 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "mobile.home.cancelAsk": [
     {
       "type": 0,
@@ -859,33 +848,58 @@ export const catalog: MessageCatalog = {
       "value": " 个未读对话"
     }
   ],
-  "mobile.home.filterGroup": [
-    {
-      "type": 0,
-      "value": "筛选对话"
-    }
-  ],
   "mobile.home.index": [
     {
       "type": 0,
       "value": "按首字查找"
     }
   ],
-  "mobile.home.myWork": [
+  "mobile.home.more": [
     {
       "type": 0,
-      "value": "我的工作"
-    }
-  ],
-  "mobile.home.myWorkCount": [
-    {
-      "type": 0,
-      "value": "我的工作 "
+      "value": "还有 "
     },
     {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": " 件"
+    }
+  ],
+  "mobile.home.moveDown": [
+    {
+      "type": 0,
+      "value": "下移"
+    }
+  ],
+  "mobile.home.movedTo": [
+    {
+      "type": 0,
+      "value": "第 "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 位"
+    }
+  ],
+  "mobile.home.moveUp": [
+    {
+      "type": 0,
+      "value": "上移"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "我的工作"
     }
   ],
   "mobile.home.newPosts": [
@@ -905,18 +919,6 @@ export const catalog: MessageCatalog = {
       "value": "查看"
     }
   ],
-  "mobile.home.peekEmpty": [
-    {
-      "type": 0,
-      "value": "还没有消息"
-    }
-  ],
-  "mobile.home.peekFailed": [
-    {
-      "type": 0,
-      "value": "无法加载消息"
-    }
-  ],
   "mobile.home.people": [
     {
       "type": 0,
@@ -929,52 +931,22 @@ export const catalog: MessageCatalog = {
       "value": "置顶"
     }
   ],
-  "mobile.home.pins": [
-    {
-      "type": 0,
-      "value": "已置顶的对话"
-    }
-  ],
   "mobile.home.pinsFull": [
     {
       "type": 0,
       "value": "无法再置顶更多。"
     }
   ],
-  "mobile.home.read": [
+  "mobile.home.toRead": [
     {
       "type": 0,
-      "value": "已读"
+      "value": "标为已读"
     }
   ],
-  "mobile.home.showAll": [
+  "mobile.home.toUnread": [
     {
       "type": 0,
-      "value": "查看全部"
-    }
-  ],
-  "mobile.home.titleUnread": [
-    {
-      "type": 0,
-      "value": "未读对话"
-    }
-  ],
-  "mobile.home.titleUnreadAgents": [
-    {
-      "type": 0,
-      "value": "未读智能体"
-    }
-  ],
-  "mobile.home.titleUnreadChannels": [
-    {
-      "type": 0,
-      "value": "未读频道"
-    }
-  ],
-  "mobile.home.titleUnreadPeople": [
-    {
-      "type": 0,
-      "value": "未读私聊"
+      "value": "标为未读"
     }
   ],
   "mobile.home.undo": [
@@ -993,17 +965,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未读"
-    }
-  ],
-  "mobile.home.waiting": [
-    {
-      "type": 0,
-      "value": "等你处理 "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "mobile.home.working": [

@@ -711,17 +711,6 @@ export const catalog: MessageCatalog = {
       "value": "エージェント"
     }
   ],
-  "mobile.home.allChannels": [
-    {
-      "type": 0,
-      "value": "チャンネルをすべて見る "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "mobile.home.cancelAsk": [
     {
       "type": 0,
@@ -855,33 +844,54 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
-  "mobile.home.filterGroup": [
-    {
-      "type": 0,
-      "value": "会話を絞り込む"
-    }
-  ],
   "mobile.home.index": [
     {
       "type": 0,
       "value": "頭文字で探す"
     }
   ],
-  "mobile.home.myWork": [
+  "mobile.home.more": [
     {
       "type": 0,
-      "value": "自分の業務"
-    }
-  ],
-  "mobile.home.myWorkCount": [
-    {
-      "type": 0,
-      "value": "自分の業務 "
+      "value": "ほか"
     },
     {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "mobile.home.moveDown": [
+    {
+      "type": 0,
+      "value": "下へ移動"
+    }
+  ],
+  "mobile.home.movedTo": [
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "番目"
+    }
+  ],
+  "mobile.home.moveUp": [
+    {
+      "type": 0,
+      "value": "上へ移動"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "自分の業務"
     }
   ],
   "mobile.home.newPosts": [
@@ -901,18 +911,6 @@ export const catalog: MessageCatalog = {
       "value": "開く"
     }
   ],
-  "mobile.home.peekEmpty": [
-    {
-      "type": 0,
-      "value": "まだメッセージがありません"
-    }
-  ],
-  "mobile.home.peekFailed": [
-    {
-      "type": 0,
-      "value": "メッセージを読み込めませんでした"
-    }
-  ],
   "mobile.home.people": [
     {
       "type": 0,
@@ -925,52 +923,22 @@ export const catalog: MessageCatalog = {
       "value": "ピン留め"
     }
   ],
-  "mobile.home.pins": [
-    {
-      "type": 0,
-      "value": "ピン留めした会話"
-    }
-  ],
   "mobile.home.pinsFull": [
     {
       "type": 0,
       "value": "これ以上ピン留めできません。"
     }
   ],
-  "mobile.home.read": [
+  "mobile.home.toRead": [
     {
       "type": 0,
-      "value": "既読"
+      "value": "既読にする"
     }
   ],
-  "mobile.home.showAll": [
+  "mobile.home.toUnread": [
     {
       "type": 0,
-      "value": "すべて見る"
-    }
-  ],
-  "mobile.home.titleUnread": [
-    {
-      "type": 0,
-      "value": "未読の会話"
-    }
-  ],
-  "mobile.home.titleUnreadAgents": [
-    {
-      "type": 0,
-      "value": "未読のエージェント"
-    }
-  ],
-  "mobile.home.titleUnreadChannels": [
-    {
-      "type": 0,
-      "value": "未読チャンネル"
-    }
-  ],
-  "mobile.home.titleUnreadPeople": [
-    {
-      "type": 0,
-      "value": "未読の個別会話"
+      "value": "未読にする"
     }
   ],
   "mobile.home.undo": [
@@ -989,17 +957,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未読"
-    }
-  ],
-  "mobile.home.waiting": [
-    {
-      "type": 0,
-      "value": "あなた待ち "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "mobile.home.working": [

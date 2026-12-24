@@ -23,6 +23,8 @@ const hoisted = vi.hoisted(() => ({
   panes: 0,
   readRows: [] as unknown[],
   refetchable: false,
+  arrivals: [] as { id: string; read: boolean }[],
+  readNotices: vi.fn(async (_ids: readonly string[]) => undefined),
   threadAnswers: [] as { status: number; body: unknown; wait?: Promise<void>; after?: () => void }[],
   showNotification: vi.fn(async (_text: string, _body?: string, _options?: { ask?: boolean }) => true),
   items: [] as unknown[],
@@ -59,6 +61,10 @@ vi.mock("@/features/inbox/useNeedsMe", () => ({
     mentions: 0,
     total: hoisted.needsMe,
   }),
+}));
+vi.mock("@/features/hostedAgents/useInviteNotices", () => ({
+  useAgentArrivals: () => hoisted.arrivals,
+  useReadInviteNotices: () => hoisted.readNotices,
 }));
 // 읽음 투영은 실제 캐시(`["read-state", "w"]`)에 얹는다: 응답 줄을 캐시에 끼우는 길과 끝의 다시 읽기를 합계로 잴 수 있다.
 // 다시 읽기가 가짜 서버의 현재 줄(`hoisted.readRows`)을 돌려줄지는 시험이 정한다(`refetchable`).
@@ -164,6 +170,8 @@ beforeEach(() => {
   hoisted.panes = 0;
   hoisted.readRows = [];
   hoisted.refetchable = false;
+  hoisted.arrivals = [];
+  hoisted.readNotices.mockClear();
   queryClient.clear();
   invalidateSpy.mockClear();
   hoisted.threadAnswers = [];
@@ -504,6 +512,17 @@ describe("TrayStatus: 모두 읽음 처리 (#5195)", () => {
     await flushTick();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+it("TrayStatus: 독 배지에 든 「들어왔어요」도 항목을 켜고, 누르면 안 읽은 것만 읽는다 (#8079)", async () => {
+  hoisted.arrivals = [{ id: "n1", read: false }, { id: "n2", read: true }];
+  mount();
+  await act(async () => {});
+  expect(lastStatus().readAll).toBe(true);
+  pick({ action: "read-all" });
+  await flushTick();
+  expect(hoisted.readNotices.mock.calls).toEqual([[["n1"]]]);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 // 스레드 답글 몫(#5690, 서버 #5689). 채널 읽음 위치로는 끄지 않는다(받은함 「스레드」 줄까지 읽음이 되므로): 스레드 읽음 길만 부른다.

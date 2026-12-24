@@ -275,6 +275,12 @@ export const NON_SECRET_KEYS = {
    * 코어 `askTarget` 이 정한다. 잃으면 처음의 상대로 돌아갈 뿐이다.
    */
   askAgent: 'momo.mobile.quick-ask.agent.v1',
+  /**
+   * 서버가 마지막으로 답한 것 둘 (#8126): 워크스페이스 id → {「내 업무」 칸이 있는지, 대화마다 마지막 글을 주는지}의 JSON. **참 · 거짓뿐**이고
+   * 글은 없다. 앱을 켤 때 하단 줄의 칸과 홈의 모습이 답을 기다리다 바뀌지 않게 한다. 세션이 끝나면 지운다. 잃으면 처음 켤 때처럼 답을
+   * 기다릴 뿐이다(`storage/knownServer.ts`).
+   */
+  knownServer: 'momo.mobile.server.known.v1',
 } as const;
 
 export type NonSecretKey = (typeof NON_SECRET_KEYS)[keyof typeof NON_SECRET_KEYS];

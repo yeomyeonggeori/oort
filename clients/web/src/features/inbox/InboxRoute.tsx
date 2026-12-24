@@ -21,7 +21,7 @@ import {
 } from "@momo/core/features/timeline/mentionRenotify";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor } from "@/features/workspace/useWorkspace";
-import { renotifyAnchorPath, watchForMessageId } from "./anchor";
+import { channelPath, renotifyAnchorPath, searchHitPath, watchForMessageId } from "./anchor";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { Button } from "@/design/ui/button";
 import { FilterTabs } from "@/features/common/FilterTabs";
@@ -44,7 +44,9 @@ import {
   type MailboxEntry,
   type MailboxFilter,
 } from "@momo/core/features/inbox/mailbox";
-import { relativeLabel } from "@momo/core/features/inbox/model";
+import { findAgentArrivalLine, type AgentInviteNotice } from "@momo/core/features/hostedAgents/inviteNotices";
+import { actorToken, relativeLabel } from "@momo/core/features/inbox/model";
+import { mailboxSource, mailboxSourceLine } from "@momo/core/features/inbox/source";
 import {
   projectSignalInboxItems,
   type ProjectedSignalInboxItem,
@@ -64,10 +66,11 @@ import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
 import { useNeedsMe } from "./useNeedsMe";
+import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/useInviteNotices";
 import { useWorkConfirmations } from "./useWorkConfirmations";
 import { useWorkConfirmMoves } from "./workConfirmMoves";
 import { WorkConfirmSection } from "./WorkConfirmSection";
-import { MailboxList } from "./MailboxList";
+import { MailboxList, type ArrivalRow } from "./MailboxList";
 import { InboxDetail } from "./InboxDetail";
 import {
   mailboxTabs,
@@ -181,6 +184,9 @@ const INBOX_LIST_PX = 352;
 // 눌렸다(#5754). 문턱은 자리 608 = 사이드바를 편 창 940이다(창 900×600 · 사이드바 펼침은 한 칸).
 const INBOX_DETAIL_FLOOR_PX = 256;
 const INBOX_SPLIT_MIN_PX = INBOX_LIST_PX + INBOX_DETAIL_FLOOR_PX;
+
+/** 도착 줄을 찾는 동안 누른 사람을 세워 두는 가장 긴 때. 넘으면 채널만 연다. */
+const ARRIVAL_LOOKUP_MS = 1_500;
 
 /** 이 상자의 폭이 두 칸에 모자란가. 폭을 모르면(0 · ResizeObserver 없음) 모자라다고 하지 않는다. */
 function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
@@ -418,12 +424,64 @@ export function InboxRoute() {
     [formatMessage, invalidateApprovals]
   );
 
+  // 초대를 받고 들어온 에이전트(#8079, 시안 A). 메시지가 아니라 알림이라 투영과 따로 읽고, 종류를 가르지 않는 두 탭에만 선다.
+  const arrivals = useAgentArrivals();
+  const readNotices = useReadInviteNotices();
+  const arrivalsHere = filter === "all" || filter === "unread";
+  const unreadArrivals = arrivals.filter((notice) => !notice.read);
+  const arrivalRows = useMemo<ArrivalRow[]>(() => {
+    if (!arrivalsHere) return [];
+    // 아직 다 읽지 않은 목록의 끝보다 오래된 읽은 줄은 「더 보기」가 그 자리를 채울 때 선다.
+    const oldest = mailbox.hasMore ? (mailbox.entries.at(-1)?.atMs ?? 0) : 0;
+    return arrivals
+      .filter((notice) => !notice.read || (filter === "all" && notice.createdAtMs >= oldest))
+      .map((notice) => ({
+        kind: "arrival",
+        key: notice.id,
+        member: memberFor(context.directory, notice.agentMemberId) ?? null,
+        actor: actorToken(context.actorFor(notice.agentMemberId)),
+        actorIsAgent: true,
+        sourceLine: mailboxSourceLine(mailboxSource("mention", context.placeFor(notice.channelId), false), formatMessage),
+        preview: formatMessage("hostedAgents.invite.enteredNotice"),
+        atMs: notice.createdAtMs,
+        timeLabel: relativeLabel(formatMessage, notice.createdAtMs, Date.now()),
+        unread: !notice.read,
+        unreadCount: notice.read ? 0 : 1,
+      }));
+  }, [arrivals, arrivalsHere, context, filter, formatMessage, mailbox.entries, mailbox.hasMore]);
+  // 누르면 읽은 것이 되고, 그 채널의 도착 줄(「내보내기」가 선 자리)로 간다. 줄을 못 찾아도 채널은 연다.
+  const openingArrival = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const openArrival = useCallback(
+    async (notice: AgentInviteNotice) => {
+      if (openingArrival.current) return;
+      openingArrival.current = true;
+      const line = await Promise.race([
+        findAgentArrivalLine(session.member.workspaceId, notice).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), ARRIVAL_LOOKUP_MS)),
+      ]);
+      openingArrival.current = false;
+      // 떠날 때 적는다: 먼저 적으면 「안 읽음」 탭에서 누른 줄이 손 밑에서 사라진 채 기다린다. 적지 못했으면 다시 안 읽음으로 선다.
+      if (!notice.read && !offline) void readNotices([notice.id]).catch(() => undefined);
+      if (!mounted.current) return;
+      navigate(line === null ? channelPath(notice.channelId) : searchHitPath(notice.channelId, line.id, line.seq));
+    },
+    [navigate, offline, readNotices, session.member.workspaceId]
+  );
+
   const markAllRead = useCallback(() => {
     setConfirmingAll(false);
     if (isServer) {
-      // 항목만 읽음이 된다. 채널의 읽음 위치는 움직이지 않는다.
+      // 항목만 읽음이 된다. 채널의 읽음 위치는 움직이지 않는다. 「두 번 쓰였어요」는 답해야 닫히므로 여기서 읽지 않는다.
       setReadError(null);
-      void markAllServerRead(filter).catch(() => {
+      const seen = arrivalsHere ? arrivals.flatMap((notice) => (notice.read ? [] : [notice.id])) : [];
+      void Promise.all([markAllServerRead(filter), readNotices(seen)]).catch(() => {
         setReadError(formatMessage("inbox.error.markAllRead"));
       });
       return;
@@ -431,14 +489,18 @@ export function InboxRoute() {
     for (const channel of unreadChannels) {
       void markMentionsRead(channel.channelId, channel.seq);
     }
-  }, [filter, formatMessage, isServer, markAllServerRead, markMentionsRead, unreadChannels]);
+  }, [arrivals, arrivalsHere, filter, formatMessage, isServer, markAllServerRead, markMentionsRead, readNotices, unreadChannels]);
 
   // 서버 경로는 읽어 온 쪽만 알 수 있어서 종류별 수를 지어내지 않는다. 서버가 센
-  // 전체 안 읽음 수만 「전체」·「안 읽음」에 쓴다.
+  // 전체 안 읽음 수(와 이 목록에 함께 서는 들어온 에이전트)만 「전체」·「안 읽음」에 쓴다.
+  const serverUnread =
+    mailbox.serverUnreadCount === null && unreadArrivals.length === 0
+      ? undefined
+      : (mailbox.serverUnreadCount ?? 0) + unreadArrivals.length;
   const tabCounts: Partial<Record<(typeof tabs)[number], number>> = isServer
     ? {
-        all: mailbox.serverUnreadCount ?? undefined,
-        unread: mailbox.serverUnreadCount ?? undefined,
+        all: serverUnread,
+        unread: serverUnread,
         task: needs.approvals + needs.panes,
         reminders: reminderDueCount,
       }
@@ -601,6 +663,7 @@ export function InboxRoute() {
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
+    arrivalRows.length > 0 ||
     visibleConfirmations.length > 0;
   // 아직 모르거나 읽지 못한 것을 「비어 있어요」라고 하지 않는다.
   const loadingRows = mailbox.isLoading || (confirmationsHere && confirmations.isPending);
@@ -632,7 +695,7 @@ export function InboxRoute() {
     filter !== "reminders" &&
     (serverUnreadHere ||
       ((filter === "all" || filter === "unread") &&
-        (mailbox.serverUnreadCount ?? 0) > 0));
+        (serverUnread ?? 0) > 0));
 
   return (
     <div ref={routeRef} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="inbox-route">
@@ -873,11 +936,16 @@ export function InboxRoute() {
                           onResumeAutomation={handleResumeSignalAutomation}
                         />
                       )}
-                      {shown.length > 0 && (
+                      {(shown.length > 0 || arrivalRows.length > 0) && (
                         <MailboxList
                           entries={shown}
+                          arrivals={arrivalRows}
                           selectedKey={active?.key ?? null}
                           onSelect={select}
+                          onOpenArrival={(key) => {
+                            const notice = arrivals.find((one) => one.id === key);
+                            if (notice) void openArrival(notice);
+                          }}
                           directory={context.directory}
                         />
                       )}
