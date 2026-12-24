@@ -601,13 +601,31 @@ export const catalog: MessageCatalog = {
   "timeline.appearanceCard.deviceScope": [
     {
       "type": 0,
-      "value": "이 기기에만 바뀌어요. 기기마다 따로 적용해요."
+      "value": "이 기기에만 바뀌어요."
     }
   ],
   "timeline.appearanceCard.displayTitle": [
     {
       "type": 0,
       "value": "대화 표시 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.fieldValue": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " 「"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "」"
     }
   ],
   "timeline.appearanceCard.guideEmpty": [
@@ -638,6 +656,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금 내 사진을 배경으로 쓰고 있어요. 바꾸려면 설정에서 바꿔 주세요."
+    }
+  ],
+  "timeline.appearanceCard.previous": [
+    {
+      "type": 0,
+      "value": "이전"
     }
   ],
   "timeline.appearanceCard.proposed": [
@@ -711,6 +735,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "테마 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.using": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 쓰고 있어요"
     }
   ],
   "timeline.appearanceCard.wallpaperTitle": [

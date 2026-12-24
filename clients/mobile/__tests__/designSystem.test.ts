@@ -584,6 +584,10 @@ describe('타이포 스윕 — 글자 크기·굵기는 역할 표에서만 나�
     'features/conversation/ConversationHeader.tsx': 1,
     'features/conversation/MessageBody.tsx': 1,
     'features/conversation/PressMenu.tsx': 1,
+    // 폰 홈의 두 칸(#8126): owner 확정 시안(phone-home-3)의 제목 26 과 채널 줄 · 카드 아랫줄 14. 표에 없는 두 크기라 `HOME_PANE` 한 곳에만 적혀 있다.
+    'features/home/latest/HomeHead.tsx': 1,
+    'features/home/latest/WaitingCard.tsx': 1,
+    'features/home/latest/homeParts.tsx': 2,
     'screens/ConnectScreen.tsx': 2,
   };
 

@@ -73,13 +73,27 @@ export const catalog: MessageCatalog = {
   "timeline.appearanceCard.deviceScope": [
     {
       "type": 0,
-      "value": "Solo cambia en este dispositivo. Se aplica por separado en cada dispositivo."
+      "value": "Solo cambia en este dispositivo."
     }
   ],
   "timeline.appearanceCard.displayTitle": [
     {
       "type": 0,
       "value": "Cambiar visualización del chat"
+    }
+  ],
+  "timeline.appearanceCard.fieldValue": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "value"
     }
   ],
   "timeline.appearanceCard.guideEmpty": [
@@ -110,6 +124,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Tu foto está configurada como fondo. Cámbiala en Configuración."
+    }
+  ],
+  "timeline.appearanceCard.previous": [
+    {
+      "type": 0,
+      "value": "Anterior"
     }
   ],
   "timeline.appearanceCard.proposed": [
@@ -183,6 +203,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cambiar tema"
+    }
+  ],
+  "timeline.appearanceCard.using": [
+    {
+      "type": 0,
+      "value": "Usando "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.appearanceCard.wallpaperTitle": [

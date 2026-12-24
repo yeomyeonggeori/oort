@@ -133,6 +133,7 @@ function mount(
           <MemoryRouter initialEntries={["/c/general"]}>
             <textarea id="composer-input" />
             <CommandSuggestion
+              messageId="m1"
               card={card}
               viewerMemberId={viewer}
               directory={directory}
@@ -309,6 +310,7 @@ describe("WorkRequestOpenSuggestion (웹)", () => {
         <SessionProvider value={SESSION}>
           <MemoryRouter>
             <CommandSuggestion
+              messageId="m1"
               card={cardFor(withBoth, { harness: "claude", prompt: PROMPT })}
               viewerMemberId={HUMAN}
               directory={withBoth}

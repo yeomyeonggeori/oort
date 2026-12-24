@@ -9,8 +9,8 @@ import '../src/boot/coreHost';
 
 import {stopSendLine} from '../src/features/conversation/sendLine';
 import AppShell from '../src/shell/AppShell';
-import {plusMenuGeometry} from '../src/shell/PlusMenu';
-import {SHELL, shellGeometry, tabWidthFor} from '../src/shell/ShellChrome';
+import {SHELL, tabWidthFor} from '../src/shell/ShellChrome';
+import {rememberServer} from '../src/storage/knownServer';
 import {__setNonSecretStore} from '../src/storage/kv';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
@@ -45,6 +45,8 @@ interface World {
   rosterHeld: Promise<void> | null;
   /** 명부 읽기가 실패한다(오프라인 · 서버 5xx). */
   rosterFails?: boolean;
+  /** 업무가 켜진 서버다: 하단 줄에 「내 업무」 칸이 있다. */
+  workOn: boolean;
 }
 let world: World;
 
@@ -116,6 +118,7 @@ function installFetch(): void {
       }]});
     }
     if (url.includes('/inbox')) return json(404, {error: {code: 'not_found', message: 'not found'}});
+    if (url.includes('/projects')) return world.workOn ? json(200, {projects: []}) : json(404, {error: {code: 'not_found', message: 'not found'}});
     return json(200, {});
   }) as unknown as typeof fetch;
 }
@@ -157,7 +160,7 @@ beforeEach(() => {
     set: (key: string, value: string) => void map.set(key, String(value)),
     remove: (key: string) => map.delete(key),
   });
-  world = {members: [cometto()], rows: [], sent: [], decided: [], opened: 0, dmFails: false, answer: null, mainAgent: null, mainAgentPuts: [], mainAgentPutStatus: 200, rosterHeld: null};
+  world = {members: [cometto()], rows: [], sent: [], decided: [], opened: 0, dmFails: false, answer: null, mainAgent: null, mainAgentPuts: [], mainAgentPutStatus: 200, rosterHeld: null, workOn: true};
   installFetch();
   __resetServerBaseCache();
   setServerBase('https://api.example.com');
@@ -177,38 +180,31 @@ afterEach(() => {
 });
 
 describe('부르기 칸의 자리', () => {
-  it.each([320, 375, 390, 430])('%i 폭에서 네 칸과 + 가 한 묶음으로 가운데에 서고 넘치지 않는다', width => {
-    const bar = shellGeometry(width, 4);
-    expect(bar.barLeft).toBeCloseTo(width - bar.plusRight);
-    expect(bar.barLeft).toBeGreaterThanOrEqual(16);
-    expect(bar.gap).toBe(SHELL.plusGap);
-    expect(tabWidthFor(width, 4)).toBeGreaterThanOrEqual(44);
-    // + 메뉴의 오른쪽 끝은 옮겨 간 + 를 따라간다.
-    expect(plusMenuGeometry(width, 4).right).toBeCloseTo(width - bar.plusRight);
-  });
-
-  it('인박스와 검색 사이의 단추다 — 탭이 아니고, 눌러도 탭이 바뀌지 않는다', async () => {
+  it('인박스 바로 앞의 단추다 — 탭이 아니고, 눌러도 탭이 바뀌지 않는다', async () => {
     await renderShell();
+    await screen.findByTestId('tab-work');
     const slot = await screen.findByTestId('shell-ask');
     expect(slot.props.accessibilityRole).toBe('button');
     const style = StyleSheet.flatten(slot.props.style);
     const step = tabWidthFor(750, 4) + SHELL.barGap;
     expect(style.left).toBe(SHELL.barPadding + 2 * step);
-    expect(StyleSheet.flatten(screen.getByTestId('tab-search').props.style).marginLeft).toBe(step);
+    expect(StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft).toBe(step);
     fireEvent.press(slot);
     await screen.findByTestId('quick-ask-sheet');
     expect(screen.getByTestId('tab-home', HIDDEN).props.accessibilityState).toEqual({selected: true});
   });
 
   it('명부를 받는 동안에도 자리를 비워 둔다 — 받은 뒤 다른 단추가 움직이지 않는다', async () => {
+    rememberServer(WS, {work: true});
     let arrive = (): void => {};
     world.rosterHeld = new Promise<void>(resolve => { arrive = resolve; });
     mountShell();
-    const places = () => ['tab-home', 'tab-inbox', 'tab-search'].map(id => {
+    const places = () => ['tab-home', 'tab-work', 'tab-inbox'].map(id => {
       const {width, marginLeft} = StyleSheet.flatten(screen.getByTestId(id).props.style) as {width: number; marginLeft: number};
       return {id, width, marginLeft};
     });
-    await screen.findByTestId('tab-search');
+    // 지난번에 업무가 켜진 것을 알았다: 명부가 오기 전에도 그 칸은 서 있다.
+    await screen.findByTestId('tab-work');
     expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
     const before = places();
     await act(async () => arrive());
@@ -219,8 +215,9 @@ describe('부르기 칸의 자리', () => {
   it('명부 읽기가 실패해도 자리를 비워 둔다 — 다시 읽혀 돌아올 때 다른 단추가 움직이지 않는다', async () => {
     world.rosterFails = true;
     mountShell();
-    const gap = () => StyleSheet.flatten(screen.getByTestId('tab-search').props.style).marginLeft as number;
-    await screen.findByTestId('tab-search');
+    rememberServer(WS, {work: true});
+    const gap = () => StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft as number;
+    await screen.findByTestId('tab-work');
     const before = gap();
     await waitFor(() => expect(client?.getQueryState(['roster', WS])?.status).toBe('error'));
     expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
@@ -232,11 +229,12 @@ describe('부르기 칸의 자리', () => {
     expect(gap()).toBe(before);
   });
 
-  it('부를 에이전트가 없는 공간에는 칸이 없고 탭은 예전 폭이다', async () => {
+  it('부를 에이전트가 없는 공간에는 칸이 없고 인박스가 내 업무 바로 옆에 선다', async () => {
     world.members = [];
     await renderShell();
+    await screen.findByTestId('tab-work');
     expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
-    expect(StyleSheet.flatten(screen.getByTestId('tab-search').props.style).marginLeft).toBe(0);
+    expect(StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft).toBe(0);
   });
 
   // AI 를 붙이는 일도 일시정지를 푸는 일도 폰에는 없다. 누르는 줄로 두면 갈 곳 없는 화면이 열린다.

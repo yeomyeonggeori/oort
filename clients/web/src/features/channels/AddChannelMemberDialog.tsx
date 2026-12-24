@@ -45,13 +45,15 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import {
   AddChannelMemberOpenContext,
   AddChannelMemberOpenStateContext,
+  AgentInviteOpenContext,
   useAddChannelMember,
   type AddChannelMemberTarget,
+  type AgentInviteRequest,
 } from "./useAddChannelMember";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { ChannelAgentInviteTab } from "./ChannelAgentInviteTab";
 import { AgentConnectGuideDialog } from "@/features/hostedAgents/AgentConnectGuideDialog";
-import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
+import { HostedAgentWizard } from "@/features/hostedAgents/LazyHostedAgentWizard";
 import { AgentInviteDialog, type AgentInviteLaunch } from "@/features/hostedAgents/AgentInviteDialog";
 import { AgentInviteSection } from "@/features/hostedAgents/AgentInviteSection";
 import { hostedWorkspaceQuery } from "@/features/hostedAgents/hostedCredentialScope";
@@ -653,6 +655,7 @@ function AddChannelMemberPanel({
                   onOpenInvite={(invite) =>
                     onAgentInvite({ mode: "open", invite, channel: { id: target.id, name: target.name } })
                   }
+                  onOtherWay={onOpenGuide}
                 />
               ) : undefined
             }
@@ -713,6 +716,13 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setInviting(null);
     setTarget(next);
   }, []);
+  const openAgentInvite = useCallback(({ launch, opener }: AgentInviteRequest) => {
+    openSeqRef.current += 1;
+    setTarget(null);
+    setGuideTarget(null);
+    setConnecting(null);
+    setInviting({ target: { ...launch.channel, opener }, launch });
+  }, []);
   const onOpenChange = useCallback(
     (next: boolean) => {
       // 열림 상태만 여기서 되돌린다. 검색어와 진행 중 상태는 패널이 열려 있는
@@ -735,6 +745,8 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     if (!target) return;
     openSeqRef.current += 1;
     const current = target;
+    // 안내에서 고르면 바로 연결 창이 서게, 안내를 여는 동안 받아 둔다.
+    void HostedAgentWizard.preload();
     setTarget(null);
     setGuideTarget(current);
   }, [target]);
@@ -774,7 +786,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
   return (
     <AddChannelMemberOpenContext.Provider value={openAddMember}>
       <AddChannelMemberOpenStateContext.Provider value={open || guideTarget !== null || connecting !== null || inviting !== null}>
-        {children}
+        <AgentInviteOpenContext.Provider value={openAgentInvite}>{children}</AgentInviteOpenContext.Provider>
       </AddChannelMemberOpenStateContext.Provider>
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* 열려 있는 동안에만 마운트한다: 이전에 친 검색어와 실패가 다음 열기까지

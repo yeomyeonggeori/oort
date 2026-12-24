@@ -38,8 +38,10 @@ name: 40-agents-tab
 # It has to be dismissed from a CONVERSATION rather than from this screen,
 # because the dismissal is a coordinate and on the channel list that coordinate
 # is the 「＋」 button. In a conversation it lands on a disabled send button.
-- tapOn:
-    id: "sidebar-row-channel:${GENERAL_CHANNEL_ID}"
+- runFlow:
+    file: subflows/open-channel.yaml
+    env:
+      OPEN_CHANNEL_ID: ${GENERAL_CHANNEL_ID}
 - extendedWaitUntil:
     visible:
       id: "composer-input"
@@ -117,5 +119,5 @@ name: 40-agents-tab
     id: "header-back"
 - extendedWaitUntil:
     visible:
-      id: "sidebar-list"
+      id: "home-list|sidebar-list"
     timeout: 10000

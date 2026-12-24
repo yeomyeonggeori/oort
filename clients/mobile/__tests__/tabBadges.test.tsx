@@ -166,7 +166,7 @@ describe('tabAccessibilityLabel', () => {
     expect(tabAccessibilityLabel(koFormat, 'inbox', 4, false)).toBe('인박스, 나에게 필요한 일 4개');
     expect(tabAccessibilityLabel(koFormat, 'home', 0, true)).toBe('홈, 안 읽은 글 있음');
     expect(tabAccessibilityLabel(koFormat, 'inbox', 0, false)).toBe('인박스');
-    expect(tabAccessibilityLabel(koFormat, 'search', 0, false)).toBe('검색');
+    expect(tabAccessibilityLabel(koFormat, 'work', 0, false)).toBe('내 업무');
   });
 });
 

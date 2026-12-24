@@ -11,6 +11,10 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+## [0.1.51] - 2026-12-24
+
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.51>. Tag target: `main=4417b6a9f`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres lists. **Four database migrations, 329 to 332**: the runner reports `applied=4 skipped=316 total=320` and its second pass `applied=0 skipped=320`. There are two new tables, and the role SQL changes and has to be applied again after migrating (`scripts/oort upgrade` and the Railway pre-deploy do this). Take a backup first and migrate when no long transaction is running: each migration waits up to five seconds for its table locks and can be run again. **Deploy order**: `push-relay` if you run one, then `api` (migrations and role SQL), then `agent-worker` and `notifier`, then `relay` and `webhook-sender`, then the web edge. Coming from v0.1.48 or earlier, `relay` still goes first (see 0.1.49). **There is no new variable.** `MOMO_PROJECTS_ENABLED` and `MOMO_AGENT_INVITES_ENABLED` stay off by default. **Rolling back**: leave the schema as it is and return the images, then apply this release's role SQL again, because the v0.1.50 role SQL gives wider role grants on the two new tables. **Known limitations**: on the phone, the row that hands work to an agent while your Mac is off and "Share" on a link card only close their sheet (fixed in the next release, PR #8319); archiving a channel and making emoticons from words are not on the phone; a thread reply found by search cannot be opened in place (#8133); a real-time connection that is already open is not closed when its person signs out or is suspended (#8047); huddles cannot be joined from the phone (#2768); only Korean and English can be chosen as the app language.
+
 ### Added
 - Phone: tap the face in the middle of the bottom bar to ask cometto, or another agent you pick, for work. The answer and any approval card appear in the same place. An AI has to be connected first (#8125, PR #8290).
 - Phone: if the agent has not started a request within five minutes, press and hold that conversation on the home screen to cancel it. It asks once more before canceling (#8126, PR #8290).
@@ -27,6 +31,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Server: new development projects name their steps Review and Release. Projects already made keep their names (#8126, PR #8286).
 
 ### Fixed
+- Phone: "Delegate work" and "Ask my Mac" in the plus menu's AI sheet open again. They only closed the sheet before (#8126, PR #8313).
 - Web and desktop: with a great many conversations, alerts for direct messages and mentions were still missed in the ones the app was not listening to. Migration 331 (#8126, PR #8276 and PR #8280; ADR-0199, ADR-0206).
 - Desktop: the disk icon of the Mac installer (DMG) showed the gray default picture. It is now placed after the window is laid out (#5559, PR #8288).
 

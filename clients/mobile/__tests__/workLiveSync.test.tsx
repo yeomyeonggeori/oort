@@ -96,7 +96,7 @@ it('업무의 것이 아닌 신호에는 묻지 않는다', async () => {
 
 it('열어 둔 업무는 그 업무의 신호에 단계까지 다시 읽고, 남의 업무의 신호에는 단계를 묻지 않는다', async () => {
   const state = world({items: [item(12, {flow: flow({reviewerMemberId: undefined, stepId: 'step-4', held: true})})]});
-  await open(state, {myWork: true, workItem: {number: 12}});
+  await open(state, {tab: 'work', workItem: {number: 12}});
   await waitFor(() => expect(screen.getByTestId('work-now-says')).toBeTruthy());
   const before = reads(state, '/steps');
   await signal(frame(7));
@@ -126,8 +126,8 @@ describe('놓친 신호', () => {
   });
 
   it.each([
-    ['인박스', {}, 'tab-inbox', ['/inbox?limit=1', '/work-items?view=mine_or_confirm', '/projects?state=active']],
-    ['업무 상세', {myWork: true, workItem: {number: 12}}, null, ['/inbox?limit=1', '/work-items?view=mine_or_confirm', '/projects?state=active', '/work-items/12', '/work-items/12/steps', '/work-items/12/links']],
+    ['인박스', {tab: 'work'}, 'tab-inbox', ['/inbox?limit=1', '/work-items?view=mine_or_confirm', '/projects?state=active']],
+    ['업무 상세', {tab: 'work', workItem: {number: 12}}, null, ['/inbox?limit=1', '/work-items?view=mine_or_confirm', '/projects?state=active', '/work-items/12', '/work-items/12/steps', '/work-items/12/links']],
   ] as const)('%s가 열려 있으면 소켓이 다시 이어지며 돌아와도, 열린 것마다 한 번씩만 묻는다', async (_name, nav, tab, asked) => {
     const state = world();
     await open(state, nav);

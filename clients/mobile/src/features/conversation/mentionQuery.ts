@@ -1,22 +1,18 @@
-import type {RosterMember} from '@momo/core/lib/api';
-import {matchedAlias} from '@momo/core/features/routing/helperAliases';
+import {matchMentionMembers} from '@momo/core/features/routing/mentionCandidates';
 
 // =============================================================================
 // The @mention token under the caret, and the members that match it.
 //
-// ## Why this is not imported from the core
+// ## What is shared and what is not
 //
-// It is not there. `@momo/core/features/routing/mentionTargets` holds the
-// SEND-time half of mentions — `mentionedHandles`, `mentionedAgents`,
-// `mentionRoutingTarget` — which answers "who does this finished text call?".
-// The COMPOSE-time half, "what is the person typing right now", lives in the
-// web client, and a client may not import another client
-// (`__tests__/projectShape.test.ts` enforces it).
+// Which members a typed name offers is the core's
+// (`@momo/core/features/routing/mentionCandidates`), one rule for the web and the
+// phone. Reading the token under the caret is still each client's own, and a
+// client may not import another client (`__tests__/projectShape.test.ts`).
 //
-// These rules started as a character-for-character port of that web code: a
-// mid-word `@` is not a mention (`a@b` is an email, not a call), a space closes
-// the token, and matching is over handle AND display name while the ACCEPTED
-// value is always the handle.
+// This parser started as a character-for-character port of the web's: a mid-word
+// `@` is not a mention (`a@b` is an email, not a call), a space closes the
+// token, and the ACCEPTED value is always the handle.
 //
 // ## The two have SINCE DIVERGED — this file is no longer a copy (#1930 M-4)
 //
@@ -32,25 +28,11 @@ import {matchedAlias} from '@momo/core/features/routing/helperAliases';
 //   · **Inside code formatting** (`` `…` `` and ``` fences) the web parser opens
 //     nothing. This file has no such suppression — the phone has no format tray
 //     (#1902) yet, so it never had the question.
-//   · `MENTION_LIMIT` below is the web's old name. The web constant is now
-//     `COMPOSER_CANDIDATE_LIMIT` and it is shared by `@`, `#` and `:`; the
-//     phone has neither `#` nor `:`.
 //
 // Nothing here is a bug on this surface, and #1930 deliberately did NOT touch
-// the phone. What the comment must not do is keep claiming the two are the same
-// file: the next person reading "ported, character for character" would fix one
-// side and believe both moved.
-//
-// **This is a core gap and it is reported as one in the PR.** Both halves of
-// mention handling are pure string work over `RosterMember`, neither knows what
-// a DOM or a TextInput is, and the second half being in a client is the reason
-// it had to be copied to reach a third one. `momo-core` is frozen for this
-// batch, so extracting it is a follow-up rather than a drive-by — and that
-// extraction is now the only thing that can make the two agree again.
+// the phone. What this comment must not do is claim the two parsers are the same:
+// the next person would fix one side and believe both moved.
 // =============================================================================
-
-/** How many candidates the list offers. The web `COMPOSER_CANDIDATE_LIMIT`. */
-const MENTION_LIMIT = 6;
 
 export interface MentionQuery {
   /** Index of the '@' that opened the query. */
@@ -75,33 +57,15 @@ export function mentionQueryAt(
 }
 
 /**
- * Active members whose handle or display name contains the query.
+ * Who the list offers for that text. The rule is the core's, shared with the web
+ * (`mentionCandidates`, #8079): only what the person is typing stays per client.
  *
  * Display name is matched but never inserted: the handle is what the server
  * routes on (`mentionedHandles` splits on `/(^|\s)@([A-Za-z0-9_.-]+)/g`), so
  * inserting a display name with a space in it would produce a mention that
  * looks right and calls nobody.
  */
-export function matchMembers(
-  members: RosterMember[],
-  query: string,
-  limit = MENTION_LIMIT,
-): RosterMember[] {
-  const needle = query.trim().toLowerCase();
-  const active = members.filter(m => m.status === 'active');
-  if (!needle) return active.slice(0, limit);
-  // 별칭(ADR-0201 v2 H2)이 맞춘 멤버가 앞에 선다. 웹 `matchMembers` 와 같은 규칙이다.
-  // 별칭을 보내지 않는 서버에서는 `byAlias` 가 비어 예전 결과와 같다.
-  const byAlias = active.filter(m => matchedAlias(m, needle) !== null);
-  const aliased = new Set(byAlias.map(m => m.id));
-  const byName = active.filter(
-    m =>
-      !aliased.has(m.id) &&
-      (m.handle.toLowerCase().includes(needle) ||
-        m.displayName.toLowerCase().includes(needle)),
-  );
-  return [...byAlias, ...byName].slice(0, limit);
-}
+export const matchMembers = matchMentionMembers;
 
 /**
  * Where the caret lands after an edit turned `prev` into `next`.

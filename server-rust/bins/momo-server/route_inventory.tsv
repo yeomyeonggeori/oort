@@ -314,6 +314,7 @@ POST	/v1/webhooks/{ws}/{installation}	routes::webhook_ingress::receive_native	-	
 POST	/v1/workspaces	routes::workspaces::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-invites/{invite}/cancel	routes::agent_invites::cancel	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/agent-invites/{invite}/renew	routes::agent_invites::renew	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
+POST	/v1/workspaces/{ws}/agent-owner-notifications/{notification}/read	routes::agent_owner_notifications::mark_read	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/cancel	routes::agent_runs::cancel	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/complete	routes::agent_gateway::complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/events	routes::agent_gateway::event	auth::require_principal	-

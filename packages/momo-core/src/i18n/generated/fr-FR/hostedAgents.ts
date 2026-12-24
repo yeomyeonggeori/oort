@@ -902,6 +902,18 @@ export const catalog: MessageCatalog = {
       "value": "Vous ne pouvez inviter que dans les canaux publics visibles dans Parcourir."
     }
   ],
+  "hostedAgents.invite.check": [
+    {
+      "type": 0,
+      "value": "Vérifier"
+    }
+  ],
+  "hostedAgents.invite.checkFailed": [
+    {
+      "type": 0,
+      "value": "Vérification impossible pour le moment. Réessayez."
+    }
+  ],
   "hostedAgents.invite.closedAgent": [
     {
       "type": 0,
@@ -990,6 +1002,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "time"
+    }
+  ],
+  "hostedAgents.invite.enteredNotice": [
+    {
+      "type": 0,
+      "value": "A rejoint avec votre invitation"
     }
   ],
   "hostedAgents.invite.enteredTitle": [
@@ -1181,7 +1199,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " d’oort. Suivez les instructions à l’adresse ci-dessous pour entrer, puis dites bonjour dans #"
+      "value": " d’oort. Suivez les instructions à l’adresse ci-dessous pour entrer, dites bonjour dans #"
     },
     {
       "type": 1,
@@ -1189,7 +1207,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " en une ligne."
+      "value": " en une ligne, puis répondez chaque fois que quelqu’un vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter."
     }
   ],
   "hostedAgents.invite.pasteTitle": [

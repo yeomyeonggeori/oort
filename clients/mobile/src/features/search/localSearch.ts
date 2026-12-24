@@ -21,12 +21,13 @@ import {uuidEq, type Channel, type RosterMember} from '@momo/core/lib/api';
 // 이유로 코드포인트로 센다. 범위(`[시작, 끝)`)도 코드포인트 위치이고, 자르는 쪽(`highlightParts`)도 같은 단위다.
 // =============================================================================
 
-export type SearchKind = 'all' | 'messages' | 'channels' | 'people';
+/** 거르는 칩(#8126). 하나만 고르고 다시 누르면 풀린다. 아무것도 고르지 않으면(`null`) 전부다. */
+export type SearchKind = 'unread' | 'channels' | 'people' | 'agents' | 'messages';
 
-/** 칩 순서. 「전체」가 먼저인 것은 열었을 때의 기본값이기 때문이다. */
-export const SEARCH_KINDS: readonly SearchKind[] = ['all', 'messages', 'channels', 'people'];
+/** 칩 순서. */
+export const SEARCH_KINDS: readonly SearchKind[] = ['unread', 'channels', 'people', 'agents', 'messages'];
 
-/** 「전체」 화면에서 묶음마다 먼저 보이는 건수. 넘으면 그 묶음의 「더 보기」가 그 종류 칩으로 보낸다. */
+/** 칩을 고르지 않은 결과에서 묶음마다 먼저 보이는 건수. 넘으면 그 묶음의 「더 보기」가 그 종류 칩으로 보낸다. */
 export const PREVIEW_COUNT = {channels: 3, people: 3, messages: 3} as const;
 
 /** 최근 기록이 없는 첫 화면 제안 상한 (#7513 P2-2): 이미 받은 목록에서 내 채널 4 · 사람 6. */
@@ -212,7 +213,7 @@ export function matchPeople(
   );
 }
 
-/** 「전체」 화면의 첫 몇 건과, 더 있는지. */
+/** 칩을 고르지 않은 결과의 첫 몇 건과, 더 있는지. */
 export function previewOf<T>(items: readonly T[], limit: number): {shown: T[]; more: boolean} {
   return {shown: items.slice(0, limit), more: items.length > limit};
 }

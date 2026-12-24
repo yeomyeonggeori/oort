@@ -22,7 +22,7 @@ import type {PressDragSink} from './useLongPress';
 // 세 자리가 같은 메뉴를 쓴다: 대화 머리의 ⋮(`ConversationMoreMenu`) · 홈의 채널 · DM 줄 꾹 누르기(`ChannelRowMenu`) · 대화 정보의 「더 보기」. 그릇은 글을 꾹
 // 누를 때의 `PressMenu` 그대로다 — 흐린 바탕, 누른 것에서 자라는 움직임, 아이콘 줄, 「더 보기 → 뒤로」. 바텀시트(#4319 · #4229)는 걷었다.
 //
-// - **자주 쓰는 줄이 첫 장이고 나머지는 「더 보기」 뒤다.** 나가기는 첫 장에 서지 않는다(뒤 장이 있을 때).
+// - **자주 쓰는 줄이 첫 장이고 나머지는 「더 보기」 뒤다.** 나가기는 첫 장에 서지 않는다(뒤 장이 있을 때). 새 홈의 줄만 첫 장에 둔다(확정 시안 phone-home-3).
 // - **실패는 메뉴 안에서 말한다.** 알림 · 숨기기는 서버의 답이 올 때까지 메뉴가 서 있고, 답이 오면 닫히는 움직임으로 걷힌다. 주인(훅)이 대상을
 //   비워도 메뉴가 갑자기 사라지지 않게 마지막 모습을 들고 있다가 움직임이 끝난 뒤 내려간다(`open`).
 // - **나가기의 확인은 메뉴 안 한 물음 · 한 줄 · 단추 둘이다**(`ConfirmStep inMenu`, 글 지우기와 같은 꼴). 1:1 「대화 나가기」의 문장은 코어 것 그대로다(D21).
@@ -32,8 +32,6 @@ import type {PressDragSink} from './useLongPress';
 export interface MenuOrigin {
   anchor: {x: number; y: number; width: number; height: number};
   held: React.ReactNode;
-  /** `held` 가 누를 수 있는 카드(홈의 미리 보기)일 때. 메뉴를 다 닫은 뒤에 부른다. */
-  heldPress?: {label: string; run: () => void};
 }
 
 export interface MoreMenuRow {
@@ -59,9 +57,13 @@ export type MoreMenuConfirm =
 
 interface MoreMenuProps {
   open: boolean;
+  /** 닫을 때 움직이지 않고 바로 걷는다: 누른 줄을 끌기 시작해, 떠 있던 줄이 같은 자리에서 손을 따라간다. */
+  cut?: boolean;
   origin: MenuOrigin | null;
   /** 메뉴를 누른 것의 오른쪽 끝에 맞춘다. */
   end?: boolean;
+  /** 새 홈의 줄에서 연 메뉴. 바탕을 한 단 올리고(`PressMenu`) 떠오른 줄보다 조금 안에서 시작한다. */
+  raised?: boolean;
   near: readonly MoreMenuRow[];
   far?: readonly MoreMenuRow[];
   confirm?: MoreMenuConfirm | null;
@@ -78,9 +80,10 @@ interface MoreMenuProps {
 }
 
 export function MoreMenu(props: MoreMenuProps): React.JSX.Element | null {
-  const {open} = props;
-  const [shown, setShown] = useState(open);
+  const {open, cut = false} = props;
   const turn = useRef(0);
+  /** 다 걷힌 메뉴의 차례. 주인의 「닫힘」이 한 박자 늦게 와도(홈의 메뉴는 셸이 그린다) 걷힌 메뉴가 다시 서지 않는다. */
+  const [gone, setGone] = useState(0);
   const wasOpen = useRef(false);
   const last = useRef(props);
   if (open) {
@@ -88,20 +91,11 @@ export function MoreMenu(props: MoreMenuProps): React.JSX.Element | null {
     last.current = props;
   }
   wasOpen.current = open;
-  if (open && !shown) setShown(true);
-  if (!open && !shown) return null;
   const mine = turn.current;
-  return (
-    <Menu
-      key={mine}
-      {...last.current}
-      closing={!open}
-      onGone={() => {
-        // 닫히는 사이 다시 열렸으면 새 메뉴의 일이다.
-        if (turn.current === mine) setShown(false);
-      }}
-    />
-  );
+  if (!open && cut && gone !== mine) setGone(mine);
+  if (gone === mine || (!open && cut)) return null;
+  // 닫히는 사이 다시 열리면 다음 차례의 새 메뉴다. 앞 메뉴가 걷혀도 그대로 선다.
+  return <Menu key={mine} {...last.current} closing={!open} onGone={() => setGone(known => Math.max(known, mine))} />;
 }
 
 /** 큰 글자에서 메뉴 폭이 자라는 끝(글을 꾹 누를 때와 같다). */
@@ -109,7 +103,7 @@ const WIDEST = 1.3;
 const CONFIRM_ESTIMATE = 140;
 
 function Menu({
-  origin, end = false, near, far = NO_ROWS, confirm = null, error, accessibilityLabel, dismissLabel, dragRef, prefix, testID, confirmPrefix = prefix, onClose,
+  origin, end = false, raised = false, near, far = NO_ROWS, confirm = null, error, accessibilityLabel, dismissLabel, dragRef, prefix, testID, confirmPrefix = prefix, onClose,
   closing, onGone,
 }: MoreMenuProps & {closing: boolean; onGone: () => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -128,7 +122,6 @@ function Menu({
   const rowHeight = Math.max(PRESS_MENU.rowHeight, line.heading * scale + 2 * space.sm);
   const estimate =
     view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
-  const heldPress = confirm === null ? origin?.heldPress : undefined;
   const locked = confirm?.kind === 'dm' ? confirm.step.pending : confirm?.kind === 'request' && confirm.pending;
 
   const press = (row: MoreMenuRow) => (menu: PressMenuControl) =>
@@ -144,11 +137,11 @@ function Menu({
   return (
     <PressMenu
       exact
+      raised={raised}
       anchor={origin?.anchor ?? null}
       held={origin?.held}
-      heldPress={heldPress === undefined ? undefined : {label: heldPress.label, run: menu => menu.closeThen(heldPress.run)}}
       end={end}
-      start={0}
+      start={raised ? space.xs : 0}
       strip={NO_STRIP}
       dragRef={dragRef}
       view={view}
@@ -274,11 +267,13 @@ const ACTION_ICON: Partial<Record<ChannelActionItem['icon'], ConvIconName>> = {
 /**
  * 코어 표의 답(`ChannelActionItem`)을 메뉴의 줄로. 낱말 · 위험색 · 진행 낱말 · 「복사됨」은 코어 것이고, **알림만** 상태(「알림 켜짐」)가 아니라 하는 일(「알림
  * 끄기」)로 말한다 — 메뉴의 다른 줄이 모두 하는 일이고 상태는 종 모양이 말한다(확정 시안). 이름 바꾸기는 글 칸이 있는 시트라 메뉴를 내린 뒤 잇는다.
+ * 새 홈(`latest`)은 줄이 이미 상태를 보여 주므로 종도 할 일을 말하고(고정의 핀과 같다), 읽음 · 안 읽음으로도 한 낱말이다(확정 시안 phone-home-3).
  */
 export function useActionRows(
   isPending: (key: ChannelActionKey) => boolean,
   onRun: (key: ChannelActionKey) => void,
   prefix: string,
+  latest = false,
 ): (items: readonly ChannelActionItem[], keys: readonly ChannelActionKey[]) => MoreMenuRow[] {
   const formatMessage = useFormatMessage();
   return (items, keys) =>
@@ -286,15 +281,20 @@ export function useActionRows(
       const item = items.find(found => found.key === key);
       if (item === undefined) return [];
       const busy = isPending(key);
+      const muted = item.icon === 'bell-off';
       const title =
         key === 'mute'
-          ? formatMessage(item.icon === 'bell-off' ? 'mobile.moreMenu.unmute' : 'mobile.moreMenu.mute')
-          : busy && item.busyLabel
-            ? item.busyLabel
-            : item.label;
+          ? formatMessage(muted ? 'mobile.moreMenu.unmute' : 'mobile.moreMenu.mute')
+          : latest && key === 'mark-read'
+            ? formatMessage('mobile.home.toRead')
+            : latest && key === 'mark-unread'
+              ? formatMessage('mobile.home.toUnread')
+              : busy && item.busyLabel
+                ? item.busyLabel
+                : item.label;
       return [{
         testID: `${prefix}-${item.testKey}`,
-        icon: ACTION_ICON[item.icon] ?? 'more',
+        icon: latest && key === 'mute' ? (muted ? 'bell' : 'bellOff') : ACTION_ICON[item.icon] ?? 'more',
         title,
         danger: item.tone === 'danger',
         busy,

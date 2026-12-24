@@ -1,289 +1,755 @@
-import type {Member} from '@momo/core/lib/api';
-import type {MessageNewEvent} from '@momo/core/lib/realtimeEvents';
+import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
+import {centrifugoChannelName, type MessageNewEvent} from '@momo/core/lib/realtimeEvents';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
+import {Dimensions, FlatList} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
-import {resetAgentWorking} from '../src/features/agents/workingSignal';
-import {useLatestConversations, useListenToRooms} from '../src/features/home/latest/useLatestConversations';
-import {initialOf} from '../src/features/home/latest/homeRows';
-import {LATEST_HOME} from '../src/features/home/latest/layout';
+import {darkPalette, homeLook, lightPalette} from '../src/design/tokens';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
-import {usePins} from '../src/features/home/latest/usePins';
+import {useAppUpdateOffer} from '../src/features/appUpdate/useAppUpdateOffer';
+import {resetAgentWorking} from '../src/features/agents/workingSignal';
+import {homeColumns, homeRowHeight, listenOrder} from '../src/features/home/latest/homeColumns';
+import {initialOf, type HomeRow} from '../src/features/home/latest/homeRows';
+import {LATEST_HOME} from '../src/features/home/latest/layout';
+import {useLatestConversations, useListenToRooms} from '../src/features/home/latest/useLatestConversations';
+import {usePins, type PinOutcome} from '../src/features/home/latest/usePins';
+import {PHONE_CHANNEL_ACTION_KEYS} from '../src/features/sidebar/channelRowActions';
+import {__resetSpawnPort, registerSpawnPort} from '../src/features/work/ask/spawnPort';
 import {RealtimeContext} from '../src/realtime/RealtimeProvider';
 import {SessionProvider} from '../src/session/useSession';
-import AppShell from '../src/shell/AppShell';
-import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
-import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {knownServer} from '../src/storage/knownServer';
+import {
+  approval, choose, COMETTO, DOYUN, flatOf, HARIN, HIDDEN, hold, JIAN, landedOn, launch, LONG, ME, openHome, relaunch, ROUTE, rowIds, run, said, scrollTo, SELF, sent, SEOU, serve, TAEGYEONG, toPane, world, type HomeWorld, type Room,
+} from './fixtures/homeServer';
+import {menuRow, menuRowKeys, pressMenuBackdrop} from './fixtures/moreMenu';
+import {drainRender, installAppClock, jsonResponse, makeQueryClient, resetSession, settle, SHELL_WAIT_TEST_TIMEOUT_MS, signIn, WS_ID} from './testkit';
 
-// 폰 첫 화면 2판 (#8126, ADR-0239). 서버는 `fetch` 하나만 가짜다. 재는 것은 틀리면 조용히 새거나 잃는 것들이다: 옛 서버의 예전 목록 · 미리 보기 글이 남지
-// 않는 것 · 늦은 답이 새 글을 덮지 않는 것 · 읽지 못한 고정을 덮어쓰지 않는 것 · 미리 보기가 읽음을 보내지 않는 것. 인물은 모두 가상이다.
+// 폰 홈의 목록 (#8126, 확정 시안 phone-home-3 · ADR-0239). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 재는 것은 틀리면 조용히 새거나 잃는 것들이다: 옛 서버의
+// 예전 목록 · 두 모습이 번갈아 서지 않는 것 · 줄의 높이 · 미리 보기 글이 남지 않는 것 · 늦은 답이 새 글을 덮지 않는 것 · 읽지 못한 고정을 덮어쓰지 않는 것.
 
-const WS = '22222222-2222-4222-8222-222222222222';
-const ME = '11111111-1111-4111-8111-111111111111';
-const JIAN = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
-const BOT = 'cccccccc-1111-4111-8111-cccccccccccc';
-const SELF: Member = {id: ME, workspaceId: WS, kind: 'human', displayName: '한여름', handle: 'yeoreum'};
-const person = (id: string, displayName: string, kind = 'human') => ({
-  id, workspaceId: WS, kind, status: 'active', displayName, handle: id.slice(0, 4), channelCount: 0, channelIds: ['ch-box', 'ch-ship'], capabilities: [], createdAtMs: 0, updatedAtMs: 0,
-});
-const CHANNELS = [
-  {id: 'ch-box', workspaceId: WS, kind: 'public', name: '겨울-상자', muted: false},
-  {id: 'ch-ship', workspaceId: WS, kind: 'public', name: '배송', muted: false},
-];
-const line = (channelId: string, text: string, seq = 10, author = JIAN) => ({
-  channelId, lastMessage: {id: `${channelId}-${seq}`, seq, authorMemberId: author, createdAtMs: Date.now() - 60_000 + seq, type: 'text', text, edited: false},
-});
+// 새 판의 제안은 전역 설정이 막아 둔다. 안내 카드를 보는 시험만 쥐어 준다.
+jest.mock('../src/features/appUpdate/useAppUpdateOffer', () => ({useAppUpdateOffer: jest.fn(() => null)}));
 
-type Answer = {status: number; body: unknown};
-let latest: () => Answer | Promise<Answer>;
-let prefs: () => Answer;
-let readPut: () => Answer;
-let runs: unknown[];
-let cancel: () => Answer;
-/** 진행 목록은 방금 끝난 일도 준다. 도는 일의 목록(`runs`)에서는 빠진다. */
-let ended: unknown[] | null;
-let calls: {method: string; path: string; body: string}[];
-const sent = (method: string, end: string) => calls.filter(call => call.method === method && call.path.endsWith(end));
-
-function installFetch(): void {
-  calls = [];
-  latest = () => ({status: 200, body: {conversations: [line('ch-box', '리본은 빨강으로 가요', 12), line('ch-ship', '성수 쪽 늦어요')]}});
-  prefs = () => ({status: 200, body: {prefs: {version: 1, sections: [{id: 's1', name: '내 것', order: 0, channelIds: ['ch-ship']}], starredChannelIds: []}}});
-  readPut = () => ({status: 200, body: {channel_id: 'ch-box', last_read_seq: 12, latest_seq: 12, unread_count: 0, mention_count: 0}});
-  runs = [];
-  ended = null;
-  cancel = () => ({status: 200, body: {runId: 'run-1', status: 'cancelled', linkedWorkSessionIds: [], workSessionsTerminated: false}});
-  globalThis.fetch = jest.fn(async (url: string, init?: {method?: string; body?: string}) => {
-    const path = new URL(url).pathname;
-    const method = init?.method ?? 'GET';
-    calls.push({method, path, body: init?.body ?? ''});
-    const pick = async (): Promise<Answer> => {
-      if (path.endsWith('/conversations/latest')) return latest();
-      if (path.endsWith('/sidebar-prefs')) return method === 'PUT' ? {status: 200, body: JSON.parse(init?.body ?? '{}')} : prefs();
-      if (path.endsWith('/agent-runs/progress')) return {status: 200, body: {runs: (ended ?? runs).filter(run => path.includes(`/${(run as {channelId: string}).channelId}/`))}};
-      if (path.endsWith('/agent-runs')) return {status: 200, body: {runs}};
-      if (path.endsWith('/roster')) return {status: 200, body: {members: [person(ME, '한여름'), person(JIAN, '백지안'), person(BOT, '배송 길잡이', 'agent')]}};
-      if (path.endsWith('/read-state')) {
-        return method === 'PUT' ? readPut() : {status: 200, body: {read_states: [{channel_id: 'ch-box', last_read_seq: 9, latest_seq: 12, unread_count: 3, mention_count: 0, latest_readable_seq: 12, closed_at_seq: null}]}};
-      }
-      if (path.endsWith('/ch-ship/messages')) return {status: 200, body: {messages: [{id: 'm-asked', channelId: 'ch-ship', seq: 10, hlcTs: 1, hlcCount: 0, authorMemberId: ME, type: 'text', body: '지연된 곳을 정리해 줘', state: 'sent', createdAtMs: 1}]}};
-      if (path.endsWith('/cancel')) return cancel();
-      if (path.endsWith('/messages')) return {status: 200, body: {messages: [{id: 'm1', channelId: 'ch-box', seq: 12, hlcTs: 1, hlcCount: 0, authorMemberId: JIAN, type: 'text', body: '견본 받았어요', state: 'sent', createdAtMs: 1}]}};
-      if (path.endsWith('/channels')) return {status: 200, body: {channels: CHANNELS}};
-      return {status: 404, body: {error: {code: 'not_found', message: 'not found'}}};
-    };
-    const {status, body} = await pick();
-    return {status, ok: status < 400, headers: {get: () => null}, text: async () => JSON.stringify(body), json: async () => body} as unknown as Response;
-  }) as unknown as typeof fetch;
-}
-
-let client: QueryClient;
-const wrap = ({children}: {children: React.ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-const openHome = async () => {
-  render(<AppShell member={SELF} />, {wrapper: wrap});
-  await waitFor(() => expect(screen.getByTestId('home-list')).toBeTruthy());
-};
-
-// 이 배치는 꺼 둔 갈래다(owner 2026-12-24). 부품이 살아 있는지는 켜고 잰다.
-const shipped = LATEST_HOME.on;
+jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
+const window = Dimensions.get('window');
+const letters = (fontScale: number) => act(() => Dimensions.set({window: {...window, fontScale}, screen: {...Dimensions.get('screen'), fontScale}}));
 beforeEach(() => {
-  LATEST_HOME.on = true;
-  __resetSessionStore();
-  __resetServerBaseCache();
-  setServerBase('https://api.example.com');
-  sessionPort.applyLogin({accessToken: 'a', refreshToken: 'r', realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket', member: SELF});
+  installAppClock();
   resetAgentWorking();
-  client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}}});
-  installFetch();
 });
 afterEach(() => {
   cleanup();
-  client.clear();
+  letters(window.fontScale);
   resetAgentWorking();
-  LATEST_HOME.on = shipped;
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+  (useAppUpdateOffer as jest.Mock).mockReturnValue(null);
+  __resetSpawnPort();
 });
 
-describe('폰 첫 화면 2판', () => {
-  it('배치는 꺼져 나간다: 마지막 글을 주는 서버에서도 채널 · DM 묶음이 서고, 새 배치의 읽기는 당겨도 나가지 않는다', async () => {
-    expect(shipped).toBe(false);
-    LATEST_HOME.on = false;
-    render(<AppShell member={SELF} />, {wrapper: wrap});
+const row = (id: string) => within(screen.getByTestId(`home-row-${id}`));
+const words = (id: string) => String(flatText(row(id).getByTestId('home-row-words').props.children));
+/** 겹쳐 적은 글(「나: 」 + 글)을 한 줄로. */
+function flatText(node: React.ReactNode): string {
+  if (Array.isArray(node)) return node.map(flatText).join('');
+  if (React.isValidElement(node)) return flatText((node.props as {children?: React.ReactNode}).children);
+  return typeof node === 'string' ? node : '';
+}
+/** 화면 끝에서 이 요소까지의 왼쪽 거리: 위로 올라가며 양옆 여백을 더한다. */
+function sideGap(node: ReturnType<typeof screen.getByTestId>): number {
+  let sum = Number(flatOf(node).marginHorizontal ?? 0);
+  for (let at = node.parent; at !== null && !String(at.props.testID ?? '').startsWith('home-list-'); at = at.parent) {
+    if (typeof at.type !== 'string') continue;
+    const style = flatOf(at);
+    sum += Number(style.marginHorizontal ?? 0) + Number(style.paddingHorizontal ?? 0);
+  }
+  return sum;
+}
+const answered = () => waitFor(() => expect(rowIds().length).toBeGreaterThan(0));
+/** 무엇이 서 있나: 새 홈 · 예전 목록 · 아직 아무것도. */
+const standing = () => (screen.queryByTestId('home-list') ? 'new' : screen.queryByTestId('sidebar-list') ? 'old' : 'none');
+const heading = () => (screen.queryByTestId('home-pane-title-people') ? 'new' : 'old');
+/** 마지막 글을 다시 묻고, 답은 아직 오지 않은 때. */
+async function asksAgain(state: HomeWorld, client: QueryClient) {
+  const before = sent(state, 'GET', '/conversations/latest').length;
+  state.answer = ({path}) => (path.endsWith('/conversations/latest') ? new Promise<Response>(() => undefined) : undefined);
+  act(() => void client.refetchQueries({queryKey: ['conversations-latest', WS_ID]}));
+  await waitFor(() => expect(sent(state, 'GET', '/conversations/latest').length).toBe(before + 1));
+  await settle(50);
+}
+
+describe('어느 홈이 서는가', () => {
+  it('켜져 나간다. 마지막 글을 주는 서버에서 두 칸이 서고, 예전 목록 · 거르기 알약 · 따로 된 고정 줄 · 「내 업무」 줄은 없다', async () => {
+    expect(LATEST_HOME.on).toBe(true);
+    await openHome(world({pins: ['ch-box']}));
+    await answered();
+    expect([standing(), heading()]).toEqual(['new', 'new']);
+    for (const id of ['sidebar-list', 'home-filters', 'home-pins', 'my-work-entry']) expect(screen.queryByTestId(id, HIDDEN)).toBeNull();
+  });
+
+  it('그 길이 없는 옛 서버에서는 예전 목록과 머리 그대로이고, 새 홈의 읽기는 당겨도 나가지 않는다. 다시 켜도 처음부터 예전 모습이다', async () => {
+    const state = world({latest: 404});
+    launch(state);
     await waitFor(() => expect(screen.getByTestId('sidebar-row-channel:ch-box')).toBeTruthy());
-    for (const id of ['home-list', 'home-filters', 'home-waiting']) expect(screen.queryByTestId(id)).toBeNull();
+    expect([standing(), heading()]).toEqual(['old', 'old']);
     await act(async () => void (await screen.getByTestId('sidebar-list').props.refreshControl.props.onRefresh()));
-    for (const end of ['/conversations/latest', '/sidebar-prefs', '/agent-runs']) expect(sent('GET', end)).toHaveLength(0);
+    // 고정은 어느 서버인지 모르는 처음에만 한 번 읽는다(마지막 글과 함께 읽어서).
+    const asked = (of: typeof state) => ['/sidebar-prefs', '/agent-runs'].map(end => sent(of, 'GET', end).length);
+    expect(asked(state)).toEqual([1, 0]);
+    expect(standing()).toBe('old');
+    expect(knownServer(WS_ID).latest).toBe(false);
+    const again = world({latest: 404});
+    await relaunch(again);
+    expect(heading()).toBe('old');
+    await waitFor(() => expect(standing()).toBe('old'));
+    expect(heading()).toBe('old');
+    expect(asked(again)).toEqual([0, 0]);
   });
 
-  it('마지막 글을 모르는 옛 서버에서는 예전 목록이 그대로 선다', async () => {
-    latest = () => ({status: 404, body: {error: {code: 'not_found', message: 'not found'}}});
-    render(<AppShell member={SELF} />, {wrapper: wrap});
-    await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
-    expect(screen.queryByTestId('home-list')).toBeNull();
-    expect(screen.queryByTestId('home-filters')).toBeNull();
-    expect(sent('GET', '/sidebar-prefs')).toHaveLength(0);
+  it.each([
+    ['마지막 글', '/conversations/latest', {conversations: []}],
+    ['고정', '/sidebar-prefs', {prefs: {version: 1, sections: [], starredChannelIds: ['dm-seou']}}],
+  ] as const)('고정한 줄은 처음 설 때부터 맨 위다: 둘을 함께 읽고, %s의 답이 늦으면 그 답까지 기다린다', async (_name, late, body) => {
+    let give = (): void => undefined;
+    const held = new Promise<void>(resolve => { give = resolve; });
+    const state = world({pins: ['dm-seou'], answer: ({path}) => (path.endsWith(late) ? held.then(() => jsonResponse(200, body)) : undefined)});
+    launch(state);
+    for (const end of ['/conversations/latest', '/sidebar-prefs', '/channels', '/roster']) await waitFor(() => expect(sent(state, 'GET', end)).toHaveLength(1));
+    await settle(50);
+    expect([standing(), heading()]).toEqual(['none', 'new']);
+    await act(async () => { give(); await held; });
+    await waitFor(() => expect(standing()).toBe('new'));
+    expect(rowIds()[0]).toBe('dm-seou');
   });
 
-  it('줄은 누가 무슨 말을 했는지 말하고, 새 답에 없는 방의 글은 바로 사라진다', async () => {
-    await openHome();
-    expect(await screen.findByText('백지안: 성수 쪽 늦어요')).toBeTruthy();
-    latest = () => ({status: 200, body: {conversations: [line('ch-box', '리본은 빨강으로 가요', 12)]}});
-    await act(async () => void (await client.refetchQueries({queryKey: ['conversations-latest', WS]})));
-    await waitFor(() => expect(screen.queryByText('백지안: 성수 쪽 늦어요')).toBeNull());
-    expect(screen.getByTestId('home-row-ch-ship')).toBeTruthy();
+  it('고정을 읽지 못해도 목록은 서고, 다시 읽는 동안에도 선 채다', async () => {
+    const boom = ({path}: {path: string}) => (path.endsWith('/sidebar-prefs') ? jsonResponse(500, {error: {code: 'boom', message: 'x'}}) : undefined);
+    const state = world({pins: ['dm-seou'], answer: boom});
+    const {client} = await openHome(state);
+    await answered();
+    expect(rowIds()[0]).toBe('dm-jian');
+    state.answer = ({path}) => (path.endsWith('/sidebar-prefs') ? new Promise<Response>(() => undefined) : undefined);
+    act(() => void client.refetchQueries({queryKey: ['sidebar-prefs', WS_ID]}));
+    await waitFor(() => expect(sent(state, 'GET', '/sidebar-prefs')).toHaveLength(2));
+    await settle(50);
+    expect(standing()).toBe('new');
   });
 
-  it('바빠서 못 읽으면(503) 앞의 화면을 지킨다', async () => {
-    await openHome();
-    await screen.findByText('백지안: 성수 쪽 늦어요');
-    latest = () => ({status: 503, body: {error: {code: 'conversations_busy', message: 'busy'}}});
-    await act(async () => void (await client.refetchQueries({queryKey: ['conversations-latest', WS]})));
-    expect(screen.getByText('백지안: 성수 쪽 늦어요')).toBeTruthy();
+  it('바쁘거나(503) 닿지 못해도 서 있던 모습을 지킨다: 두 모습이 번갈아 서지 않는다', async () => {
+    const state = world();
+    const {client} = await openHome(state);
+    await answered();
+    const read = async () => {
+      await act(async () => { await client.refetchQueries({queryKey: ['conversations-latest', WS_ID]}); });
+      await settle(50);
+      return [standing(), heading(), words('dm-jian')];
+    };
+    const before = ['new', 'new', '첫 줄만 봐 주세요'];
+    state.latest = 503;
+    expect(await read()).toEqual(before);
+    const cut = ({path}: {path: string}): undefined => {
+      if (path.endsWith('/conversations/latest')) throw new TypeError('Network request failed');
+    };
+    state.answer = cut;
+    expect(await read()).toEqual(before);
+    state.answer = undefined;
+    state.latest = 200;
+    expect(await read()).toEqual(before);
+    await drainRender();
+
+    // 옛 서버도 마찬가지다: 닿지 못했다고 새 홈이 서지 않는다.
+    const old = world({latest: 404});
+    const shown = launch(old);
+    await waitFor(() => expect(standing()).toBe('old'));
+    old.answer = cut;
+    await act(async () => { await shown.client.refetchQueries({queryKey: ['conversations-latest', WS_ID]}); });
+    await settle(50);
+    expect([standing(), heading()]).toEqual(['old', 'old']);
   });
 
-  it('꾹 눌러 미리 보면 글이 서고, 읽음은 보내지 않는다', async () => {
-    await openHome();
-    const row = await screen.findByTestId('home-row-ch-box');
-    fireEvent(row, 'touchStart', {nativeEvent: {pageX: 100, pageY: 300}});
-    fireEvent(row, 'longPress');
+  it('첫 답이 503이어도 그 길을 아는 서버다: 이름과 안 읽은 수만 서고, 다시 묻는 동안에도 그대로다', async () => {
+    const state = world({latest: 503});
+    const {client} = await openHome(state);
+    await answered();
+    await asksAgain(state, client);
+    expect([standing(), heading()]).toEqual(['new', 'new']);
+    expect(row('dm-jian').getByTestId('home-row-name')).toHaveTextContent('백지안');
+    expect(row('dm-jian').getByTestId('home-badge-unread')).toHaveTextContent('2');
+    expect(row('dm-jian').queryByTestId('home-row-words')).toBeNull();
+  });
+
+  // 서버를 다시 켜는 사이 앞의 문이 대신 준 답은 그 서버의 답이 아니다. 새 홈이 섰다가 1분 뒤 예전 목록으로 바뀌던 일이다.
+  it.each([
+    ['502', '예전 목록이던', false, 'old', 502],
+    ['까닭을 말하지 않은 503', '예전 목록이던', false, 'old', 503],
+    ['502', '새 홈이 섰던', true, 'new', 502],
+  ] as const)('켤 때 앞의 문이 %s 로 답하면 %s 서버를 따른다. 다시 물어 진짜 답이 와도 다른 모습이 끼어들지 않는다', async (_code, _name, latest, expected, status) => {
+    const state = world({latest: latest ? 200 : 404});
+    let front = true;
+    state.answer = ({path}) => (front && path.endsWith('/conversations/latest') ? jsonResponse(status, {}) : undefined);
+    launch(state, {}, JSON.stringify({[WS_ID]: {latest}}));
+    const seen = new Set<string>();
+    const look = async (times: number, ms: number) => {
+      for (let at = 0; at < times; at += 1) {
+        await settle(ms);
+        if (standing() !== 'none') seen.add(standing());
+      }
+    };
+    await look(40, 5);
+    await look(20, 50);
+    expect(standing()).toBe(expected);
+    front = false;
+    const before = sent(state, 'GET', '/conversations/latest').length;
+    await look(65, 1_000);
+    expect(sent(state, 'GET', '/conversations/latest').length).toBeGreaterThan(before);
+    expect([...seen]).toEqual([expected]);
+    expect(knownServer(WS_ID).latest).toBe(latest);
+  });
+
+  it.each([['새 홈이 섰던', 200, 'new'], ['처음 보는', null, 'old']] as const)('답이 아예 오지 않으면 %s 서버를 따르고, 다시 묻는 동안에도 그대로다', async (_name, first, expected) => {
+    const state = world({answer: ({path}) => {
+      if (path.endsWith('/conversations/latest')) throw new TypeError('Network request failed');
+      return undefined;
+    }});
+    if (first !== null) {
+      await openHome(world());
+      await waitFor(() => expect(knownServer(WS_ID).latest).toBe(true));
+    }
+    const {client} = first === null ? launch(state) : await relaunch(state);
+    // 기다리는 동안의 머리도 곧 설 모습이다.
+    expect(heading()).toBe('new');
+    await waitFor(() => expect(standing()).toBe(expected));
+    expect(heading()).toBe(expected);
+    await asksAgain(state, client);
+    expect([standing(), heading()]).toEqual([expected, expected]);
+  });
+});
+
+describe('한 줄', () => {
+  /** 줄이 겪는 모든 처지: 승인을 기다리는 방 · 일하는 에이전트 · 알림 끔 · 긴 글 · 글 없음 · 아무도 안 가져간 일. */
+  const every = () => {
+    const state = world({pins: ['dm-group', 'ch-pay'], approvals: [approval('ap-1', {channelId: 'ch-ship'})], runs: [run('dm-route'), run('ch-box'), run('dm-doyun', {
+      status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, createdAtMs: Date.now() - 5 * 3_600_000, updatedAtMs: Date.now() - 5 * 3_600_000,
+    })]});
+    state.rooms.push({id: 'ch-new', kind: 'public', name: '새-채널'}, {id: 'ch-long', kind: 'public', name: '이름이-아주-긴-채널이라-한-줄에-다-서지-않는다', unread: 120, said: said(JIAN, LONG, 3)});
+    return state;
+  };
+
+  it.each([1, 1.35, 2])('글자 배율 %s: 승인 · 일하는 중 · 알림 끔 · 긴 글이어도 모든 줄의 높이가 같고 글은 한 줄에서 잘린다', async scale => {
+    letters(scale);
+    await openHome(every());
+    await answered();
+    await waitFor(() => expect(screen.getAllByTestId('responding-dots', HIDDEN).length).toBeGreaterThan(0));
+    const seen: number[] = [];
+    for (const pane of ['people', 'rooms'] as const) {
+      toPane(pane);
+      for (const id of rowIds()) {
+        seen.push(flatOf(screen.getByTestId(`home-row-${id}`)).height as number);
+        for (const text of row(id).queryAllByTestId(/^home-row-(name|words|note)$/)) expect(text.props.numberOfLines).toBe(1);
+      }
+    }
+    expect(seen).toHaveLength(10);
+    expect(new Set(seen)).toEqual(new Set([homeRowHeight(scale)]));
+    if (scale === 1) expect(seen[0]).toBe(68);
+    else expect(seen[0]).toBeGreaterThan(68);
+  });
+
+  it('사람 칸은 말풍선, 채널 칸은 「이름: 글」이다. 내가 마지막에 말했으면 「나: 」', async () => {
+    await openHome(world());
+    await answered();
+    expect(words('dm-jian')).toBe('첫 줄만 봐 주세요');
+    expect(words('dm-doyun')).toBe('나: 네, 이따 볼게요');
+    // 셋 넘게 모인 대화는 누가 말했는지 적는다.
+    expect(words('dm-group')).toBe(`윤서우: ${LONG}`);
+    expect(row('dm-jian').getByTestId('home-row-bubble')).toBeTruthy();
+    // 글이 없는 대화는 이름만 선다.
+    expect(row('dm-seou').queryByTestId('home-row-bubble')).toBeNull();
+    toPane('rooms');
+    expect(words('ch-box')).toBe('강도윤: 안내문만 정해지면 오늘 인쇄 넘길게요');
+    expect(row('ch-box').queryByTestId('home-row-bubble')).toBeNull();
+    expect([row('ch-box').queryByTestId('home-row-hash') !== null, row('ch-pay').queryByTestId('home-row-lock') !== null]).toEqual([true, true]);
+  });
+
+  it('에이전트가 일하는 동안에는 마지막 글 자리에 그 일과 점 셋이 선다. 채널은 작은 얼굴과 이름이다', async () => {
+    const state = world({runs: [run('dm-route'), run('ch-ship')]});
+    await openHome(state);
+    await answered();
+    await waitFor(() => expect(row('dm-route').getByTestId('responding-dots', HIDDEN)).toBeTruthy());
+    expect(words('dm-route')).toContain('배송 길잡이');
+    expect(words('dm-route')).not.toContain('48건');
+    expect(row('dm-jian').queryByTestId('responding-dots', HIDDEN)).toBeNull();
+    toPane('rooms');
+    expect(row('ch-ship').getByTestId('responding-dots', HIDDEN)).toBeTruthy();
+    expect(words('ch-ship')).toBe('배송 길잡이');
+  });
+
+  it('안 읽은 줄은 이름과 글이 굵고 말풍선이 뜬다. 알림을 끈 대화는 굵어지지 않고 수가 흐리다', async () => {
+    await openHome(world());
+    await answered();
+    const look = (id: string) => ({
+      name: flatOf(row(id).getByTestId('home-row-name')).fontWeight,
+      words: flatOf(row(id).getByTestId('home-row-words')).fontWeight,
+      lifted: flatOf(row(id).getByTestId('home-row-bubble')).boxShadow !== undefined,
+    });
+    expect(look('dm-jian')).toEqual({name: '700', words: '600', lifted: true});
+    expect(look('dm-doyun')).toEqual({name: '600', words: undefined, lifted: false});
+    expect(look('dm-group')).toEqual(look('dm-doyun'));
+    expect(row('dm-group').getByTestId('home-badge-muted')).toHaveTextContent('6');
+    expect(flatOf(row('dm-group').getByTestId('home-badge-muted')).backgroundColor).toBe(lightPalette.surfaceMuted);
+    expect(flatOf(row('dm-jian').getByTestId('home-badge-unread')).backgroundColor).toBe(lightPalette.accent);
+  });
+
+  it('얼굴 옆의 점이 말하는 접속 상태를 화면 읽기도 말한다. 점이 없는 줄은 말하지 않는다', async () => {
+    await openHome(world({pins: ['dm-seou'], seats: {
+      [JIAN]: {online: true}, [DOYUN]: {online: true, presenceStatus: 'away'}, [SEOU]: {online: false}, [ROUTE]: {hostOnline: true},
+    }}));
+    await answered();
+    const label = (id: string) => String(screen.getByTestId(`home-row-${id}`).props.accessibilityLabel);
+    const dotted = (id: string) => row(id).queryByTestId('home-row-status-dot', HIDDEN) !== null;
+    await waitFor(() => expect(dotted('dm-route')).toBe(true));
+    expect(label('dm-jian')).toContain('온라인');
+    expect(label('dm-doyun')).toContain('자리 비움');
+    expect(label('dm-seou')).toMatch(/오프라인.*고정됨/);
+    expect(label('dm-route')).toContain('연결됨');
+    expect(rowIds().filter(id => !dotted(id))).toEqual(['dm-group']);
+    toPane('rooms');
+    expect(rowIds().filter(dotted)).toEqual([]);
+    for (const id of ['ch-box', 'ch-ship', 'ch-pay']) expect(label(id)).not.toMatch(/온라인|오프라인|자리 비움|연결/);
+  });
+
+  it('이모티콘만 보낸 글은 「이모티콘」이다: 여러 개를 이어 보내 서버가 끝을 잘랐어도 그렇다. 말이 섞였거나 모르는 이름이면 적힌 그대로다', async () => {
+    const state = world({answer: ({path}) => (path.endsWith('/expressions')
+      ? jsonResponse(200, {workspaceId: WS_ID, version: '3', baseVersion: null, reset: true, addPolicy: 'members', items: FIXTURE_EXPRESSIONS.map(item => ({...item, workspaceId: WS_ID}))})
+      : undefined)});
+    const says: Record<string, string> = {
+      'dm-jian': ':party_parrot:',
+      'dm-route': `${':ki_jeol:'.repeat(8)}:ki_jeo…`,
+      // 이름이 끝나는 자리에서 꼭 맞게 잘렸다.
+      'dm-group': `${':party_parrot::ki_jeol:'.repeat(2)}:party_parrot:…`,
+      'dm-doyun': '좋아요 :thumbs_up:',
+      'dm-seou': ':nobody_knows:',
+    };
+    state.rooms = state.rooms.map((room): Room => (says[room.id] === undefined ? room : {...room, said: said(room.id === 'dm-doyun' ? ME : SEOU, says[room.id], 3)}));
+    await openHome(state);
+    await waitFor(() => expect(words('dm-jian')).toBe('이모티콘'));
+    expect(words('dm-route')).toBe('이모티콘');
+    expect(words('dm-group')).toBe('윤서우: 이모티콘');
+    expect(words('dm-doyun')).toBe('나: 좋아요 :thumbs_up:');
+    expect(words('dm-seou')).toBe(':nobody_knows:');
+    // 화면 읽기도 같은 말이다.
+    expect(screen.getByTestId('home-row-dm-jian').props.accessibilityLabel).toMatch(/이모티콘/);
+    expect(screen.getByTestId('home-row-dm-jian').props.accessibilityLabel).not.toContain('party_parrot');
+  });
+
+  it('여섯이 모인 긴 이름에 고정과 알림 끔이 다 붙어도 표시와 시각은 줄지 않는다: 상태 한마디 → 이름 차례로 준다', async () => {
+    await openHome(world({pins: ['dm-group', 'dm-jian']}));
+    await waitFor(() => expect(rowIds()[0]).toBe('dm-group'));
+    const group = row('dm-group');
+    const head = group.getByTestId('home-row-name').parent!.parent!;
+    const order = within(head).getAllByTestId(/^home-row-(name|pinned|muted|note|time)$/).map(node => node.props.testID);
+    // 이름 바로 옆에 고정 → 알림 끔, 시각은 오른쪽 끝에 혼자.
+    expect(order).toEqual(['home-row-name', 'home-row-pinned', 'home-row-muted', 'home-row-time']);
+    expect(group.getByTestId('home-row-name')).toHaveTextContent(/강도윤.*윤서우/);
+    const shrink = (id: string, of = group) => flatOf(of.getByTestId(id)).flexShrink;
+    expect([shrink('home-row-name'), shrink('home-row-pinned'), shrink('home-row-muted'), shrink('home-row-time')]).toEqual([1, 0, 0, 0]);
+    expect(flatOf(group.getByTestId('home-row-time')).marginLeft).toBe('auto');
+    // 상태 한마디는 남은 자리만 쓴다(제 폭을 조르지 않는다). 이름은 제 폭에서 시작해, 한마디가 사라진 뒤에야 준다.
+    const note = row('dm-jian').getByTestId('home-row-note');
+    expect(note).toHaveTextContent('오전엔 촬영장');
+    expect(flatOf(note.parent!.parent!)).toMatchObject({flexBasis: 0, flexShrink: 1, overflow: 'hidden'});
+    expect(flatOf(row('dm-jian').getByTestId('home-row-name')).flexBasis).toBeUndefined();
+  });
+});
+
+describe('차례', () => {
+  it('고정한 것이 정한 차례로 맨 위에, 나머지는 최근 글부터다. 아직 1:1 이 없는 에이전트는 서지 않는다', async () => {
+    const state = world({pins: ['ch-ship', 'dm-doyun', 'DM-JIAN']});
+    await openHome(state);
+    await waitFor(() => expect(rowIds()).toEqual(['dm-doyun', 'dm-jian', 'dm-route', 'dm-group', 'dm-seou']));
+    expect(row('dm-doyun').getByTestId('home-row-pinned')).toBeTruthy();
+    expect(row('dm-route').queryByTestId('home-row-pinned')).toBeNull();
+    expect(screen.queryByText('코메토', HIDDEN)).toBeNull();
+    toPane('rooms');
+    expect(rowIds()).toEqual(['ch-ship', 'ch-box', 'ch-pay']);
+  });
+
+  it('내려가 읽는 동안 새 글이 와도 차례는 그대로이고 「새 글 N」이 선다. 누르면 맨 위로 가며 새 차례가 된다. 칸마다 따로다', async () => {
+    const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
+    const state = world();
+    const {client} = await openHome(state);
+    await answered();
+    scrollTo('people', 300);
+    const speak = async (id: string, text: string) => {
+      state.rooms = state.rooms.map(room => (room.id === id ? {...room, said: {...room.said!, text, ago: 0, seq: 101}} : room));
+      await act(async () => { await client.refetchQueries({queryKey: ['conversations-latest', WS_ID]}); });
+    };
+    await speak('dm-group', '목요일로 정했어요');
+    await waitFor(() => expect(words('dm-group')).toBe('윤서우: 목요일로 정했어요'));
+    expect(rowIds()).toEqual(['dm-jian', 'dm-route', 'dm-doyun', 'dm-group', 'dm-seou']);
+    expect(screen.getByTestId('home-new-posts')).toHaveTextContent('새 글 1');
+    // 채널 칸은 맨 위에 있어 바로 새 차례다.
+    toPane('rooms');
+    expect(screen.queryByTestId('home-new-posts')).toBeNull();
+    await speak('ch-pay', '다시 셌어요');
+    await waitFor(() => expect(rowIds()[0]).toBe('ch-pay'));
+    toPane('people');
+    fireEvent.press(screen.getByTestId('home-new-posts'));
+    expect(scroll).toHaveBeenLastCalledWith({offset: 0, animated: true});
+    scrollTo('people', 0);
+    expect(rowIds()[0]).toBe('dm-group');
+    expect(screen.queryByTestId('home-new-posts')).toBeNull();
+  });
+});
+
+describe('새 글을 바로 듣는 방', () => {
+  type Sub = {unsubscribeCount: number; subscribeCount: number; __emit: (event: string, ctx: unknown) => void};
+  const wire = jest.requireMock('centrifuge') as {__clients: {subs: Map<string, Sub>}[]; __reset: () => void};
+  beforeEach(() => wire.__reset());
+  /** 지금 듣고 있는 방. */
+  const heard = (state: HomeWorld) => {
+    const {subs} = wire.__clients.at(-1)!;
+    return state.rooms.map(({id}) => id).filter(id => subs.has(centrifugoChannelName(WS_ID, id)));
+  };
+
+  it('말이 많은 채널이 자리를 다 가져가지 않는다: 사람 칸의 위쪽도 처음부터 듣고, 그 글은 1분을 기다리지 않고 바로 바뀐다. 칸을 넘겨도 구독은 그대로다', async () => {
+    const people = [JIAN, DOYUN, HARIN, TAEGYEONG, SEOU];
+    const state = world({rooms: [
+      // 채널 45개가 모두 사람보다 새 글을 가졌다.
+      ...Array.from({length: 45}, (_, at): Room => ({id: `ch-${at}`, kind: 'public', name: `방-${at}`, unread: 1, said: said(JIAN, `소식 ${at}`, at + 1)})),
+      ...people.map((who, at): Room => ({id: `dm-${at}`, kind: 'dm', others: [who], said: said(who, '지난 글', 600 + at)})),
+    ]});
+    await openHome(state);
+    await answered();
+    await waitFor(() => expect(heard(state).filter(id => id.startsWith('dm-'))).toEqual(['dm-0', 'dm-1', 'dm-2', 'dm-3', 'dm-4']));
+    // 한 칸이 짧으면 남은 자리는 다른 칸의 것이다. 모두 마흔이다.
+    const before = heard(state);
+    expect(before).toHaveLength(40);
+    expect(before).toContain('ch-34');
+    expect(before).not.toContain('ch-35');
+
+    const asked = sent(state, 'GET', '/conversations/latest').length;
+    act(() => wire.__clients.at(-1)!.subs.get(centrifugoChannelName(WS_ID, 'dm-4'))!.__emit('publication', {data: {
+      type: 'message.new', v: 1, ts: Date.now(), seq: 101,
+      payload: {channel_id: 'dm-4', type: 'text', author_member_id: SEOU, hlc_ts: 1, hlc_count: 0, id: 'fresh', seq: 101, body: '지금 도착했어요', created_at_ms: Date.now()},
+    }}));
+    expect(words('dm-4')).toBe('지금 도착했어요');
+    expect(rowIds()[0]).toBe('dm-4');
+    expect(sent(state, 'GET', '/conversations/latest')).toHaveLength(asked);
+    toPane('rooms');
+    await settle(100);
+    expect(heard(state)).toEqual(before);
+  });
+
+  it('고정한 줄부터, 두 칸을 번갈아 센다. 아직 1:1 이 없는 에이전트는 들을 방이 없다', () => {
+    const line = (id: string, kind: 'person' | 'channel' | 'agent', from: 'dm' | 'channel' | 'agent'): HomeRow =>
+      ({id, kind, row: {kind: from, unreadCount: 0, mentionCount: 0, muted: false}}) as unknown as HomeRow;
+    const rows = [line('a', 'person', 'dm'), line('b', 'person', 'dm'), line('c', 'person', 'dm'), line('x', 'channel', 'channel'), line('y', 'channel', 'channel'), line(COMETTO, 'agent', 'agent')];
+    expect(listenOrder(homeColumns(rows, ['y', 'c']))).toEqual(['c', 'y', 'a', 'x', 'b']);
+    expect(listenOrder(homeColumns([], []))).toEqual([]);
+  });
+});
+
+describe('꾹 누른 메뉴와 되돌리기 줄', () => {
+  it('메뉴가 서고 읽음은 보내지 않는다', async () => {
+    const state = world();
+    await openHome(state);
+    await answered();
+    hold('dm-jian');
     expect(await screen.findByTestId('channel-sheet-pin')).toBeTruthy();
-    // 자리를 재지 못해도 카드는 선다.
-    expect(await screen.findByText('견본 받았어요', {includeHiddenElements: true})).toBeTruthy();
-    expect(calls.filter(call => call.method === 'PUT')).toHaveLength(0);
+    await settle(2_000);
+    expect(state.calls.filter(call => call.method === 'PUT')).toHaveLength(0);
   });
 
-  it('읽음을 저장하지 못하면 메뉴를 여는 대신 되돌리기 자리에서 말하고, 줄은 안 읽은 채로 돌아온다', async () => {
-    await openHome();
-    await screen.findByTestId('home-badge-unread');
-    readPut = () => ({status: 500, body: {error: {code: 'boom', message: 'boom'}}});
-    swipeRight('home-row-ch-box');
-    await waitFor(() => expect(sent('PUT', '/channels/ch-box/read-state')).toHaveLength(1));
-    expect(await screen.findByText('바꾸지 못했어요. 다시 해 주세요.')).toBeTruthy();
-    expect(screen.queryByTestId('home-toast-undo')).toBeNull();
-    expect(screen.queryByTestId('channel-action-sheet')).toBeNull();
-    expect(screen.getByTestId('home-badge-unread')).toBeTruthy();
+  it('밤에는 사진 없는 얼굴이 배경보다, 메뉴가 누른 줄보다 한 단 밝다', async () => {
+    launch(world(), {}, undefined, true);
+    await answered();
+    const {lift} = homeLook(darkPalette);
+    expect(lift).not.toBe(darkPalette.surface);
+    expect(flatOf(row('dm-doyun').getByTestId('avatar-human', HIDDEN)).backgroundColor).toBe(lift);
+    hold('dm-jian');
+    await screen.findByTestId('channel-sheet-pin');
+    expect(flatOf(screen.getByTestId('press-menu')).backgroundColor).toBe(lift);
+  });
+
+  it.each([
+    ['1:1', 'people', 'dm-jian'], ['여럿이 모인 대화', 'people', 'dm-group'], ['에이전트', 'people', 'dm-route'], ['채널', 'rooms', 'ch-box'],
+  ] as const)('%s의 알림을 끄면 그 자리에서 이름 옆에 종이 붙고 되돌릴 수 있다', async (_what, pane, id) => {
+    const state = world();
+    state.rooms = state.rooms.map(room => ({...room, muted: false}));
+    await openHome(state);
+    await answered();
+    toPane(pane);
+    expect(row(id).queryByTestId('home-row-muted')).toBeNull();
+    await choose(id, 'mute-toggle');
+    await waitFor(() => expect(row(id).getByTestId('home-row-muted')).toBeTruthy());
+    expect(sent(state, 'PUT', `/channels/${id}/notification-pref`).map(call => call.body)).toEqual([{muted: true}]);
+    expect(screen.getByTestId('home-toast')).toHaveTextContent(/알림을 껐어요/);
+    fireEvent.press(screen.getByTestId('home-toast-undo'));
+    await waitFor(() => expect(row(id).queryByTestId('home-row-muted')).toBeNull());
+    expect(sent(state, 'PUT', `/channels/${id}/notification-pref`).map(call => call.body)).toEqual([{muted: true}, {muted: false}]);
+  });
+
+  it('예전 목록의 메뉴에 있던 일은 새 홈의 메뉴에도 모두 있다. 더해진 것은 고정뿐이다', async () => {
+    const every = /^channel-sheet-(?!more$|back$|backdrop$|error$)/;
+    const read = async (ids: Record<string, string>) => {
+      const found: Record<string, string[]> = {};
+      for (const [id, testID] of Object.entries(ids)) {
+        if (id.startsWith('ch-') && screen.queryByTestId('home-list') !== null) toPane('rooms');
+        const node = screen.getByTestId(testID);
+        fireEvent(node, 'touchStart', {nativeEvent: {pageX: 100, pageY: 300, locationX: 100, locationY: 10}});
+        fireEvent(node, 'longPress');
+        await screen.findByTestId('channel-action-sheet');
+        found[id] = menuRowKeys('channel-sheet', every).sort();
+        pressMenuBackdrop('channel-sheet');
+        await settle(600);
+      }
+      return found;
+    };
+    // 한 갈래씩만 둔다: 예전 목록은 첫 화면만큼만 그려서 뒤의 줄은 여기 서지 않는다.
+    const kinds = ['dm-jian', 'dm-doyun', 'dm-group', 'dm-route', 'ch-box'];
+    const few = (over: Partial<HomeWorld> = {}) => {
+      const state = world({role: 'admin', ...over});
+      return {...state, rooms: state.rooms.filter(room => kinds.includes(room.id))};
+    };
+    launch(few({latest: 404}));
+    await waitFor(() => expect(screen.getByTestId('sidebar-row-dm:dm-group')).toBeTruthy());
+    const before = await read(Object.fromEntries(kinds.map(id => [id, id.startsWith('ch-') ? `sidebar-row-channel:${id}` : `sidebar-row-dm:${id}`])));
+    await drainRender();
+    await openHome(few());
+    await answered();
+    const after = await read(Object.fromEntries(kinds.map(id => [id, `home-row-${id}`])));
+    // 폰의 메뉴가 아는 일이 모두 한 번은 견줘졌다.
+    expect(new Set(Object.values(before).flat().map(key => key.replace('-toggle', '')))).toEqual(new Set(PHONE_CHANNEL_ACTION_KEYS));
+    for (const [id, keys] of Object.entries(before)) expect(after[id]).toEqual([...keys, 'pin'].sort());
+  });
+
+  it('채널 나가기는 한 번 더 묻고, 나가면 줄이 사라진다', async () => {
+    const state = world();
+    await openHome(state);
+    await answered();
+    toPane('rooms');
+    hold('ch-box');
+    await screen.findByTestId('channel-action-sheet');
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet'));
+    expect(state.calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
+    await settle(CONFIRM_ARM_MS + 40);
+    fireEvent.press(screen.getByTestId('channel-leave-confirm-button'));
+    await waitFor(() => expect(rowIds()).toEqual(['ch-ship', 'ch-pay']));
+    expect(sent(state, 'DELETE', '/channels/ch-box/members/me')).toHaveLength(1);
+  });
+
+  it('고정하면 고정한 것의 맨 끝에 선다', async () => {
+    const state = world({pins: ['dm-group']});
+    await openHome(state);
+    await waitFor(() => expect(rowIds()[0]).toBe('dm-group'));
+    await choose('dm-doyun', 'pin');
+    await waitFor(() => expect(rowIds().slice(0, 2)).toEqual(['dm-group', 'dm-doyun']));
+    expect(state.pins).toEqual(['dm-group', 'dm-doyun']);
+    expect(row('dm-doyun').getByTestId('home-row-pinned')).toBeTruthy();
   });
 
   it('읽음을 되돌리면 처음 안 읽은 글부터 다시 안 읽음이다', async () => {
-    await openHome();
-    await screen.findByTestId('home-badge-unread');
-    swipeRight('home-row-ch-box');
+    const state = world();
+    await openHome(state);
+    await answered();
+    await choose('dm-jian', 'mark-read');
+    await waitFor(() => expect(row('dm-jian').queryByTestId('home-badge-unread')).toBeNull());
     fireEvent.press(await screen.findByTestId('home-toast-undo'));
-    await waitFor(() => expect(sent('PUT', '/channels/ch-box/read-state')).toHaveLength(2));
-    expect(JSON.parse(sent('PUT', '/channels/ch-box/read-state')[1]?.body ?? '{}')).toEqual({last_read_seq: 9, mark_unread_before_seq: 10});
+    await waitFor(() => expect(sent(state, 'PUT', '/channels/dm-jian/read-state')).toHaveLength(2));
+    expect(sent(state, 'PUT', '/channels/dm-jian/read-state')[1]?.body).toEqual({last_read_seq: 98, mark_unread_before_seq: 99});
+    await waitFor(() => expect(row('dm-jian').getByTestId('home-badge-unread')).toHaveTextContent('2'));
   });
 
-  it('오래 아무도 가져가지 않은 요청을 「일하는 중」이라 하지 않고, 줄을 누르면 「취소」가 있는 그 글로 간다', async () => {
-    const asked = Date.now() - 5 * 3_600_000;
-    runs = [{id: 'run-1', channelId: 'ch-ship', agentMemberId: BOT, triggerMessageId: 'm-asked', triggerSummary: '비밀 요약', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, ahead: [], createdAtMs: asked, updatedAtMs: asked}];
-    await openHome();
-    expect(await screen.findByText('배송 길잡이: 아직 받지 않았어요')).toBeTruthy();
-    expect(JSON.stringify(client.getQueryData(['home-active-rooms', WS]))).not.toContain('비밀');
-    fireEvent.press(screen.getByTestId('home-row-ch-ship'));
-    // 대화 안에도 같은 「취소」가 있다 — 새 첫 화면에는 「작업 중」 카드가 없어서 이것이 그 자리를 잇는다.
-    expect(await screen.findByTestId('run-exception-stop-run-1-arm')).toBeTruthy();
-    expect(screen.queryByTestId('jump-missed')).toBeNull();
-  });
-
-  it('그 줄을 꾹 누르면 요청을 거둘 수 있다 — 한 번 묻고, 옛 글이어도 되고, 실패하면 물음이 남는다', async () => {
-    const asked = Date.now() - 5 * 3_600_000;
-    runs = [{id: 'run-1', channelId: 'ch-ship', agentMemberId: BOT, triggerMessageId: 'm-long-ago', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, ahead: [], createdAtMs: asked, updatedAtMs: asked}];
-    await openHome();
-    await screen.findByText('배송 길잡이: 아직 받지 않았어요');
-    const hold = (id: string) => {
-      const row = screen.getByTestId(id);
-      fireEvent(row, 'touchStart', {nativeEvent: {pageX: 100, pageY: 300}});
-      fireEvent(row, 'longPress');
-    };
-    hold('home-row-ch-ship');
-    fireEvent.press(await screen.findByTestId('channel-sheet-cancel-request'));
-    const go = await screen.findByTestId('channel-request-cancel-go');
-    expect(sent('POST', '/cancel')).toHaveLength(0);
-    // 위험 단추는 서고 나서 잠깐 눌림을 받지 않는다. 사람이 읽고 누르는 만큼 기다린다.
-    const press = async () => {
-      await act(async () => {
-        await new Promise<void>(resolve => setTimeout(resolve, CONFIRM_ARM_MS + 40));
-      });
-      fireEvent.press(screen.getByTestId('channel-request-cancel-go'));
-    };
-    expect(go).toBeTruthy();
-    cancel = () => ({status: 500, body: {error: {code: 'boom', message: 'boom'}}});
-    await press();
-    expect(await screen.findByText('취소하지 못했어요. 다시 해 주세요.')).toBeTruthy();
-    cancel = () => ({status: 200, body: {runId: 'run-1', status: 'cancelled', linkedWorkSessionIds: [], workSessionsTerminated: false}});
-    ended = runs.map(run => ({...(run as object), status: 'cancelled', phase: 'cancelled', updatedAtMs: Date.now(), endedAtMs: Date.now()}));
-    runs = [];
-    await press();
-    expect(await screen.findByText('요청을 취소했어요')).toBeTruthy();
-    expect(sent('POST', '/agent-runs/run-1/cancel')).toHaveLength(2);
-    await waitFor(() => expect(screen.queryByText('배송 길잡이: 아직 받지 않았어요')).toBeNull());
-  });
-
-  it('[한계] 그 글이 아직 읽어 오지 않은 옛 글이면 거기까지 가지 못하고, 그렇다고 말한다', async () => {
-    const asked = Date.now() - 5 * 3_600_000;
-    runs = [{id: 'run-1', channelId: 'ch-ship', agentMemberId: BOT, triggerMessageId: 'm-long-ago', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, ahead: [], createdAtMs: asked, updatedAtMs: asked}];
-    await openHome();
-    await screen.findByText('배송 길잡이: 아직 받지 않았어요');
-    fireEvent.press(screen.getByTestId('home-row-ch-ship'));
-    expect(await screen.findByTestId('jump-missed')).toBeTruthy();
-    expect(screen.queryByTestId('run-exception-stop-run-1-arm')).toBeNull();
+  it('읽음을 저장하지 못하면 되돌리기 자리에서 그렇다고 말하고, 줄은 안 읽은 채로 돌아온다', async () => {
+    const state = world({answer: ({method, path}) => (method === 'PUT' && path.endsWith('/read-state') ? jsonResponse(500, {error: {code: 'boom', message: 'boom'}}) : undefined)});
+    await openHome(state);
+    await answered();
+    await choose('dm-jian', 'mark-read');
+    expect(await screen.findByText('바꾸지 못했어요. 다시 해 주세요.')).toBeTruthy();
+    expect(screen.queryByTestId('home-toast-undo')).toBeNull();
+    expect(screen.queryByTestId('channel-action-sheet')).toBeNull();
+    expect(row('dm-jian').getByTestId('home-badge-unread')).toHaveTextContent('2');
   });
 });
 
-/** 옆으로 분명히 민다: 목록의 줄이 아니라 줄을 감싼 자리가 받는다. */
-function swipeRight(id: string): void {
-  let node = screen.getByTestId(id).parent;
-  while (node !== null && typeof node.props.onMoveShouldSetResponderCapture !== 'function') node = node.parent;
-  if (node === null) throw new Error('밀 수 있는 줄이 아니다');
-  const {props} = node;
-  let at = 0;
-  let before = 20;
-  const touch = (x: number) => {
-    at += 16;
-    const from = before;
-    before = x;
-    const point = {identifier: 0, touches: [], target: 1, pageX: x, pageY: 300, locationX: x, locationY: 10, timestamp: at};
-    return {
-      nativeEvent: {...point, touches: [point], changedTouches: [point]},
-      touchHistory: {
-        numberActiveTouches: 1, indexOfSingleActiveTouch: 0, mostRecentTimeStamp: at,
-        touchBank: [{touchActive: true, startTimeStamp: 1, startPageX: 20, startPageY: 300, currentPageX: x, currentPageY: 300, currentTimeStamp: at, previousPageX: from, previousPageY: 300, previousTimeStamp: at - 16}],
-      },
-      persist: () => {},
-    };
+describe('오래 아무도 가져가지 않은 요청', () => {
+  const asked = (triggerMessageId: string) => {
+    const at = Date.now() - 5 * 3_600_000;
+    return run('ch-ship', {triggerMessageId, triggerSummary: '비밀 요약', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, createdAtMs: at, updatedAtMs: at});
   };
-  act(() => {
-    props.onStartShouldSetResponderCapture(touch(20));
-    expect(props.onMoveShouldSetResponderCapture(touch(60))).toBe(true);
-    props.onResponderGrant(touch(60));
-    props.onResponderMove(touch(160));
-    props.onResponderRelease(touch(160));
+  async function openRooms(state: HomeWorld) {
+    const shown = await openHome(state);
+    await answered();
+    toPane('rooms');
+    await waitFor(() => expect(words('ch-ship')).toBe('배송 길잡이: 아직 받지 않았어요'));
+    return shown;
+  }
+
+  it('「일하는 중」이라 하지 않고, 줄을 누르면 「취소」가 있는 그 글로 간다', async () => {
+    const state = world({runs: [asked('m-ch-ship')]});
+    state.rooms = state.rooms.map(room => (room.id === 'ch-ship' ? {...room, said: said(ME, '지연된 곳을 정리해 줘', 300)} : room));
+    const {client} = await openRooms(state);
+    expect(JSON.stringify(client.getQueryData(['home-active-rooms', WS_ID]))).not.toContain('비밀');
+    fireEvent.press(screen.getByTestId('home-row-ch-ship'));
+    // 대화 안에도 같은 「취소」가 있다 — 새 홈에는 「작업 중」 카드가 없어서 이것이 그 자리를 잇는다.
+    expect(await screen.findByTestId('run-exception-stop-run-ch-ship-arm')).toBeTruthy();
+    expect(landedOn()).toBe('m-ch-ship');
+    expect(screen.queryByTestId('jump-missed')).toBeNull();
   });
-}
+
+  it('그 줄을 꾹 누르면 요청을 거둘 수 있다 — 한 번 묻고, 실패하면 물음이 남는다', async () => {
+    const state = world({runs: [asked('m-long-ago')]});
+    await openRooms(state);
+    hold('ch-ship');
+    fireEvent.press(await screen.findByTestId('channel-sheet-cancel-request'));
+    await screen.findByTestId('channel-request-cancel-go');
+    expect(sent(state, 'POST', '/cancel')).toHaveLength(0);
+    // 위험 단추는 서고 나서 잠깐 눌림을 받지 않는다. 사람이 읽고 누르는 만큼 기다린다.
+    const press = async () => {
+      await settle(CONFIRM_ARM_MS + 40);
+      fireEvent.press(screen.getByTestId('channel-request-cancel-go'));
+    };
+    state.answer = ({path}) => (path.endsWith('/cancel') ? jsonResponse(500, {error: {code: 'boom', message: 'boom'}}) : undefined);
+    await press();
+    expect(await screen.findByText('취소하지 못했어요. 다시 해 주세요.')).toBeTruthy();
+    state.answer = undefined;
+    state.progress = state.runs.map(one => ({...one, status: 'cancelled', phase: 'cancelled', updatedAtMs: Date.now(), endedAtMs: Date.now()}));
+    state.runs = [];
+    await press();
+    expect(await screen.findByText('요청을 취소했어요')).toBeTruthy();
+    expect(sent(state, 'POST', '/agent-runs/run-ch-ship/cancel')).toHaveLength(2);
+    await waitFor(() => expect(words('ch-ship')).toBe('배송 길잡이: 성수 쪽 20분 늦어요'));
+  });
+
+  it('[한계] 그 글이 아직 읽어 오지 않은 옛 글이면 거기까지 가지 못하고, 그렇다고 말한다', async () => {
+    await openRooms(world({runs: [asked('m-long-ago')]}));
+    fireEvent.press(screen.getByTestId('home-row-ch-ship'));
+    expect(await screen.findByTestId('jump-missed')).toBeTruthy();
+    expect(screen.queryByTestId('run-exception-stop-run-ch-ship-arm')).toBeNull();
+  });
+});
+
+describe('칸의 끝과 빈 칸', () => {
+  it('사람 칸의 끝에는 에이전트 목록이, 채널 칸의 끝에는 채널 둘러보기가 선다', async () => {
+    await openHome(world());
+    await answered();
+    expect(screen.getAllByTestId(/^home-end-/).map(node => node.props.testID)).toEqual(['home-end-agents']);
+    toPane('rooms');
+    expect(screen.getAllByTestId(/^home-end-/).map(node => node.props.testID)).toEqual(['home-end-browse']);
+    fireEvent.press(screen.getByTestId('home-end-browse'));
+    await waitFor(() => expect(screen.queryByTestId('home-end-browse')).toBeNull());
+  });
+
+  it('숨긴 대화가 있으면 사람 칸의 끝에 그 문이 서고, 누르면 다시 꺼내는 시트가 열린다', async () => {
+    const state = world();
+    state.rooms = state.rooms.map(room => (room.id === 'dm-doyun' ? {...room, closed: true} : room));
+    await openHome(state);
+    await answered();
+    await waitFor(() => expect(screen.getAllByTestId(/^home-end-/).map(node => node.props.testID)).toEqual(['home-end-hidden', 'home-end-agents']));
+    expect(rowIds()).not.toContain('dm-doyun');
+    fireEvent.press(screen.getByTestId('home-end-hidden'));
+    expect(await screen.findByTestId('dm-closed-item-dm-doyun')).toBeTruthy();
+  });
+
+  it('새 버전 안내는 두 칸 모두 목록의 첫머리에, 내 에이전트 자리는 사람 칸의 끝에만 선다', async () => {
+    (useAppUpdateOffer as jest.Mock).mockReturnValue({version: '0.1.53', latestBuild: 2, currentBuild: 1, testflight: true});
+    // 내 맥으로 보내는 길이 있는 빌드이고, 내 개인 에이전트는 아직 없다.
+    registerSpawnPort({wired: true, spawn: async () => ({kind: 'sent', controlId: 'ctl', replayed: false})});
+    await openHome(world());
+    await answered();
+    for (const pane of ['people', 'rooms'] as const) {
+      toPane(pane);
+      const shown = within(screen.getByTestId(`home-list-${pane}`)).getAllByTestId(/^home-(update-banner|row-(dm|ch)-.+|end-.+|mac-agent-card)$/).map(node => String(node.props.testID));
+      expect(shown[0]).toBe('home-update-banner');
+      expect(shown.filter(id => id === 'home-mac-agent-card')).toHaveLength(pane === 'people' ? 1 : 0);
+      if (pane === 'people') expect(shown.at(-1)).toBe('home-mac-agent-card');
+      // 두 카드는 제 양옆 여백이 없다. 칸이 주지 않으면 화면 끝에 붙는다: 위의 「답할 것」 카드와 같은 12.
+      const cards = pane === 'people' ? ['home-update-banner', 'home-mac-agent-card'] : ['home-update-banner'];
+      for (const id of cards) expect([id, sideGap(within(screen.getByTestId(`home-list-${pane}`)).getByTestId(id))]).toEqual([id, 12]);
+    }
+  });
+
+  it.each(['people', 'rooms'] as const)('%s 칸을 당기면 줄 · 마지막 글 · 고정 · 답할 것을 모두 다시 읽는다', async pane => {
+    const state = world();
+    await openHome(state);
+    await answered();
+    toPane(pane);
+    await settle(3_000);
+    state.calls = [];
+    await act(async () => { void screen.getByTestId(`home-list-${pane}`).props.refreshControl.props.onRefresh(); });
+    await settle(1_000);
+    for (const end of ['/channels', '/roster', '/read-state', '/conversations/latest', '/sidebar-prefs', '/approvals', '/inbox']) expect([end, sent(state, 'GET', end).length]).toEqual([end, 1]);
+  });
+
+  it('게스트에게는 채널 둘러보기가 없다', async () => {
+    await openHome(world({role: 'guest'}));
+    await answered();
+    toPane('rooms');
+    await settle(500);
+    expect(screen.queryByTestId('home-end-browse')).toBeNull();
+  });
+
+  it('빈 칸에는 할 수 있는 한 가지가 선다: 새 대화 시작 · 채널 둘러보기. 같은 문을 두 번 세우지 않는다', async () => {
+    await openHome(world({rooms: []}));
+    await waitFor(() => expect(screen.getByTestId('home-start-people')).toBeTruthy());
+    expect(screen.getByTestId('home-start-people')).toHaveTextContent('새 대화 시작');
+    toPane('rooms');
+    expect(screen.getByTestId('home-start-rooms')).toHaveTextContent('채널 둘러보기');
+    expect(screen.queryByTestId('home-end-browse')).toBeNull();
+  });
+});
 
 describe('마지막 글의 답과 프레임', () => {
+  let state: HomeWorld;
+  let client: QueryClient;
+  const lines = (seq = 12, text = '리본은 빨강으로 가요') => jsonResponse(200, {conversations: [
+    {channelId: 'ch-box', lastMessage: {id: 'ch-box-12', seq, authorMemberId: JIAN, createdAtMs: Date.now() - 60_000, type: 'text', text, edited: false}},
+  ]});
+  let latest: () => Response | Promise<Response>;
+  beforeEach(() => {
+    resetSession();
+    signIn(SELF);
+    latest = () => lines();
+    state = world({answer: ({method, path}) => (method === 'GET' && path.endsWith('/conversations/latest') ? latest() : undefined)});
+    serve(state);
+    client = makeQueryClient();
+  });
+  const wrap = ({children}: {children: React.ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const inSession = ({children}: {children: React.ReactNode}) => wrap({children: <SessionProvider member={SELF}>{children}</SessionProvider>});
   const payload = {channel_id: 'CH-BOX', type: 'text', author_member_id: JIAN, hlc_ts: 1, hlc_count: 0};
   const frame = (type: 'message.new' | 'message.edited', id: string, seq: number, body: string) =>
     ({type, v: 1, ts: Date.now(), seq, payload: {...payload, id, seq, body, created_at_ms: Date.now()}}) as MessageNewEvent;
+  const asks = () => sent(state, 'GET', '/conversations/latest').length;
+
+  it('새 답에 없는 방의 글은 바로 사라지고, 방은 이름으로 남는다', async () => {
+    const day = world();
+    const shown = await openHome(day);
+    await answered();
+    expect(words('dm-jian')).toBe('첫 줄만 봐 주세요');
+    day.rooms = day.rooms.map((room): Room => (room.id === 'dm-jian' ? {...room, said: undefined} : room));
+    await act(async () => { await shown.client.refetchQueries({queryKey: ['conversations-latest', WS_ID]}); });
+    await waitFor(() => expect(screen.queryByText('첫 줄만 봐 주세요', HIDDEN)).toBeNull());
+    expect(row('dm-jian').getByTestId('home-row-name')).toHaveTextContent('백지안');
+  });
 
   /** 늦게 답하는 읽기를 시작하고, 그 답을 줄 손을 돌려준다. 답은 읽기를 시작할 때의 옛 글이다. */
   async function lateRead(refetch: () => Promise<unknown>) {
-    const before = sent('GET', '/conversations/latest').length;
-    let answer: (value: Answer) => void = () => {};
-    latest = () => new Promise<Answer>(resolve => {
+    const before = asks();
+    let answer: (value: Response) => void = () => {};
+    latest = () => new Promise<Response>(resolve => {
       answer = resolve;
     });
     let reading: Promise<unknown> = Promise.resolve();
     act(() => {
       reading = refetch();
     });
-    await waitFor(() => expect(sent('GET', '/conversations/latest').length).toBeGreaterThan(before));
+    await waitFor(() => expect(asks()).toBeGreaterThan(before));
     return () => act(async () => {
-      answer({status: 200, body: {conversations: [line('ch-box', '리본은 빨강으로 가요', 12)]}});
+      answer(lines());
       await reading;
     });
   }
@@ -293,7 +759,7 @@ describe('마지막 글의 답과 프레임', () => {
     ['고친 글', '리본은 초록으로 가요', (feed: ReturnType<typeof useLatestConversations>) => feed.listen.message(frame('message.edited', 'ch-box-12', 12, '리본은 초록으로 가요'))],
     ['지운 글', undefined, (feed: ReturnType<typeof useLatestConversations>) => feed.listen.deleted('ch-box', {type: 'message.deleted', v: 1, ts: 1, seq: 12, payload: {message_id: 'ch-box-12'}})],
   ])('읽기가 도는 사이 온 것(%s)을 늦게 온 답이 되돌리지 않는다', async (_what, expected, arrive) => {
-    const {result} = renderHook(() => useLatestConversations(WS, true), {wrapper: inSession});
+    const {result} = renderHook(() => useLatestConversations(WS_ID, true), {wrapper: inSession});
     await waitFor(() => expect(result.current.lines['ch-box']?.text).toBe('리본은 빨강으로 가요'));
     const finish = await lateRead(result.current.refetch);
     act(() => arrive(result.current));
@@ -302,22 +768,16 @@ describe('마지막 글의 답과 프레임', () => {
   });
 
   it('새 글이 1분보다 자주 와도 1분마다 다시 읽고, 일하는 에이전트도 함께 읽는다', async () => {
-    jest.useFakeTimers();
-    try {
-      const {result, unmount} = renderHook(() => useLatestConversations(WS, true), {wrapper: inSession});
-      await act(async () => void (await jest.advanceTimersByTimeAsync(100)));
-      expect(result.current.state).toBe('ready');
-      calls = [];
-      for (let at = 0; at < 9; at += 1) {
-        act(() => result.current.listen.message(frame('message.new', `n${at}`, 20 + at, '새 글')));
-        await act(async () => void (await jest.advanceTimersByTimeAsync(20_000)));
-      }
-      expect(sent('GET', '/conversations/latest').length).toBeGreaterThanOrEqual(2);
-      expect(sent('GET', '/agent-runs').length).toBeGreaterThanOrEqual(2);
-      unmount();
-    } finally {
-      jest.useRealTimers();
+    const {result} = renderHook(() => useLatestConversations(WS_ID, true), {wrapper: inSession});
+    await settle(100);
+    expect(result.current.state).toBe('ready');
+    state.calls = [];
+    for (let at = 0; at < 9; at += 1) {
+      act(() => result.current.listen.message(frame('message.new', `n${at}`, 20 + at, '새 글')));
+      await settle(20_000);
     }
+    expect(asks()).toBeGreaterThanOrEqual(2);
+    expect(sent(state, 'GET', '/agent-runs').length).toBeGreaterThanOrEqual(2);
   });
 
   it('새 글이 와도 이미 듣던 방의 구독은 그대로 두고, 빠진 방만 끊는다', async () => {
@@ -332,8 +792,8 @@ describe('마지막 글의 답과 프레임', () => {
     const live = {rail, status: 'connected', subscriptionsWanted: true} as unknown as React.ContextType<typeof RealtimeContext>;
     const {result, rerender} = renderHook(
       ({ids}: {ids: string[]}) => {
-        const feed = useLatestConversations(WS, true);
-        useListenToRooms(WS, ids, true, feed.listen);
+        const feed = useLatestConversations(WS_ID, true);
+        useListenToRooms(WS_ID, ids, true, feed.listen);
         return feed;
       },
       {wrapper: ({children}: {children: React.ReactNode}) => inSession({children: <RealtimeContext.Provider value={live}>{children}</RealtimeContext.Provider>}), initialProps: {ids: ['ch-box', 'ch-ship']}},
@@ -346,24 +806,181 @@ describe('마지막 글의 답과 프레임', () => {
     expect(stopped).toEqual(['ch-ship']);
   });
 
+  /** 방 `rooms` 개를 가진 홈의 읽기와 듣기. `on` 은 지금 붙어 있는 구독이다. */
+  function listening(rooms: number) {
+    const on = new Map<string, {onSubscribed: () => void}>();
+    const rail = {
+      subscribeChannel: (_ws: string, id: string, handlers: {onSubscribed: () => void}) => {
+        on.set(id, handlers);
+        return () => on.delete(id);
+      },
+    };
+    const live = {rail, status: 'connected', subscriptionsWanted: true} as unknown as React.ContextType<typeof RealtimeContext>;
+    const ids = Array.from({length: rooms}, (_, at) => `r${at}`);
+    const shown = renderHook(
+      ({visible}: {visible: boolean}) => {
+        const feed = useLatestConversations(WS_ID, visible);
+        useListenToRooms(WS_ID, ids, visible, feed.listen);
+        return feed;
+      },
+      {wrapper: ({children}: {children: React.ReactNode}) => inSession({children: <RealtimeContext.Provider value={live}>{children}</RealtimeContext.Provider>}), initialProps: {visible: true}},
+    );
+    return {on, ids, ...shown};
+  }
+
+  it('방이 60개여도 앞의 40개만 듣는다. 그 40개가 한꺼번에 다시 붙어도 마지막 글은 한 번만 읽는다', async () => {
+    const {on, ids, result} = listening(60);
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    expect([...on.keys()]).toEqual(ids.slice(0, 40));
+    await settle(3_000);
+    const before = asks();
+    act(() => on.forEach(({onSubscribed}) => onSubscribed()));
+    await settle(3_000);
+    expect(asks()).toBe(before + 1);
+  });
+
+  it('다시 붙으면 안 읽은 수도 한 번 다시 묻는다 — 붙기 전에 온 글이 굵기 없이 서 있지 않게', async () => {
+    const {on, result} = listening(60);
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    await settle(3_000);
+    const asked = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    act(() => on.forEach(({onSubscribed}) => onSubscribed()));
+    await settle(3_000);
+    expect(asked.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === 'read-state')).toHaveLength(1);
+  });
+
+  it('홈이 숨으면 듣지도 읽지도 않는다. 돌아오면 다시 듣고 한 번 읽는다', async () => {
+    const {on, result, rerender} = listening(60);
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    await settle(3_000);
+    rerender({visible: false});
+    const before = asks();
+    expect(on.size).toBe(0);
+    await settle(180_000);
+    expect(asks()).toBe(before);
+    rerender({visible: true});
+    await settle(3_000);
+    expect([on.size, asks()]).toEqual([40, before + 1]);
+  });
+
+  it('처음 보는 서버가 바쁘다고(503) 한 번 답했으면, 그 뒤 연결이 끊겨도 새 홈 그대로다', async () => {
+    latest = () => jsonResponse(503, {error: {code: 'conversations_busy', message: 'x'}});
+    const states: string[] = [];
+    const {result} = renderHook(() => {
+      const feed = useLatestConversations(WS_ID, true);
+      if (states.at(-1) !== feed.state) states.push(feed.state);
+      return feed;
+    }, {wrapper: inSession});
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    latest = () => { throw new TypeError('Network request failed'); };
+    const before = asks();
+    await act(async () => { await result.current.refetch(); });
+    await settle(100);
+    expect(asks()).toBeGreaterThan(before);
+    expect(states).toEqual(['waiting', 'ready']);
+    // 글을 받은 적이 없으니 그 길을 아는 서버라고 적어 두지는 않는다.
+    expect(knownServer(WS_ID).latest).toBeUndefined();
+  });
+
   it('이름의 첫 글자: 한글은 첫소리(된소리는 예사소리로), 라틴 글자는 대문자, 그 밖은 #', () => {
     expect(['겨울-상자', '까치', '빵', '하린', 'éclair', 'design', '3층', '事務'].map(initialOf)).toEqual(['ㄱ', 'ㄱ', 'ㅂ', 'ㅎ', 'E', 'D', '#', '#']);
   });
 
+  /** 저장이 끝나고 얹어 둔 것을 내려놓을 때까지. */
+  async function kept(ask: () => Promise<PinOutcome>): Promise<PinOutcome | undefined> {
+    let outcome: PinOutcome | undefined;
+    await act(async () => {
+      void ask().then(answer => { outcome = answer; });
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    return outcome;
+  }
+
   it('고정을 읽지 못하면 쓰지 않는다 — 통째로 바꿔 쓰는 길이라 다른 기기의 섹션을 지운다', async () => {
-    const {result} = renderHook(() => usePins(WS, true), {wrapper: wrap});
+    const {result} = renderHook(() => usePins(WS_ID, true), {wrapper: wrap});
     await waitFor(() => expect(result.current.ready).toBe(true));
-    prefs = () => ({status: 500, body: {error: {code: 'boom', message: 'boom'}}});
-    await act(async () => expect(await result.current.set('ch-box', true)).toBe('failed'));
-    expect(sent('PUT', '/sidebar-prefs')).toHaveLength(0);
+    state.answer = ({path}) => (path.endsWith('/sidebar-prefs') ? jsonResponse(500, {error: {code: 'boom', message: 'boom'}}) : undefined);
+    expect(await kept(() => result.current.set('ch-box', true))).toBe('failed');
+    expect(sent(state, 'PUT', '/sidebar-prefs')).toHaveLength(0);
     expect(result.current.ids).toEqual([]);
   });
 
   it('고정은 방금 읽은 배치에서 하나만 바꾼다', async () => {
-    const {result} = renderHook(() => usePins(WS, true), {wrapper: wrap});
+    const {result} = renderHook(() => usePins(WS_ID, true), {wrapper: wrap});
     await waitFor(() => expect(result.current.ready).toBe(true));
-    prefs = () => ({status: 200, body: {prefs: {version: 1, sections: [{id: 's2', name: '다른 기기에서', order: 0, channelIds: ['ch-ship']}], starredChannelIds: ['ch-ship']}}});
-    await act(async () => expect(await result.current.set('ch-box', true)).toBe('done'));
-    expect(JSON.parse(sent('PUT', '/sidebar-prefs')[0]?.body ?? '{}').prefs).toMatchObject({sections: [{id: 's2'}], starredChannelIds: ['ch-ship', 'ch-box']});
+    state.answer = ({method, path}) => (method === 'GET' && path.endsWith('/sidebar-prefs')
+      ? jsonResponse(200, {prefs: {version: 1, sections: [{id: 's2', name: '다른 기기에서', order: 0, channelIds: ['ch-ship']}], starredChannelIds: ['ch-ship']}})
+      : undefined);
+    expect(await kept(() => result.current.set('ch-box', true))).toBe('done');
+    expect(sent(state, 'PUT', '/sidebar-prefs')[0]?.body?.prefs).toMatchObject({sections: [{id: 's2'}], starredChannelIds: ['ch-ship', 'ch-box']});
+  });
+
+  it('차례도 방금 읽은 목록 위에서 옮긴다: 그 사이 다른 기기에서 푼 것은 되살리지 않고, 늘어난 것과 다른 칸의 것은 잃지 않는다', async () => {
+    state.pins = ['dm-jian', 'ch-ship', 'dm-doyun', 'dm-seou'];
+    const {result} = renderHook(() => usePins(WS_ID, true), {wrapper: wrap});
+    await waitFor(() => expect(result.current.ids).toHaveLength(4));
+    // 다른 기기가 도윤을 풀고 그룹 대화를 새로 고정했다. 이 기기는 아직 모른다.
+    state.pins = ['dm-jian', 'ch-ship', 'dm-seou', 'dm-group'];
+    state.calls = [];
+    expect(await kept(() => result.current.move(['dm-jian', 'dm-doyun', 'dm-seou'], 'dm-seou', 0))).toBe('done');
+    expect(state.calls.map(({method}) => method)).toEqual(['GET', 'PUT']);
+    expect(state.pins).toEqual(['dm-seou', 'ch-ship', 'dm-jian', 'dm-group']);
+    await waitFor(() => expect(result.current.ids).toEqual(state.pins));
+  });
+
+  it('옮긴 차례는 바로 보이고, 저장이 끝날 때까지 옛 차례가 한 번도 다시 서지 않는다. 연달아 옮겨도 그렇다', async () => {
+    state.pins = ['dm-jian', 'dm-doyun', 'dm-seou'];
+    const drawn = new Set<string>();
+    const {result} = renderHook(() => {
+      const pins = usePins(WS_ID, true);
+      drawn.add(pins.ids.join());
+      return pins;
+    }, {wrapper: wrap});
+    await waitFor(() => expect(result.current.ids).toHaveLength(3));
+    // 답마다 20ms 가 걸리고 그 사이를 5ms 씩 그려 본다: 읽는 중 · 저장하는 중의 모습도 재야 한다.
+    state.answer = ({method, path, body}) => (path.endsWith('/sidebar-prefs')
+      ? new Promise<Response>(done => setTimeout(() => {
+        if (method === 'PUT') state.pins = (body!.prefs as {starredChannelIds: string[]}).starredChannelIds;
+        done(jsonResponse(200, {prefs: {version: 1, sections: [], starredChannelIds: state.pins}}));
+      }, 20))
+      : undefined);
+    drawn.clear();
+    const pane = state.pins;
+    act(() => void result.current.move(pane, 'dm-jian', 2));
+    expect(result.current.ids).toEqual(['dm-doyun', 'dm-seou', 'dm-jian']);
+    act(() => void result.current.move(['dm-doyun', 'dm-seou', 'dm-jian'], 'dm-seou', 0));
+    for (let at = 0; at < 24; at += 1) await settle(5);
+    expect(state.pins).toEqual(['dm-seou', 'dm-doyun', 'dm-jian']);
+    expect([...drawn]).toEqual(['dm-doyun,dm-seou,dm-jian', 'dm-seou,dm-doyun,dm-jian']);
+  });
+
+  it('차례를 저장하지 못하면 되돌린다. 바뀐 것이 없으면 쓰지 않는다', async () => {
+    state.pins = ['dm-jian', 'dm-doyun'];
+    const {result} = renderHook(() => usePins(WS_ID, true), {wrapper: wrap});
+    await waitFor(() => expect(result.current.ids).toHaveLength(2));
+    expect(await kept(() => result.current.move(state.pins, 'dm-jian', 0))).toBe('done');
+    expect(sent(state, 'PUT', '/sidebar-prefs')).toHaveLength(0);
+    state.answer = ({method, path}) => (method === 'PUT' && path.endsWith('/sidebar-prefs') ? jsonResponse(500, {error: {code: 'boom', message: 'boom'}}) : undefined);
+    expect(await kept(() => result.current.move(state.pins, 'dm-jian', 1))).toBe('failed');
+    expect(result.current.ids).toEqual(['dm-jian', 'dm-doyun']);
+    expect(result.current.ready).toBe(true);
+  });
+
+  it('먼저 떠난 읽기가 늦게 와도 방금 옮긴 차례를 덮지 않는다', async () => {
+    state.pins = ['dm-jian', 'dm-doyun'];
+    const {result} = renderHook(() => usePins(WS_ID, true), {wrapper: wrap});
+    await waitFor(() => expect(result.current.ids).toHaveLength(2));
+    let late: (response: Response) => void = () => undefined;
+    let asked = 0;
+    state.answer = ({method, path}) => {
+      if (method !== 'GET' || !path.endsWith('/sidebar-prefs') || (asked += 1) > 1) return undefined;
+      return new Promise<Response>(done => { late = done; });
+    };
+    act(() => void result.current.refetch());
+    await waitFor(() => expect(asked).toBe(1));
+    expect(await kept(() => result.current.move(['dm-jian', 'dm-doyun'], 'dm-jian', 1))).toBe('done');
+    late(jsonResponse(200, {prefs: {version: 1, sections: [], starredChannelIds: ['dm-jian', 'dm-doyun']}}));
+    await settle(50);
+    expect(result.current.ids).toEqual(['dm-doyun', 'dm-jian']);
   });
 });

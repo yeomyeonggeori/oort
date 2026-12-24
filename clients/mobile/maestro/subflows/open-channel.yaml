@@ -1,0 +1,37 @@
+appId: app.momo.ios
+name: open-channel
+---
+# 홈에서 채널 하나를 연다 (#8126). 새 홈에서는 채널이 「채널」 칸에 서고(`home-row-<id>`), 마지막 글을 주지 않는 옛 서버에서는 예전 목록
+# 그대로다(`sidebar-row-channel:<id>`). 부르는 쪽이 `OPEN_CHANNEL_ID`를 넘긴다.
+- extendedWaitUntil:
+    visible:
+      id: "home-list|sidebar-list"
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: "home-pane-title-rooms"
+    commands:
+      - tapOn:
+          id: "home-pane-title-rooms"
+      - waitForAnimationToEnd:
+          timeout: 2000
+# 새 홈의 차례는 마지막 글부터라 채널이 많으면 화면 밖에 있을 수 있다. `scrollUntilVisible`은 쓰지 않는다: 관성으로 지나쳐 답할 것 카드 밑에 들어간
+# 줄도 「보인다」고 센다. 조금씩 굴리며 **그 아래 줄까지** 하단 줄 위에 올라오기를 기다린다: `above`는 위쪽 끝만 견줘서, 그 줄만 보면 아래 절반이
+# 하단 줄에 걸친 채로도 통과하고 누른 것이 유리에 먹힌다.
+- repeat:
+    times: 40
+    while:
+      notVisible:
+        id: "home-row-[0-9a-f-]{36}|home-end-.*|sidebar-row-.*|home-section-.*"
+        below:
+          id: "home-row-${OPEN_CHANNEL_ID}|sidebar-row-channel:${OPEN_CHANNEL_ID}"
+        above:
+          id: "tab-home"
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 50%
+          duration: 700
+- tapOn:
+    id: "home-row-${OPEN_CHANNEL_ID}|sidebar-row-channel:${OPEN_CHANNEL_ID}"

@@ -12,6 +12,7 @@ import {
   type MailboxEntry,
 } from "@momo/core/features/inbox/mailbox";
 import { mailboxSourceLine } from "@momo/core/features/inbox/source";
+import type { RosterMember } from "@momo/core/lib/api";
 import { NeedsReply } from "@/features/common/NeedsReply";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
@@ -27,6 +28,9 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 줄은 언제나 세 줄이라 출처가 무엇이든 줄 높이가 같다. 긴 출처는 말줄임으로 접힌다(이름 줄과 따로 서서 겹치지 않는다).
 // 대신 보낸 에이전트 글이면 같은 줄 끝에 「· ○○ 님 요청」이 붙는다(#7210, 코어 `inboxRequester`). 자리 · 글자 · 높이는
 // 그대로이고 낱말만 붙는다 — 낭독 이름도 같은 문장을 읽는다.
+//
+// 초대를 받고 들어온 에이전트(#8079, 시안 A)도 같은 줄이다. 다만 선택이 아니라 **이동**이다: 누르면 패널이 열리지 않고 그 채널의
+// 도착 줄로 간다. 메시지가 아니라서 `MailboxEntry`가 아니고, 시간 차례로 사이에 끼워 세운다.
 //
 // 안 읽음은 색 하나로만 말하지 않는다: 점 + 굵은 보낸 이 + 스크린리더용 문장.
 // ↑/↓ 이동은 목록이 갖고 Enter/클릭은 선택이다 (listbox 패턴, 포커스는 옵션에).
@@ -66,16 +70,50 @@ function Leading({
   return <Avatar member={member} />;
 }
 
+/** 초대를 받고 들어온 에이전트 한 줄. 문장은 화면이 이미 지어서 준다. */
+export interface ArrivalRow {
+  kind: "arrival";
+  key: string;
+  member: RosterMember | null;
+  actor: string;
+  actorIsAgent: true;
+  /** `#채널`. */
+  sourceLine: string;
+  preview: string;
+  atMs: number;
+  timeLabel: string;
+  unread: boolean;
+  unreadCount: number;
+  reason?: undefined;
+}
+
+const NO_ARRIVALS: readonly ArrivalRow[] = [];
+
+/** 처리할 일 아래에서 시간 차례로 끼운다. 줄의 차례(`orderMailbox`)는 그대로 둔다. */
+function withArrivals(entries: readonly MailboxEntry[], arrivals: readonly ArrivalRow[]): (MailboxEntry | ArrivalRow)[] {
+  const waiting = [...arrivals].sort((a, b) => b.atMs - a.atMs);
+  const rows: (MailboxEntry | ArrivalRow)[] = [];
+  for (const entry of entries) {
+    while (entry.kind !== "task" && waiting.length > 0 && waiting[0]!.atMs >= entry.atMs) rows.push(waiting.shift()!);
+    rows.push(entry);
+  }
+  return [...rows, ...waiting];
+}
+
 export function MailboxList({
   entries,
+  arrivals = NO_ARRIVALS,
   selectedKey,
   onSelect,
+  onOpenArrival,
   directory,
   testId = "inbox-list",
 }: {
   entries: readonly MailboxEntry[];
+  arrivals?: readonly ArrivalRow[];
   selectedKey: string | null;
   onSelect: (entry: MailboxEntry) => void;
+  onOpenArrival?: (key: string) => void;
   directory: Directory;
   testId?: string;
 }) {
@@ -102,13 +140,16 @@ export function MailboxList({
       aria-label={formatMessage("inbox.mailbox.listLabel")}
       className="flex flex-col"
     >
-      {entries.map((entry) => {
+      {withArrivals(entries, arrivals).map((entry) => {
         const selected = entry.key === selectedKey;
         // 결정을 기다리는 줄은 출처 자리에 「응답 필요」가 선다(#8107). 낭독 이름도 같은 말이다.
-        const needsReply = entry.source.kind === "task";
-        const sourceLine = needsReply
-          ? formatMessage("timeline.ask.needsReply")
-          : mailboxSourceLine(entry.source, formatMessage, entry.requester);
+        const needsReply = entry.kind !== "arrival" && entry.source.kind === "task";
+        const sourceLine =
+          entry.kind === "arrival"
+            ? entry.sourceLine
+            : needsReply
+              ? formatMessage("timeline.ask.needsReply")
+              : mailboxSourceLine(entry.source, formatMessage, entry.requester);
         return (
           <li key={entry.key} className="border-b border-line">
             <button
@@ -119,9 +160,16 @@ export function MailboxList({
               data-kind={entry.kind}
               data-unread={entry.unread ? "true" : "false"}
               aria-current={selected ? "true" : undefined}
-              aria-label={entryAriaLabel(formatMessage, entry, sourceLine)}
+              aria-label={
+                entry.kind === "arrival"
+                  ? formatMessage("inbox.mailbox.ariaLabel", {
+                      unread: entry.unread ? "one" : "none", count: entry.unreadCount, showKind: "no", kind: "",
+                      source: sourceLine, actor: entry.actor, time: entry.timeLabel, preview: entry.preview,
+                    })
+                  : entryAriaLabel(formatMessage, entry, sourceLine)
+              }
               title={entry.reason}
-              onClick={() => onSelect(entry)}
+              onClick={() => (entry.kind === "arrival" ? onOpenArrival?.(entry.key) : onSelect(entry))}
               className={cn(
                 "flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:focus-ring",
                 "row-wash",
@@ -129,7 +177,7 @@ export function MailboxList({
               )}
             >
               <span className="shrink-0 pt-px">
-                <Leading entry={entry} directory={directory} />
+                {entry.kind === "arrival" ? <Avatar member={entry.member} /> : <Leading entry={entry} directory={directory} />}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-px">
                 <span className="flex items-baseline justify-between gap-2">

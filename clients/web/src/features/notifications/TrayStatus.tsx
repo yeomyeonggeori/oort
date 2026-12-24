@@ -9,6 +9,7 @@ import { useSession } from "@/app/session";
 import { workSessionPath } from "@/features/inbox/anchor";
 import { useMailboxReadActions } from "@/features/inbox/useMailbox";
 import { useNeedsMe } from "@/features/inbox/useNeedsMe";
+import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/useInviteNotices";
 import { useAdeControl } from "@/features/ade/useAdeControl";
 import { useSurfaceProvidedWhileOpen } from "@/features/capabilities/useSurfaceProvided";
 import { openWorkPanel } from "@/features/agents/workLogStore";
@@ -34,7 +35,8 @@ import { buildTrayStatus, createRowIds, hasFollowedThreadShare, readAllTargets, 
  *    보이는 값을 쥔 화면이 있으면(`globalShortcutsHeld`) 전역 단축키처럼 물러선다 — 창은 이미 앞으로 와 있다.
  *    둘이 더 있다. **「모두 읽음 처리」**(#5195)는 안 읽은 멘션이 있는 채널과 안 읽은 DM의 읽음 위치를 올리고, 따라가는 스레드의
  *    답글 몫이 있으면 스레드 읽음 길도 부른다(#5690, `markFollowedThreads`; 받은함 「스레드」 줄은 건드리지 않는다)
- *    (`readAllTargets`; 승인·응답 필요 칸은 결정으로만 닫히므로 두고, 남은 수를 메뉴의 한 줄로 말한다). 이동도 겹친 표면도
+ *    (`readAllTargets`; 승인·응답 필요 칸은 결정으로만 닫히므로 두고, 남은 수를 메뉴의 한 줄로 말한다). 초대를 받고 들어온
+ *    에이전트의 알림도 독 배지에 든 수라 함께 읽는다(#8079). 이동도 겹친 표면도
  *    없는 일이라 걷지도, 물러서지도 않는다 — 창이 앞으로 오지도 않는다(셸이 그렇게 한다). **「창 치움」**(#5196)은 선택이
  *    아니라 빨간 단추가 창을 메뉴 막대로 치웠다는 알림이다: 처음 한 번만 그 사실을 OS 알림으로 말한다(`closeNotice.ts`).
  *  - **내려갈 때** 앱 셸이 내려가면(로그아웃) 수를 0, 줄을 비우고 「새 메시지」·「모두 읽음 처리」를 끄고 남은 일 줄을 지운다.
@@ -70,6 +72,10 @@ export function TrayStatus() {
   // 따라가는 스레드의 답글 몫(#5690). 채널 위치로는 안 꺼지므로 따로 센다.
   const threadShare = hasFollowedThreadShare(readStates.data ?? []);
 
+  const arrivals = useAgentArrivals();
+  const readNotices = useReadInviteNotices();
+  const unreadArrivals = useMemo(() => arrivals.flatMap((notice) => (notice.read ? [] : [notice.id])), [arrivals]);
+
   // 카드마다 짧은 줄 id를 정해 주는 장부. 컴포넌트가 사는 동안 같은 카드는 같은 id를 갖는다(지연 초기화: 다시 그릴 때마다 만들지 않는다).
   const [rowIds] = useState(createRowIds);
 
@@ -78,7 +84,7 @@ export function TrayStatus() {
   const { status, byId } = buildTrayStatus({
     unread,
     compose: true,
-    readAll: targets.length > 0 || threadShare,
+    readAll: targets.length > 0 || threadShare || unreadArrivals.length > 0,
     left: { approvals: needs.approvals, panes: needs.panes, arrivals: needs.arrivals },
     items,
     copy: trayCopy(formatMessage),
@@ -114,13 +120,15 @@ export function TrayStatus() {
 
   // 가장 최근의 이동 함수를 ref로 읽는다: 구독은 한 번만 만든다(`navigate`는 경로마다 새 함수라서 그 변화에 다시 구독하면
   // 그 사이에 온 선택을 놓친다 — `DesktopNotifications`의 같은 이유).
-  const landRef = useRef({ navigate, openNewDm, markChannelsRead, markFollowedThreads });
-  landRef.current = { navigate, openNewDm, markChannelsRead, markFollowedThreads };
+  const landRef = useRef({ navigate, openNewDm, markChannelsRead, markFollowedThreads, readNotices });
+  landRef.current = { navigate, openNewDm, markChannelsRead, markFollowedThreads, readNotices };
   // 눌린 순간의 목록을 읽는다(구독은 한 번만 만든다).
   const targetsRef = useRef(targets);
   targetsRef.current = targets;
   const threadShareRef = useRef(threadShare);
   threadShareRef.current = threadShare;
+  const unreadArrivalsRef = useRef(unreadArrivals);
+  unreadArrivalsRef.current = unreadArrivals;
   const closeNoticeText = formatMessage("desktop.tray.closeNotice");
   const closeNoticeTextRef = useRef(closeNoticeText);
   closeNoticeTextRef.current = closeNoticeText;
@@ -141,6 +149,8 @@ export function TrayStatus() {
         // 채널·DM 읽음과 스레드 몫은 서로 기다리지 않는다: 한쪽의 실패가 다른 쪽을 멈추지 않는다.
         if (targetsRef.current.length > 0) void landRef.current.markChannelsRead(targetsRef.current);
         if (threadShareRef.current) void landRef.current.markFollowedThreads();
+        // 적지 못했으면 목록을 다시 읽어 수가 되돌아온다.
+        void landRef.current.readNotices(unreadArrivalsRef.current).catch(() => undefined);
         return;
       }
       if (globalShortcutsHeld()) return;

@@ -273,18 +273,15 @@ describe('길(나브)', () => {
     expect(landed.workItem).toEqual({number: 142});
     expect(landed.conversation).toBeNull();
     expect(landed.workList).toBe(false);
-    expect(landed.myWork).toBe(false);
     expect(landed.tab).toBe('home');
     expect(navReducer(landed, {type: 'back'}).workItem).toBeNull();
   });
 
-  test('목록에서 연 상세는 목록 위 — 뒤로는 상세만 벗긴다', () => {
+  test('「내 업무」 탭에서 연 상세는 그 탭 위 — 뒤로는 상세만 벗긴다', () => {
     const list = navReducer(INITIAL_NAV, {type: 'openMyWork'});
     const opened = navReducer(list, {type: 'openWorkItem', workItem: {number: 7}});
     const back = navReducer(opened, {type: 'back'});
-    expect(back.workItem).toBeNull();
-    expect(back.myWork).toBe(true);
-    expect(navReducer(back, {type: 'back'})).toEqual(INITIAL_NAV);
+    expect(back).toEqual({...INITIAL_NAV, tab: 'work'});
   });
 });
 

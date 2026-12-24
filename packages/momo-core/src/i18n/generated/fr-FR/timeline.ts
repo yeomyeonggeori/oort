@@ -69,13 +69,27 @@ export const catalog: MessageCatalog = {
   "timeline.appearanceCard.deviceScope": [
     {
       "type": 0,
-      "value": "S’applique uniquement à cet appareil. Chaque appareil est réglé séparément."
+      "value": "S’applique uniquement à cet appareil."
     }
   ],
   "timeline.appearanceCard.displayTitle": [
     {
       "type": 0,
       "value": "Changer l’affichage des conversations"
+    }
+  ],
+  "timeline.appearanceCard.fieldValue": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "value"
     }
   ],
   "timeline.appearanceCard.guideEmpty": [
@@ -106,6 +120,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Votre photo est actuellement utilisée comme arrière-plan. Modifiez-la dans les Réglages."
+    }
+  ],
+  "timeline.appearanceCard.previous": [
+    {
+      "type": 0,
+      "value": "Précédent"
     }
   ],
   "timeline.appearanceCard.proposed": [
@@ -179,6 +199,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Changer de thème"
+    }
+  ],
+  "timeline.appearanceCard.using": [
+    {
+      "type": 0,
+      "value": "Vous utilisez "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.appearanceCard.wallpaperTitle": [
