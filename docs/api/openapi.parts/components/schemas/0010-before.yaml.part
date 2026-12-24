@@ -2561,7 +2561,9 @@
           format: int64
           description: >
             A card's expiry, or a login session's live refresh half's (30 days idle
-            or the session's cap, whichever comes first).
+            or the session's cap, whichever comes first). On someone else's login session to a
+            project it is `lineageExpiresAtMs`: the idle one moves whenever the session works
+            (ADR-0236 D8).
         lineageExpiresAtMs:
           type: integer
           format: int64
@@ -2592,7 +2594,7 @@
     DevCredentialCall:
       type: object
       additionalProperties: false
-      required: [name, result, calledAtMs]
+      required: [name, result]
       properties:
         name:
           type: string
@@ -2610,7 +2612,9 @@
         calledAtMs:
           type: integer
           format: int64
-          description: Unix time in milliseconds when the result was recorded.
+          description: >
+            Unix time in milliseconds when the result was recorded. Absent on every row when the
+            connection is limited to a project and is not the caller's own (ADR-0236).
 
     RevokeDevCredentialResponse:
       type: object
@@ -4687,7 +4691,7 @@
       type: object
       description: >
         A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
-      required: [textVersion, held, blocked, needs, assigneeAccepted]
+      required: [textVersion, held, blocked, needs, assigneeAccepted, assigneeAvailable, byHand]
       properties:
         textVersion: {type: string, description: 'Which title and description this answer carries. Accepting sends it back.'}
         stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
@@ -4713,6 +4717,8 @@
               number: {type: integer, format: int64}
               state: {type: string, enum: [open, done, cancelled], description: 'Only `done` lets the item start.'}
         assigneeAccepted: {type: boolean, description: 'The assignee took what someone else gave them or rewrote.'}
+        assigneeAvailable: {type: boolean, description: 'False when the assignee left the project, is suspended or a guest: nobody''s tool may take the item.'}
+        byHand: {type: boolean, description: 'The assignee moved the item to this agent stage in the app and no tool has held the stage since: they are doing it themselves.'}
     TakeWorkItemRequest:
       type: object
       additionalProperties: false
@@ -5910,6 +5916,14 @@
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
         readAtMs: {type: integer, format: int64}
+        inviteId:
+          type: string
+          format: uuid
+          description: The invite the notice is about. On `invite_entered` and `invite_reused` only.
+        channelId:
+          type: string
+          format: uuid
+          description: The channel that invite opened. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string

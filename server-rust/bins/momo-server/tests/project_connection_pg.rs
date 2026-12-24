@@ -7,6 +7,7 @@
 //! | `only_work_scopes_and_no_channels_beside_a_project` | 400 at the route, and an unseen project is an unknown one | `validated_issue` · `project_open_to_caller_in_tx` |
 //! | `leaving_or_being_turned_off_ends_it_on_the_next_request` | leaving, 「쓰지 않기」 on connections old and new, coming back, an archived project | the seat and `CONNECTIONS_ALLOWED` in `visible_item_sql` · `open_to_connections_in_tx` · `release_held_by_in_tx` |
 //! | `a_manager_outside_the_project_sees_only_that_it_is_limited` | no name and no id in the manager's list, the calls or the audit log | the viewer check in `credential_dto` |
+//! | `when_a_project_connection_worked_is_its_owners_to_read` | a card's and a login's calls come to anyone else without their time, alive or revoked, and a login's row does not change when it is renewed; a connection to no project as before (#8202) | `hides_time` in `calls` and in `credential_dto` · `dev_credential_is_to_project_in_tx` |
 //! | `the_database_keeps_one_project_per_login` | mixing, widening, changing, a lineage of two projects, a project the owner never sat in | the CHECKs, FKs and triggers of migration 325 |
 //! | `with_the_switch_off_there_is_no_project_to_reach` | off, none is made and one made before reaches nothing, not channels instead | `open` of `Reach::Project` |
 //!
@@ -800,6 +801,143 @@ async fn a_manager_outside_the_project_sees_only_that_it_is_limited() {
         .raw(&card, Method::GET, "/dev-access/self", Value::Null)
         .await;
     assert_eq!(json_of(&own.1)["projectId"], json!(id));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn when_a_project_connection_worked_is_its_owners_to_read() {
+    use momo_auth::{
+        issue_dev_login_scoped_in_tx, rotate_dev_refresh_with_policy_in_tx, DevRotation, DevTool,
+        NewDevLogin,
+    };
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    // The project's lead runs the workspace too: neither makes them the owner of the connection.
+    let role = format!("/members/{}/role", s.lead.id);
+    s.ok(&s.owner, Method::PATCH, &role, json!({"role": "admin"}))
+        .await;
+    s.card(&s.member, Some(&project)).await;
+    let (ws, me, to) = (s.ws, s.member.id, id_of(&project));
+    let login = momo_db::with_tenant_tx(&s.app, ws, move |conn| {
+        Box::pin(async move {
+            let login = NewDevLogin {
+                label: "oort".into(),
+                tool: DevTool::Codex,
+                client: "oort-cli".into(),
+                device_name: None,
+                scopes: vec!["dev:work:read".into()],
+                channel_ids: None,
+            };
+            let policy = momo_auth::load_workspace_dev_access_policy_in_tx(conn, ws).await?;
+            let made = issue_dev_login_scoped_in_tx(conn, ws, me, &login, Some(to), &policy);
+            Ok(made.await?.expect("a login"))
+        })
+    })
+    .await
+    .expect("issue");
+    s.card(&s.member, None).await;
+
+    // Renewing the login moves its idle expiry, and with it what its owner reads. A minute goes by first, or the two
+    // would be one. Anyone else's row stays letter for letter: the day the login ends (#8202).
+    let session = login.session_id;
+    let row_of = async |who: &Person, query: &str| {
+        let path = format!("/dev-access/credentials{query}");
+        let page = s.ok(who, Method::GET, &path, Value::Null).await;
+        let rows = page["credentials"].as_array().expect("a list").clone();
+        let row = rows.into_iter().find(|row| row["id"] == json!(session));
+        row.expect("the login")
+    };
+    let renew = async |raw: String| {
+        sqlx::query(
+            "UPDATE token SET created_at = created_at - interval '1 minute', \
+                    last_used_at = last_used_at - interval '1 minute', \
+                    expires_at = expires_at - interval '1 minute', \
+                    dev_lineage_expires_at = dev_lineage_expires_at - interval '1 minute' \
+              WHERE session_id = $1 AND revoked_at IS NULL",
+        )
+        .bind(session)
+        .execute(&s.su)
+        .await
+        .expect("a minute ago");
+        let before = [
+            row_of(&s.member, "").await,
+            row_of(&s.owner, "?scope=all").await,
+            row_of(&s.lead, "?scope=all").await,
+        ];
+        let turned = momo_db::with_tenant_tx(&s.app, ws, move |conn| {
+            Box::pin(async move {
+                let policy = momo_auth::load_workspace_dev_access_policy_in_tx(conn, ws).await?;
+                Ok(rotate_dev_refresh_with_policy_in_tx(conn, ws, &raw, &policy).await?)
+            })
+        });
+        let turned = turned.await.expect("rotate");
+        assert!(matches!(turned, DevRotation::Rotated(_)), "renewed");
+        before
+    };
+    let [own, owners, leads] = renew(login.refresh.clone()).await;
+    let now = row_of(&s.member, "").await;
+    assert_ne!(now["expiresAtMs"], own["expiresAtMs"], "its owner's moves");
+    assert!(now["expiresAtMs"].as_i64() < now["lineageExpiresAtMs"].as_i64());
+    for (who, before) in [(&s.owner, owners), (&s.lead, leads)] {
+        let after = row_of(who, "?scope=all").await;
+        assert_eq!(after, before, "nobody else learns that it worked");
+        assert_eq!(after["expiresAtMs"], after["lineageExpiresAtMs"]);
+    }
+
+    let mine = s
+        .ok(
+            &s.member,
+            Method::GET,
+            "/dev-access/credentials",
+            Value::Null,
+        )
+        .await;
+    let mine = mine["credentials"].as_array().expect("a list").clone();
+    assert_eq!(mine.len(), 3);
+    assert!(mine
+        .iter()
+        .any(|row| row["id"] == json!(login.session_id) && row["projectId"] == json!(to)));
+    for row in &mine {
+        sqlx::query(
+            "INSERT INTO dev_credential_call (workspace_id, credential_id, name, result, called_at) \
+             VALUES ($1, $2, 'oort_me_work_get', 'success', now() - interval '2 minutes'), \
+                    ($1, $2, 'oort_me_whoami', 'scope_denied', now() - interval '1 minute')",
+        )
+        .bind(ws)
+        .bind(Uuid::parse_str(row["id"].as_str().expect("id")).expect("uuid"))
+        .execute(&s.su)
+        .await
+        .expect("calls");
+    }
+    for alive in [true, false] {
+        for row in &mine {
+            let path = format!(
+                "/dev-access/credentials/{}",
+                row["id"].as_str().expect("id")
+            );
+            if !alive {
+                s.ok(&s.member, Method::DELETE, &path, Value::Null).await;
+            }
+            let calls = format!("{path}/calls");
+            let own = s.ok(&s.member, Method::GET, &calls, Value::Null).await;
+            let rows = own["calls"].as_array().expect("calls");
+            assert_eq!(rows.len(), 2, "{own}");
+            assert!(rows.iter().all(|call| call["calledAtMs"].is_i64()), "{own}");
+            let bare = json!({"calls": [
+                {"name": "oort_me_whoami", "result": "scope_denied"},
+                {"name": "oort_me_work_get", "result": "success"},
+            ]});
+            let want = if row["projectId"].is_null() {
+                &own
+            } else {
+                &bare
+            };
+            for other in [&s.owner, &s.lead] {
+                let theirs = s.ok(other, Method::GET, &calls, Value::Null).await;
+                assert_eq!(&theirs, want, "alive {alive}: {row}");
+            }
+        }
+    }
 }
 
 #[tokio::test]

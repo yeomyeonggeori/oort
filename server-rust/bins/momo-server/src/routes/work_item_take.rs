@@ -47,8 +47,8 @@ use crate::routes::projects::{
 use crate::routes::shared::{agent_tenant_tx, path_uuid, workspace_scope, DbRejectable};
 use crate::routes::work_item_flow::{
     end_step_in_tx, hand_on_held_step_in_tx, load_flow_in_tx, load_standing_in_tx,
-    release_held_by_in_tx, stand_in_tx, EndedBy, FlowStage, Goal, Standing, Via, HALT_FLOW,
-    HALT_RETURNS, HANDED_ON, RETURNED,
+    release_held_by_in_tx, stand_in_tx, EndedBy, FlowStage, Goal, Standing, Via, AUDIT_STEP_TAKEN,
+    AUDIT_STEP_TAKEN_OVER, HALT_FLOW, HALT_RETURNS, HANDED_ON, RETURNED,
 };
 use crate::routes::work_item_handoffs::settle_work_item_db;
 use crate::routes::work_item_steps::{
@@ -71,6 +71,14 @@ const NEEDS_DONE: &str = "handing on needs done: what was finished, in 1...1000 
 const RETURN_PAIR: &str = "a return needs both returnToStageId and reason";
 const BAD_RETURN: &str = "returnToStageId must be an agent stage before this one";
 const ASSIGNEE_ONLY: &str = "this work item is not assigned to you";
+/// Why, what became of this request's note, and what to do next. An earlier hand-over with the same token may have
+/// saved the same words, so it speaks for this one only. The words themselves are never said back or kept.
+const TOKEN_IS_OVER: &str =
+    "this token no longer holds the work item: the stage ended, was let go of, or went to another taker, assignee or \
+     session; this request handed nothing on and did not save its note; if an earlier hand-off of this stage got no \
+     answer it may have gone through, so send that one again with its own clientRequestId to find out; otherwise tell \
+     the person, and when they say to go on, take the work item again without takeover and, if it is still at this \
+     stage, hand it on with the same note";
 const SESSION_MAX_CHARS: usize = 80;
 /// How many notes of earlier steps a taker gets, newest first.
 const NOTES: usize = 5;
@@ -341,10 +349,7 @@ fn judge(
 ) -> Result<Uuid, ApiError> {
     if let Check::Retry(hash) | Check::HandOff(hash) = check {
         if facts.hold.as_ref().map(|hold| hold.token_hash.as_str()) != Some(hash) {
-            return Err(conflict(
-                CODE_STEP_CLOSED,
-                "this token no longer holds the work item",
-            ));
+            return Err(conflict(CODE_STEP_CLOSED, TOKEN_IS_OVER));
         }
     }
     let takes = !matches!(check, Check::HandOff(_));
@@ -1074,9 +1079,9 @@ async fn take_in_tx(
         Err(refusal) => return Ok(Err(refusal)),
     };
     let action = if ready.hold.is_some() {
-        "work_item.step_taken_over"
+        AUDIT_STEP_TAKEN_OVER
     } else {
-        "work_item.step_taken"
+        AUDIT_STEP_TAKEN
     };
     let given = hold_in_tx(conn, asked, &project, ready, session.as_deref(), action).await?;
     remember_in_tx(conn, asked, hash, None, Some(&given)).await?;
@@ -1247,8 +1252,8 @@ async fn hand_off_in_tx(
         .unwrap_or(None);
     let given = match next {
         Some(next) => {
-            let action = "work_item.step_taken";
-            Some(hold_in_tx(conn, asked, &project, next, session.as_deref(), action).await?)
+            let (session, action) = (session.as_deref(), AUDIT_STEP_TAKEN);
+            Some(hold_in_tx(conn, asked, &project, next, session, action).await?)
         }
         None => None,
     };

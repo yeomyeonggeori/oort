@@ -477,7 +477,13 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
     let guest_ch = w.channel("guests", "public", true, false).await;
     let archived_ch = w.channel("archived", "public", true, true).await;
     let dm_ch = w.channel("dm-room", "dm", false, false).await;
-    for ch in [clean_ch, guest_ch, archived_ch, dm_ch] {
+    let nameless_dm = w.channel("one-to-one", "dm", false, false).await;
+    sqlx::query("UPDATE channel SET name = NULL WHERE id = $1")
+        .bind(nameless_dm)
+        .execute(&w.su)
+        .await
+        .unwrap();
+    for ch in [clean_ch, guest_ch, archived_ch, dm_ch, nameless_dm] {
         w.seat(ch, admin.id, "member").await;
     }
     w.seat(clean_ch, other_admin.id, "member").await;
@@ -515,9 +521,11 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
         (guest_ch, "has_guests"),
         (archived_ch, "archived"),
         (dm_ch, "dm"),
+        (nameless_dm, "dm"),
     ] {
         let (st, _, body) = w.get_addable(&admin.token, ch).await;
-        assert_eq!(st, 200);
+        assert_eq!(st, 200, "{expected_reason}: {body}");
+        assert!(body["channel"]["channelName"].is_string(), "{body}");
         assert_eq!(body["channel"]["eligibleForQuickAdd"], false);
         assert_eq!(body["channel"]["ineligibleReason"], expected_reason);
         assert_eq!(body["candidates"].as_array().unwrap().len(), 0);

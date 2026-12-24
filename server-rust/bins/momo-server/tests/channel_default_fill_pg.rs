@@ -24,6 +24,13 @@
 //! | `the_186_fill_stops_loudly_for_a_role_that_cannot_bypass_row_security` | a NOBYPASSRLS table owner gets an error, not exit 0, and no mark moves — in autocommit and in one transaction | drop the `set_config('row_security', 'off', …)` line |
 //! | `the_186_row_count_assertion_aborts_a_fill_that_picks_more_than_one_per_workspace` | the assertion is live in 186 | drop the `IF updated <> expected` assertion |
 //!
+//! #8079 / migration 336 — the other change to channels already there: the demo sentence 002_seed leaves
+//! as the topic of `agent-lab`.
+//!
+//! | test | what it pins | sabotage that turns it red |
+//! |---|---|---|
+//! | `the_336_topic_change_takes_the_seeds_own_sentence_and_no_other` | a server installed today shows the new sentence; the same sentence elsewhere goes too; a topic a person wrote, cleared or added to stays; a re-run changes nothing | widen the `WHERE` (`LIKE`), or change the sentence |
+//!
 //! `#[ignore]` — needs a real Postgres (pgvector/pg18) and a role that may `CREATE DATABASE`:
 //!
 //! ```text
@@ -44,6 +51,7 @@ use uuid::Uuid;
 
 const MIGRATION_184: &str = "184_channel_browse_listed_and_default.sql";
 const MIGRATION_186: &str = "186_channel_default_fill_safety_net.sql";
+const MIGRATION_336: &str = "336_agent_lab_topic.sql";
 
 fn migrations_dir() -> PathBuf {
     momo_db::migrate::default_migrations_dir()
@@ -717,4 +725,76 @@ async fn the_186_row_count_assertion_aborts_a_fill_that_picks_more_than_one_per_
     pool.close().await;
     db.drop_it().await;
     let _ = std::fs::remove_dir_all(dir);
+}
+
+// ---------------------------------------------------------------------------
+// migration 336 (#8079)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB that may CREATE DATABASE"]
+async fn the_336_topic_change_takes_the_seeds_own_sentence_and_no_other() {
+    const DEMO: &str = "에이전트 실험실 — 김인턴 데모(D/B/C)";
+    const NEW: &str = "에이전트와 함께 써 보는 곳이에요";
+    let db = ScratchDb::create("topic").await;
+    run_migrations(&db.url(), &migrations_dir(), SeedMode::None).expect("a server installed today");
+    let pool = db.pool().await;
+    let installed: Vec<String> =
+        sqlx::query_scalar("SELECT topic FROM channel WHERE name = 'agent-lab'")
+            .fetch_all(&pool)
+            .await
+            .expect("the seeded channel");
+    assert_eq!(installed, [NEW]);
+
+    // A server that has been in use: (topic before, topic after).
+    let topics = [
+        (Some(DEMO.to_string()), Some(NEW.to_string())),
+        (
+            Some(format!("{DEMO} — 우리 팀")),
+            Some(format!("{DEMO} — 우리 팀")),
+        ),
+        (Some("김인턴 데모".into()), Some("김인턴 데모".into())),
+        (Some(String::new()), Some(String::new())),
+        (None, None),
+    ];
+    let workspace: Uuid = sqlx::query_scalar(
+        "INSERT INTO workspace (slug, name) VALUES ('t336', 't336') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("another workspace");
+    for (at, (before, _)) in topics.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO channel (workspace_id, kind, name, topic) VALUES ($1, 'public', $2, $3)",
+        )
+        .bind(workspace)
+        .bind(format!("c{at}"))
+        .bind(before)
+        .execute(&pool)
+        .await
+        .expect("a channel");
+    }
+    let shown = || async {
+        sqlx::query_as::<_, (Option<String>, String)>(
+            "SELECT topic, xmin::text FROM channel WHERE workspace_id = $1 ORDER BY name",
+        )
+        .bind(workspace)
+        .fetch_all(&pool)
+        .await
+        .expect("topics")
+    };
+    let migration = migrations_dir().join(MIGRATION_336);
+    let (ok, _, stderr) = run_psql(&db.url(), &migration, true);
+    assert!(ok, "336 applies: {stderr}");
+    let changed = shown().await;
+    let after: Vec<_> = changed.iter().map(|(topic, _)| topic.clone()).collect();
+    assert_eq!(after, topics.map(|(_, after)| after));
+
+    // Again, and by hand without a transaction: no row is written a second time.
+    let (ok, _, stderr) = run_psql(&db.url(), &migration, false);
+    assert!(ok, "336 runs again: {stderr}");
+    assert_eq!(shown().await, changed);
+
+    pool.close().await;
+    db.drop_it().await;
 }

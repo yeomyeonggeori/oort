@@ -3586,7 +3586,9 @@ paths:
         ADR-0216 D25–D26. Full person app session only. The credential holder
         can read their own history. A workspace owner can read any member's,
         an admin only a member's or guest's. A revoked connection keeps its
-        history. At most 200 rows are kept per connection. Rows aged 30 days
+        history. When a connection limited to a project worked is its owner's
+        alone to read: anyone else gets the names and results without
+        `calledAtMs`, after it is revoked too (ADR-0236). At most 200 rows are kept per connection. Rows aged 30 days
         disappear from reads immediately and are deleted in retention batches.
         These diagnostics are best effort. After 240 recording attempts
         per connection in a rolling hour on this server, calls continue without
@@ -6455,7 +6457,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, moved or cancelled. Or `project_archived`, `client_request_id_used`.'
+          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, given to another taker, moved or cancelled. This request hands nothing on and its note is not kept. An earlier one that got no answer may have done both: sent again with its own `clientRequestId`, it tells. Otherwise take the item again and, at the same stage, send the same note. Or `project_archived`, `client_request_id_used`.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7701,6 +7703,44 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: Not an active human workspace member, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/agent-owner-notifications/{notificationId}/read:
+    post:
+      tags: [agents]
+      operationId: readAgentOwnerNotification
+      summary: Record that the recipient has seen one of their agent owner notifications.
+      description: >
+        ADR-0162 증보 18 IV7 (#8079). The recipient's own full app session only. The first call sets
+        `readAtMs`, and it never changes after that: calling again gives the same answer and writes
+        nothing. The first call also sends one `agent.owner_notified` frame, ids only, on the
+        recipient's personal channel, so their other devices read the list again.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: notificationId
+          in: path
+          required: true
+          description: The `id` of an `AgentOwnerNotification` addressed to the caller.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Read, now or before.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active human workspace member in a full app session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The caller has no such notification. Another person's gets the same answer.
           content:
             application/json:
               schema:
@@ -20302,6 +20342,13 @@ paths:
         It sends only the path. The item's channel must be inside the token's
         restriction and the caller must still belong to it. The unread item
         count respects the same channel restriction.
+
+
+        In a full human session the id of a project the caller is in, and that
+        is not archived, clears its `joined` row of `workArrivalsPending`
+        (ADR-0236 addendum `#work-arrivals`); `readAt` is then the time of the
+        answer and is kept nowhere. On every other credential, and for every
+        other project, it is the 404 of an unknown id.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -28927,7 +28974,9 @@ components:
           format: int64
           description: >
             A card's expiry, or a login session's live refresh half's (30 days idle
-            or the session's cap, whichever comes first).
+            or the session's cap, whichever comes first). On someone else's login session to a
+            project it is `lineageExpiresAtMs`: the idle one moves whenever the session works
+            (ADR-0236 D8).
         lineageExpiresAtMs:
           type: integer
           format: int64
@@ -28958,7 +29007,7 @@ components:
     DevCredentialCall:
       type: object
       additionalProperties: false
-      required: [name, result, calledAtMs]
+      required: [name, result]
       properties:
         name:
           type: string
@@ -28976,7 +29025,9 @@ components:
         calledAtMs:
           type: integer
           format: int64
-          description: Unix time in milliseconds when the result was recorded.
+          description: >
+            Unix time in milliseconds when the result was recorded. Absent on every row when the
+            connection is limited to a project and is not the caller's own (ADR-0236).
 
     RevokeDevCredentialResponse:
       type: object
@@ -31053,7 +31104,7 @@ components:
       type: object
       description: >
         A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
-      required: [textVersion, held, blocked, needs, assigneeAccepted]
+      required: [textVersion, held, blocked, needs, assigneeAccepted, assigneeAvailable, byHand]
       properties:
         textVersion: {type: string, description: 'Which title and description this answer carries. Accepting sends it back.'}
         stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
@@ -31079,6 +31130,8 @@ components:
               number: {type: integer, format: int64}
               state: {type: string, enum: [open, done, cancelled], description: 'Only `done` lets the item start.'}
         assigneeAccepted: {type: boolean, description: 'The assignee took what someone else gave them or rewrote.'}
+        assigneeAvailable: {type: boolean, description: 'False when the assignee left the project, is suspended or a guest: nobody''s tool may take the item.'}
+        byHand: {type: boolean, description: 'The assignee moved the item to this agent stage in the app and no tool has held the stage since: they are doing it themselves.'}
     TakeWorkItemRequest:
       type: object
       additionalProperties: false
@@ -32276,6 +32329,14 @@ components:
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
         readAtMs: {type: integer, format: int64}
+        inviteId:
+          type: string
+          format: uuid
+          description: The invite the notice is about. On `invite_entered` and `invite_reused` only.
+        channelId:
+          type: string
+          format: uuid
+          description: The channel that invite opened. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string
@@ -41170,6 +41231,45 @@ components:
             Work items waiting for this person's own confirmation, oldest first (ADR-0236 D10, #8191). First
             page of a full human session only; omitted when empty and on every other credential.
           items: {$ref: "#/components/schemas/WorkConfirmationInboxItem"}
+        workArrivalsPending:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: >
+            What came to this person and still waits (ADR-0236 addendum `#work-arrivals`, #8202): work someone
+            gave them, work someone returned to them, a project someone put them in. The work newest first,
+            then the projects newest first. First page of a full human session only; omitted when empty and on
+            every other credential. Counted in neither `todoCount` nor `unreadCount`, and `read-all` leaves it.
+          items: {$ref: "#/components/schemas/WorkArrivalInboxItem"}
+
+    WorkArrivalInboxItem:
+      type: object
+      additionalProperties: false
+      description: >
+        One row per work item at most, and none while the item waits for this person's own confirmation
+        (`workConfirmationsPending`). It goes by itself: `assigned` when accepted, `returned` when the item moves
+        on or a tool takes it, `joined` when the project is opened (`PUT …/inbox/{projectId}/read`). No time is
+        in it. A client neither draws nor counts a `kind` it does not know.
+      required: [kind, projectId, projectName]
+      properties:
+        kind: {type: string, enum: [assigned, returned, joined]}
+        projectId: {type: string, format: uuid}
+        projectName: {type: string}
+        byMemberId:
+          type: string
+          format: uuid
+          description: Who gave it, rewrote it, returned it or put the person in; absent when that is not known.
+        number: {type: integer, format: int64, description: The work item; absent on `joined`.}
+        title: {type: string, description: Absent on `joined`.}
+        reason: {type: string, description: Why it was returned; absent when its words were taken out.}
+        hasDescription:
+          type: boolean
+          description: Present, `false` too, only while this person has not accepted the item.
+        textVersion:
+          type: string
+          description: >
+            What `POST …/work-items/{number}/assignee/accept` names. Present only when `hasDescription` is
+            `false`: words the row does not show are read on the item before they are accepted.
 
     WorkConfirmationInboxItem:
       type: object

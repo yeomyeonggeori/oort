@@ -670,6 +670,8 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 &context,
             );
         }
+        // Whatever key a copy of a message rides in, no invite leaves the server with it (#4965, #8079).
+        momo_wire::invite_link::mask_links_in(&mut event);
         let formatted = match format_delivery_body(target.format, &event) {
             Ok(formatted) => formatted,
             Err(error) => {
