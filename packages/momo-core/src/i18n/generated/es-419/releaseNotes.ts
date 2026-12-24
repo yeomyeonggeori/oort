@@ -1193,7 +1193,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workStepsChanged": [
     {
       "type": 0,
-      "value": "El trabajo de un proyecto avanza por Decidir, Crear, Revisar, Confirmar y Publicar, y puedes elegir quién toma cada etapa. En el teléfono, abre “Mi trabajo” en la barra inferior y responde ahí mismo."
+      "value": "El trabajo de un proyecto pasa de una persona a otra por etapas como Decidir, Crear y Revisar, y puedes elegir quién toma cada una. En el teléfono, abre “Mi trabajo” en la barra inferior y responde ahí mismo."
     }
   ],
   "releaseNotes.v0152.workStepsTitle": [

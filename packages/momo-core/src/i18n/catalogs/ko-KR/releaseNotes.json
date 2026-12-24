@@ -448,7 +448,7 @@
   "releaseNotes.v0151.lookLine2": "폰에서 나에게 보내는 대화에 비어 있던 얼굴이 채워졌어요.",
   "releaseNotes.v0152.summary": "업무를 프로젝트로 묶어 단계마다 맡기고 확인해요. 폰의 첫 화면은 사람과 채널 두 칸이 되고, 쓰던 에이전트도 글 하나로 데려와요.",
   "releaseNotes.v0152.workStepsTitle": "업무를 맡기고, 확인하고, 넘겨요",
-  "releaseNotes.v0152.workStepsChanged": "프로젝트에 넣은 업무는 정하기, 만들기, 검토, 확인, 출시 차례로 넘어가고, 단계마다 맡는 쪽을 정해 둘 수 있어요. 폰에서는 아래쪽 「내 업무」에서 보고 바로 답해요.",
+  "releaseNotes.v0152.workStepsChanged": "프로젝트의 업무는 정하기, 만들기, 검토처럼 단계를 따라 다음 사람에게 넘어가요. 단계마다 맡는 사람을 정해 둘 수 있고, 폰에서는 아래쪽 「내 업무」에서 보고 바로 답해요.",
   "releaseNotes.v0152.workStepsTryIt": "데스크탑 왼쪽 메뉴의 「업무」에서 「새 프로젝트」를 눌러 보세요. 서버에서 업무를 켜 두어야 보여요.",
   "releaseNotes.v0152.workArrivesTitle": "나에게 온 업무가 인박스 맨 위에 서요",
   "releaseNotes.v0152.workArrivesChanged": "업무를 맡았을 때, 수정 요청으로 되돌아왔을 때, 프로젝트에 들어갔을 때 알려요. 설명이 있으면 그 자리에서 읽고 받아요.",

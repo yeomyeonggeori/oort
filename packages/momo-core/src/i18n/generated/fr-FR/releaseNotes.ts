@@ -1193,7 +1193,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workStepsChanged": [
     {
       "type": 0,
-      "value": "Le travail ajouté à un projet passe par Décider, Réaliser, Relire, Confirmer et Publier, et vous choisissez qui prend chaque étape. Sur téléphone, ouvrez « Mon travail » dans la barre du bas et répondez sur place."
+      "value": "Dans un projet, le travail passe d’une personne à l’autre par des étapes comme Décider, Réaliser et Relire, et vous choisissez qui prend chacune. Sur téléphone, ouvrez « Mon travail » dans la barre du bas et répondez sur place."
     }
   ],
   "releaseNotes.v0152.workStepsTitle": [

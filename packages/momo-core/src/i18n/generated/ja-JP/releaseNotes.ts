@@ -1193,7 +1193,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workStepsChanged": [
     {
       "type": 0,
-      "value": "プロジェクトに入れた業務は、決める、作る、レビュー、確認、リリースの順に進み、段階ごとに担当を決めておけます。スマホでは下の「自分の業務」で見て、その場で答えられます。"
+      "value": "プロジェクトの業務は、決める、作る、レビューのような段階に沿って次の人へ渡ります。段階ごとに担当する人を決めておけて、スマホでは下の「自分の業務」で見てその場で答えられます。"
     }
   ],
   "releaseNotes.v0152.workStepsTitle": [

@@ -2843,7 +2843,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workStepsChanged": [
     {
       "type": 0,
-      "value": "Work you add to a project moves through Decide, Build, Review, Confirm and Release, and you can choose who takes each step. On your phone, open “My work” in the bottom bar and answer right there."
+      "value": "Work in a project moves from person to person through steps such as Decide, Build and Review, and you can choose who takes each step. On your phone, open “My work” in the bottom bar and answer right there."
     }
   ],
   "releaseNotes.v0152.workStepsTitle": [

@@ -173,7 +173,7 @@
   "releaseNotes.v0151.lookLine2": "Sur téléphone, la conversation avec vous-même n’a plus de visage vide.",
   "releaseNotes.v0152.summary": "Regroupez le travail en projets, puis confiez-le et validez-le étape par étape. Sur téléphone, le premier écran réunit Personnes et Canaux, et un seul message fait venir l’agent que vous utilisez déjà.",
   "releaseNotes.v0152.workStepsTitle": "Confiez le travail, validez-le, passez-le au suivant",
-  "releaseNotes.v0152.workStepsChanged": "Le travail ajouté à un projet passe par Décider, Réaliser, Relire, Confirmer et Publier, et vous choisissez qui prend chaque étape. Sur téléphone, ouvrez « Mon travail » dans la barre du bas et répondez sur place.",
+  "releaseNotes.v0152.workStepsChanged": "Dans un projet, le travail passe d’une personne à l’autre par des étapes comme Décider, Réaliser et Relire, et vous choisissez qui prend chacune. Sur téléphone, ouvrez « Mon travail » dans la barre du bas et répondez sur place.",
   "releaseNotes.v0152.workStepsTryIt": "Sur ordinateur, ouvrez « Travail » dans le menu de gauche et choisissez « Nouveau projet ». Il apparaît seulement si le travail est activé sur votre serveur.",
   "releaseNotes.v0152.workArrivesTitle": "Le travail qui vous arrive se place en haut de la boîte de réception",
   "releaseNotes.v0152.workArrivesChanged": "Vous êtes prévenu quand un travail vous est confié, quand il revient avec des modifications demandées et quand vous rejoignez un projet. S’il a une description, vous pouvez la lire et accepter sur place.",

@@ -2843,7 +2843,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workStepsChanged": [
     {
       "type": 0,
-      "value": "프로젝트에 넣은 업무는 정하기, 만들기, 검토, 확인, 출시 차례로 넘어가고, 단계마다 맡는 쪽을 정해 둘 수 있어요. 폰에서는 아래쪽 「내 업무」에서 보고 바로 답해요."
+      "value": "프로젝트의 업무는 정하기, 만들기, 검토처럼 단계를 따라 다음 사람에게 넘어가요. 단계마다 맡는 사람을 정해 둘 수 있고, 폰에서는 아래쪽 「내 업무」에서 보고 바로 답해요."
     }
   ],
   "releaseNotes.v0152.workStepsTitle": [

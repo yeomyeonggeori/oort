@@ -173,7 +173,7 @@
   "releaseNotes.v0151.lookLine2": "在手机上，发给自己的对话不再是空白头像。",
   "releaseNotes.v0152.summary": "把工作项归入项目，按阶段交办和确认。手机的首个界面分为成员和频道两栏，一段文字就能把你在用的智能体请进来。",
   "releaseNotes.v0152.workStepsTitle": "交办工作项，确认后再传给下一位",
-  "releaseNotes.v0152.workStepsChanged": "放进项目的工作项会依次经过确定、制作、审阅、确认、发布，每个阶段都能指定由谁负责。在手机上，打开底部的“我的工作”就能查看并当场回复。",
+  "releaseNotes.v0152.workStepsChanged": "项目里的工作项会按确定、制作、审阅这样的阶段交给下一个人，每个阶段都能指定由谁负责。在手机上，打开底部的“我的工作”就能查看并当场回复。",
   "releaseNotes.v0152.workStepsTryIt": "在桌面端左侧菜单的“工作项”里点“新建项目”试试。服务器开启工作项后才会显示。",
   "releaseNotes.v0152.workArrivesTitle": "分给你的工作项排在收件箱最上面",
   "releaseNotes.v0152.workArrivesChanged": "有工作项交给你、被要求修改后退回，或你加入项目时，都会提醒你。有说明的话，可以当场读完再接受。",

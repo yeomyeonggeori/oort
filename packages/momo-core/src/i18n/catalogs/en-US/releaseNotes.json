@@ -448,7 +448,7 @@
   "releaseNotes.v0151.lookLine2": "On the phone, the conversation with yourself no longer has an empty face.",
   "releaseNotes.v0152.summary": "Group work into projects, then hand it over and check it step by step. The phone’s first screen is now People and Channels, and one message brings in an agent you already use.",
   "releaseNotes.v0152.workStepsTitle": "Hand work over, check it and pass it on",
-  "releaseNotes.v0152.workStepsChanged": "Work you add to a project moves through Decide, Build, Review, Confirm and Release, and you can choose who takes each step. On your phone, open “My work” in the bottom bar and answer right there.",
+  "releaseNotes.v0152.workStepsChanged": "Work in a project moves from person to person through steps such as Decide, Build and Review, and you can choose who takes each step. On your phone, open “My work” in the bottom bar and answer right there.",
   "releaseNotes.v0152.workStepsTryIt": "On desktop, open “Work” in the left menu and choose “New project”. It appears only when work is turned on for your server.",
   "releaseNotes.v0152.workArrivesTitle": "Work that comes to you sits at the top of the Inbox",
   "releaseNotes.v0152.workArrivesChanged": "You hear about it when work is assigned to you, when it comes back with changes requested, and when you join a project. If it has a description, you can read it and accept right there.",

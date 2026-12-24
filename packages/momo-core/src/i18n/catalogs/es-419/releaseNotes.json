@@ -173,7 +173,7 @@
   "releaseNotes.v0151.lookLine2": "En el teléfono, la conversación contigo ya no muestra una cara vacía.",
   "releaseNotes.v0152.summary": "Agrupa el trabajo en proyectos y entrégalo y confírmalo etapa por etapa. La primera pantalla del teléfono ahora tiene Personas y Canales, y un solo mensaje trae al agente que ya usas.",
   "releaseNotes.v0152.workStepsTitle": "Entrega el trabajo, confírmalo y pásalo",
-  "releaseNotes.v0152.workStepsChanged": "El trabajo de un proyecto avanza por Decidir, Crear, Revisar, Confirmar y Publicar, y puedes elegir quién toma cada etapa. En el teléfono, abre “Mi trabajo” en la barra inferior y responde ahí mismo.",
+  "releaseNotes.v0152.workStepsChanged": "El trabajo de un proyecto pasa de una persona a otra por etapas como Decidir, Crear y Revisar, y puedes elegir quién toma cada una. En el teléfono, abre “Mi trabajo” en la barra inferior y responde ahí mismo.",
   "releaseNotes.v0152.workStepsTryIt": "En el escritorio, abre “Trabajo” en el menú izquierdo y elige “Nuevo proyecto”. Aparece solo si el servidor tiene activado el trabajo.",
   "releaseNotes.v0152.workArrivesTitle": "El trabajo que te llega queda arriba en la bandeja de entrada",
   "releaseNotes.v0152.workArrivesChanged": "Te avisa cuando te asignan trabajo, cuando vuelve con cambios pedidos y cuando entras en un proyecto. Si tiene descripción, puedes leerla y aceptar ahí mismo.",

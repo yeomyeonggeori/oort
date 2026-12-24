@@ -1193,7 +1193,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workStepsChanged": [
     {
       "type": 0,
-      "value": "放进项目的工作项会依次经过确定、制作、审阅、确认、发布，每个阶段都能指定由谁负责。在手机上，打开底部的“我的工作”就能查看并当场回复。"
+      "value": "项目里的工作项会按确定、制作、审阅这样的阶段交给下一个人，每个阶段都能指定由谁负责。在手机上，打开底部的“我的工作”就能查看并当场回复。"
     }
   ],
   "releaseNotes.v0152.workStepsTitle": [
