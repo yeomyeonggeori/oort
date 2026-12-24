@@ -34,5 +34,7 @@
   "attachments.mediaList.saveStopped": "Guardado detenido",
   "attachments.mediaList.limitCount": "Puedes seleccionar hasta {max, number} elementos a la vez",
   "attachments.mediaList.limitBytes": "Puedes seleccionar hasta 300MB a la vez",
-  "attachments.mediaList.tileOrder": "Seleccionado n.º {order, number}"
+  "attachments.mediaList.tileOrder": "Seleccionado n.º {order, number}",
+  "attachments.themeCard.applied": "Aplicado",
+  "attachments.themeCard.tryingOnFoot": "Probando · Quedan {remaining} · Solo en este dispositivo"
 }
