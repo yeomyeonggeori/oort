@@ -198,7 +198,7 @@ function Menu({
             testID={`${confirmPrefix}-leave-confirm`}
             confirmArmMs={CONFIRM_ARM_MS}
             headline={formatMessage('timeline.channelLeave.title')}
-            detail={formatMessage(LEAVE_DETAIL[channelLeaveConfirmBodyKey(confirm.channelKind, confirm.browseListed)])}
+            detail={formatMessage(LEAVE_DETAIL[channelLeaveConfirmBodyKey(confirm.channelKind, confirm.browseListed, confirm.selfRole)])}
             error={confirm.error}
             errorTestID={`${confirmPrefix}-leave-error`}
             confirmLabel={formatMessage('timeline.channelLeave.confirm')}
