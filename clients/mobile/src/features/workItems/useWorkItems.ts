@@ -3,12 +3,14 @@ import type {Project} from '@momo/core/features/projects/model';
 import {groupMyWork} from '@momo/core/features/projects/work';
 import type {WorkItem} from '@momo/core/features/workItems/model';
 import {idKey, memberFor} from '@momo/core/features/workspace/directory';
+import {uuidEq} from '@momo/core/lib/api';
 import {useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef} from 'react';
 
 import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
 import {useSession} from '../../session/useSession';
 import {knownServer, rememberServer} from '../../storage/knownServer';
+import {useWorkConfirmations} from '../inbox/useWorkConfirmations';
 import {BOARD_POLL_MS} from '../work/teamBoard/useTeamBoard';
 import {useDirectory} from '../workspace/queries';
 
@@ -83,11 +85,21 @@ export type WorkTab = 'on' | 'off' | 'pending';
  *
  * 답이 오기 전에는 지난번 답으로 시작한다(`storage/knownServer.ts`) — 켤 때마다 칸이 끼어들며 단추가 옆으로 움직이지 않게. 읽기가 실패한 것도
  * 「아직 모른다」이다: 「없다」로 읽으면 칸이 사라졌다 돌아오며 두 번 움직인다.
+ *
+ * 인박스가 「들어왔다」고 한 프로젝트가 목록에 없으면 목록이 낡은 것이라 다시 묻는다. 앱을 열어 둔 사이에 서버가 기능을 켜고 나를 처음
+ * 프로젝트에 넣으면 그렇다: 묻지 않으면 칸이 없어서 그 줄을 눌러도 갈 곳이 없다.
  */
 export function useWorkTab(): WorkTab {
   const {workspaceId, member} = useSession();
   const projects = useProjectList();
   const roster = useDirectory(workspaceId);
+  const {arrivals} = useWorkConfirmations();
+  const client = useQueryClient();
+  const settled = projects.denied || projects.data !== undefined;
+  const unlisted = settled ? arrivals.find(row => row.kind === 'joined' && !projects.data?.some(project => uuidEq(project.id, row.projectId)))?.projectId : undefined;
+  useEffect(() => {
+    if (unlisted !== undefined) void client.invalidateQueries({queryKey: projectQueryKeys.list(workspaceId)});
+  }, [client, workspaceId, unlisted]);
   const guest = memberFor(roster.directory, member.id)?.role === 'guest';
   // 서버는 게스트에게도 빈 목록을 준다. 명부가 게스트가 아니라고 하기 전에는 빈 목록만으로 정하지 않는다.
   const known = projects.data !== undefined && (projects.data.length > 0 || roster.data !== undefined);

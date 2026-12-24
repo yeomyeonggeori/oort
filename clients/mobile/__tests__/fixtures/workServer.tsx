@@ -36,11 +36,15 @@ export interface WorkWorld {
   choices: Wire[];
   links: Wire[];
   confirmations: Wire[];
+  /** 나에게 온 업무. 실제 서버처럼 비면 칸이 아예 없다. */
+  arrivals: Wire[];
   guest: boolean;
   /** 이 서버가 아는 보기. 옛 서버는 `mine`만 안다. */
   views: string[];
   /** 길의 끝(`/steps` …) → 그 읽기의 실패. */
   broken: Record<string, number>;
+  /** 인박스의 답을 이것이 끝날 때까지 붙들어 둔다. */
+  slowInbox?: Promise<unknown>;
   /** 이 끝을 가진 읽기는 `release` 를 부를 때까지 답하지 않는다. */
   hold?: string;
   release?: () => void;
@@ -92,7 +96,7 @@ export function world(over: Partial<WorkWorld> = {}): WorkWorld {
       step(2),
       step(1, {actor: 'person', holderMemberId: undefined, reviewerMemberId: ME, endedByMemberId: ME, agentReport: false, endedAtMs: Date.UTC(2026, 11, 20, 3)}),
     ],
-    needs: [], choices: [], links: [], confirmations: [], guest: false, views: ['mine', 'mine_or_confirm'], broken: {}, writes: [], reads: [],
+    needs: [], choices: [], links: [], confirmations: [], arrivals: [], guest: false, views: ['mine', 'mine_or_confirm'], broken: {}, writes: [], reads: [],
     ...over,
   };
 }
@@ -109,6 +113,13 @@ export const refuse = (status: number, code: string) => jsonResponse(status, {er
 
 /** 서버가 답한 뒤의 업무: 확인을 통과하면 다음 단계를 에이전트가 기다린다. */
 function settleWrite(state: WorkWorld, write: Write): Response {
+  const seen = /\/inbox\/([^/]+)\/read$/.exec(write.path)?.[1];
+  if (seen !== undefined) {
+    const row = state.arrivals.find(one => one.kind === 'joined' && one.projectId === seen);
+    if (row === undefined) return refuse(404, 'not_found');
+    state.arrivals = state.arrivals.filter(one => one !== row);
+    return jsonResponse(200, {id: seen, readAt: new Date(0).toISOString(), unreadCount: 0});
+  }
   const number = Number(/work-items\/(\d+)/.exec(write.path)?.[1]);
   const at = state.items.findIndex(one => one.number === number);
   const now = state.items[at];
@@ -127,6 +138,9 @@ function settleWrite(state: WorkWorld, write: Write): Response {
     // 본 글의 판이 지금의 글이 아니면 받지 않은 것이다.
     if (write.body?.textVersion !== was.textVersion) return refuse(409, 'work_item_text_changed');
     next = {...now, flow: {...was, assigneeAccepted: true}};
+    // 맡음은 걷히고, 되돌아옴은 받을 것만 빠진 채 남는다.
+    state.arrivals = state.arrivals.flatMap(({hasDescription, textVersion, ...row}) =>
+      row.number !== number ? [{...row, hasDescription, textVersion}] : row.kind === 'returned' ? [row] : []);
   } else if (write.path.endsWith('/next')) {
     next = {...now, flow: flow({stageId: stageId(1), stepId: 'step-5', reviewerMemberId: undefined})};
   } else if (write.path.endsWith('/release')) {
@@ -164,7 +178,7 @@ function read(state: WorkWorld, url: URL): Response {
   if (pathname.endsWith('/conversations/latest')) {
     return jsonResponse(200, {conversations: [{channelId: 'ch-1', lastMessage: {id: 'm-1', seq: 1, authorMemberId: LEAD, createdAtMs: 1, type: 'text', text: '점심 뒤에 봐요', edited: false}}]});
   }
-  if (pathname.endsWith('/inbox')) return jsonResponse(200, {items: [], nextCursor: null, unreadCount: 0, workConfirmationsPending: state.confirmations});
+  if (pathname.endsWith('/inbox')) return jsonResponse(200, {items: [], nextCursor: null, unreadCount: 0, workConfirmationsPending: state.confirmations, ...(state.arrivals.length > 0 ? {workArrivalsPending: state.arrivals} : {})});
   if (pathname.includes('/approvals')) return jsonResponse(200, {approvals: []});
   if (pathname.includes('/read-state')) return jsonResponse(200, {read_states: []});
   if (pathname.includes('/work-sessions/shared')) return jsonResponse(200, {sessions: [], nextCursor: null});
@@ -184,8 +198,9 @@ export function serve(state: WorkWorld): jest.Mock {
   return installFetch(async (address, init) => {
     const url = new URL(address);
     const method = init?.method ?? 'GET';
-    if (method === 'GET' || !url.pathname.includes('/work-items')) {
+    if (method === 'GET' || !/\/work-items|\/inbox\/[^/]+\/read$/.test(url.pathname)) {
       state.reads.push(url.pathname + url.search);
+      if (url.pathname.endsWith('/inbox')) await state.slowInbox;
       if (state.hold !== undefined && url.pathname.endsWith(state.hold)) await gate;
       return read(state, url);
     }

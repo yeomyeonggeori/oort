@@ -1,4 +1,5 @@
-import {projectQueryKeys} from '@momo/core/features/projects/api';
+import {withTaken} from '@momo/core/features/inbox/workArrivals';
+import {projectQueryKeys, type WorkWaiting} from '@momo/core/features/projects/api';
 import {cameLate, MOVE_SETTLES, moveFailureKey, type MoveKind, type Settled} from '@momo/core/features/projects/words';
 import {workItemQueryKeys} from '@momo/core/features/workItems/api';
 import type {WorkItem} from '@momo/core/features/workItems/model';
@@ -71,6 +72,11 @@ export function useWorkMoves(workspaceId: string, number: number, projectId: str
     try {
       const saved = await call();
       if (stepId !== undefined) spent.current.add(stepId);
+      // 인박스의 줄과 수는 다시 읽는 답을 기다리지 않는다. 목록이 온 때는 그대로 둔다: 서버의 답이 아니다.
+      if (kind === 'take') {
+        const queryKey = projectQueryKeys.confirmations(workspaceId);
+        client.setQueryData<WorkWaiting>(queryKey, was => was && withTaken(was, [number]), {updatedAt: client.getQueryState(queryKey)?.dataUpdatedAt});
+      }
       if (saved !== null) {
         const queryKey = workItemQueryKeys.one(workspaceId, number);
         await client.cancelQueries({queryKey, exact: true});

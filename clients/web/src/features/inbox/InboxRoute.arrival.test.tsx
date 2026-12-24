@@ -90,7 +90,7 @@ vi.mock("@/features/common/useOffline", () => ({ useOffline: () => false }));
 vi.mock("@/features/reminders/useReminders", () => ({
   useReminders: () => ({ isLoading: false, isError: false, data: { reminders: [] }, dataUpdatedAt: 1, refetch: () => undefined }),
 }));
-vi.mock("./useWorkConfirmations", () => ({ useWorkConfirmations: () => ({ rows: [], failed: false }) }));
+vi.mock("./useWorkConfirmations", () => ({ useWorkConfirmations: () => ({ rows: [], arrivals: [], readAt: 0, isPending: false, isError: false, refetch: () => undefined }) }));
 vi.mock("./workConfirmMoves", () => ({ useWorkConfirmMoves: () => ({}) }));
 const markAll = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("./useMailbox", () => ({

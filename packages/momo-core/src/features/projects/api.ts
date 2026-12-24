@@ -1,5 +1,5 @@
-import { ApiError, authedRequest, fetchInbox, isInboxAbsent } from "../../lib/api";
-import type { ServerWorkConfirmation } from "../inbox/serverInbox";
+import { ApiError, authedRequest, fetchInbox, isInboxAbsent, markInboxItemRead } from "../../lib/api";
+import type { ServerWorkArrival, ServerWorkConfirmation } from "../inbox/serverInbox";
 import { num, record, str } from "../../lib/wire";
 import { listWorkItems, workItemQueryKeys } from "../workItems/api";
 import type { WorkItem } from "../workItems/model";
@@ -35,7 +35,7 @@ function projects(workspaceId: string): string {
 export const projectQueryKeys = {
   all: (ws: string) => ["projects", ws] as const,
   list: (ws: string) => ["projects", ws, "list"] as const,
-  /** 내 확인을 기다리는 업무. 정본은 인박스(`GET …/inbox`)이고, 단계를 움직이면 함께 다시 읽도록 이 밑에 둔다. */
+  /** 내 확인을 기다리는 업무와 나에게 온 업무(`WorkWaiting`). 정본은 인박스(`GET …/inbox`)이고, 단계를 움직이면 함께 다시 읽도록 이 밑에 둔다. */
   confirmations: (ws: string) => ["projects", ws, "confirmations"] as const,
   ones: (ws: string) => ["projects", ws, "one"] as const,
   one: (ws: string, id: string) => ["projects", ws, "one", id.toLowerCase()] as const,
@@ -162,14 +162,28 @@ export function listMyWork(workspaceId: string): Promise<WorkItem[]> {
   });
 }
 
-/** 내 확인을 기다리는 업무, 오래 기다린 것부터. 인박스가 없는 옛 서버와 프로젝트 기능이 꺼진 서버에서는 빈 목록이다. */
-export async function listWorkConfirmations(workspaceId: string): Promise<ServerWorkConfirmation[]> {
+/** 인박스의 「결정 대기」에 서는 업무. */
+export interface WorkWaiting {
+  /** 내 확인을 기다리는 업무, 오래 기다린 것부터. */
+  confirmations: ServerWorkConfirmation[];
+  /** 나에게 온 업무: 맡음과 되돌아옴이 새것부터, 그 뒤에 들어간 프로젝트. */
+  arrivals: ServerWorkArrival[];
+}
+
+/** 둘을 **한 응답에서** 꺼낸다. 인박스가 없는 옛 서버와 프로젝트 기능이 꺼진 서버에서는 둘 다 빈 목록이다. */
+export async function listWorkWaiting(workspaceId: string): Promise<WorkWaiting> {
   try {
-    return (await fetchInbox(workspaceId, { limit: 1 })).workConfirmations ?? [];
+    const page = await fetchInbox(workspaceId, { limit: 1 });
+    return { confirmations: page.workConfirmations ?? [], arrivals: page.workArrivals ?? [] };
   } catch (error) {
-    if (isInboxAbsent(error)) return [];
+    if (isInboxAbsent(error)) return { confirmations: [], arrivals: [] };
     throw error;
   }
+}
+
+/** 들어간 프로젝트를 열어 보았다. 인박스의 「읽음」 길에 프로젝트 ID를 보낸다. 이제 볼 수 없거나 보관했으면 404다: 부르는 쪽은 어느 쪽이든 다시 읽는다. */
+export async function markProjectSeen(workspaceId: string, projectId: string): Promise<void> {
+  await markInboxItemRead(workspaceId, projectId);
 }
 
 /** 끝난 업무(취소한 것은 뺀다). 덩어리의 진척을 세는 자리라 끝까지 읽은 뒤에만 답한다. */

@@ -687,6 +687,18 @@ export const catalog: MessageCatalog = {
       "value": "Aún no se sabe quién lo tiene"
     }
   ],
+  "workItems.flow.joined": [
+    {
+      "type": 0,
+      "value": "Te agregaron a este proyecto"
+    }
+  ],
+  "workItems.flow.look": [
+    {
+      "type": 0,
+      "value": "Abrir"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -933,6 +945,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se pudo enviar"
+    }
+  ],
+  "workItems.flow.sentBack": [
+    {
+      "type": 0,
+      "value": "Te pidieron cambios"
     }
   ],
   "workItems.flow.steersOnly": [

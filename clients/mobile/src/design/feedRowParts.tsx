@@ -37,6 +37,7 @@ import {
 } from './icons/feedRowIcons';
 import {useKeyboardAppearance, usePalette, useStyles} from './theme';
 import {
+  BUTTON,
   FEED_ROW,
   font,
   homeLook,
@@ -588,7 +589,10 @@ export function FeedListRow({
   previewOutcome,
   previewLines = 1,
   unread = false,
+  strong = unread,
   chevron = false,
+  titleLines,
+  aside,
   actions,
   footnote,
   trailingAction,
@@ -616,7 +620,16 @@ export function FeedListRow({
   previewOutcome?: FeedPreviewOutcome;
   previewLines?: 1 | 2;
   unread?: boolean;
+  /** 굵은 이름과 진한 본문만 쓴다. 할 일의 줄이라 안 읽음 점은 없다. */
+  strong?: boolean;
   chevron?: boolean;
+  /** 이름이 설 줄 수. 0이면 다 보인다. 주면 출처가 제 폭을 지키고 이름이 줄을 바꾼다. */
+  titleLines?: number;
+  /**
+   * 이름 줄 아래 오른쪽 끝에 서는 단추(시안 `.wn-two`). `null`이면 자리만 지켜, 단추가 사라져도 줄의 높이가 그대로다. 줄을 누르는 면은 글과 단추의
+   * **밑에** 따로 깔린다: 단추가 누르는 면 안에 있으면 VoiceOver가 한 덩어리로 읽어 단추에 닿지 못한다. 큰 글자에서는 쓰지 않는다(`actions`).
+   */
+  aside?: React.ReactNode;
   actions?: React.ReactNode;
   footnote?: React.ReactNode;
   trailingAction?: React.ReactNode;
@@ -654,10 +667,10 @@ export function FeedListRow({
       return (
         <Text
           lineBreakStrategyIOS="hangul-word"
-          numberOfLines={largeType ? 2 : 1}
+          numberOfLines={titleLines ?? (largeType ? 2 : 1)}
           style={[
             largeType ? styles.titleStacked : styles.title,
-            unread && styles.titleUnread,
+            strong && styles.titleUnread,
           ]}
           testID={titleTestID}>
           {title}
@@ -694,7 +707,7 @@ export function FeedListRow({
         <Text
           lineBreakStrategyIOS="hangul-word"
           numberOfLines={largeType ? undefined : 1}
-          style={largeType ? styles.sourceStacked : styles.source}
+          style={largeType ? styles.sourceStacked : titleLines === undefined ? styles.source : styles.sourceKept}
           testID={resolvedSourceTestID}>
           {source}
         </Text>
@@ -730,7 +743,7 @@ export function FeedListRow({
           <Text
             lineBreakStrategyIOS="hangul-word"
             numberOfLines={largeType ? previewLines + 1 : previewLines}
-            style={[styles.preview, unread && styles.previewUnread]}
+            style={[styles.preview, strong && styles.previewUnread]}
             testID={previewTestID}>
             {hasLeadingOutcome ? (
               <>
@@ -768,22 +781,24 @@ export function FeedListRow({
     );
   };
 
-  const body = (
-    <View style={styles.body}>
-      <View
-        style={largeType ? styles.row1Stacked : styles.row1}
-        testID={headTestID ?? 'feed-row-head'}>
-        {renderTitle()}
-        {renderSource()}
-        {time !== undefined && time !== '' ? (
-          <Text
-            numberOfLines={largeType ? undefined : 1}
-            style={largeType ? styles.timeStacked : styles.time}
-            testID={timeTestID ?? 'feed-row-time'}>
-            {time}
-          </Text>
-        ) : null}
-      </View>
+  const head = (
+    <View
+      style={largeType ? styles.row1Stacked : styles.row1}
+      testID={headTestID ?? 'feed-row-head'}>
+      {renderTitle()}
+      {renderSource()}
+      {time !== undefined && time !== '' ? (
+        <Text
+          numberOfLines={largeType ? undefined : 1}
+          style={largeType ? styles.timeStacked : styles.time}
+          testID={timeTestID ?? 'feed-row-time'}>
+          {time}
+        </Text>
+      ) : null}
+    </View>
+  );
+  const under = (
+    <>
       {renderPreview()}
       {!hasPreview && (unread || chevron) ? (
         <View style={styles.row1Trailing}>
@@ -804,10 +819,47 @@ export function FeedListRow({
         </View>
       ) : null}
       {hasFootnote ? <View style={styles.footnote}>{footnote}</View> : null}
+    </>
+  );
+  const body = (
+    <View style={styles.body}>
+      {head}
+      {under}
     </View>
   );
 
   const paddingStyle = inCard ? styles.padInCard : styles.padStandalone;
+
+  if (aside !== undefined) {
+    const words = {pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants'} as const;
+    return (
+      <View style={[styles.rowGroup, paddingStyle, (localPressed || forcedPressed) && styles.rowPressed]} testID={testID}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint}
+          disabled={onPress === undefined}
+          onPress={onPress}
+          onPressIn={() => setLocalPressed(true)}
+          onPressOut={() => setLocalPressed(false)}
+          style={StyleSheet.absoluteFill}
+          testID={pressTestID}
+        />
+        <View pointerEvents="box-none" style={styles.row}>
+          <View {...words}>
+            <FeedLead lead={lead} badge={badge} inCard={inCard} />
+          </View>
+          <View pointerEvents="box-none" style={styles.body}>
+            <View {...words}>{head}</View>
+            <View pointerEvents="box-none" style={styles.asideLine}>
+              <View {...words} style={styles.asideWords}>{under}</View>
+              {aside}
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   if (!hasNestedControls) {
     if (!onPress) {
@@ -1412,6 +1464,13 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
     },
+    sourceKept: {
+      flexShrink: 0,
+      maxWidth: FEED_ROW.sourceMaxWidth,
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
     sourceStacked: {
       fontSize: font.meta,
       lineHeight: line.meta,
@@ -1511,6 +1570,17 @@ const buildStyles = (color: Palette) =>
     },
     actionsStacked: {
       paddingLeft: 0,
+    },
+    asideLine: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: FEED_ROW.leadGap,
+      minHeight: BUTTON.smallHeight,
+    },
+    asideWords: {
+      flex: 1,
+      alignSelf: 'flex-start',
+      gap: FEED_ROW.bodyGap,
     },
     footnote: {
       marginTop: FEED_ROW.bodyGap,

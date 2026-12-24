@@ -366,12 +366,6 @@ export const catalog: MessageCatalog = {
       "value": "Choose an item on the left to open its conversation and reply input here."
     }
   ],
-  "inbox.empty.allDetail": [
-    {
-      "type": 0,
-      "value": "DMs, mentions, replies to your posts, and requests for permission appear here."
-    }
-  ],
   "inbox.empty.allHeadline": [
     {
       "type": 0,
@@ -444,12 +438,6 @@ export const catalog: MessageCatalog = {
       "value": "When someone mentions you, the important items appear here."
     }
   ],
-  "inbox.empty.phoneTaskHeadline": [
-    {
-      "type": 0,
-      "value": "There’s nothing to decide right now. Quiet is normal."
-    }
-  ],
   "inbox.empty.replyDetail": [
     {
       "type": 0,
@@ -460,12 +448,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "There are no replies to your posts."
-    }
-  ],
-  "inbox.empty.taskDetail": [
-    {
-      "type": 0,
-      "value": "Items appear here only when an agent needs a person's permission."
     }
   ],
   "inbox.empty.taskHeadline": [

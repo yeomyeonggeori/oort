@@ -31,6 +31,7 @@ import {ProjectWorkDetail} from '../features/workItemDetail/ProjectWorkDetail';
 import {useProjectDetail, useWorkItem, useWorkItemEvents} from '../features/workItemDetail/useWorkItemDetail';
 import {WorkItemDetailCards} from '../features/workItemDetail/WorkItemCards';
 import {WorkItemAssigneeSheet, WorkItemStatusSheet} from '../features/workItemDetail/WorkItemSheets';
+import {useProjectSeen} from '../features/workItems/useProjectSeen';
 import {useProjectList} from '../features/workItems/useWorkItems';
 import {useChannels, useDirectory} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
@@ -65,6 +66,7 @@ export default function WorkItemDetailScreen({
   const item = useWorkItem(workspaceId, number, active);
   const projectId = item.data?.projectId;
   const project = useProjectDetail(workspaceId, projectId);
+  useProjectSeen(projectId);
   const projects = useProjectList();
   const events = useWorkItemEvents(workspaceId, number, item.data != null && projectId === undefined);
   const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);

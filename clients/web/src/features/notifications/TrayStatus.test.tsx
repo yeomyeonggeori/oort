@@ -21,6 +21,7 @@ const hoisted = vi.hoisted(() => ({
   needsMe: 4,
   approvals: 0,
   panes: 0,
+  workArrivals: 0,
   readRows: [] as unknown[],
   refetchable: false,
   arrivals: [] as { id: string; read: boolean }[],
@@ -58,6 +59,7 @@ vi.mock("@/features/inbox/useNeedsMe", () => ({
   useNeedsMe: () => ({
     approvals: hoisted.approvals,
     panes: hoisted.panes,
+    arrivals: hoisted.workArrivals,
     mentions: 0,
     total: hoisted.needsMe,
   }),
@@ -168,6 +170,7 @@ beforeEach(() => {
   hoisted.needsMe = 4;
   hoisted.approvals = 0;
   hoisted.panes = 0;
+  hoisted.workArrivals = 0;
   hoisted.readRows = [];
   hoisted.refetchable = false;
   hoisted.arrivals = [];
@@ -340,7 +343,7 @@ describe("TrayStatus: 셸로 보내기 (#5193)", () => {
     });
   });
 
-  it("「모두 읽음 처리」는 읽을 채널이 있을 때만 켜지고, 남은 일 줄은 승인·응답 필요 칸이 있을 때만 붙는다 (#5195)", () => {
+  it("「모두 읽음 처리」는 읽을 채널이 있을 때만 켜지고, 남은 일 줄은 승인·응답 필요 칸·온 업무가 있을 때만 붙는다 (#5195 · #8202)", () => {
     mount();
     // 읽을 것도 남는 것도 없다: 항목은 꺼지고 줄이 없다.
     expect(lastStatus()).toMatchObject({ readAll: false, remaining: null });
@@ -362,6 +365,14 @@ describe("TrayStatus: 셸로 보내기 (#5193)", () => {
     hoisted.approvals = 1;
     render();
     expect(lastStatus().remaining).toBe("1 approval and 1 pane are still waiting for you");
+    // 온 업무만 남아도 점은 켜진다. 승인이나 칸이 함께 있으면 지금 문장 그대로다.
+    hoisted.workArrivals = 3;
+    render();
+    expect(lastStatus().remaining).toBe("1 approval and 1 pane are still waiting for you");
+    hoisted.approvals = 0;
+    hoisted.panes = 0;
+    render();
+    expect(lastStatus().remaining).toBe("3 to-dos are still waiting for you");
   });
 });
 

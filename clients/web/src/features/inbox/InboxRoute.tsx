@@ -66,6 +66,7 @@ import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
 import { useNeedsMe } from "./useNeedsMe";
+import { useWorkArrivals } from "./useWorkArrivals";
 import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/useInviteNotices";
 import { useWorkConfirmations } from "./useWorkConfirmations";
 import { useWorkConfirmMoves } from "./workConfirmMoves";
@@ -101,7 +102,7 @@ import type { LocaleService } from "@momo/core/i18n";
 // 컨트롤을 패널 안에 놓고, 결정의 답(영수증)을 한 줄로 말하는 일만 한다.
 // =============================================================================
 
-type EmptyCopy = { headline: string; detail: string };
+type EmptyCopy = { headline: string; detail?: string };
 
 /** 서버 투영은 읽은 것을 30일 남기고, 구 서버는 남기지 않는다. 빈 화면이 그 사실을 말한다. */
 function emptyCopyFor(
@@ -112,10 +113,7 @@ function emptyCopyFor(
   const server = source === "server";
   switch (filter) {
     case "all":
-      return {
-        headline: formatMessage("inbox.empty.allHeadline"),
-        detail: formatMessage("inbox.empty.allDetail"),
-      };
+      return { headline: formatMessage("inbox.empty.allHeadline") };
     case "unread":
       return {
         headline: formatMessage("inbox.empty.unreadHeadline"),
@@ -156,10 +154,7 @@ function emptyCopyFor(
             detail: formatMessage("inbox.empty.threadComposedDetail"),
           };
     case "task":
-      return {
-        headline: formatMessage("inbox.empty.taskHeadline"),
-        detail: formatMessage("inbox.empty.taskDetail"),
-      };
+      return { headline: formatMessage("inbox.empty.taskHeadline") };
   }
 }
 
@@ -501,7 +496,7 @@ export function InboxRoute() {
     ? {
         all: serverUnread,
         unread: serverUnread,
-        task: needs.approvals + needs.panes,
+        task: needs.approvals + needs.arrivals + needs.panes,
         reminders: reminderDueCount,
       }
     : {
@@ -510,7 +505,7 @@ export function InboxRoute() {
         mention: counts.mention,
         dm: counts.dm,
         thread: counts.thread,
-        task: needs.approvals + needs.panes,
+        task: needs.approvals + needs.arrivals + needs.panes,
         reminders: reminderDueCount,
       };
 
@@ -563,12 +558,14 @@ export function InboxRoute() {
     filter === "task" || filter === "all" ? projectedSignals : [];
   const hasVisibleSignals = visibleSignals.length > 0;
 
-  // 내 확인을 기다리는 업무(#8202)는 승인처럼 처리할 일이 섞이는 탭에 선다.
+  // 내 확인을 기다리는 업무와 나에게 온 업무(#8202)는 승인처럼 처리할 일이 섞이는 탭에 선다.
   const confirmations = useWorkConfirmations();
   const confirmationsHere = mailboxFilterHasTasks(filter);
   const visibleConfirmations = confirmationsHere ? confirmations.rows : [];
   const settledConfirmation = useCallback((text: string) => setNote({ tone: "neutral", text }), []);
   const confirmMoves = useWorkConfirmMoves(confirmations.rows, settledConfirmation);
+  const workArrivals = useWorkArrivals(confirmations.arrivals, confirmations.readAt, confirmationsHere && !listHidden, confirmMoves);
+  const hasVisibleWork = visibleConfirmations.length > 0 || workArrivals.shown.length > 0;
   const focusList = useCallback(() => {
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
@@ -664,7 +661,7 @@ export function InboxRoute() {
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
     arrivalRows.length > 0 ||
-    visibleConfirmations.length > 0;
+    hasVisibleWork;
   // 아직 모르거나 읽지 못한 것을 「비어 있어요」라고 하지 않는다.
   const loadingRows = mailbox.isLoading || (confirmationsHere && confirmations.isPending);
   const failedRows = mailbox.error || (confirmationsHere && confirmations.isError);
@@ -802,7 +799,7 @@ export function InboxRoute() {
                   }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals && visibleConfirmations.length === 0 ? (
+              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals && !hasVisibleWork ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -909,9 +906,11 @@ export function InboxRoute() {
                           </section>
                         );
                       })()}
-                      {visibleConfirmations.length > 0 && (
+                      {hasVisibleWork && (
                         <WorkConfirmSection
                           rows={visibleConfirmations}
+                          arrivals={workArrivals}
+                          whole={filter === "task"}
                           directory={context.directory}
                           moves={confirmMoves}
                           onLeft={focusList}
