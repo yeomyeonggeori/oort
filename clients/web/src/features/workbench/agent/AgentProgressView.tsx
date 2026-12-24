@@ -877,17 +877,17 @@ function PermissionCard({
       {armed === null ? (
         <div className="agent-perm-sticky-bottom flex flex-wrap items-center gap-2">
           <Button
-            ref={allowRef}
+            ref={rejectRef}
             type="button"
             size="sm"
-            variant={allowGone ? "ghost" : "default"}
+            variant="secondary"
             className="tap-target"
-            disabled={blocked || !allowable || busy}
-            aria-describedby={inAppLine ? unavailableId : gate && !checked && !blocked ? previewStateId : describedBy}
-            onClick={() => arm("allow")}
-            data-testid="agent-permission-allow"
+            disabled={blocked || permission.reject === null || busy}
+            aria-describedby={describedBy}
+            onClick={() => arm("reject")}
+            data-testid="agent-permission-reject"
           >
-            이번 한 번 허락
+            거부
           </Button>
           {sessionScope ? (
             <Button
@@ -905,17 +905,17 @@ function PermissionCard({
             </Button>
           ) : null}
           <Button
-            ref={rejectRef}
+            ref={allowRef}
             type="button"
             size="sm"
-            variant="secondary"
+            variant={allowGone ? "ghost" : "default"}
             className="tap-target"
-            disabled={blocked || permission.reject === null || busy}
-            aria-describedby={describedBy}
-            onClick={() => arm("reject")}
-            data-testid="agent-permission-reject"
+            disabled={blocked || !allowable || busy}
+            aria-describedby={inAppLine ? unavailableId : gate && !checked && !blocked ? previewStateId : describedBy}
+            onClick={() => arm("allow")}
+            data-testid="agent-permission-allow"
           >
-            거부
+            이번 한 번 허락
           </Button>
           {blocked ? null : <span className="text-timestamp text-ink-muted">나에게만 보이는 버튼이에요</span>}
         </div>

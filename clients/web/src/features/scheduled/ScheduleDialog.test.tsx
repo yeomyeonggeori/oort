@@ -216,7 +216,7 @@ describe("처음 값 · 구성 · 빠른 시각 칩 · 굵은 결과 문장", ()
     expect(tomorrowChip.className).toContain("bg-primary");
     expect(tomorrowChip.className).toContain("text-on-primary");
     expect(nextMondayChip.getAttribute("aria-pressed")).toBe("false");
-    expect(nextMondayChip.className).toContain("bg-surface-muted");
+    expect(nextMondayChip.className).toContain("bg-control");
 
     // 굵은 결과 문장과 위 틈 16(pt-4) · 시간대 줄.
     expect(need("schedule-dialog-footer").className).toContain("pt-4");

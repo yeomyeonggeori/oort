@@ -21,7 +21,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {HEAD_MAX_SCALE, Sentence} from '../../design/atoms';
+import {HEAD_MAX_SCALE, OutlineButton, Sentence} from '../../design/atoms';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
 import {usePageSheetScrollProps} from '../../design/PageSheet';
 import {useStyles} from '../../design/theme';
@@ -234,15 +234,14 @@ export function ExpressionPanelGrid({
               {notice}
             </Sentence>
             {state === WORD.error ? (
-              <Pressable
-                accessibilityRole="button"
+              <OutlineButton
+                size="small"
+                label={formatMessage('expressions.sheet.retry')}
                 onPress={() => {
                   void store?.refresh(true);
                 }}
-                style={styles.retry}
-                testID="expression-panel-retry">
-                <Text style={styles.retryLabel}>{formatMessage('expressions.sheet.retry')}</Text>
-              </Pressable>
+                testID="expression-panel-retry"
+              />
             ) : null}
           </View>
         }
@@ -366,14 +365,6 @@ const buildStyles = (color: Palette) =>
     cellOn: {backgroundColor: color.accentSurface},
     notice: {paddingVertical: space.xl, gap: space.md, alignItems: 'flex-start'},
     noticeText: {fontSize: font.body, lineHeight: line.body, color: color.textMuted},
-    retry: {
-      minHeight: TOUCH_TARGET,
-      paddingHorizontal: space.md,
-      justifyContent: WORD.center,
-      borderRadius: ds2Radius.pill,
-      backgroundColor: color.surfaceMuted,
-    },
-    retryLabel: {fontSize: font.body, lineHeight: line.body, color: color.text},
     // 세트 띠: 창 바닥(홈 표시 줄 위). 위에 가는 선 하나로 격자와 가른다.
     strip: {
       flexDirection: WORD.row,

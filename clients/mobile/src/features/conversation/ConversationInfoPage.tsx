@@ -1,26 +1,45 @@
+import {defaultIdentityStatusKey} from '@momo/core/features/workspace/avatar';
 import type {
   ChannelActionItem,
   ChannelActionKey,
 } from '@momo/core/features/channels/actionModel';
-import {channelActionClusterTitleKey, isChannelActionStatusIcon} from '@momo/core/features/channels/actionModel';
-import {
-  channelLeaveConfirmBodyKey,
-} from '@momo/core/features/channels/model';
+import type {ChannelMediaItem} from '@momo/core/features/attachments/channelMedia';
 import {roleLabel, type RoleLabels} from '@momo/core/features/directory/model';
 import type {StatusDot as PeerStatus} from '@momo/core/features/presence/statusDot';
-import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {memberFor, memberNameParts, missingMemberLabelKey, type Directory} from '@momo/core/features/workspace/directory';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
-import React, {useEffect, useRef, useState} from 'react';
-import {Image, ScrollView, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {
+  Animated,
+  Image,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type ListRenderItemInfo,
+  type ViewToken,
+} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {AVATAR_INITIAL_MAX_SCALE, Screen, Sentence} from '../../design/atoms';
-import {HOME_ICON_SIZE, HOME_ICONS} from '../../design/icons';
-import {PageHeader} from '../../design/SheetChrome';
-import {CONFIRM_ARM_MS, ConfirmStep, GroupCard, ListRow, RowStatusIcon} from '../../design/sheetParts';
+import {AVATAR_INITIAL_MAX_SCALE, EmptyState, ErrorState, HEAD_MAX_SCALE, Screen, Sentence} from '../../design/atoms';
+import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICON_SIZE, HOME_ICONS, MENU_ICONS} from '../../design/icons';
+import {BackCircle} from '../../design/SheetChrome';
+import {GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
-import {font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
+import {font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
+import {AttachmentViewer, type AttachmentViewerItemMeta} from '../attachments/AttachmentViewer';
+import {
+  channelMediaCellSize,
+  chunkChannelMedia,
+  classifyChannelMediaTile,
+  formatChannelMediaShortCount,
+} from '../attachments/channelMediaModel';
+import {forgetChannelAttachmentContent} from '../attachments/content';
+import {useGridStage} from '../attachments/heroSource';
+import {MediaGridTile, MediaSkeletonGrid} from '../attachments/MediaGridTile';
+import {useChannelMediaFeed} from '../attachments/useChannelMedia';
 import {
   BigFace,
   HeroMeta,
@@ -30,12 +49,15 @@ import {
   StatusChips,
   type ProfilePhoto,
 } from '../directory/profileHero';
-import {PROFILE_FACE, useFaceRing} from '../profile/ProfileFace';
-import {avatarInitialMetrics} from './Avatar';
-import {DmLeaveConfirm} from '../sidebar/DmLeaveConfirm';
-import type {DmLeaveStepView} from '../sidebar/useChannelRowActions';
-import {ChannelMediaPreviewRow} from '../attachments/ChannelMediaPreviewRow';
-import {CONVERSATION_INFO_KEYS} from './conversationMenu';
+import {PROFILE_ICONS} from '../directory/profileIcons';
+import {QuickAction, QuickActions} from '../../design/QuickActions';
+import {HuddleQuickAction} from '../huddle/HuddleQuickAction';
+import {useOnline} from '../inbox/useOnline';
+import {faceSquareRadius, useFaceRing} from '../profile/ProfileFace';
+import {Avatar, avatarInitialMetrics} from './Avatar';
+import type {ChannelLeaveStep, DmLeaveStepView} from '../sidebar/useChannelRowActions';
+import {DmAgentAddSheet, type DmAgentAdd} from './DmAgentAddSheet';
+import {MoreMenu, useActionRows, type MenuOrigin} from './MoreMenu';
 
 // =============================================================================
 // 대화·채널 정보 페이지 (#4319, owner 10-27 — 머리 가운데 이름·상태 알약이 여는 곳).
@@ -44,26 +66,27 @@ import {CONVERSATION_INFO_KEYS} from './conversationMenu';
 // 장**이라 머리는 ‹ 뒤로(「대화로 돌아가기」)이고, 오른쪽에서 밀려 들어와(`enter="push"`) 왼쪽 가장자리 밀기·‹·VoiceOver 두 손가락 문지르기가 한 겹만
 // 벗긴다(대화는 밑에 남는다 — 안쪽 `EdgeSwipeBack` 이 바깥을 무장 해제한다). 고정 목록(`PinListPanel`)처럼 대화 화면의 지역 상태로 서고, 층은 JSX 순서다.
 //
-//   DM       큰 얼굴(사진이 있으면 눌러 크게 보기) · 이름 · 「@핸들 · 역할」 · 상태 칩 · 한 줄 상태
-//            [에이전트: 「○○님이 관리」 · 에이전트 정보 ›] → 알림 → 복사(이름·링크·ID) → 대화 닫기 → 대화 나가기(사람끼리 1:1, 위험색 +
-//            확인 단계 — ADR-0177 증보 2026-11-14 D21)
-//   채널     큰 `#` 얼굴(비공개는 자물쇠 배지) · 이름 · 「6명 · 김인턴 참여 중」 · 주제
-//            알림 → 복사 → 채널 나가기(확인 단계)
+//   얼굴 · 이름 · 상태(DM) 또는 `#` 얼굴 · 부제 · 주제(채널)
+//   빠른 동작    [다른 대화에서 열었으면 메시지] · 허들 · 검색 · 알림 · 더 보기 — 되는 것만 선다(#8126, owner 12-23)
+//   줄           [에이전트: 관리하는 사람 · 에이전트 정보 ›] · 이메일(사람) · 고정한 메시지 › · 에이전트 추가 ›(DM) · 멤버 추가 ›(채널)
+//   사진 · 동영상  세 칸 격자. 제목은 내려 읽는 동안 위에 붙고, 사진은 누른 칸에서 자라며 열리고 그 칸으로 닫힌다
+//
+// 사람 · 에이전트(코메토) · 채널이 같은 페이지 · 같은 부품이다. 파일 · 링크는 서버에 목록이 없어 자리도 세우지 않는다.
 //
 // ## 항목은 이 파일이 정하지 않는다
 //
-// 알림·복사·닫기·나가기는 부르는 쪽이 코어 표(`conversationInfoActionItems`)의 답을 그대로 넘기고 여기는 **그리기만** 한다 — 낱말·차례·위험색·진행 낱말·
-// 복사 영수증(「복사됨」)·내밀지 말지(`canLeaveChannel`·`dmCloseOffered`)가 모두 코어의 것이다. 실행도 사이드바 행 시트·⋮ 시트와 같은 훅이다.
+// 알림·복사·숨기기·나가기는 부르는 쪽이 코어 표(`conversationInfoActionItems`)의 답을 그대로 넘기고 여기는 **그리기만** 한다 — 낱말·차례·위험색·진행 낱말·
+// 복사 영수증(「복사됨」)·내밀지 말지(`canLeaveChannel`·`dmCloseOffered`)가 모두 코어의 것이다. 알림은 빠른 동작이, 나머지는 「더 보기」 메뉴
+// (`MoreMenu`, 대화 머리 ⋮ 와 같은 것)가 그린다. 나가기의 확인 단계도 그 메뉴 안이다.
 // 이 페이지는 훅의 **둘째 인스턴스**를 읽는다(화면이 든다): 훅은 시트 쪽 이름(`active`)을 쥐는데, 정보 페이지의 복사 영수증·알림 실패·나가기 확인이 ⋮ 시트를
 // 띄우면 안 된다. 그래서 `active` 를 그리는 데 안 쓰고 `copied`·`error`·`isPending`·`confirmingLeave`·`leave` 만 읽는다.
 //
 // **별표·섹션 이동은 없다**: 폰에 그 손이 없어서(`channelRowActions.ts` 의 「죽은 항목 금지」, `canStar: false`·`sectionCount: 0`) 코어 표가 입력으로 이미 막는다.
 // 멤버 목록도 이 페이지의 것이 아니다(후속).
 //
-// ## 카드는 모두 앞 칸이 없다 (`phone-sheets.md` §4)
+// ## 이 페이지의 카드는 모두 앞 아이콘을 갖는다 (`phone-sheets.md` §4)
 //
-// 한 표면의 카드는 모두 앞 아이콘을 갖거나 모두 갖지 않는다. 알림·닫기·나가기에 맞는 글리프(`bell-off`·`log-out`)가 아직 없고 그 여덟은 후속 아이콘
-// 이슈에서 **한 번에** 구워진다 — 알림만 타일로 세우면 홀로 선 타일이 되고, 토글 행은 왕복 중 진행을 보일 자리가 없다. 그래서 ⋮ 시트와 같은 행이다.
+// 한 표면의 카드는 모두 앞 아이콘을 갖거나 모두 갖지 않는다. 「더 보기」 메뉴의 줄도 모두 갖는다.
 // =============================================================================
 
 /** 보조기술이 이 페이지의 얼굴(`#` 표지)에 주는 이름. 눈으로 보는 표지라 낭독은 이름·부제가 말하고, 비공개만 낱말을 더한다. */
@@ -82,7 +105,7 @@ export interface ConversationInfoPageProps {
   isPending: (key: ChannelActionKey) => boolean;
   /** 알림·복사·닫기가 서버에서 거절됐을 때 그 자리에서 하는 말(토스트가 아니다). */
   error: string | null;
-  leave: {pending: boolean; error: string | null};
+  leave: ChannelLeaveStep;
   onRun: (key: ChannelActionKey) => void;
   onConfirmLeave: () => void;
   onCancelLeave: () => void;
@@ -111,17 +134,46 @@ export interface ConversationInfoPageProps {
   onEnlargeAvatar?: (photo: ProfilePhoto) => void;
   /** 시안 I1-a: 대화 정보의 「멤버 추가」 줄. 비게스트 채널에서만 넘긴다. */
   onAddMember?: () => void;
-  /** 「사진 · 동영상」 줄(#7678). 보관된 대화 · 꺼진 서버에서는 주지 않아 숨긴다. */
+  /** 「사진 · 동영상」 격자(#7678 · #8126). 보관된 대화 · 꺼진 서버에서는 주지 않아 숨긴다. `onOpen`은 날짜별로 보고 여러 장을 고르는 페이지다. */
   media?: {
     workspaceId: string;
     channelId: string;
     onOpen: () => void;
   };
+  /** 빠른 동작 「메시지」 — 다른 대화에서 연 1:1 프로필(`PersonProfilePage`)만 준다. 그 대화 안에서 연 페이지에는 할 일이 없다. */
+  onMessage?: () => void;
+  messageBusy?: boolean;
+  /** 그 사람의 이메일. 부르는 쪽이 코어 `profileEmail` 로 거른 값이다(게스트 시점에서는 없다, #5780). */
+  email?: string;
+  /** 빠른 동작 「검색」 — 이 대화 안에서 찾기. 주지 않으면 서지 않는다. */
+  onOpenSearch?: () => void;
+  /** 「고정한 메시지」 줄. `count`가 `null`이면 아직 모른다 — 세지 않고 줄만 선다. */
+  pins?: {count: number | null; onOpen: () => void};
+  /** 빠른 동작 「허들」. 되는지는 훅이 정한다 — 지금 판처럼 통화 부품이 없으면 서지 않는다. */
+  huddle?: {channelId: string; selfMemberId: string};
+  /** DM 의 「에이전트 추가」. 부를 수 있는 에이전트가 없으면 줄이 서지 않는다. */
+  dmAgentAdd?: DmAgentAdd;
   /** 이 페이지 위에 다른 안쪽 장(「사진 · 동영상」)이 쌓여 덮였는가. 덮인 동안은 모달 경계와 낭독 초점을 윗장에 넘긴다. */
   covered?: boolean;
 }
 
 function noop(): void {}
+
+/** 이 페이지의 큰 얼굴(pt). 설정 페이지의 얼굴(112)보다 한 단 작다 — 빠른 동작과 사진 첫 줄이 한 화면에 들어온다. */
+const INFO_FACE = 92;
+/** 내려 읽을 때 머리에 서는 작은 얼굴. */
+const BAR_FACE = 30;
+/** 큰 이름이 머리 뒤로 지나가는 동안 머리의 이름이 서는 스크롤 구간(pt). */
+const BAR_NAME_FADE = [96, 128];
+/** 처음에 그림을 받는 격자 줄 수 — 보이는 줄을 알기 전이다. */
+const FIRST_MEDIA_ROWS = 3;
+const VIEWABILITY_CONFIG = {itemVisiblePercentThreshold: 1} as const;
+
+type MediaState = 'loading' | 'error' | 'offline' | 'empty' | 'revoked';
+type InfoRow =
+  | {kind: 'media-title'; key: string}
+  | {kind: 'media-state'; key: string; state: MediaState}
+  | {kind: 'media-row'; key: string; items: ChannelMediaItem[]; startIndex: number};
 
 export function ConversationInfoPage({
   onClose,
@@ -174,18 +226,29 @@ function InfoBody({
   onEnlargeAvatar,
   onAddMember,
   media,
+  onMessage,
+  messageBusy = false,
+  email,
+  onOpenSearch,
+  pins,
+  huddle,
+  dmAgentAdd,
   covered = false,
 }: ConversationInfoPageProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const copyGroupKey = channelActionClusterTitleKey('copy');
-  const copyGroupTitle = copyGroupKey === undefined ? undefined : formatMessage(copyGroupKey);
   const insets = useSafeAreaInsets();
+  const {width} = useWindowDimensions();
+  const online = useOnline();
   // ‹ · VoiceOver escape 는 같은 길로 한 겹만 벗긴다: 들어온 길의 반대로 물러난 뒤 `onClose`(층 밖에서는 곧바로 `onClose`).
   const closeLayer = useLayerClose();
   const leaveGoing = dmLeave?.pending === true;
   // 「대화 나가기」 요청이 가는 동안 ‹ · escape 는 아무 일도 하지 않는다(요청은 이미 나갔다, 끝나면 영수증이 선다).
   const goBack = leaveGoing ? noop : closeLayer ?? onClose;
+  const [addingAgent, setAddingAgent] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOrigin, setMoreOrigin] = useState<MenuOrigin | null>(null);
+  const moreRef = useRef<View>(null);
   const [dmPending, setDmPending] = useState<string | null>(null);
   const [dmError, setDmError] = useState<string | null>(null);
   const removeAgent = async (id: string) => {
@@ -195,51 +258,373 @@ function InfoBody({
     catch { setDmError(formatMessage('chat.info.removeAgentFailed')); }
     finally { setDmPending(null); }
   };
-  // 「대화 나가기」 확인 단계가 서면 맨 위로(가장 큰 글자에서 단계의 제목이 위로 밀려 안 보이지 않게 - `SheetScroll.scrollToTopWhen` 과 같은 이유).
-  const scrollRef = useRef<ScrollView>(null);
-  const dmLeaveStanding = dmLeave !== null;
+
+  // 나가기의 확인도 「더 보기」 메뉴 안이다(#8126). 훅이 확인 단계를 세우면(누른 뒤 예약을 세는 동안 메뉴를 닫았어도) 메뉴가 그것을 말한다.
+  const menuOpen = moreOpen || confirmingLeave || dmLeave !== null;
+  const actions = useActionRows(isPending, onRun, 'conversation-info');
+
+  // ---- 사진 · 동영상 -----------------------------------------------------------------
+  const feed = useChannelMediaFeed({
+    workspaceId: media?.workspaceId ?? '',
+    channelId: media?.channelId ?? '',
+    online,
+    enabled: media !== undefined,
+  });
+  const {viewing, open: openViewer, close: closeViewer, register, measureSource, windowRef, coveredTop} = useGridStage();
+  const accessRevoked = feed.accessRevoked;
+  const mediaWorkspaceId = media?.workspaceId;
+  const mediaChannelId = media?.channelId;
   useEffect(() => {
-    if (dmLeaveStanding) scrollRef.current?.scrollTo?.({y: 0, animated: false});
-  }, [dmLeaveStanding]);
-  const isDm = kind === 'dm';
-  const pageTitle = formatMessage( isDm ? CONVERSATION_INFO_KEYS.dm : CONVERSATION_INFO_KEYS.channel,
+    closeViewer();
+  }, [mediaWorkspaceId, mediaChannelId, closeViewer]);
+  useEffect(() => {
+    // 열람 권한이 회수되면 받아 둔 사진도 이 기기에서 거둔다(「사진 · 동영상」 페이지와 같다).
+    if (!accessRevoked || mediaWorkspaceId === undefined || mediaChannelId === undefined) return;
+    forgetChannelAttachmentContent(mediaWorkspaceId, mediaChannelId);
+    closeViewer();
+  }, [accessRevoked, mediaWorkspaceId, mediaChannelId, closeViewer]);
+
+  const tileGap = space.xs / 2;
+  const cellSize = channelMediaCellSize(width, tileGap);
+  const showMedia = media !== undefined && !feed.surfaceDisabled;
+  const rows = useMemo<InfoRow[]>(() => {
+    if (!showMedia) return [];
+    const state: MediaState | null = accessRevoked
+      ? 'revoked'
+      : feed.items.length > 0
+        ? null
+        : !online
+          ? 'offline'
+          : feed.status === 'ready'
+            ? 'empty'
+            : feed.status;
+    return [
+      {kind: 'media-title', key: 'media-title'},
+      ...(state !== null
+        ? [{kind: 'media-state' as const, key: `media-${state}`, state}]
+        : chunkChannelMedia(feed.items).map(chunk => ({kind: 'media-row' as const, ...chunk}))),
+    ];
+  }, [showMedia, accessRevoked, online, feed.items, feed.status]);
+
+  // 보이는 줄만 그림을 받는다(「사진 · 동영상」 페이지와 같은 규칙).
+  const [viewableKeys, setViewableKeys] = useState<ReadonlySet<string> | null>(null);
+  const onViewableItemsChanged = useRef(({viewableItems}: {viewableItems: ViewToken[]}) => {
+    setViewableKeys(new Set(viewableItems.map(token => String(token.key))));
+  }).current;
+
+  const viewerMeta = useMemo<AttachmentViewerItemMeta[]>(() => {
+    const fallback = formatMessage(missingMemberLabelKey(directory));
+    return feed.items.map(entry => ({
+      senderName: memberNameParts(directory, entry.message.authorMemberId, fallback).name,
+      sentAtMs: entry.message.createdAtMs,
+    }));
+  }, [feed.items, directory, formatMessage]);
+  const viewerImages = useMemo(() => feed.items.map(entry => entry.attachment), [feed.items]);
+
+  // ---- 머리의 작은 이름 -------------------------------------------------------------
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const onScroll = useMemo(
+    () => Animated.event([{nativeEvent: {contentOffset: {y: scrollY}}}], {useNativeDriver: true}),
+    [scrollY],
+  );
+  const barNameOpacity = useMemo(
+    () => scrollY.interpolate({inputRange: BAR_NAME_FADE, outputRange: [0, 1], extrapolate: 'clamp'}),
+    [scrollY],
   );
 
-  const item = (key: ChannelActionKey) => items.find(candidate => candidate.key === key);
-  const mute = item('mute');
-  const leaving = item('close-dm') ?? item('leave');
-  // 「대화 나가기」는 숨기기와 따로 선다(D21) — 숨기기가 안 서는 때(안 읽음)에도 선다.
-  const leavingDm = item('leave-dm');
-  const copies = (['copy-name', 'copy-link', 'copy-id'] as const)
-    .map(item)
-    .filter((found): found is ChannelActionItem => found !== undefined);
-
-  const row = (found: ChannelActionItem, accessory: 'none' | 'copy' = 'none') => {
-    const busy = isPending(found.key);
-    return (
-      <ListRow
-        key={found.key}
-        title={busy && found.busyLabel ? found.busyLabel : found.label}
-        // 알림 상태 표지는 오른쪽 값 자리다. 앞 칸·행 차례·위험색은 #4319 계약을 따른다.
-        trailing={isChannelActionStatusIcon(found.icon) ? ( <RowStatusIcon name={found.icon} />
-          ) : undefined}
-        tone={found.tone === 'danger' ? 'danger' : 'default'}
-        accessory={accessory}
-        busy={busy}
-        // 페이지에는 닫는 길이 없다(`closesSheet` 가 없다) — 행동이 끝나도 이 페이지는 그대로 서 있고, 진행·영수증·실패를 이 자리에서 말한다.
-        onPress={() => onRun(found.key)}
-        testID={`conversation-info-${found.testKey}`}
-      />
-    );
-  };
-
+  const isDm = kind === 'dm';
   const isAgent = peer?.kind === 'agent';
   const owner = peer?.ownerHumanId ? memberFor(directory, peer.ownerHumanId) : null;
+  // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826). 다른 사람 프로필 시트와 같은 판정이다.
+  const asleepKey = peer ? defaultIdentityStatusKey(peer) : null;
   const kindWord = peer
     ? isAgent
       ? formatMessage('chat.info.agentKind')
       : roleLabel(peer, roleLabels, formatMessage)
     : null;
+
+  const mute = items.find(item => item.key === 'mute');
+  const muted = mute?.icon === 'bell-off';
+  const rest = items.filter(item => item.key !== 'mute');
+  const canAddAgent = isDm && dmAgentAdd !== undefined && dmAgentAdd.candidates.length > 0;
+  const mediaCount = formatChannelMediaShortCount(formatMessage, feed.total, feed.totalCapped);
+
+  const hero = isDm ? (
+    <ProfileHero
+      heading
+      face={
+        peer ? (
+          <BigFace
+            member={peer}
+            directory={directory}
+            isAgent={isAgent}
+            size={INFO_FACE}
+            onEnlarge={onEnlargeAvatar}
+            testID="conversation-info-face"
+          />
+        ) : (
+          <ChannelFace kind={kind} testID="conversation-info-face" />
+        )
+      }
+      name={title}
+      nameTestID="conversation-info-name"
+      meta={
+        peer ? (
+          <HeroMeta numberOfLines={2}>
+            <Text testID="conversation-info-handle">{`@${peer.handle}`}</Text>
+            {kindWord ? (
+              <>
+                <Text>{' · '}</Text>
+                <Text testID="conversation-info-role">{kindWord}</Text>
+              </>
+            ) : null}
+          </HeroMeta>
+        ) : null
+      }
+      chips={
+        peer ? (
+          <StatusChips
+            chip={memberChip(formatMessage, peer, status)}
+            custom={memberCustomStatus(peer, nowMs)}
+            ids={{
+              chip: 'conversation-info-status',
+              dot: 'conversation-info-status-dot',
+              custom: 'conversation-info-status-text',
+            }}
+          />
+        ) : null
+      }
+    />
+  ) : (
+    <ProfileHero
+      heading
+      face={<ChannelFace kind={kind} testID="conversation-info-face" />}
+      name={title}
+      nameTestID="conversation-info-name"
+      meta={
+        <>
+          {subtitle ? (
+            <HeroMeta numberOfLines={2} testID="conversation-info-subtitle">
+              {subtitle}
+            </HeroMeta>
+          ) : null}
+          {topic ? (
+            <Sentence style={styles.topic} testID="conversation-info-topic">
+              {topic}
+            </Sentence>
+          ) : null}
+        </>
+      }
+    />
+  );
+
+  const moreAction = (
+    <QuickAction
+      ref={moreRef}
+      icon={HOME_ICONS.more}
+      iconSize={HOME_ICON_SIZE.more}
+      label={formatMessage('mobile.profile.more')}
+      onPress={() => {
+        // 메뉴는 누른 동그라미에서 자란다. 재기는 바로 답한다 — 답하지 않으면 메뉴만 선다.
+        setMoreOrigin(null);
+        moreRef.current?.measureInWindow?.((x, y, w, h) => {
+          if (h > 0) setMoreOrigin({anchor: {x, y, width: w, height: h}, held: moreAction});
+        });
+        setMoreOpen(true);
+      }}
+      testID="conversation-info-more"
+    />
+  );
+  const quickActions = (
+    <QuickActions>
+      {onMessage !== undefined ? (
+        <QuickAction
+          icon={CONV_ICONS.message}
+          iconSize={CONV_ICON_SIZE.message}
+          label={formatMessage('mobile.faceCard.message')}
+          accessibilityLabel={formatMessage(messageBusy ? 'directory.profile.messageBusy' : 'directory.profile.message')}
+          busy={messageBusy}
+          onPress={() => {
+            if (!messageBusy) onMessage();
+          }}
+          testID="conversation-info-message"
+        />
+      ) : null}
+      {huddle !== undefined ? (
+        <HuddleQuickAction
+          channelId={huddle.channelId}
+          selfMemberId={huddle.selfMemberId}
+          agentDm={isAgent}
+          offline={!online}
+        />
+      ) : null}
+      {onOpenSearch !== undefined ? (
+        <QuickAction
+          icon={CONV_ICONS.search}
+          iconSize={CONV_ICON_SIZE.search}
+          label={formatMessage('mobile.profile.search')}
+          onPress={onOpenSearch}
+          testID="conversation-info-search"
+        />
+      ) : null}
+      {mute !== undefined ? (
+        <QuickAction
+          icon={muted ? CONV_ICONS.bellOff : CONV_ICONS.bell}
+          iconSize={muted ? CONV_ICON_SIZE.bellOff : CONV_ICON_SIZE.bell}
+          label={formatMessage(muted ? 'mobile.profile.notificationsOff' : 'mobile.profile.notifications')}
+          // 눈에는 「꺼짐」이지만 스위치의 이름은 늘 「알림」이다 — 켜짐 · 꺼짐은 스위치 상태가 말한다.
+          accessibilityLabel={formatMessage('mobile.profile.notifications')}
+          checked={!muted}
+          filled={muted}
+          busy={isPending('mute')}
+          onPress={() => onRun('mute')}
+          testID={`conversation-info-${mute.testKey}`}
+        />
+      ) : null}
+      {rest.length > 0 ? (
+        moreAction
+      ) : null}
+    </QuickActions>
+  );
+
+  const sections = (
+    <>
+      {/* 메뉴가 선 동안의 실패는 메뉴가 말한다. */}
+      {error !== null && !menuOpen ? (
+        <Sentence accessibilityRole="alert" style={styles.error} testID="conversation-info-error">
+          {error}
+        </Sentence>
+      ) : null}
+      {isAgent || email !== undefined || pins !== undefined || canAddAgent || (!isDm && onAddMember !== undefined) ? (
+        <GroupCard inset="icon" testID="conversation-info-doors">
+          {isAgent ? (
+            <ListRow
+              leading={<RowIcon source={PROFILE_ICONS.user} />}
+              title={peerOnlyMine
+                ? formatMessage('timeline.emptyChannel.dmDetailOnlyMe')
+                : owner ? formatMessage('chat.info.owner', {name: owner.displayName}) : formatMessage('chat.info.ownerUnknown')}
+              testID="conversation-info-owner"
+            />
+          ) : null}
+          {isAgent && onOpenAgent !== undefined ? (
+            <ListRow
+              leading={<RowIcon source={MENU_ICONS.agent} />}
+              title={formatMessage('chat.info.agentInfo')}
+              detail={asleepKey !== null ? formatMessage(asleepKey) : undefined}
+              accessory="chevron"
+              accessibilityHint={formatMessage('chat.info.agentInfoHint')}
+              onPress={onOpenAgent}
+              testID="conversation-info-agent-open"
+            />
+          ) : null}
+          {email !== undefined ? (
+            <ListRow
+              leading={<RowIcon source={PROFILE_ICONS.mail} />}
+              title={formatMessage('directory.profile.emailLabel')}
+              value={email}
+              testID="conversation-info-email"
+            />
+          ) : null}
+          {pins !== undefined ? (
+            <ListRow
+              leading={<RowIcon source={PROFILE_ICONS.pin} />}
+              title={formatMessage('timeline.pins.listNone')}
+              value={pins.count !== null && pins.count > 0 ? formatMessage('attachments.mediaList.countShort', {count: pins.count}) : undefined}
+              accessory="chevron"
+              onPress={pins.onOpen}
+              testID="conversation-info-pins"
+            />
+          ) : null}
+          {canAddAgent ? (
+            <ListRow
+              leading={<RowIcon source={PROFILE_ICONS.userPlus} />}
+              title={formatMessage('hostedAgents.quickAdd.mentionAddRow')}
+              accessory="chevron"
+              onPress={() => setAddingAgent(true)}
+              testID="conversation-info-add-agent"
+            />
+          ) : null}
+          {!isDm && onAddMember !== undefined ? (
+            <ListRow
+              leading={<RowIcon source={PROFILE_ICONS.userPlus} />}
+              title={formatMessage('hostedAgents.quickAdd.channelInfoAddMember')}
+              accessory="chevron"
+              onPress={onAddMember}
+              testID="conversation-info-add-member"
+            />
+          ) : null}
+        </GroupCard>
+      ) : null}
+      {dmAgents.length > 0 && onRemoveDmAgent ? (
+        <GroupCard inset="icon" label={formatMessage('chat.info.dmAgents')} testID="conversation-info-dm-agents">
+          {dmAgents.map(agent => (
+            <ListRow
+              key={agent.id}
+              leading={<RowIcon source={MENU_ICONS.agent} />}
+              title={dmPending === agent.id
+                ? formatMessage('chat.info.removingAgent')
+                : formatMessage('chat.info.removeAgent', {name: agent.displayName, handle: agent.handle})}
+              tone="danger"
+              busy={dmPending === agent.id}
+              disabled={dmPending !== null}
+              onPress={() => { void removeAgent(agent.id); }}
+              testID="dm-agent-remove"
+            />
+          ))}
+          {dmError !== null ? (
+            <Sentence style={styles.error} testID="dm-agent-remove-error">{dmError}</Sentence>
+          ) : null}
+        </GroupCard>
+      ) : null}
+    </>
+  );
+
+  const renderRow = ({item: row, index}: ListRenderItemInfo<InfoRow>): React.JSX.Element | null => {
+    if (media === undefined) return null;
+    if (row.kind === 'media-title') {
+      const nothingThere = feed.status === 'ready' && online && feed.items.length === 0;
+      return (
+        <View
+          onLayout={(event: LayoutChangeEvent) => { coveredTop.current = event.nativeEvent.layout.height; }}
+          style={styles.mediaTitle}
+          testID="conversation-info-media">
+          <ListRow
+            title={formatMessage('attachments.mediaList.title')}
+            value={accessRevoked || nothingThere ? undefined : (mediaCount ?? undefined)}
+            accessory={nothingThere ? 'none' : 'chevron'}
+            accessibilityHint={nothingThere ? undefined : formatMessage('chat.info.mediaHint')}
+            // 아직 아무것도 없으면 열어도 같은 말뿐이라 문을 두지 않는다.
+            onPress={nothingThere ? undefined : media.onOpen}
+            testID="conversation-info-media-row"
+          />
+        </View>
+      );
+    }
+    if (row.kind === 'media-state') return <MediaStateRow state={row.state} cellSize={cellSize} onRetry={feed.retry} />;
+    const visible = viewableKeys !== null && viewableKeys.size > 0 ? viewableKeys.has(row.key) : index <= FIRST_MEDIA_ROWS;
+    return (
+      <View style={styles.mediaRow} testID={`conversation-info-${row.key}`}>
+        {row.items.map((entry, column) => (
+          <MediaGridTile
+            key={entry.attachment.id}
+            workspaceId={media.workspaceId}
+            channelId={media.channelId}
+            item={entry}
+            size={cellSize}
+            visible={visible}
+            registerSource={register}
+            onPress={() =>
+              openViewer(
+                row.startIndex + column,
+                entry.attachment.id,
+                classifyChannelMediaTile(entry.attachment) === 'image',
+              )
+            }
+          />
+        ))}
+      </View>
+    );
+  };
 
   return (
     // VoiceOver 의 두 손가락 문지르기는 한 겹만 벗긴다 — 대화(밑의 층)까지 올라가지 않는다.
@@ -250,220 +635,204 @@ function InfoBody({
       onAccessibilityEscape={goBack}
       testID="conversation-info-page">
       <Screen>
-        <PageHeader
-          title={pageTitle}
-          // 이 페이지는 대화 위에 쌓인 안쪽 장이라 X 가 아니라 ‹ 이다(`phone-sheets.md` §3). 이름은 어디로 가는지 말한다.
-          back={{
-            label: formatMessage('chat.info.back'),
-            onPress: goBack,
+        <View style={styles.bar} testID="conversation-info-header">
+          {/* 이 페이지는 대화 위에 쌓인 안쪽 장이라 X 가 아니라 ‹ 이다(`phone-sheets.md` §3). 이름은 어디로 가는지 말한다. */}
+          <BackCircle
+            label={formatMessage('chat.info.back')}
+            onPress={goBack}
             // 1:1 나가기 요청이 가는 동안은 돌아가지 않는다(요청은 이미 나갔다) — 흐리고 잠김으로 읽힌다(#5903).
-            disabled: dmLeave?.pending === true,
-            testID: 'conversation-info-back',
-          }}
-          titleTestID="conversation-info-title"
-          testID="conversation-info-header"
-        />
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={[
-            styles.content,
-            {paddingBottom: Math.max(insets.bottom, space.lg) + space.lg},
-          ]}
-          testID="conversation-info-scroll">
-          {isDm ? (
-            <ProfileHero
-              face={
-                peer ? (
-                  <BigFace
-                    member={peer}
-                    directory={directory}
-                    isAgent={isAgent}
-                    onEnlarge={onEnlargeAvatar}
-                    testID="conversation-info-face"
-                  />
-                ) : (
-                  <ChannelFace kind={kind} testID="conversation-info-face" />
-                )
-              }
-              name={title}
-              nameTestID="conversation-info-name"
-              meta={
-                peer ? (
-                  <HeroMeta>
-                    <Text testID="conversation-info-handle">{`@${peer.handle}`}</Text>
-                    {kindWord ? (
-                      <>
-                        <Text>{' · '}</Text>
-                        <Text testID="conversation-info-role">{kindWord}</Text>
-                      </>
-                    ) : null}
-                  </HeroMeta>
-                ) : null
-              }
-              chips={
-                peer ? (
-                  <StatusChips
-                    chip={memberChip(formatMessage, peer, status)}
-                    custom={memberCustomStatus(peer, nowMs)}
-                    ids={{
-                      chip: 'conversation-info-status',
-                      dot: 'conversation-info-status-dot',
-                      custom: 'conversation-info-status-text',
-                    }}
-                  />
-                ) : null
-              }
-            />
-          ) : (
-            <ProfileHero
-              face={<ChannelFace kind={kind} testID="conversation-info-face" />}
-              name={title}
-              nameTestID="conversation-info-name"
-              meta={
-                <>
-                  {subtitle ? (
-                    <HeroMeta numberOfLines={2} testID="conversation-info-subtitle">
-                      {subtitle}
-                    </HeroMeta>
-                  ) : null}
-                  {topic ? (
-                    <Sentence style={styles.topic} testID="conversation-info-topic">
-                      {topic}
-                    </Sentence>
-                  ) : null}
-                </>
-              }
-            />
-          )}
-
-          {dmLeave !== null && onConfirmDmLeave && onCancelDmLeave ? (
-            <DmLeaveConfirm
-              step={dmLeave}
-              onConfirm={onConfirmDmLeave}
-              onCancel={onCancelDmLeave}
-              testID="conversation-info-dm-leave-confirm"
-            />
-          ) : confirmingLeave ? (
-            <ConfirmStep
-              testID="conversation-info-leave-confirm"
-              confirmArmMs={CONFIRM_ARM_MS}
-              headline={formatMessage('timeline.channelLeave.title')}
-              detail={formatMessage(channelLeaveConfirmBodyKey(kind), {name: title})}
-              error={leave.error}
-              errorTestID="conversation-info-leave-error"
-              confirmLabel={formatMessage('timeline.channelLeave.confirm')}
-              pendingLabel={formatMessage('timeline.channelLeave.busy')}
-              cancelLabel={formatMessage('timeline.channelLeave.cancel')}
-              pending={leave.pending}
-              onCancel={onCancelLeave}
-              onConfirm={onConfirmLeave}
-              cancelTestID="conversation-info-leave-cancel"
-              confirmTestID="conversation-info-leave-confirm-button"
-            />
-          ) : (
-            <>
-              {error !== null ? (
-                <Sentence
-                  accessibilityRole="alert"
-                  style={styles.error}
-                  testID="conversation-info-error">
-                  {error}
-                </Sentence>
-              ) : null}
-              {isAgent ? (
-                <GroupCard testID="conversation-info-agent">
-                  <ListRow
-                    title={peerOnlyMine
-                      ? formatMessage('timeline.emptyChannel.dmDetailOnlyMe')
-                      : owner ? formatMessage('chat.info.owner', {
-                            name:owner.displayName}) : formatMessage('chat.info.ownerUnknown')}
-                    testID="conversation-info-owner"
-                  />
-                  {onOpenAgent !== undefined ? (
-                    <ListRow
-                      title={formatMessage('chat.info.agentInfo')}
-                      accessory="chevron"
-                      accessibilityHint={formatMessage(
-                        'chat.info.agentInfoHint',
-                      )}
-                      onPress={onOpenAgent}
-                      testID="conversation-info-agent-open"
-                    />
-                  ) : null}
-                </GroupCard>
-              ) : null}
-              {dmAgents.length > 0 && onRemoveDmAgent ? ( <GroupCard label={formatMessage('chat.info.dmAgents')} testID="conversation-info-dm-agents">
-                {dmAgents.map(agent => ( <ListRow key={agent.id} title={dmPending === agent.id ? formatMessage('chat.info.removingAgent')
-                          : formatMessage('chat.info.removeAgent', {
-                              name : agent.displayName,
-                              handle:agent.handle})} tone="danger" busy={dmPending === agent.id} disabled={dmPending !== null} onPress={() => { void removeAgent(agent.id); }} testID="dm-agent-remove" />))}
-                {dmError !== null ? ( <Sentence style={styles.error} testID="dm-agent-remove-error">{dmError}</Sentence>
-                  ) : null}
-              </GroupCard>
-              ) : null}
-              {!isDm && onAddMember !== undefined ? (
-                <GroupCard testID="conversation-info-member-add">
-                  <ListRow
-                    title={formatMessage('hostedAgents.quickAdd.channelInfoAddMember')}
-                    accessory="chevron"
-                    onPress={onAddMember}
-                    testID="conversation-info-add-member"
-                  />
-                </GroupCard>
-              ) : null}
-              {media !== undefined ? (
-                <ChannelMediaPreviewRow
-                  workspaceId={media.workspaceId}
-                  channelId={media.channelId}
-                  onOpen={media.onOpen}
+            disabled={leaveGoing}
+            testID="conversation-info-back"
+          />
+          {/* 큰 이름이 머리 뒤로 지나가면 작은 얼굴과 이름이 선다. 제목은 큰 이름이 이미 읽히므로 낭독에서는 뺀다. */}
+          <Animated.View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            style={[styles.barWho, {opacity: barNameOpacity}]}
+            testID="conversation-info-bar-name">
+            {peer ? (
+              <Avatar directory={directory} memberId={peer.id} size={BAR_FACE} squareRadius={isAgent ? faceSquareRadius(BAR_FACE) : undefined} />
+            ) : (
+              <ChannelFace kind={kind} size={BAR_FACE} />
+            )}
+            <Text maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={styles.barName}>
+              {title}
+            </Text>
+          </Animated.View>
+          <View style={styles.barEnd} />
+        </View>
+        <View ref={windowRef} collapsable={false} style={styles.root}>
+          <Animated.FlatList<InfoRow>
+            data={rows}
+            extraData={viewableKeys}
+            keyExtractor={rowKey}
+            renderItem={renderRow}
+            // 머리 다음 첫 줄(「사진 · 동영상」)이 내려 읽는 동안 위에 붙는다. 목록 머리가 0번이라 1이다.
+            stickyHeaderIndices={rows.length > 0 ? STICKY_MEDIA_TITLE : undefined}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            viewabilityConfig={VIEWABILITY_CONFIG}
+            onViewableItemsChanged={onViewableItemsChanged}
+            onEndReached={showMedia && feed.nextCursor !== null && online ? feed.loadMore : undefined}
+            onEndReachedThreshold={0.4}
+            contentContainerStyle={{paddingBottom: Math.max(insets.bottom, space.lg) + space.lg}}
+            ListHeaderComponent={
+              <View style={styles.content}>
+                {hero}
+                {quickActions}
+                {sections}
+              </View>
+            }
+            ListFooterComponent={
+              !showMedia ? null : feed.loadingMore ? (
+                <MediaSkeletonGrid cellSize={cellSize} rowCount={1} testID="conversation-info-media-loading-more" />
+              ) : feed.loadMoreError ? (
+                <ErrorState
+                  headline={formatMessage('attachments.mediaList.loadMoreFailed')}
+                  onRetry={feed.retryLoadMore}
+                  retryLabel={formatMessage('attachments.mediaList.retry')}
+                  testID="conversation-info-media-more-error"
                 />
-              ) : null}
-              {mute !== undefined ? <GroupCard>{row(mute)}</GroupCard> : null}
-              {copies.length > 0 ? (
-                <GroupCard label={copyGroupTitle} testID="conversation-info-copy">
-                  {copies.map(found => row(found, 'copy'))}
-                </GroupCard>
-              ) : null}
-              {leaving !== undefined ? ( <GroupCard>{row(leaving)}</GroupCard>
-              ) : null}
-              {leavingDm !== undefined ? ( <GroupCard>{row(leavingDm)}</GroupCard>
-              ) : null}
-            </>
-          )}
-        </ScrollView>
+              ) : null
+            }
+            testID="conversation-info-scroll"
+          />
+        </View>
       </Screen>
+
+      <MoreMenu
+        open={menuOpen}
+        origin={moreOrigin}
+        end
+        near={actions(rest, ['copy-name', 'copy-link', 'copy-id', 'close-dm', 'leave', 'leave-dm'])}
+        confirm={
+          dmLeave !== null && onConfirmDmLeave && onCancelDmLeave
+            ? {kind: 'dm', step: dmLeave, onConfirm: onConfirmDmLeave, onCancel: onCancelDmLeave}
+            : confirmingLeave
+              ? {kind: 'channel', channelKind: kind, ...leave, onConfirm: onConfirmLeave, onCancel: onCancelLeave}
+              : null
+        }
+        error={error}
+        accessibilityLabel={formatMessage('mobile.profile.more')}
+        dismissLabel={formatMessage('mobile.profile.moreClose')}
+        prefix="conversation-info-more"
+        confirmPrefix="conversation-info"
+        testID="conversation-info-more-sheet"
+        onClose={() => {
+          setMoreOpen(false);
+          if (dmLeave !== null) onCancelDmLeave?.();
+          else if (confirmingLeave) onCancelLeave();
+        }}
+      />
+      {addingAgent && dmAgentAdd !== undefined ? (
+        <DmAgentAddSheet add={dmAgentAdd} directory={directory} onClose={() => setAddingAgent(false)} />
+      ) : null}
+      {media !== undefined && !accessRevoked && viewing !== null && viewerImages.length > 0 ? (
+        <AttachmentViewer
+          workspaceId={media.workspaceId}
+          channelId={media.channelId}
+          images={viewerImages}
+          startIndex={viewing.index}
+          origin={viewing.origin}
+          originPending={viewing.pending}
+          measureSource={measureSource}
+          itemMeta={viewerMeta}
+          positionFormat="fraction"
+          totalCount={feed.total ?? viewerImages.length}
+          totalCapped={feed.totalCapped}
+          lazy
+          onClose={closeViewer}
+        />
+      ) : null}
     </View>
   );
 }
 
+const STICKY_MEDIA_TITLE = [1];
+const rowKey = (row: InfoRow): string => row.key;
+
+/** 격자 자리의 상태 넷(불러오는 중 · 없음 · 오프라인 · 실패)과 열람 회수. 문장은 「사진 · 동영상」 페이지와 같다. */
+function MediaStateRow({
+  state,
+  cellSize,
+  onRetry,
+}: {
+  state: MediaState;
+  cellSize: number;
+  onRetry: () => void;
+}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
+  const testID = `conversation-info-media-${state}`;
+  switch (state) {
+    case 'loading':
+      return (
+        <View accessible accessibilityLabel={formatMessage('attachments.mediaList.loading')} accessibilityState={{busy: true}}>
+          <MediaSkeletonGrid cellSize={cellSize} rowCount={2} testID={testID} />
+        </View>
+      );
+    case 'error':
+      return (
+        <ErrorState
+          headline={formatMessage('attachments.mediaList.errorHeadline')}
+          detail={formatMessage('attachments.mediaList.errorDetail')}
+          onRetry={onRetry}
+          retryLabel={formatMessage('attachments.mediaList.retry')}
+          testID={testID}
+        />
+      );
+    case 'offline':
+      return (
+        <EmptyState
+          headline={formatMessage('attachments.mediaList.offlineHeadline')}
+          detail={formatMessage('attachments.mediaList.offlineEmptyDetail')}
+          testID={testID}
+        />
+      );
+    case 'revoked':
+      return <EmptyState headline={formatMessage('mobile.fileCard.failUnavailable')} testID={testID} />;
+    case 'empty':
+      return (
+        <EmptyState
+          headline={formatMessage('attachments.mediaList.emptyHeadline')}
+          detail={formatMessage('attachments.mediaList.emptyDetail')}
+          testID={testID}
+        />
+      );
+  }
+}
+
 /**
- * 채널의 큰 얼굴 — 사람·에이전트의 큰 얼굴(`BigFace`)과 같은 크기·같은 링의 원 안에 `#`. 글자라 어느 크기에서도 선명하다(22pt 로 구운 `#` 글리프를
+ * 채널의 얼굴 — 에이전트의 얼굴과 같은 비율의 둥근 사각 안에 `#`. 글자라 어느 크기에서도 선명하다(22pt 로 구운 `#` 글리프를
  * 키우면 흐려진다 — `phone-sheets.md` §4). 비공개는 22pt 자물쇠가 배지로 앉는다(원래 크기 그대로라 선명하다).
  */
 function ChannelFace({
   kind,
+  size = INFO_FACE,
   testID,
 }: {
   kind: Channel['kind'];
-  testID: string;
+  size?: number;
+  testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const ring = useFaceRing();
-  const isPrivate = kind === 'private';
+  // 머리의 작은 얼굴에는 배지가 앉을 자리가 없다 — 큰 얼굴이 이미 말했다.
+  const isPrivate = kind === 'private' && size === INFO_FACE;
   return (
     <View
       accessible={isPrivate}
       accessibilityLabel={isPrivate ? formatMessage(PRIVATE_FACE_KEY) : undefined}
-      style={[styles.channelFace, ring]}
+      style={[styles.channelFace, ring, {width: size, height: size, borderRadius: faceSquareRadius(size)}]}
       testID={testID}>
       {kind === 'dm' ? null : (
         <Text
           accessibilityElementsHidden
           importantForAccessibility="no"
-          // 이니셜과 같은 처지다 — 상자에 갇힌 표지라 큰 글씨에서도 원 안에 머문다(`Avatar` 의 이니셜이 같은 상한을 쓴다).
+          // 이니셜과 같은 처지다 — 상자에 갇힌 표지라 큰 글씨에서도 안에 머문다(`Avatar` 의 이니셜이 같은 상한을 쓴다).
           maxFontSizeMultiplier={AVATAR_INITIAL_MAX_SCALE}
-          style={[styles.channelHash, avatarInitialMetrics(PROFILE_FACE)]}>
+          style={[styles.channelHash, avatarInitialMetrics(size)]}>
           #
         </Text>
       )}
@@ -497,10 +866,29 @@ const buildStyles = (color: Palette) =>
     },
     // 설정 페이지 본문과 같은 거터·카드 사이 간격(16). 라벨·카드 사이 8 은 부품(`GroupCard`)이 쥔다.
     content: {
-      paddingTop: space.md,
+      paddingTop: space.xs,
+      paddingBottom: space.lg,
       paddingHorizontal: SAFE_GUTTER,
       gap: space.lg,
     },
+    // 머리 줄 — 공용 페이지 머리와 같은 높이 · 같은 여백이고, 가운데 이름만 내려 읽을 때 선다.
+    bar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: SHEET.headerRow,
+      paddingHorizontal: SAFE_GUTTER,
+      gap: space.sm,
+    },
+    barWho: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm},
+    barName: {flexShrink: 1, fontSize: font.heading, fontWeight: '600', color: color.text},
+    barEnd: {width: SHEET.circle},
+    // 붙어 있는 동안 밑으로 지나가는 사진이 비치지 않게 바닥색으로 채운다.
+    mediaTitle: {
+      backgroundColor: color.bg,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: color.border,
+    },
+    mediaRow: {flexDirection: 'row', gap: space.xs / 2, marginTop: space.xs / 2},
     error: {fontSize: font.label, color: color.danger, lineHeight: line.label},
     topic: {
       fontSize: font.label,
@@ -509,13 +897,11 @@ const buildStyles = (color: Palette) =>
       textAlign: 'center',
     },
     channelFace: {
-      width: PROFILE_FACE,
-      height: PROFILE_FACE,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: color.surface,
     },
-    // 112 원 안의 `#` — 크기는 이니셜이 큰 얼굴에서 크는 비율 그대로(`avatarInitialMetrics`, 위 JSX 가 얹는다).
+    // 얼굴 안의 `#` — 크기는 이니셜이 큰 얼굴에서 크는 비율 그대로(`avatarInitialMetrics`, 위 JSX 가 얹는다).
     channelHash: {fontWeight: '700', color: color.textMuted},
     // 자물쇠 배지: 얼굴 오른쪽 아래에 걸친다(`StatusDot` 이 아바타 모서리에 앉는 것과 같은 자리).
     lockBadge: {

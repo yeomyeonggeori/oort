@@ -473,7 +473,7 @@ const buildStyles = (color: Palette) =>
     toneReconnecting: {backgroundColor: color.warnSurface},
     press: {width: '100%', height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
     body: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs},
-    headphones: {width: CONV_ICON_SIZE.headphones, height: CONV_ICON_SIZE.headphones},
+    headphones: {width: HEADER_PARTS.glyph, height: HEADER_PARTS.glyph},
     count: {fontSize: font.meta, fontWeight: '700', color: color.text},
     micOff: {width: CONV_ICON_SIZE.micOff, height: CONV_ICON_SIZE.micOff},
   });

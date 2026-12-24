@@ -300,9 +300,9 @@ export function TeamAiNextStepCard({
             view.defaultReady ? null : (
               <Button
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 size="sm"
-                className="tap-target bg-surface shadow-sm"
+                className="tap-target"
                 onClick={goToDefaults}
                 data-testid="team-ai-next-step-defaults"
               >

@@ -415,7 +415,7 @@ export function WebhookAutomationFields({
               {SERVER_LOCKED_EXCLUDED_PATHS.map((lockedPath) => (
                 <span
                   key={lockedPath}
-                  className="rounded-sm border border-line bg-surface-muted px-2 py-px font-mono text-meta text-ink-muted"
+                  className="rounded-sm bg-muted-soft px-2 py-px font-mono text-meta text-ink-muted"
                   data-testid={`${idPrefix}-excluded-github-locked`}
                 >
                   {formatMessage("inboundWebhooks.form.excludedPathsFixed")}

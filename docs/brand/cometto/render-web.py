@@ -20,7 +20,10 @@ EXPRESSIONS = ("idle", "thinking", "happy", "flustered", "working", "sleepy")
 # 캔버스에서 잘라 내는 자리 (왼쪽, 위, 한 변). BUST 를 바꾸면 눈 자리도 함께 옮겨요:
 # clients/web/src/design/styles/cometto.css 의 .cometto-gaze (왼쪽 16/880, 위 4/880, 크기 1120/880).
 BUST = (-16, -4, 880)
-FACE = (64, 193, 560)
+# 얼굴은 모자 끝과 방울까지 담는 가장 작은 자리예요 (#8126, owner 2026-12-23 「꼭 맞게」). 캔버스 밖으로 나가는 곳은 바탕이 채워요.
+FACE = (16, -78, 880)
+# 얼굴 칸의 바탕, 위 → 아래. 앱 아이콘과 같은 밤하늘이라 하늘색 모자가 밝은 화면에서도 묻히지 않아요.
+FACE_GROUND = ((24, 33, 74), (58, 49, 102))
 
 
 def layer(name):
@@ -54,6 +57,18 @@ def cut(im, frame):
     return im.crop((x, y, x + side, y + side))
 
 
+def ground(side):
+    column = Image.new("RGB", (1, side))
+    column.putdata([tuple(round(a + (b - a) * y / (side - 1)) for a, b in zip(*FACE_GROUND)) for y in range(side)])
+    return column.resize((side, side)).convert("RGBA")
+
+
+def face(base, side):
+    """칸 안을 채우는 얼굴: 밤하늘 위에 꼭 맞게 자른 멈춘 그림."""
+    figure = cut(Image.alpha_composite(base, layer("eyes-idle")), FACE).resize((side, side), Image.LANCZOS)
+    return Image.alpha_composite(ground(side), figure)
+
+
 def fade_bust(im):
     """가슴 위의 아래쪽과 꼬리 끝을 흐려요 (값은 캔버스 좌표)."""
     x0, y0, side = BUST
@@ -79,8 +94,7 @@ def main():
             print(f"{name}-{theme:12} {save(im, f'{name}-{theme}', 88)}B")
         portrait = fade_bust(cut(Image.alpha_composite(dusty, layer("eyes-idle")), BUST)).resize((336, 336), Image.LANCZOS)
         print(f"portrait-{theme:12} {save(portrait, 'portrait-' + theme, 88)}B")
-        face = cut(Image.alpha_composite(base, layer("eyes-idle")), FACE).resize((168, 168), Image.LANCZOS)
-        print(f"face-{theme:12} {save(face, 'face-' + theme, 90)}B")
+        print(f"face-{theme:12} {save(face(base, 168), 'face-' + theme, 90)}B")
     for e in EXPRESSIONS:
         trimmed("eyes-" + e, 0.75, 86)
     for i in range(1, 7):

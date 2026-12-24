@@ -371,7 +371,7 @@ describe("DeviceLinkCard R2 proofs", () => {
 
     await createLink();
     expect(filledAccentButtons(host)).toHaveLength(0);
-    expect(testId("device-link-create").className).toMatch(/\bbg-surface-muted\b/);
+    expect(testId("device-link-create").className).toMatch(/\bbg-control\b/);
     expect(
       document.querySelector('[data-testid="device-link-confirm-sas"]')
     ).toBeNull();

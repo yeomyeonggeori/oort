@@ -32,7 +32,7 @@ import {BUTTON_MAX_SCALE} from '../src/design/atoms';
 import {DEFAULT_THEME_ID} from '../src/design/ds2Tokens';
 import {FEED_BADGE_ICONS} from '../src/design/icons/feedRowIcons';
 import {FixedScheme} from '../src/design/theme';
-import {FEED_ROW, paletteFrom, TOUCH_TARGET} from '../src/design/tokens';
+import {controlLook, FEED_ROW, paletteFrom, TOUCH_TARGET} from '../src/design/tokens';
 import {ApprovalDecision} from '../src/features/inbox/ApprovalDecision';
 import {feedItemRowView, teamMemoryNoticeRowView} from '../src/features/inbox/inboxRowModel';
 import {
@@ -2076,17 +2076,17 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
         const cancelStyle = StyleSheet.flatten(cancelBtn.props.style) ?? {};
         const commitStyle = StyleSheet.flatten(commitBtn.props.style) ?? {};
 
-        // 바탕(surfaceMuted)과 다른 채움(surface) + 3:1 컨트롤 경계선(textFaint)
+        // 바탕(surfaceMuted)과 다른 면 + 공용 보조 단추의 테두리(ADR-0189 증보 9). 낱말이 단추를 말하므로 테두리는 3:1 이 아니어도 된다.
         expect(boxStyle.backgroundColor).toBe(palette.surfaceMuted);
-        expect(cancelStyle.backgroundColor).toBe(palette.surface);
+        expect(cancelStyle.backgroundColor).toBe(controlLook(palette).fill);
         expect(cancelStyle.backgroundColor).not.toBe(boxStyle.backgroundColor);
         expect(contrast(String(cancelStyle.backgroundColor), String(boxStyle.backgroundColor))).toBeGreaterThanOrEqual(
           1.05,
         );
         expect(cancelStyle.borderWidth).toBe(1);
-        expect(cancelStyle.borderColor).toBe(palette.textFaint);
+        expect(cancelStyle.borderColor).toBe(controlLook(palette).line);
         expect(contrast(String(cancelStyle.borderColor), String(boxStyle.backgroundColor))).toBeGreaterThanOrEqual(
-          3.0,
+          1.7,
         );
 
         // 약한 위계 유지: 취소는 주/위험 채움이 아니고, 확정 단추만 주(primary) 또는 위험(dangerFill) 채움이다.

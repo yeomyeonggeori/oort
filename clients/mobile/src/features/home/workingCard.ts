@@ -4,6 +4,7 @@ import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import type {AgentLiveness, Channel} from '@momo/core/lib/api';
 import {
   isSystemRun,
+  isUncollected,
   queuedWaitCopy,
 } from '@momo/core/features/agents/runWaiting';
 import {
@@ -116,6 +117,23 @@ export interface WorkingCardModel {
  */
 export function cardCancelRunId(card: WorkingCardModel): string | null {
   return card.uncollected && card.live ? card.runId : null;
+}
+
+/**
+ * 이 방에 카드의 「취소」와 같은 조건의 요청이 있으면 그 실행(#8126). 줄을 꾹 누른 메뉴의 「요청 취소」가 쓴다 — 카드는 가장 오래된 하나만 보이므로 나머지 방의
+ * 요청은 여기서 거둔다.
+ */
+export function roomCancelRunId(
+  signals: ReadonlyMap<string, AgentWorkingSignal>,
+  channelId: string,
+  nowMs: number,
+  live: boolean,
+): string | null {
+  if (!live) return null;
+  const turn = openCardTurns(signals, nowMs).find(
+    signal => idKey(signal.channelId) === idKey(channelId) && signal.state === 'queued' && signal.runId !== undefined && isUncollected(signal.server, nowMs),
+  );
+  return turn?.runId ?? null;
 }
 
 /**

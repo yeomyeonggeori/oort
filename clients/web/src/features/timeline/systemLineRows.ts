@@ -2,6 +2,7 @@ import type { TimelineItem } from "@momo/core/features/timeline/model";
 import { parseChannelAutomationNotice } from "@momo/core/features/timeline/channelAutomationNotice";
 import { isRunCancelledNotice } from "@momo/core/features/timeline/runCancelNotice";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
+import { agentInviteArrival } from "@momo/core/features/hostedAgents/agentInvite";
 import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import type { Message } from "@momo/core/lib/api";
 
@@ -35,7 +36,7 @@ export function isSystemLineMessage(
     return true;
   }
   return (
-    (isRunCancelledNotice(message) || isHuddleKindMessage(message)) &&
+    (isRunCancelledNotice(message) || isHuddleKindMessage(message) || agentInviteArrival(message) !== null) &&
     (message.body ?? "").trim() !== ""
   );
 }

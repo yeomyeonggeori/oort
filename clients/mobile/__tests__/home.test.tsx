@@ -27,7 +27,7 @@ import {DS2_COMBOS} from '../src/design/ds2Tokens';
 import {HOME_ICON_SIZE, HOME_ICONS} from '../src/design/icons';
 import {PRESS_VISUAL_DELAY_MS} from '../src/design/motion';
 import {FixedScheme} from '../src/design/theme';
-import {darkPalette, lightPalette} from '../src/design/tokens';
+import {darkPalette, lightPalette, radius} from '../src/design/tokens';
 import {GroupCard} from '../src/design/sheetParts';
 import {describeCloseContract} from './fixtures/sheetContract';
 import {AgentTurnBadge} from '../src/features/agents/turnSurfaces';
@@ -487,7 +487,7 @@ describe('홈 — 머리', () => {
     ).toBeTruthy();
     expect(
       flat(screen.getByTestId('home-logo-brand', {includeHiddenElements: true}).props.style),
-    ).toMatchObject({width: HOME.logo, height: HOME.logo, borderRadius: HOME.logo / 2});
+    ).toMatchObject({width: HOME.logo, height: HOME.logo, borderRadius: radius.row});
     // 계정 문은 그대로 머리 오른쪽에 있다(#2702).
     expect(screen.getByTestId('profile-avatar').props.accessibilityLabel).toBe(
       '내 프로필, 한지후',

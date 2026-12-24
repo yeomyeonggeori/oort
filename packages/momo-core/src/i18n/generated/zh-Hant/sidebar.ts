@@ -38,6 +38,35 @@ export const catalog: MessageCatalog = {
       "value": "無法開啟對話。"
     }
   ],
+  "sidebar.latest.approval": [
+    {
+      "type": 0,
+      "value": "核准請求"
+    }
+  ],
+  "sidebar.latest.card": [
+    {
+      "type": 0,
+      "value": "卡片"
+    }
+  ],
+  "sidebar.latest.inviteLink": [
+    {
+      "type": 0,
+      "value": "邀請連結"
+    }
+  ],
+  "sidebar.latest.videos": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 部影片"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,

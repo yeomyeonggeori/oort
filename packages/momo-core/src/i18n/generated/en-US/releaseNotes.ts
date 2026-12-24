@@ -2522,6 +2522,150 @@ export const catalog: MessageCatalog = {
       "value": "Type “hungry” in the message box and open the emoticon window. Hermes on the same server must be set up to make pictures."
     }
   ],
+  "releaseNotes.v0151.askOnPhoneChanged": [
+    {
+      "type": 0,
+      "value": "Tap the face in the middle of the bottom bar on your phone and ask right there. The answer and any approval card appear in the same place."
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTitle": [
+    {
+      "type": 0,
+      "value": "Ask cometto for work from your phone"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTryIt": [
+    {
+      "type": 0,
+      "value": "Tap the face in the bottom bar and type “Sum up what I missed today”. An AI must be connected to cometto first."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestChanged": [
+    {
+      "type": 0,
+      "value": "If an agent has not started a request after five minutes, press and hold that conversation on your phone’s home screen to take it back. It asks once more before canceling."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTitle": [
+    {
+      "type": 0,
+      "value": "Cancel a request from your phone"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTryIt": [
+    {
+      "type": 0,
+      "value": "Is a request slow to start? Press and hold that conversation on the home screen and choose “Cancel request”."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsChanged": [
+    {
+      "type": 0,
+      "value": "Secondary buttons now have an outline, and when buttons sit side by side the main one is at the right end. Tags lost their outline so they no longer look like buttons."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTitle": [
+    {
+      "type": 0,
+      "value": "Buttons are easier to tell apart"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTryIt": [
+    {
+      "type": 0,
+      "value": "Open a card waiting for approval in the Inbox."
+    }
+  ],
+  "releaseNotes.v0151.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "On the phone, More and the card behind a person’s face now open right where you tap."
+    }
+  ],
+  "releaseNotes.v0151.infoPageChanged": [
+    {
+      "type": 0,
+      "value": "On your phone, tap the name at the top of a conversation to find common actions, pinned messages and photos on one screen. A photo grows from where you tap and goes back there when you close it."
+    }
+  ],
+  "releaseNotes.v0151.infoPageTitle": [
+    {
+      "type": 0,
+      "value": "See photos and pinned messages in conversation info"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTryIt": [
+    {
+      "type": 0,
+      "value": "On your phone, tap the name at the top of a conversation."
+    }
+  ],
+  "releaseNotes.v0151.lookLine1": [
+    {
+      "type": 0,
+      "value": "cometto at the top left and in other small spots is now shown whole, up to the tip of the hood."
+    }
+  ],
+  "releaseNotes.v0151.lookLine2": [
+    {
+      "type": 0,
+      "value": "On the phone, the conversation with yourself no longer has an empty face."
+    }
+  ],
+  "releaseNotes.v0151.lookTopic": [
+    {
+      "type": 0,
+      "value": "Look"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsChanged": [
+    {
+      "type": 0,
+      "value": "With a great many channels and DMs, some alerts were missed on desktop and on the web with alerts on. You now get one even when the mention is in a conversation you have not opened for a while."
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTitle": [
+    {
+      "type": 0,
+      "value": "Alerts for mentions arrive even with a great many conversations"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "Look in Settings, under notifications, to see that alerts are on for this device."
+    }
+  ],
+  "releaseNotes.v0151.settingsLine1": [
+    {
+      "type": 0,
+      "value": "The new version notice on the phone is down to one line, and you can open TestFlight from it."
+    }
+  ],
+  "releaseNotes.v0151.summary": [
+    {
+      "type": 0,
+      "value": "Ask cometto for work right from your phone, in a roomier conversation screen. Web and desktop miss fewer alerts for messages that mention you."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkChanged": [
+    {
+      "type": 0,
+      "value": "The bottom bar leaves when you open a conversation, and the name and buttons at the top float like glass while messages pass beneath. The color of your own messages now flows down the screen."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTitle": [
+    {
+      "type": 0,
+      "value": "Conversations have more room on your phone"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Open a long conversation on your phone and scroll up and down."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

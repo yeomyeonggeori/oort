@@ -64,7 +64,7 @@ export type HostSignalHandlers = Pick<
 >;
 
 const BADGE_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-sm border border-line bg-surface-subtle px-1 py-px text-meta font-medium text-ink-muted break-keep";
+  "inline-flex shrink-0 items-center gap-1 rounded-sm bg-muted-soft px-1 py-px text-meta font-medium text-ink-muted break-keep";
 
 export function SignalOriginBadges({ signal }: { signal: SignalMessageInfo }) {
   const formatMessage = useFormatMessage();

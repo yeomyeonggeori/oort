@@ -218,9 +218,9 @@ describe("Sidebar: 채널 목록 불러오기 실패", () => {
       expect(host.textContent).not.toContain("채널을 불러오지 못했습니다");
       // 사이드바 안에는 `alert`가 없다: 같은 실패를 낭독이 두 번 말하지 않는다(본문 상자가 `alert` 한 번을 맡는다).
       expect(host.querySelector('[role="alert"]')).toBeNull();
-      // 사이드바 시트 위: 「다시 시도」는 보조 채움이 아니라 시트 위 문법이다(#5306, 시트와 같은 색이라 사라지던 알약).
+      // 사이드바 시트 위: 「다시 시도」는 어느 면 위에서도 보이는 공용 보조 단추다(#5306, ADR-0189 증보 9).
       const retryClasses = (line?.querySelector("button")?.className ?? "").split(/\s+/);
-      expect(retryClasses).toEqual(expect.arrayContaining(["bg-surface", "shadow-sm"]));
+      expect(retryClasses).toEqual(expect.arrayContaining(["bg-control", "control-edge"]));
       expect(retryClasses).not.toContain("bg-surface-muted");
       await act(async () => {
         line?.querySelector("button")?.click();
@@ -247,7 +247,7 @@ describe("Sidebar: 채널 목록 불러오기 실패", () => {
     expect(host.textContent).toContain("엔진");
     // 한 줄의 알약도 같은 시트 위에 선다(#5306).
     const retryClasses = (line?.querySelector("button")?.className ?? "").split(/\s+/);
-    expect(retryClasses).toEqual(expect.arrayContaining(["bg-surface", "shadow-sm"]));
+    expect(retryClasses).toEqual(expect.arrayContaining(["bg-control", "control-edge"]));
     expect(retryClasses).not.toContain("bg-surface-muted");
     await act(async () => {
       line?.querySelector("button")?.click();

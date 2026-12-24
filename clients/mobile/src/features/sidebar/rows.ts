@@ -11,6 +11,7 @@ import {
 import {
   channelLabelKind,
   channelLabelParts,
+  dmFace,
   dmPeer,
   idKey,
   isAmbiguousName,
@@ -105,8 +106,8 @@ export interface SidebarRow {
   /** "@handle", present only when the title alone names two different members. */
   handle: string | null;
   /**
-   * The member whose face this row wears: a DM's peer, or the agent itself.
-   * `null` for a channel, and for a DM whose peer the roster cannot name (the
+   * The member whose face this row wears: a DM's peer (yourself, in the
+   * conversation only you are in), or the agent itself. `null` for a channel, and for a DM whose peer the roster cannot name (the
    * row then draws no face rather than a guessed one).
    */
   avatarMemberId: string | null;
@@ -308,7 +309,7 @@ function channelRow(
     targetId: channel.id,
     title: label.text,
     handle: label.handle,
-    avatarMemberId: peer?.id ?? null,
+    avatarMemberId: kind === 'dm' ? dmFace(channel, input.directory, input.selfMemberId)?.id ?? null : null,
     isAgent: label.isAgent,
     labelKind: label.kind,
     isPrivate: channel.kind === 'private',

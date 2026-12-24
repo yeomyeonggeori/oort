@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { StatusChip as UiStatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
@@ -951,10 +952,10 @@ export function ConfirmButton({
   // distinct groups instead of four anonymous 빼기/취소 stops. With a `subject`
   // they stay distinct even when the question itself is one shared sentence.
   return (
-    <div
+    <ButtonRow
       ref={groupRef}
       tabIndex={-1}
-      className="flex flex-wrap items-center gap-2 rounded-sm focus-visible:focus-ring"
+      className="rounded-sm focus-visible:focus-ring"
       role="group"
       aria-label={subject ? `${subject} ${question}` : question}
       data-testid={testId ? `${testId}-question` : undefined}
@@ -993,6 +994,6 @@ export function ConfirmButton({
       >
         {cancelLabel}
       </Button>
-    </div>
+    </ButtonRow>
   );
 }

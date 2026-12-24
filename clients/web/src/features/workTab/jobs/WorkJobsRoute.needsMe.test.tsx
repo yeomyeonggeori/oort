@@ -651,7 +651,7 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
     await waitFor(() => expect(rowsIn("needsMe")).toEqual([R(1), R(2)]));
     fireEvent.click(screen.getByTestId(`work-jobs-view-${view}`));
     const controls = Array.from(jobOf(R(1)).querySelectorAll<HTMLElement>("[data-decision]"));
-    expect(controls.map((control) => control.dataset.decision)).toEqual(["approve", "reject"]);
+    expect(controls.map((control) => control.dataset.decision)).toEqual(["reject", "approve"]);
     const ledgerReads = api.fetchApprovals.mock.calls.length;
     // 결정이 닿은 뒤 서버는 그 승인을 대기에서 뺐고, run은 다시 돈다.
     api.fetchApprovals.mockResolvedValue(ledger.slice(1));
@@ -699,7 +699,7 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
     expect(rowsIn("needsMe")).toEqual([R(1), R(2)]);
   });
 
-  it("키보드: 결정 단추는 그 줄 단추 다음에 승인 → 거부 차례이고, j/k는 줄 사이만 옮겨 단추에 내려앉지 않는다", async () => {
+  it("키보드: 결정 단추는 그 줄 단추 다음에 거부 → 승인 차례이고, j/k는 줄 사이만 옮겨 단추에 내려앉지 않는다", async () => {
     board(new Set(), { mine: runs });
     api.fetchApprovals.mockResolvedValue(ledger);
     render(mount());
@@ -709,9 +709,9 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
     const reject = within(r1).getByTestId("work-job-approval-reject");
     const approve = within(r1).getByTestId("work-job-approval-approve");
     const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    expect(follows(row, approve) && follows(approve, reject)).toBe(true);
+    expect(follows(row, reject) && follows(reject, approve)).toBe(true);
     const nextRow = screen.getAllByTestId("work-job-row").find((r) => r.dataset.jobId === R(2))!;
-    expect(follows(reject, nextRow)).toBe(true);
+    expect(follows(approve, nextRow)).toBe(true);
     row.focus();
     fireEvent.keyDown(row, { key: "j" });
     expect(document.activeElement).toBe(nextRow);

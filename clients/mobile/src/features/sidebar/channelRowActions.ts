@@ -61,7 +61,7 @@ export interface DmLeaveHeld {
 }
 
 export interface ChannelRowTarget {
-  channel: Pick<Channel, 'id' | 'kind' | 'topic'> & Partial<Pick<Channel, 'name' | 'archivedAtMs'>>;
+  channel: Pick<Channel, 'id' | 'kind' | 'topic'> & Partial<Pick<Channel, 'name' | 'archivedAtMs' | 'browseListed'>>;
   /** 행에 보이는 이름. 확인 문장·이름 복사가 쓴다. */
   title: string;
   muted: boolean;

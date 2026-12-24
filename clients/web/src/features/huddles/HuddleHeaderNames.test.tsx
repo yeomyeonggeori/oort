@@ -200,8 +200,8 @@ describe("#5184 Live 칩은 이름을 품지 않지만 전문은 낭독과 title
     expect(join?.className).toContain("h-control");
     expect(join?.className).not.toContain("h-control-sm");
     expect(join?.className).not.toContain("tap-target");
-    expect(join?.className).toContain("px-3");
-    expect(join?.className).toContain("text-meta");
+    expect(join?.className).toContain("px-4");
+    expect(join?.className).toContain("button-text-sm");
     expect(join?.className).not.toContain("text-code");
     expect(join?.className).toContain("font-semibold");
     expect(join?.className).toContain("focus-visible:focus-ring");
@@ -254,13 +254,13 @@ describe("#5184 Live 칩은 이름을 품지 않지만 전문은 낭독과 title
     expect(locked?.getAttribute("aria-disabled")).toBe("true");
     expect(locked?.getAttribute("aria-label")).toBe("가득 찼어요");
     expect(locked?.textContent).toBe("가득 찼어요");
-    expect(locked?.className).toContain("bg-surface-muted");
+    expect(locked?.className).toContain("bg-control");
     expect(locked?.className).toContain("text-ink-muted");
     expect(locked?.className).toContain("rounded-button");
     expect(locked?.className).toContain("h-control");
     expect(locked?.className).not.toContain("h-control-sm");
     expect(locked?.className).not.toContain("tap-target");
-    expect(locked?.className).toContain("text-meta");
+    expect(locked?.className).toContain("button-text-sm");
     expect(locked?.className).not.toContain("text-code");
     expect(locked?.className).toContain("channel-head-join-pill");
     act(() => {

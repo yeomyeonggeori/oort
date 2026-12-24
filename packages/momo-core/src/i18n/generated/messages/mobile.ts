@@ -85,6 +85,11 @@ export const messageKeys = [
   "mobile.convSearch.searching",
   "mobile.convSearch.tooShort",
   "mobile.convSearch.tooShortShort",
+  "mobile.faceCard.delegate",
+  "mobile.faceCard.mention",
+  "mobile.faceCard.message",
+  "mobile.faceCard.profile",
+  "mobile.faceCard.settings",
   "mobile.fileCard.announceDownloaded",
   "mobile.fileCard.announceFailed",
   "mobile.fileCard.ariaDownloading",
@@ -117,6 +122,50 @@ export const messageKeys = [
   "mobile.fileCard.share",
   "mobile.fileCard.shareNamed",
   "mobile.fileCard.sharing",
+  "mobile.home.agents",
+  "mobile.home.allChannels",
+  "mobile.home.cancelAsk",
+  "mobile.home.cancelBusy",
+  "mobile.home.cancelDetail",
+  "mobile.home.cancelFailed",
+  "mobile.home.cancelForbidden",
+  "mobile.home.cancelKeep",
+  "mobile.home.cancelOver",
+  "mobile.home.cancelRequest",
+  "mobile.home.channels",
+  "mobile.home.didCancel",
+  "mobile.home.didMute",
+  "mobile.home.didPin",
+  "mobile.home.didRead",
+  "mobile.home.didUnmute",
+  "mobile.home.didUnpin",
+  "mobile.home.didUnread",
+  "mobile.home.emptyKind",
+  "mobile.home.emptyUnread",
+  "mobile.home.failed",
+  "mobile.home.filterCount",
+  "mobile.home.filterGroup",
+  "mobile.home.index",
+  "mobile.home.newPosts",
+  "mobile.home.open",
+  "mobile.home.peekEmpty",
+  "mobile.home.peekFailed",
+  "mobile.home.people",
+  "mobile.home.pin",
+  "mobile.home.pins",
+  "mobile.home.pinsFull",
+  "mobile.home.read",
+  "mobile.home.showAll",
+  "mobile.home.titleUnread",
+  "mobile.home.titleUnreadAgents",
+  "mobile.home.titleUnreadChannels",
+  "mobile.home.titleUnreadPeople",
+  "mobile.home.undo",
+  "mobile.home.unpin",
+  "mobile.home.unread",
+  "mobile.home.waiting",
+  "mobile.home.working",
+  "mobile.home.yesterday",
   "mobile.huddleBand.alone",
   "mobile.huddleBand.cancel",
   "mobile.huddleBand.lost",
@@ -201,10 +250,35 @@ export const messageKeys = [
   "mobile.linkPreview.title",
   "mobile.locale.backToSettings",
   "mobile.locale.saving",
+  "mobile.moreMenu.leavePrivate",
+  "mobile.moreMenu.leavePublic",
+  "mobile.moreMenu.leavePublicBrowse",
+  "mobile.moreMenu.mute",
+  "mobile.moreMenu.unmute",
+  "mobile.profile.addAgentBlocked",
+  "mobile.profile.addAgentClose",
+  "mobile.profile.addAgentLead",
+  "mobile.profile.huddle",
+  "mobile.profile.more",
+  "mobile.profile.moreClose",
+  "mobile.profile.notifications",
+  "mobile.profile.notificationsOff",
+  "mobile.profile.search",
   "mobile.pushReply.drafted",
   "mobile.pushReply.notSentBody",
   "mobile.pushReply.notSentTitle",
   "mobile.pushReply.queued",
+  "mobile.update.action",
+  "mobile.update.actionLabel",
+  "mobile.update.close",
+  "mobile.update.sheet",
+  "mobile.update.storeBody",
+  "mobile.update.storeFailed",
+  "mobile.update.storeOpen",
+  "mobile.update.testflightBody",
+  "mobile.update.testflightFailed",
+  "mobile.update.testflightOpen",
+  "mobile.update.version",
   "mobile.workPermission.elsewhereOnHost",
   "mobile.workPermission.elsewhereOnMac",
   "mobile.workPermission.elsewhereTitle",
@@ -336,6 +410,11 @@ export const argumentSpecs = {
   "mobile.convSearch.searching": {},
   "mobile.convSearch.tooShort": {},
   "mobile.convSearch.tooShortShort": {},
+  "mobile.faceCard.delegate": {},
+  "mobile.faceCard.mention": {},
+  "mobile.faceCard.message": {},
+  "mobile.faceCard.profile": {},
+  "mobile.faceCard.settings": {},
   "mobile.fileCard.announceDownloaded": {
     "name": "string"
   },
@@ -398,6 +477,61 @@ export const argumentSpecs = {
     "name": "string"
   },
   "mobile.fileCard.sharing": {},
+  "mobile.home.agents": {},
+  "mobile.home.allChannels": {
+    "count": "number"
+  },
+  "mobile.home.cancelAsk": {},
+  "mobile.home.cancelBusy": {},
+  "mobile.home.cancelDetail": {},
+  "mobile.home.cancelFailed": {},
+  "mobile.home.cancelForbidden": {},
+  "mobile.home.cancelKeep": {},
+  "mobile.home.cancelOver": {},
+  "mobile.home.cancelRequest": {},
+  "mobile.home.channels": {},
+  "mobile.home.didCancel": {},
+  "mobile.home.didMute": {},
+  "mobile.home.didPin": {},
+  "mobile.home.didRead": {},
+  "mobile.home.didUnmute": {},
+  "mobile.home.didUnpin": {},
+  "mobile.home.didUnread": {},
+  "mobile.home.emptyKind": {},
+  "mobile.home.emptyUnread": {},
+  "mobile.home.failed": {},
+  "mobile.home.filterCount": {
+    "count": "number",
+    "label": "string"
+  },
+  "mobile.home.filterGroup": {},
+  "mobile.home.index": {},
+  "mobile.home.newPosts": {
+    "count": "number"
+  },
+  "mobile.home.open": {},
+  "mobile.home.peekEmpty": {},
+  "mobile.home.peekFailed": {},
+  "mobile.home.people": {},
+  "mobile.home.pin": {},
+  "mobile.home.pins": {},
+  "mobile.home.pinsFull": {},
+  "mobile.home.read": {},
+  "mobile.home.showAll": {},
+  "mobile.home.titleUnread": {},
+  "mobile.home.titleUnreadAgents": {},
+  "mobile.home.titleUnreadChannels": {},
+  "mobile.home.titleUnreadPeople": {},
+  "mobile.home.undo": {},
+  "mobile.home.unpin": {},
+  "mobile.home.unread": {},
+  "mobile.home.waiting": {
+    "count": "number"
+  },
+  "mobile.home.working": {
+    "name": "string"
+  },
+  "mobile.home.yesterday": {},
   "mobile.huddleBand.alone": {
     "elapsed": "string"
   },
@@ -529,10 +663,39 @@ export const argumentSpecs = {
   "mobile.linkPreview.title": {},
   "mobile.locale.backToSettings": {},
   "mobile.locale.saving": {},
+  "mobile.moreMenu.leavePrivate": {},
+  "mobile.moreMenu.leavePublic": {},
+  "mobile.moreMenu.leavePublicBrowse": {},
+  "mobile.moreMenu.mute": {},
+  "mobile.moreMenu.unmute": {},
+  "mobile.profile.addAgentBlocked": {},
+  "mobile.profile.addAgentClose": {},
+  "mobile.profile.addAgentLead": {},
+  "mobile.profile.huddle": {},
+  "mobile.profile.more": {},
+  "mobile.profile.moreClose": {},
+  "mobile.profile.notifications": {},
+  "mobile.profile.notificationsOff": {},
+  "mobile.profile.search": {},
   "mobile.pushReply.drafted": {},
   "mobile.pushReply.notSentBody": {},
   "mobile.pushReply.notSentTitle": {},
   "mobile.pushReply.queued": {},
+  "mobile.update.action": {},
+  "mobile.update.actionLabel": {
+    "version": "string"
+  },
+  "mobile.update.close": {},
+  "mobile.update.sheet": {},
+  "mobile.update.storeBody": {},
+  "mobile.update.storeFailed": {},
+  "mobile.update.storeOpen": {},
+  "mobile.update.testflightBody": {},
+  "mobile.update.testflightFailed": {},
+  "mobile.update.testflightOpen": {},
+  "mobile.update.version": {
+    "version": "string"
+  },
   "mobile.workPermission.elsewhereOnHost": {
     "host": "string"
   },
@@ -631,6 +794,11 @@ export interface MessageArgs {
   "mobile.convSearch.searching": Record<string, never>;
   "mobile.convSearch.tooShort": Record<string, never>;
   "mobile.convSearch.tooShortShort": Record<string, never>;
+  "mobile.faceCard.delegate": Record<string, never>;
+  "mobile.faceCard.mention": Record<string, never>;
+  "mobile.faceCard.message": Record<string, never>;
+  "mobile.faceCard.profile": Record<string, never>;
+  "mobile.faceCard.settings": Record<string, never>;
   "mobile.fileCard.announceDownloaded": { name: string };
   "mobile.fileCard.announceFailed": { name: string; reason: string };
   "mobile.fileCard.ariaDownloading": { label: string; meta: string };
@@ -663,6 +831,50 @@ export interface MessageArgs {
   "mobile.fileCard.share": Record<string, never>;
   "mobile.fileCard.shareNamed": { name: string };
   "mobile.fileCard.sharing": Record<string, never>;
+  "mobile.home.agents": Record<string, never>;
+  "mobile.home.allChannels": { count: number };
+  "mobile.home.cancelAsk": Record<string, never>;
+  "mobile.home.cancelBusy": Record<string, never>;
+  "mobile.home.cancelDetail": Record<string, never>;
+  "mobile.home.cancelFailed": Record<string, never>;
+  "mobile.home.cancelForbidden": Record<string, never>;
+  "mobile.home.cancelKeep": Record<string, never>;
+  "mobile.home.cancelOver": Record<string, never>;
+  "mobile.home.cancelRequest": Record<string, never>;
+  "mobile.home.channels": Record<string, never>;
+  "mobile.home.didCancel": Record<string, never>;
+  "mobile.home.didMute": Record<string, never>;
+  "mobile.home.didPin": Record<string, never>;
+  "mobile.home.didRead": Record<string, never>;
+  "mobile.home.didUnmute": Record<string, never>;
+  "mobile.home.didUnpin": Record<string, never>;
+  "mobile.home.didUnread": Record<string, never>;
+  "mobile.home.emptyKind": Record<string, never>;
+  "mobile.home.emptyUnread": Record<string, never>;
+  "mobile.home.failed": Record<string, never>;
+  "mobile.home.filterCount": { count: number; label: string };
+  "mobile.home.filterGroup": Record<string, never>;
+  "mobile.home.index": Record<string, never>;
+  "mobile.home.newPosts": { count: number };
+  "mobile.home.open": Record<string, never>;
+  "mobile.home.peekEmpty": Record<string, never>;
+  "mobile.home.peekFailed": Record<string, never>;
+  "mobile.home.people": Record<string, never>;
+  "mobile.home.pin": Record<string, never>;
+  "mobile.home.pins": Record<string, never>;
+  "mobile.home.pinsFull": Record<string, never>;
+  "mobile.home.read": Record<string, never>;
+  "mobile.home.showAll": Record<string, never>;
+  "mobile.home.titleUnread": Record<string, never>;
+  "mobile.home.titleUnreadAgents": Record<string, never>;
+  "mobile.home.titleUnreadChannels": Record<string, never>;
+  "mobile.home.titleUnreadPeople": Record<string, never>;
+  "mobile.home.undo": Record<string, never>;
+  "mobile.home.unpin": Record<string, never>;
+  "mobile.home.unread": Record<string, never>;
+  "mobile.home.waiting": { count: number };
+  "mobile.home.working": { name: string };
+  "mobile.home.yesterday": Record<string, never>;
   "mobile.huddleBand.alone": { elapsed: string };
   "mobile.huddleBand.cancel": Record<string, never>;
   "mobile.huddleBand.lost": Record<string, never>;
@@ -747,10 +959,35 @@ export interface MessageArgs {
   "mobile.linkPreview.title": Record<string, never>;
   "mobile.locale.backToSettings": Record<string, never>;
   "mobile.locale.saving": Record<string, never>;
+  "mobile.moreMenu.leavePrivate": Record<string, never>;
+  "mobile.moreMenu.leavePublic": Record<string, never>;
+  "mobile.moreMenu.leavePublicBrowse": Record<string, never>;
+  "mobile.moreMenu.mute": Record<string, never>;
+  "mobile.moreMenu.unmute": Record<string, never>;
+  "mobile.profile.addAgentBlocked": Record<string, never>;
+  "mobile.profile.addAgentClose": Record<string, never>;
+  "mobile.profile.addAgentLead": Record<string, never>;
+  "mobile.profile.huddle": Record<string, never>;
+  "mobile.profile.more": Record<string, never>;
+  "mobile.profile.moreClose": Record<string, never>;
+  "mobile.profile.notifications": Record<string, never>;
+  "mobile.profile.notificationsOff": Record<string, never>;
+  "mobile.profile.search": Record<string, never>;
   "mobile.pushReply.drafted": Record<string, never>;
   "mobile.pushReply.notSentBody": Record<string, never>;
   "mobile.pushReply.notSentTitle": Record<string, never>;
   "mobile.pushReply.queued": Record<string, never>;
+  "mobile.update.action": Record<string, never>;
+  "mobile.update.actionLabel": { version: string };
+  "mobile.update.close": Record<string, never>;
+  "mobile.update.sheet": Record<string, never>;
+  "mobile.update.storeBody": Record<string, never>;
+  "mobile.update.storeFailed": Record<string, never>;
+  "mobile.update.storeOpen": Record<string, never>;
+  "mobile.update.testflightBody": Record<string, never>;
+  "mobile.update.testflightFailed": Record<string, never>;
+  "mobile.update.testflightOpen": Record<string, never>;
+  "mobile.update.version": { version: string };
   "mobile.workPermission.elsewhereOnHost": { host: string };
   "mobile.workPermission.elsewhereOnMac": Record<string, never>;
   "mobile.workPermission.elsewhereTitle": Record<string, never>;

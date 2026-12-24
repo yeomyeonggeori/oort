@@ -202,7 +202,7 @@ export interface SheetConfirm {
   testID?: string;
 }
 
-/** 바텀시트 머리: [✓] 제목 [X]. 양쪽 칸이 같은 폭이라 제목이 정확히 가운데에 선다. */
+/** 바텀시트 머리: [✓] 제목 [X]. 양쪽 칸이 같은 폭이라 제목이 정확히 가운데에 선다. 제목이 본문의 그림 아래에 서는 시트(새 버전 안내)는 `title` 을 비운다. */
 export function SheetHeader({
   title,
   closeLabel,
@@ -213,7 +213,7 @@ export function SheetHeader({
   titleTestID,
   testID,
 }: {
-  title: string;
+  title?: string;
   closeLabel: string;
   onClose?: () => void;
   closeTestID?: string;
@@ -239,7 +239,7 @@ export function SheetHeader({
           />
         ) : null}
       </View>
-      <HeaderTitle title={title} testID={titleTestID} />
+      {title === undefined ? <View style={styles.titleBlock} /> : <HeaderTitle title={title} testID={titleTestID} />}
       <View style={[styles.side, styles.sideEnd]}>
         <CloseCircle
           label={closeLabel}

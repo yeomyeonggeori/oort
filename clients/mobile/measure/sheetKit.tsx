@@ -38,7 +38,7 @@ import {
   NOTHING_COPIED,
   type ChannelRowTarget,
 } from '../src/features/sidebar/channelRowActions';
-import {ChannelActionSheet} from '../src/features/sidebar/ChannelActionSheet';
+import {ChannelRowMenu} from '../src/features/sidebar/ChannelRowMenu';
 import type {DmLeaveStepView} from '../src/features/sidebar/useChannelRowActions';
 import {useFormatMessage} from '../src/i18n/useFormatMessage';
 import {workspaceKeys} from '../src/features/workspace/queries';
@@ -63,7 +63,7 @@ import {SettingsOverlay} from './settingsOverlay';
 //   status-locked   같은 시트가 저장하는 중(#5132) — 입력 알약·추천 행이 같이 잠겨 **같은 흐림**이고 ✓ 는 회색(잠긴 칸이라
 //                   자판은 안 올라온다)
 //   message[-delete]       메시지 행동 시트(배송되는 것) · 삭제 확인 단계
-//   channel[-leave|-dm]    대화 행 시트(배송되는 것) · 나가기 확인 · DM 행
+//   channel[-leave|-dm]    대화 행 메뉴(배송되는 것, #8126) · 나가기 확인 · DM 행
 //   newdm[-empty]          새 DM 시트(배송되는 것, 씨앗을 뿌린 명부)
 //   memberadd[-public|-empty|-fail]  채널에 멤버 추가 시트(#5784, 배송되는 것). 비공개·공개 안내 줄 · 나 혼자인 워크스페이스 · 추가를
 //                          서버가 403 으로 거절(사람 줄을 누르면 실패 배너). 추가 POST 는 하네스의 가짜 `fetch` 가 답한다(실패가 아니면 201)
@@ -554,7 +554,7 @@ function ChannelSheetSurface({
   const formatMessage = useFormatMessage();
   return (
     <Backdrop>
-      <ChannelActionSheet
+      <ChannelRowMenu
         target={target}
         items={channelRowActionItems(target, NOTHING_COPIED, formatMessage)}
         confirmingLeave={confirmingLeave}
@@ -567,6 +567,8 @@ function ChannelSheetSurface({
         dmLeave={dmLeave}
         onConfirmDmLeave={noop}
         onCancelDmLeave={noop}
+        onConfirmRename={noop}
+        onClearRenameFailure={noop}
         onClose={noop}
       />
     </Backdrop>

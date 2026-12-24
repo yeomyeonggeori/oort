@@ -26,6 +26,7 @@ import {
   normalizeHex,
   toOklch,
 } from '@momo/core/design/color';
+import {CONTROL_LOOK} from '@momo/core/design/controlLook';
 import {ELEVATION, GLASS_FALLBACK_OPACITY} from '@momo/core/design/themes';
 import {DEFAULT_THEME_ID, ds2Roles, type Mode, type ThemeModeTokens} from './ds2Tokens';
 import type {ThemeRef} from '@momo/core/design/themeResolve';
@@ -37,6 +38,7 @@ import {
   FIT_MARGIN,
   NON_TEXT_MIN_ON_BACKDROP,
   TEXT_MIN_ON_BACKDROP,
+  blend,
   fitForeground,
   scrimColor,
   worstCaseBackdrops,
@@ -332,6 +334,11 @@ export interface Palette {
   canvasBottom: string;
   /** 표면 한 단 아래의 조용한 채움(core `surface-muted`). */
   surfaceMuted: string;
+  /**
+   * 눌리지 않는 꼬리표의 무채색 채움 — 잉크 6%(웹 `--tag-fill`, ADR-0189 증보 9). 반투명이라 바닥 · 카드 · 시트 어디에
+   * 서도 바탕보다 한 단 짙다. `surfaceMuted` 는 밝은 바닥과 거의 같은 값이라 꼬리표가 묻힌다.
+   */
+  tagFill: string;
   /** 페이지 시트의 바탕(core `sheet`). */
   sheet: string;
   /** 글자 없는 아이콘(core `icon`). 비텍스트 3:1. */
@@ -410,6 +417,9 @@ const GLASS_LINE: Readonly<Record<Mode, string>> = {
   light: 'rgba(255,255,255,.7)',
   dark: 'rgba(255,255,255,.07)',
 };
+
+/** 꼬리표 채움의 잉크 농도(웹 `--tag-fill` 의 6%와 같다). */
+const TAG_FILL_OPACITY = 0.06;
 
 /** `rgba(r,g,b,a)` → `#rrggbbaa`. 스크림과 유리를 폰의 표기로 옮긴다. */
 export function rgbaToHex8(value: string): string {
@@ -495,6 +505,7 @@ export function paletteFrom(
     mode,
     backdrop: imageActive ? 'image' : 'canvas',
     backdropScrim: scrimColor(mapped.bg, backdropAlpha),
+    tagFill: ink + Math.round(TAG_FILL_OPACITY * 255).toString(16).padStart(2, '0'),
     accentPressed: fromOklch({...pressedFrom, L: pressedFrom.L - 0.0887}),
     accentSurfaceStrong: mixOklab(mapped.accentSurface, signalFill, 0.25),
     warnBorder: mixOklab(mapped.warnSurface, mapped.warn, 0.35),
@@ -706,8 +717,8 @@ export const line = {
 /**
  * 폰 단추 네 종류의 치수 (#6075, `docs/design-system/components.md` 「폰 단추」 절이 규격이다).
  *
- * 높이 44 · 38 은 폰에 이미 있던 두 값이다(`TOUCH_TARGET` · 작은 알약). 옆 여백 20 은 2026-11-20 시안 장면 4가
- * 제안하고 이 칸에서 규격으로 정한 값이라 `space` 의 단이 아니다 — 이름이 여기 하나뿐인 까닭이다. 작게는 그려지는 상자가
+ * 높이 44 · 38 은 폰에 이미 있던 두 값이다(`TOUCH_TARGET` · 작은 알약). 옆 여백 22 · 18 은 ADR-0189 증보 9가
+ * 정한 값이라 `space` 의 단이 아니다 — 이름이 여기 하나뿐인 까닭이다. 작게는 그려지는 상자가
  * 38 이고 누르는 자리는 `slopTo(smallHeight)` 로 위아래를 채워 44 를 지킨다(손으로 적은 슬롭이 아니라 도출식).
  * 모서리는 언제나 `radius.pill` 이다 — 반경 표에 새 단을 들이지 않는다.
  */
@@ -716,15 +727,27 @@ export const BUTTON = {
   height: TOUCH_TARGET,
   /** 작게 — 줄 안·카드 안의 단추. 누르는 자리는 44. */
   smallHeight: 38,
-  /** 기본 옆 여백(시안 제안 값, 이 칸에서 확정). */
-  padX: 20,
-  /** 작게의 옆 여백. */
-  smallPadX: space.lg,
+  /** 크게 — 시트에 하나뿐인 폭 가득한 단추(확정 시안 phone-update-sheet A). */
+  largeHeight: TOUCH_TARGET + space.sm,
+  /** 기본 옆 여백(ADR-0189 증보 9에서 20 → 22). */
+  padX: 22,
+  /** 작게의 옆 여백(증보 9에서 16 → 18). */
+  smallPadX: 18,
   /** 표시기 · 아이콘과 낱말 사이. */
   gap: space.sm,
   /** 두 줄로 접힌 낱말이 알약 끝에 닿지 않게 두는 위아래 여백(한 줄이면 높이를 정하지 않는다). */
   padY: space.sm,
 } as const;
+
+/**
+ * 보조 단추의 면과 테두리 (ADR-0189 증보 9, #8126). 비율은 core `CONTROL_LOOK` 이라 웹과 같다. 바닥 · 시트 · 카드 · 옅은 상자 어디에 서도 이
+ * 한 벌이다 — 부르는 쪽이 바탕을 알려 줄 필요가 없다.
+ */
+export function controlLook(palette: Palette): {fill: string; line: string} {
+  const share = CONTROL_LOOK[palette.mode];
+  const fill = blend(palette.text, palette.surface, share.fill);
+  return {fill, line: blend(palette.text, fill, share.line)};
+}
 
 // =============================================================================
 // 시트·페이지 머리와 묶음 부품의 치수 (#4318).

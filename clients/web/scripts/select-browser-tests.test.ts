@@ -14,6 +14,7 @@ const spaTests = [
   "src/features/auth/ConnectPage.handoff.browser.test.ts",
   "src/features/channels/connectAgentInChannel.browser.test.ts",
   "src/features/chat/ChatShell.headerMenuSlot.browser.test.ts",
+  "src/features/hostedAgents/agentInvite.browser.test.ts",
   "src/features/huddles/HuddlePanel.browser.test.ts",
   "src/features/sidebar/WorkspaceRail.multi.browser.test.ts",
   "src/features/sidebar/sidebarOneScroller.browser.test.ts",

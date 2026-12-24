@@ -132,7 +132,7 @@ describe("CreateAgentDialog (#7491 D6)", () => {
     expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
     expect(note.hasAttribute("data-dialog-note")).toBe(true);
     expect(note.className).not.toContain("bg-surface-muted");
-    expect(screen.getByTestId("create-agent-cancel").className).toContain("bg-surface-muted");
+    expect(screen.getByTestId("create-agent-cancel").className).toContain("bg-control");
   });
 
   it("실패 뒤 재시도해도 기존 다섯 입력값이 하나도 사라지지 않는다", async () => {

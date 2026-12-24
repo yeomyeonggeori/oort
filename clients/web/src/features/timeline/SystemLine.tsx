@@ -2,8 +2,10 @@ import {
   formatChannelAutomationNotice,
   parseChannelAutomationNotice,
 } from "@momo/core/features/timeline/channelAutomationNotice";
+import { agentInviteArrival, agentInviteJosa } from "@momo/core/features/hostedAgents/agentInvite";
 import type { Message } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
+import { AgentInviteEvict } from "@/features/hostedAgents/AgentInviteEvict";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { MARKER_DIVIDER_PAD_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_CLASS } from "./spacing";
@@ -22,6 +24,9 @@ import { MARKER_DIVIDER_PAD_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_CLASS } from "./sp
 // `timeline-message` 는 「행 동작이 있는 메시지 행」의 이름이라(`rowFocus`·`hoverToolbarModel`·`inbox/anchor` 가 그 이름으로
 // 행을 센다) 눌리지 않는 줄이 그 이름을 쓰면 정거장·툴바 판정이 이 줄을 행으로 센다. 그래서 seq 로 행에 착지하는 길
 // (`focusRowStationBySeq`)은 이 줄을 겨냥하지 않는다 — 초점을 받을 곳이 없는 줄이므로 맞는 동작이다.
+//
+// 초대로 들어온 에이전트의 도착 줄(ADR-0162 증보 18 IV-U7)은 `props`의 id로 이름을 읽어 보는 사람의 언어로 말한다. 이름을 모르면
+// 서버 본문 한 문장이다. 타임라인에서는 관리자에게 「내보내기」가 같은 줄에 선다. 받은 편지함의 맥락 창은 읽는 자리라 세우지 않는다.
 //
 // 큰 글씨·긴 문장: 어절 단위로 넘어가고(`break-keep`) 줄이 둘이 되면 길이를 맞춘다(`text-balance`) — 가운데에 서는 글줄이
 // 한 어절만 다음 줄로 흘리지 않는다.
@@ -52,8 +57,13 @@ export function SystemLine({
 }) {
   const formatMessage = useFormatMessage();
   const notice = parseChannelAutomationNotice(message);
+  const arrival = notice === null ? agentInviteArrival(message) : null;
+  const invitedAgent = directory && arrival ? memberFor(directory, arrival.agentMemberId)?.displayName : undefined;
+  const inviter = directory && arrival ? memberFor(directory, arrival.invitedByMemberId)?.displayName : undefined;
   const text =
-    notice !== null
+    invitedAgent && inviter
+      ? formatMessage("hostedAgents.invite.arrival", { actor: inviter, agent: invitedAgent, josa: agentInviteJosa(invitedAgent) })
+      : notice !== null
       ? formatChannelAutomationNotice(notice, formatMessage, {
           resolveMemberName: directory
             ? (memberId) => memberFor(directory, memberId)?.displayName
@@ -72,6 +82,7 @@ export function SystemLine({
       <div className={clearsToolbarBand ? SENTENCE_BOX_CLEAR_CLASS : SENTENCE_BOX_CLASS}>
         <p className="min-w-0 break-keep break-words text-balance text-center text-meta text-ink-muted">
           {text}
+          {arrival !== null && directory && clearsToolbarBand && <AgentInviteEvict arrival={arrival} directory={directory} />}
         </p>
       </div>
     </div>

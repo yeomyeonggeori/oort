@@ -5,6 +5,7 @@ import type { LoginResponse } from "@momo/core/lib/api";
 import { uuidEq } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { ConnectPage } from "@/features/auth/ConnectPage";
 import { LoginNoticeRow } from "@/features/auth/connectParts";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -637,7 +638,7 @@ function ConsentBody({
         CloseAction 선례와 같다(Nit: 이미 올바름) — disabled 로 포커스를 떨구지 않고
         사유는 화면에 남긴다.
       */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <ButtonRow className="justify-end">
         <Button
           type="button"
           size="sm"
@@ -669,7 +670,7 @@ function ConsentBody({
           {deny.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
           {deny.isPending ? OAUTH_CONSENT_DENY_BUSY : OAUTH_CONSENT_DENY_LABEL}
         </Button>
-      </div>
+      </ButtonRow>
     </div>
   );
 }

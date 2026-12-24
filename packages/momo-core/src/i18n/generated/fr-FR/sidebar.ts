@@ -38,6 +38,56 @@ export const catalog: MessageCatalog = {
       "value": "Impossible d’ouvrir la discussion."
     }
   ],
+  "sidebar.latest.approval": [
+    {
+      "type": 0,
+      "value": "Demande d’approbation"
+    }
+  ],
+  "sidebar.latest.card": [
+    {
+      "type": 0,
+      "value": "Carte"
+    }
+  ],
+  "sidebar.latest.inviteLink": [
+    {
+      "type": 0,
+      "value": "Lien d’invitation"
+    }
+  ],
+  "sidebar.latest.videos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vidéo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vidéos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,

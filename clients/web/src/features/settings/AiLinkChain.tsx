@@ -638,13 +638,6 @@ export function AiLinkChain({
         >
           {formatMessage("settings.aiLink.chainAddAction")}
         </Button>
-        <SaveButton
-          label={formatMessage("settings.aiLink.chainSaveAction")}
-          canSave={canSave}
-          busy={save.isPending}
-          onSave={() => save.mutate()}
-          testId="chain-save"
-        />
         {chain.fallbackCount > 0 && !readOnly && (
           <ConfirmButton
             label={formatMessage("settings.aiLink.chainClearAction")}
@@ -659,6 +652,13 @@ export function AiLinkChain({
             testId="chain-clear"
           />
         )}
+        <SaveButton
+          label={formatMessage("settings.aiLink.chainSaveAction")}
+          canSave={canSave}
+          busy={save.isPending}
+          onSave={() => save.mutate()}
+          testId="chain-save"
+        />
       </div>
 
       {/* Position is the credential's identity on the server, so a saved hop

@@ -58,7 +58,7 @@ describe('세트 카드: 줄 위에 서는 길과 격자 (L5)', () => {
         .getAllByRole('button')
         .filter(button => ['expression-set-register', 'expression-set-decline'].includes(String(button.props.testID)))
         .map(button => button.props.testID),
-    ).toEqual(['expression-set-register', 'expression-set-decline']);
+    ).toEqual(['expression-set-decline', 'expression-set-register']);
     expect(screen.queryByTestId(`card-approval-${FIXTURE_SET_APPROVAL_ID}-reject`)).toBeNull();
     for (const slot of FIXTURE_SET_NORMAL.slots) {
       expect(screen.getByText(slot.displayName)).toBeTruthy();

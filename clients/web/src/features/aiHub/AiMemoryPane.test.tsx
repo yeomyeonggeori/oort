@@ -335,7 +335,7 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
     expect(slot?.tagName).toBe("SPAN");
     expect(slot?.getAttribute("aria-hidden")).toBe("true");
     expect(slot?.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(["invisible", "pointer-events-none", "h-control-sm", "shrink-0"])
+      expect.arrayContaining(["invisible", "pointer-events-none", "h-control", "shrink-0"])
     );
 
     act(() => {

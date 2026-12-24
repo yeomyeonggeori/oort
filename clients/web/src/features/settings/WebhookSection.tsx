@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Input } from "@/design/ui/input";
 import { useEscapeGuard, useEscapeLayer } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
@@ -1965,7 +1966,7 @@ function WebhookRow({
                 testId={`webhook-overlap-${installation.id}`}
               />
             )}
-            <div className="flex flex-wrap items-center gap-2">
+            <ButtonRow className="flex-wrap">
               <Button
                 type="button"
                 size="sm"
@@ -1997,7 +1998,7 @@ function WebhookRow({
               >
                 {formatMessage("common.action.cancel")}
               </Button>
-            </div>
+            </ButtonRow>
           </div>
         ) : (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -2139,7 +2140,7 @@ function WebhookRow({
             repos={githubRepos}
             busy={busy}
           />
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonRow>
             <Button
               type="button"
               size="sm"
@@ -2169,7 +2170,7 @@ function WebhookRow({
             >
               {formatMessage("inboundWebhooks.form.cancelEdit")}
             </Button>
-          </div>
+          </ButtonRow>
         </div>
       )}
 

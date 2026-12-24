@@ -83,11 +83,13 @@ const CANDIDATES = [
   "gap-2",
   "whitespace-nowrap",
   "rounded-full",
-  "font-bold",
-  "bg-surface-muted",
-  "h-control-sm",
-  "px-3",
-  "text-meta",
+  "font-semibold",
+  "bg-control",
+  "control-edge",
+  "button-width-floor",
+  "button-text-sm",
+  "h-control",
+  "px-4",
   "bg-primary",
   "text-on-primary",
 ];
@@ -217,9 +219,9 @@ function escapeHtml(text: string): string {
 
 function buildHtml(css: string, copy: LocaleCopy, scheme: "light" | "dark"): string {
   const secBtn =
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-bold bg-surface-muted text-ink h-control-sm px-3 text-meta";
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold bg-control control-edge text-ink button-width-floor h-control px-4 button-text-sm";
   const priBtn =
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-bold bg-primary text-on-primary h-control-sm px-3 text-meta";
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold bg-primary text-on-primary button-width-floor h-control px-4 button-text-sm";
   const rowsMarkup = copy.rows
     .map(
       (row) => `<li class="local-agent-row" data-row="${row.id}">

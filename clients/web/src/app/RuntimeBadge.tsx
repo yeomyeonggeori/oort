@@ -31,7 +31,7 @@ export function RuntimeBadge() {
     <span
       data-testid="runtime-badge"
       data-runtime={IS_TAURI ? "desktop" : "web"}
-      className="rounded-sm border border-line px-2 py-1 text-timestamp font-medium text-ink-muted"
+      className="rounded-sm bg-muted-soft px-2 py-1 text-timestamp font-medium text-ink-muted"
       title={formatMessage(
         IS_TAURI ? "app.runtimeBadge.desktopTitle" : "app.runtimeBadge.webTitle"
       )}

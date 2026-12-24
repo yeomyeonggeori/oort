@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { AlertTriangle, ExternalLink, GitPullRequest, Radio } from "lucide-react";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { cn } from "@/design/lib/cn";
 import { relativeLabel } from "@momo/core/features/inbox/model";
 import type { ProjectedSignalInboxItem } from "@momo/core/features/inbox/signalInbox";
@@ -240,8 +241,8 @@ export function SignalInboxSection({
                 </p>
               )}
 
-              <div
-                className="flex min-w-0 flex-wrap items-center gap-2 pt-px"
+              <ButtonRow
+                className="min-w-0 pt-px"
                 data-testid={`inbox-signal-actions-${item.signalId}`}
               >
                 {!isClaimed && (
@@ -310,7 +311,7 @@ export function SignalInboxSection({
                       {formatMessage("inbox.signal.resumeAutomation")}
                     </Button>
                   )}
-              </div>
+              </ButtonRow>
             </li>
           );
         })}

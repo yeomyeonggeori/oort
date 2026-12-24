@@ -39,6 +39,7 @@ import {
   createPhotoSceneTransport,
   type PhotoScene,
 } from '../measure/expressionPhoto';
+import {controlLook} from '../src/design/tokens';
 import {paletteFor} from '../src/design/theme';
 import {ExpressionMakeEntry} from '../src/features/expressions/ExpressionMakeEntry';
 import {
@@ -253,7 +254,7 @@ describe('모델 확인', () => {
 
 describe('양식', () => {
   // #5065 H1: 같은 부품(`PhotoPickRow`)을 쓰는 사진 양식의 앨범 알약도 시트 위 보조 알약이다(부품 시험은 `expressionAdd.test.tsx`).
-  it('앨범 알약은 시트 위 보조 알약이다 — `surface` 채움 + `elevationRest` 그림자 (#5065)', async () => {
+  it('앨범 알약은 공용 보조 단추다 — 시트 위에서도 면 + 테두리 (#5065, ADR-0189 증보 9)', async () => {
     const {store} = setup(OPENAI);
     await mount(store);
     await ready();
@@ -261,9 +262,7 @@ describe('양식', () => {
     const pill = StyleSheet.flatten(
       screen.getByTestId('expression-photo-file').props.style,
     );
-    expect(pill.backgroundColor).toBe(palette.surface);
-    expect(pill.boxShadow).toBe(palette.elevationRest);
-    expect(pill.backgroundColor).not.toBe(palette.surfaceMuted);
+    expect(pill).toMatchObject({backgroundColor: controlLook(palette).fill, borderColor: controlLook(palette).line, borderWidth: 1});
   });
 
   it.each([
