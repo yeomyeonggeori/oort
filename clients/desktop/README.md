@@ -47,6 +47,8 @@ src-tauri/
   src/notification_click.rs # macOS: keep each banner's handle, report its click (#5059)
   src/tray.rs         # macOS: the menu-bar icon + its menu, drawn from one command, `tray_status_set` (#5193, #5195)
   src/main_window.rs  # what the red button does (put the window away; the app stays in the menu bar) and every way the window comes back (#5196)
+  src/app_icon.rs     # macOS: the app icon chosen on this Mac, and the Dock's picture after an update (#8158). Keeps two
+                      # files in the app-data folder: `app-icon.json` {"icon","before"} and `last-launch.json` {"version"} (written by an installed app only)
   src/opener.rs       # hand one https URL to the OS browser
   src/downloads.rs    # save an attachment into Downloads; probe / reveal / open it by file name (#4587)
   src/detect.rs       # passive local hosted-agent signatures (T-5)
@@ -73,9 +75,12 @@ src-tauri/
                       # harness-profile.json: the four harness_profile_*
                       # commands, same fence (D3-f, #2878)
                       # downloads.json: the five download_* commands, same fence (#4587)
+                      # app-icon.json: the three app_icon_* commands, same fence, macOS only (#8158)
   icons/              # desktop app icons (icns, ico, size PNGs, Windows logos) and `app-icon.png`,
                       # generated from the one Cometto picture (`docs/brand/cometto/app-icon/cometto.png`)
                       # by `scripts/desktop/render_app_icons.sh` (`--check` verifies parity, #8158).
+  icons/choices/      # the icons to choose from in 설정 › 모양 (512, same tile as `app-icon.png`), from the same script.
+                      # `src/app_icon.rs` embeds them; 밤하늘 is the bundle's own icon and has no file here (#8158).
   icons/tray/         # the menu-bar icon's eight PNGs (18pt: @1x 18x18, @2x 36x36), made from the same face by
                       # `scripts/desktop/render_tray_icons.sh` (`--check` compares them with its source and the `--signal` token).
                       # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (face + dot, the safe fallback).
@@ -134,6 +139,9 @@ interface HostedAgentProbe {
 | `window_vibrancy_set` | `{ enabled: boolean, material?: "sidebar" \| "under-window-background" \| "hud-window" }` | `void` \| error | 「유리 배경」의 창 쪽(ADR-0189 증보 3 D6, #4190). macOS: `enabled` 면 이전 블러 층을 지우고 `NSVisualEffectView`(기본 `sidebar`, 모르는 이름도 `sidebar`)를 웹뷰 뒤에 깐 **다음** 웹뷰 캔버스만 투명으로 만든다(wry `drawsBackground`, 비공개 API). 끄면 층만 지운다. 창은 처음부터 불투명이고 런타임에 투명으로 만들지 않는다. macOS가 아니면 `Ok(())`. 웹은 이 호출이 성공한 **뒤에** `data-glass`를 찍고, 끌 때는 `data-glass`를 **먼저** 걷는다. Granted to the `main` window only. |
 | `app_theme_set` | `{ scheme: "light" \| "dark" \| "system" }` | `void` | 앱 네이티브 appearance를 웹이 보여 주는 스킴에 맞춘다(`Sidebar` 재질은 페이지가 아니라 창의 effective appearance로 밝게·어둡게 흐려진다). 모르는 값은 `system`. 이 호출은 페이지의 `prefers-color-scheme`도 바꾸므로 웹은 유리가 켜져 있고 스킴이 고정일 때만 `light`·`dark`를 보내고 그 밖에는 `system`으로 돌려준다. Granted to the `main` window only (#4190). |
 | `installed_fonts_list` | — | `InstalledFont[]` \| error | Returns the sorted, deduplicated list of font families installed on this Mac via CoreText (`CTFontCollectionCreateFromAvailableFonts` + `kCTFontFamilyNameAttribute` + `kCTFontLanguagesAttribute`, #6603, #6703). Takes zero arguments; each record carries only the sanitized family `name`, optional sanitized `localizedName`, and closed CJK `languages` tags (`ja` · `ko` · `zh-Hans` · `zh-Hant`) — never file paths, URLs, or font bytes. Other desktops answer `unsupported_platform`. Granted only by `capabilities/fonts.json` (`webviews: ["main"]`, `platforms: ["macOS"]`, local origin only). |
+| `app_icon_read` | — | `AppIconName` | The icon the app wears now: `"night"` (the bundle's own) \| `"light"` \| `"dark"` \| `"ring"` \| `"ring2"` \| `"clear"` (#8158, ADR-0240 D5, `src/app_icon.rs`). A missing or broken choice file, or a picture that does not decode, reads as `"night"`. All three commands are granted only by `capabilities/app-icon.json` (`webviews: ["main"]`, `platforms: ["macOS"]`, local origin only). |
+| `app_icon_set` | `{ icon: AppIconName }` | `AppIconName` \| error | Saves the choice in `app-icon.json` (app-data folder, this Mac only) and wears it at once through `NSApplication.applicationIconImage`, so only while the app runs: a closed app shows the bundle's icon in the Dock and Finder. A name outside the list is refused. On an error the icon and the file are what they were. The next launch puts the choice on before any window is made. |
+| `app_icon_undo` | — | `AppIconName` \| error | Back to the icon worn before this one (kept in the same file). No screen calls it yet; the app-icon card of ADR-0240 D4 will. |
 | `keychain_available` | — | `boolean` | Probes the credential store. |
 | `keychain_refresh_token_handle` | — | `string \| null` | `shell:` + 32 hex of the stored token's SHA-256, or `null` (#3106). The token itself never comes back to the webview (`keychain_load_refresh_token` was removed). |
 | `keychain_store_refresh_token` | `{ token: string, origin: string }` | `void` \| error | Rejects an empty token, a `shell:` handle, or a missing/non-http(s) origin. `origin` pins the token to its server: the shell presents it nowhere else (#3106). |

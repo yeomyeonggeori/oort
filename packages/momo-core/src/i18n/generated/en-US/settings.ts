@@ -2471,6 +2471,54 @@ export const catalog: MessageCatalog = {
       "value": "Link preview style"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "Clear"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "Dark"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't change the app icon. Try again."
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "Light"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "Night sky"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "Ring"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "Two-color ring"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "App icon"
+    }
+  ],
   "settings.avatar.change": [
     {
       "type": 0,

@@ -1468,6 +1468,7 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
         names,
         [
             "agent-port.json",
+            "app-icon.json",
             "default.json",
             "dev-mcp-install.json",
             "device-key.json",
@@ -1525,6 +1526,33 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
             );
         } else {
             assert!(agent_port.is_empty(), "{name} grants {agent_port:?}");
+        }
+        let icon: Vec<&str> = permission_ids(cap)
+            .into_iter()
+            .filter(|p| p.contains("app-icon"))
+            .collect();
+        if name == "app-icon.json" {
+            assert_eq!(
+                icon,
+                [
+                    "allow-app-icon-read",
+                    "allow-app-icon-set",
+                    "allow-app-icon-undo"
+                ]
+            );
+            assert_eq!(
+                permission_ids(cap).len(),
+                3,
+                "app-icon.json grants three commands"
+            );
+            assert_eq!(cap["webviews"], serde_json::json!(["main"]));
+            assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));
+            assert!(
+                cap.get("windows").is_none(),
+                "a window grant covers child webviews"
+            );
+        } else {
+            assert!(icon.is_empty(), "{name} grants {icon:?}");
         }
         let profile: Vec<&str> = permission_ids(cap)
             .into_iter()

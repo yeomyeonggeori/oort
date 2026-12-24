@@ -1480,6 +1480,54 @@ export const catalog: MessageCatalog = {
       "value": "链接预览样式"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "透明"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "深色"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "未能更换应用图标，请重试。"
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "浅色"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "夜空"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "圆环"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "双色圆环"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "应用图标"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,

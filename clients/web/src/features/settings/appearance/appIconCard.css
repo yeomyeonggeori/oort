@@ -1,0 +1,65 @@
+/* 설정 › 모양 › 「앱 아이콘」 카드 (맥 앱에서만, #8158).
+ *
+ * 칸 84 · 타일 54. 남는 폭은 칸 사이가 고르게 나눠 갖고, 여섯이 한 줄에 들지 않는 카드(34rem 아래)에서는 셋씩 두 줄이다. */
+
+.app-icon-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 84px);
+  justify-content: space-between;
+  row-gap: var(--spacing-4);
+  padding-block: var(--spacing-3);
+}
+
+@container (width < 34rem) {
+  .app-icon-options {
+    grid-template-columns: repeat(3, 84px);
+    justify-content: space-around;
+  }
+}
+
+.app-icon-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/* 모서리 22.5%는 앱 아이콘 타일의 값이다(그림도 같은 모서리로 잘려 있다). 테두리 한 줄이 카드와 색이 같은 아이콘의 윤곽을 준다. */
+.app-icon-tile {
+  inline-size: 54px;
+  block-size: 54px;
+  border-radius: 22.5%;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+@media (hover: hover) {
+  .app-icon-option:not([data-selected]):hover .app-icon-tile {
+    box-shadow: 0 0 0 2px var(--line-strong);
+  }
+}
+
+/* 고른 것: 면색 3 + 잉크 2의 겹 고리. */
+.app-icon-option[data-selected] .app-icon-tile {
+  box-shadow:
+    0 0 0 3px var(--surface),
+    0 0 0 5px var(--ink);
+}
+
+/* 키보드 초점 링: 집 규칙 인셋 링(테마 타일 · 단추 견본과 같다). */
+.app-icon-option > input:focus-visible ~ .app-icon-tile {
+  outline: 2px solid var(--focus-ring-ink, var(--accent));
+  outline-offset: -2px;
+}
+
+.app-icon-name {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.app-icon-option[data-selected] .app-icon-name {
+  font-weight: 600;
+  color: var(--ink);
+}

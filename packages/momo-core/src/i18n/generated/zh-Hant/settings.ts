@@ -1480,6 +1480,54 @@ export const catalog: MessageCatalog = {
       "value": "連結預覽樣式"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "透明"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "深色"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "無法更換應用程式圖示，請再試一次。"
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "淺色"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "夜空"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "圓環"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "雙色圓環"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "應用程式圖示"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
