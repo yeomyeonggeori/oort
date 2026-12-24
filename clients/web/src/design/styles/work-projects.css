@@ -775,6 +775,10 @@
     margin-block-end: 6px;
   }
 }
+/* 값이 두 자리라 칸을 폼의 폭만큼 늘리지 않는다. */
+.project-active-limit {
+  inline-size: 88px;
+}
 .project-tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;

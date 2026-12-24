@@ -100,8 +100,9 @@ const one = (ws: string, id: string) => `${projects(ws)}/${encodeURIComponent(id
 export function createProject(ws: string, input: { name: string; goal: string | null; template: ProjectTemplate }): Promise<ProjectDetail> {
   return write(projects(ws), "POST", { name: input.name, template: input.template, ...(input.goal === null ? {} : { goal: input.goal }) });
 }
-export function updateProject(ws: string, id: string, change: { name?: string; goal?: string | null }): Promise<ProjectDetail> {
-  return write(one(ws, id), "PATCH", change);
+export function updateProject(ws: string, id: string, change: { name?: string; goal?: string | null; maxActive?: number }): Promise<ProjectDetail> {
+  const { maxActive, ...rest } = change;
+  return write(one(ws, id), "PATCH", { ...rest, ...(maxActive === undefined ? {} : { maxActiveSteps: maxActive }) });
 }
 /** 되돌리는 길이 없다. */
 export function archiveProject(ws: string, id: string): Promise<ProjectDetail> {

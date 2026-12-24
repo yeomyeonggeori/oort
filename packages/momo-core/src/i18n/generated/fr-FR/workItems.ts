@@ -1699,6 +1699,12 @@ export const catalog: MessageCatalog = {
       "value": " · Brouillon de plan"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "Travaux en même temps"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1709,6 +1715,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ajouter une personne"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "Ne peut pas encore commencer seul"
     }
   ],
   "workItems.project.agents": [

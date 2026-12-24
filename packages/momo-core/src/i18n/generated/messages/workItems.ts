@@ -218,8 +218,10 @@ export const messageKeys = [
   "workItems.plan.steps",
   "workItems.plan.stop",
   "workItems.plan.title",
+  "workItems.project.activeLimit",
   "workItems.project.addAndAssign",
   "workItems.project.addPerson",
+  "workItems.project.agentCannotStart",
   "workItems.project.agents",
   "workItems.project.agentUnavailable",
   "workItems.project.anySide",
@@ -683,8 +685,10 @@ export const argumentSpecs = {
   "workItems.plan.title": {
     "agent": "string"
   },
+  "workItems.project.activeLimit": {},
   "workItems.project.addAndAssign": {},
   "workItems.project.addPerson": {},
+  "workItems.project.agentCannotStart": {},
   "workItems.project.agents": {},
   "workItems.project.agentUnavailable": {},
   "workItems.project.anySide": {},
@@ -1085,8 +1089,10 @@ export interface MessageArgs {
   "workItems.plan.steps": Record<string, never>;
   "workItems.plan.stop": Record<string, never>;
   "workItems.plan.title": { agent: string };
+  "workItems.project.activeLimit": Record<string, never>;
   "workItems.project.addAndAssign": Record<string, never>;
   "workItems.project.addPerson": Record<string, never>;
+  "workItems.project.agentCannotStart": Record<string, never>;
   "workItems.project.agents": Record<string, never>;
   "workItems.project.agentUnavailable": Record<string, never>;
   "workItems.project.anySide": Record<string, never>;

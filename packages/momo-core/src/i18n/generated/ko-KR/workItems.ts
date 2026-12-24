@@ -1695,6 +1695,12 @@ export const catalog: MessageCatalog = {
       "value": " · 작업 계획 초안"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "한 번에 하는 업무"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1705,6 +1711,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "사람 더하기"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "아직 스스로 시작하지 못해요"
     }
   ],
   "workItems.project.agents": [
