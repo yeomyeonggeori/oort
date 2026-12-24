@@ -8,6 +8,7 @@ import {ExpressionImage} from '../expressions/ExpressionImage';
 import {hasProfileAvatarPreview} from '@momo/core/features/approvals/avatarPreview';
 import {messageEditDraftKey} from '../../lib/entryDrafts';
 import {haptics, hapticScope, type HapticEvent} from '../../lib/haptics';
+import {presentShareSheet} from '../../lib/shareSheet';
 import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {ThreadSummaryContent, useThreadSummaryView} from './ThreadSummary';
 import {
@@ -131,7 +132,6 @@ import {
   Image,
   Keyboard,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -3293,7 +3293,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   );
   const shareLink = useCallback((url: string) => {
     // iOS 공유 시트가 결과를 맡는다. 시트를 못 띄우는 기기는 이 행이 할 말이 없다(사람이 누른 것은 공유이고, 실패한 것은 기기의 사정이다).
-    void Share.share({url}).catch(() => undefined);
+    void presentShareSheet({url}).catch(() => undefined);
   }, []);
   const removeUnfurls = useCallback(
     () => actions?.onRemoveUnfurls?.(message) ?? Promise.resolve(),

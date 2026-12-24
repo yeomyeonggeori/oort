@@ -43,6 +43,8 @@ interface World {
   mainAgentPutStatus: number;
   /** 명부의 답을 이때까지 붙든다. */
   rosterHeld: Promise<void> | null;
+  /** 명부 읽기가 실패한다(오프라인 · 서버 5xx). */
+  rosterFails?: boolean;
 }
 let world: World;
 
@@ -100,6 +102,7 @@ function installFetch(): void {
     if (url.includes('/messages')) return json(200, {messages: []});
     if (url.includes('/roster')) {
       await world.rosterHeld;
+      if (world.rosterFails) return json(503, {error: {message: 'nope'}});
       return json(200, {members: [member(ME, {kind: 'human', role: 'owner', displayName: '한지후', handle: 'jihu'}), ...world.members]});
     }
     if (url.includes('/channels')) {
@@ -211,6 +214,22 @@ describe('부르기 칸의 자리', () => {
     await act(async () => arrive());
     await screen.findByTestId('shell-ask');
     expect(places()).toEqual(before);
+  });
+
+  it('명부 읽기가 실패해도 자리를 비워 둔다 — 다시 읽혀 돌아올 때 다른 단추가 움직이지 않는다', async () => {
+    world.rosterFails = true;
+    mountShell();
+    const gap = () => StyleSheet.flatten(screen.getByTestId('tab-search').props.style).marginLeft as number;
+    await screen.findByTestId('tab-search');
+    const before = gap();
+    await waitFor(() => expect(client?.getQueryState(['roster', WS])?.status).toBe('error'));
+    expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
+    expect(gap()).toBe(before);
+    expect(before).toBeGreaterThan(0);
+    world.rosterFails = false;
+    await act(async () => { await client?.refetchQueries({queryKey: ['roster', WS]}); });
+    await screen.findByTestId('shell-ask');
+    expect(gap()).toBe(before);
   });
 
   it('부를 에이전트가 없는 공간에는 칸이 없고 탭은 예전 폭이다', async () => {
