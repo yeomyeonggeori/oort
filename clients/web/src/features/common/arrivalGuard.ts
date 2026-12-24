@@ -68,6 +68,8 @@ const STILL_PX = 4;
  * 1초 동안 누름을 버린다. 목록을 그리는 부품이 `list`를 쥐고 부르고, 돌려준 처리기를 그 목록에 단다.
  *
  * - 무엇이 줄을 움직였는지 묻지 않고 그릴 때마다 단추의 자리를 잰다. 움직이지 않은 줄은 이어서 누를 수 있고, 단추를 새로 세우지 않아 초점이 남는다.
+ * - 목록 바깥에서 띠가 서거나 빠져도 줄은 밀린다. 그때 이 목록은 다시 그려지지 않아서, 높이가 바뀌는 바깥 틀을 함께 본다. 틀의 알림은 다음
+ *   프레임에 오므로 누를 때 한 번 더 잰다.
  * - 사람이 굴려서 옮겨진 것은 움직인 것이 아니다. 굴린 뒤의 자리에서 다시 잰다.
  */
 export function useMovedGuard(list: RefObject<HTMLElement | null>) {
@@ -82,7 +84,20 @@ export function useMovedGuard(list: RefObject<HTMLElement | null>) {
       else if (Math.abs(top - place.top) >= STILL_PX) places.current.set(control, { top, since: now });
     }
   }, [list]);
-  useLayoutEffect(() => measure(false));
+  const frames = useRef<{ of: HTMLElement | null; watch: ResizeObserver | null }>({ of: null, watch: null });
+  useLayoutEffect(() => {
+    measure(false);
+    // 목록은 비었다가 나중에 서기도 한다. 선 목록이 바뀔 때만 그 바깥을 새로 본다.
+    if (frames.current.of === list.current || typeof ResizeObserver === "undefined") return;
+    frames.current.watch?.disconnect();
+    const watch = new ResizeObserver(() => measure(false));
+    for (let at = list.current; at !== null; at = at.parentElement) watch.observe(at);
+    frames.current = { of: list.current, watch };
+  });
+  useEffect(() => () => {
+    frames.current.watch?.disconnect();
+    frames.current = { of: null, watch: null };
+  }, []);
   useEffect(() => {
     const onScroll = () => measure(true);
     const how = { capture: true, passive: true };
@@ -91,7 +106,7 @@ export function useMovedGuard(list: RefObject<HTMLElement | null>) {
   }, [measure]);
 
   const blockedNow = useCallback((control: Element) => {
-    if (!places.current.has(control)) measure(false);
+    measure(false);
     const place = places.current.get(control);
     return place !== undefined && performance.now() - place.since < ARRIVAL_GUARD_MS;
   }, [measure]);

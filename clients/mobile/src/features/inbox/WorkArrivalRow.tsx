@@ -10,6 +10,7 @@ import {FeedListRow} from '../../design/feedRowParts';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {useArmed} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
+import {useTopBandClearance} from '../../design/topBandInset';
 import {BUTTON, FEED_ROW, font, line, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
@@ -23,6 +24,7 @@ import type {ArrivalOnScreen} from './useWorkArrivals';
 // - **받는 것은 읽은 글이다.** 「받기」가 선 줄은 제목을 줄이지 않는다. 설명이 있거나 그 사이 글이 바뀌었으면 「읽고 받기」로 업무를 연다.
 // - 줄이 움직인 바로 뒤에는 누름을 받지 않는다(`useArmed`): 윗줄이 빠지거나 끼거나 낮아져 이 줄이 손 밑으로 왔을 때, 이미 내려오던 누름이 다른 업무를
 //   받지 않는다. 윗줄에 선 것(`above`)과 이 줄이 실제로 놓인 자리를 함께 본다: 윗줄이 스스로 펴고 접는 것(묻는 상자, 늦게 온 근거)은 자리로만 안다.
+//   화면 위 띠(통화)는 목록을 통째로 밀어서 줄의 자리로는 모른다. 띠가 비우게 한 높이를 함께 본다.
 // =============================================================================
 
 const SAYS = {
@@ -125,7 +127,7 @@ function Buttons({id, place, look, take, sending, offline, onOpen, onTake}: {
   onTake: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
-  const armed = useArmed(place);
+  const armed = useArmed(`${place}|${useTopBandClearance()}`);
   return (
     <>
       {look ? <OutlineButton size="small" label={formatMessage('workItems.flow.look')} onPress={armed(onOpen)} testID={`work-arrival-look-${id}`} /> : null}

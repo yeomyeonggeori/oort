@@ -1,17 +1,23 @@
 import {readStateRailChannelName} from '@momo/core/features/inbox/serverInbox';
 import {projectQueryKeys} from '@momo/core/features/projects/api';
-import {act, fireEvent, screen, waitFor, within} from '@testing-library/react-native';
+import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {QueryClientProvider} from '@tanstack/react-query';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
+import React from 'react';
 import {AccessibilityInfo, Dimensions, LayoutAnimation} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
+import {TopBandInsetProvider, TopBandSurfaceScope} from '../src/design/topBandInset';
 import {TAKEN_SAYS_MS} from '../src/features/inbox/useWorkArrivals';
+import {WorkArrivalRow} from '../src/features/inbox/WorkArrivalRow';
 import {RETURN_MS} from '../src/features/workItems/WorkLiveSync';
 import {createQueryClient} from '../src/query/queryClient';
-import {connect, flow, item, LEAD, ME, openShell, PROJECT, refuse, step, world, type WorkWorld} from './fixtures/workServer';
-import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS, settle, withFontScale, WS_ID} from './testkit';
+import {SessionProvider} from '../src/session/useSession';
+import {connect, flow, item, LEAD, ME, openShell, PROJECT, refuse, SELF, serve, step, world, type WorkWorld} from './fixtures/workServer';
+import {installAppClock, makeQueryClient, resetSession, SHELL_WAIT_TEST_TIMEOUT_MS, settle, signIn, withFontScale, WS_ID} from './testkit';
 
 // 인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 `#work-arrivals` 가10의 13 · 15 ~ 17 · 19). 진짜 셸 위에서 잰다. 가짜는 서버의 답과 소켓뿐이다.
 // 틀리면 읽지 않은 글을 받거나, 누르지 않은 업무를 받게 되는 것부터 잰다.
@@ -532,6 +538,36 @@ describe('윗줄이 낮아진 바로 뒤의 누름', () => {
     await settle(100);
     expect(taken(state)).toEqual(['9']);
   });
+});
+
+it('화면 위 통화 띠가 서거나 걷혀 목록이 통째로 밀린 바로 뒤에는 받지 않는다', async () => {
+  resetSession();
+  signIn(SELF);
+  serve(world());
+  const onTake = jest.fn(async () => undefined);
+  const client = makeQueryClient();
+  const row = (clearance: number) => (
+    <QueryClientProvider client={client}>
+      <SessionProvider member={SELF}>
+      <TopBandInsetProvider activeSurface="tab:inbox" clearance={clearance} onHeaderHeight={() => undefined}>
+        <TopBandSurfaceScope surfaceId="tab:inbox">
+          <WorkArrivalRow
+            stand={{key: 'item:12', firstText: 'v1', sending: false, taken: false, gone: false, row: {kind: 'assigned', number: 12, title: '겨울 꾸러미', projectId: PROJECT, projectName: '겨울 꾸러미', byMemberId: LEAD, hasDescription: false, textVersion: 'v1'}}}
+            above="" directory={makeDirectory([])} onOpen={() => undefined} onTake={onTake}
+          />
+        </TopBandSurfaceScope>
+      </TopBandInsetProvider>
+      </SessionProvider>
+    </QueryClientProvider>
+  );
+  const {rerender} = render(row(0));
+  await arm();
+  rerender(row(44));
+  press('work-arrival-take-item:12');
+  expect(onTake).not.toHaveBeenCalled();
+  await arm();
+  press('work-arrival-take-item:12');
+  expect(onTake).toHaveBeenCalledTimes(1);
 });
 
 describe('들어간 프로젝트', () => {
