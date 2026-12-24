@@ -57,6 +57,8 @@ import { ChannelBrowseProvider } from "@/features/channels/ChannelBrowseDialog";
 import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceDialog";
 import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberDialog";
 import { ExternalAgentDoorProvider } from "@/features/hostedAgents/ExternalAgentDoor";
+import { InviteReuseBand } from "@/features/hostedAgents/InviteReuseBand";
+import { InviteNoticesLiveSync } from "@/features/hostedAgents/useInviteNotices";
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileDialog";
 import { MemberProfileProvider } from "@/features/directory/MemberProfileDialog";
@@ -526,6 +528,9 @@ export function AppShell({
                   onDismiss={dismissWorkspaceSwitchError}
                 />
               )}
+              {/* 두 번 쓰인 초대(#8079, 시안 A). 연결이 끊긴 것과 공간을 못 옮긴 것 다음이고 관제 요약보다 앞이다: 앞의 둘이 서 있으면
+               * 확인하기도 닿지 않을 수 있고, 관제는 읽을거리다. 설정에서는 이웃 띠처럼 비켜 서고(맥 앱의 창 단추 자리다) 나오면 다시 선다. */}
+              {!stress && !isSettingsSurface && <InviteReuseBand />}
               {/* ADE 관제 요약 한 줄 (ADR-0154 D2, 이슈 1135). 연결 배너와 같은
                * 자리에 있고 이유도 같다: 재료의 절반이 워크스페이스 전역이라
                * 채널 헤더에 두면 지금 보고 있는 방 밖의 작업이 화면에서 사라진다.
@@ -608,6 +613,8 @@ export function AppShell({
           {!stress && <ApprovalsLiveSync />}
           {/* 내 확인을 기다리는 업무가 생기거나 끝나면 인박스의 줄과 수를 바로 다시 읽는다(#8202). */}
           {!stress && <WorkConfirmationsLiveSync />}
+          {/* 내가 받은 초대 알림(들어왔어요 · 두 번 쓰였어요)을 바로 다시 읽는다(#8079). */}
+          {!stress && <InviteNoticesLiveSync />}
           {/* 나를 부른 새 글이 오면 읽음 투영(독 배지·메뉴 막대 점·탭 제목의 수)을 바로 다시 읽는다(#5660). */}
           {!stress && <ReadStateLiveSync />}
           <WorkspaceDefaultAppearanceSync workspaceId={session.member.workspaceId} />

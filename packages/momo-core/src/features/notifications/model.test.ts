@@ -220,9 +220,38 @@ describe("notificationBody", () => {
     expect(bodyOf("momo_agent_v1 은 자격의 이름이에요")).toBe("momo_agent_v1 은 자격의 이름이에요");
   });
 
+  it("사람 초대 링크와 백분율로 바꿔 쓴 초대 코드도 한 글자도 남기지 않는다", () => {
+    const code = `momo_ainv_v1.00000000-0000-7000-8000-000000000001.${"Z".repeat(43)}`;
+    const strict = `https://oort.example/v1/agent-invites/1#${code}`.replace(/#/g, "%23").replace(/_/g, "%5F").replace(/\./g, "%2E");
+    const join = `code=${"Zq7".repeat(9)}`;
+    for (const word of [
+      strict,
+      strict.replace(/%/g, "%25"),
+      `oort://join?server=https%3A%2F%2Fx&${join}`,
+      `https://oort.example/join?${join}`,
+      `https://oort.example/JOIN/?from=a&${join.toUpperCase()}`,
+      encodeURIComponent(`https://oort.example/join?${join}`),
+    ]) {
+      expect(bodyOf(`들어와요 ${word} 고마워요`), word).toBe("들어와요 비공개 값 고마워요");
+    }
+  });
+
+  it("자판이 첫 글자를 대문자로 바꾼 초대 코드도 한 글자도 남기지 않는다", () => {
+    const code = `momo_ainv_v1.00000000-0000-7000-8000-000000000001.${"Zq7-_kW2m".repeat(5).slice(0, 43)}`;
+    const upper = code.toUpperCase();
+    for (const word of [`M${code.slice(1)}`, code.replace("momo_ainv", "Momo_Ainv"), upper, `「M${code.slice(1)}」,`, `https://oort.example/v1/agent-invites/1#${upper}`]) {
+      expect(bodyOf(word), word).toBe("비공개 값");
+      expect(bodyOf(`코드예요 ${word} 고마워요`), word).toBe("코드예요 비공개 값 고마워요");
+    }
+    expect(bodyOf("Momo_agent_v1 은 자격의 이름이에요")).toBe("Momo_agent_v1 은 자격의 이름이에요");
+  });
+
   it("leaves ordinary prose, ids and urls alone", () => {
     const plain = "019f94e3-0e04-79cd-9dee-208f47edd9a8 채널 확인 부탁";
     expect(bodyOf(plain)).toBe(plain);
+    for (const said of ["https://oort.example/docs?code=1 문서", "https://x/join?postcode=04524 주소", "50% 할인 100%25", "join the channel, code=1234"]) {
+      expect(bodyOf(said)).toBe(said);
+    }
   });
 
   it("truncates to the banner budget with an ellipsis", () => {

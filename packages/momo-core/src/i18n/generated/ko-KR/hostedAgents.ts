@@ -1006,6 +1006,18 @@ export const catalog: MessageCatalog = {
       "value": "둘러보기에 보이는 공개 채널에만 초대할 수 있어요."
     }
   ],
+  "hostedAgents.invite.check": [
+    {
+      "type": 0,
+      "value": "확인하기"
+    }
+  ],
+  "hostedAgents.invite.checkFailed": [
+    {
+      "type": 0,
+      "value": "지금은 확인할 수 없어요. 다시 시도해 주세요."
+    }
+  ],
   "hostedAgents.invite.closedAgent": [
     {
       "type": 0,
@@ -1098,6 +1110,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에 들어왔어요"
+    }
+  ],
+  "hostedAgents.invite.enteredNotice": [
+    {
+      "type": 0,
+      "value": "초대를 받고 들어왔어요"
     }
   ],
   "hostedAgents.invite.enteredTitle": [
@@ -1313,7 +1331,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에 한 줄로 인사해 주세요."
+      "value": "에 한 줄로 인사하고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
