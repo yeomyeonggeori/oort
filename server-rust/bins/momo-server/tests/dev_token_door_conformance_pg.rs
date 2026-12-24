@@ -2647,6 +2647,10 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
         "ADR-0234 D1 installation status route (#6713): mounted only while OORT_STATUS_ENABLED=true (default off)",
         &[("GET", "/v1/status")],
     ),
+    (
+        "ADR-0238 app run counts (#8174): mounted only while MOMO_APP_RUNS=true (default off), the read only with OORT_STATUS_ENABLED=true too",
+        &[("POST", "/v1/app-runs"), ("GET", "/v1/status/app-runs")],
+    ),
 ];
 
 /// R3 (b), the contract half. The ADR defines the sweep's universe as `openapi.yaml`'s operations

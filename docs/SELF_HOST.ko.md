@@ -934,6 +934,17 @@ oort down -v
 
 `GET /metrics`는 api 프로세스 한 곳에서 프로메테우스 글 꼴로 지표를 낸다(워커 숫자는 각 워커가 쓰는 심장 박동 표에서 읽고, 워커는 포트를 열지 않는다). 기본은 꺼져 있다: api env에 `OORT_METRICS_ENABLED=true`와 `OORT_STATUS_TOKEN`(32바이트 이상 무작위 값, 다른 키와 모두 달라야 한다)을 **함께** 넣는다 — 토큰 없이 스위치만 켜면 기동을 거부한다. 긁기는 사설망(compose 네트워크, Railway는 `api.railway.internal:8080`)에서 `X-Oort-Status-Token` 헤더에 토큰을 실어 한다(프로메테우스는 긁기 설정의 `http_headers`). 토큰이 없거나 틀리거나 `Authorization` 헤더가 있으면 401이고, 한 주소에서 실패가 이어지면 429다. 엣지 Caddyfile 네 벌 모두 `/metrics`를 명시적 403으로 막으므로 공개 오리진에서는 열리지 않는다. 딱지는 닫힌 목록(`service` · `kind` · `route_group` · `status_class` · `version`, 자리만 잡아 둔 `format` · `result` · `reason` · `stage`)뿐이고 워크스페이스 · 채널 · 멤버 · 주소 id를 싣지 않는다. 로그 수집기를 쓰면 `LOG_FORMAT=json`으로 한 줄에 JSON 하나씩 낸다(비우면 지금의 글 꼴, 읽을 수 없는 값이면 글 꼴로 뜨고 그 사실을 한 줄로 알린다). 비밀을 가리는 규칙은 두 꼴에서 같다. `LOG_FORMAT`은 api 프로세스에만 적용된다(워커는 글 꼴 그대로). 프로메테우스 긁기 설정의 `http_headers`는 Prometheus 2.52 이상에서만 쓸 수 있으니, 더 낮은 판이면 헤더를 붙여 주는 프록시를 거친다.
 
+### 앱을 쓴 횟수와 꺼진 수
+
+기본은 꺼져 있다. api env에 `MOMO_APP_RUNS=true`(정확히 이 낱말)를 넣으면, 이 서버에 로그인한 폰과 맥 앱이 하루치 숫자를 보낼 수 있다. 판마다 앱을 쓴 횟수와 꺼진 수뿐이고, 누가 보냈는지는 저장하지 않으며, 이 서버의 운영자 말고는 아무에게도 가지 않는다([ADR-0238](adr/0238-app-run-and-crash-counts.md)). 읽으려면 `OORT_STATUS_ENABLED=true`와 `OORT_STATUS_TOKEN`도 넣고, 끝난 주 하나(UTC 월요일 ~ 일요일)를 묻는다. 다른 기간은 400이다.
+
+```bash
+printf 'X-Oort-Status-Token: %s\n' "$OORT_STATUS_TOKEN" \
+  | curl -fsS -H @- "https://<내 서버>/v1/status/app-runs?from=2027-01-04&to=2027-01-10"
+```
+
+판이 `other`인 줄은 하루의 새 판 한도를 넘은 몫이다. 끝난 지 90일이 넘은 주는 주째로 지워지고, 스위치를 꺼도 지워진다. 이어진 두 주를 표 하나로 보는 법은 [docs/cicd/07](cicd/07-crash-analytics-spec.md) 4절에 있다.
+
 ### 설치 경보 설정과 감시 조건
 
 설치 경보는 `webhook-sender` 안의 독립 감시 루프(`observe_and_send_until`)가 주기마다 상태를 모아 판정하고, 경보가 열리거나 풀릴 때만 직접 발송기(`send_installation_alert_until`)로 운영자 주소 한 곳에 POST한다(ADR-0234 D4 · H7 · P4).
