@@ -19,6 +19,7 @@
 //! | `the_notes_come_apart_from_the_work` | author and source on each, a redacted one without words; neither tool in the call list | `work_in_tx` · the `name` CHECK of migration 266 |
 //! | `a_proposal_names_what_it_waits_for` | needs at creation, their numbers in the list | `checked_start` · `load_flow_views_in_tx` |
 //! | `the_database_keeps_the_requests` | RLS, no rewriting, no deleting | migration 326 |
+//! | `a_return_leaves_with_the_tool_that_takes_it` (#8202, ADR-0236 증보 `#work-arrivals` 가10의 5-2 · 6) | an item worked on by its number and never accepted shows its return and the reason; the return goes while a tool holds it and comes back when the tool lets go; a tool's own return is none | `holder_member_id` in `STEP_BEFORE` · `b.actor` in `came_back` (`routes/inbox.rs`) |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
 //! migration and `bootstrap_roles.sql`):
@@ -1627,6 +1628,7 @@ async fn three_returns_stop_it() {
             continue;
         }
         assert_eq!(halt().await, "returns", "round {round}");
+        assert_eq!(s.came(&s.member, &item).await, None, "a tool's return");
         assert_eq!(answer["turn"], "person", "{answer}");
         assert_eq!(
             answer["finished"]["now"]["waitsForMemberId"],
@@ -2238,4 +2240,110 @@ async fn the_database_keeps_the_requests() {
     // The scope never stands alone.
     let alone = format!("UPDATE token SET scopes = ARRAY['dev:identity', 'dev:work:report'] WHERE {of} AND kind = 'dev'");
     assert_eq!(s.sql_code(&alone).await, "23514");
+}
+
+impl Stage {
+    /// The row of `item` among what came to `who` (ADR-0236 증보 #work-arrivals): its kind and reason, and whether
+    /// there is something to accept.
+    async fn came(&self, who: &Person, item: &str) -> Option<(Value, Value, bool)> {
+        let page = self.ok(who, Method::GET, "/inbox", Value::Null).await;
+        let rows = page["workArrivalsPending"].as_array().into_iter().flatten();
+        let mut rows = rows.filter(|row| row["number"] == number(item));
+        let row = rows.next()?;
+        assert!(rows.next().is_none(), "one row: {page}");
+        let accepts = row.get("hasDescription").is_some();
+        Some((row["kind"].clone(), row["reason"].clone(), accepts))
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_return_leaves_with_the_tool_that_takes_it() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    s.add(&s.lead, &project, s.owner.id).await;
+    let stages = s.stages(&project).await;
+    let to_lead = json!({"kind": "person", "memberId": s.lead.id});
+    s.handler(&project, &stages[3], to_lead).await;
+    let card = s.claude(&s.member, &project).await;
+    let assigned = Some((json!("assigned"), Value::Null, true));
+    let returned = |accepts| Some((json!("returned"), json!("금액이 달라요"), accepts));
+    let step = async |item: &str| -> String {
+        let now = s.read(&s.member, item).await;
+        now["flow"]["stepId"].as_str().expect("a step").to_string()
+    };
+    let send_back = async |item: &str| {
+        let body =
+            json!({"stepId": step(item).await, "decision": "return", "reason": "금액이 달라요"});
+        s.ok(&s.lead, Method::POST, &format!("{item}/confirm"), body)
+            .await;
+    };
+    let let_go = async |item: &str| {
+        let path = format!("{item}/steps/{}/release", step(item).await);
+        s.ok(&s.member, Method::POST, &path, Value::Null).await;
+    };
+
+    // Given by the lead and never accepted, it is worked on by its number.
+    let item = s.item(&s.lead, &project, "안내문 쓰기").await;
+    s.assign(&item, s.member.id).await;
+    for _ in 0..3 {
+        let token = s.taken(&card, &item).await;
+        assert_eq!(s.came(&s.member, &item).await, assigned, "a tool has it");
+        assert_eq!(s.hand_on(&card, &item, &token).await.0, 200);
+    }
+    send_back(&item).await;
+    assert_eq!(
+        s.came(&s.member, &item).await,
+        returned(true),
+        "why comes first"
+    );
+    s.taken(&card, &item).await;
+    assert_eq!(s.came(&s.member, &item).await, assigned, "being redone");
+    let_go(&item).await;
+    assert_eq!(s.came(&s.member, &item).await, returned(true));
+
+    let words = s.read(&s.member, &item).await["flow"]["textVersion"].take();
+    let accept = format!("{item}/assignee/accept");
+    s.ok(
+        &s.member,
+        Method::POST,
+        &accept,
+        json!({"textVersion": words}),
+    )
+    .await;
+    assert_eq!(s.came(&s.member, &item).await, returned(false));
+    s.taken(&card, &item).await;
+    assert_eq!(s.came(&s.member, &item).await, None, "a tool redoes it");
+    let_go(&item).await;
+    assert_eq!(
+        s.came(&s.member, &item).await,
+        returned(false),
+        "not redone"
+    );
+    let token = s.taken(&card, &item).await;
+    assert_eq!(s.hand_on(&card, &item, &token).await.0, 200);
+    assert_eq!(
+        s.came(&s.member, &item).await,
+        None,
+        "it waits for the lead"
+    );
+
+    // What a tool sent back is not a person's return, whoever has the item then.
+    send_back(&item).await;
+    let token = s.taken(&card, &item).await;
+    let back = json!({"returnToStageId": stages[0], "reason": "시험이 깨져요"});
+    assert_eq!(s.hand(&card, &item, &token, back).await.0, 200);
+    let_go(&item).await;
+    assert_eq!(s.came(&s.member, &item).await, None);
+    s.assign(&item, s.owner.id).await;
+    assert_eq!(s.came(&s.owner, &item).await, assigned);
+    let words = s.read(&s.owner, &item).await["flow"]["textVersion"].take();
+    s.ok(
+        &s.owner,
+        Method::POST,
+        &accept,
+        json!({"textVersion": words}),
+    )
+    .await;
+    assert_eq!(s.came(&s.owner, &item).await, None);
 }

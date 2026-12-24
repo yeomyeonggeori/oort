@@ -771,6 +771,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                     let Json(read) = crate::routes::inbox::read_item(
                         State(state.clone()),
                         Extension(principal.clone()),
+                        None,
                         Path((workspace, item)),
                         marker(),
                     )

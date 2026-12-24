@@ -4929,6 +4929,13 @@
         It sends only the path. The item's channel must be inside the token's
         restriction and the caller must still belong to it. The unread item
         count respects the same channel restriction.
+
+
+        In a full human session the id of a project the caller is in, and that
+        is not archived, clears its `joined` row of `workArrivalsPending`
+        (ADR-0236 addendum `#work-arrivals`); `readAt` is then the time of the
+        answer and is kept nowhere. On every other credential, and for every
+        other project, it is the 404 of an unknown id.
       security:
         - bearerAuth: []
         - devTokenAuth: []

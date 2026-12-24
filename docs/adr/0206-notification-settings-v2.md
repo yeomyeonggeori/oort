@@ -5,6 +5,7 @@
 - 증보 6 (2026-12-03, **Accepted** (2026-12-05), #6265) — 허들 시작 알림의 종류·받는 사람·설정과 #2767의 수용 기준을 [허들 시작 알림](#huddle-start-push)에 정했어요.
 - 증보 포인터: 2026-12-23 (`#8126`, **Accepted**) — D17의 「실시간 `message.new`로 바로 띄워야 해서요」에 길 하나를 더해요: DM과 멘션은 개인 통로의 신호로도요([ADR-0199 증보 4](0199-inbox-projection.md#created-signal-points-at-the-message)).
 - 증보 포인터: 2026-12-22 (`#8064`, Accepted) — [ADR-0162 증보 18](0162-external-agent-reception-agent-port.md#agent-invite) IV7이 D15의 글 없는 푸시(`push_system`)에 이유 둘 `agent_invite_entered` · `agent_invite_reused` [제안 이름]을 더해요. 미리 승인한 초대로 에이전트가 들어오거나 같은 초대가 한 번 더 쓰였을 때, 받을 사람 한 명의 기기에만 보내요. 시험 알림처럼 판정을 거치지 않아서 **일시 중지 · 근무 시간 밖 · 채널 음소거 · 종류 스위치를 모두 넘어요**(I6과 D16 판정 순서 표에 이 두 이유만의 예외를 적었어요). 시험 알림의 5분 기한과 대량 층 예산은 쓰지 않고, 승인 · 멘션과 같은 길로 다시 시도해요(처음 값 8번, 약 3분). 중계를 먼저 배포해요. 본문의 다른 곳은 바꾸지 않았어요.
+- 증보 포인터: 2026-12-24 (`#8175`, **Accepted**) [ADR-0241](0241-report-block-and-moderation.md) D7이 D14의 어휘와 D15의 글 없는 푸시에 신고 확인 하나를 더해요. 본문은 바꾸지 않았어요.
 - Date: 2026-10-25
 - Deciders: 성재
 - 기안: Sonnet 5.5 엔진 워커 (#4223, 검토 r1~r3 수리 포함). 리서치 r7(로컬 기록 `claudedocs/resume-2026-09-23/handoff-1021/research-1021/r7-notifications-report.md`, 레포 미추적)의 §6 권장안 D1~D10을 이슈 #4223이 확정한 대로 받고, 코드로 다시 확인해 달라진 곳은 「리서치와 달라진 곳」에 모았어요.

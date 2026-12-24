@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-07-21, 성재 승인 — 파생 MOMO-523/524/525 발급)
 - 관련: docs/planning/2026-07-21-permissions-workspace-diagnosis.md(진단 정본), research/18-permissions-workspaces/(업계 조사), ADR-0121(셀프호스트 — 관리자 기능이 신뢰 전제), ADR-0117(멀티 워크스페이스 — 후속 예약, 이 ADR이 선행)
+- 증보 포인터: 2026-12-24 (`#8175`, **Accepted**) [ADR-0241](0241-report-block-and-moderation.md): 멈춘 사람(D3)과의 1:1은 입력칸이 잠긴다. 처리함의 「내보내기」는 D3의 서열을 그대로 쓴다. 본문은 바꾸지 않았다.
 - 발단: 성재(2026-07-21) — "owner/admin이 초대·권한 부여·회수·내보내기까지 되는지. 메신저 설계 핵심은 권한과 워크스페이스."
 
 ## Context
