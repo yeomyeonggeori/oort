@@ -273,11 +273,10 @@ async fn create_work_run(
     ))
     .bearer_auth(token)
     .json(&json!({
-        // snake_case: `CreateAgentRunRequest` carries no `rename_all` and is
-        // `deny_unknown_fields`, so a camelCase key here is a 422 — the request
-        // and response casings genuinely differ on this route.
-        "agent_member_id": agent.to_string(),
-        "client_run_id": client_run_id.to_string(),
+        // The names the apps send (`createAgentWorkRun` in `packages/momo-core`). The snake_case
+        // names stay readable; `agent_invites_pg` sends those.
+        "agentMemberId": agent.to_string(),
+        "clientRunId": client_run_id.to_string(),
         "input": {"type": "work", "title": "배포 점검", "brief": "스테이징 상태를 확인해줘"},
     }))
     .send()
