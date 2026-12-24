@@ -251,6 +251,36 @@ export async function setAppTheme(scheme: "light" | "dark" | "system"): Promise<
   }
 }
 
+// ---- the app icon on this Mac (#8158, ADR-0240 D5) ---------------------------
+
+import type { CUSTOMIZE_MAP } from "@momo/core/design/customizeMap";
+
+/** The icons the shell carries, by name (`src/app_icon.rs`). */
+export type AppIconName = (typeof CUSTOMIZE_MAP)["appIcon"]["shape"]["options"][number];
+
+/** The icon the app wears now. `null`: not the macOS shell, or it did not answer. */
+export async function readAppIcon(): Promise<AppIconName | null> {
+  if (!isMacDesktop()) return null;
+  try {
+    return await invoke<AppIconName>("app_icon_read");
+  } catch (error) {
+    console.warn("[momo] app icon read failed", error);
+    return null;
+  }
+}
+
+/** Wear `icon` now and remember it on this Mac. `false`: the shell refused, and the icon is what it was. */
+export async function setAppIcon(icon: AppIconName): Promise<boolean> {
+  if (!isMacDesktop()) return false;
+  try {
+    await invoke<AppIconName>("app_icon_set", { icon });
+    return true;
+  } catch (error) {
+    console.warn("[momo] app icon change failed", error);
+    return false;
+  }
+}
+
 // ---- installed font families (#6603, #6703) ----------------------------------
 
 import type { FontLanguageGroup } from "@momo/core/design/fontGroups";
