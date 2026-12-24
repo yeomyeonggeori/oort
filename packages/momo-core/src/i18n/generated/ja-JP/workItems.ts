@@ -632,7 +632,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.history": [
     {
       "type": 0,
-      "value": "引き継ぎメモ"
+      "value": "段階の記録"
     }
   ],
   "workItems.flow.holderUnread": [
@@ -650,13 +650,13 @@ export const catalog: MessageCatalog = {
   "workItems.flow.needFirst": [
     {
       "type": 0,
-      "value": "先に終える業務がまだ提案です。先にそちらを受け取ってください。"
+      "value": "先にする業務がまだ提案です。そちらから受け取ってください。"
     }
   ],
   "workItems.flow.needLimit": [
     {
       "type": 0,
-      "value": "前の業務は20件までです"
+      "value": "先にする業務は20件までです"
     }
   ],
   "workItems.flow.next": [
@@ -668,13 +668,13 @@ export const catalog: MessageCatalog = {
   "workItems.flow.noMilestone": [
     {
       "type": 0,
-      "value": "まとまりなし"
+      "value": "中間目標なし"
     }
   ],
   "workItems.flow.noNote": [
     {
       "type": 0,
-      "value": "引き継ぎメモはありません"
+      "value": "段階の記録はありません"
     }
   ],
   "workItems.flow.noStage": [
@@ -704,7 +704,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.noteFailed": [
     {
       "type": 0,
-      "value": "メモを読み込めませんでした"
+      "value": "記録を読み込めませんでした"
     }
   ],
   "workItems.flow.noteLeft": [
@@ -804,31 +804,31 @@ export const catalog: MessageCatalog = {
   "workItems.flow.redactedNote": [
     {
       "type": 0,
-      "value": "隠されたメモ"
+      "value": "隠された記録"
     }
   ],
   "workItems.flow.redactTitle": [
     {
       "type": 0,
-      "value": "このメモの文章を隠しますか？"
+      "value": "この記録の文章を隠しますか？"
     }
   ],
   "workItems.flow.release": [
     {
       "type": 0,
-      "value": "手放す"
+      "value": "やめる"
     }
   ],
   "workItems.flow.releaseBody": [
     {
       "type": 0,
-      "value": "作業中のツールは引き継げなくなり、別のツールが続きを引き受けられます。"
+      "value": "別のツールが続きを引き受けられます。"
     }
   ],
   "workItems.flow.releaseTitle": [
     {
       "type": 0,
-      "value": "この仕事を手放しますか？"
+      "value": "この仕事をやめますか？"
     }
   ],
   "workItems.flow.requestChange": [
@@ -985,7 +985,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.waitsWork": [
     {
       "type": 0,
-      "value": "前の業務を待っています"
+      "value": "先にする業務を待っています"
     }
   ],
   "workItems.flow.wentOn": [
@@ -1929,13 +1929,13 @@ export const catalog: MessageCatalog = {
   "workItems.project.milestoneAdd": [
     {
       "type": 0,
-      "value": "まとまりを追加"
+      "value": "中間目標を追加"
     }
   ],
   "workItems.project.milestoneName": [
     {
       "type": 0,
-      "value": "まとまりの名前"
+      "value": "中間目標の名前"
     }
   ],
   "workItems.project.mixed": [
@@ -2174,13 +2174,13 @@ export const catalog: MessageCatalog = {
   "workItems.project.stageRelease": [
     {
       "type": 0,
-      "value": "公開する"
+      "value": "リリース"
     }
   ],
   "workItems.project.stageReview": [
     {
       "type": 0,
-      "value": "見直す"
+      "value": "レビュー"
     }
   ],
   "workItems.project.stages": [
@@ -2288,13 +2288,13 @@ export const catalog: MessageCatalog = {
   "workItems.property.milestone": [
     {
       "type": 0,
-      "value": "まとまり"
+      "value": "中間目標"
     }
   ],
   "workItems.property.predecessors": [
     {
       "type": 0,
-      "value": "前の業務"
+      "value": "先にする業務"
     }
   ],
   "workItems.property.priority": [

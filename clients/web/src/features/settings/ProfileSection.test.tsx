@@ -704,7 +704,7 @@ describe("영어 화면 (#6848): 설정 › 프로필에 한글이 없다", () =
     await act(async () => tid(host, "profile-avatar-remove")!.click());
     const question = tid(host, "profile-avatar-remove-question")!;
     expect([...question.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
-      "Remove", "Cancel",
+      "Cancel", "Remove",
     ]);
     expect(hangulLeft(question)).toEqual([]);
   });

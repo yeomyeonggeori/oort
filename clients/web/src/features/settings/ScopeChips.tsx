@@ -99,7 +99,7 @@ const GROUP_ICON: Readonly<Record<ScopeChipGroup, LucideIcon>> = {
 const CHIP_BASE_CLASS =
   "inline-flex min-h-control-sm max-w-full items-center gap-1 rounded-md px-2 py-marker text-label font-medium break-keep [overflow-wrap:anywhere]";
 
-const CHIP_ENABLED_CLASS = "border border-line bg-surface text-ink";
+const CHIP_ENABLED_CLASS = "bg-muted-soft text-ink";
 const CHIP_BLOCKED_CLASS = "bg-warn-soft text-warn";
 
 interface GroupedBlockedReason {

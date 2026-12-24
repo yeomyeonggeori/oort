@@ -125,10 +125,10 @@ describe("Button keeps its label color at every size", () => {
     expect(merged).not.toContain("px-pill-inline");
   });
 
-  it("the small size is still 12px", () => {
-    expect(cn(buttonVariants({ variant: "default", size: "sm" }))).toContain(
-      "text-meta"
-    );
+  it("the small size replaces the base type size", () => {
+    const merged = cn(buttonVariants({ variant: "default", size: "sm" })).split(" ");
+    expect(merged).toContain("button-text-sm");
+    expect(merged).not.toContain("text-label");
   });
 
   it("destructive keeps text-on-danger-fill at small size", () => {

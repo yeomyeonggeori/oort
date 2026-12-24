@@ -71,18 +71,18 @@ describe("listAgentOwnerNotifications (#7829)", () => {
     } as ListAgentOwnerNotificationsOptions);
 
     expect(urls.map((u) => u.pathname + u.search)).toEqual([
-      `/v1/workspaces/${WS_A}/agent-owner-notifications`,
-      `/v1/workspaces/${WS_A}/agent-owner-notifications?agentMemberId=${AGENT_1}&limit=1`,
-      `/v1/workspaces/${WS_A}/agent-owner-notifications?limit=200`,
-      `/v1/workspaces/${WS_A}/agent-owner-notifications?limit=1`,
-      `/v1/workspaces/${WS_A}/agent-owner-notifications?limit=200`,
-      `/v1/workspaces/${WS_A}/agent-owner-notifications`,
+      `/v1/workspaces/${WS_A}/agent-owner-notifications?include=invite`,
+      `/v1/workspaces/${WS_A}/agent-owner-notifications?include=invite&agentMemberId=${AGENT_1}&limit=1`,
+      `/v1/workspaces/${WS_A}/agent-owner-notifications?include=invite&limit=200`,
+      `/v1/workspaces/${WS_A}/agent-owner-notifications?include=invite&limit=1`,
+      `/v1/workspaces/${WS_A}/agent-owner-notifications?include=invite&limit=200`,
+      `/v1/workspaces/${WS_A}/agent-owner-notifications?include=invite`,
     ]);
-    for (const url of urls) expect([...url.searchParams.keys()].every((k) => k === "agentMemberId" || k === "limit")).toBe(true);
+    for (const url of urls) expect([...url.searchParams.keys()].every((k) => k === "include" || k === "agentMemberId" || k === "limit")).toBe(true);
     await expect(listAgentOwnerNotifications(WS_A, { limit: Number.NaN })).rejects.toThrow(RangeError);
   });
 
-  // #8079: an unknown action drops the whole list, so this list may not fall behind the API document. The
+  // #8079: a row with an unknown action is skipped, so this list may not fall behind the API document. The
   // server and the database are held to the same document by momo-server's `agent_invite_gates.rs`.
   it("knows exactly the actions the API document lists", () => {
     const schema = /\n {4}AgentOwnerNotification:\n([\s\S]*?)\n\n/.exec(readFileSync(OPENAPI, "utf8"));
@@ -107,7 +107,9 @@ describe("listAgentOwnerNotifications (#7829)", () => {
     expect("readAtMs" in parsed[3]).toBe(false);
     expect(parsed[0].summaryLine).toBe(rawLine);
 
-    expect(() => agentOwnerNotificationsFromWire({ notifications: [row({ action: "renamed" })] })).toThrow(WireShapeError);
+    // A newer server's action costs that one row; a broken row still refuses the whole list (ADR-0162 증보 18 IV7).
+    expect(agentOwnerNotificationsFromWire({ notifications: [row({ action: "renamed", id: NOTE_OLD }), row()] }).map((n) => n.id)).toEqual([NOTE_1]);
+    expect(() => agentOwnerNotificationsFromWire({ notifications: [row({ action: undefined })] })).toThrow(WireShapeError);
     expect(() => agentOwnerNotificationsFromWire({ notifications: [row({ readAtMs: "123" })] })).toThrow(WireShapeError);
     expect(() => agentOwnerNotificationsFromWire({ notifications: [row({ summaryLine: "" })] })).toThrow(WireShapeError);
     expect(() => agentOwnerNotificationsFromWire({})).toThrow(WireShapeError);

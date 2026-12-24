@@ -154,6 +154,27 @@ export function useLayerClose(): (() => void) | null {
   return useContext(LayerCloseContext);
 }
 
+/**
+ * 이 층이 있는 자리를 층 밖에서 함께 읽는 두 값(#8126): 손가락이 민 만큼(`drag`)과 들어오고 나가는 만큼(`enter`). 더한 것이 층의 왼쪽 끝이다 — 폭만큼이면 층이
+ * 없는 것과 같다. 셸의 하단 줄이 이것으로 대화가 들어온 만큼 내려가고 뒤로 미는 손가락을 따라 올라온다. 층이 없는 동안의 값(0 · 폭)은 부르는 쪽이 지킨다.
+ */
+export interface LayerTrack {
+  drag: Animated.Value;
+  enter: Animated.Value;
+}
+
+/** `push` 층 하나의 자리. 층이 걷히면(움직임 없이 걷혀도) 「없다」로 돌아간다. */
+export function useLayerTrack(open: boolean): LayerTrack {
+  const {width} = useWindowDimensions();
+  const [track] = useState<LayerTrack>(() => ({drag: new Animated.Value(0), enter: new Animated.Value(width)}));
+  useLayoutEffect(() => {
+    if (open) return;
+    track.drag.setValue(0);
+    track.enter.setValue(width);
+  }, [open, width, track]);
+  return track;
+}
+
 /** 테스트가 화면의 위치를 읽는 이음매. `Timeline` 의 `metricsRef` 와 같은 성격. */
 type EdgeSwipeProgressRef = React.MutableRefObject<number | null>;
 
@@ -164,6 +185,7 @@ export function EdgeSwipeBack({
   enabled = true,
   accessibilityViewIsModal,
   progressRef,
+  track,
   enter,
   enterStill = false,
   enterKey,
@@ -182,6 +204,8 @@ export function EdgeSwipeBack({
   /** iOS VoiceOver modal boundary; it must live on this actual overlay sibling. */
   accessibilityViewIsModal?: boolean;
   progressRef?: EdgeSwipeProgressRef;
+  /** 이 층의 자리를 함께 읽는 값(`useLayerTrack`). 마운트할 때 한 번 받는다. */
+  track?: LayerTrack;
   /** 들어오는 움직임(위 「옵트인」). 안 주면 지금까지처럼 움직임 없이 선다. */
   enter?: LayerEnter;
   /** 들어올 때만 움직이지 않는다 — 나감은 `enter` 의 길 그대로다(위 「두 이음매」). 알림 입구가 쓴다. */
@@ -192,14 +216,14 @@ export function EdgeSwipeBack({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {width, height} = useWindowDimensions();
-  const translateX = useRef(new Animated.Value(0)).current;
+  const translateX = useRef(track?.drag ?? new Animated.Value(0)).current;
   // 들어오고 나가는 오프셋(`enter` 가 있을 때만 0 이 아니다): `rise` 는 세로, `push` 는 가로 한 축이다. 가장자리
   // 밀기의 `translateX` 와는 별개 값이라 둘이 서로를 덮지 않는다.
   const reduceMotion = useReduceMotionRef();
   const enterStillRef = useRef(enterStill);
   enterStillRef.current = enterStill;
   const enterOffset = useRef(
-    new Animated.Value(
+    track?.enter ?? new Animated.Value(
       enter === undefined || enterStill || reduceMotion.current
         ? 0
         : enter === 'rise'
@@ -270,19 +294,32 @@ export function EdgeSwipeBack({
     [],
   );
 
+  // 함께 읽는 값은 층이 없는 동안 「폭만큼 밖」이다. 움직이지 않고 서는 층은 그리기 전에 제자리로 옮긴다.
+  useLayoutEffect(() => {
+    if (track !== undefined && (reduceMotion.current || enterStillRef.current)) enterOffset.setValue(0);
+    // 마운트할 때 한 번이다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ---- 들어옴: 마운트 때 한 번. 동작 줄이기면 처음부터 자리에 선다 ----------------------
   useEffect(() => {
-    if (enter === undefined) return;
+    if (enter === undefined) return undefined;
     if (reduceMotion.current || enterStillRef.current) {
       enterOffset.setValue(0);
-      return;
+      return undefined;
     }
-    Animated.timing(enterOffset, {
-      toValue: 0,
-      duration: enter === 'rise' ? LAYER_RISE_MS : LAYER_PUSH_MS,
-      easing: EASE_OUT,
-      useNativeDriver: true,
-    }).start();
+    // 다음 프레임에 떠난다. 네이티브 움직임은 이 자리에서 시작하면 무거운 층이 화면에 붙기 전에 혼자 끝나서, 대화가 밀려 들어오지 않고 툭 나타났다 —
+    // 하단 줄만 먼저 빠지는 것이 그대로 보인다(#8126).
+    const frame = requestAnimationFrame(() => {
+      if (closingRef.current) return;
+      Animated.timing(enterOffset, {
+        toValue: 0,
+        duration: enter === 'rise' ? LAYER_RISE_MS : LAYER_PUSH_MS,
+        easing: EASE_OUT,
+        useNativeDriver: true,
+      }).start();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [enter, enterOffset, reduceMotion]);
 
   // ---- 나감: 들어온 길의 반대로 나간 뒤 `onBack` ------------------------------------------

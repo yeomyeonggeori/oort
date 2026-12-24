@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "Le changement a échoué. Choisissez à nouveau."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Chercher ou demander"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "Que dois-je faire ?"
     }
   ],
   "quickAsk.chat.open": [
@@ -188,6 +200,16 @@ export const catalog: MessageCatalog = {
       "value": " quand un admin aura connecté l’IA"
     }
   ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "Connectez l’IA sur un Mac ou sur le web pour demander à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "quickAsk.rest.noneAdmin": [
     {
       "type": 0,
@@ -216,6 +238,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " est en pause, impossible de lui demander pour l’instant."
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "Relancez "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " sur un Mac ou sur le web pour lui demander"
     }
   ],
   "quickAsk.starter.agent": [

@@ -1,4 +1,4 @@
-import {act, cleanup, render, screen} from '@testing-library/react-native';
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
 import {Animated, Dimensions, StyleSheet, Text} from 'react-native';
 
@@ -102,7 +102,8 @@ describe('들어옴', () => {
     await mount({enter: 'rise'});
     // 첫 프레임은 화면 밖이다 — 올라오기 전에 자리에 한 프레임 서 있지 않는다.
     expect(transformOf()).toEqual({translateX: 0, translateY: HEIGHT});
-    expect(timing).toHaveBeenCalledTimes(1);
+    // 층이 화면에 붙은 다음 프레임에 떠난다(#8126).
+    await waitFor(() => expect(timing).toHaveBeenCalledTimes(1));
     expect(timing.mock.calls[0][1]).toMatchObject({
       toValue: 0,
       duration: LAYER_RISE_MS,
@@ -115,7 +116,7 @@ describe('들어옴', () => {
   it('push: 화면 오른쪽 밖(화면 너비)에서 시작해 0 으로 밀려 들어온다 — 240ms, 세로로는 움직이지 않는다', async () => {
     await mount({enter: 'push'});
     expect(transformOf()).toEqual({translateX: WIDTH});
-    expect(timing).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(timing).toHaveBeenCalledTimes(1));
     expect(timing.mock.calls[0][1]).toMatchObject({
       toValue: 0,
       duration: LAYER_PUSH_MS,
@@ -303,7 +304,7 @@ describe('enterKey — 내용이 바뀌면 들어옴을 다시 돌린다 (#6150)
     timing.mockClear();
     swap({enterKey: 'b'});
     expect(transformOf()).toEqual({translateX: WIDTH});
-    expect(timing).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(timing).toHaveBeenCalledTimes(1));
     expect(timing.mock.calls[0][1]).toMatchObject({
       toValue: 0,
       duration: LAYER_PUSH_MS,

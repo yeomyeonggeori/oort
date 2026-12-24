@@ -652,7 +652,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.history": [
     {
       "type": 0,
-      "value": "넘김 쪽지"
+      "value": "단계 기록"
     }
   ],
   "workItems.flow.holderUnread": [
@@ -670,13 +670,13 @@ export const catalog: MessageCatalog = {
   "workItems.flow.needFirst": [
     {
       "type": 0,
-      "value": "앞 업무가 아직 제안이에요. 그것부터 받아 주세요."
+      "value": "먼저 할 업무가 아직 제안이에요. 그것부터 받아 주세요."
     }
   ],
   "workItems.flow.needLimit": [
     {
       "type": 0,
-      "value": "앞 업무는 20개까지예요"
+      "value": "먼저 할 업무는 20개까지예요"
     }
   ],
   "workItems.flow.next": [
@@ -688,13 +688,13 @@ export const catalog: MessageCatalog = {
   "workItems.flow.noMilestone": [
     {
       "type": 0,
-      "value": "덩어리 없음"
+      "value": "중간 목표 없음"
     }
   ],
   "workItems.flow.noNote": [
     {
       "type": 0,
-      "value": "넘긴 쪽지가 없어요"
+      "value": "단계 기록이 없어요"
     }
   ],
   "workItems.flow.noStage": [
@@ -724,7 +724,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.noteFailed": [
     {
       "type": 0,
-      "value": "쪽지를 불러오지 못했어요"
+      "value": "기록을 불러오지 못했어요"
     }
   ],
   "workItems.flow.noteLeft": [
@@ -824,31 +824,31 @@ export const catalog: MessageCatalog = {
   "workItems.flow.redactedNote": [
     {
       "type": 0,
-      "value": "가려진 쪽지"
+      "value": "가려진 기록"
     }
   ],
   "workItems.flow.redactTitle": [
     {
       "type": 0,
-      "value": "이 쪽지의 글을 가릴까요?"
+      "value": "이 기록의 글을 가릴까요?"
     }
   ],
   "workItems.flow.release": [
     {
       "type": 0,
-      "value": "놓기"
+      "value": "그만하기"
     }
   ],
   "workItems.flow.releaseBody": [
     {
       "type": 0,
-      "value": "하던 도구는 더 넘길 수 없고, 다른 도구가 이어서 맡을 수 있어요."
+      "value": "다른 도구가 이어받을 수 있어요."
     }
   ],
   "workItems.flow.releaseTitle": [
     {
       "type": 0,
-      "value": "이 업무를 놓을까요?"
+      "value": "하던 일을 그만할까요?"
     }
   ],
   "workItems.flow.requestChange": [
@@ -1005,7 +1005,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.waitsWork": [
     {
       "type": 0,
-      "value": "앞 업무를 기다려요"
+      "value": "먼저 할 업무를 기다려요"
     }
   ],
   "workItems.flow.wentOn": [
@@ -1985,13 +1985,13 @@ export const catalog: MessageCatalog = {
   "workItems.project.milestoneAdd": [
     {
       "type": 0,
-      "value": "덩어리 더하기"
+      "value": "중간 목표 더하기"
     }
   ],
   "workItems.project.milestoneName": [
     {
       "type": 0,
-      "value": "덩어리 이름"
+      "value": "중간 목표 이름"
     }
   ],
   "workItems.project.mixed": [
@@ -2230,13 +2230,13 @@ export const catalog: MessageCatalog = {
   "workItems.project.stageRelease": [
     {
       "type": 0,
-      "value": "내보내기"
+      "value": "출시"
     }
   ],
   "workItems.project.stageReview": [
     {
       "type": 0,
-      "value": "살펴보기"
+      "value": "검토"
     }
   ],
   "workItems.project.stages": [
@@ -2344,13 +2344,13 @@ export const catalog: MessageCatalog = {
   "workItems.property.milestone": [
     {
       "type": 0,
-      "value": "덩어리"
+      "value": "중간 목표"
     }
   ],
   "workItems.property.predecessors": [
     {
       "type": 0,
-      "value": "앞 업무"
+      "value": "먼저 할 업무"
     }
   ],
   "workItems.property.priority": [

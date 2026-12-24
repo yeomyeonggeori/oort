@@ -575,9 +575,10 @@ describe("채널 멤버 패널: 읽기가 실패해도 좁은 폭에서 안 움�
         { name: "640", width: 640 },
         { name: "512", width: 512 },
         { name: "511", width: 511 },
+        { name: "408", width: 408 },
+        { name: "407", width: 407 },
         { name: "390", width: 390 },
         { name: "375", width: 375 },
-        { name: "374", width: 374 },
         { name: "360", width: 360 },
         { name: "320", width: 320 },
       ];
@@ -692,11 +693,11 @@ describe("채널 멤버 패널: 읽기가 실패해도 좁은 폭에서 안 움�
                     // 까닭 글 요소 자체를 잰다: 보이는 것이 정확히 하나이고, 글자가 사전의 짧은 글(640 미만)/긴 글(640 이상)이며,
                     // 기본 글자에서는 말줄임 없이 다 들어간다(320·360 × 한국어·영어). 글을 숨기거나 지우면 여기서 RED다.
                     const dict = name.startsWith("영어") ? CATALOG.en : CATALOG.ko;
-                    // 단계: 512 이상 긴 글, 375~511 중간 글, 375 미만 짧은 글
+                    // 단계: 512 이상 긴 글, 408~511 중간 글, 408 미만 짧은 글
                     const wanted =
                       vp.width >= 512
                         ? dict["timeline.memberPanel.nowFailed"]
-                        : vp.width >= 375
+                        : vp.width >= 408
                           ? dict["timeline.memberPanel.nowFailedMid"]
                           : dict["timeline.memberPanel.nowFailedShort"];
                     const fullSentence = dict["timeline.memberPanel.nowFailed"];
@@ -708,7 +709,7 @@ describe("채널 멤버 패널: 읽기가 실패해도 좁은 폭에서 안 움�
                     if (foot.reasonCount !== 3) problems.push(`${at}: 까닭 글 요소 ${foot.reasonCount}개(3개여야 함)`);
                     if (foot.shownCount !== 1) problems.push(`${at}: 보이는 까닭 글 ${foot.shownCount}개(1개여야 함)`);
                     if (foot.shownText !== wanted) problems.push(`${at}: 보이는 글 「${foot.shownText}」 ≠ 「${wanted}」`);
-                    // 「기본 글자에서 말줄임 0」은 한글이 맥 글꼴로 그려질 때만 잰다(#7031). 첫 고객이 맥 · 아이폰 팀이라 폭 단계(512 · 375)를
+                    // 「기본 글자에서 말줄임 0」은 한글이 맥 글꼴로 그려질 때만 잰다(#7031). 첫 고객이 맥 · 아이폰 팀이라 폭 단계(512 · 408)를
                     // 맥 글꼴로 정했고(#5711), 한글이 1em인 대체 글꼴(리눅스 CI 러너)에서는 320에서 가장 짧은 글조차 칸보다 길어 단계를 옮겨도
                     // 닫히지 않는다. 그 글꼴에서는 말줄임만 허용하고, 위의 단정(한 줄 · nowrap · 발치 단추 상자 겹침 0 · 패널 안 · 보이는 글 ·
                     // 낭독 · title)은 글꼴과 무관하게 그대로 잰다.

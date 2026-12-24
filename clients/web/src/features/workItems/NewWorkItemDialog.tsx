@@ -27,7 +27,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 오른쪽 위 X는 이 창의 몫이다(시안 W11 — 집 다이얼로그의 「X 없음」 규칙과 다르다, 인계에 적음).
 
 const lastChannel = new Map<string, string>();
-const pill = "inline-flex h-control-sm items-center gap-1 rounded-full bg-surface-muted px-3 text-meta font-semibold text-ink focus-visible:focus-ring";
+const pill = "inline-flex h-control-sm items-center gap-1 rounded-full px-3 text-meta font-semibold text-ink";
+const pressablePill = `${pill} bg-control control-edge hover:bg-control-hover focus-visible:focus-ring`;
 
 export function NewWorkItemDialog() {
   const formatMessage = useFormatMessage();
@@ -142,7 +143,7 @@ export function NewWorkItemDialog() {
             )}
             <div className="flex flex-wrap items-center gap-2">
               <DropdownMenu>
-                <DropdownMenuTrigger className={pill} aria-label={formatMessage("workItems.field.channel")} data-testid="new-work-item-channel">
+                <DropdownMenuTrigger className={pressablePill} aria-label={formatMessage("workItems.field.channel")} data-testid="new-work-item-channel">
                   <Hash aria-hidden className="size-4 text-icon" />
                   {channelName ?? formatMessage("workItems.field.channel")}
                   <ChevronDown aria-hidden className="size-4 text-icon" />
@@ -160,7 +161,7 @@ export function NewWorkItemDialog() {
               </DropdownMenu>
               {WORK_ITEM_EDIT_ENABLED ? (
                 <DropdownMenu>
-                  <DropdownMenuTrigger className={pill} aria-label={formatMessage("workItems.field.status")}>
+                  <DropdownMenuTrigger className={pressablePill} aria-label={formatMessage("workItems.field.status")}>
                     {formatMessage(status === "planned" ? "workItems.group.planned" : "workItems.group.inProgress")}
                     <ChevronDown aria-hidden className="size-4 text-icon" />
                   </DropdownMenuTrigger>
@@ -172,7 +173,7 @@ export function NewWorkItemDialog() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
-                <span className={pill} data-testid="new-work-item-status">{formatMessage("workItems.group.planned")}</span>
+                <span className={`${pill} bg-muted-soft`} data-testid="new-work-item-status">{formatMessage("workItems.group.planned")}</span>
               )}
               {WORK_ITEM_EDIT_ENABLED && (
                 <label className="inline-flex items-center gap-1">

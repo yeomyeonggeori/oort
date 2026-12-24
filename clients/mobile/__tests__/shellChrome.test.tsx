@@ -875,7 +875,7 @@ describe('기하가 사양 표와 같다 — 12-15 확정 시안 P3-A · P3-M1 (
     });
   });
 
-  it('탭바: 높이 54 · 반경 27 · 1px 유리 선 · 폭 212', async () => {
+  it('탭바: 높이 54 · 반경 27 · 1px 유리 선 · 폭 212, 부르기 칸이 있으면 256', async () => {
     installFetch();
     await renderReady();
     const bar = flat('shell-tabbar');
@@ -884,17 +884,18 @@ describe('기하가 사양 표와 같다 — 12-15 확정 시안 P3-A · P3-M1 (
     expect([bar.position, bar.left, bar.right]).toEqual([undefined, undefined, undefined]);
     expect(typeof bar.boxShadow).toBe('string');
     expect(barWidthFor(SHELL.tabWidth)).toBe(212);
+    expect(barWidthFor(SHELL.tabWidthOfFour, 4)).toBe(256);
     expect(Math.abs(barWidthFor(SHELL.tabWidth) - 211)).toBeLessThanOrEqual(2);
   });
 
-  it('탭 단추 66×46 · 반경 23 — 터치 44 를 두 변 모두 넘는다', async () => {
+  it('탭 단추 60×46 · 반경 23 — 부르기 칸까지 넷이고 터치 44 를 두 변 모두 넘는다 (#8126)', async () => {
     installFetch();
     await renderReady();
     for (const tab of TABS) {
       const style = flat(`tab-${tab}`);
       expect([tab, style.width, style.height, style.borderRadius]).toEqual([
         tab,
-        66,
+        60,
         46,
         23,
       ]);
@@ -972,7 +973,7 @@ describe('기하가 사양 표와 같다 — 12-15 확정 시안 P3-A · P3-M1 (
       .mockReturnValue({width: 280, height: 568, scale: 2, fontScale: 1});
     installFetch();
     await renderReady();
-    expect(flat('tab-home').width).toBe(tabWidthFor(280));
+    expect(flat('tab-home').width).toBe(tabWidthFor(280, 4));
     spy.mockRestore();
   });
 
@@ -984,13 +985,13 @@ describe('기하가 사양 표와 같다 — 12-15 확정 시안 P3-A · P3-M1 (
     installFetch();
     await renderReady();
     openMenu();
-    const frame = plusMenuGeometry(390);
-    expect(frame).toEqual({width: 236, left: 96, right: 58, bottom: 92});
+    const frame = plusMenuGeometry(390, 4);
+    expect(frame).toEqual({width: 236, left: 118, right: 36, bottom: 92});
     const menu = flat('plus-menu');
     expect(menu).toMatchObject({
       position: 'absolute',
       width: 236,
-      left: 96,
+      left: 118,
       bottom: SHELL.bottom + SHELL.barHeight + 8,
       padding: 6,
       borderRadius: 20,
@@ -1112,13 +1113,13 @@ describe('유리 재료 (ADR-0189 D7)', () => {
     );
   });
 
-  it('블러가 있으면 BlurView 위에 glass 틴트를 얹는다', async () => {
+  it('블러가 있으면 BlurView 위에 또렷한 유리의 틴트를 얹는다 — 하단 줄은 뒤가 비친다 (#8126)', async () => {
     resetBlurSupportForTests(true);
     installFetch();
     await renderReady();
     expect(screen.getByTestId('blur-view')).toBeTruthy();
     const tint = flat('shell-tabbar-blur');
-    expect([lightPalette.glass, darkPalette.glass]).toContain(tint.backgroundColor);
+    expect([`${lightPalette.glass.slice(0, 7)}85`, `${darkPalette.glass.slice(0, 7)}B3`]).toContain(tint.backgroundColor);
   });
 
   it('투명도 줄이기가 켜지면 불투명 surface — 블러가 있어도', async () => {
@@ -1337,7 +1338,7 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     await renderReady();
     expect(capsuleX()).toBe(0);
     expect(paneOpacity()).toBe(1);
-    expect(capsuleStyle().width).toBe(66);
+    expect(capsuleStyle().width).toBe(60);
     // 장식이라 보조기술에 없고 누름도 받지 않는다.
     expect(capsule()).toHaveProp('pointerEvents', 'none');
     expect(capsule()).toHaveProp('accessibilityElementsHidden', true);
@@ -1349,7 +1350,7 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     await renderReady();
     fireEvent.press(screen.getByTestId('tab-inbox'));
     // 한 틱도 기다리지 않는다 — 스프링·페이드가 돌았다면 아직 도중이다.
-    expect(capsuleX()).toBe(66 + SHELL.barGap);
+    expect(capsuleX()).toBe(60 + SHELL.barGap);
     expect(paneOpacity()).toBe(1);
   });
 
@@ -1376,7 +1377,7 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     });
     expect(spring).toHaveBeenCalledTimes(1);
     expect(spring.mock.calls[0][1]).toMatchObject({
-      toValue: 66 + SHELL.barGap,
+      toValue: 60 + SHELL.barGap,
       ...CAPSULE_SPRING,
       useNativeDriver: true,
     });
@@ -1408,8 +1409,9 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     fireEvent.press(screen.getByTestId('tab-search'));
     expect(screen.getByTestId('tab-search')).toHaveProp('accessibilityState', {selected: true});
     expect(spring.mock.calls.map(call => call[1].toValue)).toEqual([
-      66 + SHELL.barGap,
-      (66 + SHELL.barGap) * 2,
+      60 + SHELL.barGap,
+      // 검색은 부르기 칸 다음이라 넷째 자리다.
+      (60 + SHELL.barGap) * 3,
     ]);
     expect(hapticCalls).toEqual(['selection', 'selection']);
     spring.mockRestore();
@@ -1485,7 +1487,8 @@ describe('리퀴드 글래스 (#3580)', () => {
     await renderReady();
     expect(screen.getByTestId('blur-view')).toBeTruthy();
     expect(screen.queryByTestId('shell-tabbar-liquid')).toBeNull();
-    expect(flat('shell-tabbar').borderColor).not.toBe('transparent');
+    // 또렷한 유리의 모서리 빛은 흐림 갈래에서만 우리가 그린다(리퀴드는 제 것이 있다).
+    expect(screen.getByTestId('shell-tabbar-edge')).toBeTruthy();
   });
 
   it('Jest(네이티브 모듈 없음)의 기본 답은 false 다 — 모듈이 없는 빌드는 던지지 않고 폴백한다', async () => {

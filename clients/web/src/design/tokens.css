@@ -111,6 +111,14 @@
   --line-strong: light-dark(#85837e, #737782);
   /* 카드의 테와 그림자 (#8107). `--shadow-sm`은 이 둘을 겹친 것이다. 테는 잉크를 섞은 반투명이라 어느 면 위에서도 같은 세기다. */
   --hairline: light-dark(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 10%, transparent));
+  /* 보조 단추의 면과 테두리 (ADR-0189 증보 9, owner 2026-12-24, #8126). 밝게는 흰 면, 어둡게는 카드보다 한 단 밝은 면이고, 테두리는
+   * 잉크를 섞은 반투명 1px 이다. 안쪽에 그려 단추의 크기가 그대로이고, 어느 면 위에 서도 같은 세기다(제 면 위 2.0:1 이상,
+   * 회색 면 위 1.8:1 이상 — `buttonRules.test.ts`가 테마 셋 × 두 모드에서 잰다). 부르는 쪽은 면도 그림자도 다시 입히지 않는다. */
+  --control-fill: light-dark(var(--surface), color-mix(in srgb, var(--ink) 9%, var(--surface)));
+  --control-fill-hover: light-dark(var(--surface-muted), color-mix(in srgb, var(--ink) 15%, var(--surface)));
+  --control-line: light-dark(color-mix(in srgb, var(--ink) 32%, transparent), color-mix(in srgb, var(--ink) 20%, transparent));
+  /* 눌리지 않는 꼬리표의 옅은 채움(업무 화면). 어느 면 위에서도 한 단 갈리게 투명한 잉크로 둔다. */
+  --tag-fill: color-mix(in srgb, var(--ink) 6%, transparent);
   /* 선택 행의 안쪽 고리 (#3280, #3282 Medium 「다크 선택 줄 대비」). 다크에서 선택 행의 면
    * (--surface #1b1e25)이 창 바닥(#171a20~#0f141c) 위에 서면 면 차이가 약 1.1:1이라 선택이
    * 그림자 하나에만 기댔다. 다크에서만 --line-strong(3:1) 1px 고리를 두르고, 라이트는 투명이라
@@ -595,13 +603,13 @@
   --spacing-control-lg: 40px;
 
   /* 새벽하늘 프리미티브의 기하 (ADR-0189 D1, DS2-1 #2713). 값은 시안 A의 CSS에서
-   * 그대로 옮겼다: 채움 알약 `.a-pill` 높이 38·가로 여백 15, 사이드바 검색 그릇
+   * 그대로 옮겼다: 채움 알약 `.a-pill` 높이 38·가로 여백 15(증보 9에서 18), 사이드바 검색 그릇
    * `.a-search` 높이 36, 아이콘 버튼 `.a-ibtn`·데스크탑 보내기 `.a-send` 34.
    * 28/32/40 사다리 어느 것도 아니고, 시안에서 벗어나지 않으려고 이름을 준다.
    * 카드 안 여백 14는 core `DENSITY.comfortable.cardPadding`이다(ADR-0189 D4,
    * compact 10은 DS2-8). 폰 폭(600 미만)의 44px 하한은 `tap-target`이 그대로 진다. */
   --spacing-pill: 38px;
-  --spacing-pill-inline: 15px;
+  --spacing-pill-inline: 18px;
   --spacing-field: 36px;
   --spacing-icon-button: 34px;
   --spacing-card: 14px;
@@ -718,13 +726,12 @@
   --spacing-avatar-preview: 80px;
 
   /* 자격 행 액션 띠 (#2204 R7). `--spacing-action`(144) 은 다이얼로그 주 버튼
-   * 최소 폭이고 `--spacing-action-sm`(96) 은 짧은 푸터 짝이다. 이 칸은 설정 ›
-   * 연결 목록에서 size="sm" 아웃라인 세 개(해제 · 도어벨 설정 · 재발급)를 **한 줄**
-   * 에 담는 고정 열이다. 실측(Chromium, 빌드된 CSS, size="sm"): 해제 46.77 ·
-   * 도어벨 설정 81.19 · 재발급 57.14 = 185.09. gap-1×2 8 + px-2×2 16 = 209.09.
-   * 옛 값 240 은 긴 라벨 몫으로 31px 를 남겼는데, AI 화면으로 옮긴 뒤 1024 창에서 그 몫이 이름을 이름-바닥(144) 아래로
-   * 눌렀다(실측 123). 이제 라벨이 더 긴 언어에서는 넘치는 단추가 띠 안에서 다음 줄로 접힌다(#8057). */
-  --spacing-action-band: 216px;
+   * 최소 폭이고 `--spacing-action-sm`(96) 은 짧은 푸터 짝이다. 이 칸은 AI › 외부 연결의
+   * 목록에서 size="sm" 보조 단추 세 개(해제 · 초인종 설정 · 재발급)를 **한 줄**에 담는 고정 열이다.
+   * 작은 단추가 커진 뒤(ADR-0189 증보 9: 가로 여백 16 · 글자 13) 한국어 세 단추에는 틈 · 안쪽 여백 · 선까지 237이 든다.
+   * 240 을 늘 쓰면 1024 창에서 이름이 이름-바닥(144) 아래로 눌리므로(#8057), 창이 1060 이 될 때까지만 216 에서 240 으로 넓힌다.
+   * 그보다 좁은 창과 라벨이 더 긴 언어에서는 넘치는 단추가 띠 안에서 다음 줄로 접힌다. */
+  --spacing-action-band: clamp(216px, 100vw - 820px, 240px);
 
   /* Panes are a third dimension: a secondary column is wider than any rhythm
    * step, so it gets a NAME rather than an off-grid number. Keeping them here
@@ -1134,6 +1141,8 @@
   --color-canvas-bottom: var(--canvas-bottom);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
+  --color-control: var(--control-fill);
+  --color-control-hover: var(--control-fill-hover);
   --color-sheet: var(--sheet);
   --color-ground: var(--ground);
   --color-pane: var(--pane);
@@ -1422,6 +1431,31 @@
 /* 단추 모양 (ADR-0186 증보 v10 C10-16 3 · 4, `design/buttonShape.ts`). 공용 단추가 모서리를 이 두 유틸로 읽는다.
  * 폴백은 `rounded-full`과 같은 값이라 고르지 않은 기기의 반경은 이전과 같다(`--radius-*` 사다리에 더하지 않는다).
  * 로그인 전 화면 · 온보딩 틀(`.onboarding-frame` · `.onboarding-landing`)이 문서에 있으면 값을 세우지 않는다(포털 단추 포함). */
+/* 보조 단추의 테두리 (ADR-0189 증보 9). 그림자로 안쪽에 그려 상자 크기를 바꾸지 않는다. 강제 색 모드는 그림자를 지우므로 진짜 선을 준다. */
+@utility control-edge {
+  box-shadow:
+    inset 0 0 0 1px var(--control-line),
+    0 1px 2px light-dark(rgba(40,30,20,.05), rgba(0,0,0,.3));
+  @media (prefers-contrast: more) {
+    --control-line: var(--line-strong);
+  }
+  @media (forced-colors: active) {
+    border: 1px solid ButtonBorder;
+  }
+}
+/* 작은 단추의 글자 13. 값은 13 역할(`--text-code`)을 읽는다: 단추는 코드가 아니라서 `text-code` 를 입지 않고 이 이름으로 읽는다. */
+@utility button-text-sm {
+  font-size: var(--text-code);
+  line-height: var(--text-code--line-height);
+}
+/* 폰 폭에서 44로 커진 두 글자 단추가 동그라미가 되지 않게 폭을 준다. */
+@utility button-width-floor {
+  @media (width < 600px) {
+    &.tap-target {
+      min-inline-size: calc(var(--tap-target) * 1.5);
+    }
+  }
+}
 @utility rounded-button {
   border-radius: var(--button-radius, calc(infinity * 1px));
 }
@@ -2235,7 +2269,7 @@
 
 /* 설정 목록(`settings-nav`)은 넓은 창(≥600)에서 사이드바 열 자리, 곧 띠 위에 선다(띠가 없으면 위 묶음이 아무것도 바꾸지 않는다).
  * 고른 줄(흰 면)은 원래 역할을 되찾고, 폰 폭에서는 본문 판 위의 가로 한 줄이라 띠 위가 아니다: 목록 전체가 원래 역할을 되찾는다. */
-.settings-nav :is(.sidebar-row-selected, .bg-surface, .bg-surface-muted, .bg-surface-raised) {
+.settings-nav :is(.sidebar-row-selected, .bg-surface, .bg-surface-muted, .bg-surface-raised, .bg-control) {
   @apply band-surface;
 }
 @media (width < 600px) {
@@ -2265,7 +2299,7 @@
  * 요소는 `band-surface`를 잊어도 원래 글자 역할을 되찾는다(DS2-6 R1 H-3 — 빈
  * 목록의 「채널 만들기」, 배너의 「다시 시도」 알약). 띠 없는 테마에서는 되찾을
  * 것이 원래 값이라 아무 일도 하지 않는다. */
-.sidebar-drawer :is(.bg-surface, .bg-surface-muted, .bg-surface-raised) {
+.sidebar-drawer :is(.bg-surface, .bg-surface-muted, .bg-surface-raised, .bg-control) {
   --ink: var(--ink-base);
   --ink-muted: var(--ink-muted-base);
   --icon: var(--icon-base);
@@ -2972,7 +3006,7 @@
 /* 부른 글 아래 한 장 (#8075, 시안 W2). 세 줄의 높이를 여기서 정한다: 무엇이 서도(단계 · 물음 · 승인 단추 · 멈추기 확인 · 두 줄짜리 까닭) 장의
  * 높이가 같아서 위아래 글이 움직이지 않는다. 글자 크기 설정을 키우면 줄 높이를 따라 함께 자란다. 폰 폭의 셋째 줄은 누르는 면 44다. */
 @utility request-card {
-  --request-card-foot: max(var(--spacing-control-sm), calc(var(--text-timestamp) * 2.5));
+  --request-card-foot: max(var(--spacing-control), calc(var(--text-timestamp) * 2.5));
 
   position: relative;
   display: grid;
@@ -3108,19 +3142,19 @@
     flex: 1 1 0;
   }
 }
-/* 그 줄의 단추 하나: 폰 폭에서도 그림은 28 그대로 두고, 누르는 면만 칸 높이(44)로 넓힌다. 44로 키운 그림은 동그라미가 되어 위아래로
+/* 그 줄의 단추 하나: 폰 폭에서도 그림은 32 그대로 두고, 누르는 면만 칸 높이(44)로 넓힌다. 44로 키운 그림은 동그라미가 되어 위아래로
  * 대화와 입력창 카드에 붙는다. `!important`는 폰 폭의 1급 액션 규칙(`[data-testid$="-approve"]` 최소 44)이 레이어 밖에 있어서다: 그 규칙이
  * 지키는 44는 여기서 `::after`가 진다. */
 @utility rail-ask-target {
   @media (width < 600px) {
     position: relative;
-    min-block-size: var(--spacing-control-sm) !important;
+    min-block-size: var(--spacing-control) !important;
 
     &::after {
       content: "";
       position: absolute;
       inset-inline: 0;
-      inset-block: calc((var(--spacing-control-sm) - var(--tap-target)) / 2);
+      inset-block: calc((var(--spacing-control) - var(--tap-target)) / 2);
     }
   }
 }
@@ -5186,10 +5220,10 @@
   & :is(.bg-muted-soft, .bg-surface-muted) {
     background-color: var(--color-surface);
   }
-  & :is(a, button.bg-surface-muted):hover {
+  & a:hover {
     background-color: var(--color-surface-hover);
   }
-  & :is(a, button.bg-surface-muted):active {
+  & a:active {
     background-color: var(--color-surface-pressed);
   }
   & .work-job-card-actions :is(a, button, input, label), & a {
@@ -5262,7 +5296,7 @@
     flex-wrap: nowrap;
   }
 
-  min-height: calc(max(var(--spacing-control-sm), var(--text-meta--line-height)) + 2 * var(--spacing-1));
+  min-height: calc(max(var(--spacing-control), var(--text-meta--line-height)) + 2 * var(--spacing-1));
   @media (width < 600px) {
     min-height: calc(max(var(--tap-target), var(--text-meta--line-height)) + 2 * var(--spacing-1));
   }
@@ -5333,19 +5367,30 @@
   }
 }
 
-/* 채널 멤버 패널 발치의 「지금」 읽기 실패 글은 폭에 따라 세 단계다 (#5711): 512px 이상 전체 문장, 375~511px 대상을 말하는 중간
- * 글, 375px 미만 짧은 글. 기준은 창 폭이다(패널은 512px에서 다 펴지고 그 아래에서는 창과 같은 폭). 문턱은 각 글이 기본 글자에서
- * 말줄임 없이 들어가는 가장 좁은 창으로 쟀다(중간 글 한국어 114px·영어 120px, 375px에서 칸 114px). 임의 Tailwind 값은
+/* 채널 멤버 패널 발치의 「지금」 읽기 실패 글은 폭에 따라 세 단계다 (#5711): 512px 이상 전체 문장, 408~511px 대상을 말하는 중간
+ * 글, 408px 미만 짧은 글. 기준은 창 폭이다(패널은 512px에서 다 펴지고 그 아래에서는 창과 같은 폭). 문턱은 각 글이 기본 글자에서
+ * 말줄임 없이 들어가는 가장 좁은 창으로 쟀다(중간 글 한국어 114px·영어 120px, 408px에서 칸 120px). 임의 Tailwind 값은
  * 프리플라이트가 막으므로 미디어 질의를 유틸리티로 둔다. */
 @utility member-now-failed-short {
-  @media (width >= 375px) {
+  @media (width >= 408px) {
     display: none;
   }
 }
 @utility member-now-failed-mid {
   display: none;
-  @media (width >= 375px) and (width < 512px) {
+  @media (width >= 408px) and (width < 512px) {
     display: block;
+  }
+}
+/* 360px 미만에서는 발치와 그 단추의 좌우 여백을 한 단씩 줄여 짧은 글이 말줄임 없이 선다. */
+@utility member-panel-foot {
+  @media (width < 360px) {
+    &:is(footer) {
+      padding-inline: var(--spacing-3);
+    }
+    & > button {
+      padding-inline: var(--spacing-3);
+    }
   }
 }
 @utility member-now-failed-long {

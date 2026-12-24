@@ -264,7 +264,8 @@ describe('P-1 ~ P-9 보내기 전환', () => {
       return delta;
     });
     expect(deltas[0]).toBeGreaterThan(0);
-    expect(deltas).toEqual(Array(4).fill(deltas[0]));
+    // 첨부 칸의 높이에 소수가 있어 빼기에서 마지막 자리가 어긋난다. 높이가 같은지만 본다.
+    for (const delta of deltas) expect(delta).toBeCloseTo(deltas[0]!, 6);
   });
 
   it.each(['```\na\n```', 'abc\n\n```\na\n```'])('코드 끝 %s은 빠른 전송 · 시계 · 점 · 성공에서 확정본과 높이가 같다', body => {

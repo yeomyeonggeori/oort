@@ -872,6 +872,150 @@ export const catalog: MessageCatalog = {
       "value": "入力欄に気持ちを表す言葉を入れて、スタンプの画面を開いてみてください。同じサーバーのHermesが絵を作れるように設定されている必要があります。"
     }
   ],
+  "releaseNotes.v0151.askOnPhoneChanged": [
+    {
+      "type": 0,
+      "value": "スマホの下のバーの真ん中にある顔を押すと、その場で頼めます。答えも承認カードもそこで受け取れます。"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTitle": [
+    {
+      "type": 0,
+      "value": "スマホからもcomettoにすぐ頼めます"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTryIt": [
+    {
+      "type": 0,
+      "value": "下のバーの真ん中の顔を押して、頼みたいことを文で入れてみてください。先にcomettoへAIをつないでおく必要があります。"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestChanged": [
+    {
+      "type": 0,
+      "value": "頼んでから5分たってもエージェントが始めていない依頼は、スマホのホームでその会話を長押しして取り消せます。取り消す前にもう一度確認します。"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTitle": [
+    {
+      "type": 0,
+      "value": "頼んだことをスマホで取り消せます"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTryIt": [
+    {
+      "type": 0,
+      "value": "なかなか始まらない依頼があれば、ホームでその会話を長押しして「依頼を取り消す」を選んでみてください。"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsChanged": [
+    {
+      "type": 0,
+      "value": "補助のボタンに枠線をつけ、並んだボタンはいちばん大事なものを右端に置きました。ラベルはボタンに見えないように枠線をなくしました。"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTitle": [
+    {
+      "type": 0,
+      "value": "ボタンが見分けやすくなりました"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTryIt": [
+    {
+      "type": 0,
+      "value": "受信箱で承認待ちのカードを開いてみてください。"
+    }
+  ],
+  "releaseNotes.v0151.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "スマホで「その他」や人の顔を押すと、押した場所からウィンドウが開きます。"
+    }
+  ],
+  "releaseNotes.v0151.infoPageChanged": [
+    {
+      "type": 0,
+      "value": "スマホで会話の上の名前を押すと、よく使う操作、ピン留めしたメッセージ、写真が1つの画面にまとまっています。写真は押した場所から大きくなり、閉じるとそこへ戻ります。"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTitle": [
+    {
+      "type": 0,
+      "value": "会話の情報で写真とピン留めをすぐ見られます"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTryIt": [
+    {
+      "type": 0,
+      "value": "スマホで会話の上の名前を押してみてください。"
+    }
+  ],
+  "releaseNotes.v0151.lookLine1": [
+    {
+      "type": 0,
+      "value": "左上や小さな場所のcomettoが、帽子の先まで全部見えるようになりました。"
+    }
+  ],
+  "releaseNotes.v0151.lookLine2": [
+    {
+      "type": 0,
+      "value": "スマホで、自分あての会話の空だった顔が表示されるようになりました。"
+    }
+  ],
+  "releaseNotes.v0151.lookTopic": [
+    {
+      "type": 0,
+      "value": "画面の見た目"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsChanged": [
+    {
+      "type": 0,
+      "value": "チャンネルとDMがとても多いと、デスクトップと通知をオンにしたウェブで一部の通知が出なかった問題を直しました。しばらく開いていない会話で呼ばれても通知が届きます。"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTitle": [
+    {
+      "type": 0,
+      "value": "会話がとても多くても、自分あての通知が出ます"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "設定の通知で、このデバイスの通知をオンにしているか見てみてください。"
+    }
+  ],
+  "releaseNotes.v0151.settingsLine1": [
+    {
+      "type": 0,
+      "value": "スマホの新しいバージョンのお知らせが1行になり、そこからTestFlightを開けます。"
+    }
+  ],
+  "releaseNotes.v0151.summary": [
+    {
+      "type": 0,
+      "value": "スマホからもcomettoにすぐ頼めて、会話画面が広くなりました。ウェブとデスクトップでは、自分あてのメッセージの通知がより確実に届きます。"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkChanged": [
+    {
+      "type": 0,
+      "value": "会話を開くと下のバーが隠れ、上の名前とボタンはガラスのように浮いて、メッセージがその下を通ります。自分の吹き出しの色も画面に沿って流れます。"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTitle": [
+    {
+      "type": 0,
+      "value": "スマホの会話画面が広くなりました"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTryIt": [
+    {
+      "type": 0,
+      "value": "スマホで長い会話を開いて、上下にスクロールしてみてください。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

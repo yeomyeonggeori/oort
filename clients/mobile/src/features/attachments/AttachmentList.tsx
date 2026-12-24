@@ -587,17 +587,6 @@ function FileCard({
       {onPlay === undefined && card.state.phase === 'ready' ? (
         <View style={styles.readyFooter} testID="attachment-ready-actions">
           <View style={styles.actionRow}>
-            <PrimaryButton
-              size="small"
-              label={openLabel}
-              accessibilityLabel={formatMessage('mobile.fileCard.openNamed', {name: label})}
-              busy={readyNotice?.kind === 'opening'}
-              disabled={card.busy && readyNotice?.kind !== 'opening'}
-              {...gesture?.pressTiming}
-              onLongPress={gesture?.onLongPress}
-              onPress={onOpen}
-              testID="attachment-card-open"
-            />
             <OutlineButton
               size="small"
               onCard
@@ -626,6 +615,17 @@ function FileCard({
               onLongPress={gesture?.onLongPress}
               onPress={onSave}
               testID="attachment-card-save"
+            />
+            <PrimaryButton
+              size="small"
+              label={openLabel}
+              accessibilityLabel={formatMessage('mobile.fileCard.openNamed', {name: label})}
+              busy={readyNotice?.kind === 'opening'}
+              disabled={card.busy && readyNotice?.kind !== 'opening'}
+              {...gesture?.pressTiming}
+              onLongPress={gesture?.onLongPress}
+              onPress={onOpen}
+              testID="attachment-card-open"
             />
           </View>
           {readyNotice?.kind === 'failed' ? (

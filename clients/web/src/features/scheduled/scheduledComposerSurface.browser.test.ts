@@ -49,7 +49,7 @@ import {
 //   - 보내기 원 34×34 · 완전 원 · 시계 단추 34×34 · 스레드 판 320에서 가로 넘침 0
 //   - 예약 메뉴 폭 272 · 두 줄 프리셋 높이 44
 //   - 막힌 까닭 툴팁 폭 ≤ 228 · 여러 줄 어절 줄바꿈 · 판 가장자리 닿음 0
-//   - 입력창 위 띠: 카드와 왼쪽·오른쪽 끝 차이 0px · 카드 위 8px · 높이 36px · 모서리 14px ·
+//   - 입력창 위 띠: 카드와 왼쪽·오른쪽 끝 차이 0px · 카드 위 8px · 높이 40px · 모서리 14px ·
 //     대기 `--surface-muted` · 실패 `--danger-soft`
 //
 // 변조 증명: `Composer.tsx`에서 `<ScheduledBanner>`를 `<form>` 밖으로 빼면 넓은 창(1280)에서
@@ -573,7 +573,7 @@ html, body { margin: 0; }
               expect(Math.abs(m1.bannerLeftDelta), `${engine} ${scheme} bannerLeftDelta`).toBeLessThanOrEqual(0.5);
               expect(Math.abs(m1.bannerRightDelta), `${engine} ${scheme} bannerRightDelta`).toBeLessThanOrEqual(0.5);
               expect(m1.bannerGap, `${engine} ${scheme} bannerGap`).toBe(8);
-              expect(m1.bannerH, `${engine} ${scheme} bannerH`).toBe(36);
+              expect(m1.bannerH, `${engine} ${scheme} bannerH`).toBe(40);
               expect(m1.bannerRadius, `${engine} ${scheme} bannerRadius`).toBe(14);
               expect(m1.bannerBgMatchesMuted, `${engine} ${scheme} pending bg`).toBe(true);
               expect(m1.menuW, `${engine} ${scheme} menuW`).toBe(272);
@@ -638,7 +638,7 @@ html, body { margin: 0; }
   );
 
   it.skipIf(ENGINES.length === 0)(
-    "#6598: 스레드 판(폭 320) 예약 메뉴 왼쪽 끝 ≥ 판 왼쪽 끝(채널 그대로) · 일곱 언어 320 띠 한 줄 높이 36 · 긴 까닭 툴팁 마지막 줄 고아 낱말 0",
+    "#6598: 스레드 판(폭 320) 예약 메뉴 왼쪽 끝 ≥ 판 왼쪽 끝(채널 그대로) · 일곱 언어 320 띠 한 줄 높이 40 · 긴 까닭 툴팁 마지막 줄 고아 낱말 0",
     async () => {
       // 일곱 언어 × 대기/실패 스레드 배너 마크업을 진짜 ThreadComposer에서 뽑는다.
       const bannerHtmls: Array<{ locale: SupportedLocale; tone: "pending" | "failed"; html: string }> = [];
@@ -750,7 +750,7 @@ html, body { margin: 0; padding: 0; }
               expect(channelMenuBox.menuW, `${engine} ${scheme} channel menu width`).toBe(272);
               expect(channelMenuBox.rightDelta, `${engine} ${scheme} channel menu align=end unchanged`).toBeLessThanOrEqual(1);
 
-              // 2) 폭 320 스레드 판에서 일곱 언어 × 대기/실패 띠 모두 한 줄 · 높이 36.
+              // 2) 폭 320 스레드 판에서 일곱 언어 × 대기/실패 띠 모두 한 줄 · 높이 40.
               for (const entry of bannerHtmls) {
                 await page.setContent(`<!doctype html><html lang="${entry.locale}" data-theme="${scheme}"><head><style>${css}
 html, body { margin: 0; }
@@ -772,7 +772,7 @@ html, body { margin: 0; }
                     text: textSpan.textContent ?? "",
                   };
                 });
-                expect(bm.h, `${engine} ${scheme} ${entry.locale} ${entry.tone} height (${bm.text})`).toBe(36);
+                expect(bm.h, `${engine} ${scheme} ${entry.locale} ${entry.tone} height (${bm.text})`).toBe(40);
                 expect(bm.lines, `${engine} ${scheme} ${entry.locale} ${entry.tone} single line (${bm.text})`).toBe(1);
               }
 

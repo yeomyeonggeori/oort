@@ -191,7 +191,7 @@ export function WorkspaceSwitchErrorBanner({
             variant="secondary"
             size="sm"
             // 좁은 폭(손가락)에서 누르는 자리 44(#7173 · #6657 화면 검수 「묶어서 나중에」 ①). 낭독 이름은 어느 워크스페이스인지까지.
-            className="band-surface bg-surface shadow-sm tap-target"
+            className="tap-target"
             aria-label={formatMessage("workspace.switch.retryLabel", { name: error.targetLabel })}
             data-testid="workspace-switch-retry"
             onClick={onRetry}
@@ -204,7 +204,7 @@ export function WorkspaceSwitchErrorBanner({
             type="button"
             variant="secondary"
             size="sm"
-            className="band-surface bg-surface shadow-sm tap-target"
+            className="tap-target"
             aria-label={formatMessage("workspace.switch.reauthLabel", { name: error.targetLabel })}
             data-testid="workspace-switch-reauth"
             onClick={onReauth}

@@ -413,7 +413,8 @@
   padding-inline: 7px;
   overflow: hidden;
   border-radius: var(--radius-sm);
-  box-shadow: inset 0 0 0 1px var(--work-rest);
+  /* 눌리지 않는 꼬리표는 채움이다. 테두리는 단추의 말이다(ADR-0189 증보 9). */
+  background-color: var(--tag-fill);
   color: var(--ink-muted);
   font-size: var(--text-meta);
   line-height: 22px;
@@ -998,7 +999,7 @@
   gap: var(--spacing-2);
   padding: var(--spacing-3) 14px;
   border-radius: var(--radius-lg);
-  background-color: light-dark(color-mix(in oklab, var(--sheet) 62%, var(--surface)), var(--sheet));
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
   font-size: var(--text-label);
   word-break: keep-all;

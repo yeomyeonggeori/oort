@@ -123,10 +123,10 @@ export function AgentConnectGuideDialog({
                       id={`guide-connect-${row.presetId}`}
                       type="button"
                       size="sm"
-                      variant="ghost"
+                      variant="secondary"
                       // 묶음 바탕(`bg-sheet`) 위에서는 보조 채움이 묻힌다: 시트 위 문법으로 선다.
                       className={cn(
-                        "shrink-0 bg-surface shadow-sm hover:bg-surface-hover",
+                        "shrink-0",
                         !canConnect && "opacity-50"
                       )}
                       aria-labelledby={`guide-connect-${row.presetId} guide-name-${row.presetId}`}

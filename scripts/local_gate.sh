@@ -961,19 +961,21 @@ docs_pr_step_rule() {
       ;;
     "oort coding-tool plugin bundle contract (#6696)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="adapters/oort-plugin/* | server-rust/crates/momo-mcp/src/human.rs | scripts/check_oort_plugin.py"
+      DOCS_STEP_RULE="adapters/oort-plugin/* | server-rust/crates/momo-mcp/src/human.rs | server-rust/bins/oort-cli/src/work_guide.md | scripts/check_oort_plugin.py"
       DOCS_STEP_PATTERNS=(
         "adapters/oort-plugin/*"
         "server-rust/crates/momo-mcp/src/human.rs"
+        "server-rust/bins/oort-cli/src/work_guide.md"
         "scripts/check_oort_plugin.py"
       )
       ;;
     "oort coding-tool plugin bundle gate regression (red proofs)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="adapters/oort-plugin/* | server-rust/crates/momo-mcp/src/human.rs | scripts/check_oort_plugin.py | scripts/tests/test_oort_plugin_gate.sh"
+      DOCS_STEP_RULE="adapters/oort-plugin/* | server-rust/crates/momo-mcp/src/human.rs | server-rust/bins/oort-cli/src/work_guide.md | scripts/check_oort_plugin.py | scripts/tests/test_oort_plugin_gate.sh"
       DOCS_STEP_PATTERNS=(
         "adapters/oort-plugin/*"
         "server-rust/crates/momo-mcp/src/human.rs"
+        "server-rust/bins/oort-cli/src/work_guide.md"
         "scripts/check_oort_plugin.py"
         "scripts/tests/test_oort_plugin_gate.sh"
       )

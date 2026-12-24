@@ -46,10 +46,13 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   // `filled`  누르는 것이되 **경계가 아니라 채움**이 어포던스를 진다 (ADR-0189 D6,
   //           DS2-1). 새벽하늘의 버튼은 다섯 변형 모두 채움 알약이거나(default·
   //           destructive·secondary·outline) 채움 없는 ghost 다. 경계를 들이면
-  //           「outline 테두리는 텍스트 입력 그릇에만」이 깨진다 — 아래 단정이 잰다.
+  //           3:1 테두리는 텍스트 입력 그릇에만 남는다. 보조 단추의 옅은 선은 `border` 가 아니라
+  //           `control-edge`(증보 9)이고 세기는 `buttonRules.test.ts` 가 잰다.
   "button.tsx": "filled",
   // 공용 아이콘 단추(DS-12 #6080): `Button`의 채움·조용한 변형을 그대로 감싸므로 경계를 들지 않는다.
   "icon-button.tsx": "filled",
+  // 단추를 차례로 세우는 줄(ADR-0189 증보 9 #8126). 자기 면도 경계도 없다.
+  "button-row.tsx": "container",
   // 세그먼트(트랙 `surface-muted` + 고른 칸 `surface` 채움)와 스위치(켬 잉크 채움, 끔
   // `line-strong` 채움 3:1)도 어포던스가 경계가 아니라 채움이다(#3578 S1).
   "radio-tile.tsx": "filled",
@@ -127,7 +130,7 @@ describe("#1210 D1 — 프리미티브의 테두리 토큰", () => {
     }
     // 채움이 실제로 있다 — 테두리와 채움을 함께 지워 초록을 얻는 길을 닫는다.
     const button = readFileSync(`${UI_DIR}/button.tsx`, "utf8");
-    for (const fill of ["bg-primary", "bg-danger-fill", "bg-surface-muted"]) {
+    for (const fill of ["bg-primary", "bg-danger-fill", "bg-control"]) {
       expect(button, fill).toContain(fill);
     }
   });

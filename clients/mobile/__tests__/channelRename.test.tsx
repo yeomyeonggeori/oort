@@ -7,7 +7,7 @@ import React from 'react';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
-import {ConversationMenuSheet} from '../src/features/conversation/ConversationMenuSheet';
+import {ConversationMoreMenu} from '../src/features/conversation/ConversationMoreMenu';
 import {conversationMenuActionItems} from '../src/features/conversation/conversationMenu';
 import {channelRowActionItems, type ChannelRowTarget} from '../src/features/sidebar/channelRowActions';
 
@@ -53,10 +53,11 @@ function renderStep(over: {pending?: boolean; failure?: {kind: 'generalLocked'; 
   const onConfirmRename = jest.fn();
   const onClearRenameFailure = jest.fn();
   render(
-    <ConversationMenuSheet
+    <ConversationMoreMenu
+      open
       title="ops-room"
       kind="public"
-      pinLabel="고정한 메시지"
+      pinCount={null}
       onOpenPins={jest.fn()}
       items={[]}
       confirmingLeave={false}
@@ -66,6 +67,8 @@ function renderStep(over: {pending?: boolean; failure?: {kind: 'generalLocked'; 
       onRun={jest.fn()}
       onConfirmLeave={jest.fn()}
       onCancelLeave={jest.fn()}
+      onConfirmDmLeave={jest.fn()}
+      onCancelDmLeave={jest.fn()}
       rename={{pending: over.pending ?? false, failure: over.failure ?? null}}
       onConfirmRename={onConfirmRename}
       onClearRenameFailure={onClearRenameFailure}

@@ -1,0 +1,348 @@
+import type { PlainMessageKey } from "../../i18n/keys";
+import type { LocaleService } from "../../i18n";
+import { uuidEq, type Message } from "../../lib/api";
+import { directionParticle, takesFinalForm } from "../../lib/koreanParticle";
+import { arrayField, num, record, str } from "../../lib/wire";
+import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "./externalPresets";
+import { boundedLabel, type HostedAgentConnection } from "./model";
+import { agentPortEndpoint, type HostedPresetId } from "./presets";
+
+// =============================================================================
+// 미리 승인한 에이전트 초대 (ADR-0162 증보 18, 서버 #8079 · 화면 #8153).
+//
+//   1. 「초대 복사」를 누르는 것이 승인이다. 창을 연 것만으로는 아무것도 만들지 않는다.
+//   2. 코드는 만들기와 새로 복사의 답에만 있다. `AgentInvite`에는 담을 칸이 없고, 사전 형식기 · 쿼리 캐시 · 기록으로
+//      넘기지 않는다. 부르는 창의 메모리에만 산다.
+//   3. 들어왔는지는 서버의 `status`만 말한다. 화면의 시계는 남은 시간과 「시간이 끝났다」만 앞당겨 말한다.
+//   4. 서버의 영어 문장은 화면으로 옮기지 않는다. 거절은 코드로만 가른다.
+// =============================================================================
+
+const STATUSES = ["pending", "number_pending", "redeemed", "entered", "expired", "cancelled", "closed"] as const;
+export type AgentInviteStatus = (typeof STATUSES)[number];
+
+export interface AgentInvite {
+  id: string;
+  connectionId: string;
+  agentMemberId: string;
+  channelId: string;
+  status: AgentInviteStatus;
+  closedReason?: string;
+  invitedByMemberId: string;
+  createdAtMs: number;
+  expiresAtMs: number;
+  enteredAtMs?: number;
+  reusedAtMs?: number;
+}
+
+export function parseAgentInvite(value: unknown): AgentInvite | null {
+  const row = record(value);
+  const id = str(row, "id");
+  const connectionId = str(row, "connectionId");
+  const agentMemberId = str(row, "agentMemberId");
+  const channelId = str(row, "channelId");
+  const status = STATUSES.find((word) => word === str(row, "status"));
+  const invitedByMemberId = str(row, "invitedByMemberId");
+  const createdAtMs = num(row, "createdAtMs");
+  const expiresAtMs = num(row, "expiresAtMs");
+  if (
+    !id || !connectionId || !agentMemberId || !channelId || !status || !invitedByMemberId ||
+    createdAtMs === undefined || expiresAtMs === undefined
+  ) {
+    return null;
+  }
+  const closedReason = str(row, "closedReason");
+  const enteredAtMs = num(row, "enteredAtMs");
+  const reusedAtMs = num(row, "reusedAtMs");
+  return {
+    id, connectionId, agentMemberId, channelId, status, invitedByMemberId, createdAtMs, expiresAtMs,
+    ...(closedReason ? { closedReason } : {}),
+    ...(enteredAtMs !== undefined ? { enteredAtMs } : {}),
+    ...(reusedAtMs !== undefined ? { reusedAtMs } : {}),
+  };
+}
+
+// ---- 응답 -------------------------------------------------------------------
+
+/** `channel_not_eligible`의 까닭. 비공개 채널은 `not_listed`다. */
+const CHANNEL_REASON_KEY = {
+  not_listed: "hostedAgents.invite.channelNotListed",
+  archived: "hostedAgents.invite.channelArchived",
+  dm: "hostedAgents.invite.channelNotListed",
+  has_guests: "hostedAgents.invite.channelHasGuests",
+  confidential: "hostedAgents.invite.channelConfidential",
+} as const satisfies Record<string, PlainMessageKey>;
+export type AgentInviteChannelReason = keyof typeof CHANNEL_REASON_KEY;
+
+export function agentInviteChannelReasonKey(reason: AgentInviteChannelReason | null): PlainMessageKey {
+  return reason === null ? "hostedAgents.invite.channelNotEligible" : CHANNEL_REASON_KEY[reason];
+}
+
+export type AgentInviteFailure =
+  /** 서버가 이름 붙인 거절. 만든 것은 없다. */
+  | { kind: "refused"; code: string; reason: AgentInviteChannelReason | null }
+  /** 답을 못 받았거나 못 읽었다. 만들었는지 알 수 없다. */
+  | { kind: "failed" };
+export type AgentInviteResult = { kind: "ok"; invite: AgentInvite } | AgentInviteFailure;
+export type AgentInviteWithCodeResult = { kind: "ok"; invite: AgentInvite; code: string } | AgentInviteFailure;
+export type AgentInviteListResult = { kind: "ok"; invites: AgentInvite[] } | AgentInviteFailure;
+
+function failure(status: number, body: unknown): AgentInviteFailure {
+  const error = record(record(body)?.error);
+  const code = str(error, "code");
+  if (!code || status < 400 || status >= 500) return { kind: "failed" };
+  const reason = str(error, "reason");
+  return {
+    kind: "refused",
+    code,
+    reason: reason !== undefined && reason in CHANNEL_REASON_KEY ? (reason as AgentInviteChannelReason) : null,
+  };
+}
+
+export function parseAgentInviteAnswer(status: number, body: unknown): AgentInviteResult {
+  const invite = status === 200 ? parseAgentInvite(record(body)?.invite) : null;
+  return invite ? { kind: "ok", invite } : failure(status, body);
+}
+
+/** 주소의 `#` 뒤에 그대로 붙는 값이라 봉투의 글자만 받는다. */
+const CODE_SHAPE = /^[A-Za-z0-9._~-]+$/;
+
+export function parseAgentInviteWithCode(status: number, body: unknown): AgentInviteWithCodeResult {
+  const invite = status === 201 ? parseAgentInvite(record(body)?.invite) : null;
+  const code = str(record(body), "code");
+  return invite && code && CODE_SHAPE.test(code) ? { kind: "ok", invite, code } : failure(status, body);
+}
+
+export function parseAgentInviteList(status: number, body: unknown): AgentInviteListResult {
+  const raw = status === 200 ? arrayField(record(body), "invites") : null;
+  if (raw === null) return failure(status, body);
+  return { kind: "ok", invites: raw.flatMap((row) => parseAgentInvite(row) ?? []) };
+}
+
+/** 만들기의 거절을 말하는 문장. 채널이 까닭이면 `agentInviteChannelReasonKey`가 말한다. */
+export function agentInviteFailureKey(failed: AgentInviteFailure): PlainMessageKey {
+  if (failed.kind === "failed") return "hostedAgents.invite.failed";
+  switch (failed.code) {
+    case "forbidden":
+      return "hostedAgents.invite.adminOnly";
+    case "not_found":
+      return "hostedAgents.invite.notInChannel";
+    case "agent_invite_limit_reached":
+      return "hostedAgents.invite.limitReached";
+    case "display_name_invalid":
+    case "handle_invalid":
+      return "hostedAgents.invite.nameInvalid";
+    case "channel_not_eligible":
+      return agentInviteChannelReasonKey(failed.reason);
+    default:
+      return "hostedAgents.invite.failed";
+  }
+}
+
+/** 이 서버는 초대를 받지 않는다(그 사이 꺼졌다). 지금의 연결 창으로 간다. */
+export function isAgentInviteSwitchedOff(failed: AgentInviteFailure): boolean {
+  return failed.kind === "refused" && (failed.code === "agent_invites_disabled" || failed.code === "hosted_delivery_disabled");
+}
+
+// ---- 종류와 이름 --------------------------------------------------------------
+
+export const AGENT_INVITE_KINDS = ["hermes", "grok", "generic"] as const;
+export type AgentInviteKind = (typeof AGENT_INVITE_KINDS)[number];
+
+/** 초대 대신 지금의 연결 창으로 갈 때의 종류. 그 창은 Hermes를 따로 다루지 않는다. */
+export function agentInviteFallbackPreset(kind: AgentInviteKind): HostedPresetId {
+  return kind === "grok" ? "grok" : "generic";
+}
+
+export interface AgentInviteDraft {
+  displayName: string;
+  handle: string;
+}
+
+/** 종류에서 채운 이름과 핸들. 겹치면 둘에 같은 번호를 붙인다. */
+export function agentInviteSeed(
+  kind: AgentInviteKind,
+  formatMessage: LocaleService["formatMessage"],
+  members: readonly { displayName: string; handle: string }[]
+): AgentInviteDraft {
+  const preset = agentInviteFallbackPreset(kind);
+  const name = kind === "hermes" ? "Hermes" : formatMessage(IDENTITY_NAME_KEY[preset]);
+  const { displayName, handle } =
+    kind === "hermes"
+      ? numberedIdentitySeed("generic", name, members, 1, "hermes")
+      : numberedIdentitySeed(preset, name, members);
+  return { displayName, handle };
+}
+
+const HANDLE_NUMBER = /-(\d+)$/;
+
+/** 그 핸들은 이미 있다고 서버가 말했다. 다음 번호로 바꾸고, 번호가 붙어 있던 이름이면 이름의 번호도 함께 바꾼다. */
+export function nextAgentInviteDraft(draft: AgentInviteDraft): AgentInviteDraft {
+  const number = Number(HANDLE_NUMBER.exec(draft.handle)?.[1] ?? 1);
+  const next = number + 1;
+  const nameNumber = ` ${number}`;
+  return {
+    handle: `${draft.handle.replace(HANDLE_NUMBER, "")}-${next}`,
+    displayName: draft.displayName.endsWith(nameNumber) ? `${draft.displayName.slice(0, -nameNumber.length)} ${next}` : draft.displayName,
+  };
+}
+
+/** 한국어 문장이 고르는 조사. 다른 언어의 사전은 읽지 않는다. */
+export function agentInviteJosa(name: string): "final" | "other" {
+  return takesFinalForm(name) ? "final" : "other";
+}
+export function agentInviteHandleJosa(handle: string): "euro" | "other" {
+  return directionParticle(handle).length > 1 ? "euro" : "other";
+}
+
+// ---- 붙여 넣을 글 -------------------------------------------------------------
+
+/** `#` 앞까지. 앱이 붙은 서버의 주소로만 짓고, 지을 수 없으면 `null`이다. */
+export function agentInviteAddress(apiBase: string, inviteId: string): string | null {
+  const port = agentPortEndpoint(apiBase);
+  if (port === null) return null;
+  return new URL(`/v1/agent-invites/${encodeURIComponent(inviteId)}`, port).toString();
+}
+
+/** 사람이 지은 채널 이름은 글자로만 들어간다. 줄바꿈 · 제어 문자 · 보이지 않는 방향 글자는 뺀다. */
+export function agentInviteChannelLabel(name: string): string {
+  return boundedLabel(name.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " "), 80);
+}
+
+/** 클립보드로만 가는 글. 코드는 형식기를 지나지 않고 마지막에 붙는다. */
+export function agentInvitePasteText(sentence: string, address: string, code: string): string {
+  return `${sentence}\n${address}#${code}`;
+}
+
+// ---- 지금 어디인가 ------------------------------------------------------------
+
+export type AgentInvitePhase =
+  | "waiting"
+  | "joining"
+  | "entered"
+  /** 들어온 뒤 같은 코드가 한 번 더 왔다. */
+  | "reused"
+  | "expired"
+  | "cancelled"
+  | "closed";
+
+export function agentInvitePhase(invite: AgentInvite, nowMs: number): AgentInvitePhase {
+  switch (invite.status) {
+    case "pending":
+    case "number_pending":
+      return nowMs >= invite.expiresAtMs ? "expired" : "waiting";
+    case "redeemed":
+      return "joining";
+    case "entered":
+      return invite.reusedAtMs === undefined ? "entered" : "reused";
+    default:
+      return invite.status;
+  }
+}
+
+/** 서버 쪽에서 더 바뀔 수 있어 되묻는가. */
+export function agentInviteStillMoving(invite: AgentInvite, nowMs: number): boolean {
+  const phase = agentInvitePhase(invite, nowMs);
+  return phase === "waiting" || phase === "joining";
+}
+
+export function agentInviteMinutesLeft(invite: AgentInvite, nowMs: number): number {
+  return Math.max(1, Math.ceil((invite.expiresAtMs - nowMs) / 60_000));
+}
+
+const CLOSED_LINE = {
+  reused_before_entry: "hostedAgents.invite.closedReused",
+  first_connect_timeout: "hostedAgents.invite.closedTimeout",
+  inviter_not_eligible: "hostedAgents.invite.closedInviter",
+  channel_not_eligible: "hostedAgents.invite.channelNotEligible",
+  agent_not_eligible: "hostedAgents.invite.closedAgent",
+  disabled: "hostedAgents.invite.closedDisabled",
+} as const satisfies Record<string, PlainMessageKey>;
+
+export function agentInviteEndedLineKey(invite: AgentInvite, phase: "expired" | "cancelled" | "closed"): PlainMessageKey {
+  if (phase === "expired") return "hostedAgents.invite.expiredBody";
+  if (phase === "cancelled") return "hostedAgents.invite.cancelledBody";
+  return CLOSED_LINE[invite.closedReason as keyof typeof CLOSED_LINE] ?? "hostedAgents.invite.cancelledBody";
+}
+
+/** 같은 에이전트 · 채널로 새 코드를 받을 수 있는가. 초대한 사람만이고, 들어온 적이 있거나 꺼진 멤버면 안 된다. */
+export function canRenewAgentInvite(invite: AgentInvite, viewerId: string): boolean {
+  return (
+    uuidEq(invite.invitedByMemberId, viewerId) &&
+    invite.status !== "entered" &&
+    invite.closedReason !== "agent_not_eligible"
+  );
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * 멤버 추가 창에 서는 초대. 에이전트마다 가장 새것 하나다(새로 복사하면 앞의 줄이 남는다).
+ * 끝난 초대는 하루만, 사람이 취소한 초대는 세우지 않는다. 두 번 쓰인 초대는 그 연결이 살아 있는 동안 선다.
+ */
+export function agentInviteRows(
+  invites: readonly AgentInvite[],
+  connections: readonly HostedAgentConnection[] | null,
+  nowMs: number
+): AgentInvite[] {
+  const newest = new Map<string, AgentInvite>();
+  for (const invite of invites) {
+    const key = invite.agentMemberId.toLowerCase();
+    const seen = newest.get(key);
+    if (!seen || invite.createdAtMs > seen.createdAtMs) newest.set(key, invite);
+  }
+  return [...newest.values()]
+    .filter((invite) => {
+      switch (agentInvitePhase(invite, nowMs)) {
+        case "waiting":
+        case "joining":
+          return true;
+        case "reused":
+          return connections?.some((row) => uuidEq(row.id, invite.connectionId) && row.status === "active") ?? true;
+        case "expired":
+        case "closed":
+          return nowMs - invite.expiresAtMs < DAY_MS;
+        default:
+          return false;
+      }
+    })
+    .sort((a, b) => b.createdAtMs - a.createdAtMs);
+}
+
+/**
+ * 답을 잃은 만들기가 실제로 남긴 초대. 앞서 알던 것에 없고, 내가 이 채널에 만든, 아직 안 쓰인 것이다.
+ * 이것을 새로 복사하면 같은 에이전트를 하나 더 만들지 않는다.
+ */
+export function lostAgentInvite(
+  invites: readonly AgentInvite[],
+  known: ReadonlySet<string>,
+  viewerId: string,
+  channelId: string
+): AgentInvite | null {
+  return (
+    invites.find(
+      (invite) =>
+        invite.status === "pending" &&
+        !known.has(invite.id) &&
+        uuidEq(invite.invitedByMemberId, viewerId) &&
+        uuidEq(invite.channelId, channelId)
+    ) ?? null
+  );
+}
+
+// ---- 도착 줄 ------------------------------------------------------------------
+
+/** REST는 `server.`로 시작하는 출처를 벗겨 내므로 사람이나 에이전트가 흉내 낼 수 없다. */
+export const AGENT_INVITE_ARRIVAL_SOURCE = "server.agent_invite.v1";
+
+export interface AgentInviteArrival {
+  agentMemberId: string;
+  invitedByMemberId: string;
+}
+
+export function agentInviteArrival(message: Partial<Pick<Message, "type" | "props">>): AgentInviteArrival | null {
+  if (message.type !== "system" || message.props?.["source"] !== AGENT_INVITE_ARRIVAL_SOURCE) return null;
+  const props = record(message.props);
+  const agentMemberId = str(props, "agent_member_id");
+  const invitedByMemberId = str(props, "invited_by_member_id");
+  return agentMemberId && invitedByMemberId ? { agentMemberId, invitedByMemberId } : null;
+}

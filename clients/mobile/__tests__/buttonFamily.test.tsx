@@ -16,10 +16,10 @@ import {
   type ButtonProps,
 } from '../src/design/atoms';
 import {DS2_COMBOS} from '../src/design/ds2Tokens';
-import {circleLook} from '../src/design/sheetModel';
 import {FixedScheme} from '../src/design/theme';
 import {
   BUTTON,
+  controlLook,
   DISABLED_OPACITY,
   font,
   PRESSED_OPACITY,
@@ -35,8 +35,8 @@ import {
 // 맞댄다 — 소스의 이름이 아니라 값이다. 테마 3 × 모드 2 위에서 돈다(채움 · 글자색은 팔레트 역할이라 조합마다 다른 값이다).
 //
 // 지키는 것과 그것을 깨는 그럴듯한 뒷걸음:
-//   · 알약 모서리 · 높이 44/38 · 옆 여백 20/16 — 한 종류만 반경 14 로 돌아가거나 작게가 30 으로 줄면 빨갛다.
-//   · 눌림 0.6 · 잠김 0.55(위험 0.7)이고 **채움을 갈아 끼우지 않는다** — 잠김에 옛 옅은 칸(`circleLook` 채움)을 되살리면 빨갛다.
+//   · 알약 모서리 · 높이 44/38 · 옆 여백 22/18 — 한 종류만 반경 14 로 돌아가거나 작게가 30 으로 줄면 빨갛다.
+//   · 눌림 0.6 · 잠김 0.55(위험 0.7)이고 **채움을 갈아 끼우지 않는다** — 잠김에 다른 채움을 끼우면 빨갛다.
 //   · 진행 중은 채움 그대로 + 표시기 + 낱말, 흐리지 않는다 — `busy` 에 잠김 흐림을 입히면 빨갛다.
 //   · 누르는 자리 44 — 작게(38)에서 슬롭을 빼면 빨갛다.
 //   · 낱말의 큰 글자 상한 — 상한을 빼면 빨갛다.
@@ -58,7 +58,7 @@ function specFill(palette: Palette, kind: ButtonKind): unknown {
     case 'primary':
       return palette.primary;
     case 'secondary':
-      return circleLook(palette).fill;
+      return controlLook(palette).fill;
     case 'quiet':
       return undefined;
     case 'danger':
@@ -118,7 +118,7 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
         if (rest.opacity !== undefined) wrong.push(`${tag}: 쉼이 흐림 ${String(rest.opacity)} 을 입는다`);
         if (rest.borderRadius !== radius.pill) wrong.push(`${tag}: 모서리 ${String(rest.borderRadius)} ≠ 알약`);
         if (rest.minHeight !== BUTTON.height || BUTTON.height !== TOUCH_TARGET) wrong.push(`${tag}: 높이 ${String(rest.minHeight)} ≠ 44`);
-        if (rest.paddingHorizontal !== 20) wrong.push(`${tag}: 옆 여백 ${String(rest.paddingHorizontal)} ≠ 20`);
+        if (rest.paddingHorizontal !== 22) wrong.push(`${tag}: 옆 여백 ${String(rest.paddingHorizontal)} ≠ 22`);
         const restLabel = StyleSheet.flatten(labelOf('rest', '저장').props.style) as Style;
         if (restLabel.color !== ink) wrong.push(`${tag}: 글자 ${String(restLabel.color)} ≠ ${ink}`);
         if (restLabel.fontSize !== font.body || restLabel.fontWeight !== '600') {
@@ -172,36 +172,32 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('보조 단추의 채움은 카드 · 바닥 · 시트에서 바탕과 갈린다', () => {
-    // 시안이 적은 `surfaceMuted` 는 라이트 흑연 · 노을에서 바닥 · 시트와 1.000:1 이다(보조가 조용한 단추처럼 섰다). 바닥 1.05 는
-    // #5170 L1 이 잠긴 주 단추에서 같은 함정을 잡던 값이다 — 「충분히 크다」가 아니라 「바탕과 같은 색으로 돌아가지 않는다」의 바닥이다.
-    const FLOOR = 1.05;
+  it('보조 단추는 바닥 · 시트 · 카드 · 옅은 상자에서 한 모양이고 테두리가 바탕과 갈린다 (ADR-0189 증보 9)', () => {
+    // 앞서 바탕마다 모양이 셋이었고, 옅은 채움만으로는 바탕과 1.05~1.12:1 이라 단추로 보이지 않았다.
     const wrong: string[] = [];
     for (const combo of COMBOS) {
       const view = render(
         <FixedScheme scheme={combo.mode} theme={combo.theme}>
           <OutlineButton label="취소" onPress={() => {}} testID="base" />
           <OutlineButton onCard label="취소" onPress={() => {}} testID="card" />
+          <OutlineButton onMuted label="취소" onPress={() => {}} testID="muted" />
         </FixedScheme>,
       );
       const base = pressableStyle('base', false);
-      const card = pressableStyle('card', false);
-      expect(card.backgroundColor).toBe(combo.palette.surfaceMuted);
-      expect(card.boxShadow).toBeUndefined();
-      for (const [name, button, ground] of [
-        ['바닥', base, combo.palette.bg],
-        ['시트', base, combo.palette.sheet],
-        ['카드', card, combo.palette.surface],
-      ] as const) {
-        const ratio = contrast(String(button.backgroundColor), ground);
-        if (!(ratio >= FLOOR)) wrong.push(`${combo.key} · ${name}: 채움 대비 ${ratio.toFixed(3)} < ${FLOOR}`);
+      expect(pressableStyle('card', false)).toEqual(base);
+      expect(pressableStyle('muted', false)).toEqual(base);
+      expect(base.borderWidth).toBe(1);
+      const {bg, sheet, surface, surfaceMuted} = combo.palette;
+      for (const [name, ground] of Object.entries({bg, sheet, surface, surfaceMuted})) {
+        const ratio = contrast(String(base.borderColor), ground);
+        if (!(ratio >= 1.7)) wrong.push(`${combo.key} · ${name}: 테두리 대비 ${ratio.toFixed(3)} < 1.7`);
       }
       view.unmount();
     }
     expect(wrong).toEqual([]);
   });
 
-  it('기본 · 작게의 옆 여백은 20 · 16이고, 작게는 최소 높이 38과 위아래 슬롭을 합쳐 44를 확보한다', () => {
+  it('기본 · 작게의 옆 여백은 22 · 18이고, 작게는 최소 높이 38과 위아래 슬롭을 합쳐 44를 확보한다', () => {
     const wrong: string[] = [];
     for (const [kind, Face] of FACES) {
       const view = render(
@@ -213,7 +209,7 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
       const small = pressableStyle('small', false);
       const slop = screen.getByTestId('small').props.hitSlop as {top?: number; bottom?: number} | undefined;
       if (small.minHeight !== BUTTON.smallHeight || BUTTON.smallHeight !== 38) wrong.push(`${kind}: 작게 높이 ${String(small.minHeight)}`);
-      if (small.paddingHorizontal !== 16) wrong.push(`${kind}: 작게 옆 여백 ${String(small.paddingHorizontal)}`);
+      if (small.paddingHorizontal !== 18) wrong.push(`${kind}: 작게 옆 여백 ${String(small.paddingHorizontal)}`);
       if (small.borderRadius !== radius.pill) wrong.push(`${kind}: 작게 모서리 ${String(small.borderRadius)}`);
       const reach = Number(small.minHeight) + (slop?.top ?? 0) + (slop?.bottom ?? 0);
       if (reach < TOUCH_TARGET) wrong.push(`${kind}: 작게의 누르는 자리 ${reach} < 44`);
