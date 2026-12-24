@@ -76,6 +76,8 @@ export interface DmVerdictsInput {
   goneVerdicts?: ReadonlyMap<string, GoneUnreadVerdict>;
   /** 마지막 투영에서 닫혀 있던 DM id(소문자 키). 투영이 오기 전 첫 페인트에서만 읽는다. */
   cachedClosed?: ReadonlySet<string>;
+  /** 고정한 대화의 id(소문자). 고정한 DM 은 언제나 보인다(D8-4). */
+  pinned?: ReadonlySet<string>;
 }
 
 /** DM 마다의 판정(소문자 id 키). */
@@ -115,9 +117,8 @@ export function dmVerdicts(input: DmVerdictsInput): Map<string, DmVerdict> {
       ...facts,
       latestReadableSeq,
       isOpen,
-      // 폰에는 DM 별표·섹션이 없다. 웹도 DM 에 별표 문을 열지 않으므로 다른 클라이언트가 적은 배치에서만 참인데, 폰은 그 배치를
-      // 읽지 않는다(이슈 Out of scope) - 별표한 DM 을 닫으면 웹에서 별표를 빼기 전까지 안 보일 수 있다. 미결.
-      starredOrSectioned: false,
+      // 고정한 DM(#8126). 그 값을 읽지 않은 화면(옛 목록)에서는 비어 있다.
+      starredOrSectioned: input.pinned?.has(id) === true,
       counterpart,
       phase: input.phase,
     });

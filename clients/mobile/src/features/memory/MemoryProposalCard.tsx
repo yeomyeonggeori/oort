@@ -8,7 +8,8 @@ import {memberFor} from '@momo/core/features/workspace/directory';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React, {useState} from 'react';
 import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
-import {Sentence} from '../../design/atoms';
+import {OutlineButton, PrimaryButton, Sentence} from '../../design/atoms';
+import {ButtonPair} from '../../design/sheetParts';
 import {font, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {
@@ -270,24 +271,24 @@ function Footer({
               <Text style={styles.muted}>{PROPOSAL_BUSY}</Text>
             </View>
           ) : (
-            <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={PROPOSAL_ACCEPT_A11Y}
-                onPress={onAccept}
-                style={({pressed}) => [styles.accept, pressed && styles.pressed]}
-                testID="memory-proposal-accept">
-                <Text style={styles.acceptLabel}>{PROPOSAL_ACCEPT}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={PROPOSAL_REJECT_A11Y}
-                onPress={onReject}
-                style={({pressed}) => [styles.reject, pressed && styles.pressed]}
-                testID="memory-proposal-reject">
-                <Text style={styles.rejectLabel}>{PROPOSAL_REJECT}</Text>
-              </Pressable>
-            </View>
+            <ButtonPair
+              secondary={
+                <OutlineButton
+                  label={PROPOSAL_REJECT}
+                  accessibilityLabel={PROPOSAL_REJECT_A11Y}
+                  onPress={onReject}
+                  testID="memory-proposal-reject"
+                />
+              }
+              primary={
+                <PrimaryButton
+                  label={PROPOSAL_ACCEPT}
+                  accessibilityLabel={PROPOSAL_ACCEPT_A11Y}
+                  onPress={onAccept}
+                  testID="memory-proposal-accept"
+                />
+              }
+            />
           )}
         </View>
       );
@@ -384,11 +385,9 @@ const buildStyles = (color: Palette) =>
       paddingHorizontal: space.md,
       paddingVertical: space.xs,
       borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: color.border,
-      backgroundColor: color.bg,
+      backgroundColor: color.tagFill,
     },
-    kindLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
+    kindLabel: {fontSize: font.meta, color: color.textMuted, fontWeight: '600'},
     subject: {fontSize: font.meta, color: color.textMuted},
     body: {fontSize: font.body, lineHeight: line.body, color: color.text},
     bodyDecided: {color: color.textMuted},
@@ -421,27 +420,6 @@ const buildStyles = (color: Palette) =>
       gap: space.sm,
       minHeight: TOUCH_TARGET,
     },
-    actions: {flexDirection: 'row', gap: space.sm},
-    accept: {
-      flex: 1,
-      minHeight: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.md,
-      backgroundColor: color.accent,
-    },
-    acceptLabel: {fontSize: font.body, color: color.onAccent, fontWeight: '600'},
-    reject: {
-      flex: 1,
-      minHeight: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: color.border,
-      backgroundColor: color.bg,
-    },
-    rejectLabel: {fontSize: font.body, color: color.text, fontWeight: '600'},
     pressed: {opacity: PRESSED_OPACITY},
     result: {gap: space.xs},
     resultText: {fontSize: font.label, lineHeight: line.label, color: color.text, fontWeight: '600'},

@@ -38,6 +38,56 @@ export const catalog: MessageCatalog = {
       "value": "No se pudo abrir el chat."
     }
   ],
+  "sidebar.latest.approval": [
+    {
+      "type": 0,
+      "value": "Solicitud de aprobación"
+    }
+  ],
+  "sidebar.latest.card": [
+    {
+      "type": 0,
+      "value": "Tarjeta"
+    }
+  ],
+  "sidebar.latest.inviteLink": [
+    {
+      "type": 0,
+      "value": "Enlace de invitación"
+    }
+  ],
+  "sidebar.latest.videos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " video"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " videos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,

@@ -1,18 +1,15 @@
 import {fetchRoster} from '@momo/core/lib/api';
 import React, {useEffect, useState} from 'react';
-import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
-import {Sentence} from '../../design/atoms';
+import {Image, StyleSheet, View} from 'react-native';
+import {OutlineButton, Sentence} from '../../design/atoms';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
-import {circleLook} from '../../design/sheetModel';
 import {GroupCard, ListRow} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {
-  ds2Radius,
   font,
   line,
   SAFE_GUTTER,
   space,
-  TOUCH_TARGET,
   type Palette,
 } from '../../design/tokens';
 import {useExpressions} from './ExpressionProvider';
@@ -74,32 +71,21 @@ export function ExpressionAddMenu({
   const expanded = open && !disabled;
   return (
     <View style={styles.root} testID="expression-add">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={formatMessage('expressions.add.trigger')}
-        accessibilityHint={
-          offline
-            ? formatMessage('expressions.add.offlineHint')
-            : formatMessage('expressions.add.triggerHint')
-        }
-        accessibilityState={{disabled, expanded}}
-        disabled={disabled}
-        onPress={() => setOpen(value => !value)}
-        style={({pressed}) => [
-          styles.trigger,
-          disabled && styles.triggerOff,
-          pressed && styles.triggerPressed,
-        ]}
-        testID="expression-add-menu">
-        <Image
-          source={CONV_ICONS.plus}
-          style={styles.plus}
-          importantForAccessibility="no"
+      <View style={styles.trigger}>
+        <OutlineButton
+          label={formatMessage('expressions.add.trigger')}
+          accessibilityHint={
+            offline
+              ? formatMessage('expressions.add.offlineHint')
+              : formatMessage('expressions.add.triggerHint')
+          }
+          icon={<Image source={CONV_ICONS.plus} style={styles.plus} importantForAccessibility="no" />}
+          expanded={expanded}
+          disabled={disabled}
+          onPress={() => setOpen(value => !value)}
+          testID="expression-add-menu"
         />
-        <Text style={styles.triggerLabel}>
-          {formatMessage('expressions.add.trigger')}
-        </Text>
-      </Pressable>
+      </View>
       {!canAdd ? (
         <Sentence style={styles.note} testID="expression-add-admins-only">
           {formatMessage('expressions.add.adminsOnly')}
@@ -141,26 +127,11 @@ const buildStyles = (color: Palette) =>
     // §3.3). 옛 판은 `surfaceMuted` 였는데 라이트에서 그 값이 시트와 1.009 라 알약 안팎이 같은 색이었다 — 팀 이모지를 늘리는
     // 유일한 입구가 글리프와 글자로만 보였다(#5099, 검증 줄 2회차 화면 M4). 채움·가장자리는 시트 머리의 원과 같은 규칙
     // (`circleLook`)이고 장 안의 「앨범에서 고르기」 알약(`PhotoPickRow`, #5065)과 같은 모양이다 — 시험이 둘이 같음을 잰다.
-    trigger: {
-      minHeight: TOUCH_TARGET,
-      alignSelf: 'flex-end',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: space.xs,
-      paddingHorizontal: space.lg,
-      borderRadius: ds2Radius.pill,
-      backgroundColor: circleLook(color).fill,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: circleLook(color).ring,
-      boxShadow: color.elevationRest,
-    },
-    triggerOff: {opacity: 0.5},
-    triggerPressed: {backgroundColor: color.surfacePressed},
+    trigger: {alignSelf: 'flex-end'},
     plus: {
       width: CONV_ICON_SIZE.plus,
       height: CONV_ICON_SIZE.plus,
-      tintColor: color.icon,
+      tintColor: color.text,
     },
-    triggerLabel: {fontSize: font.body, lineHeight: line.body, color: color.text},
     note: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
   });

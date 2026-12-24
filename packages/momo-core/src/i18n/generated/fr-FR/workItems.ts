@@ -668,7 +668,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.history": [
     {
       "type": 0,
-      "value": "Notes de passage"
+      "value": "Notes d’étape"
     }
   ],
   "workItems.flow.holderUnread": [
@@ -710,7 +710,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.noNote": [
     {
       "type": 0,
-      "value": "Aucune note de passage"
+      "value": "Aucune note d’étape"
     }
   ],
   "workItems.flow.noStage": [
@@ -852,19 +852,19 @@ export const catalog: MessageCatalog = {
   "workItems.flow.release": [
     {
       "type": 0,
-      "value": "Libérer"
+      "value": "Arrêter"
     }
   ],
   "workItems.flow.releaseBody": [
     {
       "type": 0,
-      "value": "L’outil en cours ne pourra plus le transmettre. Un autre outil pourra le reprendre."
+      "value": "Un autre outil pourra le reprendre."
     }
   ],
   "workItems.flow.releaseTitle": [
     {
       "type": 0,
-      "value": "Libérer ce travail ?"
+      "value": "Arrêter ce travail ?"
     }
   ],
   "workItems.flow.requestChange": [
@@ -2418,7 +2418,7 @@ export const catalog: MessageCatalog = {
   "workItems.property.predecessors": [
     {
       "type": 0,
-      "value": "Vient après"
+      "value": "À faire avant"
     }
   ],
   "workItems.property.priority": [

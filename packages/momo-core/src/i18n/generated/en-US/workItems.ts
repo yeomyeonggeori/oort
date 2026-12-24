@@ -678,7 +678,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.history": [
     {
       "type": 0,
-      "value": "Handover notes"
+      "value": "Step notes"
     }
   ],
   "workItems.flow.holderUnread": [
@@ -702,7 +702,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.needLimit": [
     {
       "type": 0,
-      "value": "Up to 20 blocking items"
+      "value": "Up to 20 items to do first"
     }
   ],
   "workItems.flow.next": [
@@ -720,7 +720,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.noNote": [
     {
       "type": 0,
-      "value": "No handover note"
+      "value": "No step notes"
     }
   ],
   "workItems.flow.noStage": [
@@ -862,19 +862,19 @@ export const catalog: MessageCatalog = {
   "workItems.flow.release": [
     {
       "type": 0,
-      "value": "Release"
+      "value": "Stop working"
     }
   ],
   "workItems.flow.releaseBody": [
     {
       "type": 0,
-      "value": "The tool working on it can no longer hand it off. Another tool can pick it up."
+      "value": "Another tool can pick it up."
     }
   ],
   "workItems.flow.releaseTitle": [
     {
       "type": 0,
-      "value": "Release this work?"
+      "value": "Stop working on this?"
     }
   ],
   "workItems.flow.requestChange": [
@@ -2412,7 +2412,7 @@ export const catalog: MessageCatalog = {
   "workItems.property.predecessors": [
     {
       "type": 0,
-      "value": "Comes after"
+      "value": "Do first"
     }
   ],
   "workItems.property.priority": [

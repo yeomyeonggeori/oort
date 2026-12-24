@@ -250,8 +250,8 @@ describe("ScheduledEditDialog — 시안 11 X10 · 시안 7 D7 (#6578)", () => {
     const changeBtn = need("scheduled-edit-change-time");
     expect(changeBtn.textContent).toBe("시각 바꾸기");
     expect(changeBtn.getAttribute("type")).toBe("button");
-    expect(changeBtn.className).toContain("h-control-sm");
-    expect(changeBtn.className).toContain("bg-surface-muted");
+    expect(changeBtn.className).toContain("h-control");
+    expect(changeBtn.className).toContain("bg-control");
 
     // 펴기 전에는 달력 · 시각 목록 · 빠른 시각 칩이 그려지지 않는다.
     expect(byId("scheduled-edit-picker")).toBeNull();

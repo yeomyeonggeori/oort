@@ -32,11 +32,14 @@ export function DmLeaveConfirm({
   step,
   onConfirm,
   onCancel,
+  inMenu = false,
   testID,
 }: {
   step: DmLeaveStepView;
   onConfirm: () => void;
   onCancel: () => void;
+  /** 떠 있는 메뉴 안에 선다(`ConfirmStep.inMenu`). */
+  inMenu?: boolean;
   /** 단계의 testID 머리. 카드 `<testID>`, 설명 `<testID>-detail`, 단추 `<testID>-cancel`·`<testID>-button`, 실패 `<testID>-error`. */
   testID: string;
 }): React.JSX.Element {
@@ -61,6 +64,7 @@ export function DmLeaveConfirm({
   );
   return (
     <ConfirmStep
+      inMenu={inMenu}
       testID={testID}
       headline={copy.title}
       detail={[...copy.body, slot, copy.warning].join('\n')}

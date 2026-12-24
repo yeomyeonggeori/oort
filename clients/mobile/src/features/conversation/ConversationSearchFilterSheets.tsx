@@ -485,19 +485,21 @@ function DatePickerBody({
       </View>
 
       <View style={styles.dateFooter}>
-        <OutlineButton
-          label={formatMessage('mobile.convSearch.datePickerToday')}
-          onPress={() => afterClose(() => onPick({kind: 'preset', preset: 'today'}))}
-          testID="conversation-search-date-today"
-        />
         {selectedDate !== null ? (
           <QuietButton
             label={formatMessage('mobile.convSearch.datePickerClear')}
             onPress={() => afterClose(() => onPick(null))}
-            flush="end"
+            flush="start"
             testID="conversation-search-date-clear"
           />
         ) : null}
+        <View style={styles.dateToday}>
+          <OutlineButton
+            label={formatMessage('mobile.convSearch.datePickerToday')}
+            onPress={() => afterClose(() => onPick({kind: 'preset', preset: 'today'}))}
+            testID="conversation-search-date-today"
+          />
+        </View>
       </View>
     </ScrollView>
   );
@@ -581,5 +583,7 @@ const buildStyles = (color: Palette) =>
       gap: space.sm,
       paddingTop: space.xs,
     },
+    // 지울 날짜가 없어도 「오늘」은 오른쪽 끝에 머문다.
+    dateToday: {marginLeft: 'auto'},
     pressedOpacity: {opacity: PRESSED_OPACITY},
   });

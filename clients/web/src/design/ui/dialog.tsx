@@ -4,6 +4,7 @@ import { ArrowUpRight, CircleHelp, Hourglass, Trash2, UserRoundCheck, X } from "
 import { cn } from "@/design/lib/cn";
 import { MODAL_CONTENT_MOTION, MODAL_OVERLAY_MOTION } from "@/design/motion";
 import { Button } from "@/design/ui/button";
+import { orderButtons } from "@/design/ui/button-row";
 import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -1073,7 +1074,7 @@ export const DialogFooter = React.forwardRef<HTMLElement, DialogFooterProps>(
                   {primaryLabel}
                 </Button>
               ) : null}
-              {children}
+              {orderButtons(children)}
             </div>
           ) : null}
         </div>

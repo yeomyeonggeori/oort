@@ -24,15 +24,16 @@ import {
   setServerBase,
 } from '../src/storage/serverBase';
 import { NON_SECRET_KEYS } from '../src/storage/kv';
+import { captureNativeDismiss } from './fixtures/nativeDismiss';
 import { pinReduceMotion } from './fixtures/reduceMotion';
 
 // =============================================================================
-// 다른 사람 프로필 시트를 **셸 안에서** 끝까지 (#4319). 시트 하나의 시험(`memberProfile.test.tsx`)이 못 재는 것 — 대화 화면과 셸이 시트에
-// 이어 준 길 — 을 서버 경계(`fetch` 하나만 가짜) 위에서 잰다.
+// 얼굴을 누르면 뜨는 카드와 그 사람의 프로필을 **셸 안에서** 끝까지 (#4319 → #8126). 카드 하나의 시험(`memberProfile.test.tsx`)이 못 재는 것 — 대화
+// 화면과 셸이 카드에 이어 준 길 — 을 서버 경계(`fetch` 하나만 가짜) 위에서 잰다.
 //
-//   1. 내 얼굴 → 프로필 시트 → 「설정 열기」 → **설정 페이지가 서고 대화는 걷힌다**. 설정 층은 대화 층 밑에 그려지므로 대화를 걷지 않으면
+//   1. 내 얼굴 → 카드 → 「설정」 → **설정 페이지가 서고 대화는 걷힌다**. 설정 층은 대화 층 밑에 그려지므로 대화를 걷지 않으면
 //      설정이 열려도 보이지 않는다(`settingsOnTop` 은 대화가 없어야 한다).
-//   2. 사진이 있는 얼굴 → 시트가 내려간 뒤 크게 보기가 서고, 닫으면 대화로 돌아온다.
+//   2. 사진이 있는 얼굴 → 카드가 내려간 뒤 크게 보기가 서고, 닫으면 대화로 돌아온다.
 //   3. 상태 칩은 DM 머리와 같은 판정이다 — 사람의 방해 금지, 에이전트의 서버 생존 읽기.
 //
 // 인물은 모두 가상이다(이도현·박서연, 에이전트 달무리 도우미).
@@ -185,7 +186,7 @@ const mmkvStore = (
 let releaseMotion: (() => void) | null = null;
 
 beforeEach(async () => {
-  // 시트가 내려가는 슬라이드·설정 층이 올라오는 움직임을 끈다 — 이 시험들은 움직임이 주제가 아니다.
+  // 카드가 걷히는 움직임·설정 층이 올라오는 움직임을 끈다 — 이 시험들은 움직임이 주제가 아니다.
   releaseMotion = await pinReduceMotion(true);
   mmkvStore.clear();
   __resetBackgroundStoreForTests();
@@ -235,8 +236,8 @@ describe('내 프로필 → 「설정 열기」 (#4319)', () => {
     expect(screen.getByTestId('composer-input')).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText('이도현 프로필 보기'));
-    expect(screen.getByTestId('member-profile-sheet')).toBeTruthy();
-    // 나의 프로필에는 DM 타일이 없고 설정 타일이 그 자리다.
+    expect(screen.getByTestId('member-face-card')).toBeTruthy();
+    // 나의 카드에는 메시지 단추가 없고 설정이 그 자리다.
     expect(screen.queryByTestId('profile-open-dm')).toBeNull();
     fireEvent.press(screen.getByTestId('profile-open-settings'));
 
@@ -244,7 +245,7 @@ describe('내 프로필 → 「설정 열기」 (#4319)', () => {
     // 설정이 **보이는** 층이다 — 대화 층이 남아 있으면 설정은 그 밑에 그려져 안 보인다.
     expect(screen.queryByTestId('conversation-pane')).toBeNull();
     expect(screen.queryByTestId('composer-input')).toBeNull();
-    expect(screen.queryByTestId('member-profile-sheet')).toBeNull();
+    expect(screen.queryByTestId('member-face-card')).toBeNull();
     expect(screen.getByTestId('self-profile-name')).toHaveTextContent('이도현');
   });
 
@@ -263,22 +264,26 @@ describe('내 프로필 → 「설정 열기」 (#4319)', () => {
 });
 
 describe('사진이 있는 얼굴 → 크게 보기 (#4319)', () => {
-  it('프로필의 큰 얼굴을 누르면 시트가 내려가고 사진 뷰어가 서며, 닫으면 대화로 돌아온다', async () => {
+  it('프로필의 큰 얼굴을 누르면 카드가 내려가고 사진 뷰어가 서며, 닫으면 대화로 돌아온다', async () => {
     await openGeneral();
     fireEvent.press(screen.getByLabelText('박서연 프로필 보기'));
-    expect(screen.getByTestId('member-profile-sheet')).toBeTruthy();
+    expect(screen.getByTestId('member-face-card')).toBeTruthy();
 
+    // 뷰어는 iOS 가 카드를 다 내렸다고 알린 뒤에 선다.
+    const lowered = captureNativeDismiss('member-face-card');
     fireEvent.press(screen.getByTestId('profile-face'));
-    // 시트는 걷히고(Modal 위에 Modal 을 쌓지 않는다) 그 자리에 뷰어가 선다.
-    expect(screen.queryByTestId('member-profile-sheet')).toBeNull();
+    expect(screen.queryByTestId('avatar-viewer-image')).toBeNull();
+    lowered();
+    // 카드는 걷히고(Modal 위에 Modal 을 쌓지 않는다) 그 자리에 뷰어가 선다.
+    expect(screen.queryByTestId('member-face-card')).toBeNull();
     const image = screen.getByTestId('avatar-viewer-image');
     expect(image.props.source).toEqual({ uri: PHOTO });
     expect(image.props.accessibilityLabel).toBe('박서연 프로필 사진');
 
     fireEvent.press(screen.getByTestId('avatar-viewer-close'));
     expect(screen.queryByTestId('avatar-viewer')).toBeNull();
-    // 온 화면으로 돌아온다 — 프로필 시트가 다시 서지 않는다.
-    expect(screen.queryByTestId('member-profile-sheet')).toBeNull();
+    // 온 화면으로 돌아온다 — 카드가 다시 서지 않는다.
+    expect(screen.queryByTestId('member-face-card')).toBeNull();
     expect(screen.getByTestId('composer-input')).toBeTruthy();
   });
 
@@ -287,7 +292,7 @@ describe('사진이 있는 얼굴 → 크게 보기 (#4319)', () => {
     await openGeneral();
     fireEvent.press(screen.getByLabelText('박서연 프로필 보기'));
     fireEvent.press(screen.getByTestId('profile-face'));
-    expect(screen.getByTestId('member-profile-sheet')).toBeTruthy();
+    expect(screen.getByTestId('member-face-card')).toBeTruthy();
     expect(screen.queryByTestId('avatar-viewer')).toBeNull();
   });
 });
@@ -314,7 +319,7 @@ describe('상태 칩은 DM 머리와 같은 판정이다 (#4319)', () => {
     liveness = { state: 'alive_idle', lastSignalAtMs: BASE_MS };
     await openGeneral();
     fireEvent.press(screen.getByLabelText('달무리 도우미 프로필 보기'));
-    expect(screen.getByTestId('member-profile-sheet')).toBeTruthy();
+    expect(screen.getByTestId('member-face-card')).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByTestId('profile-status')).toHaveTextContent(
         '살아 있음 · 대기 중',
@@ -323,23 +328,30 @@ describe('상태 칩은 DM 머리와 같은 판정이다 (#4319)', () => {
   });
 });
 
-// #5780: 명부가 싣는 이메일이 프로필 시트의 정보 카드에 선다. 게스트 시점에서는 가린다(코어 `profileEmail`).
+// #5780: 명부가 싣는 이메일은 카드가 아니라 카드의 「프로필」이 여는 그 사람의 프로필에 선다(#8126). 게스트 시점에서는 가린다(코어 `profileEmail`).
 describe('이메일은 명부에서 온다 (#5780)', () => {
-  it('멤버가 보면 정보 카드에 그 사람의 이메일 한 줄이 선다', async () => {
+  /** 얼굴 → 카드 → 「프로필」. 카드에는 누가 보든 이메일이 없다. */
+  async function openSeoyeonProfile() {
+    await openGeneral();
+    fireEvent.press(screen.getByLabelText('박서연 프로필 보기'));
+    expect(screen.queryByText('seoyeon@example.com')).toBeNull();
+    fireEvent.press(screen.getByTestId('profile-open-page'));
+    await waitFor(() => expect(screen.getByTestId('conversation-info-pane')).toBeTruthy());
+    expect(screen.queryByTestId('member-face-card')).toBeNull();
+  }
+
+  it('멤버가 보면 그 사람의 프로필에 이메일 한 줄이 선다', async () => {
     seoyeon = { email: 'seoyeon@example.com' };
     selfRole = 'member';
-    await openGeneral();
-    fireEvent.press(screen.getByLabelText('박서연 프로필 보기'));
-    expect(screen.getByTestId('profile-email')).toHaveTextContent('이메일seoyeon@example.com');
+    await openSeoyeonProfile();
+    expect(screen.getByTestId('conversation-info-email')).toHaveTextContent('이메일seoyeon@example.com');
   });
 
-  it('게스트가 보면 이메일이 없다(서버는 아직 싣는다 — 화면의 가림)', async () => {
+  it('게스트가 보면 프로필에도 이메일이 없다(서버는 아직 싣는다 — 화면의 가림)', async () => {
     seoyeon = { email: 'seoyeon@example.com' };
     selfRole = 'guest';
-    await openGeneral();
-    fireEvent.press(screen.getByLabelText('박서연 프로필 보기'));
-    expect(screen.getByTestId('member-profile-sheet')).toBeTruthy();
-    expect(screen.queryByTestId('profile-email')).toBeNull();
+    await openSeoyeonProfile();
+    expect(screen.queryByTestId('conversation-info-email')).toBeNull();
     expect(screen.queryByText('seoyeon@example.com')).toBeNull();
   });
 });

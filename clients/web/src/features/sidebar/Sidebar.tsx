@@ -1404,7 +1404,6 @@ export function Sidebar({
                       titleKey={CONNECTION_KEYS.loadChannelListTitle}
                       onRetry={() => void channelsQuery.refetch()}
                       tone="neutral"
-                      retryClassName="band-surface bg-surface shadow-sm"
                       testId="channels-error-line"
                     />
                   )}
@@ -1425,11 +1424,8 @@ export function Sidebar({
                         actions={
                           canCreate ? (
                             <Button
-                              // 시트 위에서 보조 채움은 1.01로 사라진다. 시안 A의
-                              // 시트 위 알약(--surface + rest 그림자)으로 선다.
-                              variant="ghost"
+                              variant="secondary"
                               size="sm"
-                              className="band-surface bg-surface shadow-sm"
                               onClick={() => openCreateChannel()}
                               data-testid="sidebar-create-channel"
                             >
@@ -1590,7 +1586,6 @@ export function Sidebar({
                       titleKey={CONNECTION_KEYS.loadDmNamesTitle}
                       cause={loadCauseOf(directoryQuery.error)}
                       onRetry={() => void directoryQuery.refetch()}
-                      retryClassName="band-surface bg-surface shadow-sm"
                       separator={false}
                       // 배너 첫 글자가 행의 아바타 왼쪽 끝(아이콘 칸 10 - 번짐 3 = 7)과 거의 같은 자에서 시작한다: 이 간격표의 가장 가까운 칸이 2(8px)다.
                       className="px-2"
@@ -1607,7 +1602,6 @@ export function Sidebar({
                       titleKey={CONNECTION_KEYS.loadReadMarkersTitle}
                       cause={loadCauseOf(readStates.error)}
                       onRetry={() => void readStates.refetch()}
-                      retryClassName="band-surface bg-surface shadow-sm"
                       separator={false}
                       className="px-2"
                       testId="read-state-error"

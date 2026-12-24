@@ -8,18 +8,16 @@ import {NOTIFICATION_PAUSE_SAVE_FAILED} from '@momo/core/features/settings/notif
 import {memberFor} from '@momo/core/features/workspace/directory';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AppState, Pressable, StyleSheet, Text, View} from 'react-native';
+import {AppState, StyleSheet, View} from 'react-native';
 
-import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, OutlineButton, Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import {
   ds2Radius,
   font,
   line,
-  radius,
   SAFE_GUTTER,
   space,
-  TOUCH_TARGET,
   type Palette,
 } from '../../design/tokens';
 import {useNow} from '../../lib/useNow';
@@ -226,20 +224,14 @@ export function PauseBanner({
           )}
         </View>
         {online ? (
-          <Pressable
-            accessibilityRole="button"
+          <OutlineButton
+            size="small"
+            label={banner.action}
             accessibilityLabel={banner.label}
-            accessibilityState={{busy: pending, disabled: pending}}
-            disabled={pending}
+            busy={pending}
             onPress={press}
-            style={({pressed}) => [styles.action, pressed && styles.pressed]}
-            testID="pause-banner-action">
-            <Text
-              style={styles.actionLabel}
-              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-              {banner.action}
-            </Text>
-          </Pressable>
+            testID="pause-banner-action"
+          />
         ) : null}
       </View>
       {note === null ? null : (
@@ -275,16 +267,6 @@ const buildStyles = (color: Palette) =>
     text: {flex: 1, gap: space.xs},
     title: {fontSize: font.label, fontWeight: '600', color: color.text},
     detail: {fontSize: font.meta, color: color.textMuted},
-    action: {
-      minHeight: TOUCH_TARGET,
-      justifyContent: 'center',
-      paddingHorizontal: SAFE_GUTTER,
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: color.accentText,
-    },
-    actionLabel: {fontSize: font.label, fontWeight: '700', color: color.accentText},
-    pressed: {opacity: 0.85},
     failure: {fontSize: font.meta, color: color.dangerText, lineHeight: line.label},
     offline: {fontSize: font.meta, color: color.textMuted, lineHeight: line.label},
   });

@@ -17,6 +17,7 @@ import {
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
+  dmFace,
   dmPeer,
   idKey,
   type Directory,
@@ -175,9 +176,9 @@ export function mailboxRowView(input: {
       fallbackInitials: dmNames.slice(0, 2).map(firstInitial),
     };
   } else if (entry.kind === 'dm') {
-    const peer = channel ? dmPeer(channel, directory, selfMemberId) : null;
-    if (peer !== null) {
-      lead = {kind: 'member', directory, memberId: peer.id};
+    const face = channel ? dmFace(channel, directory, selfMemberId) : null;
+    if (face !== null) {
+      lead = {kind: 'member', directory, memberId: face.id};
     } else if (!isMine && entry.actorMemberId !== undefined) {
       lead = {kind: 'member', directory, memberId: entry.actorMemberId};
     } else {

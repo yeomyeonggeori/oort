@@ -352,12 +352,12 @@ function DraftCard({
                 // 위험 톤이 아니다 (design-review H-4): 이 컨트롤은 「여기로 나가라」다.
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                   size="icon"
                   onClick={() => onRetry(draft.localId)}
                   aria-label={formatMessage(ATTACH_COPY.retry)}
                   data-testid="attachment-chip-retry"
-                  className="size-control-sm shrink-0 bg-surface shadow-sm"
+                  className="size-control-sm shrink-0"
                 >
                   <RotateCw aria-hidden="true" />
                 </Button>

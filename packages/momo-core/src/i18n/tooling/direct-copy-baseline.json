@@ -660,6 +660,7 @@
   "lowered": {
     "clients/mobile/src/features/agents/AgentUsage.tsx": {"ko": 5, "en": 1},
     "clients/mobile/src/features/aiConnect/AiConnectCard.tsx": {"ko": 0, "en": 0},
+    "clients/mobile/src/features/appUpdate/AppUpdateBanner.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/attachments/AttachMenu.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/attachments/AttachmentList.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/attachments/AttachmentViewer.tsx": {"ko": 0, "en": 0},

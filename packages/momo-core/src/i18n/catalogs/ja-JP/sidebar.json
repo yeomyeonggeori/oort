@@ -28,5 +28,9 @@
   "sidebar.turn.activityApprovalSuffix": "が承認を待っています{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": "が返信中{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": "が待機中{josa, select, final {} other {}}",
-  "sidebar.now.stepWaiting": "決定待ち"
+  "sidebar.now.stepWaiting": "決定待ち",
+  "sidebar.latest.videos": "動画{count, number}件",
+  "sidebar.latest.approval": "承認リクエスト",
+  "sidebar.latest.inviteLink": "招待リンク",
+  "sidebar.latest.card": "カード"
 }

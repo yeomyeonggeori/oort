@@ -373,7 +373,7 @@ export function InlineBanner({
             type="button"
             variant="secondary"
             size="sm"
-            className={cn("shrink-0 bg-surface shadow-sm", actionClassName)}
+            className={cn("shrink-0", actionClassName)}
             aria-label={actionAriaLabel}
             aria-busy={actionBusy || undefined}
             onClick={onAction}

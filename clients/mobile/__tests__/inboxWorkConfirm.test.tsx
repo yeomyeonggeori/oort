@@ -113,7 +113,7 @@ describe('인박스의 「내 확인 차례」 (#8202)', () => {
   ] as const)('%s 답하는 단추 대신 그 사실을 말하고, 다시 읽으면 단추가 선다', async (_name, steps) => {
     const world: World = {turns: [turn(1, 's-1')], posts: [], steps};
     await openInbox(world);
-    await waitFor(() => expect(screen.getByTestId('work-confirm-unread-s-1')).toHaveTextContent('쪽지를 불러오지 못했어요'), {timeout: 10_000});
+    await waitFor(() => expect(screen.getByTestId('work-confirm-unread-s-1')).toHaveTextContent('기록을 불러오지 못했어요'), {timeout: 10_000});
     expect(screen.queryByTestId('work-confirm-approve-s-1')).toBeNull();
     expect(screen.queryByTestId('work-confirm-return-s-1')).toBeNull();
     world.steps = undefined;
@@ -125,7 +125,7 @@ describe('인박스의 「내 확인 차례」 (#8202)', () => {
   it('쪽지 없이 온 확인은 읽지 못한 것과 다르다: 없다고 말하고 답할 수 있다', async () => {
     await openInbox({turns: [turn(1, 's-1')], posts: [], steps: {outcome: 'moved', note: {}}});
     await ready('s-1');
-    expect(screen.getByTestId('work-confirm-note-s-1')).toHaveTextContent('넘긴 쪽지가 없어요');
+    expect(screen.getByTestId('work-confirm-note-s-1')).toHaveTextContent('단계 기록이 없어요');
   });
 
   it('수정 요청을 쓰는 동안 자판에 가린 만큼 목록을 밀어, 단추 줄이 자판 위에 선다', async () => {

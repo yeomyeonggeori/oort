@@ -348,14 +348,14 @@ describe('알림 입구 → 화면: 표면 종류마다 다 걷히고 목적지�
       nativeEvent: {pageX: 100, pageY: 200, locationX: 100, locationY: 200},
     });
     fireEvent(row, 'longPress');
-    fireEvent(row, 'touchEnd');
+    fireEvent(row, 'touchEnd', {nativeEvent: {pageX: 100, pageY: 200}});
     await waitFor(() => expect(screen.getByTestId('channel-action-sheet')).toBeTruthy(), SETTLE);
 
     await tapWhileRunning(apnsPayload({messageId: PLAIN}));
 
     await expectLandedIn('general');
     // 홈 칸은 대화 밑에 `display: none` 으로 마운트된 채 남는다 — 그 안의 Modal 이 그대로 서 있으면 목적지를 가린다.
-    expect(screen.queryByTestId('channel-action-sheet')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('channel-action-sheet')).toBeNull(), SETTLE);
   });
 
   it('못 가는 알림도 시트를 걷는다 — 「없어졌거나 볼 권한이 없습니다」는 대화 목록에서 말하고, 시트가 덮고 있으면 말하지 못한다', async () => {

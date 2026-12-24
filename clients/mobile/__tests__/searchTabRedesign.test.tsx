@@ -635,7 +635,7 @@ describe('AC7: 7개 언어 사전 · 영어 화면 한글 0건 · AX5 가려진 
           suggestedChannels={[]}
           suggestedPeople={[]}
           localPending={false}
-          recentTiles={[{channelId: enChannels[0].id, title: 'launch-prep', kind: 'channel', peerId: null}]}
+          recentTiles={[{channelId: enChannels[0].id, title: 'launch-prep', kind: 'channel', faceId: null}]}
           recentSearches={[{query: 'roadmap', channelId: enChannels[0].id, scope: {title: 'launch-prep', isPrivate: false}}]}
           onOpenRecent={() => {}}
           onPickRecentSearch={() => {}}

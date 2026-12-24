@@ -367,8 +367,8 @@ describe("디자인 시스템 문서 「떠 있는 것」 표 (시안 7 D9) · 7
     expect(bandRow?.["테두리"]).toBe("없음");
     expect(bandRow?.["면"]).toContain("--surface-muted");
     expect(bandRow?.["나타남 / 사라짐"]).toBe("없음(자리를 차지하는 줄)");
-    expect(bandRow?.["누르는 자리"]).toContain("「보기」 28");
-    expect(bandRow?.["누르는 자리"]).toContain("띠 36");
+    expect(bandRow?.["누르는 자리"]).toContain("「보기」 32");
+    expect(bandRow?.["누르는 자리"]).toContain("띠 40");
 
     // §2.6 사다리 표가 §2.18(메뉴·팝오버 열림 240 / 닫힘 180)과 어긋나지 않는다.
     const fastLine = DS_README.split("\n").find((line) => line.startsWith("| `--motion-fast` |"));

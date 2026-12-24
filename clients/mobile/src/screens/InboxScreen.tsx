@@ -65,7 +65,6 @@ import {
   FEED_ROW,
   font,
   line,
-  radius,
   SAFE_GUTTER,
   SHEET,
   space,
@@ -74,7 +73,7 @@ import {
 } from '../design/tokens';
 import {useStyles} from '../design/theme';
 import {useFormatMessage} from '../i18n/useFormatMessage';
-import {SET_ID, SET_WORD} from '../features/expressions/setWords';
+import {SET_ID} from '../features/expressions/setWords';
 import {
   ApprovalDecision,
   decisionReceiptCopy,
@@ -827,22 +826,21 @@ export default function InboxScreen({
       if (item.approvalId === undefined) return null;
       if (approvalOpensOnCard(item)) {
         return (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={formatMessage('inbox.approval.open')}
-            onPress={() =>
-              onOpenConversation(
-                item.channelId,
-                item.channelLabel,
-                item.messageId !== undefined && item.seq !== undefined
-                  ? {messageId: item.messageId, seq: item.seq}
-                  : undefined,
-              )
-            }
-            style={({pressed}) => [styles.openButton, pressed && styles.openPressed]}
-            testID={SET_ID.inboxOpen(item.key)}>
-            <Text style={styles.openLabel}>{formatMessage('inbox.approval.open')}</Text>
-          </Pressable>
+          <View style={styles.openWrap}>
+            <OutlineButton
+              label={formatMessage('inbox.approval.open')}
+              onPress={() =>
+                onOpenConversation(
+                  item.channelId,
+                  item.channelLabel,
+                  item.messageId !== undefined && item.seq !== undefined
+                    ? {messageId: item.messageId, seq: item.seq}
+                    : undefined,
+                )
+              }
+              testID={SET_ID.inboxOpen(item.key)}
+            />
+          </View>
         );
       }
       if (!allowInlineDecision) {
@@ -1639,12 +1637,6 @@ function SignalRow({
     if (signal.kind === 'unclaimed') {
       actions = (
         <View style={styles.signalActions} testID={`inbox-signal-actions-${signal.id}`}>
-          <PrimaryButton
-            size="small"
-            label={formatMessage('inbox.signal.claim')}
-            onPress={() => signal.onClaim?.()}
-            testID={`inbox-signal-claim-${signal.id}`}
-          />
           <OutlineButton
             size="small"
             onCard
@@ -1661,6 +1653,12 @@ function SignalRow({
               testID={`inbox-signal-open-pr-${signal.id}`}
             />
           )}
+          <PrimaryButton
+            size="small"
+            label={formatMessage('inbox.signal.claim')}
+            onPress={() => signal.onClaim?.()}
+            testID={`inbox-signal-claim-${signal.id}`}
+          />
         </View>
       );
     } else if (signal.kind === 'review_waiting') {
@@ -1767,17 +1765,14 @@ function FeedRow({
     ) : undefined;
 
   const trailingAction = onMarkRead ? (
-    <Pressable
-      accessibilityRole="button"
+    <OutlineButton
+      size="small"
+      label={formatMessage('inbox.mention.phoneMarkRead')}
       accessibilityLabel={formatMessage('inbox.mention.phoneMarkReadAccessible', {channel: item.channelLabel})}
-      disabled={busy}
+      busy={busy}
       onPress={onMarkRead}
-      style={({pressed}) => [styles.markRead, pressed && styles.pressed]}
-      testID={`mark-read-${item.key}`}>
-      <Text style={styles.markReadLabel}>
-        {busy ? '…' : formatMessage('inbox.mention.phoneMarkRead')}
-      </Text>
-    </Pressable>
+      testID={`mark-read-${item.key}`}
+    />
   ) : undefined;
 
   return (
@@ -1907,17 +1902,7 @@ const buildStyles = (color: Palette) =>
     note: {fontSize: font.meta, color: color.warn},
     managed: {fontSize: font.meta, color: color.textFaint},
     receipt: {fontSize: font.meta, color: color.text, paddingBottom: space.md},
-    openButton: {
-      minHeight: TOUCH_TARGET,
-      alignSelf: 'flex-start',
-      alignItems: SET_WORD.center,
-      justifyContent: SET_WORD.center,
-      paddingHorizontal: space.lg,
-      borderRadius: radius.pill,
-      backgroundColor: color.surfaceMuted,
-    },
-    openPressed: {backgroundColor: color.surfacePressed},
-    openLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
+    openWrap: {alignSelf: 'flex-start'},
     signalActions: {
       width: '100%',
       flexShrink: 1,
@@ -1926,16 +1911,6 @@ const buildStyles = (color: Palette) =>
       flexWrap: 'wrap',
       gap: FEED_ROW.actionsGap,
     },
-    markRead: {
-      minWidth: TOUCH_TARGET,
-      minHeight: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.pill,
-      backgroundColor: color.surfaceMuted,
-      paddingHorizontal: space.md,
-    },
-    markReadLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
     pressed: {backgroundColor: color.surfacePressed},
     renotifySection: {paddingBottom: space.md},
     renotifyHeader: {paddingHorizontal: SAFE_GUTTER, paddingTop: space.xs, paddingBottom: space.xs},

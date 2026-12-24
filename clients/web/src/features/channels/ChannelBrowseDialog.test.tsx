@@ -617,7 +617,7 @@ describe("채널 둘러보기 창", () => {
       const joinBtn = rowOf(11)!.querySelector<HTMLButtonElement>('[data-testid="channel-browse-join"]')!;
       expect(joinBtn.disabled).toBe(true);
       // 오프라인 잠김 상태에서도 시트 위 단추 문법을 유지한다.
-      expect(joinBtn.className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-surface", "shadow-sm"]));
+      expect(joinBtn.className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-control", "control-edge"]));
       const describedBy = joinBtn.getAttribute("aria-describedby");
       expect(describedBy).toBeTruthy();
       expect(document.getElementById(describedBy!)?.textContent).toBe(EN["channels.browse.offline"]);
@@ -681,7 +681,7 @@ describe("채널 둘러보기 창", () => {
       expect(headline).not.toContain("」와 ");
     });
 
-    it("시트 묶음 안 줄 끝 단추(참여 · 둘러보기에 보이기)는 시트 위 문법(bg-surface + shadow-sm)을 쓰고, 조용한 열기 · 창 발치 닫기는 그대로다 (#5959 H1)", async () => {
+    it("시트 묶음 안 줄 끝 단추(참여 · 둘러보기에 보이기)는 보조 단추(면 + 테두리)이고, 조용한 열기 · 창 발치 닫기는 그대로다 (#5959 H1)", async () => {
       core.fetchRoster.mockResolvedValue([{ ...SELF, role: "admin" }]);
       client.setQueryData<Channel[]>(["channels", WS], [
         { id: id(1), workspaceId: WS, kind: "public", name: "general", muted: false, browseListed: true },
@@ -697,7 +697,7 @@ describe("채널 둘러보기 창", () => {
 
       for (const sheetBtn of [joinBtn, showBtn]) {
         const classes = sheetBtn.className.split(/\s+/);
-        expect(classes).toEqual(expect.arrayContaining(["bg-surface", "shadow-sm"]));
+        expect(classes).toEqual(expect.arrayContaining(["bg-control", "control-edge"]));
         expect(classes).not.toContain("bg-surface-muted");
       }
       // 조용한 「열기」는 ghost 그대로(채움·그림자 없음).

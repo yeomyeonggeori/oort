@@ -217,12 +217,11 @@ function BrowseRow({
             </Button>
           </span>
         ) : (
-          // 진행 중은 공용 단추의 `busy` 상태로 말한다(흐려지지 않고 겹친 누름을 버린다). 묶음 바탕(`bg-sheet`) 위에서는 보조 채움이
-          // 묻히므로(밝게 약 1.01) 시트 위 단추 문법(면 + rest 그림자)으로 선다. 오프라인만 진짜 disabled 이고 이유는 목록 맨 위 띠가 말한다.
+          // 진행 중은 공용 단추의 `busy` 상태로 말한다(흐려지지 않고 겹친 누름을 버린다). 오프라인만 진짜 disabled 이고 이유는 목록 맨 위 띠가 말한다.
           <Button
             size="sm"
-            variant="ghost"
-            className="shrink-0 bg-surface shadow-sm"
+            variant="secondary"
+            className="shrink-0"
             disabled={offline && !pending}
             busy={pending}
             aria-label={joinAria}
@@ -289,9 +288,8 @@ function HiddenRow({
         </span>
         <Button
           size="sm"
-          variant="ghost"
-          // 묶음 바탕(`bg-sheet`) 위에서는 보조 채움이 묻힌다(밝게 약 1.01): 시트 위 단추 문법(면 + rest 그림자)으로 선다.
-          className="shrink-0 bg-surface shadow-sm"
+          variant="secondary"
+          className="shrink-0"
           disabled={offline && !pending}
           busy={pending}
           aria-label={showAria}
