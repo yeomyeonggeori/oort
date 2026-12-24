@@ -1,5 +1,6 @@
 import type {ProjectDetail} from '@momo/core/features/projects/model';
 import {
+  acceptAssignment,
   evidenceFor,
   goToNextStage,
   handedNote,
@@ -11,7 +12,7 @@ import {
   type WorkSteps,
 } from '@momo/core/features/projects/steps';
 import {SETTLED_KEY, stageOf, type Settled} from '@momo/core/features/projects/words';
-import {confirmsNow, workStateOf} from '@momo/core/features/projects/work';
+import {awaitsTaking, changedSince, confirmsNow, readWords, workStateOf} from '@momo/core/features/projects/work';
 import type {WorkItem, WorkItemLink, WorkNeed} from '@momo/core/features/workItems/model';
 import {WORK_STATE_KEY} from '@momo/core/features/workItems/workState';
 import type {Directory} from '@momo/core/features/workspace/directory';
@@ -38,9 +39,12 @@ import {NoteWords, WorkLinks} from './WorkEvidence';
 // - **답하는 단추는 그 줄의 확인할 사람에게만 선다.** 이끄는 사람도 담당도 대신하지 못한다. 근거를 읽지 못했으면 단추 대신 그 사실이 선다.
 // - 승인은 한 번 더 묻고 보낸다(#7512). 수정 요청은 까닭 한 줄을 쓰는 것이 곧 그 확인이다. 묻는 단추가 손 밑에 막 섰을 때의 누름은 받지 않는다.
 // - 답하면 제자리에서 정해진 말로 바뀌고 단추가 사라진다. 다음 단계가 또 내 차례면 그것이 선다.
+// - 남이 맡긴 업무는 받기가 먼저다(D8). **받는 것은 읽은 글이다**: 이 화면이 선 때의 제목과 설명의 판을 쥐고 있다가 함께 보낸다. 그 사이 글이
+//   바뀌었으면, 실시간으로 먼저 알았든 서버가 거절했든 「읽고 받기」가 서서 바뀐 글로 데려가고 그다음에 받는다. 받기 전에는 「다음으로」가 서지 않는다.
 // - 「그만하기」는 물을 때 보고 있던 줄만 놓는다: 그 사이 도구가 넘겼으면 다음 단계의 쥠에는 닿지 않는다.
 // =============================================================================
 
+const CHANGED = 'workItems.flow.textChanged';
 const FACE = 36;
 const GLYPH = 22;
 
@@ -48,6 +52,7 @@ const GLYPH = 22;
 const turnOf = ({flow}: WorkItem) => [flow?.stepId, flow?.stageId, flow?.halt].join('|');
 
 type Evidence = {state: 'reading'} | {state: 'failed'} | {state: 'read'; note: WorkStep | null};
+const NO_NOTE: Evidence = {state: 'read', note: null};
 export interface StepsRead {
   data: WorkSteps | undefined;
   isFetching: boolean;
@@ -75,19 +80,22 @@ export interface WorkNowProps {
   directory: Directory;
   /** 자판 위로 보여야 할 아래 끝과 자판의 위 끝(창 좌표). */
   onReveal?: (bottom: number, keyboardTop: number) => void;
+  /** 바뀐 글의 처음으로 데려간다. */
+  onReread: () => void;
 }
 
-export function WorkNow({item, detail, steps, links, moves, words, directory, onReveal}: WorkNowProps): React.JSX.Element {
+export function WorkNow({item, detail, steps, links, moves, words, directory, onReveal, onReread}: WorkNowProps): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const {workspaceId, member} = useSession();
   const me = member.id;
   const mine = item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, me);
   const live = detail !== undefined && !detail.project.archived && item.status !== 'done' && item.status !== 'cancelled';
+  const takes = live && awaitsTaking(item, me);
   const confirming = live && confirmsNow(item, me) && item.flow?.reviewerAvailable === true;
   const passing = live && item.flow?.halt === 'ask' && mine;
   const turn = turnOf(item);
   const [answered, setAnswered] = useState<Answered | null>(null);
-  const passed = answered !== null && answered.turn !== turn && (confirming || passing);
+  const passed = answered !== null && (takes || (answered.turn !== turn && (confirming || passing)));
   useEffect(() => {
     if (passed) setAnswered(null);
   }, [passed]);
@@ -103,13 +111,44 @@ export function WorkNow({item, detail, steps, links, moves, words, directory, on
     AccessibilityInfo.announceForAccessibility(formatMessage(SETTLED_KEY[result]));
   };
 
+  const [read, setRead] = useState(() => readWords([item]));
+  const changed = takes && moves.busy !== 'take' && changedSince(read, [item]).length > 0;
+  const refused = moves.failure?.kind === 'take';
+  // 단추가 바뀐 것을 보지 않는 사람에게도 말한다. 거절당해 안 것은 이미 말했다.
+  useEffect(() => {
+    if (changed && !refused) AccessibilityInfo.announceForAccessibility(formatMessage(CHANGED));
+  }, [changed, refused, formatMessage]);
+  const reread = () => {
+    moves.dismiss();
+    setRead(readWords([item]));
+    onReread();
+  };
+  const take = async () => {
+    // 받은 뒤에는 카드가 사라지고 그 업무의 지금이 선다. 정해진 말은 낭독으로만 한다.
+    if (await moves.run('take', () => acceptAssignment(workspaceId, item)) === 'taken') AccessibilityInfo.announceForAccessibility(formatMessage(SETTLED_KEY.taken));
+  };
+
   const card = {words, directory};
   if (answered !== null && !passed) {
     return <TurnCard {...card} {...answered} headline={formatMessage(SETTLED_KEY[answered.as])} testID="work-settled" />;
   }
+  // 아직 받지 않은 업무에 「맡길 수 있음」은 맞지 않다. 받는 카드가 지금을 말하고, 링크도 거기 선다.
+  const takeOnly = takes && workStateOf(item, me) === 'ready';
+  const taking = takes ? (
+    <TurnCard {...card} memberId={null} headline={formatMessage('workItems.flow.notTaken')} stage={null} evidence={NO_NOTE} links={takeOnly ? links : []} quiet testID="work-take">
+      {moves.offline ? (
+        <Quiet words={formatMessage('workItems.offline.writeLater')} testID="work-take-offline" />
+      ) : changed ? (
+        <GoButton key="reread" kind="take" label="workItems.flow.readAndTake" says={CHANGED} moves={moves} onPress={reread} testID="work-take-reread" />
+      ) : (
+        <GoButton key={item.flow?.textVersion} kind="take" label="workItems.flow.take" moves={moves} onPress={() => void take()} testID="work-take-go" />
+      )}
+    </TurnCard>
+  ) : null;
+  let now: React.JSX.Element | null = null;
   if (confirming || (live && item.flow?.reviewerMemberId != null)) {
     const stepId = item.flow?.stepId;
-    return (
+    now = (
       <TurnCard {...card} memberId={item.flow?.reviewerMemberId ?? null} headline={words.nowWords(item)} stage={stage} evidence={evidence} links={links} testID="work-confirm">
         {evidence.state === 'failed' ? (
           <Unread onRetry={() => void steps.refetch()} />
@@ -126,20 +165,21 @@ export function WorkNow({item, detail, steps, links, moves, words, directory, on
         )}
       </TurnCard>
     );
-  }
-  if (passing) {
-    return (
+  } else if (passing) {
+    now = (
       <TurnCard {...card} memberId={item.assigneeMemberId} headline={words.nowWords(item)} stage={stage} evidence={evidence} links={links} quiet testID="work-next">
-        {moves.offline ? (
+        {takes ? null : moves.offline ? (
           <Quiet words={formatMessage('workItems.offline.writeLater')} testID="work-next-offline" />
         ) : (
-          <NextButton key={turn} moves={moves} onPress={() => void answer('next', () => goToNextStage(workspaceId, item.number))} />
+          <GoButton key={turn} kind="next" label="workItems.flow.next" moves={moves} onPress={() => void answer('next', () => goToNextStage(workspaceId, item.number))} testID="work-next-go" />
         )}
       </TurnCard>
     );
+  } else if (!takeOnly) {
+    const lead = detail?.project.myRole === 'lead';
+    now = <NowLine item={item} needs={steps.data?.needs} archived={detail?.project.archived === true} taking={takes} releasable={live && item.flow?.held === true && (lead || mine)} links={links} moves={moves} words={words} />;
   }
-  const lead = detail?.project.myRole === 'lead';
-  return <NowLine item={item} needs={steps.data?.needs} archived={detail?.project.archived === true} releasable={live && item.flow?.held === true && (lead || mine)} links={links} moves={moves} words={words} />;
+  return <>{taking}{now}</>;
 }
 
 /** 얼굴 · 말 · 단계 → 근거 → 답하는 자리. */
@@ -211,21 +251,30 @@ function useArmed(): (act: () => void) => () => void {
   };
 }
 
-function NextButton({moves, onPress}: {moves: WorkMoves; onPress: () => void}): React.JSX.Element {
+/** 묻지 않고 한 번에 하는 단추: 받기와 「읽고 받기」 · 「다음으로」. 부르는 쪽이 `key`로 새로 세우면, 바뀐 화면 위로 이미 내려오던 누름은 받지 않는다. */
+function GoButton({kind, label, says, moves, onPress, testID}: {
+  kind: 'take' | 'next';
+  label: 'workItems.flow.take' | 'workItems.flow.readAndTake' | 'workItems.flow.next';
+  /** 거절의 까닭 대신 설 말. */
+  says?: typeof CHANGED;
+  moves: WorkMoves;
+  onPress: () => void;
+  testID: string;
+}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const armed = useArmed();
   return (
     <View style={styles.answer}>
       <PrimaryButton
-        label={formatMessage('workItems.flow.next')}
+        label={formatMessage(label)}
         busyLabel={formatMessage('common.state.sending')}
-        busy={moves.busy === 'next'}
+        busy={moves.busy === kind}
         disabled={moves.busy !== null}
         onPress={armed(onPress)}
-        testID="work-next-go"
+        testID={testID}
       />
-      <Failure moves={moves} kinds={['next']} />
+      {says === undefined ? <Failure moves={moves} kinds={[kind]} /> : <Sentence style={styles.failed} testID="work-take-changed">{formatMessage(says)}</Sentence>}
     </View>
   );
 }
@@ -348,10 +397,12 @@ function ReturnBox({moves, onCancel, onSend, onReveal}: {
 }
 
 /** 답할 것이 없을 때의 한 줄. 쥔 도구가 있으면 담당과 이끄는 사람이 여기서 놓는다. */
-function NowLine({item, needs, archived, releasable, links, moves, words}: {
+function NowLine({item, needs, archived, taking, releasable, links, moves, words}: {
   item: WorkItem;
   needs: readonly WorkNeed[] | undefined;
   archived: boolean;
+  /** 받는 카드가 위에 섰다. */
+  taking: boolean;
   releasable: boolean;
   links: readonly WorkItemLink[];
   moves: WorkMoves;
@@ -382,12 +433,12 @@ function NowLine({item, needs, archived, releasable, links, moves, words}: {
     );
   }
   const state = workStateOf(item, member.id);
+  const stored = formatMessage('workItems.project.archivedNow');
   // 맡길 수 있는 업무도, 받기 전이면 그 말이 먼저다.
-  const says = archived ? formatMessage('workItems.project.archivedNow')
-    : item.status === 'cancelled' ? formatMessage('workItems.state.cancelled')
-      : state === 'done' || (state === 'ready' && item.flow?.assigneeAccepted !== false) ? formatMessage(WORK_STATE_KEY[state])
-        : words.nowWords(item, needs);
-  const mark = archived ? null : state === 'doing' ? FEED_TILE_ICONS.workDoing : state === 'waiting' ? FEED_TILE_ICONS.workWaiting : null;
+  const says = item.status === 'cancelled' ? formatMessage('workItems.state.cancelled')
+    : state === 'done' || (state === 'ready' && !archived && item.flow?.assigneeAccepted !== false) ? formatMessage(WORK_STATE_KEY[state])
+      : words.nowWords(item, needs, {archived, taking});
+  const mark = state === 'doing' ? FEED_TILE_ICONS.workDoing : state === 'waiting' ? FEED_TILE_ICONS.workWaiting : null;
   return (
     <GroupCard testID="work-now">
       <View style={styles.lineCard}>
@@ -407,6 +458,7 @@ function NowLine({item, needs, archived, releasable, links, moves, words}: {
             />
           ) : null}
         </View>
+        {archived && says !== stored ? <Quiet words={stored} testID="work-now-archived" /> : null}
         <WorkLinks links={links} />
       </View>
     </GroupCard>

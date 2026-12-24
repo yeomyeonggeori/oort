@@ -1,6 +1,8 @@
 import {listMyWork, listProjects, projectQueryKeys} from '@momo/core/features/projects/api';
+import type {Project} from '@momo/core/features/projects/model';
 import {groupMyWork} from '@momo/core/features/projects/work';
-import {memberFor} from '@momo/core/features/workspace/directory';
+import type {WorkItem} from '@momo/core/features/workItems/model';
+import {idKey, memberFor} from '@momo/core/features/workspace/directory';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 
@@ -12,7 +14,7 @@ import {useDirectory} from '../workspace/queries';
 // =============================================================================
 // 「내 업무」의 읽기 (#8202, 확정 시안 B). 홈의 입구와 목록이 한 읽기를 나눠 쓴다: 입구의 수와 목록의 줄이 어긋나지 않는다.
 //
-// 폰은 업무의 실시간 신호를 듣지 않는다. 목록이 보이는 동안 1분마다, 앱이 앞으로 올 때, 당겨서 새로고침할 때, 이 폰에서 답하거나 고친 뒤에 다시 읽는다.
+// 업무의 신호가 올 때와 앱이 앞으로 올 때(`WorkLiveSync`가 한 번에 묻는다), 목록이 보이는 동안 1분마다, 당겨서 새로고침할 때, 이 폰에서 답하거나 고친 뒤에 다시 읽는다.
 // =============================================================================
 
 const STALE_MS = 15_000;
@@ -25,7 +27,6 @@ export function useProjectList({enabled = true}: {enabled?: boolean} = {}) {
     queryFn: () => listProjects(workspaceId),
     keepPrevious: true,
     staleTime: STALE_MS,
-    refetchOnWindowFocus: true,
     enabled: enabled && workspaceId !== '',
   });
 }
@@ -37,16 +38,30 @@ export function useMyWork({enabled = true, polls = false}: {enabled?: boolean; p
     queryFn: () => listMyWork(workspaceId),
     keepPrevious: true,
     staleTime: STALE_MS,
-    refetchOnWindowFocus: true,
     refetchInterval: polls ? BOARD_POLL_MS : false,
     enabled: enabled && workspaceId !== '',
   });
 }
 
+/**
+ * 내 업무를 지금 도는 것과 보관한 프로젝트의 것으로 가른다. 웹처럼 보관한 것은 어느 수에도 들지 않고 따로 접혀 선다. 입구의 수와 목록이 이것
+ * 하나를 쓴다. 프로젝트를 아직 모르면 보관했다고 하지 않는다. 받지 않은 제안과 끝난 것은 목록에서처럼 세지 않는다.
+ */
+export function splitMyWork(items: readonly WorkItem[], projects: readonly Project[] | undefined, me: string) {
+  const stored = new Set((projects ?? []).filter(project => project.archived).map(project => idKey(project.id)));
+  const isStored = (item: WorkItem) => item.projectId !== undefined && stored.has(idKey(item.projectId));
+  const archived = groupMyWork(items.filter(isStored), me).flatMap(group => group.items);
+  return {
+    groups: groupMyWork(items.filter(item => !isStored(item)), me),
+    archived,
+    archivedProjects: new Set(archived.map(item => idKey(item.projectId ?? ''))).size,
+  };
+}
+
 export interface MyWorkEntryState {
   /** 입구를 세우나. 기능이 꺼진 서버와 게스트에게는 없고, 아직 모르면 세우지 않는다. */
   shown: boolean;
-  /** 세 묶음의 줄 수. 읽기 전이면 null이다: 모르는 것을 0이라고 하지 않는다. */
+  /** 세 묶음의 줄 수. 보관한 프로젝트의 업무는 세지 않는다. 읽기 전이면 null이다: 모르는 것을 0이라고 하지 않는다. */
   count: number | null;
   refetch: () => Promise<void>;
 }
@@ -62,8 +77,8 @@ export function useMyWorkEntry({enabled, visible}: {enabled: boolean; visible: b
   const shown = enabled && !guest && projects.data !== undefined && (projects.data.length > 0 || !roster.isPending);
   const work = useMyWork({enabled: shown});
   const count = useMemo(
-    () => (work.data === undefined ? null : groupMyWork(work.data, member.id).reduce((sum, group) => sum + group.items.length, 0)),
-    [work.data, member.id],
+    () => (work.data === undefined ? null : splitMyWork(work.data, projects.data, member.id).groups.reduce((sum, group) => sum + group.items.length, 0)),
+    [work.data, projects.data, member.id],
   );
   // 다른 화면에서 홈으로 돌아올 때, 받아 둔 것이 오래됐으면 다시 읽는다.
   const came = useRef(false);

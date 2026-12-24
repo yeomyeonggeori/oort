@@ -1,14 +1,17 @@
+import {projectQueryKeys} from '@momo/core/features/projects/api';
 import {workItemQueryKeys} from '@momo/core/features/workItems/api';
 import type {Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
-import {FlatList, Keyboard, View} from 'react-native';
+import {AccessibilityInfo, Dimensions, FlatList, Keyboard, Linking, View} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {space} from '../src/design/tokens';
 import AppShell from '../src/shell/AppShell';
+import {SHELL} from '../src/shell/ShellChrome';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
@@ -26,7 +29,7 @@ const turn = (number: number, stepId: string, title = '배너 글자 크기') =>
 
 /** 확인 앞에 넘긴 쪽지. `steps: null`이면 읽기가 실패한다. */
 const NOTE = {done: '세 크기를 넣어 봤어요', caution: '아이폰 작은 화면은 못 봤어요', left: '어두운 화면 확인'};
-interface World {steps?: null | {id?: string; note?: Record<string, string>; outcome?: string}; turns: ReturnType<typeof turn>[] | null; refuse?: {status: number; code: string}; posts: {path: string; body: Record<string, unknown>}[]}
+interface World {approvals?: Record<string, unknown>[]; steps?: null | {id?: string; note?: Record<string, string>; outcome?: string}; turns: ReturnType<typeof turn>[] | null; refuse?: {status: number; code: string}; posts: {path: string; body: Record<string, unknown>}[]}
 const json = (status: number, body: unknown): Response =>
   ({status, ok: status < 300, text: async () => JSON.stringify(body)}) as unknown as Response;
 
@@ -54,13 +57,20 @@ function installFetch(world: World) {
     if (pathname.endsWith('/inbox')) {
       return json(200, {items: [], nextCursor: null, unreadCount: 0, ...(world.turns?.length ? {workConfirmationsPending: world.turns} : {})});
     }
-    if (pathname.includes('/approvals')) return json(200, {approvals: []});
+    if (pathname.includes('/approvals')) return json(200, {approvals: String(url).includes('pending') ? (world.approvals ?? []) : []});
     if (pathname.includes('/roster')) return json(200, {members: [{...SELF, status: 'active', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0}]});
     if (pathname.includes('/read-state')) return json(200, {read_states: []});
     if (pathname.includes('/channels')) return json(200, {channels: []});
     return json(404, {error: {code: 'not_found', message: 'x'}});
   }) as unknown as typeof fetch;
 }
+
+/** 기한이 없어 확인 차례들 뒤에 서는 도구 승인 하나. */
+const APPROVAL = {
+  id: 'ap1', workspaceId: WS, runId: 'run-1', channelId: 'ch-1', requestedBy: 'cccccccc-1111-4111-8111-cccccccccccc', actionType: 'tool_call', status: 'pending',
+  payload: {run_id: 'run-1', action_type: 'tool_call', tool_call: {call_id: 'call-1', name: 'work.session.end', arguments: '{}', arguments_json: {}}, approval_reason: 'irreversible tool'},
+  createdAtMs: NOW - 1_000_000,
+};
 
 let client: QueryClient;
 async function openInbox(world: World) {
@@ -146,6 +156,171 @@ describe('인박스의 「내 확인 차례」 (#8202)', () => {
     expect(scroll).toHaveBeenLastCalledWith({offset: 58, animated: true});
   });
 
+  it('승인을 물으면 가려진 만큼 목록을 밀어, 단추 줄이 아래 막대 위에 선다', async () => {
+    jest.spyOn(View.prototype as unknown as {measureInWindow: (done: (...at: number[]) => void) => void}, 'measureInWindow').mockImplementation(done => done(0, Dimensions.get('window').height - 100, 300, 100));
+    const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
+    await openInbox({turns: [turn(1, 's-1')], posts: []});
+    await ready('s-1');
+    const answer = () => screen.getByTestId('work-confirm-answer-s-1');
+    fireEvent(answer(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 40}}});
+    // 묻기 전에는 저절로 움직이지 않는다.
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('work-confirm-approve-s-1'));
+    fireEvent(answer(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 100}}});
+    // 물음의 아래 끝이 창의 끝이라, 막대가 가린 높이와 숨 쉴 틈만큼 올린다.
+    expect(scroll).toHaveBeenLastCalledWith({offset: SHELL.clearance + space.sm, animated: true});
+  });
+
+  it('승인 물음은 줄에서 잘리는 긴 제목을 다 말한다', async () => {
+    const long = '지난달에 바꾼 배너의 글자 크기를 작은 화면과 큰 화면에서 모두 다시 맞추고 어두운 화면의 색까지 확인하기';
+    await openInbox({turns: [turn(1, 's-1', long)], posts: []});
+    await ready('s-1');
+    expect(screen.queryByTestId('work-confirm-asked-s-1')).toBeNull();
+    fireEvent.press(screen.getByTestId('work-confirm-approve-s-1'));
+    const asked = screen.getByTestId('work-confirm-asked-s-1');
+    expect(asked).toHaveTextContent(long);
+    expect(asked.props.numberOfLines).toBeUndefined();
+  });
+
+  it('답하려고 연 쪽지의 결과물 주소를 열 수 있고, 줄의 한 덩어리 낭독 밖에 선다', async () => {
+    const opened = jest.spyOn(Linking, 'openURL').mockClear().mockResolvedValue(true);
+    await openInbox({turns: [turn(1, 's-1')], posts: [], steps: {note: {done: '올렸어요', results: 'https://github.com/acme/shop/pull/7'}}});
+    await ready('s-1');
+    fireEvent.press(screen.getByTestId('work-confirm-approve-s-1'));
+    const link = within(screen.getByTestId('work-confirm-answer-s-1')).getByRole('link');
+    fireEvent.press(link);
+    expect(opened.mock.calls).toEqual([['https://github.com/acme/shop/pull/7']]);
+    for (let at = link.parent; at !== null; at = at.parent) expect(at.type === 'View' && at.props.accessible).toBeFalsy();
+  });
+
+  it('여럿을 정해도 마지막 하나만 업무 이름과 함께 목록 안에 서고, 닫으면 앞의 것이 다시 서지 않는다', async () => {
+    const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
+    const world: World = {turns: [turn(1, 's-1'), turn(2, 's-2', '받기 단추'), turn(3, 's-3', '알림 문구')], posts: []};
+    await openInbox(world);
+    for (const id of ['s-1', 's-2']) {
+      await ready(id);
+      scroll.mockClear();
+      fireEvent.press(screen.getByTestId(`work-confirm-approve-${id}`));
+      fireEvent.press(screen.getByTestId(`work-confirm-send-${id}`));
+      await waitFor(() => expect(row(id)).toBeNull(), {timeout: 10_000});
+      // 아래쪽 줄에 답해 내려가 있어도 영수증이 보이게 맨 위로 온다.
+      expect(scroll.mock.calls).toEqual([[{offset: 0, animated: true}]]);
+    }
+    const notes = screen.getAllByTestId('inbox-decision-note');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toHaveTextContent(/승인했어요.*받기 단추/);
+    expect(said).toHaveBeenCalledWith('받기 단추, 승인했어요');
+    // 목록과 함께 움직이고, 그 위에서 당겨도 새로고침된다.
+    expect(within(screen.getByTestId('inbox-list')).getByTestId('inbox-decision-note')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('inbox-decision-note-dismiss'));
+    expect(screen.queryByTestId('inbox-decision-note')).toBeNull();
+  });
+
+  it('답이 오기 전에 다른 물음을 열었으면 영수증이 그 자리를 빼앗지 않는다', async () => {
+    jest.spyOn(View.prototype as unknown as {measureInWindow: (done: (...at: number[]) => void) => void}, 'measureInWindow').mockImplementation(done => done(0, 100, 300, 100));
+    const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
+    await openInbox({turns: [turn(1, 's-1'), turn(2, 's-2', '받기 단추')], posts: []});
+    await ready('s-1');
+    await ready('s-2');
+    const ask = (id: string) => {
+      fireEvent.press(screen.getByTestId(`work-confirm-approve-${id}`));
+      fireEvent(screen.getByTestId(`work-confirm-answer-${id}`), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 100}}});
+    };
+    ask('s-1');
+    fireEvent.press(screen.getByTestId('work-confirm-send-s-1'));
+    ask('s-2');
+    await waitFor(() => expect(screen.getByTestId('inbox-decision-note')).toBeTruthy(), {timeout: 10_000});
+    expect(scroll).not.toHaveBeenCalled();
+    expect(screen.getByTestId('work-confirm-send-s-2')).toBeTruthy();
+  });
+
+  it('열었다가 취소한 물음은 영수증을 막지 않는다', async () => {
+    jest.spyOn(View.prototype as unknown as {measureInWindow: (done: (...at: number[]) => void) => void}, 'measureInWindow').mockImplementation(done => done(0, 100, 300, 100));
+    const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
+    await openInbox({turns: [turn(1, 's-1'), turn(2, 's-2', '받기 단추')], posts: []});
+    await ready('s-1');
+    await ready('s-2');
+    for (const id of ['s-1', 's-2']) {
+      fireEvent.press(screen.getByTestId(`work-confirm-approve-${id}`));
+      fireEvent(screen.getByTestId(`work-confirm-answer-${id}`), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 100}}});
+    }
+    fireEvent.press(screen.getByTestId('work-confirm-cancel-s-2'));
+    fireEvent.press(screen.getByTestId('work-confirm-send-s-1'));
+    await waitFor(() => expect(screen.getByTestId('inbox-decision-note')).toBeTruthy(), {timeout: 10_000});
+    expect(scroll.mock.calls).toEqual([[{offset: 0, animated: true}]]);
+  });
+
+  describe('답하는 동안 새 확인이 오면', () => {
+    const shown = () => screen.getAllByTestId(/^(work-confirm-row-|inbox-approval-[^-]+-actions$)/).map(node => String(node.props.testID).replace(/^work-confirm-row-|^inbox-approval-|-actions$/g, ''));
+    const three = () => [turn(1, 's-1'), turn(2, 's-2', '받기 단추'), turn(3, 's-3', '알림 문구')];
+    /** 가장 새것이 하나 온다: 다시 읽은 목록에서는 맨 위다. */
+    const arrive = async (world: World, count: string, id = 's-9', number = 9) => {
+      world.turns = [{...turn(number, id, '새로 온 업무'), requestedAt: new Date(NOW - 1_000).toISOString()}, ...world.turns!];
+      await act(() => client.invalidateQueries({queryKey: projectQueryKeys.confirmations(WS)}));
+      await waitFor(() => expect(screen.getByTestId('inbox-tab-count-needs-action')).toHaveTextContent(count), {timeout: 10_000});
+    };
+    const reason = (id: string) => screen.getByTestId(`work-confirm-reason-${id}`);
+
+    it('「전체」의 셋째 줄과 쓰던 까닭이 그대로이고 수만 바뀐다. 취소하면 새것이 위에 선다', async () => {
+      const world: World = {turns: three(), posts: []};
+      await openInbox(world);
+      await ready('s-3');
+      fireEvent.press(screen.getByTestId('work-confirm-return-s-3'));
+      fireEvent.changeText(reason('s-3'), '글자를 조금 더');
+      await arrive(world, '4');
+      expect(shown()).toEqual(['s-1', 's-2', 's-3']);
+      expect(screen.getByTestId('inbox-section-todo-count')).toHaveTextContent('4');
+      expect(reason('s-3').props.value).toBe('글자를 조금 더');
+      fireEvent.press(screen.getByTestId('work-confirm-cancel-s-3'));
+      expect(shown()).toEqual(['s-9', 's-1', 's-2']);
+      // 「처리할 일」에서 그 줄을 다시 열면 쓰던 글이 있다.
+      fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+      await ready('s-3');
+      fireEvent.press(screen.getByTestId('work-confirm-return-s-3'));
+      expect(reason('s-3').props.value).toBe('글자를 조금 더');
+    });
+
+    it('「처리할 일」에서는 열린 물음 아래에 서고, 뒤에 연 물음도 밀지 않으며, 다 답하면 새것부터 선다', async () => {
+      const world: World = {turns: three().slice(0, 2), posts: []};
+      await openInbox(world);
+      fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+      await ready('s-2');
+      fireEvent.press(screen.getByTestId('work-confirm-approve-s-2'));
+      await arrive(world, '3');
+      expect(shown()).toEqual(['s-1', 's-2', 's-9']);
+      await ready('s-9');
+      fireEvent.press(screen.getByTestId('work-confirm-approve-s-9'));
+      fireEvent.press(screen.getByTestId('work-confirm-cancel-s-2'));
+      await arrive(world, '4', 's-8', 8);
+      expect(shown()).toEqual(['s-1', 's-2', 's-9', 's-8']);
+      fireEvent.press(screen.getByTestId('work-confirm-send-s-9'));
+      await waitFor(() => expect(row('s-9')).toBeNull(), {timeout: 10_000});
+      expect(shown()).toEqual(['s-8', 's-1', 's-2']);
+    });
+
+    it('묻던 줄을 다른 데서 정했으면 자리를 더 지키지 않는다', async () => {
+      const world: World = {turns: three(), posts: []};
+      await openInbox(world);
+      await ready('s-3');
+      fireEvent.press(screen.getByTestId('work-confirm-approve-s-3'));
+      world.turns = world.turns!.slice(0, 2);
+      await arrive(world, '3');
+      await waitFor(() => expect(shown()).toEqual(['s-9', 's-1', 's-2']), {timeout: 10_000});
+    });
+
+    it('도구 승인을 묻는 동안에도 그 줄이 밀려나지 않는다', async () => {
+      const world: World = {turns: three().slice(0, 2), posts: [], approvals: [APPROVAL]};
+      await openInbox(world);
+      await waitFor(() => expect(shown()).toEqual(['s-1', 's-2', 'ap1']), {timeout: 10_000});
+      fireEvent.press(screen.getByTestId('inbox-approval-ap1-approve'));
+      await arrive(world, '4');
+      expect(shown()).toEqual(['s-1', 's-2', 'ap1']);
+      fireEvent.press(screen.getByTestId('inbox-approval-ap1-confirm-cancel'));
+      expect(shown()).toEqual(['s-9', 's-1', 's-2']);
+    });
+  });
+
   it('승인은 한 번 묻고 본 단계로 보내며, 줄과 수가 사라지고 한 문장이 남는다', async () => {
     const world: World = {turns: [turn(1, 's-1')], posts: []};
     await openInbox(world);
@@ -159,9 +334,9 @@ describe('인박스의 「내 확인 차례」 (#8202)', () => {
     expect(world.posts).toEqual([{path: expect.stringContaining('/work-items/1/confirm'), body: {stepId: 's-1', decision: 'pass'}}]);
     // 「내 업무」도 같은 답을 다시 읽는다.
     expect(refreshed.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(workItemQueryKeys.lists(WS));
-    expect(screen.getByTestId('inbox-decision-note')).toHaveTextContent(/승인했어요/);
     expect(screen.queryByTestId('inbox-tab-count-needs-action')).toBeNull();
-    expect(screen.getByTestId('inbox-empty')).toBeTruthy();
+    // 빈 화면에서도 당겨지는 자리 안에 선다.
+    expect(within(screen.getByTestId('inbox-empty')).getByTestId('inbox-decision-note')).toHaveTextContent(/승인했어요.*배너 글자 크기/);
   });
 
   it('수정 요청은 까닭을 써야 보내진다', async () => {

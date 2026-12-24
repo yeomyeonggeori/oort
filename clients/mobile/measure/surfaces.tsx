@@ -5087,6 +5087,9 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'shell-latest-work-360':
     case 'shell-latest-work-empty-360':
     case 'shell-latest-work-long-360':
+    case 'shell-latest-work-given':
+    case 'shell-latest-work-given-off':
+    case 'shell-latest-work-given-en':
     case 'shell-latest-work-en':
     case 'shell-latest-work-en-360':
       return (

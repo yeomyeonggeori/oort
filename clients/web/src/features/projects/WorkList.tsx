@@ -7,11 +7,11 @@ import { flowsOf, type ProjectView } from "./useProjects";
 import { useImeEnter } from "./useImeEnter";
 import type { WorkDraft, WorkEdits, WorkField } from "./useWorkEdits";
 import type { StepsOf, WorkMoves } from "./useWorkSteps";
-import { takeable, TakeProposals, takingOf, type Taking } from "./WorkTake";
+import { takeable, TakeProposals } from "./WorkTake";
 import { holderAcross, mayAssign, stageOf, useHolderName, useNowWords, useProposer } from "./workWords";
 import { localDay } from "@momo/core/features/projects/model";
 import { holderNow, type WorkSteps } from "@momo/core/features/projects/steps";
-import { groupWork, HOLDER_UNREAD, priorityOf, progressOf, splitProposals, workStateOf, type WorkGrouping } from "@momo/core/features/projects/work";
+import { groupWork, HOLDER_UNREAD, priorityOf, progressOf, readWords, splitProposals, workStateOf, type ReadWords, type WorkGrouping } from "@momo/core/features/projects/work";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_PRIORITIES, WORK_PRIORITY_KEY, WORK_STATE_KEY, type WorkPriority, type WorkState } from "@momo/core/features/workItems/workState";
@@ -386,7 +386,7 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
   const formatMessage = useFormatMessage();
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [proposalsOpen, setProposalsOpen] = useState(false);
-  const [taking, setTaking] = useState<Taking | null>(null);
+  const [taking, setTaking] = useState<ReadWords | null>(null);
   const takeOpener = useRef<HTMLButtonElement>(null);
   const proposerName = useProposer(ctx.directory);
   const holderName = useHolderName(ctx.directory);
@@ -446,7 +446,7 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
             meta={[...new Set(proposals.map(proposerName))].join(", ")}
             actionsSteady
             actions={offered.length === 0 ? undefined : (
-              <Button ref={takeOpener} size="sm" variant="secondary" className="tap-target" onClick={() => { ctx.moves.dismiss(...offered.map((i) => i.number)); setTaking(takingOf(offered)); }}>
+              <Button ref={takeOpener} size="sm" variant="secondary" className="tap-target" onClick={() => { ctx.moves.dismiss(...offered.map((i) => i.number)); setTaking(readWords(offered)); }}>
                 {formatMessage(offered.length > 1 ? "workItems.flow.takeAll" : "workItems.flow.take")}
               </Button>
             )}
@@ -466,7 +466,7 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
           ) : null}
         </section>
       ) : null}
-      <TakeProposals taking={taking} proposals={proposals} projectId={view.project.id} ctx={ctx} opener={takeOpener.current} onClose={closeTaking} />
+      <TakeProposals opened={taking} proposals={proposals} projectId={view.project.id} ctx={ctx} opener={takeOpener.current} onClose={closeTaking} />
       {stranded.length > 0 ? (
         <section className="work-card">
           <ul className="work-rows">{stranded.map((draft) => <DraftRow key={draft.key} draft={draft} edits={edits} />)}</ul>

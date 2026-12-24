@@ -4033,6 +4033,12 @@ export const catalog: MessageCatalog = {
       "value": "불러오는 중"
     }
   ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "도구에게 「다음 업무 해 줘」라고 말해 보세요."
+    }
+  ],
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,

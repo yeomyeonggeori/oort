@@ -31,7 +31,6 @@ import {mailboxSource} from '@momo/core/features/inbox/source';
 import {actorToken, relativeLabel} from '@momo/core/features/inbox/model';
 import {idKey} from '@momo/core/features/workspace/directory';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
-import {projectQueryKeys} from '@momo/core/features/projects/api';
 import {
   composeMailbox,
   dmEntry,
@@ -1153,12 +1152,7 @@ export function useInvalidateMailbox() {
   const {workspaceId} = useSession();
   const client = useQueryClient();
   return useCallback(
-    () =>
-      Promise.all([
-        client.invalidateQueries({queryKey: ['inbox', workspaceId]}),
-        // 같은 때에 「내 확인 차례」도 다시 읽는다(#8202).
-        client.invalidateQueries({queryKey: projectQueryKeys.confirmations(workspaceId)}),
-      ]),
+    () => client.invalidateQueries({queryKey: ['inbox', workspaceId]}),
     [workspaceId, client],
   );
 }

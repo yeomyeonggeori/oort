@@ -566,6 +566,16 @@ export const catalog: MessageCatalog = {
       "value": "要繼續嗎？"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 目前無法檢視此專案"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1767,6 +1777,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "目前無法加入"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "更改"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "正在處理的工作項將會停止。"
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 0,
+      "value": "正在處理的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工作項將會停止。"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "更改此階段的負責方？"
     }
   ],
   "workItems.project.channelWork": [

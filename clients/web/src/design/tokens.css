@@ -5449,6 +5449,14 @@
       display: none;
     }
   }
+  /* 돌아가기 단추와 「채널 업무」가 함께 서면 두 고르기까지 한 줄에 못 선다. 제목이 잘리지 않게 거르기가 다음 줄로 간다. */
+  @container jobs (width < 600px) {
+    &[data-back] {
+      flex-wrap: wrap;
+      height: auto;
+      padding-block: var(--spacing-1);
+    }
+  }
   @container jobs (width < 360px) {
     flex-wrap: wrap;
     height: auto;

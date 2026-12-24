@@ -2,7 +2,7 @@ import type {ProjectDetail} from '@momo/core/features/projects/model';
 import type {WorkItem} from '@momo/core/features/workItems/model';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useRef} from 'react';
-import {ScrollView, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, findNodeHandle, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {FailureBanner, LoadingState, Sentence} from '../../design/atoms';
@@ -52,6 +52,13 @@ export function ProjectWorkDetail({item, projectId, project, active, online, dir
     if (hidden > 0) scroll.current?.scrollTo({y: offset.current + hidden, animated: true});
   }, []);
 
+  const heading = useRef<Text>(null);
+  const reread = useCallback(() => {
+    scroll.current?.scrollTo({y: 0, animated: true});
+    const node = heading.current === null ? null : findNodeHandle(heading.current);
+    if (node !== null) AccessibilityInfo.setAccessibilityFocus(node);
+  }, []);
+
   const reads: Read[] = [project, steps, links];
   if (online && reads.some(waiting)) return <LoadingState label={formatMessage('common.state.loading')} testID="work-item-loading" />;
   const lost = reads.filter(failed);
@@ -68,7 +75,7 @@ export function ProjectWorkDetail({item, projectId, project, active, online, dir
       contentContainerStyle={[styles.content, {paddingBottom: Math.max(insets.bottom, space.lg) + space.xl}]}
       testID="work-item-detail">
       <View style={styles.words}>
-        <Sentence accessibilityRole="header" style={styles.title} testID="work-item-heading">{item.title}</Sentence>
+        <Sentence ref={heading} accessibilityRole="header" style={styles.title} testID="work-item-heading">{item.title}</Sentence>
         {item.description ? <Sentence style={styles.description} testID="work-item-description">{item.description}</Sentence> : null}
       </View>
       {lost.length > 0 ? (
@@ -89,7 +96,7 @@ export function ProjectWorkDetail({item, projectId, project, active, online, dir
       ) : (
         <>
           {detail && item.flow ? <WorkPath item={item} stages={detail.stages} steps={steps.data} words={words} directory={directory} /> : null}
-          <WorkNow item={item} detail={detail} steps={steps} links={links.data ?? []} moves={moves} words={words} directory={directory} onReveal={reveal} />
+          <WorkNow item={item} detail={detail} steps={steps} links={links.data ?? []} moves={moves} words={words} directory={directory} onReveal={reveal} onReread={reread} />
           {detail ? <WorkProperties item={item} detail={detail} steps={steps.data} moves={moves} words={words} directory={directory} /> : null}
           {steps.data ? <WorkHistory steps={steps.data.steps} words={words} directory={directory} /> : null}
         </>

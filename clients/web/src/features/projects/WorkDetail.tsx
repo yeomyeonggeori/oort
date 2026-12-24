@@ -3,7 +3,7 @@ import { ArrowRight, CalendarDays, ChevronRight, CornerDownLeft, Ellipsis, Maxim
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AGENTS_START_STAGES, localDay, type StageHandler } from "@momo/core/features/projects/model";
 import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, setWorkNeed, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
-import { awaitsTaking, followersOf, priorityOf, reachOfMove, splitProposals, workStateOf } from "@momo/core/features/projects/work";
+import { awaitsTaking, changedSince, followersOf, priorityOf, reachOfMove, readWords, splitProposals, workStateOf } from "@momo/core/features/projects/work";
 import { actorOf, STEP_OUTCOME_KEY } from "@momo/core/features/projects/words";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_PRIORITY_KEY, WORK_STATE_KEY, type WorkPriority } from "@momo/core/features/workItems/workState";
@@ -395,6 +395,13 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   const state = workStateOf(item, ctx.me);
   const proposal = item.proposal === true;
   const { archived } = view.project;
+  // 받을 글은 판을 연 때의 글이다. 여기서 내가 고쳐 저장한 글은 내가 읽은 글이다.
+  const [seen, setSeen] = useState(() => readWords([item]));
+  const reread = () => {
+    box.current?.querySelector(".work-words")?.scrollIntoView?.({ block: "start" });
+    box.current?.focus({ preventScroll: true });
+    setSeen(readWords([item]));
+  };
   // 담당을 바꾸는 중에는 묻지 않는다: 아직 서버가 정하지 않은 담당이다.
   const takes = !archived && (proposal ? takeable([item]).length > 0 : awaitsTaking(item, ctx.me) && !ctx.edits.busy(item.id));
   const settled = takes ? null : ctx.moves.settled(item);
@@ -436,8 +443,8 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
         <IconButton size="sm" label={formatMessage("workItems.icon.close")} tooltipSide="bottom" className="tap-target text-ink-muted" onClick={onClose}><X aria-hidden="true" /></IconButton>
       </div>
       <div className="work-detail-body">
-        <WorkText key={item.number} item={item} view={view} ctx={ctx} panel={box}>
-          {takes ? <WorkTake item={item} projectId={view.project.id} ctx={ctx} /> : null}
+        <WorkText key={item.number} item={item} view={view} ctx={ctx} panel={box} onSaved={(saved) => setSeen(readWords([saved]))}>
+          {takes ? <WorkTake item={item} projectId={view.project.id} ctx={ctx} changed={changedSince(seen, [item]).length > 0} onReread={reread} /> : null}
         </WorkText>
         {/* 받기 전의 제안에는 단계도 맡는 쪽도 없다. 글과 받기만 선다. */}
         {proposal ? null : <>

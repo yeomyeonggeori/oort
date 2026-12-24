@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   AGENT_PANE_PARAM,
@@ -36,15 +36,63 @@ const ProjectsRoute = lazyScreen(() => import("@/features/projects/ProjectsRoute
 // - 세션 링크 `?session=`, `?view=console` → 작업 콘솔(진입점은 숨겼고 주소는 그대로 열린다).
 //   콘솔은 여전히 내가 쓸 수 있는 온라인 호스트가 있을 때만 선다(#2780, #2893).
 // - 볼 프로젝트가 있으면(#8202, ADR-0236) `/work` · `?project=` · `?view=now`는 프로젝트 화면이다. 그 밖의 주소와, 기능이 없는 서버 ·
-//   든 프로젝트가 없는 사람은 지금 화면 그대로다. 지금 화면은 `?who=`로 늘 열린다(프로젝트 화면의 「채널 업무」).
+//   든 프로젝트가 없는 사람은 지금 화면 그대로다. 지금 화면은 `?who=`로 늘 열린다. 프로젝트 화면이 있는 공간에서는 그것이 「채널 업무」다.
 // - 옛 팀 보드 화면(`TeamBoardRoute`)은 코드로 남는다(D6 「숨김 = 진입점만」). 서랍은 새 화면이 쓴다.
 
 /** `/work`를 열었을 때: 프로젝트 화면이거나 지금 화면이다. 묻는 동안의 뼈대는 이 화면 묶음을 받을 때의 뼈대와 같다. */
 function WorkEntry({ asked }: { asked: boolean }) {
   const { workspaceId } = useSession();
   const entry = useProjectsEntry(workspaceId, asked);
-  if (entry === "projects") return <ProjectsRoute />;
-  return entry === "jobs" ? <WorkJobsRoute /> : <div className="min-w-0 flex-1"><Skeleton ready={false} rows={6} className="p-4" /></div>;
+  // 서 있던 지금 화면이 프로젝트 화면으로 바뀔 때는 묶음을 다 받은 뒤에 바꾼다. 두 화면 사이에 뼈대가 번쩍이지 않는다.
+  const [stood, setStood] = useState(entry);
+  const swaps = stood === "jobs" && entry === "projects";
+  useEffect(() => {
+    if (!swaps) return setStood(entry);
+    let here = true;
+    const swap = () => { if (here) setStood(entry); };
+    // 받지 못했으면 그 화면이 스스로 다시 받기를 권한다.
+    void ProjectsRoute.preload().then(swap, swap);
+    return () => { here = false; };
+  }, [swaps, entry]);
+  const shown = swaps ? "jobs" : entry;
+  // 화면이 통째로 바뀌면 거기 있던 초점도 사라진다. 문서 처음으로 떨어졌으면 새 화면의 제목이 받는다. 새 화면은 뼈대의 제목부터 세우고
+  // 다 읽으면 갈아 끼우므로, 사람이 무엇을 누르기 전까지는 다시 선 제목이 이어받는다.
+  const root = useRef<HTMLDivElement>(null);
+  const before = useRef(shown);
+  const held = useRef(false);
+  if (before.current !== shown) held.current = root.current?.contains(document.activeElement) === true;
+  useEffect(() => {
+    const box = root.current;
+    if (before.current === shown) return;
+    before.current = shown;
+    if (!held.current || box === null) return;
+    const land = () => {
+      const heading = box.querySelector("h1");
+      if (!heading || document.activeElement !== document.body) return;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    };
+    const watch = new MutationObserver(land);
+    const stop = () => {
+      watch.disconnect();
+      for (const act of ["pointerdown", "keydown"]) window.removeEventListener(act, stop, true);
+    };
+    for (const act of ["pointerdown", "keydown"]) window.addEventListener(act, stop, true);
+    watch.observe(box, { childList: true, subtree: true });
+    land();
+    return stop;
+  }, [shown]);
+  return (
+    <div ref={root} className="contents">
+      {shown === "projects" ? <ProjectsRoute /> : shown === "jobs" ? <WorkJobsRoute /> : <div className="min-w-0 flex-1"><Skeleton ready={false} rows={6} className="p-4" /></div>}
+    </div>
+  );
+}
+
+/** 프로젝트 화면이 받지 않는 주소의 지금 화면. 「업무」가 프로젝트 화면인지는 적어 둔 것이 아니라 서버의 답을 따른다: 꺼진 뒤에는 돌아갈 곳이 없다. */
+function ChannelWork() {
+  const { workspaceId } = useSession();
+  return <WorkJobsRoute besideProjects={useProjectsEntry(workspaceId, false) === "projects"} />;
 }
 
 /** 지금 화면에서 카드 서랍을 닫아 `/work`만 남은 자리는 여전히 지금 화면이다. 서랍을 닫았는데 다른 화면이 나오지 않게 한다. */
@@ -90,7 +138,7 @@ export function WorkRoute() {
     // 세션 카드 깊은 링크(`?card=` — 사이드바 팀 세션 · 터미널 공유 링크)는 옛 화면의 서랍이 받는다. 업무 목록에는 그 서랍이 없다.
     if (!WORK_ITEMS_LEDGER_ENABLED || new URLSearchParams(location.search).has("card")) {
       const address = closedCard ? "none" : projectAddress(location.search, location.state);
-      return address === "none" ? <WorkJobsRoute /> : <WorkEntry asked={address === "asked"} />;
+      return address === "none" ? <ChannelWork /> : <WorkEntry asked={address === "asked"} />;
     }
     const moved = legacyWorkItemsSearch(location.search);
     return moved === null ? <WorkItemsRoute /> : <Navigate replace to={{ pathname: location.pathname, search: moved }} />;

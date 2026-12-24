@@ -554,6 +554,16 @@ export const catalog: MessageCatalog = {
       "value": "次へ進めますか？"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんは今このプロジェクトを見られません"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1751,6 +1761,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "今は追加できません"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "変更"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "進行中の業務があれば止まります。"
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 0,
+      "value": "進行中の業務"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件が止まります。"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "段階の担当を変更しますか？"
     }
   ],
   "workItems.project.channelWork": [

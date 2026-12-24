@@ -29,7 +29,7 @@ import { useNames } from "./workWords";
 type Field = keyof WordsDraft;
 
 /** `children`은 글 바로 아래의 받는 자리다. 고치는 동안에는 저장된 글이 화면에 없어 서지 않는다: 받는 것은 화면에 있던 글이다(D8). */
-export function WorkText({ item, view, ctx, panel, children }: { item: WorkItem; view: ProjectView; ctx: WorkListContext; panel: RefObject<HTMLElement>; children: ReactNode }) {
+export function WorkText({ item, view, ctx, panel, onSaved, children }: { item: WorkItem; view: ProjectView; ctx: WorkListContext; panel: RefObject<HTMLElement>; onSaved: (saved: WorkItem) => void; children: ReactNode }) {
   const formatMessage = useFormatMessage();
   const { edits, me } = ctx;
   const may = !view.project.archived && mayReword(item, me, view.project.myRole === "lead");
@@ -41,7 +41,7 @@ export function WorkText({ item, view, ctx, panel, children }: { item: WorkItem;
     flushSync(() => setEditing(null));
     (pencil.current ?? panel.current)?.focus({ preventScroll: true });
   };
-  if (may && editing !== null) return <WordsForm item={item} view={view} ctx={ctx} first={editing} onClose={close} />;
+  if (may && editing !== null) return <WordsForm item={item} view={view} ctx={ctx} first={editing} onSaved={onSaved} onClose={close} />;
   const add = formatMessage("workItems.flow.addWords");
   return (
     <>
@@ -64,7 +64,7 @@ export function WorkText({ item, view, ctx, panel, children }: { item: WorkItem;
   );
 }
 
-function WordsForm({ item, view, ctx, first, onClose }: { item: WorkItem; view: ProjectView; ctx: WorkListContext; first: Field; onClose: () => void }) {
+function WordsForm({ item, view, ctx, first, onSaved, onClose }: { item: WorkItem; view: ProjectView; ctx: WorkListContext; first: Field; onSaved: (saved: WorkItem) => void; onClose: () => void }) {
   const formatMessage = useFormatMessage();
   const nameOf = useNames(ctx.directory);
   const ime = useImeEnter();
@@ -90,7 +90,12 @@ function WordsForm({ item, view, ctx, first, onClose }: { item: WorkItem; view: 
   const save = async () => {
     if (title === "" || moves.offline || busy !== null) return;
     if (same) return onClose();
-    if (await moves.run({ ...item, projectId: view.project.id }, "words", () => updateWorkItem(workspaceId, item.number, patch))) onClose();
+    const send = async () => {
+      const saved = await updateWorkItem(workspaceId, item.number, patch);
+      if (saved !== null) onSaved(saved);
+      return saved;
+    };
+    if (await moves.run({ ...item, projectId: view.project.id }, "words", send)) onClose();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (ime.owns(event)) {

@@ -3,7 +3,8 @@ import { workItemListFromWire } from "../workItems/model";
 import { projectOfWorkFrame } from "./api";
 import { nextMilestone } from "./model";
 import { evidenceFor, handedNote, workStepsFromWire } from "./steps";
-import { activeWork, confirmsNow, countWork, decisionsOf, descriptionToSend, filterWork, groupWork, HOLDER_UNREAD, pickOf, progressOf, reachOfMove, titleToSend, workOfMember, workStateOf } from "./work";
+import { activeWork, awaitsTaking, changedSince, confirmsNow, countWork, decisionsOf, descriptionToSend, filterWork, groupWork, HOLDER_UNREAD, pickOf, progressOf, reachOfMove, readWords, stoppedByStageChange, titleToSend, withAssignee, workOfMember, workStateOf } from "./work";
+import { nowSays } from "./words";
 
 // 서버의 목록 응답 그대로의 줄(#8191 `project_work_items_pg.rs` · `WorkItemListRowDto`): 우선순위 「없음」과 제안이 아님은 칸이 없고,
 // 연결이 만든 업무의 `createdAtMs`는 그 주인이 아니면 오지 않는다.
@@ -122,6 +123,57 @@ describe("프로젝트 업무 (#8202)", () => {
     expect(all(new Map([[1, held()], [2, held(ME)]]))).toMatchObject({ picked: [], now: [], unread: true });
     // 사람의 자리는 담당이라 단계 줄이 없어도 안다.
     expect(workOfMember(items, ME, "human", ME, new Map()).unread).toBe(false);
+  });
+
+  // 두 사실은 서버가 정해 목록에 싣는다(`work_item_flow.rs` by_hand · assignee_available, 시험은 `work_item_take_pg.rs` by_hand_is_a_fact_until_a_tool_had_the_stage).
+  it("「맡길 수 있어요」는 맡길 수 있을 때만: 담당이 손으로 하는 업무는 서버가 그렇다고 할 때만 「하고 있어요」다", () => {
+    const says = (extra: Record<string, unknown>) => {
+      const [item] = read(row(1, { openStatus: "in_progress", ...flow(extra) }));
+      return [workStateOf(item!, PEER), nowSays(item!, PEER)?.key];
+    };
+    expect(says({ byHand: true })).toEqual(["doing", "workItems.project.nowDoing"]);
+    expect(says({ byHand: false })).toEqual(["ready", "workItems.project.nowReady"]);
+    // 이 사실을 모르는 서버에서는 전과 같다. 앞 업무를 기다리는 것은 여전히 기다림이다.
+    expect(says({})).toEqual(["ready", "workItems.project.nowReady"]);
+    expect(says({ byHand: true, blocked: true })[0]).toBe("waiting");
+  });
+
+  it("맡는 쪽을 바꾸면 멈추는 업무: 그 단계에서 쥔 것만 세고, 그 업무만의 맡는 쪽은 빼고, 모르면 수가 없다", () => {
+    const at = (number: number, extra: Record<string, unknown> = {}) => row(number, flow({ held: true, stageId: "s2", ...extra }));
+    const items = read(at(1), at(2), at(3, { held: false }), at(4, { stageId: "s1" }), { ...at(5), proposal: true });
+    const line = (choices: { stageId: string }[]) => workStepsFromWire({ needs: [], steps: [], stageChoices: choices.map((c) => ({ current: true, ...c, handler: { kind: "any" } })) });
+    const none = line([]);
+    expect(stoppedByStageChange(items, "S2", new Map([[1, none], [2, none]]))).toBe(2);
+    expect(stoppedByStageChange(items, "s2", new Map([[1, line([{ stageId: "s2" }])], [2, line([{ stageId: "s1" }])]]))).toBe(1);
+    expect(stoppedByStageChange(items, "s3", new Map())).toBe(0);
+    // 단계 줄이나 목록을 읽지 못했으면 0이 아니라 모르는 것이다.
+    expect(stoppedByStageChange(items, "s2", new Map([[1, none]]))).toBeNull();
+    expect(stoppedByStageChange(undefined, "s2", new Map())).toBeNull();
+  });
+
+  it("프로젝트에서 뺀 사람이 담당인 업무는 맡길 수 없다: 막힘이고, 그 사람을 까닭으로 말한다. 다른 사람에게 맡기면 풀린다", () => {
+    const at = (extra: Record<string, unknown>) => read(row(1, { assigneeMemberId: PEER, ...flow(extra) }))[0]!;
+    const says = (item: ReturnType<typeof at>) => [workStateOf(item, ME), nowSays(item, ME)];
+    const stuck = ["blocked", { key: "workItems.flow.assigneeGone", memberId: PEER }];
+    expect(says(at({ assigneeAvailable: false }))).toEqual(stuck);
+    expect(says(at({ assigneeAvailable: true }))).toEqual(["ready", { key: "workItems.project.nowReady" }]);
+    // 이 사실을 모르는 서버에서는 빠졌다고 하지 않는다.
+    expect(says(at({}))[0]).toBe("ready");
+    // 아직 받지 않은 채 빠졌어도 기다릴 사람이 없다. 이미 누가 쥔 것은 그대로 하고 있음이다.
+    expect(says(at({ assigneeAvailable: false, assigneeAccepted: false }))).toEqual(stuck);
+    expect(says(at({ assigneeAvailable: false, held: true }))[0]).toBe("doing");
+    // 담당을 막 바꾼 줄에는 앞 담당의 두 사실을 남기지 않는다. 같은 사람을 다시 고른 것은 바꾼 것이 아니다.
+    const moved = withAssignee(at({ assigneeAvailable: false }), ME);
+    expect([workStateOf(moved, ME), awaitsTaking(moved, ME)]).toEqual(["ready", false]);
+    expect(workStateOf(withAssignee(at({ byHand: true }), ME), ME)).toBe("ready");
+    expect(workStateOf(withAssignee(at({ byHand: true }), PEER.toUpperCase()), ME)).toBe("doing");
+  });
+
+  it("읽은 뒤에 바뀐 글: 판이 다른 것만 고르고, 그 뒤에 온 것은 섞지 않는다", () => {
+    const at = (number: number, textVersion: string) => row(number, flow({ textVersion }));
+    const seen = readWords(read(at(1, "a"), at(2, "b")));
+    expect(changedSince(seen, read(at(1, "a"), at(2, "b")))).toEqual([]);
+    expect(changedSince(seen, read(at(1, "a"), at(2, "c"), at(3, "z"))).map((i) => i.number)).toEqual([2]);
   });
 
   it("앞 확인 때 읽은 쪽지는 이번 확인의 근거가 아니다", () => {

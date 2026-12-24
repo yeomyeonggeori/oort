@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createProjectWorkItem, setWorkItemAssignee, updateWorkItem } from "@momo/core/features/workItems/api";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
 import type { WorkSteps } from "@momo/core/features/projects/steps";
+import { withAssignee } from "@momo/core/features/projects/work";
 import type { WorkItem, WorkToolReport } from "@momo/core/features/workItems/model";
 import { uuidEq } from "@momo/core/lib/api";
 import type { WorkPriority } from "@momo/core/features/workItems/workState";
@@ -75,7 +76,7 @@ const fieldOf = (change: WorkChange): WorkField =>
 
 function withChange(item: WorkItem, change: WorkChange | undefined): WorkItem {
   if (change === undefined) return item;
-  const next = { ...item, assigneeMemberId: change.assigneeMemberId ?? item.assigneeMemberId };
+  const next = { ...(change.assigneeMemberId === undefined ? item : withAssignee(item, change.assigneeMemberId)) };
   if (!sameHolder(next.assigneeMemberId, item.assigneeMemberId)) next.toolReport = undefined;
   if (change.milestoneId !== undefined) next.milestoneId = change.milestoneId;
   if (change.dueDate !== undefined) next.dueDate = change.dueDate;

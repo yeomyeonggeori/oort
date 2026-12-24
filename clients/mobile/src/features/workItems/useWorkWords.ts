@@ -16,8 +16,11 @@ export interface WorkWords {
   /** 쥔 쪽. 도구가 쥐었으면 그 주인이 한 일이 아니라 「○○ 님의 도구」다(ADR-0236 D8). `short`면 내 것은 「내 도구」다. */
   holderName: (id: string, short?: boolean) => string;
   handlerName: (handler: StageHandler) => string;
-  /** 「지금」의 말. 할 말이 없으면 상태의 이름이다. */
-  nowWords: (item: WorkItem, needs?: readonly WorkNeed[]) => string;
+  /**
+   * 「지금」의 말. 할 말이 없으면 상태의 이름이다. `archived`(보관한 프로젝트)면 웹과 같은 말이되, 아무도 답하거나 맡길 수 없으니 그것을 권하는
+   * 말(내 차례 · 맡길 수 있음) 대신 보관했다고 말한다. `taking`은 받는 카드가 같은 화면에 이미 선 자리라, 받지 않았다는 말을 되풀이하지 않는다.
+   */
+  nowWords: (item: WorkItem, needs?: readonly WorkNeed[], at?: {archived?: boolean; taking?: boolean}) => string;
 }
 
 export function useWorkWords(directory: Directory, me: string): WorkWords {
@@ -35,8 +38,9 @@ export function useWorkWords(directory: Directory, me: string): WorkWords {
         if (handler.kind === 'connection') return formatMessage('workItems.project.toolOf', {name: nameOf(handler.ownerMemberId), tool: connectionToolName(handler.tool)});
         return handler.memberId !== null ? nameOf(handler.memberId) : formatMessage('workItems.project.itsAssignee');
       },
-      nowWords: (item, needs = []) => {
-        const says = nowSays(item, me, {needs});
+      nowWords: (item, needs = [], {archived = false, taking = false} = {}) => {
+        if (archived && ['needsReply', 'ready'].includes(workStateOf(item, me))) return formatMessage('workItems.project.archivedNow');
+        const says = nowSays(item, me, {needs, plain: taking});
         if (says === null) return formatMessage(WORK_STATE_KEY[workStateOf(item, me)]);
         if ('memberId' in says) return formatMessage(says.key, {name: nameOf(says.memberId)});
         return 'titles' in says ? formatMessage(says.key, {names: says.titles.join(', ')}) : formatMessage(says.key);

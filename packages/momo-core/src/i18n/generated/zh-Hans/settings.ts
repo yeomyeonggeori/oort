@@ -2854,6 +2854,12 @@ export const catalog: MessageCatalog = {
       "value": "加载中"
     }
   ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "试着对工具说「处理下一个工作项」。"
+    }
+  ],
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,

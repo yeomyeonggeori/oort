@@ -1,21 +1,22 @@
 import {relativeLabel} from '@momo/core/features/inbox/model';
-import {groupMyWork, type MyWorkGroup} from '@momo/core/features/projects/work';
+import {myWorkGroupOf, type MyWorkGroup} from '@momo/core/features/projects/work';
 import type {WorkItem} from '@momo/core/features/workItems/model';
 import {WORK_STATE_KEY} from '@momo/core/features/workItems/workState';
 import {idKey} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useMemo} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {EmptyState, ErrorState, FailureBanner, LoadingState, NoticeBlock, Screen} from '../design/atoms';
 import {FeedListRow, FeedSectionHeader, FeedWell, type FeedLeadSpec} from '../design/feedRowParts';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
 import {PageHeader} from '../design/SheetChrome';
+import {ListRow} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
 import {font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
 import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {useOnline} from '../features/inbox/useOnline';
 import {useWorkConfirmations} from '../features/inbox/useWorkConfirmations';
-import {useMyWork, useProjectList} from '../features/workItems/useWorkItems';
+import {splitMyWork, useMyWork, useProjectList} from '../features/workItems/useWorkItems';
 import {useWorkWords} from '../features/workItems/useWorkWords';
 import {useChannels, useDirectory} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
@@ -27,6 +28,7 @@ import {queryFailureDetail} from './SidebarScreen';
 // 「내 업무」 (#8202, owner 2026-12-24 확정 시안 B). 응답 필요 · 하고 있음 · 기다림. 비면 묶음째 서지 않는다.
 //
 // 어느 묶음인지와 지금의 말은 코어가 정한다(`groupMyWork` · `nowSays`): 내가 답할 차례인지는 서버의 `now.yourTurn`이다. 채널에서 만든 업무도 섞여 선다.
+// 보관한 프로젝트의 업무는 웹 첫 화면처럼 세 묶음과 수에 들지 않고, 맨 아래 접힌 「보관한 프로젝트 N개」를 열어야 선다.
 // 시각은 「응답 필요」에만 있다: 내 확인을 언제 부탁받았는지만 서버가 준다.
 // =============================================================================
 
@@ -54,7 +56,8 @@ export default function WorkItemsScreen({active, onBack, onOpenItem}: {
   const {nowWords} = useWorkWords(directory, member.id);
   const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);
 
-  const groups = useMemo(() => groupMyWork(work.data ?? [], member.id), [work.data, member.id]);
+  const [storedOpen, setStoredOpen] = useState(false);
+  const {groups, archived, archivedProjects} = useMemo(() => splitMyWork(work.data ?? [], projects.data, member.id), [work.data, projects.data, member.id]);
   const projectOf = useMemo(() => new Map((projects.data ?? []).map(p => [idKey(p.id), p])), [projects.data]);
   const channelOf = useMemo(() => new Map(channels.map(c => [idKey(c.id), c.name ?? ''])), [channels]);
   const askedAt = useMemo(() => new Map(confirmations.rows.map(row => [idKey(row.stepId), row.requestedAtMs])), [confirmations.rows]);
@@ -72,7 +75,7 @@ export default function WorkItemsScreen({active, onBack, onOpenItem}: {
     const project = item.projectId ? projectOf.get(idKey(item.projectId)) : undefined;
     const channel = item.homeChannelId === null ? undefined : channelOf.get(idKey(item.homeChannelId));
     const source = project?.name ?? (channel ? `#${channel}` : undefined);
-    const says = project?.archived ? formatMessage('workItems.project.archivedNow') : nowWords(item, item.now?.waitsFor);
+    const says = nowWords(item, item.now?.waitsFor, {archived: project?.archived});
     const since = group === 'needsReply' && item.flow?.stepId ? askedAt.get(idKey(item.flow.stepId)) : undefined;
     const time = since === undefined ? undefined : relativeLabel(formatMessage, since, nowMs);
     return (
@@ -102,7 +105,7 @@ export default function WorkItemsScreen({active, onBack, onOpenItem}: {
     body = <ErrorState headline={formatMessage('workItems.error.load')} detail={queryFailureDetail(formatMessage, work.error)} retryLabel={formatMessage('workItems.error.retry')} onRetry={retry} testID="work-items-error" />;
   } else if (!known) {
     body = <LoadingState label={formatMessage('common.state.loading')} testID="work-items-loading" />;
-  } else if (groups.length === 0) {
+  } else if (groups.length === 0 && archived.length === 0) {
     body = (
       <EmptyState
         headline={formatMessage('workItems.empty.mine')}
@@ -127,6 +130,21 @@ export default function WorkItemsScreen({active, onBack, onOpenItem}: {
             </View>
           );
         })}
+        {archived.length === 0 ? null : (
+          <View style={styles.stored} testID="work-items-archived">
+            <FeedWell>
+              <ListRow
+                title={formatMessage('workItems.project.archivedCount', {count: archivedProjects})}
+                accessory="expand"
+                expanded={storedOpen}
+                onPress={() => setStoredOpen(!storedOpen)}
+                testID="work-items-archived-fold"
+              />
+              {/* 답할 차례의 표지는 서지 않는다: 아무도 답할 수 없다. */}
+              {storedOpen ? archived.map(item => row(item, myWorkGroupOf(item, member.id) === 'doing' ? 'doing' : 'waiting')) : null}
+            </FeedWell>
+          </View>
+        )}
       </ScrollView>
     );
   }
@@ -158,6 +176,7 @@ const buildStyles = (color: Palette) =>
     banner: {paddingHorizontal: SAFE_GUTTER, paddingVertical: space.sm},
     body: {flex: 1},
     list: {paddingBottom: space.xl * 2},
+    stored: {paddingTop: space.lg},
     // 지금의 말은 어느 묶음에서나 또렷하다. 흐려지는 것은 읽은 알림의 규칙이다.
     says: {fontSize: font.label, lineHeight: line.label, color: color.text},
   });

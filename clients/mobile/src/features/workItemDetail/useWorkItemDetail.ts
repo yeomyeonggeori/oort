@@ -18,8 +18,8 @@ import {BOARD_POLL_MS} from '../work/teamBoard/useTeamBoard';
 // =============================================================================
 // 폰 업무 상세의 읽기, 그리고 채널 업무의 쓰기(#7267 · #8202). 프로젝트 업무의 쓰기는 `useWorkMoves`다.
 //
-// 열쇠는 코어의 것이다(`workItemQueryKeys` · `projectQueryKeys`): 목록 · 인박스와 같은 답을 나눠 쓰고, 쓰기 뒤의 무효화가 함께 닿는다. 폰은 업무의 실시간
-// 신호를 듣지 않아서 보이는 동안 1분마다 다시 읽는다. 볼 수 없게 된 업무 · 프로젝트는 받아 둔 것까지 걷힌다(보호 조회).
+// 열쇠는 코어의 것이다(`workItemQueryKeys` · `projectQueryKeys`): 목록 · 인박스와 같은 답을 나눠 쓰고, 쓰기 뒤의 무효화와 실시간
+// 신호 · 앱이 앞으로 온 때(`WorkLiveSync`)가 함께 닿는다. 채널 업무와 놓친 신호를 위해 보이는 동안 1분마다도 다시 읽는다. 볼 수 없게 된 업무 · 프로젝트는 받아 둔 것까지 걷힌다(보호 조회).
 // =============================================================================
 
 const EVENTS_PAGE = 100;
@@ -30,7 +30,6 @@ export function useWorkItem(workspaceId: string, number: number, polls: boolean)
     queryKey: workItemQueryKeys.one(workspaceId, number),
     queryFn: () => getWorkItem(workspaceId, number),
     keepPrevious: true,
-    refetchOnWindowFocus: true,
     refetchInterval: polls ? BOARD_POLL_MS : false,
     enabled: workspaceId !== '',
     retry: false,
@@ -55,7 +54,6 @@ export function useProjectDetail(workspaceId: string, projectId: string | undefi
     queryFn: () => getProject(workspaceId, projectId ?? ''),
     keepPrevious: true,
     staleTime: STALE_MS,
-    refetchOnWindowFocus: true,
     enabled: projectId !== undefined && workspaceId !== '',
   });
 }
@@ -70,7 +68,6 @@ export function useWorkSteps(workspaceId: string, item: WorkItem | null | undefi
     queryKey: projectQueryKeys.steps(workspaceId, number, projectId ?? ''),
     queryFn: () => getWorkSteps(workspaceId, number),
     keepPrevious: true,
-    refetchOnWindowFocus: true,
     refetchInterval: polls ? BOARD_POLL_MS : false,
     enabled: projectId !== undefined && workspaceId !== '',
   });
@@ -93,7 +90,6 @@ export function useWorkLinks(workspaceId: string, item: WorkItem | null | undefi
     queryKey: projectQueryKeys.links(workspaceId, number, projectId ?? ''),
     queryFn: () => getWorkLinks(workspaceId, number),
     keepPrevious: true,
-    refetchOnWindowFocus: true,
     enabled: projectId !== undefined && workspaceId !== '',
   });
 }

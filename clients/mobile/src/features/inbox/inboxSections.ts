@@ -208,6 +208,20 @@ export function partitionTodoItems(input: {
   return {active, settled};
 }
 
+/**
+ * 답하는 동안의 차례(#8202): 물음을 열 때 서 있던 줄은 그 자리에 두고, 그 뒤에 온 줄은 아래에 선다. 새 줄이 위에 끼면 답하던 줄이
+ * 「전체」의 셋 밖으로 밀려 쓰던 글과 함께 사라지거나, 단추가 자판과 아래 막대 뒤로 밀린다.
+ */
+export function keepPlaces(
+  active: readonly InboxTodoEntry[],
+  places: readonly string[] | null,
+): readonly InboxTodoEntry[] {
+  if (places === null) return active;
+  const at = new Map(places.map((key, index) => [key, index]));
+  const place = ({key}: InboxTodoEntry) => at.get(key) ?? places.length;
+  return [...active].sort((a, b) => place(a) - place(b));
+}
+
 /** 로컬 달력 기준 오늘 자정(00:00:00.000)의 epoch ms. */
 export function startOfLocalDayMs(nowMs: number): number {
   const date = new Date(nowMs);

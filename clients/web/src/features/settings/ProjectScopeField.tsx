@@ -44,10 +44,13 @@ export function useConnectionProjects(workspaceId: string, enabled: boolean) {
   };
 }
 
-/** 고른 프로젝트. `enabled`가 거짓이면(업무 범위가 막혔거나 요청에 없다) 묻지 않는다. */
-export function useProjectChoice(workspaceId: string, enabled: boolean) {
+/**
+ * 고른 프로젝트. `enabled`가 거짓이면(업무 범위가 막혔거나 요청에 없다) 묻지 않는다. `initial`은 프로젝트 화면에서 온 사람의 프로젝트다:
+ * 이미 고른 것으로 서고, 쓸 수 없으면 똑같이 `lost`다.
+ */
+export function useProjectChoice(workspaceId: string, enabled: boolean, initial: string | null = null) {
   const list = useConnectionProjects(workspaceId, enabled);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(initial);
   const [refused, setRefused] = useState(false);
   const active = list.projects?.filter((p) => !p.archived);
   const missing = active === undefined ? list.denied : !active.some((p) => uuidEq(p.id, picked ?? ""));
@@ -56,6 +59,8 @@ export function useProjectChoice(workspaceId: string, enabled: boolean) {
     active: active ?? [],
     projectId: picked,
     lost: picked !== null && (!enabled || refused || missing),
+    /** 고른 채로 왔는데 아직 목록을 읽지 못했다. 이름을 모르는 것을 「고르지 않음」으로 그리지 않고, 보내지도 않는다. */
+    unread: picked !== null && enabled && active === undefined && !list.denied,
     /** 칸을 그릴까. 고른 뒤에는 목록이 사라져도 남아서 까닭을 말한다. */
     offered: picked !== null || (enabled && (list.failed || (active?.length ?? 0) > 0)),
     pick: (id: string | null) => { setPicked(id); setRefused(false); },
@@ -67,7 +72,7 @@ export type ProjectChoice = ReturnType<typeof useProjectChoice>;
 
 export function ProjectScopeField({ id, choice, scopes, busy }: { id: string; choice: ProjectChoice; /** 고르면 열리는 업무 범위. */ scopes: readonly string[]; busy?: boolean }) {
   const formatMessage = useFormatMessage();
-  if (choice.failed && choice.projectId === null) {
+  if (choice.failed && (choice.projectId === null || choice.unread)) {
     return (
       <InlineBanner className="px-0" separator={false} message={formatMessage("settings.devAccess.projectsFailed")}
         actionLabel={formatMessage("settings.devAccess.retry")} onAction={choice.refetch} actionBusy={choice.busy} testId={`${id}-failed`} />
@@ -82,7 +87,7 @@ export function ProjectScopeField({ id, choice, scopes, busy }: { id: string; ch
       label={formatMessage("settings.devAccess.fieldProject")}
       hint={<span className="break-keep">{formatMessage(hint)}</span>}
       hintTone={choice.lost ? "danger" : "muted"}
-      value={choice.lost ? "" : choice.active.find((p) => uuidEq(p.id, choice.projectId ?? ""))?.id ?? NONE}
+      value={choice.lost || choice.unread ? "" : choice.active.find((p) => uuidEq(p.id, choice.projectId ?? ""))?.id ?? NONE}
       choices={[{ id: NONE, label: formatMessage("settings.devAccess.projectNone") }, ...choice.active.map((p) => ({ id: p.id, label: p.name }))]}
       onChange={(next) => choice.pick(next === NONE ? null : next)}
       busy={busy}

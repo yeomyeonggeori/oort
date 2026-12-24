@@ -562,6 +562,16 @@ export const catalog: MessageCatalog = {
       "value": "On continue ?"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ne peut pas voir ce projet pour le moment"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -1843,6 +1853,67 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Impossible d'ajouter pour le moment"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "Changer"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "Le travail en cours s’arrêtera."
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travail en cours s’arrêtera."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travaux en cours s’arrêteront."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " travaux en cours s’arrêteront."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "Changer qui prend cette étape ?"
     }
   ],
   "workItems.project.channelWork": [
