@@ -41,6 +41,8 @@ interface World {
   mainAgent: string | null | 'absent';
   mainAgentPuts: (string | null)[];
   mainAgentPutStatus: number;
+  /** 명부의 답을 이때까지 붙든다. */
+  rosterHeld: Promise<void> | null;
 }
 let world: World;
 
@@ -97,6 +99,7 @@ function installFetch(): void {
     }
     if (url.includes('/messages')) return json(200, {messages: []});
     if (url.includes('/roster')) {
+      await world.rosterHeld;
       return json(200, {members: [member(ME, {kind: 'human', role: 'owner', displayName: '한지후', handle: 'jihu'}), ...world.members]});
     }
     if (url.includes('/channels')) {
@@ -115,13 +118,16 @@ function installFetch(): void {
 }
 
 let client: QueryClient | null = null;
-async function renderShell(): Promise<void> {
+function mountShell(): void {
   client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}}});
   render(
     <QueryClientProvider client={client}>
       <AppShell member={SELF} />
     </QueryClientProvider>,
   );
+}
+async function renderShell(): Promise<void> {
+  mountShell();
   await waitFor(() => expect(client?.getQueryData(['roster', WS])).toBeTruthy());
 }
 
@@ -148,7 +154,7 @@ beforeEach(() => {
     set: (key: string, value: string) => void map.set(key, String(value)),
     remove: (key: string) => map.delete(key),
   });
-  world = {members: [cometto()], rows: [], sent: [], decided: [], opened: 0, dmFails: false, answer: null, mainAgent: null, mainAgentPuts: [], mainAgentPutStatus: 200};
+  world = {members: [cometto()], rows: [], sent: [], decided: [], opened: 0, dmFails: false, answer: null, mainAgent: null, mainAgentPuts: [], mainAgentPutStatus: 200, rosterHeld: null};
   installFetch();
   __resetServerBaseCache();
   setServerBase('https://api.example.com');
@@ -191,6 +197,22 @@ describe('부르기 칸의 자리', () => {
     expect(screen.getByTestId('tab-home', HIDDEN).props.accessibilityState).toEqual({selected: true});
   });
 
+  it('명부를 받는 동안에도 자리를 비워 둔다 — 받은 뒤 다른 단추가 움직이지 않는다', async () => {
+    let arrive = (): void => {};
+    world.rosterHeld = new Promise<void>(resolve => { arrive = resolve; });
+    mountShell();
+    const places = () => ['tab-home', 'tab-inbox', 'tab-search'].map(id => {
+      const {width, marginLeft} = StyleSheet.flatten(screen.getByTestId(id).props.style) as {width: number; marginLeft: number};
+      return {id, width, marginLeft};
+    });
+    await screen.findByTestId('tab-search');
+    expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
+    const before = places();
+    await act(async () => arrive());
+    await screen.findByTestId('shell-ask');
+    expect(places()).toEqual(before);
+  });
+
   it('부를 에이전트가 없는 공간에는 칸이 없고 탭은 예전 폭이다', async () => {
     world.members = [];
     await renderShell();
@@ -198,15 +220,17 @@ describe('부르기 칸의 자리', () => {
     expect(StyleSheet.flatten(screen.getByTestId('tab-search').props.style).marginLeft).toBe(0);
   });
 
-  it('쉬는 코메토는 칸에 남고, 시트가 까닭을 말하며 관리자에게는 AI 시트로 가는 문이다', async () => {
-    world.members = [cometto({asleep: true})];
+  // AI 를 붙이는 일도 일시정지를 푸는 일도 폰에는 없다. 누르는 줄로 두면 갈 곳 없는 화면이 열린다.
+  it.each([
+    ['쓸 AI 가 없을 때', {asleep: true}, '맥이나 웹에서 AI를 붙이면 코메토에게 시킬 수 있어요'],
+    ['일시정지했을 때', {paused: true}, '맥이나 웹에서 일시정지를 풀면 코메토에게 시킬 수 있어요'],
+  ])('쉬는 코메토는 칸에 남고, 관리자에게 어디서 바꾸는지를 말한다 — %s', async (_when, rest, words) => {
+    world.members = [cometto(rest)];
     await renderShell();
     fireEvent.press(await screen.findByTestId('shell-ask'));
-    const rest = await screen.findByTestId('quick-ask-resting');
-    expect(rest).toHaveTextContent('AI를 붙이면 코메토에게 시킬 수 있어요');
-    fireEvent.press(rest);
-    await waitFor(() => expect(screen.queryByTestId('quick-ask-sheet')).toBeNull(), {timeout: 8000});
-    expect(await screen.findByTestId('ai-sheet', {}, {timeout: 8000})).toBeTruthy();
+    const line = await screen.findByTestId('quick-ask-resting');
+    expect(line).toHaveTextContent(words);
+    expect(within(screen.getByTestId('quick-ask-scroll')).queryAllByRole('button')).toHaveLength(0);
   });
 });
 

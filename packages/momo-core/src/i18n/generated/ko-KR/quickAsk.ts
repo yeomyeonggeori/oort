@@ -204,6 +204,20 @@ export const catalog: MessageCatalog = {
       "value": "에게 시킬 수 있어요"
     }
   ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "맥이나 웹에서 AI를 붙이면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 시킬 수 있어요"
+    }
+  ],
   "quickAsk.rest.noneAdmin": [
     {
       "type": 0,
@@ -232,6 +246,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에게는 지금 시킬 수 없어요. 일시정지 중이에요."
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "맥이나 웹에서 일시정지를 풀면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 시킬 수 있어요"
     }
   ],
   "quickAsk.starter.agent": [

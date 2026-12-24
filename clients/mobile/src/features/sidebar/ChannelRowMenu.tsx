@@ -5,7 +5,7 @@ import {MoreMenu, useActionRows, type MenuOrigin} from '../conversation/MoreMenu
 import type {PressDragSink} from '../conversation/useLongPress';
 import type {ChannelRowTarget} from './channelRowActions';
 import {RenameChannelSheet} from './RenameChannelSheet';
-import type {ChannelRowActions, DmLeaveStepView} from './useChannelRowActions';
+import type {ChannelLeaveStep, ChannelRowActions, DmLeaveStepView} from './useChannelRowActions';
 
 // =============================================================================
 // 홈의 채널 · DM 줄을 꾹 누르면 줄 곁에 서는 메뉴 (#4229 → #8126, 확정 시안 phone-sheets A 와 같은 결). 누른 줄은 제자리에 남는다.
@@ -51,7 +51,7 @@ export function ChannelRowMenu({
   confirmingLeave: boolean;
   isPending: (key: ChannelActionKey) => boolean;
   error: string | null;
-  leave: {pending: boolean; error: string | null};
+  leave: ChannelLeaveStep;
   onRun: (key: ChannelActionKey) => void;
   onConfirmLeave: () => void;
   onCancelLeave: () => void;

@@ -83,6 +83,7 @@
   "mobile.moreMenu.mute": "通知をオフにする",
   "mobile.moreMenu.unmute": "通知をオンにする",
   "mobile.moreMenu.leavePublic": "戻るには管理者に追加してもらう必要があります。",
+  "mobile.moreMenu.leavePublicBrowse": "チャンネル一覧からいつでも戻れます。",
   "mobile.moreMenu.leavePrivate": "戻るには招待が必要です。最後のメンバーの場合、チャンネルはアーカイブされます。",
   "mobile.faceCard.message": "メッセージ",
   "mobile.faceCard.mention": "メンション",

@@ -971,6 +971,12 @@ export const catalog: MessageCatalog = {
       "value": "Un administrador tendrá que volver a agregarte."
     }
   ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "Puedes volver desde Explorar canales."
+    }
+  ],
   "mobile.moreMenu.mute": [
     {
       "type": 0,

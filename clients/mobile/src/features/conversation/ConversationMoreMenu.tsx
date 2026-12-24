@@ -3,7 +3,7 @@ import type {Channel} from '@momo/core/lib/api';
 import React from 'react';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {RenameChannelSheet} from '../sidebar/RenameChannelSheet';
-import type {ChannelRowActions, DmLeaveStepView} from '../sidebar/useChannelRowActions';
+import type {ChannelLeaveStep, ChannelRowActions, DmLeaveStepView} from '../sidebar/useChannelRowActions';
 import {CONVERSATION_DELEGATE_KEY, CONVERSATION_INFO_KEYS, conversationMenuAccessibleLabel} from './conversationMenu';
 import {MoreMenu, useActionRows, type MenuOrigin, type MoreMenuRow} from './MoreMenu';
 
@@ -61,7 +61,7 @@ export function ConversationMoreMenu({
   confirmingLeave: boolean;
   isPending: (key: ChannelActionKey) => boolean;
   error: string | null;
-  leave: {pending: boolean; error: string | null};
+  leave: ChannelLeaveStep;
   onRun: (key: ChannelActionKey) => void;
   onConfirmLeave: () => void;
   onCancelLeave: () => void;

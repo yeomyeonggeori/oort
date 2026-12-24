@@ -893,7 +893,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestChanged": [
     {
       "type": 0,
-      "value": "Si un agente todavía no empezó, mantén presionada esa conversación en el inicio del teléfono para retirar la solicitud. Te pregunta una vez más antes de cancelar."
+      "value": "Si pasan cinco minutos y el agente todavía no empezó, mantén presionada esa conversación en el inicio del teléfono para retirar la solicitud. Te pregunta una vez más antes de cancelar."
     }
   ],
   "releaseNotes.v0151.cancelRequestTitle": [
@@ -905,7 +905,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestTryIt": [
     {
       "type": 0,
-      "value": "¿Pediste algo por error? Mantén presionada esa conversación en el inicio y elige “Cancelar solicitud”."
+      "value": "¿Una solicitud tarda en empezar? Mantén presionada esa conversación en el inicio y elige “Cancelar solicitud”."
     }
   ],
   "releaseNotes.v0151.clearButtonsChanged": [

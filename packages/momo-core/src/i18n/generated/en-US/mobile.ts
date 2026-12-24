@@ -1983,6 +1983,12 @@ export const catalog: MessageCatalog = {
       "value": "An admin has to add you back."
     }
   ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "You can come back from the channel browser."
+    }
+  ],
   "mobile.moreMenu.mute": [
     {
       "type": 0,

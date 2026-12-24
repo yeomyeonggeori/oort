@@ -909,6 +909,12 @@ export const catalog: MessageCatalog = {
       "value": "戻るには管理者に追加してもらう必要があります。"
     }
   ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧からいつでも戻れます。"
+    }
+  ],
   "mobile.moreMenu.mute": [
     {
       "type": 0,

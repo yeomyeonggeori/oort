@@ -1921,6 +1921,12 @@ export const catalog: MessageCatalog = {
       "value": "관리자가 추가해야 다시 들어와요."
     }
   ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "채널 둘러보기에서 다시 들어올 수 있어요."
+    }
+  ],
   "mobile.moreMenu.mute": [
     {
       "type": 0,

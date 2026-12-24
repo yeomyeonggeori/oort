@@ -16,7 +16,6 @@ import {CONV_ICONS, HOME_ICONS, MENU_ICONS} from '../../design/icons';
 import {
   PageSheet,
   usePageSheetAction,
-  usePageSheetHandoff,
   usePageSheetKeyboard,
   usePageSheetScrollProps,
 } from '../../design/PageSheet';
@@ -44,7 +43,8 @@ import {useQuickAsk} from './useQuickAsk';
 // 앞에 있는 얼굴이 누구에게 가는지를 말한다. 고를 상대가 둘 이상이면 누를 수 있고, 목록은 시트 안에서 펼친다(시트 위에 시트를
 // 겹치지 않는다). 고른 상대는 서버에 남아 맥과 같다(ADR-0239 D7). 말로 시키기(#8098)는 입력칸 끝의 자리로 들어온다.
 //
-// 상대가 쉬고 있으면(쓸 AI 가 없거나 일시정지) 입력칸을 잠그고 까닭 한 줄이 선다. 바꿀 수 있는 사람에게는 그 줄이 AI 시트로 가는 문이다.
+// 상대가 쉬고 있으면(쓸 AI 가 없거나 일시정지) 입력칸을 잠그고 까닭 한 줄이 선다. AI 를 붙이는 일과 일시정지를 푸는 일은 폰에 없으므로
+// 그 줄은 누르는 줄이 아니다. 바꿀 수 있는 사람에게는 어디서 하는지를 말한다.
 // =============================================================================
 
 const STARTER_ICON: Record<AskStarterId, ImageSourcePropType> = {
@@ -57,12 +57,9 @@ const STARTER_ICON: Record<AskStarterId, ImageSourcePropType> = {
 
 export function QuickAskSheet({
   onOpenConversation,
-  onOpenAi,
   onClose,
 }: {
   onOpenConversation: (channelId: string, title: string) => void;
-  /** 쉬는 상대를 바꾸러 가는 문(AI 시트). */
-  onOpenAi: () => void;
   onClose: () => void;
 }): React.JSX.Element | null {
   const formatMessage = useFormatMessage();
@@ -81,7 +78,7 @@ export function QuickAskSheet({
       accessibilityLabel={title}
       scrimLabel={formatMessage('common.action.close')}
       testID="quick-ask-sheet">
-      <Body title={title} onOpenConversation={onOpenConversation} onOpenAi={onOpenAi} />
+      <Body title={title} onOpenConversation={onOpenConversation} />
     </PageSheet>
   );
 }
@@ -89,18 +86,15 @@ export function QuickAskSheet({
 function Body({
   title,
   onOpenConversation,
-  onOpenAi,
 }: {
   title: string;
   onOpenConversation: (channelId: string, title: string) => void;
-  onOpenAi: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
   const keyboard = usePageSheetKeyboard();
   const afterClose = usePageSheetAction();
-  const handoff = usePageSheetHandoff();
   const nowMs = useNow();
   const {member, workspaceId} = useSession();
   const directoryQuery = useDirectory(workspaceId);
@@ -114,8 +108,8 @@ function Body({
     target.kind !== 'resting'
       ? null
       : target.reason === 'asleep'
-        ? canSeat ? 'quickAsk.rest.asleepAdmin' : 'quickAsk.rest.asleepMember'
-        : canSeat ? 'quickAsk.rest.pausedAdmin' : 'quickAsk.rest.pausedMember';
+        ? canSeat ? 'quickAsk.rest.asleepOnPhone' : 'quickAsk.rest.asleepMember'
+        : canSeat ? 'quickAsk.rest.pausedOnPhone' : 'quickAsk.rest.pausedMember';
   const quickAsk = useQuickAsk();
   const {session, noteNewest} = quickAsk;
 
@@ -188,6 +182,7 @@ function Body({
               <View style={styles.open}>
                 <QuietButton
                   size="small"
+                  flush="start"
                   label={formatMessage('quickAsk.chat.open', {name: session.agent.displayName})}
                   onPress={() => {
                     const channelId = session.channelId;
@@ -220,19 +215,7 @@ function Body({
             </GroupCardItem>
           ))
         ) : restKey !== null && target.kind === 'resting' ? (
-          canSeat ? (
-            <GroupCardItem index={0} count={1}>
-              <ListRow
-                leading={<RowIcon source={MENU_ICONS.agent} />}
-                title={formatMessage(restKey, {name: target.agent.displayName})}
-                accessory="chevron"
-                onPress={() => handoff(onOpenAi)}
-                testID="quick-ask-resting"
-              />
-            </GroupCardItem>
-          ) : (
-            <Sentence style={styles.rest} testID="quick-ask-resting">{formatMessage(restKey, {name: target.agent.displayName})}</Sentence>
-          )
+          <Sentence style={styles.rest} testID="quick-ask-resting">{formatMessage(restKey, {name: target.agent.displayName})}</Sentence>
         ) : (
           starters.map((item, index) => (
             <GroupCardItem key={item.id} index={index} count={starters.length}>

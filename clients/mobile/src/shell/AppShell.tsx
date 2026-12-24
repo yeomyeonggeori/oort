@@ -1105,7 +1105,7 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {asking ? <QuickAskSheet onOpenConversation={onOpenConversation} onOpenAi={() => setAi(true)} onClose={closeAsk} /> : null}
+      {asking ? <QuickAskSheet onOpenConversation={onOpenConversation} onClose={closeAsk} /> : null}
       {create === 'dm' ? (
         <NewMessageSheet
           onOpenConversation={onOpenConversation}

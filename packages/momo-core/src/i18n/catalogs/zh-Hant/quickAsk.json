@@ -15,6 +15,8 @@
   "quickAsk.rest.asleepMember": "管理員連接 AI 後即可交給 {name}",
   "quickAsk.rest.pausedAdmin": "取消暫停後即可交給 {name}",
   "quickAsk.rest.pausedMember": "{name} 已暫停，現在無法交辦。",
+  "quickAsk.rest.asleepOnPhone": "在 Mac 或網頁版連接 AI 後即可交給 {name}",
+  "quickAsk.rest.pausedOnPhone": "在 Mac 或網頁版取消暫停後即可交給 {name}",
   "quickAsk.rest.noneAdmin": "設定可交辦的代理",
   "quickAsk.starter.channel": "建立頻道",
   "quickAsk.starter.summary": "摘要對話",

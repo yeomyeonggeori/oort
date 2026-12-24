@@ -83,6 +83,7 @@
   "mobile.moreMenu.mute": "Désactiver les notifications",
   "mobile.moreMenu.unmute": "Activer les notifications",
   "mobile.moreMenu.leavePublic": "Un administrateur devra vous rajouter.",
+  "mobile.moreMenu.leavePublicBrowse": "Vous pourrez revenir depuis le navigateur de canaux.",
   "mobile.moreMenu.leavePrivate": "Il faudra une nouvelle invitation. Si vous êtes le dernier membre, le canal est archivé.",
   "mobile.faceCard.message": "Message",
   "mobile.faceCard.mention": "Mention",

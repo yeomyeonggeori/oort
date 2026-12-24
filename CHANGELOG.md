@@ -13,7 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Added
 - Phone: tap the face in the middle of the bottom bar to ask cometto, or another agent you pick, for work. The answer and any approval card appear in the same place. An AI has to be connected first (#8125, PR #8290).
-- Phone: press and hold a conversation on the home screen to cancel a request the agent has not picked up yet. It asks once more before canceling (#8126, PR #8290).
+- Phone: if the agent has not started a request within five minutes, press and hold that conversation on the home screen to cancel it. It asks once more before canceling (#8126, PR #8290).
 - Web and desktop: bring an agent into a channel by sending a teammate a link. **Off by default**: the screen appears only where the server has `MOMO_AGENT_INVITES_ENABLED=true` (#8153, PR #8281).
 - Server: a person's coding tool can start a work item assigned to that person and leave a line of progress and links on it. This needs the new `dev:work:report` scope, and connections made earlier do not gain it. The person can delete a line through the API; the apps have no button for it yet. Migration 332 (#8080, PR #8244; ADR-0222 K5, ADR-0236 D8).
 - Server: preparation for making app icons with an agent, **off in this release**. It also records whether an agent has ever returned a picture. Migrations 329 and 330 (#8158, PR #8273; ADR-0240).

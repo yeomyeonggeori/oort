@@ -224,6 +224,7 @@
   "mobile.moreMenu.mute": "알림 끄기",
   "mobile.moreMenu.unmute": "알림 켜기",
   "mobile.moreMenu.leavePublic": "관리자가 추가해야 다시 들어와요.",
+  "mobile.moreMenu.leavePublicBrowse": "채널 둘러보기에서 다시 들어올 수 있어요.",
   "mobile.moreMenu.leavePrivate": "다시 초대받아야 하고, 마지막 멤버면 채널이 보관돼요.",
   "mobile.faceCard.message": "메시지",
   "mobile.faceCard.mention": "멘션",

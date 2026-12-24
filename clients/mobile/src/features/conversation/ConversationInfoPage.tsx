@@ -55,7 +55,7 @@ import {HuddleQuickAction} from '../huddle/HuddleQuickAction';
 import {useOnline} from '../inbox/useOnline';
 import {faceSquareRadius, useFaceRing} from '../profile/ProfileFace';
 import {Avatar, avatarInitialMetrics} from './Avatar';
-import type {DmLeaveStepView} from '../sidebar/useChannelRowActions';
+import type {ChannelLeaveStep, DmLeaveStepView} from '../sidebar/useChannelRowActions';
 import {DmAgentAddSheet, type DmAgentAdd} from './DmAgentAddSheet';
 import {MoreMenu, useActionRows, type MenuOrigin} from './MoreMenu';
 
@@ -105,7 +105,7 @@ export interface ConversationInfoPageProps {
   isPending: (key: ChannelActionKey) => boolean;
   /** 알림·복사·닫기가 서버에서 거절됐을 때 그 자리에서 하는 말(토스트가 아니다). */
   error: string | null;
-  leave: {pending: boolean; error: string | null};
+  leave: ChannelLeaveStep;
   onRun: (key: ChannelActionKey) => void;
   onConfirmLeave: () => void;
   onCancelLeave: () => void;

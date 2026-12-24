@@ -971,6 +971,12 @@ export const catalog: MessageCatalog = {
       "value": "Un administrateur devra vous rajouter."
     }
   ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "Vous pourrez revenir depuis le navigateur de canaux."
+    }
+  ],
   "mobile.moreMenu.mute": [
     {
       "type": 0,

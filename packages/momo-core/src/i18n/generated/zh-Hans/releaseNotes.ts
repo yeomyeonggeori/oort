@@ -893,7 +893,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestChanged": [
     {
       "type": 0,
-      "value": "如果智能体还没有开始处理，在手机主页长按那个对话就能撤回请求。取消前会再确认一次。"
+      "value": "交办五分钟后智能体仍未开始处理时，在手机主页长按那个对话就能撤回请求。取消前会再确认一次。"
     }
   ],
   "releaseNotes.v0151.cancelRequestTitle": [
@@ -905,7 +905,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0151.cancelRequestTryIt": [
     {
       "type": 0,
-      "value": "交办错了的话，在主页长按那个对话，选择“取消请求”。"
+      "value": "有请求迟迟没有开始的话，在主页长按那个对话，选择“取消请求”。"
     }
   ],
   "releaseNotes.v0151.clearButtonsChanged": [

@@ -127,7 +127,7 @@ export const SHELL = {
 /** 테두리 두 줄 + 가로 여백 둘 + 칸 사이 틈 — 칸 폭 밖에서 탭바가 먹는 폭. */
 const barChrome = (slots: number) => 2 + SHELL.barPadding * 2 + SHELL.barGap * (slots - 1);
 
-/** 하단 칸의 수: 탭 셋, 부를 에이전트가 있으면 넷. */
+/** 하단 칸의 수: 탭 셋, 부를 에이전트가 있거나 아직 모르면 넷. */
 export type BarSlots = 3 | 4;
 /** 부르기 칸의 자리(0부터). 검색 앞이다. */
 const SUMMON_AT = 2;
@@ -304,8 +304,8 @@ export function ShellBottomBar({
   plusOpen?: boolean;
   /** + 메뉴가 바깥 누름·escape로 닫힐 때 VoiceOver 초점을 되돌릴 + 단추 ref. */
   plusRef?: React.RefObject<View | null>;
-  /** 부르기 칸. 부를 에이전트가 없으면 `null` 이고 칸도 없다. */
-  summon?: SummonSlot | null;
+  /** 부르기 칸. 부를 에이전트가 없으면 `null` 이고 칸도 없다. 아직 모르면(`pending`) 자리만 비운다. */
+  summon?: SummonSlot | 'pending' | null;
   /** 층이 셸을 덮고 있는가(`coveredProps`). */
   covered?: boolean;
 }): React.JSX.Element {
@@ -384,7 +384,7 @@ export function ShellBottomBar({
               />
             ))}
           </View>
-          {summon !== null ? (
+          {summon !== null && summon !== 'pending' ? (
             <SummonButton summon={summon} width={tabWidth} left={SHELL.barPadding + SUMMON_AT * step} covered={covered} />
           ) : null}
         </View>

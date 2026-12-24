@@ -917,6 +917,12 @@ export const catalog: MessageCatalog = {
       "value": "需要管理員重新新增才能加入。"
     }
   ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "可以隨時透過瀏覽頻道重新加入。"
+    }
+  ],
   "mobile.moreMenu.mute": [
     {
       "type": 0,

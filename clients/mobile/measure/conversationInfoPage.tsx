@@ -270,7 +270,7 @@ export function ConversationInfoPageSurface({which}: {which: string}): React.JSX
     case 'channel-leave':
       return (
         <Frame>
-          <ConversationInfoPage {...props({...CHANNEL_PROPS, confirmingLeave: true})} />
+          <ConversationInfoPage {...props({...CHANNEL_PROPS, confirmingLeave: true, leave: {pending: false, error: null, browseListed: true}})} />
         </Frame>
       );
     case 'mute-failure':

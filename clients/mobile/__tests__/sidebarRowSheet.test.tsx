@@ -96,7 +96,7 @@ function roster(selfRole: string) {
 
 const CHANNELS = [
   {id: 'ch-general', workspaceId: WS, kind: 'public', name: 'general', muted: false},
-  {id: 'ch-quiet', workspaceId: WS, kind: 'public', name: 'quiet', muted: true},
+  {id: 'ch-quiet', workspaceId: WS, kind: 'public', name: 'quiet', muted: true, browseListed: true},
   {id: 'ch-dm-human', workspaceId: WS, kind: 'dm', muted: false, memberIds: [SELF_ID, HUMAN_ID]},
 ];
 
@@ -556,6 +556,16 @@ describe('채널 나가기는 확인 단계를 지난다', () => {
     fireEvent.press(screen.getByTestId('channel-leave-cancel'));
     expect(screen.queryByTestId('channel-leave-confirm')).toBeNull();
     expect(sheetKeys()).toContain('leave');
+  });
+
+  it.each([
+    ['둘러보기에 보이는 채널', 'ch-quiet', 'mobile.moreMenu.leavePublicBrowse'],
+    ['보이는지 모르는 채널', 'ch-general', 'mobile.moreMenu.leavePublic'],
+  ] as const)('돌아오는 길을 채널에 맞게 말한다 — %s', async (_which, channel, key) => {
+    await mount();
+    longPress(`sidebar-row-channel:${channel}`);
+    fireEvent.press(menuRow('channel-sheet-leave', 'channel-sheet'));
+    expect(screen.getByTestId('channel-leave-confirm-detail')).toHaveTextContent(koFormat(key));
   });
 
   it('확인하면 내 멤버십을 지우고, 서버가 답한 뒤에 시트가 닫힌다', async () => {
