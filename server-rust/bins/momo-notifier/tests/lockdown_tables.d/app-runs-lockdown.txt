@@ -1,0 +1,6 @@
+# app-runs-lockdown (#8174; ADR-0238 D6): no role that logs in holds anything on either table, momo_app included.
+# The api goes through three definer functions; tests/app_runs_pg.rs (momo-server) checks who may run them.
+app_run_daily
+app_run_batch
+allow app_run_daily momo_app NONE
+allow app_run_batch momo_app NONE

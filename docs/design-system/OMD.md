@@ -1,7 +1,7 @@
 # OmD v2 운영 경계
 
 > `docs/design-system/README.md`가 오르트 구름의 **사람·리뷰 정본**이고,
-> `clients/web/src/design/tokens.css`가 웹 토큰의 **코드 정본**이다. 루트
+> `clients/web/src/design/tokens.css`가 웹 토큰의 **코드 정본**이다. 이 폴더의
 > `DESIGN.md`와 `.omd/system/*`는 이 둘을 OmD가 읽는 Core v2 형식으로 사상한
 > **비권위 mirror**다. OmD 채택은 정본 교체가 아니다.
 
@@ -25,7 +25,7 @@
 |---|---|---|
 | `tokens.css` · 폰 `tokens.ts` · 코어 토큰 | 실제 제품 값을 정의하고 테스트가 읽는 코드 정본 | DESIGN.md의 사본 값을 따라 자동 변경하지 않음 |
 | `docs/design-system/README.md` | 규칙, 근거, 강제 기제와 무검사 영역을 설명하는 정본 | OmD 내부 포맷을 정본으로 삼지 않음 |
-| 루트 `DESIGN.md` | 다른 도구에 붙여도 읽히는 Portable Core v2 mirror | 새 토큰·새 규칙·새 제품 사실을 발명하지 않음 |
+| `docs/design-system/DESIGN.md` | 다른 도구에 붙여도 읽히는 Portable Core v2 mirror | 새 토큰·새 규칙·새 제품 사실을 발명하지 않음 |
 | `.omd/system/*` | book용 구조화 토큰·대비·상태·결정과 무손실 migration ledger | canonical authority가 아님(`migration-candidate`, `non-authoritative`) |
 | `momo-design-taste` · `-web` | 표면을 웹/데스크톱 또는 폰 방언으로 라우팅하고 구현 문법을 정함 | OmD의 범용 취향으로 대체되지 않음 |
 | `design-review` | 오르트 구름과 실제 캡처를 근거로 최종 UI 리뷰(Blocker 0, High 0) | 같은 구현 컨텍스트에서 자기 리뷰하지 않음 |
@@ -55,7 +55,7 @@ manifest의 canonical은 `source-design-md`, source path는
 4. 아래 정적 검증을 다시 실행한다.
 
 ```bash
-omd design-md validate DESIGN.md
+omd design-md validate docs/design-system/DESIGN.md
 omd doctor --dir .
 scripts/design_preflight_web.sh
 ```

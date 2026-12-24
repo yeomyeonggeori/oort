@@ -80,6 +80,7 @@ async function frames(page: Page, count: number) {
 }
 
 interface ButtonStyleProbe {
+  /** 단추의 면 위에 얹힌 상태 겹(#8126: 머리 단추의 바탕은 늘 유리다). */
   bg: string;
   transform: string;
   cursor: string;
@@ -97,7 +98,7 @@ async function probeButton(page: Page): Promise<ButtonStyleProbe> {
     const box = start.getBoundingClientRect();
     const menuBox = menu.getBoundingClientRect();
     return {
-      bg: cs.backgroundColor,
+      bg: cs.backgroundImage,
       transform: cs.transform,
       cursor: cs.cursor,
       width: Math.round(box.width * 10) / 10,
@@ -140,14 +141,14 @@ describe("허들 머리 다시 읽는 동안 막힘 표시와 툴팁 까닭 (#65
 
             const tag = `[${rig.engine} ${scheme}]`;
 
-            // 1) 양성 대조(refreshing=false): rest는 투명, hover는 --surface-hover 채움, active는 축소.
+            // 1) 양성 대조(refreshing=false): rest는 투명한 겹, hover는 --surface-hover 겹, active는 축소.
             const settledRest = await probeButton(page);
-            expect(settledRest.bg, `${tag} settled rest bg`).toBe("rgba(0, 0, 0, 0)"); // design-preflight-allow: 계산된 배경이 투명한지 재는 단정(색 정의가 아니다)
+            expect(settledRest.bg, `${tag} settled rest bg`).toMatch(/^linear-gradient\((rgba\(0, 0, 0, 0\)), \1\)$/); // design-preflight-allow: 계산된 겹이 투명한지 재는 단정(색 정의가 아니다)
 
             await start.hover();
             await frames(page, 2);
             const settledHover = await probeButton(page);
-            expect(settledHover.bg, `${tag} settled hover bg paints`).not.toBe("rgba(0, 0, 0, 0)"); // design-preflight-allow: 계산된 배경이 투명한지 재는 단정(색 정의가 아니다)
+            expect(settledHover.bg, `${tag} settled hover bg paints`).not.toBe(settledRest.bg);
 
             const box = await start.boundingBox();
             expect(box).not.toBeNull();

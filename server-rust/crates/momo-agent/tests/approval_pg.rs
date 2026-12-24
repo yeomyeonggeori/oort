@@ -643,7 +643,7 @@ async fn t1_4_an_expired_approval_releases_the_agents_concurrency_gate() {
         .acquire()
         .await
         .expect("acquire a momo_notifier connection");
-    let due = momo_agent::approval::workspaces_with_overdue_approvals(&mut notifier_conn, 500)
+    let due = momo_agent::approval::workspaces_with_overdue_approvals(&mut notifier_conn, 500, 0)
         .await
         .expect("the notifier role must be able to scan for overdue approvals across tenants");
     drop(notifier_conn);
@@ -657,7 +657,7 @@ async fn t1_4_an_expired_approval_releases_the_agents_concurrency_gate() {
     let expired = with_tenant_tx(&app, workspace_id, move |conn| {
         Box::pin(async move {
             let candidates =
-                momo_agent::approval::overdue_approvals_in_tx(conn, workspace_id, 50).await?;
+                momo_agent::approval::overdue_approvals_in_tx(conn, workspace_id, 50, 0).await?;
             let mut count = 0usize;
             for candidate in candidates {
                 let approval = lock_approval_in_tx(conn, workspace_id, candidate.id)

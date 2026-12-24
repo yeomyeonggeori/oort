@@ -88,6 +88,8 @@ const HOSTED_SEAT_REQUESTS_COUNT_BATCH_LIMIT: i64 = 200;
 pub const INBOX_HOSTED_SEAT_REQUEST_KIND: &str = "hosted_seat_request";
 /// Team-memory admin notifications merged on the first page for full person sessions (#7381 AC6).
 const TEAM_MEMORY_NOTICES_LIMIT: i64 = 50;
+/// Confirmations shown on the first page (#8191); one screenful, like the approvals.
+const WORK_CONFIRMATIONS_LIMIT: i64 = 20;
 
 #[derive(Debug, Default, Deserialize)]
 pub struct InboxQuery {
@@ -270,6 +272,21 @@ pub struct EventSubscriptionNoticeDto {
     pub read_at: Option<String>,
 }
 
+/// 「내 확인 차례」 (ADR-0236 D10): a project's work item waiting for the caller's own confirmation. Counted
+/// from the open steps each time; nothing of it is an `inbox_item` row.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkConfirmationInboxDto {
+    pub number: i64,
+    pub title: String,
+    pub project_id: String,
+    pub project_name: String,
+    pub stage_name: String,
+    pub step_id: String,
+    /// The caller's own wait, told to nobody else.
+    pub requested_at: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxPageDto {
@@ -290,7 +307,8 @@ pub struct InboxPageDto {
     pub hosted_seat_requests_next_cursor: Option<String>,
     /// Actionable pending todo count for this full person session:
     /// pending `approval` rows + decidable pending `hosted_seat_request` rows
-    /// (1 per distinct request ID; zero addition from `mentionRenotify`).
+    /// (1 per distinct request ID; zero addition from `mentionRenotify`) + the work items waiting for the
+    /// caller's own confirmation.
     /// Always `0` for developer tokens / non-full sessions.
     pub todo_count: i64,
     /// First page of a full person session only (#7381 AC6); omitted when empty.
@@ -302,6 +320,10 @@ pub struct InboxPageDto {
     /// First page of a full person session only (ADR-0199 증보 3 R3 · R4, #7508); omitted when absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mention_renotify: Option<MentionRenotifyDto>,
+    /// First page of a full person session only, oldest first, one screenful (ADR-0236 D10); omitted when
+    /// empty. `todoCount` counts all of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub work_confirmations_pending: Vec<WorkConfirmationInboxDto>,
 }
 
 #[derive(Debug, Serialize)]
@@ -997,6 +1019,60 @@ fn inbox_unread_total(unread_items: i64, unread_notices: i64, is_person_session:
         .min(momo_messaging::INBOX_UNREAD_COUNT_CAP)
 }
 
+/// The open confirmations that are `member`'s to give, oldest first, and how many there are up to `budget`.
+/// Only of projects the member is in now and that are not archived: the others cannot be answered.
+async fn work_confirmations_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    with_rows: bool,
+    budget: i64,
+) -> Result<(Vec<WorkConfirmationInboxDto>, i64), DbError> {
+    let waiting = format!(
+        "FROM work_item_step s \
+         JOIN work_item w ON w.workspace_id = s.workspace_id AND w.id = s.work_item_id \
+         JOIN LATERAL (SELECT p.name {} AND p.id = s.project_id AND p.archived_at IS NULL) pr ON true \
+        WHERE s.workspace_id = $1 AND s.reviewer_member_id = $2 AND s.ended_at IS NULL \
+          AND s.actor = 'person'",
+        crate::routes::projects::visible_project_sql()
+    );
+    let count: i64 = sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM (SELECT 1 {waiting} LIMIT $3) counted"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(budget.max(0))
+    .fetch_one(&mut *conn)
+    .await?;
+    if !with_rows {
+        return Ok((Vec::new(), count));
+    }
+    let rows = sqlx::query(&format!(
+        "SELECT w.number, w.title, s.project_id, pr.name AS project_name, s.stage_name, s.id AS step_id, \
+                s.opened_at {waiting} ORDER BY s.opened_at, s.id LIMIT $3"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(WORK_CONFIRMATIONS_LIMIT)
+    .fetch_all(&mut *conn)
+    .await?;
+    let rows = rows
+        .iter()
+        .map(|row| {
+            Ok(WorkConfirmationInboxDto {
+                number: row.try_get("number")?,
+                title: row.try_get("title")?,
+                project_id: row.try_get::<Uuid, _>("project_id")?.to_string(),
+                project_name: row.try_get("project_name")?,
+                stage_name: row.try_get("stage_name")?,
+                step_id: row.try_get::<Uuid, _>("step_id")?.to_string(),
+                requested_at: iso(row.try_get("opened_at")?),
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
+    Ok((rows, count))
+}
+
 /// `GET /v1/workspaces/{ws}/inbox`
 ///
 /// **A developer token (ADR-0216 D4 · F17 · R11, #4660)** reads this page as its person,
@@ -1059,6 +1135,8 @@ pub async fn list(
     // ADR-0226 D10 · 증보 E6 (#7237) — stubs only, for every door that reads this page.
     let with_refs = state.message_refs_enabled;
     let access_layer_enabled = state.channel_access_layer_enabled;
+    // ADR-0236 D10 — a full person session only, and only where projects are on.
+    let counts_confirmations = is_full_person_session && state.projects_enabled;
 
     struct InboxListLoaded {
         page: momo_messaging::InboxPage,
@@ -1069,6 +1147,7 @@ pub async fn list(
         team_memory_notices: Vec<TeamMemoryAdminNoticeDto>,
         event_subscription_notices: Vec<EventSubscriptionNoticeDto>,
         mention_renotify: Option<MentionRenotifyDto>,
+        work_confirmations_pending: Vec<WorkConfirmationInboxDto>,
         unread_notices: i64,
     }
 
@@ -1138,8 +1217,21 @@ pub async fn list(
                 } else {
                     (Vec::new(), None, 0)
                 };
+                let (work_confirmations_pending, confirmations_count) = if counts_confirmations {
+                    work_confirmations_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        first_page,
+                        momo_messaging::INBOX_UNREAD_COUNT_CAP,
+                    )
+                    .await?
+                } else {
+                    (Vec::new(), 0)
+                };
                 let todo_count = pending_approvals_count
                     .saturating_add(seat_requests_count)
+                    .saturating_add(confirmations_count)
                     .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);
                 let team_memory_notices = if with_approvals {
                     list_team_memory_admin_notices_in_tx(
@@ -1195,6 +1287,7 @@ pub async fn list(
                     team_memory_notices,
                     event_subscription_notices,
                     mention_renotify,
+                    work_confirmations_pending,
                     unread_notices,
                 }))
             })
@@ -1210,6 +1303,7 @@ pub async fn list(
         team_memory_notices,
         event_subscription_notices,
         mention_renotify,
+        work_confirmations_pending,
         unread_notices,
     } = settle_db("inbox.list", outcome)?;
     let unread_count = inbox_unread_total(page.unread_count, unread_notices, is_person_session);
@@ -1224,6 +1318,7 @@ pub async fn list(
         team_memory_notices,
         event_subscription_notices,
         mention_renotify,
+        work_confirmations_pending,
     }))
 }
 
@@ -1606,6 +1701,7 @@ mod tests {
             team_memory_notices: Vec::new(),
             event_subscription_notices: Vec::new(),
             mention_renotify: None,
+            work_confirmations_pending: Vec::new(),
         };
         let page_wire = serde_json::to_value(&page).unwrap();
         assert_eq!(page_wire["todoCount"], 1);

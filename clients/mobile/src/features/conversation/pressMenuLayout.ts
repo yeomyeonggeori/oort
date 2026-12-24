@@ -5,6 +5,7 @@
 // 않아야 한다. 글을 움직이는 것은 위아래 어디에도 들어가지 않을 때뿐이고 모자란 만큼만이다. 화면보다 긴 글은 움직이지 않고 보이는 창만 줄인다.
 // =============================================================================
 
+import {MENU_PANEL_WIDTH} from '../../design/sheetModel';
 import {space} from '../../design/tokens';
 
 export const PRESS_MENU = {
@@ -14,8 +15,7 @@ export const PRESS_MENU = {
   stripPadX: space.xs,
   gap: space.sm,
   /** 메뉴: 폭 · 한 줄 · 머리(때) · 끝 여백 · 화면 가장자리. */
-  width: 226,
-  confirmWidth: 300,
+  width: MENU_PANEL_WIDTH,
   rowHeight: 46,
   caption: 32,
   end: 6,

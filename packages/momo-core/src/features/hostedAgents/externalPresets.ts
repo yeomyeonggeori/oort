@@ -71,9 +71,10 @@ export function numberedIdentitySeed(
   id: HostedPresetId,
   name: string,
   members: readonly { displayName: string; handle: string }[],
-  from = 1
+  from = 1,
+  handleBase?: string
 ): { displayName: string; handle: string; number: number } {
-  const handle = externalPresetSeed(id).handle || GENERIC_HANDLE;
+  const handle = handleBase ?? (externalPresetSeed(id).handle || GENERIC_HANDLE);
   const fold = (raw: string) => raw.trim().toLowerCase();
   const names = new Set(members.map((member) => fold(member.displayName)));
   const handles = new Set(members.map((member) => fold(member.handle)));

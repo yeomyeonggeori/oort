@@ -58,6 +58,7 @@ import { followOnReplyHint } from "@momo/core/features/timeline/threadFollow";
 import { ThreadFollowButton } from "./ThreadFollowButton";
 import { useThreadFollow } from "./useThreadFollow";
 import { holdScrollPosition, plainListHold, type ScrollHold } from "./scrollHold";
+import { useTalkChrome } from "./talkInsets";
 import { PendingRow } from "./PendingRow";
 import { stacksOnFailedAbove } from "./sendMark";
 import { useThreadSendRows } from "./useThreadSendRows";
@@ -112,6 +113,8 @@ type ThreadPanelProps = {
   signalHandlers?: HostSignalHandlers;
   /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
   signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
+  /** 보관된 채널의 스레드(#8100): 답글 칸이 서지 않고 줄은 읽기만 한다. */
+  readOnly?: boolean;
   onClose: () => void;
   isPlayEntrance?: (messageId: string) => boolean;
   onEntranceConsumed?: (messageId: string) => void;
@@ -194,6 +197,7 @@ function ThreadPanelFrame({
   realtime,
   onThreadRead,
   followable = true,
+  readOnly = false,
 }: ThreadPanelProps & { root: Message }) {
   const formatMessage = useFormatMessage();
   const closeLabel = formatMessage(CLOSE_LABEL_KEY);
@@ -201,6 +205,7 @@ function ThreadPanelFrame({
   const reduceMotion = useReducedMotion();
   const asideRef = useRef<HTMLElement>(null);
   const slideRef = useRef<HTMLDivElement>(null);
+  useTalkChrome(slideRef);
 
   useEffect(() => {
     if (isPresent) return;
@@ -592,8 +597,9 @@ function ThreadPanelFrame({
       >
       {/* 머리의 닫기는 채널 머리의 아이콘 단추와 같은 문법이다(#4878: 24px 맨 아이콘이던 것을 `.a-ibtn` 34px 둥근 사각 +
           아주 연한 선으로, 툴팁은 아래 — 머리 단추는 전부 공유 `Tooltip`을 입는다). */}
-      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
-        <h2 className="text-body font-semibold">{formatMessage("timeline.thread.title")}</h2>
+      {/* 대화 머리와 같은 머리다(`channel-head`, #8126): 넓은 창에서는 제목 알약과 유리 단추가 답글 위에 떠 있다. */}
+      <header className="channel-head flex items-center justify-between gap-2 py-2">
+        <h2 className="channel-head-pill text-body font-semibold">{formatMessage("timeline.thread.title")}</h2>
         <div className="flex items-center gap-2">
           {overlaysRoute ? <TryOnHeadSlot layer="pane-overlay" /> : null}
           {showFollow && (
@@ -624,7 +630,8 @@ function ThreadPanelFrame({
       <div
         ref={repliesScrollRef}
         // `timeline-scroller` (#5649): 브라우저 스크롤 앵커링을 끈다. 자리는 위 `scrollHold` 가 지킨다.
-        className="timeline-scroller min-h-0 flex-1 overflow-y-auto"
+        // `talk-bleed`: 넓은 창에서는 답글이 떠 있는 머리와 입력칸 뒤로 지나간다(대화 목록과 같은 규칙).
+        className="talk-bleed timeline-scroller min-h-0 flex-1 overflow-y-auto"
         data-message-scroll-container=""
       >
         <TimelineLiveRegionProvider>
@@ -649,6 +656,7 @@ function ThreadPanelFrame({
           startsGroup
           directory={directory}
           actions={rowActions(root)}
+          channelArchived={readOnly}
           onOpenWorkSession={onOpenWorkSession}
           onJumpToMessage={onJumpToMessage}
           signalHandlers={(() => {
@@ -721,6 +729,7 @@ function ThreadPanelFrame({
                 aboveMessageId={(index === 0 ? root : replies[index - 1])?.id}
                 directory={directory}
                 actions={rowActions(reply)}
+                channelArchived={readOnly}
                 onOpenWorkSession={onOpenWorkSession}
                 onJumpToMessage={onJumpToMessage}
                 signalHandlers={(() => {
@@ -799,7 +808,7 @@ function ThreadPanelFrame({
           to answer in it made 답글 a link to a transcript. Offered only where
           the surface is a conversation: the work session panel passes no
           `actions`, and its event log stays read-only. */}
-      {actions && (
+      {actions && !readOnly && (
         <ThreadComposer
           workspaceId={workspaceId}
           channelId={channelId}

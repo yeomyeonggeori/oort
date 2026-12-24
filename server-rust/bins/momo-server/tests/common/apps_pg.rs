@@ -132,9 +132,18 @@ pub struct ServerOptions {
     /// The OAuth authorization server's arms (ADR-0162 hosted, ADR-0216 D6 human-subject). The default is
     /// **both arms closed**, which is the default server.
     pub oauth: AgentPortOauthConfig,
+    /// `MOMO_PROJECTS_ENABLED` (ADR-0236). Off is the default server.
+    pub projects: bool,
+    /// App icon candidates (ADR-0240 D3). Off is the default server.
+    pub app_icons: bool,
 }
 
 impl ServerOptions {
+    pub fn with_projects(mut self) -> Self {
+        self.projects = true;
+        self
+    }
+
     pub fn hosted_open() -> Self {
         ServerOptions {
             hosted_delivery_enabled: true,
@@ -174,6 +183,8 @@ pub async fn start_server(pool: PgPool, options: ServerOptions) -> String {
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
     .with_settings(SettingsConfig::default())
+    .with_projects_enabled(options.projects)
+    .with_app_icons(options.app_icons)
     .with_cohosted(
         options.cohosted,
         std::sync::Arc::new(momo_provider_probe::GuardedProviderProbe::new(

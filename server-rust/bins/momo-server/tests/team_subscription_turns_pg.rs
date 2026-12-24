@@ -16,6 +16,7 @@
 //! | `ac4_waiting_turn_pre_execution_recheck_blocks_departed_lost_permission_and_archived_agent` | AC4 | remove `if !facts.requester_eligible` in `decide_pre_execution` (departure test turns red) |
 //! | `ac5_login_owner_departure_or_suspension_stops_runs_notifies_admins_and_reconnect_reopens` | AC5 | drop departure/suspend stop hook, omit admin notification, or fail to reopen after reconnect |
 //! | `ac6_personal_subscription_and_personal_agents_are_never_limited` | AC6 | apply team subscription turn limits to a classified personal agent |
+//! | `n8096_a_person_who_only_replied_never_spends_a_team_subscription_through_an_agent` | #8096 N5 | read the first person instead of `on_behalf_of_member_id` in the A2A subscription gate, or fill that column for a thread reply |
 //! | `rls_and_role_lockdown_enforced_across_workspaces` | 테넌트 격리 | drop FORCE RLS or `ws_isolation` on any of the 4 new tables |
 
 mod common;
@@ -582,6 +583,152 @@ async fn ac1_and_ac2_concurrency_turn_sharing_same_login_20_limit_and_other_logi
     .await;
     assert_eq!(run_count(&su, ws).await, before_21 + 2);
     assert!(latest_run_for(&su, ws, a3).await.is_some());
+}
+
+/// #8136 (ADR-0218 §22 R11): a run whose finished work waits on a hosted expression card gives its
+/// requester's turn back; a run parked on any other approval keeps it, because work follows the answer.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18+pgvector DB"]
+async fn a_finished_expression_card_gives_the_turn_back_and_any_other_approval_keeps_it() {
+    let _guard = test_lock().await;
+    let su = superuser_pool().await;
+    ensure_schema_and_roles();
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    sqlx::query("UPDATE outbox SET status = 'done' WHERE kind = 'agent_job' AND status IN ('pending','processing')")
+        .execute(&su)
+        .await
+        .expect("clear stale jobs");
+    let base = serve_state_with_connect_info(app_state(app.clone())).await;
+    let http = reqwest::Client::new();
+    let ws = seed_workspace(&su, "card").await;
+    let (owner, _) = seed_human(&su, ws, "owner", "owner").await;
+    let (alice, email) = seed_human(&su, ws, "member", "alice").await;
+    let ch = seed_channel(&su, ws, owner, &[owner, alice]).await;
+    let agent =
+        seed_team_subscription_agent(&su, ws, ch, owner, "painter", Some("openai-codex")).await;
+    let token = login(&http, &base, ws, &email).await;
+    let acquire = |run: Uuid| {
+        let app = app.clone();
+        async move {
+            with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+                    conn, ws, run,
+                ))
+            })
+            .await
+            .expect("recheck")
+        }
+    };
+    let live = || {
+        let app = app.clone();
+        async move {
+            with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(async move { momo_agent::live_run_count_in_tx(conn, ws, agent).await })
+            })
+            .await
+            .expect("live runs")
+        }
+    };
+
+    send_mention(&http, &base, &token, ws, ch, "painter", "first").await;
+    let first = latest_run_for(&su, ws, agent).await.expect("first run");
+    let claimed = claim_agent_job_batch(&worker, 10, 300)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(acquire(first).await, TeamSubscriptionStartVerdict::Acquired);
+    sqlx::query("UPDATE agent_run SET status = 'running' WHERE id = $1")
+        .bind(first)
+        .execute(&su)
+        .await
+        .expect("running");
+    sqlx::query("UPDATE outbox SET status = 'done' WHERE id = $1")
+        .bind(claimed[0].id)
+        .execute(&su)
+        .await
+        .expect("the first job is done");
+    send_mention(&http, &base, &token, ws, ch, "painter", "second").await;
+    let second = latest_run_for(&su, ws, agent).await.expect("second run");
+    assert_ne!(first, second);
+
+    // An ordinary approval: the first run has work left, so the second waits its turn.
+    let deadline = chrono::Utc::now() + chrono::Duration::hours(1);
+    with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            assert!(momo_agent::park_run_for_approval_in_tx(conn, first, deadline).await?);
+            Ok(())
+        })
+    })
+    .await
+    .expect("ordinary hold");
+    assert!(claim_agent_job_batch(&worker, 10, 300)
+        .await
+        .expect("claim")
+        .is_empty());
+    assert_eq!(acquire(second).await, TeamSubscriptionStartVerdict::Wait);
+    assert_eq!(live().await, 2);
+    // Past its deadline nobody can answer it any more: it holds nothing, closed or not (#8197).
+    let set_deadline = |interval: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query(
+                "UPDATE agent_run SET deadline_at = now() + $2::text::interval WHERE id = $1",
+            )
+            .bind(first)
+            .bind(interval)
+            .execute(&su)
+            .await
+            .expect("move the deadline");
+        }
+    };
+    set_deadline("-1 second").await;
+    assert_eq!(live().await, 1);
+    let lapsed = claim_agent_job_batch(&worker, 10, 300)
+        .await
+        .expect("claim");
+    assert_eq!(lapsed.len(), 1, "the lapsed hold does not keep the turn");
+    sqlx::query(
+        "UPDATE outbox SET status = 'pending', lease_owner = NULL, lease_acquired_at = NULL, \
+                lease_expires_at = NULL WHERE id = $1",
+    )
+    .bind(lapsed[0].id)
+    .execute(&su)
+    .await
+    .expect("hand the job back");
+    set_deadline("1 hour").await;
+    assert_eq!(acquire(second).await, TeamSubscriptionStartVerdict::Wait);
+
+    // The same run held on a finished card: the second starts at once.
+    sqlx::query("UPDATE agent_run SET status = 'running' WHERE id = $1")
+        .bind(first)
+        .execute(&su)
+        .await
+        .expect("running again");
+    with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            assert!(
+                momo_agent::run::park_finished_run_on_expression_card_in_tx(conn, first, deadline)
+                    .await?
+            );
+            Ok(())
+        })
+    })
+    .await
+    .expect("card hold");
+    assert_eq!(live().await, 1);
+    let claimed = claim_agent_job_batch(&worker, 10, 300)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 1, "the card does not hold the turn");
+    assert!(claimed[0]
+        .payload
+        .to_lowercase()
+        .contains(&second.to_string()));
+    assert_eq!(
+        acquire(second).await,
+        TeamSubscriptionStartVerdict::Acquired
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1639,5 +1786,106 @@ async fn rls_and_role_lockdown_enforced_across_workspaces() {
     assert!(
         worker_notif_err.is_err(),
         "momo_worker must be denied SELECT on team_subscription_admin_notification"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// #8096 (ADR-0222 증보 2026-12-23 N5): the audit row may name a person this gate may not read
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18+pgvector DB"]
+async fn n8096_a_person_who_only_replied_never_spends_a_team_subscription_through_an_agent() {
+    use momo_agent::{create_agent_run_in_tx, A2aLimits, NewAgentRun, RunTrigger};
+    use momo_agent_worker::a2a::{route_a2a_mentions_in_tx, A2aSend};
+
+    let _guard = test_lock().await;
+    let su = superuser_pool().await;
+    ensure_schema_and_roles();
+    let ws = seed_workspace(&su, "n8096").await;
+    let (owner, _) = seed_human(&su, ws, "owner", "owner").await;
+    let (teammate, _) = seed_human(&su, ws, "member", "teammate").await;
+    let ch = seed_channel(&su, ws, owner, &[owner, teammate]).await;
+    let caller = seed_team_subscription_agent(&su, ws, ch, owner, "caller", None).await;
+    let target = seed_team_subscription_agent(&su, ws, ch, owner, "target", None).await;
+    let worker = momo_worker_pool().await;
+
+    for (called_directly, delegated) in [(true, 1_usize), (false, 0)] {
+        let routing = with_tenant_tx(&worker, ws, move |conn| {
+            Box::pin(async move {
+                let asked = NewMessage::text(ch, teammate, "정리해 주세요");
+                let message_id = send_message_in_tx(conn, ws, asked).await?.message.id;
+                let trigger = if called_directly {
+                    RunTrigger::Mention {
+                        message_id,
+                        agent_member_id: caller,
+                    }
+                } else {
+                    RunTrigger::ThreadReply {
+                        message_id,
+                        agent_member_id: caller,
+                    }
+                };
+                let source = create_agent_run_in_tx(
+                    conn,
+                    ws,
+                    NewAgentRun {
+                        channel_id: ch,
+                        trigger,
+                        parent_run_id: None,
+                        max_steps: 50,
+                        depth: 0,
+                        input: json!({}),
+                    },
+                )
+                .await?;
+                let body = "@target 이어서 부탁해요";
+                let answer = NewMessage::text(ch, caller, body);
+                let answer = send_message_in_tx(conn, ws, answer).await?.message;
+                route_a2a_mentions_in_tx(
+                    conn,
+                    A2aSend {
+                        workspace_id: ws,
+                        channel_id: ch,
+                        message_id: answer.id,
+                        message_seq: answer.seq,
+                        root_id: None,
+                        author_agent_member_id: caller,
+                        source_run_id: source.id,
+                        body,
+                        hlc_ts: answer.hlc_ts,
+                        gateway_enabled: false,
+                        context_max_messages: 20,
+                        limits: A2aLimits::default(),
+                    },
+                )
+                .await
+            })
+        })
+        .await
+        .expect("route the answer");
+        assert_eq!(routing.delegated.len(), delegated, "{routing:?}");
+    }
+    let turns: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM team_subscription_turn WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(target)
+    .fetch_one(&su)
+    .await
+    .expect("count turns");
+    assert_eq!(turns, 1, "only the direct call took a turn");
+    let reason: String = sqlx::query_scalar(
+        "SELECT detail->>'reason' FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'agent.mention.skipped' AND subject_member_id = $2",
+    )
+    .bind(ws)
+    .bind(target)
+    .fetch_one(&su)
+    .await
+    .expect("the refusal");
+    assert_eq!(
+        reason, "a2a_source_run_unavailable",
+        "the person is in the channel, so it is this gate that refused"
     );
 }

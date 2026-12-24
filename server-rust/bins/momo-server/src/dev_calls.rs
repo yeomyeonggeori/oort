@@ -9,6 +9,14 @@ use uuid::Uuid;
 
 use crate::AppState;
 
+/// Never recorded: what this scope opens — leaving progress on a work item, taking one and handing it on (L20 ~
+/// L22 and their five tools). An admin reads a connection's recent calls down the ladder, and when — or how
+/// often — a person's tool was at work is that person's alone (ADR-0222 증보 K5 · ADR-0236 D8 「시각」). The
+/// table's own list of names (migrations 266 and 334) refuses them too.
+fn is_recorded(scope: &str) -> bool {
+    scope != momo_auth::SCOPE_DEV_WORK_REPORT
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CallResult {
     Success,
@@ -54,6 +62,7 @@ pub(crate) async fn route(
     if let Some(row) = DEV_ROUTE_TABLE
         .iter()
         .find(|r| r.method == method && r.template == template)
+        .filter(|r| is_recorded(r.scope))
     {
         let name = format!("{} {}", row.method, row.template);
         record(state, workspace, credential, &name, result).await;
@@ -66,6 +75,9 @@ pub(crate) async fn tool(
     tool: &'static momo_mcp::ToolDescriptor,
     result: CallResult,
 ) {
+    if !is_recorded(tool.required_scope) {
+        return;
+    }
     record(
         state,
         identity.workspace_id,
@@ -120,6 +132,70 @@ mod tests {
 
     use super::*;
 
+    /// ADR-0222 증보 K5 · ADR-0236 D8 「시각」: the rows and the tools that report, take and hand on work, and
+    /// nothing else.
+    #[test]
+    fn when_a_tool_was_at_work_is_never_recorded() {
+        let rows: Vec<&str> = DEV_ROUTE_TABLE
+            .iter()
+            .filter(|row| !is_recorded(row.scope))
+            .map(|row| row.template)
+            .collect();
+        let of_items = "/v1/workspaces/{ws}/work-items";
+        assert_eq!(
+            rows,
+            [
+                format!("{of_items}/{{number}}/report"),
+                format!("{of_items}/take"),
+                format!("{of_items}/{{number}}/hand-off")
+            ]
+        );
+        let tools: Vec<&str> = momo_mcp::human::HUMAN_TOOL_CATALOG
+            .iter()
+            .filter(|tool| !is_recorded(tool.required_scope))
+            .map(|tool| tool.name)
+            .collect();
+        assert_eq!(
+            tools,
+            [
+                "oort_me_work_start",
+                "oort_me_work_report",
+                "oort_me_work_link",
+                "oort_me_work_take",
+                "oort_me_work_hand_off"
+            ]
+        );
+    }
+
+    /// The table refuses a name it does not list, and a refused record is one warning in the log: the call itself is
+    /// answered. The work routes and tools came after 266 and no record of theirs was ever kept (#7453). So what the
+    /// code records and what the newest list takes are the same names.
+    #[test]
+    fn the_table_takes_exactly_the_names_that_are_recorded() {
+        let list =
+            include_str!("../../../../server/Migrations/334_dev_credential_call_work_names.sql");
+        let (_, list) = list.split_once("CHECK (name IN (").expect("the list");
+        let (list, _) = list.split_once("));").expect("its end");
+        let mut taken: Vec<&str> = list
+            .split(',')
+            .map(|name| name.trim().trim_matches('\''))
+            .collect();
+        taken.sort_unstable();
+
+        let routes = DEV_ROUTE_TABLE
+            .iter()
+            .filter(|row| is_recorded(row.scope))
+            .map(|row| format!("{} {}", row.method, row.template));
+        let tools = momo_mcp::human::HUMAN_TOOL_CATALOG
+            .iter()
+            .filter(|tool| is_recorded(tool.required_scope))
+            .map(|tool| tool.name.to_owned());
+        let mut recorded: Vec<String> = routes.chain(tools).collect();
+        recorded.sort_unstable();
+
+        assert_eq!(taken, recorded, "a new migration takes over the list");
+    }
+
     fn sample_identity(role: &str, scopes: &[&str]) -> DevIdentity {
         DevIdentity {
             token_id: Uuid::from_u128(1),
@@ -128,6 +204,7 @@ mod tests {
             form: DevForm::Card,
             scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
             channel_ids: None,
+            project_id: None,
             role: role.to_owned(),
             session_id: None,
             label: "card".to_owned(),

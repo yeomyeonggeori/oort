@@ -25,7 +25,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ROW_GLYPH_MAX_SCALE, Sentence, STACK_PILL_SCALE} from './atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, HOME_ICON_SIZE, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
 import {usePageSheetAction, usePageSheetKeyboard, usePageSheetScrollProps} from './PageSheet';
-import {cardPosition, cardRing, dividerIndent, type CardInset} from './sheetModel';
+import {cardPosition, cardRing, dividerIndent, menuPairLayout, type CardInset} from './sheetModel';
 import {useKeyboardAppearance, usePalette, useStyles, useTheme} from './theme';
 import {
   ds2Radius,
@@ -34,6 +34,8 @@ import {
   radius,
   SAFE_GUTTER,
   SHEET,
+  controlLook,
+  DANGER_DISABLED_OPACITY,
   space,
   TOUCH_TARGET,
   type Palette,
@@ -303,6 +305,7 @@ type RowAccessory = 'none' | 'chevron' | 'expand' | 'copy' | 'toggle';
  */
 export function ListRow({
   title,
+  titleNote,
   detail,
   detailTone = 'default',
   value,
@@ -324,6 +327,8 @@ export function ListRow({
   testID,
 }: {
   title: string;
+  /** 제목 바로 뒤에 이어 서는 흐린 말(단계 기록의 「정하기 → 넘김」). 넘치면 아래 줄로 내려간다. 낭독 이름에 들지 않으니 `accessibilityLabel` 을 함께 준다. */
+  titleNote?: React.ReactNode;
   /** 이름 아래 보조 줄(회색). */
   detail?: string;
   /** 보조 줄 강조 톤(예: 다시 알리기 까닭 `warn`). */
@@ -389,6 +394,13 @@ export function ListRow({
     : onPress && closesSheet
       ? () => afterClose(onPress)
       : onPress;
+  const titleText = (
+    <Text
+      lineBreakStrategyIOS="hangul-word"
+      style={[styles.rowTitle, tone === 'danger' && styles.rowTitleDanger]}>
+      {title}
+    </Text>
+  );
   const body = (
     <>
       {leading ? (
@@ -399,11 +411,12 @@ export function ListRow({
         </View>
       ) : null}
       <View style={styles.rowText}>
-        <Text
-          lineBreakStrategyIOS="hangul-word"
-          style={[styles.rowTitle, tone === 'danger' && styles.rowTitleDanger]}>
-          {title}
-        </Text>
+        {titleNote ? (
+          <View style={styles.rowTitleLine}>
+            {titleText}
+            {titleNote}
+          </View>
+        ) : titleText}
         {stackValue ? (
           <Text
             lineBreakStrategyIOS="hangul-word"
@@ -510,6 +523,7 @@ export function ChoiceRow({
   title,
   detail,
   selected,
+  many = false,
   leading,
   leadingWidth = SHEET.iconSlot,
   leadingAlign = 'first-line',
@@ -524,6 +538,8 @@ export function ChoiceRow({
   title: string;
   detail?: string;
   selected: boolean;
+  /** 여럿을 함께 고르는 목록이다. 모양은 같고 보조기술에 체크 칸으로 읽힌다. */
+  many?: boolean;
   /** 앞 표지(장식). 낭독에서 빠진다. */
   leading?: React.ReactNode;
   /** 앞 칸의 폭. 카드의 `inset`(숫자)과 같아야 구분선이 맞는다. */
@@ -547,12 +563,12 @@ export function ChoiceRow({
   const check = rowEndPlacement('check');
   return (
     <Pressable
-      accessibilityRole="radio"
+      accessibilityRole={many ? 'checkbox' : 'radio'}
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityHint={accessibilityHint}
       accessibilityLanguage={accessibilityLanguage}
       // `false` 를 넘기지 않는다 — Pressable 은 그것도 접근성 상태에 섞는다(옛 `GroupRow` 와 같은 관용구).
-      accessibilityState={disabled ? {selected, disabled: true} : {selected}}
+      accessibilityState={{...(many ? {checked: selected} : {selected}), ...(disabled ? {disabled: true} : null)}}
       disabled={disabled ? true : undefined}
       onPress={onPress}
       style={({pressed}) => [
@@ -706,7 +722,7 @@ export function ActionTileRow({children}: {children: React.ReactNode}): React.JS
 /**
  * 시트 안의 **확인 단계** — 되돌릴 수 없는 일(지우기·나가기) 앞의 한 번 더 (#4318).
  *
- * 카드(머리말 + 설명 + 실패 한 줄) 아래에 「취소」와 위험 단추가 한 줄로 선다. 두 시트(메시지 행동·대화 행 행동)에
+ * 카드(머리말 + 설명 + 실패 한 줄) 아래에 「취소」(보조)와 위험 단추(빨강 채움, 오른쪽)가 한 줄로 선다. 두 시트(메시지 행동·대화 행 행동)에
  * 같은 블록이 복사돼 있던 것을 부품으로 모았다 — 확인 단계는 #4458 이 더 만난다. 규칙:
  *   - **실패는 확인 단계 안에서 말한다**(`error`, 시트를 닫지 않는다). 토스트가 아니다. 새로 서면 보조기술이 읽어
  *     준다(iOS 는 `alert` 역할만으로는 나타날 때 낭독하지 않는다).
@@ -718,6 +734,22 @@ export function ActionTileRow({children}: {children: React.ReactNode}): React.JS
 export const CONFIRM_ARM_MS = 500;
 /** 판 안의 확인 단추가 위아래로 서는 글자 배율. 그 아래에서는 「지우는 중…」도 반쪽 폭에 한 줄로 들어간다. */
 const MENU_STACK_SCALE = 1.3;
+
+/** 폭을 반씩 나누는 두 단추(ADR-0189 증보 9). 나란하면 주 단추가 오른쪽 끝, 큰 글자에서 쌓이면 맨 위다. 낭독 차례도 같다. */
+export function ButtonPair({
+  secondary,
+  primary,
+}: {
+  secondary: React.ReactElement;
+  primary: React.ReactElement;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const stacked = useWindowDimensions().fontScale > MENU_STACK_SCALE;
+  const half = stacked ? undefined : styles.pairHalf;
+  const first = <View key="secondary" style={half}>{secondary}</View>;
+  const last = <View key="primary" style={half}>{primary}</View>;
+  return <View style={[styles.pair, stacked && styles.menuStack]}>{stacked ? [last, first] : [first, last]}</View>;
+}
 
 export function ConfirmStep({
   headline,
@@ -774,8 +806,8 @@ export function ConfirmStep({
   detailReserve?: readonly string[];
   cancelLabel?: string;
   /**
-   * 이미 떠 있는 판(꾹 누르기 메뉴) 안에 선다(#8126, 확정 시안 phone-ui-a). 판이 곧 카드라 카드를 한 겹 더 두지 않고, 단추는 테두리 없는 알약
-   * 둘이다. 큰 글자에서는 좁은 판에 나란히 들어가지 않아 위아래로 선다.
+   * 이미 선 판(꾹 누르기 메뉴 · 설정의 계정 카드) 안에 선다(#8126, 확정 시안 phone-ui-a). 판이 곧 카드라 카드를 한 겹 더 두지 않고, 단추는 다른 확인과
+   * 같은 알약 둘이다. 큰 글자에서, 그리고 말이 길어 좁은 판에 나란히 들어가지 않으면 위아래로 선다(`menuPairLayout`).
    */
   inMenu?: boolean;
   onCancel: () => void;
@@ -787,7 +819,10 @@ export function ConfirmStep({
   confirmTestID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const stacked = useWindowDimensions().fontScale > MENU_STACK_SCALE && inMenu;
+  const large = useWindowDimensions().fontScale > MENU_STACK_SCALE;
+  const pair = !inMenu ? 'halves' : large ? 'stacked' : menuPairLayout(cancelLabel, [confirmLabel, pendingLabel]);
+  const stacked = pair === 'stacked';
+  const shape = stacked ? styles.menuStackButton : pair === 'natural' ? styles.menuNaturalButton : null;
   // 후보 글의 실제 높이(후보마다 하나) 가운데 가장 큰 값 — 설명 글의 최소 높이(#5903).
   const reserveHeights = useRef<Record<number, number>>({});
   const [reserveHeight, setReserveHeight] = useState(0);
@@ -810,6 +845,45 @@ export function ConfirmStep({
     if (error) AccessibilityInfo.announceForAccessibility(error);
   }, [error]);
   const Frame = inMenu ? View : GroupCard;
+  const cancel = (
+    <Pressable
+      key="cancel"
+      accessibilityRole="button"
+      accessibilityLabel={cancelLabel}
+      accessibilityState={cancelDisabled ? {disabled: true} : undefined}
+      disabled={cancelDisabled}
+      onPress={onCancel}
+      style={({pressed}) => [
+        styles.secondary,
+        shape,
+        pressed && styles.confirmPressed,
+        cancelDisabled && styles.rowDisabled,
+      ]}
+      testID={cancelTestID}>
+      <Sentence style={styles.secondaryLabel}>{cancelLabel}</Sentence>
+    </Pressable>
+  );
+  const destructive = (
+    <Pressable
+      key="confirm"
+      accessibilityRole="button"
+      // 진행 중에는 보이는 낱말(「나가는 중…」)을 읽는다(#5903 M2) — 눈과 낭독이 같은 말을 한다.
+      accessibilityLabel={pending ? pendingLabel : confirmLabel}
+      accessibilityState={{busy: pending, disabled: pending || confirmDisabled}}
+      disabled={pending || confirmDisabled}
+      onPress={() => {
+        if (armed) onConfirm();
+      }}
+      style={({pressed}) => [
+        styles.destructive,
+        shape,
+        pressed && styles.confirmPressed,
+        confirmDisabled && !pending && styles.destructiveLocked,
+      ]}
+      testID={confirmTestID}>
+      <Sentence style={styles.destructiveLabel}>{pending ? pendingLabel : confirmLabel}</Sentence>
+    </Pressable>
+  );
   return (
     <>
       <Frame testID={testID}>
@@ -851,42 +925,11 @@ export function ConfirmStep({
           ) : null}
         </View>
       </Frame>
-      <View style={[styles.confirmRow, inMenu && styles.menuRow, stacked && styles.menuStack]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={cancelLabel}
-          accessibilityState={cancelDisabled ? {disabled: true} : undefined}
-          disabled={cancelDisabled}
-          onPress={onCancel}
-          style={({pressed}) => [
-            styles.secondary,
-            inMenu && styles.menuSecondary,
-            stacked && styles.menuStackButton,
-            pressed && styles.confirmPressed,
-            cancelDisabled && styles.rowDisabled,
-          ]}
-          testID={cancelTestID}>
-          <Sentence style={styles.secondaryLabel}>{cancelLabel}</Sentence>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          // 진행 중에는 보이는 낱말(「나가는 중…」)을 읽는다(#5903 M2) — 눈과 낭독이 같은 말을 한다.
-          accessibilityLabel={pending ? pendingLabel : confirmLabel}
-          accessibilityState={{busy: pending, disabled: pending || confirmDisabled}}
-          disabled={pending || confirmDisabled}
-          onPress={() => {
-            if (armed) onConfirm();
-          }}
-          style={({pressed}) => [
-            styles.destructive,
-            inMenu && styles.menuDestructive,
-            stacked && styles.menuStackButton,
-            pressed && styles.confirmPressed,
-            confirmDisabled && !pending && styles.rowDisabled,
-          ]}
-          testID={confirmTestID}>
-          <Sentence style={[styles.destructiveLabel, inMenu && styles.menuDestructiveLabel]}>{pending ? pendingLabel : confirmLabel}</Sentence>
-        </Pressable>
+      {/* 나란하면 위험 단추가 오른쪽 끝, 쌓이면 맨 위다. 낭독 차례도 같다(ADR-0189 증보 9). */}
+      <View
+        style={[styles.confirmRow, inMenu && styles.menuRow, stacked && styles.menuStack]}
+        testID={testID ? `${testID}-actions` : undefined}>
+        {stacked ? [destructive, cancel] : [cancel, destructive]}
       </View>
     </>
   );
@@ -1050,6 +1093,7 @@ const buildStyles = (color: Palette) =>
     },
     rowEmoji: {fontSize: font.heading, lineHeight: line.heading, textAlign: 'center'},
     rowText: {flex: 1},
+    rowTitleLine: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm},
     rowTitle: {fontSize: font.body, lineHeight: line.body, color: color.text},
     rowTitleDanger: {color: color.danger, fontWeight: '600'},
     // 라디오 행(`ChoiceRow`): 고른 줄은 강조색 + 굵게(✓ 와 함께 세 신호).
@@ -1169,9 +1213,10 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
       // r6-M2: 라벨이 테두리에 붙지 않게 가로 여백을 준다(큰 글씨에서 두 줄이 될 때).
       paddingHorizontal: space.sm,
-      borderRadius: radius.md,
+      borderRadius: radius.pill,
       borderWidth: 1,
-      borderColor: color.border,
+      borderColor: controlLook(color).line,
+      backgroundColor: controlLook(color).fill,
     },
     // r6-M2: `Sentence`(hangul-word)라 AX5 에서 「채널 나 / 가기」가 아니라 「채널 / 나가기」로 어절 단위로 접는다.
     secondaryLabel: {fontSize: font.label, color: color.text, fontWeight: '600', textAlign: 'center'},
@@ -1181,21 +1226,23 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: space.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: color.dangerBorder,
-      backgroundColor: color.dangerSurface,
+      borderRadius: radius.pill,
+      backgroundColor: color.dangerFill,
     },
-    destructiveLabel: {fontSize: font.label, color: color.danger, fontWeight: '700', textAlign: 'center'},
+    // 채움과 낱말이 함께 흐려져도 낱말 대비 3:1 을 지킨다(`DangerButton` 의 잠김과 같은 값).
+    destructiveLocked: {opacity: DANGER_DISABLED_OPACITY},
+    destructiveLabel: {fontSize: font.label, color: color.onDangerFill, fontWeight: '600', textAlign: 'center'},
     confirmPressed: {opacity: 0.6},
     // 판 안의 확인(`inMenu`): 여백은 메뉴 줄의 글자 열(`space.lg`)에 맞춘다.
     menuBody: {gap: space.xs, paddingHorizontal: space.lg, paddingTop: space.lg},
     menuRow: {paddingHorizontal: space.md, paddingBottom: space.md},
     menuStack: {flexDirection: 'column'},
+    pair: {flexDirection: 'row', gap: space.sm},
+    // 한쪽 낱말만 두 줄로 접혀도(「Request changes」) 두 단추의 가운데가 맞는다.
+    pairHalf: {flex: 1, alignSelf: 'center'},
     menuStackButton: {flex: 0, paddingVertical: space.sm},
-    menuSecondary: {borderWidth: 0, borderRadius: radius.pill, backgroundColor: color.surfaceMuted},
-    menuDestructive: {borderWidth: 0, borderRadius: radius.pill, backgroundColor: color.dangerFill},
-    menuDestructiveLabel: {color: color.onDangerFill},
+    // 제 글자 폭에서 시작해 남는 자리만 나눈다.
+    menuNaturalButton: {flex: 0, flexGrow: 1, flexShrink: 1},
     scrollContent: {
       paddingHorizontal: SAFE_GUTTER,
       // 머리 줄 아래 숨 쉴 틈 — 원 아래 끝에서 첫 내용까지 6 + 12 = 18(`SHEET.bodyTop`).

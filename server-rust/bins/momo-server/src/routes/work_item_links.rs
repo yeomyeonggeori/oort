@@ -41,8 +41,8 @@ use crate::routes::shared::{agent_tenant_tx, epoch_ms, workspace_scope, DbReject
 use crate::routes::work_item_events::{enforce_durable_event_cap_in_tx, record_link_event_in_tx};
 use crate::routes::work_item_handoffs::settle_work_item_db;
 use crate::routes::work_items::{
-    emit_work_item_changed_frame_in_tx, parse_number, person_session, visible_item_in_tx,
-    HUMAN_ONLY, NOT_FOUND,
+    emit_work_item_changed_frame_in_tx, item_for_write_in_tx, parse_number, person_session,
+    visible_item_in_tx, Reach, HUMAN_ONLY, NOT_FOUND,
 };
 use crate::AppState;
 
@@ -59,15 +59,23 @@ const AGENT_DETACH_FORBIDDEN: &str = "an agent detaches only its own unconfirmed
 const LINK_NOT_FOUND: &str = "link not found";
 pub const CODE_LINK_EXISTS: &str = "work_item_link_exists";
 const URL_MAX_CHARS: usize = 512;
+/// Links coding tools attached that one item holds at a time (ADR-0222 증보 K5 [추정]). A report writes no progress
+/// row, so the log's cap does not count them, and the link list is read whole.
+pub const MAX_TOOL_LINKS_PER_ITEM: i64 = 50;
+/// 409: the item holds [`MAX_TOOL_LINKS_PER_ITEM`] of them.
+pub const CODE_TOOL_LINKS_FULL: &str = "work_item_tool_links_full";
 
 /// The one predicate for 「this link may move the item's server signal」 (ADR-0222 데이터 계약 「링크」):
-/// a person attached it, or a person confirmed it.
-pub const COUNTS_FOR_SIGNAL: &str =
-    "(l.attached_by_kind = 'human' OR l.confirmed_by_member_id IS NOT NULL)";
+/// a person attached it in the app, or a person confirmed it. A link a person's own coding tool
+/// attached (`attached_via = 'dev'`, #8080 K5) waits for the confirmation like an agent's.
+/// [`link_dto`] answers the same question for one row.
+pub const COUNTS_FOR_SIGNAL: &str = "((l.attached_by_kind = 'human' AND l.attached_via IS NULL) \
+      OR l.confirmed_by_member_id IS NOT NULL)";
 
 const LINK_COLUMNS: &str =
     "l.id, l.system, l.kind, l.url, l.attached_by_kind, l.attached_by_member_id, \
-    l.confirmed_by_member_id, l.confirmed_at, l.state, l.state_origin, l.state_at, l.created_at";
+    l.confirmed_by_member_id, l.confirmed_at, l.state, l.state_origin, l.state_at, l.created_at, \
+    l.attached_via";
 
 const LINK_STATES: [&str; 7] = [
     "open",
@@ -99,6 +107,10 @@ pub struct WorkItemLinkDto {
     /// `human` | `agent` — an agent's link shows as 「에이전트가 붙인 링크」.
     pub attached_by_kind: String,
     pub attached_by_member_id: String,
+    /// `dev` = the person's own coding tool attached it; shown as 「에이전트가 붙인 링크」 until a person
+    /// confirms it in the app (#8080, ADR-0222 증보 K5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attached_via: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub confirmed_by_member_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -112,7 +124,10 @@ pub struct WorkItemLinkDto {
     pub state_at_ms: Option<i64>,
     /// The server's answer to 「does this link move the item's signal」 ([`COUNTS_FOR_SIGNAL`]).
     pub counts_for_signal: bool,
-    pub created_at_ms: i64,
+    /// Left out of a coding tool's link for everyone but the person whose tool it is: when it was
+    /// attached says when that person was at work (#8080, ADR-0222 증보 K5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
 }
 
 /// The item's link signal: the latest status among links that count ([`COUNTS_FOR_SIGNAL`]).
@@ -237,9 +252,10 @@ type LinkRow = (
     Option<String>,
     Option<DateTime<Utc>>,
     DateTime<Utc>,
+    Option<String>,
 );
 
-fn link_dto(row: LinkRow) -> WorkItemLinkDto {
+fn link_dto(row: LinkRow, viewer: Uuid) -> WorkItemLinkDto {
     let (
         id,
         system,
@@ -253,8 +269,10 @@ fn link_dto(row: LinkRow) -> WorkItemLinkDto {
         origin,
         state_at,
         created,
+        via,
     ) = row;
-    let counts_for_signal = by_kind == "human" || confirmed_by.is_some();
+    let counts_for_signal = (by_kind == "human" && via.is_none()) || confirmed_by.is_some();
+    let sees_when = via.is_none() || by == viewer;
     WorkItemLinkDto {
         id: id.to_string(),
         system,
@@ -262,13 +280,14 @@ fn link_dto(row: LinkRow) -> WorkItemLinkDto {
         url,
         attached_by_kind: by_kind,
         attached_by_member_id: by.to_string(),
+        attached_via: via,
         confirmed_by_member_id: confirmed_by.map(|id| id.to_string()),
         confirmed_at_ms: confirmed_at.map(epoch_ms),
         state,
         state_origin: origin,
         state_at_ms: state_at.map(epoch_ms),
         counts_for_signal,
-        created_at_ms: epoch_ms(created),
+        created_at_ms: sees_when.then(|| epoch_ms(created)),
     }
 }
 
@@ -280,6 +299,55 @@ fn link_signal(rows: &[(Uuid, String, String)]) -> Option<WorkItemLinkSignalDto>
             state: state.clone(),
             state_origin: origin.clone(),
         })
+}
+
+/// Whether attaching `link` would put the item past [`MAX_TOOL_LINKS_PER_ITEM`]. A URL the item already holds adds
+/// none. The caller holds the item's row lock, so no other report attaches in between.
+pub(crate) async fn tool_links_full_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    link: &ParsedLink,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT count(*) FILTER (WHERE attached_via = 'dev') >= $4 \
+                AND NOT COALESCE(bool_or(url = $3), false) \
+           FROM work_item_link \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND detached_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .bind(&link.url)
+    .bind(MAX_TOOL_LINKS_PER_ITEM)
+    .fetch_one(&mut *conn)
+    .await
+}
+
+/// The link of a report (#8080, ADR-0222 증보 K5): attached as the person, by way of their connection.
+/// `None` when the URL is already on the item — the report goes on without it. No progress row: when a
+/// tool attached a link is the person's own, and the confirmation in the app writes one.
+pub(crate) async fn attach_reported_link_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    author: Uuid,
+    link: &ParsedLink,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO work_item_link (workspace_id, work_item_id, system, kind, url, \
+                attached_by_kind, attached_by_member_id, attached_via) \
+         VALUES ($1, $2, $3, $4, $5, 'human', $6, 'dev') \
+         ON CONFLICT (workspace_id, work_item_id, url) WHERE detached_at IS NULL DO NOTHING \
+         RETURNING id",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .bind(link.system)
+    .bind(link.kind)
+    .bind(&link.url)
+    .bind(author)
+    .fetch_optional(&mut *conn)
+    .await
 }
 
 async fn load_link_in_tx(
@@ -312,15 +380,16 @@ fn caller_is_agent(
     }
 }
 
-/// The visible item for a writer: a non-guest person, or the item's doer agent.
-/// `(item id, number, home channel)`.
+/// The visible item for a writer: a non-guest person, or the item's doer agent. An agent reaches no item
+/// of a project, whatever its doer column says (ADR-0236 D4). `(item id, number)`.
 async fn writable_item_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    reach: Reach<'_>,
     caller: Uuid,
     is_agent: bool,
     number: i64,
-) -> DbRejectable<(Uuid, i64, Uuid)> {
+) -> DbRejectable<(Uuid, i64)> {
     if !is_agent {
         match momo_auth::active_workspace_role(conn, workspace_id, caller).await? {
             Some(momo_auth::WorkspaceRole::Guest) => {
@@ -330,13 +399,24 @@ async fn writable_item_in_tx(
             Some(_) => {}
         }
     }
-    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, true).await? else {
-        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    let item = match item_for_write_in_tx(conn, workspace_id, reach, caller, number).await? {
+        Ok(item) => item,
+        Err(refusal) => return Ok(Err(refusal)),
     };
     if is_agent && item.6 != Some(caller) {
         return Ok(Err(ApiError::forbidden(AGENT_NOT_DOER)));
     }
-    Ok(Ok((item.0, item.1, item.3)))
+    Ok(Ok((item.0, item.1)))
+}
+
+fn path_reach(state: &AppState, is_agent: bool) -> Reach<'static> {
+    if is_agent {
+        Reach::Agent
+    } else {
+        Reach::App {
+            projects: state.projects_enabled,
+        }
+    }
 }
 
 fn path_origin(is_agent: bool) -> EventOrigin {
@@ -358,12 +438,13 @@ pub async fn list(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let viewer = principal.member_id;
+    let reach = path_reach(&state, false);
     let response = settle_work_item_db(
         "work_item_links.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let Some(item) =
-                    visible_item_in_tx(conn, workspace_id, viewer, number, false).await?
+                    visible_item_in_tx(conn, workspace_id, reach, viewer, number).await?
                 else {
                     return Ok(Err(ApiError::not_found(NOT_FOUND)));
                 };
@@ -389,7 +470,7 @@ pub async fn list(
                     .fetch_all(&mut *conn)
                     .await?;
                 Ok(Ok(WorkItemLinkListResponse {
-                    links: rows.into_iter().map(link_dto).collect(),
+                    links: rows.into_iter().map(|row| link_dto(row, viewer)).collect(),
                     signal: link_signal(&signal_rows),
                 }))
             })
@@ -423,12 +504,13 @@ pub async fn attach(
         ),
     };
     let caller = principal.member_id;
+    let reach = path_reach(&state, is_agent);
     let link = settle_work_item_db(
         "work_item_links.attach",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let (item_id, item_number, home) =
-                    match writable_item_in_tx(conn, workspace_id, caller, is_agent, number).await? {
+                let (item_id, item_number) =
+                    match writable_item_in_tx(conn, workspace_id, reach, caller, is_agent, number).await? {
                         Ok(item) => item,
                         Err(refusal) => return Ok(Err(refusal)),
                     };
@@ -468,15 +550,14 @@ pub async fn attach(
                     )));
                 };
                 let recorded = record_link_event_in_tx(
-                    conn, workspace_id, item_id, item_number, home, origin, caller, "link_attached", row.0,
+                    conn, workspace_id, item_id, item_number, origin, caller, "link_attached", row.0,
                 )
                 .await?;
                 if let Err(refusal) = recorded {
                     return Ok(Err(refusal));
                 }
-                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
-                    .await?;
-                Ok(Ok(link_dto(row)))
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item_number).await?;
+                Ok(Ok(link_dto(row, caller)))
             })
         })
         .await,
@@ -497,12 +578,15 @@ pub async fn confirm(
     let number = parse_number(&number)?;
     let link_id = Uuid::parse_str(&link).map_err(|_| ApiError::not_found(LINK_NOT_FOUND))?;
     let caller = principal.member_id;
+    let reach = path_reach(&state, false);
     let link = settle_work_item_db(
         "work_item_links.confirm",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let (item_id, item_number, home) =
-                    match writable_item_in_tx(conn, workspace_id, caller, false, number).await? {
+                let (item_id, item_number) =
+                    match writable_item_in_tx(conn, workspace_id, reach, caller, false, number)
+                        .await?
+                    {
                         Ok(item) => item,
                         Err(refusal) => return Ok(Err(refusal)),
                     };
@@ -511,7 +595,7 @@ pub async fn confirm(
                     return Ok(Err(ApiError::not_found(LINK_NOT_FOUND)));
                 };
                 if current.6.is_some() {
-                    return Ok(Ok(link_dto(current)));
+                    return Ok(Ok(link_dto(current, caller)));
                 }
                 if let Err(refusal) = enforce_durable_event_cap_in_tx(
                     conn,
@@ -538,7 +622,6 @@ pub async fn confirm(
                     workspace_id,
                     item_id,
                     item_number,
-                    home,
                     EventOrigin::Server,
                     caller,
                     "link_confirmed",
@@ -548,12 +631,12 @@ pub async fn confirm(
                 if let Err(refusal) = recorded {
                     return Ok(Err(refusal));
                 }
-                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item_number)
                     .await?;
                 let row = load_link_in_tx(conn, workspace_id, item_id, link_id)
                     .await?
                     .ok_or(sqlx::Error::RowNotFound)?;
-                Ok(Ok(link_dto(row)))
+                Ok(Ok(link_dto(row, caller)))
             })
         })
         .await,
@@ -573,22 +656,18 @@ pub async fn detach(
     let number = parse_number(&number)?;
     let link_id = Uuid::parse_str(&link).map_err(|_| ApiError::not_found(LINK_NOT_FOUND))?;
     let caller = principal.member_id;
+    let reach = path_reach(&state, is_agent);
     settle_work_item_db(
         "work_item_links.detach",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let (item_id, item_number, home) = match writable_item_in_tx(
-                    conn,
-                    workspace_id,
-                    caller,
-                    is_agent,
-                    number,
-                )
-                .await?
-                {
-                    Ok(item) => item,
-                    Err(refusal) => return Ok(Err(refusal)),
-                };
+                let (item_id, item_number) =
+                    match writable_item_in_tx(conn, workspace_id, reach, caller, is_agent, number)
+                        .await?
+                    {
+                        Ok(item) => item,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
                 let Some(current) = load_link_in_tx(conn, workspace_id, item_id, link_id).await?
                 else {
                     return Ok(Err(ApiError::not_found(LINK_NOT_FOUND)));
@@ -617,7 +696,6 @@ pub async fn detach(
                     workspace_id,
                     item_id,
                     item_number,
-                    home,
                     origin,
                     caller,
                     "link_detached",
@@ -627,7 +705,7 @@ pub async fn detach(
                 if let Err(refusal) = recorded {
                     return Ok(Err(refusal));
                 }
-                emit_work_item_changed_frame_in_tx(conn, workspace_id, home, item_id, item_number)
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item_id, item_number)
                     .await?;
                 Ok(Ok(()))
             })
@@ -754,7 +832,7 @@ mod tests {
 
     #[test]
     fn the_signal_predicate_names_a_person() {
-        assert!(COUNTS_FOR_SIGNAL.contains("attached_by_kind = 'human'"));
+        assert!(COUNTS_FOR_SIGNAL.contains("attached_by_kind = 'human' AND l.attached_via IS NULL"));
         assert!(COUNTS_FOR_SIGNAL.contains("confirmed_by_member_id IS NOT NULL"));
     }
 }

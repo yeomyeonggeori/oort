@@ -38,6 +38,7 @@ import { useSettledApproval } from "@/features/timeline/settledApprovals";
 import {
   filterMailbox,
   mailboxCounts,
+  mailboxFilterHasTasks,
   mailboxFilterLabelKey,
   parseMailboxFilter,
   type MailboxEntry,
@@ -63,6 +64,9 @@ import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
 import { useNeedsMe } from "./useNeedsMe";
+import { useWorkConfirmations } from "./useWorkConfirmations";
+import { useWorkConfirmMoves } from "./workConfirmMoves";
+import { WorkConfirmSection } from "./WorkConfirmSection";
 import { MailboxList } from "./MailboxList";
 import { InboxDetail } from "./InboxDetail";
 import {
@@ -497,6 +501,20 @@ export function InboxRoute() {
     filter === "task" || filter === "all" ? projectedSignals : [];
   const hasVisibleSignals = visibleSignals.length > 0;
 
+  // 내 확인을 기다리는 업무(#8202)는 승인처럼 처리할 일이 섞이는 탭에 선다.
+  const confirmations = useWorkConfirmations();
+  const confirmationsHere = mailboxFilterHasTasks(filter);
+  const visibleConfirmations = confirmationsHere ? confirmations.rows : [];
+  const settledConfirmation = useCallback((text: string) => setNote({ tone: "neutral", text }), []);
+  const confirmMoves = useWorkConfirmMoves(confirmations.rows, settledConfirmation);
+  const focusList = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const pane = listPaneRef.current;
+      (pane?.querySelector<HTMLElement>("[data-mailbox-row]") ?? pane)?.focus();
+    });
+  }, []);
+
   const canShowTeamMemoryNotices = canShowWebTeamMemoryNotices({
     teamMemoryProvided: isSurfaceProvided("teamMemory"),
     directoryReady: context.rosterReady ?? false,
@@ -582,11 +600,15 @@ export function InboxRoute() {
     shown.length > 0 ||
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
-    hasVisibleTeamMemoryNotices;
+    hasVisibleTeamMemoryNotices ||
+    visibleConfirmations.length > 0;
+  // 아직 모르거나 읽지 못한 것을 「비어 있어요」라고 하지 않는다.
+  const loadingRows = mailbox.isLoading || (confirmationsHere && confirmations.isPending);
+  const failedRows = mailbox.error || (confirmationsHere && confirmations.isError);
   const state =
-    mailbox.isLoading && !hasVisibleItems
+    loadingRows && !hasVisibleItems
       ? "loading"
-      : mailbox.error && !hasVisibleItems
+      : failedRows && !hasVisibleItems
         ? "error"
         : !hasVisibleItems
           ? "empty"
@@ -711,10 +733,13 @@ export function InboxRoute() {
                 <LoadFailureBox
                   titleKey={CONNECTION_KEYS.loadInboxTitle}
                   cause={loadCauseOf(mailbox.failure)}
-                  onRetry={mailbox.refetch}
+                  onRetry={() => {
+                    mailbox.refetch();
+                    if (confirmations.isError) confirmations.refetch();
+                  }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals ? (
+              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals && visibleConfirmations.length === 0 ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -821,6 +846,14 @@ export function InboxRoute() {
                           </section>
                         );
                       })()}
+                      {visibleConfirmations.length > 0 && (
+                        <WorkConfirmSection
+                          rows={visibleConfirmations}
+                          directory={context.directory}
+                          moves={confirmMoves}
+                          onLeft={focusList}
+                        />
+                      )}
                       {hasVisibleTeamMemoryNotices && (
                         <TeamMemoryNoticesSection
                           notices={visibleTeamMemoryNotices}
@@ -931,7 +964,9 @@ export function InboxRoute() {
         </span>
       </Link>
 
-      <footer className="safe-area-bottom flex flex-wrap items-center gap-3 border-t border-line px-4 py-2">
+      {/* 안전 영역은 바깥 칸이, 여백은 안쪽 칸이 진다. 한 칸에 함께 두면 폰 폭에서 안전 영역(0일 때도)이 아래 여백을 덮어 단추가 화면 끝에 붙었다. */}
+      <footer className="safe-area-bottom border-t border-line">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-2">
         {isServer ? (
           confirmingAll ? (
             <>
@@ -941,18 +976,18 @@ export function InboxRoute() {
               {/* 누른 버튼이 확인 줄로 바뀌므로 포커스를 확인 버튼으로 옮긴다. */}
               <Button
                 size="sm"
+                variant="ghost"
+                onClick={() => setConfirmingAll(false)}
+              >
+                {formatMessage("common.action.cancel")}
+              </Button>
+              <Button
+                size="sm"
                 onClick={markAllRead}
                 autoFocus
                 data-testid="mark-all-confirm"
               >
                 {formatMessage("inbox.action.markRead")}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setConfirmingAll(false)}
-              >
-                {formatMessage("common.action.cancel")}
               </Button>
             </>
           ) : filter === "task" || filter === "reminders" ? null : (
@@ -971,15 +1006,15 @@ export function InboxRoute() {
             <span className="text-meta text-ink">
               {formatMessage("inbox.markAll.mentionsConfirm", { count: mentionCount })}
             </span>
-            <Button size="sm" onClick={markAllRead} data-testid="mark-all-confirm">
-              {formatMessage("inbox.action.markRead")}
-            </Button>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setConfirmingAll(false)}
             >
               {formatMessage("common.action.cancel")}
+            </Button>
+            <Button size="sm" onClick={markAllRead} data-testid="mark-all-confirm">
+              {formatMessage("inbox.action.markRead")}
             </Button>
           </>
         ) : (
@@ -1003,6 +1038,7 @@ export function InboxRoute() {
         >
           {formatMessage("inbox.action.notificationRules")}
         </Link>
+        </div>
       </footer>
     </div>
   );

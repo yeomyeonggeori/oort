@@ -155,7 +155,6 @@ const PRESSABLE_CEILING: Readonly<Counts> = {
   'features/ade': 3,
   'features/agents': 9,
   'features/aiConnect': 2,
-  'features/appUpdate': 1,
   'features/attachments': 24,
   'features/connection': 1,
   // #6838: 보내지 못한 글의 말풍선 옆 아이콘(연필 포함) · 눌러 이유를 펼치는 말풍선 · 알약의 「모두 지우기」(owner 확정 2026-12-11 시안 3판 P-6 ~ P-8).
@@ -171,9 +170,9 @@ const PRESSABLE_CEILING: Readonly<Counts> = {
   'features/profile': 12,
   'features/search': 11,
   'features/work': 4,
-  // #7268: 업무 목록의 둥근 아이콘 단추(검색 · 거르기 · 눈 · 머리 +를 한 부품으로) · 묶음 머리 · 탭 칩 — 새 표면 등록.
-  // 폰 공용 아이콘 단추 · 칩 부품이 생기면 옮기고 내려요.
-  'features/workItems': 3,
+  // #8202: 업무 상세의 링크 한 줄 · 날짜 달력의 앞뒤 화살표 · 날 칸 — 새 표면 등록(업무 목록의 셋은 함께 걷었다).
+  // 폰 공용 링크 줄 · 달력 부품이 생기면 옮기고 내려요.
+  'features/workItemDetail': 3,
   'i18n': 1,
   // #6493: 연결 화면의 「다른 워크스페이스」 접힘 토글 1개(밑줄 글 단추 — 같은 화면의 기존 글 링크와 같은 꼴).
   // 펼침 상태를 말하는 글 링크 공용 부품이 생기면 옮기고 24로 되돌려요(#6515).
@@ -222,7 +221,6 @@ const RADIUS_CONSTANT_CEILING: Readonly<Counts> = {
 const OPACITY_CEILING: Readonly<Counts> = {
   'design': 7,
   'features/agents': 1,
-  'features/appUpdate': 1,
   'features/attachments': 4,
   'features/conversation': 5,
   'features/directory': 1,

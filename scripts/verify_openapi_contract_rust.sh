@@ -192,11 +192,12 @@ needle_scan_state() {
 redact_private_envelopes() {
   sed -E \
     -e 's/momo_agent_v1\.[A-Za-z0-9._~-]+/[REDACTED_AGENT_BEARER]/g' \
-    -e 's/momo_pair_v1\.[A-Za-z0-9._~-]+/[REDACTED_PAIRING_CREDENTIAL]/g'
+    -e 's/momo_pair_v1\.[A-Za-z0-9._~-]+/[REDACTED_PAIRING_CREDENTIAL]/g' \
+    -e 's/momo_[a-z0-9_]+_v[0-9]+\.[A-Za-z0-9._~-]+/[REDACTED_OORT_ENVELOPE]/g'
 }
 
 private_envelopes_in_file() {
-  LC_ALL=C grep -Eo 'momo_(agent|pair)_v1\.[A-Za-z0-9._~-]+' -- "$1"
+  LC_ALL=C grep -Eo 'momo_[a-z0-9_]+_v[0-9]+\.[A-Za-z0-9._~-]+' -- "$1"
 }
 
 # Shared by daemon-free regression and the live gate. The secret itself travels
@@ -216,6 +217,7 @@ for needle in sorted({value for value in needles if value}, key=len, reverse=Tru
     text = text.replace(needle, "[REDACTED_REGISTERED_SECRET]")
 text = re.sub(r"momo_agent_v1\.[A-Za-z0-9._~-]+", "[REDACTED_AGENT_BEARER]", text)
 text = re.sub(r"momo_pair_v1\.[A-Za-z0-9._~-]+", "[REDACTED_PAIRING_CREDENTIAL]", text)
+text = re.sub(r"momo_[a-z0-9_]+_v[0-9]+\.[A-Za-z0-9._~-]+", "[REDACTED_OORT_ENVELOPE]", text)
 sys.stdout.write(text)
 ' "$needles_file"
 }
@@ -379,8 +381,9 @@ if [ "${1:-}" = "--verify-cleanup-contract" ]; then
   [ "$header_scan_rc" -eq 2 ] || { echo "[openapi-rust] response-header read error was false-clean" >&2; exit 1; }
   unknown_key_fixture='{"unexpectedDebug":"momo_agent_v1.00000000-0000-7000-8000-000000000001.unknownSecret"}'
   non_201_fixture='HTTP 500 echoed momo_pair_v1.00000000-0000-7000-8000-000000000001.non201Secret'
-  redacted_fixture="$(printf '%s\n%s' "$unknown_key_fixture" "$non_201_fixture" | redact_private_envelopes)"
-  ! printf '%s' "$redacted_fixture" | grep -Eq 'momo_(agent|pair)_v1\.' || {
+  invite_fixture='opened https://x.test/v1/agent-invites/1#momo_ainv_v1.00000000-0000-7000-8000-000000000001.inviteSecret'
+  redacted_fixture="$(printf '%s\n%s\n%s' "$unknown_key_fixture" "$non_201_fixture" "$invite_fixture" | redact_private_envelopes)"
+  ! printf '%s' "$redacted_fixture" | grep -Eq 'momo_[a-z0-9_]+_v[0-9]+\.|Secret' || {
     echo "[openapi-rust] unknown-key/non-201 private envelope escaped global redaction" >&2; exit 1;
   }
   printf '%s\n' 'HTTP/1.1 418' 'X-Debug: momo_pair_v1.00000000-0000-7000-8000-000000000001.headerSecret' >"$selftest_dir/headers-private"
@@ -3896,6 +3899,12 @@ sample work-item-list get "/v1/workspaces/{workspaceId}/work-items" \
   "/v1/workspaces/$WS/work-items" 200 "" "$ACCESS"
 guard_jq --argjson n "$GATE_WORK_ITEM_NUMBER" 'any(.workItems[]; .number == $n)' \
   "the work item list holds the new item"
+# #8202 — 폰의 「내 업무」. 줄마다 `now`가 오고, 채널 업무에는 할 말이 없다.
+sample work-item-list-mine-or-confirm get "/v1/workspaces/{workspaceId}/work-items" \
+  "/v1/workspaces/$WS/work-items?view=mine_or_confirm" 200 "" "$ACCESS"
+guard_jq --argjson n "$GATE_WORK_ITEM_NUMBER" \
+  'any(.workItems[]; .number == $n and .now == {waitsFor: [], yourTurn: false})' \
+  "the caller's own work carries now on every row"
 sample work-item-get get "/v1/workspaces/{workspaceId}/work-items/{number}" \
   "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER" 200 "" "$ACCESS"
 sample work-item-assignee put "/v1/workspaces/{workspaceId}/work-items/{number}/assignee" \

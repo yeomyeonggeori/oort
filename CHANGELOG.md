@@ -11,6 +11,118 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+### Added
+- Phone: tap the face in the middle of the bottom bar to ask cometto, or another agent you pick, for work. The answer and any approval card appear in the same place. An AI has to be connected first (#8125, PR #8290).
+- Phone: if the agent has not started a request within five minutes, press and hold that conversation on the home screen to cancel it. It asks once more before canceling (#8126, PR #8290).
+- Web and desktop: bring an agent into a channel by sending a teammate a link. **Off by default**: the screen appears only where the server has `MOMO_AGENT_INVITES_ENABLED=true` (#8153, PR #8281).
+- Server: a person's coding tool can start a work item assigned to that person and leave a line of progress and links on it. This needs the new `dev:work:report` scope, and connections made earlier do not gain it. The person can delete a line through the API; the apps have no button for it yet. Migration 332 (#8080, PR #8244; ADR-0222 K5, ADR-0236 D8).
+- Server: preparation for making app icons with an agent, **off in this release**. It also records whether an agent has ever returned a picture. Migrations 329 and 330 (#8158, PR #8273; ADR-0240).
+- Server: the work list has a view with both the items assigned to you and the items waiting for your confirmation. **Not used by any app yet** (#8202, PR #8291).
+
+### Changed
+- Phone: the bottom bar and the top of a conversation float like glass, and the bottom bar leaves while a conversation is open. "More" and the card behind a person's face open where you tap, and conversation info gathers common actions, pinned messages and photos (#8126, PR #8290).
+- Phone: the new version notice is one line and opens TestFlight from there (#8126, PR #8290).
+- Web, desktop and phone: secondary buttons have an outline, the main button is at the right end of a row, and tags no longer have an outline (#8126, PR #8287 and PR #8295; ADR-0189).
+- Web, desktop and phone: cometto is shown up to the tip of the hood in small spots such as the top left (#8097, PR #8283 and PR #8290).
+- Server: new development projects name their steps Review and Release. Projects already made keep their names (#8126, PR #8286).
+
+### Fixed
+- Web and desktop: with a great many conversations, alerts for direct messages and mentions were still missed in the ones the app was not listening to. Migration 331 (#8126, PR #8276 and PR #8280; ADR-0199, ADR-0206).
+- Desktop: the disk icon of the Mac installer (DMG) showed the gray default picture. It is now placed after the window is laid out (#5559, PR #8288).
+
+### Security
+- Server: places that show a short copy of a message, such as the Inbox, search and quotes, hide the same things the message itself hides (#4965, PR #8272).
+- Desktop: an advisory for `tao` that only affects Linux and BSD has an exception that ends on 2027-01-22. oort ships macOS builds only (#4748, PR #8275).
+
+### Docs
+- Records and planning documents moved from the top of the repository into `docs/` (#8171, PR #8293).
+
+## [0.1.50] - 2026-12-24
+
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.50>. Tag target: `main=c74161ff6`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres lists. **Seven database migrations, 321 to 326 and 328** (327 is skipped on purpose): the runner reports `applied=7 skipped=309 total=316` and its second pass `applied=0 skipped=316`. There are seven new tables, and the role SQL changes and has to be applied again after migrating (`scripts/oort upgrade` and the Railway pre-deploy do this). Take a backup first and migrate at a quiet moment: 321 waits for table locks without a time limit, while the others give up after five seconds and can be run again. **Deploy order**: `push-relay` if you run one, then `api` (migrations and role SQL), then `agent-worker` and `notifier`, then `webhook-sender` and the web edge. `relay` has no change of its own in this release, but coming from v0.1.48 or earlier it still goes first (see 0.1.49). **No new variable is required.** New and optional: `MOMO_AGENT_INVITES_ENABLED` (off; also needs `MOMO_HOSTED_DELIVERY_ENABLED=true` and this release's `push-relay`), `MOMO_AGENT_MEMORY_DEFAULT` (unset means on, but it has nothing to act on yet; use the same value on `api` and `agent-worker`) and `RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER` (60; 0 turns the limit off). The compose file and the Railway template now also pass `MOMO_PROJECTS_ENABLED`, `MOMO_CHANNEL_ARCHIVE_ENABLED` and `MEMORY_TOPIC_READ_ENABLED`, all off. **Rolling back**: leave the schema as it is. Set `MOMO_AGENT_MEMORY_DEFAULT=false` on `api` and `agent-worker`, restore archived channels and revoke connections narrowed to a project if you turned those switches on, then return the images. The v0.1.49 role SQL gives wider role grants on the seven new tables, so apply this release's role SQL again afterwards. **Known limitations**: archiving, asking from ⌘K and making emoticons from words are not on the phone; a thread reply found by search cannot be opened in place (#8133); a real-time connection that is already open is not closed when its person signs out or is suspended (#8047); huddles cannot be joined from the phone (#2768); only Korean and English can be chosen as the app language.
+
+### Added
+- Web and desktop: ⌘K (Ctrl+K on Windows) is now "Find or ask". Type a name to go there, or type a request and cometto takes it on. The answer and any approval card appear in the same box. An AI has to be connected to cometto first (#8125, PR #8199).
+- Web and desktop: if no emoticon matches what you just typed, the emoticon window offers to make one. You can now ask an agent for an emoticon with words alone, register the picture right above the message box, or choose "Make again" and say what you want. This needs a Hermes on the same server that can make pictures, and `OORT_HOSTED_MEDIA_STRICT=1` on `agent-worker`, which is **off by default**. Not on the phone yet (#8136, PR #8160 and PR #8169; ADR-0218 §22).
+- Web and desktop: a channel you are done with can be archived from its ⋮ menu by workspace owners and admins, except the default channel. It moves to "Archived" at the bottom of the left list, where past messages can still be read and searched, and it can be restored from there. **Off by default**: the server needs `MOMO_CHANNEL_ARCHIVE_ENABLED=true`, and the menu is not shown without it (#8100, PR #8257; #8126, PR #8266).
+- Web and desktop: Memory on the AI screen opens with the memory you can see laid out by channel. Topics with summaries appear when the server has `MEMORY_TOPIC_READ_ENABLED=true`, which is **off by default** (#8100, PR #8257).
+- Web and desktop: if a workspace has no cometto, its owners and admins can bring it in with "Call cometto". A workspace that already has a team AI keeps that member, and one that turned cometto off or removed it is asked first (#8164, PR #8196 and PR #8211; ADR-0201).
+- Web, desktop and phone: screens for work that belongs to a project: a view across projects, a list, steps with a confirmation, suggestions, and accepting work given to you. Work waiting for your confirmation can be answered from the Inbox. **Off in this release**: nothing changes unless the server has `MOMO_PROJECTS_ENABLED=true`. The phone has no project screen yet (#8202, PR #8232, PR #8260 and PR #8267; #8146, PR #8203).
+- Server: work items can belong to a project, move through its steps and be taken, handed over or released by a connection narrowed to that one project. **Off by default** behind the same variable. Migrations 322, 323, 325 and 326 (#8191, PR #8208, PR #8231 and PR #8234; ADR-0236).
+- Server: agent invites approved in advance. The person who invites picks the channels and permissions, and the agent comes in with one message. **Off by default** (`MOMO_AGENT_INVITES_ENABLED`), and there is no screen for it yet. Migration 321 (#8079, PR #8195; ADR-0162).
+- Server: preparation for the phone's next home screen, **not used by any app yet**: the latest message of each conversation, and one agent of your own choice that only you can see and change. Migration 328 (#8126 and #8125, PR #8255; ADR-0239).
+
+### Changed
+- Phone: when you press and hold a message it stays in place, with reactions and the menu right beside it. You can slide to your choice without lifting your finger. In a thread the original message stands large at the top, with the conversation it belongs to (#8126, PR #8254).
+- Web, desktop and phone: the app icon is cometto in the night sky, in the Mac menu bar and on the web tab too (#8158, PR #8230).
+- Web and desktop: on the first screen cometto looks around and moves its tail and feet. It stays still when "Reduce motion" is on (#8097, PR #8246).
+- Server: on a server newly installed with an initial owner password, cometto is seated in the first workspace. Servers already in use do not change by themselves. `MOMO_DEFAULT_IDENTITY_SEAT=false` turns this off (#8164, PR #8196; ADR-0201).
+- Server: a moving emoticon that comes out too large is made smaller from the same picture instead of failing, and a plain background is removed. One person can have up to two unanswered emoticon cards per agent (#8136, PR #8160; ADR-0218 §22).
+- Server: whether an agent may read team memory is now answered in one place. This prepares for a workspace-wide setting; **no agent gains or loses access in this release**. Migration 324 (#8120, PR #8233; #8222, PR #8236; ADR-0196).
+
+### Fixed
+- Web and desktop: with more than 30 channels, direct message alerts did not appear. Direct messages and conversations that mention you now come first (#8126, PR #8251).
+- Web and desktop: a long conversation could stop partway up when you opened it. It now opens at the newest message (#8183, PR #8249).
+- Web and desktop: opening a message link, a search result or an alert shows that message from the start instead of moving to the bottom, and the unread mark of another workspace no longer stays on "checking" for up to a minute (#8183, PR #8262).
+- Phone: with the keyboard up, Send and the other message box buttons respond even if your finger moves a little (#8185, PR #8229).
+- Web and desktop: the button to sign in Hermes with a subscription stays when Hermes is slow or does not answer, with the reason and "Reload" beside it (#8182, PR #8211).
+- Server: an approval past its deadline is closed even where `notifier` does not run, so it no longer holds up the next request (#8197, PR #8160).
+- Web and desktop: with the app in English, some entries in ⌘K were still in Korean (#8126, PR #8266).
+- Phone: "What's new" also opens for builds numbered like 3114.1 (#8126, PR #8261).
+
+### Security
+- Server: when an agent hands work to another agent, the server records the person who first asked, and new work is handed on only while that person is still there (#8096, PR #8243; ADR-0222).
+- Server: requests that suspend, restore or remove a member, or archive an agent, check permission first (#8079, PR #8195).
+- Desktop: the updater no longer includes a zip feature it did not use, and three advisory exceptions that existed only for it are gone (#4748, PR #8247 and PR #8248).
+
+### Docs
+- The README is rewritten in seven languages with English as the default, and the download page follows the browser's language. How data and credentials are handled moved to `docs/security/README.md` (#8171, PR #8250).
+
+## [0.1.49] - 2026-12-23
+
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.49>. Tag target: `main=93e230c65`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres lists. **This is a server and web release. No new Mac or phone app ships with it**: lines marked "Web and desktop" are in the browser as soon as the web image is updated and reach the Mac app with its next build, and lines marked "Phone" reach phones with the next phone build. **Two database migrations, 308 and 320**: the numbers 309 to 319 are skipped on purpose, the runner reports `applied=2 skipped=307 total=309` and its second pass `applied=0 skipped=309`. There are six new tables, and the role SQL changes and has to be applied again after migrating (`scripts/oort upgrade` and the Railway pre-deploy do this). **No new required variables.** **Deploy order: `relay` first.** Replace `relay`, check that the old one is off, then `api` (on Railway its pre-deploy migrates), then the rest and the web edge. An old relay drops the rows with which the new API ends realtime subscriptions, so people who left a room would keep receiving it until they reconnect; `scripts/oort upgrade` brings all services up in one step and does not guarantee this order, so with compose follow [`docs/RELEASING.md`](docs/RELEASING.md) §8. **Rolling back** goes the other way: `api` first, `relay` last, with the schema left at 309. **Off by default**: work items made from agent runs (`MOMO_WORK_ITEM_FROM_RUN_ENABLED`) and projects (`MOMO_PROJECTS_ENABLED`). **Known limitations**: signing out or being suspended does not yet end a realtime subscription that is already open (#8047), and huddles cannot be joined from the phone (#2768).
+
+### Added
+- Web, desktop and phone: the row of matching expressions keeps up with fast typing, stays still while you go on typing and also matches different word endings and similar words. What you type is matched on the device. On the web and desktop, point at one to see it large, press ↑ to choose with the keyboard, and turn off suggestions for similar words in that channel. On the phone, press and hold one to see it large (#8101, PR #8103; #8109, PR #8131; #8110, PR #8184).
+- Web and desktop: when an agent works through several steps or needs a decision, a card under the message that called it shows who has the task, what is happening now and what you need to decide. You can approve, decline or stop it there. If that message is out of view, the question appears in one line above the message box (#8075, PR #8088; #8066, PR #8076; #8072, PR #8078).
+- Web and desktop: find text in the conversation you are reading with ⌘F (Ctrl+F outside the Mac) or the magnifier at the top, and move between the results. ⌘K lists matching messages below the names. A result that is a thread reply cannot be opened from there yet (#6676, PR #8132).
+- Web and desktop: on an installation with Hermes set up, its card leads you through signing in with a subscription, choosing a model, saying hello and making an emoticon (#8153, PR #8166).
+- Server: a person's work with an agent can become a work item when the agent asks something, reports a stage or returns a result. **Off by default**: only `MOMO_WORK_ITEM_FROM_RUN_ENABLED=true` on `api` turns it on, and work done while it is off is not added later. The screens for these work items are not shown in this release; the apps are only prepared to read items without a channel. Migration 308 (#8071, PR #8087; #8084, PR #8086; ADR-0222).
+- Server: tables and API routes for projects with members, stages, milestones and linked channels. **Off by default**: every route answers 404 unless `MOMO_PROJECTS_ENABLED=true`. The compose file and the Railway template do not pass this variable yet and no screen uses it. Migration 320 (#8123, PR #8154; ADR-0236).
+- Operators: `scripts/measure_agent_baseline.sh` counts how far agent set-up and delegated work get. It only reads, and prints counts and times without messages, names or ids (#8053, PR #8059).
+
+### Changed
+- Web and desktop: the first screen is one scene with cometto sitting on a large oort wordmark and one field for a team address or invite link. Signing in and resetting a password continue in the same scene (#8155, PR #8190).
+- Web and desktop: cometto has new artwork, sized for each place. It stops moving when "Reduce motion" is on; faces in lists and conversations stay still (#8179, PR #8189).
+- Web and desktop: the sidebar menu is Inbox, Work, Members and AI. The agent list is inside AI, and Work shows a dot when something needs your answer. Old addresses still open (#8081, PR #8116).
+- Web and desktop: your personal agents are listed under Direct messages and open a conversation when you click them. The separate Agents section is gone (#8124, PR #8186).
+- Web, desktop and phone: a personal agent that runs on Claude Code and the Hermes on the same server carry the official mark, based on what the server has confirmed and not on the name. An uploaded picture comes first (#8170, PR #8186).
+- Web and desktop: connecting an agent from a channel's "Add members" finishes in that channel, with the name filled in and the agent mentioned in the message box. It takes 11 clicks instead of 15 and no typing (#8037, PR #8045).
+- Web and desktop: the vault starts with what is in it, then lists what is kept for you, what the team shares and what to review, with the company and who uses each key. The screen that allows team memory names the actual model, on the phone too (#8102, PR #8130).
+- Web and desktop: the AI screens drop labels that said nothing and repeated descriptions. Click the name of an active agent to see which AI it uses (#8108, PR #8166).
+- Web and desktop: received bubbles are lighter, agents without a picture get one of seven face colours, and orange is kept for what needs your response, unread messages and your own words. Status labels share one shape (#8107, PR #8157; #8126, PR #8201).
+- Web and desktop: rows and tabs show one rounded highlight under the pointer instead of a square one (#8127, PR #8186).
+- Desktop: when an update has been downloaded the Mac app asks whether to restart and never restarts by itself. If work is running on the Mac it says what would stop. It also checks more often when you come back to the window (#8115, PR #8128).
+- Web: the scripts the sign-in screen waits for went from 1,740 KB to 434 KB (gzip) in that change; screens after sign-in and language files load separately. In a slowed-down test the sign-in screen appeared in about half the time, while going from the sign-in button to the first message took slightly longer (#8029, PR #8044).
+- Web, desktop and phone: webhooks are called "Incoming webhooks" and "Outgoing webhooks", and the team's API keys show the company's mark where there is an official one. On the phone, reactions move as they appear and disappear (#8030, PR #8040).
+- Web, desktop and phone: internal terms and stiff phrasing are replaced with plain words in all seven language files (#8058, PR #8083).
+
+### Fixed
+- Web and desktop: an agent approved with the default permissions can now read the message that called it and answer. An agent connected with the earlier defaults has to be connected again (#8068, PR #8073).
+- Server: a team AI run no longer fails when it looks up the members of a direct message or a room without guests (#8022, PR #8049).
+- Web and desktop: "N replies" under your own bubble is no longer cut off (#8043, PR #8048).
+- Web and desktop: a photo keeps its size once it has been sent, and the model line no longer shows empty brackets (#8054, PR #8062).
+- Web and desktop: twelve layout problems are fixed, among them a cut-off sign-in screen when connecting an outside app, squeezed columns in the agent tables, and menus that left the screen at phone width (#8057, PR #8069).
+- Web and desktop: a low window no longer shows two thick scroll bars side by side (#8119, PR #8149).
+- Web and desktop: if a personal agent's conversation cannot be opened, the message and "Try again" appear right under the row you clicked and stay in view (#8219, PR #8220; #8225, PR #8226).
+
+### Security
+- Server: when a person or an agent leaves or is removed from a group conversation or a channel, the realtime subscription that was already open is ended at once, and later messages of that room wait until it has been. This needs the new `relay` before the new `api` (#5393, PR #8050 landed through PR #8082; ADR-0221 D9).
+
+### Docs
+- Decisions recorded, **not built in this release**: invites approved in advance (ADR-0162, #8064, PR #8074), projects and their flow (ADR-0236, #8111, PR #8117; #8135, PR #8193), signing in to the desktop by approving on the phone (ADR-0237, #8156, PR #8194), counting app runs and crashes (ADR-0238, #8174, PR #8192) and accepting a clippy result from GitHub checks (ADR-0153, #8138, PR #8163).
+- Operators: a script compares the Mac update feed, the download page and the phone's update notice after a release (#8118, PR #8161).
+
 ## [0.1.48] - 2026-12-22
 
 GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.48>. Tag target: `main=504c45753`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres lists. **121 database migrations, 187 to 307**: the schema goes from 186 to 307, the runner reports `applied=121 skipped=186 total=307` and its second pass `applied=0 skipped=307`. There are 74 new tables, and the role SQL changes and has to be applied again after migrating (`scripts/oort upgrade` and the Railway pre-deploy do this). **Take a backup first**: migration 202 deletes team memory that came from direct messages between people and from group conversations, and only a backup brings it back. **Deploy order**: migrations and role SQL, then `agent-worker` and `notifier` (only after the migrations have finished; the notifier with the API or before it), then `api`, `relay`, `webhook-sender`, then the web edge, whose Caddy file also changed. The apps come after the server. **New variables for the model key vault**: `MODEL_VAULT_INTERNAL_AUTH_KEY` (the same value on `api` and `agent-worker`), `MODEL_VAULT_SEAL_ORIGIN` on `api`, `MODEL_VAULT_SEAL_HOST` and `MODEL_VAULT_SEAL_PORT` on `agent-worker`, and `MOMO_INSTANCE_ID` on both (keep a value already in use). `agent-worker` now seals and opens model keys (ADR-0228 D4), so `PROVIDER_LINK_MASTER_KEY` belongs there with its current value. Without these variables the server runs and stored keys keep answering, but saving a model key, testing a connection and photo expressions answer 503. `scripts/oort upgrade` fills in the authentication key and the installation id and moves the master key; an installation whose variables are set by hand adds them. **Rolling back**: leave the schema at 307 and return the images, the v0.1.47 role SQL and the edge file, in the order `api`, `agent-worker`, the rest; the v0.1.47 API needs `PROVIDER_LINK_MASTER_KEY` again. The memory removed by 202 and tool arguments and results cleared after 30 days do not come back. While v0.1.47 runs on this schema, role grants on the new tables are wider and the per-agent team memory permission is not checked, so turn team memory off first if you use it; check the classification of agents created in that time after upgrading again. **Once after upgrading**: agents start without team memory until an administrator allows each one on the web (ADR-0196). **Known limitation**: a real-time connection that is already open is not closed when its person leaves a group conversation; creating group conversations is off by default (#5393).

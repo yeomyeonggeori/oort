@@ -903,7 +903,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               expect(paneSnap.underlinedCount, `${mode} underlinedCount`).toBe(0);
               expect(paneSnap.switchCount, `${mode} switchCount`).toBe(0);
               expect(paneSnap.viewBtnHeight, `${mode} viewBtnHeight`).toBe(38);
-              expect(paneSnap.viewBtnWeight, `${mode} viewBtnWeight`).toBe("700");
+              expect(paneSnap.viewBtnWeight, `${mode} viewBtnWeight`).toBe("600");
               expect(paneSnap.settingsBtnHeight, `${mode} settingsBtnHeight`).toBe(38);
               expect(paneSnap.docOverflow, `${mode} overflow`).toBe(false);
               await ctx.close();
@@ -1002,7 +1002,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
           ]);
 
           // `--spacing-pane-sm`(192px)이 설명 영역의 바닥 폭이다.
-          const SUBTITLE_WIDTH_FLOOR = 192;
+          const TITLE_WIDTH_FLOOR = 192;
 
           const browser = await playwright[engineName].launch({ headless: true });
           try {
@@ -1048,22 +1048,22 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                   const snap = await page.evaluate(() => {
                     const pane = document.querySelector<HTMLElement>('[data-testid="ai-hub-pane-memory"]')!;
                     const head = pane.querySelector<HTMLElement>('[data-testid="ai-memory-head"]')!;
-                    const subtitle = pane.querySelector<HTMLElement>('[data-testid="ai-memory-subtitle"]')!;
+                    const title = head.firstElementChild as HTMLElement;
                     const actions = pane.querySelector<HTMLElement>('[data-testid="ai-memory-actions"]')!;
                     const headRect = head.getBoundingClientRect();
-                    const subRect = subtitle.getBoundingClientRect();
+                    const titleRect = title.getBoundingClientRect();
                     const actRect = actions.getBoundingClientRect();
                     const overlaps =
-                      actRect.left < subRect.right - 0.5 &&
-                      actRect.right > subRect.left + 0.5 &&
-                      actRect.top < subRect.bottom - 0.5 &&
-                      actRect.bottom > subRect.top + 0.5;
+                      actRect.left < titleRect.right - 0.5 &&
+                      actRect.right > titleRect.left + 0.5 &&
+                      actRect.top < titleRect.bottom - 0.5 &&
+                      actRect.bottom > titleRect.top + 0.5;
                     return {
                       docOverflow: document.documentElement.scrollWidth > window.innerWidth,
                       headWidth: Math.round(headRect.width),
                       headRight: Math.round(headRect.right),
-                      subtitleWidth: Math.round(subRect.width),
-                      subtitleBottom: Math.round(subRect.bottom),
+                      titleWidth: Math.round(titleRect.width),
+                      titleBottom: Math.round(titleRect.bottom),
                       actionsTop: Math.round(actRect.top),
                       actionsRight: Math.round(actRect.right),
                       overlaps,
@@ -1073,15 +1073,15 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                   const tag = `${scheme}@${width} ${locale}`;
                   expect(pageErrors, `${tag} errors`).toEqual([]);
                   expect(snap.docOverflow, `${tag} docOverflow`).toBe(false);
-                  expect(snap.subtitleWidth, `${tag} subtitleWidth >= ${SUBTITLE_WIDTH_FLOOR}`).toBeGreaterThanOrEqual(
-                    SUBTITLE_WIDTH_FLOOR
+                  expect(snap.titleWidth, `${tag} titleWidth >= ${TITLE_WIDTH_FLOOR}`).toBeGreaterThanOrEqual(
+                    TITLE_WIDTH_FLOOR
                   );
-                  expect(snap.subtitleWidth, `${tag} subtitle fills head row`).toBeGreaterThanOrEqual(
+                  expect(snap.titleWidth, `${tag} title fills head row`).toBeGreaterThanOrEqual(
                     snap.headWidth - 2
                   );
-                  expect(snap.overlaps, `${tag} actions do not overlap subtitle`).toBe(false);
-                  expect(snap.actionsTop, `${tag} actions wrap below subtitle`).toBeGreaterThanOrEqual(
-                    snap.subtitleBottom - 1
+                  expect(snap.overlaps, `${tag} actions do not overlap title`).toBe(false);
+                  expect(snap.actionsTop, `${tag} actions wrap below title`).toBeGreaterThanOrEqual(
+                    snap.titleBottom - 1
                   );
                   expect(snap.actionsRight, `${tag} actions stay inside head`).toBeLessThanOrEqual(
                     snap.headRight + 1

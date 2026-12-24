@@ -281,7 +281,8 @@ function commandGroup(): HTMLElement | null {
   const headings = [
     ...document.querySelectorAll("[cmdk-group-heading]"),
   ] as HTMLElement[];
-  const heading = headings.find((node) => node.textContent === "명령");
+  // 사전 없이 띄운 시험은 영어다.
+  const heading = headings.find((node) => node.textContent === "명령" || node.textContent === "Commands");
   return heading?.closest("[cmdk-group]") ?? null;
 }
 
@@ -391,7 +392,7 @@ describe("「명령」 그룹은 레지스트리를 그린다", () => {
   });
 
   it("옛 머리글 셋 대신 「명령」 하나다", async () => {
-    await mount();
+    await mount({ korean: true });
     const headings = [...document.querySelectorAll("[cmdk-group-heading]")].map(
       (node) => node.textContent
     );
@@ -439,12 +440,12 @@ describe("탐색 패널 접기/열기 명령 (#3299)", () => {
 
   it("펼침이면 「접기」, 접힘이면 「열기」로 이름이 따라간다", async () => {
     world.sidebar = { collapsed: false, onToggle: () => true };
-    await mount();
+    await mount({ korean: true });
     expect(sidebarRow()?.textContent).toContain("탐색 패널 접기");
     act(() => mountedRoot?.unmount());
     mountedHost?.remove();
     world.sidebar = { collapsed: true, onToggle: () => false };
-    await mount();
+    await mount({ korean: true });
     expect(sidebarRow()?.textContent).toContain("탐색 패널 열기");
   });
 
@@ -593,7 +594,7 @@ describe("AI 계정 카드 열기 (#2943 GC-2)", () => {
     commandRows().find((row) => row.dataset.commandId === "ai.connect")!;
 
   it("채널 안이라도 카드 자리가 없으면(GC-3 전) AI 허브로 간다", async () => {
-    await mount({ path: `/c/${CH}` });
+    await mount({ korean: true, path: `/c/${CH}` });
     expect(aiRow().textContent).toContain("AI 계정 카드 열기");
     expect(aiRow().textContent).toContain("AI 화면에서 열려요");
     await act(async () => {
@@ -608,7 +609,7 @@ describe("AI 계정 카드 열기 (#2943 GC-2)", () => {
     const host = vi.fn(() => true);
     const release = registerLocalCardHost(CH, host);
     try {
-      await mount({ path: `/c/${CH}` });
+      await mount({ korean: true, path: `/c/${CH}` });
       expect(aiRow().textContent).toContain("이 채널 · 나에게만");
       await act(async () => {
         aiRow().click();
@@ -662,7 +663,7 @@ describe("AI 계정 카드 열기 (#2943 GC-2)", () => {
     const host = vi.fn(() => true);
     const release = registerLocalCardHost(CH, host);
     try {
-      await mount({ path: "/inbox" });
+      await mount({ korean: true, path: "/inbox" });
       expect(aiRow().textContent).toContain("AI 화면에서 열려요");
       await act(async () => {
         aiRow().click();
@@ -1035,6 +1036,16 @@ describe("⌘K 걸러내기 (#4111)", () => {
     expect(itemKeys()).toContain("nav.ai.accounts");
     await typeQuery("웹훅");
     expect(itemKeys()).toContain("nav.ai.external");
+  });
+
+  it("영어로 켠 ⌘K에는 한글 줄도 한글 머리도 없다 (#8126)", async () => {
+    world.agents = [{ ...agent(), displayName: "Hana" }];
+    world.sidebar = { collapsed: false, onToggle: () => true };
+    await mount({ path: `/c/${CH}` });
+    expect(commandRows().length).toBeGreaterThan(10);
+    const said = [...document.querySelectorAll<HTMLElement>("[cmdk-group-heading], [data-command-id]")].map((node) => node.textContent ?? "");
+    expect(said).toContain("Model settings for Hana@intern");
+    expect(said.filter((text) => /[가-힣]/.test(text))).toEqual([]);
   });
 
   it("한국어로 켠 ⌘K의 AI 화면 이동 명령 이름은 화면 탭 이름과 같다 (#6851 · #8058)", async () => {

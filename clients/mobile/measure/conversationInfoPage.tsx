@@ -177,7 +177,7 @@ function Frame({children}: {children: React.ReactNode}): React.JSX.Element {
 /** 사진 바이트와 목록은 `measure/photo-stub.mjs` 가 답한다 — `-momoPhotoStub 127.0.0.1:<포트>`, 기본 18993. */
 const PHOTO_STUB_DEFAULT = 'http://127.0.0.1:18993';
 
-function photoStubBase(): string {
+export function photoStubBase(): string {
   const value = Settings.get('momoPhotoStub');
   return typeof value === 'string' && value !== '' ? `http://${value}` : PHOTO_STUB_DEFAULT;
 }
@@ -270,7 +270,7 @@ export function ConversationInfoPageSurface({which}: {which: string}): React.JSX
     case 'channel-leave':
       return (
         <Frame>
-          <ConversationInfoPage {...props({...CHANNEL_PROPS, confirmingLeave: true})} />
+          <ConversationInfoPage {...props({...CHANNEL_PROPS, confirmingLeave: true, leave: {pending: false, error: null, browseListed: true}})} />
         </Frame>
       );
     case 'mute-failure':

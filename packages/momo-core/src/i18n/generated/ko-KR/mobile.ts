@@ -206,6 +206,34 @@ export const catalog: MessageCatalog = {
       "value": "계속 찾기"
     }
   ],
+  "mobile.convSearch.countSpoken": [
+    {
+      "type": 0,
+      "value": "검색 결과 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "mobile.convSearch.countSpokenMore": [
+    {
+      "type": 0,
+      "value": "검색 결과 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 이상"
+    }
+  ],
   "mobile.convSearch.datePickerClear": [
     {
       "type": 0,
@@ -296,16 +324,6 @@ export const catalog: MessageCatalog = {
       "value": "다른 말로 다시 찾아 보세요."
     }
   ],
-  "mobile.convSearch.emptyFilterGuide": [
-    {
-      "type": 1,
-      "value": "filters"
-    },
-    {
-      "type": 0,
-      "value": " 조건에 맞는 결과가 없어요."
-    }
-  ],
   "mobile.convSearch.emptyHeadline": [
     {
       "type": 0,
@@ -320,12 +338,6 @@ export const catalog: MessageCatalog = {
       "value": "’ 검색 결과가 없어요."
     }
   ],
-  "mobile.convSearch.emptyQueryGuide": [
-    {
-      "type": 0,
-      "value": "다른 말로 찾아보세요."
-    }
-  ],
   "mobile.convSearch.errorDetail": [
     {
       "type": 0,
@@ -335,7 +347,7 @@ export const catalog: MessageCatalog = {
   "mobile.convSearch.errorHeadline": [
     {
       "type": 0,
-      "value": "검색하지 못했어요."
+      "value": "검색하지 못했어요"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -344,30 +356,10 @@ export const catalog: MessageCatalog = {
       "value": "날짜로 찾기"
     }
   ],
-  "mobile.convSearch.filterDateActive": [
-    {
-      "type": 0,
-      "value": "날짜로 찾기: "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "mobile.convSearch.filterPerson": [
     {
       "type": 0,
       "value": "사람으로 찾기"
-    }
-  ],
-  "mobile.convSearch.filterPersonActive": [
-    {
-      "type": 0,
-      "value": "사람으로 찾기: "
-    },
-    {
-      "type": 1,
-      "value": "name"
     }
   ],
   "mobile.convSearch.idleHint": [
@@ -392,6 +384,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "결과 없음"
+    }
+  ],
+  "mobile.convSearch.offline": [
+    {
+      "type": 0,
+      "value": "오프라인이에요"
     }
   ],
   "mobile.convSearch.open": [
@@ -436,36 +434,10 @@ export const catalog: MessageCatalog = {
       "value": "이 대화에서 찾기"
     }
   ],
-  "mobile.convSearch.position": [
-    {
-      "type": 1,
-      "value": "index"
-    },
+  "mobile.convSearch.placeholderTerm": [
     {
       "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
-    }
-  ],
-  "mobile.convSearch.positionMore": [
-    {
-      "type": 1,
-      "value": "index"
-    },
-    {
-      "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
-    },
-    {
-      "type": 0,
-      "value": "+"
+      "value": "찾을 말"
     }
   ],
   "mobile.convSearch.positionSpoken": [
@@ -957,6 +929,319 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "공유 창 여는 중"
+    }
+  ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "채널 모두 보기 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "이 요청을 취소할까요?"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "취소 중…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "같은 일은 다시 시킬 수 있어요."
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "취소하지 못했어요. 다시 해 주세요."
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "이 대화의 멤버만 취소할 수 있어요."
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "그대로 두기"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "이미 끝난 요청이에요"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "요청 취소"
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "채널"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "요청을 취소했어요"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "알림을 껐어요"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "위에 고정했어요"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "읽었어요"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "알림을 켰어요"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "고정을 풀었어요"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "안 읽음으로 바꿨어요"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "아직 없어요"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "다 읽었어요"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 해 주세요."
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 대화 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "대화 거르기"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "차례로 찾기"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "내 업무"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "내 업무 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 0,
+      "value": "새 글 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "보기"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "아직 글이 없어요"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "글을 불러오지 못했어요"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "사람"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "고정"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "고정한 대화"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "더 고정할 수 없어요."
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "읽음"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "모두 보기"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "안 읽은 대화"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "안 읽은 에이전트"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "안 읽은 채널"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "안 읽은 1:1"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "고정 풀기"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "안 읽음"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "나를 기다리는 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 작업 중"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "어제"
     }
   ],
   "mobile.huddleBand.alone": [
@@ -1625,6 +1910,12 @@ export const catalog: MessageCatalog = {
       "value": "관리자가 추가해야 다시 들어와요."
     }
   ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "채널 둘러보기에서 다시 들어올 수 있어요."
+    }
+  ],
   "mobile.moreMenu.mute": [
     {
       "type": 0,
@@ -1713,6 +2004,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "답장은 앱을 열면 보내요"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "업데이트"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "업데이트, 새 버전 "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "업데이트 안내 닫기"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "업데이트 안내"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "App Store에서 oort를 업데이트해 주세요."
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "App Store를 열지 못했어요. 홈 화면에서 App Store 앱을 직접 열어 주세요."
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "App Store 열기"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "TestFlight 앱에서 업데이트를 눌러 주세요."
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "TestFlight를 열지 못했어요. 홈 화면에서 TestFlight 앱을 직접 열어 주세요."
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "TestFlight 열기"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "새 버전 "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "mobile.workPermission.elsewhereOnHost": [

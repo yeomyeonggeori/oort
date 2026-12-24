@@ -501,6 +501,7 @@ pub fn self_info(kind: &str) -> Value {
             "dev:members:read",
             "dev:work:read",
             "dev:work:write",
+            "dev:work:report",
         ],
         "channelRestricted": false,
         "createdAtMs": 1_793_179_800_000_i64,
@@ -863,7 +864,68 @@ pub fn dev_api(expected: String) -> impl Fn(&Request) -> Response + Send + Sync 
                 let item = work_item_detail_fixture(WORK_ITEM_2, 2, t);
                 Response::json(201, &json!({"workItem": item}))
             }
+            // ADR-0222 증보 K5 L20: one field a command, and the item with the line on it.
+            ("POST", p) if p == format!("{base}/work-items/2/report") => {
+                let b = request.json();
+                let mut k: Vec<&str> = b
+                    .as_object()
+                    .map(|o| o.keys().map(String::as_str).collect())
+                    .unwrap_or_default();
+                k.sort_unstable();
+                if k.len() != 2 || k[0] != "clientRequestId" {
+                    return Response::json(400, &json!({"error": {"message": "bad body"}}));
+                }
+                let mut item = work_item_detail_fixture(WORK_ITEM_2, 2, "업무 둘");
+                item["openStatus"] = json!("in_progress");
+                if k[1] == "text" {
+                    item["toolReport"] =
+                        json!({"text": b["text"], "reportedAtMs": 1_793_179_900_000_i64});
+                }
+                Response::json(200, &json!({"workItem": item}))
+            }
+            ("POST", p) if p == format!("{base}/work-items/take") => {
+                match request.json()["number"].as_i64() {
+                    Some(9) => Response::json(
+                        409,
+                        &json!({"error": {"message": "another session holds this work item",
+                                          "code": "work_item_held", "heldBySession": "결제 붙이기"}}),
+                    ),
+                    Some(8) => Response::json(200, &json!({"turn": "nothing"})),
+                    _ => {
+                        Response::json(200, &json!({"turn": "work", "work": taken_work_fixture()}))
+                    }
+                }
+            }
+            ("POST", p) if p == format!("{base}/work-items/2/hand-off") => {
+                let back = request.json()["returnToStageId"].is_string();
+                let outcome = if back { "returned" } else { "handed_on" };
+                Response::json(
+                    200,
+                    &json!({"finished": {"number": 2, "outcome": outcome,
+                                         "now": {"state": "open", "waitsForMemberId": MEMBER}},
+                            "turn": "person"}),
+                )
+            }
             _ => Response::json(404, &json!({"error": {"message": "not found"}})),
         }
     }
+}
+
+pub const STAGE: &str = "77777777-7777-4777-8777-777777777777";
+
+/// A held item with a hostile title: what others wrote is printed, not obeyed.
+pub fn taken_work_fixture() -> Value {
+    json!({
+        "token": "step_v1_fixture", "number": 2, "projectName": "결제",
+        "stage": {"id": STAGE, "name": "내보내기"},
+        "title": {"text": "업무\u{1b}[2J 둘", "writtenByMemberId": MEMBER, "source": "person"},
+        "notes": [
+            {"stageName": "만들기", "outcome": "handed_on", "writtenByMemberId": MEMBER,
+             "source": "agent_report", "done": "시험 통과", "redacted": false},
+            {"stageName": "만들기", "outcome": "returned", "writtenByMemberId": MEMBER,
+             "source": "person", "redacted": true},
+        ],
+        "moreNotes": true,
+        "earlierStages": [{"id": STAGE, "name": "만들기"}],
+    })
 }

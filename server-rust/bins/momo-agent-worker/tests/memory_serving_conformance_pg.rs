@@ -1346,13 +1346,13 @@ async fn a_memory_failure_never_stops_the_reply_or_delays_it_past_the_bound() {
     .await;
 
     // (a) the serving function errors (does not exist): the reply goes out without memory.
-    sqlx::query("ALTER FUNCTION mem_serve_candidates(uuid, bigint, integer, integer) RENAME TO mem_serve_candidates_off")
+    sqlx::query("ALTER FUNCTION mem_serve_candidates(uuid, bigint, integer, integer, boolean) RENAME TO mem_serve_candidates_off")
         .execute(&su).await.unwrap();
     let provider = Arc::new(MockChatProvider::echo());
     let w = worker(&provider, config()).await;
     let turn = enqueue_turn(&wp, &fx, fx.general, fx.alice, None, "@hermes 요약", None).await;
     let stats = w.drain_once().await;
-    sqlx::query("ALTER FUNCTION mem_serve_candidates_off(uuid, bigint, integer, integer) RENAME TO mem_serve_candidates")
+    sqlx::query("ALTER FUNCTION mem_serve_candidates_off(uuid, bigint, integer, integer, boolean) RENAME TO mem_serve_candidates")
         .execute(&su).await.unwrap();
     let stats = stats.expect("drain");
     assert_eq!(
@@ -1396,13 +1396,13 @@ async fn a_memory_failure_never_stops_the_reply_or_delays_it_past_the_bound() {
     assert!(receipt(&su, turn.run_id).await.is_none());
 
     // (c) the receipt cannot be written: the block is dropped, not served unrecorded.
-    sqlx::query("ALTER FUNCTION mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer) RENAME TO mem_record_serving_off")
+    sqlx::query("ALTER FUNCTION mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer, boolean) RENAME TO mem_record_serving_off")
         .execute(&su).await.unwrap();
     let provider = Arc::new(MockChatProvider::echo());
     let w = worker(&provider, config()).await;
     let turn = enqueue_turn(&wp, &fx, fx.general, fx.alice, None, "@hermes 요약", None).await;
     let stats = w.drain_once().await;
-    sqlx::query("ALTER FUNCTION mem_record_serving_off(uuid, uuid, uuid[], uuid[], integer, integer, integer) RENAME TO mem_record_serving")
+    sqlx::query("ALTER FUNCTION mem_record_serving_off(uuid, uuid, uuid[], uuid[], integer, integer, integer, boolean) RENAME TO mem_record_serving")
         .execute(&su).await.unwrap();
     assert_eq!(stats.expect("drain").answered, 1);
     assert!(
@@ -2508,7 +2508,7 @@ async fn a_failing_item_read_costs_only_the_items_and_never_the_reply() {
 
     // (a) the item read errors: the summaries still ride, the reply goes out, the receipt has no items.
     sqlx::query(
-        "ALTER FUNCTION mem_serve_items(uuid, integer, integer) RENAME TO mem_serve_items_off",
+        "ALTER FUNCTION mem_serve_items(uuid, integer, integer, boolean) RENAME TO mem_serve_items_off",
     )
     .execute(&su)
     .await
@@ -2527,7 +2527,7 @@ async fn a_failing_item_read_costs_only_the_items_and_never_the_reply() {
     .await;
     let stats = w.drain_once().await;
     sqlx::query(
-        "ALTER FUNCTION mem_serve_items_off(uuid, integer, integer) RENAME TO mem_serve_items",
+        "ALTER FUNCTION mem_serve_items_off(uuid, integer, integer, boolean) RENAME TO mem_serve_items",
     )
     .execute(&su)
     .await

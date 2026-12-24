@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "無法更換，請重新選擇。"
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "尋找或交辦"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "想交辦的事"
     }
   ],
   "quickAsk.chat.open": [
@@ -90,6 +102,84 @@ export const catalog: MessageCatalog = {
       "value": "例如：摘要公告頻道本週的對話"
     }
   ],
+  "quickAsk.palette.actions": [
+    {
+      "type": 0,
+      "value": "工作區操作"
+    }
+  ],
+  "quickAsk.palette.agentModel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的模型設定"
+    }
+  ],
+  "quickAsk.palette.aiCard": [
+    {
+      "type": 0,
+      "value": "開啟 AI 帳號卡片"
+    }
+  ],
+  "quickAsk.palette.aiCardHere": [
+    {
+      "type": 0,
+      "value": "此頻道 · 僅自己可見"
+    }
+  ],
+  "quickAsk.palette.aiCardInHub": [
+    {
+      "type": 0,
+      "value": "在 AI 畫面開啟"
+    }
+  ],
+  "quickAsk.palette.emptyNames": [
+    {
+      "type": 0,
+      "value": "沒有名稱相符的頻道或成員。要尋找訊息內容，請使用下方的「"
+    },
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": "」。"
+    }
+  ],
+  "quickAsk.palette.emptyNoSearch": [
+    {
+      "type": 0,
+      "value": "沒有名稱相符的頻道或成員。請換個名稱試試。"
+    }
+  ],
+  "quickAsk.palette.goTo": [
+    {
+      "type": 0,
+      "value": "前往頻道、成員或設定"
+    }
+  ],
+  "quickAsk.palette.hidePanel": [
+    {
+      "type": 0,
+      "value": "收合導覽面板"
+    }
+  ],
+  "quickAsk.palette.showPanel": [
+    {
+      "type": 0,
+      "value": "展開導覽面板"
+    }
+  ],
+  "quickAsk.palette.workstreams": [
+    {
+      "type": 0,
+      "value": "工作流程"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -104,6 +194,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "管理員連接 AI 後即可交給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "在 Mac 或網頁版連接 AI 後即可交給 "
     },
     {
       "type": 1,
@@ -134,6 +234,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 已暫停，現在無法交辦。"
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "在 Mac 或網頁版取消暫停後即可交給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "quickAsk.starter.agent": [

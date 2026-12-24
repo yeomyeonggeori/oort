@@ -17,10 +17,10 @@ labels: ["status:ready"]
 <!-- 한 문장. "무엇을 done 상태로 만드는가". 예: server-rust에 channel_seq 발급 트랜잭션 라우트를 추가하고 cargo test --workspace green. -->
 
 ## Context
-<!-- 정본 근거 링크/경로. 예: L4 §3.1 (research/07-deepdive/04-self-build-l4-spec.md), schema_v0.sql 의 channel_seq / message 테이블. BUILD_TICKETS.md 티켓 id. -->
+<!-- 정본 근거 링크/경로. 예: L4 §3.1 (docs/research/07-deepdive/04-self-build-l4-spec.md), schema_v0.sql 의 channel_seq / message 테이블. docs/planning/BUILD_TICKETS.md 티켓 id. -->
 - Spec:
 - Schema:
-- 관련 티켓(BUILD_TICKETS.md id):
+- 관련 티켓(docs/planning/BUILD_TICKETS.md id):
 
 ## Acceptance (검증 등급 + 체크박스)
 <!-- docs/runbooks/development-validation.md의 등급으로. 닫으려면 전부 충족. -->

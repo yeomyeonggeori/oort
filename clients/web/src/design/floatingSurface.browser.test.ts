@@ -17,9 +17,9 @@ import {
 // 떠 있는 것 한 벌 ① 실제 엔진 계산값 시험 (#6505, 시안 7 D1 · D2 · D9).
 //
 // 컴포넌트가 실제로 쓰는 클래스 상수를 Tailwind v4 컴파일러에 먹여 Chromium · WebKit에서
-// 밝게/어둡게 계산된 값(알약 높이 32 · 터치 44 · 완전 알약 · 테는 shadow-sm이 그린다 ·
+// 밝게/어둡게 계산된 값(알약 높이 32 · 터치 44 · 완전 알약 · 맑은 유리(`glass-clear`, #8126) ·
 // 글자 12 굵기 600 · 잉크 수 배지 · 180ms 6px 오름 / 120ms 사라짐 / 동작 줄이기 0 · 서식 막대
-// 완전 알약 · 안쪽 4 · 사이 2 · 단추 32 원 · 구분선 1×16 · 툴팁 자판 칩)을 잰다.
+// 완전 알약 · 안쪽 5 · 사이 2 · 단추 32 원 · 구분선 1×16 · 툴팁 자판 칩)을 잰다.
 // =============================================================================
 
 const split = (cls: string) => cls.split(/\s+/).filter(Boolean);
@@ -47,6 +47,7 @@ const CANDIDATES = [
   "text-on-primary",
   "shadow-sm",
   "shadow-lg",
+  "glass-clear",
   "relative",
 ];
 
@@ -108,8 +109,8 @@ body { margin: 0; padding: 80px 40px; }
 <div id="surface-ref" class="bg-surface"></div>
 <div id="muted-soft-ref" class="bg-muted-soft"></div>
 <div id="primary-ref" class="bg-primary text-on-primary"></div>
-<div id="shadow-sm-ref" class="shadow-sm"></div>
 <div id="shadow-lg-ref" class="shadow-lg"></div>
+<div id="glass-ref" class="glass-clear"></div>
 
 <button id="pill-open" type="button" data-unread-pill="" data-state="open" class="${UNREAD_PILL_CLASS}">
   <span>새 메시지</span>
@@ -134,8 +135,8 @@ body { margin: 0; padding: 80px 40px; }
 }
 
 describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
-  it("Tailwind v4 shadow-sm의 빈 합성 겹을 걷어내면 toolbar-float의 --shadow-sm과 보이는 겹이 일치한다", async () => {
-    const css = await compileTokensCss(["toolbar-float", "shadow-sm", "shadow-lg"]);
+  it("Tailwind v4 shadow-sm의 빈 합성 겹을 걷어내면 --shadow-sm과 보이는 겹이 일치한다", async () => {
+    const css = await compileTokensCss(["shadow-sm", "shadow-lg"]);
     const varSm = css.match(/--shadow-sm:\s*([\s\S]*?);/)?.[1] ?? "";
     const varLg = css.match(/--shadow-lg:\s*([\s\S]*?);/)?.[1] ?? "";
     const twSmRaw = css.match(/\.shadow-sm\s*\{[\s\S]*?--tw-shadow:\s*([\s\S]*?);/)?.[1] ?? "";
@@ -162,7 +163,7 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
   });
 
   it.skipIf(ENGINES.length === 0)(
-    "알약 32(터치 44) · 알약 자기 테두리 없음 · shadow-sm · 12 굵기 600 · 모션 180/120/0 · 서식 막대 4/2/32/구분선 · 툴팁 칩",
+    "알약 32(터치 44) · 자기 테두리 없는 맑은 유리 · 12 굵기 600 · 모션 180/120/0 · 서식 막대 5/2/32/구분선 · 툴팁 칩",
     async () => {
       const css = await compileTokensCss(CANDIDATES);
       const playwright = await import("playwright");
@@ -193,13 +194,16 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
                   mutedSoftRef: g("muted-soft-ref").backgroundColor,
                   primaryBgRef: g("primary-ref").backgroundColor,
                   onPrimaryColorRef: g("primary-ref").color,
-                  shadowSmRef: g("shadow-sm-ref").boxShadow,
                   shadowLgRef: g("shadow-lg-ref").boxShadow,
+                  glassRef: {
+                    bg: g("glass-ref").backgroundColor,
+                    boxShadow: g("glass-ref").boxShadow,
+                    backdrop: g("glass-ref").backdropFilter,
+                  },
                   pill: {
                     h: r("pill-open").height,
                     radius: g("pill-open").borderTopLeftRadius,
                     borderWidth: g("pill-open").borderTopWidth,
-                    borderColor: g("pill-open").borderTopColor,
                     boxShadow: g("pill-open").boxShadow,
                     bg: g("pill-open").backgroundColor,
                     backdrop: g("pill-open").backdropFilter,
@@ -226,8 +230,8 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
                     h: r("format-bar").height,
                     radius: g("format-bar").borderTopLeftRadius,
                     borderWidth: g("format-bar").borderTopWidth,
-                    borderColor: g("format-bar").borderTopColor,
                     boxShadow: g("format-bar").boxShadow,
+                    bg: g("format-bar").backgroundColor,
                     padTop: g("format-bar").paddingTop,
                     padLeft: g("format-bar").paddingLeft,
                     gap: g("format-bar").columnGap,
@@ -259,15 +263,20 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
               });
 
               const at = `${engine} ${colorScheme}`;
-              const pillBorder = parseColor(m.pill.borderColor);
-              const barBorder = parseColor(m.bar.borderColor);
-              const shadowSmVisible = visibleShadowLayers(m.shadowSmRef);
               const shadowLgVisible = visibleShadowLayers(m.shadowLgRef);
               const pillShadowVisible = visibleShadowLayers(m.pill.boxShadow);
               const barShadowVisible = visibleShadowLayers(m.bar.boxShadow);
 
-              if (!shadowSmVisible) {
-                problems.push(`${at} shadow-sm 견본 그림자가 비어 있음: 잰 값 "${m.shadowSmRef}"`);
+              // 맑은 유리 견본: 비치고, 흐리고, 테가 있다. 알약과 막대는 이 하나를 입는다.
+              if (parseColor(m.glassRef.bg)[3] >= 1 || !/blur\(12px\) saturate\(1\.5\)/.test(m.glassRef.backdrop) || !visibleShadowLayers(m.glassRef.boxShadow)) {
+                problems.push(`${at} 맑은 유리 견본: ${JSON.stringify(m.glassRef)}`);
+              }
+              for (const [name, part] of [["알약", m.pill], ["서식 막대", m.bar]] as const) {
+                for (const key of ["bg", "boxShadow", "backdrop"] as const) {
+                  if (part[key] !== m.glassRef[key]) {
+                    problems.push(`${at} ${name} ${key}: 잰 값 "${part[key]}", 기대 "${m.glassRef[key]}"`);
+                  }
+                }
               }
 
               // 알약 (포인터 32)
@@ -275,15 +284,9 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
               if (px(m.pill.radius) < m.pill.h / 2) {
                 problems.push(`${at} 알약이 완전 알약 아님: 잰 값 "${m.pill.radius}", 기대 ≥ ${m.pill.h / 2}px`);
               }
-              eq(`${at} 알약 테두리 두께`, px(m.pill.borderWidth), 1);
-              eq(`${at} 알약 테두리 알파`, pillBorder[3], 0, 0.02);
-              if (m.pill.borderColor === m.lineStrongRef) {
-                problems.push(`${at} 알약에 --line-strong 사용: 잰 값 "${m.pill.borderColor}", 금지 "${m.lineStrongRef}"`);
-              }
-              if (pillShadowVisible !== shadowSmVisible) {
-                problems.push(
-                  `${at} 알약 그림자가 shadow-sm 아님: 잰 값 "${pillShadowVisible}" (원본 "${m.pill.boxShadow}"), 기대 "${shadowSmVisible}" (shadow-sm 원본 "${m.shadowSmRef}")`
-                );
+              eq(`${at} 알약 테두리 두께`, px(m.pill.borderWidth), 0);
+              if (m.pill.boxShadow.includes(m.lineStrongRef)) {
+                problems.push(`${at} 알약에 --line-strong 사용: 잰 값 "${m.pill.boxShadow}", 금지 "${m.lineStrongRef}"`);
               }
               if (shadowLgVisible && pillShadowVisible === shadowLgVisible) {
                 problems.push(
@@ -292,8 +295,8 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
               }
               eq(`${at} 알약 글자 크기`, px(m.pill.fontSize), 12);
               eq(`${at} 알약 글자 굵기`, Number(m.pill.fontWeight), 600, 0);
-              eq(`${at} 알약 왼쪽 안쪽`, px(m.pill.padLeft), 12);
-              eq(`${at} 알약 오른쪽 안쪽`, px(m.pill.padRight), 12);
+              eq(`${at} 알약 왼쪽 안쪽`, px(m.pill.padLeft), 13);
+              eq(`${at} 알약 오른쪽 안쪽`, px(m.pill.padRight), 13);
               if (m.pill.animName !== "motion-pill-in") {
                 problems.push(`${at} 알약 나타남: 잰 값 "${m.pill.animName}", 기대 "motion-pill-in"`);
               }
@@ -317,20 +320,14 @@ describe("떠 있는 것 계산된 값 (시안 7 D1 · D2 · D9)", () => {
               }
 
               // 서식 막대
-              eq(`${at} 서식 막대 높이(32+8+2)`, m.bar.h, 42);
+              eq(`${at} 서식 막대 높이(32+10)`, m.bar.h, 42);
               if (px(m.bar.radius) < m.bar.h / 2) {
                 problems.push(`${at} 서식 막대가 완전 알약 아님: 잰 값 "${m.bar.radius}", 기대 ≥ ${m.bar.h / 2}px`);
               }
-              eq(`${at} 서식 막대 안쪽 위`, px(m.bar.padTop), 4);
-              eq(`${at} 서식 막대 안쪽 왼쪽`, px(m.bar.padLeft), 4);
+              eq(`${at} 서식 막대 안쪽 위`, px(m.bar.padTop), 5);
+              eq(`${at} 서식 막대 안쪽 왼쪽`, px(m.bar.padLeft), 5);
               eq(`${at} 서식 막대 단추 사이`, px(m.bar.gap), 2);
-              eq(`${at} 서식 막대 테두리 두께`, px(m.bar.borderWidth), 1);
-              eq(`${at} 서식 막대 테두리 알파`, barBorder[3], 0, 0.02);
-              if (barShadowVisible !== shadowSmVisible) {
-                problems.push(
-                  `${at} 서식 막대 그림자가 shadow-sm 아님: 잰 값 "${barShadowVisible}" (원본 "${m.bar.boxShadow}"), 기대 "${shadowSmVisible}" (shadow-sm 원본 "${m.shadowSmRef}")`
-                );
-              }
+              eq(`${at} 서식 막대 테두리 두께`, px(m.bar.borderWidth), 0);
               if (shadowLgVisible && barShadowVisible === shadowLgVisible) {
                 problems.push(
                   `${at} 서식 막대에 shadow-lg 사용: 잰 값 "${barShadowVisible}", shadow-lg "${shadowLgVisible}"`

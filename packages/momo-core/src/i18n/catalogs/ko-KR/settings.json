@@ -1731,5 +1731,15 @@
   "settings.security.flagExpiredApps": "다시 연결할 앱 {count, number}개",
   "settings.security.flagUnusedKey": "내 키를 90일 넘게 쓰지 않았어요",
   "settings.security.flagCount": "확인할 것이 {count, number}건 있어요",
-  "settings.security.flagCheck": "설정에서 확인해 주세요"
+  "settings.security.flagCheck": "설정에서 확인해 주세요",
+  "settings.devAccess.fieldProject": "프로젝트",
+  "settings.devAccess.projectNone": "고르지 않음",
+  "settings.devAccess.projectNoneHint": "고르지 않으면 프로젝트의 업무는 쓸 수 없어요.",
+  "settings.devAccess.projectHint": "이 프로젝트의 업무를 보고 새 업무를 제안해요. 메시지는 쓰지 못해요.",
+  "settings.devAccess.projectReadHint": "이 프로젝트의 업무를 보기만 해요. 메시지는 쓰지 못해요.",
+  "settings.devAccess.projectLost": "이 프로젝트를 이제 쓸 수 없어요. 다시 골라 주세요.",
+  "settings.devAccess.projectsFailed": "프로젝트를 불러오지 못했어요.",
+  "settings.devAccess.pickTool": "어느 도구로 쓸지 골라 주세요.",
+  "settings.devAccess.projectReportHint": "이 프로젝트의 업무를 보고, 맡은 단계를 진행해 넘겨요. 하는 동안 진행 상황을 업무에 남겨요. 메시지는 쓰지 못해요.",
+  "settings.devAccess.projectAllHint": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 진행해 넘겨요. 하는 동안 진행 상황을 업무에 남겨요. 메시지는 쓰지 못해요."
 }

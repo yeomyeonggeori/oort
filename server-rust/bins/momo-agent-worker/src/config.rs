@@ -166,6 +166,8 @@ pub struct WorkerConfig {
     /// Hermes' own enforcement of the flag is `infra/hermes/lockgate.py`, which refuses to start Hermes
     /// with its picture tool unless `HERMES_MEDIA_DELIVERY_STRICT=1`; both must be on for the door to open.
     pub hosted_media_strict: bool,
+    /// ADR-0240 D3 (#8158): app icon candidates are made here (`momo_agent::drawing::APP_ICONS_READY`). A test turns it on.
+    pub app_icons: bool,
     /// The assembler child the hosted door runs for a motion (`None` = `momo-expression-assembler` next
     /// to this executable, the way every picture path finds it). A hook for tests, like `momo-server`'s.
     pub assembler_program: Option<std::path::PathBuf>,
@@ -368,7 +370,8 @@ impl HermesDeadlines {
     pub fn of(&self, kind: momo_workspace_actions::team_ai_hermes::HermesKind) -> Duration {
         match kind {
             momo_workspace_actions::team_ai_hermes::HermesKind::WebSearch => self.web_search,
-            momo_workspace_actions::team_ai_hermes::HermesKind::Image => self.image,
+            momo_workspace_actions::team_ai_hermes::HermesKind::Image
+            | momo_workspace_actions::team_ai_hermes::HermesKind::AppIcon => self.image,
         }
     }
 }
@@ -569,7 +572,9 @@ pub struct MemoryConfig {
     pub embed_min_memory_mb: u64,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
-    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`), both **off (`false`)** at first, and the switch that
+    /// closes the workspace default for agent team memory (`MOMO_AGENT_MEMORY_DEFAULT`, on at first,
+    /// #8222). Read through
     /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
     pub operator_switches: momo_agent::MemoryOperatorSwitches,
     /// The topic index follows the topic screen switch (ADR-0196).
@@ -1219,6 +1224,7 @@ impl WorkerConfig {
             hosted_media_strict: hosted_media_strict_attested(
                 env(momo_workspace_actions::hosted_expression::STRICT_ENV).as_deref(),
             ),
+            app_icons: momo_agent::drawing::APP_ICONS_READY,
             assembler_program: None,
             attachment_text_child: None,
             memory: MemoryConfig::from_env()?,
@@ -1297,6 +1303,7 @@ impl WorkerConfig {
             self_media_origin: None,
             api_internal_origin: None,
             hosted_media_strict: false,
+            app_icons: momo_agent::drawing::APP_ICONS_READY,
             assembler_program: None,
             attachment_text_child: None,
             memory: MemoryConfig::default(),
@@ -1399,6 +1406,20 @@ impl WorkerConfig {
     /// ([`crate::self_media::internal_origin`]) leaves it off, exactly as the environment does.
     pub fn with_api_internal_origin(mut self, origin: &str) -> WorkerConfig {
         self.api_internal_origin = crate::self_media::internal_origin(origin).map(str::to_string);
+        self
+    }
+
+    /// Can a picture Hermes drew be taken safely and posted from this process? What every picture kind needs besides the
+    /// operator's declaration of the tool: strict media delivery and a private address to write to.
+    pub fn picture_road_open(&self) -> bool {
+        self.hosted_media_strict
+            && crate::agent_picture::PictureWriter::new(self.api_internal_origin.as_deref())
+                .is_some()
+    }
+
+    /// The same config with app icon candidates on or off (ADR-0240 D3), for tests.
+    pub fn with_app_icons(mut self, on: bool) -> WorkerConfig {
+        self.app_icons = on;
         self
     }
 
@@ -2276,6 +2297,7 @@ mod tests {
             momo_agent::MemoryOperatorSwitches {
                 read_tools_enabled: false,
                 off_server_delivery_enabled: false,
+                agent_default_enabled: false,
             }
         );
 

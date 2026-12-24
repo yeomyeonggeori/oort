@@ -85,7 +85,7 @@ prefix = "momo_dev_" + "v1"
 data["mcpServers"]["oort"]["headers"]["Authorization"] = f"Bearer {prefix}.00000000-0000-4000-8000-000000000001.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 p.write_text(json.dumps(data, indent=2), encoding="utf-8")
 ' "$d/plugin/.mcp.json"
-assert_red "literal dev token in .mcp.json" "$d" "oort_dev_envelope"
+assert_red "literal dev token in .mcp.json" "$d" "oort_envelope"
 
 # 5. Secret leaked inside README.md
 d="$(clone_case secret_in_readme)"
@@ -95,7 +95,7 @@ p = pathlib.Path(sys.argv[1])
 prefix = "momo_dev_" + "v1"
 p.write_text(p.read_text(encoding="utf-8") + f"\nExample: {prefix}.00000000-0000-4000-8000-000000000001.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\n", encoding="utf-8")
 ' "$d/plugin/README.md"
-assert_red "secret in README.md" "$d" "oort_dev_envelope"
+assert_red "secret in README.md" "$d" "oort_envelope"
 
 # 6. Tool removed from SKILL.md
 d="$(clone_case missing_skill_tool)"
@@ -142,16 +142,21 @@ text = text.replace(
     "pub const TOOL_INBOX: &str = \"oort_me_inbox\";\npub const TOOL_UNSERVED: &str = \"oort_me_unserved\";",
 )
 text = text.replace(
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 15] = [",
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 16] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 20] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 21] = [",
 )
 text = text.replace(
-    "        work_close_schema,\n    ),\n];",
-    "        work_close_schema,\n    ),\n    ToolDescriptor::for_human(\n        TOOL_UNSERVED,\n        \"Unserved\",\n        \"Unserved\",\n        SCOPE_IDENTITY,\n        whoami_schema,\n    ),\n];",
+    "        work_hand_off_schema,\n    ),\n];",
+    "        work_hand_off_schema,\n    ),\n    ToolDescriptor::for_human(\n        TOOL_UNSERVED,\n        \"Unserved\",\n        \"Unserved\",\n        SCOPE_IDENTITY,\n        whoami_schema,\n    ),\n];",
 )
 p.write_text(text, encoding="utf-8")
 ' "$d/human.rs"
 assert_red "server catalog drift detected" "$d" "missing server tools: ['oort_me_unserved']"
+
+# 9b. The repository guide drifts from the text `oort work guide` prints
+d="$(clone_case work_guide_drift)"
+printf '\n5. 명령을 돌릴 때마다\n' >> "$d/plugin/work-guide.md"
+assert_red "work guide drift detected" "$d" "work-guide.md differs"
 
 # 10. Safety rule removed from SKILL.md
 d="$(clone_case missing_safety_rule)"

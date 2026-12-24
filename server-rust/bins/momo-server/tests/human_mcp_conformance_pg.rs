@@ -57,7 +57,7 @@ use momo_auth::{
 
 /// Every scope a channel-restricted connection may carry: `DEV_SCOPES` but the two a channel
 /// restriction cannot narrow (「새 DM 열기」 · 「멤버 보기」, ADR-0216 증보 D22 · D28).
-const RESTRICTABLE_SCOPES: [&str; 10] = [
+const RESTRICTABLE_SCOPES: [&str; 11] = [
     "dev:identity",
     "dev:channels:read",
     "dev:messages:read",
@@ -68,6 +68,7 @@ const RESTRICTABLE_SCOPES: [&str; 10] = [
     "dev:read-state:write",
     "dev:work:read",
     "dev:work:write",
+    "dev:work:report",
 ];
 
 use momo_db::sqlx;
@@ -727,7 +728,11 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_work_get",
         "oort_me_work_create",
         "oort_me_work_close",
+        "oort_me_work_start",
+        "oort_me_work_report",
+        "oort_me_work_link",
     ];
+    // Taking and handing on are a project's connection's (`work_item_report_pg` lists that one's).
     // D18: read marks and closing work cannot be undone.
     let writers = [
         "oort_me_post",
@@ -737,6 +742,9 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_inbox_mark_read",
         "oort_me_work_create",
         "oort_me_work_close",
+        "oort_me_work_start",
+        "oort_me_work_report",
+        "oort_me_work_link",
     ];
     let read_only_tools = [
         "oort_me_whoami",
@@ -2113,6 +2121,72 @@ async fn claude_codes_own_handshake_is_admitted_directly_and_its_extra_client_in
 }
 
 // ---------------------------------------------------------------------------
+// ADR-0162 증보 19 — Codex CLI straight at the door, with the version it really proposes
+// ---------------------------------------------------------------------------
+
+/// The settings card hands out `codex mcp add oort --url …/v1/mcp/me`. Codex CLI 0.177.3 (its wire
+/// recorded 2026-12-24) opens with `2025-06-18` and no version header, and then carries whatever
+/// version the server answered. While that proposal was a 400 the command looked fine and every
+/// session came up without a single oort tool. It is answered with this server's version now, and
+/// the version it proposed is still not one a later call may carry.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#8080)"]
+async fn codex_clis_own_handshake_gets_through_the_door() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let (_, token) = s.w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    let url = format!("{}/v1/mcp/me", s.w.base);
+    let post = |version: Option<&str>, body: Value| {
+        let mut request =
+            s.w.http
+                .post(&url)
+                .bearer_auth(&token)
+                .header("content-type", "application/json")
+                .header("accept", "text/event-stream, application/json")
+                .body(body.to_string());
+        if let Some(version) = version {
+            request = request.header("mcp-protocol-version", version);
+        }
+        request
+    };
+
+    let hello = json!({
+        "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {"elicitation": {"form": {}, "url": {}}},
+            "clientInfo": {"name": "codex-mcp-client", "title": "Codex", "version": "0.177.3"}
+        }
+    });
+    let answered = s.w.send_request(post(None, hello)).await;
+    let version = answered.expect(200).json()["result"]["protocolVersion"].clone();
+    assert_eq!(version, json!(LEGACY));
+    let version = version.as_str();
+
+    let initialized = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    s.w.send_request(post(version, initialized))
+        .await
+        .expect(202);
+    let list = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list",
+        "params": {"_meta": {"progressToken": 0}}
+    });
+    let listed = s.w.send_request(post(version, list.clone())).await;
+    assert!(
+        tool_names(&listed.expect(200).json()).contains("oort_me_whoami"),
+        "{listed:?}"
+    );
+    let whoami = json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"_meta": {"progressToken": 1}, "name": "oort_me_whoami", "arguments": {}}
+    });
+    let called = s.w.send_request(post(version, whoami)).await;
+    assert!(!outcome(called.expect(200)).is_error, "{called:?}");
+
+    let stale = s.w.send_request(post(Some("2025-06-18"), list)).await;
+    assert_eq!(stale.expect(400).json()["error"]["code"], -32022);
+}
+
+// ---------------------------------------------------------------------------
 // ADR-0216 증보 D17 L9 · D20 — search
 // ---------------------------------------------------------------------------
 
@@ -2120,7 +2194,7 @@ const NOT_CHANNEL_ADDRESSED: &str = "-";
 
 /// 증보 R24 (d): every row of the closed table names the test that proves its channel
 /// restriction, or says it addresses no channel. Checked by `every_closed_table_row_is_paired…`.
-const RESTRICTION_PROOFS: [(&str, &str, &str); 19] = [
+const RESTRICTION_PROOFS: [(&str, &str, &str); 22] = [
     ("GET", "/v1/workspaces/{ws}/work-items", "work_channels_bound_the_page_counts_read_close_and_replay"),
     ("GET", "/v1/workspaces/{ws}/work-items/{number}", "work_channels_bound_the_page_counts_read_close_and_replay"),
     ("POST", "/v1/workspaces/{ws}/work-items", "work_channels_bound_the_page_counts_read_close_and_replay"),
@@ -2142,6 +2216,10 @@ const RESTRICTION_PROOFS: [(&str, &str, &str); 19] = [
     // connection cannot carry their scopes at all — the proof is the issuance refusal.
     ("POST", "/v1/workspaces/{ws}/dms", "scope_combinations_are_judged_at_issuance"),
     ("GET", "/v1/workspaces/{ws}/roster", "scope_combinations_are_judged_at_issuance"),
+    ("POST", "/v1/workspaces/{ws}/work-items/{number}/report", "a_connection_reports_only_on_its_owners_item"),
+    // ADR-0236 D9: only a connection narrowed to a project passes, and such a one names no channel.
+    ("POST", "/v1/workspaces/{ws}/work-items/take", "each_condition_alone_refuses_a_take"),
+    ("POST", "/v1/workspaces/{ws}/work-items/{number}/hand-off", "every_way_out_kills_the_token"),
 ];
 
 /// 증보 R24 (d): the closed table and the pairing list name the same rows, and every named
@@ -2161,6 +2239,8 @@ fn every_closed_table_row_is_paired_with_a_restriction_test() {
         include_str!("human_mcp_conformance_pg.rs"),
         include_str!("dev_token_restrictions_conformance_pg.rs"),
         include_str!("dev_access_policy_conformance_pg.rs"),
+        include_str!("work_item_report_pg.rs"),
+        include_str!("work_item_take_pg.rs"),
     ];
     for (_, template, test) in RESTRICTION_PROOFS {
         if test != NOT_CHANNEL_ADDRESSED {

@@ -683,7 +683,7 @@ function ApprovalBody({
             approvalId={card.approvalId}
             decisionLabel={bundle?.headline}
             lead={bundle ? "" : undefined}
-            className="border-t border-line"
+            className="decision-pills border-t border-line"
             execution={card.execution}
             forbiddenCopy={
               card.action?.requiredRole
@@ -982,7 +982,7 @@ function LoginHandoffBody({
         ) : card.approvalId !== null && !settled ? (
           <ApprovalActions
             approvalId={card.approvalId}
-            className="border-t border-line"
+            className="decision-pills border-t border-line"
             testIdPrefix="handoff"
             lead={formatMessage(LOGIN_HANDOFF_DECISION_KEY.lead)}
             verbs={{
@@ -1509,10 +1509,10 @@ export function CardFrame({
           onReject?.();
         }
       }}
-      // max-w-pane-lg: the card has a measure. Let it run the full timeline
+      // conversation-card: the card has a measure. Let it run the full timeline
       // width and the numeric column ends up a screen away from its label,
       // which stops reading as a card and starts reading as a banner.
-      className="mt-2 max-w-pane-lg rounded-md border border-line bg-surface-raised focus-visible:focus-ring"
+      className="mt-2 conversation-card border border-line bg-surface-raised focus-visible:focus-ring"
     >
       {bundle ? <RequestBundleCard bundle={bundle} footer={footer} note={note} raw={<PayloadDisclosure detail={detail} />} onOpenStage={onOpenStage}>{children}</RequestBundleCard> : <>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">

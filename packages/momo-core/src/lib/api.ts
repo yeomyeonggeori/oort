@@ -2760,6 +2760,24 @@ export interface OpenedDirectMessage {
 }
 
 /** Open (or reuse) the 1:1 DM channel with another member. */
+/**
+ * 부르기 칸에 둔 내 에이전트 (ADR-0239 D7). `null` 은 공간의 기본(코메토)이다. 읽을 때마다 서버가 지금도 고를 수 있는 에이전트인지 다시 보므로 떠난 ·
+ * 보관된 에이전트는 `null` 로 온다. 길이 없는 옛 서버는 404 다.
+ */
+export function fetchMainAgent(workspaceId: string): Promise<string | null> {
+  return request<{ agentMemberId: string | null }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/main-agent`
+  ).then((answer) => answer.agentMemberId ?? null);
+}
+
+/** 고른다. 지금 고를 수 없는 에이전트는 404 다. */
+export function setMainAgent(workspaceId: string, agentMemberId: string | null): Promise<string | null> {
+  return request<{ agentMemberId: string | null }>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/main-agent`,
+    { method: "PUT", body: JSON.stringify({ agentMemberId }) }
+  ).then((answer) => answer.agentMemberId ?? null);
+}
+
 export function openDirectMessage(
   workspaceId: string,
   memberId: string
@@ -9079,6 +9097,7 @@ export async function putAgentPause(
 // ---- Agent owner notifications (ADR-0186 v11 Q2 · ADR-0229 R10·D3, #7829) ---
 export const AGENT_OWNER_NOTIFICATION_ACTIONS = [
   "paused", "resumed", "archived", "restored", "suspended", "removed", "profile_changed",
+  "invite_entered", "invite_reused",
 ] as const;
 export type AgentOwnerNotificationAction = (typeof AGENT_OWNER_NOTIFICATION_ACTIONS)[number];
 const AGENT_OWNER_NOTIFICATION_ACTION_SET: ReadonlySet<string> = new Set(AGENT_OWNER_NOTIFICATION_ACTIONS);
@@ -9134,6 +9153,9 @@ export function agentOwnerNotificationsFromWire(
   const expectedAgent = expected?.agentMemberId?.trim().toLowerCase() || undefined;
   const seenIds = new Set<string>(), notifications: AgentOwnerNotification[] = [];
   for (const entry of rawList) {
+    // 모르는 행동 한 줄만 건너뛴다(ADR-0162 증보 18 IV7). 그 밖에 어긋난 줄은 지금처럼 목록 전체를 거절한다.
+    const action = str(record(entry), "action");
+    if (action && !AGENT_OWNER_NOTIFICATION_ACTION_SET.has(action)) continue;
     const item = agentOwnerNotificationFromWire(entry);
     if (expectedWs === undefined) expectedWs = item.workspaceId;
     else if (item.workspaceId !== expectedWs) throw new WireShapeError();
@@ -9159,7 +9181,8 @@ export async function listAgentOwnerNotifications(
 ): Promise<AgentOwnerNotification[]> {
   const ws = workspaceId.trim().toLowerCase();
   if (ws === "") throw new WireShapeError();
-  const query = new URLSearchParams();
+  // 서버는 초대 행동 둘을 물을 때만 싣는다: 이미 깔린 앱은 모르는 행동에 목록을 통째로 버린다. 옛 서버는 이 값을 무시한다.
+  const query = new URLSearchParams({ include: "invite" });
   const agentMemberId = options.agentMemberId?.trim().toLowerCase() || undefined;
   if (agentMemberId !== undefined) query.set("agentMemberId", agentMemberId);
   if (options.limit !== undefined) {
@@ -9167,8 +9190,7 @@ export async function listAgentOwnerNotifications(
     const bounded = Math.min(AGENT_OWNER_NOTIFICATION_MAX_LIMIT, Math.max(AGENT_OWNER_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)));
     query.set("limit", String(bounded));
   }
-  const suffix = query.toString();
-  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-owner-notifications${suffix ? `?${suffix}` : ""}`;
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-owner-notifications?${query.toString()}`;
   const startedAs = sessionStamp();
   const raw = await request<unknown>(path, options.signal ? { signal: options.signal } : {});
   if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();

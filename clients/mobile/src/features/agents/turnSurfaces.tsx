@@ -105,13 +105,12 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: 2,
     borderRadius: radius.pill,
-    borderWidth: 1,
     // Offline is the DEFAULT here on purpose: an unproved claim gets the quiet
     // treatment, and only a live rail earns a colour.
-    borderColor: color.border,
+    backgroundColor: color.tagFill,
   },
-  badgeWorking: {borderColor: color.agent},
-  badgeWaiting: {borderColor: color.warn},
+  badgeWorking: {backgroundColor: color.agentSurface},
+  badgeWaiting: {backgroundColor: color.warnSurface},
   badgeText: {fontSize: font.meta, color: color.textMuted, fontWeight: '600'},
   badgeWorkingText: {color: color.agent},
   badgeWaitingText: {color: color.warn},

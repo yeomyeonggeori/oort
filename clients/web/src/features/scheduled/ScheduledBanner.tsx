@@ -21,7 +21,7 @@ import { useScheduled } from "./useScheduled";
 //   (c) 실패   「예약한 메시지 1개를 보내지 못했어요」  위험 어조 · `role="alert"` · 느낌표 아이콘 · `--danger-soft`
 //
 // 자리와 꼴(시안 7 D8): 카드와 같은 가로 패딩 그릇(채널은 `<form>`, 스레드는 `.p-3`) 안에 서서 왼쪽·오른쪽 끝이
-// 카드와 같은 세로줄(차이 0px)이고, 카드 위 8px(`mb-2`), 높이 36(`min-h-composer-banner`), 모서리 14(`rounded-lg`).
+// 카드와 같은 세로줄(차이 0px)이고, 카드 위 8px(`mb-2`), 높이 40(「보기」 32 + 위아래 4, 바닥은 `min-h-composer-banner` 36), 모서리 14(`rounded-lg`).
 // 공용 `InlineBanner`의 기본 모양은 건드리지 않고 이 호출부의 클래스만 덮어쓴다.
 //
 // 라우터가 없는 호스트(입력창을 라우터 밖에서 그리는 시험)에서는 「보기」 단추를 세우지 않는다: 갈 곳이 없다.
@@ -37,18 +37,11 @@ export const SCHEDULED_BANNER_PENDING_CLASS = "bg-surface-muted text-ink";
 /** 실패 띠 면: 옅은 위험 면 `--danger-soft`. */
 export const SCHEDULED_BANNER_FAILED_CLASS = "bg-danger-soft text-danger";
 
-/**
- * 띠 위 「보기」 단추(높이 28, `Button size="sm"` 알약): `--surface-muted` / `--danger-soft` 위에서 묻히지 않도록
- * 카드 면(`--surface`) 알약으로 띄운다(밝게는 종이 면 + 쉼 그림자 · 어둡게는 카드 면 + 안쪽 1px 하이라이트 `shadow-sm`).
- */
-export const SCHEDULED_BANNER_ACTION_CLASS =
-  "bg-surface text-ink hover:bg-surface-hover shadow-sm";
-
 interface BannerProps {
   place: ScheduledBannerPlace;
   word: PlaceWord;
   testId: string;
-  /** 폭 320 스레드 판처럼 좁은 자리에서는 짧은 문구 키로 일곱 언어 모두 한 줄·높이 36을 지킨다(#6598). */
+  /** 폭 320 스레드 판처럼 좁은 자리에서는 짧은 문구 키로 일곱 언어 모두 한 줄·높이 40을 지킨다(#6598). */
   narrow?: boolean;
   /** 호스트가 정하는 바깥 여백. 카드 바로 위 8px(`mb-2`)을 호출부가 넘긴다. */
   className?: string;
@@ -87,7 +80,6 @@ function BannerBody({
         : {
             actionLabel: formatMessage(SCHEDULED_COPY.banner.action),
             onAction: onOpen,
-            actionClassName: SCHEDULED_BANNER_ACTION_CLASS,
           })}
       separator={false}
       className={cn(

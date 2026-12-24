@@ -17,6 +17,10 @@ import { cn } from "@/design/lib/cn";
  * 그릇 안 단추(`grouped: true`)는 자체 테두리를 빼고 안쪽 높이 `h-control`(32px)로 맞춰 그릇 바깥 높이(34px)가
  * 바깥 ⋮ 단추(34px)와 1px 오차 없이 나란히 선다.
  *
+ * #8126(B, owner 2026-12-24): 넓은 창의 **대화 · 스레드 머리 안에서는** 그릇과 혼자 선 단추가 떠 있는 맑은 유리 알약(높이 40)이다. 그 옷은
+ * 여기가 아니라 머리(`tokens.css` `channel-head`)가 이름표 셋(`head-group` · `head-control` · `head-grouped`)으로 입힌다: 같은 단추를 쓰는
+ * 업무 화면과 폰 폭은 아래 모양 그대로다.
+ *
  * 상태는 전부 토큰이다.
  *   · 쉼        단독 `border-line` + 투명 면, 그릇 안 테두리 없음 + 투명 면, `text-ink-muted`
  *   · hover     `bg-surface-hover`
@@ -31,7 +35,7 @@ import { cn } from "@/design/lib/cn";
  */
 /** 대화 머리 오른쪽 돋보기 · 멤버 수 · 허들을 한 번에 감싸는 가는 테두리 둥근 그릇(#6680). 툴팁이 잘리지 않게 `overflow-hidden`을 두지 않는다. */
 export const CHANNEL_HEADER_GROUP_CLASS =
-  "flex shrink-0 items-center gap-px rounded-md border border-line contrast-more:border-line-strong";
+  "head-group flex shrink-0 items-center gap-px rounded-md border border-line contrast-more:border-line-strong";
 
 export function channelHeaderControlClass(options?: {
   pressed?: boolean;
@@ -40,7 +44,7 @@ export function channelHeaderControlClass(options?: {
 }) {
   if (options?.grouped) {
     return cn(
-      "flex shrink-0 items-center justify-center rounded-md press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
+      "head-grouped flex shrink-0 items-center justify-center rounded-md press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
       options.wide ? "h-control gap-1 px-2 text-meta" : "size-control",
       options.pressed
         ? "bg-accent-soft text-ink active:bg-surface-pressed aria-disabled:active:bg-accent-soft"
@@ -48,7 +52,7 @@ export function channelHeaderControlClass(options?: {
     );
   }
   return cn(
-    "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
+    "head-control flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
     options?.wide ? "h-icon-button gap-1 px-2 text-meta" : "size-icon-button",
     options?.pressed
       ? "border-transparent bg-accent-soft text-ink active:bg-surface-pressed aria-disabled:active:bg-accent-soft"

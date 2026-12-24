@@ -16,3 +16,8 @@ tool	human-mcp	oort_me_work_list	internal:work list via home membership@bins/mom
 tool	human-mcp	oort_me_work_get	internal:work get via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_GET
 tool	human-mcp	oort_me_work_create	internal:work create via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_CREATE
 tool	human-mcp	oort_me_work_close	internal:work close via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_CLOSE
+tool	human-mcp	oort_me_work_start	internal:own work item report via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_START
+tool	human-mcp	oort_me_work_report	internal:own work item report via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_REPORT
+tool	human-mcp	oort_me_work_link	internal:own work item report via home membership@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_LINK
+tool	human-mcp	oort_me_work_take	internal:own project work take via project seat@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_TAKE
+tool	human-mcp	oort_me_work_hand_off	internal:own project work hand-off via project seat@bins/momo-server/src/routes/human_mcp.rs::run_tool#TOOL_WORK_HAND_OFF

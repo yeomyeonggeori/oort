@@ -20,6 +20,7 @@
 - 증보: **증보 16 — 일감 스냅샷 `work.recentMessages`는 `messages:read`가 있을 때만 (2026-12-12, `#7030`) · Accepted (owner 승인, 2026-12-13 — 지금 구현 그대로 좁은 쪽).** 증보 4 J5의 끝 문장(「`messages:read`와 무관하게 전달되던 기존 동작이라 그대로 둔다」)을 바꾼다. 트리거 글(`work.prompt`)은 그대로 실린다. 새 scope · 도구 · 마이그레이션 없음. 파일 끝 「증보 16」 절. 본문(J5 줄)은 끝에 「증보 16이 바꿈」 표시만 달았다.
 - 증보: **증보 17 — 이미 연결한 팀 에이전트를 일감 없이 한 채널에 추가하는 승인 규칙 (2026-12-15, `#7504`, `AI-D1`) · Accepted (2026-12-15 owner 승인 — 밤 검수 장 I-1 ~ I-4 가: 이번 승격 · 팀용 추가 + 개인용 요청 · 되는 것만 · 뮤즈 먼저).** 활성·증명된 확정 팀 연결만, 해당 채널의 활성 멤버인 공간 관리자만(`FullPersonSession`), 현재 일반 채널 하나만 명시적 미리 보기 스냅샷 확인(도메인 분리 HMAC-SHA256 · 5분 유효 · `jti` 1회용 다시 쓰기 금지) 뒤 단일 트랜잭션으로 소비 기록·승인 집합·멤버십·감사를 적는다(일감 0 · 기존 대기 일 자동 실행 0 · 새로 부여하는 토큰 범위/기억/과거 글 읽기/팀원 호출 권한 0). 이미 멤버인 연결에 살아 있는 저장 읽기 단계(②/③)가 있으면 미리 보기와 확인 표지에 그 실제 읽기 단계를 사실대로 표시하고, 단계를 알 수 없으면 후보에서 빼고 기존 승인 길로 넘긴다. 게스트가 있는 방·기밀·보관·DM·전달 꺼짐은 제외하고, 개인 연결은 기존 주인 요청(`R91`) + 다른 관리자 결정(`R92`)만 쓴다. 기존 ADR 충돌과 owner 결정 필요 항목(`OD-Q1`~`OD-Q4`)을 표시하며, 독립 문서·보안 검수와 채택(머지) 전에는 새 API 구현(`AI-E1`)을 열지 않는다. 파일 끝 [「증보 17」](#team-channel-quick-add) 절. 본문은 고치지 않았다.
 - 증보: **증보 18 — 미리 승인한 초대: 코드 한 번을 정식 자격으로 바꿔 채널에 들이기 (2026-12-22, `#8064`) · Accepted (2026-12-22 owner 확정 — 시안 W3 「가 · 바로 들어오기」, 정할 것은 모두 추천대로).** 채널의 활성 멤버인 공간 관리자가 채널 하나 · 권한을 미리 승인한 초대(1시간 · 한 번)를 만들고, 에이전트가 코드를 내면 서버가 정식 자격을 직접 준다. 첫 접속 때 조건을 다시 보고 채널에 앉힌다. 초대 길에 한해 D4의 두 번째 값 갱신, D6 3 · 4번의 확인 순서, 증보 14 EN1 · EN3(대화에서는 개인 연결만 · 폰은 만들지 않음)을 좁히거나 바꾼다. 기존 여섯 단계 길 · OAuth 갈래 · D7은 그대로다. 들어옴과 두 번째 사용을 초대한 사람에게 알리고, 그 알림이 화면과 폰 푸시에 나가기 전에는 스위치 처음 값이 꺼짐이다. 독립 보안 검수 r2 PASS(Blocker 0 · High 0). 이 문서의 머지 전에는 구현 칸(AO-2 · AO-3)을 머지하지 않는다. 파일 끝 [「증보 18」](#agent-invite) 절.
+- 증보: **증보 19 — 서버가 모르는 판으로 인사하면 서버의 판으로 답한다 (2026-12-24, `#8080`) · Accepted (2026-12-24 planner — 앱이 알려 주는 연결 명령이 동작하지 않던 결함의 수리, owner의 2026-12-20 위임에 따라 정하고 보고).** `initialize`가 제안하는 판만 연다. Codex CLI가 `2025-06-18`로 인사해 거절되던 것을 고친다. 그 뒤 요청의 판 · method · 인증 · 권한은 그대로 닫혀 있다. 파일 끝 [「증보 19」](#version-negotiation) 절.
 - 역방향: 2026-10-16 **D16** — 앱(커넥터)을 붙인 호스팅 에이전트는 `agent.connector_owner_human_id` 배달 규칙을 따른다. 소유자 본인만 부를 수 있어서 D16의 「채널 승인 뒤 다른 멤버의 요청」 노출은 그 에이전트에는 열리지 않는다([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 2 E3, 구현 C-S2 #3938). D16 본문은 고치지 않았다.
 - 역방향: 2026-10-28 [ADR-0216](0216-oort-cli-terminal-access.md)(#4660)이 개인 개발자 도구에 한해 이 문장을 좁힌다. 가리키는 곳은 D4의 「shared auth는 일반 REST route-scope dispatch보다 먼저 credential class·connection·audience를 검사하고 … generic non-hosted bearer의 기존 REST 권한은 유지한다」(에이전트 자격·generic 에이전트 문)와 증보 1 A3의 「세 credential은 서로 승격되지 않는다」다. 사람이 자기 이름으로 쓰는 CLI·AI 도구는 에이전트 자격이 아니라 사람의 개발자 토큰(`momo_dev_v1`, `token_kind='dev'`)이라는 별도 문으로 붙는다. credential class에 이 개발자 토큰이 더해지고, Agent Port는 이를 모르는 문자열(`invalid_token`)로 거절하며 에이전트 자격·pairing·hosted OAuth도 그 문에 들어가지 못한다(A3와 같은 원리, 서로 승격되지 않는다). Agent Port와 generic 에이전트 자격의 본문 결정은 바꾸지 않았다. OAuth 서버를 「사람 주체」로 넓히는 일은 ADR-0216의 체크리스트(증보 대기)다. → 2026-10-28 #4700이 ADR-0216 D6 (나)로 구현했다: 내장 공개 클라이언트 `oort-cli`·고정 루프백 후보·별도 원장(migration 153)·별도 봉투 키와 코드 접두(`momo_devc_v1`)·`MOMO_DEV_LOGIN_OAUTH_ENABLED`(호스티드 flag와 독립, 기본 닫힘). 호스티드 arm의 경로·응답·접근자는 바뀌지 않았고, 이 증보 1의 별도 증보 전문은 쓰지 않았다(ADR-0216 D6이 이 면을 Accepted로 정했다). 임의 포트·`localhost`·CIMD는 여전히 증보 대기다.
 - 증보 포인터: 2026-11-12 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) 증보(#5687) E3이 채널 승인의 쓰임 한 가지를 더한다. 에이전트가 방금 만든 새 채널(글 0건, 서버가 판정)에 이미 워크스페이스 멤버인 다른 에이전트를 넣을 때, 그 에이전트 connection의 승인 채널에 그 채널 하나를 올린다. 「채널 승인 권한 주체는 관리자」는 그대로다(관리자가 직접 부른 run 안이거나 관리자가 카드로 승인할 때만 실행된다. 앞의 경우 관리자는 그 넣기를 따로 확인하지 않는다). confirm·DM 승인·승인 scope는 건드리지 않고, 「새 채널」 판정에 맞지 않는 채널로 넓히는 길은 열지 않는다. owner 확인을 기다리는 줄이고(그 절의 「결재 기록」), owner가 확인하기 전에는 구현하지 않는다. 본문은 바꾸지 않았다.
@@ -80,7 +81,7 @@ ACP는 이 원격 수용 표면이 아니다. ACP v1은 trusted self-host host�
 - 서버는 세션 메모리에 권한이나 cursor를 두지 않는다. 각 요청은 인증·workspace·agent·membership·scope를 다시 검증한다.
 - 장기 연결에 의존하지 않는다. polling 요청의 서버 대기 상한은 구현 티켓에서 짧게 고정하며, timeout 뒤 클라이언트가 cursor로 재접속한다.
 - modern 요청은 모든 POST의 `params._meta`에 protocol version·client capabilities를 싣고, client info는 optional로 받아 존재할 때 검증한다. HTTP의 `MCP-Protocol-Version`·`Mcp-Method` mirror와 body를 exact 비교한다. `initialize`, `notifications/initialized`, `ping`, protocol session, `Mcp-Session-Id`, 독립 GET stream은 modern contract에 존재하지 않는다.
-- #1344에서 Grok Bot `0.16.0`이 legacy-era `initialize`와 GET fallback을 실제 보냈으므로, 같은 endpoint에 **exact `2025-11-25` compatibility adapter**를 둔다. adapter는 `initialize`, `notifications/initialized`, `ping`, 빈 `tools/list`와 빈 catalog의 unknown `tools/call` 오류만 허용하며 session id를 발급·저장하지 않고 각 요청을 다시 인증한다. standalone GET/DELETE는 `405`다. 다른 legacy version·method는 지원 목록과 함께 fail-closed한다. #1344는 initialize body/version을 수집하지 않았으므로 Grok이 실제 제안한 버전이 `2025-11-25`라고 주장하지 않는다.
+- #1344에서 Grok Bot `0.16.0`이 legacy-era `initialize`와 GET fallback을 실제 보냈으므로, 같은 endpoint에 **exact `2025-11-25` compatibility adapter**를 둔다. adapter는 `initialize`, `notifications/initialized`, `ping`, 빈 `tools/list`와 빈 catalog의 unknown `tools/call` 오류만 허용하며 session id를 발급·저장하지 않고 각 요청을 다시 인증한다. standalone GET/DELETE는 `405`다. 다른 legacy version·method는 지원 목록과 함께 fail-closed한다(**`initialize`가 제안하는 판은 증보 19가 바꿈**). #1344는 initialize body/version을 수집하지 않았으므로 Grok이 실제 제안한 버전이 `2025-11-25`라고 주장하지 않는다.
 - era는 요청 shape와 explicit version으로 판별한다. recognized modern error 뒤 legacy로 조용히 강등하지 않는다. Grok이 initialize에서 제안한 exact version은 body를 기록하지 않은 이번 404 실측으로는 알 수 없으므로, adapter 상호운용은 HAP-E2의 redacted runtime evidence로 닫는다.
 - transport/version negotiation과 discovery는 공식 [2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog), [versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning), [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), [server/discover](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)를 기준으로 한다. legacy adapter는 공식 [2025-11-25 lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)과 [transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)만 구현한다. 은퇴한 Swift Drive MCP의 2025-06-18 wire shape를 복사하지 않는다.
 - rate limit, audit, payload bound, replay bound를 foundation 수용기준에 포함한다.
@@ -1959,7 +1960,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | 초대한 사람이 채널을 나감 · 채널에서 빠짐 | 그 채널로 가는 그 사람의 들어오지 않은 초대 | `inviter_not_eligible` |
 | 전용 멤버의 보관 · 정지 · 내보내기 | 그 멤버의 들어오지 않은 초대(자격 폐기 포함) | `agent_not_eligible` |
 
-부르는 자리는 하나가 아니다. `retire_departed_owner_connections_in_tx`는 정지 · 내보내기 · 스스로 나감 · 게스트 전환에서만 불리므로(F18-11), 관리자 → 멤버 강등과 채널 나가기 · 빼기에는 같은 함수를 따로 붙인다. 앞의 두 줄은 공간 멤버십 잠금을 홀로 쥔 트랜잭션이라 IV3 · IV5와 줄을 선다. **전용 멤버의 보관 · 정지 · 내보내기는 지금 `member`를 먼저 잠그므로, 연결 → 초대를 그보다 앞에서 잠근다.** 뒤에서 잠그면 해제(D7)나 첫 접속의 연결 → `member` 차례와 뒤집힌다. 정지 · 내보내기는 공간 멤버십 잠금 바로 뒤에 잡는다(해제는 그 잠금을 잡지 않아서 멤버십 잠금만으로는 줄을 서지 않는다). 보관은 멤버십 잠금 없이 맨 앞에 잡는다.
+부르는 자리는 하나가 아니다. `retire_departed_owner_connections_in_tx`는 정지 · 내보내기 · 스스로 나감 · 게스트 전환에서만 불리므로(F18-11), 관리자 → 멤버 강등과 채널 나가기 · 빼기에는 같은 함수를 따로 붙인다. 앞의 두 줄은 공간 멤버십 잠금을 홀로 쥔 트랜잭션이라 IV3 · IV5와 줄을 선다. **전용 멤버의 보관 · 정지 · 내보내기는 지금 `member`를 먼저 잠그므로, 연결 → 초대를 그보다 앞에서 잠근다.** 뒤에서 잠그면 해제(D7)나 첫 접속의 연결 → `member` 차례와 뒤집힌다. **권한 없는 요청은 그 잠금을 잡기 전에 거절한다(`#4636`).** 앞의 확인은 잠금 없는 읽기이고 잠근 뒤 같은 판정을 다시 한다. 보관과 초대 취소도 같다. 정지 · 내보내기는 공간 멤버십 잠금 바로 뒤에 잡는다(해제는 그 잠금을 잡지 않아서 멤버십 잠금만으로는 줄을 서지 않는다). 보관은 멤버십 잠금 없이 맨 앞에 잡는다.
 
 #### IV5 · 들어옴
 
@@ -2009,7 +2010,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 - 들어온 뒤의 두 번째 사용으로 자격을 자동 폐기하지 않는다. 옛 대화 기록에서 코드를 찾은 사람이 일하는 에이전트를 끊게 되기 때문이다. 내보내기는 사람이 정한다.
 - **알림 둘.** 들어옴의 트랜잭션이 초대한 사람에게 `invite_entered` 한 줄을, 두 번째 사용의 트랜잭션이 `invite_reused` 한 줄을 적는다. 진짜 에이전트가 코드를 끝내 내지 않아도 초대한 사람은 들어온 순간 안다. 저장은 기존 `agent_owner_notification` 한 줄과 `agent.owner_notified` 프레임이고, 행위자는 전용 에이전트 멤버다. 지금 표의 가드는 사람 행위자만 받으므로(F18-13), 새 migration이 가드 함수를 다시 정의해 **이 두 행동일 때만, 행위자가 그 줄의 전용 에이전트일 때만** 받는다. 다른 행동은 사람만 그대로다. 알림에 코드 · 자격은 0글자다.
 - **받는 사람.** 초대한 사람이 지금도 공간 관리자이면서 그 채널의 활성 멤버이면 그 사람이다. 아니면(떠남 · 정지 · 강등 · 채널에서 나감) **그 채널의 활성 멤버인 공간 관리자 모두**, 그런 사람도 없으면 공간 소유자다. 강등된 사람은 내보낼 수 없으므로 그 사람에게만 알리지 않는다. 받는 사람이 0명인 채로 `reused_at`을 채우지 않는다. 알림을 받은 사람은 그 채널 밖의 소유자여도 **그 초대 하나**를 읽고 내보낼 수 있다. 알림과 초대는 알림이 가리키는 감사 줄(대상 = 초대 id)로 잇는다.
-- **폰 푸시.** 두 알림은 같은 트랜잭션에서 받는 사람마다 `push_system` 한 줄을 만든다([ADR-0206](0206-notification-settings-v2.md) D15, 글 없는 푸시의 길). 이유는 닫힌 값 `agent_invite_entered` · `agent_invite_reused` 둘, 채널 = 그 채널, 합침 값은 **알림 줄의 id**로 만든다(`i:<알림 id>`). 받는 사람과 때마다 달라서 발송 기록의 고유 키와 중계의 재전송 막기에 걸리지 않고, 다시 시도할 때는 같다. 시험 알림과 배지 맞춤의 5분 기한과 대량 층 예산은 **쓰지 않는다.** 중계의 `429`와 일시 오류에는 승인 · 멘션과 같은 길(`requeue_row`)로 다시 시도한다. **그 길은 처음 값으로 8번, 다 더해 약 3분이면 끝난다**(F18-21). 시도할 때마다 받는 사람이 활성인지와 기기 목록을 다시 읽는다. 알림 서버가 멈춰 있던 동안은 시도로 세지 않으므로, 다시 뜨면 만든 지 24시간 안의 줄은 나가고 그보다 묵은 줄은 보내지 않는다. 중계가 약 3분 넘게 멈추면 그 푸시는 사라지고 **앱 안의 줄만 남는다.** 중계가 오래 멈춰도 다시 보내게 늘리는 일은 후속이다. 도착 줄은 푸시가 되지 못한다. 푸시 판정은 작성자를 빼고, 채널의 시스템 줄에는 갈래가 없다(F18-16). 두 알림은 **일시 중지 · 근무 시간 밖 · 채널 음소거 · 종류 스위치를 모두 보지 않는다.** 받는 사람이 만들었거나 책임지는 초대의 보안 알림이고, 초대 하나에 많아야 두 번이라서다. ADR-0206 I6에 이 두 이유만의 예외로 적었고 다른 이유로 넓히지 않는다. 서버 쪽 이유 목록 셋(outbox · `momo-push` · 중계와 그 고정 문구)은 AO-2가 함께 고치고, **중계 → migration → 알림 서버 → 서버** 차례로 나간다(옛 중계는 모르는 이유를 영구 실패로 끝낸다). 폰 앱의 이유 목록은 AO-5가 고친다. 그 전의 폰 앱은 모르는 이유에서 중계의 고정 문구를 보이므로 푸시는 온다. 그래서 폰 앱의 목록은 스위치를 켜는 조건이 아니다.
+- **폰 푸시.** 두 알림은 같은 트랜잭션에서 받는 사람마다 `push_system` 한 줄을 만든다([ADR-0206](0206-notification-settings-v2.md) D15, 글 없는 푸시의 길). 이유는 닫힌 값 `agent_invite_entered` · `agent_invite_reused` 둘, 채널 = 그 채널, 합침 값은 **알림 줄의 id**로 만든다(`i:<알림 id>`). 받는 사람과 때마다 달라서 발송 기록의 고유 키와 중계의 재전송 막기에 걸리지 않고, 다시 시도할 때는 같다. 시험 알림과 배지 맞춤의 5분 기한과 대량 층 예산은 **쓰지 않는다.** 중계의 `429`와 일시 오류에는 승인 · 멘션과 같은 길(`requeue_row`)로 다시 시도한다. **그 길은 처음 값으로 8번, 다 더해 약 3분이면 끝난다**(F18-21). 시도할 때마다 받는 사람이 활성인지와 기기 목록을 다시 읽는다. 알림 서버가 멈춰 있던 동안은 시도로 세지 않으므로, 다시 뜨면 만든 지 24시간 안의 줄은 나가고 그보다 묵은 줄은 보내지 않는다. 중계가 약 3분 넘게 멈추면 그 푸시는 사라지고 **앱 안의 줄만 남는다.** 중계가 오래 멈춰도 다시 보내게 늘리는 일은 후속이다. 도착 줄은 푸시가 되지 못한다. 푸시 판정은 작성자를 빼고, 채널의 시스템 줄에는 갈래가 없다(F18-16). 두 알림은 **일시 중지 · 근무 시간 밖 · 채널 음소거 · 종류 스위치를 모두 보지 않는다.** 받는 사람이 만들었거나 책임지는 초대의 보안 알림이고, 초대 하나에 많아야 두 번이라서다. ADR-0206 I6에 이 두 이유만의 예외로 적었고 다른 이유로 넓히지 않는다. 서버 쪽 이유 목록 셋(outbox · `momo-push` · 중계와 그 고정 문구)은 AO-2가 함께 고치고, **중계 → migration → 알림 서버 → 서버** 차례로 나간다(옛 중계는 모르는 이유를 영구 실패로 끝낸다). 폰 앱의 이유 목록은 AO-5가 고친다. 그때까지 서버와 폰의 어휘를 견주는 시험은 이 두 이름만 예외로 적어 두고(`PHONE_LEARNS_LATER`), 폰이 배우면 그 시험이 빨개져 예외를 지우게 한다. 그 전의 폰 앱은 모르는 이유에서 중계의 고정 문구를 보이므로 푸시는 온다. 그래서 폰 앱의 목록은 스위치를 켜는 조건이 아니다.
 - **앱 안 표시.** 웹 · 데스크탑은 두 알림을 앱 안에 한 줄로 보이고, 누르면 그 초대의 상태와 「내보내기」로 간다. 폰의 앱 안 표시와 누른 뒤의 자리는 AO-5다.
 - **옛 앱을 깨지 않는다.** 지금 코어는 모르는 행동이 한 줄이라도 있으면 목록 전체를 버린다(F18-16). 서버는 요청에 `include=invite`가 있을 때만 두 행동을 목록에 싣고(`LIMIT` 전에 거른다), 새 코어는 모르는 행동 한 줄만 건너뛴다. 옛 서버는 이 값을 무시한다.
 - **도착 줄**은 그 채널의 시스템 글 하나다. `props.source = "server.agent_invite.v1"`, `agent_invite_id` · `agent_member_id` · `invited_by_member_id`, 작성자 = 초대한 사람, `client_msg_id` = 초대 id. `server.`로 시작하는 출처는 REST가 이미 벗겨 내므로 사람이나 에이전트가 흉내 낼 수 없다. `send_thread_notice_in_tx`로 써서 멘션과 에이전트 깨우기는 0이다. 줄이 서지 않으면 들어오지도 않는다. 같은 `client_msg_id`의 글이 이미 있어 `deduped`로 돌아오면 줄이 서지 않은 것으로 보고 모두 되돌린다.
@@ -2042,7 +2043,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 - 기한이 지난 줄은 관리자의 읽기가 끝난 상태로 보여 준다(`pending` → `expired`, `number_pending` · `redeemed` → `closed(first_connect_timeout)`). 줄을 실제로 옮기는 것은 취소 · 새로 복사 · 같은 사람의 새 초대 만들기 · 늦은 첫 접속의 트랜잭션이고, 배경 청소는 없다. 늦게 옮겨져도 바꿔 주기와 첫 접속은 잠근 뒤 기한을 다시 보므로 열리지 않는다.
 - 들어오지 못한 초대의 전용 멤버는 쉬는 채로 남고 핸들도 잡고 있다. 새로 복사가 그 멤버를 다시 쓴다. 치우는 길은 지금의 팀 에이전트 보관이고, 보관하면 IV4대로 초대도 닫힌다. 이 증보는 자동으로 지우지 않는다.
 - **옛 문은 초대로 만든 연결에 닫혀 있다.** `entry_path = 'invite'`인 연결의 페어링 재발급과 확인은 `409 agent_invite_managed`다. 연결 값의 해시가 NULL이라 `momo_pair_v1`로 감지될 수 없다. 해제(D7)는 지금처럼 `detected` · `active`에서 되고, `detected`에서 해제하면 초대도 `cancelled`가 된다.
-- **새로 복사**(시안 W5)는 들어온 적 없는 초대에만 있고, 연결을 해제한 초대는 새로 만든다(`409 agent_invite_already_used`). 같은 전용 멤버 · 채널 · 권한으로 새 줄을 만들고 앞의 줄을 닫으며, 연결은 감지 · 확인 칸을 비워 `pairing_pending`으로 되돌린다(페어링 재발급과 같은 꼴, 남은 자격은 먼저 폐기). 내보낸 뒤의 새 초대는 **새 전용 멤버**다. 남이 쓰던 멤버와 그 글을 새 상대가 이어받지 않는다. 핸들이 겹치면 화면이 다음 번호를 붙인다.
+- **새로 복사**(시안 W5)는 들어온 적 없는 초대에만 있고, 연결을 해제한 초대는 새로 만든다(`409 agent_invite_already_used`). 전용 멤버가 보관 · 정지 · 내보내기된 초대도 같은 답이다(들어올 수 없는 멤버의 새 코드는 쓸모가 없다). 같은 전용 멤버 · 채널 · 권한으로 새 줄을 만들고 앞의 줄을 닫으며, 연결은 감지 · 확인 칸을 비워 `pairing_pending`으로 되돌린다(페어링 재발급과 같은 꼴, 남은 자격은 먼저 폐기). 내보낸 뒤의 새 초대는 **새 전용 멤버**다. 남이 쓰던 멤버와 그 글을 새 상대가 이어받지 않는다. 핸들이 겹치면 화면이 다음 번호를 붙인다.
 
 ### 서버 계약
 
@@ -2079,13 +2080,13 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | `404` | `not_found` | 없는 채널 · 초대, 다른 공간, **그 채널 밖의 공간 관리자**(초대 읽기 · 취소에서는 그 초대를 만들었거나 그 초대의 알림을 받은 사람은 빼고) |
 | `409` | `agent_invites_disabled` · `hosted_delivery_disabled` | 스위치 |
 | `409` | `channel_not_eligible` + `reason`: `not_listed` \| `archived` \| `dm` \| `has_guests` \| `confidential` | 만들기 · 새로 복사. 비공개 채널은 `not_listed` |
-| `409` | `agent_handle_taken` · `agent_invite_limit_reached` · `agent_invite_already_used` · `agent_invite_managed` | 핸들 겹침 · 열린 초대 상한 · 들어온 초대의 취소나 새로 복사 · 옛 문 |
+| `409` | `agent_handle_taken` · `agent_invite_limit_reached` · `agent_invite_already_used` · `agent_invite_managed` | 핸들 겹침 · 열린 초대 상한 · 들어온 초대의 취소나 새로 복사와 들어올 수 없게 된 멤버의 새로 복사 · 옛 문 |
 | `404` | `agent_invite_unavailable` | **바꿔 주기 · 표의 모든 거절.** 틀림 · 만료 · 취소 · 두 번째 · 조건 어긋남 · 스위치 꺼짐이 같은 바이트. `429` · `503`은 예외다. `429`와 자리가 찬 `503`은 코드가 맞았는지를 말하지 않는다. 멤버십 잠금의 `503`은 맞는 코드에만 가지만, 추측할 수 없는 코드라 새로 알려 주는 것이 없다. 관리 길의 `closedReason`만 까닭을 말한다 |
 | `429` | — | 거절이 많은 주소. `Retry-After` |
 | `503` | `agent_invite_busy` | 바꿔 주기 · 표의 동시 처리 자리가 참(데이터베이스 전), 또는 바꿔 주기 · 표 · 첫 접속이 공간 멤버십 잠금을 못 잡음. 쓴 것 0 · 코드 안 쓰임. `Retry-After`. 이 `error.code`가 없는 `503`은 앞단이 낸 것일 수 있어 코드가 쓰였는지 알 수 없다 |
 | `401` | 지금의 `invalid_token` | 첫 접속의 거절. 까닭을 말하지 않는다 |
 
-**상한.** 기한이 남은 열린 초대(`pending` · `number_pending` · `redeemed`)는 **초대한 사람마다** 10개까지다. 자기 초대는 늘 목록에서 보고 취소할 수 있다. 들어온 적 없는 전용 멤버는 사람마다 하루 50개까지다(만들고 취소하기를 되풀이해 멤버와 핸들을 쌓지 못한다). 둘 다 `agent_invite_limit_reached`다. 바꿔 주기는 주소별로 60초에 **거절** 20번까지이고 `per_ip_drive_upload`처럼 처리한 뒤에 센다. 맞는 코드는 이 예산으로 막히지 않는다(여러 설치가 한 주소로 모이고, 앞단 헤더는 꾸밀 수 있다). 추측을 막는 것은 이 예산이 아니라 256비트 난수다. **초대 번호마다의 시도 제한은 두지 않는다.** 번호는 비밀이 아니라서, 번호만 아는 남이 진짜 초대를 잠글 수 있다. 이 예산은 처리한 뒤에 세므로 데이터베이스를 지키지 못한다. 그래서 바꿔 주기와 표는 **서버 하나에서 동시에 2개까지만** 처리하고, 넘으면 데이터베이스 전에 `503`으로 답한다. 자리는 **본문을 다 읽고 봉투 꼴이 맞은 뒤, 데이터베이스를 열기 바로 전에** 잡고 트랜잭션이 끝나면 놓는다. 본문을 읽기 전에 자리를 잡는 `agent_media_slots`의 차례를 따라 하지 않는다. 그러면 본문을 천천히 보내는 연결 둘로 모든 초대를 멈출 수 있다. 본문 읽기에는 자리와 상관없는 기한(처음 값 5초)을 두고, 꼴이 틀린 요청과 느린 본문은 자리를 쓰지 않는다. 2는 처음 값이다. 연결 풀의 처음 값이 10이라(F18-20) 그보다 훨씬 작아야 다른 길이 산다.
+**상한.** 기한이 남은 열린 초대(`pending` · `number_pending` · `redeemed`)는 **초대한 사람마다** 10개까지다. 자기 초대는 늘 목록에서 보고 취소할 수 있다. 들어온 적 없는 전용 멤버는 사람마다 하루 50개까지다(만들고 취소하기를 되풀이해 멤버와 핸들을 쌓지 못한다). 둘 다 `agent_invite_limit_reached`다. 바꿔 주기는 주소별로 60초에 **거절** 20번까지이고 `per_ip_drive_upload`와 같은 함수로 처리한 뒤에 센다(처리 전에 막는 `per_ip_refused_by`를 쓰면 맞는 코드도 막힌다). 맞는 코드는 이 예산으로 막히지 않는다(여러 설치가 한 주소로 모이고, 앞단 헤더는 꾸밀 수 있다). 추측을 막는 것은 이 예산이 아니라 256비트 난수다. **초대 번호마다의 시도 제한은 두지 않는다.** 번호는 비밀이 아니라서, 번호만 아는 남이 진짜 초대를 잠글 수 있다. 이 예산은 처리한 뒤에 세므로 데이터베이스를 지키지 못한다. 그래서 바꿔 주기와 표는 **서버 하나에서 동시에 2개까지만** 처리하고, 넘으면 데이터베이스 전에 `503`으로 답한다. 자리는 **본문을 다 읽고 봉투 꼴이 맞은 뒤, 데이터베이스를 열기 바로 전에** 잡고 트랜잭션이 끝나면 놓는다. 본문을 읽기 전에 자리를 잡는 `agent_media_slots`의 차례를 따라 하지 않는다. 그러면 본문을 천천히 보내는 연결 둘로 모든 초대를 멈출 수 있다. 본문 읽기에는 자리와 상관없는 기한(처음 값 5초)을 두고, 꼴이 틀린 요청과 느린 본문은 자리를 쓰지 않는다. 2는 처음 값이다. 연결 풀의 처음 값이 10이라(F18-20) 그보다 훨씬 작아야 다른 길이 산다.
 
 **자취.** 모두 상태 변화와 같은 트랜잭션이고 코드 · 표 · 자격 · 해시 · 번호는 0글자다. `hosted_agent.invite.*` 줄의 대상은 초대 id다(IV7의 알림이 이 줄로 초대를 찾는다).
 
@@ -2095,14 +2096,14 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | `hosted_agent.invite.redeemed` | 자격을 줌 | 전용 에이전트 | 채널 · 자격 id |
 | `hosted_agent.invite.entered` | 들어옴 | 전용 에이전트 | 채널 · 초대한 사람. 기존 `hosted_agent.connection.activated`와 `hosted_connection.channels_granted`(`via: "agent_invite"`)도 함께 |
 | `hosted_agent.invite.reused` | IV7의 앞 두 줄. 초대마다 한 번 | 전용 에이전트 | `before_entry` · 알림을 받은 수와 갈래(초대한 사람 · 채널 관리자 · 소유자) |
-| `hosted_agent.invite.closed` | 서버가 닫음 | 없음 | `closedReason` |
+| `hosted_agent.invite.closed` | 서버가 닫음. 안 쓰인 채 기한이 지난 초대를 `expired`로 옮길 때도 이 줄이다 | 없음 | `status`(`closed` \| `expired`) · `closed_reason`(`expired`면 없음) |
 | `hosted_agent.invite.cancelled` · `hosted_agent.invite.number_decided` | 사람이 정함 | 그 사람 | — / `match` |
 
 틀린 코드는 감사 줄을 만들지 않는다(자격 없는 요청이 표를 키우지 못한다). 서버 기록에는 길의 꼴만 남기고 본문을 남기지 않는다.
 
-**가리는 자리.** 지금 가리는 곳마다 아는 봉투가 다르고, 아예 모르는 곳도 있다. 초대가 열리면 새 접두 둘뿐 아니라 **만료 없는 정식 자격**도 이 자리들을 지난다. 같은 PR에서 아래에 모두 더하고, 가리는 꼴은 접두를 하나씩 적지 않고 `momo_<이름>_v<숫자>.` 전체로 한다.
+**가리는 자리.** 지금 가리는 곳마다 아는 봉투가 다르고, 아예 모르는 곳도 있다. 초대가 열리면 새 접두 둘뿐 아니라 **만료 없는 정식 자격**도 이 자리들을 지난다. 같은 PR에서 아래에 모두 더하고, 가리는 꼴은 접두를 하나씩 적지 않고 `momo_<이름>_v<숫자>.` 전체로 한다. Rust 자리들은 `momo-wire`의 `oort_envelope` 하나를 함께 쓴다. `projection.rs`는 `redact.rs`를 거쳐 가려진다. 아래 둘째 칸은 이 결정 때(`da08658de`)의 사실이고, `#8079`가 모두 봉투 꼴로 바꿨다. 마지막 줄은 `#8079`의 보안 검수에서 찾은 자리로, `#8153`이 바꿨다. TypeScript라 같은 판정을 `packages/momo-core/src/lib/oortEnvelope.ts`에 따로 두고, 시험이 Rust 파일의 사례로 견준다.
 
-| 자리 | 지금 아는 oort 봉투 |
+| 자리 | 결정 때 알던 oort 봉투 |
 |---|---|
 | `scripts/verify_openapi_contract_rust.sh` · `scripts/check_oort_plugin.py` | `momo_agent_v1` · `momo_pair_v1` |
 | `server-rust/bins/momo-server/src/routes/agent_gateway.rs` | `momo_agent_v1`만 |
@@ -2110,6 +2111,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | `server-rust/bins/momo-workd/src/redact.rs` · `server-rust/bins/momo-workd/src/projection.rs` | 없음 |
 | `server-rust/crates/momo-agent/src/memory_sensitive.rs` | 없음 |
 | `server-rust/crates/momo-webhook/src/raw_json.rs` | 웹훅 셋과 개발자 연결뿐 |
+| `packages/momo-core/src/features/workbench/agentPane.ts`(데스크탑 작업 창) | 없음 |
 
 **저장.** 새 migration 하나다. ① `agent_invite`: 공간 · 연결 · 채널 · 초대한 사람(모두 공간이 든 복합 외래 키), 권한(닫힌 목록 CHECK), 상태 · 닫힌 까닭, 코드 해시(고유), 표 해시 · 번호, 자격 id, 시각들. RLS FORCE + `ws_isolation`, `momo_app`만 읽고 쓴다(다른 실행 역할은 잠금 목록에). 연결마다 열린 초대는 하나(부분 고유 색인). 공간 · 연결 · 채널 · 권한 · 초대한 사람 · 코드 해시 · 만료의 UPDATE는 트리거가 거절한다(`agent_owner_notification_guard`와 같은 꼴). ② `hosted_agent_connection.entry_path`(`pairing` \| `invite`, 처음 값 `pairing`, 만든 뒤의 UPDATE는 트리거가 거절). `pairing_shape_ck`에 「`invite`이면 해시 NULL + 기한 있음」 갈래를 더한다. 나머지 모양 CHECK와 「자격 종류 = 인증 방식」 트리거는 그대로 만족한다(바꿔 줄 때 `pairing_consumed_at` · `detected_at` · `detected_by`를 함께 채운다). ③ `agent_owner_notification`의 닫힌 행동에 `invite_entered` · `invite_reused`와 IV7의 가드 갈래. 행동 목록은 DB CHECK · 서버의 `OwnerNoticeAction::ALL` · OpenAPI · 코어의 `AGENT_OWNER_NOTIFICATION_ACTIONS` **넷**이 함께 움직인다. 받는 사람 ≠ 행위자는 표의 CHECK라 손대지 않는다. 승인할 채널은 초대 줄에만 있고, 들어오기 전 연결의 `approved_channel_ids`에 미리 적지 않는다.
 
@@ -2261,3 +2263,34 @@ AO-3은 AO-2 첫 조각 뒤에만 나간다. **스위치의 처음 값을 켜는
 - 바꿔 주기의 동시 처리 자리를 남이 채우면 진짜 에이전트도 `503`을 받고 잠시 기다린다. 코드는 쓰이지 않는다.
 - 「같아요」를 보지 않고 누르면 번호 맞추기도 막지 못한다.
 - 미확인: 실제 에이전트가 낯선 주소의 안내를 따르는지, 코드를 한 번만 내는지(`runtime-unverified`). 교착과 게스트 경합은 코드와 PostgreSQL 잠금 규칙으로 읽은 것이고 돌려 보지 않았다. 옛 폰 앱이 새 푸시 이유에서 중계의 문구를 보인다는 것은 코드의 설명이고 기기에서 보지 않았다. 들어온 적 없는 전용 멤버가 명부에 어떻게 보이는지는 지금의 대기 연결과 같다고 보았고 새로 재지 않았다.
+
+<a id="version-negotiation"></a>
+
+## 증보 19 (2026-12-24, #8080) — 서버가 모르는 판으로 인사하면 서버의 판으로 답한다
+
+- Status: **Accepted** (2026-12-24 planner — 앱이 알려 주는 연결 명령이 동작하지 않던 결함의 수리라 owner의 2026-12-20 위임에 따라 정하고 보고).
+- 바꾸는 곳: D2의 「다른 legacy version·method는 지원 목록과 함께 fail-closed한다」 가운데 `initialize`가 **제안하는 판** 하나. 그 뒤 요청의 판과 method는 그대로 닫혀 있다.
+
+### 맥락 `[V]`
+
+- Codex CLI 0.177.3은 `initialize`에 `2025-06-18`을 제안하고 `MCP-Protocol-Version` 헤더는 싣지 않는다. 그 뒤 요청에는 서버가 답한 판을 싣는다(2026-12-24, 이 컴퓨터에서 받아 적음).
+- 서버는 그 제안을 `400` `-32022`로 거절했다. 앱의 연결 안내에 있는 `codex mcp add oort --url …/v1/mcp/me`는 성공했다고 나오는데, 세션마다 oort 도구가 하나도 없었다. `oort mcp`를 거치면 그 명령이 판을 바꿔 보내서 붙는다([ADR-0216](0216-oort-cli-terminal-access.md)).
+- MCP [2025-11-25 lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)의 판 맞추기는, 서버가 제안받은 판을 모르면 자기가 아는 판으로 답하고 이어 갈지는 클라이언트가 정한다고 한다.
+
+### 결정
+
+- **V1.** `initialize`의 `protocolVersion`이 무엇이든 `200`과 `2025-11-25`로 답한다. 값은 저장하거나 로그에 적지 않는다.
+- **V2.** `2026-07-28`만은 지금처럼 `-32020`으로 거절한다. 그 판에는 `initialize`가 없고, 새 판을 옛 판으로 조용히 낮추지 않는다.
+- **V3.** 그 뒤의 요청은 지금처럼 `MCP-Protocol-Version: 2025-11-25`가 있어야 한다. 제안했던 판을 실으면 `-32022`다. `initialize`에 헤더를 싣는다면 그 값도 `2025-11-25`여야 한다.
+- **V4.** `/v1/mcp/agent-port`와 `/v1/mcp/me`에 같이 적용한다. 자격 확인 · scope · 요율 · 감사 · 도구 목록은 판을 보지 않으므로 넓어지는 권한이 없다. 연결 값으로 처음 붙는 외부 에이전트가 판 때문에 인증 거절(`401`)을 받던 것도 사라진다.
+
+### 되돌리기
+
+`dispatch_legacy`의 그 한 자리를 되돌리면 된다. DB와 설정은 바뀌지 않는다.
+
+### 수용 기준 (되돌리면 빨개지는 것)
+
+- `a_client_that_proposes_an_older_version_is_answered_with_ours_and_gets_through` — Codex가 보낸 그대로의 인사와 그 뒤 두 요청.
+- `legacy_initialize_answers_with_our_version_and_followups_require_it` — 다른 판 다섯은 같은 답, `2026-07-28`은 거절, 헤더 없는 다음 요청은 거절.
+- `codex_clis_own_handshake_gets_through_the_door` — 실제 라우터와 PostgreSQL에서 도구 목록과 도구 하나까지.
+- `a_legacy_host_offering_another_version_is_answered_by_stage` — 외부 에이전트의 연결 단계마다의 답.

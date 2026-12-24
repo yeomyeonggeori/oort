@@ -32,6 +32,30 @@ export const catalog: MessageCatalog = {
       "value": "儲存到「照片」"
     }
   ],
+  "mobile.convSearch.authorSelf": [
+    {
+      "type": 0,
+      "value": "我"
+    }
+  ],
+  "mobile.convSearch.barList": [
+    {
+      "type": 0,
+      "value": "結果清單"
+    }
+  ],
+  "mobile.convSearch.barNewer": [
+    {
+      "type": 0,
+      "value": "較新的結果"
+    }
+  ],
+  "mobile.convSearch.barOlder": [
+    {
+      "type": 0,
+      "value": "較早的結果"
+    }
+  ],
   "mobile.convSearch.cancel": [
     {
       "type": 0,
@@ -66,10 +90,46 @@ export const catalog: MessageCatalog = {
       "value": "清除條件"
     }
   ],
+  "mobile.convSearch.clearInput": [
+    {
+      "type": 0,
+      "value": "清除輸入"
+    }
+  ],
+  "mobile.convSearch.close": [
+    {
+      "type": 0,
+      "value": "關閉搜尋"
+    }
+  ],
   "mobile.convSearch.continueSearch": [
     {
       "type": 0,
       "value": "繼續搜尋"
+    }
+  ],
+  "mobile.convSearch.countSpoken": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "筆搜尋結果"
+    }
+  ],
+  "mobile.convSearch.countSpokenMore": [
+    {
+      "type": 0,
+      "value": "至少"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "筆搜尋結果"
     }
   ],
   "mobile.convSearch.datePickerClear": [
@@ -150,24 +210,10 @@ export const catalog: MessageCatalog = {
       "value": "選擇範圍"
     }
   ],
-  "mobile.convSearch.emptyFilterGuide": [
+  "mobile.convSearch.errorHeadline": [
     {
       "type": 0,
-      "value": "沒有符合條件（"
-    },
-    {
-      "type": 1,
-      "value": "filters"
-    },
-    {
-      "type": 0,
-      "value": "）的結果。"
-    }
-  ],
-  "mobile.convSearch.emptyQueryGuide": [
-    {
-      "type": 0,
-      "value": "試試其他關鍵字。"
+      "value": "無法搜尋"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -176,36 +222,28 @@ export const catalog: MessageCatalog = {
       "value": "依日期篩選"
     }
   ],
-  "mobile.convSearch.filterDateActive": [
-    {
-      "type": 0,
-      "value": "日期："
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "mobile.convSearch.filterPerson": [
     {
       "type": 0,
       "value": "依傳送者篩選"
     }
   ],
-  "mobile.convSearch.filterPersonActive": [
-    {
-      "type": 0,
-      "value": "傳送者："
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "mobile.convSearch.noMatches": [
     {
       "type": 0,
       "value": "無結果"
+    }
+  ],
+  "mobile.convSearch.offline": [
+    {
+      "type": 0,
+      "value": "目前離線"
+    }
+  ],
+  "mobile.convSearch.open": [
+    {
+      "type": 0,
+      "value": "搜尋對話"
     }
   ],
   "mobile.convSearch.personPickerAll": [
@@ -232,28 +270,36 @@ export const catalog: MessageCatalog = {
       "value": "依傳送者篩選"
     }
   ],
-  "mobile.convSearch.position": [
-    {
-      "type": 1,
-      "value": "index"
-    },
+  "mobile.convSearch.placeholderChannel": [
     {
       "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
+      "value": "在此頻道中搜尋"
     }
   ],
-  "mobile.convSearch.positionMore": [
+  "mobile.convSearch.placeholderDm": [
+    {
+      "type": 0,
+      "value": "在此對話中搜尋"
+    }
+  ],
+  "mobile.convSearch.placeholderTerm": [
+    {
+      "type": 0,
+      "value": "要找的字詞"
+    }
+  ],
+  "mobile.convSearch.positionSpoken": [
+    {
+      "type": 0,
+      "value": "第"
+    },
     {
       "type": 1,
       "value": "index"
     },
     {
       "type": 0,
-      "value": " / "
+      "value": "筆，共"
     },
     {
       "type": 1,
@@ -261,13 +307,73 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "+"
+      "value": "筆搜尋結果"
+    }
+  ],
+  "mobile.convSearch.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "第"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "筆，至少"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "筆搜尋結果"
+    }
+  ],
+  "mobile.convSearch.recentRow": [
+    {
+      "type": 0,
+      "value": "再次搜尋："
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
+  "mobile.convSearch.resultLabel": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": "的訊息，"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "snippet"
     }
   ],
   "mobile.convSearch.retryShort": [
     {
       "type": 0,
       "value": "重試"
+    }
+  ],
+  "mobile.convSearch.searching": [
+    {
+      "type": 0,
+      "value": "正在搜尋"
     }
   ],
   "mobile.convSearch.tooShortShort": [
@@ -603,6 +709,319 @@ export const catalog: MessageCatalog = {
       "value": "正在開啟分享選單"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "查看全部頻道 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "要取消這個請求嗎？"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "正在取消…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "之後可以再次提出同樣的請求。"
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "無法取消，請再試一次。"
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "只有此對話的成員可以取消。"
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "保留"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "該請求已經結束"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "取消請求"
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "頻道"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "已取消請求"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "已關閉通知"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "已釘選到最上方"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "已標為已讀"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "已開啟通知"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "已取消釘選"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "已標為未讀"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "還沒有內容"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "全部已讀"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "沒有成功，請再試一次。"
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個未讀對話"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "篩選對話"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "按首字尋找"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "我的工作"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "我的工作 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 0,
+      "value": "新訊息 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "還沒有訊息"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "無法載入訊息"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "釘選"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "已釘選的對話"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "無法再釘選更多。"
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "已讀"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "查看全部"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "未讀對話"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "未讀代理"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "未讀頻道"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "未讀私訊"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "復原"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "取消釘選"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "未讀"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "等你處理 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 正在工作"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "昨天"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
@@ -619,6 +1038,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "需要管理員重新新增才能加入。"
+    }
+  ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "可以隨時透過瀏覽頻道重新加入。"
     }
   ],
   "mobile.moreMenu.mute": [
@@ -685,6 +1110,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "搜尋"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "更新"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "更新，新版本 "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "關閉更新提示"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "更新提示"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "請在 App Store 更新 oort。"
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "無法打開 App Store。請從主畫面打開 App Store App。"
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "打開 App Store"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "請在 TestFlight App 中點一下「更新」。"
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "無法打開 TestFlight。請從主畫面打開 TestFlight App。"
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "打開 TestFlight"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "新版本 "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ]
 };

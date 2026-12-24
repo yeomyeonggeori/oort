@@ -1755,7 +1755,8 @@ fn decode_pin(row: &sqlx::postgres::PgRow) -> Result<PinnedMessage, sqlx::Error>
         author_member_id: row.try_get("author_member_id")?,
         message_type: row.try_get("message_type")?,
         state: row.try_get("state")?,
-        body: row.try_get("body")?,
+        // The pin list is a list of copies: the link stays on the message itself (#4965).
+        body: crate::invite_link::mask_body(row.try_get("body")?),
         created_at: row.try_get("created_at")?,
         pinned_by: row.try_get("pinned_by")?,
         pinned_at: row.try_get("pinned_at")?,

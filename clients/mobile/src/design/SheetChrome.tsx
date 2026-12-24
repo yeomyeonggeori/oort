@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from './atoms';
+import {HEADER_PARTS} from './headerParts';
 import {CONV_ICON_SIZE, CONV_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
 import {usePageSheetClose, usePageSheetDrag} from './PageSheet';
 import {circleLook} from './sheetModel';
@@ -17,6 +18,7 @@ import {usePalette, useStyles} from './theme';
 import {
   font,
   line,
+  radius,
   SAFE_GUTTER,
   SHEET,
   slopTo,
@@ -37,7 +39,8 @@ import {
 // 페이지 머리의 나가는 문은 두 모양이다(#4457, planner 결정): **X**(오른쪽)는 「이 페이지 전체를 닫는다」(스택의
 // 첫 페이지·모달 페이지), **‹ 뒤로**(왼쪽)는 「한 겹만 벗긴다」(그 위에 쌓인 안쪽 장). iOS 의 관례와 같다 — X 는
 // 나가는 문, ‹ 는 온 곳으로 한 걸음. 둘은 같은 원(같은 크기·채움·그림자)이고 글리프와 **자리**만 다르다(X 오른쪽,
-// ‹ 왼쪽). 한 머리에 둘이 함께 서지 않는다(타입이 막는다).
+// ‹ 왼쪽). 한 머리에 둘이 함께 서지 않는다(타입이 막는다). 페이지의 원은 대화 머리와 같은 36 · 글리프 19 다(`HEADER_PARTS`,
+// #8126): 대화에서 안쪽 페이지로 들어가도 뒤로 단추가 커지지 않는다. 시트의 원은 40 그대로다.
 //
 // **한 칸은 한 가지만 든다**(#4691): X 의 칸(오른쪽)은 X 가 갖는다 — 그래서 X 머리에는 `trailing` 이 없다(타입이
 // 막는다). ‹ 머리의 오른쪽 칸은 비어 있거나 `trailing`(페이지의 동작 하나)이 선다. X 머리의 왼쪽 칸은 비워 둔다 —
@@ -52,10 +55,11 @@ import {
 // 그림자가 안 보이므로 한 단 위 `surfaceMuted` + 가장자리 한 줄.
 // =============================================================================
 
-/** 떠 있는 원 하나 — X 와 ‹ 가 같은 상자를 쓴다(글리프만 다르다). 보이는 원 40, 눌림 영역 44(`slopTo`). */
+/** 떠 있는 원 하나 — X 와 ‹ 가 같은 상자를 쓴다(글리프만 다르다). 보이는 원은 시트 40 · 페이지 36, 눌림 영역은 44(`slopTo`). */
 function HeaderCircle({
   glyph,
   glyphSize,
+  page = false,
   label,
   onPress,
   disabled = false,
@@ -63,6 +67,8 @@ function HeaderCircle({
 }: {
   glyph: ImageSourcePropType;
   glyphSize: number;
+  /** 페이지 머리의 원(대화 머리와 같은 크기). */
+  page?: boolean;
   label: string;
   onPress?: () => void;
   /** 잠금(#5903) — 요청이 가는 동안처럼 눌러도 닫히지 않을 때. 흐려지고 `accessibilityState.disabled` 가 선다(같은 단계의 「취소」·잠긴 행과 같은 방식). */
@@ -70,33 +76,37 @@ function HeaderCircle({
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const size = page ? HEADER_PARTS.glyph : glyphSize;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={disabled ? {disabled: true} : undefined}
       disabled={disabled}
-      hitSlop={slopTo(SHEET.circle)}
+      hitSlop={slopTo(page ? HEADER_PARTS.circle : SHEET.circle)}
       onPress={onPress}
-      style={({pressed}) => [styles.circle, pressed && styles.pressed, disabled && styles.locked]}
+      style={({pressed}) => [styles.circle, page && styles.pageCircle, pressed && styles.pressed, disabled && styles.locked]}
       testID={testID}>
       <Image
         source={glyph}
-        style={[styles.glyph, {width: glyphSize, height: glyphSize}]}
+        style={[styles.glyph, {width: size, height: size}]}
       />
     </Pressable>
   );
 }
 
 /**
- * 떠 있는 원형 X. 눈에 보이는 원은 40, 눌림 영역은 44(`slopTo` 가 채운다).
+ * 떠 있는 원형 X. 눈에 보이는 원은 시트 40 · 페이지 36, 눌림 영역은 44(`slopTo` 가 채운다).
  */
 export function CloseCircle({
   label,
+  page,
   onPress,
   disabled,
   testID,
 }: {
+  /** 페이지 머리에 선다. */
+  page?: boolean;
   /** 보조기술 이름 — 「메시지 액션 닫기」처럼 무엇을 닫는지 말한다. */
   label: string;
   /** 생략하면 그릇(`PageSheet`)의 슬라이드 닫기. 시트 밖(페이지)에서는 필수다. */
@@ -110,6 +120,7 @@ export function CloseCircle({
     <HeaderCircle
       glyph={SHEET_ICONS.close}
       glyphSize={SHEET_ICON_SIZE.close}
+      page={page}
       label={label}
       onPress={onPress ?? sheetClose ?? undefined}
       disabled={disabled}
@@ -120,14 +131,17 @@ export function CloseCircle({
 
 /**
  * 떠 있는 원형 ‹ 뒤로 — 페이지 안의 **안쪽 장**의 머리 왼쪽. 한 겹만 벗긴다(아래의 페이지는 남는다).
- * 글리프는 대화 머리의 「뒤로」와 같은 22pt 선 셰브론이다(새 에셋 없음, 뒤집어 그리지 않아 선명하다).
+ * 글리프는 대화 머리의 「뒤로」와 같은 선 셰브론이다(새 에셋 없음, 뒤집어 그리지 않아 선명하다).
  */
 export function BackCircle({
   label,
+  page,
   onPress,
   disabled,
   testID,
 }: {
+  /** 페이지 머리에 선다. 시트 안의 장(`ExpressionChapter`)은 시트의 원을 쓴다. */
+  page?: boolean;
   /** 보조기술 이름 — 어디로 돌아가는지 말한다(「설정으로 돌아가기」). 「닫기」가 아니다: 닫는 것이 아니라 돌아간다. */
   label: string;
   onPress: () => void;
@@ -139,6 +153,7 @@ export function BackCircle({
     <HeaderCircle
       glyph={CONV_ICONS.left}
       glyphSize={CONV_ICON_SIZE.left}
+      page={page}
       label={label}
       onPress={onPress}
       disabled={disabled}
@@ -202,7 +217,7 @@ export interface SheetConfirm {
   testID?: string;
 }
 
-/** 바텀시트 머리: [✓] 제목 [X]. 양쪽 칸이 같은 폭이라 제목이 정확히 가운데에 선다. */
+/** 바텀시트 머리: [✓] 제목 [X]. 양쪽 칸이 같은 폭이라 제목이 정확히 가운데에 선다. 제목이 본문의 그림 아래에 서는 시트(새 버전 안내)는 `title` 을 비운다. */
 export function SheetHeader({
   title,
   closeLabel,
@@ -213,7 +228,7 @@ export function SheetHeader({
   titleTestID,
   testID,
 }: {
-  title: string;
+  title?: string;
   closeLabel: string;
   onClose?: () => void;
   closeTestID?: string;
@@ -239,7 +254,7 @@ export function SheetHeader({
           />
         ) : null}
       </View>
-      <HeaderTitle title={title} testID={titleTestID} />
+      {title === undefined ? <View style={styles.titleBlock} /> : <HeaderTitle title={title} testID={titleTestID} />}
       <View style={[styles.side, styles.sideEnd]}>
         <CloseCircle
           label={closeLabel}
@@ -307,6 +322,7 @@ export function PageHeader({
       <View style={styles.side}>
         {back ? (
           <BackCircle
+            page
             label={back.label}
             onPress={back.onPress}
             disabled={back.disabled}
@@ -325,6 +341,7 @@ export function PageHeader({
           (trailing ?? null)
         ) : (
           <CloseCircle
+            page
             label={closeLabel}
             onPress={onClose}
             disabled={closeDisabled}
@@ -430,6 +447,7 @@ const buildStyles = (color: Palette) => {
       borderColor: look.ring,
       boxShadow: color.elevationRest,
     },
+    pageCircle: {width: HEADER_PARTS.circle, height: HEADER_PARTS.circle, borderRadius: radius.pill},
     glyph: {tintColor: color.text},
     check: {
       width: SHEET.circle,

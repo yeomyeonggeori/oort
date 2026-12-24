@@ -238,7 +238,7 @@ export const TeamBoardDrawer = forwardRef<
         <Link
           to={`/c/${item.homeChannel.id}`}
           data-testid="team-board-open-channel"
-          className="inline-flex h-control items-center gap-1 rounded-full bg-surface-muted px-4 text-body font-medium text-ink press hover:bg-surface-hover focus-visible:focus-ring"
+          className="inline-flex h-control items-center gap-1 rounded-full bg-control control-edge px-4 text-body font-medium text-ink press hover:bg-control-hover focus-visible:focus-ring"
         >
           <span className="truncate">{channel}에서 보기</span>
         </Link>

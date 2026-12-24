@@ -42,6 +42,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { setTheme, useSystemScheme, useThemeChoice } from "@/design/theme";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { IconButton } from "@/design/ui/icon-button";
 import { Calendar, TimePicker } from "@/design/ui/calendar";
 import {
@@ -239,8 +240,9 @@ const ICON_BUTTON_SIZES = [
 ] as const;
 
 /** 단추 크기 넷과 브라우저에서 재는 높이(px). 원형 `icon` 은 너비도 같다. */
+const BUTTON_ROW_GROUNDS = ["bg-surface", "bg-surface-muted", "bg-sheet"] as const;
 const BUTTON_SIZES = [
-  { size: "sm", px: 28 },
+  { size: "sm", px: 32 },
   { size: "default", px: 38 },
   { size: "lg", px: 40 },
   { size: "icon", px: 34 },
@@ -251,6 +253,7 @@ const MOTION_VOCABULARY = [
   "press-instant-fill",
   "scrim-press",
   "plugin-marketplace-row",
+  "channel-head",
   "row-wash",
   "underline-tab-hint",
   "motion-instant",
@@ -355,6 +358,19 @@ function ButtonSpecGallery() {
             </figure>
           ))}
         </div>
+      </section>
+      <section className="flex flex-col gap-3 border-b border-line py-6">
+        {BUTTON_ROW_GROUNDS.map((ground) => (
+          <div key={ground} className={cn("rounded-lg p-4", ground)}>
+            <Export name="ButtonRow">
+              <ButtonRow>
+                <Button size="sm">{t("common.action.save")}</Button>
+                <Button size="sm" variant="secondary">{t("common.action.retry")}</Button>
+                <Button size="sm" variant="ghost">{t("common.action.cancel")}</Button>
+              </ButtonRow>
+            </Export>
+          </div>
+        ))}
       </section>
     </div>
   );
@@ -672,7 +688,7 @@ function ListGallery() {
                   }
                   subtitle={`@${peer.handle}`}
                   trailing={
-                    <Button type="button" size="sm" variant="ghost" className="bg-surface shadow-sm">
+                    <Button type="button" size="sm" variant="secondary">
                       {t("channels.memberAdd.addAction")}
                     </Button>
                   }
@@ -2056,6 +2072,15 @@ function GalleryBody() {
                   {name}
                 </button>
               </figure>
+            ) : name === "channel-head" ? (
+              <figure key={name} className="flex min-w-action-sm flex-col gap-2">
+                <figcaption className="text-meta text-ink-muted">{name}</figcaption>
+                <div className="channel-head">
+                  <Button type="button" variant="ghost" className="head-control">
+                    {name}
+                  </Button>
+                </div>
+              </figure>
             ) : (
               <figure key={name} className="flex min-w-action-sm flex-col gap-2">
                 <figcaption className="text-meta text-ink-muted">{name}</figcaption>
@@ -2537,11 +2562,11 @@ function DialogComponentsGallery() {
                             {t("timeline.workRecord.kindRead")}
                           </span>
                           <div className="flex min-w-0 flex-wrap gap-2">
-                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md bg-muted-soft px-2 text-label font-medium text-ink">
                               <MessageSquare aria-hidden="true" className="size-4 shrink-0 text-icon" />
                               {t("common.dialogScope.readChannels")}
                             </span>
-                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md bg-muted-soft px-2 text-label font-medium text-ink">
                               <Search aria-hidden="true" className="size-4 shrink-0 text-icon" />
                               {t("sidebar.tab.search")}
                             </span>
@@ -2553,7 +2578,7 @@ function DialogComponentsGallery() {
                             {t("common.dialogGroup.write")}
                           </span>
                           <div className="flex min-w-0 flex-wrap gap-2">
-                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md bg-muted-soft px-2 text-label font-medium text-ink">
                               <Send aria-hidden="true" className="size-4 shrink-0 text-icon" />
                               {t("chat.composer.send")}
                             </span>
@@ -2732,13 +2757,13 @@ function DialogComponentsGallery() {
                         <DialogNote data-gallery-export="DialogNote" kind="send">
                           <span>{t("common.dialogGroup.sends")}</span>
                           <div className="flex min-w-0 flex-wrap gap-2">
-                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                            <span className="inline-flex min-h-control-sm items-center rounded-md bg-muted-soft px-2 text-label font-medium text-ink">
                               {t("common.dialogScope.memoryItems")}
                             </span>
-                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                            <span className="inline-flex min-h-control-sm items-center rounded-md bg-muted-soft px-2 text-label font-medium text-ink">
                               {t("timeline.card.summary")}
                             </span>
-                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                            <span className="inline-flex min-h-control-sm items-center rounded-md bg-muted-soft px-2 text-label font-medium text-ink">
                               {t("common.dialogScope.memoryEvidence")}
                             </span>
                           </div>

@@ -4,6 +4,7 @@ export const messageKeys = [
   "chat.actionSheet.addReaction",
   "chat.actionSheet.allEmoji",
   "chat.actionSheet.delete",
+  "chat.actionSheet.deleteCancel",
   "chat.actionSheet.deleteDetail",
   "chat.actionSheet.deleteTitle",
   "chat.actionSheet.deleting",
@@ -300,6 +301,7 @@ export const argumentSpecs = {
   },
   "chat.actionSheet.allEmoji": {},
   "chat.actionSheet.delete": {},
+  "chat.actionSheet.deleteCancel": {},
   "chat.actionSheet.deleteDetail": {},
   "chat.actionSheet.deleteTitle": {},
   "chat.actionSheet.deleting": {},
@@ -776,6 +778,7 @@ export interface MessageArgs {
   "chat.actionSheet.addReaction": { emoji: string };
   "chat.actionSheet.allEmoji": Record<string, never>;
   "chat.actionSheet.delete": Record<string, never>;
+  "chat.actionSheet.deleteCancel": Record<string, never>;
   "chat.actionSheet.deleteDetail": Record<string, never>;
   "chat.actionSheet.deleteTitle": Record<string, never>;
   "chat.actionSheet.deleting": Record<string, never>;

@@ -508,6 +508,556 @@ export const catalog: MessageCatalog = {
       "value": "이번 주"
     }
   ],
+  "workItems.flow.addWords": [
+    {
+      "type": 0,
+      "value": "설명 쓰기"
+    }
+  ],
+  "workItems.flow.after": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 다음"
+    }
+  ],
+  "workItems.flow.already": [
+    {
+      "type": 0,
+      "value": "이미 정해졌어요"
+    }
+  ],
+  "workItems.flow.alsoNeeds": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "도 끝나야 해요"
+    }
+  ],
+  "workItems.flow.anyShort": [
+    {
+      "type": 0,
+      "value": "비는 쪽"
+    }
+  ],
+  "workItems.flow.approve": [
+    {
+      "type": 0,
+      "value": "승인"
+    }
+  ],
+  "workItems.flow.approved": [
+    {
+      "type": 0,
+      "value": "승인했어요"
+    }
+  ],
+  "workItems.flow.askOther": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 넘기기를 기다려요"
+    }
+  ],
+  "workItems.flow.askYou": [
+    {
+      "type": 0,
+      "value": "다음으로 넘길까요?"
+    }
+  ],
+  "workItems.flow.byFlow": [
+    {
+      "type": 0,
+      "value": "흐름대로"
+    }
+  ],
+  "workItems.flow.cancelledNeed": [
+    {
+      "type": 0,
+      "value": "취소한 업무예요. 빼야 시작할 수 있어요."
+    }
+  ],
+  "workItems.flow.changed": [
+    {
+      "type": 0,
+      "value": "바뀌었어요"
+    }
+  ],
+  "workItems.flow.confirmDecides": [
+    {
+      "type": 0,
+      "value": "확인으로 정해져요"
+    }
+  ],
+  "workItems.flow.confirmFirst": [
+    {
+      "type": 0,
+      "value": "확인을 먼저 받아야 해요"
+    }
+  ],
+  "workItems.flow.cycle": [
+    {
+      "type": 0,
+      "value": "서로를 기다리게 돼요"
+    }
+  ],
+  "workItems.flow.decisions": [
+    {
+      "type": 0,
+      "value": "결정 대기"
+    }
+  ],
+  "workItems.flow.editWords": [
+    {
+      "type": 0,
+      "value": "제목과 설명 고치기"
+    }
+  ],
+  "workItems.flow.ended": [
+    {
+      "type": 0,
+      "value": "끝남 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "workItems.flow.flowChanged": [
+    {
+      "type": 0,
+      "value": "흐름이 바뀌어 멈췄어요"
+    }
+  ],
+  "workItems.flow.following": [
+    {
+      "type": 0,
+      "value": "이어질 일"
+    }
+  ],
+  "workItems.flow.history": [
+    {
+      "type": 0,
+      "value": "단계 기록"
+    }
+  ],
+  "workItems.flow.holderUnread": [
+    {
+      "type": 0,
+      "value": "누가 하는지 아직 몰라요"
+    }
+  ],
+  "workItems.flow.narrow": [
+    {
+      "type": 0,
+      "value": "좁히기"
+    }
+  ],
+  "workItems.flow.needFirst": [
+    {
+      "type": 0,
+      "value": "먼저 할 업무가 아직 제안이에요. 그것부터 받아 주세요."
+    }
+  ],
+  "workItems.flow.needLimit": [
+    {
+      "type": 0,
+      "value": "먼저 할 업무는 20개까지예요"
+    }
+  ],
+  "workItems.flow.next": [
+    {
+      "type": 0,
+      "value": "다음으로"
+    }
+  ],
+  "workItems.flow.noMilestone": [
+    {
+      "type": 0,
+      "value": "중간 목표 없음"
+    }
+  ],
+  "workItems.flow.noNote": [
+    {
+      "type": 0,
+      "value": "단계 기록이 없어요"
+    }
+  ],
+  "workItems.flow.noStage": [
+    {
+      "type": 0,
+      "value": "단계 없음"
+    }
+  ],
+  "workItems.flow.notAllowed": [
+    {
+      "type": 0,
+      "value": "지금은 바꿀 수 없어요"
+    }
+  ],
+  "workItems.flow.noteCaution": [
+    {
+      "type": 0,
+      "value": "조심할 것"
+    }
+  ],
+  "workItems.flow.noteDone": [
+    {
+      "type": 0,
+      "value": "한 일"
+    }
+  ],
+  "workItems.flow.noteFailed": [
+    {
+      "type": 0,
+      "value": "기록을 불러오지 못했어요"
+    }
+  ],
+  "workItems.flow.noteLeft": [
+    {
+      "type": 0,
+      "value": "남은 것"
+    }
+  ],
+  "workItems.flow.noteResults": [
+    {
+      "type": 0,
+      "value": "결과물"
+    }
+  ],
+  "workItems.flow.notReviewer": [
+    {
+      "type": 0,
+      "value": "지금은 확인할 사람이 아니에요"
+    }
+  ],
+  "workItems.flow.notTaken": [
+    {
+      "type": 0,
+      "value": "아직 받지 않은 업무예요"
+    }
+  ],
+  "workItems.flow.notTakenBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 아직 받지 않았어요"
+    }
+  ],
+  "workItems.flow.openInChannel": [
+    {
+      "type": 0,
+      "value": "채널 업무에서 보기"
+    }
+  ],
+  "workItems.flow.outHanded": [
+    {
+      "type": 0,
+      "value": "넘김"
+    }
+  ],
+  "workItems.flow.outMoved": [
+    {
+      "type": 0,
+      "value": "옮김"
+    }
+  ],
+  "workItems.flow.outReturned": [
+    {
+      "type": 0,
+      "value": "되돌림"
+    }
+  ],
+  "workItems.flow.outSkipped": [
+    {
+      "type": 0,
+      "value": "건너뜀"
+    }
+  ],
+  "workItems.flow.progress": [
+    {
+      "type": 0,
+      "value": "어디까지"
+    }
+  ],
+  "workItems.flow.proposed": [
+    {
+      "type": 0,
+      "value": "아직 받지 않은 제안이에요"
+    }
+  ],
+  "workItems.flow.readAndTake": [
+    {
+      "type": 0,
+      "value": "읽고 받기"
+    }
+  ],
+  "workItems.flow.redact": [
+    {
+      "type": 0,
+      "value": "글 가리기"
+    }
+  ],
+  "workItems.flow.redactBody": [
+    {
+      "type": 0,
+      "value": "되돌릴 수 없어요. 비밀이 있었다면 새로 바꾸세요."
+    }
+  ],
+  "workItems.flow.redactedNote": [
+    {
+      "type": 0,
+      "value": "가려진 기록"
+    }
+  ],
+  "workItems.flow.redactTitle": [
+    {
+      "type": 0,
+      "value": "이 기록의 글을 가릴까요?"
+    }
+  ],
+  "workItems.flow.release": [
+    {
+      "type": 0,
+      "value": "그만하기"
+    }
+  ],
+  "workItems.flow.releaseBody": [
+    {
+      "type": 0,
+      "value": "다른 도구가 이어받을 수 있어요."
+    }
+  ],
+  "workItems.flow.releaseTitle": [
+    {
+      "type": 0,
+      "value": "하던 일을 그만할까요?"
+    }
+  ],
+  "workItems.flow.requestChange": [
+    {
+      "type": 0,
+      "value": "수정 요청"
+    }
+  ],
+  "workItems.flow.returned": [
+    {
+      "type": 0,
+      "value": "수정을 요청했어요"
+    }
+  ],
+  "workItems.flow.returnFrom": [
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": "부터"
+    }
+  ],
+  "workItems.flow.returnsStopped": [
+    {
+      "type": 0,
+      "value": "여러 번 되돌아와 멈췄어요"
+    }
+  ],
+  "workItems.flow.returnTo": [
+    {
+      "type": 0,
+      "value": "어느 단계로"
+    }
+  ],
+  "workItems.flow.returnWhat": [
+    {
+      "type": 0,
+      "value": "무엇을 고칠까요?"
+    }
+  ],
+  "workItems.flow.reviewer": [
+    {
+      "type": 0,
+      "value": "확인할 사람"
+    }
+  ],
+  "workItems.flow.reviewerChanged": [
+    {
+      "type": 0,
+      "value": "확인할 사람이 바뀌었어요"
+    }
+  ],
+  "workItems.flow.sendFailed": [
+    {
+      "type": 0,
+      "value": "보내지 못했어요"
+    }
+  ],
+  "workItems.flow.steersOnly": [
+    {
+      "type": 0,
+      "value": "담당과 이끄는 사람만 바꿀 수 있어요"
+    }
+  ],
+  "workItems.flow.tab": [
+    {
+      "type": 0,
+      "value": "흐름"
+    }
+  ],
+  "workItems.flow.take": [
+    {
+      "type": 0,
+      "value": "받기"
+    }
+  ],
+  "workItems.flow.takeAll": [
+    {
+      "type": 0,
+      "value": "모두 받기"
+    }
+  ],
+  "workItems.flow.taken": [
+    {
+      "type": 0,
+      "value": "받았어요"
+    }
+  ],
+  "workItems.flow.takeTitle": [
+    {
+      "type": 0,
+      "value": "제안 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 받을까요?"
+    }
+  ],
+  "workItems.flow.textChanged": [
+    {
+      "type": 0,
+      "value": "그 사이 글이 바뀌었어요. 다시 읽고 받아 주세요."
+    }
+  ],
+  "workItems.flow.then": [
+    {
+      "type": 0,
+      "value": "끝나면 시작"
+    }
+  ],
+  "workItems.flow.toolMine": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "workItems.flow.toolOwner": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 도구"
+    }
+  ],
+  "workItems.flow.toolShort": [
+    {
+      "type": 0,
+      "value": "도구 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.flow.waitsFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 확인을 기다려요"
+    }
+  ],
+  "workItems.flow.waitsWork": [
+    {
+      "type": 0,
+      "value": "먼저 할 업무를 기다려요"
+    }
+  ],
+  "workItems.flow.wentOn": [
+    {
+      "type": 0,
+      "value": "다음으로 넘겼어요"
+    }
+  ],
+  "workItems.flow.widen": [
+    {
+      "type": 0,
+      "value": "넓히기"
+    }
+  ],
+  "workItems.flow.words": [
+    {
+      "type": 0,
+      "value": "설명"
+    }
+  ],
+  "workItems.flow.wordsAskAgain": [
+    {
+      "type": 0,
+      "value": "저장하면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 다시 받아야 해요"
+    }
+  ],
+  "workItems.flow.wordsEmptied": [
+    {
+      "type": 0,
+      "value": "설명을 비웠어요"
+    }
+  ],
+  "workItems.flow.wordsMoved": [
+    {
+      "type": 0,
+      "value": "그 사이 이렇게 바뀌었어요. 저장하면 내 글로 바뀌어요."
+    }
+  ],
+  "workItems.flow.yourTurn": [
+    {
+      "type": 0,
+      "value": "확인할 차례예요"
+    }
+  ],
   "workItems.group.count": [
     {
       "type": 2,
@@ -1145,6 +1695,640 @@ export const catalog: MessageCatalog = {
       "value": " · 작업 계획 초안"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "한 번에 하는 업무"
+    }
+  ],
+  "workItems.project.addAndAssign": [
+    {
+      "type": 0,
+      "value": "넣고 맡기기"
+    }
+  ],
+  "workItems.project.addPerson": [
+    {
+      "type": 0,
+      "value": "사람 더하기"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "아직 스스로 시작하지 못해요"
+    }
+  ],
+  "workItems.project.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "workItems.project.agentUnavailable": [
+    {
+      "type": 0,
+      "value": "지금은 쓸 수 없어요"
+    }
+  ],
+  "workItems.project.anySide": [
+    {
+      "type": 0,
+      "value": "비는 쪽"
+    }
+  ],
+  "workItems.project.archive": [
+    {
+      "type": 0,
+      "value": "보관하기"
+    }
+  ],
+  "workItems.project.archiveBody": [
+    {
+      "type": 0,
+      "value": "모두 읽기만 할 수 있고, 되돌릴 수 없어요."
+    }
+  ],
+  "workItems.project.archivedCount": [
+    {
+      "type": 0,
+      "value": "보관한 프로젝트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "workItems.project.archivedNow": [
+    {
+      "type": 0,
+      "value": "보관한 프로젝트예요"
+    }
+  ],
+  "workItems.project.archivedTag": [
+    {
+      "type": 0,
+      "value": "보관됨"
+    }
+  ],
+  "workItems.project.archiveTitle": [
+    {
+      "type": 0,
+      "value": "이 프로젝트를 보관할까요?"
+    }
+  ],
+  "workItems.project.back": [
+    {
+      "type": 0,
+      "value": "업무로 돌아가기"
+    }
+  ],
+  "workItems.project.busyWith": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "workItems.project.cannotAdd": [
+    {
+      "type": 0,
+      "value": "지금은 넣을 수 없어요"
+    }
+  ],
+  "workItems.project.channelWork": [
+    {
+      "type": 0,
+      "value": "채널 업무"
+    }
+  ],
+  "workItems.project.clearDate": [
+    {
+      "type": 0,
+      "value": "날짜 지우기"
+    }
+  ],
+  "workItems.project.create": [
+    {
+      "type": 0,
+      "value": "새 프로젝트"
+    }
+  ],
+  "workItems.project.createFailed": [
+    {
+      "type": 0,
+      "value": "프로젝트를 만들지 못했어요"
+    }
+  ],
+  "workItems.project.daysLeft": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "오늘"
+            }
+          ]
+        },
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "내일"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일 남음"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.project.development": [
+    {
+      "type": 0,
+      "value": "개발"
+    }
+  ],
+  "workItems.project.empty": [
+    {
+      "type": 0,
+      "value": "아직 업무가 없어요"
+    }
+  ],
+  "workItems.project.everyAgent": [
+    {
+      "type": 0,
+      "value": "에이전트 모두 보기"
+    }
+  ],
+  "workItems.project.everyone": [
+    {
+      "type": 0,
+      "value": "사람 모두 보기"
+    }
+  ],
+  "workItems.project.full": [
+    {
+      "type": 0,
+      "value": "자리가 다 찼어요"
+    }
+  ],
+  "workItems.project.goal": [
+    {
+      "type": 0,
+      "value": "목표"
+    }
+  ],
+  "workItems.project.goalHint": [
+    {
+      "type": 0,
+      "value": "한 줄로"
+    }
+  ],
+  "workItems.project.groupByProject": [
+    {
+      "type": 0,
+      "value": "프로젝트마다"
+    }
+  ],
+  "workItems.project.idle": [
+    {
+      "type": 0,
+      "value": "비어 있어요"
+    }
+  ],
+  "workItems.project.itsAssignee": [
+    {
+      "type": 0,
+      "value": "업무의 담당"
+    }
+  ],
+  "workItems.project.kind": [
+    {
+      "type": 0,
+      "value": "종류"
+    }
+  ],
+  "workItems.project.lastLead": [
+    {
+      "type": 0,
+      "value": "이끄는 사람이 한 명은 있어야 해요"
+    }
+  ],
+  "workItems.project.lead": [
+    {
+      "type": 0,
+      "value": "이끄는 사람"
+    }
+  ],
+  "workItems.project.leadOnly": [
+    {
+      "type": 0,
+      "value": "이끄는 사람만 바꿀 수 있어요"
+    }
+  ],
+  "workItems.project.leave": [
+    {
+      "type": 0,
+      "value": "나가기"
+    }
+  ],
+  "workItems.project.leaveBody": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 더는 볼 수 없어요."
+    }
+  ],
+  "workItems.project.leaveForGood": [
+    {
+      "type": 0,
+      "value": "보관한 프로젝트라 다시 들어올 수 없어요."
+    }
+  ],
+  "workItems.project.leaveTitle": [
+    {
+      "type": 0,
+      "value": "이 프로젝트에서 나갈까요?"
+    }
+  ],
+  "workItems.project.makeLead": [
+    {
+      "type": 0,
+      "value": "이끄는 사람으로"
+    }
+  ],
+  "workItems.project.makeMember": [
+    {
+      "type": 0,
+      "value": "멤버로 바꾸기"
+    }
+  ],
+  "workItems.project.milestoneAdd": [
+    {
+      "type": 0,
+      "value": "중간 목표 더하기"
+    }
+  ],
+  "workItems.project.milestoneName": [
+    {
+      "type": 0,
+      "value": "중간 목표 이름"
+    }
+  ],
+  "workItems.project.mixed": [
+    {
+      "type": 0,
+      "value": "섞어서"
+    }
+  ],
+  "workItems.project.more": [
+    {
+      "type": 0,
+      "value": "더 보기"
+    }
+  ],
+  "workItems.project.moreOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 더 보기"
+    }
+  ],
+  "workItems.project.moveDown": [
+    {
+      "type": 0,
+      "value": "아래로"
+    }
+  ],
+  "workItems.project.moveUp": [
+    {
+      "type": 0,
+      "value": "위로"
+    }
+  ],
+  "workItems.project.name": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "workItems.project.newName": [
+    {
+      "type": 0,
+      "value": "업무 이름"
+    }
+  ],
+  "workItems.project.nextDate": [
+    {
+      "type": 0,
+      "value": "다음 날짜"
+    }
+  ],
+  "workItems.project.nobodyConfirms": [
+    {
+      "type": 0,
+      "value": "확인할 사람이 없어요"
+    }
+  ],
+  "workItems.project.nobodyTakes": [
+    {
+      "type": 0,
+      "value": "맡을 쪽이 없어요"
+    }
+  ],
+  "workItems.project.noMatch": [
+    {
+      "type": 0,
+      "value": "맞는 업무가 없어요"
+    }
+  ],
+  "workItems.project.noneNow": [
+    {
+      "type": 0,
+      "value": "지금은 없어요"
+    }
+  ],
+  "workItems.project.nonePlanned": [
+    {
+      "type": 0,
+      "value": "예정이 없어요"
+    }
+  ],
+  "workItems.project.noProjects": [
+    {
+      "type": 0,
+      "value": "아직 프로젝트가 없어요"
+    }
+  ],
+  "workItems.project.noReturn": [
+    {
+      "type": 0,
+      "value": "보관한 프로젝트라 다시 넣을 수 없어요."
+    }
+  ],
+  "workItems.project.notFound": [
+    {
+      "type": 0,
+      "value": "프로젝트를 찾을 수 없어요"
+    }
+  ],
+  "workItems.project.nothingActive": [
+    {
+      "type": 0,
+      "value": "하고 있는 업무가 없어요"
+    }
+  ],
+  "workItems.project.notInProject": [
+    {
+      "type": 0,
+      "value": "이 프로젝트에 없어요"
+    }
+  ],
+  "workItems.project.now": [
+    {
+      "type": 0,
+      "value": "지금"
+    }
+  ],
+  "workItems.project.nowDoing": [
+    {
+      "type": 0,
+      "value": "하고 있어요"
+    }
+  ],
+  "workItems.project.nowReady": [
+    {
+      "type": 0,
+      "value": "맡길 수 있어요"
+    }
+  ],
+  "workItems.project.partial": [
+    {
+      "type": 0,
+      "value": "일부를 불러오지 못했어요"
+    }
+  ],
+  "workItems.project.paused": [
+    {
+      "type": 0,
+      "value": "모두 멈춰 두었어요"
+    }
+  ],
+  "workItems.project.peopleOnly": [
+    {
+      "type": 0,
+      "value": "사람만"
+    }
+  ],
+  "workItems.project.personUnavailable": [
+    {
+      "type": 0,
+      "value": "지금은 이 프로젝트를 볼 수 없어요"
+    }
+  ],
+  "workItems.project.proposals": [
+    {
+      "type": 0,
+      "value": "제안 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "workItems.project.remove": [
+    {
+      "type": 0,
+      "value": "빼기"
+    }
+  ],
+  "workItems.project.removeBody": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 더는 볼 수 없어요."
+    }
+  ],
+  "workItems.project.removeTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님을 뺄까요?"
+    }
+  ],
+  "workItems.project.saving": [
+    {
+      "type": 0,
+      "value": "저장 중"
+    }
+  ],
+  "workItems.project.settings": [
+    {
+      "type": 0,
+      "value": "프로젝트 설정"
+    }
+  ],
+  "workItems.project.stageBuild": [
+    {
+      "type": 0,
+      "value": "만들기"
+    }
+  ],
+  "workItems.project.stageChoose": [
+    {
+      "type": 0,
+      "value": "고르기"
+    }
+  ],
+  "workItems.project.stageConfirm": [
+    {
+      "type": 0,
+      "value": "확인"
+    }
+  ],
+  "workItems.project.stageDecide": [
+    {
+      "type": 0,
+      "value": "정하기"
+    }
+  ],
+  "workItems.project.stagePolish": [
+    {
+      "type": 0,
+      "value": "다듬기"
+    }
+  ],
+  "workItems.project.stageRelease": [
+    {
+      "type": 0,
+      "value": "출시"
+    }
+  ],
+  "workItems.project.stageReview": [
+    {
+      "type": 0,
+      "value": "검토"
+    }
+  ],
+  "workItems.project.stages": [
+    {
+      "type": 0,
+      "value": "단계마다 맡는 쪽"
+    }
+  ],
+  "workItems.project.stageSend": [
+    {
+      "type": 0,
+      "value": "보내기"
+    }
+  ],
+  "workItems.project.stageWrite": [
+    {
+      "type": 0,
+      "value": "쓰기"
+    }
+  ],
+  "workItems.project.tabActive": [
+    {
+      "type": 0,
+      "value": "하고 있는 일"
+    }
+  ],
+  "workItems.project.tabOverview": [
+    {
+      "type": 0,
+      "value": "한눈에"
+    }
+  ],
+  "workItems.project.tabPeople": [
+    {
+      "type": 0,
+      "value": "사람"
+    }
+  ],
+  "workItems.project.tabTeam": [
+    {
+      "type": 0,
+      "value": "사람과 에이전트"
+    }
+  ],
+  "workItems.project.title": [
+    {
+      "type": 0,
+      "value": "프로젝트"
+    }
+  ],
+  "workItems.project.toolOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "workItems.project.useAgent": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 쓰기"
+    }
+  ],
+  "workItems.project.writing": [
+    {
+      "type": 0,
+      "value": "글"
+    }
+  ],
   "workItems.property.agent": [
     {
       "type": 0,
@@ -1172,13 +2356,13 @@ export const catalog: MessageCatalog = {
   "workItems.property.milestone": [
     {
       "type": 0,
-      "value": "덩어리"
+      "value": "중간 목표"
     }
   ],
   "workItems.property.predecessors": [
     {
       "type": 0,
-      "value": "앞 업무"
+      "value": "먼저 할 업무"
     }
   ],
   "workItems.property.priority": [
@@ -1223,6 +2407,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "단계"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "지우지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "이 줄을 지울까요?"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "앞서 남긴 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "줄"
     }
   ],
   "workItems.request.agentOpened": [

@@ -553,7 +553,7 @@ export function centrifugoOnlineChannelName(workspaceId: string): string {
 
 // ---- agent progress rail (AX-5 / MOMO-613) ---------------------------------
 // `agent:ws<workspace>.<channel>.<agentMember>` is the exact-channel observable
-// progress namespace (research/11-agent-runtime/14, verified by
+// progress namespace (docs/research/11-agent-runtime/14, verified by
 // scripts/verify_agent_live_channel.sh): the subscribe proxy authorises it only
 // when the observer AND the target agent are both active members of that exact
 // channel, which is why one subscription is needed per (channel, agent) pair
@@ -1362,6 +1362,16 @@ export interface RealtimeHandle {
   subscribeScheduled?: (
     memberId: string,
     handlers: { onEvent: (frame: ScheduledMessageFrame) => void; onResync: () => void }
+  ) => () => void;
+  /**
+   * Every frame of the signed-in member's personal channel, unread (#8202, ADR-0236 D10). A project's work item has no
+   * room, so its `work_item.changed` comes here, and it carries **no `ts`**: this path must not ask a frame for one.
+   * The reader (`projectOfWorkFrame`) lives with the project screens so the shell does not carry it. `onResync` fires on
+   * (re)subscribe. Optional like `subscribeInbox`.
+   */
+  subscribePersonal?: (
+    memberId: string,
+    handlers: { onFrame: (frame: unknown) => void; onResync: () => void }
   ) => () => void;
   /**
    * Re-dial now, on a person's request (goal B8 B2).

@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "未能更换，请重新选择。"
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "查找或交办"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "想交办的事"
     }
   ],
   "quickAsk.chat.open": [
@@ -90,6 +102,84 @@ export const catalog: MessageCatalog = {
       "value": "例如：总结公告频道本周的对话"
     }
   ],
+  "quickAsk.palette.actions": [
+    {
+      "type": 0,
+      "value": "工作区操作"
+    }
+  ],
+  "quickAsk.palette.agentModel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的模型设置"
+    }
+  ],
+  "quickAsk.palette.aiCard": [
+    {
+      "type": 0,
+      "value": "打开 AI 账号卡片"
+    }
+  ],
+  "quickAsk.palette.aiCardHere": [
+    {
+      "type": 0,
+      "value": "此频道 · 仅自己可见"
+    }
+  ],
+  "quickAsk.palette.aiCardInHub": [
+    {
+      "type": 0,
+      "value": "在 AI 页面打开"
+    }
+  ],
+  "quickAsk.palette.emptyNames": [
+    {
+      "type": 0,
+      "value": "没有名称匹配的频道或成员。要查找消息内容，请使用下方的“"
+    },
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": "”。"
+    }
+  ],
+  "quickAsk.palette.emptyNoSearch": [
+    {
+      "type": 0,
+      "value": "没有名称匹配的频道或成员。请换个名称试试。"
+    }
+  ],
+  "quickAsk.palette.goTo": [
+    {
+      "type": 0,
+      "value": "前往频道、成员或设置"
+    }
+  ],
+  "quickAsk.palette.hidePanel": [
+    {
+      "type": 0,
+      "value": "收起导航面板"
+    }
+  ],
+  "quickAsk.palette.showPanel": [
+    {
+      "type": 0,
+      "value": "展开导航面板"
+    }
+  ],
+  "quickAsk.palette.workstreams": [
+    {
+      "type": 0,
+      "value": "工作流"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -104,6 +194,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "管理员连接 AI 后即可交给 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "在 Mac 或网页端连接 AI 后即可交给 "
     },
     {
       "type": 1,
@@ -134,6 +234,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 已暂停，现在无法交办。"
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "在 Mac 或网页端取消暂停后即可交给 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "quickAsk.starter.agent": [

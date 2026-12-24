@@ -54,7 +54,7 @@
 //   WORK_PANEL_GATE_PROVE_RED_THREAD_FOCUS=1 npm run gate:work-panel
 //     expected failure: "left focus on ... instead of the control that opened it"
 //   WORK_PANEL_GATE_PROVE_RED_SIDEBAR=1 npm run gate:work-panel
-//     expected failure: "narrow-shell-600-expanded: the channel composer is 210px"
+//     expected failure: "narrow-shell-600-expanded: the channel composer is 208px"
 //
 // red seam은 **목/드라이버의 행동만** 바꾼다. ORDER는 델타를 거꾸로 발행하고,
 // ARGS는 값 마커를 화면에 실제로 그려지는 자리(도구 이름)에 심어 "값은 절대
@@ -188,13 +188,13 @@ const MIN_COMPOSER_WIDTH = 240;
  *   SIDEBAR_FULL   사이드바 전체 폭 = 레일 56 + 목록 열 268 (`--w-sidebar`, DS2-6).
  *   SIDEBAR_RAIL   접히면 레일만 남는다(#3280).
  *   PANE_INSET     본문 판 인셋 8: 오른쪽은 늘, 접히면 왼쪽도(`app-shell`의 `> main` 여백).
- *   COMPOSER_BOX   본문 판 안에서 컴포저 입력 상자가 아닌 폭 58 = 폼 좌우 24×2 + 카드 안쪽 4×2 + 카드 테두리 1×2
+ *   COMPOSER_BOX   본문 판 안에서 컴포저 입력 상자가 아닌 폭 60 = 폼 좌우 24×2 + 카드 안쪽 6×2 (유리 카드에는 테두리가 없다, #8126)
  *                  (`composer-dock`·`composer-card`, 넓은 창 계층).
  */
 const SIDEBAR_FULL = 324;
 const SIDEBAR_RAIL = 56;
 const PANE_INSET = 8;
-const COMPOSER_BOX = 58;
+const COMPOSER_BOX = 60;
 
 /**
  * 「작업 세션」 pane 의 두 측정값 (#1418).
@@ -1488,26 +1488,26 @@ async function exerciseThreadPaneNarrow(browser, width) {
 /**
  * 좁은 웹 창의 채널 컴포저 바닥 (#5093, #5048 D4).
  *
- * 사이드바가 240에서 324(레일 56 + 목록 열 268, DS2-6)가 된 뒤 펼친 셸의 컴포저는 `창 폭 − 390`이다(사이드바 324 + 판
- * 오른쪽 인셋 8 + 컴포저 입력 상자 밖의 58). 그래서 **바닥 240 아래로 떨어진 폭은 600~629px뿐이었다**(600px에서 210).
- * 이슈 제목의 「600~719」는 그 위까지 넓게 부른 것이고, 630~719px는 수리 전에도 바닥 위였다(650 → 260 · 719 → 329).
+ * 사이드바가 240에서 324(레일 56 + 목록 열 268, DS2-6)가 된 뒤 펼친 셸의 컴포저는 `창 폭 − 392`이다(사이드바 324 + 판
+ * 오른쪽 인셋 8 + 컴포저 입력 상자 밖의 60). 그래서 **바닥 240 아래로 떨어진 폭은 600~631px뿐이었다**(600px에서 208).
+ * 이슈 제목의 「600~719」는 그 위까지 넓게 부른 것이고, 632~719px는 수리 전에도 바닥 위였다(650 → 258 · 719 → 327).
  * 수리는 문턱을 더하지 않았다: 본문 칸이 바닥을 갖고 사이드바 열이 모자란 폭을 낸다(tokens.css `app-shell`의
  * `--w-sidebar`, `route-region`·`thread-pane`과 같은 문법). 그래서 이 시나리오는 한 값이 아니라 **격자**를 잰다.
  *
- *   창 폭   600 · 629 · 630 · 650 · 719 · 720 · 1024   (629·630은 양보가 시작하는 경계, 720은 데스크탑 minWidth)
+ *   창 폭   600 · 631 · 632 · 650 · 719 · 720 · 1024   (631·632는 양보가 시작하는 경계, 720은 데스크탑 minWidth)
  *   사이드바  펼침(기본) · 접힘(제목줄 토글)
  *   스레드   닫힘 · 열림
  *
  * 모든 칸에서 채널 컴포저가 바닥 240 위이고, 스레드가 열린 칸은 답글 컴포저도 바닥 위다. 문서는 가로로 스크롤하지 않는다
  * (MOMO-610). 거기에 「수리가 닿지 않은 곳은 그대로」를 **값으로** 잰다:
- *   - 접힘은 모든 폭에서 레일 56 · 컴포저 = 창 − 56 − 8×2 − 58 (수리가 접힘을 만지지 않았다).
- *   - 펼침 630 이상(720 이상 포함)은 사이드바 324 · 컴포저 = 창 − 324 − 8 − 58 (양보가 시작하기 전).
- *   - 펼침 630 미만은 사이드바가 펼쳐 선 채로(레일 + 목록 열) 줄어든다. 목록 열이 `--spacing-pane-sm`(192) 아래로
+ *   - 접힘은 모든 폭에서 레일 56 · 컴포저 = 창 − 56 − 8×2 − 60 (수리가 접힘을 만지지 않았다).
+ *   - 펼침 632 이상(720 이상 포함)은 사이드바 324 · 컴포저 = 창 − 324 − 8 − 60 (양보가 시작하기 전).
+ *   - 펼침 632 미만은 사이드바가 펼쳐 선 채로(레일 + 목록 열) 줄어든다. 목록 열이 `--spacing-pane-sm`(192) 아래로
  *     내려가면 양보가 아니라 파괴이므로 그 바닥을 함께 잰다.
  *   - 스레드는 900 아래에서 채널을 덮을 뿐 좁히지 않고, 900 이상에서는 옆에서 320을 가져간다(이 이슈 이전과 같다).
  * 칸마다 실패를 모아 한 번에 던진다: 붉으면 어느 폭·상태가 빠졌는지가 한 줄에 나온다.
  */
-const NARROW_SHELL_WIDTHS = [600, 629, 630, 650, 719, 720, 1024];
+const NARROW_SHELL_WIDTHS = [600, 631, 632, 650, 719, 720, 1024];
 
 async function readShellComposerGeometry(page) {
   return page.evaluate(() => {
@@ -1612,11 +1612,11 @@ async function exerciseNarrowShellComposerFloor(browser) {
             `folded: want rail ${SIDEBAR_RAIL}px and composer ${want}px, got ${closed.sidebarWidth}px and ${closed.composerWidth}px`
           );
         }
-      } else if (width >= 630) {
+      } else if (width >= 632) {
         const want = width - SIDEBAR_FULL - PANE_INSET - COMPOSER_BOX;
         if (closed.sidebarWidth !== SIDEBAR_FULL || closed.composerWidth !== want) {
           fail(
-            `unchanged above 630px: want sidebar ${SIDEBAR_FULL}px and composer ${want}px, got ${closed.sidebarWidth}px and ${closed.composerWidth}px`
+            `unchanged above 632px: want sidebar ${SIDEBAR_FULL}px and composer ${want}px, got ${closed.sidebarWidth}px and ${closed.composerWidth}px`
           );
         }
       } else if (
@@ -1642,14 +1642,14 @@ async function exerciseNarrowShellComposerFloor(browser) {
   for (const line of log) console.log(`[narrow-shell] ${line}`);
   if (failures.length > 0) {
     throw new Error(
-      `narrow web windows broke the composer floor in ${failures.length} cell(s):\n  ${failures.join("\n  ")}\nThe chat column keeps a floor and the sidebar column yields (tokens.css app-shell, #5093); a sidebar that does not yield leaves 210px of composer at 600px.`
+      `narrow web windows broke the composer floor in ${failures.length} cell(s):\n  ${failures.join("\n  ")}\nThe chat column keeps a floor and the sidebar column yields (tokens.css app-shell, #5093); a sidebar that does not yield leaves 208px of composer at 600px.`
     );
   }
 }
 
 /**
  * 양보하는 사이드바도 접힌다 (#5093). 접힘이 끝났다는 사실(트리 `hidden`)은 `grid-template-columns`의 `transitionend`가
- * 알려 주는데(`useSidebarCollapsePaint`), 600~629px에서는 펼친 열의 폭이 창 폭에서 나온다. 그 폭이 길이로 풀려
+ * 알려 주는데(`useSidebarCollapsePaint`), 600~631px에서는 펼친 열의 폭이 창 폭에서 나온다. 그 폭이 길이로 풀려
  * 전환이 평소처럼 도는지를 reduced motion **밖에서** 잰다. 이 구간만 전환이 안 돌면 접은 뒤에도 트리가 레이아웃에
  * 남는다.
  */
@@ -2235,13 +2235,13 @@ async function main() {
     "           The chat column keeps its composer floor in narrow web windows:"
   );
   console.log(
-    "           at 600, 629, 630, 650, 719, 720 and 1024px, sidebar open or folded,"
+    "           at 600, 631, 632, 650, 719, 720 and 1024px, sidebar open or folded,"
   );
   console.log(
     "           thread closed or open, the composer stays at or above 240px while"
   );
   console.log(
-    "           the sidebar column yields below 630px and nothing at or above it moves."
+    "           the sidebar column yields below 632px and nothing at or above it moves."
   );
 }
 

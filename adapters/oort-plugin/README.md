@@ -4,7 +4,9 @@
 
 > **Important boundary:** **스킬의 글은 안내이지 막는 장치가 아니다 — 막는 것은 서버의 범위와 예산.** (Skill text is guidance, not an enforcement boundary — server-side token scopes, channel restrictions, role policy, and rate-limit budgets are what actually enforce access.)
 
-This v1 bundle is kept inside the repository only (not published to any public marketplace or distributed to teammates yet). It covers the **fifteen currently open human MCP tools** (`oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`, `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`, `oort_me_mark_read`, `oort_me_inbox_mark_read`, `oort_me_work_list`, `oort_me_work_get`, `oort_me_work_create`, `oort_me_work_close`) and uses the same environment-variable connection pattern shown in the oort settings card.
+This v1 bundle is kept inside the repository only (not published to any public marketplace or distributed to teammates yet). It covers the **twenty currently open human MCP tools** (`oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`, `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`, `oort_me_mark_read`, `oort_me_inbox_mark_read`, `oort_me_work_list`, `oort_me_work_get`, `oort_me_work_create`, `oort_me_work_close`, `oort_me_work_start`, `oort_me_work_report`, `oort_me_work_link`, `oort_me_work_take`, `oort_me_work_hand_off`) and uses the same environment-variable connection pattern shown in the oort settings card.
+
+No connection lists all twenty: one limited to a project works by taking and handing on, and does not list `oort_me_work_start`; every other one starts work with that, and does not list `oort_me_work_take` or `oort_me_work_hand_off`.
 
 ## What is in this bundle
 
@@ -12,7 +14,8 @@ This v1 bundle is kept inside the repository only (not published to any public m
 |---|---|
 | `.claude-plugin/plugin.json` | Plugin manifest (Claude Code format, Apache-2.0) |
 | `.mcp.json` | Human MCP HTTP endpoint definition (`${OORT_SERVER_URL}/v1/mcp/me`, `Authorization: Bearer ${OORT_TOKEN}`) — no secrets and no hardcoded server host |
-| `skills/oort/SKILL.md` | Usage and safety skill for the fifteen tools |
+| `skills/oort/SKILL.md` | Usage and safety skill for the twenty tools |
+| `work-guide.md` | The short text a repository's own `AGENTS.md` / `CLAUDE.md` carries so its sessions leave progress on work items |
 | `README.md` | Install, scope selection, disconnect, and boundary guide |
 | `LICENSE` | Apache License 2.0 |
 
@@ -23,6 +26,10 @@ Before connecting, create a personal developer token in oort under **Settings �
 - **Read-only (`읽기만`, default — recommended):** grants `dev:identity`, `dev:channels:read`, `dev:messages:read`, and `dev:inbox:read`. The coding tool can inspect your identity, channels, messages, threads, and inbox, and cannot send messages.
 - **Read + Send (`읽기 + 보내기`):** adds `dev:messages:write` (`oort_me_post`). Only select this when you intentionally want the tool to send messages as you. Sent messages are delivered immediately with the 「명령줄에서」 (`sent_via = 'dev'`) marker and cannot be edited or deleted through MCP.
 - **Work (optional)** — `dev:work:read` lists open work and reads individual items in visible home channels. Adding `dev:work:write` lets you create work assigned to yourself and close items you currently own. Neither action counts as human approval.
+- **Report progress and hand on work (optional)** — `dev:work:report` (needs `dev:work:read`), only on open work assigned to you. It cannot create, close or reassign work.
+  - **A channel's work:** move it between planned and in progress, leave one line, and attach a pull request. Creating a missing work item also needs `dev:work:write`.
+  - **A project's work**, on a connection limited to **that one project**: take the current stage and end it with a hand-over note, leave one line, and attach a pull request. It cannot confirm a stage a person confirms, skip one or go on in a paused project. On any other connection a project's work is not there.
+  - Connections you already have do not gain this; make a new one.
 - **Chosen channels only (`고른 채널만`, optional):** narrows the token to 1–50 channels you choose. Channels outside that list behave identically to non-member/unknown channels, and inbox counts only include allowed channels.
 - **Lifetime:** default 30 days, maximum 90 days. Scopes, channel restrictions, and expiry cannot be widened after creation — create a new token and delete the old one instead.
 
@@ -61,6 +68,25 @@ Launch your coding tool from the same terminal session where `OORT_SERVER_URL` a
 ### 3. Verify the connection
 
 In a fresh coding-tool session, call `oort_me_whoami` and confirm it reports your member identity, workspace, scopes, channel restriction state, and token expiry.
+
+## Leave progress on work items (업무에 진행 남기기)
+
+Once per repository. Sessions there then report by themselves: on a project's work item they take it, attach the pull request and hand it on; on a channel's they leave a start, a finished step, a pull request and the end.
+
+1. Connect as above with a token that has `dev:work:read` and `dev:work:report` (add `dev:work:write` if the session may create a missing work item).
+2. From the repository root, append [`work-guide.md`](./work-guide.md) to the file your tool reads (`AGENTS.md` for Codex, `CLAUDE.md` for Claude Code; if `CLAUDE.md` imports `@AGENTS.md`, only `AGENTS.md`):
+   ```bash
+   cat <path-to-this-bundle>/work-guide.md >> AGENTS.md
+   ```
+   With the `oort` command, the same text with the channel for new work filled in:
+   ```bash
+   oort work guide --channel '#my-channel' >> AGENTS.md
+   ```
+3. Remove it by deleting the lines between `<!-- oort-work:start -->` and `<!-- oort-work:end -->`.
+
+What leaves your machine is only the arguments of these tools: a work item number, one line of at most 200 characters or a hand-over note, a pull request address, the name you give the session, and a retry key. There is no hook in this bundle, and none is needed. If you add a session-start hook of your own, let it print this text and nothing else — never pass a hook's input (prompts, tool arguments, file contents) to `oort`.
+
+Everyone who can see the work item can read the latest line and the hand-over notes; only you can see when and how often your tool reported.
 
 ## Disconnect (끊기)
 

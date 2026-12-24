@@ -1,4 +1,6 @@
 import type {ChannelActionItem, ChannelActionKey} from '@momo/core/features/channels/actionModel';
+import {channelLeaveConfirmBodyKey, type ChannelLeaveConfirmBodyKey} from '@momo/core/features/channels/model';
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import type {Channel} from '@momo/core/lib/api';
 import React, {useRef, useState, type MutableRefObject} from 'react';
 import {StyleSheet, useWindowDimensions, View} from 'react-native';
@@ -9,7 +11,7 @@ import {useStyles} from '../../design/theme';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {DmLeaveConfirm} from '../sidebar/DmLeaveConfirm';
-import type {DmLeaveStepView} from '../sidebar/useChannelRowActions';
+import type {ChannelLeaveStep, DmLeaveStepView} from '../sidebar/useChannelRowActions';
 import {PressMenu, PressMenuItem, type PressMenuControl} from './PressMenu';
 import {PRESS_MENU} from './pressMenuLayout';
 import type {PressDragSink} from './useLongPress';
@@ -30,6 +32,8 @@ import type {PressDragSink} from './useLongPress';
 export interface MenuOrigin {
   anchor: {x: number; y: number; width: number; height: number};
   held: React.ReactNode;
+  /** `held` 가 누를 수 있는 카드(홈의 미리 보기)일 때. 메뉴를 다 닫은 뒤에 부른다. */
+  heldPress?: {label: string; run: () => void};
 }
 
 export interface MoreMenuRow {
@@ -49,8 +53,9 @@ export interface MoreMenuControl extends PressMenuControl {
 
 /** 확인 단계. 있으면 줄 대신 선다. */
 export type MoreMenuConfirm =
-  | {kind: 'channel'; channelKind: Channel['kind'] | undefined; pending: boolean; error: string | null; onConfirm: () => void; onCancel: () => void}
-  | {kind: 'dm'; step: DmLeaveStepView; onConfirm: () => void; onCancel: () => void};
+  | ({kind: 'channel'; channelKind: Channel['kind'] | undefined; onConfirm: () => void; onCancel: () => void} & ChannelLeaveStep)
+  | {kind: 'dm'; step: DmLeaveStepView; onConfirm: () => void; onCancel: () => void}
+  | {kind: 'request'; pending: boolean; error: string | null; onConfirm: () => void; onCancel: () => void};
 
 interface MoreMenuProps {
   open: boolean;
@@ -123,7 +128,8 @@ function Menu({
   const rowHeight = Math.max(PRESS_MENU.rowHeight, line.heading * scale + 2 * space.sm);
   const estimate =
     view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
-  const locked = confirm?.kind === 'dm' && confirm.step.pending;
+  const heldPress = confirm === null ? origin?.heldPress : undefined;
+  const locked = confirm?.kind === 'dm' ? confirm.step.pending : confirm?.kind === 'request' && confirm.pending;
 
   const press = (row: MoreMenuRow) => (menu: PressMenuControl) =>
     row.press({
@@ -140,6 +146,7 @@ function Menu({
       exact
       anchor={origin?.anchor ?? null}
       held={origin?.held}
+      heldPress={heldPress === undefined ? undefined : {label: heldPress.label, run: menu => menu.closeThen(heldPress.run)}}
       end={end}
       start={0}
       strip={NO_STRIP}
@@ -166,14 +173,32 @@ function Menu({
             onCancel={confirm.onCancel}
             testID={`${confirmPrefix}-dm-leave-confirm`}
           />
+        ) : confirm.kind === 'request' ? (
+          <ConfirmStep
+            inMenu
+            testID={`${confirmPrefix}-request-cancel`}
+            confirmArmMs={CONFIRM_ARM_MS}
+            headline={formatMessage('mobile.home.cancelAsk')}
+            detail={formatMessage('mobile.home.cancelDetail')}
+            error={confirm.error}
+            errorTestID={`${confirmPrefix}-request-cancel-error`}
+            confirmLabel={formatMessage('mobile.home.cancelRequest')}
+            pendingLabel={formatMessage('mobile.home.cancelBusy')}
+            cancelLabel={formatMessage('mobile.home.cancelKeep')}
+            pending={confirm.pending}
+            cancelDisabled={confirm.pending}
+            onCancel={confirm.onCancel}
+            onConfirm={confirm.onConfirm}
+            cancelTestID={`${confirmPrefix}-request-cancel-keep`}
+            confirmTestID={`${confirmPrefix}-request-cancel-go`}
+          />
         ) : (
           <ConfirmStep
             inMenu
             testID={`${confirmPrefix}-leave-confirm`}
             confirmArmMs={CONFIRM_ARM_MS}
             headline={formatMessage('timeline.channelLeave.title')}
-            // 비공개 채널은 되돌릴 길이 아예 사라질 수 있다(마지막 멤버면 보관) — 짧아도 그 사실은 남긴다.
-            detail={formatMessage(confirm.channelKind === 'private' ? 'mobile.moreMenu.leavePrivate' : 'mobile.moreMenu.leavePublic')}
+            detail={formatMessage(LEAVE_DETAIL[channelLeaveConfirmBodyKey(confirm.channelKind, confirm.browseListed, confirm.selfRole)])}
             error={confirm.error}
             errorTestID={`${confirmPrefix}-leave-error`}
             confirmLabel={formatMessage('timeline.channelLeave.confirm')}
@@ -218,6 +243,16 @@ function Menu({
     </PressMenu>
   );
 }
+
+/**
+ * 다시 들어오는 길 한 줄. 어느 길인지는 웹과 같은 코어 판정이고, 폰은 짧게 말한다.
+ * 비공개 채널은 되돌릴 길이 아예 사라질 수 있다(마지막 멤버면 보관) — 짧아도 그 사실은 남긴다.
+ */
+const LEAVE_DETAIL = {
+  'timeline.channelLeave.bodyPublicBrowse': 'mobile.moreMenu.leavePublicBrowse',
+  'timeline.channelLeave.bodyPublic': 'mobile.moreMenu.leavePublic',
+  'timeline.channelLeave.bodyPrivate': 'mobile.moreMenu.leavePrivate',
+} as const satisfies Record<ChannelLeaveConfirmBodyKey, PlainMessageKey>;
 
 const NO_ROWS: readonly MoreMenuRow[] = [];
 const NO_STRIP: readonly [] = [];

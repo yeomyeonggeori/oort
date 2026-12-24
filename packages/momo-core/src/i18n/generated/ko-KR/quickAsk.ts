@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 골라 주세요."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 1,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "찾거나 시키기"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "시킬 일"
     }
   ],
   "quickAsk.chat.open": [
@@ -86,6 +98,84 @@ export const catalog: MessageCatalog = {
       "value": "예: 공지 채널 이번 주 대화 요약해 줘"
     }
   ],
+  "quickAsk.palette.actions": [
+    {
+      "type": 0,
+      "value": "워크스페이스 행동"
+    }
+  ],
+  "quickAsk.palette.agentModel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 모델 설정"
+    }
+  ],
+  "quickAsk.palette.aiCard": [
+    {
+      "type": 0,
+      "value": "AI 계정 카드 열기"
+    }
+  ],
+  "quickAsk.palette.aiCardHere": [
+    {
+      "type": 0,
+      "value": "이 채널 · 나에게만"
+    }
+  ],
+  "quickAsk.palette.aiCardInHub": [
+    {
+      "type": 0,
+      "value": "AI 화면에서 열려요"
+    }
+  ],
+  "quickAsk.palette.emptyNames": [
+    {
+      "type": 0,
+      "value": "이름이 일치하는 채널이나 사람이 없어요. 메시지 본문은 아래 "
+    },
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": "에서 찾을 수 있어요."
+    }
+  ],
+  "quickAsk.palette.emptyNoSearch": [
+    {
+      "type": 0,
+      "value": "일치하는 채널이나 사람이 없어요. 다른 이름으로 검색하세요."
+    }
+  ],
+  "quickAsk.palette.goTo": [
+    {
+      "type": 0,
+      "value": "채널, 사람, 설정으로 이동"
+    }
+  ],
+  "quickAsk.palette.hidePanel": [
+    {
+      "type": 0,
+      "value": "탐색 패널 접기"
+    }
+  ],
+  "quickAsk.palette.showPanel": [
+    {
+      "type": 0,
+      "value": "탐색 패널 열기"
+    }
+  ],
+  "quickAsk.palette.workstreams": [
+    {
+      "type": 0,
+      "value": "작업 흐름"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -104,6 +194,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "관리자가 AI를 붙이면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 시킬 수 있어요"
+    }
+  ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "맥이나 웹에서 AI를 붙이면 "
     },
     {
       "type": 1,
@@ -142,6 +246,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에게는 지금 시킬 수 없어요. 일시정지 중이에요."
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "맥이나 웹에서 일시정지를 풀면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 시킬 수 있어요"
     }
   ],
   "quickAsk.starter.agent": [

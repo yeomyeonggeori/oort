@@ -14,6 +14,7 @@ tenant-isolation momo-server dm_leave_copies_pg
 tenant-isolation momo-server channel_browse_pg
 tenant-isolation momo-server channel_preview_pg
 tenant-isolation momo-server channel_rename_pg
+tenant-isolation momo-server app_runs_pg
 tenant-isolation momo-server work_item_pg
 tenant-isolation momo-server group_dm_memory_read_paths_pg
 tenant-isolation momo-server group_dm_memory_legacy_purge_pg
@@ -28,6 +29,7 @@ tenant-isolation momo-agent-worker memory_run_read_scope_pg
 tenant-isolation momo-agent-worker memory_read_tools_gate_pg
 tenant-isolation momo-agent-worker memory_run_stats_pg
 tenant-isolation momo-server agent_port_memory_gate_pg
+tenant-isolation momo-server workspace_agent_memory_default_pg
 tenant-isolation momo-server memory_operator_switches_pg
 tenant-isolation momo-agent-worker memory_operator_switches_pg
 tenant-isolation momo-server mem_proposal_evidence_shared_pg
@@ -36,6 +38,7 @@ tenant-isolation momo-server message_ref_origin_pg
 tenant-isolation momo-agent-worker team_ai_tools_conformance_pg
 tenant-isolation momo-agent-worker worker_read_tier_pg
 auth momo-server claim_conformance_pg
+auth momo-server default_identity_seat_pg
 auth momo-server refresh_proof_conformance_pg
 auth momo-server login_relay_conformance_pg
 auth momo-server password_reset_conformance_pg
@@ -53,6 +56,7 @@ auth momo-server dev_access_routes_conformance_pg
 auth momo-server dev_login_oauth_conformance_pg
 auth momo-server human_mcp_conformance_pg
 auth momo-server status_reaction_doors_pg
+auth momo-server agent_invites_pg
 approval momo-agent approval_pg
 approval momo-server sec07_gateway_pg
 approval momo-server work_control_spawn_conformance_pg

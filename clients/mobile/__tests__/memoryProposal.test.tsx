@@ -13,6 +13,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import React from 'react';
+import {Dimensions} from 'react-native';
 
 import {MessageRow} from '../src/features/conversation/MessageRow';
 import * as copyModule from '../src/features/memory/copy';
@@ -173,7 +174,9 @@ describe('제안 카드 — 순수 판정(proposalView)', () => {
 });
 
 describe('제안 카드 — 화면', () => {
-  it('대기: 본문·종류·근거(작성자와 원문)와 두 버튼', async () => {
+  it.each([1, 1.3, 1.31, 2])('대기: 본문·종류·근거(작성자와 원문)와 두 버튼(글자 배율 %s — 나란하면 주 단추가 오른쪽, 쌓이면 맨 위)', async fontScale => {
+    const real = Dimensions.get('window');
+    const size = jest.spyOn(Dimensions, 'get').mockImplementation(() => ({...real, fontScale}) as never);
     mount(proposal());
     expect(screen.getByText(copy('PROPOSAL_TITLE'))).toBeTruthy();
     expect(screen.getByText(copy('PROPOSAL_KIND_LABEL.decision'))).toBeTruthy();
@@ -192,8 +195,9 @@ describe('제안 카드 — 화면', () => {
         .filter(testID =>
           ['memory-proposal-accept', 'memory-proposal-reject'].includes(testID),
         ),
-    ).toEqual(['memory-proposal-accept', 'memory-proposal-reject']);
+    ).toEqual(fontScale > 1.3 ? ['memory-proposal-accept', 'memory-proposal-reject'] : ['memory-proposal-reject', 'memory-proposal-accept']);
     expect(screen.queryByTestId('memory-proposal-self-warning')).toBeNull();
+    size.mockRestore();
   });
 
   it('근거를 누르면 그 메시지로 데려간다', async () => {

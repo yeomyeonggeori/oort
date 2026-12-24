@@ -58,7 +58,12 @@ use crate::AppState;
 /// Human-only, stated once. An agent's name for a workspace is not this path.
 const HUMANS_RENAME_WORKSPACES: &str = "only a human member can rename a workspace";
 
-fn workspace_dto(workspace: &WorkspaceIdentity, subscription_agents_enabled: bool) -> WorkspaceDto {
+fn workspace_dto(
+    workspace: &WorkspaceIdentity,
+    subscription_agents_enabled: bool,
+    agent_invites_enabled: bool,
+    app_runs_enabled: bool,
+) -> WorkspaceDto {
     WorkspaceDto {
         id: workspace.id.to_string(),
         slug: workspace.slug.clone(),
@@ -80,6 +85,8 @@ fn workspace_dto(workspace: &WorkspaceIdentity, subscription_agents_enabled: boo
             .clone()
             .unwrap_or_else(|| momo_agent::DEFAULT_WELCOME_PROMPT.to_string()),
         subscription_agents_enabled,
+        agent_invites_enabled,
+        app_runs_enabled,
         default_appearance: workspace.default_appearance.clone(),
     }
 }
@@ -112,6 +119,8 @@ pub async fn get(
         workspace: workspace_dto(
             &workspace,
             state.agent_port.config.subscription_agents_enabled,
+            state.agent_invites_open(),
+            state.app_runs_enabled,
         ),
     }))
 }
@@ -199,6 +208,8 @@ pub async fn rename(
         workspace: workspace_dto(
             &workspace,
             state.agent_port.config.subscription_agents_enabled,
+            state.agent_invites_open(),
+            state.app_runs_enabled,
         ),
     }))
 }
@@ -402,6 +413,14 @@ pub async fn leave(
                     super::hosted_agent_connections::OwnerDeparture::Left,
                 )
                 .await?;
+                // ADR-0162 증보 18 IV4: the leaver's invites nobody entered end with them.
+                super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    None,
+                )
+                .await?;
                 // ADR-0228 D3 (#7757): leaving team subscription login owner stops new & waiting
                 // turns on their login and notifies workspace admins in the same transaction.
                 super::team_subscription_turns::handle_member_unavailable_in_tx(
@@ -423,6 +442,9 @@ pub async fn leave(
                 )
                 .await?;
                 terminate_workspace_membership_in_tx(conn, workspace_id, member_id).await?;
+                // ADR-0236 D8 (#8191): what their tools hold is let go of.
+                super::work_item_take::let_go_for_member_in_tx(conn, workspace_id, member_id)
+                    .await?;
                 super::webhooks::pause_webhooks_and_notify_admins_in_tx(
                     conn,
                     workspace_id,
@@ -528,6 +550,8 @@ mod tests {
                     default_appearance: None,
                 },
                 false,
+                false,
+                false,
             ),
         })
         .expect("serialize");
@@ -558,6 +582,38 @@ mod tests {
         // ADR-0193 D6 (#2815): the operator's switch is served, never omitted,
         // so a client can tell "off" from "an older server".
         assert_eq!(json["workspace"]["subscriptionAgentsEnabled"], false);
+        // ADR-0238 증보 1 (#8174): off is said out loud too.
+        assert_eq!(json["workspace"]["appRunsEnabled"], false);
+    }
+
+    /// ADR-0238 증보 1 (#8174): an app may meet a server that is older than the field. The contract
+    /// must not promise the field, and must say how its absence is read.
+    #[test]
+    fn the_contract_reads_a_missing_app_runs_switch_as_off() {
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+        let (_, schema) = spec
+            .split_once("\n    WorkspaceDto:\n")
+            .expect("WorkspaceDto");
+        let (schema, _) = schema
+            .split_once("\n    WorkspaceResponse:\n")
+            .expect("the end of WorkspaceDto");
+        let required = schema
+            .lines()
+            .find(|line| line.trim_start().starts_with("required:"))
+            .expect("required fields");
+        assert!(!required.contains("appRunsEnabled"), "{required}");
+        let (_, field) = schema
+            .split_once("\n        appRunsEnabled:\n")
+            .expect("the field is documented");
+        let said = field.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            said.contains("Absent on older servers, and absent means the same as false."),
+            "{said}"
+        );
     }
 
     /// A set avatar surfaces as a versioned content path — the `?v={media}` is
@@ -581,6 +637,8 @@ mod tests {
                 })),
             },
             true,
+            false,
+            true,
         );
         let url = dto.avatar_url.as_deref().expect("avatar url present");
         assert!(url.starts_with("/v1/workspaces/"), "{url}");
@@ -596,6 +654,7 @@ mod tests {
                 "wallpaper": "saebyeok"
             })
         );
+        assert_eq!(serialized["appRunsEnabled"], true);
         assert!(serialized.get("settings").is_none(), "{serialized}");
     }
 }

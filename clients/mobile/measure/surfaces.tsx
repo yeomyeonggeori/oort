@@ -244,6 +244,10 @@ import {AvatarApprovalSurface} from './avatarApproval';
 import {PinApprovalSurface} from './pinApproval';
 import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
+import {ASK_RAIL, seedQuickAsk} from './quickAsk';
+import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
+import {seedMyWork} from './myWork';
+import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {ShareAttachSurface} from './shareAttachment';
 
 import TeamBoardScreen from '../src/screens/TeamBoardScreen';
@@ -5047,6 +5051,62 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     // 시뮬레이터는 누를 수 없으므로(하네스 머리 주석). 캡션을 달지 않는다: 시안과
     // 나란히 놓는 사진이라 화면 위에 글자가 한 줄이라도 더 서면 대조가 흐려진다.
     // #5846 `shell-home-browse`: 정식 멤버(역할 member)의 홈 — 「채널」 섹션 ⋯ 메뉴에 「채널 둘러보기」가 선다(기본 명부에는 역할 칸이 없어 문이 없다).
+    case 'shell-ask':
+    case 'shell-ask-waiting':
+    case 'shell-ask-two':
+    case 'shell-ask-offline':
+    case 'shell-ask-resting':
+      return (
+        <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: ASK_RAIL}}>
+          <Shell />
+        </RealtimeContext.Provider>
+      );
+    // #8126: 첫 화면 2판(마지막 글이 있는 서버).
+    case 'shell-latest':
+    case 'shell-latest-live':
+    case 'shell-latest-few':
+    case 'shell-latest-read':
+    case 'shell-latest-busy':
+    case 'shell-latest-fail':
+    case 'shell-latest-vivid':
+    case 'shell-latest-off':
+    case 'shell-latest-off-vivid':
+      // 앱과 같은 언어 시작을 거친다: Hermes 에는 복수형 도구가 없어, 이 단계를 건너뛰면 수가 든 문장이 안전 문구로 떨어진다.
+      return (
+        <MobileLocaleProvider createController={releaseNotesKo}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <Shell />
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
+    // #8202: 「내 업무」. 홈의 입구를 눌러 들어간다. `-360`은 같은 셸을 폭 360 안에 세우고, `-en`은 영어다.
+    case 'shell-latest-work':
+    case 'shell-latest-work-off':
+    case 'shell-latest-work-empty':
+    case 'shell-latest-work-long':
+    case 'shell-latest-work-360':
+    case 'shell-latest-work-empty-360':
+    case 'shell-latest-work-long-360':
+    case 'shell-latest-work-en':
+    case 'shell-latest-work-en-360':
+      return (
+        <MobileLocaleProvider createController={name.includes('-en') ? releaseNotesEn : releaseNotesKo}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <View style={name.endsWith('-360') ? styles.narrow : styles.wide}>
+              <Shell />
+            </View>
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
+    // 폰에 실린 다른 언어: 알약 넷 · 제목 · 밀기 단추가 자리에 드는가.
+    case 'shell-latest-en':
+      return (
+        <MobileLocaleProvider createController={releaseNotesEn}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <Shell />
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
     case 'shell-home':
     case 'shell-home-idle':
     case 'shell-home-browse':
@@ -5219,6 +5279,15 @@ export function Surface({name}: {name: string}): React.JSX.Element {
         <View style={styles.fill}>
           <Shell />
         </View>
+      );
+    // 폰에 실린 다른 언어에서 배너 한 줄과 시트가 서는가.
+    case 'shell-update-home-en':
+      return (
+        <MobileLocaleProvider createController={releaseNotesEn}>
+          <View style={styles.fill}>
+            <Shell />
+          </View>
+        </MobileLocaleProvider>
       );
     // #3905: 프로필 시트의 「내 상태」 위 배너.
     case 'shell-update-profile':
@@ -6115,7 +6184,7 @@ export default function SurfacesHarness({
     <FixedScheme
       scheme={scheme}
       theme={c6Theme}
-      background={name.startsWith('tint-list') && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
+      background={(name.startsWith('tint-list') || name.startsWith('convsearch')) && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
       bubble={
         c6Bubble ??
         (name.startsWith('bubble-row') ||
@@ -7706,6 +7775,24 @@ function seedShell(surface: string): void {
     harnessClient.setQueryData(SIGNING_REQUIRED_QUERY_KEY(ADE_WS), false);
   }
 
+  if (surface.startsWith('shell-latest')) {
+    LATEST_HOME.on = !surface.includes('-off');
+    seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
+    if (surface.startsWith('shell-latest-work')) seedMyWork(harnessClient, surface, ADE_WS, SELF);
+    if (!LATEST_HOME.on) {
+      const asked = Date.now() - 5 * 3_600_000;
+      markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
+    }
+    markAgentWorking({memberId: 'a-route', channelId: 'ch-ship', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    if (!surface.endsWith('-few')) markAgentWorking({memberId: 'a-recipe', channelId: 'ch-recipe', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    forceNetwork(true);
+    return;
+  }
+  if (surface.startsWith('shell-ask')) {
+    seedQuickAsk(harnessClient, surface, ADE_WS, SELF);
+    forceNetwork(true);
+    return;
+  }
   if (surface === 'shell-home-idle') return;
   if (surface === 'shell-home-browse' || surface === 'shell-home-browse-empty' || surface === 'shell-home-browse-search') {
     harnessClient.setQueryData(
@@ -8266,6 +8353,8 @@ function WorkStreamingSurface(): React.JSX.Element {
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
+    wide: {flex: 1},
+    narrow: {flex: 1, width: 360, alignSelf: 'center', overflow: 'hidden'},
     lockedFrame: {paddingHorizontal: 16, paddingTop: 8},
     // 하네스 자신의 라벨. 제품이 아니라 **사진의 캡션**이라 토큰을 든다: 라이트
     // 판에서 어두운 회색 글자가 종이 위에 그대로 서야 캡션이 읽힌다.

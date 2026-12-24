@@ -1731,5 +1731,15 @@
   "settings.security.flagExpiredApps": "{count, plural, one {# app needs reconnecting} other {# apps need reconnecting}}",
   "settings.security.flagUnusedKey": "You haven't used your key in over 90 days",
   "settings.security.flagCount": "{count, plural, one {# thing to check} other {# things to check}}",
-  "settings.security.flagCheck": "Check it in settings"
+  "settings.security.flagCheck": "Check it in settings",
+  "settings.devAccess.fieldProject": "Project",
+  "settings.devAccess.projectNone": "None",
+  "settings.devAccess.projectNoneHint": "Without one, this connection can't use any project's work.",
+  "settings.devAccess.projectHint": "It can view this project's work and suggest new work. It can't use messages.",
+  "settings.devAccess.projectReadHint": "It can only view this project's work. It can't use messages.",
+  "settings.devAccess.projectLost": "This project is no longer available. Choose again.",
+  "settings.devAccess.projectsFailed": "Couldn't load your projects.",
+  "settings.devAccess.pickTool": "Choose which tool this is for.",
+  "settings.devAccess.projectReportHint": "It can view this project's work and carry its stages through. It leaves progress on the work as it goes. It can't use messages.",
+  "settings.devAccess.projectAllHint": "It can view this project's work, suggest new work and carry stages through. It leaves progress on the work as it goes. It can't use messages."
 }

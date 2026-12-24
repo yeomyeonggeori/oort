@@ -17,7 +17,7 @@ import { TypingLine } from "./TypingLine";
 // R2-M1: 두 사람이 칠 때 첫 표시명이 길면 폰 폭에서 둘째 사람이 줄에서 통째로 사라졌다(두 이름이 한 말줄임 조각 안이라 뒤 이름부터
 //   잘렸다). 이름마다 자기 칸에서 줄어들어 두 이름이 늘 남아야 한다. 짧은 이름은 다 보이고, 서술어 꼬리는 안 잘린다.
 // R2-M2: 폰 폭(<600)에는 카드 그림자가 없는데 넓은 창의 칸 34를 그대로 써서, 자판이 올라온 화면에서 대화가 22px 줄었다.
-//   폰 폭 칸은 글 한 줄 + 위아래 4(26)이고 넓은 창은 34 그대로다. 그 칸은 누가 치든 안 치든 같은 높이다(움직임 0).
+//   폰 폭 칸은 글 한 줄 + 위아래 4(26)이고, 넓은 창은 떠 있는 입력칸과 판 바닥 사이의 24다(#8126). 그 칸은 누가 치든 안 치든 같은 높이다(움직임 0).
 //
 // jsdom에서 진짜 `TypingLine`을 그려 마크업을 얻고, `tokens.css`를 Tailwind로 컴파일한 CSS와 함께 WebKit·Chromium에 올린다.
 // =============================================================================
@@ -186,7 +186,7 @@ describe("「작성 중」 줄을 실제 엔진에서 잰다 (#5582)", () => {
   );
 
   it.skipIf(ENGINES.length === 0)(
-    "R2-M2: 폰 폭 칸은 글 한 줄 + 위아래 4(26), 넓은 창은 34 — 누가 치든 안 치든 같은 높이이고, 자판이 올라온 폰 폭에서 대화가 22가 아니라 14만 내준다",
+    "R2-M2: 폰 폭 칸은 글 한 줄 + 위아래 4(26), 넓은 창은 24 — 누가 치든 안 치든 같은 높이이고, 자판이 올라온 폰 폭에서 대화가 22가 아니라 14만 내준다",
     async () => {
       const idle = lineHtml([], korean);
       const typing = lineHtml([LONG_A, SHORT_B], korean);
@@ -200,7 +200,7 @@ describe("「작성 중」 줄을 실제 엔진에서 잰다 (#5582)", () => {
           for (const vp of [
             { width: 390, height: 508, slot: 26 },
             { width: 390, height: 844, slot: 26 },
-            { width: 1280, height: 800, slot: 34 },
+            { width: 1280, height: 800, slot: 24 },
           ]) {
             const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
             const p = await ctx.newPage();

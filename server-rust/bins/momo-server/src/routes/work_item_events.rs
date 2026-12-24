@@ -9,7 +9,7 @@
 //! Decisions a reader will look for:
 //!
 //! * **One visibility predicate, one 404 (원장 1과 같음).** Both handlers begin with
-//!   [`visible_item_in_tx`](crate::routes::work_items::visible_item_in_tx): a hidden item, an
+//!   [`visible_item_sql`](crate::routes::work_items::visible_item_sql): a hidden item, an
 //!   unknown number, a left/archived home channel and another workspace's number all answer the
 //!   exact same 404 bytes as `GET /work-items/{number}`.
 //! * **Origin comes from the server code path, never the body.** `CreateWorkItemEventRequest` is
@@ -34,7 +34,9 @@
 //! * **Thin realtime frame in the same transaction.** Every committed `work_item_event` insert
 //!   puts one thin `work_item.event` broadcast on the work item's home channel outbox topic
 //!   (ids/kind/origin/is_intermediate only — no body text, no seq in payload; intermediate frames
-//!   are rate-limited to 1 per 2 s per work item).
+//!   are rate-limited to 1 per 2 s per work item). An item of a project has no room and gets no such
+//!   frame at all: a report line is not announced, and an edit already puts `work_item.changed` on its
+//!   people's personal channels (ADR-0236 D10).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -65,9 +67,11 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, epoch_ms, settle_db, workspace_scope, DbRejectable};
+use crate::routes::work_item_reports::own_tool_reports_in_tx;
 use crate::routes::work_items::{
-    checked_text_no_cf, parse_number, person_session, title_message_seq_in_tx, visible_item_in_tx,
-    DEFAULT_PAGE, HUMAN_ONLY, MAX_PAGE, NOT_FOUND, TITLE_MESSAGE_SEQ_KEY,
+    checked_text_no_cf, item_for_write_in_tx, item_owner_in_tx, parse_number, person_session,
+    visible_item_in_tx, ItemOwner, Reach, DEFAULT_PAGE, HUMAN_ONLY, MAX_PAGE, NOT_FOUND,
+    TITLE_MESSAGE_SEQ_KEY,
 };
 use crate::AppState;
 
@@ -953,11 +957,8 @@ pub(crate) fn work_item_event_frame_payload(channel: &str, frame: WorkItemEventF
 /// Listed in `momo-relay/tests/room_event_inventory.rs` (`SITES`) and `ROOM_EVENTS`.
 async fn emit_work_item_event_frame_in_tx(
     conn: &mut PgConnection,
-    mut frame: WorkItemEventFrame,
+    frame: WorkItemEventFrame,
 ) -> Result<(), sqlx::Error> {
-    // Read here, not passed in: no caller can forget it and send a floored item to the whole room.
-    frame.title_message_seq =
-        title_message_seq_in_tx(conn, frame.workspace_id, frame.work_item_id).await?;
     let channel = cent_channel(frame.workspace_id, frame.home_channel_id);
     let payload = work_item_event_frame_payload(&channel, frame);
     emit_outbox(
@@ -980,7 +981,6 @@ struct InsertWorkItemEvent {
     workspace_id: Uuid,
     work_item_id: Uuid,
     work_item_number: i64,
-    home_channel_id: Uuid,
     run_id: Option<Uuid>,
     kind: WorkItemEventKind,
     origin: EventOrigin,
@@ -1215,12 +1215,23 @@ async fn insert_work_item_event_in_tx(
             .await?;
     }
 
-    if should_frame {
+    // The owner is read here, not passed in: no caller can send a floored item to the whole room, or an
+    // item of a project to any.
+    let owner = if should_frame {
+        item_owner_in_tx(conn, entry.workspace_id, entry.work_item_id).await?
+    } else {
+        None
+    };
+    if let Some(ItemOwner::Channel {
+        home_channel_id,
+        title_message_seq,
+    }) = owner
+    {
         emit_work_item_event_frame_in_tx(
             conn,
             WorkItemEventFrame {
                 workspace_id: entry.workspace_id,
-                home_channel_id: entry.home_channel_id,
+                home_channel_id,
                 work_item_id: entry.work_item_id,
                 work_item_number: entry.work_item_number,
                 seq,
@@ -1228,7 +1239,7 @@ async fn insert_work_item_event_in_tx(
                 origin: entry.origin,
                 is_intermediate: entry.is_intermediate,
                 created_at,
-                title_message_seq: None,
+                title_message_seq,
             },
         )
         .await?;
@@ -1415,7 +1426,7 @@ pub async fn record_subwork_retry_in_tx(
         )));
     }
     let item_row = sqlx::query(
-        "SELECT number, home_channel_id FROM work_item \
+        "SELECT number FROM work_item \
           WHERE workspace_id = $1 AND id = $2 \
             FOR NO KEY UPDATE",
     )
@@ -1427,7 +1438,6 @@ pub async fn record_subwork_retry_in_tx(
         return Ok(Err(ApiError::not_found(NOT_FOUND)));
     };
     let work_item_number: i64 = item_row.try_get("number")?;
-    let home_channel_id: Uuid = item_row.try_get("home_channel_id")?;
 
     const LOAD_RUN_SQL: &str =
         "SELECT r.agent_member_id, a.subscription_harness, r.error->>'code' AS error_code \
@@ -1523,7 +1533,6 @@ pub async fn record_subwork_retry_in_tx(
             workspace_id: input.workspace_id,
             work_item_id: input.work_item_id,
             work_item_number,
-            home_channel_id,
             run_id: Some(input.new_run_id),
             kind: WorkItemEventKind::Action,
             origin: EventOrigin::Server,
@@ -1552,7 +1561,6 @@ pub(crate) async fn record_server_action_in_tx(
     workspace_id: Uuid,
     work_item_id: Uuid,
     work_item_number: i64,
-    home_channel_id: Uuid,
     actor_member_id: Uuid,
     code: &'static str,
     run_id: Option<Uuid>,
@@ -1564,7 +1572,6 @@ pub(crate) async fn record_server_action_in_tx(
             workspace_id,
             work_item_id,
             work_item_number,
-            home_channel_id,
             run_id,
             kind: WorkItemEventKind::Action,
             origin: EventOrigin::Server,
@@ -1595,7 +1602,6 @@ pub(crate) async fn record_run_follow_in_tx(
     workspace_id: Uuid,
     work_item_id: Uuid,
     work_item_number: i64,
-    home_channel_id: Uuid,
     code: &'static str,
     run_id: Option<Uuid>,
 ) -> Result<(), DbError> {
@@ -1605,7 +1611,6 @@ pub(crate) async fn record_run_follow_in_tx(
             workspace_id,
             work_item_id,
             work_item_number,
-            home_channel_id,
             run_id,
             kind: WorkItemEventKind::Action,
             origin: EventOrigin::Server,
@@ -1636,10 +1641,12 @@ pub(crate) async fn record_run_follow_in_tx(
 /// durable cap counts them with the person's lines, not with the agent and server lines' share, so a
 /// person moving an item back and forth cannot use up the agents' room and a busy agent cannot stop a
 /// person's edit (#7264 security review r1 M1). Only [`record_work_item_field_change_in_tx`] writes them.
-pub const HUMAN_EDIT_CODES: [&str; 5] = [
+pub const HUMAN_EDIT_CODES: [&str; 7] = [
     "work_item_title_changed",
     "work_item_description_changed",
     "work_item_due_date_changed",
+    "work_item_priority_changed",
+    "work_item_milestone_changed",
     "work_item_status_planned",
     "work_item_status_in_progress",
 ];
@@ -1653,7 +1660,6 @@ pub(crate) async fn record_work_item_field_change_in_tx(
     workspace_id: Uuid,
     work_item_id: Uuid,
     work_item_number: i64,
-    home_channel_id: Uuid,
     actor_member_id: Uuid,
     code: &'static str,
 ) -> DbRejectable<WorkItemEventDto> {
@@ -1667,7 +1673,6 @@ pub(crate) async fn record_work_item_field_change_in_tx(
             workspace_id,
             work_item_id,
             work_item_number,
-            home_channel_id,
             run_id: None,
             kind: WorkItemEventKind::Action,
             origin: EventOrigin::Server,
@@ -1718,12 +1723,25 @@ pub async fn list_events(
         .transpose()?;
     let viewer = principal.member_id;
     let secret = state.jwt_secret.clone();
+    let reach = Reach::App {
+        projects: state.projects_enabled,
+    };
 
     let response = settle_db(
         "work_item_events.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                list_events_in_tx(conn, workspace_id, viewer, number, cursor, limit, &secret).await
+                list_events_in_tx(
+                    conn,
+                    workspace_id,
+                    reach,
+                    viewer,
+                    number,
+                    cursor,
+                    limit,
+                    &secret,
+                )
+                .await
             })
         })
         .await,
@@ -1732,16 +1750,18 @@ pub async fn list_events(
     Ok(Json(response))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn list_events_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    reach: Reach<'_>,
     viewer: Uuid,
     number: i64,
     cursor: Option<EventsCursor>,
     limit: i64,
     secret: &str,
 ) -> DbRejectable<WorkItemEventListResponse> {
-    let Some(item) = visible_item_in_tx(conn, workspace_id, viewer, number, false).await? else {
+    let Some(item) = visible_item_in_tx(conn, workspace_id, reach, viewer, number).await? else {
         return Ok(Err(ApiError::not_found(NOT_FOUND)));
     };
     let work_item_id = item.0;
@@ -2034,9 +2054,15 @@ async fn list_events_in_tx(
         });
     }
 
+    let tool_reports = match cursor {
+        None => own_tool_reports_in_tx(conn, workspace_id, work_item_id, viewer).await?,
+        Some(_) => None,
+    };
+
     Ok(Ok(WorkItemEventListResponse {
         events,
         subwork_plans,
+        tool_reports,
         next_cursor,
     }))
 }
@@ -2148,6 +2174,7 @@ pub async fn append_event(
     }
     let supersedes_seq = request.supersedes_seq;
     let caller = principal.member_id;
+    let projects = state.projects_enabled;
 
     let event = settle_append_event_db(
         "work_item_events.append",
@@ -2156,6 +2183,7 @@ pub async fn append_event(
                 append_event_in_tx(
                     conn,
                     workspace_id,
+                    projects,
                     caller,
                     caller_is_agent,
                     number,
@@ -2245,6 +2273,7 @@ fn settle_append_event_db<T>(context: &str, outcome: DbRejectable<T>) -> Result<
 async fn append_event_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    projects: bool,
     caller: Uuid,
     caller_is_agent: bool,
     number: i64,
@@ -2277,10 +2306,16 @@ async fn append_event_in_tx(
         }
     }
 
-    // Lock `work_item` (`for_update = true`) so concurrent writes serialize closed-state checks,
+    // Lock `work_item` so concurrent writes serialize closed-state checks,
     // durable-row cap enforcement, and monotonic statement-execution `created_at` (#6406).
-    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, true).await? else {
-        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    let reach = if caller_is_agent {
+        Reach::Agent
+    } else {
+        Reach::App { projects }
+    };
+    let item = match item_for_write_in_tx(conn, workspace_id, reach, caller, number).await? {
+        Ok(item) => item,
+        Err(refusal) => return Ok(Err(refusal)),
     };
     let work_item_id = item.0;
     let work_item_number = item.1;
@@ -2403,7 +2438,6 @@ async fn append_event_in_tx(
             workspace_id,
             work_item_id,
             work_item_number,
-            home_channel_id,
             run_id,
             kind,
             origin,
@@ -2430,7 +2464,6 @@ pub(crate) async fn record_link_event_in_tx(
     workspace_id: Uuid,
     work_item_id: Uuid,
     work_item_number: i64,
-    home_channel_id: Uuid,
     origin: EventOrigin,
     actor_member_id: Uuid,
     code: &'static str,
@@ -2442,7 +2475,6 @@ pub(crate) async fn record_link_event_in_tx(
             workspace_id,
             work_item_id,
             work_item_number,
-            home_channel_id,
             run_id: None,
             kind: WorkItemEventKind::Action,
             origin,

@@ -9,6 +9,7 @@ import {StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {
   PageSheet,
   usePageSheetAction,
+  usePageSheetHandoff,
   usePageSheetClose,
 } from '../design/PageSheet';
 import {STACK_PILL_SCALE} from '../design/atoms';
@@ -70,6 +71,8 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 // 그릇은 `PageSheet`(내용 맞춤 단 — 행이 다섯 이하인 문 모음이라 큰 단이 필요 없다), 머리는 오른쪽 원형 X 의 `SheetHeader`,
 // 구획은 `GroupCard`(라벨 + 묶음 카드)이고 줄은 `ListRow`(셰브론)다. 줄은 모두 **다른 곳으로 가는 문**이라 누르면 시트가
 // 먼저 미끄러져 내려간 뒤에 그곳이 열린다(`usePageSheetAction` — 부모가 곧바로 걷으면 시트가 스냅으로 사라진다).
+// 「작업 맡기기」와 「내 맥에 물어보기」는 화면이 아니라 **다른 시트**를 띄운다. 이 시트가 내려가는 갱신에 겹치면 iOS 가 뒤의 시트를
+// 거절해 아무것도 열리지 않으므로, 다 내려갔다는 신호 뒤에 연다(`usePageSheetHandoff`, #5417).
 //
 // ## 햅틱
 //
@@ -151,6 +154,7 @@ function SheetBody({
   const {member, workspaceId} = useSession();
   const slideClose = usePageSheetClose() ?? onClose;
   const afterClose = usePageSheetAction();
+  const afterDismissed = usePageSheetHandoff();
   const open = gateOpen ?? myToolsGateOpen();
 
   const {directoryQuery: directory, allowed: canManageExternalWebhooks} =
@@ -175,9 +179,9 @@ function SheetBody({
   );
 
   // 햅틱은 누르는 순간 동기로 한 번, 이동은 시트가 내려간 뒤에 한 번.
-  const choose = (go: () => void) => () => {
+  const choose = (go: () => void, leave = afterClose) => () => {
     haptics.selection();
-    afterClose(go);
+    leave(go);
   };
 
   const askMacTitle = formatMessage('sidebar.ai.askMac');
@@ -196,7 +200,7 @@ function SheetBody({
             title={formatMessage('chat.menu.delegate')}
             detail={formatMessage('sidebar.ai.delegateDetail')}
             accessory="chevron"
-            onPress={choose(onDelegate)}
+            onPress={choose(onDelegate, afterDismissed)}
             accessibilityHint={formatMessage('chat.menu.openDelegateHint')}
             testID="ai-row-delegate"
           />
@@ -221,7 +225,7 @@ function SheetBody({
               }
               accessory="chevron"
               accessibilityLabel={spoken(askMacTitle, askMacDetail, chip?.label)}
-              onPress={choose(() => onAskMac())}
+              onPress={choose(() => onAskMac(), afterDismissed)}
               accessibilityHint={formatMessage('sidebar.ai.askMacHint')}
               trailing={
                 chip === null || stackMarks ? undefined : (
@@ -254,7 +258,7 @@ function SheetBody({
                     chip?.label,
                   )}
                   // 고른 에이전트의 하네스를 시트가 미리 고른다 — 행을 고른 뜻이 시트까지 간다.
-                  onPress={choose(() => onAskMac(agent.harness ?? undefined))}
+                  onPress={choose(() => onAskMac(agent.harness ?? undefined), afterDismissed)}
                   accessibilityHint={formatMessage('sidebar.ai.askMacHint')}
                   trailing={
                     stackMarks ? undefined : (

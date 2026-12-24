@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度選んでください。"
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 1,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "探す・頼む"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "頼みたいこと"
     }
   ],
   "quickAsk.chat.open": [
@@ -86,6 +98,84 @@ export const catalog: MessageCatalog = {
       "value": "例: お知らせチャンネルの今週の会話を要約して"
     }
   ],
+  "quickAsk.palette.actions": [
+    {
+      "type": 0,
+      "value": "ワークスペースの操作"
+    }
+  ],
+  "quickAsk.palette.agentModel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " のモデル設定"
+    }
+  ],
+  "quickAsk.palette.aiCard": [
+    {
+      "type": 0,
+      "value": "AIアカウントカードを開く"
+    }
+  ],
+  "quickAsk.palette.aiCardHere": [
+    {
+      "type": 0,
+      "value": "このチャンネル・自分だけ"
+    }
+  ],
+  "quickAsk.palette.aiCardInHub": [
+    {
+      "type": 0,
+      "value": "AI画面で開きます"
+    }
+  ],
+  "quickAsk.palette.emptyNames": [
+    {
+      "type": 0,
+      "value": "一致する名前のチャンネルやメンバーが見つかりません。メッセージの本文は下の「"
+    },
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": "」で探せます。"
+    }
+  ],
+  "quickAsk.palette.emptyNoSearch": [
+    {
+      "type": 0,
+      "value": "一致する名前のチャンネルやメンバーが見つかりません。別の名前で試してください。"
+    }
+  ],
+  "quickAsk.palette.goTo": [
+    {
+      "type": 0,
+      "value": "チャンネル、メンバー、設定へ移動"
+    }
+  ],
+  "quickAsk.palette.hidePanel": [
+    {
+      "type": 0,
+      "value": "ナビゲーションパネルを隠す"
+    }
+  ],
+  "quickAsk.palette.showPanel": [
+    {
+      "type": 0,
+      "value": "ナビゲーションパネルを表示"
+    }
+  ],
+  "quickAsk.palette.workstreams": [
+    {
+      "type": 0,
+      "value": "ワークストリーム"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -104,6 +194,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "管理者が AI をつなぐと "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に頼めます"
+    }
+  ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "Macまたはウェブで AI をつなぐと "
     },
     {
       "type": 1,
@@ -142,6 +246,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " は一時停止中のため、今は頼めません。"
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "Macまたはウェブで一時停止を解除すると "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に頼めます"
     }
   ],
   "quickAsk.starter.agent": [

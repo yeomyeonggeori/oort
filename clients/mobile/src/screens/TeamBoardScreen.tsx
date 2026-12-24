@@ -31,6 +31,7 @@ import {
   FailureBanner,
   LoadingState,
   NoticeBlock,
+  OutlineButton,
   Screen,
   ScreenHeader,
   SectionLabel,
@@ -319,19 +320,15 @@ export default function TeamBoardScreen({
           )}
           ListFooterComponent={
             list.hasNextPage ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={TEAM_BOARD_COPY.loadMore}
-                disabled={list.isFetchingNextPage}
-                onPress={() => void list.fetchNextPage()}
-                style={({pressed}) => [styles.more, pressed && styles.pressed]}
-                testID="team-board-more">
-                <Text style={styles.moreLabel}>
-                  {list.isFetchingNextPage
-                    ? TEAM_BOARD_COPY.loadingMore
-                    : TEAM_BOARD_COPY.loadMore}
-                </Text>
-              </Pressable>
+              <View style={styles.more}>
+                <OutlineButton
+                  label={TEAM_BOARD_COPY.loadMore}
+                  busy={list.isFetchingNextPage}
+                  busyLabel={TEAM_BOARD_COPY.loadingMore}
+                  onPress={() => void list.fetchNextPage()}
+                  testID="team-board-more"
+                />
+              </View>
             ) : null
           }
           contentContainerStyle={styles.listContent}
@@ -528,6 +525,7 @@ const buildStyles = (color: Palette) =>
       color: color.text,
     },
     listContent: {paddingBottom: space.lg, ...PULL_FILL},
+    more: {marginHorizontal: SAFE_GUTTER, marginTop: space.md},
     bannerWrap: {paddingHorizontal: SAFE_GUTTER, paddingVertical: space.sm},
     rowBody: {flex: 1, gap: space.xs, paddingVertical: space.xs},
     rowTitle: {
@@ -566,16 +564,5 @@ const buildStyles = (color: Palette) =>
       color: color.textFaint,
       alignSelf: 'center',
     },
-    more: {
-      minHeight: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginHorizontal: SAFE_GUTTER,
-      marginTop: space.md,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: color.textFaint,
-    },
-    moreLabel: {fontSize: font.label, color: color.accentText, fontWeight: '600'},
     pressed: {backgroundColor: color.surfacePressed},
   });

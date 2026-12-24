@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t switch. Choose again."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Find or ask"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "What should I do?"
     }
   ],
   "quickAsk.chat.open": [
@@ -86,6 +98,84 @@ export const catalog: MessageCatalog = {
       "value": "e.g. Summarize this week in #announcements"
     }
   ],
+  "quickAsk.palette.actions": [
+    {
+      "type": 0,
+      "value": "Workspace actions"
+    }
+  ],
+  "quickAsk.palette.agentModel": [
+    {
+      "type": 0,
+      "value": "Model settings for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "quickAsk.palette.aiCard": [
+    {
+      "type": 0,
+      "value": "Open the AI accounts card"
+    }
+  ],
+  "quickAsk.palette.aiCardHere": [
+    {
+      "type": 0,
+      "value": "This channel · only you"
+    }
+  ],
+  "quickAsk.palette.aiCardInHub": [
+    {
+      "type": 0,
+      "value": "Opens on the AI screen"
+    }
+  ],
+  "quickAsk.palette.emptyNames": [
+    {
+      "type": 0,
+      "value": "No channel or person has that name. To look inside messages, use "
+    },
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": " below."
+    }
+  ],
+  "quickAsk.palette.emptyNoSearch": [
+    {
+      "type": 0,
+      "value": "No channel or person has that name. Try another one."
+    }
+  ],
+  "quickAsk.palette.goTo": [
+    {
+      "type": 0,
+      "value": "Go to a channel, person or setting"
+    }
+  ],
+  "quickAsk.palette.hidePanel": [
+    {
+      "type": 0,
+      "value": "Hide navigation panel"
+    }
+  ],
+  "quickAsk.palette.showPanel": [
+    {
+      "type": 0,
+      "value": "Show navigation panel"
+    }
+  ],
+  "quickAsk.palette.workstreams": [
+    {
+      "type": 0,
+      "value": "Workstreams"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -108,6 +198,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " once an admin connects AI"
+    }
+  ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "Connect AI on a Mac or on the web to ask "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "quickAsk.rest.noneAdmin": [
@@ -138,6 +238,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " is paused, so you can’t ask right now."
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "Resume "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " on a Mac or on the web to ask"
     }
   ],
   "quickAsk.starter.agent": [

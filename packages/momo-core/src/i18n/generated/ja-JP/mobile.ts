@@ -32,6 +32,30 @@ export const catalog: MessageCatalog = {
       "value": "写真に保存"
     }
   ],
+  "mobile.convSearch.authorSelf": [
+    {
+      "type": 0,
+      "value": "自分"
+    }
+  ],
+  "mobile.convSearch.barList": [
+    {
+      "type": 0,
+      "value": "結果一覧"
+    }
+  ],
+  "mobile.convSearch.barNewer": [
+    {
+      "type": 0,
+      "value": "次の結果"
+    }
+  ],
+  "mobile.convSearch.barOlder": [
+    {
+      "type": 0,
+      "value": "前の結果"
+    }
+  ],
   "mobile.convSearch.cancel": [
     {
       "type": 0,
@@ -66,10 +90,50 @@ export const catalog: MessageCatalog = {
       "value": "条件をクリア"
     }
   ],
+  "mobile.convSearch.clearInput": [
+    {
+      "type": 0,
+      "value": "入力を消去"
+    }
+  ],
+  "mobile.convSearch.close": [
+    {
+      "type": 0,
+      "value": "検索を閉じる"
+    }
+  ],
   "mobile.convSearch.continueSearch": [
     {
       "type": 0,
       "value": "さらに検索"
+    }
+  ],
+  "mobile.convSearch.countSpoken": [
+    {
+      "type": 0,
+      "value": "検索結果"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "mobile.convSearch.countSpokenMore": [
+    {
+      "type": 0,
+      "value": "検索結果"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件以上"
     }
   ],
   "mobile.convSearch.datePickerClear": [
@@ -150,24 +214,10 @@ export const catalog: MessageCatalog = {
       "value": "期間を選択"
     }
   ],
-  "mobile.convSearch.emptyFilterGuide": [
+  "mobile.convSearch.errorHeadline": [
     {
       "type": 0,
-      "value": "条件（"
-    },
-    {
-      "type": 1,
-      "value": "filters"
-    },
-    {
-      "type": 0,
-      "value": "）に一致する結果はありません。"
-    }
-  ],
-  "mobile.convSearch.emptyQueryGuide": [
-    {
-      "type": 0,
-      "value": "別の言葉で探してみてください。"
+      "value": "検索できませんでした"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -176,36 +226,28 @@ export const catalog: MessageCatalog = {
       "value": "日付で絞り込む"
     }
   ],
-  "mobile.convSearch.filterDateActive": [
-    {
-      "type": 0,
-      "value": "日付："
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "mobile.convSearch.filterPerson": [
     {
       "type": 0,
       "value": "送信者で絞り込む"
     }
   ],
-  "mobile.convSearch.filterPersonActive": [
-    {
-      "type": 0,
-      "value": "送信者："
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "mobile.convSearch.noMatches": [
     {
       "type": 0,
       "value": "結果なし"
+    }
+  ],
+  "mobile.convSearch.offline": [
+    {
+      "type": 0,
+      "value": "オフラインです"
+    }
+  ],
+  "mobile.convSearch.open": [
+    {
+      "type": 0,
+      "value": "会話を検索"
     }
   ],
   "mobile.convSearch.personPickerAll": [
@@ -232,28 +274,28 @@ export const catalog: MessageCatalog = {
       "value": "送信者で絞り込む"
     }
   ],
-  "mobile.convSearch.position": [
-    {
-      "type": 1,
-      "value": "index"
-    },
+  "mobile.convSearch.placeholderChannel": [
     {
       "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
+      "value": "このチャンネルを検索"
     }
   ],
-  "mobile.convSearch.positionMore": [
-    {
-      "type": 1,
-      "value": "index"
-    },
+  "mobile.convSearch.placeholderDm": [
     {
       "type": 0,
-      "value": " / "
+      "value": "この会話を検索"
+    }
+  ],
+  "mobile.convSearch.placeholderTerm": [
+    {
+      "type": 0,
+      "value": "検索する言葉"
+    }
+  ],
+  "mobile.convSearch.positionSpoken": [
+    {
+      "type": 0,
+      "value": "検索結果"
     },
     {
       "type": 1,
@@ -261,13 +303,81 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "+"
+      "value": "件中"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "件目"
+    }
+  ],
+  "mobile.convSearch.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "検索結果"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "件以上中"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "件目"
+    }
+  ],
+  "mobile.convSearch.recentRow": [
+    {
+      "type": 0,
+      "value": "もう一度検索："
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
+  "mobile.convSearch.resultLabel": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": "のメッセージ、"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "snippet"
     }
   ],
   "mobile.convSearch.retryShort": [
     {
       "type": 0,
       "value": "再試行"
+    }
+  ],
+  "mobile.convSearch.searching": [
+    {
+      "type": 0,
+      "value": "検索中です"
     }
   ],
   "mobile.convSearch.tooShortShort": [
@@ -595,6 +705,319 @@ export const catalog: MessageCatalog = {
       "value": "共有シートを開いています"
     }
   ],
+  "mobile.home.agents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "mobile.home.allChannels": [
+    {
+      "type": 0,
+      "value": "チャンネルをすべて見る "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.cancelAsk": [
+    {
+      "type": 0,
+      "value": "この依頼を取り消しますか？"
+    }
+  ],
+  "mobile.home.cancelBusy": [
+    {
+      "type": 0,
+      "value": "取り消し中…"
+    }
+  ],
+  "mobile.home.cancelDetail": [
+    {
+      "type": 0,
+      "value": "同じことをもう一度頼めます。"
+    }
+  ],
+  "mobile.home.cancelFailed": [
+    {
+      "type": 0,
+      "value": "取り消せませんでした。もう一度お試しください。"
+    }
+  ],
+  "mobile.home.cancelForbidden": [
+    {
+      "type": 0,
+      "value": "この会話のメンバーだけが取り消せます。"
+    }
+  ],
+  "mobile.home.cancelKeep": [
+    {
+      "type": 0,
+      "value": "そのままにする"
+    }
+  ],
+  "mobile.home.cancelOver": [
+    {
+      "type": 0,
+      "value": "この依頼はすでに終わっています"
+    }
+  ],
+  "mobile.home.cancelRequest": [
+    {
+      "type": 0,
+      "value": "依頼を取り消す"
+    }
+  ],
+  "mobile.home.channels": [
+    {
+      "type": 0,
+      "value": "チャンネル"
+    }
+  ],
+  "mobile.home.didCancel": [
+    {
+      "type": 0,
+      "value": "依頼を取り消しました"
+    }
+  ],
+  "mobile.home.didMute": [
+    {
+      "type": 0,
+      "value": "通知をオフにしました"
+    }
+  ],
+  "mobile.home.didPin": [
+    {
+      "type": 0,
+      "value": "上にピン留めしました"
+    }
+  ],
+  "mobile.home.didRead": [
+    {
+      "type": 0,
+      "value": "既読にしました"
+    }
+  ],
+  "mobile.home.didUnmute": [
+    {
+      "type": 0,
+      "value": "通知をオンにしました"
+    }
+  ],
+  "mobile.home.didUnpin": [
+    {
+      "type": 0,
+      "value": "ピンを外しました"
+    }
+  ],
+  "mobile.home.didUnread": [
+    {
+      "type": 0,
+      "value": "未読にしました"
+    }
+  ],
+  "mobile.home.emptyKind": [
+    {
+      "type": 0,
+      "value": "まだありません"
+    }
+  ],
+  "mobile.home.emptyUnread": [
+    {
+      "type": 0,
+      "value": "すべて読みました"
+    }
+  ],
+  "mobile.home.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "mobile.home.filterCount": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "、未読の会話"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "mobile.home.filterGroup": [
+    {
+      "type": 0,
+      "value": "会話を絞り込む"
+    }
+  ],
+  "mobile.home.index": [
+    {
+      "type": 0,
+      "value": "頭文字で探す"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "自分の業務"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "自分の業務 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.newPosts": [
+    {
+      "type": 0,
+      "value": "新着 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.open": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
+  "mobile.home.peekEmpty": [
+    {
+      "type": 0,
+      "value": "まだメッセージがありません"
+    }
+  ],
+  "mobile.home.peekFailed": [
+    {
+      "type": 0,
+      "value": "メッセージを読み込めませんでした"
+    }
+  ],
+  "mobile.home.people": [
+    {
+      "type": 0,
+      "value": "メンバー"
+    }
+  ],
+  "mobile.home.pin": [
+    {
+      "type": 0,
+      "value": "ピン留め"
+    }
+  ],
+  "mobile.home.pins": [
+    {
+      "type": 0,
+      "value": "ピン留めした会話"
+    }
+  ],
+  "mobile.home.pinsFull": [
+    {
+      "type": 0,
+      "value": "これ以上ピン留めできません。"
+    }
+  ],
+  "mobile.home.read": [
+    {
+      "type": 0,
+      "value": "既読"
+    }
+  ],
+  "mobile.home.showAll": [
+    {
+      "type": 0,
+      "value": "すべて見る"
+    }
+  ],
+  "mobile.home.titleUnread": [
+    {
+      "type": 0,
+      "value": "未読の会話"
+    }
+  ],
+  "mobile.home.titleUnreadAgents": [
+    {
+      "type": 0,
+      "value": "未読のエージェント"
+    }
+  ],
+  "mobile.home.titleUnreadChannels": [
+    {
+      "type": 0,
+      "value": "未読チャンネル"
+    }
+  ],
+  "mobile.home.titleUnreadPeople": [
+    {
+      "type": 0,
+      "value": "未読の個別会話"
+    }
+  ],
+  "mobile.home.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "mobile.home.unpin": [
+    {
+      "type": 0,
+      "value": "ピンを外す"
+    }
+  ],
+  "mobile.home.unread": [
+    {
+      "type": 0,
+      "value": "未読"
+    }
+  ],
+  "mobile.home.waiting": [
+    {
+      "type": 0,
+      "value": "あなた待ち "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.home.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "が作業中"
+    }
+  ],
+  "mobile.home.yesterday": [
+    {
+      "type": 0,
+      "value": "昨日"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
@@ -611,6 +1034,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "戻るには管理者に追加してもらう必要があります。"
+    }
+  ],
+  "mobile.moreMenu.leavePublicBrowse": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧からいつでも戻れます。"
     }
   ],
   "mobile.moreMenu.mute": [
@@ -677,6 +1106,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "検索"
+    }
+  ],
+  "mobile.update.action": [
+    {
+      "type": 0,
+      "value": "アップデート"
+    }
+  ],
+  "mobile.update.actionLabel": [
+    {
+      "type": 0,
+      "value": "アップデート、新しいバージョン "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "mobile.update.close": [
+    {
+      "type": 0,
+      "value": "アップデートの案内を閉じる"
+    }
+  ],
+  "mobile.update.sheet": [
+    {
+      "type": 0,
+      "value": "アップデートの案内"
+    }
+  ],
+  "mobile.update.storeBody": [
+    {
+      "type": 0,
+      "value": "App Storeでoortをアップデートしてください。"
+    }
+  ],
+  "mobile.update.storeFailed": [
+    {
+      "type": 0,
+      "value": "App Storeを開けませんでした。ホーム画面からApp Storeアプリを開いてください。"
+    }
+  ],
+  "mobile.update.storeOpen": [
+    {
+      "type": 0,
+      "value": "App Storeを開く"
+    }
+  ],
+  "mobile.update.testflightBody": [
+    {
+      "type": 0,
+      "value": "TestFlightアプリで「アップデート」を押してください。"
+    }
+  ],
+  "mobile.update.testflightFailed": [
+    {
+      "type": 0,
+      "value": "TestFlightを開けませんでした。ホーム画面からTestFlightアプリを開いてください。"
+    }
+  ],
+  "mobile.update.testflightOpen": [
+    {
+      "type": 0,
+      "value": "TestFlightを開く"
+    }
+  ],
+  "mobile.update.version": [
+    {
+      "type": 0,
+      "value": "新しいバージョン "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ]
 };

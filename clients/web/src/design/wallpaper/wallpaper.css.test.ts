@@ -274,6 +274,11 @@ describe("대화 판에 직접 놓이는 색 역할", () => {
     });
   });
 
+  it("입력칸 아래 줄은 유리가 아니라 그림 위에 선다: 보내기가 막힌 문장도 보정한 색을 쓴다", () => {
+    const css = strip(readFileSync(`${HERE}../appearance/conversationWallpaper.css`, "utf8"));
+    expect(css).toMatch(/\.typing-line \.text-warn\s*\{\s*color: var\(--conversation-warn\);/);
+  });
+
   it.each(["timeline", "chat"])("%s의 글자색 클래스는 대화 판에서 읽을 수 있는 역할만 쓴다", (feature) => {
     const dir = `${HERE}../../features/${feature}`;
     const files = readdirSync(dir, { recursive: true, encoding: "utf8" })

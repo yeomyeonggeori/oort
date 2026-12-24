@@ -1134,5 +1134,15 @@
   "settings.security.flagExpiredApps": "{count, number} 个应用需要重新连接",
   "settings.security.flagUnusedKey": "您的密钥已超过 90 天未使用",
   "settings.security.flagCount": "有 {count, number} 项需要确认",
-  "settings.security.flagCheck": "请在设置中确认"
+  "settings.security.flagCheck": "请在设置中确认",
+  "settings.devAccess.fieldProject": "项目",
+  "settings.devAccess.projectNone": "不选择",
+  "settings.devAccess.projectNoneHint": "不选择时，无法使用任何项目的工作项。",
+  "settings.devAccess.projectHint": "可以查看此项目的工作项并建议新的工作项。无法使用消息。",
+  "settings.devAccess.projectReadHint": "只能查看此项目的工作项。无法使用消息。",
+  "settings.devAccess.projectLost": "此项目已无法使用。请重新选择。",
+  "settings.devAccess.projectsFailed": "无法加载项目。",
+  "settings.devAccess.pickTool": "请选择用于哪个工具。",
+  "settings.devAccess.projectReportHint": "可以查看此项目的工作项，并推进、交接阶段。进行期间会在工作项中留下进展。无法使用消息。",
+  "settings.devAccess.projectAllHint": "可以查看此项目的工作项、提出建议，并推进、交接阶段。进行期间会在工作项中留下进展。无法使用消息。"
 }

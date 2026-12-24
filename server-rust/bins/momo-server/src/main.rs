@@ -82,6 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         memory_read_tools_enabled = config.memory_operator_switches.read_tools_enabled,
         memory_off_server_delivery_enabled =
             config.memory_operator_switches.off_server_delivery_enabled,
+        agent_memory_default_enabled = config.memory_operator_switches.agent_default_enabled,
         // ADR-0234 D3 (#6857): whether GET /metrics is mounted. A boolean — never the token.
         metrics_enabled = config.status.metrics_mounted(),
         status_token_configured = config.status.token.is_some(),
@@ -107,6 +108,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
         rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
         rate_limit_message_search_per_member = config.rate_limit.message_search_per_member_limit,
+        rate_limit_conversation_latest_per_member = config.rate_limit.conversation_latest_per_member_limit,
         rate_limit_photo_model_per_member = config.rate_limit.photo_model_per_member_limit,
         rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
         rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
@@ -303,6 +305,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER",
             config.rate_limit.message_search_per_member_limit,
             "searching workspace or channel messages",
+        ),
+        (
+            "RATE_LIMIT_CONVERSATION_LATEST_PER_MEMBER",
+            config.rate_limit.conversation_latest_per_member_limit,
+            "reading the newest line of each conversation",
         ),
         (
             "RATE_LIMIT_PHOTO_MODEL_PER_MEMBER",
@@ -516,6 +523,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         // ADR-0236 WV-2a (#8123): projects ship off until their screens do; exact `true` opens them.
         .with_projects_enabled(momo_server::config::projects_enabled_from_env())
+        // ADR-0238 D4 (#8174): how often the app was used and went down ships off; only an exact
+        // `MOMO_APP_RUNS=true` mounts the send and the operator's read.
+        .with_app_runs_enabled(momo_server::config::app_runs_enabled_from_env())
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
@@ -586,6 +596,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // using the domain-separated 32-byte HMAC-SHA256 preview signing key.
     let state = state
         .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
+        .with_agent_invites_enabled(config.agent_invites_enabled)
         .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
         .with_live_activity_enabled(config.live_activity_enabled)
         .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())
@@ -739,6 +750,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         status_eyes_stop,
     )
     .await;
+    // #8164: a server just installed with a password seats the default identity in its first
+    // workspace here, once, before anyone can sign in. Nothing on any other server or boot.
+    momo_server::routes::default_identity::seat_password_installed_workspace(&state).await;
     // #8071 (ADR-0222 증보 K7): work items made from runs, on its own one-connection `momo_app` pool.
     // It runs with the switch off too: the triggers do not know the switch, so somebody has to empty
     // the list.
@@ -755,6 +769,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         work_items_stop,
     )
     .await;
+    // ADR-0238 D6 (#8174): old counts and batch ids leave once a day, with the switch off too.
+    let (stop_app_runs, app_runs_stop) = tokio::sync::watch::channel(false);
+    let app_runs_task = momo_server::app_runs::start_purge(&state, app_runs_stop);
+    if state.app_runs_enabled && !(state.status.enabled && state.status.token.is_some()) {
+        tracing::warn!(
+            "MOMO_APP_RUNS is on but nobody can read the counts: set OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN"
+        );
+    }
     let app = build_app(state);
 
     let address: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
@@ -783,6 +805,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = stop_reclaim.send(true);
         let _ = stop_status_eyes.send(true);
         let _ = stop_work_items.send(true);
+        let _ = stop_app_runs.send(true);
     })
     .await?;
     if let Some(task) = scheduler_task {
@@ -818,6 +841,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             tracing::warn!("the agent status eye follow-up removal did not stop within 10 seconds");
         }
+    }
+    if tokio::time::timeout(std::time::Duration::from_secs(10), app_runs_task)
+        .await
+        .is_err()
+    {
+        tracing::warn!("the app runs purge did not stop within 10 seconds");
     }
     Ok(())
 }

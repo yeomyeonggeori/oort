@@ -5972,6 +5972,7 @@
         read or written**: only `clientMsgId`, `rootId`, `replyToId`, `body` and
         `type` (absent, or exactly `text`). Any other key — `props`, `runId`,
         `attachmentIds`, `routing`, `signature`, `stream`, `harnessRefine`, `apps`,
+        `expressionMake`, `appIconMake`,
         a `sentVia`, or a key added to this schema later — and any other `type`
         (`null` included) is 400 `dev_field_not_allowed`, with a fixed sentence
         that does not repeat the refused key. A body that is not one JSON object,
@@ -6018,7 +6019,11 @@
             (ADR-0113 증보 3 F5) — an `apps` list the sender may not use: an
             agent or system author, an app that is not an installed and enabled
             official app, more than three distinct ids, or a list longer than 16
-            entries as sent (repeats included). Nothing is stored. For a
+            entries as sent (repeats included) — or, with `error.code =
+            expression_make_not_allowed` (ADR-0218 §22), an `expressionMake: true`
+            that is not a person's own app session sending words alone, or
+            `app_icon_make_not_allowed` for `appIconMake` (ADR-0240). Nothing is
+            stored. For a
             developer token also (ADR-0216 R12): `error.code`
             `dev_field_not_allowed` for a key outside its allow-list or a `type`
             other than `text`, and a code-less 400 for a body that is not one JSON
@@ -8587,8 +8592,9 @@
         from invisible from forbidden.
 
         The narrow legacy adapter pins `2025-11-25`. Its first `initialize`
-        may omit `MCP-Protocol-Version`; every later request must carry that
-        exact version. It accepts `initialize`,
+        may omit `MCP-Protocol-Version` and may propose an older version: the
+        answer is `2025-11-25` either way, and every later request must carry
+        that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
         calls send `Content-Type: application/json` and an `Accept` value that
@@ -9717,10 +9723,11 @@
     get:
       tags: [project]
       operationId: listLeaderlessProjects
-      summary: Open projects with no active lead, for a workspace admin.
+      summary: Projects with no active lead, for a workspace admin.
       description: >
         ADR-0236 D3 (#8123). The one exception to member-only reading: the name and the remaining people,
-        nothing about the work.
+        nothing about the work. An archived project is listed too while a person still holds a seat, so
+        that someone can take people out of it (#8191); with nobody left it is not named.
       security:
         - bearerAuth: []
       parameters:
@@ -9825,7 +9832,9 @@
         ADR-0236 D3 (#8123). A workspace admin only, and only while the project has no active lead. The
         admin names one of the remaining active people. They may name themselves only when they are the
         one active person left, or when nobody holds a seat any more; a suspended person or a guest still
-        holds one. A project that has an active lead answers the same 404 as an unknown id.
+        holds one. A project that has an active lead answers the same 404 as an unknown id. An archived
+        project gets a remaining person the same way, but an admin never steps into one nobody is left in:
+        that is the 404 too (#8191).
       security:
         - bearerAuth: []
       parameters:
@@ -9966,7 +9975,8 @@
       summary: Remove a member, or leave.
       description: >
         ADR-0236 D3 (#8123). A lead removes anyone; a person may remove themselves. A stage that named the
-        member keeps the name and reads `available: false`.
+        member keeps the name and reads `available: false`. Both still work on an archived project, for
+        people (#8191); nobody can be added back to one.
       security:
         - bearerAuth: []
       parameters:
@@ -9987,7 +9997,53 @@
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'Archived (`project_archived`), or the last active lead (`project_last_lead`).'
+          description: 'The last active lead (`project_last_lead`), or an agent of an archived project (`project_archived`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/stages:
+    post:
+      tags: [project]
+      operationId: createProjectStage
+      summary: Add a stage to the flow.
+      description: >
+        ADR-0236 D5 (#8191). A lead only. At the end unless `position` says where; the others move over. An
+        item already past the place of a new person stage meets it before it goes any further.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateProjectStageRequest'}
+      responses:
+        '201':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: 'Invalid body or position, or a handler who cannot take the stage.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown, unseen or another workspace''s project, or projects are switched off. One body for all.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Archived (`project_archived`), or 20 stages (`project_full`).'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -9996,10 +10052,16 @@
     patch:
       tags: [project]
       operationId: updateProjectStage
-      summary: Rename a stage, or change who takes it.
+      summary: Rename or move a stage, or change who takes it.
       description: >
-        ADR-0236 D5 (#8123). A lead only, the person who confirms a stage included. The agent, the
+        ADR-0236 D5 (#8123, #8191). A lead only, the person who confirms a stage included. The agent, the
         connection's owner and the person named must be current members who can take the stage.
+        A confirmation waiting there is never passed by this: before the stage changes it is returned.
+        For another person who confirms, the stage opens again for them. When the stage is moved or turns
+        from a person's into an agent's or back, its items stop (`flow.halt` = `flow`) until a lead says
+        where they stand. A stage that moves changes places with every stage it passes: what waits for a
+        confirmation there is returned as well, what asked first stops for the lead, and the confirmations
+        already given there no longer count, on open and on finished items.
       security:
         - bearerAuth: []
       parameters:
@@ -10039,6 +10101,84 @@
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '429': {$ref: '#/components/responses/RateLimited'}
+    delete:
+      tags: [project]
+      operationId: removeProjectStage
+      summary: Take a stage out of the flow.
+      description: >
+        ADR-0236 D5 (#8191). A lead only. What stands there is returned (`flow_changed`), not passed, and
+        those items stop until a lead says where they stand. The history of the stage stays.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The project after the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDetailResponse'}
+        '400':
+          description: 'A malformed id.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session, or not a lead of this project.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown or unseen project, or no such stage in it.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Archived (`project_archived`), or the only stage left (`project_last_stage`).'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/stages/{stageId}/impact:
+    get:
+      tags: [project]
+      operationId: getProjectStageImpact
+      summary: How many items a change of this stage meets.
+      description: >
+        ADR-0236 D5 (#8191). For the window that asks before the flow changes. Any person of the project;
+        never by person.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: stageId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: position, in: query, required: false, description: 'Where the stage would move. The counts are then of every stage it passes too.', schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectStageImpactResponse'}
+        '400':
+          description: 'A malformed id or position.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: 'Not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Unknown or unseen project, or no such stage in it.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /v1/workspaces/{workspaceId}/projects/{projectId}/milestones:
     post:
       tags: [project]

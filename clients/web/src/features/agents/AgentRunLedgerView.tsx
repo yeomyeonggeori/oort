@@ -31,9 +31,9 @@ import { useRunRow } from "./agentRunProgressStore";
 
 const STATE_CHIP: Readonly<Record<string, string>> = {
   working: "bg-agent-soft text-agent",
-  awaiting_approval: "border border-warn text-warn",
-  queued: "border border-line-strong text-ink-muted",
-  ended: "border border-line-strong text-ink-muted",
+  awaiting_approval: "bg-warn-soft text-warn",
+  queued: "bg-muted-soft text-ink-muted",
+  ended: "bg-muted-soft text-ink-muted",
 };
 
 /** 낱말 칩의 색. 사람이 할 일(승인 대기)만 경고색이다. */

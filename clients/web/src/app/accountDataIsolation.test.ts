@@ -129,6 +129,7 @@ async function bootAppModules() {
   const dmClosureCache = await import("@/features/sidebar/dmClosureCache");
   const sidebarSection = await import("@/features/sidebar/sidebarSectionPreference");
   const watermark = await import("@/features/reminders/watermark");
+  const projectMemory = await import("@/features/projects/projectMemory");
   const notifPref = await import("@/features/notifications/preference");
   const firstAgent = await import("@/features/welcome/firstAgentStore");
   const phoneLink = await import("@/features/welcome/phoneLinkCardStore");
@@ -160,6 +161,7 @@ async function bootAppModules() {
     dmClosureCache,
     sidebarSection,
     watermark,
+    projectMemory,
     notifPref,
     firstAgent,
     phoneLink,
@@ -304,6 +306,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
       dmClosureCache,
       sidebarSection,
       watermark,
+      projectMemory,
       notifPref,
       firstAgent,
       phoneLink,
@@ -342,6 +345,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     dmClosureCache.dmMigrationStorage(2)?.setItem("momo.web.dm-closure-migrated.v1", JSON.stringify([WS2]));
     sidebarSection.setSidebarSectionCollapsed("channels", true);
     watermark.writeReminderWatermark(WS2, 200);
+    projectMemory.writeProjectHint(WS2, true);
+    projectMemory.writeProjectLook("p2", { quick: "doing" });
     notifPref.setDesktopNotificationKind("mention", false);
     firstAgent.markFirstAgentPending(WS2);
     firstAgent.writeFirstAgentMarker(WS2, "done");
@@ -381,6 +386,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     dmClosureCache.dmMigrationStorage(1)?.setItem("momo.web.dm-closure-migrated.v1", JSON.stringify([WS1]));
     sidebarSection.setSidebarSectionCollapsed("dms", true);
     watermark.writeReminderWatermark(WS1, 100);
+    projectMemory.writeProjectHint(WS1, true);
+    projectMemory.writeProjectLook("p1", { quick: "blocked" });
     notifPref.setDesktopNotificationKind("thread-reply", false);
     firstAgent.markFirstAgentPending(WS1);
     firstAgent.writeFirstAgentMarker(WS1, "done");
@@ -431,6 +438,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(dmClosureCache.dmClosureMigratedKey(2))).toBeNull();
     expect(localStorage.getItem(sidebarSection.sidebarSectionPreferenceKey(2))).toBeNull();
     expect(localStorage.getItem(watermark.reminderWatermarkKey(2))).toBeNull();
+    expect(localStorage.getItem(projectMemory.projectHintKey(WS2, 2))).toBeNull();
+    expect(localStorage.getItem(projectMemory.projectLooksKey(2))).toBeNull();
     expect(localStorage.getItem(notifPref.desktopNotificationStorageKey(2))).toBeNull();
     expect(localStorage.getItem(firstAgent.firstAgentMarkerKey(WS2, 2))).toBeNull();
     expect(sessionStorage.getItem(slotScopedName("momo.web.firstAgentPending.v1", 2))).toBeNull();
@@ -464,6 +473,8 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(dmClosureCache.readDmClosureCache(WS1)).not.toBeNull();
     expect(sidebarSection.sidebarSectionsCollapsed().dms).toBe(true);
     expect(watermark.readReminderWatermark(WS1)).toBe(100);
+    expect(projectMemory.readProjectHint(WS1)).toBe(true);
+    expect(projectMemory.readProjectLook("p1")).toEqual({ quick: "blocked" });
     expect(notifPref.desktopNotificationKinds()["thread-reply"]).toBe(false);
     expect(firstAgent.readFirstAgentMarker(WS1)).toBe("done");
     expect(phoneLink.readPhoneLinkCard(WS1)).toBe("dismissed");

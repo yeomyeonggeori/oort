@@ -12,6 +12,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.agent.chooseFailed": [
+    {
+      "type": 0,
+      "value": "Le changement a échoué. Choisissez à nouveau."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -32,6 +38,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Chercher ou demander"
+    }
+  ],
+  "quickAsk.box.task": [
+    {
+      "type": 0,
+      "value": "Que dois-je faire ?"
     }
   ],
   "quickAsk.chat.open": [
@@ -86,6 +98,84 @@ export const catalog: MessageCatalog = {
       "value": "ex. : résume la semaine dans #annonces"
     }
   ],
+  "quickAsk.palette.actions": [
+    {
+      "type": 0,
+      "value": "Actions de l'espace de travail"
+    }
+  ],
+  "quickAsk.palette.agentModel": [
+    {
+      "type": 0,
+      "value": "Réglages du modèle de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "quickAsk.palette.aiCard": [
+    {
+      "type": 0,
+      "value": "Ouvrir la carte des comptes IA"
+    }
+  ],
+  "quickAsk.palette.aiCardHere": [
+    {
+      "type": 0,
+      "value": "Ce canal · vous seul"
+    }
+  ],
+  "quickAsk.palette.aiCardInHub": [
+    {
+      "type": 0,
+      "value": "S'ouvre sur l'écran IA"
+    }
+  ],
+  "quickAsk.palette.emptyNames": [
+    {
+      "type": 0,
+      "value": "Aucun canal ni personne ne porte ce nom. Pour chercher dans les messages, utilisez "
+    },
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": " ci-dessous."
+    }
+  ],
+  "quickAsk.palette.emptyNoSearch": [
+    {
+      "type": 0,
+      "value": "Aucun canal ni personne ne porte ce nom. Essayez un autre nom."
+    }
+  ],
+  "quickAsk.palette.goTo": [
+    {
+      "type": 0,
+      "value": "Aller à un canal, une personne ou un réglage"
+    }
+  ],
+  "quickAsk.palette.hidePanel": [
+    {
+      "type": 0,
+      "value": "Masquer le panneau de navigation"
+    }
+  ],
+  "quickAsk.palette.showPanel": [
+    {
+      "type": 0,
+      "value": "Afficher le panneau de navigation"
+    }
+  ],
+  "quickAsk.palette.workstreams": [
+    {
+      "type": 0,
+      "value": "Flux de travail"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -108,6 +198,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " quand un admin aura connecté l’IA"
+    }
+  ],
+  "quickAsk.rest.asleepOnPhone": [
+    {
+      "type": 0,
+      "value": "Connectez l’IA sur un Mac ou sur le web pour demander à "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "quickAsk.rest.noneAdmin": [
@@ -138,6 +238,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " est en pause, impossible de lui demander pour l’instant."
+    }
+  ],
+  "quickAsk.rest.pausedOnPhone": [
+    {
+      "type": 0,
+      "value": "Relancez "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " sur un Mac ou sur le web pour lui demander"
     }
   ],
   "quickAsk.starter.agent": [

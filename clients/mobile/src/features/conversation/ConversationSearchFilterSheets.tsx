@@ -15,7 +15,7 @@ import {PageSheet, usePageSheetAction, usePageSheetScrollProps} from '../../desi
 import {SheetHeader} from '../../design/SheetChrome';
 import {ChoiceRow, GroupCardItem, InputPill} from '../../design/sheetParts';
 import {usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, line, PRESSED_OPACITY, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {ds2Radius, font, line, PRESSED_OPACITY, SAFE_GUTTER, SHEET, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useLocaleService} from '../../i18n/useLocaleService';
 import {matchName} from '../search/localSearch';
@@ -140,7 +140,7 @@ function PersonPickerBody({
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <View style={styles.listHeader}>
+          <View style={[styles.listHeader, !withAll && styles.listHeaderAlone]}>
             <InputPill
               icon={SHELL_ICONS.search}
               value={filter}
@@ -319,187 +319,190 @@ function DatePickerBody({
   };
 
   return (
-    <ScrollView
-      {...sheetScroll}
-      contentContainerStyle={styles.dateBody}
-      keyboardShouldPersistTaps="handled">
+    <View style={styles.body}>
       <SheetHeader
         title={formatMessage('mobile.convSearch.datePickerTitle')}
         closeLabel={formatMessage('mobile.convSearch.datePickerClose')}
         closeTestID="conversation-search-date-close"
       />
+      <ScrollView
+        {...sheetScroll}
+        contentContainerStyle={styles.dateBody}
+        keyboardShouldPersistTaps="handled">
+        {/* 빠른 선택 4개: 오늘 · 어제 · 지난 7일 · 지난 30일 (#7515). */}
+        <View style={styles.presetsRow} testID="conversation-search-date-presets">
+          {SEARCH_DATE_PRESETS.map(preset => {
+            const active = selectedDate?.kind === 'preset' && selectedDate.preset === preset;
+            const label = formatMessage(PRESET_LABEL_KEY[preset]);
+            return (
+              <FeedChip
+                key={preset}
+                label={label}
+                selected={active}
+                tone={active ? 'signal' : 'default'}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                onPress={() => afterClose(() => onPick({kind: 'preset', preset}))}
+                testID={`conversation-search-date-preset-${preset}`}
+              />
+            );
+          })}
+        </View>
 
-      {/* 빠른 선택 4개: 오늘 · 어제 · 지난 7일 · 지난 30일 (#7515). */}
-      <View style={styles.presetsRow} testID="conversation-search-date-presets">
-        {SEARCH_DATE_PRESETS.map(preset => {
-          const active = selectedDate?.kind === 'preset' && selectedDate.preset === preset;
-          const label = formatMessage(PRESET_LABEL_KEY[preset]);
-          return (
-            <FeedChip
-              key={preset}
-              label={label}
-              selected={active}
-              tone={active ? 'signal' : 'default'}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              onPress={() => afterClose(() => onPick({kind: 'preset', preset}))}
-              testID={`conversation-search-date-preset-${preset}`}
-            />
-          );
-        })}
-      </View>
-
-      <View style={styles.rangeBar}>
-        <FeedChip
-          label={formatMessage('mobile.convSearch.dateRangeToggle')}
-          selected={rangeMode}
-          tone={rangeMode ? 'signal' : 'default'}
-          accessibilityRole="button"
-          onPress={() => {
-            setRangeMode(prev => !prev);
-            setDraftStart(null);
-          }}
-          testID="conversation-search-date-range-toggle"
-        />
-        {rangeMode ? (
-          <Text
-            style={styles.rangeHint}
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            testID="conversation-search-date-range-hint">
-            {formatMessage(
-              draftStart === null
-                ? 'mobile.convSearch.dateRangeStartHint'
-                : 'mobile.convSearch.dateRangeEndHint',
-            )}
-          </Text>
-        ) : null}
-      </View>
-
-      <View style={styles.monthBar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={formatMessage('mobile.convSearch.datePickerPrevMonth')}
-          onPress={prevMonth}
-          hitSlop={MONTH_BTN_SLOP}
-          style={({pressed}) => [styles.monthBtn, pressed && styles.pressedOpacity]}
-          testID="conversation-search-date-prev-month">
-          <Image
-            source={CONV_ICONS.left}
-            style={[styles.monthIcon, {tintColor: palette.text}]}
+        <View style={styles.rangeBar}>
+          <FeedChip
+            label={formatMessage('mobile.convSearch.dateRangeToggle')}
+            selected={rangeMode}
+            tone={rangeMode ? 'signal' : 'default'}
+            accessibilityRole="button"
+            onPress={() => {
+              setRangeMode(prev => !prev);
+              setDraftStart(null);
+            }}
+            testID="conversation-search-date-range-toggle"
           />
-        </Pressable>
-        <Text
-          style={styles.monthTitle}
-          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-          testID="conversation-search-date-month">
-          {monthTitle}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={formatMessage('mobile.convSearch.datePickerNextMonth')}
-          accessibilityState={{disabled: !canNextMonth}}
-          disabled={!canNextMonth}
-          onPress={nextMonth}
-          hitSlop={MONTH_BTN_SLOP}
-          style={({pressed}) => [styles.monthBtn, pressed && styles.pressedOpacity]}
-          testID="conversation-search-date-next-month">
-          <Image
-            source={CONV_ICONS.left}
-            style={[
-              styles.monthIcon,
-              styles.monthIconFlip,
-              {tintColor: canNextMonth ? palette.text : palette.textFaint},
-            ]}
-          />
-        </Pressable>
-      </View>
-
-      <View style={styles.weekRow}>
-        {weekdays.map((label, idx) => (
-          <View key={idx} style={styles.dayCell}>
-            <Text style={styles.weekLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-              {label}
+          {rangeMode ? (
+            <Text
+              style={styles.rangeHint}
+              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+              testID="conversation-search-date-range-hint">
+              {formatMessage(
+                draftStart === null
+                  ? 'mobile.convSearch.dateRangeStartHint'
+                  : 'mobile.convSearch.dateRangeEndHint',
+              )}
             </Text>
-          </View>
-        ))}
-      </View>
+          ) : null}
+        </View>
 
-      <View style={styles.grid}>
-        {cells.map((cell, idx) => {
-          if (cell === null) {
-            return <View key={`empty-${idx}`} style={styles.dayCell} />;
-          }
-          const isSingleSelected =
-            selectedDate?.kind === 'day' && compareCalendarDays(selectedDate.day, cell) === 0;
-          const isDraftStart = draftStart !== null && compareCalendarDays(draftStart, cell) === 0;
-          const isRangeEndpoint =
-            normalizedSelectedRange !== null &&
-            draftStart === null &&
-            (compareCalendarDays(normalizedSelectedRange.start, cell) === 0 ||
-              compareCalendarDays(normalizedSelectedRange.end, cell) === 0);
-          const isInRange =
-            normalizedSelectedRange !== null &&
-            draftStart === null &&
-            compareCalendarDays(cell, normalizedSelectedRange.start) > 0 &&
-            compareCalendarDays(cell, normalizedSelectedRange.end) < 0;
-          const isSelected = isSingleSelected || isDraftStart || isRangeEndpoint;
-          const isToday = compareCalendarDays(today, cell) === 0;
-          const isFuture = compareCalendarDays(cell, today) > 0;
-          const dateKey = `${cell.year}-${String(cell.month).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
-          const spoken = locale.formatDate(dateFilterToEpochMs(cell), {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-          });
-          return (
-            <Pressable
-              key={dateKey}
-              accessibilityRole="button"
-              accessibilityLabel={spoken}
-              accessibilityState={{selected: isSelected || isInRange, disabled: isFuture}}
-              disabled={isFuture}
-              onPress={() => handleDayPress(cell)}
-              style={({pressed}) => [styles.dayCell, pressed && styles.pressedOpacity]}
-              testID={`conversation-search-date-day-${dateKey}`}>
-              <View
-                style={[
-                  styles.dayPill,
-                  isToday && !isSelected && styles.dayToday,
-                  isInRange && styles.dayInRange,
-                  isSelected && styles.daySelected,
-                ]}>
-                <Text
+        <View style={styles.monthBar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={formatMessage('mobile.convSearch.datePickerPrevMonth')}
+            onPress={prevMonth}
+            hitSlop={MONTH_BTN_SLOP}
+            style={({pressed}) => [styles.monthBtn, pressed && styles.pressedOpacity]}
+            testID="conversation-search-date-prev-month">
+            <Image
+              source={CONV_ICONS.left}
+              style={[styles.monthIcon, {tintColor: palette.text}]}
+            />
+          </Pressable>
+          <Text
+            style={styles.monthTitle}
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            testID="conversation-search-date-month">
+            {monthTitle}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={formatMessage('mobile.convSearch.datePickerNextMonth')}
+            accessibilityState={{disabled: !canNextMonth}}
+            disabled={!canNextMonth}
+            onPress={nextMonth}
+            hitSlop={MONTH_BTN_SLOP}
+            style={({pressed}) => [styles.monthBtn, pressed && styles.pressedOpacity]}
+            testID="conversation-search-date-next-month">
+            <Image
+              source={CONV_ICONS.left}
+              style={[
+                styles.monthIcon,
+                styles.monthIconFlip,
+                {tintColor: canNextMonth ? palette.text : palette.textFaint},
+              ]}
+            />
+          </Pressable>
+        </View>
+
+        <View style={styles.weekRow}>
+          {weekdays.map((label, idx) => (
+            <View key={idx} style={styles.dayCell}>
+              <Text style={styles.weekLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
+                {label}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.grid}>
+          {cells.map((cell, idx) => {
+            if (cell === null) {
+              return <View key={`empty-${idx}`} style={styles.dayCell} />;
+            }
+            const isSingleSelected =
+              selectedDate?.kind === 'day' && compareCalendarDays(selectedDate.day, cell) === 0;
+            const isDraftStart = draftStart !== null && compareCalendarDays(draftStart, cell) === 0;
+            const isRangeEndpoint =
+              normalizedSelectedRange !== null &&
+              draftStart === null &&
+              (compareCalendarDays(normalizedSelectedRange.start, cell) === 0 ||
+                compareCalendarDays(normalizedSelectedRange.end, cell) === 0);
+            const isInRange =
+              normalizedSelectedRange !== null &&
+              draftStart === null &&
+              compareCalendarDays(cell, normalizedSelectedRange.start) > 0 &&
+              compareCalendarDays(cell, normalizedSelectedRange.end) < 0;
+            const isSelected = isSingleSelected || isDraftStart || isRangeEndpoint;
+            const isToday = compareCalendarDays(today, cell) === 0;
+            const isFuture = compareCalendarDays(cell, today) > 0;
+            const dateKey = `${cell.year}-${String(cell.month).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
+            const spoken = locale.formatDate(dateFilterToEpochMs(cell), {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+            });
+            return (
+              <Pressable
+                key={dateKey}
+                accessibilityRole="button"
+                accessibilityLabel={spoken}
+                accessibilityState={{selected: isSelected || isInRange, disabled: isFuture}}
+                disabled={isFuture}
+                onPress={() => handleDayPress(cell)}
+                style={({pressed}) => [styles.dayCell, pressed && styles.pressedOpacity]}
+                testID={`conversation-search-date-day-${dateKey}`}>
+                <View
                   style={[
-                    styles.dayText,
-                    isFuture && styles.dayFuture,
-                    isInRange && styles.dayTextInRange,
-                    isSelected && styles.dayTextSelected,
-                  ]}
-                  maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-                  {String(cell.day)}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
+                    styles.dayPill,
+                    isToday && !isSelected && styles.dayToday,
+                    isInRange && styles.dayInRange,
+                    isSelected && styles.daySelected,
+                  ]}>
+                  <Text
+                    style={[
+                      styles.dayText,
+                      isFuture && styles.dayFuture,
+                      isInRange && styles.dayTextInRange,
+                      isSelected && styles.dayTextSelected,
+                    ]}
+                    maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
+                    {String(cell.day)}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
 
-      <View style={styles.dateFooter}>
-        <OutlineButton
-          label={formatMessage('mobile.convSearch.datePickerToday')}
-          onPress={() => afterClose(() => onPick({kind: 'preset', preset: 'today'}))}
-          testID="conversation-search-date-today"
-        />
-        {selectedDate !== null ? (
-          <QuietButton
-            label={formatMessage('mobile.convSearch.datePickerClear')}
-            onPress={() => afterClose(() => onPick(null))}
-            flush="end"
-            testID="conversation-search-date-clear"
-          />
-        ) : null}
-      </View>
-    </ScrollView>
+        <View style={styles.dateFooter}>
+          {selectedDate !== null ? (
+            <QuietButton
+              label={formatMessage('mobile.convSearch.datePickerClear')}
+              onPress={() => afterClose(() => onPick(null))}
+              flush="start"
+              testID="conversation-search-date-clear"
+            />
+          ) : null}
+          <View style={styles.dateToday}>
+            <OutlineButton
+              label={formatMessage('mobile.convSearch.datePickerToday')}
+              onPress={() => afterClose(() => onPick({kind: 'preset', preset: 'today'}))}
+              testID="conversation-search-date-today"
+            />
+          </View>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -507,7 +510,9 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     body: {flex: 1},
     list: {paddingHorizontal: SAFE_GUTTER, paddingBottom: space.xl},
-    listHeader: {gap: space.md, paddingBottom: space.sm},
+    // 「모든 사람」은 아래 사람들과 한 묶음이라 사이를 띄우지 않는다. 이름을 치면 그 줄이 빠지고 입력칸만 남아 같은 틈을 여기서 준다.
+    listHeader: {gap: space.md},
+    listHeaderAlone: {paddingBottom: space.md},
     allIconWrap: {
       width: AVATAR_SIZE,
       height: AVATAR_SIZE,
@@ -517,7 +522,7 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
     },
     allIcon: {width: HOME_ICON_SIZE.user, height: HOME_ICON_SIZE.user},
-    dateBody: {paddingHorizontal: SAFE_GUTTER, paddingBottom: space.xl, gap: space.md},
+    dateBody: {paddingHorizontal: SAFE_GUTTER, paddingTop: SHEET.bodyTop, paddingBottom: space.xl, gap: space.md},
     presetsRow: {
       flexDirection: 'row',
       flexWrap: 'wrap',
@@ -581,5 +586,7 @@ const buildStyles = (color: Palette) =>
       gap: space.sm,
       paddingTop: space.xs,
     },
+    // 지울 날짜가 없어도 「오늘」은 오른쪽 끝에 머문다.
+    dateToday: {marginLeft: 'auto'},
     pressedOpacity: {opacity: PRESSED_OPACITY},
   });

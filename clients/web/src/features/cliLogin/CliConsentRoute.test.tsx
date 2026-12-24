@@ -25,6 +25,7 @@ import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createMessageCopy } from "@momo/core/testkit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { chooseListbox } from "@/design/ui/listboxTestKit";
 import { koreanLocale } from "@/testing/koLocale";
 import type { SessionRestoreStatus } from "@/app/session";
 import { CliConsentRoute } from "./CliConsentRoute";
@@ -118,6 +119,10 @@ type Handler = (request: Recorded) => Reply | Promise<Reply>;
 const requests: Recorded[] = [];
 let handlers: { preview: Handler; approve: Handler; deny: Handler };
 let replace: ReturnType<typeof vi.fn>;
+/** 내가 든 프로젝트. null이면 기능이 없는 서버다. */
+let projects: unknown[] | null = null;
+const PAY = "00000000-0000-7000-8000-000000000301";
+const PAY_PROJECT = { id: PAY, name: "결제 새로 짓기", goal: null, state: "active", maxActiveSteps: 3, paused: false, myRole: "member", createdByMemberId: "m", createdAtMs: 1, archivedAtMs: null };
 
 function error(status: number, code?: string, headers?: Record<string, string>): Reply {
   return {
@@ -139,6 +144,10 @@ function installServer(): void {
         body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined,
       };
       requests.push(record);
+      if (url.pathname === `/v1/workspaces/${WS}/projects`) {
+        const rows = url.searchParams.get("state") === "active" ? projects : [];
+        return projects === null ? new Response("{}", { status: 404 }) : new Response(JSON.stringify({ projects: rows, nextCursor: null }), { status: 200 });
+      }
       const handler = url.pathname.endsWith("/preview")
         ? handlers.preview
         : url.pathname.endsWith("/approve")
@@ -197,6 +206,7 @@ function openAt(search: string): void {
 
 beforeEach(() => {
   requests.length = 0;
+  projects = null;
   handlers = {
     preview: () => ({ body: wirePreview() }),
     approve: () => ({ body: { redirectTo: CALLBACK } }),
@@ -273,14 +283,14 @@ async function approveWith(password: string): Promise<void> {
 }
 
 describe("동의 화면: 보여 주는 것", () => {
-  it("허용이 거절보다 먼저 보여서 Tab과 읽기 차례도 같다", async () => {
+  it("주 단추(허용)가 오른쪽 끝이고 Tab과 읽기 차례도 같다", async () => {
     mountRoute();
     const root = await form();
     expect(
       [...root.querySelectorAll<HTMLButtonElement>("button")].map(
         (button) => button.dataset.testid
       )
-    ).toEqual(["cli-consent-approve", "cli-consent-deny"]);
+    ).toEqual(["cli-consent-deny", "cli-consent-approve"]);
   });
 
   it("대조할 사실을 서버가 준 대로 보여 주고 첫 포커스는 제목이다", async () => {
@@ -800,14 +810,16 @@ describe("동의 화면: 허용할 범위 고르기 · 상한 · 게스트 · �
           "dev:inbox:read",
           "dev:search",
           "dev:members:read",
+          ...CLI_WORK_SCOPES,
         ],
         cappedScopes: ["dev:messages:write"],
         roleDeniedScopes: [],
         canSend: false,
       }),
     });
+    projects = [PAY_PROJECT];
     mountRoute();
-    await form();
+    await screen.findByTestId("cli-consent-project");
 
     expect(
       screen.getAllByRole("radio").map((node) => (node as HTMLInputElement).value)
@@ -836,7 +848,7 @@ describe("동의 화면: 허용할 범위 고르기 · 상한 · 게스트 · �
     const workReason = describedText(checkbox("work_read"));
     expect(cappedReason).toContain("관리자");
     expect(notRequestedReason).toContain("요청");
-    expect(workReason).toContain("업무");
+    expect(workReason).toContain("프로젝트");
     expect(new Set([cappedReason, notRequestedReason, workReason]).size).toBe(3);
 
     // 잠긴 항목을 눌러도 선택되지 않고, 열린 항목만 허용 교집합으로 나간다.
@@ -867,6 +879,9 @@ describe("동의 화면: 허용할 범위 고르기 · 상한 · 게스트 · �
     await form();
     fireEvent.click(radio("custom"));
     expect(checkbox("read").checked).toBe(true);
+    // 고를 프로젝트가 없는 서버에서는 「프로젝트를 골라야 쓸 수 있어요」라고 말하지 않는다.
+    expect(document.querySelector('#cli-custom-scopes-send')).not.toBeNull();
+    expect(document.querySelector('#cli-custom-scopes-work_read')).toBeNull();
 
     // 읽기를 끄면 0개 선택 → 허용 비활성.
     fireEvent.click(checkbox("read"));
@@ -1298,5 +1313,81 @@ describe("동의 화면: 허용할 범위 고르기 · 상한 · 게스트 · �
     await form();
     expect(screen.getByTestId("cli-consent-guest-note")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/[가-힣]/);
+  });
+});
+
+describe("동의 화면: 어느 프로젝트에서 (ADR-0236 D9)", () => {
+  // 모양은 서버의 시험(`dev_login_oauth_conformance_pg.rs`)에서 옮겼다: 좁힌 허용은 업무 범위만 담고, 프로젝트를 모르는 404에는 코드가 없다.
+  const ALL = [...CLI_SCOPES, ...CLI_WORK_SCOPES];
+  const NARROWED = { request: REQUEST, currentPassword: "pw", approvedScopes: ["dev:identity", ...CLI_WORK_SCOPES], projectId: PAY, tool: "claude_code" };
+  function withProject(preview: Record<string, unknown> = {}) {
+    projects = [PAY_PROJECT];
+    handlers.preview = () => ({ body: wirePreview({ requestedScopes: ALL, approvableScopes: ALL, ...preview }) });
+  }
+  async function pickPay(tool: string | null = "claude_code") {
+    chooseListbox(await screen.findByTestId("cli-consent-project"), PAY);
+    if (tool !== null) chooseListbox(screen.getByTestId("cli-consent-tool"), tool);
+    typePassword("pw");
+  }
+
+  it("프로젝트와 도구를 함께 고른 뒤에만 허용되고, 업무 범위만 실린다", async () => {
+    withProject();
+    mountRoute();
+    await pickPay(null);
+    expect(screen.queryByTestId("cli-preset")).toBeNull();
+    fireEvent.click(approveButton());
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+    chooseListbox(screen.getByTestId("cli-consent-tool"), "claude_code");
+    fireEvent.click(approveButton());
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)[0]?.body).toEqual(NARROWED);
+  });
+
+  it("고르지 않으면 업무 범위도 프로젝트도 도구도 싣지 않는다", async () => {
+    withProject();
+    mountRoute();
+    await screen.findByTestId("cli-consent-project");
+    await approveWith("pw");
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)[0]?.body).toEqual({ request: REQUEST, currentPassword: "pw" });
+  });
+
+  it("코드 없는 404는 프로젝트를 다시 고르게 하고 그 전에는 보내지 않는다. 코드가 있는 404는 끝난 요청이다", async () => {
+    withProject();
+    handlers.approve = () => error(404);
+    mountRoute();
+    await pickPay();
+    fireEvent.click(approveButton());
+    await screen.findByRole("alert");
+    expect(screen.queryByTestId("cli-consent-terminal")).toBeNull();
+    fireEvent.click(approveButton());
+    expect(posts(APPROVE_PATH)).toHaveLength(1);
+    handlers.approve = () => error(404, "dev_login_request_not_found");
+    chooseListbox(screen.getByTestId("cli-consent-project"), PAY);
+    fireEvent.click(approveButton());
+    expect((await screen.findByTestId("cli-consent-terminal")).dataset.terminal).toBe("not-found");
+  });
+
+  it("업무만 담은 요청은 프로젝트를 고르라고 하고, 막힌 업무 범위로는 묻지 않는다", async () => {
+    // 서버는 요청에 늘 `dev:identity`를 넣는다(`normalized_dev_scopes`).
+    const only = ["dev:identity", "dev:work:read"];
+    withProject({ requestedScopes: only, approvableScopes: only, canSend: false });
+    mountRoute();
+    await screen.findByTestId("cli-consent-project");
+    expect(screen.getByTestId("cli-consent-all-capped").textContent).toContain("프로젝트를 골라");
+    expect(screen.queryByTestId("cli-preset")).toBeNull();
+    typePassword("pw");
+    fireEvent.click(approveButton());
+    expect(posts(APPROVE_PATH)).toHaveLength(0);
+    await pickPay();
+    fireEvent.click(approveButton());
+    await screen.findByTestId("cli-consent-returning");
+    expect(posts(APPROVE_PATH)[0]?.body?.approvedScopes).toEqual(only);
+    cleanup();
+    withProject({ approvableScopes: [...CLI_SCOPES], cappedScopes: [...CLI_WORK_SCOPES] });
+    mountRoute();
+    await form();
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId("cli-consent-project")).toBeNull();
   });
 });

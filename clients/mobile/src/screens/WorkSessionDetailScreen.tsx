@@ -20,7 +20,6 @@ import {
   Easing,
   findNodeHandle,
   InteractionManager,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -38,6 +37,7 @@ import {
   SectionLabel,
 } from '../design/atoms';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
+import {GroupCard, ListRow} from '../design/sheetParts';
 import {
   font,
   line,
@@ -557,22 +557,18 @@ export default function WorkSessionDetailScreen({
               ) : null}
 
               <View style={styles.originWrap}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${presentation.channelName} 시작한 대화로 가기`}
-                  onPress={() =>
-                    onOpenConversation(session.channelId, presentation.channelName)
-                  }
-                  style={({pressed}) => [
-                    styles.originButton,
-                    pressed && styles.pressed,
-                  ]}
-                  testID="work-detail-origin">
-                  <Text style={styles.originLabel}>시작한 대화로 가기</Text>
-                  <Text accessibilityElementsHidden style={styles.originArrow}>
-                    ›
-                  </Text>
-                </Pressable>
+                {/* 결정이 아니라 다른 화면으로 가는 줄이다. 바로 위 작업 멈추기의 「계속 두기」와 다른 모양이어야 한다. */}
+                <GroupCard>
+                  <ListRow
+                    title="시작한 대화로 가기"
+                    accessory="chevron"
+                    accessibilityLabel={`${presentation.channelName} 시작한 대화로 가기`}
+                    onPress={() =>
+                      onOpenConversation(session.channelId, presentation.channelName)
+                    }
+                    testID="work-detail-origin"
+                  />
+                </GroupCard>
               </View>
 
               <SectionLabel label="작업 정보" />
@@ -855,29 +851,6 @@ const buildStyles = (color: Palette) =>
     bannerWrap: {paddingHorizontal: SAFE_GUTTER, paddingVertical: space.sm},
     recheckWrap: {paddingHorizontal: SAFE_GUTTER, paddingBottom: space.sm},
     originWrap: {paddingHorizontal: SAFE_GUTTER, paddingTop: space.md},
-    originButton: {
-      minHeight: TOUCH_TARGET,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: space.sm,
-      paddingHorizontal: space.md,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: color.textFaint,
-      backgroundColor: color.surface,
-    },
-    originLabel: {
-      flex: 1,
-      fontSize: font.label,
-      lineHeight: line.label,
-      color: color.accentText,
-      fontWeight: '600',
-    },
-    originArrow: {
-      fontSize: font.heading,
-      lineHeight: line.body,
-      color: color.accentText,
-    },
     pressed: {backgroundColor: color.surfacePressed},
     metaBlock: {paddingHorizontal: SAFE_GUTTER, gap: space.sm},
     metaRow: {gap: space.xs},

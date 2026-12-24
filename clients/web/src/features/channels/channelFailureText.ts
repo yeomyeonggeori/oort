@@ -14,6 +14,7 @@ const FIXED_NETWORK_COPY: Readonly<Partial<Record<MessageKey, PlainMessageKey>>>
   "channels.browse.switchNetwork": "channels.browse.switchNetworkFixed",
   "channels.preview.loadNetwork": "channels.preview.loadNetworkFixed",
   "channels.rename.network": "channels.rename.networkFixed",
+  "channels.archive.network": "channels.archive.networkFixed",
 };
 
 /** 전송층의 한국어 문장을 끼우지 않고, 선택한 화면 언어의 완성 문장으로 실패를 말한다. */

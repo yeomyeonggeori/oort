@@ -201,14 +201,20 @@ pub struct InboxPage {
 /// Reference markers as a word (ADR-0226 증보 E4), then collapse whitespace and cut to
 /// [`INBOX_PREVIEW_CHARS`] characters.
 pub fn make_preview(body: Option<&str>) -> String {
+    make_preview_within(body, INBOX_PREVIEW_CHARS)
+}
+
+/// [`make_preview`] cut to `max` characters. The cut is the last step, so whatever the caller masked in `body` is
+/// masked before anything is thrown away.
+pub fn make_preview_within(body: Option<&str>, max: usize) -> String {
     let collapsed: String = crate::message_ref::ref_markers_as_word(body.unwrap_or_default())
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    if collapsed.chars().count() <= INBOX_PREVIEW_CHARS {
+    if collapsed.chars().count() <= max {
         return collapsed;
     }
-    let mut cut: String = collapsed.chars().take(INBOX_PREVIEW_CHARS).collect();
+    let mut cut: String = collapsed.chars().take(max).collect();
     cut.push('…');
     cut
 }
@@ -278,6 +284,11 @@ const VISIBLE_FROM_WHERE: &str = "\
          AND NOT (i.reasons && ARRAY['mention', 'reply_to_me'] \
                   AND COALESCE(nr.mention_overrides_mute, false)) \
        ))";
+
+/// A row's body as a preview: an invite link is masked before the cut, so no part of it is left (#4965).
+fn row_preview(body: Option<&str>) -> String {
+    make_preview(body.map(crate::invite_link::mask_links).as_deref())
+}
 
 /// One newest-first page of the member's inbox.
 ///
@@ -422,7 +433,7 @@ pub async fn list_inbox_within_in_tx(
                     preview: if deleted {
                         String::new()
                     } else {
-                        make_preview(effective_q_body.as_deref())
+                        row_preview(effective_q_body.as_deref())
                     },
                     deleted,
                 })
@@ -445,7 +456,7 @@ pub async fn list_inbox_within_in_tx(
                 preview: if msg_deleted {
                     String::new()
                 } else {
-                    make_preview(effective_body.as_deref())
+                    row_preview(effective_body.as_deref())
                 },
                 deleted: msg_deleted,
             },

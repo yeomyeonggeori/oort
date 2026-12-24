@@ -475,7 +475,8 @@ export interface RecentTile {
   title: string;
   /** DM 이면 상대의 얼굴을, 아니면 채널 글리프를 그린다. */
   kind: 'channel' | 'private' | 'dm';
-  peerId: string | null;
+  /** 1:1 의 얼굴(`dmFace`). */
+  faceId: string | null;
 }
 
 /** 최근 연 대화: 기본 글자는 가로 얼굴 줄(시안 P2-1), 큰 글자는 바탕 카드 세로 목록으로 이름 전체가 읽히게 세운다. */
@@ -501,12 +502,13 @@ export function RecentConversations({
 
   const items = tiles.map(tile => {
     const peer =
-      tile.kind === 'dm' && tile.peerId !== null ? memberFor(directory, tile.peerId) : null;
+      tile.kind === 'dm' && tile.faceId !== null ? memberFor(directory, tile.faceId) : null;
     const label =
       peer !== null
         ? formatMessage(
             peer.kind === 'agent' ? 'search.row.agentLabel' : 'search.row.personLabel',
-            {name: peer.displayName, handle: peer.handle},
+            // 나 혼자인 대화는 눈에 보이는 「이름 (나)」로 읽는다.
+            {name: tile.title, handle: peer.handle},
           )
         : openLabel(tile.title);
     const hint = peer !== null ? formatMessage('search.row.openDmHint') : undefined;
@@ -514,10 +516,10 @@ export function RecentConversations({
       <FeedFaceTile
         key={tile.channelId}
         face={
-          tile.kind === 'dm' && tile.peerId !== null ? (
+          tile.kind === 'dm' && tile.faceId !== null ? (
             <Avatar
               directory={directory}
-              memberId={tile.peerId}
+              memberId={tile.faceId}
               size={faceSize}
               squareRadius={faceRadius}
               ground="muted"

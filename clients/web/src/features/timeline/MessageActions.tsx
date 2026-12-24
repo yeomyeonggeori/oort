@@ -361,7 +361,7 @@ function MessageActionMenuItems({
  */
 /** 알약 막대: 완전한 둥글기, 안쪽 4, 단추 사이 2, 재료는 `toolbar-float`(옅은 테두리·반투명·블러·옅은 그림자). */
 export const TOOLBAR_CLASS =
-  "absolute right-3 layer-content-float flex select-none items-center gap-toolbar rounded-full p-1 toolbar-float motion-fast-enter motion-reduce:animate-none";
+  "absolute right-3 layer-content-float flex select-none items-center gap-toolbar rounded-full p-float-bar toolbar-float motion-fast-enter motion-reduce:animate-none";
 /** 오른쪽 12는 줄 안쪽 여백(`px-3`)과 같아 막대 오른끝이 본문 글자 끝과 맞는다. */
 export const toolbarItemClass =
   "flex size-control items-center justify-center rounded-full text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring";

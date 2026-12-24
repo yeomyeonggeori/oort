@@ -130,6 +130,10 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   landed: {landed: true},
   // #5384. 대화 안 검색으로 착지한 행의 찾은 말. 문자열이라 값이 곧 동일성이고, 비교자가 이것을 안 보면 선택을 옮겨도 이전 결과의 칠이 남는다.
   searchMatch: {searchMatch: '배포'},
+  // #8126. 지금 보는 결과의 고리 — 비교자가 이것을 안 보면 다음 결과로 넘어가도 앞 결과에 고리가 남는다.
+  searchCurrent: {searchCurrent: true},
+  // #8125. 보는 사람이 바뀌면 카드가 「나에게 온 것」인지가 바뀐다.
+  viewerMemberId: {viewerMemberId: 'someone-else'},
   nowMs: {nowMs: BASE_MS + 60_000},
   onResend: {onResend: () => {}},
   actions: {

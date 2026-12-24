@@ -44,6 +44,8 @@ export interface GroupHeadProps {
   meta?: ReactNode;
   /** 줄에 닿거나 초점이 들어왔을 때만 보이는 단추들. 손가락 기기에서는 늘 보인다. */
   actions?: ReactNode;
+  /** 닿기 전에도 단추를 보인다. 이 묶음에서 할 일이 그것 하나일 때다. */
+  actionsSteady?: boolean;
   /** 진척. 없으면 `count`만 선다(거르는 동안에는 진척이 뜻이 없다). */
   progress?: { done: number; total: number };
   count?: number;
@@ -55,7 +57,7 @@ export interface GroupHeadProps {
   className?: string;
 }
 
-export function GroupHead({ name, open, onToggle, meta, actions, progress, count, alerts, controls, headingLevel = 3, className }: GroupHeadProps) {
+export function GroupHead({ name, open, onToggle, meta, actions, actionsSteady, progress, count, alerts, controls, headingLevel = 3, className }: GroupHeadProps) {
   const formatMessage = useFormatMessage();
   const Tag = `h${headingLevel}` as const;
   const urgent = open ? [] : ALERTS.filter(({ state }) => (alerts?.[state] ?? 0) > 0);
@@ -75,7 +77,7 @@ export function GroupHead({ name, open, onToggle, meta, actions, progress, count
       </Tag>
       {meta ? <span className="group-head-meta">{meta}</span> : null}
       <span className="flex-1" />
-      {actions ? <span className="group-head-actions">{actions}</span> : null}
+      {actions ? <span className="group-head-actions" data-steady={actionsSteady || undefined}>{actions}</span> : null}
       {urgent.map(({ state, tone }) => (
         <span key={state} data-numeric="" className={cn("weight-650 shrink-0 text-meta", tone)}>
           {formatMessage(WORK_STATE_KEY[state])} {alerts?.[state]}

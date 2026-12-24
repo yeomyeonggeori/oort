@@ -139,7 +139,7 @@ describe("제안 카드: 대기", () => {
       [...host.querySelectorAll<HTMLButtonElement>('button[data-testid^="memory-proposal-"]')]
         .map((button) => button.dataset.testid)
         .filter((testId) => testId === "memory-proposal-accept" || testId === "memory-proposal-reject")
-    ).toEqual(["memory-proposal-accept", "memory-proposal-reject"]);
+    ).toEqual(["memory-proposal-reject", "memory-proposal-accept"]);
     expect(host.textContent).toContain("기억하기를 누르기 전에는 아무것도 저장되지 않아요.");
   });
 

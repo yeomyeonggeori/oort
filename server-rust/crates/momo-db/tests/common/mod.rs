@@ -23,6 +23,14 @@ use momo_db::PgPool;
 /// adding one forces a decision in review. Baseline 2026-10-24: 12.
 pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
     (
+        "public.app_run_batch",
+        "batch ids already counted and the UTC day they came (ADR-0238 D6, #8174), no sender, device or workspace; RLS is off and no role that logs in holds a privilege, momo_app only calls three definer functions (app-runs-lockdown)",
+    ),
+    (
+        "public.app_run_daily",
+        "installation-wide counts of a day per (surface, version, build) (ADR-0238 D6, #8174), no sender, device or workspace; RLS is off and no role that logs in holds a privilege, momo_app only calls three definer functions (app-runs-lockdown)",
+    ),
+    (
         "public.github_app",
         "instance-wide GitHub App singleton; RLS keyed on app.github_app_admin / app.github_ingress GUCs (140)",
     ),
@@ -202,6 +210,10 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
 /// one is a tenant-boundary decision. Baseline 2026-10-24; the ten `mem_*` ones are
 /// `momo_app`-only since migration 147 (#4381).
 pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
+    // #8174 (ADR-0238 D6): installation-wide app run counts: add a batch, purge the old, sum one finished week.
+    "momo_app_runs_private.add_app_runs(uuid, jsonb, integer, integer)",
+    "momo_app_runs_private.purge_app_runs()",
+    "momo_app_runs_private.sum_app_runs_week(date, date)",
     // #7462 (ADR-0229 증보 2026-12-15 D-3): workspace owner/admin single-column model_id lookup for team default AI.
     "momo_default_ai_private.workspace_admin_team_agent_model_id()",
     "momo_join_private.device_link_workspace_id(text)",
@@ -216,6 +228,8 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "public.mem_accept_proposal(uuid)",
     // #7382 (ADR-0196 증보 불변식 1 · 3 · 4 · ADR-0162 증보 13 PX5 ②): Agent Port memory entry gate ① (verdict only).
     "public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean)",
+    // #8222 (ADR-0196 증보 2026-12-23 MG9): the same gate, told whether the workspace default may count.
+    "public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean, boolean)",
     "public.mem_digest_evidence_ok(uuid)",
     "public.mem_edit_item(uuid, text, text)",
     "public.mem_forget_item(uuid)",

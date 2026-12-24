@@ -98,7 +98,9 @@ export function MessageHitsGroup({
                 >
                   <span className="flex min-w-0 items-baseline gap-2 text-meta text-ink-muted">
                     <span className="min-w-0 truncate font-medium text-ink">
-                      {place
+                      {place?.archivedAtMs !== undefined
+                        ? formatMessage("channels.archive.named", { name: place.name ?? "" })
+                        : place
                         ? channelLabel(formatMessage, place, directory, selfMemberId)
                         : formatMessage("search.palette.conversation")}
                     </span>

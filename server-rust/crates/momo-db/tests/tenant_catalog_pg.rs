@@ -362,6 +362,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("agent_channel_access_request", &["SELECT", "INSERT", "UPDATE"], "#7663"),
     ("agent_channel_read_grant", &["SELECT", "INSERT", "UPDATE"], "#6646"),
     ("agent_channel_read_migration", &["SELECT", "INSERT"], "#6646"),
+    ("agent_invite", &["SELECT", "INSERT", "UPDATE"], "#8079"),
     ("agent_team_memory_grant", &["SELECT", "INSERT", "UPDATE"], "#6668"),
     ("agent_team_memory_notification", &["SELECT", "INSERT", "UPDATE"], "#7381"),
     ("apns_token_purpose", &["SELECT", "INSERT"], "#7520"),
@@ -374,6 +375,16 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("project_milestone", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("project_stage", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("team_subscription_admin_notification", &["SELECT", "INSERT", "UPDATE"], "#7757"),
+    ("work_item_need", &["SELECT", "INSERT", "UPDATE"], "#8191"),
+    ("work_item_stage_choice", &["SELECT", "INSERT", "UPDATE"], "#8191"),
+    ("work_item_step", &["SELECT", "INSERT", "UPDATE"], "#8191"),
+    (
+        "work_item_step_request",
+        &["SELECT", "INSERT", "UPDATE"],
+        "#8191",
+    ),
+    ("work_item_tool_report", &["SELECT", "INSERT", "DELETE"], "#8080"),
+    ("workspace_agent_memory_default", &["SELECT", "INSERT", "UPDATE"], "#8222"),
 ];
 
 /// Functions only `momo_app` may execute (PUBLIC and every other runtime role may not):
@@ -382,6 +393,8 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
 const APP_ONLY_FUNCTIONS: &[(&str, &str)] = &[
     ("public.backfill_workspace_agent_channel_read_grants(uuid)", "#6646"),
     ("public.backfill_workspace_agent_classifications(uuid)", "#6521"),
+    ("public.mem_agent_default_reach(uuid,uuid)", "#8222"),
+    ("public.mem_agent_memory_verdict(uuid,uuid,uuid,boolean,boolean)", "#8222"),
 ];
 
 /// The runtime roles the two lists above are judged against (a role that does not exist in
@@ -537,6 +550,7 @@ async fn the_real_database_limits_run_read_checks_to_the_memory_role() {
     for sig in [
         "public.mem_run_read_outside_answer(uuid)",
         "public.mem_run_read_scope_valid(uuid,uuid)",
+        "public.mem_run_read_scope_valid(uuid,uuid,boolean)",
     ] {
         let sealed: bool = sqlx::query_scalar(
             "SELECT p.prosecdef AND p.provolatile = 's' AND r.rolname = 'mem_definer' \
@@ -2146,6 +2160,7 @@ async fn memory_tool_receipts_and_worker_functions_are_private() {
         for sig in [
             "public.mem_log_tool_call(uuid,text,text,integer,integer)",
             "public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)",
+            "public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer,boolean)",
         ] {
             let can_call: bool = sqlx::query_scalar(
                 "SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')",

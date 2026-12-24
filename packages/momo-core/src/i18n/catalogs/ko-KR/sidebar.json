@@ -200,5 +200,9 @@
   "sidebar.turn.staleAccessible": "{label} {stale}",
   "sidebar.turn.activityApprovalSuffix": "{josa, select, final {이} other {가}} 승인을 기다려요",
   "sidebar.turn.activityRespondingSuffix": "{josa, select, final {이} other {가}} 답하는 중",
-  "sidebar.turn.activityQueuedSuffix": "{josa, select, final {이} other {가}} 대기 중"
+  "sidebar.turn.activityQueuedSuffix": "{josa, select, final {이} other {가}} 대기 중",
+  "sidebar.latest.videos": "동영상 {count, number}개",
+  "sidebar.latest.approval": "승인 요청",
+  "sidebar.latest.inviteLink": "초대 링크",
+  "sidebar.latest.card": "카드"
 }

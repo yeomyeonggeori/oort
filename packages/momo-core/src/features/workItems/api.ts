@@ -14,22 +14,25 @@ import {
   type WorkItemLink,
   type WorkItemParticipantRow,
 } from "./model";
+import { workToolLinesFromWire, type WorkToolLine } from "./toolReports";
+import type { WorkPriority } from "./workState";
 
 // =============================================================================
 // 업무 REST 클라이언트(#7262) — openapi `work-item` 태그에 있는 길만 부른다.
 //
-//   GET  /v1/workspaces/{ws}/work-items?cursor=&limit=        목록(커서)
+//   GET  /v1/workspaces/{ws}/work-items?cursor=&limit=        목록(커서) · &project={id} 한 프로젝트의 것(ADR-0236)
 //   GET  …/work-items/{number}                                하나 읽기
-//   POST …/work-items                       {title, homeChannelId}
+//   POST …/work-items                       {title, homeChannelId} · {title, projectId, clientRequestId}
 //   POST …/work-items/{number}/close        {state: done|cancelled}
 //   PUT  …/work-items/{number}/assignee     {memberId}
 //   GET  …/work-items/{number}/events?cursor=&limit=          진행 기록
 //   POST …/work-items/{number}/events       {kind: "prompt", body}   사람의 말
-//   PATCH …/work-items/{number}             {title?, description?, openStatus?, dueDate?}   고치기(#7264)
+//   PATCH …/work-items/{number}             {title?, description?, openStatus?, dueDate?, priority?, milestoneId?}   고치기(#7264, 뒤의 둘은 프로젝트 업무만)
 //   GET · POST …/work-items/{number}/participants {memberId} · DELETE …/participants/{memberId}   함께(#7263)
+//   DELETE …/work-items/{number}/tool-reports/{line}          내 코딩 도구가 남긴 한 줄 지우기(#8080)
 //   GET · POST …/work-items/{number}/links {url} · POST …/links/{id}/confirm · DELETE …/links/{id}   링크(#7265)
 //
-// 목록 쿼리와 본문은 서버에서 닫혀 있다(모르는 칸 · 값은 400). 만들기에는 요청 키 칸이 없어 보내지 않는다.
+// 목록 쿼리와 본문은 서버에서 닫혀 있다(모르는 칸 · 값은 400). 채널 업무 만들기는 요청 키를 보내지 않는다(옛 서버는 그 칸을 400으로 거절한다).
 // 함께 더하기는 (업무, 멤버)가 요청 키다 — 이미 있으면 서버가 쓰지 않고 `created: false`로 답한다.
 // =============================================================================
 
@@ -39,21 +42,25 @@ function items(workspaceId: string): string {
 function item(workspaceId: string, number: number): string {
   return `${items(workspaceId)}/${encodeURIComponent(String(number))}`;
 }
-/** 목록 보기 · 묶음(#7266 계약: `view=mine|team`, `group=open|done` — 기본은 팀 · 열린 업무). */
-export interface WorkItemListQuery { view?: "mine" | "team"; group?: "open" | "done" }
+/**
+ * 목록 보기 · 묶음(#7266 계약: `group=open|done` — 기본은 팀 · 열린 업무). `mine_or_confirm`(#8202)은 내가 담당인 것에 내가 지금 확인할 차례인 것을
+ * 더한 것이고, 그 줄에만 `now`가 온다. 이 값을 모르는 옛 서버는 400으로 답한다.
+ */
+export interface WorkItemListQuery { view?: "mine" | "mine_or_confirm" | "team"; group?: "open" | "done" }
 export type WorkItemDoer = "person" | "agent";
 export type WorkItemDotFilter = "none" | "working" | "approval";
 /**
  * 목록 거르기(#7266 openapi 이름 그대로). 거르기는 서버가 가시성 안에서 하므로 쪽 크기 · 커서 · `counts`가
- * 걸러진 줄을 세지 않고, 커서는 같은 질의에만 쓴다. `assignee`는 팀 보기에서만(내 작업이면 서버가 400).
+ * 걸러진 줄을 세지 않고, 커서는 같은 질의에만 쓴다. `assignee`는 팀 보기에서만(다른 보기면 서버가 400).
  */
-export interface WorkItemListFilter { assignee?: string | null; channel?: string | null; doer?: WorkItemDoer | null; dot?: WorkItemDotFilter | null }
+export interface WorkItemListFilter { assignee?: string | null; channel?: string | null; doer?: WorkItemDoer | null; dot?: WorkItemDotFilter | null; project?: string | null }
 
 function page(cursor?: string | null, limit?: number, query: WorkItemListQuery & WorkItemListFilter = {}): string {
   const q = new URLSearchParams();
   if (query.view) q.set("view", query.view);
   if (query.assignee) q.set("assignee", query.assignee);
   if (query.channel) q.set("channel", query.channel);
+  if (query.project) q.set("project", query.project);
   if (query.doer) q.set("doer", query.doer);
   if (query.dot) q.set("dot", query.dot);
   if (query.group) q.set("group", query.group);
@@ -65,7 +72,7 @@ function page(cursor?: string | null, limit?: number, query: WorkItemListQuery &
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /**
- * 쿼리 열쇠. 얇은 프레임은 그 업무와 목록만 무효화한다. 함께 · 링크 열쇠는 그 업무 열쇠(`one`) 아래라
+ * 쿼리 열쇠. 얇은 프레임은 그 업무와 목록만 무효화한다. 함께 · 링크 · 도구가 남긴 줄의 열쇠는 그 업무 열쇠(`one`) 아래라
  * 업무 열쇠를 무효화하면 함께 무효화된다(앞머리 맞춤).
  */
 export const workItemQueryKeys = {
@@ -75,6 +82,7 @@ export const workItemQueryKeys = {
   events: (ws: string, number: number) => ["work-items", ws, "events", number] as const,
   participants: (ws: string, number: number) => ["work-items", ws, "item", number, "participants"] as const,
   links: (ws: string, number: number) => ["work-items", ws, "item", number, "links"] as const,
+  toolLines: (ws: string, number: number) => ["work-items", ws, "item", number, "tool-lines"] as const,
 };
 
 /**
@@ -117,6 +125,19 @@ export async function createWorkItem(workspaceId: string, input: { title: string
   return itemResponse(await authedRequest(items(workspaceId), { method: "POST", headers: JSON_HEADERS, body }));
 }
 
+/**
+ * 프로젝트의 업무(ADR-0236). 부른 사람이 담당이 된다. `clientRequestId`는 요청 키다: 답을 못 받아 다시 보내도 업무가 둘이 되지 않고,
+ * 같은 키로 다른 제목을 보내면 서버가 409로 거절한다. 우선순위는 만들기에 실을 수 없다(400) — 만든 뒤 고친다.
+ */
+export async function createProjectWorkItem(workspaceId: string, input: { title: string; projectId: string; clientRequestId: string; milestoneId?: string | null }) {
+  const body = JSON.stringify({
+    title: input.title, projectId: input.projectId, clientRequestId: input.clientRequestId,
+    // 덩어리를 모르는 옛 서버는 그 칸을 400으로 거절한다. 고른 때만 싣는다.
+    ...(input.milestoneId ? { milestoneId: input.milestoneId } : {}),
+  });
+  return itemResponse(await authedRequest(items(workspaceId), { method: "POST", headers: JSON_HEADERS, body }));
+}
+
 export async function closeWorkItem(workspaceId: string, number: number, state: "done" | "cancelled") {
   const init = { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ state }) };
   return itemResponse(await authedRequest(`${item(workspaceId, number)}/close`, init));
@@ -132,6 +153,16 @@ export async function listWorkItemEvents(
 ): Promise<{ events: WorkItemEvent[]; nextCursor: string | null }> {
   const res = await authedRequest(`${item(workspaceId, number)}/events${page(opts.cursor, opts.limit)}`);
   return workItemEventsFromWire(res.json<unknown>());
+}
+
+/** 내 코딩 도구가 이 업무에 남긴 줄. 기록의 첫 쪽에만 실려 와서 기록은 한 줄만 받는다. */
+export async function listWorkToolLines(workspaceId: string, number: number): Promise<WorkToolLine[]> {
+  return workToolLinesFromWire((await authedRequest(`${item(workspaceId, number)}/events${page(null, 1)}`)).json<unknown>());
+}
+
+/** 내 도구가 남긴 한 줄을 지운다. 되돌릴 수 없다. 이미 없는 줄과 남의 줄은 같은 404다. 보관한 프로젝트와 닫힌 업무에서도 된다. */
+export async function removeWorkToolLine(workspaceId: string, number: number, lineId: string): Promise<void> {
+  await authedRequest(`${item(workspaceId, number)}/tool-reports/${encodeURIComponent(lineId)}`, { method: "DELETE" });
 }
 
 /** `postWorkItemNote`가 보내기 전에 거른 말(비었거나 200자를 넘음). 서버까지 가지 않는다. */
@@ -151,10 +182,10 @@ export async function postWorkItemNote(workspaceId: string, number: number, body
 }
 
 /**
- * 고치기(#7264 `updateWorkItem`) — 네 칸만. 넘기지 않은 칸은 보내지 않고, `null`은 설명 · 기한을 비운다.
+ * 고치기(#7264 `updateWorkItem`) — 네 칸과, 프로젝트 업무의 우선순위(「없음」은 null로 비운다) · 덩어리. 넘기지 않은 칸은 보내지 않고, `null`은 설명 · 기한을 비운다.
  * 닫기 · 담당 바꾸기는 이 길이 아니다. 칸이 하나도 없으면 서버가 400이라 보내지 않는다.
  */
-export interface WorkItemEdit { title?: string; description?: string | null; openStatus?: "planned" | "inProgress"; dueDate?: string | null }
+export interface WorkItemEdit { title?: string; description?: string | null; openStatus?: "planned" | "inProgress"; dueDate?: string | null; priority?: WorkPriority; milestoneId?: string | null }
 
 export async function updateWorkItem(workspaceId: string, number: number, edit: WorkItemEdit): Promise<WorkItem | null> {
   const body: Record<string, unknown> = {};
@@ -162,6 +193,8 @@ export async function updateWorkItem(workspaceId: string, number: number, edit: 
   if (edit.description !== undefined) body.description = edit.description;
   if (edit.openStatus !== undefined) body.openStatus = edit.openStatus === "inProgress" ? "in_progress" : "planned";
   if (edit.dueDate !== undefined) body.dueDate = edit.dueDate;
+  if (edit.priority !== undefined) body.priority = edit.priority === "none" ? null : edit.priority;
+  if (edit.milestoneId !== undefined) body.milestoneId = edit.milestoneId;
   if (Object.keys(body).length === 0) throw new Error("updateWorkItem needs at least one field");
   const init = { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) };
   return itemResponse(await authedRequest(item(workspaceId, number), init));

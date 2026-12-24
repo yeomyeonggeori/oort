@@ -14,10 +14,10 @@ import {
 // 어디에 서는지를 잰다. 렌더된 앱 전체(채널·스레드)는 `gates/gate-work-panel.mjs`의 `narrow-shell-*`가 잰다.
 //
 // 잰 것
-//   · 펼침: 사이드바 = min(324, 창 − 306). 600px에서 294, 629px에서 323, 630px 이상에서 324 그대로
+//   · 펼침: 사이드바 = min(324, 창 − 308). 600px에서 292, 631px에서 323, 632px 이상에서 324 그대로
 //   · 접힘: 모든 폭에서 레일 56 (수리가 접힘을 만지지 않았다)
 //   · 컴포저 입력 상자가 모든 폭·상태에서 바닥 240 위이고, 문서는 가로로 스크롤하지 않는다
-//   · 630px 이상 펼침의 컴포저 = 창 − 324 − 8 − 58 (양보가 시작하기 전과 같은 값)
+//   · 632px 이상 펼침의 컴포저 = 창 − 324 − 8 − 60 (양보가 시작하기 전과 같은 값)
 //   · 양보하는 열도 평소처럼 접힌다: `grid-template-columns`의 transitionend가 온다(`useSidebarCollapsePaint`가
 //     그것을 기다린다). 600px에서 펼친 열의 폭은 창 폭에서 나오는 길이라, 이 전환이 도는지를 두 엔진에서 잰다
 // =============================================================================
@@ -28,15 +28,15 @@ const SIDEBAR_FULL = 324;
 const RAIL = 56;
 /** 판 오른쪽 인셋(접히면 왼쪽도). `app-shell`의 `> main` 여백. */
 const PANE_INSET = 8;
-/** 본문 판 안에서 컴포저 입력 상자가 아닌 폭: 폼 좌우 24×2 + 카드 안쪽 4×2 + 카드 테두리 1×2. */
-const COMPOSER_BOX = 58;
+/** 본문 판 안에서 컴포저 입력 상자가 아닌 폭: 폼 좌우 24×2 + 카드 안쪽 6×2(유리 카드는 테두리가 없다, #8126). */
+const COMPOSER_BOX = 60;
 /**
- * 본문 칸(격자 열)의 바닥. CSS의 `calc(100vw - 306px)`와 **따로 적어 둔** 유도다: 한쪽이 움직이면 이 시험이 붉다.
- * 사이드바는 이보다 넓은 창에서 324 그대로이고, 이 아래에서만 줄어든다(630px).
+ * 본문 칸(격자 열)의 바닥. CSS의 `calc(100vw - 308px)`와 **따로 적어 둔** 유도다: 한쪽이 움직이면 이 시험이 붉다.
+ * 사이드바는 이보다 넓은 창에서 324 그대로이고, 이 아래에서만 줄어든다(632px).
  */
 const MAIN_FLOOR = COMPOSER_FLOOR + PANE_INSET + COMPOSER_BOX;
 const YIELD_BELOW = SIDEBAR_FULL + MAIN_FLOOR;
-const WIDTHS = [600, 629, 630, 650, 719, 720, 1024];
+const WIDTHS = [600, 631, 632, 650, 719, 720, 1024];
 
 const CANDIDATES = [
   "app-shell",
@@ -92,7 +92,7 @@ const near = (actual: number, want: number, tol = 0.51) => Math.abs(actual - wan
 
 describe("좁은 창의 사이드바 열은 본문 칸에 컴포저 바닥을 내준다: 엔진이 계산한 기하 (#5093)", () => {
   it.skipIf(ENGINES.length === 0)(
-    "펼침은 min(324, 창 − 306), 접힘은 레일 56이고, 모든 폭에서 컴포저가 바닥 240 위다",
+    "펼침은 min(324, 창 − 308), 접힘은 레일 56이고, 모든 폭에서 컴포저가 바닥 240 위다",
     async () => {
       const css = await compileTokensCss(CANDIDATES);
       const playwright = await import("playwright");
@@ -148,7 +148,7 @@ describe("좁은 창의 사이드바 열은 본문 칸에 컴포저 바닥을 �
   );
 
   it.skipIf(ENGINES.length === 0)(
-    "양보하는 열도 평소처럼 접힌다: 600·629px(양보)와 720px(그대로) 모두 transitionend가 온다",
+    "양보하는 열도 평소처럼 접힌다: 600·631px(양보)와 720px(그대로) 모두 transitionend가 온다",
     async () => {
       const css = await compileTokensCss(CANDIDATES);
       const playwright = await import("playwright");
@@ -157,7 +157,7 @@ describe("좁은 창의 사이드바 열은 본문 칸에 컴포저 바닥을 �
       for (const engine of ENGINES) {
         const browser = await playwright[engine].launch();
         try {
-          for (const width of [600, 629, 720]) {
+          for (const width of [600, 631, 720]) {
             const ctx = await browser.newContext({
               viewport: { width, height: 760 },
               reducedMotion: "no-preference",

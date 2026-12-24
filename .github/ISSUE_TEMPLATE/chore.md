@@ -15,7 +15,7 @@ labels: ["type:chore", "status:ready", "agent:codex-ok"]
 <!-- 근거 경로/링크. 예: docs/cicd/00-apple-cicd-pipeline.md CI2 티켓, ROADMAP MOMO-050. -->
 - Milestone: M_
 - Spine 티켓(ROADMAP): MOMO-NNN
-- 관련 문서: docs/ , ROADMAP.md / BUILD_TICKETS.md
+- 관련 문서: docs/planning/ROADMAP.md / docs/planning/BUILD_TICKETS.md
 
 ## Acceptance (검증 등급 + 체크박스)
 - [ ] [ci]/[infra]/[manual] <검증 명령 또는 산출 파일>

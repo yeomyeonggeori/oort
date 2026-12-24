@@ -2,6 +2,130 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "channels.archive.action": [
+    {
+      "type": 0,
+      "value": "Archiver le canal"
+    }
+  ],
+  "channels.archive.body": [
+    {
+      "type": 0,
+      "value": "Plus aucun nouveau message ne pourra être envoyé. Les anciens messages restent lisibles et consultables, et vous pouvez le restaurer à tout moment."
+    }
+  ],
+  "channels.archive.busy": [
+    {
+      "type": 0,
+      "value": "Archivage…"
+    }
+  ],
+  "channels.archive.confirm": [
+    {
+      "type": 0,
+      "value": "Archiver"
+    }
+  ],
+  "channels.archive.defaultLocked": [
+    {
+      "type": 0,
+      "value": "Un canal par défaut ne peut pas être archivé."
+    }
+  ],
+  "channels.archive.forbidden": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires et les administrateurs peuvent archiver ou restaurer des canaux."
+    }
+  ],
+  "channels.archive.generic": [
+    {
+      "type": 0,
+      "value": "Échec de l’opération. Réessayez."
+    }
+  ],
+  "channels.archive.named": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · Archivé"
+    }
+  ],
+  "channels.archive.network": [
+    {
+      "type": 0,
+      "value": "Échec de l’opération. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "channels.archive.networkFixed": [
+    {
+      "type": 0,
+      "value": "Échec de l’opération. Le serveur est injoignable. Vérifiez l’adresse et le réseau, puis réessayez."
+    }
+  ],
+  "channels.archive.note": [
+    {
+      "type": 0,
+      "value": "Ce canal est archivé"
+    }
+  ],
+  "channels.archive.restore": [
+    {
+      "type": 0,
+      "value": "Restaurer"
+    }
+  ],
+  "channels.archive.restoreBusy": [
+    {
+      "type": 0,
+      "value": "Restauration…"
+    }
+  ],
+  "channels.archive.restoreDescription": [
+    {
+      "type": 0,
+      "value": "Un canal porte déjà ce nom."
+    }
+  ],
+  "channels.archive.restoreTitle": [
+    {
+      "type": 0,
+      "value": "Restaurer sous un nouveau nom"
+    }
+  ],
+  "channels.archive.section": [
+    {
+      "type": 0,
+      "value": "Archivés"
+    }
+  ],
+  "channels.archive.title": [
+    {
+      "type": 0,
+      "value": "Archiver "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    }
+  ],
+  "channels.archive.unavailable": [
+    {
+      "type": 0,
+      "value": "Ce canal ne peut pas être archivé ni restauré pour le moment."
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,

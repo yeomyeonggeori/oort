@@ -10,7 +10,10 @@
 //! POST   /v1/workspaces/{ws}/projects/{project}/members                {memberId}               → 201 · 200 detail
 //! PATCH  /v1/workspaces/{ws}/projects/{project}/members/{member}       {role?, connectionsBlocked?}
 //! DELETE /v1/workspaces/{ws}/projects/{project}/members/{member}                                → 204
-//! PATCH  /v1/workspaces/{ws}/projects/{project}/stages/{stage}         {name?, handler?, onDone?}
+//! POST   /v1/workspaces/{ws}/projects/{project}/stages                 {name, handler, onDone?, position?} → 201 detail
+//! PATCH  /v1/workspaces/{ws}/projects/{project}/stages/{stage}         {name?, handler?, onDone?, position?}
+//! DELETE /v1/workspaces/{ws}/projects/{project}/stages/{stage}                                  → 200 detail
+//! GET    /v1/workspaces/{ws}/projects/{project}/stages/{stage}/impact                           → 200 {standing, waiting, ahead}
 //! POST   /v1/workspaces/{ws}/projects/{project}/milestones             {name, dueDate?}         → 201 detail
 //! PATCH  /v1/workspaces/{ws}/projects/{project}/milestones/{milestone} {name?, dueDate?, position?}
 //! ```
@@ -30,6 +33,8 @@
 //! * **Lock order** (ADR-0236 「잠금 순서」): member → (agent) → project → project_member. The member being
 //!   seated is locked `FOR SHARE` first, so a concurrent departure either waits and then closes the
 //!   new seat, or commits first and the seat is refused.
+//! * **An archived project is read only, but for getting out of it** (ADR-0236 D1 · D3): a lead still
+//!   takes a person out and a person still leaves. Everything else is a 409.
 //! * **The leaderless door is separate.** While a project has no active lead, a workspace admin may
 //!   read its name and remaining people and make one of them the lead, and nothing else. That read
 //!   is never mixed into the ordinary list or detail.
@@ -37,6 +42,11 @@
 //!   Seating an agent asks the group-DM question 「can this person call it now」 with no room.
 //! * **A departed reviewer is not cleared.** `null` means 「the item's assignee」; a named reviewer who
 //!   can no longer answer reads `available: false` and stays named until a lead picks again (D5).
+//! * **Changing the flow never makes a confirmation out of a waiting one** (WV-3a, D5). In the same
+//!   transaction, before the stage changes, what waits on it ends as returned and those items halt until a
+//!   lead says where they stand; for another reviewer the stage opens again for the new person. A stage that
+//!   moves takes every stage it passes with it: what waits there is returned too, and the confirmations
+//!   already given there no longer count.
 //! * **Audit rows carry ids, field names and numbers only** — no project, stage or milestone name.
 
 use std::collections::HashMap;
@@ -46,7 +56,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::dev_token::DevTool;
-use momo_auth::{Principal, WorkspaceRole};
+use momo_auth::{project_seat, Principal, WorkspaceRole};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
 use momo_db::{DbError, PgConnection};
@@ -60,23 +70,31 @@ use crate::routes::agent_mentions::prove_group_dm_agents_in_tx;
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, workspace_scope, DbRejectable,
 };
+use crate::routes::work_item_flow::{
+    forget_choices_in_tx, halt_items_on_stages_in_tx, release_held_by_in_tx, release_stage_in_tx,
+    reopen_for_new_reviewer_in_tx, StageChange,
+};
 use crate::routes::work_item_handoffs::{
     lock_member_for_handoff_serialization_in_tx, settle_work_item_db,
 };
-use crate::routes::work_items::{checked_due_date, checked_text_no_cf, person_session};
+use crate::routes::work_items::{
+    checked_due_date, checked_text_no_cf, emit_work_item_changed_frame_in_tx, person_session,
+};
 use crate::AppState;
 
 /// ADR-0236 D3 [추정]: current seats of one project, people and agents together.
 pub const MAX_PROJECT_MEMBERS: usize = 50;
 /// A bound on one detail answer, not a product limit.
 pub const MAX_PROJECT_MILESTONES: usize = 100;
+/// A bound on one flow, not a product limit.
+pub const MAX_PROJECT_STAGES: usize = 20;
 const NAME_MAX_CHARS: usize = 100;
 const GOAL_MAX_CHARS: usize = 200;
 const STAGE_NAME_MAX_CHARS: usize = 40;
 const DEFAULT_PAGE: i64 = 50;
 const MAX_PAGE: i64 = 100;
 
-const NOT_FOUND: &str = "project not found";
+pub(crate) const NOT_FOUND: &str = "project not found";
 const MEMBER_NOT_FOUND: &str = "member not found";
 const STAGE_NOT_FOUND: &str = "stage not found";
 const MILESTONE_NOT_FOUND: &str = "milestone not found";
@@ -95,32 +113,56 @@ const BAD_UPDATE: &str =
 const BAD_MEMBER: &str = "body must be {memberId} and nothing else";
 const BAD_MEMBER_UPDATE: &str =
     "body must be {role: lead|member, connectionsBlocked} and nothing else";
-const BAD_STAGE: &str = "body must be {name, handler, onDone: continue|ask} and nothing else";
+const BAD_STAGE: &str =
+    "body must be {name, handler, onDone: continue|ask, position} and nothing else";
 const BAD_MILESTONE: &str = "body must be {name, dueDate: YYYY-MM-DD, position} and nothing else";
 const BAD_LIST: &str = "query must be state=active|archived, cursor and limit";
 
 pub const CODE_PROJECT_ARCHIVED: &str = "project_archived";
 pub const CODE_PROJECT_LAST_LEAD: &str = "project_last_lead";
 pub const CODE_PROJECT_FULL: &str = "project_full";
+pub const CODE_PROJECT_PAUSED: &str = "project_paused";
+pub const CODE_PROJECT_LAST_STAGE: &str = "project_last_stage";
 
-/// A person or agent who can act in the workspace now. `m` is the member and `wm` their workspace
-/// row. An allow list: a missing or unknown role closes it. The one text for 「활성 비게스트」 here.
-const STANDING: &str = "(m.status = 'active' AND m.deleted_at IS NULL \
-    AND wm.role IS NOT NULL AND wm.role IN ('owner', 'admin', 'member'))";
+/// [`project_seat::STANDING_SQL`]: 「활성 비게스트」, the one text of it.
+const STANDING: &str = project_seat::STANDING_SQL;
+
+/// The seat's owner may use developer connections in the project (「쓰지 않기」 is not on, ADR-0236 D4), over
+/// the `pm` of [`visible_project_sql`].
+pub(crate) const CONNECTIONS_ALLOWED: &str = "pm.connections_blocked_at IS NULL";
 
 /// The visibility predicate every project read and write starts from (ADR-0236 D2). `$1` is the
 /// workspace, `$2` the viewer, `p` the project, `pm` the viewer's own current seat.
-fn visible_project_sql() -> String {
-    format!(
-        "FROM project p \
-         JOIN project_member pm \
-           ON pm.workspace_id = p.workspace_id AND pm.project_id = p.id \
-          AND pm.member_id = $2 AND pm.left_at IS NULL \
-         JOIN member m ON m.workspace_id = pm.workspace_id AND m.id = pm.member_id \
-         JOIN workspace_membership wm \
-           ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
-        WHERE p.workspace_id = $1 AND m.kind = 'human' AND {STANDING}"
-    )
+///
+/// The work-item reads ask it too, whole, inside their own predicate (`work_items::visible_item_sql`):
+/// who sees a project's work is who sees the project, with no second copy of the rule.
+pub(crate) fn visible_project_sql() -> String {
+    visible_project_to_sql("$2")
+}
+
+/// The same question about another member: whether the one `viewer` names (a parameter or a column of the
+/// outer query) sees the project now. `$1` is the workspace.
+pub(crate) fn visible_project_to_sql(viewer: &str) -> String {
+    project_seat::visible_project_sql(viewer)
+}
+
+/// Whether a connection of `owner` narrowed to `project` reaches it now: the owner sees it, and no lead has
+/// turned their connections off. It holds for connections made after that too: the seat carries it (D4).
+pub(crate) async fn open_to_connections_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project: Uuid,
+    owner: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 {} AND {CONNECTIONS_ALLOWED} AND p.id = $3)",
+        visible_project_sql()
+    ))
+    .bind(workspace_id)
+    .bind(owner)
+    .bind(project)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 // ---------------------------------------------------------------------------
@@ -225,6 +267,46 @@ pub struct UpdateProjectStageRequest {
     /// `continue` | `ask`.
     #[serde(default)]
     pub on_done: Option<String>,
+    /// 1-based; the others move over.
+    #[serde(default)]
+    pub position: Option<i16>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateProjectStageRequest {
+    pub name: String,
+    pub handler: StageHandlerRequest,
+    /// `continue` (default) | `ask`.
+    #[serde(default)]
+    pub on_done: Option<String>,
+    /// 1-based; absent = at the end.
+    #[serde(default)]
+    pub position: Option<i16>,
+}
+
+/// What a change of a stage meets (D5): the window says it before a lead changes the flow.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectStageImpactResponse {
+    /// Open items standing on the stages the change touches, or stopped after one: this stage, and with
+    /// `position` every stage it would pass.
+    pub standing: i64,
+    /// Of those, the ones waiting for a person's confirmation.
+    pub waiting: i64,
+    /// Of those, the ones the change stops until a lead says where they stand: with `position` for the
+    /// move, without it for taking the stage out or turning it into the other kind.
+    pub stops: i64,
+    /// Open items that have not come this far: they follow the new flow.
+    pub ahead: i64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StageImpactQuery {
+    /// Where the stage would move, 1-based.
+    #[serde(default)]
+    pub position: Option<i16>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -398,6 +480,10 @@ fn conflict(code: &'static str, message: &'static str) -> ApiError {
     ApiError::coded(StatusCode::CONFLICT, code, message)
 }
 
+fn archived() -> ApiError {
+    conflict(CODE_PROJECT_ARCHIVED, "project is archived")
+}
+
 fn last_lead() -> ApiError {
     conflict(
         CODE_PROJECT_LAST_LEAD,
@@ -496,7 +582,7 @@ async fn visible_project_in_tx(
 }
 
 /// One current seat (`left_at IS NULL`), a suspended person's or a guest's included.
-struct Seat {
+pub(crate) struct Seat {
     member_id: Uuid,
     kind: String,
     role: String,
@@ -578,7 +664,7 @@ async fn load_seats_in_tx(
     Ok(seats)
 }
 
-async fn seats_of_in_tx(
+pub(crate) async fn seats_of_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     project_id: Uuid,
@@ -591,7 +677,7 @@ async fn seats_of_in_tx(
 
 /// The stored handler of one stage, in the shape the CHECK allows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Handler {
+pub(crate) enum Handler {
     Agent(Uuid),
     Connection(Uuid, String),
     Any,
@@ -600,7 +686,7 @@ enum Handler {
 
 impl Handler {
     /// Whether the one named here can take the stage now (D4 · D5). Setting and reading ask the same.
-    fn available(&self, seats: &[Seat]) -> bool {
+    pub(crate) fn available(&self, seats: &[Seat]) -> bool {
         let seat = |id: &Uuid| seats.iter().find(|s| s.member_id == *id && s.available);
         match self {
             Handler::Agent(id) => seat(id).is_some_and(|s| !s.is_person()),
@@ -612,7 +698,7 @@ impl Handler {
         }
     }
 
-    fn dto(&self, seats: &[Seat]) -> ProjectStageHandlerDto {
+    pub(crate) fn dto(&self, seats: &[Seat]) -> ProjectStageHandlerDto {
         let (kind, member, owner, tool) = match self {
             Handler::Agent(id) => ("agent", Some(*id), None, None),
             Handler::Connection(owner, tool) => {
@@ -630,8 +716,31 @@ impl Handler {
         }
     }
 
+    /// As `project_stage` and `work_item_stage_choice` store it.
+    pub(crate) fn columns(&self) -> HandlerColumns<'_> {
+        let mut columns = HandlerColumns::default();
+        match self {
+            Handler::Agent(id) => {
+                columns.handler = Some("agent");
+                columns.agent = Some(*id);
+            }
+            Handler::Connection(owner, tool) => {
+                columns.handler = Some("connection");
+                columns.owner = Some(*owner);
+                columns.tool = Some(tool);
+            }
+            Handler::Any => columns.handler = Some("any"),
+            Handler::Person(id) => columns.reviewer = *id,
+        }
+        columns
+    }
+
+    fn is_person(&self) -> bool {
+        matches!(self, Handler::Person(_))
+    }
+
     /// Ids and the tool kind only.
-    fn audit(&self) -> Value {
+    pub(crate) fn audit(&self) -> Value {
         match self {
             Handler::Agent(id) => json!({ "kind": "agent", "member_id": id.to_string() }),
             Handler::Connection(owner, tool) => {
@@ -643,6 +752,15 @@ impl Handler {
             }
         }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct HandlerColumns<'a> {
+    pub handler: Option<&'static str>,
+    pub agent: Option<Uuid>,
+    pub owner: Option<Uuid>,
+    pub tool: Option<&'a str>,
+    pub reviewer: Option<Uuid>,
 }
 
 struct StageRow {
@@ -675,7 +793,7 @@ async fn load_stages_in_tx(
         "SELECT id, position, name, actor, handler, agent_member_id, connection_owner_member_id, \
                 connection_tool, reviewer_member_id, on_done \
            FROM project_stage \
-          WHERE workspace_id = $1 AND project_id = $2 \
+          WHERE workspace_id = $1 AND project_id = $2 AND removed_at IS NULL \
           ORDER BY position",
     )
     .bind(workspace_id)
@@ -769,6 +887,21 @@ async fn detail_in_tx(
 // Judging a write
 // ---------------------------------------------------------------------------
 
+/// Taking a person out, the one thing a lead still does to an archived project: fewer people who see it
+/// (ADR-0236 D1 · D3). Not visible → 404, not a lead → 403.
+fn judge_lead_even_archived(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
+    let row = judge_seen(row)?;
+    if !row.is_lead() {
+        return Err(ApiError::forbidden(LEAD_ONLY));
+    }
+    Ok(row)
+}
+
+/// Visible at all, archived or not: what leaving asks.
+fn judge_seen(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
+    row.ok_or_else(|| ApiError::not_found(NOT_FOUND))
+}
+
 /// Not visible → the 404 before anything else; visible and not a lead → 403; archived → 409.
 fn judge_lead(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
     let row = judge_open(row)?;
@@ -779,9 +912,9 @@ fn judge_lead(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
 }
 
 fn judge_open(row: Option<ProjectRow>) -> Result<ProjectRow, ApiError> {
-    let row = row.ok_or_else(|| ApiError::not_found(NOT_FOUND))?;
+    let row = judge_seen(row)?;
     if row.state != "active" {
-        return Err(conflict(CODE_PROJECT_ARCHIVED, "project is archived"));
+        return Err(archived());
     }
     Ok(row)
 }
@@ -819,6 +952,142 @@ async fn locked_project_in_tx(
     ))
 }
 
+// ---------------------------------------------------------------------------
+// What a work item asks its project (WV-2b)
+// ---------------------------------------------------------------------------
+
+/// The project of a work item about to be written: judged, held `FOR SHARE`, judged again. Archiving,
+/// a seat closing and a lead changing all update this row first, so none of them lands between this
+/// answer and the commit; two writers of work do not wait for each other here. Taken after `member`
+/// and before `work_item` (ADR-0236 「잠금 순서」).
+pub(crate) async fn hold_project_for_work_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<()> {
+    hold_project_in_tx(conn, workspace_id, caller, project_id, judge_open).await
+}
+
+/// The same for taking the words out of a step, and for nothing else: the one write of a work item that an
+/// archived project still allows (ADR-0236 D1 · D8).
+pub(crate) async fn hold_project_for_redaction_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<()> {
+    hold_project_in_tx(conn, workspace_id, caller, project_id, judge_seen).await
+}
+
+/// The project of a developer connection narrowed to it, as its take and hand-over need it (WV-3b).
+pub(crate) struct WorkProject {
+    pub id: Uuid,
+    pub name: String,
+    pub paused: bool,
+    pub max_active_steps: i16,
+}
+
+/// D8's first condition and 「보관 아님」 of a take and a hand-over: the owner is a person of the project now, no
+/// lead has turned their connections off, and it is not archived. The row is held `FOR NO KEY UPDATE`, not
+/// `FOR SHARE` as other writers of work hold it: how many steps go on is counted under it, once (「잠금 순서」).
+pub(crate) async fn project_for_connection_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<WorkProject> {
+    let judged = judged_for_connection_in_tx(conn, workspace_id, owner, project_id).await?;
+    if let Err(refusal) = judged {
+        return Ok(Err(refusal));
+    }
+    lock_project_in_tx(conn, workspace_id, project_id).await?;
+    // Load-bearing: the seat, the switch or the state may have changed while this transaction waited.
+    let judged = judged_for_connection_in_tx(conn, workspace_id, owner, project_id).await?;
+    Ok(judged.map(|row| WorkProject {
+        id: row.id,
+        name: row.name,
+        paused: row.paused,
+        max_active_steps: row.max_active_steps,
+    }))
+}
+
+async fn judged_for_connection_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner: Uuid,
+    project_id: Uuid,
+) -> DbRejectable<ProjectRow> {
+    if !open_to_connections_in_tx(conn, workspace_id, project_id, owner).await? {
+        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    }
+    Ok(judge_open(
+        visible_project_in_tx(conn, workspace_id, owner, project_id).await?,
+    ))
+}
+
+async fn hold_project_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    project_id: Uuid,
+    judge: fn(Option<ProjectRow>) -> Result<ProjectRow, ApiError>,
+) -> DbRejectable<()> {
+    if let Err(refusal) =
+        judge(visible_project_in_tx(conn, workspace_id, caller, project_id).await?)
+    {
+        return Ok(Err(refusal));
+    }
+    sqlx::query("SELECT 1 FROM project WHERE workspace_id = $1 AND id = $2 FOR SHARE")
+        .bind(workspace_id)
+        .bind(project_id)
+        .execute(&mut *conn)
+        .await?;
+    // Load-bearing: the seat or the state may have changed while this transaction waited.
+    Ok(judge(visible_project_in_tx(conn, workspace_id, caller, project_id).await?).map(|_| ()))
+}
+
+/// The role `member` holds now as a person who sees the project; `None` for everyone else — an agent
+/// with a seat, a guest, a suspended person, someone who left.
+pub(crate) async fn project_role_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project_id: Uuid,
+    member: Uuid,
+) -> Result<Option<ProjectRole>, DbError> {
+    Ok(
+        visible_project_in_tx(conn, workspace_id, member, project_id)
+            .await?
+            .map(|row| {
+                if row.is_lead() {
+                    ProjectRole::Lead
+                } else {
+                    ProjectRole::Member
+                }
+            }),
+    )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProjectRole {
+    Lead,
+    Member,
+}
+
+/// Everyone who sees the project now: the audience of its realtime frames (ADR-0236 D10).
+pub(crate) async fn project_people_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<Uuid>, DbError> {
+    Ok(seats_of_in_tx(conn, workspace_id, project_id)
+        .await?
+        .iter()
+        .filter(|seat| seat.is_person() && seat.available)
+        .map(|seat| seat.member_id)
+        .collect())
+}
+
 async fn audit_in_tx(
     conn: &mut PgConnection,
     caller: Caller,
@@ -851,9 +1120,9 @@ fn template(name: &str) -> Option<[(&'static str, bool); 5]> {
         "development" => Some([
             ("정하기", false),
             ("만들기", false),
-            ("살펴보기", false),
+            ("검토", false),
             ("확인", true),
-            ("내보내기", false),
+            ("출시", false),
         ]),
         "writing" => Some([
             ("고르기", false),
@@ -1367,6 +1636,11 @@ pub async fn update_member(
                     .bind(me)
                     .execute(&mut *conn)
                     .await?;
+                    // What their tools hold here is let go of (D4); the stage waits for another.
+                    if blocked {
+                        let released = release_held_by_in_tx(conn, ws, project_id, target).await?;
+                        announce_items_in_tx(conn, ws, released.iter()).await?;
+                    }
                     audit_in_tx(
                         conn,
                         caller,
@@ -1392,7 +1666,9 @@ fn another_active_lead(seats: &[Seat], but: Uuid) -> bool {
         .any(|s| s.member_id != but && s.is_active_lead())
 }
 
-/// `DELETE …/projects/{project}/members/{member}` → 204. A lead removes anyone; a person may leave.
+/// `DELETE …/projects/{project}/members/{member}` → 204. A lead removes anyone; a person may leave. Both
+/// still work on an archived project, for people only: an agent's seat reads nothing, so nothing is
+/// gained by taking it out, and nobody can be put back (ADR-0236 D3).
 pub async fn remove_member(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1407,14 +1683,22 @@ pub async fn remove_member(
         agent_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
             Box::pin(async move {
                 let (ws, me) = (caller.workspace_id, caller.member_id);
-                let judge = if target == me { judge_open } else { judge_lead };
-                if let Err(refusal) = locked_project_in_tx(conn, caller, project_id, judge).await? {
-                    return Ok(Err(refusal));
-                }
+                let judge = if target == me {
+                    judge_seen
+                } else {
+                    judge_lead_even_archived
+                };
+                let row = match locked_project_in_tx(conn, caller, project_id, judge).await? {
+                    Ok(row) => row,
+                    Err(refusal) => return Ok(Err(refusal)),
+                };
                 let seats = seats_of_in_tx(conn, ws, project_id).await?;
                 let Some(seat) = seats.iter().find(|s| s.member_id == target) else {
                     return Ok(Err(ApiError::not_found(MEMBER_NOT_FOUND)));
                 };
+                if row.state != "active" && !seat.is_person() {
+                    return Ok(Err(archived()));
+                }
                 if seat.role == "lead" && !another_active_lead(&seats, target) {
                     return Ok(Err(last_lead()));
                 }
@@ -1428,6 +1712,9 @@ pub async fn remove_member(
                 .bind(target)
                 .execute(&mut *conn)
                 .await?;
+                // What their tools hold here is let go of (D8), in an archived project too.
+                let released = release_held_by_in_tx(conn, ws, project_id, target).await?;
+                announce_items_in_tx(conn, ws, released.iter()).await?;
                 audit_in_tx(
                     conn,
                     caller,
@@ -1460,7 +1747,10 @@ async fn is_workspace_admin_in_tx(
     )
 }
 
-/// The open projects (all, or this one) with no active lead: id, name, current people.
+/// The projects (all, or this one) with no active lead: id, name, current people. An archived one is here
+/// too, so that somebody can still take people out of it (ADR-0236 D3) — but only while a person holds a
+/// seat: with nobody left there is no one to put in charge, and an admin does not step into an archived
+/// project, so its name is not told.
 async fn leaderless_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1468,7 +1758,12 @@ async fn leaderless_in_tx(
 ) -> Result<Vec<(Uuid, String, Vec<Seat>)>, DbError> {
     let sql = format!(
         "SELECT p.id, p.name FROM project p \
-          WHERE p.workspace_id = $1 AND p.state = 'active' AND ($2::uuid IS NULL OR p.id = $2) \
+          WHERE p.workspace_id = $1 AND ($2::uuid IS NULL OR p.id = $2) \
+            AND (p.state = 'active' OR EXISTS ( \
+              SELECT 1 FROM project_member k \
+                JOIN member h ON h.workspace_id = k.workspace_id AND h.id = k.member_id \
+               WHERE k.workspace_id = p.workspace_id AND k.project_id = p.id \
+                 AND k.left_at IS NULL AND h.kind = 'human')) \
             AND NOT EXISTS ( \
               SELECT 1 FROM project_member s \
                 JOIN member m ON m.workspace_id = s.workspace_id AND m.id = s.member_id \
@@ -1538,7 +1833,8 @@ pub async fn list_leaderless(
 enum Restore {
     /// One of the remaining active people.
     Remaining,
-    /// Nobody holds a seat any more, not even a suspended person or a guest: the admin steps in.
+    /// Nobody holds a seat any more, not even a suspended person or a guest: the admin steps in. Never an
+    /// archived project (`leaderless_in_tx` leaves it out).
     TakeOver,
     Refused,
 }
@@ -1561,8 +1857,8 @@ fn judge_restore(people: &[Seat], admin: Uuid, target: Uuid) -> Restore {
     }
 }
 
-/// `POST …/projects/{project}/lead` → 204. A project with an active lead, an archived one and an
-/// unknown id are one 404, so this door says nothing about a project that runs.
+/// `POST …/projects/{project}/lead` → 204. A project with an active lead, an archived one with nobody left
+/// and an unknown id are one 404, so this door says nothing about a project that runs.
 pub async fn restore_lead(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1629,7 +1925,7 @@ pub async fn restore_lead(
 // Stages and milestones
 // ---------------------------------------------------------------------------
 
-fn checked_handler(request: StageHandlerRequest) -> Result<Handler, ApiError> {
+pub(crate) fn checked_handler(request: StageHandlerRequest) -> Result<Handler, ApiError> {
     let id = |raw: &str| path_uuid(raw, BAD_STAGE);
     Ok(match request {
         StageHandlerRequest::Agent { member_id } => Handler::Agent(id(&member_id)?),
@@ -1648,12 +1944,9 @@ fn checked_handler(request: StageHandlerRequest) -> Result<Handler, ApiError> {
     })
 }
 
-/// `PATCH …/projects/{project}/stages/{stage}` — the name, who takes it, and 「끝나면」. A lead only: a
-/// member who could name themselves the reviewer would confirm their own work (D5 · D7).
-///
-/// No work item stands on a stage yet. The cell that opens step rows (WV-3a) must end the waiting
-/// ones as returned **in this transaction, before this UPDATE**, when the handler changes (D5 「흐름을
-/// 고칠 때」); adding, removing and moving stages wait for the same cell.
+/// `PATCH …/projects/{project}/stages/{stage}` — the name, who takes it, 「끝나면」 and its place. A lead only:
+/// a member who could name themselves the reviewer would confirm their own work (D5 · D7). What stands on
+/// the stage is settled in this transaction, before the stage changes (D5 「흐름을 고칠 때」).
 pub async fn update_stage(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1665,23 +1958,308 @@ pub async fn update_stage(
     let project_id = path_uuid(&project, "invalid project id")?;
     let stage_id = path_uuid(&stage, "invalid stage id")?;
     let request = body(request, BAD_STAGE)?;
-    let name = request
-        .name
-        .as_deref()
-        .map(|raw| checked_name(raw, STAGE_NAME_MAX_CHARS))
-        .transpose()?;
-    let handler = request.handler.map(checked_handler).transpose()?;
-    let on_done = match request.on_done.as_deref() {
-        None => None,
-        Some("continue") => Some("continue"),
-        Some("ask") => Some("ask"),
-        Some(_) => return Err(ApiError::bad_request(BAD_STAGE)),
+    let edit = StageEdit {
+        name: request
+            .name
+            .as_deref()
+            .map(|raw| checked_name(raw, STAGE_NAME_MAX_CHARS))
+            .transpose()?,
+        handler: request.handler.map(checked_handler).transpose()?,
+        on_done: checked_on_done(request.on_done.as_deref())?,
+        position: request.position,
     };
-    if name.is_none() && handler.is_none() && on_done.is_none() {
+    if edit.name.is_none()
+        && edit.handler.is_none()
+        && edit.on_done.is_none()
+        && edit.position.is_none()
+    {
         return Err(ApiError::bad_request(BAD_STAGE));
     }
     settle_work_item_db(
         "projects.update_stage",
+        agent_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+            Box::pin(
+                async move { update_stage_in_tx(conn, caller, project_id, stage_id, edit).await },
+            )
+        })
+        .await,
+    )
+    .map(Json)
+}
+
+struct StageEdit {
+    name: Option<String>,
+    handler: Option<Handler>,
+    on_done: Option<&'static str>,
+    position: Option<i16>,
+}
+
+fn checked_on_done(raw: Option<&str>) -> Result<Option<&'static str>, ApiError> {
+    match raw {
+        None => Ok(None),
+        Some("continue") => Ok(Some("continue")),
+        Some("ask") => Ok(Some("ask")),
+        Some(_) => Err(ApiError::bad_request(BAD_STAGE)),
+    }
+}
+
+async fn update_stage_in_tx(
+    conn: &mut PgConnection,
+    caller: Caller,
+    project_id: Uuid,
+    stage_id: Uuid,
+    edit: StageEdit,
+) -> DbRejectable<ProjectDetailResponse> {
+    let (ws, me) = (caller.workspace_id, caller.member_id);
+    if let Err(refusal) = locked_project_in_tx(conn, caller, project_id, judge_lead).await? {
+        return Ok(Err(refusal));
+    }
+    let stages = load_stages_in_tx(conn, ws, project_id).await?;
+    let count = stages.len();
+    let Some(old) = stages.iter().find(|s| s.id == stage_id) else {
+        return Ok(Err(ApiError::not_found(STAGE_NOT_FOUND)));
+    };
+    if edit.position.is_some_and(|p| p < 1 || p as usize > count) {
+        return Ok(Err(ApiError::bad_request(BAD_STAGE)));
+    }
+    let handler = edit.handler.filter(|h| *h != old.handler);
+    if let Some(handler) = &handler {
+        let seats = seats_of_in_tx(conn, ws, project_id).await?;
+        if !handler.available(&seats) {
+            return Ok(Err(ApiError::bad_request(BAD_HANDLER)));
+        }
+    }
+    let to = edit.position.unwrap_or(old.position);
+    let mut fields = Vec::new();
+    if edit.name.as_ref().is_some_and(|n| *n != old.name) {
+        fields.push("name");
+    }
+    if handler.is_some() {
+        fields.push("handler");
+    }
+    if edit.on_done.is_some_and(|d| d != old.on_done) {
+        fields.push("on_done");
+    }
+    if to != old.position {
+        fields.push("position");
+    }
+    if fields.is_empty() {
+        return detail_in_tx(conn, ws, me, project_id).await;
+    }
+    let next = handler.as_ref().unwrap_or(&old.handler);
+
+    // ---- what stands here, before the stage changes ----
+    let changes_hands = next.is_person() != old.handler.is_person();
+    // Every stage it passes changes places with it. The database gives each of them a new `place_rev`, so
+    // the confirmations given there count no more, on open and on finished items (migration 323).
+    let passed = old.position.min(to)..=old.position.max(to);
+    let changes: Vec<(Uuid, StageChange)> = stages
+        .iter()
+        .filter_map(|s| match s.id == stage_id {
+            true if changes_hands => Some((s.id, StageChange::Gone)),
+            _ if to != old.position && passed.contains(&s.position) => {
+                Some((s.id, StageChange::Moved))
+            }
+            _ => None,
+        })
+        .collect();
+    let halted = halt_items_on_stages_in_tx(conn, ws, project_id, &changes, me).await?;
+    if changes_hands {
+        forget_choices_in_tx(conn, ws, stage_id).await?;
+    }
+
+    let columns = next.columns();
+    // One statement, so the deferrable unique position is checked once, at its end.
+    sqlx::query(
+        "UPDATE project_stage SET \
+                name = CASE WHEN id = $3 THEN COALESCE($4, name) ELSE name END, \
+                on_done = CASE WHEN id = $3 THEN COALESCE($5, on_done) ELSE on_done END, \
+                actor = CASE WHEN id <> $3 THEN actor WHEN $6 THEN 'person' ELSE 'agent' END, \
+                handler = CASE WHEN id = $3 THEN $7 ELSE handler END, \
+                agent_member_id = CASE WHEN id = $3 THEN $8 ELSE agent_member_id END, \
+                connection_owner_member_id = \
+                  CASE WHEN id = $3 THEN $9 ELSE connection_owner_member_id END, \
+                connection_tool = CASE WHEN id = $3 THEN $10 ELSE connection_tool END, \
+                reviewer_member_id = CASE WHEN id = $3 THEN $11 ELSE reviewer_member_id END, \
+                position = CASE WHEN id = $3 THEN $13 \
+                                WHEN $13 < $12 THEN position + 1 \
+                                ELSE position - 1 END, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND project_id = $2 AND removed_at IS NULL \
+            AND position BETWEEN LEAST($12, $13) AND GREATEST($12, $13)",
+    )
+    .bind(ws)
+    .bind(project_id)
+    .bind(stage_id)
+    .bind(&edit.name)
+    .bind(edit.on_done)
+    .bind(next.is_person())
+    .bind(columns.handler)
+    .bind(columns.agent)
+    .bind(columns.owner)
+    .bind(columns.tool)
+    .bind(columns.reviewer)
+    .bind(old.position)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+
+    // ---- and after it ----
+    let reopened = if handler.is_some() && next.is_person() && !changes_hands {
+        reopen_for_new_reviewer_in_tx(conn, ws, project_id, stage_id, me).await?
+    } else {
+        Vec::new()
+    };
+    if handler.is_some() && !next.is_person() && !changes_hands {
+        release_stage_in_tx(conn, ws, stage_id).await?;
+    }
+    audit_in_tx(
+        conn,
+        caller,
+        project_id,
+        "project.stage_updated",
+        None,
+        json!({
+            "stage_id": stage_id.to_string(),
+            "position": old.position,
+            "position_to": to,
+            "fields": fields,
+            "handler_from": old.handler.audit(),
+            "handler_to": next.audit(),
+            "halted": halted.len(),
+            "reopened": reopened.len(),
+        }),
+    )
+    .await?;
+    announce_items_in_tx(conn, ws, halted.iter().chain(&reopened)).await?;
+    detail_in_tx(conn, ws, me, project_id).await
+}
+
+/// The items a change of the flow touched, each to its people (D10).
+pub(crate) async fn announce_items_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    items: impl Iterator<Item = &Uuid>,
+) -> Result<(), DbError> {
+    let ids: Vec<Uuid> = items.copied().collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let numbers: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT id, number FROM work_item WHERE workspace_id = $1 AND id = ANY($2) ORDER BY number",
+    )
+    .bind(workspace_id)
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (id, number) in numbers {
+        emit_work_item_changed_frame_in_tx(conn, workspace_id, id, number).await?;
+    }
+    Ok(())
+}
+
+/// `POST …/projects/{project}/stages` → 201. An item already past the place of a new person stage meets it
+/// before it goes any further (D6).
+pub async fn create_stage(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, project)): Path<(String, String)>,
+    request: Result<Json<CreateProjectStageRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<ProjectDetailResponse>), ApiError> {
+    let caller = enter(&state, &principal, full, &workspace)?;
+    let project_id = path_uuid(&project, "invalid project id")?;
+    let request = body(request, BAD_STAGE)?;
+    let name = checked_name(&request.name, STAGE_NAME_MAX_CHARS)?;
+    let handler = checked_handler(request.handler)?;
+    let on_done = checked_on_done(request.on_done.as_deref())?.unwrap_or("continue");
+    let position = request.position;
+    let detail = settle_work_item_db(
+        "projects.create_stage",
+        agent_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+            Box::pin(async move {
+                let (ws, me) = (caller.workspace_id, caller.member_id);
+                if let Err(refusal) =
+                    locked_project_in_tx(conn, caller, project_id, judge_lead).await?
+                {
+                    return Ok(Err(refusal));
+                }
+                let count = load_stages_in_tx(conn, ws, project_id).await?.len();
+                if count >= MAX_PROJECT_STAGES {
+                    return Ok(Err(conflict(CODE_PROJECT_FULL, "too many stages")));
+                }
+                let at = position.unwrap_or(count as i16 + 1);
+                if at < 1 || at as usize > count + 1 {
+                    return Ok(Err(ApiError::bad_request(BAD_STAGE)));
+                }
+                let seats = seats_of_in_tx(conn, ws, project_id).await?;
+                if !handler.available(&seats) {
+                    return Ok(Err(ApiError::bad_request(BAD_HANDLER)));
+                }
+                sqlx::query(
+                    "UPDATE project_stage SET position = position + 1, updated_at = now() \
+                      WHERE workspace_id = $1 AND project_id = $2 AND removed_at IS NULL \
+                        AND position >= $3",
+                )
+                .bind(ws)
+                .bind(project_id)
+                .bind(at)
+                .execute(&mut *conn)
+                .await?;
+                let columns = handler.columns();
+                let id: Uuid = sqlx::query_scalar(
+                    "INSERT INTO project_stage \
+                       (workspace_id, project_id, position, name, actor, handler, agent_member_id, \
+                        connection_owner_member_id, connection_tool, reviewer_member_id, on_done) \
+                     VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN 'person' ELSE 'agent' END, \
+                             $6, $7, $8, $9, $10, $11) RETURNING id",
+                )
+                .bind(ws)
+                .bind(project_id)
+                .bind(at)
+                .bind(&name)
+                .bind(handler.is_person())
+                .bind(columns.handler)
+                .bind(columns.agent)
+                .bind(columns.owner)
+                .bind(columns.tool)
+                .bind(columns.reviewer)
+                .bind(on_done)
+                .fetch_one(&mut *conn)
+                .await?;
+                audit_in_tx(
+                    conn,
+                    caller,
+                    project_id,
+                    "project.stage_added",
+                    None,
+                    json!({
+                        "stage_id": id.to_string(),
+                        "position": at,
+                        "handler": handler.audit(),
+                    }),
+                )
+                .await?;
+                detail_in_tx(conn, ws, me, project_id).await
+            })
+        })
+        .await,
+    )?;
+    Ok((StatusCode::CREATED, Json(detail)))
+}
+
+/// `DELETE …/projects/{project}/stages/{stage}` → the flow without it. Its steps stay in every item's history.
+pub async fn remove_stage(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, project, stage)): Path<(String, String, String)>,
+) -> Result<Json<ProjectDetailResponse>, ApiError> {
+    let caller = enter(&state, &principal, full, &workspace)?;
+    let project_id = path_uuid(&project, "invalid project id")?;
+    let stage_id = path_uuid(&stage, "invalid stage id")?;
+    settle_work_item_db(
+        "projects.remove_stage",
         agent_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
             Box::pin(async move {
                 let (ws, me) = (caller.workspace_id, caller.member_id);
@@ -1691,79 +2269,118 @@ pub async fn update_stage(
                     return Ok(Err(refusal));
                 }
                 let stages = load_stages_in_tx(conn, ws, project_id).await?;
+                let count = stages.len();
                 let Some(old) = stages.into_iter().find(|s| s.id == stage_id) else {
                     return Ok(Err(ApiError::not_found(STAGE_NOT_FOUND)));
                 };
-                let handler = handler.filter(|h| *h != old.handler);
-                if let Some(handler) = &handler {
-                    let seats = seats_of_in_tx(conn, ws, project_id).await?;
-                    if !handler.available(&seats) {
-                        return Ok(Err(ApiError::bad_request(BAD_HANDLER)));
-                    }
+                if count == 1 {
+                    return Ok(Err(conflict(
+                        CODE_PROJECT_LAST_STAGE,
+                        "a project keeps at least one stage",
+                    )));
                 }
-                let mut fields = Vec::new();
-                if name.as_ref().is_some_and(|n| *n != old.name) {
-                    fields.push("name");
-                }
-                if handler.is_some() {
-                    fields.push("handler");
-                }
-                if on_done.is_some_and(|d| d != old.on_done) {
-                    fields.push("on_done");
-                }
-                if fields.is_empty() {
-                    return detail_in_tx(conn, ws, me, project_id).await;
-                }
-                let next = handler.as_ref().unwrap_or(&old.handler);
-                let (actor, kind, agent, owner, tool, reviewer) = match next {
-                    Handler::Agent(id) => ("agent", Some("agent"), Some(*id), None, None, None),
-                    Handler::Connection(owner, tool) => (
-                        "agent",
-                        Some("connection"),
-                        None,
-                        Some(*owner),
-                        Some(tool.as_str()),
-                        None,
-                    ),
-                    Handler::Any => ("agent", Some("any"), None, None, None, None),
-                    Handler::Person(id) => ("person", None, None, None, None, *id),
-                };
+                let gone = [(stage_id, StageChange::Gone)];
+                let halted = halt_items_on_stages_in_tx(conn, ws, project_id, &gone, me).await?;
+                forget_choices_in_tx(conn, ws, stage_id).await?;
                 sqlx::query(
-                    "UPDATE project_stage SET name = COALESCE($4, name), \
-                            on_done = COALESCE($5, on_done), actor = $6, handler = $7, \
-                            agent_member_id = $8, connection_owner_member_id = $9, \
-                            connection_tool = $10, reviewer_member_id = $11, updated_at = now() \
-                      WHERE workspace_id = $1 AND project_id = $2 AND id = $3",
+                    "UPDATE project_stage \
+                        SET position = CASE WHEN id = $3 THEN NULL ELSE position - 1 END, \
+                            removed_at = CASE WHEN id = $3 THEN now() END, updated_at = now() \
+                      WHERE workspace_id = $1 AND project_id = $2 AND removed_at IS NULL \
+                        AND position >= $4",
                 )
                 .bind(ws)
                 .bind(project_id)
                 .bind(stage_id)
-                .bind(&name)
-                .bind(on_done)
-                .bind(actor)
-                .bind(kind)
-                .bind(agent)
-                .bind(owner)
-                .bind(tool)
-                .bind(reviewer)
+                .bind(old.position)
                 .execute(&mut *conn)
                 .await?;
                 audit_in_tx(
                     conn,
                     caller,
                     project_id,
-                    "project.stage_updated",
+                    "project.stage_removed",
                     None,
                     json!({
                         "stage_id": stage_id.to_string(),
                         "position": old.position,
-                        "fields": fields,
-                        "handler_from": old.handler.audit(),
-                        "handler_to": next.audit(),
+                        "handler": old.handler.audit(),
+                        "halted": halted.len(),
                     }),
                 )
                 .await?;
+                announce_items_in_tx(conn, ws, halted.iter()).await?;
                 detail_in_tx(conn, ws, me, project_id).await
+            })
+        })
+        .await,
+    )
+    .map(Json)
+}
+
+/// `GET …/projects/{project}/stages/{stage}/impact`: how many items a change of this stage meets. Counts of
+/// the project's own items, for any person in it; never by person.
+pub async fn stage_impact(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, project, stage)): Path<(String, String, String)>,
+    query: Result<Query<StageImpactQuery>, QueryRejection>,
+) -> Result<Json<ProjectStageImpactResponse>, ApiError> {
+    let caller = enter(&state, &principal, full, &workspace)?;
+    let project_id = path_uuid(&project, "invalid project id")?;
+    let stage_id = path_uuid(&stage, "invalid stage id")?;
+    let Query(StageImpactQuery { position }) =
+        query.map_err(|_| ApiError::bad_request("invalid query"))?;
+    settle_work_item_db(
+        "projects.stage_impact",
+        agent_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+            Box::pin(async move {
+                let (ws, me) = (caller.workspace_id, caller.member_id);
+                if let Err(refusal) =
+                    judge_seen(visible_project_in_tx(conn, ws, me, project_id).await?)
+                {
+                    return Ok(Err(refusal));
+                }
+                let stages = load_stages_in_tx(conn, ws, project_id).await?;
+                let Some(stage) = stages.iter().find(|s| s.id == stage_id) else {
+                    return Ok(Err(ApiError::not_found(STAGE_NOT_FOUND)));
+                };
+                if position.is_some_and(|p| p < 1 || p as usize > stages.len()) {
+                    return Ok(Err(ApiError::bad_request(BAD_STAGE)));
+                }
+                let to = position.unwrap_or(stage.position);
+                // What `halt_items_on_stages_in_tx` stops, asked without changing anything.
+                let (standing, waiting, asking, ahead): (i64, i64, i64, i64) = sqlx::query_as(
+                    "SELECT count(*) FILTER (WHERE g.position BETWEEN $3 AND $4), \
+                            count(*) FILTER (WHERE g.position BETWEEN $3 AND $4 AND s.actor = 'person'), \
+                            count(*) FILTER (WHERE g.position BETWEEN $3 AND $4 AND w.halt = 'ask'), \
+                            count(*) FILTER (WHERE g.position < $3) \
+                       FROM work_item w \
+                       JOIN project_stage g ON g.workspace_id = w.workspace_id AND g.id = w.stage_id \
+                       LEFT JOIN work_item_step s \
+                         ON s.workspace_id = w.workspace_id AND s.work_item_id = w.id \
+                        AND s.ended_at IS NULL \
+                      WHERE w.workspace_id = $1 AND w.project_id = $2 AND w.state = 'open' \
+                        AND w.accepted_at IS NOT NULL",
+                )
+                .bind(ws)
+                .bind(project_id)
+                .bind(stage.position.min(to))
+                .bind(stage.position.max(to))
+                .fetch_one(&mut *conn)
+                .await?;
+                let stops = match position {
+                    None => standing,
+                    Some(to) if to == stage.position => 0,
+                    Some(_) => waiting + asking,
+                };
+                Ok(Ok(ProjectStageImpactResponse {
+                    standing,
+                    waiting,
+                    stops,
+                    ahead,
+                }))
             })
         })
         .await,

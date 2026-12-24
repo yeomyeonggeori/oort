@@ -21,7 +21,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {AccessibilityInfo, Animated, findNodeHandle, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, Animated, findNodeHandle, Keyboard, StyleSheet, View} from 'react-native';
 import {LiquidGlassAllowed} from '../design/glass';
 import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset';
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
@@ -35,7 +35,7 @@ import {ShellStripAnnouncer} from '../features/connection/ShellStripAnnouncer';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
-import {EdgeSwipeBack} from '../nav/EdgeSwipeBack';
+import {EdgeSwipeBack, useLayerTrack} from '../nav/EdgeSwipeBack';
 import {ShareSheetTouchShield} from '../lib/ShareSheetTouchShield';
 import {
   INITIAL_NAV,
@@ -78,14 +78,14 @@ import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/mode
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
 import SidebarScreen from '../screens/SidebarScreen';
+import {createHomeDock, HomeDockHost, HomeDockProvider} from './HomeDock';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
 import WorkItemsScreen from '../screens/WorkItemsScreen';
-import {WORK_ITEMS_LEDGER_ENABLED} from '@momo/core/features/workItems/model';
-import {workMenuEntry} from '../features/workItems/model';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
-import {workItemLayerShown} from '../features/workItemDetail/detailModel';
 import {SessionProvider, useSession} from '../session/useSession';
+import {QuickAskSheet} from '../features/quickAsk/QuickAskSheet';
+import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
 import {AiSheet} from './AiSheet';
 import {AskMacSheet} from './AskMacSheet';
 import {haptics} from '../lib/haptics';
@@ -97,8 +97,8 @@ import {NewMessageSheet} from './NewMessageSheet';
 import {PlusMenu, type PlusMenuItem} from './PlusMenu';
 import {
   Canvas,
+  BottomChrome,
   coveredProps,
-  ScrollFade,
   ShellBottomBar,
   TabBarClearanceProvider,
 } from './ShellChrome';
@@ -230,6 +230,15 @@ export function Shell({
   // + 가 여는 것: 메뉴, 또는 메뉴에서 고른 무거운 시트 하나. 한 번에 하나만 선다.
   const [create, setCreate] = useState<CreateStep>(initialCreate);
   const closeCreate = useCallback(() => setCreate(null), []);
+  // 하단 줄의 부르기 칸(#8125 · #8126)이 여는 「시키기」 시트.
+  const [asking, setAsking] = useState(false);
+  const closeAsk = useCallback(() => setAsking(false), []);
+  const openAsk = useCallback(() => {
+    Keyboard.dismiss();
+    setCreate(null);
+    setAsking(true);
+  }, []);
+  const summon = useSummonAgent(openAsk);
   // + 메뉴가 바깥 누름·escape로 실행 없이 닫히면 VoiceOver 초점을 + 로 되돌린다(#7514 IFS-4).
   const plusButtonRef = useRef<View>(null);
   const wasMenuOpenRef = useRef(false);
@@ -335,10 +344,16 @@ export function Shell({
     [],
   );
   // 탭 하나를 고른다. + 메뉴가 열려 있었다면 함께 접는다.
+  const coveredRef = useRef(false);
+  const [homeTap, setHomeTap] = useState(0);
+  const [homeDock] = useState(createHomeDock);
+  const atHome = nav.tab === 'home';
   const selectTab = useCallback((tab: Tab) => {
     setCreate(null);
+    // 홈에서 홈을 다시 누른 것이다. 대화 안의 하단 줄에서 누른 홈은 돌아가는 것이라 세지 않는다.
+    if (tab === 'home' && atHome && !coveredRef.current) setHomeTap(count => count + 1);
     dispatch({type: 'selectTab', tab});
-  }, []);
+  }, [atHome]);
   const onOpenAgentList = useCallback(
     () => dispatch({type: 'openAgentList'}),
     [],
@@ -402,6 +417,8 @@ export function Shell({
     () => dispatch({type: 'openWorkList'}),
     [],
   );
+  const onOpenMyWork = useCallback(() => dispatch({type: 'openMyWork'}), []);
+  const onOpenWorkItem = useCallback((number: number) => dispatch({type: 'openWorkItem', workItem: {number}}), []);
   const onOpenHostedList = useCallback(
     () => dispatch({type: 'openHostedList'}),
     [],
@@ -513,11 +530,12 @@ export function Shell({
     // 에이전트(그록봇)·팀 AI의 일은 코드 실행 호스트 없이도 생기므로, 이 문은 더 이상 호스트
     // 유무(`workConsoleAvailable`)로 접지 않는다(웹 사이드바 「작업」 줄과 같다). 호스트가
     // 필요한 것은 세션 상세(`openWorkSession`)뿐이고 그 문은 아래에서 그대로 접힌다.
-    // 업무 원장(#7268, ADR-0222 증보 H1): 표시가 켜지면 같은 줄이 「업무」가 되고 같은 층에 업무 목록이 선다.
+    // 「내 업무」는 여기 없다: 홈의 입구(`MyWorkEntry`)가 연다(#8202).
     items.push({
       key: 'work',
       icon: 'work',
-      ...workMenuEntry(WORK_ITEMS_LEDGER_ENABLED),
+      labelKey: 'sidebar.plus.work',
+      hintKey: 'sidebar.plus.workHint',
       onPress: () => {
         menuPickedRef.current = true;
         dispatch({type: 'openWorkList'});
@@ -533,6 +551,7 @@ export function Shell({
     nav.agent !== null ||
     nav.workList ||
     nav.workSession !== null ||
+    nav.myWork ||
     nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
@@ -542,6 +561,7 @@ export function Shell({
     nav.channelBrowse !== null ||
     nav.channelPreview !== null ||
     nav.teamMemoryGrants;
+  coveredRef.current = covered;
   // 설정 위에 다른 층이 얹히면(알림 입구 등) 설정은 더 이상 VoiceOver 의 모달 경계가 아니다.
   const settingsOnTop =
     nav.settings &&
@@ -550,6 +570,7 @@ export function Shell({
     nav.agent === null &&
     !nav.workList &&
     nav.workSession === null &&
+    !nav.myWork &&
     nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
@@ -565,6 +586,7 @@ export function Shell({
     nav.agent === null &&
     !nav.workList &&
     nav.workSession === null &&
+    !nav.myWork &&
     nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
@@ -580,6 +602,7 @@ export function Shell({
     nav.agent !== null ||
     nav.workList ||
     nav.workSession !== null ||
+    nav.myWork ||
     nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
@@ -611,6 +634,9 @@ export function Shell({
     }
     wasMenuOpenRef.current = menuOpen;
   }, [menuOpen, create, ai, covered, nav.tab]);
+
+  // 하단 줄이 대화 층을 따라 내려가고 올라온다(#8126).
+  const conversationTrack = useLayerTrack(nav.conversation !== null);
 
   const huddle = useOptionalHuddleCall();
   const [headerHeights, setHeaderHeights] = useState<Record<string, number>>({});
@@ -655,15 +681,19 @@ export function Shell({
       <TabBarClearanceProvider>
         <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
+            <HomeDockProvider value={homeDock}>
             <TopBandSurfaceScope surfaceId="tab:home">
               <SidebarScreen
                 active={nav.tab === 'home'}
+                visible={nav.tab === 'home' && !covered}
+                homeTap={homeTap}
                 openChannelId={nav.conversation?.channelId ?? null}
                 onOpenConversation={onOpenConversation}
                 onOpenSearch={onOpenSearch}
                 onOpenAgentList={onOpenAgentList}
                 onOpenChannelBrowse={onOpenChannelBrowse}
                 onOpenWorkList={onOpenWorkList}
+                onOpenMyWork={onOpenMyWork}
                 onOpenSettings={onOpenSettings}
                 onChannelLeft={onChannelLeft}
                 onDmLeftReceipt={setDmLeftReceipt}
@@ -673,6 +703,7 @@ export function Shell({
                 onDismissNotificationNotice={dismissCombinedNotificationNotice}
               />
             </TopBandSurfaceScope>
+            </HomeDockProvider>
           </TabPane>
           <TabPane active={nav.tab === 'inbox'}>
             <TopBandSurfaceScope surfaceId="tab:inbox">
@@ -703,7 +734,8 @@ export function Shell({
         </View>
       </TabBarClearanceProvider>
 
-      <ScrollFade />
+      <BottomChrome track={conversationTrack} over={nav.conversation !== null && !layerUnderConversation} covered={covered}>
+      <HomeDockHost dock={homeDock} active={nav.tab === 'home'} covered={covered} />
       <ShellBottomBar
         current={nav.tab}
         inboxCount={needsMe.total}
@@ -712,12 +744,14 @@ export function Shell({
         onPlus={() => setCreate(open => (open === 'menu' ? null : 'menu'))}
         plusOpen={create === 'menu'}
         plusRef={plusButtonRef}
+        summon={summon}
         covered={covered}
       />
+      </BottomChrome>
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는
           순간(행을 고른 순간)에는 이미 닫혀 있다. */}
       {create === 'menu' && !covered ? (
-        <PlusMenu items={plusItems} onClose={closeCreate} />
+        <PlusMenu items={plusItems} slots={summon === null ? 3 : 4} onClose={closeCreate} />
       ) : null}
 
       {/* 「설정」 — 홈 머리의 내 얼굴이 여는 전체 화면(#4457). 층 중 가장 아래라 다른 층보다 먼저
@@ -753,29 +787,19 @@ export function Shell({
         <EdgeSwipeBack
           // 목록이 **맨 위**일 때만 모달 경계다. 시트의 「#채널에서 보기」는 세션 없이 대화를 이 목록 위에 열고, 그 대화의 작성자
           // 얼굴은 에이전트 상세를 연다 — 그때도 목록이 모달이면 iOS 는 형제인 위 층을 통째로 낭독에서 뺀다(#5546).
-          // 업무 상세(#7267)가 목록 위에 서면 목록은 경계가 아니다 — 아니면 iOS 가 위의 상세를 낭독에서 뺀다.
-          accessibilityViewIsModal={nav.workList && nav.workSession === null && nav.workItem === null && nav.agent === null && nav.conversation === null}
+          accessibilityViewIsModal={nav.workList && nav.workSession === null && nav.agent === null && nav.conversation === null}
           style={[styles.overlay, !nav.workList && styles.hidden]}
           onBack={onBack}
           testID="work-list-pane">
           <TopBandSurfaceScope surfaceId="layer:workList">
             {/* ADR-0202 D6: 결과 중심 「작업」 한 화면(내 것 / 팀 전체). 옛 팀 보드 판
                 (`TeamBoardScreen`)은 코드로 남는다. */}
-            {WORK_ITEMS_LEDGER_ENABLED ? (
-              <WorkItemsScreen
-                active={nav.workList && nav.workSession === null && nav.workItem === null}
-                onOpenConversation={onOpenConversation}
-                onSearch={() => dispatch({type: 'openSearch'})}
-                onBack={onBack}
-              />
-            ) : (
-              <WorkJobsScreen
-                active={nav.workList && nav.workSession === null && nav.workItem === null}
-                onOpenConversation={onOpenConversation}
-                onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
-                onBack={onBack}
-              />
-            )}
+            <WorkJobsScreen
+              active={nav.workList && nav.workSession === null}
+              onOpenConversation={onOpenConversation}
+              onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
+              onBack={onBack}
+            />
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
@@ -842,15 +866,31 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {/* 업무 상세(#7267). 원장 표시가 켜질 때만 선다 — 꺼져 있으면 이 층을 여는 길도 없다. */}
-      {workItemLayerShown(nav, WORK_ITEMS_LEDGER_ENABLED) && nav.workItem ? (
+      {/* 「내 업무」와 그 업무 하나(#8202). 바닥은 탭 판과 같은 그라데이션이다. 목록은 상세 밑에 마운트된 채 남아 스크롤 자리를 지키고,
+          상세가 위에 서면 모달 경계가 아니다 — 아니면 iOS 가 위의 상세를 낭독에서 뺀다. */}
+      {nav.myWork ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={nav.workItem === null && nav.conversation === null}
+          style={styles.overlay}
+          onBack={onBack}
+          testID="my-work-pane">
+          <TopBandSurfaceScope surfaceId="layer:myWork">
+            <Canvas>
+              <WorkItemsScreen active={nav.workItem === null && nav.conversation === null} onBack={onBack} onOpenItem={onOpenWorkItem} />
+            </Canvas>
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+      {nav.workItem ? (
         <EdgeSwipeBack
           accessibilityViewIsModal={nav.conversation === null}
           style={styles.overlay}
           onBack={onBack}
           testID="work-item-pane">
           <TopBandSurfaceScope surfaceId="layer:workItem">
-            <WorkItemDetailScreen active={nav.conversation === null} number={nav.workItem.number} onBack={onBack} />
+            <Canvas>
+              <WorkItemDetailScreen key={nav.workItem.number} active={nav.conversation === null} number={nav.workItem.number} onBack={onBack} />
+            </Canvas>
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
@@ -1047,6 +1087,7 @@ export function Shell({
             nav.conversation.liveActivityRun !== undefined
           }
           enterKey={nav.conversation.channelId}
+          track={conversationTrack}
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
             <ConversationScreen
@@ -1075,6 +1116,7 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
+      {asking ? <QuickAskSheet onOpenConversation={onOpenConversation} onClose={closeAsk} /> : null}
       {create === 'dm' ? (
         <NewMessageSheet
           onOpenConversation={onOpenConversation}
@@ -1156,7 +1198,7 @@ export function Shell({
       />
       {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 올린다(#4937). 셸이 한가할 때만(층·다른 시트가 없을 때) 선다. */}
       <ReleaseNotesLaunchHost
-        idle={!covered && create === null && !ai && !askMac && delegate === null}
+        idle={!covered && create === null && !asking && !ai && !askMac && delegate === null}
         onOpenDetails={onOpenReleaseNotes}
       />
     </Canvas>
@@ -1183,6 +1225,7 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.hosted !== null) return nav.hosted.kind === 'detail' ? 'layer:hostedDetail' : 'layer:hostedList';
   if (nav.workSession !== null) return 'layer:workSession';
   if (nav.workItem !== null) return 'layer:workItem';
+  if (nav.myWork) return 'layer:myWork';
   if (nav.agent !== null) return 'layer:agent';
   if (nav.agentList) return 'layer:agentList';
   if (nav.workList) return 'layer:workList';

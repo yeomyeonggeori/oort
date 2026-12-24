@@ -16,6 +16,7 @@ import { AiMemoryPane } from "./AiMemoryPane";
 
 const mocks = vi.hoisted(() => ({
   getMemoryNotice: vi.fn(),
+  listMemoryItems: vi.fn(),
   fetchProviderLink: vi.fn(),
   memoryProvided: true,
 }));
@@ -23,7 +24,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@momo/core/features/memory/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/memory/api")>()),
   getMemoryNotice: (...args: unknown[]) => mocks.getMemoryNotice(...args),
+  listMemoryItems: (...args: unknown[]) => mocks.listMemoryItems(...args),
+  // 주제 읽기는 서버가 처음에 꺼 둔다(`MEMORY_TOPIC_READ_ENABLED`): 길이 없다(404). 켠 서버는 `MemoryByChannel.test.tsx`가 잰다.
+  readWorkspaceMemoryTopicsPage: async () => {
+    throw new ApiError(404, "not found");
+  },
 }));
+vi.mock("@/features/workspace/useWorkspace", () => ({ useChannels: () => ({ groups: { channels: [], dms: [] } }) }));
+vi.mock("@/features/channels/useChannelArchive", () => ({ useArchivedChannels: () => ({ channels: [], pending: false }) }));
 
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/settings/api")>()),
@@ -103,6 +111,8 @@ let host: HTMLElement | null = null;
 beforeEach(() => {
   mocks.memoryProvided = true;
   mocks.getMemoryNotice.mockReset();
+  mocks.listMemoryItems.mockReset();
+  mocks.listMemoryItems.mockResolvedValue({ items: [] });
   mocks.fetchProviderLink.mockReset();
   mocks.fetchProviderLink.mockResolvedValue(OPERATOR_LINK);
 });
@@ -131,7 +141,7 @@ function mountPane(options: { offline?: boolean; locale?: AppLocale } = {}): HTM
           createElement(
             MemoryRouter,
             { initialEntries: ["/ai/memory"] },
-            createElement(AiMemoryPane, { offline: options.offline ?? false, workspaceId: WS })
+            createElement(AiMemoryPane, { offline: options.offline ?? false, workspaceId: WS, memberId: "00000000-0000-7000-8000-000000000101" })
           )
         ),
       })
@@ -189,7 +199,8 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
     );
     expect(resetButtons).toHaveLength(0);
 
-    // 무엇이 기억되나 네 줄
+    // 아직 기억이 없으면 무엇이 기억되나 네 줄
+    await waitFor(() => expect(el.querySelector('[data-testid="ai-memory-what-list"]')).not.toBeNull());
     const whatItems = [...el.querySelectorAll('[data-testid="ai-memory-what-list"] li')].map(
       (li) => li.textContent
     );
@@ -324,7 +335,7 @@ describe("AI 화면 「기억」 구획 (시안 10 H5)", () => {
     expect(slot?.tagName).toBe("SPAN");
     expect(slot?.getAttribute("aria-hidden")).toBe("true");
     expect(slot?.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(["invisible", "pointer-events-none", "h-control-sm", "shrink-0"])
+      expect.arrayContaining(["invisible", "pointer-events-none", "h-control", "shrink-0"])
     );
 
     act(() => {

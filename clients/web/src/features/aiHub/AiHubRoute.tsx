@@ -98,7 +98,7 @@ export function AiHubRoute() {
       >
         <div
           data-testid="ai-hub-title-row"
-          className="flex min-h-control-sm min-w-0 items-center justify-between gap-2"
+          className="flex min-h-control min-w-0 items-center justify-between gap-2"
         >
           <div className="flex min-w-0 items-center gap-2">
             <SidebarDrawerToggle />
@@ -159,7 +159,7 @@ export function AiHubRoute() {
             {memoryAvailable ? (
               <Route
                 path="memory"
-                element={<AiMemoryPane offline={offline} workspaceId={workspaceId} />}
+                element={<AiMemoryPane offline={offline} workspaceId={workspaceId} memberId={session.member.id} />}
               />
             ) : null}
             <Route path="*" element={<AiHubOverview />} />

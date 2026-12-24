@@ -84,6 +84,10 @@
 pub mod a2a;
 pub mod agent_picture;
 pub mod anthropic;
+/// The notifier's own approval expiry sweep, compiled into this process too (#8197): one source, so an
+/// approval settles the same way whoever gets to it. See [`AgentWorker::expire_overdue_approvals_once`].
+#[path = "../../momo-notifier/src/approval_sweep.rs"]
+pub mod approval_sweep;
 pub mod attachment_image;
 mod attachment_lockdown;
 pub mod attachment_text;
@@ -151,18 +155,19 @@ use momo_agent::{
     HOSTED_SKIP_NOTICE_THROTTLED_ACTION, HOSTED_SKIP_NOTICE_THROTTLE_SECONDS,
 };
 use momo_agent::{
-    approval_reason, consume_run_step_in_tx, create_agent_run_in_tx, finish_run_in_tx,
-    load_agent_resume_context_in_tx, lock_gateway_run_in_tx, mark_run_started_in_tx,
-    park_run_for_approval_in_tx, record_run_usage_in_tx, welcome_run_input, GatewayRunSnapshot,
-    NewAgentRun, RunStatus, RunTrigger, RunUsageReport, WelcomeKind, AUDIT_APPROVAL_REQUESTED,
-    PROVIDER_REQUIRED_BODY, WELCOME_AUDIT_PROVIDER_REQUIRED, WELCOME_AUDIT_SCHEMA,
+    approval_reason, chain_origin_in_tx, consume_run_step_in_tx, create_agent_run_in_tx,
+    finish_run_in_tx, load_agent_resume_context_in_tx, lock_gateway_run_in_tx,
+    mark_run_started_in_tx, park_run_for_approval_in_tx, record_run_usage_in_tx, welcome_run_input,
+    FirstPerson, GatewayRunSnapshot, NewAgentRun, RunStatus, RunTrigger, RunUsageReport,
+    WelcomeKind, AUDIT_APPROVAL_REQUESTED, PROVIDER_REQUIRED_BODY, WELCOME_AUDIT_PROVIDER_REQUIRED,
+    WELCOME_AUDIT_SCHEMA,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::postgres::PgListener;
 use momo_db::sqlx::Row as _;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
-    agent_context_window_for_member_in_tx, patch_message_props_in_tx, send_message_in_tx,
+    agent_context_window_for_chain_in_tx, patch_message_props_in_tx, send_message_in_tx,
     send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, EditedFrameRefs,
     MessageType, NewMessage, StreamCloseOutcome, StreamEdit, STREAM_PROPS_KEY,
 };
@@ -386,6 +391,8 @@ fn redact_url_userinfo(text: &str) -> String {
     out
 }
 
+/// How long past its deadline an approval waits for a notifier before this process closes it (#8197).
+const APPROVAL_EXPIRY_GRACE_SECONDS: i64 = 60;
 /// Short-TTL poll interval before checking `provider_link.updated_at` again.
 const PROVIDER_LINK_CACHE_TTL: Duration = Duration::from_millis(2_000);
 
@@ -2092,6 +2099,7 @@ impl AgentWorker {
                     &mut payload,
                     locked_channel_id,
                     locked_agent_member_id,
+                    run_id,
                     quoted_message_id,
                 )
                 .await
@@ -2121,12 +2129,12 @@ impl AgentWorker {
             }
         }
 
-        // #4820 C2b 2부 — the hosted expression door. A photo turn of the co-hosted Hermes (not a welcome,
-        // not a resume) is decided here, **before** anything costs: first the operator's strict-media
-        // attestation (3부: absent, the door is shut and this is an ordinary turn — the `NotAPhotoTurn` arm,
-        // not even a photo lookup), then the run's state, the requester and the agent's ceiling of waiting
+        // #4820 C2b 2부 — the hosted expression door. A photo turn of the co-hosted Hermes, or a person's
+        // words-only 「만들기」 request to it (#8136, ADR-0218 §22) — not a welcome, not a resume — is decided
+        // here, **before** anything costs: first the operator's strict-media attestation (3부: absent, the door is shut and this is an ordinary turn — the `Ordinary` arm,
+        // not even a photo or marker lookup), then the run's state, the requester and the agent's ceiling of waiting
         // cards (#4829's cheap refusals), and a refusal ends the turn without a model call.
-        // Every other turn takes the `NotAPhotoTurn` arm and is untouched.
+        // Every other turn takes the `Ordinary` arm and is untouched.
         let door_turn = if cohosted_pin
             && !payload.is_welcome()
             && !payload.is_resume()
@@ -2136,7 +2144,7 @@ impl AgentWorker {
                 .hosted_door_open(&job, &payload, run_id, &transport.endpoint)
                 .await
             {
-                hosted_door::DoorOpen::NotAPhotoTurn => None,
+                hosted_door::DoorOpen::Ordinary => None,
                 hosted_door::DoorOpen::Turn(turn) => Some(turn),
                 hosted_door::DoorOpen::Settled(settlement) => return settlement,
             }
@@ -2249,8 +2257,7 @@ impl AgentWorker {
                 cite_seq: momo_agent::memory_suggest::is_offered(&momo_tools),
                 self_media: self_media_line.as_deref(),
                 // #4820 C2b 2부 (G6): the door's instruction rides a door turn and no other.
-                hosted_expression: door_turn
-                    .map(|_| momo_workspace_actions::hosted_expression::DIRECTIVE),
+                hosted_expression: door_turn.map(hosted_door::DoorTurn::directive),
                 memory: served_memory.block.as_deref(),
             },
             self.config.max_context_chars,
@@ -2780,10 +2787,10 @@ impl AgentWorker {
                             reason,
                             "provider call failed under live key failover policy"
                         );
-                        if door_turn.is_some() {
+                        if let Some(turn) = door_turn {
                             if let Some(settlement) = self
                                 .hosted_door_provider_failed(
-                                    &job, &payload, run_id, &error, &reason, &endpoint,
+                                    turn, &job, &payload, run_id, &error, &reason, &endpoint,
                                 )
                                 .await
                             {
@@ -3036,9 +3043,10 @@ impl AgentWorker {
                         // #4820 C2b review (High-1, Medium-2): a door turn's over-long answer and its
                         // deadline are the door's to settle (a closed card, a capped number of attempts);
                         // every other failure — of a door turn or of any other — is settled below as ever.
-                        if door_turn.is_some() {
+                        if let Some(turn) = door_turn {
                             if let Some(settlement) = self
                                 .hosted_door_provider_failed(
+                                    turn,
                                     &job,
                                     &payload,
                                     run_id,
@@ -3573,8 +3581,9 @@ impl AgentWorker {
         // `RESPONSE_BODY_MAX_BYTES` (12 MiB) to get here, so that limit always comes first and this cut
         // cannot be ordered before it; the message write (`insert_message_in_tx`, `message.body`) has no
         // limit of its own — so the cut is before the only write that could carry the picture.
-        let answer_text = if door_turn.is_some() {
+        let answer_text = if let Some(door_turn) = door_turn {
             match Box::pin(self.hosted_door_land(
+                door_turn,
                 &job,
                 &payload,
                 run_id,
@@ -4422,7 +4431,7 @@ impl AgentWorker {
     /// copy across an approval wait. This method rebuilds them **now** with
     /// the exact same rules a first-turn `publish` job uses:
     ///
-    /// 1. [`agent_context_window_for_member_in_tx`] — same thread-first window,
+    /// 1. [`agent_context_window_for_chain_in_tx`] — same thread-first window,
     ///    `context_max_messages` limit, deleted-message exclusion, DM history
     ///    floor, and 2,000-char body cap;
     /// 2. [`load_agent_resume_context_in_tx`] — same effective system prompt
@@ -4437,6 +4446,7 @@ impl AgentWorker {
         payload: &mut AgentJobPayload,
         locked_channel_id: Uuid,
         locked_agent_member_id: Uuid,
+        run_id: Uuid,
         trigger_message_id: Option<Uuid>,
     ) -> Result<read_floor::ReadFloorSnapshot, DbError> {
         // #7398: use the locked `agent_run` row's channel, agent and trigger rather than trusting
@@ -4452,14 +4462,25 @@ impl AgentWorker {
 
         let (window, agent_ctx) = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let window = agent_context_window_for_member_in_tx(
-                    conn,
-                    channel_id,
-                    anchor_id,
-                    context_max_messages,
-                    Some(agent_member_id),
-                )
-                .await?;
+                // ADR-0222 증보 N4 (#8096): the start of the person who began this chain counts too,
+                // for a delegated run and for a root with no trigger message (「맡기기」). When the
+                // server cannot tell who that is, no earlier conversation is read.
+                let first_person = chain_origin_in_tx(conn, workspace_id, run_id)
+                    .await?
+                    .first_person;
+                let window = if matches!(first_person, FirstPerson::Unknown { .. }) {
+                    Vec::new()
+                } else {
+                    agent_context_window_for_chain_in_tx(
+                        conn,
+                        channel_id,
+                        anchor_id,
+                        context_max_messages,
+                        Some(agent_member_id),
+                        first_person.member_id(),
+                    )
+                    .await?
+                };
                 let agent_ctx =
                     load_agent_resume_context_in_tx(conn, workspace_id, agent_member_id).await?;
                 Ok((window, agent_ctx))
@@ -4647,6 +4668,7 @@ impl AgentWorker {
         let shared_runner_allowed_models = self.config.shared_runner_allowed_models.clone();
         let access_layer_enabled = self.config.channel_access_layer_enabled;
         let payload_is_signal = payload.is_signal();
+        let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
 
         let commit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -4755,6 +4777,21 @@ impl AgentWorker {
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_READ_TIER_NARROWED));
                 }
 
+                // ADR-0240 D2: …and to a conversation of two only, still, as it is posted.
+                if icon_card
+                    && !momo_messaging::is_one_to_one_in_tx(conn, workspace_id, channel_id).await?
+                {
+                    close_ineligible_resume_run_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                        channel_id,
+                        agent_member_id,
+                    )
+                    .await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
+                }
+
                 let is_signal_commit = payload_is_signal
                     || momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, run_id).await?;
                 let signal_thread_root = if is_signal_commit {
@@ -4837,56 +4874,60 @@ impl AgentWorker {
                 // before (`root_id` is `None`, so nothing is bumped); for one inside a
                 // thread it is what makes the root's 「답글 N개」 and `thread.updated`
                 // move with the reply.
-                let sent = send_thread_notice_in_tx(
-                    conn,
-                    workspace_id,
-                    NewMessage {
-                        channel_id,
-                        author_member_id: agent_member_id,
-                        message_type: MessageType::Text,
-                        body,
-                        props,
-                        // The thread the answer belongs in — the request's own thread
-                        // (#4622), or a new thread under the request at a channel's top level
-                        // (#4646). Swift answered inside the trigger's thread; B5.1 could not,
-                        // because momo-messaging exposed no reader for a message's own root and
-                        // this crate owns no message SQL. The locked run row now carries the
-                        // place (`GatewayRunSnapshot::trigger_root_id`, `momo_agent::answer_place_root`),
-                        // read once with the trigger and shared with the streamed opening write —
-                        // which has already created this message when the turn streamed, so the
-                        // two must agree. `None` — the main flow, quoting — only in a 1:1 DM.
-                        root_id: signal_thread_root.or(snapshot.trigger_root_id),
-                        // ADR-0148 규칙 6 — agent = member, no branch. "This
-                        // answers that message" is the one thing an agent turn
-                        // always means, and `reply_to_id` is the column the
-                        // schema kept for it; `props.trigger_message_id` has
-                        // been carrying the same fact in a place only this
-                        // worker and its tests ever read.
-                        //
-                        // Taken from the **locked run row**, not from the job
-                        // payload: the run row is the durable record, it is
-                        // already locked in this transaction, and it is the only
-                        // source that survives a resume (`resume_job_payload`
-                        // writes no trigger, so a payload read would silently
-                        // stop quoting after every approval). `None` when the
-                        // run was raised by nobody — a work run has no utterance
-                        // to point at, and inventing one would be worse than
-                        // pointing at nothing.
-                        //
-                        // Quoting, not threading — in a 1:1 DM: the answer stays in the main
-                        // flow with the question attached. Everywhere else it carries both
-                        // columns (규칙 1: belonging and aim are not one spelling): the thread it
-                        // belongs to, the message it answers. At a channel's top level those two
-                        // are the same message, and the client does not draw a quote that points
-                        // at the thread's own root (#5381).
-                        reply_to_id: snapshot.trigger_message_id,
-                        client_msg_id: Some(run_id),
-                        run_id: Some(run_id),
-                        hlc_ts: None,
-                        hlc_count: None,
-                    },
-                )
-                .await?;
+                let answer = NewMessage {
+                    channel_id,
+                    author_member_id: agent_member_id,
+                    message_type: MessageType::Text,
+                    body,
+                    props,
+                    // The thread the answer belongs in — the request's own thread
+                    // (#4622), or a new thread under the request at a channel's top level
+                    // (#4646). Swift answered inside the trigger's thread; B5.1 could not,
+                    // because momo-messaging exposed no reader for a message's own root and
+                    // this crate owns no message SQL. The locked run row now carries the
+                    // place (`GatewayRunSnapshot::trigger_root_id`, `momo_agent::answer_place_root`),
+                    // read once with the trigger and shared with the streamed opening write —
+                    // which has already created this message when the turn streamed, so the
+                    // two must agree. `None` — the main flow, quoting — only in a 1:1 DM.
+                    root_id: signal_thread_root.or(snapshot.trigger_root_id),
+                    // ADR-0148 규칙 6 — agent = member, no branch. "This
+                    // answers that message" is the one thing an agent turn
+                    // always means, and `reply_to_id` is the column the
+                    // schema kept for it; `props.trigger_message_id` has
+                    // been carrying the same fact in a place only this
+                    // worker and its tests ever read.
+                    //
+                    // Taken from the **locked run row**, not from the job
+                    // payload: the run row is the durable record, it is
+                    // already locked in this transaction, and it is the only
+                    // source that survives a resume (`resume_job_payload`
+                    // writes no trigger, so a payload read would silently
+                    // stop quoting after every approval). `None` when the
+                    // run was raised by nobody — a work run has no utterance
+                    // to point at, and inventing one would be worse than
+                    // pointing at nothing.
+                    //
+                    // Quoting, not threading — in a 1:1 DM: the answer stays in the main
+                    // flow with the question attached. Everywhere else it carries both
+                    // columns (규칙 1: belonging and aim are not one spelling): the thread it
+                    // belongs to, the message it answers. At a channel's top level those two
+                    // are the same message, and the client does not draw a quote that points
+                    // at the thread's own root (#5381).
+                    reply_to_id: snapshot.trigger_message_id,
+                    client_msg_id: Some(run_id),
+                    run_id: Some(run_id),
+                    hlc_ts: None,
+                    hlc_count: None,
+                };
+                // ADR-0240 D4 (#8158): app icon candidates go up with the pictures this run wrote, or as the plain
+                // sentence that says they could not.
+                let sent = if icon_card {
+                    agent_picture::send_answer_with_run_pictures_in_tx(conn, workspace_id, answer)
+                        .await?
+                        .sent
+                } else {
+                    send_thread_notice_in_tx(conn, workspace_id, answer).await?
+                };
 
                 // #1454 — how the card's keys reach a **streamed** answer.
                 //
@@ -7936,6 +7977,63 @@ impl AgentWorker {
         Ok(update)
     }
 
+    /// Close the approvals whose deadline passed and that nobody closed (#8197): approval, run and card in
+    /// one transaction, a person's decision at the same moment winning or losing whole. What the card
+    /// offered goes with it, by the decision route's own code: pictures, the agent's words, a staged avatar.
+    ///
+    /// The notifier does this within a second of the deadline. The base self-hosted stack runs **no
+    /// notifier** (it belongs to the push overlay), and there a card nobody answered stayed `pending` with
+    /// its run parked for good. This process is in every installation that has agents, so it stands in,
+    /// [`APPROVAL_EXPIRY_GRACE_SECONDS`] late: where a notifier runs there is nothing left to do.
+    pub async fn expire_overdue_approvals_once(
+        &self,
+    ) -> Result<approval_sweep::ApprovalSweepStats, DbError> {
+        approval_sweep::sweep_approvals_overdue_by(
+            &self.pool,
+            self.config.claim_batch_size,
+            APPROVAL_EXPIRY_GRACE_SECONDS,
+            |conn, approval| {
+                Box::pin(momo_workspace_actions::closed_card::reclaim_in_tx(
+                    conn,
+                    approval,
+                    momo_expressions::set::Retire::Expired,
+                ))
+            },
+        )
+        .await
+    }
+
+    async fn run_approval_expiry_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(Duration::from_secs(60));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                _ = stop.wait_for(|stopped| *stopped) => return,
+                _ = ticker.tick() => {}
+            }
+            if let Err(error) = self.expire_overdue_approvals_once().await {
+                tracing::warn!(error = %error, "approval expiry stand-in sweep failed");
+            }
+        }
+    }
+
+    /// [`Self::close_shut_drawing_doors_once`] until it has been done once (ADR-0240 D1): what an agent did behind a door
+    /// that is now shut must not go on being said.
+    async fn close_shut_drawing_doors(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        loop {
+            match self.close_shut_drawing_doors_once().await {
+                Ok(_) => return,
+                Err(error) => {
+                    tracing::warn!(error = %error, "closing the drawing signal of a shut door failed");
+                }
+            }
+            tokio::select! {
+                _ = stop.wait_for(|stopped| *stopped) => return,
+                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+            }
+        }
+    }
+
     async fn run_heartbeat_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
         let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -7971,6 +8069,8 @@ impl AgentWorker {
         tokio::join!(
             jobs,
             self.run_heartbeat_loop(stop_rx.clone()),
+            self.run_approval_expiry_loop(stop_rx.clone()),
+            self.close_shut_drawing_doors(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_read_scope_retention_loop(stop_rx.clone()),

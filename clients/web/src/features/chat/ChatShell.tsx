@@ -110,6 +110,7 @@ import { RequestCardAsksProvider } from "@/features/agents/RequestCards";
 import { HumanPresenceLabel } from "@/features/presence/HumanPresence";
 import type { WorkScope } from "@momo/core/features/work/workSessionModel";
 import { useTimeline } from "@/features/timeline/useTimeline";
+import { useTalkChrome } from "@/features/timeline/talkInsets";
 import { EditRequestContext, useEditRequestChannel } from "@/features/timeline/editRequest";
 import { lastEditableMessage } from "@momo/core/features/timeline/model";
 import { useTypingReceive } from "@/features/chat/useTyping";
@@ -131,6 +132,7 @@ import {
   ChannelMemberPanel,
   type ChannelMemberListStatus,
 } from "@/features/channels/ChannelContextControls";
+import { ArchivedChannelFoot } from "@/features/channels/ArchivedChannel";
 import { IconButton } from "@/design/ui/icon-button";
 import {
   CHANNEL_HEADER_GROUP_CLASS,
@@ -213,13 +215,13 @@ export function canAddChannelMemberNow(
   return canCreateChannelNow(rosterSettled, role);
 }
 
-/** 채널 목록이 오기 전 머리 아이콘 단추(34px · size-icon-button)의 자리를 미리 잡는다(#5913). */
+/** 채널 목록이 오기 전 머리 아이콘 단추(34px, 넓은 창 40px)의 자리를 미리 잡는다(#5913). 빈 자리라 유리는 입히지 않는다. */
 function HeaderIconSlot({ testId }: { testId: string }) {
   return (
     <span
       aria-hidden="true"
       data-testid={testId}
-      className="flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent"
+      className="head-slot flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent"
     />
   );
 }
@@ -263,7 +265,8 @@ function isOneToOneDm(channel: { memberIds?: string[]; dmKey?: string }, selfMem
   );
 }
 
-export function ChatShell() {
+/** `archivedChannel` 은 주소가 연 채널이 보관된 것일 때 길(`ChannelRoute`)이 찾아 준 그 채널이다(#8100). 채널 목록에는 없다. */
+export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {}) {
   const formatMessage = useFormatMessage();
   const { session, workspaceId, realtime, connStatus } = useSession();
   const isOffline = useOffline();
@@ -328,11 +331,13 @@ export function ChatShell() {
     () =>
       rawChannelId === null
         ? null
-        : [...channelsQuery.groups.channels, ...channelsQuery.groups.dms].find(
+        : [...channelsQuery.groups.channels, ...channelsQuery.groups.dms, ...(archivedChannel ? [archivedChannel] : [])].find(
             (c) => uuidEq(c.id, rawChannelId)
           ) ?? null,
-    [channelsQuery.groups, rawChannelId]
+    [channelsQuery.groups, archivedChannel, rawChannelId]
   );
+  // 보관된 채널은 읽기만 한다(ADR-0229 R22, #8100). 서버도 새 글 · 답글 · 반응 · 고치기를 409로 거절한다.
+  const archived = channel?.archivedAtMs !== undefined;
   const listedChannelId = useMemo(
     () =>
       rawChannelId === null
@@ -962,6 +967,15 @@ export function ChatShell() {
    * 「없다」일 때만 그 문장을 말한다.
    */
   const timelineJump = useRef<TimelineJump | null>(null);
+  // 이 대화에 들어온 까닭인 글(#8183). 목록이 첫 줄을 그리기 **전에** 알아야 바닥으로 갔다가 되돌아오지 않는다: 주소는 읽자마자 지우고 상태로
+  // 옮기므로(위) 그 렌더에는 주소에서, 그 뒤에는 상태에서 읽는다.
+  const entryMsg = anchorThread === null ? (anchorMsg ?? (anchorSeq === null ? urlAnchorForChannel(urlAnchor, channelId)?.msg : null) ?? null) : null;
+  const entrySeq = anchorThread === null ? (anchorSeq ?? (anchorMsg === null ? urlAnchorForChannel(urlAnchor, channelId)?.seq : null) ?? null) : null;
+  const entryAnchor = useMemo(() => {
+    if (entryMsg !== null) return { messageId: entryMsg };
+    const seq = entrySeq === null || entrySeq === "" ? Number.NaN : Number(entrySeq);
+    return Number.isFinite(seq) ? { seq } : null;
+  }, [entryMsg, entrySeq]);
 
   // 앵커를 끝내 못 찾았다 (goal B12 R1 High-3).
   //
@@ -1131,6 +1145,7 @@ export function ChatShell() {
   // AND hides the subtree from assistive tech), so it is what this uses, driven
   // from the same 900px breakpoint the stylesheet uses so the two cannot drift.
   const coveredRef = useRef<HTMLDivElement>(null);
+  useTalkChrome(coveredRef);
   // 첫 렌더에서 이미 답을 알고 시작한다 (`useIsMobileShell`과 같은 이유): `false`로
   // 시작해 효과에서 고치면 서랍이 이미 표면을 덮은 한 프레임 동안 덮인 컨트롤이
   // 탭 순서에 남는다. 그 한 프레임이 바로 이 장치가 막으려는 것이다.
@@ -1505,7 +1520,7 @@ export function ChatShell() {
         <HeaderGroupIconSlot testId="channel-search-slot" />
       ) : null;
     const members =
-      stressCount === 0 && channel && channel.kind !== "dm" ? (
+      stressCount === 0 && channel && channel.kind !== "dm" && !archived ? (
         <ChannelMemberPanel
           channelId={channel.id}
           channelName={channel.name ?? label}
@@ -1622,7 +1637,7 @@ export function ChatShell() {
       return (
         <>
           {vessel}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="channel-head-gap flex shrink-0 items-center">
             {huddleOutsideGroup}
             {menu}
           </div>
@@ -1630,7 +1645,7 @@ export function ChatShell() {
       );
     }
     return (
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="channel-head-gap flex shrink-0 items-center">
         {vessel}
         {menu}
       </div>
@@ -1728,6 +1743,11 @@ export function ChatShell() {
                 : labelParts?.text ?? label}
             </h1>
           )}
+          {archived && (
+            <span className="shrink-0 text-meta text-ink-muted" data-testid="channel-archived-tag">
+              {formatMessage("channels.archive.section")}
+            </span>
+          )}
           {/* 같은 이름 DM의 구분용 핸들 (#5206): 통째로 보이거나 통째로 숨는다(「@」 조각 금지). 칸(`channel-head-handle`)이
               핸들의 글 폭까지만 자라고, 그 폭이 안 나오면 핸들은 보이지 않는 둘째 줄로 간다(tokens.css: 칸 맨 앞의 폭 0짜리 빈 조각이
               첫 줄을 차지해, 핸들이 줄에서 첫 칸이 되어 칸보다 넓어도 억지로 남는 것을 막는다). 숨은 핸들도 글(낭독)과 제목의
@@ -1789,7 +1809,7 @@ export function ChatShell() {
           {/* 재연결 횟수는 머리에 두지 않는다(#6025): 쓰는 사람이 뜻을 알 수 없는 글이었다. 같은 사실(연결이 바뀐 횟수)은
               설정 › 업데이트 › 연결 기록에 있다. */}
           <div
-            className="flex min-w-0 flex-wrap items-center justify-end gap-1"
+            className="channel-head-gap flex min-w-0 flex-wrap items-center justify-end"
             role="group"
             aria-label={formatMessage("chat.shell.channelTools")}
             data-testid="channel-header-controls"
@@ -1859,7 +1879,7 @@ export function ChatShell() {
           urlAnchorForChannel(urlAnchor, channelId)?.seq ?? undefined
         }
       >
-        {stressCount === 0 && channelId !== null ? (
+        {stressCount === 0 && channelId !== null && !archived ? (
           <HuddleHeaderState
             workspaceId={workspaceId}
             channelId={channelId}
@@ -1976,7 +1996,9 @@ export function ChatShell() {
         <div
           // `timeline-inset`(DS2-6): 넓은 창에서 좌우 8을 더해 메시지 행(px-4)이
           // 판의 머리·컴포저와 같은 24 선에 선다(시안 A `.a-mbody` 좌우 24).
-          className="timeline-inset flex-1 overflow-hidden timeline-strip"
+          // `talk-bleed`: 넓은 창에서는 대화가 떠 있는 머리와 입력칸 뒤로 지나간다(`talkInsets.ts`).
+          // `overflow-clip`: `hidden`은 초점이 옮겨 갈 때 브라우저가 안쪽을 밀 수 있는 상자라, 입력칸 뒤로 들어간 몫만큼 목록이 통째로 올라간다.
+          className="talk-bleed timeline-inset flex-1 overflow-clip timeline-strip"
           data-testid="chat-timeline"
         >
           <ConversationWallpaper />
@@ -2034,11 +2056,12 @@ export function ChatShell() {
                 setWorkOpen(false);
                 setThread(message);
               }}
-              onQuoteMessage={stressCount > 0 ? undefined : onQuoteMessage}
+              onQuoteMessage={stressCount > 0 || archived ? undefined : onQuoteMessage}
               onJumpToMessage={onJumpToMessage}
               jumpHandleRef={timelineJump}
+              entryAnchor={entryAnchor}
               onOpenWorkSession={openWorkSession}
-              onResend={stressCount > 0 ? undefined : onResend}
+              onResend={stressCount > 0 || archived ? undefined : onResend}
               onResendPending={stressCount > 0 ? undefined : timeline.resend}
               onDiscardPending={stressCount > 0 ? undefined : timeline.discard}
               loadCause={timeline.loadCause}
@@ -2050,7 +2073,7 @@ export function ChatShell() {
               onDiscardAllPending={stressCount > 0 ? undefined : timeline.discardAll}
               discardablePendingCount={timeline.discardableCount}
               channelKind={channel?.kind}
-              channelArchived={channel?.archivedAtMs !== undefined}
+              channelArchived={archived}
               messageLayout={messageLayoutOf(bubbleChoice)}
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
@@ -2062,7 +2085,7 @@ export function ChatShell() {
               peerOnlyMine={peerOnlyMine}
               dmGroup={dmGroup}
               reachedStart={timeline.reachedStart}
-              canAddMember={canAddChannelMemberNow(
+              canAddMember={!archived && canAddChannelMemberNow(
                 !directoryQuery.isPending,
                 memberFor(directory, session.member.id)?.role,
                 channel?.kind
@@ -2078,6 +2101,7 @@ export function ChatShell() {
               // 에이전트가 한 명도 없는 워크스페이스의 관리자에게만(#3697). 로스터가
               // 정착하기 전에는 모르므로 세우지 않는다.
               canConnectAgent={
+                !archived &&
                 canAddChannelMemberNow(
                   !directoryQuery.isPending,
                   memberFor(directory, session.member.id)?.role,
@@ -2085,7 +2109,7 @@ export function ChatShell() {
                 ) && countActiveAgents(directory.members) === 0
               }
               onConnectAgent={() => openAiConnectReentry("agents")}
-              onStartWriting={focusComposer}
+              onStartWriting={archived ? undefined : focusComposer}
               isPlayEntrance={timeline.isPlayEntrance}
               onEntranceConsumed={timeline.consumeEntrance}
               capUnmountedArrivals={timeline.capUnmountedArrivals}
@@ -2147,7 +2171,10 @@ export function ChatShell() {
           />
         )}
         {stressCount === 0 && channelId !== null && <LongPressHint />}
-        {stressCount === 0 && channelId !== null && (
+        {stressCount === 0 && archived && channel && (
+          <ArchivedChannelFoot key={channel.id} workspaceId={workspaceId} channel={channel} selfRole={memberFor(directory, session.member.id)?.role} />
+        )}
+        {stressCount === 0 && channelId !== null && !archived && (
           <Composer
             channel={channel}
             workspaceId={workspaceId}
@@ -2198,6 +2225,7 @@ export function ChatShell() {
           onEntranceConsumed={timeline.consumeEntrance}
           onThreadRead={timeline.applyThreadRead}
           followable={threadsAreFollowable(channel?.kind)}
+          readOnly={archived}
           onClose={() => {
             // 작업 패널의 onClose와 같은 이유 (#1431 · 아래 993-1004 주석): 이 서랍이
             // 덮어 `inert`로 만든 표면(chat-region) 안에 opener(답글 앵커)가 산다.

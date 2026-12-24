@@ -7,6 +7,7 @@ import {
   setChannelNotificationPref,
   uuidEq,
   type Channel,
+  type MembershipRole,
 } from '@momo/core/lib/api';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {
@@ -131,6 +132,16 @@ async function scheduledCountOrNull(workspaceId: string, channelId: string): Pro
  */
 export type RowActionsOpenGesture = 'longPress' | 'tap';
 
+/** 채널 나가기 확인 단계의 상태. */
+export interface ChannelLeaveStep {
+  pending: boolean;
+  error: string | null;
+  /** 그 채널이 둘러보기에 보이는가. */
+  browseListed?: boolean;
+  /** 나가는 사람의 역할. 둘러보기를 여는 사람만 나간 뒤 스스로 다시 들어온다(코어 `channelLeaveConfirmBodyKey`). */
+  selfRole?: MembershipRole;
+}
+
 export interface ChannelRowActions {
   /** 시트가 열려 있는 행. 없으면 시트가 없다. */
   active: ChannelRowTarget | null;
@@ -140,7 +151,7 @@ export interface ChannelRowActions {
   isPending: (key: ChannelActionKey) => boolean;
   /** 항목 자리에서 하는 말. 토스트가 아니다. */
   error: string | null;
-  leave: {pending: boolean; error: string | null};
+  leave: ChannelLeaveStep;
   /** 1:1 「대화 나가기」 확인 단계(D21). 없으면 `null`. */
   dmLeave: DmLeaveStepView | null;
   /** 「이름 바꾸기」 단계(ADR-0225 D10, #5835). 없으면 `null`. 보내는 중에는 시트의 닫는 길이 잠긴다. */
@@ -148,7 +159,10 @@ export interface ChannelRowActions {
   /** `gesture` 를 생략하면 길게 누르기다(사이드바 행이 그대로 `onOpenActions={open}` 으로 넘긴다). */
   open: (target: ChannelRowTarget, gesture?: RowActionsOpenGesture) => void;
   close: () => void;
-  run: (target: ChannelRowTarget, key: ChannelActionKey) => void;
+  /**
+   * `quiet` 를 주면 결과를 메뉴 대신 부른 쪽에 말한다(홈의 밀기, #8126) — 실패를 말하려고 메뉴를 열지 않는다. 읽음 · 안 읽음 · 알림에만 듣는다.
+   */
+  run: (target: ChannelRowTarget, key: ChannelActionKey, quiet?: (ok: boolean) => void) => void;
   confirmLeave: () => void;
   cancelLeave: () => void;
   confirmDmLeave: () => void;
@@ -258,13 +272,14 @@ export function useChannelRowActions(
       failure: string,
       work: () => Promise<void>,
       doneMessage: string,
+      quiet?: (ok: boolean) => void,
     ) => {
       setPending(previous => new Set(previous).add(key));
       try {
         await work();
-        if (mounted.current) succeeded(doneMessage);
+        if (mounted.current) quiet ? quiet(true) : succeeded(doneMessage);
       } catch {
-        if (mounted.current) failed(target, failure);
+        if (mounted.current) quiet ? quiet(false) : failed(target, failure);
       } finally {
         if (mounted.current) {
           setPending(previous => {
@@ -294,7 +309,7 @@ export function useChannelRowActions(
   );
 
   const run = useCallback(
-    (target: ChannelRowTarget, key: ChannelActionKey) => {
+    (target: ChannelRowTarget, key: ChannelActionKey, quiet?: (ok: boolean) => void) => {
       if (!PHONE_CHANNEL_ACTION_KEYS.has(key)) return;
       const channel: Pick<Channel, 'id'> = target.channel;
       switch (key) {
@@ -328,6 +343,7 @@ export function useChannelRowActions(
             formatMessage(CHANNEL_MARK_READ_FAILURE_KEY),
             () => markRead(channel.id, state.latestSeq, 'mark_read_menu'),
             formatMessage('channels.rowReceipt.markRead'),
+            quiet,
           );
           return;
         }
@@ -345,6 +361,7 @@ export function useChannelRowActions(
                 markUnreadBeforeSeq: state.latestSeq,
               }),
             formatMessage('channels.rowReceipt.markUnread'),
+            quiet,
           );
           return;
         }
@@ -381,6 +398,7 @@ export function useChannelRowActions(
               }
             },
             next ? formatMessage('channels.rowReceipt.mute') : formatMessage('channels.rowReceipt.unmute'),
+            quiet,
           );
           return;
         }
@@ -406,7 +424,7 @@ export function useChannelRowActions(
           return;
         }
         case 'leave': {
-          // 확인 단계로 간다. 나가기는 되돌릴 길이 없다(다시 들어오려면 관리자가 추가해야 한다).
+          // 확인 단계로 간다. 다시 들어오는 길은 채널마다 달라 확인 단계가 말한다.
           reset();
           haptics.warning();
           setActive(target);
@@ -638,7 +656,7 @@ export function useChannelRowActions(
     copied,
     isPending,
     error,
-    leave: {pending: leavePending, error: leaveError},
+    leave: {pending: leavePending, error: leaveError, browseListed: active?.channel.browseListed, selfRole: active?.selfRole},
     dmLeave:
       dmLeave === null
         ? null

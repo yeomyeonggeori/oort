@@ -57,6 +57,7 @@ use base64::Engine as _;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::project_seat::sees_project_in_tx;
 use crate::token_store::lock_member_wide_sweep_in_tx;
 use crate::workspace_authorization::WorkspaceRole;
 
@@ -87,12 +88,16 @@ pub const SCOPE_DEV_READ_STATE_WRITE: &str = "dev:read-state:write";
 pub const SCOPE_DEV_MEMBERS_READ: &str = "dev:members:read";
 pub const SCOPE_DEV_WORK_READ: &str = "dev:work:read";
 pub const SCOPE_DEV_WORK_WRITE: &str = "dev:work:write";
+/// Leaving progress on one's own work items (ADR-0222 증보 2026-12-22 K5, L20), and taking a project's and handing
+/// them on (ADR-0236 D8, L21 · L22).
+/// Not part of `dev:work:write`: a connection issued before it existed does not gain it.
+pub const SCOPE_DEV_WORK_REPORT: &str = "dev:work:report";
 
 /// Every scope a developer token can carry — exactly the set the `token_dev_scopes_ck`
 /// CHECK admits (migration 152, widened by the 증보 D15 migration). The `dev:` namespace
 /// keeps every existing scope check (`messages:*`, `realtime:*`, …) from waving a
 /// developer token through by accident (D4).
-pub const DEV_SCOPES: [&str; 12] = [
+pub const DEV_SCOPES: [&str; 13] = [
     SCOPE_DEV_IDENTITY,
     SCOPE_DEV_CHANNELS_READ,
     SCOPE_DEV_MESSAGES_READ,
@@ -105,7 +110,11 @@ pub const DEV_SCOPES: [&str; 12] = [
     SCOPE_DEV_MEMBERS_READ,
     SCOPE_DEV_WORK_READ,
     SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_WORK_REPORT,
 ];
+
+/// The work scopes whose 「함께 있어야 하는 범위」 is `dev:work:read` (증보 D15 · ADR-0222 K5).
+pub const DEV_WORK_READ_DEPENDENT_SCOPES: [&str; 2] = [SCOPE_DEV_WORK_WRITE, SCOPE_DEV_WORK_REPORT];
 
 /// 「읽기」 — the three read scopes every read-dependent scope needs, all three
 /// (증보 D15: search results and reaction targets are messages).
@@ -128,6 +137,15 @@ pub const DEV_READ_DEPENDENT_SCOPES: [&str; 5] = [
 /// Scopes a channel-restricted connection can never carry (증보 D22 · D28): a new DM is
 /// a room outside every restriction list, and the roster shows people outside it.
 pub const DEV_UNRESTRICTED_ONLY_SCOPES: [&str; 2] = [SCOPE_DEV_DMS_OPEN, SCOPE_DEV_MEMBERS_READ];
+
+/// The only scopes a connection narrowed to one project carries (ADR-0236 D9): nothing of messages, search
+/// or the inbox beside a project's work. `token_dev_project_ck` is the database's half.
+pub const DEV_PROJECT_SCOPES: [&str; 4] = [
+    SCOPE_DEV_IDENTITY,
+    SCOPE_DEV_WORK_READ,
+    SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_WORK_REPORT,
+];
 
 /// The 「읽기만」 preset — the default selection (D4, D8).
 pub const DEV_READ_ONLY_SCOPES: [&str; 4] = [
@@ -765,7 +783,7 @@ pub enum DevScopeCombinationError {
     /// A [`DEV_READ_DEPENDENT_SCOPES`] entry without every [`DEV_READ_SCOPES`] entry.
     #[error("this scope needs every read scope")]
     ReadRequired,
-    #[error("writing work items requires reading work items")]
+    #[error("writing or reporting on work items requires reading work items")]
     WorkReadRequired,
     /// A [`DEV_UNRESTRICTED_ONLY_SCOPES`] entry on a channel-restricted connection.
     #[error("this scope cannot be given to a connection limited to chosen channels")]
@@ -797,13 +815,27 @@ pub fn dev_scope_combination_error(
     {
         return Some(DevScopeCombinationError::ReadRequired);
     }
-    if holds_scope(scopes, SCOPE_DEV_WORK_WRITE) && !holds_scope(scopes, SCOPE_DEV_WORK_READ) {
+    if dev_work_read_missing(scopes) {
         return Some(DevScopeCombinationError::WorkReadRequired);
     }
     if channel_restricted && holds_any_scope(scopes, &DEV_UNRESTRICTED_ONLY_SCOPES) {
         return Some(DevScopeCombinationError::ChannelRestricted);
     }
     None
+}
+
+/// Whether `scopes` fit a connection narrowed to a project ([`DEV_PROJECT_SCOPES`]).
+pub fn dev_scopes_fit_project(scopes: &[String]) -> bool {
+    scopes
+        .iter()
+        .all(|scope| DEV_PROJECT_SCOPES.contains(&scope.as_str()))
+}
+
+/// A set holding one of [`DEV_WORK_READ_DEPENDENT_SCOPES`] without `dev:work:read`. Also the
+/// workspace cap's rule (증보 D16): an admin cannot leave a dependent scope standing on nothing.
+pub fn dev_work_read_missing(scopes: &[String]) -> bool {
+    holds_any_scope(scopes, &DEV_WORK_READ_DEPENDENT_SCOPES)
+        && !holds_scope(scopes, SCOPE_DEV_WORK_READ)
 }
 
 /// Why an admin-supplied `allowedScopes` cap was refused (400).
@@ -867,10 +899,10 @@ pub struct DevRoute {
     pub scope: &'static str,
 }
 
-/// L1–L8 (ADR-0216 D4) and L9–L19 (증보 D17). The ONLY REST a developer token
-/// reaches; a pair not in this table is refused before any DB work. Keys are the route
+/// L1–L8 (ADR-0216 D4), L9–L19 (증보 D17), L20 (ADR-0222 증보 2026-12-22 K5), L21 and L22 (ADR-0236 D8).
+/// The ONLY REST a developer token reaches; a pair not in this table is refused before any DB work. Keys are the route
 /// template the router resolved, never the raw request path.
-pub const DEV_ROUTE_TABLE: [DevRoute; 19] = [
+pub const DEV_ROUTE_TABLE: [DevRoute; 22] = [
     // L1 whoami
     DevRoute {
         method: "GET",
@@ -980,6 +1012,25 @@ pub const DEV_ROUTE_TABLE: [DevRoute; 19] = [
         template: "/v1/workspaces/{ws}/roster",
         scope: SCOPE_DEV_MEMBERS_READ,
     },
+    // L20 progress on one's own work item (ADR-0222 증보 K5). The app's edit, progress and link
+    // routes stay off the table.
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/work-items/{number}/report",
+        scope: SCOPE_DEV_WORK_REPORT,
+    },
+    // L21 · L22 taking a project's work item and handing it on (ADR-0236 D8). The app's confirm, move,
+    // release and stage routes stay off the table.
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/work-items/take",
+        scope: SCOPE_DEV_WORK_REPORT,
+    },
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+        scope: SCOPE_DEV_WORK_REPORT,
+    },
 ];
 
 /// The scope a developer token must carry for `method route_template`, or
@@ -1020,6 +1071,9 @@ pub enum DevIssueError {
     /// (400 `dev_scope_denied`, 증보 D29).
     #[error("requested scope is not available to this member's role")]
     RoleScopeDenied,
+    /// The project does not exist, or the member is not in it now: one answer (ADR-0236 D9).
+    #[error("project not found")]
+    ProjectNotFound,
     /// 20 live cards / 10 live login lineages already (409 `dev_credential_limit`).
     #[error("developer credential limit reached")]
     LimitReached,
@@ -1171,6 +1225,9 @@ pub struct DevIdentity {
     /// The restriction as issued. The route re-intersects it with the member's
     /// CURRENT channels on every request (D4) — never trust it alone.
     pub channel_ids: Option<Vec<Uuid>>,
+    /// The one project this connection reaches (ADR-0236 D9), as issued: whether its owner is still in it
+    /// is asked by every read of a work item. `None` reaches no project, never every project.
+    pub project_id: Option<Uuid>,
     /// `workspace_membership.role` as of resolution.
     pub role: String,
     /// The login lineage of an access token; `None` for a card.
@@ -1204,7 +1261,7 @@ pub enum DevResolution {
 }
 
 const RESOLVE_DEV_TOKEN_SQL: &str = "SELECT t.id, t.actor_member_id, t.scopes, t.dev_form, \
-            t.dev_channel_ids, t.session_id, t.label, t.dev_tool, t.dev_client, \
+            t.dev_channel_ids, t.dev_project_id, t.session_id, t.label, t.dev_tool, t.dev_client, \
             t.dev_device_name, \
             (EXTRACT(EPOCH FROM t.created_at) * 1000)::bigint AS created_at_ms, \
             (EXTRACT(EPOCH FROM t.expires_at) * 1000)::bigint AS expires_at_ms, \
@@ -1278,6 +1335,7 @@ pub async fn resolve_dev_token_with_policy_in_tx(
         form,
         scopes: row.try_get("scopes")?,
         channel_ids: row.try_get("dev_channel_ids")?,
+        project_id: row.try_get("dev_project_id")?,
         role: row.try_get("role")?,
         session_id: row.try_get("session_id")?,
         label: row.try_get("label")?,
@@ -1470,6 +1528,7 @@ pub struct IssuedDevCard {
     pub tool: DevTool,
     pub scopes: Vec<String>,
     pub channel_ids: Option<Vec<Uuid>>,
+    pub project_id: Option<Uuid>,
     pub created_at_ms: i64,
     pub expires_at_ms: i64,
 }
@@ -1484,6 +1543,7 @@ impl std::fmt::Debug for IssuedDevCard {
             .field("tool", &self.tool)
             .field("scopes", &self.scopes)
             .field("channel_ids", &self.channel_ids)
+            .field("project_id", &self.project_id)
             .field("created_at_ms", &self.created_at_ms)
             .field("expires_at_ms", &self.expires_at_ms)
             .finish()
@@ -1596,10 +1656,10 @@ pub async fn count_live_dev_lineages_in_tx(
 /// the 90-day cap in hours so a DST boundary cannot move it).
 const INSERT_DEV_CARD_SQL: &str = "INSERT INTO token \
        (workspace_id, kind, actor_member_id, token_hash, scopes, label, expires_at, \
-        created_by, dev_form, dev_tool, dev_channel_ids) \
+        created_by, dev_form, dev_tool, dev_channel_ids, dev_project_id) \
      VALUES ($1, 'dev', $2, digest($3::text, 'sha256'), $4, $5, \
              now() + ($6::bigint * interval '1 second'), \
-             $2, 'card', $7, $8) \
+             $2, 'card', $7, $8, $9) \
      RETURNING id, \
                (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS created_at_ms, \
                (EXTRACT(EPOCH FROM expires_at) * 1000)::bigint AS expires_at_ms";
@@ -1609,11 +1669,11 @@ const INSERT_DEV_CARD_SQL: &str = "INSERT INTO token \
 const INSERT_DEV_LOGIN_HALF_SQL: &str = "INSERT INTO token \
        (workspace_id, kind, actor_member_id, token_hash, scopes, label, expires_at, \
         created_by, session_id, dev_form, dev_tool, dev_channel_ids, dev_client, \
-        dev_device_name, dev_lineage_expires_at) \
+        dev_device_name, dev_project_id, dev_lineage_expires_at) \
      VALUES ($1, 'dev', $2, digest($3::text, 'sha256'), $4, $5, \
              LEAST(now() + ($6::bigint * interval '1 second'), \
                    now() + ($7::bigint * interval '1 second')), \
-             $2, $8, $9, $10, $11, $12, $13, \
+             $2, $8, $9, $10, $11, $12, $13, $14, \
              now() + ($7::bigint * interval '1 second')) \
      RETURNING id, \
                (EXTRACT(EPOCH FROM expires_at) * 1000)::bigint AS expires_at_ms, \
@@ -1690,7 +1750,7 @@ pub async fn issue_dev_card_in_tx(
     .await
 }
 
-/// Issue one card against a workspace's full policy (switch + scope ceiling).
+/// Issue one card against a workspace's full policy (switch + scope ceiling), reaching no project.
 /// Refuses with [`DevIssueError::ScopeCapped`] when any requested scope is
 /// outside `ws_policy`'s allowed scope cap (ADR-0216 증보 D16).
 pub async fn issue_dev_card_with_policy_in_tx(
@@ -1698,6 +1758,38 @@ pub async fn issue_dev_card_with_policy_in_tx(
     workspace_id: Uuid,
     member_id: Uuid,
     card: &NewDevCard,
+    ws_policy: &WorkspaceDevAccessPolicy,
+) -> Result<Result<IssuedDevCard, DevIssueError>, sqlx::Error> {
+    issue_dev_card_scoped_in_tx(conn, workspace_id, member_id, card, None, ws_policy).await
+}
+
+/// What a connection narrowed to `project` must be, whoever asks for it: no channel restriction beside it,
+/// only [`DEV_PROJECT_SCOPES`], and an owner who is in the project now (ADR-0236 D9).
+pub(crate) async fn project_refusal(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    project: Option<Uuid>,
+    scopes: &[String],
+    channel_restricted: bool,
+) -> Result<Option<DevIssueError>, sqlx::Error> {
+    let Some(project) = project else {
+        return Ok(None);
+    };
+    if channel_restricted || !dev_scopes_fit_project(scopes) {
+        return Ok(Some(DevIssueError::ScopeCombination));
+    }
+    let seated = sees_project_in_tx(conn, workspace_id, project, member_id).await?;
+    Ok((!seated).then_some(DevIssueError::ProjectNotFound))
+}
+
+/// [`issue_dev_card_with_policy_in_tx`] narrowed to `project` when there is one (ADR-0236 D9).
+pub async fn issue_dev_card_scoped_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    card: &NewDevCard,
+    project: Option<Uuid>,
     ws_policy: &WorkspaceDevAccessPolicy,
 ) -> Result<Result<IssuedDevCard, DevIssueError>, sqlx::Error> {
     let label = match normalized_dev_label(&card.label) {
@@ -1727,6 +1819,12 @@ pub async fn issue_dev_card_with_policy_in_tx(
     if !ws_policy.capped_scopes_for(&scopes).is_empty() {
         return Ok(Err(DevIssueError::ScopeCapped));
     }
+    let restricted = channel_ids.is_some();
+    if let Some(refusal) =
+        project_refusal(conn, workspace_id, member_id, project, &scopes, restricted).await?
+    {
+        return Ok(Err(refusal));
+    }
     let live_cards: i64 = sqlx::query_scalar(COUNT_LIVE_CARDS_SQL)
         .bind(workspace_id)
         .bind(member_id)
@@ -1746,6 +1844,7 @@ pub async fn issue_dev_card_with_policy_in_tx(
         .bind(card.expires_in_days * SECONDS_PER_DAY)
         .bind(card.tool.as_db_label())
         .bind(channel_ids.as_deref())
+        .bind(project)
         .fetch_one(&mut *conn)
         .await?;
     Ok(Ok(IssuedDevCard {
@@ -1755,6 +1854,7 @@ pub async fn issue_dev_card_with_policy_in_tx(
         tool: card.tool,
         scopes,
         channel_ids,
+        project_id: project,
         created_at_ms: row.try_get("created_at_ms")?,
         expires_at_ms: row.try_get("expires_at_ms")?,
     }))
@@ -1781,13 +1881,26 @@ pub async fn issue_dev_login_in_tx(
 }
 
 /// Open one login lineage against a workspace's full policy (switch + scope
-/// ceiling). Refuses with [`DevIssueError::ScopeCapped`] when any approved
+/// ceiling), reaching no project. Refuses with [`DevIssueError::ScopeCapped`] when any approved
 /// scope is outside `ws_policy`'s allowed scope cap (ADR-0216 증보 D16).
 pub async fn issue_dev_login_with_policy_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
     login: &NewDevLogin,
+    ws_policy: &WorkspaceDevAccessPolicy,
+) -> Result<Result<IssuedDevLogin, DevIssueError>, sqlx::Error> {
+    issue_dev_login_scoped_in_tx(conn, workspace_id, member_id, login, None, ws_policy).await
+}
+
+/// [`issue_dev_login_with_policy_in_tx`] narrowed to `project` when there is one. Both halves carry it, and
+/// the database refuses a lineage whose tokens differ in it (migration 325).
+pub async fn issue_dev_login_scoped_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    login: &NewDevLogin,
+    project: Option<Uuid>,
     ws_policy: &WorkspaceDevAccessPolicy,
 ) -> Result<Result<IssuedDevLogin, DevIssueError>, sqlx::Error> {
     let label = match normalized_dev_label(&login.label) {
@@ -1821,6 +1934,12 @@ pub async fn issue_dev_login_with_policy_in_tx(
     }
     if !ws_policy.capped_scopes_for(&scopes).is_empty() {
         return Ok(Err(DevIssueError::ScopeCapped));
+    }
+    let restricted = channel_ids.is_some();
+    if let Some(refusal) =
+        project_refusal(conn, workspace_id, member_id, project, &scopes, restricted).await?
+    {
+        return Ok(Err(refusal));
     }
     let live_lineages: i64 = sqlx::query_scalar(COUNT_LIVE_LINEAGES_SQL)
         .bind(workspace_id)
@@ -1858,6 +1977,7 @@ pub async fn issue_dev_login_with_policy_in_tx(
             .bind(channel_ids.as_deref())
             .bind(&client)
             .bind(device_name.as_deref())
+            .bind(project)
             .fetch_one(&mut *conn)
             .await?;
         inserted.push((
@@ -1937,7 +2057,7 @@ const LOCK_DEV_ROWS_SQL: &str = "SELECT id \
 
 /// The presented refresh, judged again under the locks.
 const JUDGE_LOCKED_REFRESH_SQL: &str = "SELECT \
-            scopes, \
+            scopes, dev_project_id, \
             revoked_at IS NOT NULL AS revoked, \
             expires_at <= now() AS expired, \
             dev_lineage_expires_at <= now() AS lineage_over \
@@ -1971,20 +2091,20 @@ const REVOKE_DEV_LINEAGE_SQL: &str = "UPDATE token \
     RETURNING id";
 
 /// One successor half, copied from the (locked) predecessor refresh in SQL so
-/// the lineage cap, scopes, restriction, label, tool, client and device name
+/// the lineage cap, scopes, restriction, project, label, tool, client and device name
 /// carry over exactly — no timestamp round-trips through Rust. The expiry is
 /// `LEAST(now() + ttl, lineage cap)`: a rotation never mints past the cap (R5 c).
 /// The new refresh records the rotation as the lineage's latest use.
 const INSERT_DEV_SUCCESSOR_SQL: &str = "INSERT INTO token \
        (workspace_id, kind, actor_member_id, token_hash, scopes, label, expires_at, \
-        created_by, session_id, last_used_at, dev_form, dev_tool, dev_channel_ids, \
+        created_by, session_id, last_used_at, dev_form, dev_tool, dev_channel_ids, dev_project_id, \
         dev_client, dev_device_name, dev_lineage_expires_at) \
      SELECT p.workspace_id, 'dev', p.actor_member_id, digest($3::text, 'sha256'), \
             p.scopes, p.label, \
             LEAST(now() + ($4::bigint * interval '1 second'), p.dev_lineage_expires_at), \
             p.actor_member_id, p.session_id, \
             CASE WHEN $5 = 'refresh' THEN now() END, \
-            $5, p.dev_tool, p.dev_channel_ids, p.dev_client, p.dev_device_name, \
+            $5, p.dev_tool, p.dev_channel_ids, p.dev_project_id, p.dev_client, p.dev_device_name, \
             p.dev_lineage_expires_at \
        FROM token p \
       WHERE p.workspace_id = $1 \
@@ -2129,6 +2249,13 @@ pub async fn rotate_dev_refresh_with_policy_in_tx(
     if !dev_role_allows_scopes(&role, &lineage_scopes) {
         return Ok(DevRotation::Invalid);
     }
+    // ADR-0236 D9: an owner who left the project does not refresh its connection. Nothing is spent, so the
+    // same refresh works again once they are back in it, until it expires.
+    if let Some(project) = judged.try_get::<Option<Uuid>, _>("dev_project_id")? {
+        if !sees_project_in_tx(conn, workspace_id, project, member_id).await? {
+            return Ok(DevRotation::Invalid);
+        }
+    }
 
     // The old pair first: the unique indexes refuse a second live pair.
     revoke_locked_dev_lineage(conn, workspace_id, member_id, session_id).await?;
@@ -2197,6 +2324,8 @@ pub struct DevCredentialRecord {
     /// `GET …/dev-access/self` (`cappedScopes`).
     pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
+    /// Which project, for the owner alone: a route shows anyone else only that there is one (ADR-0236 D9).
+    pub project_id: Option<Uuid>,
     pub device_name: Option<String>,
     /// Card: issuance. Lineage: approval (its cap minus 90 days).
     pub created_at_ms: i64,
@@ -2222,7 +2351,7 @@ pub enum DevListScope {
 const LIST_DEV_CREDENTIALS_SQL: &str = "SELECT t.id, t.actor_member_id, 'card' AS kind, \
             t.label, t.dev_tool, t.scopes, \
             wm.role::text AS owner_role, \
-            (t.dev_channel_ids IS NOT NULL) AS channel_restricted, \
+            (t.dev_channel_ids IS NOT NULL) AS channel_restricted, t.dev_project_id, \
             t.dev_device_name, \
             (EXTRACT(EPOCH FROM t.created_at) * 1000)::bigint AS created_at_ms, \
             (EXTRACT(EPOCH FROM t.last_used_at) * 1000)::bigint AS last_used_at_ms, \
@@ -2242,7 +2371,7 @@ const LIST_DEV_CREDENTIALS_SQL: &str = "SELECT t.id, t.actor_member_id, 'card' A
      SELECT r.session_id AS id, r.actor_member_id, 'session' AS kind, \
             r.label, r.dev_tool, r.scopes, \
             wm.role::text AS owner_role, \
-            (r.dev_channel_ids IS NOT NULL) AS channel_restricted, \
+            (r.dev_channel_ids IS NOT NULL) AS channel_restricted, r.dev_project_id, \
             r.dev_device_name, \
             (EXTRACT(EPOCH FROM (r.dev_lineage_expires_at - interval '2160 hours')) * 1000)::bigint \
               AS created_at_ms, \
@@ -2304,6 +2433,7 @@ pub async fn list_dev_credentials_in_tx(
                 scopes,
                 capped_scopes,
                 channel_restricted: row.try_get("channel_restricted")?,
+                project_id: row.try_get("dev_project_id")?,
                 device_name: row.try_get("dev_device_name")?,
                 created_at_ms: row.try_get("created_at_ms")?,
                 last_used_at_ms: row.try_get("last_used_at_ms")?,
@@ -3077,6 +3207,21 @@ mod tests {
                 "dev:work:write",
             ),
             ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/report",
+                "dev:work:report",
+            ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/take",
+                "dev:work:report",
+            ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+                "dev:work:report",
+            ),
         ];
         for (method, template, scope) in rows {
             assert_eq!(
@@ -3088,7 +3233,7 @@ mod tests {
         assert_eq!(
             DEV_ROUTE_TABLE.len(),
             rows.len(),
-            "the table is L1-L19, no more"
+            "the table is L1-L22, no more"
         );
         // The roster's alias, the DM list and the group DM rows stay closed (증보 D17).
         for (method, template) in [
@@ -3187,7 +3332,7 @@ mod tests {
             ("POST", "/v1/workspaces/{ws}/messages/{id}/reactions"),
             ("GET", "/v1/workspaces/{ws}/search"),
             ("POST", "/v1/workspaces/{ws}/inbox/read"),
-            ("POST", "/v1/realtime/token"),
+            ("POST", "/v1/auth/realtime-token"),
         ] {
             assert_eq!(
                 required_dev_scope(method, template),
@@ -3281,6 +3426,18 @@ mod tests {
         );
         assert_eq!(
             dev_scope_combination_error(&owned(&[SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_WRITE]), true),
+            None
+        );
+        // ADR-0222 증보 K5: reporting needs reading work items and nothing else — not writing them.
+        assert_eq!(
+            dev_scope_combination_error(&owned(&[SCOPE_DEV_WORK_REPORT]), false),
+            Some(DevScopeCombinationError::WorkReadRequired)
+        );
+        assert_eq!(
+            dev_scope_combination_error(
+                &owned(&[SCOPE_DEV_WORK_READ, SCOPE_DEV_WORK_REPORT]),
+                true
+            ),
             None
         );
         for dependent in DEV_READ_DEPENDENT_SCOPES {
@@ -3819,7 +3976,8 @@ mod tests {
                 "dev:read-state:write",
                 "dev:members:read",
                 "dev:work:read",
-                "dev:work:write"
+                "dev:work:write",
+                "dev:work:report"
             ]
         );
         assert!(capped_policy.allows_scope(SCOPE_DEV_IDENTITY));
@@ -3990,6 +4148,7 @@ mod tests {
             tool: DevTool::Cli,
             scopes: normalized_dev_scopes(None).unwrap(),
             channel_ids: None,
+            project_id: None,
             created_at_ms: 1,
             expires_at_ms: 2,
         };
@@ -4043,13 +4202,33 @@ mod tests {
         }
     }
 
-    /// ADR-0222 G1–G3: exactly four work routes, checked verb by verb.
+    /// ADR-0236 D9: a connection to a project carries work and nothing of messages, search or people.
     #[test]
-    fn a_developer_token_reaches_only_four_work_routes() {
+    fn only_identity_and_work_scopes_fit_a_project() {
+        for scope in DEV_SCOPES {
+            let fits = scope == SCOPE_DEV_IDENTITY || scope.starts_with("dev:work:");
+            assert_eq!(dev_scopes_fit_project(&owned(&[scope])), fits, "{scope}");
+        }
+        let mixed = owned(&[SCOPE_DEV_WORK_READ, SCOPE_DEV_CHANNELS_READ]);
+        assert!(!dev_scopes_fit_project(&mixed));
+    }
+
+    /// ADR-0222 G1–G3 · 증보 K5 · ADR-0236 D8: exactly seven work routes, checked verb by verb.
+    #[test]
+    fn a_developer_token_reaches_only_seven_work_routes() {
         for path in [
             "/v1/workspaces/{ws}/work-items",
             "/v1/workspaces/{ws}/work-items/{number}",
             "/v1/workspaces/{ws}/work-items/{number}/close",
+            "/v1/workspaces/{ws}/work-items/{number}/report",
+            "/v1/workspaces/{ws}/work-items/take",
+            "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+            "/v1/workspaces/{ws}/work-items/{number}/release",
+            "/v1/workspaces/{ws}/work-items/{number}/confirm",
+            "/v1/workspaces/{ws}/work-items/{number}/next",
+            "/v1/workspaces/{ws}/work-items/{number}/move",
+            "/v1/workspaces/{ws}/work-items/{number}/tool-reports/{line}",
+            "/v1/workspaces/{ws}/work-items/{number}/reopen",
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             "/v1/workspaces/{ws}/work-items/{number}/events",
             "/v1/workspaces/{ws}/work-items/{number}/links",
@@ -4060,6 +4239,16 @@ mod tests {
             // #7263 (ADR-0222 증보 H2): adding and removing participants is a person's app session.
             "/v1/workspaces/{ws}/work-items/{number}/participants",
             "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
+            // #8191 (ADR-0236 D7): stages, confirmations and proposals are a person's app session.
+            "/v1/workspaces/{ws}/work-items/accept",
+            "/v1/workspaces/{ws}/work-items/{number}/steps",
+            "/v1/workspaces/{ws}/work-items/{number}/steps/{step}/redact",
+            "/v1/workspaces/{ws}/work-items/{number}/confirm",
+            "/v1/workspaces/{ws}/work-items/{number}/next",
+            "/v1/workspaces/{ws}/work-items/{number}/move",
+            "/v1/workspaces/{ws}/work-items/{number}/stages/{stage}",
+            "/v1/workspaces/{ws}/work-items/{number}/needs/{other}",
+            "/v1/workspaces/{ws}/work-items/{number}/assignee/accept",
         ] {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 let expected = match (method, path) {
@@ -4068,6 +4257,11 @@ mod tests {
                     ("POST", "/v1/workspaces/{ws}/work-items") => Some("dev:work:write"),
                     ("POST", "/v1/workspaces/{ws}/work-items/{number}/close") => {
                         Some("dev:work:write")
+                    }
+                    ("POST", "/v1/workspaces/{ws}/work-items/{number}/report")
+                    | ("POST", "/v1/workspaces/{ws}/work-items/take")
+                    | ("POST", "/v1/workspaces/{ws}/work-items/{number}/hand-off") => {
+                        Some("dev:work:report")
                     }
                     _ => None,
                 };

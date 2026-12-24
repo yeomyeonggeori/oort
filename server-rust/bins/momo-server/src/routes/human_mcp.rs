@@ -1,11 +1,11 @@
 //! ADR-0216 D5 / #4661 — the **human MCP**: `POST /v1/mcp/me`.
 //!
 //! A developer token's (`momo_dev_v1…`) MCP door. The Agent Port (`/v1/mcp/agent-port`) is
-//! an agent member's; this is a *person's own credential*, narrowed to fifteen tools —
+//! an agent member's; this is a *person's own credential*, narrowed to twenty tools —
 //! `oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`,
 //! `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`,
-//! `oort_me_mark_read`, `oort_me_inbox_mark_read` and the four `oort_me_work_*` tools — that are thin shells
-//! over the REST rows L1, L3–L7 (D4) and L9–L19 (ADR-0216 증보 D17). The two
+//! `oort_me_mark_read`, `oort_me_inbox_mark_read` and the nine `oort_me_work_*` tools — that are thin shells
+//! over the REST rows L1, L3–L7 (D4), L9–L19 (ADR-0216 증보 D17), L20 (ADR-0222 증보 K5), L21 and L22 (ADR-0236 D8). The two
 //! servers share the JSON-RPC wire core and nothing else: not the credential class, not the
 //! catalog, not the `serverInfo`.
 //!
@@ -72,9 +72,10 @@ use axum::{Extension, Json};
 use momo_auth::dev_token::DevIdentity;
 use momo_auth::Principal;
 use momo_mcp::human::{
-    human_view, TOOL_CHANNELS, TOOL_DM_OPEN, TOOL_INBOX, TOOL_INBOX_MARK_READ, TOOL_MARK_READ,
-    TOOL_MEMBERS, TOOL_POST, TOOL_REACT, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI, TOOL_WORK_CLOSE,
-    TOOL_WORK_CREATE, TOOL_WORK_GET, TOOL_WORK_LIST,
+    human_connection_view, TOOL_CHANNELS, TOOL_DM_OPEN, TOOL_INBOX, TOOL_INBOX_MARK_READ,
+    TOOL_MARK_READ, TOOL_MEMBERS, TOOL_POST, TOOL_REACT, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI,
+    TOOL_WORK_CLOSE, TOOL_WORK_CREATE, TOOL_WORK_GET, TOOL_WORK_HAND_OFF, TOOL_WORK_LINK,
+    TOOL_WORK_LIST, TOOL_WORK_REPORT, TOOL_WORK_START, TOOL_WORK_TAKE,
 };
 use momo_mcp::{HttpRequest, Outcome, ToolCall, ToolFailure};
 use serde_json::{json, Value};
@@ -85,8 +86,8 @@ use crate::dev_calls::{self, CallResult};
 use crate::dev_credential::DevCredential;
 use crate::dto::{
     CloseWorkItemRequest, CreateWorkItemRequest, HistoryQuery, OpenDirectMessageRequest,
-    RepliesQuery, RosterQuery, SearchQuery, SendMessageRequest, UpdateReadStateRequestDto,
-    WorkItemListQuery,
+    RepliesQuery, ReportWorkItemRequest, RosterQuery, SearchQuery, SendMessageRequest,
+    UpdateReadStateRequestDto, WorkItemListQuery,
 };
 use crate::error::ApiError;
 use crate::rate_limit::{spend_member_write, MemberWrite};
@@ -229,7 +230,10 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
     };
 
     // The view is the token's own scopes, read from the row the door resolved on this request.
-    let view = human_view(&caller.credential.scopes);
+    let view = human_connection_view(
+        &caller.credential.scopes,
+        caller.identity.project_id.is_some(),
+    );
     let wire = HttpRequest {
         content_type: content_type.value(),
         accept: accept.as_ref().ok().and_then(Option::as_deref),
@@ -327,6 +331,18 @@ impl From<ApiError> for ToolError {
     }
 }
 
+/// A handler's own cap is a rate limit, not a REST refusal the model reads and works around.
+fn over_budget_or_rest(error: ApiError) -> ToolError {
+    match error.retry_after_seconds {
+        Some(retry_after_seconds) if error.status == StatusCode::TOO_MANY_REQUESTS => {
+            ToolError::OverBudget {
+                retry_after_seconds,
+            }
+        }
+        _ => ToolError::Rest(error),
+    }
+}
+
 /// Run one validated tool call and shape its answer (module docs, "Refusals").
 async fn execute(state: &AppState, caller: &Caller, call: ToolCall) -> Response {
     let outcome = run_tool(state, caller, &call).await;
@@ -365,6 +381,9 @@ fn refusal_body(error: &ApiError) -> Value {
     let mut detail = json!({ "message": error.message });
     if let Some(code) = error.code {
         detail["code"] = json!(code);
+    }
+    if let Some(session) = &error.held_by_session {
+        detail["heldBySession"] = json!(session);
     }
     json!({ "status": error.status.as_u16(), "error": detail })
 }
@@ -544,6 +563,9 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 apps: None,
                 // ADR-0170 증보 2026-11-01 (#4884): not one of the five arguments either.
                 suppress_unfurl: None,
+                // ADR-0218 §22 (#8136): the app's 「만들기」 form, not a tool argument.
+                expression_make: None,
+                app_icon_make: None,
             };
             let (_created, Json(message)) = crate::routes::messages::send(
                 State(state.clone()),
@@ -649,14 +671,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             )
             .await
             // The handler's new-DM cap is a rate limit: HTTP 429 + `Retry-After` (증보 D18 10).
-            .map_err(|error| match error.retry_after_seconds {
-                Some(retry_after_seconds) if error.status == StatusCode::TOO_MANY_REQUESTS => {
-                    ToolError::OverBudget {
-                        retry_after_seconds,
-                    }
-                }
-                _ => ToolError::Rest(error),
-            })?;
+            .map_err(over_budget_or_rest)?;
             encode(&opened)
         }
 
@@ -776,6 +791,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 view: None,
                 assignee: None,
                 channel: None,
+                project: None,
                 doer: None,
                 dot: None,
                 group: None,
@@ -803,9 +819,20 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             encode(&row)
         }
         TOOL_WORK_CREATE => {
-            let request: CreateWorkItemRequest = serde_json::from_value(arguments.clone())
-                .map_err(|_| ToolError::InvalidArguments)?;
-            if request.client_request_id.is_none() {
+            // An optional argument may be `null` in a tool call; over REST a `null` owner is a 400.
+            let mut arguments = arguments.clone();
+            if let Some(named) = arguments.as_object_mut() {
+                named.retain(|_, value| !value.is_null());
+            }
+            let request: CreateWorkItemRequest =
+                serde_json::from_value(arguments).map_err(|_| ToolError::InvalidArguments)?;
+            // A connection narrowed to a project makes that project's items and needs to name nothing; any
+            // other names a home channel, and none reaches a project it is not narrowed to (ADR-0236 D9).
+            let names_its_owner = match caller.identity.project_id {
+                Some(_) => true,
+                None => request.home_channel_id.is_some() && request.project_id.is_none(),
+            };
+            if request.client_request_id.is_none() || !names_its_owner {
                 return Err(ToolError::InvalidArguments);
             }
             work_budget()?;
@@ -846,6 +873,78 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             encode(&row)
         }
 
+        // L20 — three tools, one route: each fills the one field it is for.
+        TOOL_WORK_START | TOOL_WORK_REPORT | TOOL_WORK_LINK => {
+            let text = |key: &str| {
+                arguments
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .ok_or(ToolError::InvalidArguments)
+            };
+            let name = call.tool.name;
+            let request = ReportWorkItemRequest {
+                client_request_id: text("clientRequestId")?,
+                open_status: (name == TOOL_WORK_START).then(|| "in_progress".to_string()),
+                text: (name == TOOL_WORK_REPORT)
+                    .then(|| text("text"))
+                    .transpose()?,
+                link_url: (name == TOOL_WORK_LINK)
+                    .then(|| text("linkUrl"))
+                    .transpose()?,
+            };
+            work_budget()?;
+            let Json(row) = crate::routes::work_item_reports::report(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path((workspace, number()?)),
+                Ok(Json(request)),
+            )
+            .await
+            // The item's own budget is a rate limit: HTTP 429 + `Retry-After` (증보 D18 10).
+            .map_err(over_budget_or_rest)?;
+            encode(&row)
+        }
+
+        // L21 · L22 — the arguments are the REST body, and for a hand-over the number beside it.
+        TOOL_WORK_TAKE => {
+            let request = serde_json::from_value(arguments.clone())
+                .map_err(|_| ToolError::InvalidArguments)?;
+            work_budget()?;
+            let Json(answer) = crate::routes::work_item_take::take(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path(workspace),
+                Ok(Json(request)),
+            )
+            .await?;
+            encode(&answer)
+        }
+        TOOL_WORK_HAND_OFF => {
+            let number = number()?;
+            let mut arguments = arguments.clone();
+            if let Some(named) = arguments.as_object_mut() {
+                named.remove("number");
+            }
+            let request =
+                serde_json::from_value(arguments).map_err(|_| ToolError::InvalidArguments)?;
+            work_budget()?;
+            let Json(answer) = crate::routes::work_item_take::hand_off(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path((workspace, number)),
+                Ok(Json(request)),
+            )
+            .await?;
+            encode(&answer)
+        }
+
         // The view only lets a catalog tool through, and the match above names every one of
         // them; a name that reaches here is a catalog entry added without an executor. It fails
         // closed as the unknown tool it is.
@@ -856,6 +955,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use momo_mcp::human::human_view;
 
     #[test]
     fn only_a_registered_hidden_tool_has_a_diagnostic_name() {
@@ -999,6 +1099,31 @@ mod tests {
                 TOOL_WORK_CLOSE,
                 "POST",
                 "/v1/workspaces/{ws}/work-items/{number}/close",
+            ),
+            (
+                TOOL_WORK_START,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/report",
+            ),
+            (
+                TOOL_WORK_REPORT,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/report",
+            ),
+            (
+                TOOL_WORK_LINK,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/report",
+            ),
+            (
+                TOOL_WORK_TAKE,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/take",
+            ),
+            (
+                TOOL_WORK_HAND_OFF,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/hand-off",
             ),
             (TOOL_WHOAMI, "GET", "/v1/workspaces/{ws}/dev-access/self"),
             (TOOL_CHANNELS, "GET", "/v1/workspaces/{ws}/channels"),

@@ -88,14 +88,14 @@ describe("창 바닥과 떠 있는 판 (시안 `.a-win` · `.a-main`)", () => {
 
   it("셸의 사이드바 폭은 넓은 창 계층에서만 본문 칸에 컴포저 바닥을 내준다: 루트의 324는 그대로다 (#5093)", () => {
     // 루트의 324는 위 단정 그대로다. 양보는 셸 안에서, 600px 이상 계층 안에서만 그 변수를 덮는다
-    // (306 = 컴포저 입력 바닥 240 + 판 오른쪽 인셋 8 + 입력 상자 밖 58). 렌더된 폭은 `shellNarrowFloor.browser.test.ts`가 잰다.
+    // (308 = 컴포저 입력 바닥 240 + 판 오른쪽 인셋 8 + 입력 상자 밖 60). 렌더된 폭은 `shellNarrowFloor.browser.test.ts`가 잰다.
     const shell = utility("app-shell");
     const wide = shell.slice(
       shell.indexOf("@media (width >= 600px) {"),
       shell.indexOf("&[data-settings-surface]")
     );
     expect(wide).toMatch(
-      /--w-sidebar:\s*min\(\s*calc\(var\(--spacing-rail\) \+ var\(--w-sidebar-list\)\),\s*calc\(100vw - 306px\)\s*\);/
+      /--w-sidebar:\s*min\(\s*calc\(var\(--spacing-rail\) \+ var\(--w-sidebar-list\)\),\s*calc\(100vw - 308px\)\s*\);/
     );
     // 격자 열은 덮은 변수를 읽는다(그래서 열 폭이 양보한다). 폰 계층(<600)은 서랍이라 이 선언을 읽지 않는다.
     expect(shell).toMatch(/grid-template-columns: var\(--w-sidebar\) 1fr;/);
@@ -199,7 +199,7 @@ describe("띠 위 규칙 (노을띠 `band`, themes-2.0 §3)", () => {
   });
 
   it("흰 면 채움 클래스를 든 사이드바 자식은 band-surface 없이도 같은 역할을 되찾는다", () => {
-    const fills = rule(".sidebar-drawer :is(.bg-surface, .bg-surface-muted, .bg-surface-raised) {");
+    const fills = rule(".sidebar-drawer :is(.bg-surface, .bg-surface-muted, .bg-surface-raised, .bg-control) {");
     const body = (text: string) =>
       [...text.matchAll(/--([a-z-]+): var\(--\1-base\);/g)].map((m) => m[1]).sort();
     expect(body(fills)).toEqual(body(utility("band-surface")));
@@ -208,17 +208,18 @@ describe("띠 위 규칙 (노을띠 `band`, themes-2.0 §3)", () => {
 });
 
 describe("본문 머리와 컴포저 (시안 `.a-mhd` · `.a-dcomp`)", () => {
-  it("머리는 넓은 창에서 60 · 좌 24 우 18이고 제목은 heading 16/700이다", () => {
+  it("머리는 넓은 창에서 64이고 제목은 heading 16/700이다", () => {
     const head = utility("channel-head");
-    expect(head).toMatch(/min-block-size: 60px;/);
-    expect(head).toMatch(/padding-inline: var\(--spacing-6\) 18px;/);
+    // 알약 40 + 위아래 12(#8126 B).
+    expect(head).toMatch(/min-block-size: 64px;/);
+    expect(head).toMatch(/padding-block: var\(--spacing-3\);/);
     const title = utility("channel-head-title");
     expect(title).toMatch(/font-size: var\(--text-heading\);/);
     expect(title).toMatch(/font-weight: 700;/);
     expect(CHAT_SHELL).toMatch(/className="channel-head\b/);
   });
 
-  it("넓은 창의 머리는 아래 선 대신 --head-edge 그림자이고, 폰 폭은 예전 경계선이다 (#4591)", () => {
+  it("넓은 창의 머리는 띠가 아니라 떠 있는 유리 알약이고, 폰 폭은 예전 경계선이다 (#4591 · #8126)", () => {
     const head = utility("channel-head");
     const wideAt = head.indexOf("@media (width >= 600px)");
     expect(wideAt).toBeGreaterThan(0);
@@ -226,15 +227,15 @@ describe("본문 머리와 컴포저 (시안 `.a-mhd` · `.a-dcomp`)", () => {
     const wide = head.slice(wideAt);
     // 폰 폭(바깥 규칙)은 그대로 1px 경계선이다.
     expect(phone).toMatch(/border-block-end: 1px solid var\(--line\);/);
-    // 넓은 창: 선 0 + 그림자 토큰 + 형제 위에 그려지는 이름 있는 층(손기입 z-index 금지).
+    // 넓은 창: 선도 그림자도 바탕도 없고, 형제 위에 그려지는 이름 있는 층이다(손기입 z-index 금지).
     expect(wide).toMatch(/border-block-end: 0;/);
-    expect(wide).toMatch(/box-shadow: var\(--head-edge\);/);
+    expect(wide).not.toMatch(/box-shadow:|background-color:/);
     expect(wide).toMatch(/position: relative;/);
     expect(wide).toMatch(/z-index: var\(--layer-content-float\);/);
-    // 고대비에서는 그림자가 경계를 말하지 못하므로 3:1 선이 돌아온다.
-    expect(wide).toMatch(
-      /@media \(prefers-contrast: more\) \{\s*border-block-end: 1px solid var\(--line-strong\);\s*box-shadow: none;/
-    );
+    // 유리는 알약이 입는다: 단추 묶음과 혼자 선 단추(여기), 이름(`channel-head-pill`). 고대비의 3:1 선은 `glass-clear`가 진다.
+    expect(wide).toMatch(/& \.head-group,\s*& \.head-control \{\s*@apply glass-clear;/);
+    expect(utility("channel-head-pill")).toMatch(/@media \(width >= 600px\) \{\s*@apply glass-clear;/);
+    expect(utility("glass-clear")).toMatch(/@media \(prefers-contrast: more\) \{[^}]*box-shadow: inset 0 0 0 1px var\(--line-strong\);/);
   });
 
   it("--head-edge는 :root 역할 하나다: 두 스킴을 가르고, 고도 어휘(--elevation-*·shadow-*)를 늘리지 않는다 (#4591)", () => {
@@ -249,19 +250,21 @@ describe("본문 머리와 컴포저 (시안 `.a-mhd` · `.a-dcomp`)", () => {
     expect(CHAT_SHELL).not.toMatch(/\bshadow-head\b/);
   });
 
-  it("컴포저는 반경 20 · float 그림자의 흰 카드이고 좌우 24에 뜨며, 카드 아래는 「작성 중」 줄 칸이다", () => {
+  it("컴포저는 반경 26의 맑은 유리 카드이고 좌우 24에 뜨며, 카드 아래는 「작성 중」 줄 칸이다", () => {
     const card = utility("composer-card");
-    expect(card).toMatch(/border-radius: var\(--radius-2xl\);/);
-    expect(TOKENS).toMatch(/--radius-2xl: 20px;/);
-    expect(card).toMatch(/box-shadow: var\(--elevation-float\);/);
-    // 카드 아래는 폼 여백이 아니라 늘 서 있는 「작성 중」 줄(text-meta 행간 + 위아래 숨)이 진다(#5567, M-1). 숨은 넓은 창
-    // `--spacing-2`(칸 34), 그림자가 없는 폰 폭 `--spacing-1`(칸 26)이다(#5582 R2-M2).
+    expect(card).toMatch(/@media \(width >= 600px\) \{[\s\S]*@apply glass-clear;\s*border-radius: 26px;/);
+    expect(card).toMatch(/background-color: var\(--glass-clear-field\);[\s\S]*backdrop-filter: blur\(18px\) saturate\(1\.5\);/);
+    expect(TOKENS).toMatch(/--glass-clear-field: color-mix\(in srgb, var\(--surface\) 76%, transparent\);/);
+    // 배포 빌드의 압축기는 `@media not ((…) or (…))`의 바깥 괄호를 지워 규칙을 버린다. 그 꼴로 쓰면 개발 서버에서만 이 재질이 선다.
+    expect(TOKENS.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/@media not \(\s*\(/);
+    // 카드 아래는 폼 여백이 아니라 늘 서 있는 「작성 중」 줄이 진다(#5567). 칸은 넓은 창 24(판 아래 · 좌우와 같은 틈, #8126),
+    // 폰 폭은 text-meta 행간 + 위아래 4(26, #5582 R2-M2)다.
     expect(utility("composer-dock")).toMatch(/padding: var\(--spacing-2\) var\(--spacing-6\) 0;/);
     const typingLine = utility("typing-line");
     const typingWide = typingLine.slice(typingLine.indexOf("@media (width >= 600px)"));
     expect(typingLine.indexOf("@media (width >= 600px)")).toBeGreaterThan(-1);
-    expect(typingWide).toMatch(/block-size: calc\(var\(--text-meta--line-height\) \+ 2 \* var\(--spacing-2\)\);/);
-    expect(typingWide).toMatch(/padding-block: var\(--spacing-2\);/);
+    expect(typingWide).toMatch(/block-size: var\(--spacing-6\);/);
+    expect(typingWide).toMatch(/padding-block: 3px;/);
     expect(typingLine.slice(0, typingLine.indexOf("@media"))).toMatch(
       /block-size: calc\(var\(--text-meta--line-height\) \+ 2 \* var\(--spacing-1\)\);[\s\S]*padding-block: var\(--spacing-1\);/
     );

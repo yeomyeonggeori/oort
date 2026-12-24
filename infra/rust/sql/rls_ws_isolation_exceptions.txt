@@ -38,6 +38,7 @@ public.mem_topic mem_topic_del,mem_topic_ins,mem_topic_marked_del,mem_topic_mark
 public.mem_topic_summary mem_topic_summary_del,mem_topic_summary_ins,mem_topic_summary_marked_del,mem_topic_summary_marked_ins,mem_topic_summary_marked_upd,mem_topic_summary_sel,mem_topic_summary_sel_definer,mem_topic_summary_upd 6b4ac9e95b3f26fe910a2236f444b468 # memory-plane topic summary per-command workspace + marked-write policies (ADR-0196)
 public.mem_usage mem_usage_ins,mem_usage_sel,mem_usage_sel_definer,mem_usage_upd 72ef66b00e55169c70bbed533982a5d4 # memory-plane usage per-command workspace + definer read policies (ADR-0196)
 public.member_appearance member_appearance_owner 065fd0efe4cace882f6821e22b0f06ce # workspace plus owner-member appearance policy (ADR-0174 S3, #6667)
+public.member_main_agent member_main_agent_owner d5f5ca71658a22e5338179b1fbb2f1f2 # workspace plus owner-member policy (ADR-0239 D7, migration 328)
 public.message dm_agent_read_boundary,dm_leave_history_floor,message_mem_no_write,ws_isolation bd43b1d229df1fcfa44f6c726bc5142b # ws_isolation plus restrictive DM agent boundary, DM leave floor, and mem_definer write guard
 public.message_reminder reminder_owner 0070813513b3b2c7e37f32886df4704f # workspace plus owner-member reminder policy (migration 082)
 public.scheduled_message scheduled_message_author,scheduled_message_sched_definer 8d1254c5ac00afacd5dfae94a9c28a7c # author-scoped workspace policy plus momo_sched_definer read policy (ADR-0208)

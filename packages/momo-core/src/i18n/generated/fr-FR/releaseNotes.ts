@@ -668,6 +668,354 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrez Réglages › Sécurité et regardez « À vérifier » tout en bas."
     }
   ],
+  "releaseNotes.v0150.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Si cometto manque dans un ancien espace, propriétaires et administrateurs l’ajoutent avec « Appeler cometto »."
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, les propriétaires et les administrateurs peuvent archiver un canal. Il rejoint « Archivés » en bas de la liste de gauche : on ne peut plus y écrire, mais les anciens messages restent lisibles et consultables."
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTitle": [
+    {
+      "type": 0,
+      "value": "Archivez les canaux terminés, puis restaurez-les"
+    }
+  ],
+  "releaseNotes.v0150.channelArchiveTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez le menu ⋮ en haut d’un canal et choisissez « Archiver le canal ». Pour le restaurer, ouvrez-le depuis « Archivés ». L’archivage doit être activé sur le serveur."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, le message d’origine s’affiche en grand en haut du fil, avec le nom de la conversation."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, l’envoi et les boutons du champ répondent même si le doigt bouge un peu."
+    }
+  ],
+  "releaseNotes.v0150.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, le repère de non-lus d’un autre espace ne reste plus bloqué en vérification."
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsChanged": [
+    {
+      "type": 0,
+      "value": "Au-delà de 30 canaux, les alertes de messages directs n’apparaissaient plus sur l’ordinateur ni sur le web avec les notifications activées. C’est corrigé : les messages directs et les conversations qui vous mentionnent passent en premier."
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTitle": [
+    {
+      "type": 0,
+      "value": "Les alertes de messages directs arrivent même avec beaucoup de canaux"
+    }
+  ],
+  "releaseNotes.v0150.dmAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "Dans les réglages des notifications, vérifiez que les alertes sont activées sur cet appareil."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine1": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, vous pouvez créer une émoticône avec l’IA avec des mots seuls, sans photo."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsLine2": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, si l’image faite par un agent ne vous plaît pas, choisissez « Refaire » et précisez."
+    }
+  ],
+  "releaseNotes.v0150.emoticonsTopic": [
+    {
+      "type": 0,
+      "value": "Émoticônes"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, appuyez sur ⌘K (Ctrl+K sous Windows). Tapez un nom pour y aller, ou une demande comme « Crée un canal design » et cometto s’en charge. La réponse et les cartes d’approbation suivent dans le même champ."
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTitle": [
+    {
+      "type": 0,
+      "value": "Chercher ou demander dans un seul champ"
+    }
+  ],
+  "releaseNotes.v0150.findOrAskTryIt": [
+    {
+      "type": 0,
+      "value": "Appuyez sur ⌘K et écrivez en une phrase ce que vous voulez. Une IA doit d’abord être connectée à cometto."
+    }
+  ],
+  "releaseNotes.v0150.lookLine1": [
+    {
+      "type": 0,
+      "value": "Sur l’écran de connexion du web et de l’ordinateur, cometto regarde autour de lui et bouge la queue et les pieds."
+    }
+  ],
+  "releaseNotes.v0150.lookTopic": [
+    {
+      "type": 0,
+      "value": "Apparence"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, ouvrez la mémoire dans l’écran IA : celle à laquelle vous avez accès s’affiche aussitôt, classée par canal. Si les sujets sont activés sur le serveur, elle est regroupée par sujets avec des résumés."
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTitle": [
+    {
+      "type": 0,
+      "value": "Voir la mémoire de l’équipe par canal"
+    }
+  ],
+  "releaseNotes.v0150.memoryByChannelTryIt": [
+    {
+      "type": 0,
+      "value": "Dans la mémoire de l’écran IA, cliquez sur un élément d’un canal pour en savoir plus."
+    }
+  ],
+  "releaseNotes.v0150.nightIconChanged": [
+    {
+      "type": 0,
+      "value": "Les applications pour ordinateur et iPhone ont une nouvelle icône : cometto dans le ciel nocturne. Vous verrez aussi cometto dans la barre des menus du Mac et sur l’onglet du web."
+    }
+  ],
+  "releaseNotes.v0150.nightIconTitle": [
+    {
+      "type": 0,
+      "value": "L’icône de l’application devient cometto dans le ciel nocturne"
+    }
+  ],
+  "releaseNotes.v0150.nightIconTryIt": [
+    {
+      "type": 0,
+      "value": "Cherchez la nouvelle icône dans le Dock ou sur l’écran d’accueil."
+    }
+  ],
+  "releaseNotes.v0150.pressMenuChanged": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, le message reste à sa place quand vous le maintenez appuyé, et les réactions, Répondre, Fil et Copier s’affichent juste à côté. Vous pouvez aussi glisser jusqu’à votre choix sans lever le doigt."
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTitle": [
+    {
+      "type": 0,
+      "value": "Maintenez appuyé et choisissez sur place"
+    }
+  ],
+  "releaseNotes.v0150.pressMenuTryIt": [
+    {
+      "type": 0,
+      "value": "Maintenez un message appuyé et glissez le doigt jusqu’à une réaction. Le reste du menu est dans « Plus »."
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, les longues conversations s’arrêtaient parfois en chemin à l’ouverture. C’est corrigé, et un résultat de recherche ou une alerte affiche ce message dès l’ouverture."
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTitle": [
+    {
+      "type": 0,
+      "value": "Les conversations s’ouvrent au bon endroit"
+    }
+  ],
+  "releaseNotes.v0150.rightPlaceTryIt": [
+    {
+      "type": 0,
+      "value": "Cherchez un ancien message avec ⌘K et ouvrez-le."
+    }
+  ],
+  "releaseNotes.v0150.summary": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, cherchez et demandez depuis un seul champ avec ⌘K. Sur téléphone, maintenez un message appuyé et son menu s’ouvre juste à côté."
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, si aucune émoticône ne correspond à ce que vous venez d’écrire, la fenêtre des émoticônes propose de la créer. Demandez-la à un agent sans photo, puis enregistrez l’image juste au-dessus du champ dès qu’elle arrive."
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTitle": [
+    {
+      "type": 0,
+      "value": "Demandez avec des mots l’émoticône qui manque"
+    }
+  ],
+  "releaseNotes.v0150.wordEmoticonTryIt": [
+    {
+      "type": 0,
+      "value": "Écrivez un mot qui exprime une émotion et ouvrez la fenêtre des émoticônes. Hermes, sur le même serveur, doit être configuré pour créer des images."
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneChanged": [
+    {
+      "type": 0,
+      "value": "Touchez le visage au centre de la barre du bas et demandez sur place. La réponse et les cartes d’approbation arrivent au même endroit."
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTitle": [
+    {
+      "type": 0,
+      "value": "Confiez du travail à cometto depuis votre téléphone"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTryIt": [
+    {
+      "type": 0,
+      "value": "Touchez le visage au centre et écrivez en une phrase ce que vous voulez. Une IA doit d’abord être connectée à cometto."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestChanged": [
+    {
+      "type": 0,
+      "value": "Si un agent n’a pas commencé au bout de cinq minutes, maintenez cette conversation appuyée sur l’accueil du téléphone pour retirer la demande. Une confirmation vous est demandée avant l’annulation."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTitle": [
+    {
+      "type": 0,
+      "value": "Annulez une demande depuis votre téléphone"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTryIt": [
+    {
+      "type": 0,
+      "value": "Une demande tarde à commencer ? Maintenez cette conversation appuyée sur l’accueil et choisissez « Annuler la demande »."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsChanged": [
+    {
+      "type": 0,
+      "value": "Les boutons secondaires ont maintenant un contour et, côte à côte, le bouton principal est toujours à droite. Les étiquettes n’ont plus de contour pour ne pas ressembler à des boutons."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTitle": [
+    {
+      "type": 0,
+      "value": "Des boutons plus faciles à distinguer"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez dans la boîte de réception une carte en attente d’approbation."
+    }
+  ],
+  "releaseNotes.v0151.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, « Plus » et la fiche d’une personne s’ouvrent là où vous touchez."
+    }
+  ],
+  "releaseNotes.v0151.infoPageChanged": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, touchez le nom en haut d’une conversation pour retrouver sur un seul écran les actions courantes, les messages épinglés et les photos. Une photo s’agrandit là où vous la touchez et y revient à la fermeture."
+    }
+  ],
+  "releaseNotes.v0151.infoPageTitle": [
+    {
+      "type": 0,
+      "value": "Photos et messages épinglés dans les infos de la conversation"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTryIt": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, touchez le nom en haut d’une conversation."
+    }
+  ],
+  "releaseNotes.v0151.lookLine1": [
+    {
+      "type": 0,
+      "value": "En haut à gauche et dans les petits emplacements, cometto apparaît maintenant en entier, jusqu’au bout de la capuche."
+    }
+  ],
+  "releaseNotes.v0151.lookLine2": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, la conversation avec vous-même n’a plus de visage vide."
+    }
+  ],
+  "releaseNotes.v0151.lookTopic": [
+    {
+      "type": 0,
+      "value": "Apparence"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsChanged": [
+    {
+      "type": 0,
+      "value": "Avec énormément de canaux et de messages directs, certaines alertes manquaient sur l’ordinateur et sur le web avec les alertes activées. Elles arrivent maintenant même depuis une conversation que vous n’avez pas ouverte depuis longtemps."
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTitle": [
+    {
+      "type": 0,
+      "value": "Les alertes de mention arrivent même avec énormément de conversations"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "Dans les réglages des notifications, regardez si les alertes sont activées sur cet appareil."
+    }
+  ],
+  "releaseNotes.v0151.settingsLine1": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, l’annonce d’une nouvelle version tient en une ligne et permet d’ouvrir TestFlight."
+    }
+  ],
+  "releaseNotes.v0151.summary": [
+    {
+      "type": 0,
+      "value": "Confiez du travail à cometto depuis votre téléphone, dans des conversations plus aérées. Sur le web et l’ordinateur, moins d’alertes manquées quand on vous mentionne."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkChanged": [
+    {
+      "type": 0,
+      "value": "Quand vous ouvrez une conversation, la barre du bas s’efface, et le nom et les boutons du haut flottent comme du verre au-dessus des messages. La couleur de vos messages suit aussi l’écran."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTitle": [
+    {
+      "type": 0,
+      "value": "Plus de place pour les conversations sur téléphone"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez une longue conversation sur votre téléphone et faites défiler."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

@@ -39,6 +39,7 @@ import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
   dmAutoReplyAgent,
   dmGroupFacts,
+  dmFace,
   dmPeer,
   unreadFor,
 } from '@momo/core/features/workspace/directory';
@@ -72,7 +73,7 @@ import type {
 } from '@momo/core/features/commands/registry';
 import {personalAgentRows} from '../features/ai/aiSheetModel';
 import {AiConnectCard} from '../features/aiConnect/AiConnectCard';
-import {font, SAFE_GUTTER, space, type Palette} from '../design/tokens';
+import {ds2Radius, font, SAFE_GUTTER, space, type Palette} from '../design/tokens';
 import {usePalette, useStyles} from '../design/theme';
 import {AdeControlPanel, UNRESOLVED_CHANNEL,} from '../features/ade/AdeControlPanel';
 import {AdeSummaryLine} from '../features/ade/AdeSummaryLine';
@@ -143,12 +144,13 @@ import {
   resetTyping,
 } from '../features/conversation/typingSignals';
 import {useTypingSender} from '../features/conversation/useTypingSender';
-import {ConversationLayout} from '../features/conversation/ConversationLayout';
+import {ConversationLayout, keyboardPaneLift} from '../features/conversation/ConversationLayout';
 import {ConversationHeader} from '../features/conversation/ConversationHeader';
 import {ConversationMoreMenu} from '../features/conversation/ConversationMoreMenu';
 import {headerMenuOrigin} from '../features/conversation/headerMenuOrigin';
 import type {MenuOrigin} from '../features/conversation/MoreMenu';
-import {COMPOSER_HIDDEN, ConversationSearchBar,} from '../features/conversation/ConversationSearchBar';
+import {COMPOSER_HIDDEN, ConversationSearchBar, ConversationSearchNotePill} from '../features/conversation/ConversationSearchBar';
+import {ConversationSearchFold} from '../features/conversation/ConversationSearchFold';
 import {
   ConversationSearchDateSheet,
   ConversationSearchPersonSheet,
@@ -158,9 +160,12 @@ import {ConversationSearchRow} from '../features/conversation/ConversationSearch
 import {
   conversationMemberIds,
   dateFilterToEpochMs,
+  foundIn,
   isDirectConversation,
 } from '../features/conversation/conversationSearchModel';
+import {SpreadPane, useSpreadSwap} from '../features/conversation/searchSpread';
 import {useConversationSearch} from '../features/conversation/useConversationSearch';
+import {useSearchUnfold, type SearchPlace, type SearchUnfold} from '../features/conversation/useSearchUnfold';
 import {
   conversationInfoActionItems,
   conversationMenuActionItems,
@@ -183,11 +188,12 @@ import {
 import {useReplyDraft} from '../features/conversation/useReplyDraft';
 import {threadsAreFollowable} from '@momo/core/features/timeline/threadFollow';
 import {PinListPanel} from '../features/conversation/PinListPanel';
-import {Timeline} from '../features/conversation/Timeline';
+import {Timeline, type TimelineJump} from '../features/conversation/Timeline';
 import {usePersonalAgentCall} from '../features/conversation/usePersonalAgentCall';
 import {useFirstSend, type FirstSend} from '../features/conversation/useFirstSend';
 import {useTimeline} from '../features/conversation/useTimeline';
 import {useMarkRead} from '../features/inbox/useInbox';
+import type {RecentSearch} from '../features/search/searchRecents';
 import {dmClosureMode} from '../features/sidebar/dmVerdicts';
 import type {ChannelRowTarget, DmLeaveHeld,} from '../features/sidebar/channelRowActions';
 import {useChannelRowActions} from '../features/sidebar/useChannelRowActions';
@@ -206,7 +212,9 @@ import {
 } from '../features/workspace/queries';
 import {mayActOnLiveness} from '@momo/core/features/agents/liveness';
 import {dmPeerStatusDot} from '@momo/core/features/presence/statusDot';
+import {useKeyboardHeight} from '../lib/useKeyboardHeight';
 import {useNow} from '../lib/useNow';
+import {useReduceMotionRef} from '../lib/useReduceMotion';
 import {
   notificationTargetHeld,
   planNotificationLanding,
@@ -224,6 +232,7 @@ import {canOpenChannelAgentInvite} from '@momo/core/features/hostedAgents/quickA
 import {MissedDigestCard} from '../features/memory/MissedDigestCard';
 import type {ChannelMemberAddTarget} from '../shell/ChannelMemberAddSheet';
 
+const NO_RECENTS: readonly RecentSearch[] = [];
 /** 비어 있는 영수증 표. 첫 값이자 채널이 바뀔 때 돌아가는 자리다. */
 const NO_RECEIPTS: ReadonlyMap<string, ApprovalReceipt> = new Map();
 
@@ -871,6 +880,8 @@ export default function ConversationScreen({
   }, []);
 
   const newestSeq = timeline.state.newestSeq;
+  // 접힌 대화가 서 있는 동안 온 글은 화면에 없다(#8126). 펼치거나 검색을 끝내면 이 값이 풀리며 아래 효과가 한 번 더 돈다.
+  const [readHeld, setReadHeld] = useState(false);
   useEffect(() => {
     if (newestSeq === null) {
       // 채널이 막 바뀌어 타임라인이 아직 비었다. 떠나는 효과가 이미 옛 채널의
@@ -879,6 +890,7 @@ export default function ConversationScreen({
       cursorRef.current = null;
       return;
     }
+    if (readHeld) return;
     const visit = visitRef.current;
     if (visit === null) return;
     cursorRef.current = {channelId, seq: newestSeq, visit};
@@ -888,7 +900,7 @@ export default function ConversationScreen({
     // background 였다(위 `freshBoundary` 주석). 응답이 도착해 경계가 그려진 커밋
     // 뒤에 이 효과가 한 번 더 돌아 같은 seq 를 다시 예약하고, 그 광고가 이 방문의
     // 명시 열람이 된다. 서버가 클램프하므로 같은 값을 두 번 보내는 것은 무해하다.
-  }, [channelId, newestSeq, freshBoundary, flushReadCursor]);
+  }, [channelId, newestSeq, freshBoundary, readHeld, flushReadCursor]);
 
   useEffect(() => () => flushReadCursor(), [channelId, flushReadCursor]);
 
@@ -1336,11 +1348,7 @@ export default function ConversationScreen({
   //
   // 토큰을 함께 올리는 이유: 같은 인용을 두 번 누르는 것은 **두 번의 요청**이고,
   // id 만 내려보내면 두 번째 누름에는 아무 일도 일어나지 않는다.
-  const [jumpTarget, setJumpTarget] = useState<{
-    messageId: string;
-    seq: number | null;
-    token: number;
-  } | null>(null);
+  const [jumpTarget, setJumpTarget] = useState<TimelineJump | null>(null);
   const jumpTargetRef = useRef<typeof jumpTarget>(null);
   jumpTargetRef.current = jumpTarget;
   // `NoticeBlock` 은 제목과 설명을 나눠 받는다 — 한 덩이 문장보다 이쪽이 낫다:
@@ -1451,8 +1459,10 @@ export default function ConversationScreen({
    * 더 이상 그가 원하는 곳이 아니다.
    */
   const requestJump = useCallback(
-    (subject: JumpSubject, messageId: string, seq: number | null) => {
+    // `found` 는 대화 안 찾기에서 고른 결과로 가는 이동이다(#8126). 홈 검색에서 들어온 이동도 `subject` 는 'search' 지만 고리가 서지 않으므로 싣지 않는다.
+    (subject: JumpSubject, messageId: string, seq: number | null, found?: {landing: TimelineJump['landing']}) => {
       jumpSubjectRef.current = subject;
+      restoringRef.current = false;
       setJumpMissed(null);
       setAwaitingJump(null);
       refiredRef.current = null;
@@ -1464,6 +1474,7 @@ export default function ConversationScreen({
         messageId,
         seq,
         token: (current?.token ?? 0) + 1,
+        ...(found === undefined ? null : {search: true, landing: found.landing}),
       }));
     },
     [cancelSeek],
@@ -1483,13 +1494,24 @@ export default function ConversationScreen({
   // 점프가 **성공하면** 고지는 스스로 물러나고, 대화 안 검색 점프면 선택 번호를 확정한다(#6028).
   const convSearchConfirmJumpRef = useRef<(messageId: string) => void>(() => {});
   const convSearchFailJumpRef = useRef<(messageId: string | null) => void>(() => {});
+  /** 지금 걸린 이동이 검색 전 자리로 되돌리는 것인가(#8126). 결과로 가는 이동이 아니므로 고지도 선택도 없다. */
+  const restoringRef = useRef(false);
+  const convSearchRestoredRef = useRef<() => void>(() => {});
+  const finishRestore = useCallback((): boolean => {
+    if (!restoringRef.current) return false;
+    restoringRef.current = false;
+    setJumpTarget(null);
+    convSearchRestoredRef.current();
+    return true;
+  }, []);
   const clearJumpNotice = useCallback(() => {
     setJumpMissed(null);
+    if (finishRestore()) return;
     const landedId = jumpTargetRef.current?.messageId;
     if (jumpSubjectRef.current === 'search' && landedId !== undefined) {
       convSearchConfirmJumpRef.current(landedId);
     }
-  }, []);
+  }, [finishRestore]);
 
   /**
    * 사람이 상자를 물렸다 — 그러면 **뒤에 걸린 의도도 함께 접는다** (#1209 리뷰 Medium).
@@ -1510,18 +1532,22 @@ export default function ConversationScreen({
     setAwaitingJump(null);
   }, []);
 
-  // ---- 대화 안 검색 (#5364 · #6028) ---------------------------------------------
+  // ---- 대화 안 검색 (#5364 · #6028 · #8126) --------------------------------------
   //
-  // 머리의 돋보기 → 머리가 검색 칸 + 「취소」로 바뀌고, 키보드 위 띠(사람 · 날짜 · 1/204 · ▲▼)가 컴포저 자리에 선다.
-  // 낱말을 치거나 사람 · 날짜를 고르면 별도 목록이 아니라 대화 안에서 가장 새 결과로 바로 이동해 낱말을 강조한다.
+  // 머리의 돋보기 → 머리가 찾는 칸으로 바뀌고, 좁히기 알약(사람 · 날짜)이 컴포저 자리에 선다. 조건이 서면 대화가 접혀 찾은 말풍선만 남고, 하나를 누르면
+  // 그 자리에서 앞뒤가 펼쳐지며 넘기기 알약(4 / 11)이 선다. 언제 접고 펼치는지는 `useSearchUnfold`, 움직임은 `searchSpread` 가 맡는다.
   const timelineWindowedRef = useRef(timeline.windowState !== null);
   timelineWindowedRef.current = timeline.windowState !== null;
   const liveMessagesRef = useRef(timeline.state.messages);
   liveMessagesRef.current = timeline.state.messages;
+  const shownMessagesRef = useRef(timeline.windowState?.messages ?? timeline.state.messages);
+  shownMessagesRef.current = timeline.windowState?.messages ?? timeline.state.messages;
   const exitWindowRef = useRef(timeline.exitWindow);
   exitWindowRef.current = timeline.exitWindow;
+  const searchLandingRef = useRef<SearchUnfold['landingFor']>(() => undefined);
   const onSearchJump = useCallback(
     (hit: {messageId: string; seq: number}) => {
+      const landing = searchLandingRef.current(hit.messageId);
       // 오래된 검색 결과 주변 창을 보다가 라이브 타임라인에 이미 있는 결과로 돌아갈 때는 창을 닫고 바로 앉힌다.
       if (
         timelineWindowedRef.current &&
@@ -1529,7 +1555,7 @@ export default function ConversationScreen({
       ) {
         exitWindowRef.current();
       }
-      requestJump('search', hit.messageId, hit.seq);
+      requestJump('search', hit.messageId, hit.seq, {landing});
     },
     [requestJump],
   );
@@ -1539,6 +1565,7 @@ export default function ConversationScreen({
     setJumpMissed(null);
     setAwaitingJump(null);
   }, [cancelSeek]);
+  const networkOnline = useOnline();
   const convSearch = useConversationSearch({
     workspaceId,
     memberId: member.id,
@@ -1547,6 +1574,7 @@ export default function ConversationScreen({
     oldestSeq: timeline.state.oldestSeq,
     reachedStart: timeline.reachedStart,
     nowMs,
+    online: networkOnline,
     onJump: onSearchJump,
     onCancelJump: cancelSearchJump,
   });
@@ -1554,6 +1582,35 @@ export default function ConversationScreen({
   convSearchActiveRef.current = convSearch.active;
   convSearchConfirmJumpRef.current = convSearch.confirmJump;
   convSearchFailJumpRef.current = convSearch.failJump;
+  convSearchRestoredRef.current = convSearch.restored;
+  useEffect(() => setReadHeld(convSearch.view === 'list'), [convSearch.view]);
+  const restoreSearchPlace = useCallback((place: SearchPlace) => {
+    const holds = (held: readonly Message[]) => place !== 'end' && held.some(message => uuidEq(message.id, place.messageId));
+    const inWindow = timelineWindowedRef.current && holds(shownMessagesRef.current);
+    if (timelineWindowedRef.current && !inWindow) exitWindowRef.current();
+    const known = inWindow || holds(liveMessagesRef.current);
+    cancelSeek();
+    setJumpMissed(null);
+    setAwaitingJump(null);
+    restoringRef.current = true;
+    setJumpTarget(current => ({
+      messageId: known && place !== 'end' ? place.messageId : '',
+      seq: null,
+      token: (current?.token ?? 0) + 1,
+      landing: known && place !== 'end' ? {top: place.top} : 'end',
+    }));
+  }, [cancelSeek]);
+  const searchSpread = useSpreadSwap(useReduceMotionRef());
+  const keyboardHeight = useKeyboardHeight();
+  const unfold = useSearchUnfold({
+    search: convSearch,
+    spread: searchSpread,
+    conversationKey: channelId,
+    lift: keyboardHeight === 0 ? 0 : keyboardPaneLift(keyboardHeight, insets.bottom),
+    topInset: headerInset + topBandClearance,
+    onRestore: restoreSearchPlace,
+  });
+  searchLandingRef.current = unfold.landingFor;
   const [searchSheet, setSearchSheet] = useState<'person' | 'date' | null>(null);
   useEffect(() => {
     if (!convSearch.active) setSearchSheet(null);
@@ -1601,16 +1658,32 @@ export default function ConversationScreen({
     });
     return `${startText} ~ ${endText}`;
   }, [convSearch.dateFilter, formatMessage, locale]);
-  // 고른 결과의 말풍선 안에 찾은 글자를 칠한다(#5384 · #6028). 낱말이 있는 검색 결과로 이동한 동안만 값이 있다.
-  const searchSelectedId =
-    convSearch.selected === null ? null : convSearch.hits[convSearch.selected]?.messageId ?? null;
-  const searchSelectedQuery = convSearch.settledQuery;
+  const searchPeople = useMemo(
+    () =>
+      searchPersonIds.map(memberId => {
+        const isSelf = uuidEq(memberId, member.id);
+        return {
+          memberId,
+          isSelf,
+          name: isSelf
+            ? formatMessage('mobile.convSearch.authorSelf')
+            : memberNameParts(directory, memberId, formatMessage(missingMemberLabelKey(directory))).name,
+        };
+      }),
+    [searchPersonIds, member.id, directory, formatMessage],
+  );
+  // 펼친 대화의 표시(#5384 · #6028 · #8126): 결과마다 찾은 글자가 칠해지고 지금 보는 하나에 고리가 선다.
+  const {view: searchView, currentId: searchCurrentId, settledQuery: searchTerm, authorMemberId: searchAuthor, dateFilter: searchDate} = convSearch;
   const searchHighlight = useMemo(
     () =>
-      searchSelectedId === null || searchSelectedQuery === ''
+      searchView !== 'hit'
         ? null
-        : {messageId: searchSelectedId, query: searchSelectedQuery},
-    [searchSelectedId, searchSelectedQuery],
+        : {
+            query: searchTerm,
+            currentId: searchCurrentId,
+            shows: foundIn({query: searchTerm, authorMemberId: searchAuthor, date: searchDate, nowMs: Date.now()}),
+          },
+    [searchView, searchCurrentId, searchTerm, searchAuthor, searchDate],
   );
   endSearchForWriting.current = () => {
     if (!convSearch.active) return;
@@ -1782,7 +1855,6 @@ export default function ConversationScreen({
   // 그 둘은 반드시 갈라진다 — 이 파일이 「연결 중…」 하나로 두 상태를 덮던 옛
   // 결함(M3)에서 이미 배운 것이다.
   // 기기 온라인(NetInfo): AI 연결 카드·프로필 시트 같은 읽기·REST 화면이 읽는다.
-  const networkOnline = useOnline();
   // 보내기·올리기·승인을 막는 질문은 코어 연결 상태 모델이 답한다(#5222, 결정 ③): 기기 오프라인이거나 서버에 닿지 못함이 확정일 때만
   // 막고, 실시간(소켓)만 끊기면 열어 둔다. 모델이 없으면 NetInfo 만으로 같은 질문에 답한다.
   const gates = useConnectionGates();
@@ -1847,6 +1919,12 @@ export default function ConversationScreen({
   const displayedMessages = timeline.windowState?.messages ?? timeline.state.messages;
   const displayedReachedStart =
     timeline.windowState !== null ? timeline.windowReachedStart : timeline.reachedStart;
+
+  /** 접힌 대화가 온전한 본문과 사진을 찾는 곳. 먼 결과의 주변 창에만 있는 글도 든다. */
+  const foldMessages = useMemo(
+    () => (timeline.windowState === null ? timeline.state.messages : [...timeline.state.messages, ...timeline.windowState.messages]),
+    [timeline.state.messages, timeline.windowState],
+  );
 
   const dismissSeek = useCallback(() => {
     cancelSeek();
@@ -1913,6 +1991,7 @@ export default function ConversationScreen({
       if (outcome === SeekOutcome.Start) seekHitStartRef.current = true;
       setSeek(null);
       setJumpTarget(current => ({
+        ...current,
         messageId: target.messageId,
         seq: target.seq,
         token: (current?.token ?? 0) + 1,
@@ -1927,6 +2006,7 @@ export default function ConversationScreen({
     // 그 사이 사람이 손으로 올려 범위가 목적지를 덮었다 - 읽을 것이 없으니 목록이 판정하게 한다.
     cancelSeek();
     setJumpTarget(current => ({
+      ...current,
       ...target,
       token: (current?.token ?? 0) + 1,
     }));
@@ -1934,6 +2014,7 @@ export default function ConversationScreen({
   const seekView = useRef({reachedStart: displayedReachedStart});
   seekView.current = {reachedStart: displayedReachedStart};
   const onJumpMissed = useCallback((missed: 'older' | 'unknown') => {
+    if (finishRestore()) return;
     const target = jumpTargetRef.current;
     const olderMiss = missed === 'older';
     const allowWindowSeek =
@@ -1971,7 +2052,7 @@ export default function ConversationScreen({
     }
     if (target === null) return;
     setAwaitingJump({messageId: target.messageId, seq: target.seq});
-  }, [formatMessage]);
+  }, [formatMessage, finishRestore]);
 
   // Bumped the moment a send is issued — before the round trip, because the
   // optimistic echo is already on screen and that is when it has to be visible.
@@ -2516,6 +2597,7 @@ export default function ConversationScreen({
     refiredRef.current = awaitingJump.messageId;
     setAwaitingJump(null);
     setJumpTarget(current => ({
+      ...current,
       messageId: awaitingJump.messageId,
       seq: awaitingJump.seq,
       token: (current?.token ?? 0) + 1,
@@ -2660,7 +2742,7 @@ export default function ConversationScreen({
         title={title}
         memberCount={channelMemberCountLabel(formatMessage,channel)}
         kind={channel?.kind}
-        peerId={peer?.id ?? null}
+        peerId={channel === null ? null : dmFace(channel, directory, member.id)?.id ?? null}
         peerStatusTone={peerStatus?.tone ?? null}
         peerStatusLabel={peerStatus?.label}
         directory={directory}
@@ -2676,14 +2758,19 @@ export default function ConversationScreen({
               query={convSearch.query}
               onChangeQuery={convSearch.setQuery}
               onSubmit={convSearch.submit}
+              onFocus={convSearch.refold}
               onClose={convSearch.close}
+              onWipe={convSearch.wipe}
               isDm={isDirectConversation(channel?.kind)}
-              authorLabel={searchAuthorLabel}
+              directory={directory}
+              personId={convSearch.authorMemberId}
+              personLabel={searchAuthorLabel}
               dateLabel={searchDateLabel}
-              onPickPerson={() => setSearchSheet('person')}
-              onPickDate={() => setSearchSheet('date')}
               onClearPerson={() => convSearch.setAuthorMemberId(null)}
               onClearDate={() => convSearch.setDateFilter(null)}
+              searching={convSearch.searching}
+              tooShort={convSearch.tooShort}
+              count={convSearch.view === 'list' ? convSearch.count : null}
             />
           ) : undefined
         }
@@ -2712,9 +2799,12 @@ export default function ConversationScreen({
         testID="conversation-layout-wrap">
       <ConversationLayout
         resetPanel={convSearch.active}
-        floor={palette.backdrop === 'canvas' ? conversationFloor(palette) : undefined}
+        holdDown={unfold.holdDown}
+        // 찾는 동안 아래에는 유리 알약만 선다 — 뒤의 대화가 그대로 비친다.
+        floor={palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined}
         list={
           <>
+            <SpreadPane side="timeline" spread={searchSpread} testID="conversation-timeline-pane">
             <Timeline
               approvalGates={approvalGates}
               approvalReceipts={approvalReceipts}
@@ -2775,6 +2865,7 @@ export default function ConversationScreen({
               onJumpMissed={onJumpMissed}
               onJumpLanded={clearJumpNotice}
               detachedWindow={timeline.windowState !== null}
+              hideJumpLatest={convSearch.view === 'hit' || convSearch.view === 'list'}
               onReturnToLatest={timeline.exitWindow}
               onReaderTookList={onReaderTookList}
               // 목록 꼬리는 배율 1에서 12이고 큰 글자에서는 늘어난 「작성 중」 글줄만큼 자란다(#6149 · #6506).
@@ -2791,12 +2882,40 @@ export default function ConversationScreen({
               // 진입 앵커를 방의 정체성에 묶는 값이다(#1892 R1 H-1).
               channelId={channelId}
             />
+            </SpreadPane>
+            {unfold.mounted ? (
+              <SpreadPane side="fold" spread={searchSpread} over testID="conversation-search-pane">
+                <ConversationSearchFold
+                  hits={unfold.hits}
+                  query={unfold.query}
+                  messages={foldMessages}
+                  directory={directory}
+                  myMemberId={member.id}
+                  channelKind={channel?.kind}
+                  dmGroup={dmGroup !== null}
+                  nowMs={nowMs}
+                  topInset={headerInset + topBandClearance}
+                  tailGap={tailGap}
+                  currentId={convSearch.currentId}
+                  shown={searchSpread.shown === 'fold'}
+                  hasMore={convSearch.hasMore}
+                  loadingMore={convSearch.loadingMore}
+                  moreFailed={convSearch.moreFailed}
+                  onLoadMore={convSearch.loadMore}
+                  onRetryMore={convSearch.retry}
+                  onPick={convSearch.pick}
+                  onReflow={searchSpread.reflow}
+                />
+              </SpreadPane>
+            ) : null}
           </>
         }
         composer={
           <>
-            {/* 결과로 이동한 동안 컴포저 **자리**에 이동 막대가 선다(#5364). 컴포저는 걷지 않고 **숨긴다**(`display: 'none'`) — 마운트가 유지돼서 쓰던 글·첨부·답글
-                머리말이 그대로고, 검색을 끝내면 그 자리에서 돌아온다. */}
+            {/* 찾는 동안 컴포저 **자리**에 좁히기 · 넘기기 알약이 선다(#5364 · #8126). 컴포저는 걷지 않고 **숨긴다**(`display: 'none'`) — 마운트가 유지돼서 쓰던
+                글·첨부·답글 머리말이 그대로고, 검색을 끝내면 그 자리에서 돌아온다. 아래의 고지와 읽는 줄은 찾는 동안 알약 위에 떠서 선다 — 흐름에 끼면 접고 펼치는
+                사이에 목록 칸의 높이가 바뀐다. */}
+            <View style={convSearch.active ? styles.searchNotice : undefined}>
             {/* 점프가 빈손으로 돌아온 자리. **하나뿐이다** (#1196). 인용·고정·세션 앵커·검색 진입 넷이 같은 고지를 쓴다 — 같은 사실("이 화면에 그 줄이 없다")을
                 두 가지 모양으로 말할 이유가 없고, 두 벌을 그릴 수도 없다(같은 한 번에 같은 문장이 **두 줄** 선다).
 
@@ -2835,21 +2954,27 @@ export default function ConversationScreen({
                 onDismiss={dismissSeek}
               />
             ) : null}
+            </View>
             {convSearch.active ? (
               <ConversationSearchBar
-                phase={convSearch.phase}
+                open={convSearch.view === 'hit'}
                 position={convSearch.position}
                 canOlder={convSearch.canOlder}
                 canNewer={convSearch.canNewer}
                 loadingMore={convSearch.loadingMore}
-                canContinueSearch={convSearch.canContinueSearch}
-                authorLabel={searchAuthorLabel}
-                dateLabel={searchDateLabel}
-                onClearFilters={convSearch.clearFilters}
                 onOlder={convSearch.older}
                 onNewer={convSearch.newer}
-                onContinueSearch={convSearch.continueSearch}
-                onRetry={convSearch.retry}
+                onRefold={convSearch.refold}
+                directory={directory}
+                people={searchPeople}
+                personId={convSearch.authorMemberId}
+                personLabel={searchAuthorLabel}
+                dateLabel={searchDateLabel}
+                onPickPerson={convSearch.setAuthorMemberId}
+                onPickDate={convSearch.setDateFilter}
+                onOpenSheet={setSearchSheet}
+                recents={convSearch.query === '' && !convSearch.hasFilter ? convSearch.recent : NO_RECENTS}
+                onPickRecent={convSearch.pickRecent}
               />
             ) : null}
             <View style={convSearch.active ? COMPOSER_HIDDEN : undefined} testID="conversation-composer-stack">
@@ -2962,6 +3087,15 @@ export default function ConversationScreen({
           </>
         }
       />
+      {convSearch.note !== null ? (
+        <ConversationSearchNotePill
+          note={convSearch.note}
+          filtered={convSearch.hasFilter}
+          onClearFilters={convSearch.clearFilters}
+          onContinue={convSearch.continueSearch}
+          onRetry={convSearch.retry}
+        />
+      ) : null}
       </View>
       </View>
 
@@ -3235,6 +3369,7 @@ export default function ConversationScreen({
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   notice: {padding: space.md},
+  searchNotice: {position: 'absolute', left: space.md, right: space.md, bottom: '100%', borderRadius: ds2Radius.card, backgroundColor: color.surface},
   /** 머리 · 요약 줄 · 목록의 틀(#4292). `Screen` 의 남은 높이를 다 쓴다 — 이 틀 안에서만 머리의 `zIndex` 가 겨룬다. */
   column: {flex: 1},
   /** 대화 틀(목록 + 컴포저)을 낭독에서 뺄 수 있게 감싼 한 겹 — 레이아웃은 그대로다(#5364). */

@@ -288,7 +288,7 @@ impl MemoryBackend for ServingBackend {
             .await
             .expect("run");
             let candidates = mem::with_memory_tx(&worker, ws, move |conn| {
-                Box::pin(async move { mem::serve_candidates(conn, run, None, 50, 20_000).await })
+                Box::pin(async move { mem::serve_candidates(conn, run, None, 50, 20_000, true).await })
             })
             .await
             .expect("serve candidates");

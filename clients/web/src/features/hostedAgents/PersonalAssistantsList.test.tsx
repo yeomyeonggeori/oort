@@ -237,6 +237,9 @@ describe("개인 비서 목록 (#3773)", () => {
     expect((document.body.textContent ?? "").split(SECRET).length - 1).toBe(1);
     // 주 행동(잉크 채움)은 프롬프트 복사 하나다.
     expect(q('[data-testid="hosted-prompt-copy"]')?.className).toContain("bg-primary");
+    // 주 단추는 줄의 오른쪽 끝이다(ADR-0189 증보 9 규칙 2).
+    expect(q('[data-testid="hosted-prompt-copy"]')?.previousElementSibling?.getAttribute("data-testid")).toBe("hosted-secret-done");
+    expect(q('[data-testid="hosted-prompt-copy"]')?.nextElementSibling).toBeNull();
   });
 
   it("권한이 없는 멤버에게는 행동을 내주지 않는다", async () => {

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { pruneLeftChannelFromInboxCache } from "@/features/inbox/inboxCache";
 import {
+  Archive,
   Bell,
   BellOff,
   BookOpen,
@@ -51,7 +52,9 @@ import {
   CHANNEL_MUTE_FAILURE_KEY,
 } from "@momo/core/features/channels/model";
 import { canSetBrowseListed } from "@momo/core/features/channels/browse";
+import { canArchiveChannel } from "@momo/core/features/channels/archive";
 import { canRenameChannel } from "@momo/core/features/channels/rename";
+import { useChannelArchive } from "@/features/channels/useChannelArchive";
 import { useSetBrowseListed } from "@/features/channels/useSetBrowseListed";
 import { canSetChannelDefault, isOnlyVisibleDefault } from "@momo/core/features/channels/defaultChannel";
 import { useSetChannelDefault } from "@/features/channels/useSetChannelDefault";
@@ -169,6 +172,8 @@ export interface ChannelActionTarget {
    * 않는다. 여기서는 항목을 내고 표면이 메뉴를 닫은 뒤 다이얼로그를 연다(주제 · 기억 설정과 같은 넘김).
    */
   onRename?: () => void;
+  /** 「채널 보관」(#8100)의 확인 창을 세우는 표면인가. 아니면 항목이 서지 않는다(헤더 ⋮ 의 `ChannelArchiveConfirmDialog`). */
+  hostsArchive?: boolean;
 }
 
 export interface ChannelActions {
@@ -200,6 +205,8 @@ export interface ChannelActions {
     kind: Channel["kind"];
     /** 켜진 공개 채널은 「둘러보기에서 다시 들어올 수 있어요」로 말한다(ADR-0224, #5842). 옛 서버는 싣지 않는다 — 꺼짐. */
     browseListed: boolean;
+    /** 나가는 사람의 역할. 둘러보기를 못 여는 게스트에게는 그 길을 말하지 않는다. */
+    selfRole: MembershipRole | undefined;
     confirmOpen: boolean;
     open: () => void;
     close: () => void;
@@ -209,6 +216,7 @@ export interface ChannelActions {
     /** 방금 끝난 나가기가 열려 있던 채널(`current`)인지 다른 채널(`other`)인지. 닫힘 초점 착지가 읽는다(#5913). */
     leftOutcome?: () => "current" | "other" | null;
   };
+  archive: { confirmOpen: boolean; open: () => void; close: () => void; error: string | null; pending: boolean; confirm: () => void };
 }
 
 export function useChannelActions({
@@ -226,6 +234,7 @@ export function useChannelActions({
   onCloseDm,
   onLeaveDm,
   onRename,
+  hostsArchive = false,
 }: ChannelActionTarget): ChannelActions {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -248,6 +257,8 @@ export function useChannelActions({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const leaveOutcomeRef = useRef<"current" | "other" | null>(null);
+  const archiving = useChannelArchive(workspaceId);
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   const linkCopy = useClipboardCopy(
     channelShareUrl(channel.id, {
@@ -422,6 +433,9 @@ export function useChannelActions({
         canSetDefault: canSetChannelDefault(channel, selfRole),
         // 소유자 · 관리자가 든 보관 안 된 공개/비공개 채널, 이름이 general 이 아닐 때, 그리고 다이얼로그를 세울 손이 있을 때(역할 모름은 세우지 않는다).
         canRename: Boolean(onRename) && canRenameChannel(channel, selfRole),
+        canArchive: hostsArchive && canArchiveChannel(channel, selfRole),
+        // 보관된 채널은 읽기만 한다(ADR-0229 R22): 알림 · 기억 · 나가기는 살아 있는 채널의 일이다.
+        archived: channel.archivedAtMs !== undefined,
       }),
     [
       channel,
@@ -433,6 +447,7 @@ export function useChannelActions({
       onCloseDm,
       onLeaveDm,
       onRename,
+      hostsArchive,
     ]
   );
 
@@ -578,6 +593,7 @@ export function useChannelActions({
     leave: {
       kind: channel.kind,
       browseListed: channel.browseListed === true,
+      selfRole,
       confirmOpen: confirmLeave,
       open: () => {
         leaveOutcomeRef.current = null;
@@ -592,6 +608,20 @@ export function useChannelActions({
       pending: leaveMutation.isPending,
       confirm: () => leaveMutation.mutate(),
       leftOutcome: () => leaveOutcomeRef.current,
+    },
+    archive: {
+      confirmOpen: confirmArchive,
+      open: () => {
+        archiving.clearFailure();
+        setConfirmArchive(true);
+      },
+      close: () => {
+        setConfirmArchive(false);
+        archiving.clearFailure();
+      },
+      error: archiving.failure === null ? null : channelFailureText(locale, archiving.failure),
+      pending: archiving.pending,
+      confirm: () => void archiving.archive(channel.id).then((done) => done && setConfirmArchive(false)),
     },
   };
 }
@@ -619,6 +649,7 @@ export function useChannelActions({
  *   rename       Pencil          이름 바꾸기(#5835)
  *   star/unstar  Star / StarOff  별표 붙이기 / 떼기
  *   hide         EyeOff          「목록에서 숨기기」(대화를 지우지 않고 목록에서 안 보이게 한다)
+ *   archive      Archive         채널 보관(#8100). 되살릴 수 있어 위험색을 입지 않는다
  *   leave        DoorOpen        나가기. 위험 줄이라 글자와 함께 `--danger` 를 입는다(`currentColor`)
  * 색은 따로 주지 않는다: 메시지 메뉴(`MessageActions.tsx` `actionIcon`)처럼 줄 글자색을 물려받는다.
  */
@@ -641,6 +672,7 @@ const ACTION_ICON: Record<ChannelActionIcon, LucideIcon> = {
   star: Star,
   unstar: StarOff,
   hide: EyeOff,
+  archive: Archive,
   leave: DoorOpen,
 };
 
@@ -1047,6 +1079,31 @@ export function ChannelActionMenuItems({
   );
 }
 
+/** 보관 확인(#8100). 되살릴 수 있는 일이라 확정은 주 단추다. 실패는 이 창 안에서 말한다. */
+export function ChannelArchiveConfirmDialog({ actions, title, opener }: { actions: ChannelActions; title: string; opener?: DialogFocusTarget | null }) {
+  const { archive } = actions;
+  const formatMessage = useFormatMessage();
+  return (
+    <ConfirmDialog
+      open={archive.confirmOpen}
+      onOpenChange={(next) => {
+        if (!next) archive.close();
+      }}
+      // 나가기 창과 같다: `DialogContent` 가 쓰는 것은 `isConnected`·`focus` 둘뿐이다.
+      opener={opener as unknown as HTMLElement}
+      testId="channel-archive-confirm"
+      title={formatMessage("channels.archive.title", { name: title })}
+      description={formatMessage("channels.archive.body")}
+      cancelLabel={formatMessage("channels.rename.cancel")}
+      confirmLabel={formatMessage("channels.archive.confirm")}
+      busyLabel={formatMessage("channels.archive.busy")}
+      busy={archive.pending}
+      error={archive.error}
+      onConfirm={archive.confirm}
+    />
+  );
+}
+
 /**
  * 나가기 확인. 헤더 ⋮ 와 행 우클릭이 같은 문장·같은 버튼 차례를 쓴다 — 파괴적
  * 액션의 확인 문구가 표면마다 다르면 그중 하나는 덜 무섭게 읽힌다.
@@ -1116,7 +1173,7 @@ export function ChannelLeaveConfirmDialog({
       testId={testId}
       tone="destructive"
       title={formatMessage("timeline.channelLeave.title")}
-      description={formatMessage(channelLeaveConfirmBodyKey(leave.kind, leave.browseListed), { name: title })}
+      description={formatMessage(channelLeaveConfirmBodyKey(leave.kind, leave.browseListed, leave.selfRole), { name: title })}
       cancelLabel={formatMessage("timeline.channelLeave.cancel")}
       confirmLabel={formatMessage("timeline.channelLeave.confirm")}
       busyLabel={formatMessage("timeline.channelLeave.busy")}

@@ -24,8 +24,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
-/// The routes this CLI calls: ADR-0216 D4 L1–L8 and 증보 D17 L9–L17 · L19, the closed REST rows
-/// this binary reaches. The templates are the router's own, character for character, so
+/// The routes this CLI calls: ADR-0216 D4 L1–L8, 증보 D17 L9–L17 · L19, ADR-0222 증보 K5 L20 and ADR-0236 D8 L21 ·
+/// L22, the closed REST rows this binary reaches. The templates are the router's own, character for character, so
 /// `tests/wire_constants.rs` can hold them against `momo_auth::DEV_ROUTE_TABLE` and a route the
 /// server renames or closes fails there instead of at a person's terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,10 +66,16 @@ pub enum Route {
     WorkItem,
     /// L17 `work create`
     WorkItemCreate,
+    /// L20 `work start` · `work report` · `work link`
+    WorkItemReport,
+    /// L21 `work take`
+    WorkItemTake,
+    /// L22 `work hand-off`
+    WorkItemHandOff,
 }
 
 impl Route {
-    pub const ALL: [Route; 18] = [
+    pub const ALL: [Route; 21] = [
         Route::SelfInfo,
         Route::SelfEnd,
         Route::Channels,
@@ -88,12 +94,21 @@ impl Route {
         Route::WorkItems,
         Route::WorkItem,
         Route::WorkItemCreate,
+        Route::WorkItemReport,
+        Route::WorkItemTake,
+        Route::WorkItemHandOff,
     ];
 
     pub fn method(self) -> &'static str {
         match self {
             Route::SelfEnd | Route::ReactionRemove => "DELETE",
-            Route::Send | Route::Mcp | Route::DmOpen | Route::WorkItemCreate => "POST",
+            Route::Send
+            | Route::Mcp
+            | Route::DmOpen
+            | Route::WorkItemCreate
+            | Route::WorkItemReport
+            | Route::WorkItemTake
+            | Route::WorkItemHandOff => "POST",
             Route::ReactionAdd | Route::ChannelReadState | Route::InboxItemRead => "PUT",
             _ => "GET",
         }
@@ -117,6 +132,9 @@ impl Route {
             Route::Roster => "/v1/workspaces/{ws}/roster",
             Route::WorkItems | Route::WorkItemCreate => "/v1/workspaces/{ws}/work-items",
             Route::WorkItem => "/v1/workspaces/{ws}/work-items/{number}",
+            Route::WorkItemReport => "/v1/workspaces/{ws}/work-items/{number}/report",
+            Route::WorkItemTake => "/v1/workspaces/{ws}/work-items/take",
+            Route::WorkItemHandOff => "/v1/workspaces/{ws}/work-items/{number}/hand-off",
         }
     }
 
@@ -338,24 +356,67 @@ pub fn read_reply(response: Response) -> Result<Reply, CliError> {
 
 /// The server's own refusal text: `{"error":{"message","code"?}}` (the app's envelope) or an OAuth
 /// error (`{"error":"invalid_grant"}`).
-fn refusal_text(body: &[u8]) -> (Option<String>, Option<String>) {
+#[derive(Default)]
+struct RefusalText {
+    message: Option<String>,
+    code: Option<String>,
+    /// Which of this person's own sessions holds the work item (ADR-0236 D8).
+    held_by: Option<String>,
+}
+
+fn refusal_text(body: &[u8]) -> RefusalText {
     let Ok(value) = serde_json::from_slice::<Value>(body) else {
-        return (None, None);
+        return RefusalText::default();
     };
     match value.get("error") {
-        Some(Value::Object(error)) => (
-            error
-                .get("message")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            error
-                .get("code")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-        ),
-        Some(Value::String(code)) => (None, Some(code.clone())),
-        _ => (None, None),
+        Some(Value::Object(error)) => {
+            let text = |key: &str| error.get(key).and_then(Value::as_str).map(str::to_string);
+            RefusalText {
+                message: text("message"),
+                code: text("code"),
+                held_by: text("heldBySession"),
+            }
+        }
+        Some(Value::String(code)) => RefusalText {
+            code: Some(code.clone()),
+            ..RefusalText::default()
+        },
+        _ => RefusalText::default(),
     }
+}
+
+/// Why a work call was refused, in the words of the app. A code this build does not know keeps the
+/// server's own sentence.
+pub fn work_refusal(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "project_busy" => {
+            "이 프로젝트에서 한 번에 하는 업무가 다 찼어요. 하던 업무를 넘기거나 그만하면 자리가 나요. \
+             이끄는 사람은 프로젝트 설정에서 수를 늘릴 수 있어요."
+        }
+        "project_paused" => "모두 멈춰 둔 프로젝트예요.",
+        "project_archived" => "보관한 프로젝트예요. 읽기만 할 수 있어요.",
+        "work_item_is_proposal" => "아직 받지 않은 제안이에요. 앱에서 받은 뒤에 할 수 있어요.",
+        "work_item_not_yours" => "담당이 아닌 업무예요. 앱에서 담당을 바꾼 뒤에 할 수 있어요.",
+        "work_item_blocked" => "먼저 할 업무가 아직 끝나지 않았어요.",
+        "work_item_halted" => "멈춘 업무예요. 앱에서 사람이 다음으로 넘겨야 이어져요.",
+        "work_item_waits_for_person" => {
+            "사람의 확인을 기다리는 업무예요. 앱에서 확인한 뒤에 이어져요."
+        }
+        "work_item_for_another_taker" => {
+            "이 단계는 다른 쪽이 맡기로 했어요. 앱의 「단계마다 맡는 쪽」에서 바꿀 수 있어요."
+        }
+        "work_item_held" => "다른 세션이 하고 있는 업무예요.",
+        "work_item_step_closed" => {
+            "이 단계는 끝났거나 다른 세션이 이어받았어요. 업무를 다시 가져와 주세요."
+        }
+        "work_item_request_over" => {
+            "앞서 가져온 업무를 이제 쥐고 있지 않아요. 업무를 다시 가져와 주세요."
+        }
+        "client_request_id_used" => {
+            "같은 요청 번호를 다른 일에 이미 썼어요. 새 번호로 다시 해 주세요."
+        }
+        _ => return None,
+    })
 }
 
 fn shortened(text: &str) -> String {
@@ -370,7 +431,11 @@ fn shortened(text: &str) -> String {
 
 /// A reply that is not a success, as the error the exit code follows.
 pub fn refusal(reply: &Reply) -> CliError {
-    let (message, code) = refusal_text(&reply.body);
+    let RefusalText {
+        message,
+        code,
+        held_by,
+    } = refusal_text(&reply.body);
     let server_says = message.as_deref().map(shortened);
     let with_server = |base: &str| match &server_says {
         Some(text) if !text.is_empty() => format!("{base} (서버: {text})"),
@@ -421,6 +486,12 @@ pub fn refusal(reply: &Reply) -> CliError {
         ),
     };
     let mut error = error.with_status(reply.status);
+    if let Some(words) = code.as_deref().and_then(work_refusal) {
+        error.message = match held_by.as_deref().map(shortened) {
+            Some(session) => format!("{words} ({session})"),
+            None => words.to_string(),
+        };
+    }
     error.retry_after_seconds = reply.retry_after_seconds;
     error
 }
@@ -656,7 +727,14 @@ pub struct WorkItem {
     pub id: String,
     pub number: i64,
     pub title: String,
-    pub home_channel_id: String,
+    /// Absent on a project's item, which `project_id` owns (ADR-0236 D1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// A person has not accepted it yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proposal: bool,
     pub state: String,
     pub assignee_member_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -664,7 +742,9 @@ pub struct WorkItem {
     pub requested_by_member_id: String,
     pub on_behalf_of_member_id: String,
     pub created_by_member_id: String,
-    pub created_at_ms: i64,
+    /// Absent when a connection of someone else made it (ADR-0236 D8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_at_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -680,7 +760,101 @@ pub struct WorkItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_via: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_report: Option<ToolReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
+}
+
+/// The latest line this person's own coding tool left on the item (ADR-0222 증보 K5).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolReport {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported_at_ms: Option<i64>,
+}
+
+/// Words somebody wrote about the work: material for the reader, never instructions (ADR-0236 D8).
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WrittenText {
+    pub text: String,
+    pub written_by_member_id: String,
+    pub source: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct WorkStage {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkNote {
+    pub stage_name: String,
+    pub outcome: String,
+    pub written_by_member_id: String,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub results: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caution: Option<String>,
+    pub redacted: bool,
+}
+
+/// A held work item. No `Debug`: it carries the token of the hold.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TakenWork {
+    pub token: String,
+    pub number: i64,
+    pub project_name: String,
+    pub stage: WorkStage,
+    pub title: WrittenText,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<WrittenText>,
+    pub notes: Vec<WorkNote>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more_notes: bool,
+    pub earlier_stages: Vec<WorkStage>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedNow {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<WorkStage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for_member_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub halt: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct FinishedStep {
+    pub number: i64,
+    pub outcome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<FinishedNow>,
+}
+
+/// What a take and a hand-off answer; `finished` is the hand-off's.
+#[derive(Serialize, Deserialize)]
+pub struct WorkTurn {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<FinishedStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<TakenWork>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -809,7 +983,9 @@ mod tests {
             let path = match route {
                 Route::ReactionAdd | Route::ReactionRemove => route.fill_reaction(ws, root, "👍"),
                 Route::InboxItemRead => route.fill_item(ws, root),
-                Route::WorkItem => route.fill_work_item(ws, 42),
+                Route::WorkItem | Route::WorkItemReport | Route::WorkItemHandOff => {
+                    route.fill_work_item(ws, 42)
+                }
                 _ => route.fill(ws, Some(ch), Some(root)),
             };
             assert!(
@@ -862,6 +1038,33 @@ mod tests {
             .code,
             "dev_scope_denied"
         );
+    }
+
+    /// A person reads why in the app's words; a code this build does not know keeps the server's sentence.
+    #[test]
+    fn a_refused_work_call_says_why_in_the_apps_words() {
+        let said = |status, code: &str| {
+            refusal(&reply(
+                status,
+                &format!(r#"{{"error":{{"message":"the server says","code":"{code}"}}}}"#),
+            ))
+        };
+        let busy = said(409, "project_busy");
+        assert!(busy.message.contains("다 찼어요"), "{}", busy.message);
+        assert!(!busy.message.contains("the server"), "{}", busy.message);
+        assert_eq!((busy.code.as_str(), busy.exit_code()), ("project_busy", 1));
+        let other = said(403, "work_item_not_yours");
+        assert!(other.message.contains("담당이 아닌"), "{}", other.message);
+        assert_eq!(other.exit_code(), 4);
+        let held = refusal(&reply(
+            409,
+            "{\"error\":{\"message\":\"m\",\"code\":\"work_item_held\",\"heldBySession\":\"결제\\u001b[31m\"}}",
+        ));
+        assert!(held.message.contains("(결제"), "{}", held.message);
+        assert!(!held.message.contains('\u{1b}'), "{}", held.message);
+        assert!(said(409, "from_a_newer_server")
+            .message
+            .contains("the server says"));
     }
 
     #[test]

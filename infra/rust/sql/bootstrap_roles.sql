@@ -125,18 +125,27 @@ DECLARE
     'mem_record_run_tool_reads(uuid, text, uuid[])',
     'mem_record_run_window_reads(uuid, uuid[])',
     'mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer)',
+    'mem_record_serving(uuid, uuid, uuid[], uuid[], integer, integer, integer, boolean)',
     'mem_reserve_tokens(bigint, bigint)',
     'mem_run_read_outside_answer(uuid)',
     'mem_run_read_scope_valid(uuid, uuid)',
+    'mem_run_read_scope_valid(uuid, uuid, boolean)',
     'mem_run_read_tools_gate(uuid, boolean, boolean, uuid)',
+    'mem_run_read_tools_gate(uuid, boolean, boolean, uuid, boolean)',
     'mem_search_items_for(uuid, text, integer, uuid)',
     'mem_serve_candidates(uuid, bigint, integer, integer)',
+    'mem_serve_candidates(uuid, bigint, integer, integer, boolean)',
     'mem_serve_items_fused(uuid, integer, integer, text, text, real, real)',
+    'mem_serve_items_fused(uuid, integer, integer, text, text, real, real, boolean)',
     'mem_serve_items(uuid, integer, integer)',
+    'mem_serve_items(uuid, integer, integer, boolean)',
     'mem_serve_query(uuid)',
+    'mem_serve_query(uuid, boolean)',
     'mem_serve_requester(uuid)',
     'mem_serve_topic_evidence(uuid, uuid, uuid, uuid, boolean)',
+    'mem_serve_topic_evidence(uuid, uuid, uuid, uuid, boolean, boolean)',
     'mem_serve_topics(uuid, integer, boolean)',
+    'mem_serve_topics(uuid, integer, boolean, boolean)',
     'mem_serving_of(uuid)',
     'mem_serving_record_of(uuid)',
     'mem_set_item_embedding(uuid, text, text)',
@@ -144,6 +153,7 @@ DECLARE
     'mem_suppressed_messages(uuid, uuid[])',
     'mem_token_budget(bigint)',
     'mem_tool_candidates(uuid, uuid, uuid, boolean, text, text, uuid, uuid, integer)',
+    'mem_tool_candidates(uuid, uuid, uuid, boolean, text, text, uuid, uuid, integer, boolean)',
     'mem_topic_assign(uuid, uuid, text, integer)',
     'mem_topic_gc(uuid)',
     'mem_topic_leaves(uuid)',
@@ -2946,6 +2956,45 @@ BEGIN
 END $$;
 -- END hosted-quick-add-preview-lockdown
 
+-- BEGIN agent-invite-lockdown (#8079; ADR-0162 증보 18). Identical in the agent_invites migration,
+-- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql.
+-- Only the api (momo_app, RLS-bound) reads, creates and updates agent_invite (no DELETE: the row is
+-- the record of who approved what). PUBLIC and every other runtime role hold no privilege.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_invite'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+      'momo_platform_admin', 'momo_helper_read', 'momo_memory',
+      'momo_key_ledger_worker', 'momo_workspace_key_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-invite-lockdown
+
 -- BEGIN mention-renotify-lockdown (#7508; ADR-0199 증보 3 R5).
 -- Identical in the mention_renotify_request migration, infra/rust/sql/bootstrap_roles.sql
 -- and infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers.
@@ -4211,5 +4260,342 @@ BEGIN
   END LOOP;
 END $$;
 -- END project-lockdown
+
+-- BEGIN work-step-lockdown (#8191; ADR-0236 WV-3a 데이터 계약). Identical in 323_work_item_step.sql, bootstrap_roles.sql
+-- and bootstrap_runtime_roles.sql; tests compare the text between the markers. The three tables say which stage a
+-- project's work item stands on, who confirmed it and what it waits for, and the BYPASSRLS roles skip RLS, so table
+-- privileges are what keeps a forged confirmation away from a role with no business touching one. Only the api uses
+-- them: momo_app reads, creates and updates (SELECT, INSERT, UPDATE) and deletes nothing (an ended step is history, a
+-- need and a choice are marked, not removed). Nobody else holds anything, PUBLIC included. A cascade from workspace runs
+-- as the table owner and is not affected. Idempotent and order-proof (a pass before the tables or the roles exist
+-- finishes what it can, the pass after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['work_item_step', 'work_item_need', 'work_item_stage_choice'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+      'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-step-lockdown
+
+-- BEGIN workspace-agent-memory-default-lockdown (#8222; ADR-0196 증보 2026-12-23 MG9). Identical in
+-- 324_mem_workspace_agent_default.sql, bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text
+-- between the markers. The row decides whether agents nobody granted one by one read team memory, and the BYPASSRLS
+-- roles skip RLS, so table privileges are what keeps every role but the api away from it: momo_app reads, creates and
+-- updates (no DELETE), and nobody else holds anything, PUBLIC included. The one verdict function and its closed list
+-- run as the caller (SECURITY INVOKER) and return no memory text; only momo_app and mem_definer may call them.
+-- Idempotent and order-proof (a pass before the table or the roles exist finishes what it can, the pass after lands
+-- the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text := 'workspace_agent_memory_default';
+  f text;
+  r text;
+  p text;
+  allowed text[];
+  runtime_roles text[] := ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ];
+BEGIN
+  IF to_regclass('public.' || t) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END IF;
+  FOREACH f IN ARRAY ARRAY[
+    'mem_agent_default_reach(uuid,uuid)',
+    'mem_agent_memory_verdict(uuid,uuid,uuid,boolean,boolean)',
+    'mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean,boolean)'
+  ] LOOP
+    CONTINUE WHEN to_regprocedure('public.' || f) IS NULL;
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM %I', f, r);
+      IF r = 'momo_app' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO momo_app', f);
+      END IF;
+      IF has_function_privilege(r, 'public.' || f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+        RAISE EXCEPTION 'role % has the wrong EXECUTE on %', r, f;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END workspace-agent-memory-default-lockdown
+
+-- BEGIN work-step-request-lockdown (#8191; ADR-0236 WV-3b 데이터 계약). Identical in 326_work_item_take.sql, bootstrap_roles.sql
+-- and bootstrap_runtime_roles.sql; tests compare the text between the markers. The table remembers which request took or
+-- handed on which step, so that a retry happens once, and it holds the hash of the hold the request gave. When a
+-- person's connection asked is that person's alone, and the BYPASSRLS roles skip RLS, so table privileges are what keeps
+-- the rows from everyone else. Only the api uses it: momo_app reads, adds and moves the hash on (SELECT, INSERT, UPDATE)
+-- and deletes nothing. Nobody else holds anything, PUBLIC included. A cascade from workspace runs as the table owner and is
+-- not affected. Idempotent and order-proof (a pass before the table or the roles exist finishes what it can, the pass
+-- after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text := 'work_item_step_request';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-step-request-lockdown
+
+-- BEGIN agent-drawing-lockdown (#8158; ADR-0240 D1). Identical in 329_agent_drawing.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. Whether an agent came back with a picture is
+-- something only the worker sees, so only momo_worker writes it (SELECT, INSERT, UPDATE); momo_app reads it (SELECT) and
+-- can never say it of an agent itself. Nobody deletes a row (the cascade that clears one when the agent leaves the
+-- workspace runs as the table owner), and nobody else holds anything, PUBLIC included. Idempotent and order-proof (a pass
+-- before the table or the roles exist finishes what it can, the pass after lands the rest), and it fails loudly if the
+-- result is not what is written here.
+DO $$
+DECLARE
+  t text := 'agent_drawing';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT']
+      WHEN r = 'momo_worker' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-drawing-lockdown
+
+-- BEGIN member-main-agent-lockdown (#8125; ADR-0239 D7). Identical in 328_member_main_agent.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. Which agent a person put on their button is
+-- that person's own, and the BYPASSRLS roles skip RLS, so table privileges are what keeps the rows from everyone else.
+-- Only the api uses it: momo_app reads, writes and clears it (SELECT, INSERT, UPDATE, DELETE) under a policy that binds the
+-- owner. Nobody else holds anything, PUBLIC included. The cascade that clears a row when someone leaves the workspace
+-- runs as the table owner and is not affected. Idempotent and order-proof (a pass before the table or the roles exist
+-- finishes what it can, the pass after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text := 'member_main_agent';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END member-main-agent-lockdown
+
+-- BEGIN work-item-tool-report-lockdown (#8080; ADR-0222 증보 2026-12-22 K5 · 데이터 계약). Identical in
+-- 332_work_item_tool_report.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql. Only the api
+-- (momo_app) reads, adds and rolls the lines a person's coding tool left on a work item (SELECT, INSERT, DELETE — no
+-- UPDATE: a line is never rewritten). When each line was written is the writer's own (the routes keep it from everyone
+-- else), so no worker, relay, notifier or operator role reads the table. Idempotent, and it fails loudly on any drift.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.work_item_tool_report') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.work_item_tool_report FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'DELETE'] ELSE ARRAY[]::text[] END;
+    EXECUTE format('REVOKE ALL ON TABLE public.work_item_tool_report FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.work_item_tool_report TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.work_item_tool_report', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on work_item_tool_report',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-item-tool-report-lockdown
+
+-- BEGIN app-runs-lockdown (#8174; ADR-0238 D6). Identical in 333_app_runs.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. How often the app was used and how often it
+-- went down are the installation's numbers, not a tenant's, so there is no workspace_id and no RLS: table privileges are
+-- what keeps them closed. No role that logs in holds anything on the two tables, momo_app included, and neither does
+-- PUBLIC. The api adds, sums one finished week and purges through three definer functions that only momo_app may run,
+-- owned by a NOLOGIN NOBYPASSRLS role that can touch these two tables and nothing else. Idempotent and order-proof (a
+-- pass before the tables or the roles exist finishes what it can, the pass after lands the rest), and it fails loudly if
+-- the result is not what is written here.
+DO $$
+DECLARE
+  tables text[] := ARRAY['app_run_daily', 'app_run_batch'];
+  functions text[] := ARRAY[
+    'momo_app_runs_private.add_app_runs(uuid, jsonb, integer, integer)',
+    'momo_app_runs_private.sum_app_runs_week(date, date)',
+    'momo_app_runs_private.purge_app_runs()'
+  ];
+  t text;
+  f text;
+  r text;
+  p text;
+BEGIN
+  IF to_regclass('public.app_run_daily') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH t IN ARRAY tables LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  END LOOP;
+  REVOKE ALL ON SCHEMA momo_app_runs_private FROM PUBLIC;
+  FOREACH f IN ARRAY functions LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    IF NOT EXISTS (
+         SELECT 1 FROM pg_proc q JOIN pg_roles o ON o.oid = q.proowner
+          WHERE q.oid = to_regprocedure(f) AND q.prosecdef AND o.rolname = 'momo_app_runs_definer'
+            AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+       ) THEN
+      RAISE EXCEPTION '% must be SECURITY DEFINER owned by the NOLOGIN NOSUPERUSER NOBYPASSRLS role momo_app_runs_definer', f;
+    END IF;
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF pg_has_role(r, 'momo_app_runs_definer', 'MEMBER') THEN
+      RAISE EXCEPTION 'runtime role % must not be a member of momo_app_runs_definer', r;
+    END IF;
+    FOREACH t IN ARRAY tables LOOP
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) THEN
+          RAISE EXCEPTION 'role % must not hold % on %', r, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+    EXECUTE format('REVOKE ALL ON SCHEMA momo_app_runs_private FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT USAGE ON SCHEMA momo_app_runs_private TO momo_app;
+    END IF;
+    IF has_schema_privilege(r, 'momo_app_runs_private', 'USAGE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'only momo_app may use schema momo_app_runs_private, not %', r;
+    END IF;
+    FOREACH f IN ARRAY functions LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF r = 'momo_app' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_app', f);
+      END IF;
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+        RAISE EXCEPTION 'only momo_app may run %, not %', f, r;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END app-runs-lockdown
 
 COMMIT;

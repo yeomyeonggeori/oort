@@ -17,6 +17,7 @@ import {
 import { baseModes, deriveUserThemeMode, userPaintFor } from "@/design/themes/derived";
 import { paintElement } from "@/design/themes/paint";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
 import { subscribeAccountErased } from "@/lib/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -231,7 +232,7 @@ export default function ThemeFileCardBody({ workspaceId, channelId, attachment, 
           <span className="min-w-0 truncate text-meta text-ink-muted">{summary}</span>
         </span>
       </span>
-      <span className="flex min-h-control min-w-0 flex-wrap items-center gap-2" data-testid="theme-file-card-actions">
+      <ButtonRow as="span" className="min-h-control min-w-0" data-testid="theme-file-card-actions">
         {mine ? (
           <span className="break-keep text-meta text-ink-muted">{t("attachments.themeCard.mineHint")}</span>
         ) : exportBlocked ? (
@@ -271,7 +272,7 @@ export default function ThemeFileCardBody({ workspaceId, channelId, attachment, 
             ) : null}
           </>
         )}
-      </span>
+      </ButtonRow>
       {!mine && !exportBlocked ? (
         <span className="flex min-w-0 flex-wrap items-center gap-2" data-testid="theme-file-card-footer">
           <span role="status" className="min-w-0 break-keep text-meta text-ink-muted" data-numeric={tryingThis ? "" : undefined} data-testid="theme-file-card-notice">

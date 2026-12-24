@@ -129,6 +129,21 @@ export function dmPeer(
 }
 
 /**
+ * 1:1 대화가 **입는 얼굴의 주인**. 상대가 있으면 상대이고, 나 혼자인 대화(「이름 (나)」)는 나다. 그룹 · 나간 멤버 · 명부를 기다리는 동안은 `null`이다.
+ *
+ * `dmPeer`로 얼굴을 고르면 나 혼자인 대화에서 늘 빈다 — 상대가 없는 것이지 얼굴이 없는 것이 아니다(#8126).
+ */
+export function dmFace(
+  channel: Channel,
+  directory: Directory,
+  selfMemberId: string
+): RosterMember | null {
+  return channelLabelKind(channel, directory, selfMemberId) === "self"
+    ? memberFor(directory, selfMemberId)
+    : dmPeer(channel, directory, selfMemberId);
+}
+
+/**
  * 셋 이상이 든 DM의 참여자 사실(ADR-0217: 모든 사람의 허락으로 에이전트가 들어와 그룹이 된 대화).
  *
  * `dmPeer`가 null이라는 사실만으로는 「그룹」과 「명부를 아직 못 받음」을 가를 수 없어서(둘 다 상대를 못 고른다) 인원은

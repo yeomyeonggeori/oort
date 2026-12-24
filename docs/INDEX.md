@@ -2,7 +2,7 @@
 
 > **전 문서 단일 색인.** 처음 들어온 사람·도구·워커 레인(`docs/planning/PIPELINE.md` §1)이 "무엇이 어디에 있고 무엇이 정본인가"를 한 눈에 잡는다.
 > 경로는 모두 **리포 루트 기준 상대경로**. GitHub: `yeomyeonggeori/oort`.
-> **정본 우선순위(충돌 시):** `AGENTS.md`(운영 계약) > `ROADMAP.md`(마일스톤) > 그 외. 스키마는 `schema_v0.sql`(이동·수정 금지)이 항상 정본.
+> **정본 우선순위(충돌 시):** `AGENTS.md`(운영 계약) > `docs/planning/ROADMAP.md`(마일스톤) > 그 외. 스키마는 `schema_v0.sql`(이동·수정 금지)이 항상 정본.
 > 표기: `(검증됨)`=1차 출처 교차확인 · `(추정)`=설계/일정 판단 · **법무 텍스트는 법률 자문 아님.**
 > 목록 근거: ADR-0183 D1.
 
@@ -30,15 +30,14 @@
 | [`README.md`](../README.md) | 제품 1줄 + 불변식 + 셀프호스트 진입 |
 | [`AGENTS.md`](../AGENTS.md) | 두 하네스의 공용 운영 계약·필수 검증·권한 경계 |
 | [`CLAUDE.md`](../CLAUDE.md) | Claude Code의 공용 AGENTS import 진입점 |
-| [`CONTRIBUTING.md`](../CONTRIBUTING.md) · [`CONTRIBUTING.ko.md`](../CONTRIBUTING.ko.md) | 기여 정본(DCO·라이선스 게이트) |
+| [`CONTRIBUTING.md`](../CONTRIBUTING.md) · [`docs/CONTRIBUTING.ko.md`](CONTRIBUTING.ko.md) | 기여 정본(DCO·라이선스 게이트) |
 | [`SECURITY.md`](../SECURITY.md) | 취약점 신고. 한국어 [`docs/security/README.ko.md`](security/README.ko.md) |
 | [`LICENSE`](../LICENSE) · [`NOTICE`](../NOTICE) | Apache-2.0 · 귀속 |
 | [`CHANGELOG.md`](../CHANGELOG.md) | Keep a Changelog |
-| [`ROADMAP.md`](../ROADMAP.md) | 릴리스 계획 — 상단 **축**이 현행 |
-| [`STATUS.md`](../STATUS.md) | 2026-09-23 동결된 증거 원장(역사). 현재 위치는 [`CURRENT_STATE`](planning/CURRENT_STATE.md) |
-| [`BUILD_TICKETS.md`](../BUILD_TICKETS.md) | 수용기준 등급 + 살아 있는 축의 티켓 계약 |
+| [`docs/planning/ROADMAP.md`](planning/ROADMAP.md) | 릴리스 계획 — 상단 **축**이 현행 |
+| [`docs/planning/BUILD_TICKETS.md`](planning/BUILD_TICKETS.md) | 수용기준 등급 + 살아 있는 축의 티켓 계약 |
 | [`schema_v0.sql`](../schema_v0.sql) | 정본 스키마 — 이동/수정 금지 |
-| [`DESIGN.md`](../DESIGN.md) | 디자인 시스템 미러 |
+| [`docs/design-system/DESIGN.md`](design-system/DESIGN.md) | 디자인 시스템 미러 |
 | [`llms.txt`](../llms.txt) | 그록봇 진입 stub |
 | [`Makefile`](../Makefile) | `build`/`test` = 현행 스택, `up`/`down`/`migrate` = compose |
 
@@ -56,6 +55,7 @@
 | [`infra/rust/README.md`](../infra/rust/README.md) | 이미지+compose 심화 |
 | [`docs/runbooks/pgbackrest-pitr.md`](runbooks/pgbackrest-pitr.md) | pgBackRest PITR 폐곡선 |
 | [`docs/runbooks/selfhost-pg-dump-restore.md`](runbooks/selfhost-pg-dump-restore.md) | 셀프호스터 `pg_dump` 백업·복원 |
+| [`docs/runbooks/coding-tool-work-progress.md`](runbooks/coding-tool-work-progress.md) | 코딩 도구가 업무에 진행을 남기게 하기 — 연결 · 저장소마다 한 줄 설치 · 남기는 네 때 |
 | [`docs/runbooks/local-resource-reclaim.md`](runbooks/local-resource-reclaim.md) | 로컬 리소스 회수 |
 | [`docs/runbooks/account-removal-device-data.md`](runbooks/account-removal-device-data.md) | 계정 제거 뒤 이 기기에 지워지는 것 · 남는 것(웹 · 데스크탑) |
 | [`docs/runbooks/cubesandbox-host-install.md`](runbooks/cubesandbox-host-install.md) | CubeSandbox 호스트 설치 |
@@ -98,8 +98,9 @@
 | [ADR-0235 신호와 자동 실행](adr/0235-signals-inbound-triage-auto-pr.md) | 들어온 신호 꼴 · 주소 설정 · 모르는 JSON · 에이전트 일감 · 믿지 않는 입력 · 서버 가지/PR 문 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
 | [ADR-0237 폰으로 데스크탑 로그인 승인](adr/0237-phone-approves-desktop-login.md) | 남이 보낸 QR을 찍게 하는 속임수 표 · 숫자 치기 · 가까움을 못 재면 거절 · 얼굴과 지문 서명 · 모르는 서버 주소 받기 (Accepted, 2026-12-22, `#8156` — 처음 값은 꺼짐) |
 | [ADR-0236 프로젝트와 흐름](adr/0236-projects-and-work-flow.md) | 업무의 주인(프로젝트나 채널 하나) · 단계와 맡는 쪽 · 넘김 쪽지 · 사람의 확인 · 우선순위 · 연결을 프로젝트로 좁히기 (Accepted, 2026-12-22, `#8111` — 독립 보안 검수 뒤 구현 시작). 증보 `#8135` 「표시만」 프로젝트 (Accepted, 2026-12-22) |
-| [ADR-0236 프로젝트와 흐름](adr/0236-projects-and-work-flow.md) | 업무의 주인(프로젝트나 채널 하나) · 단계와 맡는 쪽 · 넘김 쪽지 · 사람의 확인 · 우선순위 · 연결을 프로젝트로 좁히기 (Accepted, 2026-12-22, `#8111` — 독립 보안 검수 뒤 구현 시작) |
+| [ADR-0240 앱 아이콘 만들기와 그림을 그릴 수 있다는 신호](adr/0240-app-icon-making-and-drawing-signal.md) | 실제로 그려 준 뒤에만 「할 수 있어요」 · 넘긴 그림이 같은 대화의 카드로 · 바꾸기는 그 맥 안에서만 (**Accepted**, 2026-12-23, `#8158`) |
 | [ADR-0238 앱이 꺼진 수와 쓴 횟수](adr/0238-app-run-and-crash-counts.md) | 로그인한 서버로만 가는 하루치 셈 · 보내는 칸의 닫힌 목록 · 끄기 · 스토어 표시 (**Accepted**, 2026-12-22, `#8174`) |
+| [ADR-0239 폰 첫 화면의 마지막 글과 내 에이전트](adr/0239-phone-home-latest-and-main-agent.md) | 대화마다 마지막 글을 주는 새 길 · 싣는 것과 새지 않게 하는 법 · 사람마다 정한 에이전트 하나 (**Accepted**, 2026-12-23, `#8126` · `#8125`) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |

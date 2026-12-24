@@ -434,6 +434,11 @@ describe('메뉴 — 채널 나가기의 확인 단계 (#4319)', () => {
     for (const key of ['pins', 'mute-toggle', 'leave']) {
       expect([key, screen.queryByTestId(`conversation-menu-${key}`) === null]).toEqual([key, true]);
     }
+    channelSheet({leave: {pending: false, error: null, browseListed: true, selfRole: 'member'}});
+    expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(ko.formatMessage('mobile.moreMenu.leavePublicBrowse'));
+    // 게스트에게는 둘러보기가 없다 — 켜진 채널이어도 그 길을 약속하지 않는다.
+    channelSheet({leave: {pending: false, error: null, browseListed: true, selfRole: 'guest'}});
+    expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(ko.formatMessage('mobile.moreMenu.leavePublic'));
     // 비공개 채널은 다시 초대받아야 돌아온다 — 짧아도 그 사실은 남는다.
     channelSheet({kind: 'private'});
     expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(ko.formatMessage('mobile.moreMenu.leavePrivate'));
@@ -558,6 +563,8 @@ interface Routes {
   agentOnline?: boolean;
   /** 일반 채널 `general` 이 멤버 목록·주제를 싣는다 — 머리 알약의 멤버 수와 정보 페이지의 부제·주제. */
   channelInfo?: boolean;
+  /** 일반 채널 `general` 이 둘러보기에 보인다 — 나간 뒤 스스로 다시 들어온다. */
+  browseListed?: boolean;
   /** 응답 상태. 기본은 성공. */
   muteStatus?: number;
   closeStatus?: number;
@@ -638,6 +645,7 @@ function installFetch(routes: Routes = {}) {
       ...(routes.channelInfo && channel.id === 'ch-general'
         ? {memberIds: [SELF_ID, HUMAN_ID, AGENT_ID], topic: CHANNEL_TOPIC}
         : null),
+      ...(routes.browseListed && channel.id === 'ch-general' ? {browseListed: true} : null),
     }));
   globalThis.fetch = jest.fn(async (url: string, init?: {method?: string; body?: string}) => {
     const method = init?.method ?? 'GET';
@@ -1055,6 +1063,16 @@ describe('셸 — 채널 나가기는 확인 단계를 지난다 (#4319)', () =>
     await openConversationMenu();
     fireEvent.press(menuRow('conversation-menu-leave', 'conversation-menu'));
   }
+
+  it('둘러보기에 보이는 채널이면 스스로 돌아오는 길을 말한다', async () => {
+    await toConfirm({browseListed: true});
+    expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(koFormat('mobile.moreMenu.leavePublicBrowse'));
+  });
+
+  it('둘러보기에 보이는 채널이어도 게스트에게는 그 길을 약속하지 않는다', async () => {
+    await toConfirm({browseListed: true, selfRole: 'guest'});
+    expect(screen.getByTestId('conversation-menu-leave-confirm-detail')).toHaveTextContent(koFormat('mobile.moreMenu.leavePublic'));
+  });
 
   it('누르면 DELETE 가 아니라 확인이 먼저다 — 취소하면 항목으로 돌아온다', async () => {
     await toConfirm();
@@ -1555,6 +1573,16 @@ describe('셸 — 정보 페이지의 채널 나가기 (#4319)', () => {
     await openInfoPage();
     await leaveFromInfo('conversation-info-leave');
   }
+
+  it('둘러보기에 보이는 채널이면 스스로 돌아오는 길을 말한다', async () => {
+    await toConfirm({browseListed: true});
+    expect(screen.getByTestId('conversation-info-leave-confirm-detail')).toHaveTextContent(koFormat('mobile.moreMenu.leavePublicBrowse'));
+  });
+
+  it('둘러보기에 보이는 채널이어도 게스트에게는 그 길을 약속하지 않는다', async () => {
+    await toConfirm({browseListed: true, selfRole: 'guest'});
+    expect(screen.getByTestId('conversation-info-leave-confirm-detail')).toHaveTextContent(koFormat('mobile.moreMenu.leavePublic'));
+  });
 
   it('누르면 DELETE 가 아니라 확인이 먼저다 — 취소하면 항목으로 돌아온다', async () => {
     await toConfirm();

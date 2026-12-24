@@ -255,6 +255,7 @@
   @media (hover: hover) {
     opacity: 0;
     .group-head:is(:hover, :focus-within) &,
+    &[data-steady],
     &:has([data-state="open"]) {
       opacity: 1;
     }
@@ -266,7 +267,7 @@
     display: none;
   }
   @media (hover: hover) {
-    .group-head:not(:hover, :focus-within) > .group-head-actions:not(:has([data-state="open"])) {
+    .group-head:not(:hover, :focus-within) > .group-head-actions:not([data-steady], :has([data-state="open"])) {
       inline-size: 0;
       overflow: hidden;
     }

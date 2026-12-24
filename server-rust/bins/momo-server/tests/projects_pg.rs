@@ -12,6 +12,8 @@
 //! | `a_project_keeps_an_active_lead` | demoting, removing or leaving as the last active lead is refused, a suspended lead does not count, a second active one opens it | `another_active_lead` (or `available` in `is_active_lead`) |
 //! | `two_leads_stepping_down_at_once_leave_one` | the loser is refused, one lead is left | the second judgement or the lock in `locked_project_in_tx` |
 //! | `without_an_active_lead_an_admin_only_restores_a_remaining_person` | name and people only; not themselves while another is active; everyone made a guest does not open the take-over, everyone gone does | `judge_restore` |
+//! | `an_archived_project_still_lets_people_out_and_nobody_in` | a lead takes a person out and a person leaves, both then get the bytes of an unknown id for the project and its work; adding, roles, names and an agent's seat stay 409; the last lead stays | `judge_seen` · `judge_lead_even_archived` · the agent check in `remove_member` |
+//! | `an_archived_project_left_without_a_lead_gets_a_remaining_person_and_no_admin` | an admin puts a remaining person in charge and never themselves; with nobody left it is not named | the state arm of `leaderless_in_tx` |
 //! | `leaving_the_workspace_closes_every_seat` | removal and self-leave close the seats with both switches off; coming back opens none | the call in `terminate_workspace_membership_in_tx` |
 //! | `a_departure_and_an_invitation_at_once_leave_no_seat` | an add that meets an uncommitted departure is refused | the `FOR SHARE` on the member in `add_member` |
 //! | `only_a_lead_names_the_reviewer_and_a_departed_one_stays_named` | a member naming themselves is 403; a gone reviewer reads unavailable and is not swapped for the assignee | `judge_lead` in `update_stage` · `Handler::available` |
@@ -1100,6 +1102,166 @@ async fn without_an_active_lead_an_admin_only_restores_a_remaining_person() {
     );
 }
 
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn an_archived_project_still_lets_people_out_and_nobody_in() {
+    let s = Stage::new().await;
+    let project = s.project(&s.owner).await;
+    for seat in [s.lead.id, s.member.id, s.other.id, s.agent] {
+        s.add(&s.owner, &project, seat).await;
+    }
+    let made = json!({"title": "비밀 결제", "projectId": id_of(&project)});
+    s.ok(&s.owner, Method::POST, "/work-items", made).await;
+    s.ok(
+        &s.owner,
+        Method::PATCH,
+        &project,
+        json!({"state": "archived"}),
+    )
+    .await;
+    let seat = |who: Uuid| format!("{project}/members/{who}");
+    let delete = Method::DELETE;
+    // Who may not, and by what credential nobody may.
+    s.refused(
+        &s.member,
+        delete.clone(),
+        &seat(s.other.id),
+        Value::Null,
+        403,
+    )
+    .await;
+    s.refused(
+        &s.owner,
+        delete.clone(),
+        &seat(s.owner.id),
+        Value::Null,
+        409,
+    )
+    .await;
+    s.refused(&s.owner, delete.clone(), &seat(s.agent), Value::Null, 409)
+        .await;
+    for token in [
+        developer_token(&s, s.owner.id).await,
+        agent_bearer(&s).await,
+    ] {
+        let (status, _) = s
+            .raw(&token, delete.clone(), &seat(s.member.id), Value::Null)
+            .await;
+        assert_eq!(status, 403);
+    }
+    // One is taken out and one leaves; to both the project and its work are not there any more.
+    s.ok(&s.owner, delete.clone(), &seat(s.member.id), Value::Null)
+        .await;
+    s.ok(&s.other, delete.clone(), &seat(s.other.id), Value::Null)
+        .await;
+    for gone in [&s.member, &s.other] {
+        for (path, unknown) in [
+            ("/work-items/1".to_string(), "/work-items/999".to_string()),
+            (project.clone(), format!("/projects/{}", Uuid::new_v4())),
+        ] {
+            let seen = s.raw(&gone.jwt, Method::GET, &path, Value::Null).await;
+            let unknown = s.raw(&gone.jwt, Method::GET, &unknown, Value::Null).await;
+            assert_eq!(seen, unknown, "{path}");
+            assert_eq!(seen.0, 404);
+        }
+        // The door does not open the other way.
+        let back = json!({"memberId": gone.id});
+        let members = format!("{project}/members");
+        s.refused(&s.owner, Method::POST, &members, back, 409).await;
+    }
+    s.ok(&s.lead, Method::GET, "/work-items/1", Value::Null)
+        .await;
+    for (method, path, body) in [
+        (Method::PATCH, project.clone(), json!({"name": "x"})),
+        (Method::PATCH, seat(s.lead.id), json!({"role": "lead"})),
+        (
+            Method::PATCH,
+            seat(s.lead.id),
+            json!({"connectionsBlocked": true}),
+        ),
+    ] {
+        s.refused(&s.owner, method, &path, body, 409).await;
+    }
+    let left: Vec<(Uuid, Value)> = sqlx::query_as(
+        "SELECT subject_member_id, detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'project.member_left' ORDER BY created_at, id",
+    )
+    .bind(s.ws)
+    .fetch_all(&s.su)
+    .await
+    .expect("audit");
+    let why = |row: &(Uuid, Value)| (row.0, row.1["reason"].as_str().unwrap_or("").to_string());
+    assert_eq!(
+        left.iter().map(why).collect::<Vec<_>>(),
+        [
+            (s.member.id, "removed".to_string()),
+            (s.other.id, "left".to_string())
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn an_archived_project_left_without_a_lead_gets_a_remaining_person_and_no_admin() {
+    let s = Stage::new().await;
+    let project = s.project(&s.lead).await;
+    for seat in [s.member.id, s.other.id] {
+        s.add(&s.lead, &project, seat).await;
+    }
+    s.ok(
+        &s.lead,
+        Method::PATCH,
+        &project,
+        json!({"state": "archived"}),
+    )
+    .await;
+    let listed = async || {
+        let page = s
+            .ok(&s.owner, Method::GET, "/projects/leaderless", Value::Null)
+            .await;
+        page["projects"].as_array().expect("rows").clone()
+    };
+    let restore = async |who: Uuid| {
+        let body = json!({"memberId": who});
+        s.call(&s.owner, Method::POST, &format!("{project}/lead"), body)
+            .await
+            .0
+    };
+    assert_eq!(listed().await.len(), 0, "it has a lead");
+    assert_eq!(restore(s.member.id).await, 404);
+    s.ok(&s.lead, Method::DELETE, "/members/me", Value::Null)
+        .await;
+    let rows = listed().await;
+    assert_eq!(rows[0]["people"].as_array().expect("people").len(), 2);
+    assert_eq!(
+        rows[0].as_object().expect("row").len(),
+        3,
+        "no more than before"
+    );
+    assert_eq!(restore(s.owner.id).await, 403, "an admin does not step in");
+    s.refused(&s.owner, Method::GET, &project, Value::Null, 404)
+        .await;
+    assert_eq!(restore(s.member.id).await, 204);
+    let other = format!("{project}/members/{}", s.other.id);
+    s.ok(&s.member, Method::DELETE, &other, Value::Null).await;
+
+    // The last one leaves the workspace: an active project would be taken over, this one is not even named.
+    s.ok(&s.member, Method::DELETE, "/members/me", Value::Null)
+        .await;
+    assert_eq!(listed().await.len(), 0);
+    assert_eq!(restore(s.owner.id).await, 404);
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM audit_log WHERE workspace_id = $1 AND actor_member_id = $2 \
+            AND action IN ('project.lead_restored', 'project.taken_over')",
+    )
+    .bind(s.ws)
+    .bind(s.owner.id)
+    .fetch_all(&s.su)
+    .await
+    .expect("audit");
+    assert_eq!(actions, ["project.lead_restored"]);
+}
+
 impl Stage {
     /// Another ordinary person of the workspace.
     async fn member_again(&self) -> Person {
@@ -1446,7 +1608,7 @@ async fn stages_and_milestones_are_named_and_ordered() {
         ["고르기", "쓰기", "다듬기", "확인", "보내기"]
     );
     assert_eq!(made["project"]["myRole"], json!("lead"));
-    assert_eq!(made["project"]["maxActiveSteps"], json!(3));
+    assert_eq!(made["project"]["maxActiveSteps"], json!(10));
     let project = format!("/projects/{}", made["project"]["id"].as_str().unwrap());
     let renamed = s
         .ok(

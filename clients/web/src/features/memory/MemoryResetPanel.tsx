@@ -1,6 +1,8 @@
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Input } from "@/design/ui/input";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { InlineBanner } from "@/features/common/States";
@@ -129,7 +131,7 @@ export function MemoryResetPanel({
             size="sm"
             aria-disabled={offline || undefined}
             aria-describedby={offline ? REASON_ID : undefined}
-            className={offline ? "opacity-50 text-danger" : "text-danger"}
+            className={cn("tap-target text-danger", offline && "opacity-50")}
             onClick={() => {
               if (offline) return;
               reset.reset();
@@ -162,14 +164,14 @@ export function MemoryResetPanel({
               data-testid="memory-reset-word"
             />
           </Field>
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonRow>
             <Button
               type="submit"
               variant="destructive"
               size="sm"
               aria-disabled={!armed || offline || undefined}
               aria-busy={running || undefined}
-              className={!armed || offline ? "opacity-50" : undefined}
+              className={cn("tap-target", (!armed || offline) && "opacity-50")}
               data-testid="memory-reset-submit"
             >
               {running ? formatMessage("memory.reset.running") : formatMessage("memory.reset.submit")}
@@ -179,7 +181,7 @@ export function MemoryResetPanel({
               variant="ghost"
               size="sm"
               aria-disabled={running || undefined}
-              className={running ? "opacity-50" : undefined}
+              className={cn("tap-target", running && "opacity-50")}
               onClick={() => {
                 if (!running) close();
               }}
@@ -187,7 +189,7 @@ export function MemoryResetPanel({
             >
               {formatMessage("common.action.cancel")}
             </Button>
-          </div>
+          </ButtonRow>
         </form>
       )}
       {/* Under the controls it belongs to, so a retry never has to look upward for the reason. */}

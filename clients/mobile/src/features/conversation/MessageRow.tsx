@@ -8,6 +8,7 @@ import {ExpressionImage} from '../expressions/ExpressionImage';
 import {hasProfileAvatarPreview} from '@momo/core/features/approvals/avatarPreview';
 import {messageEditDraftKey} from '../../lib/entryDrafts';
 import {haptics, hapticScope, type HapticEvent} from '../../lib/haptics';
+import {presentShareSheet} from '../../lib/shareSheet';
 import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {ThreadSummaryContent, useThreadSummaryView} from './ThreadSummary';
 import {
@@ -131,7 +132,6 @@ import {
   Image,
   Keyboard,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -287,6 +287,7 @@ import {
   withinArrivalWindow,
 } from './sendArrival';
 import {useSlowSend} from './sendSlow';
+import {SpreadBubbleKey} from './searchSpread';
 import {lastLineCenterFromBottom, SEND_ACTIONS_ROOM, SEND_REASON_KEYS, type SendFailure} from './sendMark';
 import {SendFailBelow, SendFailOver, SendFailSide, SendPendingMark, useSendMark, useSendTransition} from './SendMarks';
 import {useReduceMotion} from '../../lib/useReduceMotion';
@@ -301,7 +302,7 @@ import {
 } from '../inbox/ApprovalDecision';
 import {spawnHostGate} from '@momo/core/features/timeline/spawnHostChoice';
 import {LinkOnce} from './LinkOnce';
-import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, OutlineButton, Sentence} from '../../design/atoms';
 import {AttachmentList} from '../attachments/AttachmentList';
 import {
   approvalCardNote,
@@ -2695,11 +2696,18 @@ export interface MessageRowProps {
    * 착지 틴트(`landed`, 1.5초)와 달리 검색 막대가 서 있는 동안 남는다. 문자열 하나라 동일성 비교로 충분하다.
    */
   searchMatch?: string;
+  /** 지금 보고 있는 결과의 줄인가(#8126, 시안 4판 A) — 말풍선에 고리가 서고 시각이 비켜선다. 한 번에 한 줄만 참이다. */
+  searchCurrent?: boolean;
   nowMs: number;
   /** A server-stored `failed` row offers a fresh send, not a replay. */
   onResend?: (message: Message) => void;
   /** Absent on read-only surfaces (the measurement harness, search previews). */
   actions?: MessageRowActions;
+  /**
+   * 보는 사람. 행동(`actions`)을 싣지 않지만 카드에 답하는 자리(「바로 시키기」 시트, #8125)가 넣는다: 승인 · 제안 카드가 「나에게 온
+   * 것」인지는 이 값으로 정한다. `actions` 가 있으면 그쪽이 이긴다.
+   */
+  viewerMemberId?: string;
   /**
    * The reply rollup to draw, folded from the server's and this client's own
    * (`threadContext.rollupFor`). Absent on a surface that has no list around it
@@ -2899,6 +2907,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   deletedRepeat,
   landed,
   searchMatch,
+  searchCurrent,
   nowMs,
   onResend,
   actions,
@@ -2924,7 +2933,9 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   signalState,
   channels,
   resolvedOriginRefs,
+  viewerMemberId,
   } = rowProps;
+  const readerId = actions?.myMemberId ?? viewerMemberId;
   const styles = useStyles(buildStyles);
   /** 꾹 눌러 떠 있는 사본인가(#8126) · 스레드 화면의 원글인가. */
   const isHeld = useHeldMessage(), isLead = useContext(ThreadLeadContext);
@@ -3009,7 +3020,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     delegate: teamAiDelegate,
     workspaceId: actions?.workspaceId,
     channelId: message.channelId,
-    viewerMemberId: actions?.myMemberId,
+    viewerMemberId: readerId,
     sourceBody:
       teamAiDelegate === null
         ? null
@@ -3052,7 +3063,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     }
     const read = readApprovalCard(card, {
       formatMessage,
-      viewerMemberId: actions?.myMemberId,
+      viewerMemberId: readerId,
       approvalGates,
       approvalReceipts,
       approvalOffline,
@@ -3060,13 +3071,14 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     });
     if (read.note !== null || read.approval === null) return null;
     if (hasRequestBundle(card)) {
-      const bundle = phoneRequestBundle(formatMessage, card, directory, actions?.myMemberId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
+      const bundle = phoneRequestBundle(formatMessage, card, directory, readerId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
       if (!bundle.canDecide || (bundle.decisionMode === 'open' && actions?.onOpenDecision)) return null;
     }
     // 실행할 호스트가 하나도 없는 스폰 승인은 버튼도 꺼져 있다. 로터에도 세우지 않는다.
     return {canApprove: spawnHostGate(card.execution).canApprove};
   }, [
     presentation.card,
+    readerId,
     approvalGates,
     approvalReceipts,
     approvalOffline,
@@ -3086,7 +3098,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     if (card?.kind !== 'approval') return null;
     const read = readApprovalCard(card, {
       formatMessage,
-      viewerMemberId: actions?.myMemberId,
+      viewerMemberId: readerId,
       approvalGates,
       approvalReceipts,
       approvalOffline,
@@ -3095,7 +3107,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     return openableMessagePreview(card, read.settledStatus, onOpenMessage !== undefined);
   }, [
     presentation.card,
-    actions?.myMemberId,
+    readerId,
     approvalGates,
     approvalReceipts,
     approvalOffline,
@@ -3197,7 +3209,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const locale = useLocaleService();
   const renotifyState = useMobileMentionRenotifyForMessage(
     actions?.workspaceId,
-    actions?.myMemberId,
+    readerId,
     message.channelId,
     message.id,
   );
@@ -3242,7 +3254,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     isMarkedReply && !deleted && message.rootId !== undefined
       ? replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
           directory,
-          myMemberId: actions?.myMemberId,
+          myMemberId: readerId,
           formatMessage,
         }).header
       : null;
@@ -3285,7 +3297,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   );
   const shareLink = useCallback((url: string) => {
     // iOS 공유 시트가 결과를 맡는다. 시트를 못 띄우는 기기는 이 행이 할 말이 없다(사람이 누른 것은 공유이고, 실패한 것은 기기의 사정이다).
-    void Share.share({url}).catch(() => undefined);
+    void presentShareSheet({url}).catch(() => undefined);
   }, []);
   const removeUnfurls = useCallback(
     () => actions?.onRemoveUnfurls?.(message) ?? Promise.resolve(),
@@ -3698,7 +3710,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   ]);
 
   const signal = useMemo(() => parseSignalMessage(message), [message]);
-  const signalScopeKey = `${actions?.workspaceId ?? ''}|${message.channelId}|${message.id}|${signal?.id ?? ''}|${actions?.myMemberId ?? ''}`;
+  const signalScopeKey = `${actions?.workspaceId ?? ''}|${message.channelId}|${message.id}|${signal?.id ?? ''}|${readerId ?? ''}`;
   const signalScopeRef = useRef(signalScopeKey);
   signalScopeRef.current = signalScopeKey;
   const [signalStateOverride, setSignalStateOverride] = useState<{
@@ -3845,7 +3857,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   // 서버 사본으로 바뀔 때 판정이 갈리면 말풍선이 왼쪽으로 건너뛴다.
   const rowBubble =
     signal === null &&
-    (shape?.mine ?? (standby || (actions?.myMemberId !== undefined && uuidEq(message.authorMemberId, actions.myMemberId))))
+    (shape?.mine ?? (standby || (readerId !== undefined && uuidEq(message.authorMemberId, readerId))))
       ? 'mine'
       : 'other';
   // 내 글은 오른쪽(#6187, 시안 6 B1): 얼굴 · 이름 줄이 없고, 시각 · 상태 칩은 말풍선 왼쪽 아래 칸(`BubbleSideMeta`)에 선다.
@@ -3908,6 +3920,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     <BubbleSideMeta
       side="start"
       lift={holdTime ? undefined : pills?.metadataLift}
+      nudge={searchCurrent}
       time={sideTime}
       chip={requestChipNode ?? undefined}
       spoken={!rowGrouped && bodyless && sideTime !== undefined ? `${authorLabel}, ${sideTime}` : undefined}
@@ -3923,7 +3936,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const originAnswer = originFirst && hasOriginStub
     ? resolvedOriginRef(message, resolvedOriginRefs, {ignoreInline: resolvedOriginRefs !== undefined})
     : null;
-  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: actions?.myMemberId, formatMessage}).spoken : null;
+  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: readerId, formatMessage}).spoken : null;
   const rowLabel = [
       rowAccessibilityLabel({
       formatMessage,
@@ -4001,7 +4014,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       ? 'quote'
       : null;
   const otherTime =
-    otherHost === null ? null : <BubbleSideMeta side="end" lift={pills?.metadataLift} time={timeLabel(message.createdAtMs)} />;
+    otherHost === null ? null : <BubbleSideMeta side="end" lift={pills?.metadataLift} nudge={searchCurrent} time={timeLabel(message.createdAtMs)} />;
   // 이름 줄이 시각을 지는가: 덩어리가 없는 묶음의 머리 줄(덧물음 ㄱ). 덩어리를 찾지 못한 줄도 머리 줄이면 이름 줄에 둔다 — 시각을 잃지 않는다.
   const otherHeadTime = otherSpot === 'head' || (otherSpot === 'chunk' && otherHost === null && startsGroup);
   const otherEdge: BubbleEdge | undefined =
@@ -4119,7 +4132,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         ) : null}
 
         {originFirst && hasOriginStub && originAnswer !== null ? (
-          <OriginLine originRef={originAnswer} directory={directory} channels={channels} myMemberId={actions?.myMemberId} end={sideMine} />
+          <OriginLine originRef={originAnswer} directory={directory} channels={channels} myMemberId={readerId} end={sideMine} />
         ) : null}
 
         {/* 답글 표식 — 답글 아이콘과 함께 본문과 구분되어 바로 읽히도록 별도 줄로 둔다.
@@ -4131,7 +4144,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             rootId={message.rootId}
             root={replyParent ?? null}
             directory={directory}
-            myMemberId={actions?.myMemberId}
+            myMemberId={readerId}
             end={sideMine}
             onOpen={
               replyParent && actions?.onOpenThread
@@ -4201,11 +4214,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
               // 시각 칸의 여백은 여기 없다. 그릇(`rowTimeReserve`)이 진다 —
               // 본문에 걸어 두었더니 본문이 첫 자식이 아닌 행마다 구멍이었다
               // (design-review M-1).
+              <SpreadBubbleKey messageId={message.id}>
               <MessageBody
                 corners={join?.body ?? shape?.corners}
                 body={body}
                 directory={directory}
-                selfMemberId={actions?.myMemberId}
+                selfMemberId={readerId}
                 mentionTap={mentionTap}
                 // ===================================================
                 // 규칙: **모든 행에 텍스트를 꺼내는 길이 정확히 하나** (goal U4-b)
@@ -4229,9 +4243,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 quoteHead={quoteHeadSpec}
                 // 대화 안 검색으로 착지한 행이면 찾은 글자(#5384). 본문 글자 조각에서만 칠해지고 인용 머리는 칠하지 않는다.
                 searchMatch={searchMatch}
+                searchCurrent={searchCurrent}
                 // 내 글(#6187): 오른쪽 끝 · 폭 75% · 마지막 말풍선 옆의 시각 칸. 남의 글(#6188): 왼쪽 · 시각 칸을 비운 폭 · 오른쪽 아래 시각.
                 edge={bodyEdge ?? otherEdge}
               />
+              </SpreadBubbleKey>
             ) : null}
 
             {presentation.artifact ? (
@@ -4241,7 +4257,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
               />
             ) : presentation.card ? (
               <AgentCard
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
                 expressionCards={expressionCards}
                 card={presentation.card}
                 directory={directory}
@@ -4263,18 +4279,18 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             {suggestion?.commandId === 'settings.open' ? (
               <SettingsOpenSuggestion
                 card={suggestion}
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
               />
             ) : isWorkRequestCard ? (
               <WorkRequestSuggestion
                 card={suggestion}
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
                 onOpen={actions?.onOpenWorkRequest}
               />
             ) : suggestion ? (
               <AiConnectSuggestion
                 card={suggestion}
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
                 offline={approvalOffline === true}
               />
             ) : null}
@@ -4284,7 +4300,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 suggestion={externalConnect}
                 directory={directory}
                 authorMemberId={message.authorMemberId}
-                viewerMemberId={actions?.myMemberId}
+                viewerMemberId={readerId}
               />
             ) : null}
 
@@ -4501,14 +4517,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           <View style={[styles.failedRow, pills && !tail.length && styles.afterPills, sideMine && styles.failedRowMine]}>
             <Text style={styles.failedText}>{formatMessage('chat.row.sendFailed')}</Text>
             {onResend ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={formatMessage('chat.row.resend')}
+              <OutlineButton
+                size="small"
+                label={formatMessage('chat.row.resend')}
                 onPress={() => onResend(message)}
-                style={({pressed}) => [styles.resend, pressed && styles.pressed]}
-                testID="message-resend">
-                <Text style={styles.resendLabel}>{formatMessage('chat.row.resend')}</Text>
-              </Pressable>
+                testID="message-resend"
+              />
             ) : null}
           </View>
         ) : null}
@@ -4534,7 +4548,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             runs={runStatus}
             directory={directory}
             requesterId={message.authorMemberId}
-            viewerId={actions?.myMemberId}
+            viewerId={readerId}
             onOpenProfile={actions?.onOpenProfile}
             end={sideMine}
           />
@@ -4952,6 +4966,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   deletedRepeat: true,
   landed: true,
   searchMatch: true,
+  searchCurrent: true,
   nowMs: true,
   onResend: true,
   actions: true,
@@ -4979,6 +4994,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   signalState: true,
   channels: true,
   resolvedOriginRefs: true,
+  viewerMemberId: true,
 };
 
 /**
@@ -5039,9 +5055,11 @@ export function sameMessageRowProps(
     a.landed === b.landed &&
     // #5384. 문자열(없음 포함)이라 동일성으로 충분하다. 선택한 결과가 바뀔 때 그 행과 앞 행 둘만 다시 그려진다.
     a.searchMatch === b.searchMatch &&
+    a.searchCurrent === b.searchCurrent &&
     a.nowMs === b.nowMs &&
     a.onResend === b.onResend &&
     a.actions === b.actions &&
+    a.viewerMemberId === b.viewerMemberId &&
     a.replyParent === b.replyParent &&
     sameChips(a.chips, b.chips) &&
     sameRollup(a.rollup, b.rollup) &&
@@ -5804,6 +5822,9 @@ export function PendingRow({
 /** 내 글에 딸린 것(#6413)이 말풍선과 같은 오른쪽 끝에 서는 자리. 폭 상한(`maxWidth: mineMax`)은 부르는 곳이 얹는다. */
 const MINE_END = {alignSelf: 'flex-end'} as const;
 
+/** 이름 줄에서 핸들 · 「○○님이 관리」가 이름보다 먼저 줄어드는 비율. 이름(`flexShrink: 1`)은 이들이 다 줄어든 뒤에야 줄어든다. */
+const AUTHOR_NOTE_SHRINK = 1000;
+
 const buildStyles = (color: Palette) => StyleSheet.create({
   // 행 그릇 = 강조 면의 상자 (`rowFace.ts`). 화면 끝에서 `outer` 띄우고 모서리를 둥글게
   // 한다 — 서 있는 착지 틴트(`rowLanded`)와 물러나는 덮개가 이 상자를 입는다. 눌림 면은
@@ -6006,8 +6027,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   bubbleAuthorRow: {paddingLeft: space.md, alignItems: 'center', flexWrap: 'nowrap'},
   bubbleAuthor: {fontWeight: '600', fontSize: font.label, lineHeight: line.label, color: color.textMuted, flexShrink: 1},
   authorNameAgent: {color: color.agent},
-  authorHandle: {fontSize: font.meta, color: color.textFaint},
-  authorMeta: {fontSize: font.meta, color: color.textFaint},
+  // 자리가 모자라면 이름보다 먼저 줄어든다: 접히지 않는 줄(`authorRowNoWrap`)에서 큰 글자로 보면 이름이 0이 되고 「○○님이 관리」만 남았다.
+  authorHandle: {fontSize: font.meta, color: color.textFaint, flexShrink: AUTHOR_NOTE_SHRINK},
+  authorMeta: {fontSize: font.meta, color: color.textFaint, flexShrink: AUTHOR_NOTE_SHRINK},
   // 앱이 말하는 문장이다 — 구분축은 `appVoice.ts` 의 `※` 가 든다. 인용 안의
   // 묘비와 **같은 낱말이므로 같은 모양이어야 한다**: 한 화면에 두 모양으로 나오면
   // 사람은 둘이 다른 것을 뜻한다고 읽는다.
@@ -6201,6 +6223,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
+    // 작게 그린 단추의 누르는 자리(44)가 줄 안에 든다.
+    minHeight: TOUCH_TARGET,
     paddingTop: 2,
     flexWrap: 'wrap',
   },
@@ -6210,15 +6234,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 칸은 줄 폭을 다 받고(칩이 쓸 폭을 재려고 — `SideMetaRoom`) 안의 것들이 오른쪽 끝에 붙는다.
   sideMetaBelow: {alignItems: 'stretch'},
   failedText: {fontSize: font.meta, color: color.danger},
-  resend: {
-    minHeight: TOUCH_TARGET,
-    justifyContent: 'center',
-    paddingHorizontal: space.md,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: color.dangerBorder,
-  },
-  resendLabel: {fontSize: font.label, color: color.danger, fontWeight: '600'},
   pressed: {opacity: PRESSED_OPACITY},
 
   // 라벨이 **앞**에 선다(`DIVIDER_LABEL_SIDE`). 여백·두께도 코어 값이다.
@@ -6439,12 +6454,11 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: 2,
     borderRadius: radius.pill,
-    borderWidth: 1,
   },
-  statusChip_ok: {borderColor: color.okBorder, backgroundColor: color.okSurface},
-  statusChip_warn: {borderColor: color.warnBorder, backgroundColor: color.warnSurface},
-  statusChip_danger: {borderColor: color.dangerBorder, backgroundColor: color.dangerSurface},
-  statusChip_muted: {borderColor: color.border, backgroundColor: color.surfacePressed},
+  statusChip_ok: {backgroundColor: color.okSurface},
+  statusChip_warn: {backgroundColor: color.warnSurface},
+  statusChip_danger: {backgroundColor: color.dangerSurface},
+  statusChip_muted: {backgroundColor: color.surfacePressed},
   statusChipText: {fontSize: font.caption, fontWeight: '600'},
   statusChipText_ok: {color: color.ok},
   statusChipText_warn: {color: color.warn},

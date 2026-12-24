@@ -1134,5 +1134,15 @@
   "settings.security.flagExpiredApps": "{count, number} 個應用程式需要重新連線",
   "settings.security.flagUnusedKey": "您的金鑰已超過 90 天未使用",
   "settings.security.flagCount": "有 {count, number} 項需要確認",
-  "settings.security.flagCheck": "請在設定中確認"
+  "settings.security.flagCheck": "請在設定中確認",
+  "settings.devAccess.fieldProject": "專案",
+  "settings.devAccess.projectNone": "不選擇",
+  "settings.devAccess.projectNoneHint": "不選擇時，無法使用任何專案的工作項。",
+  "settings.devAccess.projectHint": "可以檢視此專案的工作項並建議新的工作項。無法使用訊息。",
+  "settings.devAccess.projectReadHint": "只能檢視此專案的工作項。無法使用訊息。",
+  "settings.devAccess.projectLost": "此專案已無法使用。請重新選擇。",
+  "settings.devAccess.projectsFailed": "無法載入專案。",
+  "settings.devAccess.pickTool": "請選擇用於哪個工具。",
+  "settings.devAccess.projectReportHint": "可以檢視此專案的工作項，並推進、交接階段。進行期間會在工作項中留下進度。無法使用訊息。",
+  "settings.devAccess.projectAllHint": "可以檢視此專案的工作項、提出建議，並推進、交接階段。進行期間會在工作項中留下進度。無法使用訊息。"
 }

@@ -24,9 +24,12 @@ import sys
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PLUGIN_DIR = REPO_ROOT / "adapters/oort-plugin"
 DEFAULT_HUMAN_RS = REPO_ROOT / "server-rust/crates/momo-mcp/src/human.rs"
+# The text `oort work guide` prints; the bundle's copy must be the same bytes.
+CLI_WORK_GUIDE = REPO_ROOT / "server-rust/bins/oort-cli/src/work_guide.md"
 # The scopes whose tools write (ADR-0216 증보 D18 table; human.rs HUMAN_SCOPE_TABLE read_only=false).
 WRITE_SCOPES = frozenset(
-    {"dev:messages:write", "dev:dms:open", "dev:reactions:write", "dev:read-state:write", "dev:work:write"}
+    {"dev:messages:write", "dev:dms:open", "dev:reactions:write", "dev:read-state:write", "dev:work:write",
+     "dev:work:report"}
 )
 
 REQUIRED_FILES = (
@@ -35,6 +38,7 @@ REQUIRED_FILES = (
     "skills/oort/SKILL.md",
     "README.md",
     "LICENSE",
+    "work-guide.md",
 )
 
 ALLOWED_MANIFEST_KEYS = frozenset(
@@ -51,10 +55,8 @@ ALLOWED_MANIFEST_KEYS = frozenset(
 )
 
 SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("oort_dev_envelope", re.compile(r"\bmomo_devr?_v1\.")),
-    ("oort_agent_envelope", re.compile(r"\bmomo_agent_v1\.")),
-    ("oort_pair_envelope", re.compile(r"\bmomo_pair_v1\.")),
-    ("oort_oauth_envelope", re.compile(r"\bmomo_oauth_[a-z_]+_v1\.")),
+    # Every oort envelope by shape: agent, pairing, invite, OAuth, developer and whatever comes next.
+    ("oort_envelope", re.compile(r"momo_[a-z0-9_]+_v[0-9]+\.")),
     (
         "literal_bearer_token",
         re.compile(r"Bearer\s+(?!\$\{[A-Z0-9_]+\})(?!<[a-zA-Z0-9_-]+>)[A-Za-z0-9._+/=-]{16,}"),
@@ -467,6 +469,10 @@ def validate_bundle(plugin_dir: Path, human_rs: Path) -> list[str]:
     for label, phrase in required_readme_phrases:
         if phrase not in readme_text:
             errors.append(f"README.md missing required section/statement ({label}: '{phrase}')")
+
+    # 6b. work-guide.md is the CLI's text
+    if (plugin_dir / "work-guide.md").read_bytes() != CLI_WORK_GUIDE.read_bytes():
+        errors.append("work-guide.md differs from server-rust/bins/oort-cli/src/work_guide.md")
 
     # 7. LICENSE
     license_text = (plugin_dir / "LICENSE").read_text(encoding="utf-8")

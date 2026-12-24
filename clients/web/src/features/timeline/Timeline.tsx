@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type MutableRefObject,
@@ -23,13 +24,22 @@ import { Virtuoso, type SizeFunction, type VirtuosoHandle } from "react-virtuoso
  */
 const TimelineTailContext = createContext<ReactNode>(null);
 
-function TimelineTail() {
-  const tail = useContext(TimelineTailContext);
-  if (tail === null || tail === undefined || tail === false) return null;
-  return <div data-testid="timeline-tail">{tail}</div>;
+/** 떠 있는 머리 높이만큼 비운 칸(`talkInsets.ts`). 맨 위까지 올리면 첫 줄이 머리 아래에 선다. */
+function TimelineHeadSpace() {
+  return <div className="talk-head-space" data-talk-space="" aria-hidden="true" />;
 }
 
-const TIMELINE_COMPONENTS = { Footer: TimelineTail };
+function TimelineTail() {
+  const tail = useContext(TimelineTailContext);
+  return (
+    <>
+      {tail === null || tail === undefined || tail === false ? null : <div data-testid="timeline-tail">{tail}</div>}
+      <div className="talk-foot-space" data-talk-space="" aria-hidden="true" />
+    </>
+  );
+}
+
+const TIMELINE_COMPONENTS = { Header: TimelineHeadSpace, Footer: TimelineTail };
 
 /**
  * 줄 높이를 **소수 그대로** 잰다 (#5681). 가상 목록의 기본 잣대는 `Math.round(getBoundingClientRect().height)` 인데, 본문 줄 높이가 24.375px
@@ -116,6 +126,7 @@ import {
   startGroupAfterSystemLine,
 } from "./systemLineRows";
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
+import { centreOffset, readTalkInsets, talkSpaces } from "./talkInsets";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
 import { JUMP_LATEST_SHOW_DELAY_MS } from "@/design/motion";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
@@ -174,6 +185,10 @@ import {
 const START_INDEX = 1_000_000;
 /** 맨 위 닿음 확인을 미루는 시간(#5662). 가상 목록의 `startReached` 조절(200ms)과 같아 진입 수렴의 첫 몇 프레임을 맨 위로 읽지 않는다. */
 const TOP_REACH_SETTLE_MS = 200;
+/** 어느 글로 보낸 뒤 옛 쪽을 읽지 않는 시간. 목록이 줄이 바뀔 때 다시 가는 창(150ms)보다 길다. */
+const JUMP_QUIET_MS = 250;
+/** 부드럽게 갈 때는 멎은 뒤에 다시 간다. 목록이 그 이동을 붙드는 끝(1,200ms)보다 길다. */
+const SMOOTH_JUMP_QUIET_MS = 1_300;
 
 /** 답글이 없는 루트가 부르는 빈 배열 — 렌더마다 새 배열을 만들지 않는다. */
 const NO_REPLIES: readonly Message[] = [];
@@ -267,6 +282,17 @@ function indexOfMessageId(items: FoldedItem[], messageId: string): number {
   );
 }
 
+/** 메시지 하나를 가리킨다. 둘 다 있으면 id 가 먼저다. */
+export interface EntryAnchor {
+  messageId?: string;
+  seq?: number;
+}
+
+function indexOfAnchor(items: FoldedItem[], target: EntryAnchor): number {
+  if (target.messageId !== undefined) return indexOfMessageId(items, target.messageId);
+  return target.seq !== undefined ? indexOfSeq(items, target.seq) : -1;
+}
+
 interface AnchorState {
   /** Identity of the stream this index was computed for. */
   items: FoldedItem[];
@@ -325,6 +351,7 @@ export function Timeline({
   onQuoteMessage,
   onJumpToMessage,
   jumpHandleRef,
+  entryAnchor = null,
   onOpenWorkSession,
   onResend,
   onResendPending,
@@ -451,6 +478,8 @@ export function Timeline({
    * 것을 목록에게 묻는다 — 무엇이 로드돼 있고 그중 무엇이 지금 창 밖인지.
    */
   jumpHandleRef?: MutableRefObject<TimelineJump | null>;
+  /** 이 대화에 들어온 까닭인 글(메시지 링크 · 검색 결과 · 알림, #8183). 첫 쪽에 있으면 바닥이 아니라 처음부터 그 글로 들어간다. */
+  entryAnchor?: EntryAnchor | null;
   onOpenWorkSession?: OpenWorkSession;
   onResend?: (message: Message) => Promise<void> | void;
   onResendPending?: (clientMsgId: string) => Promise<void> | void;
@@ -598,6 +627,7 @@ export function Timeline({
         canAddMember: Boolean(canAddMember) && channelKind !== "dm",
         canConnectAgent: Boolean(canConnectAgent) && channelKind !== "dm",
         empty,
+        archived: channelArchived,
       }),
     [
       formatMessage,
@@ -611,6 +641,7 @@ export function Timeline({
       canAddMember,
       canConnectAgent,
       empty,
+      channelArchived,
     ]
   );
 
@@ -706,6 +737,40 @@ export function Timeline({
     firstItemIndex: START_INDEX,
     epoch: 0,
   });
+  // 들어온 까닭인 글(#8183). 첫 쪽이 붙는 그 렌더에서 한 번만 정한다: 받은 쪽에 있으면 처음부터 그 글로 가고 바닥을 따라가지 않는다. 없으면(더
+  // 옛 글 · 지워짐) 지금 길 그대로 바닥이다.
+  const entryTargetRef = useRef<EntryAnchor | null>(null);
+  /** 어느 글로 가서 아직 바닥에 닿은 적이 없다: 새 글이 와도 따라가지 않는다. */
+  const enteredAwayRef = useRef(false);
+  // 목록에게 줄로 가라고 시키면 그 뒤 150ms 안에 줄이 바뀔 때마다 **시킬 때의 번호로** 다시 간다(4.18.11). 그 사이 옛 쪽이 앞에 붙으면 번호가
+  // 밀려 엉뚱한 글에 선다(WebKit 실측 9번 중 3번). 그래서 이때까지는 옛 쪽을 읽지 않는다.
+  const jumpQuietUntilRef = useRef(0);
+  // 바닥에 닿아 따라가기를 다시 켤 때 그 값을 목록에 건넬 렌더를 부른다.
+  const [, renderFollow] = useReducer((n: number) => n + 1, 0);
+  const followAgain = useCallback(() => {
+    if (!enteredAwayRef.current) return;
+    enteredAwayRef.current = false;
+    renderFollow();
+  }, []);
+  // 다른 글로 보냈다: 들어온 직후면 목록이 줄이 자랐다며 바닥으로 데려가지 않게 따라가기를 끈다. 옮긴 뒤에도 바닥이면(가장 새 글 가까이로 감) 도로 켠다.
+  const leaveTimerRef = useRef(0);
+  const leaveBottom = useCallback((quietMs: number = JUMP_QUIET_MS) => {
+    if (!enteredAwayRef.current) {
+      enteredAwayRef.current = true;
+      renderFollow();
+    }
+    window.clearTimeout(leaveTimerRef.current);
+    leaveTimerRef.current = window.setTimeout(() => {
+      const scroller = scrollerElRef.current;
+      if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= AT_BOTTOM_SLACK_PX) followAgain();
+    }, quietMs);
+  }, [followAgain]);
+  useEffect(() => () => window.clearTimeout(leaveTimerRef.current), []);
+  const usedEntryRef = useRef<string | null>(null);
+  // 상태(`scrollerEl`)는 다음 렌더에야 보인다. 그 사이에 온 맨 위 닿음이 상자를 모른다고 문을 건너뛰지 않게 손잡이에는 바로 적는다(#8183).
+  const scrollerElRef = useRef<HTMLElement | null>(null);
+  const entryKey = entryAnchor ? `${entryAnchor.messageId ?? ""}|${entryAnchor.seq ?? ""}` : null;
+  if (entryKey === null) usedEntryRef.current = null;
   if (anchorRef.current.items !== items) {
     const previous = anchorRef.current;
     const anchor = anchorOf(previous.items);
@@ -729,6 +794,15 @@ export function Timeline({
         firstItemIndex: previous.firstItemIndex - prepended,
         epoch: previous.epoch,
       };
+    }
+    if (moved < 0 && anchorOf(items) !== null) {
+      const wanted = entryAnchor && usedEntryRef.current !== entryKey && indexOfAnchor(items, entryAnchor) >= 0 ? entryAnchor : null;
+      usedEntryRef.current = entryKey;
+      enteredAwayRef.current = wanted !== null;
+      // 앞 대화의 목록을 그대로 물려받으면(빈 대화 뒤 첫 쪽이 한 프레임 안에 옴) 상자가 그대로라 `entryReveal` 이 새로 서지 않는다: 옮기는 것은
+      // 부르는 쪽(`bringIntoView`)이 한다. 여기서 갈 글을 적어 두면 걷을 손이 없어 그 대화 내내 「들어가는 중」으로 남는다.
+      const inherited = anchorRef.current.epoch === previous.epoch && scrollerElRef.current !== null;
+      entryTargetRef.current = inherited ? null : wanted;
     }
   }
   const { firstItemIndex, epoch } = anchorRef.current;
@@ -757,13 +831,11 @@ export function Timeline({
     jumpHandleRef.current = {
       bringIntoView: (target) => {
         const list = itemsRef.current;
-        const index =
-          target.messageId !== undefined
-            ? indexOfMessageId(list, target.messageId)
-            : target.seq !== undefined
-              ? indexOfSeq(list, target.seq)
-              : -1;
+        const index = indexOfAnchor(list, target);
         if (index < 0) return false;
+        // 들어가며 이미 그 글로 가는 중이다: 두 손이 다투지 않게 맡긴다.
+        const entering = entryTargetRef.current;
+        if (entering !== null && indexOfAnchor(list, entering) === index) return true;
         // `firstItemIndex` 를 더하지 않는다 (실측 — react-virtuoso `jn()`):
         // `scrollToIndex` 의 index 는 `totalCount` 로 클램프되는 **배열 첨자**이고,
         // `firstItemIndex` 는 `itemContent` 가 받는 번호에만 얹힌다.
@@ -774,14 +846,16 @@ export function Timeline({
         // 스크립트가 옮기는 스크롤이다: 휠 직후여도 사람의 손으로 치지 않게 자리 지키기에 알린다(#5649 검수 H1).
         holdRef.current?.expectScripted();
         revealElsewhere();
-        ref.current?.scrollToIndex({ index, align: "center" });
+        jumpQuietUntilRef.current = performance.now() + JUMP_QUIET_MS;
+        leaveBottom();
+        ref.current?.scrollToIndex({ index, align: "center", offset: centreOffset(scrollerElRef.current) });
         return true;
       },
     };
     return () => {
       jumpHandleRef.current = null;
     };
-  }, [jumpHandleRef, revealElsewhere]);
+  }, [jumpHandleRef, revealElsewhere, leaveBottom]);
 
   // ---- 항법 상태 (U4-j) -----------------------------------------------------
   //
@@ -956,22 +1030,44 @@ export function Timeline({
     if (shouldLatchUnreadJump(observedRelation)) setUnreadJumpLatched(true);
   }, [observedRelation]);
 
+  // 화면 밖에 미리 그려 두는 600. 머리와 입력칸 뒤로 이어진 만큼은 거기서 뺀다: 붙어 있는 줄이 상자가 커진 만큼 늘지 않는다(#8126).
+  const overscan = useMemo(() => {
+    const covered = scrollerEl === null ? { top: 0, bottom: 0 } : readTalkInsets(scrollerEl);
+    return { top: 600 - covered.top, bottom: 600 - covered.bottom };
+  }, [scrollerEl]);
+
   useEffect(() => {
     if (dividerEl === null || scrollerEl === null) {
       setObservedRelation(null);
       return undefined;
     }
-    const io = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry === undefined) return;
-        const next = relationFromIntersection(entry);
-        if (next !== null) setObservedRelation(next);
-      },
-      { root: scrollerEl, threshold: 0 }
-    );
-    io.observe(dividerEl);
-    return () => io.disconnect();
+    let io: IntersectionObserver | null = null;
+    let seen = "";
+    // 머리와 입력칸 뒤에 있는 구분선은 보이는 것이 아니다. 덮인 높이가 바뀌면 다시 건다(`rootMargin`은 고칠 수 없다).
+    const watch = () => {
+      const { top, bottom } = readTalkInsets(scrollerEl);
+      const rootMargin = `-${top}px 0px -${bottom}px 0px`;
+      if (rootMargin === seen) return;
+      seen = rootMargin;
+      io?.disconnect();
+      io = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry === undefined) return;
+          const next = relationFromIntersection(entry);
+          if (next !== null) setObservedRelation(next);
+        },
+        { root: scrollerEl, rootMargin, threshold: 0 }
+      );
+      io.observe(dividerEl);
+    };
+    watch();
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(watch);
+    for (const space of talkSpaces(scrollerEl)) sizes?.observe(space);
+    return () => {
+      sizes?.disconnect();
+      io?.disconnect();
+    };
   }, [dividerEl, scrollerEl]);
 
   const jumpToLatest = useCallback(() => {
@@ -992,18 +1088,20 @@ export function Timeline({
   const jumpToUnread = useCallback(() => {
     const index = unreadIndexRef.current;
     if (index === null) return;
+    const behavior = timelineScrollBehavior(prefersReducedMotion());
+    const quietMs = behavior === "smooth" ? SMOOTH_JUMP_QUIET_MS : JUMP_QUIET_MS;
     const seq = firstUnreadMessageSeq(itemsRef.current, index);
     // 실행 자체가 진입이다. IO가 늦어도 이 epoch에서 필을 다시 세우지 않는다.
     setUnreadJumpLatched(true);
     holdRef.current?.expectScripted();
     revealElsewhere();
-    ref.current?.scrollToIndex({
-      index,
-      align: "start",
-      behavior: timelineScrollBehavior(prefersReducedMotion()),
-    });
+    jumpQuietUntilRef.current = performance.now() + quietMs;
+    leaveBottom(quietMs);
+    // 떠 있는 머리에 가리지 않는 첫 자리다(`talkInsets.ts`).
+    const covered = scrollerElRef.current === null ? 0 : readTalkInsets(scrollerElRef.current).top;
+    ref.current?.scrollToIndex({ index, align: "start", offset: -covered, behavior });
     if (seq !== null) scheduleFocusRowStationBySeq(seq);
-  }, [revealElsewhere]);
+  }, [revealElsewhere, leaveBottom]);
 
   // 창의 높이가 줄어도(DS2-6 #2718), 줄 높이가 바뀌어도(#5575) 바닥은 바닥이고, 위를 읽던 사람의 줄은
   // 제자리다. 이 목록 안에서는 브라우저 스크롤 앵커링이 돌지 않아(`timeline-scroller`) 그림 줄이 자라면 목록이 밀린다.
@@ -1013,7 +1111,8 @@ export function Timeline({
   const holdRef = useRef<ScrollHold | null>(null);
   useEffect(() => {
     if (!scrollerEl) return;
-    const entering = () => !scrollerEl.hasAttribute(PLACED_ATTRIBUTE);
+    // 갈 글로 들어가는 중에는 보인 뒤에도 자리가 굳기 전까지 목록의 몫이다: 처음 적은 맨 위 줄을 지키면 가운데 선 글을 도로 밀어낸다(#8183).
+    const entering = () => !scrollerEl.hasAttribute(PLACED_ATTRIBUTE) || entryTargetRef.current !== null;
     const hold = holdScrollPosition(scrollerEl, virtualListHold(() => firstItemIndexRef.current, entering));
     holdRef.current = hold;
     return () => {
@@ -1026,10 +1125,33 @@ export function Timeline({
   // 바꿔 목록이 다시 섬) 새 상자는 `data-placed` 없이 태어나 저절로 가려지고 여기서 다시 지켜본다.
   useEffect(() => {
     if (!scrollerEl) return;
+    const target = entryTargetRef.current;
+    // 들어가는 사이에 그 글이 사라졌으면(지워짐) 가장 새 줄이다.
+    const landingRow = () => {
+      const list = itemsRef.current;
+      const index = target === null ? -1 : indexOfAnchor(list, target);
+      return index >= 0 ? index : list.length - 1;
+    };
+    const settled = () => {
+      if (entryTargetRef.current === target) entryTargetRef.current = null;
+      if (target !== null) jumpQuietUntilRef.current = performance.now() + JUMP_QUIET_MS;
+      // 가장 새 글 가까이로 들어왔으면 이미 바닥이다: 여느 때처럼 새 글을 따라간다.
+      if (scrollerEl.scrollHeight - scrollerEl.scrollTop - scrollerEl.clientHeight <= AT_BOTTOM_SLACK_PX) followAgain();
+    };
     const reveal = revealWhenPlaced(
       scrollerEl,
-      () => (itemsRef.current.length === 0 ? null : itemsRef.current.length - 1),
-      () => ref.current?.scrollToIndex({ index: "LAST", align: "end" })
+      target !== null
+        ? {
+            kind: "target",
+            row: () => (itemsRef.current.length === 0 ? null : landingRow()),
+            go: () => ref.current?.scrollToIndex({ index: landingRow(), align: "center", offset: centreOffset(scrollerEl) }),
+          }
+        : {
+            kind: "bottom",
+            row: () => (itemsRef.current.length === 0 ? null : itemsRef.current.length - 1),
+            go: () => ref.current?.scrollToIndex({ index: "LAST", align: "end" }),
+          },
+      { onSettled: settled }
     );
     if (elsewhereEpochRef.current === epochRef.current) reveal.reveal("jump");
     revealRef.current = reveal;
@@ -1037,7 +1159,7 @@ export function Timeline({
       reveal.stop();
       if (revealRef.current === reveal) revealRef.current = null;
     };
-  }, [scrollerEl]);
+  }, [scrollerEl, followAgain]);
 
   // 내 메아리가 들어온 커밋에서 위 바로잡기에게 「이제 바닥」이라고 알린다(#5603): 위를 읽던 중이면 그 자리에서 맨 아래로 옮기고,
   // 이어지는 줄 높이 변화(메아리 → 확정본)에도 바닥에 붙인다. 보던 줄을 지키는 바로잡기(WebKit 수동 앵커, #5583)와 같은 모듈이
@@ -1066,8 +1188,6 @@ export function Timeline({
   const topPill = useUnreadPillPresence(showJumpUnread, unreadJumpCount, reducedMotion, epoch);
   const bottomPill = useUnreadPillPresence(!atBottom && showJumpLatest, newCount, reducedMotion, epoch);
 
-  // 상태(`scrollerEl`)는 다음 렌더에야 보인다. 그 사이에 온 맨 위 닿음이 상자를 모른다고 문을 건너뛰지 않게 손잡이에는 바로 적는다(#8183).
-  const scrollerElRef = useRef<HTMLElement | null>(null);
   const onScrollerRef = useCallback((node: HTMLElement | Window | null) => {
     scrollerElRef.current = node instanceof HTMLElement ? node : null;
     if (node instanceof HTMLElement && !node.hasAttribute("tabindex")) {
@@ -1097,6 +1217,15 @@ export function Timeline({
   const onStartReachedRef = useRef(onStartReached);
   onStartReachedRef.current = onStartReached;
   const topCheckRef = useRef<number | null>(null);
+  /** 들어가며 자리를 잡는 중이거나, 방금 어느 글로 보냈다. */
+  const landing = useCallback(
+    (scroller: HTMLElement | null) =>
+      scroller === null ||
+      !scroller.hasAttribute(PLACED_ATTRIBUTE) ||
+      entryTargetRef.current !== null ||
+      performance.now() < jumpQuietUntilRef.current,
+    []
+  );
   const checkTopSoon = useCallback(() => {
     if (topCheckRef.current !== null) window.clearTimeout(topCheckRef.current);
     const arm = () => {
@@ -1106,15 +1235,15 @@ export function Timeline({
         if (!atTopRef.current) return;
         // 진입 자리 잡기(`data-placed`, `entryReveal.ts`) 전의 맨 위는 바닥으로 가는 길의 맨 위다 — 느린 기계에서 200ms 가 먼저 지나면 거기서
         // 옛 쪽을 읽어 버렸다(#7347). 자리 잡을 때까지 다시 본다(`entryReveal` 의 안전판이 반드시 `data-placed` 를 세운다).
-        if (scroller === null || !scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+        if (landing(scroller)) {
           arm();
           return;
         }
-        if (scroller.scrollTop <= 0) onStartReachedRef.current?.();
+        if (scroller !== null && scroller.scrollTop <= 0) onStartReachedRef.current?.();
       }, TOP_REACH_SETTLE_MS);
     };
     arm();
-  }, []);
+  }, [landing]);
   useEffect(
     () => () => {
       if (topCheckRef.current !== null) window.clearTimeout(topCheckRef.current);
@@ -1139,13 +1268,13 @@ export function Timeline({
   // 중이다(#8183): WebKit 이 바쁘면 가상 목록의 닿음이 상자보다 먼저 와서, 그대로 읽으면 앞에 붙은 옛 쪽이 바닥으로 가는 길을 밀어냈다.
   const onVirtuosoStartReached = useCallback(() => {
     const scroller = scrollerElRef.current;
-    if (scroller === null || !scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+    if (landing(scroller)) {
       atTopRef.current = true;
       checkTopSoon();
       return;
     }
     onStartReachedRef.current?.();
-  }, [checkTopSoon]);
+  }, [checkTopSoon, landing]);
 
   // 불러오기가 실패했다(#5221). 받아 둔 글이 **없으면** 제목 + 이유 한 줄 + 다시 시도 상자, **있으면** 상자로 덮지 않고
   // 목록은 그대로 두고 위에 한 줄만 건다(읽을 것이 있는데 화면을 비우면 정보를 버리는 일이다). 이유는 실패가 말하는
@@ -1171,13 +1300,13 @@ export function Timeline({
   return (
     // `relative`는 아래 항법 컨트롤이 붙을 자리다. 컨트롤이 타임라인 **안**에
     // 사는 이유: 그 줄이 가리키는 곳도, 눌렀을 때 움직이는 것도 이 스크롤러다.
-    <div className="relative h-full">
+    <div className="relative talk-fill">
       {status === "error" && (
         <LoadFailureLine
           titleKey={CONNECTION_KEYS.loadNewerTitle}
           onRetry={() => onRetry?.()}
           testId="timeline-error-line"
-          className="layer-content-float absolute inset-x-0 top-0 bg-pane"
+          className="layer-content-float absolute inset-x-0 talk-line-top bg-pane"
         />
       )}
       {/* 옛 쪽 읽기 실패(#5662): 같은 자리에 떠 있는 한 줄이라 뜨고 질 때 목록이 밀리지 않는다. 새 쪽 실패 줄이 서 있으면 그것이 먼저다. */}
@@ -1186,7 +1315,7 @@ export function Timeline({
           titleKey={CONNECTION_KEYS.loadOlderTitle}
           onRetry={() => onRetryOlder?.()}
           testId="timeline-older-error"
-          className="layer-content-float absolute inset-x-0 top-0 bg-pane"
+          className="layer-content-float absolute inset-x-0 talk-line-top bg-pane"
         />
       )}
       <TimelineLiveRegionProvider>
@@ -1210,7 +1339,9 @@ export function Timeline({
         components={TIMELINE_COMPONENTS}
         data-testid="timeline-virtuoso"
         alignToBottom
-        followOutput={followOutput}
+        // 함수가 `false` 를 돌려주는 것으로는 모자란다(#8183): 라이브러리는 첫 100ms 의 「줄이 자라 바닥을 벗어났다」 길을 **값이** `false` 일
+        // 때만 끈다(4.18.11). 함수면 마지막 줄로 데려가 버린다.
+        followOutput={enteredAwayRef.current ? false : followOutput}
         startReached={onStartReached ? onVirtuosoStartReached : undefined}
         atTopStateChange={onAtTopChange}
         scrollerRef={onScrollerRef}
@@ -1230,6 +1361,7 @@ export function Timeline({
         atBottomThreshold={AT_BOTTOM_SLACK_PX}
         atBottomStateChange={(bottom) => {
           setAtBottom(bottom);
+          if (bottom && entryTargetRef.current === null) followAgain();
           if (bottom) {
             // 바닥에 닿으면 아래에 쌓인 것은 0이다. 「읽음」의 정본은 서버가
             // 가지므로(안읽음 구분선) 여기서는 아무것도 주장하지 않는다.
@@ -1246,7 +1378,7 @@ export function Timeline({
         // height can resolve a tick after mount, leaving the list empty).
         initialItemCount={Math.min(items.length, 24)}
         defaultItemHeight={48}
-        increaseViewportBy={{ top: 600, bottom: 600 }}
+        increaseViewportBy={overscan}
         computeItemKey={(_index, item: FoldedItem) => item.key}
         itemContent={(_index, item: FoldedItem) => {
           if (item.kind === "intro") {
@@ -1255,7 +1387,7 @@ export function Timeline({
                 intro={intro}
                 empty={empty}
                 peer={peer}
-                hideWriteAction={showWelcome || welcomeHoldWriteAction}
+                hideWriteAction={showWelcome || welcomeHoldWriteAction || channelArchived === true}
                 onWrite={onStartWriting}
                 onAddMember={onAddMember}
                 onConnectAgent={onConnectAgent}

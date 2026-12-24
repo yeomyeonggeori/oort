@@ -57,6 +57,36 @@
             developer token (`dev_field_not_allowed`). An older server's closed-world
             request refuses the unknown key, so a client sends it only when the sender
             turned it on.
+        expressionMake:
+          type: boolean
+          default: false
+          description: >
+            ADR-0218 §22 (#8136) — this message is the 「만들기」 form's request, made of
+            **words alone**. Accepted only from a person's own app session, on a
+            `text` message with a non-empty `body` and no `attachmentIds`, `runId`,
+            `stream` or `harnessRefine`; anything else is a `400` with
+            `error.code = expression_make_not_allowed`, checked before anything is
+            read. Stored as the server-owned `props.expressionMake` (the boolean
+            `true`). In a 1:1 DM with the co-hosted Hermes, on a server whose operator
+            opened the hosted picture door, the agent's one answer may then become a
+            candidate card without a photo. Anywhere else the message is an ordinary
+            one. **Not a grant:** delivery never reads it. Absent and `false` are the
+            same request; a request that carries a photo does not send it. An
+            idempotent retry (same `clientMsgId`) answers the stored message whatever
+            this says now. Not allowed on a developer token
+            (`dev_field_not_allowed`). An older server's closed-world request refuses
+            the unknown key with a `422` that carries no `error.code`, so a client sends it only for this request.
+        appIconMake:
+          type: boolean
+          default: false
+          description: >
+            ADR-0240 D2 (#8158) — this message asks for candidates of the sender's own
+            app icon. The same rules as `expressionMake`, never both: anything else is a
+            `400` with `error.code = app_icon_make_not_allowed`, and so is every such
+            request on a server that makes no app icons. Stored as the server-owned
+            `props.appIconMake`. In a 1:1 DM with the co-hosted Hermes or with the
+            workspace's helper the answer is one ordinary message with four pictures and
+            `props.kind = app_icon`, or one sentence that says why not.
         type:
           type: string
           enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
@@ -86,7 +116,10 @@
             webhook-ingress `props`; only the signed GitHub receiver writes them.
             ADR-0113 증보 3 F5 (#4313): `requestedApps` is server-owned too (the
             composer's app chips — send the `apps` field instead), stripped from
-            this map and from webhook-ingress `props`. ADR-0235 D1 (#7080): the
+            this map and from webhook-ingress `props`. ADR-0218 §22 (#8136):
+            `expressionMake` is server-owned as well (send the `expressionMake`
+            field instead), stripped from both, and so are `appIconMake`, `appIcon` and
+            the `kind` value `app_icon` (ADR-0240). ADR-0235 D1 (#7080): the
             top-level `signal` key is server-owned as well (the signal block) and
             is dropped, not refused, from this map and from webhook-ingress
             `props`; a native webhook's `metadata.signal` stays the sender's data
@@ -928,6 +961,17 @@
             kill switch (instance-wide, default true). false = the
             subscription path is off: clients hide the subscription rows and
             put the API-key row first; owner_only agents receive no calls.
+        agentInvitesEnabled:
+          type: boolean
+          description: >
+            ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
+            MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
+        appRunsEnabled:
+          type: boolean
+          description: >
+            ADR-0238 증보 1 (#8174). true only while the operator's MOMO_APP_RUNS is true: this
+            server takes POST /v1/app-runs. An app shows its notice and sends only when this is
+            true. Absent on older servers, and absent means the same as false.
 
     WorkspaceResponse:
       type: object
@@ -1333,6 +1377,15 @@
             delivery or by `tool_grants`; a client or agent cannot send it, and a
             client draws the chips only on a person-authored message and ignores a
             value that is not such an array.
+            ADR-0218 §22 (#8136) adds the **server-owned** optional key
+            `expressionMake: true` on a *person's* message sent from the make form
+            without a photo (the send request's `expressionMake`). A client that
+            signs what it sends must include the key in the signed props.
+            ADR-0240 (#8158) adds `appIconMake: true` in the same way, and on the
+            agent's message that answers it `kind: app_icon` with
+            `appIcon: {v: 1, forMemberId}` — whose request it was. Four pictures are
+            attached, in order; choosing one happens on that person's own device and
+            is not told to the server.
             ADR-0113 증보 2 E8·E10 (#4054) adds two **server-owned** optional
             keys on an agent's answer (never present unless the server wrote
             them; a client or agent cannot send them): `appsUsed`, the answer's
@@ -1590,13 +1643,35 @@
           description: >
             Total actionable pending todo count for this full human session: visible pending
             approvals plus decidable pending personal seat requests (1 per distinct request ID,
-            capped at 1000, zero addition from `mentionRenotify`). Always `0` for developer tokens
-            or non-full sessions.
+            capped at 1000, zero addition from `mentionRenotify`) plus the work items waiting for this
+            person's own confirmation (ADR-0236 D10). Always `0` for developer tokens or non-full
+            sessions.
         teamMemoryNotices:
           type: array
           items: {$ref: "#/components/schemas/TeamMemoryAdminNotice"}
         mentionRenotify:
           $ref: "#/components/schemas/MentionRenotifyView"
+        workConfirmationsPending:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: >
+            Work items waiting for this person's own confirmation, oldest first (ADR-0236 D10, #8191). First
+            page of a full human session only; omitted when empty and on every other credential.
+          items: {$ref: "#/components/schemas/WorkConfirmationInboxItem"}
+
+    WorkConfirmationInboxItem:
+      type: object
+      additionalProperties: false
+      required: [number, title, projectId, projectName, stageName, stepId, requestedAt]
+      properties:
+        number: {type: integer, format: int64}
+        title: {type: string}
+        projectId: {type: string, format: uuid}
+        projectName: {type: string}
+        stageName: {type: string}
+        stepId: {type: string, format: uuid}
+        requestedAt: {type: string, format: date-time}
 
     HostedSeatRequestRequester:
       type: object
@@ -4071,7 +4146,11 @@
       properties:
         protocolVersion:
           type: string
-          enum: ["2025-11-25"]
+          description: >
+            The version the client proposes. Whatever it is, the answer is
+            `2025-11-25`, the one version this adapter speaks, and every later
+            request must carry that. `2026-07-28` alone is refused with
+            `-32020`: that version has no `initialize`.
         capabilities:
           type: object
           additionalProperties: true
@@ -5975,6 +6054,67 @@
           items:
             $ref: "#/components/schemas/TeamSubscriptionAdminNotification"
 
+    # ADR-0238 D3 · D5 (#8174): app run counts.
+    AppRunBatch:
+      type: object
+      additionalProperties: false
+      required: [batch, lines]
+      description: >
+        ADR-0238 D3 (#8174), and all of it: a new field needs that ADR first. The `sessions` of all lines add up
+        to 200 at most.
+      properties:
+        batch:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          description: A random UUIDv4 made for this batch and kept for its resends only.
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 14
+          items: {$ref: '#/components/schemas/AppRunLine'}
+    AppRunLine:
+      type: object
+      additionalProperties: false
+      required: [day, surface, app_version, build, sessions, crashed, ended_unknown, screen_lost]
+      description: The three reasons together are never more than `sessions`.
+      properties:
+        day:
+          type: string
+          format: date
+          description: The UTC day, no time. From 14 days before to one day after the server's today.
+        surface: {type: string, enum: [ios, macos]}
+        app_version: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
+        build: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
+        sessions:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: A day without a single use has no line; 0 is refused.
+        crashed: {type: integer, minimum: 0}
+        ended_unknown: {type: integer, minimum: 0}
+        screen_lost: {type: integer, minimum: 0}
+    AppRunWeek:
+      type: object
+      additionalProperties: false
+      required: [from, to, rows]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [surface, app_version, build, sessions, crashed, ended_unknown, screen_lost]
+            properties:
+              surface: {type: string, enum: [ios, macos]}
+              app_version: {type: string, description: Digits and dots or the word other}
+              build: {type: string, description: Digits and dots or the word other}
+              sessions: {type: integer, format: int64, minimum: 0}
+              crashed: {type: integer, format: int64, minimum: 0}
+              ended_unknown: {type: integer, format: int64, minimum: 0}
+              screen_lost: {type: integer, format: int64, minimum: 0}
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:
       type: object
@@ -6622,6 +6762,26 @@
         name: {type: string, minLength: 1, maxLength: 40}
         handler: {$ref: '#/components/schemas/ProjectStageHandlerInput'}
         onDone: {type: string, enum: [continue, ask]}
+        position: {type: integer, minimum: 1}
+
+    CreateProjectStageRequest:
+      type: object
+      additionalProperties: false
+      required: [name, handler]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 40}
+        handler: {$ref: '#/components/schemas/ProjectStageHandlerInput'}
+        onDone: {type: string, enum: [continue, ask], default: continue}
+        position: {type: integer, minimum: 1, description: 'Absent = at the end.'}
+
+    ProjectStageImpactResponse:
+      type: object
+      required: [standing, waiting, stops, ahead]
+      properties:
+        standing: {type: integer, description: 'Open items on this stage, or stopped after it; with `position`, on every stage it would pass.'}
+        waiting: {type: integer, description: 'Of those, the ones waiting for a confirmation.'}
+        stops: {type: integer, description: 'Of those, the ones the change stops until a lead says where they stand: the move with `position`, else taking the stage out or turning it into the other kind.'}
+        ahead: {type: integer, description: 'Open items that have not come this far; they follow the new flow.'}
 
     CreateProjectMilestoneRequest:
       type: object

@@ -1,4 +1,5 @@
 import { AT_BOTTOM_SLACK_PX } from "./navigation";
+import { readTalkInsets, talkSpaces } from "./talkInsets";
 
 /**
  * 대화 목록의 높이가 바뀌어도 읽던 자리를 지킨다 (DS2-6 #2718 · #5575 · #5649).
@@ -120,7 +121,12 @@ const distanceToBottom = (scroller: HTMLElement) => scroller.scrollHeight - scro
 export function virtualListHold(firstItemIndex: () => number, entering: () => boolean = () => false): ScrollHoldOptions {
   return {
     rowAttribute: "data-index",
-    contentBoxes: (scroller) => [scroller.firstElementChild, scroller.querySelector('[data-testid="virtuoso-item-list"]')],
+    // 입력칸이 자라면 목록 상자가 아니라 그 높이만큼 비운 칸(`talkSpaces`)이 자란다: 그것도 본다.
+    contentBoxes: (scroller) => [
+      scroller.firstElementChild,
+      scroller.querySelector('[data-testid="virtuoso-item-list"]'),
+      ...talkSpaces(scroller),
+    ],
     atBottom: (scroller) => distanceToBottom(scroller) <= AT_BOTTOM_SLACK_PX,
     coOwner: {
       prependToken: firstItemIndex,
@@ -178,7 +184,8 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   const prependToken = () => coOwner?.prependToken() ?? 0;
   const findRow = (key: string) => scroller.querySelector(`[${rowAttribute}="${CSS.escape(key)}"]`);
   const readAnchor = (): Anchor | null => {
-    const edge = scroller.getBoundingClientRect().top;
+    // 떠 있는 머리 뒤의 줄은 보던 줄이 아니다(`talkInsets.ts`).
+    const edge = scroller.getBoundingClientRect().top + readTalkInsets(scroller).top;
     for (const row of scroller.querySelectorAll(`[${rowAttribute}]`)) {
       const box = row.getBoundingClientRect();
       if (box.bottom > edge) return { key: row.getAttribute(rowAttribute) ?? "", top: box.top, token: prependToken() };

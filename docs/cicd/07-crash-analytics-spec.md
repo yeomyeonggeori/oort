@@ -42,12 +42,49 @@ App Store Connect › 앱 › TestFlight의 빌드 표를 읽어요. 읽기만 �
 
 ## 4. 한 장 보기
 
-운영자 상태 토큰으로 읽어 표 하나로 보여요(CR-1이 만들어요). 게이트의 PASS 기록에는 이 줄을 그대로 옮겨요. 우리 서버의 기간은 끝난 주 단위이고, 『그 밖의 판』도 한 줄로 보여요.
+운영자 상태 토큰으로 읽어 표 하나로 보여요. 게이트의 PASS 기록에는 이 줄을 그대로 옮겨요. 우리 서버의 기간은 끝난 주 단위이고, 『그 밖의 판』도 한 줄로 보여요.
 
 | 표면 | 판(빌드) | 기간 | 쓴 횟수 | 꺼짐(확인 · 모름 · 화면) | 안 꺼진 비율 | 어디서 |
 |---|---|---|---|---|---|---|
 | 폰 | — | 시작 ~ 끝, 며칠 | — | — | — | TestFlight · 우리 서버 |
 | 맥 | — | 시작 ~ 끝, 며칠 | — | — | — | 우리 서버 |
+
+우리 서버의 줄은 이렇게 뽑아요. `curl`과 `jq`만 있으면 돼요. `FROM`은 첫 주의 월요일이고, 이어진 두 주를 읽어요. 토큰은 명령 줄에 남지 않게 물어서 받아요.
+
+```bash
+SERVER=https://oort.example.com
+FROM=2027-01-04
+printf '상태 토큰: '; read -rs OORT_STATUS_TOKEN; echo
+
+app_runs_week() { # 몇 째 주(0, 1)
+  local days
+  days=$(jq -nr --arg from "$FROM" --argjson week "$1" \
+    '($from + "T00:00:00Z" | fromdate) as $day | [$week * 7, $week * 7 + 6]
+     | map($day + . * 86400 | todate[:10]) | "from=\(.[0])&to=\(.[1])"') &&
+    printf 'X-Oort-Status-Token: %s\n' "$OORT_STATUS_TOKEN" |
+    curl -fsS -H @- "$SERVER/v1/status/app-runs?$days"
+}
+
+first=$(app_runs_week 0) && second=$(app_runs_week 1) && printf '%s\n' "$first" "$second" | jq -rs '
+  def line($version; $span):
+    (map(.sessions) | add) as $used
+    | [(map(.crashed) | add), (map(.ended_unknown) | add), (map(.screen_lost) | add)] as $down
+    | "| \({ios: "폰", macos: "맥"}[.[0].surface]) | \($version) | \($span) | \($used) | " +
+      "\($down | add)(\($down | map(tostring) | join(" · "))) | " +
+      (if $used == 0 then "—" else "\((10000 * ($used - ($down | add)) / $used | floor) / 100)%" end) +
+      " | 우리 서버 |";
+  "\(.[0].from) ~ \(.[-1].to), 14일" as $span
+  | "| 표면 | 판(빌드) | 기간 | 쓴 횟수 | 꺼짐(확인 · 모름 · 화면) | 안 꺼진 비율 | 어디서 |",
+    "|---|---|---|---|---|---|---|",
+    ([.[].rows[]] | group_by(.surface)[]
+      | line("모두"; $span),
+        (group_by([.app_version, .build])[]
+          | line(if .[0].app_version == "other" then "그 밖의 판" else "\(.[0].app_version)(\(.[0].build))" end; $span)))'
+```
+
+- 표면마다 첫 줄 「모두」가 게이트의 값이에요. 비율은 반올림하지 않고 버려서, 99.5%에 못 미친 것이 99.5%로 보이지 않아요.
+- 「그 밖의 판」의 쓴 횟수가 0보다 크면 그 주는 못 써요. 어느 주인지는 한 주씩 읽어 봐요.
+- 400이면 기간이 끝난 주가 아니에요. 404면 `MOMO_APP_RUNS`나 `OORT_STATUS_ENABLED`가 꺼진 것이고, 401이면 토큰이 틀렸어요.
 
 ## 5. 일부러 꺼 보기 (실기기)
 
@@ -66,10 +103,10 @@ App Store Connect › 앱 › TestFlight의 빌드 표를 읽어요. 읽기만 �
 
 1. TestFlight 첫 값을 적음(오늘).
 2. ADR-0238 채택과 설계 보안 검수(2026-12-22에 끝남).
-3. 서버(CR-1)를 배포하고 팀 서버에서 `MOMO_APP_RUNS`와 상태 주소를 켬.
+3. 서버(CR-1)를 배포하고 팀 서버의 api에 셋을 넣음: `MOMO_APP_RUNS=true` · `OORT_STATUS_ENABLED=true` · `OORT_STATUS_TOKEN`(32바이트 이상 무작위, 다른 키와 달라야 함). 셋 가운데 하나라도 없으면 받아도 읽을 수 없고, 서버가 켜질 때 로그로 알려요. 끌 때는 `MOMO_APP_RUNS`를 지우고 다시 켜요. 쌓인 숫자는 기간이 지나면 저절로 없어져요.
 4. 설정의 스위치와 알림 화면을 owner가 확인.
 5. 폰(CR-2) · 맥(CR-3) 빌드. 매니페스트와 개인정보처리방침도 함께. 배포는 03의 승인 규칙을 따라요.
 6. 5절의 실기기 확인.
 7. 깔린 날을 적고, 그다음 월요일(UTC)부터 두 주를 셈.
 
-상태: 3 ~ 7은 아직이에요(`runtime-unverified`).
+상태: 3의 서버 코드는 있고(`#8174` CR-1) 어느 서버에서도 켜지 않았어요. 3 ~ 7은 아직이에요(`runtime-unverified`).

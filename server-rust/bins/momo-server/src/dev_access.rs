@@ -74,7 +74,8 @@ use momo_auth::dev_token::{
     resolve_dev_token_with_policy_in_tx, rotate_dev_refresh_with_policy_in_tx, DevIdentity,
     DevResolution, DevRotation, WorkspaceDevAccessPolicy, DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX,
     SCOPE_DEV_DMS_OPEN, SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_WRITE,
-    SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE, SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE, SCOPE_DEV_SEARCH, SCOPE_DEV_WORK_REPORT,
+    SCOPE_DEV_WORK_WRITE,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -412,7 +413,12 @@ pub(crate) async fn require_dev_principal(
                 form: identity.form,
                 scopes: effective_scopes,
                 capped_scopes,
-                channel_ids: identity.channel_ids.clone(),
+                // A connection narrowed to a project carries no message scope (ADR-0236 D9). Were a route
+                // to let one through, it is in no channel rather than in all of them.
+                channel_ids: identity
+                    .channel_ids
+                    .clone()
+                    .or_else(|| identity.project_id.map(|_| Vec::new())),
             });
             let member_id = identity.member_id;
             let credential = connection_id(&identity);
@@ -685,12 +691,13 @@ pub(crate) fn connection_id(identity: &DevIdentity) -> Uuid {
 
 /// The scopes whose rows spend the connection's one **write** budget (ADR-0216 증보 D25): a send,
 /// a DM open, a reaction, a work write and a read mark share it, on REST and through the human MCP's tools alike.
-pub(crate) const WRITE_BUDGET_SCOPES: [&str; 5] = [
+pub(crate) const WRITE_BUDGET_SCOPES: [&str; 6] = [
     SCOPE_DEV_MESSAGES_WRITE,
     SCOPE_DEV_DMS_OPEN,
     SCOPE_DEV_REACTIONS_WRITE,
     SCOPE_DEV_READ_STATE_WRITE,
     SCOPE_DEV_WORK_WRITE,
+    SCOPE_DEV_WORK_REPORT,
 ];
 
 /// The limiter key of a developer **connection**'s roster budget ([`connection_id`]), spent by
@@ -1117,6 +1124,24 @@ mod tests {
                 "/work-items/1/close",
                 SCOPE_DEV_WORK_WRITE,
             ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/report",
+                "/work-items/1/report",
+                SCOPE_DEV_WORK_REPORT,
+            ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/take",
+                "/work-items/take",
+                SCOPE_DEV_WORK_REPORT,
+            ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/hand-off",
+                "/work-items/1/hand-off",
+                SCOPE_DEV_WORK_REPORT,
+            ),
         ];
         for (method, template, rest, scope) in rows {
             assert_eq!(
@@ -1208,6 +1233,7 @@ mod tests {
             form: momo_auth::dev_token::DevForm::Access,
             scopes: Vec::new(),
             channel_ids: None,
+            project_id: None,
             role: "member".to_string(),
             session_id: Some(session),
             label: String::new(),
@@ -1426,6 +1452,7 @@ mod tests {
             form: DevForm::Card,
             scopes: DEV_SCOPES.iter().map(|s| (*s).to_string()).collect(),
             channel_ids: None,
+            project_id: None,
             role: "owner".to_string(),
             session_id: None,
             label: "노트북".to_string(),
@@ -1545,6 +1572,7 @@ mod tests {
             form: DevForm::Card,
             scopes: DEV_SCOPES.iter().map(|s| (*s).to_string()).collect(),
             channel_ids: None,
+            project_id: None,
             role: "member".to_string(),
             session_id: None,
             label: "노트북".to_string(),
@@ -1794,6 +1822,7 @@ mod tests {
             form: DevForm::Card,
             scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
             channel_ids: None,
+            project_id: None,
             role: role.to_owned(),
             session_id: None,
             label: "card".to_owned(),

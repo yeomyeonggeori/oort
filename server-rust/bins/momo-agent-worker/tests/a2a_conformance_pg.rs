@@ -22,11 +22,19 @@
 //! | `b72_1_an_agent_can_hand_the_work_to_another_agent` | drop `route_a2a_mentions_in_tx` from `commit_turn`, or restore B5.2's `a2a_source_run_unavailable` refusal on the worker path |
 //! | `b72_2_a_mutual_mention_loop_stops_at_a_cap_instead_of_running_forever` | remove any cap from `evaluate_a2a_spawn` — the chain then grows once per drain, forever |
 //! | `b72_3_a_chain_that_spends_its_budget_is_stopped_and_says_so` | drop the `chain_usage_in_tx` term, or evaluate it before `record_run_usage_in_tx` (the chain then never sees its own last turn) |
+//! | `n8096_the_audit_row_names_who_started_the_chain_and_nothing_else_does` | fill `on_behalf_of_member_id` from the first person, or put that person in the child's input or payload |
+//! | `n8096_a_person_who_is_gone_ends_the_chain_before_a_step_is_spent` | drop the `FirstPerson` gate in `route_a2a_mentions_with_shared_runner_in_tx`, or any join of `first_person_is_present_in_tx` |
+//! | `n8096_an_unknown_root_is_refused_and_a_root_nobody_asked_for_is_not` | treat `FirstPerson::Unknown` as `Nobody` |
+//! | `n8096_a_child_starts_no_earlier_than_the_first_persons_history` | drop the `$4` term from `context_history_floor_in_tx` |
 //! | `b72_4_a_delegated_run_records_the_parent_and_the_depth_it_inherited` | pass `parent_run_id: None` / `depth: 0` at child creation — the hop cap becomes unenforceable, exactly the B5.2 failure this batch exists to fix |
 
 use std::sync::Arc;
 
-use momo_agent::{create_agent_run_in_tx, A2aLimits, NewAgentRun, RunTrigger};
+use momo_agent::{
+    chain_origin_in_tx, create_agent_run_from_in_tx, create_agent_run_in_tx,
+    first_person_is_present_in_tx, A2aLimits, FirstPerson, NewAgentRun, RunOrigin, RunTrigger,
+};
+use momo_agent_worker::a2a::{route_a2a_mentions_in_tx, A2aRouting, A2aSend};
 use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
 use momo_db::{with_tenant_tx, PgPool};
@@ -141,6 +149,15 @@ async fn seed_tenant(su: &PgPool) -> Tenant {
         .expect("seed channel_seq");
 
     for member_id in [human_id, alpha_id, beta_id] {
+        sqlx::query(
+            "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+             VALUES ($1, $2, 'member')",
+        )
+        .bind(workspace_id)
+        .bind(member_id)
+        .execute(su)
+        .await
+        .expect("seed workspace membership");
         sqlx::query(
             "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
         )
@@ -845,4 +862,573 @@ async fn b72_5_a_streamed_answer_still_delegates() {
         "exactly one hop was spent — a guard that let a re-claim delegate again \
          would spend a second step here"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #8096 (ADR-0222 증보 2026-12-23) — who started the chain
+// ---------------------------------------------------------------------------
+
+/// The three ways a person starts a chain. Only the first fills `on_behalf_of_member_id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Start {
+    Mention,
+    ThreadReply,
+    Work,
+}
+
+impl Start {
+    const ALL: [Start; 3] = [Start::Mention, Start::ThreadReply, Start::Work];
+
+    fn basis(self) -> &'static str {
+        match self {
+            Start::Mention => "mention",
+            Start::ThreadReply => "thread_reply",
+            Start::Work => "work",
+        }
+    }
+}
+
+fn upper(id: Uuid) -> Value {
+    json!(id.to_string().to_uppercase())
+}
+
+async fn say(su: &PgPool, tenant: &Tenant, message: NewMessage) -> Uuid {
+    let ws = tenant.workspace_id;
+    with_tenant_tx(su, ws, move |conn| {
+        Box::pin(async move { Ok(send_message_in_tx(conn, ws, message).await?.message.id) })
+    })
+    .await
+    .expect("write a message")
+}
+
+async fn root_run(
+    su: &PgPool,
+    tenant: &Tenant,
+    trigger: RunTrigger,
+    requested_by_member_id: Option<Uuid>,
+) -> Uuid {
+    let (ws, channel_id) = (tenant.workspace_id, tenant.channel_id);
+    with_tenant_tx(su, ws, move |conn| {
+        Box::pin(async move {
+            Ok(create_agent_run_from_in_tx(
+                conn,
+                ws,
+                NewAgentRun {
+                    channel_id,
+                    trigger,
+                    parent_run_id: None,
+                    max_steps: 50,
+                    depth: 0,
+                    input: json!({}),
+                },
+                RunOrigin {
+                    called_from_app: false,
+                    requested_by_member_id,
+                },
+            )
+            .await?
+            .id)
+        })
+    })
+    .await
+    .expect("create the root run")
+}
+
+/// The tenant's person starts α's run.
+async fn start(su: &PgPool, tenant: &Tenant, how: Start) -> Uuid {
+    let (ch, human, alpha) = (tenant.channel_id, tenant.human_id, tenant.alpha_id);
+    let trigger = match how {
+        Start::Mention => RunTrigger::Mention {
+            message_id: say(su, tenant, NewMessage::text(ch, human, "@hermes 정리")).await,
+            agent_member_id: alpha,
+        },
+        Start::ThreadReply => {
+            let opened = say(su, tenant, NewMessage::text(ch, alpha, "시작할게요")).await;
+            let mut reply = NewMessage::text(ch, human, "이어서 정리");
+            reply.root_id = Some(opened);
+            RunTrigger::ThreadReply {
+                message_id: say(su, tenant, reply).await,
+                agent_member_id: alpha,
+            }
+        }
+        Start::Work => {
+            say(su, tenant, NewMessage::text(ch, human, "앞선 이야기")).await;
+            RunTrigger::Work {
+                channel_id: ch,
+                actor_member_id: human,
+                agent_member_id: alpha,
+                client_run_id: Uuid::new_v4(),
+            }
+        }
+    };
+    root_run(su, tenant, trigger, (how == Start::Work).then_some(human)).await
+}
+
+/// `author`'s answer names the other agent. `between` runs after the answer is written and before the
+/// worker's own role routes it — where a person leaves.
+async fn hand_over(
+    su: &PgPool,
+    tenant: &Tenant,
+    source_run_id: Uuid,
+    author: Uuid,
+    between: &str,
+) -> A2aRouting {
+    let (ws, ch) = (tenant.workspace_id, tenant.channel_id);
+    let to = if author == tenant.alpha_id {
+        BETA
+    } else {
+        ALPHA
+    };
+    let body = format!("@{to} 이어서 부탁해요");
+    let (message_id, message_seq, hlc_ts) = with_tenant_tx(su, ws, {
+        let body = body.clone();
+        move |conn| {
+            Box::pin(async move {
+                let mut answer = NewMessage::text(ch, author, body);
+                answer.run_id = Some(source_run_id);
+                let sent = send_message_in_tx(conn, ws, answer).await?.message;
+                Ok((sent.id, sent.seq, sent.hlc_ts))
+            })
+        }
+    })
+    .await
+    .expect("write the answer");
+    if !between.is_empty() {
+        let changed = sqlx::query(between)
+            .bind(ws)
+            .bind(ch)
+            .bind(tenant.human_id)
+            .execute(su)
+            .await
+            .unwrap_or_else(|error| panic!("{between}: {error}"))
+            .rows_affected();
+        assert_eq!(changed, 1, "{between}");
+    }
+    with_tenant_tx(&momo_worker_pool().await, ws, move |conn| {
+        Box::pin(async move {
+            route_a2a_mentions_in_tx(
+                conn,
+                A2aSend {
+                    workspace_id: ws,
+                    channel_id: ch,
+                    message_id,
+                    message_seq,
+                    root_id: None,
+                    author_agent_member_id: author,
+                    source_run_id,
+                    body: &body,
+                    hlc_ts,
+                    gateway_enabled: true,
+                    context_max_messages: 20,
+                    limits: A2aLimits::default(),
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .expect("route the answer")
+}
+
+async fn queued_a2a(su: &PgPool, tenant: &Tenant, run_id: Uuid) -> Value {
+    sqlx::query_scalar(
+        "SELECT detail->'a2a' FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'agent.mention.queued' AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(run_id)
+    .fetch_one(su)
+    .await
+    .expect("the delegation's audit row")
+}
+
+/// Every outbox payload of one run: the job and the wake frame.
+async fn payloads_of(su: &PgPool, tenant: &Tenant, run_id: Uuid) -> Vec<Value> {
+    sqlx::query_scalar(
+        "SELECT payload FROM outbox WHERE workspace_id = $1 \
+            AND payload::text ILIKE '%' || $2 || '%' ORDER BY id",
+    )
+    .bind(tenant.workspace_id)
+    .bind(run_id.to_string())
+    .fetch_all(su)
+    .await
+    .expect("the child's outbox rows")
+}
+
+/// Take the author id off each quoted line of the history window, which is there with or without a
+/// first person, and report how many were taken.
+fn take_window_authors(value: &mut Value) -> usize {
+    match value {
+        Value::Object(map) => map
+            .iter_mut()
+            .map(|(key, inner)| match (key.as_str(), inner) {
+                ("recent_messages", Value::Array(lines)) => lines
+                    .iter_mut()
+                    .filter_map(|line| line.as_object_mut()?.remove("author_member_id"))
+                    .count(),
+                (_, inner) => take_window_authors(inner),
+            })
+            .sum(),
+        Value::Array(items) => items.iter_mut().map(take_window_authors).sum(),
+        _ => 0,
+    }
+}
+
+/// NA-1 · NA-5 · NA-7. The audit row of every hop names the person, the reason and the root; the run
+/// columns that permission reads do not change, and neither the child's input nor what is sent out
+/// says who it was.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn n8096_the_audit_row_names_who_started_the_chain_and_nothing_else_does() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    for how in Start::ALL {
+        let tenant = seed_tenant(&su).await;
+        let human = tenant.human_id;
+        let root = start(&su, &tenant, how).await;
+        let mut source = root;
+        for (author, depth) in [(tenant.alpha_id, 1), (tenant.beta_id, 2)] {
+            let routing = hand_over(&su, &tenant, source, author, "").await;
+            assert_eq!(routing.delegated.len(), 1, "{how:?}: {routing:?}");
+            let child = routing.delegated[0].run_id;
+            let a2a = queued_a2a(&su, &tenant, child).await;
+            assert_eq!(a2a["depth"], json!(depth), "{how:?}");
+            assert_eq!(a2a["root_run_id"], upper(root), "{how:?} depth {depth}");
+            assert_eq!(
+                a2a["first_person"],
+                json!({ "member_id": upper(human), "basis": how.basis() }),
+                "{how:?} depth {depth}"
+            );
+            assert_eq!(
+                a2a["scope"],
+                json!({ "channel_id": upper(tenant.channel_id), "work_item_id": null })
+            );
+
+            let (on_behalf_of, input): (Option<Uuid>, Value) =
+                sqlx::query_as("SELECT on_behalf_of_member_id, input FROM agent_run WHERE id = $1")
+                    .bind(child)
+                    .fetch_one(&su)
+                    .await
+                    .expect("the child run");
+            assert_eq!(
+                on_behalf_of,
+                (how == Start::Mention).then_some(human),
+                "{how:?}: the column permission reads keeps its value"
+            );
+
+            let hidden = |value: &Value| {
+                !value
+                    .to_string()
+                    .to_lowercase()
+                    .contains(&human.to_string())
+            };
+            assert!(hidden(&input), "{how:?}: input {input}");
+            let mut sent = payloads_of(&su, &tenant, child).await;
+            assert_eq!(sent.len(), 2, "{how:?}: the job and the wake");
+            let quoted: usize = sent.iter_mut().map(take_window_authors).sum();
+            assert!(quoted > 0, "{how:?}: the window quotes people as before");
+            for payload in &sent {
+                assert!(hidden(payload), "{how:?}: payload {payload}");
+                assert!(!payload.to_string().contains("first_person"));
+            }
+            source = child;
+        }
+    }
+}
+
+/// NA-3 · NA-6. Asked again at the moment of handing over. A refusal leaves no run, no job, no spent
+/// step and no line in the channel.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn n8096_a_person_who_is_gone_ends_the_chain_before_a_step_is_spent() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    for (label, change, present) in [
+        ("still here", "", true),
+        (
+            "a guest who is here",
+            "WITH ids AS (SELECT $1::uuid ws, $2::uuid ch, $3::uuid who) \
+             UPDATE workspace_membership wm SET role = 'guest' FROM ids \
+              WHERE wm.workspace_id = ids.ws AND wm.member_id = ids.who",
+            true,
+        ),
+        (
+            "suspended",
+            "WITH ids AS (SELECT $1::uuid ws, $2::uuid ch, $3::uuid who) \
+             UPDATE member m SET status = 'suspended' FROM ids \
+              WHERE m.workspace_id = ids.ws AND m.id = ids.who",
+            false,
+        ),
+        (
+            "deleted",
+            "WITH ids AS (SELECT $1::uuid ws, $2::uuid ch, $3::uuid who) \
+             UPDATE member m SET deleted_at = now() FROM ids \
+              WHERE m.workspace_id = ids.ws AND m.id = ids.who",
+            false,
+        ),
+        (
+            "left the channel",
+            "UPDATE membership SET left_at = now() \
+              WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
+            false,
+        ),
+        (
+            "has no row in the channel",
+            "DELETE FROM membership \
+              WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
+            false,
+        ),
+        (
+            "has no row in the workspace",
+            "WITH ids AS (SELECT $1::uuid ws, $2::uuid ch, $3::uuid who) \
+             DELETE FROM workspace_membership wm USING ids \
+              WHERE wm.workspace_id = ids.ws AND wm.member_id = ids.who",
+            false,
+        ),
+    ] {
+        // A thread reply leaves `on_behalf_of_member_id` empty, so only this check can see the person.
+        let tenant = seed_tenant(&su).await;
+        let root = start(&su, &tenant, Start::ThreadReply).await;
+        let routing = hand_over(&su, &tenant, root, tenant.alpha_id, change).await;
+        let all = runs(&su, &tenant).await;
+        let source = all.iter().find(|run| run.id == root).expect("the root");
+        assert_eq!(routing.delegated.len(), usize::from(present), "{label}");
+        assert_eq!(all.len(), 1 + usize::from(present), "{label}");
+        assert_eq!(source.step_count, i32::from(present), "{label}");
+        let jobs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'agent_job'",
+        )
+        .bind(tenant.workspace_id)
+        .fetch_one(&su)
+        .await
+        .expect("count jobs");
+        assert_eq!(jobs, i64::from(present), "{label}");
+        let refused = a2a_audit_reasons(&su, &tenant).await;
+        if present {
+            assert!(refused.is_empty(), "{label}: {refused:?}");
+            continue;
+        }
+        assert_eq!(refused.len(), 1, "{label}: {refused:?}");
+        let (reason, detail) = &refused[0];
+        assert_eq!(reason, "a2a_first_person_absent", "{label}");
+        assert_eq!(detail["a2a"]["root_run_id"], upper(root), "{label}");
+        assert_eq!(
+            detail["a2a"]["first_person"],
+            json!({ "member_id": upper(tenant.human_id), "basis": "thread_reply" }),
+            "{label}"
+        );
+        assert!(
+            channel_messages(&su, &tenant)
+                .await
+                .iter()
+                .all(|(_, kind, _, _)| kind != "system"),
+            "{label}: the room is not told who left"
+        );
+    }
+
+    // An archived channel takes no new message, so its half is asked of the check itself.
+    let tenant = seed_tenant(&su).await;
+    let elsewhere = seed_tenant(&su).await;
+    let (ws, ch, human) = (tenant.workspace_id, tenant.channel_id, tenant.human_id);
+    let present = |ws: Uuid, ch: Uuid| async move {
+        with_tenant_tx(&momo_worker_pool().await, ws, move |conn| {
+            Box::pin(first_person_is_present_in_tx(conn, ws, ch, human))
+        })
+        .await
+        .expect("ask")
+    };
+    assert!(present(ws, ch).await);
+    // NA-10: the worker's role is not held by the row policy; the workspace in the query is.
+    assert!(!present(elsewhere.workspace_id, ch).await);
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(ch)
+        .execute(&su)
+        .await
+        .expect("archive");
+    assert!(!present(ws, ch).await);
+}
+
+/// NA-2 · NA-4 · NA-10. 「Nobody asked」 delegates as before; 「cannot tell」 does not, and the two are
+/// told apart in the audit row.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn n8096_an_unknown_root_is_refused_and_a_root_nobody_asked_for_is_not() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+
+    #[derive(Debug, Clone, Copy)]
+    enum Root {
+        AgentStarted,
+        Template,
+        LooseAgentLine,
+        AnotherRunsLine,
+        KeyOfAnotherMessage,
+        KeyOfNoKnownTrigger,
+        WorkOfSomebodyElse,
+    }
+    for (root, nobody, basis) in [
+        (Root::AgentStarted, true, "agent_initiated"),
+        (Root::Template, true, "server_template"),
+        (Root::LooseAgentLine, true, "message_not_by_a_person"),
+        (Root::AnotherRunsLine, false, "run_message_without_parent"),
+        (Root::KeyOfAnotherMessage, false, "facts_disagree"),
+        (Root::KeyOfNoKnownTrigger, false, "trigger_unrecognized"),
+        (Root::WorkOfSomebodyElse, false, "facts_disagree"),
+    ] {
+        let tenant = seed_tenant(&su).await;
+        let (ch, alpha, beta) = (tenant.channel_id, tenant.alpha_id, tenant.beta_id);
+        let mention = |message_id| RunTrigger::Mention {
+            message_id,
+            agent_member_id: alpha,
+        };
+        let rewrite = |sql: &'static str, run: Uuid| {
+            let su = su.clone();
+            async move {
+                sqlx::query(sql)
+                    .bind(run)
+                    .execute(&su)
+                    .await
+                    .unwrap_or_else(|error| panic!("{sql}: {error}"));
+                run
+            }
+        };
+        let source = match root {
+            Root::AgentStarted => {
+                let trigger = RunTrigger::AgentInitiated {
+                    agent_member_id: alpha,
+                    client_request_id: Uuid::new_v4(),
+                };
+                root_run(&su, &tenant, trigger, None).await
+            }
+            Root::Template => {
+                let run = start(&su, &tenant, Start::Mention).await;
+                rewrite(
+                    "UPDATE message SET sent_via = 'server_template' \
+                      WHERE id = (SELECT trigger_message_id FROM agent_run WHERE id = $1)",
+                    run,
+                )
+                .await
+            }
+            Root::LooseAgentLine => {
+                let line = say(&su, &tenant, NewMessage::text(ch, beta, "@hermes 알림"));
+                root_run(&su, &tenant, mention(line.await), None).await
+            }
+            Root::AnotherRunsLine => {
+                let other = start(&su, &tenant, Start::Mention).await;
+                let mut line = NewMessage::text(ch, beta, "@hermes 이어서");
+                line.run_id = Some(other);
+                let line = say(&su, &tenant, line).await;
+                root_run(&su, &tenant, mention(line), None).await
+            }
+            Root::KeyOfAnotherMessage => {
+                let run = start(&su, &tenant, Start::Mention).await;
+                rewrite(
+                    "UPDATE agent_run SET idempotency_key = \
+                       'mention:' || gen_random_uuid() || ':' || agent_member_id WHERE id = $1",
+                    run,
+                )
+                .await
+            }
+            Root::KeyOfNoKnownTrigger => {
+                let run = start(&su, &tenant, Start::Mention).await;
+                rewrite(
+                    "UPDATE agent_run SET idempotency_key = 'later:' || id WHERE id = $1",
+                    run,
+                )
+                .await
+            }
+            Root::WorkOfSomebodyElse => {
+                let trigger = RunTrigger::Work {
+                    channel_id: ch,
+                    actor_member_id: tenant.human_id,
+                    agent_member_id: alpha,
+                    client_run_id: Uuid::new_v4(),
+                };
+                root_run(&su, &tenant, trigger, Some(beta)).await
+            }
+        };
+        let before = runs(&su, &tenant).await.len();
+        let routing = hand_over(&su, &tenant, source, alpha, "").await;
+        assert_eq!(
+            runs(&su, &tenant).await.len(),
+            before + usize::from(nobody),
+            "{root:?}: {routing:?}"
+        );
+        let a2a = if nobody {
+            queued_a2a(&su, &tenant, routing.delegated[0].run_id).await
+        } else {
+            let refused = a2a_audit_reasons(&su, &tenant).await;
+            assert_eq!(refused.len(), 1, "{root:?}: {refused:?}");
+            assert_eq!(refused[0].0, "a2a_first_person_unresolved", "{root:?}");
+            refused[0].1["a2a"].clone()
+        };
+        assert_eq!(
+            a2a["first_person"],
+            json!({ "member_id": null, "basis": basis }),
+            "{root:?}"
+        );
+    }
+
+    // NA-10: a run of another workspace is not followed, whatever role asks.
+    let (here, there) = (seed_tenant(&su).await, seed_tenant(&su).await);
+    let foreign = start(&su, &there, Start::Mention).await;
+    for (ws, found) in [(there.workspace_id, true), (here.workspace_id, false)] {
+        let origin = with_tenant_tx(&momo_worker_pool().await, ws, move |conn| {
+            Box::pin(chain_origin_in_tx(conn, ws, foreign))
+        })
+        .await
+        .expect("walk");
+        assert_eq!(origin.root_run_id.is_some(), found);
+        assert_eq!(
+            matches!(origin.first_person, FirstPerson::Person { .. }),
+            found,
+            "{origin:?}"
+        );
+    }
+}
+
+/// NA-8, first turn. The latest of the counted history starts wins, so naming the first person only
+/// ever moves the start of a child's window later.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn n8096_a_child_starts_no_earlier_than_the_first_persons_history() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    for how in Start::ALL {
+        for (person_from, agent_from, earlier, middle) in [
+            (None, None, true, true),
+            (Some(2_i64), None, false, true),
+            (Some(2), Some(3_i64), false, false),
+        ] {
+            let tenant = seed_tenant(&su).await;
+            for body in ["EARLIER-8096", "MIDDLE-8096"] {
+                let line = NewMessage::text(tenant.channel_id, tenant.alpha_id, body);
+                say(&su, &tenant, line).await;
+            }
+            for (member, from) in [(tenant.human_id, person_from), (tenant.beta_id, agent_from)] {
+                sqlx::query(
+                    "UPDATE membership SET history_from_seq = $3 \
+                      WHERE channel_id = $1 AND member_id = $2",
+                )
+                .bind(tenant.channel_id)
+                .bind(member)
+                .bind(from)
+                .execute(&su)
+                .await
+                .expect("set the start");
+            }
+            let root = start(&su, &tenant, how).await;
+            let routing = hand_over(&su, &tenant, root, tenant.alpha_id, "").await;
+            let sent = payloads_of(&su, &tenant, routing.delegated[0].run_id).await;
+            let job = sent
+                .iter()
+                .find(|payload| payload["recent_messages"].is_array())
+                .expect("the job payload")["recent_messages"]
+                .to_string();
+            let label = format!("{how:?} person {person_from:?} agent {agent_from:?}");
+            assert_eq!(job.contains("EARLIER-8096"), earlier, "{label}: {job}");
+            assert_eq!(job.contains("MIDDLE-8096"), middle, "{label}: {job}");
+            assert!(job.contains("이어서 부탁해요"), "{label}: {job}");
+        }
+    }
 }
