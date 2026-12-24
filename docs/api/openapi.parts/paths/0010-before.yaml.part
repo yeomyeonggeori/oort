@@ -3347,7 +3347,9 @@ paths:
         ADR-0216 D25–D26. Full person app session only. The credential holder
         can read their own history. A workspace owner can read any member's,
         an admin only a member's or guest's. A revoked connection keeps its
-        history. At most 200 rows are kept per connection. Rows aged 30 days
+        history. When a connection limited to a project worked is its owner's
+        alone to read: anyone else gets the names and results without
+        `calledAtMs`, after it is revoked too (ADR-0236). At most 200 rows are kept per connection. Rows aged 30 days
         disappear from reads immediately and are deleted in retention batches.
         These diagnostics are best effort. After 240 recording attempts
         per connection in a rolling hour on this server, calls continue without
@@ -6216,7 +6218,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, moved or cancelled. Or `project_archived`, `client_request_id_used`.'
+          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, given to another taker, moved or cancelled. This request hands nothing on and its note is not kept. An earlier one that got no answer may have done both: sent again with its own `clientRequestId`, it tells. Otherwise take the item again and, at the same stage, send the same note. Or `project_archived`, `client_request_id_used`.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}

@@ -2110,9 +2110,11 @@ async fn update_stage_in_tx(
     } else {
         Vec::new()
     };
-    if handler.is_some() && !next.is_person() && !changes_hands {
-        release_stage_in_tx(conn, ws, stage_id).await?;
-    }
+    let released = if handler.is_some() && !next.is_person() && !changes_hands {
+        release_stage_in_tx(conn, ws, stage_id).await?
+    } else {
+        Vec::new()
+    };
     audit_in_tx(
         conn,
         caller,
@@ -2131,7 +2133,8 @@ async fn update_stage_in_tx(
         }),
     )
     .await?;
-    announce_items_in_tx(conn, ws, halted.iter().chain(&reopened)).await?;
+    let touched = halted.iter().chain(&reopened).chain(&released);
+    announce_items_in_tx(conn, ws, touched).await?;
     detail_in_tx(conn, ws, me, project_id).await
 }
 
