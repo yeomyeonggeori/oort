@@ -4146,7 +4146,11 @@
       properties:
         protocolVersion:
           type: string
-          enum: ["2025-11-25"]
+          description: >
+            The version the client proposes. Whatever it is, the answer is
+            `2025-11-25`, the one version this adapter speaks, and every later
+            request must carry that. `2026-07-28` alone is refused with
+            `-32020`: that version has no `initialize`.
         capabilities:
           type: object
           additionalProperties: true

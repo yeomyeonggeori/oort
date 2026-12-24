@@ -23965,8 +23965,9 @@ paths:
         from invisible from forbidden.
 
         The narrow legacy adapter pins `2025-11-25`. Its first `initialize`
-        may omit `MCP-Protocol-Version`; every later request must carry that
-        exact version. It accepts `initialize`,
+        may omit `MCP-Protocol-Version` and may propose an older version: the
+        answer is `2025-11-25` either way, and every later request must carry
+        that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
         calls send `Content-Type: application/json` and an `Accept` value that
@@ -43656,7 +43657,11 @@ components:
       properties:
         protocolVersion:
           type: string
-          enum: ["2025-11-25"]
+          description: >
+            The version the client proposes. Whatever it is, the answer is
+            `2025-11-25`, the one version this adapter speaks, and every later
+            request must carry that. `2026-07-28` alone is refused with
+            `-32020`: that version has no `initialize`.
         capabilities:
           type: object
           additionalProperties: true
