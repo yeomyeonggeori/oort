@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type R
 import { ArrowRight, CalendarDays, ChevronRight, CornerDownLeft, Ellipsis, Maximize2, Minimize2, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AGENTS_START_STAGES, localDay, type StageHandler } from "@momo/core/features/projects/model";
-import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, setWorkNeed, type StepOutcome, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
+import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, setWorkNeed, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
 import { awaitsTaking, followersOf, priorityOf, reachOfMove, splitProposals, workStateOf } from "@momo/core/features/projects/work";
+import { actorOf, STEP_OUTCOME_KEY } from "@momo/core/features/projects/words";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { WORK_PRIORITY_KEY, WORK_STATE_KEY, type WorkPriority } from "@momo/core/features/workItems/workState";
 import { memberFor } from "@momo/core/features/workspace/directory";
-import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { uuidEq } from "@momo/core/lib/api";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,18 +50,6 @@ const BY_FLOW = "flow";
 const ANY = "any";
 /** 속성 표에서 한 일의 실패만 표 아래에 선다. 확인의 실패는 확인 자리가 말한다. */
 const HERE: ReadonlySet<string> = new Set(["move", "handler", "need"]);
-
-const OUTCOME_KEY = {
-  open: "workItems.project.nowDoing",
-  handed_on: "workItems.flow.outHanded",
-  returned: "workItems.flow.outReturned",
-  skipped: "workItems.flow.outSkipped",
-  moved: "workItems.flow.outMoved",
-  cancelled: "workItems.state.cancelled",
-} as const satisfies Record<StepOutcome, PlainMessageKey>;
-
-/** 그 줄에서 실제로 한 쪽. 사람 단계는 답한 사람, 에이전트 단계는 쥔 에이전트나 도구의 주인, 사람이 옮겼으면 그 사람. */
-const actorOf = (step: WorkStep) => (step.person ? step.endedByMemberId ?? step.reviewerMemberId : step.holderMemberId ?? step.endedByMemberId);
 
 function WorkPath({ item, view, steps, ctx }: { item: WorkItem; view: ProjectView; steps: WorkSteps | undefined; ctx: WorkListContext }) {
   const handlerName = useHandlerName(ctx.directory);
@@ -142,7 +130,7 @@ function History({ steps, item, view, ctx, first }: {
           const who = actor === null ? "" : !step.person && step.holderMemberId !== null ? holderName(actor) : nameOf(actor);
           // 까닭이 있는 되돌림은 서버가 닫은 줄이다. 아무도 돌려보내지 않았으니 「되돌림」이라고 하지 않고 무슨 일이었는지 말한다.
           const Mark = step.outcome === "returned" && step.reasonCode === null ? CornerDownLeft : ArrowRight;
-          const outcome = formatMessage(step.reasonCode === null ? OUTCOME_KEY[step.outcome] : step.reasonCode === "flow_changed" ? "workItems.flow.flowChanged" : "workItems.flow.reviewerChanged");
+          const outcome = formatMessage(step.reasonCode === null ? STEP_OUTCOME_KEY[step.outcome] : step.reasonCode === "flow_changed" ? "workItems.flow.flowChanged" : "workItems.flow.reviewerChanged");
           const head = (
             <>
               {actor === null ? null : <MemberAvatar member={memberFor(ctx.directory, actor)} size="xs" />}

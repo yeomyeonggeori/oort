@@ -244,6 +244,8 @@
   "mobile.home.working": "{name} is working",
   "mobile.home.allChannels": "See all {count, number} channels",
   "mobile.home.waiting": "Waiting on you: {count, number}",
+  "mobile.home.myWork": "My work",
+  "mobile.home.myWorkCount": "My work: {count, number}",
   "mobile.home.open": "Open",
   "mobile.home.newPosts": "{count, plural, one {# new message} other {# new messages}}",
   "mobile.home.read": "Read",

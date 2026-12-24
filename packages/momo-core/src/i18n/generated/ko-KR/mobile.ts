@@ -1093,6 +1093,23 @@ export const catalog: MessageCatalog = {
       "value": "차례로 찾기"
     }
   ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "내 업무"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "내 업무 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "mobile.home.newPosts": [
     {
       "type": 0,

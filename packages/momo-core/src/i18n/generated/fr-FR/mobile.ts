@@ -944,6 +944,23 @@ export const catalog: MessageCatalog = {
       "value": "Aller à une lettre"
     }
   ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "Mon travail"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "Mon travail : "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "mobile.home.newPosts": [
     {
       "type": 6,

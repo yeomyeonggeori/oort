@@ -245,6 +245,7 @@ import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
 import {ASK_RAIL, seedQuickAsk} from './quickAsk';
 import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
+import {seedMyWork} from './myWork';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {ShareAttachSurface} from './shareAttachment';
 
@@ -5072,6 +5073,25 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           </RealtimeContext.Provider>
         </MobileLocaleProvider>
       );
+    // #8202: 「내 업무」. 홈의 입구를 눌러 들어간다. `-360`은 같은 셸을 폭 360 안에 세우고, `-en`은 영어다.
+    case 'shell-latest-work':
+    case 'shell-latest-work-off':
+    case 'shell-latest-work-empty':
+    case 'shell-latest-work-long':
+    case 'shell-latest-work-360':
+    case 'shell-latest-work-empty-360':
+    case 'shell-latest-work-long-360':
+    case 'shell-latest-work-en':
+    case 'shell-latest-work-en-360':
+      return (
+        <MobileLocaleProvider createController={name.includes('-en') ? releaseNotesEn : releaseNotesKo}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <View style={name.endsWith('-360') ? styles.narrow : styles.wide}>
+              <Shell />
+            </View>
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
     // 폰에 실린 다른 언어: 알약 넷 · 제목 · 밀기 단추가 자리에 드는가.
     case 'shell-latest-en':
       return (
@@ -7752,6 +7772,7 @@ function seedShell(surface: string): void {
   if (surface.startsWith('shell-latest')) {
     LATEST_HOME.on = !surface.includes('-off');
     seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
+    if (surface.startsWith('shell-latest-work')) seedMyWork(harnessClient, surface, ADE_WS, SELF);
     if (!LATEST_HOME.on) {
       const asked = Date.now() - 5 * 3_600_000;
       markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
@@ -8326,6 +8347,8 @@ function WorkStreamingSurface(): React.JSX.Element {
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
+    wide: {flex: 1},
+    narrow: {flex: 1, width: 360, alignSelf: 'center', overflow: 'hidden'},
     lockedFrame: {paddingHorizontal: 16, paddingTop: 8},
     // 하네스 자신의 라벨. 제품이 아니라 **사진의 캡션**이라 토큰을 든다: 라이트
     // 판에서 어두운 회색 글자가 종이 위에 그대로 서야 캡션이 읽힌다.

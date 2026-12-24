@@ -118,6 +118,8 @@
   "mobile.home.working": "{name}が作業中",
   "mobile.home.allChannels": "チャンネルをすべて見る {count, number}",
   "mobile.home.waiting": "あなた待ち {count, number}",
+  "mobile.home.myWork": "自分の業務",
+  "mobile.home.myWorkCount": "自分の業務 {count, number}",
   "mobile.home.open": "開く",
   "mobile.home.newPosts": "新着 {count, number}",
   "mobile.home.read": "既読",

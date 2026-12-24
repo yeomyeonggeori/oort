@@ -118,6 +118,8 @@
   "mobile.home.working": "{name} está trabajando",
   "mobile.home.allChannels": "Ver los {count, number} canales",
   "mobile.home.waiting": "Te esperan: {count, number}",
+  "mobile.home.myWork": "Mi trabajo",
+  "mobile.home.myWorkCount": "Mi trabajo: {count, number}",
   "mobile.home.open": "Abrir",
   "mobile.home.newPosts": "{count, plural, one {# mensaje nuevo} other {# mensajes nuevos}}",
   "mobile.home.read": "Leído",

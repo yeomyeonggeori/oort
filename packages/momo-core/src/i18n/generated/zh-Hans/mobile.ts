@@ -871,6 +871,23 @@ export const catalog: MessageCatalog = {
       "value": "按首字查找"
     }
   ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "我的工作"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "我的工作 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "mobile.home.newPosts": [
     {
       "type": 0,
