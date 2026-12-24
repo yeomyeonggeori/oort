@@ -307,6 +307,26 @@ export const catalog: MessageCatalog = {
       "value": "Este formato no se puede ver directamente en este dispositivo."
     }
   ],
+  "attachments.themeCard.applied": [
+    {
+      "type": 0,
+      "value": "Aplicado"
+    }
+  ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "Probando · Quedan "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " · Solo en este dispositivo"
+    }
+  ],
   "attachments.viewer.fractionCaption": [
     {
       "type": 2,

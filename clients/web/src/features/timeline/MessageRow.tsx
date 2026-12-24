@@ -1589,6 +1589,7 @@ export function MessageRow({
         {!deleted && suggestion && SuggestionCard && (
           <SuggestionCard
             card={suggestion}
+            messageId={message.id}
             viewerMemberId={actions?.myMemberId ?? viewerMemberId}
             directory={directory}
             channelId={message.channelId}

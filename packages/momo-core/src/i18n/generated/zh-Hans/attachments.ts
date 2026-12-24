@@ -302,6 +302,26 @@ export const catalog: MessageCatalog = {
       "value": "此设备无法直接查看此格式。"
     }
   ],
+  "attachments.themeCard.applied": [
+    {
+      "type": 0,
+      "value": "已应用"
+    }
+  ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "试用中 · 剩余 "
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " · 仅限此设备"
+    }
+  ],
   "attachments.viewer.fractionCaption": [
     {
       "type": 2,

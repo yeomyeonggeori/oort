@@ -73,13 +73,31 @@ export const catalog: MessageCatalog = {
   "timeline.appearanceCard.deviceScope": [
     {
       "type": 0,
-      "value": "仅更改此设备。每台设备需单独应用。"
+      "value": "仅更改此设备。"
     }
   ],
   "timeline.appearanceCard.displayTitle": [
     {
       "type": 0,
       "value": "更改对话显示"
+    }
+  ],
+  "timeline.appearanceCard.fieldValue": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "”"
     }
   ],
   "timeline.appearanceCard.guideEmpty": [
@@ -110,6 +128,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "当前正在使用我的照片作为背景。请在设置中更改。"
+    }
+  ],
+  "timeline.appearanceCard.previous": [
+    {
+      "type": 0,
+      "value": "之前"
     }
   ],
   "timeline.appearanceCard.proposed": [
@@ -183,6 +207,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更改主题"
+    }
+  ],
+  "timeline.appearanceCard.using": [
+    {
+      "type": 0,
+      "value": "正在使用"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.appearanceCard.wallpaperTitle": [
