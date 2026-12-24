@@ -1,0 +1,78 @@
+appId: app.momo.ios
+name: 8126-short-ask
+# No `env:` block — see the note at the top of 00-login.yaml.
+#   SERVER_URL EMAIL PASSWORD CHANNEL_ID AGENT_HANDLE
+---
+# 글이 적은 대화에서 에이전트를 불러도 글이 보인다 (#8126).
+#
+# v0.1.51 까지는 글이 창을 못 채우는 대화에서 새 줄이 서면 iOS 의 자리 보정이 목록을 그 높이만큼 아래로 밀었고, 그 음수 자리를 당김이 손으로
+# 당긴 것으로 읽어 로더를 끼웠다 빼면서 목록이 끝없이 달아났다. 빈 채널에서 처음 부르면 **내 글까지** 통째로 사라졌고(CPU 190%), 나갔다
+# 와야 돌아왔다. 까닭은 `design/refresh.tsx` 의 `PullHeaderSlot` 과 `Timeline.tsx` 의 `KEEP_VISIBLE_POSITION_SHORT` 에 있다.
+#
+# 준비: `CHANNEL_ID` 는 글이 하나도 없는 채널이고 `AGENT_HANDLE` 의 에이전트가 멤버다. 글이 창을 채우는 채널에서는 이 버그가 나지 않으므로
+# 아무것도 재지 못한다. 그래서 첫 단정이 「빈 채널인가」다(두 번째 실행은 여기서 멈춘다 — 새 채널을 준다).
+#
+#   maestro --udid <udid> test -e SERVER_URL=… -e EMAIL=… -e PASSWORD=… \
+#     -e CHANNEL_ID=<빈 채널 id> -e AGENT_HANDLE=kim-intern clients/mobile/maestro/8126-short-ask.yaml
+#
+# 단정은 「입력창 **위에** 있다」(`above`)이다. 보이는지만 물으면 입력창 뒤에 깔린 줄도 통과한다.
+- launchApp:
+    appId: app.momo.ios
+    arguments:
+      momoAutomation: "YES"
+- runFlow: subflows/ensure-signed-in.yaml
+- scrollUntilVisible:
+    element:
+      id: "sidebar-row-channel:${CHANNEL_ID}"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "sidebar-row-channel:${CHANNEL_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "composer-input"
+    timeout: 60000
+- runFlow: subflows/dismiss-dev-logbox.yaml
+- extendedWaitUntil:
+    visible:
+      id: "timeline-empty"
+    timeout: 20000
+
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "composer-tool-mention"
+    commands:
+      - tapOn:
+          id: "composer-field"
+      - waitForAnimationToEnd:
+          timeout: 2000
+- inputText: "@"
+- extendedWaitUntil:
+    visible:
+      id: "mention-option"
+    timeout: 20000
+- tapOn:
+    id: "mention-option"
+    text: ".*${AGENT_HANDLE}.*"
+- inputText: "MAESTRO TEXT first ask"
+- tapOn:
+    id: "composer-send"
+
+# 내 글이 입력창 위에 서고, 에이전트가 일하고 답하는 동안에도 그 자리에 있다.
+- extendedWaitUntil:
+    visible:
+      text: ".*first ask.*"
+      above:
+        id: "composer-root"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 6000
+- assertVisible:
+    text: ".*first ask.*"
+    above:
+      id: "composer-root"
+- assertNotVisible:
+    id: "jump-latest"
+- takeScreenshot: 8126-short-ask

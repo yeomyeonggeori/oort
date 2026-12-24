@@ -185,6 +185,11 @@ interface PullRefreshOptions {
    * 안내는 **이전 목록**의 당김이 실패했다는 말이라 다른 목록 위에서는 거짓이다.
    */
   resetKey?: unknown;
+  /**
+   * 당김을 받는가. 기본 true. 거짓이면 표준 컨트롤만 빠지고 로더가 설 자리(`PullHeaderSlot`)는 그대로 남는다. 받고 안 받고를
+   * 오가는 목록은 이 값으로 끈다 — `refreshControl` prop 을 `undefined` 나 다른 요소로 바꿔 끼우지 않는다(#4949 · #8126).
+   */
+  enabled?: boolean;
 }
 
 interface PullRefresh {
@@ -252,7 +257,7 @@ export function usePullRefresh(
   testID?: string,
   options: PullRefreshOptions = {},
 ): PullRefresh {
-  const {active = true, resetKey} = options;
+  const {active = true, resetKey, enabled = true} = options;
   const queryClient = useContext(QueryClientContext);
   const reduceMotion = useReduceMotionRef();
   const [refreshing, setRefreshing] = useState(false);
@@ -543,7 +548,7 @@ export function usePullRefresh(
   const refreshControl = (
     <PullRefreshControl
       refreshing={refreshing}
-      onRefresh={handleRefresh}
+      onRefresh={enabled ? handleRefresh : undefined}
       shown={shown}
       pull={pull}
       testID={testID}
@@ -585,7 +590,7 @@ export function withPullScroll(
  * 시스템이 한다, 스피너는 투명) + 목록 위로 넘친 자리의 오르트 로더 머리.
  *
  * `onRefresh`·`refreshing` 이 이 요소의 props 로 보이는 것은 시험이 이 요소의 `onRefresh` 를 직접
- * 부른다(`pullToRefresh.test.tsx`).
+ * 부른다(`pullToRefresh.test.tsx`). `onRefresh` 가 없으면 당김을 받지 않는 목록이다: 컨트롤은 빠지고 자리는 남는다.
  */
 function PullRefreshControl({
   refreshing,
@@ -599,15 +604,43 @@ function PullRefreshControl({
 }): React.JSX.Element {
   return (
     <>
-      <RefreshControl
-        refreshing={refreshing}
-        onRefresh={onRefresh}
-        // 시스템 스피너는 투명이다: 그 자리를 로더 머리가 쓴다. iOS 는 `tintColor` 만 읽는다.
-        tintColor="transparent"
-        testID={testID}
-      />
-      {shown ? <PullHeader pull={pull} refreshing={refreshing} /> : null}
+      {onRefresh === undefined ? null : (
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          // 시스템 스피너는 투명이다: 그 자리를 로더 머리가 쓴다. iOS 는 `tintColor` 만 읽는다.
+          tintColor="transparent"
+          testID={testID}
+        />
+      )}
+      <PullHeaderSlot>
+        {shown && onRefresh !== undefined ? <PullHeader pull={pull} refreshing={refreshing} /> : null}
+      </PullHeaderSlot>
     </>
+  );
+}
+
+/**
+ * 로더 머리가 서는 자리. 목록이 서 있는 동안 **늘** 서 있고, 머리는 이 안에서만 서고 걷힌다 (#8126).
+ *
+ * 머리를 스크롤뷰의 직접 자식으로 세웠다 걷으면 iOS 가 내용 컨테이너를 잃는다. `RCTScrollViewComponentView`(RN 0.86)는
+ * 「마지막으로 선 자식」을 내용(`_contentView`)으로 기억하고, 그 자식이 빠지면 비운다. 당김 컨트롤만 예외다. 그래서 당김 한 번이
+ * 머리를 세웠다 걷은 뒤에는 내용이 비고, `maintainVisibleContentPosition` 은 기준 줄을 새로 기록하지 못한 채 옛 기록으로 보정만
+ * 되풀이한다. 디버거로 읽은 값: 기록은 y 521.7 그대로인데 그 줄은 473.7 에 있어서 커밋마다 −48pt 가 더해졌고, 보정이 다시 커밋을
+ * 불러 멈추지 않았다(1분 만에 −1,609만 pt, CPU 190%). 화면에는 대화가 통째로 사라진 것으로 보인다.
+ *
+ * 자리는 내용보다 먼저 서므로(앞 자식이다) 처음의 「마지막으로 선 자식」은 내용이고, 그 뒤로 직접 자식은 바뀌지 않는다.
+ */
+function PullHeaderSlot({children}: {children: React.ReactNode}): React.JSX.Element {
+  return (
+    <View
+      // 납작해지면 머리가 다시 스크롤뷰의 직접 자식이 된다.
+      collapsable={false}
+      pointerEvents="none"
+      style={layout.slot}
+      testID="pull-refresh-slot">
+      {children}
+    </View>
   );
 }
 
@@ -744,6 +777,8 @@ function CollapsingNotice({
 }
 
 const layout = StyleSheet.create({
+  // 높이 0: 스크롤 내용의 경계 상자를 바꾸지 않는다. 머리는 이 밖으로 그려진다.
+  slot: {position: 'absolute', top: 0, left: 0, right: 0, height: 0},
   // 목록 위로 넘친 자리: 스크롤뷰가 위로 넘칠 때만 드러난다.
   //
   // **레이아웃은 내용 맨 위(`top: 0`)에 두고 `transform` 으로 올린다.** 음수 `top` 으로 두면 안 된다:
