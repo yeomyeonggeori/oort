@@ -110,6 +110,7 @@ import { RequestCardAsksProvider } from "@/features/agents/RequestCards";
 import { HumanPresenceLabel } from "@/features/presence/HumanPresence";
 import type { WorkScope } from "@momo/core/features/work/workSessionModel";
 import { useTimeline } from "@/features/timeline/useTimeline";
+import { useTalkChrome } from "@/features/timeline/talkInsets";
 import { EditRequestContext, useEditRequestChannel } from "@/features/timeline/editRequest";
 import { lastEditableMessage } from "@momo/core/features/timeline/model";
 import { useTypingReceive } from "@/features/chat/useTyping";
@@ -214,13 +215,13 @@ export function canAddChannelMemberNow(
   return canCreateChannelNow(rosterSettled, role);
 }
 
-/** 채널 목록이 오기 전 머리 아이콘 단추(34px · size-icon-button)의 자리를 미리 잡는다(#5913). */
+/** 채널 목록이 오기 전 머리 아이콘 단추(34px, 넓은 창 40px)의 자리를 미리 잡는다(#5913). 빈 자리라 유리는 입히지 않는다. */
 function HeaderIconSlot({ testId }: { testId: string }) {
   return (
     <span
       aria-hidden="true"
       data-testid={testId}
-      className="flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent"
+      className="head-slot flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent"
     />
   );
 }
@@ -1144,6 +1145,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   // AND hides the subtree from assistive tech), so it is what this uses, driven
   // from the same 900px breakpoint the stylesheet uses so the two cannot drift.
   const coveredRef = useRef<HTMLDivElement>(null);
+  useTalkChrome(coveredRef);
   // 첫 렌더에서 이미 답을 알고 시작한다 (`useIsMobileShell`과 같은 이유): `false`로
   // 시작해 효과에서 고치면 서랍이 이미 표면을 덮은 한 프레임 동안 덮인 컨트롤이
   // 탭 순서에 남는다. 그 한 프레임이 바로 이 장치가 막으려는 것이다.
@@ -1635,7 +1637,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       return (
         <>
           {vessel}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="channel-head-gap flex shrink-0 items-center">
             {huddleOutsideGroup}
             {menu}
           </div>
@@ -1643,7 +1645,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       );
     }
     return (
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="channel-head-gap flex shrink-0 items-center">
         {vessel}
         {menu}
       </div>
@@ -1807,7 +1809,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           {/* 재연결 횟수는 머리에 두지 않는다(#6025): 쓰는 사람이 뜻을 알 수 없는 글이었다. 같은 사실(연결이 바뀐 횟수)은
               설정 › 업데이트 › 연결 기록에 있다. */}
           <div
-            className="flex min-w-0 flex-wrap items-center justify-end gap-1"
+            className="channel-head-gap flex min-w-0 flex-wrap items-center justify-end"
             role="group"
             aria-label={formatMessage("chat.shell.channelTools")}
             data-testid="channel-header-controls"
@@ -1994,7 +1996,9 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
         <div
           // `timeline-inset`(DS2-6): 넓은 창에서 좌우 8을 더해 메시지 행(px-4)이
           // 판의 머리·컴포저와 같은 24 선에 선다(시안 A `.a-mbody` 좌우 24).
-          className="timeline-inset flex-1 overflow-hidden timeline-strip"
+          // `talk-bleed`: 넓은 창에서는 대화가 떠 있는 머리와 입력칸 뒤로 지나간다(`talkInsets.ts`).
+          // `overflow-clip`: `hidden`은 초점이 옮겨 갈 때 브라우저가 안쪽을 밀 수 있는 상자라, 입력칸 뒤로 들어간 몫만큼 목록이 통째로 올라간다.
+          className="talk-bleed timeline-inset flex-1 overflow-clip timeline-strip"
           data-testid="chat-timeline"
         >
           <ConversationWallpaper />

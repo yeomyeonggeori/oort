@@ -170,7 +170,7 @@ describe("컴포저 선택 서식 트레이 (#1902)", () => {
     expect(tray?.className).toContain("toolbar-float");
     expect(tray?.className).toContain("motion-fast-enter");
     expect(tray?.className).toContain("motion-reduce:animate-none");
-    expect(tray?.className).toContain("p-1");
+    expect(tray?.className).toContain("p-float-bar");
     expect(tray?.className).toContain("gap-toolbar");
     expect(tray?.className).not.toContain("border-line-strong");
     expect(tray?.className).not.toContain("shadow-lg");

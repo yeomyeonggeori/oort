@@ -73,11 +73,11 @@ export function ComposerLinkPreview({
           data-testid={testId}
           onKeyDown={onKeyDown}
         >
-          <div className="flex max-h-tray-max max-w-pane-lg flex-col gap-1 overflow-y-auto">
+          <div className="flex max-h-tray-max conversation-card flex-col gap-1 overflow-y-auto">
             {cards.map((card, index) => (
               <div
                 key={card.id}
-                className="group/unfurl relative isolate flex shrink-0 rounded-md bg-surface-muted"
+                className="group/unfurl relative isolate flex shrink-0 rounded-2xl bg-surface-muted"
               >
                 <UnfurlCard unfurl={card} preference={preference} />
                 {index === 0 ? (
