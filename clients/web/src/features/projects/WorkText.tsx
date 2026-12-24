@@ -28,7 +28,7 @@ import { useNames } from "./workWords";
 
 type Field = keyof WordsDraft;
 
-/** `children`은 글 바로 아래의 받는 자리다. 고치는 동안에는 저장된 글이 화면에 없어 서지 않는다: 받는 것은 화면에 있던 글이다(D8). */
+/** `children`은 글 바로 아래의 되돌린 까닭과 받는 자리다. 고치는 동안에는 저장된 글이 화면에 없어 서지 않는다: 받는 것은 화면에 있던 글이다(D8). */
 export function WorkText({ item, view, ctx, panel, onSaved, children }: { item: WorkItem; view: ProjectView; ctx: WorkListContext; panel: RefObject<HTMLElement>; onSaved: (saved: WorkItem) => void; children: ReactNode }) {
   const formatMessage = useFormatMessage();
   const { edits, me } = ctx;

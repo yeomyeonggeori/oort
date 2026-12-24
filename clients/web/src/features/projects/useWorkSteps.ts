@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { projectQueryKeys } from "@momo/core/features/projects/api";
+import { withTaken } from "@momo/core/features/inbox/workArrivals";
+import { projectQueryKeys, type WorkWaiting } from "@momo/core/features/projects/api";
 import { getWorkLinks, getWorkSteps, type StepsByNumber } from "@momo/core/features/projects/steps";
 import { cameLate, MOVE_SETTLES, moveFailureKey, type MoveKind, type Settled } from "@momo/core/features/projects/words";
 import type { WorkFlow, WorkItem, WorkItemLink } from "@momo/core/features/workItems/model";
@@ -125,6 +126,11 @@ export function useWorkMoves(workspaceId: string) {
       const saved = await call();
       if (stepId !== null) spent.current.add(stepId);
       if (as) setSettled((prev) => withAll(prev, numbers, { stepId: item.flow?.stepId ?? null, as }));
+      // 인박스의 줄과 수는 다시 읽는 답을 기다리지 않는다. 목록이 온 때는 그대로 둔다: 서버의 답이 아니다.
+      if (kind === "take") {
+        const queryKey = projectQueryKeys.confirmations(workspaceId);
+        client.setQueryData<WorkWaiting>(queryKey, (was) => was && withTaken(was, numbers), { updatedAt: client.getQueryState(queryKey)?.dataUpdatedAt });
+      }
       if (saved !== null) await putWork(client, workspaceId, projectId, saved);
       else refresh();
       return true;

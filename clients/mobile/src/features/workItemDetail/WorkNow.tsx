@@ -8,6 +8,7 @@ import {
   releaseStep,
   RETURN_REASON_MAX,
   returnStep,
+  sentBackTo,
   type WorkStep,
   type WorkSteps,
 } from '@momo/core/features/projects/steps';
@@ -22,7 +23,7 @@ import {AccessibilityInfo, Image, Keyboard, StyleSheet, View} from 'react-native
 
 import {OutlineButton, PrimaryButton, Sentence} from '../../design/atoms';
 import {FEED_TILE_ICONS} from '../../design/icons/feedRowIcons';
-import {ButtonPair, CONFIRM_ARM_MS, GroupCard} from '../../design/sheetParts';
+import {ButtonPair, GroupCard, useArmed} from '../../design/sheetParts';
 import {usePalette, useStyles} from '../../design/theme';
 import {BUTTON, font, line, radius, SHEET, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -34,7 +35,7 @@ import type {WorkMoves} from './useWorkMoves';
 import {NoteWords, WorkLinks} from './WorkEvidence';
 
 // =============================================================================
-// 업무 상세의 「지금 할 것」 한 장 (#8202, 확정 시안 B, ADR-0236 D5 ~ D8).
+// 업무 상세의 「지금 할 것」 한 장 (#8202, 확정 시안 B, ADR-0236 D5 ~ D8). 나에게 되돌아온 업무면 그 위에 누가 왜 되돌렸는지가 선다.
 //
 // - **답하는 단추는 그 줄의 확인할 사람에게만 선다.** 이끄는 사람도 담당도 대신하지 못한다. 근거를 읽지 못했으면 단추 대신 그 사실이 선다.
 // - 승인은 한 번 더 묻고 보낸다(#7512). 수정 요청은 까닭 한 줄을 쓰는 것이 곧 그 확인이다. 묻는 단추가 손 밑에 막 섰을 때의 누름은 받지 않는다.
@@ -145,6 +146,13 @@ export function WorkNow({item, detail, steps, links, moves, words, directory, on
       )}
     </TurnCard>
   ) : null;
+  // 인박스의 「수정 요청이 왔어요」를 누르고 온 사람이 까닭을 단계 기록에서 찾지 않는다.
+  const back = live && steps.data ? sentBackTo(me, item, steps.data.steps) : null;
+  const sentBack = back === null ? null : (
+    <TurnCard {...card} memberId={back.endedByMemberId} headline={formatMessage('workItems.flow.sentBack')} stage={null} evidence={NO_NOTE} links={[]} quiet testID="work-sent-back">
+      {back.reason === null || back.redacted ? null : <SentBackWhy words={back.reason} />}
+    </TurnCard>
+  );
   let now: React.JSX.Element | null = null;
   if (confirming || (live && item.flow?.reviewerMemberId != null)) {
     const stepId = item.flow?.stepId;
@@ -179,7 +187,7 @@ export function WorkNow({item, detail, steps, links, moves, words, directory, on
     const lead = detail?.project.myRole === 'lead';
     now = <NowLine item={item} needs={steps.data?.needs} archived={detail?.project.archived === true} taking={takes} releasable={live && item.flow?.held === true && (lead || mine)} links={links} moves={moves} words={words} />;
   }
-  return <>{taking}{now}</>;
+  return <>{sentBack}{taking}{now}</>;
 }
 
 /** 얼굴 · 말 · 단계 → 근거 → 답하는 자리. */
@@ -225,6 +233,11 @@ function Quiet({words, testID}: {words: string; testID: string}): React.JSX.Elem
   return <Sentence style={styles.quiet} testID={testID}>{words}</Sentence>;
 }
 
+function SentBackWhy({words}: {words: string}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return <Sentence style={styles.why} testID="work-sent-back-why">{words}</Sentence>;
+}
+
 function Unread({onRetry}: {onRetry: () => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -241,14 +254,6 @@ function Failure({moves, kinds}: {moves: WorkMoves; kinds: readonly string[]}): 
   const formatMessage = useFormatMessage();
   if (moves.failure === null || !kinds.includes(moves.failure.kind)) return null;
   return <Sentence style={styles.failed} testID="work-now-failure">{formatMessage(moves.failure.key)}</Sentence>;
-}
-
-/** 단추가 막 선 자리에 이어 떨어진 누름을 거른다: 선 뒤 `CONFIRM_ARM_MS`가 지나야 받는다. */
-function useArmed(): (act: () => void) => () => void {
-  const since = useRef(Date.now());
-  return act => () => {
-    if (Date.now() - since.current >= CONFIRM_ARM_MS) act();
-  };
 }
 
 /** 묻지 않고 한 번에 하는 단추: 받기와 「읽고 받기」 · 「다음으로」. 부르는 쪽이 `key`로 새로 세우면, 바뀐 화면 위로 이미 내려오던 누름은 받지 않는다. */
@@ -506,6 +511,7 @@ const buildStyles = (color: Palette) =>
     box: {gap: space.sm, padding: space.md, borderRadius: radius.row, backgroundColor: color.surfaceMuted},
     prompt: {fontSize: font.label, lineHeight: line.label, color: color.text},
     quiet: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
+    why: {fontSize: font.body, lineHeight: line.body, color: color.text},
     failed: {fontSize: font.label, lineHeight: line.label, color: color.danger},
     unread: {alignItems: 'flex-start', gap: space.sm},
     askWords: {gap: space.xs},

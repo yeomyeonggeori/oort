@@ -716,8 +716,11 @@ export function Shell({
                   그 순간을 화면에 말해 준다. */}
               <InboxScreen
                 active={nav.tab === 'inbox'}
+                visible={nav.tab === 'inbox' && !covered}
                 onOpenConversation={onOpenConversation}
                 onOpenTeamMemoryGrants={onOpenTeamMemoryGrants}
+                onOpenWorkItem={onOpenWorkItem}
+                onOpenMyWork={onOpenMyWork}
               />
             </TopBandSurfaceScope>
           </TabPane>

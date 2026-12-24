@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronRight, Loader2, Plus, RotateCw, X } from "lucide-react";
-import { Link } from "react-router-dom";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import { HolderShort } from "./HolderShort";
+import { OpenRow } from "./OpenRow";
 import { flowsOf, type ProjectView } from "./useProjects";
 import { useImeEnter } from "./useImeEnter";
 import type { WorkDraft, WorkEdits, WorkField } from "./useWorkEdits";
@@ -113,7 +113,7 @@ function WorkRow({ item, view, ctx, grouped, mixed, across = false, staged = fal
   const priorityLabel = [item.title, priorityName, priorityValue].join(", ");
   return (
     <li className="work-row" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined} aria-busy={edits.busy(item.id) || undefined}>
-      <Link to={ctx.itemPath(item.number)} aria-label={item.title} tabIndex={tab ? 0 : -1} data-work-row="" data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
+      <OpenRow to={ctx.itemPath(item.number)} aria-label={item.title} tabIndex={tab ? 0 : -1} data-work-row="" data-work-open={item.number} />
       <span className="work-row-priority">
         {archived ? <span role="img" aria-label={[priorityName, priorityValue].join(", ")} className="grid size-control-sm place-items-center"><PriorityMark priority={priority} /></span> : <Picker
           {...open("priority")}
@@ -361,7 +361,7 @@ function Columns({ mixed, staged }: { mixed?: boolean; staged?: boolean }) {
 function DoneRow({ item, ctx }: { item: WorkItem; ctx: WorkListContext }) {
   return (
     <li className="work-row" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
-      <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
+      <OpenRow to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} />
       <span />
       <span className="work-row-state"><WorkStateMark state="done" named /></span>
       <span className="work-row-name font-normal text-ink-muted" data-wide="">{item.title}</span>
@@ -455,7 +455,7 @@ export function ProjectWorkList({ view, items, by, filtered, composing, onCompos
             <ul className="work-rows">
               {proposals.map((item) => (
                 <li key={item.id} className="work-row" data-picked={ctx.open === item.number ? "" : undefined}>
-                  <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
+                  <OpenRow to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} />
                   <span />
                   <span className="work-row-state"><WorkStateMark state="ready" /></span>
                   <span className="work-row-name">{item.title}</span>

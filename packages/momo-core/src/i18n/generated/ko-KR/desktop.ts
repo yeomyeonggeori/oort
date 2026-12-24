@@ -294,6 +294,21 @@ export const catalog: MessageCatalog = {
       "value": "칸은 남아 있어요"
     }
   ],
+  "desktop.tray.remainTasks": [
+    {
+      "type": 0,
+      "value": "처리할 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건은 남아 있어요"
+    }
+  ],
   "desktop.tray.running": [
     {
       "type": 0,

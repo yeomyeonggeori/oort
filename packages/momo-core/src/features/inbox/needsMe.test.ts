@@ -9,7 +9,7 @@ describe("needsMe (#3337 단일 출처)", () => {
         waitingPaneIds: ["p1"],
         unreadMentions: 3,
       })
-    ).toEqual({ approvals: 2, panes: 1, mentions: 3, total: 6 });
+    ).toEqual({ approvals: 2, panes: 1, mentions: 3, arrivals: 0, total: 6 });
   });
 
   it("승인만 있어도 센다 (멘션만 세던 옛 배지의 회귀)", () => {
@@ -30,13 +30,19 @@ describe("needsMe (#3337 단일 출처)", () => {
       waitingPaneIds: ["p1", "p1"],
       unreadMentions: 0,
     });
-    expect(n).toEqual({ approvals: 1, panes: 1, mentions: 0, total: 2 });
+    expect(n).toEqual({ approvals: 1, panes: 1, mentions: 0, arrivals: 0, total: 2 });
   });
 
   it("내 확인을 기다리는 업무는 결정 대기로 함께 센다 (#8202)", () => {
     expect(
       needsMe({ decidableApprovalIds: ["a1"], workConfirmationIds: ["s1", "s2", "s2"], waitingPaneIds: [], unreadMentions: 1 })
-    ).toEqual({ approvals: 3, panes: 0, mentions: 1, total: 4 });
+    ).toEqual({ approvals: 3, panes: 0, mentions: 1, arrivals: 0, total: 4 });
+  });
+
+  it("나에게 온 업무는 따로 세어 합에 더한다. 답할 일(`approvals`)이 아니고, 같은 줄은 한 번만 센다 (#8202)", () => {
+    expect(
+      needsMe({ decidableApprovalIds: ["a1"], waitingPaneIds: [], unreadMentions: 1, workArrivalKeys: ["item:9", "item:9", "project:p"] })
+    ).toEqual({ approvals: 1, panes: 0, mentions: 1, arrivals: 2, total: 4 });
   });
 
   it("음수·NaN 멘션 수는 0으로 접는다", () => {

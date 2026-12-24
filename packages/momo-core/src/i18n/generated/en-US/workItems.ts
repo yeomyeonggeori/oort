@@ -697,6 +697,18 @@ export const catalog: MessageCatalog = {
       "value": "Not sure yet who has it"
     }
   ],
+  "workItems.flow.joined": [
+    {
+      "type": 0,
+      "value": "You've been added to this project"
+    }
+  ],
+  "workItems.flow.look": [
+    {
+      "type": 0,
+      "value": "Open"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -943,6 +955,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't send"
+    }
+  ],
+  "workItems.flow.sentBack": [
+    {
+      "type": 0,
+      "value": "Changes were requested"
     }
   ],
   "workItems.flow.steersOnly": [

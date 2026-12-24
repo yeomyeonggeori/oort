@@ -121,6 +121,31 @@ export interface ServerWorkConfirmation {
   requestedAtMs: number;
 }
 
+/**
+ * 「나에게 온 업무」 한 건 (`workArrivalsPending`, ADR-0236 증보 `#work-arrivals` 가7): 남이 나에게 맡겼거나(`assigned`), 수정 요청으로
+ * 돌아왔거나(`returned`), 프로젝트에 넣었다(`joined`). 사람의 앱 세션의 첫 쪽에만 스무 건까지 오고, 업무 하나에 줄은 하나다. 시각은 어느
+ * 줄에도 없다. 서버의 어느 수에도 들지 않아서 앱이 줄을 센다.
+ */
+interface WorkArrivalFrom {
+  projectId: string;
+  projectName: string;
+  /** 맡기거나 되돌리거나 넣은 사람. 서버도 모르면 null이고 얼굴 없이 그린다. */
+  byMemberId: string | null;
+}
+interface WorkArrivalItem extends WorkArrivalFrom {
+  number: number;
+  title: string;
+  /** 이미 받은 업무면 null이다. 아직이면, 이 줄에 보이지 않는 설명이 있는지다. */
+  hasDescription: boolean | null;
+  /** 받기가 함께 보내는 글의 판. 설명이 있으면 오지 않는다: 보이지 않은 글은 줄에서 받지 못한다. */
+  textVersion: string | null;
+}
+export type ServerWorkArrival =
+  | (WorkArrivalItem & { kind: "assigned" })
+  /** `reason`이 null이면 까닭의 글이 가려졌다. */
+  | (WorkArrivalItem & { kind: "returned"; reason: string | null })
+  | (WorkArrivalFrom & { kind: "joined" });
+
 export interface ServerInboxPage {
   items: ServerInboxItem[];
   nextCursor: string | null;
@@ -142,6 +167,7 @@ export interface ServerInboxPage {
    */
   signalItems?: ServerInboxSignalItem[];
   workConfirmations?: ServerWorkConfirmation[];
+  workArrivals?: ServerWorkArrival[];
 }
 
 export interface InboxItemReadResult {
@@ -444,6 +470,23 @@ export function parseWorkConfirmation(raw: unknown): ServerWorkConfirmation | nu
   return { number, title, projectId, projectName, stageName, stepId, requestedAtMs };
 }
 
+/** 어긋난 줄과 모르는 `kind`는 `null`이다. 그리지도 세지도 않는다. */
+export function parseWorkArrival(raw: unknown): ServerWorkArrival | null {
+  const kind = str(raw, "kind");
+  const projectId = str(raw, "projectId");
+  const projectName = str(raw, "projectName");
+  if (!projectId || !projectName) return null;
+  const from = { projectId, projectName, byMemberId: str(raw, "byMemberId") || null };
+  if (kind === "joined") return { kind, ...from };
+  const number = num(raw, "number");
+  const title = str(raw, "title");
+  if ((kind !== "assigned" && kind !== "returned") || number === undefined || !title) return null;
+  // 맡음은 늘 받을 것이 있다. 설명이 있는지를 서버가 말하지 않았으면 있는 것으로 보고 업무를 열어 읽게 한다.
+  const hasDescription = bool(raw, "hasDescription") ?? (kind === "assigned" ? true : null);
+  const item = { ...from, number, title, hasDescription, textVersion: str(raw, "textVersion") || null };
+  return kind === "assigned" ? { kind, ...item } : { kind, ...item, reason: str(raw, "reason") || null };
+}
+
 export function parseInboxPage(raw: unknown): ServerInboxPage | null {
   const items = arrayField(raw, "items");
   if (items === null) return null;
@@ -466,6 +509,9 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
   const workConfirmations = (arrayField(raw, "workConfirmationsPending") ?? [])
     .map(parseWorkConfirmation)
     .filter((row): row is ServerWorkConfirmation => row !== null);
+  const workArrivals = (arrayField(raw, "workArrivalsPending") ?? [])
+    .map(parseWorkArrival)
+    .filter((row): row is ServerWorkArrival => row !== null);
   return {
     items: items
       .map(parseInboxItem)
@@ -476,6 +522,7 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
     ...(mentionRenotify !== null ? { mentionRenotify } : {}),
     ...(signalItems.length > 0 ? { signalItems } : {}),
     ...(workConfirmations.length > 0 ? { workConfirmations } : {}),
+    ...(workArrivals.length > 0 ? { workArrivals } : {}),
   };
 }
 

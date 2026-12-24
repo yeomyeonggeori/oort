@@ -663,6 +663,18 @@ export const catalog: MessageCatalog = {
       "value": "還不知道由誰在做"
     }
   ],
+  "workItems.flow.joined": [
+    {
+      "type": 0,
+      "value": "你已加入此專案"
+    }
+  ],
+  "workItems.flow.look": [
+    {
+      "type": 0,
+      "value": "開啟"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -913,6 +925,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法傳送"
+    }
+  ],
+  "workItems.flow.sentBack": [
+    {
+      "type": 0,
+      "value": "收到修改要求"
     }
   ],
   "workItems.flow.steersOnly": [

@@ -79,7 +79,7 @@ export function TrayStatus() {
     unread,
     compose: true,
     readAll: targets.length > 0 || threadShare,
-    left: { approvals: needs.approvals, panes: needs.panes },
+    left: { approvals: needs.approvals, panes: needs.panes, arrivals: needs.arrivals },
     items,
     copy: trayCopy(formatMessage),
     rowIds,

@@ -93,6 +93,8 @@ export const messageKeys = [
   "workItems.flow.following",
   "workItems.flow.history",
   "workItems.flow.holderUnread",
+  "workItems.flow.joined",
+  "workItems.flow.look",
   "workItems.flow.narrow",
   "workItems.flow.needFirst",
   "workItems.flow.needLimit",
@@ -133,6 +135,7 @@ export const messageKeys = [
   "workItems.flow.reviewer",
   "workItems.flow.reviewerChanged",
   "workItems.flow.sendFailed",
+  "workItems.flow.sentBack",
   "workItems.flow.steersOnly",
   "workItems.flow.tab",
   "workItems.flow.take",
@@ -497,6 +500,8 @@ export const argumentSpecs = {
   "workItems.flow.following": {},
   "workItems.flow.history": {},
   "workItems.flow.holderUnread": {},
+  "workItems.flow.joined": {},
+  "workItems.flow.look": {},
   "workItems.flow.narrow": {},
   "workItems.flow.needFirst": {},
   "workItems.flow.needLimit": {},
@@ -541,6 +546,7 @@ export const argumentSpecs = {
   "workItems.flow.reviewer": {},
   "workItems.flow.reviewerChanged": {},
   "workItems.flow.sendFailed": {},
+  "workItems.flow.sentBack": {},
   "workItems.flow.steersOnly": {},
   "workItems.flow.tab": {},
   "workItems.flow.take": {},
@@ -978,6 +984,8 @@ export interface MessageArgs {
   "workItems.flow.following": Record<string, never>;
   "workItems.flow.history": Record<string, never>;
   "workItems.flow.holderUnread": Record<string, never>;
+  "workItems.flow.joined": Record<string, never>;
+  "workItems.flow.look": Record<string, never>;
   "workItems.flow.narrow": Record<string, never>;
   "workItems.flow.needFirst": Record<string, never>;
   "workItems.flow.needLimit": Record<string, never>;
@@ -1018,6 +1026,7 @@ export interface MessageArgs {
   "workItems.flow.reviewer": Record<string, never>;
   "workItems.flow.reviewerChanged": Record<string, never>;
   "workItems.flow.sendFailed": Record<string, never>;
+  "workItems.flow.sentBack": Record<string, never>;
   "workItems.flow.steersOnly": Record<string, never>;
   "workItems.flow.tab": Record<string, never>;
   "workItems.flow.take": Record<string, never>;
