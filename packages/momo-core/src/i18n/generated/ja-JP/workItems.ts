@@ -1635,6 +1635,12 @@ export const catalog: MessageCatalog = {
       "value": " · 作業計画の下書き"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "同時に進める業務"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1645,6 +1651,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "人を追加"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "まだ自分では始められません"
     }
   ],
   "workItems.project.agents": [

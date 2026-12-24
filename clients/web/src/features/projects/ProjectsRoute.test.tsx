@@ -40,6 +40,10 @@ const server = {
   stepsFail: false,
   /** 에이전트도 든 프로젝트. */
   crewed: false,
+  /** 「만들기」를 맡은 에이전트. 앱이 못 고르게 하기 전에 정해 둔 단계다. */
+  madeBy: null as string | null,
+  /** 단계를 맡는 쪽으로 온 본문. */
+  handlers: [] as unknown[],
   /** 단계와 덩어리를 아는 서버: 만든 업무에 `flow`가 실린다. */
   staged: false,
   items: {} as Record<string, Record<string, unknown>[]>,
@@ -60,7 +64,7 @@ const seat = (memberId: string, role: string) => ({ memberId, kind: "human", rol
 const detailOf = (p: (typeof server.projects)[number]) => ({
   project: project(p), members: [seat(ME, p.role ?? "member"), seat(PEER, "lead"), ...(server.crewed ? [{ ...seat(AGENT, "member"), kind: "agent" }] : [])],
   stages: [
-    { id: "s1", position: 1, name: "만들기", handler: { kind: "any", memberId: null, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
+    { id: "s1", position: 1, name: "만들기", handler: { kind: server.madeBy ? "agent" : "any", memberId: server.madeBy, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
     { id: "s2", position: 2, name: "확인", handler: { kind: "person", memberId: null, ownerMemberId: null, tool: null, available: true }, onDone: "continue" },
   ],
   milestones: server.staged ? [{ id: "m1", position: 1, name: "간편결제", dueDate: null }] : [],
@@ -160,6 +164,11 @@ const answer = (path: string, init?: { method?: string; body?: string }): unknow
     // 넣을 수 없는 에이전트의 답은 못 보는 프로젝트의 답과 같은 404다(`projects_pg.rs` an_agent_is_usable_only_if_the_lead_can_call_it).
     if (rest === "/members" && init?.method === "POST" && !server.addable) throw notFound();
     if (rest === undefined && init?.method === "PATCH") server.patches.push(JSON.parse(init.body!));
+    if (rest?.startsWith("/stages/") && init?.method === "PATCH") {
+      const { handler } = JSON.parse(init.body!) as { handler: { kind: string; memberId?: string } };
+      server.handlers.push(handler);
+      server.madeBy = handler.kind === "agent" ? handler.memberId! : null;
+    }
     return detailOf(found);
   }
   // 볼 수 없는 프로젝트로 거르면 서버는 404가 아니라 빈 목록을 준다.
@@ -215,7 +224,7 @@ beforeEach(() => {
   window.localStorage.clear();
   roster.role = "member";
   Object.assign(server, {
-    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], takes: [], releases: [], rewords: [], rewordFails: false, hold: null, after: null, staged: false, holders: {}, stepsFail: false, crewed: false,
+    on: true, createFails: false, created: [], addable: true, createLost: false, listHangs: false, patches: [], confirms: [], takes: [], releases: [], rewords: [], rewordFails: false, hold: null, after: null, staged: false, holders: {}, stepsFail: false, crewed: false, madeBy: null, handlers: [],
     projects: [{ id: P1, name: "결제 새로 짓기" }, { id: P2, name: "겨울 소식지" }],
     items: { [P1]: [work(1, P1, "카드 등록 화면", "approval"), work(2, P1, "결제 승인 서버", "working")], [P2]: [work(3, P2, "여는 글")] },
   });
@@ -332,6 +341,52 @@ describe("프로젝트 화면 (#8202)", () => {
     fireEvent.change(goal!, { target: { value: "두 번에 끝나게" } });
     fireEvent.click(screen.getByTestId("project-settings-save"));
     await waitFor(() => expect(server.patches).toEqual([{ goal: "두 번에 끝나게" }]));
+  });
+
+  it("설정에서 한 번에 하는 업무의 수를 바꾸면 그 수만 서버의 이름으로 간다", async () => {
+    server.projects[0]!.role = "lead";
+    open(`/work?project=${P1}`);
+    await screen.findByText("카드 등록 화면");
+    fireEvent.keyDown(document.querySelector("[aria-haspopup='menu'][aria-label*='결제 새로 짓기']")!, { key: "Enter" });
+    fireEvent.click((await screen.findAllByRole("menuitem"))[0]!);
+    const limit = await screen.findByTestId("project-active-limit");
+    expect(limit.textContent).toBe("3");
+    fireEvent.click(limit);
+    const numbers = await screen.findAllByRole("option");
+    expect([numbers.length, numbers[9]!.textContent]).toEqual([10, "10"]);
+    fireEvent.click(numbers[7]!);
+    fireEvent.click(screen.getByTestId("project-settings-save"));
+    await waitFor(() => expect(server.patches).toEqual([{ maxActiveSteps: 8 }]));
+  });
+
+  // 에이전트가 단계를 스스로 시작하는 칸(WV-9)이 서기 전에는, 에이전트에게 맡긴 단계를 사람의 도구도 가져가지 못한다.
+  it("에이전트는 단계를 맡을 수 없고, 이미 맡겨 둔 단계는 까닭을 말하며 비는 쪽으로 되돌릴 수 있다", async () => {
+    server.projects[0]!.role = "lead";
+    Object.assign(server, { crewed: true, madeBy: AGENT });
+    open(`/work?project=${P1}&tab=team`);
+    const stage = (await screen.findByText("만들기")).closest("li")!;
+    const cannot = "Can't start work on its own yet";
+    expect(stage.textContent).toContain(cannot);
+    // 넣어도 아직 하는 일이 없으므로 「비어 있어요」라고 하지 않는다.
+    expect((await screen.findByRole("switch")).closest("li")!.textContent).toContain(cannot);
+    fireEvent.click(within(stage).getByRole("button"));
+    const [any, agent] = await screen.findAllByRole("option");
+    expect([agent!.getAttribute("aria-disabled"), agent!.textContent]).toEqual(["true", expect.stringContaining(cannot)]);
+    fireEvent.click(agent!);
+    expect(server.handlers).toEqual([]);
+    fireEvent.click(any!);
+    await waitFor(() => expect(server.handlers).toEqual([{ kind: "any" }]));
+    await waitFor(() => expect(stage.textContent).not.toContain(cannot));
+  });
+
+  it("업무 하나에서도 에이전트를 고를 수 없다", async () => {
+    server.projects[0]!.role = "lead";
+    server.crewed = true;
+    server.items[P1] = [{ ...work(1, P1, "카드 등록 화면"), flow: { textVersion: "v", stageId: "s1", stepId: "x", held: false, blocked: false, assigneeAccepted: true } }];
+    open(`/work?project=${P1}&item=1`);
+    fireEvent.click(await screen.findByRole("button", { name: /^Agent/ }));
+    const agent = (await screen.findAllByRole("option")).find((o) => o.textContent!.includes("가람"))!;
+    expect([agent.getAttribute("aria-disabled"), agent.textContent]).toEqual(["true", expect.stringContaining("Can't start work on its own yet")]);
   });
 
   it("에이전트를 넣지 못한 404로는 프로젝트를 걷지 않는다", async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ArrowRight, CalendarDays, ChevronRight, CornerDownLeft, Ellipsis, Maximize2, Minimize2, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { localDay, type StageHandler } from "@momo/core/features/projects/model";
+import { AGENTS_START_STAGES, localDay, type StageHandler } from "@momo/core/features/projects/model";
 import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, setWorkNeed, type StepOutcome, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
 import { awaitsTaking, followersOf, priorityOf, reachOfMove, splitProposals, workStateOf } from "@momo/core/features/projects/work";
 import type { WorkItem } from "@momo/core/features/workItems/model";
@@ -261,7 +261,8 @@ function Properties({ item, view, steps, ctx }: { item: WorkItem; view: ProjectV
     const member = memberFor(directory, m.memberId);
     return member === null ? [] : [{
       id: m.memberId, label: member.displayName, lead: <MemberAvatar member={member} size="sm" off={!m.available} />,
-      locked: m.available ? undefined : formatMessage(kind === "agent" ? "workItems.project.agentUnavailable" : "workItems.project.personUnavailable"),
+      locked: kind === "agent" && !AGENTS_START_STAGES ? formatMessage("workItems.project.agentCannotStart")
+        : m.available ? undefined : formatMessage(kind === "agent" ? "workItems.project.agentUnavailable" : "workItems.project.personUnavailable"),
     }];
   });
   const handlerItems: PickerItem[] = [
@@ -293,7 +294,7 @@ function Properties({ item, view, steps, ctx }: { item: WorkItem; view: ProjectV
           <WorkProperty name={formatMessage(person ? "workItems.flow.reviewer" : "workItems.property.agent")} value={handlerId !== null ? (person ? nameOf(handlerId) : holderName(handlerId)) : handler ? handlerName(handler) : undefined}
             lead={handlerId === null ? undefined : <MemberAvatar member={memberFor(directory, handlerId)} size="xs" />} busy={moves.busy(item.number) === "handler"}
             locked={closed ?? (person && !lead ? formatMessage("workItems.project.leadOnly") : undefined)}>
-            {(trigger) => <Picker label={formatMessage(person ? "workItems.flow.reviewer" : "workItems.property.agent")} width="sm" align="end" items={handlerItems} value={[handlerId !== null ? handlerItems.find((i) => uuidEq(i.id, handlerId))?.id ?? "" : ANY]} onPick={choose} trigger={trigger} />}
+            {(trigger) => <Picker label={formatMessage(person ? "workItems.flow.reviewer" : "workItems.property.agent")} width={person ? "sm" : "md"} align="end" items={handlerItems} value={[handlerId !== null ? handlerItems.find((i) => uuidEq(i.id, handlerId))?.id ?? "" : ANY]} onPick={choose} trigger={trigger} />}
           </WorkProperty>
         )}
         <WorkProperty name={formatMessage("workItems.property.stage")} value={item.status === "done" ? formatMessage(WORK_STATE_KEY.done) : stage?.name} busy={moves.busy(item.number) === "move"} locked={stageLock}>

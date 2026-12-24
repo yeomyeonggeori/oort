@@ -1699,6 +1699,12 @@ export const catalog: MessageCatalog = {
       "value": " · Borrador del plan"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "Trabajos a la vez"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1709,6 +1715,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Agregar persona"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "Aún no puede empezar por su cuenta"
     }
   ],
   "workItems.project.agents": [

@@ -1655,6 +1655,12 @@ export const catalog: MessageCatalog = {
       "value": " · 工作计划草稿"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "同时进行的工作项"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1665,6 +1671,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "添加人员"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "还不能自行开始"
     }
   ],
   "workItems.project.agents": [

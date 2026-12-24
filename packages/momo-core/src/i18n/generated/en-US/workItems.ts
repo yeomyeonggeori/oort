@@ -1719,6 +1719,12 @@ export const catalog: MessageCatalog = {
       "value": " · Draft work plan"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "Work items at a time"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1729,6 +1735,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Add a person"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "Can't start work on its own yet"
     }
   ],
   "workItems.project.agents": [
