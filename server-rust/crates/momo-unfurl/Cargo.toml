@@ -20,6 +20,7 @@ rust-version.workspace = true
 momo-db = { path = "../momo-db" }
 momo-outbox = { path = "../momo-outbox" }
 momo-webhook = { path = "../momo-webhook" }
+momo-wire = { path = "../momo-wire" }
 
 async-trait.workspace = true
 bytes.workspace = true

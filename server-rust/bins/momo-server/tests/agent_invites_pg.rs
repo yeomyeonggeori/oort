@@ -2119,6 +2119,207 @@ async fn a_pasted_invite_is_in_no_copy_of_its_message() {
     assert!(shown(&kept, secret) < BY_CHANCE, "{kept}");
 }
 
+/// The address the app copies, and the ways it is written once something encoded or wrapped it.
+fn spellings(made: &Made) -> [String; 4] {
+    let address = format!(
+        "https://oort.example/v1/agent-invites/{}#{}",
+        made.id, made.code
+    );
+    let encoded = |text: &str| {
+        [('%', "%25"), (':', "%3A"), ('/', "%2F"), ('#', "%23")]
+            .iter()
+            .fold(text.to_string(), |text, (mark, hex)| {
+                text.replace(*mark, hex)
+            })
+    };
+    [
+        address.clone(),
+        address.replace('#', "%23"),
+        format!("https://go.example/r?to={}", encoded(&address)),
+        format!("https://go.example/r?to={}", encoded(&encoded(&address))),
+    ]
+}
+
+/// IV-T27. An invite written into a work request (「맡기기」) reaches the agent, the channel's other members and the
+/// audit row masked, as it does in a message that calls the agent. The same request again is still the same run.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_pasted_invite_is_in_no_copy_of_a_work_request() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let reader = w.person("member").await;
+    seat(&w.su, w.ws, w.channel, reader.id, "member").await;
+    let agent = w.invite().await;
+    let credential = w.enter(&agent).await;
+    let made = w.invite().await;
+    let secret = made.code.rsplit('.').next().unwrap();
+    let runs = format!("/channels/{}/agent-runs", w.channel);
+    // Red says which spelling, never the code itself.
+    for (at, invite) in spellings(&made).iter().chain([&made.code]).enumerate() {
+        let ask = json!({
+            "agent_member_id": agent.agent,
+            "client_run_id": Uuid::new_v4(),
+            "input": {"type": "work", "title": format!("초대로 들어가기 {}", made.code),
+                      "brief": format!("이 초대로 들어가 주세요 {invite} 끝")},
+        });
+        let post = || {
+            w.call(
+                reqwest::Method::POST,
+                &w.admin.token,
+                &runs,
+                Some(ask.clone()),
+            )
+        };
+        let (status, _, run) = post().await;
+        assert_eq!(status, 201, "{run}");
+        let (again, _, same) = post().await;
+        assert_eq!((again, &same["id"]), (200, &run["id"]), "{same}");
+        let id = uuid(&run["id"]);
+        let job = w.tool(&credential, "oort_job_start", json!({})).await;
+        let kept = format!(
+            "SELECT (SELECT input::text FROM agent_run WHERE id = '{id}') \
+                 || (SELECT string_agg(detail::text, '') FROM audit_log WHERE run_id = '{id}') \
+                 || (SELECT string_agg(payload::text, '') FROM outbox WHERE payload::text LIKE '%{id}%')"
+        );
+        for (place, copy) in [
+            ("만든 답", run),
+            ("에이전트의 일감", job.clone()),
+            (
+                "실행 상세",
+                w.get(&reader.token, &format!("/agent-runs/{id}")).await.2,
+            ),
+            (
+                "실행 목록",
+                w.get(&reader.token, &format!("{runs}?type=work")).await.2,
+            ),
+            ("표", json!(w.text(&kept).await)),
+        ] {
+            let copy = copy.to_string();
+            assert!(shown(&copy, secret) < BY_CHANCE, "{place}: spelling {at}");
+            assert!(copy.contains("[초대 링크]"), "{place}: {copy}");
+            assert!(copy.contains("들어가"), "{place}: {copy}");
+        }
+        let lease = find(&job, "leaseHandle").expect("a lease");
+        let done = json!({"leaseHandle": lease, "status": "succeeded", "body": "네"});
+        w.tool(&credential, "oort_run_complete", done).await;
+    }
+}
+
+/// Remembers every address it was asked for, and answers with a card.
+struct Asked(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+
+#[async_trait::async_trait]
+impl momo_unfurl::UnfurlHttp for Asked {
+    async fn fetch(
+        &self,
+        url: &str,
+        _kind: momo_unfurl::FetchKind,
+    ) -> Result<momo_unfurl::Fetched, momo_unfurl::FetchError> {
+        self.0.lock().unwrap().push(url.to_string());
+        Ok(momo_unfurl::Fetched {
+            final_url: url.to_string(),
+            content_type: "text/html".into(),
+            body: b"<meta property=\"og:title\" content=\"card\">".to_vec(),
+        })
+    }
+}
+
+/// IV-T27. No link preview takes the code outside, while it is typed or after it is sent, and none keeps it.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_link_preview_never_asks_for_an_address_that_holds_an_invite() {
+    let _guard = test_lock().await;
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let fetcher = std::sync::Arc::new(Asked(asked.clone()));
+    let api = fetcher.clone();
+    let w = World::boot_with(|state| state.with_unfurl_enabled(true).with_unfurl_http(api)).await;
+    run(
+        &w.su,
+        "UPDATE unfurl_job SET status = 'skipped' WHERE status IN ('pending', 'processing')",
+    )
+    .await;
+    let worker = momo_unfurl::UnfurlWorker::new(
+        w.su.clone(),
+        fetcher,
+        momo_unfurl::UnfurlConfig::for_tests(momo_test_support::database_url(), true),
+    );
+    let previews = format!("/channels/{}/unfurl-previews", w.channel);
+    let made = w.invite().await;
+    let secret = made.code.rsplit('.').next().unwrap();
+    for (at, address) in spellings(&made).iter().enumerate() {
+        let plain = format!("https://plain.example/{}", Uuid::new_v4());
+        for (url, asks) in [(address, at == 0), (&plain, true)] {
+            asked.lock().unwrap().clear();
+            let body = Some(json!({"url": url}));
+            let typing = w
+                .call(reqwest::Method::POST, &w.admin.token, &previews, body)
+                .await;
+            assert_eq!(typing.0, if asks { 200 } else { 400 }, "spelling {at}");
+            assert_eq!(
+                asked.lock().unwrap().len(),
+                usize::from(asks),
+                "spelling {at}"
+            );
+            assert!(shown(&asked.lock().unwrap().join(" "), secret) < BY_CHANCE);
+        }
+        asked.lock().unwrap().clear();
+        let said = format!("이 초대예요 {address} 그리고 {plain}");
+        assert_eq!(w.say(&w.admin, w.channel, None, &said).await.0, 201);
+        worker.drain_to_empty().await;
+        let went = asked.lock().unwrap().join(" ");
+        assert!(shown(&went, secret) < BY_CHANCE, "spelling {at}");
+        assert!(went.contains(&plain), "the other link keeps its card");
+        for kept in [
+            "SELECT string_agg(url_key, ' ') FROM unfurl_url_cache",
+            "SELECT string_agg(url_key || source_url, ' ') FROM message_unfurl",
+            "SELECT string_agg(payload::text, ' ') FROM outbox WHERE payload->'data'->>'type' = 'message.unfurl'",
+        ] {
+            let kept = w.text(kept).await.expect("the other card");
+            assert!(shown(&kept, secret) < BY_CHANCE, "spelling {at}");
+        }
+    }
+}
+
+/// Called after it was put out, an invited agent's line says what brings it back (a new invite) and opens no
+/// settings: there is nothing there to reconnect, and a member would find an empty page.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn calling_an_agent_that_was_put_out_asks_for_a_new_invite() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let member = w.person("member").await;
+    seat(&w.su, w.ws, w.channel, member.id, "member").await;
+    let made = w.invite().await;
+    w.enter(&made).await;
+    let evict = format!("/hosted-agent-connections/{}/disconnect", made.connection);
+    assert_eq!(w.post(&w.admin.token, &evict).await.0, 200);
+    for by in [&w.admin, &member] {
+        let ask = format!("@{} 있어요?", made.handle);
+        let (status, asked) = w.say(by, w.channel, None, &ask).await;
+        assert_eq!(status, 201, "{asked}");
+        let line: (String, Value) = sqlx::query_as(
+            "SELECT body, props FROM message WHERE props->>'kind' = 'agent_hosted_skip' \
+                AND props->>'trigger_message_id' = $1",
+        )
+        .bind(asked["id"].as_str().unwrap())
+        .fetch_one(&w.su)
+        .await
+        .expect("one line");
+        assert_eq!(
+            line.0,
+            "뮤즈의 연결이 끊겨 있어서 답하지 못했어요. 다시 부르려면 워크스페이스 관리자가 새로 초대해야 해요."
+        );
+        assert_eq!(line.1["reason"], "hosted_invite_ended");
+        assert!(line.1.get("notice_action").is_none(), "{}", line.1);
+    }
+    let gate = format!(
+        "SELECT count(*) FROM audit_log WHERE workspace_id = '{}' AND action = 'agent.mention.skipped' \
+            AND detail->>'reason' = 'hosted_connection_unavailable'",
+        w.ws
+    );
+    assert_eq!(w.count(&gate).await, 2, "the gate's own word stays");
+}
+
 /// IV-T10. Called, it reads that message and answers; it is never given what came before, and the
 /// tools it can see are this closed list.
 #[tokio::test]
@@ -2451,6 +2652,40 @@ async fn the_notice_list_carries_invite_actions_only_when_asked() {
         assert_eq!(row.get("inviteId"), about.then(|| json!(invite)).as_ref());
         assert_eq!(row.get("channelId"), about.then(|| json!(channel)).as_ref());
     }
+
+    // However many newer notices there are, a second use that waits for its answer is in the page, and the page stays
+    // newest first. Answered, it takes its turn like any other.
+    run(
+        &w.su,
+        &format!(
+            "INSERT INTO audit_log (id, workspace_id, actor_member_id, action) \
+               SELECT gen_random_uuid(), '{ws}', '{by}', 'iv.filler' FROM generate_series(1, 200); \
+             INSERT INTO agent_owner_notification (workspace_id, agent_member_id, recipient_member_id, \
+               actor_member_id, action, audit_log_id, summary_line, created_at) \
+               SELECT '{ws}', '{agent}', '{to}', '{by}', 'profile_changed', id, 'x', now() + interval '1 second' \
+                 FROM audit_log WHERE workspace_id = '{ws}' AND action = 'iv.filler'",
+            ws = w.ws,
+            by = editor.id,
+            agent = made.agent,
+            to = w.admin.id
+        ),
+    )
+    .await;
+    let full = actions("?include=invite&limit=200").await;
+    assert_eq!(full.len(), 200);
+    assert_eq!(full.last().map(String::as_str), Some("invite_reused"));
+    let waiting = format!(
+        "SELECT id::text FROM agent_owner_notification WHERE action = 'invite_reused' \
+            AND agent_member_id = '{}'",
+        made.agent
+    );
+    let read = format!(
+        "/agent-owner-notifications/{}/read",
+        w.text(&waiting).await.unwrap()
+    );
+    assert_eq!(w.post(&w.admin.token, &read).await.0, 204);
+    let full = actions("?include=invite&limit=200").await;
+    assert!(!full.contains(&"invite_reused".to_string()));
 }
 
 /// IV-T20 (읽음). A notice is read by its recipient alone, in the app, and written once; their other
