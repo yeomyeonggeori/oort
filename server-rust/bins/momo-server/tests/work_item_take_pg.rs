@@ -7,15 +7,19 @@
 //! | `each_condition_alone_refuses_a_take` | D8's six, one missing at a time, and nothing written | the matching arm of `judge` · `work_connection` · `enter` |
 //! | `the_line_is_the_owners_own` | priority → milestone → number; what someone else gave waits for its assignee | the `ORDER BY` and `assignee_accepted_at` of `next_in_line_in_tx` |
 //! | `every_way_out_kills_the_token` | take-over, release, reassignment, another taker, cancel, move, leaving, removal, suspension, guest, 「쓰지 않기」 — and coming back revives nothing | `Check::HandOff` · `let_go_for_member_in_tx` · the release in `remove_member` |
+//! | `whatever_lets_go_of_a_step_is_told_to_its_people_alone` | another taker in the flow and every other way out: a frame per let-go item to the people of the project, ids and number only; none to an admin outside it, a guest, an agent or a room, and none for what stays held (#8202) | the released items in `update_stage_in_tx` |
 //! | `handing_on_ends_one_step` | what a hand-over asks again, what it may not do, and whose turn it says | `judge` · `names_only_links` · `now_in_tx` |
 //! | `three_returns_stop_it` | the same two stages, three times; then the assignee says | `returns_in_tx` |
 //! | `a_request_happens_once` | same key once, a new token only while the hold is the one it gave | `earlier_in_tx` · `hold_again_in_tx` |
 //! | `an_answer_asked_for_again_brings_no_unaccepted_words` | a retry without a number, or of a hand-over, after someone else rewrote the item | `accepted_by_assignee_in_tx` |
+//! | `the_same_words_sent_twice_are_not_called_lost` | a second hand-over with the spent token and a key of its own speaks for itself only, and the first key tells what happened (#8202) | `TOKEN_IS_OVER` |
+//! | `by_hand_is_a_fact_until_a_tool_had_the_stage` | moved there by the assignee's own hand: by hand; taken and let go of, by 「놓기」 or by another taker in the flow: not any more, though the open step looks the same; moved by a lead, out of a tool's hands or handed on: never. The assignee is there or gone. The item, both lists and a hand say the same (#8202) | `by_hand` · `assignee_available` in `load_flow_views_in_tx` |
 //! | `let_go_before_any_stage_it_is_planned_again` | release, another assignee and another taker put an item nobody got past the first stage back to 예정; past one it stays 진행 중 | the status in `release_in_tx` |
 //! | `nobody_else_learns_the_token_or_the_time` | responses, audit and frames; which tool held it is its owner's to read | `step_dto` · `record_in_tx` |
 //! | `the_notes_come_apart_from_the_work` | author and source on each, a redacted one without words; neither tool in the call list | `work_in_tx` · the `name` CHECK of migration 266 |
 //! | `a_proposal_names_what_it_waits_for` | needs at creation, their numbers in the list | `checked_start` · `load_flow_views_in_tx` |
 //! | `the_database_keeps_the_requests` | RLS, no rewriting, no deleting | migration 326 |
+//! | `a_return_leaves_with_the_tool_that_takes_it` (#8202, ADR-0236 증보 `#work-arrivals` 가10의 5-2 · 6) | an item worked on by its number and never accepted shows its return and the reason; the return goes while a tool holds it and comes back when the tool lets go; a tool's own return is none | `holder_member_id` in `STEP_BEFORE` · `b.actor` in `came_back` (`routes/inbox.rs`) |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
 //! migration and `bootstrap_roles.sql`):
@@ -451,6 +455,45 @@ impl Stage {
         let path = format!("{item}/assignee");
         self.ok(&self.lead, Method::PUT, &path, json!({"memberId": to}))
             .await;
+    }
+
+    /// Which item was told to which channel since `before` frames, each once per frame, in order. A frame is ids and
+    /// a number: neither what the work is nor when.
+    async fn told(&self, before: usize) -> Vec<(i64, String)> {
+        let mut told = Vec::new();
+        for frame in self.frames().await.split_off(before) {
+            let keys = |value: &Value| {
+                let object = value.as_object().expect("an object");
+                object.keys().cloned().collect::<Vec<_>>()
+            };
+            let data = &frame["data"];
+            assert_eq!(keys(data), ["payload", "type", "v"], "no time: {frame}");
+            assert_eq!(data["type"], "work_item.changed");
+            assert_eq!(
+                keys(&data["payload"]),
+                ["project_id", "work_item_id", "work_item_number"]
+            );
+            told.push((
+                data["payload"]["work_item_number"]
+                    .as_i64()
+                    .expect("number"),
+                frame["channel"].as_str().expect("channel").to_string(),
+            ));
+        }
+        told.sort();
+        told
+    }
+
+    /// The work-item frames of this workspace, oldest first.
+    async fn frames(&self) -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT payload FROM outbox \
+              WHERE workspace_id = $1 AND payload #>> '{data,type}' LIKE 'work_item.%' ORDER BY id",
+        )
+        .bind(self.ws)
+        .fetch_all(&self.su)
+        .await
+        .expect("frames")
     }
 
     async fn role(&self, who: Uuid, role: &str) {
@@ -922,6 +965,11 @@ async fn every_way_out_kills_the_token() {
             (409, "work_item_step_closed"),
             "{why}: {answer}"
         );
+        let said = answer["error"]["message"].as_str().expect("message");
+        for part in ["did not save its note", "take the work item again"] {
+            assert!(said.contains(part), "{why}: {said}");
+        }
+        assert!(!answer.to_string().contains("끝냈어요"), "{why}: {answer}");
     };
 
     // Another session of mine, only when it says so.
@@ -1099,6 +1147,154 @@ async fn every_way_out_kills_the_token() {
     let path = format!("/members/{}", third.id);
     s.ok(&s.owner, Method::DELETE, &path, Value::Null).await;
     hashes("removed from the workspace").await;
+
+    // Every hand-over above was refused, and the note it carried is nowhere.
+    let kept: String = sqlx::query_scalar(
+        "SELECT concat((SELECT string_agg(t::text, '') FROM work_item_step t WHERE t.workspace_id = $1), \
+                       (SELECT string_agg(t::text, '') FROM work_item_step_request t WHERE t.workspace_id = $1), \
+                       (SELECT string_agg(t::text, '') FROM audit_log t WHERE t.workspace_id = $1), \
+                       (SELECT string_agg(t::text, '') FROM outbox t WHERE t.workspace_id = $1))",
+    )
+    .bind(s.ws)
+    .fetch_one(&s.su)
+    .await
+    .expect("rows");
+    assert!(kept.contains("work_item.step_taken") && !kept.contains("끝냈어요"));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn whatever_lets_go_of_a_step_is_told_to_its_people_alone() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    let stages = s.stages(&project).await;
+    s.set_project(&project, json!({"maxActiveSteps": 10})).await;
+    // In the project, and told nothing: a guest and an agent. Outside it: `s.owner`, who runs the workspace.
+    let guest = self::person(&s.su, &s.http, &s.base, s.ws, "member").await;
+    s.add(&s.lead, &project, guest.id).await;
+    s.role(guest.id, "guest").await;
+    let agent = seed_member(&s.su, s.ws, "agent", "member").await;
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url, max_concurrent_runs, \
+                            max_run_steps, owner_human_id) \
+         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', 2, 50, $3)",
+    )
+    .bind(agent)
+    .bind(s.ws)
+    .bind(s.lead.id)
+    .execute(&s.su)
+    .await
+    .expect("seed agent");
+    s.add(&s.lead, &project, agent).await;
+    let to = |items: &[&String], people: &[Uuid]| {
+        let mut all = Vec::new();
+        for item in items {
+            for id in people {
+                let channel = format!("user:read-state#{}", id.to_string().to_uppercase());
+                all.push((number(item), channel));
+            }
+        }
+        all.sort();
+        all
+    };
+    let team = [s.lead.id, s.member.id];
+
+    // The flow gives the stage to another taker. Two let go of; not one that waits there, one with a taker of its own
+    // for the stage, or one held at the next.
+    let card = s.claude(&s.member, &project).await;
+    let past = s.item(&s.member, &project, "다음 단계").await;
+    let token = s.taken(&card, &past).await;
+    s.hand_on(&card, &past, &token).await;
+    let own = s.item(&s.member, &project, "따로 정한 일").await;
+    let choice = format!("{own}/stages/{}", stages[0]);
+    let any = json!({"handler": {"kind": "any"}});
+    s.ok(&s.member, Method::PUT, &choice, any).await;
+    let (one, two) = (
+        s.item(&s.member, &project, "쥔 일").await,
+        s.item(&s.member, &project, "또 쥔 일").await,
+    );
+    s.item(&s.member, &project, "기다리는 일").await;
+    for item in [&own, &one, &two] {
+        s.taken(&card, item).await;
+    }
+    let held = async |item: &str| s.read(&s.member, item).await["flow"]["held"].take();
+    if held(&past).await == false {
+        s.taken(&card, &past).await;
+    }
+    let before = s.frames().await.len();
+    let codex = json!({"kind": "connection", "ownerMemberId": s.member.id, "tool": "codex"});
+    s.handler(&project, &stages[0], codex.clone()).await;
+    assert_eq!(s.told(before).await, to(&[&one, &two], &team), "the flow");
+    for (item, want) in [(&one, false), (&two, false), (&own, true), (&past, true)] {
+        assert_eq!(held(item).await, want, "{item}");
+    }
+    // Nobody holds anything there now: a change lets go of nothing and says nothing.
+    let before = s.frames().await.len();
+    s.handler(&project, &stages[0], json!({"kind": "any"}))
+        .await;
+    assert_eq!(s.told(before).await, []);
+
+    // Every other way out, one item at a time, each held by a person who came for it.
+    let mut people = team.to_vec();
+    for way in [
+        "assignee",
+        "release",
+        "own taker",
+        "blocked",
+        "out of the project",
+        "guest",
+        "suspended",
+        "left the workspace",
+        "removed from the workspace",
+    ] {
+        let third = self::person(&s.su, &s.http, &s.base, s.ws, "member").await;
+        s.add(&s.lead, &project, third.id).await;
+        let item = s.item(&third, &project, way).await;
+        let card = s.claude(&third, &project).await;
+        s.taken(&card, &item).await;
+        let count = s.held().await;
+        let before = s.frames().await.len();
+        let seat = format!("{project}/members/{}", third.id);
+        let member = format!("/members/{}", third.id);
+        match way {
+            "assignee" => s.assign(&item, s.lead.id).await,
+            "release" => {
+                let step = s.read(&third, &item).await["flow"]["stepId"].take();
+                let path = format!("{item}/steps/{}/release", step.as_str().expect("step"));
+                s.ok(&third, Method::POST, &path, Value::Null).await;
+            }
+            "own taker" => {
+                let path = format!("{item}/stages/{}", stages[0]);
+                let body = json!({"handler": codex});
+                s.ok(&third, Method::PUT, &path, body).await;
+            }
+            "blocked" => {
+                let body = json!({"connectionsBlocked": true});
+                s.ok(&s.lead, Method::PATCH, &seat, body).await;
+            }
+            "out of the project" => {
+                s.ok(&s.lead, Method::DELETE, &seat, Value::Null).await;
+            }
+            "guest" => s.role(third.id, "guest").await,
+            "suspended" => {
+                let path = format!("{member}/suspend");
+                s.ok(&s.owner, Method::POST, &path, Value::Null).await;
+            }
+            "left the workspace" => {
+                s.ok(&third, Method::DELETE, "/members/me", Value::Null)
+                    .await;
+            }
+            _ => {
+                s.ok(&s.owner, Method::DELETE, &member, Value::Null).await;
+            }
+        }
+        // Whoever it was that went sees the project no more.
+        if ["assignee", "release", "own taker", "blocked"].contains(&way) {
+            people.push(third.id);
+        }
+        assert_eq!(s.held().await, count - 1, "{way}: let go of");
+        assert_eq!(s.told(before).await, to(&[&item], &people), "{way}");
+    }
 }
 
 #[tokio::test]
@@ -1244,6 +1440,155 @@ async fn handing_on_ends_one_step() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn the_same_words_sent_twice_are_not_called_lost() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    let card = s.claude(&s.member, &project).await;
+    let item = s.item(&s.member, &project, "두 번 보낸 넘기기").await;
+    let token = s.taken(&card, &item).await;
+    // One place, so that the answer brings no next job and the item stands where the first hand-over put it.
+    s.set_project(&project, json!({"paused": true})).await;
+    let first = fresh();
+    let send = |key: &str| json!({"done": "저장된 쪽지", "clientRequestId": key});
+    let (status, answer) = s.hand(&card, &item, &token, send(&first)).await;
+    assert_eq!(status, 200, "{answer}");
+
+    let (status, answer) = s.hand(&card, &item, &token, send(&fresh())).await;
+    assert_eq!(
+        (status, code(&answer)),
+        (409, "work_item_step_closed"),
+        "{answer}"
+    );
+    let said = answer["error"]["message"].as_str().expect("message");
+    for part in [
+        "this request handed nothing on and did not save its note",
+        "an earlier hand-off of this stage got no answer it may have gone through",
+        "its own clientRequestId",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    // It had been saved, once, and the first key says so.
+    let kept: i64 = s
+        .one("SELECT count(*) FROM work_item_step WHERE workspace_id = $1 AND note_done = '저장된 쪽지'")
+        .await;
+    assert_eq!(kept, 1);
+    let (status, answer) = s.hand(&card, &item, &token, send(&first)).await;
+    assert_eq!(
+        (status, &answer["finished"]["outcome"]),
+        (200, &json!("handed_on")),
+        "{answer}"
+    );
+}
+
+/// `[byHand, assigneeAvailable]`, the same in every answer that tells where the item stands.
+async fn told(s: &Stage, project: &str, item: &str) -> [Value; 2] {
+    let of = |found: &Value| ["byHand", "assigneeAvailable"].map(|key| found["flow"][key].clone());
+    let one = of(&s.read(&s.lead, item).await);
+    let team = format!("/work-items?view=team&project={}", id_of(project));
+    for (who, list) in [
+        (&s.lead, team.as_str()),
+        (&s.member, "/work-items?view=mine_or_confirm"),
+    ] {
+        let (_, page) = s.call(who, Method::GET, list, Value::Null).await;
+        let rows = page["workItems"].as_array();
+        let row = rows.and_then(|rows| rows.iter().find(|row| row["number"] == number(item)));
+        // Its assignee reads it as long as they are there.
+        if who.id == s.lead.id || one[1] == true && one[0] == true {
+            assert_eq!(of(row.expect("a row")), one, "{list}");
+        }
+    }
+    one
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn by_hand_is_a_fact_until_a_tool_had_the_stage() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    let stages = s.stages(&project).await;
+    s.set_project(&project, json!({"maxActiveSteps": 10})).await;
+    let card = s.claude(&s.member, &project).await;
+    let yes = [json!(true), json!(true)];
+    let no = [json!(false), json!(true)];
+    let to = async |who: &Person, item: &str, at: usize| {
+        let body = json!({"stageId": stages[at]});
+        s.ok(who, Method::POST, &format!("{item}/move"), body).await["workItem"]["flow"].take()
+    };
+    let let_go = async |item: &str| {
+        let step = s.read(&s.member, item).await["flow"]["stepId"].take();
+        let path = format!("{item}/steps/{}/release", step.as_str().expect("step"));
+        s.ok(&s.member, Method::POST, &path, Value::Null).await;
+    };
+
+    let item = s.item(&s.member, &project, "손으로 하는 일").await;
+    assert_eq!(told(&s, &project, &item).await, no, "waits for a tool");
+    let answer = to(&s.member, &item, 1).await;
+    assert_eq!(answer["byHand"], true, "the answer to the hand: {answer}");
+    assert_eq!(told(&s, &project, &item).await, yes, "by hand");
+    let stood = s.read(&s.member, &item).await["flow"].take();
+
+    // Taken and let go of: what is open looks as it did, and another tool may take it.
+    s.taken(&card, &item).await;
+    assert_eq!(told(&s, &project, &item).await, no, "held");
+    let_go(&item).await;
+    assert_eq!(told(&s, &project, &item).await, no, "let go of");
+    let mut now = s.read(&s.member, &item).await["flow"].take();
+    now["byHand"] = json!(true);
+    assert_eq!(now, stood, "and nothing else tells the two apart");
+    to(&s.member, &item, 2).await;
+    assert_eq!(told(&s, &project, &item).await, yes, "by hand again");
+
+    // The same when the flow gives the stage to another taker.
+    s.taken(&card, &item).await;
+    let codex = json!({"kind": "connection", "ownerMemberId": s.member.id, "tool": "codex"});
+    s.handler(&project, &stages[2], codex).await;
+    assert_eq!(s.read(&s.member, &item).await["flow"]["held"], false);
+    assert_eq!(told(&s, &project, &item).await, no, "another taker");
+    s.handler(&project, &stages[2], json!({"kind": "any"}))
+        .await;
+
+    // Taken over is taken.
+    to(&s.member, &item, 1).await;
+    s.taken(&card, &item).await;
+    let over = json!({"number": number(&item), "takeover": true});
+    assert_eq!(s.take(&card, over).await.0, 200);
+    let_go(&item).await;
+    assert_eq!(told(&s, &project, &item).await, no, "taken over");
+
+    // Not theirs: a lead moved it, it came out of a tool's hands, or a tool handed it on.
+    let item = s.item(&s.member, &project, "남이 옮긴 일").await;
+    to(&s.lead, &item, 1).await;
+    assert_eq!(told(&s, &project, &item).await, no, "moved by a lead");
+    s.taken(&card, &item).await;
+    to(&s.member, &item, 2).await;
+    assert_eq!(told(&s, &project, &item).await, no, "out of a tool's hands");
+    let item = s.item(&s.member, &project, "도구가 넘긴 일").await;
+    let token = s.taken(&card, &item).await;
+    s.set_project(&project, json!({"paused": true})).await;
+    s.hand_on(&card, &item, &token).await;
+    s.set_project(&project, json!({"paused": false})).await;
+    assert_eq!(told(&s, &project, &item).await, no, "handed on");
+
+    // Given to someone who has not taken it on, and then to someone who is gone.
+    let item = s.item(&s.member, &project, "담당이 바뀐 일").await;
+    to(&s.member, &item, 1).await;
+    assert_eq!(told(&s, &project, &item).await, yes);
+    s.assign(&item, s.lead.id).await;
+    assert_eq!(told(&s, &project, &item).await, no, "another assignee");
+    s.assign(&item, s.member.id).await;
+    assert_eq!(told(&s, &project, &item).await, no, "not taken on");
+    let seat = format!("{project}/members/{}", s.member.id);
+    s.ok(&s.lead, Method::DELETE, &seat, Value::Null).await;
+    let gone = [json!(false), json!(false)];
+    assert_eq!(told(&s, &project, &item).await, gone, "out of the project");
+    s.add(&s.lead, &project, s.member.id).await;
+    assert_eq!(told(&s, &project, &item).await, no, "in again");
+    s.role(s.member.id, "guest").await;
+    assert_eq!(told(&s, &project, &item).await, gone, "a guest");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn three_returns_stop_it() {
     let s = Stage::new().await;
     let project = s.staffed().await;
@@ -1283,6 +1628,7 @@ async fn three_returns_stop_it() {
             continue;
         }
         assert_eq!(halt().await, "returns", "round {round}");
+        assert_eq!(s.came(&s.member, &item).await, None, "a tool's return");
         assert_eq!(answer["turn"], "person", "{answer}");
         assert_eq!(
             answer["finished"]["now"]["waitsForMemberId"],
@@ -1679,6 +2025,25 @@ async fn the_notes_come_apart_from_the_work() {
         (&json!(true), &json!("work_item_held")),
         "{held}"
     );
+    // Let go of meanwhile: the tool's answer says what a hand-over by hand is told, and not the words.
+    let step = s.read(&s.member, &item).await["flow"]["stepId"].take();
+    let path = format!("{item}/steps/{}/release", step.as_str().expect("step"));
+    s.ok(&s.member, Method::POST, &path, Value::Null).await;
+    let late = json!({"number": number(&item), "token": token, "done": "늦은 쪽지", "clientRequestId": fresh()});
+    let gone = mcp("oort_me_work_hand_off", late).await;
+    let error = &gone["structuredContent"]["error"];
+    assert_eq!(
+        (&gone["isError"], &error["code"]),
+        (&json!(true), &json!("work_item_step_closed")),
+        "{gone}"
+    );
+    let said = error["message"].as_str().expect("message");
+    assert!(
+        said.contains("did not save its note") && said.contains("take the work item again"),
+        "{said}"
+    );
+    assert!(!gone.to_string().contains("늦은 쪽지"), "{gone}");
+    let token = s.taken(&card, &item).await;
     let (_, _) = s.hand_on(&card, &item, &token).await;
 
     let mut page = s
@@ -1709,8 +2074,8 @@ async fn the_notes_come_apart_from_the_work() {
     );
     assert!(!answer.to_string().contains("비밀 값"), "{answer}");
 
-    // The list of a connection's calls is an admin's to read, with times: neither tool is in it. Reading and writing
-    // work is, like every other call (#7453: the table refused these names until 334).
+    // The list of a connection's calls is an admin's to read, though not when they were (#8202): neither tool is in
+    // it. Reading and writing work is, like every other call (#7453: the table refused these names until 334).
     mcp("oort_me_whoami", json!({})).await;
     let read = mcp("oort_me_work_get", json!({"number": number(&item)})).await;
     assert_ne!(read["isError"], json!(true), "{read}");
@@ -1875,4 +2240,110 @@ async fn the_database_keeps_the_requests() {
     // The scope never stands alone.
     let alone = format!("UPDATE token SET scopes = ARRAY['dev:identity', 'dev:work:report'] WHERE {of} AND kind = 'dev'");
     assert_eq!(s.sql_code(&alone).await, "23514");
+}
+
+impl Stage {
+    /// The row of `item` among what came to `who` (ADR-0236 증보 #work-arrivals): its kind and reason, and whether
+    /// there is something to accept.
+    async fn came(&self, who: &Person, item: &str) -> Option<(Value, Value, bool)> {
+        let page = self.ok(who, Method::GET, "/inbox", Value::Null).await;
+        let rows = page["workArrivalsPending"].as_array().into_iter().flatten();
+        let mut rows = rows.filter(|row| row["number"] == number(item));
+        let row = rows.next()?;
+        assert!(rows.next().is_none(), "one row: {page}");
+        let accepts = row.get("hasDescription").is_some();
+        Some((row["kind"].clone(), row["reason"].clone(), accepts))
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_return_leaves_with_the_tool_that_takes_it() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    s.add(&s.lead, &project, s.owner.id).await;
+    let stages = s.stages(&project).await;
+    let to_lead = json!({"kind": "person", "memberId": s.lead.id});
+    s.handler(&project, &stages[3], to_lead).await;
+    let card = s.claude(&s.member, &project).await;
+    let assigned = Some((json!("assigned"), Value::Null, true));
+    let returned = |accepts| Some((json!("returned"), json!("금액이 달라요"), accepts));
+    let step = async |item: &str| -> String {
+        let now = s.read(&s.member, item).await;
+        now["flow"]["stepId"].as_str().expect("a step").to_string()
+    };
+    let send_back = async |item: &str| {
+        let body =
+            json!({"stepId": step(item).await, "decision": "return", "reason": "금액이 달라요"});
+        s.ok(&s.lead, Method::POST, &format!("{item}/confirm"), body)
+            .await;
+    };
+    let let_go = async |item: &str| {
+        let path = format!("{item}/steps/{}/release", step(item).await);
+        s.ok(&s.member, Method::POST, &path, Value::Null).await;
+    };
+
+    // Given by the lead and never accepted, it is worked on by its number.
+    let item = s.item(&s.lead, &project, "안내문 쓰기").await;
+    s.assign(&item, s.member.id).await;
+    for _ in 0..3 {
+        let token = s.taken(&card, &item).await;
+        assert_eq!(s.came(&s.member, &item).await, assigned, "a tool has it");
+        assert_eq!(s.hand_on(&card, &item, &token).await.0, 200);
+    }
+    send_back(&item).await;
+    assert_eq!(
+        s.came(&s.member, &item).await,
+        returned(true),
+        "why comes first"
+    );
+    s.taken(&card, &item).await;
+    assert_eq!(s.came(&s.member, &item).await, assigned, "being redone");
+    let_go(&item).await;
+    assert_eq!(s.came(&s.member, &item).await, returned(true));
+
+    let words = s.read(&s.member, &item).await["flow"]["textVersion"].take();
+    let accept = format!("{item}/assignee/accept");
+    s.ok(
+        &s.member,
+        Method::POST,
+        &accept,
+        json!({"textVersion": words}),
+    )
+    .await;
+    assert_eq!(s.came(&s.member, &item).await, returned(false));
+    s.taken(&card, &item).await;
+    assert_eq!(s.came(&s.member, &item).await, None, "a tool redoes it");
+    let_go(&item).await;
+    assert_eq!(
+        s.came(&s.member, &item).await,
+        returned(false),
+        "not redone"
+    );
+    let token = s.taken(&card, &item).await;
+    assert_eq!(s.hand_on(&card, &item, &token).await.0, 200);
+    assert_eq!(
+        s.came(&s.member, &item).await,
+        None,
+        "it waits for the lead"
+    );
+
+    // What a tool sent back is not a person's return, whoever has the item then.
+    send_back(&item).await;
+    let token = s.taken(&card, &item).await;
+    let back = json!({"returnToStageId": stages[0], "reason": "시험이 깨져요"});
+    assert_eq!(s.hand(&card, &item, &token, back).await.0, 200);
+    let_go(&item).await;
+    assert_eq!(s.came(&s.member, &item).await, None);
+    s.assign(&item, s.owner.id).await;
+    assert_eq!(s.came(&s.owner, &item).await, assigned);
+    let words = s.read(&s.owner, &item).await["flow"]["textVersion"].take();
+    s.ok(
+        &s.owner,
+        Method::POST,
+        &accept,
+        json!({"textVersion": words}),
+    )
+    .await;
+    assert_eq!(s.came(&s.owner, &item).await, None);
 }

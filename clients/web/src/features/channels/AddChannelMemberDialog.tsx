@@ -53,7 +53,7 @@ import {
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { ChannelAgentInviteTab } from "./ChannelAgentInviteTab";
 import { AgentConnectGuideDialog } from "@/features/hostedAgents/AgentConnectGuideDialog";
-import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
+import { HostedAgentWizard } from "@/features/hostedAgents/LazyHostedAgentWizard";
 import { AgentInviteDialog, type AgentInviteLaunch } from "@/features/hostedAgents/AgentInviteDialog";
 import { AgentInviteSection } from "@/features/hostedAgents/AgentInviteSection";
 import { hostedWorkspaceQuery } from "@/features/hostedAgents/hostedCredentialScope";
@@ -745,6 +745,8 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     if (!target) return;
     openSeqRef.current += 1;
     const current = target;
+    // 안내에서 고르면 바로 연결 창이 서게, 안내를 여는 동안 받아 둔다.
+    void HostedAgentWizard.preload();
     setTarget(null);
     setGuideTarget(current);
   }, [target]);

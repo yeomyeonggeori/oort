@@ -8,7 +8,7 @@
 //!
 //! * **the marker** — the message is written with [`props`] (`{"kind": "team_ai_invite_link"}`,
 //!   no link in it). A projection that feeds a *model* ([`crate::context_message_body`], the helper's
-//!   read tools) replaces the message by [`PLACEHOLDER`]; a notification surface reads
+//!   read tools) replaces the whole message by [`PLACEHOLDER`]; a notification surface reads
 //!   `props.preview` ([`PREVIEW`]) instead of the body;
 //! * **the quiet line** — [`props`] also carries `announce: true`, the server-owned key the push
 //!   judgment reads first (`momo_push` judgment: a quiet line pushes **nobody**). Without it a DM's
@@ -16,21 +16,23 @@
 //!   `props.preview` prints the whole body — the link — on a lock screen (the r1 security review of
 //!   #4965, Medium-1). The people in the conversation still see the link where it was posted;
 //!   it just never rides a push. No client reads `props.announce`, so nothing is drawn differently;
-//! * **the shape** — [`mask_links`] replaces any whitespace-delimited token that looks like a join
-//!   link (`…join?code=…`) by [`PLACEHOLDER`], marker or not. The helper's read tools run it on
-//!   everything they return, so a link a person pasted, or one whose message was never marked,
-//!   does not ride to the team key's provider either (B13-I2). Every **shortened or carried-away
-//!   copy** of a body runs it too, before the cut: the inbox and search previews, a quoted line, a
-//!   pin entry, a reference card, a channel read before joining, an outgoing webhook, the pin card
-//!   and a run's summary. The one place the link stays is the message itself, read by a person
-//!   in the conversation it was posted in ([`for_model`] is that same page for an agent or a tool).
+//! * **the shape** — [`mask_links`] replaces any whitespace-delimited token that holds a join link
+//!   (`…join?code=…`) or an oort credential envelope (an agent's invite, `…#momo_ainv_v1.…` or the
+//!   code alone, #8079) by [`PLACEHOLDER`], marker or not. Everything a model reads runs it — the
+//!   job payload, the history page of an agent or a tool ([`for_model`]), the helper's tools — so
+//!   an invite a person pasted rides to no provider either (B13-I2). Every **shortened or
+//!   carried-away copy** of a body runs it too, before the cut: the inbox and search previews, a
+//!   quoted line, a pin entry, a reference card, a channel read before joining, an outgoing webhook,
+//!   the pin card, a run's prompt and summary, a work item's title. The one place it stays is the
+//!   message itself, read by a person in the conversation it was posted in (the full list:
+//!   ADR-0162 증보 18 「가리는 자리」).
 //!
 //! The message body is **line 1: [`PREVIEW`], line 2: the link**. A banner that shows only the first
 //! line of a body (`packages/momo-core` `notificationBody`) shows the sentence and never the link.
 
 use std::borrow::Cow;
 
-pub use momo_wire::invite_link::{mask_links, mask_links_at, PLACEHOLDER};
+pub use momo_wire::invite_link::{mask_links, mask_links_at, mask_links_in, PLACEHOLDER};
 use serde_json::{json, Value};
 
 /// `message.props.kind` of the helper's invite-link message.
@@ -67,12 +69,13 @@ pub fn mask_body(body: Option<String>) -> Option<String> {
 }
 
 /// A message's body as an agent or a tool may read it on a history page: the marked message says that
-/// a link was posted and never what it was — the rule of [`crate::context_message_body`].
+/// a link was posted and never what it was — the rule of [`crate::context_message_body`] — and any
+/// other is [`mask_body`]'s.
 pub fn for_model(body: Option<String>, props: &Value) -> Option<String> {
     if body.is_some() && is_marked(props) {
         return Some(PLACEHOLDER.to_string());
     }
-    body
+    mask_body(body)
 }
 
 #[cfg(test)]
@@ -101,10 +104,16 @@ mod tests {
     }
 
     #[test]
-    fn a_model_reads_the_marked_message_as_a_placeholder_and_any_other_as_it_is() {
-        let read = |props: &Value| for_model(Some(body(LINK)), props);
-        assert_eq!(read(&props()), Some(PLACEHOLDER.to_string()));
-        assert_eq!(read(&json!({})), Some(body(LINK)));
+    fn a_model_reads_no_invite_whether_its_message_is_marked_or_not() {
+        let read = |text: String, props: &Value| for_model(Some(text), props);
+        assert_eq!(read(body(LINK), &props()), Some(PLACEHOLDER.to_string()));
+        assert_eq!(read(body(LINK), &json!({})), Some(body(PLACEHOLDER)));
+        let agent_invite = format!("momo_ainv_v1.{}.{}", uuid::Uuid::nil(), "s".repeat(43));
+        assert_eq!(
+            read(format!("{agent_invite} 써요"), &json!({})),
+            Some(format!("{PLACEHOLDER} 써요"))
+        );
+        assert_eq!(read("그대로".into(), &json!({})), Some("그대로".into()));
         assert_eq!(for_model(None, &props()), None);
         assert_eq!(mask_body(Some("그대로".into())), Some("그대로".into()));
         assert_eq!(mask_body(None), None);

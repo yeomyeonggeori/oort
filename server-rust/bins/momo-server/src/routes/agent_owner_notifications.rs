@@ -1,7 +1,8 @@
 //! 개인 에이전트 관리자 멈춤 · 내보내기 주인 알림 (#6651, ADR-0229 D1-3 · R06).
 //!
 //! ```text
-//! GET /v1/workspaces/{ws}/agent-owner-notifications?agentMemberId=&limit=&include= → 200 {notifications}
+//! GET  /v1/workspaces/{ws}/agent-owner-notifications?agentMemberId=&limit=&include= → 200 {notifications}
+//! POST /v1/workspaces/{ws}/agent-owner-notifications/{id}/read                      → 204
 //! ```
 //!
 //! ## 불변식과 보안 경계
@@ -21,8 +22,12 @@
 //! * **본인 전용 읽기.**
 //!   `GET .../agent-owner-notifications`는 요청자(`principal.member_id`)를 수신자로 고정 바인딩한다.
 //!   다른 사람의 알림은 관리자·팀원·다른 공간 누구에게도 반환되지 않는다.
+//! * **읽음은 본인만, 처음 한 번만(#8079, ADR-0162 증보 18 IV7).**
+//!   `POST .../{id}/read`도 요청자를 수신자로 묶는다. 남의 것과 없는 것은 같은 404다. 처음 적은 시각은
+//!   바뀌지 않고, 그때만 같은 개인 채널에 같은 프레임(번호만)을 한 번 더 내 다른 기기가 목록을 다시 읽게 한다.
 
 use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
 use momo_agent::approval::is_active_human_member_in_tx;
@@ -91,6 +96,12 @@ impl OwnerNoticeAction {
     /// The actions an app gets only when it asks (`include=invite`): the apps already installed
     /// drop the whole list on an action they do not know.
     pub const ON_REQUEST: [Self; 2] = [Self::InviteEntered, Self::InviteReused];
+
+    fn from_db_label(label: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|action| action.as_db_label() == label)
+    }
 
     pub const fn as_db_label(self) -> &'static str {
         match self {
@@ -501,6 +512,7 @@ pub async fn record_team_agent_owner_notification_in_tx(
     if let Some(notification_id) = inserted {
         emit_owner_notification_frame_in_tx(
             conn,
+            NoticeFrame::Made,
             workspace_id,
             notification_id,
             agent_member_id,
@@ -559,10 +571,19 @@ pub async fn resolve_owner_notification_target_in_tx(
     })
 }
 
+/// When a notice's frame goes out: once when it is made, once when its recipient has read it. The two carry the same
+/// ids and differ in the idempotency key, without which the relay would drop the second as a repeat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeFrame {
+    Made,
+    Read,
+}
+
 /// Thin realtime broadcast payload sent to the owner's personal channel.
 /// Carries IDs and action kind only: zero free-text or settings payload.
 #[allow(clippy::too_many_arguments)]
 pub fn owner_notification_broadcast_payload(
+    moment: NoticeFrame,
     workspace_id: Uuid,
     notification_id: Uuid,
     agent_member_id: Uuid,
@@ -586,9 +607,13 @@ pub fn owner_notification_broadcast_payload(
             "audit_log_id": audit_log_id.to_string(),
         },
     });
+    let suffix = match moment {
+        NoticeFrame::Made => "",
+        NoticeFrame::Read => ":read",
+    };
     let envelope = BroadcastPayload {
         idempotency_key: Some(format!(
-            "{channel}:agent_owner_notice:{audit_log_id}:{recipient_member_id}"
+            "{channel}:agent_owner_notice:{audit_log_id}:{recipient_member_id}{suffix}"
         )),
         channel,
         data,
@@ -600,6 +625,7 @@ pub fn owner_notification_broadcast_payload(
 #[allow(clippy::too_many_arguments)]
 async fn emit_owner_notification_frame_in_tx(
     conn: &mut PgConnection,
+    moment: NoticeFrame,
     workspace_id: Uuid,
     notification_id: Uuid,
     agent_member_id: Uuid,
@@ -609,6 +635,7 @@ async fn emit_owner_notification_frame_in_tx(
     audit_log_id: Uuid,
 ) -> Result<(), DbError> {
     let payload = owner_notification_broadcast_payload(
+        moment,
         workspace_id,
         notification_id,
         agent_member_id,
@@ -662,6 +689,7 @@ async fn insert_and_emit_owner_notification_in_tx(
     if let Some(notification_id) = inserted {
         emit_owner_notification_frame_in_tx(
             conn,
+            NoticeFrame::Made,
             workspace_id,
             notification_id,
             agent_member_id,
@@ -808,6 +836,36 @@ fn clamp_limit(raw: Option<i64>) -> i64 {
         .clamp(1, MAX_OWNER_NOTIFICATION_LIMIT)
 }
 
+/// The workspace, for a caller who may receive notices at all: a person in their own app session.
+fn recipients_workspace(
+    principal: &Principal,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    workspace: &str,
+) -> Result<Uuid, ApiError> {
+    require_human(principal, "agent owner notifications are for human members")?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "agent owner notifications require a full person session",
+        ));
+    }
+    workspace_scope(workspace, principal)
+}
+
+/// The caller's role here, for an active person of the workspace.
+async fn recipient_role_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> DbRejectable<momo_messaging::WorkspaceRole> {
+    let role = momo_messaging::active_workspace_role(conn, workspace_id, member_id).await?;
+    match role {
+        Some(role) if is_active_human_member_in_tx(conn, member_id).await? => Ok(Ok(role)),
+        _ => Ok(Err(ApiError::forbidden(
+            "not an active human workspace member",
+        ))),
+    }
+}
+
 /// `GET /v1/workspaces/{ws}/agent-owner-notifications`
 ///
 /// Owner-only read of notifications recorded when a workspace admin stopped or
@@ -820,16 +878,7 @@ pub async fn list(
     Path(workspace): Path<String>,
     Query(query): Query<AgentOwnerNotificationQuery>,
 ) -> Result<Json<AgentOwnerNotificationListResponse>, ApiError> {
-    require_human(
-        &principal,
-        "agent owner notifications are for human members",
-    )?;
-    if full_person_session.is_none() {
-        return Err(ApiError::forbidden(
-            "agent owner notifications require a full person session",
-        ));
-    }
-    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let workspace_id = recipients_workspace(&principal, full_person_session, &workspace)?;
     let agent_filter = match query.agent_member_id.as_deref() {
         None | Some("") => None,
         Some(raw) => {
@@ -850,18 +899,10 @@ pub async fn list(
     let outcome: DbRejectable<Vec<AgentOwnerNotificationDto>> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let Some(role) =
-                    momo_messaging::active_workspace_role(conn, workspace_id, viewer_id).await?
-                else {
-                    return Ok(Err(ApiError::forbidden(
-                        "not an active human workspace member",
-                    )));
+                let role = match recipient_role_in_tx(conn, workspace_id, viewer_id).await? {
+                    Ok(role) => role,
+                    Err(refused) => return Ok(Err(refused)),
                 };
-                if !is_active_human_member_in_tx(conn, viewer_id).await? {
-                    return Ok(Err(ApiError::forbidden(
-                        "not an active human workspace member",
-                    )));
-                }
                 // ADR-0229 D1-6 · R12 (#7424): judge agent visibility through the shared reader
                 // verdict BEFORE ordering and pagination. Non-guest owners retain their own
                 // `removed` notices (their removed agent has `deleted_at` set, #6651); guests
@@ -890,17 +931,29 @@ pub async fn list(
                 .into_iter()
                 .collect();
                 let allow_removed_own = role != momo_messaging::WorkspaceRole::Guest;
+                // An invite notice says which invite it is about and which channel that opened, so the
+                // app can go there: the same two ids the recipient reads in the invite list.
                 let rows = sqlx::query(
-                    "SELECT id, workspace_id, agent_member_id, actor_member_id, \
-                            action, audit_log_id, summary_line, created_at, read_at \
-                       FROM agent_owner_notification \
-                      WHERE workspace_id = $1 \
-                        AND recipient_member_id = $2 \
-                        AND ($3::uuid IS NULL OR agent_member_id = $3) \
-                        AND (agent_member_id = ANY($5) OR ($6 AND action = 'removed')) \
-                        AND action <> ALL($7) \
-                      ORDER BY created_at DESC, id DESC \
-                      LIMIT $4",
+                    "WITH page AS ( \
+                       SELECT id, workspace_id, agent_member_id, actor_member_id, \
+                              action, audit_log_id, summary_line, created_at, read_at \
+                         FROM agent_owner_notification \
+                        WHERE workspace_id = $1 \
+                          AND recipient_member_id = $2 \
+                          AND ($3::uuid IS NULL OR agent_member_id = $3) \
+                          AND (agent_member_id = ANY($5) OR ($6 AND action = 'removed')) \
+                          AND action <> ALL($7) \
+                        ORDER BY created_at DESC, id DESC \
+                        LIMIT $4) \
+                     SELECT page.*, i.id AS invite_id, i.channel_id AS invite_channel_id \
+                       FROM page \
+                       LEFT JOIN audit_log al \
+                         ON page.action IN ('invite_entered', 'invite_reused') \
+                        AND al.workspace_id = page.workspace_id AND al.id = page.audit_log_id \
+                        AND al.target_type = 'agent_invite' \
+                       LEFT JOIN agent_invite i \
+                         ON i.workspace_id = al.workspace_id AND i.id = al.target_id \
+                      ORDER BY page.created_at DESC, page.id DESC",
                 )
                 .bind(workspace_id)
                 .bind(viewer_id)
@@ -922,6 +975,8 @@ pub async fn list(
                     let summary_line: String = row.try_get("summary_line")?;
                     let created_at: DateTime<Utc> = row.try_get("created_at")?;
                     let read_at: Option<DateTime<Utc>> = row.try_get("read_at")?;
+                    let invite_id: Option<Uuid> = row.try_get("invite_id")?;
+                    let channel_id: Option<Uuid> = row.try_get("invite_channel_id")?;
                     notifications.push(AgentOwnerNotificationDto {
                         id: id.to_string(),
                         workspace_id: ws_id.to_string(),
@@ -932,6 +987,8 @@ pub async fn list(
                         summary_line,
                         created_at_ms: epoch_ms(created_at),
                         read_at_ms: read_at.map(epoch_ms),
+                        invite_id: invite_id.map(|id| id.to_string()),
+                        channel_id: channel_id.map(|id| id.to_string()),
                     });
                 }
                 Ok(Ok(notifications))
@@ -941,6 +998,87 @@ pub async fn list(
 
     let notifications = settle_db("agent_owner_notifications.list", outcome)?;
     Ok(Json(AgentOwnerNotificationListResponse { notifications }))
+}
+
+/// Mark `recipient`'s own notice read. `false` = they have no such notice, whoever else does. The first time stands
+/// (migration 231's guard holds it too): a repeat writes nothing and sends nothing.
+async fn mark_read_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    recipient: Uuid,
+    notification_id: Uuid,
+) -> Result<bool, DbError> {
+    let read = sqlx::query(
+        "UPDATE agent_owner_notification SET read_at = GREATEST(now(), created_at) \
+          WHERE workspace_id = $1 AND recipient_member_id = $2 AND id = $3 AND read_at IS NULL \
+          RETURNING agent_member_id, actor_member_id, action, audit_log_id",
+    )
+    .bind(workspace_id)
+    .bind(recipient)
+    .bind(notification_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(read) = read else {
+        return Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM agent_owner_notification \
+                WHERE workspace_id = $1 AND recipient_member_id = $2 AND id = $3)",
+        )
+        .bind(workspace_id)
+        .bind(recipient)
+        .bind(notification_id)
+        .fetch_one(&mut *conn)
+        .await?);
+    };
+    let action: String = read.try_get("action")?;
+    if let Some(action) = OwnerNoticeAction::from_db_label(&action) {
+        emit_owner_notification_frame_in_tx(
+            conn,
+            NoticeFrame::Read,
+            workspace_id,
+            notification_id,
+            read.try_get("agent_member_id")?,
+            read.try_get("actor_member_id")?,
+            recipient,
+            action,
+            read.try_get("audit_log_id")?,
+        )
+        .await?;
+    }
+    Ok(true)
+}
+
+/// `POST /v1/workspaces/{ws}/agent-owner-notifications/{id}/read` (#8079, ADR-0162 증보 18 IV7).
+///
+/// The recipient, in their own app session, has seen this notice. A notice of somebody else's, one of another
+/// workspace, one that never was and an id that is none are the same 404.
+pub async fn mark_read(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path((workspace, notification)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let workspace_id = recipients_workspace(&principal, full_person_session, &workspace)?;
+    let notification_id = Uuid::parse_str(&notification).ok();
+    let recipient = principal.member_id;
+    let outcome: DbRejectable<()> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            if let Err(refused) = recipient_role_in_tx(conn, workspace_id, recipient).await? {
+                return Ok(Err(refused));
+            }
+            let found = match notification_id {
+                Some(id) => mark_read_in_tx(conn, workspace_id, recipient, id).await?,
+                None => false,
+            };
+            Ok(if found {
+                Ok(())
+            } else {
+                Err(ApiError::not_found("notification not found"))
+            })
+        })
+    })
+    .await;
+    settle_db("agent_owner_notifications.mark_read", outcome)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]
@@ -1020,6 +1158,7 @@ mod tests {
         let audit = Uuid::from_u128(6);
 
         let frame = owner_notification_broadcast_payload(
+            NoticeFrame::Made,
             ws,
             nid,
             agent,
@@ -1034,6 +1173,22 @@ mod tests {
         assert_eq!(frame["data"]["payload"]["action"], "paused");
         assert!(frame["data"]["payload"].get("summaryLine").is_none());
         assert!(frame["data"]["payload"].get("instructions").is_none());
+
+        // Read: the same frame under a key of its own, or the relay would drop it as a repeat.
+        let mut read = owner_notification_broadcast_payload(
+            NoticeFrame::Read,
+            ws,
+            nid,
+            agent,
+            actor,
+            owner,
+            OwnerNoticeAction::Paused,
+            audit,
+            1_700_000_000_000,
+        );
+        assert_ne!(read["idempotency_key"], frame["idempotency_key"]);
+        read["idempotency_key"] = frame["idempotency_key"].clone();
+        assert_eq!(read, frame);
     }
 
     #[test]
@@ -1122,6 +1277,7 @@ mod tests {
 
         // Realtime frame for profile_changed carries IDs and action only.
         let frame = owner_notification_broadcast_payload(
+            NoticeFrame::Made,
             Uuid::from_u128(1),
             Uuid::from_u128(2),
             Uuid::from_u128(3),

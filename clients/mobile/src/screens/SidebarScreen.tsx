@@ -45,7 +45,7 @@ import {
   STACK_PILL_SCALE,
 } from '../design/atoms';
 import {GlassSurface} from '../design/glass';
-import {HOME_ICONS, HOME_ICON_SIZE, type HomeIconName} from '../design/icons';
+import {CONV_ICONS, HOME_ICONS, HOME_ICON_SIZE, type HomeIconName} from '../design/icons';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../design/refresh';
 import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {type Directory} from '@momo/core/features/workspace/directory';
@@ -62,6 +62,7 @@ import {
 import {useKeyboardAppearance, usePalette, useStyles} from '../design/theme';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {useConnection} from '../features/connection/ConnectionProvider';
+import {useExpressionItems} from '../features/expressions/ExpressionProvider';
 import {LoadFailureBox, LoadFailureLine} from '../features/connection/LoadFailureBox';
 import {useReadFailureOf} from '../features/connection/readFailure';
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
@@ -86,15 +87,20 @@ import {
   roomCancelRunId,
   type WorkingCardModel,
 } from '../features/home/workingCard';
-import {homeRows, NO_FILTER, titleKeyOf, filterRows, type HomeFilter, type HomeRow} from '../features/home/latest/homeRows';
-import {LatestHome, type HomeTail} from '../features/home/latest/LatestHome';
+import {homeColumns, listenOrder, type HomePaneKey} from '../features/home/latest/homeColumns';
+import {HomeHead, HomeSearchButton} from '../features/home/latest/HomeHead';
+import type {HomeStart, HomeTail} from '../features/home/latest/HomePane';
+import {homeRows, type HomeRow} from '../features/home/latest/homeRows';
+import type {HomeShelf} from '../features/home/latest/homeShelf';
+import {LatestHome} from '../features/home/latest/LatestHome';
+import {useHomeHands} from '../features/home/latest/useHomeHands';
+import {useHomeMenu, useLendShelf} from '../shell/HomeDock';
+import {useHomePanes} from '../features/home/latest/useHomePanes';
 import {latestConversationsKey, useLatestConversations, useListenToRooms} from '../features/home/latest/useLatestConversations';
 import {useCancelRequest} from '../features/home/useCancelRequest';
 import {usePins} from '../features/home/latest/usePins';
+import {useReadAhead} from '../features/home/latest/useReadAhead';
 import {useWaitingWork} from '../features/home/latest/WaitingCard';
-import {MyWorkEntry} from '../features/workItems/MyWorkEntry';
-import {useMyWorkEntry} from '../features/workItems/useWorkItems';
-import {HomeReceipt} from '../features/home/HomeToast';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading, type WorkspaceLogo} from '../features/home/workspaceLogo';
 import {
@@ -319,7 +325,8 @@ export default function SidebarScreen({
   onOpenAgentList,
   onOpenChannelBrowse,
   onOpenWorkList,
-  onOpenMyWork,
+  onStartDm,
+  onOpenInbox,
   onOpenSettings,
   onChannelLeft,
   onDmLeftReceipt,
@@ -329,6 +336,7 @@ export default function SidebarScreen({
   onDismissNotificationNotice,
   active = true,
   visible = active,
+  rowsVisible = visible,
   homeTap = 0,
 }: {
   openChannelId: string | null;
@@ -368,8 +376,10 @@ export default function SidebarScreen({
    * 문은 서지 않는다.
    */
   onOpenWorkList?: () => void;
-  /** 「내 업무」 층을 연다(#8202). 셸 밖(하네스)에서는 없고, 그때 입구도 그 읽기도 없다. */
-  onOpenMyWork?: () => void;
+  /** 새 1:1 을 고르는 시트를 연다(#8126) — ＋ 메뉴의 「새 대화」와 같은 시트다. 빈 「사람」 칸의 단추가 부른다. 셸 밖(하네스)에서는 없다. */
+  onStartDm?: () => void;
+  /** 인박스 탭으로 간다(#8126): 답할 것 카드의 「N건 더」와 업무 확인의 「보기」. */
+  onOpenInbox?: () => void;
   /**
    * 「설정」 페이지 층을 연다(#4457): 머리 오른쪽 내 얼굴. 셸 밖(하네스)에서는 없을 수 있고, 그때
    * 얼굴은 눌러도 아무 일이 없다 — 설정은 셸의 층이라 이 화면이 스스로 세우지 않는다.
@@ -389,9 +399,14 @@ export default function SidebarScreen({
    * 단독으로 마운트하는 하네스·시험에서는 「안 보인다」가 조용한 기본이 되지 않게.
    */
   active?: boolean;
-  /** 홈이 정말 보이는가 — 탭이 홈이고 위에 선 층이 없다. 마지막 글을 듣고 다시 읽는 것은 이 동안뿐이다(ADR-0239 D6). */
+  /** 홈이 정말 보이는가 — 탭이 홈이고 위에 선 층이 없다. */
   visible?: boolean;
-  /** 홈에 있으면서 홈 탭을 다시 누른 횟수: 맨 위로, 맨 위면 거르기를 푼다(#8126). */
+  /**
+   * 홈의 줄이 보이는가 — 홈이거나, 홈이 내준 줄을 세우는 찾기다(#8126, `HomeShelf`). 마지막 글을 듣고 다시 읽는 것은 이 동안뿐이다(ADR-0239 D6).
+   * 셸 밖에서는 `visible` 과 같다.
+   */
+  rowsVisible?: boolean;
+  /** 홈에 있으면서 홈 탭을 다시 누른 횟수: 맨 위로, 맨 위면 「사람」 칸으로(#8126). */
   homeTap?: number;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -410,14 +425,14 @@ export default function SidebarScreen({
   const identity = useWorkspaceIdentity(workspaceId);
   const formatMessage = useFormatMessage();
   const heading = workspaceHeading(formatMessage, identity);
-  // 첫 화면 2판(#8126)의 배치는 꺼 둔다(`LATEST_HOME`). 켜면 마지막 글을 주는 서버에서 새 목록이 서고, 꺼져 있거나 옛 서버면 아래의 채널 · DM 묶음이다.
-  const latest = useLatestConversations(workspaceId, visible);
-  const pins = usePins(workspaceId, latest.state === 'ready');
+  // 마지막 글을 주는 서버에서는 새 홈(두 칸)이 서고, 그 길이 없는 옛 서버면 아래의 채널 · DM 묶음이다(#8126, `latest.state`).
+  const latest = useLatestConversations(workspaceId, rowsVisible);
+  // 보던 칸과 굴린 자리는 목록이 잠깐 비켜도(불러오는 중 · 실패) 남도록 화면이 든다.
+  const panes = useHomePanes(active);
+  // 마지막 글과 함께 읽고, 첫 답까지는 목록이 서지 않는다(`loading`): 뒤에 오면 켤 때마다 고정한 줄이 한 박자 늦게 위로 튄다.
+  const pins = usePins(workspaceId, latest.expected, rowsVisible);
   const pinIds = useMemo(() => new Set(pins.ids.map(id => idKey(id))), [pins.ids]);
   const work = useWaitingWork();
-  const myWork = useMyWorkEntry({enabled: onOpenMyWork !== undefined, visible});
-  const myWorkEntry = onOpenMyWork ? <MyWorkEntry entry={myWork} onPress={onOpenMyWork} /> : null;
-  const [homeFilter, setHomeFilter] = useState<HomeFilter>(NO_FILTER);
   const {collapsed, toggle} = useCollapsedSections(workspaceId);
   const readPhase = readProjectionPhase(readStates);
   // 행 이름과 보임 판정이 같은 답을 읽는다(`rows.ts` `rosterReady`).
@@ -520,8 +535,8 @@ export default function SidebarScreen({
     [channelsQuery.groups.dms, verdicts],
   );
 
-  const sections = useMemo(
-    () =>
+  const sectionsFor = useCallback(
+    (typed: string) =>
       buildSidebarSections({
         formatMessage,
         groups: channelsQuery.groups,
@@ -530,7 +545,7 @@ export default function SidebarScreen({
         selfMemberId: member.id,
         unreadByChannel: readStates.byChannel,
         openChannelId,
-        query,
+        query: typed,
         readPhase,
         rosterReady,
         dmVerdicts: verdicts,
@@ -543,7 +558,6 @@ export default function SidebarScreen({
       member.id,
       readStates.byChannel,
       openChannelId,
-      query,
       readPhase,
       rosterReady,
       verdicts,
@@ -551,6 +565,7 @@ export default function SidebarScreen({
       formatMessage,
     ],
   );
+  const sections = useMemo(() => sectionsFor(query), [sectionsFor, query]);
 
   // ---- 「작업 중」 카드 (시안 A `.a-now`) -------------------------------------
   // 시계는 두지 않는다 — 카드는 경과 숫자를 그리지 않고, 스토어가 발행·해제마다
@@ -601,7 +616,6 @@ export default function SidebarScreen({
   const refetchLatest = latest.refetch;
   const refetchPins = pins.refetch;
   const refetchWork = work.refetch;
-  const refetchMyWork = myWork.refetch;
   const newHome = latest.state === 'ready';
   // 목록의 현재 오프셋을 따라간다: 「취소」의 확인 줄이 열려 카드가 자라면 결정 단추까지 내릴 때 상대 거리를 절대 오프셋으로
   // 바꾸는 데 쓴다(아래 `revealCardEnd`, design-review #4285 r1 H1). 당김의 `onScroll`과 `withPullScroll`로 합친다.
@@ -609,21 +623,18 @@ export default function SidebarScreen({
   const trackScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollYRef.current = event.nativeEvent.contentOffset.y;
   }, []);
-  const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(
-    useCallback(
-      () =>
-        Promise.all([
-          refetchChannels(),
-          refetchDirectory(),
-          refetchReadStates(),
-          refetchMyWork(),
-          ...(newHome ? [refetchLatest(), refetchPins(), refetchWork()] : []),
-        ]),
-      [refetchChannels, refetchDirectory, refetchReadStates, refetchMyWork, newHome, refetchLatest, refetchPins, refetchWork],
-    ),
-    'sidebar-refresh',
-    {active},
+  // 새 홈의 두 칸도 같은 것을 다시 읽는다. 당김은 칸마다 제 것이다(`HomePane`).
+  const refreshAll = useCallback(
+    () =>
+      Promise.all([
+        refetchChannels(),
+        refetchDirectory(),
+        refetchReadStates(),
+        ...(newHome ? [refetchLatest(), refetchPins(), refetchWork()] : []),
+      ]),
+    [refetchChannels, refetchDirectory, refetchReadStates, newHome, refetchLatest, refetchPins, refetchWork],
   );
+  const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(refreshAll, 'sidebar-refresh', {active});
   // 두 목록은 합친 `scrollProps`를 그대로 펼친다(`pullRefresh.test.tsx`가 모양을 하나로 둔다).
   const scrollProps = useMemo(
     () => withPullScroll(trackScroll, pullScrollProps),
@@ -822,9 +833,10 @@ export default function SidebarScreen({
   // SectionList 가 ListEmptyComponent 를 세우는 조건과 같다(그릴 줄이 0). 묶음이 서는 날의 「메시지에서 찾기」 문이 이것으로 선다(#5961).
   const listIsEmpty = shownSections.every(section => section.data.length === 0);
 
-  // ---- 첫 화면 2판의 줄 (#8126) ---------------------------------------------------
+  // ---- 새 홈의 줄 (#8126) ---------------------------------------------------------
   const locale = useLocaleService();
   const nowMs = useNow();
+  const expressions = useExpressionItems();
   const groupDms = useMemo(
     () => new Set(channelsQuery.groups.dms.filter(dm => (dm.memberIds?.length ?? 0) > 2).map(dm => idKey(dm.id))),
     [channelsQuery.groups.dms],
@@ -833,16 +845,25 @@ export default function SidebarScreen({
     () =>
       newHome
         ? homeRows({
-            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, selfMemberId: member.id, groupDms, locale, nowMs,
+            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs,
           })
         : [],
-    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, member.id, groupDms, locale, nowMs],
+    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs],
   );
-  const listenIds = useMemo(
-    () => [...pins.ids.map(id => idKey(id)).filter(id => channelById.has(id)), ...latestRows.filter(row => row.row.kind !== 'agent' && !pinIds.has(row.id)).map(row => row.id)],
-    [pins.ids, pinIds, latestRows, channelById],
+  const ahead = useReadAhead(latestRows);
+  // 찾기에 내주는 줄은 예전 목록의 이름 거르기와 무관하다. 옛 서버에는 마지막 글이 없어 이름과 안 읽은 수만 선다.
+  const shelfRows = useMemo<readonly HomeRow[]>(
+    () =>
+      newHome
+        ? ahead.rows
+        : homeRows({
+            sections: sectionsFor(''), lines: {}, working: {}, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs,
+          }),
+    [newHome, ahead.rows, sectionsFor, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs],
   );
-  useListenToRooms(workspaceId, listenIds, visible && newHome, latest.listen);
+  const columns = useMemo(() => homeColumns(ahead.rows, pins.ids), [ahead.rows, pins.ids]);
+  const listenIds = useMemo(() => listenOrder(columns), [columns]);
+  useListenToRooms(workspaceId, listenIds, rowsVisible && newHome, latest.listen);
   // 답에 있는데 내 목록에 없는 방 = 방금 들어온 대화다. 목록을 한 번 다시 읽는다(같은 방으로 되풀이하지 않는다).
   const askedFor = useRef(new Set<string>());
   useEffect(() => {
@@ -852,38 +873,42 @@ export default function SidebarScreen({
     for (const id of strangers) askedFor.current.add(id);
     void refetchChannels();
   }, [newHome, latest.lines, channelById, channelsQuery.data, refetchChannels]);
-  const pinRef = useRef<((channelId: string) => void) | null>(null);
-  const sayRef = useRef<((text: string) => void) | null>(null);
+  const home = useHomeHands({visible: rowsVisible, undoable: newHome, ahead, pins, rowActions, actionTargetFor, onOpenMenu: openRowMenu});
   const closeRowMenu = rowActions.close;
+  // 고정한 줄을 끄는 동안이다. 드는 순간 메뉴를 걷고, 놓을 때까지 목록도 칸도 구르지 않는다.
+  const [carrying, setCarrying] = useState(false);
+  const onCarry = useCallback((on: boolean) => {
+    setCarrying(on);
+    if (on) closeRowMenu();
+  }, [closeRowMenu]);
+  const {say} = home;
   const cancelRequest = useCancelRequest(
     workspaceId,
     useCallback((receipt: string) => {
       closeRowMenu();
-      sayRef.current?.(receipt);
+      say(receipt);
       void refetchLatest();
-    }, [closeRowMenu, refetchLatest]),
+    }, [closeRowMenu, say, refetchLatest]),
   );
   const menuChannel = rowActions.active === null ? null : idKey(rowActions.active.channel.id);
   const menuRun = menuChannel === null ? undefined : newHome ? latestRows.find(row => row.id === menuChannel)?.untaken?.runId : roomCancelRunId(signals, menuChannel, cardNowMs, railLive) ?? undefined;
   // 확인을 물은 뒤에는 그 요청 하나만 본다 — 묻는 사이 줄이 바뀌어도 다른 요청을 거두지 않는다.
   const menuRunId = cancelRequest.step?.runId ?? menuRun;
-  const openHomeMenu = useCallback(
-    (_row: HomeRow, target: ChannelRowTarget, origin: MenuOrigin | null) => openRowMenu(target, origin),
-    [openRowMenu],
-  );
-  // 예전 섹션 머리의 ⋯ 이 열던 곳은 그것만 거른 목록의 끝줄에 선다. 이름과 메시지 찾기는 검색 탭이 한다.
-  const tails: Record<'channel' | 'person' | 'agent', HomeTail[]> = {
-    channel: browseOffered && onOpenChannelBrowse
-      ? [{key: 'browse', label: formatMessage('channels.browse.title'), icon: 'layers', onPress: () => onOpenChannelBrowse()}]
-      : [],
-    person: closedEntries.length > 0
-      ? [{key: 'hidden', label: formatMessage(DM_CLOSED_LIST_KEY), icon: 'dms', onPress: () => setClosedListOpen(true)}]
-      : [],
-    agent: onOpenAgentList ? [{key: 'agents', label: formatMessage(AGENT_LIST_ACTION_KEY), icon: 'bot', onPress: onOpenAgentList}] : [],
+  // 예전 섹션 머리의 ⋯ 이 열던 곳은 그 칸의 끝에 선다. 이름과 메시지 찾기는 머리의 찾기 단추가 연다.
+  const browse = browseOffered && onOpenChannelBrowse ? () => onOpenChannelBrowse() : null;
+  const roomless = columns.rooms.pins.length + columns.rooms.rest.length === 0;
+  const homeTails: Record<HomePaneKey, HomeTail[]> = {
+    people: [
+      ...(closedEntries.length > 0 ? [{key: 'hidden', label: formatMessage(DM_CLOSED_LIST_KEY), icon: 'dms' as const, onPress: () => setClosedListOpen(true)}] : []),
+      ...(onOpenAgentList ? [{key: 'agents', label: formatMessage(AGENT_LIST_ACTION_KEY), icon: 'bot' as const, onPress: onOpenAgentList}] : []),
+    ],
+    // 빈 칸에서는 같은 문이 위의 단추로 선다.
+    rooms: browse !== null && !roomless ? [{key: 'browse', label: formatMessage('channels.browse.title'), icon: 'hash', onPress: browse}] : [],
   };
-  const homeTitleKey = newHome ? titleKeyOf(homeFilter) : null;
-  const homeTitle = homeTitleKey === null ? null : formatMessage(homeTitleKey);
-  const homeCount = homeTitle === null ? 0 : filterRows(latestRows, homeFilter, pinIds, NO_KEPT).length;
+  const homeStarts: Record<HomePaneKey, HomeStart | null> = {
+    people: onStartDm ? {label: formatMessage('memberList.newDm.startAction'), icon: CONV_ICONS.message, onPress: onStartDm} : null,
+    rooms: browse === null ? null : {label: formatMessage('channels.browse.title'), icon: HOME_ICONS.hash, onPress: browse},
+  };
 
   // 「취소」의 확인 줄이 열리면(카드가 자라면) 결정 단추까지 목록을 내린다. 가장 큰 글씨(AX5)에서는 읽는 글자인 확인
   // 문장이 카드를 한 화면보다 크게 늘려, 방금 누른 「취소」 아래의 단추가 접힌 아래로 밀려난다(design-review
@@ -923,7 +948,7 @@ export default function SidebarScreen({
   const nothingToShow = sections.length === 0;
   const searching = query.trim() !== '';
   // 새 목록인지 예전 목록인지 모르는 동안은 어느 쪽도 그리지 않는다 — 하나를 그렸다가 갈아 끼우지 않게.
-  const loading = channelsQuery.isLoading || directoryQuery.isLoading || latest.state === 'waiting';
+  const loading = channelsQuery.isLoading || directoryQuery.isLoading || latest.state === 'waiting' || (newHome && !pins.settled);
   // The ROSTER counts as a list failure, not a detail that degrades quietly.
   // Without it every DM falls back to the handle-less "다이렉트 메시지", the
   // agents disappear from the DM section, and the two 김인턴 collapse into one
@@ -942,6 +967,7 @@ export default function SidebarScreen({
   const listCached = channelsQuery.data !== undefined && directoryQuery.data !== undefined;
   const listPaused = !listCached && (channelsQuery.isPaused || directoryQuery.isPaused);
   const showListFailure = !listCached && (listFailed || listPaused);
+  const shelfReady = !loading && !showListFailure;
   const readFailureOf = useReadFailureOf();
   const listFailure = readFailureOf(listError);
   const readStatesSpoken = readFailureOf(readStates.error).spoken;
@@ -1103,32 +1129,122 @@ export default function SidebarScreen({
     </>
   );
 
+  const rowMenu = useHomeMenu(
+    <ChannelRowMenu
+      target={rowActions.active}
+      // 누르지 않고 열리는 때(낭독 동작의 실패 · 「복사됨」)는 앞서 누른 줄의 자리를 쓰지 않는다.
+      origin={rowOrigin !== null && rowOrigin.channelId === rowActions.active?.channel.id ? rowOrigin : null}
+      dragRef={rowDrag}
+      latest={newHome}
+      cut={carrying}
+      request={
+        rowActions.active !== null && menuRunId !== undefined
+          ? {
+              asking: cancelRequest.step !== null,
+              pending: cancelRequest.step?.pending === true,
+              error: cancelRequest.step?.error ?? null,
+              onAsk: () => {
+                if (rowActions.active !== null) cancelRequest.ask(menuRunId, rowActions.active.channel.id);
+              },
+              onConfirm: cancelRequest.confirm,
+              onKeep: cancelRequest.drop,
+            }
+          : null
+      }
+      pin={
+        newHome && pins.ready && rowActions.active !== null
+          ? {
+              pinned: pinIds.has(idKey(rowActions.active.channel.id)),
+              onPress: () => {
+                if (rowActions.active !== null) home.turnPin(rowActions.active.channel.id);
+              },
+            }
+          : null
+      }
+      // 메뉴가 든 대상은 연 순간의 것이다. 「대화 나가기」만 지금 판정으로 다시 거른다 — 경로가 접히면(404·405·501) 열린 메뉴에서도 빠진다.
+      items={
+        rowActions.active === null
+          ? []
+          : channelRowActionItems(
+              {
+                ...rowActions.active,
+                leaveOffered: rowActions.active.leaveOffered === true && leaveMode === 'server',
+              },
+              rowActions.copied,
+              formatMessage,
+            )
+      }
+      confirmingLeave={rowActions.confirmingLeave}
+      isPending={rowActions.isPending}
+      error={rowActions.error}
+      leave={rowActions.leave}
+      onRun={key => {
+        const target = rowActions.active;
+        if (target === null) return;
+        // 새 홈에서 읽음 · 안 읽음 · 알림은 메뉴를 먼저 걷고 줄에서 바뀐다. 결과는 되돌리기 줄이 말한다.
+        if (home.act(target, key)) return rowActions.close();
+        rowActions.run(target, key);
+      }}
+      onConfirmLeave={rowActions.confirmLeave}
+      onCancelLeave={rowActions.cancelLeave}
+      dmLeave={rowActions.dmLeave}
+      onConfirmDmLeave={rowActions.confirmDmLeave}
+      onCancelDmLeave={rowActions.cancelDmLeave}
+      rename={rowActions.rename}
+      onConfirmRename={rowActions.confirmRename}
+      onClearRenameFailure={rowActions.clearRenameFailure}
+      onClose={() => {
+        cancelRequest.drop();
+        rowActions.close();
+      }}
+    />
+  );
+  const shelf = useMemo<HomeShelf | null>(
+    () =>
+      shelfReady
+        ? {
+            rows: shelfRows, directory: directoryQuery.directory, pinned: pinIds, canPin: newHome && pins.ready,
+            actionTargetFor, hands: home.hands, dragRef: rowDrag, menuOpen: rowActions.active !== null,
+          }
+        : null,
+    [shelfReady, shelfRows, directoryQuery.directory, pinIds, newHome, pins.ready, actionTargetFor, home.hands, rowActions.active],
+  );
+  useLendShelf(shelf);
+
   const onTopHeaderLayout = useReportHeaderHeight(HOME.topPadTop + HOME.logo);
 
   return (
     <Screen onCanvas={clearance > 0}>
       <View style={styles.top} onLayout={onTopHeaderLayout}>
         <WorkspaceLogoSlot logo={heading.logo} />
-        <Text
-          accessibilityRole="header"
-          accessibilityLabel={homeTitle === null ? heading.accessibilityLabel : `${homeTitle} ${homeCount}`}
-          accessibilityLiveRegion="polite"
-          style={styles.largeTitle}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          adjustsFontSizeToFit={homeTitle !== null}
-          minimumFontScale={0.6}
-          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-          testID="home-title">
-          {homeTitle ?? heading.title}
-          {homeTitle === null ? null : <Text style={styles.titleCount}>{` ${homeCount}`}</Text>}
-        </Text>
-        <ProfileAvatarButton
-          directory={directoryQuery.directory}
-          memberId={member.id}
-          name={member.displayName}
-          onPress={() => onOpenSettings?.()}
-        />
+        {latest.expected ? (
+          <HomeHead
+            name={heading.title}
+            spokenName={heading.accessibilityLabel}
+            panes={panes}
+            unread={{people: columns.people.unread, rooms: columns.rooms.unread}}
+          />
+        ) : (
+          <Text
+            accessibilityRole="header"
+            accessibilityLabel={heading.accessibilityLabel}
+            style={styles.largeTitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            testID="home-title">
+            {heading.title}
+          </Text>
+        )}
+        <View style={styles.topEnd}>
+          <HomeSearchButton onPress={() => onOpenSearch()} />
+          <ProfileAvatarButton
+            directory={directoryQuery.directory}
+            memberId={member.id}
+            name={member.displayName}
+            onPress={() => onOpenSettings?.()}
+          />
+        </View>
       </View>
       <TopBandSpacer />
 
@@ -1163,32 +1279,31 @@ export default function SidebarScreen({
         />
       ) : newHome ? (
         <LatestHome
-          rows={latestRows}
+          columns={columns}
+          panes={panes}
           directory={directoryQuery.directory}
-          workspaceId={workspaceId}
           selfMemberId={member.id}
-          filter={homeFilter}
-          onFilter={setHomeFilter}
-          pins={pins}
+          canPin={pins.ready}
           work={work}
-          myWork={myWorkEntry}
           actionTargetFor={actionTargetFor}
-          rowActions={rowActions}
-          onOpenMenu={openHomeMenu}
-          pinRef={pinRef}
-          sayRef={sayRef}
+          hands={home.hands}
+          locked={rowActions.active !== null || carrying}
+          onCarry={onCarry}
+          onMovePin={home.movePin}
           dragRef={rowDrag}
           busyId={openDm.isPending ? openDm.variables ?? null : null}
           onOpenRow={onRowPress}
           onOpenConversation={onOpenConversation}
-          tails={tails}
+          onOpenInbox={() => onOpenInbox?.()}
+          tails={homeTails}
+          starts={homeStarts}
           top={updateOffer ? <AppUpdateBanner offer={updateOffer} onPress={() => setUpdateSheetOpen(true)} testID="home-update-banner" flush /> : null}
           bottom={<MacAgentHomeCard spot={agentSpot} workspaceId={workspaceId} memberId={member.id} />}
           visible={visible}
           homeTap={homeTap}
           clearance={clearance}
-          refreshControl={refreshControl}
-          scrollProps={scrollProps}
+          onRefresh={refreshAll}
+          noticeRedundant={pullNoticeRedundant}
         />
       ) : (
         <SectionList
@@ -1244,7 +1359,6 @@ export default function SidebarScreen({
                   </View>
                 </>
               ) : null}
-              {searching ? null : myWorkEntry}
               {filterField}
             </>
           }
@@ -1363,69 +1477,8 @@ export default function SidebarScreen({
         />
       ) : null}
 
-      {newHome ? null : <HomeReceipt sayRef={sayRef} visible={visible} />}
-      <ChannelRowMenu
-        target={rowActions.active}
-        // 누르지 않고 열리는 때(낭독 동작의 실패 · 「복사됨」)는 앞서 누른 줄의 자리를 쓰지 않는다.
-        origin={rowOrigin !== null && rowOrigin.channelId === rowActions.active?.channel.id ? rowOrigin : null}
-        dragRef={rowDrag}
-        request={
-          rowActions.active !== null && menuRunId !== undefined
-            ? {
-                asking: cancelRequest.step !== null,
-                pending: cancelRequest.step?.pending === true,
-                error: cancelRequest.step?.error ?? null,
-                onAsk: () => {
-                  if (rowActions.active !== null) cancelRequest.ask(menuRunId, rowActions.active.channel.id);
-                },
-                onConfirm: cancelRequest.confirm,
-                onKeep: cancelRequest.drop,
-              }
-            : null
-        }
-        pin={
-          newHome && pins.ready && rowActions.active !== null
-            ? {
-                pinned: pinIds.has(idKey(rowActions.active.channel.id)),
-                onPress: () => {
-                  if (rowActions.active !== null) pinRef.current?.(rowActions.active.channel.id);
-                },
-              }
-            : null
-        }
-        // 메뉴가 든 대상은 연 순간의 것이다. 「대화 나가기」만 지금 판정으로 다시 거른다 — 경로가 접히면(404·405·501) 열린 메뉴에서도 빠진다.
-        items={
-          rowActions.active === null
-            ? []
-            : channelRowActionItems(
-                {
-                  ...rowActions.active,
-                  leaveOffered: rowActions.active.leaveOffered === true && leaveMode === 'server',
-                },
-                rowActions.copied,
-                formatMessage,
-              )
-        }
-        confirmingLeave={rowActions.confirmingLeave}
-        isPending={rowActions.isPending}
-        error={rowActions.error}
-        leave={rowActions.leave}
-        onRun={key => {
-          if (rowActions.active !== null) rowActions.run(rowActions.active, key);
-        }}
-        onConfirmLeave={rowActions.confirmLeave}
-        onCancelLeave={rowActions.cancelLeave}
-        dmLeave={rowActions.dmLeave}
-        onConfirmDmLeave={rowActions.confirmDmLeave}
-        onCancelDmLeave={rowActions.cancelDmLeave}
-        rename={rowActions.rename}
-        onConfirmRename={rowActions.confirmRename}
-        onClearRenameFailure={rowActions.clearRenameFailure}
-        onClose={() => {
-          cancelRequest.drop();
-          rowActions.close();
-        }}
-      />
+      {rowMenu}
+      {home.dock}
 
       {updateSheetOpen && updateOffer ? (
         <AppUpdateSheet
@@ -1437,8 +1490,6 @@ export default function SidebarScreen({
     </Screen>
   );
 }
-
-const NO_KEPT: ReadonlySet<string> = new Set();
 
 /** 섹션 메뉴의 두 낱말. 시험이 같은 상수를 누른다. */
 const FILTER_ACTION_KEY = 'sidebar.nameFilter.action';
@@ -2144,6 +2195,15 @@ export const HOME = {
   dividerBottom: 10,
 } as const;
 
+/** 머리의 한 줄(`.a-top`). 찾기의 입력칸 줄도 이것이라, 찾기 단추에서 입력칸으로 바뀌어도 줄이 움직이지 않는다. */
+export const HOME_TOP = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: HOME.topGap,
+  paddingTop: HOME.topPadTop,
+  paddingHorizontal: HOME.topPadX,
+} as const;
+
 /** 섹션 머리 두 컨트롤의 누르는 상자: 각각 44×44, 서로 겹치지 않는다. */
 const CTL_INNER = HOME.ctlGap / 2;
 const CTL_VERTICAL = slopTo(HOME_ICON_SIZE.more);
@@ -2169,13 +2229,7 @@ function alpha(hex: string, fraction: number): string {
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   // ---- 머리 ------------------------------------------------------------------
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: HOME.topGap,
-    paddingTop: HOME.topPadTop,
-    paddingHorizontal: HOME.topPadX,
-  },
+  top: HOME_TOP,
   logo: {
     width: HOME.logo,
     height: HOME.logo,
@@ -2195,7 +2249,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     lineHeight: HOME.largeTitleLine,
     color: color.text,
   },
-  titleCount: {fontWeight: '600', color: color.textMuted},
+  /** 찾기 단추와 내 얼굴. */
+  topEnd: {flexDirection: 'row', alignItems: 'center', gap: space.sm},
   // 44 상자 안의 42 얼굴. 오른쪽으로 남는 1 을 거둬 얼굴의 가장자리가 머리의
   // 여백(20)에 맞선다.
   avatarButton: {

@@ -279,10 +279,9 @@ describe('대화 목록 발치가 비었다 (#2702)', () => {
     const avatar = screen.getByTestId('profile-avatar');
     expect(avatar.props.accessibilityRole).toBe('button');
     expect(avatar.props.accessibilityLabel).toContain('이도현');
-    // DS2-3(#2715): 머리는 시안 A 그대로 로고·큰 제목·아바타 셋이다. 메시지 검색의
-    // 문은 떠 있는 탭바의 검색 탭이다.
+    // 검색의 문은 아바타 옆의 찾기 단추다(#8126).
     expect(screen.getByTestId('home-title')).toBeTruthy();
-    expect(screen.getByTestId('tab-search')).toBeTruthy();
+    expect(screen.getByTestId('home-search')).toBeTruthy();
   });
 });
 

@@ -330,7 +330,7 @@ export interface Palette {
 
   /** 바닥 그라데이션의 위 정지점(core `canvas-top`). `bg`가 가운데 정지점이다. */
   canvasTop: string;
-  /** 바닥 그라데이션의 아래 정지점(core `canvas-bottom`). 스크롤 페이드가 이 색으로 녹는다. */
+  /** 바닥 그라데이션의 아래 정지점(core `canvas-bottom`). 홈의 맨 아래 흐림이 이 색으로 옅어진다. */
   canvasBottom: string;
   /** 표면 한 단 아래의 조용한 채움(core `surface-muted`). */
   surfaceMuted: string;
@@ -945,7 +945,7 @@ export const FEED_ROW = {
   chipsPadX: SAFE_GUTTER,
   chipsPadTop: space.md,
   chipsPadBottom: space.xs,
-  /** 인박스 · 검색 큰 제목 자간(pt): 시안 `.lt` 30/36 700 · −1.05(홈과 같음). */
+  /** 인박스 큰 제목 자간(pt): 시안 `.lt` 30/36 700 · −1.05(홈과 같음). */
   largeTitleTracking: -1.05,
   /** 묶음 머리 위아래 여백(pt): 시안 `.sh` padding 14 20 6. */
   sectionPadTop: 14,
@@ -983,14 +983,11 @@ export const PLUS_MENU_CHROME = {
 } as const;
 
 /**
- * 검색 탭 머리 · 입력칸 · 최근/제안 · 빈 결과 규격 (#7513 IFS-3, 12-15 확정 시안 P2-1 ~ P2-5).
+ * 찾기의 입력칸 · 최근/제안 · 빈 결과 규격 (#7513 IFS-3, 12-15 확정 시안 P2-1 ~ P2-5). 머리의 자리는 홈의 것이다(#8126).
  *
  * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
  */
 export const SEARCH_CHROME = {
-  /** 검색 큰 제목 자간 · 머리 줄 최소 높이(시안 `.hdr` 52 · `.lt` -1.05). */
-  largeTitleTracking: -1.05,
-  headerMinHeight: TOUCH_TARGET + space.sm,
   /** 입력칸 좌우 여백 · 앞 아이콘 · 칸 안 지우기 원과 X 글리프(시안 `.sf` 14 · 18 · 20 · 12). */
   fieldPadX: 14,
   fieldIcon: 18,
@@ -1013,3 +1010,77 @@ export const SEARCH_CHROME = {
   emptyTileIcon: 26,
   emptyDetailMaxWidth: 280,
 } as const;
+
+/**
+ * 폰 홈의 두 칸과 「답할 것」 카드 규격 (#8126, owner 확정 시안 phone-home-3 — 2026-12-24).
+ *
+ * 색은 전부 `Palette` 역할이다. `title`(26)과 `small`(14)은 `font` 표에 없는 시안의 글자 크기라, 쓰는 세 파일이 `designSystem.test.ts` 의
+ * `FONT_REMAINING` 에 까닭과 함께 적혀 있다.
+ */
+export const HOME_PANE = {
+  /** 머리의 두 제목: 글자 · 자간 · 둘 사이 · 옆 수와의 틈. */
+  title: 26,
+  titleTracking: -0.9,
+  titleGap: space.lg,
+  titleCountGap: 5,
+  /** 제목의 누름 44 가 위아래로 넘치는 만큼 · 이름과 제목 두 줄이 로고(44)보다 높은 만큼. 머리의 높이는 그대로다. */
+  titlePull: -6,
+  headPull: -2,
+  /** 찾기 단추 · # 타일의 아이콘. */
+  icon: 20,
+  /** 채널 줄의 둘째 줄과 카드 아래 「N건 더」의 글자. */
+  small: 14,
+  /** 안 읽은 수 알약(높이 · 가장 좁은 폭)과 옆 여백. */
+  count: 22,
+  countPadX: 6,
+  /** 한 줄의 높이. 어느 줄이나 같다(`homeRowHeight`). */
+  rowHeight: 68,
+  padX: 20,
+  face: TOUCH_TARGET,
+  /** 첫째 줄 조각 사이 · 고정과 알림 끔 표시 · 표시가 뒤 조각으로 당겨지는 만큼. */
+  headGap: 6,
+  mark: 14,
+  markPull: -2,
+  /** 상태 한마디가 이보다 좁아지면 「…」 만 남기지 않고 사라진다. */
+  noteLeast: 36,
+  /** 말풍선: 이름과의 틈 · 안쪽 여백 · 반경 · 얼굴 쪽 아래 모서리 · 한 줄 높이 · 옆 수를 글에 맞추는 만큼. */
+  bubbleTop: 2,
+  bubblePadX: 13,
+  bubblePadY: 7,
+  bubbleRadius: 18,
+  bubbleTail: 6,
+  bubble: 36,
+  bubbleCountLift: 7,
+  /** 사람 줄 · 채널 줄의 위아래 여백. */
+  peoplePadY: 6,
+  roomPadY: space.sm,
+  /** 일하는 채널의 둘째 줄과 카드 아래 줄의 작은 얼굴 · 모서리 · 겹침. */
+  tinyFace: 22,
+  tinyCorner: 7,
+  tinyOverlap: -5,
+  /** 답할 것 카드: 안쪽 여백 · 얼굴 · 조각 사이. */
+  cardPadY: 9,
+  cardPadRight: 10,
+  cardGap: 10,
+  cardFace: 36,
+  cardBottom: 2,
+  cardMorePadX: 14,
+  /** 빈 칸의 단추 카드가 서는 자리. */
+  startTop: 14,
+  /** 두 칸의 맨 아래에 깔리는 흐림의 높이. */
+  fade: 72,
+  /** 찾기: 입력칸 아래 끝에서 칩까지. */
+  kindsTop: 21,
+} as const;
+
+/** 읽은 말풍선이 바탕을 비추는 만큼(시안 62%). */
+const RESTING_BUBBLE = 0.62;
+
+/** 떠 보이는 면 위의 가는 선: 그 면에 얹은 잉크의 몫(시안 `--hairline`). 밤의 `border` 는 한 단 밝은 면과 같은 밝기라 보이지 않는다. */
+const LIFT_LINE = {light: 0.08, dark: 0.1} as const;
+
+/** 홈에서 떠 보이는 면(안 읽은 말풍선 · 카드 · 찾기 단추): 낮에는 종이, 밤에는 보조 단추와 같은 한 단 밝은 면이다. `resting` 은 읽은 말풍선, `line` 은 그 면을 가르는 선. */
+export function homeLook(palette: Palette): {lift: string; resting: string; line: string} {
+  const lift = controlLook(palette).fill;
+  return {lift, resting: lift + Math.round(RESTING_BUBBLE * 255).toString(16), line: blend(palette.text, lift, LIFT_LINE[palette.mode])};
+}

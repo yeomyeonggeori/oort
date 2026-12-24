@@ -49,9 +49,9 @@ import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock'
 //
 // Acceptance 5줄을 모두 실패 가능한 단정으로 검증한다:
 //   AC1  390pt 양옆 58pt, plusInset 제거, 좁은 폭 좌우 차이 ≤ 1pt · 겹침 0건
-//   AC2  홈·인박스·검색 3곳 스크롤 시 접힘·숨김 0회, 마지막 줄 가리지 않음, VoiceOver 탭 3 + 단추 1
+//   AC2  홈·인박스·검색 3곳 스크롤 시 접힘·숨김 0회, 마지막 줄 가리지 않음, VoiceOver 탭 3(홈 · 내 업무 · 인박스, #8126) + 단추 1
 //   AC3  + 위 기본 폭 236 · 줄 48 · 패딩 6 · 회색 타일 0 · 바깥 누름 실행 0회 + 초점 + 복귀
-//   AC4  권한(owner/member)마다 4/3항목 및 목적지. 「내 업무」는 이 메뉴가 아니라 홈에서 연다(#8202)
+//   AC4  권한(owner/member)마다 4/3항목 및 목적지. 「내 업무」는 이 메뉴가 아니라 하단 줄의 제 칸이다(#8126)
 //   AC5  7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조작 0개 · 캡처 표면 렌더
 // =============================================================================
 
@@ -82,6 +82,10 @@ function installFetch(selfRole: 'owner' | 'member' = 'owner'): jest.Mock {
     const url = String(input);
     if (url.includes('/personal-external-registration')) {
       return jsonResponse(200, {canRegister: false});
+    }
+    // 업무가 켜진 서버다: 하단 줄에 「내 업무」 칸이 있다(#8126).
+    if (url.includes('/projects')) {
+      return jsonResponse(200, {projects: []});
     }
     if (url.includes('/work-items')) {
       return jsonResponse(200, {workItems: [], counts: {open: 0, done: 0}});
@@ -196,6 +200,7 @@ async function renderReady(selfRole: 'owner' | 'member' = 'owner') {
   renderShell();
   await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
   await waitFor(() => expect(queryClient?.getQueryData(['roster', WS])).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId('tab-work')).toBeTruthy());
 }
 
 const mmkvStore = (
@@ -315,7 +320,7 @@ describe('AC2: 홈·인박스·검색 3곳 스크롤 유지 · 끝 여백 · Voi
     expect(bar.opacity).toBeUndefined();
     expect(plus).toMatchObject({width: 54, height: 54});
     expect(plus.opacity).toBeUndefined();
-    for (const tab of ['home', 'inbox', 'search']) {
+    for (const tab of ['home', 'work', 'inbox']) {
       expect(screen.getByTestId(`tab-${tab}`)).toBeTruthy();
     }
   }
@@ -341,8 +346,9 @@ describe('AC2: 홈·인박스·검색 3곳 스크롤 유지 · 끝 여백 · Voi
     fireEvent.scroll(inboxList, scrollEvent(600));
     expectBottomChromeIntact();
 
-    // 3) 검색
-    fireEvent.press(screen.getByTestId('tab-search'));
+    // 3) 검색 — 문은 홈 머리의 찾기 단추다(#8126).
+    fireEvent.press(screen.getByTestId('tab-home'));
+    fireEvent.press(screen.getByTestId('home-search'));
     await waitFor(() => expect(screen.getByTestId('search-home')).toBeTruthy());
     const searchHome = screen.getByTestId('search-home');
     expect(StyleSheet.flatten(searchHome.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(
@@ -370,7 +376,7 @@ describe('AC2: 홈·인박스·검색 3곳 스크롤 유지 · 끝 여백 · Voi
       }
       return false;
     };
-    const tabs = ['tab-home', 'tab-inbox', 'tab-search'].map(id => screen.getByTestId(id));
+    const tabs = ['tab-home', 'tab-work', 'tab-inbox'].map(id => screen.getByTestId(id));
     for (const tab of tabs) {
       expect(tab).toHaveProp('accessibilityRole', 'tab');
       expect(insideTablist(tab as unknown as Node)).toBe(true);
@@ -549,9 +555,9 @@ describe('AC4: 권한마다 항목 4/3개의 순서와 각 목적지를 확인�
   ])('$name', async ({role, expected}) => {
     await renderReady(role);
 
-    // 세 탭(홈 · 인박스 · 검색) 어디서나 + 로 같은 메뉴를 열 수 있다.
-    for (const tab of ['home', 'inbox', 'search'] as const) {
-      fireEvent.press(screen.getByTestId(`tab-${tab}`));
+    // 세 탭(홈 · 내 업무 · 인박스)과 검색 어디서나 + 로 같은 메뉴를 열 수 있다.
+    for (const door of ['tab-work', 'tab-inbox', 'tab-home', 'home-search'] as const) {
+      fireEvent.press(screen.getByTestId(door));
       fireEvent.press(screen.getByTestId('shell-plus'));
       expect(visibleMenuItems()).toEqual(expected);
       if (role === 'member') {
@@ -597,6 +603,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
   const LOCALES = ['ko-KR', 'en-US', 'ja-JP', 'zh-Hans', 'zh-Hant', 'es-419', 'fr-FR'] as const;
   const CHROME_KEYS: readonly PlainMessageKey[] = [
     'sidebar.tab.home',
+    'mobile.home.myWork',
     'sidebar.destinations.inbox',
     'sidebar.tab.search',
     'sidebar.plus.title',
@@ -653,6 +660,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
             onSelect={() => {}}
             onPlus={() => {}}
             plusOpen
+            work="on"
           />
           <PlusMenu items={items} onClose={() => {}} />
         </MobileLocaleProvider>
@@ -660,7 +668,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
     );
     await waitFor(() => expect(screen.queryByTestId('locale-boot')).toBeNull());
 
-    for (const id of ['tab-home', 'tab-inbox', 'tab-search', 'shell-plus']) {
+    for (const id of ['tab-home', 'tab-work', 'tab-inbox', 'shell-plus']) {
       const node = screen.getByTestId(id, {includeHiddenElements: true});
       expect([id, String(node.props.accessibilityLabel)]).not.toEqual([
         id,
@@ -709,6 +717,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
             onSelect={() => {}}
             onPlus={() => {}}
             plusOpen
+            work="on"
           />
           <PlusMenu items={items} onClose={() => {}} />
         </FixedScheme>,
@@ -717,7 +726,7 @@ describe('AC5: 7개 언어 사전 · 영어 한글 0글자 · AX5 가려진 조�
       // 하단 탭 3개 + 원형 + 단추 모두 존재하고 폭이 겹치지 않음.
       const g = shellGeometry(width);
       expect(g.plusLeft).toBeGreaterThan(g.barRight);
-      for (const id of ['tab-home', 'tab-inbox', 'tab-search', 'shell-plus']) {
+      for (const id of ['tab-home', 'tab-work', 'tab-inbox', 'shell-plus']) {
         expect(screen.getByTestId(id, {includeHiddenElements: true})).toBeTruthy();
       }
       // 팝오버가 화면 좌우 여백 안에 들어오고, 4항목 모두 최소 높이 48pt · 상한 배율 비례 줄 높이 유지.

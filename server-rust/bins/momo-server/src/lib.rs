@@ -2915,6 +2915,11 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/agent-owner-notifications",
             get(routes::agent_owner_notifications::list),
         )
+        // #8079 (ADR-0162 증보 18 IV7) — 받은 사람 본인의 읽음.
+        .route(
+            "/v1/workspaces/{ws}/agent-owner-notifications/{notification}/read",
+            post(routes::agent_owner_notifications::mark_read),
+        )
         // #3505 (ADR-0197 M2) — 런너 등록·회전·폐기. 인스턴스 운영자만(D2 역할 분리). 런너가 쓰는
         // claim/complete/boxes 는 이 라우터가 아니라 아래 공개 라우터에 있다(런너 자격 하나만 받는다).
         .route(
