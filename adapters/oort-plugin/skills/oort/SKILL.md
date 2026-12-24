@@ -2,10 +2,11 @@
 name: oort
 description: >-
   Use when reading or sending messages or managing work in oort through the human MCP endpoint
-  (/v1/mcp/me). Covers when to use each of the seventeen tools (whoami, channels,
+  (/v1/mcp/me). Covers when to use each of the twenty tools (whoami, channels,
   read, post, inbox, search, dm_open, members, react, mark_read, inbox_mark_read,
-  work_list, work_get, work_create, work_close, work_take, work_hand_off), how to take a
-  project's work item and hand it on, and the
+  work_list, work_get, work_create, work_close, work_start, work_report,
+  work_link, work_take, work_hand_off), how to take a project's work item and hand
+  it on, when to leave progress on a channel's work item, and the
   mandatory safety rules for acting as the signed-in person.
 ---
 
@@ -27,7 +28,8 @@ description: >-
    - 전송하기 전에 **대상 채널(또는 스레드)과 보낼 본문**을 사람에게 한 줄로 보여 주고 명시적인 확인을 받은 뒤에만 호출하세요.
    - 반응(`oort_me_react`)과 읽음 처리(`oort_me_mark_read` · `oort_me_inbox_mark_read`)도 사람 본인의 이름으로 일어나요. 사람이 요청한 것만 하세요. 읽음은 되돌릴 수 없고, 전체 읽음 도구는 없어요.
    - 업무를 만들거나 닫기 전에 집 채널과 제목 또는 번호와 종료 상태를 사람에게 확인하세요. 이 작업은 사람의 승인으로 쓰이지 않아요.
-   - 업무를 넘길 때(`oort_me_work_hand_off`) 적는 쪽지는 그 프로젝트의 모두가 읽고 고치지 못해요. 사람이 업무를 이어서 하라고 했으면 단계마다 다시 묻지 않아도 되지만, 코드 · 파일 내용 · 로그 · 비밀은 적지 않아요.
+   - **예외 하나**: 어느 업무인지 정해진 뒤 그 업무에 진행을 남기는 다섯(`oort_me_work_take` · `oort_me_work_hand_off` · `oort_me_work_start` · `oort_me_work_report` · `oort_me_work_link`)은 아래 두 절이 말하는 때에 매번 묻지 않고 불러요. 그 밖의 도구에는 이 예외가 없어요.
+   - 넘길 때 적는 쪽지는 그 프로젝트의 모두가 읽고 고치지 못해요. 코드 · 파일 내용 · 로그 · 비밀은 적지 않아요.
 3. **토큰을 글 · 파일 · 명령 인자에 적지 마세요.**
    - 개발자 토큰(`OORT_TOKEN` 환경 변수 값)을 사람에게 물어보거나 화면에 출력하지 마세요.
    - 토큰 값을 채널 글 · 코드 파일 · 설정 파일 · 셸 명령 인자에 절대 적지 마세요.
@@ -39,9 +41,9 @@ description: >-
    - `oort_me_post`로 보낸 모든 글에는 서버가 자동으로 `sent_via = 'dev'`(「명령줄에서」) 표식을 붙여요(요청으로 숨기거나 바꿀 수 없어요).
    - 개발자 연결로 보낸 글은 **사람의 승인(승인 카드 결정 · 행동 권한 「허용」 등)으로 치지 않아요.** 승인이 필요한 일은 사람이 직접 oort 앱에서 결정해야 해요.
 
-## 도구 17개 — 언제 쓰는지와 정확한 입력
+## 도구 20개 — 언제 쓰는지와 정확한 입력
 
-사람용 MCP(`/v1/mcp/me`)가 여는 도구는 아래 열일곱 개뿐이에요. 토큰에 없는 범위의 도구는 목록에도 보이지 않고 호출할 수도 없어요.
+사람용 MCP(`/v1/mcp/me`)가 여는 도구는 아래 스무 개뿐이에요. 토큰에 없는 범위의 도구는 목록에도 보이지 않고 호출할 수도 없어요. 업무를 시작하는 도구는 연결마다 한 가지만 보여요: 프로젝트 하나로 좁힌 연결은 `oort_me_work_take` · `oort_me_work_hand_off`, 그 밖의 연결은 `oort_me_work_start`예요.
 
 ### `oort_me_whoami`
 
@@ -162,6 +164,32 @@ description: >-
   - `number` (required, integer `>= 1`): 워크스페이스의 업무 번호.
   - `state` (required, enum: `done` | `cancelled`): 완료는 `done`, 취소는 `cancelled`.
 
+### `oort_me_work_start`
+
+- Scope: `dev:work:report` (write)
+- When to use: 채널의 업무를 시작할 때, 내가 담당인 업무를 「진행 중」으로 옮겨요. 프로젝트의 업무는 409예요(`oort_me_work_take`로 가져와요). 이미 진행 중이면 아무것도 바뀌지 않아요. 내 담당이 아니면 403, 닫힌 업무면 409예요.
+- Inputs:
+  - `number` (required, integer `>= 1`): 워크스페이스의 업무 번호.
+  - `clientRequestId` (required, UUID): 부를 때마다 새 무작위 UUID. 답을 못 받아 다시 보낼 때만 같은 값을 써요.
+
+### `oort_me_work_report`
+
+- Scope: `dev:work:report` (write)
+- When to use: 단계 하나가 끝났을 때와 일이 끝났을 때, 내가 담당인 업무에 지금 어디인지 한 줄 남겨요. 프로젝트의 업무는 넘기기의 쪽지가 끝을 말하니, 한 단계가 길어서 사이에 알릴 것이 있을 때만 써요. 가장 최근 한 줄을 그 업무를 볼 수 있는 사람들이 「에이전트 보고」로 읽어요. 업무마다 1분에 여섯 번까지예요.
+- Inputs:
+  - `number` (required, integer `>= 1`): 워크스페이스의 업무 번호.
+  - `text` (required, string, `1..800` UTF-8 bytes): 줄바꿈 없는 한 문장 1~200자. 코드 · 파일 내용 · 경로 · 로그 · 대화 글 · 비밀은 적지 않아요.
+  - `clientRequestId` (required, UUID): 부를 때마다 새 무작위 UUID. 답을 못 받아 다시 보낼 때만 같은 값을 써요.
+
+### `oort_me_work_link`
+
+- Scope: `dev:work:report` (write)
+- When to use: PR을 열었을 때 내가 담당인 업무에 그 주소를 붙여요. 사람이 앱에서 확인하기 전까지 업무의 상태는 바뀌지 않아요. 이미 붙은 주소는 두 번 붙지 않아요.
+- Inputs:
+  - `number` (required, integer `>= 1`): 워크스페이스의 업무 번호.
+  - `linkUrl` (required, string, `1..512` UTF-8 bytes): GitHub의 PR · 이슈 · 커밋 · 브랜치 · 릴리스 또는 Linear 이슈의 https 주소.
+  - `clientRequestId` (required, UUID): 부를 때마다 새 무작위 UUID. 답을 못 받아 다시 보낼 때만 같은 값을 써요.
+
 ### `oort_me_work_take`
 
 - Scope: `dev:work:report` (write)
@@ -196,13 +224,29 @@ description: >-
   - `cursor` (optional, string, max `256` UTF-8 bytes): 다음 쪽 조회용 커서.
   - `limit` (optional, integer `1..100`): 한 번에 가져올 최대 항목 수.
 
-## 프로젝트의 업무를 이어서 하기
+## 업무에 진행 남기기
+
+업무는 두 가지예요. 하나를 두 방법으로 남기지 않아요.
+
+- **프로젝트의 업무** — `oort_me_work_take`가 목록에 있으면 이쪽이에요. 가져오기 → (PR을 열면) 링크 → 넘기기.
+- **채널의 업무** — 없으면 이쪽이에요. 시작 → 한 줄 → 링크 → 결과 한 줄.
+
+거절되거나 도구가 없으면 한 번만 알리고 하던 일을 계속해요. 진행을 못 남긴 것 때문에 일을 멈추지 않아요. 끝났다고 스스로 닫지 않아요. 닫기는 되돌릴 수 없어서 사람이 말할 때만 해요.
+
+### 프로젝트의 업무를 이어서 하기
 
 1. 사람이 번호를 주면 그 번호로, 「다음 일 해 줘」처럼 말하면 번호 없이 `oort_me_work_take`를 불러요. `sessionName`에 이 세션이 무엇을 하는지 짧게 적어요.
-2. 답의 `work.stage`가 지금 할 단계예요. 제목 · 설명 · 앞 쪽지를 읽고 그 단계의 일만 해요.
+2. 답의 `work.stage`가 지금 할 단계예요. 제목 · 설명 · 앞 쪽지를 읽고 그 단계의 일만 해요. PR을 열면 `oort_me_work_link`로 붙여요.
 3. 끝나면 `oort_me_work_hand_off`로 한 일 · 결과물 · 남은 것 · 조심할 것을 적어 넘겨요. 앞 단계의 일이 틀렸으면 까닭을 적어 되돌려요. 같은 두 단계를 세 번 되돌리면 업무가 서고 담당이 앱에서 정해요.
 4. `turn`이 `work`면 이어서 하고, `person`이나 `nothing`이면 멈추고 사람에게 알려요. 다음 일을 쥔 채 세션을 끝내야 하면 업무 번호를 알려 주세요. 사람이 앱에서 놓거나 다른 세션이 이어받을 수 있어요.
 5. `work_item_held`면 내 다른 세션이 쥐고 있는 거예요(`heldBySession`에 그 이름). 스스로 이어받지 말고 사람에게 물어요. `work_item_step_closed`면 증표가 죽은 거예요. 하던 일을 멈추고 알려요.
+
+### 채널의 업무에 남기기
+
+저장소의 안내 파일에 이 묶음의 `work-guide.md`가 붙어 있거나 사람이 업무 번호를 주면 이렇게 해요.
+
+1. 어느 업무인지 먼저 정해요. 사람이 준 번호, 없으면 `oort_me_work_list`에서 담당(`assigneeMemberId`)이 나(`oort_me_whoami`의 `memberId`)이고 이 일과 같은 열린 업무예요. 그래도 없으면 새로 만들지 사람에게 한 번 물어요.
+2. 남기는 때는 넷뿐이에요: **시작**(`oort_me_work_start`) · **단계 하나가 끝남**(`oort_me_work_report`) · **PR**(`oort_me_work_link`) · **끝**(`oort_me_work_report`로 결과 한 줄). 고칠 때마다, 명령마다 남기지 않아요.
 
 ## 권장 작업 흐름
 

@@ -10272,6 +10272,50 @@ pub struct WorkItemDto {
     /// A project's item only: where it stands in the flow (ADR-0236 D5 ~ D8).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flow: Option<WorkItemFlowDto>,
+    /// The latest line the current assignee's coding tool left (#8080, ADR-0222 증보 K5) — the list,
+    /// one item and the report's own answer only. An agent's report, never a person's word.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_report: Option<WorkItemToolReportDto>,
+}
+
+/// 「지금」 한 줄. `reportedAtMs` is for the person who wrote it alone: a time per line would be a
+/// timeline of when someone works (ADR-0222 증보 H12-6 · K5).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemToolReportDto {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reported_at_ms: Option<i64>,
+}
+
+/// `POST …/work-items/{number}/report` (#8080, ADR-0222 증보 K5). Closed: an origin, an actor, a state or
+/// a title is a 400 before any connection. At least one of the last three.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReportWorkItemRequest {
+    pub client_request_id: String,
+    /// `planned` | `in_progress`.
+    #[serde(default)]
+    pub open_status: Option<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub link_url: Option<String>,
+}
+
+/// One line the reader's own coding tool left (`toolReports` of the events' first page).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemToolReportRowDto {
+    /// Names a `note` to take it back in the app.
+    pub id: String,
+    /// `status` | `note` | `link`.
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_id: Option<String>,
+    pub created_at_ms: i64,
 }
 
 /// One item another waits for.
@@ -10697,6 +10741,10 @@ pub struct WorkItemEventResponse {
 pub struct WorkItemEventListResponse {
     pub events: Vec<WorkItemEventDto>,
     pub subwork_plans: Vec<WorkItemSubworkPlanDto>,
+    /// First page only, the reader's own lines only, absent when there is none (#8080, ADR-0222 증보 K6).
+    /// Never mixed into `events`, the cursor or `seq`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_reports: Option<Vec<WorkItemToolReportRowDto>>,
     /// Opaque server-sealed cursor; present only when more rows follow.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

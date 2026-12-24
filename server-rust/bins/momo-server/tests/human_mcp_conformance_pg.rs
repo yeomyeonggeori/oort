@@ -728,9 +728,11 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_work_get",
         "oort_me_work_create",
         "oort_me_work_close",
-        "oort_me_work_take",
-        "oort_me_work_hand_off",
+        "oort_me_work_start",
+        "oort_me_work_report",
+        "oort_me_work_link",
     ];
+    // Taking and handing on are a project's connection's (`work_item_report_pg` lists that one's).
     // D18: read marks and closing work cannot be undone.
     let writers = [
         "oort_me_post",
@@ -740,8 +742,9 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_inbox_mark_read",
         "oort_me_work_create",
         "oort_me_work_close",
-        "oort_me_work_take",
-        "oort_me_work_hand_off",
+        "oort_me_work_start",
+        "oort_me_work_report",
+        "oort_me_work_link",
     ];
     let read_only_tools = [
         "oort_me_whoami",
@@ -2125,7 +2128,7 @@ const NOT_CHANNEL_ADDRESSED: &str = "-";
 
 /// 증보 R24 (d): every row of the closed table names the test that proves its channel
 /// restriction, or says it addresses no channel. Checked by `every_closed_table_row_is_paired…`.
-const RESTRICTION_PROOFS: [(&str, &str, &str); 21] = [
+const RESTRICTION_PROOFS: [(&str, &str, &str); 22] = [
     ("GET", "/v1/workspaces/{ws}/work-items", "work_channels_bound_the_page_counts_read_close_and_replay"),
     ("GET", "/v1/workspaces/{ws}/work-items/{number}", "work_channels_bound_the_page_counts_read_close_and_replay"),
     ("POST", "/v1/workspaces/{ws}/work-items", "work_channels_bound_the_page_counts_read_close_and_replay"),
@@ -2147,6 +2150,7 @@ const RESTRICTION_PROOFS: [(&str, &str, &str); 21] = [
     // connection cannot carry their scopes at all — the proof is the issuance refusal.
     ("POST", "/v1/workspaces/{ws}/dms", "scope_combinations_are_judged_at_issuance"),
     ("GET", "/v1/workspaces/{ws}/roster", "scope_combinations_are_judged_at_issuance"),
+    ("POST", "/v1/workspaces/{ws}/work-items/{number}/report", "a_connection_reports_only_on_its_owners_item"),
     // ADR-0236 D9: only a connection narrowed to a project passes, and such a one names no channel.
     ("POST", "/v1/workspaces/{ws}/work-items/take", "each_condition_alone_refuses_a_take"),
     ("POST", "/v1/workspaces/{ws}/work-items/{number}/hand-off", "every_way_out_kills_the_token"),
@@ -2169,6 +2173,7 @@ fn every_closed_table_row_is_paired_with_a_restriction_test() {
         include_str!("human_mcp_conformance_pg.rs"),
         include_str!("dev_token_restrictions_conformance_pg.rs"),
         include_str!("dev_access_policy_conformance_pg.rs"),
+        include_str!("work_item_report_pg.rs"),
         include_str!("work_item_take_pg.rs"),
     ];
     for (_, template, test) in RESTRICTION_PROOFS {
