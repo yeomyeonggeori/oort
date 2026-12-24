@@ -2101,7 +2101,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 
 틀린 코드는 감사 줄을 만들지 않는다(자격 없는 요청이 표를 키우지 못한다). 서버 기록에는 길의 꼴만 남기고 본문을 남기지 않는다.
 
-**가리는 자리.** 지금 가리는 곳마다 아는 봉투가 다르고, 아예 모르는 곳도 있다. 초대가 열리면 새 접두 둘뿐 아니라 **만료 없는 정식 자격**도 이 자리들을 지난다. 같은 PR에서 아래에 모두 더하고, 가리는 꼴은 접두를 하나씩 적지 않고 `momo_<이름>_v<숫자>.` 전체로 한다. Rust 자리들은 `momo-wire`의 `oort_envelope` 하나를 함께 쓴다. `projection.rs`는 `redact.rs`를 거쳐 가려진다. 아래 둘째 칸은 이 결정 때(`da08658de`)의 사실이고, `#8079`가 모두 봉투 꼴로 바꿨다. 마지막 줄은 `#8079`의 보안 검수에서 찾은 자리로, `#8153`이 바꿨다. TypeScript라 같은 판정을 `packages/momo-core/src/lib/oortEnvelope.ts`에 따로 두고, 시험이 Rust 파일의 사례로 견준다.
+**가리는 자리.** 지금 가리는 곳마다 아는 봉투가 다르고, 아예 모르는 곳도 있다. 초대가 열리면 새 접두 둘뿐 아니라 **만료 없는 정식 자격**도 이 자리들을 지난다. 같은 PR에서 아래에 모두 더하고, 가리는 꼴은 접두를 하나씩 적지 않고 `momo_<이름>_v<숫자>.` 전체로 한다. Rust 자리들은 `momo-wire`의 `oort_envelope` 하나를 함께 쓴다. `projection.rs`는 `redact.rs`를 거쳐 가려진다. 아래 둘째 칸은 이 결정 때(`da08658de`)의 사실이고, `#8079`가 모두 봉투 꼴로 바꿨다. 마지막 두 줄은 `#8079`의 보안 검수와 그 뒤에 찾은 자리로, `#8153`이 바꿨다. TypeScript라 같은 판정을 `packages/momo-core/src/lib/oortEnvelope.ts`에 따로 두고, 시험이 Rust 파일의 사례로 견준다.
 
 | 자리 | 결정 때 알던 oort 봉투 |
 |---|---|
@@ -2112,6 +2112,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | `server-rust/crates/momo-agent/src/memory_sensitive.rs` | 없음 |
 | `server-rust/crates/momo-webhook/src/raw_json.rs` | 웹훅 셋과 개발자 연결뿐 |
 | `packages/momo-core/src/features/workbench/agentPane.ts`(데스크탑 작업 창) | 없음 |
+| `packages/momo-core/src/features/notifications/model.ts`(데스크탑 · 웹 알림 배너) | 없음 |
 
 **저장.** 새 migration 하나다. ① `agent_invite`: 공간 · 연결 · 채널 · 초대한 사람(모두 공간이 든 복합 외래 키), 권한(닫힌 목록 CHECK), 상태 · 닫힌 까닭, 코드 해시(고유), 표 해시 · 번호, 자격 id, 시각들. RLS FORCE + `ws_isolation`, `momo_app`만 읽고 쓴다(다른 실행 역할은 잠금 목록에). 연결마다 열린 초대는 하나(부분 고유 색인). 공간 · 연결 · 채널 · 권한 · 초대한 사람 · 코드 해시 · 만료의 UPDATE는 트리거가 거절한다(`agent_owner_notification_guard`와 같은 꼴). ② `hosted_agent_connection.entry_path`(`pairing` \| `invite`, 처음 값 `pairing`, 만든 뒤의 UPDATE는 트리거가 거절). `pairing_shape_ck`에 「`invite`이면 해시 NULL + 기한 있음」 갈래를 더한다. 나머지 모양 CHECK와 「자격 종류 = 인증 방식」 트리거는 그대로 만족한다(바꿔 줄 때 `pairing_consumed_at` · `detected_at` · `detected_by`를 함께 채운다). ③ `agent_owner_notification`의 닫힌 행동에 `invite_entered` · `invite_reused`와 IV7의 가드 갈래. 행동 목록은 DB CHECK · 서버의 `OwnerNoticeAction::ALL` · OpenAPI · 코어의 `AGENT_OWNER_NOTIFICATION_ACTIONS` **넷**이 함께 움직인다. 받는 사람 ≠ 행위자는 표의 CHECK라 손대지 않는다. 승인할 채널은 초대 줄에만 있고, 들어오기 전 연결의 `approved_channel_ids`에 미리 적지 않는다.
 

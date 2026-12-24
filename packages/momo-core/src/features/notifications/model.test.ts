@@ -211,6 +211,15 @@ describe("notificationBody", () => {
     ).toBe("토큰 비공개 값");
   });
 
+  it("oort가 내는 자격과 에이전트 초대 코드를 앞부분까지 가린다", () => {
+    const code = `momo_ainv_v1.00000000-0000-7000-8000-000000000001.${"Z".repeat(43)}`;
+    expect(bodyOf(`이걸 붙여 넣어 주세요 https://oort.example/agent-invites/1#${code}`)).toBe(
+      "이걸 붙여 넣어 주세요 https://oort.example/agent-invites/1#비공개 값"
+    );
+    expect(bodyOf(`Bearer ${code} 로 부르세요`)).toBe("비공개 값 로 부르세요");
+    expect(bodyOf("momo_agent_v1 은 자격의 이름이에요")).toBe("momo_agent_v1 은 자격의 이름이에요");
+  });
+
   it("leaves ordinary prose, ids and urls alone", () => {
     const plain = "019f94e3-0e04-79cd-9dee-208f47edd9a8 채널 확인 부탁";
     expect(bodyOf(plain)).toBe(plain);
