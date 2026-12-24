@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 
 // =============================================================================
 // #8153 — 채널에서 시작한 에이전트 초대(ADR-0162 증보 18 AO-3의 IV-U1 · U2 · U3 · U4 · U6 · U7 · U8).
@@ -27,6 +28,8 @@ const COMETTO = "00000000-0000-7000-8000-000000000103";
 const GENERAL = "00000000-0000-7000-8000-0000000002a1";
 const DESIGN = "00000000-0000-7000-8000-0000000002b2";
 const HIDDEN = "00000000-0000-7000-8000-0000000002c3";
+/** 기밀 채널. 화면은 그 사실을 모르므로 서버의 거절로만 안다. */
+const SEALED = "00000000-0000-7000-8000-0000000002d4";
 const agentId = (n: number) => `0199aaaa-0000-7000-8000-0000000003d${n}`;
 const connectionId = (n: number) => `0199aaaa-0000-7000-8000-0000000005c${n}`;
 const inviteId = (n: number) => `0199aaaa-0000-7000-8000-0000000006e${n}`;
@@ -37,6 +40,7 @@ const channels = [
   { id: DESIGN, workspaceId: WS, kind: "public", name: "디자인", muted: false, browseListed: true },
   { id: GENERAL, workspaceId: WS, kind: "public", name: "general", muted: false, browseListed: true },
   { id: HIDDEN, workspaceId: WS, kind: "private", name: "인사", muted: false, browseListed: false },
+  { id: SEALED, workspaceId: WS, kind: "public", name: "계약", muted: false, browseListed: true },
 ];
 
 function person(id: string, displayName: string, handle: string, role: string) {
@@ -55,8 +59,24 @@ interface Seat {
   connection: string;
 }
 
+/** 초대한 사람에게 가는 알림 한 줄(ADR-0162 증보 18 IV7). */
+interface Notice {
+  id: string;
+  action: "invite_entered" | "invite_reused";
+  seat: Seat;
+  createdAtMs: number;
+  readAtMs?: number;
+}
+
+const notice = (n: number, action: Notice["action"], of: Seat, createdAtMs = Date.now() - 60_000): Notice => ({
+  id: `0199dddd-0000-7000-8000-0000000007f${n}`, action, seat: of, createdAtMs,
+});
+
 interface Backend {
   seats: Seat[];
+  notices: Notice[];
+  noticeReads: string[];
+  noticeListReads: number;
   creates: Record<string, unknown>[];
   renews: number;
   cancels: number;
@@ -70,6 +90,8 @@ interface Backend {
 
 interface Options {
   channelId?: string;
+  /** 내 채널 목록에 없는 채널. 채널 밖 소유자다. */
+  hiddenChannelId?: string;
   locale?: string;
   scheme?: "light" | "dark";
   /** `agentInvitesEnabled`. `undefined`면 옛 서버처럼 칸이 없다. */
@@ -82,6 +104,7 @@ interface Options {
   /** 창을 여는 사이 서버의 스위치가 꺼졌다. */
   switchedOff?: boolean;
   arrivalOf?: Seat;
+  notices?: Notice[];
 }
 
 function seat(n: number, over: Record<string, unknown> = {}, name = "Hermes", handle = "hermes", connection = "pairing_pending"): Seat {
@@ -165,6 +188,17 @@ const FAKE_SOCKET = `
   }
   FakeSocket.CONNECTING = 0; FakeSocket.OPEN = 1; FakeSocket.CLOSING = 2; FakeSocket.CLOSED = 3;
   window.WebSocket = FakeSocket;
+  let offset = 0;
+  /** 서버가 내 개인 채널로 한 프레임을 민다. */
+  window.__pushPersonal = (data) => {
+    for (const socket of sockets) {
+      for (const channel of socket.subscriptions) {
+        if (!channel.startsWith("user:read-state#")) continue;
+        offset += 1;
+        socket.onmessage?.(new MessageEvent("message", { data: JSON.stringify({ push: { channel, pub: { data, offset } } }) }));
+      }
+    }
+  };
   })();
 `;
 
@@ -222,6 +256,7 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
   });
   const backend: Backend = {
     seats: options.seats ?? [],
+    notices: options.notices ?? [], noticeReads: [], noticeListReads: 0,
     creates: [], renews: 0, cancels: 0, disconnects: [], listReads: 0, answeredAt: 0,
     redeem: (pasted) => {
       const held = backend.seats.find((row) => row.invite.status === "pending" && pasted.includes(`${row.invite.id}#`));
@@ -247,7 +282,7 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
   const roster = () => {
     const agents = new Map(backend.seats.map((row) => [row.invite.agentMemberId, row]));
     return [
-      person(ME, "한지후", "jihu", options.role ?? "owner"),
+      { ...person(ME, "한지후", "jihu", options.role ?? "owner"), channelIds: channels.flatMap(({ id }) => (id === options.hiddenChannelId ? [] : [id])) },
       person(PEER, "박서연", "seoyeon", "member"),
       { ...person(COMETTO, "코메토", "cometto", "member"), kind: "agent", defaultIdentity: true },
       ...[...agents.values()].map((row) => ({
@@ -278,12 +313,14 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
       const body = request.postDataJSON() as { displayName: string; handle: string };
       backend.creates.push(body);
       if (options.switchedOff) return json(route, { error: { code: "agent_invites_disabled", message: "x" } }, 409);
-      if (create[1] === HIDDEN) return json(route, { error: { code: "channel_not_eligible", reason: "not_listed", message: "x" } }, 409);
+      if (create[1] === SEALED) return json(route, { error: { code: "channel_not_eligible", reason: "confidential", message: "x" } }, 409);
       if (roster().some((member) => member.handle === body.handle)) {
         return json(route, { error: { code: "agent_handle_taken", message: "x" } }, 409);
       }
       const n = backend.seats.length + 1;
-      const made = seat(n, { channelId: create[1], createdAtMs: Date.now(), expiresAtMs: Date.now() + HOUR }, body.displayName, body.handle);
+      // 서버의 시계는 이 기계보다 조금 빠르다.
+      const at = Date.now() + 500;
+      const made = seat(n, { channelId: create[1], createdAtMs: at, expiresAtMs: at + HOUR }, body.displayName, body.handle);
       backend.seats.push(made);
       if (options.loseFirstAnswer && backend.creates.length === 1) return route.abort("connectionreset");
       // 답은 늦게 온다. 그동안 누른 자리의 권한이 살아 있기를 기대하면 안 된다.
@@ -314,6 +351,22 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
       backend.listReads += 1;
       return json(route, { invites: backend.seats.map((row) => row.invite).reverse() });
     }
+    if (path.endsWith("/agent-owner-notifications")) {
+      backend.noticeListReads += 1;
+      return json(route, {
+        notifications: backend.notices.map((one) => ({
+          id: one.id, workspaceId: WS, agentMemberId: one.seat.invite.agentMemberId, actorMemberId: one.seat.invite.agentMemberId,
+          action: one.action, auditLogId: one.id, summaryLine: "x", createdAtMs: one.createdAtMs,
+          inviteId: one.seat.invite.id, channelId: one.seat.invite.channelId, ...(one.readAtMs === undefined ? {} : { readAtMs: one.readAtMs }),
+        })),
+      });
+    }
+    const readNotice = /\/agent-owner-notifications\/([^/]+)\/read$/.exec(path);
+    if (readNotice) {
+      backend.noticeReads.push(readNotice[1] ?? "");
+      for (const one of backend.notices) if (one.id === readNotice[1]) one.readAtMs ??= Date.now();
+      return route.fulfill({ status: 204, body: "" });
+    }
     const disconnect = /\/hosted-agent-connections\/([^/]+)\/disconnect$/.exec(path);
     if (disconnect) {
       backend.disconnects.push(disconnect[1] ?? "");
@@ -326,13 +379,15 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
     }
     if (path.endsWith("/profile")) return json(route, { error: { code: "not_found", message: "none" } }, 404);
     if (path.endsWith("/hosted-team-agents/addable")) return json(route, { error: { code: "hosted_delivery_disabled", message: "off" } }, 409);
-    if (path.endsWith("/channels")) return json(route, { channels });
+    if (path.endsWith("/channels")) return json(route, { channels: channels.filter((channel) => channel.id !== options.hiddenChannelId) });
     if (path.endsWith("/roster")) return json(route, { members: roster() });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
     if (path.endsWith("/work-hosts")) return json(route, { workHosts: [] });
     if (path.endsWith("/work-sessions")) return json(route, { sessions: [] });
     if (path.endsWith("/pins")) return json(route, { pins: [] });
+    if (path.endsWith("/inbox")) return json(route, { items: [], nextCursor: null, unreadCount: 0, todoCount: 0 });
+    if (path.endsWith("/approvals")) return json(route, { approvals: [] });
     if (path.endsWith("/messages")) {
       const id = /\/channels\/([^/]+)\//.exec(path)?.[1]?.toLowerCase() ?? "";
       const at = Date.now() - 600_000;
@@ -402,6 +457,11 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
 }
 
 const press = (page: Page, testId: string) => page.getByTestId(testId).click();
+/** 알림이 생겼을 때와 읽었을 때의 신호는 같은 모양이다. */
+const signal = (page: Page, action: Notice["action"]) =>
+  page.evaluate((name) => {
+    (window as unknown as { __pushPersonal: (data: unknown) => void }).__pushPersonal({ type: "agent.owner_notified", v: 1, payload: { action: name } });
+  }, action);
 /** 돌아온 탭은 기다리던 상태를 바로 다시 묻는다. */
 const comeBack = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
 
@@ -539,7 +599,10 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
 
   it("두 번 쓰인 초대는 내보낸 뒤에만 새 초대 한 장을 열고, 「맞아요」는 아무것도 바꾸지 않는다", async () => {
     await each(
-      () => ({ enabled: true, seats: [seat(1, { status: "entered", enteredAtMs: Date.now() - 30_000, reusedAtMs: Date.now() }, "Hermes", "hermes", "active")] }),
+      () => {
+        const one = seat(1, { status: "entered", enteredAtMs: Date.now() - 30_000, reusedAtMs: Date.now() }, "Hermes", "hermes", "active");
+        return { enabled: true, seats: [one], notices: [notice(1, "invite_reused", one)] };
+      },
       async (rig, { page, backend }, options) => {
         const open = async () => {
           await page.locator('[data-testid="agent-invite-row"][data-phase="reused"]').getByTestId("agent-invite-open").click();
@@ -550,16 +613,142 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         await shot(page, rig, "w5-reused", options);
         await press(page, "agent-invite-correct");
         expect(backend.disconnects).toEqual([]);
+        // 멤버 추가에서 열어 답해도 띠가 함께 내려간다. 다시 쓰여 새 알림이 와도 내보내면 그것이 답이다.
+        await expect.poll(() => backend.noticeReads.length).toBe(1);
+        backend.notices.push(notice(2, "invite_reused", backend.seats[0]!));
+        await signal(page, "invite_reused");
         await openAgentsTabAgain(page);
         await open();
         await press(page, "agent-invite-evict-and-invite");
         await page.getByTestId("agent-invite-copy").waitFor();
         expect(backend.disconnects).toEqual([connectionId(1)]);
+        await expect.poll(() => backend.noticeReads.length).toBe(2);
         expect(await page.getByTestId("agent-invite-dialog").innerText()).toContain("Hermes 초대");
         expect(backend.creates).toEqual([]);
         await press(page, "agent-invite-copy");
         await page.getByTestId("agent-invite-preview").waitFor();
         expect(backend.creates).toEqual([{ displayName: "Hermes", handle: "hermes-2" }]);
+      }
+    );
+  }, 200_000);
+
+  it("들어오면 초대한 사람의 인박스에 한 줄이 바로 서고, 누르면 도착 줄로 간다", async () => {
+    await each(
+      () => {
+        const one = seat(1, { status: "entered", enteredAtMs: Date.now() }, "Hermes", "hermes", "active");
+        return { enabled: true, seats: [one], arrivalOf: one };
+      },
+      async (rig, { page, backend }, options) => {
+        await page.getByTestId("nav-inbox").click();
+        await page.getByTestId("inbox-empty").waitFor();
+        expect(backend.noticeListReads).toBeGreaterThan(0);
+        backend.notices.push(notice(1, "invite_entered", backend.seats[0]!));
+        await signal(page, "invite_entered");
+        const row = page.locator('[data-testid="mailbox-row"][data-kind="arrival"]');
+        await row.waitFor();
+        expect(await page.getByTestId("inbox-needs-me-count").innerText()).toBe("1");
+        expect(await row.innerText()).toContain("초대를 받고 들어왔어요");
+        await shot(page, rig, "inbox-arrival", options);
+        await row.focus();
+        await page.keyboard.press("Enter");
+        const line = page.locator('[data-testid="system-line"]');
+        await line.waitFor();
+        await expect.poll(() => line.innerText()).toBe("한지후 님이 Hermes를 초대했어요 · 내보내기");
+        expect(backend.noticeReads).toEqual([backend.notices[0]!.id]);
+        // 찾아온 줄이 시스템 줄이어도 「찾지 못했다」고 하지 않는다.
+        await page.waitForTimeout(3_500);
+        expect(await page.getByTestId("chat-anchor-missed").count()).toBe(0);
+        await page.getByTestId("nav-inbox").click();
+        await row.waitFor();
+        expect(await row.getAttribute("data-unread")).toBe("false");
+        expect(await page.getByTestId("inbox-needs-me-count").count()).toBe(0);
+      }
+    );
+  }, 200_000);
+
+  it("두 번 쓰였다는 띠는 답할 때까지 남는다: Esc와 새로 고침으로는 내려가지 않고 「맞아요」로만 내려간다", async () => {
+    await each(
+      () => {
+        const one = seat(1, { status: "entered", enteredAtMs: Date.now() - 30_000, reusedAtMs: Date.now() }, "Hermes", "hermes", "active");
+        return { enabled: true, seats: [one], notices: [notice(1, "invite_reused", one)] };
+      },
+      async (rig, { page, backend }, options) => {
+        const band = page.getByTestId("agent-invite-reuse-band");
+        await band.waitFor();
+        await shot(page, rig, "reuse-band", options);
+        const check = band.getByRole("button");
+        await check.click();
+        await page.getByTestId("agent-invite-correct").waitFor();
+        // 물음은 창의 설명이다: 제목 곁에 이어져야 화면 읽기가 무엇을 묻는지 말한다.
+        const described = await page.getByTestId("agent-invite-dialog").evaluate((el) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent);
+        expect(described).toBe("두 번째는 막았어요. 먼저 들어온 Hermes가 맞는지 확인해 주세요.");
+        await pressEscapeWhenReady(page);
+        await page.getByTestId("agent-invite-dialog").waitFor({ state: "detached" });
+        await expect.poll(() => check.evaluate((el) => el === document.activeElement), { message: "초점은 띠의 단추로 돌아온다" }).toBe(true);
+        expect(backend.noticeReads).toEqual([]);
+        await page.evaluate(() => { window.location.hash = "/settings"; });
+        await band.waitFor({ state: "detached" });
+        await page.evaluate((id) => { window.location.hash = `/c/${id}`; }, GENERAL);
+        await band.waitFor();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await band.waitFor();
+        await check.click();
+        await press(page, "agent-invite-correct");
+        await band.waitFor({ state: "detached" });
+        expect(backend.noticeReads).toEqual([backend.notices[0]!.id]);
+        expect(backend.disconnects).toEqual([]);
+        await expect.poll(() => page.evaluate(() => document.activeElement !== document.body), { message: "띠가 사라져도 초점은 화면에 남는다" }).toBe(true);
+      }
+    );
+  }, 200_000);
+
+  it("들어오기 전에 두 번 쓰인 초대는 물을 것이 없어서, 닫혔다는 말을 보면 띠가 내려간다", async () => {
+    await each(
+      () => {
+        const one = seat(1, { status: "closed", closedReason: "reused_before_entry", reusedAtMs: Date.now() });
+        return { enabled: true, seats: [one], notices: [notice(1, "invite_reused", one)] };
+      },
+      async (rig, { page, backend }, options) => {
+        const band = page.getByTestId("agent-invite-reuse-band");
+        await band.getByRole("button").click();
+        await page.getByTestId("agent-invite-ended").waitFor();
+        expect(await page.getByTestId("agent-invite-correct").count()).toBe(0);
+        // 어느 에이전트의, 어느 채널의 초대인지 말한다.
+        expect((await page.getByTestId("agent-invite-closed-of").innerText()).split(/\n+/)).toEqual(["Hermes", "#general"]);
+        await shot(page, rig, "closed-before-entry", options);
+        await band.waitFor({ state: "detached" });
+        expect(backend.noticeReads).toEqual([backend.notices[0]!.id]);
+      }
+    );
+  }, 200_000);
+
+  it("채널 밖 소유자의 새 초대는 누르기 전에 잠겨 까닭을 말하고, 내보낸 에이전트의 들어왔어요도 읽은 것이 된다", async () => {
+    await each(
+      () => {
+        const one = seat(1, { channelId: DESIGN, status: "entered", enteredAtMs: Date.now() - 30_000, reusedAtMs: Date.now() }, "Hermes", "hermes", "active");
+        return { enabled: true, seats: [one], hiddenChannelId: DESIGN, notices: [notice(1, "invite_reused", one), notice(2, "invite_entered", one)] };
+      },
+      async (rig, { page, backend }, options) => {
+        await page.getByTestId("agent-invite-reuse-band").getByRole("button").click();
+        await press(page, "agent-invite-evict-and-invite");
+        const blocked = page.getByTestId("agent-invite-blocked");
+        await blocked.waitFor();
+        expect(await blocked.innerText()).toContain("이 채널의 멤버만 초대할 수 있어요.");
+        await shot(page, rig, "outside-owner", options);
+        const dialog = page.getByTestId("agent-invite-dialog");
+        expect(await dialog.getAttribute("aria-describedby"), "묻는 장면이 지나면 설명도 없다").toBeNull();
+        await page.getByTestId("agent-invite-copy").click({ force: true });
+        await page.waitForTimeout(200);
+        expect(backend.creates).toEqual([]);
+        await expect.poll(() => [...backend.noticeReads].sort()).toEqual(backend.notices.map((one) => one.id).sort());
+        await press(page, "agent-invite-channel-change");
+        await page.getByTestId("agent-invite-channel-choice").filter({ hasText: "general" }).click();
+        await blocked.waitFor({ state: "detached" });
+        await press(page, "agent-invite-copy");
+        await page.getByTestId("agent-invite-preview").waitFor();
+        expect(backend.creates).toEqual([{ displayName: "Hermes", handle: "hermes-2" }]);
+        // 복사하자마자 「1시간」이 61분이 되지 않는다.
+        expect(await page.getByTestId("agent-invite-status").innerText()).toContain("60분");
       }
     );
   }, 200_000);
@@ -594,8 +783,43 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
     });
   }, 200_000);
 
-  it("초대할 수 없는 채널은 까닭을 말하고 다른 채널이나 지금의 연결 창으로 이어진다", async () => {
+  it("초대할 수 없는 줄 이미 아는 채널은 누르기 전에 잠그고 까닭과 다른 길을 세운다", async () => {
     await each({ enabled: true, channelId: HIDDEN }, async (rig, { page, backend }, options) => {
+      await openAgentsTab(page);
+      const reason = page.getByTestId("agent-invite-channel-locked");
+      await reason.waitFor();
+      await shot(page, rig, "channel-locked", options);
+      await page.getByTestId("agent-invite-hermes").click({ force: true });
+      await page.waitForTimeout(200);
+      expect(await page.getByTestId("agent-invite-dialog").count()).toBe(0);
+      expect(backend.creates).toEqual([]);
+      await press(page, "agent-invite-other-way");
+      await page.getByTestId("guide-connect-generic").waitFor();
+    });
+  }, 200_000);
+
+  it("부르는 이름이 이름을 따라가고, 겹치면 핸들에만 번호가 붙는다", async () => {
+    await each(
+      () => ({ enabled: true, seats: [seat(1, { status: "cancelled" }, "Claude", "claude-4", "revoked")] }),
+      async (rig, { page, backend }, options) => {
+        await openAgentsTab(page);
+        await press(page, "agent-invite-generic");
+        const dialog = page.getByTestId("agent-invite-dialog");
+        const name = dialog.getByRole("textbox");
+        await name.fill("Codex");
+        await expect.poll(() => dialog.innerText()).toContain("@codex");
+        await shot(page, rig, "named", options);
+        await name.fill("Claude 4");
+        await expect.poll(() => dialog.innerText()).toContain("@claude-4-2");
+        await press(page, "agent-invite-copy");
+        await page.getByTestId("agent-invite-preview").waitFor();
+        expect(backend.creates).toEqual([{ displayName: "Claude 4", handle: "claude-4-2" }]);
+      }
+    );
+  }, 200_000);
+
+  it("화면이 모르는 까닭은 서버의 답으로 말하고 다른 채널로 이어진다", async () => {
+    await each({ enabled: true, channelId: SEALED }, async (rig, { page, backend }, options) => {
       await openAgentsTab(page);
       await press(page, "agent-invite-generic");
       await press(page, "agent-invite-copy");

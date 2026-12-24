@@ -10,6 +10,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { hostedListQuery } from "./hostedCredentialScope";
 import { useEvictHostedAgent } from "./useEvictHostedAgent";
+import { useAnswerInviteReuse } from "./useInviteNotices";
 
 /**
  * 도착 줄의 「내보내기」 (시안 W3, ADR-0162 증보 18 IV-U10). 소유자 · 관리자에게만 서고, 그 연결이 살아 있는 동안만 선다:
@@ -24,6 +25,7 @@ export function AgentInviteEvict({ arrival, directory }: { arrival: AgentInviteA
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const { busy, evict } = useEvictHostedAgent();
+  const answerReuse = useAnswerInviteReuse();
 
   const connection = list.data?.find(
     (row) => uuidEq(row.agentMemberId, arrival.agentMemberId) && row.status === "active"
@@ -63,7 +65,9 @@ export function AgentInviteEvict({ arrival, directory }: { arrival: AgentInviteA
         onConfirm={() => {
           void evict(connection.id).then((done) => {
             setFailed(!done);
-            if (done) setOpen(false);
+            if (!done) return;
+            answerReuse({ agentMemberId: arrival.agentMemberId });
+            setOpen(false);
           });
         }}
         testId="agent-invite-evict-confirm"

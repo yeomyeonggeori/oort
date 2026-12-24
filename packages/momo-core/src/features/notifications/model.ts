@@ -1,5 +1,5 @@
 import { uuidEq, type Message, type WorkSession } from "../../lib/api";
-import { maskOortEnvelopes } from "../../lib/oortEnvelope";
+import { maskInviteWords, maskOortEnvelopes } from "../../lib/oortEnvelope";
 import { payloadToMessage, type MessageNewEvent } from "../../lib/realtimeEvents";
 import { attachmentPreviewLine } from "../attachments/model";
 import { mentionsMember } from "../inbox/model";
@@ -177,7 +177,8 @@ export function notificationBody(raw: string | undefined, formatMessage: NotifyF
   const hadCode = text !== raw;
   const secret = formatMessage("notifications.banner.secret");
   // oort가 내는 자격(에이전트 초대 코드도)은 줄이기 전에 통째로 가린다. 80자로 자르면 앞부분이 배너에 남는다(ADR-0162 「가리는 자리」).
-  text = maskOortEnvelopes(text.replace(BEARER, secret), secret).text;
+  // 이 문장은 서버가 가리지 않은 실시간 글에서 만든다. 그래서 서버의 가리개처럼 사람 초대 링크와 백분율로 바꿔 쓴 자격도 여기서 가린다.
+  text = maskInviteWords(maskOortEnvelopes(text.replace(BEARER, secret), secret).text, secret);
   for (const pattern of SECRET_PATTERNS) {
     text = text.replace(pattern, secret);
   }

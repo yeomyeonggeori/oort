@@ -1004,7 +1004,7 @@ function PlaceholderProbe(): React.JSX.Element {
  * 시트가 **상한에 실제로 닿는** 로스터 (#1480).
  *
  * 기본 `DIRECTORY` 는 셋이라 어떤 상한에서도 다 든다 — 그 사진은 상한을 안 잰다.
- * `matchMembers` 의 목록 상한(`MENTION_LIMIT`)까지 채워야 「몇 개를 보여 주는가」가
+ * `matchMembers` 의 목록 상한(`MENTION_CANDIDATE_LIMIT`)까지 채워야 「몇 개를 보여 주는가」가
  * 화면에서 갈리고, before/after 가 다른 그림이 된다. 이름은 이 제품이 쓰는 모양
  * (한글 이름 + 라틴 핸들)을 지킨다 — 라틴만 든 목록은 행 높이를 다르게 잰다.
  *

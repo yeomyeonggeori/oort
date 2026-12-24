@@ -9109,6 +9109,8 @@ export interface AgentOwnerNotification {
   id: string; workspaceId: string; agentMemberId: string; actorMemberId: string;
   action: AgentOwnerNotificationAction; auditLogId: string;
   summaryLine: string; createdAtMs: number; readAtMs?: number;
+  /** 초대 두 행동에만: 어느 초대이고 그 초대가 연 채널이 어디인가. */
+  inviteId?: string; channelId?: string;
 }
 export interface ListAgentOwnerNotificationsOptions { agentMemberId?: string; limit?: number; signal?: AbortSignal }
 export interface AgentOwnerNotificationScope { workspaceId?: string; agentMemberId?: string }
@@ -9135,11 +9137,13 @@ export function agentOwnerNotificationFromWire(value: unknown): AgentOwnerNotifi
     throw new WireShapeError();
   }
   const readAtMs = optionalSafeIntField(source, "readAtMs");
+  const inviteId = optionalIdField(source, "inviteId"), channelId = optionalIdField(source, "channelId");
   return {
     id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
     agentMemberId: requiredIdField(source, "agentMemberId"), actorMemberId: requiredIdField(source, "actorMemberId"),
     action: action as AgentOwnerNotificationAction, auditLogId: requiredIdField(source, "auditLogId"),
     summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+    ...(inviteId === undefined ? {} : { inviteId }), ...(channelId === undefined ? {} : { channelId }),
   };
 }
 
@@ -9195,6 +9199,16 @@ export async function listAgentOwnerNotifications(
   const raw = await request<unknown>(path, options.signal ? { signal: options.signal } : {});
   if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
   return agentOwnerNotificationsFromWire(raw, { workspaceId: ws, ...(agentMemberId === undefined ? {} : { agentMemberId }) });
+}
+
+/** 받은 사람 본인이 읽었다고 적는다(ADR-0162 증보 18 IV7, #8079). 여러 번 불러도 답이 같고 처음 시각이 남는다. */
+export async function markAgentOwnerNotificationRead(workspaceId: string, notificationId: string): Promise<void> {
+  await authedRequest(
+    `/v1/workspaces/${encodeURIComponent(workspaceId.toLowerCase())}/agent-owner-notifications/${encodeURIComponent(
+      notificationId.toLowerCase()
+    )}/read`,
+    { method: "POST" }
+  );
 }
 
 // ---- Agent promotion proposals & decisions (ADR-0229 D1-4·R13~R15·D3, #7879) ---

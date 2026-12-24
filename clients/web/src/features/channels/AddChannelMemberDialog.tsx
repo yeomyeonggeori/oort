@@ -45,8 +45,10 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import {
   AddChannelMemberOpenContext,
   AddChannelMemberOpenStateContext,
+  AgentInviteOpenContext,
   useAddChannelMember,
   type AddChannelMemberTarget,
+  type AgentInviteRequest,
 } from "./useAddChannelMember";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { ChannelAgentInviteTab } from "./ChannelAgentInviteTab";
@@ -653,6 +655,7 @@ function AddChannelMemberPanel({
                   onOpenInvite={(invite) =>
                     onAgentInvite({ mode: "open", invite, channel: { id: target.id, name: target.name } })
                   }
+                  onOtherWay={onOpenGuide}
                 />
               ) : undefined
             }
@@ -712,6 +715,13 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setConnecting(null);
     setInviting(null);
     setTarget(next);
+  }, []);
+  const openAgentInvite = useCallback(({ launch, opener }: AgentInviteRequest) => {
+    openSeqRef.current += 1;
+    setTarget(null);
+    setGuideTarget(null);
+    setConnecting(null);
+    setInviting({ target: { ...launch.channel, opener }, launch });
   }, []);
   const onOpenChange = useCallback(
     (next: boolean) => {
@@ -774,7 +784,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
   return (
     <AddChannelMemberOpenContext.Provider value={openAddMember}>
       <AddChannelMemberOpenStateContext.Provider value={open || guideTarget !== null || connecting !== null || inviting !== null}>
-        {children}
+        <AgentInviteOpenContext.Provider value={openAgentInvite}>{children}</AgentInviteOpenContext.Provider>
       </AddChannelMemberOpenStateContext.Provider>
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* 열려 있는 동안에만 마운트한다: 이전에 친 검색어와 실패가 다음 열기까지

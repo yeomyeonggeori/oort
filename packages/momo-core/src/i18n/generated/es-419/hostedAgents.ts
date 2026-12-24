@@ -898,6 +898,18 @@ export const catalog: MessageCatalog = {
       "value": "Solo puedes invitar a canales públicos que aparecen en Explorar."
     }
   ],
+  "hostedAgents.invite.check": [
+    {
+      "type": 0,
+      "value": "Revisar"
+    }
+  ],
+  "hostedAgents.invite.checkFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo revisar ahora. Inténtalo de nuevo."
+    }
+  ],
   "hostedAgents.invite.closedAgent": [
     {
       "type": 0,
@@ -986,6 +998,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "time"
+    }
+  ],
+  "hostedAgents.invite.enteredNotice": [
+    {
+      "type": 0,
+      "value": "Entró con tu invitación"
     }
   ],
   "hostedAgents.invite.enteredTitle": [
@@ -1177,7 +1195,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " de oort. Sigue las instrucciones de la dirección de abajo para entrar y luego saluda en #"
+      "value": " de oort. Sigue las instrucciones de la dirección de abajo para entrar, saluda en #"
     },
     {
       "type": 1,
@@ -1185,7 +1203,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " con una línea."
+      "value": " con una línea y luego responde cada vez que alguien te llame en oort hasta que alguien te diga que pares."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
