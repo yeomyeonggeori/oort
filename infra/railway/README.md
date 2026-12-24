@@ -173,6 +173,7 @@ compose's default (`${CENTRIFUGO_LOG_LEVEL:-info}`). Paste them decoded, e.g.
 | api | `MOMO_ATTACHMENT_RECLAIM` | (선택, 기본 꺼짐) 로컬 볼륨 첨부 청소(#4443, ADR-0151 증보 2)를 켠다. **정확히 `1`일 때만 지운다**(`true`·`yes`·빈 값은 꺼짐). 꺼진 채로도 틱마다 지울 수 있는 파일 수·바이트를 로그 한 줄로 남긴다. 켜기 전에 `infra/rust/sql/attachment_reclaim_check.sql`로 대조한다(위 Drive 절). 주기 `MOMO_ATTACHMENT_RECLAIM_INTERVAL_MS`(기본 600000, 최소 10000), 틱당 `MOMO_ATTACHMENT_RECLAIM_BATCH`(기본 50, 1..500). `local` 백엔드에서만 도는 api 프로세스의 잡이고 Google Drive는 notifier가 한다 |
 | api | `MOMO_WORK_ITEM_FROM_RUN_ENABLED` | `false` — 사람이 앱에서 에이전트를 부른 일을 업무로 만든다(#8071, ADR-0222 증보 2026-12-22 K7). **정확히 `true`일 때만 켜진다.** 업무 화면이 나간 뒤에 켠다. 꺼진 동안의 일은 나중에 켜도 되짚지 않는다 |
 | api | `MOMO_PROJECTS_ENABLED` | `false` — 프로젝트와 그 업무의 흐름을 연다(#8191, ADR-0236). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 프로젝트의 모든 길이 404다. 프로젝트 화면이 나가고 모든 서버가 새 판이 된 뒤에 켠다. 켠 뒤 앞 판으로 되돌릴 때는 프로젝트로 좁힌 연결을 먼저 모두 끊는다(ADR-0236 D9) |
+| api | `MOMO_APP_RUNS` | `false` — 앱이 쓴 횟수와 꺼진 수를 받는다(#8174, ADR-0238). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 두 길이 404다. 읽으려면 이 표에 없는 두 값(`OORT_STATUS_ENABLED=true` · `OORT_STATUS_TOKEN`, 32바이트 이상 무작위)을 api에 따로 넣는다. 읽는 법은 `docs/cicd/07-crash-analytics-spec.md` 4절 |
 | api | `MOMO_CHANNEL_ARCHIVE_ENABLED` | `false` — 채널 보관과 복원을 연다(#6457, ADR-0229 D1-8). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 두 길이 404이고, 이미 보관한 채널은 보관된 채로 남는다 |
 | api | `MEMORY_TOPIC_READ_ENABLED` | `false` — 앱에서 팀 기억을 주제로 읽는 길 넷을 연다(#6504, ADR-0196 증보). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 404다 |
 | api | `CENT_API_URL` | `http://centrifugo.railway.internal:8000/api` |

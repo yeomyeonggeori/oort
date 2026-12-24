@@ -1196,12 +1196,13 @@ fn dispatch_legacy(
                 )
             }
         };
-        if proposed != LEGACY_PROTOCOL_VERSION {
-            return if SUPPORTED_PROTOCOL_VERSIONS.contains(&proposed) {
-                version_mismatch(id, "modern protocolVersion cannot use legacy initialize")
-            } else {
-                unsupported_version(id, Some(proposed))
-            };
+        // ADR-0162 증보 19: a version this server does not speak is answered with the one it does
+        // (MCP 2025-11-25 lifecycle, version negotiation), not refused. Whether to go on is the
+        // client's call, and every follow-up still has to carry that exact version. Codex CLI
+        // proposes 2025-06-18 and never got past this line. The modern version has no
+        // `initialize`, so it stays refused instead of being downgraded quietly.
+        if proposed == MODERN_PROTOCOL_VERSION {
+            return version_mismatch(id, "modern protocolVersion cannot use legacy initialize");
         }
         if !matches!(params.get("capabilities"), Some(Value::Object(_)))
             || !params

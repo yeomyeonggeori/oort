@@ -161,7 +161,7 @@ impl RouteGroup {
     pub fn from_template(template: &str) -> RouteGroup {
         match template {
             "/healthz" | "/health" => return RouteGroup::Health,
-            "/v1/status" => return RouteGroup::Status,
+            "/v1/status" | "/v1/status/app-runs" => return RouteGroup::Status,
             METRICS_PATH => return RouteGroup::Metrics,
             _ => {}
         }
