@@ -3,6 +3,7 @@
 //! only by `?ref=` are different pages.
 
 use momo_webhook::parse_outbound_url;
+use momo_wire::invite_link::address_holds_envelope;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum NormalizeError {
@@ -20,6 +21,11 @@ pub fn normalize_url(raw: &str) -> Result<String, NormalizeError> {
         .split_once('#')
         .map(|(head, _)| head)
         .unwrap_or(raw.trim());
+    // What goes out goes to whoever runs that site, and is kept as the card's key. An invite whose `#` was written
+    // `%23`, or that another address wraps, still holds its code here (ADR-0162 증보 18 「가리는 자리」): no request, no card.
+    if address_holds_envelope(trimmed) {
+        return Err(NormalizeError::Invalid);
+    }
     let parsed = parse_outbound_url(trimmed, true).map_err(|_| NormalizeError::Invalid)?;
     if parsed.host.is_empty() {
         return Err(NormalizeError::Invalid);
@@ -83,6 +89,40 @@ mod tests {
             normalize_url("https://example.com/a?x=1&y=2").unwrap(),
             "https://example.com/a?x=1&y=2"
         );
+    }
+
+    /// The address the app copies loses its code with the fragment. Written any other way the code would go out in the
+    /// request, so there is none.
+    #[test]
+    fn an_agent_invite_code_never_becomes_part_of_an_address() {
+        let half = "Zq7-_kW2mN8vB4xC6lJ1hG5fD3sA9pO0iU7yT2rE4w1";
+        let invite = "https://oort.example/v1/agent-invites/0198c0de-0000-7000-8000-0000000000aa";
+        let code = format!("momo_ainv_v1.0198c0de-0000-7000-8000-000000000001.{half}");
+        assert_eq!(normalize_url(&format!("{invite}#{code}")).unwrap(), invite);
+        let encoded = |text: &str| {
+            [('%', "%25"), (':', "%3A"), ('/', "%2F"), ('#', "%23")]
+                .iter()
+                .fold(text.to_string(), |text, (mark, hex)| {
+                    text.replace(*mark, hex)
+                })
+        };
+        let whole = encoded(&format!("{invite}#{code}"));
+        for address in [
+            format!("{invite}%23{code}"),
+            format!("{invite}?code={code}"),
+            format!("https://go.example/r?to={whole}"),
+            format!("https://go.example/r?to={}", encoded(&whole)),
+            format!("https://go.example/r?to={}#top", whole.replace('_', "%5F")),
+        ] {
+            assert!(normalize_url(&address).is_err(), "{address}");
+        }
+        // A person's join link and a file whose name only looks like one keep their card.
+        for address in [
+            "https://oort.example/join?code=Ab3-_xQ7zK9mN8vB4xC6l",
+            "https://oort.example/momo_logo_v2.png",
+        ] {
+            assert_eq!(normalize_url(address).unwrap(), address);
+        }
     }
 
     #[test]

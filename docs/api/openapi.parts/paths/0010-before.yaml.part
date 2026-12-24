@@ -7444,7 +7444,8 @@ paths:
           required: false
           description: >
             `invite` also lists `invite_entered` and `invite_reused` (ADR-0162 증보 18). Without it they
-            are left out before `limit` is applied. Any other value is ignored.
+            are left out before `limit` is applied. An unread `invite_reused` waits for an answer, so it
+            has a place within `limit` before any newer row. Any other value is ignored.
           schema:
             type: string
       responses:
