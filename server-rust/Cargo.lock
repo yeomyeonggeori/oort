@@ -2466,6 +2466,7 @@ dependencies = [
  "momo-outbox",
  "momo-test-support",
  "momo-webhook",
+ "momo-wire",
  "reqwest",
  "serde",
  "serde_json",

@@ -933,6 +933,9 @@ pub async fn list(
                 let allow_removed_own = role != momo_messaging::WorkspaceRole::Guest;
                 // An invite notice says which invite it is about and which channel that opened, so the
                 // app can go there: the same two ids the recipient reads in the invite list.
+                //
+                // A second use that waits for its answer has a place in the page before anything newer does: the
+                // app has nothing but this list to ask the question from (#8079). The answer stays newest first.
                 let rows = sqlx::query(
                     "WITH page AS ( \
                        SELECT id, workspace_id, agent_member_id, actor_member_id, \
@@ -943,7 +946,8 @@ pub async fn list(
                           AND ($3::uuid IS NULL OR agent_member_id = $3) \
                           AND (agent_member_id = ANY($5) OR ($6 AND action = 'removed')) \
                           AND action <> ALL($7) \
-                        ORDER BY created_at DESC, id DESC \
+                        ORDER BY (action = 'invite_reused' AND read_at IS NULL) DESC, \
+                                 created_at DESC, id DESC \
                         LIMIT $4) \
                      SELECT page.*, i.id AS invite_id, i.channel_id AS invite_channel_id \
                        FROM page \

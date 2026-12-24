@@ -2026,7 +2026,11 @@ fn validated_work_input(request: &CreateAgentRunRequest) -> Result<Value, ApiErr
     if let Some(routing) = routing {
         normalized.insert("routing".to_string(), routing);
     }
-    Ok(Value::Object(normalized))
+    // The agent, the channel's members and the audit row are all given this value, so a pasted invite is masked in it
+    // as it is in the message that calls an agent (ADR-0162 증보 18 「가리는 자리」). A replay is compared after the same.
+    let mut normalized = Value::Object(normalized);
+    momo_wire::invite_link::mask_links_in(&mut normalized);
+    Ok(normalized)
 }
 
 /// Shape-only routing validation, delegated to the **shared** validator
