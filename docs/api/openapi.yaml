@@ -3586,7 +3586,9 @@ paths:
         ADR-0216 D25–D26. Full person app session only. The credential holder
         can read their own history. A workspace owner can read any member's,
         an admin only a member's or guest's. A revoked connection keeps its
-        history. At most 200 rows are kept per connection. Rows aged 30 days
+        history. When a connection limited to a project worked is its owner's
+        alone to read: anyone else gets the names and results without
+        `calledAtMs`, after it is revoked too (ADR-0236). At most 200 rows are kept per connection. Rows aged 30 days
         disappear from reads immediately and are deleted in retention batches.
         These diagnostics are best effort. After 240 recording attempts
         per connection in a rolling hour on this server, calls continue without
@@ -6455,7 +6457,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, moved or cancelled. Or `project_archived`, `client_request_id_used`.'
+          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, given to another taker, moved or cancelled. This request hands nothing on and its note is not kept. An earlier one that got no answer may have done both: sent again with its own `clientRequestId`, it tells. Otherwise take the item again and, at the same stage, send the same note. Or `project_archived`, `client_request_id_used`.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -28927,7 +28929,9 @@ components:
           format: int64
           description: >
             A card's expiry, or a login session's live refresh half's (30 days idle
-            or the session's cap, whichever comes first).
+            or the session's cap, whichever comes first). On someone else's login session to a
+            project it is `lineageExpiresAtMs`: the idle one moves whenever the session works
+            (ADR-0236 D8).
         lineageExpiresAtMs:
           type: integer
           format: int64
@@ -28958,7 +28962,7 @@ components:
     DevCredentialCall:
       type: object
       additionalProperties: false
-      required: [name, result, calledAtMs]
+      required: [name, result]
       properties:
         name:
           type: string
@@ -28976,7 +28980,9 @@ components:
         calledAtMs:
           type: integer
           format: int64
-          description: Unix time in milliseconds when the result was recorded.
+          description: >
+            Unix time in milliseconds when the result was recorded. Absent on every row when the
+            connection is limited to a project and is not the caller's own (ADR-0236).
 
     RevokeDevCredentialResponse:
       type: object
@@ -31053,7 +31059,7 @@ components:
       type: object
       description: >
         A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
-      required: [textVersion, held, blocked, needs, assigneeAccepted]
+      required: [textVersion, held, blocked, needs, assigneeAccepted, assigneeAvailable, byHand]
       properties:
         textVersion: {type: string, description: 'Which title and description this answer carries. Accepting sends it back.'}
         stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
@@ -31079,6 +31085,8 @@ components:
               number: {type: integer, format: int64}
               state: {type: string, enum: [open, done, cancelled], description: 'Only `done` lets the item start.'}
         assigneeAccepted: {type: boolean, description: 'The assignee took what someone else gave them or rewrote.'}
+        assigneeAvailable: {type: boolean, description: 'False when the assignee left the project, is suspended or a guest: nobody''s tool may take the item.'}
+        byHand: {type: boolean, description: 'The assignee moved the item to this agent stage in the app and no tool has held the stage since: they are doing it themselves.'}
     TakeWorkItemRequest:
       type: object
       additionalProperties: false
