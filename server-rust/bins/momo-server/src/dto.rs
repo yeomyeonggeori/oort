@@ -10844,6 +10844,11 @@ pub struct AgentOwnerNotificationDto {
     pub created_at_ms: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<i64>,
+    /// The invite this notice is about and the channel it opened. On the two invite actions only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invite_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

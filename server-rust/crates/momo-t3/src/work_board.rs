@@ -267,7 +267,7 @@ WITH sess AS ( \
 runs AS ( \
   SELECT r.id, r.channel_id, r.agent_member_id AS member_id, 'agent_run'::text AS origin, \
          COALESCE(left(btrim(CASE WHEN r.input->>'type' = 'work' THEN r.input->>'title' \
-                                  WHEN r.input->>'surface' = 'mention' THEN r.input->>'prompt' END), 200), '') \
+                                  WHEN r.input->>'surface' = 'mention' THEN r.input->>'prompt' END), 2000), '') \
            AS label, NULL::text AS folder_label, \
          'hosted'::text AS tool, r.status::text AS status, NULL::int AS exit_code, \
          COALESCE(r.started_at, r.created_at) AS started_at, r.finished_at AS ended_at, \
@@ -386,6 +386,16 @@ pub fn board_status_of_run(run_status: &str) -> &'static str {
     }
 }
 
+/// Characters of a run's words the board shows as its label. The statement reads ten times as many, so that an invite
+/// in them is still whole where [`run_label`] masks it.
+const RUN_LABEL_CHARS: usize = 200;
+
+/// The label of a run: the words it was given, an invite among them a placeholder (#8079), cut after that.
+fn run_label(words: &str) -> String {
+    let masked = momo_wire::invite_link::mask_links(words);
+    masked.chars().take(RUN_LABEL_CHARS).collect()
+}
+
 /// `number` of `https://host/owner/repo/pull/<n>` (the validated shape).
 fn pr_number_of(url: &str) -> Option<i64> {
     let path = url.split(['?', '#']).next()?;
@@ -480,7 +490,7 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<BoardItem, T3Error> {
             if label.is_empty() {
                 RUN_FALLBACK_LABEL.to_string()
             } else {
-                label
+                run_label(&label)
             },
         )
     } else {
@@ -689,6 +699,18 @@ mod tests {
         ] {
             assert_eq!(board_status_of_run(run), board, "{run}");
         }
+    }
+
+    #[test]
+    fn a_run_label_holds_no_part_of_an_invite_wherever_the_cut_falls() {
+        let code = format!("momo_ainv_v1.{}.{}", Uuid::nil(), "Zq7-".repeat(10));
+        for lead in 0..=RUN_LABEL_CHARS {
+            let words = format!("{} {code} 봐 줘", "가".repeat(lead));
+            let label = run_label(&words);
+            assert!(!label.contains("momo_"), "{lead}: {label}");
+            assert!(label.chars().count() <= RUN_LABEL_CHARS);
+        }
+        assert_eq!(run_label("배포 확인"), "배포 확인");
     }
 
     #[test]
