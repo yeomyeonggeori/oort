@@ -239,6 +239,7 @@ import {ConnectionStripSurface} from './connectionStrip';
 import {HuddleSurface} from './huddle';
 import {PhotoCardSurface} from './photoCard';
 import {AttachMenuSurface} from './attachMenu';
+import {PasteInputSurface} from './pasteInput';
 import {AvatarApprovalSurface} from './avatarApproval';
 import {PinApprovalSurface} from './pinApproval';
 import {ThemeLiveSurface} from './themeLive';
@@ -2428,6 +2429,11 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   // #4180: 첨부 메뉴(+ 원에서 펼쳐지는 카드). 실제 머리·타임라인·컴포저, 여는 것은 Maestro 의 실제 탭.
   if (name.startsWith('attach-menu')) {
     return <AttachMenuSurface which={name.slice('attach-menu'.length).replace(/^-/, '')} />;
+  }
+
+  // #6589: 입력창 그림 바로 붙여넣기(시안 9 V1). 캡처(idle/offline/full18)와 실기기 1단계 관문·대조(gate).
+  if (name.startsWith('paste-input')) {
+    return <PasteInputSurface which={name.slice('paste-input'.length).replace(/^-/, '')} />;
   }
 
   // #4293: 사진 뷰어(안전 영역·아래로 쓸어 닫기). 실제 대화에 사진 메시지, 여는 것은 Maestro 의 실제 탭.
