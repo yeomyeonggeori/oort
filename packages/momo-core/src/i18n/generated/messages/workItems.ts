@@ -218,8 +218,10 @@ export const messageKeys = [
   "workItems.plan.steps",
   "workItems.plan.stop",
   "workItems.plan.title",
+  "workItems.project.activeLimit",
   "workItems.project.addAndAssign",
   "workItems.project.addPerson",
+  "workItems.project.agentCannotStart",
   "workItems.project.agents",
   "workItems.project.agentUnavailable",
   "workItems.project.anySide",
@@ -317,6 +319,11 @@ export const messageKeys = [
   "workItems.property.priority",
   "workItems.property.saveFailed",
   "workItems.property.stage",
+  "workItems.report.delete",
+  "workItems.report.deleteFailed",
+  "workItems.report.deleteTitle",
+  "workItems.report.deleting",
+  "workItems.report.earlier",
   "workItems.request.agentOpened",
   "workItems.request.cli",
   "workItems.request.onBehalf",
@@ -678,8 +685,10 @@ export const argumentSpecs = {
   "workItems.plan.title": {
     "agent": "string"
   },
+  "workItems.project.activeLimit": {},
   "workItems.project.addAndAssign": {},
   "workItems.project.addPerson": {},
+  "workItems.project.agentCannotStart": {},
   "workItems.project.agents": {},
   "workItems.project.agentUnavailable": {},
   "workItems.project.anySide": {},
@@ -798,6 +807,13 @@ export const argumentSpecs = {
     "name": "string"
   },
   "workItems.property.stage": {},
+  "workItems.report.delete": {},
+  "workItems.report.deleteFailed": {},
+  "workItems.report.deleteTitle": {},
+  "workItems.report.deleting": {},
+  "workItems.report.earlier": {
+    "count": "number"
+  },
   "workItems.request.agentOpened": {},
   "workItems.request.cli": {},
   "workItems.request.onBehalf": {
@@ -1073,8 +1089,10 @@ export interface MessageArgs {
   "workItems.plan.steps": Record<string, never>;
   "workItems.plan.stop": Record<string, never>;
   "workItems.plan.title": { agent: string };
+  "workItems.project.activeLimit": Record<string, never>;
   "workItems.project.addAndAssign": Record<string, never>;
   "workItems.project.addPerson": Record<string, never>;
+  "workItems.project.agentCannotStart": Record<string, never>;
   "workItems.project.agents": Record<string, never>;
   "workItems.project.agentUnavailable": Record<string, never>;
   "workItems.project.anySide": Record<string, never>;
@@ -1172,6 +1190,11 @@ export interface MessageArgs {
   "workItems.property.priority": Record<string, never>;
   "workItems.property.saveFailed": { josa: string; name: string };
   "workItems.property.stage": Record<string, never>;
+  "workItems.report.delete": Record<string, never>;
+  "workItems.report.deleteFailed": Record<string, never>;
+  "workItems.report.deleteTitle": Record<string, never>;
+  "workItems.report.deleting": Record<string, never>;
+  "workItems.report.earlier": { count: number };
   "workItems.request.agentOpened": Record<string, never>;
   "workItems.request.cli": Record<string, never>;
   "workItems.request.onBehalf": { name: string };

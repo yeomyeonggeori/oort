@@ -64,6 +64,7 @@ const BAD_TAKE: &str =
     "body must be {number, takeover, sessionName, clientRequestId} and nothing else; takeover needs number";
 const BAD_HAND_OFF: &str =
     "body must be {token, done, results, left, caution, returnToStageId, reason, clientRequestId} and nothing else";
+pub const BAD_KEY: &str = "clientRequestId must be a new random UUID";
 const BAD_SESSION: &str =
     "sessionName must be 1...80 characters without control or invisible characters";
 const NEEDS_DONE: &str = "handing on needs done: what was finished, in 1...1000 characters";
@@ -277,7 +278,7 @@ fn taker(
 ) -> Result<Taker, ApiError> {
     // Sessions of one connection share its keys, so a key has to be one nobody else makes up.
     let key = Uuid::parse_str(&key)
-        .map_err(|_| ApiError::bad_request("clientRequestId must be a new random UUID"))?
+        .map_err(|_| ApiError::bad_request(BAD_KEY))?
         .to_string();
     Ok(Taker {
         workspace_id,

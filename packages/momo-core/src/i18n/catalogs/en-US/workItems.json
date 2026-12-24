@@ -238,6 +238,7 @@
   "workItems.project.idle": "Free",
   "workItems.project.busyWith": "{title} and {count, number} more",
   "workItems.project.agentUnavailable": "Can't be used right now",
+  "workItems.project.agentCannotStart": "Can't start work on its own yet",
   "workItems.project.personUnavailable": "Can't see this project right now",
   "workItems.project.lead": "Lead",
   "workItems.project.makeLead": "Make lead",
@@ -260,6 +261,7 @@
   "workItems.project.milestoneAdd": "Add a milestone",
   "workItems.project.milestoneName": "Milestone name",
   "workItems.project.clearDate": "Clear date",
+  "workItems.project.activeLimit": "Work items at a time",
   "workItems.project.moveUp": "Move up",
   "workItems.project.moveDown": "Move down",
   "workItems.project.lastLead": "A project needs at least one lead",
@@ -357,5 +359,10 @@
   "workItems.flow.anyShort": "Anyone",
   "workItems.flow.holderUnread": "Not sure yet who has it",
   "workItems.flow.noteFailed": "Couldn't load the note",
-  "workItems.flow.noNote": "No step notes"
+  "workItems.flow.noNote": "No step notes",
+  "workItems.report.earlier": "{count, plural, one {# earlier line} other {# earlier lines}}",
+  "workItems.report.deleteTitle": "Delete this line?",
+  "workItems.report.delete": "Delete",
+  "workItems.report.deleting": "Deleting",
+  "workItems.report.deleteFailed": "Couldn't delete it. Try again."
 }

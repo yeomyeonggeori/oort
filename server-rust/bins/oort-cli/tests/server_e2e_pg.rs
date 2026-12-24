@@ -749,6 +749,40 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
     assert!(code(&c409) == 1 && stdout(&c409).is_empty() && e409["status"] == 409);
     assert_no_leak("create 409", &stderr(&c409), &wn);
 
+    // work start · report · link (L20): the three commands say what REST says to the same card, a
+    // card without the scope is exit 4, and a retry leaves one line
+    let rs = ["dev:identity", "dev:work:read", "dev:work:report"];
+    let r_sc = w.card_with(&rs, Some(vec![w.general])).await;
+    let pr = "https://github.com/acme/app/pull/7";
+    let mut last = Value::Null;
+    for args in [
+        vec!["work", "start", &n1_s, "--json"],
+        vec!["work", "report", &n1_s, "시험 통과", "--json"],
+        vec!["work", "link", &n1_s, pr, "--json"],
+    ] {
+        let denied = oort_tok(&home, &w_sc, &origin, &args).await;
+        assert_eq!(code(&denied), 4, "{args:?}: {}", stderr(&denied));
+        let key = Uuid::new_v4().to_string();
+        let keyed = [&args[..], &["--client-request-id", &key]].concat();
+        let sent = ok_json("report", &oort_tok(&home, &r_sc, &origin, &keyed).await);
+        let again = ok_json("retry", &oort_tok(&home, &r_sc, &origin, &keyed).await);
+        assert_eq!(sent, again);
+        assert_eq!(sent["workItem"]["openStatus"], "in_progress");
+        last = sent["workItem"].clone();
+    }
+    let g_doc = ok_json("get", &oort_tok(&home, &r_sc, &origin, &g_a).await);
+    assert_eq!(g_doc["workItem"], last);
+    assert_eq!(last["toolReport"]["text"], "시험 통과");
+    let q = "SELECT count(*) FROM work_item_tool_report WHERE workspace_id = $1";
+    let lines: i64 = sqlx::query_scalar(q)
+        .bind(w.ws)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(lines, 3);
+    let far = ["work", "start", &n2_s, "--json"];
+    assert_eq!(code(&oort_tok(&home, &r_sc, &origin, &far).await), 5);
+
     let m_ch = Uuid::new_v4().to_string();
     let m404 = w.wc(&home, &w_sc, &m_ch, "없", None).await;
     let e_ch = json_of(&stderr(&m404));
@@ -931,11 +965,13 @@ async fn the_stdio_bridge_works_against_the_real_door() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
+    // This card is limited to no project, so the two that take a project's work are not listed.
     let expected: Vec<&str> = momo_mcp::human::HUMAN_TOOL_CATALOG
         .iter()
         .map(|tool| tool.name)
+        .filter(|name| !matches!(*name, "oort_me_work_take" | "oort_me_work_hand_off"))
         .collect();
-    assert_eq!(tools.len(), 17, "{tools:?}");
+    assert_eq!(tools.len(), 18, "{tools:?}");
     assert_eq!(tools, expected, "{tools:?}");
     assert!(
         tools.iter().all(|name| name.starts_with("oort_me_")),

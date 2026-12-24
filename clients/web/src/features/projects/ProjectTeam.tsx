@@ -3,7 +3,7 @@ import { ChevronDown, Ellipsis, Plus } from "lucide-react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { addProjectMember, removeProjectMember, setProjectRole, setStageHandler } from "@momo/core/features/projects/api";
-import { isLastLead, PROJECT_SEATS, type ProjectDetail, type ProjectMember, type ProjectStage, type StageHandler } from "@momo/core/features/projects/model";
+import { AGENTS_START_STAGES, isLastLead, PROJECT_SEATS, type ProjectDetail, type ProjectMember, type ProjectStage, type StageHandler } from "@momo/core/features/projects/model";
 import { workOfMember } from "@momo/core/features/projects/work";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
@@ -114,7 +114,7 @@ function Doing({ agent, seat, view, views, steps, ctx }: { agent: RosterMember; 
     const held = read.flatMap(({ v, now }) => now.map((item) => ({ item, v })));
     const first = held[0];
     // 누가 쥐었는지 읽지 못한 업무가 있으면 「비어 있어요」라고 하지 않는다.
-    if (first === undefined) return read.some((r) => r.unread) ? "" : formatMessage("workItems.project.idle");
+    if (first === undefined) return read.some((r) => r.unread) ? "" : formatMessage(AGENTS_START_STAGES ? "workItems.project.idle" : "workItems.project.agentCannotStart");
     const title = first.v.project.id === view.project.id ? first.item.title : [first.v.project.name, first.item.title].join(", ");
     return held.length === 1 ? title : formatMessage("workItems.project.busyWith", { title, count: held.length - 1 });
   })();
@@ -152,6 +152,7 @@ function Stage({ stage, projectId, detail, write, failureAt, canEdit, ctx }: Sha
         { id: ANY, label: formatMessage("workItems.project.anySide") },
         ...agentsOf(ctx, detail).map((member): PickerItem => {
           const seat = detail.members.find((m) => uuidEq(m.memberId, member.id));
+          if (!AGENTS_START_STAGES) return { id: member.id, label: member.displayName, lead: face(member, seat?.available === false), locked: formatMessage("workItems.project.agentCannotStart") };
           return {
             id: member.id, label: member.displayName, lead: face(member, seat?.available === false),
             locked: seat === undefined ? formatMessage("workItems.project.notInProject") : seat.available ? undefined : formatMessage("workItems.project.agentUnavailable"),
@@ -165,6 +166,9 @@ function Stage({ stage, projectId, detail, write, failureAt, canEdit, ctx }: Sha
     : named !== null ? nameOf(named)
       : formatMessage(person ? "workItems.project.itsAssignee" : "workItems.project.anySide");
   const value = handler.kind === "connection" ? [] : [named ?? (person ? ASSIGNEE : ANY)].map((id) => items.find((i) => i.id.toLowerCase() === id.toLowerCase())?.id ?? id);
+  const stuck = handler.kind === "agent" && !AGENTS_START_STAGES ? "workItems.project.agentCannotStart"
+    : stage.available || handler.kind === "any" ? null
+      : person ? "workItems.project.nobodyConfirms" : "workItems.project.nobodyTakes";
   const pick = async (id: string) => {
     const next: StageHandler = id === ANY ? { kind: "any" } : person ? { kind: "person", memberId: id === ASSIGNEE ? null : id } : { kind: "agent", memberId: id };
     await write.run(stage.id, async () => {
@@ -202,9 +206,7 @@ function Stage({ stage, projectId, detail, write, failureAt, canEdit, ctx }: Sha
           />
         ) : <span className="project-handler" data-still="">{chip}</span>}
         {/* 비는 쪽은 아직 아무도 없어도 정한 대로다. 정한 하나가 못 맡을 때만 말한다. */}
-        {stage.available || handler.kind === "any" ? null : (
-          <span className="text-meta text-danger">{formatMessage(person ? "workItems.project.nobodyConfirms" : "workItems.project.nobodyTakes")}</span>
-        )}
+        {stuck ? <span className="text-meta text-danger">{formatMessage(stuck)}</span> : null}
         {failureAt(stage.id)}
       </span>
     </li>

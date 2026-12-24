@@ -26,6 +26,9 @@
 //! | `a_flow_change_and_a_confirmation_at_once` | one of the two wins; never both | the project lock of `locked_project_in_tx` |
 //! | `the_three_tables_are_rls_forced_and_nobody_deletes` | RLS and the closed privileges | the RLS and lockdown blocks of 323 |
 //! | `every_handler_refuses_anything_but_a_full_person_session` | without the router's door too | `enter` |
+//! | `my_work_is_mine_and_what_i_confirm` (#8202) | `view=mine_or_confirm`: both in one read, each once, the rows of the inbox's 「내 확인 차례」; stage name, holder, titles of what it waits for, whose turn; `mine` as it was | `confirms_now` · `load_now_in_tx` |
+//! | `my_work_tells_nothing_of_what_i_cannot_see` (#8202) | no seat, left, a guest, archived, the switch off: no row; a title of a project I am not in is not told, nor its number; not for a connection or an agent | `visible_item_sql` in `load_now_in_tx` · `PROJECT_OPEN` |
+//! | `my_work_costs_no_query_per_item` (#8202) | twenty items take as many statements as one, two more than `mine` | any read of `load_now_in_tx` once per item |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
 //! migration and `bootstrap_roles.sql`):
@@ -1738,6 +1741,390 @@ async fn a_confirmation_put_in_front_opens_first() {
     let now = s.read(&s.lead, &item).await;
     assert_eq!(now["state"], "open");
     assert_eq!(now["flow"]["reviewerMemberId"], json!(s.lead.id));
+}
+
+fn number_of(item: &str) -> i64 {
+    let raw = item.trim_start_matches("/work-items/");
+    raw.parse().expect("number")
+}
+
+fn numbers(rows: &[Value]) -> Vec<i64> {
+    rows.iter()
+        .map(|row| row["number"].as_i64().expect("number"))
+        .collect()
+}
+
+fn row_of<'a>(rows: &'a [Value], item: &str) -> &'a Value {
+    let number = number_of(item);
+    rows.iter()
+        .find(|row| row["number"] == number)
+        .unwrap_or_else(|| panic!("no row {number} in {rows:?}"))
+}
+
+const MY_WORK: &str = "?view=mine_or_confirm";
+
+impl Stage {
+    async fn work_list(&self, who: &Person, query: &str) -> (Vec<Value>, Value) {
+        let path = format!("/work-items{query}");
+        let mut page = self.ok(who, Method::GET, &path, Value::Null).await;
+        let rows = page["workItems"].as_array().expect("rows").clone();
+        (rows, page["counts"].take())
+    }
+
+    /// The confirmation of `project` (stage 4) is `reviewer`'s, whoever the item is assigned to.
+    async fn reviewed_by(&self, project: &str, reviewer: Uuid, on_done: &str) {
+        let stage = format!("{project}/stages/{}", self.stages(project).await[3]);
+        let change =
+            json!({"handler": {"kind": "person", "memberId": reviewer}, "onDone": on_done});
+        self.ok(&self.lead, Method::PATCH, &stage, change).await;
+    }
+
+    async fn needs(&self, who: &Person, item: &str, other: &str) {
+        let path = format!("{item}/needs/{}", number_of(other));
+        self.ok(who, Method::PUT, &path, Value::Null).await;
+    }
+
+    async fn channel_item(&self, who: &Person, channel: Uuid, title: &str) -> String {
+        let body = json!({"title": title, "homeChannelId": channel});
+        let made = self.ok(who, Method::POST, "/work-items", body).await;
+        format!("/work-items/{}", made["workItem"]["number"])
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn my_work_is_mine_and_what_i_confirm() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    s.reviewed_by(&project, s.lead.id, "ask").await;
+    let room = s.channel("업무방", &[s.lead.id, s.member.id]).await;
+
+    let theirs = s.waiting(&project).await;
+    let (untouched, _) = s.item(&s.member, &project, "카드 등록 화면").await;
+    let (held, _) = s.item(&s.lead, &project, "영수증 화면").await;
+    s.hold(&held, s.lead.id).await;
+    let (after, _) = s.item(&s.lead, &project, "결제 알림").await;
+    s.needs(&s.lead, &after, &untouched).await;
+    let (both, _) = s
+        .item(&s.lead, &project, "내가 하고 내가 확인하는 일")
+        .await;
+    for _ in 0..3 {
+        s.hand_on(&both, s.lead.id).await;
+    }
+    let mine_there = s.channel_item(&s.lead, room, "채널의 내 일").await;
+    s.channel_item(&s.member, room, "채널의 남의 일").await;
+
+    let (rows, counts) = s.work_list(&s.lead, MY_WORK).await;
+    let wanted = [&mine_there, &both, &after, &held, &theirs].map(|item| number_of(item));
+    assert_eq!(numbers(&rows), wanted, "mine or mine to confirm, each once");
+    assert_eq!(counts, json!({"open": 5, "done": 0}));
+    let now = |item: &str| row_of(&rows, item)["now"].clone();
+    assert_eq!(
+        now(&theirs),
+        json!({"stageName": "확인", "waitsFor": [], "yourTurn": true})
+    );
+    assert_eq!(now(&both), now(&theirs));
+    assert_eq!(
+        now(&held),
+        json!({"stageName": "정하기", "holderMemberId": s.lead.id, "waitsFor": [], "yourTurn": false})
+    );
+    let waits_for =
+        json!([{"number": number_of(&untouched), "title": "카드 등록 화면", "state": "open"}]);
+    assert_eq!(
+        now(&after),
+        json!({"stageName": "정하기", "waitsFor": waits_for, "yourTurn": false})
+    );
+    assert_eq!(
+        now(&mine_there),
+        json!({"waitsFor": [], "yourTurn": false}),
+        "a channel's item stands in no flow"
+    );
+
+    // The same turns as the inbox's.
+    let inbox = s.ok(&s.lead, Method::GET, "/inbox", Value::Null).await;
+    let mut asked = numbers(inbox["workConfirmationsPending"].as_array().expect("turns"));
+    asked.sort_unstable();
+    let turns: Vec<Value> = rows
+        .iter()
+        .filter(|row| row["now"]["yourTurn"] == true)
+        .cloned()
+        .collect();
+    let mut turns = numbers(&turns);
+    turns.sort_unstable();
+    assert_eq!(turns, asked);
+
+    // 「내 작업」 is what it was: the same rows without the new field, and without what is someone else's.
+    let (mine, counts) = s.work_list(&s.lead, "?view=mine").await;
+    let mut without_now = rows.clone();
+    without_now.retain(|row| row["number"] != number_of(&theirs));
+    for row in &mut without_now {
+        row.as_object_mut().expect("a row").remove("now");
+    }
+    assert_eq!(mine, without_now);
+    assert_eq!(counts, json!({"open": 4, "done": 0}));
+    for query in ["", "?view=team"] {
+        let (team, _) = s.work_list(&s.lead, query).await;
+        assert_eq!(team.len(), 7, "{query}");
+        assert!(team.iter().all(|row| row.get("now").is_none()), "{query}");
+    }
+
+    // The one who does it sees where it stands, and that it is not theirs to answer.
+    let (rows, _) = s.work_list(&s.member, MY_WORK).await;
+    let waiting = row_of(&rows, &theirs);
+    assert_eq!(waiting["now"]["yourTurn"], false);
+    assert_eq!(waiting["flow"]["reviewerMemberId"], json!(s.lead.id));
+
+    // Page by page: every row once, and the cursor is of this view alone.
+    let mut walked = Vec::new();
+    let mut cursor = String::new();
+    loop {
+        let path = format!("/work-items{MY_WORK}&limit=2{cursor}");
+        let page = s.ok(&s.lead, Method::GET, &path, Value::Null).await;
+        walked.extend(numbers(page["workItems"].as_array().expect("rows")));
+        let Some(next) = page["nextCursor"].as_str() else {
+            break;
+        };
+        let elsewhere = format!("/work-items?view=mine&cursor={next}");
+        s.refused(&s.lead, Method::GET, &elsewhere, Value::Null, 400)
+            .await;
+        cursor = format!("&cursor={next}");
+    }
+    assert_eq!(walked, wanted);
+    let named = format!("/work-items{MY_WORK}&assignee={}", s.member.id);
+    s.refused(&s.lead, Method::GET, &named, Value::Null, 400)
+        .await;
+
+    // Confirmed: it is not the reviewer's any more, and 「다음으로」 is the assignee's.
+    assert_eq!(s.confirm(&s.lead, &theirs, "pass").await.0, 200);
+    let (rows, _) = s.work_list(&s.lead, MY_WORK).await;
+    assert!(!numbers(&rows).contains(&number_of(&theirs)));
+    let (rows, _) = s.work_list(&s.member, MY_WORK).await;
+    let asks = row_of(&rows, &theirs);
+    assert_eq!(asks["flow"]["halt"], "ask");
+    assert_eq!(asks["now"]["yourTurn"], true);
+    assert_eq!(asks["now"]["stageName"], "확인");
+
+    // What it waited for is done, and the stage is called something else.
+    let finish = format!("{untouched}/move");
+    let done = json!({"stageId": s.stages(&project).await[3]});
+    s.ok(&s.member, Method::POST, &finish, done).await;
+    assert_eq!(s.confirm(&s.lead, &untouched, "pass").await.0, 200);
+    s.ok(&s.member, Method::POST, &finish, json!({"done": true}))
+        .await;
+    let stage = format!("{project}/stages/{}", s.stages(&project).await[0]);
+    s.ok(&s.lead, Method::PATCH, &stage, json!({"name": "고르기"}))
+        .await;
+    let (rows, _) = s.work_list(&s.lead, MY_WORK).await;
+    let after = row_of(&rows, &after);
+    assert_eq!(
+        after["now"],
+        json!({"stageName": "고르기", "waitsFor": [], "yourTurn": false})
+    );
+    assert_eq!(after["flow"]["needs"][0]["state"], "done");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn my_work_tells_nothing_of_what_i_cannot_see() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    s.add(&s.lead, &project, s.other.id).await;
+    s.reviewed_by(&project, s.other.id, "continue").await;
+    let item = s.waiting(&project).await;
+    let nothing = json!({"workItems": [], "counts": {"open": 0, "done": 0}});
+    let path = format!("/work-items{MY_WORK}");
+    let read = async |who: &Person| s.ok(who, Method::GET, &path, Value::Null).await;
+
+    // The workspace's owner has no seat; the reviewer has one until it is lost.
+    assert_eq!(read(&s.owner).await, nothing, "a workspace owner");
+    let (rows, _) = s.work_list(&s.other, MY_WORK).await;
+    assert_eq!(numbers(&rows), [number_of(&item)]);
+    let role = format!("/members/{}/role", s.other.id);
+    for (role_now, seen) in [("guest", 0), ("member", 1)] {
+        let body = json!({"role": role_now});
+        s.ok(&s.owner, Method::PATCH, &role, body).await;
+        assert_eq!(s.work_list(&s.other, MY_WORK).await.0.len(), seen);
+    }
+    let seat = format!("{project}/members/{}", s.other.id);
+    s.ok(&s.lead, Method::DELETE, &seat, Value::Null).await;
+    assert_eq!(read(&s.other).await, nothing, "one who left");
+
+    // An item of a project the reader is not in. The database lets no item wait for one today
+    // (`work_item_need_needs_fk`), so the row is written past it: the list does not lean on that.
+    let secret_project = s.project(&s.lead).await;
+    let (secret, _) = s.item(&s.lead, &secret_project, "비밀 인수").await;
+    let (known, _) = s.item(&s.lead, &project, "보이는 앞일").await;
+    s.needs(&s.member, &item, &known).await;
+    let mut past = s.su.begin().await.expect("begin");
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut *past)
+        .await
+        .expect("past the constraints");
+    sqlx::query(
+        "INSERT INTO work_item_need (workspace_id, project_id, work_item_id, needs_work_item_id, \
+                                     added_by_member_id) VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(s.ws)
+    .bind(id_of(&project))
+    .bind(s.item_id(&item).await)
+    .bind(s.item_id(&secret).await)
+    .bind(s.lead.id)
+    .execute(&mut *past)
+    .await
+    .expect("wait for the secret one");
+    past.commit().await.expect("commit");
+    let (status, text) = s.raw(&s.member.jwt, Method::GET, &path, Value::Null).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(!text.contains("비밀 인수"), "{text}");
+    let page: Value = serde_json::from_str(&text).expect("a page");
+    let row = &page["workItems"][0];
+    let known = json!({"number": number_of(&known), "title": "보이는 앞일", "state": "open"});
+    assert_eq!(row["now"]["waitsFor"], json!([known]));
+    assert_eq!(row["now"]["waitsForHidden"], true, "that there is one");
+    assert_eq!(row["flow"]["blocked"], true);
+    assert_eq!(
+        row["flow"]["needs"],
+        json!([{"number": known["number"], "state": "open"}]),
+        "nor its number"
+    );
+    // The pair: with a seat there it is named.
+    s.add(&s.lead, &secret_project, s.member.id).await;
+    let (rows, _) = s.work_list(&s.member, MY_WORK).await;
+    let now = &row_of(&rows, &item)["now"];
+    assert_eq!(now["waitsFor"].as_array().expect("needs").len(), 2, "{now}");
+    assert!(now.to_string().contains("비밀 인수"), "{now}");
+    assert!(now.get("waitsForHidden").is_none(), "{now}");
+
+    // Neither a connection nor an agent has the view.
+    let connection = developer_token(&s, s.member.id).await;
+    let (status, _) = s.raw(&connection, Method::GET, &path, Value::Null).await;
+    assert_eq!(status, 400);
+    let agent = agent_bearer(&s).await;
+    let (status, _) = s.raw(&agent, Method::GET, &path, Value::Null).await;
+    assert_eq!(status, 403);
+
+    // Nothing is answered in an archived project: what was only there to confirm goes, one's own stays.
+    let project = s.staffed().await;
+    s.reviewed_by(&project, s.lead.id, "ask").await;
+    let confirmed = s.waiting(&project).await;
+    assert_eq!(s.confirm(&s.lead, &confirmed, "pass").await.0, 200);
+    let waiting = s.waiting(&project).await;
+    let turns = async |who: &Person| {
+        let (rows, _) = s.work_list(who, MY_WORK).await;
+        [&confirmed, &waiting].map(|item| {
+            let row = rows.iter().find(|row| row["number"] == number_of(item));
+            row.map(|row| row["now"]["yourTurn"] == true)
+        })
+    };
+    assert_eq!(turns(&s.lead).await, [None, Some(true)]);
+    assert_eq!(turns(&s.member).await, [Some(true), Some(false)]);
+    let archive = json!({"state": "archived"});
+    s.ok(&s.lead, Method::PATCH, &project, archive).await;
+    assert_eq!(turns(&s.lead).await, [None, None]);
+    assert_eq!(turns(&s.member).await, [Some(false), Some(false)]);
+
+    // The operator's switch off: the channel's items alone, on the same data.
+    let room = s.channel("업무방", &[s.member.id]).await;
+    let there = s.channel_item(&s.member, room, "채널의 내 일").await;
+    let off = serve(state(s.app.clone())).await;
+    let answer = s
+        .http
+        .get(format!("{off}/v1/workspaces/{}{path}", s.ws))
+        .bearer_auth(&s.member.jwt)
+        .send()
+        .await
+        .expect("http call");
+    assert_eq!(answer.status(), 200);
+    let page: Value = answer.json().await.expect("a page");
+    let rows = page["workItems"].as_array().expect("rows");
+    assert_eq!(numbers(rows), [number_of(&there)]);
+    assert_eq!(page["counts"], json!({"open": 1, "done": 0}));
+}
+
+/// Counts the statements sqlx runs on this thread (it logs each one under `sqlx::query`). The server
+/// under test runs on the test's own current-thread runtime, so that is every statement it makes.
+#[derive(Clone, Default)]
+struct SqlCount(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl SqlCount {
+    fn take(&self) -> usize {
+        self.0.swap(0, std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for SqlCount {
+    fn on_event(
+        &self,
+        event: &tracing::Event<'_>,
+        _context: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if event.metadata().target() == "sqlx::query" {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn my_work_costs_no_query_per_item() {
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+
+    let s = Stage::new().await;
+    let small = s.project(&s.other).await;
+    s.item(&s.other, &small, "하나뿐인 일").await;
+    // Twenty in two projects: standing, held, waiting for the reader, and waiting for others.
+    let projects = [s.staffed().await, s.project(&s.member).await];
+    let mut last = [None, None];
+    for at in 0..20 {
+        let side = at % 2;
+        let (item, _) = s.item(&s.member, &projects[side], "일").await;
+        match at / 2 % 4 {
+            0 => {}
+            1 => s.hold(&item, s.member.id).await,
+            2 => {
+                for _ in 0..3 {
+                    s.hand_on(&item, s.member.id).await;
+                }
+            }
+            _ => {
+                let before: &String = last[side].as_ref().expect("one before");
+                s.needs(&s.member, &item, before).await;
+            }
+        }
+        last[side] = Some(item);
+    }
+
+    let count = SqlCount::default();
+    let _capture = tracing_subscriber::registry()
+        .with(count.clone())
+        .set_default();
+    let mut costs = Vec::new();
+    for (who, items) in [(&s.other, 1), (&s.member, 20)] {
+        let mut cost = Vec::new();
+        for query in ["?view=mine", MY_WORK] {
+            count.take();
+            let (rows, _) = s.work_list(who, query).await;
+            cost.push(count.take());
+            assert_eq!(rows.len(), items, "{query}");
+            if query == MY_WORK && items == 20 {
+                let have = |found: fn(&Value) -> bool| {
+                    rows.iter().filter(|row| found(&row["now"])).count()
+                };
+                let told = [
+                    have(|now| now["stageName"].is_string()),
+                    have(|now| now["holderMemberId"].is_string()),
+                    have(|now| now["yourTurn"] == true),
+                    have(|now| now["waitsFor"][0]["title"].is_string()),
+                ];
+                assert_eq!(told, [20, 6, 4, 4], "every kind of row is on the page");
+            }
+        }
+        costs.push(cost);
+    }
+    assert!(costs[0][0] > 0, "the count sees the server's: {costs:?}");
+    assert_eq!(costs[0], costs[1], "one item, then twenty");
+    assert_eq!(costs[1][1], costs[1][0] + 2, "two reads for the whole page");
 }
 
 /// An item that stands past its confirmation, which was the lead's to give.

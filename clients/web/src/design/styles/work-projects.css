@@ -775,6 +775,10 @@
     margin-block-end: 6px;
   }
 }
+/* 값이 두 자리라 칸을 폼의 폭만큼 늘리지 않는다. */
+.project-active-limit {
+  inline-size: 88px;
+}
 .project-tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1018,6 +1022,62 @@
     margin-block: -4px;
     margin-inline-start: auto;
   }
+  /* 도구가 남긴 줄은 상태 줄 아래 한 단이다. 줄이 있는 상자만 접힌다. */
+  &:has(> .work-report) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    & > span {
+      flex: 1;
+      min-inline-size: 0;
+    }
+  }
+}
+
+/* ── 도구가 남긴 줄 ── */
+.work-report {
+  display: grid;
+  flex: 1 0 100%;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+  &:not(:first-child) {
+    padding-block-start: 10px;
+    border-block-start: 1px solid var(--line);
+  }
+}
+.work-report-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  & > .work-detail-words {
+    min-inline-size: 0;
+  }
+  & > button {
+    flex: none;
+    margin-block: -4px;
+    margin-inline-end: -6px;
+    /* 손가락 크기로 커져도 점은 첫 줄 높이에, 시각은 제 글 바로 아래에 선다. */
+    @media (width < 600px) {
+      margin-block: -12px;
+      margin-inline-end: -14px;
+    }
+  }
+}
+.work-report-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.work-report-fold {
+  justify-self: start;
+  gap: var(--spacing-1);
+  margin-inline-start: calc(-1 * var(--spacing-2));
+  padding-inline: var(--spacing-2);
+  color: var(--ink-muted);
+}
+.work-report-earlier {
+  display: grid;
+  gap: 10px;
 }
 @container work-beside (width < 1000px) {
   .work-detail,

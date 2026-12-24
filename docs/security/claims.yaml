@@ -526,8 +526,8 @@ claims:
       - "server-rust/bins/momo-server/tests/work_item_pg.rs#the_database_keeps_assignee_and_on_behalf_of_human"
       - "server-rust/bins/momo-server/tests/work_item_pg.rs#a_child_run_carries_its_parents_work_item"
   - id: AGT-8
-    claim: "Only a signed-in person reaches the five work item routes: an agent bearer is refused by the agent route table (403) and nothing is written, the handlers refuse an agent or a signed work host principal before reading the body, signed work hosts have no row and a developer connection with the required scopes can list and read visible items, create items assigned to the caller, and close only items currently assigned to the caller, two more routes (taking a project's item and handing it on) pass only a developer connection that holds the work read and work report scopes in its grant and in what the ceilings leave of it now, and refuse an app session, an agent, a signed work host and a guest's connection, and a create body that names a requester, an on-behalf-of, an assignee or an actor is a 400 — the stored requester, on-behalf-of, assignee and creator are the caller."
-    scope: "ADR-0222 원장-1 (#6066) and G1–G3 (#7452), ADR-0236 D8 (#8191, the door of the take and the hand-off only: that they reach only the owner's own item in the one project is proved by work_item_take_pg, which this claim does not list): agents creating work items is a later piece (ADR-0222 증보 E4). Real PostgreSQL for the HTTP proofs; the handler layer and the closed body are also proved with no database and no middleware, with a control that a valid request reaches the pool."
+    claim: "Only a signed-in person reaches the five work item routes: an agent bearer is refused by the agent route table (403) and nothing is written, the handlers refuse an agent or a signed work host principal before reading the body, signed work hosts have no row and a developer connection with the required scopes can list and read visible items, create items assigned to the caller, and close only items currently assigned to the caller, three more routes (the progress report, taking a project's item and handing it on) pass only a developer connection that holds the work read and work report scopes in its grant and in what the ceilings leave of it now, and refuse an app session, an agent, a signed work host and a guest's connection, and a create body that names a requester, an on-behalf-of, an assignee or an actor is a 400 — the stored requester, on-behalf-of, assignee and creator are the caller."
+    scope: "ADR-0222 원장-1 (#6066) and G1–G3 (#7452), K5 (#8080) and ADR-0236 D8 (#8191), the doors of those three only: that they reach only the owner's own open item is proved by work_item_report_pg and work_item_take_pg, which this claim does not list: agents creating work items is a later piece (ADR-0222 증보 E4). Real PostgreSQL for the HTTP proofs; the handler layer and the closed body are also proved with no database and no middleware, with a control that a valid request reaches the pool."
     priority: P1
     runs: pr-ci
     proofs:
@@ -535,8 +535,9 @@ claims:
       - "server-rust/bins/momo-server/tests/work_item_pg.rs#the_server_names_the_requester_and_a_body_cannot"
       - "server-rust/bins/momo-server/tests/work_item_gates.rs#layer_two_every_handler_refuses_a_non_human_principal_first"
       - "server-rust/bins/momo-server/tests/work_item_gates.rs#a_create_body_that_names_a_person_is_a_400_before_any_connection"
-      - "server-rust/crates/momo-auth/src/dev_token.rs#a_developer_token_reaches_only_six_work_routes"
+      - "server-rust/crates/momo-auth/src/dev_token.rs#a_developer_token_reaches_only_seven_work_routes"
       - "server-rust/bins/momo-server/tests/work_item_gates.rs#only_a_taking_connection_passes_the_take_and_the_hand_off"
+      - "server-rust/bins/momo-server/tests/work_item_gates.rs#only_a_reporting_connection_passes_the_report_handler"
       - "server-rust/bins/momo-server/tests/work_item_gates.rs#only_the_owners_effective_work_scopes_or_an_app_session_pass_the_four_handlers"
       - "server-rust/bins/momo-server/src/work_host_auth.rs#a_signed_host_cannot_reach_work_items"
   - id: AGT-9

@@ -361,13 +361,16 @@ describe('값', () => {
     await waitFor(() => expect(state.writes.map(write => write.body)).toEqual([{stageId: stageId(2)}]));
   });
 
-  it('에이전트는 지금 움직일 수 있는 쪽만 고르고, 이 업무의 이 단계에만 정한다', async () => {
+  it('아직 스스로 시작하지 못하는 에이전트는 고르지 못하고 까닭을 읽는다. 비는 쪽으로는 이 업무의 이 단계에만 돌린다', async () => {
     const state = world({items: only({flow: flow({stageId: stageId(1), stepId: 'step-2', reviewerMemberId: undefined})}), steps: [step(2, {outcome: 'open', holderMemberId: undefined}), step(1)]});
     await open(state);
     expect(label('work-property-agent')).toBe('에이전트, 모아');
     press('work-property-agent');
     await waitFor(() => expect(has('work-pick-agent')).toBe(true));
-    press(`work-pick-agent-${RUMI}`);
+    for (const id of [MOA, RUMI]) {
+      expect(label(`work-pick-agent-${id}`)).toContain('아직 스스로 시작하지 못해요');
+      press(`work-pick-agent-${id}`);
+    }
     expect(state.writes).toEqual([]);
     press('work-pick-agent-any');
     await waitFor(() => expect(state.writes).toHaveLength(1));

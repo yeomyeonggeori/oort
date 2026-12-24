@@ -1719,6 +1719,12 @@ export const catalog: MessageCatalog = {
       "value": " · Draft work plan"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "Work items at a time"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1729,6 +1735,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Add a person"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "Can't start work on its own yet"
     }
   ],
   "workItems.project.agents": [
@@ -2447,6 +2459,62 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Stage"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't delete it. Try again."
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Delete this line?"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "Deleting"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier line"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier lines"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "workItems.request.agentOpened": [

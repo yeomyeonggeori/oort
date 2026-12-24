@@ -1,4 +1,4 @@
-import type {ProjectDetail, StageHandler} from '@momo/core/features/projects/model';
+import {AGENTS_START_STAGES, type ProjectDetail, type StageHandler} from '@momo/core/features/projects/model';
 import {chooseStageHandler, holderNow, moveToStage, setWorkNeed, type WorkSteps} from '@momo/core/features/projects/steps';
 import {isPersonStage, mayAssign, moveLock, stageOf} from '@momo/core/features/projects/words';
 import {priorityOf, reachOfMove, splitProposals} from '@momo/core/features/projects/work';
@@ -141,7 +141,8 @@ export function WorkProperties({item, detail, steps, moves, words, directory}: {
         id: seat.memberId,
         label: uuidEq(seat.memberId, me) ? formatMessage('workItems.person.me', {name}) : name,
         lead: face(seat.memberId),
-        locked: seat.available ? undefined : formatMessage(kind === 'agent' ? 'workItems.project.agentUnavailable' : 'workItems.project.personUnavailable'),
+        locked: kind === 'agent' && !AGENTS_START_STAGES ? formatMessage('workItems.project.agentCannotStart')
+          : seat.available ? undefined : formatMessage(kind === 'agent' ? 'workItems.project.agentUnavailable' : 'workItems.project.personUnavailable'),
         selected: selected !== null && uuidEq(seat.memberId, selected),
       }];
     });
