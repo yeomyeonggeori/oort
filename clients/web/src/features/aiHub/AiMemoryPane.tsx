@@ -15,6 +15,7 @@ import {
 import { fetchProviderLink } from "@momo/core/features/settings/api";
 import { cn } from "@/design/lib/cn";
 import { Button, buttonVariants } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Card } from "@/design/ui/card";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -129,7 +130,7 @@ export function AiMemoryPane({ offline, workspaceId, memberId }: AiMemoryPanePro
           data-testid="ai-memory-summary-banner"
           className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-md bg-warn-soft px-4 py-3 text-body text-ink"
         >
-          <div className="flex min-h-control-sm min-w-0 grow basis-pane-sm items-center">
+          <div className="flex min-h-control min-w-0 grow basis-pane-sm items-center">
             <div className="flex min-w-0 items-start gap-2">
               <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warn" />
               <p className="min-w-0 break-keep text-body text-ink">
@@ -142,7 +143,7 @@ export function AiMemoryPane({ offline, workspaceId, memberId }: AiMemoryPanePro
               asChild
               variant="secondary"
               size="sm"
-              className="shrink-0 bg-surface shadow-sm hover:bg-surface-hover"
+              className="shrink-0"
               data-testid="ai-memory-pick-ai"
             >
               <Link to={aiHubSection("teamKeys").path}>
@@ -195,8 +196,8 @@ export function AiMemoryPane({ offline, workspaceId, memberId }: AiMemoryPanePro
             </div>
           </div>
 
-          <div
-            className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2"
+          <ButtonRow
+            className="min-w-0 max-w-full shrink-0"
             data-testid="ai-memory-actions"
           >
             <Button asChild size="default" data-testid="ai-memory-open-browser">
@@ -212,7 +213,7 @@ export function AiMemoryPane({ offline, workspaceId, memberId }: AiMemoryPanePro
                 {formatMessage("aiHub.memory.actionOpenSettings")}
               </Link>
             </Button>
-          </div>
+          </ButtonRow>
         </div>
 
         <dl

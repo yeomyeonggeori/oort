@@ -199,6 +199,10 @@ function grokRow(
     text: hostedStatusLabel(connection.status),
     tone: hostedStatusTone(connection.status),
   };
+  // 초대로 들이는 중이면 재발급도 승인도 없다(409 `agent_invite_managed`). 상태만 말한다.
+  if (connection.inviteId !== undefined && connection.status !== "active") {
+    return { entry, connection, badge, action: null };
+  }
   switch (connection.status) {
     case "pairing_pending":
     case "expired":

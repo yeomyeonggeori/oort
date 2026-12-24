@@ -29,6 +29,7 @@ import {GroupRow, GroupSection} from '../src/design/atoms';
 import {SHEET_ICONS} from '../src/design/icons';
 import {GroupCard} from '../src/design/sheetParts';
 import AppShell from '../src/shell/AppShell';
+import {captureNativeDismiss, finishNativeDismiss, isModalDown} from './fixtures/nativeDismiss';
 import {describeCloseContract, imageSources} from './fixtures/sheetContract';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
@@ -478,12 +479,17 @@ describe('행 선택', () => {
     await openAi();
     clock.mockReturnValue(100); // 풍부 모드: 시트를 연 누름과 행 선택을 100ms 띄운다.
     hapticCalls.length = 0;
+    const dismissed = captureNativeDismiss('ai-sheet');
     fireEvent.press(screen.getByTestId('ai-row-delegate'));
     // 햅틱은 누르는 순간 동기로 한 번이고, 이동은 시트가 미끄러져 내려간 **뒤**다(#4458) — 누른 순간에는 AI 시트가
     // 아직 서 있고 N8 은 없다.
     expect(hapticCalls).toEqual(['selection']);
     expect(screen.getByTestId('ai-sheet')).toBeTruthy();
     expect(screen.queryByTestId('delegate-sheet')).toBeNull();
+    // 내려가는 시트와 올라오는 시트가 한 갱신에 겹치면 iOS 가 뒤의 것을 거절한다 — 다 내려갔다는 신호 전에는 열지 않는다.
+    await waitFor(() => expect(isModalDown('ai-sheet')).toBe(true), {timeout: 8000});
+    expect(screen.queryByTestId('delegate-sheet')).toBeNull();
+    dismissed();
     await waitFor(() => expect(screen.getByTestId('delegate-sheet')).toBeTruthy(), {timeout: 8000});
     expect(screen.queryByTestId('ai-sheet')).toBeNull();
     expect(hapticCalls).toEqual(['selection']); // 이동할 때 한 번 더 나지 않는다
@@ -502,6 +508,10 @@ describe('행 선택', () => {
     fireEvent.press(screen.getByTestId('ai-row-ask-mac'));
     expect(hapticCalls).toEqual(['selection']);
     expect(screen.getByTestId('ai-sheet')).toBeTruthy();
+    const dismissed = captureNativeDismiss('ai-sheet');
+    await waitFor(() => expect(isModalDown('ai-sheet')).toBe(true), {timeout: 8000});
+    expect(screen.queryByTestId('ask-mac-sheet')).toBeNull();
+    dismissed();
     await waitFor(() => expect(screen.getByTestId('ask-mac-sheet')).toBeTruthy(), {timeout: 8000});
     expect(screen.queryByTestId('ai-sheet')).toBeNull();
     expect(screen.queryByTestId('delegate-sheet') !== null).toBe(false);
@@ -517,6 +527,7 @@ describe('행 선택', () => {
     await openAi();
     await waitFor(() => expect(screen.getByTestId(`ai-row-personal-${MINE}`)).toBeTruthy());
     fireEvent.press(screen.getByTestId(`ai-row-personal-${MINE}`));
+    await finishNativeDismiss('ai-sheet');
     await waitFor(() => expect(screen.getByTestId('ask-mac-sheet')).toBeTruthy(), {timeout: 8000});
     await waitFor(() => expect(screen.getByTestId('ask-mac-destination-line')).toBeTruthy());
     expect(screen.getByTestId('ask-mac-destination-line').props.children as string).toContain('Codex');

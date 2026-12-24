@@ -153,6 +153,13 @@ export function useGlassMaterial(): GlassMaterial {
 
 /** BlurView 세기(1~100). CSS `blur(22px)`와 1:1 대응이 없다 — PR 「시안과의 차이」. */
 export const GLASS_BLUR_INTENSITY = 60;
+/** 또렷한 유리의 흐림. 뒤의 글이 읽히지는 않고 색과 자리는 흐르는 만큼이다. */
+const CLEAR_BLUR_INTENSITY = 34;
+
+/** 바닥색이 투명해지는 폭. */
+const TUCK_FADE = 12;
+const tuckInk = (color: Palette, width: number): string =>
+  `linear-gradient(to right, ${color.canvasBottom} 0px, ${color.canvasBottom} ${width}px, ${color.canvasBottom}00 ${width + TUCK_FADE}px)`;
 
 /**
  * 유리의 **톤 덮어쓰기** (#4297). 기본 유리는 앱 테마(라이트·다크)를 따라 틴트와, 흐림·리퀴드가 따르는 색 스킴을 고른다.
@@ -183,6 +190,8 @@ export function GlassSurface({
   children,
   testID,
   tone,
+  clear = false,
+  tuck,
 }: {
   /** 흐림과 틴트를 자르는 반경. 모양의 반경과 같은 값을 준다. */
   radius: number;
@@ -191,6 +200,16 @@ export function GlassSurface({
   testID?: string;
   /** 테마와 무관한 톤(위 `GlassTone`). 없으면 앱 테마를 따른다. */
   tone?: GlassTone;
+  /**
+   * 또렷한 유리(#8126, 확정 시안 phone-nav-glass B): 뒤에 흐르는 글과 사진이 비치고 모서리가 밝다. 떠 있는 하단 줄이 쓴다. 틴트는 가장 어두운 사진 위에서도 잉크가
+   * 4.5:1 을 지키는 값이라 이 위의 글자와 아이콘은 흐린 잉크가 아니라 `text` 여야 한다.
+   */
+  clear?: boolean;
+  /**
+   * 왼쪽 끝에서 이만큼(pt)은 뒤가 비치지 않는다. 목록의 얼굴 열이 유리의 왼쪽 끝에 반쯤 걸리면 얼굴 색이 모서리에서 굽어 얼룩으로 번진다(owner 2026-12-24) — 그 폭에만
+   * 바닥색을 유리 **밑에** 깔아 얼굴이 유리 뒤로 들어가게 한다. 글은 그 오른쪽에서 그대로 비친다.
+   */
+  tuck?: number;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const theme = useTheme();
@@ -217,12 +236,12 @@ export function GlassSurface({
     layer = (
       <>
         <BlurView
-          intensity={GLASS_BLUR_INTENSITY}
+          intensity={clear ? CLEAR_BLUR_INTENSITY : GLASS_BLUR_INTENSITY}
           tint={scheme === 'light' ? 'light' : 'dark'}
           style={StyleSheet.absoluteFill}
         />
         <View
-          style={[StyleSheet.absoluteFill, tone ? {backgroundColor: tone.tint} : styles.tint]}
+          style={[StyleSheet.absoluteFill, tone ? {backgroundColor: tone.tint} : clear ? (scheme === 'light' ? styles.clearLight : styles.clearDark) : styles.tint]}
           testID={testID && `${testID}-blur`}
         />
       </>
@@ -247,7 +266,11 @@ export function GlassSurface({
   return (
     <View style={[styles.frame, style]} testID={testID}>
       <View style={[styles.clip, {borderRadius: radius}]} pointerEvents="none">
+        {tuck !== undefined && (material === 'liquid' || material === 'blur') ? (
+          <View style={[styles.tuck, {width: tuck + TUCK_FADE, experimental_backgroundImage: tuckInk(theme.palette, tuck)}]} testID={testID && `${testID}-tuck`} />
+        ) : null}
         {layer}
+        {clear && material === 'blur' ? <View style={[StyleSheet.absoluteFill, {borderRadius: radius}, scheme === 'light' ? styles.edgeLight : styles.edgeDark]} testID={testID && `${testID}-edge`} /> : null}
       </View>
       {children}
     </View>
@@ -259,7 +282,14 @@ const buildStyles = (color: Palette) =>
     frame: {overflow: 'visible'},
     // 흐림과 틴트는 모양 안에서 잘린다. 그림자는 바깥 `frame`이 그린다.
     clip: {position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden'},
+    tuck: {position: 'absolute', left: 0, top: 0, bottom: 0},
     tint: {backgroundColor: color.glass},
+    // 시안의 채움(밝게 52% · 어둡게 70%). 불투명도는 대비를 재어 정한 값이라 더 옅게 하지 않는다.
+    clearLight: {backgroundColor: `${color.glass.slice(0, 7)}85`},
+    clearDark: {backgroundColor: `${color.glass.slice(0, 7)}B3`},
+    // 리퀴드 글래스는 제 모서리 빛을 그린다. 흐림 갈래만 위아래 안쪽에 밝은 선을 얹는다.
+    edgeLight: {boxShadow: 'inset 0 1.5px 1px rgba(255,255,255,0.95), inset 0 -1px 1px rgba(255,255,255,0.7), inset 0 0 0 1px rgba(255,255,255,0.35)'},
+    edgeDark: {boxShadow: 'inset 0 1.5px 1px rgba(255,255,255,0.34), inset 0 -1px 1px rgba(255,255,255,0.18), inset 0 0 0 1px rgba(255,255,255,0.08)'},
     fallback: {backgroundColor: color.glassFallback},
     opaque: {backgroundColor: color.surface},
   });

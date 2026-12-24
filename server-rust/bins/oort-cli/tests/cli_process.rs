@@ -839,6 +839,57 @@ fn every_command_prints_its_json_document_and_no_secret() {
     let e409 = json_of(&stderr(&c409));
     assert!(code(&c409) == 1 && stdout(&c409).is_empty() && e409["status"] == 409);
 
+    // work start · report · link (L20): one field each, a fresh key unless one is given
+    let pr = "https://github.com/acme/app/pull/7";
+    for (what, extra, field, value) in [
+        ("start", None, "openStatus", "in_progress"),
+        ("report", Some(" 시험 통과 "), "text", "시험 통과"),
+        ("link", Some(pr), "linkUrl", pr),
+    ] {
+        let mut args = vec!["work", what, "2"];
+        args.extend(extra);
+        args.push("--json");
+        let mut sent = |args: &[&str]| {
+            let out = run(what, args, None);
+            assert_eq!(code(&out), 0, "{what}: {}", stderr(&out));
+            let doc = json_of(&stdout(&out));
+            assert_eq!(doc["schema"], format!("oort.cli.work.{what}.v1"));
+            assert_eq!(doc["workItem"]["openStatus"], "in_progress");
+            if what == "report" {
+                assert_eq!(doc["workItem"]["toolReport"]["text"], value);
+            }
+            let request = mock.requests().pop().expect("a request");
+            assert_eq!(request.method, "POST");
+            assert_eq!(
+                request.path,
+                format!("/v1/workspaces/{WS}/work-items/2/report")
+            );
+            request.json()
+        };
+        let (first, second) = (sent(&args), sent(&args));
+        assert_eq!(first[field], value, "{first}");
+        assert_eq!(first.as_object().unwrap().len(), 2, "{first}");
+        assert_ne!(first["clientRequestId"], second["clientRequestId"]);
+        let retry = "7c0a2f0e-3b1d-4c55-9a57-1f1d5b6c0003";
+        args.extend(["--client-request-id", retry]);
+        assert_eq!(sent(&args)["clientRequestId"], retry);
+    }
+    let before = mock.requests().len();
+    for bad in [
+        vec!["work", "report", "2", "두\n줄", "--json"],
+        vec!["work", "report", "0", "글", "--json"],
+        vec!["work", "start", "2/close", "--json"],
+        vec!["work", "start", "2", "--client-request-id", "start-1"],
+    ] {
+        assert_eq!(code(&run("bad report", &bad, None)), 2, "{bad:?}");
+    }
+    // The text for a repository's own file calls nobody and needs no login.
+    let out = Home::new().run(&["work", "guide", "--channel", "#결제"]);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert!(stdout(&out).starts_with("<!-- oort-work:start -->"));
+    assert!(stdout(&out).contains("- 새 업무를 둘 곳: #결제\n"));
+    assert!(!stderr(&out).is_empty(), "a named channel is pointed out");
+    assert_eq!(mock.requests().len(), before);
     // work take · hand-off (L21 · L22): only what was asked for goes out, with a fresh key each time
     let mut sent = |label: &str, args: &[&str]| {
         // The hold's token is a line of standard input, never an argument.
@@ -943,6 +994,9 @@ fn every_command_prints_its_json_document_and_no_secret() {
         ("work list", vec!["work", "list"]),
         ("work get", vec!["work", "get", "2"]),
         ("work create", vec!["work", "create", CHANNEL, "업무"]),
+        ("work start", vec!["work", "start", "2"]),
+        ("work report", vec!["work", "report", "2", "한 줄"]),
+        ("work link", vec!["work", "link", "2", pr]),
         ("work take", vec!["work", "take", "8"]),
     ] {
         let out = run(&format!("{label} (text)"), &args, None);
@@ -1331,7 +1385,7 @@ fn logout_does_not_touch_an_env_token_and_does_not_fail_with_no_login() {
 
 #[test]
 fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_login() {
-    let invocations: [(&str, Vec<&str>); 11] = [
+    let invocations: [(&str, Vec<&str>); 14] = [
         ("search", vec!["search", "검색"]),
         ("react add", vec!["react", MSG_12, "👍"]),
         ("react remove", vec!["react", MSG_12, "👍", "--remove"]),
@@ -1345,6 +1399,12 @@ fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_l
         ("work list", vec!["work", "list"]),
         ("work get", vec!["work", "get", "2"]),
         ("work create", vec!["work", "create", CHANNEL, "범위 확인"]),
+        ("work start", vec!["work", "start", "2"]),
+        ("work report", vec!["work", "report", "2", "한 줄"]),
+        (
+            "work link",
+            vec!["work", "link", "2", "https://github.com/a/b/pull/1"],
+        ),
         ("work take", vec!["work", "take"]),
     ];
 

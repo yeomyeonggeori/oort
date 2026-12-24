@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { TOOLTIP_CLASS, TOOLTIP_END_CLASS, TOOLTIP_SIDE_CLASS } from "@/design/ui/tooltip";
+import { captureShot } from "@/testing/screenshot";
 
 // =============================================================================
 // 판(`app-pane`)을 `isolation: isolate`로 가둔 뒤에도 겹침 층의 순서가 그대로다 (#4587, design-review H1 수리의 부작용 점검).
@@ -113,7 +114,7 @@ type Rgb = [number, number, number];
 
 /** (x, y) 한 픽셀을 **화면에 그려진 대로** 읽는다: 스크린샷을 같은 엔진의 캔버스에 올려 `getImageData`로 읽는다. */
 async function pixel(page: Page, x: number, y: number): Promise<Rgb> {
-  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  const png = await captureShot(page, { clip: { x, y, width: 1, height: 1 } });
   return page.evaluate(async (b64) => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;

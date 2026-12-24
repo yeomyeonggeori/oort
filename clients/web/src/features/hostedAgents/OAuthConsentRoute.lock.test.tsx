@@ -156,7 +156,7 @@ afterEach(() => {
 });
 
 describe("OAuthConsentRoute ChoiceList 잠금", () => {
-  it("허용이 거절보다 먼저 보여서 Tab과 읽기 차례도 같다", async () => {
+  it("주 단추(허용)가 오른쪽 끝이고 Tab과 읽기 차례도 같다", async () => {
     const host = mountRoute();
     await waitFor(
       () => host.querySelector('[data-testid="oauth-consent-approve"]') !== null,
@@ -166,7 +166,7 @@ describe("OAuthConsentRoute ChoiceList 잠금", () => {
       [...host.querySelectorAll<HTMLButtonElement>('button[data-testid^="oauth-consent-"]')].map(
         (button) => button.dataset.testid
       )
-    ).toEqual(["oauth-consent-approve", "oauth-consent-deny"]);
+    ).toEqual(["oauth-consent-deny", "oauth-consent-approve"]);
   });
 
   it("결정 중인 권한 목록은 native fieldset disabled 다", async () => {

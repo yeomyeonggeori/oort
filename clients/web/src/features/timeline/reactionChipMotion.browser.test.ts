@@ -473,11 +473,14 @@ describe("반응 칩의 움직임 — 실제 엔진 (#6847)", () => {
         });
         expect(offscreen.shown, `${at} 화면 밖 줄에도 칩은 선다`).toBe(true);
         expect(offscreen.anims, `${at} 화면 밖 줄은 움직이지 않는다`).toBe(0);
-        await page.evaluate(() => { document.getElementById("scroller")!.scrollTop = 40; });
-        await page.waitForTimeout(20);
-        const during = await inPage(page, (w) => {
+        // 스크롤과 도착을 페이지 안에서 잇는다. 밖에서 기다렸다가 부르면 느린 기계에서 「스크롤 중」 창(150ms)이 먼저 닫힌다.
+        const during = await inPage(page, async (w) => {
           const p = w.probe;
           const rx = w.rx;
+          const scroller = document.getElementById("scroller")!;
+          const scrolled = new Promise((done) => scroller.addEventListener("scroll", () => done(null), { once: true }));
+          scroller.scrollTop = 40;
+          await scrolled;
           rx.apply([{ row: 3, emoji: "🎉", action: "added", member: 1, source: "live" }]);
           return { shown: p.chip(3, "🎉") !== null, anims: p.settledEverywhere() };
         });

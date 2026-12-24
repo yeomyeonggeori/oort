@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { AccentSwatch } from "./AccentSwatch";
+import { captureShot } from "@/testing/screenshot";
 
 // =============================================================================
 // 강조색 칩의 투명 라디오가 그림을 바꾸는지 잰다 (#7135, #7045 검수 후속).
@@ -160,7 +161,7 @@ describe("강조색 칩의 투명 라디오가 그림을 바꾸지 않는다 (#7
                       };
                       return { label: r(label), chip: r(chip), inputOpacity: getComputedStyle(input).opacity, chipOpacity: getComputedStyle(chip).opacity, chipBg: getComputedStyle(chip).backgroundColor };
                     }, TARGET);
-                    return { geo, shot: await p.locator("#host").screenshot({ animations: "disabled" }) };
+                    return { geo, shot: await captureShot(p.locator("#host"), { animations: "disabled" }) };
                   };
                   const product = await shoot(html[kind]);
                   const hidden = await shoot(withInput(html[kind], "display:none"));

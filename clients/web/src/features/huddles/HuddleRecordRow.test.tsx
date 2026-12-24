@@ -118,7 +118,7 @@ afterEach(() => {
 });
 
 describe("HuddleRecordRow — 시안 19 세로 카드 · 공용 알약 · 가득 참 · 허들 id 일치 (#2766 · #6447)", () => {
-  it("참가 가능한 카드의 참가 단추는 머리와 같은 초록 알약(헤드폰 + 글자, text-meta)이다", () => {
+  it("참가 가능한 카드의 참가 단추는 머리와 같은 초록 알약(헤드폰 + 글자)이다", () => {
     const startOrJoin = vi.fn();
     call.value = { session: null, busy: null, startOrJoin };
     const huddle = makeHuddle(HUDDLE_A, 2);
@@ -141,7 +141,7 @@ describe("HuddleRecordRow — 시안 19 세로 카드 · 공용 알약 · 가득
     expect(join?.className).toContain("bg-ok");
     expect(join?.className).toContain("text-surface");
     expect(join?.className).toContain("rounded-button");
-    expect(join?.className).toContain("text-meta");
+    expect(join?.className).toContain("button-text-sm");
     expect(join?.className).not.toContain("text-code");
     expect(join?.className).toContain("focus-ring-on-primary");
     expect(join?.className).not.toContain("channel-head-join-pill");
@@ -197,7 +197,7 @@ describe("HuddleRecordRow — 시안 19 세로 카드 · 공용 알약 · 가득
     expect(join?.getAttribute("aria-label")).toBe("가득 찼어요");
     expect(join?.querySelector("svg")).not.toBeNull();
     expect(join?.textContent).toBe("가득 찼어요");
-    expect(join?.className).toContain("text-meta");
+    expect(join?.className).toContain("button-text-sm");
     expect(join?.className).not.toContain("text-code");
     expect(join?.closest(".ms-auto")).not.toBeNull();
     act(() => {

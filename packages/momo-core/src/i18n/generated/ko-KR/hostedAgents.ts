@@ -852,6 +852,570 @@ export const catalog: MessageCatalog = {
       "value": "승인 기다리는 중"
     }
   ],
+  "hostedAgents.invite.action": [
+    {
+      "type": 0,
+      "value": "초대"
+    }
+  ],
+  "hostedAgents.invite.adminOnly": [
+    {
+      "type": 0,
+      "value": "소유자·관리자만 초대할 수 있어요."
+    }
+  ],
+  "hostedAgents.invite.arrival": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 초대했어요"
+    }
+  ],
+  "hostedAgents.invite.callHint": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": [
+            {
+              "type": 0,
+              "value": "으로"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "로"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 불러요."
+    }
+  ],
+  "hostedAgents.invite.cancel": [
+    {
+      "type": 0,
+      "value": "초대 취소"
+    }
+  ],
+  "hostedAgents.invite.cancelFailed": [
+    {
+      "type": 0,
+      "value": "취소하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "hostedAgents.invite.cancelledBody": [
+    {
+      "type": 0,
+      "value": "이 초대로는 들어올 수 없어요."
+    }
+  ],
+  "hostedAgents.invite.cancelledTitle": [
+    {
+      "type": 0,
+      "value": "초대를 취소했어요"
+    }
+  ],
+  "hostedAgents.invite.channelArchived": [
+    {
+      "type": 0,
+      "value": "보관한 채널이라 초대할 수 없어요."
+    }
+  ],
+  "hostedAgents.invite.channelChange": [
+    {
+      "type": 0,
+      "value": "바꾸기"
+    }
+  ],
+  "hostedAgents.invite.channelChangeAria": [
+    {
+      "type": 0,
+      "value": "초대할 채널 바꾸기"
+    }
+  ],
+  "hostedAgents.invite.channelConfidential": [
+    {
+      "type": 0,
+      "value": "기밀 채널에는 초대할 수 없어요."
+    }
+  ],
+  "hostedAgents.invite.channelHasGuests": [
+    {
+      "type": 0,
+      "value": "게스트가 있는 채널에는 초대할 수 없어요."
+    }
+  ],
+  "hostedAgents.invite.channelNotEligible": [
+    {
+      "type": 0,
+      "value": "이 채널에는 초대할 수 없어요."
+    }
+  ],
+  "hostedAgents.invite.channelNotListed": [
+    {
+      "type": 0,
+      "value": "둘러보기에 보이는 공개 채널에만 초대할 수 있어요."
+    }
+  ],
+  "hostedAgents.invite.closedAgent": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 꺼졌거나 보관됐어요."
+    }
+  ],
+  "hostedAgents.invite.closedDisabled": [
+    {
+      "type": 0,
+      "value": "이 서버에서 초대를 껐어요."
+    }
+  ],
+  "hostedAgents.invite.closedInviter": [
+    {
+      "type": 0,
+      "value": "초대한 사람이 이제 이 채널에 초대할 수 없어요."
+    }
+  ],
+  "hostedAgents.invite.closedReused": [
+    {
+      "type": 0,
+      "value": "초대가 두 번 쓰여서 닫았어요. 들어온 에이전트는 없어요."
+    }
+  ],
+  "hostedAgents.invite.closedTimeout": [
+    {
+      "type": 0,
+      "value": "10분 안에 접속하지 않아서 닫혔어요."
+    }
+  ],
+  "hostedAgents.invite.closedTitle": [
+    {
+      "type": 0,
+      "value": "초대가 닫혔어요"
+    }
+  ],
+  "hostedAgents.invite.closeNote": [
+    {
+      "type": 0,
+      "value": "창을 닫아도 들어와요."
+    }
+  ],
+  "hostedAgents.invite.copied": [
+    {
+      "type": 0,
+      "value": "복사했어요"
+    }
+  ],
+  "hostedAgents.invite.copy": [
+    {
+      "type": 0,
+      "value": "초대 복사"
+    }
+  ],
+  "hostedAgents.invite.copyAgain": [
+    {
+      "type": 0,
+      "value": "다시 복사"
+    }
+  ],
+  "hostedAgents.invite.copyFailed": [
+    {
+      "type": 0,
+      "value": "복사하지 못했어요. 「다시 복사」를 눌러 주세요."
+    }
+  ],
+  "hostedAgents.invite.correct": [
+    {
+      "type": 0,
+      "value": "맞아요"
+    }
+  ],
+  "hostedAgents.invite.enteredAt": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "에 들어왔어요"
+    }
+  ],
+  "hostedAgents.invite.enteredTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 들어왔어요"
+    }
+  ],
+  "hostedAgents.invite.evict": [
+    {
+      "type": 0,
+      "value": "내보내기"
+    }
+  ],
+  "hostedAgents.invite.evictAndInvite": [
+    {
+      "type": 0,
+      "value": "내보내고 새로 초대"
+    }
+  ],
+  "hostedAgents.invite.evictAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 내보내기"
+    }
+  ],
+  "hostedAgents.invite.evictBody": [
+    {
+      "type": 0,
+      "value": "바로 연결을 끊어요. 다시 부르려면 새로 초대해야 해요."
+    }
+  ],
+  "hostedAgents.invite.evictFailed": [
+    {
+      "type": 0,
+      "value": "내보내지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "hostedAgents.invite.evicting": [
+    {
+      "type": 0,
+      "value": "내보내는 중"
+    }
+  ],
+  "hostedAgents.invite.evictTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 내보낼까요?"
+    }
+  ],
+  "hostedAgents.invite.expiredBody": [
+    {
+      "type": 0,
+      "value": "1시간 안에 쓰지 않아서 닫혔어요."
+    }
+  ],
+  "hostedAgents.invite.expiredTitle": [
+    {
+      "type": 0,
+      "value": "초대 시간이 끝났어요"
+    }
+  ],
+  "hostedAgents.invite.failed": [
+    {
+      "type": 0,
+      "value": "초대하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "hostedAgents.invite.genericDetail": [
+    {
+      "type": 0,
+      "value": "MCP를 쓰는 에이전트"
+    }
+  ],
+  "hostedAgents.invite.joining": [
+    {
+      "type": 0,
+      "value": "들어오는 중이에요"
+    }
+  ],
+  "hostedAgents.invite.limitReached": [
+    {
+      "type": 0,
+      "value": "지금은 더 초대할 수 없어요. 쓰지 않는 초대를 취소하거나 내일 다시 해 주세요."
+    }
+  ],
+  "hostedAgents.invite.nameInvalid": [
+    {
+      "type": 0,
+      "value": "이 이름은 쓸 수 없어요. 다른 이름으로 바꿔 주세요."
+    }
+  ],
+  "hostedAgents.invite.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "hostedAgents.invite.newCopy": [
+    {
+      "type": 0,
+      "value": "새 초대 복사"
+    }
+  ],
+  "hostedAgents.invite.notInChannel": [
+    {
+      "type": 0,
+      "value": "이 채널의 멤버만 초대할 수 있어요."
+    }
+  ],
+  "hostedAgents.invite.offline": [
+    {
+      "type": 0,
+      "value": "오프라인이라 지금은 초대할 수 없어요."
+    }
+  ],
+  "hostedAgents.invite.once": [
+    {
+      "type": 0,
+      "value": "1시간 안에 한 번만 쓸 수 있어요."
+    }
+  ],
+  "hostedAgents.invite.open": [
+    {
+      "type": 0,
+      "value": "보기"
+    }
+  ],
+  "hostedAgents.invite.otherWay": [
+    {
+      "type": 0,
+      "value": "다른 방법으로 연결"
+    }
+  ],
+  "hostedAgents.invite.outsideGroup": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰는 에이전트"
+    }
+  ],
+  "hostedAgents.invite.paste": [
+    {
+      "type": 0,
+      "value": "oort 채널 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 초대예요. 아래 주소의 안내대로 들어온 다음, #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 한 줄로 인사해 주세요."
+    }
+  ],
+  "hostedAgents.invite.pasteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 붙여 넣어 주세요"
+    }
+  ],
+  "hostedAgents.invite.reads": [
+    {
+      "type": 0,
+      "value": "부르거나 이 에이전트 글에 답하면 읽어요."
+    }
+  ],
+  "hostedAgents.invite.readsNot": [
+    {
+      "type": 0,
+      "value": "지난 대화는 읽지 않아요."
+    }
+  ],
+  "hostedAgents.invite.reusedBody": [
+    {
+      "type": 0,
+      "value": "두 번째는 막았어요. 먼저 들어온 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 맞는지 확인해 주세요."
+    }
+  ],
+  "hostedAgents.invite.reusedTitle": [
+    {
+      "type": 0,
+      "value": "같은 초대가 한 번 더 쓰였어요"
+    }
+  ],
+  "hostedAgents.invite.teamAi": [
+    {
+      "type": 0,
+      "value": "팀 AI"
+    }
+  ],
+  "hostedAgents.invite.teamGroup": [
+    {
+      "type": 0,
+      "value": "우리 팀"
+    }
+  ],
+  "hostedAgents.invite.title": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 초대"
+    }
+  ],
+  "hostedAgents.invite.waiting": [
+    {
+      "type": 0,
+      "value": "기다리는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "minutes"
+    },
+    {
+      "type": 0,
+      "value": "분 남았어요"
+    }
+  ],
   "hostedAgents.list.create": [
     {
       "type": 0,

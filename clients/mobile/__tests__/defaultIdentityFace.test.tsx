@@ -5,7 +5,7 @@ import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import {act, cleanup, fireEvent, render, within} from './fixtures/darkWorld';
 import React from 'react';
 
-import {Avatar, BADGE_SET_MAX} from '../src/features/conversation/Avatar';
+import {Avatar, COMETTO_FACE, FACE_SET_MAX} from '../src/features/conversation/Avatar';
 import {CONV} from '../src/features/conversation/convDesign';
 import {MessageRow} from '../src/features/conversation/MessageRow';
 import {PROFILE_FACE} from '../src/features/profile/ProfileFace';
@@ -15,15 +15,15 @@ import {__resetServerBaseCache} from '../src/storage/serverBase';
 
 // =============================================================================
 // #6826 (ADR-0201 증보 2026-12-10 KM14) — 폰의 기본 신원(코메토) 얼굴.
-// 자리마다의 **실제 한 변**(앱의 크기 상수)으로 배지와 작은 마크가 갈린다. 32 미만 자리에 배지 래스터가 서면 빨갛다.
+// 새 그림(#8125): 56 까지는 얼굴, 그보다 크면 가슴 위다. 작은 자리에도 같은 얼굴이 선다(웹과 같은 규칙).
 // =============================================================================
 
 const COMETTO = 'aaaaaaaa-1111-4111-8111-0000000006a1';
 const LEO = 'aaaaaaaa-1111-4111-8111-0000000006a2';
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const HIDDEN = {includeHiddenElements: true} as const;
-const BADGE_SMALL = require('../src/design/brand/cometto-badge.png');
-const BADGE_LARGE = require('../src/design/brand/cometto-faces/idle.png');
+const FACE = require('../src/design/brand/cometto-face.png');
+const PORTRAIT = require('../src/design/brand/cometto-portrait.png');
 
 function member(over: Partial<RosterMember> & {id: string}): RosterMember {
   return {
@@ -67,36 +67,24 @@ afterEach(() => {
 function faceAt(size: number, dir = directory(), id = COMETTO) {
   const view = render(<Avatar directory={dir} memberId={id} size={size} />);
   const badge = view.queryByTestId('avatar-default-identity-badge', HIDDEN);
-  const mark = view.queryByTestId('avatar-default-identity-mark', HIDDEN);
-  return {view, badge, mark};
+  return {view, badge};
 }
 
 describe('기본 신원의 얼굴 — 자리의 실제 한 변으로', () => {
-  it('32 미만 자리(스레드 얼굴 22 · 사이드바 줄 28)는 작은 마크, 배지 래스터 0', () => {
-    for (const size of [THREAD_FACE_SIZE.phone, HOME.rowFace]) {
-      const {view, badge, mark} = faceAt(size);
-      expect(size).toBeLessThan(32);
-      expect(badge).toBeNull();
-      expect(mark).not.toBeNull();
-      view.unmount();
-    }
-  });
-
-  it('32 이상 자리(기본 32 · 대화 줄 40 · 카드 36 · 내 얼굴 42)는 배지, 44 이하는 배지 세트를 늘이지 않고 싣는다', () => {
-    for (const size of [AVATAR_SIZE, CONV.avatar, HOME.cardFace, HOME.selfFace]) {
-      const {view, badge, mark} = faceAt(size);
-      expect(size).toBeGreaterThanOrEqual(32);
-      expect(size).toBeLessThanOrEqual(BADGE_SET_MAX);
-      expect(mark).toBeNull();
-      expect(badge?.props.source).toBe(BADGE_SMALL);
+  it('목록 · 스레드 · 대화 줄 · 카드의 얼굴은 모두 같은 얼굴 그림이고, 세트를 늘이지 않는다', () => {
+    for (const size of [THREAD_FACE_SIZE.phone, HOME.rowFace, AVATAR_SIZE, CONV.avatar, HOME.cardFace, HOME.selfFace]) {
+      const {view, badge} = faceAt(size);
+      expect(size).toBeLessThanOrEqual(FACE_SET_MAX);
+      expect(badge?.props.source).toBe(FACE);
       expect(badge?.props.resizeMode).toBe('contain');
       view.unmount();
     }
+    expect(COMETTO_FACE).toBe(FACE);
   });
 
-  it('프로필 시트의 큰 얼굴(112)은 같은 그림의 600px 판 — 132px 세트를 키우지 않는다', () => {
+  it('프로필 시트의 큰 얼굴(112)은 가슴 위 그림 — 얼굴 세트를 키우지 않는다', () => {
     const {badge} = faceAt(PROFILE_FACE);
-    expect(badge?.props.source).toBe(BADGE_LARGE);
+    expect(badge?.props.source).toBe(PORTRAIT);
   });
 
   it('틀은 에이전트의 둥근 사각 그대로이고, 다른 에이전트는 이니셜 그대로다', () => {
@@ -105,7 +93,6 @@ describe('기본 신원의 얼굴 — 자리의 실제 한 변으로', () => {
     view.unmount();
     const other = faceAt(CONV.avatar, directory(), LEO);
     expect(other.badge).toBeNull();
-    expect(other.mark).toBeNull();
     expect(other.view.getByTestId('avatar-initial', HIDDEN).props.children).toBe('레');
   });
 
@@ -125,12 +112,11 @@ describe('기본 신원의 얼굴 — 자리의 실제 한 변으로', () => {
   });
 
   it('관리자가 올린 사진이 있으면 사진이 먼저다', () => {
-    const {badge, mark, view} = faceAt(
+    const {badge, view} = faceAt(
       CONV.avatar,
       directory({avatarUrl: '/v1/media/avatars/k.png'}),
     );
     expect(badge).toBeNull();
-    expect(mark).toBeNull();
     // 서버를 아직 고르지 않은 기기라 사진 주소를 못 만든다 — 지금 규칙대로 이니셜(배지가 대신 서지 않는다).
     expect(view.getByTestId('avatar-initial', HIDDEN)).toBeTruthy();
   });

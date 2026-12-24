@@ -15,8 +15,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
-import {font, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {BAR_CONTROL_MAX_SCALE, DangerButton, OutlineButton, Sentence} from '../../design/atoms';
+import {ButtonPair} from '../../design/sheetParts';
+import {font, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {CONFIRM_GUARD_MS} from '../inbox/ApprovalDecision';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -182,42 +183,26 @@ export function StopTurnControl({
       <Sentence style={styles.consequence} testID={`${testIDPrefix}-consequence`}>
         {consequence}
       </Sentence>
-      <View style={styles.buttons}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={wording.dismissName}
-          accessibilityState={{disabled: busy}}
-          disabled={busy}
-          onPress={() => setArmed(false)}
-          style={({pressed}) => [
-            styles.button,
-            styles.buttonQuiet,
-            busy && styles.inert,
-            pressed && !busy && styles.pressed,
-          ]}
-          testID={`${testIDPrefix}-dismiss`}>
-          <Text style={styles.quietLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-            그대로 두기
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={wording.commit}
-          accessibilityState={{disabled: busy, busy}}
-          disabled={busy}
-          onPress={() => void commit()}
-          style={({pressed}) => [
-            styles.button,
-            styles.buttonCommit,
-            busy && styles.inert,
-            pressed && !busy && styles.pressed,
-          ]}
-          testID={`${testIDPrefix}-commit`}>
-          <Text style={styles.commitLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-            {busy ? wording.busy : wording.commit}
-          </Text>
-        </Pressable>
-      </View>
+      <ButtonPair
+        secondary={
+          <OutlineButton
+            label="그대로 두기"
+            accessibilityLabel={wording.dismissName}
+            disabled={busy}
+            onPress={() => setArmed(false)}
+            testID={`${testIDPrefix}-dismiss`}
+          />
+        }
+        primary={
+          <DangerButton
+            label={wording.commit}
+            busy={busy}
+            busyLabel={wording.busy}
+            onPress={() => void commit()}
+            testID={`${testIDPrefix}-commit`}
+          />
+        }
+      />
       {tooFast ? (
         <Sentence style={styles.hint} testID={`${testIDPrefix}-too-fast`}>
           방금 누른 탭과 이어진 동작이라 보내지 않았어요. 문장을 확인하고 다시
@@ -237,25 +222,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   quietLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
   confirm: {flexBasis: '100%', gap: space.xs, paddingTop: space.xs},
   consequence: {fontSize: font.meta, color: color.text, lineHeight: 18},
-  buttons: {flexDirection: 'row', gap: space.sm},
-  button: {
-    flex: 1,
-    minHeight: TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.sm,
-    paddingHorizontal: space.md,
-  },
-  buttonQuiet: {borderWidth: 1, borderColor: color.border},
-  // `dangerBorder` 를 채움으로 쓰던 두 자리 중 하나였다 (#1210 D2 — 다른 하나는
-  // `features/inbox/ApprovalDecision.tsx`). 여기서 확정하는 것은 진행 중인 턴의
-  // 중단이고, 그 버튼이 다크에서 카드 위 1.64:1 이면(고친 뒤 5.83:1) 사람이 무엇을
-  // 누르는지 화면이 말하지 않는 것이다. 라벨도 `onAccent` 에서 `onDangerFill` 로
-  // 간다 — 채움이 바뀌었으므로 그 위의 잉크도 그 채움에 매인 값이어야 한다
-  // (옛 조합은 어두운 잉크가 어두운 바탕에 앉아 다크 1.80:1 이었다).
-  buttonCommit: {backgroundColor: color.dangerFill},
-  commitLabel: {fontSize: font.label, fontWeight: '600', color: color.onDangerFill},
-  inert: {opacity: 0.6},
   hint: {fontSize: font.meta, color: color.textMuted, lineHeight: 18},
   pressed: {backgroundColor: color.surfacePressed},
 });

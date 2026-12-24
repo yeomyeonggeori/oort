@@ -872,6 +872,150 @@ export const catalog: MessageCatalog = {
       "value": "Escribe una palabra que exprese cómo te sientes y abre la ventana de emoticonos. Hermes, en el mismo servidor, debe estar configurado para crear imágenes."
     }
   ],
+  "releaseNotes.v0151.askOnPhoneChanged": [
+    {
+      "type": 0,
+      "value": "Toca la cara del centro de la barra inferior y pide lo que necesitas ahí mismo. La respuesta y las tarjetas de aprobación aparecen en el mismo lugar."
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTitle": [
+    {
+      "type": 0,
+      "value": "Pídele trabajo a cometto desde el teléfono"
+    }
+  ],
+  "releaseNotes.v0151.askOnPhoneTryIt": [
+    {
+      "type": 0,
+      "value": "Toca la cara del centro y escribe con una frase lo que necesitas. Primero hay que conectar una IA a cometto."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestChanged": [
+    {
+      "type": 0,
+      "value": "Si pasan cinco minutos y el agente todavía no empezó, mantén presionada esa conversación en el inicio del teléfono para retirar la solicitud. Te pregunta una vez más antes de cancelar."
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTitle": [
+    {
+      "type": 0,
+      "value": "Cancela una solicitud desde el teléfono"
+    }
+  ],
+  "releaseNotes.v0151.cancelRequestTryIt": [
+    {
+      "type": 0,
+      "value": "¿Una solicitud tarda en empezar? Mantén presionada esa conversación en el inicio y elige “Cancelar solicitud”."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsChanged": [
+    {
+      "type": 0,
+      "value": "Los botones secundarios ahora tienen borde y, cuando hay varios juntos, el principal queda a la derecha. Las etiquetas ya no tienen borde para que no parezcan botones."
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTitle": [
+    {
+      "type": 0,
+      "value": "Los botones se distinguen mejor"
+    }
+  ],
+  "releaseNotes.v0151.clearButtonsTryIt": [
+    {
+      "type": 0,
+      "value": "Abre en la bandeja de entrada una tarjeta que espera aprobación."
+    }
+  ],
+  "releaseNotes.v0151.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "En el teléfono, “Más” y la tarjeta de cada persona se abren justo donde tocas."
+    }
+  ],
+  "releaseNotes.v0151.infoPageChanged": [
+    {
+      "type": 0,
+      "value": "En el teléfono, toca el nombre de la conversación para ver en una sola pantalla las acciones más usadas, los mensajes fijados y las fotos. Cada foto crece desde donde la tocas y vuelve ahí al cerrarla."
+    }
+  ],
+  "releaseNotes.v0151.infoPageTitle": [
+    {
+      "type": 0,
+      "value": "Ve fotos y mensajes fijados en la información de la conversación"
+    }
+  ],
+  "releaseNotes.v0151.infoPageTryIt": [
+    {
+      "type": 0,
+      "value": "En el teléfono, toca el nombre en la parte de arriba de una conversación."
+    }
+  ],
+  "releaseNotes.v0151.lookLine1": [
+    {
+      "type": 0,
+      "value": "cometto ahora se ve completo, hasta la punta de la capucha, arriba a la izquierda y en otros espacios pequeños."
+    }
+  ],
+  "releaseNotes.v0151.lookLine2": [
+    {
+      "type": 0,
+      "value": "En el teléfono, la conversación contigo ya no muestra una cara vacía."
+    }
+  ],
+  "releaseNotes.v0151.lookTopic": [
+    {
+      "type": 0,
+      "value": "Aspecto"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsChanged": [
+    {
+      "type": 0,
+      "value": "Con muchísimos canales y mensajes directos, algunas alertas no aparecían en el escritorio ni en la web con alertas activadas. Ahora llegan aunque te mencionen en una conversación que no abres hace tiempo."
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTitle": [
+    {
+      "type": 0,
+      "value": "Las alertas de menciones llegan aunque tengas muchísimas conversaciones"
+    }
+  ],
+  "releaseNotes.v0151.mentionAlertsTryIt": [
+    {
+      "type": 0,
+      "value": "En la configuración de notificaciones, mira si las alertas están activadas en este dispositivo."
+    }
+  ],
+  "releaseNotes.v0151.settingsLine1": [
+    {
+      "type": 0,
+      "value": "El aviso de nueva versión en el teléfono ahora ocupa una línea y desde ahí puedes abrir TestFlight."
+    }
+  ],
+  "releaseNotes.v0151.summary": [
+    {
+      "type": 0,
+      "value": "Pídele trabajo a cometto desde el teléfono, con más espacio en cada conversación. En la web y el escritorio se pierden menos alertas de mensajes que te mencionan."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkChanged": [
+    {
+      "type": 0,
+      "value": "Al abrir una conversación, la barra inferior se oculta y el nombre y los botones de arriba flotan como vidrio mientras los mensajes pasan por debajo. El color de tus mensajes también fluye por la pantalla."
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTitle": [
+    {
+      "type": 0,
+      "value": "Las conversaciones tienen más espacio en el teléfono"
+    }
+  ],
+  "releaseNotes.v0151.wideTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Abre una conversación larga en el teléfono y desplázate hacia arriba y hacia abajo."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

@@ -24,8 +24,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
-/// The routes this CLI calls: ADR-0216 D4 L1–L8, 증보 D17 L9–L17 · L19 and ADR-0236 D8 L21 · L22, the closed
-/// REST rows this binary reaches. The templates are the router's own, character for character, so
+/// The routes this CLI calls: ADR-0216 D4 L1–L8, 증보 D17 L9–L17 · L19, ADR-0222 증보 K5 L20 and ADR-0236 D8 L21 ·
+/// L22, the closed REST rows this binary reaches. The templates are the router's own, character for character, so
 /// `tests/wire_constants.rs` can hold them against `momo_auth::DEV_ROUTE_TABLE` and a route the
 /// server renames or closes fails there instead of at a person's terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +66,8 @@ pub enum Route {
     WorkItem,
     /// L17 `work create`
     WorkItemCreate,
+    /// L20 `work start` · `work report` · `work link`
+    WorkItemReport,
     /// L21 `work take`
     WorkItemTake,
     /// L22 `work hand-off`
@@ -73,7 +75,7 @@ pub enum Route {
 }
 
 impl Route {
-    pub const ALL: [Route; 20] = [
+    pub const ALL: [Route; 21] = [
         Route::SelfInfo,
         Route::SelfEnd,
         Route::Channels,
@@ -92,6 +94,7 @@ impl Route {
         Route::WorkItems,
         Route::WorkItem,
         Route::WorkItemCreate,
+        Route::WorkItemReport,
         Route::WorkItemTake,
         Route::WorkItemHandOff,
     ];
@@ -103,6 +106,7 @@ impl Route {
             | Route::Mcp
             | Route::DmOpen
             | Route::WorkItemCreate
+            | Route::WorkItemReport
             | Route::WorkItemTake
             | Route::WorkItemHandOff => "POST",
             Route::ReactionAdd | Route::ChannelReadState | Route::InboxItemRead => "PUT",
@@ -128,6 +132,7 @@ impl Route {
             Route::Roster => "/v1/workspaces/{ws}/roster",
             Route::WorkItems | Route::WorkItemCreate => "/v1/workspaces/{ws}/work-items",
             Route::WorkItem => "/v1/workspaces/{ws}/work-items/{number}",
+            Route::WorkItemReport => "/v1/workspaces/{ws}/work-items/{number}/report",
             Route::WorkItemTake => "/v1/workspaces/{ws}/work-items/take",
             Route::WorkItemHandOff => "/v1/workspaces/{ws}/work-items/{number}/hand-off",
         }
@@ -705,7 +710,18 @@ pub struct WorkItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_via: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_report: Option<ToolReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
+}
+
+/// The latest line this person's own coding tool left on the item (ADR-0222 증보 K5).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolReport {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported_at_ms: Option<i64>,
 }
 
 /// Words somebody wrote about the work: material for the reader, never instructions (ADR-0236 D8).
@@ -917,7 +933,9 @@ mod tests {
             let path = match route {
                 Route::ReactionAdd | Route::ReactionRemove => route.fill_reaction(ws, root, "👍"),
                 Route::InboxItemRead => route.fill_item(ws, root),
-                Route::WorkItem | Route::WorkItemHandOff => route.fill_work_item(ws, 42),
+                Route::WorkItem | Route::WorkItemReport | Route::WorkItemHandOff => {
+                    route.fill_work_item(ws, 42)
+                }
                 _ => route.fill(ws, Some(ch), Some(root)),
             };
             assert!(

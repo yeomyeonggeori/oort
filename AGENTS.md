@@ -17,7 +17,7 @@
 | 트랙·병렬 실행·머지 | [TRACKS](docs/TRACKS.md), [MULTI_SESSION_OPS](docs/MULTI_SESSION_OPS.md) |
 | 서비스 경계 / 결정 | [architecture](docs/architecture/overview.md) / 관련 [ADR](docs/adr/) |
 | UX 변경 | [.claude/skills/momo-design-taste/SKILL.md](.claude/skills/momo-design-taste/SKILL.md)의 해당 표면만 |
-| 출시 준비 | [ROADMAP](ROADMAP.md) 상단 현행 축, [RELEASING](docs/RELEASING.md), [M7 게이트](docs/cicd/03-store-readiness-gate.md) |
+| 출시 준비 | [ROADMAP](docs/planning/ROADMAP.md) 상단 현행 축, [RELEASING](docs/RELEASING.md), [M7 게이트](docs/cicd/03-store-readiness-gate.md) |
 
 ## 실행과 완료
 - **리포에 반영할 작업은 한 이슈 = 한 브랜치·워크트리·PR**. 배치 작업은 Issue+Milestone+Project로 추적한다. 새 작업 전 `scripts/goal_status.sh`로 소유권을 확인하고 `scripts/goal_claim.sh`에 자기 트랙 base를 명시한다.
@@ -26,7 +26,7 @@
 - 이미 승인된 범위의 가역적 로컬 수정·격리 테스트·실패 수리는 재확인 없이 진행한다. 로컬 테스트는 전용 fixture/포트/DB를 사용한다. 기존 사용자 데이터나 다른 작업의 자원을 재사용·정리하지 않는다.
 - 완료는 **수용기준 충족 + 관련 검증 + 독립 검수 + 요청된 전달 단계**다. 첫 구현만 끝났다고 멈추지 않는다. 범위/계약을 바꾸는 판단만 이탈로 기록하고 필요한 결정을 구한다.
 - 해당 HEAD·환경에서 통과한 검증은 증거를 재사용한다. 변경·실패·환경 차이·미검증 위험이 생긴 범위와 병합 결과를 다시 검증한다. 줄어든 문서 때문에 게이트를 생략하지 않는다.
-- 의미 있는 체크포인트에 공용 로컬 기록을 남긴다. **검증 증거의 정본은 PR 본문이다.** 통합(묶음 승격)·범위 변경·세션 종료 때 CURRENT_STATE에 다음 행동을, 세션 종료 때 JOURNAL에 짧은 이력을 남긴다. 묶음 승격 때 통합자가 사용자에게 보이는 PR 요약을 `CHANGELOG.md` `[Unreleased]`로 옮긴다. `STATUS.md`는 2026-09-23에 동결된 역사 기록이라 고치지 않는다(ADR-0187 D8). 매 도구 호출마다 모든 문서를 갱신하지 않는다.
+- 의미 있는 체크포인트에 공용 로컬 기록을 남긴다. **검증 증거의 정본은 PR 본문이다.** 통합(묶음 승격)·범위 변경·세션 종료 때 CURRENT_STATE에 다음 행동을, 세션 종료 때 JOURNAL에 짧은 이력을 남긴다. 묶음 승격 때 통합자가 사용자에게 보이는 PR 요약을 `CHANGELOG.md` `[Unreleased]`로 옮긴다. 옛 `STATUS.md`(2026-09-23 동결, ADR-0187 D8)는 git 이력에만 있다. 매 도구 호출마다 모든 문서를 갱신하지 않는다.
 
 ## 반드시 보존할 계약
 - Rust/Axum `server-rust/`, React/Vite `clients/web/`, Tauri `clients/desktop/`, React Native `clients/mobile/`, 공유 TS `packages/momo-core/`가 현행이다. 삭제된 Swift 서버·클라 트리를 새 작업 대상으로 삼지 않는다. `server/Migrations/`는 계속 사용하는 정본 DDL이다.

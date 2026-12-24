@@ -1,7 +1,7 @@
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {font, PRESSED_OPACITY, radius, slopTo, space, type Palette} from '../../design/tokens';
+import {controlLook, font, PRESSED_OPACITY, radius, slopTo, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {evidenceA11y, evidenceLabel, evidenceMore} from './copy';
 
@@ -62,10 +62,10 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
       borderRadius: radius.pill,
       borderWidth: 1,
-      borderColor: color.border,
-      backgroundColor: color.bg,
+      borderColor: controlLook(color).line,
+      backgroundColor: controlLook(color).fill,
     },
     pressed: {opacity: PRESSED_OPACITY},
-    pillLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
+    pillLabel: {fontSize: font.meta, color: color.text, fontWeight: '600'},
     rest: {fontSize: font.meta, color: color.textMuted},
   });

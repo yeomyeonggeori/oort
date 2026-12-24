@@ -744,6 +744,520 @@ export const catalog: MessageCatalog = {
       "value": "承認待ち"
     }
   ],
+  "hostedAgents.invite.action": [
+    {
+      "type": 0,
+      "value": "招待"
+    }
+  ],
+  "hostedAgents.invite.adminOnly": [
+    {
+      "type": 0,
+      "value": "招待できるのはオーナー・管理者のみです。"
+    }
+  ],
+  "hostedAgents.invite.arrival": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " さんが "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " を招待しました"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.callHint": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " で呼びます。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.cancel": [
+    {
+      "type": 0,
+      "value": "招待を取り消す"
+    }
+  ],
+  "hostedAgents.invite.cancelFailed": [
+    {
+      "type": 0,
+      "value": "取り消せませんでした。もう一度お試しください。"
+    }
+  ],
+  "hostedAgents.invite.cancelledBody": [
+    {
+      "type": 0,
+      "value": "この招待では参加できません。"
+    }
+  ],
+  "hostedAgents.invite.cancelledTitle": [
+    {
+      "type": 0,
+      "value": "招待を取り消しました"
+    }
+  ],
+  "hostedAgents.invite.channelArchived": [
+    {
+      "type": 0,
+      "value": "アーカイブ済みのチャンネルには招待できません。"
+    }
+  ],
+  "hostedAgents.invite.channelChange": [
+    {
+      "type": 0,
+      "value": "変更"
+    }
+  ],
+  "hostedAgents.invite.channelChangeAria": [
+    {
+      "type": 0,
+      "value": "招待先のチャンネルを変更"
+    }
+  ],
+  "hostedAgents.invite.channelConfidential": [
+    {
+      "type": 0,
+      "value": "機密チャンネルには招待できません。"
+    }
+  ],
+  "hostedAgents.invite.channelHasGuests": [
+    {
+      "type": 0,
+      "value": "ゲストがいるチャンネルには招待できません。"
+    }
+  ],
+  "hostedAgents.invite.channelNotEligible": [
+    {
+      "type": 0,
+      "value": "このチャンネルには招待できません。"
+    }
+  ],
+  "hostedAgents.invite.channelNotListed": [
+    {
+      "type": 0,
+      "value": "招待できるのは、一覧に表示される公開チャンネルだけです。"
+    }
+  ],
+  "hostedAgents.invite.closedAgent": [
+    {
+      "type": 0,
+      "value": "このエージェントは停止またはアーカイブされました。"
+    }
+  ],
+  "hostedAgents.invite.closedDisabled": [
+    {
+      "type": 0,
+      "value": "このサーバーで招待がオフになりました。"
+    }
+  ],
+  "hostedAgents.invite.closedInviter": [
+    {
+      "type": 0,
+      "value": "招待した人は、このチャンネルに招待できなくなりました。"
+    }
+  ],
+  "hostedAgents.invite.closedReused": [
+    {
+      "type": 0,
+      "value": "招待が二度使われたため閉じました。参加したエージェントはいません。"
+    }
+  ],
+  "hostedAgents.invite.closedTimeout": [
+    {
+      "type": 0,
+      "value": "10分以内に接続しなかったため閉じました。"
+    }
+  ],
+  "hostedAgents.invite.closedTitle": [
+    {
+      "type": 0,
+      "value": "招待が閉じられました"
+    }
+  ],
+  "hostedAgents.invite.closeNote": [
+    {
+      "type": 0,
+      "value": "閉じても参加できます。"
+    }
+  ],
+  "hostedAgents.invite.copied": [
+    {
+      "type": 0,
+      "value": "コピーしました"
+    }
+  ],
+  "hostedAgents.invite.copy": [
+    {
+      "type": 0,
+      "value": "招待をコピー"
+    }
+  ],
+  "hostedAgents.invite.copyAgain": [
+    {
+      "type": 0,
+      "value": "もう一度コピー"
+    }
+  ],
+  "hostedAgents.invite.copyFailed": [
+    {
+      "type": 0,
+      "value": "コピーできませんでした。「もう一度コピー」を押してください。"
+    }
+  ],
+  "hostedAgents.invite.correct": [
+    {
+      "type": 0,
+      "value": "合っています"
+    }
+  ],
+  "hostedAgents.invite.enteredAt": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " に参加"
+    }
+  ],
+  "hostedAgents.invite.enteredTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " が参加しました"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.evict": [
+    {
+      "type": 0,
+      "value": "外す"
+    }
+  ],
+  "hostedAgents.invite.evictAndInvite": [
+    {
+      "type": 0,
+      "value": "外して新しく招待"
+    }
+  ],
+  "hostedAgents.invite.evictAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " を外す"
+    }
+  ],
+  "hostedAgents.invite.evictBody": [
+    {
+      "type": 0,
+      "value": "すぐに接続を切ります。また呼ぶには、新しく招待してください。"
+    }
+  ],
+  "hostedAgents.invite.evictFailed": [
+    {
+      "type": 0,
+      "value": "外せませんでした。もう一度お試しください。"
+    }
+  ],
+  "hostedAgents.invite.evicting": [
+    {
+      "type": 0,
+      "value": "外しています"
+    }
+  ],
+  "hostedAgents.invite.evictTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " を外しますか？"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.expiredBody": [
+    {
+      "type": 0,
+      "value": "1時間以内に使われなかったため閉じました。"
+    }
+  ],
+  "hostedAgents.invite.expiredTitle": [
+    {
+      "type": 0,
+      "value": "招待の期限が切れました"
+    }
+  ],
+  "hostedAgents.invite.failed": [
+    {
+      "type": 0,
+      "value": "招待できませんでした。もう一度お試しください。"
+    }
+  ],
+  "hostedAgents.invite.genericDetail": [
+    {
+      "type": 0,
+      "value": "MCP を使うエージェント"
+    }
+  ],
+  "hostedAgents.invite.joining": [
+    {
+      "type": 0,
+      "value": "参加しています"
+    }
+  ],
+  "hostedAgents.invite.limitReached": [
+    {
+      "type": 0,
+      "value": "今はこれ以上招待できません。使わない招待を取り消すか、明日もう一度お試しください。"
+    }
+  ],
+  "hostedAgents.invite.nameInvalid": [
+    {
+      "type": 0,
+      "value": "この名前は使えません。別の名前にしてください。"
+    }
+  ],
+  "hostedAgents.invite.nameLabel": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "hostedAgents.invite.newCopy": [
+    {
+      "type": 0,
+      "value": "新しい招待をコピー"
+    }
+  ],
+  "hostedAgents.invite.notInChannel": [
+    {
+      "type": 0,
+      "value": "招待できるのはこのチャンネルのメンバーのみです。"
+    }
+  ],
+  "hostedAgents.invite.offline": [
+    {
+      "type": 0,
+      "value": "オフラインのため、今は招待できません。"
+    }
+  ],
+  "hostedAgents.invite.once": [
+    {
+      "type": 0,
+      "value": "1時間以内に一度だけ使えます。"
+    }
+  ],
+  "hostedAgents.invite.open": [
+    {
+      "type": 0,
+      "value": "見る"
+    }
+  ],
+  "hostedAgents.invite.otherWay": [
+    {
+      "type": 0,
+      "value": "別の方法で接続"
+    }
+  ],
+  "hostedAgents.invite.outsideGroup": [
+    {
+      "type": 0,
+      "value": "ほかの場所で使っているエージェント"
+    }
+  ],
+  "hostedAgents.invite.paste": [
+    {
+      "type": 0,
+      "value": "oort のチャンネル #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " への招待です。下のアドレスの案内に従って参加し、#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " に一行であいさつしてください。"
+    }
+  ],
+  "hostedAgents.invite.pasteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に貼り付けてください"
+    }
+  ],
+  "hostedAgents.invite.reads": [
+    {
+      "type": 0,
+      "value": "呼びかけや、このエージェントへの返信を読みます。"
+    }
+  ],
+  "hostedAgents.invite.readsNot": [
+    {
+      "type": 0,
+      "value": "過去の会話は読みません。"
+    }
+  ],
+  "hostedAgents.invite.reusedBody": [
+    {
+      "type": 0,
+      "value": "二度目は防ぎました。先に参加した "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " で間違いないか確認してください。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.invite.reusedTitle": [
+    {
+      "type": 0,
+      "value": "同じ招待がもう一度使われました"
+    }
+  ],
+  "hostedAgents.invite.teamAi": [
+    {
+      "type": 0,
+      "value": "チームAI"
+    }
+  ],
+  "hostedAgents.invite.teamGroup": [
+    {
+      "type": 0,
+      "value": "自分のチーム"
+    }
+  ],
+  "hostedAgents.invite.title": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " を招待"
+    }
+  ],
+  "hostedAgents.invite.waiting": [
+    {
+      "type": 0,
+      "value": "待っています · 残り"
+    },
+    {
+      "type": 1,
+      "value": "minutes"
+    },
+    {
+      "type": 0,
+      "value": "分"
+    }
+  ],
   "hostedAgents.list.create": [
     {
       "type": 0,

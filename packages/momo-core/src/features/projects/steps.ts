@@ -1,6 +1,6 @@
 import { authedRequest, uuidEq } from "../../lib/api";
 import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
-import { workItemLinksFromWire, workItemFromWire, workItemListFromWire, type WorkItem, type WorkItemLink } from "../workItems/model";
+import { workItemLinksFromWire, workItemFromWire, workItemListFromWire, workNeedsFromWire, type WorkItem, type WorkItemLink, type WorkNeed } from "../workItems/model";
 import { handlerFromWire, type StageHandler } from "./model";
 
 // =============================================================================
@@ -47,7 +47,7 @@ export interface WorkStep {
   openedAtMs: number | null;
   endedAtMs: number | null;
 }
-export interface WorkNeed { number: number; title: string; state: "open" | "done" | "cancelled" }
+export type { WorkNeed };
 export interface WorkSteps {
   /** 새것부터. */
   steps: WorkStep[];
@@ -81,8 +81,6 @@ function stepFromWire(value: unknown): WorkStep | null {
   };
 }
 
-const NEED_STATES = ["open", "done", "cancelled"] as const;
-
 export function workStepsFromWire(value: unknown): WorkSteps & { nextBefore: number | null } {
   const steps = arrayField(value, "steps");
   const needs = arrayField(value, "needs");
@@ -90,12 +88,7 @@ export function workStepsFromWire(value: unknown): WorkSteps & { nextBefore: num
   if (steps === null || needs === null || choices === null) throw new WireShapeError();
   return {
     steps: steps.map(stepFromWire).filter((s): s is WorkStep => s !== null),
-    needs: needs.flatMap((row) => {
-      const number = num(row, "number");
-      const title = str(row, "title");
-      const state = NEED_STATES.find((s) => s === str(row, "state"));
-      return number === undefined || title === undefined || state === undefined ? [] : [{ number, title, state }];
-    }),
+    needs: workNeedsFromWire(needs),
     choices: new Map(choices.flatMap((row) => {
       const stageId = str(row, "stageId");
       const handler = bool(row, "current") === true ? handlerFromWire(record(row)?.handler) : null;

@@ -594,7 +594,7 @@ function OverviewHeroBody({
               type="button"
               size="sm"
               variant="secondary"
-              className="shrink-0 bg-surface shadow-sm"
+              className="shrink-0"
               onClick={() => void openAgentDm(connect.data.agentId, true)}
               data-testid="ai-cohosted-notice-open-dm"
             >

@@ -70,7 +70,7 @@ function FourButtons({size}: {size: ButtonSize}) {
 
 describe('폰 공용 단추 넷 × 크기 × 세 모양 (#7703)', () => {
   const kinds = ['primary', 'outline', 'quiet', 'danger'] as const;
-  const sizes: readonly ButtonSize[] = ['regular', 'small'];
+  const sizes = ['regular', 'small'] as const;
 
   it('값을 고르지 않은 폰(기본 알약)에서 공용 단추 넷은 이전과 같은 radius.pill 이다', () => {
     render(

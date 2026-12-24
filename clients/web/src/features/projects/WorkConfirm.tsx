@@ -9,6 +9,7 @@ import { memberFor } from "@momo/core/features/workspace/directory";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { uuidEq } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { Input } from "@/design/ui/input";
 import { Picker } from "@/design/ui/picker";
 import { useArrivalGuard } from "@/features/common/arrivalGuard";
@@ -136,7 +137,7 @@ export function DecideButtons({ item, projectId, ctx, size, onReturn }: {
     <span className="work-decide">
       {moves.offline ? <span className="text-meta text-ink-muted">{formatMessage("workItems.offline.writeLater")}</span>
         : failed ? <span role="alert" className="text-meta text-danger">{formatMessage(failed)}</span> : null}
-      <span className="work-decide-buttons decision-pills" onPointerDownCapture={guard.onPointerDownCapture} onClickCapture={guard.onClickCapture}>
+      <ButtonRow as="span" className="work-decide-buttons decision-pills" onPointerDownCapture={guard.onPointerDownCapture} onClickCapture={guard.onClickCapture}>
         {asks ? (
           <Button size={size} data-decision="yes" className="tap-target" disabled={moves.offline} busy={busy === "next"} onClick={() => void moves.run(owned, "next", () => goToNextStage(workspaceId, item.number))}>
             {formatMessage("workItems.flow.next")}
@@ -151,7 +152,7 @@ export function DecideButtons({ item, projectId, ctx, size, onReturn }: {
             </Button>
           </>
         )}
-      </span>
+      </ButtonRow>
     </span>
   );
 }

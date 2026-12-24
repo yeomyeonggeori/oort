@@ -20,9 +20,6 @@ import {TOUCH_TARGET} from '../../design/tokens';
 /** 3열 정사각 격자 열 수(시안 1 P3). */
 export const CHANNEL_MEDIA_GRID_COLUMNS = 3;
 
-/** 대화 정보 줄의 최근 미리보기 장 수(요청 1번으로 6장과 개수를 함께 받는다). */
-export const CHANNEL_MEDIA_PREVIEW_LIMIT = 6;
-
 export type ChannelMediaTileKind = 'image' | 'video' | 'unsupported';
 
 /**
@@ -146,6 +143,21 @@ export function channelMediaInitialVisibleRows(
   const headerAndDayHeadroom = 140;
   const usable = Math.max(cellSize, viewportHeight - headerAndDayHeadroom);
   return Math.max(1, Math.ceil(usable / (cellSize + cellGap)));
+}
+
+/** 날짜로 나누지 않은 세 칸 줄(대화 · 채널 정보의 격자, #8126). `startIndex`는 전체 보기를 여는 자리다. */
+export function chunkChannelMedia(
+  items: readonly ChannelMediaItem[],
+): Array<{key: string; items: ChannelMediaItem[]; startIndex: number}> {
+  const rows: Array<{key: string; items: ChannelMediaItem[]; startIndex: number}> = [];
+  for (let start = 0; start < items.length; start += CHANNEL_MEDIA_GRID_COLUMNS) {
+    rows.push({
+      key: `media-row-${start / CHANNEL_MEDIA_GRID_COLUMNS}`,
+      items: items.slice(start, start + CHANNEL_MEDIA_GRID_COLUMNS),
+      startIndex: start,
+    });
+  }
+  return rows;
 }
 
 export type ChannelMediaListRow =

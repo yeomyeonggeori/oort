@@ -198,7 +198,7 @@ PATH_ROUTING_TABLE=(
   "python contract tests (openapi shape + agent seed policy)|scripts/openapi_parts.py|$NEGATIVE_DOC"
   "python contract tests (openapi shape + agent seed policy)|server/Migrations/999_probe.sql|$NEGATIVE_DOC"
   "hermes adapter contracts|adapters/hermes/momo_adapter.py|$NEGATIVE_DOC"
-  "hermes adapter contracts|research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/platform_adapter_event_mapping.json|$NEGATIVE_DOC"
+  "hermes adapter contracts|docs/research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/platform_adapter_event_mapping.json|$NEGATIVE_DOC"
   "prime adapter contracts|adapters/prime/adapter.py|$NEGATIVE_DOC"
   "prime adapter contracts|docs/api/harness-refine-client-msg-id.golden.json|$NEGATIVE_DOC"
   # 31b. oort coding-tool plugin bundle (#6696)
@@ -279,7 +279,7 @@ PATH_ROUTING_TABLE=(
   "PR CI track/contract wiring regression|scripts/verify_policy_integrity.sh|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/tests/test_pr_ci_guardrails.sh|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/tests/pr_ci_rust_external_inputs.py|$NEGATIVE_DOC"
-  "PR CI track/contract wiring regression|REVIEW.md|$NEGATIVE_DOC"
+  "PR CI track/contract wiring regression|docs/REVIEW.md|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|AGENTS.md|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|server-rust/crates/momo-wire/src/lib.rs|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|clients/desktop/src-tauri/src/main.rs|$NEGATIVE_DOC"

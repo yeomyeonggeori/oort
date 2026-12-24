@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { SegmentedControl } from "./segmented-control";
+import { captureShot } from "@/testing/screenshot";
 
 // =============================================================================
 // 세그먼트 컨트롤의 라디오가 칸 전체를 투명하게 덮는다 (`radio-cover`, #5783 구조 수리). 이 부품은 설정·표현 화면 열세 곳이 같이 쓰므로,
@@ -163,12 +164,12 @@ describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 
                     };
                   })
                 );
-                const rest = await host.screenshot({ animations: "disabled" });
+                const rest = await captureShot(host, { animations: "disabled" });
                 const lightBox = (await label("light").boundingBox())!;
                 await p.mouse.move(lightBox.x + lightBox.width / 2, lightBox.y + lightBox.height / 2);
-                const hover = await host.screenshot({ animations: "disabled" });
+                const hover = await captureShot(host, { animations: "disabled" });
                 await p.mouse.down();
-                const pressed = await host.screenshot({ animations: "disabled" });
+                const pressed = await captureShot(host, { animations: "disabled" });
                 await p.mouse.up();
                 await p.mouse.move(0, 399);
                 await p.setContent(page(css, `<button id="before" type="button">앞</button><div id="host">${html}</div>`));
@@ -177,7 +178,7 @@ describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 
                 if (focusable && !(await p.evaluate(() => document.activeElement?.matches(":focus-visible") && document.activeElement.tagName === "INPUT"))) {
                   problems.push(`${at}: 키보드 초점이 라디오에 닿지 않았다(초점 장면이 빈 비교가 된다)`);
                 }
-                const focus = await p.locator("#host").screenshot({ animations: "disabled" });
+                const focus = await captureShot(p.locator("#host"), { animations: "disabled" });
                 return { boxes, rest, hover, pressed, focus };
               };
               for (const kind of ["enabled", "disabled"] as const) {

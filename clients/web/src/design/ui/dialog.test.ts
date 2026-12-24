@@ -336,7 +336,7 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
       const primary = dialog?.querySelector("[data-dialog-primary]") as HTMLButtonElement | null;
       expect(cancel).not.toBeNull();
       expect(primary).not.toBeNull();
-      expect(cancel?.className).toContain("bg-surface-muted");
+      expect(cancel?.className).toContain("bg-control");
       expect(primary?.className).toContain("bg-danger-fill");
       const footnote = dialog?.querySelector("[data-dialog-footnote]");
       expect(footnote?.className).toContain("text-meta");

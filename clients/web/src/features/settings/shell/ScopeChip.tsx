@@ -23,7 +23,7 @@ export function ScopeChip({ scope }: { scope: SettingsScope }) {
     <span
       data-testid="settings-scope-chip"
       data-scope={scope}
-      className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-px text-meta text-ink-muted ring-1 ring-line"
+      className="inline-flex items-center gap-1 rounded-full bg-muted-soft px-2 py-px text-meta text-ink-muted"
     >
       <Icon aria-hidden className="size-3" />
       {settingsScopeLabel(scope, { formatMessage })}

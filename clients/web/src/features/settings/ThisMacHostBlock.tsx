@@ -6,6 +6,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -484,7 +485,7 @@ function LocalFacts({
             data-testid="this-mac-sync-tools-confirm-box"
           >
             <p className="break-keep text-meta text-ink-muted">{confirmMessage}</p>
-            <div className="flex flex-wrap items-center gap-2">
+            <ButtonRow>
               <Button
                 size="sm"
                 aria-busy={syncTools.isPending || undefined}
@@ -505,7 +506,7 @@ function LocalFacts({
               >
                 {formatMessage("settings.macHost.resyncCancelAction")}
               </Button>
-            </div>
+            </ButtonRow>
           </div>
         )}
         {syncTools.isError && (

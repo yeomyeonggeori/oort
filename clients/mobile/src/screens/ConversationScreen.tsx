@@ -6,8 +6,8 @@ import {
 } from '@momo/core/features/agents/dmAdmission';
 import {removeDmAgent} from '@momo/core/lib/api';
 import {
-  openDirectMessage,
   uuidEq,
+  type Channel,
   type Message,
   type RosterMember,
 } from '@momo/core/lib/api';
@@ -28,7 +28,6 @@ import {unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {normalizeChannelTopic} from '@momo/core/features/channels/model';
-import {profileEmail} from '@momo/core/features/directory/model';
 import {dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
 import {
   dmLeaveMode,
@@ -40,6 +39,7 @@ import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
   dmAutoReplyAgent,
   dmGroupFacts,
+  dmFace,
   dmPeer,
   unreadFor,
 } from '@momo/core/features/workspace/directory';
@@ -47,7 +47,6 @@ import type {
   CancelOutcome,
   CancelWording,
 } from '@momo/core/features/agents/runCancel';
-import {useMutation} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState,} from 'react';
 import {
   AccessibilityInfo,
@@ -57,6 +56,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type GestureResponderEvent,
   type LayoutChangeEvent,
   type AppStateStatus,
   type TextInput,
@@ -74,16 +74,14 @@ import type {
 import {personalAgentRows} from '../features/ai/aiSheetModel';
 import {AiConnectCard} from '../features/aiConnect/AiConnectCard';
 import {font, SAFE_GUTTER, space, type Palette} from '../design/tokens';
-import {useStyles} from '../design/theme';
+import {usePalette, useStyles} from '../design/theme';
 import {AdeControlPanel, UNRESOLVED_CHANNEL,} from '../features/ade/AdeControlPanel';
 import {AdeSummaryLine} from '../features/ade/AdeSummaryLine';
 import {StopTurnControl} from '../features/agents/StopTurnControl';
 import {AvatarViewer} from '../features/directory/AvatarViewer';
-import {
-  MemberProfileSheet,
-  type ProfilePhoto,
-} from '../features/directory/MemberProfileSheet';
-import {useMemberStatusDot} from '../features/presence/useMemberStatusDot';
+import type {FaceOrigin} from '../features/directory/faceOrigin';
+import type {ProfilePhoto} from '../features/directory/profileHero';
+import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
 import {ConversationActivityRail} from '../features/agents/ActivityRail';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
 import {isRailReserved, nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
@@ -148,7 +146,9 @@ import {
 import {useTypingSender} from '../features/conversation/useTypingSender';
 import {ConversationLayout} from '../features/conversation/ConversationLayout';
 import {ConversationHeader} from '../features/conversation/ConversationHeader';
-import {ConversationMenuSheet} from '../features/conversation/ConversationMenuSheet';
+import {ConversationMoreMenu} from '../features/conversation/ConversationMoreMenu';
+import {headerMenuOrigin} from '../features/conversation/headerMenuOrigin';
+import type {MenuOrigin} from '../features/conversation/MoreMenu';
 import {COMPOSER_HIDDEN, ConversationSearchBar,} from '../features/conversation/ConversationSearchBar';
 import {
   ConversationSearchDateSheet,
@@ -167,6 +167,7 @@ import {
   conversationMenuActionItems,
 } from '../features/conversation/conversationMenu';
 import {ConversationInfoPage} from '../features/conversation/ConversationInfoPage';
+import {dmAgentAddCandidates, seedDmAgentMention} from '../features/conversation/dmAgentAdd';
 import {
   LongPressHint,
   useLongPressHint,
@@ -183,9 +184,9 @@ import {
 import {useReplyDraft} from '../features/conversation/useReplyDraft';
 import {threadsAreFollowable} from '@momo/core/features/timeline/threadFollow';
 import {PinListPanel} from '../features/conversation/PinListPanel';
-import {pinListHeaderLabel} from '@momo/core/features/timeline/pins';
 import {Timeline} from '../features/conversation/Timeline';
 import {usePersonalAgentCall} from '../features/conversation/usePersonalAgentCall';
+import {useFirstSend, type FirstSend} from '../features/conversation/useFirstSend';
 import {useTimeline} from '../features/conversation/useTimeline';
 import {useMarkRead} from '../features/inbox/useInbox';
 import {dmClosureMode} from '../features/sidebar/dmVerdicts';
@@ -202,7 +203,6 @@ import {
   useChannels,
   useDirectory,
   useReadStates,
-  useRememberOpenedDm,
   useRoleLabels,
 } from '../features/workspace/queries';
 import {mayActOnLiveness} from '@momo/core/features/agents/liveness';
@@ -468,6 +468,7 @@ export default function ConversationScreen({
   onOpenMemberAdd?: (target: ChannelMemberAddTarget) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const palette = usePalette();
   // 머리의 ‹ 는 층을 닫는 공용 길을 탄다(#6150): 대화 층이 오른쪽으로 물러난 **뒤에** `onBack` 이 한 번 불린다. 셸 밖(하네스·시험)에서는 제 `onBack`.
   // 나간 대화를 걷는 길(`onMenuChannelLeft`)은 사람이 누른 뒤로가 아니라서 그대로 바로 걷는다.
   const backFromHeader = useLayerClose() ?? onBack;
@@ -530,52 +531,19 @@ export default function ConversationScreen({
   const timelineHoldsThisChannel =
     timeline.loadedChannelId !== null &&
     uuidEq(timeline.loadedChannelId, channelId);
-  const [profileMemberId, setProfileMemberId] = useState<string | null>(null);
-  const profileMember = useMemo(
-    () => memberFor(directory, profileMemberId ?? undefined),
-    [directory, profileMemberId],
-  );
-  // 프로필 시트의 상태 칩(#4319). DM 머리의 상대 점(아래 `peerStatus`)과 같은 core 판정·같은 생존 쿼리다. 시트가 닫혀 있으면 `null`.
-  const profileStatus = useMemberStatusDot(
-    profileMember,
-    memberFor(directory, member.id)?.role,
-    nowMs,
-  );
+  // 누른 한 사람(#8126): 얼굴 카드 → 1:1 프로필 → 첫 글.
+  const [person, setPerson] = useState<PersonView | null>(null);
   // 프로필 사진 크게 보기(#4319). 시트가 먼저 내려간 뒤 이 화면이 연다 — Modal 위에 Modal 을 쌓지 않는다(`phone-sheets.md` §1 규칙 2).
   const [avatarViewer, setAvatarViewer] = useState<ProfilePhoto | null>(null);
   const closeAvatarViewer = useCallback(() => setAvatarViewer(null), []);
 
   const formatMessage = useFormatMessage();
   const locale = useLocaleService();
-  const rememberOpenedDm = useRememberOpenedDm(workspaceId);
-  const {
-    mutate: openProfileDm,
-    reset: resetProfileDm,
-    isPending: profileDmPending,
-    error: profileDmError,
-  } = useMutation({
-    mutationFn: (memberId: string) => openDirectMessage(workspaceId, memberId),
-    onSuccess: opened => {
-      rememberOpenedDm(opened.channel);
-      setProfileMemberId(null);
-      onOpenConversation?.(
-        opened.channel.id,
-        channelLabel(formatMessage, opened.channel, directory, member.id),
-      );
-    },
-  });
-  const showMemberProfile = useCallback(
-    (memberId: string) => {
-      haptics.event('profileOpened');
-      resetProfileDm();
-      setProfileMemberId(memberId);
-    },
-    [resetProfileDm],
-  );
-  const closeMemberProfile = useCallback(() => {
-    resetProfileDm();
-    setProfileMemberId(null);
-  }, [resetProfileDm]);
+  const showMemberProfile = useCallback((memberId: string, from?: FaceOrigin) => {
+    haptics.event('profileOpened');
+    setPerson({memberId, view: 'card', from});
+  }, []);
+  const closeMemberProfile = useCallback(() => setPerson(null), []);
 
   const channel = useMemo(
     () =>
@@ -1099,11 +1067,10 @@ export default function ConversationScreen({
   const pinCount = Object.keys(timeline.pins).length;
   // 그리고 **셀 자격이 있을 때만** 센다 (#1146 M2): 목록을 못 불러온 채로
   // 「고정 3개」라고 적으면, 목록 안에서 고친 거짓말이 헤더로 옮겨 갈 뿐이다.
-  const pinHeader = pinListHeaderLabel(pinCount, timeline.pinsStatus);
 
   // ---- 머리 ⋮ 시트 (#4319) -----------------------------------------------------
   //
-  // 옛 ⋮ 는 시스템 액션 시트(제목 + 「취소」 + 항목)였다. 이제는 앱의 공용 행동 시트(`ConversationMenuSheet`)다 — 대화 정보(문이 생기면) ·
+  // 옛 ⋮ 는 시스템 액션 시트(제목 + 「취소」 + 항목)였다. 이제는 누른 ⋮ 에서 자라는 메뉴(`ConversationMoreMenu`, #8126)다 — 대화 정보(문이 생기면) ·
   // 고정한 메시지 · 작업 맡기기, 알림 끄기, 대화 닫기(DM) / 채널 나가기(채널).
   //
   // 알림 · 닫기 · 나가기는 사이드바 행 시트(#4229)와 **같은 훅**이 실행한다(다시 짓지 않는다): 낱말과 「내밀지 말지」는 코어 표가, 서버 왕복은
@@ -1165,6 +1132,8 @@ export default function ConversationScreen({
     closeInfoActions();
   }, [closeInfoActions]);
   useEffect(() => closeInfo(), [channelId, closeInfo]);
+  // 앞 방에서 누른 사람의 카드 · 프로필도 이 방 위에 남지 않는다.
+  useEffect(() => closeMemberProfile(), [channelId, closeMemberProfile]);
 
   // 대화의 「사진 · 동영상」 페이지(#7678). 보관된 대화나 꺼진 서버에서는 문 두 곳을 모두 숨긴다.
   const mediaSurfaceEnabled = useChannelMediaSurfaceEnabled(workspaceId);
@@ -1252,8 +1221,8 @@ export default function ConversationScreen({
     ],
   );
   const menuItems = useMemo(
-    () => channel === null ? [] : conversationMenuActionItems(menuTarget, formatMenuMessage),
-    [channel, menuTarget, formatMenuMessage],
+    () => channel === null ? [] : conversationMenuActionItems(menuTarget, formatMenuMessage, rowActions.copied),
+    [channel, menuTarget, formatMenuMessage, rowActions.copied],
   );
   const infoItems = useMemo(
     () =>
@@ -1271,9 +1240,17 @@ export default function ConversationScreen({
     [isInfoActionPending, runInfoAction, menuTarget],
   );
   // ⋮ 를 **누르는** 손짓이다 — 행을 길게 눌러 여는 진동(`medium`)이 아니라 + 메뉴처럼 가벼운 한 번(`light`).
+  const [menuOrigin, setMenuOrigin] = useState<MenuOrigin | null>(null);
   const openMenu = useCallback(
-    () => openRowActions(menuTarget, 'tap'),
-    [openRowActions, menuTarget],
+    (event?: GestureResponderEvent) => {
+      // 메뉴는 누른 ⋮ 에서 자란다(#8126). 재기는 바로 답한다 — 답하지 않으면 메뉴만 선다.
+      setMenuOrigin(null);
+      (event?.currentTarget as View | undefined)?.measureInWindow?.((x, y, width, height) => {
+        if (height > 0) setMenuOrigin(headerMenuOrigin({x, y, width, height}, formatMenuMessage));
+      });
+      openRowActions(menuTarget, 'tap');
+    },
+    [openRowActions, menuTarget, formatMenuMessage],
   );
   const runMenuAction = useCallback(
     (key: ChannelActionKey) => {
@@ -2049,6 +2026,9 @@ export default function ConversationScreen({
     [send, tryPersonalCall, sendReplyDraft],
   );
 
+  // 앞 방에 걸려 있던 답글 머리말을 지나지 않게 다시 보내기와 같은 길로 보낸다.
+  const sendFirst = useCallback((body: string, options?: ComposerSendOptions) => onSend(body, options, true), [onSend]);
+
   // ---- 리스트에 내려가는 핸들러는 전부 고정된 동일성이어야 한다 (goal RN-P2a) --
   //
   // 이 넷은 JSX 안의 인라인 화살표였다. 그 자리에서 그것은 스타일이 아니라 **성능
@@ -2165,6 +2145,22 @@ export default function ConversationScreen({
     onOpenConversation,
     closeThread,
   });
+  // 얼굴 카드 · 프로필에서 그 사람과의 1:1 로 건너간다(#8126). 첫 글이 있으면 그 대화가 선 뒤 이 화면의 보내기로 나간다.
+  const holdFirstSend = useFirstSend({
+    workspaceId,
+    selfMemberId: member.id,
+    channelId,
+    ready: channel !== null && (timelineHoldsThisChannel || timeline.status === 'error'),
+    send: sendFirst,
+  });
+  const enterPersonDm = useCallback(
+    (opened: Channel, first?: FirstSend) => {
+      if (landOnMadeDm === undefined) return;
+      if (first !== undefined) holdFirstSend(first);
+      landOnMadeDm(opened);
+    },
+    [holdFirstSend, landOnMadeDm],
+  );
   // 같은 이유로 고정된다. 이 화면은 턴이 열려 있는 동안 초당 한 번 다시 그려지고,
   // 인라인이면 그때마다 `StopTurnControl`(자체 상태 셋을 든 컴포넌트)이 새 엘리먼트가
   // 된다 — 사람이 「중단」을 겨누고 있는 바로 그 컨트롤을.
@@ -2665,7 +2661,7 @@ export default function ConversationScreen({
         title={title}
         memberCount={channelMemberCountLabel(formatMessage,channel)}
         kind={channel?.kind}
-        peerId={peer?.id ?? null}
+        peerId={channel === null ? null : dmFace(channel, directory, member.id)?.id ?? null}
         peerStatusTone={peerStatus?.tone ?? null}
         peerStatusLabel={peerStatus?.label}
         directory={directory}
@@ -2717,6 +2713,7 @@ export default function ConversationScreen({
         testID="conversation-layout-wrap">
       <ConversationLayout
         resetPanel={convSearch.active}
+        floor={palette.backdrop === 'canvas' ? conversationFloor(palette) : undefined}
         list={
           <>
             <Timeline
@@ -3022,6 +3019,7 @@ export default function ConversationScreen({
           followable={threadsAreFollowable(channel?.kind)}
           onReplySent={bumpSelfSend}
           onOpenProfile={showMemberProfile}
+          covered={person !== null && person.view !== 'card'}
           onReaderTookList={onReaderTookList}
           memory={
             boundary !== null && memoryEligible
@@ -3095,6 +3093,27 @@ export default function ConversationScreen({
               : undefined
           }
           onEnlargeAvatar={setAvatarViewer}
+          // 프로필의 빠른 동작과 줄(#8126). 고정 목록 · 검색은 이 페이지 **밑**의 층이라 페이지를 걷고 연다.
+          huddle={{channelId, selfMemberId: member.id}}
+          onOpenSearch={() => {
+            closeInfo();
+            convSearch.open();
+          }}
+          pins={{
+            count: timeline.pinsStatus === 'ready' ? pinCount : null,
+            onOpen: () => {
+              closeInfo();
+              openPins();
+            },
+          }}
+          dmAgentAdd={{
+            candidates: dmAgentAddCandidates(channel, directory, member.id),
+            onPick: agent => seedDmAgentMention(channelId, agent),
+            onPicked: () => {
+              closeInfo();
+              focusComposer();
+            },
+          }}
           onAddMember={
             onOpenMemberAdd &&
             canOpenChannelAgentInvite(
@@ -3143,63 +3162,52 @@ export default function ConversationScreen({
         />
       ) : null}
 
-      {rowActions.active !== null ? (
-        // 「정보」 행은 시트를 먼저 내린 뒤(`closesSheet`: `onClose` → 이 문) 정보 페이지를 연다.
-        <ConversationMenuSheet
-          title={title}
-          kind={channel?.kind}
-          pinLabel={formatMenuMessage(pinHeader.key, pinHeader.values as never,)}
-          onOpenPins={openPins}
-          onOpenInfo={channel !== null ? openInfo : undefined}
-          onOpenMedia={mediaAvailable ? openMedia : undefined}
-          onDelegateWork={delegateWork}
-          items={menuItems}
-          confirmingLeave={rowActions.confirmingLeave}
-          isPending={rowActions.isPending}
-          error={rowActions.error}
-          leave={rowActions.leave}
-          onRun={runMenuAction}
-          onConfirmLeave={rowActions.confirmLeave}
-          onCancelLeave={rowActions.cancelLeave}
-          dmLeave={rowActions.dmLeave}
-          onConfirmDmLeave={rowActions.confirmDmLeave}
-          onCancelDmLeave={rowActions.cancelDmLeave}
-          rename={rowActions.rename}
-          onConfirmRename={rowActions.confirmRename}
-          onClearRenameFailure={rowActions.clearRenameFailure}
-          onClose={closeMenu}
-        />
-      ) : null}
+      <ConversationMoreMenu
+        open={rowActions.active !== null}
+        origin={menuOrigin}
+        title={title}
+        kind={channel?.kind}
+        pinCount={timeline.pinsStatus === 'ready' ? pinCount : null}
+        onOpenPins={openPins}
+        onOpenInfo={channel !== null ? openInfo : undefined}
+        onDelegateWork={delegateWork}
+        items={menuItems}
+        confirmingLeave={rowActions.confirmingLeave}
+        isPending={rowActions.isPending}
+        error={rowActions.error}
+        leave={rowActions.leave}
+        onRun={runMenuAction}
+        onConfirmLeave={rowActions.confirmLeave}
+        onCancelLeave={rowActions.cancelLeave}
+        dmLeave={rowActions.dmLeave}
+        onConfirmDmLeave={rowActions.confirmDmLeave}
+        onCancelDmLeave={rowActions.cancelDmLeave}
+        rename={rowActions.rename}
+        onConfirmRename={rowActions.confirmRename}
+        onClearRenameFailure={rowActions.clearRenameFailure}
+        onClose={closeMenu}
+      />
 
-      {profileMember ? (
-        <MemberProfileSheet
-          member={profileMember}
-          directory={directory}
+      {person !== null ? (
+        <PersonLayer
+          key={person.memberId}
+          person={person}
+          onChange={setPerson}
+          workspaceId={workspaceId}
+          channelId={channelId}
           selfMemberId={member.id}
+          peerId={peer?.id ?? null}
+          dms={groups.dms}
+          directory={directory}
           online={networkOnline}
-          dmPending={profileDmPending}
-          dmError={profileDmError}
-          status={profileStatus}
           nowMs={nowMs}
-          // 명부가 싣는 이메일(#5780). 게스트 시점에서는 가린다 — 웹 프로필 창과 같은 코어 판정이다.
-          email={profileEmail(memberFor(directory, member.id)?.role, profileMember,) ?? undefined}
-          onClose={closeMemberProfile}
-          onOpenDm={() => openProfileDm(profileMember.id)}
-          // 「에이전트 정보」·「설정 열기」 타일은 `closesSheet` 라 시트가 내려가며 `onClose`(= `closeMemberProfile`)를 먼저 부른다 — 여기서
-          // 다시 닫지 않는다.
-          onOpenAgent={
-            profileMember.kind === 'agent' && onOpenAgent
-              ? () =>
-                  onOpenAgent({
-                    memberId: profileMember.id,
-                    displayName: profileMember.displayName,
-                    handle: profileMember.handle,
-                  })
-              : undefined
-          }
+          roleLabels={roleLabels}
+          onOpenInfo={openInfo}
+          onEnter={enterPersonDm}
+          onDelegateWork={onDelegateWork}
+          onOpenAgent={onOpenAgent}
           onOpenSettings={onOpenSettings}
           onEnlargeAvatar={setAvatarViewer}
-          roleLabels={roleLabels}
         />
       ) : null}
 

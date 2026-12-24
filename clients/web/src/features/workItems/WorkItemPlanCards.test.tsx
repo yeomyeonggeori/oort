@@ -61,10 +61,10 @@ describe("기능 표시", () => {
 });
 
 describe("작업 계획 초안", () => {
-  it("결정할 사람에게 같은 결정 부품으로 「진행 · 고치기 · 그만」 차례, 「에이전트 보고」 꼬리표", async () => {
+  it("결정할 사람에게 같은 결정 부품으로 「그만 · 고치기 · 진행」 차례, 「에이전트 보고」 꼬리표", async () => {
     const $ = await mount({ plan });
     const order = [...$("work-item-plan")!.querySelectorAll("button")].map((b) => b.textContent);
-    expect(order).toEqual(["진행", "고치기", "그만"]);
+    expect(order).toEqual(["그만", "고치기", "진행"]);
     expect($("work-item-plan-approve")?.dataset.decision).toBe("approve");
     expect($("work-item-plan-reject")?.dataset.decision).toBe("reject");
     expect($("work-item-plan")?.textContent).toContain("에이전트 보고");
@@ -87,7 +87,7 @@ describe("작업 계획 초안", () => {
 describe("허락 카드", () => {
   it("허락 · 아니요를 둘 다 가진 사람에게만 결정 부품", async () => {
     const $ = await mount({ claim });
-    expect([...$("work-item-claim")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["허락", "아니요"]);
+    expect([...$("work-item-claim")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["아니요", "허락"]);
   });
   it("한쪽만 가졌거나 없으면 단추 없이 대기 줄", async () => {
     const $ = await mount({ claim: { ...claim, canDeny: false } });

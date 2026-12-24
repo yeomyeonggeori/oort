@@ -320,7 +320,7 @@
   "timeline.workTool.jobsClaim": "일 가져가기",
   "timeline.workTool.jobStart": "작업 시작 알리기",
   "timeline.workTool.jobRenew": "맡은 시간 늘리기",
-  "timeline.workTool.jobRelease": "일 돌려놓기",
+  "timeline.workTool.jobRelease": "하던 일 그만하기",
   "timeline.workTool.runEvent": "진행 알리기",
   "timeline.workTool.runComplete": "끝 알리기",
   "timeline.workTool.actionPropose": "승인 요청하기",

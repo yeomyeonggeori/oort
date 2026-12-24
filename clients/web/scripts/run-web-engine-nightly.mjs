@@ -19,6 +19,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseShard, shardOf } from "./shard.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const QUARANTINE_PATH = resolve(WEB_ROOT, "gates/quarantine.json");
@@ -29,7 +30,7 @@ const NPX_BIN = process.platform === "win32" ? "npx.cmd" : "npx";
 const require_ = createRequire(import.meta.url);
 
 /**
- * PR CI(`node_web`)에서 이미 도는 jsdom 전용 `.browser.test.tsx` (브라우저 탭 분기 시험)와
+ * PR CI(`node_web_test_1`·`_2`)에서 이미 도는 jsdom 전용 `.browser.test.tsx` (브라우저 탭 분기 시험)와
  * macOS 전용(AppKit/WKWebView `xcrun swiftc`) 시험은 (가) 묶음에서 뺀다.
  */
 const EXCLUDED_BROWSER_TESTS = new Set([
@@ -178,7 +179,7 @@ function buildGateCatalog(engines) {
 
 /**
  * `WEB_NIGHTLY_BROWSER_KIND=browser`면 브라우저 시험을 `src` 아래의 `*.browser.test.ts` 파일로만 좁힌다
- * (`.chromium.test.`·섞인 파일은 뺀다). PR CI의 `web_browser` 잡이 이 값으로 돈다(#7015).
+ * (`.chromium.test.`·섞인 파일은 뺀다). PR CI의 `web_browser_1`·`_2` 잡이 이 값으로 돈다(#7015).
  * 비어 있으면 야간 묶음 그대로다.
  */
 function parseBrowserKindEnv() {
@@ -362,9 +363,11 @@ async function runBrowserTests(files, quarantine, results) {
     const report = JSON.parse(readFileSync(reportFile, "utf8"));
     const suiteList = Array.isArray(report.testResults) ? report.testResults : [];
     let ranAny = false;
+    const seen = new Set();
 
     for (const suite of suiteList) {
       const rel = relative(WEB_ROOT, suite.name || "").replaceAll("\\", "/") || "browser-tests";
+      seen.add(rel);
       const assertions = Array.isArray(suite.assertionResults) ? suite.assertionResults : [];
       const passedCount = assertions.filter((a) => a.status === "passed").length;
       const failedCount = assertions.filter((a) => a.status === "failed").length;
@@ -383,6 +386,11 @@ async function runBrowserTests(files, quarantine, results) {
           detail: failedCount > 0 ? `${failedCount}건 실패` : `suite status=${suite.status ?? "failed"}`,
         });
       }
+    }
+
+    // 돌리라고 한 파일이 보고에 없으면(조용히 빠짐) 통과가 아니다.
+    for (const file of active) {
+      if (!seen.has(file)) results.failed.push({ name: file, durationMs: 0, detail: "보고에 없음(돌지 않음)" });
     }
 
     if (res.code !== 0 && results.failed.length === 0) {
@@ -495,6 +503,17 @@ async function main() {
     } catch (error) {
       console.warn("[browser] 선택 실패로 전체 실행", error);
     }
+  }
+
+  // PR CI 의 `web_browser_1` · `_2`(#8031): 고른 시험을 조각으로 나눈다. 두 잡이 같은 병합 결과에서 같은 목록을 고르므로 합치면 그 목록과
+  // 같다. 고른 시험이 조각 수보다 적으면 빈 조각이 생기는데, 그때만 돌 것이 없음을 적고 초록으로 끝낸다.
+  const shard = parseShard(process.env.WEB_BROWSER_SHARD);
+  if (shard) {
+    if (browserKind !== "browser") throw new Error("WEB_BROWSER_SHARD 는 WEB_NIGHTLY_BROWSER_KIND=browser 와만 써요");
+    const total = selectedBrowserTests.length;
+    selectedBrowserTests = shardOf(selectedBrowserTests, shard);
+    console.log(`[browser] 조각 ${shard.index}/${shard.count}: ${selectedBrowserTests.length}/${total}파일`);
+    if (total > 0 && selectedBrowserTests.length === 0) return;
   }
 
   const needsBrowser =

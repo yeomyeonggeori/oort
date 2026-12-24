@@ -1,4 +1,5 @@
 import { uuidEq, type WorkSession } from "../../lib/api";
+import { maskOortEnvelopes } from "../../lib/oortEnvelope";
 import { humanSignatureRefusal } from "../auth/humanSignature";
 import type { LocaleService } from "../../i18n/context";
 import { failureMessageText } from "../auth/failureMessage";
@@ -60,8 +61,9 @@ const CREDENTIAL_PATTERNS: readonly RegExp[] = [
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\bAIza[0-9A-Za-z_-]{30,}/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-  /\b(Bearer)\s+[A-Za-z0-9._~+/-]{16,}=*/gi,
 ];
+/** 뒤에 온 값을 통째로 가린다. 아래의 꼴들보다 먼저 본다: 값의 일부만 먼저 가려지면 나머지가 남는다. */
+const BEARER = /\b(Bearer)\s+[A-Za-z0-9._~+/-]{16,}=*/gi;
 
 export const CREDENTIAL_MASK = "[가림]";
 
@@ -93,12 +95,18 @@ export function sanitizeDisplayText(
     neutralized += 1;
     return codepointMark(ch);
   });
+  text = text.replace(BEARER, (_match, bearer: string) => {
+    masked += 1;
+    return `${bearer} ${CREDENTIAL_MASK}`;
+  });
+  // oort가 내는 자격은 만료가 없는 것도 있다. 안에 다른 자격과 닮은 글자가 있을 수 있어 그 꼴들보다 먼저 통째로 가린다.
+  const oort = maskOortEnvelopes(text, CREDENTIAL_MASK);
+  text = oort.text;
+  masked += oort.count;
   for (const pattern of CREDENTIAL_PATTERNS) {
-    text = text.replace(pattern, (_match, bearer?: string) => {
+    text = text.replace(pattern, () => {
       masked += 1;
-      return typeof bearer === "string" && /^bearer$/i.test(bearer)
-        ? `${bearer} ${CREDENTIAL_MASK}`
-        : CREDENTIAL_MASK;
+      return CREDENTIAL_MASK;
     });
   }
   const chars = Array.from(text);

@@ -202,10 +202,10 @@ export function MyPersonalKeysSection({ offline }: { offline: boolean }) {
                     )}
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="secondary"
                       size="sm"
                       aria-haspopup="dialog"
-                      className="tap-target bg-surface text-danger shadow-sm"
+                      className="tap-target text-danger"
                       onClick={(event) => {
                         opener.current = event.currentTarget;
                         revoke.reset();

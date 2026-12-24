@@ -1,22 +1,14 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import React, {useState} from 'react';
-import {Linking, Pressable, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Image, Linking, StyleSheet, Text, useWindowDimensions, View, type ImageSourcePropType} from 'react-native';
 
-import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, PrimaryButton, Sentence} from '../../design/atoms';
 import {PageSheet} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
-import {GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
+import {SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
-import {
-  ds2Radius,
-  font,
-  line,
-  radius,
-  SAFE_GUTTER,
-  SHEET,
-  space,
-  TOUCH_TARGET,
-  type Palette,
-} from '../../design/tokens';
+import {BUTTON, font, line, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {APP_STORE_URL, TESTFLIGHT_URL, type AppUpdateOffer} from './feed';
 
 // =============================================================================
@@ -28,30 +20,22 @@ import {APP_STORE_URL, TESTFLIGHT_URL, type AppUpdateOffer} from './feed';
 // 없다: 새 판이 있는 동안은 서 있고, 최신이 되면 피드가 더 새 판을 말하지 않아 저절로
 // 사라진다. 누르면 시트가 어디로 가야 하는지 말한다. 이 앱은 스스로 설치할 수 없다
 // (TestFlight·App Store가 설치한다).
+//
+// 모양은 확정 시안 phone-update-sheet A(owner 2026-12-24): 배너는 앱 아이콘 · 판 이름 · 먹색 단추 한 줄이고, 시트는 할 일 하나(이동처 열기)가 폭 가득한 단추로
+// 선다. 빌드 번호는 말하지 않는다 — 사람이 고를 것이 아니다.
 // =============================================================================
 
-const APP_UPDATE_ACTION = '업데이트';
+const APP_ICON = require('../../design/brand/app-icon-notify.png') as ImageSourcePropType;
+/** 시안 A: 시트의 아이콘 한 변, 시트 위 끝에서 아이콘까지는 머리의 X 와 겹쳐 선다. */
+const HERO_ICON = 80;
+/** 실패 문장이 「… 홈 화면에서 / TestFlight 앱을 …」으로 나뉘는 폭(시안). 글자와 함께 넓어진다. */
+const FAILURE_WIDTH = 250;
 
 /** 시트가 가리키는 이동처. TestFlight 판이면 TestFlight 앱, 아니면 스토어. */
-export function updateDestination(offer: AppUpdateOffer): {
-  url: string;
-  actionLabel: string;
-  body: string;
-  failure: string;
-} {
+export function updateDestination(offer: AppUpdateOffer): {url: string; action: PlainMessageKey; body: PlainMessageKey; failure: PlainMessageKey} {
   return offer.testflight
-    ? {
-        url: TESTFLIGHT_URL,
-        actionLabel: 'TestFlight 열기',
-        body: 'TestFlight 앱에서 업데이트를 눌러 주세요. 받은 뒤 oort를 다시 열면 새 버전이에요.',
-        failure: 'TestFlight를 열지 못했어요. 홈 화면에서 TestFlight 앱을 직접 열어 주세요.',
-      }
-    : {
-        url: APP_STORE_URL,
-        actionLabel: 'App Store 열기',
-        body: 'App Store에서 oort를 업데이트해 주세요. 받은 뒤 oort를 다시 열면 새 버전이에요.',
-        failure: 'App Store를 열지 못했어요. 홈 화면에서 App Store 앱을 직접 열어 주세요.',
-      };
+    ? {url: TESTFLIGHT_URL, action: 'mobile.update.testflightOpen', body: 'mobile.update.testflightBody', failure: 'mobile.update.testflightFailed'}
+    : {url: APP_STORE_URL, action: 'mobile.update.storeOpen', body: 'mobile.update.storeBody', failure: 'mobile.update.storeFailed'};
 }
 
 export function AppUpdateBanner({
@@ -67,37 +51,21 @@ export function AppUpdateBanner({
   flush?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const {version} = offer;
   return (
-    <View
-      accessible={false}
-      style={[styles.banner, flush && styles.bannerFlush]}
-      testID={testID}>
-      <View style={styles.text}>
-        <Text
-          style={styles.title}
-          numberOfLines={2}
-          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          {`새 버전 ${offer.version}`}
-        </Text>
-        <Sentence
-          style={styles.meta}
-          numberOfLines={2}
-          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          {`지금 쓰는 빌드는 ${offer.currentBuild}이에요`}
-        </Sentence>
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${APP_UPDATE_ACTION}, 새 버전 ${offer.version}`}
+    <View accessible={false} style={[styles.banner, flush && styles.bannerFlush]} testID={testID}>
+      <Image source={APP_ICON} style={styles.icon} accessible={false} />
+      <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
+        {formatMessage('mobile.update.version', {version})}
+      </Text>
+      <PrimaryButton
+        size="small"
+        label={formatMessage('mobile.update.action')}
+        accessibilityLabel={formatMessage('mobile.update.actionLabel', {version})}
         onPress={onPress}
-        style={({pressed}) => [styles.action, pressed && styles.pressed]}
-        testID={`${testID}-action`}>
-        <Text
-          style={styles.actionLabel}
-          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          {APP_UPDATE_ACTION}
-        </Text>
-      </Pressable>
+        testID={`${testID}-action`}
+      />
     </View>
   );
 }
@@ -110,51 +78,48 @@ export function AppUpdateSheet({
   onClose: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
   const [failed, setFailed] = useState(false);
   const destination = updateDestination(offer);
   const open = () => {
     setFailed(false);
-    Linking.openURL(destination.url).catch(() => setFailed(true));
+    Linking.openURL(destination.url).catch(() => {
+      setFailed(true);
+      AccessibilityInfo.announceForAccessibility(formatMessage(destination.failure));
+    });
   };
-  // 공용 시트(#4458): 머리의 오른쪽 원형 X · 스크림 · 끌어내리기 · VoiceOver escape 가 모두 같은 슬라이드를 지난다.
-  // 옛 글자 「닫기」 단추는 없다 — 이름은 그대로 「업데이트 안내 닫기」다. 행동 한 줄(스토어로 가기)은 시트를 닫지 않는다:
+  // 공용 시트(#4458): 머리의 오른쪽 원형 X · 스크림 · 끌어내리기 · VoiceOver escape 가 모두 같은 슬라이드를 지난다. 단추는 시트를 닫지 않는다:
   // 다른 앱으로 넘어갔다 돌아오면 안내가 그대로 남아 있어야 하고, 열지 못하면 이유가 이 시트 안에서 말해진다.
   return (
     <PageSheet
       height="fit"
       onClose={onClose}
-      accessibilityLabel="업데이트 안내"
-      scrimLabel="업데이트 안내 닫기"
+      accessibilityLabel={formatMessage('mobile.update.sheet')}
+      scrimLabel={formatMessage('mobile.update.close')}
       scrimTestID="app-update-sheet-backdrop"
       testID="app-update-sheet">
-      <SheetHeader
-        title={`새 버전 ${offer.version} (${offer.latestBuild})`}
-        closeLabel="업데이트 안내 닫기"
-        closeTestID="app-update-close"
-      />
-      <SheetScroll>
-        <GroupCard>
-          <View style={styles.note}>
-            <Sentence style={styles.noteBody}>{destination.body}</Sentence>
-            {failed ? (
-              <Sentence
-                accessibilityLiveRegion="polite"
-                style={styles.failure}
-                testID="app-update-sheet-failure">
-                {destination.failure}
-              </Sentence>
-            ) : null}
-          </View>
-        </GroupCard>
-        <GroupCard>
-          <ListRow
-            title={destination.actionLabel}
-            accessory="chevron"
-            onPress={open}
-            testID="app-update-open"
-          />
-        </GroupCard>
+      <SheetScroll contentContainerStyle={styles.body}>
+        <Image source={APP_ICON} style={styles.hero} accessible={false} />
+        <View style={styles.words}>
+          <Text accessibilityRole="header" style={styles.heading}>
+            {formatMessage('mobile.update.version', {version: offer.version})}
+          </Text>
+          <Sentence style={styles.note}>{formatMessage(destination.body)}</Sentence>
+        </View>
+        <View style={styles.act}>
+          <PrimaryButton size="large" label={formatMessage(destination.action)} onPress={open} testID="app-update-open" />
+          {failed ? (
+            <Sentence accessibilityLiveRegion="polite" style={[styles.failure, {maxWidth: FAILURE_WIDTH * fontScale}]} testID="app-update-sheet-failure">
+              {formatMessage(destination.failure)}
+            </Sentence>
+          ) : null}
+        </View>
       </SheetScroll>
+      {/* 그림이 머리 줄까지 올라오므로 X 는 본문 위에 떠 있는다. 뒤에 두어 낭독은 판 이름부터다. */}
+      <View pointerEvents="box-none" style={styles.header}>
+        <SheetHeader closeLabel={formatMessage('mobile.update.close')} closeTestID="app-update-close" />
+      </View>
     </PageSheet>
   );
 }
@@ -164,37 +129,26 @@ const buildStyles = (color: Palette) =>
     banner: {
       flexDirection: 'row',
       alignItems: 'center',
-      columnGap: space.md,
+      gap: space.md,
+      minHeight: TOUCH_TARGET + space.md,
       marginHorizontal: SAFE_GUTTER,
       marginBottom: space.md,
-      paddingVertical: space.md,
-      paddingLeft: SAFE_GUTTER,
-      paddingRight: space.md,
-      borderRadius: ds2Radius.card,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: color.border,
+      paddingVertical: space.sm,
+      paddingHorizontal: space.md,
+      borderRadius: radius.card,
       backgroundColor: color.surface,
+      boxShadow: color.elevationRest,
     },
     bannerFlush: {marginHorizontal: 0},
-    text: {flex: 1, gap: space.xs},
-    title: {fontSize: font.heading, fontWeight: '600', color: color.text},
-    meta: {fontSize: font.meta, color: color.textMuted},
-    action: {
-      minHeight: TOUCH_TARGET,
-      justifyContent: 'center',
-      paddingHorizontal: SAFE_GUTTER,
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: color.accentText,
-    },
-    actionLabel: {fontSize: font.label, fontWeight: '700', color: color.accentText},
-    pressed: {opacity: 0.85},
-    // 안내 문장 카드 — `ConfirmStep` 의 본문과 같은 안쪽 여백(카드 안 글자 열이 행과 맞는다).
-    note: {
-      gap: space.sm,
-      paddingHorizontal: SHEET.cardInset,
-      paddingVertical: space.md,
-    },
-    noteBody: {fontSize: font.body, lineHeight: line.body, color: color.text},
-    failure: {fontSize: font.label, lineHeight: line.label, color: color.danger},
+    icon: {width: BUTTON.smallHeight, height: BUTTON.smallHeight, borderRadius: radius.badge},
+    title: {flex: 1, fontSize: font.body, lineHeight: line.body, fontWeight: '600', color: color.text},
+    header: {position: 'absolute', top: 0, left: 0, right: 0},
+    body: {alignItems: 'center', paddingTop: space.xl},
+    hero: {width: HERO_ICON, height: HERO_ICON, borderRadius: radius.card},
+    words: {alignItems: 'center', gap: space.xs},
+    heading: {fontSize: font.title, fontWeight: '700', letterSpacing: -0.02 * font.title, textAlign: 'center', color: color.text},
+    note: {fontSize: font.body, lineHeight: line.body, textAlign: 'center', color: color.textMuted},
+    // 단추 아래는 홈 막대 자리만 남긴다 — 공용 몸이 더하는 숨을 걷는다(시안).
+    act: {alignSelf: 'stretch', gap: space.md, paddingTop: space.md, marginBottom: -space.lg},
+    failure: {alignSelf: 'center', fontSize: font.label, lineHeight: line.label, textAlign: 'center', color: color.danger},
   });

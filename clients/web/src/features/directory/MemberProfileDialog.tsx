@@ -39,6 +39,7 @@ import { useRoleLabels } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { Button } from "@/design/ui/button";
+import { ButtonRow } from "@/design/ui/button-row";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
 import { useInlineConfirm } from "@/design/ui/inlineConfirm";
 import { ListboxSelect } from "@/design/ui/listbox-select";
@@ -1039,7 +1040,7 @@ function ReadyProfile({
               {offline && !stageUp ? offlineBanner("inline") : null}
 
               <div className="flex flex-col items-center gap-2">
-                <div className="flex flex-wrap items-center justify-center gap-2" data-testid="member-profile-actions">
+                <ButtonRow className="justify-center" data-testid="member-profile-actions">
                   {availability.kind === "ready" && (
                     <Button
                       type="button"
@@ -1093,7 +1094,7 @@ function ReadyProfile({
                       {t(onlyMine ? "timeline.requestCard.agentSettings" : "directory.profile.routing")}
                     </Button>
                   )}
-                </div>
+                </ButtonRow>
                 {mentionFailed ? (
                   <p role="alert" className="break-keep text-meta text-danger" data-testid="member-profile-copy-error">
                     {t("directory.profile.copyFailed")}
@@ -1167,10 +1168,9 @@ function ReadyProfile({
                       <Button
                         ref={resetOpenRef}
                         type="button"
-                        variant="ghost"
+                        variant="secondary"
                         size="sm"
-                        // 바탕(`bg-sheet`) 위의 보조 알약은 채움이 묻힌다(1.01): 시트 위 문법(면 + rest 그림자)으로 선다(스킬 §2).
-                        className="tap-target shrink-0 bg-surface shadow-sm"
+                        className="tap-target shrink-0"
                         disabled={offline}
                         aria-describedby={offline ? OFFLINE_REASON_ID : undefined}
                         data-testid="member-profile-reset-open"

@@ -388,8 +388,8 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
               <Button
                 type="button"
                 size="lg"
-                variant={copied ? "ghost" : "default"}
-                className={cn("ml-auto", copied && "bg-surface shadow-sm")}
+                variant={copied ? "secondary" : "default"}
+                className={cn("ml-auto", copied && "")}
                 onClick={() => void copy()}
                 data-testid="oauth-copy"
               >
