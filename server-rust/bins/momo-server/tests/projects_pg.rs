@@ -1913,9 +1913,23 @@ async fn only_the_one_put_in_opens_it() {
         let answer = (answer.status().as_u16(), answer.text().await.expect("body"));
         assert_eq!(answer, unknown, "{path}");
     }
+    let page = s.http.get(format!("{off}/v1/workspaces/{}/inbox", s.ws));
+    let page = page.bearer_auth(&s.member.jwt).send().await;
+    let page: Value = page.expect("http call").json().await.expect("json");
+    assert!(page["items"].is_array(), "{page}");
+    assert!(
+        page.get("workArrivalsPending").is_none(),
+        "switched off, the row it still keeps is not told: {page}"
+    );
 
+    let second = s.project(&s.lead).await;
+    s.add(&s.lead, &second, s.other.id).await;
+    assert_eq!(s.joined(&s.other).await.len(), 2);
     assert_eq!(s.open(&s.other.jwt, id).await.0, 200, "their own only");
     assert!(!s.unseen(&project, s.other.id).await);
+    let left = s.joined(&s.other).await;
+    assert_eq!(left.len(), 1, "one project at a time");
+    assert_eq!(left[0]["projectId"], json!(id_of(&second)));
     assert!(s.unseen(&project, s.member.id).await);
     assert_eq!(s.joined(&s.member).await.len(), 1);
 
