@@ -7707,6 +7707,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/agent-owner-notifications/{notificationId}/read:
+    post:
+      tags: [agents]
+      operationId: readAgentOwnerNotification
+      summary: Record that the recipient has seen one of their agent owner notifications.
+      description: >
+        ADR-0162 증보 18 IV7 (#8079). The recipient's own full app session only. The first call sets
+        `readAtMs`, and it never changes after that: calling again gives the same answer and writes
+        nothing. The first call also sends one `agent.owner_notified` frame, ids only, on the
+        recipient's personal channel, so their other devices read the list again.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: notificationId
+          in: path
+          required: true
+          description: The `id` of an `AgentOwnerNotification` addressed to the caller.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Read, now or before.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active human workspace member in a full app session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The caller has no such notification. Another person's gets the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-box-runners:
     post:
       tags: [cloud-box]
@@ -32291,6 +32329,14 @@ components:
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
         readAtMs: {type: integer, format: int64}
+        inviteId:
+          type: string
+          format: uuid
+          description: The invite the notice is about. On `invite_entered` and `invite_reused` only.
+        channelId:
+          type: string
+          format: uuid
+          description: The channel that invite opened. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string

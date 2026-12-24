@@ -4,15 +4,18 @@
 //! 「맡기기」); an agent never chooses it. Three rules live here:
 //!
 //! * [`title_from`] — the first line that still says something once mentions, channel and message
-//!   placeholders, addresses and markup are gone, at most [`TITLE_CHARS`] characters, without any
-//!   character a title may not hold. Nothing left → the caller stores the fixed word.
+//!   placeholders, addresses, invites and markup are gone, at most [`TITLE_CHARS`] characters, without
+//!   any character a title may not hold. Nothing left → the caller stores the fixed word.
 //! * [`retitle_edited_in_tx`] / [`retitle_removed_in_tx`] — the message is edited or deleted, and the
 //!   title goes with it **in the same transaction**, whatever the item's state is (a closed item too:
 //!   the 409 a person's own edit of a closed item gets is not inherited). Once a person set the title
 //!   neither touches it: that edit cleared `title_message_id`, which is what both look the item up by.
 
+use std::borrow::Cow;
+
 use momo_db::sqlx;
 use momo_db::{DbError, PgConnection};
+use momo_wire::invite_link::{mask_links, PLACEHOLDER};
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
 use uuid::Uuid;
 
@@ -180,6 +183,11 @@ pub fn title_from(text: &str, names: &[String]) -> Option<String> {
         .filter(|name| !name.is_empty())
         .collect();
     names.sort_by_key(|name| std::cmp::Reverse(name.chars().count()));
+    // An invite leaves like any other address, also where its code stands alone (#8079).
+    let text = match mask_links(text) {
+        Cow::Owned(masked) => Cow::Owned(masked.replace(PLACEHOLDER, " ")),
+        plain => plain,
+    };
     let line = text
         .lines()
         .map(|line| cleaned_line(line, &names))
@@ -353,6 +361,28 @@ mod tests {
         ] {
             assert_eq!(title(text), None, "{text:?}");
         }
+    }
+
+    #[test]
+    fn an_invite_is_in_no_title_however_it_is_written() {
+        let code = format!("momo_ainv_v1.{}.{}", Uuid::nil(), "Zq7-".repeat(10));
+        let address = format!("https://oort.example/v1/agent-invites/x#{code}");
+        let encoded = address.replace('#', "%23").replace('_', "%5F");
+        for invite in [&address, &code, &encoded, &format!("({code}),")] {
+            assert_eq!(
+                title(&format!("@coco {invite} 이걸로 들어와 줘")).as_deref(),
+                Some("이걸로 들어와 줘"),
+                "{invite}"
+            );
+            assert_eq!(title(&format!("@coco {invite}")), None, "{invite}");
+        }
+        let card = "https://oort.example/join?code=Ab3xQ7zK9mN2pL5vR8tY1w\n초대 코드: Ab3xQ7zK9mN2pL5vR8tY1w";
+        assert_eq!(title(card).as_deref(), Some("초대 코드:"));
+        // Somebody writing about the placeholder is not writing an invite.
+        assert_eq!(
+            title("[초대 링크] 문구 바꿔 줘").as_deref(),
+            Some("초대 링크 문구 바꿔 줘")
+        );
     }
 
     #[test]
