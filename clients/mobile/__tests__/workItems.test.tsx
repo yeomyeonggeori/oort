@@ -53,12 +53,52 @@ describe('묶음', () => {
     expect(groups()).toEqual(['waiting']);
   });
 
-  it('보관한 프로젝트의 업무는 답할 차례라고 말하지 않는다', async () => {
+  it('보관한 프로젝트의 업무는 세 묶음에 들지 않고, 접힌 묶음을 열어야 서며, 답할 차례라고 말하지 않는다', async () => {
+    const OLD = 'eeeeeeee-1111-4111-8111-111111111111';
+    const state = world({items: [
+      ...mixed().slice(1, 2),
+      item(5, {projectId: OLD, now: now()}),
+      item(6, {projectId: OLD.toUpperCase(), flow: flow({reviewerMemberId: undefined, held: true}), now: now()}),
+    ]});
+    state.projects = [...state.projects!, {...state.projects![0], id: OLD, name: '지난 행사', state: 'archived'}];
+    await openList(state);
+    await waitFor(() => expect(screen.getByTestId('work-items-archived')).toBeTruthy());
+    expect(groups()).toEqual(['doing']);
+    expect(rowsIn('doing')).toEqual(['work-item-row-2']);
+    const fold = () => screen.getByTestId('work-items-archived-fold');
+    // 웹 첫 화면과 같은 말이고, 업무가 아니라 프로젝트의 수다.
+    expect(fold().props.accessibilityLabel).toBe('보관한 프로젝트 1개');
+    expect(fold().props.accessibilityState).toMatchObject({expanded: false});
+    expect(screen.queryByTestId('work-item-row-5')).toBeNull();
+    fireEvent.press(fold());
+    expect(label(5)).toBe('업무 5, 지난 행사, 보관한 프로젝트예요');
+    expect(label(6)).toBe('업무 6, 지난 행사, 하고 있어요');
+    fireEvent.press(fold());
+    expect(screen.queryByTestId('work-item-row-5')).toBeNull();
+  });
+
+  it('보관한 것뿐이어도 맡은 업무가 없다고 하지 않는다', async () => {
     const state = world({items: [item(5, {now: now()})]});
     state.projects = [{...state.projects![0], state: 'archived'}];
     await openList(state);
-    await waitFor(() => expect(label(5)).toContain('보관'));
-    expect(label(5)).not.toContain('차례');
+    await waitFor(() => expect(screen.getByTestId('work-items-archived')).toBeTruthy());
+    expect(groups()).toEqual([]);
+    expect(screen.queryByTestId('work-items-empty')).toBeNull();
+  });
+
+  it('내가 손으로 하는 업무는 웹처럼 하고 있는 것이고, 도구가 놓은 업무는 기다리는 것이다', async () => {
+    const at = (number: number, byHand: boolean) => item(number, {flow: flow({reviewerMemberId: undefined, byHand}), now: now()});
+    await openList(world({items: [at(8, true), at(9, false)]}));
+    expect(groups()).toEqual(['doing', 'waiting']);
+    expect(rowsIn('doing')).toEqual(['work-item-row-8']);
+    expect(rowsIn('waiting')).toEqual(['work-item-row-9']);
+    expect(label(8)).toContain('하고 있어요');
+  });
+
+  it('받기 전의 업무는 서버가 준 묶음 그대로 서고, 받지 않았다고 말한다', async () => {
+    await openList(world({items: [item(7, {flow: flow({reviewerMemberId: undefined, assigneeAccepted: false}), now: now()})]}));
+    expect(groups()).toEqual(['waiting']);
+    expect(label(7)).toContain('아직 받지 않은 업무예요');
   });
 });
 

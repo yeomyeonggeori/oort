@@ -81,9 +81,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{
-    active_workspace_role, dev_credential_owner_in_tx, dev_role_allows_scopes,
-    dev_scope_combination_error, dev_scopes_fit_project, has_active_realtime_credential,
-    issue_dev_card_scoped_in_tx, list_dev_credentials_in_tx,
+    active_workspace_role, dev_credential_is_to_project_in_tx, dev_credential_owner_in_tx,
+    dev_role_allows_scopes, dev_scope_combination_error, dev_scopes_fit_project,
+    has_active_realtime_credential, issue_dev_card_scoped_in_tx, list_dev_credentials_in_tx,
     load_workspace_dev_access_policy_in_tx, normalized_current_password,
     normalized_dev_channel_ids, normalized_dev_label, normalized_dev_scope_cap,
     normalized_dev_scopes, preview_workspace_dev_access_policy_in_tx, revoke_dev_credential_in_tx,
@@ -623,7 +623,8 @@ const UNUSED_DAYS: i64 = 30;
 
 /// `viewer` is told which project their own connection reaches, and of anyone else's only that it reaches
 /// one (ADR-0236 D9): the manager's list must not show a project to someone who is not in it. Nor does it say
-/// when such a connection last worked, only whether it lies unused (D8).
+/// when such a connection last worked, only whether it lies unused (D8): a login's idle expiry moves with every
+/// renewal and would tell it, so they read the day the login ends whatever happens.
 fn credential_dto(record: &DevCredentialRecord, viewer: Uuid, now_ms: i64) -> DevCredentialDto {
     let hides_time = record.project_id.is_some() && record.member_id != viewer;
     let last_sign = record.last_used_at_ms.unwrap_or(record.created_at_ms);
@@ -646,7 +647,10 @@ fn credential_dto(record: &DevCredentialRecord, viewer: Uuid, now_ms: i64) -> De
         last_used_at_ms: record.last_used_at_ms.filter(|_| !hides_time),
         unused_over_30_days: hides_time
             .then_some(now_ms - last_sign > UNUSED_DAYS * MILLIS_PER_DAY),
-        expires_at_ms: record.expires_at_ms,
+        expires_at_ms: record
+            .lineage_expires_at_ms
+            .filter(|_| hides_time)
+            .unwrap_or(record.expires_at_ms),
         lineage_expires_at_ms: record.lineage_expires_at_ms,
     }
 }
@@ -1360,6 +1364,8 @@ pub async fn list(
 
 /// D25. The same ladder as revoke, with one indistinguishable 404 for every
 /// hidden credential. Ownership survives revocation for the retention period.
+/// On someone else's connection to a project the rows come without their time,
+/// as the list hides when it was last used (ADR-0236 불변식 10).
 pub async fn calls(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1403,17 +1409,20 @@ pub async fn calls(
             ) {
                 return Ok(Err(credential_not_found()));
             }
+            let hides_time =
+                caller != owner && dev_credential_is_to_project_in_tx(conn, workspace, id).await?;
             let rows = momo_db::dev_calls::recent_in_tx(conn, workspace, id).await?;
-            Ok(Ok(rows))
+            Ok(Ok((rows, hides_time)))
         })
     })
     .await;
-    let calls = settle_db("dev_access.calls", outcome)?
+    let (rows, hides_time) = settle_db("dev_access.calls", outcome)?;
+    let calls = rows
         .into_iter()
         .map(|(name, result, called_at_ms)| DevCredentialCall {
             name,
             result,
-            called_at_ms,
+            called_at_ms: (!hides_time).then_some(called_at_ms),
         })
         .collect();
     Ok(no_store(
@@ -2097,15 +2106,33 @@ mod tests {
             credential_dto(&untouched, other, 1_001 + month).unused_over_30_days,
             Some(true)
         );
+        // A login's idle expiry moves whenever it works: anyone else reads the day it ends for good.
+        let login = DevCredentialRecord {
+            kind: DEV_CREDENTIAL_KIND_SESSION,
+            lineage_expires_at_ms: Some(9_000),
+            ..narrowed.clone()
+        };
+        for (viewer, expires) in [(MEMBER, 2_000), (other, 9_000)] {
+            let row = credential_dto(&login, viewer, 0);
+            assert_eq!(
+                (row.expires_at_ms, row.lineage_expires_at_ms),
+                (expires, Some(9_000))
+            );
+        }
+        assert_eq!(credential_dto(&narrowed, other, 0).expires_at_ms, 2_000);
         // Any other connection is as it was, for a manager too.
         let plain = DevCredentialRecord {
             project_id: None,
-            ..narrowed
+            ..login
         };
         let row = credential_dto(&plain, other, 1_501 + month);
         assert_eq!(
-            (row.last_used_at_ms, row.unused_over_30_days),
-            (Some(1_500), None)
+            (
+                row.last_used_at_ms,
+                row.unused_over_30_days,
+                row.expires_at_ms
+            ),
+            (Some(1_500), None, 2_000)
         );
     }
 

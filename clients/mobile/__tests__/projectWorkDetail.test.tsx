@@ -1,5 +1,7 @@
 import {projectQueryKeys} from '@momo/core/features/projects/api';
+import {workItemQueryKeys} from '@momo/core/features/workItems/api';
 import {act, fireEvent, screen, waitFor, within} from '@testing-library/react-native';
+import {AccessibilityInfo, Linking, ScrollView} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -112,7 +114,18 @@ describe('확인 카드', () => {
     state.detail = {...state.detail, project: {...(state.detail.project as object), state: 'archived'}};
     await open(state);
     expect(has('work-approve') || has('work-return')).toBe(false);
-    expect(text('work-now-says')).toContain('보관');
+    expect(text('work-now-says')).toBe('보관한 프로젝트예요');
+    expect(has('work-now-archived')).toBe(false);
+  });
+
+  it('보관한 프로젝트의 업무도 웹처럼 지금의 사실을 말하고, 바꿀 수 없는 빈 값은 비어 있다고 한다', async () => {
+    const state = world({items: only({flow: flow({stageId: stageId(1), stepId: 'step-2', reviewerMemberId: undefined, held: true})})});
+    state.detail = {...state.detail, project: {...(state.detail.project as object), state: 'archived'}};
+    await open(state);
+    expect(text('work-now-says')).toBe('하고 있어요');
+    expect(text('work-now-archived')).toBe('보관한 프로젝트예요');
+    expect(has('work-release')).toBe(false);
+    expect(label('work-property-priority')).toBe('우선순위, 비어 있음, 보관한 프로젝트예요');
   });
 
   it('프로젝트를 읽지 못했으면 답하는 단추를 내지 않고 다시 읽게 한다', async () => {
@@ -251,9 +264,180 @@ describe('그만하기', () => {
   });
 });
 
-it('남이 맡겨 아직 받지 않은 업무는 그 사실만 말한다', async () => {
-  await open(world({items: only({flow: flow({stageId: stageId(1), reviewerMemberId: undefined, assigneeAccepted: false})})}));
-  expect(text('work-now-says')).toBe('아직 받지 않은 업무예요');
+describe('받기', () => {
+  const given = (over: Record<string, unknown> = {}, at: Record<string, unknown> = {}) =>
+    only({flow: flow({stageId: stageId(1), stepId: 'step-2', reviewerMemberId: undefined, assigneeAccepted: false, ...at}), description: '주문 상세에서 바로 환불할 수 있게 해요.', ...over});
+
+  it('남이 맡긴 업무는 글을 다 보인 아래에 받기 하나가 서고, 본 글의 판으로 한 번만 받는다', async () => {
+    const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const state = world({items: given()});
+    await open(state);
+    expect(text('work-item-description')).toBe('주문 상세에서 바로 환불할 수 있게 해요.');
+    expect(screen.getByTestId('work-item-description').props.numberOfLines).toBeUndefined();
+    expect(text('work-take-headline')).toBe('아직 받지 않은 업무예요');
+    // 「맡길 수 있음」이나 같은 말을 한 번 더 세우지 않는다.
+    expect(has('work-now')).toBe(false);
+    // 화면과 함께 막 선 단추에 이어 떨어진 누름은 받지 않는다.
+    press('work-take-go');
+    expect(state.writes).toEqual([]);
+    await arm();
+    pressTwice('work-take-go');
+    await waitFor(() => expect(text('work-now-says')).toBe('맡길 수 있음'));
+    expect(has('work-take')).toBe(false);
+    expect(state.writes).toEqual([{method: 'POST', path: `/v1/workspaces/${WS_ID}/work-items/12/assignee/accept`, body: {textVersion: 'v1'}}]);
+    expect(said).toHaveBeenCalledWith('받았어요');
+  });
+
+  it.each([
+    ['내가 담당이 아니면', given({assigneeMemberId: LEAD})],
+    ['이미 받았으면', given({}, {assigneeAccepted: true})],
+    ['끝난 업무면', given({state: 'done', closedAtMs: 1})],
+    ['취소한 업무면', given({state: 'cancelled', closedAtMs: 1})],
+    ['글의 판을 모르면', given({}, {textVersion: undefined})],
+  ])('%s 받기가 없다', async (_name, items) => {
+    await open(world({items}));
+    expect(has('work-now')).toBe(true);
+    expect(has('work-take')).toBe(false);
+  });
+
+  it('보관한 프로젝트에서는 받지 않는다', async () => {
+    const state = world({items: given()});
+    state.detail = {...state.detail, project: {...(state.detail.project as object), state: 'archived'}};
+    await open(state);
+    expect(has('work-take')).toBe(false);
+  });
+
+  const CHANGED = '그 사이 글이 바뀌었어요. 다시 읽고 받아 주세요.';
+  const reworded = (description: string, textVersion: string) => given({description}, {textVersion});
+  /** 「읽고 받기」: 바뀐 글의 처음으로 가고, 받지는 않는다. 바뀐 화면 위로 이미 내려오던 누름은 어느 단추도 받지 않는다. */
+  const reread = async (state: WorkWorld, writes: number) => {
+    const scroll = jest.spyOn(ScrollView.prototype as unknown as {scrollTo: (to: unknown) => void}, 'scrollTo').mockClear().mockImplementation(() => undefined);
+    expect(text('work-take-changed')).toBe(CHANGED);
+    expect(label('work-take-reread')).toBe('읽고 받기');
+    expect(has('work-take-go') || has('work-now-failure')).toBe(false);
+    press('work-take-reread');
+    expect(has('work-take-reread')).toBe(true);
+    await arm();
+    press('work-take-reread');
+    expect(scroll.mock.calls).toEqual([[{y: 0, animated: true}]]);
+    expect(has('work-take-changed')).toBe(false);
+    press('work-take-go');
+    expect(state.writes).toHaveLength(writes);
+    await arm();
+  };
+
+  it('읽는 사이 글이 바뀌어 실시간으로 먼저 왔으면, 첫 누름은 받지 않고 바뀐 글로 데려간다', async () => {
+    const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const state = world({items: given()});
+    const {client} = await open(state);
+    await arm();
+    for (const [words, version] of [['예전 메일은 모두 지워요.', 'v2'], ['예전 메일은 남겨 둬요.', 'v3']]) {
+      state.items = reworded(words, version);
+      said.mockClear();
+      await act(() => client.invalidateQueries({queryKey: workItemQueryKeys.one(WS_ID, 12)}));
+      await waitFor(() => expect(text('work-item-description')).toBe(words));
+      expect(said.mock.calls).toEqual([[CHANGED]]);
+      await reread(state, 0);
+    }
+    press('work-take-go');
+    await waitFor(() => expect(has('work-take')).toBe(false));
+    expect(state.writes.map(write => write.body)).toEqual([{textVersion: 'v3'}]);
+  });
+
+  it('받은 업무를 읽는 동안 남이 글을 고쳐 받기가 풀리면, 새로 선 카드도 바뀐 글부터 읽게 한다', async () => {
+    const state = world({items: given({}, {assigneeAccepted: true})});
+    const {client} = await open(state);
+    expect(has('work-take')).toBe(false);
+    state.items = reworded('예전 메일은 모두 지워요.', 'v2');
+    await act(() => client.invalidateQueries({queryKey: workItemQueryKeys.one(WS_ID, 12)}));
+    await waitFor(() => expect(has('work-take')).toBe(true));
+    await reread(state, 0);
+    expect(has('work-take-go')).toBe(true);
+  });
+
+  it('누른 뒤에 바뀐 것을 알았으면 받지 않은 것이고, 같은 순서로 바뀐 글을 읽고 그 판으로 다시 받는다', async () => {
+    const state = world({items: given()});
+    await open(state);
+    await arm();
+    state.items = reworded('환불은 하루 안에만 되게 해요.', 'v2');
+    press('work-take-go');
+    await waitFor(() => expect(text('work-item-description')).toBe('환불은 하루 안에만 되게 해요.'));
+    await reread(state, 1);
+    press('work-take-go');
+    await waitFor(() => expect(has('work-take')).toBe(false));
+    expect(state.writes.map(write => write.body)).toEqual([{textVersion: 'v1'}, {textVersion: 'v2'}]);
+  });
+
+  it('받기 전에는 「다음으로」가 서지 않고, 받으면 선다', async () => {
+    const state = world({items: given({}, {halt: 'ask', stepId: undefined})});
+    await open(state);
+    expect(has('work-next')).toBe(true);
+    expect(has('work-next-go')).toBe(false);
+    await arm();
+    press('work-take-go');
+    await waitFor(() => expect(has('work-next-go')).toBe(true));
+    expect(has('work-take')).toBe(false);
+  });
+
+  it('받기 전이어도 내 확인과 그만하기는 가리지 않고, 받지 않았다는 말을 되풀이하지 않는다', async () => {
+    await open(world({items: given({}, {stageId: stageId(3), stepId: 'step-4', reviewerMemberId: ME})}));
+    expect(has('work-take-go') && has('work-approve')).toBe(true);
+    screen.unmount();
+    await open(world({items: given({}, {held: true}), steps: [step(2, {outcome: 'open', holderMemberId: ME}), step(1)]}));
+    expect(has('work-take-go') && has('work-release')).toBe(true);
+    expect(text('work-now-says')).toBe('하고 있어요');
+  });
+
+  it('연결이 없으면 받기 대신 그 말이 선다', async () => {
+    await open(world({items: given()}));
+    connect(false);
+    await waitFor(() => expect(has('work-take-offline')).toBe(true));
+    expect(has('work-take-go')).toBe(false);
+  });
+});
+
+describe('결과물의 주소', () => {
+  const PR = 'https://github.com/acme/shop/pull/12';
+  const opening = () => jest.spyOn(Linking, 'openURL').mockClear().mockResolvedValue(true);
+  const noted = (results: string) => {
+    const state = world();
+    state.steps = state.steps.map(row => (row.id === 'step-3' ? {...row, note: {done: '올렸어요', results}} : row));
+    return state;
+  };
+
+  it('업무 링크의 주소만 열고, 여는 것은 검사를 지난 주소다', async () => {
+    const opened = opening();
+    await open(noted(`여기예요: ${PR}/files?w=1#diff, 봐 주세요`));
+    const note = within(screen.getByTestId('work-confirm-note'));
+    const link = note.getByRole('link');
+    expect(link).toHaveTextContent(`${PR}/files?w=1#diff`);
+    expect(note.getByText(/여기예요/)).toHaveTextContent(`여기예요: ${PR}/files?w=1#diff, 봐 주세요`);
+    fireEvent.press(link);
+    expect(opened.mock.calls).toEqual([[PR]]);
+    // 주소가 든 줄을 한 덩어리로 묶으면 그 안의 링크에 낭독 초점이 닿지 않는다.
+    for (let at = link.parent; at !== null && at.props.testID !== 'work-confirm-note'; at = at.parent) expect(at.type === 'View' && at.props.accessible).toBeFalsy();
+  });
+
+  it.each([
+    ['허락 밖의 주소', 'https://example.com/acme/shop/pull/12'],
+    ['비슷하게 생긴 주소', 'https://github.com.evil.example/acme/shop/pull/12'],
+    ['사용자 이름이 든 주소', 'https://github.com@evil.example/acme/shop/pull/12'],
+    ['자물쇠 없는 주소', 'http://github.com/acme/shop/pull/12'],
+  ])('%s는 글자 그대로다', async (_name, address) => {
+    const opened = opening();
+    await open(noted(address));
+    const note = within(screen.getByTestId('work-confirm-note'));
+    expect(note.queryAllByRole('link')).toEqual([]);
+    fireEvent.press(note.getByText(address));
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('결과물이 아닌 칸의 주소는 열지 않는다', async () => {
+    const state = world();
+    state.steps = state.steps.map(row => (row.id === 'step-3' ? {...row, note: {done: PR}} : row));
+    await open(state);
+    expect(within(screen.getByTestId('work-confirm-note')).queryAllByRole('link')).toEqual([]);
+  });
 });
 
 describe('단계 길과 기록', () => {
@@ -419,6 +603,25 @@ describe('화면의 다른 때', () => {
     await open(world({items: only({projectId: undefined, homeChannelId: 'ch-1', flow: undefined})}), 'work-item-title');
     await waitFor(() => expect(has('work-item-fields')).toBe(true));
     expect(has('work-path') || has('work-properties')).toBe(false);
+  });
+});
+
+describe('담당의 사실은 서버가 말한다', () => {
+  const at = (over: Record<string, unknown>, more: Record<string, unknown> = {}) => only({flow: flow({stageId: stageId(1), stepId: 'step-2', reviewerMemberId: undefined, ...over}), ...more});
+
+  it('담당이 손으로 하는 업무는 웹처럼 하고 있는 업무이고, 도구가 놓은 업무는 맡길 수 있다', async () => {
+    const state = world({items: at({byHand: true})});
+    const {client} = await open(state);
+    expect(text('work-now-says')).toBe('하고 있어요');
+    expect(has('work-release')).toBe(false);
+    state.items = at({byHand: false});
+    await act(() => client.invalidateQueries({queryKey: workItemQueryKeys.one(WS_ID, 12)}));
+    await waitFor(() => expect(text('work-now-says')).toBe('맡길 수 있음'));
+  });
+
+  it('프로젝트에서 빠진 담당이면 그 사람을 까닭으로 말하고 맡길 수 있다고 하지 않는다', async () => {
+    await open(lead(world({items: at({assigneeAvailable: false}, {assigneeMemberId: LEAD})})));
+    expect(text('work-now-says')).toBe('윤서아 님은 지금 이 프로젝트를 볼 수 없어요');
   });
 });
 

@@ -45,7 +45,7 @@ type Field = 'assignee' | 'agent' | 'reviewer' | 'stage' | 'priority' | 'milesto
 interface Property {
   field: Field;
   label: string;
-  /** 비면 「고르기」다. */
+  /** 비면 「고르기」이고, 바꿀 수 없으면 「비어 있음」이다. */
   value: string | undefined;
   locked?: string;
 }
@@ -208,8 +208,8 @@ export function WorkProperties({item, detail, steps, moves, words, directory}: {
     <>
       <GroupCard testID="work-properties">
         {rows.map(({field, label, value, locked}) => {
-          const shown = value ?? formatMessage('workItems.property.choose');
           const fixed = locked !== undefined;
+          const shown = value ?? formatMessage(fixed ? 'workItems.property.empty' : 'workItems.property.choose');
           return (
             <ListRow
               key={field}

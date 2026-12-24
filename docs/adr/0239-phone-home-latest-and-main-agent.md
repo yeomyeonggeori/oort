@@ -4,6 +4,7 @@
 - Date: 2026-12-23
 - 관계: [ADR-0177](0177-sidebar-sections-member-owned.md)(D8 · D9 · D17, 별표) · [ADR-0216](0216-oort-cli-terminal-access.md)(L3 · L4) · [ADR-0221](0221-group-dm.md)(D8 · D9) · [ADR-0219](0219-workspace-guests.md) · [ADR-0204](0204-phone-notifications-v2.md) 증보 5 · [ADR-0200](0200-honest-agent-run-state-and-liveness.md)
 - 코드 기준 `[V]`: `track/engine` `32d0bf596`. **[추정]**은 이 문서가 정한 처음 값이에요.
+- 포인터(2026-12-24, `#8202`, **Accepted**): 나에게 온 업무는 홈의 카드에 서지 않고 인박스의 수에만 들어가요. 홈의 카드는 답할 것만 보여요([ADR-0236 증보](0236-projects-and-work-flow.md#work-arrivals) 가4). 본문은 바꾸지 않았어요.
 
 ## 맥락
 

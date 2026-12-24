@@ -2489,6 +2489,28 @@ pub async fn dev_credential_owner_in_tx(
     Ok(lineage.map(|owner| (owner, DevForm::Refresh)))
 }
 
+const DEV_CREDENTIAL_TO_PROJECT_SQL: &str = "SELECT EXISTS (SELECT 1 FROM token \
+      WHERE workspace_id = $1 \
+        AND kind = 'dev' \
+        AND dev_project_id IS NOT NULL \
+        AND ((dev_form = 'card' AND id = $2) \
+          OR (dev_form IN ('access', 'refresh') AND session_id = $2)))";
+
+/// Whether the credential `id` names (the same ids as [`dev_credential_owner_in_tx`]) is narrowed to one
+/// project. That never changes (migration 325), and a revoked or expired one still says so: its call history
+/// outlives it, and when it worked stays its owner's alone (ADR-0236 불변식 10).
+pub async fn dev_credential_is_to_project_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(DEV_CREDENTIAL_TO_PROJECT_SQL)
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await
+}
+
 /// One card. A single row, so no sweep lock (#3109).
 const REVOKE_DEV_CARD_SQL: &str = "UPDATE token \
         SET revoked_at = COALESCE(revoked_at, now()) \

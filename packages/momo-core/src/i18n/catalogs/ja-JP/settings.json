@@ -188,6 +188,10 @@
   "settings.memory.backToSettings": "設定",
   "settings.memory.backToSettingsAria": "設定に戻る",
   "settings.thisSetting.keptPhoto": "背景は今使っている自分の写真のままにしました。",
+  "settings.thisSetting.tryOn": "試してみる",
+  "settings.thisSetting.apply": "適用",
+  "settings.thisSetting.revert": "元に戻す",
+  "settings.thisSetting.reverted": "元の見た目に戻しました",
   "settings.memory.backToPrevious": "戻る",
   "settings.shortcuts.title": "ショートカット",
   "settings.shortcuts.introDesktop": "ターミナルにフォーカスがあるときはターミナルが優先されます。",
@@ -1144,5 +1148,6 @@
   "settings.devAccess.projectsFailed": "プロジェクトを読み込めませんでした。",
   "settings.devAccess.pickTool": "どのツールで使うか選んでください。",
   "settings.devAccess.projectReportHint": "このプロジェクトの業務を見て、担当の段階を進めて引き継ぎます。進めている間、進み具合を業務に残します。メッセージは使えません。",
-  "settings.devAccess.projectAllHint": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。進めている間、進み具合を業務に残します。メッセージは使えません。"
+  "settings.devAccess.projectAllHint": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。進めている間、進み具合を業務に残します。メッセージは使えません。",
+  "settings.devAccess.sayNext": "ツールに「次の業務をやって」と伝えてみてください。"
 }

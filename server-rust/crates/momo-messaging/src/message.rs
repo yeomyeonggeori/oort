@@ -951,8 +951,8 @@ pub fn redact_paged_messages_for_guest(messages: &mut [PagedMessage]) {
     }
 }
 
-/// The page an agent, or a tool that reads as a person, gets: the team AI's invite-link message says that a
-/// link was posted and never what it was ([`crate::invite_link::for_model`]).
+/// The page an agent, or a tool that reads as a person, gets: an invite in it says that one was posted and never
+/// what it was ([`crate::invite_link::for_model`]).
 pub fn redact_paged_messages_for_model(messages: &mut [PagedMessage]) {
     for PagedMessage { message, .. } in messages {
         message.body = crate::invite_link::for_model(message.body.take(), &message.props);
@@ -3378,14 +3378,15 @@ pub fn context_message_body(message_type: &str, body: Option<&str>, props: &Valu
         // later window is built from. The model-bound copy says that a link was posted and never
         // what it was.
         _ if crate::invite_link::is_marked(props) => crate::invite_link::PLACEHOLDER.to_string(),
+        // Any other invite in the words goes the same way, by its shape (#8079), before the cut.
         _ => {
-            let text = body.unwrap_or_default();
+            let text = crate::invite_link::mask_links(body.unwrap_or_default());
             if text.chars().count() > CONTEXT_BODY_MAX_CHARS {
                 let mut truncated: String = text.chars().take(CONTEXT_BODY_MAX_CHARS).collect();
                 truncated.push('…');
                 truncated
             } else {
-                text.to_string()
+                text.into_owned()
             }
         }
     }
@@ -3420,14 +3421,28 @@ mod tests {
     use super::*;
 
     /// ADR-0201 증보 v3 B13-I2: the team AI's invite-link message reaches a model as a
-    /// placeholder, by its marker — whatever the body says — and an unmarked message that merely
-    /// looks like a link is left to the readers that mask by shape.
+    /// placeholder, by its marker — whatever the body says — and an invite in an unmarked message by
+    /// its shape (#8079), wherever the length cut falls.
     #[test]
-    fn the_invite_link_message_projects_as_a_placeholder_for_every_agent() {
+    fn no_invite_projects_into_what_an_agent_is_given() {
         let body = crate::invite_link::body("https://oort.example/join?code=Ab3-_xQ7zK9");
         let projected = context_message_body("text", Some(&body), &crate::invite_link::props());
         assert_eq!(projected, crate::invite_link::PLACEHOLDER);
         assert!(!projected.contains("Ab3"));
+        assert_eq!(
+            context_message_body("text", Some(&body), &json!({})),
+            crate::invite_link::body(crate::invite_link::PLACEHOLDER)
+        );
+        let half = "Zq7-_kW2mN8vB4xC6lJ1hG5fD3sA9pO0iU7yT2rE4w1";
+        for lead in CONTEXT_BODY_MAX_CHARS - 200..CONTEXT_BODY_MAX_CHARS {
+            let text = format!(
+                "{} https://oort.example/v1/agent-invites/x#momo_ainv_v1.{}.{half} 끝",
+                "가".repeat(lead),
+                Uuid::nil()
+            );
+            let given = context_message_body("text", Some(&text), &json!({}));
+            assert!(!given.contains("momo_"), "{lead}: {given}");
+        }
         assert_eq!(
             context_message_body("text", Some("안녕"), &json!({"kind": "something_else"})),
             "안녕"

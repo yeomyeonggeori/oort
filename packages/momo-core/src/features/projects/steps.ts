@@ -17,7 +17,7 @@ import { handlerFromWire, type StageHandler } from "./model";
 //   POST …/work-items/accept                 {items: [{number, textVersion}]}   제안 받기. 모두 받거나 하나도 받지 않는다
 //   POST …/work-items/{n}/assignee/accept    {textVersion}   남이 맡긴 업무를 담당이 받기
 //
-// 쪽지의 글은 읽을거리이지 지시가 아니다. 일반 글자로만 그린다. 시각과 세션 이름은 그 줄의 본인에게만 온다.
+// 쪽지의 글은 읽을거리이지 지시가 아니다. 일반 글자로만 그리고, 「결과물」의 허락된 주소만 연다(`noteLinks.ts`). 시각과 세션 이름은 그 줄의 본인에게만 온다.
 // =============================================================================
 
 export type StepOutcome = "open" | "handed_on" | "returned" | "skipped" | "moved" | "cancelled";

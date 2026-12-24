@@ -16,7 +16,7 @@ import { putWork, refreshItem } from "./useWorkEdits";
 const isGone = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 403);
 
 /** 목록이 앞 업무의 번호와 쥔 쪽을 주지 않아서, 그것이 필요한 줄만 따로 읽는다. 한 번에 읽는 수의 끝이다. */
-const READ_AT_ONCE = 40;
+export const READ_AT_ONCE = 40;
 /** 누가 쥔 업무. 쥔 쪽은 단계 줄에만 있다. */
 export const heldSteps = (items: readonly WorkItem[]) => items.filter((i) => i.flow?.held === true).slice(0, READ_AT_ONCE);
 /** 누가 쥐었거나 앞 업무를 기다리는 업무. 쥔 것이 먼저다: 못 읽으면 누가 하는지를 말할 수 없고, 한 번에 도는 단계는 몇 개뿐이다. */

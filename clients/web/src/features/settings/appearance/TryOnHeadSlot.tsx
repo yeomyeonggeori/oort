@@ -3,9 +3,10 @@ import { Check, ChevronDown, Shirt } from "lucide-react";
 import { formatTryOnRemaining, tryOnRemainingMs } from "@momo/core/design/themeTryOn";
 import { useEffectiveAppearance } from "@/design/theme";
 import {
-  clearAppliedUndo,
   clearRevertedNotice,
+  closeAppliedBar,
   endThemeTryOn,
+  tryOnReceivedFrom,
   undoLastAppliedTheme,
   useAppliedUndo,
   useRevertedNotice,
@@ -129,9 +130,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
 
   const contentKey =
     kind === "try-on" && tryOn !== null
-      ? tryOn.source.origin.kind === "received"
-        ? tryOn.source.origin.from
-        : tryOn.name
+      ? (tryOnReceivedFrom(tryOn.source) ?? tryOn.name)
       : kind === "undo" && undo !== null
         ? undo.appliedName
         : "";
@@ -248,10 +247,8 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
 
   if (kind === "try-on" && tryOn !== null) {
     const remaining = formatTryOnRemaining(tryOnRemainingMs(tryOn.expiresAtMs, nowMs)).text;
-    const subject =
-      tryOn.source.origin.kind === "received"
-        ? t("attachments.themeCard.from", { name: tryOn.source.origin.from })
-        : tryOn.name;
+    const from = tryOnReceivedFrom(tryOn.source);
+    const subject = from !== null ? t("attachments.themeCard.from", { name: from }) : tryOn.name;
     const statusShort = t("settings.thisSetting.tryOnPillStatus", { remaining });
     const statusFull = t("attachments.themeCard.tryingOnFoot", { remaining });
     const regionLabel = t("settings.thisSetting.tryingOn", { name: subject });
@@ -540,7 +537,7 @@ export function TryOnHeadSlot({ layer = "route", className }: TryOnHeadSlotProps
 
     const handleClose = () => {
       setPanelOpen(false);
-      clearAppliedUndo();
+      closeAppliedBar();
     };
 
     const renderUndoLabel = () => (

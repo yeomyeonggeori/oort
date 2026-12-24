@@ -1512,14 +1512,17 @@ pub async fn add_member(
                         return Ok(Err(conflict(CODE_PROJECT_FULL, "project is full")));
                     }
                     // A returning member takes the same row back as a plain member. Their
-                    // connections_blocked_* stay as they were (D4).
+                    // connections_blocked_* stay as they were (D4). A person who is put in has it in
+                    // their inbox until they open it (증보 가3), each time: the lead who puts them in
+                    // has a seat already, so it is never themselves.
                     sqlx::query(
                         "INSERT INTO project_member \
-                           (workspace_id, project_id, member_id, added_by_member_id) \
-                         VALUES ($1, $2, $3, $4) \
+                           (workspace_id, project_id, member_id, added_by_member_id, entry_unseen) \
+                         VALUES ($1, $2, $3, $4, work_item_member_is_human($1, $3)) \
                          ON CONFLICT (workspace_id, project_id, member_id) DO UPDATE \
                            SET left_at = NULL, role = 'member', joined_at = now(), \
-                               added_by_member_id = EXCLUDED.added_by_member_id",
+                               added_by_member_id = EXCLUDED.added_by_member_id, \
+                               entry_unseen = EXCLUDED.entry_unseen",
                     )
                     .bind(ws)
                     .bind(project_id)
@@ -1899,12 +1902,15 @@ pub async fn restore_lead(
                     Restore::TakeOver => "project.taken_over",
                     Restore::Refused => return Ok(Err(ApiError::forbidden(BAD_LEAD))),
                 };
+                // Stepping in is not being put in: only what already waited in a seat still held stays.
                 sqlx::query(
                     "INSERT INTO project_member \
                        (workspace_id, project_id, member_id, role, added_by_member_id) \
                      VALUES ($1, $2, $3, 'lead', $4) \
                      ON CONFLICT (workspace_id, project_id, member_id) DO UPDATE \
-                       SET role = 'lead', left_at = NULL",
+                       SET role = 'lead', left_at = NULL, \
+                           entry_unseen = project_member.entry_unseen \
+                                          AND project_member.left_at IS NULL",
                 )
                 .bind(ws)
                 .bind(project_id)
@@ -2110,9 +2116,11 @@ async fn update_stage_in_tx(
     } else {
         Vec::new()
     };
-    if handler.is_some() && !next.is_person() && !changes_hands {
-        release_stage_in_tx(conn, ws, stage_id).await?;
-    }
+    let released = if handler.is_some() && !next.is_person() && !changes_hands {
+        release_stage_in_tx(conn, ws, stage_id).await?
+    } else {
+        Vec::new()
+    };
     audit_in_tx(
         conn,
         caller,
@@ -2131,7 +2139,8 @@ async fn update_stage_in_tx(
         }),
     )
     .await?;
-    announce_items_in_tx(conn, ws, halted.iter().chain(&reopened)).await?;
+    let touched = halted.iter().chain(&reopened).chain(&released);
+    announce_items_in_tx(conn, ws, touched).await?;
     detail_in_tx(conn, ws, me, project_id).await
 }
 

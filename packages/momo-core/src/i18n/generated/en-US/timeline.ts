@@ -625,13 +625,31 @@ export const catalog: MessageCatalog = {
   "timeline.appearanceCard.deviceScope": [
     {
       "type": 0,
-      "value": "Applies only to this device. Each device is set separately."
+      "value": "Applies only to this device."
     }
   ],
   "timeline.appearanceCard.displayTitle": [
     {
       "type": 0,
       "value": "Change conversation display"
+    }
+  ],
+  "timeline.appearanceCard.fieldValue": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " “"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "”"
     }
   ],
   "timeline.appearanceCard.guideEmpty": [
@@ -662,6 +680,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Your photo is currently set as the background. Change it in Settings."
+    }
+  ],
+  "timeline.appearanceCard.previous": [
+    {
+      "type": 0,
+      "value": "Previous"
     }
   ],
   "timeline.appearanceCard.proposed": [
@@ -735,6 +759,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Change theme"
+    }
+  ],
+  "timeline.appearanceCard.using": [
+    {
+      "type": 0,
+      "value": "Using "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.appearanceCard.wallpaperTitle": [

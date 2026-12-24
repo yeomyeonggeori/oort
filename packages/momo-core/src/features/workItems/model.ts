@@ -39,6 +39,10 @@ export interface WorkFlow {
   textVersion: string | null;
   /** 거짓이면 담당이 아직 받지 않았다: 남이 맡겼거나, 받은 뒤 남이 글을 고쳤다. */
   assigneeAccepted: boolean;
+  /** 거짓이면 담당이 프로젝트를 떠났거나 정지 · 게스트다. 쥘 수 있는 것은 담당의 도구뿐이라 아무도 가져가지 못한다. 옛 서버는 말하지 않는다(참). */
+  assigneeAvailable: boolean;
+  /** 담당이 앱에서 이 단계로 옮겼고 그 뒤 쥔 도구가 없다: 손으로 하고 있다. 도구가 쥐었다 놓았으면 아니다. 옛 서버는 말하지 않는다(거짓). */
+  byHand: boolean;
 }
 
 /** 앞 업무 하나. 완료여야만 그것을 기다리는 업무를 시작할 수 있다. */
@@ -146,6 +150,8 @@ function flowFromWire(value: unknown): WorkFlow | undefined {
     blocked: bool(value, "blocked") === true,
     textVersion: str(value, "textVersion") || null,
     assigneeAccepted: bool(value, "assigneeAccepted") !== false,
+    assigneeAvailable: bool(value, "assigneeAvailable") !== false,
+    byHand: bool(value, "byHand") === true,
   };
 }
 

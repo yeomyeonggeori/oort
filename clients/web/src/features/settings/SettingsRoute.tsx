@@ -313,6 +313,7 @@ export function SettingsRoute() {
             workspaceId={workspaceId}
             memberId={session.member.id}
             workPolicy={workPolicy}
+            fromProject={params.get("project")}
           />
         </RenderErrorBoundary>
       </SettingsShell>
@@ -332,12 +333,15 @@ function SectionPage({
   workspaceId,
   memberId,
   workPolicy = false,
+  fromProject,
 }: {
   section: SettingsSectionId;
   offline: boolean;
   workspaceId: string;
   memberId: string;
   workPolicy?: boolean;
+  /** `?section=devTools&project=`: 프로젝트 화면이 건넨 프로젝트(#8202). */
+  fromProject: string | null;
 }) {
   switch (section) {
     case "profile":
@@ -395,6 +399,7 @@ function SectionPage({
           workspaceId={workspaceId}
           memberId={memberId}
           offline={offline}
+          fromProject={fromProject}
         />
       );
     default:

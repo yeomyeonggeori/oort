@@ -188,6 +188,10 @@
   "settings.memory.backToSettings": "Configuración",
   "settings.memory.backToSettingsAria": "Volver a Configuración",
   "settings.thisSetting.keptPhoto": "Tu foto de fondo se queda como está.",
+  "settings.thisSetting.tryOn": "Probar",
+  "settings.thisSetting.apply": "Aplicar",
+  "settings.thisSetting.revert": "Deshacer",
+  "settings.thisSetting.reverted": "Volviste a tu apariencia anterior",
   "settings.memory.backToPrevious": "Volver",
   "settings.shortcuts.title": "Atajos",
   "settings.shortcuts.introDesktop": "Cuando el foco está en la terminal, la terminal recibe las teclas primero.",
@@ -1144,5 +1148,6 @@
   "settings.devAccess.projectsFailed": "No se pudieron cargar los proyectos.",
   "settings.devAccess.pickTool": "Elige para qué herramienta es.",
   "settings.devAccess.projectReportHint": "Puede ver las tareas de este proyecto y avanzar sus etapas. Va dejando el avance en la tarea. No puede usar mensajes.",
-  "settings.devAccess.projectAllHint": "Puede ver las tareas de este proyecto, sugerir otras nuevas y avanzar sus etapas. Va dejando el avance en la tarea. No puede usar mensajes."
+  "settings.devAccess.projectAllHint": "Puede ver las tareas de este proyecto, sugerir otras nuevas y avanzar sus etapas. Va dejando el avance en la tarea. No puede usar mensajes.",
+  "settings.devAccess.sayNext": "Dile a tu herramienta: «Haz el siguiente trabajo»."
 }

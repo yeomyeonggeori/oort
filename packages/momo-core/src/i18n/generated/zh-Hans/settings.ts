@@ -2854,6 +2854,12 @@ export const catalog: MessageCatalog = {
       "value": "加载中"
     }
   ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "试着对工具说「处理下一个工作项」。"
+    }
+  ],
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,
@@ -6996,10 +7002,34 @@ export const catalog: MessageCatalog = {
       "value": "仅可在 macOS 应用中开启工作主机。"
     }
   ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "应用"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "背景仍保留你现在使用的照片。"
+    }
+  ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "还原"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "已恢复原来的外观"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "试用"
     }
   ],
   "settings.usage.allSettledNote": [

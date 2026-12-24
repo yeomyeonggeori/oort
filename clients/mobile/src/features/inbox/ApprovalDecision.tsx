@@ -31,6 +31,7 @@ import {dismissApprovalNotifications} from '../../push/approvalNotifications';
 import {useSession} from '../../session/useSession';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {SpawnHostChoice} from './SpawnHostChoice';
+import {useAsking} from './useAsking';
 
 // =============================================================================
 // 인앱 승인 결정 (goal M-AP1, ADR-0137 D5).
@@ -116,6 +117,7 @@ export function ApprovalDecision({
   asked = false,
   onConfirmOpen,
   onConfirmCancel,
+  onAsking,
 }: {
   /** 무대는 요청 중에 장을 바꾸지 않아요. 결정 경로는 이 컴포넌트 한 곳이에요. */
   onBusyChange?: (busy: boolean) => void;
@@ -140,6 +142,8 @@ export function ApprovalDecision({
   onConfirmOpen?: () => void;
   /** 확인 상자를 취소로 접을 때 줄어드는 높이(pt)를 알려 목록이 원래 단추를 다시 보이게 한다(#7512). */
   onConfirmCancel?: (collapsedHeight: number) => void;
+  /** 확인 상자가 서 있는 동안. 목록이 그동안 줄의 자리를 지킨다(#8202). */
+  onAsking?: (asking: boolean) => void;
   /**
    * 버튼 모양. `pill` 은 대화 안 에이전트 카드의 행동 줄(DS2-4, 시안 A `.a-pill`:
    * 주 = 잉크, 보조 = surface2, 반경 알약)이다. 인박스·잠금화면은 `box`다 — 반경과 보조
@@ -200,6 +204,7 @@ export function ApprovalDecision({
   const [pendingConfirm, setPendingConfirm] = useState<Direction | null>(
     confirmBeforeCommit ? initialConfirm : null,
   );
+  useAsking(pendingConfirm !== null, onAsking);
   /** 같은 틱의 두 번째 탭을 거르는 동기 문. state 는 다음 렌더에야 바뀐다. */
   const sendingRef = useRef(false);
   /** 대답이 눌림을 받기 시작했다(`asked`). 모양은 처음부터 그대로다. */

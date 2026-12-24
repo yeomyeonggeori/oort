@@ -1,10 +1,10 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Ellipsis, Plus } from "lucide-react";
+import { ChevronDown, Ellipsis, Plus, Terminal } from "lucide-react";
 import { flushSync } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { addProjectMember, removeProjectMember, setProjectRole, setStageHandler } from "@momo/core/features/projects/api";
 import { AGENTS_START_STAGES, isLastLead, PROJECT_SEATS, type ProjectDetail, type ProjectMember, type ProjectStage, type StageHandler } from "@momo/core/features/projects/model";
-import { workOfMember } from "@momo/core/features/projects/work";
+import { stoppedByStageChange, workOfMember } from "@momo/core/features/projects/work";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
@@ -16,7 +16,9 @@ import { IconButton } from "@/design/ui/icon-button";
 import { Picker, type PickerItem } from "@/design/ui/picker";
 import { Switch } from "@/design/ui/switch";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
+import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { projectToolsPath } from "./paths";
 import type { ProjectView } from "./useProjects";
 import { useForgetProject, useProjectWrite } from "./useProjectWrite";
 import type { StepsOf } from "./useWorkSteps";
@@ -78,6 +80,17 @@ export function ProjectTeam({ view, views, steps, ctx }: { view: ProjectView & {
               </li>
             );
           })}
+          {/* 내 도구를 이 프로젝트에 잇는 길. 연결은 사람마다의 것이라 이끄는 사람이 아니어도 선다. */}
+          {project.archived ? null : (
+            <li>
+              <Button asChild size="sm" variant="ghost" className="tap-target font-normal text-ink-muted">
+                <Link to={projectToolsPath(project.id)} data-testid="project-tools" onClick={(event) => rememberSettingsOpener(event.currentTarget)}>
+                  <Terminal aria-hidden="true" />
+                  {formatMessage("settings.navD.sectionDevTools")}
+                </Link>
+              </Button>
+            </li>
+          )}
         </ul>
       </section>
       <div className="project-team-right">
@@ -87,7 +100,7 @@ export function ProjectTeam({ view, views, steps, ctx }: { view: ProjectView & {
             {lead ? null : <span className="ms-auto text-meta text-ink-muted">{formatMessage("workItems.project.leadOnly")}</span>}
           </div>
           <ol className="work-card project-stages">
-            {detail.stages.map((stage) => <Stage key={stage.id} stage={stage} projectId={project.id} {...shared} />)}
+            {detail.stages.map((stage) => <Stage key={stage.id} stage={stage} projectId={project.id} work={view.work} steps={steps} {...shared} />)}
           </ol>
         </section>
         <People view={view} lead={lead} {...shared} />
@@ -129,7 +142,7 @@ type Shared = {
   ctx: WorkListContext;
 };
 
-function Stage({ stage, projectId, detail, write, failureAt, canEdit, ctx }: Shared & { stage: ProjectStage; projectId: string }) {
+function Stage({ stage, projectId, work, steps, detail, write, failureAt, canEdit, ctx }: Shared & { stage: ProjectStage; projectId: string; work: ProjectView["work"]; steps: StepsOf }) {
   const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const { handler } = stage;
@@ -169,9 +182,19 @@ function Stage({ stage, projectId, detail, write, failureAt, canEdit, ctx }: Sha
   const stuck = handler.kind === "agent" && !AGENTS_START_STAGES ? "workItems.project.agentCannotStart"
     : stage.available || handler.kind === "any" ? null
       : person ? "workItems.project.nobodyConfirms" : "workItems.project.nobodyTakes";
-  const pick = async (id: string) => {
+  // 하던 일이 멈추는 바꾸기는 먼저 묻는다. 멈출 것이 없으면 묻지 않는다. `stops`가 null이면 몇 개인지 모른다. 물음이 열려 있는 동안에도 도구가
+  // 업무를 가져가거나 놓으므로, 묻는 말은 연 때의 수가 아니라 지금의 수다.
+  const [asking, setAsking] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const stops = person ? 0 : stoppedByStageChange(work, stage.id, steps);
+  const pick = (id: string) => {
+    if (stops === 0 || value.includes(id)) return void change(id);
+    write.clear();
+    setAsking(id);
+  };
+  const change = (id: string) => {
     const next: StageHandler = id === ANY ? { kind: "any" } : person ? { kind: "person", memberId: id === ASSIGNEE ? null : id } : { kind: "agent", memberId: id };
-    await write.run(stage.id, async () => {
+    return write.run(stage.id, async () => {
       // 「넣고 맡기기」는 두 걸음이다. 넣기가 되고 맡기기가 안 되면 에이전트는 들어 있고 단계는 앞의 것이다. 실패는 이 단계에 선다.
       if (next.kind === "agent" && !detail.members.some((m) => uuidEq(m.memberId, next.memberId))) await addProjectMember(workspaceId, projectId, next.memberId);
       return setStageHandler(workspaceId, projectId, stage.id, next);
@@ -196,9 +219,9 @@ function Stage({ stage, projectId, detail, write, failureAt, canEdit, ctx }: Sha
             width={person ? "sm" : "md"}
             items={items}
             value={value}
-            onPick={(id) => void pick(id)}
+            onPick={pick}
             trigger={
-              <Button size="sm" variant="ghost" busy={write.busy(stage.id)} aria-label={[stage.name, label].join(", ")} className="project-handler tap-target">
+              <Button ref={trigger} size="sm" variant="ghost" busy={write.busy(stage.id)} aria-label={[stage.name, label].join(", ")} className="project-handler tap-target">
                 {chip}
                 <ChevronDown aria-hidden="true" className="text-icon" />
               </Button>
@@ -209,6 +232,20 @@ function Stage({ stage, projectId, detail, write, failureAt, canEdit, ctx }: Sha
         {stuck ? <span className="text-meta text-danger">{formatMessage(stuck)}</span> : null}
         {failureAt(stage.id)}
       </span>
+      <ConfirmDialog
+        open={asking !== null}
+        onOpenChange={(open) => { if (!open) { setAsking(null); write.clear(); } }}
+        opener={trigger.current}
+        title={formatMessage("workItems.project.changeTitle")}
+        description={stops ? formatMessage("workItems.project.changeStops", { count: stops }) : formatMessage("workItems.project.changeMayStop")}
+        confirmLabel={formatMessage("workItems.project.change")}
+        busyLabel={formatMessage("workItems.project.saving")}
+        cancelLabel={formatMessage("workItems.create.cancel")}
+        busy={write.busy(stage.id)}
+        error={write.failure(stage.id) === null ? null : formatMessage(write.failure(stage.id)!)}
+        onConfirm={async () => { if (asking !== null && await change(asking)) setAsking(null); }}
+        testId="project-stage-change"
+      />
     </li>
   );
 }

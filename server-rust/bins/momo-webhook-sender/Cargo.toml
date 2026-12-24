@@ -24,6 +24,8 @@ path = "src/main.rs"
 momo-db = { path = "../../crates/momo-db" }
 momo-outbox = { path = "../../crates/momo-outbox" }
 momo-webhook = { path = "../../crates/momo-webhook" }
+# #8079: the one masking of an invite in a message's words, run on every body that leaves the server.
+momo-wire = { path = "../../crates/momo-wire" }
 # ADR-0170: the unfurl drain shares this process (already BYPASSRLS, already
 # outbound HTTP). A dedicated binary was the rejected alternative.
 momo-unfurl = { path = "../../crates/momo-unfurl" }

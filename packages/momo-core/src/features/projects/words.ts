@@ -4,7 +4,7 @@ import { LOCAL_TOOL_NAME } from "../hostedAgents/detect";
 import type { WorkItem, WorkItemLink, WorkItemLinkState } from "../workItems/model";
 import type { ProjectDetail, ProjectStage } from "./model";
 import type { NoteField, StepOutcome, WorkNeed, WorkStep } from "./steps";
-import { awaitsTaking, confirmsNow, untakenByOther, workStateOf } from "./work";
+import { assigneeGone, awaitsTaking, confirmsNow, untakenByOther, workStateOf } from "./work";
 
 // =============================================================================
 // 업무가 지금 어떤지의 말과, 누가 무엇을 할 수 있나 (#8202, ADR-0236 D5 ~ D8 · D13). 웹과 폰이 같은 말을 쓴다. 이름과 그림은 화면이 붙인다.
@@ -13,7 +13,7 @@ import { awaitsTaking, confirmsNow, untakenByOther, workStateOf } from "./work";
 
 /** 「지금」 칸의 말. 사람의 이름이 드는 말은 그 사람을, 앞 업무의 말은 그 제목들을 함께 준다. */
 export type NowSays =
-  | { key: "workItems.flow.waitsFor" | "workItems.flow.askOther" | "workItems.flow.notTakenBy"; memberId: string | null }
+  | { key: "workItems.flow.waitsFor" | "workItems.flow.askOther" | "workItems.flow.notTakenBy" | "workItems.flow.assigneeGone"; memberId: string | null }
   | { key: "workItems.flow.after"; titles: string[] }
   | {
       key:
@@ -37,6 +37,8 @@ export function nowSays(item: WorkItem, me: string, { quiet = false, plain = fal
   if (flow?.halt === "flow") return { key: "workItems.flow.flowChanged" };
   if (flow?.halt === "returns") return { key: "workItems.flow.returnsStopped" };
   if (item.dots.approvalRequested) return { key: "workItems.row.awaitingApproval" };
+  // 프로젝트에 없는 사람은 받지도 못한다. 「아직 받지 않았어요」보다 먼저다. 담당을 바꾸면 풀리므로 그 사람을 말한다.
+  if (state === "blocked" && assigneeGone(item)) return { key: "workItems.flow.assigneeGone", memberId: item.assigneeMemberId };
   // 앞 업무보다 먼저다: 맡긴 사람이 이것을 아는 자리는 여기뿐이고, 앞 업무의 이름은 판에 따로 선다.
   if (untakenByOther(item, me)) return { key: "workItems.flow.notTakenBy", memberId: item.assigneeMemberId };
   if (state === "waiting" && flow?.blocked) {

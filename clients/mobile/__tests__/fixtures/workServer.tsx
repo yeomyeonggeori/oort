@@ -123,6 +123,10 @@ function settleWrite(state: WorkWorld, write: Write): Response {
       step(5, {stageId: stageId(passed ? 4 : 1), stageName: STAGES[passed ? 4 : 1], outcome: 'open', holderMemberId: undefined}),
       ...state.steps.map(row => (row.id === was.stepId ? {...row, outcome: passed ? 'handed_on' : 'returned', reason: write.body?.reason, endedByMemberId: ME} : row)),
     ];
+  } else if (write.path.endsWith('/assignee/accept')) {
+    // 본 글의 판이 지금의 글이 아니면 받지 않은 것이다.
+    if (write.body?.textVersion !== was.textVersion) return refuse(409, 'work_item_text_changed');
+    next = {...now, flow: {...was, assigneeAccepted: true}};
   } else if (write.path.endsWith('/next')) {
     next = {...now, flow: flow({stageId: stageId(1), stepId: 'step-5', reviewerMemberId: undefined})};
   } else if (write.path.endsWith('/release')) {
@@ -192,11 +196,10 @@ export function serve(state: WorkWorld): jest.Mock {
 }
 
 /** 로그인한 셸을 이 자리에서 연다. */
-export function openShell(state: WorkWorld, nav: Partial<NavState> = {}) {
+export function openShell(state: WorkWorld, nav: Partial<NavState> = {}, client = makeQueryClient()) {
   resetSession();
   signIn(SELF);
   serve(state);
-  const client = makeQueryClient();
   const shown = render(
     <QueryClientProvider client={client}>
       <AppShell member={SELF} initialNav={{...INITIAL_NAV, ...nav}} />

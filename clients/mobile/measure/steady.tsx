@@ -203,6 +203,9 @@ const AGENT_HISTORY: readonly {self: boolean; body: string}[] = [
   {self: true, body: '확인 부탁해요\n급하지 않아요'},
 ];
 
+/** `+tall`(#8126): 한 화면이 안 차던 대화를 한 번에 넘치게 하는 긴 답. */
+const TALL_REPLY = Array.from({length: 14}, (_, index) => `${index + 1}) 이번 주에 할 일을 한 줄로 정리했어요`).join('\n');
+
 /** 대기 중인 run 하나. 활동 줄이 「hermes: 대기 1번째 · N째 기다려요」로 선다(`queued` 는 목록 안 자리표시를 만들지 않는다). */
 function queuedTurn(ageMs: number, ahead = 0): AgentWorkingSignal {
   const now = Date.now();
@@ -1165,6 +1168,9 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
   // 에이전트 DM 은 자기 대화 기록으로 연다 — 첫 렌더 한 번, `useTimeline` 이 읽기 전.
   useState(() => {
     if (agentDm) resetServer(true);
+    // `+short<N>`(#8126): 기록을 끝의 N개만 남긴다 — 한 화면이 안 차는 대화에서 보내고 답을 받는 길.
+    const short = mods.map(mod => /^short(\d+)$/.exec(mod)).find(match => match !== null);
+    if (short) server.messages = Number(short[1]) === 0 ? [] : server.messages.slice(-Number(short[1]));
     // `+newday`(#4749): 기록의 마지막 말이 **어제**다 — 오늘 첫 보내기가 날짜 구분선을 새로 세운다. 안 주면 시계에 따라 같은 날일 수도 어제일 수도 있어서 실행마다 갈린다.
     if (inputScene && mods.includes('newday')) pinHistoryToYesterday();
     return null;
@@ -1172,6 +1178,8 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
   // `enter` 변형(#4613): `+grok` 짧은 이름 · `+ahead2` 「에이전트 앞에 2건」.
   const grok = base === 'enter' && mods.includes('grok');
   const ahead = base === 'enter' && mods.includes('ahead2') ? 2 : 0;
+  // `+channel`(#8126): 에이전트가 든 **채널** 꼴 — 머리가 채널 이름, 레일 칸을 미리 잡지 않고, `@` 가 멘션 목록을 연다.
+  const channelScene = base === 'enter' && mods.includes('channel');
   const directory = agentDm ? (grok ? GROK_DIRECTORY : AGENT_DIRECTORY) : DIRECTORY;
   const peerId = agentDm ? AGENT : PEER;
   const peerName = agentDm ? (grok ? 'grok' : 'hermes') : '박서연';
@@ -1225,27 +1233,70 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
       if (flowMode !== null && !(flowMode === 'long' && flowStartedRef.current)) {
         flowStartedRef.current = true;
         const sentAt = Date.now();
+        // `+fast`(#8126): 서버가 곧바로 받아 보내기의 활강이 아직 도는 때에 「작업 중」 자리가 선다.
+        const fast = mods.includes('fast');
         setTimeout(() => {
           markRef.current?.('run-bar-on');
           setTurns([queuedTurn(0)]);
-        }, 400);
+        }, fast ? 60 : 400);
         setTimeout(() => {
           markRef.current?.('run-working');
           setTurns([workingTurn(sentAt)]);
-        }, 1_800);
+        }, fast ? 160 : 1_800);
         setTimeout(() => {
           markRef.current?.('run-reply');
           setTurns([]);
           const seq = (server.messages[server.messages.length - 1]?.seq ?? 0) + 1;
-          const reply = wireMessage(seq, AGENT, '알겠어요. 바로 정리해서 올릴게요');
+          const reply = wireMessage(seq, AGENT, mods.includes('tall') ? TALL_REPLY : '알겠어요. 바로 정리해서 올릴게요');
           reply.createdAtMs = Date.now();
           server.messages.push(reply);
           fake.current?.message(reply);
         }, flowMode === 'long' ? 70_000 : 4_500);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [sendMessage, runAfterMs, flowMode],
   );
+  // `+auto<N>`(#8126): 손 없이 재는 길 — 2.5초에 입력창을 잡고(`+nokb` 면 안 잡는다) 4.5초부터 7초마다 N번 보낸다.
+  const autoSends = (() => {
+    const found = mods.map(mod => /^auto(\d+)$/.exec(mod)).find(match => match !== null);
+    return found ? Number(found[1]) : 0;
+  })();
+  const autoSendRef = useRef(onSend);
+  autoSendRef.current = onSend;
+  const autoKeyboard = !mods.includes('nokb');
+  useEffect(() => {
+    if (autoSends === 0) return undefined;
+    const timers = [
+      ...(autoKeyboard ? [setTimeout(() => inputRef.current?.focus(), 2_500)] : []),
+      ...Array.from({length: autoSends}, (_, index) =>
+        setTimeout(() => {
+          markRef.current?.(`auto-send-${index + 1}`);
+          autoSendRef.current(index % 2 === 0 ? '내일 일정 정리해 줘요' : '회의실도 잡아 주세요');
+        }, 4_500 + index * 7_000),
+      ),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [autoSends, autoKeyboard]);
+  // `+peers<N>`(#8126): 상대의 글이 4.5초부터 2.5초마다 N번 온다(내가 보내지 않는다).
+  const peerSends = (() => {
+    const found = mods.map(mod => /^peers(\d+)$/.exec(mod)).find(match => match !== null);
+    return found ? Number(found[1]) : 0;
+  })();
+  useEffect(() => {
+    if (peerSends === 0) return undefined;
+    const timers = Array.from({length: peerSends}, (_, index) =>
+      setTimeout(() => {
+        markRef.current?.(`peer-${index + 1}`);
+        const seq = (server.messages[server.messages.length - 1]?.seq ?? 0) + 1;
+        const message = wireMessage(seq, peerId, index % 2 === 0 ? '방금 올렸어요. 한번 봐 주세요' : '급하지 않아요');
+        message.createdAtMs = Date.now();
+        server.messages.push(message);
+        fake.current?.message(message);
+      }, 4_500 + index * 2_500),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [peerSends, peerId]);
   // #4455: 장면이 부르는 보내기. `onSend`(컴포저)와 같은 길이고 사진·파일 첨부를 더 받는다. 장면은 한 번 만든 `Controls` 를 끝까지 쓰므로 ref 로 최신을 부른다.
   const sendWithRef = useRef<(body: string, attachments?: MessageAttachment[]) => void>(() => {});
   sendWithRef.current = (body, attachments) => {
@@ -1343,6 +1394,11 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
   const nowMs = useNow();
   // 재는 행: 장면이 시작될 때의 가장 새 메시지. 장면 안에서 자라는 만큼은 그 행이 밀려 올라가는 것으로 보인다.
   const [anchorSeq, setAnchorSeq] = useState(historyLength);
+  const onPull = useCallback(async () => {
+    markRef.current?.('pull-start');
+    await wait(2_500);
+    markRef.current?.('pull-end');
+  }, []);
   const loadOlder = timeline.loadOlder;
   const onStartReached = useCallback(() => void loadOlder(), [loadOlder]);
 
@@ -1518,9 +1574,9 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
       {/* 대화 화면과 같은 구조: 머리 · 목록을 한 틀에 담아 머리의 `zIndex` 가 틀 안에서만 겨루게 한다(`panel-flat` 만 틀이 없다). */}
       <Frame flat={which === 'panel-flat'}>
       <ConversationHeader
-        title={peerName}
-        kind="dm"
-        peerId={peerId}
+        title={channelScene ? '제품-이야기' : peerName}
+        kind={channelScene ? 'public' : 'dm'}
+        peerId={channelScene ? undefined : peerId}
         directory={directory}
         onBack={() => {}}
         onOpenMenu={() => {}}
@@ -1536,7 +1592,9 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
             messages={timeline.state.messages}
             directory={directory}
             status={timeline.status}
-            channelKind="dm"
+            channelKind={channelScene ? 'public' : 'dm'}
+            // `+pull`(#8126): 당겨서 새로고침이 있는 목록 — 돌아가는 동안 로더가 제자리에 서 있어야 한다.
+            onRefresh={mods.includes('pull') ? onPull : undefined}
             myMemberId={SELF}
             nowMs={nowMs}
             recoveryMarkers={timeline.recoveryMarkers}
@@ -1581,7 +1639,7 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
                 nowMs={turnNowMs}
                 live
                 // 에이전트 대화는 칸을 미리 잡고(서고 사라져도 맨 아래 행이 움직이지 않는다), 사람 대화는 칸이 없다 — 대화 화면의 `isRailReserved`와 같다.
-                reserved={agentDm}
+                reserved={agentDm && !channelScene}
                 renderStop={renderStop}
               />
             </View>
@@ -1590,8 +1648,8 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
                 // 입력창 자신의 높이를 직접 잰다(`comp`). 다른 장면은 래퍼 없이 같은 배치를 유지한다.
                 <View ref={composerRef} collapsable={false}>
                   <Composer
-                    recipient="person"
-                    channelLabel={peerName}
+                    recipient={channelScene ? 'place' : 'person'}
+                    channelLabel={channelScene ? '제품-이야기' : peerName}
                     directory={directory}
                     draftKey={DRAFT_KEY}
                     attachmentTarget={TARGET}

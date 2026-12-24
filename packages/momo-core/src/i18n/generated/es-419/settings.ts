@@ -2858,6 +2858,12 @@ export const catalog: MessageCatalog = {
       "value": "Cargando"
     }
   ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "Dile a tu herramienta: «Haz el siguiente trabajo»."
+    }
+  ],
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,
@@ -7206,10 +7212,34 @@ export const catalog: MessageCatalog = {
       "value": "El host de trabajo solo se puede activar en la aplicación de macOS."
     }
   ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "Aplicar"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "Tu foto de fondo se queda como está."
+    }
+  ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "Deshacer"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "Volviste a tu apariencia anterior"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "Probar"
     }
   ],
   "settings.usage.allSettledNote": [

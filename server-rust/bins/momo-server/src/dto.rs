@@ -9887,7 +9887,9 @@ pub struct DevCredentialListResponse {
 pub struct DevCredentialCall {
     pub name: String,
     pub result: String,
-    pub called_at_ms: i64,
+    /// Absent on someone else's connection to a project: when it was used is its owner's alone to read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub called_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -10361,6 +10363,12 @@ pub struct WorkItemFlowDto {
     pub needs: Vec<WorkItemNeedRefDto>,
     /// The assignee took what someone else gave them or rewrote.
     pub assignee_accepted: bool,
+    /// `false`: the assignee left the project, is suspended or a guest. Nobody's tool may take the item until it
+    /// has another assignee.
+    pub assignee_available: bool,
+    /// The assignee moved the item to this agent stage in the app, and no tool has held the stage: they are doing
+    /// it themselves. A tool that took it and was let go of ends that, and another may take it on.
+    pub by_hand: bool,
 }
 
 /// Query for `GET /v1/workspaces/{ws}/work-item-handoffs` (#6499, ADR-0222 F1).
@@ -10836,6 +10844,11 @@ pub struct AgentOwnerNotificationDto {
     pub created_at_ms: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<i64>,
+    /// The invite this notice is about and the channel it opened. On the two invite actions only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invite_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

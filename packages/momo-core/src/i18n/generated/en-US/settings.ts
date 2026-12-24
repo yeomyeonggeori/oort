@@ -4177,6 +4177,12 @@ export const catalog: MessageCatalog = {
       "value": "Loading"
     }
   ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "Tell your tool: “Do the next work item.”"
+    }
+  ],
   "settings.devAccess.secretValueLabel": [
     {
       "type": 0,

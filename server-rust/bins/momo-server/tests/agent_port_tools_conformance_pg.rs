@@ -17783,19 +17783,30 @@ async fn a_workspace_image_can_be_the_avatar_only_if_the_agent_could_read_it() {
     );
 }
 
-/// The team AI's invite-link message is a placeholder in the conversation read too (#4965, ADR-0201 B13-I2);
-/// the same words without the marker are read as they are.
+/// The team AI's invite-link message is a placeholder in the conversation read too (#4965, ADR-0201 B13-I2), and so
+/// is an invite in a message nobody marked: a join link a person pasted, an agent's invite (#8079).
 #[tokio::test]
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
-async fn the_conversation_read_never_holds_the_helpers_invite_link() {
+async fn the_conversation_read_never_holds_an_invite() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let fixture = seed(&su).await;
     let drive = Arc::new(MemDrive3787::default());
     let base = start_server_with_drive_3787(momo_app_pool().await, drive).await;
-    for (code, props) in [
-        ("MARKED4965", momo_messaging::invite_link::props()),
-        ("PLAIN4965", json!({})),
+    let agent_code = format!("momo_ainv_v1.{}.AGENT8079{}", Uuid::nil(), "x".repeat(34));
+    for (link, props) in [
+        (
+            "https://oort.example/join?code=MARKED4965".to_string(),
+            momo_messaging::invite_link::props(),
+        ),
+        (
+            "https://oort.example/join?code=PLAIN4965".to_string(),
+            json!({}),
+        ),
+        (
+            format!("https://oort.example/v1/agent-invites/1#{agent_code}"),
+            json!({}),
+        ),
     ] {
         sqlx::query(
             "INSERT INTO message (workspace_id, channel_id, author_member_id, seq, body, props, \
@@ -17806,9 +17817,7 @@ async fn the_conversation_read_never_holds_the_helpers_invite_link() {
         .bind(fixture.workspace)
         .bind(fixture.channel)
         .bind(fixture.human)
-        .bind(momo_messaging::invite_link::body(&format!(
-            "https://oort.example/join?code={code}"
-        )))
+        .bind(momo_messaging::invite_link::body(&link))
         .bind(props)
         .execute(&su)
         .await
@@ -17824,9 +17833,18 @@ async fn the_conversation_read_never_holds_the_helpers_invite_link() {
     .await;
     assert_eq!(status, 200, "{read}");
     let rendered = read.to_string();
-    assert!(rendered.contains("[초대 링크]"), "{rendered}");
-    assert!(!rendered.contains("MARKED4965"), "{rendered}");
-    assert!(rendered.contains("PLAIN4965"), "{rendered}");
+    for code in ["MARKED4965", "PLAIN4965", "AGENT8079"] {
+        assert!(!rendered.contains(code), "{rendered}");
+    }
+    let bodies: Vec<&str> = read["result"]["structuredContent"]["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .filter_map(|message| message["body"].as_str())
+        .collect();
+    let mask = momo_messaging::invite_link::PLACEHOLDER;
+    let said = momo_messaging::invite_link::body(mask);
+    assert_eq!(bodies, [said.as_str(), said.as_str(), mask], "{rendered}");
 }
 
 /// **The conversation read names a GIF and a video too** (#4900, ADR-0186 X8-1): an agent that was
