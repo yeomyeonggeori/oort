@@ -2,15 +2,17 @@
 // 순수 함수이고 저장하지 않는다. 초기화·안내는 `appearanceCardModel`이 맡고 여기서는 제외한다.
 import type { PlainMessageKey } from "../i18n/keys";
 import { appearanceSuggestionViewer, type AppearanceChangeCommandId, type AppearanceSuggestionEnvelope } from "../features/timeline/commandSuggest";
-import { DEFAULT_FONT_SIZE_ID, DEFAULT_THREAD_LAYOUT_ID, type AppearanceV2, type SchemeChoice } from "./appearance";
+import { DEFAULT_FONT_SIZE_ID, DEFAULT_THREAD_LAYOUT_ID, type AppearanceV2, type FontSizeId, type SchemeChoice, type ThreadLayoutId, type WebAppearance } from "./appearance";
 import * as V from "./appearanceCommandValues";
 import { BUBBLE_FLOOR_MIN_CONTRAST, BUBBLE_OTHER_MIN_DISTANCE, BUBBLE_TEXT_MIN_CONTRAST, bubbleCornerIdForRadius } from "./bubble";
 import { DEFAULT_BUTTON_SHAPE, type ButtonShape } from "./buttonShape";
+import type { DensityId } from "./density";
 import { contrast, oklabDistance, parseHex } from "./color";
 import { SIGNAL_PRESETS, resolveSignal, type SignalPresetId, type SignalRejection } from "./signal";
+import { signalOfAccent } from "./rootStamp";
 import { effectiveScheme, modesOf, splitThemeRef, themeMoveForScheme, type ModesLookup, type ThemeRef } from "./themeResolve";
 import { DEFAULT_THEME_ID, NON_TEXT_MIN_CONTRAST, SIGNAL_MIN_DISTANCE, TEXT_MIN_CONTRAST, THEMES, isThemeId, type Mode, type ThemeId, type ThemeModeTokens } from "./themes";
-import { WALLPAPER_OFF_COPY_KEYS, WALLPAPER_PRESET_LABEL_KEYS, WALLPAPER_SOLID_LABEL_KEYS, resolveWallpaper, wallpaperTokensOf, wallpaperTreatment, type WallpaperOffReason } from "./wallpaper";
+import { WALLPAPER_OFF_COPY_KEYS, WALLPAPER_PRESET_LABEL_KEYS, WALLPAPER_SOLID_LABEL_KEYS, isPresetId, isSolidId, resolveWallpaper, wallpaperTokensOf, wallpaperTreatment, type WallpaperOffReason } from "./wallpaper";
 
 export const APPEARANCE_CHANGE_TITLE_KEYS = {
   "appearance.theme": "timeline.appearanceCard.themeTitle", "appearance.scheme": "timeline.appearanceCard.schemeTitle",
@@ -24,7 +26,7 @@ export const APPEARANCE_FIELD_LABEL_KEYS = {
   buttonShape: "settings.buttonShape.label", bubbleMine: "settings.bubble.mineLabel", bubbleOther: "settings.bubble.otherLabel", bubbleCorner: "settings.bubble.cornerLabel",
 } as const satisfies Record<AppearanceChangeField, PlainMessageKey>;
 export const APPEARANCE_SUGGEST_COPY = {
-  current: "timeline.appearanceCard.current", proposed: "timeline.appearanceCard.proposed", alreadyApplied: "timeline.appearanceCard.alreadyApplied", deviceScope: "timeline.appearanceCard.deviceScope", readOnlyNote: "timeline.appearanceCard.readOnlyNote",
+  previous: "timeline.appearanceCard.previous", current: "timeline.appearanceCard.current", proposed: "timeline.appearanceCard.proposed", alreadyApplied: "timeline.appearanceCard.alreadyApplied", deviceScope: "timeline.appearanceCard.deviceScope", readOnlyNote: "timeline.appearanceCard.readOnlyNote",
   clampMin: "timeline.appearanceCard.clampMin", clampMax: "timeline.appearanceCard.clampMax", sideEffectTheme: "timeline.appearanceCard.sideEffectTheme", sideEffectGlass: "timeline.appearanceCard.sideEffectGlass",
   loading: "timeline.appearanceCard.loading", chatImage: "timeline.appearanceCard.chatImage",
 } as const satisfies Record<string, PlainMessageKey>;
@@ -152,4 +154,36 @@ export function evaluateAppearanceSuggestion(
   else if (parsed.values.bubbleMine !== undefined) blocked = checkColor("bubble", String(parsed.values.bubbleMine), device, tokens, ctx);
   const alreadyApplied = items.every((i) => i.alreadyApplied);
   return { kind: "change", commandId: envelope.commandId, titleKey, items, sideEffects, clamp: parsed.clamp, alreadyApplied, canApply: !alreadyApplied && blocked === null, blockedReason: blocked?.[0] ?? null, blockedReasonKey: blocked?.[1] ?? null };
+}
+
+/** 제안을 적용할 때 모양 기록에 얹는 칸. */
+export type AppearanceSuggestPatch = Partial<Pick<WebAppearance, "theme" | "scheme" | "signal" | "fontSize" | "density" | "threadLayout" | "wallpaper">>;
+
+/**
+ * 제안을 이 기기의 모양 기록에 얹을 값(#8095, ADR-0186 C10-3 4 · 9). 카드가 말한 항목과 따라 바뀌는 값만 든다.
+ * 웹이 저장하거나 그릴 자리가 없는 값(단추 색 · 단추 모양 · 말풍선 색과 모서리 · 두 색 배경 · 대화의 그림)이 한 칸이라도 있으면
+ * 묶음 전체가 `null`이고, 부르는 쪽은 단추를 두지 않는다. 유리는 배경화면이 있으면 스스로 잠기므로(결정 9) 저장값을 건드리지 않는다.
+ */
+export function appearanceSuggestionPatch(
+  model: Pick<Extract<AppearanceSuggestModel, { kind: "change" }>, "items" | "sideEffects">,
+  device: Pick<WebAppearance, "wallpaper">,
+): AppearanceSuggestPatch | null {
+  const patch: AppearanceSuggestPatch = {};
+  for (const { field, proposed } of model.items) {
+    if (field === "theme") patch.theme = proposed as ThemeRef;
+    else if (field === "scheme") patch.scheme = proposed as SchemeChoice;
+    else if (field === "accent") patch.signal = signalOfAccent(proposed);
+    else if (field === "fontSize") patch.fontSize = proposed as FontSizeId;
+    else if (field === "density") patch.density = proposed as DensityId;
+    else if (field === "threadLayout") patch.threadLayout = proposed as ThreadLayoutId;
+    else if (field === "wallpaper" && proposed === "none") patch.wallpaper = undefined;
+    else if (field === "wallpaper" && (isSolidId(proposed) || isPresetId(proposed)))
+      patch.wallpaper = { kind: isSolidId(proposed) ? "solid" : "preset", id: proposed, ...(device.wallpaper?.behindConversation ? { behindConversation: true } : {}) };
+    else return null;
+  }
+  for (const effect of model.sideEffects) {
+    if (effect.kind === "scheme") patch.scheme = effect.to;
+    else if (effect.kind === "theme") patch.theme = effect.to;
+  }
+  return patch;
 }

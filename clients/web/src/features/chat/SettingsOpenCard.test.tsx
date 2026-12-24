@@ -112,6 +112,7 @@ function mount(card: ReturnType<typeof cardFor>, viewer: string | undefined) {
   return render(
     <Providers>
       <CommandSuggestion
+        messageId="m1"
         card={card}
         viewerMemberId={viewer}
         directory={directory}
@@ -207,6 +208,7 @@ describe("SettingsOpenSuggestion", () => {
     const { container } = render(
       <Providers>
         <SettingsOpenSuggestion
+          messageId="m1"
           card={card}
           viewerMemberId={OTHER}
           directory={directory}
@@ -236,6 +238,7 @@ describe("SettingsOpenSuggestion", () => {
     const direct = render(
       <Providers>
         <SettingsOpenSuggestion
+          messageId="m1"
           card={cardFor({ section: "notifications" })}
           viewerMemberId={HUMAN}
           directory={directory}

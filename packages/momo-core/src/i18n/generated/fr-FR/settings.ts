@@ -7194,10 +7194,34 @@ export const catalog: MessageCatalog = {
       "value": "L'hôte de travail ne peut être activé que dans l'application macOS."
     }
   ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "Appliquer"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "Votre photo d’arrière-plan reste telle quelle."
+    }
+  ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "Apparence précédente rétablie"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "Essayer"
     }
   ],
   "settings.usage.allSettledNote": [

@@ -4838,6 +4838,78 @@
   container-type: inline-size;
   min-inline-size: 0;
   max-inline-size: 620px;
+  /* 카드의 가는 테는 상자 밖 1px에 그려지는 그림자다. 대화 맨 아래 줄은 목록 상자의 끝과 맞닿아 그 1px이 잘렸다(#8095). */
+  margin-block-end: calc(2 * var(--spacing-px));
+}
+/* 꾸미기 제안 카드의 접힘 (#8095, 시안 C). 적용하면 머리와 몸통이 접혀 한 줄만 남는다. 높이는 격자 한 칸의 1fr → 0fr이라(킥오프 띠와
+ * 같은 길) 재지 않고, 폭도 카드 칸이 0fr로 줄다가 접힌 줄의 글 폭(`min-content`)에서 멈춰 새 크기 값이 없다. 접히는 동안 몸통은 펴진 폭
+ * 그대로 잘리므로 글이 다시 흐르지 않는다. 폭은 자리가 넉넉한 그릇(460 이상)에서만 줄인다: 좁으면 줄이 접힐 수 있어야 한다.
+ * 줄임 모션이면 --motion-standard가 0이라 바로 바뀌고, 카드 위가 화면 밖이면(`data-instant`) 읽던 글이 밀리지 않게 역시 바로 바뀐다. */
+@utility suggest-fold {
+  display: grid;
+  grid-template-columns: 1fr 0fr;
+  /* 접힐 때만 폭이 움직인다. 펴질 때 폭까지 움직이면 좁은 동안 아래 줄의 글이 두 줄이 되어 높이가 오르내린다. */
+  &[data-folded="fit"] {
+    @container (width >= 460px) {
+      grid-template-columns: 0fr 1fr;
+      transition: grid-template-columns var(--motion-standard) var(--motion-ease-standard);
+    }
+  }
+  &[data-instant] {
+    transition: none;
+  }
+}
+@utility suggest-fold-card {
+  min-inline-size: min-content;
+}
+@utility suggest-fold-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-standard) var(--motion-ease-standard);
+  [data-folded] & {
+    grid-template-rows: 0fr;
+  }
+  [data-instant] & {
+    transition: none;
+  }
+}
+/* 자기 폭을 카드에 보태지 않는다(접힌 폭은 아래 줄이 정한다). 다 접히면 보조 기술에서도 빠진다. */
+@utility suggest-fold-clip {
+  inline-size: 0;
+  min-inline-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+  transition: visibility var(--motion-standard);
+  [data-folded] & {
+    visibility: hidden;
+  }
+  [data-instant] & {
+    transition: none;
+  }
+}
+@utility suggest-fold-content {
+  inline-size: calc(100cqi - 2 * var(--spacing-px));
+}
+/* 가로 한 줄로 접히면 글과 단추 사이를 벌린다(시안 C). 글은 제 길이만큼 자리를 잡되, 그릇보다 길면(긴 언어 · 큰 글자) 줄어 두 줄이 된다. */
+@utility suggest-fold-text {
+  [data-folded="fit"] & {
+    @container (width >= 460px) {
+      inline-size: max-content;
+      &:not(:last-child) {
+        padding-inline-end: var(--spacing-8);
+      }
+    }
+  }
+}
+/* 접힌 폭은 이 줄이 정한다(`suggest-fold-card`의 `min-content`). 그 폭이 그릇을 넘지 않게 여기서 막는다: 카드에서 막으면 줄은 그대로 길어 단추가 잘린다. */
+@utility suggest-fold-line {
+  flex-wrap: wrap;
+  [data-folded="fit"] & {
+    @container (width >= 460px) {
+      flex-wrap: nowrap;
+      max-inline-size: calc(100cqi - 2 * var(--spacing-px));
+    }
+  }
 }
 @utility ai-card-row {
   display: grid;

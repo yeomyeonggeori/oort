@@ -96,11 +96,13 @@ export const messageKeys = [
   "timeline.appearanceCard.current",
   "timeline.appearanceCard.deviceScope",
   "timeline.appearanceCard.displayTitle",
+  "timeline.appearanceCard.fieldValue",
   "timeline.appearanceCard.guideEmpty",
   "timeline.appearanceCard.guideFooter",
   "timeline.appearanceCard.guideTitle",
   "timeline.appearanceCard.loading",
   "timeline.appearanceCard.photoProtected",
+  "timeline.appearanceCard.previous",
   "timeline.appearanceCard.proposed",
   "timeline.appearanceCard.radiusPx",
   "timeline.appearanceCard.readOnlyNote",
@@ -111,6 +113,7 @@ export const messageKeys = [
   "timeline.appearanceCard.sideEffectScheme",
   "timeline.appearanceCard.sideEffectTheme",
   "timeline.appearanceCard.themeTitle",
+  "timeline.appearanceCard.using",
   "timeline.appearanceCard.wallpaperTitle",
   "timeline.appNotice.egressKnown",
   "timeline.appNotice.egressOutside",
@@ -1061,11 +1064,16 @@ export const argumentSpecs = {
   "timeline.appearanceCard.current": {},
   "timeline.appearanceCard.deviceScope": {},
   "timeline.appearanceCard.displayTitle": {},
+  "timeline.appearanceCard.fieldValue": {
+    "field": "string",
+    "value": "string"
+  },
   "timeline.appearanceCard.guideEmpty": {},
   "timeline.appearanceCard.guideFooter": {},
   "timeline.appearanceCard.guideTitle": {},
   "timeline.appearanceCard.loading": {},
   "timeline.appearanceCard.photoProtected": {},
+  "timeline.appearanceCard.previous": {},
   "timeline.appearanceCard.proposed": {},
   "timeline.appearanceCard.radiusPx": {
     "px": "number"
@@ -1080,6 +1088,10 @@ export const argumentSpecs = {
   },
   "timeline.appearanceCard.sideEffectTheme": {},
   "timeline.appearanceCard.themeTitle": {},
+  "timeline.appearanceCard.using": {
+    "josa": "string",
+    "name": "string"
+  },
   "timeline.appearanceCard.wallpaperTitle": {},
   "timeline.appNotice.egressKnown": {
     "host": "string"
@@ -2548,11 +2560,13 @@ export interface MessageArgs {
   "timeline.appearanceCard.current": Record<string, never>;
   "timeline.appearanceCard.deviceScope": Record<string, never>;
   "timeline.appearanceCard.displayTitle": Record<string, never>;
+  "timeline.appearanceCard.fieldValue": { field: string; value: string };
   "timeline.appearanceCard.guideEmpty": Record<string, never>;
   "timeline.appearanceCard.guideFooter": Record<string, never>;
   "timeline.appearanceCard.guideTitle": Record<string, never>;
   "timeline.appearanceCard.loading": Record<string, never>;
   "timeline.appearanceCard.photoProtected": Record<string, never>;
+  "timeline.appearanceCard.previous": Record<string, never>;
   "timeline.appearanceCard.proposed": Record<string, never>;
   "timeline.appearanceCard.radiusPx": { px: number };
   "timeline.appearanceCard.readOnlyNote": Record<string, never>;
@@ -2563,6 +2577,7 @@ export interface MessageArgs {
   "timeline.appearanceCard.sideEffectScheme": { mode: string };
   "timeline.appearanceCard.sideEffectTheme": Record<string, never>;
   "timeline.appearanceCard.themeTitle": Record<string, never>;
+  "timeline.appearanceCard.using": { josa: string; name: string };
   "timeline.appearanceCard.wallpaperTitle": Record<string, never>;
   "timeline.appNotice.egressKnown": { host: string };
   "timeline.appNotice.egressOutside": Record<string, never>;

@@ -6996,10 +6996,34 @@ export const catalog: MessageCatalog = {
       "value": "僅可在 macOS 應用程式中開啟工作主機。"
     }
   ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "套用"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "背景仍保留你現在使用的照片。"
+    }
+  ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "還原"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "已恢復原本的外觀"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "試用"
     }
   ],
   "settings.usage.allSettledNote": [

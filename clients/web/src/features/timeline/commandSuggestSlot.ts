@@ -15,6 +15,8 @@ import type { Directory } from "@momo/core/features/workspace/directory";
 export type CommandSuggestSlotCard = CommandSuggestCard | AppearanceSuggestionEnvelope;
 export interface CommandSuggestSlotProps {
   card: CommandSuggestSlotCard;
+  /** 제안이 온 글. 같은 글의 카드가 대화와 스레드에 함께 서도 한 상태를 말하게 한다(#8095). */
+  messageId: string;
   viewerMemberId: string | undefined;
   directory: Directory;
   channelId: string;
