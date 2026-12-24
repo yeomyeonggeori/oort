@@ -10,6 +10,7 @@
 - 증보 3(2026-12-15, #7507, **Accepted**): 읽음 여부를 드러내지 않는 멘션 재알림 기준을 [증보 3](#mention-renotify)에 정한다(2026-12-15 밤 검수 장 Q-1 다 — 이번 승격 시기와 핵심 원칙 owner 승인, API·저장 세부 계약은 이 증보의 구현 규칙; 본문 D1~D8과 ADR-0109 D1~D5는 바꾸지 않는다).
 - 증보 4(2026-12-23, #8126, **Accepted**): D7의 `inbox_item.created`가 글을 가리키는 칸 넷(`message_id` · `seq` · `root_id` · `reasons`)을 더 싣고 트랜잭션 끝에서 만들어져요. 본문은 지금처럼 싣지 않아요. [증보 4](#created-signal-points-at-the-message).
 - 포인터(2026-12-15, `#7519`, `LA-E0`, **Accepted** 2026-12-15 owner 승인): 내 작업 1개 실시간 표시(iOS Live Activity)는 [ADR-0204 증보 8](0204-phone-notifications-v2.md#live-activity-my-work)이 정한다. `inbox_item`을 쓰거나 읽음 처리하지 않으며, 받은함은 놓친 항목·대기 승인 목록의 정본으로 그대로 유지한다. 본문은 바꾸지 않았다.
+- 포인터(2026-12-24, `#8202`, **Accepted**): 나에게 온 업무(맡음 · 되돌아옴 · 들어감)는 `inbox_item`에 넣지 않고 첫 쪽을 읽을 때 셈해요([ADR-0236 증보](0236-projects-and-work-flow.md#work-arrivals)). 「읽음」 길에 프로젝트 id를 보내면 「들어감」 하나가 걷혀요. 본문은 바꾸지 않았어요.
 
 ## 맥락
 
