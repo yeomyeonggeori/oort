@@ -357,5 +357,10 @@
   "workItems.flow.anyShort": "任何人",
   "workItems.flow.holderUnread": "還不知道由誰在做",
   "workItems.flow.noteFailed": "無法載入記錄",
-  "workItems.flow.noNote": "沒有階段記錄"
+  "workItems.flow.noNote": "沒有階段記錄",
+  "workItems.report.earlier": "先前的 {count, number} 行",
+  "workItems.report.deleteTitle": "刪除這一行？",
+  "workItems.report.delete": "刪除",
+  "workItems.report.deleting": "正在刪除",
+  "workItems.report.deleteFailed": "無法刪除。請再試一次。"
 }

@@ -357,5 +357,10 @@
   "workItems.flow.anyShort": "Libre",
   "workItems.flow.holderUnread": "On ne sait pas encore qui s’en occupe",
   "workItems.flow.noteFailed": "Impossible de charger la note",
-  "workItems.flow.noNote": "Aucune note d’étape"
+  "workItems.flow.noNote": "Aucune note d’étape",
+  "workItems.report.earlier": "{count, plural, one {# ligne précédente} many {# lignes précédentes} other {# lignes précédentes}}",
+  "workItems.report.deleteTitle": "Supprimer cette ligne ?",
+  "workItems.report.delete": "Supprimer",
+  "workItems.report.deleting": "Suppression",
+  "workItems.report.deleteFailed": "Impossible de la supprimer. Réessayez."
 }

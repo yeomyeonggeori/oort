@@ -2397,6 +2397,45 @@ export const catalog: MessageCatalog = {
       "value": "단계"
     }
   ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "지우지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "이 줄을 지울까요?"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "앞서 남긴 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "줄"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,

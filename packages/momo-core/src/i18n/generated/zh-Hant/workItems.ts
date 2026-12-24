@@ -2347,6 +2347,45 @@ export const catalog: MessageCatalog = {
       "value": "階段"
     }
   ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "刪除"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "無法刪除。請再試一次。"
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "刪除這一行？"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "正在刪除"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "先前的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 行"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,

@@ -2449,6 +2449,62 @@ export const catalog: MessageCatalog = {
       "value": "Stage"
     }
   ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't delete it. Try again."
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Delete this line?"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "Deleting"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier line"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier lines"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,

@@ -357,5 +357,10 @@
   "workItems.flow.anyShort": "Cualquiera",
   "workItems.flow.holderUnread": "Aún no se sabe quién lo tiene",
   "workItems.flow.noteFailed": "No se pudo cargar la nota",
-  "workItems.flow.noNote": "Sin notas de etapa"
+  "workItems.flow.noNote": "Sin notas de etapa",
+  "workItems.report.earlier": "{count, plural, one {# línea anterior} many {# líneas anteriores} other {# líneas anteriores}}",
+  "workItems.report.deleteTitle": "¿Eliminar esta línea?",
+  "workItems.report.delete": "Eliminar",
+  "workItems.report.deleting": "Eliminando",
+  "workItems.report.deleteFailed": "No se pudo eliminar. Inténtalo de nuevo."
 }

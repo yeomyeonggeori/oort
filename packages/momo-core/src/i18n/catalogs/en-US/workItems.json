@@ -357,5 +357,10 @@
   "workItems.flow.anyShort": "Anyone",
   "workItems.flow.holderUnread": "Not sure yet who has it",
   "workItems.flow.noteFailed": "Couldn't load the note",
-  "workItems.flow.noNote": "No step notes"
+  "workItems.flow.noNote": "No step notes",
+  "workItems.report.earlier": "{count, plural, one {# earlier line} other {# earlier lines}}",
+  "workItems.report.deleteTitle": "Delete this line?",
+  "workItems.report.delete": "Delete",
+  "workItems.report.deleting": "Deleting",
+  "workItems.report.deleteFailed": "Couldn't delete it. Try again."
 }

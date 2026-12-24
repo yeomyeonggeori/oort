@@ -357,5 +357,10 @@
   "workItems.flow.anyShort": "任何人",
   "workItems.flow.holderUnread": "还不知道由谁在做",
   "workItems.flow.noteFailed": "无法加载记录",
-  "workItems.flow.noNote": "没有阶段记录"
+  "workItems.flow.noNote": "没有阶段记录",
+  "workItems.report.earlier": "之前的 {count, number} 行",
+  "workItems.report.deleteTitle": "删除这一行？",
+  "workItems.report.delete": "删除",
+  "workItems.report.deleting": "正在删除",
+  "workItems.report.deleteFailed": "无法删除。请重试。"
 }

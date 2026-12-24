@@ -2331,6 +2331,45 @@ export const catalog: MessageCatalog = {
       "value": "段階"
     }
   ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "削除できませんでした。もう一度お試しください。"
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "この行を削除しますか？"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "削除中"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "以前の"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "行"
+    }
+  ],
   "workItems.request.agentOpened": [
     {
       "type": 0,
