@@ -34,8 +34,10 @@ export const SCROLLING_QUIET_MS = 150;
 
 /** 스스로 접히고 펴지는 카드의 상자에 다는 표식(#8095). 이 상자의 위가 잘려 있으면 줄의 위가 아니라 상자의 아래 끝을 지킨다(`readAnchor`). */
 export const HOLD_BELOW_ATTRIBUTE = "data-hold-below";
-/** 카드가 접히거나 펴진다고 알린 뒤(`foldInPlace`) 보던 자리를 붙드는 시간. 접힘(`--motion-standard` 0.24초)이 끝나고도 가상 목록의 뒤처리까지 덮는다. */
+/** 카드가 접히거나 펴진다고 알린 뒤(`foldInPlace`) 보던 자리를 붙드는 가장 짧은 시간. 접힘(`--motion-standard` 0.24초)이 끝나고도 가상 목록의 뒤처리까지 덮는다. */
 export const FOLD_HOLD_MS = 500;
+/** 그 뒤로도 목록이 이만큼의 프레임 동안 멎어 있어야 놓는다. 느린 기기에서는 가상 목록이 바뀐 줄을 다시 재는 일이 접힘보다 오래 간다(시간이 아니라 프레임으로 센다). */
+export const FOLD_STILL_FRAMES = 6;
 
 // ---- 「목록이 움직이는 중인가」 한 곳 (#6847) ----------------------------------------------------------------------------
 //
@@ -78,7 +80,7 @@ export function foldInPlace(card: Element): boolean {
 export const HAND_SCROLL_MS = SCROLLING_QUIET_MS * 2;
 /** `expectScripted` 가 연 창의 길이. 이 안의 스크롤은 휠이 끼어들어도 스크립트의 것으로 친다(부드러운 스크롤은 시작이 늦을 수 있다). */
 export const SCRIPTED_WINDOW_MS = 1000;
-/** `expectScripted("bottom")` 의 마무리를 기다리는 가장 긴 시간. 그때까지 스크롤이 조용해지지 않으면(아래로 이어지는 관성) 그때 마무리한다. */
+/** `expectScripted("bottom")` 의 마무리(와 접힘이 멎기)를 기다리는 가장 긴 시간. 그때까지 스크롤이 조용해지지 않으면(아래로 이어지는 관성) 그때 마무리한다. */
 export const BOTTOM_LANDING_DEADLINE_MS = SCRIPTED_WINDOW_MS * 2;
 
 interface Anchor {
@@ -235,8 +237,15 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   let lastForeignDirection: "up" | "down" = "down";
   /** 카드가 접히거나 펴지는 중이다(`foldInPlace`). 이 동안 보던 자리(`anchor`)를 옮기는 것은 사람의 손뿐이다. */
   let folding = false;
-  let foldEnd = 0;
-  const foldCards = new Set<Element>();
+  /**
+   * 바닥에 붙은 채 카드가 접히거나 펴지는 중이다. 카드가 줄면 브라우저가 스크롤을 위로 당기고, 가상 목록은 그것을 「위로 올리는 중」으로 읽어 줄어든
+   * 만큼을 다음 프레임에 한 번 더 올린다(실측: 카드가 214px 줄 때 `scrollBy(-214)` 두 번째 보정 → 바닥에서 214px 위에 섬). 그 스크롤은 사람이 바닥을 떠난 것이 아니다.
+   */
+  let foldingAtBottom = false;
+  let foldFrame = 0;
+  let foldStartedAt = 0;
+  /** 목록이 움직이지 않은 채 지난 프레임 수. */
+  let foldStill = 0;
   /**
    * 접힌 뒤 바닥 여유 안에 서게 된 사람이 보던 자리. 새 글이 오면 여느 바닥처럼 따라가되, 스크롤도 대화의 변화도 없이 카드가 다시 펴지면
    * (「되돌리기」) 이 자리를 이어서 지킨다.
@@ -277,10 +286,24 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   };
 
   const stopFold = () => {
-    window.clearTimeout(foldEnd);
+    cancelAnimationFrame(foldFrame);
     folding = false;
-    for (const card of foldCards) observer.unobserve(card);
-    foldCards.clear();
+    foldingAtBottom = false;
+  };
+  /**
+   * 접히는 동안은 프레임마다 관찰자를 한 번 더 부른다(새로 걸면 그 프레임에 한 번은 온다). 가상 목록의 보정은 rAF 에서 도니 그 뒤 · 그리기 전에 바로잡을
+   * 자리는 관찰자뿐이고, 한 카드가 접힌 만큼 다른 카드가 펴져 전체 높이가 그대로인 프레임도 이렇게만 온다.
+   */
+  const watchFold = () => {
+    const held = performance.now() - foldStartedAt;
+    if (held >= BOTTOM_LANDING_DEADLINE_MS || (held >= FOLD_HOLD_MS && foldStill >= FOLD_STILL_FRAMES)) {
+      finishFold();
+      return;
+    }
+    foldStill += 1;
+    observer.unobserve(scroller);
+    observer.observe(scroller);
+    foldFrame = requestAnimationFrame(watchFold);
   };
   const finishFold = () => {
     stopFold();
@@ -293,13 +316,16 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     const held = wasAtBottom ? parked : anchor;
     const heldRow = held === null ? null : findRow(held.key);
     const row = card.closest(`[${rowAttribute}]`);
-    window.clearTimeout(foldEnd);
-    foldEnd = window.setTimeout(finishFold, FOLD_HOLD_MS);
-    // 전체 높이가 그대로인 접힘(다른 카드가 그만큼 펴짐)은 목록 상자의 관찰자가 모른다: 카드를 직접 지켜본다. 새로 걸면 이 프레임에 한 번은 온다.
-    foldCards.add(card);
-    observer.observe(card);
-    if (held === null || heldRow === null || row === null) return card.getBoundingClientRect().top < scroller.getBoundingClientRect().top;
-    folding = true;
+    const holds = held !== null && heldRow !== null && row !== null;
+    stopFold();
+    folding = holds;
+    foldingAtBottom = !holds && wasAtBottom;
+    if (folding || foldingAtBottom) {
+      foldStartedAt = performance.now();
+      foldStill = 0;
+      watchFold();
+    }
+    if (!holds) return card.getBoundingClientRect().top < scroller.getBoundingClientRect().top;
     wasAtBottom = false;
     anchor = held;
     parked = null;
@@ -311,7 +337,10 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   const onHandInput = (event: Event) => {
     lastHandInputAt = performance.now();
     // 위로 굴린 휠 · 터치는 사람이 이동을 넘겨받은 것이다: 바닥 마무리를 걷는다(아래로 굴린 휠은 같은 방향이라 그대로 둔다).
-    if (event.type === "touchmove" || (event as WheelEvent).deltaY < 0) endLanding();
+    if (event.type === "touchmove" || (event as WheelEvent).deltaY < 0) {
+      endLanding();
+      if (foldingAtBottom) stopFold();
+    }
   };
   /** 키보드 스크롤(End · PageDown · 화살표 · 스페이스)은 사람의 손(휠 · 터치)이 아니다: 휠 직후여도 그 기억을 지운다. */
   const onKey = (event: KeyboardEvent) => {
@@ -340,7 +369,10 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
    * 그때 다시 읽는다.
    */
   const remember = (keep: Anchor | null = null) => {
-    if (scroller.scrollTop !== lastTop || scroller.scrollHeight !== lastContent || scroller.clientHeight !== lastViewport) parked = null;
+    if (scroller.scrollTop !== lastTop || scroller.scrollHeight !== lastContent || scroller.clientHeight !== lastViewport) {
+      parked = null;
+      foldStill = 0;
+    }
     const kept = keep !== null && keep.token === prependToken() && spotOf(keep) !== null;
     // 카드가 접혀 줄어든 높이로 바닥이 가까워진 것은 사람이 내려온 것이 아니다(#8095).
     wasAtBottom = !(folding && kept) && options.atBottom(scroller);
@@ -353,6 +385,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   const place = (top: number) => {
     scroller.scrollTop = top;
     placed = scroller.scrollTop;
+    foldStill = 0;
   };
 
   /** 적어 둔 「보던 줄」을, 적은 뒤 scrollTop 이 옮겨진 만큼 옮긴 것: 스크롤은 줄을 그만큼 옮기는 것이 맞다. */
@@ -373,6 +406,8 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     const top = scroller.scrollTop;
     const own = placed !== null && Math.abs(top - placed) < 1;
     placed = null;
+    // 바닥에서 접히는 동안의 자리는 프레임마다 관찰자가 놓는다. 사람의 손이면 `onHandInput` · `onKey` · `onPointerDown` 이 먼저 걷었다.
+    if (foldingAtBottom) return;
     if (folding && anchor !== null) {
       // 접히는 동안 사람의 손이 아닌 스크롤은 줄어든 높이에 브라우저가 당긴 것이거나 가상 목록이 바닥으로 데려간 것이다: 보던 자리로 되돌린다.
       if (own || !handScrolling()) {
@@ -465,6 +500,11 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   };
 
   const observer = new ResizeObserver(() => {
+    if (foldingAtBottom) {
+      if (distanceToBottom(scroller) > 0.5) place(scroller.scrollHeight);
+      remember();
+      return;
+    }
     const viewport = scroller.clientHeight;
     const content = scroller.scrollHeight;
     if (wasAtBottom && (viewport < lastViewport || content !== lastContent)) {

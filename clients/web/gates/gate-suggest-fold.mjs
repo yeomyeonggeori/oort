@@ -3,6 +3,7 @@
 //
 // 실제 번들의 진짜 가상 목록을 **WebKit** 과 Chromium 에서, 그리기 직전의 모든 프레임으로 잰다(`still-measure` 와 같은 때).
 //   B 맨 아래에 붙어 있음 → 모든 프레임에서 바닥 거리 ≤ 2px (위의 글이 내려오고 올라간다)
+//   F 맨 아래에서 글자 크기와 밀도를 바꾸는 카드(접힘과 함께 모든 줄의 높이가 바뀐다) → B 와 같다
 //   R 위를 읽는 중, 카드가 화면 안에 다 보임 → 카드의 위 끝과 그 위의 글 ≤ 2px
 //   N 카드 아래 글 여섯, 바닥에서 160px 위(접히면 바닥 여유 64px 안) → R 과 같다. 그 뒤 새 글이 오면 바닥으로 따라간다
 //   P 세 문단 + 카드, 글의 위만 24px 잘리고 카드는 다 보임 → 그 글의 문단 · 카드의 위 끝 · 그 위의 글 ≤ 2px. 반응이 달려도 같다
@@ -44,6 +45,8 @@ const row = (seq, authorMemberId, body, over = {}) => ({
 const said = (seq) => row(seq, seq % 3 === 0 ? meId : peerId, seq % 4 === 0 ? `${seq}번째 이야기예요. 창고 문이 늦게 열려서 다음 주부터는 미리 연락하기로 했어요.` : `${seq}번째 이야기예요.`);
 const suggested = (seq, accent, body = "이 색은 어때요?") =>
   row(seq, agentId, body, { props: { "momo.command_suggest": { v: 1, command_id: "appearance.accent", args: { accent }, for_member_id: meId, label: "강조색" } } });
+const resized = (seq) =>
+  row(seq, agentId, "글자를 키워 볼까요?", { props: { "momo.command_suggest": { v: 1, command_id: "appearance.display", args: { fontSize: "larger", density: "compact" }, for_member_id: meId, label: "글자 크기" } } });
 const PARAGRAPHS = Array(3).fill("창고 문이 늦게 열려서 다음 주부터는 미리 연락하기로 했고, 새벽 배송 앱의 색도 같이 맞추면 좋겠어요.").join("\n\n");
 /** 누르는 카드는 늘 41번째 글이다. `above` 는 그보다 앞 글을 바꾸는 표, `after` 는 그 아래 글의 수. */
 const PRESSED = 41;
@@ -55,6 +58,7 @@ const talk = (after, pressed, above = {}) => [
 /** `place`: 누르기 전 자리. `keep`: 움직이면 안 되는 것(`bottom` 바닥 거리 · `above` 카드의 위 끝과 그 위 · `below` 카드 아래). */
 const SCENES = {
   B: { rows: talk(0, suggested(PRESSED, "seongun")), keep: "bottom" },
+  F: { rows: talk(0, resized(PRESSED)), keep: "bottom", ms: 1500 },
   R: { rows: talk(30, suggested(PRESSED, "seongun")), place: { what: "card", top: 200 }, keep: "above" },
   N: { rows: talk(6, suggested(PRESSED, "seongun")), place: { fromBottom: 160 }, keep: "above", then: "message" },
   P: { rows: talk(30, suggested(PRESSED, "seongun", PARAGRAPHS)), place: { what: "row", top: -24 }, keep: "above", then: "reaction" },
@@ -128,10 +132,10 @@ async function placeCard(page, place) {
   await wait(400);
 }
 
-/** `act` 를 하고 0.7초 동안 그려지는 모든 프레임을 적는다. `act` 가 단추 이름이면 누를 카드의 그 단추를 누른다. */
-async function record(page, act) {
+/** `act` 를 하고 `ms` 동안 그려지는 모든 프레임을 적는다. `act` 가 단추 이름이면 누를 카드의 그 단추를 누른다. */
+async function record(page, act, ms = 700) {
   await page.evaluate(
-    ({ selector, button, pressed }) => {
+    ({ selector, button, pressed, ms }) => {
       const box = document.querySelector(selector);
       const probe = document.documentElement.appendChild(document.createElement("i"));
       const frames = [];
@@ -151,7 +155,7 @@ async function record(page, act) {
         frames.push({ tops, shown, height: card.height, gap: box.scrollHeight - box.scrollTop - box.clientHeight });
       };
       window.__suggestFold = new Promise((done) => {
-        const until = performance.now() + 700;
+        const until = performance.now() + ms;
         const tick = () => {
           const observer = new ResizeObserver(() => {
             observer.disconnect();
@@ -169,7 +173,7 @@ async function record(page, act) {
         requestAnimationFrame(tick);
       });
     },
-    { selector: scrollerSelector, button: typeof act === "string" ? act : null, pressed: PRESSED }
+    { selector: scrollerSelector, button: typeof act === "string" ? act : null, pressed: PRESSED, ms }
   );
   if (typeof act === "function") {
     await wait(60);
@@ -213,10 +217,10 @@ try {
         if (scene.place) await placeCard(page, scene.place);
         const sent = writes.length;
         const label = `${engine} ${width}${reduced ? " 줄임" : ""} ${name}`;
-        const applied = await record(page, "apply");
+        const applied = await record(page, "apply", scene.ms);
         report(`${label} apply`, judge(scene, applied, reduced));
         await wait(300);
-        const undone = await record(page, "undo");
+        const undone = await record(page, "undo", scene.ms);
         report(`${label} undo`, judge(scene, undone, reduced));
         const back = farthest(scene.keep, applied[0], undone.slice(-1));
         report(`${label} 처음 자리`, { text: `${back.toFixed(2)}px`, problems: back > LIMIT_PX ? [`되돌린 뒤 ${back.toFixed(1)}px 어긋났다`] : [] });
