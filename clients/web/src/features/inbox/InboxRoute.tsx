@@ -964,7 +964,9 @@ export function InboxRoute() {
         </span>
       </Link>
 
-      <footer className="safe-area-bottom flex flex-wrap items-center gap-3 border-t border-line px-4 py-2">
+      {/* 안전 영역은 바깥 칸이, 여백은 안쪽 칸이 진다. 한 칸에 함께 두면 폰 폭에서 안전 영역(0일 때도)이 아래 여백을 덮어 단추가 화면 끝에 붙었다. */}
+      <footer className="safe-area-bottom border-t border-line">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-2">
         {isServer ? (
           confirmingAll ? (
             <>
@@ -1036,6 +1038,7 @@ export function InboxRoute() {
         >
           {formatMessage("inbox.action.notificationRules")}
         </Link>
+        </div>
       </footer>
     </div>
   );

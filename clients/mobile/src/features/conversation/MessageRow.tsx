@@ -5822,6 +5822,9 @@ export function PendingRow({
 /** 내 글에 딸린 것(#6413)이 말풍선과 같은 오른쪽 끝에 서는 자리. 폭 상한(`maxWidth: mineMax`)은 부르는 곳이 얹는다. */
 const MINE_END = {alignSelf: 'flex-end'} as const;
 
+/** 이름 줄에서 핸들 · 「○○님이 관리」가 이름보다 먼저 줄어드는 비율. 이름(`flexShrink: 1`)은 이들이 다 줄어든 뒤에야 줄어든다. */
+const AUTHOR_NOTE_SHRINK = 1000;
+
 const buildStyles = (color: Palette) => StyleSheet.create({
   // 행 그릇 = 강조 면의 상자 (`rowFace.ts`). 화면 끝에서 `outer` 띄우고 모서리를 둥글게
   // 한다 — 서 있는 착지 틴트(`rowLanded`)와 물러나는 덮개가 이 상자를 입는다. 눌림 면은
@@ -6024,8 +6027,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   bubbleAuthorRow: {paddingLeft: space.md, alignItems: 'center', flexWrap: 'nowrap'},
   bubbleAuthor: {fontWeight: '600', fontSize: font.label, lineHeight: line.label, color: color.textMuted, flexShrink: 1},
   authorNameAgent: {color: color.agent},
-  authorHandle: {fontSize: font.meta, color: color.textFaint},
-  authorMeta: {fontSize: font.meta, color: color.textFaint},
+  // 자리가 모자라면 이름보다 먼저 줄어든다: 접히지 않는 줄(`authorRowNoWrap`)에서 큰 글자로 보면 이름이 0이 되고 「○○님이 관리」만 남았다.
+  authorHandle: {fontSize: font.meta, color: color.textFaint, flexShrink: AUTHOR_NOTE_SHRINK},
+  authorMeta: {fontSize: font.meta, color: color.textFaint, flexShrink: AUTHOR_NOTE_SHRINK},
   // 앱이 말하는 문장이다 — 구분축은 `appVoice.ts` 의 `※` 가 든다. 인용 안의
   // 묘비와 **같은 낱말이므로 같은 모양이어야 한다**: 한 화면에 두 모양으로 나오면
   // 사람은 둘이 다른 것을 뜻한다고 읽는다.
