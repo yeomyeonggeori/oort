@@ -552,6 +552,82 @@ async fn slack_and_discord_deliver_formatted_bounded_mention_safe_bodies_without
     }
 }
 
+/// #8079: an invite pasted into the message leaves the server in no format — the kinds whose body the enqueue
+/// trigger writes into the event (`mention`, `approval_request`) go through the same mask `message.created` does.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_invite_in_the_message_leaves_the_server_in_no_format() {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let (slack_addr, slack_mock) = start_mock_server(MockReply::ok(200, "ok")).await;
+    let (discord_addr, discord_mock) = start_mock_server(MockReply::ok(200, "{}")).await;
+    let (oort_addr, oort_mock) = start_mock_server(MockReply::ok(200, "")).await;
+    let kinds = ["mention", "approval_request"];
+    for (format, url) in [
+        (
+            SubscriptionFormat::Slack,
+            "https://hooks.slack.com/services/T11111111/B22222222/INVITEMASK4321",
+        ),
+        (
+            SubscriptionFormat::Discord,
+            "https://discord.com/api/webhooks/111222333444555666/INVITEMASK8765",
+        ),
+    ] {
+        install_sealed_subscription(&su, &tenant, format, url, &kinds).await;
+    }
+    sqlx::query(
+        "INSERT INTO event_subscription (workspace_id, url, secret_ref, event_kinds, created_by, updated_by, envelope_version) \
+         SELECT $1, $2, $3, $4, $5, $5, v FROM unnest(ARRAY['v0','v1']) v",
+    )
+    .bind(tenant.workspace)
+    .bind(format!("http://{oort_addr}/mock"))
+    .bind(momo_webhook::random_reference())
+    .bind(kinds.map(String::from).to_vec())
+    .bind(tenant.member)
+    .execute(&su)
+    .await
+    .expect("oort subscriptions of both envelopes");
+
+    let secret = "Zq7-_kW2mN8vB4xC6lJ1hG5fD3sA9pO0iU7yT2rE4w1";
+    let code = format!("momo_ainv_v1.{}.{secret}", Uuid::nil());
+    let said = format!(
+        "MASKED8079 https://oort.example/v1/agent-invites/1#{code} {code}, https://oort.example/join?code=Jq7kW2mN8vB4xC6lJ1hG5"
+    );
+    post_mention(&su, &tenant, 1, &said).await;
+    post_approval_request(&su, &tenant, 2, &said).await;
+
+    let transport = MockAdapterTransport {
+        slack_addr,
+        discord_addr,
+        oort_addr: Some(oort_addr),
+    };
+    let stats = WebhookSender::new(su.clone(), transport, fast_config())
+        .drain_once()
+        .await
+        .expect("drain");
+    assert_eq!(stats.delivered, 8, "{stats:?}");
+    for (format, mock) in [
+        ("slack", &slack_mock),
+        ("discord", &discord_mock),
+        ("oort", &oort_mock),
+    ] {
+        let calls = mock.calls();
+        assert_eq!(
+            calls.len(),
+            if format == "oort" { 4 } else { 2 },
+            "{format}"
+        );
+        for call in calls {
+            assert!(call.body.contains("MASKED8079"), "{format}: {}", call.body);
+            assert!(call.body.contains("초대 링크"), "{format}: {}", call.body);
+            for part in [&secret[..12], &secret[14..26], "momo_ainv", "Jq7kW2"] {
+                assert!(!call.body.contains(part), "{format}: {}", call.body);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 2. 429 Retry-After waits and NEVER counts as consecutive failure
 // ---------------------------------------------------------------------------

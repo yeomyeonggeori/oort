@@ -432,7 +432,16 @@ fn dangerous_names(value: &serde_json::Value, found: &mut Vec<&'static str>) {
                 // type stays conservative and is still reported.
                 let off = is_switched_off(value);
                 for (key, inner) in map {
-                    if off && key == "name" && inner.is_string() {
+                    // The name of what is off, and the tool names it would have given (#8079). A
+                    // list that holds anything else is still walked.
+                    let not_given = match key.as_str() {
+                        "name" => inner.is_string(),
+                        "tools" => inner
+                            .as_array()
+                            .is_some_and(|tools| tools.iter().all(|tool| tool.is_string())),
+                        _ => false,
+                    };
+                    if off && not_given {
                         continue;
                     }
                     if !is_switched_off(inner) {

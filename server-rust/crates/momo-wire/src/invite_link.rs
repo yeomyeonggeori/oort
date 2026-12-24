@@ -1,14 +1,20 @@
-//! The shape of a **live invite link** in a message, and the one masking of it (#4965). It lives here so every crate
-//! that hands out a copy of a message's words uses the same function; what the marked message is, and which reads mask,
-//! is `momo_messaging::invite_link`'s.
+//! The shape of a **live invite** in a message, and the one masking of it (#4965, #8079): a person's join link, and an
+//! oort credential envelope — the agent invite code `momo_ainv_v1.…` and everything else of that shape
+//! ([`crate::oort_envelope`]). It lives here so every crate that hands out a copy of a message's words uses the same
+//! function; what the marked message is, and which reads mask, is `momo_messaging::invite_link`'s.
 
 use std::borrow::Cow;
+
+use serde_json::Value;
+
+use crate::oort_envelope::oort_envelope_len;
 
 /// What a model-bound projection says where a link was.
 pub const PLACEHOLDER: &str = "[초대 링크]";
 
-/// The shortest invite code this module follows to a second place in the text. The server's are 22 characters or
-/// more (migration 003); anything shorter could be an ordinary word.
+/// The shortest invite code this module follows to a second place in the text, and the shortest body an envelope has.
+/// The server's codes are 22 characters or more (migration 003) and an agent invite's body is 80; anything shorter
+/// could be an ordinary word, or a file called `momo_logo_v2.png`.
 const CODE_MIN: usize = 16;
 
 /// `text` with its percent escapes read, as often as they were nested (a link inside a `?join=` or a `mailto:`).
@@ -62,17 +68,57 @@ fn link_code(token: &str) -> Option<String> {
     code.map(|code| code.chars().take_while(|c| is_code(*c)).collect())
 }
 
-/// `text` with every join link replaced by [`PLACEHOLDER`], and with it every other word that spells the code of
-/// one (the 「초대 코드」 line of the invite card). Words are what white space separates, and white space is kept as
-/// it was. Borrows when there is nothing to mask.
+/// The secret half of every oort envelope in `text`: what stands after its last dot. Its name is read in any case (a
+/// keyboard may have made it `Momo_…`), which moves no byte.
+fn envelope_codes(text: &str) -> Vec<String> {
+    let lower = text.to_ascii_lowercase();
+    let codes = lower.match_indices("momo_").filter_map(|(at, _)| {
+        let envelope = &text[at..at + oort_envelope_len(&lower[at..])?];
+        let (_, body) = envelope.split_once('.')?;
+        (body.len() >= CODE_MIN).then(|| body.rsplit('.').next().unwrap_or(body).to_string())
+    });
+    codes.collect()
+}
+
+/// Every code one word gives away: a join link's, and an envelope's however it is written — alone, after the `#` of an
+/// agent invite's address, between brackets, percent-encoded. Empty when the word holds neither.
+///
+/// A word with neither `momo_` nor a percent sign in it holds no envelope: the search statement asks the database for
+/// the bodies that have one of the two (`momo_messaging::search`).
+fn codes_in(word: &str) -> Vec<String> {
+    let mut codes: Vec<String> = link_code(word).into_iter().collect();
+    codes.extend(envelope_codes(word));
+    if word.contains('%') {
+        codes.extend(envelope_codes(&unescaped(word)));
+    }
+    codes
+}
+
+/// `text` with every join link and every oort envelope replaced by [`PLACEHOLDER`], and with it every other word that
+/// spells the code of one (the 「초대 코드」 line of the invite card). Words are what white space separates, and white
+/// space is kept as it was. Borrows when there is nothing to mask.
 pub fn mask_links(text: &str) -> Cow<'_, str> {
     mask_links_at(text, 0).0
+}
+
+/// [`mask_links`] over every string inside `value`, at any depth. Object keys stay.
+pub fn mask_links_in(value: &mut Value) {
+    match value {
+        Value::String(text) => {
+            if let Cow::Owned(masked) = mask_links(text) {
+                *text = masked;
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(mask_links_in),
+        Value::Object(map) => map.values_mut().for_each(mask_links_in),
+        _ => {}
+    }
 }
 
 /// [`mask_links`], and where the character at `at` (0-based, counted in characters) of `text` went. A
 /// character inside a masked word went to the start of its placeholder.
 pub fn mask_links_at(text: &str, at: usize) -> (Cow<'_, str>, usize) {
-    let codes: Vec<String> = text.split_whitespace().filter_map(link_code).collect();
+    let codes: Vec<String> = text.split_whitespace().flat_map(codes_in).collect();
     if codes.is_empty() {
         return (Cow::Borrowed(text), at);
     }
@@ -84,7 +130,7 @@ pub fn mask_links_at(text: &str, at: usize) -> (Cow<'_, str>, usize) {
     let (mut read, mut written, mut moved) = (0, 0, None);
     for piece in text.split_inclusive(char::is_whitespace) {
         let word = piece.trim_end_matches(char::is_whitespace);
-        let masked = link_code(word).is_some() || spells_a_code(word);
+        let masked = !codes_in(word).is_empty() || spells_a_code(word);
         let shown = if masked { PLACEHOLDER } else { word };
         let (was, is) = (word.chars().count(), shown.chars().count());
         let length = piece.chars().count();
@@ -186,19 +232,142 @@ mod tests {
         }
     }
 
+    const SECRET: &str = "Zq7-_kW2mN8vB4xC6lJ1hG5fD3sA9pO0iU7yT2rE4w1";
+
+    /// Every way the agent invite's code is written down, the address the app copies first (`agentInvitePasteText` of
+    /// `packages/momo-core/src/features/hostedAgents/agentInvite.ts`).
+    fn agent_invites() -> Vec<String> {
+        let code = format!("momo_ainv_v1.0198c0de-0000-7000-8000-000000000001.{SECRET}");
+        let address = format!(
+            "https://oort.example/v1/agent-invites/0198c0de-0000-7000-8000-0000000000aa#{code}"
+        );
+        let app =
+            include_str!("../../../../packages/momo-core/src/features/hostedAgents/agentInvite.ts");
+        assert!(app.contains("${address}#${code}"), "the shape above");
+        // What `encodeURIComponent` does, and what an encoder that spares no mark does.
+        let component = |text: &str| {
+            text.replace('%', "%25")
+                .replace(':', "%3A")
+                .replace('/', "%2F")
+                .replace('#', "%23")
+        };
+        let strict = |text: &str| {
+            component(text)
+                .replace('_', "%5F")
+                .replace('.', "%2e")
+                .replace('-', "%2D")
+        };
+        let letters = code.replacen("momo", "%6D%6f%6D%6F", 1);
+        let mut all = vec![
+            address.clone(),
+            code.clone(),
+            component(&address),
+            strict(&address),
+            strict(&code),
+            component(&component(&component(&address))),
+            letters,
+            format!("https://go.example/?to={}", strict(&component(&address))),
+        ];
+        for (open, close) in [
+            ("(", ")"),
+            ("「", "」,"),
+            ("\"", "\"."),
+            ("`", "`"),
+            ("<", ">"),
+            ("**", "**!"),
+            ("코드:", "예요"),
+            ("[들어오기](", ")"),
+            ("{\"code\":\"", "\"}"),
+        ] {
+            all.push(format!("{open}{code}{close}"));
+            all.push(format!("{open}{address}{close}"));
+        }
+        all
+    }
+
+    #[test]
+    fn an_agent_invite_leaves_no_character_of_its_code_in_any_spelling() {
+        for spelling in agent_invites() {
+            let said = format!("oort 채널 #디자인 초대예요.\n{spelling}\n고마워요");
+            assert_eq!(
+                mask_links(&said),
+                format!("oort 채널 #디자인 초대예요.\n{PLACEHOLDER}\n고마워요"),
+                "{spelling}"
+            );
+            // The secret said on its own beside it goes too, and nothing else does.
+            let twice = format!("{SECRET} 이 코드예요: {spelling} 끝");
+            assert_eq!(
+                mask_links(&twice),
+                format!("{PLACEHOLDER} 이 코드예요: {PLACEHOLDER} 끝"),
+                "{spelling}"
+            );
+        }
+        // Any other oort credential, one cut short by whoever stored it, and two in one word.
+        for other in [
+            format!("momo_agent_v1.0198c0de-0000-7000-8000-000000000001.{SECRET}"),
+            format!("momo_pair_v1.0198c0de-0000-7000-8000-000000000001.{SECRET}"),
+            format!("momo_devr_v1.{SECRET}"),
+            format!("momo_future9_v12.{SECRET}"),
+            format!(
+                "momo_ainv_v1.0198c0de-0000-7000-8000-000000000001.{}",
+                &SECRET[..5]
+            ),
+            format!("momo_hook_v1.{SECRET},momo_whsec_v1.{}x", &SECRET[..30]),
+            format!("Momo_Ainv_v1.0198c0de-0000-7000-8000-000000000001.{SECRET}"),
+        ] {
+            assert_eq!(mask_links(&other), PLACEHOLDER, "{other}");
+        }
+        for plain in [
+            "momo_logo_v2.png 봐 주세요",
+            "momo_app.agent_invite 표",
+            "momo_agent_v1 접두",
+            "momo_ainv_v1.…",
+            "https://oort.example/v1/agent-invites/0198c0de-0000-7000-8000-0000000000aa",
+            "50% 할인 100%25 momo",
+            SECRET,
+        ] {
+            assert!(matches!(mask_links(plain), Cow::Borrowed(_)), "{plain}");
+        }
+    }
+
+    #[test]
+    fn every_string_of_a_json_value_is_masked_and_its_keys_and_numbers_stay() {
+        let invite = &agent_invites()[0];
+        let mut value = serde_json::json!({
+            "body": format!("봐요 {invite}"),
+            "props": {"rows": [{"value": LINK}, "그대로", 7, null, true]},
+        });
+        mask_links_in(&mut value);
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "body": format!("봐요 {PLACEHOLDER}"),
+                "props": {"rows": [{"value": PLACEHOLDER}, "그대로", 7, null, true]},
+            })
+        );
+    }
+
     #[test]
     fn a_position_follows_its_character_through_the_mask() {
-        let text = format!("가 {LINK} 나다 {LINK}\n라");
-        let masked = mask_links(&text).into_owned();
-        for (at, c) in text.chars().enumerate() {
-            let (same, moved) = mask_links_at(&text, at);
-            assert_eq!(same, masked);
-            let landed = masked.chars().nth(moved).expect("inside the masked text");
-            assert!(landed == c || landed == '[', "{at}: {c} -> {landed}");
+        let mut links = agent_invites();
+        links.push(LINK.to_string());
+        for link in links {
+            let text = format!("가 {link} 나다 {link}\n라");
+            let masked = mask_links(&text).into_owned();
+            for (at, c) in text.chars().enumerate() {
+                let (same, moved) = mask_links_at(&text, at);
+                assert_eq!(same, masked);
+                let landed = masked.chars().nth(moved).expect("inside the masked text");
+                assert!(landed == c || landed == '[', "{at}: {c} -> {landed}");
+            }
+            // A Hangul letter is one character in both texts, wherever the masked word stood.
+            let at = |needle: &str, text: &str| text[..text.find(needle).unwrap()].chars().count();
+            assert_eq!(
+                mask_links_at(&text, at("나다", &text)).1,
+                at("나다", &masked)
+            );
+            assert_eq!(mask_links_at(&text, at("라", &text)).1, at("라", &masked));
         }
-        let at = |needle: &str, text: &str| text[..text.find(needle).unwrap()].chars().count();
-        assert_eq!(mask_links_at(&text, at("다", &text)).1, at("다", &masked));
-        assert_eq!(mask_links_at(&text, at("라", &text)).1, at("라", &masked));
         assert_eq!(mask_links_at("가나", 1), (Cow::Borrowed("가나"), 1));
     }
 }

@@ -742,7 +742,9 @@ fn transcript_line(message: &SourceMessage, max_chars: usize) -> String {
         );
         SECRET_PLACEHOLDER.to_string()
     } else {
-        neutralise_markers(&defang(&clip_chars(message.body.trim(), max_chars)))
+        // An invite the shape above does not know (a join link, an encoded code) is a placeholder (#8079).
+        let said = momo_messaging::invite_link::mask_links(message.body.trim());
+        neutralise_markers(&defang(&clip_chars(&said, max_chars)))
     };
     format!(
         "[{}] {}({}): {}",
@@ -2684,9 +2686,21 @@ mod tests {
             ),
             message(2, "키는 sk-proj-abcdefghijklmnopqrstuvwx 입니다", false),
             message(3, "확인했어요", true),
+            message(
+                4,
+                "여기로 와요 https://oort.example/join?code=Ab3xQ7zK9mN2pL5vR8tY1w",
+                false,
+            ),
+            message(
+                5,
+                "momo%5Fainv%5Fv1%2E0198c0de%2EZq7kW2mN8vB4xC6lJ1hG 이 코드로",
+                false,
+            ),
         ];
         let prompt = build_prompt(&cfg(), "window", &Material::Messages(messages));
         let user = &prompt[1].content;
+        assert!(!user.contains("Ab3x") && !user.contains("Zq7k"), "{user}");
+        assert!(user.contains("여기로 와요 ［초대 링크］"), "{user}");
         assert_eq!(
             user.matches("</대화>").count(),
             1,
