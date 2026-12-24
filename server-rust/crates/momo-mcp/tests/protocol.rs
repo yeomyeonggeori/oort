@@ -401,8 +401,39 @@ fn metadata_header_version_mutations_fail_closed() {
     );
 }
 
+/// What Codex CLI 0.177.3 put on the wire (2026-12-24, recorded on this machine): an `initialize`
+/// with an older version and no version header, then follow-ups that carry whatever version the
+/// server answered. Refusing the proposal left `codex mcp add` looking fine and every session
+/// without a single oort tool.
 #[test]
-fn legacy_initialize_rejects_other_proposals_and_followups_require_a_version() {
+fn a_client_that_proposes_an_older_version_is_answered_with_ours_and_gets_through() {
+    let hello = json!({
+        "jsonrpc":"2.0","id":0,"method":"initialize","params":{
+            "protocolVersion":"2025-06-18",
+            "capabilities":{"elicitation":{"form":{},"url":{}}},
+            "clientInfo":{"name":"codex-mcp-client","title":"Codex","version":"0.177.3"}
+        }
+    });
+    let answered = invoke(&hello, None, None, None);
+    assert_eq!(answered.status, 200);
+    let answered = json_body(&answered)["result"]["protocolVersion"].clone();
+    assert_eq!(answered, json!(LEGACY_PROTOCOL_VERSION));
+
+    let version = answered.as_str();
+    let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+    assert_eq!(invoke(&initialized, version, None, None).status, 202);
+    let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"progressToken":0}}});
+    assert_eq!(invoke(&list, version, None, None).status, 200);
+
+    // The version it proposed is still not one this server speaks: a follow-up that carries it is refused.
+    assert_eq!(
+        error_code(&invoke(&list, Some("2025-06-18"), None, None)),
+        ERR_UNSUPPORTED_VERSION
+    );
+}
+
+#[test]
+fn legacy_initialize_answers_with_our_version_and_followups_require_it() {
     let initialize = |version: &str| {
         json!({
             "jsonrpc":"2.0","id":1,"method":"initialize","params":{
@@ -411,10 +442,21 @@ fn legacy_initialize_rejects_other_proposals_and_followups_require_a_version() {
             }
         })
     };
-    assert_eq!(
-        error_code(&invoke(&initialize("2099-01-01"), None, None, None)),
-        ERR_UNSUPPORTED_VERSION
-    );
+    for proposed in [
+        "2024-11-05",
+        "2025-03-26",
+        "2025-06-18",
+        "2099-01-01",
+        "1.0",
+    ] {
+        let response = invoke(&initialize(proposed), None, None, None);
+        assert_eq!(response.status, 200, "{proposed}");
+        assert_eq!(
+            json_body(&response)["result"]["protocolVersion"],
+            json!(LEGACY_PROTOCOL_VERSION),
+            "{proposed}"
+        );
+    }
     assert_eq!(
         error_code(&invoke(
             &initialize(MODERN_PROTOCOL_VERSION),

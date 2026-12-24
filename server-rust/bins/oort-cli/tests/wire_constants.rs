@@ -7,6 +7,7 @@
 //! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
 //! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the twenty-one (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining work-item close row | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
+//! | `every_refusal_of_taking_work_is_said_in_the_apps_words` | each `CODE_*` the take and hand-off routes answer has a sentence in the CLI | the server adds a refusal and the CLI would print its English |
 //! | `the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free` | `tests/fixtures/dev-access-screen-contract.md` (in-crate mirror of the screen contract) preserves the #7450 baseline, matches `DEV_ROUTE_TABLE`/`DEV_SCOPES`/`Route::ALL`/`NOT_YET_A_COMMAND`/`REQUESTED_SCOPES`, keeps relative links valid (`server-rust/` targets checked on disk), and carries zero credential examples | either side drifts from the contract fixture, a link breaks, or a credential envelope appears in the fixture |
 
 use std::collections::BTreeSet;
@@ -22,6 +23,38 @@ use momo_mcp::oauth::{
 use oort_cli::api::Route;
 use oort_cli::login::{CALLBACK_PATH, LOOPBACK_PORTS, REQUESTED_SCOPES, RESOURCE_PATH};
 use oort_cli::secret::{parse_envelope, EnvelopeKind, ACCESS_PREFIX, REFRESH_PREFIX};
+
+/// The names come from the route's own text, so a refusal added there cannot be forgotten here.
+#[test]
+fn every_refusal_of_taking_work_is_said_in_the_apps_words() {
+    let routes = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../momo-server/src/routes");
+    let read = |file: &str| std::fs::read_to_string(routes.join(file)).expect(file);
+    let mut sentences = std::collections::BTreeMap::new();
+    for file in ["work_item_take.rs", "work_item_steps.rs", "projects.rs"] {
+        for line in read(file).lines() {
+            let Some(rest) = line.strip_prefix("pub const CODE_") else {
+                continue;
+            };
+            let (name, value) = rest.split_once(": &str = \"").expect(line);
+            sentences.insert(name.to_string(), value.trim_end_matches("\";").to_string());
+        }
+    }
+    let take = read("work_item_take.rs");
+    let used: BTreeSet<&str> = take
+        .split("CODE_")
+        .skip(1)
+        .filter_map(|rest| {
+            rest.split(|c: char| !c.is_ascii_uppercase() && c != '_')
+                .next()
+        })
+        .collect();
+    assert!(used.len() >= 12, "{used:?}");
+    for name in used {
+        let code = sentences.get(name).expect(name);
+        let said = oort_cli::api::work_refusal(code).unwrap_or_default();
+        assert!(said.ends_with("요."), "{code}: {said:?}");
+    }
+}
 
 #[test]
 fn the_login_wire_constants_are_the_servers() {

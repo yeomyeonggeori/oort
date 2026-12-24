@@ -2121,6 +2121,72 @@ async fn claude_codes_own_handshake_is_admitted_directly_and_its_extra_client_in
 }
 
 // ---------------------------------------------------------------------------
+// ADR-0162 증보 19 — Codex CLI straight at the door, with the version it really proposes
+// ---------------------------------------------------------------------------
+
+/// The settings card hands out `codex mcp add oort --url …/v1/mcp/me`. Codex CLI 0.177.3 (its wire
+/// recorded 2026-12-24) opens with `2025-06-18` and no version header, and then carries whatever
+/// version the server answered. While that proposal was a 400 the command looked fine and every
+/// session came up without a single oort tool. It is answered with this server's version now, and
+/// the version it proposed is still not one a later call may carry.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#8080)"]
+async fn codex_clis_own_handshake_gets_through_the_door() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let (_, token) = s.w.card_row(s.holder.id, &DEV_READ_ONLY_SCOPES, None).await;
+    let url = format!("{}/v1/mcp/me", s.w.base);
+    let post = |version: Option<&str>, body: Value| {
+        let mut request =
+            s.w.http
+                .post(&url)
+                .bearer_auth(&token)
+                .header("content-type", "application/json")
+                .header("accept", "text/event-stream, application/json")
+                .body(body.to_string());
+        if let Some(version) = version {
+            request = request.header("mcp-protocol-version", version);
+        }
+        request
+    };
+
+    let hello = json!({
+        "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {"elicitation": {"form": {}, "url": {}}},
+            "clientInfo": {"name": "codex-mcp-client", "title": "Codex", "version": "0.177.3"}
+        }
+    });
+    let answered = s.w.send_request(post(None, hello)).await;
+    let version = answered.expect(200).json()["result"]["protocolVersion"].clone();
+    assert_eq!(version, json!(LEGACY));
+    let version = version.as_str();
+
+    let initialized = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    s.w.send_request(post(version, initialized))
+        .await
+        .expect(202);
+    let list = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list",
+        "params": {"_meta": {"progressToken": 0}}
+    });
+    let listed = s.w.send_request(post(version, list.clone())).await;
+    assert!(
+        tool_names(&listed.expect(200).json()).contains("oort_me_whoami"),
+        "{listed:?}"
+    );
+    let whoami = json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"_meta": {"progressToken": 1}, "name": "oort_me_whoami", "arguments": {}}
+    });
+    let called = s.w.send_request(post(version, whoami)).await;
+    assert!(!outcome(called.expect(200)).is_error, "{called:?}");
+
+    let stale = s.w.send_request(post(Some("2025-06-18"), list)).await;
+    assert_eq!(stale.expect(400).json()["error"]["code"], -32022);
+}
+
+// ---------------------------------------------------------------------------
 // ADR-0216 증보 D17 L9 · D20 — search
 // ---------------------------------------------------------------------------
 
