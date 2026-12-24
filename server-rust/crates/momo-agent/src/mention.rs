@@ -1001,6 +1001,12 @@ pub struct MentionTrigger<'a> {
     pub hlc_ts: i64,
 }
 
+/// The words an agent, its run and the audit are given: an invite pasted beside the call is a
+/// placeholder, as in the window that travels with it (`context_message_body`, #8079).
+fn prompt_of(trigger: &MentionTrigger<'_>) -> String {
+    momo_wire::invite_link::mask_links(trigger.body).into_owned()
+}
+
 /// `source_attribution` / `input.source` — Swift `messageSource` (:2739-2761).
 ///
 /// The `permission_snapshot` string is evidence recorded at enqueue time: both
@@ -1024,7 +1030,7 @@ pub fn message_source(trigger: &MentionTrigger<'_>) -> Value {
         "message_seq": trigger.message_seq,
         "author_member_id": upper(trigger.author_member_id),
         "permission_snapshot": "actor:channel_member agent:channel_member",
-        "excerpt": trigger.body.chars().take(SOURCE_EXCERPT_CHARS).collect::<String>(),
+        "excerpt": prompt_of(trigger).chars().take(SOURCE_EXCERPT_CHARS).collect::<String>(),
     })
 }
 
@@ -1044,7 +1050,7 @@ pub fn mention_run_input(
     let mut input = Map::new();
     input.insert("schema".into(), json!(MENTION_RUN_INPUT_SCHEMA));
     input.insert("surface".into(), json!("mention"));
-    input.insert("prompt".into(), json!(trigger.body));
+    input.insert("prompt".into(), json!(prompt_of(trigger)));
     input.insert("idempotency_key".into(), json!(idempotency_key));
     input.insert(
         "trigger_message_id".into(),
@@ -1113,7 +1119,7 @@ pub fn mention_job_payload(
     // #3147: where that model came from, so the worker applies the team's
     // 「기본 AI」 row on the fact, not on a guess from the model's name.
     payload.insert("model_source".into(), json!(routing.model_source.as_str()));
-    payload.insert("prompt".into(), json!(trigger.body));
+    payload.insert("prompt".into(), json!(prompt_of(trigger)));
     payload.insert("recent_messages".into(), json!(recent_messages));
     payload.insert("tools".into(), candidate.tool_schema.clone());
     // goal SRV-B3f: the NAMES the profile turned on, not the resolved
@@ -1772,6 +1778,42 @@ mod tests {
         let source = message_source(&long_trigger);
         let excerpt = source["excerpt"].as_str().expect("excerpt");
         assert_eq!(excerpt.chars().count(), SOURCE_EXCERPT_CHARS);
+    }
+
+    /// #8079: an invite pasted beside the call is in no part of what the run keeps or the agent gets,
+    /// wherever the excerpt's cut falls; the rest of the words is.
+    #[test]
+    fn an_invite_beside_the_call_reaches_neither_the_run_nor_the_job() {
+        let code = format!("momo_ainv_v1.{}.{}", Uuid::nil(), "Zq7-".repeat(10));
+        let agent = candidate();
+        for lead in 0..SOURCE_EXCERPT_CHARS {
+            let body = format!(
+                "{} https://oort.example/v1/agent-invites/x#{code} 봐 줘",
+                "가".repeat(lead)
+            );
+            let called = MentionTrigger {
+                body: &body,
+                ..trigger()
+            };
+            let input = mention_run_input(&called, agent.member_id, "mention:x:y", None, 0, None);
+            let routing = inherited(&agent);
+            let job = mention_job_payload(
+                &called,
+                &agent,
+                &routing,
+                Uuid::from_u128(9),
+                &[],
+                0,
+                "worker",
+            );
+            for carried in [&input, &job] {
+                assert!(!carried.to_string().contains("momo_"), "{carried}");
+                assert_eq!(
+                    carried["prompt"],
+                    json!(format!("{} [초대 링크] 봐 줘", "가".repeat(lead)))
+                );
+            }
+        }
     }
 
     /// Every id on the wire is Foundation-uppercase; a lowercase one would stop

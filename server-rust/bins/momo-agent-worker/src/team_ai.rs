@@ -2881,8 +2881,10 @@ fn whole_lines_within(block: &str, room: usize) -> String {
 /// [`trigger_turn_with_images`] plus the readable-files block (#4970), which is server-owned too. The
 /// suffix is reserved **first**, so a long request is cut before an id is — but the files block yields
 /// to a floor of [`MIN_REQUEST_CHARS`] for the person's own words (a message with twenty pictures and a
-/// few documents must not squeeze its request down to a few characters): whole entries only.
+/// few documents must not squeeze its request down to a few characters): whole entries only. An invite
+/// in the words is a placeholder, as in every other text the helper reads (#8079), before that cut.
 fn trigger_turn_with_attachments(body: &str, ids: &[Uuid], files_block: &str) -> String {
+    let body = momo_messaging::invite_link::mask_links(body);
     let mut suffix = String::new();
     if !ids.is_empty() {
         suffix.push_str("\n[데이터: 이 메시지의 이미지 attachmentId]\n");
@@ -2954,6 +2956,18 @@ mod profile_tests_4791 {
             assert!(final_turn.contains(&id.to_string()));
         }
         assert_eq!(trigger_turn_with_images("짧은 부탁", &[]), "짧은 부탁");
+    }
+
+    /// #8079: an invite a person pasted beside the call goes to no provider, wherever the cut falls.
+    #[test]
+    fn an_invite_in_the_request_is_a_placeholder_wherever_the_cut_falls() {
+        let code = format!("momo_ainv_v1.{}.{}", Uuid::nil(), "Zq7-".repeat(10));
+        for link in [code, "https://oort.example/join?code=Zq7Ab3xK9".to_string()] {
+            for lead in 0..=team_ai::MAX_TRIGGER_CHARS {
+                let turn = trigger_turn_with_images(&format!("{} {link}", "가".repeat(lead)), &[]);
+                assert!(!turn.contains("Zq7"), "{lead}: {turn}");
+            }
+        }
     }
 
     /// #4970: the readable-files block is reserved **before** the request's own text is cut, like the

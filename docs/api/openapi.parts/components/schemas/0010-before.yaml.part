@@ -5916,6 +5916,14 @@
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
         readAtMs: {type: integer, format: int64}
+        inviteId:
+          type: string
+          format: uuid
+          description: The invite the notice is about. On `invite_entered` and `invite_reused` only.
+        channelId:
+          type: string
+          format: uuid
+          description: The channel that invite opened. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string
