@@ -200,8 +200,19 @@ export function useLatestConversations(workspaceId: string, visible: boolean): L
         known ? {...known, [channelId]: line} : known,
       );
     };
+    // 안 읽은 수는 서버의 것이다. 세지 않고 다시 묻는다.
+    const count = () => {
+      readTimer.current ??= setTimeout(() => {
+        readTimer.current = null;
+        invalidateReadStates();
+      }, GATHER_MS);
+    };
     return {
-      again: soon,
+      // 붙기 전에 온 글이 있을 수 있다. 마지막 글만 다시 읽으면 글은 서는데 굵기와 수가 한참 뒤에 온다.
+      again: () => {
+        soon();
+        count();
+      },
       message: event => {
         const made = conversationLineFromFrame(event);
         if (made === null) return;
@@ -216,11 +227,7 @@ export function useLatestConversations(workspaceId: string, visible: boolean): L
         if (known !== undefined && line.seq <= known.seq) return;
         put(channelId, line);
         if (!words) soon();
-        // 안 읽은 수는 서버의 것이다. 세지 않고 다시 묻는다.
-        readTimer.current ??= setTimeout(() => {
-          readTimer.current = null;
-          invalidateReadStates();
-        }, GATHER_MS);
+        count();
       },
       deleted: (channelId, event) => {
         const known = current(channelId);

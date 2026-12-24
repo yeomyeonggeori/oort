@@ -101,7 +101,7 @@
 | [ADR-0245 여럿이 한꺼번에 시켜도 기다리게 하지 않기](adr/0245-many-asks-at-once.md) | 에이전트끼리 막지 않는 자리 · 결과와 닫기를 한 tx로 · 「앞에 N건」은 부탁한 본인에게만 · 짧은 답 먼저, 사람마다 공평하게, 거절 대신 줄 · 한가할 때 읽기만 여러 갈래로 (**Accepted**, 2026-12-24, `#8097`) |
 | [ADR-0240 앱 아이콘 만들기와 그림을 그릴 수 있다는 신호](adr/0240-app-icon-making-and-drawing-signal.md) | 실제로 그려 준 뒤에만 「할 수 있어요」 · 넘긴 그림이 같은 대화의 카드로 · 바꾸기는 그 맥 안에서만 (**Accepted**, 2026-12-23, `#8158`) |
 | [ADR-0238 앱이 꺼진 수와 쓴 횟수](adr/0238-app-run-and-crash-counts.md) | 로그인한 서버로만 가는 하루치 셈 · 보내는 칸의 닫힌 목록 · 끄기 · 스토어 표시 (**Accepted**, 2026-12-22, `#8174`) |
-| [ADR-0239 폰 첫 화면의 마지막 글과 내 에이전트](adr/0239-phone-home-latest-and-main-agent.md) | 대화마다 마지막 글을 주는 새 길 · 싣는 것과 새지 않게 하는 법 · 사람마다 정한 에이전트 하나 (**Accepted**, 2026-12-23, `#8126` · `#8125`) |
+| [ADR-0239 폰 첫 화면의 마지막 글과 내 에이전트](adr/0239-phone-home-latest-and-main-agent.md) | 대화마다 마지막 글을 주는 새 길 · 싣는 것과 새지 않게 하는 법 · 사람마다 정한 에이전트 하나 (**Accepted**, 2026-12-23, `#8126` · `#8125`). 증보 1 폰 홈의 두 칸 · 하단 줄 · 답할 것을 처리하는 자리 · 고정의 차례 (Accepted, 2026-12-24) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |

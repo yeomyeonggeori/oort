@@ -839,6 +839,16 @@ describe('마지막 글의 답과 프레임', () => {
     expect(asks()).toBe(before + 1);
   });
 
+  it('다시 붙으면 안 읽은 수도 한 번 다시 묻는다 — 붙기 전에 온 글이 굵기 없이 서 있지 않게', async () => {
+    const {on, result} = listening(60);
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    await settle(3_000);
+    const asked = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    act(() => on.forEach(({onSubscribed}) => onSubscribed()));
+    await settle(3_000);
+    expect(asked.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === 'read-state')).toHaveLength(1);
+  });
+
   it('홈이 숨으면 듣지도 읽지도 않는다. 돌아오면 다시 듣고 한 번 읽는다', async () => {
     const {on, result, rerender} = listening(60);
     await waitFor(() => expect(result.current.state).toBe('ready'));
