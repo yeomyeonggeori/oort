@@ -1016,6 +1016,198 @@ export const catalog: MessageCatalog = {
       "value": "在手機上打開一段很長的對話，上下滑動試試。"
     }
   ],
+  "releaseNotes.v0152.agentsLine1": [
+    {
+      "type": 0,
+      "value": "修正了在手機上交辦任務總是被拒絕的問題，現在可以交給從外部連接的代理。"
+    }
+  ],
+  "releaseNotes.v0152.agentsLine2": [
+    {
+      "type": 0,
+      "value": "程式工具在工作時留下的進度，現在可以在工作項裡看到。"
+    }
+  ],
+  "releaseNotes.v0152.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "在手機上，可以把複製的圖片直接貼到輸入框。"
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "在手機上長按連結並選擇分享，現在會打開分享面板。"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkChanged": [
+    {
+      "type": 0,
+      "value": "在對話裡搜尋時，只留下搜尋到的訊息，點一下就會展開前後的對話。收合時關閉，會回到原來的位置。"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTitle": [
+    {
+      "type": 0,
+      "value": "在手機上只看搜尋到的訊息"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTryIt": [
+    {
+      "type": 0,
+      "value": "在手機上點對話上方的放大鏡試試。"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkChanged": [
+    {
+      "type": 0,
+      "value": "在網頁版和桌面版，對話名稱和輸入框浮在訊息之上，訊息從它們後面經過。"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTitle": [
+    {
+      "type": 0,
+      "value": "對話畫面的上下兩端像玻璃一樣透亮"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTryIt": [
+    {
+      "type": 0,
+      "value": "打開一個較長的對話，上下捲動看看。"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentChanged": [
+    {
+      "type": 0,
+      "value": "管理員在頻道的新增成員裡複製邀請文字，貼到 Claude Code 或 Codex，那個代理就會進入頻道，叫它就會回答。每段邀請文字只能在一小時內使用一次。"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTitle": [
+    {
+      "type": 0,
+      "value": "用一段文字把你在用的代理請進來"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTryIt": [
+    {
+      "type": 0,
+      "value": "在頻道的新增成員裡選擇「代理」試試。伺服器開啟後才會顯示。"
+    }
+  ],
+  "releaseNotes.v0152.lookLine1": [
+    {
+      "type": 0,
+      "value": "Mac 選單列圖示上的提醒圓點稍微變大，更容易看到。"
+    }
+  ],
+  "releaseNotes.v0152.lookTopic": [
+    {
+      "type": 0,
+      "value": "畫面外觀"
+    }
+  ],
+  "releaseNotes.v0152.macIconChanged": [
+    {
+      "type": 0,
+      "value": "可以從夜空、淺色、深色、圓環、雙色圓環、透明中選擇。"
+    }
+  ],
+  "releaseNotes.v0152.macIconTitle": [
+    {
+      "type": 0,
+      "value": "可以選擇 Mac 應用程式的圖示"
+    }
+  ],
+  "releaseNotes.v0152.macIconTryIt": [
+    {
+      "type": 0,
+      "value": "在 Mac 應用程式的設定裡，打開「外觀」中的「應用程式圖示」看看。"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeChanged": [
+    {
+      "type": 0,
+      "value": "左右滑動即可切換。釘選的對話排在前面，其餘按最近的訊息排列。等你回覆的事項集中在最上面的卡片裡。"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTitle": [
+    {
+      "type": 0,
+      "value": "手機的第一個畫面分為成員和頻道兩欄"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTryIt": [
+    {
+      "type": 0,
+      "value": "長按一個對話選擇「釘選」，再按住拖曳來調整順序。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine1": [
+    {
+      "type": 0,
+      "value": "套用 cometto 推薦的裝扮後，卡片會收成一行，並可以當場還原。"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkChanged": [
+    {
+      "type": 0,
+      "value": "在手機上，只有幾則訊息的對話收到新訊息時會被擋住，叫過代理後畫面會變空白，這兩個問題都已修正。"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTitle": [
+    {
+      "type": 0,
+      "value": "訊息很少的對話也能馬上看到新訊息"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTryIt": [
+    {
+      "type": 0,
+      "value": "在手機上，給剛開始的對話傳幾則訊息試試。"
+    }
+  ],
+  "releaseNotes.v0152.summary": [
+    {
+      "type": 0,
+      "value": "把工作項歸入專案，按階段交辦和確認。手機的第一個畫面分為成員和頻道兩欄，一段文字就能把你在用的代理請進來。"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesChanged": [
+    {
+      "type": 0,
+      "value": "有工作項交給你、被要求修改後退回，或你加入專案時，都會提醒你。有說明的話，可以當場讀完再接受。"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTitle": [
+    {
+      "type": 0,
+      "value": "交給你的工作項排在收件匣最上面"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTryIt": [
+    {
+      "type": 0,
+      "value": "收到工作項時，在收件匣裡點「閱讀後接受」試試。"
+    }
+  ],
+  "releaseNotes.v0152.workStepsChanged": [
+    {
+      "type": 0,
+      "value": "放進專案的工作項會依序經過確定、製作、審閱、確認、發布，每個階段都能指定由誰負責。在手機上，打開底部的「我的工作」就能查看並當場回覆。"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTitle": [
+    {
+      "type": 0,
+      "value": "交辦工作項，確認後再交給下一位"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTryIt": [
+    {
+      "type": 0,
+      "value": "在桌面版左側選單的「工作項」裡點「新增專案」試試。伺服器開啟工作項後才會顯示。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

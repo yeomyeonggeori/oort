@@ -444,6 +444,38 @@ export const messageKeys = [
   "releaseNotes.v0151.wideTalkChanged",
   "releaseNotes.v0151.wideTalkTitle",
   "releaseNotes.v0151.wideTalkTryIt",
+  "releaseNotes.v0152.agentsLine1",
+  "releaseNotes.v0152.agentsLine2",
+  "releaseNotes.v0152.attachmentsLine1",
+  "releaseNotes.v0152.conversationsLine1",
+  "releaseNotes.v0152.findInTalkChanged",
+  "releaseNotes.v0152.findInTalkTitle",
+  "releaseNotes.v0152.findInTalkTryIt",
+  "releaseNotes.v0152.glassTalkChanged",
+  "releaseNotes.v0152.glassTalkTitle",
+  "releaseNotes.v0152.glassTalkTryIt",
+  "releaseNotes.v0152.inviteAgentChanged",
+  "releaseNotes.v0152.inviteAgentTitle",
+  "releaseNotes.v0152.inviteAgentTryIt",
+  "releaseNotes.v0152.lookLine1",
+  "releaseNotes.v0152.lookTopic",
+  "releaseNotes.v0152.macIconChanged",
+  "releaseNotes.v0152.macIconTitle",
+  "releaseNotes.v0152.macIconTryIt",
+  "releaseNotes.v0152.phoneHomeChanged",
+  "releaseNotes.v0152.phoneHomeTitle",
+  "releaseNotes.v0152.phoneHomeTryIt",
+  "releaseNotes.v0152.settingsLine1",
+  "releaseNotes.v0152.shortTalkChanged",
+  "releaseNotes.v0152.shortTalkTitle",
+  "releaseNotes.v0152.shortTalkTryIt",
+  "releaseNotes.v0152.summary",
+  "releaseNotes.v0152.workArrivesChanged",
+  "releaseNotes.v0152.workArrivesTitle",
+  "releaseNotes.v0152.workArrivesTryIt",
+  "releaseNotes.v0152.workStepsChanged",
+  "releaseNotes.v0152.workStepsTitle",
+  "releaseNotes.v0152.workStepsTryIt",
   "releaseNotes.version.current",
   "releaseNotes.version.label",
   "releaseNotes.version.releasedOn"
@@ -894,6 +926,38 @@ export const argumentSpecs = {
   "releaseNotes.v0151.wideTalkChanged": {},
   "releaseNotes.v0151.wideTalkTitle": {},
   "releaseNotes.v0151.wideTalkTryIt": {},
+  "releaseNotes.v0152.agentsLine1": {},
+  "releaseNotes.v0152.agentsLine2": {},
+  "releaseNotes.v0152.attachmentsLine1": {},
+  "releaseNotes.v0152.conversationsLine1": {},
+  "releaseNotes.v0152.findInTalkChanged": {},
+  "releaseNotes.v0152.findInTalkTitle": {},
+  "releaseNotes.v0152.findInTalkTryIt": {},
+  "releaseNotes.v0152.glassTalkChanged": {},
+  "releaseNotes.v0152.glassTalkTitle": {},
+  "releaseNotes.v0152.glassTalkTryIt": {},
+  "releaseNotes.v0152.inviteAgentChanged": {},
+  "releaseNotes.v0152.inviteAgentTitle": {},
+  "releaseNotes.v0152.inviteAgentTryIt": {},
+  "releaseNotes.v0152.lookLine1": {},
+  "releaseNotes.v0152.lookTopic": {},
+  "releaseNotes.v0152.macIconChanged": {},
+  "releaseNotes.v0152.macIconTitle": {},
+  "releaseNotes.v0152.macIconTryIt": {},
+  "releaseNotes.v0152.phoneHomeChanged": {},
+  "releaseNotes.v0152.phoneHomeTitle": {},
+  "releaseNotes.v0152.phoneHomeTryIt": {},
+  "releaseNotes.v0152.settingsLine1": {},
+  "releaseNotes.v0152.shortTalkChanged": {},
+  "releaseNotes.v0152.shortTalkTitle": {},
+  "releaseNotes.v0152.shortTalkTryIt": {},
+  "releaseNotes.v0152.summary": {},
+  "releaseNotes.v0152.workArrivesChanged": {},
+  "releaseNotes.v0152.workArrivesTitle": {},
+  "releaseNotes.v0152.workArrivesTryIt": {},
+  "releaseNotes.v0152.workStepsChanged": {},
+  "releaseNotes.v0152.workStepsTitle": {},
+  "releaseNotes.v0152.workStepsTryIt": {},
   "releaseNotes.version.current": {},
   "releaseNotes.version.label": {
     "version": "string"
@@ -1348,6 +1412,38 @@ export interface MessageArgs {
   "releaseNotes.v0151.wideTalkChanged": Record<string, never>;
   "releaseNotes.v0151.wideTalkTitle": Record<string, never>;
   "releaseNotes.v0151.wideTalkTryIt": Record<string, never>;
+  "releaseNotes.v0152.agentsLine1": Record<string, never>;
+  "releaseNotes.v0152.agentsLine2": Record<string, never>;
+  "releaseNotes.v0152.attachmentsLine1": Record<string, never>;
+  "releaseNotes.v0152.conversationsLine1": Record<string, never>;
+  "releaseNotes.v0152.findInTalkChanged": Record<string, never>;
+  "releaseNotes.v0152.findInTalkTitle": Record<string, never>;
+  "releaseNotes.v0152.findInTalkTryIt": Record<string, never>;
+  "releaseNotes.v0152.glassTalkChanged": Record<string, never>;
+  "releaseNotes.v0152.glassTalkTitle": Record<string, never>;
+  "releaseNotes.v0152.glassTalkTryIt": Record<string, never>;
+  "releaseNotes.v0152.inviteAgentChanged": Record<string, never>;
+  "releaseNotes.v0152.inviteAgentTitle": Record<string, never>;
+  "releaseNotes.v0152.inviteAgentTryIt": Record<string, never>;
+  "releaseNotes.v0152.lookLine1": Record<string, never>;
+  "releaseNotes.v0152.lookTopic": Record<string, never>;
+  "releaseNotes.v0152.macIconChanged": Record<string, never>;
+  "releaseNotes.v0152.macIconTitle": Record<string, never>;
+  "releaseNotes.v0152.macIconTryIt": Record<string, never>;
+  "releaseNotes.v0152.phoneHomeChanged": Record<string, never>;
+  "releaseNotes.v0152.phoneHomeTitle": Record<string, never>;
+  "releaseNotes.v0152.phoneHomeTryIt": Record<string, never>;
+  "releaseNotes.v0152.settingsLine1": Record<string, never>;
+  "releaseNotes.v0152.shortTalkChanged": Record<string, never>;
+  "releaseNotes.v0152.shortTalkTitle": Record<string, never>;
+  "releaseNotes.v0152.shortTalkTryIt": Record<string, never>;
+  "releaseNotes.v0152.summary": Record<string, never>;
+  "releaseNotes.v0152.workArrivesChanged": Record<string, never>;
+  "releaseNotes.v0152.workArrivesTitle": Record<string, never>;
+  "releaseNotes.v0152.workArrivesTryIt": Record<string, never>;
+  "releaseNotes.v0152.workStepsChanged": Record<string, never>;
+  "releaseNotes.v0152.workStepsTitle": Record<string, never>;
+  "releaseNotes.v0152.workStepsTryIt": Record<string, never>;
   "releaseNotes.version.current": Record<string, never>;
   "releaseNotes.version.label": { version: string };
   "releaseNotes.version.releasedOn": { date: string };
